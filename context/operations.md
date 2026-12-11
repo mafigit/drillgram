@@ -123,7 +123,10 @@ cache (scope `image`), and the release takes them from there.
   is for checks only (0.0.0). Releasing it by hand once let 0.1.1 fall 856 commits behind the
   editor (2026-12-10).
 - npm takes it from that workflow without a token (trusted publishing) and records where it was
-  built. It is staged: approve it on npmjs.com (or `npm stage list drillgram-viewer`, then
+  built (provenance, recorded in Sigstore's transparency log). `deploy/release/stage-viewer.sh`
+  stages it and tries again, three times a minute apart, when that log refuses the record
+  (`TLOG_CREATE_ENTRY_ERROR`, a 500: it did on three of four runs on 2026-12-11); if all three
+  fail, re-run the failed job in GitHub once status.sigstore.dev is green. It is staged: approve it on npmjs.com (or `npm stage list drillgram-viewer`, then
   `npm stage approve <id>`), with 2FA; only then is it live. One staged version may wait: a run
   fails while the release before the newest tag is not live, and says so. Approving the newest is
   enough.

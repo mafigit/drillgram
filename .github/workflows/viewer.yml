@@ -81,14 +81,14 @@ jobs:
         run: pnpm install --frozen-lockfile
       - if: steps.next.outputs.version != ''
         run: pnpm --filter drillgram-viewer test
-      # `prepack` builds the viewer (build:package) into the package. npm says why the trusted
-      # publishing exchange failed only in its log file; a failed publish prints those lines.
+      # `prepack` builds the viewer (build:package) into the package. The script prints npm's
+      # lines on why the trusted publishing exchange failed, and tries again, three times at most,
+      # when Sigstore's transparency log refuses the provenance (as on three of four runs on
+      # 2026-12-11, its status degraded): nothing has reached npm then.
       - name: Stage
         if: steps.next.outputs.version != ''
         working-directory: packages/viewer
-        run: |
-          npm --version
-          npm stage publish || { grep -h -i oidc ~/.npm/_logs/*-debug-0.log; exit 1; }
+        run: bash "$GITHUB_WORKSPACE/deploy/release/stage-viewer.sh"
       # The tag is made here for a release CI asked for, after npm took it: the next run counts
       # from it. A tag pushed with this workflow's token starts no workflow.
       - name: Tag the release

@@ -19,7 +19,7 @@ export {
 export type { SysmlChild, SysmlNode, SysmlSpan, SysmlToken, SysmlTokenKind } from './cst'
 export { parseSysmlTree } from './parser'
 export type { SysmlLanguage } from './parser'
-export { isElementNode, parseSysml, SysmlTextDocument, tryParseSysml } from './document'
+export { isElementNode, parseSysml, sysmlCategory, SysmlTextDocument, tryParseSysml } from './document'
 export type {
   SysmlParseOptions,
   SysmlTextAnnotation,
@@ -32,3 +32,39 @@ export type {
   SysmlTextReferenceRole,
   SysmlTextValue,
 } from './document'
+
+// Writing (SysML 3/10): edits on a parsed text, fresh text from a description, the layout annotation.
+export { SysmlEditError, SysmlTextEditor } from './editor'
+export type { SysmlDirection, SysmlEditRole, SysmlEditTarget, SysmlPlace } from './editor'
+export {
+  SYSML_WRITTEN_KEYWORDS,
+  sysmlComment,
+  sysmlHeader,
+  sysmlMultiplicity,
+  sysmlName,
+  sysmlQualifiedName,
+  sysmlStatement,
+  sysmlString,
+  writeSysml,
+  writeSysmlMember,
+} from './writer'
+export type {
+  SysmlElementDescription,
+  SysmlMemberDescription,
+  SysmlRelationshipDescription,
+  SysmlTextMemberDescription,
+  SysmlWriteOptions,
+  SysmlWrittenMetaclass,
+} from './writer'
+export { readSysmlMembers } from './reader'
+export {
+  isSysmlLayoutPackage,
+  readSysmlLayout,
+  removeSysmlLayout,
+  SYSML_LAYOUT_DEFINITION,
+  SYSML_LAYOUT_PACKAGE,
+  sysmlLayoutMember,
+  sysmlLayoutText,
+  writeSysmlLayout,
+} from './layout'
+export type { SysmlBoxPlace, SysmlViewLayout } from './layout'

@@ -73,3 +73,94 @@ On 2026-12-12, outside the repository, over the Release repository's tag `2026-1
 A reference counts as resolved when all its steps are. Before chains in expressions were one
 reference, the `.sysml` files gave 9,274 of 21,644, counting only the first name of a chain in
 an expression. What does not resolve is mostly the standard library, which is not bundled.
+
+# Writing SysML v2 text (SysML 3/10)
+
+Three parts, for the slices that import into boxes and export from them. Tests: `edit.spec.ts`,
+`write.spec.ts`, `layout.spec.ts`, and the properties in `writeProperties.spec.ts`.
+
+## Edits on a parsed text: `SysmlTextEditor`
+
+`new SysmlTextEditor(document)` edits a copy of the document's tree; the document stays as it was.
+An element is named by the `SysmlTextElement` of that document or by the handle an edit gave back
+(`{ node }`); it stays the same through any edit, so edits compose. `print()` gives the text,
+`document()` reads it again, `span(target)`, `owner(target)` and `members(owner?)` say where things
+are now.
+
+| Edit | What it writes |
+| --- | --- |
+| `rename(target, name)` | The name token, quoted as needed (`sysmlName`); after a short name, or before the header when there was no name |
+| `setReferences(target, role, names)` | `typing` `:`, `specialization` `:>` (a usage's subsetting), `subsetting`, `redefinition` `:>>`, as written (`~P` conjugated). Keeps `defined by`, `specializes`; `[]` takes them out; the same names change nothing |
+| `setMultiplicity(target, text \| undefined)` | `[0..*]`, after the type, before the rest; `ordered` and `nonunique` stay |
+| `setAbstract`, `setDirection` | `abstract`, `in` / `out` / `inout`, in SysML's order of prefixes: visibility, membership, direction, `derived`, `abstract`, `constant`, `ref` … |
+| `setDoc(target, text \| undefined)` | The first `doc /* … */`, or a new first member; a text of several lines is written ` * ` a line |
+| `setValue(target, text \| undefined, operator?)` | `= expr`, or the operator given or there before (`:=`, `default`) |
+| `addMember(owner \| undefined, text \| description, { before? })` | One element, indented like its siblings or 4 spaces (a tab in a file of tabs) deeper than its owner; `;` becomes `{ … }`; the text's own line ends |
+| `removeMember(target)` | With the notes and bare comments on the lines right above it and a note after it on its line. Around it, no more blank lines than on either side, and none more after `{` or before `}` |
+| `moveMember(target, owner \| undefined, { before? })` | Taken out as above and added with its notes, indented anew |
+
+- A relationship statement is a member: `addMember(owner, 'satisfy R by x;')` or a described one.
+- An edit throws `SysmlEditError` and changes nothing when the text given does not read, when the
+  element is gone or is no definition or usage (for header edits), or when an edit of a header
+  would leave the element unreadable (checked by reading the element's text alone).
+- Names that point to a renamed or moved element are not changed: the caller edits them.
+
+## Fresh text from a description: `writeSysml`, `readSysmlMembers`
+
+A description is a list of members: `element` (a package, or a definition or usage of
+`SYSML_WRITTEN_KEYWORDS`, with name, short name, `isAbstract`, direction, type, `isConjugated`,
+multiplicity, `specializes`, `redefines`, value, doc and members), `relationship` (`connect`,
+`bind`, `allocate`, `flow`, `succession`, `satisfy`, `dependency`, from a source to a target) and
+`text` (anything else, as written). The writer uses 4 spaces a level, one element a line, a blank
+line between the elements at the top, the members in the order given. `readSysmlMembers` reads a
+text back: an element is described only when the writer would write its header the same character
+for character, else it stays `text`; notes and the layout's package are left out.
+
+## The layout annotation
+
+`writeSysmlLayout(editor, views)` puts one package at the end of the text, in place of the one
+there; `removeSysmlLayout(editor)` takes it out; `readSysmlLayout(document)` reads the views back;
+`sysmlLayoutMember(views)` is the package as the last member of a fresh text. An element is named
+by its qualified name as a string (names unquoted, joined by `::`), so a renamed element leaves a
+row nobody reads, not a broken reference. Each row is the name, x, y, width, height; numbers are
+kept to a hundredth. It is plain metadata as SysML 2.0 writes it (8.2.2.27): the usages' bodies
+only redefine the definition's features with literal values and sequences of them, which
+metadata takes; `view` is a reserved word, hence `viewName`.
+
+```
+package DiagramLayouts {
+    doc /* Where each view draws its elements: qualified name, x, y, width and height. Not part of the model: delete this package to drop the layout. */
+    metadata def DiagramLayout {
+        attribute viewName : ScalarValues::String;
+        attribute boxes : Base::Anything[0..*] ordered nonunique;
+    }
+    metadata DiagramLayout {
+        viewName = "Vehicles";
+        boxes = (
+            ("Vehicles::Car", 40, 40, 160, 80),
+            ("Vehicles::Engine", 260, 40, 160, 80)
+        );
+    }
+}
+```
+
+## Gaps
+
+| What | Why |
+| --- | --- |
+| A layout written and taken out again gives the text back byte for byte, but for a text that ends in a line of spaces or mixes line ends | Taking a member out keeps no more blank lines than were on either side and writes the text's first line end; 308 of the 310 files below come back byte for byte |
+| References to a renamed or moved element | Not followed: the export (SysML 4/10 on) knows what it renamed and edits the references with `setReferences` |
+| Whether the official pilot implementation accepts the layout | Written from the grammar (metadata usage, `MetadataBodyUsage`: redefinitions with a value); checked against other tools in SysML 10/10 |
+| `*/` in a doc | A comment cannot hold it: written `* /` |
+
+## Measured on the Release repository (not committed)
+
+On 2026-12-12, outside the repository, over the 310 `.sysml` files of tag `2026-10`: every file
+prints back unedited; 4,484 renames (up to 20 a file) each changed the name's text alone and read;
+2,926 members added (up to 10 a file) stayed inside their owner's text and read; of 3,014
+removals, 3,002 stayed inside their owner and read and 12 were refused (actions written inside
+another action's syntax: `send`, `assign`, `if`, `perform`); 1,355 of 1,455 usages took a new type
+and a doc of two lines and read, 100 were refused, nearly all for the type: statements such as
+`flow`, `first … then`, `connect`, `bind` and transitions have no place for `: T`, which the check
+of the header caught; the layout was written into all 310, read back the same, and left the
+model's text as it was.

@@ -227,7 +227,8 @@ export function isElementNode(node: SysmlNode): boolean {
   return node.element === true
 }
 
-function categoryOf(kind: string): SysmlTextCategory {
+/** The category of an element's metaclass (`PartUsage` is a usage). */
+export function sysmlCategory(kind: string): SysmlTextCategory {
   if (kind === 'Package' || kind === 'LibraryPackage' || kind === 'Namespace') return 'package'
   if (ANNOTATION_KINDS.has(kind)) return 'annotation'
   if (RELATIONSHIP_KINDS.has(kind)) return 'relationship'
@@ -328,7 +329,7 @@ class Element implements SysmlTextElement {
   ) {
     this.index = index
     this.metaclass = node.kind
-    this.category = categoryOf(node.kind)
+    this.category = sysmlCategory(node.kind)
     this.span = sysmlSpan(node)
     this.readHeader()
   }

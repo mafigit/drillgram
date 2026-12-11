@@ -2235,6 +2235,20 @@ export class DiagramEditor {
     await expect(this.shareDialog.getByRole('list', { name: 'Members' }).getByRole('listitem').filter({ hasText: email })).toBeVisible()
   }
 
+  /**
+   * With a server (J137): in "Share", turn the view link on or make an invite link that gives a
+   * role. Gives the link, and leaves the dialog open.
+   */
+  async makeLink(kind: 'View' | 'Invite', role?: 'Editor' | 'Viewer'): Promise<string> {
+    if (!(await this.shareDialog.isVisible())) await this.fileMenu(['Share'])
+    const group = this.shareDialog.getByRole('group', { name: `${kind} link` })
+    if (role) await group.getByRole('combobox', { name: 'Invite role' }).selectOption({ label: role })
+    await group.getByRole('button', { name: `Create ${kind.toLowerCase()} link` }).click()
+    const field = group.getByRole('textbox', { name: `${kind} link` })
+    await expect(field).toHaveValue(/\/join\//)
+    return field.inputValue()
+  }
+
   /** On the page a share link leads to: say who you are and join. */
   async join(name: string): Promise<void> {
     await this.page.getByRole('form', { name: 'Join' }).getByRole('textbox', { name: 'Your name' }).fill(name)

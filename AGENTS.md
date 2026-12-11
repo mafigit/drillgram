@@ -17,7 +17,7 @@ task touches.
 | C4 model | [docs/agents/c4.md](docs/agents/c4.md) | C4 is a shape library, not the model's rules: everything is a box. Then: c4model.com is the reference: abstractions, diagram scopes, notation, open gaps |
 | UML | [docs/agents/uml.md](docs/agents/uml.md) | A typed layer on the box model: `uml` data on boxes and connections, checked for form only; a view's notation is a hint |
 | Layout engine | [docs/agents/layout-engine.md](docs/agents/layout-engine.md) | Rust port of TALA in `packages/layout`, MPL-2.0; record TALA's answers before porting |
-| User journeys | [docs/journeys.md](docs/journeys.md) | J1 to J136 (J103 unused), each with an e2e test; journey test first |
+| User journeys | [docs/journeys.md](docs/journeys.md) | J1 to J137 (J103 unused), each with an e2e test; journey test first |
 | Workflow | [docs/agents/workflow.md](docs/agents/workflow.md) | Issue is the spec, PR lists tests, leave issues still in design alone; every diagram feature is an MCP tool too |
 | Stack | [docs/agents/stack.md](docs/agents/stack.md) | Vue 3 + Vite + TS, pnpm workspace, tools via mise |
 | Server | [docs/agents/server.md](docs/agents/server.md) | Go + Fiber + PostgreSQL in `apps/server`: tests through HTTP on a real database, migrations never changed, the log's entries are not read |

@@ -4711,7 +4711,8 @@ Also (the selection of the others): Ada adds "Web Shop" and "Billing"; Ben and C
 workspace. Ben selects "Web Shop", then "Billing", then nothing. Cleo selects "Web Shop". Ben
 selects "Billing" and closes his tab.
 
-Expected: "Share" is the workspace's members, each with their role, and no link. Nobody is asked
+Expected: "Share" is the workspace's members, each with their role, and no link of a session
+(its owner may give out a view or invite link, J137). Nobody is asked
 a name and nobody starts anything: who has the workspace open is in it with the others, at once,
 each by the name of their account in the top bar ("Ada (you)", "Ben", "Cleo"), whatever a
 browser says of itself. The page says once that the others see one's name and can see one's IP
@@ -4769,3 +4770,29 @@ and it stays inside the frame's width, clear of the ×. Where the next step up w
 something, it stops at the step before (`canvas/frameNames.ts` `groupNameAt`); where no step
 fits, it stays at its own size. Grown, it is pressed as ever: a press selects the frame's cards.
 Near in again, it is as it was.
+
+## J137 Share by a link
+
+Test: `apps/web/e2e/j137-share-by-link.spec.ts`. With a server only: the app without one shares
+by the link of a session (J19).
+
+1. Ada opens the app and adds a software system "Online Shop". Under File, "Share", she presses
+   "Create view link", picks "Editor" as the invite role and presses "Create invite link".
+2. Ben, signed in and no member, opens the view link. Cleo opens the invite link and adds a person
+   "Customer".
+3. Ada opens "Share" again, and turns the view link off. Ben opens the view link again.
+4. Ada makes a new invite link. Dan opens the old one.
+
+Also: Ben is signed out when he opens an invite link; he signs in and lands in the workspace.
+
+Expected: "Share" shows its owner, under the members, a view link and an invite link, each with a
+button to make it, then the link in a field with "Copy", "New" and "Turn off"; the invite link has
+a role, editor or viewer (never owner), picked before it is made and changed later for who opens it
+from then on. A link is `/join/<token>`; it opens the workspace for whoever is signed in (signed
+out, the sign-in comes first and leads on to it). The view link lets Ben look ("View only"),
+without making him a member: he is in no list of members, but the workspace is in his Home while
+the link is on. The invite link makes Cleo a member with the link's role at once; a member who has
+more keeps it. A link stays until its owner turns it off or makes a new one: then it leads Home,
+with a card "This link does not work any more", and who came by the old view link is shown out of
+the workspace at once. Who came by an invite link stays a member. Only an owner sees and changes
+the links.

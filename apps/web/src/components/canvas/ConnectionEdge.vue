@@ -20,6 +20,8 @@ import { CANVAS_ACTIONS, CANVAS_DRAG, CANVAS_FAR_LABELS, CANVAS_LIT_LABELS, CANV
 import type { ConnectionEdge, ObjectNode } from './types'
 import { NAVIGABILITY, RELATIONSHIP_KINDS, RELATIONSHIP_LABEL, hasEnds, isFlowKind } from './umlForm'
 import { umlDashed, umlEnds } from './umlEnds'
+import { sysmlDashed, sysmlEnds } from './sysmlEnds'
+import { SYSML_RELATIONSHIP_KINDS, SYSML_RELATIONSHIP_LABEL } from './sysmlForm'
 import { assemblySign } from './componentNodes'
 
 // A connector runs along the route the layout engine laid for it, around the cards. While one of
@@ -90,6 +92,8 @@ const line = computed(() => {
 
 /** The ends of a UML relationship (J89), as UML draws them: a mark at each, its multiplicity and role beside it. */
 const ends = computed(() => (props.data?.uml && course.value ? umlEnds(props.data.uml, course.value.points) : []))
+/** The ends of a SysML relationship (J139), as SysML v2's graphical notation draws them; UML's go first where a line is both. */
+const sysmlMarks = computed(() => (props.data?.sysml && !props.data.uml && course.value ? sysmlEnds(props.data.sysml, course.value.points) : []))
 /** An assembly connector (J109): a ball and a socket in the middle of its line, clear of its label. */
 const assembly = computed(() => {
   if (props.data?.uml?.metaclass !== 'Connector' || props.data.uml.kind !== 'assembly' || !course.value || !line.value) return undefined
@@ -102,7 +106,7 @@ const assembly = computed(() => {
  * the line has a style of its own (J85). A line of their parts, one level down, has its own (J18).
  */
 const dashes = computed(() =>
-  props.data?.lifted ? LIFTED_DASHES : props.data?.line ? LINE_DASHES[props.data.line] : umlDashed(props.data?.uml) ? LINE_DASHES.dashed : undefined,
+  props.data?.lifted ? LIFTED_DASHES : props.data?.line ? LINE_DASHES[props.data.line] : umlDashed(props.data?.uml) || (!props.data?.uml && sysmlDashed(props.data?.sysml)) ? LINE_DASHES.dashed : undefined,
 )
 
 /** Far out, whether its line is pointed at or chosen (#79): its label shows all it says then. */
@@ -171,13 +175,19 @@ function styleRemembered(): boolean {
 const umlLatched = ref(false)
 const umlEnd = computed(() => [source.value, target.value].some((node) => (node?.data as ObjectNode['data'] | undefined)?.uml !== undefined))
 const umlShown = computed(() => actions?.umlView.value === true || umlLatched.value || umlEnd.value)
+// SysML only where it is in use (J139), as UML: on a view in its notation, for a line that is
+// SysML already or one between boxes that are.
+const sysmlLatched = ref(false)
+const sysmlEnd = computed(() => [source.value, target.value].some((node) => (node?.data as ObjectNode['data'] | undefined)?.sysml !== undefined))
+const sysmlShown = computed(() => actions?.sysmlView.value === true || sysmlLatched.value || sysmlEnd.value)
 watch(
   () => props.data?.labelling,
   (labelling) => {
     if (!labelling || !actions) return
     const styled = actions.labelColour.value !== undefined || actions.labelLine.value !== undefined || actions.labelKind.value !== ''
-    styleOpen.value = styled || actions.umlView.value || styleRemembered()
+    styleOpen.value = styled || actions.labelSysmlKind.value !== '' || actions.umlView.value || actions.sysmlView.value || styleRemembered()
     umlLatched.value = actions.labelKind.value !== ''
+    sysmlLatched.value = actions.labelSysmlKind.value !== ''
   },
   { immediate: true },
 )
@@ -262,6 +272,16 @@ const formStyle = computed(() => {
     >
       <path v-if="end.path" :d="end.path" class="uml-end" :class="end.fill && `is-${end.fill}`" />
       <text v-for="text in end.texts" :key="text.text" :x="text.x" :y="text.y" :text-anchor="text.anchor" dominant-baseline="middle" class="uml-end-text">{{ text.text }}</text>
+    </g>
+    <g
+      v-for="end in sysmlMarks"
+      :key="`sysml-${end.side}`"
+      :data-testid="`sysml-end-${end.side}`"
+      :data-mark="end.mark"
+      :style="data?.colour ? { '--line-colour': `var(--line-${data.colour})` } : undefined"
+    >
+      <path v-if="end.path" :d="end.path" class="uml-end" :class="end.fill && `is-${end.fill}`" />
+      <path v-if="end.extra" :d="end.extra" class="uml-end is-filled" />
     </g>
     <g v-if="assembly" data-testid="uml-assembly" class="uml-assembly" :style="data?.colour ? { '--line-colour': `var(--line-${data.colour})` } : undefined">
       <path :d="assembly.socket" class="uml-end" />
@@ -453,6 +473,18 @@ const formStyle = computed(() => {
               Interrupting
             </label>
           </template>
+        </div>
+        <!-- What it is in SysML v2 (J139): picked, it is drawn so at once. Only where SysML is in use. -->
+        <div v-if="sysmlShown" class="flex flex-wrap items-center gap-1 px-1">
+          <select
+            :value="actions.labelSysmlKind.value"
+            aria-label="SysML relationship"
+            class="form-select h-7 w-auto py-0 text-xs"
+            @change="actions.setSysmlKind(($event.target as HTMLSelectElement).value as never)"
+          >
+            <option value="">SysML kind: none</option>
+            <option v-for="kind in SYSML_RELATIONSHIP_KINDS" :key="kind" :value="kind">{{ SYSML_RELATIONSHIP_LABEL[kind] }}</option>
+          </select>
         </div>
         <!-- The style of the line (J85): solid, dashed or dotted; a press draws it so at once. -->
         <div role="radiogroup" aria-label="Line" class="flex items-center gap-1 px-1 pb-0.5">

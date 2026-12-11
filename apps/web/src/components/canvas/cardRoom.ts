@@ -1,10 +1,11 @@
-import { CARD, STICKY_NOTE, controlNodeSize, instanceTitle, isInstance, printAttribute, printOperation, printSlot, vertexSize } from '@drillgram/model'
-import type { BoxShape, ElementKind, Size, TableColumn, UmlElement } from '@drillgram/model'
+import { CARD, STICKY_NOTE, controlNodeSize, instanceTitle, isInstance, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlTitle, vertexSize } from '@drillgram/model'
+import type { BoxShape, ElementKind, Size, SysmlElement, TableColumn, UmlElement } from '@drillgram/model'
 import { renderMarkdown } from '@/lib/markdown'
 import { languageIcon } from './codeLanguages'
 import { cardType } from './kinds'
 import { boxShape } from './shapes'
 import { drawnAsClassifier, drawnAsObject, taggedValueRows, umlKeywords } from './umlForm'
+import { drawnAsSysml, sysmlKeywordOf } from './sysmlForm'
 
 /** A card grows with its text up to this height, in canvas pixels; longer text scrolls inside it. */
 export const MAX_CARD_HEIGHT = 480
@@ -25,6 +26,8 @@ export interface CardText {
   columns?: readonly Pick<TableColumn, 'name'>[]
   /** What it is in UML (J89): a classifier is laid out with its compartments, unless it has an outline. */
   uml?: UmlElement
+  /** What it is in SysML v2 (J139): laid out with its keyword and compartments, unless it has an outline. */
+  sysml?: SysmlElement
 }
 
 /**
@@ -47,7 +50,7 @@ export function cardRoom(card: CardText): Size {
   const sign = signSize(card)
   if (sign) return sign
   if (typeof document === 'undefined') return CARD
-  if (card.shape !== 'table' && !isUml(card) && !card.description) return CARD
+  if (card.shape !== 'table' && !isUml(card) && !isSysml(card) && !card.description) return CARD
   const probe = probeFor(card, CARD)
   document.body.append(probe.box)
   const needed = probe.box.offsetHeight + probe.air
@@ -91,9 +94,13 @@ interface Probe {
  */
 const isUml = (card: CardText): card is CardText & { uml: UmlElement } => drawnAsClassifier(card) || drawnAsObject(card)
 
+/** Whether a card is drawn the SysML way (J139): its keyword, its title, its compartments. */
+const isSysml = (card: CardText): card is CardText & { sysml: SysmlElement } => drawnAsSysml(card) && card.sysml?.metaclass !== 'PortUsage'
+
 function probeFor(card: CardText, size: Size): Probe {
   if (card.shape === 'table') return tableProbe(card, size)
   if (isUml(card)) return umlProbe(card, size)
+  if (isSysml(card)) return sysmlProbe(card, size)
   if (card.kind === 'code') return codeProbe(card, size)
   const type = cardType({ kind: card.kind, technology: card.technology, external: card.external === true })
   // An icon node's icon stands over the name, in the room its outline keeps (shapes.ts).
@@ -244,6 +251,45 @@ function umlProbe(card: CardText & { uml: UmlElement }, size: Size): Probe {
   if (taggedValueRows(uml).length > 0) compartment(taggedValueRows(uml))
   if (card.description?.trim()) {
     const text = el('div', `card-text w-full text-[11px] leading-snug${code ? ' is-code' : ''}`)
+    text.innerHTML = renderMarkdown(card.description)
+    body.append(text)
+  }
+  probe.append(body)
+  const type = cardType({ kind: card.kind, technology: card.technology, external: card.external === true })
+  let line: HTMLElement | undefined
+  if (type) {
+    line = el('span', 'card-type w-full truncate font-mono text-[10px] leading-tight', type)
+    probe.append(line)
+  }
+  return { box: probe, air: 2, name, type: line }
+}
+
+/**
+ * The same for a SysML v2 element (J139): its keyword, its title, a named compartment per list of
+ * features that has any, its text under them (`.object-card.is-uml.is-sysml` in main.css).
+ */
+function sysmlProbe(card: CardText & { sysml: SysmlElement }, size: Size): Probe {
+  const probe = el('div', 'object-card is-uml is-sysml')
+  probe.setAttribute('aria-hidden', 'true')
+  probe.style.cssText = `position:absolute;left:-10000px;top:0;visibility:hidden;pointer-events:none;box-sizing:border-box;width:${size.width}px;border:1px solid transparent;display:flex;flex-direction:column`
+  const body = el('div', 'card-body flex w-full flex-col')
+  body.append(el('p', 'card-uml-keywords', sysmlKeywordOf(card.sysml)))
+  const nameRow = el('div', 'card-name-row relative w-full shrink-0')
+  const name = el('strong', 'card-name line-clamp-2 block text-[15px] leading-tight font-semibold', sysmlTitle(card.name, card.sysml))
+  nameRow.append(name)
+  body.append(nameRow)
+  for (const compartment of ['attributes', 'ports'] as const) {
+    const features = card.sysml[compartment] ?? []
+    if (features.length === 0) continue
+    const box = el('div', 'card-compartment is-sysml')
+    box.append(el('p', 'compartment-name', compartment))
+    const list = el('ul', '')
+    for (const feature of features) list.append(el('li', '', printSysmlFeature(feature, { quoted: false })))
+    box.append(list)
+    body.append(box)
+  }
+  if (card.description?.trim()) {
+    const text = el('div', 'card-text w-full text-[11px] leading-snug')
     text.innerHTML = renderMarkdown(card.description)
     body.append(text)
   }

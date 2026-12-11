@@ -2,12 +2,12 @@
 import { computed, ref, watch } from 'vue'
 import { ChevronDownIcon, ShapesIcon } from '@lucide/vue'
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
-import type { BoxShape, ElementKind, PseudostateKind, UmlMetaclass, ViewNotation } from '@drillgram/model'
+import type { BoxShape, ElementKind, PseudostateKind, SysmlMetaclass, UmlMetaclass, ViewNotation } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { iconUrl, useTechIcons } from '../composables/useTechIcons'
 import { Input } from '@/components/ui/input'
-import { KIND_ICON, NOTATION_LIBRARY, SHAPE_LIBRARIES, iconLibraries, isUmlLibrary, searchShapes } from './canvas/kinds'
+import { KIND_ICON, NOTATION_LIBRARY, SHAPE_LIBRARIES, iconLibraries, isModellingLibrary, searchShapes } from './canvas/kinds'
 import type { FoundShape } from './canvas/kinds'
 import { rememberShape } from './canvas/recentShapes'
 import ShapeGlyph from './canvas/ShapeGlyph.vue'
@@ -24,7 +24,7 @@ const props = defineProps<{
   /** Asked to open from elsewhere (N or /, the empty workspace); `byKey`: from the keyboard. A new object each time. */
   ask?: { byKey: boolean }
 }>()
-const emit = defineEmits<{ pick: [kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string, uml?: UmlMetaclass, pseudostate?: PseudostateKind] }>()
+const emit = defineEmits<{ pick: [kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string, uml?: UmlMetaclass, pseudostate?: PseudostateKind, sysml?: SysmlMetaclass] }>()
 
 const open = ref(false)
 /** The library of the view's notation, while no other tab was picked since the picker opened. */
@@ -51,9 +51,9 @@ watch(
     open.value = true
   },
 )
-// UML's libraries last, after the clouds': C4 and free drawing come first (J117).
+// UML's and SysML's libraries last, after the clouds': C4 and free drawing come first (J117, J139).
 const libraries = computed(() =>
-  [...SHAPE_LIBRARIES.filter((library) => !isUmlLibrary(library.name)), ...iconLibraries(cloudIcons.value.values()), ...SHAPE_LIBRARIES.filter((library) => isUmlLibrary(library.name))].map((library) => ({ ...library, shapes: library.shapes.filter((shape) => props.kinds.includes(shape.kind)) })).filter(
+  [...SHAPE_LIBRARIES.filter((library) => !isModellingLibrary(library.name)), ...iconLibraries(cloudIcons.value.values()), ...SHAPE_LIBRARIES.filter((library) => isModellingLibrary(library.name))].map((library) => ({ ...library, shapes: library.shapes.filter((shape) => props.kinds.includes(shape.kind)) })).filter(
     (library) => library.shapes.length > 0,
   ),
 )
@@ -78,9 +78,17 @@ function storedRecent(): string[] {
   }
 }
 const recent = ref(storedRecent())
+// UML's and SysML's tabs not on a C4 view (J117, J139): there one picked last time is no tab of
+// its own, nor the tab the picker opens on, unless picked under "More libraries" since the picker
+// opened. Free drawing, in no notation, keeps the tabs picked last, as before.
+const modellingView = computed(() => props.notation !== 'c4')
+const pickedHere = ref(new Set<string>())
+watch(open, (now) => now && (pickedHere.value = new Set()))
+const inUse = (name: string | undefined) => name !== undefined && (!isModellingLibrary(name) || modellingView.value || pickedHere.value.has(name))
 const tab = computed({
-  get: () => libraries.value.find((library) => library.name === (notationTab.value ?? chosen.value))?.name ?? libraries.value[0]?.name ?? '',
+  get: () => libraries.value.find((library) => library.name === (notationTab.value ?? (inUse(chosen.value) ? chosen.value : undefined)))?.name ?? libraries.value[0]?.name ?? '',
   set: (name: string) => {
+    pickedHere.value = new Set([...pickedHere.value, name])
     notationTab.value = undefined
     chosen.value = name
     recent.value = [name, ...recent.value.filter((other) => other !== name)].slice(0, 3)
@@ -99,7 +107,7 @@ const allLibraries = ref(false)
 watch(open, (now) => now && (allLibraries.value = false))
 const shownLibraries = computed(() => {
   if (allLibraries.value) return libraries.value
-  const near = new Set([...ALWAYS, tab.value, ...recent.value, ...(props.notation ? [NOTATION_LIBRARY[props.notation]] : [])])
+  const near = new Set([...ALWAYS, tab.value, ...recent.value.filter(inUse), ...(props.notation ? [NOTATION_LIBRARY[props.notation]] : [])])
   return libraries.value.filter((library) => near.has(library.name))
 })
 // Shown while it has libraries to show, and while they are shown, to take them away again.
@@ -114,7 +122,7 @@ function pick(shape: FoundShape) {
   open.value = false
   query.value = ''
   rememberShape(shape)
-  emit('pick', shape.kind, shape.technology, shape.shape, shape.icon, shape.uml, shape.pseudostate)
+  emit('pick', shape.kind, shape.technology, shape.shape, shape.icon, shape.uml, shape.pseudostate, shape.sysml)
 }
 
 /**

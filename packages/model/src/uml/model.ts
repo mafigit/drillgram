@@ -394,7 +394,7 @@ function strayPartProblem(uml: Record<string, unknown>): string | undefined {
 /**
  * The view notations: a hint that picks the palette, the rules and the export dialect, and never
  * limits what a view holds. `c4` titles a view with its C4 type (J93) and is taken on by the views
- * inside its boxes; the others are UML's.
+ * inside its boxes; `sysmlGeneral` is SysML v2's general view (sysml/model.ts); the others are UML's.
  */
 export const VIEW_NOTATIONS = [
   'c4',
@@ -412,6 +412,8 @@ export const VIEW_NOTATIONS = [
   'umlProfile',
   'umlInteractionOverview',
   'umlTiming',
+  // SysML v2's (SysML 1/10): the general view, its definitions and usages; docs/agents/sysml.md.
+  'sysmlGeneral',
 ] as const
 export type ViewNotation = (typeof VIEW_NOTATIONS)[number]
 
@@ -431,6 +433,7 @@ export const NOTATION_LABEL: Record<ViewNotation, string> = {
   umlProfile: 'UML profile diagram',
   umlInteractionOverview: 'UML interaction overview diagram',
   umlTiming: 'UML timing diagram',
+  sysmlGeneral: 'SysML general view',
 }
 
 /**

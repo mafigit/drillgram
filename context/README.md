@@ -367,6 +367,21 @@ Project started 2026-11-03.
   writes any view but a flow as a UML model, C4's kinds as stereotypes (J108, issue #36). Not yet:
   the SVG and PNG draw a classifier as a plain card and the line with no ends; D2 and PlantUML
   write no class diagram; Mermaid has no role names.
+- SysML general view (J139, 2026-12-12; SysML 1/10, [sysml](../docs/agents/sysml.md)): SysML v2,
+  based on OMG SysML 2.0, is a typed layer of its own beside UML: a box or a connection may carry
+  `sysml` data, whatever its kind and its `uml`; `validateWorkspace` checks only its form. The
+  notation "SysML general view" (under "SysML…" in the picker, unfolded once the workspace uses
+  SysML) opens "Add shape" on the library "SysML": part def, part, port def, port, attribute def,
+  item def, item, package. A definition has square corners, a usage rounded ones, each its keyword
+  in guillemets («part def»); a usage's title says its type (`engine : Engine`); attributes and
+  ports are rows of the form and compartments of the card, as SysML writes a feature. A part is a
+  box inside its owner; a port usage inside it is a small square on its border on every view. A
+  line's form has "SysML relationship": specialization (a hollow triangle), feature typing (with two
+  dots), subsetting, redefinition (with a bar), dependency (dashed, an open arrow) and composite
+  membership (a filled diamond at the owner); the key lists them. On a plain C4 view neither UML's
+  nor SysML's library is a tab of "Add shape". An agent does all of it (`sysml` on the box and
+  relationship tools, `set_view_notation` `sysmlGeneral`). Not yet: the text (SysML 2/10, 3/10),
+  SysML in "Change kind…", the SVG and PNG draw a SysML box as a plain card.
 - UML state machine diagram (J105, 2026-12-02; UML 4/15, [uml](../docs/agents/uml.md)): the
   notation "UML state machine diagram" opens "Add shape" on the library "UML state": State,
   the pseudostates (Initial, Choice, Fork, Join, Shallow and Deep history, Entry and Exit

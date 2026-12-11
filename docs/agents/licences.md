@@ -39,6 +39,13 @@ states no licence in a manifest: `go-licenses` reads each module's licence file 
 (`DRILLGRAM_GO_MODULES` in the check's image). Only modules that are in the server count, not
 those its tests alone use.
 
+## Files that must not come in
+
+- **SysML v2's pilot implementation and Release repository** (EPL-2.0): no code ported from the
+  pilot's Xtext or Java, and no grammar (`*.kebnf`, `*.kgbnf`), library or example file copied in.
+  Reading them as a reference is fine; SysML v2 is our own code from the OMG specification
+  ([sysml.md](sysml.md)).
+
 ## What the checks do not know
 
 - Whether a picture may be shipped at all: that is read and decided by a person

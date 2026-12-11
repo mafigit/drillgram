@@ -1,14 +1,15 @@
 import type { Component } from 'vue'
 import { AppWindowIcon, BoxIcon, BracesIcon, ComponentIcon, NetworkIcon, ServerIcon, SquareIcon, UserIcon } from '@lucide/vue'
 import { CODE_LANGUAGES, OTHER_LANGUAGE, codeTechnology } from './codeLanguages'
-import { BOX_SHAPES, UML_ACTIVITY_NODES, umlShape, vertexShape } from '@drillgram/model'
-import type { BoxShape, ElementKind, PseudostateKind, UmlActivityNode, UmlClassifier, UmlInteractionNode, UmlMetaclass, ViewNotation, Workspace } from '@drillgram/model'
+import { BOX_SHAPES, UML_ACTIVITY_NODES, sysmlShape, umlShape, vertexShape } from '@drillgram/model'
+import type { BoxShape, ElementKind, PseudostateKind, SysmlMetaclass, UmlActivityNode, UmlClassifier, UmlInteractionNode, UmlMetaclass, ViewNotation, Workspace } from '@drillgram/model'
 import { BASIC_SHAPES, DEPLOYMENT_SHAPES, NETWORK_SHAPES, SHAPE_ABOUT, STATE_SHAPES } from './shapes'
 import { CLASSIFIER_LABEL, VERTEX_LABEL } from './umlForm'
 import { ACTIVITY_NODE_ABOUT, ACTIVITY_NODE_LABEL } from './activityNodes'
 import { STRUCTURE_ABOUT, STRUCTURE_LABEL } from './structureShapes'
 import type { UmlShapeElement } from './structureShapes'
 import { INTERACTION_NODE_ABOUT, INTERACTION_NODE_LABEL } from './interactionNodes'
+import { SYSML_ABOUT, SYSML_LABEL, SYSML_LIBRARY_METACLASSES } from './sysmlForm'
 
 export const KIND_LABEL: Record<ElementKind, string> = {
   box: 'Box',
@@ -72,6 +73,8 @@ export interface Shape {
   uml?: UmlMetaclass
   /** The kind of pseudostate the new box is (J105), with `uml` Pseudostate. */
   pseudostate?: PseudostateKind
+  /** What the new box is in SysML v2 (SysML 1/10): a part def, a port. Nothing in SysML without. */
+  sysml?: SysmlMetaclass
 }
 
 /** A library of shapes: what "Add shape" offers, on tabs. */
@@ -187,6 +190,8 @@ export const NOTATION_LIBRARY: Record<ViewNotation, string> = {
   umlInteractionOverview: 'UML interaction overview',
   // A lifeline of a timing diagram (J115) is any box, as on the sequence diagram it shares.
   umlTiming: 'UML',
+  // SysML v2's general view (SysML 1/10): its definitions and usages.
+  sysmlGeneral: 'SysML',
 }
 
 /** What each vertex of a state machine is for, in one line, for the shape picker (J105). */
@@ -278,6 +283,15 @@ export const SHAPE_LIBRARIES: ShapeLibrary[] = [
   umlLibrary('UML deployment', 'A deployment diagram: nodes, execution environments and the artifacts deployed on them'),
   umlLibrary('UML profile', 'A profile diagram: a profile, its stereotypes and the metaclasses they extend'),
   umlLibrary('UML interaction overview', 'An interaction overview: interaction uses and inline interactions, joined by the nodes that steer the flow'),
+  // SysML v2's general view (SysML 1/10): a typed layer of its own, not UML's (sysmlForm.ts).
+  {
+    name: 'SysML',
+    about: 'SysML v2, based on OMG SysML 2.0: definitions with square corners, usages with rounded ones, ports and packages',
+    shapes: SYSML_LIBRARY_METACLASSES.map((metaclass) => {
+      const shape = sysmlShape({ metaclass })
+      return { kind: 'box' as const, label: SYSML_LABEL[metaclass], about: SYSML_ABOUT[metaclass], sysml: metaclass, ...(shape && { shape }) }
+    }),
+  },
   {
     name: 'Network',
     about: 'The devices of a network: routers, switches, firewalls, servers',
@@ -292,6 +306,14 @@ export const SHAPE_LIBRARIES: ShapeLibrary[] = [
 /** Whether a library is one of UML's ("UML", "UML state", …): offered after the others (J117). */
 export function isUmlLibrary(name: string): boolean {
   return name === 'UML' || name.startsWith('UML ')
+}
+
+/**
+ * Whether a library is one of a modelling language's, UML's or SysML's: offered after the others,
+ * and as a tab of its own only on a view in a notation of theirs (J117, J139).
+ */
+export function isModellingLibrary(name: string): boolean {
+  return isUmlLibrary(name) || name === 'SysML'
 }
 
 /** The name the form gives any metaclass a library offers. */
@@ -382,10 +404,10 @@ export function searchShapes(libraries: readonly ShapeLibrary[], query: string):
  * a technology no language of the library has.
  */
 export function isKindOf(
-  box: { kind: ElementKind; shape?: BoxShape; uml?: { metaclass: UmlMetaclass; kind?: PseudostateKind }; icons?: string[]; technology?: string },
+  box: { kind: ElementKind; shape?: BoxShape; uml?: { metaclass: UmlMetaclass; kind?: PseudostateKind }; sysml?: { metaclass: SysmlMetaclass }; icons?: string[]; technology?: string },
   shape: Shape,
 ): boolean {
-  if (box.kind !== shape.kind || box.shape !== shape.shape || box.uml?.metaclass !== shape.uml || box.uml?.kind !== shape.pseudostate) return false
+  if (box.kind !== shape.kind || box.shape !== shape.shape || box.uml?.metaclass !== shape.uml || box.uml?.kind !== shape.pseudostate || box.sysml?.metaclass !== shape.sysml) return false
   if (shape.shape === 'icon') return box.icons?.[0] === shape.icon
   if (box.kind !== 'code') return true
   const technology = box.technology ?? ''
@@ -405,6 +427,7 @@ export function kindLibraries(ws: Workspace, notation: ViewNotation | undefined,
     const from = libraries.find((library) => library.shapes.some((shape) => isKindOf(box, shape)))
     if (from) used.add(from.name)
   }
-  const offered = libraries.filter((library) => used.has(library.name))
+  // A box made SysML by "Change kind…" is for a later slice: its kinds carry no SysML yet (SysML 1/10).
+  const offered = libraries.filter((library) => used.has(library.name) && library.name !== 'SysML')
   return [...offered.filter((library) => !isUmlLibrary(library.name)), ...offered.filter((library) => isUmlLibrary(library.name))]
 }

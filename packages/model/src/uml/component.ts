@@ -43,17 +43,21 @@ export function isConnectorKind(kind: unknown): kind is ConnectorKind {
   return typeof kind === 'string' && (CONNECTOR_KINDS as readonly string[]).includes(kind)
 }
 
-/** Whether a box is a UML port: its card is small, and stuck on the box it is a port of. */
-export function isPort(object: { uml?: { metaclass: string } } | undefined): boolean {
-  return object?.uml?.metaclass === 'Port'
+/**
+ * Whether a box is a port: its card is small, and stuck on the box it is a port of. A UML port, or
+ * a SysML v2 port usage (SysML 1/10), which the general view draws the same way: a small square on
+ * its owner's border.
+ */
+export function isPort(object: { uml?: { metaclass: string }; sysml?: { metaclass: string } } | undefined): boolean {
+  return object?.uml?.metaclass === 'Port' || object?.sysml?.metaclass === 'PortUsage'
 }
 
 /** The size of a port's card on any view: a small square on its box's border. */
 export const PORT_SIZE: Size = { width: 24, height: 24 }
 
-/** The size the card of a box has by what it is in UML: a port's; `undefined` for any other. */
-export function portSize(uml: { metaclass: string } | undefined): Size | undefined {
-  return uml?.metaclass === 'Port' ? PORT_SIZE : undefined
+/** The size the card of a box has by what it is in UML or SysML: a port's; `undefined` for any other. */
+export function portSize(uml: { metaclass: string } | undefined, sysml?: { metaclass: string }): Size | undefined {
+  return uml?.metaclass === 'Port' || sysml?.metaclass === 'PortUsage' ? PORT_SIZE : undefined
 }
 
 /**

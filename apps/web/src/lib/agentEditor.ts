@@ -67,7 +67,7 @@ import {
 // OCL's parser and evaluator (J72: not before a workspace opens): the agent's tools are loaded
 // when an agent connects, and with them OCL, in place for `check_diagram` too.
 import { checkConstraints, parseOcl } from '@drillgram/model/ocl'
-import type { Decision, Diagram, DiagramFile, Interaction, DiagramLayout, GatheredSource, ElementKind, ObjectDetails, Point, UmlAttribute, StateChange, TimeConstraint, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
+import type { Decision, Diagram, DiagramFile, Interaction, DiagramLayout, GatheredSource, ElementKind, ObjectDetails, Point, SysmlElement, UmlAttribute, StateChange, TimeConstraint, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
 
 /** The hints of a profile (UML 15/15), which apply_stereotype returns for the box. */
 const PROFILE_HINTS: readonly string[] = ['uml.stereotype-metaclass', 'uml.tagged-value', 'uml.profile-applied']
@@ -496,20 +496,22 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       return { view: viewSummary(editor.view()) }
     }
     case 'add_box': {
-      const { kind, name, at, uml, ...rest } = tool.args
+      const { kind, name, at, uml, sysml, ...rest } = tool.args
       umlNamesKnown(uml)
       const before = new Set(Object.keys(view.positions))
-      // What it is in UML is tidied as the model keeps it (false flags, empty lists left out).
-      const details: ObjectDetails = { ...rest, ...(uml && { uml: uml as UmlElement }) }
-      return commit(editor.addBox(kind, name, details, at), () => ({
-        id: editor.showAdded(before), name, kind,
-      }))
+      // What it is in UML, and in SysML v2 (J139), is tidied as the model keeps it (false flags, empty lists left out).
+      const details: ObjectDetails = { ...rest, ...(uml && { uml: uml as UmlElement }), ...(sysml && { sysml: sysml as SysmlElement }) }
+      return commit(editor.addBox(kind, name, details, at), () => {
+        const made = editor.showAdded(before)
+        const kept = editor.workspace().model.objects.find((object) => object.id === made)?.sysml
+        return { id: made, name, kind, ...(kept && { sysml: kept }) }
+      })
     }
     case 'edit_box': {
-      const { box_id: id, name, uml, ...rest } = tool.args
+      const { box_id: id, name, uml, sysml, ...rest } = tool.args
       const old = box(id)
       umlNamesKnown(uml)
-      const details: ObjectDetails = { ...rest, ...(uml !== undefined && { uml: uml as UmlElement | null }) }
+      const details: ObjectDetails = { ...rest, ...(uml !== undefined && { uml: uml as UmlElement | null }), ...(sysml !== undefined && { sysml: sysml as SysmlElement | null }) }
       return commit(editor.editBox(id, name ?? old.name, details))
     }
     case 'delete_boxes':
@@ -654,24 +656,25 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       return commit({ type: 'objectIconsSet', object: id, icons })
     }
     case 'add_relationship': {
-      const { from, to, label, technology, uml } = tool.args
+      const { from, to, label, technology, uml, sysml } = tool.args
       if (!connectable(workspace, viewId, from, to)) {
         throw new Error('These boxes cannot be connected on this view. Check the diagram and their IDs.')
       }
-      return commit({ type: 'connected', view: viewId, from, to, label, technology, ...(uml && { uml: uml as UmlConnection }) }, () => ({
+      return commit({ type: 'connected', view: viewId, from, to, label, technology, ...(uml && { uml: uml as UmlConnection }), ...(sysml && { sysml }) }, () => ({
         ...editor.workspace().model.connections.at(-1)!,
       }))
     }
     case 'edit_relationship': {
-      const { relationship_id: id, label, technology, uml } = tool.args
+      const { relationship_id: id, label, technology, uml, sysml } = tool.args
       const old = relationship(id)
-      // Its label and what it is in UML are a change each.
-      const labelled = uml === undefined || label !== undefined || technology !== undefined
+      // Its label, what it is in UML and what it is in SysML v2 (J139) are a change each.
+      const labelled = (uml === undefined && sysml === undefined) || label !== undefined || technology !== undefined
         ? await commit({ type: 'connectionLabelled', connection: id, label: label ?? old.label ?? '', technology })
         : { changed: false }
-      if (uml === undefined) return labelled
-      const typed = await commit({ type: 'connectionTyped', connection: id, ...(uml && { uml: uml as UmlConnection }) })
-      return { changed: labelled.changed === true || typed.changed === true }
+      const typed = uml === undefined ? { changed: false } : await commit({ type: 'connectionTyped', connection: id, ...(uml && { uml: uml as UmlConnection }) })
+      const system = sysml === undefined ? { changed: false } : await commit({ type: 'connectionTyped', connection: id, sysml })
+      if (uml === undefined && sysml === undefined) return labelled
+      return { changed: labelled.changed === true || typed.changed === true || system.changed === true }
     }
     case 'set_key_meaning': {
       const { entry_id: id, meaning } = tool.args

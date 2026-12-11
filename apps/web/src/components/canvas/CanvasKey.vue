@@ -13,6 +13,7 @@ import { interactionNodeKeyParts } from './interactionNodes'
 import { structureKeyParts } from './componentNodes'
 import { iconUrl } from '../../composables/useTechIcons'
 import type { KeyEntry, KeySign, UmlKeyRelationship } from '../../export/key'
+import { sysmlKeyParts } from '../../export/key'
 import { LIFELINE_DASHES } from '../../export/svg'
 
 // C4 asks every diagram for a key that explains its notation (c4model.com/diagrams/notation):
@@ -211,7 +212,7 @@ function cancel() {
               'is-tinted': entry.sign.type === 'groupStyle' && entry.sign.style.tinted,
               'rounded-md border': entry.sign.type === 'fill' || entry.sign.type === 'note',
               'bg-card rounded-md border opacity-25': entry.sign.type === 'untagged',
-              'text-muted-foreground': (entry.sign.type !== 'line' || !entry.sign.open) && ['line', 'umlClass', 'umlAbstract', 'umlRelationship', 'umlFlow', 'umlGuard', 'umlInterrupting', 'umlStructure', 'shape', 'instances', 'perspective', 'lifeline', 'linked'].includes(entry.sign.type),
+              'text-muted-foreground': (entry.sign.type !== 'line' || !entry.sign.open) && ['line', 'umlClass', 'umlAbstract', 'umlRelationship', 'umlFlow', 'umlGuard', 'umlInterrupting', 'umlStructure', 'sysml', 'shape', 'instances', 'perspective', 'lifeline', 'linked'].includes(entry.sign.type),
               'text-foreground': entry.sign.type === 'line' && entry.sign.open,
             }"
             :style="
@@ -258,6 +259,18 @@ function cancel() {
               <path v-if="UML_LOOK[entry.sign.kind].end === 'triangle'" d="M19 5l-6-4v8z" stroke="currentColor" stroke-width="1" fill="none" />
               <path v-if="UML_LOOK[entry.sign.kind].end === 'filled-triangle'" d="M19 5l-6-4v8z" stroke="currentColor" stroke-width="1" fill="currentColor" />
               <path v-if="UML_LOOK[entry.sign.kind].end === 'arrow'" d="M14 1.5l5 3.5-5 3.5" stroke="currentColor" stroke-width="1.2" fill="none" />
+            </svg>
+            <!-- SysML v2 (J139): a definition's square corners, a usage's rounded ones, a relationship's ends. -->
+            <svg v-else-if="entry.sign.type === 'sysml'" class="h-3.5 w-5" viewBox="0 0 20 14" aria-hidden="true">
+              <path
+                v-for="part in sysmlKeyParts(entry.sign.look)"
+                :key="part.d"
+                :d="part.d"
+                stroke="currentColor"
+                stroke-width="1.2"
+                :stroke-dasharray="part.dashed ? '3 2' : undefined"
+                :fill="part.fill === 'line' ? 'currentColor' : 'none'"
+              />
             </svg>
             <!-- A UML activity (J106): a node as the canvas draws it, a flow, a guard, a lightning. -->
             <svg v-else-if="entry.sign.type === 'umlActivityNode'" class="h-3.5 w-5" viewBox="0 0 20 14" aria-hidden="true">

@@ -16,7 +16,7 @@ import { Handle, NodeResizeControl, Position, ResizeControlVariant, storeToRefs,
 import type { NodeProps, OnResize, OnResizeEnd, ResizeParams } from '@xyflow/vue'
 import { CopyIcon, EllipsisIcon, ImagePlusIcon, LightbulbIcon, PaletteIcon, PencilIcon, PinIcon, ScrollTextIcon, UserIcon, ZoomInIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
-import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isActivityNode, isControlNode, isPort, printAttribute, printOperation, printSlot, typedName } from '@drillgram/model'
+import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isActivityNode, isControlNode, isPort, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlTitle, typedName } from '@drillgram/model'
 import type { FillColour } from '@drillgram/model'
 import { vFocus } from '@/lib/focus'
 import MarkdownField from '../MarkdownField.vue'
@@ -28,6 +28,7 @@ import { cardFits } from './cardRoom'
 import { floatingPanels } from './formPlace'
 import { KIND_ICON, cardType } from './kinds'
 import { drawnAsClassifier, drawnAsObject, taggedValueRows, umlKeywords } from './umlForm'
+import { drawnAsSysml, sysmlCorners, sysmlKeywordOf } from './sysmlForm'
 import { ARTIFACT_SIGN } from './structureShapes'
 import { RAKE, activitySign } from './activityNodes'
 import { frameTag } from './interactionNodes'
@@ -179,6 +180,17 @@ const tagged = computed(() => {
 // sockets (componentNodes.ts).
 const isComponent = computed(() => uml.value?.metaclass === 'Component')
 const isPortCard = computed(() => isPort(props.data))
+// SysML v2 (J139): a definition with square corners, a usage with rounded ones, the keyword in
+// guillemets over the name («part def»), a usage's title its type (`engine : Engine`), then the
+// compartments "attributes" and "ports", each named, a feature a row as SysML writes it. A port
+// usage is a port's small square on its owner's border; a package its folder.
+const sysml = computed(() => (!outline.value && !isTable.value && !isNote.value && !isPortCard.value && drawnAsSysml(props.data) ? props.data.sysml : undefined))
+const sysmlLook = computed(() => (sysml.value ? (sysmlCorners(sysml.value) ?? 'other') : undefined))
+const sysmlCompartments = computed(() => {
+  const drawn = sysml.value
+  if (!drawn) return []
+  return (['attributes', 'ports'] as const).flatMap((name) => (drawn[name]?.length ? [{ name, rows: drawn[name]!.map((feature) => printSysmlFeature(feature, { quoted: false })) }] : []))
+})
 /** How wide a word of the name is, in em of its font (600 of the body's): measured where the browser can. */
 function emWidth(word: string): number {
   // Measured again once the app's font is there: before, the browser's own stood in.
@@ -194,6 +206,7 @@ function emWidth(word: string): number {
 }
 const shownName = computed(() => {
   if (instance.value) return instanceTitle(props.data)
+  if (props.data.sysml && (sysml.value || isPortCard.value) && !props.data.uml) return sysmlTitle(props.data.name, props.data.sysml)
   return props.data.uml?.metaclass === 'Property' || isPortCard.value ? typedName(props.data.name, props.data.uml) : props.data.name
 })
 const interfaces = computed(() => {
@@ -203,7 +216,7 @@ const interfaces = computed(() => {
   const height = typeof props.height === 'number' ? props.height : CARD.height
   return interfaceSigns({ width, height }, given, isPortCard.value ? (props.data.portSide ?? 'right') : undefined)
 })
-const slanted = computed(() => (isCode.value && isAbstractCode(props.data.technology)) || uml.value?.isAbstract === true)
+const slanted = computed(() => (isCode.value && isAbstractCode(props.data.technology)) || uml.value?.isAbstract === true || sysml.value?.isAbstract === true)
 
 // The description is Markdown (lib/markdown.ts makes it safe HTML). The card is as tall as the
 // text needs when it was added or edited (cardRoom.ts measures it with the classes used here);
@@ -517,7 +530,7 @@ function onDoubleClick(event: MouseEvent) {
   else if (target.closest('[data-card-name]')) newName.value = props.data.name
   // A table's columns are written in its form, and so are a UML classifier's compartments.
   // An OCL constraint's text is written in its form, which says where it does not parse (UML 10/15).
-  else if (isTable.value || uml.value || instance.value || control.value || constraint.value !== undefined) edit(event)
+  else if (isTable.value || uml.value || instance.value || sysml.value || control.value || constraint.value !== undefined) edit(event)
   else newText.value = props.data.description ?? (isNote.value ? props.data.name : '')
 }
 
@@ -567,8 +580,8 @@ const SMALLEST = { width: 100, height: 60 }
 function shouldResize(_event: unknown, to: ResizeParams) {
   const now = { width: typeof props.width === 'number' ? props.width : CARD.width, height: typeof props.height === 'number' ? props.height : CARD.height }
   if (to.width >= now.width && to.height >= now.height) return true
-  const { name, kind, description, technology, external, shape, columns, icons, uml } = props.data
-  return cardFits({ name, kind, description, technology, external, shape, columns, uml, icons: icons.length }, to)
+  const { name, kind, description, technology, external, shape, columns, icons, uml, sysml } = props.data
+  return cardFits({ name, kind, description, technology, external, shape, columns, uml, sysml, icons: icons.length }, to)
 }
 const resizing = ({ params }: OnResize) => actions?.resizing(props.id, params)
 const resized = ({ params }: OnResizeEnd) => {
@@ -594,7 +607,8 @@ function commitText() {
       'is-external': data.external,
       'is-code': isCode,
       'is-table': isTable,
-      'is-uml': uml !== undefined || instance !== undefined,
+      'is-uml': uml !== undefined || instance !== undefined || sysml !== undefined,
+      'is-sysml': sysml !== undefined,
       'is-uml-control': control !== undefined,
       'is-uml-object': activity === 'ObjectNode',
       'is-uml-frame': tag !== undefined,
@@ -611,6 +625,7 @@ function commitText() {
     }"
     :data-takes-note="takesNote || undefined"
     :data-fill="fill"
+    :data-sysml="sysmlLook"
     :style="{
       '--kind': data.external ? 'var(--muted-foreground)' : `var(--kind-${data.kind})`,
       ...shapeRoom,
@@ -718,6 +733,7 @@ function commitText() {
 
     <div ref="body" class="card-body relative flex min-h-0 w-full flex-1 flex-col items-center gap-1" :class="newText !== undefined ? 'justify-start pt-3' : isIconNode ? 'justify-start' : 'justify-center'">
       <p v-if="keywords" data-testid="uml-keywords" class="card-uml-keywords">{{ keywords }}</p>
+      <p v-else-if="sysml" data-testid="sysml-keyword" class="card-uml-keywords">{{ sysmlKeywordOf(sysml) }}</p>
       <!-- The name, with the icons left of it; as much room is kept free on its right. -->
       <div v-if="!isNote" class="card-name-row relative w-full shrink-0" :style="isCode ? undefined : { paddingInline: iconsRoom }">
         <span v-if="badge" data-testid="code-badge" class="code-badge" aria-hidden="true">{{ badge }}</span>
@@ -744,7 +760,7 @@ function commitText() {
           @keydown.esc="newName = undefined"
           @blur="commitName"
         />
-        <strong v-else data-card-name class="card-name line-clamp-2 block text-[15px] leading-tight font-semibold" :class="{ italic: slanted, underline: instance !== undefined, 'sr-only': isVertexSign || isPortCard }" :style="{ '--word': widestWord }" @pointerenter="sayWholeName"><template v-for="(part, at) in nameBreaks.split(NAME_BREAK)" :key="at"><wbr v-if="at > 0" />{{ part }}</template></strong>
+        <strong v-else data-card-name :data-testid="sysml ? 'sysml-title' : undefined" class="card-name line-clamp-2 block text-[15px] leading-tight font-semibold" :class="{ italic: slanted, underline: instance !== undefined, 'sr-only': isVertexSign || isPortCard }" :style="{ '--word': widestWord }" @pointerenter="sayWholeName"><template v-for="(part, at) in nameBreaks.split(NAME_BREAK)" :key="at"><wbr v-if="at > 0" />{{ part }}</template></strong>
       </div>
       <!-- Gathered from other workspaces (J99), with their names: the key explains it. -->
       <span v-if="data.linkedFrom" data-testid="card-source" class="card-source text-muted-foreground w-full truncate text-[10px] leading-tight italic">from {{ data.linkedFrom }}</span>
@@ -785,6 +801,13 @@ function commitText() {
           </li>
         </ul>
       </template>
+      <!-- SysML v2's compartments (J139): each named, a feature a row, as SysML writes it. -->
+      <div v-for="compartment in sysmlCompartments" :key="compartment.name" class="card-compartment is-sysml" :class="selected ? 'nowheel overflow-y-auto' : 'overflow-hidden'">
+        <p class="compartment-name" aria-hidden="true">{{ compartment.name }}</p>
+        <ul :aria-label="compartment.name">
+          <li v-for="(row, at) in compartment.rows" :key="at">{{ row }}</li>
+        </ul>
+      </div>
       <!-- An object's slots (J110): a row each, as UML writes them. -->
       <ul v-if="instance" aria-label="Slots" class="card-compartment" :class="selected ? 'nowheel overflow-y-auto' : 'overflow-hidden'">
         <li v-for="(slot, at) in instance.slots ?? []" :key="at">{{ printSlot(slot) }}</li>

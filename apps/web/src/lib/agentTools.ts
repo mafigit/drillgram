@@ -15,6 +15,9 @@ import {
   MAX_KEY_MEANING,
   PARAMETER_DIRECTIONS,
   PSEUDOSTATE_KINDS,
+  SYSML_CONNECTION_METACLASSES,
+  SYSML_DIRECTIONS,
+  SYSML_METACLASSES,
   IMPORT_VISIBILITIES,
   UML_AGGREGATIONS,
   UML_CONNECTION_METACLASSES,
@@ -138,6 +141,32 @@ const umlRelationship = z.object({
   + 'CommunicationPath between nodes and a Link between objects have ends as an association. A PackageImport («import», «access» when '
   + 'private) and a PackageMerge («merge») point from the importing package. An Extension runs from a Stereotype to a Metaclass it '
   + 'extends; a ProfileApplication («apply») from a box to a Profile applies it there. Each keeps only what its metaclass has.')
+// SysML v2, based on OMG SysML 2.0 (J139): a typed layer of its own beside UML, on any box or relationship.
+const sysmlFeature = z.object({
+  name: umlText, shortName: umlText.optional(), type: umlText.optional(), multiplicity: multiplicity.optional(),
+  direction: z.enum(SYSML_DIRECTIONS).optional(), isConjugated: z.boolean().optional().describe('Of a port: its type conjugated, written ~FuelPort.'),
+})
+const sysmlBox = z.object({
+  metaclass: z.enum(SYSML_METACLASSES),
+  isAbstract: z.boolean().optional(),
+  shortName: umlText.optional().describe("Its short name, written <'V1'> before its name."),
+  type: umlText.optional().describe('Of a usage: the definition it is typed by, by name (engine : Engine). A port\'s conjugated type with isConjugated, or written ~FuelPort.'),
+  multiplicity: multiplicity.optional().describe('Of a usage: how many, e.g. 4 or 0..*.'),
+  direction: z.enum(SYSML_DIRECTIONS).optional().describe('Of a usage: in, out or inout.'),
+  isConjugated: z.boolean().optional(),
+  doc: z.string().trim().min(1).max(2000).optional().describe('Its documentation, as its doc comment says it.'),
+  attributes: z.array(sysmlFeature).max(100).optional().describe('Its attributes, listed in its compartment "attributes": mass : Real.'),
+  ports: z.array(sysmlFeature).max(100).optional().describe('Its ports, listed in its compartment "ports". A PortUsage box inside a box stands on that box\'s border instead.'),
+}).describe('What the box is in SysML v2, independent of its kind and of uml. A definition (PartDefinition, PortDefinition, '
+  + 'AttributeDefinition, ItemDefinition) is drawn with square corners, a usage (PartUsage, PortUsage, AttributeUsage, ItemUsage) with '
+  + 'rounded ones and its type (engine : Engine), each with its keyword («part def»); a Package as a folder. A part owned by another '
+  + 'box is added on the view inside that box (open_view inside_box_id); a PortUsage there stands on the box\'s border on every view. '
+  + 'Each metaclass keeps only what it has: a definition no type, a package only its short name and doc.')
+const sysmlRelationship = z.object({ metaclass: z.enum(SYSML_CONNECTION_METACLASSES) })
+  .describe('What the relationship is in SysML v2, independent of uml. Specialization (:>) points from the specific definition to the '
+    + 'general one, FeatureTyping (:) from a usage to its definition, Subsetting (:>) and Redefinition (:>>) from the usage that subsets '
+    + 'or redefines to the other, Dependency from the client to the supplier (dashed), FeatureMembership from an owner to a part it owns '
+    + 'where the owner is not drawn around it (a filled diamond at the owner).')
 /** An example of the catalogue (J90), by its id. */
 const exampleId = z.enum(EXAMPLES.map((example) => example.id) as [string, ...string[]])
 const exampleList = EXAMPLES.map((example) => `${example.id} (${example.group}: ${example.name})`).join(', ')
@@ -150,6 +179,7 @@ const details = {
   shape: z.union([z.enum(BOX_SHAPES), z.literal('')]).optional(),
   columns: z.array(z.object({ name, type: short.optional(), key: z.enum(COLUMN_KEYS).optional() })).max(100).optional(),
   uml: umlBox.nullable().optional(),
+  sysml: sysmlBox.nullable().optional(),
 }
 
 type Effect = 'read' | 'add' | 'edit' | 'navigate'
@@ -193,7 +223,7 @@ export const agentTools = {
     + 'deploys an existing container, software system or UML artifact on the view inside it.',
     z.object({ name, kind: z.enum(ELEMENT_KINDS).default('box'), ...details, at: position.optional() }), 'add'),
   edit_box: tool('Change a box by ID. Omit details to keep them. Empty text, an empty shape, or an empty column list clears that field; '
-    + 'uml replaces what it is in UML as a whole, null makes it nothing in UML.',
+    + 'uml replaces what it is in UML as a whole, null makes it nothing in UML; sysml so in SysML v2.',
     z.object({ box_id: id, name: name.optional(), ...details })),
   delete_boxes: tool('Delete boxes from the workspace, including their contents and relationships. The change can be undone.',
     z.object({ box_ids: ids })),
@@ -252,11 +282,11 @@ export const agentTools = {
   set_box_icons: tool('Set the icon on a box using a name from search_icons. An empty list clears it.',
     z.object({ box_id: id, icons: z.array(z.string().regex(/^[a-z0-9][a-z0-9-]*$/).max(200)).max(MAX_ICONS) })),
   add_relationship: tool('Connect two boxes shown on the current view. The relationship goes from the first box to the second; '
-    + 'from a box to itself it loops back to it (a self-transition). With uml it is a UML relationship, drawn with UML\'s ends.',
-    z.object({ from: id, to: id, label: short.optional(), technology: short.optional(), uml: umlRelationship.optional() }), 'add'),
+    + 'from a box to itself it loops back to it (a self-transition). With uml it is a UML relationship, drawn with UML\'s ends; with sysml a SysML v2 one, drawn with its ends.',
+    z.object({ from: id, to: id, label: short.optional(), technology: short.optional(), uml: umlRelationship.optional(), sysml: sysmlRelationship.optional() }), 'add'),
   edit_relationship: tool('Change a relationship label or technology. Omit a field to keep it; pass empty text to clear it. '
-    + 'uml replaces what it is in UML as a whole, null makes it no UML relationship.',
-    z.object({ relationship_id: id, label: short.optional(), technology: short.optional(), uml: umlRelationship.nullable().optional() })),
+    + 'uml replaces what it is in UML as a whole, null makes it no UML relationship; sysml so in SysML v2, and leaves uml as it is.',
+    z.object({ relationship_id: id, label: short.optional(), technology: short.optional(), uml: umlRelationship.nullable().optional(), sysml: sysmlRelationship.nullable().optional() })),
   set_relationship_color: tool('Set the color of a relationship. Use null to restore the default color.',
     z.object({ relationship_id: id, color: z.enum(LINE_COLOURS).nullable() })),
   set_relationship_line: tool('Draw a relationship solid, dashed or dotted (C4: e.g. solid for synchronous, dashed for asynchronous). The key lists the styles in use.',
@@ -405,7 +435,8 @@ export const agentTools = {
     + 'parts and ports; a Component opens as one), umlDeployment (nodes, execution environments, artifacts), umlPackage (packages and their '
     + 'imports; a package opens onto one), umlObject (objects of classes with their slots, and links), umlProfile (a UML profile diagram: '
     + 'stereotypes and the metaclasses they extend), umlInteractionOverview (a UML interaction overview: an activity whose nodes '
-    + 'are interaction uses and inline interactions) or none. A hint only: it picks the shapes offered first and the dialect export_diagram '
+    + 'are interaction uses and inline interactions), sysmlGeneral (a SysML v2 general view: definitions, usages, ports, packages and '
+    + 'their relationships; a box with sysml data opens onto one) or none. A hint only: it picks the shapes offered first and the dialect export_diagram '
     + 'writes (PlantUML: that diagram; Mermaid: a class diagram, a state diagram, a flowchart for an activity), and never limits what the view holds.',
     z.object({ notation: z.enum([...VIEW_NOTATIONS, 'none']) })),
   rename_view: tool('Rename a view that was added to a box or to the Overview.',

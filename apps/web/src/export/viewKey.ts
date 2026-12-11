@@ -24,12 +24,12 @@ export function viewKey(ws: Workspace, viewId: string): DiagramKey {
   const ids = new Set(view.connections)
   const lines = opened.model.connections.filter((connection) => ids.has(connection.id))
   const drawn = (kind: (typeof ELEMENT_KINDS)[number]) =>
-    plain.some((card) => card.kind === kind && !(kind === 'box' && card.uml) && !(kind === 'person' && card.uml?.metaclass === 'Actor'))
-  const shapes = new Map(plain.flatMap((card) => (card.shape && !card.uml ? [[`${card.kind}:${card.shape}`, { kind: card.kind, shape: card.shape }] as const] : [])))
+    plain.some((card) => card.kind === kind && !(kind === 'box' && (card.uml || card.sysml)) && !(kind === 'person' && card.uml?.metaclass === 'Actor'))
+  const shapes = new Map(plain.flatMap((card) => (card.shape && !card.uml && !card.sysml ? [[`${card.kind}:${card.shape}`, { kind: card.kind, shape: card.shape }] as const] : [])))
   return {
     kinds: ELEMENT_KINDS.filter(drawn),
     external: cards.some((card) => card.external),
-    relationships: lines.some((line) => !line.uml),
+    relationships: lines.some((line) => !line.uml && !line.sysml),
     linked: cards.some((card) => card.sources !== undefined),
     lineStyles: LINE_STYLES.filter((style) => lines.some((line) => line.line === style)),
     lineColours: LINE_COLOURS.filter((colour) => lines.some((line) => line.colour === colour)),

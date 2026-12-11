@@ -576,7 +576,8 @@ An agent changes a box's kind with `change_box_kind` (J122): the plain box "Staf
 person and the container "Backend" (Go) a software system, each with its ID, its name and the line
 between them, as `read_workspace` shows; the answer gives the new kind and `dropped`, what the new
 kind could not carry, in words (`its technology "Go"`). With `shape` it takes that outline (a
-container drawn as a cylinder), with `uml` a metaclass (a UML class). A box at the top made a
+container drawn as a cylinder), with `uml` a metaclass (a UML class), with `sysml` a SysML
+metaclass (a part def, «part def» on its card; its UML goes). A box at the top made a
 port is refused in words: a port stands on the border of a box.
 
 An agent's import of MagicDraw's gates (#45) answers with the report "… 1 message skipped: on a
@@ -4840,8 +4841,10 @@ Test: `apps/web/e2e/j139-sysml-general-view.spec.ts`
    "FuelPort". Go back to the Overview.
 4. Add the part def "SportsCar". Connect "SportsCar" to "Vehicle" and pick "Specialization" under
    "SysML relationship" in the form of the line.
-5. Reload. Open "Vehicle" again, and go back.
-6. Add the empty view "Context", pick "C4 diagram", open "Add shape"; add the person "Customer" and
+5. Reload. Export the view as SVG and as PNG. Open "Vehicle" again, export it as SVG, and go back.
+6. Press "Change kind…" in "More actions" on "Vehicle" and pick "Item def" of the library "SysML".
+   Open the history.
+7. Add the empty view "Context", pick "C4 diagram", open "Add shape"; add the person "Customer" and
    open its form.
 
 Expected: SysML v2, based on OMG SysML 2.0, is a typed layer of its own beside UML
@@ -4857,5 +4860,13 @@ specialization has a hollow triangle at the general end; a feature typing the sa
 a redefinition with a bar, a subsetting a hollow triangle, a dependency is dashed with an open
 arrow, and a part owned by a definition not drawn around it a filled diamond at its owner. The key
 lists "Definition: square corners" and each kind of SysML relationship there is. All is kept over a
-reload. Once the workspace uses SysML, its choice in the notation picker is unfolded. On a plain C4
-view neither "UML" nor "SysML" is a tab of "Add shape", and a box's form says nothing of SysML.
+reload. The SVG draws what the canvas draws: "Vehicle" and "SportsCar" with square corners and
+«part def» over their names, Vehicle's compartment "attributes" with `mass : Real`, the port
+`fuel : FuelPort` a square on the border, the specialization's hollow triangle; inside "Vehicle"
+the part `engine : Engine` rounded under «part»; the PNG is that drawing painted. "Change kind…"
+lists the library "SysML", "Part def (SysML)" marked as what Vehicle is now; as an item def it is
+«item def» and keeps its attribute, which an item def has too (a part def's ports would go), its
+line stays, and the history says "Changed "Vehicle" from a SysML part definition to a SysML item
+definition". Once the workspace uses SysML, its choice in the notation picker is unfolded. On a
+plain C4 view neither "UML" nor "SysML" is a tab of "Add shape", and a box's form says nothing of
+SysML.

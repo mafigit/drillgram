@@ -793,6 +793,105 @@ describe('a UML class diagram (issue #41)', () => {
   })
 })
 
+describe('a SysML general view (J139)', () => {
+  const sysmlCard = (name: string, x: number, y: number, sysml: NonNullable<Scene['cards'][number]['sysml']>, more: Partial<Scene['cards'][number]> = {}): Scene['cards'][number] => ({
+    x,
+    y,
+    width: 220,
+    height: 140,
+    name,
+    kind: 'box',
+    external: false,
+    icons: [],
+    sysml,
+    ...more,
+  })
+  const line = (from: { x: number; y: number }, to: { x: number; y: number }, metaclass: NonNullable<Scene['connectors'][number]['sysml']>['metaclass']): Scene['connectors'][number] => ({
+    path: `M ${from.x} ${from.y} L ${to.x} ${to.y}`,
+    points: [from, to],
+    sysml: { metaclass },
+  })
+  const scene: Scene = {
+    title: 'Vehicles',
+    cards: [
+      sysmlCard('Vehicle', 0, 0, { metaclass: 'PartDefinition', isAbstract: true, attributes: [{ name: 'mass', type: 'Real' }], ports: [{ name: 'fuel', type: 'FuelPort', direction: 'in' }] }),
+      sysmlCard('engine', 400, 0, { metaclass: 'PartUsage', type: 'Engine', multiplicity: '1' }),
+      sysmlCard('Vehicles', 0, 400, { metaclass: 'Package' }, { shape: 'folder' }),
+      // A port usage on the border of Vehicle: a small square, its name and type beside it.
+      sysmlCard('fuelIn', 212, 60, { metaclass: 'PortUsage', type: 'FuelPort', isConjugated: true }, { width: 16, height: 16, portSide: 'right' }),
+    ],
+    connectors: [
+      line({ x: 400, y: 600 }, { x: 220, y: 600 }, 'Specialization'),
+      line({ x: 400, y: 650 }, { x: 220, y: 650 }, 'FeatureTyping'),
+      line({ x: 400, y: 700 }, { x: 220, y: 700 }, 'Subsetting'),
+      line({ x: 400, y: 750 }, { x: 220, y: 750 }, 'Redefinition'),
+      line({ x: 400, y: 800 }, { x: 220, y: 800 }, 'Dependency'),
+      line({ x: 220, y: 850 }, { x: 400, y: 850 }, 'FeatureMembership'),
+    ],
+    key: { kinds: [], external: false, relationships: false, sysml: { definitions: true, usages: true, abstract: true, packages: true, ports: true, relationships: ['Specialization', 'FeatureTyping', 'Subsetting', 'Redefinition', 'Dependency', 'FeatureMembership'] } },
+  }
+  const doc = () => parse(diagramSvg(scene, { measure }))
+  const card = (name: string) => doc().querySelector(`[data-sysml-card="${name}"]`)!
+
+  it('draws a definition with square corners, its keyword over its name and a named compartment each, as the canvas does', () => {
+    const vehicle = card('Vehicle')
+    expect(vehicle.getAttribute('data-sysml')).toBe('definition')
+    expect(vehicle.querySelector('rect')!.getAttribute('rx')).toBe('0')
+    expect([...vehicle.querySelectorAll('text')].map((t) => t.textContent)).toEqual(['«abstract part def»', 'Vehicle', 'attributes', 'mass : Real', 'ports', 'in fuel : FuelPort'])
+    expect([...vehicle.querySelectorAll('text')].find((t) => t.textContent === 'Vehicle')!.getAttribute('font-style')).toBe('italic')
+    const compartments = [...vehicle.querySelectorAll('[data-compartment]')]
+    expect(compartments.map((c) => [c.getAttribute('data-compartment'), [...c.querySelectorAll('[data-feature]')].map((t) => t.textContent)])).toEqual([
+      ['attributes', ['mass : Real']],
+      ['ports', ['in fuel : FuelPort']],
+    ])
+    // A line over each compartment, from border to border.
+    expect(vehicle.querySelectorAll('line')).toHaveLength(2)
+  })
+
+  it('draws a usage with rounded corners, titled with its type and multiplicity', () => {
+    const engine = card('engine')
+    expect(engine.getAttribute('data-sysml')).toBe('usage')
+    expect(engine.querySelector('rect')!.getAttribute('rx')).toBe('14')
+    expect([...engine.querySelectorAll('text')].map((t) => t.textContent)).toEqual(['«part»', 'engine : Engine[1]'])
+    expect(engine.querySelectorAll('[data-compartment]')).toHaveLength(0)
+  })
+
+  it('draws a package as its folder, and a port usage as a small square on its owner\'s border, titled with its type', () => {
+    expect(doc().querySelector('[data-sysml-card="Vehicles"]')).toBeNull()
+    expect(texts(doc())).toContain('Vehicles')
+    const port = doc().querySelector('[data-sysml-port="fuelIn"]')!
+    expect(port.querySelector('rect')!.getAttribute('width')).toBe('15')
+    expect(port.querySelector('text')!.textContent).toBe('fuelIn : ~FuelPort')
+  })
+
+  it("draws every SysML line's ends as the canvas does, and no arrowhead of its own", () => {
+    const svg = doc()
+    const marks = [...svg.querySelectorAll('[data-sysml-end]')].map((end) => end.getAttribute('data-sysml-end'))
+    expect(marks).toEqual(['triangle', 'typing', 'triangle', 'redefinition', 'arrow', 'filled-diamond'])
+    expect(svg.querySelector('[data-sysml-end="triangle"] path')!.getAttribute('fill')).toBe(COLOURS.canvas)
+    expect(svg.querySelector('[data-sysml-end="filled-diamond"] path')!.getAttribute('fill')).toBe(COLOURS['muted-foreground'])
+    expect(svg.querySelector('[data-sysml-end="arrow"] path')!.getAttribute('fill')).toBe('none')
+    // A feature typing's two dots and a redefinition's bar go with their triangle.
+    expect(svg.querySelectorAll('[data-sysml-end="typing"] path')).toHaveLength(2)
+    expect(svg.querySelectorAll('[data-sysml-end="redefinition"] path')).toHaveLength(2)
+    for (const connector of scene.connectors) expect(svg.querySelector(`path[d="${connector.path}"]`)!.getAttribute('marker-end')).toBeNull()
+    // A dependency is dashed; the others are not.
+    expect(svg.querySelector('path[d="M 400 800 L 220 800"]')!.getAttribute('stroke-dasharray')).toBeTruthy()
+    expect(svg.querySelector('path[d="M 400 600 L 220 600"]')!.getAttribute('stroke-dasharray')).toBeNull()
+  })
+
+  it('draws a line that is UML too with UML\'s ends, as the canvas does', () => {
+    const both: Scene = { ...scene, connectors: [{ ...scene.connectors[0]!, uml: { metaclass: 'Dependency' } }] }
+    const svg = parse(diagramSvg(both, { measure }))
+    expect(svg.querySelectorAll('[data-sysml-end]')).toHaveLength(0)
+    expect([...svg.querySelectorAll('[data-uml-end]')].map((end) => end.getAttribute('data-uml-end'))).toEqual(['arrow'])
+  })
+
+  it('lists SysML in the key', () => {
+    expect(texts(doc())).toEqual(expect.arrayContaining(['Definition: square corners, «… def»', 'Usage: rounded corners, name : Type', 'Specialization :>', 'Composite membership: the diamond at the owner']))
+  })
+})
+
 describe('an interaction overview (J116)', () => {
   const node = (more: Partial<Scene['cards'][number]>): Scene => ({
     title: 'Order process',

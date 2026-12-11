@@ -109,6 +109,44 @@ describe("changing a box's kind", () => {
     expect(object(changeKind(ws, 'Order', { kind: 'box', uml: 'Pseudostate', pseudostate: 'initial', shape: 'circle' }), 'Order').uml).toEqual({ metaclass: 'Pseudostate', kind: 'initial', attributes: [{ name: 'total' }] })
   })
 
+  it('makes a box a SysML metaclass, keeping the SysML parts the new one has too, and drops SysML data where the new kind has none', () => {
+    const VEHICLE = { metaclass: 'PartDefinition' as const, isAbstract: true as const, doc: 'A thing that moves', attributes: [{ name: 'mass', type: 'Real' }], ports: [{ name: 'fuel', type: 'FuelPort' }] }
+    let ws = addObject(emptyWorkspace(), ROOT_VIEW_ID, 'box', 'Vehicle', { sysml: VEHICLE })
+    ws = addObject(ws, ROOT_VIEW_ID, 'box', 'Order', { uml: { metaclass: 'Class', attributes: [{ name: 'total' }] } })
+    // A part usage has all a part def has: everything stays.
+    expect(object(changeKind(ws, 'Vehicle', { kind: 'box', sysml: 'PartUsage' }), 'Vehicle').sysml).toEqual({ ...VEHICLE, metaclass: 'PartUsage' })
+    // An item def has attributes as a part def has, but no ports: they go.
+    const item = changeKind(ws, 'Vehicle', { kind: 'box', sysml: 'ItemDefinition' })
+    expect(object(item, 'Vehicle').sysml).toEqual({ metaclass: 'ItemDefinition', isAbstract: true, doc: 'A thing that moves', attributes: [{ name: 'mass', type: 'Real' }] })
+    validateWorkspace(item)
+    // A package is a folder and keeps its doc only.
+    expect(object(changeKind(ws, 'Vehicle', { kind: 'box', sysml: 'Package', shape: 'folder' }), 'Vehicle')).toMatchObject({ shape: 'folder', sysml: { metaclass: 'Package', doc: 'A thing that moves' } })
+    // A kind with no SysML metaclass leaves the box nothing in SysML, as one with no UML metaclass leaves it nothing in UML.
+    expect(object(changeKind(ws, 'Vehicle', { kind: 'container' }), 'Vehicle').sysml).toBeUndefined()
+    expect(object(changeKind(ws, 'Vehicle', { kind: 'box', uml: 'Class' }), 'Vehicle')).toMatchObject({ uml: { metaclass: 'Class' } })
+    expect(object(changeKind(ws, 'Vehicle', { kind: 'box', uml: 'Class' }), 'Vehicle').sysml).toBeUndefined()
+    // A UML class becomes a part def: its UML goes, its SysML starts with the metaclass alone.
+    const order = object(changeKind(ws, 'Order', { kind: 'box', sysml: 'PartDefinition' }), 'Order')
+    expect(order.uml).toBeUndefined()
+    expect(order.sysml).toEqual({ metaclass: 'PartDefinition' })
+    // The history says what it was and what went.
+    expect(describeEvent(ws, { type: 'objectKindChanged', object: 'Vehicle', kind: 'box', sysml: 'ItemDefinition' })).toBe(
+      'Changed "Vehicle" from a SysML part definition to a SysML item definition, without some of its SysML data',
+    )
+    expect(describeEvent(ws, { type: 'objectKindChanged', object: 'Vehicle', kind: 'container' })).toBe('Changed "Vehicle" from a SysML part definition to a container, without its SysML data')
+    expect(describeEvent(ws, { type: 'objectKindChanged', object: 'Order', kind: 'box', sysml: 'AttributeDefinition' })).toBe(
+      'Changed "Order" from a UML class to a SysML attribute definition, without its UML data',
+    )
+    expect(kindChangedEvent(ws, 'Vehicle', { kind: 'box', sysml: 'ItemDefinition' })).toEqual({ type: 'objectKindChanged', object: 'Vehicle', kind: 'box', sysml: 'ItemDefinition' })
+    expect(applyEvent(ws, { type: 'objectKindChanged', object: 'Vehicle', kind: 'box', sysml: 'ItemDefinition' })).toEqual(item)
+    // Refused where the model forbids it, as for UML: what it is already, no metaclass of SysML's, a port usage that stands in no box.
+    expect(kindChangeProblem(ws, 'Vehicle', { kind: 'box', sysml: 'PartDefinition' })).toMatch(/is a SysML part definition already/)
+    expect(kindChangeProblem(ws, 'Vehicle', { kind: 'box', sysml: 'Block' as never })).toMatch(/There is no SysML metaclass Block/)
+    expect(kindChangeProblem(ws, 'Vehicle', { kind: 'box', sysml: 'PortUsage' })).toMatch(/port stands on the border of a box.*stands in none/)
+    expect(kindChangeProblem(platform(), 'RideAPI', { kind: 'box', sysml: 'PortUsage' })).toMatch(/holds 1 box.*a port holds none/)
+    expect(kindChangeProblem(platform(), 'Trips', { kind: 'box', sysml: 'PortUsage' })).toBeUndefined()
+  })
+
   it('keeps its parts and their view, and a deployment node that is one no more deploys nothing', () => {
     const ws = platform()
     const system = changeKind(ws, 'RideAPI', { kind: 'softwareSystem' })
@@ -204,6 +242,9 @@ describe("changing a box's kind", () => {
       { kind: 'box', shape: 'cylinder' },
       { kind: 'box', uml: 'Class' },
       { kind: 'box', uml: 'Pseudostate', pseudostate: 'choice', shape: 'diamond' },
+      { kind: 'box', sysml: 'PartDefinition' },
+      { kind: 'box', sysml: 'AttributeUsage' },
+      { kind: 'box', sysml: 'Package', shape: 'folder' },
     ]
     const model = fc.record({
       parents: fc.array(fc.nat(), { minLength: 2, maxLength: 6 }),

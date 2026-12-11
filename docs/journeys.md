@@ -4805,3 +4805,25 @@ more keeps it. A link stays until its owner turns it off or makes a new one: the
 with a card "This link does not work any more", and who came by the old view link is shown out of
 the workspace at once. Who came by an invite link stays a member. Only an owner sees and changes
 the links.
+
+## J138 Signed in again at the front door
+
+Test: `apps/web/e2e/j138-front-door.spec.ts`. With a server only, in Chromium (the browser's copy
+of the app, its service worker, is in it): a site that signs people in before they reach Drillgram,
+a proxy in front (Envoy with SSO, oauth2-proxy). Its sign-in runs out on its own, by the hour.
+
+1. Open Drillgram through the front door: it sends the browser to the sign-in of its SSO, on
+   another site, and back. Open the workspace. The browser keeps its copy of the app.
+2. The front door's sign-in runs out. Open the link to the workspace again.
+3. It runs out again while the workspace is open. Add a software system "Online Shop". Load the
+   page again.
+4. It runs out again. Go Home by the top bar. Press "Sign in again".
+
+Expected: a page of the app is asked of the site first, its copy in the browser only answers when
+there is no network: the link passes the front door, which signs in again, and the workspace opens
+(never "The server does not answer", which only a load past the copy, Ctrl+Shift+R, mended). A
+request of the app that the front door sends to its sign-in is a sign-in that ran out, not a server
+that does not answer: in the editor a card says "Your sign-in has run out" and that the change is
+kept in this browser; loading the page signs in again and writes it, "Online Shop" is there. Home
+says "Your sign-in has run out" with "Sign in again", which loads the page through the front door:
+Home lists the workspaces again.

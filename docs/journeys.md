@@ -4496,18 +4496,19 @@ takes no focus: the keyboard stays on the button that was pressed. It is grey li
 the canvas, and goes by itself after 5 seconds. In step 5 the second press moves no card, and
 says "Already arranged: every card is in place", with nothing to undo.
 
-## J126 Arrange puts people on top
+## J126 Arrange lays out people like every other box
 
-Test: `apps/web/e2e/j126-people-on-top.spec.ts`
+Test: `apps/web/e2e/j126-people-like-other-boxes.spec.ts`
 
 1. Open the app and press "Load an example".
 2. Press "Arrange".
 3. Undo.
 
-Expected: C4 draws the people above the software systems they use, and Arrange keeps that: after
-step 2 every person stands above every card that is no person, in one row, each above the boxes
-it is connected to as near as the row allows. The other cards stand where the layout engine puts
-them (J32). Step 3 puts every card back where it was: Arrange is one change.
+Expected: after step 2 the layout engine has placed the people as it places every other box
+(J32), next to what they use, not in a row of their own: each person stands next to a box it is
+connected to, no further from it than a card is high (the gap two connected boxes keep, or a
+label above the other), or than the label of their line is wide where they stand side by side.
+Step 3 puts every card back where it was: Arrange is one change.
 
 ## J127 The form of a new box asks in C4's order
 

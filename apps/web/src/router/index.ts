@@ -26,6 +26,8 @@ const router = createRouter({
             props: (route: RouteLocationNormalized) => ({ section: 'space', space: String(route.params.space) }),
             meta: { home: true },
           },
+          // A view or invite link to a workspace (J137): signed in first, like every page.
+          { path: '/join/:token', name: 'join', component: () => import('../pages/JoinPage.vue'), props: true },
         ]),
     { path: '/w/:workspace', name: 'workspace', component: () => import('../pages/WorkspacePage.vue'), props: true },
     { path: '/w/:workspace/view/:viewId', name: 'view', component: () => import('../pages/WorkspacePage.vue'), props: true },

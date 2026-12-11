@@ -74,13 +74,16 @@ func (s *Store) CreateWorkspace(ctx context.Context, ownerID, name, spaceID stri
 // rankOf is what a role may do as a number, each more than the one before.
 const rankOf = `CASE role WHEN 'owner' THEN 3 WHEN 'editor' THEN 2 ELSE 1 END`
 
-// access is every workspace a user ($1) may open (id), with their role in it (role): the higher
-// of what the workspace gives them as a member of its own and what its space gives them (J133).
-// The one place that says where a role comes from: the list, one workspace and Role read it.
+// access is every workspace a user ($1) may open (id), with their role in it (role): the highest
+// of what the workspace gives them as a member of its own, what its space gives them (J133) and
+// what its view link gives them (J137). The one place that says where a role comes from: the
+// list, one workspace and Role read it.
 const access = `(SELECT id, (array_agg(role ORDER BY ` + rankOf + ` DESC))[1] AS role FROM (
 		SELECT workspace_id AS id, role FROM workspace_members WHERE user_id = $1
 		UNION ALL
 		SELECT w.id, s.role FROM space_members s JOIN workspaces w ON w.space_id = s.space_id WHERE s.user_id = $1
+		UNION ALL
+		SELECT l.workspace_id, l.role FROM workspace_link_viewers v JOIN workspace_links l ON l.id = v.link_id WHERE v.user_id = $1
 	) given GROUP BY id)`
 
 // What a member sees of a workspace: with their own marks (Home, J132), who owns it and its space.
@@ -149,7 +152,8 @@ func forgetMarks(ctx context.Context, tx pgx.Tx, workspaceIDs []string) error {
 	_, err := tx.Exec(ctx, `
 		DELETE FROM workspace_marks k WHERE k.workspace_id = ANY($1::uuid[])
 		AND NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.workspace_id = k.workspace_id AND m.user_id = k.user_id)
-		AND NOT EXISTS (SELECT 1 FROM workspaces w JOIN space_members s ON s.space_id = w.space_id WHERE w.id = k.workspace_id AND s.user_id = k.user_id)`,
+		AND NOT EXISTS (SELECT 1 FROM workspaces w JOIN space_members s ON s.space_id = w.space_id WHERE w.id = k.workspace_id AND s.user_id = k.user_id)
+		AND NOT EXISTS (SELECT 1 FROM workspace_links l JOIN workspace_link_viewers v ON v.link_id = l.id WHERE l.workspace_id = k.workspace_id AND v.user_id = k.user_id)`,
 		workspaceIDs)
 	return err
 }

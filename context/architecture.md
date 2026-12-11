@@ -65,8 +65,8 @@ The web app needs it: see "The web app and the server" below.
   it is not there. A viewer reads, an editor appends to the log, an owner renames, deletes,
   shares, clears and moves it into a space (`PUT /api/workspaces/:id/space`). A workspace keeps
   an owner, the server an admin. Who may open a workspace, and as what, is said in one place:
-  `access` in `store/workspaces.go`, a member of the workspace itself or of its space, the
-  higher role of the two (a space never lowers one). `store.Role`, one workspace
+  `access` in `store/workspaces.go`, a member of the workspace itself or of its space, or who
+  came by its view link (J137), the highest role of these (a space never lowers one). `store.Role`, one workspace
   (`store.Workspace`, which the API's requests ask through `workspace` in `api/workspaces.go`)
   and the list all read it, the room of J134 through `store.Role`.
 - **Spaces** (J133, #85; `api/spaces.go`, `store/spaces.go`): a name and members, each owner,
@@ -77,6 +77,15 @@ The web app needs it: see "The web app and the server" below.
   open a workspace (a member of it or of its space added, given another role or taken out, a
   move, a deleted space) asks its room again (`recheckLive`): a role that changed is said, and
   whom nothing lets in any more is put out at once (4404), as J134 does for a member taken out.
+- **Links** (J137, `api/links.go`, `store/links.go`): an owner gives a workspace a view link and
+  an invite link, one of each at most (`workspace_links`), and sees, changes and turns them off
+  (`/api/workspaces/:id/links`). The token is kept as it is, so the owner copies the link again.
+  `POST /api/links/:token`, from the app's page `/join/<token>`, gives whoever is signed in what
+  the link gives: the view link a viewer's look while that link is on (`workspace_link_viewers`,
+  which `access` reads; no membership), the invite link a membership with its role (editor or
+  viewer; a member keeps a higher role). A new link of a kind deletes the old one, and with it who
+  came by it: the room is asked again. With the proxy and auto sign-up, whoever opens a link has
+  an account at once.
 - **The change log is the truth about a workspace.** `GET /api/workspaces/:id/log?after=n`
   gives the entries after number n and the head; `POST` appends after the entry the sender has
   seen last (`after`) and is refused with 409 and the head when the log has moved on. Entries
@@ -97,8 +106,8 @@ The web app needs it: see "The web app and the server" below.
   `/api/me` (and `/password`), `/api/users` (admins), `/api/people?q=` (anybody signed in: up
   to ten users who are not disabled, by a part of their name or address, two letters on, with
   id, name and address only: to add a member), `/api/workspaces` with `/:id`, `/:id/members`,
-  `/:id/log`, `/:id/live` (the room, a WebSocket, J134), `/:id/opened` (`POST`) and
-  `/:id/starred` (`PUT {"starred": …}`).
+  `/:id/log`, `/:id/live` (the room, a WebSocket, J134), `/:id/opened` (`POST`),
+  `/:id/starred` (`PUT {"starred": …}`) and `/:id/links` (J137), and `/api/links/:token`.
   A workspace is listed with `createdAt`, the asker's own `openedAt` (null until opened) and
   `starred`, and `owner` (the first owner's name, else their address): Home (J132), played alike
   by the browser's database and a folder from `testdata/home.json` (`home_test.go`,
@@ -249,7 +258,8 @@ Opening a workspace is being in it with everybody else who has it open (`collab/
 
 - **The room** is the server's (`api/live.go`, "Server" above): members only (of the workspace
   or of its space, J133), each named by the server. The browser enters it when the workspace opens and again when the connection is lost
-  (a new release), and leaves with the page. "Share" is the members (`MembersPanel.vue`).
+  (a new release), and leaves with the page. "Share" is the members (`MembersPanel.vue`), and for
+  the owner the view and invite links (`LinksPanel.vue`, J137).
 - **A mesh, 7 at most.** Who comes in offers a direct connection (WebRTC, `collab/peer.ts`) to
   each seat already there; they answer. A browser keeps at most 7 (`MAX_DIRECT`, after
   y-webrtc's `maxConns`, lower as every change goes to each): who comes into a room of 8 or

@@ -1193,7 +1193,8 @@ Test: `apps/web/e2e/j32-arrange.spec.ts`
 
 Expected: the press in step 3 shows at once: the button and the diagram are busy while the
 engine works, and at rest again when the cards are in place. After step 3 the cards stand where the layout engine puts them (TALA's layout, the
-best of its three seeds). "Online Shop" and "Billing", which share three connections, are 160
+best of its three seeds, then finished card by card: a card moves where its own lines are
+shorter). "Online Shop" and "Billing", which share three connections, are 160
 high; "Warehouse" and "Mail Service" keep their size. No two cards are closer than 20 px, and
 every connector runs at right angles. Undo puts every card back where it was, at its old size;
 redo arranges it again; both times the cards glide and the diagram is busy meanwhile.
@@ -4501,18 +4502,19 @@ takes no focus: the keyboard stays on the button that was pressed. It is grey li
 the canvas, and goes by itself after 5 seconds. In step 5 the second press moves no card, and
 says "Already arranged: every card is in place", with nothing to undo.
 
-## J126 Arrange puts people on top
+## J126 Arrange lays out people like every other box
 
-Test: `apps/web/e2e/j126-people-on-top.spec.ts`
+Test: `apps/web/e2e/j126-people-like-other-boxes.spec.ts`
 
 1. Open the app and press "Load an example".
 2. Press "Arrange".
 3. Undo.
 
-Expected: C4 draws the people above the software systems they use, and Arrange keeps that: after
-step 2 every person stands above every card that is no person, in one row, each above the boxes
-it is connected to as near as the row allows. The other cards stand where the layout engine puts
-them (J32). Step 3 puts every card back where it was: Arrange is one change.
+Expected: after step 2 the layout engine has placed the people as it places every other box
+(J32), next to what they use, not in a row of their own: each person stands next to a box it is
+connected to, no further from it than a card is high (the gap two connected boxes keep, or a
+label above the other), or than the label of their line is wide where they stand side by side.
+Step 3 puts every card back where it was: Arrange is one change.
 
 ## J127 The form of a new box asks in C4's order
 
@@ -4608,16 +4610,17 @@ line in their way waits while the card is selected; the others stay where they a
 
 Test: `apps/web/e2e/j131-short-lines-first.spec.ts`
 
-1. Open the app and import a C4 context diagram: "Web App" uses "Sign In" and "Catalog", both of
-   which use "Orders", which uses six more systems.
+1. Open the app and import a C4 context diagram: "Web App" uses "Catalog", "Orders", "Accounts",
+   "Sign In" and "Reports"; "Catalog" uses "Search", "Orders" uses "Payments" and "Accounts" uses
+   "Sign In".
 2. Press "Arrange".
 3. Tick "Short lines first" in the menu "More" and press "Arrange" again.
 4. Reload the page.
 
 Expected: after step 2 the layout engine lays the diagram out as TALA does (J32): the systems in
-levels, the six in one row under "Orders", with long lines out to the ends of the row. After
-step 3 it keeps the drawing with the shortest lines instead, of TALA's and five without levels
-and rows of alike cards: all lines together are at most four fifths as long as after step 2, and
+levels, with long lines between them, which finishing the drawing card by card does not undo.
+After step 3 it keeps the drawing with the shortest lines instead, of TALA's and five without
+levels and rows of alike cards: all lines together are at most four fifths as long as after step 2, and
 no two cards closer than 20 px. After step 4 "Short lines first" is still ticked: the choice is
 kept in this browser. An agent can ask for it too (`arrange_diagram` with `shortPaths`, J7);
 without it, the agent's Arrange follows the tick.

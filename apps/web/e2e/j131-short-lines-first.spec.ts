@@ -1,28 +1,23 @@
 import { test, expect } from './fixtures.ts'
 
-// A short hierarchy over a hub with six leaves: TALA lays it out in levels, the leaves in one row.
+// A hub with four systems around it and three behind them: TALA lays it out in levels.
 const HUB = `C4Context
   System(web, "Web App")
-  System(signin, "Sign In")
   System(catalog, "Catalog")
   System(orders, "Orders")
   System(pay, "Payments")
-  System(bill, "Invoices")
-  System(ship, "Shipping")
-  System(stock, "Stock")
-  System(mail, "Mail")
+  System(accounts, "Accounts")
+  System(signin, "Sign In")
   System(stats, "Reports")
-  Rel(web, signin, "Uses")
+  System(search, "Search")
   Rel(web, catalog, "Uses")
-  Rel(signin, orders, "Uses")
-  Rel(catalog, orders, "Uses")
+  Rel(web, orders, "Uses")
   Rel(orders, pay, "Uses")
-  Rel(orders, bill, "Uses")
-  Rel(orders, ship, "Uses")
-  Rel(orders, stock, "Uses")
-  Rel(orders, mail, "Uses")
-  Rel(orders, stats, "Uses")
-`
+  Rel(web, accounts, "Uses")
+  Rel(accounts, signin, "Uses")
+  Rel(web, stats, "Uses")
+  Rel(catalog, search, "Uses")
+  Rel(web, signin, "Uses")`
 
 // J131 Arrange can put short lines first: docs/journeys.md#j131-arrange-can-put-short-lines-first
 test('J131 With "Short lines first" ticked, Arrange draws shorter lines, and the tick stays', async ({ editor, page, consoleErrors }) => {
@@ -30,7 +25,7 @@ test('J131 With "Short lines first" ticked, Arrange draws shorter lines, and the
   await editor.importMermaid(HUB)
   await expect(editor.element('Reports')).toBeVisible()
   const connectors = editor.canvas.getByTestId('relationship')
-  await expect(connectors).toHaveCount(10)
+  await expect(connectors).toHaveCount(8)
 
   // All lines together, in px of the diagram: a path's points from bend to bend (a round bend's
   // corner is its control point).

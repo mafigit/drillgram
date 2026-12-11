@@ -112,6 +112,22 @@ test('J98 The whole model as a force-directed graph: neighbours in focus, a box 
   expect(consoleErrors).toEqual([])
 })
 
+// Like the graph view of a note app: the boxes spread out, each linked group drawn together with
+// room around it, and never one box on another, also on a model as large as the example.
+test('J98 The graph of a large model is spread out: no box lies on another', async ({ page, editor, consoleErrors }) => {
+  await editor.open()
+  await page.getByRole('button', { name: 'Open the bookshop example' }).click()
+  const graph = await editor.openModelGraph()
+  await expect(graph.getByTestId('graph-canvas')).toHaveAttribute('aria-busy', 'false')
+  await expect(editor.graphNodes).toHaveCount(37)
+  const boxes = await Promise.all((await editor.graphNodes.all()).map(async (node) => ({ name: await node.getAttribute('aria-label'), ...(await node.boundingBox())! })))
+  const onEachOther = boxes.flatMap((p, i) =>
+    boxes.slice(i + 1).flatMap((q) => (p.x < q.x + q.width && q.x < p.x + p.width && p.y < q.y + q.height && q.y < p.y + p.height ? [`${p.name} on ${q.name}`] : [])),
+  )
+  expect(onEachOther).toEqual([])
+  expect(consoleErrors).toEqual([])
+})
+
 test('J98 The model as a tree: boxes nested, deployment nodes with what runs in them, a filter, a line opens its diagram', async ({ page, editor, consoleErrors }) => {
   await editor.open()
   await drawShop(editor)

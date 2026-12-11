@@ -3146,6 +3146,7 @@ Test: `apps/web/e2e/j98-model-graph-and-tree.spec.ts`
    "Customer".
 7. In a fresh app: load the example, open "Decisions" and select, one by one, every card the
    panel leaves free.
+8. In a fresh app: load the example and open "Model graph".
 
 Expected: two other views of the model, as the book's chapter 12 says (alternative
 visualisations): read-only, also when the workspace is locked and in the viewer (J80). "Model
@@ -3154,7 +3155,10 @@ technology, the kind's colour and icon; a sticky note is none), every connection
 source to target with its label and technology on hover, each part linked to the box it is in by
 a thin dotted line and what is deployed in a node by a dashed one, all in the graph's key. The
 graph is laid out off the main thread, in a web worker, and says so (`aria-busy`); the same model
-gives the same places every time (a seeded simulation). A press on a node keeps it and its
+gives the same places every time (a seeded simulation). Like the graph view of a note app, it is
+spread out: what is linked together draws together, as clusters with room around them, a chain
+of links unfolds without crossing itself, a part linked to nothing else stays near the rest, and
+no box lies on another, also for the example's 37 boxes (step 8). A press on a node keeps it and its
 neighbours (along connections, its box, its parts, its node) clear and fades the rest; the wheel
 zooms (two fingers pinch) and a drag pans; "Fit" shows all of it again. A double-click, or "Open on its diagram", closes the graph and opens the
 diagram the box stands on with it selected. "Export the graph as SVG" and "as PNG" save the

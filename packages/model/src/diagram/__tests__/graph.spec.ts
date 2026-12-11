@@ -14,7 +14,7 @@ import {
 } from '../workspace'
 import type { Workspace } from '../workspace'
 import { modelGraph, modelTree } from '../graph'
-import { forceLayout } from '../forceLayout'
+import { GAP, forceLayout } from '../forceLayout'
 
 // Other views of the model (J98; the book, ch. 12: alternative visualisations): the whole model as
 // a graph of nodes and edges, for a force-directed drawing and for a graph database, and as a
@@ -141,6 +141,51 @@ describe('a force-directed layout', () => {
     const linked = graph.links.map(({ from, to }) => distance(at[from]!, at[to]!))
     const apart = [distance(at.a!, at.f!), distance(at.d!, at.a!), distance(at.e!, at.c!)]
     expect(Math.max(...linked)).toBeLessThan(Math.min(...apart))
+  })
+
+  /** How far two boxes are apart at their nearest, on the axis they are furthest apart on; below 0 they overlap. */
+  const room = (p: { x: number; y: number; width: number; height: number }, q: { x: number; y: number; width: number; height: number }) =>
+    Math.max(Math.abs(p.x - q.x) - (p.width + q.width) / 2, Math.abs(p.y - q.y) - (p.height + q.height) / 2)
+
+  it('keeps every two boxes apart by their size, with room between them, for any graph', () => {
+    fc.assert(
+      fc.property(
+        fc.array(fc.record({ width: fc.integer({ min: 96, max: 220 }), height: fc.constant(44) }), { minLength: 2, maxLength: 30 }),
+        fc.array(fc.tuple(fc.nat(29), fc.nat(29)), { maxLength: 50 }),
+        fc.integer(),
+        (sizes, pairs, seed) => {
+          const nodes = sizes.map((size, i) => ({ id: `n${i}`, ...size }))
+          const links = pairs.filter(([p, q]) => p < nodes.length && q < nodes.length && p !== q).map(([p, q]) => ({ from: `n${p}`, to: `n${q}` }))
+          const at = forceLayout({ nodes, links, seed })
+          const boxes = nodes.map((node) => ({ ...node, ...at[node.id]! }))
+          // Whole pixels: a box may sit up to a pixel nearer than the gap.
+          return boxes.every((p, i) => boxes.every((q, j) => j <= i || room(p, q) >= GAP - 1))
+        },
+      ),
+      { numRuns: 40 },
+    )
+  })
+
+  it('unfolds a chain of wide boxes: no two of its links cross', () => {
+    const nodes = Array.from({ length: 12 }, (_, i) => ({ id: `n${i}`, width: 160, height: 44 }))
+    const links = nodes.slice(1).map((node, i) => ({ from: `n${i}`, to: node.id }))
+    const at = forceLayout({ nodes, links, seed: 1 })
+    const turn = (a: { x: number; y: number }, b: { x: number; y: number }, c: { x: number; y: number }) => Math.sign((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x))
+    const crossings = links.flatMap((one, i) =>
+      links.slice(i + 2).filter((other) => {
+        const [a, b, c, d] = [at[one.from]!, at[one.to]!, at[other.from]!, at[other.to]!]
+        return turn(a, b, c) * turn(a, b, d) < 0 && turn(c, d, a) * turn(c, d, b) < 0
+      }),
+    )
+    expect(crossings).toEqual([])
+  })
+
+  it('keeps a part linked to nothing else near the rest', () => {
+    const nodes = Array.from({ length: 12 }, (_, i) => ({ id: `n${i}`, width: 160, height: 44 }))
+    const links = [...nodes.slice(1, 10).map((node, i) => ({ from: `n${i}`, to: node.id })), { from: 'n10', to: 'n11' }]
+    const at = forceLayout({ nodes, links, seed: 1 })
+    const nearest = Math.min(...['n10', 'n11'].flatMap((loose) => nodes.slice(0, 10).map((node) => distance(at[loose]!, at[node.id]!))))
+    expect(nearest).toBeLessThan(600)
   })
 
   it('gives finite places for any graph', () => {

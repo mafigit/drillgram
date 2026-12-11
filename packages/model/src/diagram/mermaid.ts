@@ -3,6 +3,7 @@ import type { DiagramFormat } from './format'
 import { refuseTimingDiagram } from '../uml/timing'
 import { DiagramFormatError, ELEMENT_ID, tidyInstances, validateDiagram } from './model'
 import type { Boundary, Diagram, DiagramElement, ElementKind, Relationship } from './model'
+import { sysmlNamed } from '../sysml/plain'
 
 const HEADERS: Partial<Record<C4Level, string>> = {
   context: 'C4Context',
@@ -206,9 +207,11 @@ function serialize(diagram: Diagram): string {
  * ones, line breaks spaces, the title is trimmed, a plain box becomes a software system, code a
  * component and an infrastructure or deployment node a container (with its technology and description; C4's
  * deployment diagram, which has nodes, is not one the export writes), and relationships to or
- * from the boundary are left out (Mermaid refuses them).
+ * from the boundary are left out (Mermaid refuses them). A SysML box (SysML 1/10) is such a plain
+ * box, its «keyword» before its name (`sysmlNamed`), and a SysML line a plain line.
  */
-export function writableAsMermaid(diagram: Diagram): Diagram {
+export function writableAsMermaid(given: Diagram): Diagram {
+  const diagram = sysmlNamed(given)
   const text = (value: string) => value.replace(/"/g, "'").replace(/\s*[\r\n]+\s*/g, ' ')
   const optional = (value: string | undefined) => {
     const cleaned = value === undefined ? undefined : text(value).trim()

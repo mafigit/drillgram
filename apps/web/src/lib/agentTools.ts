@@ -625,11 +625,11 @@ export const agentTools = {
     + 'user\'s own diagram (a module of the course done in a workspace of its own) it is refused, as it would replace that diagram: ask the user, '
     + 'and only with their yes call again with overwrite: true. Returns the same as tutorial_status.',
     z.object({ module: z.number().int().min(0).max(1_000), overwrite: z.boolean().optional() }), 'edit'),
-  change_box_kind: tool('Change what kind a box is (kind, and its outline as shape, or what it is in UML as uml), e.g. a plain box of a '
+  change_box_kind: tool('Change what kind a box is (kind, and its outline as shape, what it is in UML as uml, or in SysML v2 as sysml), e.g. a plain box of a '
     + 'sketch into a softwareSystem or a person. It keeps its ID, name, description, tags, decisions, parts and relationships; shape is the '
     + 'outline of the new kind (none: the plain one). What the new kind cannot carry goes, and dropped lists it in words: a technology on a '
     + 'kind without one, external on what is no person or software system, instances on what is no deploymentNode, columns on what is no '
-    + 'table, UML data the new metaclass has not. technology: what code is in now ("Rust struct"); else the box keeps its own where the new '
+    + 'table, UML or SysML data the new metaclass has not; a kind without uml (or sysml) has no UML (or SysML) data. technology: what code is in now ("Rust struct"); else the box keeps its own where the new '
     + 'kind has one. The views follow: a deployment node that is one no more deploys nothing. Refused where the model forbids it, in words: '
     + 'the kind it is already, a box gathered from another workspace, a sticky note or port that would hold parts, a port that stands in no '
     + 'box. C4 hints may warn about the result (check_diagram); they never refuse it. The change can be undone.',
@@ -638,6 +638,7 @@ export const agentTools = {
       kind: z.enum(ELEMENT_KINDS),
       shape: z.enum(BOX_SHAPES).optional(),
       uml: z.object({ metaclass: z.enum(UML_METACLASSES), kind: z.enum(PSEUDOSTATE_KINDS).optional().describe('The kind of a Pseudostate, which needs one.') }).optional(),
+      sysml: z.object({ metaclass: z.enum(SYSML_METACLASSES) }).optional(),
       technology: short.optional(),
     })),
 } as const

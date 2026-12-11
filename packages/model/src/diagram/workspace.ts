@@ -19,8 +19,8 @@ import { controlNodeSize } from '../uml/activity'
 import { isArtifact } from '../uml/deployment'
 import { profilesShown } from '../uml/profile'
 import { PORT_SIZE, isPort, nextPortPlace, portPlace, portSide, portSize, portsAround } from '../uml/component'
-import { sameSysml, sysmlConnectionProblem, sysmlElementProblem, sysmlShape, tidySysmlConnection, tidySysmlElement } from '../sysml/model'
-import type { SysmlConnection, SysmlElement } from '../sysml/model'
+import { SYSML_METACLASSES, sameSysml, sysmlConnectionProblem, sysmlElementProblem, sysmlShape, tidySysmlConnection, tidySysmlElement } from '../sysml/model'
+import type { SysmlConnection, SysmlElement, SysmlMetaclass } from '../sysml/model'
 import type { BorderSide } from '../uml/component'
 import { validateTags } from './tags'
 import type { TagGroup } from './tags'
@@ -1571,9 +1571,9 @@ function afterMove(ws: Workspace, view: View, takeOff: string | undefined): View
 // tags, decisions, parts and connections; what the new kind cannot carry goes.
 
 /**
- * What a box is: its kind, its outline and what it is in UML, as a shape of a library says
- * ("Add shape"). With a technology a shape of the Code library starts with ("Rust struct"), and an
- * icon of a cloud's library (the shape `icon`).
+ * What a box is: its kind, its outline and what it is in UML and in SysML, as a shape of a library
+ * says ("Add shape"). With a technology a shape of the Code library starts with ("Rust struct"), and
+ * an icon of a cloud's library (the shape `icon`).
  */
 export interface BoxKind {
   kind: ElementKind
@@ -1583,14 +1583,16 @@ export interface BoxKind {
   uml?: UmlMetaclass
   /** The kind of a pseudostate, with `uml` Pseudostate only. */
   pseudostate?: PseudostateKind
+  /** What it is in SysML v2: a part def, a port (SysML 1/10). Nothing in SysML without. */
+  sysml?: SysmlMetaclass
   /** What it is made with now: for code, its language and construct. Else the one it had, where the new kind has one. */
   technology?: string
   /** The icon a cloud's shape shows (`icon`); its icons stay as they were without. */
   icon?: string
 }
 
-/** A kind in a few words, with its article: "a container", "a cylinder", "a UML class". */
-export function kindInWords(box: { kind: ElementKind; shape?: BoxShape; uml?: { metaclass: string; kind?: string } }): string {
+/** A kind in a few words, with its article: "a container", "a cylinder", "a UML class", "a SysML part definition". */
+export function kindInWords(box: { kind: ElementKind; shape?: BoxShape; uml?: { metaclass: string; kind?: string }; sysml?: { metaclass: string } }): string {
   const words = (name: string) => name.replace(/([a-z])([A-Z0-9])/g, '$1 $2').toLowerCase()
   const KIND: Record<ElementKind, string> = {
     box: 'box',
@@ -1604,7 +1606,9 @@ export function kindInWords(box: { kind: ElementKind; shape?: BoxShape; uml?: { 
   }
   const said = box.uml
     ? `UML ${box.uml.kind ? `${words(box.uml.kind)} ` : ''}${words(box.uml.metaclass)}`
-    : box.shape === undefined
+    : box.sysml
+      ? `SysML ${words(box.sysml.metaclass)}`
+      : box.shape === undefined
       ? KIND[box.kind]
       : box.kind === 'box'
         ? words(box.shape)
@@ -1617,8 +1621,9 @@ export function kindInWords(box: { kind: ElementKind; shape?: BoxShape; uml?: { 
  * not there, one that is that kind already, a box gathered from another workspace (its kind is
  * its source's, J99), what the model cannot keep (an outline on a person or code, a technology on
  * a kind without one, a pseudostate without its kind) and what cannot stand where it stands or
- * hold what it holds: a sticky note and a port hold nothing, and a port stands on the border of
- * the box it is in. C4's rules never refuse: they may warn (hints), as about any box.
+ * hold what it holds: a sticky note and a port (UML's, or SysML's port usage) hold nothing, and a
+ * port stands on the border of the box it is in. C4's and SysML's rules never refuse: they may
+ * warn (hints), as about any box.
  */
 export function kindChangeProblem(ws: Workspace, objectId: string, to: BoxKind): string | undefined {
   const object = ws.model.objects.find((o) => o.id === objectId)
@@ -1630,15 +1635,17 @@ export function kindChangeProblem(ws: Workspace, objectId: string, to: BoxKind):
   if (to.uml !== undefined && !(UML_METACLASSES as readonly string[]).includes(to.uml)) return `There is no UML metaclass ${String(to.uml)}.`
   if (to.uml === 'Pseudostate' && !isPseudostateKind(to.pseudostate)) return 'A pseudostate needs its kind: initial, choice, fork, join and so on.'
   if (to.uml !== 'Pseudostate' && to.pseudostate !== undefined) return 'Only a pseudostate has a kind.'
+  if (to.sysml !== undefined && !(SYSML_METACLASSES as readonly string[]).includes(to.sysml)) return `There is no SysML metaclass ${String(to.sysml)}.`
   if (sameKind(object, to)) return `"${object.name}" is ${kindInWords(object)} already.`
   if (object.sources !== undefined) {
     return `"${object.name}" is gathered from "${object.sources[0]!.workspaceName}": its kind is what its source says.`
   }
-  if (to.uml === 'Port' && object.parent === undefined) {
+  const port = isPort({ ...(to.uml !== undefined && { uml: { metaclass: to.uml } }), ...(to.sysml !== undefined && { sysml: { metaclass: to.sysml } }) })
+  if (port && object.parent === undefined) {
     return `A port stands on the border of a box, and "${object.name}" stands in none.`
   }
   const parts = ws.model.objects.filter((o) => o.parent === objectId).length
-  const holdsNothing = to.shape === 'stickyNote' ? 'a sticky note' : to.uml === 'Port' ? 'a port' : undefined
+  const holdsNothing = to.shape === 'stickyNote' ? 'a sticky note' : port ? 'a port' : undefined
   if (holdsNothing !== undefined && parts > 0) {
     return `"${object.name}" holds ${parts} ${parts === 1 ? 'box' : 'boxes'}, and ${holdsNothing} holds none.`
   }
@@ -1647,24 +1654,30 @@ export function kindChangeProblem(ws: Workspace, objectId: string, to: BoxKind):
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
-/** Whether a box is that kind already: its kind, outline, metaclass and pseudostate, its icon and code's technology where said. */
+/** Whether a box is that kind already: its kind, outline, metaclasses and pseudostate, its icon and code's technology where said. */
 function sameKind(object: ModelObject, to: BoxKind): boolean {
   return (
     object.kind === to.kind &&
     object.shape === to.shape &&
     object.uml?.metaclass === to.uml &&
     object.uml?.kind === to.pseudostate &&
+    object.sysml?.metaclass === to.sysml &&
     (to.icon === undefined || object.icons?.[0] === to.icon) &&
     (to.technology === undefined || (object.technology ?? '') === to.technology.trim())
   )
 }
 
-/** The box as that kind: what the new kind cannot carry left out, nothing else changed. */
+/**
+ * The box as that kind: what the new kind cannot carry left out, nothing else changed. Its UML and
+ * its SysML alike: the parts the new metaclass has too stay (`tidyUmlElement`,
+ * `tidySysmlElement`), and a kind with no metaclass of theirs has none of their data.
+ */
 function changedKind(object: ModelObject, to: BoxKind): ModelObject {
-  const { technology: _t, external: _e, shape: _s, columns: _c, instances: _i, uml: _u, icons: _icons, ...rest } = object
+  const { technology: _t, external: _e, shape: _s, columns: _c, instances: _i, uml: _u, sysml: _y, icons: _icons, ...rest } = object
   const technology = !hasTechnology(to.kind) ? undefined : to.technology !== undefined && to.technology.trim() !== '' ? to.technology.trim() : object.technology
   const shape = canHaveShape(to.kind) ? to.shape : undefined
   const uml = to.uml === undefined ? undefined : tidyUmlElement({ ...object.uml, metaclass: to.uml, kind: to.pseudostate })
+  const sysml = to.sysml === undefined ? undefined : tidySysmlElement({ ...object.sysml, metaclass: to.sysml })
   const icons = to.icon !== undefined ? [to.icon] : object.icons
   return {
     ...rest,
@@ -1675,14 +1688,15 @@ function changedKind(object: ModelObject, to: BoxKind): ModelObject {
     ...(shape === 'table' && object.columns !== undefined && { columns: object.columns }),
     ...(object.instances !== undefined && to.kind === 'deploymentNode' && { instances: object.instances }),
     ...(uml !== undefined && { uml }),
+    ...(sysml !== undefined && { sysml }),
     ...(icons !== undefined && { icons }),
   }
 }
 
 /**
  * What a box lost when it became another kind, in words: "its technology "Go"", "its instances
- * "2"", "its columns", "its UML data", "some of its UML data", "external". Its outline is not
- * among them: it is the kind's.
+ * "2"", "its columns", "its UML data", "some of its UML data", the same of its SysML data,
+ * "external". Its outline is not among them: it is the kind's.
  */
 export function droppedByKindChange(before: ModelObject, after: ModelObject): string[] {
   const dropped: string[] = []
@@ -1696,14 +1710,20 @@ export function droppedByKindChange(before: ModelObject, after: ModelObject): st
     if (after.uml === undefined && kept(before.uml).length > 0) dropped.push('its UML data')
     else if (lost.length > 0) dropped.push('some of its UML data')
   }
+  if (before.sysml !== undefined) {
+    const kept = (sysml: SysmlElement | undefined) => Object.keys(sysml ?? {}).filter((key) => key !== 'metaclass')
+    const lost = kept(before.sysml).filter((key) => !kept(after.sysml).includes(key))
+    if (after.sysml === undefined && kept(before.sysml).length > 0) dropped.push('its SysML data')
+    else if (lost.length > 0) dropped.push('some of its SysML data')
+  }
   return dropped
 }
 
 /**
  * Change what kind a box is (`kindChangeProblem` says what is refused, which changes nothing). It
  * keeps its id, name, description, fill, tags, decisions, parts and connections, and where the new
- * kind carries them its technology, "external", instances, columns and the UML data its metaclass
- * has; the outline is the one of the kind (`to.shape`). The views follow as `syncView` says: a
+ * kind carries them its technology, "external", instances, columns and the UML and SysML data its
+ * metaclasses have; the outline is the one of the kind (`to.shape`). The views follow as `syncView` says: a
  * deployment node that is one no more deploys nothing, a container that is no container is
  * deployed nowhere, frames hold only what their box holds, and the first views of the box it
  * stands in and of the box itself bring what they show by themselves (a box that is no

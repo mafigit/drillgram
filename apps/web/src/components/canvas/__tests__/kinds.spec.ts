@@ -142,6 +142,22 @@ describe('the kinds a box can be changed to (#58)', () => {
     expect(names(sketch(), 'umlState')).toEqual(['Basic', 'C4', 'UML state'])
   })
 
+  it('offers SysML where the workspace uses it or the view is drawn in its notation, after the other libraries', () => {
+    expect(names(sketch(), 'sysmlGeneral')).toEqual(['Basic', 'C4', 'SysML'])
+    let ws = addObject(sketch(), ROOT_VIEW_ID, 'box', 'Vehicle', { sysml: { metaclass: 'PartDefinition' } })
+    expect(names(ws)).toEqual(['Basic', 'C4', 'SysML'])
+    ws = addObject(ws, ROOT_VIEW_ID, 'box', 'Order', { uml: { metaclass: 'Class' } })
+    ws = addObject(ws, ROOT_VIEW_ID, 'box', 'Decide', { shape: 'manualInput' })
+    expect(names(ws)).toEqual(['Basic', 'Flowchart', 'C4', 'UML', 'SysML'])
+  })
+
+  it('knows the SysML shape a box is now', () => {
+    expect(isKindOf(box({ sysml: { metaclass: 'PartDefinition' } }), shape('SysML', 'Part def'))).toBe(true)
+    expect(isKindOf(box({ sysml: { metaclass: 'PartUsage' } }), shape('SysML', 'Part def'))).toBe(false)
+    expect(isKindOf(box({ sysml: { metaclass: 'PartDefinition' } }), shape('Basic', 'Box'))).toBe(false)
+    expect(isKindOf(box({ shape: 'folder', sysml: { metaclass: 'Package' } }), shape('SysML', 'Package'))).toBe(true)
+  })
+
   it('knows the shape a box is now, outline and UML included', () => {
     expect(isKindOf(box({}), shape('Basic', 'Box'))).toBe(true)
     expect(isKindOf(box({ shape: 'cylinder' }), shape('Basic', 'Box'))).toBe(false)

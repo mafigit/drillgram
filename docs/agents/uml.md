@@ -67,7 +67,8 @@ the third (J104) the use case diagram.
   Each box and relationship goes to the first mapping of `XMI_MAPPERS` that takes it; what is alike
   for all (C4's kinds as stereotypes of the profile C4 in the file, a box's stereotypes, its
   description, the ids, what only Drillgram reads back in `xmi:Extension`) is `diagram/xmi.ts`'s.
-  Nothing is lost: `parse` gives back the same `Diagram` (`uml/xmiRead.ts`), and reads other
+  Nothing of UML or C4 is lost: `parse` gives back the same `Diagram` (`uml/xmiRead.ts`); SysML's
+  data, which is no UML, is left out ([sysml.md](sysml.md), `withoutSysml`). It reads other
   tools' XMI as far as Drillgram has the same, with a report of what it left out.
 - **Valid by a structural check, not OMG's files.** OMG's machine-readable files (UML.xmi,
   XMI.xsd) are under OMG's own terms, on no list of ours ([licences.md](licences.md)), so none is

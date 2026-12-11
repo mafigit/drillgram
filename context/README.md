@@ -380,8 +380,11 @@ Project started 2026-11-03.
   dots), subsetting, redefinition (with a bar), dependency (dashed, an open arrow) and composite
   membership (a filled diamond at the owner); the key lists them. On a plain C4 view neither UML's
   nor SysML's library is a tab of "Add shape". An agent does all of it (`sysml` on the box and
-  relationship tools, `set_view_notation` `sysmlGeneral`). Not yet: the text (SysML 2/10, 3/10),
-  SysML in "Change kind…", the SVG and PNG draw a SysML box as a plain card.
+  relationship tools, `set_view_notation` `sysmlGeneral`). "Change kind…" offers SysML's
+  metaclasses, keeping the SysML parts the new one has too (`change_box_kind` `sysml`). The SVG and
+  PNG draw what the canvas draws; Mermaid, D2 and PlantUML write a SysML box as a plain box with its
+  «keyword» and name, and XMI leaves SysML out (`sysml/plain.ts`). Not yet: the text (SysML 2/10,
+  3/10).
 - UML state machine diagram (J105, 2026-12-02; UML 4/15, [uml](../docs/agents/uml.md)): the
   notation "UML state machine diagram" opens "Add shape" on the library "UML state": State,
   the pseudostates (Initial, Choice, Fork, Join, Shallow and Deep history, Entry and Exit

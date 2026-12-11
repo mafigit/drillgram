@@ -418,8 +418,8 @@ export function isKindOf(
 /**
  * The libraries "Change kind…" offers (#58), in the order "Add shape" shows them: Basic and C4
  * always, the open view's notation's, and every library a box of the workspace is from; so UML's
- * only where UML is in use (J117), and a cloud's only where its icons are. `libraries` is every
- * library there is, the clouds' too when their icons have loaded.
+ * and SysML's only where they are in use (J117, J139), after the others, and a cloud's only where
+ * its icons are. `libraries` is every library there is, the clouds' too when their icons have loaded.
  */
 export function kindLibraries(ws: Workspace, notation: ViewNotation | undefined, libraries: readonly ShapeLibrary[]): ShapeLibrary[] {
   const used = new Set(['Basic', 'C4', ...(notation ? [NOTATION_LIBRARY[notation]] : [])])
@@ -427,7 +427,6 @@ export function kindLibraries(ws: Workspace, notation: ViewNotation | undefined,
     const from = libraries.find((library) => library.shapes.some((shape) => isKindOf(box, shape)))
     if (from) used.add(from.name)
   }
-  // A box made SysML by "Change kind…" is for a later slice: its kinds carry no SysML yet (SysML 1/10).
-  const offered = libraries.filter((library) => used.has(library.name) && library.name !== 'SysML')
-  return [...offered.filter((library) => !isUmlLibrary(library.name)), ...offered.filter((library) => isUmlLibrary(library.name))]
+  const offered = libraries.filter((library) => used.has(library.name))
+  return [...offered.filter((library) => !isModellingLibrary(library.name)), ...offered.filter((library) => isModellingLibrary(library.name))]
 }

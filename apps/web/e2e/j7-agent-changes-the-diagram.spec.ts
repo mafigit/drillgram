@@ -2460,6 +2460,9 @@ test("J7 An agent changes a box's kind, keeping its ID, name and relationships, 
     // With an outline, or as a UML class.
     expect(await call('change_box_kind', { box_id: backend.id, kind: 'container', shape: 'cylinder' })).toMatchObject({ kind: 'container', shape: 'cylinder' })
     expect(await call('change_box_kind', { box_id: backend.id, kind: 'box', uml: { metaclass: 'Class' } })).toMatchObject({ kind: 'box', uml: { metaclass: 'Class' } })
+    // Or as a SysML part def: its UML goes, as a kind without UML has none.
+    expect(await call('change_box_kind', { box_id: backend.id, kind: 'box', sysml: { metaclass: 'PartDefinition' } })).toMatchObject({ kind: 'box', sysml: { metaclass: 'PartDefinition' }, dropped: [] })
+    await expect(editor.element('Backend').getByTestId('sysml-keyword')).toHaveText('«part def»')
     // Refused where the model forbids it, in words: a port stands on the border of a box.
     const refused = await client.callTool({ name: 'change_box_kind', arguments: { box_id: staff.id, kind: 'box', uml: { metaclass: 'Port' } } })
     expect(refused.isError).toBe(true)

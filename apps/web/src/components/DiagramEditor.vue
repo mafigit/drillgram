@@ -1801,6 +1801,7 @@ function changeKindTo(shape: Shape) {
     ...(shape.shape !== undefined && { shape: shape.shape }),
     ...(shape.uml !== undefined && { uml: shape.uml }),
     ...(shape.pseudostate !== undefined && { pseudostate: shape.pseudostate }),
+    ...(shape.sysml !== undefined && { sysml: shape.sysml }),
     ...(shape.technology !== undefined && { technology: shape.technology }),
     ...(shape.shape === 'icon' && shape.icon !== undefined && { icon: shape.icon }),
   }
@@ -5202,7 +5203,7 @@ function exportScene(): Scene {
       corner && link.label
         ? { x: corner.x + labelSize(link.label).width / 2, y: corner.y + labelSize(link.label).height / 2 }
         : { x: line.labelX, y: line.labelY }
-    return [{ path: line.path, points, label: link.label, labelAt, ...(link.colour && { colour: link.colour }), ...(link.line && { line: link.line }), ...(link.lifted && { lifted: true }), ...(link.uml && { uml: link.uml }) }]
+    return [{ path: line.path, points, label: link.label, labelAt, ...(link.colour && { colour: link.colour }), ...(link.line && { line: link.line }), ...(link.lifted && { lifted: true }), ...(link.uml && { uml: link.uml }), ...(link.sysml && { sysml: link.sysml }) }]
   })
   for (const message of told?.messages ?? []) {
     const points = [

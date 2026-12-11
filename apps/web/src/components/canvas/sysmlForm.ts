@@ -1,4 +1,4 @@
-import { SYSML_CONNECTION_METACLASSES, SYSML_KEYWORD, isSysmlDefinition, isSysmlUsage, parseSysmlFeature, printSysmlFeature, sysmlElementHas, tidySysmlElement } from '@drillgram/model'
+import { SYSML_CONNECTION_METACLASSES, isSysmlDefinition, isSysmlUsage, parseSysmlFeature, printSysmlFeature, sysmlElementHas, tidySysmlElement } from '@drillgram/model'
 import type { BoxShape, ElementKind, SysmlConnectionMetaclass, SysmlDirection, SysmlElement, SysmlFeature, SysmlMetaclass, UmlElement } from '@drillgram/model'
 import { drawnAsClassifier } from './umlForm'
 
@@ -130,7 +130,5 @@ export function sysmlCorners(sysml: SysmlElement | undefined): 'definition' | 'u
   return undefined
 }
 
-/** The keyword over a card's name: «part def», «abstract part». */
-export function sysmlKeywordOf(sysml: SysmlElement): string {
-  return `«${[sysml.direction, sysml.isAbstract ? 'abstract' : undefined, SYSML_KEYWORD[sysml.metaclass]].filter(Boolean).join(' ')}»`
-}
+/** The keyword over a card's name: «part def», «abstract part»; the text formats write it too (`sysml/plain.ts`). */
+export { sysmlKeywordOf } from '@drillgram/model'

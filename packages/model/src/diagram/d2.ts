@@ -12,6 +12,8 @@ import { printSlot } from '../uml/instance'
 import { constraintText } from '../uml/constraint'
 import { umlLineKeyword } from '../uml/useCase'
 import { interactionOfOutline, outlineComment, outlineOfComment } from '../uml/communicationText'
+import { plainSysmlKeyword } from '../sysml/plain'
+import { isSysmlMetaclass } from '../sysml/model'
 
 // D2 (d2lang.com), in the C4 notation: every element is a box whose label says its name, its
 // kind and technology in brackets and its description, coloured as C4's own examples are; a
@@ -119,7 +121,7 @@ function boxBlock(element: DiagramElement, indent: string): string[] {
   // A node is UML's 3D box (J110): D2 draws a rectangle so.
   const solid = d2Shape === undefined && element.kind !== 'person' && (element.uml?.metaclass === 'Node' || element.uml?.metaclass === 'ExecutionEnvironment')
   return [
-    `${indent}${quote(element.id)}: ${quote(element.uml ? decorated(elementLabel(element), drawnUml(element.uml)) : elementLabel(element))} {`,
+    `${indent}${quote(element.id)}: ${quote(element.uml ? decorated(elementLabel(element), drawnUml(element.uml)) : decorated(elementLabel(element), drawnSysml(element)))} {`,
     ...(element.kind === 'person' ? [`${indent}  shape: c4-person`] : []),
     ...(d2Shape ? [`${indent}  shape: ${d2Shape}`] : []),
     // A table's columns: each a line, its type as its value, its key as its constraint.
@@ -127,6 +129,7 @@ function boxBlock(element: DiagramElement, indent: string): string[] {
       (column) => `${indent}  ${quote(column.name)}: ${quote(column.type ?? '')}${column.key ? ` {constraint: ${D2_KEY[column.key]}}` : ''}`,
     ),
     ...umlComments(element, false, `${indent}  `),
+    ...sysmlComment(element, `${indent}  `),
     `${indent}  style: {fill: "${colour.fill}"; stroke: "${colour.stroke}"; font-color: "${colour.font}"${solid ? '; 3d: true' : ''}}`,
     `${indent}}`,
   ]
@@ -164,6 +167,23 @@ function drawnUml(uml: UmlElement): Drawn {
     after: oneLine(typed ? typedName('', uml) : uml.metaclass === 'InstanceSpecification' && uml.classifier !== undefined ? ` : ${uml.classifier}` : ''),
     under: [...(uml.slots ?? []).map((slot) => oneLine(printSlot(slot))), ...(constraintText(uml)?.split('\n') ?? [])],
   }
+}
+
+// SysML v2 on a box (SysML 1/10, `sysml/plain.ts`): D2 draws a plain box with its «keyword» over
+// its name, as the canvas heads the card, and a SysML line as a plain line. A comment `# SysML
+// <metaclass>` says the label's first line is that keyword, so that it is read back as the name
+// alone; the box read back is a plain box. SysML's own text is SysML 3/10's (#95). A box that is
+// UML too is written as UML.
+
+/** What a label draws of a box's SysML: its keyword over its name; nothing for a box that is no SysML, or UML too. */
+function drawnSysml(element: DiagramElement): Drawn {
+  const keyword = plainSysmlKeyword(element)
+  return { ...(keyword !== undefined && { over: keyword }), after: '', under: [] }
+}
+
+/** The comment that says a box's label begins with its SysML keyword. */
+function sysmlComment(element: DiagramElement, indent: string): string[] {
+  return plainSysmlKeyword(element) !== undefined ? [`${indent}# SysML ${element.sysml!.metaclass}`] : []
 }
 
 /** A label with what it draws of UML. */
@@ -350,10 +370,18 @@ interface UmlSaid {
   portOf?: string
   /** That it is a sticky note, and the box it is stuck on. */
   note?: { on?: string }
+  /** That its label begins with its SysML keyword (`# SysML <metaclass>`); SysML's data is not read back. */
+  sysml?: true
 }
 
 /** Reads a comment `# UML …` of a box's block into what it says; false when it is no such comment. */
 function readUmlComment(said: UmlSaid, content: string, line: number): boolean {
+  const sysml = /^#\s*SysML\s+(.*)$/.exec(content)?.[1]?.trim()
+  if (sysml !== undefined) {
+    if (!isSysmlMetaclass(sysml)) throw new DiagramFormatError(`Unknown SysML metaclass: ${sysml}`, line)
+    said.sysml = true
+    return true
+  }
   const comment = /^#\s*UML\s+(.*)$/.exec(content)?.[1]?.trim()
   if (comment === undefined) return false
   if (comment.startsWith('{')) {
@@ -1186,7 +1214,9 @@ function isClassBlock(lines: readonly string[], index: number): boolean {
 function parseUmlElement(id: string, label: string, line: number, said: UmlSaid): DiagramElement {
   if (said.metaclass === undefined) {
     if (said.parts !== undefined || said.portOf !== undefined) throw new DiagramFormatError(`The UML of ${id} does not say its metaclass (# UML <metaclass>)`, line)
-    return parseElement(id, label, line)
+    // A SysML box (SysML 1/10): its keyword over its name is no part of its name.
+    const keyword = said.sysml ? /^«[^»\n]*»(?=\n)/.exec(label)?.[0] : undefined
+    return parseElement(id, keyword === undefined ? label : undecorated(label, { over: keyword, after: '', under: [] }), line)
   }
   const uml = umlOfSaid(said, undefined, line)
   return { ...parseElement(id, undecorated(label, drawnUml(uml)), line), ...(said.portOf !== undefined && { attachedTo: said.portOf }), uml }

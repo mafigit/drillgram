@@ -1,8 +1,28 @@
-import type { Locator } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
+import type { Download, Locator, Page } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
 
 /** The corner of a card as it is drawn: square for a definition, rounded for a usage. */
 const corner = (element: Locator) => element.evaluate((node) => parseFloat(getComputedStyle(node.querySelector('[data-sysml]')!).borderTopLeftRadius))
+
+const text = async (download: Download) => readFile(await download.path(), 'utf8')
+
+/** What an SVG export draws of SysML: each card with its look, corner and texts by compartment, each port, the marks at the lines' ends. */
+const drawnSysml = (page: Page, svg: string) =>
+  page.evaluate((source) => {
+    const doc = new DOMParser().parseFromString(source, 'image/svg+xml')
+    return {
+      cards: [...doc.querySelectorAll('[data-sysml-card]')].map((card) => ({
+        name: card.getAttribute('data-sysml-card'),
+        look: card.getAttribute('data-sysml'),
+        corner: card.querySelector('rect')?.getAttribute('rx'),
+        heading: [...card.querySelectorAll(':scope > text')].map((t) => t.textContent),
+        compartments: [...card.querySelectorAll('[data-compartment]')].map((part) => [part.getAttribute('data-compartment'), [...part.querySelectorAll('[data-feature]')].map((t) => t.textContent)]),
+      })),
+      ports: [...doc.querySelectorAll('[data-sysml-port]')].map((port) => port.querySelector('text')?.textContent),
+      ends: [...doc.querySelectorAll('[data-sysml-end]')].map((end) => end.getAttribute('data-sysml-end')),
+    }
+  }, svg)
 
 // J139 A SysML general view: docs/journeys.md#j139-a-sysml-general-view
 test('J139 Part defs with an attribute, a part inside its owner and a specialization on a SysML general view, kept over a reload; no SysML on a C4 view', async ({ editor, page, consoleErrors }) => {
@@ -61,9 +81,38 @@ test('J139 Part defs with an attribute, a part inside its owner and a specializa
   await expect(editor.element('SportsCar').getByTestId('sysml-keyword')).toHaveText('«part def»')
   await expect(editor.sysmlRelationship('Specialization').getByTestId('sysml-end-target')).toHaveAttribute('data-mark', 'triangle')
   await expect(editor.notation).toHaveAccessibleName('Notation: SysML general view')
+
+  // The SVG draws what the canvas draws: a definition square, its keyword over its name, its
+  // compartment; the port a square on the border; the specialization's hollow triangle. The PNG paints it.
+  expect(await drawnSysml(page, await text(await editor.exportAs('SVG')))).toEqual({
+    cards: expect.arrayContaining([
+      { name: 'Vehicle', look: 'definition', corner: '0', heading: ['«part def»', 'Vehicle'], compartments: [['attributes', ['mass : Real']]] },
+      { name: 'SportsCar', look: 'definition', corner: '0', heading: ['«part def»', 'SportsCar'], compartments: [] },
+    ]),
+    ports: ['fuel : FuelPort'],
+    ends: ['triangle'],
+  })
+  const png = await readFile(await (await editor.exportAs('PNG')).path())
+  expect([...png.subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47])
+
   await editor.drillDown('Vehicle')
   await expect(editor.element('engine').getByTestId('sysml-title')).toHaveText('engine : Engine')
+  // A usage rounded, titled with its type.
+  expect((await drawnSysml(page, await text(await editor.exportAs('SVG')))).cards).toContainEqual({ name: 'engine', look: 'usage', corner: '14', heading: ['«part»', 'engine : Engine'], compartments: [] })
   await editor.backTo('Overview')
+
+  // "Change kind…" offers SysML's metaclasses; a part def becomes an item def and keeps what both have, its attribute.
+  await editor.cardAction('Vehicle', 'Change kind…')
+  const kinds = editor.kindDialog('Vehicle')
+  await expect(kinds.getByRole('group', { name: 'SysML' })).toBeVisible()
+  await expect(kinds.getByRole('option', { name: 'Part def (SysML), now', exact: true })).toHaveAttribute('aria-disabled', 'true')
+  await kinds.getByRole('option', { name: 'Item def (SysML)', exact: true }).click()
+  await expect(vehicle.getByTestId('sysml-keyword')).toHaveText('«item def»')
+  await expect(vehicle.getByRole('list', { name: 'attributes' }).getByRole('listitem')).toHaveText(['mass : Real'])
+  await expect(editor.sysmlRelationship('Specialization').getByTestId('sysml-end-target')).toHaveAttribute('data-mark', 'triangle')
+  await editor.openHistory()
+  await expect(editor.changes.last()).toHaveText(/Changed "Vehicle" from a SysML part definition to a SysML item definition/)
+  await editor.openHistory()
 
   // The workspace uses SysML now: the picker shows SysML's choice unfolded.
   await editor.notation.click()

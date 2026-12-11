@@ -45,7 +45,9 @@ the third (J104) the use case diagram.
   diagram", XMI export) only where the workspace uses UML (`usesUml` in `lib/umlInUse.ts`).
   Elsewhere UML is reached on purpose: a UML notation, a shape of a UML library, File ▸ Import ▸
   XMI. A new UML control follows the same rule; the MCP tools are not the UI and offer UML
-  everywhere.
+  everywhere. On a C4 view UML's libraries are no tabs of "Add shape", even when picked last (but
+  once picked under "More libraries" while it is open), nor are SysML's (J139); SysML v2 is a layer of its
+  own, [sysml.md](sysml.md), and its notation is no UML one (`isUmlNotation`).
 - **A notation is a hint.** `View.notation` (`VIEW_NOTATIONS`) picks the library "Add shape"
   opens on (`NOTATION_LIBRARY`; a view without one takes the nearest up the boxes,
   `effectiveNotation`, J93) and the export's dialect (Mermaid writes a `classDiagram` for

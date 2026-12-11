@@ -790,14 +790,14 @@ export class DiagramEditor {
 
   /**
    * In the open notation picker, press a choice: "Any shapes", "C4 diagram", or one of UML's,
-   * which wait under "UML…" while the workspace uses no UML (J117).
+   * which wait under "UML…" while the workspace uses no UML (J117), or SysML's, under "SysML…" (J139).
    */
   async pickNotation(label: string): Promise<void> {
     const choices = this.page.getByRole('radiogroup', { name: 'Notation' })
     await expect(choices).toBeVisible()
     const choice = choices.getByRole(label.endsWith('…') ? 'button' : 'radio', { name: label, exact: true })
-    const uml = choices.getByRole('button', { name: 'UML…' })
-    if ((await choice.count()) === 0 && (await uml.getAttribute('aria-expanded')) !== 'true') await uml.click()
+    const fold = choices.getByRole('button', { name: label.startsWith('SysML') ? 'SysML…' : 'UML…' })
+    if ((await choice.count()) === 0 && (await fold.getAttribute('aria-expanded')) !== 'true') await fold.click()
     await choice.click()
   }
 
@@ -857,6 +857,49 @@ export class DiagramEditor {
     const label = this.page.getByRole('textbox', { name: 'Relationship label' })
     if (ends.label !== undefined) await label.fill(ends.label)
     await label.press('Enter')
+  }
+
+  /**
+   * Add a shape of the SysML library (J139) by the words the library gives it ("Part def",
+   * "Port"): the attributes and ports of its compartments a row each, as SysML writes them
+   * (`mass : Real`), a usage's type.
+   */
+  async addSysml(shape: string, name: string, details: { attributes?: string[]; ports?: string[]; type?: string } = {}): Promise<Locator> {
+    await this.page.getByRole('button', { name: 'Add shape' }).click()
+    await this.pickLibrary('SysML')
+    await this.page.getByRole('button', { name: `Add ${shape}`, exact: true }).click()
+    const form = this.page.getByRole('form', { name: /^New / })
+    await form.getByRole('textbox', { name: 'Title' }).fill(name)
+    const sysml = form.getByRole('group', { name: 'SysML', exact: true })
+    if (details.type !== undefined) await sysml.getByRole('textbox', { name: 'Type', exact: true }).fill(details.type)
+    for (const [group, row, lines] of [['attributes', 'Attribute', details.attributes], ['ports', 'Port', details.ports]] as const) {
+      const rows = sysml.getByRole('group', { name: group, exact: true }).getByRole('textbox', { name: row, exact: true })
+      for (const [at, line] of (lines ?? []).entries()) {
+        if (at > 0) await rows.nth(at - 1).press('Enter')
+        await rows.nth(at).fill(line)
+      }
+    }
+    await form.getByRole('button', { name: 'Add', exact: true }).click()
+    return this.element(name)
+  }
+
+  /** Connect two cards as a SysML relationship (J139): picked under "SysML relationship" in the form that opens on the new line. */
+  async connectSysml(from: string, to: string, kind: string): Promise<void> {
+    const handle = this.element(from).getByTestId('connection-handle')
+    await handle.hover()
+    const [start, end] = [await centre(handle), await centre(this.element(to))]
+    await this.page.mouse.move(start.x, start.y)
+    await this.page.mouse.down()
+    await this.page.mouse.move(end.x, end.y, { steps: 5 })
+    await this.page.mouse.up()
+    await this.openLineStyle()
+    await this.page.getByRole('combobox', { name: 'SysML relationship' }).selectOption(kind)
+    await this.page.getByRole('textbox', { name: 'Relationship label' }).press('Enter')
+  }
+
+  /** The relationships on the canvas that are SysML relationships of a metaclass (J139). */
+  sysmlRelationship(metaclass: string): Locator {
+    return this.relationships.and(this.page.locator(`[data-sysml="${metaclass}"]`))
   }
 
   /**

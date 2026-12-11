@@ -1,0 +1,76 @@
+import type { Point, SysmlConnection } from '@drillgram/model'
+
+// The ends of a SysML v2 relationship as its graphical notation draws them (SysML 1/10): at the
+// general end of a specialization and at the subsetted end of a subsetting a hollow triangle; at
+// the type of a feature typing the same with two dots beside it; at the redefined end of a
+// redefinition the same with a bar across the line; at the supplier of a dependency an open arrow,
+// the line dashed; and at the owner of a composite membership a filled diamond. Drawn over the
+// connector's last piece at that end, in the line's colour.
+
+/** What stands at an end. */
+export type SysmlEndMark = 'none' | 'triangle' | 'typing' | 'redefinition' | 'arrow' | 'filled-diamond'
+
+export interface DrawnSysmlEnd {
+  side: 'source' | 'target'
+  mark: SysmlEndMark
+  /** The path of the mark; none for `none`. */
+  path?: string
+  /** A hollow mark is filled with the canvas, a filled one with the line's colour. */
+  fill?: 'hollow' | 'filled'
+  /** What goes with the mark, drawn in the line's colour: a feature typing's two dots, a redefinition's bar. */
+  extra?: string
+}
+
+/** The mark at one end of a SysML relationship. */
+export function sysmlEndMark(sysml: SysmlConnection, side: 'source' | 'target'): SysmlEndMark {
+  if (sysml.metaclass === 'FeatureMembership') return side === 'source' ? 'filled-diamond' : 'none'
+  if (side === 'source') return 'none'
+  switch (sysml.metaclass) {
+    case 'Specialization':
+    case 'Subsetting':
+      return 'triangle'
+    case 'FeatureTyping':
+      return 'typing'
+    case 'Redefinition':
+      return 'redefinition'
+    case 'Dependency':
+      return 'arrow'
+  }
+}
+
+/** Whether a SysML relationship is drawn dashed for what it is: a dependency. */
+export function sysmlDashed(sysml: SysmlConnection | undefined): boolean {
+  return sysml?.metaclass === 'Dependency'
+}
+
+const r = (n: number) => Math.round(n * 10) / 10
+const at = (p: Point, d: Point, along: number, across: number): Point => ({ x: p.x - d.x * along - d.y * across, y: p.y - d.y * along + d.x * across })
+const path = (points: Point[], closed: boolean) => `M ${points.map((p) => `${r(p.x)} ${r(p.y)}`).join(' L ')}${closed ? ' Z' : ''}`
+/** A small filled dot, as a path. */
+const dot = (centre: Point, radius = 1.6) => `M ${r(centre.x - radius)} ${r(centre.y)} a ${radius} ${radius} 0 1 0 ${r(2 * radius)} 0 a ${radius} ${radius} 0 1 0 ${r(-2 * radius)} 0`
+
+/**
+ * The ends of a SysML relationship drawn along these points, from its source to its target. `tip`
+ * is where the line meets the card, `d` the way the line runs into it.
+ */
+export function sysmlEnds(sysml: SysmlConnection, points: readonly Point[]): DrawnSysmlEnd[] {
+  if (points.length < 2) return []
+  const ends: [side: 'source' | 'target', tip: Point, before: Point][] = [
+    ['source', points[0]!, points[1]!],
+    ['target', points.at(-1)!, points.at(-2)!],
+  ]
+  return ends.map(([side, tip, before]) => {
+    const length = Math.hypot(tip.x - before.x, tip.y - before.y) || 1
+    const d = { x: (tip.x - before.x) / length, y: (tip.y - before.y) / length }
+    const mark = sysmlEndMark(sysml, side)
+    const drawn: DrawnSysmlEnd = { side, mark }
+    if (mark === 'triangle' || mark === 'typing' || mark === 'redefinition') Object.assign(drawn, { path: path([tip, at(tip, d, 14, 8), at(tip, d, 14, -8)], true), fill: 'hollow' })
+    // Two dots past the triangle's base, one each side of the line: "defined by".
+    if (mark === 'typing') drawn.extra = `${dot(at(tip, d, 19, 5))} ${dot(at(tip, d, 19, -5))}`
+    // A bar across the line past the triangle's base: "redefines".
+    if (mark === 'redefinition') drawn.extra = path([at(tip, d, 18, 8), at(tip, d, 18, -8)], false)
+    if (mark === 'filled-diamond') Object.assign(drawn, { path: path([tip, at(tip, d, 9, 5.5), at(tip, d, 18, 0), at(tip, d, 9, -5.5)], true), fill: 'filled' })
+    if (mark === 'arrow') drawn.path = path([at(tip, d, 11, 6), tip, at(tip, d, 11, -6)], false)
+    return drawn
+  })
+}

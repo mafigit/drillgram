@@ -139,6 +139,10 @@ import {
   plantumlWrites,
   stateDiagramOfView,
   sameUml,
+  SYSML_CONNECTION_METACLASSES,
+  isSysmlDefinition,
+  isSysmlUsage,
+  tidySysmlElement,
   tidyUmlElement,
   umlLineKeyword,
   composeDrift,
@@ -168,10 +172,12 @@ import {
   ownSize,
 } from '@drillgram/model'
 import type { DriftEntry } from '@drillgram/model'
-import type { BorderSide, BoxShape, Connection as ModelConnection, Diagram, DiagramFile, DiagramLayout, DrawnBox, ElementKind, FrameLook, GroupStyle, Hint, ModelObject, ObjectDetails, Point, PseudostateKind, Size, UmlConnection, UmlMetaclass, ViewGroup, WorkspaceEvent } from '@drillgram/model'
+import type { BorderSide, BoxShape, Connection as ModelConnection, Diagram, DiagramFile, DiagramLayout, DrawnBox, ElementKind, FrameLook, GroupStyle, Hint, ModelObject, ObjectDetails, Point, PseudostateKind, Size, SysmlConnectionMetaclass, SysmlMetaclass, UmlConnection, UmlMetaclass, ViewGroup, WorkspaceEvent } from '@drillgram/model'
 import { UML_STRUCTURE_KEY } from './canvas/structureShapes'
 import { drawnAsClassifier, emptyUmlForm, endsFormOf, relationshipKindOf, umlFormOf, umlOfForm, umlOfKind } from './canvas/umlForm'
 import type { EndsForm, RelationshipKind, UmlForm } from './canvas/umlForm'
+import { drawnAsSysml, emptySysmlForm, sysmlFormOf, sysmlOfForm } from './canvas/sysmlForm'
+import type { SysmlForm } from './canvas/sysmlForm'
 import { GROUP_STYLE } from './canvas/groupStyles'
 import { MIN_ZOOM, MIN_ZOOM_NARROW, coveredStrip } from './canvas/fit'
 import { STRUCTURE_KEY_SIGNS } from './canvas/componentNodes'
@@ -315,6 +321,7 @@ import { failureText } from '../lib/api'
 import { agentSharingAvailable } from '../lib/agentSharing'
 import type { AgentTool } from '../lib/agentProtocol'
 import { isUmlNotation, usesUml } from '../lib/umlInUse'
+import { isSysmlNotation, usesSysml } from '../lib/sysmlInUse'
 import { BROUGHT_KEY, localHistory } from '../lib/localWorkspace'
 import { viewPathOf } from '../lib/viewPath'
 import { useWorkspaces } from '../composables/useWorkspaces'
@@ -854,7 +861,7 @@ const interactionNodesKey = computed(() => UML_INTERACTION_NODES.filter((node) =
 // does, its technology (containers and components) and whether it is ours (people and systems).
 const addingKind = ref<ElementKind | null>(null)
 const newName = ref('')
-const newDetails = ref<{ description: string; technology: string; instances: string; external: boolean; shape: BoxShape | ''; columns: ColumnRow[]; uml: UmlForm }>({ description: '', technology: '', instances: '', external: false, shape: '', columns: [], uml: emptyUmlForm() })
+const newDetails = ref<{ description: string; technology: string; instances: string; external: boolean; shape: BoxShape | ''; columns: ColumnRow[]; uml: UmlForm; sysml: SysmlForm }>({ description: '', technology: '', instances: '', external: false, shape: '', columns: [], uml: emptyUmlForm(), sysml: emptySysmlForm() })
 
 /** Where the next card is wanted: the point the quick menu was opened at. The usual place without. */
 const addingAt = ref<Point>()
@@ -897,7 +904,7 @@ function constrainLabelled() {
   addingConstraintOn.value = { connection }
 }
 
-function startAdding(kind: ElementKind, at?: Point, technology = '', shape: BoxShape | '' = '', icon?: string, uml?: UmlMetaclass, pseudostate?: PseudostateKind) {
+function startAdding(kind: ElementKind, at?: Point, technology = '', shape: BoxShape | '' = '', icon?: string, uml?: UmlMetaclass, pseudostate?: PseudostateKind, sysml?: SysmlMetaclass) {
   addingPortOn.value = undefined
   addingConstraintOn.value = undefined
   if (!at) floatAt.value = undefined
@@ -909,7 +916,7 @@ function startAdding(kind: ElementKind, at?: Point, technology = '', shape: BoxS
   droppedAt.value = undefined
   newName.value = ''
   // Code starts as Go's most usual thing unless a language was picked: the form says which.
-  newDetails.value = { description: '', technology: technology || (kind === 'code' ? 'Go struct' : ''), instances: '', external: false, shape, columns: [], uml: emptyUmlForm(uml, pseudostate) }
+  newDetails.value = { description: '', technology: technology || (kind === 'code' ? 'Go struct' : ''), instances: '', external: false, shape, columns: [], uml: emptyUmlForm(uml, pseudostate), sysml: emptySysmlForm(sysml) }
 }
 
 /** The card that was just put on the diagram, so the canvas can bring it into view. */
@@ -1442,7 +1449,7 @@ function onQuickMenuPick(key: string, at: Point) {
     pickingExisting.value = true
   } else if (shape) {
     rememberShape(shape)
-    startAdding(shape.kind, corner, shape.technology, shape.shape, shape.icon, shape.uml, shape.pseudostate)
+    startAdding(shape.kind, corner, shape.technology, shape.shape, shape.icon, shape.uml, shape.pseudostate, shape.sysml)
   }
 }
 
@@ -1504,7 +1511,7 @@ function addBoxEvent(kind: ElementKind, given: string, details: ObjectDetails, w
   // A sticky note is its text alone, named by its first line (J69).
   const name = details.shape === 'stickyNote' ? noteTitle(details.description ?? '') : given
   // The card is as tall as its text needs (Markdown): measured here, kept with the change.
-  const room = cardRoom({ name, kind, ...details, uml: tidyUmlElement(details.uml), icons: 0 })
+  const room = cardRoom({ name, kind, ...details, uml: tidyUmlElement(details.uml), sysml: tidySysmlElement(details.sysml), icons: 0 })
   const size = room === CARD ? undefined : room
   const at = middle ? droppedPlace(middle, room, details.shape === 'stickyNote') : wanted && size ? freePlaceNear(wanted, size) : wanted
   return { type: 'objectAdded', view: viewId.value, kind, name, details, at, ...(size && { size }) }
@@ -1567,7 +1574,9 @@ function commitAdding() {
     const icons = addingIcon.value ? [addingIcon.value] : undefined
     // What it is in UML (J89), from the rows of its form.
     const uml = umlOfForm(newDetails.value.uml) ?? undefined
-    let event = addBoxEvent(kind, newName.value, { ...newDetails.value, uml, ...(icons && { icons }) }, addingAt.value, droppedAt.value)
+    // What it is in SysML v2 (J139), from its fields and rows.
+    const sysml = sysmlOfForm(newDetails.value.sysml) ?? undefined
+    let event = addBoxEvent(kind, newName.value, { ...newDetails.value, uml, sysml, ...(icons && { icons }) }, addingAt.value, droppedAt.value)
     // Asked for nowhere in particular ("Add shape"): in sight, beside the last card (J124).
     const seen = addingAt.value === undefined && droppedAt.value === undefined ? placeSeen(event) : {}
     if (seen.at && event.type === 'objectAdded') event = { ...event, at: seen.at }
@@ -1910,7 +1919,7 @@ function lineKey(id: string, key: 'enter' | 'delete') {
 // corner. Saving is one change.
 const editing = ref<{ id: string; kind: ElementKind; at: Point }>()
 const editName = ref('')
-const editDetails = ref<{ description: string; technology: string; instances: string; external: boolean; shape: BoxShape | ''; columns: ColumnRow[]; uml: UmlForm }>({ description: '', technology: '', instances: '', external: false, shape: '', columns: [], uml: emptyUmlForm() })
+const editDetails = ref<{ description: string; technology: string; instances: string; external: boolean; shape: BoxShape | ''; columns: ColumnRow[]; uml: UmlForm; sysml: SysmlForm }>({ description: '', technology: '', instances: '', external: false, shape: '', columns: [], uml: emptyUmlForm(), sysml: emptySysmlForm() })
 
 function startEditing(objectId: string, at: Point) {
   if (locked.value) return
@@ -1925,6 +1934,7 @@ function startEditing(objectId: string, at: Point) {
     shape: object.shape ?? '',
     columns: (object.columns ?? []).map((column) => ({ name: column.name, type: column.type ?? '', key: column.key ?? '' })),
     uml: umlFormOf(object.uml),
+    sysml: sysmlFormOf(object.sysml),
   }
   editing.value = { id: objectId, kind: object.kind, at }
 }
@@ -1932,8 +1942,11 @@ function startEditing(objectId: string, at: Point) {
 function commitEditing() {
   const now = editing.value
   editing.value = undefined
-  const before = workspace.value.model.objects.find((o) => o.id === now?.id)?.uml
-  if (now) saveEdit(now.id, editName.value, { ...editDetails.value, uml: umlOfForm(editDetails.value.uml, before) })
+  const object = workspace.value.model.objects.find((o) => o.id === now?.id)
+  const before = object?.uml
+  // A box that was no SysML and is none now says nothing of SysML: its edit leaves it alone.
+  const sysml = editDetails.value.sysml.metaclass === '' && object?.sysml === undefined ? undefined : sysmlOfForm(editDetails.value.sysml, object?.sysml)
+  if (now) saveEdit(now.id, editName.value, { ...editDetails.value, uml: umlOfForm(editDetails.value.uml, before), sysml })
 }
 
 /** Change what a card says, as one change, and with it the room the card has for its text. */
@@ -1955,7 +1968,9 @@ function editBoxEvent(objectId: string, given: string, details: ObjectDetails): 
   const shape = details.shape ?? object?.shape
   // So are the compartments of a UML classifier (J89).
   const uml = details.uml === undefined ? object?.uml : tidyUmlElement(details.uml)
-  const rowsChanged = shape === 'table' || object?.shape === 'table' || !sameUml(uml, object?.uml) || uml !== undefined
+  // And those of a SysML element (J139).
+  const sysml = details.sysml === undefined ? object?.sysml : tidySysmlElement(details.sysml)
+  const rowsChanged = shape === 'table' || object?.shape === 'table' || !sameUml(uml, object?.uml) || uml !== undefined || !sameUml(sysml, object?.sysml) || sysml !== undefined
   if (object && Object.hasOwn(view.value.positions, objectId) && ((object.description ?? '') !== description.trim() || rowsChanged)) {
     const size = cardRoom({
       columns: details.columns ?? object.columns,
@@ -1967,6 +1982,7 @@ function editBoxEvent(objectId: string, given: string, details: ObjectDetails): 
       icons: object.icons?.length ?? 0,
       shape: details.shape ?? object.shape,
       uml,
+      sysml,
     })
     const before = cardSize(view.value, objectId)
     if (size.width !== before.width || size.height !== before.height) {
@@ -2032,6 +2048,12 @@ function commitLabel() {
 /** What the connection whose form is open is in UML. */
 const labelledUml = computed<UmlConnection | undefined>(() => workspace.value.model.connections.find((c) => c.id === labelling.value)?.uml)
 
+/** Make the connection whose form is open another kind of SysML relationship (J139), at once; `''`: none. What it is in UML stays. */
+function setSysmlKind(kind: SysmlConnectionMetaclass | '') {
+  if (labelling.value === null) return
+  dispatch({ type: 'connectionTyped', connection: labelling.value, sysml: kind === '' ? null : { metaclass: kind } })
+}
+
 /** Make the connection whose form is open another kind of UML relationship, at once, with the ends typed so far; `''`: none. */
 function setRelationshipKind(kind: RelationshipKind | '') {
   if (labelling.value === null) return
@@ -2053,6 +2075,9 @@ const drawnIn = computed(() => effectiveNotation(workspace.value, viewId.value))
 /** UML only where it is in use (J117): the view is drawn in a UML notation; the workspace uses UML anywhere. */
 const umlView = computed(() => isUmlNotation(drawnIn.value))
 const umlUsed = computed(() => usesUml(workspace.value))
+/** SysML so (J139): the view is drawn in SysML's notation; the workspace uses SysML anywhere. */
+const sysmlView = computed(() => isSysmlNotation(drawnIn.value))
+const sysmlUsed = computed(() => usesSysml(workspace.value))
 /** The notation the view would take on without one of its own: what "Notation" offers as none. */
 const aroundIt = computed(() =>
   notation.value === undefined
@@ -2061,7 +2086,9 @@ const aroundIt = computed(() =>
 )
 const notationOpen = ref(false)
 /** "Notation" offers C4 first, then UML's in a group of their own (J117); a sequence diagram is a view of its own. */
-const UML_NOTATIONS = VIEW_NOTATIONS.filter((one) => one !== 'c4' && !isInteractionNotation(one))
+const UML_NOTATIONS = VIEW_NOTATIONS.filter((one) => isUmlNotation(one) && !isInteractionNotation(one))
+/** SysML's notations, under "SysML…" (J139): the general view. */
+const SYSML_NOTATIONS = VIEW_NOTATIONS.filter(isSysmlNotation)
 const NEW_SEQUENCE = 'new-sequence'
 /** "New sequence diagram…" picked in "Notation" (J117): its form, over the notation's button. */
 const sequenceFromNotation = ref(false)
@@ -2069,8 +2096,12 @@ const notationButton = useTemplateRef<{ $el: HTMLElement }>('notationButton')
 /** UML's notations unfolded in "Notation": by a press, or while the workspace uses UML (J117). */
 const umlUnfolded = ref(false)
 const umlChoicesShown = computed(() => umlUnfolded.value || umlUsed.value)
+/** SysML's notations unfolded in "Notation": by a press, or while the workspace uses SysML (J139). */
+const sysmlUnfolded = ref(false)
+const sysmlChoicesShown = computed(() => sysmlUnfolded.value || sysmlUsed.value)
 watch(notationOpen, (open) => {
   if (!open) umlUnfolded.value = false
+  if (!open) sysmlUnfolded.value = false
 })
 function setNotation(value: string) {
   if (value === NEW_SEQUENCE) {
@@ -2092,6 +2123,7 @@ function leavingWith(objectId: string): string[] {
 const canvasActions: CanvasActions = {
   locked,
   umlView,
+  sysmlView,
   open,
   rename: (objectId, name) => dispatch({ type: 'objectRenamed', object: objectId, name }),
   pickIcons: (objectId, at) => locked.value || (iconsOf.value = { id: objectId, at }),
@@ -2139,6 +2171,8 @@ const canvasActions: CanvasActions = {
   recordDecision,
   labelKind: computed(() => relationshipKindOf(labelledUml.value)),
   setKind: setRelationshipKind,
+  labelSysmlKind: computed(() => workspace.value.model.connections.find((c) => c.id === labelling.value)?.sysml?.metaclass ?? ''),
+  setSysmlKind,
   newEnds,
 }
 provide(CANVAS_ACTIONS, canvasActions)
@@ -2231,6 +2265,7 @@ function rebuildNodes() {
         shape: object.shape,
         columns: object.columns,
         ...(object.uml && { uml: object.uml }),
+        ...(object.sysml && { sysml: object.sysml }),
         // A sticky note is a note, not a box with an inside (J69).
         // A control node of a UML activity (J106) has nothing inside it to open.
         // A port (J109) neither: it is a point of its box's border.
@@ -3440,7 +3475,7 @@ async function bringDiagram(diagram: Diagram, signal?: AbortSignal, given: Reado
   const noteElements = onDiagram.filter((element) => element.shape === 'stickyNote')
   // A port stands on its box (J109): where the file has it, else the model puts it on the side its
   // connectors go to (#44), never in a row of cards nor laid out as one.
-  const portOnBox = (element: Diagram['elements'][number]) => element.attachedTo !== undefined && element.uml?.metaclass === 'Port'
+  const portOnBox = (element: Diagram['elements'][number]) => element.attachedTo !== undefined && isPort(element)
   const cardElements = onDiagram.filter((element) => element.shape !== 'stickyNote' && !(portOnBox(element) && given[element.id] === undefined))
   const inFile = new Set(cardElements.map((element) => element.id))
   const boxOfPort = new Map(onDiagram.flatMap((element) => (portOnBox(element) && !inFile.has(element.id) ? [[element.id, element.attachedTo!] as const] : [])))
@@ -3707,7 +3742,7 @@ const links = computed(() => {
     [umlLineKeyword(c.uml), c.label, c.technology && `[${c.technology}]`].filter(Boolean).join(' ') || undefined
   const own = workspace.value.model.connections
     .filter((c) => shown.has(c.id))
-    .map((c) => ({ id: c.id, from: c.from, to: c.to, label: says(c), colour: c.colour, line: c.line, uml: c.uml, lifted: false }))
+    .map((c) => ({ id: c.id, from: c.from, to: c.to, label: says(c), colour: c.colour, line: c.line, uml: c.uml, sysml: c.sysml, lifted: false }))
   const lifted = liftedConnections(workspace.value, viewId.value).map((line) => ({
     id: `lifted ${line.from} ${line.to}`,
     from: line.from,
@@ -3716,6 +3751,7 @@ const links = computed(() => {
     colour: undefined,
     line: undefined,
     uml: undefined,
+    sysml: undefined,
     lifted: true,
   }))
   // A flow (J13): its steps, one line per pair of cards and way round, numbered. A communication
@@ -3735,6 +3771,7 @@ const links = computed(() => {
     colour: undefined,
     line: undefined,
     uml: communicating ? COMMUNICATION_LINK : undefined,
+    sysml: undefined,
     lifted: false,
   }))
   // A box the reader's tags leave out goes with its lines (J12).
@@ -4220,7 +4257,7 @@ const perspectiveKey = computed(() => {
 
 const edges = computed<ConnectionEdge[]>(() => {
   const name = new Map(workspace.value.model.objects.map((o) => [o.id, o.name]))
-  return links.value.map(({ id, from, to, label, colour, line, uml, lifted }) => ({
+  return links.value.map(({ id, from, to, label, colour, line, uml, sysml, lifted }) => ({
     id,
     source: from,
     target: to,
@@ -4229,7 +4266,7 @@ const edges = computed<ConnectionEdge[]>(() => {
     class: [faded.value.edges.has(id) && 'faded', agentTouched.value.has(id) && 'agent-touched'].filter(Boolean).join(' '),
     // The line and its arrowhead in the connection's colour, the usual grey without one. A UML
     // relationship draws its own ends (J89): a triangle, a diamond, an open arrow or none.
-    ...(!uml && {
+    ...(!uml && !sysml && {
       markerEnd: {
         type: MarkerType.ArrowClosed,
         width: 16,
@@ -4253,6 +4290,7 @@ const edges = computed<ConnectionEdge[]>(() => {
       ...(line && { 'data-line': line }),
       ...(lifted && { 'data-lifted': 'true' }),
       ...(uml && { 'data-uml': uml.metaclass }),
+      ...(sysml && { 'data-sysml': sysml.metaclass }),
       // The line of the flow's step that is being played (J13).
       ...(playedLine.value?.id === id && { 'data-current': 'true' }),
     } as ConnectionEdge['domAttributes'],
@@ -4262,6 +4300,7 @@ const edges = computed<ConnectionEdge[]>(() => {
       line,
       ...(lifted && { lifted }),
       ...(uml && { uml }),
+      ...(sysml && { sysml }),
       flowing: faded.value.flowing.has(id),
       // A flow's numbered steps and a communication's messages are the diagram: their labels stay zoomed far out.
       ...((flowView.value || communicationView.value) && { keepLabel: true }),
@@ -5274,7 +5313,7 @@ function drawnView(): DiagramLayout {
 // a person that is an actor as an actor (UML 3/15), a sticky note as a note (J92).
 const keyKinds = computed(() =>
   KINDS.filter((kind) =>
-    nodes.value.some((n) => n.data.kind === kind && !(kind === 'box' && (n.data.uml || isStickyNote(n.data))) && !(kind === 'person' && n.data.uml?.metaclass === 'Actor')),
+    nodes.value.some((n) => n.data.kind === kind && !(kind === 'box' && (n.data.uml || n.data.sysml || isStickyNote(n.data))) && !(kind === 'person' && n.data.uml?.metaclass === 'Actor')),
   ),
 )
 
@@ -5288,14 +5327,25 @@ const iconLibrary = computed(() => (nodes.value.some((node) => node.data.icons.l
 const diagramKey = computed((): DiagramKey => {
   const cards = nodes.value.map((node) => node.data)
   const plain = cards.filter((card) => !isStickyNote(card))
-  const shapes = new Map(plain.flatMap((card) => (card.shape && !card.uml ? [[`${card.kind}:${card.shape}`, { kind: card.kind, shape: card.shape }]] : [])))
+  const shapes = new Map(plain.flatMap((card) => (card.shape && !card.uml && !card.sysml ? [[`${card.kind}:${card.shape}`, { kind: card.kind, shape: card.shape }]] : [])))
   const lines = flowView.value || communicationView.value ? [] : links.value
+  // SysML v2 (J139): what of its notation the diagram shows.
+  const sysmlCards = plain.filter((card) => card.sysml !== undefined)
+  const sysmlDrawn = sysmlCards.filter((card) => drawnAsSysml(card))
+  const sysmlKey = {
+    definitions: sysmlDrawn.some((card) => isSysmlDefinition(card.sysml!.metaclass)),
+    usages: sysmlDrawn.some((card) => isSysmlUsage(card.sysml!.metaclass) && card.sysml!.metaclass !== 'PortUsage'),
+    abstract: sysmlDrawn.some((card) => card.sysml!.isAbstract),
+    packages: sysmlCards.some((card) => card.sysml!.metaclass === 'Package'),
+    ports: sysmlCards.some((card) => card.sysml!.metaclass === 'PortUsage'),
+    relationships: SYSML_CONNECTION_METACLASSES.filter((kind) => lines.some((link) => !link.uml && link.sysml?.metaclass === kind)),
+  }
   // A deployment node's count (J84), on a card or on the frame of the opened node.
   const count = cards.find((card) => card.instances)?.instances ?? boundary.value?.instances
   return {
     kinds: keyKinds.value,
     external: cards.some((card) => card.external),
-    relationships: lines.some((link) => !link.uml),
+    relationships: lines.some((link) => !link.uml && !link.sysml),
     steps: flowView.value && (links.value.length > 0 || (sequence.value?.messages.length ?? 0) > 0),
     // A communication diagram (J112): its lines are links, its messages numbered by nesting.
     communication: communicationView.value && links.value.length > 0,
@@ -5336,6 +5386,7 @@ const diagramKey = computed((): DiagramKey => {
     lifted: lines.some((link) => link.lifted),
     ...(count && { instances: count }),
     uml: umlKey.value,
+    ...(Object.values(sysmlKey).some((said) => said === true || (Array.isArray(said) && said.length > 0)) && { sysml: sysmlKey }),
     ...(activityKey.value && { activity: activityKey.value }),
     ...(interactionNodesKey.value.length > 0 && { interactionNodes: interactionNodesKey.value }),
     ...(structureKey.value.length > 0 && { structure: structureKey.value }),
@@ -5836,7 +5887,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                 >
                   <PencilRulerIcon aria-hidden="true" />
                   <!-- Taken on from around it (J93): said too, muted as no choice of this view's own; its own in ink. -->
-                  <span v-if="drawnIn" :class="{ 'text-foreground': notation }">{{ drawnIn === 'c4' ? 'C4' : 'UML' }}</span>
+                  <span v-if="drawnIn" :class="{ 'text-foreground': notation }">{{ drawnIn === 'c4' ? 'C4' : isSysmlNotation(drawnIn) ? 'SysML' : 'UML' }}</span>
                 </Button>
               </PopoverTrigger>
               <PopoverContent align="start" class="flex w-64 flex-col gap-2 p-2">
@@ -5876,6 +5927,30 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                       {{ NOTATION_LABEL[one] }}
                     </button>
                     <button v-if="!readOnly" type="button" class="notation-choice" @click="setNotation(NEW_SEQUENCE)">New sequence diagram…</button>
+                  </div>
+                  <!-- SysML v2's under "SysML…", folded while the workspace uses none (J139). -->
+                  <button
+                    type="button"
+                    class="notation-choice text-muted-foreground"
+                    :aria-expanded="sysmlChoicesShown"
+                    aria-controls="notation-sysml"
+                    @click="sysmlUnfolded = !sysmlChoicesShown"
+                  >
+                    SysML…
+                    <ChevronDownIcon class="ml-auto size-3.5 transition-transform" :class="{ 'rotate-180': sysmlChoicesShown }" aria-hidden="true" />
+                  </button>
+                  <div v-if="sysmlChoicesShown" id="notation-sysml" role="group" aria-label="SysML" class="flex flex-col gap-px pl-2">
+                    <button
+                      v-for="one in SYSML_NOTATIONS"
+                      :key="one"
+                      type="button"
+                      role="radio"
+                      :aria-checked="notation === one"
+                      class="notation-choice"
+                      @click="setNotation(one)"
+                    >
+                      {{ NOTATION_LABEL[one] }}
+                    </button>
                   </div>
                 </div>
                 <p class="text-muted-foreground text-xs">Picks the shapes offered first and how exports write the view.</p>
@@ -6574,6 +6649,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
               :classes="umlClasses"
               :interactions="interactionChoices"
               :uml-in-use="umlView"
+              :sysml-in-use="sysmlView"
               @add="addFromForm"
               @cancel="stopAdding"
             />
@@ -6600,6 +6676,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                 :classes="umlClasses"
                 :interactions="interactionChoices"
                 :uml-in-use="umlView"
+                :sysml-in-use="sysmlView"
                 :linked="linkedFrom(workspace.model.objects.find((o) => o.id === editing!.id))"
                 edit
                 @add="commitEditing"
@@ -6797,12 +6874,13 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           :classes="umlClasses"
           :interactions="interactionChoices"
           :uml-in-use="umlView"
+          :sysml-in-use="sysmlView"
           @add="addFromForm"
           @cancel="stopAdding"
         />
 
         <template v-else>
-          <ShapePicker :ask="shapesAsked" :kinds="kinds" :notation="drawnIn" @pick="(kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string, uml?: UmlMetaclass, pseudostate?: PseudostateKind) => startAdding(kind, undefined, technology, shape, icon, uml, pseudostate)" />
+          <ShapePicker :ask="shapesAsked" :kinds="kinds" :notation="drawnIn" @pick="(kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string, uml?: UmlMetaclass, pseudostate?: PseudostateKind, sysml?: SysmlMetaclass) => startAdding(kind, undefined, technology, shape, icon, uml, pseudostate, sysml)" />
           <!-- Sticky notes (J69): a button of their own, and a way to hide them all. -->
           <Button
             variant="ghost"

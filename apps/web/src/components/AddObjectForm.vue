@@ -13,6 +13,9 @@ import type { ColumnRow } from './canvas/columns'
 import { PSEUDOSTATE_LABEL, constraintProblem } from './canvas/umlForm'
 import { CANVAS_STEREOTYPES } from './canvas/types'
 import type { OclParser, UmlForm } from './canvas/umlForm'
+import { SYSML_DIRECTIONS, sysmlElementHas, sysmlShape } from '@drillgram/model'
+import { SYSML_FORM_METACLASSES, SYSML_LABEL } from './canvas/sysmlForm'
+import type { SysmlForm } from './canvas/sysmlForm'
 import { loadOcl } from '@/lib/lazyModel'
 import { CODE_LANGUAGES, OTHER_LANGUAGE, codeOf, codeTechnology } from './canvas/codeLanguages'
 import { KIND_ICON, KIND_LABEL, UML_METACLASS_GROUPS } from './canvas/kinds'
@@ -39,9 +42,11 @@ const props = defineProps<{
   interactions?: readonly { id: string; name: string }[]
   /** The box is on a view in a UML notation (J117): the form asks what it is in UML. */
   umlInUse?: boolean
+  /** The box is on a view in SysML's notation (J139): the form asks what it is in SysML. */
+  sysmlInUse?: boolean
 }>()
 const name = defineModel<string>('name', { required: true })
-const details = defineModel<{ description: string; technology: string; instances: string; external: boolean; shape: BoxShape | ''; columns: ColumnRow[]; uml: UmlForm }>('details', {
+const details = defineModel<{ description: string; technology: string; instances: string; external: boolean; shape: BoxShape | ''; columns: ColumnRow[]; uml: UmlForm; sysml: SysmlForm }>('details', {
   required: true,
 })
 const emit = defineEmits<{ add: []; cancel: [] }>()
@@ -100,6 +105,30 @@ watch(
   (now) => {
     if (now) umlShown.value = true
   },
+)
+// What it is in SysML v2 (J139): a typed layer of its own beside UML, any box whatever its kind.
+// Only where SysML is in use: on a view in its notation, or for a box that is SysML already.
+// Shown once, it stays while the form is open. Its compartments are written row by row, as SysML
+// writes a feature (`mass : Real`); a usage says its type, a port's conjugated one with `~`.
+const sysml = computed(() => details.value.sysml)
+const sysmlShown = ref(props.sysmlInUse === true || sysml.value.metaclass !== '')
+watch(
+  () => props.sysmlInUse === true || sysml.value.metaclass !== '',
+  (now) => {
+    if (now) sysmlShown.value = true
+  },
+)
+const sysmlHas = (part: Parameters<typeof sysmlElementHas>[1]) => sysmlElementHas(sysml.value.metaclass, part)
+watch(
+  () => sysml.value.metaclass,
+  (metaclass) => {
+    if (metaclass === '') return
+    // A package is a folder; a definition and a usage are told apart by their corners.
+    details.value.shape = hasShape.value ? (sysmlShape({ metaclass }) ?? '') : ''
+    if (sysmlHas('attributes') && sysml.value.attributes.length === 0) sysml.value.attributes.push('')
+    if (sysmlHas('ports') && sysml.value.ports.length === 0) sysml.value.ports.push('')
+  },
+  { immediate: true },
 )
 // A metaclass a stereotype extends (UML 15/15) is its name alone.
 const compartments = computed(() => isClassifier(uml.value.metaclass) && uml.value.metaclass !== 'Actor' && uml.value.metaclass !== 'UseCase' && uml.value.metaclass !== 'Metaclass')
@@ -168,9 +197,10 @@ const title = computed(() => `${props.edit ? 'Edit' : 'New'} ${isNote.value ? 's
 
 // How it looks waits under "Style", as on a line's form (J127): a Tab from the title goes on to
 // what it does, never into a list that takes the next letters. Open where a look was picked.
-const shapeShown = computed(() => hasShape.value && !isNote.value && !uml.value.metaclass)
+const shapeShown = computed(() => hasShape.value && !isNote.value && !uml.value.metaclass && !sysml.value.metaclass)
 const umlRowShown = computed(() => !isNote.value && umlShown.value)
-const styleOpen = ref(details.value.shape !== '' || uml.value.metaclass !== '')
+const sysmlRowShown = computed(() => !isNote.value && sysmlShown.value)
+const styleOpen = ref(details.value.shape !== '' || uml.value.metaclass !== '' || sysml.value.metaclass !== '')
 const id = useId()
 
 // An OCL constraint (UML 10/15) is a note whose text is its OCL: typed here, and where it does not
@@ -332,6 +362,22 @@ function add() {
           <input v-model="uml.required" aria-label="Required interfaces" placeholder="Required interfaces, e.g. IPayments" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
         </template>
       </template>
+      <!-- SysML v2 (J139): a usage's type, multiplicity and direction, its short name, the rows of its
+           compartments as SysML writes a feature, its doc. Each metaclass offers its own parts. -->
+      <div v-if="sysml.metaclass" role="group" aria-label="SysML" class="flex flex-col gap-2">
+        <div v-if="sysmlHas('type')" class="flex gap-2">
+          <input v-model="sysml.type" aria-label="Type" :placeholder="sysmlHas('isConjugated') ? 'Type, e.g. FuelPort or ~FuelPort' : 'Type, e.g. Engine'" autocomplete="off" class="border-input bg-background h-8 min-w-0 flex-1 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
+          <input v-model="sysml.multiplicity" aria-label="Multiplicity" placeholder="1..*" autocomplete="off" class="border-input bg-background h-8 w-20 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
+          <select v-model="sysml.direction" aria-label="Direction" class="form-select h-8 w-20 py-0 text-xs">
+            <option value="">No direction</option>
+            <option v-for="direction in SYSML_DIRECTIONS" :key="direction" :value="direction">{{ direction }}</option>
+          </select>
+        </div>
+        <UmlRowsField v-if="sysmlHas('attributes')" v-model="sysml.attributes" label="attributes" row="Attribute" placeholder="mass : Real" @save="add()" />
+        <UmlRowsField v-if="sysmlHas('ports')" v-model="sysml.ports" label="ports" row="Port" placeholder="in fuel : ~FuelPort" @save="add()" />
+        <input v-model="sysml.shortName" aria-label="Short name" placeholder="Short name, e.g. V1" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
+        <textarea v-model="sysml.doc" aria-label="Doc" placeholder="Doc: what it is, as its doc comment says" rows="2" autocomplete="off" class="border-input bg-background rounded-md border px-2 py-1.5 text-xs outline-none focus-visible:ring-2" @keydown.enter.ctrl.prevent="add()" @keydown.enter.meta.prevent="add()" />
+      </div>
       <!-- Markdown; Enter makes a new line here, so Ctrl or Cmd with Enter saves. -->
       <p v-if="linked && details.description" data-testid="linked-description" class="text-muted-foreground max-h-32 overflow-y-auto rounded-md border px-2 py-1.5 text-sm whitespace-pre-wrap">{{ details.description }}</p>
       <div v-else-if="!linked && !isConstraint" class="flex flex-col gap-1">
@@ -342,7 +388,7 @@ function add() {
           :label="isNote ? 'Note' : 'Description'"
           :autofocus="isNote"
           :placeholder="isNote ? 'What to remember. Markdown works; Ctrl or Cmd with Enter adds it.' : isCode ? 'Fields, then --- on a line of its own, then methods. Markdown works.' : 'What it does. Markdown works.'"
-          :class="isTable || uml.metaclass ? 'h-20 text-sm' : 'h-32 text-sm'"
+          :class="isTable || uml.metaclass || sysml.metaclass ? 'h-20 text-sm' : 'h-32 text-sm'"
           @save="add()"
           @cancel="emit('cancel')"
         />
@@ -379,7 +425,7 @@ function add() {
         <input v-model="details.external" type="checkbox" class="accent-primary size-4" :disabled="linked !== undefined" />
         External: not ours
       </label>
-      <template v-if="shapeShown || umlRowShown">
+      <template v-if="shapeShown || umlRowShown || sysmlRowShown">
         <Button
           type="button"
           variant="ghost"
@@ -418,6 +464,17 @@ function add() {
             </select>
             <label v-if="isClassifier(uml.metaclass)" class="text-muted-foreground flex shrink-0 items-center gap-1.5 text-sm">
               <input v-model="uml.isAbstract" type="checkbox" class="accent-primary size-4" />
+              Abstract
+            </label>
+          </div>
+          <!-- What it is in SysML v2: only where SysML is in use (J139), as UML (J117). -->
+          <div v-if="sysmlRowShown" class="flex items-center gap-2">
+            <select v-model="sysml.metaclass" aria-label="SysML" title="What it is in SysML v2" class="form-select min-w-0 flex-1">
+              <option value="">SysML kind: none</option>
+              <option v-for="one in SYSML_FORM_METACLASSES" :key="one" :value="one">{{ SYSML_LABEL[one] }}</option>
+            </select>
+            <label v-if="sysmlHas('isAbstract')" class="text-muted-foreground flex shrink-0 items-center gap-1.5 text-sm">
+              <input v-model="sysml.isAbstract" type="checkbox" class="accent-primary size-4" aria-label="SysML abstract" />
               Abstract
             </label>
           </div>

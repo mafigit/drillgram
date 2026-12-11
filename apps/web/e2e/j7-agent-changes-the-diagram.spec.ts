@@ -929,6 +929,55 @@ test('J7 An agent draws a UML class diagram: classes with compartments, a genera
   }
 })
 
+test('J7 An agent draws a SysML general view: part defs with an attribute, a part typed by a definition, a specialization', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    expect(await call('set_view_notation', { notation: 'sysmlGeneral' })).toMatchObject({ view: { notation: 'sysmlGeneral' } })
+    const vehicle = await call('add_box', { name: 'Vehicle', sysml: { metaclass: 'PartDefinition', attributes: [{ name: 'mass', type: 'Real' }] } })
+    expect(vehicle).toMatchObject({ sysml: { metaclass: 'PartDefinition', attributes: [{ name: 'mass', type: 'Real' }] } })
+    const engine = await call('add_box', { name: 'Engine', sysml: { metaclass: 'PartDefinition' } })
+    await expect(editor.element('Vehicle').getByRole('list', { name: 'attributes' }).getByRole('listitem')).toHaveText(['mass : Real'])
+    // What is no SysML is refused in words.
+    const wrong = await client.callTool({ name: 'add_box', arguments: { name: 'Thing', sysml: { metaclass: 'Block' } } })
+    expect(wrong.isError).toBe(true)
+    // A part inside Vehicle, typed by Engine: by name, and by a line of its own.
+    await call('open_view', { inside_box_id: vehicle.id })
+    const part = await call('add_box', { name: 'engine', sysml: { metaclass: 'PartUsage', type: 'Engine', multiplicity: '1' } })
+    await expect(editor.element('engine').getByTestId('sysml-title')).toHaveText('engine : Engine[1]')
+    await call('open_view', { view_id: 'landscape' })
+    const sports = await call('add_box', { name: 'SportsCar', sysml: { metaclass: 'PartDefinition' } })
+    const special = await call('add_relationship', { from: sports.id, to: vehicle.id, sysml: { metaclass: 'Specialization' } })
+    expect(special).toMatchObject({ sysml: { metaclass: 'Specialization' } })
+    await expect(editor.sysmlRelationship('Specialization').getByTestId('sysml-end-target')).toHaveAttribute('data-mark', 'triangle')
+    // Changed and taken off as a whole; UML data is another matter.
+    await call('edit_relationship', { relationship_id: special.id, sysml: { metaclass: 'Dependency' } })
+    await expect(editor.sysmlRelationship('Dependency').getByTestId('sysml-end-target')).toHaveAttribute('data-mark', 'arrow')
+    await call('edit_box', { box_id: engine.id, sysml: { metaclass: 'PartDefinition', isAbstract: true, doc: 'What drives it.' } })
+    const read = await call('read_workspace')
+    expect(read).toMatchObject({
+      boxes: expect.arrayContaining([
+        expect.objectContaining({ id: engine.id, sysml: { metaclass: 'PartDefinition', isAbstract: true, doc: 'What drives it.' } }),
+        expect.objectContaining({ id: part.id, parent: vehicle.id, sysml: { metaclass: 'PartUsage', type: 'Engine', multiplicity: '1' } }),
+      ]),
+      relationships: expect.arrayContaining([expect.objectContaining({ id: special.id, sysml: { metaclass: 'Dependency' } })]),
+    })
+    await call('edit_relationship', { relationship_id: special.id, sysml: null })
+    await expect(editor.sysmlRelationship('Dependency')).toHaveCount(0)
+    await call('edit_box', { box_id: engine.id, sysml: null })
+    await expect(editor.element('Engine').getByTestId('sysml-keyword')).toHaveCount(0)
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
 test('J7 An agent draws a UML use case diagram: an actor, use cases in their subject, an include and an extend', async ({ editor, consoleErrors }) => {
   await editor.open()
   const { url, token } = await editor.connectAgent()

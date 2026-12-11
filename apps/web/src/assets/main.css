@@ -1951,6 +1951,26 @@
   text-align: center;
 }
 
+/* SysML v2 (J139; canvas/ObjectNode.vue, canvas/cardRoom.ts measures with the same classes): laid
+   out as a UML classifier is, its keyword in guillemets over its name, but a definition has square
+   corners and a usage rounded ones, as SysML v2's graphical notation draws them; each compartment
+   says its name ("attributes", "ports") in its first line. */
+.object-card.is-sysml[data-sysml='definition'] {
+  border-radius: 0;
+}
+
+.object-card.is-sysml[data-sysml='usage'] {
+  border-radius: 14px;
+}
+
+.card-compartment.is-sysml .compartment-name {
+  color: var(--muted-foreground);
+  font-size: 10px;
+  font-style: italic;
+  line-height: 14px;
+  text-align: center;
+}
+
 /* The nodes of a UML activity (J106; canvas/ObjectNode.vue, canvas/activityNodes.ts): an action
    is the card as it is, round corners and its name; an object node has square corners; a control
    node is its sign alone, in a small card, its name not shown. The sign is drawn in the colour of

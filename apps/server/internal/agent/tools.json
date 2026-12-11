@@ -604,6 +604,165 @@
             }
           ]
         },
+        "sysml": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "metaclass": {
+                  "type": "string",
+                  "enum": [
+                    "PartDefinition",
+                    "PortDefinition",
+                    "AttributeDefinition",
+                    "ItemDefinition",
+                    "PartUsage",
+                    "PortUsage",
+                    "AttributeUsage",
+                    "ItemUsage",
+                    "Package"
+                  ]
+                },
+                "isAbstract": {
+                  "type": "boolean"
+                },
+                "shortName": {
+                  "description": "Its short name, written <'V1'> before its name.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "type": {
+                  "description": "Of a usage: the definition it is typed by, by name (engine : Engine). A port's conjugated type with isConjugated, or written ~FuelPort.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "multiplicity": {
+                  "description": "Of a usage: how many, e.g. 4 or 0..*.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "direction": {
+                  "description": "Of a usage: in, out or inout.",
+                  "type": "string",
+                  "enum": [
+                    "in",
+                    "out",
+                    "inout"
+                  ]
+                },
+                "isConjugated": {
+                  "type": "boolean"
+                },
+                "doc": {
+                  "description": "Its documentation, as its doc comment says it.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
+                },
+                "attributes": {
+                  "description": "Its attributes, listed in its compartment \"attributes\": mass : Real.",
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "shortName": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "type": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "multiplicity": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
+                      },
+                      "direction": {
+                        "type": "string",
+                        "enum": [
+                          "in",
+                          "out",
+                          "inout"
+                        ]
+                      },
+                      "isConjugated": {
+                        "description": "Of a port: its type conjugated, written ~FuelPort.",
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ]
+                  }
+                },
+                "ports": {
+                  "description": "Its ports, listed in its compartment \"ports\". A PortUsage box inside a box stands on that box's border instead.",
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "shortName": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "type": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "multiplicity": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
+                      },
+                      "direction": {
+                        "type": "string",
+                        "enum": [
+                          "in",
+                          "out",
+                          "inout"
+                        ]
+                      },
+                      "isConjugated": {
+                        "description": "Of a port: its type conjugated, written ~FuelPort.",
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "metaclass"
+              ],
+              "description": "What the box is in SysML v2, independent of its kind and of uml. A definition (PartDefinition, PortDefinition, AttributeDefinition, ItemDefinition) is drawn with square corners, a usage (PartUsage, PortUsage, AttributeUsage, ItemUsage) with rounded ones and its type (engine : Engine), each with its keyword («part def»); a Package as a folder. A part owned by another box is added on the view inside that box (open_view inside_box_id); a PortUsage there stands on the box's border on every view. Each metaclass keeps only what it has: a definition no type, a package only its short name and doc."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "at": {
           "type": "object",
           "properties": {
@@ -636,7 +795,7 @@
   },
   {
     "name": "edit_box",
-    "description": "Change a box by ID. Omit details to keep them. Empty text, an empty shape, or an empty column list clears that field; uml replaces what it is in UML as a whole, null makes it nothing in UML.",
+    "description": "Change a box by ID. Omit details to keep them. Empty text, an empty shape, or an empty column list clears that field; uml replaces what it is in UML as a whole, null makes it nothing in UML; sysml so in SysML v2.",
     "inputSchema": {
       "type": "object",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1114,6 +1273,165 @@
                 "metaclass"
               ],
               "description": "What the box is in UML: a classifier of a class diagram with its compartments, an Actor (drawn as a person when kind is person) or a UseCase (give it shape circle: an oval), a State, FinalState or Pseudostate of a state machine (a pseudostate and a final state are drawn as UML draws them), or a node of an activity (Action, CallBehaviorAction: opens into its activity, ObjectNode; control nodes InitialNode, ActivityFinalNode, FlowFinalNode, DecisionNode, MergeNode, ForkNode, JoinNode: their sign alone, small), or a Component (with UML's icon; opens into its composite structure), a Property (a part, drawn name : Type [multiplicity]) or a Port (add one with add_port). A deployment diagram's Node and ExecutionEnvironment are C4 deployment nodes (give them kind deploymentNode: they open like one, and an Artifact placed inside is deployed there), drawn as a 3D box; an Artifact is a classifier with «artifact». A Package is drawn as a folder and opens onto a package diagram. An InstanceSpecification is an object: its classifier and slots. A profile diagram: a Profile (a package of stereotypes, drawn as a folder, opens onto its profile diagram), a Stereotype in it (its attributes are its tags), a Metaclass named as UML names it (Class) that a stereotype extends. An interaction overview (umlInteractionOverview): an InteractionUse (a frame with ref) or an Interaction (inline: a frame with sd and its messages) names an interaction and opens (open_view inside_box_id) onto its sequence diagram, joined by the control nodes and flows of an activity. Independent of kind."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sysml": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "metaclass": {
+                  "type": "string",
+                  "enum": [
+                    "PartDefinition",
+                    "PortDefinition",
+                    "AttributeDefinition",
+                    "ItemDefinition",
+                    "PartUsage",
+                    "PortUsage",
+                    "AttributeUsage",
+                    "ItemUsage",
+                    "Package"
+                  ]
+                },
+                "isAbstract": {
+                  "type": "boolean"
+                },
+                "shortName": {
+                  "description": "Its short name, written <'V1'> before its name.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "type": {
+                  "description": "Of a usage: the definition it is typed by, by name (engine : Engine). A port's conjugated type with isConjugated, or written ~FuelPort.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "multiplicity": {
+                  "description": "Of a usage: how many, e.g. 4 or 0..*.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "direction": {
+                  "description": "Of a usage: in, out or inout.",
+                  "type": "string",
+                  "enum": [
+                    "in",
+                    "out",
+                    "inout"
+                  ]
+                },
+                "isConjugated": {
+                  "type": "boolean"
+                },
+                "doc": {
+                  "description": "Its documentation, as its doc comment says it.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
+                },
+                "attributes": {
+                  "description": "Its attributes, listed in its compartment \"attributes\": mass : Real.",
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "shortName": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "type": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "multiplicity": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
+                      },
+                      "direction": {
+                        "type": "string",
+                        "enum": [
+                          "in",
+                          "out",
+                          "inout"
+                        ]
+                      },
+                      "isConjugated": {
+                        "description": "Of a port: its type conjugated, written ~FuelPort.",
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ]
+                  }
+                },
+                "ports": {
+                  "description": "Its ports, listed in its compartment \"ports\". A PortUsage box inside a box stands on that box's border instead.",
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "shortName": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "type": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "multiplicity": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
+                      },
+                      "direction": {
+                        "type": "string",
+                        "enum": [
+                          "in",
+                          "out",
+                          "inout"
+                        ]
+                      },
+                      "isConjugated": {
+                        "description": "Of a port: its type conjugated, written ~FuelPort.",
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "metaclass"
+              ],
+              "description": "What the box is in SysML v2, independent of its kind and of uml. A definition (PartDefinition, PortDefinition, AttributeDefinition, ItemDefinition) is drawn with square corners, a usage (PartUsage, PortUsage, AttributeUsage, ItemUsage) with rounded ones and its type (engine : Engine), each with its keyword («part def»); a Package as a folder. A part owned by another box is added on the view inside that box (open_view inside_box_id); a PortUsage there stands on the box's border on every view. Each metaclass keeps only what it has: a definition no type, a package only its short name and doc."
             },
             {
               "type": "null"
@@ -1801,7 +2119,7 @@
   },
   {
     "name": "add_relationship",
-    "description": "Connect two boxes shown on the current view. The relationship goes from the first box to the second; from a box to itself it loops back to it (a self-transition). With uml it is a UML relationship, drawn with UML's ends.",
+    "description": "Connect two boxes shown on the current view. The relationship goes from the first box to the second; from a box to itself it loops back to it (a self-transition). With uml it is a UML relationship, drawn with UML's ends; with sysml a SysML v2 one, drawn with its ends.",
     "inputSchema": {
       "type": "object",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1954,6 +2272,26 @@
             "metaclass"
           ],
           "description": "What the relationship is in UML. Generalization and Realization point from the specific to the general box. Include points from the base use case to the included one, Extend from the extension to the extended use case, optionally at its extensionPoint. A Transition (state machine) has no ends but a trigger, a guard and an effect, which its label says: trigger [guard] / effect. The flows of an activity, ControlFlow and ObjectFlow (dashed; its label is the object), run the way the activity goes, with a guard and interrupting and no ends. A Connector joins parts and ports of a composite structure, with ends and its kind. A Manifestation (from an artifact to what it manifests, e.g. a component) and a Deployment (from an artifact to its node) are dashed with «manifest» and «deploy»; a CommunicationPath between nodes and a Link between objects have ends as an association. A PackageImport («import», «access» when private) and a PackageMerge («merge») point from the importing package. An Extension runs from a Stereotype to a Metaclass it extends; a ProfileApplication («apply») from a box to a Profile applies it there. Each keeps only what its metaclass has."
+        },
+        "sysml": {
+          "type": "object",
+          "properties": {
+            "metaclass": {
+              "type": "string",
+              "enum": [
+                "Specialization",
+                "FeatureTyping",
+                "Subsetting",
+                "Redefinition",
+                "Dependency",
+                "FeatureMembership"
+              ]
+            }
+          },
+          "required": [
+            "metaclass"
+          ],
+          "description": "What the relationship is in SysML v2, independent of uml. Specialization (:>) points from the specific definition to the general one, FeatureTyping (:) from a usage to its definition, Subsetting (:>) and Redefinition (:>>) from the usage that subsets or redefines to the other, Dependency from the client to the supplier (dashed), FeatureMembership from an owner to a part it owns where the owner is not drawn around it (a filled diamond at the owner)."
         }
       },
       "required": [
@@ -1969,7 +2307,7 @@
   },
   {
     "name": "edit_relationship",
-    "description": "Change a relationship label or technology. Omit a field to keep it; pass empty text to clear it. uml replaces what it is in UML as a whole, null makes it no UML relationship.",
+    "description": "Change a relationship label or technology. Omit a field to keep it; pass empty text to clear it. uml replaces what it is in UML as a whole, null makes it no UML relationship; sysml so in SysML v2, and leaves uml as it is.",
     "inputSchema": {
       "type": "object",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -2119,6 +2457,33 @@
                 "metaclass"
               ],
               "description": "What the relationship is in UML. Generalization and Realization point from the specific to the general box. Include points from the base use case to the included one, Extend from the extension to the extended use case, optionally at its extensionPoint. A Transition (state machine) has no ends but a trigger, a guard and an effect, which its label says: trigger [guard] / effect. The flows of an activity, ControlFlow and ObjectFlow (dashed; its label is the object), run the way the activity goes, with a guard and interrupting and no ends. A Connector joins parts and ports of a composite structure, with ends and its kind. A Manifestation (from an artifact to what it manifests, e.g. a component) and a Deployment (from an artifact to its node) are dashed with «manifest» and «deploy»; a CommunicationPath between nodes and a Link between objects have ends as an association. A PackageImport («import», «access» when private) and a PackageMerge («merge») point from the importing package. An Extension runs from a Stereotype to a Metaclass it extends; a ProfileApplication («apply») from a box to a Profile applies it there. Each keeps only what its metaclass has."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sysml": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "metaclass": {
+                  "type": "string",
+                  "enum": [
+                    "Specialization",
+                    "FeatureTyping",
+                    "Subsetting",
+                    "Redefinition",
+                    "Dependency",
+                    "FeatureMembership"
+                  ]
+                }
+              },
+              "required": [
+                "metaclass"
+              ],
+              "description": "What the relationship is in SysML v2, independent of uml. Specialization (:>) points from the specific definition to the general one, FeatureTyping (:) from a usage to its definition, Subsetting (:>) and Redefinition (:>>) from the usage that subsets or redefines to the other, Dependency from the client to the supplier (dashed), FeatureMembership from an owner to a part it owns where the owner is not drawn around it (a filled diamond at the owner)."
             },
             {
               "type": "null"
@@ -3338,7 +3703,7 @@
   },
   {
     "name": "set_view_notation",
-    "description": "Draw the visible view in a notation: c4 (C4: the view is titled with its C4 type, \"Container View: Shop\", and so are the views inside its boxes that have no notation of their own; in no notation a view is titled with its name alone), umlClass (a UML class diagram), umlUseCase (a UML use case diagram: its subject is the box the view is inside, the use cases its parts, the actors outside), umlState (a UML state machine diagram), umlActivity (a UML activity diagram), umlComponent (a UML component diagram), umlCompositeStructure (the inside of a component: its parts and ports; a Component opens as one), umlDeployment (nodes, execution environments, artifacts), umlPackage (packages and their imports; a package opens onto one), umlObject (objects of classes with their slots, and links), umlProfile (a UML profile diagram: stereotypes and the metaclasses they extend), umlInteractionOverview (a UML interaction overview: an activity whose nodes are interaction uses and inline interactions) or none. A hint only: it picks the shapes offered first and the dialect export_diagram writes (PlantUML: that diagram; Mermaid: a class diagram, a state diagram, a flowchart for an activity), and never limits what the view holds.",
+    "description": "Draw the visible view in a notation: c4 (C4: the view is titled with its C4 type, \"Container View: Shop\", and so are the views inside its boxes that have no notation of their own; in no notation a view is titled with its name alone), umlClass (a UML class diagram), umlUseCase (a UML use case diagram: its subject is the box the view is inside, the use cases its parts, the actors outside), umlState (a UML state machine diagram), umlActivity (a UML activity diagram), umlComponent (a UML component diagram), umlCompositeStructure (the inside of a component: its parts and ports; a Component opens as one), umlDeployment (nodes, execution environments, artifacts), umlPackage (packages and their imports; a package opens onto one), umlObject (objects of classes with their slots, and links), umlProfile (a UML profile diagram: stereotypes and the metaclasses they extend), umlInteractionOverview (a UML interaction overview: an activity whose nodes are interaction uses and inline interactions), sysmlGeneral (a SysML v2 general view: definitions, usages, ports, packages and their relationships; a box with sysml data opens onto one) or none. A hint only: it picks the shapes offered first and the dialect export_diagram writes (PlantUML: that diagram; Mermaid: a class diagram, a state diagram, a flowchart for an activity), and never limits what the view holds.",
     "inputSchema": {
       "type": "object",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -3361,6 +3726,7 @@
             "umlProfile",
             "umlInteractionOverview",
             "umlTiming",
+            "sysmlGeneral",
             "none"
           ]
         }

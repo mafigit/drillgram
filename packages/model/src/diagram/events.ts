@@ -4,6 +4,7 @@ import type { Diagram, ElementKind, GroupStyle, LineColour, LineStyle, FillColou
 import { NOTATION_LABEL } from '../uml/model'
 import type { UmlConnection, UmlElement, ViewNotation } from '../uml/model'
 import { addPort, keptPorts } from '../uml/ports'
+import type { SysmlConnection } from '../sysml/model'
 import {
   addContextView,
   enclosingSwitch,
@@ -52,6 +53,7 @@ import {
   setConnectionLine,
   setConnectionLabel,
   setConnectionUml,
+  setConnectionSysml,
   setFlowStyle,
   setViewNotation,
   showAgain,
@@ -175,15 +177,19 @@ export type WorkspaceEvent =
   | { type: 'objectsRemoved'; objects: string[] }
   /** "Delete" on cards of a view: deleted where the object is at home, else taken off that view only (`removeCards`). */
   | { type: 'cardsRemoved'; view: string; objects: string[] }
-  /** `uml`: what it is in UML, when it is drawn as a UML relationship. */
-  | { type: 'connected'; view: string; from: string; to: string; label?: string; technology?: string; uml?: UmlConnection }
+  /** `uml`: what it is in UML, when it is drawn as a UML relationship; `sysml` so in SysML v2 (SysML 1/10). */
+  | { type: 'connected'; view: string; from: string; to: string; label?: string; technology?: string; uml?: UmlConnection; sysml?: SysmlConnection }
   | { type: 'connectionLabelled'; connection: string; label: string; technology?: string }
   /** The colour of a connection's line; none takes it off. */
   | { type: 'connectionColoured'; connection: string; colour?: LineColour }
   /** The style of a connection's line, dashed or dotted; none: solid again (J85). */
   | { type: 'connectionLined'; connection: string; line?: LineStyle }
-  /** What a connection is in UML: an association with its ends, a generalization; none: nothing in UML. */
-  | { type: 'connectionTyped'; connection: string; uml?: UmlConnection }
+  /**
+   * What a connection is in UML: an association with its ends, a generalization; none: nothing in
+   * UML. With `sysml` (SysML 1/10) it says what the connection is in SysML v2 instead, `null` for
+   * nothing, and leaves what it is in UML alone: the two layers are independent.
+   */
+  | { type: 'connectionTyped'; connection: string; uml?: UmlConnection; sysml?: SysmlConnection | null }
   /** The notation a view is drawn in (a UML class diagram); none: boxes, as ever. A hint only. */
   | { type: 'viewNotationSet'; view: string; notation?: ViewNotation }
   /** The System Context view of a box on the Overview was made (J95): it fills itself. */
@@ -446,7 +452,7 @@ function applied(ws: Workspace, event: WorkspaceEvent): Workspace {
       return onView(ws, event.view, (w) => removeCards(w, event.view, event.objects))
     case 'connected':
       return onView(ws, event.view, (w) => {
-        const drawn = connect(w, event.view, event.from, event.to, event.label, event.uml)
+        const drawn = connect(w, event.view, event.from, event.to, event.label, event.uml, event.sysml)
         const id = drawn.model.connections.at(-1)?.id
         if (drawn === w || id === undefined || event.technology === undefined) return drawn
         return setConnectionLabel(drawn, id, event.label ?? '', event.technology)
@@ -458,6 +464,7 @@ function applied(ws: Workspace, event: WorkspaceEvent): Workspace {
     case 'connectionLined':
       return setConnectionLine(ws, event.connection, event.line)
     case 'connectionTyped':
+      if (event.sysml !== undefined) return setConnectionSysml(ws, event.connection, event.sysml ?? undefined)
       return setConnectionUml(ws, event.connection, event.uml)
     case 'viewNotationSet':
       return onView(ws, event.view, (w) => setViewNotation(w, event.view, event.notation))
@@ -737,6 +744,8 @@ function described(before: Workspace, event: WorkspaceEvent): string {
     case 'connectionTyped': {
       const connection = before.model.connections.find((c) => c.id === event.connection)
       const ends = connection ? `${name(connection.from)} to ${name(connection.to)}` : event.connection
+      if (event.sysml === null) return `Made ${ends} no SysML relationship`
+      if (event.sysml !== undefined) return `Made ${ends} a SysML ${event.sysml.metaclass.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()}`
       if (event.uml === undefined) return `Made ${ends} no UML relationship`
       return connection?.uml?.metaclass === event.uml.metaclass ? `Changed the ends of ${ends}` : `Made ${ends} a UML ${event.uml.metaclass.toLowerCase()}`
     }

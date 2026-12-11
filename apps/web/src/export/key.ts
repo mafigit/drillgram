@@ -1,5 +1,5 @@
 import { vertexShape } from '@drillgram/model'
-import type { BoxShape, ElementKind, FillColour, LineColour, LineStyle, PseudostateKind, UmlActivityEdge, UmlActivityNode, UmlInteractionNode } from '@drillgram/model'
+import type { BoxShape, ElementKind, FillColour, LineColour, LineStyle, PseudostateKind, SysmlConnectionMetaclass, UmlActivityEdge, UmlActivityNode, UmlInteractionNode } from '@drillgram/model'
 import { KIND_LABEL } from '../components/canvas/kinds'
 import { LINE_STYLE_LABEL } from '../components/canvas/lineStyles'
 import { SHAPE_ABOUT } from '../components/canvas/shapes'
@@ -164,6 +164,24 @@ export interface DiagramKey {
   interactionNodes?: readonly UmlInteractionNode[]
   /** A UML timing diagram (J115): whether it has state lines, value lifelines, constraints. */
   timing?: { states: boolean; values: boolean; constraints: boolean }
+  /**
+   * SysML v2's general view (J139): its definitions and usages by their corners, an abstract one,
+   * its packages, its ports on a border, each kind of SysML relationship there is.
+   */
+  sysml?: { definitions: boolean; usages: boolean; abstract: boolean; packages: boolean; ports: boolean; relationships: readonly SysmlConnectionMetaclass[] }
+}
+
+/** What a SysML entry of the key shows (J139): a definition's or a usage's card, or a kind of relationship as it is drawn. */
+export type SysmlKeyLook = 'definition' | 'usage' | SysmlConnectionMetaclass
+
+/** What the key says each kind of SysML relationship is (J139), with the sign SysML v2's text writes for it. */
+const SYSML_RELATIONSHIP_WORDS: Readonly<Record<SysmlConnectionMetaclass, string>> = {
+  Specialization: 'Specialization :>',
+  FeatureTyping: 'Feature typing :',
+  Subsetting: 'Subsetting :>',
+  Redefinition: 'Redefinition :>>',
+  Dependency: 'Dependency',
+  FeatureMembership: 'Composite membership: the diamond at the owner',
 }
 
 /** The signs of a timing diagram (J115), in the order the key lists them. */
@@ -234,6 +252,8 @@ export type KeySign =
   | { type: 'fragment' }
   /** A timing diagram (J115): a state line, a value lifeline, a constraint. */
   | { type: 'timing'; sign: KeyTimingSign }
+  /** SysML v2 (J139): a definition's square corners, a usage's rounded ones, a relationship's ends. */
+  | { type: 'sysml'; look: SysmlKeyLook }
 
 export interface KeyEntry {
   /** What a meaning is kept under (`Workspace.key`): the same entry on every view has the same ID. */
@@ -333,6 +353,13 @@ export function keyList(key: DiagramKey): KeyEntry[] {
     const own = RELATIONSHIP_KEY[kind]
     entries.push({ id: own?.id ?? `uml:${slug(kind)}`, words: own?.words ?? words, sign: { type: 'umlRelationship', kind } })
   }
+  // SysML v2 (J139): definitions and usages by their corners, packages, ports, each kind of relationship.
+  if (key.sysml?.definitions) entries.push({ id: 'sysml:definition', words: 'Definition: square corners, «… def»', sign: { type: 'sysml', look: 'definition' } })
+  if (key.sysml?.usages) entries.push({ id: 'sysml:usage', words: 'Usage: rounded corners, name : Type', sign: { type: 'sysml', look: 'usage' } })
+  if (key.sysml?.abstract) entries.push({ id: 'sysml:abstract', words: 'Abstract: its name slanted', sign: { type: 'umlAbstract' } })
+  if (key.sysml?.packages) entries.push({ id: 'sysml:package', words: 'Package: a folder', sign: { type: 'shape', shape: 'folder' } })
+  if (key.sysml?.ports) entries.push({ id: 'sysml:port', words: "Port: a square on its owner's border", sign: { type: 'umlStructure', sign: 'port' } })
+  for (const kind of key.sysml?.relationships ?? []) entries.push({ id: `sysml:${slug(kind.replace(/([a-z])([A-Z])/g, '$1-$2'))}`, words: SYSML_RELATIONSHIP_WORDS[kind], sign: { type: 'sysml', look: kind } })
   // A UML activity (J106): each node once (a decision and a merge share their diamond, a fork and
   // a join their bar), each kind of flow, its guards and the lightning of one that interrupts.
   const said = new Set<string>()
@@ -379,4 +406,28 @@ export function keyList(key: DiagramKey): KeyEntry[] {
     if (perspective.untagged) entries.push({ id: `untagged:${group}`, words: `No tag of ${perspective.group}`, sign: { type: 'untagged' } })
   }
   return entries
+}
+
+/**
+ * A SysML entry's sign (J139) as paths in a box 20 wide and 14 high, for the key on the canvas and
+ * in the picture alike: a definition's card with square corners, a usage's with rounded ones, a
+ * relationship's line with its ends as the canvas draws them (canvas/sysmlEnds.ts).
+ */
+export function sysmlKeyParts(look: SysmlKeyLook): { d: string; fill: 'none' | 'line'; dashed?: true }[] {
+  if (look === 'definition') return [{ d: 'M1 1H19V13H1Z', fill: 'none' }]
+  if (look === 'usage') return [{ d: 'M5 1H15A4 4 0 0 1 19 5V9A4 4 0 0 1 15 13H5A4 4 0 0 1 1 9V5A4 4 0 0 1 5 1Z', fill: 'none' }]
+  const triangle = { d: 'M19 7L13 3V11Z', fill: 'none' as const }
+  switch (look) {
+    case 'Specialization':
+    case 'Subsetting':
+      return [{ d: 'M0 7H13', fill: 'none' }, triangle]
+    case 'FeatureTyping':
+      return [{ d: 'M0 7H13', fill: 'none' }, triangle, { d: 'M9.6 4a1 1 0 1 0 2 0a1 1 0 1 0 -2 0M9.6 10a1 1 0 1 0 2 0a1 1 0 1 0 -2 0', fill: 'line' }]
+    case 'Redefinition':
+      return [{ d: 'M0 7H13', fill: 'none' }, triangle, { d: 'M10 3V11', fill: 'none' }]
+    case 'Dependency':
+      return [{ d: 'M0 7H19', fill: 'none', dashed: true }, { d: 'M14 3.5L19 7L14 10.5', fill: 'none' }]
+    case 'FeatureMembership':
+      return [{ d: 'M9 7H20', fill: 'none' }, { d: 'M1 7L5 4L9 7L5 10Z', fill: 'line' }]
+  }
 }

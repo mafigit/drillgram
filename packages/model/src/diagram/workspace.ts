@@ -19,6 +19,8 @@ import { controlNodeSize } from '../uml/activity'
 import { isArtifact } from '../uml/deployment'
 import { profilesShown } from '../uml/profile'
 import { PORT_SIZE, isPort, nextPortPlace, portPlace, portSide, portSize, portsAround } from '../uml/component'
+import { sameSysml, sysmlConnectionProblem, sysmlElementProblem, sysmlShape, tidySysmlConnection, tidySysmlElement } from '../sysml/model'
+import type { SysmlConnection, SysmlElement } from '../sysml/model'
 import type { BorderSide } from '../uml/component'
 import { validateTags } from './tags'
 import type { TagGroup } from './tags'
@@ -296,8 +298,8 @@ export function stickyNotes(ws: Workspace): Set<string> {
  * UML pseudostate or final state (J105, state.ts) or of a control node of an activity (J106,
  * activity.ts) or a port (J109, component.ts); `undefined` for a card sized by its text.
  */
-export function ownSize(object: { shape?: BoxShape; uml?: UmlElement } | undefined): Size | undefined {
-  return isStickyNote(object) ? STICKY_NOTE : (vertexSize(object?.uml) ?? controlNodeSize(object?.uml) ?? portSize(object?.uml))
+export function ownSize(object: { shape?: BoxShape; uml?: UmlElement; sysml?: SysmlElement } | undefined): Size | undefined {
+  return isStickyNote(object) ? STICKY_NOTE : (vertexSize(object?.uml) ?? controlNodeSize(object?.uml) ?? portSize(object?.uml, object?.sysml))
 }
 
 /**
@@ -795,6 +797,8 @@ export interface ObjectDetails {
   instances?: string
   /** What it is in UML (a class, an interface), tidied as `tidyUmlElement` does; `null` for nothing in UML any more. */
   uml?: UmlElement | null
+  /** What it is in SysML v2 (a part def, a port), tidied as `tidySysmlElement` does; `null` for nothing in SysML any more. */
+  sysml?: SysmlElement | null
 }
 
 /** Icons as `setObjectIcons` takes them: names of icons, each once, `MAX_ICONS` at most. */
@@ -854,10 +858,12 @@ export function addObject(
   const technology = hasTechnology(kind) ? details.technology?.trim() : undefined
   const instances = kind === 'deploymentNode' ? tidyInstances(details.instances) : undefined
   const uml = tidyUmlElement(details.uml)
-  // A pseudostate or a final state (J105), a node or a package (J110) is drawn as UML draws it, unless another outline was asked for.
-  const asked = isBoxShape(details.shape) ? details.shape : umlShape(uml)
+  const sysml = tidySysmlElement(details.sysml)
+  // A pseudostate or a final state (J105), a node or a package (J110) is drawn as UML draws it, a
+  // SysML package as a folder (SysML 1/10), unless another outline was asked for.
+  const asked = isBoxShape(details.shape) ? details.shape : (umlShape(uml) ?? sysmlShape(sysml))
   const shape = canHaveShape(kind) ? asked : undefined
-  const room = isSize(size) ? size : ownSize({ shape, uml })
+  const room = isSize(size) ? size : ownSize({ shape, uml, sysml })
   const columns = shape === 'table' ? tidyColumns(details.columns) : []
   // A sticky note is its text alone: no icons.
   const icons = shape !== 'stickyNote' && validIcons(details.icons) ? details.icons : []
@@ -873,6 +879,7 @@ export function addObject(
     ...(shape !== undefined && { shape }),
     ...(columns.length > 0 && { columns }),
     ...(uml !== undefined && { uml }),
+    ...(sysml !== undefined && { sysml }),
     ...(icons.length > 0 && { icons: [...icons] }),
   }
   // On the view inside an object, its parts fill the grid by themselves: the neighbours that
@@ -907,6 +914,7 @@ export function copyObject(ws: Workspace, viewId: string, objectId: string, at?:
     ...(object.icons && { icons: [...object.icons] }),
     ...(object.columns && { columns: object.columns.map((column) => ({ ...column })) }),
     ...(object.uml && { uml: copyUml(object.uml) }),
+    ...(object.sysml && { sysml: structuredClone(object.sysml) }),
   }
   const size = cardSize(view, objectId)
   const from = view.positions[objectId]!
@@ -1227,7 +1235,7 @@ export function editObject(ws: Workspace, objectId: string, name: string, detail
   }
   const trimmed = name.trim()
   if (!object || trimmed === '') return ws
-  const { description: _d, technology: _t, external: _e, shape: _s, columns: _c, instances: _i, uml: _u, fill, ...rest } = object
+  const { description: _d, technology: _t, external: _e, shape: _s, columns: _c, instances: _i, uml: _u, sysml: _y, fill, ...rest } = object
   const description = details.description === undefined ? object.description : details.description.trim()
   const technology =
     details.technology === undefined || !hasTechnology(object.kind) ? object.technology : details.technology.trim()
@@ -1242,6 +1250,8 @@ export function editObject(ws: Workspace, objectId: string, name: string, detail
   const columns = shape !== 'table' ? [] : details.columns === undefined ? (object.columns ?? []) : tidyColumns(details.columns)
   // Said, what it is in UML now (`null`: nothing); not said, as it was.
   const uml = details.uml === undefined ? object.uml : tidyUmlElement(details.uml)
+  // So in SysML v2: said, what it is now (`null`: nothing); not said, as it was.
+  const sysml = details.sysml === undefined ? object.sysml : tidySysmlElement(details.sysml)
   const changed: ModelObject = {
     ...rest,
     name: trimmed,
@@ -1252,6 +1262,7 @@ export function editObject(ws: Workspace, objectId: string, name: string, detail
     ...(shape !== undefined && { shape }),
     ...(columns.length > 0 && { columns }),
     ...(uml !== undefined && { uml }),
+    ...(sysml !== undefined && { sysml }),
     // A yellow note that becomes another shape is filled yellow, as it looked.
     ...(fill !== undefined ? { fill } : isStickyNote(object) && shape !== 'stickyNote' ? { fill: 'yellow' as const } : {}),
   }
@@ -1259,6 +1270,7 @@ export function editObject(ws: Workspace, objectId: string, name: string, detail
     changed.fill === object.fill &&
     sameColumns(changed.columns, object.columns) &&
     sameUml(changed.uml, object.uml) &&
+    sameSysml(changed.sysml, object.sysml) &&
     changed.shape === object.shape &&
     changed.name === object.name &&
     changed.description === object.description &&
@@ -2833,7 +2845,8 @@ export function flowLines(ws: Workspace, viewId: string): FlowLine[] {
 export function ensureViewInside(ws: Workspace, objectId: string): Workspace {
   const object = ws.model.objects.find((o) => o.id === objectId)
   if (!object || findViewInside(ws, objectId)) return ws
-  const notation = notationInside(object.uml)
+  // A SysML element (SysML 1/10) opens onto a general view of what it owns.
+  const notation = notationInside(object.uml) ?? (object.sysml ? 'sysmlGeneral' : undefined)
   const view: View = { id: `inside-${objectId}`, scope: objectId, positions: {}, connections: [], ...(notation && { notation }) }
   return { ...ws, views: [...ws.views, view] }
 }
@@ -3035,6 +3048,8 @@ export function connect(
   label?: string,
   /** What it is in UML, when it is drawn as a UML relationship (`tidyUmlConnection`). */
   uml?: UmlConnection,
+  /** What it is in SysML v2, when it is drawn as a SysML relationship (`tidySysmlConnection`). */
+  sysml?: SysmlConnection,
 ): Workspace {
   const view = findView(ws, viewId)
   if (!view || !connectable(ws, viewId, from, to)) return ws
@@ -3044,7 +3059,8 @@ export function connect(
   const typed = tidyUmlConnection(uml)
   // A transition's line says its parts (J105), whatever label was given.
   const said = typed?.metaclass === 'Transition' ? transitionLabel(typed) : label
-  const connection = withLabel({ id: `c${n}`, from, to, ...(typed && { uml: typed }) }, said)
+  const system = tidySysmlConnection(sysml)
+  const connection = withLabel({ id: `c${n}`, from, to, ...(typed && { uml: typed }), ...(system && { sysml: system }) }, said)
   return {
     model: { ...ws.model, connections: [...ws.model.connections, connection] },
     views: replaceView(ws, { ...view, connections: [...view.connections, connection.id] }),
@@ -3097,6 +3113,20 @@ export function setConnectionUml(ws: Workspace, connectionId: string, uml: UmlCo
   const { uml: _old, ...rest } = old
   const kept: Connection = typed?.metaclass === 'Transition' ? withLabel(rest, transitionLabel(typed)) : rest
   const changed: Connection = typed === undefined ? kept : { ...kept, uml: typed }
+  return { ...ws, model: { ...ws.model, connections: ws.model.connections.map((c) => (c === old ? changed : c)) } }
+}
+
+/**
+ * Say what a connection is in SysML v2 (a specialization, a redefinition), as `tidySysmlConnection`
+ * keeps it; `undefined`: nothing in SysML any more. What it is in UML stays as it is.
+ */
+export function setConnectionSysml(ws: Workspace, connectionId: string, sysml: SysmlConnection | undefined): Workspace {
+  const old = ws.model.connections.find((c) => c.id === connectionId)
+  if (!old) return ws
+  const typed = tidySysmlConnection(sysml)
+  if (sameSysml(typed, old.sysml)) return ws
+  const { sysml: _old, ...rest } = old
+  const changed: Connection = typed === undefined ? rest : { ...rest, sysml: typed }
   return { ...ws, model: { ...ws.model, connections: ws.model.connections.map((c) => (c === old ? changed : c)) } }
 }
 
@@ -3329,7 +3359,7 @@ export function diagramOfView(ws: Workspace, viewId: string, drawn?: DiagramLayo
 
   const relationships: Relationship[] = []
   const seen = new Set<string>()
-  const add = (from: string, to: string, connection: { label?: string; technology?: string; colour?: LineColour; line?: LineStyle; uml?: UmlConnection; constraints?: string[]; messages?: Relationship['messages'] }) => {
+  const add = (from: string, to: string, connection: { label?: string; technology?: string; colour?: LineColour; line?: LineStyle; uml?: UmlConnection; sysml?: SysmlConnection; constraints?: string[]; messages?: Relationship['messages'] }) => {
     const relationship: Relationship = {
       from,
       to,
@@ -3338,6 +3368,7 @@ export function diagramOfView(ws: Workspace, viewId: string, drawn?: DiagramLayo
       ...(connection.colour !== undefined && { colour: connection.colour }),
       ...(connection.line !== undefined && { line: connection.line }),
       ...(connection.uml !== undefined && { uml: connection.uml }),
+      ...(connection.sysml !== undefined && { sysml: connection.sysml }),
       ...(connection.constraints !== undefined && connection.constraints.length > 0 && { constraints: connection.constraints }),
       ...(connection.messages !== undefined && { messages: connection.messages }),
     }
@@ -3691,7 +3722,7 @@ export function importDiagram(
   for (const element of diagram.elements) ids.set(element.id, fresh(element.name.trim() || element.id))
   for (const element of diagram.elements) {
     // A port stuck on a box of the file is a part of that box (J109), and stands on it.
-    const stuck = element.uml?.metaclass === 'Port' && element.attachedTo !== undefined ? ids.get(element.attachedTo) : undefined
+    const stuck = isPort(element) && element.attachedTo !== undefined ? ids.get(element.attachedTo) : undefined
     const parent = element.inside !== undefined ? ids.get(element.inside) : (stuck ?? (members.has(element.id) ? frame : outside))
     const id = ids.get(element.id)!
     objects.push({
@@ -3706,6 +3737,7 @@ export function importDiagram(
       ...(element.columns !== undefined && { columns: element.columns.map((column) => ({ ...column })) }),
       ...(element.fill !== undefined && !(element.fill === 'yellow' && element.shape === 'stickyNote') && { fill: element.fill }),
       ...(tidyUmlElement(element.uml) && { uml: tidyUmlElement(element.uml) }),
+      ...(tidySysmlElement(element.sysml) && { sysml: tidySysmlElement(element.sysml) }),
     })
   }
   let next = ws.model.connections.length + 1
@@ -3730,6 +3762,7 @@ export function importDiagram(
         ...(r.colour !== undefined && { colour: r.colour }),
         ...(r.line !== undefined && { line: r.line }),
         ...(tidyUmlConnection(r.uml) && { uml: tidyUmlConnection(r.uml) }),
+        ...(tidySysmlConnection(r.sysml) && { sysml: tidySysmlConnection(r.sysml) }),
       },
     ]
   })
@@ -4074,6 +4107,10 @@ export function validateWorkspace(ws: Workspace): void {
       const problem = umlElementProblem(object.uml)
       if (problem) throw new DiagramFormatError(`Object ${object.id}: ${problem} (UML)`)
     }
+    if (object.sysml !== undefined) {
+      const problem = sysmlElementProblem(object.sysml)
+      if (problem) throw new DiagramFormatError(`Object ${object.id}: ${problem} (SysML)`)
+    }
     if (object.sources !== undefined) {
       const problem = sourcesProblem(object.sources)
       if (problem) throw new DiagramFormatError(`Object ${object.id}: ${problem}`)
@@ -4097,6 +4134,10 @@ export function validateWorkspace(ws: Workspace): void {
     if (connection.uml !== undefined) {
       const problem = umlConnectionProblem(connection.uml)
       if (problem) throw new DiagramFormatError(`Connection ${connection.id}: ${problem} (UML)`)
+    }
+    if (connection.sysml !== undefined) {
+      const problem = sysmlConnectionProblem(connection.sysml)
+      if (problem) throw new DiagramFormatError(`Connection ${connection.id}: ${problem} (SysML)`)
     }
     if (connection.sources !== undefined) {
       const problem = sourcesProblem(connection.sources)

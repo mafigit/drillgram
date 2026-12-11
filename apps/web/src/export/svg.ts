@@ -18,7 +18,7 @@ import { interactionBoxes, interactionSvg } from './interactionSvg'
 import type { SceneInteraction } from './interactionSvg'
 import { CROSSING, timingBoxes, timingSvg } from './timingSvg'
 import type { SceneTiming } from './timingSvg'
-import { keyList } from './key'
+import { keyList, sysmlKeyParts } from './key'
 import type { DiagramKey, KeySign, UmlKeyRelationship } from './key'
 
 // The diagram as an SVG file of its own: what the canvas shows, drawn again with plain shapes and
@@ -1040,6 +1040,13 @@ function keySign(sign: KeySign, x: number, y: number, options: SvgOptions): stri
         '</g>',
       ].join('')
     }
+    // SysML v2 (J139): a definition's or a usage's corners, a relationship's ends.
+    case 'sysml':
+      return [
+        `<g transform="translate(${n(x)} ${n(y + 3)})" stroke="${muted}" stroke-width="1.2">`,
+        ...sysmlKeyParts(sign.look).map((part) => `<path d="${part.d}" fill="${part.fill === 'line' ? muted : 'none'}"${part.dashed ? ' stroke-dasharray="3 2"' : ''}/>`),
+        '</g>',
+      ].join('')
     // A UML activity (J106): a node as the canvas draws it, a flow, a lightning, a guard.
     case 'umlActivityNode':
       return [

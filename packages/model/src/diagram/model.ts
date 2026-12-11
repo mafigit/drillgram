@@ -5,6 +5,8 @@ import { interactionProblem } from '../uml/interaction'
 import type { Interaction } from '../uml/interaction'
 import type { UmlProfile } from '../uml/profile'
 import type { CommunicationOutline } from '../uml/communicationText'
+import { sysmlConnectionProblem, sysmlElementProblem } from '../sysml/model'
+import type { SysmlConnection, SysmlElement } from '../sysml/model'
 
 /**
  * The shape of an object. `box` is the plain shape of the Basic library; `person` to `component`
@@ -365,6 +367,8 @@ export interface DiagramElement {
   instances?: string
   /** What it is in UML, when it is a UML element too: a class, an interface (packages/model/src/uml). */
   uml?: UmlElement
+  /** What it is in SysML v2, when it is a SysML element too: a part def, a port (packages/model/src/sysml). Independent of `uml`. */
+  sysml?: SysmlElement
 }
 
 export interface Relationship {
@@ -378,6 +382,8 @@ export interface Relationship {
   line?: LineStyle
   /** What it is in UML, when it is a UML relationship too: an association, a generalization. */
   uml?: UmlConnection
+  /** What it is in SysML v2, when it is a SysML relationship too: a specialization, a redefinition. */
+  sysml?: SysmlConnection
   /**
    * The OCL constraints on it (#42), by the ids of their elements: notes with the metaclass
    * Constraint. In the workspace each names its connection (`uml.connection`); a diagram has no ids
@@ -595,7 +601,7 @@ export function validateDiagram(diagram: Diagram): void {
     if (element.attachedTo === undefined) continue
     const on = diagram.elements.find((other) => other.id === element.attachedTo)
     // A sticky note, or a UML port on its box's border (J109).
-    if (element.shape !== 'stickyNote' && element.uml?.metaclass !== 'Port') throw new DiagramFormatError(`Element ${element.id} is stuck on another but is no sticky note or port`)
+    if (element.shape !== 'stickyNote' && element.uml?.metaclass !== 'Port' && element.sysml?.metaclass !== 'PortUsage') throw new DiagramFormatError(`Element ${element.id} is stuck on another but is no sticky note or port`)
     if (!on || on === element) throw new DiagramFormatError(`Sticky note ${element.id} is stuck on an unknown element: ${String(element.attachedTo)}`)
     if (on.shape === 'stickyNote') throw new DiagramFormatError(`Sticky note ${element.id} is stuck on another sticky note`)
   }
@@ -605,6 +611,11 @@ export function validateDiagram(diagram: Diagram): void {
     if (problem) throw new DiagramFormatError(`Element ${element.id}: ${problem}`)
     // A diagram names a constraint's relationship there (#42): it has no ids of relationships.
     if (element.uml.connection !== undefined) throw new DiagramFormatError(`Element ${element.id} names a connection: its relationship names it instead`)
+  }
+  for (const element of diagram.elements) {
+    if (element.sysml === undefined) continue
+    const problem = sysmlElementProblem(element.sysml)
+    if (problem) throw new DiagramFormatError(`Element ${element.id}: ${problem} (SysML)`)
   }
   const constraining = new Set<string>()
   for (const relationship of diagram.relationships) {
@@ -696,6 +707,10 @@ export function validateDiagram(diagram: Diagram): void {
     if (relationship.uml !== undefined) {
       const problem = umlConnectionProblem(relationship.uml)
       if (problem) throw new DiagramFormatError(`Relationship ${relationship.from} -> ${relationship.to}: ${problem}`)
+    }
+    if (relationship.sysml !== undefined) {
+      const problem = sysmlConnectionProblem(relationship.sysml)
+      if (problem) throw new DiagramFormatError(`Relationship ${relationship.from} -> ${relationship.to}: ${problem} (SysML)`)
     }
     for (const end of [relationship.from, relationship.to]) {
       if (!ends.has(end)) {

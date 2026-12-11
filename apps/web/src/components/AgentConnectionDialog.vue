@@ -8,10 +8,12 @@ import { Input } from '@/components/ui/input'
 import { useBusy } from '../composables/useBusy'
 import { showError } from '../composables/useErrors'
 import { connectAgent } from '../lib/agentConnection'
+import { loadAgentHelp } from '../lib/agentHelp'
 import type { AgentConnection } from '../lib/agentConnection'
 import type { AgentTool } from '../lib/agentProtocol'
 import { agentActive, agentCalls } from '../lib/agentSharing'
 import { browserOnly } from '../lib/api'
+import { renderMarkdown } from '../lib/markdown'
 
 const props = defineProps<{ runTool: (tool: AgentTool, signal: AbortSignal) => Promise<Record<string, unknown>> }>()
 const open = ref(false)
@@ -40,6 +42,26 @@ watch(always, (now) => {
   }
   if (now && !connection.value && !busy.value) start()
 }, { flush: 'sync' })
+
+// How agents reach this deployment, in its own words, where its operator set them
+// (DRILLGRAM_AGENT_HELP, the Worker's AGENT_HELP): an MCP portal in front makes the app's own
+// steps wrong. Asked once, when somebody goes for the button (pointer, focus or open), never
+// before: a page that nobody shares from asks nothing (J62). Until the answer is there the
+// dialog says neither the app's steps nor the deployment's.
+const help = ref<string>()
+const helpAsked = ref(false)
+const helpKnown = ref(false)
+function askHelp() {
+  if (helpAsked.value) return
+  helpAsked.value = true
+  void loadAgentHelp().then((said) => {
+    help.value = said === undefined ? undefined : renderMarkdown(said)
+    helpKnown.value = true
+  })
+}
+watch(open, (now) => {
+  if (now) askHelp()
+})
 onMounted(() => {
   if (always.value) start()
 })
@@ -125,6 +147,8 @@ onBeforeUnmount(stop)
         :aria-label="connection ? 'Agent sharing active' : 'Connect agent'"
         :title="connection ? 'Agent sharing active' : 'Connect agent'"
         :class="{ 'bg-accent': connection }"
+        @pointerenter="askHelp"
+        @focus="askHelp"
       >
         <PlugIcon aria-hidden="true" />
       </Button>
@@ -132,7 +156,12 @@ onBeforeUnmount(stop)
     <DialogContent class="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg" :aria-busy="busy">
       <DialogHeader>
         <DialogTitle>Connect agent</DialogTitle>
-        <DialogDescription>
+        <!-- eslint-disable-next-line vue/no-v-html -- lib/markdown.ts makes it safe -->
+        <div v-if="help" class="agent-help text-sm leading-relaxed" v-html="help" />
+        <DialogDescription v-if="help || !helpKnown">
+          Your agent can delete boxes and move through the undo history. Sharing lasts up to one hour or until this workspace closes.
+        </DialogDescription>
+        <DialogDescription v-else-if="helpKnown">
           Let your MCP client read and edit this workspace through {{ browserOnly ? 'Cloudflare' : 'this server' }}. It can delete boxes and
           move through the undo history. Sharing lasts up to one hour or until this workspace closes.
         </DialogDescription>
@@ -146,7 +175,7 @@ onBeforeUnmount(stop)
           Bearer token
           <Input :model-value="connection.token" readonly spellcheck="false" autocomplete="off" @focus="(event: FocusEvent) => (event.target as HTMLInputElement).select()" />
         </label>
-        <section class="min-w-0 space-y-2 border-t pt-3">
+        <section v-if="helpKnown && !help" class="min-w-0 space-y-2 border-t pt-3">
           <h3 class="font-semibold">How to connect</h3>
           <TabsRoot default-value="claude">
             <TabsList aria-label="MCP clients" class="flex gap-1 border-b pb-1">
@@ -194,3 +223,41 @@ onBeforeUnmount(stop)
     </DialogContent>
   </Dialog>
 </template>
+
+<style scoped>
+.agent-help :deep(p + p),
+.agent-help :deep(p + ul),
+.agent-help :deep(p + ol),
+.agent-help :deep(ul + p),
+.agent-help :deep(ol + p) {
+  margin-top: 0.5rem;
+}
+.agent-help :deep(ul) {
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+.agent-help :deep(ol) {
+  list-style: decimal;
+  padding-left: 1.25rem;
+}
+.agent-help :deep(strong) {
+  font-weight: 600;
+}
+.agent-help :deep(a) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.agent-help :deep(code) {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85em;
+}
+.agent-help :deep(pre) {
+  margin-top: 0.5rem;
+  border-radius: 0.375rem;
+  background: var(--muted);
+  padding: 0.625rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.75rem;
+}
+</style>

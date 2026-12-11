@@ -113,3 +113,23 @@ func TestSharedSessionsAskNoStunServerUnlessToldOne(t *testing.T) {
 		t.Errorf("no STUN server is %q", got)
 	}
 }
+
+func TestTheHelpToConnectAnAgentIsTheDeploymentsOwnWhenTold(t *testing.T) {
+	read := func(value string) string {
+		t.Helper()
+		values := map[string]string{"DRILLGRAM_DATABASE_URL": "postgres://db/drillgram", "DRILLGRAM_AGENT_HELP": value}
+		cfg, err := FromEnv(env(values))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cfg.AgentHelp
+	}
+	// Not told: the app's own steps.
+	if got := read(""); got != "" {
+		t.Errorf("by default the help is %q", got)
+	}
+	help := "Your agent reaches Drillgram through the [MCP portal](https://portal.example.org).\n\n1. Add the portal once.\n2. Tick the box below."
+	if got := read(help); got != help {
+		t.Errorf("the help is %q", got)
+	}
+}

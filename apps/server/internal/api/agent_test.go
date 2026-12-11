@@ -232,6 +232,33 @@ type mcpCase struct {
 	} `json:"response"`
 }
 
+// J7: where agents reach Drillgram another way than straight at /mcp (an MCP portal), the
+// deployment says how in its own words (DRILLGRAM_AGENT_HELP), and the sharing dialog shows them.
+func TestTheServerSaysHowAgentsConnectInTheDeploymentsOwnWords(t *testing.T) {
+	type said struct {
+		Help *string `json:"help"`
+	}
+	var plain said
+	start(t).admin().get("/api/agent/help").is(http.StatusOK).into(&plain)
+	if plain.Help != nil {
+		t.Fatalf("not told, the server says %q", *plain.Help)
+	}
+
+	help := "Connect through the [MCP portal](https://portal.example.org), not straight to this server."
+	s := start(t, func(cfg *config.Config) { cfg.AgentHelp = help })
+	var told said
+	s.admin().get("/api/agent/help").is(http.StatusOK).into(&told)
+	if told.Help == nil || *told.Help != help {
+		t.Fatalf("the help is %v", told.Help)
+	}
+	// Somebody who is not signed in learns nothing of the deployment, and is refused nothing.
+	var stranger said
+	s.client().get("/api/agent/help").is(http.StatusOK).into(&stranger)
+	if stranger.Help != nil {
+		t.Fatalf("a stranger is told %q", *stranger.Help)
+	}
+}
+
 // The cases the Worker answers too (testdata/mcp.json).
 func TestTheServerAnswersAnAgentAsTheWorkerDoes(t *testing.T) {
 	s := start(t, func(cfg *config.Config) { cfg.AgentTimeout = 5 * time.Second })

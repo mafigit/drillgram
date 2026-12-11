@@ -110,7 +110,12 @@ describe('the site on Cloudflare (wrangler.jsonc)', () => {
   })
 
   it("leaves the Worker's own addresses to the Worker", async () => {
-    const asked = [await ask('/mcp', 'cors', 'POST'), await ask('/api/agent/socket', 'websocket'), await ask('/signal/some-room', 'websocket')]
-    expect(asked.map((answer) => answer.worker)).toEqual([true, true, true])
+    const asked = [
+      await ask('/mcp', 'cors', 'POST'),
+      await ask('/api/agent/socket', 'websocket'),
+      await ask('/signal/some-room', 'websocket'),
+      await ask('/api/agent/help', 'cors'),
+    ]
+    expect(asked.map((answer) => answer.worker)).toEqual([true, true, true, true])
   })
 })

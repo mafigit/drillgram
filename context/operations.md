@@ -191,6 +191,9 @@ requests do not count toward the Worker request limit.
   which Chromium drops only once its precache is done.
 - A browser that opens `/mcp`, `/signal/<room>` or `/api/agent/socket` as a page gets the app's
   page, not the Worker's answer: MCP clients and sockets are no navigation.
+- The variable `AGENT_HELP` (none by default) is the server's `DRILLGRAM_AGENT_HELP`: how agents
+  reach this site, in your own words, shown in **Connect agent** in place of its own steps
+  ("Behind a proxy that signs people in" below). The Worker gives it out at `/api/agent/help`.
 
 #### Connect an MCP client
 
@@ -228,6 +231,17 @@ newest tab of that user that shares. Without one it still answers (the portal st
 connected), and a tool call says to open Drillgram. Tick **Let agents in whenever Drillgram is
 open here** in **Connect agent**: the browser remembers it, and every workspace it opens shares
 at once, and again when the hour is up. A session cookie alone is no way into `/mcp`.
+
+The steps of **Connect agent** (the MCP URL of this server, a token) are wrong there. Say in
+`DRILLGRAM_AGENT_HELP` how your agents connect, in Markdown, and the dialog shows that in their
+place, for example:
+
+```sh
+DRILLGRAM_AGENT_HELP='Your agent reaches Drillgram through the [MCP portal](https://portal.example.org). Tick the box below and keep this tab open.'
+```
+
+With the Helm chart, put it in a ConfigMap or Secret named in `envFrom`. On Cloudflare it is the
+Worker's variable `AGENT_HELP` (`wrangler.jsonc` under `vars`, or the dashboard).
 
 ##### Claude web and desktop
 
@@ -365,6 +379,7 @@ that cannot work stops the start with the reason.
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | none | The first user, an admin, made when there is no user yet. Of no effect later. |
 | `SESSION_LIFE` | `720h` | How long a sign-in holds. |
 | `LOGIN_TRIES_PER_MINUTE` | `10` | Wrong passwords for one address within a minute before sign-in is refused; `0` for no limit. |
+| `AGENT_HELP` | none | How agents reach this deployment, in your own words (Markdown: links, lists, code). **Connect agent** shows it in place of its intro and its client tabs; the MCP URL, the bearer token and the warning stay. For a deployment where agents do not go straight to `/mcp` (an MCP portal in front, "Behind a proxy that signs people in" above). Given only to somebody signed in (`/api/agent/help`). |
 | `STUN_URL` | none | The STUN server the browsers of a workspace that several people have open (J134) ask under which address they can be reached, e.g. `stun:stun.cloudflare.com:3478`. Without one, nothing goes outside the deployment: browsers of one network find each other without (within 3 s), the others talk through the server. |
 | `AUTH_PASSWORD_ENABLED` | `true` | Sign-in with e-mail and password. |
 | `AUTH_OIDC_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET` | none | Single sign-on through an OpenID Connect provider; on when the issuer is set. The provider must allow the address `<PUBLIC_URL>/api/auth/oidc/callback`. |

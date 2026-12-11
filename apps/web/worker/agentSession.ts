@@ -3,8 +3,9 @@ import { AGENT_CALL_TIMEOUT_MS, AGENT_SESSION_MS, AGENT_SOCKET_PROTOCOL, MCP_PAT
 import type { AgentCall, AgentReply, AgentTool } from '../src/lib/agentProtocol'
 import { serveMcp, unpaired } from './mcp'
 import type { SignalEnv } from './signalRoom'
+import type { AgentHelpEnv } from './agentHelp'
 
-export interface Env extends SignalEnv {
+export interface Env extends SignalEnv, AgentHelpEnv {
   AGENT_SESSIONS: DurableObjectNamespace<AgentSession>
   ASSETS: Fetcher
 }

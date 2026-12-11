@@ -6,7 +6,7 @@ import { isUmlNotation, usesUml } from '../umlInUse'
 const box = { id: 'a', kind: 'container', name: 'A' } as const
 
 describe('UML only where it is in use (J117)', () => {
-  it('takes every notation but C4 and none for UML', () => {
+  it('takes every notation but C4, SysML\'s and none for UML', () => {
     expect(isUmlNotation(undefined)).toBe(false)
     expect(isUmlNotation('c4')).toBe(false)
     expect(isUmlNotation('umlClass')).toBe(true)

@@ -4827,3 +4827,35 @@ that does not answer: in the editor a card says "Your sign-in has run out" and t
 kept in this browser; loading the page signs in again and writes it, "Online Shop" is there. Home
 says "Your sign-in has run out" with "Sign in again", which loads the page through the front door:
 Home lists the workspaces again.
+
+## J139 A SysML general view
+
+Test: `apps/web/e2e/j139-sysml-general-view.spec.ts`
+
+1. Open the app, press "Notation" beside the tabs: SysML's choice waits under "SysML…". Pick
+   "SysML general view". Open "Add shape".
+2. From the library "SysML" add the part def "Vehicle" with the attribute `mass : Real`, and the
+   part def "Engine".
+3. Open "Vehicle". Add the part "engine" typed by "Engine", and the port "fuel" typed by
+   "FuelPort". Go back to the Overview.
+4. Add the part def "SportsCar". Connect "SportsCar" to "Vehicle" and pick "Specialization" under
+   "SysML relationship" in the form of the line.
+5. Reload. Open "Vehicle" again, and go back.
+6. Add the empty view "Context", pick "C4 diagram", open "Add shape"; add the person "Customer" and
+   open its form.
+
+Expected: SysML v2, based on OMG SysML 2.0, is a typed layer of its own beside UML
+(docs/agents/sysml.md): a box with `sysml` data, a line with `sysml` data, whatever its kind. The
+notation opens "Add shape" on the library "SysML" (part def, part, port def, port, attribute def,
+item def, item, package); a box opened from it starts in the same notation. A definition is drawn
+with square corners, a usage with rounded ones, each with its keyword in guillemets over its name
+(«part def», «part»); a usage's title says its type (`engine : Engine`). Attributes and ports are
+rows of the form, as SysML writes them, listed on the card in the compartments "attributes" and
+"ports". A package is a folder. A port usage inside its owner is a small square on the owner's
+border, its name and type beside it, and comes onto every view its owner is on. A
+specialization has a hollow triangle at the general end; a feature typing the same with two dots,
+a redefinition with a bar, a subsetting a hollow triangle, a dependency is dashed with an open
+arrow, and a part owned by a definition not drawn around it a filled diamond at its owner. The key
+lists "Definition: square corners" and each kind of SysML relationship there is. All is kept over a
+reload. Once the workspace uses SysML, its choice in the notation picker is unfolded. On a plain C4
+view neither "UML" nor "SysML" is a tab of "Add shape", and a box's form says nothing of SysML.

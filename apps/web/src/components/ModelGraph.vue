@@ -37,6 +37,9 @@ const nameOf = (id: string) => props.graph.nodes.find((node) => node.id === id)?
 const edgeLabel = (edge: ModelGraph['edges'][number]) =>
   edge.type === 'connection' ? [edge.label, edge.technology && `[${edge.technology}]`].filter(Boolean).join(' ') : ''
 
+/** How long each kind of edge likes to be between its boxes, in px. */
+const LINK_LENGTH: Record<ModelGraph['edges'][number]['type'], number> = { connection: 100, partOf: 40, deployedIn: 60 }
+
 /** Where the simulation put each node's middle; none while it runs. */
 const places = shallowRef<Record<string, { x: number; y: number }>>()
 const laying = ref(false)
@@ -167,10 +170,12 @@ watch(
     laying.value = true
     const asked = props.graph
     try {
-      // Parts and deployments pull less than connections: the graph is about what uses what.
+      // Each node as large as its box; a part sits close to its box and what is deployed near its
+      // node, so a box and its parts draw as one cluster.
+      const sized = new Map(nodes.value.map((node) => [node.id, node]))
       const found = await layoutGraphInBackground({
-        nodes: asked.nodes.map(({ id }) => ({ id })),
-        links: asked.edges.map((edge) => ({ from: edge.from, to: edge.to, strength: edge.type === 'connection' ? 1 : 0.5 })),
+        nodes: asked.nodes.map(({ id }) => ({ id, width: sized.get(id)?.width, height: sized.get(id)?.height })),
+        links: asked.edges.map((edge) => ({ from: edge.from, to: edge.to, length: LINK_LENGTH[edge.type] })),
         seed: 1,
       })
       if (asked !== props.graph || !open.value) return

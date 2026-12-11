@@ -699,7 +699,11 @@ Project started 2026-11-03.
   and in the viewer. The graph (`ModelGraph.vue`) is the whole model (`modelGraph` in
   `packages/model/src/diagram/graph.ts`: every box but sticky notes, every connection, each part
   to its box, what is deployed to its node) laid out by a small force simulation of our own
-  (`forceLayout.ts`, seeded, so the same model gives the same places) in a web worker
+  (`forceLayout.ts`, seeded, so the same model gives the same places; d3-force's way, as
+  Obsidian's graph view: a repulsion that falls off with distance, links measured between box
+  edges, no two boxes nearer than 24 px; it refines a first drawing by classical MDS of the hop
+  distances, each linked part on its own, and keeps the best of three tries by fewest
+  crossings) in a web worker
   (`workers/graph.worker.ts`, `lib/graphLayout.ts`); a press puts a node and its neighbours in
   focus, a double-click or "Open on its diagram" opens the view the box stands on as itself
   (`findUsages`) with it selected; wheel and drag zoom and pan. It saves an SVG or PNG

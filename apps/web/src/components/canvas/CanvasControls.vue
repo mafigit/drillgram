@@ -309,9 +309,10 @@ watch(
   ([root, zoom]) => root?.style.setProperty('--zoom', String(zoom)),
   { immediate: true },
 )
-// Zoomed far out a card says its name alone, larger (main.css `.is-far`): below 0.9 its description
-// (11 px of the diagram) would be under 10 px of the screen, its kind (10 px) under 9. A class
-// that changes only at the threshold, not on every step of the zoom.
+// Zoomed far out a card says its name larger, and its kind by a chip (main.css `.is-far`): below 0.9
+// its description (11 px of the diagram) would be under 10 px of the screen, its kind (10 px)
+// under 9. The description is drawn larger then, and shown only where it fits (ObjectNode.vue
+// `textFits`). A class that changes only at the threshold, not on every step of the zoom.
 const FAR = 0.9
 watch(
   () => [vueFlowRef.value, transform.value[2] < FAR] as const,

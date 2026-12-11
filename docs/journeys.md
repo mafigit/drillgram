@@ -631,6 +631,8 @@ Test: `apps/web/e2e/j9-pan-and-zoom.spec.ts`
 4. Choose "Fit to screen".
 
 5. Zoom out three steps, then in again; then out one step.
+   In a fresh app: add "Online Shop" ("Sells books") and "Warehouse" with a description of a long
+   sentence, "Fit to screen", zoom out three steps, select "Warehouse", zoom back in.
 6. In a fresh app: load the example; then "Fit to screen". Reload.
 7. Select "Web Shop".
 8. In a fresh app: load the example, add a software system "Customer Relationship Management
@@ -641,10 +643,13 @@ Test: `apps/web/e2e/j9-pan-and-zoom.spec.ts`
     steps, below 0.4.
 
 Expected: zooming makes the element larger, panning moves it, and after "Fit to screen" the whole
-element is inside the canvas. Zoomed out below 0.9 a card says its name alone, larger (its
-description would be under 10 px of the screen; one step out from 1, at 0.83, it waits): at
+element is inside the canvas. Zoomed out below 0.9 a card says its name larger: at
 least 12 px of the screen, down to the zoom where 34 px of the diagram (three lines in a card) is
-the most it takes. Its name is all it says, so it takes the card's width: on a laptop
+the most it takes. Its description (11 px of the diagram, under 10 px of the screen there) is
+drawn larger too, at 10 px of the screen or more, never larger than the name, and shows only
+where it fits the card whole under the name, what else the card shows and the badge of a box
+with parts: "Sells books" stays three steps out and one step out (0.83); the long sentence of
+"Warehouse" waits, never cut short, selected too, and is back once zoomed in. The name takes the card's width: on a laptop
 (1440×900) "Recommendations" stays on one line; a word longer than that goes on in the next
 line, never cut off; a name written as one word ends a line where one of its words begins
 ("PerMinute" / "Tariff", #62); a name longer than three lines ends in "…" and says itself whole where it
@@ -667,8 +672,8 @@ at 11 px of the screen or more, placed anew where it has room (step 10: "Sends o
 from 10 to 11 px as "Online Shop" is selected); a finger's tap leaves no pointing behind. A
 flow's steps and a communication's messages stay at their own size;
 a sticky note
-keeps its words. The selected card keeps its far look too (its full text would be a few pixels
-high): the bar over it (J98) says its kind and description in a line, cut short with "…" and
+keeps its words. The selected card keeps its far look too (a description that does not fit
+waits): the bar over it (J98) says its kind and description in a line, cut short with "…" and
 whole in its title. In step 6 no
 card lies under the key or the title, as the diagram opens and after the fit: the fit keeps
 clear of the key only where a card would land under it, and uses the free height (#78). A fit

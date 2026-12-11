@@ -2,7 +2,7 @@
 // Apart from the model's index, so the page opens a workspace without the parser; the import reads
 // a file off the main thread.
 
-export { lexSysml, SYSML_KEYWORDS } from './lexer'
+export { KERML_KEYWORDS, lexSysml, SYSML_KEYWORDS } from './lexer'
 export { SysmlSyntaxError, sysmlProblemText, lineColumn } from './errors'
 export {
   childNodes,
@@ -18,8 +18,10 @@ export {
 } from './cst'
 export type { SysmlChild, SysmlNode, SysmlSpan, SysmlToken, SysmlTokenKind } from './cst'
 export { parseSysmlTree } from './parser'
+export type { SysmlLanguage } from './parser'
 export { isElementNode, parseSysml, SysmlTextDocument, tryParseSysml } from './document'
 export type {
+  SysmlParseOptions,
   SysmlTextAnnotation,
   SysmlTextCategory,
   SysmlTextElement,

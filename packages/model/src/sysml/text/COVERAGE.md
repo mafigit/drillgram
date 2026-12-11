@@ -1,7 +1,8 @@
 # What the SysML v2 parser reads
 
-The parser in this folder reads the textual notation of SysML v2, based on OMG SysML 2.0, and the
-parts of KerML that SysML uses. It was written from the spec's grammar (SysML 2.0 clause 8.2,
+The parser in this folder reads the textual notation of SysML v2, based on OMG SysML 2.0, with the
+parts of KerML that SysML uses, and KerML's own textual notation (based on OMG KerML 1.0) for a
+KerML file: `parseSysml(text, { language: 'kerml' })`, which reads with KerML's reserved words. It was written from the spec's grammar (SysML 2.0 clause 8.2,
 KerML clause 8.2); no grammar, example or library file of the Release repository is in this
 repository (#91). The tests are our own small examples.
 
@@ -38,7 +39,12 @@ Each production group below is either **read and tested** (the spec file that te
 | Occurrences, individuals, snapshots, timeslices (8.2.2.8) | `behaviour.spec.ts` |
 | Expressions: every operator with KerML's precedence and grouping (`**` and `^` to the right), unary operators, conditional `if ? else`, classification (`istype`, `hastype`, `@`, `as`), metaclassification (`@@`, `meta`), extent `all`, literals, `null`, `()`, sequences, invocations with positional and named arguments, `new`, feature chains, brackets (`5 [kg]`), indexes `#( )`, collect `.{ }`, select `.?{ }`, `->` with a body, a function or arguments, `.metadata`, body expressions (KerML 8.2.5.8) | `expressions.spec.ts` |
 | Name resolution within a file: siblings, outward, qualified names, `$::`, imports (member, namespace, recursive), aliases by name and short name, inherited members through specialization, typing, subsetting and redefinition, a redefinition found by the name it redefines, feature chains through types, no endless loop on cycles (KerML 8.2.3.5) | `names.spec.ts` |
+| Every step of a feature chain in an expression (`engine.mass.value`): one reference, each step resolved as far as the file knows the types (`resolveSteps`) | `names.spec.ts` |
 | The typed API: elements, owners, members, spans, name spans, references with roles and spans | `names.spec.ts` |
+| KerML: types and classifiers of every kind (`type`, `classifier`, `datatype`, `class`, `struct`, `assoc`, `assoc struct`, `behavior`, `function`, `predicate`, `interaction`, `metaclass`), `all`, conjugation (`~`, `conjugates`), `disjoint from`, `unions`, `intersects`, `differences` (KerML 8.2.4–8.2.5) | `kerml.spec.ts` |
+| KerML: features with and without `feature`, their prefixes (`in`, `out`, `inout`, `derived`, `abstract`, `composite`, `portion`, `var`, `const`, `end`, `member`), `typed by`, `chains`, `inverse of`, `featured by`; steps, `expr`, `bool`, `inv` (`true`, `false`), results of functions and predicates | `kerml.spec.ts` |
+| KerML: connectors (binary, n-ary, `from … to`, `all`), bindings (`of … =`), successions (`first … then`), flows and succession flows, ends with multiplicities | `kerml.spec.ts` |
+| KerML: the relationships written on their own (`specialization … subtype`, `subclassifier`, `typing`, `subset`, `redefinition`, `conjugation … conjugate`, `disjoining … disjoint`, `inverting … inverse`, `featuring … of … by`), namespaces, `multiplicity` members, metadata features with nameless declarations | `kerml.spec.ts` |
 | Errors: line and column from 1, what was expected and what was found, where an unclosed body opens; nothing thrown but `SysmlSyntaxError`, also on any text and on generated texts cut anywhere | `parser.spec.ts`, `lexer.spec.ts`, `expressions.spec.ts` |
 | Speed: a generated file of 10,000 lines, read with every name resolved, under a second (about 0.17 s on a laptop) | `speed.spec.ts` |
 
@@ -46,16 +52,24 @@ Each production group below is either **read and tested** (the spec file that te
 
 | What | Why |
 | --- | --- |
-| KerML's own textual notation (`type`, `classifier`, `class`, `struct`, `assoc`, `datatype`, `behavior`, `function`, `predicate`, `interaction`, `metaclass`, `feature`, `step`, `expr`, `bool`, `inv`, KerML's `connector`, `binding`, `succession` and `flow`, `namespace`, `multiplicity` members, the standalone relationships `specialization`, `subclassifier`, `typing`, `subset`, `redefinition`, `conjugation`, `disjoining`, `featuring`, `inverting`; `.kerml` files) | Not SysML text: SysML uses KerML's names, comments, imports, multiplicities and expressions, which are read. A `.kerml` file, KerML's own library say, is refused where it uses that notation. Its words (`type`, `feature` …) are names in SysML. |
+| Telling a `.kerml` file from a `.sysml` one | The caller says which (`language`), by the file's extension: the two languages reserve different words (`type`, `feature` are names in SysML, `part`, `def` in KerML). |
+| KerML read as leniently as SysML | As for SysML: prefixes in any order, every member in every body. A property test on generated KerML texts is not there; the Release corpus below stands in for it. |
 | Error recovery | The first error stops the read: an import with an error imports nothing (#93), so a partial tree would not be used. |
 | Strict order of modifiers, and members only where the grammar allows them | Read leniently on purpose: nothing is refused for SysML's rules (#91). `in abstract part` reads like `abstract in part`, a `subject` in a package reads. Hints about such things are for SysML 9/10. |
 | Visibility in name resolution | In one file, a private member is found from outside its namespace too. |
-| Names after a `.` inside an expression (`b` and `c` of `a.b.c`) | Only the first name is a reference of the element; the others are features of what comes before them and need the types the standard library gives. They are in the tree. |
+| Steps of a chain whose type the file does not have (`x.value` where `x : ISQ::MassValue`) | They need the standard library's types; they stay as written (`resolveSteps` gives undefined for them). A chain after anything but a name (`f(x).y`, `(a).b`) is not a reference; the names in it are. |
 | The standard library | Not bundled (#93): its names stay references as written; hints about them come in SysML 9/10. Inheritance that only the library gives (every part is a `Parts::Part`) is not followed. |
 | Directions of conjugated ports | `~P` is marked `conjugated` on the reference; what that turns around is for the model. |
 
 ## Measured on the Release repository (not committed)
 
-On 2026-12-11, outside the repository, over the `.sysml` files of the Release repository's tag
-`2026-10` (examples, training and the SysML library): 310 files, 310 read, 310 printed back
-byte for byte, in about 0.2 s together. Its 94 `.kerml` files are KerML text (see Gaps).
+On 2026-12-12, outside the repository, over the Release repository's tag `2026-10`:
+
+| Files | Read | Printed back byte for byte | References | Resolved in the file | Steps of chains resolved |
+| --- | --- | --- | --- | --- | --- |
+| 310 `.sysml` (examples, training, the SysML library) | 310 | 310 | 21,644 | 9,210 | 10,594 of 23,822 |
+| 94 `.kerml` (examples, the Kernel library), read as KerML | 94 | 94 | 5,151 | 2,791 | 3,111 of 5,488 |
+
+A reference counts as resolved when all its steps are. Before chains in expressions were one
+reference, the `.sysml` files gave 9,274 of 21,644, counting only the first name of a chain in
+an expression. What does not resolve is mostly the standard library, which is not bundled.

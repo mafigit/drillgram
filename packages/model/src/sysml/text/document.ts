@@ -1,6 +1,7 @@
 import { commentBody, isSysmlToken, isTrivia, nameValue, printSysml, stringValue, sysmlSpan } from './cst'
 import { lineColumn, SysmlSyntaxError } from './errors'
 import { parseSysmlTree } from './parser'
+import type { SysmlLanguage } from './parser'
 import type { SysmlChild, SysmlNode, SysmlSpan, SysmlToken } from './cst'
 
 // The typed API over the tree of a SysML v2 text (SysML 2/10), for the slices after it: the
@@ -54,8 +55,28 @@ export type SysmlTextReferenceRole =
   | 'satisfactionSubject'
   /** A name in the declaration of an end's cross feature (`end [1] part …`). */
   | 'crossFeature'
-  /** A name in an expression: a value, a guard, a trigger, a filter, a loop. */
+  /** A name in an expression: a value, a guard, a trigger, a filter, a loop. A feature chain in one is one reference (`engine.mass`). */
   | 'expression'
+  /** KerML: `~ T`, `conjugates T`. */
+  | 'conjugation'
+  /** KerML: `disjoint from`. */
+  | 'disjoining'
+  /** KerML: `unions`. */
+  | 'unioning'
+  /** KerML: `intersects`. */
+  | 'intersecting'
+  /** KerML: `differences`. */
+  | 'differencing'
+  /** KerML: `chains a.b`. */
+  | 'chaining'
+  /** KerML: `inverse of`. */
+  | 'inverting'
+  /** KerML: `featured by`. */
+  | 'featuring'
+  /** KerML, a relationship written on its own (`subtype A :> B;`): its specific side, A. */
+  | 'specific'
+  /** …and its general side, B. */
+  | 'general'
 
 export interface SysmlTextReference {
   role: SysmlTextReferenceRole
@@ -68,7 +89,7 @@ export interface SysmlTextReference {
   /** `: ~Port`: typed by the conjugate. */
   conjugated: boolean
   span: SysmlSpan
-  /** The `QualifiedName` or `FeatureChain` node. */
+  /** The `QualifiedName` or `FeatureChain` node; in an expression, a `FeatureChainExpression` of names alone. */
   node: SysmlNode
   /** The element written with it. */
   owner: SysmlTextElement
@@ -77,8 +98,17 @@ export interface SysmlTextReference {
 export interface SysmlTextModifiers {
   isAbstract: boolean
   isVariation: boolean
+  /** KerML: `composite`. */
+  isComposite: boolean
+  /** KerML: `portion`. */
+  isPortion: boolean
+  /** KerML: `var`. */
+  isVariable: boolean
+  /** KerML: `type all T`, `feature all f`. */
+  isSufficient: boolean
   isIndividual: boolean
   isDerived: boolean
+  /** SysML's `constant`, KerML's `const`. */
   isConstant: boolean
   /** `ref`. */
   isReference: boolean
@@ -177,38 +207,32 @@ export interface SysmlTextElement {
 
 const DIRECTIONS = new Set(['in', 'out', 'inout'])
 const VISIBILITIES = new Set(['public', 'private', 'protected'])
-const MEMBERSHIPS = new Set(['variant', 'return', 'subject', 'actor', 'stakeholder', 'objective', 'require', 'assume', 'frame', 'verify', 'render', 'entry', 'do', 'exit'])
+const MEMBERSHIPS = new Set(['member', 'variant', 'return', 'subject', 'actor', 'stakeholder', 'objective', 'require', 'assume', 'frame', 'verify', 'render', 'entry', 'do', 'exit'])
 const PREFIX_WORDS = new Set([
   ...VISIBILITIES, ...MEMBERSHIPS, 'then', 'abstract', 'variation', 'individual', 'derived', 'constant', 'ref', 'end', 'snapshot', 'timeslice', 'in', 'out', 'inout', 'standard', 'library',
+  'composite', 'portion', 'var', 'const',
 ])
 const MEMBERSHIP_KINDS = new Set(['Import', 'Alias', 'Expose', 'ElementFilter', 'InitialNode'])
-const ANNOTATION_KINDS = new Set(['Comment', 'Documentation', 'TextualRepresentation', 'MetadataUsage'])
+const ANNOTATION_KINDS = new Set(['Comment', 'Documentation', 'TextualRepresentation', 'MetadataUsage', 'MetadataFeature'])
+// KerML's types are its definitions, its relationships written on their own are relationships.
+const KERML_TYPES = new Set([
+  'Type', 'Classifier', 'DataType', 'Class', 'Structure', 'Association', 'AssociationStructure', 'Behavior', 'Function', 'Predicate', 'Interaction', 'Metaclass',
+])
+const RELATIONSHIP_KINDS = new Set([
+  'Dependency', 'Specialization', 'Subclassification', 'FeatureTyping', 'Subsetting', 'Redefinition', 'Conjugation', 'Disjoining', 'FeatureInverting', 'TypeFeaturing',
+])
 
-/** The node kinds the parser gives elements: anything else in the tree is syntax inside an element. */
+/** Whether a node is an element (`PartUsage`, `Import`), not syntax inside one (`QualifiedName`, the `Subsetting` of `:> x`). */
 export function isElementNode(node: SysmlNode): boolean {
-  const kind = node.kind
-  return (
-    kind.endsWith('Usage') ||
-    kind.endsWith('Definition') ||
-    kind.endsWith('Node') ||
-    kind === 'Package' ||
-    kind === 'LibraryPackage' ||
-    kind === 'Dependency' ||
-    kind === 'Comment' ||
-    kind === 'Documentation' ||
-    kind === 'TextualRepresentation' ||
-    kind === 'Usage' ||
-    kind === 'Definition' ||
-    MEMBERSHIP_KINDS.has(kind)
-  )
+  return node.element === true
 }
 
 function categoryOf(kind: string): SysmlTextCategory {
-  if (kind === 'Package' || kind === 'LibraryPackage') return 'package'
+  if (kind === 'Package' || kind === 'LibraryPackage' || kind === 'Namespace') return 'package'
   if (ANNOTATION_KINDS.has(kind)) return 'annotation'
-  if (kind === 'Dependency') return 'relationship'
+  if (RELATIONSHIP_KINDS.has(kind)) return 'relationship'
   if (MEMBERSHIP_KINDS.has(kind)) return 'membership'
-  if (kind.endsWith('Definition')) return 'definition'
+  if (kind.endsWith('Definition') || KERML_TYPES.has(kind)) return 'definition'
   return 'usage'
 }
 
@@ -233,6 +257,25 @@ const ROLES: Record<string, SysmlTextReferenceRole> = {
   AliasTarget: 'alias',
   SatisfactionSubject: 'satisfactionSubject',
   CrossFeature: 'crossFeature',
+  Conjugation: 'conjugation',
+  Disjoining: 'disjoining',
+  Unioning: 'unioning',
+  Intersecting: 'intersecting',
+  Differencing: 'differencing',
+  Chaining: 'chaining',
+  Inverting: 'inverting',
+  Featuring: 'featuring',
+  RelationshipSource: 'specific',
+  RelationshipTarget: 'general',
+}
+
+/** The `QualifiedName`s of a feature chain written as an expression (`a.b.c`), or undefined when it starts with anything but a name. */
+function expressionChain(node: SysmlNode): SysmlNode[] | undefined {
+  const parts = node.children.filter((child): child is SysmlNode => !isSysmlToken(child))
+  if (node.kind === 'FeatureReferenceExpression') return parts[0]?.kind === 'QualifiedName' ? [parts[0]] : undefined
+  if (node.kind !== 'FeatureChainExpression' || parts.length !== 2 || parts[1]!.kind !== 'QualifiedName') return undefined
+  const before = expressionChain(parts[0]!)
+  return before === undefined ? undefined : [...before, parts[1]!]
 }
 
 const firstToken = (node: SysmlNode, kind: SysmlToken['kind']): SysmlToken | undefined => {
@@ -265,7 +308,7 @@ class Element implements SysmlTextElement {
   membership?: string
   afterThen = false
   readonly modifiers: SysmlTextModifiers = {
-    isAbstract: false, isVariation: false, isIndividual: false, isDerived: false, isConstant: false, isReference: false, isEnd: false,
+    isAbstract: false, isVariation: false, isComposite: false, isPortion: false, isVariable: false, isSufficient: false, isIndividual: false, isDerived: false, isConstant: false, isReference: false, isEnd: false,
     isOrdered: false, isNonunique: false, isParallel: false, isNegated: false, isStandard: false, isAll: false,
   }
   readonly references: SysmlTextReference[] = []
@@ -325,7 +368,10 @@ class Element implements SysmlTextElement {
           else if (text === 'variation') modifiers.isVariation = true
           else if (text === 'individual') modifiers.isIndividual = true
           else if (text === 'derived') modifiers.isDerived = true
-          else if (text === 'constant') modifiers.isConstant = true
+          else if (text === 'constant' || text === 'const') modifiers.isConstant = true
+          else if (text === 'composite') modifiers.isComposite = true
+          else if (text === 'portion') modifiers.isPortion = true
+          else if (text === 'var') modifiers.isVariable = true
           else if (text === 'ref') modifiers.isReference = true
           else if (text === 'end') modifiers.isEnd = true
           else if (text === 'standard') modifiers.isStandard = true
@@ -335,7 +381,10 @@ class Element implements SysmlTextElement {
         if (text === 'ordered') modifiers.isOrdered = true
         else if (text === 'nonunique') modifiers.isNonunique = true
         else if (text === 'not') modifiers.isNegated = true
-        else if (text === 'all' && node.kind === 'Import') modifiers.isAll = true
+        else if (text === 'all') {
+          if (node.kind === 'Import') modifiers.isAll = true
+          else modifiers.isSufficient = true
+        } else if (text === 'false' && node.kind === 'Invariant') modifiers.isNegated = true
         else if (child.kind === 'comment') this.annotation = { body: commentBody(child) }
         continue
       }
@@ -405,6 +454,10 @@ class Element implements SysmlTextElement {
       return
     }
     if (isElementNode(node)) return
+    if (node.kind === 'FeatureChainExpression' && expressionChain(node) !== undefined) {
+      this.references.push(this.reference(node, role ?? 'expression'))
+      return
+    }
     let first = true
     for (const child of node.children) {
       if (isSysmlToken(child)) continue
@@ -419,7 +472,12 @@ class Element implements SysmlTextElement {
   private reference(node: SysmlNode, role: SysmlTextReferenceRole): SysmlTextReference {
     const path: string[][] = []
     let global = false
-    const steps = node.kind === 'FeatureChain' ? node.children.filter((child): child is SysmlNode => !isSysmlToken(child)) : [node]
+    const steps =
+      node.kind === 'FeatureChain'
+        ? node.children.filter((child): child is SysmlNode => !isSysmlToken(child))
+        : node.kind === 'FeatureChainExpression'
+          ? expressionChain(node)!
+          : [node]
     steps.forEach((step, index) => {
       const read = qualifiedNamePath(step)
       path.push(read.names)
@@ -535,6 +593,15 @@ export class SysmlTextDocument {
     return this.resolver.resolve(reference)
   }
 
+  /**
+   * What each step of a reference resolves to: `engine.mass.value` gives the engine, its mass
+   * among the members of the engine's definition, and undefined for a value the file does not
+   * have. After a step that resolves to nothing, every step does.
+   */
+  resolveSteps(reference: SysmlTextReference): (SysmlTextElement | undefined)[] {
+    return this.resolver.steps(reference)
+  }
+
   /** The line and the column, from 1, of an offset into the text. */
   lineColumn(offset: number): { line: number; column: number } {
     return lineColumn(this.text, offset)
@@ -547,7 +614,7 @@ function qualify(owner: Element | undefined, element: Element): string | undefin
   return owner.qualifiedName === undefined ? undefined : `${owner.qualifiedName}::${element.name}`
 }
 
-const INHERITING: ReadonlySet<SysmlTextReferenceRole> = new Set(['specialization', 'typing', 'subsetting', 'redefinition', 'referenceSubsetting'])
+const INHERITING: ReadonlySet<SysmlTextReferenceRole> = new Set(['specialization', 'typing', 'subsetting', 'redefinition', 'referenceSubsetting', 'conjugation'])
 const PENDING = Symbol('pending')
 
 /**
@@ -568,15 +635,29 @@ class Resolver {
     return this.path(owner.owner, reference.path, reference.global, owner)
   }
 
+  steps(reference: SysmlTextReference): (Element | undefined)[] {
+    const owner = reference.owner as Element
+    return this.pathSteps(owner.owner, reference.path, reference.global, owner)
+  }
+
   path(scope: Element | undefined, path: string[][], global: boolean, exclude?: Element): Element | undefined {
+    const steps = this.pathSteps(scope, path, global, exclude)
+    return steps[steps.length - 1]
+  }
+
+  /** Each step of a chain: the first from the scope, each next one among the members of the one before, inherited ones too. */
+  private pathSteps(scope: Element | undefined, path: string[][], global: boolean, exclude?: Element): (Element | undefined)[] {
     let current = this.qualified(scope, path[0] ?? [], global, false, exclude)
-    for (let i = 1; i < path.length && current !== undefined; i++) {
+    const steps = [current]
+    for (let i = 1; i < path.length; i++) {
       const [first, ...rest] = path[i]!
-      if (first === undefined) return undefined
-      current = this.member(current, first)
-      if (current !== undefined && rest.length > 0) current = this.qualified(current, rest, false, true)
+      if (current !== undefined && first !== undefined) {
+        current = this.member(current, first)
+        if (current !== undefined && rest.length > 0) current = this.qualified(current, rest, false, true)
+      } else current = undefined
+      steps.push(current)
     }
-    return current
+    return steps
   }
 
   /** `A::B::C` from a scope: A outward from it, the rest as members. */
@@ -675,15 +756,23 @@ class Resolver {
   }
 }
 
-/** Reads a SysML v2 text. Throws `SysmlSyntaxError`, with the line and the column, where it does not read. */
-export function parseSysml(text: string): SysmlTextDocument {
-  return new SysmlTextDocument(text, parseSysmlTree(text))
+export interface SysmlParseOptions {
+  /** `sysml` (the default) for a `.sysml` file, `kerml` for a `.kerml` file: KerML's own notation, with KerML's reserved words. */
+  language?: SysmlLanguage
 }
 
-/** Reads a SysML v2 text, or says where it does not read. */
-export function tryParseSysml(text: string): { ok: true; value: SysmlTextDocument } | { ok: false; error: SysmlSyntaxError } {
+/** Reads a SysML v2 text, or a KerML one. Throws `SysmlSyntaxError`, with the line and the column, where it does not read. */
+export function parseSysml(text: string, options: SysmlParseOptions = {}): SysmlTextDocument {
+  return new SysmlTextDocument(text, parseSysmlTree(text, options.language))
+}
+
+/** Reads a SysML v2 text, or a KerML one, or says where it does not read. */
+export function tryParseSysml(
+  text: string,
+  options: SysmlParseOptions = {},
+): { ok: true; value: SysmlTextDocument } | { ok: false; error: SysmlSyntaxError } {
   try {
-    return { ok: true, value: parseSysml(text) }
+    return { ok: true, value: parseSysml(text, options) }
   } catch (error) {
     if (error instanceof SysmlSyntaxError) return { ok: false, error }
     throw error

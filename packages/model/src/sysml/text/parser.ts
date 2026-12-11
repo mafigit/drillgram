@@ -1,4 +1,4 @@
-import { lexSysml } from './lexer'
+import { KERML_KEYWORDS, lexSysml, SYSML_KEYWORDS } from './lexer'
 import { lineColumn, SysmlSyntaxError } from './errors'
 import { isTrivia } from './cst'
 import type { SysmlNode, SysmlToken } from './cst'
@@ -14,8 +14,9 @@ import type { SysmlNode, SysmlToken } from './cst'
 //
 // What it reads, and how freely:
 // - The productions of SysML 2.0's textual notation and of KerML's expressions, names, imports,
-//   annotations and multiplicities. KerML's own notation (`classifier`, `struct`, `feature` …) is
-//   not SysML and not read (COVERAGE.md).
+//   annotations and multiplicities; and, for a KerML file (`language: 'kerml'`), KerML's own
+//   notation (`classifier`, `struct`, `feature`, connectors, relationships written on their own),
+//   lexed with KerML's reserved words (COVERAGE.md).
 // - Leniently where reading strictly would buy nothing for a reader (nothing is refused for
 //   SysML's rules, #91): modifiers in any order, every kind of member in every body (a `subject`
 //   in a package, say), and `satisfy` with or without `assert`. Whether a member is allowed where
@@ -24,6 +25,9 @@ import type { SysmlNode, SysmlToken } from './cst'
 //   with: visibility, the keyword of its membership (`variant`, `subject`, `entry` …), modifiers,
 //   its declaration, its relationships, its value and its body. The typed API (elements.ts) reads
 //   them off the node.
+
+/** Which notation a text is in: SysML (`.sysml`), or KerML's own (`.kerml`). */
+export type SysmlLanguage = 'sysml' | 'kerml'
 
 /** What a body may hold beyond members: the result expression of a calculation, an enumeration's values. */
 type BodyContext = 'package' | 'default' | 'calc' | 'enum' | 'metadata' | 'interface' | 'state'
@@ -43,6 +47,49 @@ interface Checkpoint {
   depth: number
   count: number
 }
+
+// KerML (`.kerml`): its modifiers, the keywords of types and features and their metaclasses.
+const KERML_MODIFIERS = new Set(['abstract', 'in', 'out', 'inout', 'derived', 'composite', 'portion', 'var', 'const', 'end', 'standard', 'library'])
+const KERML_TYPES: Record<string, string> = {
+  type: 'Type',
+  classifier: 'Classifier',
+  datatype: 'DataType',
+  class: 'Class',
+  struct: 'Structure',
+  assoc: 'Association',
+  behavior: 'Behavior',
+  function: 'Function',
+  predicate: 'Predicate',
+  interaction: 'Interaction',
+  metaclass: 'Metaclass',
+}
+const KERML_FEATURES: Record<string, string> = { feature: 'Feature', step: 'Step', expr: 'Expression', bool: 'BooleanExpression', inv: 'Invariant' }
+const KERML_DECLARATION_WORDS = new Set([
+  'all', 'typed', 'subsets', 'redefines', 'references', 'crosses', 'ordered', 'nonunique', 'default', 'conjugates', 'disjoint', 'unions',
+  'intersects', 'differences', 'chains', 'inverse', 'featured',
+])
+// The relationships written on their own: the keyword after the optional declaration, and the metaclass.
+const KERML_RELATIONSHIPS: Record<string, string> = {
+  subtype: 'Specialization',
+  subclassifier: 'Subclassification',
+  typing: 'FeatureTyping',
+  subset: 'Subsetting',
+  redefinition: 'Redefinition',
+  conjugate: 'Conjugation',
+  disjoint: 'Disjoining',
+  inverse: 'FeatureInverting',
+}
+const KERML_RELATIONSHIP_DECLARATIONS: Record<string, string[]> = {
+  specialization: ['subtype', 'subclassifier', 'typing', 'subset', 'redefinition'],
+  conjugation: ['conjugate'],
+  disjoining: ['disjoint'],
+  inverting: ['inverse'],
+}
+// Between the two sides of a relationship written on its own.
+const KERML_RELATIONSHIP_OPERATORS = new Set([':>', 'specializes', 'subsets', ':', 'typed', ':>>', 'redefines', '~', 'conjugates', 'from', 'of'])
+
+// Relationships written in two words: `defined by`, `typed by`, `disjoint from`, `inverse of`, `featured by`.
+const TWO_WORDS: Record<string, string> = { defined: 'by', typed: 'by', disjoint: 'from', inverse: 'of', featured: 'by' }
 
 const VISIBILITY = new Set(['public', 'private', 'protected'])
 const MODIFIERS = new Set([
@@ -119,8 +166,14 @@ class Parser {
   private readonly stack: SysmlNode[] = []
   private furthest: Mismatch | undefined
 
-  constructor(private readonly text: string) {
-    this.tokens = lexSysml(text)
+  private readonly kerml: boolean
+
+  constructor(
+    private readonly text: string,
+    language: SysmlLanguage,
+  ) {
+    this.kerml = language === 'kerml'
+    this.tokens = lexSysml(text, this.kerml ? KERML_KEYWORDS : SYSML_KEYWORDS)
     this.significant = []
     for (let i = 0; i < this.tokens.length; i++) if (!isTrivia(this.tokens[i]!)) this.significant.push(i)
     this.eof = { kind: 'symbol', text: '', offset: text.length }
@@ -397,12 +450,13 @@ class Parser {
   private member(context: BodyContext): void {
     const token = this.peek()
     if (token.kind === 'comment') {
-      this.node('Comment', () => this.bump())
+      this.node('Comment', () => this.bump()).element = true
       return
     }
     const node = this.open('Element')
+    node.element = true
     if (this.atAny(VISIBILITY)) this.bump()
-    node.kind = this.element(context)
+    node.kind = this.kerml ? this.kermlElement(context) : this.element(context)
     this.close()
   }
 
@@ -592,9 +646,200 @@ class Parser {
     return 'ReferenceUsage'
   }
 
+  /**
+   * A member of a KerML file after its visibility (KerML 8.2): what it shares with SysML (imports,
+   * aliases, comments, dependencies, packages, metadata) as SysML reads it; then types, features
+   * and the relationships written on their own.
+   */
+  private kermlElement(context: BodyContext): string {
+    const token = this.peek()
+    if (token.kind === 'keyword') {
+      switch (token.text) {
+        case 'import':
+        case 'alias':
+        case 'filter':
+        case 'comment':
+        case 'locale':
+        case 'doc':
+        case 'rep':
+        case 'language':
+        case 'dependency':
+          return this.element(context)
+        case 'return':
+        case 'member':
+          this.bump()
+          return this.kermlElement(context)
+        case 'featuring':
+          this.bump()
+          if ((this.atName() && this.at('of', 1)) || this.at('<')) {
+            this.identification()
+            this.expect('of')
+          }
+          this.node('RelationshipSource', () => this.nameOrChain())
+          this.expect('by')
+          this.node('RelationshipTarget', () => this.nameOrChain())
+          this.body('default')
+          return 'TypeFeaturing'
+      }
+      const declared = KERML_RELATIONSHIP_DECLARATIONS[token.text]
+      if (declared !== undefined) {
+        this.bump()
+        this.identification()
+        if (!this.atAny(new Set(declared))) throw this.expected(declared.map((word) => `'${word}'`).join(' or '))
+        return this.standaloneRelationship()
+      }
+      if (KERML_RELATIONSHIPS[token.text] !== undefined) return this.standaloneRelationship()
+    } else if (token.kind === 'comment') return this.element(context)
+    const seen = new Set<string>()
+    let metadata = 0
+    let crossFeature = false
+    for (;;) {
+      if (this.atAny(KERML_MODIFIERS)) seen.add(this.bump().text)
+      else if (this.at('#')) {
+        this.prefixMetadata1()
+        metadata++
+      } else if (seen.has('end') && !crossFeature && this.startsCrossFeature()) {
+        const start = this.mark()
+        this.usageDeclaration()
+        this.wrap(start, 'CrossFeature')
+        this.close()
+        crossFeature = true
+      } else break
+    }
+    const keyword = this.peek().kind === 'keyword' || this.at('@') ? this.peek().text : ''
+    if (context === 'metadata' && (keyword === 'feature' || keyword === '' || keyword === 'redefines')) {
+      // In the body of metadata, `feature x = 1;` and `x = 1;` set a feature of its metaclass.
+      this.metadataBodyUsage()
+      return 'Feature'
+    }
+    if (keyword === 'package' || keyword === 'namespace') {
+      this.bump()
+      this.identification()
+      this.body('package')
+      return keyword === 'namespace' ? 'Namespace' : seen.has('library') ? 'LibraryPackage' : 'Package'
+    }
+    if (keyword === '@' || keyword === 'metadata') {
+      this.metadataUsage()
+      return 'MetadataFeature'
+    }
+    if (keyword === 'dependency') {
+      this.dependency()
+      return 'Dependency'
+    }
+    const type = KERML_TYPES[keyword]
+    if (type !== undefined) {
+      this.bump()
+      const structure = keyword === 'assoc' && this.eat('struct')
+      this.eat('all')
+      this.identification()
+      this.specializations(true)
+      this.body(keyword === 'function' || keyword === 'predicate' ? 'calc' : 'default')
+      return structure ? 'AssociationStructure' : type
+    }
+    const feature = KERML_FEATURES[keyword]
+    if (feature !== undefined) {
+      this.bump()
+      if (keyword === 'inv' && !this.eat('true')) this.eat('false')
+      this.usageDeclaration()
+      this.valuePart()
+      this.body(keyword === 'feature' || keyword === 'step' ? 'default' : 'calc')
+      return feature
+    }
+    switch (keyword) {
+      case 'connector':
+        this.bump()
+        this.kermlConnector()
+        this.body('default')
+        return 'Connector'
+      case 'binding':
+        this.bump()
+        this.kermlBinary('of', '=')
+        this.body('default')
+        return 'BindingConnector'
+      case 'succession':
+        this.bump()
+        if (this.eat('flow')) {
+          this.eat('all')
+          this.flowDeclaration('FlowEnd')
+          this.body('default')
+          return 'SuccessionFlow'
+        }
+        this.kermlBinary('first', 'then')
+        this.body('default')
+        return 'Succession'
+      case 'flow':
+        this.bump()
+        this.eat('all')
+        this.flowDeclaration('FlowEnd')
+        this.body('default')
+        return 'Flow'
+      case 'multiplicity':
+        this.bump()
+        this.identification()
+        if (this.at(':>') || this.at('subsets')) this.relationship('Subsetting', false)
+        else this.multiplicity()
+        this.body('default')
+        return 'Multiplicity'
+    }
+    // No keyword: a feature (`x : T;`, `in x;`, `:>> y = 1;`, `#M f;`).
+    if (seen.size === 0 && metadata === 0 && !this.startsUsageDeclaration()) {
+      throw this.expected('a member: a package, a type, a feature, an import or a comment')
+    }
+    this.usage('default')
+    return 'Feature'
+  }
+
+  /** `subtype A :> B;`, `typing x : T;`, `disjoint A from B;`, `inverse a of b;`: the two sides and what stands between them. */
+  private standaloneRelationship(): string {
+    const metaclass = KERML_RELATIONSHIPS[this.bump().text]!
+    this.node('RelationshipSource', () => this.nameOrChain())
+    if (!this.atAny(KERML_RELATIONSHIP_OPERATORS)) throw this.expected("':>', ':', ':>>', '~', 'from' or 'of'")
+    if (this.bump().text === 'typed') this.expect('by')
+    this.node('RelationshipTarget', () => this.nameOrChain())
+    this.body('default')
+    return metaclass
+  }
+
+  /** A KerML connector: `c : T from a to b`, `a to b`, `all from a to b`, `n (a, b, c)`, or a declaration alone. */
+  private kermlConnector(): void {
+    this.eat('all')
+    if (this.eat('from')) {
+      this.connectorPart()
+      return
+    }
+    if (this.at('(')) {
+      this.connectorPart()
+      return
+    }
+    if ((this.atQualifiedName() || this.at('[')) && this.attempt(() => this.binaryEnds('to'))) return
+    this.usageDeclaration()
+    if (this.eat('from') || this.at('(')) this.connectorPart()
+    else this.valuePart()
+  }
+
+  /** `b of x = y`, `x = y`, `of x = y`; `s first a then b`, `a then b`, `first a then b`; or a declaration alone. */
+  private kermlBinary(first: string, between: string): void {
+    this.eat('all')
+    if (this.eat(first)) {
+      this.binaryEnds(between)
+      return
+    }
+    if ((this.atQualifiedName() || this.at('[')) && this.attempt(() => this.binaryEnds(between))) return
+    this.usageDeclaration()
+    if (this.eat(first)) this.binaryEnds(between)
+  }
+
+  private binaryEnds(between: string): boolean {
+    this.connectorEnd()
+    if (!this.at(between)) return false
+    this.bump()
+    this.connectorEnd()
+    return true
+  }
+
   private startsCrossFeature(): boolean {
     const token = this.peek()
-    if (token.kind === 'keyword' && !MODIFIERS.has(token.text)) return false
+    if (token.kind === 'keyword' && !(this.kerml ? KERML_MODIFIERS : MODIFIERS).has(token.text)) return false
     if (token.kind === 'symbol' && token.text === '#') return false
     // A declaration followed by a keyword: try it without keeping it.
     const checkpoint = this.save()
@@ -613,6 +858,7 @@ class Parser {
   private startsUsageDeclaration(): boolean {
     const token = this.peek()
     if (token.kind === 'name') return true
+    if (this.kerml && (token.text === '~' || KERML_DECLARATION_WORDS.has(token.text))) return token.kind !== 'string'
     if (token.kind === 'symbol') return [':', ':>', ':>>', '::>', '=>', '<', '[', '=', ':='].includes(token.text)
     return token.kind === 'keyword' && ['defined', 'subsets', 'redefines', 'references', 'crosses', 'ordered', 'nonunique', 'default'].includes(token.text)
   }
@@ -849,6 +1095,7 @@ class Parser {
 
   /** A name, the short name before it, and what it is defined by, subsets, redefines and its multiplicity. */
   private usageDeclaration(): void {
+    if (this.kerml) this.eat('all')
     this.identification()
     this.specializations()
   }
@@ -876,7 +1123,34 @@ class Parser {
       switch (token.text) {
         case ':':
         case 'defined':
+        case 'typed':
           this.relationship('Typing', true)
+          break
+        case '~':
+        case 'conjugates':
+          if (!this.kerml) return
+          this.relationship('Conjugation', false)
+          break
+        case 'disjoint':
+          this.relationship('Disjoining', true)
+          break
+        case 'unions':
+          this.relationship('Unioning', true)
+          break
+        case 'intersects':
+          this.relationship('Intersecting', true)
+          break
+        case 'differences':
+          this.relationship('Differencing', true)
+          break
+        case 'chains':
+          this.relationship('Chaining', false)
+          break
+        case 'inverse':
+          this.relationship('Inverting', false)
+          break
+        case 'featured':
+          this.relationship('Featuring', true)
           break
         case ':>':
         case 'subsets':
@@ -911,10 +1185,9 @@ class Parser {
   /** One kind of relationship with its targets: `: A, B`, `:> x`, `defined by T`. */
   private relationship(kind: string, list: boolean): void {
     this.open(kind)
-    if (this.at('defined')) {
-      this.bump()
-      this.expect('by')
-    } else this.bump()
+    const second = TWO_WORDS[this.peek().text]
+    this.bump()
+    if (second !== undefined) this.expect(second)
     this.relationshipTarget(kind)
     while (list && this.at(',')) {
       this.bump()
@@ -1007,7 +1280,7 @@ class Parser {
   private metadataUsage(): void {
     this.bump()
     const named =
-      (this.atName() && (this.at(':', 1) || this.typedBy(1))) || (this.at('<') && this.atName(1) && this.at('>', 2))
+      (this.atName() && (this.at(':', 1) || this.typedBy(1))) || (this.at('<') && this.atName(1) && this.at('>', 2)) || this.at(':') || this.typedBy(0)
     if (named) {
       this.identification()
       this.open('Typing')
@@ -1030,7 +1303,7 @@ class Parser {
 
   private typedBy(k: number): boolean {
     const token = this.peek(k)
-    return token.kind === 'name' && token.text === 'typed' && this.at('by', k + 1)
+    return (token.kind === 'name' || token.kind === 'keyword') && token.text === 'typed' && this.at('by', k + 1)
   }
 
   /** `about a, b`: what a comment or metadata is about. */
@@ -1045,6 +1318,7 @@ class Parser {
 
   /** In the body of metadata: `x = 1;`, `:>> x = 1;`, `ref x : T;` redefine the features of its definition. */
   private metadataBodyUsage(): void {
+    if (this.kerml) this.eat('feature')
     this.open('Redefinition')
     if (!this.eat(':>>')) this.eat('redefines')
     this.nameOrChain()
@@ -1315,7 +1589,7 @@ class Parser {
     if (this.at('else')) {
       this.open('Else')
       this.bump()
-      if (this.at('if')) this.node('IfActionUsage', () => this.ifOrTransition())
+      if (this.at('if')) this.node('IfActionUsage', () => this.ifOrTransition()).element = true
       else this.actionBodyParameter()
       this.close()
     }
@@ -1334,6 +1608,7 @@ class Parser {
     this.open('Effect')
     this.bump()
     const effect = this.open('Element')
+    effect.element = true
     effect.kind = this.effectUsage(false)
     this.close()
     this.close()
@@ -1704,6 +1979,6 @@ class Parser {
 }
 
 /** The concrete syntax tree of a SysML v2 text. Throws `SysmlSyntaxError` where it does not read. */
-export function parseSysmlTree(text: string): SysmlNode {
-  return new Parser(text).parse()
+export function parseSysmlTree(text: string, language: SysmlLanguage = 'sysml'): SysmlNode {
+  return new Parser(text, language).parse()
 }

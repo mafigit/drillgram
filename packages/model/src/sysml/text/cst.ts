@@ -45,6 +45,8 @@ export interface SysmlNode {
   offset: number
   /** Where its last token ends. */
   end: number
+  /** Set on the node of an element (`PartUsage`), not on the syntax inside one (`QualifiedName`, the `Subsetting` of `:> x`). */
+  element?: true
 }
 
 /** A stretch of the text, from `start` up to, not including, `end`. */

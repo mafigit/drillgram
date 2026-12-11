@@ -31,6 +31,21 @@ export const SYSML_KEYWORDS: ReadonlySet<string> = new Set([
   'view', 'viewpoint', 'when', 'while', 'xor',
 ])
 
+/** The reserved words of KerML 1.0's textual notation, for a KerML file; `new` too, which its grammar uses. */
+export const KERML_KEYWORDS: ReadonlySet<string> = new Set([
+  'about', 'abstract', 'alias', 'all', 'and', 'as', 'assoc', 'behavior', 'binding', 'bool', 'by', 'chains',
+  'class', 'classifier', 'comment', 'composite', 'conjugate', 'conjugates', 'conjugation', 'connector',
+  'const', 'crosses', 'datatype', 'default', 'dependency', 'derived', 'differences', 'disjoining', 'disjoint',
+  'doc', 'else', 'end', 'expr', 'false', 'feature', 'featured', 'featuring', 'filter', 'first', 'flow',
+  'for', 'from', 'function', 'hastype', 'if', 'implies', 'import', 'in', 'inout', 'interaction',
+  'intersects', 'inv', 'inverse', 'inverting', 'istype', 'language', 'library', 'locale', 'member', 'meta',
+  'metaclass', 'metadata', 'multiplicity', 'namespace', 'new', 'nonunique', 'not', 'null', 'of', 'or', 'ordered',
+  'out', 'package', 'portion', 'predicate', 'private', 'protected', 'public', 'redefines', 'redefinition',
+  'references', 'rep', 'return', 'specialization', 'specializes', 'standard', 'step', 'struct',
+  'subclassifier', 'subset', 'subsets', 'subtype', 'succession', 'then', 'to', 'true', 'type', 'typed',
+  'typing', 'unions', 'var', 'xor',
+])
+
 // The symbols, longest first for each first character.
 const SYMBOLS: Record<string, string[]> = {
   '~': ['~'], '}': ['}'], '|': ['|'], '{': ['{'], '^': ['^'], ']': [']'], '[': ['['],

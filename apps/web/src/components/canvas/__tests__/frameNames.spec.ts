@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import fc from 'fast-check'
 import { FRAME, GROUP_FRAME } from '@drillgram/model'
-import { boundaryNameAt, boundaryNameBox, farBoundaryFont, groupNameBox, namesInTheWay } from '../frameNames'
+import { boundaryNameAt, boundaryNameBox, clearOf, farBoundaryFont, farGroupFont, groupNameAt, groupNameBox, namesInTheWay } from '../frameNames'
+import type { Box } from '../geometry'
 
 /** Every letter 7 px wide, whatever the font. */
 const measure = (text: string) => text.length * 7
@@ -104,5 +106,120 @@ describe('namesInTheWay', () => {
     expect(namesInTheWay([name], [card])).toEqual([name])
     expect(namesInTheWay([name], [{ ...card, y: 30 }])).toEqual([])
     expect(namesInTheWay([name, { ...name, x: 50 }], [])).toEqual([name])
+  })
+})
+
+describe('farGroupFont', () => {
+  it('is a group\'s own 12 px near in, else 12 px of the screen in steps of 2, up to a card\'s name far out (34)', () => {
+    expect(farGroupFont(1)).toBe(12)
+    expect(farGroupFont(0.9)).toBe(12)
+    expect(farGroupFont(0.89)).toBe(14)
+    expect(farGroupFont(0.5)).toBe(24)
+    expect(farGroupFont(0.353)).toBe(34)
+    expect(farGroupFont(0.2)).toBe(34)
+    for (let zoom = 0.1; zoom <= 1.5; zoom += 0.01) {
+      const font = farGroupFont(zoom)
+      if (zoom < 0.9) expect(font * zoom).toBeGreaterThanOrEqual(Math.min(12, 34 * zoom) - 1e-9)
+      expect(font % 2).toBe(0)
+      expect(font).toBeLessThanOrEqual(34)
+    }
+  })
+})
+
+describe('groupNameAt', () => {
+  const wide = { x: 100, y: 200, width: 600, height: 300 }
+  const anywhere = () => true
+
+  it('is none at the name\'s own size: it is drawn as ever', () => {
+    expect(groupNameAt(wide, { name: 'prod-web' }, 12, anywhere, measure)).toBeUndefined()
+  })
+
+  it('grows the name about the frame\'s top left while it fits above the cards', () => {
+    const at = groupNameAt(wide, { name: 'prod-web' }, 16, anywhere, measure)!
+    expect(at.font).toBe(16)
+    expect(at.top).toBe(4)
+    expect(at.box.x).toBeLessThanOrEqual(wide.x + 7)
+    expect(at.box.width).toBeGreaterThanOrEqual((8 * 7 + 12) * (16 / 12))
+    expect(at.box.y + at.box.height).toBeLessThanOrEqual(wide.y + GROUP_FRAME.top)
+  })
+
+  it('grows up past the frame\'s line where it is higher than the room above the cards, never onto them', () => {
+    const at = groupNameAt(wide, { name: 'prod-web' }, 34, anywhere, measure)!
+    expect(at.font).toBe(34)
+    expect(at.top).toBeLessThan(0)
+    expect(at.box.y).toBeLessThan(wide.y)
+    expect(at.box.height).toBeGreaterThanOrEqual(34 * 1.25)
+    expect(at.box.y + at.box.height).toBeLessThanOrEqual(wide.y + GROUP_FRAME.top)
+  })
+
+  it('grows what the frame is with its name: as tall as both, as wide as the longer', () => {
+    const plain = groupNameAt(wide, { name: 'web' }, 24, anywhere, measure)!
+    const typed = groupNameAt(wide, { name: 'web', type: 'Deployment Node: Azure' }, 24, anywhere, measure)!
+    expect(typed.font).toBe(24)
+    expect(typed.box.height).toBeGreaterThan(plain.box.height)
+    expect(typed.box.width).toBeGreaterThanOrEqual((24 * 7 + 12) * 2)
+    expect(typed.box.y + typed.box.height).toBeLessThanOrEqual(wide.y + GROUP_FRAME.top)
+  })
+
+  it('counts a cloud\'s icon, grown with the name', () => {
+    const plain = groupNameAt(wide, { name: 'VPC' }, 24, anywhere, measure)!
+    const icon = groupNameAt(wide, { name: 'VPC', icon: true }, 24, anywhere, measure)!
+    expect(icon.box.width).toBeGreaterThanOrEqual(plain.box.width + 26 * 2)
+    expect(icon.box.height).toBeGreaterThan(plain.box.height)
+  })
+
+  it('takes the largest step that is clear, where something stands above the frame', () => {
+    // A card 12 px above the frame's line.
+    const card = { x: wide.x, y: wide.y - 12 - 60, width: 200, height: 60 }
+    const at = groupNameAt(wide, { name: 'prod-web' }, 34, (box) => clearOf(box, [card], []), measure)!
+    expect(at.font).toBeLessThan(34)
+    expect(at.font).toBeGreaterThan(12)
+    expect(clearOf(at.box, [card], [])).toBe(true)
+    expect(clearOf(groupNameAt(wide, { name: 'prod-web' }, at.font + 2, anywhere, measure)!.box, [card], [])).toBe(false)
+  })
+
+  it('takes a smaller step where the frame is too narrow for the name, and stays as it is where none fits', () => {
+    const narrow = { ...wide, width: 160 }
+    const at = groupNameAt(narrow, { name: 'prod-web' }, 34, anywhere, measure)!
+    expect(at.font).toBeLessThan(34)
+    expect(at.box.x + at.box.width).toBeLessThanOrEqual(narrow.x + narrow.width - 22)
+    expect(groupNameAt({ ...wide, width: 80 }, { name: 'prod-web' }, 34, anywhere, measure)).toBeUndefined()
+  })
+
+  it('whatever it draws is clear of what is in its way, inside the frame\'s width and above its cards', () => {
+    const boxArb = fc.record({ x: fc.integer({ min: 0, max: 800 }), y: fc.integer({ min: 0, max: 400 }), width: fc.integer({ min: 1, max: 300 }), height: fc.integer({ min: 0, max: 200 }) })
+    fc.assert(
+      fc.property(
+        fc.record({ x: fc.integer({ min: 0, max: 400 }), y: fc.integer({ min: 100, max: 300 }), width: fc.integer({ min: 40, max: 700 }), height: fc.integer({ min: 60, max: 400 }) }),
+        fc.string({ minLength: 1, maxLength: 30 }),
+        fc.boolean(),
+        fc.option(fc.string({ minLength: 1, maxLength: 40 }), { nil: undefined }),
+        fc.integer({ min: 7, max: 17 }).map((half) => half * 2),
+        fc.array(boxArb, { maxLength: 6 }),
+        fc.array(fc.array(fc.record({ x: fc.integer({ min: 0, max: 1000 }), y: fc.integer({ min: 0, max: 600 }) }), { minLength: 2, maxLength: 4 }), { maxLength: 3 }),
+        (frame, name, icon, type, font, boxes, routes) => {
+          const at = groupNameAt(frame, { name, type, icon }, font, (box) => clearOf(box, boxes, routes), measure)
+          if (!at) return
+          expect(at.font).toBeLessThanOrEqual(font)
+          expect(at.font).toBeGreaterThan(12)
+          expect(clearOf(at.box, boxes, routes)).toBe(true)
+          expect(at.box.x + at.box.width).toBeLessThanOrEqual(frame.x + frame.width - 22)
+          expect(at.box.y + at.box.height).toBeLessThanOrEqual(frame.y + GROUP_FRAME.top)
+        },
+      ),
+    )
+  })
+})
+
+describe('clearOf', () => {
+  const box: Box = { x: 0, y: 0, width: 100, height: 40 }
+
+  it('is false where a box lies on it, or a line runs through it, and true beside them', () => {
+    expect(clearOf(box, [{ x: 100, y: 0, width: 50, height: 40 }], [])).toBe(true)
+    expect(clearOf(box, [{ x: 90, y: 0, width: 50, height: 40 }], [])).toBe(false)
+    expect(clearOf(box, [], [[{ x: 50, y: -20 }, { x: 50, y: 80 }]])).toBe(false)
+    expect(clearOf(box, [], [[{ x: 120, y: -20 }, { x: 120, y: 80 }, { x: 200, y: 80 }]])).toBe(true)
+    // A frame's line, a box without a height, across it.
+    expect(clearOf(box, [{ x: -50, y: 20, width: 300, height: 0 }], [])).toBe(false)
   })
 })

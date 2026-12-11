@@ -4739,3 +4739,26 @@ inside the box it is a part of ("Web App" under "Online Shop"), its tags; the re
 the names of their ends; each diagram with the boxes it shows; each tag group with what is
 tagged. No positions or sizes. The viewer gives the same text. An agent gets it from
 `export_diagram` as `markdown` (J7).
+
+## J136 A frame's name far out
+
+Test: `apps/web/e2e/j136-frame-names-far-out.spec.ts`
+
+1. Open the app, add the software systems "Online Shop" and "Warehouse", move "Warehouse" well
+   away (to the right; on a tablet, down) and connect them ("Sends orders to").
+2. Group "Online Shop" as "web", what it is "VM"; group "Warehouse" as
+   "vpc" in the style "VPC".
+3. Zoom out one step at a time, below 0.4. Press the name "web".
+4. Zoom in again, to 1 or more.
+
+Expected: zoomed out, a frame's name grows with the zoom, as a card's name does (J9): 12 px of
+the screen at the least, in steps of 2 px of the diagram, up to 34 (a card's name at its largest,
+so down to about 0.35; further out it stays at 34). What the frame is ("[VM]")
+grows with it, under it, and so does a cloud's icon. It grows about the frame's top left
+while the room above the frame's cards holds it, then up past the frame's line, which runs
+behind it; never onto a card of the frame. Grown, it lies on nothing: no card, no other frame's
+name or line, no line or line's label (labels drawn larger keep off it, `canvas/farLabels.ts`),
+and it stays inside the frame's width, clear of the ×. Where the next step up would lie on
+something, it stops at the step before (`canvas/frameNames.ts` `groupNameAt`); where no step
+fits, it stays at its own size. Grown, it is pressed as ever: a press selects the frame's cards.
+Near in again, it is as it was.

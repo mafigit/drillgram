@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { XIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { browserOnly } from '../lib/api'
+import { focusShown } from '../lib/focus'
 import { agentSharingAvailable } from '../lib/agentSharing'
 import { roomBelow } from '../spotlight/place'
 import { useSpotlight } from '../composables/useSpotlight'
@@ -157,9 +158,16 @@ const modal = computed(() => step.value !== undefined && !step.value.target)
 const app = () => document.getElementById('app')
 watch(modal, (now) => app()?.toggleAttribute('inert', now), { immediate: true })
 // The card is hidden until it was measured, and a hidden button takes no focus: it is given
-// once the card shows, and again for the goodbye.
+// once the card shows, and again for the goodbye (focusShown: WebKit may refuse it at first).
 const shownModal = computed(() => (modal.value && cardSize.value.width > 0 ? step.value?.id : undefined))
-watch(shownModal, (shown) => shown && (primary.value?.$el as HTMLElement | undefined)?.focus(), { flush: 'post' })
+watch(
+  shownModal,
+  (shown) => {
+    const button = primary.value?.$el as HTMLElement | undefined
+    if (shown && button) focusShown(button, () => shownModal.value === shown)
+  },
+  { flush: 'post' },
+)
 onBeforeUnmount(() => app()?.removeAttribute('inert'))
 
 function keepFocus(event: KeyboardEvent) {

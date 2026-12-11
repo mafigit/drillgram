@@ -14,3 +14,18 @@ export const vFocus: Directive<HTMLElement, boolean | undefined, 'select'> = {
     if (modifiers.select && (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement)) element.select()
   },
 }
+
+/**
+ * Gives an element the focus that has just been shown (it was `visibility: hidden`, as the
+ * tour's card until it was measured). WebKit may still take it for hidden at that moment and
+ * not give it the focus, without a word (J63 on CI, 18 of 152 welcome cards in a probe under
+ * load): then it gets it a frame later, once the page was drawn with it shown, if `wanted` still
+ * says so.
+ */
+export function focusShown(element: HTMLElement, wanted: () => boolean): void {
+  element.focus()
+  if (document.activeElement === element) return
+  requestAnimationFrame(() => {
+    if (wanted() && element.isConnected) element.focus()
+  })
+}

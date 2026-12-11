@@ -88,8 +88,28 @@ describe('name resolution', () => {
     const [redefinition] = element(document, 'Car').members
     expect(target(document, redefinition!, 'redefinition')).toBe('Vehicle::mass')
     expect(target(document, element(document, 'Car::v8'), 'subsetting')).toBe('Vehicle::engine')
-    expect(target(document, element(document, 'Car::engineMass'), 'expression')).toBe('Vehicle::engine')
+    expect(target(document, element(document, 'Car::engineMass'), 'expression')).toBe('Engine::mass')
     expect(target(document, element(document, 'car::m'), 'subsetting')).toBe('Engine::mass')
+  })
+
+  it('resolves every step of a feature chain in an expression, as far as the file knows the types', () => {
+    const document = read(
+      [
+        'part def Engine { attribute mass : Real; }',
+        'part def Car {',
+        '  part engine : Engine;',
+        '  attribute m = engine.mass * 2;',
+        '  attribute n = engine.mass.value + f(engine).x;',
+        '}',
+      ].join('\n'),
+    )
+    const [chain] = element(document, 'Car::m').references
+    expect(chain).toMatchObject({ role: 'expression', text: 'engine.mass', path: [['engine'], ['mass']] })
+    expect(document.resolve(chain!)?.qualifiedName).toBe('Engine::mass')
+    const [deeper, invoked, argument] = element(document, 'Car::n').references
+    expect([deeper!.text, invoked!.text, argument!.text]).toEqual(['engine.mass.value', 'f', 'engine'])
+    expect(document.resolveSteps(deeper!).map((step) => step?.qualifiedName)).toEqual(['Car::engine', 'Engine::mass', undefined])
+    expect(document.resolve(deeper!)).toBeUndefined()
   })
 
   it('finds a member by the name of what it redefines', () => {

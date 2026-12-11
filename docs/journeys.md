@@ -4717,3 +4717,20 @@ screen reader hears "Selected by Ben: Web Shop". The mark moves with their selec
 they select nothing or leave, and is only on the diagram they have open. Nobody sees their own
 selection marked twice. A viewer's selection is shown too: selecting changes nothing. A selection
 is no change of the workspace: no entry in the log, nothing to undo, no tool of an agent.
+
+## J135 The workspace as Markdown for an LLM
+
+Test: `apps/web/e2e/j135-llm-export.spec.ts`
+
+1. Open the app, add a person "Customer" and a software system "Online Shop" described "Sells
+   books online", connect "Customer" to "Online Shop" with "Places orders in"; tag "Online Shop"
+   with "Team A" of the group "Ownership"; open "Online Shop" and add the container "Web App".
+2. Export it for an LLM (File menu, "Export", then "LLM").
+3. Export it for the viewer, open it there and export it for an LLM again.
+
+Expected: the file is Markdown named after the workspace (`my-workspace.md`), with the whole
+workspace whatever diagram is open: each box once with its kind, id and description, a part
+inside the box it is a part of ("Web App" under "Online Shop"), its tags; the relationships by
+the names of their ends; each diagram with the boxes it shows; each tag group with what is
+tagged. No positions or sizes. The viewer gives the same text. An agent gets it from
+`export_diagram` as `markdown` (J7).

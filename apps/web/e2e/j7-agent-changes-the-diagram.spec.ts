@@ -1313,6 +1313,10 @@ test('J7 An agent tags boxes and leaves a card off a view', async ({ editor, con
     const workspace = await call('read_workspace')
     const [ownership] = workspace.tag_groups as { id: string; name: string; tags: { id: string; name: string }[] }[]
     expect(ownership).toMatchObject({ name: 'Ownership', tags: [{ name: 'Team A' }, { name: 'Platform' }] })
+    // The whole workspace as Markdown for a language model (J135), its tags with it.
+    expect(await call('export_diagram', { format: 'markdown' })).toMatchObject({
+      file_name: 'my-workspace.md', format: 'markdown', text: expect.stringContaining('- **Ownership**\n  - Team A: Online Shop\n  - Platform: Logging'),
+    })
     const [teamA, platform] = ownership!.tags
     expect(workspace.boxes).toContainEqual(expect.objectContaining({ id: shop.id, tags: [teamA!.id] }))
     await call('rename_tag', { tag_id: teamA!.id, name: 'Storefront' })

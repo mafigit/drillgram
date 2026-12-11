@@ -1,10 +1,10 @@
-import { describe, expect, it, afterEach } from 'vitest'
+import { describe, expect, it, afterEach, vi } from 'vitest'
 import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineComponent, h, withDirectives } from 'vue'
 import { mount, type VueWrapper } from '@vue/test-utils'
-import { vFocus } from '../focus'
+import { focusShown, vFocus } from '../focus'
 
 const mounted: VueWrapper[] = []
 afterEach(() => mounted.splice(0).forEach((wrapper) => wrapper.unmount()))
@@ -37,6 +37,47 @@ describe('v-focus', () => {
 
     form(false)
     expect(document.activeElement).toBe(document.body)
+  })
+})
+
+describe('focusShown', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  /** A button in the page whose first focus does not take, as WebKit's right after it was shown. */
+  function justShown() {
+    const button = document.body.appendChild(document.createElement('button'))
+    const focus = button.focus.bind(button)
+    let asked = 0
+    button.focus = () => void (asked++ > 0 && focus())
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback))
+    const nextFrame = () => frames.splice(0).forEach((callback) => callback(0))
+    return { button, nextFrame, asked: () => asked }
+  }
+
+  it('gives the focus at once when it takes', () => {
+    const button = document.body.appendChild(document.createElement('button'))
+    focusShown(button, () => true)
+    expect(document.activeElement).toBe(button)
+    button.remove()
+  })
+
+  it('gives it again a frame later when WebKit still takes the element for hidden (J63 on CI)', () => {
+    const { button, nextFrame } = justShown()
+    focusShown(button, () => true)
+    expect(document.activeElement).not.toBe(button)
+    nextFrame()
+    expect(document.activeElement).toBe(button)
+    button.remove()
+  })
+
+  it('leaves the focus where it is when the element is no longer wanted by then', () => {
+    const { button, nextFrame, asked } = justShown()
+    focusShown(button, () => false)
+    nextFrame()
+    expect(asked()).toBe(1)
+    expect(document.activeElement).not.toBe(button)
+    button.remove()
   })
 })
 

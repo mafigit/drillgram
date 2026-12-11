@@ -478,17 +478,14 @@
   }
 }
 
-/* Zoomed far out (CanvasControls.vue): a card says its name alone, larger, on a card that has one,
-   and the selected card too (its bar says the rest, DiagramEditor.vue); a sticky note keeps its
-   words, they are all it has. A long word is never cut mid-letter. The kind stays: its chip on the card's corner, as large as the name, and the top edge in its
+/* Zoomed far out (CanvasControls.vue): a card says its name, larger, and its description only
+   where that fits the card whole at 10 px of the screen or more (ObjectNode.vue `textFits`), the
+   selected card too (its bar says the rest, DiagramEditor.vue); a sticky note keeps its words,
+   they are all it has. A long word is never cut mid-letter. The kind stays: its chip on the card's corner, as large as the name, and the top edge in its
    colour (an external system's grey). */
 .is-far .vue-flow__node .object-card:not(.is-note) {
-  /* The name is all it says: it takes the width, a long word on one line where it can. */
+  /* The name takes the width, a long word on one line where it can. */
   padding-inline: 4px;
-
-  .card-text {
-    display: none;
-  }
 
   .card-type {
     display: none;
@@ -1151,6 +1148,16 @@
 /* The label of a connector that runs to the frame: on the canvas's own colour, as the others. */
 .boundary-label {
   background: var(--canvas);
+}
+
+/* Far out, a description without the room to show whole waits (ObjectNode.vue `textFits`): out
+   of the card's flow and unseen, but laid out at the card's width, where what it needs is measured. */
+.card-text.is-unfit {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 /* The text of a card: Markdown, small (canvas/ObjectNode.vue; measured by canvas/cardRoom.ts

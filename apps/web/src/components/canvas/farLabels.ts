@@ -9,7 +9,7 @@ import { exactLabelSize } from './labelSize'
 // A label without such room waits for a pointer (main.css `.is-far-labels`). Pointed at, chosen
 // or on a selected card's line, a label says its technology too, at LIT_LABEL px (#69, #79).
 
-/** The least a label drawn larger is on the screen, in px: what a card's description waits for (CanvasControls.vue). */
+/** The least a label drawn larger is on the screen, in px; far out a card's description is drawn so too (ObjectNode.vue). */
 export const LEGIBLE_LABEL = 10
 /**
  * The most a card's name takes zoomed far out, px of the diagram (CanvasControls.vue `farName`):

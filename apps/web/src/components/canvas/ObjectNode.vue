@@ -285,7 +285,8 @@ function measureInsideRoom() {
   let height = at.clientHeight
   for (const child of at.children) {
     const part = child as HTMLElement
-    if (part === insideList.value || part.offsetHeight === 0) continue
+    // The description gets what the list leaves: it is measured against the list, not the list against it.
+    if (part === insideList.value || part === textBox.value || part.offsetHeight === 0) continue
     height -= part.offsetHeight + gap
   }
   const below = (card.value?.clientHeight ?? 0) - at.offsetTop - at.offsetHeight
@@ -452,6 +453,56 @@ watch(
   { flush: 'post' },
 )
 onBeforeUnmount(() => footWatch?.disconnect())
+
+// Zoomed far out (below 0.9) a card's description, 11 px of the diagram, would be under 10 px of
+// the screen. It is drawn as the Inside list is (insideList.ts `farInsideFont`): at 10 px of the
+// screen or more, in steps, never larger than the name; and shown where it fits whole under the
+// name and what else the card shows (the Inside list first), clear of the badge of a box with
+// parts. Where it does not, it waits, never cut short: the bar over the selected card says it
+// (J98). Waiting it is still laid out at the card's width, out of its flow and unseen (main.css
+// `.card-text.is-unfit`), so that what it needs is measured as the zoom and the card change.
+const textBox = useTemplateRef<HTMLElement>('textBox')
+const textFont = computed(() => (far.value && !isNote.value ? farInsideFont(transform.value[2]) : undefined))
+const textFits = ref(true)
+function measureTextFit() {
+  const text = textBox.value
+  const at = body.value
+  let fits = true
+  if (far.value && !isNote.value && text && at) {
+    if (textFont.value === undefined) fits = false
+    else {
+      const gap = parseFloat(getComputedStyle(at).rowGap) || 0
+      let room = at.clientHeight
+      for (const child of at.children) {
+        const part = child as HTMLElement
+        if (part === text || part.offsetHeight === 0) continue
+        room -= part.offsetHeight + gap
+      }
+      if (hasBadge.value) {
+        const below = (card.value?.clientHeight ?? 0) - at.offsetTop - at.offsetHeight
+        room -= Math.max(0, Math.min(24 / transform.value[2], 80) / 2 + 2 - below)
+      }
+      fits = text.scrollHeight <= room + 0.5
+    }
+  }
+  if (textFits.value !== fits) textFits.value = fits
+}
+let textWatch: ResizeObserver | undefined
+watch(
+  [far, body, textBox],
+  ([isFar, at, text]) => {
+    textWatch?.disconnect()
+    textWatch = undefined
+    if (!isFar || !at || !text || typeof ResizeObserver === 'undefined') return measureTextFit()
+    // The room changes with the card and what else stands in it; the need with the text's own size.
+    textWatch = new ResizeObserver(measureTextFit)
+    for (const part of [at, ...at.children]) textWatch.observe(part)
+  },
+  { flush: 'post' },
+)
+// A new size of its letters, a new text or the app's font: measured once the card shows them.
+watch([textFont, text, constraint, fontsLoaded, hasBadge], () => measureTextFit(), { flush: 'post' })
+onBeforeUnmount(() => textWatch?.disconnect())
 
 function onDoubleClick(event: MouseEvent) {
   if (newName.value !== undefined || newText.value !== undefined) return
@@ -665,7 +716,7 @@ function commitText() {
       <span v-else data-testid="icon-placeholder" class="card-icon-placeholder block size-full" title="No icon yet: press Icons to give it one" />
     </div>
 
-    <div ref="body" class="card-body flex min-h-0 w-full flex-1 flex-col items-center gap-1" :class="newText !== undefined ? 'justify-start pt-3' : isIconNode ? 'justify-start' : 'justify-center'">
+    <div ref="body" class="card-body relative flex min-h-0 w-full flex-1 flex-col items-center gap-1" :class="newText !== undefined ? 'justify-start pt-3' : isIconNode ? 'justify-start' : 'justify-center'">
       <p v-if="keywords" data-testid="uml-keywords" class="card-uml-keywords">{{ keywords }}</p>
       <!-- The name, with the icons left of it; as much room is kept free on its right. -->
       <div v-if="!isNote" class="card-name-row relative w-full shrink-0" :style="isCode ? undefined : { paddingInline: iconsRoom }">
@@ -769,15 +820,19 @@ function commitText() {
       </div>
       <p
         v-else-if="constraint !== undefined"
+        ref="textBox"
         data-testid="constraint-text"
         class="card-text text-foreground min-h-0 w-full shrink font-mono text-[11px] leading-snug break-words whitespace-pre-wrap"
-        :class="selected ? 'nowheel overflow-y-auto' : 'overflow-hidden'"
+        :class="[selected ? 'nowheel overflow-y-auto' : 'overflow-hidden', { 'is-unfit': !textFits }]"
+        :style="textFont ? { fontSize: `${textFont}px` } : undefined"
       >{{ constraint }}</p>
       <!-- eslint-disable-next-line vue/no-v-html -- made safe by renderMarkdown -->
       <div
         v-else-if="text"
+        ref="textBox"
         class="card-text text-muted-foreground min-h-0 w-full shrink text-[11px] leading-snug"
-        :class="[selected ? 'nowheel overflow-y-auto' : 'overflow-hidden', { 'is-code': data.kind === 'code' }]"
+        :class="[selected ? 'nowheel overflow-y-auto' : 'overflow-hidden', { 'is-code': data.kind === 'code', 'is-unfit': !textFits }]"
+        :style="textFont ? { fontSize: `${textFont}px` } : undefined"
         v-html="text"
       />
     </div>

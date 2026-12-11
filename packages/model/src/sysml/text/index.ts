@@ -1,4 +1,6 @@
 // `@drillgram/model/sysml-text`: SysML v2's textual notation, read into a lossless tree (SysML 2/10).
+// Apart from the model's index, so the page opens a workspace without the parser; the import reads
+// a file off the main thread.
 
 export { lexSysml, SYSML_KEYWORDS } from './lexer'
 export { SysmlSyntaxError, sysmlProblemText, lineColumn } from './errors'
@@ -15,3 +17,16 @@ export {
   sysmlTokens,
 } from './cst'
 export type { SysmlChild, SysmlNode, SysmlSpan, SysmlToken, SysmlTokenKind } from './cst'
+export { parseSysmlTree } from './parser'
+export { isElementNode, parseSysml, SysmlTextDocument, tryParseSysml } from './document'
+export type {
+  SysmlTextAnnotation,
+  SysmlTextCategory,
+  SysmlTextElement,
+  SysmlTextImport,
+  SysmlTextModifiers,
+  SysmlTextMultiplicity,
+  SysmlTextReference,
+  SysmlTextReferenceRole,
+  SysmlTextValue,
+} from './document'

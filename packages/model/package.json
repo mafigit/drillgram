@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./ocl": "./src/oclEntry.ts",
+    "./sysml-text": "./src/sysml/text/index.ts",
     "./xmi-read": "./src/xmiReadEntry.ts",
     "./tutorial-integrity": "./src/tutorial/integrity.ts"
   },

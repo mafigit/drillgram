@@ -1,0 +1,691 @@
+import { commentBody, isSysmlToken, isTrivia, nameValue, printSysml, stringValue, sysmlSpan } from './cst'
+import { lineColumn, SysmlSyntaxError } from './errors'
+import { parseSysmlTree } from './parser'
+import type { SysmlChild, SysmlNode, SysmlSpan, SysmlToken } from './cst'
+
+// The typed API over the tree of a SysML v2 text (SysML 2/10), for the slices after it: the
+// import walks elements, their relationships and their spans; the writer (SysML 3/10) replaces
+// the text of one element, one name or one reference and leaves the rest of the text as it was.
+//
+// - An element is a node of the tree whose kind is a metaclass of SysML (`PartUsage`), or of the
+//   syntax where SysML has no element of its own (`Import`, `Alias`, `ElementFilter`, `InitialNode`).
+// - Its references are the names it is written with, each with its role (`typing`,
+//   `redefinition` …), its text as written and its span. Names resolve within the file: owned
+//   members, inherited ones (through specialization, typing, subsetting, redefinition), aliases
+//   and imports, outward through the namespaces around it. A name that resolves to nothing, a
+//   name of the standard library say, stays a reference as written: `resolve` gives undefined.
+// - What a body holds beyond its members (a calculation's result, an expression's text) is kept
+//   in the tree; `node` gives it.
+
+export type SysmlTextCategory = 'package' | 'definition' | 'usage' | 'annotation' | 'relationship' | 'membership'
+
+export type SysmlTextReferenceRole =
+  /** `part def Car :> Vehicle`: what a definition specializes. */
+  | 'specialization'
+  /** `part engine : Engine`, `defined by`. */
+  | 'typing'
+  /** `:>`, `subsets`. */
+  | 'subsetting'
+  /** `:>>`, `redefines`; also the features a metadata body sets (`x = 1;`). */
+  | 'redefinition'
+  /** `::>`, `references`, and what `perform x`, `exhibit s`, `variant v`, `satisfy r` start with. */
+  | 'referenceSubsetting'
+  /** `=>`, `crosses`. */
+  | 'crossSubsetting'
+  /** What a connection, an interface, an allocation, a binding, a succession, a flow or a message connects. */
+  | 'end'
+  /** Where a transition starts. */
+  | 'source'
+  /** Where a transition goes. */
+  | 'target'
+  /** What a flow carries, a message or an accept takes. */
+  | 'payload'
+  /** `#Safety`: prefix metadata. */
+  | 'metadata'
+  /** `comment about x`, `metadata M about x`. */
+  | 'about'
+  | 'client'
+  | 'supplier'
+  /** What an import or an expose brings in. */
+  | 'import'
+  /** What an alias stands for. */
+  | 'alias'
+  /** `satisfy r by x`: the x. */
+  | 'satisfactionSubject'
+  /** A name in the declaration of an end's cross feature (`end [1] part …`). */
+  | 'crossFeature'
+  /** A name in an expression: a value, a guard, a trigger, a filter, a loop. */
+  | 'expression'
+
+export interface SysmlTextReference {
+  role: SysmlTextReferenceRole
+  /** As written, notes inside it included: `Vehicle`, `Base::Real`, `vehicle.engine`. */
+  text: string
+  /** The names of each step of a feature chain, unquoted: `vehicle.engine::mass` is `[['vehicle'], ['engine', 'mass']]`. */
+  path: string[][]
+  /** `$::A`: from the root. */
+  global: boolean
+  /** `: ~Port`: typed by the conjugate. */
+  conjugated: boolean
+  span: SysmlSpan
+  /** The `QualifiedName` or `FeatureChain` node. */
+  node: SysmlNode
+  /** The element written with it. */
+  owner: SysmlTextElement
+}
+
+export interface SysmlTextModifiers {
+  isAbstract: boolean
+  isVariation: boolean
+  isIndividual: boolean
+  isDerived: boolean
+  isConstant: boolean
+  /** `ref`. */
+  isReference: boolean
+  isEnd: boolean
+  isOrdered: boolean
+  isNonunique: boolean
+  /** `parallel` states. */
+  isParallel: boolean
+  /** `assert not`. */
+  isNegated: boolean
+  /** `standard library package`. */
+  isStandard: boolean
+  /** `import all`. */
+  isAll: boolean
+  direction?: 'in' | 'out' | 'inout'
+  portion?: 'snapshot' | 'timeslice'
+}
+
+export interface SysmlTextMultiplicity {
+  /** As written, brackets included: `[0..*]`. */
+  text: string
+  /** The lower bound as written; absent for `[n]`. */
+  lower?: string
+  /** The upper bound as written: `*`, `1`, `n`. */
+  upper: string
+  span: SysmlSpan
+}
+
+export interface SysmlTextValue {
+  /** `=` (bound), `:=` (initial), `default`, `default =`, `default :=`. */
+  operator: string
+  /** The expression as written. */
+  text: string
+  expression: SysmlNode
+  span: SysmlSpan
+}
+
+export interface SysmlTextAnnotation {
+  /** A comment's or a documentation's text, without the delimiters and the stars that start its lines. */
+  body: string
+  locale?: string
+  /** Of a textual representation. */
+  language?: string
+}
+
+export interface SysmlTextImport {
+  /** `A::*`: the members of A, not A. */
+  namespace: boolean
+  /** `::**`: and their members, all the way down. */
+  recursive: boolean
+  /** `[ … ]` after it: the conditions of a filter. */
+  filters: SysmlNode[]
+}
+
+export interface SysmlTextElement {
+  readonly node: SysmlNode
+  /** `PartUsage`, `Package`, `Import` … */
+  readonly metaclass: string
+  readonly category: SysmlTextCategory
+  /** Undefined at the top of the file. */
+  readonly owner: SysmlTextElement | undefined
+  /** In the order of the text. */
+  readonly members: SysmlTextElement[]
+  /** Unquoted. */
+  readonly name?: string
+  readonly shortName?: string
+  /** The name it is found by: its own, or, for `:>> mass` without a name, the name of what it redefines. */
+  readonly effectiveName?: string
+  /** The span of the name's token, for a rename. */
+  readonly nameSpan?: SysmlSpan
+  /** The names from the top of the file down to it, joined by `::`; absent when it or one around it has no name. */
+  readonly qualifiedName?: string
+  /** From its first token to its last: visibility and membership keyword included, trivia around it not. */
+  readonly span: SysmlSpan
+  /** Its text as written. */
+  readonly text: string
+  readonly visibility?: 'public' | 'private' | 'protected'
+  /** The keyword of its membership: `variant`, `return`, `subject`, `actor`, `stakeholder`, `objective`, `require`, `assume`, `frame`, `verify`, `render`, `entry`, `do`, `exit`. */
+  readonly membership?: string
+  /** `then action a;`: it follows the member before it. */
+  readonly afterThen: boolean
+  readonly modifiers: SysmlTextModifiers
+  /** Every name it is written with, outside its body, in order. */
+  readonly references: SysmlTextReference[]
+  readonly multiplicity?: SysmlTextMultiplicity
+  readonly value?: SysmlTextValue
+  /** Of a comment, a documentation, a textual representation. */
+  readonly annotation?: SysmlTextAnnotation
+  /** Of an import or an expose. */
+  readonly import?: SysmlTextImport
+  /** The texts of its `doc` comments. */
+  readonly documentation: string[]
+  /** Its body, `;` or `{ … }`, when it has one. */
+  readonly body?: SysmlNode
+}
+
+const DIRECTIONS = new Set(['in', 'out', 'inout'])
+const VISIBILITIES = new Set(['public', 'private', 'protected'])
+const MEMBERSHIPS = new Set(['variant', 'return', 'subject', 'actor', 'stakeholder', 'objective', 'require', 'assume', 'frame', 'verify', 'render', 'entry', 'do', 'exit'])
+const PREFIX_WORDS = new Set([
+  ...VISIBILITIES, ...MEMBERSHIPS, 'then', 'abstract', 'variation', 'individual', 'derived', 'constant', 'ref', 'end', 'snapshot', 'timeslice', 'in', 'out', 'inout', 'standard', 'library',
+])
+const MEMBERSHIP_KINDS = new Set(['Import', 'Alias', 'Expose', 'ElementFilter', 'InitialNode'])
+const ANNOTATION_KINDS = new Set(['Comment', 'Documentation', 'TextualRepresentation', 'MetadataUsage'])
+
+/** The node kinds the parser gives elements: anything else in the tree is syntax inside an element. */
+export function isElementNode(node: SysmlNode): boolean {
+  const kind = node.kind
+  return (
+    kind.endsWith('Usage') ||
+    kind.endsWith('Definition') ||
+    kind.endsWith('Node') ||
+    kind === 'Package' ||
+    kind === 'LibraryPackage' ||
+    kind === 'Dependency' ||
+    kind === 'Comment' ||
+    kind === 'Documentation' ||
+    kind === 'TextualRepresentation' ||
+    kind === 'Usage' ||
+    kind === 'Definition' ||
+    MEMBERSHIP_KINDS.has(kind)
+  )
+}
+
+function categoryOf(kind: string): SysmlTextCategory {
+  if (kind === 'Package' || kind === 'LibraryPackage') return 'package'
+  if (ANNOTATION_KINDS.has(kind)) return 'annotation'
+  if (kind === 'Dependency') return 'relationship'
+  if (MEMBERSHIP_KINDS.has(kind)) return 'membership'
+  if (kind.endsWith('Definition')) return 'definition'
+  return 'usage'
+}
+
+// The role of the names inside a node of these kinds; the outermost such node decides.
+const ROLES: Record<string, SysmlTextReferenceRole> = {
+  Specialization: 'specialization',
+  Typing: 'typing',
+  Subsetting: 'subsetting',
+  Redefinition: 'redefinition',
+  ReferenceSubsetting: 'referenceSubsetting',
+  CrossSubsetting: 'crossSubsetting',
+  ConnectorEnd: 'end',
+  FlowEnd: 'end',
+  MessageEvent: 'end',
+  Source: 'source',
+  Payload: 'payload',
+  PrefixMetadata: 'metadata',
+  About: 'about',
+  DependencyClients: 'client',
+  DependencySuppliers: 'supplier',
+  ImportTarget: 'import',
+  AliasTarget: 'alias',
+  SatisfactionSubject: 'satisfactionSubject',
+  CrossFeature: 'crossFeature',
+}
+
+const firstToken = (node: SysmlNode, kind: SysmlToken['kind']): SysmlToken | undefined => {
+  for (const child of node.children) if (isSysmlToken(child) && child.kind === kind) return child
+  return undefined
+}
+
+/** The names of a `QualifiedName` node, unquoted, and whether it starts at the root. */
+function qualifiedNamePath(node: SysmlNode): { names: string[]; global: boolean } {
+  const names: string[] = []
+  let global = false
+  for (const child of node.children) {
+    if (!isSysmlToken(child)) continue
+    if (child.kind === 'name') names.push(nameValue(child))
+    else if (child.text === '$') global = true
+  }
+  return { names, global }
+}
+
+class Element implements SysmlTextElement {
+  readonly metaclass: string
+  readonly category: SysmlTextCategory
+  readonly members: Element[] = []
+  name?: string
+  shortName?: string
+  nameSpan?: SysmlSpan
+  qualifiedName?: string
+  readonly span: SysmlSpan
+  visibility?: 'public' | 'private' | 'protected'
+  membership?: string
+  afterThen = false
+  readonly modifiers: SysmlTextModifiers = {
+    isAbstract: false, isVariation: false, isIndividual: false, isDerived: false, isConstant: false, isReference: false, isEnd: false,
+    isOrdered: false, isNonunique: false, isParallel: false, isNegated: false, isStandard: false, isAll: false,
+  }
+  readonly references: SysmlTextReference[] = []
+  multiplicity?: SysmlTextMultiplicity
+  value?: SysmlTextValue
+  annotation?: SysmlTextAnnotation
+  import?: SysmlTextImport
+  body?: SysmlNode
+  /** Into the document's list of all elements. */
+  readonly index: number
+
+  constructor(
+    readonly node: SysmlNode,
+    readonly owner: Element | undefined,
+    private readonly source: string,
+    index: number,
+  ) {
+    this.index = index
+    this.metaclass = node.kind
+    this.category = categoryOf(node.kind)
+    this.span = sysmlSpan(node)
+    this.readHeader()
+  }
+
+  get text(): string {
+    return this.source.slice(this.span.start, this.span.end)
+  }
+
+  get documentation(): string[] {
+    return this.members.filter((member) => member.metaclass === 'Documentation').map((member) => member.annotation!.body)
+  }
+
+  /** The name it is found by: its own, or for `:>> mass` the name of what it redefines. */
+  get effectiveName(): string | undefined {
+    if (this.name !== undefined) return this.name
+    if (this.category !== 'usage') return undefined
+    const redefined = this.references.find((reference) => reference.role === 'redefinition')
+    const last = redefined?.path[redefined.path.length - 1]
+    return last?.[last.length - 1]
+  }
+
+  private readHeader(): void {
+    const node = this.node
+    const modifiers = this.modifiers
+    let prefix = true
+    for (const child of node.children) {
+      if (isSysmlToken(child)) {
+        if (isTrivia(child)) continue
+        const text = child.text
+        if (prefix && child.kind === 'keyword' && PREFIX_WORDS.has(text)) {
+          if (VISIBILITIES.has(text)) this.visibility = text as 'public'
+          else if (MEMBERSHIPS.has(text) && this.membership === undefined && !modifiers.isEnd) this.membership = text
+          else if (text === 'then') this.afterThen = true
+          else if (DIRECTIONS.has(text)) modifiers.direction = text as 'in'
+          else if (text === 'snapshot' || text === 'timeslice') modifiers.portion = text
+          else if (text === 'abstract') modifiers.isAbstract = true
+          else if (text === 'variation') modifiers.isVariation = true
+          else if (text === 'individual') modifiers.isIndividual = true
+          else if (text === 'derived') modifiers.isDerived = true
+          else if (text === 'constant') modifiers.isConstant = true
+          else if (text === 'ref') modifiers.isReference = true
+          else if (text === 'end') modifiers.isEnd = true
+          else if (text === 'standard') modifiers.isStandard = true
+          continue
+        }
+        prefix = false
+        if (text === 'ordered') modifiers.isOrdered = true
+        else if (text === 'nonunique') modifiers.isNonunique = true
+        else if (text === 'not') modifiers.isNegated = true
+        else if (text === 'all' && node.kind === 'Import') modifiers.isAll = true
+        else if (child.kind === 'comment') this.annotation = { body: commentBody(child) }
+        continue
+      }
+      if (child.kind === 'PrefixMetadata' || child.kind === 'CrossFeature') {
+        this.collectReferences(child, ROLES[child.kind]!)
+        continue
+      }
+      prefix = false
+      switch (child.kind) {
+        case 'Identification':
+          this.readIdentification(child)
+          break
+        case 'Multiplicity':
+          this.multiplicity ??= readMultiplicity(child, this.source)
+          break
+        case 'FeatureValue':
+          this.value = readValue(child, this.source)
+          this.collectReferences(child, 'expression')
+          break
+        case 'Body':
+          this.body = child
+          if (firstToken(child, 'keyword')?.text === 'parallel') modifiers.isParallel = true
+          break
+        case 'ImportTarget':
+          this.import = readImport(child, node)
+          this.collectReferences(child, 'import')
+          break
+        default:
+          if (!isElementNode(child)) this.collectReferences(child, node.kind === 'TransitionUsage' && child.kind === 'ConnectorEnd' ? 'target' : ROLES[child.kind])
+      }
+    }
+    this.readAnnotation()
+  }
+
+  private readIdentification(node: SysmlNode): void {
+    let short = false
+    for (const child of node.children) {
+      if (!isSysmlToken(child) || isTrivia(child)) continue
+      if (child.text === '<') short = true
+      else if (child.text === '>') short = false
+      else if (child.kind === 'name') {
+        if (short) this.shortName = nameValue(child)
+        else {
+          this.name = nameValue(child)
+          this.nameSpan = sysmlSpan(child)
+        }
+      }
+    }
+  }
+
+  private readAnnotation(): void {
+    if (this.annotation === undefined) return
+    const tokens = this.node.children.filter((child): child is SysmlToken => isSysmlToken(child) && !isTrivia(child))
+    for (let i = 0; i + 1 < tokens.length; i++) {
+      const token = tokens[i]!
+      const next = tokens[i + 1]!
+      if (next.kind !== 'string') continue
+      if (token.text === 'locale') this.annotation.locale = stringValue(next)
+      else if (token.text === 'language') this.annotation.language = stringValue(next)
+    }
+  }
+
+  /** The names inside a node of the header, with the role its outermost node with a role gives. */
+  private collectReferences(node: SysmlNode, role: SysmlTextReferenceRole | undefined): void {
+    if (node.kind === 'QualifiedName' || node.kind === 'FeatureChain') {
+      this.references.push(this.reference(node, role ?? 'expression'))
+      return
+    }
+    if (isElementNode(node)) return
+    let first = true
+    for (const child of node.children) {
+      if (isSysmlToken(child)) continue
+      // In `a.b.c` as an expression, only `a` is found from here; `b` and `c` are features of what comes before.
+      if (node.kind === 'FeatureChainExpression' && !first && child.kind === 'QualifiedName') continue
+      first = false
+      if (child.kind === 'BodyExpression') continue
+      this.collectReferences(child, role ?? ROLES[child.kind])
+    }
+  }
+
+  private reference(node: SysmlNode, role: SysmlTextReferenceRole): SysmlTextReference {
+    const path: string[][] = []
+    let global = false
+    const steps = node.kind === 'FeatureChain' ? node.children.filter((child): child is SysmlNode => !isSysmlToken(child)) : [node]
+    steps.forEach((step, index) => {
+      const read = qualifiedNamePath(step)
+      path.push(read.names)
+      if (index === 0) global = read.global
+    })
+    return {
+      role,
+      text: printSysml(node),
+      path,
+      global,
+      conjugated: this.node !== node && isConjugated(this.node, node),
+      span: sysmlSpan(node),
+      node,
+      owner: this,
+    }
+  }
+}
+
+function isConjugated(root: SysmlNode, target: SysmlNode): boolean {
+  // `~P`: the `QualifiedName` sits in a `ConjugatedTyping`.
+  const find = (node: SysmlNode, conjugated: boolean): boolean | undefined => {
+    for (const child of node.children) {
+      if (isSysmlToken(child)) continue
+      if (child === target) return conjugated
+      if (isElementNode(child)) continue
+      const found = find(child, conjugated || child.kind === 'ConjugatedTyping')
+      if (found !== undefined) return found
+    }
+    return undefined
+  }
+  return find(root, false) ?? false
+}
+
+function readMultiplicity(node: SysmlNode, source: string): SysmlTextMultiplicity {
+  const span = sysmlSpan(node)
+  const text = source.slice(span.start, span.end)
+  const inner: SysmlChild[] = node.children.filter((child) => !(isSysmlToken(child) && (isTrivia(child) || child.text === '[' || child.text === ']')))
+  const range = inner.findIndex((child) => isSysmlToken(child) && child.text === '..')
+  const textOf = (children: SysmlChild[]) => children.map((child) => printSysml(child)).join('').trim()
+  if (range < 0) return { text, upper: textOf(inner), span }
+  return { text, lower: textOf(inner.slice(0, range)), upper: textOf(inner.slice(range + 1)), span }
+}
+
+function readValue(node: SysmlNode, source: string): SysmlTextValue {
+  const operator = node.children
+    .filter((child): child is SysmlToken => isSysmlToken(child) && !isTrivia(child))
+    .map((token) => token.text)
+    .join(' ')
+  const expression = node.children.find((child): child is SysmlNode => !isSysmlToken(child))!
+  const span = sysmlSpan(expression)
+  return { operator, text: source.slice(span.start, span.end), expression, span }
+}
+
+function readImport(target: SysmlNode, element: SysmlNode): SysmlTextImport {
+  const symbols = target.children.filter((child): child is SysmlToken => isSysmlToken(child)).map((token) => token.text)
+  return {
+    namespace: symbols.includes('*'),
+    recursive: symbols.includes('**'),
+    filters: element.children.filter((child): child is SysmlNode => !isSysmlToken(child) && child.kind === 'FilterCondition'),
+  }
+}
+
+/** A SysML v2 text, read: its tree, its elements and the names they resolve to. */
+export class SysmlTextDocument {
+  /** The elements at the top of the file, in order. */
+  readonly elements: SysmlTextElement[]
+  private readonly list: Element[] = []
+  private readonly resolver: Resolver
+
+  constructor(
+    readonly text: string,
+    readonly root: SysmlNode,
+  ) {
+    const top: Element[] = []
+    const visit = (node: SysmlNode, owner: Element | undefined, into: Element[]) => {
+      for (const child of node.children) {
+        if (isSysmlToken(child)) continue
+        if (isElementNode(child)) {
+          const element = new Element(child, owner, text, this.list.length)
+          this.list.push(element)
+          into.push(element)
+          element.qualifiedName = qualify(owner, element)
+          visit(child, element, element.members)
+        } else if (!child.kind.endsWith('Expression')) {
+          // What an expression's body declares belongs to the expression, not to the element around it.
+          visit(child, owner, into)
+        }
+      }
+    }
+    visit(root, undefined, top)
+    this.elements = top
+    this.resolver = new Resolver(top)
+  }
+
+  /** The text again, from the tree: the same text, byte for byte, as long as nothing changed it. */
+  print(): string {
+    return printSysml(this.root)
+  }
+
+  /** Every element, in the order of the text (an owner before its members). */
+  all(): SysmlTextElement[] {
+    return this.list
+  }
+
+  /** The element of a qualified name, `P::Vehicle::engine`, as resolution reads it from the top of the file. */
+  find(qualifiedName: string | string[]): SysmlTextElement | undefined {
+    const names = typeof qualifiedName === 'string' ? qualifiedName.split('::') : qualifiedName
+    return this.resolver.qualified(undefined, names, true)
+  }
+
+  /** The element a reference names, or undefined when nothing in the file has that name. */
+  resolve(reference: SysmlTextReference): SysmlTextElement | undefined {
+    return this.resolver.resolve(reference)
+  }
+
+  /** The line and the column, from 1, of an offset into the text. */
+  lineColumn(offset: number): { line: number; column: number } {
+    return lineColumn(this.text, offset)
+  }
+}
+
+function qualify(owner: Element | undefined, element: Element): string | undefined {
+  if (element.name === undefined) return undefined
+  if (owner === undefined) return element.name
+  return owner.qualifiedName === undefined ? undefined : `${owner.qualifiedName}::${element.name}`
+}
+
+const INHERITING: ReadonlySet<SysmlTextReferenceRole> = new Set(['specialization', 'typing', 'subsetting', 'redefinition', 'referenceSubsetting'])
+const PENDING = Symbol('pending')
+
+/**
+ * Name resolution within one file (KerML 8.2.3.5, read leniently): a name is found among the
+ * members of the namespace it is written in, the members it inherits, its aliases and imports,
+ * then in the namespaces around it, out to the top of the file. Visibility is not checked: in one
+ * file a private member is found too.
+ */
+class Resolver {
+  private readonly cache = new Map<string, Element | undefined | typeof PENDING>()
+
+  constructor(private readonly top: Element[]) {}
+
+  resolve(reference: SysmlTextReference): Element | undefined {
+    const owner = reference.owner as Element
+    // Any name of an element is found from the namespace around it, where its siblings are and
+    // what that namespace inherits; never the element itself (`:>> mass` redefines another mass).
+    return this.path(owner.owner, reference.path, reference.global, owner)
+  }
+
+  path(scope: Element | undefined, path: string[][], global: boolean, exclude?: Element): Element | undefined {
+    let current = this.qualified(scope, path[0] ?? [], global, false, exclude)
+    for (let i = 1; i < path.length && current !== undefined; i++) {
+      const [first, ...rest] = path[i]!
+      if (first === undefined) return undefined
+      current = this.member(current, first)
+      if (current !== undefined && rest.length > 0) current = this.qualified(current, rest, false, true)
+    }
+    return current
+  }
+
+  /** `A::B::C` from a scope: A outward from it, the rest as members. */
+  qualified(scope: Element | undefined, names: string[], global: boolean, inside = false, exclude?: Element): Element | undefined {
+    const [first, ...rest] = names
+    if (first === undefined) return undefined
+    let current = inside ? this.member(scope, first) : global ? this.member(undefined, first) : this.outward(scope, first, exclude)
+    for (const name of rest) {
+      if (current === undefined) return undefined
+      current = this.member(current, name)
+    }
+    return current
+  }
+
+  private outward(scope: Element | undefined, name: string, exclude?: Element): Element | undefined {
+    // The namespace that owns `exclude` is searched without it, and without the cache.
+    const inScope = (namespace: Element | undefined) =>
+      exclude !== undefined && exclude.owner === namespace ? this.findMember(namespace, name, exclude) : this.member(namespace, name)
+    for (let current = scope; current !== undefined; current = current.owner) {
+      const found = inScope(current)
+      if (found !== undefined) return found
+    }
+    return inScope(undefined)
+  }
+
+  /** A member of a namespace (the top of the file for undefined) by name: owned, aliased, inherited or imported. */
+  member(namespace: Element | undefined, name: string): Element | undefined {
+    const key = `${namespace?.index ?? -1}\u0000${name}`
+    const cached = this.cache.get(key)
+    if (cached === PENDING) return undefined
+    if (cached !== undefined || this.cache.has(key)) return cached
+    this.cache.set(key, PENDING)
+    const found = this.findMember(namespace, name)
+    this.cache.set(key, found)
+    return found
+  }
+
+  private findMember(namespace: Element | undefined, name: string, exclude?: Element): Element | undefined {
+    const members = namespace === undefined ? this.top : namespace.members
+    for (const member of members) {
+      if (member === exclude) continue
+      if (member.metaclass === 'Alias') {
+        if (member.name === name || member.shortName === name) {
+          const target = member.references.find((reference) => reference.role === 'alias')
+          return target === undefined ? undefined : this.path(namespace, target.path, target.global)
+        }
+        continue
+      }
+      if (MEMBERSHIP_KINDS.has(member.metaclass)) continue
+      if (member.effectiveName === name || member.shortName === name) return member
+    }
+    if (namespace !== undefined) {
+      for (const reference of namespace.references) {
+        if (!INHERITING.has(reference.role)) continue
+        const general = this.resolve(reference)
+        if (general === undefined || general === namespace) continue
+        const found = this.member(general, name)
+        if (found !== undefined) return found
+      }
+    }
+    for (const member of members) {
+      if (member.metaclass !== 'Import' && member.metaclass !== 'Expose') continue
+      const found = this.imported(namespace, member, name)
+      if (found !== undefined) return found
+    }
+    return undefined
+  }
+
+  private imported(namespace: Element | undefined, element: Element, name: string): Element | undefined {
+    const target = element.references.find((reference) => reference.role === 'import')
+    const info = element.import
+    if (target === undefined || info === undefined) return undefined
+    const imported = this.path(namespace, target.path, target.global)
+    if (imported === undefined) return undefined
+    if (!info.namespace) {
+      if (imported.effectiveName === name || imported.shortName === name) return imported
+      return info.recursive ? this.deep(imported, name, new Set()) : undefined
+    }
+    const found = this.member(imported, name)
+    if (found !== undefined || !info.recursive) return found
+    return this.deep(imported, name, new Set())
+  }
+
+  /** `::**`: a member of any namespace inside, depth first. */
+  private deep(namespace: Element, name: string, seen: Set<Element>): Element | undefined {
+    if (seen.has(namespace)) return undefined
+    seen.add(namespace)
+    for (const member of namespace.members) {
+      if (member.effectiveName === name || member.shortName === name) return member
+    }
+    for (const member of namespace.members) {
+      const found = this.deep(member, name, seen)
+      if (found !== undefined) return found
+    }
+    return undefined
+  }
+}
+
+/** Reads a SysML v2 text. Throws `SysmlSyntaxError`, with the line and the column, where it does not read. */
+export function parseSysml(text: string): SysmlTextDocument {
+  return new SysmlTextDocument(text, parseSysmlTree(text))
+}
+
+/** Reads a SysML v2 text, or says where it does not read. */
+export function tryParseSysml(text: string): { ok: true; value: SysmlTextDocument } | { ok: false; error: SysmlSyntaxError } {
+  try {
+    return { ok: true, value: parseSysml(text) }
+  } catch (error) {
+    if (error instanceof SysmlSyntaxError) return { ok: false, error }
+    throw error
+  }
+}

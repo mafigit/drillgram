@@ -4604,16 +4604,17 @@ line in their way waits while the card is selected; the others stay where they a
 
 Test: `apps/web/e2e/j131-short-lines-first.spec.ts`
 
-1. Open the app and import a C4 context diagram: "Web App" uses "Sign In" and "Catalog", both of
-   which use "Orders", which uses six more systems.
+1. Open the app and import a C4 context diagram: "Web App" uses "Catalog", "Orders", "Accounts",
+   "Sign In" and "Reports"; "Catalog" uses "Search", "Orders" uses "Payments" and "Accounts" uses
+   "Sign In".
 2. Press "Arrange".
 3. Tick "Short lines first" in the menu "More" and press "Arrange" again.
 4. Reload the page.
 
 Expected: after step 2 the layout engine lays the diagram out as TALA does (J32): the systems in
-levels, the six in one row under "Orders", with long lines out to the ends of the row. After
-step 3 it keeps the drawing with the shortest lines instead, of TALA's and five without levels
-and rows of alike cards: all lines together are at most four fifths as long as after step 2, and
+levels, with long lines between them, which finishing the drawing card by card does not undo.
+After step 3 it keeps the drawing with the shortest lines instead, of TALA's and five without
+levels and rows of alike cards: all lines together are at most four fifths as long as after step 2, and
 no two cards closer than 20 px. After step 4 "Short lines first" is still ticked: the choice is
 kept in this browser. An agent can ask for it too (`arrange_diagram` with `shortPaths`, J7);
 without it, the agent's Arrange follows the tick.

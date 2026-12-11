@@ -4827,3 +4827,22 @@ that does not answer: in the editor a card says "Your sign-in has run out" and t
 kept in this browser; loading the page signs in again and writes it, "Online Shop" is there. Home
 says "Your sign-in has run out" with "Sign in again", which loads the page through the front door:
 Home lists the workspaces again.
+
+## J139 The history says who
+
+Test: `apps/web/e2e/j139-history-says-who.spec.ts`. With a server only (#87): the app without one
+has no accounts, and its history names nobody.
+
+1. Ada opens the app and adds Ben as an editor of the workspace ("Share" in the File menu).
+2. Ada adds a software system "Online Shop" and opens the history.
+3. Ben opens the workspace in a browser of his own and adds a person "Customer"; he opens the
+   history too.
+4. Ada reloads the page and opens the history.
+
+Expected: each change in the history has the name of the account that made it under it ("Ada",
+"Ben"; a screen reader hears "by Ada"), the name of the account or, without one, its e-mail
+address, as in the top bar (J134). Ada's own change names her at once, before the server has it;
+Ben's names him in Ada's history as soon as it shows there. After the reload the names are the
+server's: it keeps who wrote each entry of the log and names them as they are called now, whatever
+an entry says of itself; a change whose user is gone names nobody. An agent's change (J7) is
+"Agent: …" and names the person whose tab it worked in; `read_history` gives the name as `by`.

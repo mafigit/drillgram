@@ -16,6 +16,14 @@ describe('HistoryPanel', () => {
     expect(items.map((item) => item.find('time').attributes('datetime'))).toEqual(entries.map((e) => e.at))
   })
 
+  it('names who made a change, where it is known (#87)', () => {
+    const named = [{ ...entries[0]!, who: 'Ada' }, entries[1]!]
+    const items = mount(HistoryPanel, { props: { entries: named, cursor: 2 } }).findAll('li button')
+    expect(items[0]!.text()).toMatch(/^Added software system "Shop"\s*by Ada/)
+    expect(items[0]!.find('.sr-only').text()).toBe('by')
+    expect(items[1]!.text()).not.toContain('by')
+  })
+
   it('marks the change the diagram is at, and the ones that are undone', () => {
     const items = panel(2).findAll('li')
     expect(items.map((item) => item.find('button').attributes('aria-current'))).toEqual([undefined, 'step', undefined])

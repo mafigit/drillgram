@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { ROOT_VIEW_ID, emptyWorkspace, goTo, record, startHistory } from '@drillgram/model'
 import type { LogEntry, WorkspaceEvent } from '@drillgram/model'
 import { heldAlready } from '../browserServer'
-import { WorkspaceLog } from '../workspaceLog'
+import { WorkspaceLog, vouched } from '../workspaceLog'
 import type { LogServer, Problem, ServerEntry } from '../workspaceLog'
 
 const add = (name: string): WorkspaceEvent => ({ type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'softwareSystem', name })
@@ -69,12 +69,13 @@ class FakeOutbox {
   }
 }
 
-async function open(server = new FakeServer(), outbox = new FakeOutbox()) {
+async function open(server = new FakeServer(), outbox = new FakeOutbox(), who?: string) {
   const problems: Problem[] = []
   let made = 0
   const log = await WorkspaceLog.open({
     server,
     outbox,
+    who,
     onHistory: () => {},
     onProblem: (problem) => problems.push(problem),
     newId: () => `local-${++made}`,
@@ -84,7 +85,39 @@ async function open(server = new FakeServer(), outbox = new FakeOutbox()) {
   return { log, server, outbox, problems, names }
 }
 
+describe('vouched', () => {
+  it('names a change by the user the server says wrote it, whatever the entry says (#87)', () => {
+    const change: LogEntry = { id: 'a', type: 'change', at: AT, event: add('Shop'), who: 'Mallory' }
+    expect(vouched({ seq: 1, name: 'Ada', entry: change }).entry).toMatchObject({ who: 'Ada' })
+    // A user who is gone: no name, not the one the entry claims.
+    expect(vouched({ seq: 1, name: '', entry: change }).entry).not.toHaveProperty('who')
+    // Without a server's word (the browser's database, a folder) the entry stays as it is.
+    expect(vouched({ seq: 1, entry: change }).entry).toBe(change)
+    const move: LogEntry = { id: 'b', type: 'wentTo', position: 0 }
+    expect(vouched({ seq: 2, name: 'Ada', entry: move }).entry).toBe(move)
+    expect(vouched({ seq: 2, name: 'Ada', entry: move })).toEqual({ seq: 2, entry: move })
+  })
+})
+
 describe('WorkspaceLog', () => {
+  it('names the signed-in user at a change of this browser at once, and writes the name with it (#87)', async () => {
+    const { log, server } = await open(new FakeServer(), new FakeOutbox(), 'Ada')
+    log.dispatch(add('Shop'), AT)
+    log.dispatch(add('Bank'), AT, 'agent')
+    expect(log.history.log.map((logged) => [logged.by, logged.who])).toEqual([[undefined, 'Ada'], ['agent', 'Ada']])
+    await log.settled()
+    expect(server.entries.map((kept) => kept.entry)).toEqual([
+      expect.objectContaining({ who: 'Ada' }),
+      expect.objectContaining({ by: 'agent', who: 'Ada' }),
+    ])
+  })
+
+  it('names nobody without a signed-in user (the app without a server)', async () => {
+    const { log } = await open()
+    log.dispatch(add('Shop'), AT)
+    expect(log.history.log[0]).not.toHaveProperty('who')
+  })
+
   it('opens a workspace as the server\'s log says it is', async () => {
     const server = new FakeServer()
     server.write([

@@ -30,6 +30,27 @@ describe('changeEntry', () => {
     expect(replayed.log.map((logged) => logged.by)).toEqual(['agent', undefined])
   })
 
+  it('keeps who made the change (#87), in the entry and in the history it replays to', () => {
+    const { history, entry } = changeEntry(startHistory(emptyWorkspace()), add('Shop'), AT, 'e1', 'agent', 'Ada')
+    expect(entry).toEqual({ id: 'e1', type: 'change', at: AT, event: add('Shop'), by: 'agent', who: 'Ada' })
+    expect(history.log[0]).toMatchObject({ by: 'agent', who: 'Ada' })
+    const replayed = replay([entry, { id: 'e2', type: 'change', at: AT, event: add('Bank') }, { id: 'e3', type: 'change', at: AT, event: add('Till'), who: 42 }])
+    expect(replayed.log.map((logged) => logged.who)).toEqual(['Ada', undefined, undefined])
+  })
+
+  it('keeps who drew a connection when its label is typed right after', () => {
+    const two = replay([
+      { id: 'a', type: 'change', at: AT, event: add('Shop') },
+      { id: 'b', type: 'change', at: AT, event: add('Bank') },
+    ]).states[2]!
+    const [shop, bank] = two.model.objects
+    const drawn = changeEntry(startHistory(two), { type: 'connected', view: ROOT_VIEW_ID, from: shop!.id, to: bank!.id }, AT, 'c', undefined, 'Ben').history
+    const connection = drawn.states[1]!.model.connections[0]!.id
+    const labelled = changeEntry(drawn, { type: 'connectionLabelled', connection, label: 'Pays' }, AT, 'd', undefined, 'Ben').history
+    expect(labelled.log).toHaveLength(1)
+    expect(labelled.log[0]!.who).toBe('Ben')
+  })
+
   it('gives no entry for a change that changes nothing', () => {
     const start = startHistory(emptyWorkspace())
     const { history, entry } = changeEntry(start, add(' '), AT, 'e1')

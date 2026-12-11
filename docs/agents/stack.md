@@ -39,8 +39,10 @@
 - **PWA:** the manifest config lives in `apps/web/vite.config.ts` (`VitePWA`). Icons are generated
   from `apps/web/public/logo.svg` by `@vite-pwa/assets-generator` (`apps/web/pwa-assets.config.ts`,
   `minimal2023Preset`). Run `pnpm --filter @drillgram/web generate-pwa-assets` after changing the SVG, and
-  commit the PNGs. A Workbox service worker (`registerType: 'prompt'`) precaches the app shell, with
-  `navigateFallback: 'index.html'`; `src/components/ReloadPrompt.vue` registers it and asks before
+  commit the PNGs. A Workbox service worker (`registerType: 'prompt'`) precaches the app shell. A page is
+  asked of the site first, the precached `index.html` answers it only without a network
+  (`NetworkOnly` with `precacheFallback`, no `navigateFallback`, no `directoryIndex`; J138: a proxy
+  in front that signs people in sees every page load); `src/components/ReloadPrompt.vue` registers it and asks before
   updating. `workbox-window` is a devDependency because `virtual:pwa-register/vue` imports it.
 - **Local tools:** [mise](https://mise.jdx.dev) installs every local dependency (Node, pnpm, Rust, Go) from
   `mise.toml`: run `mise install` once in the repo root. Add new local tools there, never as a

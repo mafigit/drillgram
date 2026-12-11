@@ -27,13 +27,15 @@ export interface Outbox {
 /**
  * What the editor has to tell its user about the log:
  * - `offline`: the server does not answer; it is tried again. `online`: it answers again.
+ * - `signInEnded`: a proxy in front that signs people in sent the request to its sign-in, which
+ *   ran out (J138); it is tried again, and what is not written waits for a page load to sign in.
  * - `conflict`: somebody else changed the workspace first; the editor shows theirs, and the
  *   changes of this browser that were not written are gone.
  * - `signedOut`: the session is over; what is not written waits for the next sign-in.
  * - `readOnly`: this user may not change the workspace; the change was taken back.
  * - `gone`: the workspace is not there any more.
  */
-export type Problem = 'offline' | 'online' | 'conflict' | 'signedOut' | 'readOnly' | 'gone'
+export type Problem = 'offline' | 'signInEnded' | 'online' | 'conflict' | 'signedOut' | 'readOnly' | 'gone'
 
 export interface LogDeps {
   server: LogServer
@@ -322,7 +324,7 @@ export class WorkspaceLog {
         else if (status === 403) await this.takeBack()
         else {
           // The server did not answer, or not as a server that is well: once more, later.
-          if (failures++ === 0) this.deps.onProblem('offline')
+          if (failures++ === 0) this.deps.onProblem(signInEnded(failure) ? 'signInEnded' : 'offline')
           await this.deps.wait(Math.min(1000 * 2 ** (failures - 1), 15_000))
         }
       }
@@ -409,6 +411,11 @@ export class WorkspaceLog {
     this.declinePending()
     this.deps.onProblem(problem)
   }
+}
+
+/** The sign-in of a proxy in front ran out (`SignInEnded` of lib/api.ts). */
+function signInEnded(failure: unknown): boolean {
+  return typeof failure === 'object' && failure !== null && (failure as { signInEnded?: unknown }).signInEnded === true
 }
 
 function statusOf(failure: unknown): number | undefined {

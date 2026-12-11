@@ -61,14 +61,25 @@ export default defineConfig({
       workbox: {
         // wasm: the layout engine must work offline too.
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,wasm}'],
-        navigateFallback: 'index.html',
-        // The server's own addresses are not the app's: single sign-on sends the browser there.
-        // Nor is a text file of the site (THIRD-PARTY-NOTICES.txt, linked under "About this site").
-        navigateFallbackDenylist: [/^\/api\//, /\.txt$/],
+        // A page is asked of the site first; the copy answers only when no network does (J138).
+        // A proxy in front that signs people in (Envoy with SSO) sees every page load then: its
+        // sign-in that ran out is renewed by a link or a reload, as on a site without a copy,
+        // and a page is never of an earlier deploy than the server. So the copy does not answer
+        // the site's root itself either (precacheAndRoute's directoryIndex).
+        // vite-plugin-pwa answers every page from the copy unless told not to.
+        navigateFallback: null,
+        directoryIndex: '',
         // The icon library is thousands of files: only the icons a diagram shows are kept for
         // offline use, as they are fetched.
         globIgnores: ['tech-icons/**'],
         runtimeCaching: [
+          {
+            // The server's own addresses are not the app's: single sign-on sends the browser
+            // there. Nor is a text file of the site (THIRD-PARTY-NOTICES.txt, "About this site").
+            urlPattern: ({ request, url }) => request.mode === 'navigate' && !url.pathname.startsWith('/api/') && !url.pathname.endsWith('.txt'),
+            handler: 'NetworkOnly',
+            options: { precacheFallback: { fallbackURL: 'index.html' } },
+          },
           {
             urlPattern: /\/tech-icons\/[a-z0-9-]+\.svg$/,
             handler: 'CacheFirst',

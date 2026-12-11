@@ -56,6 +56,14 @@ throws it away.
   `POSTGRES_PASSWORD`, `DRILLGRAM_ADMIN_EMAIL`, `DRILLGRAM_ADMIN_PASSWORD` and `DRILLGRAM_PORT`
   are read by `compose.yaml`; every `DRILLGRAM_*` variable in it reaches the server (the table
   below), single sign-on and the proxy's header among them.
+- A proxy in front that signs people in by its own cookie (Envoy's OAuth2 filter with an SSO,
+  oauth2-proxy) sends a request whose sign-in ran out on to the SSO. That needs nothing set
+  (J138): the service worker asks the site for every page first and answers from its copy only
+  without a network, so a link or a reload passes the proxy and signs in again. A request of the
+  app that the proxy sends to its sign-in is not followed: the app says "Your sign-in has run
+  out", keeps unwritten changes in the browser, and loading the page signs in again. Up to
+  2026-12-11 the copy answered every page, the proxy saw none of them, and the app said "The
+  server does not answer" until Ctrl+Shift+R.
 - A new database password after the first start does not change the one the database has: the
   volume keeps it.
 - The image runs as a user who owns nothing and has no shell. Its health check is the program

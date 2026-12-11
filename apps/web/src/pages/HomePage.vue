@@ -18,7 +18,7 @@ import SpaceSection from '../components/spaces/SpaceSection.vue'
 import { useNarrow } from '../composables/useTouch'
 import { useSpaces } from '../composables/useSpaces'
 import { useWorkspaces } from '../composables/useWorkspaces'
-import { browserOnly, NO_ANSWER } from '../lib/api'
+import { browserOnly, NO_ANSWER, SIGN_IN_ENDED, SignInEnded } from '../lib/api'
 import type { WorkspaceInfo } from '../lib/api'
 import { favourites, inSpace, matching, otherOwners, ownedBy, recent, SORTS, sorted, spacesOf } from '../lib/homeLists'
 import type { OwnerFilter, Sort, SpaceFilter } from '../lib/homeLists'
@@ -40,14 +40,23 @@ useIntervalFn(() => (now.value = Date.now()), 60_000)
 const loading = ref(false)
 const loaded = ref(false)
 const unreachable = ref(false)
+/** The sign-in of a proxy in front ran out (J138): a page load signs in again. */
+const signInEnded = ref(false)
+const signingIn = ref(false)
+function signInAgainAtTheDoor() {
+  signingIn.value = true
+  location.reload()
+}
 async function read() {
   loading.value = true
   unreachable.value = false
+  signInEnded.value = false
   try {
     await load()
     loaded.value = true
-  } catch {
+  } catch (failure) {
     unreachable.value = true
+    signInEnded.value = failure instanceof SignInEnded
   } finally {
     loading.value = false
   }
@@ -163,7 +172,15 @@ const selectClass =
             />
           </label>
 
-          <div v-if="unreachable && !loaded" class="flex max-w-sm flex-col items-start gap-3">
+          <div v-if="unreachable && !loaded && signInEnded" class="flex max-w-sm flex-col items-start gap-3">
+            <h3 class="text-lg font-semibold tracking-tight">{{ SIGN_IN_ENDED.title }}</h3>
+            <p class="text-muted-foreground text-sm leading-snug">{{ SIGN_IN_ENDED.text }}</p>
+            <Button :disabled="signingIn" :aria-busy="signingIn" @click="signInAgainAtTheDoor">
+              <LoaderCircleIcon v-if="signingIn" class="size-4 animate-spin" aria-hidden="true" />
+              Sign in again
+            </Button>
+          </div>
+          <div v-else-if="unreachable && !loaded" class="flex max-w-sm flex-col items-start gap-3">
             <h3 class="text-lg font-semibold tracking-tight">{{ NO_ANSWER.title }}</h3>
             <p class="text-muted-foreground text-sm leading-snug">{{ NO_ANSWER.text }}</p>
             <Button @click="read">Try again</Button>

@@ -28,8 +28,30 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * A proxy in front of the server that signs people in (Envoy with SSO, oauth2-proxy; J138) sent
+ * the request on to its sign-in, on another site: that sign-in ran out. A script may not follow
+ * it there; a page load does, and comes back signed in.
+ */
+export class SignInEnded extends Error {
+  /** Said so to the change log, which knows nothing of this module (lib/workspaceLog.ts). */
+  readonly signInEnded = true
+
+  constructor() {
+    super(SIGN_IN_ENDED.title)
+  }
+}
+
+/** What a page says when the sign-in in front of the server ran out (J138). */
+export const SIGN_IN_ENDED = {
+  title: 'Your sign-in has run out',
+  text: 'This site signs you in before Drillgram, and that sign-in has ended. Sign in again, then go on where you were.',
+  waiting: 'Your sign-in has run out. Load the page again to sign in: your changes are kept in this browser until then.',
+}
+
 /** What to tell somebody when a request failed: the server's words, or that it did not answer. */
 export function failureText(failure: unknown): string {
+  if (failure instanceof SignInEnded) return `${SIGN_IN_ENDED.title}. Load the page again to sign in.`
   return failure instanceof ApiError ? failure.message : `${NO_ANSWER.title}. Try again in a moment.`
 }
 
@@ -59,7 +81,12 @@ async function askServer(method: string, path: string, sent?: string): Promise<A
     // What is sent still arrives when the page is reloaded or closed a moment later: a change
     // is not cut off on its way. Reading can stop with the page.
     keepalive: sent !== undefined && sent.length < OUTLIVES_PAGE,
+    // The server itself never sends a request of the app elsewhere: a proxy in front does, to
+    // its sign-in (J138). Followed, it ends in another site's page, which the browser does not
+    // give a script: no answer at all, as if the server were down.
+    redirect: 'manual',
   })
+  if (answer.type === 'opaqueredirect') throw new SignInEnded()
   const text = await answer.text()
   let data: unknown
   try {

@@ -7,6 +7,8 @@ import {
 } from '../src/lib/agentProtocol'
 import { ROOM_NAME } from '../src/collab/rooms'
 import type { Env } from './agentSession'
+import { answerAgentHelp } from './agentHelp'
+import { AGENT_HELP_PATH } from '../src/lib/agentHelp'
 import { unpaired } from './mcp'
 
 export { AgentSession } from './agentSession'
@@ -29,6 +31,10 @@ export default {
       const token = await hashCredential(protocols[1]!)
       const session = env.AGENT_SESSIONS.getByName(await hashCredential(token))
       return session.fetch(request)
+    }
+    if (url.pathname === AGENT_HELP_PATH) {
+      if (request.method !== 'GET') return new Response('Only GET is answered here.', { status: 405 })
+      return answerAgentHelp(env)
     }
     const room = SIGNAL_PATH.exec(url.pathname)?.[1]
     if (room !== undefined) {

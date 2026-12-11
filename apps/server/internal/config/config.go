@@ -42,6 +42,10 @@ type Config struct {
 	// environment; the tests make them shorter.
 	AgentLife    time.Duration
 	AgentTimeout time.Duration
+	// AgentHelp is how an agent reaches this deployment, in its own words (Markdown), shown in
+	// "Connect agent" in place of the app's steps: where something in front of the server (an
+	// MCP portal) changes how agents connect. None: the app's steps.
+	AgentHelp string
 
 	Password Password
 	OIDC     OIDC
@@ -132,6 +136,8 @@ func FromEnv(get func(string) string) (Config, error) {
 	if strings.EqualFold(cfg.StunURL, "none") {
 		cfg.StunURL = ""
 	}
+
+	read.text("AGENT_HELP", &cfg.AgentHelp)
 
 	read.flag("AUTH_PASSWORD_ENABLED", &cfg.Password.Enabled)
 

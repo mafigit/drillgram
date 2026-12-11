@@ -114,7 +114,9 @@ The web app needs it: see "The web app and the server" below.
   `homeScenarios.spec.ts`). Errors are `{"error": "…"}` with the status.
 - **Beside the API, as the Worker of the app without a server has them**, so that the same web
   app works with both: the agent's relay (J7: the tab's WebSocket `/api/agent/socket`, the MCP
-  endpoint `/mcp`; `internal/agent`, `api/agent.go`) and the meeting point of shared sessions
+  endpoint `/mcp`, and `/api/agent/help`, the deployment's own words on how agents connect,
+  `DRILLGRAM_AGENT_HELP` or the Worker's `AGENT_HELP`; `internal/agent`, `api/agent.go`,
+  `worker/agentHelp.ts`) and the meeting point of shared sessions
   (J19: `/signal/<room>`; `internal/rooms`, `api/signal.go`; the server's own app works together
   by account since #86 and no longer uses it, but it stays the Worker's twin). What they answer is the Worker's,
   word for word: the cases in `internal/api/testdata/mcp.json` and the scenarios in

@@ -586,6 +586,14 @@ to "Bank" its `gate` (`end: to`, `name: pay`, `ref_id` the ref) and "paid" from 
 `message_id`. In "Pay" the same messages are on its formal gates ("pay" `from`, "paid" `to`, no
 `ref_id`).
 
+Where agents reach Drillgram another way (an MCP portal in front), the deployment says how in
+its own words: Markdown in `DRILLGRAM_AGENT_HELP` on the server, `AGENT_HELP` on the Worker,
+given out at `/api/agent/help`. "Connect agent" then shows those words in place of its intro
+and of the client tabs ("How to connect"): a list, "the portal" a link that opens in another
+tab. It still says that the agent can delete boxes and move through the undo history, and once
+sharing starts it still gives the MCP URL and the bearer token. Without them it shows its own
+steps, also when nobody answers as asked.
+
 ## J8 Tablet
 
 Test: `apps/web/e2e/j8-tablet.spec.ts`. Tablet project only (touch).

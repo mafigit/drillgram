@@ -114,6 +114,7 @@ func New(ctx context.Context, cfg config.Config, db *store.Store) (*fiber.App, e
 	api.Delete("/spaces/:id/members/:user", signedIn, s.removeSpaceMember)
 
 	api.Get("/agent/socket", signedIn, s.agentSocket)
+	api.Get("/agent/help", s.agentHelp)
 
 	api.Use(func(fiber.Ctx) error {
 		return fiber.NewError(fiber.StatusNotFound, "There is no such address in the API.")

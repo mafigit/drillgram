@@ -80,7 +80,7 @@ test('J7 Where agents connect another way, the dialog says how in the deployment
   await expect(link).toHaveAttribute('target', '_blank')
   // The app's own steps would be wrong here: they are gone, the warning stays.
   await expect(dialog).not.toContainText('Let your MCP client read and edit')
-  await expect(dialog).toContainText('It can delete boxes and move through the undo history.')
+  await expect(dialog).toContainText('Your agent can delete boxes and move through the undo history.')
 
   await dialog.getByRole('button', { name: 'Start sharing' }).click()
   await expect(dialog.getByLabel('MCP URL')).toHaveValue(/\/mcp$/)

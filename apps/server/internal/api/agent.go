@@ -27,6 +27,17 @@ func plain(c fiber.Ctx, status int, text string) error {
 	return c.Status(status).SendString(text)
 }
 
+// agentHelp says how an agent reaches this deployment, in its own words (DRILLGRAM_AGENT_HELP),
+// or null: "Connect agent" then shows the app's steps. As the Worker does (worker/agentHelp.ts).
+// Only to somebody signed in; anybody else is told null, not refused: a refusal would be an
+// error in the browser's console.
+func (s *server) agentHelp(c fiber.Ctx) error {
+	if _, ok := asker(c); !ok || s.cfg.AgentHelp == "" {
+		return c.JSON(fiber.Map{"help": nil})
+	}
+	return c.JSON(fiber.Map{"help": s.cfg.AgentHelp})
+}
+
 // agentSocket is the tab's side: GET /api/agent/socket, a WebSocket with the subprotocols
 // drillgram-agent and the tab's secret.
 func (s *server) agentSocket(c fiber.Ctx) error {

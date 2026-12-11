@@ -27,6 +27,25 @@ describe('api', () => {
     expect(failureText(failure)).toBe('Your sign-in has run out. Load the page again to sign in.')
   })
 
+  it('sends no read once the page is being left, still sends a write, and reads again when the page is shown (J133)', async () => {
+    const fetch = vi.fn(async () => new Response('[]', { status: 200 }))
+    vi.stubGlobal('fetch', fetch)
+
+    // WebKit refuses a request that starts while the page is being left, and says so in the
+    // console as an error of the page, however the app takes the failure (J133 on CI).
+    dispatchEvent(new Event('pagehide'))
+    await expect(api.get('/workspaces')).rejects.toThrow()
+    expect(fetch).not.toHaveBeenCalled()
+    // A change is not cut off on its way: it still goes out (keepalive).
+    await api.post('/workspaces/one/opened')
+    expect(fetch).toHaveBeenCalledTimes(1)
+
+    // Kept by the browser and shown again (the back button): it reads as ever.
+    dispatchEvent(new Event('pageshow'))
+    await api.get('/workspaces')
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
   it('still says what the server refused', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'No such workspace.' }), { status: 404 })))
 

@@ -1320,13 +1320,15 @@ Project started 2026-11-03.
   the same time instead of dropping the later one.
 - Arrange (J32): the Arrange button lays the open diagram out as TALA does: the layout engine
   (`api::arrange` in `packages/layout`) runs TALA's whole pipeline with seeds 1, 2 and 3 and
-  keeps the best drawing by TALA's score, among those that keep every two cards 20 px apart.
+  keeps the best drawing by TALA's score, among those that keep every two cards 20 px apart,
+  then finishes it card by card: a card moves where its own lines are shorter, TALA's reward
+  for symmetry included, kept only where the routes then read better.
   The cards move there in one change (`viewArranged`, one undo step); the arrangement keeps
   its top-left corner where the cards' was. A card with many connections may come back taller
   (from five on one side also wider): only that card grows, and the view stores its size
-  (`View.sizes`). If no seed keeps the cards apart, nothing moves and the editor says so. C4's
-  people are laid out apart and put in a row above the rest, each over what it uses
-  (`canvas/peopleOnTop.ts`, J126). Shift+A arranges too; A alone does not (WCAG 2.1.4). Undo,
+  (`View.sizes`). If no seed keeps the cards apart, nothing moves and the editor says so. People
+  are laid out as every other box, next to what they use (J126; a row of people on top, from
+  2026-12-05, gave their lines the longest ways and was dropped on 2026-12-11). Shift+A arranges too; A alone does not (WCAG 2.1.4). Undo,
   redo and Arrange say what they changed in a note under Undo and Redo, in the history's
   sentence (`role="status"`, 5 s; Arrange's with its own "Undo", J125). The
   With two or more cards selected (Ctrl, Cmd or Shift with a click, or a frame drawn with Shift

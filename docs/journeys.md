@@ -4829,9 +4829,9 @@ kept in this browser; loading the page signs in again and writes it, "Online Sho
 says "Your sign-in has run out" with "Sign in again", which loads the page through the front door:
 Home lists the workspaces again.
 
-## J139 A SysML general view
+## J140 A SysML general view
 
-Test: `apps/web/e2e/j139-sysml-general-view.spec.ts`
+Test: `apps/web/e2e/j140-sysml-general-view.spec.ts`
 
 1. Open the app, press "Notation" beside the tabs: SysML's choice waits under "SysML…". Pick
    "SysML general view". Open "Add shape".
@@ -4850,8 +4850,8 @@ Test: `apps/web/e2e/j139-sysml-general-view.spec.ts`
 Expected: SysML v2, based on OMG SysML 2.0, is a typed layer of its own beside UML
 (docs/agents/sysml.md): a box with `sysml` data, a line with `sysml` data, whatever its kind. The
 notation opens "Add shape" on the library "SysML" (part def, part, port def, port, attribute def,
-item def, item, package; then, since J142, connection, interface and flow def; then the requirement
-def, requirement, constraint def and constraint of J143); a box opened from it starts in the same
+item def, item, package; then, since J143, connection, interface and flow def; then the requirement
+def, requirement, constraint def and constraint of J144); a box opened from it starts in the same
 notation. A definition is drawn
 with square corners, a usage with rounded ones, each with its keyword in guillemets over its name
 («part def», «part»); a usage's title says its type (`engine : Engine`). Attributes and ports are
@@ -4873,9 +4873,9 @@ definition". Once the workspace uses SysML, its choice in the notation picker is
 plain C4 view neither "UML" nor "SysML" is a tab of "Add shape", and a box's form says nothing of
 SysML.
 
-## J140 SysML v2 text imported
+## J141 SysML v2 text imported
 
-Test: `apps/web/e2e/j140-sysml-import.spec.ts`
+Test: `apps/web/e2e/j141-sysml-import.spec.ts`
 
 1. Open the app. Under File, "Import", "SysML v2", open a `.sysml` file that does not read (line 3
    has no type after its colon) and press "Import diagram".
@@ -4901,9 +4901,9 @@ Undo takes all of it back. SysML v2 text pasted where another format was chosen 
 v2. With a layout annotation each box is where the file has it, and the layout's package is no box;
 those it places nowhere are arranged beside them, on no other card.
 
-## J141 SysML v2 text exported
+## J142 SysML v2 text exported
 
-Test: `apps/web/e2e/j141-sysml-export.spec.ts`
+Test: `apps/web/e2e/j142-sysml-export.spec.ts`
 
 1. Open the app.
 2. Pick "SysML general view" under "Notation". From the library "SysML" add the part def "Vehicle"
@@ -4935,9 +4935,9 @@ a member of Vehicle, and the package `DiagramLayouts` keeps its colour and that 
 "ports". Imported again, Vehicle is blue, lists `charge : ChargePort` in "ports" with no port on its
 border, Engine stands in "Power", and the file exported unedited is the same.
 
-## J142 A SysML interconnection view
+## J143 A SysML interconnection view
 
-Test: `apps/web/e2e/j142-sysml-interconnection.spec.ts`
+Test: `apps/web/e2e/j143-sysml-interconnection.spec.ts`
 
 1. Open the app, press "Notation" beside the tabs and pick "SysML interconnection view" under
    "SysML…". Under File, "Import", "SysML v2", open a `.sysml` file of a vehicle: a part def
@@ -4974,9 +4974,9 @@ no hint is left. The flow's form shows its item "Fuel" and the chains of its end
 export writes the flow anew in "Vehicle", `flow of fuel : Fuel from tank.fuelOut to
 powertrain.engine.inlet.fuel;`, the chain going on into the port's type.
 
-## J143 SysML requirements
+## J144 SysML requirements
 
-Test: `apps/web/e2e/j143-sysml-requirements.spec.ts`
+Test: `apps/web/e2e/j144-sysml-requirements.spec.ts`
 
 1. Open the app. Import a `.sysml` file (File, Import, SysML v2) with the part defs "Vehicle" and
    "Engine", the parts "vehicle" and "engine", the requirement "massLimit" (id `R1`, a doc, the
@@ -5009,9 +5009,9 @@ line, `satisfy power by engine;`. "power" has the compartments "stakeholders" (`
 expression is written in its body with its second line 4 spaces deeper than its first,
 `mass <= 2000 and` then `mass > 0`.
 
-## J144 SysML behaviour
+## J145 SysML behaviour
 
-Test: `apps/web/e2e/j144-sysml-behaviour.spec.ts`
+Test: `apps/web/e2e/j145-sysml-behaviour.spec.ts`
 
 1. Open the app. Import a `.sysml` file (File, Import, SysML v2) with the package "Vehicle": an
    action def "ProvidePower" with the parameters `in item fuel : Fuel` and `out item torque : Torque`
@@ -5044,9 +5044,9 @@ transition drawn from the action "refuel" to the decision "enough" is drawn, not
 say twice that it does not run between states: it starts at Action 'refuel' and ends at Decide 'enough',
 "which is no state".
 
-## J145 SysML cases and sequences
+## J146 SysML cases and sequences
 
-Test: `apps/web/e2e/j145-sysml-cases-and-sequences.spec.ts`
+Test: `apps/web/e2e/j146-sysml-cases-and-sequences.spec.ts`
 
 1. Open the app. Import a `.sysml` file (File, Import, SysML v2) with the part defs "Vehicle" and
    "Driver", the requirement "massLimit" (id `R1`, a doc), the use case def "Drive Vehicle" (the
@@ -5083,9 +5083,9 @@ sequence view is a view of its own: two lifelines, the parts' cards drawn the Sy
 message between them; its export writes the two parts and `message start of StartCmd from person
 to car;`.
 
-## J146 SysML allocations and views
+## J147 SysML allocations and views
 
-Test: `apps/web/e2e/j146-sysml-allocations-and-views.spec.ts`
+Test: `apps/web/e2e/j147-sysml-allocations-and-views.spec.ts`
 
 1. Open the app. Import a `.sysml` file (File, Import, SysML v2) with the package "Vehicle": a
    package "Logical" with the part def "LogicalElement" and the parts "torqueGenerator" and
@@ -5109,9 +5109,9 @@ unedited, the file is the one imported, byte for byte. With "alternator" on "all
 view says `expose Physical::alternator;` after its other exposes, and the rest of the model is as it
 was; where the view's cards stand comes in the layout's package at the end.
 
-## J147 SysML hints
+## J148 SysML hints
 
-Test: `apps/web/e2e/j147-sysml-hints.spec.ts`
+Test: `apps/web/e2e/j148-sysml-hints.spec.ts`
 
 1. Open the app. Import a `.sysml` file (File, Import, SysML v2) with the part defs "Vehicle",
    "Engine" and "Car", the part "engine" typed by "Engine" inside "Vehicle", and the part "motor"

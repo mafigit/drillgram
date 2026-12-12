@@ -25,11 +25,11 @@ function changed(before: string, after: string): string[] {
   return [...a.filter((line) => !b.includes(line)).map((line) => `-${line}`), ...b.filter((line) => !a.includes(line)).map((line) => `+${line}`)]
 }
 
-// J141 SysML v2 text exported: docs/journeys.md#j141-sysml-v2-text-exported
-test('J141 A drawn general view exported as SysML v2 comes back the same in a new workspace; a renamed attribute changes its line alone', async ({ editor, page, consoleErrors }) => {
+// J142 SysML v2 text exported: docs/journeys.md#j142-sysml-v2-text-exported
+test('J142 A drawn general view exported as SysML v2 comes back the same in a new workspace; a renamed attribute changes its line alone', async ({ editor, page, consoleErrors }) => {
   await editor.open()
 
-  // J139's general view: Vehicle with mass, Engine, the part engine inside Vehicle, SportsCar specializing Vehicle.
+  // J140's general view: Vehicle with mass, Engine, the part engine inside Vehicle, SportsCar specializing Vehicle.
   await editor.setNotation('SysML general view')
   await editor.addSysml('Part def', 'Vehicle', { attributes: ['mass : Real'] })
   await editor.addSysml('Part def', 'Engine')
@@ -78,8 +78,8 @@ test('J141 A drawn general view exported as SysML v2 comes back the same in a ne
   expect(consoleErrors).toEqual([])
 })
 
-// J141, steps 6 to 9: what the workspace changed in an imported file follows into the text.
-test('J141 An imported file exported after a box moved, a short name, a colour and a port of the compartment: the names follow, and all comes back', async ({ editor, page, consoleErrors }) => {
+// J142, steps 6 to 9: what the workspace changed in an imported file follows into the text.
+test('J142 An imported file exported after a box moved, a short name, a colour and a port of the compartment: the names follow, and all comes back', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   await editor.importSysml(
     `package Vehicles {

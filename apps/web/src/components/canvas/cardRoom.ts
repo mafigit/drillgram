@@ -27,7 +27,7 @@ export interface CardText {
   columns?: readonly Pick<TableColumn, 'name'>[]
   /** What it is in UML (J89): a classifier is laid out with its compartments, unless it has an outline. */
   uml?: UmlElement
-  /** What it is in SysML v2 (J139): laid out with its keyword and compartments, unless it has an outline. */
+  /** What it is in SysML v2 (J140): laid out with its keyword and compartments, unless it has an outline. */
   sysml?: SysmlElement
 }
 
@@ -95,7 +95,7 @@ interface Probe {
  */
 const isUml = (card: CardText): card is CardText & { uml: UmlElement } => drawnAsClassifier(card) || drawnAsObject(card)
 
-/** Whether a card is drawn the SysML way (J139): its keyword, its title, its compartments. */
+/** Whether a card is drawn the SysML way (J140): its keyword, its title, its compartments. */
 const isSysml = (card: CardText): card is CardText & { sysml: SysmlElement } => drawnAsSysml(card) && card.sysml?.metaclass !== 'PortUsage'
 
 function probeFor(card: CardText, size: Size): Probe {
@@ -266,7 +266,7 @@ function umlProbe(card: CardText & { uml: UmlElement }, size: Size): Probe {
 }
 
 /**
- * The same for a SysML v2 element (J139): its keyword, its title, a named compartment per list of
+ * The same for a SysML v2 element (J140): its keyword, its title, a named compartment per list of
  * features that has any, its text under them (`.object-card.is-uml.is-sysml` in main.css).
  */
 function sysmlProbe(card: CardText & { sysml: SysmlElement }, size: Size): Probe {

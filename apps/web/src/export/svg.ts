@@ -62,11 +62,11 @@ export interface SceneCard {
   /** What it is in UML (issue #41): a classifier is drawn with its compartments, unless it has an outline. */
   uml?: UmlElement
   /**
-   * What it is in SysML v2 (J139): drawn with its keyword, its corners and its compartments, unless
+   * What it is in SysML v2 (J140): drawn with its keyword, its corners and its compartments, unless
    * it has an outline or is drawn as a UML classifier; a port usage is a port.
    */
   sysml?: SysmlElement
-  /** A UML port or a SysML port usage stuck on its box (J109, J139): the side of the box it stands on. */
+  /** A UML port or a SysML port usage stuck on its box (J109, J140): the side of the box it stands on. */
   portSide?: BorderSide
   /** An inline interaction of an interaction overview (J116): a line per message, drawn in its frame. */
   inlineMessages?: readonly string[]
@@ -91,7 +91,7 @@ export interface SceneConnector {
   lifted?: boolean
   /** What it is in UML (issue #41): its ends drawn as UML draws them, instead of the arrow. */
   uml?: UmlConnection
-  /** What it is in SysML v2 (J139): its ends drawn as SysML draws them, instead of the arrow; UML's go first where it is both. */
+  /** What it is in SysML v2 (J140): its ends drawn as SysML draws them, instead of the arrow; UML's go first where it is both. */
   sysml?: SysmlConnection
 }
 
@@ -431,7 +431,7 @@ type Row = { text: string; isStatic?: true; isAbstract?: true; pin?: 'in' | 'out
 type Compartment = { what: string; rows: Row[]; titled?: true }
 
 /**
- * A box drawn as a classifier is, UML's or SysML's (issue #41, J139): its outline with these
+ * A box drawn as a classifier is, UML's or SysML's (issue #41, J140): its outline with these
  * corners, its keywords over its name, then a compartment each under a line from border to border,
  * a row each from the left; its text under them, its type at the bottom. Rows the card has no room
  * for are left out, as on the canvas.
@@ -547,7 +547,7 @@ function umlCard(card: SceneCard & { uml: UmlElement }, options: SvgOptions): st
 const SYSML_RADIUS = { definition: 0, usage: 14, other: UML.radius }
 
 /**
- * A SysML v2 element (J139), drawn as the canvas draws it (ObjectNode.vue): laid out as a UML
+ * A SysML v2 element (J140), drawn as the canvas draws it (ObjectNode.vue): laid out as a UML
  * classifier is, but a definition with square corners and a usage with rounded ones, its keyword in
  * guillemets over its name («part def»), a usage titled with its type (`engine : Engine`), its name
  * slanted when it is abstract; then the compartments "attributes" and "ports" it has features in,
@@ -667,13 +667,13 @@ function interactionCard(shown: SceneCard, tag: string, options: SvgOptions): st
   return `<g data-interaction-node="${escapeXml(shown.uml!.metaclass)}">${parts.join('')}</g>`
 }
 
-/** What a port says beside its square: a UML port its type (J109), a SysML port usage its type and multiplicity (J139). */
+/** What a port says beside its square: a UML port its type (J109), a SysML port usage its type and multiplicity (J140). */
 function portName(card: Pick<SceneCard, 'name' | 'uml' | 'sysml'>): string {
   return card.sysml && !card.uml ? sysmlTitle(card.name, card.sysml) : typedName(card.name, card.uml)
 }
 
 /**
- * A UML port (J109) or a SysML port usage (J139): a small square on its box's border, its name
+ * A UML port (J109) or a SysML port usage (J140): a small square on its box's border, its name
  * beside it away from the box, as the canvas draws it (ObjectNode.vue).
  */
 function portCard(card: SceneCard, options: SvgOptions): string {
@@ -731,7 +731,7 @@ function card(shown: SceneCard, options: SvgOptions): string {
 function cardItself(card: SceneCard, options: SvgOptions): string {
   // A classifier (issue #41), as the canvas draws it: unless it has an outline of its own or is a person that is an actor.
   if (drawnAsClassifier(card) || drawnAsObject(card)) return umlCard(card as SceneCard & { uml: UmlElement }, options)
-  // A SysML element (J139), as the canvas draws it: unless it has an outline of its own (a package's folder).
+  // A SysML element (J140), as the canvas draws it: unless it has an outline of its own (a package's folder).
   if (drawnAsSysml(card)) return sysmlCard(card as SceneCard & { sysml: SysmlElement }, options)
   // A control node of a UML activity (J106) is its sign alone; another node a card, as any.
   if (card.uml && !card.shape && isControlNode(card.uml.metaclass)) return controlNode(card, card.uml.metaclass)
@@ -925,7 +925,7 @@ function umlEndMarks(uml: UmlConnection, points: readonly Point[], colour: strin
 }
 
 /**
- * The ends of a SysML relationship (J139), as the canvas draws them (canvas/sysmlEnds.ts): a hollow
+ * The ends of a SysML relationship (J140), as the canvas draws them (canvas/sysmlEnds.ts): a hollow
  * triangle filled with the canvas, with a feature typing's two dots or a redefinition's bar; a
  * dependency's open arrow; a composite membership's filled diamond at the owner.
  */
@@ -948,7 +948,7 @@ function connector(connector: SceneConnector, measure: SvgOptions['measure']): s
   const colour = connector.toFrame ? COLOURS.foreground : connector.colour ? LINE_COLOUR_HEX[connector.colour] : COLOURS['muted-foreground']
   const marker = connector.toFrame ? 'arrow-to-frame' : connector.colour ? `arrow-${connector.colour}` : 'arrow'
   const { uml } = connector
-  // A line that is UML too is drawn with UML's ends (J139), as on the canvas.
+  // A line that is UML too is drawn with UML's ends (J140), as on the canvas.
   const sysml = uml ? undefined : connector.sysml
   // A realization, a dependency, an include, an extend and an object flow (J106) are dashed, and SysML's dependency, as on the canvas (ConnectionEdge.vue).
   const style = connector.line ?? (umlDashed(uml) || sysmlDashed(sysml) || connector.toFrame ? 'dashed' : undefined)
@@ -1143,7 +1143,7 @@ function keySign(sign: KeySign, x: number, y: number, options: SvgOptions): stri
         '</g>',
       ].join('')
     }
-    // SysML v2 (J139): a definition's or a usage's corners, a relationship's ends.
+    // SysML v2 (J140): a definition's or a usage's corners, a relationship's ends.
     case 'sysml':
       return [
         `<g transform="translate(${n(x)} ${n(y + 3)})" stroke="${muted}" stroke-width="1.2">`,

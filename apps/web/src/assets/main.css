@@ -1951,7 +1951,7 @@
   text-align: center;
 }
 
-/* SysML v2 (J139; canvas/ObjectNode.vue, canvas/cardRoom.ts measures with the same classes): laid
+/* SysML v2 (J140; canvas/ObjectNode.vue, canvas/cardRoom.ts measures with the same classes): laid
    out as a UML classifier is, its keyword in guillemets over its name, but a definition has square
    corners and a usage rounded ones, as SysML v2's graphical notation draws them; each compartment
    says its name ("attributes", "ports") in its first line. */

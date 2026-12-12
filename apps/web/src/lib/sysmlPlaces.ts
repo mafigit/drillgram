@@ -1,7 +1,7 @@
 import { CARD_GAP, isPort } from '@drillgram/model'
 import type { Diagram, DiagramElement, Point, Size } from '@drillgram/model'
 
-// Where the boxes of an imported SysML v2 text go (SysML 2/10, J140), view by view: the top of the
+// Where the boxes of an imported SysML v2 text go (SysML 2/10, J141), view by view: the top of the
 // file on the open view, the members of each box on the view inside it. A box the layout annotation
 // places stays there, as large as it needs to be at least; the others of its view are arranged by
 // the layout engine among themselves, with the lines between them (and between what is in them),

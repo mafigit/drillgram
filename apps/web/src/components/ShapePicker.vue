@@ -51,7 +51,7 @@ watch(
     open.value = true
   },
 )
-// UML's and SysML's libraries last, after the clouds': C4 and free drawing come first (J117, J139).
+// UML's and SysML's libraries last, after the clouds': C4 and free drawing come first (J117, J140).
 const libraries = computed(() =>
   [...SHAPE_LIBRARIES.filter((library) => !isModellingLibrary(library.name)), ...iconLibraries(cloudIcons.value.values()), ...SHAPE_LIBRARIES.filter((library) => isModellingLibrary(library.name))].map((library) => ({ ...library, shapes: library.shapes.filter((shape) => props.kinds.includes(shape.kind)) })).filter(
     (library) => library.shapes.length > 0,
@@ -78,7 +78,7 @@ function storedRecent(): string[] {
   }
 }
 const recent = ref(storedRecent())
-// UML's and SysML's tabs not on a C4 view (J117, J139): there one picked last time is no tab of
+// UML's and SysML's tabs not on a C4 view (J117, J140): there one picked last time is no tab of
 // its own, nor the tab the picker opens on, unless picked under "More libraries" since the picker
 // opened. Free drawing, in no notation, keeps the tabs picked last, as before.
 const modellingView = computed(() => props.notation !== 'c4')

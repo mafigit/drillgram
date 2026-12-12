@@ -260,7 +260,7 @@ function cancel() {
               <path v-if="UML_LOOK[entry.sign.kind].end === 'filled-triangle'" d="M19 5l-6-4v8z" stroke="currentColor" stroke-width="1" fill="currentColor" />
               <path v-if="UML_LOOK[entry.sign.kind].end === 'arrow'" d="M14 1.5l5 3.5-5 3.5" stroke="currentColor" stroke-width="1.2" fill="none" />
             </svg>
-            <!-- SysML v2 (J139): a definition's square corners, a usage's rounded ones, a relationship's ends. -->
+            <!-- SysML v2 (J140): a definition's square corners, a usage's rounded ones, a relationship's ends. -->
             <svg v-else-if="entry.sign.type === 'sysml'" class="h-3.5 w-5" viewBox="0 0 20 14" aria-hidden="true">
               <path
                 v-for="part in sysmlKeyParts(entry.sign.look)"

@@ -14,7 +14,7 @@ const VEHICLE: SysmlElement = {
   ports: [{ name: 'fuel', type: 'FuelPort', direction: 'in', isConjugated: true }],
 }
 
-describe('the library "SysML" (J139)', () => {
+describe('the library "SysML" (J140)', () => {
   it('offers the shapes of the general view, in their order, and is the library of its notation', () => {
     const library = SHAPE_LIBRARIES.find((one) => one.name === 'SysML')
     // The general view's first, in their order; each later slice adds its own after them.
@@ -47,7 +47,7 @@ describe('the library "SysML" (J139)', () => {
   })
 })
 
-describe('the SysML rows of a box\'s form (J139)', () => {
+describe('the SysML rows of a box\'s form (J140)', () => {
   it('shows each feature as SysML writes it, and reads it back as it was', () => {
     const form = sysmlFormOf(VEHICLE)
     expect(form).toEqual({
@@ -126,7 +126,7 @@ describe('the SysML rows of a box\'s form (J139)', () => {
   })
 })
 
-describe('the ends of a SysML relationship (J139)', () => {
+describe('the ends of a SysML relationship (J140)', () => {
   it('has the marks of the graphical notation at its target, a membership a filled diamond at its owner', () => {
     expect(sysmlEndMark({ metaclass: 'Specialization' }, 'target')).toBe('triangle')
     expect(sysmlEndMark({ metaclass: 'Subsetting' }, 'target')).toBe('triangle')

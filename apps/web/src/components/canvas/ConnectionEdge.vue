@@ -93,7 +93,7 @@ const line = computed(() => {
 
 /** The ends of a UML relationship (J89), as UML draws them: a mark at each, its multiplicity and role beside it. */
 const ends = computed(() => (props.data?.uml && course.value ? umlEnds(props.data.uml, course.value.points) : []))
-/** The ends of a SysML relationship (J139), as SysML v2's graphical notation draws them; UML's go first where a line is both. */
+/** The ends of a SysML relationship (J140), as SysML v2's graphical notation draws them; UML's go first where a line is both. */
 const sysmlMarks = computed(() => (props.data?.sysml && !props.data.uml && course.value ? sysmlEnds(props.data.sysml, course.value.points) : []))
 /** An assembly connector (J109): a ball and a socket in the middle of its line, clear of its label. */
 const assembly = computed(() => {
@@ -176,7 +176,7 @@ function styleRemembered(): boolean {
 const umlLatched = ref(false)
 const umlEnd = computed(() => [source.value, target.value].some((node) => (node?.data as ObjectNode['data'] | undefined)?.uml !== undefined))
 const umlShown = computed(() => actions?.umlView.value === true || umlLatched.value || umlEnd.value)
-// SysML only where it is in use (J139), as UML: on a view in its notation, for a line that is
+// SysML only where it is in use (J140), as UML: on a view in its notation, for a line that is
 // SysML already or one between boxes that are.
 const sysmlLatched = ref(false)
 const sysmlEnd = computed(() => [source.value, target.value].some((node) => (node?.data as ObjectNode['data'] | undefined)?.sysml !== undefined))
@@ -483,7 +483,7 @@ const formStyle = computed(() => {
             </label>
           </template>
         </div>
-        <!-- What it is in SysML v2 (J139): picked, it is drawn so at once. Only where SysML is in use. -->
+        <!-- What it is in SysML v2 (J140): picked, it is drawn so at once. Only where SysML is in use. -->
         <div v-if="sysmlShown" class="flex flex-wrap items-center gap-1 px-1">
           <select
             :value="actions.labelSysmlKind.value"
@@ -494,7 +494,7 @@ const formStyle = computed(() => {
             <option value="">SysML kind: none</option>
             <option v-for="kind in SYSML_RELATIONSHIP_KINDS" :key="kind" :value="kind">{{ SYSML_RELATIONSHIP_LABEL[kind] }}</option>
           </select>
-          <!-- A line of the interconnection view (SysML 4/10, J142): its item, type and the chains of its ends, as SysML writes them; saved with the label. -->
+          <!-- A line of the interconnection view (SysML 4/10, J143): its item, type and the chains of its ends, as SysML writes them; saved with the label. -->
           <Input
             v-for="field in sysmlLineFieldsOf(actions.labelSysmlKind.value)"
             :key="field"

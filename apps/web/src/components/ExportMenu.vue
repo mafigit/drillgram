@@ -10,7 +10,7 @@ import type { Diagram, DiagramFile, FlowSequence } from '@drillgram/model'
 import type { Scene } from '../export/svg'
 
 // Export: the open diagram as a picture (PNG, SVG) or as text (Mermaid, D2, PlantUML for a
-// view in a UML notation, XMI for any but a flow, SysML v2 where the workspace uses SysML, J141), the diagrams for the viewer (J80), or all of them
+// view in a UML notation, XMI for any but a flow, SysML v2 where the workspace uses SysML, J142), the diagrams for the viewer (J80), or all of them
 // as Markdown for an LLM (J135), in the viewer too. Its entries
 // stand in the File menu (FileMenu.vue, `entries`). The press shows at once (docs/agents/design.md):
 // the File button spins (`working`) and takes no second export until the file is saved.
@@ -33,7 +33,7 @@ const props = defineProps<{
   plantuml?: boolean
   /** The workspace uses UML (J117): the menu offers XMI. */
   xmi?: boolean
-  /** The view as SysML v2 writes it (SysML 3/10): the menu offers it where the workspace uses SysML (J117, J141). */
+  /** The view as SysML v2 writes it (SysML 3/10): the menu offers it where the workspace uses SysML (J117, J142). */
   sysml?: () => Diagram
   /** The workspace uses SysML. */
   sysmlUsed?: boolean
@@ -70,7 +70,7 @@ const LABEL = Object.fromEntries(FORMATS.map((item) => [item.format, item.label]
 /**
  * What the menu offers: PlantUML only for a view in a UML notation it is written for; XMI for any
  * view but a flow (issue #36), where the workspace uses UML (J117); SysML v2 for any view but a
- * flow where the workspace uses SysML (J141). Never by the functions it is given: the editor gives
+ * flow where the workspace uses SysML (J142). Never by the functions it is given: the editor gives
  * new ones each time it draws, and the menu's entries are part of what it draws.
  */
 const offered = computed(() =>

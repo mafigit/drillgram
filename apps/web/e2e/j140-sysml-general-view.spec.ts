@@ -24,8 +24,8 @@ const drawnSysml = (page: Page, svg: string) =>
     }
   }, svg)
 
-// J139 A SysML general view: docs/journeys.md#j139-a-sysml-general-view
-test('J139 Part defs with an attribute, a part inside its owner and a specialization on a SysML general view, kept over a reload; no SysML on a C4 view', async ({ editor, page, consoleErrors }) => {
+// J140 A SysML general view: docs/journeys.md#j140-a-sysml-general-view
+test('J140 Part defs with an attribute, a part inside its owner and a specialization on a SysML general view, kept over a reload; no SysML on a C4 view', async ({ editor, page, consoleErrors }) => {
   await editor.open()
 
   // SysML waits under "SysML…" in the notation picker while the workspace uses none.
@@ -40,7 +40,7 @@ test('J139 Part defs with an attribute, a part inside its owner and a specializa
   await page.getByRole('button', { name: 'Add shape' }).click()
   await expect(page.getByRole('tab', { name: 'SysML', exact: true, selected: true })).toBeVisible()
   const offered = () => page.getByRole('tabpanel').getByRole('button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')))
-  // The general view's shapes, then the interconnection view's (SysML 4/10, J142), then the requirements' (SysML 5/10, J143), then the behaviour's (SysML 6/10) and cases' (SysML 7/10, J145).
+  // The general view's shapes, then the interconnection view's (SysML 4/10, J143), then the requirements' (SysML 5/10, J144), then the behaviour's (SysML 6/10) and cases' (SysML 7/10, J146).
   await expect.poll(async () => (await offered()).slice(0, 15)).toEqual([
     'Add Part def', 'Add Part', 'Add Port def', 'Add Port', 'Add Attribute def', 'Add Item def', 'Add Item', 'Add Package',
     'Add Connection def', 'Add Interface def', 'Add Flow def',

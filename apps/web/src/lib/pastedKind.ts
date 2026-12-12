@@ -31,7 +31,7 @@ export function notWhatWasChosen(format: string, text: string): string | undefin
   return undefined
 }
 
-// SysML v2 text (J140): a member of a package or of the top of a file starts with these words, after
+// SysML v2 text (J141): a member of a package or of the top of a file starts with these words, after
 // its prefixes. Told by its first words alone, without the parser, which the page loads only for an
 // import of SysML v2: a key of D2 or YAML (`part:`) is no SysML.
 const SYSML_PREFIX = String.raw`(?:(?:public|private|protected|abstract|variation|individual|derived|constant|ref|in|out|inout|standard|library)\s+|#[\w']+\s+)*`
@@ -40,7 +40,7 @@ const SYSML_START = new RegExp(
 )
 
 /**
- * Whether a pasted text is SysML v2 (J140): its first words, after notes (`//`) and comments
+ * Whether a pasted text is SysML v2 (J141): its first words, after notes (`//`) and comments
  * (`/* … *\/`), start a member of a package, and it says `;` or `{` somewhere.
  */
 export function isSysmlText(text: string): boolean {
@@ -50,7 +50,7 @@ export function isSysmlText(text: string): boolean {
 
 /** Read the same text and Markdown fences from the import dialog and MCP. */
 export function parseDiagramText(format: string, source: string): Diagram {
-  // SysML v2 text is read by its own import, off the main thread (J140).
+  // SysML v2 text is read by its own import, off the main thread (J141).
   if (format !== 'xmi' && isSysmlText(source)) throw new Error('This is SysML v2 text: import it as SysML v2.')
   const problem = format === 'compose' || format === 'xmi' ? undefined : notWhatWasChosen(format, source)
   if (problem) throw new Error(problem)

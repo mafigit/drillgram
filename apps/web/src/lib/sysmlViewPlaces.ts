@@ -2,7 +2,7 @@ import { sysmlPlaces } from './sysmlPlaces'
 import type { SysmlArrange } from './sysmlPlaces'
 import type { Diagram, DiagramElement, Size } from '@drillgram/model'
 
-// Where the boxes of SysML v2's views go (SysML 8/10, J146): on each view the boxes it exposes, as
+// Where the boxes of SysML v2's views go (SysML 8/10, J147): on each view the boxes it exposes, as
 // on any view of an imported text (`sysmlPlaces`): where the layout annotation places them, the rest
 // arranged by the layout engine among themselves, with the lines between them, beside the placed ones.
 

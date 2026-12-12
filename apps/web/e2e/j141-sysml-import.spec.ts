@@ -71,8 +71,8 @@ async function onBorder(port: Locator, box: Locator): Promise<boolean> {
   return ((near(x, b.x) || near(x, b.x + b.width)) && within(y, b.y, b.height)) || ((near(y, b.y) || near(y, b.y + b.height)) && within(x, b.x, b.width))
 }
 
-// J140 SysML v2 text imported: docs/journeys.md#j140-sysml-v2-text-imported
-test('J140 A .sysml file with two packages comes in arranged and nested as one change; a broken one says its line on a card', async ({ editor, page, consoleErrors }) => {
+// J141 SysML v2 text imported: docs/journeys.md#j141-sysml-v2-text-imported
+test('J141 A .sysml file with two packages comes in arranged and nested as one change; a broken one says its line on a card', async ({ editor, page, consoleErrors }) => {
   await editor.open()
 
   // A broken file: an error card with its line and column, and nothing comes in.

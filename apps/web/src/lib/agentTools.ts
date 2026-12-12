@@ -143,7 +143,7 @@ const umlRelationship = z.object({
   + 'CommunicationPath between nodes and a Link between objects have ends as an association. A PackageImport («import», «access» when '
   + 'private) and a PackageMerge («merge») point from the importing package. An Extension runs from a Stereotype to a Metaclass it '
   + 'extends; a ProfileApplication («apply») from a box to a Profile applies it there. Each keeps only what its metaclass has.')
-// SysML v2, based on OMG SysML 2.0 (J139): a typed layer of its own beside UML, on any box or relationship.
+// SysML v2, based on OMG SysML 2.0 (J140): a typed layer of its own beside UML, on any box or relationship.
 const sysmlFeature = z.object({
   name: umlText, shortName: umlText.optional(), type: umlText.optional(), multiplicity: multiplicity.optional(),
   direction: z.enum(SYSML_DIRECTIONS).optional(), isConjugated: z.boolean().optional().describe('Of a port: its type conjugated, written ~FuelPort.'),

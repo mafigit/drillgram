@@ -790,7 +790,7 @@ export class DiagramEditor {
 
   /**
    * In the open notation picker, press a choice: "Any shapes", "C4 diagram", or one of UML's,
-   * which wait under "UML…" while the workspace uses no UML (J117), or SysML's, under "SysML…" (J139).
+   * which wait under "UML…" while the workspace uses no UML (J117), or SysML's, under "SysML…" (J140).
    */
   async pickNotation(label: string): Promise<void> {
     const choices = this.page.getByRole('radiogroup', { name: 'Notation' })
@@ -860,7 +860,7 @@ export class DiagramEditor {
   }
 
   /**
-   * Add a shape of the SysML library (J139) by the words the library gives it ("Part def",
+   * Add a shape of the SysML library (J140) by the words the library gives it ("Part def",
    * "Port"): the attributes and ports of its compartments a row each, as SysML writes them
    * (`mass : Real`), a usage's type.
    */
@@ -883,7 +883,7 @@ export class DiagramEditor {
     return this.element(name)
   }
 
-  /** Connect two cards as a SysML relationship (J139): picked under "SysML relationship" in the form that opens on the new line. */
+  /** Connect two cards as a SysML relationship (J140): picked under "SysML relationship" in the form that opens on the new line. */
   async connectSysml(from: string, to: string, kind: string): Promise<void> {
     const handle = this.element(from).getByTestId('connection-handle')
     await handle.hover()
@@ -898,7 +898,7 @@ export class DiagramEditor {
   }
 
   /**
-   * Draw a SysML transition (J144): a line picked as "Transition" under "SysML relationship", its
+   * Draw a SysML transition (J145): a line picked as "Transition" under "SysML relationship", its
    * trigger, guard and effect each in a field of its own.
    */
   async connectSysmlTransition(from: string, to: string, parts: TransitionParts = {}): Promise<void> {
@@ -914,7 +914,7 @@ export class DiagramEditor {
     await this.fillTransition(parts)
   }
 
-  /** The relationships on the canvas that are SysML relationships of a metaclass (J139). */
+  /** The relationships on the canvas that are SysML relationships of a metaclass (J140). */
   sysmlRelationship(metaclass: string): Locator {
     return this.relationships.and(this.page.locator(`[data-sysml="${metaclass}"]`))
   }
@@ -1834,7 +1834,7 @@ export class DiagramEditor {
   }
 
   /**
-   * Add a SysML sequence view (SysML 7/10, J145) to the box that is open, beside its views; it
+   * Add a SysML sequence view (SysML 7/10, J146) to the box that is open, beside its views; it
    * opens. Asked for in the notation picker, under "SysML…".
    */
   async newSysmlSequenceView(name: string): Promise<void> {
@@ -2039,7 +2039,7 @@ export class DiagramEditor {
   }
 
   /**
-   * Import SysML v2 text (J140) as a `.sysml` file opened in the import dialog (File, Import,
+   * Import SysML v2 text (J141) as a `.sysml` file opened in the import dialog (File, Import,
    * SysML v2), and press "Import diagram". What comes of it is the caller's to expect: the boxes,
    * or an error card.
    */

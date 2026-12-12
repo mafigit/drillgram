@@ -45,8 +45,8 @@ satisfy vehicle by engine;
 
 const NOT_A_REQUIREMENT = "Satisfy 'engine' to 'vehicle' ends at Part 'vehicle', which is no requirement: SysML's satisfy ends at a requirement"
 
-// J143 SysML requirements: docs/journeys.md#j143-sysml-requirements
-test('J143 Requirements with ids and text come in with a satisfy and a nested one; the grid lists what satisfies each; a satisfy drawn is written', async ({ editor, page, consoleErrors }) => {
+// J144 SysML requirements: docs/journeys.md#j144-sysml-requirements
+test('J144 Requirements with ids and text come in with a satisfy and a nested one; the grid lists what satisfies each; a satisfy drawn is written', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   await editor.importSysml(MODEL, 'requirements.sysml')
 

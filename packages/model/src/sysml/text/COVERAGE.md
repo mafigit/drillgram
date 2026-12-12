@@ -173,7 +173,7 @@ model's text as it was.
 
 ## The export: `writeSysmlDiagram`, `readSysmlFormat` (`export.ts`)
 
-What `sysmlFormat` writes and reads (SysML 3/10, J141): a diagram without a text of its own fresh
+What `sysmlFormat` writes and reads (SysML 3/10, J142): a diagram without a text of its own fresh
 with `writeSysml`, one imported from a text from that text with `SysmlTextEditor`, changed only where
 the diagram differs from what the text says, found by comparing each box with its element as the
 import reads it. The rules are in docs/agents/sysml.md, "The export".

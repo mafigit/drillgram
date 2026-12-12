@@ -104,7 +104,7 @@ export interface AgentEditor {
   importDiagram: (diagram: Diagram, signal: AbortSignal) => Promise<void>
   /** Import XMI (J114): read, brought onto the visible diagram, and what was read and left out in words. */
   importXmi: (text: string, signal: AbortSignal) => Promise<string>
-  /** Import SysML v2 text (J140): read off the main thread, brought onto the visible diagram; the boxes made, and how many members were kept as text. Throws with the line and column where it does not read. */
+  /** Import SysML v2 text (J141): read off the main thread, brought onto the visible diagram; the boxes made, and how many members were kept as text. Throws with the line and column where it does not read. */
   importSysml: (text: string, signal: AbortSignal) => Promise<{ boxes: ModelObject[]; kept: number }>
   exportScene: () => Scene
   /** The workspace with its name, as the viewer's file holds it (J80): what the Markdown export writes (J135). */
@@ -520,7 +520,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       const { kind, name, at, uml, sysml, ...rest } = tool.args
       umlNamesKnown(uml)
       const before = new Set(Object.keys(view.positions))
-      // What it is in UML, and in SysML v2 (J139), is tidied as the model keeps it (false flags, empty lists left out).
+      // What it is in UML, and in SysML v2 (J140), is tidied as the model keeps it (false flags, empty lists left out).
       const details: ObjectDetails = { ...rest, ...(uml && { uml: uml as UmlElement }), ...(sysml && { sysml: sysml as SysmlElement }) }
       return commit(editor.addBox(kind, name, details, at), () => {
         const made = editor.showAdded(before)
@@ -688,7 +688,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
     case 'edit_relationship': {
       const { relationship_id: id, label, technology, uml, sysml } = tool.args
       const old = relationship(id)
-      // Its label, what it is in UML and what it is in SysML v2 (J139) are a change each.
+      // Its label, what it is in UML and what it is in SysML v2 (J140) are a change each.
       const labelled = (uml === undefined && sysml === undefined) || label !== undefined || technology !== undefined
         ? await commit({ type: 'connectionLabelled', connection: id, label: label ?? old.label ?? '', technology })
         : { changed: false }
@@ -1055,7 +1055,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         return { file_name: fileName(file.name, 'llm'), format, text: workspaceAsMarkdown(file) }
       }
       const file_name = fileName(viewTitle(workspace, viewId), format)
-      // SysML v2 (J141): the model under the view's boxes, an imported text edited in place, written in a worker.
+      // SysML v2 (J142): the model under the view's boxes, an imported text edited in place, written in a worker.
       if (format === 'sysml') {
         if (flowSequence(workspace, viewId)) throw new Error('SysML v2 is not written for a flow.')
         return { file_name, format, text: await writeSysmlInBackground(sysmlDiagramOfView(workspace, viewId)) }

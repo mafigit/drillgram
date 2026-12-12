@@ -5,7 +5,7 @@ import ExportMenu from '../ExportMenu.vue'
 import type { Diagram, DiagramFile } from '@drillgram/model'
 import type { Scene } from '../../export/svg'
 
-// What "Export" offers (J117, J141): SysML v2 only where the workspace uses SysML, and never on a flow.
+// What "Export" offers (J117, J142): SysML v2 only where the workspace uses SysML, and never on a flow.
 
 const diagram = (): Diagram => ({ level: 'context', elements: [], relationships: [] })
 const props = (more: Record<string, unknown>) => ({ scene: () => ({}) as Scene, diagram, viewer: () => ({}) as DiagramFile, sysml: diagram, ...more })

@@ -329,7 +329,7 @@ export function isUmlLibrary(name: string): boolean {
 
 /**
  * Whether a library is one of a modelling language's, UML's or SysML's: offered after the others,
- * and as a tab of its own only on a view in a notation of theirs (J117, J139).
+ * and as a tab of its own only on a view in a notation of theirs (J117, J140).
  */
 export function isModellingLibrary(name: string): boolean {
   return isUmlLibrary(name) || name === 'SysML' || name.startsWith('SysML ')
@@ -437,7 +437,7 @@ export function isKindOf(
 /**
  * The libraries "Change kind…" offers (#58), in the order "Add shape" shows them: Basic and C4
  * always, the open view's notation's, and every library a box of the workspace is from; so UML's
- * and SysML's only where they are in use (J117, J139), after the others, and a cloud's only where
+ * and SysML's only where they are in use (J117, J140), after the others, and a cloud's only where
  * its icons are. `libraries` is every library there is, the clouds' too when their icons have loaded.
  */
 export function kindLibraries(ws: Workspace, notation: ViewNotation | undefined, libraries: readonly ShapeLibrary[]): ShapeLibrary[] {

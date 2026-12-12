@@ -42,8 +42,8 @@ part def Ignition {
 }
 `
 
-// J145 SysML cases and sequences: docs/journeys.md#j145-sysml-cases-and-sequences
-test('J145 A use case with a driver and an include comes in; a verification case verifies a requirement; a sequence of two lifelines is drawn; each exported', async ({ editor, page, consoleErrors }) => {
+// J146 SysML cases and sequences: docs/journeys.md#j146-sysml-cases-and-sequences
+test('J146 A use case with a driver and an include comes in; a verification case verifies a requirement; a sequence of two lifelines is drawn; each exported', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   await editor.importSysml(MODEL, 'driving.sysml')
 

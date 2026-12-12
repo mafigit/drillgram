@@ -2,7 +2,7 @@ import { SYSML_CONNECTION_PARTS, isSysmlConnectionMetaclass, tidySysmlConnection
 import type { SysmlConnection, SysmlConnectionMetaclass } from '@drillgram/model'
 
 // What a line of the interconnection view says beyond its kind, as its form holds it (SysML 4/10,
-// J142), as `sysmlForm.ts` holds a box: a flow's item, the type of a connection, an interface or a
+// J143), as `sysmlForm.ts` holds a box: a flow's item, the type of a connection, an interface or a
 // flow, and the feature chains of its ends, each a field of text as SysML writes it. An agent edits
 // the same with `edit_relationship`. Its name is the line's label, in the field "Label".
 

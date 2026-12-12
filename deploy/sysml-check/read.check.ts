@@ -66,7 +66,7 @@ it('reads, prints back and imports every file of the Release', () => {
       }
       if (read && !kerml) {
         try {
-          // As the app imports a file (J140): one event, the places of the top on the view, the rest inside.
+          // As the app imports a file (J141): one event, the places of the top on the view, the rest inside.
           const { diagram, places } = readSysmlDiagram(text)
           validateDiagram(diagram)
           const ws = emptyWorkspace()
@@ -76,7 +76,7 @@ it('reads, prints back and imports every file of the Release', () => {
           const into = applyEvent(ws, { type: 'diagramImported', view, diagram, places: pick(true), inside: pick(false) })
           if (into === ws) throw new Error('the import took nothing in')
           validateWorkspace(into)
-          // And exported unedited from the view it came onto, as the app does (J141): the text, byte for byte.
+          // And exported unedited from the view it came onto, as the app does (J142): the text, byte for byte.
           const back = sysmlFormat.serialize(sysmlDiagramOfView(into, view))
           if (back !== text) throw new Error(`exported unedited, ${firstDifference(text, back).replace('printed back', 'it')}`)
           imported = 'yes'

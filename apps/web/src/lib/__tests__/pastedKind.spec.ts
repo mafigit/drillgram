@@ -59,7 +59,7 @@ describe('a Mermaid text that does not start with a type it reads', () => {
   })
 })
 
-describe('SysML v2 text pasted (J140)', () => {
+describe('SysML v2 text pasted (J141)', () => {
   it('is told by its first words, after notes and comments, whatever format was chosen', () => {
     for (const text of [
       'package Vehicles {\n  part def Car;\n}',

@@ -1599,7 +1599,7 @@ function commitAdding() {
     const icons = addingIcon.value ? [addingIcon.value] : undefined
     // What it is in UML (J89), from the rows of its form.
     const uml = umlOfForm(newDetails.value.uml) ?? undefined
-    // What it is in SysML v2 (J139), from its fields and rows.
+    // What it is in SysML v2 (J140), from its fields and rows.
     const sysml = sysmlOfForm(newDetails.value.sysml) ?? undefined
     let event = addBoxEvent(kind, newName.value, { ...newDetails.value, uml, sysml, ...(icons && { icons }) }, addingAt.value, droppedAt.value)
     // Asked for nowhere in particular ("Add shape"): in sight, beside the last card (J124).
@@ -1738,7 +1738,7 @@ const newLabel = ref('')
 const newTechnology = ref('')
 /** The multiplicities and roles at the ends of the connection whose form is open (J89). */
 const newEnds = ref<EndsForm>(endsFormOf(undefined))
-/** The item, type and chains of a SysML line of the interconnection view whose form is open (J142), however it was opened. */
+/** The item, type and chains of a SysML line of the interconnection view whose form is open (J143), however it was opened. */
 const newSysmlLine = ref<SysmlLineForm>(sysmlLineFormOf(undefined))
 watch(labelling, (id) => {
   newSysmlLine.value = sysmlLineFormOf(id === null ? undefined : workspace.value.model.connections.find((c) => c.id === id)?.sysml)
@@ -2003,7 +2003,7 @@ function editBoxEvent(objectId: string, given: string, details: ObjectDetails): 
   const shape = details.shape ?? object?.shape
   // So are the compartments of a UML classifier (J89).
   const uml = details.uml === undefined ? object?.uml : tidyUmlElement(details.uml)
-  // And those of a SysML element (J139).
+  // And those of a SysML element (J140).
   const sysml = details.sysml === undefined ? object?.sysml : tidySysmlElement(details.sysml)
   const rowsChanged = shape === 'table' || object?.shape === 'table' || !sameUml(uml, object?.uml) || uml !== undefined || !sameUml(sysml, object?.sysml) || sysml !== undefined
   if (object && Object.hasOwn(view.value.positions, objectId) && ((object.description ?? '') !== description.trim() || rowsChanged)) {
@@ -2090,7 +2090,7 @@ function commitLabel() {
   labelling.value = null
 }
 
-/** A SysML line's item, type and chains (J142), when they were changed in its form. */
+/** A SysML line's item, type and chains (J143), when they were changed in its form. */
 function commitSysmlLine(id: string) {
   const sysml = workspace.value.model.connections.find((c) => c.id === id)?.sysml
   if (!sysml || sysmlLineFieldsOf(sysml.metaclass).length === 0) return
@@ -2101,7 +2101,7 @@ function commitSysmlLine(id: string) {
 /** What the connection whose form is open is in UML. */
 const labelledUml = computed<UmlConnection | undefined>(() => workspace.value.model.connections.find((c) => c.id === labelling.value)?.uml)
 
-/** Make the connection whose form is open another kind of SysML relationship (J139), at once; `''`: none. What it is in UML stays. */
+/** Make the connection whose form is open another kind of SysML relationship (J140), at once; `''`: none. What it is in UML stays. */
 function setSysmlKind(kind: SysmlConnectionMetaclass | '') {
   if (labelling.value === null) return
   // A line made a succession or a transition (SysML 6/10) keeps what it said, read as its parts.
@@ -2139,7 +2139,7 @@ const drawnIn = computed(() => effectiveNotation(workspace.value, viewId.value))
 /** UML only where it is in use (J117): the view is drawn in a UML notation; the workspace uses UML anywhere. */
 const umlView = computed(() => isUmlNotation(drawnIn.value))
 const umlUsed = computed(() => usesUml(workspace.value))
-/** SysML so (J139): the view is drawn in SysML's notation; the workspace uses SysML anywhere. */
+/** SysML so (J140): the view is drawn in SysML's notation; the workspace uses SysML anywhere. */
 const sysmlView = computed(() => isSysmlNotation(drawnIn.value))
 const sysmlUsed = computed(() => usesSysml(workspace.value))
 /** The notation the view would take on without one of its own: what "Notation" offers as none. */
@@ -2151,7 +2151,7 @@ const aroundIt = computed(() =>
 const notationOpen = ref(false)
 /** "Notation" offers C4 first, then UML's in a group of their own (J117); a sequence diagram is a view of its own. */
 const UML_NOTATIONS = VIEW_NOTATIONS.filter((one) => isUmlNotation(one) && !isInteractionNotation(one))
-/** SysML's notations, under "SysML…" (J139): the general view; a sequence view is a view of its own (SysML 7/10). */
+/** SysML's notations, under "SysML…" (J140): the general view; a sequence view is a view of its own (SysML 7/10). */
 const SYSML_NOTATIONS = VIEW_NOTATIONS.filter((one) => isSysmlNotation(one) && one !== 'sysmlSequence')
 const NEW_SEQUENCE = 'new-sequence'
 const NEW_SYSML_SEQUENCE = 'new-sysml-sequence'
@@ -2163,7 +2163,7 @@ const notationButton = useTemplateRef<{ $el: HTMLElement }>('notationButton')
 /** UML's notations unfolded in "Notation": by a press, or while the workspace uses UML (J117). */
 const umlUnfolded = ref(false)
 const umlChoicesShown = computed(() => umlUnfolded.value || umlUsed.value)
-/** SysML's notations unfolded in "Notation": by a press, or while the workspace uses SysML (J139). */
+/** SysML's notations unfolded in "Notation": by a press, or while the workspace uses SysML (J140). */
 const sysmlUnfolded = ref(false)
 const sysmlChoicesShown = computed(() => sysmlUnfolded.value || sysmlUsed.value)
 watch(notationOpen, (open) => {
@@ -3537,7 +3537,7 @@ async function bringDiagram(
   diagram: Diagram,
   signal?: AbortSignal,
   given: Readonly<Record<string, Point & Partial<Size>>> = {},
-  /** Where the elements inside others go, each on the view inside the one it stands in (SysML's import, J140). */
+  /** Where the elements inside others go, each on the view inside the one it stands in (SysML's import, J141). */
   inside: Readonly<Record<string, Point & Partial<Size>>> = {},
 ) {
   // A sequence diagram (J107) goes into the one that is open: its participants are boxes, its messages its own.
@@ -3691,7 +3691,7 @@ async function bringXmi(text: string, signal?: AbortSignal): Promise<string> {
 }
 
 /**
- * Import SysML v2 text (J140): read off the main thread, every package a folder with what is in it
+ * Import SysML v2 text (J141): read off the main thread, every package a folder with what is in it
  * on the view inside it; each view's boxes where the text's layout annotation places them, the rest
  * arranged by the layout engine beside them (`sysmlPlaces`). One change. Throws with the line and
  * the column where the text does not read, and nothing comes in. Answers with the boxes it made.
@@ -5450,7 +5450,7 @@ const diagramKey = computed((): DiagramKey => {
   const plain = cards.filter((card) => !isStickyNote(card))
   const shapes = new Map(plain.flatMap((card) => (card.shape && !card.uml && !card.sysml ? [[`${card.kind}:${card.shape}`, { kind: card.kind, shape: card.shape }]] : [])))
   const lines = flowView.value || communicationView.value ? [] : links.value
-  // SysML v2 (J139): what of its notation the diagram shows.
+  // SysML v2 (J140): what of its notation the diagram shows.
   const sysmlCards = plain.filter((card) => card.sysml !== undefined)
   const sysmlDrawn = sysmlCards.filter((card) => drawnAsSysml(card))
   const sysmlKey = {
@@ -6060,7 +6060,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                     </button>
                     <button v-if="!readOnly" type="button" class="notation-choice" @click="setNotation(NEW_SEQUENCE)">New sequence diagram…</button>
                   </div>
-                  <!-- SysML v2's under "SysML…", folded while the workspace uses none (J139). -->
+                  <!-- SysML v2's under "SysML…", folded while the workspace uses none (J140). -->
                   <button
                     type="button"
                     class="notation-choice text-muted-foreground"

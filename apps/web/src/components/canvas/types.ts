@@ -42,7 +42,7 @@ export type ObjectNode = Node<
     inside?: string[]
     /** What it is in UML (J89): drawn as UML draws a classifier, with its compartments. */
     uml?: UmlElement
-    /** What it is in SysML v2 (J139): a definition with square corners, a usage with rounded ones, its compartments. */
+    /** What it is in SysML v2 (J140): a definition with square corners, a usage with rounded ones, its compartments. */
     sysml?: SysmlElement
     /** Under a perspective (J12): its tag of the perspective's group, as a badge in that tag's colour. */
     perspective?: { group: string; tag: string; colour: LineColour }
@@ -70,7 +70,7 @@ export type ConnectionEdge = Edge<
     lifted?: boolean
     /** What it is in UML (J89): its ends are drawn as UML draws them. */
     uml?: UmlConnection
-    /** What it is in SysML v2 (J139): its ends are drawn as SysML's graphical notation draws them. */
+    /** What it is in SysML v2 (J140): its ends are drawn as SysML's graphical notation draws them. */
     sysml?: SysmlConnection
     /** The points the connector runs through, from the layout engine. */
     route?: readonly { x: number; y: number }[]
@@ -88,7 +88,7 @@ export interface CanvasActions {
   locked: Readonly<Ref<boolean>>
   /** The view is drawn in a UML notation (J117): cards and lines offer UML's actions and fields; elsewhere only those that are UML. */
   umlView: Readonly<Ref<boolean>>
-  /** The view is drawn in SysML's notation (J139): cards and lines offer SysML's fields; elsewhere only those that are SysML. */
+  /** The view is drawn in SysML's notation (J140): cards and lines offer SysML's fields; elsewhere only those that are SysML. */
   sysmlView: Readonly<Ref<boolean>>
   /** Drill down into an object. */
   open: (objectId: string) => void
@@ -156,12 +156,12 @@ export interface CanvasActions {
   /** What kind of UML relationship it is (J89), `''` none, and a way to make it another, at once. */
   labelKind: ComputedRef<RelationshipKind | ''>
   setKind: (kind: RelationshipKind | '') => void
-  /** What kind of SysML relationship it is (J139), `''` none, and a way to make it another, at once. */
+  /** What kind of SysML relationship it is (J140), `''` none, and a way to make it another, at once. */
   labelSysmlKind: ComputedRef<SysmlConnectionMetaclass | ''>
   setSysmlKind: (kind: SysmlConnectionMetaclass | '') => void
   /** The multiplicities and roles at its ends, as typed: saved with the label. */
   newEnds: Ref<EndsForm>
-  /** A SysML line's item, type and chains, as typed (J142): saved with the label. */
+  /** A SysML line's item, type and chains, as typed (J143): saved with the label. */
   newSysmlLine: Ref<SysmlLineForm>
 }
 

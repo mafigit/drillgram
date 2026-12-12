@@ -42,7 +42,7 @@ const props = defineProps<{
   interactions?: readonly { id: string; name: string }[]
   /** The box is on a view in a UML notation (J117): the form asks what it is in UML. */
   umlInUse?: boolean
-  /** The box is on a view in SysML's notation (J139): the form asks what it is in SysML. */
+  /** The box is on a view in SysML's notation (J140): the form asks what it is in SysML. */
   sysmlInUse?: boolean
 }>()
 const name = defineModel<string>('name', { required: true })
@@ -106,7 +106,7 @@ watch(
     if (now) umlShown.value = true
   },
 )
-// What it is in SysML v2 (J139): a typed layer of its own beside UML, any box whatever its kind.
+// What it is in SysML v2 (J140): a typed layer of its own beside UML, any box whatever its kind.
 // Only where SysML is in use: on a view in its notation, or for a box that is SysML already.
 // Shown once, it stays while the form is open. Its compartments are written row by row, as SysML
 // writes a feature (`mass : Real`); a usage says its type, a port's conjugated one with `~`.
@@ -364,7 +364,7 @@ function add() {
           <input v-model="uml.required" aria-label="Required interfaces" placeholder="Required interfaces, e.g. IPayments" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
         </template>
       </template>
-      <!-- SysML v2 (J139): a usage's type, multiplicity and direction, its short name, the rows of its
+      <!-- SysML v2 (J140): a usage's type, multiplicity and direction, its short name, the rows of its
            compartments as SysML writes a feature, its doc. Each metaclass offers its own parts. -->
       <div v-if="sysml.metaclass" role="group" aria-label="SysML" class="flex flex-col gap-2">
         <div v-if="sysmlHas('type')" class="flex gap-2">
@@ -493,7 +493,7 @@ function add() {
               Abstract
             </label>
           </div>
-          <!-- What it is in SysML v2: only where SysML is in use (J139), as UML (J117). -->
+          <!-- What it is in SysML v2: only where SysML is in use (J140), as UML (J117). -->
           <div v-if="sysmlRowShown" class="flex items-center gap-2">
             <select v-model="sysml.metaclass" aria-label="SysML" title="What it is in SysML v2" class="form-select min-w-0 flex-1">
               <option value="">SysML kind: none</option>

@@ -13,7 +13,7 @@ import type { SysmlElement } from '../../model'
 
 runDiagramFormatContract(sysmlFormat)
 
-/** J139's model, drawn: Vehicle with an attribute, a part and a port inside it, Engine, SportsCar specializing Vehicle. */
+/** J140's model, drawn: Vehicle with an attribute, a part and a port inside it, Engine, SportsCar specializing Vehicle. */
 const DRAWN: Diagram = {
   level: 'context',
   title: 'Overview',

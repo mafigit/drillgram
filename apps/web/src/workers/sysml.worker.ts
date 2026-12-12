@@ -1,4 +1,4 @@
-// SysML v2 text read and written off the main thread (SysML 2/10 and 3/10, J140, J141): a model of
+// SysML v2 text read and written off the main thread (SysML 2/10 and 3/10, J141, J142): a model of
 // thousands of lines takes longer than a frame or two to read, every name resolved, and the export
 // of an imported text reads it again to edit it. One request at a time, each answered. The parser
 // is an entry of the model of its own: the page opens without it (J72).

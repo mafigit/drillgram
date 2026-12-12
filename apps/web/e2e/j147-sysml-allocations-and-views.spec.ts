@@ -33,8 +33,8 @@ const VEHICLE = `package Vehicle {
 }
 `
 
-// J146 SysML allocations and views: docs/journeys.md#j146-sysml-allocations-and-views
-test('J146 SysML views open as views with the boxes they expose; a box added to one is exposed in the exported text', async ({ editor, page, consoleErrors }) => {
+// J147 SysML allocations and views: docs/journeys.md#j147-sysml-allocations-and-views
+test('J147 SysML views open as views with the boxes they expose; a box added to one is exposed in the exported text', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   await editor.importSysml(VEHICLE, 'vehicle.sysml')
   await editor.drillDown('Vehicle')

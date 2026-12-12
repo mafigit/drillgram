@@ -14,10 +14,10 @@ part def Car {
 }
 `
 
-// J147 SysML hints: docs/journeys.md#j147-sysml-hints
-// The model comes in whole from outside the canvas: a .sysml file imported (SysML 2/10, J140). The
+// J148 SysML hints: docs/journeys.md#j148-sysml-hints
+// The model comes in whole from outside the canvas: a .sysml file imported (SysML 2/10, J141). The
 // hints work on the workspace's SysML data, whatever made it.
-test('J147 A model with an unknown type and a bad redefinition: two hints, nothing refused; the form clears one, a specialization the other', async ({ editor, page, consoleErrors }) => {
+test('J148 A model with an unknown type and a bad redefinition: two hints, nothing refused; the form clears one, a specialization the other', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   await editor.importSysml(MODEL, 'vehicles.sysml')
   for (const name of ['Vehicle', 'Engine', 'Car']) await expect(editor.element(name)).toBeVisible()

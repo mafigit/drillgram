@@ -17,7 +17,7 @@ export interface SysmlSample {
   text: string
 }
 
-/** J139's model as it is drawn: part def Vehicle with an attribute and a part, Engine, SportsCar specializing Vehicle. */
+/** J140's model as it is drawn: part def Vehicle with an attribute and a part, Engine, SportsCar specializing Vehicle. */
 const GENERAL_VIEW: SysmlMemberDescription[] = [
   {
     kind: 'element',
@@ -198,7 +198,7 @@ export function writtenSysmlSamples(): SysmlSample[] {
  * the same text, edited the pilot reads it. Extend this list with cases of each new slice.
  */
 /**
- * A vehicle of our own (SysML 4/10, J142): a tank, a powertrain with an engine and a transmission,
+ * A vehicle of our own (SysML 4/10, J143): a tank, a powertrain with an engine and a transmission,
  * and wheels, their ports connected across two levels of nesting, fuel flowing from the tank to the
  * engine; an interface typed by an interface def, a binding of a port to the port it delegates to.
  */
@@ -570,7 +570,7 @@ function layoutOf(elements: ReadElement[]): SysmlViewLayout[] {
 }
 
 /**
- * A diagram drawn in the app, as the export writes it fresh (SysML 3/10, J141): J139's model with
+ * A diagram drawn in the app, as the export writes it fresh (SysML 3/10, J142): J140's model with
  * the places of its views, and what SysML has no word for, kept in the package at the end: a C4
  * container that is a part def too, a box with no SysML data, a plain line with a technology.
  */
@@ -916,7 +916,7 @@ const DRAWN_ENCLOSED: Diagram = {
 }
 
 /**
- * J141's vehicles imported and written after edits the names of the text must follow (SysML 3/10,
+ * J142's vehicles imported and written after edits the names of the text must follow (SysML 3/10,
  * #95): Engine moved into Power, Vehicle given a short name, Engine a colour, the dependency a line
  * of its own, a port added to the compartment "ports".
  */

@@ -6,7 +6,7 @@ import { isUmlNotation, usesUml } from '../umlInUse'
 
 const box = { id: 'a', kind: 'box', name: 'A' } as const
 
-describe('SysML only where it is in use (J139)', () => {
+describe('SysML only where it is in use (J140)', () => {
   it('takes the SysML general view for SysML, and for no UML', () => {
     expect(isSysmlNotation('sysmlGeneral')).toBe(true)
     expect(isSysmlNotation(undefined)).toBe(false)

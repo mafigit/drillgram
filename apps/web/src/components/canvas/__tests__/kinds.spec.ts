@@ -17,7 +17,7 @@ describe('the search for shapes', () => {
 
   it('finds a shape by what it is for, and every shape of a library by the library', () => {
     expect(found('role')).toEqual(['C4: Person'])
-    // SysML's actor (SysML 7/10, J145) is a shape of its library too.
+    // SysML's actor (SysML 7/10, J146) is a shape of its library too.
     expect(found('actor')).toEqual(['Code: Swift actor', 'UML: Actor', 'SysML: Actor', 'C4: Person'])
     // The device (#51) last.
     expect(found('c4')).toEqual(['C4: Person', 'C4: Software System', 'C4: Container', 'C4: Component', 'C4: Infrastructure Node', 'C4: Deployment Node', 'C4: Device'])

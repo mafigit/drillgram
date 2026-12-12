@@ -28,7 +28,7 @@ import type { C4Level } from '../../index'
 // - An attribute owned by a box that lists attributes is a row of its compartment when a row says
 //   all of its header but its value: its own name, at most one type, a multiplicity, a direction,
 //   a short name, and no members. Else it is a box of its own, inside its owner. A port is a box on
-//   its owner's border, as one drawn in the editor (J139).
+//   its owner's border, as one drawn in the editor (J140).
 // - The first `doc` of a box is its doc; another one is kept text.
 // - A definition's `:>` that names a box of the file is a specialization; a usage's `:>` a
 //   subsetting, its `:>>` a redefinition. A usage's type is said on its card (`type`), not drawn.

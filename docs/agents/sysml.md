@@ -1,8 +1,8 @@
 # SysML v2
 
 SysML v2, based on OMG SysML 2.0, comes in slices (the issues "SysML 1/10" to "SysML 10/10"):
-the general view first (J139), then the textual notation read and written (SysML 2/10 and 3/10),
-then the other views and the hints (SysML 9/10, J147). The owner's decisions are in
+the general view first (J140), then the textual notation read and written (SysML 2/10 and 3/10),
+then the other views and the hints (SysML 9/10, J148). The owner's decisions are in
 `context/private/notes/decisions.md`. Say "SysML v2" and "based on OMG SysML 2.0"; never
 "compliant" or "certified", in code, docs, the app or a commit.
 
@@ -51,7 +51,7 @@ then the other views and the hints (SysML 9/10, J147). The owner's decisions are
   boxes and relationships, a J7 step, `tools.json` written anew), puts each new notation, shape and
   line in the key (`CanvasKey.vue`, `export/key.ts`) and keeps `context/` current.
 
-## The general view (SysML 1/10, J139)
+## The general view (SysML 1/10, J140)
 
 - **Definitions and usages.** Part, port, attribute and item, each a definition (`PartDefinition`,
   «part def») and a usage (`PartUsage`, «part»), and a package. A definition is drawn with square
@@ -105,7 +105,7 @@ then the other views and the hints (SysML 9/10, J147). The owner's decisions are
   a class diagram (`DIAGRAM_KINDS`), which is what those boxes are in UML. SysML's own text comes
   with SysML 3/10 (#95): File ▸ Export ▸ SysML v2, below.
 
-## The import (SysML 2/10, J140)
+## The import (SysML 2/10, J141)
 
 - **File ▸ Import ▸ SysML v2** (last, beside XMI: SysML is chosen on purpose, J117) reads a `.sysml`
   file or pasted text off the main thread (`workers/sysml.worker.ts`, `lib/sysmlImport.ts`) with
@@ -118,7 +118,7 @@ then the other views and the hints (SysML 9/10, J147). The owner's decisions are
   words as the tool's error.
 - **What becomes a box**: a package (a folder; a library package too), and a part, port, attribute
   or item, each a definition or a usage, nested in its owner (`DiagramElement.inside`, then
-  `ModelObject.parent`). A port usage is a box on its owner's border, as one drawn (J139). An
+  `ModelObject.parent`). A port usage is a box on its owner's border, as one drawn (J140). An
   attribute usage owned by a box that lists attributes is a row of its compartment when a row says
   all of its header but its value (its own name, at most one type, a multiplicity, a direction, a
   short name, no members, no other modifier); else a box. A port usage is a row of its owner's
@@ -159,7 +159,7 @@ then the other views and the hints (SysML 9/10, J147). The owner's decisions are
   redefinitions, 173 specializations, 161 subsettings, 12 dependencies), 6,017 members kept as text;
   reading all of them took 0.16 s, bringing them into workspaces 0.19 s.
 
-## The export (SysML 3/10, J141)
+## The export (SysML 3/10, J142)
 
 - **File ▸ Export ▸ SysML v2** (`.sysml`), offered where the workspace uses SysML (`usesSysml`, as
   XMI where it uses UML) on any view but a flow, and MCP's `export_diagram` with `format: 'sysml'`
@@ -274,7 +274,7 @@ then the other views and the hints (SysML 9/10, J147). The owner's decisions are
   nesting and the kinds (C4's are drawn around by default); a view's own switch
   (`View.enclosing`, "Draw … around it") is not kept. A line has no icons.
 
-## The interconnection view (SysML 4/10, J142)
+## The interconnection view (SysML 4/10, J143)
 
 - **What it adds** (`sysml/interconnection.ts`, registered by one line each in the lists and tables of
   `sysml/model.ts`): the boxes `ConnectionDefinition`, `InterfaceDefinition`, `FlowDefinition`
@@ -326,7 +326,7 @@ then the other views and the hints (SysML 9/10, J147). The owner's decisions are
   the fields a line's metaclass has of `item`, `type`, `sourceChain` and `targetChain`
   (`sysmlLineFieldsOf`, from `SYSML_CONNECTION_PARTS`; an allocation's chains and type too), saved with
   the label (`commitSysmlLine`, one `connectionTyped`); an emptied field takes the part away. A chain
-  is kept as typed, as an agent's is: the line still runs between its boxes (J142).
+  is kept as typed, as an agent's is: the line still runs between its boxes (J143).
 - **MCP**: `sysml` on `add_relationship` and `edit_relationship` takes `sourceChain`, `targetChain`,
   `type` and `item`; `set_view_notation` `sysmlInterconnection`; a J7 step.
 - **The hint** `sysml.connection-end` (`sysml/interconnectionHints.ts`), below.
@@ -334,7 +334,7 @@ then the other views and the hints (SysML 9/10, J147). The owner's decisions are
   the box of each end's chain; a chain that names a parameter (`a.out`, a row with a pin, no box)
   runs to the action and keeps the parameter in the chain, so `flow of Fuel from a.out to b.in`
   becomes a line between the actions `a` and `b`, written back as it came in.
-- **The official examples check** has the vehicle of J142 among `SYSML_ROUND_TRIPS`
+- **The official examples check** has the vehicle of J143 among `SYSML_ROUND_TRIPS`
   (`round-trip-interconnection`, as written, rewritten and exported after edits) and a drawn
   interconnection view written fresh (`exported-interconnection-drawn`): on 2026-12-12 the pilot read
   all 18 samples. It refused the drawn one while its connection, interface and flow defs had no
@@ -348,7 +348,7 @@ then the other views and the hints (SysML 9/10, J147). The owner's decisions are
   (`flow … from` inside a connection's body) stay text; a nested part is drawn on the view inside
   its owner, not inside its owner's card on one view.
 
-## Requirements (SysML 5/10, J143)
+## Requirements (SysML 5/10, J144)
 
 - **Metaclasses** (`sysml/requirements.ts`, taken into the lists and tables of `model.ts` with one
   line each): `RequirementDefinition` and `ConstraintDefinition` (square corners), `RequirementUsage`
@@ -419,7 +419,7 @@ then the other views and the hints (SysML 9/10, J147). The owner's decisions are
 - **Not yet:** a `require` that names a requirement stays kept text, and so do stakeholders,
   concerns and frames outside a requirement (actors are boxes since SysML 7/10, below).
 
-## Cases and sequences (SysML 7/10, J145)
+## Cases and sequences (SysML 7/10, J146)
 
 - **Metaclasses** (`sysml/cases.ts`, `sysml/occurrences.ts`, taken into the lists and tables of
   `model.ts` with one line each): `UseCaseDefinition`, `AnalysisCaseDefinition`,
@@ -498,7 +498,7 @@ then the other views and the hints (SysML 9/10, J147). The owner's decisions are
   drawn as a frame around a case; stakeholders, concerns and `frame` of a case (kept text, as before);
   event occurrences no message starts or ends at are not drawn.
 
-## Behaviour (SysML 6/10, J144)
+## Behaviour (SysML 6/10, J145)
 
 The action flow view and the state transition view, from files of their own: `sysml/behaviour.ts`
 (the metaclasses, parts, sizes, notations), `sysml/text/importBehaviour.ts` (the import) and
@@ -610,7 +610,7 @@ The action flow view and the state transition view, from files of their own: `sy
   does not read; the pilot reads both samples with it (`round-trip-behaviour-edited`,
   `exported-drawn-behaviour`).
 
-## Allocations and views (SysML 8/10, J146)
+## Allocations and views (SysML 8/10, J147)
 
 Allocations and SysML's own views, from files of their own: `sysml/allocation.ts` (the lines, their
 parts and keywords), `sysml/viewData.ts` (a view's SysML data, its notation, its form) and
@@ -669,7 +669,7 @@ register them.
   nested view is text of the view around it; the type of an allocation is not drawn on its line; a
   drawn allocation def with no end names is written with `source` and `target`.
 
-## Hints (SysML 9/10, J147)
+## Hints (SysML 9/10, J148)
 
 `SYSML_RULES` (`sysml/hints.ts`) is a rule set of the engine of hints (J87, `diagram/hints.ts`),
 registered after OCL's: on while a box carries `sysml` data, it checks those boxes and the SysML
@@ -743,7 +743,7 @@ export of SysML v2.**
   (`SysMLInteractive`, as its Jupyter kernel does; `SysmlCheck.java` calls it, nothing of it ported):
   - our own models (`sysml/testing/sysmlSamples.ts`, written out by apps/web
     `lib/__tests__/sysmlSamples.spec.ts` with `DRILLGRAM_SYSML_SAMPLES`): written with the model's
-    API (`writeSysml`, J139's model and every header part and relationship the writer writes, with
+    API (`writeSysml`, J140's model and every header part and relationship the writer writes, with
     the layout annotation of `sysmlLayoutMember` and `writeSysmlLayout`, quoted and escaped names,
     negative and fractional places, a view of no boxes), and the round-trip cases
     (`SYSML_ROUND_TRIPS`) as they are and rewritten by the text editor (`rewrittenSysml`: a layout of
@@ -777,7 +777,7 @@ export of SysML v2.**
   DiagramLayout { … } }`, as `layout.ts` writes it) is read by the pilot without an error or a
   warning, in our samples and after each example of the Release: it stays as it is.
 - **The export (SysML 3/10)** is in the write check: our samples have a drawn diagram as the export
-  writes it fresh (`exported-drawn`: J139's model with its layout, a C4 container that is a part
+  writes it fresh (`exported-drawn`: J140's model with its layout, a C4 container that is a part
   def, a box of no SysML, a plain line, so `DiagramBox` and `DiagramLine` too) and each case of
   `SYSML_ROUND_TRIPS` imported and exported after edits (`exportedSysml`: a definition renamed, a part
   def added that specializes it and depends on another box, every box placed); unedited, each gives

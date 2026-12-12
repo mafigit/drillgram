@@ -107,7 +107,7 @@ describe('textOf as XMI (issue #36)', () => {
   })
 })
 
-describe('a SysML v2 file (SysML 3/10, J141)', () => {
+describe('a SysML v2 file (SysML 3/10, J142)', () => {
   it('is named .sysml, and is no text format of textOf: it is written off the main thread', () => {
     expect(fileName('Overview', 'sysml')).toBe('overview.sysml')
     expect(isTextFormat('sysml')).toBe(false)

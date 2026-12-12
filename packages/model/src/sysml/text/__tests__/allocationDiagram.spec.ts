@@ -7,7 +7,7 @@ import type { Diagram, DiagramElement, Relationship } from '../../../diagram/mod
 
 // SysML 8/10 (#100): allocations read into lines and written back.
 
-/** J146's model: a logical and a physical architecture and the allocations between them. */
+/** J147's model: a logical and a physical architecture and the allocations between them. */
 const VEHICLE = `package Vehicle {
     package Logical {
         part def LogicalElement;

@@ -168,7 +168,7 @@ export interface DiagramKey {
   /** A UML timing diagram (J115): whether it has state lines, value lifelines, constraints. */
   timing?: { states: boolean; values: boolean; constraints: boolean }
   /**
-   * SysML v2's general view (J139): its definitions and usages by their corners, an abstract one,
+   * SysML v2's general view (J140): its definitions and usages by their corners, an abstract one,
    * its packages, its ports on a border, each kind of SysML relationship there is.
    */
   sysml?: {
@@ -189,10 +189,10 @@ export interface DiagramKey {
   }
 }
 
-/** What a SysML entry of the key shows (J139): a definition's or a usage's card, or a kind of relationship as it is drawn. */
+/** What a SysML entry of the key shows (J140): a definition's or a usage's card, or a kind of relationship as it is drawn. */
 export type SysmlKeyLook = 'definition' | 'usage' | 'direction' | 'actor' | SysmlConnectionMetaclass
 
-/** What the key says each kind of SysML relationship is (J139), with the sign SysML v2's text writes for it. */
+/** What the key says each kind of SysML relationship is (J140), with the sign SysML v2's text writes for it. */
 const SYSML_RELATIONSHIP_WORDS: Readonly<Record<SysmlConnectionMetaclass, string>> = {
   Specialization: 'Specialization :>',
   FeatureTyping: 'Feature typing :',
@@ -290,7 +290,7 @@ export type KeySign =
   | { type: 'fragment' }
   /** A timing diagram (J115): a state line, a value lifeline, a constraint. */
   | { type: 'timing'; sign: KeyTimingSign }
-  /** SysML v2 (J139): a definition's square corners, a usage's rounded ones, a relationship's ends. */
+  /** SysML v2 (J140): a definition's square corners, a usage's rounded ones, a relationship's ends. */
   | { type: 'sysml'; look: SysmlKeyLook }
 
 export interface KeyEntry {
@@ -391,7 +391,7 @@ export function keyList(key: DiagramKey): KeyEntry[] {
     const own = RELATIONSHIP_KEY[kind]
     entries.push({ id: own?.id ?? `uml:${slug(kind)}`, words: own?.words ?? words, sign: { type: 'umlRelationship', kind } })
   }
-  // SysML v2 (J139): definitions and usages by their corners, packages, ports, each kind of relationship.
+  // SysML v2 (J140): definitions and usages by their corners, packages, ports, each kind of relationship.
   if (key.sysml?.definitions) entries.push({ id: 'sysml:definition', words: 'Definition: square corners, «… def»', sign: { type: 'sysml', look: 'definition' } })
   if (key.sysml?.usages) entries.push({ id: 'sysml:usage', words: 'Usage: rounded corners, name : Type', sign: { type: 'sysml', look: 'usage' } })
   if (key.sysml?.abstract) entries.push({ id: 'sysml:abstract', words: 'Abstract: its name slanted', sign: { type: 'umlAbstract' } })
@@ -460,7 +460,7 @@ export function keyList(key: DiagramKey): KeyEntry[] {
 }
 
 /**
- * A SysML entry's sign (J139) as paths in a box 20 wide and 14 high, for the key on the canvas and
+ * A SysML entry's sign (J140) as paths in a box 20 wide and 14 high, for the key on the canvas and
  * in the picture alike: a definition's card with square corners, a usage's with rounded ones, a
  * relationship's line with its ends as the canvas draws them (canvas/sysmlEnds.ts).
  */

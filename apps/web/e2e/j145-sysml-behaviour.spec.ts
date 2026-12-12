@@ -51,8 +51,8 @@ const VEHICLE = `package Vehicle {
 }
 `
 
-// J144 SysML behaviour: docs/journeys.md#j144-sysml-behaviour
-test('J144 An imported action flow and state machine show in their views; a transition drawn is in the exported text; an else is a line, a stray transition a hint', async ({ editor, page, consoleErrors }) => {
+// J145 SysML behaviour: docs/journeys.md#j145-sysml-behaviour
+test('J145 An imported action flow and state machine show in their views; a transition drawn is in the exported text; an else is a line, a stray transition a hint', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   await editor.importSysml(VEHICLE, 'vehicle.sysml')
   await editor.drillDown('Vehicle')

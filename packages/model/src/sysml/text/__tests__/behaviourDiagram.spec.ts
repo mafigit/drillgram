@@ -9,7 +9,7 @@ import type { SysmlElement } from '../../model'
 // SysML 6/10 (#98): behaviour read into boxes and lines, and written back. An action's members, its
 // control nodes and successions; a state's states, its entry, do and exit, and its transitions.
 
-/** J144's file: an action that forks into two and joins again, and a vehicle's states. */
+/** J145's file: an action that forks into two and joins again, and a vehicle's states. */
 const VEHICLE = `package Vehicle {
     item def Fuel;
     item def Torque;

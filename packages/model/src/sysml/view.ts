@@ -5,7 +5,7 @@ import type { Diagram, DiagramElement, DrawnBox, Relationship } from '../diagram
 import type { ModelObject, View, Workspace } from '../diagram/workspace'
 import { sysmlViewsOf } from './views'
 
-// A view as SysML v2 text writes it (SysML 3/10, J141): the boxes on it with everything inside them,
+// A view as SysML v2 text writes it (SysML 3/10, J142): the boxes on it with everything inside them,
 // nested, and each where the view it stands on draws it. In SysML v2 the model is the text and its
 // owners hold their members, so the export of a view is the model under its boxes, not only what
 // the view shows; an imported text is written whole, with the boxes of it the view no longer shows.

@@ -367,7 +367,7 @@ Project started 2026-11-03.
   writes any view but a flow as a UML model, C4's kinds as stereotypes (J108, issue #36). Not yet:
   the SVG and PNG draw a classifier as a plain card and the line with no ends; D2 and PlantUML
   write no class diagram; Mermaid has no role names.
-- SysML general view (J139, 2026-12-12; SysML 1/10, [sysml](../docs/agents/sysml.md)): SysML v2,
+- SysML general view (J140, 2026-12-12; SysML 1/10, [sysml](../docs/agents/sysml.md)): SysML v2,
   based on OMG SysML 2.0, is a typed layer of its own beside UML: a box or a connection may carry
   `sysml` data, whatever its kind and its `uml`; `validateWorkspace` checks only its form. The
   notation "SysML general view" (under "SysML…" in the picker, unfolded once the workspace uses
@@ -383,8 +383,8 @@ Project started 2026-11-03.
   relationship tools, `set_view_notation` `sysmlGeneral`). "Change kind…" offers SysML's
   metaclasses, keeping the SysML parts the new one has too (`change_box_kind` `sysml`). The SVG and
   PNG draw what the canvas draws; Mermaid, D2 and PlantUML write a SysML box as a plain box with its
-  «keyword» and name, and XMI leaves SysML out (`sysml/plain.ts`); SysML v2's own text is J141's.
-- SysML v2 text imported (J140, 2026-12-12; SysML 2/10, [sysml](../docs/agents/sysml.md)): File,
+  «keyword» and name, and XMI leaves SysML out (`sysml/plain.ts`); SysML v2's own text is J142's.
+- SysML v2 text imported (J141, 2026-12-12; SysML 2/10, [sysml](../docs/agents/sysml.md)): File,
   Import, "SysML v2" reads a `.sysml` file (or pasted text, also into another format's dialog) off
   the main thread and brings it onto the open view as one change, which becomes a SysML general
   view: each package a folder with its members on the view inside it, part, port, attribute and
@@ -400,7 +400,7 @@ Project started 2026-11-03.
   Release 2026-10 with our parser (byte for byte back, imported) and has the pilot implementation of
   that release read our own models, with the layout annotation, and the Release's examples
   rewritten by our text editor. All pass; the layout annotation is accepted as written.
-- SysML v2 text exported (J141, 2026-12-12; SysML 3/10, [sysml](../docs/agents/sysml.md)): File,
+- SysML v2 text exported (J142, 2026-12-12; SysML 3/10, [sysml](../docs/agents/sysml.md)): File,
   Export, "SysML v2" (where the workspace uses SysML) writes the open view's boxes and all that
   stands in them as a `.sysml` file, in a worker: a drawn model fresh and idiomatic, an imported
   text from that text, changed only where the workspace differs from what the text says (a rename
@@ -412,7 +412,7 @@ Project started 2026-11-03.
   the boundary, plain lines, the colour, shape and icons of a box, the colour and line of a line, the
   ports of the compartment "ports"); the import reads it back. `sysmlFormat` is a `DiagramFormat` of its own; an agent exports with
   `export_diagram` `sysml`.
-- SysML requirements (J143, 2026-12-12; SysML 5/10, [sysml](../docs/agents/sysml.md)): requirement
+- SysML requirements (J144, 2026-12-12; SysML 5/10, [sysml](../docs/agents/sysml.md)): requirement
   and constraint definitions and usages are boxes of the library "SysML": a requirement with its id
   before its name (`<R1> massLimit`), its text (doc), subject, attributes and require and assume
   constraints in compartments, nested requirements boxes in boxes; a constraint with its expression.
@@ -422,7 +422,7 @@ Project started 2026-11-03.
   unedited text byte for byte. "Requirements" under Model views (where SysML is in use) is a grid of
   every requirement with what satisfies and verifies it; an agent reads it with `read_requirements`.
   The hint `sysml.requirement-end` says when a satisfy or verify ends at no requirement.
-- SysML behaviour (J144, 2026-12-12; SysML 6/10, [sysml](../docs/agents/sysml.md)): action defs,
+- SysML behaviour (J145, 2026-12-12; SysML 6/10, [sysml](../docs/agents/sysml.md)): action defs,
   actions, performs, sends, accepts, state defs and states are SysML boxes; the start, done, fork,
   join, decide and merge are drawn as UML's signs; an action's parameters are pins on its border, a
   state lists its entry, do and exit. Successions and transitions are lines that say their trigger,
@@ -431,7 +431,7 @@ Project started 2026-11-03.
   boxes and lines instead of kept text, the export writes them back (unedited byte for byte; a new
   transition a statement at the end of its owner). An agent draws them (`sysml` parts on the box and
   relationship tools).
-- SysML cases and sequences (J145, 2026-12-12; SysML 7/10, [sysml](../docs/agents/sysml.md)): use
+- SysML cases and sequences (J146, 2026-12-12; SysML 7/10, [sysml](../docs/agents/sysml.md)): use
   case, analysis and verification case definitions and usages are boxes of the library "SysML" with
   their subject and objective in compartments; an actor is a stick figure inside its case; an include
   is a dashed line with «include»; a verify from a verification case is its objective's `verify`.
@@ -440,7 +440,7 @@ Project started 2026-11-03.
   diagram, its messages `message start of StartCmd from a to b;` in SysML v2 text, in their order. The
   import reads all of these (messages per owner into sequence views), the export writes them back, an
   unedited text byte for byte. Hints `sysml.include-end` and `sysml.actor-owner`.
-- SysML allocations and views (J146, 2026-12-12; SysML 8/10, [sysml](../docs/agents/sysml.md)):
+- SysML allocations and views (J147, 2026-12-12; SysML 8/10, [sysml](../docs/agents/sysml.md)):
   allocations and allocation defs are dashed lines with «allocate» or «allocation def» between any
   boxes, read and written as SysML v2 text (`allocate a to b;`, nested ones, chains past a box). A
   SysML `view` (or `view def`) is a view of the box that owns it, with the boxes it exposes as its
@@ -448,7 +448,7 @@ Project started 2026-11-03.
   text (`View.sysml`); a view added in a SysML notation, or by an agent with `create_view` and
   `sysml`, is written as a `view` with an `expose` per card. Unedited, the text comes back byte for
   byte; a card added is a new `expose`.
-- SysML hints (J147, 2026-12-12; SysML 9/10, [sysml](../docs/agents/sysml.md)): the rule set
+- SysML hints (J148, 2026-12-12; SysML 9/10, [sysml](../docs/agents/sysml.md)): the rule set
   "SysML" (`SYSML_RULES`, `sysml/hints.ts`) on the engine of hints, for the boxes with `sysml` data:
   a type that names nothing in the workspace ("not found"; a name of the standard library, known by
   its package names only, a quiet "from the standard library, not checked"), a usage typed by a
@@ -456,7 +456,7 @@ Project started 2026-11-03.
   redefinition of a feature the owner does not inherit, a cycle of specializations. Shown, never
   refused; `check_diagram` has them. Later slices add theirs (`sysmlEndRule` for a satisfy's or a
   verify's ends; SysML 4/10 the ends of a connection or a flow, `sysml.connection-end`).
-- SysML interconnection view (J142, 2026-12-12; SysML 4/10, [sysml](../docs/agents/sysml.md)): the
+- SysML interconnection view (J143, 2026-12-12; SysML 4/10, [sysml](../docs/agents/sysml.md)): the
   notation "SysML interconnection view" (the views inside its SysML boxes take it on) and, in the
   library "SysML", connection, interface and flow defs. Lines between parts and ports: connection,
   interface («interface»), binding ("="), flow ("of Fuel", an arrow the way it flows), succession
@@ -1356,7 +1356,7 @@ Project started 2026-11-03.
   MCP client can be paired with the open workspace. The relay is the Worker or the server
   (`/mcp`), with the same answers (`architecture.md`, "Server").
   The client can read the workspace, switch views, edit the diagram, arrange cards, import and
-  export, and move through history. Its frames take a cloud's style and stand in frames (J77, J79); it adds infrastructure nodes (J82) and tells flows (J13: `create_flow`, `add_flow_step`, `edit_flow_step`, `move_flow_step`, `delete_flow_step`; `read_diagram` and `read_workspace` give the steps and say which views are flows). It colours boxes (`set_box_color`) and frames (`group_boxes`, `edit_group`: `color`, `opacity`), resizes cards (`resize_box`), sticks notes (`attach_note`, `detach_note`), takes cards off added views (`remove_boxes_from_view`) and reads, writes and resolves comments as "Agent" (`read_comments`, `add_comment`, `reply_to_comment`, `resolve_comment`, `delete_comment`). It finds where a box is used and reads the dependency matrix (J88: `find_usages`, `read_dependency_matrix`), and the grid of SysML requirements (J143: `read_requirements`); it draws a SysML sequence view with `create_interaction`'s `notation` (J145). It records architecture decisions (J101: `list_decisions`, `read_decision`, `add_decision`, `edit_decision`, `link_decision`, `unlink_decision`, `supersede_decision`, `delete_decision`; `read_diagram` and `read_workspace` give a box's `decisions`). It gathers a landscape from other workspaces and updates it (J99: `gather_workspaces`, `update_from_sources`; `read_workspace` lists the sources), imports Docker Compose (`import_diagram` with `compose`) and compares a box with a Compose file (J100: `compare_with_compose`). It tags boxes (J12: `tag_box`, `untag_box`, `rename_tag`, `delete_tag`, `rename_tag_group`, `delete_tag_group`; `read_workspace` gives `tag_groups`) and leaves cards off a view (J94: `leave_off_view`, `show_on_view_again`; `read_diagram` gives `left_off`). Rule (owner, 2026-12-01): every feature that changes or reads a diagram is a tool too; UI-only settings (theme, lock, camera marks) are not. The sharing dialog gives setup instructions for Claude, Codex
+  export, and move through history. Its frames take a cloud's style and stand in frames (J77, J79); it adds infrastructure nodes (J82) and tells flows (J13: `create_flow`, `add_flow_step`, `edit_flow_step`, `move_flow_step`, `delete_flow_step`; `read_diagram` and `read_workspace` give the steps and say which views are flows). It colours boxes (`set_box_color`) and frames (`group_boxes`, `edit_group`: `color`, `opacity`), resizes cards (`resize_box`), sticks notes (`attach_note`, `detach_note`), takes cards off added views (`remove_boxes_from_view`) and reads, writes and resolves comments as "Agent" (`read_comments`, `add_comment`, `reply_to_comment`, `resolve_comment`, `delete_comment`). It finds where a box is used and reads the dependency matrix (J88: `find_usages`, `read_dependency_matrix`), and the grid of SysML requirements (J144: `read_requirements`); it draws a SysML sequence view with `create_interaction`'s `notation` (J146). It records architecture decisions (J101: `list_decisions`, `read_decision`, `add_decision`, `edit_decision`, `link_decision`, `unlink_decision`, `supersede_decision`, `delete_decision`; `read_diagram` and `read_workspace` give a box's `decisions`). It gathers a landscape from other workspaces and updates it (J99: `gather_workspaces`, `update_from_sources`; `read_workspace` lists the sources), imports Docker Compose (`import_diagram` with `compose`) and compares a box with a Compose file (J100: `compare_with_compose`). It tags boxes (J12: `tag_box`, `untag_box`, `rename_tag`, `delete_tag`, `rename_tag_group`, `delete_tag_group`; `read_workspace` gives `tag_groups`) and leaves cards off a view (J94: `leave_off_view`, `show_on_view_again`; `read_diagram` gives `left_off`). Rule (owner, 2026-12-01): every feature that changes or reads a diagram is a tool too; UI-only settings (theme, lock, camera marks) are not. The sharing dialog gives setup instructions for Claude, Codex
   and Claude Code. Changes go into the workspace's change log. See [operations](operations.md#connect-an-mcp-client).
   While a client is connected a neutral chip over the canvas says "Agent connected" ("· working"
   while a tool call runs; `AgentPresence.vue` in `App.vue`); what a tool call changed is ringed

@@ -17,7 +17,7 @@ import {
 import { readSysmlDiagram } from '../text/index'
 import type { Workspace } from '../../index'
 
-// The open view written as SysML v2 (SysML 3/10, J141): the boxes on it and all that is inside
+// The open view written as SysML v2 (SysML 3/10, J142): the boxes on it and all that is inside
 // them, nested; each box where its view draws it; an imported text from its own text.
 
 const SOURCE = `// Vehicles of our own.

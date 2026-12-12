@@ -3,7 +3,7 @@ import { readSysmlDiagram } from '@drillgram/model/sysml-text'
 import { sysmlPlaces } from '../sysmlPlaces'
 import type { SysmlArrange } from '../sysmlPlaces'
 
-// Where the boxes of an imported SysML v2 text go (J140): the places of its layout annotation, and
+// Where the boxes of an imported SysML v2 text go (J141): the places of its layout annotation, and
 // the rest of each view arranged by the layout engine, beside them.
 
 const TEXT = `package Vehicles {

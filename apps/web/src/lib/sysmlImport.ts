@@ -1,8 +1,8 @@
 import type { Diagram } from '@drillgram/model'
 import type { SysmlRead } from '@drillgram/model/sysml-text'
 
-// Reading SysML v2 text for the import (SysML 2/10, J140), and writing it for the export (SysML 3/10,
-// J141), in a worker (`workers/sysml.worker.ts`), so the page never stops while a large file is read
+// Reading SysML v2 text for the import (SysML 2/10, J141), and writing it for the export (SysML 3/10,
+// J142), in a worker (`workers/sysml.worker.ts`), so the page never stops while a large file is read
 // or an imported one is edited: each request gets its own answer. A text that does not read is an
 // error whose message says its line and column; what cannot be written is a `DiagramFormatError`,
 // as any format's.

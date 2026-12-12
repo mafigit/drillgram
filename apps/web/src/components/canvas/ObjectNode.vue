@@ -186,7 +186,7 @@ const isComponent = computed(() => uml.value?.metaclass === 'Component')
 const isPortCard = computed(() => isPort(props.data))
 /** Where the arrows of a SysML port's direction point (SysML 4/10); none for a UML port, or a port of no direction. */
 const portHeadings = computed(() => (isPortCard.value && props.data.sysml && !props.data.uml ? portArrows(props.data.sysml.direction, props.data.portSide) : []))
-// SysML v2 (J139): a definition with square corners, a usage with rounded ones, the keyword in
+// SysML v2 (J140): a definition with square corners, a usage with rounded ones, the keyword in
 // guillemets over the name («part def»), a usage's title its type (`engine : Engine`), then the
 // compartments "attributes" and "ports", each named, a feature a row as SysML writes it. A port
 // usage is a port's small square on its owner's border; a package its folder.
@@ -817,7 +817,7 @@ function commitText() {
           </li>
         </ul>
       </template>
-      <!-- SysML v2's compartments (J139): each named, a feature a row, as SysML writes it. -->
+      <!-- SysML v2's compartments (J140): each named, a feature a row, as SysML writes it. -->
       <div v-for="compartment in sysmlCompartments" :key="compartment.name" class="card-compartment is-sysml" :class="selected ? 'nowheel overflow-y-auto' : 'overflow-hidden'">
         <p class="compartment-name" aria-hidden="true">{{ compartment.name }}</p>
         <ul :aria-label="compartment.name">

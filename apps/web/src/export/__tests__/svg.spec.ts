@@ -793,7 +793,7 @@ describe('a UML class diagram (issue #41)', () => {
   })
 })
 
-describe('a SysML general view (J139)', () => {
+describe('a SysML general view (J140)', () => {
   const sysmlCard = (name: string, x: number, y: number, sysml: NonNullable<Scene['cards'][number]['sysml']>, more: Partial<Scene['cards'][number]> = {}): Scene['cards'][number] => ({
     x,
     y,
@@ -892,7 +892,7 @@ describe('a SysML general view (J139)', () => {
   })
 })
 
-describe('SysML behaviour (SysML 6/10, J144)', () => {
+describe('SysML behaviour (SysML 6/10, J145)', () => {
   const box = (name: string, x: number, sysml: NonNullable<Scene['cards'][number]['sysml']>, size = { width: 220, height: 140 }): Scene['cards'][number] => ({ x, y: 0, ...size, name, kind: 'box', external: false, icons: [], sysml })
   const scene: Scene = {
     title: 'ProvidePower',

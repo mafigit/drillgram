@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest'
 import type { SysmlConnection } from '@drillgram/model'
 import { sysmlLineFieldsOf, sysmlLineFormOf, sysmlOfLineForm } from '../sysmlLineForm'
 
-// A line's parts of the interconnection view in its form (SysML 4/10, J142): its item, its type and
+// A line's parts of the interconnection view in its form (SysML 4/10, J143): its item, its type and
 // the chains of its ends, edited in the form as an agent edits them with `edit_relationship`.
 
 const FLOW: SysmlConnection = { metaclass: 'FlowUsage', item: 'Fuel', sourceChain: 'tank.fuelOut', targetChain: 'powertrain.engine.inlet' }
 
-describe('the parts of a SysML line in its form (J142)', () => {
+describe('the parts of a SysML line in its form (J143)', () => {
   it('offers the parts its metaclass has, in the order of the text: item, type, then the ends', () => {
     expect(sysmlLineFieldsOf('FlowUsage')).toEqual(['item', 'type', 'sourceChain', 'targetChain'])
     expect(sysmlLineFieldsOf('ConnectionUsage')).toEqual(['type', 'sourceChain', 'targetChain'])

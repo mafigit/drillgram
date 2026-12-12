@@ -61,8 +61,8 @@ async function runsBetween(editor: DiagramEditor, line: Locator, from: Locator, 
 const NO_FEATURE = (end: 'starts' | 'ends', at: string) =>
   `Connection 'Vehicle' to 'FuelLine' ${end} at ${at}, which is no feature of its context: ${at} is no usage; SysML connects the features of one context, reached through usages`
 
-// J142 A SysML interconnection view: docs/journeys.md#j142-a-sysml-interconnection-view
-test('J142 A vehicle imported onto an interconnection view: its ports connected across two levels, its fuel flowing, its chains written as they came in', async ({ editor, page, consoleErrors }) => {
+// J143 A SysML interconnection view: docs/journeys.md#j143-a-sysml-interconnection-view
+test('J143 A vehicle imported onto an interconnection view: its ports connected across two levels, its fuel flowing, its chains written as they came in', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   await editor.setNotation('SysML interconnection view')
   await editor.importSysml(VEHICLE, 'vehicle.sysml')

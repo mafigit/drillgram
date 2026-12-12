@@ -5160,6 +5160,12 @@ Test: `apps/web/e2e/j146-sysml-cases-and-sequences.spec.ts`
    Add the parts "person" (type "Driver") and "car" (type "Vehicle"), an asynchronous message
    "start of StartCmd" from "person" to "car" and a reply "ready" from "car" to "person". Export as
    SysML v2.
+5. On its own: import a `.sysml` file with the part def "Cruise": the part "driver" (`event
+   setSpeed.sourceEvent;`, the part "hand" with the event occurrence "wave"), the part "vehicle"
+   with the parts "controller" (`event setSpeed.targetEvent;`, the event occurrence "sensed") and
+   "engine" (the event occurrence "fuelled"), `message setSpeed of SetSpeed;` and `then message fuel
+   from vehicle.controller to vehicle.engine.fuelled;`. Open "Cruise", then its sequence view; go
+   back to the Overview and export as SysML v2.
 
 Expected: cases of SysML v2, based on OMG SysML 2.0 (docs/agents/sysml.md, "Cases and
 sequences"), are boxes: "Drive Vehicle" under «use case def», with the compartments "objective"
@@ -5181,7 +5187,11 @@ sequence view is a view of its own: two lifelines, the parts' cards drawn the Sy
 messages between them, the reply dashed with an open arrow; its export writes the two parts,
 `message start of StartCmd from person to car;` and `message ready from car to person;`, and keeps
 the reply's kind in the package at the end (`metadata DiagramMessage`, `place = 2`, `kind =
-"reply"`): SysML 2.0 has no word for it.
+"reply"`): SysML 2.0 has no word for it. The cruise's sequence view (#103) has the lifelines
+"driver", "controller" and "engine" (not "vehicle"), "setSpeed of SetSpeed" from "driver" to
+"controller" (where its event occurrences say it starts and ends) and "fuel" from "controller" to
+"engine"; dots for "fuelled" on the engine's lifeline, "sensed" on the controller's, and
+"hand.wave" on the driver's (the hand is no lifeline). Exported, the file is the one imported.
 
 ## J147 SysML allocations and views
 

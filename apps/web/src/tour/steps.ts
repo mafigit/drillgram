@@ -111,7 +111,7 @@ export function tourSteps(browserOnly: boolean, agentSharing = false): TourStep[
     {
       id: 'inside',
       title: 'Inside the box',
-      text: `"${TOUR_BOX}" is now the frame around its parts. What it is connected to stands outside the frame. A red line is a connection of the box that no part of it has yet.`,
+      text: `"${TOUR_BOX}" is now the frame around its parts. What it is connected to stands outside the frame. A dashed line with an open head is a connection of the box that no part of it has yet.`,
       target: ['[data-testid="boundary"]'],
       side: 'right',
       at: 'inside',
@@ -270,7 +270,7 @@ export function tourSteps(browserOnly: boolean, agentSharing = false): TourStep[
           {
             id: 'agent',
             title: 'Work with an agent',
-            text: '"Connect agent" shares this workspace with an AI agent over MCP: Claude, Codex or Claude Code get an address and a key, and read and change the diagrams with you. While one is connected, a glow runs around the window.',
+            text: '"Connect agent" shares this workspace with an AI agent over MCP: Claude, Codex or Claude Code get an address and a key, and read and change the diagrams with you. While one is connected, "Agent connected" stands under the top bar.',
             target: [button('Connect agent'), button('Agent sharing active')],
           } satisfies TourStep,
         ]
@@ -288,7 +288,7 @@ export function tourSteps(browserOnly: boolean, agentSharing = false): TourStep[
     {
       id: 'done',
       title: 'That is the tour',
-      text: 'The bookshop stays here to try things on. For a clean start, empty the workspace with its button in the top bar, or make a new one. An empty workspace offers the tour again.',
+      text: 'The bookshop stays here to try things on. For a clean start, empty the workspace with File, then "Clear workspace", or make a new one. An empty workspace offers the tour again.',
     },
   ]
 }

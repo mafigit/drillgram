@@ -1,5 +1,5 @@
-import { sysmlName, writeSysmlMember } from './writer'
-import { isJunctionStatement, readInterconnection, sameEnd, stepsOf } from './importInterconnection'
+import { sysmlMultiplicity, sysmlName, writeSysmlMember } from './writer'
+import { isJunctionStatement, junctionFlows, readInterconnection, sameEnd, stepsOf, writtenEnds } from './importInterconnection'
 import { parseSysml } from './document'
 import { INTERCONNECTION_DEFINITIONS, JUNCTION_END, JUNCTION_KEYWORD, isInterconnectionJunction, isInterconnectionLine } from '../interconnection'
 import { isSysmlUsage, sameSysml } from '../model'
@@ -8,7 +8,7 @@ import type { SysmlEditTarget, SysmlPlace, SysmlTextEditor } from './editor'
 import type { SysmlTextDocument, SysmlTextElement, SysmlTextReference } from './document'
 import type { SysmlMemberDescription } from './writer'
 import type { SysmlTree, SysmlTreeNode } from '../tree'
-import type { SysmlLineFlow } from '../interconnection'
+import type { SysmlJunctionFlow, SysmlLineFlow } from '../interconnection'
 import type { Diagram, Relationship } from '../../diagram/model'
 
 // The interconnection view written as SysML v2 text (SysML 4/10, #96), for the export (`export.ts`).
@@ -211,24 +211,75 @@ function junctionChains(tree: SysmlTree, lines: readonly Relationship[], junctio
   return junctionLinesOf(tree, lines, junction).map((line) => endChain(junction.parent, tree.nodes.get(line.to)!, line.sysml!.targetChain))
 }
 
+/** The ends of a junction as the text writes them, each with its multiplicity and name: `[1] s ::> a.x`. */
+function junctionEndsOf(tree: SysmlTree, lines: readonly Relationship[], junction: SysmlTreeNode): WrittenEndText[] {
+  return junctionLinesOf(tree, lines, junction).map((line) => ({
+    chain: endChain(junction.parent, tree.nodes.get(line.to)!, line.sysml!.targetChain),
+    ...(line.label !== undefined && { name: line.label }),
+    ...(line.sysml!.multiplicity !== undefined && { multiplicity: line.sysml!.multiplicity }),
+  }))
+}
+
+interface WrittenEndText {
+  chain: string
+  name?: string
+  multiplicity?: string
+}
+
+const endText = (end: WrittenEndText) => `${end.multiplicity === undefined ? '' : `${sysmlMultiplicity(end.multiplicity)} `}${end.name === undefined ? '' : `${sysmlName(end.name)} ::> `}${end.chain}`
+
 /** Whether a junction's name is one of its own: one named by its keyword alone has none. */
 const ownName = (junction: SysmlTreeNode) => isInterconnectionJunction(junction.element.sysml?.metaclass) && junction.element.name !== JUNCTION_KEYWORD[junction.element.sysml.metaclass]
 
+/** The flows a junction carries that run between two of the ends it has now, by their names: a flow never names what is gone. */
+function junctionFlowsNow(tree: SysmlTree, lines: readonly Relationship[], junction: SysmlTreeNode): SysmlJunctionFlow[] {
+  const names = new Set(junctionLinesOf(tree, lines, junction).flatMap((line) => line.label ?? []))
+  return (junction.element.sysml?.flows ?? []).filter((flow) => names.has(flow.from) && names.has(flow.to) && flow.from !== flow.to)
+}
+
+/** A flow a junction carries, written from its parts between its ends by their names: `flow of Fuel from s.self to d.self;`. */
+function junctionFlowStatement(flow: SysmlJunctionFlow): string {
+  const { from, to, text: _text, ...parts } = flow
+  return flowStatement(parts, [sysmlName(from), sysmlName(to)])
+}
+
 /**
- * The statement of a junction, an n-ary connection or interface (SysML 4/10), `connection hub : Hub
- * connect (a.p, b.q, c.r);`; undefined for a box that is no junction.
+ * A flow a junction carries as its statement: its text where that still names the junction's ends by
+ * their names (also after the junction's name, as it is now); else from its parts.
+ */
+function junctionFlowText(flow: SysmlJunctionFlow, junction: SysmlTreeNode): string {
+  if (flow.text === undefined) return junctionFlowStatement(flow)
+  try {
+    const element = parseSysml(`connection ${ownName(junction) ? sysmlName(junction.element.name) : 'junction'} connect (${sysmlName(flow.from)} ::> a, ${sysmlName(flow.to)} ::> b, c) {\n    ${flow.text}\n}`).elements[0]!
+    const read = junctionFlows(element)?.[0]
+    if (read !== undefined && read.from === flow.from && read.to === flow.to) return flow.text
+  } catch {
+    // Not readable as a flow of the junction: written from its parts.
+  }
+  return junctionFlowStatement(flow)
+}
+
+/**
+ * The statement of a junction, an n-ary connection or interface (SysML 4/10), `connection hub[2] :
+ * Hub connect ([1] s ::> a.p, d ::> b.q, c.r) { flow of Fuel from s.self to d.self; }`; undefined for
+ * a box that is no junction.
  */
 export function junctionStatement(tree: SysmlTree, lines: readonly Relationship[], junction: SysmlTreeNode): string | undefined {
   const sysml = junction.element.sysml
   if (sysml === undefined || !isInterconnectionJunction(sysml.metaclass)) return undefined
-  const chains = junctionChains(tree, lines, junction)
-  const ends = `(${chains.join(', ')})`
-  const declaration = [ownName(junction) ? sysmlName(junction.element.name) : undefined, sysml.type === undefined ? undefined : `: ${sysml.type}`].filter((word) => word !== undefined).join(' ')
+  const ends = junctionEndsOf(tree, lines, junction)
+  const multiplicity = sysml.multiplicity === undefined ? '' : sysmlMultiplicity(sysml.multiplicity)
+  const name = ownName(junction) ? sysmlName(junction.element.name) : undefined
+  // Its multiplicity after its name, as the Release writes a usage's (`hub[2] : Hub`).
+  const declaration = [name === undefined ? (multiplicity === '' ? undefined : multiplicity) : `${name}${multiplicity}`, sysml.type === undefined ? undefined : `: ${sysml.type}`].filter((word) => word !== undefined).join(' ')
   const keyword = sysml.metaclass === 'InterfaceUsage' ? 'interface' : 'connection'
   // Fewer than two ends cannot be written as connected (SysML 2.0's grammar wants two): the declaration alone.
-  if (chains.length < 2) return declaration === '' ? `${keyword};` : `${keyword} ${declaration};`
-  if (declaration === '') return keyword === 'interface' ? `interface ${ends};` : `connect ${ends};`
-  return `${keyword} ${declaration} connect ${ends};`
+  if (ends.length < 2) return declaration === '' ? `${keyword};` : `${keyword} ${declaration};`
+  const carried = junctionFlowsNow(tree, lines, junction).map((flow) => junctionFlowText(flow, junction))
+  const body = carried.length === 0 ? ';' : ` {\n${carried.map((text) => `    ${text}`).join('\n')}\n}`
+  const written = `(${ends.map(endText).join(', ')})`
+  if (declaration === '') return keyword === 'interface' ? `interface ${written}${body}` : `connect ${written}${body}`
+  return `${keyword} ${declaration} connect ${written}${body}`
 }
 
 /** Whether a line is one of the interconnection view's, between two boxes the text writes. */
@@ -271,6 +322,8 @@ export function editInterconnections(edits: InterconnectionEdits): void {
   const stale: { element: SysmlTextElement; read: NonNullable<ReturnType<typeof readInterconnection>> }[] = []
   for (const element of document.all()) {
     if (!isInterconnectionLine(element.metaclass) || !edits.isRead(element)) continue
+    // A flow a junction carries is the junction's (`editJunctions`), even one that names it (`hub.s.fuel`).
+    if (element.owner !== undefined && isJunctionStatement(element.owner)) continue
     const read = readInterconnection(element, document, edits.baseId)
     // Kept text: what a line has no place for.
     if (read === undefined) continue
@@ -309,7 +362,8 @@ export function editInterconnections(edits: InterconnectionEdits): void {
       continue
     }
     if (!sameHeader(line, read)) guarded('A connection', () => editor.replaceHeader(element, interconnectionStatement(tree, line, context, 'header')))
-    guarded('A connection', () => editCarried(editor, element, read.sysml.flows ?? [], line.sysml!.flows ?? [], connectionEnds(tree, line.sysml!.type)))
+    const names = connectionEnds(tree, line.sysml!.type)
+    guarded('A connection', () => editCarried(editor, element, read.sysml.flows ?? [], line.sysml!.flows ?? [], (flow) => flowStatement(flow, names)))
   }
   for (const line of left) {
     const context = interconnectionContext(tree, line)
@@ -328,7 +382,7 @@ function sameHeader(line: Relationship, read: { label?: string; sysml: Relations
 }
 
 /** What a flow says, without the text it was read from. */
-const flowParts = ({ text: _text, ...parts }: SysmlLineFlow) => JSON.stringify(parts)
+const flowParts = ({ text: _text, ...parts }: SysmlLineFlow | SysmlJunctionFlow) => JSON.stringify(parts)
 
 /**
  * The body of a statement edited to carry a line's flows, written back minimally: a member that
@@ -336,7 +390,7 @@ const flowParts = ({ text: _text, ...parts }: SysmlLineFlow) => JSON.stringify(p
  * texts) stays as it is; a flow edited takes the place of one that went between the same two kept
  * ones, the others go; a flow new there is written before the next one kept, or at the end.
  */
-function editCarried(editor: SysmlTextEditor, element: SysmlTextElement, read: readonly SysmlLineFlow[], flows: readonly SysmlLineFlow[], names: readonly [string, string]): void {
+function editCarried<Flow extends SysmlLineFlow | SysmlJunctionFlow>(editor: SysmlTextEditor, element: SysmlTextElement, read: readonly Flow[], flows: readonly Flow[], write: (flow: Flow) => string): void {
   const members = element.members
   const memberOf: (number | undefined)[] = flows.map(() => undefined)
   const used = new Set<number>()
@@ -346,7 +400,7 @@ function editCarried(editor: SysmlTextEditor, element: SysmlTextElement, read: r
       const found = read.findIndex((was, index) => !used.has(index) && fits(flow, was))
       if (found >= 0) (memberOf[at] = found, used.add(found))
     })
-  match((flow, was) => flow.text !== undefined && flow.text === was.text)
+  match((flow, was) => flow.text !== undefined && flow.text === was.text && flowParts(flow) === flowParts(was))
   match((flow, was) => flowParts(flow) === flowParts(was))
   // The members that went, each in the gap after as many kept ones as stand before it in the text.
   const gapOfMember = (index: number) => [...used].filter((one) => one < index).length
@@ -354,7 +408,7 @@ function editCarried(editor: SysmlTextEditor, element: SysmlTextElement, read: r
   let keptSoFar = 0
   flows.forEach((flow, at) => {
     if (memberOf[at] !== undefined) return void keptSoFar++
-    const text = flowStatement(flow, names)
+    const text = write(flow)
     const slot = gone.findIndex((index) => gapOfMember(index) === keptSoFar)
     if (slot >= 0) {
       editor.replaceMember(members[gone[slot]!]!, text)
@@ -378,12 +432,24 @@ function editJunctions(edits: InterconnectionEdits): void {
     if (!isJunctionStatement(element) || !edits.isRead(element)) continue
     const node = edits.nodeOf(element)
     if (node === undefined) continue
-    const written = element.references.filter((reference) => reference.role === 'end').map((reference) => reference.text)
-    const now = junctionChains(tree, edits.lines, node)
+    const written = writtenEnds(element)
+    const now = junctionEndsOf(tree, edits.lines, node)
     const named = element.name !== undefined
     const type = element.references.find((reference) => reference.role === 'typing')?.text
-    if (named === ownName(node) && type === node.element.sysml?.type && now.length === written.length && now.every((chain, at) => chain === written[at])) continue
-    guarded(`"${node.element.name}"`, () => editor.replaceMember(element, junctionStatement(tree, edits.lines, node)!))
+    // Its own multiplicity is the box's, written in place as any usage's (`setMultiplicity`).
+    const sameEnds = now.length === written.length && now.every((end, at) => end.chain === written[at]!.chain && end.name === written[at]!.name && end.multiplicity === written[at]!.multiplicity)
+    const header = named === ownName(node) && type === node.element.sysml?.type && sameEnds
+    const [was, flows] = [junctionFlows(element) ?? [], junctionFlowsNow(tree, edits.lines, node)]
+    const same = flows.length === was.length && flows.every((flow, at) => flowParts(flow) === flowParts(was[at]!))
+    if (header && same) continue
+    const label = `"${node.element.name}"`
+    // It carries none now, or had no body to keep, or has too few ends: written anew in its place.
+    if (flows.length === 0 || element.members.length === 0 || now.length < 2) {
+      guarded(label, () => editor.replaceMember(element, junctionStatement(tree, edits.lines, node)!))
+      continue
+    }
+    if (!header) guarded(label, () => editor.replaceHeader(element, junctionStatement(tree, edits.lines, node)!))
+    guarded(label, () => editCarried(editor, element, was, flows, junctionFlowStatement))
   }
 }
 

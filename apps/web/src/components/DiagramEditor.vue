@@ -154,6 +154,8 @@ import {
   tidyUmlElement,
   umlLineKeyword,
   interconnectionLabel,
+  JUNCTION_END,
+  junctionEndFlows,
   allocationLabel,
   sysmlLineKeyword,
   sysmlEventMarks,
@@ -3923,9 +3925,13 @@ const links = computed(() => {
       (!c.uml && (interconnectionLabel(c.label, c.sysml) ?? allocationLabel(c.label, c.sysml))) || c.label,
       c.technology && `[${c.technology}]`,
     ].filter(Boolean).join(' ') || undefined
+  // A junction's line to an end (SysML 4/10) draws the flows the junction carries from or to that end, by its name.
+  const junctions = new Map(workspace.value.model.objects.flatMap((o) => (isInterconnectionJunction(o.sysml?.metaclass) ? [[o.id, o.sysml] as const] : [])))
+  const carried = (c: { from: string; label?: string; sysml?: SysmlConnection }) =>
+    c.sysml?.metaclass === JUNCTION_END && junctions.has(c.from) ? { ...c.sysml, flows: junctionEndFlows(junctions.get(c.from), c.label) } : c.sysml
   const own = workspace.value.model.connections
     .filter((c) => shown.has(c.id))
-    .map((c) => ({ id: c.id, from: c.from, to: c.to, label: says(c), colour: c.colour, line: c.line, uml: c.uml, sysml: c.sysml, lifted: false }))
+    .map((c) => ({ id: c.id, from: c.from, to: c.to, label: says(c), colour: c.colour, line: c.line, uml: c.uml, sysml: carried(c), lifted: false }))
   const lifted = liftedConnections(workspace.value, viewId.value).map((line) => ({
     id: `lifted ${line.from} ${line.to}`,
     from: line.from,

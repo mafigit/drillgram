@@ -5042,6 +5042,20 @@ message from target to source; a flow added takes the cursor in its item. Saved,
 changed, where it stood: `flow of Diesel from source.self to target.self;` in the fuel's place, the
 message gone, `flow of Oil from source.self to target.self;` after it, the line's header as it was.
 
+### A connection of three named ends that carries fuel
+
+1. Import a rig whose connection of three ends names two of them and counts one, `connection
+   circuit[1] connect ([1] supply ::> tank.fuelOut, demand ::> engine.fuelIn, cooler.coolant)`,
+   its body carrying `flow of Fuel from supply.self to demand.self;`.
+2. Open "Plant", then "Rig"; look at the diamond and its lines. Export it as SysML v2.
+3. Open the line to the tank's port (Tab, Enter), open "Style", type `0..1` as its end
+   multiplicity, press Enter. Export again.
+
+Expected: below the diamond "circuit[1]; flow of Fuel"; the line to the tank's port says "[1]
+supply" with a small arrow toward the diamond, the line to the engine's "demand" with one away from
+it, the cooler's none. Exported unedited, byte for byte. Edited, the line says "[0..1] supply" at
+once, and the export is the file with `[0..1] supply` in its place, nothing else changed.
+
 ### A part inside its owner's card
 
 1. Import the vehicle of the first part onto a SysML interconnection view; open "VehicleModel",

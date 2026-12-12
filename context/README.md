@@ -477,7 +477,8 @@ Project started 2026-11-03.
   says an end that is no feature of its context, `sysml.flow-item` a flow's item or flow def that
   names nothing or an item that fits no item of its ports. A connection of more than two ends is a small
   diamond, its junction (a `ConnectionUsage` or `InterfaceUsage` box), with a line
-  (`EndFeatureMembership`) to each end. The flows and messages in a connection's body are the
+  (`EndFeatureMembership`) to each end, its name and multiplicity on it; the flows it carries
+  between named ends are drawn on their lines. The flows and messages in a connection's body are the
   line's (`flows`): said on it, a small arrow each the way it runs, edited in its form (a row
   each) and written back only where they changed. Where an interconnection view
   shows a part and a part of it, the owner is a container around it (`sysml/nesting.ts`, run after

@@ -7,8 +7,8 @@ import type { SysmlConnection, SysmlConnectionMetaclass, SysmlLineFlow } from '@
 // and an interface's flows and messages, a row each. An agent edits the same with
 // `edit_relationship`. Its name is the line's label, in the field "Label".
 
-/** The parts the form edits, in the order SysML writes them: `flow name : Type of Item from a.p to b.q`. */
-export const SYSML_LINE_FIELDS = ['item', 'type', 'sourceChain', 'targetChain'] as const
+/** The parts the form edits, in the order SysML writes them: `flow name : Type of Item from a.p to b.q`; a junction's end its multiplicity, `[1] s ::> a.x`. */
+export const SYSML_LINE_FIELDS = ['item', 'type', 'sourceChain', 'targetChain', 'multiplicity'] as const
 export type SysmlLineField = (typeof SYSML_LINE_FIELDS)[number]
 
 /** A flow or a message a connection carries, as its row in the form says it. */
@@ -41,6 +41,7 @@ export const SYSML_LINE_FIELD: Readonly<Record<SysmlLineField, { label: string; 
   type: { label: 'Type', placeholder: 'FuelLine', title: 'What it is typed by: a connection, interface or flow definition' },
   sourceChain: { label: 'Source chain', placeholder: 'tank.fuelOut', title: 'Its first end as SysML writes it, a feature chain from where the line is written' },
   targetChain: { label: 'Target chain', placeholder: 'engine.fuelIn', title: 'Its second end, the same way' },
+  multiplicity: { label: 'End multiplicity', placeholder: '1', title: 'How many at this end of the connection, as SysML writes it in brackets before the end: 1, 0..1' },
 }
 
 /** The fields a line of this metaclass offers: the parts of `SYSML_LINE_FIELDS` it has (`SYSML_CONNECTION_PARTS`). */
@@ -53,7 +54,7 @@ export function sysmlLineFieldsOf(metaclass: SysmlConnectionMetaclass | ''): Sys
 /** The form of what a line says; empty fields for what it does not. */
 export function sysmlLineFormOf(sysml: SysmlConnection | undefined): SysmlLineForm {
   const flows = (sysml?.flows ?? []).map((flow, from): SysmlFlowRow => ({ kind: flow.kind, name: flow.name ?? '', type: flow.type ?? '', item: flow.item ?? '', reversed: flow.isReversed === true, from }))
-  return { item: sysml?.item ?? '', type: sysml?.type ?? '', sourceChain: sysml?.sourceChain ?? '', targetChain: sysml?.targetChain ?? '', flows }
+  return { item: sysml?.item ?? '', type: sysml?.type ?? '', sourceChain: sysml?.sourceChain ?? '', targetChain: sysml?.targetChain ?? '', multiplicity: sysml?.multiplicity ?? '', flows }
 }
 
 /** What a flow says, without the text it was read from. */

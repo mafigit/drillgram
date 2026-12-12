@@ -358,8 +358,9 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
 - **The import** (`sysml/text/importInterconnection.ts`): the three definitions are boxes; each of
   the five statements is a line when it says no more than a line keeps (a name, one type, a flow's
   item, two ends that are chains alone) and its ends' first steps are boxes. Kept as text: one with
-  members, an end with a name or a multiplicity of its own (`[1] a ::> x`), more than two ends, a
-  modifier, a multiplicity, a value, a short name, a `message`, an end outside the file.
+  members, an end with a name or a multiplicity of its own (`[1] a ::> x`) of a connection of two
+  ends, more than two ends (but a junction's, below), a modifier, a multiplicity, a value, a short
+  name, a `message`, an end outside the file.
 - **The export** (`sysml/text/exportInterconnection.ts`): a drawn line is a statement in its
   context, the box nearest above both of its ends (in neither), or the top of the text; each end a
   chain from there, `.` after a usage and `::` after a definition or a package
@@ -401,6 +402,27 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   connection: a diamond, a line to each of its ends" and "Connection end"; the picture draws the
   diamond and its title. MCP: `add_box` with `sysml.metaclass` `ConnectionUsage`, then an
   `add_relationship` `EndFeatureMembership` to each end (J7).
+- **Named ends, a multiplicity and a body** (#103): `connection circuit[1] connect ([1] supply ::>
+  tank.fuelOut, demand ::> engine.fuelIn, cooler.coolant) { flow of Fuel from supply.self to
+  demand.self; }`. An end's name is the label of its line, its multiplicity the line's
+  `multiplicity` (`[1] supply` on the line, the line's form "End multiplicity"); the connection's
+  multiplicity the junction's (`circuit[1]` below the diamond, written after the name as the Release
+  writes it). The flows in its body are the junction's `flows` (`SysmlJunctionFlow`: a carried
+  flow's parts with `from` and `to`, the names of its ends): read where each names two ends by
+  their names (`supply.self`, `demand`, also after the connection's name, `bus.feeder.self`); a flow
+  that names an end of no name, a message, or a body with anything else, keeps the statement as
+  text (an end of no name cannot be named from inside the body, the pilot refuses the parts around
+  it there; a named end is a reference, no occurrence, and the pilot refuses a message between two:
+  "Must reference an occurrence", tried 2026-12-12). Each is drawn on the lines to its two ends (`junctionEndFlows`), a small
+  arrow toward the diamond on its source's line and away from it on its target's, and said after
+  the junction's title (`circuit[1]; flow of Fuel`). The export writes an unedited one byte for
+  byte; else only what changed: the header anew in its place where its ends, name or type changed
+  (`replaceHeader`, its body kept), the multiplicity in place as any usage's, the flows as a
+  binary line's (`editCarried`); with no flows left, or none before, the statement anew in its
+  place. A flow between ends the junction no longer has, by those names, is not written (an end
+  renamed or taken off takes its flows along). MCP: `flows` (name, type, item, from, to) and
+  `multiplicity` on the junction's `add_box` and `edit_box`, `multiplicity` and the label on its
+  `EndFeatureMembership` (J7).
 - **Flows and messages on a connection.** The flows and messages in the body of a connection or an
   interface (`connection feed connect a.x to b.y { flow of Fuel from a.x to b.y; message of Ping
   from b.y to a.x; }`) are the line's `flows` (`SysmlLineFlow`: `kind` flow or message, `name`,
@@ -471,8 +493,8 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   and written back byte for byte. The pilot read our 51 samples, those of
   the junctions, of a connection that carries a flow and a message (by `source` and `target`), and
   of a box added by hand to a filtered view among them.
-- **Not yet:** an n-ary connection with a named end (`connect (a ::> x, …)`), a multiplicity or a
-  body stays text, and a junction carries no flows; "Arrange" lays an interconnection view
+- **Not yet:** an n-ary connection whose body has anything but flows between named ends (a
+  message, a doc) stays text; "Arrange" lays an interconnection view
   out flat, and the owners' cards then grow around their parts where it put them.
 
 ## Requirements (SysML 5/10, J144)

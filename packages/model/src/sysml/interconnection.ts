@@ -49,10 +49,31 @@ export const JUNCTION_KEYWORD: Readonly<Record<InterconnectionJunction, string>>
   InterfaceUsage: 'interface',
 }
 
-/** What a junction keeps: its type, and where it was read from. */
+/** What a junction keeps: its type, its multiplicity, the flows it carries, and where it was read from. */
 export const JUNCTION_PARTS: Readonly<Record<InterconnectionJunction, readonly SysmlElementPart[]>> = {
-  ConnectionUsage: ['type', 'origin', 'unmapped'],
-  InterfaceUsage: ['type', 'origin', 'unmapped'],
+  ConnectionUsage: ['type', 'multiplicity', 'flows', 'origin', 'unmapped'],
+  InterfaceUsage: ['type', 'multiplicity', 'flows', 'origin', 'unmapped'],
+}
+
+/**
+ * A flow an n-ary connection carries in its body, between two of its ends, which it names by their
+ * names (`flow of Fuel from s.self to d.self;`, the ends `s ::> a.x` and `d ::> b.y`): an end's name
+ * is the label of the junction's line to it. Drawn on the lines to those two ends. Never a message:
+ * a named end is a reference, no occurrence, and the pilot refuses a message between two ("Must
+ * reference an occurrence", tried 2026-12-12).
+ */
+export interface SysmlJunctionFlow extends Omit<SysmlLineFlow, 'isReversed' | 'kind'> {
+  kind: 'flow'
+  /** The name of the end it runs from. */
+  from: string
+  /** The name of the end it runs to. */
+  to: string
+}
+
+/** What a junction says beyond its metaclass and what every usage says. */
+export interface SysmlJunctionParts {
+  /** The flows and messages it carries, in order. Absent when it carries none. */
+  flows?: SysmlJunctionFlow[]
 }
 
 /** The size of a junction's card on any view: its diamond. */
@@ -89,6 +110,8 @@ export interface SysmlInterconnectionParts {
   type?: string
   /** Of a flow: what flows, as written after `of`: `Fuel`, `fuel : Fuel`. */
   item?: string
+  /** Of a junction's line to an end: the end's multiplicity, as written in its brackets (`[1] s ::> a.x`): `1`. Its name is the line's label. */
+  multiplicity?: string
   /**
    * Of a connection or an interface: the flows and messages in its body, in order (`flow of Fuel
    * from a.x to b.y;`), each drawn on the line the way it runs. Absent when it carries none.
@@ -132,7 +155,7 @@ export const INTERCONNECTION_CONNECTION_PARTS: Readonly<Record<InterconnectionCo
   BindingConnectorAsUsage: [...ENDS],
   FlowUsage: [...ENDS, 'type', 'item'],
   SuccessionFlowUsage: [...ENDS, 'type', 'item'],
-  EndFeatureMembership: ['targetChain'],
+  EndFeatureMembership: ['targetChain', 'multiplicity'],
 }
 
 export function isInterconnectionLine(metaclass: unknown): metaclass is InterconnectionLine {
@@ -148,6 +171,7 @@ const PART_SAID: Record<keyof SysmlInterconnectionParts, string> = {
   targetChain: 'has a target chain',
   type: 'has a type',
   item: 'has an item',
+  multiplicity: 'has a multiplicity',
   flows: 'carries flows',
 }
 
@@ -212,7 +236,9 @@ export function tidyInterconnectionParts(metaclass: SysmlConnectionMetaclass, va
     }
     const given = value[part]
     if (typeof given !== 'string') continue
-    const trimmed = given.replace(/\s*[\r\n]+\s*/g, ' ').trim()
+    let trimmed = given.replace(/\s*[\r\n]+\s*/g, ' ').trim()
+    // A multiplicity as the model keeps a usage's: without its brackets, `0..1`.
+    if (part === 'multiplicity') trimmed = (/^\[(.*)\]$/.exec(trimmed)?.[1] ?? trimmed).trim().replace(/\s*\.\.\s*/g, '..')
     if (trimmed !== '') kept[part] = trimmed
   }
   return kept
@@ -238,6 +264,8 @@ const LINE_WORDS: Readonly<Record<InterconnectionLine, string>> = {
  * Undefined for a plain connection with no name, and for a line of another metaclass.
  */
 export function interconnectionLabel(label: string | undefined, sysml: ({ metaclass: string } & SysmlInterconnectionParts) | undefined): string | undefined {
+  // A junction's line to an end: the end's multiplicity, then its name, as written: `[1] s`.
+  if (sysml?.metaclass === JUNCTION_END) return [sysml.multiplicity === undefined ? undefined : `[${sysml.multiplicity}]`, label].filter((word) => word !== undefined).join(' ') || undefined
   if (sysml === undefined || !isInterconnectionLine(sysml.metaclass)) return undefined
   const declaration = [label, sysml.type !== undefined ? `: ${sysml.type}` : undefined].filter((word) => word !== undefined).join(' ')
   const words = [
@@ -262,9 +290,43 @@ export function flowWords(flow: SysmlLineFlow): string {
  * What a junction says beside its diamond (SysML 4/10): an interface its keyword, then its name
  * where it has one of its own and its type, `hub : Hub`. Empty for a connection of neither.
  */
-export function junctionTitle(name: string, sysml: { metaclass: string; type?: string }): string {
+export function junctionTitle(name: string, sysml: { metaclass: string; type?: string; multiplicity?: string } & SysmlJunctionParts): string {
   if (!isInterconnectionJunction(sysml.metaclass)) return name
   const own = name !== JUNCTION_KEYWORD[sysml.metaclass] ? name : undefined
-  const declaration = [own, sysml.type !== undefined ? `: ${sysml.type}` : undefined].filter((word) => word !== undefined).join(' ')
-  return [sysml.metaclass === 'InterfaceUsage' ? '«interface»' : undefined, declaration === '' ? undefined : declaration].filter((word) => word !== undefined).join(' ')
+  const declaration = [own, sysml.type !== undefined ? `: ${sysml.type}` : undefined].filter((word) => word !== undefined).join(' ') + (sysml.multiplicity !== undefined ? `[${sysml.multiplicity}]` : '')
+  const title = [sysml.metaclass === 'InterfaceUsage' ? '«interface»' : undefined, declaration === '' ? undefined : declaration].filter((word) => word !== undefined).join(' ')
+  // The flows and messages it carries, after it, as a line says its own: `hub : Hub; flow of Fuel`.
+  return [title === '' ? undefined : title, ...(sysml.flows ?? []).map(flowWords)].filter((word) => word !== undefined).join('; ')
+}
+
+/**
+ * The flows a junction carries as drawn on its line to one end, named as the line is labelled: a
+ * flow from that end runs toward the diamond (`isReversed`, the line running from the junction to
+ * the end), one to it away from it. None for an end of no name.
+ */
+export function junctionEndFlows(junction: { metaclass: string } & SysmlJunctionParts | undefined, end: string | undefined): SysmlLineFlow[] {
+  if (junction === undefined || end === undefined || !isInterconnectionJunction(junction.metaclass)) return []
+  return (junction.flows ?? []).flatMap(({ from, to, text: _text, ...flow }): SysmlLineFlow[] => (from === end ? [{ ...flow, isReversed: true }] : to === end ? [flow] : []))
+}
+
+/** What is wrong with the flows a junction carries, in words; nothing when they are well formed. */
+export function junctionFlowsProblem(flows: unknown): string | undefined {
+  if (flows === undefined) return undefined
+  const problem = flowsProblem(Array.isArray(flows) ? flows.map((flow) => (isObject(flow) ? { ...flow, from: undefined, to: undefined } : flow)) : flows)
+  if (problem !== undefined) return problem
+  if ((flows as Record<string, unknown>[]).some((flow) => flow.kind !== 'flow')) return 'a message is no flow a junction carries'
+  return (flows as Record<string, unknown>[]).some((flow) => !said(flow.from) || !said(flow.to)) ? 'a flow it carries names no end it runs to' : undefined
+}
+
+/** The flows a junction carries as the model keeps them: each a flow (of no kind said, a flow; a message none) between two ends it names; none at all absent. */
+export function tidyJunctionFlows(value: unknown): SysmlJunctionFlow[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const flows = value.flatMap((flow): SysmlJunctionFlow[] => {
+    if (!isObject(flow) || (flow.kind !== undefined && flow.kind !== 'flow') || typeof flow.from !== 'string' || typeof flow.to !== 'string' || flow.from.trim() === '' || flow.to.trim() === '') return []
+    const [line] = tidyLineFlows([{ ...flow, kind: 'flow' }]) ?? []
+    if (line === undefined) return []
+    const { isReversed: _way, kind: _kind, ...rest } = line
+    return [{ kind: 'flow', ...rest, from: flow.from.trim(), to: flow.to.trim() }]
+  })
+  return flows.length > 0 ? flows : undefined
 }

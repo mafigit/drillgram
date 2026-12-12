@@ -182,6 +182,15 @@ const sysmlBox = z.object({
   receiver: umlText.optional().describe('Of a send: whom it sends to.'),
   performs: umlText.optional().describe('Of a PerformActionUsage: the action it performs, as written after perform: steer, providePower.generate.'),
   objective: z.string().trim().min(1).max(2000).optional().describe('Of a case (use case, analysis, verification): what it is for, the doc of its objective.'),
+  flows: z.array(z.object({
+    name: umlText.optional(),
+    type: umlText.optional().describe('A flow def, as written.'),
+    item: umlText.optional().describe('What it carries, as written after of: Fuel.'),
+    from: umlText.describe('The name of the end it runs from: the label of the EndFeatureMembership to that end.'),
+    to: umlText.describe('The name of the end it runs to.'),
+  })).max(50).optional().describe('Of a ConnectionUsage or InterfaceUsage box, the junction of an n-ary connection: the flows (no messages: a named end is no occurrence) it carries between '
+    + 'two of its ends, by their names (flow of Fuel from s.self to d.self;), in order; drawn on the lines to those ends, a small arrow each. A flow between ends '
+    + 'it no longer has is not written. An imported one keeps the text it was read from; leave a flow out to take it away.'),
 }).describe('What the box is in SysML v2, independent of its kind and of uml. A definition (PartDefinition, PortDefinition, '
   + 'AttributeDefinition, ItemDefinition, RequirementDefinition, ConstraintDefinition) is drawn with square corners, a usage (PartUsage, '
   + 'PortUsage, AttributeUsage, ItemUsage, RequirementUsage, ConstraintUsage) with rounded ones and its type (engine : Engine), each with '
@@ -194,8 +203,8 @@ const sysmlBox = z.object({
   + 'view. Inside them the control nodes StartNode (a filled circle: an action\'s start, a state machine\'s entry), DoneNode, '
   + 'ForkNode, JoinNode, DecisionNode and MergeNode are drawn as their sign. ConnectionDefinition, InterfaceDefinition and '
   + 'FlowDefinition (SysML 4/10) are definitions too, their ports and parts their ends. A ConnectionUsage or InterfaceUsage box is the junction of a '
-  + 'connection of more than two ends (connect (a.p, b.q, c.r)): a small diamond, its name and type beside it, with an EndFeatureMembership '
-  + 'relationship from it to each end. Cases (SysML 7/10): a UseCaseDefinition or '
+  + 'connection of more than two ends (connect (a.p, b.q, c.r)): a small diamond, its name, type and multiplicity beside it, with an EndFeatureMembership '
+  + 'relationship from it to each end, and the flows it carries between its named ends. Cases (SysML 7/10): a UseCaseDefinition or '
   + 'UseCaseUsage, AnalysisCaseDefinition or AnalysisCaseUsage, VerificationCaseDefinition or VerificationCaseUsage shows its subject and '
   + 'objective; an ActorUsage (actor driver : Driver) is a stick figure, added on the view inside its case; OccurrenceDefinition and '
   + 'OccurrenceUsage own and are the lifelines of a sysmlSequence view.')
@@ -209,6 +218,7 @@ const sysmlRelationship = z.object({
   type: umlText.optional().describe('Of a connection, interface, flow or AllocationUsage: what it is typed by, by name (a ConnectionDefinition, InterfaceDefinition, '
     + 'FlowDefinition, or the allocation def of an allocation: LogicalToPhysical).'),
   item: umlText.optional().describe('Of a flow: what flows, as written after of: Fuel, or fuel : Fuel. Said on the line, "of Fuel".'),
+  multiplicity: multiplicity.optional().describe('Of an EndFeatureMembership: the multiplicity of that end of the n-ary connection, e.g. 1 or 0..1, written [1] s ::> a.x.'),
   flows: z.array(z.object({
     kind: z.enum(LINE_FLOW_KINDS).describe('flow, or message.'),
     name: umlText.optional(),
@@ -237,7 +247,7 @@ const sysmlRelationship = z.object({
     + 'ports: ConnectionUsage (connect a.p to b.q), InterfaceUsage (between ports, «interface»), BindingConnectorAsUsage (bind a = b, "="), '
     + 'FlowUsage (flow of Fuel from a to b: an arrow the way the item flows) and SuccessionFlowUsage (dashed); the label is the line\'s name. '
     + 'EndFeatureMembership runs from the junction of an n-ary connection (a ConnectionUsage or InterfaceUsage box) to one of its ends, in order, '
-    + 'its targetChain the end as a chain. '
+    + 'its targetChain the end as a chain, its label the end\'s name (s ::> a.x), its multiplicity the end\'s. '
     + 'A Verify from a verification case is written as its objective\'s verify. Of cases (SysML 7/10): Include from the use case that '
     + 'includes to the one included, dashed, «include», its label the name of the included use case usage. '
     + 'AllocationUsage (allocate a to b, «allocate», dashed with an arrow) runs between any boxes, from what is allocated to what it is '

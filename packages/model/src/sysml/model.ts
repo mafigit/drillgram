@@ -7,8 +7,8 @@
 // repository is copied (docs/agents/sysml.md).
 
 import type { BoxShape } from '../diagram/model'
-import { INTERCONNECTION_CONNECTION_PARTS, INTERCONNECTION_CONNECTIONS, INTERCONNECTION_DEFINITIONS, INTERCONNECTION_ELEMENT_PARTS, INTERCONNECTION_JUNCTIONS, INTERCONNECTION_KEYWORD, JUNCTION_KEYWORD, JUNCTION_PARTS, interconnectionPartsProblem, tidyInterconnectionParts } from './interconnection'
-import type { SysmlInterconnectionParts } from './interconnection'
+import { INTERCONNECTION_CONNECTION_PARTS, INTERCONNECTION_CONNECTIONS, INTERCONNECTION_DEFINITIONS, INTERCONNECTION_ELEMENT_PARTS, INTERCONNECTION_JUNCTIONS, INTERCONNECTION_KEYWORD, JUNCTION_KEYWORD, JUNCTION_PARTS, interconnectionPartsProblem, junctionFlowsProblem, tidyInterconnectionParts, tidyJunctionFlows } from './interconnection'
+import type { SysmlInterconnectionParts, SysmlJunctionParts } from './interconnection'
 import { SYSML_BEHAVIOUR_CONNECTIONS, SYSML_BEHAVIOUR_DEFINITIONS, SYSML_BEHAVIOUR_KEYWORD, SYSML_BEHAVIOUR_LINE_PARTS, SYSML_BEHAVIOUR_PARTS, SYSML_BEHAVIOUR_PART_SAID, SYSML_BEHAVIOUR_TEXT_PARTS, SYSML_BEHAVIOUR_SHAPE, SYSML_BEHAVIOUR_USAGES, SYSML_CONTROL_NODES, SYSML_PIN_PARTS, sysmlBehaviourLineProblem, tidySysmlBehaviourLine } from './behaviour'
 import type { SysmlBehaviourLineParts, SysmlBehaviourParts } from './behaviour'
 import { REQUIREMENT_CONNECTION_METACLASSES, REQUIREMENT_CONNECTION_PARTS, REQUIREMENT_DEFINITIONS, REQUIREMENT_KEYWORD, REQUIREMENT_PARTS, REQUIREMENT_PART_SAID, REQUIREMENT_USAGES, requirementPartsProblem, tidySysmlConstraints, tidySysmlExpression, tidySysmlFrames, tidySysmlRequirementRow } from './requirements'
@@ -99,7 +99,7 @@ export interface SysmlFeature {
 }
 
 /** What a box is in SysML v2: its metaclass, and what the general view shows of it. */
-export interface SysmlElement extends SysmlBehaviourParts, SysmlRequirementParts, SysmlCaseParts {
+export interface SysmlElement extends SysmlBehaviourParts, SysmlRequirementParts, SysmlCaseParts, SysmlJunctionParts {
   metaclass: SysmlMetaclass
   /** `abstract`: no instance of its own; its name drawn slanted. `true` only when set. */
   isAbstract?: true
@@ -298,6 +298,7 @@ const PART_SAID: Record<SysmlElementPart, string> = {
   ports: 'has ports',
   origin: 'has an origin',
   unmapped: 'keeps text',
+  flows: 'carries flows',
   ...SYSML_BEHAVIOUR_PART_SAID,
   ...REQUIREMENT_PART_SAID,
   ...CASE_PART_SAID,
@@ -358,6 +359,7 @@ export function sysmlElementProblem(sysml: unknown): string | undefined {
     originProblem(sysml.origin) ??
     requirementPartsProblem(sysml) ??
     casePartsProblem(sysml) ??
+    junctionFlowsProblem(sysml.flows) ??
     keptTextProblem(sysml.unmapped)
   )
 }
@@ -515,6 +517,7 @@ export function tidySysmlElement(value: unknown): SysmlElement | undefined {
     concerns: has('concerns') ? requirementRows(value.concerns) : undefined,
     frames: has('frames') ? tidySysmlFrames(value.frames) : undefined,
     objective: has('objective') ? tidySysmlObjective(value.objective) : undefined,
+    flows: has('flows') ? tidyJunctionFlows(value.flows) : undefined,
   })
 }
 

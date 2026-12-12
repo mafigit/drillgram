@@ -1,6 +1,6 @@
 import { parseSysml } from './document'
 import { isSysmlLayoutPackage, readSysmlDrawing, readSysmlLayout, SYSML_NO_SHAPE } from './layout'
-import { INTERCONNECTION_BOXES, isJunctionStatement, junctionEnds, junctionLines, readInterconnection } from './importInterconnection'
+import { INTERCONNECTION_BOXES, isJunctionStatement, junctionEnds, junctionFlows, junctionLines, readInterconnection } from './importInterconnection'
 import { SYSML_BEHAVIOUR_BOXES, SysmlBehaviourReader } from './importBehaviour'
 import { isRequirementRow, REQUIREMENT_BOXES, requirementData, requirementIsBox, requirementLines } from './importRequirements'
 import { readAllocation } from './importAllocation'
@@ -288,7 +288,8 @@ class Reading {
     this.lines(element)
     if (this.junctions.has(element)) this.relationships.push(...junctionLines(id, junctionEnds(element, this.document, (one) => this.ids.get(one))!))
     this.behaviour.headerLine(element, owner, this.relationships)
-    const unmapped = this.walk(element.members, element, path)
+    // A junction's body is the flows it carries (SysML 4/10), nothing else.
+    const unmapped = this.junctions.has(element) ? [] : this.walk(element.members, element, path)
     this.keptCount += unmapped.length
     const typing = element.references.find((reference) => reference.role === 'typing')
     const doc = element.members.find((member) => member.metaclass === 'Documentation')?.annotation?.body
@@ -308,6 +309,7 @@ class Reading {
       ...this.behaviour.parts(element, metaclass),
       ...requirementData(element, this.document.text),
       ...caseData(element, this.boxOf, this.document.text),
+      ...(this.junctions.has(element) && { flows: junctionFlows(element) }),
       origin: { source: SYSML_SOURCE_ID, path, ...(element.qualifiedName !== undefined && { qualifiedName: element.qualifiedName }) },
       unmapped,
     }) as SysmlElement

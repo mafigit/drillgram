@@ -63,6 +63,9 @@ test('J150 A frame shows its delete button only when pointed at, focused or sele
 
   // Pointed at (with a finger, its name tapped: its cards are selected), the frame's own shows, 24 px or more (44 for a finger).
   const name = page.getByRole('button', { name: 'Group shop-vpc', exact: true })
+  // Into the middle of the canvas: on an upright tablet the diagram does not fit, and the name lies under the key (#78).
+  const [canvas, at] = [(await editor.canvas.boundingBox())!, (await name.boundingBox())!]
+  await editor.pan({ x: canvas.x + canvas.width / 2 - at.x, y: canvas.y + canvas.height / 2 - at.y })
   if (hasTouch) await name.tap()
   else await name.hover()
   const remove = editor.frameDelete('shop-vpc')
@@ -79,6 +82,9 @@ test('J150 A frame shows its delete button only when pointed at, focused or sele
     await name.focus()
     await expect(remove).toBeVisible()
   }
+  // On an upright tablet the frame is wider than the canvas: its × is a drag away, and stays while its cards are selected.
+  const corner = (await remove.boundingBox())!
+  if (corner.x + corner.width > canvas.x + canvas.width) await editor.pan({ x: canvas.x + canvas.width / 2 - corner.x, y: 0 })
   await remove.click()
   await expect(editor.group('shop-vpc')).toHaveCount(0)
   await expect(page.getByRole('status').filter({ hasText: 'Deleted the group "shop-vpc"' })).toBeVisible()

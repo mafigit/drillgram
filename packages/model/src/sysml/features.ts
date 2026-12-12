@@ -1,6 +1,6 @@
 import { SYSML_DIRECTIONS, SYSML_KEYWORD, tidySysmlFeature } from './model'
-import { isRequirementMetaclass, requirementCompartments } from './requirements'
-import { caseCompartments } from './cases'
+import { isRequirementMetaclass, requirementCompartments, stakeholderCompartments } from './requirements'
+import { caseCompartments, framedSubject, isSysmlCase } from './cases'
 import type { SysmlDirection, SysmlElement, SysmlFeature } from './model'
 
 // A feature of a compartment as SysML v2 writes it, the form's row and the card's line alike:
@@ -62,7 +62,19 @@ export function sysmlCompartmentsOf(sysml: SysmlElement): { name: string; rows: 
   const requirement = requirementCompartments(sysml)
   // A case's subject and objective (SysML 7/10).
   const cases = caseCompartments(sysml)
-  return [...requirement.before, ...cases.before, ...features, ...behaviourCompartments(sysml), ...requirement.after, ...cases.after]
+  // A case's stakeholders, concerns and frames, after its objective, as a requirement's.
+  const rows = isSysmlCase(sysml.metaclass) ? stakeholderCompartments(sysml) : { stakeholders: [], concerns: [] }
+  return [...requirement.before, ...cases.before, ...features, ...behaviourCompartments(sysml), ...requirement.after, ...cases.after, ...rows.stakeholders, ...rows.concerns]
+}
+
+/**
+ * What the frame around a case says (SysML 7/10): its subject as SysML writes it, `vehicle :
+ * Vehicle`; none for a box that is no case or a case of no subject. The canvas, its measure and the
+ * SVG draw the case inside it.
+ */
+export function sysmlSubjectFrame(sysml: SysmlElement): string | undefined {
+  const subject = framedSubject(sysml)
+  return subject === undefined ? undefined : printSysmlFeature(subject, { quoted: false })
 }
 
 /**

@@ -39,6 +39,14 @@ export const CASE_RELATIONSHIP_LABEL: Readonly<Record<CaseConnectionMetaclass, s
 /** What the key says it is, with the keyword on its line. */
 export const CASE_RELATIONSHIP_WORDS: Readonly<Record<CaseConnectionMetaclass, string>> = { Include: 'Include «include»: to the use case it includes' }
 
+/**
+ * The frame around a case that has a subject (SysML 7/10, #99), as UML draws the frame of a use
+ * case's subject: the card is the frame, square, the subject's name in its top left corner, the case
+ * drawn inside it. In pixels, for the canvas (`.object-card.has-subject` in main.css), its measure
+ * and the SVG alike: the room over the case for the name, and around it.
+ */
+export const SUBJECT_FRAME = { head: 22, pad: 8, nameX: 8, nameY: 11 } as const
+
 /** A stick figure, as an actor is drawn over its name (SysML 7/10): its parts in a box of 24 by 32, for the canvas and the SVG alike. */
 export const STICK_FIGURE = {
   width: 24,

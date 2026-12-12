@@ -104,6 +104,19 @@ export interface SysmlRowData {
   compartment: 'ports'
 }
 
+/**
+ * The kind of a message of a sequence view (SysML 7/10) where it is not SysML's own: SysML 2.0 has no
+ * word for a synchronous call or a reply (its message is a transfer, asynchronous), so a message drawn
+ * as one is said here. The message is named by its sequence, the qualified name of the box its
+ * messages stand in (`""`: the top of the file), and its `place` among them, from 1, in the order the
+ * sequence view draws them.
+ */
+export interface SysmlMessageData {
+  sequence: string
+  place: number
+  kind: string
+}
+
 /** The diagram's level and notation, where they are not an import's: a context diagram in the SysML general view. */
 export interface SysmlViewData {
   level: string
@@ -117,9 +130,10 @@ export interface SysmlDrawing {
   boxes?: SysmlBoxData[]
   lines?: SysmlLineData[]
   rows?: SysmlRowData[]
+  messages?: SysmlMessageData[]
 }
 
-export const SYSML_DRAWING_DEFINITIONS = { view: 'DiagramView', box: 'DiagramBox', line: 'DiagramLine', row: 'DiagramRow' } as const
+export const SYSML_DRAWING_DEFINITIONS = { view: 'DiagramView', box: 'DiagramBox', line: 'DiagramLine', row: 'DiagramRow', message: 'DiagramMessage' } as const
 type DrawingKind = keyof typeof SYSML_DRAWING_DEFINITIONS
 
 const DOC = 'Where each view draws its elements: qualified name, x, y, width and height. Not part of the model: delete this package to drop the layout.'
@@ -127,6 +141,7 @@ const MORE = 'Its other metadata says what the diagram draws beyond SysML: the k
 
 const STRING = 'ScalarValues::String'
 const BOOLEAN = 'ScalarValues::Boolean'
+const INTEGER = 'ScalarValues::Integer'
 /**
  * The features of each definition of ours beyond the layout, with their types: the first ones are
  * said always. Those marked `later` came after the first texts were written: a definition lists
@@ -140,6 +155,7 @@ const FEATURES: Record<DrawingKind, [name: string, type: string, always: boolean
   ],
   line: [['source', STRING, true], ['target', STRING, true], ['label', STRING, false], ['technology', STRING, false], ['metaclass', STRING, false, true], ['colour', STRING, false, true], ['style', STRING, false, true]],
   row: [['element', STRING, true], ['compartment', STRING, true]],
+  message: [['sequence', STRING, true], ['place', INTEGER, true], ['kind', STRING, true]],
 }
 
 function number(value: number): string {
@@ -155,7 +171,7 @@ export function sysmlLayoutText(views: SysmlViewLayout[], eol = '\n'): string {
 
 /** The package at the end of the text: the layout and what the diagram draws beyond SysML; undefined when there is nothing to say. */
 export function sysmlDrawingText(drawing: SysmlDrawing, eol = '\n'): string | undefined {
-  const empty = drawing.views.length === 0 && drawing.view === undefined && (drawing.boxes ?? []).length === 0 && (drawing.lines ?? []).length === 0 && (drawing.rows ?? []).length === 0
+  const empty = drawing.views.length === 0 && drawing.view === undefined && (drawing.boxes ?? []).length === 0 && (drawing.lines ?? []).length === 0 && (drawing.rows ?? []).length === 0 && (drawing.messages ?? []).length === 0
   return empty ? undefined : drawingText(drawing, eol)
 }
 
@@ -163,11 +179,12 @@ function drawingText(drawing: SysmlDrawing, eol: string): string {
   const boxes = drawing.boxes ?? []
   const lines = drawing.lines ?? []
   const rows = drawing.rows ?? []
-  const more = drawing.view !== undefined || boxes.length > 0 || lines.length > 0 || rows.length > 0
+  const messages = drawing.messages ?? []
+  const more = drawing.view !== undefined || boxes.length > 0 || lines.length > 0 || rows.length > 0 || messages.length > 0
   const out = [`package ${SYSML_LAYOUT_PACKAGE} {`, `    doc ${sysmlComment(more ? `${DOC} ${MORE}` : DOC)}`, `    metadata def ${SYSML_LAYOUT_DEFINITION} {`]
   out.push('        attribute viewName : ScalarValues::String;', '        attribute boxes : Base::Anything[0..*] ordered nonunique;', '    }')
-  const usages: Record<DrawingKind, object[]> = { view: drawing.view === undefined ? [] : [drawing.view], box: boxes, line: lines, row: rows }
-  const used = (['view', 'box', 'line', 'row'] as const).filter((kind) => usages[kind].length > 0)
+  const usages: Record<DrawingKind, object[]> = { view: drawing.view === undefined ? [] : [drawing.view], box: boxes, line: lines, row: rows, message: messages }
+  const used = (['view', 'box', 'line', 'row', 'message'] as const).filter((kind) => usages[kind].length > 0)
   for (const kind of used) {
     out.push(`    metadata def ${SYSML_DRAWING_DEFINITIONS[kind]} {`)
     for (const [name, type, always, later] of FEATURES[kind]) {
@@ -194,7 +211,7 @@ function drawingText(drawing: SysmlDrawing, eol: string): string {
     for (const [name] of FEATURES[kind]) {
       const value = (values as Record<string, unknown>)[name]
       if (value === undefined) continue
-      out.push(`        ${name} = ${typeof value === 'boolean' ? String(value) : sysmlString(String(value))};`)
+      out.push(`        ${name} = ${typeof value === 'boolean' || typeof value === 'number' ? String(value) : sysmlString(String(value))};`)
     }
     out.push('    }')
   }
@@ -202,6 +219,7 @@ function drawingText(drawing: SysmlDrawing, eol: string): string {
   for (const box of boxes) usage('box', box)
   for (const line of lines) usage('line', line)
   for (const row of rows) usage('row', row)
+  for (const message of messages) usage('message', message)
   out.push('}')
   return out.join(eol)
 }
@@ -291,6 +309,11 @@ export function readSysmlDrawing(document: SysmlTextDocument): SysmlDrawing {
     return element === undefined || compartment !== 'ports' ? [] : [{ element, compartment }]
   })
   if (rows.length > 0) drawing.rows = rows
+  const messages = metadataOf(document, SYSML_DRAWING_DEFINITIONS.message).flatMap((features): SysmlMessageData[] => {
+    const [sequence, place, kind] = [text(features, 'sequence'), one(features, 'place'), text(features, 'kind')]
+    return sequence === undefined || kind === undefined || typeof place !== 'number' || !Number.isInteger(place) || place < 1 ? [] : [{ sequence, place, kind }]
+  })
+  if (messages.length > 0) drawing.messages = messages
   return drawing
 }
 

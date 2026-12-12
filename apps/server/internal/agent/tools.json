@@ -896,7 +896,7 @@
                   }
                 },
                 "concerns": {
-                  "description": "Of a requirement: concerns of its own, concern noise : Noise; listed in its compartment \"concerns\".",
+                  "description": "Of a requirement or a case (its objective's): concerns of its own, concern noise : Noise; listed in its compartment \"concerns\".",
                   "maxItems": 100,
                   "type": "array",
                   "items": {
@@ -925,7 +925,7 @@
                   }
                 },
                 "frames": {
-                  "description": "Of a requirement: the concerns it frames, by name as SysML writes it (frame 'system breakdown'); listed in its compartment \"frames\".",
+                  "description": "Of a requirement or a case (its objective's): the concerns it frames, by name as SysML writes it (frame 'system breakdown'); listed in its compartment \"frames\".",
                   "maxItems": 100,
                   "type": "array",
                   "items": {
@@ -1842,7 +1842,7 @@
                   }
                 },
                 "concerns": {
-                  "description": "Of a requirement: concerns of its own, concern noise : Noise; listed in its compartment \"concerns\".",
+                  "description": "Of a requirement or a case (its objective's): concerns of its own, concern noise : Noise; listed in its compartment \"concerns\".",
                   "maxItems": 100,
                   "type": "array",
                   "items": {
@@ -1871,7 +1871,7 @@
                   }
                 },
                 "frames": {
-                  "description": "Of a requirement: the concerns it frames, by name as SysML writes it (frame 'system breakdown'); listed in its compartment \"frames\".",
+                  "description": "Of a requirement or a case (its objective's): the concerns it frames, by name as SysML writes it (frame 'system breakdown'); listed in its compartment \"frames\".",
                   "maxItems": 100,
                   "type": "array",
                   "items": {
@@ -2852,6 +2852,7 @@
                 "Verify",
                 "Derivation",
                 "Refinement",
+                "Require",
                 "Include",
                 "AllocationUsage",
                 "AllocationDefinition"
@@ -2915,7 +2916,7 @@
           "required": [
             "metaclass"
           ],
-          "description": "What the relationship is in SysML v2, independent of uml. Specialization (:>) points from the specific definition to the general one, FeatureTyping (:) from a usage to its definition, Subsetting (:>) and Redefinition (:>>) from the usage that subsets or redefines to the other, Dependency from the client to the supplier (dashed), FeatureMembership from an owner to a part it owns where the owner is not drawn around it (a filled diamond at the owner). Of requirements: Satisfy from what satisfies to the requirement (satisfy R by x), Verify from what verifies to the requirement, Derivation from a derived requirement to the original one, Refinement from what refines to what it refines; each dashed with an open arrow and its keyword («satisfy»). A trace is a Dependency. Succession (first a then b) points from an action or node to the next, with its guard; Transition from a state to the next, with its trigger, guard and effect: its line says them, trigger [guard] / effect. The interconnection view's lines run between parts and ports: ConnectionUsage (connect a.p to b.q), InterfaceUsage (between ports, «interface»), BindingConnectorAsUsage (bind a = b, \"=\"), FlowUsage (flow of Fuel from a to b: an arrow the way the item flows) and SuccessionFlowUsage (dashed); the label is the line's name. A Verify from a verification case is written as its objective's verify. Of cases (SysML 7/10): Include from the use case that includes to the one included, dashed, «include», its label the name of the included use case usage. AllocationUsage (allocate a to b, «allocate», dashed with an arrow) runs between any boxes, from what is allocated to what it is allocated to, its label its name; AllocationDefinition («allocation def») from the definition its first end is typed by to that of its second. Each keeps only what its metaclass has."
+          "description": "What the relationship is in SysML v2, independent of uml. Specialization (:>) points from the specific definition to the general one, FeatureTyping (:) from a usage to its definition, Subsetting (:>) and Redefinition (:>>) from the usage that subsets or redefines to the other, Dependency from the client to the supplier (dashed), FeatureMembership from an owner to a part it owns where the owner is not drawn around it (a filled diamond at the owner). Of requirements: Satisfy from what satisfies to the requirement (satisfy R by x), Verify from what verifies to the requirement, Derivation from a derived requirement to the original one, Refinement from what refines to what it refines, Require from a requirement to one it requires (require r1); each dashed with an open arrow and its keyword («satisfy»). A trace is a Dependency. Succession (first a then b) points from an action or node to the next, with its guard; Transition from a state to the next, with its trigger, guard and effect: its line says them, trigger [guard] / effect. The interconnection view's lines run between parts and ports: ConnectionUsage (connect a.p to b.q), InterfaceUsage (between ports, «interface»), BindingConnectorAsUsage (bind a = b, \"=\"), FlowUsage (flow of Fuel from a to b: an arrow the way the item flows) and SuccessionFlowUsage (dashed); the label is the line's name. A Verify from a verification case is written as its objective's verify. Of cases (SysML 7/10): Include from the use case that includes to the one included, dashed, «include», its label the name of the included use case usage. AllocationUsage (allocate a to b, «allocate», dashed with an arrow) runs between any boxes, from what is allocated to what it is allocated to, its label its name; AllocationDefinition («allocation def») from the definition its first end is typed by to that of its second. Each keeps only what its metaclass has."
         }
       },
       "required": [
@@ -3112,6 +3113,7 @@
                     "Verify",
                     "Derivation",
                     "Refinement",
+                    "Require",
                     "Include",
                     "AllocationUsage",
                     "AllocationDefinition"
@@ -3175,7 +3177,7 @@
               "required": [
                 "metaclass"
               ],
-              "description": "What the relationship is in SysML v2, independent of uml. Specialization (:>) points from the specific definition to the general one, FeatureTyping (:) from a usage to its definition, Subsetting (:>) and Redefinition (:>>) from the usage that subsets or redefines to the other, Dependency from the client to the supplier (dashed), FeatureMembership from an owner to a part it owns where the owner is not drawn around it (a filled diamond at the owner). Of requirements: Satisfy from what satisfies to the requirement (satisfy R by x), Verify from what verifies to the requirement, Derivation from a derived requirement to the original one, Refinement from what refines to what it refines; each dashed with an open arrow and its keyword («satisfy»). A trace is a Dependency. Succession (first a then b) points from an action or node to the next, with its guard; Transition from a state to the next, with its trigger, guard and effect: its line says them, trigger [guard] / effect. The interconnection view's lines run between parts and ports: ConnectionUsage (connect a.p to b.q), InterfaceUsage (between ports, «interface»), BindingConnectorAsUsage (bind a = b, \"=\"), FlowUsage (flow of Fuel from a to b: an arrow the way the item flows) and SuccessionFlowUsage (dashed); the label is the line's name. A Verify from a verification case is written as its objective's verify. Of cases (SysML 7/10): Include from the use case that includes to the one included, dashed, «include», its label the name of the included use case usage. AllocationUsage (allocate a to b, «allocate», dashed with an arrow) runs between any boxes, from what is allocated to what it is allocated to, its label its name; AllocationDefinition («allocation def») from the definition its first end is typed by to that of its second. Each keeps only what its metaclass has."
+              "description": "What the relationship is in SysML v2, independent of uml. Specialization (:>) points from the specific definition to the general one, FeatureTyping (:) from a usage to its definition, Subsetting (:>) and Redefinition (:>>) from the usage that subsets or redefines to the other, Dependency from the client to the supplier (dashed), FeatureMembership from an owner to a part it owns where the owner is not drawn around it (a filled diamond at the owner). Of requirements: Satisfy from what satisfies to the requirement (satisfy R by x), Verify from what verifies to the requirement, Derivation from a derived requirement to the original one, Refinement from what refines to what it refines, Require from a requirement to one it requires (require r1); each dashed with an open arrow and its keyword («satisfy»). A trace is a Dependency. Succession (first a then b) points from an action or node to the next, with its guard; Transition from a state to the next, with its trigger, guard and effect: its line says them, trigger [guard] / effect. The interconnection view's lines run between parts and ports: ConnectionUsage (connect a.p to b.q), InterfaceUsage (between ports, «interface»), BindingConnectorAsUsage (bind a = b, \"=\"), FlowUsage (flow of Fuel from a to b: an arrow the way the item flows) and SuccessionFlowUsage (dashed); the label is the line's name. A Verify from a verification case is written as its objective's verify. Of cases (SysML 7/10): Include from the use case that includes to the one included, dashed, «include», its label the name of the included use case usage. AllocationUsage (allocate a to b, «allocate», dashed with an arrow) runs between any boxes, from what is allocated to what it is allocated to, its label its name; AllocationDefinition («allocation def») from the definition its first end is typed by to that of its second. Each keeps only what its metaclass has."
             },
             {
               "type": "null"

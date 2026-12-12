@@ -69,8 +69,8 @@ export interface Message {
   gate?: MessageGate
   /**
    * SysML v2's sequence view (SysML 7/10): the event occurrences of its lifelines it starts and ends
-   * at (`from driver.turnKey`), by their names in their lifelines. Kept as SysML's text says them;
-   * nothing of UML's reads them.
+   * at (`from driver.turnKey`), by their names in their lifelines, and the messages a succession puts
+   * before it, by their names. Kept as SysML's text says them; nothing of UML's reads them.
    */
   sysml?: SysmlMessageEvents
 }
@@ -527,9 +527,10 @@ export function interactionProblem(value: unknown, lifelines: ReadonlySet<string
         if (f.operation !== undefined && !isText(f.operation)) return `has a message with an invalid operation: ${f.id}`
         if (f.connection !== undefined && !isText(f.connection)) return `has a message with an invalid connection: ${f.id}`
         if (f.at !== undefined && !isTime(f.at)) return `has a message at an invalid time: ${f.id}`
-        if (f.sysml !== undefined && (!isObject(f.sysml) || Object.entries(f.sysml).some(([end, name]) => !['fromEvent', 'toEvent'].includes(end) || !isText(name)))) {
+        if (f.sysml !== undefined && (!isObject(f.sysml) || Object.entries(f.sysml).some(([end, name]) => end !== 'follows' && (!['fromEvent', 'toEvent'].includes(end) || !isText(name))))) {
           return `has a message with an invalid event occurrence: ${f.id}`
         }
+        if (isObject(f.sysml) && f.sysml.follows !== undefined && (!Array.isArray(f.sysml.follows) || f.sysml.follows.length === 0 || !f.sysml.follows.every(isText))) return `has a message that follows what is no message's name: ${f.id}`
         if (f.gate !== undefined) {
           const gate = f.gate
           if (!isObject(gate) || !(GATE_ENDS as readonly unknown[]).includes(gate.end) || !isText(gate.name)) return `has a message on an invalid gate: ${f.id}`

@@ -1,5 +1,5 @@
-import { SYSML_CONNECTION_METACLASSES, isSysmlControlNode, isSysmlDefinition, isSysmlUsage, parseSysmlConstraint, parseSysmlFeature, printSysmlConstraint, printSysmlFeature, sysmlElementHas, tidySysmlElement } from '@drillgram/model'
-import type { BoxShape, ElementKind, SysmlConnectionMetaclass, SysmlDirection, SysmlElement, SysmlFeature, SysmlMetaclass, UmlElement } from '@drillgram/model'
+import { SYSML_CONNECTION_METACLASSES, isSysmlControlNode, isSysmlDefinition, isSysmlUsage, parseSysmlConstraint, parseSysmlFeature, printSysmlConstraint, printSysmlFeature, printSysmlFrame, printSysmlRequirementRow, sysmlElementHas, tidySysmlElement } from '@drillgram/model'
+import type { BoxShape, ElementKind, SysmlConnectionMetaclass, SysmlDirection, SysmlElement, SysmlFeature, SysmlMetaclass, SysmlStakeholderRow, UmlElement } from '@drillgram/model'
 import { drawnAsClassifier } from './umlForm'
 import { INTERCONNECTION_ABOUT, INTERCONNECTION_LABEL, INTERCONNECTION_RELATIONSHIP_LABEL } from './sysmlInterconnection'
 import { REQUIREMENT_ABOUT, REQUIREMENT_LABEL, REQUIREMENT_LIBRARY, REQUIREMENT_RELATIONSHIP_LABEL } from './sysmlRequirements'
@@ -170,9 +170,9 @@ export function sysmlFormOf(sysml: SysmlElement | undefined): SysmlForm {
     require: (sysml.require ?? []).map(printSysmlConstraint),
     assume: (sysml.assume ?? []).map(printSysmlConstraint),
     expression: sysml.expression ?? '',
-    stakeholders: (sysml.stakeholders ?? []).map((feature) => printSysmlFeature(feature)),
-    concerns: (sysml.concerns ?? []).map((feature) => printSysmlFeature(feature)),
-    frames: [...(sysml.frames ?? [])],
+    stakeholders: (sysml.stakeholders ?? []).map(formRow),
+    concerns: (sysml.concerns ?? []).map(formRow),
+    frames: (sysml.frames ?? []).map(printSysmlFrame),
     parameters: (sysml.parameters ?? []).map((feature) => printSysmlFeature(feature)),
     isParallel: sysml.isParallel === true,
     entry: sysml.entry ?? '',
@@ -211,10 +211,11 @@ export function sysmlOfForm(form: SysmlForm, before?: SysmlElement): SysmlElemen
       require: form.require.map((row) => parseSysmlConstraint(row)),
       assume: form.assume.map((row) => parseSysmlConstraint(row)),
       expression: form.expression,
-      // A stakeholder or a concern is a name, a type and a multiplicity, as SysML writes them in a requirement.
-      stakeholders: rows(form.stakeholders, kept(before?.stakeholders)).map(asRow),
-      concerns: rows(form.concerns, kept(before?.concerns)).map(asRow),
-      frames: form.frames,
+      // A stakeholder or a concern is a name, a type and a multiplicity, as SysML writes them in a
+      // requirement; a row as it was keeps what it was, one that says more its member as written.
+      stakeholders: requirementRows(form.stakeholders, before?.stakeholders),
+      concerns: requirementRows(form.concerns, before?.concerns),
+      frames: form.frames.map((row) => (before?.frames ?? []).find((frame) => typeof frame !== 'string' && printSysmlFrame(frame) === row.trim()) ?? row),
       parameters: rows(form.parameters, kept(before?.parameters)),
       isParallel: form.isParallel,
       entry: form.entry,
@@ -231,6 +232,15 @@ export function sysmlOfForm(form: SysmlForm, before?: SysmlElement): SysmlElemen
 
 /** A stakeholder's or a concern's row: its name, type and multiplicity. */
 const asRow = ({ name, type, multiplicity }: SysmlFeature): SysmlFeature => ({ name, ...(type !== undefined && { type }), ...(multiplicity !== undefined && { multiplicity }) })
+
+/** A stakeholder's or a concern's row in the form: as SysML writes the feature, one that says more as its card says it. */
+const formRow = (row: SysmlStakeholderRow) => (row.written === undefined ? printSysmlFeature(row) : printSysmlRequirementRow(row))
+
+/** Stakeholders or concerns as the form's rows say them: a row as it was keeps the row it was made from, else its name, type and multiplicity. */
+function requirementRows(lines: string[], before: readonly SysmlStakeholderRow[] | undefined): SysmlStakeholderRow[] {
+  const was = new Map((before ?? []).map((row) => [formRow(row), row]))
+  return lines.map((line) => line.trim()).filter((line) => line !== '').map((line) => was.get(line) ?? asRow(parseSysmlFeature(line) ?? { name: line }))
+}
 
 /** Whether a form's metaclass offers this part (`SYSML_ELEMENT_PARTS`). */
 export const sysmlFormHas = sysmlElementHas

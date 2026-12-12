@@ -39,6 +39,17 @@ export interface SysmlConstraint {
   expression?: string
 }
 
+/**
+ * A stakeholder or a concern as a row: its name, type and multiplicity; one that says more than
+ * those (`stakeholder :>> owner;`, `concern c { … }`) keeps its member as written (`written`, its
+ * lines after the first as deep as they are below the line it starts on), named by what it is
+ * named by (its name, else the feature it redefines).
+ */
+export type SysmlStakeholderRow = SysmlFeature & { written?: string }
+
+/** A concern a requirement frames: by its name as written (`c3[0..*]`); one that says more (`frame concern c { … }`) keeps its member as written. */
+export type SysmlFrame = string | { name: string; written: string }
+
 /** The parts of `SysmlElement` that requirements and constraints bring. */
 export interface SysmlRequirementParts {
   /** Of a requirement: what it is about, `subject v : Vehicle`. */
@@ -50,11 +61,11 @@ export interface SysmlRequirementParts {
   /** Of a constraint: its Boolean expression, as written, without the braces around it. */
   expression?: string
   /** Of a requirement: who has a stake in it, `stakeholder se : 'Systems Engineer'`; listed in the compartment "stakeholders". */
-  stakeholders?: SysmlFeature[]
+  stakeholders?: SysmlStakeholderRow[]
   /** Of a requirement: concerns of its own, `concern noise : Noise`; listed in the compartment "concerns". */
-  concerns?: SysmlFeature[]
+  concerns?: SysmlStakeholderRow[]
   /** Of a requirement: the concerns it frames, by name as written, `frame 'system breakdown'`; listed in the compartment "frames". */
-  frames?: string[]
+  frames?: SysmlFrame[]
 }
 
 const COMMON = ['isAbstract', 'shortName', 'doc', 'attributes', 'origin', 'unmapped'] as const
@@ -85,14 +96,15 @@ export const REQUIREMENT_PART_SAID = {
  * The lines of requirements, each from the element that does it to the requirement: a satisfy
  * (`satisfy R by x`) from what satisfies, a verify (`verify R`) from what verifies, a derivation
  * (the Requirement Derivation library's connection) from the derived requirement to the original
- * one, a refinement (`#refinement dependency`) from what refines to what is refined. A trace is a
- * dependency, as SysML v2 writes it: the general view's `Dependency`.
+ * one, a refinement (`#refinement dependency`) from what refines to what is refined; a require that
+ * names a requirement (`require r1;`, SysML 7/10) from the requirement that requires it to the one it
+ * names. A trace is a dependency, as SysML v2 writes it: the general view's `Dependency`.
  */
-export const REQUIREMENT_CONNECTION_METACLASSES = ['Satisfy', 'Verify', 'Derivation', 'Refinement'] as const
+export const REQUIREMENT_CONNECTION_METACLASSES = ['Satisfy', 'Verify', 'Derivation', 'Refinement', 'Require'] as const
 export type RequirementConnectionMetaclass = (typeof REQUIREMENT_CONNECTION_METACLASSES)[number]
 
 /** Their parts, for `SYSML_CONNECTION_PARTS`: none. */
-export const REQUIREMENT_CONNECTION_PARTS: Readonly<Record<RequirementConnectionMetaclass, readonly []>> = { Satisfy: [], Verify: [], Derivation: [], Refinement: [] }
+export const REQUIREMENT_CONNECTION_PARTS: Readonly<Record<RequirementConnectionMetaclass, readonly []>> = { Satisfy: [], Verify: [], Derivation: [], Refinement: [], Require: [] }
 
 /** The keyword each says on its line, as the graphical notation writes `«satisfy»`. */
 const LINE_KEYWORD: Readonly<Record<string, string>> = {
@@ -100,6 +112,7 @@ const LINE_KEYWORD: Readonly<Record<string, string>> = {
   Verify: '«verify»',
   Derivation: '«derivation»',
   Refinement: '«refinement»',
+  Require: '«require»',
   // SysML 8/10: «allocate», «allocation def» (allocation.ts).
   ...ALLOCATION_LINE_KEYWORD,
   ...CASE_LINE_KEYWORD,
@@ -154,11 +167,12 @@ export function requirementPartsProblem(sysml: Record<string, unknown>): string 
       if (!said(row.name)) return `${one} has no name`
       if (!optional(row.type)) return `${one} has an empty type`
       if (!optional(row.multiplicity)) return `${one} has an empty multiplicity`
+      if (row.written !== undefined && !expressed(row.written)) return `${one} is written as nothing`
     }
   }
   if (sysml.frames !== undefined) {
     if (!Array.isArray(sysml.frames)) return 'its frames are no list'
-    if (!sysml.frames.every(said)) return 'a frame is empty'
+    if (!sysml.frames.every((frame) => said(frame) || (isObject(frame) && said(frame.name) && expressed(frame.written)))) return 'a frame is empty'
   }
   return undefined
 }
@@ -202,11 +216,29 @@ export function tidySysmlConstraint(value: unknown): SysmlConstraint | undefined
   return Object.keys(tidy).length === 0 ? undefined : tidy
 }
 
-/** The concerns a requirement frames as kept: each name on one line, trimmed; none empty. */
-export function tidySysmlFrames(value: unknown): string[] | undefined {
+/** A member as written, kept: its line ends `\n`, trimmed; none when empty. */
+const written = (value: unknown): string | undefined => {
+  if (typeof value !== 'string') return undefined
+  const trimmed = value.replace(/\r\n?/g, '\n').trim()
+  return trimmed === '' ? undefined : trimmed
+}
+
+/** The concerns a requirement frames as kept: each name on one line, trimmed, or a frame as written; none empty. */
+export function tidySysmlFrames(value: unknown): SysmlFrame[] | undefined {
   if (!Array.isArray(value)) return undefined
-  const rows = value.flatMap((row) => line(row) ?? [])
+  const rows = value.flatMap((row): SysmlFrame[] => {
+    if (!isObject(row)) return line(row) === undefined ? [] : [line(row)!]
+    const [name, said] = [line(row.name), written(row.written)]
+    return name === undefined ? [] : [said === undefined ? name : { name, written: said }]
+  })
   return rows.length === 0 ? undefined : rows
+}
+
+/** A stakeholder's or a concern's row as kept: its feature, and its member as written where it says more. */
+export function tidySysmlRequirementRow(feature: SysmlFeature | undefined, value: unknown): SysmlStakeholderRow | undefined {
+  if (feature === undefined) return undefined
+  const said = isObject(value) ? written(value.written) : undefined
+  return said === undefined ? feature : { ...feature, written: said }
 }
 
 /** The constraints of a requirement as kept: those that say something. */
@@ -241,11 +273,38 @@ export function parseSysmlConstraint(row: string): SysmlConstraint | undefined {
 
 // --- the compartments of the card
 
-/** A stakeholder or a concern as its row says it: `se : 'Systems Engineer'`, `noise : Noise[0..1]`. */
-export function printSysmlRequirementRow(row: SysmlFeature): string {
+/**
+ * A member written whole as its row says it: what follows its keyword, its body (if any) as `{ … }`:
+ * `:>> owner` of `stakeholder :>> owner;`, `concern c { … }` of `frame concern c { … }` with a doc in its body.
+ */
+function printWritten(text: string): string {
+  const body = text.search(/[{;]/)
+  const head = (body < 0 ? text : text.slice(0, body)).replace(/^\s*(?:stakeholder|concern|frame)\b\s*/, '').replace(/\s+/g, ' ').trim()
+  return body >= 0 && text[body] === '{' ? `${head} { … }` : head
+}
+
+/** A stakeholder or a concern as its row says it: `se : 'Systems Engineer'`, `noise : Noise[0..1]`; one that says more as it is written. */
+export function printSysmlRequirementRow(row: SysmlStakeholderRow): string {
+  if (row.written !== undefined) return printWritten(row.written)
   return `${row.name}${row.type !== undefined ? ` : ${row.type}` : ''}${row.multiplicity !== undefined ? `[${row.multiplicity}]` : ''}`
 }
 const printRow = printSysmlRequirementRow
+
+/** A concern framed as its row says it: its name as written; one that says more as it is written (`concern c { … }`). */
+export function printSysmlFrame(frame: SysmlFrame): string {
+  return typeof frame === 'string' ? frame : printWritten(frame.written)
+}
+
+/** The compartments "stakeholders", "concerns" and "frames" of a requirement or a case, those it has rows in. */
+export function stakeholderCompartments(sysml: Pick<SysmlRequirementParts, 'stakeholders' | 'concerns' | 'frames'>): { stakeholders: { name: string; rows: string[] }[]; concerns: { name: string; rows: string[] }[] } {
+  return {
+    stakeholders: sysml.stakeholders?.length ? [{ name: 'stakeholders', rows: sysml.stakeholders.map(printRow) }] : [],
+    concerns: [
+      ...(sysml.concerns?.length ? [{ name: 'concerns', rows: sysml.concerns.map(printRow) }] : []),
+      ...(sysml.frames?.length ? [{ name: 'frames', rows: sysml.frames.map(printSysmlFrame) }] : []),
+    ],
+  }
+}
 
 /** The compartments a requirement or a constraint shows besides its attributes: its doc first, then the rest after them. */
 export function requirementCompartments(sysml: SysmlRequirementParts & { metaclass: string; doc?: string }): { before: { name: string; rows: string[] }[]; after: { name: string; rows: string[] }[] } {
@@ -254,12 +313,12 @@ export function requirementCompartments(sysml: SysmlRequirementParts & { metacla
     ...(sysml.doc !== undefined ? [{ name: 'doc', rows: [sysml.doc] }] : []),
     ...(sysml.subject !== undefined ? [{ name: 'subject', rows: [`${sysml.subject.name}${sysml.subject.type !== undefined ? ` : ${sysml.subject.type}` : ''}`] }] : []),
   ]
+  const rows = stakeholderCompartments(sysml)
   const after = [
-    ...(sysml.stakeholders?.length ? [{ name: 'stakeholders', rows: sysml.stakeholders.map(printRow) }] : []),
+    ...rows.stakeholders,
     ...(sysml.require?.length ? [{ name: 'require constraints', rows: sysml.require.map(printSysmlConstraint) }] : []),
     ...(sysml.assume?.length ? [{ name: 'assume constraints', rows: sysml.assume.map(printSysmlConstraint) }] : []),
-    ...(sysml.concerns?.length ? [{ name: 'concerns', rows: sysml.concerns.map(printRow) }] : []),
-    ...(sysml.frames?.length ? [{ name: 'frames', rows: sysml.frames }] : []),
+    ...rows.concerns,
     ...(sysml.expression !== undefined ? [{ name: 'expression', rows: [`{ ${sysml.expression} }`] }] : []),
   ]
   return { before, after }

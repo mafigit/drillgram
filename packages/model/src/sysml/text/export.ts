@@ -4,7 +4,7 @@ import { SysmlSyntaxError, sysmlProblemText } from './errors'
 import { readSysmlDocument } from './import'
 import { asEnd, editInterconnections, interconnectionMembers, withoutWrittenChains } from './exportInterconnection'
 import { keepNamesFound } from './exportNames'
-import { sysmlLayoutTarget, writeSysmlDrawing } from './layout'
+import { readSysmlDrawing, sysmlLayoutTarget, writeSysmlDrawing } from './layout'
 import { sysmlName, writeSysml } from './writer'
 import { behaviourElement, behaviourLines, behaviourMembers, editBehaviourLines, editBehaviourParts, elseLinesAfter, isImpliedNode, isWrittenNode, withBehaviourNames } from './exportBehaviour'
 import { editRequirementParts, editRequirementStatements, isRequirementStatement, requirementMembers, requirementStatements } from './exportRequirements'
@@ -517,7 +517,10 @@ function edited(drawn: Diagram): string {
   const unchanged =
     source.layout !== undefined
       ? (sysmlDrawingOf(diagram, true) ?? '') === source.layout && (existing === undefined || !renamedBox)
-      : drawing === undefined || drawing === existing
+      : drawing === undefined
+        ? // Nothing to say any more: the package stays, unless it said the kind of a message (SysML 7/10), which would come back.
+          existing === undefined || (readSysmlDrawing(document).messages ?? []).length === 0
+        : drawing === existing
   if (!unchanged) guarded('The layout', () => writeSysmlDrawing(editor, drawing))
   return editor.print()
 }

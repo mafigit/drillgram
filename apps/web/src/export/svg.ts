@@ -1,5 +1,5 @@
 import { plainLines } from '@/lib/markdown'
-import { LINE_COLOURS, LINE_COLOUR_HEX, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isControlNode, isInstance, isPort, isSysmlControlNode, printAttribute, printOperation, printSlot, printSysmlFeature, SYSML_CONTROL_SIGN, sysmlCompartmentsOf, sysmlTitle, typedName, vertexSize } from '@drillgram/model'
+import { LINE_COLOURS, LINE_COLOUR_HEX, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isControlNode, isInstance, isPort, isSysmlControlNode, printAttribute, printOperation, printSlot, printSysmlFeature, SYSML_CONTROL_SIGN, sysmlCompartmentsOf, sysmlSubjectFrame, sysmlTitle, typedName, vertexSize } from '@drillgram/model'
 import type { BorderSide, BoxShape, ElementKind, LineColour, LineStyle, FillColour, Point, SysmlConnection, SysmlElement, TableColumn, UmlConnection, UmlElement } from '@drillgram/model'
 import { codeBadge, isAbstractCode } from '../components/canvas/codeLanguages'
 import { KIND_LABEL, cardType } from '../components/canvas/kinds'
@@ -9,7 +9,7 @@ import type { GroupStyleLook } from '../components/canvas/groupStyles'
 import { umlDashed, umlEnds } from '../components/canvas/umlEnds'
 import { drawnAsClassifier, drawnAsObject, taggedValueRows, umlKeywords } from '../components/canvas/umlForm'
 import { drawnAsSysml, sysmlCorners, sysmlKeywordOf } from '../components/canvas/sysmlForm'
-import { STICK_FIGURE } from '../components/canvas/sysmlCases'
+import { STICK_FIGURE, SUBJECT_FRAME } from '../components/canvas/sysmlCases'
 import { sysmlDashed, sysmlEnds } from '../components/canvas/sysmlEnds'
 import { portArrowPath, portArrows } from '../components/canvas/sysmlInterconnection'
 import { ARTIFACT_SIGN } from '../components/canvas/structureShapes'
@@ -557,12 +557,19 @@ function sysmlCard(card: SceneCard & { sysml: SysmlElement }, options: SvgOption
   const { sysml } = card
   const look = sysmlCorners(sysml) ?? 'other'
   const compartments = sysmlCompartmentsOf(sysml).map((compartment): Compartment => ({ what: compartment.name, titled: true, rows: compartment.rows.map((text, at) => ({ text, ...(compartment.pins?.[at] !== undefined && { pin: compartment.pins[at] }) })) }))
+  // A case's subject (SysML 7/10): the card is its frame, square, its name in the top left corner, the case inside.
+  const subject = sysmlSubjectFrame(sysml)
+  const inner = subject === undefined ? card : { ...card, x: card.x + SUBJECT_FRAME.pad, y: card.y + SUBJECT_FRAME.head, width: card.width - 2 * SUBJECT_FRAME.pad, height: card.height - SUBJECT_FRAME.head - SUBJECT_FRAME.pad }
   const parts = classifierParts(
-    card,
+    inner,
     { radius: SYSML_RADIUS[look], keywords: sysmlKeywordOf(sysml), name: card.uml ? card.name : sysmlTitle(card.name, sysml), nameLook: sysml.isAbstract ? ' font-style="italic"' : '', compartments, figure: sysml.metaclass === 'ActorUsage' },
     options,
   )
-  return `<g data-sysml-card="${escapeXml(card.name)}" data-sysml="${look}">${parts.join('')}</g>`
+  const drawn = `<g data-sysml-card="${escapeXml(card.name)}" data-sysml="${look}">${parts.join('')}</g>`
+  if (subject === undefined) return drawn
+  const name = truncate(subject, card.width - 2 * SUBJECT_FRAME.nameX, FONT.feature, options.measure)
+  const frame = `<rect x="${n(card.x + 0.5)}" y="${n(card.y + 0.5)}" width="${n(card.width - 1)}" height="${n(card.height - 1)}" fill="none" stroke="${COLOURS['card-foreground']}"/>${text({ x: card.x + SUBJECT_FRAME.nameX, y: card.y + SUBJECT_FRAME.nameY, text: name, font: FONT.feature, size: 11, weight: 400, fill: COLOURS['card-foreground'], anchor: 'start' })}`
+  return `<g data-sysml-subject="${escapeXml(subject)}">${frame}${drawn}</g>`
 }
 
 const TABLE = { radius: 6, head: 36, row: 20, key: 16, padLeft: 6, padRight: 10, gap: 5, type: 96 }

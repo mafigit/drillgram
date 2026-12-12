@@ -219,7 +219,8 @@ const sysmlRelationship = z.object({
   type: umlText.optional().describe('Of a connection, interface, flow or AllocationUsage: what it is typed by, by name (a ConnectionDefinition, InterfaceDefinition, '
     + 'FlowDefinition, or the allocation def of an allocation: LogicalToPhysical).'),
   item: umlText.optional().describe('Of a flow: what flows, as written after of: Fuel, or fuel : Fuel. Said on the line, "of Fuel".'),
-  multiplicity: multiplicity.optional().describe('Of an EndFeatureMembership: the multiplicity of that end of the n-ary connection, e.g. 1 or 0..1, written [1] s ::> a.x.'),
+  multiplicity: multiplicity.optional().describe('Of an EndFeatureMembership: the multiplicity of that end of the n-ary connection, e.g. 1 or 0..1, written [1] s ::> a.x. '
+    + 'Of a Require or an Assume: how many of what it names, e.g. 0..*; written require c2 [0..*] and said on the line.'),
   flows: z.array(z.object({
     kind: z.enum(LINE_FLOW_KINDS).describe('flow, or message.'),
     name: umlText.optional(),
@@ -234,7 +235,6 @@ const sysmlRelationship = z.object({
   // SysML 8/10: an allocation def's ends.
   sourceEnd: umlText.optional().describe('Of an AllocationDefinition: the name of its first end, logical.'),
   targetEnd: umlText.optional().describe('Of an AllocationDefinition: the name of its second end, physical.'),
-  multiplicity: multiplicity.optional().describe('Of a Require or an Assume: how many of what it names, e.g. 0..*; written require c2 [0..*] and said on the line.'),
 })
   .describe('What the relationship is in SysML v2, independent of uml. Specialization (:>) points from the specific definition to the '
     + 'general one, FeatureTyping (:) from a usage to its definition, Subsetting (:>) and Redefinition (:>>) from the usage that subsets '

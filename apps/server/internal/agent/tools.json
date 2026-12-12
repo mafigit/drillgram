@@ -2991,7 +2991,7 @@
               "maxLength": 200
             },
             "multiplicity": {
-              "description": "Of a Require or an Assume: how many of what it names, e.g. 0..*; written require c2 [0..*] and said on the line.",
+              "description": "Of an EndFeatureMembership: the multiplicity of that end of the n-ary connection, e.g. 1 or 0..1, written [1] s ::> a.x. Of a Require or an Assume: how many of what it names, e.g. 0..*; written require c2 [0..*] and said on the line.",
               "type": "string",
               "minLength": 1,
               "maxLength": 40
@@ -3302,7 +3302,7 @@
                   "maxLength": 200
                 },
                 "multiplicity": {
-                  "description": "Of a Require or an Assume: how many of what it names, e.g. 0..*; written require c2 [0..*] and said on the line.",
+                  "description": "Of an EndFeatureMembership: the multiplicity of that end of the n-ary connection, e.g. 1 or 0..1, written [1] s ::> a.x. Of a Require or an Assume: how many of what it names, e.g. 0..*; written require c2 [0..*] and said on the line.",
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 40

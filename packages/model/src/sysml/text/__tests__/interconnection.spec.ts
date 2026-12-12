@@ -490,26 +490,71 @@ connection def Mount {
   it('writes the flows and messages a line carries in its body: as they came in, or anew with the line', () => {
     const { diagram } = readSysmlDiagram(CARRIED)
     expect(writeSysmlDiagram(diagram)).toBe(CARRIED)
-    // The connection renamed: written anew at the end of its context, its flows and messages as they were written.
+    // The connection renamed, and the box at its target: written anew in its place, its flows and
+    // messages kept, their names following the renames.
     const renamed = structuredClone(diagram)
     renamed.relationships[0]!.label = 'pipe'
+    element(renamed, 'P::b').name = 'beta'
     const text = writeSysmlDiagram(renamed)
-    // Its flows as they were written: a rename of the line does not reach into them.
-    expect(text).not.toContain('connection hose')
-    expect(text).toContain(`    connect a to b {
-        flow of Fuel from c to a;
-    }
-    connection pipe : Hose connect a.x to b.y {
+    expect(text).not.toContain('hose')
+    expect(text).toContain(`    connection pipe : Hose connect a.x to beta.y {
         flow of Fuel from source.fuel to target.fuel;
         message of Ping from target to source;
-        flow fuel : FuelFlow of Fuel from hose.source.fuel to hose.target.fuel;
-        flow of Gas from a.x.gas to b.y.gas;
+        flow fuel : FuelFlow of Fuel from pipe.source.fuel to pipe.target.fuel;
+        flow of Gas from a.x.gas to beta.y.gas;
     }
-}`)
+    interface a.x to beta.y {`)
+    expect(() => parseSysml(text)).not.toThrow()
     // A flow taken off: the others stay.
     const fewer = structuredClone(diagram)
     fewer.relationships[1]!.sysml!.flows = undefined
     expect(writeSysmlDiagram(fewer)).toContain('    interface a.x to b.y;\n')
+  })
+
+  it('writes the flows of a line that runs to another box from their parts: their names named its ends before', () => {
+    const { diagram } = readSysmlDiagram(CARRIED)
+    const moved = structuredClone(diagram)
+    moved.relationships[0]!.to = element(moved, 'P::c').id
+    delete moved.relationships[0]!.sysml!.targetChain
+    const text = writeSysmlDiagram(moved)
+    expect(text).toContain(`    connection hose : Hose connect a.x to c {
+        flow of Fuel from source.self to target.self;
+        message of Ping from target to source;
+        flow fuel : FuelFlow of Fuel from source.self to target.self;
+        flow of Gas from source.self to target.self;
+    }
+}`)
+    expect(text).not.toContain('b.y.gas')
+  })
+
+  it('writes a flow kept from its text in a drawn model as written only where its names still name the line\'s ends', () => {
+    const drawn: Diagram = {
+      level: 'context',
+      elements: [
+        { id: 'p', kind: 'box', name: 'P', sysml: { metaclass: 'PartDefinition' } },
+        { id: 'a', kind: 'box', name: 'a', inside: 'p', sysml: { metaclass: 'PartUsage' } },
+        { id: 'b', kind: 'box', name: 'renamed', inside: 'p', sysml: { metaclass: 'PartUsage' } },
+      ],
+      relationships: [
+        {
+          from: 'a', to: 'b', label: 'feed', sysml: {
+            metaclass: 'ConnectionUsage',
+            flows: [
+              { kind: 'flow', item: 'Fuel', text: 'flow of Fuel from source.fuel to target.fuel;' },
+              { kind: 'flow', item: 'Gas', text: 'flow of Gas from a.gas to b.gas;' },
+              { kind: 'flow', item: 'Heat', text: 'flow of Heat from hose.source.heat to hose.target.heat;' },
+              { kind: 'flow', item: 'Oil', text: 'flow of Oil from feed.source.oil to feed.target.oil;' },
+            ],
+          },
+        },
+      ],
+    }
+    expect(writeSysmlDiagram(drawn)).toContain(`    connection feed connect a to renamed {
+        flow of Fuel from source.fuel to target.fuel;
+        flow of Gas from source.self to target.self;
+        flow of Heat from source.self to target.self;
+        flow of Oil from feed.source.oil to feed.target.oil;
+    }`)
   })
 
   it('writes the flows and messages of a drawn line from what it says of them; read back, the same', () => {

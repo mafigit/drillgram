@@ -296,6 +296,23 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   part the frame with its ports on it (J109), and a line whose end lies deeper comes to the card it
   stands in (`liftedConnections`); on the view inside, what its parts are connected to stands around
   the frame, so a line two levels down runs between its own ports there.
+- **A part inside its owner's card on one view** (`sysml/nesting.ts`): the general view does not
+  nest on one view (a part beside its owner is a card of its own, its membership a line), so the
+  interconnection view draws the owner as a container, as SysML's interconnection view does. Where
+  an interconnection view shows a box and a box inside it, however deep (put there with "Add
+  existing object", by a SysML view's `expose a::**`, by an agent), the nearest box above it on the
+  view is its container (`nestedCards`). After every change (`keptNestedParts`, in `events.ts`
+  between two runs of `keptPorts`): a part new on the view goes into its container's card, placed
+  from a part of its owner already there as the two stand on the view inside the owner, else under
+  the container's title or under what it holds, unless it lies in the card already (a saved
+  layout); a container moved takes what it holds along, ports too; each container is as large as
+  what it holds needs (24 px around, 56 px above for its keyword and name), its ports on its new
+  border; a card or container it grew over goes below it with its ports (40 px apart). A part and
+  its container are in neither's way when one is moved (`nestedWith`, in `moveObject` and
+  `fitsOnView`). On the canvas a container's card shows what it holds through it (`is-container`,
+  `data-container`), what is deeper lies over it and comes later in the picture; lines run to the
+  parts in it, no longer lifted to it. Nothing of the text changes: only places and sizes, which
+  the layout's package keeps.
 - **On the canvas and in the picture** (`canvas/sysmlInterconnection.ts`, `sysmlEnds.ts`,
   `export/svg.ts`): a flow has a filled arrow at the end its item flows to, a succession flow is
   dashed too; a connection, an interface and a binding have no mark. A line says, as SysML's notation

@@ -146,6 +146,7 @@ import {
   isSysmlUsage,
   isSysmlBehaviourLine,
   isInterconnectionJunction,
+  nestedCards,
   sysmlSign,
   tidySysmlConnection,
   tidySysmlElement,
@@ -2342,6 +2343,14 @@ function rebuildNodes() {
     const at = (id: string) => inner?.positions[id] ?? { x: Infinity, y: Infinity }
     if (held.length > 0) inside.set(node.id, held.sort((a, b) => at(a.id).y - at(b.id).y || at(a.id).x - at(b.id).x).map((o) => o.name))
   }
+  // A part in its owner's card on an interconnection view (SysML 4/10): over it, the deeper the higher.
+  const nesting = nestedCards(workspace.value, view.value)
+  const depthOf = (id: string) => {
+    let depth = 0
+    for (let at = nesting.get(id); at !== undefined && depth <= nesting.size; at = nesting.get(at)) depth++
+    return depth
+  }
+  const holders = new Set(nesting.values())
   nodes.value = workspace.value.model.objects
     .filter(
       (object) =>
@@ -2349,7 +2358,7 @@ function rebuildNodes() {
     )
     .map((object) => ({
       id: object.id,
-      type: 'object',
+      type: 'object' as const,
       // As a sequence diagram (J97) the cards stand where the sequence puts them, and stay there;
       // a lifeline's head (J107) where its column is, dragged only to another column.
       position: { ...(sequence.value?.cards[object.id] ?? interactionLaid.value?.cards[object.id] ?? timingLaid.value?.cards[object.id] ?? view.value.positions[object.id]!) },
@@ -2361,6 +2370,7 @@ function rebuildNodes() {
       // A sticky note lies over the cards, a selected one too (Vue Flow lifts those by 1000); a
       // port over its box's border (J109).
       ...((isStickyNote(object) || isPort(object)) && { zIndex: 1001 }),
+      ...(!isStickyNote(object) && !isPort(object) && nesting.has(object.id) && { zIndex: depthOf(object.id) }),
       ariaLabel: object.name,
       data: {
         name: object.name,
@@ -2369,6 +2379,7 @@ function rebuildNodes() {
         technology: object.technology,
         ...(object.instances && { instances: object.instances }),
         ...(inside.has(object.id) && { inside: inside.get(object.id) }),
+        ...(holders.has(object.id) && { holds: true }),
         external: object.external === true,
         shape: object.shape,
         columns: object.columns,
@@ -2398,6 +2409,8 @@ function rebuildNodes() {
         ...(object.sources && { linkedFrom: linkedFrom(object) }),
       },
     }))
+    // The containers first, so the picture draws what is in them over them.
+    .sort((a, b) => (nesting.size === 0 ? 0 : depthOf(a.id) - depthOf(b.id)))
 }
 watch([workspace, viewId, notesHidden, hiddenByTags, perspectiveGroup, locked, sequence, interactionLaid, timingLaid], rebuildNodes, { immediate: true })
 

@@ -626,6 +626,7 @@ function commitText() {
       'is-shaped': outline !== undefined,
       'is-sign': isVertexSign,
       'is-port': isPortCard,
+      'is-container': data.holds === true,
       'is-note': isNote,
       'has-kind': kindChip,
       'has-fill': !isNote && data.fill !== undefined,
@@ -636,6 +637,7 @@ function commitText() {
     :data-takes-note="takesNote || undefined"
     :data-fill="fill"
     :data-sysml="sysmlLook"
+    :data-container="data.holds ? 'true' : undefined"
     :style="{
       '--kind': data.external ? 'var(--muted-foreground)' : `var(--kind-${data.kind})`,
       ...shapeRoom,

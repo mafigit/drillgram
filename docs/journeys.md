@@ -5015,6 +5015,20 @@ byte for byte. With
 the cooler's end taken off, the export writes the connection anew in its place with the two ends
 left: `connection circuit : Circuit connect (tank.fuelOut, engine.fuelIn);`.
 
+### A part inside its owner's card
+
+1. Import the vehicle of the first part onto a SysML interconnection view; open "VehicleModel",
+   then "Vehicle".
+2. Press "Add existing object" and pick "engine", then again "transmission".
+3. Drag "powertrain" by its keyword to the right.
+4. Go back to the Overview and export it as SysML v2.
+
+Expected: the engine and the transmission stand inside the powertrain's card, as they stand inside
+the powertrain, with their ports on their borders; the powertrain's card grows around them, and a
+card it grew over goes below it. The flow from the tank now runs to the engine's inlet itself, the
+shaft to the transmission's input. Dragged, the powertrain takes the engine and the transmission
+along. The exported text is the one imported, the places of the cards in its layout's package.
+
 ## J144 SysML requirements
 
 Test: `apps/web/e2e/j144-sysml-requirements.spec.ts`

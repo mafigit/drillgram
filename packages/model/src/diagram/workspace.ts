@@ -26,6 +26,7 @@ import { sysmlDrawingOf } from '../sysml/tree'
 import { SYSML_METACLASSES, keptSysmlSource, sameSysml, sysmlConnectionProblem, sysmlElementProblem, sysmlShape, sysmlSourceProblem, tidySysmlConnection, tidySysmlElement } from '../sysml/model'
 import type { SysmlConnection, SysmlElement, SysmlMetaclass, SysmlSource } from '../sysml/model'
 import { isSysmlBehaviourLine, sysmlLineLabel, sysmlNodeSize, sysmlNotationInside } from '../sysml/behaviour'
+import { nestedWith } from '../sysml/nesting'
 import type { BorderSide } from '../uml/component'
 import { validateTags } from './tags'
 import type { TagGroup } from './tags'
@@ -1005,7 +1006,8 @@ export function fitsOnView(
   position: Point,
 ): boolean {
   const view = findView(ws, viewId)
-  return view !== undefined && isFree(view, position, objectId)
+  // A part in its owner's card on an interconnection view (SysML 4/10) is in neither's way.
+  return view !== undefined && (view.attached?.[objectId] !== undefined || isFreeOf(view, position, cardSize(view, objectId), new Set([objectId, ...nestedWith(ws, view, objectId)])))
 }
 
 /** The size of an object's card on a view: what the view stores for it, else `CARD`. */
@@ -1095,7 +1097,8 @@ export function moveObject(
   if (old.x === position.x && old.y === position.y) return ws
   const notes = notesOn(view, objectId).filter((note) => !alone.has(note))
   const stuck = view.attached?.[objectId] !== undefined
-  if (!stuck && !isFreeOf(view, position, cardSize(view, objectId), new Set([objectId]))) return ws
+  // A part in its owner's card on an interconnection view (SysML 4/10) is in neither's way.
+  if (!stuck && !isFreeOf(view, position, cardSize(view, objectId), new Set([objectId, ...nestedWith(ws, view, objectId)]))) return ws
   const positions = { ...view.positions, [objectId]: { x: position.x, y: position.y } }
   for (const note of notes) {
     const was = positions[note]!

@@ -40,6 +40,8 @@ export type ObjectNode = Node<
     instances?: string
     /** What runs inside a deployment node (J83): the names of its nodes and of what is deployed in it, drawn nested on its card. */
     inside?: string[]
+    /** A container on an interconnection view (SysML 4/10): parts of it stand in its card, over it. */
+    holds?: boolean
     /** What it is in UML (J89): drawn as UML draws a classifier, with its compartments. */
     uml?: UmlElement
     /** What it is in SysML v2 (J140): a definition with square corners, a usage with rounded ones, its compartments. */

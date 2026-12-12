@@ -6,6 +6,7 @@ import type { Diagram, ElementKind, GroupStyle, LineColour, LineStyle, FillColou
 import { NOTATION_LABEL } from '../uml/model'
 import type { UmlConnection, UmlElement, ViewNotation } from '../uml/model'
 import { addPort, keptPorts } from '../uml/ports'
+import { keptNestedParts } from '../sysml/nesting'
 import type { SysmlConnection } from '../sysml/model'
 import {
   addContextView,
@@ -379,7 +380,11 @@ export function applyEvent(ws: Workspace, event: WorkspaceEvent): Workspace {
   // the change brings views as they were saved.
   if (after === ws) return ws
   const kept = keptInteractionsAfter(ws, keptLeftOff(keptSysmlSources(ws, keptTags(ws, keptDecisions(ws, keptKey(ws, keptHintSettings(ws, after)))))))
-  return keptPorts(LOADS.has(event.type) ? kept : keptClearOfFrames(ws, kept))
+  const ported = keptPorts(LOADS.has(event.type) ? kept : keptClearOfFrames(ws, kept))
+  // An interconnection view's parts go into their owners' cards (SysML 4/10), their ports with them;
+  // then the ports of a container that grew follow its border.
+  const nested = keptNestedParts(ws, ported)
+  return nested === ported ? ported : keptPorts(nested)
 }
 
 /** The changes that bring views as they were saved, or as another workspace or a file has them: their cards are where those put them. */

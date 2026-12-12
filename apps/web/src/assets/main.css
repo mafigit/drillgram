@@ -2421,3 +2421,10 @@
   top: 0.375rem;
   right: 0.375rem;
 }
+
+/* A container on an interconnection view (SysML 4/10): the parts of it that stand in its card show
+   through it, selected or not; its title stays at its top. */
+.object-card.is-container {
+  background: color-mix(in oklch, var(--card) 40%, transparent);
+  justify-content: flex-start;
+}

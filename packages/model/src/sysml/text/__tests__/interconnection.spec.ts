@@ -1,0 +1,296 @@
+import { describe, expect, it } from 'vitest'
+import { parseSysml, readSysmlDiagram, readSysmlFormat, writeSysmlDiagram } from '../index'
+import { validateDiagram } from '../../../diagram/model'
+import { SYSML_INTERCONNECTION } from '../../testing/sysmlSamples'
+import type { Diagram, DiagramElement, Relationship } from '../../../diagram/model'
+
+// The interconnection view read from SysML v2 text and written back (SysML 4/10, #96): connections,
+// interfaces, bindings and flows become lines between the boxes of their ends' feature chains,
+// which are kept as written; connection, interface and flow definitions become boxes.
+
+/** A box's names from the top: `VehicleModel::Vehicle::tank::fuelOut`. */
+function pathOf(diagram: Diagram, id: string): string {
+  const byId = new Map(diagram.elements.map((element) => [element.id, element]))
+  const names: string[] = []
+  for (let at: DiagramElement | undefined = byId.get(id); at !== undefined; at = at.inside === undefined ? undefined : byId.get(at.inside)) names.unshift(at.name)
+  return names.join('::')
+}
+
+/** The lines as `metaclass from -> to`, their chains, label, type and item. */
+const linesOf = (diagram: Diagram) =>
+  diagram.relationships.map((line: Relationship) => ({ line: `${line.sysml?.metaclass} ${pathOf(diagram, line.from)} -> ${pathOf(diagram, line.to)}`, ...line.sysml, ...(line.label !== undefined && { label: line.label }) }))
+
+const element = (diagram: Diagram, path: string) => diagram.elements.find((one) => pathOf(diagram, one.id) === path)!
+
+describe('the interconnection view read from SysML v2 text', () => {
+  it('makes a line of each connection, interface, binding and flow, from the innermost box of each chain, the chain kept as written', () => {
+    const { diagram, kept } = readSysmlDiagram(SYSML_INTERCONNECTION)
+    expect(() => validateDiagram(diagram)).not.toThrow()
+    expect(kept).toBe(0)
+    expect(element(diagram, 'VehicleModel::FuelLine').sysml).toMatchObject({ metaclass: 'InterfaceDefinition' })
+    expect(element(diagram, 'VehicleModel::FuelLine::supply').sysml).toMatchObject({ metaclass: 'PortUsage', type: 'FuelPort' })
+    expect(element(diagram, 'VehicleModel::Vehicle::powertrain::fuelIn').sysml).toMatchObject({ metaclass: 'PortUsage', direction: 'in', type: 'FuelPort', isConjugated: true })
+    expect(linesOf(diagram)).toEqual([
+      {
+        line: 'BindingConnectorAsUsage VehicleModel::Vehicle::powertrain::fuelIn -> VehicleModel::Vehicle::powertrain::engine::fuelIn',
+        metaclass: 'BindingConnectorAsUsage', sourceChain: 'fuelIn', targetChain: 'engine.fuelIn',
+      },
+      {
+        line: 'ConnectionUsage VehicleModel::Vehicle::powertrain::engine::torqueOut -> VehicleModel::Vehicle::powertrain::transmission::torqueIn',
+        metaclass: 'ConnectionUsage', sourceChain: 'engine.torqueOut', targetChain: 'transmission.torqueIn',
+      },
+      {
+        line: 'InterfaceUsage VehicleModel::Vehicle::tank::fuelOut -> VehicleModel::Vehicle::powertrain::fuelIn',
+        metaclass: 'InterfaceUsage', sourceChain: 'tank.fuelOut', targetChain: 'powertrain.fuelIn', type: 'FuelLine',
+      },
+      {
+        // Two levels down: the transmission's port, inside the powertrain.
+        line: 'ConnectionUsage VehicleModel::Vehicle::powertrain::transmission::torqueOut -> VehicleModel::Vehicle::wheels::torqueIn',
+        metaclass: 'ConnectionUsage', sourceChain: 'powertrain.transmission.torqueOut', targetChain: 'wheels.torqueIn',
+      },
+      {
+        line: 'FlowUsage VehicleModel::Vehicle::tank::fuelOut -> VehicleModel::Vehicle::powertrain::engine::fuelIn',
+        metaclass: 'FlowUsage', sourceChain: 'tank.fuelOut', targetChain: 'powertrain.engine.fuelIn', item: 'Fuel',
+      },
+    ])
+  })
+
+  it('runs a line to the part where its chain goes on into the part\'s type, and keeps the chain', () => {
+    const text = `part def Engine {
+    port fuelIn;
+}
+part def Car {
+    part engine : Engine;
+    part tank {
+        port fuelOut;
+    }
+    connect tank.fuelOut to engine.fuelIn;
+}
+`
+    const { diagram } = readSysmlDiagram(text)
+    expect(linesOf(diagram)).toEqual([{ line: 'ConnectionUsage Car::tank::fuelOut -> Car::engine', metaclass: 'ConnectionUsage', sourceChain: 'tank.fuelOut', targetChain: 'engine.fuelIn' }])
+  })
+
+  it('reads names, types, items and every form of the statements', () => {
+    const text = `part def P {
+    part a {
+        port x;
+        port y;
+    }
+    part b {
+        port x;
+        port y;
+    }
+    connection link : Link connect a.x to b.x;
+    interface a.y to b.y;
+    binding same bind a.x = b.y;
+    flow fuelFlow : FuelFlow of fuel : Fuel from a.x to b.x;
+    flow a.y to b.y;
+    succession flow of Signal from a to b;
+}
+connection def Link;
+flow def FuelFlow;
+`
+    const { diagram, kept } = readSysmlDiagram(text)
+    expect(kept).toBe(0)
+    expect(linesOf(diagram).map(({ line: _line, ...rest }) => rest)).toEqual([
+      { metaclass: 'ConnectionUsage', sourceChain: 'a.x', targetChain: 'b.x', type: 'Link', label: 'link' },
+      { metaclass: 'InterfaceUsage', sourceChain: 'a.y', targetChain: 'b.y' },
+      { metaclass: 'BindingConnectorAsUsage', sourceChain: 'a.x', targetChain: 'b.y', label: 'same' },
+      { metaclass: 'FlowUsage', sourceChain: 'a.x', targetChain: 'b.x', type: 'FuelFlow', item: 'fuel : Fuel', label: 'fuelFlow' },
+      { metaclass: 'FlowUsage', sourceChain: 'a.y', targetChain: 'b.y' },
+      { metaclass: 'SuccessionFlowUsage', sourceChain: 'a', targetChain: 'b', item: 'Signal' },
+    ])
+    expect(diagram.elements.filter((one) => one.inside === undefined).map((one) => [one.name, one.sysml?.metaclass])).toEqual([
+      ['P', 'PartDefinition'],
+      ['Link', 'ConnectionDefinition'],
+      ['FuelFlow', 'FlowDefinition'],
+    ])
+  })
+
+  it('keeps as text what a line has no place for', () => {
+    const text = `part def P {
+    part a {
+        port x;
+    }
+    part b {
+        port x;
+    }
+    part c;
+    connect a.x to b.x {
+        doc /* With a body. */
+    }
+    connect (a, b, c);
+    connect [1] a ::> a.x to b.x;
+    message of Hello from a to b;
+    connect a to Library::Thing;
+    abstract connect a to b;
+    connect a to b;
+}
+`
+    const { diagram, kept } = readSysmlDiagram(text)
+    expect(kept).toBe(6)
+    expect(linesOf(diagram).map(({ line }) => line)).toEqual(['ConnectionUsage P::a -> P::b'])
+    expect(element(diagram, 'P').sysml?.unmapped?.map((one) => one.split('\n')[0])).toEqual([
+      'connect a.x to b.x {',
+      'connect (a, b, c);',
+      'connect [1] a ::> a.x to b.x;',
+      'message of Hello from a to b;',
+      'connect a to Library::Thing;',
+      'abstract connect a to b;',
+    ])
+  })
+})
+
+describe('the interconnection view written as SysML v2 text', () => {
+  it('writes an imported text back byte for byte while nothing was edited, chains as they came in', () => {
+    const { diagram } = readSysmlDiagram(SYSML_INTERCONNECTION)
+    expect(writeSysmlDiagram(diagram)).toBe(SYSML_INTERCONNECTION)
+    // Read as the format: the model says it all, an interface def's ports its ends, and writes the same from the model alone.
+    const model = readSysmlFormat(SYSML_INTERCONNECTION)
+    expect(model.sysmlSource).toBeUndefined()
+    expect(writeSysmlDiagram(model)).toBe(SYSML_INTERCONNECTION)
+  })
+
+  it('changes only the statements of the lines that changed: one gone, one new in its context, one changed', () => {
+    const { diagram } = readSysmlDiagram(SYSML_INTERCONNECTION)
+    const id = (path: string) => element(diagram, path).id
+    const edited = structuredClone(diagram)
+    // The binding goes; the flow carries Petrol now; the engine's torque goes straight to the wheels.
+    edited.relationships = edited.relationships.filter((line) => line.sysml?.metaclass !== 'BindingConnectorAsUsage')
+    edited.relationships.find((line) => line.sysml?.metaclass === 'FlowUsage')!.sysml!.item = 'Petrol'
+    edited.relationships.push({
+      from: id('VehicleModel::Vehicle::powertrain::engine::torqueOut'),
+      to: id('VehicleModel::Vehicle::wheels::torqueIn'),
+      label: 'direct',
+      sysml: { metaclass: 'ConnectionUsage' },
+    })
+    const text = writeSysmlDiagram(edited)
+    expect(text).not.toContain('bind fuelIn = engine.fuelIn;')
+    expect(text).not.toContain('flow of Fuel from')
+    expect(text).toContain(`        connect powertrain.transmission.torqueOut to wheels.torqueIn;
+        flow of Petrol from tank.fuelOut to powertrain.engine.fuelIn;
+        connection direct connect powertrain.engine.torqueOut to wheels.torqueIn;
+    }`)
+    // All else as it was.
+    expect(text.replace(/ *bind .*\n/, '')).toContain('            connect engine.torqueOut to transmission.torqueIn;\n        }')
+    const again = readSysmlDiagram(text).diagram
+    expect(linesOf(again).map(({ line }) => line)).toEqual([
+      'ConnectionUsage VehicleModel::Vehicle::powertrain::engine::torqueOut -> VehicleModel::Vehicle::powertrain::transmission::torqueIn',
+      'InterfaceUsage VehicleModel::Vehicle::tank::fuelOut -> VehicleModel::Vehicle::powertrain::fuelIn',
+      'ConnectionUsage VehicleModel::Vehicle::powertrain::transmission::torqueOut -> VehicleModel::Vehicle::wheels::torqueIn',
+      'FlowUsage VehicleModel::Vehicle::tank::fuelOut -> VehicleModel::Vehicle::powertrain::engine::fuelIn',
+      'ConnectionUsage VehicleModel::Vehicle::powertrain::engine::torqueOut -> VehicleModel::Vehicle::wheels::torqueIn',
+    ])
+  })
+
+  it('renames the names of a chain with the box they name', () => {
+    const { diagram } = readSysmlDiagram(SYSML_INTERCONNECTION)
+    const edited = structuredClone(diagram)
+    element(edited, 'VehicleModel::Vehicle::powertrain::engine').name = 'motor'
+    const text = writeSysmlDiagram(edited)
+    expect(text).toContain('bind fuelIn = motor.fuelIn;')
+    expect(text).toContain('connect motor.torqueOut to transmission.torqueIn;')
+    expect(text).toContain('flow of Fuel from tank.fuelOut to powertrain.motor.fuelIn;')
+    expect(text.replace(/\bmotor\b/g, 'engine')).toBe(SYSML_INTERCONNECTION)
+  })
+
+  it('writes drawn lines fresh in their context, each end a chain from there; read back, the same lines', () => {
+    const drawn: Diagram = {
+      level: 'context',
+      notation: 'sysmlInterconnection',
+      elements: [
+        { id: 'car', kind: 'box', name: 'Car', sysml: { metaclass: 'PartDefinition' } },
+        { id: 'tank', kind: 'box', name: 'tank', inside: 'car', sysml: { metaclass: 'PartUsage' } },
+        { id: 'out', kind: 'box', name: 'fuelOut', inside: 'tank', sysml: { metaclass: 'PortUsage', direction: 'out' } },
+        { id: 'power', kind: 'box', name: 'power train', inside: 'car', sysml: { metaclass: 'PartUsage' } },
+        { id: 'engine', kind: 'box', name: 'engine', inside: 'power', sysml: { metaclass: 'PartUsage', type: 'Engine' } },
+        { id: 'in', kind: 'box', name: 'fuelIn', inside: 'engine', sysml: { metaclass: 'PortUsage', direction: 'in' } },
+        { id: 'Engine', kind: 'box', name: 'Engine', sysml: { metaclass: 'PartDefinition' } },
+        { id: 'line', kind: 'box', name: 'FuelLine', sysml: { metaclass: 'InterfaceDefinition' } },
+      ],
+      relationships: [
+        { from: 'out', to: 'in', sysml: { metaclass: 'FlowUsage', item: 'Fuel' } },
+        { from: 'out', to: 'in', label: 'hose', sysml: { metaclass: 'InterfaceUsage', type: 'FuelLine' } },
+        { from: 'tank', to: 'power', sysml: { metaclass: 'ConnectionUsage' } },
+        // A port and its own part: written in the part's owner, the box nearest above both.
+        { from: 'in', to: 'engine', sysml: { metaclass: 'BindingConnectorAsUsage' } },
+        // A chain kept that still fits: it goes on into the engine's type.
+        { from: 'out', to: 'engine', sysml: { metaclass: 'SuccessionFlowUsage', sourceChain: 'tank.fuelOut', targetChain: "'power train'.engine.starter" } },
+      ],
+    }
+    const text = writeSysmlDiagram(drawn)
+    expect(text).toContain(`part def Car {
+    part tank {
+        out port fuelOut;
+    }
+    part 'power train' {
+        part engine : Engine {
+            in port fuelIn;
+        }
+        bind engine.fuelIn = engine;
+    }
+    flow of Fuel from tank.fuelOut to 'power train'.engine.fuelIn;
+    interface hose : FuelLine connect tank.fuelOut to 'power train'.engine.fuelIn;
+    connect tank to 'power train';
+    succession flow tank.fuelOut to 'power train'.engine.starter;
+}`)
+    expect(text).toContain('interface def FuelLine;')
+    expect(() => parseSysml(text)).not.toThrow()
+    const back = readSysmlFormat(text)
+    expect(back.sysmlSource).toBeUndefined()
+    expect(writeSysmlDiagram(back)).toBe(text)
+    expect(back.relationships.map((line) => [line.sysml?.metaclass, line.label, line.sysml?.type, line.sysml?.item])).toEqual([
+      // In the order of the text: the binding is in the power train.
+      ['BindingConnectorAsUsage', undefined, undefined, undefined],
+      ['FlowUsage', undefined, undefined, 'Fuel'],
+      ['InterfaceUsage', 'hose', 'FuelLine', undefined],
+      ['ConnectionUsage', undefined, undefined, undefined],
+      ['SuccessionFlowUsage', undefined, undefined, undefined],
+    ])
+  })
+
+  it('writes the ports and parts of a connection, interface or flow def as its ends', () => {
+    const drawn: Diagram = {
+      level: 'context',
+      notation: 'sysmlGeneral',
+      elements: [
+        { id: 'line', kind: 'box', name: 'FuelLine', sysml: { metaclass: 'InterfaceDefinition' } },
+        { id: 'supply', kind: 'box', name: 'supply', inside: 'line', sysml: { metaclass: 'PortUsage', type: 'FuelPort' } },
+        { id: 'demand', kind: 'box', name: 'demand', inside: 'line', sysml: { metaclass: 'PortUsage', type: 'FuelPort', isConjugated: true } },
+        { id: 'mount', kind: 'box', name: 'Mount', sysml: { metaclass: 'ConnectionDefinition', attributes: [{ name: 'torque', type: 'Real' }] } },
+        { id: 'holder', kind: 'box', name: 'holder', inside: 'mount', sysml: { metaclass: 'PartUsage' } },
+        { id: 'held', kind: 'box', name: 'held', inside: 'mount', sysml: { metaclass: 'PartUsage' } },
+      ],
+      relationships: [],
+    }
+    const text = writeSysmlDiagram(drawn)
+    expect(text).toBe(`interface def FuelLine {
+    end port supply : FuelPort;
+    end port demand : ~FuelPort;
+}
+
+connection def Mount {
+    attribute torque : Real;
+    end part holder;
+    end part held;
+}
+`)
+    const back = readSysmlFormat(text)
+    expect(back.sysmlSource).toBeUndefined()
+    expect(back.elements.map((one) => [one.name, one.sysml?.metaclass])).toEqual(drawn.elements.map((one) => [one.name, one.sysml?.metaclass]))
+  })
+
+  it('writes a chain anew where its box moved or was renamed in a drawn model', () => {
+    const drawn: Diagram = {
+      level: 'context',
+      elements: [
+        { id: 'p', kind: 'box', name: 'P', sysml: { metaclass: 'PartDefinition' } },
+        { id: 'a', kind: 'box', name: 'a', inside: 'p', sysml: { metaclass: 'PartUsage' } },
+        { id: 'b', kind: 'box', name: 'renamed', inside: 'p', sysml: { metaclass: 'PartUsage' } },
+      ],
+      relationships: [{ from: 'a', to: 'b', sysml: { metaclass: 'ConnectionUsage', sourceChain: 'a', targetChain: 'b.x' } }],
+    }
+    expect(writeSysmlDiagram(drawn)).toContain('    connect a to renamed;\n')
+  })
+})

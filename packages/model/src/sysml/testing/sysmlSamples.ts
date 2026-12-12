@@ -197,6 +197,48 @@ export function writtenSysmlSamples(): SysmlSample[] {
  * doc, a multiplicity, a member), and by the export (SysML 3/10, `exportedSysml`): unedited it gives
  * the same text, edited the pilot reads it. Extend this list with cases of each new slice.
  */
+/**
+ * A vehicle of our own (SysML 4/10, J142): a tank, a powertrain with an engine and a transmission,
+ * and wheels, their ports connected across two levels of nesting, fuel flowing from the tank to the
+ * engine; an interface typed by an interface def, a binding of a port to the port it delegates to.
+ */
+export const SYSML_INTERCONNECTION = `package VehicleModel {
+    item def Fuel;
+    port def FuelPort {
+        out item fuel : Fuel;
+    }
+    port def TorquePort;
+    interface def FuelLine {
+        end port supply : FuelPort;
+        end port demand : ~FuelPort;
+    }
+    part def Vehicle {
+        part tank {
+            out port fuelOut : FuelPort;
+        }
+        part powertrain {
+            in port fuelIn : ~FuelPort;
+            part engine {
+                in port fuelIn : ~FuelPort;
+                out port torqueOut : TorquePort;
+            }
+            part transmission {
+                in port torqueIn : ~TorquePort;
+                out port torqueOut : TorquePort;
+            }
+            bind fuelIn = engine.fuelIn;
+            connect engine.torqueOut to transmission.torqueIn;
+        }
+        part wheels[4] {
+            in port torqueIn : ~TorquePort;
+        }
+        interface : FuelLine connect tank.fuelOut to powertrain.fuelIn;
+        connect powertrain.transmission.torqueOut to wheels.torqueIn;
+        flow of Fuel from tank.fuelOut to powertrain.engine.fuelIn;
+    }
+}
+`
+
 export const SYSML_ROUND_TRIPS: SysmlSample[] = [
   {
     name: 'round-trip-vehicles',
@@ -261,6 +303,11 @@ package Mission {
     satisfy endurance by drone;
 }
 `,
+  },
+  {
+    // SysML 4/10: parts with ports, connected across two levels of nesting; an interface, a binding, flows.
+    name: 'round-trip-interconnection',
+    text: SYSML_INTERCONNECTION,
   },
   {
     name: 'round-trip-tabs-crlf',
@@ -348,10 +395,59 @@ const DRAWN: Diagram = {
   },
 }
 
-/** What the export writes (SysML 3/10, #95) for the pilot to read: the drawn diagram fresh, and each round trip imported and edited. */
+/**
+ * An interconnection view drawn in the app (SysML 4/10, #96), as the export writes it fresh: parts
+ * with ports, nested two deep; an interface typed by an interface def, a binding, a connection, a
+ * flow of an item and a succession flow, each written in the part nearest above its ends.
+ */
+const DRAWN_INTERCONNECTION: Diagram = {
+  level: 'context',
+  title: 'Overview',
+  notation: 'sysmlInterconnection',
+  elements: [
+    { id: 'fuel', kind: 'box', name: 'Fuel', sysml: { metaclass: 'ItemDefinition' } },
+    { id: 'port', kind: 'box', name: 'FuelPort', sysml: { metaclass: 'PortDefinition' } },
+    { id: 'line', kind: 'box', name: 'FuelLine', sysml: { metaclass: 'InterfaceDefinition' } },
+    { id: 'flowdef', kind: 'box', name: 'FuelFlow', sysml: { metaclass: 'FlowDefinition' } },
+    { id: 'conndef', kind: 'box', name: 'Mount', sysml: { metaclass: 'ConnectionDefinition' } },
+    // A definition's ports and parts are its ends, at least two each.
+    { id: 'supply', kind: 'box', name: 'supply', inside: 'line', sysml: { metaclass: 'PortUsage', type: 'FuelPort' } },
+    { id: 'demand', kind: 'box', name: 'demand', inside: 'line', sysml: { metaclass: 'PortUsage', type: 'FuelPort', isConjugated: true } },
+    { id: 'source', kind: 'box', name: 'source', inside: 'flowdef', sysml: { metaclass: 'PortUsage', type: 'FuelPort' } },
+    { id: 'sink', kind: 'box', name: 'sink', inside: 'flowdef', sysml: { metaclass: 'PortUsage', type: 'FuelPort', isConjugated: true } },
+    { id: 'holder', kind: 'box', name: 'holder', inside: 'conndef', sysml: { metaclass: 'PartUsage' } },
+    { id: 'held', kind: 'box', name: 'held', inside: 'conndef', sysml: { metaclass: 'PartUsage' } },
+    { id: 'car', kind: 'box', name: 'Car', sysml: { metaclass: 'PartDefinition' } },
+    { id: 'tank', kind: 'box', name: 'tank', inside: 'car', sysml: { metaclass: 'PartUsage' } },
+    { id: 'out', kind: 'box', name: 'fuelOut', inside: 'tank', sysml: { metaclass: 'PortUsage', direction: 'out', type: 'FuelPort' } },
+    { id: 'power', kind: 'box', name: 'powertrain', inside: 'car', sysml: { metaclass: 'PartUsage' } },
+    { id: 'in', kind: 'box', name: 'fuelIn', inside: 'power', sysml: { metaclass: 'PortUsage', direction: 'in', type: 'FuelPort', isConjugated: true } },
+    { id: 'engine', kind: 'box', name: 'engine', inside: 'power', sysml: { metaclass: 'PartUsage' } },
+    { id: 'inlet', kind: 'box', name: 'inlet', inside: 'engine', sysml: { metaclass: 'PortUsage', direction: 'in', type: 'FuelPort', isConjugated: true } },
+  ],
+  relationships: [
+    { from: 'out', to: 'in', sysml: { metaclass: 'InterfaceUsage', type: 'FuelLine' } },
+    { from: 'in', to: 'inlet', sysml: { metaclass: 'BindingConnectorAsUsage' } },
+    { from: 'out', to: 'inlet', label: 'feed', sysml: { metaclass: 'FlowUsage', type: 'FuelFlow', item: 'Fuel' } },
+    { from: 'tank', to: 'power', sysml: { metaclass: 'ConnectionUsage', type: 'Mount' } },
+    { from: 'out', to: 'inlet', sysml: { metaclass: 'SuccessionFlowUsage', item: 'Fuel' } },
+  ],
+  layout: {
+    boxes: {
+      fuel: { x: 40, y: 40, width: 220, height: 120 },
+      car: { x: 340, y: 40, width: 220, height: 120 },
+      tank: { x: 40, y: 40, width: 220, height: 120 },
+      out: { x: 248, y: 88, width: 24, height: 24 },
+    },
+    lines: [],
+  },
+}
+
+/** What the export writes (SysML 3/10, #95) for the pilot to read: the drawn diagrams fresh, and each round trip imported and edited. */
 export function exportedSysmlSamples(): SysmlSample[] {
   return [
     { name: 'exported-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN)) },
+    { name: 'exported-interconnection-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_INTERCONNECTION)) },
     ...SYSML_ROUND_TRIPS.map((one) => ({ name: `${one.name}-exported`, text: exportedSysml(one.text) })),
   ]
 }

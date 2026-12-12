@@ -4850,7 +4850,8 @@ Test: `apps/web/e2e/j139-sysml-general-view.spec.ts`
 Expected: SysML v2, based on OMG SysML 2.0, is a typed layer of its own beside UML
 (docs/agents/sysml.md): a box with `sysml` data, a line with `sysml` data, whatever its kind. The
 notation opens "Add shape" on the library "SysML" (part def, part, port def, port, attribute def,
-item def, item, package); a box opened from it starts in the same notation. A definition is drawn
+item def, item, package; and, since J142, connection, interface and flow def); a box opened from it
+starts in the same notation. A definition is drawn
 with square corners, a usage with rounded ones, each with its keyword in guillemets over its name
 («part def», «part»); a usage's title says its type (`engine : Engine`). Attributes and ports are
 rows of the form, as SysML writes them, listed on the card in the compartments "attributes" and
@@ -4920,6 +4921,39 @@ and at its end one package `DiagramLayouts` that says where each view draws its 
 same boxes come with the same line and the same places, `engine : Engine` inside "Vehicle". Exported
 again unedited, the file is the same, byte for byte. After the rename only the attribute's line
 differs: `attribute weight : Real;` for `attribute mass : Real;`.
+
+## J142 A SysML interconnection view
+
+Test: `apps/web/e2e/j142-sysml-interconnection.spec.ts`
+
+1. Open the app, press "Notation" beside the tabs and pick "SysML interconnection view" under
+   "SysML…". Under File, "Import", "SysML v2", open a `.sysml` file of a vehicle: a part def
+   "Vehicle" with the parts "tank" (port `out fuelOut : FuelPort`), "powertrain" (port
+   `in fuelIn : ~FuelPort`, with the parts "engine" and "transmission" and their ports inside it)
+   and "wheels"; an interface `interface : FuelLine connect tank.fuelOut to powertrain.fuelIn`, the
+   powertrain's port bound to the engine's, the engine connected to the transmission, the
+   transmission's output connected to the wheels two levels up
+   (`connect powertrain.transmission.output to wheels.hub`), and fuel flowing from the tank to the
+   engine (`flow of Fuel from tank.fuelOut to powertrain.engine.inlet`).
+2. Open "VehicleModel", then "Vehicle", then "powertrain"; look at the lines and the key.
+3. Go back to the Overview and export it as SysML v2.
+4. Open "VehicleModel", connect "Vehicle" to "FuelLine" and pick "Connection" under "SysML
+   relationship"; open the hints; undo.
+
+Expected: SysML v2's interconnection view, based on OMG SysML 2.0 (docs/agents/sysml.md): the views
+inside the imported boxes are interconnection views too. The interface def is «interface def» with
+its ends as ports on its border. Inside "Vehicle" its parts stand with their ports on their borders,
+each port's direction an arrow in its square and its conjugated type `fuelIn : ~FuelPort`; the
+interface runs from the tank's port to the powertrain's, "«interface» : FuelLine", and the lines
+that run on into the powertrain come to its card. Inside "powertrain" the binding "=" runs from its
+port on the frame to the engine's inlet, a connection from the engine's shaft to the
+transmission's input; and, two levels down from where they are written, the transmission's output
+is connected to the wheels' hub, and the flow "of Fuel" runs from the tank's port, around the frame,
+to the engine's inlet with an arrow at the inlet. The key lists the interface, the binding, the flow
+and the port's direction. Exported unedited, the file is the one imported, byte for byte: every
+feature chain as it came in. A connection between two definitions is drawn, never refused, with a
+hint on each end ("… starts at Part def 'Vehicle', which is no feature of its context"); undone,
+no hint is left.
 
 ## J147 SysML hints
 

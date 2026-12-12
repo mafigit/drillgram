@@ -25,9 +25,14 @@ describe('the library "SysML" (J139)', () => {
       ['Item def', 'ItemDefinition'],
       ['Item', 'ItemUsage'],
       ['Package', 'Package'],
+      // SysML 4/10: the interconnection view's definitions.
+      ['Connection def', 'ConnectionDefinition'],
+      ['Interface def', 'InterfaceDefinition'],
+      ['Flow def', 'FlowDefinition'],
     ])
     expect(library?.shapes.find((shape) => shape.sysml === 'Package')?.shape).toBe('folder')
     expect(NOTATION_LIBRARY.sysmlGeneral).toBe('SysML')
+    expect(NOTATION_LIBRARY.sysmlInterconnection).toBe('SysML')
     // Offered after the others, as UML's are (J117).
     expect(isModellingLibrary('SysML')).toBe(true)
     expect(isModellingLibrary('UML state')).toBe(true)

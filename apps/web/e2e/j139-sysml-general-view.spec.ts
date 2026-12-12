@@ -40,7 +40,11 @@ test('J139 Part defs with an attribute, a part inside its owner and a specializa
   await page.getByRole('button', { name: 'Add shape' }).click()
   await expect(page.getByRole('tab', { name: 'SysML', exact: true, selected: true })).toBeVisible()
   const offered = () => page.getByRole('tabpanel').getByRole('button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')))
-  await expect.poll(offered).toEqual(['Add Part def', 'Add Part', 'Add Port def', 'Add Port', 'Add Attribute def', 'Add Item def', 'Add Item', 'Add Package'])
+  await expect.poll(offered).toEqual([
+    'Add Part def', 'Add Part', 'Add Port def', 'Add Port', 'Add Attribute def', 'Add Item def', 'Add Item', 'Add Package',
+    // SysML 4/10 (J142): the interconnection view's definitions.
+    'Add Connection def', 'Add Interface def', 'Add Flow def',
+  ])
   await page.keyboard.press('Escape')
 
   // Part def Vehicle with its attribute in the compartment "attributes"; part def Engine.

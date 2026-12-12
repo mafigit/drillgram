@@ -18,8 +18,13 @@ import {
 
 describe('the SysML data of a box', () => {
   it('has one list of metaclasses: definitions and usages, told apart by their metaclass, and a package', () => {
-    expect(SYSML_METACLASSES).toEqual(['PartDefinition', 'PortDefinition', 'AttributeDefinition', 'ItemDefinition', 'PartUsage', 'PortUsage', 'AttributeUsage', 'ItemUsage', 'Package'])
-    expect(SYSML_METACLASSES.filter(isSysmlDefinition)).toEqual(['PartDefinition', 'PortDefinition', 'AttributeDefinition', 'ItemDefinition'])
+    expect(SYSML_METACLASSES).toEqual([
+      'PartDefinition', 'PortDefinition', 'AttributeDefinition', 'ItemDefinition',
+      // SysML 4/10: the interconnection view's definitions.
+      'ConnectionDefinition', 'InterfaceDefinition', 'FlowDefinition',
+      'PartUsage', 'PortUsage', 'AttributeUsage', 'ItemUsage', 'Package',
+    ])
+    expect(SYSML_METACLASSES.filter(isSysmlDefinition)).toEqual(['PartDefinition', 'PortDefinition', 'AttributeDefinition', 'ItemDefinition', 'ConnectionDefinition', 'InterfaceDefinition', 'FlowDefinition'])
     expect(SYSML_METACLASSES.filter(isSysmlUsage)).toEqual(['PartUsage', 'PortUsage', 'AttributeUsage', 'ItemUsage'])
     expect(SYSML_KEYWORD.PartDefinition).toBe('part def')
     expect(SYSML_KEYWORD.PortUsage).toBe('port')
@@ -130,7 +135,11 @@ describe('the SysML data of a box', () => {
 
 describe('the SysML data of a connection', () => {
   it('has one list of metaclasses and one table of their parts', () => {
-    expect(SYSML_CONNECTION_METACLASSES).toEqual(['Specialization', 'FeatureTyping', 'Subsetting', 'Redefinition', 'Dependency', 'FeatureMembership'])
+    expect(SYSML_CONNECTION_METACLASSES).toEqual([
+      'Specialization', 'FeatureTyping', 'Subsetting', 'Redefinition', 'Dependency', 'FeatureMembership',
+      // SysML 4/10: the interconnection view's lines.
+      'ConnectionUsage', 'InterfaceUsage', 'BindingConnectorAsUsage', 'FlowUsage', 'SuccessionFlowUsage',
+    ])
     expect(Object.keys(SYSML_CONNECTION_PARTS).sort()).toEqual([...SYSML_CONNECTION_METACLASSES].sort())
   })
 

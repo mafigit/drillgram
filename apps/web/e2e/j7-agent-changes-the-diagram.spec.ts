@@ -989,6 +989,54 @@ test('J7 An agent draws a SysML general view: part defs with an attribute, a par
   }
 })
 
+test('J7 An agent draws a SysML interconnection view: parts with ports, a flow of an item between ports, its ends as feature chains', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    expect(await call('set_view_notation', { notation: 'sysmlInterconnection' })).toMatchObject({ view: { notation: 'sysmlInterconnection' } })
+    const car = await call('add_box', { name: 'Car', sysml: { metaclass: 'PartDefinition' } })
+    // Inside Car: the tank and the engine, each with a port on its border.
+    await call('open_view', { inside_box_id: car.id })
+    const tank = await call('add_box', { name: 'tank', sysml: { metaclass: 'PartUsage' } })
+    const engine = await call('add_box', { name: 'engine', sysml: { metaclass: 'PartUsage' } })
+    await call('open_view', { inside_box_id: tank.id })
+    const out = await call('add_box', { name: 'fuelOut', sysml: { metaclass: 'PortUsage', direction: 'out' } })
+    await call('open_view', { inside_box_id: engine.id })
+    const inlet = await call('add_box', { name: 'fuelIn', sysml: { metaclass: 'PortUsage', direction: 'in', type: 'FuelPort', isConjugated: true } })
+    await call('open_view', { inside_box_id: car.id })
+    await expect(editor.notation).toHaveAccessibleName('Notation: SysML interconnection view')
+    // Fuel flows from the tank's port to the engine's: the item on the line, an arrow the way it flows, the ends as chains.
+    const flow = await call('add_relationship', { from: out.id, to: inlet.id, sysml: { metaclass: 'FlowUsage', item: 'Fuel', sourceChain: 'tank.fuelOut', targetChain: 'engine.fuelIn' } })
+    expect(flow).toMatchObject({ sysml: { metaclass: 'FlowUsage', item: 'Fuel', sourceChain: 'tank.fuelOut', targetChain: 'engine.fuelIn' } })
+    await expect(editor.sysmlRelationship('FlowUsage')).toHaveAccessibleName('fuelOut to fuelIn: of Fuel')
+    await expect(editor.sysmlRelationship('FlowUsage').getByTestId('sysml-end-target')).toHaveAttribute('data-mark', 'filled-arrow')
+    await expect(editor.element('fuelIn').getByTestId('port-direction')).toHaveAttribute('data-direction', 'in')
+    // Made an interface typed by an interface def, named; written in its context, Car.
+    await call('edit_relationship', { relationship_id: flow.id, label: 'hose', sysml: { metaclass: 'InterfaceUsage', type: 'FuelLine' } })
+    await expect(editor.sysmlRelationship('InterfaceUsage')).toHaveAccessibleName('fuelOut to fuelIn: «interface» hose : FuelLine')
+    await call('open_view', { view_id: 'landscape' })
+    const written = await call('export_diagram', { format: 'sysml' })
+    expect(written.text).toContain('part def Car {\n    part tank {\n        out port fuelOut;\n    }\n    part engine {\n        in port fuelIn : ~FuelPort;\n    }\n    interface hose : FuelLine connect tank.fuelOut to engine.fuelIn;\n}\n')
+    // A connection between two definitions is no connection of features: check_diagram says so of each end, nothing refused.
+    const other = await call('add_box', { name: 'Engine', sysml: { metaclass: 'PartDefinition' } })
+    const wrong = await call('add_relationship', { from: car.id, to: other.id, sysml: { metaclass: 'ConnectionUsage' } })
+    const checked = await call('check_diagram')
+    expect((checked.hints as { rule: string }[]).filter((hint) => hint.rule === 'sysml.connection-end')).toEqual([
+      expect.objectContaining({ relationship_id: wrong.id, message: expect.stringContaining("Connection 'Car' to 'Engine' starts at Part def 'Car', which is no feature of its context") }),
+      expect.objectContaining({ relationship_id: wrong.id, message: expect.stringContaining("ends at Part def 'Engine', which is no feature of its context") }),
+    ])
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
 test('J7 An agent imports SysML v2 text: packages with what is in them, as one change; text that does not read is refused with its line', async ({ editor, consoleErrors }) => {
   await editor.open()
   const { url, token } = await editor.connectAgent()

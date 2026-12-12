@@ -34,6 +34,9 @@ export function sysmlEndMark(sysml: SysmlConnection, side: 'source' | 'target'):
     case 'Redefinition':
       return 'redefinition'
     case 'Dependency':
+    // A succession and a transition (SysML 6/10): an open arrow at what comes next, the line solid.
+    case 'Succession':
+    case 'Transition':
       return 'arrow'
   }
 }

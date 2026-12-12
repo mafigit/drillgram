@@ -341,7 +341,15 @@ const formStyle = computed(() => {
         <div class="flex flex-wrap items-end gap-1">
         <!-- A transition of a state machine (J105) says its trigger, guard and effect, each in a
              field of its own: its line says them as UML writes them. -->
-        <template v-if="actions.labelKind.value === 'Transition'">
+        <!-- A SysML succession (SysML 6/10) says its guard alone, in the field of a transition's guard. -->
+        <template v-if="actions.labelKind.value === '' && actions.labelSysmlKind.value === 'Succession'">
+          <label class="flex w-40 grow flex-col gap-0.5">
+            <span class="field-label px-1">Guard</span>
+            <Input v-model="actions.newEnds.value.guard" v-focus.select aria-label="Guard" placeholder="[Guard]" title="What must hold for it to be taken" class="h-8" />
+          </label>
+        </template>
+        <!-- So does a SysML transition (SysML 6/10) its trigger, guard and effect. -->
+        <template v-else-if="actions.labelKind.value === 'Transition' || (actions.labelKind.value === '' && actions.labelSysmlKind.value === 'Transition')">
           <label class="flex w-28 grow flex-col gap-0.5">
             <span class="field-label px-1">Trigger</span>
             <Input v-model="actions.newEnds.value.trigger" v-focus.select aria-label="Trigger" placeholder="e.g. tick" title="The event that fires it" class="h-8" />

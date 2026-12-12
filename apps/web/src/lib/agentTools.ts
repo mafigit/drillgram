@@ -157,16 +157,35 @@ const sysmlBox = z.object({
   doc: z.string().trim().min(1).max(2000).optional().describe('Its documentation, as its doc comment says it.'),
   attributes: z.array(sysmlFeature).max(100).optional().describe('Its attributes, listed in its compartment "attributes": mass : Real.'),
   ports: z.array(sysmlFeature).max(100).optional().describe('Its ports, listed in its compartment "ports". A PortUsage box inside a box stands on that box\'s border instead.'),
+  parameters: z.array(sysmlFeature).max(100).optional().describe('Of an action (or a state): its parameters, each with its direction, drawn as pins on its border: in fuel : Fuel.'),
+  isParallel: z.boolean().optional().describe('Of a state: its states run side by side (state s parallel).'),
+  entry: umlText.optional().describe('Of a state: its entry action as written after entry, e.g. action ignite.'),
+  do: umlText.optional().describe('Of a state: its do action as written after do.'),
+  exit: umlText.optional().describe('Of a state: its exit action as written after exit.'),
+  payload: umlText.optional().describe('Of a SendActionUsage: what it sends, e.g. Stop(); of an AcceptActionUsage: what it accepts, e.g. sig : Signal or after 5 [s].'),
+  via: umlText.optional().describe('Of a send or an accept: the port it goes through.'),
+  receiver: umlText.optional().describe('Of a send: whom it sends to.'),
 }).describe('What the box is in SysML v2, independent of its kind and of uml. A definition (PartDefinition, PortDefinition, '
   + 'AttributeDefinition, ItemDefinition) is drawn with square corners, a usage (PartUsage, PortUsage, AttributeUsage, ItemUsage) with '
   + 'rounded ones and its type (engine : Engine), each with its keyword («part def»); a Package as a folder. A part owned by another '
   + 'box is added on the view inside that box (open_view inside_box_id); a PortUsage there stands on the box\'s border on every view. '
-  + 'Each metaclass keeps only what it has: a definition no type, a package only its short name and doc.')
-const sysmlRelationship = z.object({ metaclass: z.enum(SYSML_CONNECTION_METACLASSES) })
+  + 'Each metaclass keeps only what it has: a definition no type, a package only its short name and doc. Behaviour (SysML 6/10): an '
+  + 'ActionDefinition, ActionUsage, PerformActionUsage, SendActionUsage, AcceptActionUsage (rounded, «action») with its parameters as '
+  + 'pins opens onto a sysmlActionFlow view; a StateDefinition or StateUsage with its entry, do and exit onto a sysmlStateTransition '
+  + 'view. Inside them the control nodes StartNode (a filled circle: an action\'s start, a state machine\'s entry), DoneNode, '
+  + 'ForkNode, JoinNode, DecisionNode and MergeNode are drawn as their sign.')
+const sysmlRelationship = z.object({
+  metaclass: z.enum(SYSML_CONNECTION_METACLASSES),
+  trigger: umlText.optional().describe('Of a Transition: what fires it, as written after accept: StartSignal, after 5 [s].'),
+  guard: umlText.optional().describe('Of a Succession or a Transition: what must hold, as written after if, without brackets: fuelOk.'),
+  effect: umlText.optional().describe('Of a Transition: what it does, as written after do: action report.'),
+})
   .describe('What the relationship is in SysML v2, independent of uml. Specialization (:>) points from the specific definition to the '
     + 'general one, FeatureTyping (:) from a usage to its definition, Subsetting (:>) and Redefinition (:>>) from the usage that subsets '
     + 'or redefines to the other, Dependency from the client to the supplier (dashed), FeatureMembership from an owner to a part it owns '
-    + 'where the owner is not drawn around it (a filled diamond at the owner).')
+    + 'where the owner is not drawn around it (a filled diamond at the owner). Succession (first a then b) points from an action or '
+    + 'node to the next, with its guard; Transition from a state to the next, with its trigger, guard and effect: its line says them, '
+    + 'trigger [guard] / effect.')
 /** An example of the catalogue (J90), by its id. */
 const exampleId = z.enum(EXAMPLES.map((example) => example.id) as [string, ...string[]])
 const exampleList = EXAMPLES.map((example) => `${example.id} (${example.group}: ${example.name})`).join(', ')
@@ -436,7 +455,9 @@ export const agentTools = {
     + 'imports; a package opens onto one), umlObject (objects of classes with their slots, and links), umlProfile (a UML profile diagram: '
     + 'stereotypes and the metaclasses they extend), umlInteractionOverview (a UML interaction overview: an activity whose nodes '
     + 'are interaction uses and inline interactions), sysmlGeneral (a SysML v2 general view: definitions, usages, ports, packages and '
-    + 'their relationships; a box with sysml data opens onto one) or none. A hint only: it picks the shapes offered first and the dialect export_diagram '
+    + 'their relationships; a box with sysml data opens onto one), sysmlActionFlow (a SysML v2 action flow view: actions, control nodes '
+    + 'and successions; an action opens onto one), sysmlStateTransition (a SysML v2 state transition view: states and transitions; a '
+    + 'state opens onto one) or none. A hint only: it picks the shapes offered first and the dialect export_diagram '
     + 'writes (PlantUML: that diagram; Mermaid: a class diagram, a state diagram, a flowchart for an activity), and never limits what the view holds.',
     z.object({ notation: z.enum([...VIEW_NOTATIONS, 'none']) })),
   rename_view: tool('Rename a view that was added to a box or to the Overview.',

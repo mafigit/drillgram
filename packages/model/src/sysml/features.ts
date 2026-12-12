@@ -1,4 +1,4 @@
-import { SYSML_DIRECTIONS, tidySysmlFeature } from './model'
+import { SYSML_DIRECTIONS, SYSML_KEYWORD, tidySysmlFeature } from './model'
 import type { SysmlElement, SysmlFeature } from './model'
 
 // A feature of a compartment as SysML v2 writes it, the form's row and the card's line alike:
@@ -37,6 +37,10 @@ export function printSysmlFeature(feature: SysmlFeature, { quoted = true }: { qu
  */
 export function sysmlTitle(name: string, sysml: SysmlElement | undefined): string {
   if (!sysml) return name
+  // A send or an accept named by its keyword alone says what it sends or accepts (SysML 6/10): `Stop() to driver`.
+  if ((sysml.metaclass === 'SendActionUsage' || sysml.metaclass === 'AcceptActionUsage') && name === SYSML_KEYWORD[sysml.metaclass] && sysml.payload !== undefined) {
+    return [sysml.payload, sysml.via === undefined ? undefined : `via ${sysml.via}`, sysml.receiver === undefined ? undefined : `to ${sysml.receiver}`].filter(Boolean).join(' ')
+  }
   const { type, multiplicity, isConjugated } = sysml
   return printSysmlFeature({ name, ...(type !== undefined && { type }), ...(multiplicity !== undefined && { multiplicity }), ...(isConjugated && { isConjugated }) }, { quoted: false })
 }

@@ -1,0 +1,308 @@
+import { SysmlEditError } from './editor'
+import { isBareEntry, isParameterText, stateAction, sysmlBehaviourStatement } from './importBehaviour'
+import { sysmlName, writeSysmlMember } from './writer'
+import { isSysmlBehaviourLine, isSysmlState, SYSML_BEHAVIOUR_KEYWORD } from '../behaviour'
+import { sameSysml } from '../model'
+import { sysmlReferenceName } from '../tree'
+import { DiagramFormatError } from '../../diagram/model'
+import type { SysmlEditTarget, SysmlTextEditor } from './editor'
+import type { SysmlTextElement } from './document'
+import type { SysmlElementDescription, SysmlMemberDescription } from './writer'
+import type { SysmlElement, SysmlFeature } from '../model'
+import type { SysmlTree, SysmlTreeNode } from '../tree'
+import type { Diagram, Relationship } from '../../diagram/model'
+
+// Behaviour written as SysML v2 text (SysML 6/10, #98), for `export.ts`: fresh, and into an
+// imported text. What the export does for the general view, it does here for the boxes and lines
+// of behaviour; the rules are in docs/agents/sysml.md, "Behaviour".
+//
+// - Fresh: an action, a state and a perform with their parameters (`in item fuel : Fuel;`), a
+//   state's `entry`, `do` and `exit`, a send and an accept with what they say, a control node as
+//   `fork f;`, an action's start as `first start;` and a state's as `entry;` with its successions
+//   right after it (`then Off;`), a done as nothing (`then done;` names it). Each succession and
+//   transition is a statement of the owner of its source: `first a then b;`, `first a if g then
+//   b;`, `transition first A accept S if g do e then B;`.
+// - Into an imported text: the lines are compared with those the import read, each by its
+//   statement. A statement whose line is still there stays; one whose line changed its parts is
+//   written anew in its place; one whose line is gone is taken out; a new line is a statement at the
+//   end of its owner. Parameters and a state's actions are edited in place. A start or a done that
+//   is no element of the text (`first start then a;`) is never written as one.
+
+const STATE_ACTIONS = ['entry', 'do', 'exit'] as const
+
+const metaclassOf = (node: SysmlTreeNode | undefined) => node?.element.sysml?.metaclass
+const inState = (node: SysmlTreeNode) => isSysmlState(metaclassOf(node.parent))
+
+/** Whether a box is written as a member of the fresh text: all but a done, which is named by its successions alone. */
+export function isWrittenNode(node: SysmlTreeNode): boolean {
+  return metaclassOf(node) !== 'DoneNode'
+}
+
+/** Whether a box stands for no element of an imported text, and is never added to it: a done, a start of no element in an owner of the text. */
+export function isImpliedNode(node: SysmlTreeNode, inText: (node: SysmlTreeNode) => boolean): boolean {
+  const metaclass = metaclassOf(node)
+  if (metaclass === 'DoneNode') return true
+  return metaclass === 'StartNode' && node.element.sysml?.origin === undefined && node.parent !== undefined && inText(node.parent)
+}
+
+/** A parameter as written: `in item fuel : Fuel;`. */
+function parameterDescription(row: SysmlFeature): SysmlElementDescription {
+  return {
+    kind: 'element',
+    metaclass: 'ItemUsage',
+    name: row.name,
+    ...(row.shortName !== undefined && { shortName: row.shortName }),
+    direction: row.direction ?? 'in',
+    ...(row.type !== undefined && { type: row.type }),
+    ...(row.multiplicity !== undefined && { multiplicity: row.multiplicity }),
+  }
+}
+
+/** How a statement in `owner` names a box: `start` and `done` as they are, else as briefly as it is found from there. */
+function nameIn(tree: SysmlTree, owner: SysmlTreeNode | undefined, target: SysmlTreeNode): string {
+  const metaclass = metaclassOf(target)
+  if ((metaclass === 'StartNode' || metaclass === 'DoneNode') && target.parent === owner) return metaclass === 'StartNode' ? 'start' : 'done'
+  const here: SysmlTreeNode = { element: { id: '\u0000', kind: 'box', name: '\u0000' }, children: [], ...(owner !== undefined && { parent: owner }) }
+  return sysmlReferenceName(tree, here, target)
+}
+
+/** The owner a line's statement is written in: its source's. */
+const ownerOf = (tree: SysmlTree, line: Relationship) => tree.nodes.get(line.from)?.parent
+
+/** A succession or a transition as a statement in its owner. */
+function statementText(tree: SysmlTree, line: Relationship): string {
+  const owner = ownerOf(tree, line)
+  const [from, to] = [nameIn(tree, owner, tree.nodes.get(line.from)!), nameIn(tree, owner, tree.nodes.get(line.to)!)]
+  const sysml = line.sysml!
+  if (sysml.metaclass === 'Transition') {
+    return `transition first ${from}${sysml.trigger !== undefined ? ` accept ${sysml.trigger}` : ''}${sysml.guard !== undefined ? ` if ${sysml.guard}` : ''}${sysml.effect !== undefined ? ` do ${sysml.effect}` : ''} then ${to};`
+  }
+  return sysml.guard !== undefined ? `first ${from} if ${sysml.guard} then ${to};` : `first ${from} then ${to};`
+}
+
+/** A line from a state's start, written right after its `entry;`: `then Off;`. */
+const isEntryLine = (tree: SysmlTree, line: Relationship) => {
+  const source = tree.nodes.get(line.from)
+  return source !== undefined && metaclassOf(source) === 'StartNode' && inState(source)
+}
+
+const isBehaviourLine = (tree: SysmlTree, line: Relationship) => isSysmlBehaviourLine(line.sysml?.metaclass) && tree.nodes.has(line.from) && tree.nodes.has(line.to)
+
+/** The lines whose statements stand in an owner (undefined: the top of the text), but those right after a state's `entry;`. */
+export function behaviourLines(owner: SysmlTreeNode | undefined, tree: SysmlTree, lines: Relationship[]): SysmlMemberDescription[] {
+  return lines.filter((line) => isBehaviourLine(tree, line) && ownerOf(tree, line) === owner && !isEntryLine(tree, line)).map((line) => ({ kind: 'text', text: statementText(tree, line) }))
+}
+
+/**
+ * The members behaviour writes in a box: its parameters, a state's actions; unless `alone`, its
+ * boxes (`describe` writes each) with a state's start followed by its successions, and the
+ * statements of the lines that start in it.
+ */
+export function behaviourMembers(node: SysmlTreeNode, tree: SysmlTree, lines: Relationship[], alone: boolean, describe: (child: SysmlTreeNode) => SysmlMemberDescription): SysmlMemberDescription[] {
+  const sysml = node.element.sysml
+  const members: SysmlMemberDescription[] = (sysml?.parameters ?? []).map(parameterDescription)
+  for (const which of STATE_ACTIONS) if (sysml?.[which] !== undefined) members.push({ kind: 'text', text: `${which} ${sysml[which]};` })
+  if (alone) return members
+  for (const child of node.children) {
+    if (!isWrittenNode(child)) continue
+    members.push(describe(child))
+    if (metaclassOf(child) === 'StartNode' && inState(child)) {
+      for (const line of lines) if (line.from === child.element.id && isBehaviourLine(tree, line)) members.push({ kind: 'text', text: `then ${nameIn(tree, node, tree.nodes.get(line.to)!)};` })
+    }
+  }
+  return [...members, ...behaviourLines(node, tree, lines)]
+}
+
+/** The header and body of a box the writer has no description for: written as text, the body as the writer writes one. */
+function withBody(header: string, element: SysmlElementDescription): SysmlMemberDescription {
+  const body = writeSysmlMember({ kind: 'element', metaclass: 'ActionUsage', ...(element.doc !== undefined && { doc: element.doc }), ...(element.members !== undefined && { members: element.members }) })
+  return { kind: 'text', text: header + body.slice('action'.length) }
+}
+
+/** `<'s1'> name :> a :>> b`, or no name for a box named as its keyword says (`fork`). */
+function named(element: SysmlElementDescription, keyword: string, typed = ''): string {
+  const name = element.name === undefined || element.name === keyword ? '' : sysmlName(element.name)
+  const short = element.shortName === undefined ? '' : `<${sysmlName(element.shortName)}>`
+  const lines = [
+    element.specializes !== undefined && element.specializes.length > 0 ? `:> ${element.specializes.join(', ')}` : '',
+    element.redefines !== undefined && element.redefines.length > 0 ? `:>> ${element.redefines.join(', ')}` : '',
+  ]
+  return [([short, name].filter((part) => part !== '').join(' ') + typed).trim(), ...lines].filter((part) => part !== '').join(' ')
+}
+
+/** A box of behaviour the writer's descriptions do not say, as text: a perform, a send, an accept, a control node, a parallel state. Undefined for the rest. */
+export function behaviourElement(node: SysmlTreeNode, element: SysmlElementDescription): SysmlMemberDescription | undefined {
+  const sysml: SysmlElement | undefined = node.element.sysml
+  if (sysml === undefined) return undefined
+  const join = (...parts: (string | undefined)[]) => parts.filter((part) => part !== undefined && part !== '').join(' ')
+  switch (sysml.metaclass) {
+    case 'StartNode':
+      return { kind: 'text', text: inState(node) ? 'entry;' : 'first start;' }
+    case 'ForkNode':
+    case 'JoinNode':
+    case 'DecisionNode':
+    case 'MergeNode': {
+      const keyword = SYSML_BEHAVIOUR_KEYWORD[sysml.metaclass]
+      return withBody(join(keyword, named(element, keyword)), element)
+    }
+    case 'PerformActionUsage': {
+      const typed = element.type === undefined ? '' : ` : ${element.type}`
+      const many = element.multiplicity === undefined ? '' : `[${element.multiplicity}]`
+      return withBody(join('perform action', named(element, 'perform action', `${typed}${many}`)), element)
+    }
+    case 'SendActionUsage': {
+      const name = named(element, 'send')
+      return withBody(join(name === '' ? undefined : `action ${name}`, 'send', sysml.payload ?? '()', sysml.via === undefined ? undefined : `via ${sysml.via}`, sysml.receiver === undefined ? undefined : `to ${sysml.receiver}`), element)
+    }
+    case 'AcceptActionUsage': {
+      const name = named(element, 'accept')
+      return withBody(join(name === '' ? undefined : `action ${name}`, 'accept', sysml.payload ?? 'when true', sysml.via === undefined ? undefined : `via ${sysml.via}`), element)
+    }
+    case 'StateDefinition':
+    case 'StateUsage': {
+      if (!sysml.isParallel) return undefined
+      const text = writeSysmlMember(element)
+      return { kind: 'text', text: text.replace(/^([^\n]*?)( \{|;)(\n|$)/, '$1 parallel$2$3') }
+    }
+    default:
+      return undefined
+  }
+}
+
+// --- into an imported text
+
+/** What the export's editing of an imported text gives this file. */
+export interface SysmlBehaviourEdit {
+  editor: SysmlTextEditor
+  /** What the import reads of the text. */
+  base: Diagram
+  tree: SysmlTree
+  lines: Relationship[]
+  /** By the ids of the boxes the import read: the box of the diagram that names its element. */
+  claimOf: ReadonlyMap<string, SysmlTreeNode>
+  /** Where each box is in the editor's text, once the boxes are in place. */
+  handles: ReadonlyMap<SysmlTreeNode, SysmlEditTarget>
+  guarded: (what: string, edit: () => void) => void
+  atTop: () => { before?: SysmlEditTarget }
+}
+
+/** The parts of behaviour of a box of the text edited in place: its parameters, a state's actions. What has no place in the text is refused in words. */
+export function editBehaviourParts(
+  text: SysmlTextElement,
+  now: SysmlElement,
+  was: SysmlElement,
+  edit: { editor: SysmlTextEditor; guarded: (what: string, edit: () => void) => void; label: string; renamed: Map<SysmlTextElement, string>; isBoxText: (element: SysmlTextElement) => boolean },
+): void {
+  const { editor, guarded, label, renamed } = edit
+  for (const part of ['isParallel', 'payload', 'via', 'receiver'] as const) {
+    if (now[part] !== was[part]) throw new DiagramFormatError(`${label} could not be written into its SysML v2 text: its ${part === 'isParallel' ? 'parallel' : part} is changed in the text only`)
+  }
+  // A state's entry, do and exit: written anew where they were, or before the first member that is no doc.
+  for (const which of STATE_ACTIONS) {
+    if (now[which] === was[which]) continue
+    const old = text.members.find((member) => member.membership === which && !isBareEntry(member) && stateAction(member) !== undefined)
+    const place = old !== undefined ? { before: old } : (() => {
+      const next = text.members.find((member) => member.metaclass !== 'Documentation')
+      return next === undefined ? {} : { before: next }
+    })()
+    if (now[which] !== undefined) guarded(label, () => editor.addMember(text, `${which} ${now[which]};`, place))
+    if (old !== undefined) guarded(label, () => editor.removeMember(old))
+  }
+  // Parameters: by their order when as many as before, else by their names; new ones after the last.
+  const [rows, before] = [now.parameters ?? [], was.parameters ?? []]
+  if (sameSysml(rows, before)) return
+  const texts = text.members.filter((member) => isParameterText(member) && !edit.isBoxText(member))
+  const editRow = (row: SysmlFeature, old: SysmlFeature, element: SysmlTextElement) => {
+    if (row.name !== old.name) renamed.set(element, row.name)
+    if (row.type !== old.type) guarded(label, () => editor.setReferences(element, 'typing', row.type === undefined ? [] : [row.type]))
+    if (row.multiplicity !== old.multiplicity) guarded(label, () => editor.setMultiplicity(element, row.multiplicity))
+    if (row.direction !== old.direction) guarded(label, () => editor.setDirection(element, row.direction ?? 'in'))
+  }
+  const kept = new Set<SysmlTextElement>()
+  const fresh: SysmlFeature[] = []
+  if (rows.length === before.length && texts.length === before.length) rows.forEach((row, at) => editRow(row, before[at]!, texts[at]!))
+  else {
+    const left = new Set(texts.map((_, at) => at))
+    for (const row of rows) {
+      const at = before.findIndex((old, index) => left.has(index) && old.name === row.name)
+      if (at < 0 || texts[at] === undefined) {
+        fresh.push(row)
+        continue
+      }
+      left.delete(at)
+      kept.add(texts[at]!)
+      editRow(row, before[at]!, texts[at]!)
+    }
+    for (const at of left) guarded(label, () => editor.removeMember(texts[at]!))
+  }
+  if (rows.length === before.length && texts.length === before.length) return
+  const last = [...texts].reverse().find((one) => kept.has(one))
+  const members = text.members
+  const next = last === undefined ? members.find((member) => member.metaclass !== 'Documentation' && !texts.includes(member)) : members.slice(members.indexOf(last) + 1).find((member) => !texts.includes(member) || kept.has(member))
+  for (const row of fresh) guarded(label, () => editor.addMember(text, parameterDescription(row), next === undefined ? {} : { before: next }))
+}
+
+/** The successions and transitions of an imported text, written where the lines changed. */
+export function editBehaviourLines(edit: SysmlBehaviourEdit): void {
+  const { editor, base, tree, lines, claimOf, handles, guarded, atTop } = edit
+  const baseById = new Map(base.elements.map((element) => [element.id, element]))
+  /** The box of the diagram a box the import read is: its claim, or the start or done of the same owner. */
+  const mapped = (id: string): string | undefined => {
+    const claim = claimOf.get(id)
+    if (claim !== undefined) return claim.element.id
+    const box = baseById.get(id)
+    const metaclass = box?.sysml?.metaclass
+    if (box?.inside === undefined || (metaclass !== 'StartNode' && metaclass !== 'DoneNode')) return undefined
+    return claimOf.get(box.inside)?.children.find((child) => metaclassOf(child) === metaclass && child.element.sysml?.origin === undefined)?.element.id
+  }
+  const wanted = lines.filter((line) => isBehaviourLine(tree, line))
+  const left = new Set(wanted)
+  const stale: { line: Relationship; from?: string; to?: string; element: SysmlTextElement; header: boolean }[] = []
+  for (const line of base.relationships) {
+    if (!isSysmlBehaviourLine(line.sysml?.metaclass)) continue
+    const statement = sysmlBehaviourStatement(line)
+    if (statement === undefined) continue
+    const [from, to] = [mapped(line.from), mapped(line.to)]
+    const same = [...left].find((one) => one.from === from && one.to === to && sameSysml(one.sysml, line.sysml))
+    if (same !== undefined) {
+      left.delete(same)
+      continue
+    }
+    stale.push({ line, ...(from !== undefined && { from }), ...(to !== undefined && { to }), ...statement })
+  }
+  const add = (line: Relationship, before?: SysmlEditTarget) => {
+    const owner = ownerOf(tree, line)
+    const handle = owner === undefined ? undefined : handles.get(owner)
+    if (owner !== undefined && handle === undefined) return
+    const source = tree.nodes.get(line.from)!
+    // After a state's own `entry;`: `then Off;`, right after it.
+    if (isEntryLine(tree, line) && source.element.sysml?.origin !== undefined && handles.get(source) !== undefined) {
+      const members = editor.members(handle)
+      const start = editor.span(handles.get(source)!).start
+      const after = members[members.findIndex((member) => editor.span(member).start === start) + 1]
+      guarded('A succession', () => editor.addMember(handle, `then ${nameIn(tree, owner, tree.nodes.get(line.to)!)};`, after === undefined ? {} : { before: after }))
+      return
+    }
+    const place = before !== undefined ? { before } : owner === undefined ? atTop() : {}
+    guarded(line.sysml?.metaclass === 'Transition' ? 'A transition' : 'A succession', () => editor.addMember(handle, statementText(tree, line), place))
+  }
+  for (const { line, from, to, element, header } of stale) {
+    if (header) {
+      // The `then` of a box's own header goes with its box; only a box still there would lose it.
+      if (to === undefined) continue
+      throw new DiagramFormatError(`The succession to "${tree.nodes.get(to)?.element.name}" is written in its header ("then …"): it could not be taken out of its SysML v2 text`)
+    }
+    const instead = from === undefined || to === undefined ? undefined : [...left].find((one) => one.from === from && one.to === to && one.sysml?.metaclass === line.sysml?.metaclass && !isEntryLine(tree, one))
+    if (instead !== undefined) {
+      left.delete(instead)
+      add(instead, element)
+    }
+    try {
+      editor.removeMember(element)
+    } catch (error) {
+      // Inside a box already taken out.
+      if (!(error instanceof SysmlEditError)) throw error
+    }
+  }
+  for (const line of wanted) if (left.has(line)) add(line)
+}

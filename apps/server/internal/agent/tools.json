@@ -616,11 +616,24 @@
                     "PortDefinition",
                     "AttributeDefinition",
                     "ItemDefinition",
+                    "ActionDefinition",
+                    "StateDefinition",
                     "PartUsage",
                     "PortUsage",
                     "AttributeUsage",
                     "ItemUsage",
-                    "Package"
+                    "ActionUsage",
+                    "PerformActionUsage",
+                    "SendActionUsage",
+                    "AcceptActionUsage",
+                    "StateUsage",
+                    "Package",
+                    "StartNode",
+                    "DoneNode",
+                    "ForkNode",
+                    "JoinNode",
+                    "DecisionNode",
+                    "MergeNode"
                   ]
                 },
                 "isAbstract": {
@@ -751,12 +764,97 @@
                       "name"
                     ]
                   }
+                },
+                "parameters": {
+                  "description": "Of an action (or a state): its parameters, each with its direction, drawn as pins on its border: in fuel : Fuel.",
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "shortName": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "type": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "multiplicity": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
+                      },
+                      "direction": {
+                        "type": "string",
+                        "enum": [
+                          "in",
+                          "out",
+                          "inout"
+                        ]
+                      },
+                      "isConjugated": {
+                        "description": "Of a port: its type conjugated, written ~FuelPort.",
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ]
+                  }
+                },
+                "isParallel": {
+                  "description": "Of a state: its states run side by side (state s parallel).",
+                  "type": "boolean"
+                },
+                "entry": {
+                  "description": "Of a state: its entry action as written after entry, e.g. action ignite.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "do": {
+                  "description": "Of a state: its do action as written after do.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "exit": {
+                  "description": "Of a state: its exit action as written after exit.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "payload": {
+                  "description": "Of a SendActionUsage: what it sends, e.g. Stop(); of an AcceptActionUsage: what it accepts, e.g. sig : Signal or after 5 [s].",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "via": {
+                  "description": "Of a send or an accept: the port it goes through.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "receiver": {
+                  "description": "Of a send: whom it sends to.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
                 }
               },
               "required": [
                 "metaclass"
               ],
-              "description": "What the box is in SysML v2, independent of its kind and of uml. A definition (PartDefinition, PortDefinition, AttributeDefinition, ItemDefinition) is drawn with square corners, a usage (PartUsage, PortUsage, AttributeUsage, ItemUsage) with rounded ones and its type (engine : Engine), each with its keyword («part def»); a Package as a folder. A part owned by another box is added on the view inside that box (open_view inside_box_id); a PortUsage there stands on the box's border on every view. Each metaclass keeps only what it has: a definition no type, a package only its short name and doc."
+              "description": "What the box is in SysML v2, independent of its kind and of uml. A definition (PartDefinition, PortDefinition, AttributeDefinition, ItemDefinition) is drawn with square corners, a usage (PartUsage, PortUsage, AttributeUsage, ItemUsage) with rounded ones and its type (engine : Engine), each with its keyword («part def»); a Package as a folder. A part owned by another box is added on the view inside that box (open_view inside_box_id); a PortUsage there stands on the box's border on every view. Each metaclass keeps only what it has: a definition no type, a package only its short name and doc. Behaviour (SysML 6/10): an ActionDefinition, ActionUsage, PerformActionUsage, SendActionUsage, AcceptActionUsage (rounded, «action») with its parameters as pins opens onto a sysmlActionFlow view; a StateDefinition or StateUsage with its entry, do and exit onto a sysmlStateTransition view. Inside them the control nodes StartNode (a filled circle: an action's start, a state machine's entry), DoneNode, ForkNode, JoinNode, DecisionNode and MergeNode are drawn as their sign."
             },
             {
               "type": "null"
@@ -1291,11 +1389,24 @@
                     "PortDefinition",
                     "AttributeDefinition",
                     "ItemDefinition",
+                    "ActionDefinition",
+                    "StateDefinition",
                     "PartUsage",
                     "PortUsage",
                     "AttributeUsage",
                     "ItemUsage",
-                    "Package"
+                    "ActionUsage",
+                    "PerformActionUsage",
+                    "SendActionUsage",
+                    "AcceptActionUsage",
+                    "StateUsage",
+                    "Package",
+                    "StartNode",
+                    "DoneNode",
+                    "ForkNode",
+                    "JoinNode",
+                    "DecisionNode",
+                    "MergeNode"
                   ]
                 },
                 "isAbstract": {
@@ -1426,12 +1537,97 @@
                       "name"
                     ]
                   }
+                },
+                "parameters": {
+                  "description": "Of an action (or a state): its parameters, each with its direction, drawn as pins on its border: in fuel : Fuel.",
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "shortName": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "type": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "multiplicity": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
+                      },
+                      "direction": {
+                        "type": "string",
+                        "enum": [
+                          "in",
+                          "out",
+                          "inout"
+                        ]
+                      },
+                      "isConjugated": {
+                        "description": "Of a port: its type conjugated, written ~FuelPort.",
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ]
+                  }
+                },
+                "isParallel": {
+                  "description": "Of a state: its states run side by side (state s parallel).",
+                  "type": "boolean"
+                },
+                "entry": {
+                  "description": "Of a state: its entry action as written after entry, e.g. action ignite.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "do": {
+                  "description": "Of a state: its do action as written after do.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "exit": {
+                  "description": "Of a state: its exit action as written after exit.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "payload": {
+                  "description": "Of a SendActionUsage: what it sends, e.g. Stop(); of an AcceptActionUsage: what it accepts, e.g. sig : Signal or after 5 [s].",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "via": {
+                  "description": "Of a send or an accept: the port it goes through.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "receiver": {
+                  "description": "Of a send: whom it sends to.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
                 }
               },
               "required": [
                 "metaclass"
               ],
-              "description": "What the box is in SysML v2, independent of its kind and of uml. A definition (PartDefinition, PortDefinition, AttributeDefinition, ItemDefinition) is drawn with square corners, a usage (PartUsage, PortUsage, AttributeUsage, ItemUsage) with rounded ones and its type (engine : Engine), each with its keyword («part def»); a Package as a folder. A part owned by another box is added on the view inside that box (open_view inside_box_id); a PortUsage there stands on the box's border on every view. Each metaclass keeps only what it has: a definition no type, a package only its short name and doc."
+              "description": "What the box is in SysML v2, independent of its kind and of uml. A definition (PartDefinition, PortDefinition, AttributeDefinition, ItemDefinition) is drawn with square corners, a usage (PartUsage, PortUsage, AttributeUsage, ItemUsage) with rounded ones and its type (engine : Engine), each with its keyword («part def»); a Package as a folder. A part owned by another box is added on the view inside that box (open_view inside_box_id); a PortUsage there stands on the box's border on every view. Each metaclass keeps only what it has: a definition no type, a package only its short name and doc. Behaviour (SysML 6/10): an ActionDefinition, ActionUsage, PerformActionUsage, SendActionUsage, AcceptActionUsage (rounded, «action») with its parameters as pins opens onto a sysmlActionFlow view; a StateDefinition or StateUsage with its entry, do and exit onto a sysmlStateTransition view. Inside them the control nodes StartNode (a filled circle: an action's start, a state machine's entry), DoneNode, ForkNode, JoinNode, DecisionNode and MergeNode are drawn as their sign."
             },
             {
               "type": "null"
@@ -2284,14 +2480,34 @@
                 "Subsetting",
                 "Redefinition",
                 "Dependency",
-                "FeatureMembership"
+                "FeatureMembership",
+                "Succession",
+                "Transition"
               ]
+            },
+            "trigger": {
+              "description": "Of a Transition: what fires it, as written after accept: StartSignal, after 5 [s].",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "guard": {
+              "description": "Of a Succession or a Transition: what must hold, as written after if, without brackets: fuelOk.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "effect": {
+              "description": "Of a Transition: what it does, as written after do: action report.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
             }
           },
           "required": [
             "metaclass"
           ],
-          "description": "What the relationship is in SysML v2, independent of uml. Specialization (:>) points from the specific definition to the general one, FeatureTyping (:) from a usage to its definition, Subsetting (:>) and Redefinition (:>>) from the usage that subsets or redefines to the other, Dependency from the client to the supplier (dashed), FeatureMembership from an owner to a part it owns where the owner is not drawn around it (a filled diamond at the owner)."
+          "description": "What the relationship is in SysML v2, independent of uml. Specialization (:>) points from the specific definition to the general one, FeatureTyping (:) from a usage to its definition, Subsetting (:>) and Redefinition (:>>) from the usage that subsets or redefines to the other, Dependency from the client to the supplier (dashed), FeatureMembership from an owner to a part it owns where the owner is not drawn around it (a filled diamond at the owner). Succession (first a then b) points from an action or node to the next, with its guard; Transition from a state to the next, with its trigger, guard and effect: its line says them, trigger [guard] / effect."
         }
       },
       "required": [
@@ -2476,14 +2692,34 @@
                     "Subsetting",
                     "Redefinition",
                     "Dependency",
-                    "FeatureMembership"
+                    "FeatureMembership",
+                    "Succession",
+                    "Transition"
                   ]
+                },
+                "trigger": {
+                  "description": "Of a Transition: what fires it, as written after accept: StartSignal, after 5 [s].",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "guard": {
+                  "description": "Of a Succession or a Transition: what must hold, as written after if, without brackets: fuelOk.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "effect": {
+                  "description": "Of a Transition: what it does, as written after do: action report.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
                 }
               },
               "required": [
                 "metaclass"
               ],
-              "description": "What the relationship is in SysML v2, independent of uml. Specialization (:>) points from the specific definition to the general one, FeatureTyping (:) from a usage to its definition, Subsetting (:>) and Redefinition (:>>) from the usage that subsets or redefines to the other, Dependency from the client to the supplier (dashed), FeatureMembership from an owner to a part it owns where the owner is not drawn around it (a filled diamond at the owner)."
+              "description": "What the relationship is in SysML v2, independent of uml. Specialization (:>) points from the specific definition to the general one, FeatureTyping (:) from a usage to its definition, Subsetting (:>) and Redefinition (:>>) from the usage that subsets or redefines to the other, Dependency from the client to the supplier (dashed), FeatureMembership from an owner to a part it owns where the owner is not drawn around it (a filled diamond at the owner). Succession (first a then b) points from an action or node to the next, with its guard; Transition from a state to the next, with its trigger, guard and effect: its line says them, trigger [guard] / effect."
             },
             {
               "type": "null"
@@ -3703,7 +3939,7 @@
   },
   {
     "name": "set_view_notation",
-    "description": "Draw the visible view in a notation: c4 (C4: the view is titled with its C4 type, \"Container View: Shop\", and so are the views inside its boxes that have no notation of their own; in no notation a view is titled with its name alone), umlClass (a UML class diagram), umlUseCase (a UML use case diagram: its subject is the box the view is inside, the use cases its parts, the actors outside), umlState (a UML state machine diagram), umlActivity (a UML activity diagram), umlComponent (a UML component diagram), umlCompositeStructure (the inside of a component: its parts and ports; a Component opens as one), umlDeployment (nodes, execution environments, artifacts), umlPackage (packages and their imports; a package opens onto one), umlObject (objects of classes with their slots, and links), umlProfile (a UML profile diagram: stereotypes and the metaclasses they extend), umlInteractionOverview (a UML interaction overview: an activity whose nodes are interaction uses and inline interactions), sysmlGeneral (a SysML v2 general view: definitions, usages, ports, packages and their relationships; a box with sysml data opens onto one) or none. A hint only: it picks the shapes offered first and the dialect export_diagram writes (PlantUML: that diagram; Mermaid: a class diagram, a state diagram, a flowchart for an activity), and never limits what the view holds.",
+    "description": "Draw the visible view in a notation: c4 (C4: the view is titled with its C4 type, \"Container View: Shop\", and so are the views inside its boxes that have no notation of their own; in no notation a view is titled with its name alone), umlClass (a UML class diagram), umlUseCase (a UML use case diagram: its subject is the box the view is inside, the use cases its parts, the actors outside), umlState (a UML state machine diagram), umlActivity (a UML activity diagram), umlComponent (a UML component diagram), umlCompositeStructure (the inside of a component: its parts and ports; a Component opens as one), umlDeployment (nodes, execution environments, artifacts), umlPackage (packages and their imports; a package opens onto one), umlObject (objects of classes with their slots, and links), umlProfile (a UML profile diagram: stereotypes and the metaclasses they extend), umlInteractionOverview (a UML interaction overview: an activity whose nodes are interaction uses and inline interactions), sysmlGeneral (a SysML v2 general view: definitions, usages, ports, packages and their relationships; a box with sysml data opens onto one), sysmlActionFlow (a SysML v2 action flow view: actions, control nodes and successions; an action opens onto one), sysmlStateTransition (a SysML v2 state transition view: states and transitions; a state opens onto one) or none. A hint only: it picks the shapes offered first and the dialect export_diagram writes (PlantUML: that diagram; Mermaid: a class diagram, a state diagram, a flowchart for an activity), and never limits what the view holds.",
     "inputSchema": {
       "type": "object",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -3727,6 +3963,8 @@
             "umlInteractionOverview",
             "umlTiming",
             "sysmlGeneral",
+            "sysmlActionFlow",
+            "sysmlStateTransition",
             "none"
           ]
         }
@@ -5143,11 +5381,24 @@
                 "PortDefinition",
                 "AttributeDefinition",
                 "ItemDefinition",
+                "ActionDefinition",
+                "StateDefinition",
                 "PartUsage",
                 "PortUsage",
                 "AttributeUsage",
                 "ItemUsage",
-                "Package"
+                "ActionUsage",
+                "PerformActionUsage",
+                "SendActionUsage",
+                "AcceptActionUsage",
+                "StateUsage",
+                "Package",
+                "StartNode",
+                "DoneNode",
+                "ForkNode",
+                "JoinNode",
+                "DecisionNode",
+                "MergeNode"
               ]
             }
           },

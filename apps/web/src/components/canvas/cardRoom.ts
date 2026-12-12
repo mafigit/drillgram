@@ -1,11 +1,11 @@
-import { CARD, STICKY_NOTE, controlNodeSize, instanceTitle, isInstance, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlTitle, vertexSize } from '@drillgram/model'
+import { CARD, STICKY_NOTE, controlNodeSize, instanceTitle, isInstance, printAttribute, printOperation, printSlot, sysmlNodeSize, sysmlTitle, vertexSize } from '@drillgram/model'
 import type { BoxShape, ElementKind, Size, SysmlElement, TableColumn, UmlElement } from '@drillgram/model'
 import { renderMarkdown } from '@/lib/markdown'
 import { languageIcon } from './codeLanguages'
 import { cardType } from './kinds'
 import { boxShape } from './shapes'
 import { drawnAsClassifier, drawnAsObject, taggedValueRows, umlKeywords } from './umlForm'
-import { drawnAsSysml, sysmlKeywordOf } from './sysmlForm'
+import { drawnAsSysml, sysmlCompartmentsOf, sysmlKeywordOf } from './sysmlForm'
 
 /** A card grows with its text up to this height, in canvas pixels; longer text scrolls inside it. */
 export const MAX_CARD_HEIGHT = 480
@@ -34,7 +34,7 @@ export interface CardText {
  * The size of a card that is a UML sign alone: a pseudostate or a final state (J105, which has its
  * outline as its shape), a control node of an activity without an outline of its own (J106).
  */
-const signSize = (card: CardText): Size | undefined => vertexSize(card.uml) ?? (card.shape ? undefined : controlNodeSize(card.uml))
+const signSize = (card: CardText): Size | undefined => vertexSize(card.uml) ?? (card.shape ? undefined : (controlNodeSize(card.uml) ?? (card.uml ? undefined : sysmlNodeSize(card.sysml))))
 
 /**
  * The size a card needs to show all of its text: `CARD` for a card without a description or with
@@ -278,13 +278,11 @@ function sysmlProbe(card: CardText & { sysml: SysmlElement }, size: Size): Probe
   const name = el('strong', 'card-name line-clamp-2 block text-[15px] leading-tight font-semibold', sysmlTitle(card.name, card.sysml))
   nameRow.append(name)
   body.append(nameRow)
-  for (const compartment of ['attributes', 'ports'] as const) {
-    const features = card.sysml[compartment] ?? []
-    if (features.length === 0) continue
+  for (const compartment of sysmlCompartmentsOf(card.sysml)) {
     const box = el('div', 'card-compartment is-sysml')
-    box.append(el('p', 'compartment-name', compartment))
+    box.append(el('p', 'compartment-name', compartment.name))
     const list = el('ul', '')
-    for (const feature of features) list.append(el('li', '', printSysmlFeature(feature, { quoted: false })))
+    for (const row of compartment.rows) list.append(el('li', '', row.text))
     box.append(list)
     body.append(box)
   }

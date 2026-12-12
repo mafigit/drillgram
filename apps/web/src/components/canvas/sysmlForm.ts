@@ -1,4 +1,4 @@
-import { SYSML_CONNECTION_METACLASSES, isSysmlDefinition, isSysmlUsage, parseSysmlFeature, printSysmlFeature, sysmlElementHas, tidySysmlElement } from '@drillgram/model'
+import { SYSML_CONNECTION_METACLASSES, isSysmlControlNode, isSysmlDefinition, isSysmlUsage, parseSysmlFeature, printSysmlFeature, sysmlElementHas, tidySysmlElement } from '@drillgram/model'
 import type { BoxShape, ElementKind, SysmlConnectionMetaclass, SysmlDirection, SysmlElement, SysmlFeature, SysmlMetaclass, UmlElement } from '@drillgram/model'
 import { drawnAsClassifier } from './umlForm'
 
@@ -19,6 +19,17 @@ export interface SysmlForm {
   /** The compartments, a row each: `mass : Real`. */
   attributes: string[]
   ports: string[]
+  /** Behaviour (SysML 6/10): an action's parameters, a row each (`in fuel : Fuel`). */
+  parameters: string[]
+  isParallel: boolean
+  /** A state's entry, do and exit actions, as written after the keyword. */
+  entry: string
+  do: string
+  exit: string
+  /** What a send sends or an accept accepts, the port it goes through, whom a send sends to. */
+  payload: string
+  via: string
+  receiver: string
 }
 
 /** The names the library and the form give each metaclass, as SysML's keywords say them. */
@@ -32,6 +43,20 @@ export const SYSML_LABEL: Record<SysmlMetaclass, string> = {
   ItemDefinition: 'Item def',
   ItemUsage: 'Item',
   Package: 'Package',
+  // Behaviour (SysML 6/10).
+  ActionDefinition: 'Action def',
+  ActionUsage: 'Action',
+  PerformActionUsage: 'Perform action',
+  SendActionUsage: 'Send action',
+  AcceptActionUsage: 'Accept action',
+  StateDefinition: 'State def',
+  StateUsage: 'State',
+  StartNode: 'Start',
+  DoneNode: 'Done',
+  ForkNode: 'Fork',
+  JoinNode: 'Join',
+  DecisionNode: 'Decide',
+  MergeNode: 'Merge',
 }
 
 /** What each shape of the library "SysML" is for, in one line. */
@@ -45,13 +70,34 @@ export const SYSML_ABOUT: Record<SysmlMetaclass, string> = {
   ItemDefinition: 'A kind of thing that flows or is stored: fuel, a signal',
   ItemUsage: 'An item of its owner, typed by an item def',
   Package: 'A folder of definitions and usages',
+  ActionDefinition: 'A kind of action: opens onto its action flow; its parameters are pins on its border',
+  ActionUsage: 'A step of a flow, typed by an action def: rounded, «action»',
+  PerformActionUsage: 'An action its owner performs, done elsewhere',
+  SendActionUsage: 'Sends something to somebody: send Signal() to x',
+  AcceptActionUsage: 'Waits for something to come: accept sig : Signal',
+  StateDefinition: 'A kind of state machine: opens onto its states and transitions',
+  StateUsage: 'A state it can be in: its entry, do and exit actions',
+  StartNode: 'A filled circle: where the flow, or the state machine, starts',
+  DoneNode: "A bull's eye: where the action is done",
+  ForkNode: 'A bar: the flow splits into steps side by side',
+  JoinNode: 'A bar: the steps side by side come together',
+  DecisionNode: 'A diamond: the guards on its way out pick one',
+  MergeNode: 'A diamond: ways come together again',
 }
 
 /** The metaclasses the library "SysML" offers, in its order, and the form too. */
 export const SYSML_LIBRARY_METACLASSES = ['PartDefinition', 'PartUsage', 'PortDefinition', 'PortUsage', 'AttributeDefinition', 'ItemDefinition', 'ItemUsage', 'Package'] as const satisfies readonly SysmlMetaclass[]
 
-/** What the form of a box offers to make it in SysML: the library's, then an attribute usage, which the form alone offers. */
-export const SYSML_FORM_METACLASSES: readonly SysmlMetaclass[] = [...SYSML_LIBRARY_METACLASSES, 'AttributeUsage']
+/** The library "SysML action" (SysML 6/10): an action flow's actions and control nodes. */
+export const SYSML_ACTION_METACLASSES = [
+  'ActionDefinition', 'ActionUsage', 'PerformActionUsage', 'SendActionUsage', 'AcceptActionUsage', 'StartNode', 'DoneNode', 'ForkNode', 'JoinNode', 'DecisionNode', 'MergeNode',
+] as const satisfies readonly SysmlMetaclass[]
+
+/** The library "SysML state" (SysML 6/10): a state machine's states and its start. */
+export const SYSML_STATE_METACLASSES = ['StateDefinition', 'StateUsage', 'StartNode'] as const satisfies readonly SysmlMetaclass[]
+
+/** What the form of a box offers to make it in SysML: the libraries', then an attribute usage, which the form alone offers. */
+export const SYSML_FORM_METACLASSES: readonly SysmlMetaclass[] = [...new Set<SysmlMetaclass>([...SYSML_LIBRARY_METACLASSES, 'AttributeUsage', ...SYSML_ACTION_METACLASSES, ...SYSML_STATE_METACLASSES])]
 
 /** The names the form of a line gives each SysML relationship. */
 export const SYSML_RELATIONSHIP_LABEL: Record<SysmlConnectionMetaclass, string> = {
@@ -61,12 +107,14 @@ export const SYSML_RELATIONSHIP_LABEL: Record<SysmlConnectionMetaclass, string> 
   Redefinition: 'Redefinition',
   Dependency: 'Dependency',
   FeatureMembership: 'Composite membership',
+  Succession: 'Succession',
+  Transition: 'Transition',
 }
 
 export const SYSML_RELATIONSHIP_KINDS = SYSML_CONNECTION_METACLASSES
 
 export function emptySysmlForm(metaclass: SysmlMetaclass | '' = ''): SysmlForm {
-  return { metaclass, isAbstract: false, shortName: '', type: '', multiplicity: '', direction: '', doc: '', attributes: [], ports: [] }
+  return { metaclass, isAbstract: false, shortName: '', type: '', multiplicity: '', direction: '', doc: '', attributes: [], ports: [], parameters: [], isParallel: false, entry: '', do: '', exit: '', payload: '', via: '', receiver: '' }
 }
 
 /** The form of what a box is in SysML; an empty one for a box that is nothing in SysML. */
@@ -82,6 +130,14 @@ export function sysmlFormOf(sysml: SysmlElement | undefined): SysmlForm {
     doc: sysml.doc ?? '',
     attributes: (sysml.attributes ?? []).map((feature) => printSysmlFeature(feature)),
     ports: (sysml.ports ?? []).map((feature) => printSysmlFeature(feature)),
+    parameters: (sysml.parameters ?? []).map((feature) => printSysmlFeature(feature)),
+    isParallel: sysml.isParallel === true,
+    entry: sysml.entry ?? '',
+    do: sysml.do ?? '',
+    exit: sysml.exit ?? '',
+    payload: sysml.payload ?? '',
+    via: sysml.via ?? '',
+    receiver: sysml.receiver ?? '',
   }
 }
 
@@ -106,6 +162,14 @@ export function sysmlOfForm(form: SysmlForm, before?: SysmlElement): SysmlElemen
       doc: form.doc,
       attributes: rows(form.attributes, kept(before?.attributes)),
       ports: rows(form.ports, kept(before?.ports)),
+      parameters: rows(form.parameters, kept(before?.parameters)),
+      isParallel: form.isParallel,
+      entry: form.entry,
+      do: form.do,
+      exit: form.exit,
+      payload: form.payload,
+      via: form.via,
+      receiver: form.receiver,
     }) ?? null
   )
 }
@@ -119,7 +183,8 @@ export const sysmlFormHas = sysmlElementHas
  * classifier, which came first.
  */
 export function drawnAsSysml(card: { kind: ElementKind; shape?: BoxShape | ''; uml?: UmlElement; sysml?: SysmlElement }): boolean {
-  if (!card.sysml || card.shape) return false
+  // A control node (SysML 6/10) is its sign alone, as UML's are.
+  if (!card.sysml || card.shape || isSysmlControlNode(card.sysml.metaclass)) return false
   return !drawnAsClassifier(card)
 }
 
@@ -132,3 +197,20 @@ export function sysmlCorners(sysml: SysmlElement | undefined): 'definition' | 'u
 
 /** The keyword over a card's name: «part def», «abstract part»; the text formats write it too (`sysml/plain.ts`). */
 export { sysmlKeywordOf } from '@drillgram/model'
+
+
+/**
+ * The compartments of a SysML card, each named, a row each as SysML writes it: the general view's
+ * attributes and ports; an action's parameters, each a pin on the border, `in` on the left and
+ * `out` on the right (`pin`); a state's actions, `entry action ignite` (SysML 6/10).
+ */
+export function sysmlCompartmentsOf(sysml: SysmlElement): { name: string; rows: { text: string; pin?: SysmlDirection }[] }[] {
+  const features = (list: readonly SysmlFeature[] | undefined, pins = false) => (list ?? []).map((feature) => ({ text: printSysmlFeature(feature, { quoted: false }), ...(pins && { pin: feature.direction ?? 'in' }) }))
+  const actions = (['entry', 'do', 'exit'] as const).flatMap((which) => (sysml[which] === undefined ? [] : [{ text: `${which} ${sysml[which]}` }]))
+  return [
+    { name: 'attributes', rows: features(sysml.attributes) },
+    { name: 'ports', rows: features(sysml.ports) },
+    { name: 'parameters', rows: features(sysml.parameters, true) },
+    { name: 'actions', rows: actions },
+  ].filter((compartment) => compartment.rows.length > 0)
+}

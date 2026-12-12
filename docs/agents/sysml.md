@@ -225,6 +225,75 @@ then the other views and the hints (SysML 9/10, J147). The owner's decisions are
   and icons of boxes and lines, an enclosing boundary (C4's, J96); a name that another element
   hides (an inherited member of the same name) is not looked for.
 
+## Behaviour (SysML 6/10, J144)
+
+The action flow view and the state transition view, from files of their own: `sysml/behaviour.ts`
+(the metaclasses, parts, sizes, notations), `sysml/text/importBehaviour.ts` (the import) and
+`sysml/text/exportBehaviour.ts` (the export); the shared lists and tables only register them.
+
+- **Boxes.** `ActionDefinition` and `StateDefinition` are definitions (square corners, «action
+  def»); `ActionUsage`, `PerformActionUsage` («perform action»), `SendActionUsage` («send»),
+  `AcceptActionUsage` («accept») and `StateUsage` usages (rounded, «action», «state»). The control
+  nodes `SYSML_CONTROL_NODES` are neither: `StartNode`, `DoneNode`, `ForkNode`, `JoinNode`,
+  `DecisionNode`, `MergeNode`, each drawn as UML's sign for it (`SYSML_CONTROL_SIGN`: a filled
+  circle, a bull's eye, a bar, a diamond), the size of UML's (`sysmlNodeSize`, given by `ownSize`),
+  its name read out, not shown. The start and the done are no metaclasses of SysML: they are the
+  `start` and `done` every action has (`first start;`, `then done;`), and a state's bare `entry;`
+  is a state machine's start.
+- **Parts** (`SYSML_BEHAVIOUR_PARTS`): an action's (and a state's) `parameters`, rows as SysML
+  writes a feature (`in fuel : Fuel`), drawn as pins: a small square on the card's border at its
+  row, `in` on the left, `out` on the right, `inout` both (`.is-pin` in `main.css`, the compartment
+  "parameters"); a state's `entry`, `do` and `exit` as written after the keyword (`action
+  ignite`), listed in the compartment "actions", and `isParallel`; a send's `payload`, `via` and
+  `receiver`, an accept's `payload` and `via`, as written. A send or an accept named by its keyword
+  alone is titled with what it says (`Stop() to driver`).
+- **Lines** (`SYSML_BEHAVIOUR_CONNECTIONS`): a `Succession` (its `guard`) and a `Transition` (its
+  `trigger`, what follows `accept`; its `guard`; its `effect`, what follows `do`), each kept as
+  written, not evaluated. Their line says them, `trigger [guard] / effect` (`sysmlLineLabel`): the
+  model writes the label when the parts change (`connect`, `setConnectionSysml`), the line's form
+  has the fields of a transition (a succession its guard). An open arrow at what comes next, the
+  line solid.
+- **Views.** `sysmlActionFlow` ("SysML action flow view") and `sysmlStateTransition` ("SysML state
+  transition view") are SysML's notations (`isSysmlNotation`); they open "Add shape" on the
+  libraries "SysML action" and "SysML state". An action opens onto an action flow, a state onto a
+  state transition view (`sysmlNotationInside`, in `ensureViewInside`); any other SysML box onto the
+  general view.
+- **The import** reads an action def, an action, a perform, a send, an accept, a state def, a state
+  and the control nodes as boxes; `first start;` (and a state's `entry;`) as the start; a `done`
+  named by a succession as a box of its owner with no element of the text. An `in`, `out` or
+  `inout` item or attribute of an action or a state, written as a row would be, is a parameter. A
+  state's `entry`, `do` and `exit` on one line are its parts; one of several lines is kept text. A
+  succession is a line: `first a then b;`, and `then b;` (or a member written `then …`) from the
+  member before it that is an occurrence (no succession, flow, connection or attribute);
+  `first a if g then b;` (with `succession` or without) and `if g then b;` after a decision a succession with a guard.
+  A transition, and in a state `accept S then B;` from the state before it, is a line with its
+  parts. A statement with an end that is no box, and `else b;`, is kept as text.
+- **The export** writes them fresh: a parameter `in item fuel : Fuel;`, a state's actions, a
+  control node `fork f;`, an action's start `first start;` and a state's `entry;` with its
+  successions right after it (`then Off;`), a done as nothing; each succession and transition a
+  statement at the end of the owner of its source (`first a then b;`, `first a if g then b;`,
+  `transition first A accept S if g do e then B;`). Into an imported text it compares each
+  line with the line the import read from its statement: one still there stays; one whose parts
+  changed is written anew in its place; one gone is taken out; a new one is a statement at the end
+  of its owner, after a state's own `entry;` for its start. Parameters and a state's actions are
+  edited in place. Unedited, byte for byte.
+- **The official examples check** has the pilot read a drawn action flow and state machine written
+  fresh (`exported-drawn-behaviour`) and the round trip `round-trip-behaviour` as written, rewritten
+  and exported with a succession and a guarded transition added (`exportedSysml`); on 2026-12-12 it
+  accepted all 18 samples and the 252 rewritten examples. It refused `succession first a if g then
+  b;` (a syntax error: the guarded succession is written without `succession`) and a target
+  transition `accept S then B;` that does not follow its state directly, which the import reads
+  all the same (nothing is refused).
+- **Not yet:** a flow of items between parameters (`flow of Fuel from a.out to b.in`) is kept as
+  text: flows are the interconnection view's (SysML 4/10), whose ends will reach the parameters; a
+  parameter is a row with a pin, not a box a line can end at. A change of `parallel`, of what a send
+  or an accept says, of a perform's target, or the removal of a succession written in a box's own
+  header (`then fork f;`) is refused in words ("is changed in the text only"). `else b;` after a
+  decision, the `then` after an entry action that says more than `entry;`, the names of successions
+  and transitions (written anew without them when their parts change), the places of a start and a
+  done in the layout annotation (they are arranged anew). A send or an accept is drawn as a card,
+  not as SysML's pentagon or notched box. Hints about behaviour.
+
 ## Hints (SysML 9/10, J147)
 
 `SYSML_RULES` (`sysml/hints.ts`) is a rule set of the engine of hints (J87, `diagram/hints.ts`),
@@ -350,4 +419,6 @@ export of SysML v2.**
 | The hints: the rules, their parts, the hook of later slices; the standard library's names | `sysml/hints.ts` (`SYSML_RULES`, `sysmlEndRule`), `sysml/hintParts.ts`, `sysml/library.ts` |
 | The official examples check: the image, the read, the pilot's side, the known gaps; our samples and round-trip cases | `deploy/sysml-check/` (`check`, `Dockerfile`, `read.check.ts`, `SysmlCheck.java`, `gaps.tsv`), `sysml/testing/sysmlSamples.ts`, apps/web `lib/__tests__/sysmlSamples.spec.ts` |
 | The export: the format, a view as a diagram, the tree, names and the package at the end; fresh and edited text | `sysml/format.ts` (`sysmlFormat`), `sysml/view.ts` (`sysmlDiagramOfView`), `sysml/tree.ts` (`sysmlTree`, `sysmlReferenceName`, `sysmlDrawingOf`), `sysml/text/export.ts`, `sysml/text/layout.ts` (`readSysmlDrawing`) |
+| Behaviour (SysML 6/10): metaclasses, parts, sizes, notations; the import and the export of actions and states | `sysml/behaviour.ts`, `sysml/text/importBehaviour.ts`, `sysml/text/exportBehaviour.ts` |
+| Behaviour in the app: the libraries "SysML action" and "SysML state", the signs, pins and compartments, a transition's fields, the key | `canvas/kinds.ts`, `canvas/sysmlForm.ts` (`sysmlCompartmentsOf`), `ObjectNode.vue`, `ConnectionEdge.vue`, `export/key.ts`, `export/svg.ts` |
 | The export in the app: the menu, the worker | `ExportMenu.vue`, `export/download.ts`, `workers/sysml.worker.ts`, `lib/sysmlImport.ts` (`writeSysmlInBackground`), MCP `export_diagram` in `lib/agentEditor.ts` |

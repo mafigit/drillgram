@@ -7,20 +7,22 @@
 // repository is copied (docs/agents/sysml.md).
 
 import type { BoxShape } from '../diagram/model'
+import { SYSML_BEHAVIOUR_CONNECTIONS, SYSML_BEHAVIOUR_DEFINITIONS, SYSML_BEHAVIOUR_KEYWORD, SYSML_BEHAVIOUR_LINE_PARTS, SYSML_BEHAVIOUR_PARTS, SYSML_BEHAVIOUR_PART_SAID, SYSML_BEHAVIOUR_TEXT_PARTS, SYSML_BEHAVIOUR_USAGES, SYSML_CONTROL_NODES, sysmlBehaviourLineProblem, tidySysmlBehaviourLine } from './behaviour'
+import type { SysmlBehaviourLineParts, SysmlBehaviourParts } from './behaviour'
 
 /**
  * The definitions of the general view (SysML 1/10). A later slice adds its own (an action def, a
  * state def) from a file of its own; drawn with square corners.
  */
-export const SYSML_DEFINITIONS = ['PartDefinition', 'PortDefinition', 'AttributeDefinition', 'ItemDefinition'] as const
+export const SYSML_DEFINITIONS = ['PartDefinition', 'PortDefinition', 'AttributeDefinition', 'ItemDefinition', ...SYSML_BEHAVIOUR_DEFINITIONS] as const
 export type SysmlDefinition = (typeof SYSML_DEFINITIONS)[number]
 
 /** The usages of the general view, each of a definition above; drawn with rounded corners. */
-export const SYSML_USAGES = ['PartUsage', 'PortUsage', 'AttributeUsage', 'ItemUsage'] as const
+export const SYSML_USAGES = ['PartUsage', 'PortUsage', 'AttributeUsage', 'ItemUsage', ...SYSML_BEHAVIOUR_USAGES] as const
 export type SysmlUsage = (typeof SYSML_USAGES)[number]
 
-/** What is neither: a package, drawn as a folder. */
-export const SYSML_OTHER_ELEMENTS = ['Package'] as const
+/** What is neither: a package, drawn as a folder; the control nodes of behaviour (SysML 6/10), drawn as their sign. */
+export const SYSML_OTHER_ELEMENTS = ['Package', ...SYSML_CONTROL_NODES] as const
 export type SysmlOtherElement = (typeof SYSML_OTHER_ELEMENTS)[number]
 
 /**
@@ -57,6 +59,7 @@ export const SYSML_KEYWORD: Readonly<Record<SysmlMetaclass, string>> = {
   AttributeUsage: 'attribute',
   ItemUsage: 'item',
   Package: 'package',
+  ...SYSML_BEHAVIOUR_KEYWORD,
 }
 
 /** The direction of a feature (`FeatureDirectionKind`): in, out, inout. */
@@ -81,7 +84,7 @@ export interface SysmlFeature {
 }
 
 /** What a box is in SysML v2: its metaclass, and what the general view shows of it. */
-export interface SysmlElement {
+export interface SysmlElement extends SysmlBehaviourParts {
   metaclass: SysmlMetaclass
   /** `abstract`: no instance of its own; its name drawn slanted. `true` only when set. */
   isAbstract?: true
@@ -173,6 +176,7 @@ export const SYSML_ELEMENT_PARTS: Readonly<Record<SysmlMetaclass, readonly Sysml
   AttributeUsage: ['isAbstract', 'shortName', 'type', 'multiplicity', 'direction', 'doc', 'attributes', ...SOURCE_PARTS],
   ItemUsage: ['isAbstract', 'shortName', 'type', 'multiplicity', 'direction', 'doc', 'attributes', ...SOURCE_PARTS],
   Package: ['shortName', 'doc', ...SOURCE_PARTS],
+  ...SYSML_BEHAVIOUR_PARTS,
 }
 
 /** Whether a box of this metaclass has that part of `sysml` data (`SYSML_ELEMENT_PARTS`). */
@@ -198,7 +202,7 @@ export function sysmlShape(sysml: { metaclass: string } | undefined): BoxShape |
  * a part owned by its owner, drawn as a line where the owner is not drawn around it. Each later
  * slice adds its own (a connection, a flow, a satisfy) from a file of its own.
  */
-export const SYSML_CONNECTION_METACLASSES = ['Specialization', 'FeatureTyping', 'Subsetting', 'Redefinition', 'Dependency', 'FeatureMembership'] as const
+export const SYSML_CONNECTION_METACLASSES = ['Specialization', 'FeatureTyping', 'Subsetting', 'Redefinition', 'Dependency', 'FeatureMembership', ...SYSML_BEHAVIOUR_CONNECTIONS] as const
 export type SysmlConnectionMetaclass = (typeof SYSML_CONNECTION_METACLASSES)[number]
 
 export function isSysmlConnectionMetaclass(value: unknown): value is SysmlConnectionMetaclass {
@@ -210,7 +214,7 @@ export function isSysmlConnectionMetaclass(value: unknown): value is SysmlConnec
  * its type, the subsetting to the subsetted, the redefining to the redefined, the client to the
  * supplier, and from the owner to what it owns.
  */
-export interface SysmlConnection {
+export interface SysmlConnection extends SysmlBehaviourLineParts {
   metaclass: SysmlConnectionMetaclass
 }
 
@@ -228,6 +232,7 @@ export const SYSML_CONNECTION_PARTS: Readonly<Record<SysmlConnectionMetaclass, r
   Redefinition: [],
   Dependency: [],
   FeatureMembership: [],
+  ...SYSML_BEHAVIOUR_LINE_PARTS,
 }
 
 /** The way SysML v2's text says each relationship (`:>`, `:`, `:>>`, `dependency`); none for a membership, which is nesting. */
@@ -268,6 +273,7 @@ const PART_SAID: Record<SysmlElementPart, string> = {
   ports: 'has ports',
   origin: 'has an origin',
   unmapped: 'keeps text',
+  ...SYSML_BEHAVIOUR_PART_SAID,
 }
 
 function strayPartProblem(sysml: Record<string, unknown>): string | undefined {
@@ -320,9 +326,18 @@ export function sysmlElementProblem(sysml: unknown): string | undefined {
   return (
     listProblem(sysml.attributes, 'attributes', (feature) => featureProblem(feature, 'attribute')) ??
     listProblem(sysml.ports, 'ports', (feature) => featureProblem(feature, 'port')) ??
+    listProblem(sysml.parameters, 'parameters', (feature) => featureProblem(feature, 'parameter')) ??
+    behaviourProblem(sysml) ??
     originProblem(sysml.origin) ??
     keptTextProblem(sysml.unmapped)
   )
+}
+
+/** The parts of behaviour (SysML 6/10): a flag that is true, texts that say something on one line. */
+function behaviourProblem(sysml: Record<string, unknown>): string | undefined {
+  if (!flag(sysml.isParallel)) return 'its isParallel is not true'
+  const empty = SYSML_BEHAVIOUR_TEXT_PARTS.find((part) => !optional(sysml[part]))
+  return empty === undefined ? undefined : `its ${empty} is empty`
 }
 
 function originProblem(origin: unknown): string | undefined {
@@ -357,7 +372,7 @@ export function sysmlSourceProblem(source: unknown): string | undefined {
 export function sysmlConnectionProblem(sysml: unknown): string | undefined {
   if (!isObject(sysml)) return 'its SysML data is no object'
   if (!isSysmlConnectionMetaclass(sysml.metaclass)) return `it has an unknown SysML metaclass: ${String(sysml.metaclass)}`
-  return undefined
+  return sysmlBehaviourLineProblem(sysml)
 }
 
 // Tidying: what a form or an agent gives, made into what the model keeps. Texts are trimmed, an
@@ -445,6 +460,9 @@ export function tidySysmlElement(value: unknown): SysmlElement | undefined {
     doc: has('doc') ? tidyDoc(value.doc) : undefined,
     attributes: has('attributes') ? features(value.attributes, false) : undefined,
     ports: has('ports') ? features(value.ports, true) : undefined,
+    parameters: has('parameters') ? features(value.parameters, false) : undefined,
+    isParallel: has('isParallel') ? yes(value.isParallel) : undefined,
+    ...Object.fromEntries(SYSML_BEHAVIOUR_TEXT_PARTS.map((part) => [part, has(part) ? text(value[part]) : undefined])),
     origin: has('origin') ? tidyOrigin(value.origin) : undefined,
     unmapped: has('unmapped') ? keptTexts(value.unmapped) : undefined,
   })
@@ -475,7 +493,7 @@ export function keptSysmlSource(next: SysmlElement | undefined, before: SysmlEle
 /** The `sysml` data of a connection as the model keeps it; `undefined` for what has no metaclass of ours. */
 export function tidySysmlConnection(value: unknown): SysmlConnection | undefined {
   if (!isObject(value) || !isSysmlConnectionMetaclass(value.metaclass)) return undefined
-  return { metaclass: value.metaclass }
+  return { metaclass: value.metaclass, ...tidySysmlBehaviourLine(value) }
 }
 
 /** Whether two pieces of SysML data say the same. Both are tidy (or absent). */

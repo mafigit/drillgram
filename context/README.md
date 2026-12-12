@@ -409,6 +409,15 @@ Project started 2026-11-03.
   view draws its boxes, and what the diagram draws beyond SysML (C4's kinds, plain lines); the import
   reads it back. `sysmlFormat` is a `DiagramFormat` of its own; an agent exports with
   `export_diagram` `sysml`.
+- SysML behaviour (J144, 2026-12-12; SysML 6/10, [sysml](../docs/agents/sysml.md)): action defs,
+  actions, performs, sends, accepts, state defs and states are SysML boxes; the start, done, fork,
+  join, decide and merge are drawn as UML's signs; an action's parameters are pins on its border, a
+  state lists its entry, do and exit. Successions and transitions are lines that say their trigger,
+  guard and effect. An action opens onto a "SysML action flow view", a state onto a "SysML state
+  transition view", with the libraries "SysML action" and "SysML state". The import reads them as
+  boxes and lines instead of kept text, the export writes them back (unedited byte for byte; a new
+  transition a statement at the end of its owner). An agent draws them (`sysml` parts on the box and
+  relationship tools).
 - SysML hints (J147, 2026-12-12; SysML 9/10, [sysml](../docs/agents/sysml.md)): the rule set
   "SysML" (`SYSML_RULES`, `sysml/hints.ts`) on the engine of hints, for the boxes with `sysml` data:
   a type that names nothing in the workspace ("not found"; a name of the standard library, known by

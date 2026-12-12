@@ -1,5 +1,6 @@
 import { parseSysml } from './document'
 import { isSysmlLayoutPackage, readSysmlDrawing, readSysmlLayout } from './layout'
+import { SYSML_BEHAVIOUR_BOXES, SysmlBehaviourReader } from './importBehaviour'
 import { SYSML_KEYWORD, sysmlShape, tidySysmlElement, tidySysmlFeature } from '../model'
 import { ELEMENT_KINDS } from '../../diagram/model'
 import { isViewNotation } from '../../uml/model'
@@ -49,6 +50,8 @@ const BOXES: Readonly<Record<string, SysmlMetaclass>> = {
   PortUsage: 'PortUsage',
   AttributeUsage: 'AttributeUsage',
   ItemUsage: 'ItemUsage',
+  // Behaviour (SysML 6/10): importBehaviour.ts.
+  ...SYSML_BEHAVIOUR_BOXES,
 }
 
 /** Where the layout annotation places a box, on the view inside its owner. */
@@ -101,8 +104,25 @@ class Reading {
   private readonly kept: string[] = []
   private keptCount = 0
   private readonly paths = new Map<string, number[]>()
+  private made = 0
+  private readonly behaviour: SysmlBehaviourReader
 
-  constructor(private readonly document: SysmlTextDocument) {}
+  constructor(private readonly document: SysmlTextDocument) {
+    this.behaviour = new SysmlBehaviourReader({
+      document,
+      idOf: (element) => this.ids.get(element),
+      addBox: (box) => this.elements.push(box),
+      newId: () => `e${this.ids.size + ++this.made}`,
+      isRow,
+      feature: (element) => this.feature(element),
+    })
+  }
+
+  /** What an element is as a box, its metaclass; undefined for no box. */
+  private metaclassOf(element: SysmlTextElement, owner: SysmlTextElement | undefined): SysmlMetaclass | undefined {
+    const behaviour = this.behaviour.metaclass(element, owner)
+    return behaviour === null ? undefined : (behaviour ?? BOXES[element.metaclass])
+  }
 
   read(): { read: SysmlRead; paths: Map<string, number[]>; title?: string } {
     const top = this.document.elements.filter((element) => !isSysmlLayoutPackage(element))
@@ -138,7 +158,7 @@ class Reading {
   }
 
   private isBox(element: SysmlTextElement, owner: SysmlTextElement | undefined): boolean {
-    const metaclass = BOXES[element.metaclass]
+    const metaclass = this.metaclassOf(element, owner)
     if (metaclass === undefined) return false
     if (element.metaclass !== 'AttributeUsage' || owner === undefined) return true
     return !(this.listsAttributes(owner) && isRow(element))
@@ -160,6 +180,7 @@ class Reading {
       else if (member.metaclass === 'Dependency' && this.dependency(member)) continue
       else if (owner !== undefined && member.metaclass === 'Documentation' && this.isFirstDoc(member, owner)) continue
       else if (owner !== undefined && member.metaclass === 'AttributeUsage' && this.listsAttributes(owner) && isRow(member)) continue
+      else if (this.behaviour.consumes(member, owner, this.relationships)) continue
       else keep(member)
     }
     return kept
@@ -172,11 +193,12 @@ class Reading {
   private box(element: SysmlTextElement, owner: SysmlTextElement | undefined, path: number[]): void {
     const id = this.ids.get(element)!
     this.paths.set(id, path)
-    const metaclass = BOXES[element.metaclass]!
+    const metaclass = this.metaclassOf(element, owner)!
     const at = this.elements.length
     // Its place first, so that the boxes come in the order of the text, an owner before its members.
     this.elements.push(undefined as unknown as DiagramElement)
     this.lines(element)
+    this.behaviour.headerLine(element, owner, this.relationships)
     const unmapped = this.walk(element.members, element, path)
     this.keptCount += unmapped.length
     const typing = element.references.find((reference) => reference.role === 'typing')
@@ -192,6 +214,7 @@ class Reading {
       direction: element.modifiers.direction,
       doc,
       attributes: rows.map((row) => this.feature(row)),
+      ...this.behaviour.parts(element, metaclass),
       origin: { source: SYSML_SOURCE_ID, path, ...(element.qualifiedName !== undefined && { qualifiedName: element.qualifiedName }) },
       unmapped,
     }) as SysmlElement

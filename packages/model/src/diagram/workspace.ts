@@ -23,6 +23,7 @@ import { sysmlDiagramOfView } from '../sysml/view'
 import { sysmlDrawingOf } from '../sysml/tree'
 import { SYSML_METACLASSES, keptSysmlSource, sameSysml, sysmlConnectionProblem, sysmlElementProblem, sysmlShape, sysmlSourceProblem, tidySysmlConnection, tidySysmlElement } from '../sysml/model'
 import type { SysmlConnection, SysmlElement, SysmlMetaclass, SysmlSource } from '../sysml/model'
+import { isSysmlBehaviourLine, sysmlLineLabel, sysmlNodeSize, sysmlNotationInside } from '../sysml/behaviour'
 import type { BorderSide } from '../uml/component'
 import { validateTags } from './tags'
 import type { TagGroup } from './tags'
@@ -307,7 +308,7 @@ export function stickyNotes(ws: Workspace): Set<string> {
  * activity.ts) or a port (J109, component.ts); `undefined` for a card sized by its text.
  */
 export function ownSize(object: { shape?: BoxShape; uml?: UmlElement; sysml?: SysmlElement } | undefined): Size | undefined {
-  return isStickyNote(object) ? STICKY_NOTE : (vertexSize(object?.uml) ?? controlNodeSize(object?.uml) ?? portSize(object?.uml, object?.sysml))
+  return isStickyNote(object) ? STICKY_NOTE : (vertexSize(object?.uml) ?? controlNodeSize(object?.uml) ?? sysmlNodeSize(object?.sysml) ?? portSize(object?.uml, object?.sysml))
 }
 
 /**
@@ -2875,7 +2876,7 @@ export function ensureViewInside(ws: Workspace, objectId: string): Workspace {
   const object = ws.model.objects.find((o) => o.id === objectId)
   if (!object || findViewInside(ws, objectId)) return ws
   // A SysML element (SysML 1/10) opens onto a general view of what it owns.
-  const notation = notationInside(object.uml) ?? (object.sysml ? 'sysmlGeneral' : undefined)
+  const notation = notationInside(object.uml) ?? sysmlNotationInside(object.sysml)
   const view: View = { id: `inside-${objectId}`, scope: objectId, positions: {}, connections: [], ...(notation && { notation }) }
   return { ...ws, views: [...ws.views, view] }
 }
@@ -3087,8 +3088,9 @@ export function connect(
   while (taken.has(`c${n}`)) n++
   const typed = tidyUmlConnection(uml)
   // A transition's line says its parts (J105), whatever label was given.
-  const said = typed?.metaclass === 'Transition' ? transitionLabel(typed) : label
   const system = tidySysmlConnection(sysml)
+  // A SysML succession or transition says its parts too (SysML 6/10).
+  const said = typed?.metaclass === 'Transition' ? transitionLabel(typed) : isSysmlBehaviourLine(system?.metaclass) ? sysmlLineLabel(system) : label
   const connection = withLabel({ id: `c${n}`, from, to, ...(typed && { uml: typed }), ...(system && { sysml: system }) }, said)
   return {
     model: { ...ws.model, connections: [...ws.model.connections, connection] },
@@ -3155,7 +3157,8 @@ export function setConnectionSysml(ws: Workspace, connectionId: string, sysml: S
   const typed = tidySysmlConnection(sysml)
   if (sameSysml(typed, old.sysml)) return ws
   const { sysml: _old, ...rest } = old
-  const changed: Connection = typed === undefined ? rest : { ...rest, sysml: typed }
+  const kept: Connection = isSysmlBehaviourLine(typed?.metaclass) ? withLabel(rest, sysmlLineLabel(typed)) : rest
+  const changed: Connection = typed === undefined ? kept : { ...kept, sysml: typed }
   return { ...ws, model: { ...ws.model, connections: ws.model.connections.map((c) => (c === old ? changed : c)) } }
 }
 

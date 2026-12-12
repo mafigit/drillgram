@@ -3,6 +3,7 @@ import { SysmlEditError, SysmlTextEditor } from './editor'
 import { SysmlSyntaxError, sysmlProblemText } from './errors'
 import { readSysmlDocument } from './import'
 import { asEnd, editInterconnections, interconnectionMembers, withoutWrittenChains } from './exportInterconnection'
+import { keepNamesFound } from './exportNames'
 import { sysmlLayoutTarget, writeSysmlDrawing } from './layout'
 import { sysmlName, writeSysml } from './writer'
 import { behaviourElement, behaviourLines, behaviourMembers, editBehaviourLines, editBehaviourParts, isImpliedNode, isWrittenNode } from './exportBehaviour'
@@ -247,6 +248,7 @@ function edited(diagram: Diagram): string {
     const label = `"${now.name}"`
     if (now.name !== was.name) renamed.set(text, now.name)
     const [a, b] = [now.sysml, was.sysml]
+    if (a !== undefined && b !== undefined && a.shortName !== b.shortName) guarded(label, () => editor.setShortName(target, a.shortName))
     if (a === undefined || b === undefined || a.metaclass === 'Package') {
       if (a?.doc !== b?.doc) guarded(label, () => editor.setDoc(target, a?.doc))
       continue
@@ -262,19 +264,29 @@ function edited(diagram: Diagram): string {
     if (a.direction !== b.direction) guarded(label, () => editor.setDirection(target, a.direction))
     if (a.doc !== b.doc) guarded(label, () => editor.setDoc(target, a.doc))
     editBehaviourParts(text, a, b, { editor, guarded, label, renamed, isBoxText })
-    rowEdits.push(() => editRows(claim, a.attributes ?? [], b.attributes ?? [], a.ports ?? []))
+    rowEdits.push(() => editRows(claim, a.attributes ?? [], b.attributes ?? [], 'AttributeUsage'))
+    rowEdits.push(() => editRows(claim, a.ports ?? [], b.ports ?? [], 'PortUsage'))
     rowEdits.push(() => guarded(label, () => editRequirementParts(editor, text, a, b)))
   }
 
-  /** The rows of a compartment edited in place: by their order when as many as before, else by their names; new ones after the last row. */
-  const editRows = (claim: Claim, now: SysmlFeature[], was: SysmlFeature[], ports: SysmlFeature[]) => {
-    if (same(now, was) && ports.length === 0) return
-    const texts = claim.text.members.filter((member) => member.metaclass === 'AttributeUsage' && !isBoxText(member))
+  /**
+   * The rows of a compartment edited in place: by their order when as many as before, else by their
+   * names; new ones after the last row (a port's after the last port, else after the attributes).
+   */
+  const editRows = (claim: Claim, now: SysmlFeature[], was: SysmlFeature[], metaclass: 'AttributeUsage' | 'PortUsage') => {
+    if (same(now, was)) return
+    const rowsOf = (kind: string) => claim.text.members.filter((member) => member.metaclass === kind && !isBoxText(member))
+    const texts = rowsOf(metaclass)
     const label = `"${claim.node.element.name}"`
     const editRow = (text: SysmlTextElement, row: SysmlFeature, old: SysmlFeature) => {
       if (row.name !== old.name) renamed.set(text, row.name)
+      if (row.shortName !== old.shortName) guarded(label, () => editor.setShortName(text, row.shortName))
+      if (!!row.isConjugated !== !!old.isConjugated && row.type === old.type && row.type !== undefined) {
+        guarded(label, () => editor.setReferences(text, 'typing', [`${row.isConjugated ? '~' : ''}${row.type}`]))
+        for (const reference of text.references) if (reference.role === 'typing') handled.add(reference)
+      }
       if (row.type !== old.type) {
-        guarded(label, () => editor.setReferences(text, 'typing', row.type === undefined ? [] : [row.type]))
+        guarded(label, () => editor.setReferences(text, 'typing', row.type === undefined ? [] : [`${row.isConjugated ? '~' : ''}${row.type}`]))
         for (const reference of text.references) if (reference.role === 'typing') handled.add(reference)
       }
       if (row.multiplicity !== old.multiplicity) guarded(label, () => editor.setMultiplicity(text, row.multiplicity))
@@ -295,16 +307,17 @@ function edited(diagram: Diagram): string {
         guarded(label, () => editor.removeMember(texts[at]!))
       }
     }
-    // After the last row that stays, else before the first member that is no doc.
+    // After the last row that stays (a port's after the last port, a box too, else the last attribute), else before the first member that is no doc.
     const members = claim.text.members
-    const last = [...texts].reverse().find((text) => !gone.has(text))
+    const ports = claim.text.members.filter((member) => member.metaclass === 'PortUsage')
+    const anchors = texts.some((text) => !gone.has(text)) || metaclass === 'AttributeUsage' ? texts : ports.length > 0 ? ports : rowsOf('AttributeUsage')
+    const last = [...anchors].reverse().find((text) => !gone.has(text))
     const next = last === undefined ? members.find((member) => member.metaclass !== 'Documentation') : members.slice(members.indexOf(last) + 1).find((member) => !gone.has(member))
     const place = next === undefined ? {} : { before: next }
     for (const row of now) {
       if (was.some((old) => old.name === row.name) || (now.length === was.length && texts.length === was.length)) continue
-      guarded(label, () => editor.addMember(claim.text, rowDescription(row, 'AttributeUsage'), place))
+      guarded(label, () => editor.addMember(claim.text, rowDescription(row, metaclass), place))
     }
-    for (const row of ports) guarded(label, () => editor.addMember(claim.text, rowDescription(row, 'PortUsage')))
   }
 
   // 2. Lines of a header: what a definition specializes, a usage subsets or redefines.
@@ -440,6 +453,8 @@ function edited(diagram: Diagram): string {
     }
     for (const [element, name] of renamed) guarded(`"${name}"`, () => editor.rename(element, name))
   }
+  // 6b. Each name of the text still finds what it found: one that no longer does (its element moved or got another short name, or a rename made another hide it) is written anew.
+  if (editor.print() !== source.text) keepNamesFound(document, editor)
 
   // 7. The package at the end: anew where boxes moved, or where it names a box that was renamed or moved.
   const drawing = sysmlDrawingOf(diagram)

@@ -361,6 +361,11 @@ export interface DiagramElement {
   /** The colour its card is filled with; the theme's card without (a sticky note: yellow). */
   fill?: FillColour
   /**
+   * The names of the icons on its card (`ModelObject.icons`). Only SysML v2 text keeps them
+   * (SysML 3/10, its package at the end); the other formats leave them out. Absent when it has none.
+   */
+  icons?: string[]
+  /**
    * How many instances a deployment node runs, as C4 writes it after "x" ("1..10", J84).
    * Deployment nodes only; as `tidyInstances` keeps it.
    */
@@ -602,6 +607,12 @@ export function validateDiagram(diagram: Diagram): void {
   for (const element of diagram.elements) {
     if (element.fill === undefined) continue
     if (!isFillColour(element.fill)) throw new DiagramFormatError(`Element ${element.id} has an unknown fill: ${String(element.fill)}`)
+  }
+  for (const element of diagram.elements) {
+    if (element.icons === undefined) continue
+    if (!Array.isArray(element.icons) || element.icons.some((icon) => typeof icon !== 'string' || !/^[a-z0-9][a-z0-9-]*$/.test(icon))) {
+      throw new DiagramFormatError(`Element ${element.id} has icons that are no names of icons`)
+    }
   }
   for (const element of diagram.elements) {
     if (element.attachedTo === undefined) continue

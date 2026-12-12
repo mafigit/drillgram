@@ -3786,6 +3786,7 @@ export function importDiagram(
       ...(element.shape !== undefined && { shape: element.shape }),
       ...(element.columns !== undefined && { columns: element.columns.map((column) => ({ ...column })) }),
       ...(element.fill !== undefined && !(element.fill === 'yellow' && element.shape === 'stickyNote') && { fill: element.fill }),
+      ...(element.shape !== 'stickyNote' && validIcons(element.icons) && element.icons.length > 0 && { icons: [...element.icons] }),
       ...(tidyUmlElement(element.uml) && { uml: tidyUmlElement(element.uml) }),
       ...(tidySysmlElement(element.sysml) && { sysml: sourced(tidySysmlElement(element.sysml)) }),
     })

@@ -4,7 +4,7 @@ import { INTERCONNECTION_BOXES, readInterconnection } from './importInterconnect
 import { SYSML_BEHAVIOUR_BOXES, SysmlBehaviourReader } from './importBehaviour'
 import { isRequirementRow, REQUIREMENT_BOXES, requirementData, requirementIsBox, requirementLines } from './importRequirements'
 import { SYSML_KEYWORD, sysmlShape, tidySysmlElement, tidySysmlFeature } from '../model'
-import { ELEMENT_KINDS } from '../../diagram/model'
+import { ELEMENT_KINDS, isBoxShape, isFillColour, isLineColour, isLineStyle } from '../../diagram/model'
 import { isViewNotation } from '../../uml/model'
 import type { SysmlDrawing } from './layout'
 import type { SysmlTextDocument, SysmlTextElement } from './document'
@@ -36,7 +36,9 @@ import type { C4Level } from '../../index'
 //   file's top-level boxes stand on by any other name (its title).
 // - The rest of that package says what the export's diagram drew beyond SysML (SysML 3/10): a
 //   box's id and C4 kind, that it is no SysML element (a C4 person written as a part), the frame of
-//   a C4 boundary, a dependency that is a plain line, the diagram's level and notation.
+//   a C4 boundary and the box around it (J96), a dependency that is a plain line, the diagram's level
+//   and notation, the colour, shape and icons of a box and the colour and line of a line, and which
+//   ports are rows of the compartment "ports" (each a port of its owner that a row says all of).
 
 /** The id the source of a read text has, until the import gives it one of the workspace's. */
 export const SYSML_SOURCE_ID = 's1'
@@ -111,8 +113,14 @@ class Reading {
   private readonly paths = new Map<string, number[]>()
   private made = 0
   private readonly behaviour: SysmlBehaviourReader
+  /** What the package at the end of the text says beyond SysML. */
+  private readonly drawing: SysmlDrawing
+  /** The ports it lists as rows of the compartment "ports", by their qualified names. */
+  private readonly portRows: Set<string>
 
   constructor(private readonly document: SysmlTextDocument) {
+    this.drawing = readSysmlDrawing(document)
+    this.portRows = new Set((this.drawing.rows ?? []).filter((row) => row.compartment === 'ports').map((row) => row.element))
     this.behaviour = new SysmlBehaviourReader({
       document,
       idOf: (element) => this.ids.get(element),
@@ -138,7 +146,7 @@ class Reading {
     this.keptCount += this.kept.length
     const diagram: Diagram = { level: 'context', notation: 'sysmlGeneral', elements: this.elements, relationships: this.relationships, sysmlSource: source }
     const places = this.places()
-    const drawing = readSysmlDrawing(this.document)
+    const drawing = this.drawing
     const named = new Map<string, string>()
     for (const [element, id] of this.ids) if (element.qualifiedName !== undefined && !named.has(element.qualifiedName)) named.set(element.qualifiedName, id)
     const ids = drawn(diagram, drawing, named)
@@ -165,6 +173,7 @@ class Reading {
   private isBox(element: SysmlTextElement, owner: SysmlTextElement | undefined): boolean {
     const metaclass = this.metaclassOf(element, owner)
     if (metaclass === undefined || !requirementIsBox(element)) return false
+    if (owner !== undefined && this.isPortRow(element, owner)) return false
     if (element.metaclass !== 'AttributeUsage' || owner === undefined) return true
     return !(this.listsAttributes(owner) && isRow(element))
   }
@@ -172,6 +181,13 @@ class Reading {
   private listsAttributes(owner: SysmlTextElement): boolean {
     const metaclass = BOXES[owner.metaclass]
     return metaclass !== undefined && tidySysmlElement({ metaclass, attributes: [{ name: 'a' }] })?.attributes !== undefined
+  }
+
+  /** A port that the package at the end lists as a row of its owner's compartment "ports", and that a row says all of. */
+  private isPortRow(element: SysmlTextElement, owner: SysmlTextElement): boolean {
+    if (element.metaclass !== 'PortUsage' || element.qualifiedName === undefined || !this.portRows.has(element.qualifiedName) || !isRow(element)) return false
+    const metaclass = BOXES[owner.metaclass]
+    return metaclass !== undefined && tidySysmlElement({ metaclass, ports: [{ name: 'a' }] })?.ports !== undefined
   }
 
   /** The members of an owner (undefined: the top of the file), each a box, a row, a doc, a line or kept text. */
@@ -188,6 +204,7 @@ class Reading {
       else if (this.interconnection(member)) continue
       else if (owner !== undefined && member.metaclass === 'Documentation' && this.isFirstDoc(member, owner)) continue
       else if (owner !== undefined && member.metaclass === 'AttributeUsage' && this.listsAttributes(owner) && isRow(member)) continue
+      else if (owner !== undefined && this.isPortRow(member, owner)) continue
       else if (this.behaviour.consumes(member, owner, this.relationships)) continue
       else keep(member)
     }
@@ -212,6 +229,7 @@ class Reading {
     const typing = element.references.find((reference) => reference.role === 'typing')
     const doc = element.members.find((member) => member.metaclass === 'Documentation')?.annotation?.body
     const rows = element.members.filter((member) => member.metaclass === 'AttributeUsage' && !this.ids.has(member))
+    const ports = element.members.filter((member) => this.isPortRow(member, element))
     const sysml = tidySysmlElement({
       metaclass,
       isAbstract: element.modifiers.isAbstract || undefined,
@@ -222,6 +240,7 @@ class Reading {
       direction: element.modifiers.direction,
       doc,
       attributes: rows.map((row) => this.feature(row)),
+      ports: ports.map((row) => this.feature(row)),
       ...this.behaviour.parts(element, metaclass),
       ...requirementData(element, this.document.text),
       origin: { source: SYSML_SOURCE_ID, path, ...(element.qualifiedName !== undefined && { qualifiedName: element.qualifiedName }) },
@@ -364,6 +383,7 @@ function drawn(diagram: Diagram, drawing: SysmlDrawing, named: Map<string, strin
     }
   }
   const byId = new Map(diagram.elements.map((element) => [element.id, element]))
+  let enclosing: DiagramElement | undefined
   for (const row of rows) {
     const element = byId.get(ids(named.get(row.element)!))
     if (element === undefined || element.id !== row.id) continue
@@ -376,22 +396,40 @@ function drawn(diagram: Diagram, drawing: SysmlDrawing, named: Map<string, strin
       delete element.sysml
       delete element.shape
     }
+    if (row.fill !== undefined && isFillColour(row.fill)) element.fill = row.fill
+    if (row.shape !== undefined && isBoxShape(row.shape)) element.shape = row.shape
+    const icons = row.icons?.split(' ').filter((icon) => /^[a-z0-9][a-z0-9-]*$/.test(icon)) ?? []
+    if (icons.length > 0) element.icons = [...new Set(icons)]
+    const frame = element.kind === 'softwareSystem' || element.kind === 'container' ? element.kind : undefined
+    if (row.role === 'enclosing' && frame !== undefined) enclosing = element
     // The frame of the diagram: its members stand in it, not inside a box.
-    if (row.role === 'boundary' && (element.kind === 'softwareSystem' || element.kind === 'container')) {
+    if (row.role === 'boundary' && frame !== undefined) {
       const members = diagram.elements.filter((other) => other.inside === element.id)
       for (const member of members) delete member.inside
       diagram.elements.splice(diagram.elements.indexOf(element), 1)
-      diagram.boundary = { id: element.id, kind: element.kind, name: element.name, members: members.map((member) => member.id) }
+      diagram.boundary = { id: element.id, kind: frame, name: element.name, members: members.map((member) => member.id) }
     }
+  }
+  // The box around the boundary (J96): around it and its siblings, once the boundary is out of the elements.
+  if (enclosing !== undefined && diagram.boundary !== undefined && diagram.elements.includes(enclosing) && !diagram.boundary.members.includes(enclosing.id)) {
+    const around = enclosing
+    const members = diagram.elements.filter((other) => other.inside === around.id)
+    for (const member of members) delete member.inside
+    diagram.elements.splice(diagram.elements.indexOf(around), 1)
+    diagram.enclosing = { id: around.id, kind: around.kind as 'softwareSystem' | 'container', name: around.name, members: members.map((member) => member.id) }
   }
   const matched = new Set<Relationship>()
   for (const row of drawing.lines ?? []) {
     const [from, to] = [named.get(row.source), named.get(row.target)].map((id) => (id === undefined ? undefined : ids(id)))
-    const line = diagram.relationships.find((one) => !matched.has(one) && one.from === from && one.to === to && one.sysml?.metaclass === 'Dependency' && one.label === row.label)
+    // A plain line, written as a dependency; or a line of SysML drawn its own way.
+    const metaclass = row.metaclass ?? 'Dependency'
+    const line = diagram.relationships.find((one) => !matched.has(one) && one.from === from && one.to === to && one.sysml?.metaclass === metaclass && (metaclass !== 'Dependency' || one.label === row.label))
     if (line === undefined) continue
     matched.add(line)
-    delete line.sysml
+    if (row.metaclass === undefined) delete line.sysml
     if (row.technology !== undefined) line.technology = row.technology
+    if (row.colour !== undefined && isLineColour(row.colour)) line.colour = row.colour
+    if (row.style !== undefined && isLineStyle(row.style)) line.line = row.style
   }
   if (drawing.view !== undefined && (C4_LEVELS as readonly string[]).includes(drawing.view.level)) {
     diagram.level = drawing.view.level as C4Level

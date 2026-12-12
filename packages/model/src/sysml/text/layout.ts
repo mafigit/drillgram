@@ -66,16 +66,42 @@ export interface SysmlBoxData {
   technology?: string
   external?: true
   instances?: string
-  /** `boundary`: the frame of the diagram (C4's boundary), written as a part around its members. */
-  role?: 'boundary'
+  /**
+   * `boundary`: the frame of the diagram (C4's boundary), written as a part around its members;
+   * `enclosing`: the box around that frame (J96), written as a part around it and its siblings.
+   */
+  role?: 'boundary' | 'enclosing'
+  /** The colour its card is filled with (`DiagramElement.fill`). */
+  fill?: string
+  /** Its outline, where it is not the one its metaclass gives (`DiagramElement.shape`). */
+  shape?: string
+  /** The names of its icons, by a space between them (`DiagramElement.icons`). */
+  icons?: string
 }
 
-/** A line the diagram draws that is no SysML relationship, written as a dependency: its ends by qualified names, and what C4 says of it. */
+/**
+ * A line the diagram draws that is no SysML relationship, written as a dependency: its ends by
+ * qualified names, and what C4 says of it. With `metaclass`, a line of SysML that the text writes
+ * itself (a specialization, a dependency) and that is drawn with a colour or a line of its own.
+ */
 export interface SysmlLineData {
   source: string
   target: string
   label?: string
   technology?: string
+  /** The line is SysML's, of this metaclass: the row only says how it is drawn. */
+  metaclass?: string
+  /** `Relationship.colour`. */
+  colour?: string
+  /** `Relationship.line`: dashed or dotted. */
+  style?: string
+}
+
+/** A row of a compartment that the text writes as a member and the import would read as a box: a port of the compartment "ports". */
+export interface SysmlRowData {
+  /** The member's qualified name, as a layout's row names a box. */
+  element: string
+  compartment: 'ports'
 }
 
 /** The diagram's level and notation, where they are not an import's: a context diagram in the SysML general view. */
@@ -90,20 +116,30 @@ export interface SysmlDrawing {
   view?: SysmlViewData
   boxes?: SysmlBoxData[]
   lines?: SysmlLineData[]
+  rows?: SysmlRowData[]
 }
 
-export const SYSML_DRAWING_DEFINITIONS = { view: 'DiagramView', box: 'DiagramBox', line: 'DiagramLine' } as const
+export const SYSML_DRAWING_DEFINITIONS = { view: 'DiagramView', box: 'DiagramBox', line: 'DiagramLine', row: 'DiagramRow' } as const
+type DrawingKind = keyof typeof SYSML_DRAWING_DEFINITIONS
 
 const DOC = 'Where each view draws its elements: qualified name, x, y, width and height. Not part of the model: delete this package to drop the layout.'
 const MORE = 'Its other metadata says what the diagram draws beyond SysML: the kind of a box, a line that is no relationship of SysML.'
 
 const STRING = 'ScalarValues::String'
 const BOOLEAN = 'ScalarValues::Boolean'
-/** The features of each definition of ours beyond the layout, with their types: the first ones are said always. */
-const FEATURES: Record<'view' | 'box' | 'line', [string, string, boolean][]> = {
+/**
+ * The features of each definition of ours beyond the layout, with their types: the first ones are
+ * said always. Those marked `later` came after the first texts were written: a definition lists
+ * them only where a usage says them, so that a text written before them stays as it was.
+ */
+const FEATURES: Record<DrawingKind, [name: string, type: string, always: boolean, later?: true][]> = {
   view: [['level', STRING, true], ['notation', STRING, false]],
-  box: [['element', STRING, true], ['id', STRING, true], ['kind', STRING, true], ['sysml', BOOLEAN, false], ['description', STRING, false], ['technology', STRING, false], ['external', BOOLEAN, false], ['instances', STRING, false], ['role', STRING, false]],
-  line: [['source', STRING, true], ['target', STRING, true], ['label', STRING, false], ['technology', STRING, false]],
+  box: [
+    ['element', STRING, true], ['id', STRING, true], ['kind', STRING, true], ['sysml', BOOLEAN, false], ['description', STRING, false], ['technology', STRING, false], ['external', BOOLEAN, false], ['instances', STRING, false], ['role', STRING, false],
+    ['fill', STRING, false, true], ['shape', STRING, false, true], ['icons', STRING, false, true],
+  ],
+  line: [['source', STRING, true], ['target', STRING, true], ['label', STRING, false], ['technology', STRING, false], ['metaclass', STRING, false, true], ['colour', STRING, false, true], ['style', STRING, false, true]],
+  row: [['element', STRING, true], ['compartment', STRING, true]],
 }
 
 function number(value: number): string {
@@ -119,20 +155,25 @@ export function sysmlLayoutText(views: SysmlViewLayout[], eol = '\n'): string {
 
 /** The package at the end of the text: the layout and what the diagram draws beyond SysML; undefined when there is nothing to say. */
 export function sysmlDrawingText(drawing: SysmlDrawing, eol = '\n'): string | undefined {
-  const empty = drawing.views.length === 0 && drawing.view === undefined && (drawing.boxes ?? []).length === 0 && (drawing.lines ?? []).length === 0
+  const empty = drawing.views.length === 0 && drawing.view === undefined && (drawing.boxes ?? []).length === 0 && (drawing.lines ?? []).length === 0 && (drawing.rows ?? []).length === 0
   return empty ? undefined : drawingText(drawing, eol)
 }
 
 function drawingText(drawing: SysmlDrawing, eol: string): string {
   const boxes = drawing.boxes ?? []
   const lines = drawing.lines ?? []
-  const more = drawing.view !== undefined || boxes.length > 0 || lines.length > 0
+  const rows = drawing.rows ?? []
+  const more = drawing.view !== undefined || boxes.length > 0 || lines.length > 0 || rows.length > 0
   const out = [`package ${SYSML_LAYOUT_PACKAGE} {`, `    doc ${sysmlComment(more ? `${DOC} ${MORE}` : DOC)}`, `    metadata def ${SYSML_LAYOUT_DEFINITION} {`]
   out.push('        attribute viewName : ScalarValues::String;', '        attribute boxes : Base::Anything[0..*] ordered nonunique;', '    }')
-  const used = (['view', 'box', 'line'] as const).filter((kind) => (kind === 'view' ? drawing.view !== undefined : (kind === 'box' ? boxes : lines).length > 0))
+  const usages: Record<DrawingKind, object[]> = { view: drawing.view === undefined ? [] : [drawing.view], box: boxes, line: lines, row: rows }
+  const used = (['view', 'box', 'line', 'row'] as const).filter((kind) => usages[kind].length > 0)
   for (const kind of used) {
     out.push(`    metadata def ${SYSML_DRAWING_DEFINITIONS[kind]} {`)
-    for (const [name, type, always] of FEATURES[kind]) out.push(`        attribute ${name} : ${type}${always ? '' : '[0..1]'};`)
+    for (const [name, type, always, later] of FEATURES[kind]) {
+      if (later && !usages[kind].some((values) => (values as Record<string, unknown>)[name] !== undefined)) continue
+      out.push(`        attribute ${name} : ${type}${always ? '' : '[0..1]'};`)
+    }
     out.push('    }')
   }
   for (const view of drawing.views) {
@@ -148,7 +189,7 @@ function drawingText(drawing: SysmlDrawing, eol: string): string {
     }
     out.push('    }')
   }
-  const usage = (kind: 'view' | 'box' | 'line', values: object) => {
+  const usage = (kind: DrawingKind, values: object) => {
     out.push(`    metadata ${SYSML_DRAWING_DEFINITIONS[kind]} {`)
     for (const [name] of FEATURES[kind]) {
       const value = (values as Record<string, unknown>)[name]
@@ -160,6 +201,7 @@ function drawingText(drawing: SysmlDrawing, eol: string): string {
   if (drawing.view !== undefined) usage('view', drawing.view)
   for (const box of boxes) usage('box', box)
   for (const line of lines) usage('line', line)
+  for (const row of rows) usage('row', row)
   out.push('}')
   return out.join(eol)
 }
@@ -208,6 +250,7 @@ export function readSysmlDrawing(document: SysmlTextDocument): SysmlDrawing {
     const [element, id, kind] = [text(features, 'element'), text(features, 'id'), text(features, 'kind')]
     if (element === undefined || id === undefined || kind === undefined) return []
     const [description, technology, instances, role] = [text(features, 'description'), text(features, 'technology'), text(features, 'instances'), text(features, 'role')]
+    const [fill, shape, icons] = [text(features, 'fill'), text(features, 'shape'), text(features, 'icons')]
     return [
       {
         element,
@@ -218,17 +261,36 @@ export function readSysmlDrawing(document: SysmlTextDocument): SysmlDrawing {
         ...(technology !== undefined && { technology }),
         ...(one(features, 'external') === true && { external: true as const }),
         ...(instances !== undefined && { instances }),
-        ...(role === 'boundary' && { role }),
+        ...((role === 'boundary' || role === 'enclosing') && { role }),
+        ...(fill !== undefined && { fill }),
+        ...(shape !== undefined && { shape }),
+        ...(icons !== undefined && { icons }),
       },
     ]
   })
   if (boxes.length > 0) drawing.boxes = boxes
   const lines = metadataOf(document, SYSML_DRAWING_DEFINITIONS.line).flatMap((features): SysmlLineData[] => {
     const [source, target, label, technology] = [text(features, 'source'), text(features, 'target'), text(features, 'label'), text(features, 'technology')]
+    const [metaclass, colour, style] = [text(features, 'metaclass'), text(features, 'colour'), text(features, 'style')]
     if (source === undefined || target === undefined) return []
-    return [{ source, target, ...(label !== undefined && { label }), ...(technology !== undefined && { technology }) }]
+    return [
+      {
+        source,
+        target,
+        ...(label !== undefined && { label }),
+        ...(technology !== undefined && { technology }),
+        ...(metaclass !== undefined && { metaclass }),
+        ...(colour !== undefined && { colour }),
+        ...(style !== undefined && { style }),
+      },
+    ]
   })
   if (lines.length > 0) drawing.lines = lines
+  const rows = metadataOf(document, SYSML_DRAWING_DEFINITIONS.row).flatMap((features): SysmlRowData[] => {
+    const [element, compartment] = [text(features, 'element'), text(features, 'compartment')]
+    return element === undefined || compartment !== 'ports' ? [] : [{ element, compartment }]
+  })
+  if (rows.length > 0) drawing.rows = rows
   return drawing
 }
 

@@ -48,6 +48,8 @@ export function sysmlDiagramOfView(ws: Workspace, viewId: string): Diagram {
       ...(object.external === true && { external: true }),
       ...(object.instances !== undefined && { instances: object.instances }),
       ...(object.shape !== undefined && { shape: object.shape }),
+      ...(object.fill !== undefined && { fill: object.fill }),
+      ...(object.icons !== undefined && object.icons.length > 0 && { icons: [...object.icons] }),
       ...(inSet(object) && { inside: object.parent }),
       ...(object.sysml !== undefined && { sysml: object.sysml }),
     })
@@ -62,6 +64,8 @@ export function sysmlDiagramOfView(ws: Workspace, viewId: string): Diagram {
       to: connection.to,
       ...(connection.label !== undefined && { label: connection.label }),
       ...(connection.technology !== undefined && { technology: connection.technology }),
+      ...(connection.colour !== undefined && { colour: connection.colour }),
+      ...(connection.line !== undefined && { line: connection.line }),
       ...(connection.sysml !== undefined && { sysml: connection.sysml }),
     }))
   return {

@@ -940,7 +940,7 @@ function constrainLabelled() {
   addingConstraintOn.value = { connection }
 }
 
-function startAdding(kind: ElementKind, at?: Point, technology = '', shape: BoxShape | '' = '', icon?: string, uml?: UmlMetaclass, pseudostate?: PseudostateKind, sysml?: SysmlMetaclass) {
+function startAdding(kind: ElementKind, at?: Point, technology = '', shape: BoxShape | '' = '', icon?: string, uml?: UmlMetaclass, pseudostate?: PseudostateKind, sysml?: SysmlMetaclass, pin?: 'in' | 'out') {
   addingPortOn.value = undefined
   addingConstraintOn.value = undefined
   if (!at) floatAt.value = undefined
@@ -952,7 +952,9 @@ function startAdding(kind: ElementKind, at?: Point, technology = '', shape: BoxS
   droppedAt.value = undefined
   newName.value = ''
   // Code starts as Go's most usual thing unless a language was picked: the form says which.
-  newDetails.value = { description: '', technology: technology || (kind === 'code' ? 'Go struct' : ''), instances: '', external: false, shape, columns: [], uml: emptyUmlForm(uml, pseudostate), sysml: emptySysmlForm(sysml) }
+  // A pin of the library "SysML action" (#103): a parameter of its action, in or out.
+  const sysmlForm = pin === undefined ? emptySysmlForm(sysml) : { ...emptySysmlForm(sysml), direction: pin, isParameter: true }
+  newDetails.value = { description: '', technology: technology || (kind === 'code' ? 'Go struct' : ''), instances: '', external: false, shape, columns: [], uml: emptyUmlForm(uml, pseudostate), sysml: sysmlForm }
 }
 
 /** The card that was just put on the diagram, so the canvas can bring it into view. */
@@ -1490,7 +1492,7 @@ function onQuickMenuPick(key: string, at: Point) {
     pickingExisting.value = true
   } else if (shape) {
     rememberShape(shape)
-    startAdding(shape.kind, corner, shape.technology, shape.shape, shape.icon, shape.uml, shape.pseudostate, shape.sysml)
+    startAdding(shape.kind, corner, shape.technology, shape.shape, shape.icon, shape.uml, shape.pseudostate, shape.sysml, shape.pin)
   }
 }
 
@@ -7095,7 +7097,12 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         />
 
         <template v-else>
-          <ShapePicker :ask="shapesAsked" :kinds="kinds" :notation="drawnIn" @pick="(kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string, uml?: UmlMetaclass, pseudostate?: PseudostateKind, sysml?: SysmlMetaclass) => startAdding(kind, undefined, technology, shape, icon, uml, pseudostate, sysml)" />
+          <ShapePicker
+            :ask="shapesAsked"
+            :kinds="kinds"
+            :notation="drawnIn"
+            @pick="(kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string, uml?: UmlMetaclass, pseudostate?: PseudostateKind, sysml?: SysmlMetaclass, pin?: 'in' | 'out') => startAdding(kind, undefined, technology, shape, icon, uml, pseudostate, sysml, pin)"
+          />
           <!-- Sticky notes (J69): a button of their own, and a way to hide them all. -->
           <Button
             variant="ghost"

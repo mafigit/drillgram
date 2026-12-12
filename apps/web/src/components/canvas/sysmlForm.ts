@@ -35,6 +35,8 @@ export interface SysmlForm {
   frames: string[]
   /** Behaviour (SysML 6/10): an action's parameters, a row each (`in fuel : Fuel`). */
   parameters: string[]
+  /** An item's or attribute's: a parameter of the action it stands in, drawn as a pin on its border (#103). */
+  isParameter: boolean
   isParallel: boolean
   /** A state's entry, do and exit actions, as written after the keyword. */
   entry: string
@@ -121,6 +123,15 @@ export const SYSML_LIBRARY_METACLASSES = [
   ...CASE_LIBRARY,
 ] as const satisfies readonly SysmlMetaclass[]
 
+/**
+ * The pins the library "SysML action" offers after its metaclasses (#103): a parameter of the action
+ * the view is inside, an item usage, in or out, on the side SysML draws it.
+ */
+export const SYSML_ACTION_PINS = [
+  { direction: 'in', label: 'In pin', about: 'A parameter coming into the action this view is inside: a pin on the left of its frame' },
+  { direction: 'out', label: 'Out pin', about: 'A parameter going out of the action this view is inside: a pin on the right of its frame' },
+] as const
+
 /** The library "SysML action" (SysML 6/10): an action flow's actions and control nodes. */
 export const SYSML_ACTION_METACLASSES = [
   'ActionDefinition', 'ActionUsage', 'PerformActionUsage', 'SendActionUsage', 'AcceptActionUsage', 'StartNode', 'DoneNode', 'ForkNode', 'JoinNode', 'DecisionNode', 'MergeNode',
@@ -152,7 +163,7 @@ export const SYSML_RELATIONSHIP_LABEL: Record<SysmlConnectionMetaclass, string> 
 export const SYSML_RELATIONSHIP_KINDS = SYSML_CONNECTION_METACLASSES
 
 export function emptySysmlForm(metaclass: SysmlMetaclass | '' = ''): SysmlForm {
-  return { metaclass, isAbstract: false, shortName: '', type: '', multiplicity: '', direction: '', doc: '', attributes: [], ports: [], subject: '', require: [], assume: [], expression: '', stakeholders: [], concerns: [], frames: [], parameters: [], isParallel: false, entry: '', do: '', exit: '', payload: '', via: '', receiver: '', performs: '', objective: '' }
+  return { metaclass, isAbstract: false, shortName: '', type: '', multiplicity: '', direction: '', doc: '', attributes: [], ports: [], subject: '', require: [], assume: [], expression: '', stakeholders: [], concerns: [], frames: [], parameters: [], isParameter: false, isParallel: false, entry: '', do: '', exit: '', payload: '', via: '', receiver: '', performs: '', objective: '' }
 }
 
 /** The form of what a box is in SysML; an empty one for a box that is nothing in SysML. */
@@ -172,6 +183,7 @@ export function sysmlFormOf(sysml: SysmlElement | undefined): SysmlForm {
     require: (sysml.require ?? []).map(printSysmlConstraint),
     assume: (sysml.assume ?? []).map(printSysmlConstraint),
     expression: sysml.expression ?? '',
+    isParameter: sysml.isParameter === true,
     stakeholders: (sysml.stakeholders ?? []).map(formRow),
     concerns: (sysml.concerns ?? []).map(formRow),
     frames: (sysml.frames ?? []).map(printSysmlFrame),
@@ -219,6 +231,7 @@ export function sysmlOfForm(form: SysmlForm, before?: SysmlElement): SysmlElemen
       concerns: requirementRows(form.concerns, before?.concerns),
       frames: form.frames.map((row) => (before?.frames ?? []).find((frame) => typeof frame !== 'string' && printSysmlFrame(frame) === row.trim()) ?? row),
       parameters: rows(form.parameters, kept(before?.parameters)),
+      isParameter: form.isParameter,
       isParallel: form.isParallel,
       entry: form.entry,
       do: form.do,

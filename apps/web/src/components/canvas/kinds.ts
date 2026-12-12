@@ -9,7 +9,7 @@ import { ACTIVITY_NODE_ABOUT, ACTIVITY_NODE_LABEL } from './activityNodes'
 import { STRUCTURE_ABOUT, STRUCTURE_LABEL } from './structureShapes'
 import type { UmlShapeElement } from './structureShapes'
 import { INTERACTION_NODE_ABOUT, INTERACTION_NODE_LABEL } from './interactionNodes'
-import { SYSML_ABOUT, SYSML_ACTION_METACLASSES, SYSML_LABEL, SYSML_LIBRARY_METACLASSES, SYSML_STATE_METACLASSES } from './sysmlForm'
+import { SYSML_ABOUT, SYSML_ACTION_METACLASSES, SYSML_ACTION_PINS, SYSML_LABEL, SYSML_LIBRARY_METACLASSES, SYSML_STATE_METACLASSES } from './sysmlForm'
 
 export const KIND_LABEL: Record<ElementKind, string> = {
   box: 'Box',
@@ -75,6 +75,8 @@ export interface Shape {
   pseudostate?: PseudostateKind
   /** What the new box is in SysML v2 (SysML 1/10): a part def, a port. Nothing in SysML without. */
   sysml?: SysmlMetaclass
+  /** With `sysml`: a parameter of its action, drawn as a pin, in or out (#103). */
+  pin?: 'in' | 'out'
 }
 
 /** A library of shapes: what "Add shape" offers, on tabs. */
@@ -304,7 +306,10 @@ export const SHAPE_LIBRARIES: ShapeLibrary[] = [
   {
     name: 'SysML action',
     about: 'SysML v2 actions: actions with their parameters as pins, send and accept, and the nodes that steer the flow',
-    shapes: SYSML_ACTION_METACLASSES.map(sysmlShapeOf),
+    shapes: [
+      ...SYSML_ACTION_METACLASSES.map(sysmlShapeOf),
+      ...SYSML_ACTION_PINS.map((pin): Shape => ({ kind: 'box', label: pin.label, about: pin.about, sysml: 'ItemUsage', pin: pin.direction })),
+    ],
   },
   {
     name: 'SysML state',
@@ -423,10 +428,12 @@ export function searchShapes(libraries: readonly ShapeLibrary[], query: string):
  * a technology no language of the library has.
  */
 export function isKindOf(
-  box: { kind: ElementKind; shape?: BoxShape; uml?: { metaclass: UmlMetaclass; kind?: PseudostateKind }; sysml?: { metaclass: SysmlMetaclass }; icons?: string[]; technology?: string },
+  box: { kind: ElementKind; shape?: BoxShape; uml?: { metaclass: UmlMetaclass; kind?: PseudostateKind }; sysml?: { metaclass: SysmlMetaclass; isParameter?: boolean; direction?: string }; icons?: string[]; technology?: string },
   shape: Shape,
 ): boolean {
   if (box.kind !== shape.kind || box.shape !== shape.shape || box.uml?.metaclass !== shape.uml || box.uml?.kind !== shape.pseudostate || box.sysml?.metaclass !== shape.sysml) return false
+  // A pin (#103) is the pin of its direction; another item usage is none.
+  if (shape.pin !== undefined) return box.sysml?.isParameter === true && box.sysml.direction === shape.pin
   if (shape.shape === 'icon') return box.icons?.[0] === shape.icon
   if (box.kind !== 'code') return true
   const technology = box.technology ?? ''
@@ -446,6 +453,7 @@ export function kindLibraries(ws: Workspace, notation: ViewNotation | undefined,
     const from = libraries.find((library) => library.shapes.some((shape) => isKindOf(box, shape)))
     if (from) used.add(from.name)
   }
-  const offered = libraries.filter((library) => used.has(library.name))
+  // A pin is made in "Add shape" or its form, not by a change of kind: a kind carries no parameter (#103).
+  const offered = libraries.filter((library) => used.has(library.name)).map((library) => (library.shapes.some((shape) => shape.pin !== undefined) ? { ...library, shapes: library.shapes.filter((shape) => shape.pin === undefined) } : library))
   return [...offered.filter((library) => !isModellingLibrary(library.name)), ...offered.filter((library) => isModellingLibrary(library.name))]
 }

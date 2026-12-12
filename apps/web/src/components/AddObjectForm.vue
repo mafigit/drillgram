@@ -375,6 +375,11 @@ function add() {
             <option v-for="direction in SYSML_DIRECTIONS" :key="direction" :value="direction">{{ direction }}</option>
           </select>
         </div>
+        <!-- A parameter of the action it stands in, drawn as a pin on its border (#103). -->
+        <label v-if="sysmlHas('isParameter')" class="flex items-center gap-2 text-xs">
+          <input v-model="sysml.isParameter" type="checkbox" aria-label="Parameter: a pin on its action" />
+          Parameter: a pin on its action
+        </label>
         <UmlRowsField v-if="sysmlHas('attributes')" v-model="sysml.attributes" label="attributes" row="Attribute" placeholder="mass : Real" @save="add()" />
         <UmlRowsField v-if="sysmlHas('ports')" v-model="sysml.ports" label="ports" row="Port" placeholder="in fuel : ~FuelPort" @save="add()" />
         <!-- A requirement's subject and constraints, a constraint's expression (SysML 5/10). -->

@@ -24,7 +24,7 @@ const props = defineProps<{
   /** Asked to open from elsewhere (N or /, the empty workspace); `byKey`: from the keyboard. A new object each time. */
   ask?: { byKey: boolean }
 }>()
-const emit = defineEmits<{ pick: [kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string, uml?: UmlMetaclass, pseudostate?: PseudostateKind, sysml?: SysmlMetaclass] }>()
+const emit = defineEmits<{ pick: [kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string, uml?: UmlMetaclass, pseudostate?: PseudostateKind, sysml?: SysmlMetaclass, pin?: 'in' | 'out'] }>()
 
 const open = ref(false)
 /** The library of the view's notation, while no other tab was picked since the picker opened. */
@@ -122,7 +122,7 @@ function pick(shape: FoundShape) {
   open.value = false
   query.value = ''
   rememberShape(shape)
-  emit('pick', shape.kind, shape.technology, shape.shape, shape.icon, shape.uml, shape.pseudostate, shape.sysml)
+  emit('pick', shape.kind, shape.technology, shape.shape, shape.icon, shape.uml, shape.pseudostate, shape.sysml, shape.pin)
 }
 
 /**

@@ -919,11 +919,22 @@ export function addObject(
   const own = Object.keys(view.positions).filter((placed) => holds(ws, view, placed)).length
   const usual = parent !== undefined ? firstFree(view, gridSlot, own, room) : undefined
   const model = { ...ws.model, objects: [...ws.model.objects, object] }
-  const position = wantedPlace(view, at, room) ?? usual ?? firstFree(view, gridSlot, Object.keys(view.positions).length, room)
+  // A SysML parameter's pin (#103) on the frame by its direction, as an imported one: in on the left, out on the right, wherever it was asked for.
+  const pin = parent === undefined ? undefined : pinOnFrame({ ...ws, model }, view, object, room ?? PORT_SIZE)
+  const position = pin ?? wantedPlace(view, at, room) ?? usual ?? firstFree(view, gridSlot, Object.keys(view.positions).length, room)
   return {
     model,
-    views: replaceView(ws, place(view, id, clearOfEnclosing({ ...ws, model }, view, id, position, room), room)),
+    views: replaceView(ws, place(view, id, pin ?? clearOfEnclosing({ ...ws, model }, view, id, position, room), room)),
   }
+}
+
+/** Where a new pin of the box a view is inside stands on its frame: after the pins on the side its direction gives it (`pinSide`); none for another box. */
+function pinOnFrame(ws: Workspace, view: View, object: ModelObject, size: Size): Point | undefined {
+  const side = pinSide(object)
+  if (side !== 'left' && side !== 'right') return undefined
+  const frame = frameOf(ws, view)
+  const onSide = ws.model.objects.filter((other) => other.id !== object.id && other.parent === object.parent && isPort(other) && isPlaced(view, other.id) && portSide(frame, { ...view.positions[other.id]!, ...cardSize(view, other.id) }) === side).length
+  return nextPinPlace(frame, size, side, onSide)
 }
 
 /**

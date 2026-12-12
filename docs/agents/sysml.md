@@ -703,7 +703,13 @@ The action flow view and the state transition view, from files of their own: `sy
   the frame of the view inside it, `in` on the left and `out` on the right as SysML draws pins,
   `inout` where there is room (`pinSide`: `nextPinPlace` for a pin that comes onto a view,
   `portsAround` for the pins of an import). A flow of items between parameters runs to the pins themselves.
-  An agent adds one with `isParameter` on `add_box` on the view inside the action (a J7 step).
+  An agent adds one with `isParameter` on `add_box` on the view inside the action (a J7 step), a
+  person with "In pin" or "Out pin" of the library "SysML action" (#103, `SYSML_ACTION_PINS`, an
+  item usage with its direction and `isParameter`): either stands on the frame by its direction, `in`
+  on the left and `out` on the right, wherever its card was asked for (`pinOnFrame` in `addObject`),
+  one of `inout` or no direction where it was put. The form of an item or attribute usage says
+  "Parameter: a pin on its action" (`SysmlForm.isParameter`), so a pin saved in its form stays one,
+  and a box becomes one there. "Change kind…" offers no pin: a kind carries no parameter.
 - **Parts** (`SYSML_BEHAVIOUR_PARTS`): an action's (and a state's) `parameters`, rows as SysML
   writes a feature (`in fuel : Fuel`), as the form and an agent give them: drawn with a pin each, a
   small square on the card's border at its row, `in` on the left, `out` on the right, `inout` both
@@ -814,9 +820,10 @@ The action flow view and the state transition view, from files of their own: `sy
   after an entry action are lines; all 14 sends and 21 accepts come in their outlines; 1,801 boxes
   of no qualified name stand in an owner that has one (each gets a row); no else
   stands in a state's body. All 310 read in 0.27 s.
-- **Not yet:** "Add shape" offers no pin (an agent's `isParameter`, or the import) and the form's
-  parameters are rows; a pin an agent adds stands on the side nearest to where its card was put. An
-  else in a state's body read back is the transition it was written as, not an else.
+- **Not yet:** a row of an action's parameters is not turned into a pin in the action's form (the
+  pin is a box of its own, made in "Add shape" or by an agent); a pin is added on the view inside its
+  action, not on the action's card on another view. An else in a state's body read back is the
+  transition it was written as, not an else.
 - **A box of no name of its own** (`accept go : Go;`, `perform steer;`, `decide;`, named by its
   keyword in the app) is given one in the text when a new line names it: its keyword's first word
   and a number, `then action accept1 accept go : Go;`, `perform action perform1 ::> steer;`,

@@ -371,7 +371,7 @@ class Reading {
       return target === undefined ? undefined : this.ids.get(target)
     })
     if (read === undefined) return false
-    for (const line of read) this.relationships.push({ from: line!.from, to: line!.to, ...(line!.label !== undefined && { label: line!.label }), sysml: { metaclass: line!.metaclass } })
+    for (const line of read) this.relationships.push({ from: line!.from, to: line!.to, ...(line!.label !== undefined && { label: line!.label }), sysml: { metaclass: line!.metaclass, ...(line!.multiplicity !== undefined && { multiplicity: line!.multiplicity }) } })
     return true
   }
 

@@ -1,5 +1,5 @@
 import { isSysmlToken, isTrivia, sysmlSpan } from './cst'
-import { tidySysmlConstraint, tidySysmlExpression } from '../requirements'
+import { tidyRequirementLineParts, tidySysmlConstraint, tidySysmlExpression } from '../requirements'
 import { tidySysmlFeature } from '../model'
 import type { SysmlNode } from './cst'
 import type { SysmlTextElement, SysmlTextReference } from './document'
@@ -105,13 +105,20 @@ export function isSubjectRow(element: SysmlTextElement, owner: SysmlTextElement)
   return element.name !== undefined && plain(element) && typedOnce(element) && element.members.length === 0 && expressionNodes(element).length === 0
 }
 
-/** Whether a member is a row of a requirement's require or assume constraints, and which. */
+/**
+ * Whether a member is a row of a requirement's require or assume constraints, and which: one that
+ * says a name, a type and an expression (`require constraint { … }`), and one that says more
+ * (#103: `require #goal g;`, `require constraint c5 :>> c;`), kept as written. `require fullMass;`,
+ * which names what it requires, is none: a line where that is a box, else kept text.
+ */
 function constraintRowKind(element: SysmlTextElement): 'require' | 'assume' | undefined {
   if (element.metaclass !== 'ConstraintUsage' || (element.membership !== 'require' && element.membership !== 'assume')) return undefined
-  // `require fullMass;` names a requirement or a constraint: no row, kept as written.
-  if (!/^(require|assume)\s+constraint\b/.test(element.text)) return undefined
-  return plain(element) && typedOnce(element) && bodyHoldsOnlyAnExpression(element) ? element.membership : undefined
+  if (!new RegExp(`^${element.membership}\\b`).test(element.text) || namesWhatItRequires(element)) return undefined
+  return element.membership
 }
+
+/** Whether a row of constraints says no more than a name, a type and an expression: `require constraint fuelled : Fuelled { fuel > 0 }`. */
+const isPlainConstraintRow = (element: SysmlTextElement) => /^(require|assume)\s+constraint\b/.test(element.text) && plain(element) && typedOnce(element) && bodyHoldsOnlyAnExpression(element)
 
 /** A member with no body to speak of: `;` or `{ }`. */
 const bodiless = (element: SysmlTextElement) => element.members.length === 0 && expressionNodes(element).length === 0 && bodyHoldsOnlyAnExpression(element)
@@ -179,8 +186,9 @@ export function isRequirementRow(element: SysmlTextElement, owner: SysmlTextElem
   return isSubjectRow(element, owner) || constraintRowKind(element) !== undefined || otherRowKind(element) !== undefined
 }
 
-/** A constraint of a requirement as its row keeps it. */
+/** A constraint of a requirement as its row keeps it; one that says more with its member as written. */
 function constraintOf(element: SysmlTextElement, text: string): SysmlConstraint | undefined {
+  if (!isPlainConstraintRow(element)) return tidySysmlConstraint({ name: element.name ?? element.effectiveName, written: writtenOf(element, text) })
   return tidySysmlConstraint({ name: element.name, type: element.references[0]?.text, expression: sysmlBodyExpression(element, text)?.text })
 }
 
@@ -213,6 +221,8 @@ export interface RequirementLine {
   to: string
   metaclass: RequirementConnectionMetaclass
   label?: string
+  /** Of a require or an assume (#103): how many, as written, without its brackets. */
+  multiplicity?: string
 }
 
 /** The last name of a reference: `derivation` of `RequirementDerivation::derivation`. */
@@ -239,6 +249,16 @@ const bare = (element: SysmlTextElement, keyword: string) =>
 /** Whether a require says nothing beyond its keyword and what it names: no prefix. */
 const plainRequire = (element: SysmlTextElement) => element.visibility === undefined && element.value === undefined && !element.afterThen && Object.values(element.modifiers).every((modifier) => modifier === undefined || modifier === false)
 
+/**
+ * Whether a require or an assume names what it requires and says no more but how many: `require r1;`,
+ * `require c2 [0..*];`, `assume r1;` (#103). A line where what it names is a box.
+ */
+function namesWhatItRequires(element: SysmlTextElement): boolean {
+  const kind = element.membership
+  if (element.metaclass !== 'ConstraintUsage' || (kind !== 'require' && kind !== 'assume') || !bare(element, kind)) return false
+  return element.references.length === 1 && element.references[0]!.role === 'referenceSubsetting' && plainRequire(element)
+}
+
 /** Whether a member is `verify R;`, and no more. */
 const isVerify = (element: SysmlTextElement) =>
   element.metaclass === 'RequirementUsage' && element.membership === 'verify' && bare(element, 'verify') && element.references.length === 1 && element.references[0]!.role === 'referenceSubsetting'
@@ -251,8 +271,8 @@ const isVerify = (element: SysmlTextElement) =>
 export function requirementLines(element: SysmlTextElement, owner: string | undefined, box: (reference: SysmlTextReference) => string | null | undefined): (RequirementLine | null)[] | undefined {
   const ends = (references: SysmlTextReference[]) => references.map(box)
   const resolved = (ids: (string | null | undefined)[]): ids is (string | null)[] => ids.every((id) => id !== undefined)
-  const line = (from: string | null, to: string | null, metaclass: RequirementConnectionMetaclass, label?: string): RequirementLine | null =>
-    from === null || to === null ? null : { from, to, metaclass, ...(label !== undefined && { label }) }
+  const line = (from: string | null, to: string | null, metaclass: RequirementConnectionMetaclass, label?: string, multiplicity?: string): RequirementLine | null =>
+    from === null || to === null ? null : { from, to, metaclass, ...(label !== undefined && { label }), ...(multiplicity !== undefined && { multiplicity }) }
   const roles = element.references.map((reference) => reference.role)
   switch (element.metaclass) {
     case 'SatisfyRequirementUsage': {
@@ -266,11 +286,12 @@ export function requirementLines(element: SysmlTextElement, owner: string | unde
       return to === undefined ? undefined : [line(owner, to, 'Verify')]
     }
     case 'ConstraintUsage': {
-      // `require r1;` in a requirement (SysML 7/10): a line from it to what it names, where both are boxes.
-      if (owner === undefined || element.membership !== 'require' || !bare(element, 'require') || element.multiplicity !== undefined || element.references.length !== 1) return undefined
-      if (element.references[0]!.role !== 'referenceSubsetting' || !plainRequire(element)) return undefined
+      // `require r1;` in a requirement (SysML 7/10), with how many (`require c2 [0..*];`) and `assume r1;`
+      // (#103): a line from it to what it names, where both are boxes.
+      if (owner === undefined || !namesWhatItRequires(element)) return undefined
+      const metaclass = element.membership === 'assume' ? 'Assume' : 'Require'
       const [to] = ends(element.references)
-      return to === undefined ? undefined : [line(owner, to, 'Require')]
+      return to === undefined ? undefined : [line(owner, to, metaclass, undefined, tidyRequirementLineParts({ metaclass, multiplicity: element.multiplicity?.text }).multiplicity)]
     }
     case 'VerificationCaseUsage': {
       // `verification { objective { verify R; } }` in a box: what the export writes for a verify

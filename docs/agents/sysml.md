@@ -513,8 +513,10 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   `Verify` from what verifies to it (any box for now; the verification case comes with SysML 7/10),
   `Derivation` from a derived requirement to the original one, `Refinement` from what refines to what
   it refines, `Require` from a requirement to the requirement (or constraint) it requires by name
-  (`require r1;`, SysML 7/10's gaps). Each is dashed with an open arrow at its target and its keyword over its label
-  («satisfy», «verify», «derivation», «refinement», «require», `sysmlLineKeyword`). A trace is a `Dependency`:
+  (`require r1;`, SysML 7/10's gaps), `Assume` to the one it assumes by name (`assume r1;`, #103). A
+  require and an assume keep their multiplicity (`require c2 [0..*];`: `multiplicity`, `SysmlRequirementLineParts`,
+  without its brackets; an agent's `sysml.multiplicity`), said after the keyword. Each is dashed with an open arrow at its target and its keyword over its label
+  («satisfy», «verify», «derivation», «refinement», «require», «assume», «require» [0..*], `sysmlLineKeyword`). A trace is a `Dependency`:
   SysML v2 has no trace of its own, it writes one as a dependency.
 - **The import** (`text/importRequirements.ts`): a requirement or a constraint is a box unless it
   is a member by a keyword (`require constraint`, `verify r`, `objective`). A requirement's first
@@ -526,12 +528,18 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   dependency `#refinement` a line from each client to each supplier. The metadata is known by its
   last name, short or long (`derivation`, `DerivationMetadata`). Only where every end is a box; a
   statement with a declaration (`satisfy requirement r : R by x`), a name, a body or `not` stays kept
-  text. `require fullMass;` in a box is a line `Require` from that box to fullMass where it is a box;
-  with a multiplicity (`require c2 [0..*];`), metadata (`require #goal r;`) or a prefix it stays text.
+  text. `require fullMass;` in a box is a line `Require` from that box to fullMass where it is a box,
+  `assume fullMass;` a line `Assume`, each also with a multiplicity (`require c2 [0..*];`, #103); with a
+  prefix it stays text, as does one that names no box. A `require` or an `assume` that says more than a
+  row and names nothing is a row of its compartment, its member kept as written (#103,
+  `SysmlConstraint.written`): `require #goal g;` declares a constraint `g` with the metadata `#goal`
+  in SysML 2.0's grammar (no reference to a requirement g), its row says `#goal g`; `require
+  constraint c5 :>> c;` says `c5 :>> c`. The form keeps such a row while it is as it was.
 - **The export** (`text/exportRequirements.ts`): fresh, a requirement's subject comes first, its
   constraints after its rows, a constraint's expression last in its body; a satisfy, a derivation and
   a refinement stand in the innermost box around both ends (else at the top), a verify in the box
-  that verifies, a require in the requirement that requires (`require power;`). The library's names are written qualified (`#RequirementDerivation::derivation`,
+  that verifies, a require or an assume in the requirement that requires (`require power;`, `assume
+  dry [1];`). The library's names are written qualified (`#RequirementDerivation::derivation`,
   `#ModelingMetadata::refinement`), so a fresh text needs no import. An imported text is edited in
   place: a subject or constraints that changed are written anew where they stood, an expression is
   replaced (`SysmlTextEditor.setResult`), a statement whose lines are all still there stays as
@@ -555,8 +563,8 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   `unmapped` entries, 7 fewer than the 6,011 of `sysml-fixes` before. None of the Release's stakeholders, concerns
   or frames stands in a requirement box or a case's objective that says more than a row: those
   stand in concern defs, concerns and viewpoints.
-- **Not yet:** a `require` with a multiplicity or metadata stays text, and so does an `assume` that
-  names a requirement.
+- **Not yet:** a `require` or an `assume` with a prefix (`private`, `ref`, …), or that names what is no
+  box, stays text; the line's form does not edit a require's multiplicity (an agent and the text do).
 
 ## Cases and sequences (SysML 7/10, J146)
 

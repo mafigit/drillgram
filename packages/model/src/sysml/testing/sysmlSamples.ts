@@ -246,7 +246,9 @@ export const SYSML_INTERCONNECTION = `package VehicleModel {
 /**
  * Requirements and cases of our own (#103): a concern def, a concern, a viewpoint def and a viewpoint
  * (a subject first, which the pilot wants before a stakeholder, a parameter too), each with its
- * stakeholders, concerns and frames as rows; a concern in a requirement, a row of it.
+ * stakeholders, concerns and frames as rows; a concern in a requirement, a row of it; a require with
+ * a multiplicity and an assume that names a requirement (lines), an assume with metadata (a row as
+ * written).
  */
 export const SYSML_REQUIREMENT_GAPS = `package Concerns {
     part def System;
@@ -274,6 +276,13 @@ export const SYSML_REQUIREMENT_GAPS = `package Concerns {
     }
     requirement def Quiet {
         concern noise : Cost;
+    }
+    metadata def Goal;
+    requirement cheap;
+    requirement def Swappable {
+        require modularity [0..*];
+        assume cheap;
+        assume #Goal constraint quiet;
     }
 }
 `
@@ -1078,13 +1087,22 @@ export function editedCases(text: string): string {
 
 /**
  * #103's requirements and cases imported and written by the export after edits: a stakeholder of a
- * concern def and a frame of a viewpoint changed.
+ * concern def and a frame of a viewpoint changed, a require's multiplicity, an assume moved to
+ * another requirement and a row of assumes added.
  */
 export function editedRequirementGaps(text: string): string {
   const diagram = sysmlFormat.parse(text)
   const named = (name: string) => diagram.elements.find((one) => one.name === name)!
   named('Modularity').sysml = { ...named('Modularity').sysml!, stakeholders: [{ name: 'se', type: 'Engineer' }, { name: 'tester', type: 'Engineer' }] }
   named('structure').sysml = { ...named('structure').sysml!, frames: ['modularity', 'cost'] }
+  // The require's multiplicity changed, the assume of cheap now of the viewpoint, a plain assume added beside the one written.
+  const swappable = named('Swappable')
+  for (const line of diagram.relationships) {
+    if (line.from !== swappable.id) continue
+    if (line.sysml?.metaclass === 'Require') line.sysml = { metaclass: 'Require', multiplicity: '1' }
+    if (line.sysml?.metaclass === 'Assume') line.to = named('structure').id
+  }
+  swappable.sysml = { ...swappable.sysml!, assume: [...(swappable.sysml!.assume ?? []), { expression: 'true' }] }
   return sysmlFormat.serialize(diagram)
 }
 

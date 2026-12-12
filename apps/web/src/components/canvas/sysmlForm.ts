@@ -1,5 +1,5 @@
 import { SYSML_BEHAVIOUR_SHAPE, SYSML_CONNECTION_METACLASSES, isSysmlDefinition, isSysmlUsage, parseSysmlConstraint, parseSysmlFeature, printSysmlConstraint, printSysmlFeature, printSysmlFrame, printSysmlRequirementRow, sysmlElementHas, sysmlSign, tidySysmlElement } from '@drillgram/model'
-import type { BoxShape, ElementKind, SysmlConnectionMetaclass, SysmlDirection, SysmlElement, SysmlFeature, SysmlMetaclass, SysmlStakeholderRow, UmlElement } from '@drillgram/model'
+import type { BoxShape, ElementKind, SysmlConnectionMetaclass, SysmlConstraint, SysmlDirection, SysmlElement, SysmlFeature, SysmlMetaclass, SysmlStakeholderRow, UmlElement } from '@drillgram/model'
 import { drawnAsClassifier } from './umlForm'
 import { INTERCONNECTION_ABOUT, INTERCONNECTION_LABEL, INTERCONNECTION_RELATIONSHIP_LABEL, JUNCTION_ABOUT, JUNCTION_LABEL } from './sysmlInterconnection'
 import { REQUIREMENT_ABOUT, REQUIREMENT_LABEL, REQUIREMENT_LIBRARY, REQUIREMENT_RELATIONSHIP_LABEL } from './sysmlRequirements'
@@ -210,8 +210,9 @@ export function sysmlOfForm(form: SysmlForm, before?: SysmlElement): SysmlElemen
       attributes: rows(form.attributes, kept(before?.attributes)),
       ports: rows(form.ports, kept(before?.ports)),
       subject: form.subject.trim() === '' ? undefined : (parseSysmlFeature(form.subject) ?? { name: form.subject }),
-      require: form.require.map((row) => parseSysmlConstraint(row)),
-      assume: form.assume.map((row) => parseSysmlConstraint(row)),
+      // A row that says more (#103) is kept as written while it is as it was.
+      require: constraintRows(form.require, before?.require),
+      assume: constraintRows(form.assume, before?.assume),
       expression: form.expression,
       // A stakeholder or a concern is a name, a type and a multiplicity, as SysML writes them in a
       // requirement; a row as it was keeps what it was, one that says more its member as written.
@@ -230,6 +231,12 @@ export function sysmlOfForm(form: SysmlForm, before?: SysmlElement): SysmlElemen
       objective: form.objective,
     }) ?? null
   )
+}
+
+/** Require or assume constraints as the form's rows say them: a row as it was keeps the constraint it was made from, else what it reads as. */
+function constraintRows(lines: string[], before: readonly SysmlConstraint[] | undefined): (SysmlConstraint | undefined)[] {
+  const was = new Map((before ?? []).map((row) => [printSysmlConstraint(row), row]))
+  return lines.map((line) => was.get(line.trim()) ?? parseSysmlConstraint(line))
 }
 
 /** A stakeholder's or a concern's row: its name, type and multiplicity. */

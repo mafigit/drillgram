@@ -50,6 +50,12 @@ export interface SysmlConstraint {
   type?: string
   /** The Boolean expression, as written, without the braces around it. */
   expression?: string
+  /**
+   * One that says more than a name, a type and an expression (#103: `require #goal g;`, `require
+   * constraint c5 :>> c;`): its member as written, its lines after the first as deep as they are
+   * below the line it starts on. Its row says what follows the keyword.
+   */
+  written?: string
 }
 
 /**
@@ -117,11 +123,44 @@ export const REQUIREMENT_PART_SAID = {
  * names a requirement (`require r1;`, SysML 7/10) from the requirement that requires it to the one it
  * names. A trace is a dependency, as SysML v2 writes it: the general view's `Dependency`.
  */
-export const REQUIREMENT_CONNECTION_METACLASSES = ['Satisfy', 'Verify', 'Derivation', 'Refinement', 'Require'] as const
+export const REQUIREMENT_CONNECTION_METACLASSES = ['Satisfy', 'Verify', 'Derivation', 'Refinement', 'Require', 'Assume'] as const
 export type RequirementConnectionMetaclass = (typeof REQUIREMENT_CONNECTION_METACLASSES)[number]
 
-/** Their parts, for `SYSML_CONNECTION_PARTS`: none. */
-export const REQUIREMENT_CONNECTION_PARTS: Readonly<Record<RequirementConnectionMetaclass, readonly []>> = { Satisfy: [], Verify: [], Derivation: [], Refinement: [], Require: [] }
+/**
+ * What a require or an assume that names what it requires keeps (#103): its multiplicity as written
+ * (`require c2 [0..*];`), without the brackets. An assume (`assume r1;`) is a line as a require is,
+ * «assume».
+ */
+export interface SysmlRequirementLineParts {
+  multiplicity?: string
+}
+
+/** Their parts, for `SYSML_CONNECTION_PARTS`: a require's and an assume's multiplicity. */
+export const REQUIREMENT_CONNECTION_PARTS: Readonly<Record<RequirementConnectionMetaclass, readonly (keyof SysmlRequirementLineParts)[]>> = {
+  Satisfy: [],
+  Verify: [],
+  Derivation: [],
+  Refinement: [],
+  Require: ['multiplicity'],
+  Assume: ['multiplicity'],
+}
+
+const takesMultiplicity = (metaclass: unknown) => metaclass === 'Require' || metaclass === 'Assume'
+
+/** What is wrong with the form of a require's or an assume's multiplicity; nothing when it is well formed or absent. */
+export function requirementLinePartsProblem(sysml: Record<string, unknown>): string | undefined {
+  if (sysml.multiplicity === undefined) return undefined
+  if (!takesMultiplicity(sysml.metaclass)) return 'only a require or an assume has a multiplicity'
+  return said(sysml.multiplicity) ? undefined : 'its multiplicity is empty'
+}
+
+/** A require's or an assume's multiplicity as kept: trimmed, without its brackets; none for another line or an empty one. */
+export function tidyRequirementLineParts(value: Record<string, unknown>): SysmlRequirementLineParts {
+  if (!takesMultiplicity(value.metaclass) || typeof value.multiplicity !== 'string') return {}
+  const trimmed = value.multiplicity.replace(/\s+/g, ' ').trim()
+  const bare = /^\[(.*)\]$/.exec(trimmed)?.[1]?.trim() ?? trimmed
+  return bare === '' ? {} : { multiplicity: bare }
+}
 
 /** The keyword each says on its line, as the graphical notation writes `«satisfy»`. */
 const LINE_KEYWORD: Readonly<Record<string, string>> = {
@@ -130,14 +169,19 @@ const LINE_KEYWORD: Readonly<Record<string, string>> = {
   Derivation: '«derivation»',
   Refinement: '«refinement»',
   Require: '«require»',
+  Assume: '«assume»',
   // SysML 8/10: «allocate», «allocation def» (allocation.ts).
   ...ALLOCATION_LINE_KEYWORD,
   ...CASE_LINE_KEYWORD,
 }
 
 /** The keyword a SysML line says over its label: `«satisfy»`; none for the general view's lines. */
-export function sysmlLineKeyword(sysml: SysmlConnection | { metaclass: string } | undefined): string | undefined {
-  return sysml === undefined ? undefined : LINE_KEYWORD[sysml.metaclass]
+export function sysmlLineKeyword(sysml: SysmlConnection | { metaclass: string; multiplicity?: string } | undefined): string | undefined {
+  if (sysml === undefined) return undefined
+  const keyword = LINE_KEYWORD[sysml.metaclass]
+  // A require's or an assume's multiplicity after it (#103): «require» [0..*].
+  const multiplicity = takesMultiplicity(sysml.metaclass) && 'multiplicity' in sysml ? sysml.multiplicity : undefined
+  return keyword === undefined || multiplicity === undefined ? keyword : `${keyword} [${multiplicity}]`
 }
 
 // --- the form of the parts: what `sysmlElementProblem` checks
@@ -150,10 +194,11 @@ const expressed = (value: unknown) => value === undefined || (typeof value === '
 function constraintProblem(row: unknown, kind: 'require' | 'assume'): string | undefined {
   const one = `a ${kind} constraint`
   if (!isObject(row)) return `${one} is no constraint`
-  if (row.name === undefined && row.type === undefined && row.expression === undefined) return `${one} says nothing`
+  if (row.name === undefined && row.type === undefined && row.expression === undefined && row.written === undefined) return `${one} says nothing`
   if (!optional(row.name)) return `${one} has an empty name`
   if (!optional(row.type)) return `${one} has an empty type`
   if (!expressed(row.expression)) return `${one} has an empty expression`
+  if (row.written !== undefined && !expressed(row.written)) return `${one} is written as nothing`
   return undefined
 }
 
@@ -230,6 +275,8 @@ export function tidySysmlConstraint(value: unknown): SysmlConstraint | undefined
   if (name !== undefined) tidy.name = name
   if (type !== undefined) tidy.type = type
   if (expression !== undefined) tidy.expression = expression
+  const said = written(value.written)
+  if (said !== undefined) tidy.written = said
   return Object.keys(tidy).length === 0 ? undefined : tidy
 }
 
@@ -267,8 +314,9 @@ export function tidySysmlConstraints(value: unknown): SysmlConstraint[] | undefi
 
 // --- a constraint as a row of the card and the form
 
-/** A constraint of a requirement as its row says it: `fuelled : Fuelled { fuel > 0 }`, `{ mass <= 2000 }`. */
+/** A constraint of a requirement as its row says it: `fuelled : Fuelled { fuel > 0 }`, `{ mass <= 2000 }`; one that says more as it is written (`#goal g`). */
 export function printSysmlConstraint(constraint: SysmlConstraint): string {
+  if (constraint.written !== undefined) return printWritten(constraint.written)
   const head = [constraint.name, constraint.type !== undefined ? `: ${constraint.type}` : undefined].filter((piece) => piece !== undefined).join(' ')
   const body = constraint.expression !== undefined ? `{ ${constraint.expression} }` : ''
   return [head, body].filter((piece) => piece !== '').join(' ')
@@ -296,7 +344,7 @@ export function parseSysmlConstraint(row: string): SysmlConstraint | undefined {
  */
 function printWritten(text: string): string {
   const body = text.search(/[{;]/)
-  const head = (body < 0 ? text : text.slice(0, body)).replace(/^\s*(?:stakeholder|concern|frame)\b\s*/, '').replace(/\s+/g, ' ').trim()
+  const head = (body < 0 ? text : text.slice(0, body)).replace(/^\s*(?:stakeholder|concern|frame|(?:require|assume)(?:\s+constraint\b)?)\b\s*/, '').replace(/\s+/g, ' ').trim()
   return body >= 0 && text[body] === '{' ? `${head} { … }` : head
 }
 

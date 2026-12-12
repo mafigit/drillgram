@@ -11,9 +11,9 @@ import { INTERCONNECTION_CONNECTION_PARTS, INTERCONNECTION_CONNECTIONS, INTERCON
 import type { SysmlInterconnectionParts } from './interconnection'
 import { SYSML_BEHAVIOUR_CONNECTIONS, SYSML_BEHAVIOUR_DEFINITIONS, SYSML_BEHAVIOUR_KEYWORD, SYSML_BEHAVIOUR_LINE_PARTS, SYSML_BEHAVIOUR_PARTS, SYSML_BEHAVIOUR_PART_SAID, SYSML_BEHAVIOUR_TEXT_PARTS, SYSML_BEHAVIOUR_SHAPE, SYSML_BEHAVIOUR_USAGES, SYSML_CONTROL_NODES, SYSML_PIN_PARTS, sysmlBehaviourLineProblem, tidySysmlBehaviourLine } from './behaviour'
 import type { SysmlBehaviourLineParts, SysmlBehaviourParts } from './behaviour'
-import { REQUIREMENT_CONNECTION_METACLASSES, REQUIREMENT_CONNECTION_PARTS, REQUIREMENT_DEFINITIONS, REQUIREMENT_KEYWORD, REQUIREMENT_PARTS, REQUIREMENT_PART_SAID, REQUIREMENT_USAGES, requirementPartsProblem, tidySysmlConstraints, tidySysmlExpression, tidySysmlFrames, tidySysmlRequirementRow } from './requirements'
+import { REQUIREMENT_CONNECTION_METACLASSES, REQUIREMENT_CONNECTION_PARTS, REQUIREMENT_DEFINITIONS, REQUIREMENT_KEYWORD, REQUIREMENT_PARTS, REQUIREMENT_PART_SAID, REQUIREMENT_USAGES, requirementLinePartsProblem, requirementPartsProblem, tidyRequirementLineParts, tidySysmlConstraints, tidySysmlExpression, tidySysmlFrames, tidySysmlRequirementRow } from './requirements'
 import type { SysmlStakeholderRow } from './requirements'
-import type { SysmlRequirementParts } from './requirements'
+import type { SysmlRequirementLineParts, SysmlRequirementParts } from './requirements'
 import { ALLOCATION_CONNECTION_PARTS, ALLOCATION_LINES, allocationPartsProblem, isAllocationLine, tidyAllocationParts } from './allocation'
 import type { SysmlAllocationParts } from './allocation'
 import { CASE_CONNECTION_METACLASSES, CASE_CONNECTION_PARTS, CASE_DEFINITIONS, CASE_KEYWORD, CASE_PARTS, CASE_PART_SAID, CASE_USAGES, casePartsProblem, tidySysmlObjective } from './cases'
@@ -234,7 +234,7 @@ export function isSysmlConnectionMetaclass(value: unknown): value is SysmlConnec
  * its type, the subsetting to the subsetted, the redefining to the redefined, the client to the
  * supplier, and from the owner to what it owns.
  */
-export interface SysmlConnection extends SysmlInterconnectionParts, SysmlBehaviourLineParts, SysmlAllocationParts {
+export interface SysmlConnection extends SysmlInterconnectionParts, SysmlBehaviourLineParts, SysmlAllocationParts, SysmlRequirementLineParts {
   metaclass: SysmlConnectionMetaclass
 }
 
@@ -410,7 +410,7 @@ export function sysmlConnectionProblem(sysml: unknown): string | undefined {
   if (!isObject(sysml)) return 'its SysML data is no object'
   if (!isSysmlConnectionMetaclass(sysml.metaclass)) return `it has an unknown SysML metaclass: ${String(sysml.metaclass)}`
   // SysML 8/10: an allocation keeps a type and chains as an interconnection line does; its own check (allocation.ts) says what it may have.
-  return interconnectionPartsProblem(withoutAllocationParts(sysml)) ?? sysmlBehaviourLineProblem(sysml) ?? allocationPartsProblem(sysml)
+  return interconnectionPartsProblem(withoutAllocationParts(sysml)) ?? sysmlBehaviourLineProblem(sysml) ?? allocationPartsProblem(sysml) ?? requirementLinePartsProblem(sysml)
 }
 
 // Tidying: what a form or an agent gives, made into what the model keeps. Texts are trimmed, an
@@ -543,7 +543,7 @@ export function keptSysmlSource(next: SysmlElement | undefined, before: SysmlEle
 /** The `sysml` data of a connection as the model keeps it; `undefined` for what has no metaclass of ours. */
 export function tidySysmlConnection(value: unknown): SysmlConnection | undefined {
   if (!isObject(value) || !isSysmlConnectionMetaclass(value.metaclass)) return undefined
-  return { metaclass: value.metaclass, ...tidyInterconnectionParts(value.metaclass, value), ...tidySysmlBehaviourLine(value), ...tidyAllocationParts(value) }
+  return { metaclass: value.metaclass, ...tidyInterconnectionParts(value.metaclass, value), ...tidySysmlBehaviourLine(value), ...tidyAllocationParts(value), ...tidyRequirementLineParts(value) }
 }
 
 /** Whether two pieces of SysML data say the same. Both are tidy (or absent). */

@@ -224,13 +224,14 @@ const sysmlRelationship = z.object({
   // SysML 8/10: an allocation def's ends.
   sourceEnd: umlText.optional().describe('Of an AllocationDefinition: the name of its first end, logical.'),
   targetEnd: umlText.optional().describe('Of an AllocationDefinition: the name of its second end, physical.'),
+  multiplicity: multiplicity.optional().describe('Of a Require or an Assume: how many of what it names, e.g. 0..*; written require c2 [0..*] and said on the line.'),
 })
   .describe('What the relationship is in SysML v2, independent of uml. Specialization (:>) points from the specific definition to the '
     + 'general one, FeatureTyping (:) from a usage to its definition, Subsetting (:>) and Redefinition (:>>) from the usage that subsets '
     + 'or redefines to the other, Dependency from the client to the supplier (dashed), FeatureMembership from an owner to a part it owns '
     + 'where the owner is not drawn around it (a filled diamond at the owner). Of requirements: Satisfy from what satisfies to the '
     + 'requirement (satisfy R by x), Verify from what verifies to the requirement, Derivation from a derived requirement to the original '
-    + 'one, Refinement from what refines to what it refines, Require from a requirement to one it requires (require r1); each dashed with '
+    + 'one, Refinement from what refines to what it refines, Require from a requirement to one it requires (require r1), Assume to one it assumes (assume r1), each with a multiplicity; each dashed with '
     + 'an open arrow and its keyword («satisfy»). A trace is a '
     + 'Dependency. Succession (first a then b) points from an action or node to the next, with its guard; Transition from a state to '
     + 'the next, with its trigger, guard and effect: its line says them, trigger [guard] / effect. '

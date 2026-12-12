@@ -38,6 +38,7 @@ export const REQUIREMENT_RELATIONSHIP_LABEL: Readonly<Record<RequirementConnecti
   Derivation: 'Derivation',
   Refinement: 'Refinement',
   Require: 'Require',
+  Assume: 'Assume',
 }
 
 /** What the key says each is, with the keyword on its line. */
@@ -47,4 +48,5 @@ export const REQUIREMENT_RELATIONSHIP_WORDS: Readonly<Record<RequirementConnecti
   Derivation: 'Derivation «derivation»: from the derived requirement to the original',
   Refinement: 'Refinement «refinement»: to what it refines',
   Require: 'Require «require»: to the requirement it requires',
+  Assume: 'Assume «assume»: to the requirement it assumes',
 }

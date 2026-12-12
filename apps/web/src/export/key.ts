@@ -499,6 +499,7 @@ export function sysmlKeyParts(look: SysmlKeyLook): { d: string; fill: 'none' | '
     case 'Derivation':
     case 'Refinement':
     case 'Require':
+    case 'Assume':
     case 'Include':
     case 'AllocationUsage':
     case 'AllocationDefinition':

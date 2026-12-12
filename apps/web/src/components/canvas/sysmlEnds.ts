@@ -42,6 +42,8 @@ export function sysmlEndMark(sysml: SysmlConnection, side: 'source' | 'target'):
     case 'Refinement':
     // SysML 7/10: a require that names a requirement, «require» on the line.
     case 'Require':
+    // #103: an assume that names a requirement, «assume» on the line.
+    case 'Assume':
     // A succession and a transition (SysML 6/10): an open arrow at what comes next, the line solid.
     case 'Succession':
     case 'Transition':
@@ -63,7 +65,7 @@ export function sysmlDashed(sysml: SysmlConnection | undefined): boolean {
 }
 
 /** The relationships drawn dashed: a dependency, those of requirements (SysML 5/10), a succession flow, an include, and allocations (SysML 8/10). */
-const DASHED = new Set(['Dependency', 'Satisfy', 'Verify', 'Derivation', 'Refinement', 'Require', 'SuccessionFlowUsage', 'Include', 'AllocationUsage', 'AllocationDefinition'])
+const DASHED = new Set(['Dependency', 'Satisfy', 'Verify', 'Derivation', 'Refinement', 'Require', 'Assume', 'SuccessionFlowUsage', 'Include', 'AllocationUsage', 'AllocationDefinition'])
 
 const r = (n: number) => Math.round(n * 10) / 10
 const at = (p: Point, d: Point, along: number, across: number): Point => ({ x: p.x - d.x * along - d.y * across, y: p.y - d.y * along + d.x * across })

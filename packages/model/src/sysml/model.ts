@@ -7,7 +7,7 @@
 // repository is copied (docs/agents/sysml.md).
 
 import type { BoxShape } from '../diagram/model'
-import { INTERCONNECTION_CONNECTION_PARTS, INTERCONNECTION_CONNECTIONS, INTERCONNECTION_DEFINITIONS, INTERCONNECTION_ELEMENT_PARTS, INTERCONNECTION_JUNCTIONS, INTERCONNECTION_KEYWORD, JUNCTION_KEYWORD, JUNCTION_PARTS, interconnectionPartsProblem, junctionFlowsProblem, tidyInterconnectionParts, tidyJunctionFlows } from './interconnection'
+import { INTERCONNECTION_CONNECTION_PARTS, INTERCONNECTION_CONNECTIONS, INTERCONNECTION_DEFINITIONS, INTERCONNECTION_ELEMENT_PARTS, INTERCONNECTION_JUNCTIONS, INTERCONNECTION_KEYWORD, JUNCTION_END, JUNCTION_KEYWORD, JUNCTION_PARTS, interconnectionPartsProblem, junctionFlowsProblem, tidyInterconnectionParts, tidyJunctionFlows } from './interconnection'
 import type { SysmlInterconnectionParts, SysmlJunctionParts } from './interconnection'
 import { SYSML_BEHAVIOUR_CONNECTIONS, SYSML_BEHAVIOUR_DEFINITIONS, SYSML_BEHAVIOUR_KEYWORD, SYSML_BEHAVIOUR_LINE_PARTS, SYSML_BEHAVIOUR_PARTS, SYSML_BEHAVIOUR_PART_SAID, SYSML_BEHAVIOUR_TEXT_PARTS, SYSML_BEHAVIOUR_SHAPE, SYSML_BEHAVIOUR_USAGES, SYSML_CONTROL_NODES, SYSML_PIN_PARTS, sysmlBehaviourLineProblem, tidySysmlBehaviourLine } from './behaviour'
 import type { SysmlBehaviourLineParts, SysmlBehaviourParts } from './behaviour'
@@ -418,8 +418,16 @@ export function sysmlConnectionProblem(sysml: unknown): string | undefined {
   if (!isObject(sysml)) return 'its SysML data is no object'
   if (!isSysmlConnectionMetaclass(sysml.metaclass)) return `it has an unknown SysML metaclass: ${String(sysml.metaclass)}`
   // SysML 8/10: an allocation keeps a type and chains as an interconnection line does; its own check (allocation.ts) says what it may have.
-  return interconnectionPartsProblem(withoutAllocationParts(sysml)) ?? sysmlBehaviourLineProblem(sysml) ?? allocationPartsProblem(sysml) ?? requirementLinePartsProblem(sysml)
+  // A multiplicity belongs to a connection end (interconnection.ts) and to a require and an assume
+  // (requirements.ts): said here once, so neither check refuses the other's lines.
+  if (sysml.multiplicity !== undefined && !LINES_WITH_MULTIPLICITY.includes(String(sysml.metaclass))) return 'only a connection end, a require or an assume has a multiplicity'
+  const requirementLine = sysml.metaclass === 'Require' || sysml.metaclass === 'Assume'
+  const ofOthers = requirementLine ? Object.fromEntries(Object.entries(sysml).filter(([part]) => part !== 'multiplicity')) : sysml
+  return interconnectionPartsProblem(withoutAllocationParts(ofOthers)) ?? sysmlBehaviourLineProblem(sysml) ?? allocationPartsProblem(sysml) ?? requirementLinePartsProblem(sysml)
 }
+
+/** The lines that keep a multiplicity of their own. */
+const LINES_WITH_MULTIPLICITY: readonly string[] = [JUNCTION_END, 'Require', 'Assume']
 
 // Tidying: what a form or an agent gives, made into what the model keeps. Texts are trimmed, an
 // empty one is nothing, a flag is `true` or absent, an empty list is absent, a feature without a

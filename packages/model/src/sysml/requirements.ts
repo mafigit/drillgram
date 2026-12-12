@@ -149,8 +149,8 @@ const takesMultiplicity = (metaclass: unknown) => metaclass === 'Require' || met
 
 /** What is wrong with the form of a require's or an assume's multiplicity; nothing when it is well formed or absent. */
 export function requirementLinePartsProblem(sysml: Record<string, unknown>): string | undefined {
-  if (sysml.multiplicity === undefined) return undefined
-  if (!takesMultiplicity(sysml.metaclass)) return 'only a require or an assume has a multiplicity'
+  // Which lines may have one at all is said in model.ts (a connection end has one too).
+  if (sysml.multiplicity === undefined || !takesMultiplicity(sysml.metaclass)) return undefined
   return said(sysml.multiplicity) ? undefined : 'its multiplicity is empty'
 }
 

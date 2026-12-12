@@ -3,7 +3,8 @@ import { computed, ref } from 'vue'
 import { CombineIcon, ContainerIcon, ExternalLinkIcon, FileCodeIcon, LibraryBigIcon, FileTextIcon, FileUpIcon, LoaderCircleIcon, StickyNoteIcon } from '@lucide/vue'
 import type { MenuEntry } from '../lib/menuEntry'
 import { composeFormat, d2Format, mermaidFormat, miroPastedDiagram, miroPdfPagesDiagram, readMiroBoard, xmiFormat } from '@drillgram/model'
-import { parseDiagramText } from '../lib/pastedKind'
+import { isSysmlText, parseDiagramText } from '../lib/pastedKind'
+import { showError } from '../composables/useErrors'
 import { loadXmiReader } from '../lib/lazyModel'
 import type { Diagram } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
@@ -22,12 +23,19 @@ const props = defineProps<{
   bring: (diagram: Diagram) => Promise<void>
   /** Read XMI and put it on the open one (J114); answers with what was read and left out, in words. */
   bringXmi?: (text: string) => Promise<string>
+  /** Read SysML v2 text and put it on the open one (J140), off the main thread; throws with its line and column where it does not read. */
+  bringSysml?: (text: string) => Promise<unknown>
   disabled?: boolean
   /** "Gather from workspaces" (J99) is offered: on the Overview, with workspaces to read. */
   gather?: boolean
 }>()
 /** The catalogue of examples (J90), or the dialog that gathers a landscape (J99), was asked for: the editor opens it. */
 const emit = defineEmits<{ examples: []; gather: [] }>()
+
+/** SysML v2 (J140): read by the import alone; its writer (SysML 3/10) is still to come. */
+const SYSML_FORMAT = { id: 'sysml', name: 'SysML v2' }
+/** The languages chosen on purpose, last in the menu: UML's XMI, SysML v2 (J117). */
+const MODELLING = new Set<string>([xmiFormat.id, SYSML_FORMAT.id])
 
 const FORMATS: { format: { id: string; name: string }; hint: string; accept: string; icon: typeof FileCodeIcon; example: string }[] = [
   {
@@ -60,6 +68,14 @@ const FORMATS: { format: { id: string; name: string }; hint: string; accept: str
     icon: FileCodeIcon,
     example: '<?xml version="1.0"?>\n<xmi:XMI xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmlns:uml="http://www.omg.org/spec/UML/20161101">\n  <uml:Model xmi:id="m" name="Shop">…</uml:Model>\n</xmi:XMI>',
   },
+  // J140: SysML v2 text, based on OMG SysML 2.0; packages become folders, with what is in them inside.
+  {
+    format: SYSML_FORMAT,
+    hint: 'Packages, parts, ports and attributes',
+    accept: '.sysml,.txt',
+    icon: FileCodeIcon,
+    example: 'package Vehicles {\n    part def Vehicle {\n        attribute mass : Real;\n        part engine : Engine;\n    }\n    part def Engine;\n}',
+  },
 ]
 
 const chosen = ref<(typeof FORMATS)[number]>()
@@ -72,14 +88,14 @@ const report = ref<string>()
 /** A workspace file (J64) is opened by the workspace menu, where there is one. */
 const workspaceMenu = useWorkspaceMenu()
 const entry = (item: (typeof FORMATS)[number]): MenuEntry => ({ key: item.format.id, icon: item.icon, label: item.format.name, hint: item.hint, dialog: true, select: () => start(item) })
-/** "Import" in the File menu; XMI last: C4 and free drawing come first, UML is chosen on purpose (J117). */
+/** "Import" in the File menu; XMI and SysML v2 last: C4 and free drawing come first, UML and SysML are chosen on purpose (J117). */
 const entries = computed<MenuEntry[]>(() => [
-  ...FORMATS.filter((item) => item.format !== xmiFormat).map(entry),
+  ...FORMATS.filter((item) => !MODELLING.has(item.format.id)).map(entry),
   { key: 'miro', icon: StickyNoteIcon, label: 'Miro', hint: 'Copied items, or a board', dialog: true, select: () => startMiro() },
   { key: 'examples', icon: LibraryBigIcon, label: 'Examples', hint: 'C4, AWS, Google Cloud', dialog: true, select: () => emit('examples') },
   ...(props.gather ? [{ key: 'gather', icon: CombineIcon, label: 'Gather from workspaces', hint: 'Their Overviews, here', dialog: true, select: () => emit('gather') }] : []),
   ...(workspaceMenu.present.value ? [{ key: 'workspace', icon: FileUpIcon, label: 'Workspace file', hint: 'Opens as a workspace of its own', dialog: true, select: workspaceMenu.askImport }] : []),
-  ...FORMATS.filter((item) => item.format === xmiFormat).map(entry),
+  ...FORMATS.filter((item) => MODELLING.has(item.format.id) && (item.format.id !== SYSML_FORMAT.id || props.bringSysml)).map(entry),
 ])
 defineExpose({ entries })
 
@@ -174,6 +190,21 @@ async function bring() {
   const item = chosen.value
   if (!item || working.value) return
   problem.value = undefined
+  // SysML v2 (J140), chosen or pasted where another format was: read off the main thread. Where it
+  // does not read, the dialog closes (its backdrop would hide the card) and a card says the line and
+  // the column; nothing comes in.
+  if (props.bringSysml && (item.format.id === SYSML_FORMAT.id || (item.format.id !== xmiFormat.id && isSysmlText(text.value)))) {
+    working.value = true
+    try {
+      await props.bringSysml(text.value)
+    } catch (error) {
+      showError(`${error instanceof Error ? error.message : String(error)} Nothing was imported: mend the file and import it again.`)
+    } finally {
+      working.value = false
+      chosen.value = undefined
+    }
+    return
+  }
   if (item.format.id === xmiFormat.id && props.bringXmi) {
     working.value = true
     try {

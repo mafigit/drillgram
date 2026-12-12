@@ -306,6 +306,9 @@ import { clearOfCards, noteTarget, tether, tetherToLine } from './canvas/notes'
 import type { CanvasActions, ConnectionEdge, ObjectNode } from './canvas/types'
 import { arrangeInBackground, useLayoutEngine } from '../composables/useLayoutEngine'
 import { readXmiInBackground } from '../lib/xmiImport'
+import { readSysmlInBackground } from '../lib/sysmlImport'
+import { sysmlPlaces } from '../lib/sysmlPlaces'
+import type { SysmlArrange } from '../lib/sysmlPlaces'
 import type { Scene, SceneConnector } from '../export/svg'
 import { timingBoxes } from '../export/timingSvg'
 import { keyList } from '../export/key'
@@ -1077,6 +1080,7 @@ function agentEditorOf(): AgentEditor {
     },
     importDiagram: asAgent(bringDiagram),
     importXmi: asAgent(bringXmi),
+    importSysml: asAgent(bringSysml),
     exportScene,
     file: viewerFile,
     drawnView,
@@ -3465,7 +3469,13 @@ async function arrange(signal?: AbortSignal, boxIds?: string[], shortPaths = sho
 // Import: a diagram written as text comes onto the open one as one change. The layout engine lays
 // it out on its own first (in the background, as "Arrange"), and the block goes right of the cards
 // that are there, on the first free place.
-async function bringDiagram(diagram: Diagram, signal?: AbortSignal, given: Readonly<Record<string, Point & Partial<Size>>> = {}) {
+async function bringDiagram(
+  diagram: Diagram,
+  signal?: AbortSignal,
+  given: Readonly<Record<string, Point & Partial<Size>>> = {},
+  /** Where the elements inside others go, each on the view inside the one it stands in (SysML's import, J140). */
+  inside: Readonly<Record<string, Point & Partial<Size>>> = {},
+) {
   // A sequence diagram (J107) goes into the one that is open: its participants are boxes, its messages its own.
   if (diagram.interaction) return bringInteraction(diagram, signal)
   const asked = { workspace: workspace.value, view: viewId.value }
@@ -3542,7 +3552,7 @@ async function bringDiagram(diagram: Diagram, signal?: AbortSignal, given: Reado
   const before = new Set(Object.keys(view.value.positions))
   const was = store.workspace.value
   signal?.throwIfAborted()
-  const event: WorkspaceEvent = { type: 'diagramImported', view: viewId.value, diagram, places }
+  const event: WorkspaceEvent = { type: 'diagramImported', view: viewId.value, diagram, places, ...(Object.keys(inside).length > 0 && { inside: { ...inside } }) }
   const saved = signal ? store.dispatchSaved(event) : dispatch(event)
   if (store.workspace.value === was) {
     throw new Error(
@@ -3614,6 +3624,43 @@ async function bringXmi(text: string, signal?: AbortSignal): Promise<string> {
   signal?.throwIfAborted()
   await bringDiagram(read.diagram, signal, read.places)
   return xmiReportText(read.report)
+}
+
+/**
+ * Import SysML v2 text (J140): read off the main thread, every package a folder with what is in it
+ * on the view inside it; each view's boxes where the text's layout annotation places them, the rest
+ * arranged by the layout engine beside them (`sysmlPlaces`). One change. Throws with the line and
+ * the column where the text does not read, and nothing comes in. Answers with the boxes it made.
+ */
+async function bringSysml(text: string, signal?: AbortSignal): Promise<{ boxes: ModelObject[]; kept: number }> {
+  const read = await readSysmlInBackground(text)
+  signal?.throwIfAborted()
+  const { diagram } = read
+  // The room each card's text needs, measured in the page: a few cards at a time, so that a large
+  // file never holds the page up (docs/agents/design.md).
+  const rooms = new Map<string, Size>()
+  for (const [at, element] of diagram.elements.entries()) {
+    if (at > 0 && at % 20 === 0) await new Promise((resolve) => setTimeout(resolve))
+    rooms.set(element.id, cardRoom({ name: element.name, kind: element.kind, ...(element.shape !== undefined && { shape: element.shape }), ...(element.sysml !== undefined && { sysml: element.sysml }), icons: 0 }))
+  }
+  signal?.throwIfAborted()
+  const sizeOf = (element: Diagram['elements'][number]) => rooms.get(element.id) ?? CARD
+  const arrange: SysmlArrange = async (cards, lines) => {
+    try {
+      return (await arrangeInBackground({ cards, connections: lines })).cards
+    } catch (error) {
+      // A grid then: the file still comes in.
+      console.warn('The layout engine could not lay out the imported SysML:', error)
+      return cards.map((card, i) => ({ ...card, x: (i % 4) * (CARD.width + 100), y: Math.floor(i / 4) * (CARD.height + 60) }))
+    }
+  }
+  const places = await sysmlPlaces(diagram, read.places, sizeOf, arrange)
+  signal?.throwIfAborted()
+  const top = new Set(diagram.elements.filter((element) => element.inside === undefined).map((element) => element.id))
+  const pick = (onTop: boolean) => Object.fromEntries(Object.entries(places).filter(([id]) => top.has(id) === onTop))
+  const before = workspace.value.model.objects.length
+  await bringDiagram(diagram, signal, pick(true), pick(false))
+  return { boxes: workspace.value.model.objects.slice(before), kept: read.kept }
 }
 
 /**
@@ -5722,6 +5769,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           ref="importMenu"
           :bring="bringDiagram"
           :bring-xmi="bringXmi"
+          :bring-sysml="bringSysml"
           :gather="viewId === ROOT_VIEW_ID && !guest"
           @examples="showCatalogue = true"
           @gather="gatherDialog?.start()"

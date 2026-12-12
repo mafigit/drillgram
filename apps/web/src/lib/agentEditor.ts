@@ -67,7 +67,7 @@ import {
 // OCL's parser and evaluator (J72: not before a workspace opens): the agent's tools are loaded
 // when an agent connects, and with them OCL, in place for `check_diagram` too.
 import { checkConstraints, parseOcl } from '@drillgram/model/ocl'
-import type { Decision, Diagram, DiagramFile, Interaction, DiagramLayout, GatheredSource, ElementKind, ObjectDetails, Point, SysmlElement, UmlAttribute, StateChange, TimeConstraint, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
+import type { Decision, Diagram, DiagramFile, Interaction, DiagramLayout, GatheredSource, ElementKind, ModelObject, ObjectDetails, Point, SysmlElement, UmlAttribute, StateChange, TimeConstraint, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
 
 /** The hints of a profile (UML 15/15), which apply_stereotype returns for the box. */
 const PROFILE_HINTS: readonly string[] = ['uml.stereotype-metaclass', 'uml.tagged-value', 'uml.profile-applied']
@@ -101,6 +101,8 @@ export interface AgentEditor {
   importDiagram: (diagram: Diagram, signal: AbortSignal) => Promise<void>
   /** Import XMI (J114): read, brought onto the visible diagram, and what was read and left out in words. */
   importXmi: (text: string, signal: AbortSignal) => Promise<string>
+  /** Import SysML v2 text (J140): read off the main thread, brought onto the visible diagram; the boxes made, and how many members were kept as text. Throws with the line and column where it does not read. */
+  importSysml: (text: string, signal: AbortSignal) => Promise<{ boxes: ModelObject[]; kept: number }>
   exportScene: () => Scene
   /** The workspace with its name, as the viewer's file holds it (J80): what the Markdown export writes (J135). */
   file: () => DiagramFile
@@ -1014,6 +1016,14 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       }
       await editor.importDiagram(parseDiagramText(tool.args.format, tool.args.text), signal)
       return { view_id: shown() }
+    }
+    case 'import_sysml': {
+      const { boxes, kept } = await editor.importSysml(tool.args.text, signal)
+      return {
+        view_id: editor.view().id,
+        boxes: boxes.map((box) => ({ id: box.id, name: box.name, metaclass: box.sysml?.metaclass, ...(box.parent !== undefined && { parent: box.parent }) })),
+        kept,
+      }
     }
     case 'export_diagram': {
       const { format } = tool.args

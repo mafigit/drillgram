@@ -22,8 +22,10 @@ import {
   setConnectionSysml,
   setConnectionUml,
   setViewNotation,
+  sysmlElementProblem,
   validateWorkspace,
 } from '../../index'
+import { readSysmlDiagram } from '../text/index'
 import type { SysmlElement, Workspace, WorkspaceEvent } from '../../index'
 
 const VEHICLE: SysmlElement = { metaclass: 'PartDefinition', attributes: [{ name: 'mass', type: 'Real' }] }
@@ -187,5 +189,65 @@ describe('the SysML layer on the box model', () => {
         expect(parseWorkspace(serializeWorkspace(ws))).toEqual(ws)
       }),
     )
+  })
+})
+
+describe('SysML v2 text imported into the workspace (SysML 2/10)', () => {
+  const TEXT = `package Vehicles {
+    part def Vehicle {
+        part engine : Engine;
+        action drive;
+    }
+    part def Engine;
+}
+action def Drive;
+`
+  const imported = (ws: Workspace, text = TEXT, inside: Record<string, { x: number; y: number; width?: number; height?: number }> = {}) =>
+    applyEvent(ws, { type: 'diagramImported', view: ROOT_VIEW_ID, diagram: readSysmlDiagram(text).diagram, inside })
+
+  it('keeps the text it was read from on the workspace, with what is kept at its top, and each box names it', () => {
+    const ws = imported(emptyWorkspace())
+    expect(() => validateWorkspace(ws)).not.toThrow()
+    expect(ws.sysmlSources).toEqual([{ id: 's1', text: TEXT, view: ROOT_VIEW_ID, unmapped: ['action def Drive;'] }])
+    const vehicle = ws.model.objects.find((o) => o.name === 'Vehicle')!
+    expect(vehicle.sysml).toMatchObject({ origin: { source: 's1', path: [0, 0], qualifiedName: 'Vehicles::Vehicle' }, unmapped: ['action drive;'] })
+    // A second file is a second text, and its boxes name that one.
+    const twice = imported(ws, 'part def Wheel;\n')
+    expect(twice.sysmlSources!.map((source) => source.id)).toEqual(['s1', 's2'])
+    expect(twice.model.objects.find((o) => o.name === 'Wheel')!.sysml?.origin).toEqual({ source: 's2', path: [0], qualifiedName: 'Wheel' })
+  })
+
+  it('keeps the texts over any other change, a save and a load, and an undo takes them back', () => {
+    const ws = imported(emptyWorkspace())
+    const after = applyEvent(ws, { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'person', name: 'Driver' })
+    expect(after.sysmlSources).toEqual(ws.sysmlSources)
+    expect(parseWorkspace(serializeWorkspace(after))).toEqual(after)
+  })
+
+  it('keeps where a box was read from and what it keeps when its SysML data is edited without them', () => {
+    const ws = imported(emptyWorkspace())
+    const vehicle = ws.model.objects.find((o) => o.name === 'Vehicle')!
+    const edited = editObject(ws, vehicle.id, 'Vehicle', { sysml: { metaclass: 'PartDefinition', isAbstract: true } })
+    expect(edited.model.objects.find((o) => o.id === vehicle.id)!.sysml).toEqual({ ...vehicle.sysml, isAbstract: true })
+    expect(editObject(ws, vehicle.id, 'Vehicle', { sysml: null }).model.objects.find((o) => o.id === vehicle.id)).not.toHaveProperty('sysml')
+  })
+
+  it('puts a box inside another where the places say, on the view inside its owner', () => {
+    const { diagram } = readSysmlDiagram(TEXT)
+    const engine = diagram.elements.find((element) => element.name === 'engine')!
+    const ws = imported(emptyWorkspace(), TEXT, { [engine.id]: { x: 300, y: 260, width: 240, height: 130 } })
+    const id = ws.model.objects.find((o) => o.name === 'engine')!.id
+    const inside = ws.views.find((view) => view.scope === ws.model.objects.find((o) => o.name === 'Vehicle')!.id)!
+    expect(inside.positions[id]).toEqual({ x: 300, y: 260 })
+    expect(inside.sizes?.[id]).toEqual({ width: 240, height: 130 })
+  })
+
+  it('checks the form of the texts and of what a box keeps of its source', () => {
+    const ws = imported(emptyWorkspace())
+    expect(() => validateWorkspace({ ...ws, sysmlSources: [{ id: '', text: 'x', view: ROOT_VIEW_ID }] })).toThrow(/SysML/)
+    expect(() => validateWorkspace({ ...ws, sysmlSources: 'text' as never })).toThrow(/SysML/)
+    expect(sysmlElementProblem({ metaclass: 'PartDefinition', origin: { source: 's1', path: [-1] } })).toMatch(/origin/)
+    expect(sysmlElementProblem({ metaclass: 'PartDefinition', unmapped: [''] })).toMatch(/kept text/)
+    expect(sysmlElementProblem({ metaclass: 'PartDefinition', origin: { source: 's1', path: [0, 2], qualifiedName: 'A::B' }, unmapped: ['action a;'] })).toBeUndefined()
   })
 })

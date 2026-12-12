@@ -19,8 +19,8 @@ import { controlNodeSize } from '../uml/activity'
 import { isArtifact } from '../uml/deployment'
 import { profilesShown } from '../uml/profile'
 import { PORT_SIZE, isPort, nextPortPlace, portPlace, portSide, portSize, portsAround } from '../uml/component'
-import { SYSML_METACLASSES, sameSysml, sysmlConnectionProblem, sysmlElementProblem, sysmlShape, tidySysmlConnection, tidySysmlElement } from '../sysml/model'
-import type { SysmlConnection, SysmlElement, SysmlMetaclass } from '../sysml/model'
+import { SYSML_METACLASSES, keptSysmlSource, sameSysml, sysmlConnectionProblem, sysmlElementProblem, sysmlShape, sysmlSourceProblem, tidySysmlConnection, tidySysmlElement } from '../sysml/model'
+import type { SysmlConnection, SysmlElement, SysmlMetaclass, SysmlSource } from '../sysml/model'
 import type { BorderSide } from '../uml/component'
 import { validateTags } from './tags'
 import type { TagGroup } from './tags'
@@ -249,6 +249,12 @@ export interface Workspace {
    * while there is none.
    */
   interactions?: Record<string, Interaction>
+  /**
+   * The SysML v2 texts imported (SysML 2/10), each as it was read, byte for byte, with what stands
+   * at its top and is no box: what the export (SysML 3/10) writes back. The boxes made of one name
+   * it (`SysmlElement.origin`). Absent while none was imported.
+   */
+  sysmlSources?: SysmlSource[]
 }
 
 /**
@@ -1251,7 +1257,8 @@ export function editObject(ws: Workspace, objectId: string, name: string, detail
   // Said, what it is in UML now (`null`: nothing); not said, as it was.
   const uml = details.uml === undefined ? object.uml : tidyUmlElement(details.uml)
   // So in SysML v2: said, what it is now (`null`: nothing); not said, as it was.
-  const sysml = details.sysml === undefined ? object.sysml : tidySysmlElement(details.sysml)
+  // What it keeps of the text it was imported from stays, unless said (SysML 2/10).
+  const sysml = details.sysml === undefined ? object.sysml : keptSysmlSource(tidySysmlElement(details.sysml), object.sysml)
   const changed: ModelObject = {
     ...rest,
     name: trimmed,
@@ -3696,12 +3703,16 @@ function importDeployment(ws: Workspace, view: View, diagram: Diagram, places: R
  * The open diagram gets the objects it can show, each at its place in `places` (by the file's id)
  * when that is free, and the connections between them. A place that says a size (XMI's, #43) gives
  * the card that size, unless the card has one of its own (a port, a note, a pseudostate: `ownSize`).
+ * What stands inside a box of the file goes on the view inside it, at its place in `insidePlaces`
+ * when that is free (SysML's import, SysML 2/10), else where there is room.
  */
 export function importDiagram(
   ws: Workspace,
   viewId: string,
   diagram: Diagram,
   places: Readonly<Record<string, Point & Partial<Size>>> = {},
+  /** Where the elements inside others go, by the file's ids, each on the view inside the box it stands in (SysML 2/10). */
+  insidePlaces: Readonly<Record<string, Point & Partial<Size>>> = {},
 ): Workspace {
   const view = findView(ws, viewId)
   if (!view) return ws
@@ -3740,6 +3751,12 @@ export function importDiagram(
   const outside = boundary && !ownFrame ? scope?.parent : scope?.id
   // Every element its id first: one may stand inside one that comes after it.
   for (const element of diagram.elements) ids.set(element.id, fresh(element.name.trim() || element.id))
+  // The SysML v2 text it was read from (SysML 2/10), kept under an id of its own that its boxes name.
+  const sysmlSource = diagram.sysmlSource && { ...diagram.sysmlSource, id: freeSysmlSourceId(ws), view: view.id }
+  const sourced = (sysml: SysmlElement | undefined): SysmlElement | undefined =>
+    sysml?.origin !== undefined && sysmlSource !== undefined && sysml.origin.source === diagram.sysmlSource!.id
+      ? { ...sysml, origin: { ...sysml.origin, source: sysmlSource.id } }
+      : sysml
   for (const element of diagram.elements) {
     // A port stuck on a box of the file is a part of that box (J109), and stands on it.
     const stuck = isPort(element) && element.attachedTo !== undefined ? ids.get(element.attachedTo) : undefined
@@ -3757,7 +3774,7 @@ export function importDiagram(
       ...(element.columns !== undefined && { columns: element.columns.map((column) => ({ ...column })) }),
       ...(element.fill !== undefined && !(element.fill === 'yellow' && element.shape === 'stickyNote') && { fill: element.fill }),
       ...(tidyUmlElement(element.uml) && { uml: tidyUmlElement(element.uml) }),
-      ...(tidySysmlElement(element.sysml) && { sysml: tidySysmlElement(element.sysml) }),
+      ...(tidySysmlElement(element.sysml) && { sysml: sourced(tidySysmlElement(element.sysml)) }),
     })
   }
   let next = ws.model.connections.length + 1
@@ -3885,7 +3902,8 @@ export function importDiagram(
   for (const holder of holders) {
     result = ensureViewInside(result, holder)
     const inside = findViewInside(result, holder)
-    if (inside) result = { ...result, views: replaceView(result, show(inside, () => undefined, holder)) }
+    // At the places given for what stands in it (SysML 2/10: its layout annotation, or arranged), else where there is room.
+    if (inside) result = { ...result, views: replaceView(result, show(inside, (id) => insidePlaces[byNew.get(id) ?? ''], holder)) }
     // The regions of a composite state (J105): a frame each on the view inside it.
     const regions = new Map<string, string[]>()
     for (const element of diagram.elements) {
@@ -3894,7 +3912,15 @@ export function importDiagram(
     }
     for (const [name, members] of regions) if (inside) result = groupCards(result, inside.id, members, name)
   }
-  return result
+  return sysmlSource === undefined ? result : { ...result, sysmlSources: [...(ws.sysmlSources ?? []), sysmlSource] }
+}
+
+/** An id for one more SysML v2 text of the workspace: `s1`, `s2`, the first one free. */
+function freeSysmlSourceId(ws: Workspace): string {
+  const taken = new Set((ws.sysmlSources ?? []).map((source) => source.id))
+  let n = 1
+  while (taken.has(`s${n}`)) n++
+  return `s${n}`
 }
 
 /**
@@ -4052,7 +4078,21 @@ function upgrade(ws: Workspace): Workspace {
     ...(ws.decisions !== undefined && { decisions: ws.decisions }),
     ...(ws.lastDecision !== undefined && { lastDecision: ws.lastDecision }),
     ...(ws.interactions !== undefined && { interactions: ws.interactions }),
+    ...(ws.sysmlSources !== undefined && { sysmlSources: ws.sysmlSources }),
   })
+}
+
+/** The SysML v2 texts the workspace keeps (SysML 2/10): their form, ids one of a kind. */
+function validateSysmlSources(ws: Workspace): void {
+  if (ws.sysmlSources === undefined) return
+  if (!Array.isArray(ws.sysmlSources)) throw new DiagramFormatError('The SysML texts are no list')
+  const ids = new Set<string>()
+  for (const source of ws.sysmlSources) {
+    const problem = sysmlSourceProblem(source)
+    if (problem) throw new DiagramFormatError(`${problem[0]!.toUpperCase()}${problem.slice(1)}`)
+    if (ids.has(source.id)) throw new DiagramFormatError(`Two SysML texts have the id ${source.id}`)
+    ids.add(source.id)
+  }
 }
 
 export function validateWorkspace(ws: Workspace): void {
@@ -4070,6 +4110,7 @@ export function validateWorkspace(ws: Workspace): void {
   }
   validateTags(ws)
   validateDecisions(ws)
+  validateSysmlSources(ws)
   const objects = new Map<string, ModelObject>()
   for (const object of ws.model.objects) {
     if (typeof object.id !== 'string' || !ELEMENT_ID.test(object.id)) {

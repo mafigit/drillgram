@@ -219,7 +219,14 @@ export type WorkspaceEvent =
    * A diagram written as text (Mermaid, D2) was brought onto a diagram; `places` are where its
    * elements are wanted there, by their ids in the file, and how large where the file says (XMI, #43).
    */
-  | { type: 'diagramImported'; view: string; diagram: Diagram; places?: Record<string, Point & Partial<Size>> }
+  | {
+      type: 'diagramImported'
+      view: string
+      diagram: Diagram
+      places?: Record<string, Point & Partial<Size>>
+      /** Where the elements inside others go, each on the view inside the box it stands in (SysML 2/10); where there is room without. */
+      inside?: Record<string, Point & Partial<Size>>
+    }
   /** A rule set of hints (J87) was switched on or off for the workspace, by its id ("c4"). */
   | { type: 'hintsSwitched'; ruleSet: string; on: boolean }
   /** A hint was ignored where it is, by its `hintKey`. */
@@ -361,7 +368,7 @@ export function applyEvent(ws: Workspace, event: WorkspaceEvent): Workspace {
   // frame of an opened box that grew over a card outside it has it moved out first, but where
   // the change brings views as they were saved.
   if (after === ws) return ws
-  const kept = keptInteractionsAfter(ws, keptLeftOff(keptTags(ws, keptDecisions(ws, keptKey(ws, keptHintSettings(ws, after))))))
+  const kept = keptInteractionsAfter(ws, keptLeftOff(keptSysmlSources(ws, keptTags(ws, keptDecisions(ws, keptKey(ws, keptHintSettings(ws, after)))))))
   return keptPorts(LOADS.has(event.type) ? kept : keptClearOfFrames(ws, kept))
 }
 
@@ -380,6 +387,12 @@ function meanKeyEntry(ws: Workspace, entry: string, meaning: string | undefined)
 }
 
 /** A change made by the model's functions keeps the key's meanings (J92), unless it brings its own (a workspace brought along). */
+/** The SysML v2 texts imported (SysML 2/10) go along with every change that does not set them. */
+function keptSysmlSources(before: Workspace, after: Workspace): Workspace {
+  if (Object.hasOwn(after, 'sysmlSources') || before.sysmlSources === undefined) return after
+  return { ...after, sysmlSources: before.sysmlSources }
+}
+
 function keptKey(before: Workspace, after: Workspace): Workspace {
   if (Object.hasOwn(after, 'key') || before.key === undefined) return after
   return { ...after, key: before.key }
@@ -485,7 +498,7 @@ function applied(ws: Workspace, event: WorkspaceEvent): Workspace {
       // the view (#42), a timing diagram likewise; its participants the boxes of their names. The
       // interactions a diagram names (an overview's nodes) come as sequence diagrams of their own.
       if (event.diagram?.interaction) return onView(ws, event.view, (w) => importInteractionAnywhere(w, event.view, event.diagram))
-      return onView(ws, event.view, (w) => importNamedInteractions(w, importDiagram(w, event.view, event.diagram, event.places), event.view, event.diagram))
+      return onView(ws, event.view, (w) => importNamedInteractions(w, importDiagram(w, event.view, event.diagram, event.places, event.inside), event.view, event.diagram))
     case 'cardsLeftOff':
       return onView(ws, event.view, (w) => leaveOff(w, event.view, event.objects))
     case 'cardShownAgain':

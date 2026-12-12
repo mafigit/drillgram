@@ -348,6 +348,16 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   `data-container`), what is deeper lies over it and comes later in the picture; lines run to the
   parts in it, no longer lifted to it. Nothing of the text changes: only places and sizes, which
   the layout's package keeps.
+- **Arrange with parts inside their owners' cards** (#103, `lib/arrangeNested.ts`, called by the
+  editor's `arrange`): each container's parts are laid out among themselves first, the deepest
+  first, then the container is one card among the others at its level, as large as its parts and
+  their ports need (`NESTED_PAD`, `NESTED_HEAD`, never smaller than a card), and its parts go where
+  it goes; a line to a part is one to the card that stands for it at that level. At the top the
+  engine is given a container `NESTED_GAP` less the engine's own gap (20) larger on each side, so
+  `keptNestedParts` pushes nothing below it: arranged again, nothing moves. The layout engine is
+  asked once per level and is not changed (cards of any size, as a frame's block). A container is
+  laid out so only where it and all it holds on the view are arranged; a selection of some of its
+  parts is laid out flat, as before.
 - **On the canvas and in the picture** (`canvas/sysmlInterconnection.ts`, `sysmlEnds.ts`,
   `export/svg.ts`): a flow has a filled arrow at the end its item flows to, a succession flow is
   dashed too; a connection, an interface and a binding have no mark. A line says, as SysML's notation
@@ -358,8 +368,9 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
 - **The import** (`sysml/text/importInterconnection.ts`): the three definitions are boxes; each of
   the five statements is a line when it says no more than a line keeps (a name, one type, a flow's
   item, two ends that are chains alone) and its ends' first steps are boxes. Kept as text: one with
-  members, an end with a name or a multiplicity of its own (`[1] a ::> x`), more than two ends, a
-  modifier, a multiplicity, a value, a short name, a `message`, an end outside the file.
+  members, an end with a name or a multiplicity of its own (`[1] a ::> x`) of a connection of two
+  ends, more than two ends (but a junction's, below), a modifier, a multiplicity, a value, a short
+  name, a `message`, an end outside the file.
 - **The export** (`sysml/text/exportInterconnection.ts`): a drawn line is a statement in its
   context, the box nearest above both of its ends (in neither), or the top of the text; each end a
   chain from there, `.` after a usage and `::` after a definition or a package
@@ -401,6 +412,27 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   connection: a diamond, a line to each of its ends" and "Connection end"; the picture draws the
   diamond and its title. MCP: `add_box` with `sysml.metaclass` `ConnectionUsage`, then an
   `add_relationship` `EndFeatureMembership` to each end (J7).
+- **Named ends, a multiplicity and a body** (#103): `connection circuit[1] connect ([1] supply ::>
+  tank.fuelOut, demand ::> engine.fuelIn, cooler.coolant) { flow of Fuel from supply.self to
+  demand.self; }`. An end's name is the label of its line, its multiplicity the line's
+  `multiplicity` (`[1] supply` on the line, the line's form "End multiplicity"); the connection's
+  multiplicity the junction's (`circuit[1]` below the diamond, written after the name as the Release
+  writes it). The flows in its body are the junction's `flows` (`SysmlJunctionFlow`: a carried
+  flow's parts with `from` and `to`, the names of its ends): read where each names two ends by
+  their names (`supply.self`, `demand`, also after the connection's name, `bus.feeder.self`); a flow
+  that names an end of no name, a message, or a body with anything else, keeps the statement as
+  text (an end of no name cannot be named from inside the body, the pilot refuses the parts around
+  it there; a named end is a reference, no occurrence, and the pilot refuses a message between two:
+  "Must reference an occurrence", tried 2026-12-12). Each is drawn on the lines to its two ends (`junctionEndFlows`), a small
+  arrow toward the diamond on its source's line and away from it on its target's, and said after
+  the junction's title (`circuit[1]; flow of Fuel`). The export writes an unedited one byte for
+  byte; else only what changed: the header anew in its place where its ends, name or type changed
+  (`replaceHeader`, its body kept), the multiplicity in place as any usage's, the flows as a
+  binary line's (`editCarried`); with no flows left, or none before, the statement anew in its
+  place. A flow between ends the junction no longer has, by those names, is not written (an end
+  renamed or taken off takes its flows along). MCP: `flows` (name, type, item, from, to) and
+  `multiplicity` on the junction's `add_box` and `edit_box`, `multiplicity` and the label on its
+  `EndFeatureMembership` (J7).
 - **Flows and messages on a connection.** The flows and messages in the body of a connection or an
   interface (`connection feed connect a.x to b.y { flow of Fuel from a.x to b.y; message of Ping
   from b.y to a.x; }`) are the line's `flows` (`SysmlLineFlow`: `kind` flow or message, `name`,
@@ -434,9 +466,17 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   target to source;`; `connectionEnds`): a flow never names what is gone. The pilot reads a flow
   named after its interface (`pipe.source.fuel`) only where the interface stands in a package; in a
   part def, "Must be an accessible feature" (tried 2026-12-12). MCP: `flows` on the `sysml` of `add_relationship` and
-  `edit_relationship` (kind, name, type, item, isReversed; J7). The line's form leaves them as they
-  are.
-- **The hint** `sysml.connection-end` (`sysml/interconnectionHints.ts`), below.
+  `edit_relationship` (kind, name, type, item, isReversed; J7). The line's form edits them too
+  (`sysmlLineForm.ts`, under "Style": a row each of its kind, name, type, item and the way it runs,
+  "Add flow", "Remove flow n"): a row not edited keeps its flow as read, its text too; an edited one
+  loses its text and is written from its parts. The export writes back only what changed
+  (`editCarried`): a member that still says a flow, by its text or by its parts (an agent gives them
+  back without their texts), stays byte for byte; an edited flow takes the place of one that went
+  between the same two kept ones, a new one goes before the next one kept, or at the end; the
+  header is written anew only where the line changed; a line that carries none any more is its
+  statement without a body, in its place.
+- **The hints** `sysml.connection-end` and `sysml.flow-item` (`sysml/interconnectionHints.ts`), below:
+  a flow's kept item and type are checked against the model, never refused.
 - **Flows in actions** (SysML 6/10's behaviour): a flow between actions is read as a line too, from
   the box of each end's chain; a chain that names a parameter (`a.out`, a pin, #98's gaps) runs to
   the pin, so `flow of Fuel from a.out to b.in` becomes a line between the pins `out` and `in`,
@@ -463,10 +503,9 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   and written back byte for byte. The pilot read our 51 samples, those of
   the junctions, of a connection that carries a flow and a message (by `source` and `target`), and
   of a box added by hand to a filtered view among them.
-- **Not yet:** an n-ary connection with a named end (`connect (a ::> x, …)`), a multiplicity or a
-  body stays text, and a junction carries no flows; the line's form does not edit the flows a line
-  carries (agents and the text do); a flow's kept item and type are not checked; "Arrange" lays an interconnection view
-  out flat, and the owners' cards then grow around their parts where it put them.
+- **Not yet:** an n-ary connection whose body has anything but flows between named ends (a
+  message, a doc) stays text; the flows a junction carries are not checked by `sysml.flow-item`;
+  "Arrange" on a selection of some of a container's parts lays them out flat.
 
 ## Requirements (SysML 5/10, J144)
 
@@ -991,6 +1030,7 @@ agent's `check_diagram`, as UML's do; "SysML rules" switches them off for the wo
 | `sysml.specialization-cycle` | an element specializes itself through specializations, subsettings and redefinitions, with the shortest way round | warning | each element in the cycle |
 | `sysml.connection-chain` | an end of a connection, interface, binding or flow written as a chain (`car.engine.fuelIn`) whose step after the box the line is drawn to names a box that moved out of what the step before is (its type, a supertype, or the type of a feature on the way, three deep), and SysML v2 text cuts it to the steps before (or starts it anew at a box in a package); a step the workspace cannot follow (a library type, a name no box has, as a rename leaves it) is not judged; SysML 3/10 | warning | the line |
 | `sysml.connection-end` | an end of a connection, interface, binding or flow is no feature of its context: it is a definition or a package, or stands in one below the context (the box nearest above both ends); SysML 4/10 | warning | the line, once for each such end |
+| `sysml.flow-item` | what a flow carries (`of Fuel`, `of fuel : Fuel`) or the flow def it is typed by names nothing in the workspace (the standard library's is not checked); the type is no flow def; or the item fits none of the items the port at an end declares (its port def's or a supertype's items with types; the item's type one of them, or a specialization of one, or one they specialize), where the port's type is a port def of the workspace that declares any and the end's chain stops at the port; on a flow line and on each flow or message a connection carries (a message for its names only); SysML 4/10 | warning | the line, once for each such name or end |
 | `sysml.requirement-end` | a satisfy or a verify ends at no requirement, a derivation starts or ends at none (SysML 5/10, below "Requirements") | warning | the line |
 | `sysml.include-end` | an include starts or ends at no use case (SysML 7/10, "Cases and sequences") | warning | the line |
 | `sysml.actor-owner` | an actor stands in no case or requirement (SysML 7/10) | warning | the box |

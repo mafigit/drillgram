@@ -65,7 +65,67 @@ part def P {
 }
 `
 
+/**
+ * Connections of three ends with names, multiplicities and bodies: a connection whose ends are named,
+ * the first with a multiplicity, carrying two flows between them; an interface whose flow names its
+ * ends after its own name; one whose flow names an end of no name, one with a doc, one with a message.
+ */
+const NAMED = `part def P {
+    part a {
+        port x;
+    }
+    part b {
+        port y;
+    }
+    part c {
+        port z;
+    }
+    connection hub[2] : Hub connect ([1] s ::> a.x, d ::> b.y, c.z) {
+        flow of Fuel from s.self to d.self;
+        flow of Gas from d.self to s.self;
+    }
+    interface bus connect (l ::> a, r ::> b, c) {
+        flow of Heat from bus.r.heat to bus.l.heat;
+    }
+    connect (s ::> a, b, c) {
+        flow of Fuel from s.self to c.self;
+    }
+    connect (s ::> a, d ::> b, c) {
+        doc /* Kept. */
+    }
+    connect (s ::> a, d ::> b, c) {
+        message of Ping from d to s;
+    }
+}
+`
+
 describe('the interconnection view read from SysML v2 text', () => {
+  it('reads a connection of more than two ends with named ends, multiplicities and the flows it carries between them as its junction', () => {
+    const { diagram, kept } = readSysmlDiagram(NAMED)
+    expect(() => validateDiagram(diagram)).not.toThrow()
+    expect(kept).toBe(3)
+    expect(element(diagram, 'P::hub').sysml).toMatchObject({
+      metaclass: 'ConnectionUsage', type: 'Hub', multiplicity: '2',
+      flows: [
+        { kind: 'flow', item: 'Fuel', from: 's', to: 'd', text: 'flow of Fuel from s.self to d.self;' },
+        { kind: 'flow', item: 'Gas', from: 'd', to: 's', text: 'flow of Gas from d.self to s.self;' },
+      ],
+    })
+    expect(element(diagram, 'P::bus').sysml).toMatchObject({ metaclass: 'InterfaceUsage', flows: [{ kind: 'flow', item: 'Heat', from: 'r', to: 'l', text: 'flow of Heat from bus.r.heat to bus.l.heat;' }] })
+    expect(linesOf(diagram)).toEqual([
+      { line: 'EndFeatureMembership P::hub -> P::a::x', metaclass: 'EndFeatureMembership', targetChain: 'a.x', multiplicity: '1', label: 's' },
+      { line: 'EndFeatureMembership P::hub -> P::b::y', metaclass: 'EndFeatureMembership', targetChain: 'b.y', label: 'd' },
+      { line: 'EndFeatureMembership P::hub -> P::c::z', metaclass: 'EndFeatureMembership', targetChain: 'c.z' },
+      { line: 'EndFeatureMembership P::bus -> P::a', metaclass: 'EndFeatureMembership', targetChain: 'a', label: 'l' },
+      { line: 'EndFeatureMembership P::bus -> P::b', metaclass: 'EndFeatureMembership', targetChain: 'b', label: 'r' },
+      { line: 'EndFeatureMembership P::bus -> P::c', metaclass: 'EndFeatureMembership', targetChain: 'c' },
+    ])
+    // A flow that names an end of no name, a body with anything else, a message (a named end is no
+    // occurrence, the pilot says): kept as their text.
+    expect(element(diagram, 'P').sysml?.unmapped?.map((one) => one.split('\n')[1]?.trim())).toEqual(['flow of Fuel from s.self to c.self;', 'doc /* Kept. */', 'message of Ping from d to s;'])
+  })
+
+
   it('makes a line of each connection, interface, binding and flow, from the innermost box of each chain, the chain kept as written', () => {
     const { diagram, kept } = readSysmlDiagram(SYSML_INTERCONNECTION)
     expect(() => validateDiagram(diagram)).not.toThrow()
@@ -443,6 +503,64 @@ connection def Mount {
     expect(writeSysmlDiagram(gone)).not.toContain('hub')
   })
 
+  it('writes a junction with named ends and flows back as it came in; edited, only what changed, in its place', () => {
+    const { diagram } = readSysmlDiagram(NAMED)
+    expect(writeSysmlDiagram(diagram)).toBe(NAMED)
+    const edit = (change: (diagram: Diagram) => void) => {
+      const copy = structuredClone(diagram)
+      change(copy)
+      return writeSysmlDiagram(copy)
+    }
+    const hubOf = (one: Diagram) => element(one, 'P::hub')
+    const endTo = (one: Diagram, path: string) => one.relationships.find((line) => line.to === element(one, path).id)!
+    // A flow's item: that flow alone, written from its parts where it stood.
+    expect(edit((one) => (hubOf(one).sysml!.flows![0] = { kind: 'flow', item: 'Diesel', from: 's', to: 'd' }))).toBe(NAMED.replace('flow of Fuel from s.self to d.self;', 'flow of Diesel from s.self to d.self;'))
+    // Given again without their texts, as an agent gives them: nothing is written anew.
+    expect(edit((one) => hubOf(one).sysml!.flows!.forEach((flow) => delete flow.text))).toBe(NAMED)
+    // Its multiplicity, in its place.
+    expect(edit((one) => (hubOf(one).sysml!.multiplicity = '3'))).toBe(NAMED.replace('hub[2]', 'hub[3]'))
+    // An end's multiplicity and name: its header anew, as it was written (the multiplicity after the name), its body as it was.
+    expect(edit((one) => (endTo(one, 'P::a::x').sysml!.multiplicity = '0..1'))).toBe(NAMED.replace('[1] s ::> a.x', '[0..1] s ::> a.x'))
+    expect(edit((one) => (endTo(one, 'P::c::z').label = 'k'))).toBe(NAMED.replace('d ::> b.y, c.z)', 'd ::> b.y, k ::> c.z)'))
+    // An end taken off: the flows from or to it go with it, a flow never names what is gone.
+    const fewer = edit((one) => (one.relationships = one.relationships.filter((line) => line !== endTo(one, 'P::b::y'))))
+    expect(fewer).toContain('    connection hub[2] : Hub connect ([1] s ::> a.x, c.z);\n    interface bus')
+    // All its flows taken off: the statement without a body, in its place.
+    expect(edit((one) => delete element(one, 'P::bus').sysml!.flows)).toBe(NAMED.replace('interface bus connect (l ::> a, r ::> b, c) {\n        flow of Heat from bus.r.heat to bus.l.heat;\n    }', 'interface bus connect (l ::> a, r ::> b, c);'))
+  })
+
+  it('writes a drawn junction with named ends, multiplicities and flows; read back, the same', () => {
+    const drawn: Diagram = {
+      level: 'context',
+      notation: 'sysmlInterconnection',
+      elements: [
+        { id: 'car', kind: 'box', name: 'Car', sysml: { metaclass: 'PartDefinition' } },
+        { id: 'a', kind: 'box', name: 'a', inside: 'car', sysml: { metaclass: 'PartUsage' } },
+        { id: 'b', kind: 'box', name: 'b', inside: 'car', sysml: { metaclass: 'PartUsage' } },
+        { id: 'c', kind: 'box', name: 'c', inside: 'car', sysml: { metaclass: 'PartUsage' } },
+        {
+          id: 'bus', kind: 'box', name: 'bus', inside: 'car',
+          sysml: { metaclass: 'ConnectionUsage', multiplicity: '2', flows: [{ kind: 'flow', item: 'Fuel', from: 'src', to: 'dst' }, { kind: 'flow', name: 'back', from: 'dst', to: 'src' }, { kind: 'flow', from: 'src', to: 'gone' }] },
+        },
+      ],
+      relationships: [
+        { from: 'bus', to: 'a', label: 'src', sysml: { metaclass: 'EndFeatureMembership', multiplicity: '1' } },
+        { from: 'bus', to: 'b', label: 'dst', sysml: { metaclass: 'EndFeatureMembership' } },
+        { from: 'bus', to: 'c', sysml: { metaclass: 'EndFeatureMembership' } },
+      ],
+    }
+    const text = writeSysmlDiagram(drawn)
+    expect(text).toContain(`    connection bus[2] connect ([1] src ::> a, dst ::> b, c) {
+        flow of Fuel from src.self to dst.self;
+        flow back from dst.self to src.self;
+    }
+}`)
+    const back = readSysmlFormat(text)
+    expect(writeSysmlDiagram(back)).toBe(text)
+    expect(back.elements.find((one) => one.name === 'bus')!.sysml!.flows!.map(({ text: _text, ...parts }) => parts)).toEqual([{ kind: 'flow', item: 'Fuel', from: 'src', to: 'dst' }, { kind: 'flow', name: 'back', from: 'dst', to: 'src' }])
+    expect(linesOf(back).map(({ label, multiplicity }) => [label, multiplicity])).toEqual([['src', '1'], ['dst', undefined], [undefined, undefined]])
+  })
+
   it('writes a drawn junction as an n-ary connection in its owner; read back, the same', () => {
     const drawn: Diagram = {
       level: 'context',
@@ -509,6 +627,36 @@ connection def Mount {
     const fewer = structuredClone(diagram)
     fewer.relationships[1]!.sysml!.flows = undefined
     expect(writeSysmlDiagram(fewer)).toContain('    interface a.x to b.y;\n')
+  })
+
+  it('writes back only the flows edited on a line: each in its place, the header and the other flows byte for byte', () => {
+    const { diagram } = readSysmlDiagram(CARRIED)
+    const edited = (edit: (flows: NonNullable<Relationship['sysml']>['flows'] & object, all: Relationship[]) => void) => {
+      const copy = structuredClone(diagram)
+      edit(copy.relationships[0]!.sysml!.flows!, copy.relationships)
+      return writeSysmlDiagram(copy)
+    }
+    const first = 'flow of Fuel from source.fuel to target.fuel;'
+    // Its item changed, as the line's form does it: its text goes with what it said, the flow is written from its parts where it stood.
+    const item = edited((flows) => (flows[0] = { kind: 'flow', item: 'Diesel' }))
+    expect(item).toBe(CARRIED.replace(first, 'flow of Diesel from source.self to target.self;'))
+    // Turned round: the message runs from the source now.
+    expect(edited((flows) => (flows[1] = { kind: 'message', item: 'Ping' }))).toBe(CARRIED.replace('message of Ping from target to source;', 'message of Ping from source to target;'))
+    // One taken off, one added at the end: the one goes, the other comes after the last.
+    const swapped = edited((flows) => flows.splice(1, 1) && flows.push({ kind: 'message', item: 'Pong' }))
+    expect(swapped).toBe(CARRIED.replace('        message of Ping from target to source;\n', '').replace('from a.x.gas to b.y.gas;\n', 'from a.x.gas to b.y.gas;\n        message of Pong from source to target;\n'))
+    // One added between two: there.
+    const between = edited((flows) => flows.splice(1, 0, { kind: 'flow', name: 'oil', item: 'Oil' }))
+    expect(between).toBe(CARRIED.replace(`${first}\n`, `${first}\n        flow oil of Oil from source.self to target.self;\n`))
+    // Given again without their texts, as an agent gives them, the same: nothing is written anew.
+    expect(edited((flows) => flows.forEach((flow) => delete flow.text))).toBe(CARRIED)
+    // The interface's only flow taken off: its statement without a body, where it stood.
+    expect(edited((_, all) => delete all[1]!.sysml!.flows)).toBe(CARRIED.replace('    interface a.x to b.y {\n        flow of Heat from b to a;\n    }\n', '    interface a.x to b.y;\n'))
+    // Renamed and a flow edited at once: its header anew, the flow in its place, the others as they were.
+    const both = structuredClone(diagram)
+    both.relationships[0]!.label = 'pipe'
+    both.relationships[0]!.sysml!.flows![3] = { kind: 'flow', item: 'Steam' }
+    expect(writeSysmlDiagram(both)).toBe(CARRIED.replace('hose : Hose', 'pipe : Hose').replace('hose.source.fuel to hose.target.fuel', 'pipe.source.fuel to pipe.target.fuel').replace('flow of Gas from a.x.gas to b.y.gas;', 'flow of Steam from source.self to target.self;'))
   })
 
   it('writes the flows of a line that runs to another box from their parts: their names named its ends before', () => {

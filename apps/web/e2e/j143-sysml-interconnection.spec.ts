@@ -131,7 +131,19 @@ test('J143 A vehicle imported onto an interconnection view: its ports connected 
   // type (`inlet.fuel`, the item of FuelPort).
   await editor.drillDown('Vehicle')
   await editor.drillDown('powertrain')
+  // An item the model does not have: a hint on the line, nothing refused; undone, none.
   // Its label lies under the inlet's port here: the line is opened from the keyboard (J37).
+  await editor.line('fuelOut to inlet: of Fuel').focus()
+  await page.keyboard.press('Enter')
+  await editor.openLineStyle()
+  await page.getByRole('textbox', { name: 'Item', exact: true }).fill('Water')
+  await page.getByRole('textbox', { name: 'Item', exact: true }).press('Enter')
+  await expect(editor.sysmlRelationship('FlowUsage')).toHaveAccessibleName('fuelOut to inlet: of Water')
+  await expect(editor.hintCount).toHaveAccessibleName('1 hint')
+  if ((await editor.hintsPanel.count()) === 0) await editor.openHints()
+  await expect(editor.hints).toHaveText(["Flow 'fuelOut' to 'inlet' carries 'Water', which is not found: nothing in the workspace has that name"])
+  await editor.undo()
+  await expect(editor.hintCount).toHaveAccessibleName('No hints')
   await editor.line('fuelOut to inlet: of Fuel').focus()
   await page.keyboard.press('Enter')
   await editor.openLineStyle()
@@ -174,7 +186,7 @@ const RIG = `package Plant {
 }
 `
 
-test('J143 A connection of three ends is a diamond with a line to each end; a flow and a message on a connection; exported, as it came in; an end taken off, written anew', async ({ editor, page, consoleErrors }) => {
+test('J143 A connection of three ends is a diamond with a line to each end; a flow and a message on a connection; exported, as it came in; an end taken off, written anew; the flows edited in the line\'s form', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   await editor.setNotation('SysML interconnection view')
   await editor.importSysml(RIG, 'rig.sysml')
@@ -214,11 +226,101 @@ test('J143 A connection of three ends is a diamond with a line to each end; a fl
   await page.keyboard.press('Enter')
   await page.getByRole('button', { name: 'Delete relationship' }).click()
   await expect(editor.sysmlRelationship('EndFeatureMembership')).toHaveCount(2)
+
+  // The flows the connection carries edited in its form: the fuel's item, the message taken off, a
+  // flow of oil added. The line says them at once; the export writes only what changed, in its place.
+  await feed.focus()
+  await page.keyboard.press('Enter')
+  await editor.openLineStyle()
+  await expect(page.getByRole('combobox', { name: 'Flow 1 kind' })).toHaveValue('flow')
+  await expect(page.getByRole('textbox', { name: 'Flow 1 item' })).toHaveValue('Fuel')
+  await expect(page.getByRole('combobox', { name: 'Flow 2 kind' })).toHaveValue('message')
+  await expect(page.getByRole('combobox', { name: 'Flow 2 runs' })).toHaveValue('back')
+  await page.getByRole('textbox', { name: 'Flow 1 item' }).fill('Diesel')
+  await page.getByRole('button', { name: 'Remove flow 2' }).click()
+  await page.getByRole('button', { name: 'Add flow' }).click()
+  await expect(page.getByRole('textbox', { name: 'Flow 2 item' })).toBeFocused()
+  await page.keyboard.type('Oil')
+  await page.keyboard.press('Enter')
+  const fed = editor.line('fuelOut to fuelIn: feed; flow of Diesel; flow of Oil')
+  await expect(fed.getByTestId('sysml-flow')).toHaveCount(2)
+
   await editor.backTo('Overview')
   const edited = await readFile(await (await editor.exportAs('SysML v2')).path(), 'utf8')
   expect(edited).toContain('        connection circuit : Circuit connect (tank.fuelOut, engine.fuelIn);\n')
+  expect(edited).toContain(`        connection feed connect tank.fuelOut to engine.fuelIn {
+            flow of Diesel from source.self to target.self;
+            flow of Oil from source.self to target.self;
+        }
+`)
   expect(consoleErrors).toEqual([])
 })
+
+/**
+ * The rig again, its connection of three ends named and counted: fuel carried from the tank's end,
+ * "supply", to the engine's, "demand", in its body.
+ */
+const NAMED_RIG = `package Plant {
+    item def Fuel;
+    part def Rig {
+        part tank {
+            out port fuelOut;
+        }
+        part engine {
+            in port fuelIn;
+        }
+        part cooler {
+            port coolant;
+        }
+        connection circuit[1] connect ([1] supply ::> tank.fuelOut, demand ::> engine.fuelIn, cooler.coolant) {
+            flow of Fuel from supply.self to demand.self;
+        }
+    }
+}
+`
+
+test('J143 A connection of three named ends carries fuel between two of them: drawn on their lines, exported as it came in, an end\'s multiplicity edited', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.setNotation('SysML interconnection view')
+  await editor.importSysml(NAMED_RIG, 'rig.sysml')
+  await editor.drillDown('Plant')
+  await editor.drillDown('Rig')
+
+  // The diamond says its name, multiplicity and the flow; each end's line its multiplicity and name.
+  const circuit = editor.element('circuit')
+  await expect(circuit.getByTestId('junction-name')).toHaveText('circuit[1]; flow of Fuel')
+  const supply = editor.line('circuit to fuelOut: [1] supply')
+  const demand = editor.line('circuit to fuelIn: demand')
+  // The fuel leaves the tank's end toward the diamond, and comes from it to the engine's.
+  await expect(supply.getByTestId('sysml-flow')).toHaveAttribute('data-direction', 'back')
+  await expect(demand.getByTestId('sysml-flow')).toHaveAttribute('data-direction', 'forward')
+  await expect(editor.line('circuit to coolant').getByTestId('sysml-flow')).toHaveCount(0)
+
+  // Exported unedited: as it came in, byte for byte.
+  await editor.backTo('Overview')
+  expect(await readFile(await (await editor.exportAs('SysML v2')).path(), 'utf8')).toBe(NAMED_RIG)
+
+  // The supply's multiplicity edited in its line's form: said at once, written in its place, the body as it was.
+  await editor.drillDown('Plant')
+  await editor.drillDown('Rig')
+  await supply.focus()
+  await page.keyboard.press('Enter')
+  await editor.openLineStyle()
+  await expect(page.getByRole('textbox', { name: 'End multiplicity' })).toHaveValue('1')
+  await page.getByRole('textbox', { name: 'End multiplicity' }).fill('0..1')
+  await page.getByRole('textbox', { name: 'End multiplicity' }).press('Enter')
+  await expect(editor.line('circuit to fuelOut: [0..1] supply').getByTestId('sysml-flow')).toHaveCount(1)
+  await editor.backTo('Overview')
+  const edited = await readFile(await (await editor.exportAs('SysML v2')).path(), 'utf8')
+  expect(edited).toBe(NAMED_RIG.replace('[1] supply', '[0..1] supply'))
+  expect(consoleErrors).toEqual([])
+})
+
+/** Whether two cards overlap on the screen, more than a pixel. */
+async function overlaps(one: Locator, other: Locator): Promise<boolean> {
+  const [a, b] = [(await one.boundingBox())!, (await other.boundingBox())!]
+  return a.x + 1 < b.x + b.width && b.x + 1 < a.x + a.width && a.y + 1 < b.y + b.height && b.y + 1 < a.y + a.height
+}
 
 /** Whether one card lies inside another on the screen, give or take a pixel. */
 async function liesIn(inner: Locator, outer: Locator): Promise<boolean> {
@@ -248,6 +350,17 @@ test('J143 A part put on the view where its owner is stands in its owner\'s card
   expect(await runsBetween(editor, flow, editor.element('fuelOut'), editor.element('inlet'))).toBe(true)
   const shaft = editor.relationships.and(page.getByRole('button', { name: 'shaft to input', exact: true }))
   expect(await runsBetween(editor, shaft, editor.element('shaft'), editor.element('input'))).toBe(true)
+
+  // Arranged: the engine and the transmission laid out inside the powertrain's card, which is laid
+  // out as one card among the others, sized around them, clear of them (#103).
+  await editor.arrange()
+  await expect(editor.arrangeButton).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 })
+  for (const name of ['engine', 'transmission', 'inlet', 'shaft']) expect(await liesIn(editor.element(name), powertrain), name).toBe(true)
+  for (const name of ['tank', 'wheels']) expect(await overlaps(editor.element(name), powertrain), name).toBe(false)
+  // The layout the engine gave is the one kept: arranged again, nothing moves.
+  await editor.arrange()
+  await expect(editor.arrangeButton).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 })
+  await expect(editor.changeNote).toHaveText('Already arranged: every card is in place')
 
   // The powertrain dragged aside, where there is room: what is in it comes along.
   const before = (await editor.element('engine').boundingBox())!

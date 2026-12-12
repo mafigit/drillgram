@@ -1,6 +1,6 @@
 import { isSysmlToken, printSysml } from './cst'
 import { JUNCTION_END, isInterconnectionFlow, isInterconnectionJunction, isInterconnectionLine, tidyInterconnectionParts } from '../interconnection'
-import type { InterconnectionDefinition, SysmlInterconnectionParts, SysmlLineFlow } from '../interconnection'
+import type { InterconnectionDefinition, SysmlInterconnectionParts, SysmlJunctionFlow, SysmlLineFlow } from '../interconnection'
 import type { SysmlNode } from './cst'
 import type { SysmlTextDocument, SysmlTextElement, SysmlTextReference } from './document'
 import type { SysmlConnection } from '../model'
@@ -23,8 +23,11 @@ import type { SysmlConnection } from '../model'
 //   (`a.x.fuel`), forwards or back. Each keeps its text, which the export writes again. A body with
 //   anything else, or a flow between other ends, keeps the statement as text.
 // - A connection or an interface of more than two ends, `connect (a.p, b.q, c.r)`, that says no more
-//   than its name, its type and its ends is a box, its junction (`isJunctionStatement`), with a line
-//   to each end (`junctionEnds`), each keeping its chain.
+//   than its name, its type, its multiplicity and its ends is a box, its junction
+//   (`isJunctionStatement`), with a line to each end (`junctionEnds`), each keeping its chain, and
+//   the end's name (`s ::> a.p`, the line's label) and multiplicity (`[1] s ::> a.p`). Its body may
+//   carry flows between ends it names by their names (`flow of Fuel from s.self to d.self;`, also
+//   after its own name, `hub.s.fuel`): the junction's (`junctionFlows`); a message keeps it text.
 
 /** The definitions of the interconnection view, each a box of its metaclass (`import.ts` `BOXES`). */
 export const INTERCONNECTION_BOXES: Readonly<Record<InterconnectionDefinition, InterconnectionDefinition>> = {
@@ -62,19 +65,80 @@ function isCarried(member: SysmlTextElement): boolean {
   return member.metaclass === 'FlowUsage' && saysOnly(member, 2, member.members.length === 0, true)
 }
 
+/** An end of a connection as written: its chain, and the name and multiplicity of its own, `[1] s ::> a.x`. */
+export interface WrittenEnd {
+  chain: string
+  name?: string
+  multiplicity?: string
+}
+
+const significant = (node: SysmlNode) => node.children.filter((child) => !isSysmlToken(child) || (child.kind !== 'whitespace' && child.kind !== 'comment'))
+
+/** Whether an end says its chain, with at most a multiplicity and a name of its own before it: `[1] s ::> a.x`. */
+function namedEnd(end: SysmlNode): boolean {
+  const parts = significant(end)
+  let at = 0
+  if (!isSysmlToken(parts[at]!) && (parts[at] as SysmlNode).kind === 'Multiplicity') at++
+  const [name, sign] = [parts[at], parts[at + 1]]
+  if (name !== undefined && isSysmlToken(name) && name.kind === 'name' && sign !== undefined && isSysmlToken(sign) && sign.text === '::>') at += 2
+  return parts.length === at + 1 && !(isSysmlToken(parts[at]!) && parts[at]!.kind !== 'name')
+}
+
+/** The ends of a connection written in brackets, in order, with their names and multiplicities. */
+export function writtenEnds(element: SysmlTextElement): WrittenEnd[] {
+  const chains = element.references.filter((reference) => reference.role === 'end').map((reference) => reference.text)
+  return nodesOf(element.node, (kind) => kind === 'ConnectorEnd').map((end, at) => {
+    const parts = significant(end)
+    const multiplicity = parts.find((part): part is SysmlNode => !isSysmlToken(part) && part.kind === 'Multiplicity')
+    const sign = parts.findIndex((part) => isSysmlToken(part) && part.text === '::>')
+    const name = sign > 0 ? parts[sign - 1] : undefined
+    const bare = multiplicity === undefined ? undefined : printSysml(multiplicity).trim().replace(/^\[(.*)\]$/, '$1').trim().replace(/\s*\.\.\s*/g, '..')
+    return {
+      chain: chains[at] ?? '',
+      ...(name !== undefined && isSysmlToken(name) && { name: name.text.replace(/^'(.*)'$/, '$1') }),
+      ...(bare !== undefined && bare !== '' && { multiplicity: bare }),
+    }
+  })
+}
+
 /**
  * Whether a statement is a connection or an interface of more than two ends, `connect (a, b, c)`,
- * that says no more than its junction keeps: its name, its type, its ends.
+ * that says no more than its junction keeps: its name, its type, its multiplicity, its ends with
+ * their names and multiplicities, and in its body the flows and messages it carries between them.
  */
 export function isJunctionStatement(element: SysmlTextElement): boolean {
-  return isInterconnectionJunction(element.metaclass) && nodesOf(element.node, (kind) => kind === 'ConnectorEnd').length > 2 && saysOnly(element, undefined, element.members.length === 0)
+  const ends = nodesOf(element.node, (kind) => kind === 'ConnectorEnd')
+  return isInterconnectionJunction(element.metaclass) && ends.length > 2 && ends.every(namedEnd) && junctionFlows(element) !== undefined && saysOnly(element, undefined, true, false, true)
+}
+
+/**
+ * The flows in the body of an n-ary connection, each between two of its ends by their names:
+ * `s.self`, `s`, or after its own name, `hub.s.fuel`. Undefined where a member is anything else (a
+ * message too), or names no end by its name: then the statement is kept as its text.
+ */
+export function junctionFlows(element: SysmlTextElement): SysmlJunctionFlow[] | undefined {
+  const names = writtenEnds(element).flatMap((end) => end.name ?? [])
+  const flows: SysmlJunctionFlow[] = []
+  for (const member of element.members) {
+    // A message between named ends: the pilot wants an occurrence there, kept as text.
+    if (!isCarried(member) || nodesOf(member.node, (kind) => kind === 'MessageEvent').length > 0) return undefined
+    const [from, to] = member.references.filter((reference) => reference.role === 'end').map((reference) => {
+      const steps = stepsOf(reference.text).map((step) => step.replace(/^'(.*)'$/, '$1'))
+      const own = element.name !== undefined && steps.length > 1 && steps[0] === element.name ? steps.slice(1) : steps
+      return names.includes(own[0]!) ? own[0]! : undefined
+    })
+    if (from === undefined || to === undefined || from === to) return undefined
+    const { isReversed: _way, kind: _kind, ...flow } = flowParts(member)
+    flows.push({ kind: 'flow', ...flow, from, to })
+  }
+  return flows
 }
 
 /**
  * Whether a statement says no more than its name, its type, a flow's item and ends that are chains
  * alone: two, or (undefined) any number; its body as `body` says; a message (`message`) its ends.
  */
-function saysOnly(element: SysmlTextElement, count: number | undefined, body: boolean, message = false): boolean {
+function saysOnly(element: SysmlTextElement, count: number | undefined, body: boolean, message = false, junction = false): boolean {
   const { modifiers } = element
   const ends = nodesOf(element.node, (kind) => END_KINDS.has(kind) || (message && kind === 'MessageEvent'))
   const flow = isInterconnectionFlow(element.metaclass)
@@ -82,13 +146,14 @@ function saysOnly(element: SysmlTextElement, count: number | undefined, body: bo
   return (
     (message || !nodesOf(element.node, (kind) => kind === 'MessageEvent').length) &&
     ends.length === endCount &&
-    ends.every(bareEnd) &&
+    // A junction's ends may have names and multiplicities of their own, and it a multiplicity.
+    (junction || ends.every(bareEnd)) &&
     body &&
     element.shortName === undefined &&
     element.visibility === undefined &&
     element.membership === undefined &&
     !element.afterThen &&
-    element.multiplicity === undefined &&
+    (junction || element.multiplicity === undefined) &&
     element.value === undefined &&
     modifiers.direction === undefined &&
     !Object.entries(modifiers).some(([flag, set]) => flag !== 'direction' && set === true) &&
@@ -188,6 +253,11 @@ function carried(member: SysmlTextElement, source: [chain: string, name: string]
   const at = (end: string, [chain, name]: [string, string]) => sameEnd(end, chain) || own(end)[0] === name
   const isReversed = !(at(from, source) && at(to, target))
   if (isReversed && !(at(from, target) && at(to, source))) return undefined
+  return { ...flowParts(member), ...(isReversed && { isReversed: true as const }), text: member.text }
+}
+
+/** What a flow or a message in a body says: its kind, name, type and item, and its text. */
+function flowParts(member: SysmlTextElement): SysmlLineFlow {
   const type = member.references.find((reference) => reference.role === 'typing')?.text
   const item = itemOf(member)
   return {
@@ -195,18 +265,23 @@ function carried(member: SysmlTextElement, source: [chain: string, name: string]
     ...(member.name !== undefined && { name: member.name }),
     ...(type !== undefined && { type }),
     ...(item !== undefined && { item: item.trim() }),
-    ...(isReversed && { isReversed: true as const }),
     text: member.text,
   }
 }
 
-/** The ends of a junction as read: the box each runs to, and its chain as written. Undefined where an end is no box: then the statement is kept as its text. */
-export function junctionEnds(element: SysmlTextElement, document: SysmlTextDocument, idOf: (element: SysmlTextElement) => string | undefined): { to: string; chain: string }[] | undefined {
-  const ends = element.references.filter((reference) => reference.role === 'end').map((reference) => ({ to: endBox(document, reference, idOf), chain: reference.text }))
-  return ends.every((end) => end.to !== undefined) ? (ends as { to: string; chain: string }[]) : undefined
+/** The ends of a junction as read: the box each runs to, its chain as written, its name and multiplicity. Undefined where an end is no box: then the statement is kept as its text. */
+export function junctionEnds(element: SysmlTextElement, document: SysmlTextDocument, idOf: (element: SysmlTextElement) => string | undefined): ({ to: string } & WrittenEnd)[] | undefined {
+  const written = writtenEnds(element)
+  const ends = element.references.filter((reference) => reference.role === 'end').map((reference, at) => ({ ...written[at], to: endBox(document, reference, idOf), chain: reference.text }))
+  return ends.every((end) => end.to !== undefined) ? (ends as ({ to: string } & WrittenEnd)[]) : undefined
 }
 
-/** The lines from a junction to its ends, in the order of the text. */
-export function junctionLines(junction: string, ends: readonly { to: string; chain: string }[]): InterconnectionRead[] {
-  return ends.map((end) => ({ from: junction, to: end.to, sysml: { metaclass: JUNCTION_END, targetChain: end.chain } }))
+/** The lines from a junction to its ends, in the order of the text: each its end's name as its label. */
+export function junctionLines(junction: string, ends: readonly ({ to: string } & WrittenEnd)[]): InterconnectionRead[] {
+  return ends.map((end) => ({
+    from: junction,
+    to: end.to,
+    ...(end.name !== undefined && { label: end.name }),
+    sysml: { metaclass: JUNCTION_END, targetChain: end.chain, ...(end.multiplicity !== undefined && { multiplicity: end.multiplicity }) },
+  }))
 }

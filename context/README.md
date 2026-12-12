@@ -474,12 +474,15 @@ Project started 2026-11-03.
   nested feature (`powertrain.engine.inlet`): it runs to the innermost box, the chain kept
   (`sourceChain`, `targetChain`), and the export writes it as it came in (byte for byte unedited),
   a drawn line in its context, the part nearest above both ends. The hint `sysml.connection-end`
-  says an end that is no feature of its context. A connection of more than two ends is a small
+  says an end that is no feature of its context, `sysml.flow-item` a flow's item or flow def that
+  names nothing or an item that fits no item of its ports. A connection of more than two ends is a small
   diamond, its junction (a `ConnectionUsage` or `InterfaceUsage` box), with a line
-  (`EndFeatureMembership`) to each end. The flows and messages in a connection's body are the
-  line's (`flows`): said on it, a small arrow each the way it runs. Where an interconnection view
+  (`EndFeatureMembership`) to each end, its name and multiplicity on it; the flows it carries
+  between named ends are drawn on their lines. The flows and messages in a connection's body are the
+  line's (`flows`): said on it, a small arrow each the way it runs, edited in its form (a row
+  each) and written back only where they changed. Where an interconnection view
   shows a part and a part of it, the owner is a container around it (`sysml/nesting.ts`, run after
-  every change). Code in `sysml/interconnection.ts`,
+  every change); "Arrange" lays its parts out inside it (`lib/arrangeNested.ts`). Code in `sysml/interconnection.ts`,
   `interconnectionHints.ts`, `sysml/text/importInterconnection.ts`, `exportInterconnection.ts`,
   `canvas/sysmlInterconnection.ts`; MCP: `sysml` on the relationship tools takes the chains, the
   type and the item.

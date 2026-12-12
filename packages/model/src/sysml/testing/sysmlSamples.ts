@@ -289,6 +289,45 @@ export const SYSML_INTERCONNECTION_GAPS = `package Plant {
 }
 `
 
+/**
+ * Connections of three ends with names, multiplicities and bodies (#103): the ends named and one
+ * counted, fuel and a ping carried between two of them, by their names; an interface between ports
+ * in a package, whose flow names its ends after its own name.
+ */
+export const SYSML_INTERCONNECTION_NAMED = `package Plant {
+    item def Fuel;
+    item def Ping;
+    part def Rig {
+        part tank {
+            out port fuelOut;
+        }
+        part engine {
+            in port fuelIn;
+        }
+        part cooler {
+            port coolant;
+        }
+        connection circuit[1] connect ([1] supply ::> tank.fuelOut, demand ::> engine.fuelIn, cooler.coolant) {
+            flow of Fuel from supply.self to demand.self;
+            flow of Ping from demand.self to supply.self;
+        }
+    }
+    port def FuelPort;
+    part pump {
+        port outlet : FuelPort;
+    }
+    part burner {
+        port inlet : FuelPort;
+    }
+    part fan {
+        port intake : FuelPort;
+    }
+    interface bus connect (feeder ::> pump.outlet, user ::> burner.inlet, fan.intake) {
+        flow of Fuel from bus.feeder.self to bus.user.self;
+    }
+}
+`
+
 export const SYSML_ROUND_TRIPS: SysmlSample[] = [
   {
     name: 'round-trip-vehicles',
@@ -576,6 +615,11 @@ package Mission {
     text: SYSML_INTERCONNECTION_GAPS,
   },
   {
+    // #103: connections of three ends with named ends, a multiplicity and the flows they carry in their bodies.
+    name: 'round-trip-interconnection-named-ends',
+    text: SYSML_INTERCONNECTION_NAMED,
+  },
+  {
     // SysML 8/10: allocations between a logical and a physical architecture, one nested, and views
     // that expose parts, with a filter, a viewpoint and renderings, which the import reads as views.
     name: 'round-trip-allocations-and-views',
@@ -802,6 +846,46 @@ const DRAWN_INTERCONNECTION: Diagram = {
     },
     lines: [],
   },
+}
+
+/** A connection of three ends drawn in the app (#103): two named, one counted, fuel carried between them, and a flow back. */
+const DRAWN_NAMED_JUNCTION: Diagram = {
+  level: 'context',
+  title: 'Overview',
+  notation: 'sysmlInterconnection',
+  elements: [
+    { id: 'fuel', kind: 'box', name: 'Fuel', sysml: { metaclass: 'ItemDefinition' } },
+    { id: 'hub', kind: 'box', name: 'Hub', sysml: { metaclass: 'PartDefinition' } },
+    { id: 'a', kind: 'box', name: 'a', inside: 'hub', sysml: { metaclass: 'PartUsage' } },
+    { id: 'x', kind: 'box', name: 'x', inside: 'a', sysml: { metaclass: 'PortUsage', direction: 'out' } },
+    { id: 'b', kind: 'box', name: 'b', inside: 'hub', sysml: { metaclass: 'PartUsage' } },
+    { id: 'c', kind: 'box', name: 'c', inside: 'hub', sysml: { metaclass: 'PartUsage' } },
+    {
+      id: 'link', kind: 'box', name: 'link', inside: 'hub',
+      sysml: { metaclass: 'ConnectionUsage', multiplicity: '2', flows: [{ kind: 'flow', item: 'Fuel', from: 'src', to: 'dst' }, { kind: 'flow', name: 'back', from: 'dst', to: 'src' }] },
+    },
+  ],
+  relationships: [
+    { from: 'link', to: 'x', label: 'src', sysml: { metaclass: 'EndFeatureMembership', multiplicity: '1' } },
+    { from: 'link', to: 'b', label: 'dst', sysml: { metaclass: 'EndFeatureMembership' } },
+    { from: 'link', to: 'c', sysml: { metaclass: 'EndFeatureMembership' } },
+  ],
+}
+
+/**
+ * The named n-ary connections (#103) edited and written by the export: the supply's multiplicity,
+ * the fuel's item (written from its parts in its place), a flow added to the interface, and the
+ * fan's end named.
+ */
+export function editedNamedEnds(text: string): string {
+  const diagram = sysmlFormat.parse(text)
+  const named = (name: string) => diagram.elements.find((one) => one.name === name)!
+  const endTo = (name: string) => diagram.relationships.find((line) => line.to === named(name).id && line.sysml?.metaclass === 'EndFeatureMembership')!
+  endTo('fuelOut').sysml!.multiplicity = '0..1'
+  named('circuit').sysml!.flows![0] = { kind: 'flow', item: 'Ping', from: 'supply', to: 'demand' }
+  named('bus').sysml!.flows!.push({ kind: 'flow', item: 'Ping', from: 'user', to: 'feeder' })
+  endTo('intake').label = 'cooling'
+  return sysmlFormat.serialize(diagram)
 }
 
 /** Behaviour drawn in the app (SysML 6/10): an action flow from its start through a fork to its done, a state machine from its start. */
@@ -1220,6 +1304,8 @@ export function exportedSysmlSamples(): SysmlSample[] {
     { name: 'exported-gaps-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_GAPS)) },
     { name: 'round-trip-allocations-and-views-edited', text: editedAllocationsAndViews(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-allocations-and-views')!.text) },
     { name: 'round-trip-interconnection-gaps-edited', text: editedInterconnectionGaps(SYSML_INTERCONNECTION_GAPS) },
+    { name: 'round-trip-interconnection-named-ends-edited', text: editedNamedEnds(SYSML_INTERCONNECTION_NAMED) },
+    { name: 'exported-named-junction-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_NAMED_JUNCTION)) },
     { name: 'round-trip-filtered-views-by-hand', text: filteredViewByHand(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-filtered-views')!.text) },
     { name: 'round-trip-filtered-views-subviews', text: filteredViewsPastInherited(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-filtered-views')!.text) },
     { name: 'round-trip-view-body-edited', text: editedViewBody() },

@@ -4988,6 +4988,8 @@ Test: `apps/web/e2e/j143-sysml-interconnection.spec.ts`
 4. Open "VehicleModel", connect "Vehicle" to "FuelLine" and pick "Connection" under "SysML
    relationship"; open the hints; undo.
 5. Open "Vehicle", then "powertrain"; open the flow "of Fuel" (Tab to it, Enter), open "Style", type the item
+   `Water`, press Enter; open the hints; undo.
+6. Open the flow "of Fuel" again, open "Style", type the item
    `fuel : Fuel` and the target chain `powertrain.engine.inlet.fuel`, press Enter. Go back to the
    Overview and export it as SysML v2 again.
 
@@ -5004,7 +5006,8 @@ to the engine's inlet with an arrow at the inlet. The key lists the interface, t
 and the port's direction. Exported unedited, the file is the one imported, byte for byte: every
 feature chain as it came in. A connection between two definitions is drawn, never refused, with a
 hint on each end ("… starts at Part def 'Vehicle', which is no feature of its context"); undone,
-no hint is left. The flow's form shows its item "Fuel" and the chains of its ends as they came in
+no hint is left. An item the model does not have is drawn too, "of Water", with a hint on the line
+("… carries 'Water', which is not found …"); undone, none is left. The flow's form shows its item "Fuel" and the chains of its ends as they came in
 (`tank.fuelOut`, `powertrain.engine.inlet`); edited, the line says "of fuel : Fuel" at once, and the
 export writes the flow anew in "Vehicle", `flow of fuel : Fuel from tank.fuelOut to
 powertrain.engine.inlet.fuel;`, the chain going on into the port's type.
@@ -5020,7 +5023,10 @@ powertrain.engine.inlet.fuel;`, the chain going on into the port's type.
 2. Open "Plant", then "Rig"; look at the connection and the key.
 3. Go back to the Overview and export it as SysML v2.
 4. Open "Plant", then "Rig"; reach the line from "circuit" to "coolant" with Tab, press Enter and
-   "Delete relationship". Export again.
+   "Delete relationship".
+5. Reach the line "feed" with Tab, press Enter and open "Style": under the flows it carries, type
+   the item `Diesel` into flow 1, press "Remove flow 2", press "Add flow" and type `Oil`, press
+   Enter. Export again.
 
 Expected: the connection is a small diamond, "circuit : Circuit" below it, with nothing inside it
 to open, and a line from it to each of the three ports; the key says "N-ary connection: a diamond,
@@ -5029,21 +5035,43 @@ small arrow toward the engine and one back toward the tank; the key says "Flow o
 item on the line, a small arrow the way it flows". Exported unedited, the file is the one imported,
 byte for byte. With
 the cooler's end taken off, the export writes the connection anew in its place with the two ends
-left: `connection circuit : Circuit connect (tank.fuelOut, engine.fuelIn);`.
+left: `connection circuit : Circuit connect (tank.fuelOut, engine.fuelIn);`. The form of "feed"
+shows a row for each flow it carries, the fuel a flow "Fuel" from source to target, the ping a
+message from target to source; a flow added takes the cursor in its item. Saved, the line says
+"feed; flow of Diesel; flow of Oil" at once, with two small arrows, and the export writes only what
+changed, where it stood: `flow of Diesel from source.self to target.self;` in the fuel's place, the
+message gone, `flow of Oil from source.self to target.self;` after it, the line's header as it was.
+
+### A connection of three named ends that carries fuel
+
+1. Import a rig whose connection of three ends names two of them and counts one, `connection
+   circuit[1] connect ([1] supply ::> tank.fuelOut, demand ::> engine.fuelIn, cooler.coolant)`,
+   its body carrying `flow of Fuel from supply.self to demand.self;`.
+2. Open "Plant", then "Rig"; look at the diamond and its lines. Export it as SysML v2.
+3. Open the line to the tank's port (Tab, Enter), open "Style", type `0..1` as its end
+   multiplicity, press Enter. Export again.
+
+Expected: below the diamond "circuit[1]; flow of Fuel"; the line to the tank's port says "[1]
+supply" with a small arrow toward the diamond, the line to the engine's "demand" with one away from
+it, the cooler's none. Exported unedited, byte for byte. Edited, the line says "[0..1] supply" at
+once, and the export is the file with `[0..1] supply` in its place, nothing else changed.
 
 ### A part inside its owner's card
 
 1. Import the vehicle of the first part onto a SysML interconnection view; open "VehicleModel",
    then "Vehicle".
 2. Press "Add existing object" and pick "engine", then again "transmission".
-3. Drag "powertrain" by its keyword to the right.
-4. Go back to the Overview and export it as SysML v2.
+3. Press "Arrange"; once it is done, press it again.
+4. Drag "powertrain" by its keyword to the right.
+5. Go back to the Overview and export it as SysML v2.
 
 Expected: the engine and the transmission stand inside the powertrain's card, as they stand inside
 the powertrain, with their ports on their borders; the powertrain's card grows around them, and a
 card it grew over goes below it. The flow from the tank now runs to the engine's inlet itself, the
-shaft to the transmission's input. Dragged, the powertrain takes the engine and the transmission
-along. The exported text is the one imported, the places of the cards in its layout's package.
+shaft to the transmission's input. Arranged, the engine and the transmission are laid out inside
+the powertrain's card, which is laid out as one card among the tank and the wheels, clear of them;
+arranged again, nothing moves ("Already arranged: every card is in place"). Dragged, the
+powertrain takes the engine and the transmission along. The exported text is the one imported, the places of the cards in its layout's package.
 
 ## J144 SysML requirements
 

@@ -16,10 +16,12 @@ import { isPort } from '../uml/component'
 // - a container is as large as what it holds needs, with room for its title above.
 
 /** The room between a container's border and what it holds, and above it, for its keyword and name. */
-const PAD = 24
-const HEAD = 56
+export const NESTED_PAD = 24
+export const NESTED_HEAD = 56
+const [PAD, HEAD] = [NESTED_PAD, NESTED_HEAD]
 /** The room a container leaves to a card it grew over and pushed below it: twice `CARD_GAP`. */
-const GAP = 40
+export const NESTED_GAP = 40
+const GAP = NESTED_GAP
 
 interface Box {
   x: number

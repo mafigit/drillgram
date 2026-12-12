@@ -328,6 +328,8 @@ import { CANVAS_ACTIONS, CANVAS_AGENT_TOUCHED, CANVAS_DECISIONS, CANVAS_DRAG, CA
 import { clearOfCards, noteTarget, tether, tetherToLine } from './canvas/notes'
 import type { CanvasActions, ConnectionEdge, ObjectNode } from './canvas/types'
 import { arrangeInBackground, useLayoutEngine } from '../composables/useLayoutEngine'
+import { arrangeNested } from '../lib/arrangeNested'
+import type { Reach } from '../lib/arrangeNested'
 import { readXmiInBackground } from '../lib/xmiImport'
 import { editSysmlViewInBackground, readSysmlInBackground } from '../lib/sysmlImport'
 import { sysmlPlaces } from '../lib/sysmlPlaces'
@@ -3486,6 +3488,24 @@ async function arrangeWithGroups(
 }
 
 /** `shortPaths`: short lines before TALA's levels and rows (J131); without it, the tick in the menu "More". */
+/** How far the ports on a card's border reach out of it on each side (J109): a container is sized around them too. */
+function reachOfPorts(id: string): Reach {
+  const at = view.value.positions[id]
+  const reach = { left: 0, top: 0, right: 0, bottom: 0 }
+  if (at === undefined) return reach
+  const size = cardSize(view.value, id)
+  for (const [port, on] of Object.entries(view.value.attached ?? {})) {
+    const p = on === id ? view.value.positions[port] : undefined
+    if (p === undefined) continue
+    const own = cardSize(view.value, port)
+    reach.left = Math.max(reach.left, at.x - p.x)
+    reach.top = Math.max(reach.top, at.y - p.y)
+    reach.right = Math.max(reach.right, p.x + own.width - at.x - size.width)
+    reach.bottom = Math.max(reach.bottom, p.y + own.height - at.y - size.height)
+  }
+  return reach
+}
+
 async function arrange(signal?: AbortSignal, boxIds?: string[], shortPaths = shortLines.value) {
   if (locked.value && !signal) return
   if (boxIds && boxIds.length < 2) throw new Error('Choose at least two boxes to arrange a selection.')
@@ -3518,7 +3538,8 @@ async function arrange(signal?: AbortSignal, boxIds?: string[], shortPaths = sho
   const among = (link: { from: string; to: string }) => chosen.has(end(link.from)) && chosen.has(end(link.to)) && end(link.from) !== end(link.to)
   try {
     const [laid] = await Promise.all([
-      arrangeWithGroups(
+      // A part inside its owner's card (SysML's interconnection view) is laid out inside it (#103).
+      arrangeNested(
         laying,
         links.value
           .filter(among)
@@ -3527,7 +3548,9 @@ async function arrange(signal?: AbortSignal, boxIds?: string[], shortPaths = sho
             to: end(link.to),
             label: link.label ? labelSize(link.label) : undefined,
           })),
-        shortPaths,
+        nestedCards(workspace.value, view.value),
+        (cards, connections) => arrangeWithGroups(cards, connections, shortPaths),
+        reachOfPorts,
       ),
       wait(THINKING_AT_LEAST),
     ])

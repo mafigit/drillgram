@@ -348,6 +348,16 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   `data-container`), what is deeper lies over it and comes later in the picture; lines run to the
   parts in it, no longer lifted to it. Nothing of the text changes: only places and sizes, which
   the layout's package keeps.
+- **Arrange with parts inside their owners' cards** (#103, `lib/arrangeNested.ts`, called by the
+  editor's `arrange`): each container's parts are laid out among themselves first, the deepest
+  first, then the container is one card among the others at its level, as large as its parts and
+  their ports need (`NESTED_PAD`, `NESTED_HEAD`, never smaller than a card), and its parts go where
+  it goes; a line to a part is one to the card that stands for it at that level. At the top the
+  engine is given a container `NESTED_GAP` less the engine's own gap (20) larger on each side, so
+  `keptNestedParts` pushes nothing below it: arranged again, nothing moves. The layout engine is
+  asked once per level and is not changed (cards of any size, as a frame's block). A container is
+  laid out so only where it and all it holds on the view are arranged; a selection of some of its
+  parts is laid out flat, as before.
 - **On the canvas and in the picture** (`canvas/sysmlInterconnection.ts`, `sysmlEnds.ts`,
   `export/svg.ts`): a flow has a filled arrow at the end its item flows to, a succession flow is
   dashed too; a connection, an interface and a binding have no mark. A line says, as SysML's notation
@@ -494,8 +504,8 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   the junctions, of a connection that carries a flow and a message (by `source` and `target`), and
   of a box added by hand to a filtered view among them.
 - **Not yet:** an n-ary connection whose body has anything but flows between named ends (a
-  message, a doc) stays text; "Arrange" lays an interconnection view
-  out flat, and the owners' cards then grow around their parts where it put them.
+  message, a doc) stays text; the flows a junction carries are not checked by `sysml.flow-item`;
+  "Arrange" on a selection of some of a container's parts lays them out flat.
 
 ## Requirements (SysML 5/10, J144)
 

@@ -482,7 +482,7 @@ Project started 2026-11-03.
   line's (`flows`): said on it, a small arrow each the way it runs, edited in its form (a row
   each) and written back only where they changed. Where an interconnection view
   shows a part and a part of it, the owner is a container around it (`sysml/nesting.ts`, run after
-  every change). Code in `sysml/interconnection.ts`,
+  every change); "Arrange" lays its parts out inside it (`lib/arrangeNested.ts`). Code in `sysml/interconnection.ts`,
   `interconnectionHints.ts`, `sysml/text/importInterconnection.ts`, `exportInterconnection.ts`,
   `canvas/sysmlInterconnection.ts`; MCP: `sysml` on the relationship tools takes the chains, the
   type and the item.

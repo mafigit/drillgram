@@ -1341,6 +1341,18 @@ test('J7 An agent imports SysML v2 text: packages with what is in them, as one c
     expect(broken.isError).toBe(true)
     expect(JSON.stringify(broken.content)).toContain('Line 2, column 14')
     await expect(editor.element('P')).toHaveCount(0)
+    // A folder's files (J150): read as one model, a name of one file found in another; the boxes in the files' order.
+    const folder = await call('import_sysml', { files: [{ name: 'garage/cars/SportsCar.sysml', text: 'part def SportsCar :> Vehicle;\n' }, { name: 'garage/Vehicle.sysml', text: 'part def Vehicle;\n' }] })
+    expect((folder.boxes as { name: string; metaclass: string }[]).map((box) => [box.name, box.metaclass])).toEqual([['Vehicle', 'PartDefinition'], ['SportsCar', 'PartDefinition']])
+    await expect(editor.sysmlRelationship('Specialization')).toBeVisible()
+    // A file of them that does not read is named, with its line and column; nothing imported.
+    const brokenFile = await client.callTool({ name: 'import_sysml', arguments: { files: [{ name: 'a.sysml', text: 'part def A;\n' }, { name: 'b.sysml', text: 'package P {\n    part x : ;\n}' }] } })
+    expect(brokenFile.isError).toBe(true)
+    expect(JSON.stringify(brokenFile.content)).toContain('b.sysml, line 2, column 14')
+    await expect(editor.element('A')).toHaveCount(0)
+    // Text or files, not both.
+    const both = await client.callTool({ name: 'import_sysml', arguments: { text: 'part def A;', files: [{ name: 'b.sysml', text: 'part def B;' }] } })
+    expect(both.isError).toBe(true)
     expect(consoleErrors).toEqual([])
   } finally {
     await client.close()
@@ -2883,7 +2895,7 @@ test("J7 An agent imports another tool's ref with gates and reads each gate, on 
   }
 })
 
-test('J7 An agent changes nothing while the person looks at the past, and move_history brings them back to now (J149)', async ({ editor, consoleErrors }) => {
+test('J7 An agent changes nothing while the person looks at the past, and move_history brings them back to now (J150)', async ({ editor, consoleErrors }) => {
   await editor.open()
   const { url, token } = await editor.connectAgent()
   const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })

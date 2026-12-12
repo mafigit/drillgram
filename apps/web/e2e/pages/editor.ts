@@ -1431,7 +1431,7 @@ export class DiagramEditor {
     return this.page.getByRole('slider', { name: 'Timeline' })
   }
 
-  /** The bar over the canvas while the timeline shows the past (J149): which change, "Back to now", "Restore this version". */
+  /** The bar over the canvas while the timeline shows the past (J150): which change, "Back to now", "Restore this version". */
   get pastBar(): Locator {
     return this.page.getByRole('region', { name: 'Viewing the past' })
   }
@@ -2078,9 +2078,36 @@ export class DiagramEditor {
   async importSysml(text: string, file = 'model.sysml'): Promise<void> {
     const field = await this.openImport('SysML v2')
     const dialog = this.page.getByRole('dialog', { name: 'Import SysML v2' })
-    await dialog.getByLabel('Open a file').setInputFiles({ name: file, mimeType: 'text/plain', buffer: Buffer.from(text) })
+    await dialog.getByLabel('Open files').setInputFiles({ name: file, mimeType: 'text/plain', buffer: Buffer.from(text) })
     await expect(field).not.toHaveValue('')
     await dialog.getByRole('button', { name: 'Import diagram' }).click()
+  }
+
+  /**
+   * Choose a folder of SysML v2 files (J150) in the import dialog (File, Import, SysML v2, "Open a
+   * folder"). Gives back the files the dialog says it will read, a list item each.
+   */
+  async chooseSysmlFolder(folder: string): Promise<Locator> {
+    await this.openImport('SysML v2')
+    const dialog = this.page.getByRole('dialog', { name: 'Import SysML v2' })
+    await dialog.getByLabel('Open a folder').setInputFiles(folder)
+    const files = dialog.getByRole('list', { name: 'SysML files' }).getByRole('listitem')
+    await expect(files.first()).toBeVisible()
+    return files
+  }
+
+  /** Import several SysML v2 files picked at once (J150), by their names, and press "Import diagram". */
+  async importSysmlFiles(files: Record<string, string>): Promise<void> {
+    await this.openImport('SysML v2')
+    const dialog = this.page.getByRole('dialog', { name: 'Import SysML v2' })
+    await dialog.getByLabel('Open files').setInputFiles(Object.entries(files).map(([name, text]) => ({ name, mimeType: 'text/plain', buffer: Buffer.from(text) })))
+    await expect(dialog.getByRole('list', { name: 'SysML files' }).getByRole('listitem')).toHaveCount(Object.keys(files).length)
+    await this.importChosen()
+  }
+
+  /** Press "Import diagram" in the open import dialog. */
+  async importChosen(): Promise<void> {
+    await this.page.getByRole('dialog', { name: /^Import / }).getByRole('button', { name: 'Import diagram' }).click()
   }
 
   /**

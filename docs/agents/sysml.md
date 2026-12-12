@@ -1108,8 +1108,14 @@ agent's `check_diagram`, as UML's do; "SysML rules" switches them off for the wo
   file, named as the file), and the scalar value types `Real`, `Integer`, `Boolean`, `String` and the
   like (`SYSML_SCALAR_VALUES`), which a model names without their package. No library file is in the
   repository and nothing in it is checked: a name whose first segment is such a package
-  (`ISQ::MassValue`, `SI::kg`) is the quiet `sysml.library-name`, never "not found". A box of the
-  workspace of that name wins.
+  (`ISQ::MassValue`, `SI::kg`) is the quiet `sysml.library-name`, never "not found". So is a plain
+  name an import kept as text gives from such a package (`libraryImportsOf` in `hintParts.ts`): in
+  the box, in an owner going out, or at the top of the text it was read from (`SysmlSource.unmapped`).
+  A member imported by its name (`private import ISQBase::MassValue;`) is that package's; any other
+  name, of every package imported whole (`import ISQ::*;`, `SI::**`), "(ISQ or SI)", since the
+  library's members are not known. A model kept in files names its quantities so: the public drone,
+  intersection and timer examples (`elan8/sysml-examples`) had 28, 5 and 5 "not found" before
+  (2026-12-12). A box of the workspace of that name wins.
 - **Multiplicities** are read by SysML's own literal forms (`sysmlMultiplicityProblem`), not by
   UML's; a bound that is a name or an expression (`[n]`, `0..wheelCount`) is SysML too, and not
   checked.

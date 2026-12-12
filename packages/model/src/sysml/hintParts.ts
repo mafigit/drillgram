@@ -118,6 +118,48 @@ export function nameResolver(ws: Workspace, objects: readonly SysmlObject[], lin
   }
 }
 
+/**
+ * What an `import` kept as text brings in from the standard library: a member by its name
+ * (`private import ISQBase::MassValue;`), or every member of a package imported whole
+ * (`import ISQ::*;`, `import SI::**;`). Nothing for an import of a package of the model, or a
+ * text that is no import.
+ */
+function libraryImportOf(text: string): { package: string; member?: string } | undefined {
+  const imported = /^(?:(?:public|private|protected)\s+)?import\s+(?:all\s+)?([^;[{]+?)\s*[;[{]/.exec(text.trim())?.[1]
+  if (imported === undefined) return undefined
+  const segments = segmentsOf(imported)
+  const whole = segments.at(-1) === '*' || segments.at(-1) === '**'
+  while (segments.at(-1) === '*' || segments.at(-1) === '**') segments.pop()
+  const library = libraryPackageOf(segments)
+  if (library === undefined || segments.length === 0) return undefined
+  return whole ? { package: library } : { package: library, member: segments.at(-1)! }
+}
+
+/**
+ * The packages of the standard library a plain name may come from, by the imports kept as text in
+ * a box, its owners going out and at the top of the text it was read from (`SysmlSource.unmapped`):
+ * the package of a member imported by that name, else every package imported whole. None where no
+ * import gives it. A name the workspace has is found before this is asked.
+ */
+export function libraryImportsOf(ws: Workspace, links: readonly SysmlLink[]): (object: ModelObject, name: string) => string[] {
+  const owners = ownersOf(ws, links)
+  const sources = new Map((ws.sysmlSources ?? []).map((source) => [source.id, source.unmapped ?? []]))
+  return (object, name) => {
+    const texts: string[] = []
+    let outermost = object
+    for (let at: ModelObject | undefined = object; at !== undefined; at = owners.get(at.id)) {
+      texts.push(...(at.sysml?.unmapped ?? []))
+      outermost = at
+    }
+    const source = outermost.sysml?.origin?.source
+    if (source !== undefined) texts.push(...(sources.get(source) ?? []))
+    const imports = texts.flatMap((text) => libraryImportOf(text) ?? [])
+    const member = imports.find((one) => one.member === name)
+    if (member !== undefined) return [member.package]
+    return [...new Set(imports.filter((one) => one.member === undefined).map((one) => one.package))]
+  }
+}
+
 /** A box and every box it specializes, however far up, each once (a cycle is a hint, not a loop). */
 export function ancestry(up: ReadonlyMap<string, readonly string[]>, id: string): Set<string> {
   const seen = new Set<string>()

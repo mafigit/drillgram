@@ -127,11 +127,12 @@ describe('a name that resolves to nothing in the workspace', () => {
     // Deeper in: the owners' imports go along, however far out.
     ws = ensureViewInside(ws, 'Vehicle')
     ws = sysml(ws, 'speed', { metaclass: 'AttributeUsage', type: 'SpeedValue' }, 'inside-Vehicle')
+    // A member imported by its name is that package's; any other name, of every package imported whole.
     expect(said(ws)).toEqual([
-      "Attribute 'speed' is typed by 'SpeedValue', from the standard library (ISQ), not checked",
       "Attribute 'mass' of Part def 'Vehicle' is typed by 'MassValue', from the standard library (ISQBase), not checked",
-      "Attribute 'length' of Part def 'Vehicle' is typed by 'LengthValue', from the standard library (ISQ), not checked",
-      "Attribute 'unit' of Part def 'Vehicle' is typed by 'm', from the standard library (SI), not checked",
+      "Attribute 'length' of Part def 'Vehicle' is typed by 'LengthValue', from the standard library (ISQ or SI), not checked",
+      "Attribute 'unit' of Part def 'Vehicle' is typed by 'm', from the standard library (ISQ or SI), not checked",
+      "Attribute 'speed' is typed by 'SpeedValue', from the standard library (ISQ or SI), not checked",
     ])
   })
 

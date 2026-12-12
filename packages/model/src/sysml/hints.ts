@@ -2,7 +2,7 @@ import type { HintRule, RuleHint, RuleSet } from '../diagram/hints'
 import type { Workspace } from '../diagram/workspace'
 import { isSysmlUsage } from './model'
 import type { SysmlConnectionMetaclass, SysmlMetaclass } from './model'
-import { along, ancestry, box, called, featureCalled, line, lineCalled, names, nameResolver, ownersOf, sysmlOf } from './hintParts'
+import { along, ancestry, box, called, featureCalled, libraryImportsOf, line, lineCalled, names, nameResolver, ownersOf, segmentsOf, sysmlOf } from './hintParts'
 import type { SysmlLink, SysmlObject } from './hintParts'
 import { connectionChain, connectionEnd, flowItem } from './interconnectionHints'
 import { REQUIREMENT_RULES } from './requirementHints'
@@ -38,16 +38,19 @@ function typesWritten(objects: readonly SysmlObject[]): Typed[] {
 
 /**
  * 1. A name that resolves to nothing in the workspace (a usage's type, a feature's): "not found";
- * a name of the standard library (a package of it, or a scalar value type) gets a quiet word that
- * it is not checked, since the library is not in the workspace.
+ * a name of the standard library (a package of it, a scalar value type, or a plain name an owner
+ * imports from it) gets a quiet word that it is not checked, since the library is not in the workspace.
  */
 function unresolvedName(ws: Workspace): RuleHint[] {
   const { objects, links } = sysmlOf(ws)
   const resolve = nameResolver(ws, objects, links)
+  const imported = libraryImportsOf(ws, links)
   return typesWritten(objects).flatMap(({ who, type, owner }): RuleHint[] => {
     const resolved = resolve(type)
-    if ('library' in resolved) {
-      return [{ rule: 'sysml.library-name', severity: 'info', element: box(owner.id), message: `${who} is typed by '${type}', from the standard library (${resolved.library}), not checked` }]
+    // A plain name the workspace does not have may be one an owner imports from the library.
+    const libraries = 'library' in resolved ? [resolved.library] : 'missing' in resolved && segmentsOf(type).length === 1 ? imported(owner, type) : []
+    if (libraries.length > 0) {
+      return [{ rule: 'sysml.library-name', severity: 'info', element: box(owner.id), message: `${who} is typed by '${type}', from the standard library (${libraries.join(' or ')}), not checked` }]
     }
     if ('missing' in resolved) {
       return [{ rule: 'sysml.name-not-found', severity: 'warning', element: box(owner.id), message: `${who} is typed by '${type}', which is not found: nothing in the workspace has that name` }]

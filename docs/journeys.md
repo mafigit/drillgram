@@ -4948,6 +4948,34 @@ it, with its id, name, text (its doc) and what satisfies and verifies it: "massL
 drawn, the grid says "engine" satisfies "power", and the export differs from the first by one
 line, `satisfy power by engine;`.
 
+## J145 SysML cases and sequences
+
+Test: `apps/web/e2e/j145-sysml-cases-and-sequences.spec.ts`
+
+1. Open the app. Import a `.sysml` file (File, Import, SysML v2) with the part defs "Vehicle" and
+   "Driver", the requirement "massLimit" (id `R1`, a doc), the use case def "Drive Vehicle" (the
+   subject `vehicle : Vehicle`, the actor `driver : Driver`, an objective with a doc, `include use
+   case 'start engine' : 'Start Engine';`) and the use case def "Start Engine". Open "Drive
+   Vehicle" and go back to the Overview. Export as SysML v2.
+2. Add a "Verification def" "Mass Test" from the library "SysML". Connect it to "massLimit" and
+   pick "Verify" under "SysML relationship". Under "Model views", open "Requirements"; close it.
+   Export as SysML v2.
+3. In the notation picker, under "SysML…", pick "New SysML sequence view…" and name it "Start up".
+   Add the parts "person" (type "Driver") and "car" (type "Vehicle"), and an asynchronous message
+   "start of StartCmd" from "person" to "car". Export as SysML v2.
+
+Expected: cases of SysML v2, based on OMG SysML 2.0 (docs/agents/sysml.md, "Cases and
+sequences"), are boxes: "Drive Vehicle" under «use case def», with the compartments "subject"
+(`vehicle : Vehicle`) and "objective" (its doc); the include is a dashed line with an open arrow at
+"Start Engine", «include» and its name "start engine" on it. Inside "Drive Vehicle" the actor
+"driver" is a stick figure under «actor», titled `driver : Driver`. Exported unedited, the file is
+the one imported, byte for byte. "Mass Test" is a card under «verification def», its verify a
+dashed line with «verify»; the grid says "Mass Test" verifies "massLimit"; the export is the file
+imported followed by `verification def 'Mass Test'` whose objective verifies `massLimit`. The
+sequence view is a view of its own: two lifelines, the parts' cards drawn the SysML way, the
+message between them; its export writes the two parts and `message start of StartCmd from person
+to car;`.
+
 ## J147 SysML hints
 
 Test: `apps/web/e2e/j147-sysml-hints.spec.ts`

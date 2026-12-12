@@ -1041,6 +1041,48 @@ test('J7 An agent draws SysML requirements: ids, text, a subject and a constrain
   }
 })
 
+test('J7 An agent draws SysML cases and a sequence: a use case with its actor and an include, a verification case verifying a requirement, messages on a SysML sequence view', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    await call('set_view_notation', { notation: 'sysmlGeneral' })
+    const drive = await call('add_box', { name: 'Drive', sysml: { metaclass: 'UseCaseDefinition', subject: { name: 'vehicle', type: 'Vehicle' }, objective: 'Get there.' } })
+    expect(drive).toMatchObject({ sysml: { metaclass: 'UseCaseDefinition', subject: { name: 'vehicle', type: 'Vehicle' }, objective: 'Get there.' } })
+    await expect(editor.element('Drive').getByRole('list', { name: 'objective' }).getByRole('listitem')).toHaveText(['Get there.'])
+    const start = await call('add_box', { name: 'Start', sysml: { metaclass: 'UseCaseDefinition' } })
+    expect(await call('add_relationship', { from: drive.id, to: start.id, sysml: { metaclass: 'Include' } })).toMatchObject({ sysml: { metaclass: 'Include' } })
+    await expect(editor.line('Drive to Start: «include»')).toBeVisible()
+    // The actor stands in its use case, a stick figure.
+    await call('open_view', { inside_box_id: drive.id })
+    await call('add_box', { name: 'driver', sysml: { metaclass: 'ActorUsage', type: 'Driver' } })
+    await expect(editor.element('driver').getByTestId('sysml-stick-figure')).toBeVisible()
+    await call('open_view', { view_id: 'landscape' })
+    // A verification case verifies a requirement: the grid says it.
+    const requirement = await call('add_box', { name: 'massLimit', sysml: { metaclass: 'RequirementUsage', shortName: 'R1' } })
+    const test = await call('add_box', { name: 'MassTest', sysml: { metaclass: 'VerificationCaseDefinition' } })
+    await call('add_relationship', { from: test.id, to: requirement.id, sysml: { metaclass: 'Verify' } })
+    expect(await call('read_requirements')).toMatchObject({ requirements: [{ box_id: requirement.id, verified_by: [{ box_id: test.id, name: 'MassTest' }] }] })
+    expect(await call('export_diagram', { format: 'sysml' })).toMatchObject({ text: expect.stringContaining('verification def MassTest {\n    objective {\n        verify massLimit;\n    }\n}\n') })
+    // A SysML sequence view, through the sequence tools: two lifelines and a message, written as SysML writes it.
+    const sequence = await call('create_interaction', { name: 'Start up', notation: 'sysmlSequence' })
+    expect(sequence).toMatchObject({ name: 'Start up', notation: 'sysmlSequence' })
+    const person = await call('add_box', { name: 'person', sysml: { metaclass: 'PartUsage' } })
+    const car = await call('add_box', { name: 'car', sysml: { metaclass: 'PartUsage' } })
+    await call('add_message', { from: person.id, to: car.id, kind: 'async', text: 'start of StartCmd' })
+    await expect(editor.interactionMessages).toHaveText(['start of StartCmd'])
+    expect(await call('export_diagram', { format: 'sysml' })).toMatchObject({ text: expect.stringContaining('part person;\n\npart car;\n\nmessage start of StartCmd from person to car;\n') })
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
 test('J7 An agent imports SysML v2 text: packages with what is in them, as one change; text that does not read is refused with its line', async ({ editor, consoleErrors }) => {
   await editor.open()
   const { url, token } = await editor.connectAgent()

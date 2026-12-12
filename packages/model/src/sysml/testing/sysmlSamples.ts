@@ -316,6 +316,63 @@ package Mission {
 `,
   },
   {
+    // SysML 7/10: use cases with a subject, actors, an objective and includes; an analysis with its
+    // result; verification cases whose objective verifies a requirement; messages between the parts
+    // of an occurrence, in their order, one to an event occurrence.
+    name: 'round-trip-cases',
+    text: `package Driving {
+    private import ScalarValues::*;
+    part def Vehicle {
+        attribute mass : Real;
+    }
+    part def Driver;
+    item def StartCmd;
+    item def Ready;
+    requirement <'R1'> massLimit {
+        doc /* The vehicle shall weigh at most 2000 kg. */
+        subject v : Vehicle;
+    }
+    use case def 'Drive Vehicle' {
+        doc /* Driving it somewhere. */
+        subject vehicle : Vehicle;
+        actor driver : Driver;
+        actor passengers : Driver[0..4];
+        objective {
+            doc /* Get the driver where they want to go. */
+        }
+        include use case 'start engine' : 'Start Engine';
+    }
+    use case def 'Start Engine' {
+        subject vehicle : Vehicle;
+    }
+    use case drive : 'Drive Vehicle';
+    analysis def FuelEconomy {
+        subject v : Vehicle;
+        objective {
+            doc /* Know how far it goes. */
+        }
+        return economy : Real;
+    }
+    verification def MassTest {
+        subject v : Vehicle;
+        objective {
+            doc /* Weigh it. */
+            verify massLimit;
+        }
+    }
+    verification massCheck : MassTest;
+    occurrence def StartUp {
+        part driver : Driver {
+            event occurrence turnKey;
+        }
+        part car : Vehicle;
+        message start of StartCmd from driver.turnKey to car;
+        then message ready of Ready from car to driver;
+    }
+}
+`,
+  },
+  {
     name: 'round-trip-tabs-crlf',
     text: 'package Tabs {\r\n\tpart def Box {\r\n\t\tpart inner : Inner[2];\r\n\t}\r\n\tpart def Inner;\r\n}\r\n',
   },
@@ -427,6 +484,69 @@ const DRAWN_REQUIREMENTS: Diagram = {
   ],
 }
 
+/**
+ * Cases and a sequence drawn in the app (SysML 7/10), as the export writes them fresh: a use case
+ * with its subject, objective, an actor and an include; a verification case verifying a
+ * requirement; an analysis; two parts and the messages between them on a sequence view.
+ */
+const DRAWN_CASES: Diagram = {
+  level: 'context',
+  title: 'Overview',
+  notation: 'sysmlGeneral',
+  elements: [
+    { id: 'Vehicle', kind: 'box', name: 'Vehicle', sysml: { metaclass: 'PartDefinition' } },
+    { id: 'Driver', kind: 'box', name: 'Driver', sysml: { metaclass: 'PartDefinition' } },
+    { id: 'Ping', kind: 'box', name: 'Ping', sysml: { metaclass: 'ItemDefinition' } },
+    { id: 'drive', kind: 'box', name: 'Drive Vehicle', sysml: { metaclass: 'UseCaseDefinition', subject: { name: 'vehicle', type: 'Vehicle' }, objective: 'Get there.' } },
+    { id: 'driver', kind: 'box', name: 'driver', inside: 'drive', sysml: { metaclass: 'ActorUsage', type: 'Driver' } },
+    { id: 'start', kind: 'box', name: 'Start Engine', sysml: { metaclass: 'UseCaseDefinition', subject: { name: 'vehicle', type: 'Vehicle' } } },
+    { id: 'massLimit', kind: 'box', name: 'massLimit', sysml: { metaclass: 'RequirementUsage', shortName: 'R1', doc: 'At most 2000 kg.' } },
+    { id: 'test', kind: 'box', name: 'Mass Test', sysml: { metaclass: 'VerificationCaseDefinition', subject: { name: 'v', type: 'Vehicle' }, objective: 'Weigh it.' } },
+    { id: 'economy', kind: 'box', name: 'economy', sysml: { metaclass: 'AnalysisCaseUsage', objective: 'Know how far it goes.' } },
+    { id: 'a', kind: 'box', name: 'a', sysml: { metaclass: 'PartUsage', type: 'Driver' } },
+    { id: 'b', kind: 'box', name: 'b', sysml: { metaclass: 'PartUsage', type: 'Vehicle' } },
+  ],
+  relationships: [
+    { from: 'drive', to: 'start', label: 'start', sysml: { metaclass: 'Include' } },
+    { from: 'test', to: 'massLimit', sysml: { metaclass: 'Verify' } },
+  ],
+  referred: {
+    i1: {
+      name: 'Ping pong',
+      notation: 'sysmlSequence',
+      boxes: [
+        { id: 'a', kind: 'box', name: 'a' },
+        { id: 'b', kind: 'box', name: 'b' },
+      ],
+      interaction: {
+        lifelines: [{ object: 'a' }, { object: 'b' }],
+        fragments: [
+          { id: 'm1', kind: 'async', from: 'a', to: 'b', text: 'ping of Ping' },
+          { id: 'm2', kind: 'async', from: 'b', to: 'a', text: 'pong' },
+        ],
+      },
+    },
+  },
+}
+
+/**
+ * Cases imported and written by the export after edits (SysML 7/10): an objective and a subject
+ * changed, a verify drawn from a verification case usage, an include drawn, a message added and
+ * the messages turned round.
+ */
+export function editedCases(text: string): string {
+  const diagram = sysmlFormat.parse(text)
+  const named = (name: string) => diagram.elements.find((one) => one.name === name)!
+  const [drive, start, check, requirement] = ['Drive Vehicle', 'Start Engine', 'massCheck', 'massLimit'].map(named)
+  drive!.sysml = { ...drive!.sysml!, objective: 'Arrive.', subject: { name: 'car', type: 'Vehicle' } }
+  diagram.relationships.push({ from: check!.id, to: requirement!.id, sysml: { metaclass: 'Verify' } }, { from: named('drive').id, to: start!.id, sysml: { metaclass: 'Include' } })
+  const sequence = Object.values(diagram.referred ?? {})[0]!.interaction
+  const [driver, car] = sequence.lifelines.map((one) => one.object)
+  sequence.fragments.reverse()
+  sequence.fragments.push({ id: 'm9', kind: 'async', from: driver!, to: car!, text: 'stop of StartCmd' })
+  return sysmlFormat.serialize(diagram)
+}
+
 /** What the export writes (SysML 3/10, #95) for the pilot to read: the drawn diagrams fresh, and each round trip imported and edited. */
 export function exportedSysmlSamples(): SysmlSample[] {
   const requirements = SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-requirements')!.text
@@ -434,6 +554,8 @@ export function exportedSysmlSamples(): SysmlSample[] {
     { name: 'exported-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN)) },
     { name: 'exported-requirements-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_REQUIREMENTS)) },
     { name: 'round-trip-requirements-edited', text: editedRequirements(requirements) },
+    { name: 'exported-cases-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_CASES)) },
+    { name: 'round-trip-cases-edited', text: editedCases(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-cases')!.text) },
     ...SYSML_ROUND_TRIPS.map((one) => ({ name: `${one.name}-exported`, text: exportedSysml(one.text) })),
   ]
 }

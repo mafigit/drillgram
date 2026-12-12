@@ -4,6 +4,7 @@ import { SysmlSyntaxError, sysmlProblemText } from './errors'
 import { readSysmlDocument } from './import'
 import { asEnd, editInterconnections, interconnectionMembers, withoutWrittenChains } from './exportInterconnection'
 import { keepNamesFound } from './exportNames'
+import type { SysmlWrittenName } from './exportNames'
 import { sysmlLayoutTarget, writeSysmlDrawing } from './layout'
 import { sysmlName, writeSysml } from './writer'
 import { behaviourElement, behaviourLines, behaviourMembers, editBehaviourLines, editBehaviourParts, elseLinesAfter, isImpliedNode, isWrittenNode, withBehaviourNames } from './exportBehaviour'
@@ -14,6 +15,7 @@ import { caseMembers, caseStatements, editCaseStatements, sysmlSequences } from 
 import type { SysmlSequenceWritten } from './exportCases'
 import { sysmlDrawingOf, sysmlReferenceName, sysmlTree, sysmlTreeName } from '../tree'
 import { DiagramFormatError } from '../../diagram/model'
+import type { SysmlNode } from './cst'
 import type { SysmlTextDocument, SysmlTextElement, SysmlTextReference } from './document'
 import type { SysmlEditRole, SysmlEditTarget } from './editor'
 import type { SysmlElementDescription, SysmlMemberDescription, SysmlWrittenMetaclass } from './writer'
@@ -163,7 +165,7 @@ function edited(drawn: Diagram): string {
   const diagram = withBehaviourNames(drawn)
   const source = diagram.sysmlSource!
   const document = parseSysml(source.text)
-  const { read, paths } = readSysmlDocument(document)
+  const { read, paths, title } = readSysmlDocument(document)
   const base = read.diagram
   const tree = sysmlTree(diagram)
   const lines = diagram.relationships
@@ -216,6 +218,9 @@ function edited(drawn: Diagram): string {
 
   // Renamed elements, and rows of a compartment, whose names in the text follow them.
   const renamed = new Map<SysmlTextElement, string>()
+  // The names written into a header, each read again in the text once all is edited (6b).
+  const writtenNames: SysmlWrittenName[] = []
+  const handles = new Map<SysmlTreeNode, SysmlEditTarget>()
   const handled = new Set<SysmlTextReference>()
   /** A reference as written once the renames are made. */
   const renamedText = (reference: SysmlTextReference): string => {
@@ -274,6 +279,9 @@ function edited(drawn: Diagram): string {
     if (typeNow !== typeWas) {
       guarded(label, () => editor.setReferences(target, 'typing', typeNow === undefined ? [] : [typeNow]))
       for (const reference of text.references) if (reference.role === 'typing') handled.add(reference)
+      // A type a line of feature typing gives is a box: its name is read again in the text.
+      const typing = a.type === undefined ? lines.find((line) => line.from === now.id && line.sysml?.metaclass === 'FeatureTyping' && tree.nodes.has(line.to)) : undefined
+      if (typing !== undefined) for (const name of editor.referenceNodes(target, 'typing')) writtenNames.push({ name, target: () => handles.get(tree.nodes.get(typing.to)!) })
     }
     if (a.multiplicity !== b.multiplicity) guarded(label, () => editor.setMultiplicity(target, a.multiplicity))
     if (!!a.isAbstract !== !!b.isAbstract) guarded(label, () => editor.setAbstract(target, !!a.isAbstract))
@@ -349,6 +357,8 @@ function edited(drawn: Diagram): string {
       if (same([...was].sort(), [...now].sort())) continue
       const wanted = [...now]
       const names: string[] = []
+      // What each name is written for: an element of the text, a box, or nothing the text has (the standard library's).
+      const targets: (() => { readonly node: SysmlNode } | undefined)[] = []
       for (const reference of claim.text.references) {
         if (!roles.includes(reference.role)) continue
         handled.add(reference)
@@ -356,6 +366,7 @@ function edited(drawn: Diagram): string {
         const box = resolved === undefined ? undefined : baseIdAt.get(key(pathOf(resolved)))
         if (box === undefined) {
           names.push(renamedText(reference))
+          targets.push(() => resolved)
           continue
         }
         const to = claimOf.get(box)?.element.id
@@ -363,17 +374,45 @@ function edited(drawn: Diagram): string {
         if (at < 0) continue
         wanted.splice(at, 1)
         names.push(renamedText(reference))
+        targets.push(() => resolved)
       }
-      for (const to of wanted) names.push(sysmlReferenceName(tree, claim.node, tree.nodes.get(to)!))
-      rowEdits.push(() => guarded(`"${claim.node.element.name}"`, () => editor.setReferences(claim.text, role, names)))
+      for (const to of wanted) {
+        names.push(sysmlReferenceName(tree, claim.node, tree.nodes.get(to)!))
+        targets.push(() => handles.get(tree.nodes.get(to)!))
+      }
+      rowEdits.push(() =>
+        guarded(`"${claim.node.element.name}"`, () => {
+          editor.setReferences(claim.text, role, names)
+          editor.referenceNodes(claim.text, role).forEach((name, at) => targets[at] !== undefined && writtenNames.push({ name, target: targets[at]! }))
+        }),
+      )
     }
   }
   // The renames first known, the header's names are written with them.
   for (const edit of rowEdits) edit()
 
+  /** The names a new box's header gives to boxes, as `describe` writes them: each read again in the text (6b). */
+  const noteHeader = (node: SysmlTreeNode) => {
+    const added = handles.get(node)
+    if (added === undefined || !isDeclared(node)) return
+    const to = (metaclasses: Set<string>) => lines.filter((line) => line.from === node.element.id && metaclasses.has(line.sysml?.metaclass ?? '') && tree.nodes.has(line.to)).map((line) => line.to)
+    const typing = node.element.sysml?.type === undefined ? to(new Set(['FeatureTyping'])).slice(0, 1) : []
+    for (const [role, ids] of [['typing', typing], ['specialization', to(SPECIALIZING)], ['redefinition', to(new Set(['Redefinition']))]] as [SysmlEditRole, string[]][]) {
+      if (ids.length === 0) continue
+      let names: SysmlEditTarget[]
+      try {
+        names = editor.referenceNodes(added, role)
+      } catch (error) {
+        // Written as something with no header of names (an end, a step of behaviour).
+        if (error instanceof SysmlEditError) continue
+        throw error
+      }
+      names.forEach((name, at) => ids[at] !== undefined && writtenNames.push({ name, target: () => handles.get(tree.nodes.get(ids[at]!)!) }))
+    }
+  }
+
   // 3. Boxes moved and new, in the order of the tree: each in its owner, at its end.
   const layout = sysmlLayoutTarget(editor)
-  const handles = new Map<SysmlTreeNode, SysmlEditTarget>()
   const atTop = (): { before?: SysmlEditTarget } => (layout === undefined ? {} : { before: layout })
   const placeIn = (owner: SysmlTreeNode | undefined) => (owner === undefined ? atTop() : {})
   for (const node of tree.order) {
@@ -390,6 +429,7 @@ function edited(drawn: Diagram): string {
     if (isImpliedNode(node, (owner) => handles.has(owner) && claims.has(owner))) continue
     const description = asEnd(node.parent, node, describe(node, tree, lines, true))
     guarded(`"${node.element.name}"`, () => handles.set(node, editor.addMember(owner, description, placeIn(node.parent))))
+    noteHeader(node)
   }
 
   // 4. Dependencies: a statement whose lines are all still there stays; the others go, and the lines new are written at the end.
@@ -508,16 +548,21 @@ function edited(drawn: Diagram): string {
     for (const [element, name] of renamed) guarded(`"${name}"`, () => editor.rename(element, name))
   }
   // 6b. Each name of the text still finds what it found: one that no longer does (its element moved or got another short name, or a rename made another hide it) is written anew.
-  if (editor.print() !== source.text) keepNamesFound(document, editor)
+  if (editor.print() !== source.text) keepNamesFound(document, editor, writtenNames)
 
   // 7. The package at the end: anew where boxes moved, or where it names a box that was renamed or moved.
   const drawing = sysmlDrawingOf(diagram)
   const existing = layout === undefined ? undefined : editor.print().slice(editor.span(layout).start, editor.span(layout).end)
   const renamedBox = [...claims.values()].some((claim) => claim.text.qualifiedName !== sysmlTreeName(claim.node))
-  const unchanged =
-    source.layout !== undefined
-      ? (sysmlDrawingOf(diagram, true) ?? '') === source.layout && (existing === undefined || !renamedBox)
-      : drawing === undefined || drawing === existing
+  // What the text's own package said, each box by what stays the same through a rename: as the
+  // import put it in place (`SysmlSource.layout`), else as the text reads (`readSysmlFormat`). Where
+  // the diagram says something else, the package is written anew, or taken out where it would say
+  // nothing (a port's row gone with its port).
+  const said =
+    source.layout ??
+    sysmlDrawingOf(withBehaviourNames({ ...base, ...(title !== undefined && { title }), ...(Object.keys(read.places).length > 0 && { layout: { boxes: read.places, lines: [] } }) }), true) ??
+    ''
+  const unchanged = (sysmlDrawingOf(diagram, true) ?? '') === said && (existing === undefined || !renamedBox)
   if (!unchanged) guarded('The layout', () => writeSysmlDrawing(editor, drawing))
   return editor.print()
 }

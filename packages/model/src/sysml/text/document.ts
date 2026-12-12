@@ -625,6 +625,48 @@ export class SysmlTextDocument {
     return this.resolver.path(undefined, [names], true) === target ? { names, global: true } : undefined
   }
 
+  /**
+   * The shortest way from a feature to an element through the features of each step, as a chain
+   * goes on: `['powertrain', 'engine']` from `car` (typed by `Car`, whose part `powertrain` is
+   * typed by `Powertrain`, which owns `engine`). Each step is found as `resolveSteps` finds it,
+   * among the owned and inherited members of the one before; at most `depth` features in between.
+   * Undefined when no such way finds it.
+   */
+  featurePath(from: SysmlTextElement, target: SysmlTextElement, depth = 3): string[] | undefined {
+    const name = target.effectiveName
+    if (name === undefined) return undefined
+    const seen = new Set<SysmlTextElement>([from])
+    let level: { at: SysmlTextElement; path: string[] }[] = [{ at: from, path: [] }]
+    for (let i = 0; i <= depth && level.length > 0; i++) {
+      for (const { at, path } of level) if (this.resolver.member(at as Element, name) === target) return [...path, name]
+      if (i === depth) break
+      const next: { at: SysmlTextElement; path: string[] }[] = []
+      for (const { at, path } of level) {
+        for (const feature of this.features(at)) {
+          if (seen.has(feature) || feature.effectiveName === undefined || this.resolver.member(at as Element, feature.effectiveName) !== feature) continue
+          seen.add(feature)
+          next.push({ at: feature, path: [...path, feature.effectiveName] })
+        }
+      }
+      level = next
+    }
+    return undefined
+  }
+
+  /** The features an element has, owned then inherited (as `resolve` follows its types and supertypes), each once, in the order of the text. */
+  private features(element: SysmlTextElement, seen = new Set<SysmlTextElement>()): SysmlTextElement[] {
+    if (seen.has(element)) return []
+    seen.add(element)
+    const owned = element.members.filter((member) => member.category === 'usage')
+    const inherited = element.references
+      .filter((reference) => INHERITING.has(reference.role))
+      .flatMap((reference) => {
+        const general = this.resolve(reference)
+        return general === undefined ? [] : this.features(general, seen)
+      })
+    return [...new Set([...owned, ...inherited])]
+  }
+
   /** The line and the column, from 1, of an offset into the text. */
   lineColumn(offset: number): { line: number; column: number } {
     return lineColumn(this.text, offset)

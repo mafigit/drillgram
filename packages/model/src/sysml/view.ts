@@ -54,6 +54,8 @@ export function sysmlDiagramOfView(ws: Workspace, viewId: string): Diagram {
       ...(object.icons !== undefined && object.icons.length > 0 && { icons: [...object.icons] }),
       ...(inSet(object) && { inside: object.parent }),
       ...(object.sysml !== undefined && { sysml: object.sysml }),
+      // The switch of the box around the view inside it (J96), where it is switched.
+      ...(findViewInside(ws, object.id)?.enclosing !== undefined && { viewEnclosing: findViewInside(ws, object.id)!.enclosing }),
     })
     if (on !== undefined && placed(on, object.id)) boxes[object.id] = { ...on.positions[object.id]!, ...(ownSize(object) ?? cardSize(on, object.id)) }
     for (const child of byParent.get(object.id) ?? []) if (wanted.has(child.id)) add(child)

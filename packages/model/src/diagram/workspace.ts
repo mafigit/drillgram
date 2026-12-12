@@ -3943,6 +3943,14 @@ export function importDiagram(
     }
     for (const [name, members] of regions) if (inside) result = groupCards(result, inside.id, members, name)
   }
+  // The switch of the box around the view inside a box (J96), as the file says it (SysML 3/10).
+  for (const element of diagram.elements) {
+    const id = ids.get(element.id)!
+    if (element.viewEnclosing === undefined || result.model.objects.find((o) => o.id === id)?.parent === undefined) continue
+    result = ensureViewInside(result, id)
+    const inside = findViewInside(result, id)
+    if (inside) result = { ...result, views: replaceView(result, { ...inside, enclosing: element.viewEnclosing }) }
+  }
   // SysML v2's views (SysML 8/10): a view each, of the box that owns it in the text.
   result = withSysmlViews(result, diagram.sysmlViews, ids, view.scope)
   if (sysmlSource === undefined) return result

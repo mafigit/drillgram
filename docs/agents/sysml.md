@@ -209,8 +209,18 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   shortest name that finds its element from where it is written, a qualified one stays qualified
   (`Vehicles::Engine` becomes `Power::Engine`, not `Engine`), a `$::` one from the top, and a name
   that used the old short name the new one. A name that found nothing before (the standard
-  library's) stays as written. Only the first step of a chain is looked at (`engine.mass` follows
-  `engine`). Unedited, nothing is read again.
+  library's) stays as written. Every step of a chain is looked at: where a later step no longer finds
+  its element (`car.engine.fuelIn`, the engine moved out of the car's type), the chain goes on to it
+  through the features of the step before where a way leads there (`car.powertrain.engine.fuelIn`,
+  the engine moved into the type of the car's powertrain; `featurePath`, at most three features in
+  between), else it starts anew at that element by the shortest name that finds it
+  (`Chassis::engine.fuelIn`): the steps before it no longer lead there, and SysML's rules may then
+  refuse a connection's end (the pilot does: "Must be an accessible feature"), which the export
+  does not judge. The steps after it stay. The names a header written anew gives (its lines changed,
+  or a box new) are read again too, each against the box it was written for, the kept ones and the
+  new ones alike: `part def Car :> Kinds::Vehicle, Base` where Vehicle moved and Base is new, a name
+  an alias of the text hides that the diagram does not know of qualified. Unedited, nothing is read
+  again.
 - **The package at the end** (`DiagramLayouts`, `sysml/tree.ts` `sysmlDrawingOf`) is the layout of
   every view (the view by its title, the view inside a box by the box's qualified name), and, only
   where there is one, what the diagram draws that SysML has no word for: `DiagramView` (a level or
@@ -218,11 +228,17 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   C4 kind, description, technology, `external`, instances, `sysml = false` for a box with no SysML
   data, `role = "boundary"` for C4's frame and `role = "enclosing"` for the box around it, J96, a
   part around the frame and its siblings; its `fill`, its `shape` where it is not its metaclass's,
-  its `icons` by their names with a space between), `DiagramLine` (a plain line, written as a
+  `shape = "none"` where its metaclass gives one and it has none, a package without its folder
+  (`SYSML_NO_SHAPE`); its `icons` by their names with a space between), `DiagramLine` (a plain line, written as a
   dependency; with `metaclass`, a line of SysML the text writes itself, for its `colour` and
   `style`, dashed or dotted, after the plain ones in an order of their own, as the text reads its
   lines back in its order, not the diagram's) and `DiagramRow` (a port of the compartment "ports", written as a
-  `port`, which the import would read as a box: `compartment = "ports"`). The import reads them
+  `port`, which the import would read as a box: `compartment = "ports"`). The layout of a view inside
+  a box keeps its switch "Draw … around it" (`View.enclosing`, J96) as `enclosing = true;` or
+  `false;`, only where it is switched (a view of no cards gets a layout for it), carried by the
+  format as `DiagramElement.viewEnclosing` (`sysmlDiagramOfView` sets it, `importDiagram` puts it on
+  the view inside the box, as stored, not made plain): read back, the box around follows the switch,
+  not the kinds. A box of no name has no view the layout can name, and keeps no switch. The import reads them
   back (`readSysmlDrawing`): a C4 diagram goes through SysML v2 and comes back the same, which the
   format's contract asks. Each new feature is an optional `ScalarValues::String` as before, and a
   definition lists the features added after the first texts (`fill`, `shape`, `icons`,
@@ -231,7 +247,10 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   back (`importDiagram`); the other formats leave them out. An imported text keeps its own
   package while nothing but names changed: the import notes what the export would then write, each
   box named by its element, not its name (`SysmlSource.layout`); the export writes the package anew
-  only when that differs, or when it names a box that was renamed or moved.
+  only when that differs, or when it names a box that was renamed or moved. Read as the format,
+  the text's own package read the same way stands for that note. Written anew, the package says
+  only what the diagram has now: a port row taken out takes its `DiagramRow` with it, and a package
+  left with nothing is taken out.
 - **Read** (`sysmlFormat.parse`, `readSysmlFormat`): as the import reads (`readSysmlDiagram`), with
   the places of the layout as `Diagram.layout` and its view's name as the title. A text the model
   says in full (the writer writes it the same from the model alone) keeps no copy of itself:
@@ -266,13 +285,21 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   the event: 310 of 310 byte for byte, and as the format and as `importDiagram` with
   `importNamedInteractions` 310 of 310 too. `deploy/sysml-check`'s read step measures the event's
   path, so this cannot be missed again.
-- **Not yet:** a name further along a chain that points to a moved box (`car.engine` where `engine`
-  moved out of the car's type) stays as written; a name written by a header the export rewrites
-  (its lines changed) is the tree's, not read again in the text. A port row taken out leaves its
-  `DiagramRow` in a package the diagram would otherwise not write. A package that lost its folder
-  (no shape) comes back with it. On a workspace the box around the boundary follows from the
-  nesting and the kinds (C4's are drawn around by default); a view's own switch
-  (`View.enclosing`, "Draw … around it") is not kept. A line has no icons.
+- **Measured** on 2026-12-12 (the export's last gaps, same corpus, outside the repository, in the
+  app's image of the check): in each of the 71 files where a later step of a chain names a box, that
+  box moved to the top of the file: every name that found an element in all its steps before finds
+  the same one after, in all 71; 104 names were written anew. Through a workspace (`diagramImported`),
+  the switch of the box around the first view inside a box that has one, switched against its kind:
+  kept and written back byte for byte in 255 of 259 files; the other 4 are 2 boxes of no name (no
+  view the layout can name) and 2 files whose edited round trip differs with a box only coloured too
+  (a tab at the end of the file, a port 12 px off: not this). A package's folder taken off: back
+  without it in 305 of 307, the same 2 files. A port row added to a part def and taken out again,
+  as the format: no `DiagramRow` and no package left in all 156; 85 byte for byte, the other 71
+  keep the body `{ }` the row made of a `;`. `deploy/sysml-check`: 310 of 310 byte for byte, read,
+  imported, and our samples, `round-trip-export-gaps-edited` among them, accepted by the pilot.
+- **Not yet:** a body the export made of a `;` for a member stays `{ }` once that member is taken
+  out again. A switch "Draw … around it" of the view exported from is not written (it is the view
+  the text is imported onto, and keeps its own). A line has no icons.
 
 ## The interconnection view (SysML 4/10, J143)
 

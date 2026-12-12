@@ -991,7 +991,48 @@ export function exportedSysmlSamples(): SysmlSample[] {
     { name: 'exported-gaps-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_GAPS)) },
     { name: 'round-trip-allocations-and-views-edited', text: editedAllocationsAndViews(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-allocations-and-views')!.text) },
     ...SYSML_ROUND_TRIPS.map((one) => ({ name: `${one.name}-exported`, text: exportedSysml(one.text) })),
+    { name: 'round-trip-export-gaps-edited', text: editedExportGaps() },
   ]
+}
+
+/**
+ * A text of ours imported and written by the export after the edits that #95's last gaps are about
+ * (SysML 3/10): a part moved out of the type a chain went through into the type of one of its parts
+ * (`car.engine.fuelIn` becomes `car.powertrain.engine.fuelIn`), a header's
+ * line added while the box its kept name points to moved, a package without its folder, and the box
+ * around a view switched on.
+ */
+export function editedExportGaps(): string {
+  const diagram = sysmlFormat.parse(`// Our own example of the export's edits.
+package Plant {
+    part def Vehicle;
+    part def Base;
+    package Kinds;
+    part def Engine {
+        port fuelIn;
+    }
+    part def Powertrain;
+    part def Car :> Vehicle {
+        part powertrain : Powertrain;
+        part engine : Engine;
+    }
+    part def Tank {
+        port fuelOut;
+    }
+    part def Rig {
+        part car : Car;
+        part tank : Tank;
+        connect tank.fuelOut to car.engine.fuelIn;
+    }
+}
+`)
+  const named = (name: string) => diagram.elements.find((one) => one.name === name)!
+  named('engine').inside = named('Powertrain').id
+  named('Vehicle').inside = named('Kinds').id
+  diagram.relationships.push({ from: named('Car').id, to: named('Base').id, sysml: { metaclass: 'Specialization' } })
+  delete named('Kinds').shape
+  named('Rig').viewEnclosing = true
+  return sysmlFormat.serialize(diagram)
 }
 
 /**

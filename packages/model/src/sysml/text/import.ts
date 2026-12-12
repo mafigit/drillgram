@@ -1,5 +1,5 @@
 import { parseSysml } from './document'
-import { isSysmlLayoutPackage, readSysmlDrawing, readSysmlLayout } from './layout'
+import { isSysmlLayoutPackage, readSysmlDrawing, readSysmlLayout, SYSML_NO_SHAPE } from './layout'
 import { INTERCONNECTION_BOXES, readInterconnection } from './importInterconnection'
 import { SYSML_BEHAVIOUR_BOXES, SysmlBehaviourReader } from './importBehaviour'
 import { isRequirementRow, REQUIREMENT_BOXES, requirementData, requirementIsBox, requirementLines } from './importRequirements'
@@ -501,6 +501,8 @@ function drawn(diagram: Diagram, drawing: SysmlDrawing, named: Map<string, strin
     }
     if (row.fill !== undefined && isFillColour(row.fill)) element.fill = row.fill
     if (row.shape !== undefined && isBoxShape(row.shape)) element.shape = row.shape
+    // A box with no outline of its own where its metaclass gives one: a package without its folder.
+    if (row.shape === SYSML_NO_SHAPE) delete element.shape
     const icons = row.icons?.split(' ').filter((icon) => /^[a-z0-9][a-z0-9-]*$/.test(icon)) ?? []
     if (icons.length > 0) element.icons = [...new Set(icons)]
     const frame = element.kind === 'softwareSystem' || element.kind === 'container' ? element.kind : undefined
@@ -533,6 +535,12 @@ function drawn(diagram: Diagram, drawing: SysmlDrawing, named: Map<string, strin
     if (row.technology !== undefined) line.technology = row.technology
     if (row.colour !== undefined && isLineColour(row.colour)) line.colour = row.colour
     if (row.style !== undefined && isLineStyle(row.style)) line.line = row.style
+  }
+  // The switch of the box around the view inside a box (J96), kept in that view's layout.
+  for (const view of drawing.views) {
+    const id = view.enclosing === undefined ? undefined : named.get(view.view)
+    const element = id === undefined ? undefined : byId.get(ids(id))
+    if (element !== undefined && diagram.elements.includes(element)) element.viewEnclosing = view.enclosing
   }
   if (drawing.view !== undefined && (C4_LEVELS as readonly string[]).includes(drawing.view.level)) {
     diagram.level = drawing.view.level as C4Level

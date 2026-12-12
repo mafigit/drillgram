@@ -376,6 +376,12 @@ export interface DiagramElement {
   uml?: UmlElement
   /** What it is in SysML v2, when it is a SysML element too: a part def, a port (packages/model/src/sysml). Independent of `uml`. */
   sysml?: SysmlElement
+  /**
+   * On the view inside it: whether the box it stands in is drawn as a boundary around that view's
+   * frame (`View.enclosing`, J96; "Draw … around it"). Absent: as the kind of that box says. Only
+   * SysML v2 text keeps it (SysML 3/10, the layout of that view); the other formats leave it out.
+   */
+  viewEnclosing?: boolean
 }
 
 export interface Relationship {
@@ -604,6 +610,7 @@ export function validateDiagram(diagram: Diagram): void {
     }
   }
   for (const element of diagram.elements) {
+    if (element.viewEnclosing !== undefined && typeof element.viewEnclosing !== 'boolean') throw new DiagramFormatError(`Element ${element.id} has a switch of the box around its view that is no yes or no`)
     if (element.region === undefined) continue
     if (element.inside === undefined) throw new DiagramFormatError(`Element ${element.id} stands in a region but inside no element`)
     if (typeof element.region !== 'string' || element.region.trim() === '') throw new DiagramFormatError(`Element ${element.id} stands in a region without a name`)

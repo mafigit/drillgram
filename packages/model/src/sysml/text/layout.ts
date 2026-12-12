@@ -33,6 +33,8 @@ import type { SysmlTextMemberDescription } from './writer'
 // - Positions are kept to a hundredth.
 
 export const SYSML_LAYOUT_PACKAGE = 'DiagramLayouts'
+/** The shape of a box with no outline of its own where its metaclass gives one (`SysmlBoxData.shape`). */
+export const SYSML_NO_SHAPE = 'none'
 export const SYSML_LAYOUT_DEFINITION = 'DiagramLayout'
 
 /** Where a view draws one element. */
@@ -49,6 +51,8 @@ export interface SysmlViewLayout {
   /** The name of the view. */
   view: string
   boxes: SysmlBoxPlace[]
+  /** On the view inside a box: whether the box around it is drawn as a boundary (`View.enclosing`, J96), where it is switched. */
+  enclosing?: boolean
 }
 
 /**
@@ -73,7 +77,11 @@ export interface SysmlBoxData {
   role?: 'boundary' | 'enclosing'
   /** The colour its card is filled with (`DiagramElement.fill`). */
   fill?: string
-  /** Its outline, where it is not the one its metaclass gives (`DiagramElement.shape`). */
+  /**
+   * Its outline, where it is not the one its metaclass gives (`DiagramElement.shape`); `none`
+   * (`SYSML_NO_SHAPE`) where its metaclass gives one and it has none of its own: a package that
+   * lost its folder is a plain box.
+   */
   shape?: string
   /** The names of its icons, by a space between them (`DiagramElement.icons`). */
   icons?: string
@@ -165,7 +173,10 @@ function drawingText(drawing: SysmlDrawing, eol: string): string {
   const rows = drawing.rows ?? []
   const more = drawing.view !== undefined || boxes.length > 0 || lines.length > 0 || rows.length > 0
   const out = [`package ${SYSML_LAYOUT_PACKAGE} {`, `    doc ${sysmlComment(more ? `${DOC} ${MORE}` : DOC)}`, `    metadata def ${SYSML_LAYOUT_DEFINITION} {`]
-  out.push('        attribute viewName : ScalarValues::String;', '        attribute boxes : Base::Anything[0..*] ordered nonunique;', '    }')
+  out.push('        attribute viewName : ScalarValues::String;', '        attribute boxes : Base::Anything[0..*] ordered nonunique;')
+  // Said only where a view says it, as the features of ours added after the first texts.
+  if (drawing.views.some((view) => view.enclosing !== undefined)) out.push(`        attribute enclosing : ${BOOLEAN}[0..1];`)
+  out.push('    }')
   const usages: Record<DrawingKind, object[]> = { view: drawing.view === undefined ? [] : [drawing.view], box: boxes, line: lines, row: rows }
   const used = (['view', 'box', 'line', 'row'] as const).filter((kind) => usages[kind].length > 0)
   for (const kind of used) {
@@ -187,6 +198,7 @@ function drawingText(drawing: SysmlDrawing, eol: string): string {
       })
       out.push('        );')
     }
+    if (view.enclosing !== undefined) out.push(`        enclosing = ${String(view.enclosing)};`)
     out.push('    }')
   }
   const usage = (kind: DrawingKind, values: object) => {
@@ -225,7 +237,12 @@ export function isSysmlLayoutPackage(element: SysmlTextElement): boolean {
 export function readSysmlLayout(document: SysmlTextDocument): SysmlViewLayout[] {
   return metadataOf(document, SYSML_LAYOUT_DEFINITION).map((features) => {
     const name = features.get('viewName') ?? []
-    return { view: typeof name[0] === 'string' ? name[0] : '', boxes: rows(features.get('boxes') ?? []) }
+    const enclosing = features.get('enclosing') ?? []
+    return {
+      view: typeof name[0] === 'string' ? name[0] : '',
+      boxes: rows(features.get('boxes') ?? []),
+      ...(enclosing.length === 1 && typeof enclosing[0] === 'boolean' && { enclosing: enclosing[0] }),
+    }
   })
 }
 

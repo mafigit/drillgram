@@ -184,6 +184,48 @@ export class DiagramEditor {
   }
 
   /**
+   * How the thing with the keyboard's focus shows it (#94): its outline, else the ring its
+   * box-shadow draws, as its contrast with the paper it stands on (WCAG 1.4.11 wants 3:1) and
+   * its width in pixels. The paper is what the grounds of the thing's ancestors make together.
+   */
+  async focusRing(): Promise<{ ratio: number; width: number }> {
+    return this.page.evaluate(() => {
+      const focused = document.activeElement
+      if (!(focused instanceof HTMLElement || focused instanceof SVGElement)) return { ratio: 1, width: 0 }
+      const style = getComputedStyle(focused)
+      let ring: { colour: string; width: number } | undefined
+      if (style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0) ring = { colour: style.outlineColor, width: parseFloat(style.outlineWidth) }
+      else {
+        // A ring of a box-shadow is one without offset or blur that spreads: the widest of them.
+        for (const shadow of style.boxShadow === 'none' ? [] : style.boxShadow.split(/,(?![^(]*\))/)) {
+          const parts = /^\s*(.+?)\s+(-?[\d.]+)px\s+(-?[\d.]+)px\s+([\d.]+)px\s+([\d.]+)px\s*$/.exec(shadow)
+          if (!parts || Number(parts[2]) !== 0 || Number(parts[3]) !== 0 || Number(parts[4]) !== 0) continue
+          if (!ring || Number(parts[5]) > ring.width) ring = { colour: parts[1]!, width: Number(parts[5]) }
+        }
+      }
+      if (!ring) return { ratio: 1, width: 0 }
+      // A canvas pixel blends the grounds as the browser does and turns any colour into sRGB.
+      const pixel = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+      const lay = (colour: string) => {
+        pixel.fillStyle = colour
+        pixel.fillRect(0, 0, 1, 1)
+        return [...pixel.getImageData(0, 0, 1, 1).data].slice(0, 3)
+      }
+      const grounds: string[] = []
+      for (let el = focused.parentElement; el; el = el.parentElement) grounds.unshift(getComputedStyle(el).backgroundColor)
+      let paper = lay('#ffffff')
+      for (const ground of grounds) paper = lay(ground)
+      const seen = lay(ring.colour)
+      const luminance = (colour: number[]) => {
+        const [r, g, b] = colour.map((c) => (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4))
+        return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+      }
+      const [a, b] = [luminance(seen), luminance(paper)].sort((x, y) => y - x)
+      return { ratio: Math.round(((a! + 0.05) / (b! + 0.05)) * 100) / 100, width: ring.width }
+    })
+  }
+
+  /**
    * A relationship on the canvas, by its label: by what it says, or by its name, which says its
    * whole label where far out it shows its words without the technology (#77).
    */

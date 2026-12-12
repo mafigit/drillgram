@@ -144,9 +144,13 @@ Test: `apps/web/e2e/j4-edit-safely.spec.ts`
 4. Delete it, undo, redo.
 5. Add a software system "Shop" in a fresh app, undo with Ctrl+Z (Cmd+Z on a Mac), redo with
    Ctrl+Shift+Z.
+6. In another test, in the light and then the dark theme, Tab to Search, History, the
+   "Structure" tab and "Add shape".
 
 Expected: the Undo and Redo buttons name the keys of the computer ("Undo (⌘+Z)" on a Mac,
 "Undo (Ctrl+Z)" elsewhere). Each undo restores the state before the step, and each redo applies the step again.
+In step 6 each control the keyboard reaches is ringed 2 px wide, in a colour of 3:1 or more
+against the paper of the header or the toolbar it stands on (WCAG 2.2 AA, 1.4.11; #94).
 
 ## J5 Export
 

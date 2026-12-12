@@ -204,7 +204,7 @@ function commitRenaming() {
               :data-communication="view.communication ? 'true' : undefined"
               :data-timing="view.timing ? 'true' : undefined"
               :title="renamable(view) ? 'Double-click to rename' : undefined"
-              class="text-sm leading-7 font-medium whitespace-nowrap"
+              class="rounded-md text-sm leading-7 font-medium whitespace-nowrap"
               :class="changeable(view.id) ? 'pr-1 pl-2.5' : 'px-2.5'"
               @dblclick.prevent="startRenaming(view)"
             >

@@ -68,7 +68,7 @@ function onFocusOut(event: FocusEvent) {
 </script>
 
 <template>
-  <div ref="root" class="markdown-field bg-background flex min-h-0 flex-col rounded-md border" @focusout="onFocusOut">
+  <div ref="root" class="markdown-field bg-background border-input flex min-h-0 flex-col rounded-md border" @focusout="onFocusOut">
     <!-- A press on a button leaves the cursor and the selection in the field. -->
     <markdown-toolbar :for="id" aria-label="Formatting" class="flex flex-wrap gap-px border-b p-0.5" @mousedown.prevent>
       <md-bold role="button" aria-label="Bold" title="Bold (Ctrl+B)"><BoldIcon aria-hidden="true" /></md-bold>

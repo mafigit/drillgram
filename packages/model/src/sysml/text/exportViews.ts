@@ -1,5 +1,5 @@
 import { nameIn } from './exportRequirements'
-import { filtered, filtersOfTexts, inheritedFilters, isSysmlViewElement, ownFilters, shownBy, viewFiltersOf } from './importViews'
+import { exposingSubviews, filtered, filtersOfTexts, inheritedFilters, isSysmlViewElement, ownFilters, shownBy, viewFiltersOf } from './importViews'
 import { sysmlName } from './writer'
 import { sysmlViewWritten } from '../viewData'
 import type { SysmlEditTarget, SysmlPlace, SysmlTextEditor } from './editor'
@@ -23,7 +23,10 @@ import type { Diagram } from '../../diagram/model'
 //   `viewCondition`s), and an expose of its own or of one membership is no way past them. So the
 //   view's own filters go into brackets on each of its other exposes (`expose Car::*[@Hazard];`),
 //   where they keep the same elements, and the box gets a plain `expose`. The filters of a view def
-//   it is typed by cannot be moved: a box they leave out still drops off.
+//   it is typed by cannot be moved, nor can filters changed in the same export: a box they leave out
+//   is exposed by an unnamed view inside the view (`view { expose radio; }`), a subview that SysML
+//   2.0 types by `View` alone, which none of them applies to; the import reads its exposes as the
+//   view's own (`isExposingSubview`).
 
 /** The views of the diagram a tree was made of, for the fresh text. */
 const VIEWS = new WeakMap<SysmlTree, readonly SysmlDiagramView[]>()
@@ -123,9 +126,10 @@ export function editSysmlViews(edit: ViewEdit): void {
       edit.guarded(label, () => editor.moveMember(text, target, target === undefined ? edit.atTop() : {}))
     }
     if (view.name !== was.name) edit.guarded(label, () => editor.rename(text, view.name))
-    editExposes(edit, view, was, text, owner)
+    const subview = editExposes(edit, view, was, text, owner)
     editStatements(edit, view, text, FILTERS, was.sysml.filters, view.sysml.filters)
     editStatements(edit, view, text, VIEWPOINTS, was.sysml.viewpoints, view.sysml.viewpoints)
+    writeSubview(edit, view, text, owner, subview)
     const [written, before] = [sysmlViewWritten(view.sysml, view.notation), sysmlViewWritten(was.sysml, was.notation)]
     if (written.type !== before.type) edit.guarded(label, () => editor.setReferences(text, 'typing', written.type === undefined ? [] : [written.type]))
     if (written.render !== before.render) {
@@ -148,37 +152,88 @@ function inGoneBox(edit: ViewEdit, view: SysmlDiagramView): boolean {
   return false
 }
 
-/** A view's `expose`s, changed only where the boxes on it changed. */
-function editExposes(edit: ViewEdit, view: SysmlDiagramView, was: SysmlDiagramView, text: SysmlTextElement, owner: SysmlTreeNode | undefined): void {
+/** What `editExposes` leaves to write after the view's statements: the boxes an unnamed view inside it exposes, and that view where it is kept. */
+interface SubviewEdit {
+  ids: string[]
+  kept: SysmlTextElement | undefined
+}
+
+/**
+ * A view's `expose`s, changed only where the boxes on it changed. Gives the boxes the view's filters
+ * would leave out, for an unnamed view inside it (`writeSubview`).
+ */
+function editExposes(edit: ViewEdit, view: SysmlDiagramView, was: SysmlDiagramView, text: SysmlTextElement, owner: SysmlTreeNode | undefined): SubviewEdit {
   const before = new Set(was.exposes.flatMap((id) => edit.idNow(id) ?? []))
   const now = new Set(view.exposes.filter((id) => edit.tree.nodes.has(id)))
-  if (before.size === now.size && [...now].every((id) => before.has(id))) return
+  const subviews = exposingSubviews(text)
+  if (before.size === now.size && [...now].every((id) => before.has(id))) return { ids: [], kept: subviews[0] }
   const label = `The view "${view.name}"`
   const exposes = text.members.filter((member) => member.metaclass === 'Expose')
   const covered = new Set<string>()
   const filters = viewFiltersNow(edit.document, text, view, was)
   const removed = new Set<SysmlTextElement>()
+  /** Whether an expose stays: it brings only boxes still on the view, or none (a name of the standard library). */
+  const stays = (expose: SysmlTextElement, applied: readonly ReturnType<typeof viewFiltersOf>[number][]) => {
+    const boxes = shownBy(edit.document, expose, applied)
+      .map((shown) => edit.boxNow(shown.element))
+      .filter((id): id is string | null => id !== undefined)
+    if (boxes.length === 0) return true
+    if (!boxes.every((id) => id !== null && now.has(id))) return false
+    for (const id of boxes) covered.add(id!)
+    return true
+  }
   for (const expose of exposes) {
-    const brought = shownBy(edit.document, expose, filters).map((shown) => edit.boxNow(shown.element))
-    const boxes = brought.filter((id): id is string | null => id !== undefined)
-    // A name of no box (the standard library's) stays.
-    if (boxes.length === 0) continue
-    if (boxes.every((id) => id !== null && now.has(id))) {
-      for (const id of boxes) covered.add(id!)
-      continue
-    }
+    if (stays(expose, filters)) continue
     removed.add(expose)
     edit.guarded(label, () => editor(edit).removeMember(expose))
   }
-  const moved = keptPastOwnFilters(edit, view, was, text, [...now].filter((id) => !covered.has(id)), exposes.filter((expose) => !removed.has(expose)))
+  // An unnamed view inside it: its exposes meet no filter; one left with none goes.
+  let kept: SysmlTextElement | undefined
+  for (const subview of subviews) {
+    const gone = subview.members.filter((expose) => !stays(expose, []))
+    if (gone.length === subview.members.length) edit.guarded(label, () => editor(edit).removeMember(subview))
+    else {
+      kept ??= subview
+      for (const expose of gone) edit.guarded(label, () => editor(edit).removeMember(expose))
+    }
+  }
+  const adding = view.exposes.filter((id) => !covered.has(id) && now.has(id))
+  const moved = keptPastOwnFilters(edit, view, was, text, adding, exposes.filter((expose) => !removed.has(expose)))
+  // The filters a plain expose meets after this edit: none of its own where they went into brackets.
+  const after = moved.size > 0 ? inheritedFilters(edit.document, text) : filters
+  const passes = (id: string) => {
+    if (after.length === 0) return true
+    const element = elementOfBox(edit, id)
+    return element !== undefined && filtered(edit.document, element, after) !== undefined
+  }
   // After the last expose, before what follows it (but the filters moved into the exposes); at the end when nothing does.
   const members = text.members.filter((member) => !moved.has(member))
   const last = exposes.at(-1)
   const next = last === undefined ? members.find((member) => member.metaclass !== 'Documentation') : members.slice(members.indexOf(last) + 1).find((member) => member.metaclass !== 'Expose')
-  for (const id of view.exposes) {
-    if (covered.has(id) || !now.has(id)) continue
-    edit.guarded(label, () => editor(edit).addMember(text, `expose ${nameIn(edit.tree, owner, id)};`, next === undefined ? {} : { before: next }))
+  const subview: string[] = []
+  for (const id of adding) {
+    if (!passes(id)) subview.push(id)
+    else edit.guarded(label, () => editor(edit).addMember(text, `expose ${nameIn(edit.tree, owner, id)};`, next === undefined ? {} : { before: next }))
   }
+  return { ids: subview, kept }
+}
+
+/** The boxes the view's filters would leave out, exposed by an unnamed view inside it: the one there, else a new one at the end of its body. */
+function writeSubview(edit: ViewEdit, view: SysmlDiagramView, text: SysmlTextElement, owner: SysmlTreeNode | undefined, subview: SubviewEdit): void {
+  if (subview.ids.length === 0) return
+  const label = `The view "${view.name}"`
+  const exposes = subview.ids.map((id) => `expose ${nameIn(edit.tree, owner, id)};`)
+  if (subview.kept !== undefined) {
+    for (const expose of exposes) edit.guarded(label, () => editor(edit).addMember(subview.kept, expose))
+    return
+  }
+  edit.guarded(label, () => editor(edit).addMember(text, ['view {', ...exposes.map((expose) => `    ${expose}`), '}'].join('\n')))
+}
+
+/** The element of the imported text a box was read from; undefined for a box new in the diagram, or of another text. */
+function elementOfBox(edit: ViewEdit, id: string): SysmlTextElement | undefined {
+  const origin = edit.tree.nodes.get(id)?.element.sysml?.origin
+  return origin === undefined || origin.source !== edit.source ? undefined : edit.at(origin.path)
 }
 
 const editor = (edit: ViewEdit) => edit.editor
@@ -194,18 +249,14 @@ function keptPastOwnFilters(edit: ViewEdit, view: SysmlDiagramView, was: SysmlDi
   // Filters changed in the same edit are written by `editStatements`, as before.
   if (own.length === 0 || adding.length === 0 || !sameList(view.sysml.filters, was.sysml.filters)) return taken
   const inherited = inheritedFilters(edit.document, text)
-  const elementOf = (id: string) => {
-    const origin = edit.tree.nodes.get(id)?.element.sysml?.origin
-    return origin === undefined || origin.source !== edit.source ? undefined : edit.at(origin.path)
-  }
-  // A box new in the diagram has no text to judge: the filters are moved for it too.
+  // A box new in the diagram has no text to judge: the filters are moved for it too, where the view takes none from its type.
   const leftOut = (id: string) => {
-    const element = elementOf(id)
+    const element = elementOfBox(edit, id)
     return element === undefined || filtered(edit.document, element, own) === undefined
   }
   const through = (id: string) => {
-    const element = elementOf(id)
-    return element === undefined || filtered(edit.document, element, inherited) !== undefined
+    const element = elementOfBox(edit, id)
+    return element === undefined ? inherited.length === 0 : filtered(edit.document, element, inherited) !== undefined
   }
   if (!adding.some((id) => leftOut(id) && through(id))) return taken
   const brackets = own.map((filter) => `[${filter.text}]`).join('')

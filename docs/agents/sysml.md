@@ -935,13 +935,21 @@ shared lists, import and export only register them.
   `filter` statements out and gives the box a plain `expose`; read again, the view shows the same
   boxes and the one added. Its own filters are then none (`SysmlView.filters` empty), the exposes'
   brackets carry them. Measured: the pilot reads such a view (`round-trip-filtered-views-by-hand`).
+- **Past filters that cannot move** (#103): the filters of the view def a view is typed by, and
+  filters changed in the same export, cannot go into brackets. A box added by hand that they leave
+  out is exposed by an unnamed view inside the view, written at the end of its body (`view { expose
+  radio; }`): SysML 2.0 makes a view inside a view a subview (`View::subviews`), typed by `View`
+  alone, so none of the outer view's filters, own or inherited, applies to what it exposes, and the
+  subview is rendered as part of the view. The import reads an unnamed view inside a view whose body
+  is nothing but exposes as a part of that view (`isExposingSubview`): what it exposes is on the
+  view, past its filters (also when they are edited, `sysmlViewFiltered`), and it is no view of its
+  own. A box taken off takes its expose out, and the unnamed view with its last one; a second box
+  goes into the same one. Measured: the pilot reads both (`round-trip-filtered-views-subviews`).
 - **Not yet:** the rest of a view's body (a doc, an alias, `unmapped`) changes only in the text; a
   filter's names resolve in the file of the boxes, not through imports of other files (a
   library's metadata by its last name); a filter edited does not bring back a box an `expose` of
   another file brings; a view's metaclass (`view` or `view def`) is not changed after it is made;
-  a box added by hand that the filters of the view def a view is typed by leave out still drops
-  off at the next import (they cannot be moved), and so does one added in the same export as a
-  change of the view's filters; a view written fresh (a drawn model) keeps its filters in its body.
+  a view written fresh (a drawn model) keeps its filters in its body.
 
 ## Hints (SysML 9/10, J148)
 

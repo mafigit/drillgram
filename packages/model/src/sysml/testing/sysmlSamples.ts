@@ -1221,6 +1221,7 @@ export function exportedSysmlSamples(): SysmlSample[] {
     { name: 'round-trip-allocations-and-views-edited', text: editedAllocationsAndViews(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-allocations-and-views')!.text) },
     { name: 'round-trip-interconnection-gaps-edited', text: editedInterconnectionGaps(SYSML_INTERCONNECTION_GAPS) },
     { name: 'round-trip-filtered-views-by-hand', text: filteredViewByHand(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-filtered-views')!.text) },
+    { name: 'round-trip-filtered-views-subviews', text: filteredViewsPastInherited(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-filtered-views')!.text) },
     { name: 'round-trip-filtered-views-edited', text: editedFilteredViews(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-filtered-views')!.text) },
     ...SYSML_ROUND_TRIPS.map((one) => ({ name: `${one.name}-exported`, text: exportedSysml(one.text) })),
     { name: 'round-trip-export-gaps-edited', text: editedExportGaps() },
@@ -1316,6 +1317,26 @@ export function filteredViewByHand(text: string): string {
   const ws = importDiagram(emptyWorkspace(), ROOT_VIEW_ID, read.diagram, pick(true), pick(false))
   const view = ws.views.find((one) => one.name === 'critical')!.id
   return sysmlFormat.serialize(sysmlDiagramOfView(placeObject(ws, view, ws.model.objects.find((one) => one.name === 'radio')!.id), ROOT_VIEW_ID))
+}
+
+/**
+ * Boxes added by hand that a view's filters leave out where they cannot go into brackets (#103): the
+ * radio on `hazards`, which takes `@Hazard` from its view def, and the horn on `critical`, whose own
+ * filter changes in the same export. Each is exposed by an unnamed view inside the view.
+ */
+export function filteredViewsPastInherited(text: string): string {
+  const read = readSysmlDiagram(text)
+  const top = new Set(read.diagram.elements.filter((element) => element.inside === undefined).map((element) => element.id))
+  const pick = (onTop: boolean) => Object.fromEntries(Object.entries(read.places).filter(([id]) => top.has(id) === onTop))
+  let ws = importDiagram(emptyWorkspace(), ROOT_VIEW_ID, read.diagram, pick(true), pick(false))
+  const view = (name: string) => ws.views.find((one) => one.name === name)!.id
+  const box = (name: string) => ws.model.objects.find((one) => one.name === name)!.id
+  ws = placeObject(ws, view('hazards'), box('radio'))
+  const change = { filters: ['@Hazard and (as Hazard).critical == true'] }
+  const filtered = sysmlViewFiltered(ws, view('critical'), change)
+  ws = applyEvent(ws, { type: 'viewSysmlSet', view: view('critical'), sysml: change, ...(filtered !== undefined && { filtered }) })
+  ws = placeObject(ws, view('critical'), box('horn'))
+  return sysmlFormat.serialize(sysmlDiagramOfView(ws, ROOT_VIEW_ID))
 }
 
 /**

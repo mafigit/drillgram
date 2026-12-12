@@ -36,6 +36,29 @@ export function isSysmlViewElement(element: SysmlTextElement): boolean {
   return element.metaclass === 'ViewUsage' || element.metaclass === 'ViewDefinition'
 }
 
+/**
+ * Whether an element is an unnamed view inside a view that says nothing but `expose`s: a subview
+ * (`View::subviews`), typed by `View` alone, so none of the view's filters, own or of its view def,
+ * applies to what it exposes. The app reads it as a part of the view around it: what it exposes is
+ * on that view. The export writes one for a box added by hand that the view's filters leave out.
+ */
+export function isExposingSubview(element: SysmlTextElement): boolean {
+  return (
+    element.metaclass === 'ViewUsage' &&
+    element.owner !== undefined &&
+    isSysmlViewElement(element.owner) &&
+    element.name === undefined &&
+    element.shortName === undefined &&
+    element.references.length === 0 &&
+    element.members.every((member) => member.metaclass === 'Expose')
+  )
+}
+
+/** The unnamed views inside a view that only expose (`isExposingSubview`). */
+export function exposingSubviews(view: SysmlTextElement): SysmlTextElement[] {
+  return view.members.filter(isExposingSubview)
+}
+
 /** The elements an `expose` exposes, in the order of the text. */
 export function exposedBy(document: SysmlTextDocument, expose: SysmlTextElement): SysmlTextElement[] {
   const reference = expose.references.find((one) => one.role === 'import')
@@ -122,7 +145,7 @@ function viewData(element: SysmlTextElement, origin: SysmlView['origin']): { sys
   for (const member of element.members) {
     const text = member.text
     if (member.metaclass === 'Expose') exposes.push(member)
-    // A view inside it is a view of its own (`within`).
+    // A view inside it is a view of its own (`within`), or, unnamed with only exposes, a part of it.
     else if (isSysmlViewElement(member)) continue
     else if (member.metaclass === 'ElementFilter') filters.push(text.replace(/^filter\s+/, '').replace(/\s*;$/, ''))
     else if (member.metaclass === 'SatisfyRequirementUsage' || member.metaclass === 'ViewpointUsage') viewpoints.push(text)
@@ -160,7 +183,9 @@ export function readSysmlView(
   const ids: string[] = []
   const named = new Map<string, string>()
   const undecided: NonNullable<SysmlView['undecided']> = []
-  for (const expose of exposes) {
+  // The exposes of an unnamed view inside it meet none of its filters (`isExposingSubview`).
+  const brought = [...exposes.map((expose) => ({ expose, filters })), ...exposingSubviews(element).flatMap((subview) => subview.members.map((expose) => ({ expose, filters: [] })))]
+  for (const { expose, filters } of brought) {
     for (const shown of shownBy(document, expose, filters)) {
       const id = idOf(shown.element)
       if (id === undefined) continue

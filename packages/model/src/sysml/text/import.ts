@@ -4,7 +4,7 @@ import { INTERCONNECTION_BOXES, isJunctionStatement, junctionEnds, junctionLines
 import { SYSML_BEHAVIOUR_BOXES, SysmlBehaviourReader } from './importBehaviour'
 import { isRequirementRow, REQUIREMENT_BOXES, requirementData, requirementIsBox, requirementLines } from './importRequirements'
 import { readAllocation } from './importAllocation'
-import { isSysmlViewElement, readSysmlView } from './importViews'
+import { isExposingSubview, isSysmlViewElement, readSysmlView } from './importViews'
 import { CASE_BOXES, caseBoxMetaclass, caseData, caseIsBox, caseObjective, includeLine, isCaseRow, messageOrderPairs, messageSuccession, sysmlMessage } from './importCases'
 import type { SysmlTextMessage } from './importCases'
 import { SYSML_KEYWORD, sysmlShape, tidySysmlElement, tidySysmlFeature } from '../model'
@@ -265,12 +265,12 @@ class Reading {
     return kept
   }
 
-  /** A view, and the views inside it: each a view of its own, noting the one it stands in. */
+  /** A view, and the views inside it: each a view of its own, noting the one it stands in; an unnamed one that only exposes is a part of it. */
   private view(element: SysmlTextElement, path: number[], within: number | undefined): void {
     const at = this.views.length
     this.views.push({ element, path, ...(within !== undefined && { within }) })
     element.members.forEach((member, index) => {
-      if (isSysmlViewElement(member)) this.view(member, [...path, index], at)
+      if (isSysmlViewElement(member) && !isExposingSubview(member)) this.view(member, [...path, index], at)
     })
   }
 

@@ -1,6 +1,6 @@
 import { parseSysml } from './document'
 import { parseSysmlFilter } from './filters'
-import { filtered, filtersOfTexts, inheritedFilters, isSysmlViewElement, shownBy } from './importViews'
+import { exposingSubviews, filtered, filtersOfTexts, inheritedFilters, isSysmlViewElement, shownBy } from './importViews'
 import { changedSysmlView } from '../views'
 import type { SysmlTextDocument, SysmlTextElement } from './document'
 import type { SysmlViewFilter } from './importViews'
@@ -14,7 +14,8 @@ import type { ModelObject, Workspace } from '../../diagram/workspace'
 // metadata, its metaclass), a box drawn by its metaclass alone. The boxes on the view now are
 // judged, and those the view's `expose`s in its text bring that the filters before left out (a box
 // taken off by hand stays off); the filters it takes from the view def it is typed by are applied
-// too, to the boxes of its own text.
+// too, to the boxes of its own text. What an unnamed view inside it exposes stays: no filter of the
+// view applies to it (`isExposingSubview`).
 
 const PARSED = new WeakMap<object, SysmlTextDocument | null>()
 
@@ -88,6 +89,16 @@ export function sysmlViewFiltered(ws: Workspace, viewId: string, change: SysmlVi
     }
   }
   const candidates = Object.keys(view.positions).filter((id) => objects.has(id))
+  // Exposed by an unnamed view inside it: past every filter of the view.
+  const past = new Set<string>()
+  if (viewText !== undefined) {
+    for (const expose of exposingSubviews(viewText.element).flatMap((subview) => subview.members)) {
+      for (const shown of shownBy(viewText.document, expose, [])) {
+        const id = boxOf.get(shown.element)
+        if (id !== undefined && candidates.includes(id)) past.add(id)
+      }
+    }
+  }
   if (viewText !== undefined) {
     const before = [...filtersOfTexts(viewText.document, old), ...inherited]
     for (const expose of viewText.element.members.filter((member) => member.metaclass === 'Expose')) {
@@ -103,6 +114,10 @@ export function sysmlViewFiltered(ws: Workspace, viewId: string, change: SysmlVi
   const shown: string[] = []
   const undecided: SysmlUndecided[] = []
   for (const id of candidates) {
+    if (past.has(id)) {
+      shown.push(id)
+      continue
+    }
     const verdict = verdictOf(ws, objects.get(id)!, texts, inherited, viewText?.document)
     if (verdict !== undefined) {
       shown.push(id)

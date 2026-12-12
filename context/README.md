@@ -1387,12 +1387,19 @@ Project started 2026-11-03.
   The client can read the workspace, switch views, edit the diagram, arrange cards, import and
   export, and move through history. Its frames take a cloud's style and stand in frames (J77, J79); it adds infrastructure nodes (J82) and tells flows (J13: `create_flow`, `add_flow_step`, `edit_flow_step`, `move_flow_step`, `delete_flow_step`; `read_diagram` and `read_workspace` give the steps and say which views are flows). It colours boxes (`set_box_color`) and frames (`group_boxes`, `edit_group`: `color`, `opacity`), resizes cards (`resize_box`), sticks notes (`attach_note`, `detach_note`), takes cards off added views (`remove_boxes_from_view`) and reads, writes and resolves comments as "Agent" (`read_comments`, `add_comment`, `reply_to_comment`, `resolve_comment`, `delete_comment`). It finds where a box is used and reads the dependency matrix (J88: `find_usages`, `read_dependency_matrix`), and the grid of SysML requirements (J144: `read_requirements`); it draws a SysML sequence view with `create_interaction`'s `notation` (J146). It records architecture decisions (J101: `list_decisions`, `read_decision`, `add_decision`, `edit_decision`, `link_decision`, `unlink_decision`, `supersede_decision`, `delete_decision`; `read_diagram` and `read_workspace` give a box's `decisions`). It gathers a landscape from other workspaces and updates it (J99: `gather_workspaces`, `update_from_sources`; `read_workspace` lists the sources), imports Docker Compose (`import_diagram` with `compose`) and compares a box with a Compose file (J100: `compare_with_compose`). It tags boxes (J12: `tag_box`, `untag_box`, `rename_tag`, `delete_tag`, `rename_tag_group`, `delete_tag_group`; `read_workspace` gives `tag_groups`) and leaves cards off a view (J94: `leave_off_view`, `show_on_view_again`; `read_diagram` gives `left_off`). Rule (owner, 2026-12-01): every feature that changes or reads a diagram is a tool too; UI-only settings (theme, lock, camera marks) are not. The sharing dialog gives setup instructions for Claude, Codex
   and Claude Code. Changes go into the workspace's change log. See [operations](operations.md#connect-an-mcp-client).
-  While a client is connected a neutral chip over the canvas says "Agent connected" ("· working"
-  while a tool call runs; `AgentPresence.vue` in `App.vue`); what a tool call changed is ringed
+  While sharing, a neutral chip over the canvas says "Sharing · waiting for an agent" until the
+  first tool call reaches the tab (the relay's socket opens long before any client: #89), then
+  "Agent connected" ("· working" while a tool call runs; `AgentPresence.vue` in `App.vue`,
+  `agentCalled` and `agentSharingEnds` in `lib/agentSharing.ts`); its title says the minutes
+  sharing has left, so it takes the pointer, though no click. The tab keeps the hour itself
+  (`connectAgent`): when it is up sharing ends at once, without waiting for the relay to answer
+  the close, and a card says so (`sharingEndedNotice`), unless "Let agents in" starts it again.
+  The dialog's URL, token and setup blocks each have a Copy button (`CodeCopy.vue`, `label` for
+  its name); the token is a masked field until "Show token". What a tool call changed is ringed
   a moment (`lib/agentTouched.ts`) and logged with `by: 'agent'` ("Agent: …" in the history,
-  `changeEntry` in the model). The router asks before the workspace is left, which
-  ends the connection (`lib/agentSharing.ts`: a guard for every way out but a deleted
-  workspace).
+  `changeEntry` in the model). The router asks before the workspace is left while sharing, an
+  agent called or not, which ends the connection (`lib/agentSharing.ts`: a guard for every way
+  out but a deleted workspace).
 - Comments (J17, 2026-11-27): "Comment" in the toolbar (or C), then a click on the canvas or
   a card places a pin there, a speech bubble with the first letter of its author's name in a
   colour of that name (`components/comments/`). One on a card goes where the card goes

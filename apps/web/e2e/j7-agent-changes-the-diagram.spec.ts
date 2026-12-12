@@ -94,26 +94,39 @@ test('J7 Where agents connect another way, the dialog says how in the deployment
 test('J7 A chip says an agent is connected, its changes are marked, and leaving the workspace asks first', async ({ editor, page, request, consoleErrors }) => {
   await editor.open()
   const glow = page.getByRole('status').filter({ hasText: 'Agent connected' })
+  const waiting = page.getByRole('status').filter({ hasText: 'Sharing · waiting for an agent' })
   await expect(glow).toHaveCount(0)
+  await expect(waiting).toHaveCount(0)
 
-  // With an agent connected: a chip in the chrome says so, neutral as the rest of it: no glow
-  // around the window, no gradient.
+  // Sharing, with no agent yet: the chip says it waits for one, not that one is connected. It
+  // is neutral as the rest of the chrome: no glow around the window, no gradient. Its title says
+  // how long sharing has left.
   const { url, token } = await editor.connectAgent()
-  await expect(glow).toBeVisible()
+  await expect(waiting).toBeVisible()
+  await expect(glow).toHaveCount(0)
+  await expect(waiting).toHaveAttribute('title', 'Sharing ends in 60 minutes')
+  await page.clock.fastForward('20:00')
+  await expect(waiting).toHaveAttribute('title', 'Sharing ends in 40 minutes')
   await expect(page.getByTestId('agent-glow')).toHaveCount(0)
-  expect(await glow.evaluate((chip) => getComputedStyle(chip).backgroundImage)).toBe('none')
-  // It takes no click: the app under it is used as ever.
+  expect(await waiting.evaluate((chip) => getComputedStyle(chip).backgroundImage)).toBe('none')
+  // The app beside it is used as ever.
   await editor.addElement('Software System', 'Online Shop')
   await expect(editor.element('Online Shop')).toBeVisible()
 
-  // What the agent changes is ringed a moment on the canvas, and is the agent's in the history.
+  // From the agent's first call on, an agent is connected. What it changes is ringed a moment
+  // on the canvas, and is the agent's in the history.
   const client = new Client({ name: 'drillgram-presence', version: '1.0.0' })
   await client.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }))
+  await expect(waiting).toBeVisible()
   try {
     await client.callTool({ name: 'add_box', arguments: { kind: 'softwareSystem', name: 'Billing' } })
   } finally {
     await client.close()
   }
+  await expect(glow).toBeVisible()
+  await expect(waiting).toHaveCount(0)
+  await expect(glow).toHaveAttribute('title', 'Sharing ends in 40 minutes')
+  expect(await glow.evaluate((chip) => getComputedStyle(chip).backgroundImage)).toBe('none')
   await expect(editor.element('Billing').getByTestId('agent-touched')).toHaveCount(1)
   await expect(editor.element('Online Shop').getByTestId('agent-touched')).toHaveCount(0)
   await expect(editor.element('Billing').getByTestId('agent-touched')).toHaveCount(0)
@@ -166,16 +179,107 @@ test('J7 A chip says an agent is connected, its changes are marked, and leaving 
   await expect(editor.element('Online Shop')).toBeVisible()
   await expect(asking).toHaveCount(0)
 
-  // The chip goes with the connection, also when sharing is stopped by hand.
+  // Sharing anew, no agent has called yet: the chip waits again, and leaving is still asked.
   await editor.connectAgent()
-  await expect(glow).toBeVisible()
+  await expect(waiting).toBeVisible()
+  await expect(glow).toHaveCount(0)
+  await editor.workspace.click()
+  await page.getByRole('menuitemradio', { name: 'Other' }).click()
+  await expect(asking).toBeVisible()
+  await asking.getByRole('button', { name: 'Stay' }).click()
+  await expect(editor.workspace).toContainText('My workspace')
+  // The chip goes with the connection, also when sharing is stopped by hand.
   await editor.disconnectAgent()
   await page.keyboard.press('Escape')
+  await expect(waiting).toHaveCount(0)
   await expect(glow).toHaveCount(0)
   // The agent's change stays the agent's.
   await page.reload()
   await editor.openHistory()
   await expect(editor.changes.filter({ hasText: 'Billing' })).toHaveText(/^Agent: /)
+  expect(consoleErrors).toEqual([])
+})
+
+test('J7 When sharing ends after its hour, a card says so; let in always, sharing starts again without one', async ({ editor, page, request, consoleErrors }) => {
+  await editor.open()
+  const works = async (token: string, url: string) =>
+    (await request.post(url, {
+      headers: { Accept: 'application/json, text/event-stream', Authorization: `Bearer ${token}` },
+      data: { jsonrpc: '2.0', id: 1, method: 'tools/list' },
+    })).status()
+  const ended = page.getByRole('alert').filter({ hasText: 'Agent sharing ended after an hour. Start sharing again to let the agent back in.' })
+  const chip = page.getByRole('status').filter({ hasText: /Sharing · waiting for an agent|Agent connected/ })
+
+  const first = await editor.connectAgent()
+  await expect(chip).toBeVisible()
+  await page.clock.fastForward('01:00:00')
+  await expect(ended).toBeVisible()
+  await expect(chip).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Connect agent' })).toBeVisible()
+  await expect.poll(() => works(first.token, first.url)).toBe(401)
+  await ended.getByRole('button', { name: 'Close' }).click()
+  await expect(ended).toHaveCount(0)
+
+  // Let in whenever Drillgram is open here: the hour ends, sharing starts again, and nothing is said.
+  await page.getByRole('button', { name: 'Connect agent' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Connect agent' })
+  await dialog.getByLabel('Let agents in whenever Drillgram is open here').check()
+  await expect(dialog.getByLabel('Bearer token')).toHaveValue(/^[a-f0-9]{64}$/)
+  const second = await dialog.getByLabel('Bearer token').inputValue()
+  await page.keyboard.press('Escape')
+  await page.clock.fastForward('01:00:00')
+  await page.getByRole('button', { name: 'Agent sharing active' }).click()
+  await expect(dialog.getByLabel('Bearer token')).not.toHaveValue(second)
+  await expect(dialog.getByLabel('Bearer token')).toHaveValue(/^[a-f0-9]{64}$/)
+  await page.keyboard.press('Escape')
+  await expect(chip).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Agent sharing active' }).click()
+  await dialog.getByLabel('Let agents in whenever Drillgram is open here').uncheck()
+  await dialog.getByRole('button', { name: 'Stop sharing' }).click()
+  expect(consoleErrors).toEqual([])
+})
+
+test('J7 The address, the key and each command are copied with one press; the key is masked until shown', async ({ editor, page, consoleErrors }) => {
+  // What the page hands the clipboard, kept here: WebKit lets no test read the clipboard back.
+  await page.addInitScript(() => {
+    const copied: string[] = []
+    Object.assign(window, { copied })
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => void copied.push(text) } })
+  })
+  const copied = () => page.evaluate(() => (window as unknown as { copied: string[] }).copied)
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  await page.getByRole('button', { name: 'Agent sharing active' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Connect agent' })
+
+  await dialog.getByRole('button', { name: 'Copy URL' }).click()
+  await expect(dialog.getByRole('button', { name: 'Copied' })).toBeVisible()
+  expect(await copied()).toEqual([url])
+
+  // The key is not on the screen, which is often shared, until asked for; Copy takes all of it.
+  const key = dialog.getByLabel('Bearer token')
+  await expect(key).toHaveAttribute('type', 'password')
+  await dialog.getByRole('button', { name: 'Copy token' }).click()
+  expect(await copied()).toEqual([url, token])
+  await dialog.getByRole('button', { name: 'Show token' }).click()
+  await expect(key).toHaveAttribute('type', 'text')
+  await expect(key).toHaveValue(token)
+  await dialog.getByRole('button', { name: 'Hide token' }).click()
+  await expect(key).toHaveAttribute('type', 'password')
+
+  // Each block of a client's setup has a button of its own.
+  await dialog.getByRole('tab', { name: 'Codex', exact: true }).click()
+  const setup = dialog.getByRole('tabpanel', { name: 'Codex', exact: true })
+  const prompt = setup.getByRole('code').filter({ hasText: 'read -rs DRILLGRAM_MCP_TOKEN' })
+  const add = setup.getByRole('code').filter({ hasText: 'codex mcp add drillgram' })
+  await expect(setup.getByRole('button', { name: 'Copy', exact: true })).toHaveCount(2)
+  await setup.getByRole('button', { name: 'Copy', exact: true }).nth(1).click()
+  await expect(setup.getByRole('button', { name: 'Copied', exact: true })).toBeVisible()
+  expect((await copied()).at(-1)).toBe(await add.textContent())
+  await setup.getByRole('button', { name: 'Copy', exact: true }).first().click()
+  expect((await copied()).at(-1)).toBe(await prompt.textContent())
+  await dialog.getByRole('button', { name: 'Stop sharing' }).click()
   expect(consoleErrors).toEqual([])
 })
 

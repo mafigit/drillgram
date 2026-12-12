@@ -90,6 +90,16 @@ test('J152 A part shows the parts and ports of its definition, its connections e
   const inside = editor.relationships.and(page.getByRole('button', { name: 'dataOut to sensorIn', exact: true }))
   expect(await runsBetween(editor, inside, editor.element('dataOut'), editor.element('sensorIn'))).toBe(true)
   await expect(editor.hintCount).toHaveAccessibleName('No hints')
+  // The names of the inherited ports, outside their cards, stand in the sensing part's card too.
+  for (const port of ['pwrIn', 'sensorIn', 'dataOut', 'pwr']) expect(await liesIn(editor.element(port).getByTestId('port-name'), sensing), port).toBe(true)
+
+  // What the part has from its definition is changed there: an edit of it here is refused, saying where.
+  await editor.openEditForm('controller')
+  const form = page.getByRole('form', { name: /^Edit / })
+  await form.getByRole('textbox', { name: 'Title' }).fill('ctl')
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect(editor.errors.last()).toContainText('from its definition "Sensing"')
+  await expect(editor.element('controller').getByTestId('sysml-title')).toHaveText('^controller : Controller')
 
   // Exported unedited: the text as it came in, nothing of what the parts inherit written into it.
   await editor.backTo('Overview')

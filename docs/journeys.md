@@ -4954,6 +4954,11 @@ on its left and right sides, below its name; each port's name stands outside the
 the other names and of the other cards; every row of "attributes" is whole in the card, under
 neither the open button nor a port.
 
+In a fresh app, import a package "Hubs" with a part def "Hub" alone in it: six attributes, two
+ports of long names and a part, and open "Hubs"; zoom out past 0.6 (a test of its own). Expected:
+the package's frame goes round the names of Hub's ports, outside the card on both its sides; far
+out the badge "has parts" stands under the last row of "attributes", on none of them.
+
 ## J142 SysML v2 text exported
 
 Test: `apps/web/e2e/j142-sysml-export.spec.ts`
@@ -5327,6 +5332,10 @@ deleted, the other two stay, written in the package.
 Moved (a test of its own): "allocationView" set to "A view of: Logical" in its form. Expected: it is
 a view of "Logical", and the export writes it inside the package "Logical", the rest as it was.
 
+Elsewhere (a test of its own): a package "Views" whose view "partsView" exposes the part defs of the
+package "Parts"; open "Views", then "partsView". Expected: Wheel and Seat are on it, and no frame of
+"Views", which holds none of them, stands empty over them.
+
 ## J148 SysML hints
 
 Test: `apps/web/e2e/j148-sysml-hints.spec.ts`
@@ -5443,14 +5452,17 @@ Test: `apps/web/e2e/j152-sysml-inherited-features.spec.ts`
 2. Go back to the Overview and export it as SysML v2.
 3. Open "Robots", open "Controller" and add the port "debug" typed `DataPort` from the library
    "SysML". Go back to "Robots" and open "Robot". Undo. Reload, go back to "Robots" and open
-   "Robot".
+   "Robot". Open the form of `^controller`, change its title and save, before the export.
 
 Expected: the view inside "Robot" is a SysML interconnection view. The card `sensing : Sensing`
 holds the cards `^controller : Controller` and `^sensor : Sensor` (the caret: features the part
 has from its definition, kept in step with it, never written into the text), each with the ports
 of its definition on its border; `supply : Supply` has its port `pwrOut`. The robot's connections
 run from `pwrOut` to the ports `pwrIn` and `pwr` deep in the sensing part, and the sensing's own
-connection runs from `dataOut` to `sensorIn` inside it. No hints. The export is the file byte for
+connection runs from `dataOut` to `sensorIn` inside it; the names of the ports, outside their
+cards, stand in the sensing part's card too. No hints. The edit of `^controller` is refused on an
+error card that says it is what the part has from its definition "Sensing", where it is changed;
+its title stays. The export is the file byte for
 byte. The port "debug" added to "Controller" is on the controller in the sensing part too; Undo
 takes it away everywhere and shows "Controller", where it was added; after the reload the parts
 and lines are as before.

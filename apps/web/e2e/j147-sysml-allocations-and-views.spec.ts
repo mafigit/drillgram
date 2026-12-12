@@ -364,3 +364,25 @@ test('J147 A view moved to another box in its form is a view of that box, and is
   await expect(page.getByRole('alert')).toHaveCount(0)
   expect(consoleErrors).toEqual([])
 })
+
+/** Our own: a package of views that show the parts of another package, none of their own. */
+const ELSEWHERE = `package Parts {
+    part def Wheel;
+    part def Seat;
+}
+package Views {
+    view partsView {
+        expose Parts::*;
+    }
+}
+`
+
+test('J147 A view that shows the boxes of another package draws no empty frame of its own package over them', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  await editor.importSysml(ELSEWHERE, 'views.sysml')
+  await editor.drillDown('Views')
+  await editor.goToView('partsView')
+  for (const name of ['Wheel', 'Seat']) await expect(editor.element(name)).toBeVisible()
+  await expect(editor.boundary).toHaveCount(0)
+  expect(consoleErrors).toEqual([])
+})

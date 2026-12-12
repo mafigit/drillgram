@@ -206,3 +206,41 @@ test('J141 A part def\'s ports come in on its sides below its name, each name ou
   }
   expect(consoleErrors).toEqual([])
 })
+
+/** Our own: a hub alone in its package, its ports' names long, its rows many, a part inside it. */
+const HUB = `package Hubs {
+    part def Hub {
+        attribute mass : Real;
+        attribute width : Real;
+        attribute depth : Real;
+        attribute height : Real;
+        attribute power : Real;
+        attribute channels : Integer;
+        port upstreamConnection;
+        port downstreamConnection;
+        part fan;
+    }
+}
+`
+
+test('J141 The frame of a package goes round the names of its cards\' ports; far out the badge of a box with parts lies on none of its rows', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.importSysml(HUB, 'hubs.sysml')
+  await editor.drillDown('Hubs')
+  const hub = editor.element('Hub')
+  const frame = await boxOf(editor.boundary)
+  for (const port of ['upstreamConnection', 'downstreamConnection']) {
+    const name = await boxOf(editor.element(port).getByTestId('port-name'))
+    expect(name.x >= frame.x && name.x + name.width <= frame.x + frame.width && name.y >= frame.y && name.y + name.height <= frame.y + frame.height, port).toBe(true)
+  }
+
+  // Far out: the badge under the last row, as under a name that reaches down there.
+  const zoom = () => editor.canvas.evaluate((canvas) => Number(getComputedStyle(canvas.querySelector('.vue-flow')!).getPropertyValue('--zoom')))
+  while ((await zoom()) > 0.6) await page.getByRole('button', { name: 'Zoom out' }).click()
+  const badge = hub.getByRole('button', { name: /^Open Hub/ })
+  await expect(badge.getByTestId('has-parts')).toBeVisible()
+  const rows = await hub.getByRole('list', { name: 'attributes' }).getByRole('listitem').all()
+  expect(rows).toHaveLength(6)
+  for (const row of rows) expect(overlap(await boxOf(row), await boxOf(badge)), await row.textContent() ?? '').toBe(false)
+  expect(consoleErrors).toEqual([])
+})

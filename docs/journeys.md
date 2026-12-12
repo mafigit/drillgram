@@ -4940,6 +4940,16 @@ Test: `apps/web/e2e/j142-sysml-export.spec.ts`
    in "ports", and save. Go back to the Overview and export it as SysML v2.
 8. In a new workspace, import that file. Open "Vehicles", then "Power"; go back to the Overview and
    export it again.
+9. In a new workspace, import a file of the package "Plant": the part defs "Vehicle", "Base",
+   "Engine" (the port `fuelIn`), "Tank" (the port `fuelOut`), "Chassis", the package "Kinds", the
+   part def "Car" (`:> Vehicle`, with the part `engine : Engine`) and the part def "Rig" (the parts
+   `car : Car` and `tank : Tank`, `connect tank.fuelOut to car.engine.fuelIn;`, the attribute
+   `load = car.engine`). Open "Plant", then "Car", move "engine" into "Chassis" and open the hints.
+10. Back in "Plant", move "Vehicle" into "Kinds" and connect "Car" to "Base" as a "Specialization".
+11. Open "Rig"; under "Notation" switch on "Draw Plant around it". Go back to the Overview and export
+    it as SysML v2.
+12. In a new workspace, import that file. Open "Plant", then "Rig"; go back to the Overview and export
+    it again.
 
 Expected: "Export" offers "SysML v2" where the workspace uses SysML (as J117 for UML; an empty
 workspace has nothing to export). The file `overview.sysml` is SysML v2 text, based on OMG SysML 2.0 (docs/agents/sysml.md): `part def Vehicle`
@@ -4953,6 +4963,12 @@ it now stands at the end; `part def <V1> Vehicle` has its short name, `port char
 a member of Vehicle, and the package `DiagramLayouts` keeps its colour and that the port is a row of
 "ports". Imported again, Vehicle is blue, lists `charge : ChargePort` in "ports" with no port on its
 border, Engine stands in "Power", and the file exported unedited is the same.
+A hint on the connection says that `car.engine.fuelIn` no longer reaches "engine", which moved to
+"Chassis", and that SysML v2 text cuts the end to `car`. Every name of the text still finds an
+element, and the text stays valid SysML: the connection's end is `car`, where its line is drawn,
+and so is `attribute load = car;`, the engine no longer a feature of the car; Car, which lost its
+only member, is `part def Car :> Kinds::Vehicle, Base;` again, the header written anew. The layout of Rig's view keeps `enclosing = true;`; imported
+again, Plant is drawn around Rig's view, its switch is on, and the file exported unedited is the same.
 
 ## J143 A SysML interconnection view
 
@@ -5137,7 +5153,26 @@ nothing of "Physical"; "allocationView" with "torqueGenerator" and "engine" only
 between them: a dashed line with an arrow at "engine", labelled «allocate» torqueAllocation. Exported
 unedited, the file is the one imported, byte for byte. With "alternator" on "allocationView", the
 view says `expose Physical::alternator;` after its other exposes, and the rest of the model is as it
-was; where the view's cards stand comes in the layout's package at the end.
+was; where the view's cards stand comes in the layout's package at the end. The allocation's line
+says its type after its name: «allocate» torqueAllocation : LogicalToPhysical.
+
+Filters (a test of its own): a file "Car" with the metadata def "Hazard" (`critical`), the parts
+"seat" (critical), "horn" (not critical) and "radio", and the views "hazards" (`expose
+Car::*[@Hazard];`), "critical" (`filter @Hazard and (as Hazard).critical;`) and "measured" (a filter
+with a call). Expected: "hazards" shows seat and horn, "critical" seat alone, "measured" all three,
+each with a hint that its filter is not evaluated for it; unedited, the file comes back as it was.
+
+Editing (a test of its own): on "hazards", "Notation" holds the form "SysML view". A filter that
+does not read is said at its field and changes nothing. The filter `(as Hazard).critical` and a
+viewpoint saved (the button busy, then done): the horn leaves the view, and the export writes both
+after the view's expose. The filter taken off again: the horn comes back.
+
+A view inside a view (a test of its own): "tables" with the views "engines" and "wheels" in it.
+Expected: three tabs of "Car", "wheels" with "wheel" alone; unedited, the file as it was; "tables"
+deleted, the other two stay, written in the package.
+
+Moved (a test of its own): "allocationView" set to "A view of: Logical" in its form. Expected: it is
+a view of "Logical", and the export writes it inside the package "Logical", the rest as it was.
 
 ## J148 SysML hints
 

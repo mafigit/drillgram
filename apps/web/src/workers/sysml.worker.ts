@@ -2,14 +2,21 @@
 // thousands of lines takes longer than a frame or two to read, every name resolved, and the export
 // of an imported text reads it again to edit it. One request at a time, each answered. The parser
 // is an entry of the model of its own: the page opens without it (J72).
-import type { Diagram } from '@drillgram/model'
-import { readSysmlDiagram, sysmlFormat, SysmlSyntaxError, sysmlProblemText } from '@drillgram/model/sysml-text'
+import type { Diagram, SysmlViewChange, Workspace } from '@drillgram/model'
+import { readSysmlDiagram, sysmlFormat, SysmlSyntaxError, sysmlProblemText, sysmlViewChangeProblem, sysmlViewFiltered } from '@drillgram/model/sysml-text'
 
-type Request = { id: number; text: string } | { id: number; write: Diagram }
+// A SysML view's filters edited (SysML 8/10): what they say of its boxes, from the texts the boxes came from.
+type Request = { id: number; text: string } | { id: number; write: Diagram } | { id: number; viewEdit: { workspace: Workspace; view: string; change: SysmlViewChange } }
 
 addEventListener('message', ({ data }: MessageEvent<Request>) => {
   try {
     if ('write' in data) postMessage({ id: data.id, text: sysmlFormat.serialize(data.write) })
+    else if ('viewEdit' in data) {
+      const { workspace, view, change } = data.viewEdit
+      const problem = sysmlViewChangeProblem(change)
+      const filtered = problem === undefined ? sysmlViewFiltered(workspace, view, change) : undefined
+      postMessage({ id: data.id, viewEdit: { ...(problem !== undefined && { problem }), ...(filtered !== undefined && { filtered }) } })
+    }
     else postMessage({ id: data.id, read: readSysmlDiagram(data.text) })
   } catch (error) {
     // Where it does not read: "Line 3, column 19: …". What cannot be written says so, as a format does.

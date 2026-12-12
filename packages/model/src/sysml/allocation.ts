@@ -89,3 +89,14 @@ export function tidyAllocationParts(value: Record<string, unknown>): SysmlAlloca
   }
   return kept
 }
+
+/**
+ * What an allocation usage says on its line after «allocate»: its name and the allocation def it is
+ * typed by, `torque : LogicalToPhysical`, as an interconnection line says its type
+ * (`interconnectionLabel`). Undefined for another line, and for one that says neither.
+ */
+export function allocationLabel(label: string | undefined, sysml: ({ metaclass: string } & SysmlAllocationParts) | undefined): string | undefined {
+  if (sysml?.metaclass !== 'AllocationUsage') return undefined
+  const words = [label, sysml.type !== undefined ? `: ${sysml.type}` : undefined].filter((word) => word !== undefined && word !== '')
+  return words.length > 0 ? words.join(' ') : undefined
+}

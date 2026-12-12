@@ -196,7 +196,7 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   rows of a compartment are edited in place (by their order when as many as before, else by their
   names; new ones after the last), a type, a multiplicity, `abstract`, a direction and a doc are
   set where they are, a box moved goes to the end of its new owner, a new box to the end of its
-  owner or of the file, a box gone is taken out with what is in it, the names of a header are set
+  owner or of the file, a box gone is taken out with what is in it (an owner whose body is left empty is written with `;` again, as before a member was added), the names of a header are set
   anew where its lines changed (names that are no box, the standard library's, stay), and a
   dependency statement goes when one of its lines did, a new line is a statement at the end.
   A box whose metaclass changed is taken out and written anew. An edit the text has no place for
@@ -209,8 +209,21 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   shortest name that finds its element from where it is written, a qualified one stays qualified
   (`Vehicles::Engine` becomes `Power::Engine`, not `Engine`), a `$::` one from the top, and a name
   that used the old short name the new one. A name that found nothing before (the standard
-  library's) stays as written. Only the first step of a chain is looked at (`engine.mass` follows
-  `engine`). Unedited, nothing is read again.
+  library's) stays as written. Every step of a chain is looked at: where a later step no longer finds
+  its element (`car.engine.fuelIn`, the engine moved out of the car's type), the chain goes on to it
+  through the features of the step before where a way leads there (`car.powertrain.engine.fuelIn`,
+  the engine moved into the type of the car's powertrain; `featurePath`, at most three features in
+  between). Else, where the element stands in a package or at the top, it starts anew at it by the
+  shortest name that finds it (`Spares::engine.fuelIn`), the steps after it kept; where it is a
+  feature of another type, the name is cut after the last step that still finds its element
+  (`connect tank.fuelOut to car;`, `attribute load = car;`): started anew there
+  (`Chassis::engine`) it is no accessible feature, which the pilot refuses as a connection's end
+  and in an expression alike ("Must be an accessible feature", 2026-12-12), and `car` is where the
+  line is drawn. `sysml.connection-chain` says so on the line before the export. The names a header written anew gives (its lines changed,
+  or a box new) are read again too, each against the box it was written for, the kept ones and the
+  new ones alike: `part def Car :> Kinds::Vehicle, Base` where Vehicle moved and Base is new, a name
+  an alias of the text hides that the diagram does not know of qualified. Unedited, nothing is read
+  again.
 - **The package at the end** (`DiagramLayouts`, `sysml/tree.ts` `sysmlDrawingOf`) is the layout of
   every view (the view by its title, the view inside a box by the box's qualified name), and, only
   where there is one, what the diagram draws that SysML has no word for: `DiagramView` (a level or
@@ -218,11 +231,17 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   C4 kind, description, technology, `external`, instances, `sysml = false` for a box with no SysML
   data, `role = "boundary"` for C4's frame and `role = "enclosing"` for the box around it, J96, a
   part around the frame and its siblings; its `fill`, its `shape` where it is not its metaclass's,
-  its `icons` by their names with a space between), `DiagramLine` (a plain line, written as a
+  `shape = "none"` where its metaclass gives one and it has none, a package without its folder
+  (`SYSML_NO_SHAPE`); its `icons` by their names with a space between), `DiagramLine` (a plain line, written as a
   dependency; with `metaclass`, a line of SysML the text writes itself, for its `colour` and
   `style`, dashed or dotted, after the plain ones in an order of their own, as the text reads its
   lines back in its order, not the diagram's) and `DiagramRow` (a port of the compartment "ports", written as a
-  `port`, which the import would read as a box: `compartment = "ports"`). The import reads them
+  `port`, which the import would read as a box: `compartment = "ports"`). The layout of a view inside
+  a box keeps its switch "Draw … around it" (`View.enclosing`, J96) as `enclosing = true;` or
+  `false;`, only where it is switched (a view of no cards gets a layout for it), carried by the
+  format as `DiagramElement.viewEnclosing` (`sysmlDiagramOfView` sets it, `importDiagram` puts it on
+  the view inside the box, as stored, not made plain): read back, the box around follows the switch,
+  not the kinds. A box of no name has no view the layout can name, and keeps no switch. The import reads them
   back (`readSysmlDrawing`): a C4 diagram goes through SysML v2 and comes back the same, which the
   format's contract asks. Each new feature is an optional `ScalarValues::String` as before, and a
   definition lists the features added after the first texts (`fill`, `shape`, `icons`,
@@ -231,7 +250,10 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   back (`importDiagram`); the other formats leave them out. An imported text keeps its own
   package while nothing but names changed: the import notes what the export would then write, each
   box named by its element, not its name (`SysmlSource.layout`); the export writes the package anew
-  only when that differs, or when it names a box that was renamed or moved.
+  only when that differs, or when it names a box that was renamed or moved. Read as the format,
+  the text's own package read the same way stands for that note. Written anew, the package says
+  only what the diagram has now: a port row taken out takes its `DiagramRow` with it, and a package
+  left with nothing is taken out.
 - **Read** (`sysmlFormat.parse`, `readSysmlFormat`): as the import reads (`readSysmlDiagram`), with
   the places of the layout as `Diagram.layout` and its view's name as the title. A text the model
   says in full (the writer writes it the same from the model alone) keeps no copy of itself:
@@ -266,13 +288,26 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   the event: 310 of 310 byte for byte, and as the format and as `importDiagram` with
   `importNamedInteractions` 310 of 310 too. `deploy/sysml-check`'s read step measures the event's
   path, so this cannot be missed again.
-- **Not yet:** a name further along a chain that points to a moved box (`car.engine` where `engine`
-  moved out of the car's type) stays as written; a name written by a header the export rewrites
-  (its lines changed) is the tree's, not read again in the text. A port row taken out leaves its
-  `DiagramRow` in a package the diagram would otherwise not write. A package that lost its folder
-  (no shape) comes back with it. On a workspace the box around the boundary follows from the
-  nesting and the kinds (C4's are drawn around by default); a view's own switch
-  (`View.enclosing`, "Draw … around it") is not kept. A line has no icons.
+- **Measured** on 2026-12-12 (the export's last gaps, same corpus, outside the repository, in the
+  app's image of the check): in each of the 71 files where a later step of a chain names a box, that
+  box moved to the top of the file: every name that found an element in all its steps before finds
+  the same one after, in all 71; 104 names were written anew. Through a workspace (`diagramImported`),
+  the switch of the box around the first view inside a box that has one, switched against its kind:
+  kept and written back byte for byte in 257 of 259 files; the other 2 are boxes of no name (no
+  view the layout can name). A package's folder taken off: back without it in 307 of 307. The first
+  SysML box coloured, exported, imported again and exported unedited: the same text in 310 of 310
+  (before, 308: the package at the end was written anew where nothing in it changed, since a box of
+  no name, `action`, has no qualified name in the text and was taken for a box renamed; written
+  anew, a port 12 px off or a tab at the end of the file changed). A port row added to a part def
+  and taken out again, as the format: no `DiagramRow` and no package left in all 156, 153 byte for
+  byte (85 before: the body `{ }` the row made of a `;` stayed; a body left empty is `;` again); the
+  other 3 kept the tabs that end a body's first line (`{<tabs>`) at the end of the line before the
+  row, where the row's line copied them; a new member's line takes the blank lines before the last
+  member, not the spaces that end a line, and they come back byte for byte too (156 of 156). `deploy/sysml-check`: 310 of 310 byte
+  for byte, read, imported, and our 47 samples, `round-trip-export-gaps-edited` among them (ends cut,
+  started anew and gone on through a feature, a `;` given back), accepted by the pilot.
+- **Not yet:** a switch "Draw … around it" of the view exported from is not written (it is the view
+  the text is imported onto, and keeps its own). A line has no icons.
 
 ## The interconnection view (SysML 4/10, J143)
 
@@ -671,17 +706,20 @@ The action flow view and the state transition view, from files of their own: `sy
 
 Allocations and SysML's own views, from files of their own: `sysml/allocation.ts` (the lines, their
 parts and keywords), `sysml/viewData.ts` (a view's SysML data, its notation, its form) and
-`sysml/views.ts` (views of the workspace made and written), `sysml/text/importAllocation.ts`,
-`importViews.ts`, `exportAllocation.ts`, `exportViews.ts`; the shared lists, import and export only
-register them.
+`sysml/views.ts` (views of the workspace made, edited, moved and written), `sysml/viewHints.ts`,
+`sysml/text/importAllocation.ts`, `importViews.ts`, `filters.ts` (filters evaluated),
+`viewFiltered.ts` (an edit's filters worked out), `exportAllocation.ts`, `exportViews.ts`; the
+shared lists, import and export only register them.
 
 - **Allocations are lines** between any boxes, on any view (`ALLOCATION_LINES`):
   `AllocationUsage` («allocate», `allocate logical to physical`) from what is allocated to what it
-  is allocated to, its name the line's label, its type as written (`type`); an end that names a
+  is allocated to, its name the line's label, its type as written (`type`) and drawn after the name
+  (`«allocate» torque : LogicalToPhysical`, `allocationLabel`, as an interconnection line's); an end that names a
   feature past the innermost box of its chain (`logical.sensing.rate`, where `rate` is no box) runs
   to that box and keeps the chain as written (`sourceChain`, `targetChain`). `AllocationDefinition`
   («allocation def») from the definition its first end is typed by to that of its second, the
-  names of its ends kept (`sourceEnd`, `targetEnd`). Both dashed with an open arrow at the target.
+  names of its ends kept (`sourceEnd`, `targetEnd`; an end of no name, `end : L;`, keeps none). Both
+  dashed with an open arrow at the target.
 - **Import** (`readAllocation`): an allocation whose ends are boxes is a line, with a line for each
   allocation nested in its body; one with named or n-ary ends (`allocate (l ::> a, p ::> b)`), a
   short name, a multiplicity, a value, a modifier, an end that is no box or a body of anything but
@@ -690,17 +728,40 @@ register them.
 - **Export**: fresh, an allocation is a statement in the innermost box around both ends
   (`allocation torque : LogicalToPhysical allocate a.x to b;`, ends through usages with dots, as
   SysML wants an accessible feature), a def `allocation def L2P { end logical : L; end physical : P; }`.
+  An end the line names not has no name, `end : L;`, as the Release's own examples write one
+  (`connection def PressureSeat { end : TireBead[1]; … }`): SysML 2.0 gives a fresh allocation def
+  the ends `source` and `target` of `Allocations::Allocation`, and an end feature of no name
+  redefines the end at its place of the type it specializes (KerML's rule of end features), so
+  nothing is made up.
   Into an imported text a statement whose lines are all there stays; one whose own line changed is
   written anew in its place; one gone is taken out; what was nested in a statement written anew or
   taken out and is still there is written anew in its owner; a line new is a statement in its owner.
 - **A SysML view is a drillgram view** (`View.sysml`, `SysmlView`): a `view` (or a `view def`) at the
   top of the file or in a box is a view of the box that owns it (of the view the text came onto, at
   the top; of the Overview when it exposes its owner or a box around it, which a view inside it
-  cannot show). The boxes it exposes are the cards on it: `expose a;` a, `expose a::*;` what a owns,
-  `expose a::**;` a and all in it; a filter in brackets is not applied. Its type, its rendering
-  (`render asTreeDiagram;`), its filters and the viewpoints it satisfies (`satisfy …;`, a `viewpoint`)
-  are kept as written, the rest of its body as text (`unmapped`). Its places are the layout
-  annotation's view named by its qualified name (`Vehicle::allocationView`).
+  cannot show). So is a view inside a view: a view of its own, of the box the outer one is of,
+  noting the view it stands in (`within`; in the diagram's list its index). The boxes it exposes
+  are the cards on it: `expose a;` a, `expose a::*;` what a owns, `expose a::**;` a and all in it,
+  as its filters keep them (below). Its type, its rendering (`render asTreeDiagram;`), its filters
+  and the viewpoints it satisfies (`satisfy …;`, a `viewpoint`) are kept as written, the rest of its
+  body as text (`unmapped`). Its places are the layout annotation's view named by its qualified name
+  (`Vehicle::allocationView`, `Car::tables::engines`).
+- **Filters are applied** (`text/filters.ts`, `shownBy`): a filter in brackets after an `expose`
+  (`expose Vehicle::**[@Safety];`) decides which of its names it brings; the view's own `filter`s,
+  and those of the views and view defs it is typed by or specializes (in the file), which of all.
+  Each is evaluated on one element: its metadata (the metadata usages in its body, `@Safety {
+  isMandatory = true; }`, prefix metadata `#Safety`, a `metadata … about` it anywhere) and its
+  metaclass, as SysML's reflection gives it. Evaluated: `@T`, `istype T` (T or what specializes it,
+  a metadata def of the file through its `:>`, a metaclass of SysML by a table of SysML 2.0's
+  generalizations: `@SysML::PartUsage` also keeps a connection), `hastype T` (T alone), `as T` and a
+  feature of what it gives (`(as Safety).isMandatory`, the value its body sets, else its def's
+  default), a feature named by its def (`Safety::isMandatory`), literals, `and`/`&`, `or`/`|`,
+  `xor`, `implies`, `not`, comparisons and arithmetic of numbers, with three values: `false and x`
+  is false, `true or x` true, whatever x is. Anything else (a call, a test of another operand, a
+  feature with no value) is undecided: the box stays, and `sysml.filter-undecided` (info, on the box
+  on that view, `sysml/viewHints.ts`) says which filter, why, and that it stays (`SysmlView.undecided`,
+  never written). Never refused. A name a filter writes resolves in the file, else by its last name
+  (a name of the standard library).
 - **Its notation** (`sysmlViewNotation`): by its rendering where one fits (`asInterconnectionDiagram`
   the interconnection view, `asTreeDiagram` the general view), else by the standard view def it is
   typed by (`InterconnectionView`, `ActionFlowView`, `afv`, `SequenceView`, …), else the general
@@ -715,16 +776,34 @@ register them.
   The view inside a package (SysML 2/10) and the view exported are no SysML views: they live in the
   layout annotation only. Into an imported text, a view is renamed, its `expose`s changed only where
   its cards changed (one that brings only boxes still on it stays as written, the others go, a box
-  no `expose` brings gets one after the last), its rendering and type set anew when its notation
-  changed; a view gone is taken out, a new one written in its owner.
+  no `expose` brings gets one after the last; what an `expose` brings is what its filters keep, as
+  they are now), its rendering and type set anew when its notation changed, a filter or viewpoint
+  taken off taken out and one added written after the last of its kind (a filter after the
+  exposes, a viewpoint after the filters); a view moved is moved in the text (`moveMember`, its
+  names kept found by `keepNamesFound`); a view gone is taken out, a new one written in its owner,
+  a new one inside a view of the text in that view. A view inside one that goes, or in a box that
+  goes, is written anew where it stands now.
+- **Edited after it is made**: a SysML view's filters and viewpoints in its form ("SysML view" under
+  "Notation", `SysmlViewForm.vue`: one a line; "A view of" moves it), or by `create_view` with
+  `view_id` (and `sysml`, `inside_box_id`). The event `viewSysmlSet` sets them; changed filters are
+  worked out where the parser is (`sysmlViewFiltered`: in the SysML worker, `editSysmlViewInBackground`;
+  the page opens without the parser, J72) and travel in the event (`filtered`: the cards after, the
+  undecided), so applying it needs no parser and every peer applies the same. Judged: the cards on
+  the view now, and the boxes its `expose`s in its text bring that the old filters left out (a box
+  taken off by hand stays off); a box drawn by its metaclass alone. A filter or viewpoint that does
+  not read is said at its field (`sysmlViewChangeProblem`); the tool refuses it with the same words.
+  `viewMoved` moves a SysML view into another box or to the Overview, with the views inside it,
+  without the cards it cannot show there (`moveSysmlView`, `SysmlView.moved`).
 - **MCP**: `add_relationship` and `edit_relationship` take the allocation's parts in `sysml`;
   `create_view` with `sysml` (`expose`, `render`, `type`, `filters`, `viewpoints`) makes a SysML view
-  with those boxes on it (event `viewAdded` with `sysml` and `expose`). A J7 step.
-- **Not yet:** a filter is not applied, an `expose` with one in brackets brings all its names do; a
-  view's own filters, viewpoints and the rest of its body change only in the text (no form or tool
-  edits them after it is made); a view that moves to another box keeps its place in the text; a
-  nested view is text of the view around it; the type of an allocation is not drawn on its line; a
-  drawn allocation def with no end names is written with `source` and `target`.
+  with those boxes on it (event `viewAdded` with `sysml` and `expose`); with `view_id` it changes
+  one (`sysml` without `expose`, `inside_box_id`, empty for the Overview). J7 steps.
+- **Not yet:** the rest of a view's body (a doc, an alias, `unmapped`) changes only in the text; a
+  filter's names resolve in the file of the boxes, not through imports of other files (a
+  library's metadata by its last name); a filter edited does not bring back a box an `expose` of
+  another file brings; a view's metaclass (`view` or `view def`) is not changed after it is made;
+  a box added by hand to a filtered view gets its own `expose`, which the view's filters still
+  judge on the next import.
 
 ## Hints (SysML 9/10, J148)
 
@@ -742,6 +821,7 @@ agent's `check_diagram`, as UML's do; "SysML rules" switches them off for the wo
 | `sysml.multiplicity` | a multiplicity does not parse (`1..`, `*..4`, `-1`), or its lower bound is above its upper one (`5..2`); on a usage or a feature | warning | the box |
 | `sysml.redefinition` | a redefinition (`:>>`) of a usage whose owner the redefining usage's owner does not specialize or is not typed by, however far up; or the redefining usage has no owner | warning | the redefinition |
 | `sysml.specialization-cycle` | an element specializes itself through specializations, subsettings and redefinitions, with the shortest way round | warning | each element in the cycle |
+| `sysml.connection-chain` | an end of a connection, interface, binding or flow written as a chain (`car.engine.fuelIn`) whose step after the box the line is drawn to names a box that moved out of what the step before is (its type, a supertype, or the type of a feature on the way, three deep), and SysML v2 text cuts it to the steps before (or starts it anew at a box in a package); a step the workspace cannot follow (a library type, a name no box has, as a rename leaves it) is not judged; SysML 3/10 | warning | the line |
 | `sysml.connection-end` | an end of a connection, interface, binding or flow is no feature of its context: it is a definition or a package, or stands in one below the context (the box nearest above both ends); SysML 4/10 | warning | the line, once for each such end |
 | `sysml.requirement-end` | a satisfy or a verify ends at no requirement, a derivation starts or ends at none (SysML 5/10, below "Requirements") | warning | the line |
 | `sysml.include-end` | an include starts or ends at no use case (SysML 7/10, "Cases and sequences") | warning | the line |
@@ -850,6 +930,15 @@ export of SysML v2.**
   box around it) and `round-trip-vehicles-moved` (a box moved, its names followed, a short name, a
   colour, a port row). On 2026-12-12 the pilot read all 30 samples and the 252 rewritten examples;
   with SysML 7/10 and 8/10 merged, all 40 samples and the 252 rewritten examples.
+  SysML 8/10's gaps closed added `round-trip-filtered-views` (metadata, a filter in brackets, a
+  view's filter and its view def's, a view inside a view, an allocation def whose ends have no
+  names, `end : Seat;`), the same edited in the workspace (`round-trip-filtered-views-edited`: a
+  filter and a viewpoint changed and applied, the inner view moved into a part, a box added to a
+  filtered view) and an allocation def of no end names in `exported-allocations-drawn`. On
+  2026-12-12 the pilot read all 46 samples and the 252 rewritten examples with no new error; the
+  310 `.sysml` files still import and export byte for byte, the Release's filtered views
+  (`11b-Safety and Security Feature Views`, `SimpleVehicleModel`'s `vehiclePartsTree_Safety`)
+  with the parts their `@Safety` filters keep.
 - **SysML 7/10's gaps closed** (2026-12-12) are in the samples: `round-trip-cases` has a frame with a
   body in a use case's objective, `require massLimit;`, an event occurrence no message meets and a
   succession that puts a message first; `round-trip-cases-edited` a reply (the package's
@@ -858,7 +947,9 @@ export of SysML v2.**
   it by a succession. The pilot read all 42 samples and the 252 rewritten examples with no new error;
   on the way it refused a stakeholder in a case's objective ("Subject must be first parameter":
   hence no stakeholder rows for a case) and a concern typed by a part def in our own sample (a wrong
-  model, changed). The 310 files still read, print back and import byte for byte.
+  model, changed). The 310 files still read, print back and import byte for byte. Merged with
+  SysML 8/10's and the export's gaps, the pilot read all 47 samples and the 252 rewritten examples.
+  A `require`'s name and a message kind's `sequence` follow a box that moved (`movedGaps.spec.ts`).
 - **Requirements (SysML 5/10)** are in the samples too: `round-trip-requirements` (requirements with
   ids, text, subject and constraints, nested; satisfy, verify, derivation, refinement), the same
   edited (`editedRequirements`: a subject, a constraint and an expression changed, each line drawn
@@ -898,5 +989,5 @@ export of SysML v2.**
 | Behaviour in the app: the libraries "SysML action" and "SysML state", the signs, pins and compartments, a transition's fields, the key | `canvas/kinds.ts`, `sysml/features.ts` (`sysmlCompartmentsOf`), `ObjectNode.vue`, `ConnectionEdge.vue`, `export/key.ts`, `export/svg.ts` |
 | Cases, actors, occurrences and the sequence view: metaclasses, parts, the include, messages; their import and export; the hints | `sysml/cases.ts`, `sysml/occurrences.ts`, `sysml/sequence.ts`, `sysml/caseHints.ts`, `sysml/text/importCases.ts`, `sysml/text/exportCases.ts`, apps/web `canvas/sysmlCases.ts`, `NewSequenceDiagram.vue` |
 | Allocations (SysML 8/10): the lines, their parts and keywords; their import and export | `sysml/allocation.ts`, `sysml/text/importAllocation.ts`, `sysml/text/exportAllocation.ts`, apps/web `canvas/sysmlEnds.ts`, `export/key.ts` |
-| SysML views (SysML 8/10): a view's data and notation; the views made at the import, written by the export, made by an agent | `sysml/viewData.ts`, `sysml/views.ts` (`withSysmlViews`, `sysmlViewsOf`, `withSysmlViewData`), `sysml/viewLayout.ts`, `sysml/text/importViews.ts`, `sysml/text/exportViews.ts`, apps/web `lib/sysmlViewPlaces.ts`, `create_view` in `lib/agentEditor.ts` |
+| SysML views (SysML 8/10): a view's data and notation; the views made at the import, written by the export, made, edited and moved by an agent or the form; filters evaluated; the hint | `sysml/viewData.ts`, `sysml/views.ts` (`withSysmlViews`, `sysmlViewsOf`, `withSysmlViewData`, `setSysmlView`, `moveSysmlView`), `sysml/viewLayout.ts`, `sysml/viewHints.ts`, `sysml/text/importViews.ts`, `sysml/text/filters.ts`, `sysml/text/viewFiltered.ts`, `sysml/text/exportViews.ts`, apps/web `lib/sysmlViewPlaces.ts`, `components/SysmlViewForm.vue`, `workers/sysml.worker.ts` (`viewEdit`), `create_view` in `lib/agentEditor.ts` |
 | The export in the app: the menu, the worker | `ExportMenu.vue`, `export/download.ts`, `workers/sysml.worker.ts`, `lib/sysmlImport.ts` (`writeSysmlInBackground`), MCP `export_diagram` in `lib/agentEditor.ts` |

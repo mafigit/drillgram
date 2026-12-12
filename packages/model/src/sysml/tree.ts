@@ -1,9 +1,10 @@
-import { sysmlDrawingText } from './text/layout'
+import { SYSML_NO_SHAPE, sysmlDrawingText } from './text/layout'
 import { sysmlQualifiedName } from './text/writer'
 import { sysmlShape } from './model'
 import { sysmlViewLayouts } from './viewLayout'
 import { sysmlMessagesByOwner, sysmlSequences } from './sequence'
 import type { SysmlBoxData, SysmlDrawing, SysmlLineData, SysmlMessageData, SysmlRowData, SysmlViewLayout } from './text/layout'
+import { canHaveShape } from '../diagram/model'
 import type { Diagram, DiagramElement, Relationship } from '../diagram/model'
 
 // A diagram as SysML v2 text nests it (SysML 3/10): each box a member of the box it stands in, the
@@ -184,8 +185,12 @@ export function sysmlReferenceName(tree: SysmlTree, from: SysmlTreeNode | undefi
   return `$::${sysmlQualifiedName(path)}`
 }
 
-/** Its outline where it is not the one its metaclass gives it (a package's folder). */
-const ownShape = (element: DiagramElement): string | undefined => (element.shape !== undefined && element.shape !== sysmlShape(element.sysml) ? element.shape : undefined)
+/** Its outline where it is not the one its metaclass gives it (a package's folder); none where it has none of its own but its metaclass gives one. */
+const ownShape = (element: DiagramElement): string | undefined => {
+  const given = sysmlShape(element.sysml)
+  if (element.shape === undefined) return given !== undefined && canHaveShape(element.kind) ? SYSML_NO_SHAPE : undefined
+  return element.shape !== given ? element.shape : undefined
+}
 
 /** Whether a box says something to C4 or the diagram that SysML has no word for: it gets a row of `DiagramBox`. */
 function boxData(node: SysmlTreeNode, name: string): SysmlBoxData | undefined {
@@ -248,7 +253,9 @@ export function sysmlDrawing(diagram: Diagram, tree: SysmlTree = sysmlTree(diagr
   for (const node of tree.order) {
     const name = nameOf(node)
     const rows = rowsOf(node.children)
-    if (name !== undefined && rows.length > 0) views.push({ view: name, boxes: rows })
+    // The switch of the box around the view inside it (J96), where it is switched: a view of no cards too.
+    const enclosing = node.boundary ? undefined : node.element.viewEnclosing
+    if (name !== undefined && (rows.length > 0 || enclosing !== undefined)) views.push({ view: name, boxes: rows, ...(enclosing !== undefined && { enclosing }) })
   }
   // SysML v2's views (SysML 8/10), each by its qualified name.
   views.push(...sysmlViewLayouts(diagram.sysmlViews, tree, nameOf, byIdentity))

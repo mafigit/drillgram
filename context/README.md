@@ -407,10 +407,12 @@ Project started 2026-11-03.
   with every name that points to it, a type, a row, a box added, moved or deleted, a line); an
   unedited import comes back byte for byte. The names of the text follow a box that moved or got
   another short name (the shortest name that finds it, a qualified one qualified, an inherited
-  member that hides a name looked for). One package `DiagramLayouts` at the end keeps where each
-  view draws its boxes, and what the diagram draws beyond SysML (C4's kinds and the boundary around
-  the boundary, plain lines, the colour, shape and icons of a box, the colour and line of a line, the
-  ports of the compartment "ports"); the import reads it back. `sysmlFormat` is a `DiagramFormat` of its own; an agent exports with
+  member that hides a name looked for), every step of a chain too (on through the features of the
+  step before, else anew at the box), and so do the names of a header written anew. One package
+  `DiagramLayouts` at the end keeps where each view draws its boxes, and what the diagram draws
+  beyond SysML (C4's kinds and the boundary around the boundary, plain lines, the colour, shape and
+  icons of a box, a package without its folder, the colour and line of a line, the ports of the
+  compartment "ports", a view's switch "Draw … around it"); the import reads it back. `sysmlFormat` is a `DiagramFormat` of its own; an agent exports with
   `export_diagram` `sysml`.
 - SysML requirements (J144, 2026-12-12; SysML 5/10, [sysml](../docs/agents/sysml.md)): requirement
   and constraint definitions and usages are boxes of the library "SysML": a requirement with its id
@@ -444,10 +446,17 @@ Project started 2026-11-03.
   allocations and allocation defs are dashed lines with «allocate» or «allocation def» between any
   boxes, read and written as SysML v2 text (`allocate a to b;`, nested ones, chains past a box). A
   SysML `view` (or `view def`) is a view of the box that owns it, with the boxes it exposes as its
-  cards, its notation by its rendering or standard view def, its filters and viewpoints kept as
-  text (`View.sysml`); a view added in a SysML notation, or by an agent with `create_view` and
-  `sysml`, is written as a `view` with an `expose` per card. Unedited, the text comes back byte for
-  byte; a card added is a new `expose`.
+  cards, its notation by its rendering or standard view def (`View.sysml`); a view inside a view is
+  a view of its own. Its filters (in brackets after an `expose`, its own `filter`s, its view def's)
+  decide its cards: metadata tests, `istype`/`hastype`, casts and their features, `and`/`or`/`not`,
+  comparisons; what the app cannot evaluate keeps its cards with the hint `sysml.filter-undecided`.
+  Its filters and viewpoints are edited in its form under "Notation" (or `create_view` with
+  `view_id`), worked out in the SysML worker and applied to its cards; it moves to another box
+  there too ("A view of"; `inside_box_id`), its text with it. A view added in a SysML notation, or by
+  an agent with `create_view` and `sysml`, is written as a `view` with an `expose` per card.
+  Unedited, the text comes back byte for byte; a card added is a new `expose`. An allocation's
+  type is on its line (`«allocate» torque : LogicalToPhysical`); an allocation def's end with no
+  name is written `end : L;`.
 - SysML hints (J148, 2026-12-12; SysML 9/10, [sysml](../docs/agents/sysml.md)): the rule set
   "SysML" (`SYSML_RULES`, `sysml/hints.ts`) on the engine of hints, for the boxes with `sysml` data:
   a type that names nothing in the workspace ("not found"; a name of the standard library, known by
@@ -455,7 +464,8 @@ Project started 2026-11-03.
   usage or a definition of the wrong kind, a multiplicity that does not parse or makes no sense, a
   redefinition of a feature the owner does not inherit, a cycle of specializations. Shown, never
   refused; `check_diagram` has them. Later slices add theirs (`sysmlEndRule` for a satisfy's or a
-  verify's ends; SysML 4/10 the ends of a connection or a flow, `sysml.connection-end`).
+  verify's ends; SysML 4/10 the ends of a connection or a flow, `sysml.connection-end`; SysML 3/10
+  a connection's chain that no longer leads to a box that moved, `sysml.connection-chain`).
 - SysML interconnection view (J143, 2026-12-12; SysML 4/10, [sysml](../docs/agents/sysml.md)): the
   notation "SysML interconnection view" (the views inside its SysML boxes take it on) and, in the
   library "SysML", connection, interface and flow defs. Lines between parts and ports: connection,

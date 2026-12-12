@@ -243,6 +243,106 @@ export class SysmlTextEditor {
   }
 
   /**
+   * Writes the steps of a feature chain up to the one at `upTo` (from 0) anew as one name, quoted as
+   * needed, from the top of the text with `global`: what follows that step stays. `car.engine.fuelIn`
+   * with `upTo` 1 and `['Chassis', 'engine']` becomes `Chassis::engine.fuelIn`.
+   */
+  setReferenceSteps(reference: { readonly node: SysmlNode }, upTo: number, names: string[], global = false): void {
+    if (upTo === 0) {
+      this.setReferenceStart(reference, names, global)
+      return
+    }
+    const node = this.node(reference)
+    const written = `${global ? '$::' : ''}${names.map(sysmlName).join('::')}`
+    const fresh = this.fragment(`part x : ${written};`, 'QualifiedName', `${written} as a name`)
+    if (node.kind === 'FeatureChain') {
+      const steps = node.children.flatMap((child, at) => (isSysmlToken(child) ? [] : [at]))
+      const [first, last] = [steps[0], steps[upTo]]
+      if (first === undefined || last === undefined) throw new SysmlEditError(`The reference has no step ${upTo + 1}.`)
+      node.children.splice(first, last - first + 1, fresh)
+      this.parents.set(fresh, node)
+      this.adopt(fresh)
+      return
+    }
+    // In an expression `a.b.c` is `(a.b).c`: the chain of the first steps is the first part of the next.
+    const inner = (at: SysmlNode) => at.children.find((child): child is SysmlNode => !isSysmlToken(child))
+    let length = 1
+    for (let at: SysmlNode | undefined = node; at?.kind === 'FeatureChainExpression'; at = inner(at)) length++
+    let steps: SysmlNode | undefined = node
+    for (let i = length - 1; i > upTo && steps !== undefined; i--) steps = inner(steps)
+    if (node.kind !== 'FeatureChainExpression' || upTo >= length || steps === undefined) throw new SysmlEditError(`The reference has no step ${upTo + 1}.`)
+    this.replace(this.parents.get(steps)!, steps, fresh)
+  }
+
+  /**
+   * Writes one step of a feature chain (from 0) anew as several, quoted as needed: what comes before
+   * and after it stays. `car.engine.fuelIn` with `step` 1 and `['powertrain', 'engine']` becomes
+   * `car.powertrain.engine.fuelIn`.
+   */
+  setReferenceStep(reference: { readonly node: SysmlNode }, step: number, names: string[]): void {
+    const node = this.node(reference)
+    const written = names.map(sysmlName).join('.')
+    const fresh = names.length === 1 ? this.fragment(`part x : ${written};`, 'QualifiedName', `${written} as a name`) : this.fragment(`part x :> ${written};`, 'FeatureChain', `${written} as a chain`)
+    const steps: SysmlNode[] =
+      node.kind === 'FeatureChain'
+        ? node.children.filter((child): child is SysmlNode => !isSysmlToken(child))
+        : node.kind === 'FeatureChainExpression'
+          ? expressionSteps(node)
+          : [node]
+    const old = steps[step]
+    if (old === undefined || step === 0) throw new SysmlEditError(`The reference has no step ${step + 1} after its first.`)
+    if (node.kind === 'FeatureChain' && fresh.kind === 'FeatureChain') {
+      // The steps of a chain are its own parts: `car`, `.`, `powertrain`, `.`, `engine`.
+      const at = node.children.indexOf(old)
+      node.children.splice(at, 1, ...fresh.children)
+      this.adopt(node)
+      return
+    }
+    this.replace(this.parents.get(old)!, old, fresh)
+  }
+
+  /**
+   * Keeps the first `count` steps of a feature chain (at least one) and takes the rest out:
+   * `car.engine.fuelIn` with `count` 1 becomes `car`.
+   */
+  setReferenceLength(reference: { readonly node: SysmlNode }, count: number): void {
+    const node = this.node(reference)
+    if (count < 1) throw new SysmlEditError('A chain keeps one step at least.')
+    if (node.kind === 'FeatureChain') {
+      const steps = node.children.flatMap((child, at) => (isSysmlToken(child) ? [] : [at]))
+      const last = steps[count - 1]
+      if (last === undefined) throw new SysmlEditError(`The reference has no step ${count}.`)
+      node.children.splice(last + 1)
+      return
+    }
+    // In an expression `a.b.c` is `(a.b).c`: the chain of the first steps is the first part of the next.
+    const inner = (at: SysmlNode) => at.children.find((child): child is SysmlNode => !isSysmlToken(child))
+    let length = 1
+    for (let at: SysmlNode | undefined = node; at?.kind === 'FeatureChainExpression'; at = inner(at)) length++
+    if (node.kind !== 'FeatureChainExpression' || count > length) throw new SysmlEditError(`The reference has no step ${count}.`)
+    let kept: SysmlNode | undefined = node
+    for (let i = length; i > count && kept !== undefined; i--) kept = inner(kept)
+    if (kept === undefined || kept === node) return
+    this.replace(this.parents.get(node)!, node, kept)
+  }
+
+  /**
+   * The names an element's header gives for a role (as `setReferences` names it), in their order:
+   * each a target that `setReferenceStart` and `locator` take.
+   */
+  referenceNodes(target: SysmlEditTarget, role: SysmlEditRole): SysmlEditTarget[] {
+    const node = this.declaration(target, `${role} to read`)
+    const definition = node.kind.endsWith('Definition') || node.kind === 'Package'
+    const kind = role === 'specialization' && !definition ? 'Subsetting' : role === 'subsetting' && definition ? 'Specialization' : ROLE_KINDS[role]
+    const names = (at: SysmlNode): SysmlNode[] =>
+      at.kind === 'QualifiedName' || at.kind === 'FeatureChain' ? [at] : at.children.flatMap((child) => (isSysmlToken(child) ? [] : names(child)))
+    return node.children
+      .filter((child): child is SysmlNode => !isSysmlToken(child) && child.kind === kind)
+      .flatMap((part) => part.children.flatMap((child) => (isSysmlToken(child) ? [] : names(child))))
+      .map((name) => ({ node: name }))
+  }
+
+  /**
    * Where each node is now in `print()`: the offset of its first token that is no note or
    * whitespace. A node of the document the editor was made from is found by itself, as an edit
    * names it; undefined for one taken out.
@@ -822,7 +922,8 @@ export class SysmlTextEditor {
       const start = this.attachedStart(container, lastChild)
       const space = children[start - 1]
       if (!this.atLineStart(lastChild) && !multiline) separator = ' '
-      else if (isWhitespace(space) && breaks(space.text) > 0) separator = space.text.slice(0, lastBreakEnd(space.text)) + indent
+      // Its blank lines, not the spaces that end a line: those belong to the line before (`{` and tabs).
+      else if (isWhitespace(space) && breaks(space.text) > 0) separator = space.text.slice(0, lastBreakEnd(space.text)).replace(/[ \t]+(?=\r|\n)/g, '') + indent
       else if (container === this.root) separator = eol + eol
     } else if (isSysmlToken(lastChild) && lastChild.kind === 'note') {
       // A note on a line of its own stays with what it was about, not with the new member: a blank line between.
@@ -892,7 +993,19 @@ export class SysmlTextEditor {
       const to = isWhitespace(after) ? end + 1 : end
       children.splice(from, to - from + 1, ...(merged === '' ? [] : [ws(merged)]))
     }
+    this.collapse(container)
     return chunk
+  }
+
+  /** A body left with nothing but whitespace becomes `;` again, as `part def A;` was before a member was added: it says the same. */
+  private collapse(container: SysmlNode): void {
+    if (container === this.root || container.kind !== 'Body') return
+    const children = container.children
+    if (!isSymbol(children[0], '{') || !isSymbol(children[children.length - 1], '}') || !children.slice(1, -1).every(isWhitespace)) return
+    children.splice(0, children.length, { kind: 'symbol', text: ';', offset: 0 })
+    const owner = this.parents.get(container)
+    const at = owner === undefined ? -1 : owner.children.indexOf(container)
+    if (owner !== undefined && at > 0 && isWhitespace(owner.children[at - 1])) owner.children.splice(at - 1, 1)
   }
 }
 
@@ -938,6 +1051,15 @@ function findNode(node: SysmlNode, kind: string): SysmlNode | undefined {
     if (found !== undefined) return found
   }
   return undefined
+}
+
+/** The steps of a feature chain written as an expression (`a.b.c` is `(a.b).c`): each `QualifiedName`, the first one's too. */
+function expressionSteps(node: SysmlNode): SysmlNode[] {
+  const parts = node.children.filter((child): child is SysmlNode => !isSysmlToken(child))
+  if (node.kind === 'QualifiedName') return [node]
+  if (node.kind === 'FeatureReferenceExpression') return parts[0] === undefined ? [] : expressionSteps(parts[0])
+  if (node.kind !== 'FeatureChainExpression' || parts.length !== 2) return []
+  return [...expressionSteps(parts[0]!), parts[1]!]
 }
 
 /** The names of a relationship part as written: `A`, `~P`, `a.b`. */

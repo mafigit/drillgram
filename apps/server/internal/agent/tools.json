@@ -3546,7 +3546,7 @@
   },
   {
     "name": "create_view",
-    "description": "Add and open a view of the current scope, named name. Copy the current cards and layout when copy is true. For a dynamic diagram use create_flow. With context_of instead of name: open the C4 System Context view of a box that stands on the Overview (made the first time, one per box), an added view of the Overview that fills itself with the box and every person and box directly connected to it or to its parts, and stays in sync. With interaction_id and a name: a UML communication diagram of that interaction (the interaction_id a sequence diagram reports), beside a view that shows it: its lifelines as boxes, a line per pair listing their messages numbered by nesting (1, 1.1, 2). The interaction is shared: a message added, changed or deleted on either view (add_message, ...) is on both. With interaction_id and notation umlTiming: a UML timing diagram of it instead, its lifelines as bands along a time axis (add_state_change, add_time_constraint, set_timeline; add_message with at). With sysml and a name: a SysML v2 view (view usage or view def) that exposes the boxes sysml.expose, which stand on it; export_diagram from the view of its scope writes it as a view with an expose for each box on it.",
+    "description": "Add and open a view of the current scope, named name. Copy the current cards and layout when copy is true. For a dynamic diagram use create_flow. With context_of instead of name: open the C4 System Context view of a box that stands on the Overview (made the first time, one per box), an added view of the Overview that fills itself with the box and every person and box directly connected to it or to its parts, and stays in sync. With interaction_id and a name: a UML communication diagram of that interaction (the interaction_id a sequence diagram reports), beside a view that shows it: its lifelines as boxes, a line per pair listing their messages numbered by nesting (1, 1.1, 2). The interaction is shared: a message added, changed or deleted on either view (add_message, ...) is on both. With interaction_id and notation umlTiming: a UML timing diagram of it instead, its lifelines as bands along a time axis (add_state_change, add_time_constraint, set_timeline; add_message with at). With sysml and a name: a SysML v2 view (view usage or view def) that exposes the boxes sysml.expose, which stand on it; export_diagram from the view of its scope writes it as a view with an expose for each box on it. With view_id and sysml instead of a name: change that SysML view after it is made, its filters, viewpoints, type or rendering, each given replacing the one there (filters: [] takes them off); changed filters are applied to the boxes on it, and the export writes the change into its text. With view_id and inside_box_id: move that SysML view into that box (an empty inside_box_id: to the Overview), with the views inside it; the cards it cannot show there go, and the export writes it there.",
     "inputSchema": {
       "type": "object",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -3613,7 +3613,7 @@
               "maxLength": 200
             },
             "filters": {
-              "description": "Its filter conditions, each as written after filter: @SysML::PartUsage. Kept as text, not applied.",
+              "description": "Its filter conditions, each as written after filter: @Safety and (as Safety).isMandatory, @SysML::PartUsage. Applied: a box they leave out is not on the view (metadata tests @T, istype, hastype, casts as T and their features, and, or, not, comparisons); a box a filter cannot be evaluated for stays, with a hint (sysml.filter-undecided).",
               "type": "array",
               "items": {
                 "type": "string",
@@ -3622,7 +3622,7 @@
               }
             },
             "viewpoints": {
-              "description": "The viewpoints it satisfies, each statement as written: satisfy requirement s : Structure;. Kept as text.",
+              "description": "The viewpoints it satisfies, each statement as written: satisfy requirement s : Structure;.",
               "type": "array",
               "items": {
                 "type": "string",
@@ -3632,6 +3632,24 @@
             }
           },
           "description": "What the view is in SysML v2 (based on OMG SysML 2.0). Its notation follows from render, else from a standard view def as its type, else the SysML general view."
+        },
+        "view_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "inside_box_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            {
+              "type": "string",
+              "const": ""
+            }
+          ]
         }
       }
     },

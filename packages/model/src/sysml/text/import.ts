@@ -1,5 +1,5 @@
 import { parseSysml } from './document'
-import { isSysmlLayoutPackage, readSysmlDrawing, readSysmlLayout } from './layout'
+import { isSysmlLayoutPackage, readSysmlDrawing, readSysmlLayout, SYSML_NO_SHAPE } from './layout'
 import { INTERCONNECTION_BOXES, readInterconnection } from './importInterconnection'
 import { SYSML_BEHAVIOUR_BOXES, SysmlBehaviourReader } from './importBehaviour'
 import { isRequirementRow, REQUIREMENT_BOXES, requirementData, requirementIsBox, requirementLines } from './importRequirements'
@@ -131,7 +131,7 @@ class Reading {
   /** The ports it lists as rows of the compartment "ports", by their qualified names. */
   private readonly portRows: Set<string>
   /** SysML v2's views (SysML 8/10), with where each is in the text. */
-  private readonly views: { element: SysmlTextElement; path: number[] }[] = []
+  private readonly views: { element: SysmlTextElement; path: number[]; within?: number }[] = []
 
   constructor(private readonly document: SysmlTextDocument) {
     this.drawing = readSysmlDrawing(document)
@@ -174,7 +174,7 @@ class Reading {
       const id = this.ids.get(element)
       return id === undefined || !boxes.has(ids(id)) ? undefined : ids(id)
     }
-    const views = this.views.map(({ element, path }) => readSysmlView(this.document, element, path, SYSML_SOURCE_ID, idOf, layout))
+    const views = this.views.map(({ element, path, within }) => ({ ...readSysmlView(this.document, element, path, SYSML_SOURCE_ID, idOf, layout), ...(within !== undefined && { within }) }))
     if (views.length > 0) diagram.sysmlViews = views
     // The view the top of the file stands on: the layout's view whose name is no element's.
     const qualified = new Set(this.document.all().flatMap((element) => (element.qualifiedName === undefined ? [] : [element.qualifiedName])))
@@ -225,7 +225,7 @@ class Reading {
     for (const member of members) {
       const at = [...path, all.indexOf(member)]
       if (this.ids.has(member)) this.box(member, owner, at)
-      else if (isSysmlViewElement(member)) this.views.push({ element: member, path: at })
+      else if (isSysmlViewElement(member)) this.view(member, at, undefined)
       else if (this.requirementLines(member, owner)) continue
       else if (owner !== undefined && isRequirementRow(member, owner)) continue
       else if (this.caseMember(member, owner)) continue
@@ -239,6 +239,15 @@ class Reading {
       else keep(member)
     }
     return kept
+  }
+
+  /** A view, and the views inside it: each a view of its own, noting the one it stands in. */
+  private view(element: SysmlTextElement, path: number[], within: number | undefined): void {
+    const at = this.views.length
+    this.views.push({ element, path, ...(within !== undefined && { within }) })
+    element.members.forEach((member, index) => {
+      if (isSysmlViewElement(member)) this.view(member, [...path, index], at)
+    })
   }
 
   private isFirstDoc(element: SysmlTextElement, owner: SysmlTextElement): boolean {
@@ -527,6 +536,8 @@ function drawn(diagram: Diagram, drawing: SysmlDrawing, named: Map<string, strin
     }
     if (row.fill !== undefined && isFillColour(row.fill)) element.fill = row.fill
     if (row.shape !== undefined && isBoxShape(row.shape)) element.shape = row.shape
+    // A box with no outline of its own where its metaclass gives one: a package without its folder.
+    if (row.shape === SYSML_NO_SHAPE) delete element.shape
     const icons = row.icons?.split(' ').filter((icon) => /^[a-z0-9][a-z0-9-]*$/.test(icon)) ?? []
     if (icons.length > 0) element.icons = [...new Set(icons)]
     const frame = element.kind === 'softwareSystem' || element.kind === 'container' ? element.kind : undefined
@@ -559,6 +570,12 @@ function drawn(diagram: Diagram, drawing: SysmlDrawing, named: Map<string, strin
     if (row.technology !== undefined) line.technology = row.technology
     if (row.colour !== undefined && isLineColour(row.colour)) line.colour = row.colour
     if (row.style !== undefined && isLineStyle(row.style)) line.line = row.style
+  }
+  // The switch of the box around the view inside a box (J96), kept in that view's layout.
+  for (const view of drawing.views) {
+    const id = view.enclosing === undefined ? undefined : named.get(view.view)
+    const element = id === undefined ? undefined : byId.get(ids(id))
+    if (element !== undefined && diagram.elements.includes(element)) element.viewEnclosing = view.enclosing
   }
   if (drawing.view !== undefined && (C4_LEVELS as readonly string[]).includes(drawing.view.level)) {
     diagram.level = drawing.view.level as C4Level

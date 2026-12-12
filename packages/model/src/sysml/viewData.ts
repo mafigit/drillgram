@@ -24,8 +24,24 @@ export interface SysmlView {
   viewpoints?: string[]
   /** Where it was read from (SysML 2/10's origin of a box). */
   origin?: SysmlOrigin
-  /** The rest of its body (a doc, an alias, a nested view), each member as written. */
+  /** The rest of its body (a doc, an alias), each member as written; a view inside it is a view of its own. */
   unmapped?: string[]
+  /** Of a view inside another view in the text: the id of that view in the workspace. */
+  within?: string
+  /** Moved to another box after the import: written in the box it is of now, not where the text had it. */
+  moved?: true
+  /**
+   * The boxes on it that a filter could not be evaluated for, so kept (`text/filters.ts`): the box,
+   * the filter as written and why, in words. For the hint `sysml.filter-undecided`; never written.
+   */
+  undecided?: SysmlUndecided[]
+}
+
+/** A box a view's filter could not be evaluated for. */
+export interface SysmlUndecided {
+  box: string
+  filter: string
+  why: string
 }
 
 /**
@@ -40,6 +56,8 @@ export interface SysmlDiagramView {
   notation?: ViewNotation
   /** The elements of the diagram on it, in order. */
   exposes: string[]
+  /** Of a view inside another: that view, by its index in the same list (an earlier one). */
+  within?: number
   sysml: SysmlView
   /** Where it draws them, by element id. */
   places?: Record<string, DrawnBox>
@@ -118,8 +136,12 @@ const LISTS = ['filters', 'viewpoints', 'unmapped'] as const
 export function sysmlViewProblem(sysml: unknown): string | undefined {
   if (!isObject(sysml)) return 'its SysML view is no object'
   if (!(SYSML_VIEW_METACLASSES as readonly unknown[]).includes(sysml.metaclass)) return `its SysML view has an unknown metaclass: ${String(sysml.metaclass)}`
-  for (const part of ['type', 'render'] as const) if (sysml[part] !== undefined && !said(sysml[part])) return `its SysML view has an empty ${part}`
+  for (const part of ['type', 'render', 'within'] as const) if (sysml[part] !== undefined && !said(sysml[part])) return `its SysML view has an empty ${part}`
+  if (sysml.moved !== undefined && sysml.moved !== true) return 'its SysML view’s moved is not true'
   for (const part of LISTS) if (sysml[part] !== undefined && !texts(sysml[part])) return `its SysML view’s ${part} are no list of texts`
+  if (sysml.undecided !== undefined && (!Array.isArray(sysml.undecided) || !sysml.undecided.every((one) => isObject(one) && said(one.box) && said(one.filter) && said(one.why)))) {
+    return 'its SysML view’s undecided boxes are no list of boxes, filters and reasons'
+  }
   const origin = sysml.origin
   if (origin !== undefined) {
     if (!isObject(origin) || !said(origin.source) || !Array.isArray(origin.path) || origin.path.length === 0 || !origin.path.every((index) => Number.isInteger(index) && (index as number) >= 0)) {
@@ -136,15 +158,21 @@ export function tidySysmlView(value: unknown): SysmlView | undefined {
   const one = (text: unknown) => (typeof text === 'string' && text.replace(/\s*[\r\n]+\s*/g, ' ').trim() !== '' ? text.replace(/\s*[\r\n]+\s*/g, ' ').trim() : undefined)
   const list = (items: unknown, trim: boolean) => (Array.isArray(items) ? items.flatMap((text) => (typeof text === 'string' && text.trim() !== '' ? [trim ? text.trim() : text] : [])) : [])
   const [filters, viewpoints, unmapped] = [list(value.filters, true), list(value.viewpoints, true), list(value.unmapped, false)]
+  const undecided = Array.isArray(value.undecided)
+    ? value.undecided.flatMap((one): SysmlUndecided[] => (isObject(one) && said(one.box) && said(one.filter) && said(one.why) ? [{ box: one.box as string, filter: one.filter as string, why: one.why as string }] : []))
+    : []
   const origin = isObject(value.origin) && sysmlViewProblem({ metaclass: 'ViewUsage', origin: value.origin }) === undefined ? (structuredClone(value.origin) as unknown as SysmlOrigin) : undefined
   return {
     metaclass: value.metaclass as SysmlViewMetaclass,
     ...(one(value.type) !== undefined && { type: one(value.type) }),
     ...(one(value.render) !== undefined && { render: one(value.render) }),
+    ...(one(value.within) !== undefined && { within: one(value.within) }),
+    ...(value.moved === true && { moved: true as const }),
     ...(filters.length > 0 && { filters }),
     ...(viewpoints.length > 0 && { viewpoints }),
     ...(origin !== undefined && { origin }),
     ...(unmapped.length > 0 && { unmapped }),
+    ...(undecided.length > 0 && { undecided }),
   }
 }
 
@@ -158,6 +186,7 @@ export function sysmlDiagramViewsProblem(views: unknown, ids: ReadonlySet<string
     if (view.owner !== undefined && !ids.has(view.owner as string)) return `${called} is owned by an unknown element: ${String(view.owner)}`
     if (view.notation !== undefined && !isViewNotation(view.notation)) return `${called} has an unknown notation: ${String(view.notation)}`
     if (!Array.isArray(view.exposes) || view.exposes.some((id) => !ids.has(id as string))) return `${called} exposes an unknown element`
+    if (view.within !== undefined && (!Number.isInteger(view.within) || (view.within as number) < 0 || (view.within as number) >= views.indexOf(view))) return `${called} stands in no view before it`
     if (view.places !== undefined && !isObject(view.places)) return `${called} has places that are no boxes`
     const problem = sysmlViewProblem(view.sysml)
     if (problem) return `${called}: ${problem}`

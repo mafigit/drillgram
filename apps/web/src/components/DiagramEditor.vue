@@ -151,6 +151,7 @@ import {
   tidyUmlElement,
   umlLineKeyword,
   interconnectionLabel,
+  allocationLabel,
   sysmlLineKeyword,
   sysmlEventMarks,
   sysmlLifelineEvents,
@@ -182,9 +183,10 @@ import {
   xmiReportText,
   ownSize,
   sysmlDiagramOfView,
+  canMoveSysmlView,
 } from '@drillgram/model'
 import type { DriftEntry } from '@drillgram/model'
-import type { BorderSide, BoxShape, Connection as ModelConnection, Diagram, DiagramFile, DiagramLayout, DrawnBox, ElementKind, FrameLook, GroupStyle, Hint, ModelObject, ObjectDetails, Point, PseudostateKind, SequenceNotation, Size, SysmlConnection, SysmlConnectionMetaclass, SysmlMetaclass, UmlConnection, UmlMetaclass, ViewGroup, WorkspaceEvent } from '@drillgram/model'
+import type { BorderSide, BoxShape, Connection as ModelConnection, Diagram, DiagramFile, DiagramLayout, DrawnBox, ElementKind, FrameLook, GroupStyle, Hint, ModelObject, ObjectDetails, Point, PseudostateKind, SequenceNotation, Size, SysmlConnection, SysmlConnectionMetaclass, SysmlMetaclass, SysmlViewChange, UmlConnection, UmlMetaclass, ViewGroup, WorkspaceEvent } from '@drillgram/model'
 import { UML_STRUCTURE_KEY } from './canvas/structureShapes'
 import { drawnAsClassifier, emptyUmlForm, endsFormOf, relationshipKindOf, umlFormOf, umlOfForm, umlOfKind } from './canvas/umlForm'
 import type { EndsForm, RelationshipKind, UmlForm } from './canvas/umlForm'
@@ -242,6 +244,7 @@ import TourGuide from './TourGuide.vue'
 import ViewTabs from './ViewTabs.vue'
 import ModelViewsMenu from './ModelViewsMenu.vue'
 import NewSequenceDiagram from './NewSequenceDiagram.vue'
+import SysmlViewForm from './SysmlViewForm.vue'
 import UsagesPanel from './UsagesPanel.vue'
 import type { ShownUsages } from './UsagesPanel.vue'
 import DependencyMatrix from './DependencyMatrix.vue'
@@ -321,7 +324,7 @@ import { clearOfCards, noteTarget, tether, tetherToLine } from './canvas/notes'
 import type { CanvasActions, ConnectionEdge, ObjectNode } from './canvas/types'
 import { arrangeInBackground, useLayoutEngine } from '../composables/useLayoutEngine'
 import { readXmiInBackground } from '../lib/xmiImport'
-import { readSysmlInBackground } from '../lib/sysmlImport'
+import { editSysmlViewInBackground, readSysmlInBackground } from '../lib/sysmlImport'
 import { sysmlPlaces } from '../lib/sysmlPlaces'
 import { sysmlViewPlaces } from '../lib/sysmlViewPlaces'
 import type { SysmlArrange } from '../lib/sysmlPlaces'
@@ -2179,6 +2182,41 @@ watch(notationOpen, (open) => {
   if (!open) umlUnfolded.value = false
   if (!open) sysmlUnfolded.value = false
 })
+// A SysML view's filters and viewpoints (SysML 8/10, J147): read and worked out off the page's
+// thread, then one event; a line that does not read is said at its field.
+const sysmlViewBusy = ref(false)
+const sysmlViewProblem = ref<{ field: 'filters' | 'viewpoints'; problem: string }>()
+watch(viewId, () => (sysmlViewProblem.value = undefined))
+/** The boxes a SysML view can be moved into: by name. */
+const sysmlViewHomes = computed(() =>
+  view.value.sysml === undefined
+    ? []
+    : workspace.value.model.objects
+        .filter((object) => object.id === view.value.scope || canMoveSysmlView(workspace.value, viewId.value, object.id))
+        .map((object) => ({ id: object.id, name: object.name }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+)
+async function saveSysmlView(change: SysmlViewChange, into: string | null | undefined) {
+  const id = viewId.value
+  sysmlViewBusy.value = true
+  sysmlViewProblem.value = undefined
+  try {
+    if (Object.keys(change).length > 0) {
+      const answer = await editSysmlViewInBackground(workspace.value, id, change)
+      if (answer.problem !== undefined) {
+        sysmlViewProblem.value = answer.problem
+        return
+      }
+      dispatch({ type: 'viewSysmlSet', view: id, sysml: change, ...(answer.filtered !== undefined && { filtered: answer.filtered }) })
+    }
+    if (into !== undefined) dispatch({ type: 'viewMoved', view: id, ...(into !== null && { into }) })
+  } catch {
+    showError('The SysML view could not be saved. Try again.')
+  } finally {
+    sysmlViewBusy.value = false
+  }
+}
+
 function setNotation(value: string) {
   if (value === NEW_SEQUENCE || value === NEW_SYSML_SEQUENCE) {
     sequenceNotation.value = value === NEW_SEQUENCE ? 'umlSequence' : 'sysmlSequence'
@@ -3862,9 +3900,14 @@ const links = computed(() => {
   const shown = new Set(view.value.connections)
   // A relationship says what it is for and, where it applies, how: "Sends orders to [HTTPS]". An
   // include or an extend says its keyword first (UML 3/15): "«extend» (Discount)".
-  // A connection or a flow of SysML (4/10) says its keyword, its name and type, and its item: "of Fuel".
+  // A connection or a flow of SysML (4/10) says its keyword, its name and type, and its item: "of Fuel";
+  // an allocation (8/10) its name and type: "«allocate» torque : LogicalToPhysical".
   const says = (c: { label?: string; technology?: string; uml?: UmlConnection; sysml?: SysmlConnection }) =>
-    [umlLineKeyword(c.uml) ?? (c.uml ? undefined : sysmlLineKeyword(c.sysml)), (!c.uml && interconnectionLabel(c.label, c.sysml)) || c.label, c.technology && `[${c.technology}]`].filter(Boolean).join(' ') || undefined
+    [
+      umlLineKeyword(c.uml) ?? (c.uml ? undefined : sysmlLineKeyword(c.sysml)),
+      (!c.uml && (interconnectionLabel(c.label, c.sysml) ?? allocationLabel(c.label, c.sysml))) || c.label,
+      c.technology && `[${c.technology}]`,
+    ].filter(Boolean).join(' ') || undefined
   const own = workspace.value.model.connections
     .filter((c) => shown.has(c.id))
     .map((c) => ({ id: c.id, from: c.from, to: c.to, label: says(c), colour: c.colour, line: c.line, uml: c.uml, sysml: c.sysml, lifted: false }))
@@ -6098,6 +6141,8 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                   </div>
                 </div>
                 <p class="text-muted-foreground text-xs">Picks the shapes offered first and how exports write the view.</p>
+                <!-- A SysML view's own filters and viewpoints (SysML 8/10, J147). -->
+                <SysmlViewForm v-if="view.sysml" :sysml="view.sysml" :busy="sysmlViewBusy" :problem="sysmlViewProblem" :locked="locked" :scope="view.scope" :boxes="sysmlViewHomes" @save="saveSysmlView" />
                 <!-- Inside a box that stands in another (J96): that box as a boundary around this one. -->
                 <label v-if="enclosingShown" class="flex items-center gap-2 border-t pt-2 text-xs">
                   <input

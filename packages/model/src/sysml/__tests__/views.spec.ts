@@ -11,6 +11,7 @@ import {
   setViewNotation,
   sysmlDiagramOfView,
   sysmlFormat,
+  describeEvent,
   sysmlViewNotation,
   sysmlViewProblem,
   tidySysmlView,
@@ -101,8 +102,8 @@ describe('SysML views imported', () => {
 `)
     expect(() => validateWorkspace(ws)).not.toThrow()
     expect(viewNamed(ws, 'tree').sysml).toMatchObject({ metaclass: 'ViewUsage', type: 'PartsTree', filters: ['@Safety'], viewpoints: ['satisfy requirement structure : Structure;'], unmapped: ['doc /* Every part. */'] })
-    // `Parts::**`: the package and all in it.
-    expect(cards(ws, 'tree')).toEqual(['Parts', 'Car', 'car'])
+    // `Parts::**` brings the package and all in it; its filter `@Safety` (and its type's `@SysML::PartUsage`) leave none: nothing has that metadata.
+    expect(cards(ws, 'tree')).toEqual([])
     expect(viewNamed(ws, 'PartsTree').sysml).toMatchObject({ metaclass: 'ViewDefinition', filters: ['@SysML::PartUsage'], render: 'asTreeDiagram' })
     expect(cards(ws, 'PartsTree')).toEqual([])
   })
@@ -186,5 +187,133 @@ describe('the form of a SysML view’s data', () => {
     const ws = emptyWorkspace()
     const broken: Workspace = { ...ws, views: ws.views.map((view) => ({ ...view, sysml: { metaclass: 'Nothing' } as never })) }
     expect(() => validateWorkspace(broken)).toThrow(/unknown metaclass/)
+  })
+})
+
+describe('a view inside a view', () => {
+  const NESTED = `package Car {
+    part engine;
+    part wheel;
+    view tabular {
+        doc /* Tables of the car. */
+        expose Car::engine;
+        view engines {
+            expose Car::engine;
+            render asElementTable;
+        }
+        view wheels {
+            expose Car::wheel;
+        }
+    }
+}
+`
+
+  it('is a drillgram view of its own, of the box the view around it is of, not text of that view', () => {
+    const ws = imported(NESTED)
+    expect(() => validateWorkspace(ws)).not.toThrow()
+    const [tabular, engines, wheels] = ['tabular', 'engines', 'wheels'].map((name) => viewNamed(ws, name))
+    expect([tabular.scope, engines.scope, wheels.scope]).toEqual(Array(3).fill(idOf(ws, 'Car')))
+    expect(tabular.sysml).toMatchObject({ unmapped: ['doc /* Tables of the car. */'] })
+    expect(engines.sysml).toMatchObject({ render: 'asElementTable', within: tabular.id, origin: { qualifiedName: 'Car::tabular::engines' } })
+    expect(cards(ws, 'engines')).toEqual(['engine'])
+    expect(cards(ws, 'wheels')).toEqual(['wheel'])
+    expect(exported(ws)).toBe(NESTED)
+  })
+
+  it('keeps where its boxes stand, in the layout under its qualified name', () => {
+    let ws = imported(NESTED)
+    const engines = viewNamed(ws, 'engines')
+    ws = applyEvent(ws, { type: 'objectsMoved', view: engines.id, moves: [{ object: idOf(ws, 'engine'), to: { x: 420, y: 260 } }] })
+    const text = exported(ws)
+    expect(text).toContain('"Car::tabular::engines"')
+    const again = imported(text)
+    expect(viewNamed(again, 'engines').positions[idOf(again, 'engine')]).toEqual({ x: 420, y: 260 })
+  })
+
+  it('is edited where it stands, inside the view around it: renamed, a box added', () => {
+    let ws = imported(NESTED)
+    ws = placeObject(ws, viewNamed(ws, 'wheels').id, idOf(ws, 'engine'))
+    ws = renameView(ws, viewNamed(ws, 'engines').id, 'motors')
+    expect(model(exported(ws))).toBe(NESTED.replace('view engines {', 'view motors {').replace('            expose Car::wheel;\n', '            expose Car::wheel;\n            expose engine;\n'))
+  })
+
+  it('is written anew in its box when the view around it goes, and read back the same', () => {
+    let ws = imported(NESTED)
+    ws = applyEvent(ws, { type: 'viewRemoved', view: viewNamed(ws, 'tabular').id })
+    expect(ws.views.map((view) => view.name)).toContain('wheels')
+    const text = model(exported(ws))
+    expect(text).toBe('package Car {\n    part engine;\n    part wheel;\n    view engines {\n        expose engine;\n        render asElementTable;\n    }\n    view wheels {\n        expose wheel;\n    }\n}\n')
+    const again = imported(text)
+    expect(cards(again, 'engines')).toEqual(['engine'])
+    expect(viewNamed(again, 'wheels').sysml?.within).toBeUndefined()
+  })
+})
+
+describe('a view moved to another box', () => {
+  const ALLOCATION_VIEW = `    view allocationView {
+        expose Logical::torqueGenerator;
+        expose Physical::engine;
+        render Views::asInterconnectionDiagram;
+    }
+`
+  const move = (ws: Workspace, name: string, into: string | undefined) => applyEvent(ws, { type: 'viewMoved', view: viewNamed(ws, name).id, ...(into !== undefined && { into }) })
+
+  it('is a view of that box now, without the cards it cannot show there', () => {
+    const ws = imported(VEHICLE)
+    const moved = move(ws, 'allocationView', idOf(ws, 'torqueGenerator'))
+    expect(() => validateWorkspace(moved)).not.toThrow()
+    expect(viewNamed(moved, 'allocationView').scope).toBe(idOf(ws, 'torqueGenerator'))
+    // A view inside torqueGenerator cannot show torqueGenerator itself.
+    expect(cards(moved, 'allocationView')).toEqual(['engine'])
+    expect(describeEvent(ws, { type: 'viewMoved', view: viewNamed(ws, 'allocationView').id, into: idOf(ws, 'Logical') })).toBe('Moved the view "allocationView" into "Logical"')
+    expect(describeEvent(ws, { type: 'viewMoved', view: viewNamed(ws, 'allocationView').id })).toBe('Moved the view "allocationView" to the Overview')
+  })
+
+  it('is moved in the text too: into the box, its names still found', () => {
+    const ws = imported(VEHICLE)
+    const moved = move(ws, 'allocationView', idOf(ws, 'Logical'))
+    const indented = ALLOCATION_VIEW.split('\n').map((line) => (line === '' ? line : `    ${line}`)).join('\n')
+    expect(model(exported(moved))).toBe(VEHICLE.replace(ALLOCATION_VIEW, '').replace('        part electricalGenerator : LogicalElement;\n', `        part electricalGenerator : LogicalElement;\n${indented}`))
+    // Read back: a view of Logical.
+    const again = imported(exported(moved))
+    expect(viewNamed(again, 'allocationView').scope).toBe(idOf(again, 'Logical'))
+    expect(cards(again, 'allocationView')).toEqual(['torqueGenerator', 'engine'])
+  })
+
+  it('is written at the top of the text when moved to the Overview, its names qualified from there', () => {
+    const ws = imported(VEHICLE)
+    const text = model(exported(move(ws, 'allocationView', undefined)))
+    expect(text).not.toContain(ALLOCATION_VIEW)
+    expect(text.endsWith('}\n\nview allocationView {\n    expose Vehicle::Logical::torqueGenerator;\n    expose Vehicle::Physical::engine;\n    render Views::asInterconnectionDiagram;\n}\n')).toBe(true)
+  })
+
+  it('takes the views inside it along, and changes nothing for a box that is not there or the box it is of', () => {
+    const ws = imported(`package P {
+    part a;
+    part b;
+    view outer {
+        expose P::a;
+        view inner {
+            expose P::b;
+        }
+    }
+}
+`)
+    const moved = move(ws, 'outer', idOf(ws, 'a'))
+    expect(viewNamed(moved, 'inner').scope).toBe(idOf(ws, 'a'))
+    expect(model(exported(moved))).toBe('package P {\n    part a {\n        view outer {\n            view inner {\n                expose P::b;\n            }\n        }\n    }\n    part b;\n}\n')
+    expect(move(ws, 'outer', 'nothing')).toBe(ws)
+    expect(move(ws, 'outer', idOf(ws, 'P'))).toBe(ws)
+  })
+})
+
+describe('a view whose box in the text is deleted', () => {
+  it('is written anew where it stands now, at the top for a view of the Overview', () => {
+    // allocationView exposes nothing of Vehicle: a view of Vehicle. One that exposes Vehicle itself is of the Overview.
+    const text = VEHICLE.replace('        expose Logical::torqueGenerator;\n', '        expose Vehicle;\n        expose Logical::torqueGenerator;\n')
+    let ws = imported(text)
+    expect(viewNamed(ws, 'allocationView').scope).toBeUndefined()
+    ws = applyEvent(ws, { type: 'objectsRemoved', objects: [idOf(ws, 'Vehicle')] })
+    expect(model(exported(ws))).toBe('view allocationView {\n    render Views::asInterconnectionDiagram;\n}\n')
   })
 })

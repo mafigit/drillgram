@@ -1212,7 +1212,7 @@ test('J7 An agent draws a SysML allocation between two parts, and a SysML view t
     // An allocation: a line with «allocate», typed by the allocation def it is of.
     const allocation = await call('add_relationship', { from: logical.id, to: physical.id, label: 'torque', sysml: { metaclass: 'AllocationUsage', type: 'LogicalToPhysical' } })
     expect(allocation).toMatchObject({ label: 'torque', sysml: { metaclass: 'AllocationUsage', type: 'LogicalToPhysical' } })
-    await expect(editor.line('torqueGenerator to engine: «allocate» torque')).toBeVisible()
+    await expect(editor.line('torqueGenerator to engine: «allocate» torque : LogicalToPhysical')).toBeVisible()
     await expect(editor.sysmlRelationship('AllocationUsage').getByTestId('sysml-end-target')).toHaveAttribute('data-mark', 'arrow')
     // A SysML view that exposes two of the parts: a view of its own with them on it, and its SysML data.
     const view = await call('create_view', { name: 'allocations', sysml: { expose: [logical.id, physical.id], render: 'Views::asInterconnectionDiagram' } })
@@ -1226,6 +1226,26 @@ test('J7 An agent draws a SysML allocation between two parts, and a SysML view t
     const exported = await call('export_diagram', { format: 'sysml' })
     expect(exported.text).toContain('allocation torque : LogicalToPhysical allocate torqueGenerator to engine;')
     expect(exported.text).toContain('view allocations {\n    expose torqueGenerator;\n    expose engine;\n    render Views::asInterconnectionDiagram;\n}')
+    // The view changed after it is made: a filter that does not read is refused with why; one that reads is applied to its boxes.
+    const refused = await client.callTool({ name: 'create_view', arguments: { view_id: view.id, sysml: { filters: ['@@'] } } })
+    expect(refused.isError).toBe(true)
+    expect(JSON.stringify(refused.content)).toContain("The filter '@@' does not read as a SysML expression")
+    const changed = await call('create_view', { view_id: view.id, sysml: { filters: ['@SysML::PartDefinition'], viewpoints: ['satisfy requirement allocated : AllocationConcern;'] } })
+    expect(changed).toMatchObject({ id: view.id, boxes: [], sysml: { filters: ['@SysML::PartDefinition'], viewpoints: ['satisfy requirement allocated : AllocationConcern;'] } })
+    await call('open_view', { view_id: view.id })
+    await expect(editor.element('torqueGenerator')).toHaveCount(0)
+    await call('open_view', { view_id: 'landscape' })
+    expect((await call('export_diagram', { format: 'sysml' })).text).toContain(
+      'view allocations {\n    filter @SysML::PartDefinition;\n    satisfy requirement allocated : AllocationConcern;\n    render Views::asInterconnectionDiagram;\n}',
+    )
+    // Moved into a box: a view of it now, written in it.
+    expect(await call('create_view', { view_id: view.id, inside_box_id: logical.id })).toMatchObject({ id: view.id, scope: logical.id })
+    expect((await call('export_diagram', { format: 'sysml' })).text).toContain('part torqueGenerator {\n    view allocations {\n')
+    // Made with a filter: applied to what it exposes at once.
+    expect(await call('create_view', { name: 'parts', sysml: { expose: [physical.id], filters: ['istype SysML::PartUsage and not @Hazard'] } })).toMatchObject({ name: 'parts', sysml: { filters: ['istype SysML::PartUsage and not @Hazard'] } })
+    await expect(editor.element('engine')).toBeVisible()
+    expect(await call('create_view', { name: 'defs', sysml: { expose: [physical.id], filters: ['@SysML::PartDefinition'] } })).toMatchObject({ name: 'defs' })
+    await expect(editor.element('engine')).toHaveCount(0)
     expect(consoleErrors).toEqual([])
   } finally {
     await client.close()

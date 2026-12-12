@@ -64,19 +64,20 @@ import {
   framePorts,
   workspaceAsMarkdown,
   sysmlDiagramOfView,
+  canMoveSysmlView,
   sysmlRequirements,
 } from '@drillgram/model'
 // OCL's parser and evaluator (J72: not before a workspace opens): the agent's tools are loaded
 // when an agent connects, and with them OCL, in place for `check_diagram` too.
 import { checkConstraints, parseOcl } from '@drillgram/model/ocl'
-import type { Decision, Diagram, DiagramFile, Interaction, DiagramLayout, GatheredSource, ElementKind, ModelObject, ObjectDetails, Point, SysmlElement, SysmlView, UmlAttribute, StateChange, TimeConstraint, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
+import type { Decision, Diagram, DiagramFile, Interaction, DiagramLayout, GatheredSource, ElementKind, ModelObject, ObjectDetails, Point, SysmlElement, SysmlView, SysmlViewChange, UmlAttribute, StateChange, TimeConstraint, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
 
 /** The hints of a profile (UML 15/15), which apply_stereotype returns for the box. */
 const PROFILE_HINTS: readonly string[] = ['uml.stereotype-metaclass', 'uml.tagged-value', 'uml.profile-applied']
 import type { WorkspaceStore } from '../composables/useWorkspaceStore'
 import { GROUP_STYLE } from '../components/canvas/groupStyles'
 import { fileName, isTextFormat, pngOfSvg, svgOf, textOf, toBase64 } from '../export/download'
-import { writeSysmlInBackground } from './sysmlImport'
+import { editSysmlViewInBackground, writeSysmlInBackground } from './sysmlImport'
 import type { Scene } from '../export/svg'
 import { keyList } from '../export/key'
 import type { DiagramKey } from '../export/key'
@@ -757,6 +758,28 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       return commit({ type: 'groupRemoved', view: viewId, group: tool.args.group_id })
     case 'create_view': {
       const { name, copy, context_of: focus, interaction_id: shown, notation } = tool.args
+      if (tool.args.view_id !== undefined) {
+        // A SysML view changed after it is made (SysML 8/10): its filters worked out off the page's thread.
+        const target = workspace.views.find((item) => item.id === tool.args.view_id)
+        if (target?.sysml === undefined) throw new Error(`${tool.args.view_id} is no SysML view: create_view with a name and sysml makes one.`)
+        const into = tool.args.inside_box_id
+        if (into) box(into)
+        if (into !== undefined && (into || undefined) !== target.scope && !canMoveSysmlView(workspace, target.id, into || undefined)) {
+          throw new Error(`${target.name ?? target.id} cannot move there: only an added SysML view moves, into a box that is no port or sticky note.`)
+        }
+        const summary = () => ({ ...viewSummary(editor.workspace().views.find((item) => item.id === target.id)!), boxes: Object.keys(editor.workspace().views.find((item) => item.id === target.id)!.positions) })
+        let changed = false
+        if (tool.args.sysml !== undefined) {
+          const { expose, metaclass: _metaclass, filters, viewpoints, type, render } = tool.args.sysml
+          if (expose !== undefined) throw new Error('expose names the boxes of a new view: place_box and remove_boxes_from_view change the boxes on this one.')
+          const change: SysmlViewChange = { ...(filters !== undefined && { filters }), ...(viewpoints !== undefined && { viewpoints }), ...(type !== undefined && { type }), ...(render !== undefined && { render }) }
+          const answer = await editSysmlViewInBackground(workspace, target.id, change)
+          if (answer.problem !== undefined) throw new Error(answer.problem.problem)
+          changed = (await commit({ type: 'viewSysmlSet', view: target.id, sysml: change, ...(answer.filtered !== undefined && { filtered: answer.filtered }) })).changed !== false
+        }
+        if (into !== undefined && (into || undefined) !== target.scope) changed = (await commit({ type: 'viewMoved', view: target.id, ...(into && { into }) })).changed !== false || changed
+        return { changed, ...summary() }
+      }
       if (shown !== undefined) {
         // A communication diagram (J112) or a timing diagram (J115) of an interaction: beside a view that shows it, where its lifelines stand.
         const beside = workspace.views.find((item) => item.interaction === shown && !isCommunicationView(item)) ?? workspace.views.find((item) => item.interaction === shown)
@@ -780,13 +803,23 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         if (typeof made.id === 'string' && editor.view().id === viewId && !signal.aborted) await editor.navigate(made.id)
         return made
       }
-      // A SysML v2 view (SysML 8/10): its data, and the boxes it exposes on it.
+      // A SysML v2 view (SysML 8/10): its data, and the boxes it exposes on it; its filters then applied to them, as an edit of it.
       const { sysml } = tool.args
-      const { expose, ...data } = sysml ?? {}
+      const { expose, filters, ...data } = sysml ?? {}
       for (const one of expose ?? []) box(one)
-      const made = await commit({ type: 'viewAdded', view: viewId, name: name!, copy, ...(sysml && { sysml: data as SysmlView, expose: expose ?? [] }) }, () => ({
+      if (filters !== undefined && filters.length > 0) {
+        const problem = (await editSysmlViewInBackground(workspace, viewId, { filters })).problem
+        if (problem !== undefined) throw new Error(problem.problem)
+      }
+      let made = await commit({ type: 'viewAdded', view: viewId, name: name!, copy, ...(sysml && { sysml: data as SysmlView, expose: expose ?? [] }) }, () => ({
         ...viewSummary(editor.workspace().views.at(-1)!),
       }))
+      if (typeof made.id === 'string' && filters !== undefined && filters.length > 0) {
+        const id = made.id
+        const answer = await editSysmlViewInBackground(editor.workspace(), id, { filters })
+        await commit({ type: 'viewSysmlSet', view: id, sysml: { filters }, ...(answer.filtered !== undefined && { filtered: answer.filtered }) })
+        made = { ...viewSummary(editor.workspace().views.find((item) => item.id === id)!) }
+      }
       if (typeof made.id === 'string' && editor.view().id === viewId && !signal.aborted) await editor.navigate(made.id)
       return made
     }

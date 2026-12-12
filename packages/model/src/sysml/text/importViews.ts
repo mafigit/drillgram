@@ -1,18 +1,35 @@
+import { evaluateSysmlFilter, namesByName, namesIn, parseSysmlFilter } from './filters'
+import { printSysml } from './cst'
 import { sysmlViewNotation, tidySysmlView } from '../viewData'
+import type { SysmlNode } from './cst'
+import type { SysmlFilterNames } from './filters'
 import type { SysmlTextDocument, SysmlTextElement } from './document'
 import type { SysmlViewLayout } from './layout'
 import type { SysmlDiagramView, SysmlView } from '../viewData'
 import type { DrawnBox } from '../../diagram/model'
 
 // SysML v2's views read for the import (SysML 8/10, #100): a `view` or a `view def` at the top of the
-// file or in a box is a view, not kept text (one inside kept text stays in it).
+// file or in a box is a view, not kept text (one inside kept text stays in it); so is one inside a
+// view, a view of its own.
 //
 // - What it exposes are the boxes its `expose`s name: `expose a;` a, `expose a::*;` what a owns,
 //   `expose a::**;` a and all in it, `expose a::*::**;` all in a; a name that is no box (the standard
-//   library's) none. A filter in brackets is kept in the text, not applied.
+//   library's) none. A filter in brackets decides which of an expose's names it brings, the view's
+//   `filter`s and those of the view def it is typed by (or of a view it specializes) which of them
+//   all (`filters.ts`). A name a filter cannot be evaluated for stays, noted as undecided.
 // - Its type, its rendering (`render r;`), its filters (`filter …;`) and the viewpoints it
 //   satisfies (`satisfy …;`, a `viewpoint` in it) are kept as written, the rest of its body as text.
 // - Its places are the layout annotation's view named by its qualified name.
+
+/** A filter of a view, ready to evaluate: its condition, how its names are found, and as it is written. */
+export interface SysmlViewFilter {
+  condition: SysmlNode
+  names: SysmlFilterNames
+  text: string
+}
+
+/** The text of a filter condition, without the brackets of one after an expose. */
+const filterText = (condition: SysmlNode) => printSysml(condition).trim().replace(/^\[\s*/, '').replace(/\s*\]$/, '')
 
 /** Whether an element is a SysML view. */
 export function isSysmlViewElement(element: SysmlTextElement): boolean {
@@ -30,6 +47,70 @@ export function exposedBy(document: SysmlTextDocument, expose: SysmlTextElement)
   return recursive ? all(target) : target.members
 }
 
+/** The filters of a view in the text: its own `filter`s, then those of the views and view defs it is typed by or specializes. */
+export function viewFiltersOf(document: SysmlTextDocument, view: SysmlTextElement): SysmlViewFilter[] {
+  return [...ownFilters(document, view), ...inheritedFilters(document, view)]
+}
+
+function ownFilters(document: SysmlTextDocument, view: SysmlTextElement): SysmlViewFilter[] {
+  return view.members.flatMap((member) => {
+    if (member.metaclass !== 'ElementFilter') return []
+    const condition = member.node.children.find((child): child is SysmlNode => !('text' in child) && child.kind === 'FilterCondition')
+    return condition === undefined ? [] : [{ condition, names: namesIn(document, member), text: filterText(condition) }]
+  })
+}
+
+/** The filters a view takes from the views and view defs of the file it is typed by or specializes, however far up. */
+export function inheritedFilters(document: SysmlTextDocument, view: SysmlTextElement): SysmlViewFilter[] {
+  const seen = new Set<SysmlTextElement>([view])
+  const found: SysmlViewFilter[] = []
+  const visit = (at: SysmlTextElement) => {
+    for (const reference of at.references) {
+      if (reference.role !== 'typing' && reference.role !== 'specialization' && reference.role !== 'subsetting') continue
+      const general = document.resolve(reference)
+      if (general === undefined || seen.has(general) || !isSysmlViewElement(general)) continue
+      seen.add(general)
+      found.push(...ownFilters(document, general))
+      visit(general)
+    }
+  }
+  visit(view)
+  return found
+}
+
+/** Filters written apart from the text (a form, a tool), each as written after `filter`; one that does not read is left out. */
+export function filtersOfTexts(document: SysmlTextDocument, texts: readonly string[]): SysmlViewFilter[] {
+  const names = namesByName(document)
+  return texts.flatMap((text) => {
+    const condition = parseSysmlFilter(text)
+    return condition === undefined ? [] : [{ condition, names, text }]
+  })
+}
+
+/** An element an expose brings past its filters, and, where a filter could not be evaluated for it, which and why. */
+export interface SysmlShown {
+  element: SysmlTextElement
+  undecided?: { filter: string; why: string }
+}
+
+/** What a view's filters say of an element: left out, or kept, and undecided where one of them could not be evaluated. */
+export function filtered(document: SysmlTextDocument, element: SysmlTextElement, filters: readonly SysmlViewFilter[]): SysmlShown | undefined {
+  let undecided: SysmlShown['undecided']
+  for (const filter of filters) {
+    const verdict = evaluateSysmlFilter(document, filter.condition, element, filter.names)
+    if ('kept' in verdict) {
+      if (!verdict.kept) return undefined
+    } else undecided ??= { filter: filter.text.replace(/\s+/g, ' '), why: verdict.undecided }
+  }
+  return { element, ...(undecided !== undefined && { undecided }) }
+}
+
+/** The elements an `expose` brings onto a view: those its filter in brackets and the view's filters keep. */
+export function shownBy(document: SysmlTextDocument, expose: SysmlTextElement, filters: readonly SysmlViewFilter[]): SysmlShown[] {
+  const own = (expose.import?.filters ?? []).map((condition) => ({ condition, names: namesIn(document, expose), text: filterText(condition) }))
+  return exposedBy(document, expose).flatMap((element) => filtered(document, element, [...own, ...filters]) ?? [])
+}
+
 /** What a view's body says, as `SysmlView` keeps it, and the `expose`s in it. */
 function viewData(element: SysmlTextElement, origin: SysmlView['origin']): { sysml: SysmlView; exposes: SysmlTextElement[] } {
   const filters: string[] = []
@@ -40,6 +121,8 @@ function viewData(element: SysmlTextElement, origin: SysmlView['origin']): { sys
   for (const member of element.members) {
     const text = member.text
     if (member.metaclass === 'Expose') exposes.push(member)
+    // A view inside it is a view of its own (`within`).
+    else if (isSysmlViewElement(member)) continue
     else if (member.metaclass === 'ElementFilter') filters.push(text.replace(/^filter\s+/, '').replace(/\s*;$/, ''))
     else if (member.metaclass === 'SatisfyRequirementUsage' || member.metaclass === 'ViewpointUsage') viewpoints.push(text)
     else if (member.metaclass === 'RenderingUsage' && member.membership === 'render' && render === undefined && member.members.length === 0 && /^render\s[^{]*;$/.test(text)) {
@@ -72,25 +155,31 @@ export function readSysmlView(
   layout: readonly SysmlViewLayout[],
 ): SysmlDiagramView {
   const { sysml, exposes } = viewData(element, { source, path, ...(element.qualifiedName !== undefined && { qualifiedName: element.qualifiedName }) })
+  const filters = viewFiltersOf(document, element)
   const ids: string[] = []
+  const named = new Map<string, string>()
+  const undecided: NonNullable<SysmlView['undecided']> = []
   for (const expose of exposes) {
-    for (const exposed of exposedBy(document, expose)) {
-      const id = idOf(exposed)
-      if (id !== undefined && !ids.includes(id)) ids.push(id)
+    for (const shown of shownBy(document, expose, filters)) {
+      const id = idOf(shown.element)
+      if (id === undefined) continue
+      if (shown.element.qualifiedName !== undefined) named.set(shown.element.qualifiedName, id)
+      if (ids.includes(id)) continue
+      ids.push(id)
+      if (shown.undecided !== undefined) undecided.push({ box: id, ...shown.undecided })
     }
   }
-  const named = new Map<string, string>()
-  for (const exposed of exposes.flatMap((expose) => exposedBy(document, expose))) {
-    const id = idOf(exposed)
-    if (id !== undefined && exposed.qualifiedName !== undefined) named.set(exposed.qualifiedName, id)
-  }
+  if (undecided.length > 0) sysml.undecided = undecided
   const rows = element.qualifiedName === undefined ? [] : (layout.find((view) => view.view === element.qualifiedName)?.boxes ?? [])
   const places: Record<string, DrawnBox> = {}
   for (const row of rows) {
     const id = named.get(row.element)
     if (id !== undefined && !Object.hasOwn(places, id)) places[id] = { x: row.x, y: row.y, width: row.width, height: row.height }
   }
-  const owner = element.owner === undefined ? undefined : idOf(element.owner)
+  // A view inside a view is of the box the outermost one stands in.
+  let around = element.owner
+  while (around !== undefined && isSysmlViewElement(around)) around = around.owner
+  const owner = around === undefined ? undefined : idOf(around)
   return {
     name: element.name ?? element.effectiveName ?? element.shortName ?? 'view',
     ...(owner !== undefined && { owner }),

@@ -1,5 +1,5 @@
 import { nameIn } from './exportRequirements'
-import { exposedBy, isSysmlViewElement } from './importViews'
+import { filtersOfTexts, inheritedFilters, isSysmlViewElement, shownBy, viewFiltersOf } from './importViews'
 import { sysmlName } from './writer'
 import { sysmlViewWritten } from '../viewData'
 import type { SysmlEditTarget, SysmlPlace, SysmlTextEditor } from './editor'
@@ -27,8 +27,8 @@ export function rememberViews(tree: SysmlTree, diagram: Diagram): void {
   VIEWS.set(tree, diagram.sysmlViews ?? [])
 }
 
-/** A view as its fresh text writes it, in its owner. */
-function viewText(tree: SysmlTree, owner: SysmlTreeNode | undefined, view: SysmlDiagramView): string {
+/** A view as its fresh text writes it, in its owner, with the views inside it (`within`) of `all`. */
+function viewText(tree: SysmlTree, owner: SysmlTreeNode | undefined, view: SysmlDiagramView, all: readonly SysmlDiagramView[] = []): string {
   const { render, type } = sysmlViewWritten(view.sysml, view.notation)
   const body = [
     ...view.exposes.filter((id) => tree.nodes.has(id)).map((id) => `expose ${nameIn(tree, owner, id)};`),
@@ -36,6 +36,7 @@ function viewText(tree: SysmlTree, owner: SysmlTreeNode | undefined, view: Sysml
     ...(view.sysml.viewpoints ?? []),
     ...(render !== undefined ? [`render ${render};`] : []),
     ...(view.sysml.unmapped ?? []),
+    ...all.filter((one) => one.within !== undefined && all[one.within] === view).map((one) => viewText(tree, owner, one, all)),
   ]
   const header = `${view.sysml.metaclass === 'ViewDefinition' ? 'view def' : 'view'} ${sysmlName(view.name)}${type !== undefined ? ` : ${type}` : ''}`
   if (body.length === 0) return `${header};`
@@ -46,7 +47,8 @@ function viewText(tree: SysmlTree, owner: SysmlTreeNode | undefined, view: Sysml
 /** The views a box owns (undefined: the top of the text), as members of a fresh text. */
 export function viewMembers(tree: SysmlTree, owner: SysmlTreeNode | undefined): SysmlMemberDescription[] {
   const ownerId = owner?.element.id
-  return (VIEWS.get(tree) ?? []).filter((view) => view.owner === ownerId).map((view) => ({ kind: 'text', text: viewText(tree, owner, view) }))
+  const all = VIEWS.get(tree) ?? []
+  return all.filter((view) => view.owner === ownerId && view.within === undefined).map((view) => ({ kind: 'text', text: viewText(tree, owner, view, all) }))
 }
 
 /** What the edit of an imported text needs of the export. */
@@ -76,21 +78,48 @@ const key = (view: SysmlDiagramView) => view.sysml.origin?.path.join('.')
 export function editSysmlViews(edit: ViewEdit): void {
   const { editor, tree } = edit
   const base = new Map(edit.base.map((view) => [key(view)!, view]))
+  const ofText = (view: SysmlDiagramView) => (view.sysml.origin?.source === edit.source ? base.get(key(view)!) : undefined)
+  // The views of the text still there; a view inside one that goes goes with its text, and is new.
+  const there = new Set(edit.now.flatMap((view) => (ofText(view) === undefined ? [] : [key(view)!])))
+  const inside = (view: SysmlDiagramView, at: string) => key(view)!.startsWith(`${at}.`)
   const kept = new Set<string>()
+  const fresh = new Set<SysmlDiagramView>()
   for (const view of edit.now) {
-    const was = view.sysml.origin?.source === edit.source ? base.get(key(view)!) : undefined
+    const goesWith = ofText(view) !== undefined && ([...base.keys()].some((at) => !there.has(at) && inside(view, at)) || inGoneBox(edit, view))
+    const was = goesWith ? undefined : ofText(view)
     const text = was === undefined ? undefined : edit.at(view.sysml.origin!.path)
     const owner = view.owner === undefined ? undefined : tree.nodes.get(view.owner)
     if (was === undefined || text === undefined || !isSysmlViewElement(text)) {
+      // Inside a view written anew: in its text already.
+      const around = view.within === undefined ? undefined : edit.now[view.within]
+      if (around !== undefined && fresh.has(around)) {
+        fresh.add(view)
+        continue
+      }
+      fresh.add(view)
+      // Inside a view of the text: written in it.
+      const aroundText = around === undefined || ofText(around) === undefined ? undefined : edit.at(around.sysml.origin!.path)
+      if (around !== undefined && aroundText !== undefined && isSysmlViewElement(aroundText) && there.has(key(around)!)) {
+        edit.guarded(`The view "${view.name}"`, () => editor.addMember(aroundText, viewText(tree, owner, view, edit.now)))
+        continue
+      }
       // New: written in its owner, else at the top.
       const target = owner === undefined ? undefined : edit.handle(owner)
-      edit.guarded(`The view "${view.name}"`, () => editor.addMember(target, viewText(tree, owner, view), target === undefined ? edit.atTop() : {}))
+      edit.guarded(`The view "${view.name}"`, () => editor.addMember(target, viewText(tree, owner, view, edit.now), target === undefined ? edit.atTop() : {}))
       continue
     }
     kept.add(key(view)!)
     const label = `The view "${view.name}"`
+    // Moved to another box, or out of the view it stood in: its text goes there, its names are kept found (`keepNamesFound`).
+    const ownerBefore = was.owner === undefined ? undefined : edit.idNow(was.owner)
+    if (view.within === undefined && (view.owner !== ownerBefore || was.within !== undefined)) {
+      const target = owner === undefined ? undefined : edit.handle(owner)
+      edit.guarded(label, () => editor.moveMember(text, target, target === undefined ? edit.atTop() : {}))
+    }
     if (view.name !== was.name) edit.guarded(label, () => editor.rename(text, view.name))
     editExposes(edit, view, was, text, owner)
+    editStatements(edit, view, text, FILTERS, was.sysml.filters, view.sysml.filters)
+    editStatements(edit, view, text, VIEWPOINTS, was.sysml.viewpoints, view.sysml.viewpoints)
     const [written, before] = [sysmlViewWritten(view.sysml, view.notation), sysmlViewWritten(was.sysml, was.notation)]
     if (written.type !== before.type) edit.guarded(label, () => editor.setReferences(text, 'typing', written.type === undefined ? [] : [written.type]))
     if (written.render !== before.render) {
@@ -100,10 +129,17 @@ export function editSysmlViews(edit: ViewEdit): void {
     }
   }
   for (const [at, view] of base) {
-    if (kept.has(at)) continue
+    // One inside a view that goes is taken out with it; one in a box that goes, with the box.
+    if (kept.has(at) || [...base.keys()].some((around) => !kept.has(around) && at.startsWith(`${around}.`)) || inGoneBox(edit, view)) continue
     const text = edit.at(view.sysml.origin!.path)
     if (text !== undefined) edit.guarded(`The view "${view.name}"`, () => editor.removeMember(text))
   }
+}
+
+/** Whether a view's text stands in a box that is gone, and went from the text with it. */
+function inGoneBox(edit: ViewEdit, view: SysmlDiagramView): boolean {
+  for (let around = edit.at(view.sysml.origin!.path)?.owner; around !== undefined; around = around.owner) if (edit.boxNow(around) === null) return true
+  return false
 }
 
 /** A view's `expose`s, changed only where the boxes on it changed. */
@@ -114,8 +150,9 @@ function editExposes(edit: ViewEdit, view: SysmlDiagramView, was: SysmlDiagramVi
   const label = `The view "${view.name}"`
   const exposes = text.members.filter((member) => member.metaclass === 'Expose')
   const covered = new Set<string>()
+  const filters = viewFiltersNow(edit.document, text, view, was)
   for (const expose of exposes) {
-    const brought = exposedBy(edit.document, expose).map((element) => edit.boxNow(element))
+    const brought = shownBy(edit.document, expose, filters).map((shown) => edit.boxNow(shown.element))
     const boxes = brought.filter((id): id is string | null => id !== undefined)
     // A name of no box (the standard library's) stays.
     if (boxes.length === 0) continue
@@ -136,3 +173,46 @@ function editExposes(edit: ViewEdit, view: SysmlDiagramView, was: SysmlDiagramVi
 }
 
 const editor = (edit: ViewEdit) => edit.editor
+
+/** A kind of statement of a view's body that the view's data lists: how one is found, read and written. */
+interface Statements {
+  is: (member: SysmlTextElement) => boolean
+  read: (member: SysmlTextElement) => string
+  write: (item: string) => string
+  /** The kinds of statement it is written after, itself last. */
+  after: ((member: SysmlTextElement) => boolean)[]
+}
+
+const isExpose = (member: SysmlTextElement) => member.metaclass === 'Expose'
+const isFilter = (member: SysmlTextElement) => member.metaclass === 'ElementFilter'
+const isViewpoint = (member: SysmlTextElement) => member.metaclass === 'SatisfyRequirementUsage' || member.metaclass === 'ViewpointUsage'
+const FILTERS: Statements = { is: isFilter, read: (member) => member.text.replace(/^filter\s+/, '').replace(/\s*;$/, ''), write: (filter) => `filter ${filter};`, after: [isExpose, isFilter] }
+const VIEWPOINTS: Statements = { is: isViewpoint, read: (member) => member.text, write: (viewpoint) => viewpoint, after: [isExpose, isFilter, isViewpoint] }
+
+/**
+ * A view's filters or viewpoints, changed only where the list changed: one taken off goes from the
+ * text, one added is written after the last of its kind (a filter after the exposes, a viewpoint
+ * after the filters).
+ */
+function editStatements(edit: ViewEdit, view: SysmlDiagramView, text: SysmlTextElement, kind: Statements, before: readonly string[] | undefined, now: readonly string[] | undefined): void {
+  if (sameList(before, now)) return
+  const label = `The view "${view.name}"`
+  const wanted = new Set(now ?? [])
+  const had = new Set(before ?? [])
+  for (const member of text.members) if (kind.is(member) && !wanted.has(kind.read(member))) edit.guarded(label, () => edit.editor.removeMember(member))
+  const members = text.members
+  const last = members.reduce((found, member, at) => (kind.after.some((is) => is(member)) ? at : found), -1)
+  const next = members.slice(last + 1).find((member) => member.metaclass !== 'Documentation' || last >= 0)
+  for (const item of now ?? []) {
+    if (had.has(item)) continue
+    edit.guarded(label, () => edit.editor.addMember(text, kind.write(item), next === undefined ? {} : { before: next }))
+  }
+}
+
+const sameList = (a: readonly string[] | undefined, b: readonly string[] | undefined) => JSON.stringify(a ?? []) === JSON.stringify(b ?? [])
+
+/** The filters a view has now: as the text says while they are unchanged, else as the view says them, with those it takes from its type. */
+function viewFiltersNow(document: SysmlTextDocument, text: SysmlTextElement, view: SysmlDiagramView, was: SysmlDiagramView) {
+  if (sameList(view.sysml.filters, was.sysml.filters)) return viewFiltersOf(document, text)
+  return [...filtersOfTexts(document, view.sysml.filters ?? []), ...inheritedFilters(document, text)]
+}

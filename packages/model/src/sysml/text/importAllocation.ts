@@ -12,7 +12,8 @@ import type { Relationship } from '../../diagram/model'
 //   (`allocate (l ::> a, p ::> b)`), says more in its header (a short name, a multiplicity, a
 //   value, a modifier) or holds anything but allocations that are lines.
 // - `allocation def LogicalToPhysical { end logical : L; end physical : P; }` is a line from L to
-//   P, the names of its ends kept, when its body is those two ends alone, each typed by a box.
+//   P, the names of its ends kept, when its body is those two ends alone, each typed by a box; an
+//   end may have no name (`end : L;`).
 
 /**
  * The id of the box an element of the text is, as the reader knows it: undefined for no box. The
@@ -86,7 +87,6 @@ function definitionLine(element: SysmlTextElement, document: SysmlTextDocument, 
     const plain =
       end.metaclass === 'ReferenceUsage' &&
       modifiers.isEnd &&
-      end.name !== undefined &&
       end.shortName === undefined &&
       end.members.length === 0 &&
       end.multiplicity === undefined &&
@@ -100,11 +100,13 @@ function definitionLine(element: SysmlTextElement, document: SysmlTextDocument, 
     if (!plain) return undefined
     const type = document.resolve(end.references[0]!)
     const box = type === undefined ? undefined : boxOf(type)
-    return box === undefined ? undefined : { box, name: end.name! }
+    return box === undefined ? undefined : { box, name: end.name }
   })
   const [source, target] = ends
   if (source === undefined || target === undefined) return undefined
-  return { from: source.box, to: target.box, label: element.name, sysml: { metaclass: 'AllocationDefinition', sourceEnd: source.name, targetEnd: target.name } }
+  // An end of no name (`end : L;`) redefines Allocation's `source` or `target` by its place: the line names none.
+  const sysml = { metaclass: 'AllocationDefinition' as const, ...(source.name !== undefined && { sourceEnd: source.name }), ...(target.name !== undefined && { targetEnd: target.name }) }
+  return { from: source.box, to: target.box, label: element.name, sysml }
 }
 
 /**

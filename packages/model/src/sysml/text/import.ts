@@ -447,9 +447,10 @@ class Reading {
 
   /**
    * The boxes of no qualified name in the text, named after their owner (SysML 6/10): an action's
-   * start and done (`Drive::start`), and a box of no name of its own by the name the import gives
-   * it (`decide;` is `CheckFuel::decide`), the first of each name in an owner, none that an element
-   * there has. Each its name, its id and its owner's name.
+   * start and done (`Drive::start`, the first of each), and a box of no name of its own by the name
+   * the import gives it (`decide;` is `CheckFuel::decide`), a second of that name in the owner
+   * numbered (`CheckFuel::decide2`), past the names an element there has. Each its name, its id and
+   * its owner's name.
    */
   private ends(): [string, string, string][] {
     const owners = new Map([...this.ids].map(([element, id]) => [id, element]))
@@ -462,8 +463,14 @@ class Reading {
       const own = owners.get(box.id)
       const last = metaclass === 'StartNode' || metaclass === 'DoneNode' ? (metaclass === 'StartNode' ? 'start' : 'done') : own !== undefined && own.qualifiedName === undefined ? box.name : undefined
       if (last === undefined) continue
-      const name = `${owner.qualifiedName}::${last}`
-      if (!found.has(name) && !qualified.has(name)) found.set(name, [name, box.id, owner.qualifiedName])
+      const base = `${owner.qualifiedName}::${last}`
+      if (metaclass === 'StartNode' || metaclass === 'DoneNode') {
+        if (!found.has(base) && !qualified.has(base)) found.set(base, [base, box.id, owner.qualifiedName])
+        continue
+      }
+      let name = base
+      for (let at = 2; found.has(name) || qualified.has(name); at++) name = `${base}${at}`
+      found.set(name, [name, box.id, owner.qualifiedName])
     }
     return [...found.values()]
   }

@@ -559,7 +559,9 @@ The action flow view and the state transition view, from files of their own: `sy
   theirs, `SYSML_PIN_PARTS`), a box inside its action stuck on its border as a port is on a
   part's: `isPort` and `portSize` take it (`isSysmlPin`), so it is the port's small square, its
   name and type beside it, its direction the arrow in it, on every view its action is on and on
-  the frame of the view inside it. A flow of items between parameters runs to the pins themselves.
+  the frame of the view inside it, `in` on the left and `out` on the right as SysML draws pins,
+  `inout` where there is room (`pinSide`: `nextPinPlace` for a pin that comes onto a view,
+  `portsAround` for the pins of an import). A flow of items between parameters runs to the pins themselves.
   An agent adds one with `isParameter` on `add_box` on the view inside the action (a J7 step).
 - **Parts** (`SYSML_BEHAVIOUR_PARTS`): an action's (and a state's) `parameters`, rows as SysML
   writes a feature (`in fuel : Fuel`), as the form and an agent give them: drawn with a pin each, a
@@ -633,9 +635,9 @@ The action flow view and the state transition view, from files of their own: `sy
   `…::start` as well. Before, they had no row and were arranged anew. The rows of #95's line styles
   name them so too: a succession to a done keeps its colour and line. So does a box of no qualified
   name in the text (`decide;`, `action;`) in an owner that has one, by the name the import gives it:
-  `"CheckFuel::decide"`, the first of each name in an owner and none that an element there has
-  (`ends` in `import.ts`, `sysmlDrawing` in `tree.ts`): its place and the colour and line of a line
-  to or from it are kept.
+  `"CheckFuel::decide"`, a second of that name in the owner numbered (`"CheckFuel::decide2"`), past
+  the names an element there has (`ends` in `import.ts`, `sysmlDrawing` in `tree.ts`): its place
+  and the colour and line of a line to or from it are kept.
 - **The official examples check** has the pilot read a drawn action flow and state machine written
   fresh (`exported-drawn-behaviour`) and the round trip `round-trip-behaviour` as written, rewritten
   and exported with a succession and a guarded transition added (`exportedSysml`); on 2026-12-12 it
@@ -669,13 +671,11 @@ The action flow view and the state transition view, from files of their own: `sy
   examples. **Measured** on the Release's 310 `.sysml` files (2026-12-12, in the app's image of the
   check): 66 parameters in 13 files are pins now, 11 flows run between pins; 9 initial transitions
   after an entry action are lines; all 14 sends and 21 accepts come in their outlines; 1,801 boxes
-  of no qualified name stand in an owner that has one (the first of each name gets a row); no else
+  of no qualified name stand in an owner that has one (each gets a row); no else
   stands in a state's body. All 310 read in 0.27 s.
-- **Not yet:** a pin is placed at the next free step of its action's border, not `in` on the left
-  and `out` on the right as a row's pin; "Add shape" offers no pin (an agent's `isParameter`, or
-  the import) and the form's parameters are rows. A second box of no name with the same name in one
-  owner (two `decide;`) has no row. An else in a state's body read back is the transition it was
-  written as, not an else.
+- **Not yet:** "Add shape" offers no pin (an agent's `isParameter`, or the import) and the form's
+  parameters are rows; a pin an agent adds stands on the side nearest to where its card was put. An
+  else in a state's body read back is the transition it was written as, not an else.
 - **A box of no name of its own** (`accept go : Go;`, `perform steer;`, `decide;`, named by its
   keyword in the app) is given one in the text when a new line names it: its keyword's first word
   and a number, `then action accept1 accept go : Go;`, `perform action perform1 ::> steer;`,

@@ -18,7 +18,7 @@ import type { PseudostateKind } from '../uml/state'
 import { controlNodeSize } from '../uml/activity'
 import { isArtifact } from '../uml/deployment'
 import { profilesShown } from '../uml/profile'
-import { PORT_SIZE, isPort, nextPortPlace, portPlace, portSide, portSize, portsAround } from '../uml/component'
+import { PORT_SIZE, isPort, nextPinPlace, nextPortPlace, pinSide, portPlace, portSide, portSize, portsAround } from '../uml/component'
 import { sysmlDiagramOfView } from '../sysml/view'
 import { sysmlViewProblem, withSysmlViews } from '../sysml/views'
 import type { SysmlView } from '../sysml/views'
@@ -406,7 +406,11 @@ export function withPorts(ws: Workspace, view: View, wanted: (id: string) => Poi
   let shown = view
   const arrive = (port: ModelObject, box: Point & Size, index: number) => {
     const size = ownSize(port) ?? PORT_SIZE
-    const at = wanted(port.id) ?? portElsewhere(ws, port.id, port.parent!, box, size) ?? nextPortPlace(box, size, index)
+    // A SysML parameter's pin on the side its direction gives it (SysML 6/10), after the pins there.
+    const side = pinSide(port)
+    const onSide = () => ports.filter((other) => other !== port && other.parent === port.parent && isPlaced(shown, other.id) && portSide(box, { ...shown.positions[other.id]!, ...cardSize(shown, other.id) }) === side).length
+    const next = () => (side === 'left' || side === 'right' ? nextPinPlace(box, size, side, onSide()) : nextPortPlace(box, size, index))
+    const at = wanted(port.id) ?? portElsewhere(ws, port.id, port.parent!, box, size) ?? next()
     shown = place(shown, port.id, portPlace(box, size, at), size)
   }
   const coming = (port: ModelObject) => !isPlaced(shown, port.id) && !shown.leftOff?.includes(port.id)
@@ -496,7 +500,8 @@ function importedPorts(ws: Workspace, view: View, free: readonly ModelObject[]):
     const wanted = own.map((port) => {
       const ends = ws.model.connections.flatMap((c) => (c.from === port.id ? [c.to] : c.to === port.id ? [c.from] : [])).flatMap((id) => at(id) ?? [])
       const toward = ends.length === 0 ? undefined : { x: ends.reduce((sum, p) => sum + p.x, 0) / ends.length, y: ends.reduce((sum, p) => sum + p.y, 0) / ends.length }
-      return { id: port.id, size: cardSize(view, port.id), ...(toward && { toward }) }
+      const side = pinSide(port)
+      return { id: port.id, size: cardSize(view, port.id), ...(toward && { toward }), ...(side && { side }) }
     })
     for (const [id, place] of portsAround(box, wanted, taken)) shown = { ...shown, positions: { ...shown.positions, [id]: place } }
   }

@@ -120,20 +120,26 @@ export function portPlace(box: Point & Size, size: Size, wanted: Point): Point {
  * box's other ports on each side), right, left, bottom, top. The ports of one side stand evenly
  * along it, in the order of what they go to.
  */
-export function portsAround(box: Point & Size, ports: readonly { id: string; size: Size; toward?: Point }[], taken: Readonly<Partial<Record<BorderSide, number>>> = {}): Map<string, Point> {
+export function portsAround(box: Point & Size, ports: readonly { id: string; size: Size; toward?: Point; side?: BorderSide }[], taken: Readonly<Partial<Record<BorderSide, number>>> = {}): Map<string, Point> {
   const count: Record<BorderSide, number> = { right: 0, left: 0, bottom: 0, top: 0, ...taken }
   const sides = new Map<BorderSide, { id: string; size: Size; along: number }[]>()
   const put = (side: BorderSide, port: { id: string; size: Size }, along: number) => {
     sides.set(side, [...(sides.get(side) ?? []), { ...port, along }])
     count[side]++
   }
+  // A side of its own first: a SysML parameter's pin, `in` on the left, `out` on the right (`pinSide`), in the order of what it goes to.
   for (const port of ports) {
-    if (port.toward === undefined) continue
+    if (port.side === undefined) continue
+    const along = port.toward === undefined ? Infinity : port.side === 'left' || port.side === 'right' ? port.toward.y : port.toward.x
+    put(port.side, port, along)
+  }
+  for (const port of ports) {
+    if (port.toward === undefined || port.side !== undefined) continue
     const side = portSide(box, { ...port.toward, width: 0, height: 0 })
     put(side, port, side === 'left' || side === 'right' ? port.toward.y : port.toward.x)
   }
   for (const port of ports) {
-    if (port.toward !== undefined) continue
+    if (port.toward !== undefined || port.side !== undefined) continue
     let fewest: BorderSide = 'right'
     for (const side of ['left', 'bottom', 'top'] as const) if (count[side] < count[fewest]) fewest = side
     put(fewest, port, Infinity)
@@ -151,6 +157,24 @@ export function portsAround(box: Point & Size, ports: readonly { id: string; siz
     })
   }
   return places
+}
+
+/**
+ * The side of its box a SysML action's parameter stands on by its direction, as SysML draws pins:
+ * `in` on the left, `out` on the right; none for `inout` or no direction (where there is room).
+ */
+export function pinSide(object: { sysml?: { metaclass: string; isParameter?: boolean; direction?: string } } | undefined): BorderSide | undefined {
+  if (!isSysmlPin(object?.sysml)) return undefined
+  return object!.sysml!.direction === 'in' ? 'left' : object!.sysml!.direction === 'out' ? 'right' : undefined
+}
+
+/**
+ * Where the next pin of a box goes on the side its direction gives it (`pinSide`): the `index`th of
+ * that side, from its middle downwards a step apart, around again from its top.
+ */
+export function nextPinPlace(box: Point & Size, size: Size, side: 'left' | 'right', index: number): Point {
+  const along = (box.height / 2 + PORT_STEP * index) % Math.max(box.height, 1)
+  return portPlace(box, size, { x: (side === 'left' ? box.x : box.x + box.width) - size.width / 2, y: box.y + along - size.height / 2 })
 }
 
 /** How far apart the ports a box is given one after the other stand on its border. */

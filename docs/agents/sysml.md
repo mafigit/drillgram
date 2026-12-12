@@ -301,10 +301,12 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   anew, a port 12 px off or a tab at the end of the file changed). A port row added to a part def
   and taken out again, as the format: no `DiagramRow` and no package left in all 156, 153 byte for
   byte (85 before: the body `{ }` the row made of a `;` stayed; a body left empty is `;` again); the
-  other 3 lose the tabs on a blank line after the row's place. `deploy/sysml-check`: 310 of 310 byte
+  other 3 kept the tabs that end a body's first line (`{<tabs>`) at the end of the line before the
+  row, where the row's line copied them; a new member's line takes the blank lines before the last
+  member, not the spaces that end a line, and they come back byte for byte too (156 of 156). `deploy/sysml-check`: 310 of 310 byte
   for byte, read, imported, and our 43 samples, `round-trip-export-gaps-edited` among them (ends cut,
   started anew and gone on through a feature, a `;` given back), accepted by the pilot.
-- **Not yet:** a blank line of tabs or spaces next to a member taken out can lose them. A switch "Draw … around it" of the view exported from is not written (it is the view
+- **Not yet:** a switch "Draw … around it" of the view exported from is not written (it is the view
   the text is imported onto, and keeps its own). A line has no icons.
 
 ## The interconnection view (SysML 4/10, J143)

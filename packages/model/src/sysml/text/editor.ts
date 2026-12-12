@@ -922,7 +922,8 @@ export class SysmlTextEditor {
       const start = this.attachedStart(container, lastChild)
       const space = children[start - 1]
       if (!this.atLineStart(lastChild) && !multiline) separator = ' '
-      else if (isWhitespace(space) && breaks(space.text) > 0) separator = space.text.slice(0, lastBreakEnd(space.text)) + indent
+      // Its blank lines, not the spaces that end a line: those belong to the line before (`{` and tabs).
+      else if (isWhitespace(space) && breaks(space.text) > 0) separator = space.text.slice(0, lastBreakEnd(space.text)).replace(/[ \t]+(?=\r|\n)/g, '') + indent
       else if (container === this.root) separator = eol + eol
     } else if (isSysmlToken(lastChild) && lastChild.kind === 'note') {
       // A note on a line of its own stays with what it was about, not with the new member: a blank line between.

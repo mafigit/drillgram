@@ -507,9 +507,16 @@ The action flow view and the state transition view, from files of their own: `sy
   says more than `entry;`. An else succession from a start that is no element of the text
   (`first start then a;`) is refused in words, having nowhere to stand; one in a state's body is
   written `else b;` as in an action, which SysML's grammar may not take there (not checked by the
-  pilot). A new line to or from a box of no name of its own (`accept go : Go;` is named `accept`)
-  names it by that word, which does not read. A send or an accept is drawn as a card, not as
-  SysML's pentagon or notched box.
+  pilot). A send or an accept is drawn as a card, not as SysML's pentagon or notched box.
+- **A box of no name of its own** (`accept go : Go;`, `perform steer;`, `decide;`, named by its
+  keyword in the app) is given one in the text when a new line names it: its keyword's first word
+  and a number, `then action accept1 accept go : Go;`, `perform action perform1 ::> steer;`,
+  `decide decide1;` (`SysmlTextEditor.rename`, `naming` in `editBehaviourLines`); a new box so named
+  gets it in a fresh text too (`withBehaviourNames`). A name, not a feature chain: an unnamed
+  feature has no chain to reach it by. Where the box stands in another owner than the line's
+  statement, the edit is refused in words. Before, the keyword was written as its name, which
+  does not read; the pilot reads both samples with it (`round-trip-behaviour-edited`,
+  `exported-drawn-behaviour`).
 
 ## Hints (SysML 9/10, J147)
 

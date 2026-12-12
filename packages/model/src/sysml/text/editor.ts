@@ -157,6 +157,23 @@ export class SysmlTextEditor {
     }
     this.declaration(target, 'place for a name')
     const fragment = this.fragment(`part ${written};`, 'Identification', `'${name}' as a name`)
+    // A send or an accept, `send x;`, takes its name after `action` (SysML 6/10): `action s send x;`.
+    if ((node.kind === 'SendActionUsage' || node.kind === 'AcceptActionUsage') && !hasKeyword(node, 'action')) {
+      this.guard(node, () => {
+        const at = node.children.findIndex((child) => (isSysmlToken(child) ? child.kind === 'keyword' && child.text === 'send' : child.kind === 'Trigger'))
+        this.insert(node, at, [keyword('action'), ws(' '), fragment, ws(' ')])
+      })
+      return
+    }
+    // A perform of an action, `perform steer;`, becomes one of its own name: `perform action p ::> steer;`.
+    const subsetting = node.children.find((child): child is SysmlNode => !isSysmlToken(child) && child.kind === 'ReferenceSubsetting')
+    if (node.kind === 'PerformActionUsage' && !hasKeyword(node, 'action') && subsetting !== undefined) {
+      this.guard(node, () => {
+        this.insert(subsetting, 0, [{ kind: 'symbol', text: '::>', offset: 0 }, ws(' ')])
+        this.insert(node, node.children.indexOf(subsetting), [keyword('action'), ws(' '), fragment, ws(' ')])
+      })
+      return
+    }
     this.guard(node, () => {
       const next = node.children.findIndex((child) => !isSysmlToken(child) && RANK[child.kind] !== undefined)
       const anchor = lastSignificant(node.children, next < 0 ? node.children.length : next)
@@ -810,6 +827,11 @@ export class SysmlTextEditor {
 function bodyOf(node: SysmlNode): SysmlNode | undefined {
   const last = [...node.children].reverse().find((child) => !(isSysmlToken(child) && isTrivia(child)))
   return last !== undefined && !isSysmlToken(last) && last.kind === 'Body' ? last : undefined
+}
+
+/** Whether a node's own tokens (not its parts') have a keyword: `action` in `perform action p`. */
+function hasKeyword(node: SysmlNode, text: string): boolean {
+  return node.children.some((child) => isSysmlToken(child) && child.kind === 'keyword' && child.text === text)
 }
 
 function findNode(node: SysmlNode, kind: string): SysmlNode | undefined {

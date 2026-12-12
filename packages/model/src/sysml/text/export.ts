@@ -5,7 +5,7 @@ import { readSysmlDocument } from './import'
 import { asEnd, editInterconnections, interconnectionMembers, withoutWrittenChains } from './exportInterconnection'
 import { sysmlLayoutTarget, writeSysmlDrawing } from './layout'
 import { sysmlName, writeSysml } from './writer'
-import { behaviourElement, behaviourLines, behaviourMembers, editBehaviourLines, editBehaviourParts, elseLinesAfter, isImpliedNode, isWrittenNode } from './exportBehaviour'
+import { behaviourElement, behaviourLines, behaviourMembers, editBehaviourLines, editBehaviourParts, elseLinesAfter, isImpliedNode, isWrittenNode, withBehaviourNames } from './exportBehaviour'
 import { editRequirementParts, editRequirementStatements, isRequirementStatement, requirementMembers, requirementStatements } from './exportRequirements'
 import { caseMembers, caseStatements, editCaseStatements, sysmlSequences } from './exportCases'
 import type { SysmlSequenceWritten } from './exportCases'
@@ -112,7 +112,9 @@ function dependencyText(tree: SysmlTree, line: Relationship): string {
 }
 
 /** A diagram drawn in the app, as fresh SysML v2 text. */
-function fresh(diagram: Diagram): string {
+function fresh(drawn: Diagram): string {
+  // A new box of behaviour named by its keyword alone gets a name of its own where a line names it (SysML 6/10).
+  const diagram = withBehaviourNames(drawn)
   const tree = sysmlTree(diagram)
   const lines = diagram.relationships
   const sequences = sysmlSequences(diagram, tree)
@@ -149,7 +151,8 @@ interface Claim {
 }
 
 /** A diagram imported from a text, written from that text. */
-function edited(diagram: Diagram): string {
+function edited(drawn: Diagram): string {
+  const diagram = withBehaviourNames(drawn)
   const source = diagram.sysmlSource!
   const document = parseSysml(source.text)
   const { read, paths } = readSysmlDocument(document)
@@ -413,7 +416,7 @@ function edited(diagram: Diagram): string {
   editCaseStatements(statementEdit, sysmlSequences(diagram, tree))
 
   // 4b. Successions and transitions (SysML 6/10).
-  editBehaviourLines({ editor, base, tree, lines, claimOf, handles, guarded, atTop })
+  editBehaviourLines({ editor, base, tree, lines, claimOf, handles, guarded, atTop, textOf: (node) => claims.get(node)?.text })
 
   // 4b. Connections, interfaces, bindings and flows (SysML 4/10), the same way, each in its context.
   editInterconnections({

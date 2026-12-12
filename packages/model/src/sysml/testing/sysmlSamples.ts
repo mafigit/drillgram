@@ -628,6 +628,8 @@ const DRAWN_BEHAVIOUR: Diagram = {
     { id: 'on', kind: 'box', name: 'On', inside: 'machine', sysml: { metaclass: 'StateUsage', isParallel: true, entry: 'action ignite' } },
     { id: 'check', kind: 'box', name: 'check', inside: 'power', sysml: { metaclass: 'DecisionNode' } },
     { id: 'again', kind: 'box', name: 'again', inside: 'power', sysml: { metaclass: 'PerformActionUsage', performs: 'generate' } },
+    // Named by its keyword alone, as the library names a new one: the export names it, `accept1`.
+    { id: 'waiting', kind: 'box', name: 'accept', inside: 'power', sysml: { metaclass: 'AcceptActionUsage', payload: 'go : Go' } },
   ],
   relationships: [
     { from: 'start', to: 'split', sysml: { metaclass: 'Succession' } },
@@ -635,6 +637,8 @@ const DRAWN_BEHAVIOUR: Diagram = {
     { from: 'split', to: 'cool', label: '[true]', sysml: { metaclass: 'Succession', guard: 'true' } },
     { from: 'generate', to: 'joined', sysml: { metaclass: 'Succession' } },
     { from: 'cool', to: 'joined', sysml: { metaclass: 'Succession' } },
+    { from: 'split', to: 'waiting', sysml: { metaclass: 'Succession' } },
+    { from: 'waiting', to: 'joined', sysml: { metaclass: 'Succession' } },
     { from: 'joined', to: 'check', sysml: { metaclass: 'Succession' } },
     { from: 'check', to: 'again', label: '[false]', sysml: { metaclass: 'Succession', guard: 'false' } },
     { from: 'check', to: 'done', label: '[else]', sysml: { metaclass: 'Succession', guard: 'else' } },
@@ -658,8 +662,8 @@ const DRAWN_BEHAVIOUR: Diagram = {
 /**
  * Behaviour imported and written by the export after edits (SysML 6/10, the gaps of #98): `parallel`
  * moved from one state to another, what a send and an accept say, what a perform performs, a guard of
- * a named transition, a guard turned into `else` and back, and the succession of a box's own `then`
- * taken out.
+ * a named transition, a guard turned into `else` and back, the succession of a box's own `then`
+ * taken out, and lines drawn to an accept and from a perform that have no name in the text.
  */
 export function editedBehaviour(text: string): string {
   const diagram = sysmlFormat.parse(text)
@@ -679,6 +683,8 @@ export function editedBehaviour(text: string): string {
   report.sysml = { metaclass: 'Succession', guard: 'else' }
   done.sysml = { metaclass: 'Succession', guard: 'false' }
   diagram.relationships.splice(diagram.relationships.indexOf(lineOf('start', 'splitPower')), 1)
+  // New lines to and from boxes of no name of their own (`accept stop;`, `perform cool;`): the text names them first.
+  diagram.relationships.push({ from: id('report'), to: id('accept'), sysml: { metaclass: 'Succession' } }, { from: id('perform action'), to: id('cool'), sysml: { metaclass: 'Succession' } })
   return sysmlFormat.serialize(diagram)
 }
 

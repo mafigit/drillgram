@@ -10,7 +10,7 @@ import { umlDashed, umlEnds } from '../components/canvas/umlEnds'
 import { drawnAsClassifier, drawnAsObject, taggedValueRows, umlKeywords } from '../components/canvas/umlForm'
 import { drawnAsSysml, sysmlCorners, sysmlKeywordOf } from '../components/canvas/sysmlForm'
 import { STICK_FIGURE } from '../components/canvas/sysmlCases'
-import { sysmlDashed, sysmlEnds } from '../components/canvas/sysmlEnds'
+import { sysmlDashed, sysmlEnds, sysmlFlowMarks } from '../components/canvas/sysmlEnds'
 import { portArrowPath, portArrows } from '../components/canvas/sysmlInterconnection'
 import { ARTIFACT_SIGN } from '../components/canvas/structureShapes'
 import { RAKE, activityKeyParts, activitySign } from '../components/canvas/activityNodes'
@@ -936,7 +936,9 @@ function umlEndMarks(uml: UmlConnection, points: readonly Point[], colour: strin
  * dependency's open arrow; a composite membership's filled diamond at the owner.
  */
 function sysmlEndMarks(sysml: SysmlConnection, points: readonly Point[], colour: string): string {
-  return sysmlEnds(sysml, points)
+  // The flows and messages a connection carries (SysML 4/10's gaps): a small arrow each, the way it runs.
+  const carried = sysmlFlowMarks(sysml, points).map((mark) => `<path data-sysml-flow="${mark.kind}" data-direction="${mark.direction}" d="${mark.path}" fill="${colour}" stroke="${colour}" stroke-width="1.5" stroke-linejoin="round"/>`)
+  return carried.join('') + sysmlEnds(sysml, points)
     .filter((end) => end.path !== undefined)
     .map((end) =>
       [

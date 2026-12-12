@@ -2886,6 +2886,48 @@
               "minLength": 1,
               "maxLength": 200
             },
+            "flows": {
+              "description": "Of a ConnectionUsage or InterfaceUsage: the flows and messages it carries, in order, written in its body (flow of Fuel from a to b;): listed on its line after its name, a small arrow each the way it runs. An imported one keeps the text it was read from; leave a flow out to take it away.",
+              "maxItems": 50,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "flow",
+                      "message"
+                    ],
+                    "description": "flow, or message."
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "type": {
+                    "description": "A flow def, as written.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "item": {
+                    "description": "What it carries, as written after of: Fuel.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "isReversed": {
+                    "description": "It runs from the line's target to its source.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              }
+            },
             "trigger": {
               "description": "Of a Transition: what fires it, as written after accept: StartSignal, after 5 [s].",
               "type": "string",
@@ -3146,6 +3188,48 @@
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 200
+                },
+                "flows": {
+                  "description": "Of a ConnectionUsage or InterfaceUsage: the flows and messages it carries, in order, written in its body (flow of Fuel from a to b;): listed on its line after its name, a small arrow each the way it runs. An imported one keeps the text it was read from; leave a flow out to take it away.",
+                  "maxItems": 50,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "flow",
+                          "message"
+                        ],
+                        "description": "flow, or message."
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "type": {
+                        "description": "A flow def, as written.",
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "item": {
+                        "description": "What it carries, as written after of: Fuel.",
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "isReversed": {
+                        "description": "It runs from the line's target to its source.",
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ]
+                  }
                 },
                 "trigger": {
                   "description": "Of a Transition: what fires it, as written after accept: StartSignal, after 5 [s].",

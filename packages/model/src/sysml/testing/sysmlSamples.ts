@@ -245,10 +245,12 @@ export const SYSML_INTERCONNECTION = `package VehicleModel {
 
 /**
  * A rig of our own (SysML 4/10's gaps closed): a tank, an engine and a cooler joined by connections
- * of three ends, one typed by a connection def of three ends, an interface of three ports.
+ * of three ends, one typed by a connection def of three ends, an interface of three ports; a
+ * connection that carries a flow of fuel to the engine and a message back.
  */
 export const SYSML_INTERCONNECTION_GAPS = `package Plant {
     item def Fuel;
+    item def Ping;
     port def FuelPort {
         out item fuel : Fuel;
     }
@@ -269,6 +271,10 @@ export const SYSML_INTERCONNECTION_GAPS = `package Plant {
         }
         connection circuit : Circuit connect (tank, engine, cooler);
         interface (tank.fuelOut, engine.fuelIn, cooler.coolant);
+        connection feed connect tank.fuelOut to engine.fuelIn {
+            flow of Fuel from source.fuel to target.fuel;
+            message of Ping from target to source;
+        }
     }
 }
 `
@@ -724,6 +730,8 @@ const DRAWN_INTERCONNECTION: Diagram = {
     { from: 'out', to: 'inlet', label: 'feed', sysml: { metaclass: 'FlowUsage', type: 'FuelFlow', item: 'Fuel' } },
     { from: 'tank', to: 'power', sysml: { metaclass: 'ConnectionUsage', type: 'Mount' } },
     { from: 'out', to: 'inlet', sysml: { metaclass: 'SuccessionFlowUsage', item: 'Fuel' } },
+    // A connection that carries a flow and a message (SysML 4/10's gaps), written in its body.
+    { from: 'out', to: 'in', label: 'feed', sysml: { metaclass: 'ConnectionUsage', flows: [{ kind: 'flow', item: 'Fuel' }, { kind: 'message', isReversed: true }] } },
     { from: 'bus', to: 'tank', sysml: { metaclass: 'EndFeatureMembership' } },
     { from: 'bus', to: 'power', sysml: { metaclass: 'EndFeatureMembership' } },
     { from: 'bus', to: 'in', sysml: { metaclass: 'EndFeatureMembership' } },
@@ -1085,7 +1093,8 @@ export function exportedSysmlSamples(): SysmlSample[] {
 
 /**
  * SysML 4/10's gaps edited and written by the export: an end taken off the interface of three
- * ports, which is written anew in its place with two, and the cooler renamed, its names following.
+ * ports, which is written anew in its place with two, the cooler renamed, its names following, and
+ * the connection that carries fuel renamed.
  */
 export function editedInterconnectionGaps(text: string): string {
   const diagram = sysmlFormat.parse(text)
@@ -1093,6 +1102,8 @@ export function editedInterconnectionGaps(text: string): string {
   const [junction, coolant] = [named('interface'), named('coolant')]
   diagram.relationships = diagram.relationships.filter((line) => !(line.from === junction.id && line.to === coolant.id))
   named('cooler').name = 'radiator'
+  // The connection that carries fuel renamed: written anew, its flow and message as they were written.
+  diagram.relationships.find((line) => line.label === 'feed')!.label = 'supply'
   return sysmlFormat.serialize(diagram)
 }
 

@@ -50,6 +50,9 @@ export const JUNCTION_ABOUT: Readonly<Record<InterconnectionJunction, string>> =
   InterfaceUsage: 'An interface of more than two ends: a diamond, a line to each port',
 }
 
+/** What the key says the arrow of a flow or a message a connection carries is. */
+export const CARRIED_KEY = 'Flow on a connection: its item on the line, a small arrow the way it flows'
+
 /** What the key says the diamond of an n-ary connection is. */
 export const JUNCTION_KEY = 'N-ary connection: a diamond, a line to each of its ends'
 

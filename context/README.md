@@ -473,7 +473,8 @@ Project started 2026-11-03.
   a drawn line in its context, the part nearest above both ends. The hint `sysml.connection-end`
   says an end that is no feature of its context. A connection of more than two ends is a small
   diamond, its junction (a `ConnectionUsage` or `InterfaceUsage` box), with a line
-  (`EndFeatureMembership`) to each end. Code in `sysml/interconnection.ts`,
+  (`EndFeatureMembership`) to each end. The flows and messages in a connection's body are the
+  line's (`flows`): said on it, a small arrow each the way it runs. Code in `sysml/interconnection.ts`,
   `interconnectionHints.ts`, `sysml/text/importInterconnection.ts`, `exportInterconnection.ts`,
   `canvas/sysmlInterconnection.ts`; MCP: `sysml` on the relationship tools takes the chains, the
   type and the item.

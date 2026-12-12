@@ -95,3 +95,47 @@ export function sysmlEnds(sysml: SysmlConnection, points: readonly Point[]): Dra
     return drawn
   })
 }
+
+/** A flow or a message a connection carries (SysML 4/10's gaps), as drawn on its line. */
+export interface DrawnSysmlFlow {
+  kind: 'flow' | 'message'
+  /** Along the line from its source to its target, or back. */
+  direction: 'forward' | 'back'
+  /** A small filled arrow head, closed. */
+  path: string
+}
+
+/** How far apart the arrows of the flows a line carries stand, along it. */
+const FLOW_GAP = 18
+
+/**
+ * The flows and messages a connection or an interface carries, each a small filled arrow on its
+ * line pointing the way it runs, one after the other around a third of the way along it from its
+ * source, clear of the label in the middle. None for a line that carries none.
+ */
+export function sysmlFlowMarks(sysml: SysmlConnection, points: readonly Point[]): DrawnSysmlFlow[] {
+  const flows = sysml.flows ?? []
+  if (flows.length === 0 || points.length < 2) return []
+  const pieces = points.slice(1).map((point, at) => ({ from: points[at]!, to: point, length: Math.hypot(point.x - points[at]!.x, point.y - points[at]!.y) }))
+  const total = pieces.reduce((sum, piece) => sum + piece.length, 0)
+  /** The point at a distance along the line, and the way the line runs there. */
+  const along = (distance: number): { at: Point; d: Point } => {
+    let left = Math.max(0, Math.min(total, distance))
+    for (const piece of pieces) {
+      if (left <= piece.length || piece === pieces.at(-1)) {
+        const length = piece.length || 1
+        const d = { x: (piece.to.x - piece.from.x) / length, y: (piece.to.y - piece.from.y) / length }
+        return { at: { x: piece.from.x + d.x * left, y: piece.from.y + d.y * left }, d }
+      }
+      left -= piece.length
+    }
+    return { at: points[0]!, d: { x: 1, y: 0 } }
+  }
+  const start = total / 3 - ((flows.length - 1) * FLOW_GAP) / 2
+  return flows.map((flow, index) => {
+    const { at: centre, d } = along(start + index * FLOW_GAP)
+    const way = flow.isReversed ? { x: -d.x, y: -d.y } : d
+    const tip = { x: centre.x + way.x * 5, y: centre.y + way.y * 5 }
+    return { kind: flow.kind, direction: flow.isReversed ? 'back' : 'forward', path: path([tip, at(tip, way, 10, 5), at(tip, way, 10, -5)], true) }
+  })
+}

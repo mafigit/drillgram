@@ -4993,11 +4993,14 @@ no hint is left. The flow's form shows its item "Fuel" and the chains of its end
 export writes the flow anew in "Vehicle", `flow of fuel : Fuel from tank.fuelOut to
 powertrain.engine.inlet.fuel;`, the chain going on into the port's type.
 
-### A connection of three ends
+### A connection of three ends, and one that carries a flow
 
 1. Under File, "Import", "SysML v2", open a `.sysml` file of a rig: a part def "Rig" with the
-   parts "tank", "engine" and "cooler", each with a port, and one connection of three ends,
-   `connection circuit : Circuit connect (tank.fuelOut, engine.fuelIn, cooler.coolant)`.
+   parts "tank", "engine" and "cooler", each with a port, one connection of three ends,
+   `connection circuit : Circuit connect (tank.fuelOut, engine.fuelIn, cooler.coolant)`, and a
+   connection "feed" from the tank's port to the engine's whose body has `flow of Fuel from
+   source.self to target.self;` and `message of Ping from target to source;` (its own ends, as
+   SysML 2.0 names them).
 2. Open "Plant", then "Rig"; look at the connection and the key.
 3. Go back to the Overview and export it as SysML v2.
 4. Open "Plant", then "Rig"; reach the line from "circuit" to "coolant" with Tab, press Enter and
@@ -5005,7 +5008,10 @@ powertrain.engine.inlet.fuel;`, the chain going on into the port's type.
 
 Expected: the connection is a small diamond, "circuit : Circuit" below it, with nothing inside it
 to open, and a line from it to each of the three ports; the key says "N-ary connection: a diamond,
-a line to each of its ends". Exported unedited, the file is the one imported, byte for byte. With
+a line to each of its ends". The line "feed" says "feed; flow of Fuel; message of Ping", with a
+small arrow toward the engine and one back toward the tank; the key says "Flow on a connection: its
+item on the line, a small arrow the way it flows". Exported unedited, the file is the one imported,
+byte for byte. With
 the cooler's end taken off, the export writes the connection anew in its place with the two ends
 left: `connection circuit : Circuit connect (tank.fuelOut, engine.fuelIn);`.
 

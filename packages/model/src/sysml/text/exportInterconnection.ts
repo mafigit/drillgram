@@ -100,6 +100,17 @@ export function asEnd(owner: SysmlTreeNode | undefined, node: SysmlTreeNode, des
   return isEnd ? { kind: 'text', text: `end ${writeSysmlMember(description)}` } : description
 }
 
+/**
+ * The names of a connection's own two ends, which a flow in its body names its ends by: those of
+ * the connection def or interface def of that name the diagram draws, where it has two ends (its
+ * ports and parts, as the export writes them); else `source` and `target`, SysML 2.0's.
+ */
+function connectionEnds(tree: SysmlTree, type: string | undefined): [string, string] {
+  const definition = type === undefined ? undefined : tree.order.find((node) => (INTERCONNECTION_DEFINITIONS as readonly string[]).includes(node.element.sysml?.metaclass ?? '') && sysmlName(node.element.name) === type)
+  const ends = (definition?.children ?? []).filter((child) => ENDS.has(child.element.sysml?.metaclass ?? 'PartUsage')).map((child) => sysmlName(child.element.name))
+  return ends.length === 2 ? [ends[0]!, ends[1]!] : ['source', 'target']
+}
+
 /** A line of the interconnection view as its statement: `connect a.p to b.q;`, `flow of Fuel from a to b;`. */
 export function interconnectionStatement(tree: SysmlTree, line: Relationship, context = interconnectionContext(tree, line)): string {
   const sysml = line.sysml!
@@ -107,9 +118,23 @@ export function interconnectionStatement(tree: SysmlTree, line: Relationship, co
   const [a, b] = [endChain(context, from, sysml.sourceChain), endChain(context, to, sysml.targetChain)]
   const declaration = [line.label === undefined ? undefined : sysmlName(line.label), sysml.type === undefined ? undefined : `: ${sysml.type}`].filter((word) => word !== undefined).join(' ')
   const declared = declaration === '' ? '' : `${declaration} `
+  // The flows and messages it carries, in its body: each as it was written, else from its parts
+  // between the connection's own ends, as SysML 2.0 wants a feature of the connection there; a
+  // flow's end is a feature of that end, which carries the item (the pilot wants two steps): the end
+  // itself, `source.self`, as every element has `self`.
+  const names = connectionEnds(tree, sysml.type)
+  const carried = (sysml.flows ?? []).map((flow) => {
+    if (flow.text !== undefined) return flow.text
+    const ends = flow.kind === 'flow' ? names.map((name) => `${name}.self`) : names
+    const [from, to] = flow.isReversed ? [ends[1], ends[0]] : ends
+    const own = [flow.name === undefined ? undefined : sysmlName(flow.name), flow.type === undefined ? undefined : `: ${flow.type}`].filter((word) => word !== undefined).join(' ')
+    const said = [own === '' ? undefined : own, flow.item === undefined ? undefined : `of ${flow.item}`].filter((word) => word !== undefined).join(' ')
+    return said === '' ? `${flow.kind} ${from} to ${to};` : `${flow.kind} ${said} from ${from} to ${to};`
+  })
+  const end = carried.length === 0 ? ';' : ` {\n${carried.map((text) => `    ${text.replace(/\r\n?|\n/g, '\n    ')}`).join('\n')}\n}`
   switch (sysml.metaclass) {
     case 'InterfaceUsage':
-      return declaration === '' ? `interface ${a} to ${b};` : `interface ${declared}connect ${a} to ${b};`
+      return `${declaration === '' ? `interface ${a} to ${b}` : `interface ${declared}connect ${a} to ${b}`}${end}`
     case 'BindingConnectorAsUsage':
       return line.label === undefined ? `bind ${a} = ${b};` : `binding ${sysmlName(line.label)} bind ${a} = ${b};`
     case 'FlowUsage':
@@ -119,7 +144,7 @@ export function interconnectionStatement(tree: SysmlTree, line: Relationship, co
       return declaration === '' && item === '' ? `${keyword} ${a} to ${b};` : `${keyword} ${declared}${item}from ${a} to ${b};`
     }
     default:
-      return declaration === '' ? `connect ${a} to ${b};` : `connection ${declared}connect ${a} to ${b};`
+      return `${declaration === '' ? `connect ${a} to ${b}` : `connection ${declared}connect ${a} to ${b}`}${end}`
   }
 }
 

@@ -70,7 +70,7 @@ import {
 // OCL's parser and evaluator (J72: not before a workspace opens): the agent's tools are loaded
 // when an agent connects, and with them OCL, in place for `check_diagram` too.
 import { checkConstraints, parseOcl } from '@drillgram/model/ocl'
-import type { Decision, Diagram, DiagramFile, Interaction, DiagramLayout, GatheredSource, ElementKind, ModelObject, ObjectDetails, Point, SysmlElement, SysmlView, SysmlViewChange, UmlAttribute, StateChange, TimeConstraint, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
+import type { Decision, Diagram, DiagramFile, Interaction, DiagramLayout, GatheredSource, ElementKind, ModelObject, ObjectDetails, Point, SysmlConnection, SysmlElement, SysmlView, SysmlViewChange, UmlAttribute, StateChange, TimeConstraint, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
 
 /** The hints of a profile (UML 15/15), which apply_stereotype returns for the box. */
 const PROFILE_HINTS: readonly string[] = ['uml.stereotype-metaclass', 'uml.tagged-value', 'uml.profile-applied']
@@ -682,7 +682,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       if (!connectable(workspace, viewId, from, to)) {
         throw new Error('These boxes cannot be connected on this view. Check the diagram and their IDs.')
       }
-      return commit({ type: 'connected', view: viewId, from, to, label, technology, ...(uml && { uml: uml as UmlConnection }), ...(sysml && { sysml }) }, () => ({
+      return commit({ type: 'connected', view: viewId, from, to, label, technology, ...(uml && { uml: uml as UmlConnection }), ...(sysml && { sysml: sysml as SysmlConnection }) }, () => ({
         ...editor.workspace().model.connections.at(-1)!,
       }))
     }
@@ -694,7 +694,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         ? await commit({ type: 'connectionLabelled', connection: id, label: label ?? old.label ?? '', technology })
         : { changed: false }
       const typed = uml === undefined ? { changed: false } : await commit({ type: 'connectionTyped', connection: id, ...(uml && { uml: uml as UmlConnection }) })
-      const system = sysml === undefined ? { changed: false } : await commit({ type: 'connectionTyped', connection: id, sysml })
+      const system = sysml === undefined ? { changed: false } : await commit({ type: 'connectionTyped', connection: id, sysml: sysml as SysmlConnection | null })
       if (uml === undefined && sysml === undefined) return labelled
       return { changed: labelled.changed === true || typed.changed === true || system.changed === true }
     }

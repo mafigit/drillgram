@@ -89,7 +89,35 @@ export interface SysmlInterconnectionParts {
   type?: string
   /** Of a flow: what flows, as written after `of`: `Fuel`, `fuel : Fuel`. */
   item?: string
+  /**
+   * Of a connection or an interface: the flows and messages in its body, in order (`flow of Fuel
+   * from a.x to b.y;`), each drawn on the line the way it runs. Absent when it carries none.
+   */
+  flows?: SysmlLineFlow[]
 }
+
+/** A flow or a message a connection or an interface carries, in its body: on its line, the way it runs. */
+export interface SysmlLineFlow {
+  /** `flow of Fuel from a to b`, or `message of Ping from a to b`. */
+  kind: 'flow' | 'message'
+  /** Its name, as written: `fuel`. */
+  name?: string
+  /** What it is typed by, as written: a flow def. */
+  type?: string
+  /** What it carries, as written after `of`: `Fuel`, `fuel : Fuel`. */
+  item?: string
+  /** It runs from the line's target to its source. `true` only when set. */
+  isReversed?: true
+  /**
+   * Its statement as the text it was read from writes it (`flow of Fuel from a.x.fuel to b.y.fuel;`):
+   * the export writes it so again where it writes the line anew. Absent for one drawn: written from
+   * its parts, between the ends of its line.
+   */
+  text?: string
+}
+
+/** What a line carries: a flow or a message. */
+export const LINE_FLOW_KINDS = ['flow', 'message'] as const
 
 const ENDS = ['sourceChain', 'targetChain'] as const satisfies readonly SysmlConnectionPart[]
 
@@ -99,8 +127,8 @@ export type InterconnectionConnection = (typeof INTERCONNECTION_CONNECTIONS)[num
 
 /** The parts each line keeps, as UML's `CONNECTION_PARTS`. A binding is typed by nothing and carries nothing; a junction's end keeps its chain. */
 export const INTERCONNECTION_CONNECTION_PARTS: Readonly<Record<InterconnectionConnection, readonly SysmlConnectionPart[]>> = {
-  ConnectionUsage: [...ENDS, 'type'],
-  InterfaceUsage: [...ENDS, 'type'],
+  ConnectionUsage: [...ENDS, 'type', 'flows'],
+  InterfaceUsage: [...ENDS, 'type', 'flows'],
   BindingConnectorAsUsage: [...ENDS],
   FlowUsage: [...ENDS, 'type', 'item'],
   SuccessionFlowUsage: [...ENDS, 'type', 'item'],
@@ -120,6 +148,34 @@ const PART_SAID: Record<keyof SysmlInterconnectionParts, string> = {
   targetChain: 'has a target chain',
   type: 'has a type',
   item: 'has an item',
+  flows: 'carries flows',
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** What is wrong with the flows a line carries, in words; nothing when they are well formed. */
+function flowsProblem(flows: unknown): string | undefined {
+  if (!Array.isArray(flows)) return 'its flows are no list'
+  for (const flow of flows) {
+    if (!isObject(flow) || !among(LINE_FLOW_KINDS, flow.kind)) return 'a flow it carries is no flow and no message'
+    for (const part of ['name', 'type', 'item'] as const) if (flow[part] !== undefined && !said(flow[part])) return `a flow it carries has an empty ${part}`
+    if (flow.isReversed !== undefined && flow.isReversed !== true) return 'a flow it carries has an isReversed that is not true'
+    if (flow.text !== undefined && (typeof flow.text !== 'string' || flow.text.trim() === '')) return 'a flow it carries has an empty text'
+  }
+  return undefined
+}
+
+/** The flows a line carries as the model keeps them: each a flow or a message, its texts trimmed, an empty one none; none at all absent. */
+function tidyLineFlows(value: unknown): SysmlLineFlow[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const one = (text: unknown) => (typeof text === 'string' && text.replace(/\s*[\r\n]+\s*/g, ' ').trim() !== '' ? text.replace(/\s*[\r\n]+\s*/g, ' ').trim() : undefined)
+  const flows = value.flatMap((flow): SysmlLineFlow[] => {
+    if (!isObject(flow) || !among(LINE_FLOW_KINDS, flow.kind)) return []
+    const [name, type, item] = [one(flow.name), one(flow.type), one(flow.item)]
+    const text = typeof flow.text === 'string' && flow.text.trim() !== '' ? flow.text : undefined
+    return [{ kind: flow.kind, ...(name !== undefined && { name }), ...(type !== undefined && { type }), ...(item !== undefined && { item }), ...(flow.isReversed === true && { isReversed: true as const }), ...(text !== undefined && { text }) }]
+  })
+  return flows.length > 0 ? flows : undefined
 }
 
 const isConnection = (metaclass: unknown): metaclass is InterconnectionConnection => among(INTERCONNECTION_CONNECTIONS, metaclass)
@@ -134,9 +190,13 @@ export function interconnectionPartsProblem(sysml: Record<string, unknown>): str
     if (sysml[part] === undefined) continue
     if (!partsOf(metaclass).includes(part)) {
       const owners = INTERCONNECTION_CONNECTIONS.filter((line) => INTERCONNECTION_CONNECTION_PARTS[line].includes(part))
-      return `only ${owners.map((line) => `a ${line === JUNCTION_END ? 'connection end' : lineWords(line)}`).join(' or ')} ${PART_SAID[part]}`
+      const words = (line: InterconnectionConnection) => (line === JUNCTION_END ? 'connection end' : lineWords(line))
+      return `only ${owners.map((line) => `${/^[aeiou]/.test(words(line)) ? 'an' : 'a'} ${words(line)}`).join(' or ')} ${PART_SAID[part]}`
     }
-    if (!said(sysml[part])) return `its ${part} is empty`
+    if (part === 'flows') {
+      const problem = flowsProblem(sysml.flows)
+      if (problem !== undefined) return problem
+    } else if (!said(sysml[part])) return `its ${part} is empty`
   }
   return undefined
 }
@@ -145,6 +205,11 @@ export function interconnectionPartsProblem(sysml: Record<string, unknown>): str
 export function tidyInterconnectionParts(metaclass: SysmlConnectionMetaclass, value: Record<string, unknown>): SysmlInterconnectionParts {
   const kept: SysmlInterconnectionParts = {}
   for (const part of partsOf(metaclass) as (keyof SysmlInterconnectionParts)[]) {
+    if (part === 'flows') {
+      const flows = tidyLineFlows(value.flows)
+      if (flows !== undefined) kept.flows = flows
+      continue
+    }
     const given = value[part]
     if (typeof given !== 'string') continue
     const trimmed = given.replace(/\s*[\r\n]+\s*/g, ' ').trim()
@@ -181,7 +246,16 @@ export function interconnectionLabel(label: string | undefined, sysml: ({ metacl
     declaration === '' ? undefined : declaration,
     sysml.item !== undefined ? `of ${sysml.item}` : undefined,
   ].filter((word) => word !== undefined)
-  return words.length > 0 ? words.join(' ') : undefined
+  // The flows and messages it carries, after it: `hose; flow of Fuel; message of Ping`.
+  const carried = (sysml.flows ?? []).map(flowWords)
+  const parts = [words.length > 0 ? words.join(' ') : undefined, ...carried].filter((word) => word !== undefined)
+  return parts.length > 0 ? parts.join('; ') : undefined
+}
+
+/** A flow a line carries in words, as SysML declares it: `flow fuel : FuelFlow of Fuel`, `message of Ping`. */
+export function flowWords(flow: SysmlLineFlow): string {
+  const declaration = [flow.name, flow.type !== undefined ? `: ${flow.type}` : undefined].filter((word) => word !== undefined).join(' ')
+  return [flow.kind, declaration === '' ? undefined : declaration, flow.item !== undefined ? `of ${flow.item}` : undefined].filter((word) => word !== undefined).join(' ')
 }
 
 /**

@@ -349,6 +349,31 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   connection: a diamond, a line to each of its ends" and "Connection end"; the picture draws the
   diamond and its title. MCP: `add_box` with `sysml.metaclass` `ConnectionUsage`, then an
   `add_relationship` `EndFeatureMembership` to each end (J7).
+- **Flows and messages on a connection.** The flows and messages in the body of a connection or an
+  interface (`connection feed connect a.x to b.y { flow of Fuel from a.x to b.y; message of Ping
+  from b.y to a.x; }`) are the line's `flows` (`SysmlLineFlow`: `kind` flow or message, `name`,
+  `type`, `item` as written, `isReversed` where it runs from the line's target to its source, and
+  `text`, the statement as read). Each runs the way its ends say: the connection's own ends by
+  name (`source` and `target`, SysML 2.0's binary connection's, or the two ends of the connection
+  def it is typed by, `connectionEndNames`), also after the connection's name
+  (`hose.source.fuel`, as the Release writes it), or the line's ends as written or features of
+  them (`a.x.fuel`, `sameEnd`). Tried with the pilot (2026-12-12): in a connection's body in a
+  part def it refuses a flow that names the parts around it (`tank.fuelOut.fuel`, "Must be an
+  accessible feature"), and one between the ends themselves (`from source to target`, "Must have
+  at least two related elements": a flow's end is a feature of an end); it reads `from
+  source.fuel to target.fuel`, `from source.self to target.self` and a message `from target to
+  source`. A flow between other ends, or a
+  body with anything else (a doc, a succession flow, a flow with a body), keeps the statement as
+  text. The line says them after its declaration, `feed; flow of Fuel; message of Ping`
+  (`flowWords`), and draws a small filled arrow each, the way it runs, a third of the way along it
+  (`sysmlFlowMarks`, `data-testid="sysml-flow"`, `data-direction` forward or back; the picture
+  too); the key says "Flow on a connection". The export writes them in the line's body: an
+  imported statement whose line is the same stays byte for byte; a line written anew writes each
+  flow's `text` as it was, else from its parts between the connection's own ends (`flow of Fuel from
+  source.self to target.self;`, every element having `self`; `message of Ping from target to
+  source;`; `connectionEnds`). MCP: `flows` on the `sysml` of `add_relationship` and
+  `edit_relationship` (kind, name, type, item, isReversed; J7). The line's form leaves them as they
+  are.
 - **The hint** `sysml.connection-end` (`sysml/interconnectionHints.ts`), below.
 - **Flows in actions** (SysML 6/10's behaviour): a flow between actions is read as a line too, from
   the box of each end's chain; a chain that names a parameter (`a.out`, a row with a pin, no box)

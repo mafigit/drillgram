@@ -20,7 +20,7 @@ import { CANVAS_ACTIONS, CANVAS_DRAG, CANVAS_FAR_LABELS, CANVAS_LIT_LABELS, CANV
 import type { ConnectionEdge, ObjectNode } from './types'
 import { NAVIGABILITY, RELATIONSHIP_KINDS, RELATIONSHIP_LABEL, hasEnds, isFlowKind } from './umlForm'
 import { umlDashed, umlEnds } from './umlEnds'
-import { sysmlDashed, sysmlEnds } from './sysmlEnds'
+import { sysmlDashed, sysmlEnds, sysmlFlowMarks } from './sysmlEnds'
 import { SYSML_RELATIONSHIP_KINDS, SYSML_RELATIONSHIP_LABEL } from './sysmlForm'
 import { SYSML_LINE_FIELD, sysmlLineFieldsOf } from './sysmlLineForm'
 import { assemblySign } from './componentNodes'
@@ -95,6 +95,8 @@ const line = computed(() => {
 const ends = computed(() => (props.data?.uml && course.value ? umlEnds(props.data.uml, course.value.points) : []))
 /** The ends of a SysML relationship (J140), as SysML v2's graphical notation draws them; UML's go first where a line is both. */
 const sysmlMarks = computed(() => (props.data?.sysml && !props.data.uml && course.value ? sysmlEnds(props.data.sysml, course.value.points) : []))
+/** The flows and messages a SysML connection carries (SysML 4/10's gaps): a small arrow each on its line, the way it runs. */
+const flowMarks = computed(() => (props.data?.sysml && !props.data.uml && course.value ? sysmlFlowMarks(props.data.sysml, course.value.points) : []))
 /** An assembly connector (J109): a ball and a socket in the middle of its line, clear of its label. */
 const assembly = computed(() => {
   if (props.data?.uml?.metaclass !== 'Connector' || props.data.uml.kind !== 'assembly' || !course.value || !line.value) return undefined
@@ -283,6 +285,16 @@ const formStyle = computed(() => {
     >
       <path v-if="end.path" :d="end.path" class="uml-end" :class="end.fill && `is-${end.fill}`" />
       <path v-if="end.extra" :d="end.extra" class="uml-end is-filled" />
+    </g>
+    <g
+      v-for="(mark, at) in flowMarks"
+      :key="`flow-${at}`"
+      data-testid="sysml-flow"
+      :data-kind="mark.kind"
+      :data-direction="mark.direction"
+      :style="data?.colour ? { '--line-colour': `var(--line-${data.colour})` } : undefined"
+    >
+      <path :d="mark.path" class="uml-end is-filled" />
     </g>
     <g v-if="assembly" data-testid="uml-assembly" class="uml-assembly" :style="data?.colour ? { '--line-colour': `var(--line-${data.colour})` } : undefined">
       <path :d="assembly.socket" class="uml-end" />

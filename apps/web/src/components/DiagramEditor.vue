@@ -5512,6 +5512,7 @@ const diagramKey = computed((): DiagramKey => {
     nodes: SYSML_CONTROL_NODES.filter((node) => sysmlCards.some((card) => !card.uml && !card.shape && card.sysml!.metaclass === node)),
     // SysML 4/10: the diamond of an n-ary connection.
     junctions: sysmlCards.some((card) => !card.uml && !card.shape && isInterconnectionJunction(card.sysml!.metaclass)),
+    carried: lines.some((link) => !link.uml && (link.sysml?.flows?.length ?? 0) > 0),
     pins: sysmlDrawn.some((card) => (card.sysml!.parameters?.length ?? 0) > 0),
     guards: lines.some((link) => !link.uml && link.sysml?.guard !== undefined),
   }

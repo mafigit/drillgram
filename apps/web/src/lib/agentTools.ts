@@ -17,6 +17,7 @@ import {
   PSEUDOSTATE_KINDS,
   SYSML_CONNECTION_METACLASSES,
   SYSML_VIEW_METACLASSES,
+  LINE_FLOW_KINDS,
   SYSML_DIRECTIONS,
   SYSML_METACLASSES,
   IMPORT_VISIBILITIES,
@@ -207,6 +208,14 @@ const sysmlRelationship = z.object({
   type: umlText.optional().describe('Of a connection, interface, flow or AllocationUsage: what it is typed by, by name (a ConnectionDefinition, InterfaceDefinition, '
     + 'FlowDefinition, or the allocation def of an allocation: LogicalToPhysical).'),
   item: umlText.optional().describe('Of a flow: what flows, as written after of: Fuel, or fuel : Fuel. Said on the line, "of Fuel".'),
+  flows: z.array(z.object({
+    kind: z.enum(LINE_FLOW_KINDS).describe('flow, or message.'),
+    name: umlText.optional(),
+    type: umlText.optional().describe('A flow def, as written.'),
+    item: umlText.optional().describe('What it carries, as written after of: Fuel.'),
+    isReversed: z.boolean().optional().describe('It runs from the line\'s target to its source.'),
+  })).max(50).optional().describe('Of a ConnectionUsage or InterfaceUsage: the flows and messages it carries, in order, written in its body (flow of Fuel from a to b;): '
+    + 'listed on its line after its name, a small arrow each the way it runs. An imported one keeps the text it was read from; leave a flow out to take it away.'),
   trigger: umlText.optional().describe('Of a Transition: what fires it, as written after accept: StartSignal, after 5 [s].'),
   guard: umlText.optional().describe('Of a Succession or a Transition: what must hold, as written after if, without brackets: fuelOk. A Succession from a decision whose guard is else is its else (else b), drawn [else].'),
   effect: umlText.optional().describe('Of a Transition: what it does, as written after do: action report.'),

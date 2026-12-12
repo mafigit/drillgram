@@ -123,7 +123,7 @@ describe('the interconnection view on the typed layer', () => {
     expect(sysmlElementProblem({ metaclass: 'ConnectionUsage', flows: [{ kind: 'flow', from: 's' }] })).toBe('a flow it carries names no end it runs to')
     expect(sysmlElementProblem({ metaclass: 'PartUsage', flows: [] })).toBe('only a connection usage or an interface usage carries flows')
     expect(tidySysmlConnection({ metaclass: 'EndFeatureMembership', targetChain: 'a.x', multiplicity: ' [1] ' })).toEqual({ metaclass: 'EndFeatureMembership', targetChain: 'a.x', multiplicity: '1' })
-    expect(sysmlConnectionProblem({ metaclass: 'ConnectionUsage', multiplicity: '1' })).toBe('only a connection end has a multiplicity')
+    expect(sysmlConnectionProblem({ metaclass: 'ConnectionUsage', multiplicity: '1' })).toBe('only a connection end, a require or an assume has a multiplicity')
     // Said beside the diamond after its declaration, and on the line to an end before its name.
     const hub: SysmlElement = { metaclass: 'ConnectionUsage', type: 'Hub', multiplicity: '2', flows: [{ kind: 'flow', item: 'Fuel', from: 's', to: 'd' }, { kind: 'flow', from: 'd', to: 's' }] }
     expect(junctionTitle('hub', hub)).toBe('hub : Hub[2]; flow of Fuel; flow')

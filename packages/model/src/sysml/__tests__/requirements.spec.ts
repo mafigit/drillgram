@@ -215,7 +215,10 @@ describe('the lines of requirements', () => {
     expect(tidySysmlConnection({ metaclass: 'Assume', multiplicity: '' })).toEqual({ metaclass: 'Assume' })
     expect(tidySysmlConnection({ metaclass: 'Satisfy', multiplicity: '1' })).toEqual({ metaclass: 'Satisfy' })
     expect(sysmlConnectionProblem({ metaclass: 'Assume', multiplicity: '0..*' })).toBeUndefined()
-    expect(sysmlConnectionProblem({ metaclass: 'Satisfy', multiplicity: '1' })).toBe('only a require or an assume has a multiplicity')
+    // A connection end keeps one too (#103's junctions): neither check refuses the other's.
+    expect(sysmlConnectionProblem({ metaclass: 'Require', multiplicity: '1' })).toBeUndefined()
+    expect(sysmlConnectionProblem({ metaclass: 'EndFeatureMembership', targetChain: 'a.x', multiplicity: '1' })).toBeUndefined()
+    expect(sysmlConnectionProblem({ metaclass: 'Satisfy', multiplicity: '1' })).toBe('only a connection end, a require or an assume has a multiplicity')
     expect(sysmlConnectionProblem({ metaclass: 'Require', multiplicity: ' ' })).toBe('its multiplicity is empty')
     expect(sysmlLineKeyword({ metaclass: 'Assume', multiplicity: '1' })).toBe('«assume» [1]')
   })

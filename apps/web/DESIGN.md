@@ -310,7 +310,10 @@ Quiet and precise: small, grey, exact.
 - **Destructive:** Survey Red text on a 10% red tint, never a solid red block.
 - **Press:** moves down 1px; with work behind it, it shows a spinner at once, sets `aria-busy`,
   and stays disabled until the work is done.
-- **Focus:** a 3px ring in Focus Grey at 50%.
+- **Focus:** a 2px ring of Chart Ink 2px off the button, the ring a card with the focus has
+  (`--ring`, one `:focus-visible` rule in `main.css` for every control of the chrome). An item
+  among others (a menu's, a view tab) has it inside its edge. 3:1 or far more on the page, a card
+  and a popover in every theme (WCAG 1.4.11; the old half-strength grey had 1.5:1).
 
 ### Cards (the object card)
 - **Corner Style:** 14px.
@@ -334,8 +337,13 @@ Quiet and precise: small, grey, exact.
   room it has, its fields scroll and Save and Cancel stay in sight (#80).
 
 ### Inputs / Fields
-- **Style:** transparent ground, 1px Rule Line stroke, 10px corners, 32px high.
-- **Focus:** the stroke turns Focus Grey with a 3px ring at 50%.
+- **Style:** transparent ground, 1px stroke of `--input`, 10px corners, 32px high. The stroke
+  has 3:1 on the page, a card and a popover in every theme (a mid grey; Solarized and Catppuccin
+  a grey of their own palette), so a field is found before it has the focus; outline buttons and
+  selects share it. Lines that only divide (cards, panels,
+  the header's edge) keep the quiet Rule Line.
+- **Focus:** the stroke turns Chart Ink, with the buttons' 2px ink ring 2px off it; a field of
+  parts (a Markdown field with its buttons, a search with its icon) is ringed as one.
 - **Error:** Survey Red stroke and ring; what is wrong stands at the field.
 
 ### Navigation

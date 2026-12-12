@@ -52,7 +52,7 @@ function pick(object: Found | undefined) {
       <button
         type="button"
         aria-label="Search"
-        class="text-muted-foreground hover:bg-accent flex h-8 items-center gap-2 rounded-lg border px-2.5 text-sm transition-colors lg:w-36 xl:w-52"
+        class="text-muted-foreground hover:bg-accent border-input flex h-8 items-center gap-2 rounded-lg border px-2.5 text-sm transition-colors lg:w-36 xl:w-52"
       >
         <SearchIcon class="size-4 shrink-0" aria-hidden="true" />
         <span class="flex-1 text-left max-lg:hidden">Search</span>

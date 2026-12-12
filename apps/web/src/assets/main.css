@@ -94,8 +94,11 @@
     --accent-foreground: oklch(0.205 0 0);
     --destructive: oklch(0.577 0.245 27.325);
     --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
+    /* The stroke of a field, an outline button and a select: 3:1 on the page, so a field is found
+       before it has the focus (WCAG 1.4.11; #94). Lines that only divide keep the quiet --border. */
+    --input: oklch(0.62 0 0);
+    /* The keyboard's focus ring is the page's ink in every theme: 3:1 or far more (#94). */
+    --ring: var(--foreground);
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
@@ -109,7 +112,7 @@
     --sidebar-accent: oklch(0.97 0 0);
     --sidebar-accent-foreground: oklch(0.205 0 0);
     --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
+    --sidebar-ring: var(--ring);
 }
 
 .dark {
@@ -149,8 +152,7 @@
     --accent-foreground: oklch(0.985 0 0);
     --destructive: oklch(0.704 0.191 22.216);
     --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
+    --input: oklch(1 0 0 / 40%);
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
@@ -163,7 +165,6 @@
     --sidebar-accent: oklch(0.269 0 0);
     --sidebar-accent-foreground: oklch(0.985 0 0);
     --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
 }
 
 /* Solarized (Ethan Schoonover's palette, MIT): the two grounds and the eight accents as they
@@ -204,8 +205,7 @@
     --accent-foreground: #073642;
     --destructive: #dc322f;
     --border: #ddd6c1;
-    --input: #ddd6c1;
-    --ring: #268bd2;
+    --input: #748788;
     --chart-1: #268bd2;
     --chart-2: #2aa198;
     --chart-3: #859900;
@@ -218,7 +218,6 @@
     --sidebar-accent: #e4ddc8;
     --sidebar-accent-foreground: #073642;
     --sidebar-border: #ddd6c1;
-    --sidebar-ring: #268bd2;
 }
 
 .solarized.dark {
@@ -243,8 +242,7 @@
     --accent-foreground: #eee8d5;
     --destructive: #e5534f;
     --border: rgb(147 161 161 / 22%);
-    --input: rgb(147 161 161 / 28%);
-    --ring: #268bd2;
+    --input: #839496;
     --sidebar: #073642;
     --sidebar-foreground: #eee8d5;
     --sidebar-primary: #268bd2;
@@ -252,7 +250,6 @@
     --sidebar-accent: #0f4a58;
     --sidebar-accent-foreground: #eee8d5;
     --sidebar-border: rgb(147 161 161 / 22%);
-    --sidebar-ring: #268bd2;
 }
 
 /* Catppuccin (catppuccin.com, MIT): Latte is `.catppuccin` alone, Mocha comes with `.dark`. The
@@ -292,8 +289,7 @@
     --accent-foreground: #4c4f69;
     --destructive: #d20f39;
     --border: #ccd0da;
-    --input: #ccd0da;
-    --ring: #7287fd;
+    --input: #7c7f93;
     --chart-1: #1e66f5;
     --chart-2: #179299;
     --chart-3: #40a02b;
@@ -306,7 +302,6 @@
     --sidebar-accent: #dce0e8;
     --sidebar-accent-foreground: #4c4f69;
     --sidebar-border: #ccd0da;
-    --sidebar-ring: #7287fd;
 }
 
 .catppuccin.dark {
@@ -345,8 +340,7 @@
     --accent-foreground: #cdd6f4;
     --destructive: #f38ba8;
     --border: rgb(205 214 244 / 12%);
-    --input: rgb(205 214 244 / 18%);
-    --ring: #b4befe;
+    --input: #9399b2;
     --chart-1: #89b4fa;
     --chart-2: #94e2d5;
     --chart-3: #a6e3a1;
@@ -359,12 +353,11 @@
     --sidebar-accent: #45475a;
     --sidebar-accent-foreground: #cdd6f4;
     --sidebar-border: rgb(205 214 244 / 12%);
-    --sidebar-ring: #b4befe;
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
     }
   html, body, #app {
     height: 100%;
@@ -385,6 +378,35 @@
     user-select: none;
     cursor: grabbing !important;
     }
+}
+
+/* The keyboard's focus on the chrome (#94, WCAG 1.4.11): 2px of the page's ink, 2px off the
+   control, as a card with the focus has it. It takes the place of the half-strength ring of the
+   components (`focus-visible:ring-*`, 1.5:1 on the page), which it turns off. Outside Tailwind's
+   layers, so it wins over `outline-none`; a rule of its own (a card, a line) still says otherwise. */
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  --tw-ring-shadow: 0 0 #0000;
+}
+
+/* An item among others (a menu's, a tab of the strip, which clips what stands out of it): the
+   ring goes inside its edge, clear of its neighbours. */
+:is([role^='menuitem'], [role='tab'], [role='option'], markdown-toolbar > *):focus-visible {
+  outline-offset: -2px;
+}
+
+/* A field of parts (a search with its icon, a Markdown field with its buttons) is ringed as one. */
+[data-slot='input-group-control']:focus-visible,
+.markdown-field textarea:focus-visible {
+  outline: none;
+}
+
+[data-slot='input-group']:has([data-slot='input-group-control']:focus-visible),
+.markdown-field:has(textarea:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  --tw-ring-shadow: 0 0 #0000;
 }
 
 /* A tinted square in the colour of an object's kind (`--kind` is set on the element). */
@@ -1360,17 +1382,11 @@
 .markdown-field markdown-toolbar > *:is(:hover, :focus-visible) {
   color: var(--foreground);
   background: var(--accent);
-  outline: none;
 }
 
 .markdown-field markdown-toolbar svg {
   width: 13px;
   height: 13px;
-}
-
-.markdown-field:focus-within {
-  border-color: var(--ring);
-  box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 30%, transparent);
 }
 
 /* The name of a field of a form, over it (DESIGN.md's label): it stays while the field is typed in (J127). */
@@ -1399,7 +1415,6 @@
 
 .notation-choice:is(:hover, :focus-visible) {
   background: var(--accent);
-  outline: none;
 }
 
 .notation-choice[aria-checked='true'] {
@@ -1416,12 +1431,6 @@
   font-size: 0.875rem;
   color: var(--foreground);
   background: var(--background);
-  outline: none;
-}
-
-.form-select:focus-visible {
-  border-color: var(--ring);
-  box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 30%, transparent);
 }
 
 /* A box with a shape: the outline is drawn (canvas/shapes.ts), the card keeps no border, ground

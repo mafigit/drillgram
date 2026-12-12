@@ -850,6 +850,11 @@ Project started 2026-11-03.
   and PNG export.
 - Look: Tailwind CSS with shadcn-vue components, six themes (Light, Dark, Solarized Light and Dark, Catppuccin Latte and Mocha), a floating toolbar, cards
   with one colour per C4 kind, the font shipped with the app.
+- Keyboard focus on the chrome (#94, J4): one unlayered `:focus-visible` rule in `main.css`
+  draws 2 px of `--ring` (each theme's ink) 2 px off every control and turns off the components'
+  `focus-visible:ring-*`; menu items and view tabs have it inside their edge. `--input` strokes
+  fields, outline buttons and selects at 3:1 in every theme; `--border` stays the quiet hairline.
+  `src/__tests__/focus-contrast.spec.ts` reads the six themes' tokens and checks both.
 - Canvas on Vue Flow (J9): pan, zoom, fit to screen, drag a card to move it (saved). A fit
   (the button, a diagram that opens with a card out of sight, a new card out of sight) leaves
   room around the cards for what stands over the canvas: the title, the toolbar, air at the

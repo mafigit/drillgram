@@ -1,12 +1,12 @@
 import { sysmlEndRule } from './hints'
-import { isSysmlRequirement } from './requirements'
+import { isSysmlRequirementKind } from './requirements'
 import type { HintRule } from '../diagram/hints'
 
 // SysML's hints about requirements (SysML 5/10), with the hook the hints left for this slice
 // (`sysmlEndRule`): a satisfy or a verify ends at a requirement, a derivation runs between two.
 // Said, never refused.
 
-const isRequirement = (object: { sysml: { metaclass: string } }) => isSysmlRequirement(object.sysml.metaclass)
+const isRequirement = (object: { sysml: { metaclass: string } }) => isSysmlRequirementKind(object.sysml.metaclass)
 
 /** A satisfy or a verify that ends at no requirement: "Satisfy 'engine' to 'vehicle' ends at Part 'vehicle', which is no requirement: …". */
 const satisfyOrVerifyEnd: HintRule = (ws) => [

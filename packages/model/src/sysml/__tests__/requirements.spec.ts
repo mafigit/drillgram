@@ -15,6 +15,7 @@ import {
   parseSysmlConstraint,
   printSysmlConstraint,
   sysmlCompartmentsOf,
+  sysmlConnectionProblem,
   sysmlElementProblem,
   sysmlLineKeyword,
   sysmlRequirements,
@@ -157,6 +158,48 @@ describe('requirements and constraints in the layer of SysML', () => {
   })
 })
 
+describe('concern defs, concerns and viewpoints in the layer of SysML', () => {
+  it('are boxes, definitions and usages, with their keywords, keeping the rows a requirement keeps', () => {
+    for (const metaclass of ['ConcernDefinition', 'ConcernUsage', 'ViewpointDefinition', 'ViewpointUsage']) expect(SYSML_METACLASSES).toContain(metaclass)
+    expect(isSysmlDefinition('ConcernDefinition')).toBe(true)
+    expect(isSysmlDefinition('ViewpointDefinition')).toBe(true)
+    expect(isSysmlUsage('ConcernUsage')).toBe(true)
+    expect(isSysmlUsage('ViewpointUsage')).toBe(true)
+    expect(SYSML_KEYWORD.ConcernDefinition).toBe('concern def')
+    expect(SYSML_KEYWORD.ViewpointUsage).toBe('viewpoint')
+    const viewpoint = tidySysmlElement({
+      metaclass: 'ViewpointUsage',
+      shortName: 'VP1',
+      type: 'StructureViewpoint',
+      stakeholders: [{ name: 'se', type: "'Systems Engineer'" }],
+      concerns: [{ name: 'noise', type: 'Noise' }],
+      frames: ['modularity'],
+      expression: 'x',
+    })
+    expect(viewpoint).toEqual({ metaclass: 'ViewpointUsage', shortName: 'VP1', type: 'StructureViewpoint', stakeholders: [{ name: 'se', type: "'Systems Engineer'" }], concerns: [{ name: 'noise', type: 'Noise' }], frames: ['modularity'] })
+    expect(sysmlTitle('structure', viewpoint!)).toBe('<VP1> structure : StructureViewpoint')
+    expect(sysmlCompartmentsOf(viewpoint!)).toEqual([
+      { name: 'stakeholders', rows: ["se : 'Systems Engineer'"] },
+      { name: 'concerns', rows: ['noise : Noise'] },
+      { name: 'frames', rows: ['modularity'] },
+    ])
+    expect(sysmlCompartmentsOf({ metaclass: 'ConcernDefinition', doc: 'Modular.', stakeholders: [{ name: 'se' }] })).toEqual([
+      { name: 'doc', rows: ['Modular.'] },
+      { name: 'stakeholders', rows: ['se'] },
+    ])
+    expect(sysmlElementProblem({ metaclass: 'ConcernUsage', frames: ['a', ' '] })).toBe('a frame is empty')
+  })
+
+  it('may be what a satisfy ends at: SysML\'s concern and viewpoint are requirements', () => {
+    let ws = box(emptyWorkspace(), 'view', { metaclass: 'PartUsage' })
+    ws = box(ws, 'structure', { metaclass: 'ViewpointUsage' })
+    ws = box(ws, 'modularity', { metaclass: 'ConcernDefinition' })
+    ws = line(ws, 'view', 'structure', 'Satisfy')
+    ws = line(ws, 'view', 'modularity', 'Verify')
+    expect(said(ws)).toEqual([])
+  })
+})
+
 describe('the lines of requirements', () => {
   it('are satisfy, verify, derivation and refinement, a trace being a dependency', () => {
     for (const metaclass of ['Satisfy', 'Verify', 'Derivation', 'Refinement']) {
@@ -164,6 +207,25 @@ describe('the lines of requirements', () => {
       expect(tidySysmlConnection({ metaclass })).toEqual({ metaclass })
     }
     expect(SYSML_CONNECTION_METACLASSES).not.toContain('Trace')
+  })
+
+  it('are a require and an assume with a multiplicity of their own, checked for its form only (#103)', () => {
+    expect(SYSML_CONNECTION_METACLASSES).toContain('Assume')
+    expect(tidySysmlConnection({ metaclass: 'Require', multiplicity: ' [0..*] ' })).toEqual({ metaclass: 'Require', multiplicity: '0..*' })
+    expect(tidySysmlConnection({ metaclass: 'Assume', multiplicity: '' })).toEqual({ metaclass: 'Assume' })
+    expect(tidySysmlConnection({ metaclass: 'Satisfy', multiplicity: '1' })).toEqual({ metaclass: 'Satisfy' })
+    expect(sysmlConnectionProblem({ metaclass: 'Assume', multiplicity: '0..*' })).toBeUndefined()
+    expect(sysmlConnectionProblem({ metaclass: 'Satisfy', multiplicity: '1' })).toBe('only a require or an assume has a multiplicity')
+    expect(sysmlConnectionProblem({ metaclass: 'Require', multiplicity: ' ' })).toBe('its multiplicity is empty')
+    expect(sysmlLineKeyword({ metaclass: 'Assume', multiplicity: '1' })).toBe('«assume» [1]')
+  })
+
+  it('keep a require or assume constraint that says more as written, its row what follows the keyword (#103)', () => {
+    expect(printSysmlConstraint({ name: 'g', written: 'require #goal g;' })).toBe('#goal g')
+    expect(printSysmlConstraint({ name: 'c5', written: 'require constraint c5 :>> c {\n    doc /* C. */\n}' })).toBe('c5 :>> c { … }')
+    expect(tidySysmlElement({ metaclass: 'RequirementUsage', assume: [{ name: 'g', written: ' assume #goal g; ' }] })).toEqual({ metaclass: 'RequirementUsage', assume: [{ name: 'g', written: 'assume #goal g;' }] })
+    expect(sysmlElementProblem({ metaclass: 'RequirementUsage', require: [{ written: 'require #goal g;' }] })).toBeUndefined()
+    expect(sysmlElementProblem({ metaclass: 'RequirementUsage', require: [{ name: 'g', written: ' ' }] })).toBe('a require constraint is written as nothing')
   })
 
   it('say their keyword on the line', () => {

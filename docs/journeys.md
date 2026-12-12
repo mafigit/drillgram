@@ -5091,6 +5091,13 @@ Test: `apps/web/e2e/j144-sysml-requirements.spec.ts`
    Export as SysML v2.
 6. Add a "Constraint def" "Light" from the library "SysML"; edit it, type the expression
    `mass <= 2000 and` and, on a line of its own, `    mass > 0`; save. Export as SysML v2.
+7. On its own: import a `.sysml` file with the concern def "Modularity" (the stakeholder `se :
+   'Systems Engineer'`), the viewpoint def "StructureViewpoint" (the same stakeholder, `frame
+   modularity;`) and the concern "modularity". Export as SysML v2. Edit "StructureViewpoint": under
+   "frames", press Enter on the row and type `cost`; save. Export as SysML v2.
+8. On its own: import a `.sysml` file with the requirement def "Swappable" (`require modular
+   [0..*];`, `assume cheap;`, `assume #goal constraint quiet;`) and the requirements "modular" and
+   "cheap". Export as SysML v2.
 
 Expected: requirements and constraints of SysML v2, based on OMG SysML 2.0 (docs/agents/sysml.md,
 "Requirements"), are boxes: "massLimit" is drawn with rounded corners under «requirement», its
@@ -5109,7 +5116,12 @@ line, `satisfy power by engine;`. "power" has the compartments "stakeholders" (`
 export writes `stakeholder neighbour : Person;` after the first, the frames where they stood, the one
 with a body as it was written. The constraint's
 expression is written in its body with its second line 4 spaces deeper than its first,
-`mass <= 2000 and` then `mass > 0`.
+`mass <= 2000 and` then `mass > 0`. A concern def, a concern and a viewpoint def are boxes too
+(«concern def», «concern», «viewpoint def»), their stakeholders and frames rows of their
+compartments, not kept text; exported unedited, the file comes back byte for byte; with a frame
+added in the form, the export differs by one line, `frame cost;` after `frame modularity;`.
+"Swappable" has a dashed line «require» [0..*] to "modular" and «assume» to "cheap", and the row
+`#goal constraint quiet` under "assume constraints"; exported, the file is the one imported.
 
 ## J145 SysML behaviour
 
@@ -5182,6 +5194,12 @@ Test: `apps/web/e2e/j146-sysml-cases-and-sequences.spec.ts`
    Add the parts "person" (type "Driver") and "car" (type "Vehicle"), an asynchronous message
    "start of StartCmd" from "person" to "car" and a reply "ready" from "car" to "person". Export as
    SysML v2.
+5. On its own: import a `.sysml` file with the part def "Cruise": the part "driver" (`event
+   setSpeed.sourceEvent;`, the part "hand" with the event occurrence "wave"), the part "vehicle"
+   with the parts "controller" (`event setSpeed.targetEvent;`, the event occurrence "sensed") and
+   "engine" (the event occurrence "fuelled"), `message setSpeed of SetSpeed;` and `then message fuel
+   from vehicle.controller to vehicle.engine.fuelled;`. Open "Cruise", then its sequence view; go
+   back to the Overview and export as SysML v2.
 
 Expected: cases of SysML v2, based on OMG SysML 2.0 (docs/agents/sysml.md, "Cases and
 sequences"), are boxes: "Drive Vehicle" under «use case def», with the compartments "objective"
@@ -5203,7 +5221,11 @@ sequence view is a view of its own: two lifelines, the parts' cards drawn the Sy
 messages between them, the reply dashed with an open arrow; its export writes the two parts,
 `message start of StartCmd from person to car;` and `message ready from car to person;`, and keeps
 the reply's kind in the package at the end (`metadata DiagramMessage`, `place = 2`, `kind =
-"reply"`): SysML 2.0 has no word for it.
+"reply"`): SysML 2.0 has no word for it. The cruise's sequence view (#103) has the lifelines
+"driver", "controller" and "engine" (not "vehicle"), "setSpeed of SetSpeed" from "driver" to
+"controller" (where its event occurrences say it starts and ends) and "fuel" from "controller" to
+"engine"; dots for "fuelled" on the engine's lifeline, "sensed" on the controller's, and
+"hand.wave" on the driver's (the hand is no lifeline). Exported, the file is the one imported.
 
 ## J147 SysML allocations and views
 

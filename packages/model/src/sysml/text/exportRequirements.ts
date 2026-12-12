@@ -55,7 +55,7 @@ export function partTexts(sysml: SysmlElement, part: RequirementRowPart): string
       return sysml.subject === undefined ? [] : [subjectText(sysml.subject)]
     case 'require':
     case 'assume':
-      return (sysml[part] ?? []).map((row) => constraintText(part, row))
+      return (sysml[part] ?? []).map((row) => row.written ?? constraintText(part, row))
     case 'stakeholders':
       return (sysml.stakeholders ?? []).map((row) => row.written ?? rowText('stakeholder', row))
     case 'concerns':
@@ -87,7 +87,7 @@ export function requirementMembers(sysml: SysmlElement | undefined): { first: Sy
 /** The box a statement of a line stands in: the verifier for a verify, the requirement that requires for a require, else the innermost box around both ends; undefined at the top. */
 export function ownerOf(tree: SysmlTree, line: Relationship): SysmlTreeNode | undefined {
   const [from, to] = [tree.nodes.get(line.from)!, tree.nodes.get(line.to)!]
-  if (line.sysml?.metaclass === 'Verify' || line.sysml?.metaclass === 'Require') return from
+  if (line.sysml?.metaclass === 'Verify' || line.sysml?.metaclass === 'Require' || line.sysml?.metaclass === 'Assume') return from
   const around = new Set<SysmlTreeNode>()
   for (let at = from.parent; at !== undefined; at = at.parent) around.add(at)
   for (let at = to.parent; at !== undefined; at = at.parent) if (around.has(at)) return at
@@ -138,7 +138,9 @@ function statements(tree: SysmlTree, owner: SysmlTreeNode | undefined, lines: Re
         verified.push(`verify ${feature(line.to)};`)
         break
       case 'Require':
-        written.push(`require ${feature(line.to)};`)
+      case 'Assume':
+        // How many after what it names (#103): `require c2 [0..*];`.
+        written.push(`${line.sysml!.metaclass === 'Assume' ? 'assume' : 'require'} ${feature(line.to)}${line.sysml!.multiplicity !== undefined ? ` [${line.sysml!.multiplicity}]` : ''};`)
         break
       case 'Refinement':
         written.push(`${REFINEMENT} dependency ${line.label === undefined ? '' : `${sysmlName(line.label)} `}from ${name(line.from)} to ${name(line.to)};`)
@@ -207,7 +209,7 @@ export function editRequirementStatements(edit: RequirementEdit): void {
     const owner = element.owner === undefined ? undefined : edit.boxNow(element.owner)
     const read = requirementLines(element, owner ?? undefined, box)
     if (read === undefined) continue
-    const found = read.map((line) => (line === null ? undefined : [...left].find((one) => one.from === line.from && one.to === line.to && one.sysml?.metaclass === line.metaclass && one.label === line.label)))
+    const found = read.map((line) => (line === null ? undefined : [...left].find((one) => one.from === line.from && one.to === line.to && one.sysml?.metaclass === line.metaclass && one.label === line.label && one.sysml?.multiplicity === line.multiplicity)))
     if (found.every((line) => line !== undefined)) {
       for (const line of found) left.delete(line!)
       continue

@@ -136,3 +136,71 @@ test('J144 Requirements with ids and text come in with a satisfy and a nested on
   expect(expressed).toContain('\nconstraint def Light {\n    mass <= 2000 and\n        mass > 0\n}\n')
   expect(consoleErrors).toEqual([])
 })
+
+/** A concern def, a viewpoint def that frames it, with their stakeholders (#103): requirements too, so boxes with rows. */
+const VIEWPOINTS = `concern def Modularity {
+    stakeholder se : 'Systems Engineer';
+}
+
+viewpoint def StructureViewpoint {
+    stakeholder se : 'Systems Engineer';
+    frame modularity;
+}
+
+concern modularity : Modularity;
+`
+
+test('J144 A concern def and a viewpoint come in as boxes with their stakeholders and frames as rows, edited in the form', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.importSysml(VIEWPOINTS, 'viewpoints.sysml')
+
+  // Each a card with its keyword; its stakeholders and the concerns it frames are rows, not kept text.
+  const viewpoint = editor.element('StructureViewpoint')
+  await expect(viewpoint.getByTestId('sysml-keyword')).toHaveText('«viewpoint def»')
+  await expect(viewpoint.getByRole('list', { name: 'stakeholders' }).getByRole('listitem')).toHaveText(["se : 'Systems Engineer'"])
+  await expect(viewpoint.getByRole('list', { name: 'frames' }).getByRole('listitem')).toHaveText(['modularity'])
+  await expect(editor.element('Modularity').getByTestId('sysml-keyword')).toHaveText('«concern def»')
+  await expect(editor.element('Modularity').getByRole('list', { name: 'stakeholders' }).getByRole('listitem')).toHaveText(["se : 'Systems Engineer'"])
+  await expect(editor.element('modularity').getByTestId('sysml-keyword')).toHaveText('«concern»')
+  expect(await text(await editor.exportAs('SysML v2'))).toBe(VIEWPOINTS)
+
+  // A frame added in the form: written after the one there.
+  await editor.openEditForm('StructureViewpoint')
+  const form = page.getByRole('form', { name: /^Edit / })
+  const frames = form.getByRole('group', { name: 'frames', exact: true }).getByRole('textbox', { name: 'Frame', exact: true })
+  await expect(frames.nth(0)).toHaveValue('modularity')
+  await frames.nth(0).press('Enter')
+  await frames.nth(1).fill('cost')
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect(viewpoint.getByRole('list', { name: 'frames' }).getByRole('listitem')).toHaveText(['modularity', 'cost'])
+  expect(changed(VIEWPOINTS, await text(await editor.exportAs('SysML v2')))).toEqual(['+    frame cost;'])
+  expect(consoleErrors).toEqual([])
+})
+
+/** A requirement that requires another with a multiplicity, assumes one by name and a constraint with metadata (#103). */
+const ASSUMES = `requirement def Swappable {
+    require modular [0..*];
+    assume cheap;
+    assume #goal constraint quiet;
+}
+
+requirement modular;
+
+requirement cheap;
+
+metadata def goal;
+`
+
+test('J144 A require with a multiplicity and an assume that names a requirement are lines; an assume with metadata a row', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  await editor.importSysml(ASSUMES, 'assumes.sysml')
+
+  // Dashed lines with their keyword, the require's multiplicity after it.
+  await expect(editor.line('Swappable to modular: «require» [0..*]')).toBeVisible()
+  await expect(editor.line('Swappable to cheap: «assume»')).toBeVisible()
+  await expect(editor.sysmlRelationship('Assume').getByTestId('sysml-end-target')).toHaveAttribute('data-mark', 'arrow')
+  // The assume with metadata is a row of its compartment, as written after its keyword.
+  await expect(editor.element('Swappable').getByRole('list', { name: 'assume constraints' }).getByRole('listitem')).toHaveText(['#goal constraint quiet'])
+  expect(await text(await editor.exportAs('SysML v2'))).toBe(ASSUMES)
+  expect(consoleErrors).toEqual([])
+})

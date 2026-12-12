@@ -71,12 +71,25 @@ const isInclude = (tree: SysmlTree, line: Relationship) => line.sysml?.metaclass
 /** Whether `then` may stand before a message in an owner: in a definition's or a usage's body, not a package's nor the file's. */
 const takesThen = (owner: SysmlTreeNode | undefined) => owner !== undefined && owner.element.sysml?.metaclass !== 'Package' && !owner.boundary
 
-/** A message as written: `then message start of StartCmd from driver to car;`. */
+/**
+ * A message as written: `then message start of StartCmd from driver to car;`; one of no ends (#103)
+ * with none, `message setSpeed of SetSpeed;`, while its lifelines' boxes still say where it starts
+ * and ends (`event setSpeed.sourceEvent;`, kept in their text).
+ */
 function messageStatement(tree: SysmlTree, owner: SysmlTreeNode | undefined, message: SysmlSequenceWritten['messages'][number], then: boolean): string {
   const text = message.text === '' ? '' : `${message.text} `
+  if (message.events?.byEvents && saysEnd(tree, message.from, message.text, 'sourceEvent') && saysEnd(tree, message.to, message.text, 'targetEvent')) return `${then ? 'then ' : ''}message ${message.text};`
   // An end at an event occurrence names it after its lifeline: `driver.turnKey`.
   const end = (box: string, event: string | undefined) => [featureIn(tree, owner, box), ...(event === undefined ? [] : event.split('.').map(sysmlName))].join('.')
   return `${then ? 'then ' : ''}message ${text}from ${end(message.from, message.events?.fromEvent)} to ${end(message.to, message.events?.toEvent)};`
+}
+
+/** Whether a lifeline's box says, in its kept text, where a message starts or ends: `event setSpeed.sourceEvent;`. */
+function saysEnd(tree: SysmlTree, lifeline: string, text: string, end: 'sourceEvent' | 'targetEvent'): boolean {
+  const name = parseSysmlMessage(text).name
+  if (name === undefined) return false
+  const kept = tree.nodes.get(lifeline)?.element.sysml?.unmapped ?? []
+  return kept.some((one) => one.replace(/\s+/g, ' ').trim() === `event ${sysmlName(name)}.${end};`)
 }
 
 /** The name of a message, as its text says it. */
@@ -166,7 +179,7 @@ export function editCaseStatements(edit: RequirementEdit, sequences: SysmlSequen
   const read = new Map<SysmlTreeNode | undefined, Read[]>()
   const owners = new Map<SysmlTreeNode | undefined, SysmlTextElement | undefined>()
   const resolve = (reference: SysmlTextReference) => document.resolve(reference)
-  const isMessage = (one: SysmlTextElement) => sysmlMessage(one, resolve, edit.isBoxText) !== undefined
+  const isMessage = (one: SysmlTextElement) => sysmlMessage(one, resolve, edit.isBoxText, document.elements) !== undefined
   const successions = new Map<SysmlTextElement | undefined, { element: SysmlTextElement; first: SysmlTextElement; then: SysmlTextElement }[]>()
   for (const element of document.all()) {
     if (!inBox(element)) continue
@@ -175,7 +188,7 @@ export function editCaseStatements(edit: RequirementEdit, sequences: SysmlSequen
   }
   for (const element of document.all()) {
     if (!inBox(element)) continue
-    const message = sysmlMessage(element, resolve, edit.isBoxText)
+    const message = sysmlMessage(element, resolve, edit.isBoxText, document.elements)
     if (message === undefined) continue
     const ownerId = element.owner === undefined ? undefined : edit.boxNow(element.owner)
     if (ownerId === null) continue

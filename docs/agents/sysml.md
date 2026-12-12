@@ -511,7 +511,12 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
 
 - **Metaclasses** (`sysml/requirements.ts`, taken into the lists and tables of `model.ts` with one
   line each): `RequirementDefinition` and `ConstraintDefinition` (square corners), `RequirementUsage`
-  and `ConstraintUsage` (rounded), «requirement def», «requirement», «constraint def», «constraint».
+  and `ConstraintUsage` (rounded), «requirement def», «requirement», «constraint def», «constraint»;
+  and `ConcernDefinition`, `ConcernUsage`, `ViewpointDefinition`, `ViewpointUsage` (#103), «concern
+  def», «concern», «viewpoint def», «viewpoint»: SysML 2.0's concerns and viewpoints are requirements,
+  so they keep a requirement's parts and rows, are offered by the library "SysML" after the
+  constraints, and a satisfy or a verify may end at one (`isSysmlRequirementKind`); the grid lists
+  requirements only (`isSysmlRequirement`).
   A requirement keeps a short name (its id, `<'R1'>`), its doc (its text), a `subject`
   (`SysmlFeature`: `subject v : Vehicle`), attributes and the constraints it requires and assumes
   (`require`, `assume`: `SysmlConstraint`, a name, a type and an expression as written, each
@@ -537,8 +542,10 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   is as it was. Fresh, the
   stakeholders come after the subject, the concerns and frames after the constraints; edited, the
   rows of a part that changed are written anew where they stood (`editRequirementParts`). A case's
-  concerns and frames are its objective's (below). In a concern def, a concern or a viewpoint, which are no boxes, they
-  stay text, as before. A part's doc
+  concerns and frames are its objective's (below). A concern def, a concern and a viewpoint (#103) have the same
+  rows, in the form and for an agent; a concern written in a requirement (`concern noise : Noise;`)
+  stays a row of it, no box of its own (`requirementIsBox`): a concern box drawn inside one is
+  written so and read back as a row, as an attribute in a part def is. A part's doc
   stays off its card, as before. The form has a field for the subject, a row per constraint
   (`printSysmlConstraint`, `parseSysmlConstraint`: `fuelled : Fuelled { fuel > 0 }`, a row that is no
   name and type is its expression) and a field for the expression.
@@ -546,8 +553,10 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   `Verify` from what verifies to it (any box for now; the verification case comes with SysML 7/10),
   `Derivation` from a derived requirement to the original one, `Refinement` from what refines to what
   it refines, `Require` from a requirement to the requirement (or constraint) it requires by name
-  (`require r1;`, SysML 7/10's gaps). Each is dashed with an open arrow at its target and its keyword over its label
-  («satisfy», «verify», «derivation», «refinement», «require», `sysmlLineKeyword`). A trace is a `Dependency`:
+  (`require r1;`, SysML 7/10's gaps), `Assume` to the one it assumes by name (`assume r1;`, #103). A
+  require and an assume keep their multiplicity (`require c2 [0..*];`: `multiplicity`, `SysmlRequirementLineParts`,
+  without its brackets; an agent's `sysml.multiplicity`), said after the keyword. Each is dashed with an open arrow at its target and its keyword over its label
+  («satisfy», «verify», «derivation», «refinement», «require», «assume», «require» [0..*], `sysmlLineKeyword`). A trace is a `Dependency`:
   SysML v2 has no trace of its own, it writes one as a dependency.
 - **The import** (`text/importRequirements.ts`): a requirement or a constraint is a box unless it
   is a member by a keyword (`require constraint`, `verify r`, `objective`). A requirement's first
@@ -559,12 +568,18 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   dependency `#refinement` a line from each client to each supplier. The metadata is known by its
   last name, short or long (`derivation`, `DerivationMetadata`). Only where every end is a box; a
   statement with a declaration (`satisfy requirement r : R by x`), a name, a body or `not` stays kept
-  text. `require fullMass;` in a box is a line `Require` from that box to fullMass where it is a box;
-  with a multiplicity (`require c2 [0..*];`), metadata (`require #goal r;`) or a prefix it stays text.
+  text. `require fullMass;` in a box is a line `Require` from that box to fullMass where it is a box,
+  `assume fullMass;` a line `Assume`, each also with a multiplicity (`require c2 [0..*];`, #103); with a
+  prefix it stays text, as does one that names no box. A `require` or an `assume` that says more than a
+  row and names nothing is a row of its compartment, its member kept as written (#103,
+  `SysmlConstraint.written`): `require #goal g;` declares a constraint `g` with the metadata `#goal`
+  in SysML 2.0's grammar (no reference to a requirement g), its row says `#goal g`; `require
+  constraint c5 :>> c;` says `c5 :>> c`. The form keeps such a row while it is as it was.
 - **The export** (`text/exportRequirements.ts`): fresh, a requirement's subject comes first, its
   constraints after its rows, a constraint's expression last in its body; a satisfy, a derivation and
   a refinement stand in the innermost box around both ends (else at the top), a verify in the box
-  that verifies, a require in the requirement that requires (`require power;`). The library's names are written qualified (`#RequirementDerivation::derivation`,
+  that verifies, a require or an assume in the requirement that requires (`require power;`, `assume
+  dry [1];`). The library's names are written qualified (`#RequirementDerivation::derivation`,
   `#ModelingMetadata::refinement`), so a fresh text needs no import. An imported text is edited in
   place: a subject or constraints that changed are written anew where they stood, an expression is
   replaced (`SysmlTextEditor.setResult`), a statement whose lines are all still there stays as
@@ -588,9 +603,12 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   `unmapped` entries, 7 fewer than the 6,011 of `sysml-fixes` before. None of the Release's stakeholders, concerns
   or frames stands in a requirement box or a case's objective that says more than a row: those
   stand in concern defs, concerns and viewpoints.
-- **Not yet:** stakeholders, concerns and frames in a concern def, a concern or a viewpoint stay
-  text: those are no boxes (a concern written in a requirement is a row of it). A `require` with a
-  multiplicity or metadata stays text, and so does an `assume` that names a requirement.
+- **Measured** with #103's gaps closed (2026-12-12, the Release's 252 `.sysml` examples of tag
+  `2026-10`, read as the format): 12 concern defs, concerns, viewpoint defs and viewpoints are boxes
+  now, `assume c1 [0..*];` and `require c2 [0..*];` of `RequirementTest.sysml` lines; 2,183
+  `unmapped` entries, 28 fewer than the 2,211 before (same count, same files).
+- **Not yet:** a `require` or an `assume` with a prefix (`private`, `ref`, …), or that names what is no
+  box, stays text; the line's form does not edit a require's multiplicity (an agent and the text do).
 
 ## Cases and sequences (SysML 7/10, J146)
 
@@ -662,7 +680,15 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   `message name of Payload from a to b;` (after `then` too) whose ends are boxes in the same owner as
   the message, or event occurrences in them (`from driver.turnKey`: drawn at `driver`), into one
   sequence per owner, in the order of the text (`ReferredInteraction.owner`); `importNamedInteractions`
-  makes it a SysML sequence view of that owner, its lifelines the boxes of their names. The declaration
+  makes it a SysML sequence view of that owner, its lifelines the boxes of their names. A lifeline may
+  be a box nested in a box of the owner (#103: `from vehicle.cruiseController.setSpeedReceived` is
+  drawn to the lifeline of "cruiseController"), written through its owners (`featureIn`); the export
+  keeps the sequence in the box it is of (`ReferredInteraction.owner`, the view's `scope`) where that
+  holds every lifeline. A message of no ends (`message setSpeed of SetSpeed;`, #103) runs between the
+  boxes whose event occurrences say where it starts and ends (`event setSpeed.sourceEvent;`,
+  `event setSpeed.targetEvent;`, one box each in the owner, at any depth): it keeps `byEvents` and is
+  written with no ends while those boxes' kept text still says so, else with its ends. A payload's
+  multiplicity is part of the message's text (`publish of Publish[1]`). The declaration
   of an event occurrence stays text. Edited, the messages stay
   as written as far as they are the same, their event occurrences too, and in the same order; from the
   first that differs, they are taken out and written anew after the owner's members, so the text has
@@ -689,7 +715,8 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   … { … }`, read off the members it keeps as text, `sysmlLifelineEvents`), in their order, a dot each
   between the one before and the one after that a message meets (the head and the lifeline's end where
   there is none), spread evenly (`sysmlEventMarks`' `eventsOf`). Nothing is kept for them: they stay
-  the box's text.
+  the box's text. Those of a part nested in a lifeline that is no lifeline of its own come after the
+  lifeline's own, named after the way down (`hand.wave`, #103, `sysmlLifelineEventsOf`).
 - **MCP**: `objective` on `sysml` of `add_box` and `edit_box`; `Include` on the relationship tools;
   `create_interaction`'s `notation`; `read_requirements` says a verification case among `verified_by`.
 - **The hints** (`sysml/caseHints.ts`): `sysml.include-end`, an include that starts or ends at no use
@@ -709,10 +736,18 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   before); no succession between two read messages and no message kind (the Release's successions
   between messages name messages of nested parts, which are no messages of ours, or stand beside
   messages with no ends); no stakeholder, concern or frame in a case's objective.
-- **Not yet:** a message of no ends (`message m of M;`), and one between event occurrences of nested
-  parts (`vehicle.cruiseController.setSpeedReceived`), stay text, and so does a succession between
-  them; an event occurrence of a part nested in a lifeline is not drawn; an event occurrence added in
-  the app is no part of the box (it is its kept text).
+- **Measured** with #103's gaps closed (2026-12-12, the same 252 examples): 23 messages in sequences,
+  10 more than the 13 before: 8 messages of no ends whose lifelines' event occurrences say their ends
+  (`17b-Sequence-Modeling`, `Interaction Example-2`, the Annex A vehicle model), several to parts
+  nested in another, and 2 more of the Annex A model between nested parts.
+- **Not yet:** a message of no ends whose lifelines do not both say where it starts and ends (no
+  `event m.sourceEvent;`, or two boxes that say it) stays text, and so does a succession to it; so
+  does one to a nested part whose name another box in the owner has (a lifeline is found by its
+  name: the Annex A model's two `speedSensorPort`s), and one to a nested port (a view shows a port
+  only with its box); an
+  end through what is no box of the file (a part of a type imported from another file, the Release's
+  `Interaction Example-1`) too; an event occurrence added in the app is no part of the box (it is its
+  kept text).
 
 ## Behaviour (SysML 6/10, J145)
 

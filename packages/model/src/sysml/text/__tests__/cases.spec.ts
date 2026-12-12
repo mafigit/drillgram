@@ -445,6 +445,134 @@ describe('successions between messages (their order beyond the text\'s)', () => 
   })
 })
 
+/**
+ * Messages of no ends and messages between event occurrences of nested parts (#103): `setSpeed`
+ * says no ends, its lifelines' `event setSpeed.sourceEvent;` and `.targetEvent;` say them; `fuel`
+ * runs between parts nested in `vehicle`; `publish` carries a payload with a multiplicity.
+ */
+const CRUISE = `occurrence def Cruise {
+    part driver {
+        event setSpeed.sourceEvent;
+        event publish.sourceEvent;
+    }
+    part vehicle {
+        part controller {
+            event setSpeed.targetEvent;
+            event occurrence fuelSent;
+        }
+        part engine {
+            event occurrence fuelled;
+        }
+        event publish.targetEvent;
+    }
+    message setSpeed of SetSpeed;
+    message fuel of Fuel from vehicle.controller.fuelSent to vehicle.engine.fuelled;
+    message publish of Publish[1];
+    first setSpeed then fuel;
+}
+`
+
+describe('messages of no ends, and between event occurrences of nested parts (#103)', () => {
+  it('are messages of the sequence: one of no ends between the lifelines its event occurrences stand in, one to a nested part on its lifeline', () => {
+    const diagram = imported(CRUISE)
+    expect(sequences(diagram)).toEqual([
+      {
+        name: 'Cruise',
+        notation: 'sysmlSequence',
+        owner: 'Cruise',
+        lifelines: ['driver', 'vehicle', 'controller', 'engine'],
+        messages: ['driver to controller: setSpeed of SetSpeed', 'controller to engine: fuel of Fuel', 'driver to vehicle: publish of Publish[1]'],
+      },
+    ])
+    expect(interactionOf(diagram).fragments.map((message) => ('kind' in message ? message.sysml : undefined))).toEqual([
+      { byEvents: true },
+      { fromEvent: 'fuelSent', toEvent: 'fuelled', follows: ['setSpeed'] },
+      { byEvents: true },
+    ])
+    expect(byName(diagram, 'Cruise').sysml!.unmapped).toBeUndefined()
+    expect(sysmlFormat.serialize(diagram)).toBe(CRUISE)
+  })
+
+  it('keeps as text a message of no ends whose event occurrences are not both found', () => {
+    const text = `part def Talk {
+    part a {
+        event ping.sourceEvent;
+    }
+    part b;
+    message ping of Ping;
+}
+`
+    const diagram = imported(text)
+    expect(diagram.referred).toBeUndefined()
+    expect(byName(diagram, 'Talk').sysml!.unmapped).toEqual(['message ping of Ping;'])
+    expect(sysmlFormat.serialize(diagram)).toBe(text)
+  })
+
+  it('keeps as text a message to a nested part whose name another box there has, or to a nested port: a lifeline is found by its name and shown alone', () => {
+    const text = `part def Talk {
+    part a {
+        part p;
+        port q;
+    }
+    part b {
+        part p;
+    }
+    message ping from a.p to b.p;
+    message pong from b to a.q;
+}
+`
+    const diagram = imported(text)
+    expect(diagram.referred).toBeUndefined()
+    expect(byName(diagram, 'Talk').sysml!.unmapped).toEqual(['message ping from a.p to b.p;', 'message pong from b to a.q;'])
+    expect(sysmlFormat.serialize(diagram)).toBe(text)
+  })
+
+  it('writes them anew in their order: one of no ends with no ends, one to a nested part through its owner', () => {
+    const diagram = imported(CRUISE)
+    interactionOf(diagram).fragments.reverse()
+    const text = sysmlFormat.serialize(diagram)
+    expect(text).toBe(
+      CRUISE.replace(
+        '    message setSpeed of SetSpeed;\n    message fuel of Fuel from vehicle.controller.fuelSent to vehicle.engine.fuelled;\n    message publish of Publish[1];\n    first setSpeed then fuel;\n',
+        '    message publish of Publish[1];\n    then message fuel of Fuel from vehicle.controller.fuelSent to vehicle.engine.fuelled;\n    then message setSpeed of SetSpeed;\n',
+      ),
+    )
+    expect(sequences(imported(text))[0]!.messages).toEqual(['driver to vehicle: publish of Publish[1]', 'controller to engine: fuel of Fuel', 'driver to controller: setSpeed of SetSpeed'])
+  })
+
+  it('writes a message drawn to a nested part through its owner, and one of no ends with its ends where its lifelines say none', () => {
+    const drawn: Diagram = {
+      level: 'context',
+      notation: 'sysmlGeneral',
+      elements: [
+        { id: 'talk', kind: 'box', name: 'Talk', sysml: { metaclass: 'OccurrenceDefinition' } },
+        { id: 'a', kind: 'box', name: 'a', inside: 'talk', sysml: { metaclass: 'PartUsage' } },
+        { id: 'b', kind: 'box', name: 'b', inside: 'talk', sysml: { metaclass: 'PartUsage' } },
+        { id: 'c', kind: 'box', name: 'c', inside: 'b', sysml: { metaclass: 'PartUsage' } },
+      ],
+      relationships: [],
+      referred: {
+        i1: {
+          name: 'Talk',
+          notation: 'sysmlSequence',
+          owner: 'talk',
+          boxes: [{ id: 'a', kind: 'box', name: 'a' }, { id: 'c', kind: 'box', name: 'c' }],
+          interaction: {
+            lifelines: [{ object: 'a' }, { object: 'c' }],
+            fragments: [
+              { id: 'm1', kind: 'async', from: 'a', to: 'c', text: 'ping of Ping[1]' },
+              { id: 'm2', kind: 'async', from: 'c', to: 'a', text: 'pong', sysml: { byEvents: true } },
+            ],
+          },
+        },
+      },
+    }
+    const text = sysmlFormat.serialize(drawn)
+    expect(text).toContain('    message ping of Ping[1] from a to b.c;\n    then message pong from b.c to a;\n')
+    expect(sequences(sysmlFormat.parse(text))[0]).toMatchObject({ owner: 'Talk', lifelines: ['a', 'c'], messages: ['a to c: ping of Ping[1]', 'c to a: pong'] })
+  })
+})
+
 describe('event occurrences of a sequence written fresh', () => {
   it('names the event occurrence a drawn message starts or ends at after its lifeline, and reads it back so', () => {
     const drawn: Diagram = {

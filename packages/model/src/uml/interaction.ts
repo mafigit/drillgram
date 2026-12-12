@@ -527,7 +527,8 @@ export function interactionProblem(value: unknown, lifelines: ReadonlySet<string
         if (f.operation !== undefined && !isText(f.operation)) return `has a message with an invalid operation: ${f.id}`
         if (f.connection !== undefined && !isText(f.connection)) return `has a message with an invalid connection: ${f.id}`
         if (f.at !== undefined && !isTime(f.at)) return `has a message at an invalid time: ${f.id}`
-        if (f.sysml !== undefined && (!isObject(f.sysml) || Object.entries(f.sysml).some(([end, name]) => end !== 'follows' && (!['fromEvent', 'toEvent'].includes(end) || !isText(name))))) {
+        // SysML's: the event occurrences it starts and ends at, what it follows, that it is written with no ends (#103).
+        if (f.sysml !== undefined && (!isObject(f.sysml) || Object.entries(f.sysml).some(([end, name]) => end !== 'follows' && !(end === 'byEvents' && name === true) && (!['fromEvent', 'toEvent'].includes(end) || !isText(name))))) {
           return `has a message with an invalid event occurrence: ${f.id}`
         }
         if (isObject(f.sysml) && f.sysml.follows !== undefined && (!Array.isArray(f.sysml.follows) || f.sysml.follows.length === 0 || !f.sysml.follows.every(isText))) return `has a message that follows what is no message's name: ${f.id}`

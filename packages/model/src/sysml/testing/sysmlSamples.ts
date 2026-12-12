@@ -244,6 +244,85 @@ export const SYSML_INTERCONNECTION = `package VehicleModel {
 `
 
 /**
+ * A cruise control of our own (#103): a message of no ends whose lifelines' event occurrences say
+ * where it starts and ends, one between event occurrences of parts nested in another, a payload with
+ * a multiplicity, a succession between them; an event occurrence of a part nested in a lifeline.
+ */
+export const SYSML_SEQUENCE_GAPS = `package Cruising {
+    item def SetSpeed;
+    item def Fuel;
+    item def Publish;
+    occurrence def Cruise {
+        part driver {
+            event setSpeed.sourceEvent;
+            event publish.sourceEvent;
+            part hand {
+                event occurrence wave;
+            }
+        }
+        part vehicle {
+            part controller {
+                event setSpeed.targetEvent;
+                event occurrence fuelSent;
+            }
+            part engine {
+                event occurrence fuelled;
+            }
+            event publish.targetEvent;
+        }
+        message setSpeed of SetSpeed;
+        message fuel of Fuel from vehicle.controller.fuelSent to vehicle.engine.fuelled;
+        message publish of Publish[1];
+        first setSpeed then fuel;
+    }
+}
+`
+
+/**
+ * Requirements and cases of our own (#103): a concern def, a concern, a viewpoint def and a viewpoint
+ * (a subject first, which the pilot wants before a stakeholder, a parameter too), each with its
+ * stakeholders, concerns and frames as rows; a concern in a requirement, a row of it; a require with
+ * a multiplicity and an assume that names a requirement (lines), an assume with metadata (a row as
+ * written).
+ */
+export const SYSML_REQUIREMENT_GAPS = `package Concerns {
+    part def System;
+    part def Engineer;
+    concern def <'C1'> Modularity {
+        doc /* Parts can be swapped. */
+        subject s : System;
+        stakeholder se : Engineer;
+    }
+    concern modularity : Modularity {
+        subject s : System;
+        stakeholder buyer : Engineer;
+    }
+    concern def Cost;
+    viewpoint def StructureViewpoint {
+        subject s : System;
+        stakeholder se : Engineer;
+        frame modularity;
+        frame concern cost : Cost {
+            doc /* Cheap. */
+        }
+    }
+    viewpoint structure : StructureViewpoint {
+        frame modularity;
+    }
+    requirement def Quiet {
+        concern noise : Cost;
+    }
+    metadata def Goal;
+    requirement cheap;
+    requirement def Swappable {
+        require modularity [0..*];
+        assume cheap;
+        assume #Goal constraint quiet;
+    }
+}
+`
+
+/**
  * A rig of our own (SysML 4/10's gaps closed): a tank, an engine and a cooler joined by connections
  * of three ends, one typed by a connection def of three ends, an interface of three ports; a
  * connection that carries a flow of fuel to the engine and a message back; an interface between parts
@@ -603,6 +682,17 @@ package Mission {
     }
 }
 `,
+  },
+  {
+    // #103, sequences: messages of no ends, between event occurrences of nested parts, ordered by a succession.
+    name: 'round-trip-sequence-gaps',
+    text: SYSML_SEQUENCE_GAPS,
+  },
+  {
+    // #103, requirements and cases: a concern def, a concern, a viewpoint def and a viewpoint with
+    // their stakeholders, concerns and frames, rows of their boxes.
+    name: 'round-trip-requirement-gaps',
+    text: SYSML_REQUIREMENT_GAPS,
   },
   {
     // SysML 4/10: parts with ports, connected across two levels of nesting; an interface, a binding, flows.
@@ -1120,6 +1210,37 @@ export function editedCases(text: string): string {
 }
 
 /**
+ * #103's requirements and cases imported and written by the export after edits: a stakeholder of a
+ * concern def and a frame of a viewpoint changed, a require's multiplicity, an assume moved to
+ * another requirement and a row of assumes added.
+ */
+export function editedRequirementGaps(text: string): string {
+  const diagram = sysmlFormat.parse(text)
+  const named = (name: string) => diagram.elements.find((one) => one.name === name)!
+  named('Modularity').sysml = { ...named('Modularity').sysml!, stakeholders: [{ name: 'se', type: 'Engineer' }, { name: 'tester', type: 'Engineer' }] }
+  named('structure').sysml = { ...named('structure').sysml!, frames: ['modularity', 'cost'] }
+  // The require's multiplicity changed, the assume of cheap now of the viewpoint, a plain assume added beside the one written.
+  const swappable = named('Swappable')
+  for (const line of diagram.relationships) {
+    if (line.from !== swappable.id) continue
+    if (line.sysml?.metaclass === 'Require') line.sysml = { metaclass: 'Require', multiplicity: '1' }
+    if (line.sysml?.metaclass === 'Assume') line.to = named('structure').id
+  }
+  swappable.sysml = { ...swappable.sysml!, assume: [...(swappable.sysml!.assume ?? []), { expression: 'true' }] }
+  return sysmlFormat.serialize(diagram)
+}
+
+/** #103's sequence imported and written by the export after edits: its messages turned round, one added from the driver to the nested controller. */
+export function editedSequenceGaps(text: string): string {
+  const diagram = sysmlFormat.parse(text)
+  const named = (name: string) => diagram.elements.find((one) => one.name === name)!.id
+  const sequence = Object.values(diagram.referred ?? {})[0]!.interaction
+  sequence.fragments.reverse()
+  sequence.fragments.push({ id: 'm9', kind: 'async', from: named('driver'), to: named('controller'), text: 'ping of SetSpeed' })
+  return sysmlFormat.serialize(diagram)
+}
+
+/**
  * SysML 8/10's model as it is drawn: a logical and a physical part, an allocation def between their
  * definitions, an allocation between the parts and one to a part nested in one, and a view that
  * exposes them, rendered as an interconnection diagram, with its places.
@@ -1312,6 +1433,8 @@ export function exportedSysmlSamples(): SysmlSample[] {
     { name: 'round-trip-filtered-views-edited', text: editedFilteredViews(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-filtered-views')!.text) },
     ...SYSML_ROUND_TRIPS.map((one) => ({ name: `${one.name}-exported`, text: exportedSysml(one.text) })),
     { name: 'round-trip-export-gaps-edited', text: editedExportGaps() },
+    { name: 'round-trip-requirement-gaps-edited', text: editedRequirementGaps(SYSML_REQUIREMENT_GAPS) },
+    { name: 'round-trip-sequence-gaps-edited', text: editedSequenceGaps(SYSML_SEQUENCE_GAPS) },
   ]
 }
 

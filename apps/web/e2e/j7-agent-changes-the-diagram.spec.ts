@@ -1034,6 +1034,15 @@ test('J7 An agent draws SysML requirements: ids, text, a subject, a constraint, 
     // A require that names what it requires (SysML 7/10): a dashed line with «require».
     expect(await call('add_relationship', { from: requirement.id, to: constraint.id, sysml: { metaclass: 'Require' } })).toMatchObject({ sysml: { metaclass: 'Require' } })
     await expect(editor.line('massLimit to Fuelled: «require»')).toBeVisible()
+    // An assume that names what it assumes, with how many (#103): «assume» and its multiplicity on the line.
+    expect(await call('add_relationship', { from: requirement.id, to: constraint.id, sysml: { metaclass: 'Assume', multiplicity: '1' } })).toMatchObject({ sysml: { metaclass: 'Assume', multiplicity: '1' } })
+    await expect(editor.line('massLimit to Fuelled: «assume» [1]')).toBeVisible()
+    // A viewpoint (#103), a requirement too: its stakeholders and the concerns it frames are rows of its card.
+    const viewpoint = await call('add_box', { name: 'structure', sysml: { metaclass: 'ViewpointUsage', stakeholders: [{ name: 'se', type: 'Engineer' }], frames: ['modularity'] } })
+    expect(viewpoint).toMatchObject({ sysml: { metaclass: 'ViewpointUsage', stakeholders: [{ name: 'se', type: 'Engineer' }], frames: ['modularity'] } })
+    await expect(editor.element('structure').getByTestId('sysml-keyword')).toHaveText('«viewpoint»')
+    await expect(editor.element('structure').getByRole('list', { name: 'stakeholders' }).getByRole('listitem')).toHaveText(['se : Engineer'])
+    await expect(editor.element('structure').getByRole('list', { name: 'frames' }).getByRole('listitem')).toHaveText(['modularity'])
     // The grid of requirements, as the dialog shows it.
     expect(await call('read_requirements')).toEqual({
       requirements: [{

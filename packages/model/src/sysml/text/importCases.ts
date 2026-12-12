@@ -176,14 +176,33 @@ export interface SysmlTextMessage {
 
 /**
  * A message of a sequence (`message name of Payload from a to b;`), its ends the elements of the
- * text they are: the boxes `isBox` says, which stand in the same owner as the message, or event
- * occurrences in them; undefined when it is no such message.
+ * text they are: the boxes `isBox` says, which stand in the owner of the message, or in a box there
+ * at any depth (#103: `vehicle.cruiseController`), or event occurrences in them; undefined when it is
+ * no such message. A message of no ends (`message m of M;`, #103) runs between the boxes whose event
+ * occurrences say where it starts and ends (`event m.sourceEvent;`, `event m.targetEvent;`), one of
+ * each there; `top`: the members of the file, where the message stands at the top.
  */
-export function sysmlMessage(element: SysmlTextElement, resolve: (reference: SysmlTextReference) => SysmlTextElement | undefined, isBox: (element: SysmlTextElement) => boolean): SysmlTextMessage | undefined {
+export function sysmlMessage(
+  element: SysmlTextElement,
+  resolve: (reference: SysmlTextReference) => SysmlTextElement | undefined,
+  isBox: (element: SysmlTextElement) => boolean,
+  top: readonly SysmlTextElement[] = [],
+): SysmlTextMessage | undefined {
   if (element.metaclass !== 'FlowUsage' || !/^(then\s+)?message\b/.test(element.text) || !plain(element) || !empty(element)) return undefined
   const ends = element.references.filter((reference) => reference.role === 'end')
   const payloads = element.references.filter((reference) => reference.role === 'payload')
-  if (ends.length !== 2 || payloads.length > 1 || ends.length + payloads.length !== element.references.length) return undefined
+  if ((ends.length !== 2 && ends.length !== 0) || payloads.length > 1 || ends.length + payloads.length !== element.references.length) return undefined
+  // A lifeline stands in the message's owner, or in boxes there; one nested deeper is the only box of
+  // its name there (a lifeline is found by its name), and no port, which a view shows only with its box.
+  const here = element.owner?.members ?? top
+  const standsHere = (box: SysmlTextElement) => {
+    let at = box
+    while (at.owner !== element.owner) {
+      if (at.owner === undefined || !isBox(at.owner)) return false
+      at = at.owner
+    }
+    return box.owner === element.owner || (box.metaclass !== 'PortUsage' && boxesNamed(here, nameOf(box), isBox) === 1)
+  }
   const lifeline = (reference: SysmlTextReference): { box: SysmlTextElement; event?: string } | undefined => {
     let found = resolve(reference)
     // An event occurrence a message starts or ends at stands on the lifeline it is in: kept by its name there.
@@ -193,8 +212,13 @@ export function sysmlMessage(element: SysmlTextElement, resolve: (reference: Sys
       event.unshift(found.name)
       found = found.owner
     }
-    if (found === undefined || !isBox(found) || found.owner !== element.owner) return undefined
+    if (found === undefined || !isBox(found) || !standsHere(found)) return undefined
     return { box: found, ...(event.length > 0 && { event: event.join('.') }) }
+  }
+  const text = printSysmlMessage({ ...(element.name !== undefined && { name: element.name }), ...(payloads[0] !== undefined && { payload: payloadText(element, payloads[0]) }) })
+  if (ends.length === 0) {
+    const [from, to] = (['sourceEvent', 'targetEvent'] as const).map((end) => eventLifeline(element, end, isBox, top))
+    return from === undefined || to === undefined || !standsHere(from) || !standsHere(to) ? undefined : { element, from, to, text, events: { byEvents: true } }
   }
   const [from, to] = ends.map(lifeline)
   if (from === undefined || to === undefined) return undefined
@@ -203,9 +227,52 @@ export function sysmlMessage(element: SysmlTextElement, resolve: (reference: Sys
     element,
     from: from.box,
     to: to.box,
-    text: printSysmlMessage({ ...(element.name !== undefined && { name: element.name }), ...(payloads[0] !== undefined && { payload: payloads[0].text }) }),
+    text,
     ...(Object.keys(events).length > 0 && { events }),
   }
+}
+
+/** What a box of the text is named by. */
+const nameOf = (box: SysmlTextElement) => box.name ?? box.effectiveName
+
+/** How many boxes among these members, at any depth through boxes, are named so. */
+function boxesNamed(members: readonly SysmlTextElement[], name: string | undefined, isBox: (element: SysmlTextElement) => boolean): number {
+  return members.reduce((count, member) => (isBox(member) ? count + (nameOf(member) === name ? 1 : 0) + boxesNamed(member.members, name, isBox) : count), 0)
+}
+
+/** A message's payload as written, with how many of it where the text says so (#103: `Publish[1]`). */
+function payloadText(element: SysmlTextElement, payload: SysmlTextReference): string {
+  const at = element.text.indexOf(payload.text, element.text.search(/\bof\b/))
+  const after = at < 0 ? null : /^\s*\[[^\[\]]*\]/.exec(element.text.slice(at + payload.text.length))
+  return after === null ? payload.text : `${payload.text}${after[0]}`
+}
+
+/** Whether a member is `event m.sourceEvent;` (or `.targetEvent`) of a message by its name, and no more. */
+function isEndEvent(member: SysmlTextElement, message: string, end: 'sourceEvent' | 'targetEvent'): boolean {
+  const [reference] = member.references
+  if (member.metaclass !== 'EventOccurrenceUsage' || member.name !== undefined || member.members.length > 0 || member.references.length !== 1) return false
+  const path = reference!.path
+  return reference!.role === 'referenceSubsetting' && path.length === 2 && path[0]!.length === 1 && path[0]![0] === message && path[1]!.length === 1 && path[1]![0] === end
+}
+
+/**
+ * The box whose event occurrence says where a message of no ends starts (`sourceEvent`) or ends
+ * (`targetEvent`): one box in the message's owner, or in boxes there at any depth; none where no box
+ * or more than one says it.
+ */
+function eventLifeline(element: SysmlTextElement, end: 'sourceEvent' | 'targetEvent', isBox: (element: SysmlTextElement) => boolean, top: readonly SysmlTextElement[]): SysmlTextElement | undefined {
+  const name = element.name
+  if (name === undefined) return undefined
+  const found: SysmlTextElement[] = []
+  const walk = (members: readonly SysmlTextElement[]) => {
+    for (const member of members) {
+      if (!isBox(member)) continue
+      if (member.members.some((one) => isEndEvent(one, name, end))) found.push(member)
+      walk(member.members)
+    }
+  }
+  walk(element.owner?.members ?? top)
+  return found.length === 1 ? found[0] : undefined
 }
 
 

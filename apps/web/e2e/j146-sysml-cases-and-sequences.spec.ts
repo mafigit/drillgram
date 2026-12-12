@@ -153,3 +153,47 @@ test('J146 A use case with a driver and an include comes in; a verification case
   expect(sequence).toContain('    metadata DiagramMessage {\n        sequence = "";\n        place = 2;\n        kind = "reply";\n    }\n')
   expect(consoleErrors).toEqual([])
 })
+
+/**
+ * A cruise control of our own (#103): a message of no ends whose lifelines' event occurrences say
+ * where it starts and ends, a message to an event occurrence of a part nested in another, and an
+ * event occurrence of a part nested in a lifeline.
+ */
+const CRUISE = `part def Cruise {
+    part driver {
+        event setSpeed.sourceEvent;
+        part hand {
+            event occurrence wave;
+        }
+    }
+    part vehicle {
+        part controller {
+            event setSpeed.targetEvent;
+            event occurrence sensed;
+        }
+        part engine {
+            event occurrence fuelled;
+        }
+    }
+    message setSpeed of SetSpeed;
+    then message fuel from vehicle.controller to vehicle.engine.fuelled;
+}
+`
+
+test('J146 A message of no ends and one between nested parts are drawn on their lifelines, with the event occurrences of a nested part', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.importSysml(CRUISE, 'cruise.sysml')
+  await editor.drillDown('Cruise')
+  await editor.views.and(page.locator('[data-interaction="true"]')).click()
+
+  // The lifelines are the parts the messages run between, the nested ones too; not "vehicle".
+  await expect(editor.interactionMessages).toHaveText(['setSpeed of SetSpeed', 'fuel'])
+  await expect(editor.canvas.getByTestId('lifeline')).toHaveCount(3)
+  await expect(editor.canvas.getByRole('img', { name: 'Event occurrence fuelled of engine', exact: true })).toBeVisible()
+  await expect(editor.canvas.getByRole('img', { name: 'Event occurrence sensed of controller', exact: true })).toBeVisible()
+  // The event occurrence of the hand, a part of the driver's that is no lifeline: on the driver's lifeline.
+  await expect(editor.canvas.getByRole('img', { name: 'Event occurrence hand.wave of driver', exact: true })).toBeVisible()
+  await editor.backTo('Overview')
+  expect(await text(await editor.exportAs('SysML v2'))).toBe(CRUISE)
+  expect(consoleErrors).toEqual([])
+})

@@ -18,6 +18,7 @@ export {
   REQUIREMENT_CONNECTION_METACLASSES,
   isRequirementMetaclass,
   isSysmlRequirement,
+  isSysmlRequirementKind,
   parseSysmlConstraint,
   printSysmlConstraint,
   printSysmlFrame,
@@ -30,6 +31,6 @@ export { sysmlRequirements } from './requirementGrid'
 export { CASE_CONNECTION_METACLASSES, isSysmlCase, isUseCase, isVerificationCase } from './cases'
 export type { CaseConnectionMetaclass, CaseMetaclass } from './cases'
 export type { OccurrenceMetaclass } from './occurrences'
-export { SYSML_SEQUENCE, parseSysmlMessage, printSysmlMessage, sysmlEventMarks, sysmlLifelineEvents, sysmlSequencesOf } from './sequence'
+export { SYSML_SEQUENCE, parseSysmlMessage, printSysmlMessage, sysmlEventMarks, sysmlLifelineEvents, sysmlLifelineEventsOf, sysmlSequencesOf } from './sequence'
 export type { SysmlEventMark, SysmlMessageEvents, SysmlMessageText } from './sequence'
 export type { SysmlRequirementRow } from './requirementGrid'

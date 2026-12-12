@@ -152,7 +152,7 @@ const sysmlFeature = z.object({
 const sysmlConstraint = z.object({ name: umlText.optional(), type: umlText.optional(), expression: z.string().trim().min(1).max(2000).optional() })
   .describe('A constraint of a requirement: a name and type as written, and its Boolean expression without braces, each optional.')
 const sysmlRow = z.object({ name: umlText, type: umlText.optional(), multiplicity: multiplicity.optional() })
-  .describe('A stakeholder or a concern of a requirement: its name, the type and multiplicity as written.')
+  .describe('A stakeholder or a concern of a requirement, a concern or a viewpoint: its name, the type and multiplicity as written.')
 const sysmlBox = z.object({
   metaclass: z.enum(SYSML_METACLASSES),
   isAbstract: z.boolean().optional(),
@@ -167,9 +167,9 @@ const sysmlBox = z.object({
   subject: z.object({ name: umlText, type: umlText.optional() }).optional().describe('Of a requirement or a case: what it is about, subject v : Vehicle.'),
   require: z.array(sysmlConstraint).max(100).optional().describe('Of a requirement: the constraints it requires, require constraint { v.mass <= 2000 }.'),
   assume: z.array(sysmlConstraint).max(100).optional().describe('Of a requirement: the constraints it assumes.'),
-  stakeholders: z.array(sysmlRow).max(100).optional().describe("Of a requirement: who has a stake in it, stakeholder se : 'Systems Engineer'; listed in its compartment \"stakeholders\"."),
-  concerns: z.array(sysmlRow).max(100).optional().describe('Of a requirement or a case (its objective\'s): concerns of its own, concern noise : Noise; listed in its compartment "concerns".'),
-  frames: z.array(umlText).max(100).optional().describe("Of a requirement or a case (its objective's): the concerns it frames, by name as SysML writes it (frame 'system breakdown'); listed in its compartment \"frames\"."),
+  stakeholders: z.array(sysmlRow).max(100).optional().describe("Of a requirement, a concern or a viewpoint: who has a stake in it, stakeholder se : 'Systems Engineer'; listed in its compartment \"stakeholders\"."),
+  concerns: z.array(sysmlRow).max(100).optional().describe('Of a requirement, a concern, a viewpoint or a case (its objective\'s): concerns of its own, concern noise : Noise; listed in its compartment "concerns".'),
+  frames: z.array(umlText).max(100).optional().describe("Of a requirement, a concern, a viewpoint or a case (its objective's): the concerns it frames, by name as SysML writes it (frame 'system breakdown'); listed in its compartment \"frames\"."),
   expression: z.string().trim().min(1).max(2000).optional().describe('Of a constraint: its Boolean expression as SysML v2 writes it, without braces: mass <= 2000.'),
   parameters: z.array(sysmlFeature).max(100).optional().describe('Of an action (or a state): its parameters, each with its direction, listed in its compartment "parameters" with a pin at each row: in fuel : Fuel.'),
   isParameter: z.boolean().optional().describe('Of an ItemUsage or AttributeUsage added inside an action or a state (on the view inside it): it is a parameter, a pin standing on that box\'s border on every view as a port does, with its direction (in, out, inout) as an arrow; a flow of items (FlowUsage) runs to it.'),
@@ -195,7 +195,8 @@ const sysmlBox = z.object({
   + 'AttributeDefinition, ItemDefinition, RequirementDefinition, ConstraintDefinition) is drawn with square corners, a usage (PartUsage, '
   + 'PortUsage, AttributeUsage, ItemUsage, RequirementUsage, ConstraintUsage) with rounded ones and its type (engine : Engine), each with '
   + 'its keyword («part def»); a Package as a folder. A requirement shows its id (shortName, <R1> before its name) and its text (doc), '
-  + 'its subject, attributes, require and assume constraints, stakeholders, concerns and frames; a constraint its expression. A part owned by another box, or a '
+  + 'its subject, attributes, require and assume constraints, stakeholders, concerns and frames; a constraint its expression. A '
+  + 'ConcernDefinition, ConcernUsage, ViewpointDefinition and ViewpointUsage are requirements too, with the same rows. A part owned by another box, or a '
   + 'requirement nested in another, is added on the view inside that box (open_view inside_box_id); a PortUsage there stands on the '
   + 'box\'s border on every view. Each metaclass keeps only what it has: a definition no type, a package only its short name and doc. Behaviour (SysML 6/10): an '
   + 'ActionDefinition, ActionUsage, PerformActionUsage, SendActionUsage, AcceptActionUsage (rounded, «action») with its parameters as '
@@ -233,13 +234,14 @@ const sysmlRelationship = z.object({
   // SysML 8/10: an allocation def's ends.
   sourceEnd: umlText.optional().describe('Of an AllocationDefinition: the name of its first end, logical.'),
   targetEnd: umlText.optional().describe('Of an AllocationDefinition: the name of its second end, physical.'),
+  multiplicity: multiplicity.optional().describe('Of a Require or an Assume: how many of what it names, e.g. 0..*; written require c2 [0..*] and said on the line.'),
 })
   .describe('What the relationship is in SysML v2, independent of uml. Specialization (:>) points from the specific definition to the '
     + 'general one, FeatureTyping (:) from a usage to its definition, Subsetting (:>) and Redefinition (:>>) from the usage that subsets '
     + 'or redefines to the other, Dependency from the client to the supplier (dashed), FeatureMembership from an owner to a part it owns '
     + 'where the owner is not drawn around it (a filled diamond at the owner). Of requirements: Satisfy from what satisfies to the '
     + 'requirement (satisfy R by x), Verify from what verifies to the requirement, Derivation from a derived requirement to the original '
-    + 'one, Refinement from what refines to what it refines, Require from a requirement to one it requires (require r1); each dashed with '
+    + 'one, Refinement from what refines to what it refines, Require from a requirement to one it requires (require r1), Assume to one it assumes (assume r1), each with a multiplicity; each dashed with '
     + 'an open arrow and its keyword («satisfy»). A trace is a '
     + 'Dependency. Succession (first a then b) points from an action or node to the next, with its guard; Transition from a state to '
     + 'the next, with its trigger, guard and effect: its line says them, trigger [guard] / effect. '

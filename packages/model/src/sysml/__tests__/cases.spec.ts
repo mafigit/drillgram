@@ -23,6 +23,7 @@ import {
   sysmlDiagramOfView,
   sysmlEventMarks,
   sysmlLifelineEvents,
+  sysmlLifelineEventsOf,
   sysmlElementProblem,
   sysmlLineKeyword,
   sysmlRequirements,
@@ -249,6 +250,53 @@ describe('the sequence view (SysML 7/10)', () => {
     expect(marks.filter((mark) => mark.name === 'sent')).toHaveLength(1)
   })
 
+  it('draws on a lifeline the event occurrences of the parts nested in it that are no lifelines of their own (#103)', () => {
+    const objects = [
+      { id: 'v', name: 'vehicle', sysml: { metaclass: 'PartUsage' as const, unmapped: ['event occurrence started;'] } },
+      { id: 'c', name: 'controller', parent: 'v', sysml: { metaclass: 'PartUsage' as const, unmapped: ['event occurrence sensed;'] } },
+      { id: 's', name: 'sensor', parent: 'c', sysml: { metaclass: 'PartUsage' as const, unmapped: ['event occurrence read;'] } },
+      { id: 'e', name: 'engine', parent: 'v', sysml: { metaclass: 'PartUsage' as const, unmapped: ['event occurrence fuelled;'] } },
+    ]
+    expect(sysmlLifelineEventsOf(objects, 'v', new Set(['v', 'e']))).toEqual(['started', 'controller.sensed', 'controller.sensor.read'])
+    expect(sysmlLifelineEventsOf(objects, 'e', new Set(['v', 'e']))).toEqual(['fuelled'])
+    expect(sysmlLifelineEventsOf(objects, 'x', new Set(['x']))).toEqual([])
+  })
+
+  it('comes in with an import with a lifeline of a nested part, and one message of no ends (#103)', () => {
+    const text = `part def Other {
+    part controller;
+}
+occurrence def Cruise {
+    part driver {
+        event setSpeed.sourceEvent;
+    }
+    part vehicle {
+        part controller {
+            event setSpeed.targetEvent;
+        }
+    }
+    message setSpeed of SetSpeed;
+    message ack from vehicle.controller to driver;
+}
+`
+    const { diagram } = readSysmlDiagram(text)
+    const ws = applyEvent(emptyWorkspace(), { type: 'diagramImported', view: L, diagram })
+    expect(() => validateWorkspace(ws)).not.toThrow()
+    const sequence = ws.views.find((view) => view.notation === 'sysmlSequence')!
+    const interaction = ws.interactions![sequence.interaction!]!
+    const name = (id: string) => ws.model.objects.find((object) => object.id === id)!.name
+    expect(interaction.lifelines.map((lifeline) => name(lifeline.object))).toEqual(['driver', 'controller'])
+    // The nested part of the sequence's own, not the box of that name elsewhere.
+    const vehicle = ws.model.objects.find((object) => object.name === 'vehicle')!
+    expect(interaction.lifelines.map((lifeline) => ws.model.objects.find((object) => object.id === lifeline.object)!.parent)).toEqual([ws.model.objects.find((object) => object.name === 'Cruise')!.id, vehicle.id])
+    expect(ws.model.objects.filter((object) => object.name === 'controller')).toHaveLength(2)
+    expect(interaction.fragments.map((message) => 'from' in message && [name(message.from), name(message.to), message.text, message.sysml])).toEqual([
+      ['driver', 'controller', 'setSpeed of SetSpeed', { byEvents: true }],
+      ['controller', 'driver', 'ack', undefined],
+    ])
+    expect(writeSysmlDiagram(sysmlDiagramOfView(ws, L))).toBe(text)
+  })
+
   it('is a notation of its own, "SysML sequence view"', () => {
     expect(VIEW_NOTATIONS).toContain('sysmlSequence')
     expect(NOTATION_LABEL.sysmlSequence).toBe('SysML sequence view')
@@ -313,5 +361,8 @@ part def StartUp {
     expect(printSysmlMessage({ name: 'turn on' })).toBe("'turn on'")
     expect(printSysmlMessage({ payload: 'Ping' })).toBe('of Ping')
     expect(printSysmlMessage({ name: 'placeOrder()' })).toBe("'placeOrder()'")
+    // A payload with how many of it (#103).
+    expect(parseSysmlMessage('publish of Publish[1]')).toEqual({ name: 'publish', payload: 'Publish[1]' })
+    expect(parseSysmlMessage('of Ping [0..*]')).toEqual({ payload: 'Ping [0..*]' })
   })
 })

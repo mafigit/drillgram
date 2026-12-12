@@ -41,6 +41,12 @@ export interface SysmlMessageEvents {
   fromEvent?: string
   toEvent?: string
   follows?: string[]
+  /**
+   * Written with no ends (#103: `message setSpeed of SetSpeed;`): the event occurrences of its
+   * lifelines say where it starts and ends (`event setSpeed.sourceEvent;`, `.targetEvent;`), kept in
+   * their boxes' text. Written so again while they still say it. `true` only when set.
+   */
+  byEvents?: true
 }
 
 /**
@@ -116,6 +122,22 @@ export function sysmlLifelineEvents(kept: readonly string[] | undefined): string
   })
 }
 
+/**
+ * The event occurrences drawn on a lifeline of a SysML sequence view (#103): those its box declares
+ * (`sysmlLifelineEvents`), then those of the boxes nested in it that are no lifeline of the view,
+ * each named after the way down to it (`controller.sensed`), the boxes in their order.
+ */
+export function sysmlLifelineEventsOf(objects: readonly { id: string; name: string; parent?: string; sysml?: { unmapped?: readonly string[] } }[], lifeline: string, lifelines: ReadonlySet<string>): string[] {
+  const own = objects.find((object) => object.id === lifeline)
+  if (own === undefined) return []
+  const nested = (parent: string, prefix: string): string[] =>
+    objects.filter((object) => object.parent === parent && !lifelines.has(object.id)).flatMap((object) => {
+      const way = `${prefix}${sysmlName(object.name)}.`
+      return [...sysmlLifelineEvents(object.sysml?.unmapped).map((name) => `${way}${name}`), ...nested(object.id, way)]
+    })
+  return [...sysmlLifelineEvents(own.sysml?.unmapped), ...nested(lifeline, '')]
+}
+
 /** The notation of the sequence view. */
 export const SYSML_SEQUENCE = 'sysmlSequence' as const
 
@@ -128,7 +150,8 @@ export interface SysmlMessageText {
 
 const NAME = String.raw`(?:'(?:[^'\\]|\\.)*'|[A-Za-z_][A-Za-z0-9_]*)`
 const QUALIFIED = String.raw`(?:\$::)?${NAME}(?:::${NAME})*`
-const MESSAGE = new RegExp(String.raw`^(?:(${NAME})\s*)?(?:\bof\s+(${QUALIFIED}))?$`)
+// A payload with how many of it (#103): `of Publish[1]`.
+const MESSAGE = new RegExp(String.raw`^(?:(${NAME})\s*)?(?:\bof\s+(${QUALIFIED}(?:\s*\[[^\[\]]*\])?))?$`)
 
 const unquoted = (name: string) => (name.startsWith("'") ? name.slice(1, -1).replace(/\\(.)/g, '$1') : name)
 
@@ -161,9 +184,18 @@ export function sysmlSequencesOf(ws: Workspace, boxes: ReadonlySet<string>): Rec
     const objects = interaction.lifelines.map((lifeline) => ws.model.objects.find((object) => object.id === lifeline.object)!)
     const messages = interactionMessages(interaction).map(({ gate: _gate, connection: _connection, ...message }) => message)
     const drawn: Interaction = { lifelines: interaction.lifelines.map((lifeline) => ({ object: lifeline.object })), fragments: messages }
-    found[id] = { name: view.name ?? 'Sequence', notation: SYSML_SEQUENCE, boxes: objects.map((object) => ({ id: object.id, kind: object.kind, name: object.name })), interaction: drawn }
+    // The box the view is of, where it holds every lifeline (#103: a lifeline may be a part nested deeper).
+    const owner = view.scope !== undefined && boxes.has(view.scope) && objects.every((object) => holds(ws, view.scope!, object.id)) ? view.scope : undefined
+    found[id] = { name: view.name ?? 'Sequence', notation: SYSML_SEQUENCE, ...(owner !== undefined && { owner }), boxes: objects.map((object) => ({ id: object.id, kind: object.kind, name: object.name })), interaction: drawn }
   }
   return found
+}
+
+/** Whether a box stands inside another, at any depth. */
+function holds(ws: Workspace, outer: string, inner: string): boolean {
+  const byId = new Map(ws.model.objects.map((object) => [object.id, object]))
+  for (let at = byId.get(inner)?.parent; at !== undefined; at = byId.get(at)?.parent) if (at === outer) return true
+  return false
 }
 
 /**
@@ -225,18 +257,27 @@ function around(tree: SysmlTree, ids: string[]): SysmlTreeNode | undefined {
   return owner
 }
 
+/** Whether a node stands around another, at any depth. */
+function isAround(outer: SysmlTreeNode, inner: SysmlTreeNode): boolean {
+  for (let at = inner.parent; at !== undefined; at = at.parent) if (at === outer) return true
+  return false
+}
+
 /** The sequences of a diagram (`Diagram.referred`, those drawn as SysML's sequence view) whose lifelines all are boxes of the text. */
 export function sysmlSequences(diagram: Diagram, tree: SysmlTree): SysmlSequenceWritten[] {
   return Object.values(diagram.referred ?? {}).flatMap((one) => {
     if (one.notation !== SYSML_SEQUENCE) return []
     const lifelines = one.interaction.lifelines.map((lifeline) => lifeline.object)
     if (lifelines.length === 0 || !lifelines.every((id) => tree.nodes.has(id))) return []
+    // The box it is of, where that holds every lifeline (#103: a lifeline nested deeper than the others), else the innermost around them.
+    const named = one.owner === undefined ? undefined : tree.nodes.get(one.owner)
+    const owner = named !== undefined && lifelines.every((id) => isAround(named, tree.nodes.get(id)!)) ? named : around(tree, lifelines)
     const messages = one.interaction.fragments.flatMap((fragment) =>
       'from' in fragment && tree.nodes.has(fragment.from) && tree.nodes.has(fragment.to)
         ? [message(fragment)]
         : [],
     )
-    return messages.length === 0 ? [] : [{ owner: around(tree, lifelines), messages }]
+    return messages.length === 0 ? [] : [{ owner, messages }]
   })
 }
 

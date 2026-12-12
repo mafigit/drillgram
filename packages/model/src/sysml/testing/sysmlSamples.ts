@@ -263,6 +263,59 @@ package Mission {
 `,
   },
   {
+    // SysML 5/10: requirements with ids, text, a subject and constraints, nested; satisfy, verify,
+    // derivation and refinement, which the import reads as lines.
+    name: 'round-trip-requirements',
+    text: `package MassRequirements {
+    private import ScalarValues::*;
+    private import RequirementDerivation::*;
+    private import ModelingMetadata::*;
+    part def Vehicle {
+        attribute mass : Real;
+    }
+    part def Engine;
+    part vehicle : Vehicle {
+        part engine : Engine;
+    }
+    constraint def Positive {
+        doc /* A number above nought. */
+        in x : Real;
+        x > 0
+    }
+    requirement def <'R0'> MassLimit {
+        doc /* The mass shall be at most the limit. */
+        subject v : Vehicle;
+        attribute limit : Real;
+        require constraint { v.mass <= limit }
+        assume constraint { limit > 0 }
+    }
+    requirement <'R1'> massLimit : MassLimit {
+        doc /* The vehicle shall weigh at most 2000 kg. */
+        requirement <'R1.1'> fuelLimit {
+            doc /* The fuel shall weigh at most 60 kg. */
+        }
+    }
+    requirement <'R2'> power {
+        doc /* The engine shall deliver 100 kW. */
+    }
+    satisfy massLimit by vehicle;
+    satisfy power by vehicle.engine;
+    #derivation connection {
+        end #original ::> massLimit;
+        end #derive ::> power;
+    }
+    #refinement dependency from power to massLimit;
+    part massTest {
+        verification {
+            objective {
+                verify massLimit;
+            }
+        }
+    }
+}
+`,
+  },
+  {
     name: 'round-trip-tabs-crlf',
     text: 'package Tabs {\r\n\tpart def Box {\r\n\t\tpart inner : Inner[2];\r\n\t}\r\n\tpart def Inner;\r\n}\r\n',
   },
@@ -348,12 +401,60 @@ const DRAWN: Diagram = {
   },
 }
 
-/** What the export writes (SysML 3/10, #95) for the pilot to read: the drawn diagram fresh, and each round trip imported and edited. */
+/**
+ * Requirements drawn in the app (SysML 5/10), as the export writes them fresh: a requirement with its
+ * id, text, subject and constraints, one nested in it, a constraint def, and a satisfy, a verify, a
+ * derivation and a refinement, with the library's names qualified.
+ */
+const DRAWN_REQUIREMENTS: Diagram = {
+  level: 'context',
+  title: 'Overview',
+  notation: 'sysmlGeneral',
+  elements: [
+    { id: 'specs', kind: 'box', name: 'Specs', shape: 'folder', sysml: { metaclass: 'Package' } },
+    { id: 'Vehicle', kind: 'box', name: 'Vehicle', inside: 'specs', sysml: { metaclass: 'PartDefinition', attributes: [{ name: 'mass', type: 'ScalarValues::Real' }] } },
+    { id: 'vehicle', kind: 'box', name: 'vehicle', inside: 'specs', sysml: { metaclass: 'PartUsage', type: 'Vehicle' } },
+    { id: 'massLimit', kind: 'box', name: 'massLimit', inside: 'specs', sysml: { metaclass: 'RequirementUsage', shortName: 'R1', doc: 'The vehicle shall weigh at most 2000 kg.', subject: { name: 'v', type: 'Vehicle' }, require: [{ expression: 'v.mass <= 2000' }] } },
+    { id: 'fuelLimit', kind: 'box', name: 'fuelLimit', inside: 'massLimit', sysml: { metaclass: 'RequirementUsage', shortName: 'R1.1', doc: 'The fuel shall weigh at most 60 kg.' } },
+    { id: 'Positive', kind: 'box', name: 'Positive', inside: 'specs', sysml: { metaclass: 'ConstraintDefinition', expression: 'true' } },
+    { id: 'massTest', kind: 'box', name: 'massTest', sysml: { metaclass: 'PartUsage' } },
+  ],
+  relationships: [
+    { from: 'vehicle', to: 'massLimit', sysml: { metaclass: 'Satisfy' } },
+    { from: 'massTest', to: 'massLimit', sysml: { metaclass: 'Verify' } },
+    { from: 'fuelLimit', to: 'massLimit', sysml: { metaclass: 'Derivation' } },
+    { from: 'fuelLimit', to: 'massLimit', sysml: { metaclass: 'Refinement' } },
+  ],
+}
+
+/** What the export writes (SysML 3/10, #95) for the pilot to read: the drawn diagrams fresh, and each round trip imported and edited. */
 export function exportedSysmlSamples(): SysmlSample[] {
+  const requirements = SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-requirements')!.text
   return [
     { name: 'exported-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN)) },
+    { name: 'exported-requirements-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_REQUIREMENTS)) },
+    { name: 'round-trip-requirements-edited', text: editedRequirements(requirements) },
     ...SYSML_ROUND_TRIPS.map((one) => ({ name: `${one.name}-exported`, text: exportedSysml(one.text) })),
   ]
+}
+
+/**
+ * Requirements imported and written by the export after edits (SysML 5/10): a subject, a constraint
+ * and an expression changed, and a satisfy, a verify, a derivation and a refinement drawn anew.
+ */
+export function editedRequirements(text: string): string {
+  const diagram = sysmlFormat.parse(text)
+  const named = (name: string) => diagram.elements.find((one) => one.name === name)!
+  const [limit, positive, power, fuel, engine, test] = ['MassLimit', 'Positive', 'power', 'fuelLimit', 'engine', 'massTest'].map(named)
+  limit!.sysml = { ...limit!.sysml!, subject: { name: 'car', type: 'Vehicle' }, require: [{ expression: 'car.mass <= limit' }] }
+  positive!.sysml = { ...positive!.sysml!, expression: 'x >= 1' }
+  diagram.relationships.push(
+    { from: engine!.id, to: fuel!.id, sysml: { metaclass: 'Satisfy' } },
+    { from: test!.id, to: power!.id, sysml: { metaclass: 'Verify' } },
+    { from: fuel!.id, to: power!.id, sysml: { metaclass: 'Derivation' } },
+    { from: fuel!.id, to: power!.id, sysml: { metaclass: 'Refinement' } },
+  )
+  return sysmlFormat.serialize(diagram)
 }
 
 /**

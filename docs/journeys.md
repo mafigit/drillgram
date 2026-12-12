@@ -4850,7 +4850,7 @@ Test: `apps/web/e2e/j139-sysml-general-view.spec.ts`
 Expected: SysML v2, based on OMG SysML 2.0, is a typed layer of its own beside UML
 (docs/agents/sysml.md): a box with `sysml` data, a line with `sysml` data, whatever its kind. The
 notation opens "Add shape" on the library "SysML" (part def, part, port def, port, attribute def,
-item def, item, package); a box opened from it starts in the same notation. A definition is drawn
+item def, item, package, then the requirement def, requirement, constraint def and constraint of J143); a box opened from it starts in the same notation. A definition is drawn
 with square corners, a usage with rounded ones, each with its keyword in guillemets over its name
 («part def», «part»); a usage's title says its type (`engine : Engine`). Attributes and ports are
 rows of the form, as SysML writes them, listed on the card in the compartments "attributes" and
@@ -4920,6 +4920,33 @@ and at its end one package `DiagramLayouts` that says where each view draws its 
 same boxes come with the same line and the same places, `engine : Engine` inside "Vehicle". Exported
 again unedited, the file is the same, byte for byte. After the rename only the attribute's line
 differs: `attribute weight : Real;` for `attribute mass : Real;`.
+
+## J143 SysML requirements
+
+Test: `apps/web/e2e/j143-sysml-requirements.spec.ts`
+
+1. Open the app. Import a `.sysml` file (File, Import, SysML v2) with the part defs "Vehicle" and
+   "Engine", the parts "vehicle" and "engine", the requirement "massLimit" (id `R1`, a doc, the
+   subject `v : Vehicle`, the attribute `mass : Real`, a require constraint) with the requirement
+   "fuelLimit" (id `R1.1`) nested in it, the requirement "power" (id `R2`), `satisfy massLimit by
+   vehicle;` and `satisfy vehicle by engine;`.
+2. Open the hints, close them. Open "massLimit" and go back to the Overview.
+3. Under "Model views", open "Requirements"; close it.
+4. Export as SysML v2. Connect "engine" to "power" and pick "Satisfy" under "SysML relationship".
+   Open "Requirements" again; close it. Export as SysML v2 again.
+
+Expected: requirements and constraints of SysML v2, based on OMG SysML 2.0 (docs/agents/sysml.md,
+"Requirements"), are boxes: "massLimit" is drawn with rounded corners under «requirement», its
+title `<R1> massLimit`, with the compartments "doc" (its text), "subject" (`v : Vehicle`) and
+"require constraints" (`{ v.mass <= 2000 }`). Each satisfy is a dashed line with an
+open arrow at the requirement and «satisfy» on it; the one that ends at the part "vehicle" is kept,
+and the one hint says "Satisfy 'engine' to 'vehicle' ends at Part 'vehicle', which is no
+requirement: SysML's satisfy ends at a requirement". "fuelLimit" is a box inside "massLimit". The
+grid "Requirements" lists every requirement of the workspace, an owner before what is nested in
+it, with its id, name, text (its doc) and what satisfies and verifies it: "massLimit" satisfied by
+"vehicle". Exported unedited, the file is the one imported, byte for byte. Once the satisfy is
+drawn, the grid says "engine" satisfies "power", and the export differs from the first by one
+line, `satisfy power by engine;`.
 
 ## J147 SysML hints
 

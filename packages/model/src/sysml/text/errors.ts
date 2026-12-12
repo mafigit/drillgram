@@ -9,20 +9,23 @@ export class SysmlSyntaxError extends Error {
   readonly column: number
   /** From 0, into the text. */
   readonly offset: number
+  /** The file of a folder the text is (J150), by its path: the line and the column are that file's. */
+  readonly file?: string
 
-  constructor(message: string, text: string, offset: number) {
+  constructor(message: string, text: string, offset: number, file?: string) {
     const { line, column } = lineColumn(text, offset)
     super(message)
     this.name = 'SysmlSyntaxError'
     this.line = line
     this.column = column
     this.offset = offset
+    if (file !== undefined) this.file = file
   }
 }
 
-/** The error as one line for a person: "Line 3, column 10: …". */
+/** The error as one line for a person: "Line 3, column 10: …"; in a file of a folder "parts/Engine.sysml, line 3, column 10: …". */
 export function sysmlProblemText(error: SysmlSyntaxError): string {
-  return `Line ${error.line}, column ${error.column}: ${error.message}`
+  return error.file === undefined ? `Line ${error.line}, column ${error.column}: ${error.message}` : `${error.file}, line ${error.line}, column ${error.column}: ${error.message}`
 }
 
 /** The line and the column, both from 1, of an offset into a text. */

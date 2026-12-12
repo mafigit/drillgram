@@ -4888,7 +4888,7 @@
   },
   {
     "name": "import_sysml",
-    "description": "Import SysML v2 text (a .sysml file, based on OMG SysML 2.0) into the visible diagram as one undoable edit. Each package becomes a box (a folder) with what is in it inside, each part, port, attribute and item definition or usage a box with sysml data, nested in its owner (a port on its owner's border; an attribute a row of its owner's compartment where a row says it); specializations, subsettings, redefinitions and dependencies between them are relationships, a usage's type its sysml type; a connection, interface or flow definition is a box, and connections, interfaces, bindings and flows between parts and ports are relationships with their feature chains as written. What the views do not draw (actions, states, imports, comments) is no box: it is kept as its text on its owner's sysml.unmapped, and each box says where in the text it was read from (sysml.origin). A view of no notation becomes a SysML general view; the layout annotation (package DiagramLayouts) places the boxes, the rest is arranged. Text that does not read is refused with its line and column, and nothing is imported. Answers with the boxes made (id, name, metaclass, parent) and kept: how many members were kept as text.",
+    "description": "Import SysML v2 text (a .sysml file, based on OMG SysML 2.0) into the visible diagram as one undoable edit. Each package becomes a box (a folder) with what is in it inside, each part, port, attribute and item definition or usage a box with sysml data, nested in its owner (a port on its owner's border; an attribute a row of its owner's compartment where a row says it); specializations, subsettings, redefinitions and dependencies between them are relationships, a usage's type its sysml type; a connection, interface or flow definition is a box, and connections, interfaces, bindings and flows between parts and ports are relationships with their feature chains as written. What the views do not draw (actions, states, imports, comments) is no box: it is kept as its text on its owner's sysml.unmapped, and each box says where in the text it was read from (sysml.origin). A view of no notation becomes a SysML general view; the layout annotation (package DiagramLayouts) places the boxes, the rest is arranged. Text that does not read is refused with its line and column, and nothing is imported. Answers with the boxes made (id, name, metaclass, parent) and kept: how many members were kept as text. A model of several files (a folder): give files, each its path in the folder and its text, in place of text; they are read as one model, one after the other in the order of their paths, so a name of one file is found in another, and a file that does not read is named with its line and column.",
     "inputSchema": {
       "type": "object",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -4897,11 +4897,31 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 2000000
+        },
+        "files": {
+          "minItems": 1,
+          "maxItems": 2000,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "text": {
+                "type": "string",
+                "maxLength": 2000000
+              }
+            },
+            "required": [
+              "name",
+              "text"
+            ]
+          }
         }
-      },
-      "required": [
-        "text"
-      ]
+      }
     },
     "annotations": {
       "readOnlyHint": false,

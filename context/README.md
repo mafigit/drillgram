@@ -395,6 +395,12 @@ Project started 2026-11-03.
   (SysML 3/10). The layout annotation places the boxes; the rest of each view is arranged. A file
   that does not read is an error card with its line and column, and nothing comes in. An agent
   imports with `import_sysml`.
+- A folder of SysML v2 files imported (J150, 2026-12-12, [sysml](../docs/agents/sysml.md)): in the
+  same dialog, "Open a folder" (or "Open files", several picked together) lists the folder's
+  `.sysml` files, its folders' too, and reads them as one model, so a name of one file is found in
+  another; a file that does not read is named on the card with its own line and column. The
+  workspace keeps them as one text with where each file starts; the export writes that text, the
+  files one after the other. `import_sysml` takes `files`.
 - SysML v2 official examples check (2026-12-12; SysML 10/10, [sysml](../docs/agents/sysml.md)):
   `deploy/sysml-check/check <image>`, outside `bin/ci-check`, reads every file of the SysML v2
   Release 2026-10 with our parser (byte for byte back, imported) and has the pilot implementation of

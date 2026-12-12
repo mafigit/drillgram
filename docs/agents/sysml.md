@@ -153,6 +153,31 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   nested ones on the views inside their owners (`importDiagram`'s `insidePlaces`).
 - **MCP**: `import_sysml` (text in; the boxes made, each with its id, name, metaclass and parent,
   and `kept`, how many members were kept as text), a J7 step.
+- **A folder of files** (J150): a model is often kept as a folder, a top-level package a file, each
+  naming the others' (`private import Ports::*;`). The dialog's "Open a folder" (`webkitdirectory`)
+  takes the `.sysml` files of a folder and of the folders in it (`isSysmlFileName`: none hidden,
+  nor in a hidden folder; a README is not read); "Open files" takes several picked together (a
+  tablet picks no folder), one picked alone goes into the text as before. The dialog lists them
+  by their paths (`chosenSysmlFiles` in `lib/sysmlImport.ts`) in the order they are read in, by
+  their paths, character by character (`sysmlFileOrder`). `readSysmlFiles` (`sysml/text/files.ts`)
+  reads them as one text, one after the other with a line break between two where the first ends
+  without one (`joinSysmlFiles`): SysML's packages at the top of a file are global, so the parser's
+  own resolution finds a name of one file in another, as a tool that reads the folder does, and
+  everything after the read (one source, origins, the export byte for byte) is the one text's.
+  The source keeps where each file starts (`SysmlSource.files`, `{ name, start }`, checked for its
+  form). Where it does not read, the error is the first file's, in the order read, that does not
+  read alone, with its own line and column (`SysmlSyntaxError.file`, "parts/Engine.sysml, line 2,
+  column 19: …"): read together, a brace left open takes in the files after it and the text ends
+  in the last one, which is not to blame. MCP: `import_sysml` takes `files` (each `{ name, text }`)
+  in place of `text`.
+- **Measured** on 2026-12-12 over a public example model of six files, a top-level package each
+  that imports the others (a surveillance drone, `elan8/sysml-examples`, MIT, outside the
+  repository): read as one model in 29 ms, 178 boxes and 115 lines (110 with each file read alone:
+  5 lines run to a box of another file), 40 views; imported through `diagramImported` into a valid
+  workspace, one source of six files, and exported unedited byte for byte. A brace doubled in one
+  file is blamed on that file and its line.
+- **Not yet (folders):** the export writes the one text, the files one after the other; it does
+  not write the folder back as its files (`SysmlSource.files` keeps where each starts, for that).
 - **Measured** on 2026-12-12 over the Release repository's 310 `.sysml` files of tag `2026-10`
   (outside the repository): all 310 read, imported into a workspace and valid; 7,613 boxes (531
   packages, 3,728 attribute usages, 966 part usages, 1,173 attribute defs …), 732 lines (386

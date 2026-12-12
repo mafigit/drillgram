@@ -1,5 +1,6 @@
 // SysML v2 as a typed layer on the box model, based on OMG SysML 2.0: see model.ts and docs/agents/sysml.md.
 export * from './model'
+export { isSysmlFileName, sysmlFileOrder } from './files'
 export * from './interconnection'
 export * from './nesting'
 export * from './features'

@@ -332,7 +332,8 @@ import { arrangeInBackground, useLayoutEngine } from '../composables/useLayoutEn
 import { arrangeNested } from '../lib/arrangeNested'
 import type { Reach } from '../lib/arrangeNested'
 import { readXmiInBackground } from '../lib/xmiImport'
-import { editSysmlViewInBackground, readSysmlInBackground } from '../lib/sysmlImport'
+import { editSysmlViewInBackground, readSysmlFilesInBackground, readSysmlInBackground } from '../lib/sysmlImport'
+import type { SysmlFile } from '@drillgram/model/sysml-text'
 import { sysmlPlaces } from '../lib/sysmlPlaces'
 import { sysmlViewPlaces } from '../lib/sysmlViewPlaces'
 import type { SysmlArrange } from '../lib/sysmlPlaces'
@@ -3820,10 +3821,13 @@ async function bringXmi(text: string, signal?: AbortSignal): Promise<string> {
  * on the view inside it; each view's boxes where the text's layout annotation places them, the rest
  * arranged by the layout engine beside them (`sysmlPlaces`). One change. Throws with the line and
  * the column where the text does not read, and nothing comes in. Answers with the boxes it made.
+ * The files of a folder (J150) come in the same way, as one model; where one does not read, the
+ * error names it.
  */
-async function bringSysml(text: string, signal?: AbortSignal): Promise<{ boxes: ModelObject[]; kept: number }> {
+async function bringSysml(text: string | readonly SysmlFile[], signal?: AbortSignal): Promise<{ boxes: ModelObject[]; kept: number }> {
   // The workspace's other texts: a filter of a view finds a name in them through the text's imports (#103).
-  const read = await readSysmlInBackground(text, (workspace.value.sysmlSources ?? []).map((source) => source.text))
+  const context = (workspace.value.sysmlSources ?? []).map((source) => source.text)
+  const read = await (typeof text === 'string' ? readSysmlInBackground(text, context) : readSysmlFilesInBackground(text, context))
   signal?.throwIfAborted()
   const { diagram } = read
   // The room each card's text needs, measured in the page: a few cards at a time, so that a large

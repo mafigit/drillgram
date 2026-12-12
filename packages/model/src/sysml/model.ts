@@ -169,6 +169,18 @@ export interface SysmlSource {
    * to the export with the text (`sysmlDiagramOfView`), never kept on the workspace.
    */
   context?: string[]
+  /**
+   * A folder's files read as one model (J150, `readSysmlFiles`): each by its path, and where it
+   * starts in `text`, which is the files one after the other. Absent for a text read alone.
+   */
+  files?: SysmlSourceFile[]
+}
+
+/** One of the files a SysML v2 text was read from (J150): its path in the folder and where it starts in the text. */
+export interface SysmlSourceFile {
+  name: string
+  /** From 0, into `SysmlSource.text`; the next file's start, or the text's end, is where it ends. */
+  start: number
 }
 
 /** A part of a box's `sysml` data besides its metaclass. */
@@ -402,8 +414,19 @@ export function sysmlSourceProblem(source: unknown): string | undefined {
   if (source.view !== undefined && !said(source.view)) return `the SysML text ${source.id} names no view`
   if (source.layout !== undefined && typeof source.layout !== 'string') return `the SysML text ${source.id} has a layout that is no text`
   if (source.context !== undefined && (!Array.isArray(source.context) || !source.context.every((text) => typeof text === 'string'))) return `the SysML text ${source.id} has a context that is no list of texts`
+  const files = sourceFilesProblem(source.files, source.text.length)
+  if (files !== undefined) return `the SysML text ${source.id} has files that ${files}`
   const kept = keptTextProblem(source.unmapped)
   return kept === undefined ? undefined : `the SysML text ${source.id}: ${kept}`
+}
+
+/** The files a text was read from (J150): a list of names and starts, the first at 0, one after the other, none past the text's end. */
+function sourceFilesProblem(files: unknown, length: number): string | undefined {
+  if (files === undefined) return undefined
+  if (!Array.isArray(files) || !files.every((file) => isObject(file) && said(file.name) && Number.isInteger(file.start))) return 'are no list of names and starts'
+  const starts = files.map((file) => file.start as number)
+  if (starts[0] !== 0 || starts.some((start, at) => start > length || (at > 0 && start < starts[at - 1]!))) return 'do not start at its start, one after the other, within it'
+  return undefined
 }
 
 /** A line of allocation's SysML data without the parts of allocations: its own check (allocation.ts) says those. */

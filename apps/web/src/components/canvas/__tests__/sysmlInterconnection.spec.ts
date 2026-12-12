@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { INTERCONNECTION_LINES } from '@drillgram/model'
+import { INTERCONNECTION_LINES, junctionTitle } from '@drillgram/model'
 import { sysmlDashed, sysmlEndMark, sysmlEnds } from '../sysmlEnds'
-import { SYSML_RELATIONSHIP_KINDS, SYSML_RELATIONSHIP_LABEL } from '../sysmlForm'
+import { SYSML_LABEL, SYSML_RELATIONSHIP_KINDS, SYSML_RELATIONSHIP_LABEL, drawnAsSysml } from '../sysmlForm'
 import { portArrowPath, portArrows } from '../sysmlInterconnection'
 import { keyList, sysmlKeyParts } from '../../../export/key'
 
@@ -35,6 +35,23 @@ describe('the lines of the interconnection view', () => {
     ])
     expect(sysmlKeyParts('SuccessionFlowUsage').some((part) => part.dashed)).toBe(true)
     expect(sysmlKeyParts('direction')).toHaveLength(2)
+  })
+})
+
+describe('an n-ary connection (SysML 4/10\'s gaps)', () => {
+  it('is a diamond with its name and type, a line to each end; the form and the key name both', () => {
+    expect(drawnAsSysml({ kind: 'box', sysml: { metaclass: 'ConnectionUsage' } })).toBe(false)
+    expect(SYSML_LABEL.ConnectionUsage).toBe('Connection (n-ary)')
+    expect(SYSML_RELATIONSHIP_LABEL.EndFeatureMembership).toBe('Connection end')
+    expect(junctionTitle('hub', { metaclass: 'ConnectionUsage', type: 'Hub' })).toBe('hub : Hub')
+    expect(junctionTitle('connection', { metaclass: 'ConnectionUsage' })).toBe('')
+    expect(junctionTitle('interface', { metaclass: 'InterfaceUsage', type: 'Bus' })).toBe('«interface» : Bus')
+    expect([sysmlEndMark({ metaclass: 'EndFeatureMembership' }, 'source'), sysmlEndMark({ metaclass: 'EndFeatureMembership' }, 'target')]).toEqual(['none', 'none'])
+    const key = keyList({ kinds: [], shapes: [], relationships: false, sysml: { definitions: false, usages: false, abstract: false, packages: false, ports: false, junctions: true, relationships: ['EndFeatureMembership'] } } as never)
+    expect(key.filter((entry) => entry.id.startsWith('sysml:')).map((entry) => [entry.id, entry.words])).toEqual([
+      ['sysml:junction', 'N-ary connection: a diamond, a line to each of its ends'],
+      ['sysml:end-feature-membership', 'Connection end: from the diamond of an n-ary connection to one of its ends'],
+    ])
   })
 })
 

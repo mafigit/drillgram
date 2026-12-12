@@ -915,6 +915,13 @@ describe('SysML behaviour (SysML 6/10, J145)', () => {
     expect([...doc().querySelector('[data-sysml-card="Starting"]')!.querySelectorAll('[data-feature]')].map((t) => t.textContent)).toEqual(['entry action ignite'])
   })
 
+  it('draws the junction of an n-ary connection (SysML 4/10) as a diamond, its name and type below it', () => {
+    const junction = parse(diagramSvg({ ...scene, cards: [box('hub', 0, { metaclass: 'ConnectionUsage', type: 'Hub' }, { width: 32, height: 32 })], connectors: [] }, { measure }))
+    expect(junction.querySelector('[data-sysml-node="ConnectionUsage"] [data-activity-node="DecisionNode"]')).not.toBeNull()
+    expect(junction.querySelector('[data-sysml-node="ConnectionUsage"] text')?.textContent).toBe('hub : Hub')
+    expect(junction.querySelector('[data-sysml-card="hub"]')).toBeNull()
+  })
+
   it('draws a control node as its sign alone, and a transition with an arrow', () => {
     expect(doc().querySelector('[data-sysml-node="ForkNode"] [data-activity-node="ForkNode"]')).not.toBeNull()
     expect(doc().querySelector('[data-sysml-node="StartNode"] [data-activity-node="InitialNode"]')).not.toBeNull()

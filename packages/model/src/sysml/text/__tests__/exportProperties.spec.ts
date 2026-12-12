@@ -53,7 +53,10 @@ const PORT_NAMES = ['fuelIn', 'charge']
 // A start and a done, a send and an accept stand in a flow and say what it does: written with it,
 // they are drawn models of their own (behaviourDiagram.spec.ts, SysML 6/10).
 const IN_A_FLOW: readonly SysmlMetaclass[] = ['StartNode', 'DoneNode', 'SendActionUsage', 'AcceptActionUsage']
-const METACLASS = fc.constantFrom<SysmlMetaclass>(...SYSML_METACLASSES.filter((metaclass) => !IN_A_FLOW.includes(metaclass)))
+// The junction of an n-ary connection (SysML 4/10) is its lines to its ends: written with them, it
+// is a drawn model of its own (interconnection.spec.ts); alone it is a connection of no ends.
+const JUNCTIONS: readonly SysmlMetaclass[] = ['ConnectionUsage', 'InterfaceUsage']
+const METACLASS = fc.constantFrom<SysmlMetaclass>(...SYSML_METACLASSES.filter((metaclass) => !IN_A_FLOW.includes(metaclass) && !JUNCTIONS.includes(metaclass)))
 const sysmlOf = (metaclass: SysmlMetaclass) =>
   fc
     .record(

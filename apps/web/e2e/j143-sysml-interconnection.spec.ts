@@ -148,3 +148,61 @@ test('J143 A vehicle imported onto an interconnection view: its ports connected 
   expect(edited).toContain('        flow of fuel : Fuel from tank.fuelOut to powertrain.engine.inlet.fuel;\n')
   expect(consoleErrors).toEqual([])
 })
+
+/**
+ * A rig of our own (SysML 4/10's gaps): a tank, an engine and a cooler joined by one connection of
+ * three ends, drawn as a diamond with a line to each end.
+ */
+const RIG = `package Plant {
+    part def Rig {
+        part tank {
+            out port fuelOut;
+        }
+        part engine {
+            in port fuelIn;
+        }
+        part cooler {
+            port coolant;
+        }
+        connection circuit : Circuit connect (tank.fuelOut, engine.fuelIn, cooler.coolant);
+    }
+}
+`
+
+test('J143 A connection of three ends is a diamond with a line to each end; exported, as it came in; an end taken off, written anew', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.setNotation('SysML interconnection view')
+  await editor.importSysml(RIG, 'rig.sysml')
+  await editor.drillDown('Plant')
+  await editor.drillDown('Rig')
+
+  // The n-ary connection: its junction a diamond, its name and type beside it, a line to each end.
+  const circuit = editor.element('circuit')
+  await expect(circuit.getByTestId('sysml-node')).toHaveAttribute('data-node', 'ConnectionUsage')
+  await expect(circuit.getByTestId('junction-name')).toHaveText('circuit : Circuit')
+  await expect(editor.sysmlRelationship('EndFeatureMembership')).toHaveCount(3)
+  for (const end of ['fuelOut', 'fuelIn', 'coolant']) {
+    const line = editor.line(`circuit to ${end}`)
+    await expect(line).toHaveAttribute('data-sysml', 'EndFeatureMembership')
+    expect(await runsBetween(editor, line, circuit, editor.element(end))).toBe(true)
+  }
+  await expect(editor.keyEntry('N-ary connection: a diamond, a line to each of its ends')).toBeVisible()
+  // Nothing inside it to open.
+  await expect(circuit.getByRole('button', { name: 'Open circuit' })).toHaveCount(0)
+
+  // Exported unedited: as it came in, byte for byte.
+  await editor.backTo('Overview')
+  expect(await readFile(await (await editor.exportAs('SysML v2')).path(), 'utf8')).toBe(RIG)
+
+  // The cooler's end taken off: the connection written anew in its place, with the two ends left.
+  await editor.drillDown('Plant')
+  await editor.drillDown('Rig')
+  await editor.line('circuit to coolant').focus()
+  await page.keyboard.press('Enter')
+  await page.getByRole('button', { name: 'Delete relationship' }).click()
+  await expect(editor.sysmlRelationship('EndFeatureMembership')).toHaveCount(2)
+  await editor.backTo('Overview')
+  const edited = await readFile(await (await editor.exportAs('SysML v2')).path(), 'utf8')
+  expect(edited).toContain('        connection circuit : Circuit connect (tank.fuelOut, engine.fuelIn);\n')
+  expect(consoleErrors).toEqual([])
+})

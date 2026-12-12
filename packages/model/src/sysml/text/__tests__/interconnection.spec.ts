@@ -22,6 +22,25 @@ const linesOf = (diagram: Diagram) =>
 
 const element = (diagram: Diagram, path: string) => diagram.elements.find((one) => pathOf(diagram, one.id) === path)!
 
+/** Connections of three ends: a named, typed one between ports, an interface of no name whose last chain goes on into c's type. */
+const NARY = `part def C {
+    port w;
+}
+part def P {
+    part a {
+        port x;
+    }
+    part b {
+        port y;
+    }
+    part c : C {
+        port z;
+    }
+    connection hub : Hub connect (a.x, b.y, c.z);
+    interface (a, b.y, c.w);
+}
+`
+
 describe('the interconnection view read from SysML v2 text', () => {
   it('makes a line of each connection, interface, binding and flow, from the innermost box of each chain, the chain kept as written', () => {
     const { diagram, kept } = readSysmlDiagram(SYSML_INTERCONNECTION)
@@ -130,6 +149,23 @@ action def ProvidePower {
     expect(writeSysmlDiagram(readSysmlFormat(text))).toBe(text)
   })
 
+  it('reads a connection of more than two ends as its junction, a box, with a line to each end that keeps its chain', () => {
+    const { diagram, kept } = readSysmlDiagram(NARY)
+    expect(() => validateDiagram(diagram)).not.toThrow()
+    expect(kept).toBe(0)
+    expect(element(diagram, 'P::hub')).toMatchObject({ kind: 'box', inside: element(diagram, 'P').id, sysml: { metaclass: 'ConnectionUsage', type: 'Hub' } })
+    // One of no name is named by its keyword.
+    expect(element(diagram, 'P::interface').sysml).toMatchObject({ metaclass: 'InterfaceUsage' })
+    expect(linesOf(diagram)).toEqual([
+      { line: 'EndFeatureMembership P::hub -> P::a::x', metaclass: 'EndFeatureMembership', targetChain: 'a.x' },
+      { line: 'EndFeatureMembership P::hub -> P::b::y', metaclass: 'EndFeatureMembership', targetChain: 'b.y' },
+      { line: 'EndFeatureMembership P::hub -> P::c::z', metaclass: 'EndFeatureMembership', targetChain: 'c.z' },
+      { line: 'EndFeatureMembership P::interface -> P::a', metaclass: 'EndFeatureMembership', targetChain: 'a' },
+      { line: 'EndFeatureMembership P::interface -> P::b::y', metaclass: 'EndFeatureMembership', targetChain: 'b.y' },
+      { line: 'EndFeatureMembership P::interface -> P::c', metaclass: 'EndFeatureMembership', targetChain: 'c.w' },
+    ])
+  })
+
   it('keeps as text what a line has no place for', () => {
     const text = `part def P {
     part a {
@@ -142,7 +178,7 @@ action def ProvidePower {
     connect a.x to b.x {
         doc /* With a body. */
     }
-    connect (a, b, c);
+    connect (a, b, Library::Thing);
     connect [1] a ::> a.x to b.x;
     message of Hello from a to b;
     connect a to Library::Thing;
@@ -157,7 +193,8 @@ action def ProvidePower {
     expect(linesOf(diagram).map(({ line }) => line)).toEqual(['ConnectionUsage P::a -> P::b'])
     expect(element(diagram, 'P').sysml?.unmapped?.map((one) => one.split('\n')[0])).toEqual([
       'connect a.x to b.x {',
-      'connect (a, b, c);',
+      // An n-ary connection with an end that is no box.
+      'connect (a, b, Library::Thing);',
       'connect [1] a ::> a.x to b.x;',
       'connect a to Library::Thing;',
       'abstract connect a to b;',
@@ -329,5 +366,74 @@ connection def Mount {
     // Read back, the chain written is kept: the tail stays through a round trip.
     const text = writeSysmlDiagram(drawn({ name: 'renamed', inside: 'p' }, 'b.x'))
     expect(readSysmlFormat(text).relationships[0]!.sysml).toEqual({ metaclass: 'ConnectionUsage', targetChain: 'renamed.x' })
+  })
+  it('writes an n-ary connection back as it came in, and anew in its place where its ends changed', () => {
+    const { diagram } = readSysmlDiagram(NARY)
+    expect(writeSysmlDiagram(diagram)).toBe(NARY)
+    const edited = structuredClone(diagram)
+    const hub = element(edited, 'P::hub').id
+    // c.z goes from the hub, c itself comes; b is renamed.
+    edited.relationships = edited.relationships.filter((line) => !(line.from === hub && line.to === element(edited, 'P::c::z').id))
+    edited.relationships.push({ from: hub, to: element(edited, 'P::c').id, sysml: { metaclass: 'EndFeatureMembership' } })
+    element(edited, 'P::b').name = 'beta'
+    const text = writeSysmlDiagram(edited)
+    expect(text).toContain('    connection hub : Hub connect (a.x, beta.y, c);\n')
+    expect(text).toContain('    interface (a, beta.y, c.w);\n')
+    expect(text.replace('(a.x, beta.y, c)', '(a.x, b.y, c.z)').replace(/\bbeta\b/g, 'b')).toBe(NARY)
+    // Its name and type, as the junction's.
+    const named = structuredClone(diagram)
+    const bus = element(named, 'P::interface')
+    bus.name = 'bus'
+    bus.sysml!.type = 'Bus'
+    expect(writeSysmlDiagram(named)).toContain('    interface bus : Bus connect (a, b.y, c.w);\n')
+    // Gone with its box.
+    const gone = structuredClone(diagram)
+    gone.elements = gone.elements.filter((one) => one.name !== 'hub')
+    expect(writeSysmlDiagram(gone)).not.toContain('hub')
+  })
+
+  it('writes a drawn junction as an n-ary connection in its owner; read back, the same', () => {
+    const drawn: Diagram = {
+      level: 'context',
+      notation: 'sysmlInterconnection',
+      elements: [
+        { id: 'car', kind: 'box', name: 'Car', sysml: { metaclass: 'PartDefinition' } },
+        { id: 'a', kind: 'box', name: 'a', inside: 'car', sysml: { metaclass: 'PartUsage' } },
+        { id: 'x', kind: 'box', name: 'x', inside: 'a', sysml: { metaclass: 'PortUsage' } },
+        { id: 'b', kind: 'box', name: 'b', inside: 'car', sysml: { metaclass: 'PartUsage' } },
+        { id: 'c', kind: 'box', name: 'c', inside: 'car', sysml: { metaclass: 'PartUsage' } },
+        { id: 'bus', kind: 'box', name: 'bus', inside: 'car', sysml: { metaclass: 'ConnectionUsage', type: 'Bus' } },
+        { id: 'plain', kind: 'box', name: 'interface', inside: 'car', sysml: { metaclass: 'InterfaceUsage' } },
+      ],
+      relationships: [
+        { from: 'bus', to: 'x', sysml: { metaclass: 'EndFeatureMembership' } },
+        { from: 'bus', to: 'b', sysml: { metaclass: 'EndFeatureMembership' } },
+        { from: 'bus', to: 'c', sysml: { metaclass: 'EndFeatureMembership', targetChain: 'c.socket' } },
+        { from: 'plain', to: 'a', sysml: { metaclass: 'EndFeatureMembership' } },
+        { from: 'plain', to: 'b', sysml: { metaclass: 'EndFeatureMembership' } },
+        { from: 'plain', to: 'c', sysml: { metaclass: 'EndFeatureMembership' } },
+      ],
+    }
+    const text = writeSysmlDiagram(drawn)
+    expect(text).toContain(`part def Car {
+    part a {
+        port x;
+    }
+    part b;
+    part c;
+    connection bus : Bus connect (a.x, b, c.socket);
+    interface (a, b, c);
+}`)
+    const back = readSysmlFormat(text)
+    expect(back.sysmlSource).toBeUndefined()
+    expect(writeSysmlDiagram(back)).toBe(text)
+    expect(linesOf(back).map(({ line, targetChain }) => [line, targetChain])).toEqual([
+      ['EndFeatureMembership Car::bus -> Car::a::x', undefined],
+      ['EndFeatureMembership Car::bus -> Car::b', undefined],
+      ['EndFeatureMembership Car::bus -> Car::c', 'c.socket'],
+      ['EndFeatureMembership Car::interface -> Car::a', undefined],
+      ['EndFeatureMembership Car::interface -> Car::b', undefined],
+      ['EndFeatureMembership Car::interface -> Car::c', undefined],
+    ])
   })
 })

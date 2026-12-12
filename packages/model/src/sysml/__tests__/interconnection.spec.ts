@@ -17,7 +17,10 @@ import {
   keptPorts,
   interconnectionLabel,
   isSysmlDefinition,
+  isSysmlUsage,
+  ownSize,
   removeConnections,
+  sysmlSign,
   setViewNotation,
   sysmlConnectionProblem,
   sysmlDiagramOfView,
@@ -58,6 +61,25 @@ describe('the interconnection view on the typed layer', () => {
     expect(sysmlConnectionProblem({ metaclass: 'ConnectionUsage', item: 'Fuel' })).toBe('only a flow or a succession flow has an item')
     expect(sysmlConnectionProblem({ metaclass: 'Redefinition', targetChain: 'a' })).toContain('has a target chain')
     expect(sysmlConnectionProblem({ metaclass: 'FlowUsage', item: ' ' })).toBe('its item is empty')
+  })
+
+  it('has the junction of an n-ary connection as a usage drawn as a small diamond, and a line to each end that keeps its chain', () => {
+    for (const metaclass of ['ConnectionUsage', 'InterfaceUsage'] as const) {
+      expect(isSysmlUsage(metaclass)).toBe(true)
+      expect(SYSML_ELEMENT_PARTS[metaclass]).toEqual(['type', 'origin', 'unmapped'])
+      expect(sysmlSign(metaclass)).toBe('DecisionNode')
+    }
+    expect(sysmlSign('PartUsage')).toBeUndefined()
+    expect(sysmlSign('ForkNode')).toBe('ForkNode')
+    expect(SYSML_CONNECTION_PARTS.EndFeatureMembership).toEqual(['targetChain'])
+    expect(tidySysmlConnection({ metaclass: 'EndFeatureMembership', targetChain: ' a.x ', sourceChain: 'hub', type: 'T' })).toEqual({ metaclass: 'EndFeatureMembership', targetChain: 'a.x' })
+    expect(sysmlConnectionProblem({ metaclass: 'EndFeatureMembership', sourceChain: 'hub' })).toContain('has a source chain')
+    let ws = box(emptyWorkspace(), 'hub', { metaclass: 'ConnectionUsage', type: 'Hub' })
+    const hub = ws.model.objects[0]!
+    expect(ownSize(hub)).toEqual({ width: 32, height: 32 })
+    ws = box(ws, 'a', { metaclass: 'PartUsage' })
+    ws = connect(ws, L, hub.id, ws.model.objects[1]!.id, undefined, undefined, { metaclass: 'EndFeatureMembership', targetChain: 'a.x' })
+    expect(() => validateWorkspace(ws)).not.toThrow()
   })
 
   it('tidies any parts into what is well formed', () => {
@@ -156,6 +178,21 @@ describe('a text of the interconnection view in a workspace', () => {
     // On a view of no notation, the general view, as before; the inside of its boxes too.
     const general = imported(SYSML_INTERCONNECTION)
     expect(effectiveNotation(general, findViewInside(general, idOf(general, 'Vehicle'))!.id)).toBe('sysmlGeneral')
+  })
+
+  it('takes an n-ary connection in as its junction and its ends, and gives it back byte for byte', () => {
+    const text = `part def P {
+    part a;
+    part b;
+    part c;
+    connection hub connect (a, b, c);
+}
+`
+    const ws = imported(text, 'sysmlInterconnection')
+    expect(() => validateWorkspace(ws)).not.toThrow()
+    expect(ws.model.objects.find((object) => object.name === 'hub')?.sysml?.metaclass).toBe('ConnectionUsage')
+    expect(ws.model.connections.map((connection) => connection.sysml?.metaclass)).toEqual(['EndFeatureMembership', 'EndFeatureMembership', 'EndFeatureMembership'])
+    expect(sysmlFormat.serialize(sysmlDiagramOfView(ws, L))).toBe(text)
   })
 
   it('writes a line drawn there, an agent\'s chain as given, in its context', () => {

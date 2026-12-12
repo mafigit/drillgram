@@ -316,6 +316,12 @@ test('J143 A connection of three named ends carries fuel between two of them: dr
   expect(consoleErrors).toEqual([])
 })
 
+/** Whether two cards overlap on the screen, more than a pixel. */
+async function overlaps(one: Locator, other: Locator): Promise<boolean> {
+  const [a, b] = [(await one.boundingBox())!, (await other.boundingBox())!]
+  return a.x + 1 < b.x + b.width && b.x + 1 < a.x + a.width && a.y + 1 < b.y + b.height && b.y + 1 < a.y + a.height
+}
+
 /** Whether one card lies inside another on the screen, give or take a pixel. */
 async function liesIn(inner: Locator, outer: Locator): Promise<boolean> {
   const [a, b] = [(await inner.boundingBox())!, (await outer.boundingBox())!]
@@ -344,6 +350,17 @@ test('J143 A part put on the view where its owner is stands in its owner\'s card
   expect(await runsBetween(editor, flow, editor.element('fuelOut'), editor.element('inlet'))).toBe(true)
   const shaft = editor.relationships.and(page.getByRole('button', { name: 'shaft to input', exact: true }))
   expect(await runsBetween(editor, shaft, editor.element('shaft'), editor.element('input'))).toBe(true)
+
+  // Arranged: the engine and the transmission laid out inside the powertrain's card, which is laid
+  // out as one card among the others, sized around them, clear of them (#103).
+  await editor.arrange()
+  await expect(editor.arrangeButton).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 })
+  for (const name of ['engine', 'transmission', 'inlet', 'shaft']) expect(await liesIn(editor.element(name), powertrain), name).toBe(true)
+  for (const name of ['tank', 'wheels']) expect(await overlaps(editor.element(name), powertrain), name).toBe(false)
+  // The layout the engine gave is the one kept: arranged again, nothing moves.
+  await editor.arrange()
+  await expect(editor.arrangeButton).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 })
+  await expect(editor.changeNote).toHaveText('Already arranged: every card is in place')
 
   // The powertrain dragged aside, where there is room: what is in it comes along.
   const before = (await editor.element('engine').boundingBox())!

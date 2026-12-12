@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef } from 'vue'
-import { ChartNoAxesGanttIcon, Grid3x3Icon, LayersIcon, ListTreeIcon, NetworkIcon, ScrollTextIcon, TagsIcon } from '@lucide/vue'
+import { ChartNoAxesGanttIcon, ClipboardCheckIcon, Grid3x3Icon, LayersIcon, ListTreeIcon, NetworkIcon, ScrollTextIcon, TagsIcon } from '@lucide/vue'
 import { DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger } from 'reka-ui'
 import { Button } from '@/components/ui/button'
 import NewSequenceDiagram from './NewSequenceDiagram.vue'
@@ -17,15 +17,17 @@ const props = defineProps<{
   tagged: boolean
   /** The panel of the decisions is open. */
   decisions: boolean
+  /** "Requirements", SysML's grid (SysML 5/10): only where the workspace uses SysML (J117). */
+  requirements?: boolean
 }>()
-const emit = defineEmits<{ open: [view: 'matrix' | 'graph' | 'tree' | 'tags' | 'decisions']; sequence: [name: string] }>()
+const emit = defineEmits<{ open: [view: 'matrix' | 'graph' | 'tree' | 'tags' | 'decisions' | 'requirements']; sequence: [name: string] }>()
 
 const sequenceOpen = ref(false)
 const trigger = useTemplateRef<{ $el: HTMLElement }>('trigger')
 const anchor = computed(() => trigger.value?.$el)
 /** The entry chosen opens a dialog or a form: the closing menu leaves the cursor to it. */
 const elsewhere = ref(false)
-function choose(what: 'matrix' | 'graph' | 'tree' | 'tags' | 'decisions' | 'sequence') {
+function choose(what: 'matrix' | 'graph' | 'tree' | 'tags' | 'decisions' | 'requirements' | 'sequence') {
   elsewhere.value = what !== 'tags' && what !== 'decisions'
   if (what === 'sequence') sequenceOpen.value = true
   else emit('open', what)
@@ -71,6 +73,10 @@ const ITEM = 'data-highlighted:bg-accent data-[state=checked]:bg-accent/60 flex 
         <DropdownMenuItem :class="ITEM" @select="choose('tree')">
           <ListTreeIcon class="text-muted-foreground size-4" aria-hidden="true" />
           <span class="font-medium">Model tree</span>
+        </DropdownMenuItem>
+        <DropdownMenuItem v-if="props.requirements" :class="ITEM" @select="choose('requirements')">
+          <ClipboardCheckIcon class="text-muted-foreground size-4" aria-hidden="true" />
+          <span class="font-medium">Requirements</span>
         </DropdownMenuItem>
         <!-- The panels: checked while open, and pressed again they close. -->
         <DropdownMenuCheckboxItem :model-value="props.tags" :class="ITEM" @select="choose('tags')">

@@ -16,7 +16,7 @@ import { Handle, NodeResizeControl, Position, ResizeControlVariant, storeToRefs,
 import type { NodeProps, OnResize, OnResizeEnd, ResizeParams } from '@xyflow/vue'
 import { CopyIcon, EllipsisIcon, ImagePlusIcon, LightbulbIcon, PaletteIcon, PencilIcon, PinIcon, ScrollTextIcon, UserIcon, ZoomInIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
-import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isActivityNode, isControlNode, isPort, isSysmlControlNode, SYSML_CONTROL_SIGN, printAttribute, printOperation, printSlot, sysmlTitle, typedName } from '@drillgram/model'
+import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isActivityNode, isControlNode, isPort, isSysmlControlNode, SYSML_CONTROL_SIGN, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlCompartmentsOf, sysmlTitle, typedName } from '@drillgram/model'
 import type { FillColour, SysmlControlNode } from '@drillgram/model'
 import { vFocus } from '@/lib/focus'
 import MarkdownField from '../MarkdownField.vue'
@@ -28,7 +28,7 @@ import { cardFits } from './cardRoom'
 import { floatingPanels } from './formPlace'
 import { KIND_ICON, cardType } from './kinds'
 import { drawnAsClassifier, drawnAsObject, taggedValueRows, umlKeywords } from './umlForm'
-import { drawnAsSysml, sysmlCompartmentsOf, sysmlCorners, sysmlKeywordOf } from './sysmlForm'
+import { drawnAsSysml, sysmlCorners, sysmlKeywordOf } from './sysmlForm'
 import { ARTIFACT_SIGN } from './structureShapes'
 import { RAKE, activitySign } from './activityNodes'
 import { frameTag } from './interactionNodes'
@@ -191,6 +191,7 @@ const sysmlLook = computed(() => (sysml.value ? (sysmlCorners(sysml.value) ?? 'o
 const sysmlCompartments = computed(() => {
   const drawn = sysml.value
   if (!drawn) return []
+  // A requirement's doc, subject and constraints and a constraint's expression too (SysML 5/10).
   return sysmlCompartmentsOf(drawn)
 })
 /** How wide a word of the name is, in em of its font (600 of the body's): measured where the browser can. */
@@ -807,7 +808,7 @@ function commitText() {
       <div v-for="compartment in sysmlCompartments" :key="compartment.name" class="card-compartment is-sysml" :class="selected ? 'nowheel overflow-y-auto' : 'overflow-hidden'">
         <p class="compartment-name" aria-hidden="true">{{ compartment.name }}</p>
         <ul :aria-label="compartment.name">
-          <li v-for="(row, at) in compartment.rows" :key="at" :data-pin="row.pin" :class="row.pin && 'is-pin'">{{ row.text }}</li>
+          <li v-for="(row, at) in compartment.rows" :key="at" :data-pin="compartment.pins?.[at]" :class="compartment.pins?.[at] && 'is-pin'">{{ row }}</li>
         </ul>
       </div>
       <!-- An object's slots (J110): a row each, as UML writes them. -->

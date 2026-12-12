@@ -5,6 +5,7 @@ import { readSysmlDocument } from './import'
 import { sysmlLayoutTarget, writeSysmlDrawing } from './layout'
 import { sysmlName, writeSysml } from './writer'
 import { behaviourElement, behaviourLines, behaviourMembers, editBehaviourLines, editBehaviourParts, isImpliedNode, isWrittenNode } from './exportBehaviour'
+import { editRequirementParts, editRequirementStatements, isRequirementStatement, requirementMembers, requirementStatements } from './exportRequirements'
 import { sysmlDrawingOf, sysmlReferenceName, sysmlTree, sysmlTreeName } from '../tree'
 import { DiagramFormatError } from '../../diagram/model'
 import type { SysmlTextDocument, SysmlTextElement, SysmlTextReference } from './document'
@@ -65,12 +66,17 @@ function describe(node: SysmlTreeNode, tree: SysmlTree, lines: Relationship[], a
   const specializes = from(SPECIALIZING)
   const redefines = from(new Set(['Redefinition']))
   const type = isDeclared(node) ? typeOf(node, tree, lines) : undefined
+  const requirement = requirementMembers(sysml)
   const members: SysmlMemberDescription[] = [
+    ...requirement.first,
     ...(sysml?.attributes ?? []).map((row) => rowDescription(row, 'AttributeUsage')),
     ...(sysml?.ports ?? []).map((row) => rowDescription(row, 'PortUsage')),
+    ...requirement.rows,
     // Behaviour (SysML 6/10): parameters, a state's actions, the boxes in it and its successions and transitions.
     ...behaviourMembers(node, tree, lines, alone, (child) => describe(child, tree, lines)),
+    ...(alone ? [] : requirementStatements(tree, node, lines)),
     ...(sysml?.unmapped ?? []).map((text): SysmlMemberDescription => ({ kind: 'text', text })),
+    ...requirement.last,
   ]
   const description: SysmlElementDescription = {
     kind: 'element',
@@ -105,6 +111,7 @@ function fresh(diagram: Diagram): string {
   const members: SysmlMemberDescription[] = tree.roots.filter(isWrittenNode).map((node) => describe(node, tree, lines))
   members.push(...behaviourLines(undefined, tree, lines))
   for (const line of lines) if (isDependency(line)) members.push({ kind: 'text', text: dependencyText(tree, line) })
+  members.push(...requirementStatements(tree, undefined, lines))
   const drawing = sysmlDrawingOf(diagram)
   if (drawing !== undefined) members.push({ kind: 'text', text: drawing })
   return writeSysml(members)
@@ -252,6 +259,7 @@ function edited(diagram: Diagram): string {
     if (a.doc !== b.doc) guarded(label, () => editor.setDoc(target, a.doc))
     editBehaviourParts(text, a, b, { editor, guarded, label, renamed, isBoxText })
     rowEdits.push(() => editRows(claim, a.attributes ?? [], b.attributes ?? [], a.ports ?? []))
+    rowEdits.push(() => guarded(label, () => editRequirementParts(editor, text, a, b)))
   }
 
   /** The rows of a compartment edited in place: by their order when as many as before, else by their names; new ones after the last row. */
@@ -356,7 +364,7 @@ function edited(diagram: Diagram): string {
   const left = new Set(wantedLines)
   for (const element of document.all()) {
     // Those the import read as lines: at the top of the file or in a box, not inside kept text.
-    if (element.metaclass !== 'Dependency' || (element.owner !== undefined && !isBoxText(element.owner))) continue
+    if (element.metaclass !== 'Dependency' || isRequirementStatement(element) || (element.owner !== undefined && !isBoxText(element.owner))) continue
     const ends = (role: string) =>
       element.references.filter((reference) => reference.role === role).map((reference) => {
         const resolved = document.resolve(reference)
@@ -375,6 +383,21 @@ function edited(diagram: Diagram): string {
     guarded('A dependency', () => editor.removeMember(element))
   }
   for (const line of wantedLines) if (left.has(line)) guarded('A dependency', () => editor.addMember(undefined, dependencyText(tree, line), atTop()))
+  // Satisfy, verify, derivation and refinement (SysML 5/10), as the dependencies.
+  editRequirementStatements({
+    document,
+    editor,
+    tree,
+    lines,
+    isBoxText,
+    boxNow: (element) => {
+      const box = element === undefined ? undefined : baseIdAt.get(key(pathOf(element)))
+      return box === undefined ? undefined : (claimOf.get(box)?.element.id ?? null)
+    },
+    handle: (node) => handles.get(node),
+    atTop,
+    guarded,
+  })
 
   // 4b. Successions and transitions (SysML 6/10).
   editBehaviourLines({ editor, base, tree, lines, claimOf, handles, guarded, atTop })

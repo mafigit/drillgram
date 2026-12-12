@@ -1,6 +1,7 @@
 import { parseSysml } from './document'
 import { isSysmlLayoutPackage, readSysmlDrawing, readSysmlLayout } from './layout'
 import { SYSML_BEHAVIOUR_BOXES, SysmlBehaviourReader } from './importBehaviour'
+import { isRequirementRow, REQUIREMENT_BOXES, requirementData, requirementIsBox, requirementLines } from './importRequirements'
 import { SYSML_KEYWORD, sysmlShape, tidySysmlElement, tidySysmlFeature } from '../model'
 import { ELEMENT_KINDS } from '../../diagram/model'
 import { isViewNotation } from '../../uml/model'
@@ -52,6 +53,8 @@ const BOXES: Readonly<Record<string, SysmlMetaclass>> = {
   ItemUsage: 'ItemUsage',
   // Behaviour (SysML 6/10): importBehaviour.ts.
   ...SYSML_BEHAVIOUR_BOXES,
+  // Requirements (SysML 5/10): importRequirements.ts.
+  ...REQUIREMENT_BOXES,
 }
 
 /** Where the layout annotation places a box, on the view inside its owner. */
@@ -159,7 +162,7 @@ class Reading {
 
   private isBox(element: SysmlTextElement, owner: SysmlTextElement | undefined): boolean {
     const metaclass = this.metaclassOf(element, owner)
-    if (metaclass === undefined) return false
+    if (metaclass === undefined || !requirementIsBox(element)) return false
     if (element.metaclass !== 'AttributeUsage' || owner === undefined) return true
     return !(this.listsAttributes(owner) && isRow(element))
   }
@@ -177,6 +180,8 @@ class Reading {
     for (const member of members) {
       const at = [...path, all.indexOf(member)]
       if (this.ids.has(member)) this.box(member, owner, at)
+      else if (this.requirementLines(member, owner)) continue
+      else if (owner !== undefined && isRequirementRow(member, owner)) continue
       else if (member.metaclass === 'Dependency' && this.dependency(member)) continue
       else if (owner !== undefined && member.metaclass === 'Documentation' && this.isFirstDoc(member, owner)) continue
       else if (owner !== undefined && member.metaclass === 'AttributeUsage' && this.listsAttributes(owner) && isRow(member)) continue
@@ -215,6 +220,7 @@ class Reading {
       doc,
       attributes: rows.map((row) => this.feature(row)),
       ...this.behaviour.parts(element, metaclass),
+      ...requirementData(element, this.document.text),
       origin: { source: SYSML_SOURCE_ID, path, ...(element.qualifiedName !== undefined && { qualifiedName: element.qualifiedName }) },
       unmapped,
     }) as SysmlElement
@@ -262,6 +268,17 @@ class Reading {
       const to = target === undefined ? undefined : this.ids.get(target)
       if (to !== undefined) this.relationships.push({ from: this.ids.get(element)!, to, sysml: { metaclass } })
     }
+  }
+
+  /** A statement of requirements (SysML 5/10): a satisfy, a verify, a derivation or a refinement, read as lines where all its ends are boxes. */
+  private requirementLines(element: SysmlTextElement, owner: SysmlTextElement | undefined): boolean {
+    const read = requirementLines(element, owner === undefined ? undefined : this.ids.get(owner), (reference) => {
+      const target = this.document.resolve(reference)
+      return target === undefined ? undefined : this.ids.get(target)
+    })
+    if (read === undefined) return false
+    for (const line of read) this.relationships.push({ from: line!.from, to: line!.to, ...(line!.label !== undefined && { label: line!.label }), sysml: { metaclass: line!.metaclass } })
+    return true
   }
 
   /** A dependency between boxes: a line from each client to each supplier. False, and no line, when an end is no box. */

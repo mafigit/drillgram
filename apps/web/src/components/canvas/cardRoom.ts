@@ -1,11 +1,11 @@
-import { CARD, STICKY_NOTE, controlNodeSize, instanceTitle, isInstance, printAttribute, printOperation, printSlot, sysmlNodeSize, sysmlTitle, vertexSize } from '@drillgram/model'
+import { CARD, STICKY_NOTE, controlNodeSize, instanceTitle, isInstance, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlCompartmentsOf, sysmlNodeSize, sysmlTitle, vertexSize } from '@drillgram/model'
 import type { BoxShape, ElementKind, Size, SysmlElement, TableColumn, UmlElement } from '@drillgram/model'
 import { renderMarkdown } from '@/lib/markdown'
 import { languageIcon } from './codeLanguages'
 import { cardType } from './kinds'
 import { boxShape } from './shapes'
 import { drawnAsClassifier, drawnAsObject, taggedValueRows, umlKeywords } from './umlForm'
-import { drawnAsSysml, sysmlCompartmentsOf, sysmlKeywordOf } from './sysmlForm'
+import { drawnAsSysml, sysmlKeywordOf } from './sysmlForm'
 
 /** A card grows with its text up to this height, in canvas pixels; longer text scrolls inside it. */
 export const MAX_CARD_HEIGHT = 480
@@ -282,7 +282,7 @@ function sysmlProbe(card: CardText & { sysml: SysmlElement }, size: Size): Probe
     const box = el('div', 'card-compartment is-sysml')
     box.append(el('p', 'compartment-name', compartment.name))
     const list = el('ul', '')
-    for (const row of compartment.rows) list.append(el('li', '', row.text))
+    for (const row of compartment.rows) list.append(el('li', '', row))
     box.append(list)
     body.append(box)
   }

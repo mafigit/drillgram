@@ -18,7 +18,7 @@ export type DiagramKind = 'System Landscape' | 'Free-form'
 /** The entries of "Model views" (J98), in their order. */
 /** The entries of "Model views" (J98) in any workspace; "New sequence diagram" joins them where UML is in use (J117). */
 export const MODEL_VIEWS = ['Dependency matrix', 'Model graph', 'Model tree', 'Tags and perspectives', 'Decisions'] as const
-export type ModelView = (typeof MODEL_VIEWS)[number] | 'New sequence diagram'
+export type ModelView = (typeof MODEL_VIEWS)[number] | 'New sequence diagram' | 'Requirements'
 export type TransitionParts = { trigger?: string; guard?: string; effect?: string }
 /** What a marker of hints on a card or a line is called: "Hint: …", or "2 hints: …" (J87). */
 const HINT_MARK = /^(Hint|\d+ hints): /

@@ -1,0 +1,300 @@
+import { describe, expect, it } from 'vitest'
+import fc from 'fast-check'
+import { parseSysml, readSysmlDiagram, SysmlTextEditor } from '../index'
+import { sysmlFormat } from '../../format'
+import { tidySysmlElement } from '../../model'
+import { validateDiagram } from '../../../diagram/model'
+import type { Diagram, DiagramElement, Relationship } from '../../../diagram/model'
+import type { SysmlElement } from '../../model'
+
+// Requirements read into boxes and lines and written back (SysML 5/10): a requirement and a
+// constraint are boxes with their id, text, subject and constraints; satisfy, verify, derivation
+// and refinement are lines; an imported text unedited comes back byte for byte, an edited one
+// changed where it was edited. Our own small examples.
+
+const SOURCE = `package Requirements {
+    private import RequirementDerivation::*;
+    part def Vehicle;
+    part vehicle : Vehicle {
+        part engine;
+        verification {
+            objective {
+                verify massLimit;
+            }
+        }
+    }
+    requirement def <'R0'> MassLimit {
+        doc /* The mass shall be at most the limit. */
+        subject v : Vehicle;
+        attribute limit : Real;
+        require constraint { v.mass <= limit }
+        assume constraint fuelled : Fuelled;
+        require fullMass;
+    }
+    requirement <'R1'> massLimit : MassLimit {
+        doc /* The vehicle shall weigh at most 2000 kg. */
+        requirement <'R1.1'> fuelLimit;
+    }
+    requirement <'R2'> power;
+    requirement fullMass {
+        verify power;
+    }
+    constraint def Fuelled {
+        doc /* Fuel in the tank. */
+        fuel > 0
+    }
+    constraint lowMass : Fuelled;
+    satisfy massLimit by vehicle;
+    satisfy power by vehicle.engine;
+    satisfy requirement extra : MassLimit by vehicle;
+    #derivation connection {
+        end #original ::> massLimit;
+        end #derive ::> power;
+        end #derive ::> fullMass;
+    }
+    #refinement dependency from power to massLimit;
+    dependency from fullMass to power;
+}
+`
+
+const byName = (diagram: Diagram, name: string): DiagramElement => {
+  const found = diagram.elements.find((element) => element.name === name)
+  if (found === undefined) throw new Error(`no ${name}`)
+  return found
+}
+const sysmlOf = (diagram: Diagram, name: string) => {
+  const { origin: _origin, unmapped: _unmapped, ...rest } = byName(diagram, name).sysml!
+  return rest
+}
+/** The lines as `from to metaclass`. */
+const lines = (diagram: Diagram) => {
+  const name = (id: string) => diagram.elements.find((element) => element.id === id)?.name
+  return diagram.relationships.map((line) => `${name(line.from)} ${name(line.to)} ${line.sysml?.metaclass ?? 'plain'}`)
+}
+/** The lines of a text that differ from another's, as `-old` and `+new`, in order. */
+function changed(before: string, after: string): string[] {
+  const [a, b] = [before.split('\n'), after.split('\n')]
+  let start = 0
+  while (start < a.length && start < b.length && a[start] === b[start]) start++
+  let end = 0
+  while (end < a.length - start && end < b.length - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++
+  return [...a.slice(start, a.length - end).map((line) => `-${line}`), ...b.slice(start, b.length - end).map((line) => `+${line}`)]
+}
+const imported = (text = SOURCE): Diagram => sysmlFormat.parse(text)
+const edit = (diagram: Diagram, name: string, sysml: Partial<SysmlElement>): void => {
+  const element = byName(diagram, name)
+  element.sysml = { ...element.sysml!, ...sysml }
+}
+const idOf = (diagram: Diagram, name: string) => byName(diagram, name).id
+
+describe('requirements read into boxes', () => {
+  it('makes a box of each requirement and constraint, with its id, text, subject, attributes and constraints', () => {
+    const { diagram } = readSysmlDiagram(SOURCE)
+    expect(() => validateDiagram(diagram)).not.toThrow()
+    expect(diagram.elements.map((element) => [element.name, element.sysml?.metaclass, element.inside && diagram.elements.find((o) => o.id === element.inside)?.name])).toEqual([
+      ['Requirements', 'Package', undefined],
+      ['Vehicle', 'PartDefinition', 'Requirements'],
+      ['vehicle', 'PartUsage', 'Requirements'],
+      ['engine', 'PartUsage', 'vehicle'],
+      ['MassLimit', 'RequirementDefinition', 'Requirements'],
+      ['massLimit', 'RequirementUsage', 'Requirements'],
+      ['fuelLimit', 'RequirementUsage', 'massLimit'],
+      ['power', 'RequirementUsage', 'Requirements'],
+      ['fullMass', 'RequirementUsage', 'Requirements'],
+      ['Fuelled', 'ConstraintDefinition', 'Requirements'],
+      ['lowMass', 'ConstraintUsage', 'Requirements'],
+    ])
+    expect(sysmlOf(diagram, 'MassLimit')).toEqual({
+      metaclass: 'RequirementDefinition',
+      shortName: 'R0',
+      doc: 'The mass shall be at most the limit.',
+      subject: { name: 'v', type: 'Vehicle' },
+      attributes: [{ name: 'limit', type: 'Real' }],
+      require: [{ expression: 'v.mass <= limit' }],
+      assume: [{ name: 'fuelled', type: 'Fuelled' }],
+    })
+    // A require that names a requirement is no constraint of the box: kept as its text.
+    expect(byName(diagram, 'MassLimit').sysml!.unmapped).toEqual(['require fullMass;'])
+    expect(sysmlOf(diagram, 'massLimit')).toEqual({ metaclass: 'RequirementUsage', shortName: 'R1', type: 'MassLimit', doc: 'The vehicle shall weigh at most 2000 kg.' })
+    expect(sysmlOf(diagram, 'Fuelled')).toEqual({ metaclass: 'ConstraintDefinition', doc: 'Fuel in the tank.', expression: 'fuel > 0' })
+    expect(sysmlOf(diagram, 'lowMass')).toEqual({ metaclass: 'ConstraintUsage', type: 'Fuelled' })
+  })
+
+  it('makes lines of satisfy, verify, derivation and refinement, and keeps what it cannot draw as text', () => {
+    const { diagram } = readSysmlDiagram(SOURCE)
+    expect(lines(diagram)).toEqual([
+      'vehicle massLimit Verify',
+      'fullMass power Verify',
+      'vehicle massLimit Satisfy',
+      'engine power Satisfy',
+      'power massLimit Derivation',
+      'fullMass massLimit Derivation',
+      'power massLimit Refinement',
+      'fullMass power Dependency',
+    ])
+    // A satisfy that declares a requirement of its own is no line, nor an import.
+    expect(diagram.sysmlSource!.unmapped).toBeUndefined()
+    expect(byName(diagram, 'Requirements').sysml!.unmapped).toEqual(['private import RequirementDerivation::*;', 'satisfy requirement extra : MassLimit by vehicle;'])
+    expect(byName(diagram, 'vehicle').sysml!.unmapped).toBeUndefined()
+  })
+})
+
+describe('requirements written back', () => {
+  it('writes an imported text back unedited, byte for byte', () => {
+    expect(sysmlFormat.serialize(imported())).toBe(SOURCE)
+  })
+
+  it('writes a satisfy drawn in the box that holds both ends, and takes one out where its line is gone', () => {
+    const diagram = imported()
+    diagram.relationships.push({ from: idOf(diagram, 'vehicle'), to: idOf(diagram, 'fullMass'), sysml: { metaclass: 'Satisfy' } })
+    const text = sysmlFormat.serialize(diagram)
+    expect(text).toContain('    dependency from fullMass to power;\n    satisfy fullMass by vehicle;\n}\n')
+    expect(changed(SOURCE, text)).toEqual(['+    satisfy fullMass by vehicle;'])
+
+    const gone = imported()
+    gone.relationships = gone.relationships.filter((line) => !(line.sysml?.metaclass === 'Satisfy' && line.to === idOf(gone, 'power')))
+    expect(changed(SOURCE, sysmlFormat.serialize(gone))).toEqual(['-    satisfy power by vehicle.engine;'])
+  })
+
+  it('writes a verify in the box that verifies, a derivation and a refinement as SysML v2 writes them', () => {
+    const diagram = imported()
+    const [engine, power, fullMass, massLimit] = ['engine', 'power', 'fullMass', 'massLimit'].map((name) => idOf(diagram, name))
+    diagram.relationships.push(
+      { from: engine!, to: power!, sysml: { metaclass: 'Verify' } },
+      { from: fullMass!, to: power!, sysml: { metaclass: 'Derivation' } },
+      { from: fullMass!, to: massLimit!, sysml: { metaclass: 'Refinement' } },
+    )
+    const text = sysmlFormat.serialize(diagram)
+    expect(text).toContain('        part engine {\n            verification {\n                objective {\n                    verify power;\n                }\n            }\n        }\n')
+    expect(text).toContain('    #RequirementDerivation::derivation connection {\n        end #RequirementDerivation::original ::> power;\n        end #RequirementDerivation::derive ::> fullMass;\n    }\n')
+    expect(text).toContain('    #ModelingMetadata::refinement dependency from fullMass to massLimit;\n')
+    // Read again, the lines are there.
+    expect(lines(imported(text))).toEqual(expect.arrayContaining(['engine power Verify', 'fullMass power Derivation', 'fullMass massLimit Refinement']))
+  })
+
+  it('takes a derivation out when one of its lines is gone, and keeps the others as a statement of their own', () => {
+    const diagram = imported()
+    diagram.relationships = diagram.relationships.filter((line) => !(line.sysml?.metaclass === 'Derivation' && line.from === idOf(diagram, 'fullMass')))
+    const text = sysmlFormat.serialize(diagram)
+    expect(text).not.toContain('end #derive ::> fullMass;')
+    expect(lines(imported(text)).filter((line) => line.endsWith('Derivation'))).toEqual(['power massLimit Derivation'])
+  })
+
+  it('edits a subject, the constraints and an expression in place', () => {
+    const diagram = imported()
+    edit(diagram, 'MassLimit', { subject: { name: 'car', type: 'Vehicle' }, require: [{ expression: 'car.mass <= limit' }], assume: [] })
+    edit(diagram, 'Fuelled', { expression: 'fuel >= 1' })
+    const text = sysmlFormat.serialize(diagram)
+    expect(text).toBe(
+      SOURCE.replace('subject v : Vehicle;', 'subject car : Vehicle;')
+        .replace('require constraint { v.mass <= limit }\n        assume constraint fuelled : Fuelled;\n', 'require constraint { car.mass <= limit }\n')
+        .replace('        fuel > 0\n', '        fuel >= 1\n'),
+    )
+    expect(text).toContain('        subject car : Vehicle;\n        attribute limit : Real;\n        require constraint { car.mass <= limit }\n        require fullMass;\n')
+    expect(text).toContain('    constraint def Fuelled {\n        doc /* Fuel in the tank. */\n        fuel >= 1\n    }\n')
+    expect(text).not.toContain('assume constraint fuelled')
+    const read = imported(text)
+    expect(sysmlOf(read, 'MassLimit')).toMatchObject({ subject: { name: 'car', type: 'Vehicle' }, require: [{ expression: 'car.mass <= limit' }] })
+    expect(sysmlOf(read, 'Fuelled')).toMatchObject({ expression: 'fuel >= 1' })
+  })
+})
+
+describe('the expression at the end of a body, edited', () => {
+  const edited = (text: string, expression: string | undefined) => {
+    const document = parseSysml(text)
+    const editor = new SysmlTextEditor(document)
+    editor.setResult(document.elements[0]!.members.at(-1) ?? document.elements[0]!, expression)
+    return editor.print()
+  }
+  const inPackage = (body: string) => `package P {\n${body}\n}\n`
+
+  it('is replaced, given a body where it had none, and taken out', () => {
+    expect(edited(inPackage('    constraint def C { x > 0 }'), 'y < 1')).toBe(inPackage('    constraint def C { y < 1 }'))
+    expect(edited(inPackage('    constraint def C;'), 'y < 1')).toBe(inPackage('    constraint def C {\n        y < 1\n    }'))
+    expect(edited(inPackage('    constraint def C {\n        doc /* D. */\n    }'), 'y < 1')).toBe(inPackage('    constraint def C {\n        doc /* D. */\n        y < 1\n    }'))
+    expect(parseSysml(edited(inPackage('    constraint def C { x > 0 }'), undefined)).elements[0]!.members[0]!.text).toBe('constraint def C { }')
+  })
+})
+
+/** A model of requirements drawn in the app. */
+const DRAWN: Diagram = {
+  level: 'context',
+  notation: 'sysmlGeneral',
+  elements: [
+    { id: 'e1', kind: 'box', name: 'Specs', shape: 'folder', sysml: { metaclass: 'Package' } },
+    { id: 'e2', kind: 'box', name: 'vehicle', inside: 'e1', sysml: { metaclass: 'PartUsage' } },
+    { id: 'e3', kind: 'box', name: 'massLimit', inside: 'e1', sysml: { metaclass: 'RequirementUsage', shortName: 'R1', doc: 'Light.', subject: { name: 'v', type: 'Vehicle' }, require: [{ expression: 'v.mass <= 2000' }], assume: [{ name: 'full', type: 'Full' }] } },
+    { id: 'e4', kind: 'box', name: 'fuelLimit', inside: 'e3', sysml: { metaclass: 'RequirementUsage', shortName: 'R1.1' } },
+    { id: 'e5', kind: 'box', name: 'Full', inside: 'e1', sysml: { metaclass: 'ConstraintDefinition', expression: 'fuel > 0' } },
+    { id: 'e6', kind: 'box', name: 'test', sysml: { metaclass: 'PartUsage' } },
+  ],
+  relationships: [
+    { from: 'e2', to: 'e3', sysml: { metaclass: 'Satisfy' } },
+    { from: 'e6', to: 'e3', sysml: { metaclass: 'Verify' } },
+    { from: 'e4', to: 'e3', sysml: { metaclass: 'Derivation' } },
+    { from: 'e4', to: 'e3', sysml: { metaclass: 'Refinement' } },
+  ],
+}
+
+const DRAWN_TEXT = `package Specs {
+    part vehicle;
+    requirement <R1> massLimit {
+        doc /* Light. */
+        subject v : Vehicle;
+        require constraint { v.mass <= 2000 }
+        assume constraint full : Full;
+        requirement <'R1.1'> fuelLimit;
+    }
+    constraint def Full {
+        fuel > 0
+    }
+    satisfy massLimit by vehicle;
+    #RequirementDerivation::derivation connection {
+        end #RequirementDerivation::original ::> massLimit;
+        end #RequirementDerivation::derive ::> massLimit.fuelLimit;
+    }
+    #ModelingMetadata::refinement dependency from massLimit::fuelLimit to massLimit;
+}
+
+part test {
+    verification {
+        objective {
+            verify Specs::massLimit;
+        }
+    }
+}
+`
+
+describe('requirements drawn and written fresh', () => {
+  it('writes requirements, constraints and their lines, with library names that need no import', () => {
+    expect(sysmlFormat.serialize(DRAWN)).toBe(DRAWN_TEXT)
+  })
+
+  it('reads the text back to the same model', () => {
+    const read = sysmlFormat.parse(DRAWN_TEXT)
+    expect(read.sysmlSource).toBeUndefined()
+    expect(read.elements.map((element) => element.sysml)).toEqual(DRAWN.elements.map((element) => element.sysml))
+    expect(lines(read).sort()).toEqual(lines(DRAWN).sort())
+  })
+
+  it('reads back any requirement drawn with its parts, the same', () => {
+    const row = fc.record({ name: fc.constantFrom('c', 'full'), type: fc.constantFrom('C', 'ISQ::Mass'), expression: fc.constantFrom('x > 0', 'a.b == c', 'mass <= 2 [kg]') }, { requiredKeys: [] })
+    const requirement = fc
+      .record({
+        metaclass: fc.constantFrom('RequirementDefinition' as const, 'RequirementUsage' as const, 'ConstraintDefinition' as const, 'ConstraintUsage' as const),
+        shortName: fc.constantFrom('R1', 'R 2'),
+        doc: fc.constantFrom('Light.', 'Two\nlines.'),
+        subject: fc.record({ name: fc.constantFrom('v', 'car'), type: fc.constantFrom('Vehicle', 'Car') }, { requiredKeys: ['name'] }),
+        require: fc.array(row, { maxLength: 2 }),
+        assume: fc.array(row, { maxLength: 2 }),
+        expression: fc.constantFrom('x > 0', 'a and b'),
+        type: fc.constantFrom('R', 'C'),
+      }, { requiredKeys: ['metaclass'] })
+      .map((parts) => tidySysmlElement(parts) as SysmlElement)
+    fc.assert(fc.property(fc.array(requirement, { minLength: 1, maxLength: 3 }), (sysmls) => {
+      const diagram: Diagram = { level: 'context', notation: 'sysmlGeneral', elements: sysmls.map((sysml, at) => ({ id: `e${at + 1}`, kind: 'box', name: `r${at}`, sysml })), relationships: [] as Relationship[] }
+      const read = sysmlFormat.parse(sysmlFormat.serialize(diagram))
+      expect(read.elements.map((element) => element.sysml)).toEqual(sysmls)
+    }))
+  })
+})

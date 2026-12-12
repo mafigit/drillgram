@@ -989,6 +989,58 @@ test('J7 An agent draws a SysML general view: part defs with an attribute, a par
   }
 })
 
+test('J7 An agent draws SysML requirements: ids, text, a subject and a constraint; a satisfy and a verify; reads the grid of requirements', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    await call('set_view_notation', { notation: 'sysmlGeneral' })
+    const vehicle = await call('add_box', { name: 'vehicle', sysml: { metaclass: 'PartUsage' } })
+    const test = await call('add_box', { name: 'massTest', sysml: { metaclass: 'PartUsage' } })
+    const requirement = await call('add_box', {
+      name: 'massLimit',
+      sysml: { metaclass: 'RequirementUsage', shortName: 'R1', doc: 'The vehicle shall weigh at most 2000 kg.', subject: { name: 'v', type: 'Vehicle' }, require: [{ expression: 'v.mass <= 2000' }] },
+    })
+    expect(requirement).toMatchObject({ sysml: { metaclass: 'RequirementUsage', shortName: 'R1', subject: { name: 'v', type: 'Vehicle' }, require: [{ expression: 'v.mass <= 2000' }] } })
+    await expect(editor.element('massLimit').getByTestId('sysml-title')).toHaveText('<R1> massLimit')
+    await expect(editor.element('massLimit').getByRole('list', { name: 'require constraints' }).getByRole('listitem')).toHaveText(['{ v.mass <= 2000 }'])
+    const satisfy = await call('add_relationship', { from: vehicle.id, to: requirement.id, sysml: { metaclass: 'Satisfy' } })
+    expect(satisfy).toMatchObject({ sysml: { metaclass: 'Satisfy' } })
+    await call('add_relationship', { from: test.id, to: requirement.id, sysml: { metaclass: 'Verify' } })
+    await expect(editor.line('vehicle to massLimit: «satisfy»')).toBeVisible()
+    await expect(editor.line('massTest to massLimit: «verify»')).toBeVisible()
+    // A constraint, edited: its expression on its card.
+    const constraint = await call('add_box', { name: 'Fuelled', sysml: { metaclass: 'ConstraintDefinition', expression: 'fuel > 0' } })
+    await call('edit_box', { box_id: constraint.id, sysml: { metaclass: 'ConstraintDefinition', expression: 'fuel >= 1' } })
+    await expect(editor.element('Fuelled').getByRole('list', { name: 'expression' }).getByRole('listitem')).toHaveText(['{ fuel >= 1 }'])
+    // The grid of requirements, as the dialog shows it.
+    expect(await call('read_requirements')).toEqual({
+      requirements: [{
+        box_id: requirement.id,
+        id: 'R1',
+        name: 'massLimit',
+        metaclass: 'RequirementUsage',
+        text: 'The vehicle shall weigh at most 2000 kg.',
+        satisfied_by: [{ box_id: vehicle.id, name: 'vehicle' }],
+        verified_by: [{ box_id: test.id, name: 'massTest' }],
+      }],
+    })
+    // A satisfy that ends at no requirement: a hint, nothing refused.
+    await call('add_relationship', { from: test.id, to: vehicle.id, sysml: { metaclass: 'Satisfy' } })
+    expect(await call('check_diagram')).toMatchObject({
+      hints: [expect.objectContaining({ rule: 'sysml.requirement-end', message: "Satisfy 'massTest' to 'vehicle' ends at Part 'vehicle', which is no requirement: SysML's satisfy ends at a requirement" })],
+    })
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
 test('J7 An agent draws SysML behaviour: an action flow with a fork and parameters, a state machine with a guarded transition', async ({ editor, consoleErrors }) => {
   await editor.open()
   const { url, token } = await editor.connectAgent()

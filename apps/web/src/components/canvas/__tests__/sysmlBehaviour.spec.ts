@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { sysmlCompartmentsOf } from '@drillgram/model'
 import type { SysmlElement } from '@drillgram/model'
 import { NOTATION_LIBRARY, SHAPE_LIBRARIES, isModellingLibrary } from '../kinds'
-import { drawnAsSysml, emptySysmlForm, sysmlCompartmentsOf, sysmlFormOf, sysmlOfForm } from '../sysmlForm'
+import { drawnAsSysml, emptySysmlForm, sysmlFormOf, sysmlOfForm } from '../sysmlForm'
 import { sysmlDashed, sysmlEndMark } from '../sysmlEnds'
 import { isSysmlNotation } from '../../../lib/sysmlInUse'
 import { keyList } from '../../../export/key'
@@ -47,9 +48,9 @@ describe('a card of behaviour', () => {
 
   it('lists an action\'s parameters as pins, in on the left and out on the right; a state\'s actions', () => {
     expect(sysmlCompartmentsOf({ metaclass: 'ActionDefinition', parameters: [{ name: 'fuel', type: 'Fuel', direction: 'in' }, { name: 'torque', direction: 'out' }] })).toEqual([
-      { name: 'parameters', rows: [{ text: 'in fuel : Fuel', pin: 'in' }, { text: 'out torque', pin: 'out' }] },
+      { name: 'parameters', rows: ['in fuel : Fuel', 'out torque'], pins: ['in', 'out'] },
     ])
-    expect(sysmlCompartmentsOf({ metaclass: 'StateUsage', entry: 'action ignite', exit: 'stop' })).toEqual([{ name: 'actions', rows: [{ text: 'entry action ignite' }, { text: 'exit stop' }] }])
+    expect(sysmlCompartmentsOf({ metaclass: 'StateUsage', entry: 'action ignite', exit: 'stop' })).toEqual([{ name: 'actions', rows: ['entry action ignite', 'exit stop'] }])
   })
 
   it('has the fields of its parts in its form, read back as they were', () => {

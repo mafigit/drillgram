@@ -2,6 +2,7 @@ import { isRequirementRow, requirementLines, requirementRowTexts } from './impor
 import { sysmlName } from './writer'
 import { sysmlReferenceName } from '../tree'
 import { REQUIREMENT_CONNECTION_METACLASSES } from '../requirements'
+import { isVerificationCase } from '../cases'
 import { isSysmlUsage } from '../model'
 import type { SysmlEditTarget, SysmlPlace, SysmlTextEditor } from './editor'
 import type { SysmlTextDocument, SysmlTextElement, SysmlTextReference } from './document'
@@ -31,6 +32,8 @@ const DERIVED = '#RequirementDerivation::derive'
 const REFINEMENT = '#ModelingMetadata::refinement'
 
 const isRequirementLine = (line: Relationship) => (REQUIREMENT_CONNECTION_METACLASSES as readonly string[]).includes(line.sysml?.metaclass ?? '')
+/** A line written as a statement of requirements: not a verify from a verification case, which its objective says (SysML 7/10, `exportCases.ts`). */
+const isRequirementStatementLine = (tree: SysmlTree, line: Relationship) => isRequirementLine(line) && !(line.sysml?.metaclass === 'Verify' && isVerificationCase(tree.nodes.get(line.from)?.element.sysml?.metaclass))
 
 /** A box's subject as its member writes it: `subject v : Vehicle;`. */
 const subjectText = (subject: SysmlFeature) => `subject ${sysmlName(subject.name)}${subject.type !== undefined ? ` : ${subject.type}` : ''};`
@@ -62,7 +65,7 @@ function ownerOf(tree: SysmlTree, line: Relationship): SysmlTreeNode | undefined
 }
 
 /** A name of a box as a statement in an owner writes it. */
-function nameIn(tree: SysmlTree, owner: SysmlTreeNode | undefined, target: string): string {
+export function nameIn(tree: SysmlTree, owner: SysmlTreeNode | undefined, target: string): string {
   // Written as a member of the owner: a node of no box of its own whose parent is the owner.
   const here = owner === undefined ? undefined : ({ element: { id: '', kind: 'box', name: '' }, parent: owner, children: [] } as SysmlTreeNode)
   return sysmlReferenceName(tree, here, tree.nodes.get(target)!)
@@ -76,7 +79,7 @@ const isFeature = (node: SysmlTreeNode | undefined) => node !== undefined && !no
  * ends, a derivation's, a verify's): through the usages it is nested in with dots
  * (`vehicle.engine`), the rest as a qualified name.
  */
-function featureIn(tree: SysmlTree, owner: SysmlTreeNode | undefined, target: string): string {
+export function featureIn(tree: SysmlTree, owner: SysmlTreeNode | undefined, target: string): string {
   const chain: SysmlTreeNode[] = [tree.nodes.get(target)!]
   while (isFeature(chain[0]!.parent) && chain[0]!.parent !== owner && !isAround(chain[0]!.parent!, owner)) chain.unshift(chain[0]!.parent!)
   return [nameIn(tree, owner, chain[0]!.element.id), ...chain.slice(1).map((node) => sysmlName(node.element.name))].join('.')
@@ -130,7 +133,7 @@ function statements(tree: SysmlTree, owner: SysmlTreeNode | undefined, lines: Re
 
 /** The lines of requirements whose statements stand in an owner (undefined: the top), as members of a fresh text. */
 export function requirementStatements(tree: SysmlTree, owner: SysmlTreeNode | undefined, lines: Relationship[]): SysmlMemberDescription[] {
-  const here = lines.filter((line) => isRequirementLine(line) && tree.nodes.has(line.from) && tree.nodes.has(line.to) && ownerOf(tree, line) === owner)
+  const here = lines.filter((line) => isRequirementStatementLine(tree, line) && tree.nodes.has(line.from) && tree.nodes.has(line.to) && ownerOf(tree, line) === owner)
   return statements(tree, owner, here).map((text) => ({ kind: 'text', text }))
 }
 
@@ -162,7 +165,7 @@ export interface RequirementEdit {
  */
 export function editRequirementStatements(edit: RequirementEdit): void {
   const { document, editor, tree, lines } = edit
-  const wanted = lines.filter((line) => isRequirementLine(line) && tree.nodes.has(line.from) && tree.nodes.has(line.to))
+  const wanted = lines.filter((line) => isRequirementStatementLine(tree, line) && tree.nodes.has(line.from) && tree.nodes.has(line.to))
   const left = new Set(wanted)
   const box = (reference: SysmlTextReference) => edit.boxNow(document.resolve(reference))
   for (const element of document.all()) {

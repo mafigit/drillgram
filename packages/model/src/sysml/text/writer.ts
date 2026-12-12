@@ -56,6 +56,8 @@ export const SYSML_WRITTEN_KEYWORDS = {
   VerificationCaseUsage: 'verification',
   UseCaseDefinition: 'use case def',
   UseCaseUsage: 'use case',
+  // A part usage owned as an actor of its case (SysML 7/10): the grammar's ActorUsage.
+  ActorUsage: 'actor',
   ViewDefinition: 'view def',
   ViewUsage: 'view',
   ViewpointDefinition: 'viewpoint def',

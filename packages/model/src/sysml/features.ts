@@ -1,5 +1,6 @@
 import { SYSML_DIRECTIONS, tidySysmlFeature } from './model'
 import { isRequirementMetaclass, requirementCompartments } from './requirements'
+import { caseCompartments } from './cases'
 import type { SysmlElement, SysmlFeature } from './model'
 
 // A feature of a compartment as SysML v2 writes it, the form's row and the card's line alike:
@@ -53,7 +54,9 @@ export function sysmlTitle(name: string, sysml: SysmlElement | undefined): strin
 export function sysmlCompartmentsOf(sysml: SysmlElement): { name: string; rows: string[] }[] {
   const features = (['attributes', 'ports'] as const).flatMap((name) => (sysml[name]?.length ? [{ name, rows: sysml[name]!.map((feature) => printSysmlFeature(feature, { quoted: false })) }] : []))
   const requirement = requirementCompartments(sysml)
-  return [...requirement.before, ...features, ...requirement.after]
+  // A case's subject and objective (SysML 7/10).
+  const cases = caseCompartments(sysml)
+  return [...requirement.before, ...cases.before, ...features, ...requirement.after, ...cases.after]
 }
 
 const NAME = String.raw`(?:'(?:[^'\\]|\\.)*'|[^\s:<>\[\]~']+)`

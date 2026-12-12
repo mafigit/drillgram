@@ -9,16 +9,19 @@
 import type { BoxShape } from '../diagram/model'
 import { REQUIREMENT_CONNECTION_METACLASSES, REQUIREMENT_CONNECTION_PARTS, REQUIREMENT_DEFINITIONS, REQUIREMENT_KEYWORD, REQUIREMENT_PARTS, REQUIREMENT_PART_SAID, REQUIREMENT_USAGES, requirementPartsProblem, tidySysmlConstraints, tidySysmlExpression } from './requirements'
 import type { SysmlRequirementParts } from './requirements'
+import { CASE_CONNECTION_METACLASSES, CASE_CONNECTION_PARTS, CASE_DEFINITIONS, CASE_KEYWORD, CASE_PARTS, CASE_PART_SAID, CASE_USAGES, casePartsProblem, tidySysmlObjective } from './cases'
+import type { SysmlCaseParts } from './cases'
+import { OCCURRENCE_DEFINITIONS, OCCURRENCE_KEYWORD, OCCURRENCE_PARTS, OCCURRENCE_USAGES } from './occurrences'
 
 /**
  * The definitions of the general view (SysML 1/10). A later slice adds its own (an action def, a
  * state def) from a file of its own; drawn with square corners.
  */
-export const SYSML_DEFINITIONS = ['PartDefinition', 'PortDefinition', 'AttributeDefinition', 'ItemDefinition', ...REQUIREMENT_DEFINITIONS] as const
+export const SYSML_DEFINITIONS = ['PartDefinition', 'PortDefinition', 'AttributeDefinition', 'ItemDefinition', ...REQUIREMENT_DEFINITIONS, ...CASE_DEFINITIONS, ...OCCURRENCE_DEFINITIONS] as const
 export type SysmlDefinition = (typeof SYSML_DEFINITIONS)[number]
 
 /** The usages of the general view, each of a definition above; drawn with rounded corners. */
-export const SYSML_USAGES = ['PartUsage', 'PortUsage', 'AttributeUsage', 'ItemUsage', ...REQUIREMENT_USAGES] as const
+export const SYSML_USAGES = ['PartUsage', 'PortUsage', 'AttributeUsage', 'ItemUsage', ...REQUIREMENT_USAGES, ...CASE_USAGES, ...OCCURRENCE_USAGES] as const
 export type SysmlUsage = (typeof SYSML_USAGES)[number]
 
 /** What is neither: a package, drawn as a folder. */
@@ -60,6 +63,8 @@ export const SYSML_KEYWORD: Readonly<Record<SysmlMetaclass, string>> = {
   ItemUsage: 'item',
   Package: 'package',
   ...REQUIREMENT_KEYWORD,
+  ...CASE_KEYWORD,
+  ...OCCURRENCE_KEYWORD,
 }
 
 /** The direction of a feature (`FeatureDirectionKind`): in, out, inout. */
@@ -84,7 +89,7 @@ export interface SysmlFeature {
 }
 
 /** What a box is in SysML v2: its metaclass, and what the general view shows of it. */
-export interface SysmlElement extends SysmlRequirementParts {
+export interface SysmlElement extends SysmlRequirementParts, SysmlCaseParts {
   metaclass: SysmlMetaclass
   /** `abstract`: no instance of its own; its name drawn slanted. `true` only when set. */
   isAbstract?: true
@@ -177,6 +182,8 @@ export const SYSML_ELEMENT_PARTS: Readonly<Record<SysmlMetaclass, readonly Sysml
   ItemUsage: ['isAbstract', 'shortName', 'type', 'multiplicity', 'direction', 'doc', 'attributes', ...SOURCE_PARTS],
   Package: ['shortName', 'doc', ...SOURCE_PARTS],
   ...REQUIREMENT_PARTS,
+  ...CASE_PARTS,
+  ...OCCURRENCE_PARTS,
 }
 
 /** Whether a box of this metaclass has that part of `sysml` data (`SYSML_ELEMENT_PARTS`). */
@@ -202,7 +209,7 @@ export function sysmlShape(sysml: { metaclass: string } | undefined): BoxShape |
  * a part owned by its owner, drawn as a line where the owner is not drawn around it. Each later
  * slice adds its own (a connection, a flow, a satisfy) from a file of its own.
  */
-export const SYSML_CONNECTION_METACLASSES = ['Specialization', 'FeatureTyping', 'Subsetting', 'Redefinition', 'Dependency', 'FeatureMembership', ...REQUIREMENT_CONNECTION_METACLASSES] as const
+export const SYSML_CONNECTION_METACLASSES = ['Specialization', 'FeatureTyping', 'Subsetting', 'Redefinition', 'Dependency', 'FeatureMembership', ...REQUIREMENT_CONNECTION_METACLASSES, ...CASE_CONNECTION_METACLASSES] as const
 export type SysmlConnectionMetaclass = (typeof SYSML_CONNECTION_METACLASSES)[number]
 
 export function isSysmlConnectionMetaclass(value: unknown): value is SysmlConnectionMetaclass {
@@ -233,6 +240,7 @@ export const SYSML_CONNECTION_PARTS: Readonly<Record<SysmlConnectionMetaclass, r
   Dependency: [],
   FeatureMembership: [],
   ...REQUIREMENT_CONNECTION_PARTS,
+  ...CASE_CONNECTION_PARTS,
 }
 
 /** The way SysML v2's text says each relationship (`:>`, `:`, `:>>`, `dependency`); none for a membership, which is nesting. */
@@ -257,7 +265,8 @@ const flag = (value: unknown) => value === undefined || value === true
 /** A metaclass in words, with its article: "an attribute definition". */
 const metaclassInWords = (metaclass: string) => {
   const words = metaclass.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()
-  return `${/^[aeiou]/.test(words) ? 'an' : 'a'} ${words}`
+  // "a use case", as it is said: a "u" said as "you" takes "a".
+  return `${/^[aeiou]/.test(words) && !/^u(se|ni)/.test(words) ? 'an' : 'a'} ${words}`
 }
 
 /** What a box says it has when it has a part its metaclass does not, after "only a …". */
@@ -274,6 +283,7 @@ const PART_SAID: Record<SysmlElementPart, string> = {
   origin: 'has an origin',
   unmapped: 'keeps text',
   ...REQUIREMENT_PART_SAID,
+  ...CASE_PART_SAID,
 }
 
 function strayPartProblem(sysml: Record<string, unknown>): string | undefined {
@@ -328,6 +338,7 @@ export function sysmlElementProblem(sysml: unknown): string | undefined {
     listProblem(sysml.ports, 'ports', (feature) => featureProblem(feature, 'port')) ??
     originProblem(sysml.origin) ??
     requirementPartsProblem(sysml) ??
+    casePartsProblem(sysml) ??
     keptTextProblem(sysml.unmapped)
   )
 }
@@ -458,6 +469,7 @@ export function tidySysmlElement(value: unknown): SysmlElement | undefined {
     require: has('require') ? tidySysmlConstraints(value.require) : undefined,
     assume: has('assume') ? tidySysmlConstraints(value.assume) : undefined,
     expression: has('expression') ? tidySysmlExpression(value.expression) : undefined,
+    objective: has('objective') ? tidySysmlObjective(value.objective) : undefined,
   })
 }
 

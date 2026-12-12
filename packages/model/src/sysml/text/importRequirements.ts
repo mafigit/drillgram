@@ -75,7 +75,7 @@ function plain(element: SysmlTextElement): boolean {
 const typedOnce = (element: SysmlTextElement) => element.references.length <= 1 && element.references.every((reference) => reference.role === 'typing' && !reference.conjugated)
 
 /** Whether a member is a requirement's subject as a row of it: its first subject, a name and at most a type. */
-function isSubjectRow(element: SysmlTextElement, owner: SysmlTextElement): boolean {
+export function isSubjectRow(element: SysmlTextElement, owner: SysmlTextElement): boolean {
   if (element.membership !== 'subject' || element.metaclass !== 'ReferenceUsage') return false
   if (owner.members.find((member) => member.membership === 'subject') !== element) return false
   return element.name !== undefined && plain(element) && typedOnce(element) && element.members.length === 0 && expressionNodes(element).length === 0

@@ -5,6 +5,8 @@ import { readSysmlDocument } from './import'
 import { sysmlLayoutTarget, writeSysmlDrawing } from './layout'
 import { sysmlName, writeSysml } from './writer'
 import { editRequirementParts, editRequirementStatements, isRequirementStatement, requirementMembers, requirementStatements } from './exportRequirements'
+import { caseMembers, caseStatements, editCaseStatements, sysmlSequences } from './exportCases'
+import type { SysmlSequenceWritten } from './exportCases'
 import { sysmlDrawingOf, sysmlReferenceName, sysmlTree, sysmlTreeName } from '../tree'
 import { DiagramFormatError } from '../../diagram/model'
 import type { SysmlTextDocument, SysmlTextElement, SysmlTextReference } from './document'
@@ -56,7 +58,7 @@ function rowDescription(row: SysmlFeature, metaclass: 'AttributeUsage' | 'PortUs
 }
 
 /** A box as the writer describes it: its header, its doc, its rows, and its members (boxes too, unless `alone`). */
-function describe(node: SysmlTreeNode, tree: SysmlTree, lines: Relationship[], alone = false): SysmlElementDescription {
+function describe(node: SysmlTreeNode, tree: SysmlTree, lines: Relationship[], alone = false, sequences: SysmlSequenceWritten[] = []): SysmlElementDescription {
   const { element } = node
   const sysml = element.sysml
   const metaclass: SysmlWrittenMetaclass = sysml?.metaclass ?? 'PartUsage'
@@ -68,11 +70,13 @@ function describe(node: SysmlTreeNode, tree: SysmlTree, lines: Relationship[], a
   const requirement = requirementMembers(sysml)
   const members: SysmlMemberDescription[] = [
     ...requirement.first,
+    ...caseMembers(tree, node, lines),
     ...(sysml?.attributes ?? []).map((row) => rowDescription(row, 'AttributeUsage')),
     ...(sysml?.ports ?? []).map((row) => rowDescription(row, 'PortUsage')),
     ...requirement.rows,
-    ...(alone ? [] : node.children.map((child) => describe(child, tree, lines))),
+    ...(alone ? [] : node.children.map((child) => describe(child, tree, lines, false, sequences))),
     ...(alone ? [] : requirementStatements(tree, node, lines)),
+    ...(alone ? [] : caseStatements(tree, node, lines, sequences)),
     ...(sysml?.unmapped ?? []).map((text): SysmlMemberDescription => ({ kind: 'text', text })),
     ...requirement.last,
   ]
@@ -105,9 +109,11 @@ function dependencyText(tree: SysmlTree, line: Relationship): string {
 function fresh(diagram: Diagram): string {
   const tree = sysmlTree(diagram)
   const lines = diagram.relationships
-  const members: SysmlMemberDescription[] = tree.roots.map((node) => describe(node, tree, lines))
+  const sequences = sysmlSequences(diagram, tree)
+  const members: SysmlMemberDescription[] = tree.roots.map((node) => describe(node, tree, lines, false, sequences))
   for (const line of lines) if (isDependency(line)) members.push({ kind: 'text', text: dependencyText(tree, line) })
   members.push(...requirementStatements(tree, undefined, lines))
+  members.push(...caseStatements(tree, undefined, lines, sequences))
   const drawing = sysmlDrawingOf(diagram)
   if (drawing !== undefined) members.push({ kind: 'text', text: drawing })
   return writeSysml(members)
@@ -377,20 +383,23 @@ function edited(diagram: Diagram): string {
   }
   for (const line of wantedLines) if (left.has(line)) guarded('A dependency', () => editor.addMember(undefined, dependencyText(tree, line), atTop()))
   // Satisfy, verify, derivation and refinement (SysML 5/10), as the dependencies.
-  editRequirementStatements({
+  const statementEdit = {
     document,
     editor,
     tree,
     lines,
     isBoxText,
-    boxNow: (element) => {
+    boxNow: (element: SysmlTextElement | undefined) => {
       const box = element === undefined ? undefined : baseIdAt.get(key(pathOf(element)))
       return box === undefined ? undefined : (claimOf.get(box)?.element.id ?? null)
     },
-    handle: (node) => handles.get(node),
+    handle: (node: SysmlTreeNode) => handles.get(node),
     atTop,
     guarded,
-  })
+  }
+  editRequirementStatements(statementEdit)
+  // Objectives, includes and messages (SysML 7/10), likewise.
+  editCaseStatements(statementEdit, sysmlSequences(diagram, tree))
 
   // 5. Boxes of the text that are gone, with what is in them (what moved out of them has moved).
   for (const [at, { text }] of baseAt) {

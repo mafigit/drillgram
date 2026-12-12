@@ -1,0 +1,181 @@
+import { isSysmlToken, isTrivia } from './cst'
+import { isSubjectRow, requirementLines } from './importRequirements'
+import { isVerificationCase } from '../cases'
+import { printSysmlMessage } from '../sequence'
+import type { SysmlTextElement, SysmlTextReference } from './document'
+import type { SysmlCaseParts } from '../cases'
+import { tidySysmlFeature } from '../model'
+import type { SysmlFeature, SysmlMetaclass } from '../model'
+
+// Cases and sequences read into boxes, lines and messages (SysML 7/10), for the import
+// (`import.ts`) and for the export of an imported text (`exportCases.ts`), which must read a text
+// exactly as the import does.
+//
+// - A use case, an analysis case and a verification case, each a definition or a usage, is a box;
+//   an actor (`actor driver : Driver;`) a box inside its case. A stakeholder stays text: no view
+//   draws one yet. The anonymous `verification { objective { verify R; } }` that the export of
+//   requirements writes in a box (SysML 5/10) is no box: it is a verify from that box.
+// - A case's first `subject v : Vehicle;` is its subject, as a requirement's is. Its first
+//   `objective` that holds no more than a doc and, in a verification case, `verify R;` statements
+//   whose requirements are boxes, is its objective (the doc) and a line `Verify` from the case to
+//   each requirement. An objective that says more stays text, whole.
+// - `include use case name : Start;`, `include start;` and `include use case name :> start;` in a
+//   box, with no body, are a line `Include` from that box to Start (or start), labelled with the
+//   name, where the target is a box; else text.
+// - `message name of Payload from a to b;` (also after `then`) whose ends are boxes that stand in
+//   the same owner as the message, or event occurrences in them, is a message of that owner's
+//   sequence, in the order of the text; else text. A succession between messages stays text.
+
+/** The cases' metaclasses of the text that are boxes, for `BOXES`. */
+export const CASE_BOXES: Readonly<Record<string, SysmlMetaclass>> = {
+  UseCaseDefinition: 'UseCaseDefinition',
+  UseCaseUsage: 'UseCaseUsage',
+  AnalysisCaseDefinition: 'AnalysisCaseDefinition',
+  AnalysisCaseUsage: 'AnalysisCaseUsage',
+  VerificationCaseDefinition: 'VerificationCaseDefinition',
+  VerificationCaseUsage: 'VerificationCaseUsage',
+  // The owners and lifelines of a sequence (sysml/occurrences.ts).
+  OccurrenceDefinition: 'OccurrenceDefinition',
+  OccurrenceUsage: 'OccurrenceUsage',
+}
+
+/** The metaclass of the box an element is by its membership: an actor is a part usage owned as an actor. */
+export function caseBoxMetaclass(element: SysmlTextElement): SysmlMetaclass | undefined {
+  return element.membership === 'actor' && element.metaclass === 'PartUsage' ? 'ActorUsage' : undefined
+}
+
+/** Whether an element the box list names is a box here: not a stakeholder, not the requirements' anonymous verification of a verify. */
+export function caseIsBox(element: SysmlTextElement): boolean {
+  if (element.membership === 'stakeholder') return false
+  if (element.metaclass === 'VerificationCaseUsage' && element.name === undefined && requirementLines(element, 'owner', () => 'box') !== undefined) return false
+  return true
+}
+
+/** Whether an element of the text is a case's: its box keeps a subject and an objective. */
+const isCaseText = (element: SysmlTextElement | undefined) => element !== undefined && /Case(Definition|Usage)$/.test(element.metaclass) && CASE_BOXES[element.metaclass] !== undefined
+
+/** Whether a body holds no expression, only its members and its braces. */
+const noExpression = (element: SysmlTextElement) => (element.body?.children ?? []).every((child) => isSysmlToken(child) || child.element === true)
+/** Whether a body holds nothing at all: `;` or `{ }`. */
+const empty = (element: SysmlTextElement) => element.members.length === 0 && (element.body?.children ?? []).every((child) => isSysmlToken(child) && (isTrivia(child) || ['{', '}', ';'].includes(child.text)))
+
+/** Whether nothing modifies an element: no prefix, no short name, no multiplicity, no value. */
+function plain(element: SysmlTextElement): boolean {
+  const m = element.modifiers
+  return (
+    element.visibility === undefined &&
+    element.shortName === undefined &&
+    element.multiplicity === undefined &&
+    element.value === undefined &&
+    m.direction === undefined &&
+    !(m.isAbstract || m.isVariation || m.isIndividual || m.isDerived || m.isConstant || m.isReference || m.isEnd || m.isOrdered || m.isNonunique || m.isNegated) &&
+    m.portion === undefined
+  )
+}
+
+/** Whether a member is `verify R;`, and no more. */
+const isVerify = (element: SysmlTextElement) =>
+  element.metaclass === 'RequirementUsage' &&
+  element.membership === 'verify' &&
+  /^verify\s/.test(element.text) &&
+  element.name === undefined &&
+  plain(element) &&
+  empty(element) &&
+  element.references.length === 1 &&
+  element.references[0]!.role === 'referenceSubsetting'
+
+/** An objective as a case's box reads it: its doc and the requirements it verifies, each a box (`box`); undefined when it says more, or names what is no box. */
+export interface CaseObjective {
+  doc?: string
+  /** The boxes of the requirements it verifies, in order; null for one no longer there. */
+  verifies: (string | null)[]
+  /** Its `verify R;` statements, in order. */
+  statements: SysmlTextElement[]
+}
+
+/** A case's first objective, read: its doc and its verifies; undefined when it is none of its rows. */
+export function caseObjective(element: SysmlTextElement, owner: SysmlTextElement, box: (reference: SysmlTextReference) => string | null | undefined): CaseObjective | undefined {
+  if (!isCaseText(owner) || element.membership !== 'objective' || element.metaclass !== 'RequirementUsage') return undefined
+  if (owner.members.find((member) => member.membership === 'objective') !== element) return undefined
+  if (element.name !== undefined || element.references.length > 0 || !plain(element) || !noExpression(element)) return undefined
+  const [first, ...rest] = element.members
+  const doc = first?.metaclass === 'Documentation' && first.annotation?.locale === undefined ? first : undefined
+  const statements = doc === undefined ? element.members : rest
+  if (!statements.every(isVerify) || (statements.length > 0 && !isVerificationCase(CASE_BOXES[owner.metaclass]))) return undefined
+  const verifies = statements.map((statement) => box(statement.references[0]!))
+  if (verifies.some((id) => id === undefined)) return undefined
+  return { ...(doc !== undefined && { doc: doc.annotation!.body }), verifies: verifies as (string | null)[], statements }
+}
+
+/** Whether a member of an owner is one of the parts of a case the import reads into its box: its subject, its objective. */
+export function isCaseRow(element: SysmlTextElement, owner: SysmlTextElement, box: (reference: SysmlTextReference) => string | null | undefined): boolean {
+  if (!isCaseText(owner)) return false
+  return isSubjectRow(element, owner) || caseObjective(element, owner, box) !== undefined
+}
+
+/** The parts of a case's box read from its text: its subject, as a requirement's is read, and its objective. */
+export function caseData(element: SysmlTextElement, box: (reference: SysmlTextReference) => string | null | undefined): SysmlCaseParts & { subject?: SysmlFeature } {
+  if (!isCaseText(element)) return {}
+  const objective = element.members.map((member) => caseObjective(member, element, box)).find((one) => one !== undefined)
+  const subject = caseSubject(element)
+  return {
+    ...(subject !== undefined && { subject: tidySysmlFeature({ name: subject.name, type: subject.references[0]?.text }) }),
+    ...(objective?.doc !== undefined && { objective: objective.doc }),
+  }
+}
+
+/** A case's subject, read: the first `subject` of a case that says a name and at most a type. */
+export function caseSubject(element: SysmlTextElement): SysmlTextElement | undefined {
+  return isCaseText(element) ? element.members.find((member) => isSubjectRow(member, element)) : undefined
+}
+
+/** An include as read: from the use case it stands in to the one it includes, by their ids. */
+export interface IncludeLine {
+  from: string
+  to: string
+  label?: string
+}
+
+/**
+ * The line an include draws, its end resolved to a box by `box` (`undefined`: no box, `null`: a
+ * box no longer there); undefined when it is no include of ours. `owner` is the box it stands in.
+ */
+export function includeLine(element: SysmlTextElement, owner: string | undefined, box: (reference: SysmlTextReference) => string | null | undefined): IncludeLine | null | undefined {
+  if (element.metaclass !== 'IncludeUseCaseUsage' || owner === undefined || !plain(element) || !empty(element) || element.references.length !== 1) return undefined
+  const [reference] = element.references
+  const declared = /^include\s+use\s+case\b/.test(element.text)
+  const fits = declared ? ['typing', 'subsetting', 'specialization'].includes(reference!.role) : reference!.role === 'referenceSubsetting' && element.name === undefined
+  if (!fits) return undefined
+  const to = box(reference!)
+  if (to === undefined) return undefined
+  return to === null ? null : { from: owner, to, ...(element.name !== undefined && { label: element.name }) }
+}
+
+/** A message as read: between two lifelines, by the elements of the text they are, with its text. */
+export interface SysmlTextMessage {
+  from: SysmlTextElement
+  to: SysmlTextElement
+  text: string
+}
+
+/**
+ * A message of a sequence (`message name of Payload from a to b;`), its ends the elements of the
+ * text they are: the boxes `isBox` says, which stand in the same owner as the message, or event
+ * occurrences in them; undefined when it is no such message.
+ */
+export function sysmlMessage(element: SysmlTextElement, resolve: (reference: SysmlTextReference) => SysmlTextElement | undefined, isBox: (element: SysmlTextElement) => boolean): SysmlTextMessage | undefined {
+  if (element.metaclass !== 'FlowUsage' || !/^(then\s+)?message\b/.test(element.text) || !plain(element) || !empty(element)) return undefined
+  const ends = element.references.filter((reference) => reference.role === 'end')
+  const payloads = element.references.filter((reference) => reference.role === 'payload')
+  if (ends.length !== 2 || payloads.length > 1 || ends.length + payloads.length !== element.references.length) return undefined
+  const lifeline = (reference: SysmlTextReference): SysmlTextElement | undefined => {
+    let found = resolve(reference)
+    // An event occurrence a message starts or ends at stands on the lifeline it is in.
+    while (found !== undefined && found.metaclass === 'EventOccurrenceUsage' && !isBox(found)) found = found.owner
+    return found !== undefined && isBox(found) && found.owner === element.owner ? found : undefined
+  }
+  const [from, to] = ends.map(lifeline)
+  if (from === undefined || to === undefined) return undefined
+  return { from, to, text: printSysmlMessage({ ...(element.name !== undefined && { name: element.name }), ...(payloads[0] !== undefined && { payload: payloads[0].text }) }) }
+}
+

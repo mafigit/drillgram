@@ -1,5 +1,6 @@
 import { DiagramFormatError } from '../diagram/model'
 import { cardSize, findViewInside, ownSize, viewTitle } from '../diagram/workspace'
+import { sysmlSequencesOf } from './sequence'
 import type { Diagram, DiagramElement, DrawnBox, Relationship } from '../diagram/model'
 import type { ModelObject, View, Workspace } from '../diagram/workspace'
 
@@ -64,6 +65,8 @@ export function sysmlDiagramOfView(ws: Workspace, viewId: string): Diagram {
       ...(connection.technology !== undefined && { technology: connection.technology }),
       ...(connection.sysml !== undefined && { sysml: connection.sysml }),
     }))
+  // The sequence views whose lifelines it writes (SysML 7/10): their messages, in their order.
+  const referred = sysmlSequencesOf(ws, wanted)
   return {
     level: 'context',
     title: viewTitle(ws, viewId),
@@ -72,5 +75,6 @@ export function sysmlDiagramOfView(ws: Workspace, viewId: string): Diagram {
     relationships,
     ...(Object.keys(boxes).length > 0 && { layout: { boxes, lines: [] } }),
     ...(source !== undefined && { sysmlSource: source }),
+    ...(Object.keys(referred).length > 0 && { referred }),
   }
 }

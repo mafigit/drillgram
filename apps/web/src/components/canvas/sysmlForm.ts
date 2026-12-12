@@ -2,6 +2,7 @@ import { SYSML_CONNECTION_METACLASSES, isSysmlDefinition, isSysmlUsage, parseSys
 import type { BoxShape, ElementKind, SysmlConnectionMetaclass, SysmlDirection, SysmlElement, SysmlFeature, SysmlMetaclass, UmlElement } from '@drillgram/model'
 import { drawnAsClassifier } from './umlForm'
 import { REQUIREMENT_ABOUT, REQUIREMENT_LABEL, REQUIREMENT_LIBRARY, REQUIREMENT_RELATIONSHIP_LABEL } from './sysmlRequirements'
+import { CASE_ABOUT, CASE_LABEL, CASE_LIBRARY, CASE_RELATIONSHIP_LABEL } from './sysmlCases'
 
 // What a box is in SysML v2 as its form holds it (AddObjectForm.vue, SysML 1/10): every feature of
 // its compartments a line of text as SysML writes it, a row each, as UML's attributes are (J89).
@@ -27,6 +28,8 @@ export interface SysmlForm {
   assume: string[]
   /** A constraint's expression: `mass <= 2000`. */
   expression: string
+  /** A case's objective, its doc (SysML 7/10). */
+  objective: string
 }
 
 /** The names the library and the form give each metaclass, as SysML's keywords say them. */
@@ -41,6 +44,7 @@ export const SYSML_LABEL: Record<SysmlMetaclass, string> = {
   ItemUsage: 'Item',
   Package: 'Package',
   ...REQUIREMENT_LABEL,
+  ...CASE_LABEL,
 }
 
 /** What each shape of the library "SysML" is for, in one line. */
@@ -55,10 +59,11 @@ export const SYSML_ABOUT: Record<SysmlMetaclass, string> = {
   ItemUsage: 'An item of its owner, typed by an item def',
   Package: 'A folder of definitions and usages',
   ...REQUIREMENT_ABOUT,
+  ...CASE_ABOUT,
 }
 
 /** The metaclasses the library "SysML" offers, in its order, and the form too. */
-export const SYSML_LIBRARY_METACLASSES = ['PartDefinition', 'PartUsage', 'PortDefinition', 'PortUsage', 'AttributeDefinition', 'ItemDefinition', 'ItemUsage', 'Package', ...REQUIREMENT_LIBRARY] as const satisfies readonly SysmlMetaclass[]
+export const SYSML_LIBRARY_METACLASSES = ['PartDefinition', 'PartUsage', 'PortDefinition', 'PortUsage', 'AttributeDefinition', 'ItemDefinition', 'ItemUsage', 'Package', ...REQUIREMENT_LIBRARY, ...CASE_LIBRARY] as const satisfies readonly SysmlMetaclass[]
 
 /** What the form of a box offers to make it in SysML: the library's, then an attribute usage, which the form alone offers. */
 export const SYSML_FORM_METACLASSES: readonly SysmlMetaclass[] = [...SYSML_LIBRARY_METACLASSES, 'AttributeUsage']
@@ -72,12 +77,13 @@ export const SYSML_RELATIONSHIP_LABEL: Record<SysmlConnectionMetaclass, string> 
   Dependency: 'Dependency',
   FeatureMembership: 'Composite membership',
   ...REQUIREMENT_RELATIONSHIP_LABEL,
+  ...CASE_RELATIONSHIP_LABEL,
 }
 
 export const SYSML_RELATIONSHIP_KINDS = SYSML_CONNECTION_METACLASSES
 
 export function emptySysmlForm(metaclass: SysmlMetaclass | '' = ''): SysmlForm {
-  return { metaclass, isAbstract: false, shortName: '', type: '', multiplicity: '', direction: '', doc: '', attributes: [], ports: [], subject: '', require: [], assume: [], expression: '' }
+  return { metaclass, isAbstract: false, shortName: '', type: '', multiplicity: '', direction: '', doc: '', attributes: [], ports: [], subject: '', require: [], assume: [], expression: '', objective: '' }
 }
 
 /** The form of what a box is in SysML; an empty one for a box that is nothing in SysML. */
@@ -97,6 +103,7 @@ export function sysmlFormOf(sysml: SysmlElement | undefined): SysmlForm {
     require: (sysml.require ?? []).map(printSysmlConstraint),
     assume: (sysml.assume ?? []).map(printSysmlConstraint),
     expression: sysml.expression ?? '',
+    objective: sysml.objective ?? '',
   }
 }
 
@@ -125,6 +132,7 @@ export function sysmlOfForm(form: SysmlForm, before?: SysmlElement): SysmlElemen
       require: form.require.map((row) => parseSysmlConstraint(row)),
       assume: form.assume.map((row) => parseSysmlConstraint(row)),
       expression: form.expression,
+      objective: form.objective,
     }) ?? null
   )
 }

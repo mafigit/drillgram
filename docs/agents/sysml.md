@@ -278,7 +278,71 @@ then the other views and the hints (SysML 9/10, J147). The owner's decisions are
   at none. A warning on the line.
 - **Not yet:** an expression of several lines is written with the indentation of its new place and
   read back with it; a short name changed on an imported requirement (as any box, SysML 3/10); a
-  `require` that names a requirement, actors, stakeholders, concerns and `frame` stay kept text.
+  `require` that names a requirement, stakeholders, concerns and `frame` stay kept text (actors are
+  boxes since SysML 7/10, below).
+
+## Cases and sequences (SysML 7/10, J145)
+
+- **Metaclasses** (`sysml/cases.ts`, `sysml/occurrences.ts`, taken into the lists and tables of
+  `model.ts` with one line each): `UseCaseDefinition`, `AnalysisCaseDefinition`,
+  `VerificationCaseDefinition` (square corners), `UseCaseUsage`, `AnalysisCaseUsage`,
+  `VerificationCaseUsage` (rounded), «use case def», «analysis», «verification def» …; `ActorUsage`,
+  «actor»; `OccurrenceDefinition` and `OccurrenceUsage`, «occurrence def», «occurrence», the owners
+  and lifelines of a sequence beside parts. A case keeps its `subject` (the requirements' part,
+  `subject vehicle : Vehicle`) and its `objective` (the doc of `objective { doc /* … */ }`), shown in
+  the compartments "subject" and "objective" (`caseCompartments`); a usage its type and multiplicity.
+  An actor is SysML's grammar's `ActorUsage`, a part usage owned as an actor of its case: a box inside
+  its case, drawn as a stick figure over its keyword (`STICK_FIGURE` in `canvas/sysmlCases.ts`, the
+  canvas, its measure and the SVG); it keeps a part usage's parts but ports and `abstract`, which SysML
+  does not write before `actor`. An analysis case's `return` result stays kept text.
+- **Lines**: `Include` (`CASE_CONNECTION_METACLASSES`) from the use case that includes to the one
+  included, dashed with an open arrow and «include», labelled with the name of the included use case
+  usage. A `Verify` from a verification case is its objective's `verify`; from any other box it stays
+  the requirements' (SysML 5/10). The subject is no frame: the box model's frame is the box a view is
+  inside, and a case's subject is a feature of it, not its owner; it is a compartment.
+- **The import** (`text/importCases.ts`): a case and an occurrence, a definition or a usage, is a box,
+  an actor a box inside its case; a stakeholder stays text (no view draws one), and so do concerns and
+  `frame`. A case's first subject with a name and at most a type is its subject; its first
+  `objective` that holds no more than a doc and, in a verification case, `verify R;` whose
+  requirements are boxes, is its objective and a `Verify` from the case to each; else the objective is
+  kept text, whole. `include use case n : Start;`, `include start;` and `include use case n :> start;`
+  with no body are an `Include` from the box they stand in, where the target is a box. The anonymous
+  `verification { objective { verify R; } }` the requirements' export writes in a box is no box.
+- **The export** (`text/exportCases.ts`): fresh, a case's objective comes after its subject, with the
+  verifies of a verification case in it; an include stands in the use case that includes, `include use
+  case n : Start;` to a definition, `include start;` (`include use case n :> start;` with a label) to a
+  usage. Edited, an objective that changed is written anew where it stood (an objective kept as text
+  that would change is a `DiagramFormatError`); includes as the requirements' statements.
+- **The sequence view** (`sysml/sequence.ts`): the notation `sysmlSequence`, "SysML sequence view", is
+  an interaction of the workspace (`Workspace.interactions`, as J107's) drawn by an added view: its
+  lifelines are boxes, its messages are drawn as UML's sequence diagram draws them, with its tools
+  (`InteractionLayer.vue`, the list of messages, MCP's `add_message`, …). Made with "New SysML sequence
+  view…" under "SysML…" of the notation picker, or MCP's `create_interaction` with `notation:
+  'sysmlSequence'` (`interactionAdded`'s `notation`, `addInteraction`'s, `SEQUENCE_NOTATIONS`). It
+  opens "Add shape" on the library "SysML". A message's text is SysML's between `message` and `from`:
+  `start of StartCmd`, `of StartCmd`, `start` (`parseSysmlMessage`, `printSysmlMessage`); other text is
+  its name, quoted. Its kind is UML's and is not written; a combined fragment is not either (SysML's
+  messages stand in none).
+- **Its text**: a view's export (`sysmlDiagramOfView`) carries every sequence view whose lifelines are
+  all boxes it writes (`Diagram.referred`, `notation: 'sysmlSequence'`, `sysmlSequencesOf`). Its
+  messages stand in the innermost box all its lifelines stand in (else at the top of the file), after
+  its members: `message start of StartCmd from driver to car;`, each after the first with `then` in a
+  definition's or a usage's body (not a package's, where SysML takes no `then`). The import reads
+  `message name of Payload from a to b;` (after `then` too) whose ends are boxes in the same owner as
+  the message, or event occurrences in them (`from driver.turnKey`: drawn at `driver`), into one
+  sequence per owner, in the order of the text (`ReferredInteraction.owner`); `importNamedInteractions`
+  makes it a SysML sequence view of that owner, its lifelines the boxes of their names. A succession
+  (`first m1 then m2;`) and an event occurrence stay text. Edited, the messages stay as written as far
+  as they are the same and in the same order; from the first that differs, they are taken out and
+  written anew after the owner's members, so the text has them in their order.
+- **MCP**: `objective` on `sysml` of `add_box` and `edit_box`; `Include` on the relationship tools;
+  `create_interaction`'s `notation`; `read_requirements` says a verification case among `verified_by`.
+- **The hints** (`sysml/caseHints.ts`): `sysml.include-end`, an include that starts or ends at no use
+  case (`sysmlEndRule`); `sysml.actor-owner`, an actor that stands in no case or requirement.
+- **Not yet:** event occurrences drawn on their lifelines (a message to one is drawn at its lifeline,
+  and a message written anew names the lifeline, not the event); a message's kind; successions between
+  messages other than their order; the subject drawn as a frame around a case; stakeholders, concerns
+  and `frame` (kept text, as before); a typing hint for cases and actors.
 
 ## Hints (SysML 9/10, J147)
 
@@ -297,6 +361,8 @@ agent's `check_diagram`, as UML's do; "SysML rules" switches them off for the wo
 | `sysml.redefinition` | a redefinition (`:>>`) of a usage whose owner the redefining usage's owner does not specialize or is not typed by, however far up; or the redefining usage has no owner | warning | the redefinition |
 | `sysml.specialization-cycle` | an element specializes itself through specializations, subsettings and redefinitions, with the shortest way round | warning | each element in the cycle |
 | `sysml.requirement-end` | a satisfy or a verify ends at no requirement, a derivation starts or ends at none (SysML 5/10, below "Requirements") | warning | the line |
+| `sysml.include-end` | an include starts or ends at no use case (SysML 7/10, "Cases and sequences") | warning | the line |
+| `sysml.actor-owner` | an actor stands in no case or requirement (SysML 7/10) | warning | the box |
 
 - **Names** (`nameResolver` in `sysml/hintParts.ts`): a name resolves to a SysML box of that name or
   short name, anywhere in the workspace (a box has no `import` to narrow it down); a qualified name
@@ -384,6 +450,11 @@ export of SysML v2.**
   def added that specializes it and depends on another box, every box placed); unedited, each gives
   its text back (apps/web `sysmlSamples.spec.ts`). On 2026-12-12 the pilot read all 14 samples; with
   `ScalarValues::Boolean` of `DiagramBox` misspelt on purpose it refused `exported-drawn`.
+- **Cases and sequences (SysML 7/10)** are in the samples: `round-trip-cases` (use cases with a subject,
+  actors, an objective and an include, an analysis with its result, verification cases, messages of an
+  occurrence def, one to an event occurrence), the same edited (`editedCases`: an objective and a subject
+  changed, a verify and an include drawn, the messages turned round and one added) and a drawn model
+  fresh (`exported-cases-drawn`).
 - **Requirements (SysML 5/10)** are in the samples too: `round-trip-requirements` (requirements with
   ids, text, subject and constraints, nested; satisfy, verify, derivation, refinement), the same
   edited (`editedRequirements`: a subject, a constraint and an expression changed, each line drawn
@@ -417,4 +488,5 @@ export of SysML v2.**
 | The official examples check: the image, the read, the pilot's side, the known gaps; our samples and round-trip cases | `deploy/sysml-check/` (`check`, `Dockerfile`, `read.check.ts`, `SysmlCheck.java`, `gaps.tsv`), `sysml/testing/sysmlSamples.ts`, apps/web `lib/__tests__/sysmlSamples.spec.ts` |
 | The export: the format, a view as a diagram, the tree, names and the package at the end; fresh and edited text | `sysml/format.ts` (`sysmlFormat`), `sysml/view.ts` (`sysmlDiagramOfView`), `sysml/tree.ts` (`sysmlTree`, `sysmlReferenceName`, `sysmlDrawingOf`), `sysml/text/export.ts`, `sysml/text/layout.ts` (`readSysmlDrawing`) |
 | Requirements: metaclasses, parts, lines and compartments; their import and export; the grid; the hint | `sysml/requirements.ts`, `sysml/text/importRequirements.ts`, `sysml/text/exportRequirements.ts`, `sysml/requirementGrid.ts`, `sysml/requirementHints.ts`, apps/web `canvas/sysmlRequirements.ts`, `RequirementsGrid.vue` |
+| Cases, actors, occurrences and the sequence view: metaclasses, parts, the include, messages; their import and export; the hints | `sysml/cases.ts`, `sysml/occurrences.ts`, `sysml/sequence.ts`, `sysml/caseHints.ts`, `sysml/text/importCases.ts`, `sysml/text/exportCases.ts`, apps/web `canvas/sysmlCases.ts`, `NewSequenceDiagram.vue` |
 | The export in the app: the menu, the worker | `ExportMenu.vue`, `export/download.ts`, `workers/sysml.worker.ts`, `lib/sysmlImport.ts` (`writeSysmlInBackground`), MCP `export_diagram` in `lib/agentEditor.ts` |

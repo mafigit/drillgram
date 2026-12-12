@@ -192,6 +192,8 @@ export const NOTATION_LIBRARY: Record<ViewNotation, string> = {
   umlTiming: 'UML',
   // SysML v2's general view (SysML 1/10): its definitions and usages.
   sysmlGeneral: 'SysML',
+  // SysML's sequence view (SysML 7/10): its lifelines are parts and occurrences.
+  sysmlSequence: 'SysML',
 }
 
 /** What each vertex of a state machine is for, in one line, for the shape picker (J105). */

@@ -39,6 +39,8 @@ export function sysmlEndMark(sysml: SysmlConnection, side: 'source' | 'target'):
     case 'Verify':
     case 'Derivation':
     case 'Refinement':
+    // SysML 7/10: an include, «include» on the line.
+    case 'Include':
       return 'arrow'
   }
 }
@@ -49,7 +51,7 @@ export function sysmlDashed(sysml: SysmlConnection | undefined): boolean {
 }
 
 /** The relationships drawn dashed: a dependency, and those of requirements (SysML 5/10). */
-const DASHED = new Set(['Dependency', 'Satisfy', 'Verify', 'Derivation', 'Refinement'])
+const DASHED = new Set(['Dependency', 'Satisfy', 'Verify', 'Derivation', 'Refinement', 'Include'])
 
 const r = (n: number) => Math.round(n * 10) / 10
 const at = (p: Point, d: Point, along: number, across: number): Point => ({ x: p.x - d.x * along - d.y * across, y: p.y - d.y * along + d.x * across })

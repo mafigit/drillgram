@@ -195,10 +195,14 @@ in the Cloudflare build: the relay is the server, or the Worker.
    "Shop", load the example "Serverless API" beside it and undo. Attach an
    icon, copy a box, place an existing box on a new view, and export SVG and PNG. Remove the
    view, a group, a relationship and a box.
-9. Start sharing, add a box; through MCP add the box "Billing"; open the history. Open the box.
+9. Start sharing; hover the chip, wait twenty minutes and hover it again; add a box; connect an
+   MCP client, then through it add the box "Billing"; open the history. Open the box.
    Make a workspace "Other" and press "Stay". Press
    "Other" in the workspace menu and press "Leave and stop sharing". Go back to the first
-   workspace. Start sharing and stop it.
+   workspace. Start sharing, press "Other" and press "Stay"; stop sharing. Start sharing and let
+   its hour pass; close the card. Tick "Let agents in whenever Drillgram is open here" and let
+   the hour pass again. In the sharing dialog, copy the MCP URL and the bearer token, show and
+   hide the token, and copy each block of the Codex setup.
 10. Through MCP, add the boxes "Web" and "API"; group "Web" as "Front" with the style
     "awsPublicSubnet" and "API" with the style "awsPrivateSubnet" and no name. Group both boxes
     as "Shop VPC" with the style "awsVpc". Move the private subnet out of the VPC, then back in
@@ -539,14 +543,22 @@ diagram is a timing diagram of its own, which opens and which the answer names: 
 "Idle" and "Closed" at 0, "Waiting" and "Open" at 3, its constraints `{t..t+3}` and `{t <= 5}`;
 exported, four state invariants.
 
-While an agent is connected, a neutral chip over the canvas says "Agent connected" (with
-"working" while a tool call runs; no glow, no gradient), takes no click, and is a status for who
-cannot see it. A card or line the agent changes is ringed in ink for a moment, and its change is
+While the workspace is shared and no agent has called yet, a neutral chip over the canvas says
+"Sharing · waiting for an agent", also once a client has connected but called no tool; from the
+agent's first tool call on it says "Agent connected" (with "working" while a tool call runs; no
+glow, no gradient). It is a status for who cannot see it, and its title says how long sharing has
+left ("Sharing ends in 60 minutes", 40 after twenty). When the hour is up, sharing ends: the chip
+goes, the button is "Connect agent" again, the relay refuses the token, and a card says "Agent
+sharing ended after an hour. Start sharing again to let the agent back in." With "Let agents in"
+ticked no card comes: sharing starts again by itself, with a new token. In the dialog the MCP URL,
+the bearer token and each block of a client's setup have a "Copy" button that says "Copied" once
+it has put the whole text on the clipboard; the token is masked until "Show token". A card or line the agent changes is ringed in ink for a moment, and its change is
 "Agent: …" in the history, also after a reload. On the way out of that workspace (another workspace
 from the menu, a new one) a dialog asks first: leaving ends the agent's connection. "Stay"
 changes nothing: the workspace, the chip and the token are as before. "Leave and stop
 sharing" opens the other workspace, the chip is gone and the relay refuses the token.
-Another diagram of the same workspace is no leaving, and without an agent nobody is asked.
+Another diagram of the same workspace is no leaving, and without sharing nobody is asked; while
+sharing, the question is asked whether or not an agent has called yet.
 The MCP URL is `/mcp` of the app's own address, and the sharing dialog says what the agent
 goes through: this server, or Cloudflare.
 

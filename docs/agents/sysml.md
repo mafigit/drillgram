@@ -443,7 +443,8 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   between the same two kept ones, a new one goes before the next one kept, or at the end; the
   header is written anew only where the line changed; a line that carries none any more is its
   statement without a body, in its place.
-- **The hint** `sysml.connection-end` (`sysml/interconnectionHints.ts`), below.
+- **The hints** `sysml.connection-end` and `sysml.flow-item` (`sysml/interconnectionHints.ts`), below:
+  a flow's kept item and type are checked against the model, never refused.
 - **Flows in actions** (SysML 6/10's behaviour): a flow between actions is read as a line too, from
   the box of each end's chain; a chain that names a parameter (`a.out`, a pin, #98's gaps) runs to
   the pin, so `flow of Fuel from a.out to b.in` becomes a line between the pins `out` and `in`,
@@ -471,7 +472,7 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   the junctions, of a connection that carries a flow and a message (by `source` and `target`), and
   of a box added by hand to a filtered view among them.
 - **Not yet:** an n-ary connection with a named end (`connect (a ::> x, …)`), a multiplicity or a
-  body stays text, and a junction carries no flows; a flow's kept item and type are not checked; "Arrange" lays an interconnection view
+  body stays text, and a junction carries no flows; "Arrange" lays an interconnection view
   out flat, and the owners' cards then grow around their parts where it put them.
 
 ## Requirements (SysML 5/10, J144)
@@ -967,6 +968,7 @@ agent's `check_diagram`, as UML's do; "SysML rules" switches them off for the wo
 | `sysml.specialization-cycle` | an element specializes itself through specializations, subsettings and redefinitions, with the shortest way round | warning | each element in the cycle |
 | `sysml.connection-chain` | an end of a connection, interface, binding or flow written as a chain (`car.engine.fuelIn`) whose step after the box the line is drawn to names a box that moved out of what the step before is (its type, a supertype, or the type of a feature on the way, three deep), and SysML v2 text cuts it to the steps before (or starts it anew at a box in a package); a step the workspace cannot follow (a library type, a name no box has, as a rename leaves it) is not judged; SysML 3/10 | warning | the line |
 | `sysml.connection-end` | an end of a connection, interface, binding or flow is no feature of its context: it is a definition or a package, or stands in one below the context (the box nearest above both ends); SysML 4/10 | warning | the line, once for each such end |
+| `sysml.flow-item` | what a flow carries (`of Fuel`, `of fuel : Fuel`) or the flow def it is typed by names nothing in the workspace (the standard library's is not checked); the type is no flow def; or the item fits none of the items the port at an end declares (its port def's or a supertype's items with types; the item's type one of them, or a specialization of one, or one they specialize), where the port's type is a port def of the workspace that declares any and the end's chain stops at the port; on a flow line and on each flow or message a connection carries (a message for its names only); SysML 4/10 | warning | the line, once for each such name or end |
 | `sysml.requirement-end` | a satisfy or a verify ends at no requirement, a derivation starts or ends at none (SysML 5/10, below "Requirements") | warning | the line |
 | `sysml.include-end` | an include starts or ends at no use case (SysML 7/10, "Cases and sequences") | warning | the line |
 | `sysml.actor-owner` | an actor stands in no case or requirement (SysML 7/10) | warning | the box |

@@ -474,7 +474,8 @@ Project started 2026-11-03.
   nested feature (`powertrain.engine.inlet`): it runs to the innermost box, the chain kept
   (`sourceChain`, `targetChain`), and the export writes it as it came in (byte for byte unedited),
   a drawn line in its context, the part nearest above both ends. The hint `sysml.connection-end`
-  says an end that is no feature of its context. A connection of more than two ends is a small
+  says an end that is no feature of its context, `sysml.flow-item` a flow's item or flow def that
+  names nothing or an item that fits no item of its ports. A connection of more than two ends is a small
   diamond, its junction (a `ConnectionUsage` or `InterfaceUsage` box), with a line
   (`EndFeatureMembership`) to each end. The flows and messages in a connection's body are the
   line's (`flows`): said on it, a small arrow each the way it runs, edited in its form (a row

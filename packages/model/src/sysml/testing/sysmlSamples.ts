@@ -244,6 +244,41 @@ export const SYSML_INTERCONNECTION = `package VehicleModel {
 `
 
 /**
+ * Requirements and cases of our own (#103): a concern def, a concern, a viewpoint def and a viewpoint
+ * (a subject first, which the pilot wants before a stakeholder, a parameter too), each with its
+ * stakeholders, concerns and frames as rows; a concern in a requirement, a row of it.
+ */
+export const SYSML_REQUIREMENT_GAPS = `package Concerns {
+    part def System;
+    part def Engineer;
+    concern def <'C1'> Modularity {
+        doc /* Parts can be swapped. */
+        subject s : System;
+        stakeholder se : Engineer;
+    }
+    concern modularity : Modularity {
+        subject s : System;
+        stakeholder buyer : Engineer;
+    }
+    concern def Cost;
+    viewpoint def StructureViewpoint {
+        subject s : System;
+        stakeholder se : Engineer;
+        frame modularity;
+        frame concern cost : Cost {
+            doc /* Cheap. */
+        }
+    }
+    viewpoint structure : StructureViewpoint {
+        frame modularity;
+    }
+    requirement def Quiet {
+        concern noise : Cost;
+    }
+}
+`
+
+/**
  * A rig of our own (SysML 4/10's gaps closed): a tank, an engine and a cooler joined by connections
  * of three ends, one typed by a connection def of three ends, an interface of three ports; a
  * connection that carries a flow of fuel to the engine and a message back; an interface between parts
@@ -564,6 +599,12 @@ package Mission {
     }
 }
 `,
+  },
+  {
+    // #103, requirements and cases: a concern def, a concern, a viewpoint def and a viewpoint with
+    // their stakeholders, concerns and frames, rows of their boxes.
+    name: 'round-trip-requirement-gaps',
+    text: SYSML_REQUIREMENT_GAPS,
   },
   {
     // SysML 4/10: parts with ports, connected across two levels of nesting; an interface, a binding, flows.
@@ -1036,6 +1077,18 @@ export function editedCases(text: string): string {
 }
 
 /**
+ * #103's requirements and cases imported and written by the export after edits: a stakeholder of a
+ * concern def and a frame of a viewpoint changed.
+ */
+export function editedRequirementGaps(text: string): string {
+  const diagram = sysmlFormat.parse(text)
+  const named = (name: string) => diagram.elements.find((one) => one.name === name)!
+  named('Modularity').sysml = { ...named('Modularity').sysml!, stakeholders: [{ name: 'se', type: 'Engineer' }, { name: 'tester', type: 'Engineer' }] }
+  named('structure').sysml = { ...named('structure').sysml!, frames: ['modularity', 'cost'] }
+  return sysmlFormat.serialize(diagram)
+}
+
+/**
  * SysML 8/10's model as it is drawn: a logical and a physical part, an allocation def between their
  * definitions, an allocation between the parts and one to a part nested in one, and a view that
  * exposes them, rendered as an interconnection diagram, with its places.
@@ -1224,6 +1277,7 @@ export function exportedSysmlSamples(): SysmlSample[] {
     { name: 'round-trip-filtered-views-edited', text: editedFilteredViews(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-filtered-views')!.text) },
     ...SYSML_ROUND_TRIPS.map((one) => ({ name: `${one.name}-exported`, text: exportedSysml(one.text) })),
     { name: 'round-trip-export-gaps-edited', text: editedExportGaps() },
+    { name: 'round-trip-requirement-gaps-edited', text: editedRequirementGaps(SYSML_REQUIREMENT_GAPS) },
   ]
 }
 

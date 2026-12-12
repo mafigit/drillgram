@@ -472,7 +472,12 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
 
 - **Metaclasses** (`sysml/requirements.ts`, taken into the lists and tables of `model.ts` with one
   line each): `RequirementDefinition` and `ConstraintDefinition` (square corners), `RequirementUsage`
-  and `ConstraintUsage` (rounded), «requirement def», «requirement», «constraint def», «constraint».
+  and `ConstraintUsage` (rounded), «requirement def», «requirement», «constraint def», «constraint»;
+  and `ConcernDefinition`, `ConcernUsage`, `ViewpointDefinition`, `ViewpointUsage` (#103), «concern
+  def», «concern», «viewpoint def», «viewpoint»: SysML 2.0's concerns and viewpoints are requirements,
+  so they keep a requirement's parts and rows, are offered by the library "SysML" after the
+  constraints, and a satisfy or a verify may end at one (`isSysmlRequirementKind`); the grid lists
+  requirements only (`isSysmlRequirement`).
   A requirement keeps a short name (its id, `<'R1'>`), its doc (its text), a `subject`
   (`SysmlFeature`: `subject v : Vehicle`), attributes and the constraints it requires and assumes
   (`require`, `assume`: `SysmlConstraint`, a name, a type and an expression as written, each
@@ -498,8 +503,9 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   is as it was. Fresh, the
   stakeholders come after the subject, the concerns and frames after the constraints; edited, the
   rows of a part that changed are written anew where they stood (`editRequirementParts`). A case's
-  concerns and frames are its objective's (below). In a concern def, a concern or a viewpoint, which are no boxes, they
-  stay text, as before. A part's doc
+  concerns and frames are its objective's (below). A concern def, a concern and a viewpoint (#103) have the same
+  rows, in the form and for an agent; a concern written in a requirement (`concern noise : Noise;`)
+  stays a row of it, no box of its own (`requirementIsBox`). A part's doc
   stays off its card, as before. The form has a field for the subject, a row per constraint
   (`printSysmlConstraint`, `parseSysmlConstraint`: `fuelled : Fuelled { fuel > 0 }`, a row that is no
   name and type is its expression) and a field for the expression.
@@ -549,9 +555,8 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   `unmapped` entries, 7 fewer than the 6,011 of `sysml-fixes` before. None of the Release's stakeholders, concerns
   or frames stands in a requirement box or a case's objective that says more than a row: those
   stand in concern defs, concerns and viewpoints.
-- **Not yet:** stakeholders, concerns and frames in a concern def, a concern or a viewpoint stay
-  text: those are no boxes (a concern written in a requirement is a row of it). A `require` with a
-  multiplicity or metadata stays text, and so does an `assume` that names a requirement.
+- **Not yet:** a `require` with a multiplicity or metadata stays text, and so does an `assume` that
+  names a requirement.
 
 ## Cases and sequences (SysML 7/10, J146)
 

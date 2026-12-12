@@ -10,6 +10,10 @@ export const REQUIREMENT_LABEL = {
   RequirementUsage: 'Requirement',
   ConstraintDefinition: 'Constraint def',
   ConstraintUsage: 'Constraint',
+  ConcernDefinition: 'Concern def',
+  ConcernUsage: 'Concern',
+  ViewpointDefinition: 'Viewpoint def',
+  ViewpointUsage: 'Viewpoint',
 } as const
 
 /** What each is for, in one line. */
@@ -18,10 +22,14 @@ export const REQUIREMENT_ABOUT = {
   RequirementUsage: 'A requirement with its id and text; requirements nest in requirements',
   ConstraintDefinition: 'A kind of condition: a Boolean expression, { mass <= 2000 }',
   ConstraintUsage: 'A condition of its owner, typed by a constraint def',
+  ConcernDefinition: 'A kind of concern: what its stakeholders care about',
+  ConcernUsage: 'A concern of some stakeholders, typed by a concern def',
+  ViewpointDefinition: 'A kind of viewpoint: its stakeholders and the concerns it frames',
+  ViewpointUsage: 'What a view must show: its stakeholders and the concerns it frames',
 } as const
 
 /** The library "SysML" offers them after the general view's shapes, in this order. */
-export const REQUIREMENT_LIBRARY = ['RequirementDefinition', 'RequirementUsage', 'ConstraintDefinition', 'ConstraintUsage'] as const
+export const REQUIREMENT_LIBRARY = ['RequirementDefinition', 'RequirementUsage', 'ConstraintDefinition', 'ConstraintUsage', 'ConcernDefinition', 'ConcernUsage', 'ViewpointDefinition', 'ViewpointUsage'] as const
 
 /** The names the form of a line gives each. */
 export const REQUIREMENT_RELATIONSHIP_LABEL: Readonly<Record<RequirementConnectionMetaclass, string>> = {

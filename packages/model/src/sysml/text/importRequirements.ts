@@ -32,14 +32,27 @@ export const REQUIREMENT_BOXES: Readonly<Record<string, SysmlMetaclass>> = {
   RequirementUsage: 'RequirementUsage',
   ConstraintDefinition: 'ConstraintDefinition',
   ConstraintUsage: 'ConstraintUsage',
+  // A concern def, a concern, a viewpoint def and a viewpoint (#103): requirements, with their rows.
+  ConcernDefinition: 'ConcernDefinition',
+  ConcernUsage: 'ConcernUsage',
+  ViewpointDefinition: 'ViewpointDefinition',
+  ViewpointUsage: 'ViewpointUsage',
 }
 
-/** Whether an element the box list names is a box here: not a requirement or a constraint that is a member by a keyword. */
+/**
+ * Whether an element the box list names is a box here: not a requirement or a constraint that is a
+ * member by a keyword, and not a concern that is a row of the requirement it stands in (`concern
+ * noise : Noise;`).
+ */
 export function requirementIsBox(element: SysmlTextElement): boolean {
-  return REQUIREMENT_BOXES[element.metaclass] === undefined || element.membership === undefined
+  if (REQUIREMENT_BOXES[element.metaclass] === undefined) return true
+  if (element.owner !== undefined && isRequirementText(element.owner) && otherRowKind(element) !== undefined) return false
+  return element.membership === undefined
 }
 
-const isRequirementText = (element: SysmlTextElement | undefined) => element?.metaclass === 'RequirementDefinition' || element?.metaclass === 'RequirementUsage'
+/** Whether an element of the text is a requirement whose box keeps the rows: a requirement, a concern or a viewpoint, a definition or a usage. */
+const REQUIREMENT_TEXTS: readonly string[] = ['RequirementDefinition', 'RequirementUsage', 'ConcernDefinition', 'ConcernUsage', 'ViewpointDefinition', 'ViewpointUsage']
+const isRequirementText = (element: SysmlTextElement | undefined) => element !== undefined && REQUIREMENT_TEXTS.includes(element.metaclass)
 const isConstraintText = (element: SysmlTextElement | undefined) => element?.metaclass === 'ConstraintDefinition' || element?.metaclass === 'ConstraintUsage'
 
 /** The nodes of a body that are no member and no token: its expression. */

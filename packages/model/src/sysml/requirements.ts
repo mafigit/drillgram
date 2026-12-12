@@ -7,14 +7,23 @@ import { CASE_LINE_KEYWORD } from './cases'
 // take these in with one line each; nothing here imports a value of `model.ts`, so that either
 // file may be read first. Our own code, from the specification's grammar and notation clauses.
 
-/** The definitions of requirements, drawn with square corners. */
-export const REQUIREMENT_DEFINITIONS = ['RequirementDefinition', 'ConstraintDefinition'] as const
-/** The usages of requirements, drawn with rounded corners. */
-export const REQUIREMENT_USAGES = ['RequirementUsage', 'ConstraintUsage'] as const
+/**
+ * The definitions of requirements, drawn with square corners. A concern def and a viewpoint def are
+ * requirement defs in SysML 2.0 (#103): boxes that keep a requirement's rows, their stakeholders,
+ * concerns and frames.
+ */
+export const REQUIREMENT_DEFINITIONS = ['RequirementDefinition', 'ConstraintDefinition', 'ConcernDefinition', 'ViewpointDefinition'] as const
+/** The usages of requirements, drawn with rounded corners; a concern and a viewpoint are requirements. */
+export const REQUIREMENT_USAGES = ['RequirementUsage', 'ConstraintUsage', 'ConcernUsage', 'ViewpointUsage'] as const
 export type RequirementMetaclass = (typeof REQUIREMENT_DEFINITIONS)[number] | (typeof REQUIREMENT_USAGES)[number]
 
 /** Whether a box of this metaclass is a requirement, a definition or a usage. */
 export const isSysmlRequirement = (metaclass: unknown): boolean => metaclass === 'RequirementDefinition' || metaclass === 'RequirementUsage'
+const CONCERNS: readonly unknown[] = ['ConcernDefinition', 'ConcernUsage', 'ViewpointDefinition', 'ViewpointUsage']
+/** Whether a box of this metaclass is a concern or a viewpoint, a definition or a usage: a requirement of SysML 2.0's, not in the grid. */
+export const isSysmlConcern = (metaclass: unknown): boolean => CONCERNS.includes(metaclass)
+/** Whether a box of this metaclass is a requirement in SysML 2.0's sense: a requirement, a concern or a viewpoint (a satisfy may end at each). */
+export const isSysmlRequirementKind = (metaclass: unknown): boolean => isSysmlRequirement(metaclass) || isSysmlConcern(metaclass)
 /** Whether a box of this metaclass is a requirement or a constraint: its card says its id before its name. */
 export const isRequirementMetaclass = (metaclass: unknown): metaclass is RequirementMetaclass =>
   (REQUIREMENT_DEFINITIONS as readonly unknown[]).includes(metaclass) || (REQUIREMENT_USAGES as readonly unknown[]).includes(metaclass)
@@ -25,6 +34,10 @@ export const REQUIREMENT_KEYWORD: Readonly<Record<RequirementMetaclass, string>>
   RequirementUsage: 'requirement',
   ConstraintDefinition: 'constraint def',
   ConstraintUsage: 'constraint',
+  ConcernDefinition: 'concern def',
+  ConcernUsage: 'concern',
+  ViewpointDefinition: 'viewpoint def',
+  ViewpointUsage: 'viewpoint',
 }
 
 /**
@@ -79,6 +92,10 @@ export const REQUIREMENT_PARTS = {
   RequirementUsage: [...REQUIREMENT, ...USED],
   ConstraintDefinition: CONSTRAINT,
   ConstraintUsage: [...CONSTRAINT, ...USED],
+  ConcernDefinition: REQUIREMENT,
+  ConcernUsage: [...REQUIREMENT, ...USED],
+  ViewpointDefinition: REQUIREMENT,
+  ViewpointUsage: [...REQUIREMENT, ...USED],
 } as const
 
 /** What a box says it has when it has one of these parts its metaclass has not, after "only a …". */

@@ -18,6 +18,7 @@ export {
   REQUIREMENT_CONNECTION_METACLASSES,
   isRequirementMetaclass,
   isSysmlRequirement,
+  isSysmlRequirementKind,
   parseSysmlConstraint,
   printSysmlConstraint,
   printSysmlFrame,

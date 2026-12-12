@@ -2009,6 +2009,19 @@ export class DiagramEditor {
   }
 
   /**
+   * Import SysML v2 text (J140) as a `.sysml` file opened in the import dialog (File, Import,
+   * SysML v2), and press "Import diagram". What comes of it is the caller's to expect: the boxes,
+   * or an error card.
+   */
+  async importSysml(text: string, file = 'model.sysml'): Promise<void> {
+    const field = await this.openImport('SysML v2')
+    const dialog = this.page.getByRole('dialog', { name: 'Import SysML v2' })
+    await dialog.getByLabel('Open a file').setInputFiles({ name: file, mimeType: 'text/plain', buffer: Buffer.from(text) })
+    await expect(field).not.toHaveValue('')
+    await dialog.getByRole('button', { name: 'Import diagram' }).click()
+  }
+
+  /**
    * The cursor is in this field of a dialog a menu opened, and stays there: the timers the
    * closing menu left have run (on the test's clock), and what the user types goes into it.
    */
@@ -2078,7 +2091,7 @@ export class DiagramEditor {
    * Open the import dialog of a format from the menu "Import": the cursor is in its text area and
    * stays there, so what is pasted or typed at once goes in. Gives back the text area.
    */
-  async openImport(format: 'Mermaid' | 'D2' | 'Docker Compose' | 'XMI'): Promise<Locator> {
+  async openImport(format: 'Mermaid' | 'D2' | 'Docker Compose' | 'XMI' | 'SysML v2'): Promise<Locator> {
     await this.fileMenu(['Import', format])
     const field = this.page.getByRole('dialog', { name: `Import ${format}` }).getByRole('textbox', { name: format, exact: true })
     await this.expectCursorStaysIn(field)

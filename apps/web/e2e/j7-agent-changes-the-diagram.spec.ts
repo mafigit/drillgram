@@ -978,6 +978,47 @@ test('J7 An agent draws a SysML general view: part defs with an attribute, a par
   }
 })
 
+test('J7 An agent imports SysML v2 text: packages with what is in them, as one change; text that does not read is refused with its line', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    const text = 'package Vehicles {\n    part def Vehicle {\n        attribute mass : Real;\n        part engine : Engine;\n    }\n    part def Engine;\n    action def Drive;\n}\n'
+    const imported = await call('import_sysml', { text })
+    // The boxes it made, each with its metaclass and the box it stands in; what is no box is counted.
+    const boxes = imported.boxes as { id: string; name: string; metaclass: string; parent?: string }[]
+    expect(boxes.map((box) => [box.name, box.metaclass])).toEqual([['Vehicles', 'Package'], ['Vehicle', 'PartDefinition'], ['engine', 'PartUsage'], ['Engine', 'PartDefinition']])
+    const [vehicles, vehicle, engine] = boxes
+    expect(vehicle!.parent).toBe(vehicles!.id)
+    expect(engine!.parent).toBe(vehicle!.id)
+    expect(imported).toMatchObject({ kept: 1 })
+    await expect(editor.element('Vehicles')).toBeVisible()
+    const read = await call('read_workspace')
+    expect(read).toMatchObject({
+      boxes: expect.arrayContaining([
+        expect.objectContaining({ id: vehicle!.id, sysml: expect.objectContaining({ metaclass: 'PartDefinition', attributes: [{ name: 'mass', type: 'Real' }], origin: expect.objectContaining({ qualifiedName: 'Vehicles::Vehicle' }) }) }),
+        expect.objectContaining({ id: vehicles!.id, sysml: expect.objectContaining({ metaclass: 'Package', unmapped: ['action def Drive;'] }) }),
+      ]),
+    })
+    // One undo takes it all back.
+    await call('move_history', { action: 'undo' })
+    await expect(editor.element('Vehicles')).toHaveCount(0)
+    // Text that does not read: refused with its line and column, nothing imported.
+    const broken = await client.callTool({ name: 'import_sysml', arguments: { text: 'package P {\n    part x : ;\n}' } })
+    expect(broken.isError).toBe(true)
+    expect(JSON.stringify(broken.content)).toContain('Line 2, column 14')
+    await expect(editor.element('P')).toHaveCount(0)
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
 test('J7 An agent draws a UML use case diagram: an actor, use cases in their subject, an include and an extend', async ({ editor, consoleErrors }) => {
   await editor.open()
   const { url, token } = await editor.connectAgent()

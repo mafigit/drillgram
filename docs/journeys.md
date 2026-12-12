@@ -4859,3 +4859,31 @@ arrow, and a part owned by a definition not drawn around it a filled diamond at 
 lists "Definition: square corners" and each kind of SysML relationship there is. All is kept over a
 reload. Once the workspace uses SysML, its choice in the notation picker is unfolded. On a plain C4
 view neither "UML" nor "SysML" is a tab of "Add shape", and a box's form says nothing of SysML.
+
+## J140 SysML v2 text imported
+
+Test: `apps/web/e2e/j140-sysml-import.spec.ts`
+
+1. Open the app. Under File, "Import", "SysML v2", open a `.sysml` file that does not read (line 3
+   has no type after its colon) and press "Import diagram".
+2. Do the same with a file of two packages, "Vehicles" and "Power": part defs with attributes, a
+   part def "Vehicle" with the port `fuel : FuelPort` and the part `engine : Engine`, a part def
+   "SportsCar" that specializes "Vehicle", a port def, and an action def "Drive".
+3. Open "Vehicles", then "Vehicle"; go back to the Overview and open "Power".
+4. Go back to the Overview and press Undo.
+5. Paste the same text into the import dialog of "Mermaid" and import it.
+6. In a new workspace, import the file with a layout annotation (a package `DiagramLayouts` that
+   places "Power" left of "Vehicles", and "Engine" above and left of "Vehicle").
+
+Expected: SysML v2 text, based on OMG SysML 2.0 (docs/agents/sysml.md), is read off the main
+thread. The broken file closes the dialog and is an error card in the top right corner with its
+line and column ("Line 3, column 19"), and nothing comes in. The file comes onto the open view as one change, which
+becomes a SysML general view: each package a folder, apart from each other; inside a package
+(a SysML general view too) its definitions, arranged by the layout engine, none on another, with
+their keywords («part def», «port def»), the attributes in the compartment "attributes", the port
+`fuel : FuelPort` a small square on Vehicle's border, a hollow triangle at Vehicle for the
+specialization; inside "Vehicle" the part `engine : Engine` in its frame. The action def is no
+box: what the general view does not draw is kept as its text on its owner, for the export. One
+Undo takes all of it back. SysML v2 text pasted where another format was chosen is read as SysML
+v2. With a layout annotation each box is where the file has it, and the layout's package is no box;
+those it places nowhere are arranged beside them, on no other card.

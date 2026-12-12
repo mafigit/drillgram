@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { notWhatWasChosen, parseDiagramText } from '../pastedKind'
+import { isSysmlText, notWhatWasChosen, parseDiagramText } from '../pastedKind'
 
 describe('a pasted text that is not what was chosen', () => {
   it('is said to be the Mermaid diagram it is, whatever format was chosen', () => {
@@ -56,5 +56,43 @@ describe('a Mermaid text that does not start with a type it reads', () => {
     expect(() => parseDiagramText('mermaid', 'Customer --> Shop')).toThrow(
       'Line 1: A Mermaid diagram starts with its type, such as C4Container, flowchart TD, classDiagram, sequenceDiagram or stateDiagram-v2. This one starts with "Customer --> Shop".',
     )
+  })
+})
+
+describe('SysML v2 text pasted (J140)', () => {
+  it('is told by its first words, after notes and comments, whatever format was chosen', () => {
+    for (const text of [
+      'package Vehicles {\n  part def Car;\n}',
+      '// a note\n/* a comment */\npart def Car;',
+      'private import ScalarValues::*;\npart def Car;',
+      'abstract part def Vehicle { attribute mass : Real; }',
+      'library package Lib { }',
+      'standard library package Std;',
+      '#Safety part def Brake;',
+      'action def Drive;',
+    ]) {
+      expect(isSysmlText(text), text).toBe(true)
+    }
+  })
+
+  it('is not taken for any text the import reads otherwise', () => {
+    for (const text of [
+      'C4Context\n  Person(customer, "Customer")',
+      'flowchart TD\n  A --> B',
+      'classDiagram\n  class Part',
+      'vars: {\n  c4-level: context\n}\n"customer": "Customer" {\n}',
+      'part: "Part" {\n}',
+      'package: "Shop"',
+      'name: shop\nservices:\n  api:\n    image: acme/api',
+      '<?xml version="1.0"?>\n<xmi:XMI/>',
+      'package',
+      '',
+    ]) {
+      expect(isSysmlText(text), text).toBe(false)
+    }
+  })
+
+  it('is refused where it cannot be read as SysML v2, saying so', () => {
+    expect(() => parseDiagramText('mermaid', 'package Vehicles {\n  part def Car;\n}')).toThrow('This is SysML v2 text: import it as SysML v2.')
   })
 })

@@ -1,5 +1,6 @@
 import { cardsFor, deployedIn, holdsCard, isDeploymentNode, isStickyNote, removeCards, stepEnds, viewTitle } from './workspace'
 import type { Connection, View, Workspace } from './workspace'
+import type { ElementKind } from './model'
 
 // Where a box is used and what depends on it (J88), as MagicDraw's "Used by / Depends on" and its
 // dependency matrix: for every box, whatever its kind. Derived from the workspace every time,
@@ -186,6 +187,14 @@ export function dependencyMatrix(ws: Workspace, scope?: string): DependencyMatri
 
 /** What a delete takes with it besides the cards it was asked for. */
 export interface DeletionImpact {
+  /** The names of the boxes asked for that are deleted from the model, not only taken off the view. */
+  deleted: string[]
+  /** The other boxes deleted with them, their parts at any depth, counted by kind. */
+  parts: Partial<Record<ElementKind, number>>
+  /** Diagrams deleted with them: the views inside them, flows aside. */
+  diagrams: number
+  /** Flows deleted with them, with how many steps each had. */
+  flows: { name: string; steps: number }[]
   /** Connections deleted from the model. */
   connections: number
   /** Steps of flows deleted, on the flows that stay. */
@@ -194,34 +203,80 @@ export interface DeletionImpact {
   views: number
 }
 
-/** What "Delete" on cards of a view takes with it: the delete itself (`removeCards`), counted. */
+/**
+ * What "Delete" on cards of a view takes with it: the delete itself (`removeCards`), counted, so
+ * that what the question says and what goes cannot drift apart.
+ */
 export function deletionImpact(ws: Workspace, viewId: string, objectIds: readonly string[]): DeletionImpact {
   const after = removeCards(ws, viewId, objectIds)
+  const left = new Set(after.model.objects.map((o) => o.id))
+  const asked = new Set(objectIds)
+  const deleted: string[] = []
+  const parts: Partial<Record<ElementKind, number>> = {}
+  for (const object of ws.model.objects) {
+    if (left.has(object.id)) continue
+    if (asked.has(object.id)) deleted.push(object.name)
+    else parts[object.kind] = (parts[object.kind] ?? 0) + 1
+  }
   const kept = new Map(after.views.map((view) => [view.id, view]))
   let steps = 0
   let views = 0
+  let diagrams = 0
+  const flows: DeletionImpact['flows'] = []
   for (const view of ws.views) {
     const now = kept.get(view.id)
-    if (!now) continue
+    if (!now) {
+      if (view.flow) flows.push({ name: view.name ?? view.id, steps: view.flow.steps.length })
+      else diagrams++
+      continue
+    }
     steps += (view.flow?.steps.length ?? 0) - (now.flow?.steps.length ?? 0)
     if (view.id !== viewId && Object.keys(view.positions).some((id) => !placed(now, id))) views++
   }
-  return { connections: ws.model.connections.length - after.model.connections.length, steps, views }
+  return { deleted, parts, diagrams, flows, connections: ws.model.connections.length - after.model.connections.length, steps, views }
 }
 
 const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
+/** The words for boxes of a kind, one and many. */
+const KIND_WORDS: Record<ElementKind, [string, string]> = {
+  box: ['box', 'boxes'],
+  person: ['person', 'people'],
+  softwareSystem: ['software system', 'software systems'],
+  container: ['container', 'containers'],
+  component: ['component', 'components'],
+  code: ['code element', 'code elements'],
+  infrastructureNode: ['infrastructure node', 'infrastructure nodes'],
+  deploymentNode: ['deployment node', 'deployment nodes'],
+}
+
+/** "a, b and c". */
+const listed = (items: readonly string[]) => (items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`)
+
 /**
  * A delete's impact in words, for `cards` cards: "Deletes 4 connections and 2 flow steps, and
- * takes it off 3 views." `undefined` when it takes nothing with it.
+ * takes it off 3 views." A box with parts, inner diagrams or flows names all that goes: "Deletes
+ * Web Shop, its 6 containers and 4 components, 2 diagrams, the flow "Checkout" (5 steps) and 14
+ * connections." `undefined` when it takes nothing with it.
  */
 export function impactText(impact: DeletionImpact, cards: number): string | undefined {
+  const parts = (Object.keys(KIND_WORDS) as ElementKind[]).flatMap((kind) => {
+    const n = impact.parts[kind] ?? 0
+    return n > 0 ? [counted(n, ...KIND_WORDS[kind])] : []
+  })
   const deletes = [
-    ...(impact.connections > 0 ? [counted(impact.connections, 'connection', 'connections')] : []),
-    ...(impact.steps > 0 ? [counted(impact.steps, 'flow step', 'flow steps')] : []),
+    ...(parts.length > 0 ? [`${impact.deleted.length === 1 ? 'its' : 'their'} ${listed(parts)}`] : []),
+    ...(impact.diagrams > 0 ? [counted(impact.diagrams, 'diagram', 'diagrams')] : []),
+    ...impact.flows.map((flow) => `the flow "${flow.name}"${flow.steps > 0 ? ` (${counted(flow.steps, 'step', 'steps')})` : ''}`),
   ]
-  const off = impact.views > 0 ? `takes ${cards === 1 ? 'it' : 'them'} off ${counted(impact.views, 'view', 'views')}` : undefined
+  // What goes with the boxes themselves: then they are named first, as the rest is theirs.
+  const whole = deletes.length > 0
+  if (whole) deletes.unshift(impact.deleted.length === 1 ? impact.deleted[0]! : counted(impact.deleted.length, 'box', 'boxes'))
+  if (impact.connections > 0) deletes.push(counted(impact.connections, 'connection', 'connections'))
+  if (impact.steps > 0) deletes.push(counted(impact.steps, 'flow step', 'flow steps'))
+  const them = whole || cards !== 1 ? 'them' : 'it'
+  const off = impact.views > 0 ? `takes ${them} off ${counted(impact.views, 'view', 'views')}` : undefined
   if (deletes.length === 0 && off === undefined) return undefined
-  const said = deletes.length > 0 ? `Deletes ${deletes.join(' and ')}${off ? `, and ${off}` : ''}` : off!.charAt(0).toUpperCase() + off!.slice(1)
+  const said = deletes.length > 0 ? `Deletes ${listed(deletes)}${off ? `, and ${off}` : ''}` : off!.charAt(0).toUpperCase() + off!.slice(1)
   return `${said}.`
 }

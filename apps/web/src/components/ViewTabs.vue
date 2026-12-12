@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { nextTick, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useEventListener, useResizeObserver } from '@vueuse/core'
-import { ActivityIcon, ChartNoAxesGanttIcon, ChevronLeftIcon, ChevronRightIcon, LocateFixedIcon, NetworkIcon, PlusIcon, Trash2Icon, WorkflowIcon } from '@lucide/vue'
+import { ActivityIcon, ChartNoAxesGanttIcon, ChevronLeftIcon, ChevronRightIcon, EllipsisVerticalIcon, LocateFixedIcon, NetworkIcon, PlusIcon, Trash2Icon, WorkflowIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { vFocus } from '@/lib/focus'
@@ -11,7 +11,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 // The views of the box that is open (of the Overview, on the Overview): one tab each, the first
 // view first. A box can have several views, each with its own cards and layout: its structure,
 // how it is deployed, a flow through it. "+" adds one; a view that was added is renamed with a
-// double-click on its tab and deleted with the button in it, at once: undo brings it back. A flow (J13) is such a view that
+// double-click on its tab and deleted with the button in it (on a touch screen, in the tab's
+// menu), at once: the editor's change chip says so, with its Undo (#90). A flow (J13) is such a view that
 // tells numbered steps: its tab has its sign, and "New flow" adds one. A UML sequence diagram
 // (J107) is one whose cards are lifelines with messages between them, its tab with its sign
 // ("New sequence diagram" stands with the controls of the view: NewSequenceDiagram.vue). A
@@ -59,17 +60,11 @@ function addFlow() {
   flowName.value = ''
 }
 
-// Deleting: at once, and a note says that undo brings the view back. No question first: a
-// popover that asked took the editor's keys meanwhile (Cmd+Z undid the step behind it).
-const deleted = ref<string>()
-let noteGoes: ReturnType<typeof setTimeout> | undefined
+// Deleting: at once, and the editor's change chip says so, with its Undo (#90). No question
+// first: a popover that asked took the editor's keys meanwhile (Cmd+Z undid the step behind it).
 function remove(view: { id: string; name: string }) {
   emit('remove', view.id)
-  deleted.value = view.name
-  clearTimeout(noteGoes)
-  noteGoes = setTimeout(() => (deleted.value = undefined), 6000)
 }
-onBeforeUnmount(() => clearTimeout(noteGoes))
 
 // More tabs than the room beside the title (a box with several views on a tablet, #59): the strip
 // scrolls sideways, a finger's swipe or the buttons at its ends, which show only then and say on
@@ -229,7 +224,7 @@ function commitRenaming() {
             <button
               v-if="changeable(view.id)"
               type="button"
-              class="hover:bg-muted hover:text-destructive text-muted-foreground mr-0.5 grid size-6 place-items-center rounded transition-opacity focus-visible:opacity-100 group-hover/tab:opacity-100 [@media(hover:none)]:opacity-100"
+              class="hover:bg-muted hover:text-destructive text-muted-foreground mr-0.5 grid size-6 place-items-center rounded transition-opacity focus-visible:opacity-100 group-hover/tab:opacity-100 pointer-coarse:hidden"
               :class="view.id === current ? 'opacity-100' : 'opacity-0'"
               :aria-label="`Delete the view ${view.name}`"
               title="Delete this view (undo brings it back)"
@@ -237,6 +232,25 @@ function commitRenaming() {
             >
               <Trash2Icon class="size-3.5" aria-hidden="true" />
             </button>
+            <!-- A finger has no hover to show the bin and taps it by mistake: there it is in the tab's menu (#90), in the bin's place. -->
+            <Popover v-if="changeable(view.id)">
+              <PopoverTrigger as-child>
+                <button
+                  type="button"
+                  class="hover:bg-muted text-muted-foreground mr-0.5 hidden size-6 place-items-center rounded pointer-coarse:grid"
+                  :aria-label="`Actions of the view ${view.name}`"
+                  title="Actions of this view"
+                >
+                  <EllipsisVerticalIcon class="size-3.5" aria-hidden="true" />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent align="start" class="w-auto p-1">
+                <Button variant="ghost" size="sm" class="text-destructive hover:text-destructive" :aria-label="`Delete the view ${view.name}`" @click="remove(view)">
+                  <Trash2Icon aria-hidden="true" />
+                  Delete this view
+                </Button>
+              </PopoverContent>
+            </Popover>
           </template>
         </div>
       </div>
@@ -283,9 +297,6 @@ function commitRenaming() {
         </form>
       </PopoverContent>
     </Popover>
-    <p role="status" class="text-muted-foreground text-xs" :class="{ 'sr-only': !deleted }">
-      <template v-if="deleted">Deleted the view "{{ deleted }}". Undo brings it back.</template>
-    </p>
   </div>
 </template>
 

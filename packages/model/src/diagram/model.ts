@@ -6,6 +6,8 @@ import type { Interaction } from '../uml/interaction'
 import type { UmlProfile } from '../uml/profile'
 import type { CommunicationOutline } from '../uml/communicationText'
 import { sysmlConnectionProblem, sysmlElementProblem, sysmlSourceProblem } from '../sysml/model'
+import { sysmlDiagramViewsProblem } from '../sysml/viewData'
+import type { SysmlDiagramView } from '../sysml/viewData'
 import type { SysmlConnection, SysmlElement, SysmlSource } from '../sysml/model'
 
 /**
@@ -361,6 +363,11 @@ export interface DiagramElement {
   /** The colour its card is filled with; the theme's card without (a sticky note: yellow). */
   fill?: FillColour
   /**
+   * The names of the icons on its card (`ModelObject.icons`). Only SysML v2 text keeps them
+   * (SysML 3/10, its package at the end); the other formats leave them out. Absent when it has none.
+   */
+  icons?: string[]
+  /**
    * How many instances a deployment node runs, as C4 writes it after "x" ("1..10", J84).
    * Deployment nodes only; as `tidyInstances` keeps it.
    */
@@ -484,6 +491,11 @@ export interface Diagram {
    * name it (`SysmlElement.origin`). Absent on any other diagram.
    */
   sysmlSource?: SysmlSource
+  /**
+   * The SysML views it shows beside itself (SysML 8/10): SysML v2's `view`s, each the boxes it
+   * exposes, where it draws them and what the text says of it beyond them. Absent when there are none.
+   */
+  sysmlViews?: SysmlDiagramView[]
 }
 
 /** A card or a frame as drawn: its top-left corner and its size, in the pixels of the diagram. */
@@ -608,6 +620,12 @@ export function validateDiagram(diagram: Diagram): void {
     if (!isFillColour(element.fill)) throw new DiagramFormatError(`Element ${element.id} has an unknown fill: ${String(element.fill)}`)
   }
   for (const element of diagram.elements) {
+    if (element.icons === undefined) continue
+    if (!Array.isArray(element.icons) || element.icons.some((icon) => typeof icon !== 'string' || !/^[a-z0-9][a-z0-9-]*$/.test(icon))) {
+      throw new DiagramFormatError(`Element ${element.id} has icons that are no names of icons`)
+    }
+  }
+  for (const element of diagram.elements) {
     if (element.attachedTo === undefined) continue
     const on = diagram.elements.find((other) => other.id === element.attachedTo)
     // A sticky note, or a UML port on its box's border (J109).
@@ -631,6 +649,8 @@ export function validateDiagram(diagram: Diagram): void {
     const problem = sysmlSourceProblem(diagram.sysmlSource)
     if (problem) throw new DiagramFormatError(`${problem[0]!.toUpperCase()}${problem.slice(1)}`)
   }
+  const viewProblem = sysmlDiagramViewsProblem(diagram.sysmlViews, new Set(diagram.elements.map((element) => element.id)))
+  if (viewProblem) throw new DiagramFormatError(viewProblem)
   const constraining = new Set<string>()
   for (const relationship of diagram.relationships) {
     if (relationship.constraints === undefined) continue

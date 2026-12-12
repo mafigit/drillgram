@@ -603,6 +603,28 @@ export class SysmlTextDocument {
     return this.resolver.steps(reference)
   }
 
+  /**
+   * The shortest name by which a name written where a reference is finds an element: its own name,
+   * else with as many of its owners before it as it takes, at least one of them when `qualified`,
+   * else from the top of the text (`global`, `$::`). With `short`, its short name where it has one.
+   * Found as `resolve` finds a name: an inherited member of the same name hides one further out.
+   * Undefined when the element or an owner of it has no name, or nothing finds it.
+   */
+  nameFrom(reference: SysmlTextReference, target: SysmlTextElement, options: { qualified?: boolean; short?: boolean } = {}): { names: string[]; global: boolean } | undefined {
+    const names: string[] = []
+    for (let at: SysmlTextElement | undefined = target; at !== undefined; at = at.owner) {
+      const name = at === target && options.short && at.shortName !== undefined ? at.shortName : (at.effectiveName ?? at.shortName)
+      if (name === undefined) return undefined
+      names.unshift(name)
+    }
+    const owner = reference.owner as Element
+    for (let take = options.qualified ? Math.min(2, names.length) : 1; take <= names.length; take++) {
+      const tail = names.slice(names.length - take)
+      if (this.resolver.path(owner.owner, [tail], false, owner) === target) return { names: tail, global: false }
+    }
+    return this.resolver.path(undefined, [names], true) === target ? { names, global: true } : undefined
+  }
+
   /** The line and the column, from 1, of an offset into the text. */
   lineColumn(offset: number): { line: number; column: number } {
     return lineColumn(this.text, offset)

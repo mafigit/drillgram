@@ -3,6 +3,7 @@ import { cardSize, findViewInside, ownSize, viewTitle } from '../diagram/workspa
 import { sysmlSequencesOf } from './sequence'
 import type { Diagram, DiagramElement, DrawnBox, Relationship } from '../diagram/model'
 import type { ModelObject, View, Workspace } from '../diagram/workspace'
+import { sysmlViewsOf } from './views'
 
 // A view as SysML v2 text writes it (SysML 3/10, J141): the boxes on it with everything inside them,
 // nested, and each where the view it stands on draws it. In SysML v2 the model is the text and its
@@ -49,6 +50,8 @@ export function sysmlDiagramOfView(ws: Workspace, viewId: string): Diagram {
       ...(object.external === true && { external: true }),
       ...(object.instances !== undefined && { instances: object.instances }),
       ...(object.shape !== undefined && { shape: object.shape }),
+      ...(object.fill !== undefined && { fill: object.fill }),
+      ...(object.icons !== undefined && object.icons.length > 0 && { icons: [...object.icons] }),
       ...(inSet(object) && { inside: object.parent }),
       ...(object.sysml !== undefined && { sysml: object.sysml }),
     })
@@ -63,8 +66,12 @@ export function sysmlDiagramOfView(ws: Workspace, viewId: string): Diagram {
       to: connection.to,
       ...(connection.label !== undefined && { label: connection.label }),
       ...(connection.technology !== undefined && { technology: connection.technology }),
+      ...(connection.colour !== undefined && { colour: connection.colour }),
+      ...(connection.line !== undefined && { line: connection.line }),
       ...(connection.sysml !== undefined && { sysml: connection.sysml }),
     }))
+  // SysML v2's views (SysML 8/10): those of the text imported here, and the SysML views of its scope and its boxes.
+  const sysmlViews = sysmlViewsOf(ws, view, wanted, source)
   // The sequence views whose lifelines it writes (SysML 7/10): their messages, in their order.
   const referred = sysmlSequencesOf(ws, wanted)
   return {
@@ -75,6 +82,7 @@ export function sysmlDiagramOfView(ws: Workspace, viewId: string): Diagram {
     relationships,
     ...(Object.keys(boxes).length > 0 && { layout: { boxes, lines: [] } }),
     ...(source !== undefined && { sysmlSource: source }),
+    ...(sysmlViews.length > 0 && { sysmlViews }),
     ...(Object.keys(referred).length > 0 && { referred }),
   }
 }

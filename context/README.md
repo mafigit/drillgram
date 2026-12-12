@@ -405,9 +405,12 @@ Project started 2026-11-03.
   stands in them as a `.sysml` file, in a worker: a drawn model fresh and idiomatic, an imported
   text from that text, changed only where the workspace differs from what the text says (a rename
   with every name that points to it, a type, a row, a box added, moved or deleted, a line); an
-  unedited import comes back byte for byte. One package `DiagramLayouts` at the end keeps where each
-  view draws its boxes, and what the diagram draws beyond SysML (C4's kinds, plain lines); the import
-  reads it back. `sysmlFormat` is a `DiagramFormat` of its own; an agent exports with
+  unedited import comes back byte for byte. The names of the text follow a box that moved or got
+  another short name (the shortest name that finds it, a qualified one qualified, an inherited
+  member that hides a name looked for). One package `DiagramLayouts` at the end keeps where each
+  view draws its boxes, and what the diagram draws beyond SysML (C4's kinds and the boundary around
+  the boundary, plain lines, the colour, shape and icons of a box, the colour and line of a line, the
+  ports of the compartment "ports"); the import reads it back. `sysmlFormat` is a `DiagramFormat` of its own; an agent exports with
   `export_diagram` `sysml`.
 - SysML requirements (J143, 2026-12-12; SysML 5/10, [sysml](../docs/agents/sysml.md)): requirement
   and constraint definitions and usages are boxes of the library "SysML": a requirement with its id
@@ -437,6 +440,14 @@ Project started 2026-11-03.
   diagram, its messages `message start of StartCmd from a to b;` in SysML v2 text, in their order. The
   import reads all of these (messages per owner into sequence views), the export writes them back, an
   unedited text byte for byte. Hints `sysml.include-end` and `sysml.actor-owner`.
+- SysML allocations and views (J146, 2026-12-12; SysML 8/10, [sysml](../docs/agents/sysml.md)):
+  allocations and allocation defs are dashed lines with «allocate» or «allocation def» between any
+  boxes, read and written as SysML v2 text (`allocate a to b;`, nested ones, chains past a box). A
+  SysML `view` (or `view def`) is a view of the box that owns it, with the boxes it exposes as its
+  cards, its notation by its rendering or standard view def, its filters and viewpoints kept as
+  text (`View.sysml`); a view added in a SysML notation, or by an agent with `create_view` and
+  `sysml`, is written as a `view` with an `expose` per card. Unedited, the text comes back byte for
+  byte; a card added is a new `expose`.
 - SysML hints (J147, 2026-12-12; SysML 9/10, [sysml](../docs/agents/sysml.md)): the rule set
   "SysML" (`SYSML_RULES`, `sysml/hints.ts`) on the engine of hints, for the boxes with `sysml` data:
   a type that names nothing in the workspace ("not found"; a name of the standard library, known by

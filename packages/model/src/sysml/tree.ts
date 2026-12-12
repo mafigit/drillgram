@@ -1,6 +1,8 @@
 import { sysmlDrawingText } from './text/layout'
 import { sysmlQualifiedName } from './text/writer'
-import type { SysmlBoxData, SysmlDrawing, SysmlLineData, SysmlViewLayout } from './text/layout'
+import { sysmlShape } from './model'
+import { sysmlViewLayouts } from './viewLayout'
+import type { SysmlBoxData, SysmlDrawing, SysmlLineData, SysmlRowData, SysmlViewLayout } from './text/layout'
 import type { Diagram, DiagramElement, Relationship } from '../diagram/model'
 
 // A diagram as SysML v2 text nests it (SysML 3/10): each box a member of the box it stands in, the
@@ -10,9 +12,11 @@ import type { Diagram, DiagramElement, Relationship } from '../diagram/model'
 // an owner before its members, the members in the order of the diagram's elements.
 
 export interface SysmlTreeNode {
-  /** An element of the diagram, or its boundary as one (`boundary`). */
+  /** An element of the diagram, or its boundary as one (`boundary`), or the box around that (`enclosing`, J96). */
   readonly element: DiagramElement
   readonly boundary?: true
+  /** The frame around the boundary (`Diagram.enclosing`); `boundary` too. */
+  readonly enclosing?: true
   parent?: SysmlTreeNode
   readonly children: SysmlTreeNode[]
 }
@@ -23,16 +27,33 @@ export interface SysmlTree {
   readonly nodes: ReadonlyMap<string, SysmlTreeNode>
   /** Every node, an owner before its members. */
   readonly order: SysmlTreeNode[]
+  /**
+   * What each box inherits its members from, by its id: the boxes its lines of specialization,
+   * subsetting, redefinition and feature typing run to. A name is found among those members too.
+   */
+  readonly generals?: ReadonlyMap<string, SysmlTreeNode[]>
 }
+
+/** The lines along which a box inherits members, as SysML's name resolution follows them. */
+const INHERITING = new Set(['Specialization', 'Subsetting', 'Redefinition', 'FeatureTyping'])
 
 /** The boxes of a diagram nested as the text writes them. */
 export function sysmlTree(diagram: Diagram): SysmlTree {
   const boundary = diagram.boundary
+  const enclosing = boundary === undefined ? undefined : diagram.enclosing
   const members = new Set(boundary?.members ?? [])
+  const around = new Set(enclosing?.members ?? [])
   const first = diagram.elements.findIndex((element) => members.has(element.id))
-  const listed: { element: DiagramElement; boundary?: true }[] = diagram.elements.map((element) => ({ element }))
+  const listed: { element: DiagramElement; boundary?: true; enclosing?: true }[] = diagram.elements.map((element) => ({ element }))
   if (boundary !== undefined) listed.splice(first < 0 ? listed.length : first, 0, { element: { id: boundary.id, kind: boundary.kind, name: boundary.name }, boundary: true })
-  const nodes = new Map<string, SysmlTreeNode>(listed.map(({ element, boundary: frame }) => [element.id, { element, ...(frame && { boundary: true as const }), children: [] }]))
+  // The box around the boundary (J96): before the first of what it holds, the boundary or a sibling.
+  if (enclosing !== undefined) {
+    const at = listed.findIndex((one) => one.boundary || around.has(one.element.id))
+    listed.splice(at < 0 ? listed.length : at, 0, { element: { id: enclosing.id, kind: enclosing.kind, name: enclosing.name }, boundary: true, enclosing: true })
+  }
+  const nodes = new Map<string, SysmlTreeNode>(
+    listed.map(({ element, boundary: frame, enclosing: outer }) => [element.id, { element, ...(frame && { boundary: true as const }), ...(outer && { enclosing: true as const }), children: [] }]),
+  )
   // A part a line of membership owns, where it stands in nothing: in its owner, unless that is inside it.
   const owners = new Map<string, string>()
   for (const line of diagram.relationships) if (line.sysml?.metaclass === 'FeatureMembership' && !owners.has(line.to)) owners.set(line.to, line.from)
@@ -42,7 +63,7 @@ export function sysmlTree(diagram: Diagram): SysmlTree {
   }
   for (const { element } of listed) {
     const node = nodes.get(element.id)!
-    const parent = element.inside ?? (members.has(element.id) ? boundary!.id : undefined)
+    const parent = element.inside ?? (members.has(element.id) ? boundary!.id : around.has(element.id) || (enclosing !== undefined && element.id === boundary!.id) ? enclosing!.id : undefined)
     if (parent !== undefined && nodes.has(parent)) node.parent = nodes.get(parent)
   }
   for (const [part, owner] of owners) {
@@ -65,7 +86,13 @@ export function sysmlTree(diagram: Diagram): SysmlTree {
     }
   }
   walk(roots)
-  return { roots, nodes, order }
+  const generals = new Map<string, SysmlTreeNode[]>()
+  for (const line of diagram.relationships) {
+    const to = nodes.get(line.to)
+    if (!INHERITING.has(line.sysml?.metaclass ?? '') || to === undefined || !nodes.has(line.from)) continue
+    generals.set(line.from, [...(generals.get(line.from) ?? []), to])
+  }
+  return { roots, nodes, order, generals }
 }
 
 /** The names from the top of the text down to a box: its owners' and its own. */
@@ -83,18 +110,53 @@ export function sysmlTreeName(node: SysmlTreeNode): string {
 /** The rows of a box's compartments: features of it with names, which a name can find too. */
 const rowNames = (node: SysmlTreeNode | undefined): string[] => [...(node?.element.sysml?.attributes ?? []), ...(node?.element.sysml?.ports ?? [])].map((row) => row.name)
 
+const named = (node: SysmlTreeNode, name: string) => node.element.name === name || node.element.sysml?.shortName === name
+
+/** A name written as SysML writes a type, `Vehicles::Engine`, as its names; undefined for one this does not read (quoted, conjugated, a chain). */
+const plainNames = (written: string): string[] | undefined => (/^[A-Za-z_][A-Za-z0-9_]*(::[A-Za-z_][A-Za-z0-9_]*)*$/.test(written) ? written.split('::') : undefined)
+
+/**
+ * What a box inherits its members from, as far as the diagram knows it: the boxes its lines of
+ * specialization, subsetting, redefinition and feature typing run to, and the box its type names.
+ * A name of the standard library names no box: nothing is inherited from it.
+ */
+function generalsOf(tree: SysmlTree, node: SysmlTreeNode): SysmlTreeNode[] {
+  const lines = tree.generals?.get(node.element.id) ?? []
+  const names = node.element.sysml?.type === undefined ? undefined : plainNames(node.element.sysml.type)
+  const typed = names === undefined ? undefined : find(tree, node.parent, names, node, false)
+  return typed === undefined || lines.includes(typed) ? lines : [...lines, typed]
+}
+
+/**
+ * A member of a box by name, as SysML finds it (KerML 8.2.3.5): an owned one, else one it
+ * inherits, however far up. `row`: a row of a compartment has the name, which is no box.
+ */
+function memberNamed(tree: SysmlTree, at: SysmlTreeNode, name: string, from: SysmlTreeNode | undefined, inherit: boolean, seen = new Set<SysmlTreeNode>()): SysmlTreeNode | 'row' | undefined {
+  if (seen.has(at)) return undefined
+  seen.add(at)
+  if (rowNames(at).includes(name)) return 'row'
+  const own = at.children.find((node) => node !== from && named(node, name))
+  if (own !== undefined || !inherit) return own
+  for (const general of generalsOf(tree, at)) {
+    const found = memberNamed(tree, general, name, undefined, inherit, seen)
+    if (found !== undefined) return found
+  }
+  return undefined
+}
+
 /**
  * A name from where an element is written (a member of `scope`; undefined: the top of the text),
- * found as SysML finds it in the tree: the first name outward among the members of each owner, the
- * rest among the members of what the first found. Not the element itself (`from`).
+ * found as SysML finds it in the tree: the first name outward among the members of each owner,
+ * owned and inherited, the rest among the members of what the first found. Not the element itself
+ * (`from`). An inherited member hides one of the same name further out.
  */
-function find(tree: SysmlTree, scope: SysmlTreeNode | undefined, names: string[], from?: SysmlTreeNode): SysmlTreeNode | undefined {
+function find(tree: SysmlTree, scope: SysmlTreeNode | undefined, names: string[], from?: SysmlTreeNode, inherit = true): SysmlTreeNode | undefined {
   const [first, ...rest] = names
-  const named = (node: SysmlTreeNode, name: string) => node.element.name === name || node.element.sysml?.shortName === name
   let found: SysmlTreeNode | undefined
   for (let at = scope; ; at = at?.parent) {
-    if (rowNames(at).includes(first!)) return undefined
-    found = (at === undefined ? tree.roots : at.children).find((node) => node !== from && named(node, first!))
+    const member = at === undefined ? tree.roots.find((node) => node !== from && named(node, first!)) : memberNamed(tree, at, first!, from, inherit)
+    if (member === 'row') return undefined
+    found = member
     if (found !== undefined || at === undefined) break
   }
   for (const name of rest) {
@@ -102,6 +164,11 @@ function find(tree: SysmlTree, scope: SysmlTreeNode | undefined, names: string[]
     found = found.children.find((node) => named(node, name))
   }
   return found
+}
+
+/** Whether a name finds a box from inside `scope` (undefined: the top of the text), as SysML finds it: owned, inherited or further out; not `except`. A name given anew must find nothing (SysML 6/10). */
+export function sysmlNameFinds(tree: SysmlTree, scope: SysmlTreeNode | undefined, name: string, except?: SysmlTreeNode): boolean {
+  return find(tree, scope, [name], except) !== undefined || (scope !== undefined && rowNames(scope).includes(name))
 }
 
 /** How the text names a box from where an element is written: its name alone where that finds it, else as many owners before it as it takes, else from the top (`$::`). */
@@ -116,10 +183,17 @@ export function sysmlReferenceName(tree: SysmlTree, from: SysmlTreeNode | undefi
   return `$::${sysmlQualifiedName(path)}`
 }
 
+/** Its outline where it is not the one its metaclass gives it (a package's folder). */
+const ownShape = (element: DiagramElement): string | undefined => (element.shape !== undefined && element.shape !== sysmlShape(element.sysml) ? element.shape : undefined)
+
 /** Whether a box says something to C4 or the diagram that SysML has no word for: it gets a row of `DiagramBox`. */
 function boxData(node: SysmlTreeNode, name: string): SysmlBoxData | undefined {
   const { element } = node
-  const plain = element.kind === 'box' && element.sysml !== undefined && element.description === undefined && element.technology === undefined && !element.external && element.instances === undefined
+  const shape = ownShape(element)
+  const icons = (element.icons ?? []).length > 0 ? element.icons!.join(' ') : undefined
+  const plain =
+    element.kind === 'box' && element.sysml !== undefined && element.description === undefined && element.technology === undefined && !element.external && element.instances === undefined &&
+    element.fill === undefined && shape === undefined && icons === undefined
   if (plain && !node.boundary) return undefined
   return {
     element: name,
@@ -130,7 +204,10 @@ function boxData(node: SysmlTreeNode, name: string): SysmlBoxData | undefined {
     ...(element.technology !== undefined && { technology: element.technology }),
     ...(element.external === true && { external: true as const }),
     ...(element.instances !== undefined && { instances: element.instances }),
-    ...(node.boundary && { role: 'boundary' as const }),
+    ...(node.boundary && { role: node.enclosing ? ('enclosing' as const) : ('boundary' as const) }),
+    ...(element.fill !== undefined && { fill: element.fill }),
+    ...(shape !== undefined && { shape }),
+    ...(icons !== undefined && { icons }),
   }
 }
 
@@ -172,23 +249,48 @@ export function sysmlDrawing(diagram: Diagram, tree: SysmlTree = sysmlTree(diagr
     const rows = rowsOf(node.children)
     if (name !== undefined && rows.length > 0) views.push({ view: name, boxes: rows })
   }
+  // SysML v2's views (SysML 8/10), each by its qualified name.
+  views.push(...sysmlViewLayouts(diagram.sysmlViews, tree, nameOf, byIdentity))
   const boxes = tree.order.flatMap((node) => {
     const name = nameOf(node)
     const data = name === undefined ? undefined : boxData(node, name)
     return data === undefined ? [] : [data]
   })
   const lines = diagram.relationships.flatMap((line: Relationship): SysmlLineData[] => {
-    if (line.sysml !== undefined) return []
+    // A line of SysML is written by the text itself: a row only where it is drawn its own way.
+    if (line.sysml !== undefined && line.colour === undefined && line.line === undefined) return []
     const [source, target] = [tree.nodes.get(line.from), tree.nodes.get(line.to)]
     const [from, to] = [source && nameOf(source), target && nameOf(target)]
     if (from === undefined || to === undefined) return []
-    return [{ source: from, target: to, ...(line.label !== undefined && { label: line.label }), ...(line.technology !== undefined && { technology: line.technology }) }]
+    return [
+      {
+        source: from,
+        target: to,
+        ...(line.label !== undefined && { label: line.label }),
+        ...(line.technology !== undefined && { technology: line.technology }),
+        ...(line.sysml !== undefined && { metaclass: line.sysml.metaclass }),
+        ...(line.colour !== undefined && { colour: line.colour }),
+        ...(line.line !== undefined && { style: line.line }),
+      },
+    ]
+  })
+  // The lines of SysML after the plain ones, in an order of their own: the text writes them where
+  // their boxes are, and reads them back in that order, not in the diagram's.
+  const key = (line: SysmlLineData) => JSON.stringify([line.source, line.target, line.metaclass, line.label ?? '', line.colour ?? '', line.style ?? ''])
+  const plain = lines.filter((line) => line.metaclass === undefined)
+  const drawnOwnWay = lines.filter((line) => line.metaclass !== undefined).sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0))
+  lines.splice(0, lines.length, ...plain, ...drawnOwnWay)
+  // A port of the compartment "ports" is written as a port, which the import reads as a box: a row says it is a row.
+  const rows = tree.order.flatMap((node): SysmlRowData[] => {
+    const name = nameOf(node)
+    return name === undefined ? [] : (node.element.sysml?.ports ?? []).map((row) => ({ element: `${name}::${row.name}`, compartment: 'ports' as const }))
   })
   return {
     views,
     ...((diagram.level !== 'context' || diagram.notation !== 'sysmlGeneral') && { view: { level: diagram.level, ...(diagram.notation !== undefined && { notation: diagram.notation }) } }),
     ...(boxes.length > 0 && { boxes }),
     ...(lines.length > 0 && { lines }),
+    ...(rows.length > 0 && { rows }),
   }
 }
 

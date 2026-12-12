@@ -474,6 +474,53 @@ package Mission {
     text: SYSML_INTERCONNECTION,
   },
   {
+    // SysML 8/10: allocations between a logical and a physical architecture, one nested, and views
+    // that expose parts, with a filter, a viewpoint and renderings, which the import reads as views.
+    name: 'round-trip-allocations-and-views',
+    text: `package Vehicle {
+    private import Views::*;
+    package Logical {
+        part def LogicalElement;
+        part def TorqueGenerator :> LogicalElement;
+        part torqueGenerator : TorqueGenerator {
+            part regulator;
+        }
+        part electricalGenerator : LogicalElement;
+    }
+    package Physical {
+        part def PhysicalElement;
+        part engine : PhysicalElement {
+            part controller;
+        }
+        part alternator : PhysicalElement;
+    }
+    allocation def LogicalToPhysical {
+        end logical : Logical::LogicalElement;
+        end physical : Physical::PhysicalElement;
+    }
+    allocation torqueAllocation : LogicalToPhysical allocate Logical::torqueGenerator to Physical::engine {
+        allocate Logical::torqueGenerator.regulator to Physical::engine.controller;
+    }
+    allocate Logical::electricalGenerator to Physical::alternator;
+    viewpoint def StructureViewpoint;
+    view def PartsView {
+        filter @SysML::PartUsage;
+    }
+    view logicalView : PartsView {
+        expose Logical::**;
+        render asTreeDiagram;
+    }
+    view allocationView {
+        doc /* What runs where. */
+        satisfy requirement structure : StructureViewpoint;
+        expose Logical::torqueGenerator;
+        expose Physical::engine;
+        render asInterconnectionDiagram;
+    }
+}
+`,
+  },
+  {
     name: 'round-trip-tabs-crlf',
     text: 'package Tabs {\r\n\tpart def Box {\r\n\t\tpart inner : Inner[2];\r\n\t}\r\n\tpart def Inner;\r\n}\r\n',
   },
@@ -778,6 +825,112 @@ export function editedCases(text: string): string {
   return sysmlFormat.serialize(diagram)
 }
 
+/**
+ * SysML 8/10's model as it is drawn: a logical and a physical part, an allocation def between their
+ * definitions, an allocation between the parts and one to a part nested in one, and a view that
+ * exposes them, rendered as an interconnection diagram, with its places.
+ */
+const DRAWN_ALLOCATIONS: Diagram = {
+  level: 'context',
+  title: 'Overview',
+  notation: 'sysmlGeneral',
+  elements: [
+    { id: 'arch', kind: 'box', name: 'Architecture', sysml: { metaclass: 'Package' } },
+    { id: 'LE', kind: 'box', name: 'LogicalElement', inside: 'arch', sysml: { metaclass: 'PartDefinition' } },
+    { id: 'PE', kind: 'box', name: 'PhysicalElement', inside: 'arch', sysml: { metaclass: 'PartDefinition' } },
+    { id: 'logic', kind: 'box', name: 'logic', inside: 'arch', sysml: { metaclass: 'PartUsage', type: 'LogicalElement' } },
+    { id: 'board', kind: 'box', name: 'board', inside: 'arch', sysml: { metaclass: 'PartUsage', type: 'PhysicalElement' } },
+    { id: 'chip', kind: 'box', name: 'chip', inside: 'board', sysml: { metaclass: 'PartUsage' } },
+  ],
+  relationships: [
+    { from: 'LE', to: 'PE', label: 'LogicalToPhysical', sysml: { metaclass: 'AllocationDefinition', sourceEnd: 'logical', targetEnd: 'physical' } },
+    { from: 'logic', to: 'board', label: 'onBoard', sysml: { metaclass: 'AllocationUsage', type: 'LogicalToPhysical' } },
+    { from: 'logic', to: 'chip', sysml: { metaclass: 'AllocationUsage' } },
+  ],
+  layout: { boxes: { arch: { x: 40, y: 40, width: 220, height: 120 } }, lines: [] },
+  sysmlViews: [
+    {
+      name: 'deployment',
+      owner: 'arch',
+      exposes: ['logic', 'board'],
+      sysml: { metaclass: 'ViewUsage', render: 'Views::asInterconnectionDiagram' },
+      places: { logic: { x: 40, y: 40, width: 160, height: 80 }, board: { x: 320, y: 40, width: 160, height: 80 } },
+    },
+  ],
+}
+
+/**
+ * Allocations and views imported and written by the export after edits (SysML 8/10): a box added to
+ * a view and one taken off another, an allocation taken out and one drawn anew, and a view added.
+ */
+export function editedAllocationsAndViews(text: string): string {
+  const diagram = sysmlFormat.parse(text)
+  const named = (name: string) => diagram.elements.find((one) => one.name === name)!.id
+  const views = diagram.sysmlViews!
+  const allocation = views.find((view) => view.name === 'allocationView')!
+  allocation.exposes = [...allocation.exposes, named('alternator')]
+  const logical = views.find((view) => view.name === 'logicalView')!
+  logical.exposes = logical.exposes.filter((id) => id !== named('regulator'))
+  diagram.relationships = diagram.relationships.filter((line) => line.from !== named('electricalGenerator'))
+  diagram.relationships.push({ from: named('electricalGenerator'), to: named('engine'), sysml: { metaclass: 'AllocationUsage', type: 'LogicalToPhysical' } })
+  views.push({ name: 'physicalView', owner: named('Physical'), exposes: [named('engine'), named('alternator')], sysml: { metaclass: 'ViewUsage' } })
+  return sysmlFormat.serialize(diagram)
+}
+
+/**
+ * What the package at the end keeps beyond SysML (SysML 3/10, #95): a box's colour, shape and icons,
+ * a line of SysML and a plain one drawn their own way, ports of the compartment "ports".
+ */
+const DRAWN_STYLED: Diagram = {
+  level: 'context',
+  title: 'Overview',
+  notation: 'sysmlGeneral',
+  elements: [
+    { id: 'vehicle', kind: 'box', name: 'Vehicle', fill: 'blue', icons: ['postgresql'], sysml: { metaclass: 'PartDefinition', ports: [{ name: 'fuel', type: 'FuelPort' }, { name: 'power', type: 'FuelPort', isConjugated: true, direction: 'in' }] } },
+    { id: 'Engine', kind: 'box', name: 'Engine', shape: 'cylinder', sysml: { metaclass: 'PartDefinition' } },
+    { id: 'FuelPort', kind: 'box', name: 'FuelPort', sysml: { metaclass: 'PortDefinition' } },
+    { id: 'store', kind: 'container', name: 'Store', fill: 'green', shape: 'cylinder' },
+  ],
+  relationships: [
+    { from: 'Engine', to: 'vehicle', colour: 'red', line: 'dashed', sysml: { metaclass: 'Specialization' } },
+    { from: 'vehicle', to: 'FuelPort', label: 'Needs', colour: 'teal', sysml: { metaclass: 'Dependency' } },
+    { from: 'vehicle', to: 'store', label: 'Writes', colour: 'blue', line: 'dotted' },
+  ],
+}
+
+/** A C4 component diagram with the box around its boundary (J96): parts around their siblings, as the export writes it. */
+const DRAWN_ENCLOSED: Diagram = {
+  level: 'component',
+  title: 'Backend',
+  elements: [
+    { id: 'web', kind: 'container', name: 'Web App' },
+    { id: 'signin', kind: 'component', name: 'Sign-in API' },
+    { id: 'fleet', kind: 'softwareSystem', name: 'Fleet Registry', external: true },
+  ],
+  relationships: [
+    { from: 'web', to: 'signin', label: 'Makes API calls to' },
+    { from: 'signin', to: 'fleet', label: 'Gets bikes from' },
+  ],
+  boundary: { id: 'backend', kind: 'container', name: 'Backend', members: ['signin'] },
+  enclosing: { id: 'ride', kind: 'softwareSystem', name: 'Ride Platform', members: ['web'] },
+}
+
+/**
+ * J141's vehicles imported and written after edits the names of the text must follow (SysML 3/10,
+ * #95): Engine moved into Power, Vehicle given a short name, Engine a colour, the dependency a line
+ * of its own, a port added to the compartment "ports".
+ */
+export function movedSysml(text: string): string {
+  const diagram = sysmlFormat.parse(text)
+  const named = (name: string) => diagram.elements.find((one) => one.name === name)!
+  const [engine, power, vehicle] = ['Engine', 'Power', 'Vehicle'].map(named)
+  engine!.inside = power!.id
+  engine!.fill = 'orange'
+  vehicle!.sysml = { ...vehicle!.sysml!, shortName: 'V', ports: [{ name: 'charge', type: 'FuelPort' }] }
+  for (const line of diagram.relationships) if (line.sysml?.metaclass === 'Dependency') line.colour = 'purple'
+  return sysmlFormat.serialize(diagram)
+}
+
 /** What the export writes (SysML 3/10, #95) for the pilot to read: the drawn diagrams fresh, and each round trip imported and edited. */
 export function exportedSysmlSamples(): SysmlSample[] {
   const requirements = SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-requirements')!.text
@@ -786,10 +939,15 @@ export function exportedSysmlSamples(): SysmlSample[] {
     { name: 'exported-interconnection-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_INTERCONNECTION)) },
     { name: 'exported-drawn-behaviour', text: sysmlFormat.serialize(structuredClone(DRAWN_BEHAVIOUR)) },
     { name: 'exported-requirements-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_REQUIREMENTS)) },
+    { name: 'exported-drawn-styled', text: sysmlFormat.serialize(structuredClone(DRAWN_STYLED)) },
+    { name: 'exported-c4-enclosed', text: sysmlFormat.serialize(structuredClone(DRAWN_ENCLOSED)) },
+    { name: 'round-trip-vehicles-moved', text: movedSysml(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-vehicles')!.text) },
     { name: 'round-trip-requirements-edited', text: editedRequirements(requirements) },
     { name: 'exported-cases-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_CASES)) },
     { name: 'round-trip-cases-edited', text: editedCases(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-cases')!.text) },
     { name: 'round-trip-behaviour-edited', text: editedBehaviour(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-behaviour')!.text) },
+    { name: 'exported-allocations-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_ALLOCATIONS)) },
+    { name: 'round-trip-allocations-and-views-edited', text: editedAllocationsAndViews(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-allocations-and-views')!.text) },
     ...SYSML_ROUND_TRIPS.map((one) => ({ name: `${one.name}-exported`, text: exportedSysml(one.text) })),
   ]
 }

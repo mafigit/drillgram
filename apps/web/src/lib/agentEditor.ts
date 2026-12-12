@@ -69,7 +69,7 @@ import {
 // OCL's parser and evaluator (J72: not before a workspace opens): the agent's tools are loaded
 // when an agent connects, and with them OCL, in place for `check_diagram` too.
 import { checkConstraints, parseOcl } from '@drillgram/model/ocl'
-import type { Decision, Diagram, DiagramFile, Interaction, DiagramLayout, GatheredSource, ElementKind, ModelObject, ObjectDetails, Point, SysmlElement, UmlAttribute, StateChange, TimeConstraint, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
+import type { Decision, Diagram, DiagramFile, Interaction, DiagramLayout, GatheredSource, ElementKind, ModelObject, ObjectDetails, Point, SysmlElement, SysmlView, UmlAttribute, StateChange, TimeConstraint, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
 
 /** The hints of a profile (UML 15/15), which apply_stereotype returns for the box. */
 const PROFILE_HINTS: readonly string[] = ['uml.stereotype-metaclass', 'uml.tagged-value', 'uml.profile-applied']
@@ -233,6 +233,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       ...(around && { enclosing: around.shown }),
       ...(type && { diagram_type: type }), diagram_title: diagramTitle(ws, id),
       ...(flow && { style: flowStyle(of) }),
+      ...(of.sysml !== undefined && { sysml: of.sysml }),
     }
   }
 
@@ -779,7 +780,11 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         if (typeof made.id === 'string' && editor.view().id === viewId && !signal.aborted) await editor.navigate(made.id)
         return made
       }
-      const made = await commit({ type: 'viewAdded', view: viewId, name: name!, copy }, () => ({
+      // A SysML v2 view (SysML 8/10): its data, and the boxes it exposes on it.
+      const { sysml } = tool.args
+      const { expose, ...data } = sysml ?? {}
+      for (const one of expose ?? []) box(one)
+      const made = await commit({ type: 'viewAdded', view: viewId, name: name!, copy, ...(sysml && { sysml: data as SysmlView, expose: expose ?? [] }) }, () => ({
         ...viewSummary(editor.workspace().views.at(-1)!),
       }))
       if (typeof made.id === 'string' && editor.view().id === viewId && !signal.aborted) await editor.navigate(made.id)

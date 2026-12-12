@@ -3,7 +3,7 @@ import { isBareEntry, isParameterText, stateAction, sysmlBehaviourStatement } fr
 import { sysmlName, writeSysmlMember } from './writer'
 import { isSysmlBehaviourLine, isSysmlElse, isSysmlState, SYSML_BEHAVIOUR_KEYWORD } from '../behaviour'
 import { sameSysml, SYSML_KEYWORD } from '../model'
-import { sysmlReferenceName, sysmlTree } from '../tree'
+import { sysmlNameFinds, sysmlReferenceName, sysmlTree } from '../tree'
 import { DiagramFormatError } from '../../diagram/model'
 import type { SysmlEditTarget, SysmlPlace, SysmlTextEditor } from './editor'
 import type { SysmlTextElement } from './document'
@@ -98,11 +98,22 @@ type Naming = (owner: SysmlTreeNode | undefined, node: SysmlTreeNode, end: 'from
 const KEYWORD_NAMED = new Set(['PerformActionUsage', 'SendActionUsage', 'AcceptActionUsage', 'ForkNode', 'JoinNode', 'DecisionNode', 'MergeNode'])
 
 /** A name for a box of no name of its own: its keyword's first word and a number, `accept1`, that none of `taken` has. */
-function nameFor(node: SysmlTreeNode, taken: ReadonlySet<string>): string {
+function nameFor(node: SysmlTreeNode, taken: (name: string) => boolean): string {
   const base = SYSML_BEHAVIOUR_KEYWORD[metaclassOf(node) as keyof typeof SYSML_BEHAVIOUR_KEYWORD]?.split(' ')[0] ?? 'action'
   let at = 1
-  while (taken.has(`${base}${at}`)) at++
+  while (taken(`${base}${at}`)) at++
   return `${base}${at}`
+}
+
+/**
+ * Gives a box of the tree a name, `accept1`, that nothing finds yet from where it stands, as SysML
+ * finds names (owned, inherited, further out: #95's `sysmlNameFinds`), nor `alsoTaken`; the tree's
+ * box has it from then on, so that `sysmlReferenceName` names the box by it.
+ */
+function giveName(tree: SysmlTree, node: SysmlTreeNode, alsoTaken: (name: string) => boolean = () => false): string {
+  const name = nameFor(node, (one) => alsoTaken(one) || sysmlNameFinds(tree, node.parent, one, node))
+  ;(node as { element: SysmlTreeNode['element'] }).element = { ...node.element, name }
+  return name
 }
 
 /**
@@ -119,9 +130,7 @@ export function withBehaviourNames(diagram: Diagram): Diagram {
     const sysml = node.element.sysml
     if (sysml === undefined || !KEYWORD_NAMED.has(sysml.metaclass) || sysml.origin !== undefined || !named.has(node.element.id)) continue
     if (node.element.name !== SYSML_BEHAVIOUR_KEYWORD[sysml.metaclass as keyof typeof SYSML_BEHAVIOUR_KEYWORD]) continue
-    const siblings = node.parent === undefined ? tree.roots : node.parent.children
-    const taken = new Set([...siblings.map((one) => given.get(one.element.id) ?? one.element.name)])
-    given.set(node.element.id, nameFor(node, taken))
+    given.set(node.element.id, giveName(tree, node))
   }
   if (given.size === 0) return diagram
   return { ...diagram, elements: diagram.elements.map((element) => (given.has(element.id) ? { ...element, name: given.get(element.id)! } : element)) }
@@ -326,25 +335,24 @@ export function editBehaviourLines(edit: SysmlBehaviourEdit): void {
    * the text (`accept go;`) is given one there first (`action accept1 accept go;`); one in another
    * owner than the statement's is refused in words, as no name written here would find it.
    */
-  const given = new Map<SysmlTreeNode, string>()
+  const given = new Set<SysmlTreeNode>()
   const naming: Naming = (owner, node, end, line) => {
     const text = textOf(node)
     const metaclass = metaclassOf(node)
     // A box renamed in the app is named in the text by that name (the renames are written later).
     const keywordNamed = metaclass !== undefined && node.element.name === SYSML_KEYWORD[metaclass as keyof typeof SYSML_KEYWORD]
     if (text === undefined || text.effectiveName !== undefined || !keywordNamed || metaclass === 'StartNode' || metaclass === 'DoneNode') return nameIn(tree, owner, node)
-    const known = given.get(node)
-    if (known !== undefined && node.parent === owner) return known
+    if (given.has(node) && node.parent === owner) return nameIn(tree, owner, node)
     const what = `The ${line.sysml?.metaclass === 'Transition' ? 'transition' : 'succession'} ${end} "${node.element.name}"`
     if (node.parent !== owner) {
       throw new DiagramFormatError(`${what} could not be written into its SysML v2 text: "${node.element.name}" has no name there and stands in "${node.parent?.element.name ?? 'the top of the text'}", not in "${owner?.element.name ?? 'the top of the text'}", where the ${line.sysml?.metaclass === 'Transition' ? 'transition' : 'succession'} is written`)
     }
-    const siblings = node.parent === undefined ? tree.roots : node.parent.children
-    const taken = new Set([...siblings.map((one) => given.get(one) ?? one.element.name), ...(text.owner?.members ?? []).flatMap((one) => (one.effectiveName === undefined ? [] : [one.effectiveName]))])
-    const name = nameFor(node, taken)
+    // Not a name of the text's owner either (a member that is no box: an attribute, a kept statement).
+    const texts = new Set((text.owner?.members ?? []).flatMap((one) => (one.effectiveName === undefined ? [] : [one.effectiveName])))
+    const name = giveName(tree, node, (one) => texts.has(one))
     guarded(what, () => editor.rename(text, name))
-    given.set(node, name)
-    return name
+    given.add(node)
+    return nameIn(tree, owner, node)
   }
   const baseById = new Map(base.elements.map((element) => [element.id, element]))
   /** The box of the diagram a box the import read is: its claim, or the start or done of the same owner. */

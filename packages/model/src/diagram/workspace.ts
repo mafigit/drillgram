@@ -20,6 +20,8 @@ import { isArtifact } from '../uml/deployment'
 import { profilesShown } from '../uml/profile'
 import { PORT_SIZE, isPort, nextPortPlace, portPlace, portSide, portSize, portsAround } from '../uml/component'
 import { sysmlDiagramOfView } from '../sysml/view'
+import { sysmlViewProblem, withSysmlViews } from '../sysml/views'
+import type { SysmlView } from '../sysml/views'
 import { sysmlDrawingOf } from '../sysml/tree'
 import { SYSML_METACLASSES, keptSysmlSource, sameSysml, sysmlConnectionProblem, sysmlElementProblem, sysmlShape, sysmlSourceProblem, tidySysmlConnection, tidySysmlElement } from '../sysml/model'
 import type { SysmlConnection, SysmlElement, SysmlMetaclass, SysmlSource } from '../sysml/model'
@@ -181,6 +183,12 @@ export interface View {
    * model. Absent on any other view.
    */
   interaction?: string
+  /**
+   * What the view is in SysML v2 (SysML 8/10): a `view` of an imported text, or one an agent made
+   * with what it exposes; the cards on it are the elements it exposes (sysml/views.ts). Absent on
+   * any other view.
+   */
+  sysml?: SysmlView
 }
 
 /** What a flow tells: its steps, in their order. */
@@ -3786,6 +3794,7 @@ export function importDiagram(
       ...(element.shape !== undefined && { shape: element.shape }),
       ...(element.columns !== undefined && { columns: element.columns.map((column) => ({ ...column })) }),
       ...(element.fill !== undefined && !(element.fill === 'yellow' && element.shape === 'stickyNote') && { fill: element.fill }),
+      ...(element.shape !== 'stickyNote' && validIcons(element.icons) && element.icons.length > 0 && { icons: [...element.icons] }),
       ...(tidyUmlElement(element.uml) && { uml: tidyUmlElement(element.uml) }),
       ...(tidySysmlElement(element.sysml) && { sysml: sourced(tidySysmlElement(element.sysml)) }),
     })
@@ -3925,6 +3934,8 @@ export function importDiagram(
     }
     for (const [name, members] of regions) if (inside) result = groupCards(result, inside.id, members, name)
   }
+  // SysML v2's views (SysML 8/10): a view each, of the box that owns it in the text.
+  result = withSysmlViews(result, diagram.sysmlViews, ids, view.scope)
   if (sysmlSource === undefined) return result
   // The ports of its boxes on every view those stand on, as after every change (`keptPorts`): a part's
   // ports on the view of its owner's owner too (SysML 4/10), where the export then finds them.
@@ -4303,6 +4314,8 @@ export function validateWorkspace(ws: Workspace): void {
     if (view.notation !== undefined && !isViewNotation(view.notation)) {
       throw new DiagramFormatError(`View ${view.id} has an unknown notation: ${String(view.notation)}`)
     }
+    const sysmlProblem = view.sysml === undefined ? undefined : sysmlViewProblem(view.sysml)
+    if (sysmlProblem) throw new DiagramFormatError(`View ${view.id}: ${sysmlProblem}`)
     if (view.name === undefined && ws.views.some((v) => v !== view && v.scope === view.scope && v.name === undefined)) {
       throw new DiagramFormatError(`${view.scope ?? 'The Overview'} has more than one first view`)
     }

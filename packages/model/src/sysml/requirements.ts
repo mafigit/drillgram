@@ -1,3 +1,4 @@
+import { ALLOCATION_LINE_KEYWORD } from './allocation'
 import type { SysmlConnection, SysmlFeature } from './model'
 import { CASE_LINE_KEYWORD } from './cases'
 
@@ -90,6 +91,8 @@ const LINE_KEYWORD: Readonly<Record<string, string>> = {
   Verify: '«verify»',
   Derivation: '«derivation»',
   Refinement: '«refinement»',
+  // SysML 8/10: «allocate», «allocation def» (allocation.ts).
+  ...ALLOCATION_LINE_KEYWORD,
   ...CASE_LINE_KEYWORD,
 }
 

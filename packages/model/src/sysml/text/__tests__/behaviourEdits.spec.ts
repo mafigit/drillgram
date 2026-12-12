@@ -273,6 +273,40 @@ action def Other {
   })
 })
 
+describe('the styles of lines of behaviour (#95)', () => {
+  it('survive for an else line, a named succession to a done and a named transition', () => {
+    const diagram = sysmlFormat.parse(DRIVE)
+    Object.assign(lineOf(diagram, 'check', 'crawl'), { colour: 'red', line: 'dashed' })
+    Object.assign(lineOf(diagram, 'sprint', 'done'), { colour: 'teal' })
+    Object.assign(lineOf(diagram, 'Off', 'On'), { line: 'dotted' })
+    const back = sysmlFormat.parse(sysmlFormat.serialize(diagram))
+    expect([lineOf(back, 'check', 'crawl'), lineOf(back, 'sprint', 'done'), lineOf(back, 'Off', 'On')].map((line) => [line.colour, line.line])).toEqual([
+      ['red', 'dashed'],
+      ['teal', undefined],
+      [undefined, 'dotted'],
+    ])
+  })
+})
+
+describe('a name given to a box of no name (#95)', () => {
+  it('is none that SysML finds there already, an inherited one neither, and the line names the box by it', () => {
+    const text = `action def Base {
+    action accept1;
+}
+action def Drive :> Base {
+    action sprint;
+    then accept go : Go;
+}
+`
+    const written = edited(text, (diagram) => {
+      diagram.relationships.push({ from: named(diagram, 'sprint').id, to: diagram.elements.find((one) => one.name === 'accept' && one.sysml?.metaclass === 'AcceptActionUsage')!.id, sysml: { metaclass: 'Succession' } })
+    })
+    // accept1 is inherited from Base: the new accept is accept2, and the line names it.
+    expect(written).toContain('    then action accept2 accept go : Go;\n')
+    expect(written).toContain('    first sprint then accept2;\n')
+  })
+})
+
 describe('the names of successions and transitions', () => {
   it('stay when their parts change', () => {
     expect(changed(DRIVE, edited(DRIVE, (diagram) => {

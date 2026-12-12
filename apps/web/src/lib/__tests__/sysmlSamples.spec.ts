@@ -42,6 +42,16 @@ describe('the SysML v2 samples the pilot implementation reads (SysML 10/10)', ()
     expect(readSysmlLayout(parseSysml(exported))[0]!.view).toBe('Overview')
   })
 
+  it('exports a moved box with the names that point to it following it (SysML 3/10, #95)', () => {
+    const moved = exportedSysmlSamples().find((one) => one.name === 'round-trip-vehicles-moved')!.text
+    expect(moved).toContain('        part engine : Power::Engine[0..1];')
+    expect(moved).toContain('    dependency Needs from Power::Engine to Fuel;')
+    expect(moved).toContain("    abstract part def <V> Vehicle {")
+    expect(moved).toContain('        port charge : FuelPort;')
+    const document = parseSysml(moved)
+    expect(document.find('Power::Engine')?.metaclass).toBe('PartDefinition')
+  })
+
   it('writes the layout of every named box on the view of its owner when it rewrites', () => {
     const text = SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-vehicles')!.text
     const layout = readSysmlLayout(parseSysml(rewrittenSysml(text)))

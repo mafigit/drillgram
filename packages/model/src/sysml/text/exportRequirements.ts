@@ -55,7 +55,7 @@ export function requirementMembers(sysml: SysmlElement | undefined): { first: Sy
 }
 
 /** The box a statement of a line stands in: the verifier for a verify, else the innermost box around both ends; undefined at the top. */
-function ownerOf(tree: SysmlTree, line: Relationship): SysmlTreeNode | undefined {
+export function ownerOf(tree: SysmlTree, line: Relationship): SysmlTreeNode | undefined {
   const [from, to] = [tree.nodes.get(line.from)!, tree.nodes.get(line.to)!]
   if (line.sysml?.metaclass === 'Verify') return from
   const around = new Set<SysmlTreeNode>()

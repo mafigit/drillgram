@@ -1,3 +1,5 @@
+import { withSysmlViewData } from '../sysml/views'
+import type { SysmlView } from '../sysml/views'
 import { exampleNamed, exampleWorkspace } from './catalogue'
 import { addExample } from './addExample'
 import type { Diagram, ElementKind, GroupStyle, LineColour, LineStyle, FillColour } from './model'
@@ -106,7 +108,7 @@ export type WorkspaceEvent =
    * with `interaction`, one that shows that interaction drawn in `notation`: a communication
    * diagram (J112) when it says none, as a log written before it says, or a timing diagram (J115).
    */
-  | { type: 'viewAdded'; view: string; name: string; copy: boolean; interaction?: string; notation?: InteractionNotation }
+  | { type: 'viewAdded'; view: string; name: string; copy: boolean; interaction?: string; notation?: InteractionNotation; sysml?: SysmlView; expose?: string[] }
   | { type: 'viewRenamed'; view: string; name: string }
   | { type: 'viewRemoved'; view: string }
   /** A flow (J13) of the box `view` is about: a view of its own that tells numbered steps. */
@@ -405,6 +407,13 @@ function applied(ws: Workspace, event: WorkspaceEvent): Workspace {
     case 'viewAdded':
       // A communication diagram (J112) or a timing diagram (J115): a view of an interaction that is there.
       if (typeof event.interaction === 'string') return onView(ws, event.view, (w) => showInteraction(w, event.view, event.name, event.interaction!, event.notation))
+      // A SysML view (SysML 8/10): its data and the boxes it exposes.
+      if (event.sysml !== undefined || event.expose !== undefined) {
+        return onView(ws, event.view, (w) => {
+          const added = addView(w, event.view, event.name, event.copy)
+          return added === w ? w : withSysmlViewData(added, added.views.at(-1)!.id, event.sysml, event.expose)
+        })
+      }
       return onView(ws, event.view, (w) => addView(w, event.view, event.name, event.copy))
     case 'viewRenamed':
       return renameView(ws, event.view, event.name)

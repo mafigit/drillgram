@@ -183,6 +183,76 @@ export class SysmlTextEditor {
   }
 
   /**
+   * Gives an element a short name, `<V1>` before its name, quoted as needed and as the one before it
+   * was (`<'R2'>` for `<'R1'>`); undefined takes it out.
+   */
+  setShortName(target: SysmlEditTarget, shortName: string | undefined): void {
+    const node = this.node(target)
+    const identification = node.children.find((child): child is SysmlNode => !isSysmlToken(child) && child.kind === 'Identification')
+    const children = identification?.children ?? []
+    const open = children.findIndex((child) => isSysmlToken(child) && child.text === '<')
+    const close = children.findIndex((child) => isSysmlToken(child) && child.text === '>')
+    const old = open < 0 ? undefined : children.slice(open + 1, close).find((child): child is SysmlToken => isSysmlToken(child) && child.kind === 'name')
+    const written = shortName === undefined ? undefined : old?.text.startsWith("'") && !sysmlName(shortName).startsWith("'") ? `'${shortName}'` : sysmlName(shortName)
+    if (written !== undefined && old?.text === written) return
+    if (identification === undefined) {
+      if (written === undefined) return
+      this.declaration(target, 'place for a short name')
+      const fragment = this.fragment(`part <${written}>;`, 'Identification', `'${shortName}' as a short name`)
+      this.guard(node, () => {
+        const next = node.children.findIndex((child) => !isSysmlToken(child) && RANK[child.kind] !== undefined)
+        const anchor = lastSignificant(node.children, next < 0 ? node.children.length : next)
+        if (anchor < 0) this.insert(node, 0, [fragment, ws(' ')])
+        else this.insert(node, anchor + 1, [ws(' '), fragment])
+      })
+      return
+    }
+    this.guard(node, () => {
+      if (open >= 0) {
+        if (written !== undefined) {
+          identification.children.splice(open, close - open + 1, ...this.fragment(`part <${written}>;`, 'Identification', `'${shortName}' as a short name`).children)
+          return
+        }
+        // The short name goes, and the space between it and the name.
+        const end = isWhitespace(children[close + 1]) ? close + 1 : close
+        identification.children.splice(open, end - open + 1)
+        return
+      }
+      if (written === undefined) return
+      const fresh = this.fragment(`part <${written}>;`, 'Identification', `'${shortName}' as a short name`)
+      identification.children.splice(0, 0, ...fresh.children, ws(' '))
+    })
+  }
+
+  /**
+   * Writes the first step of a reference anew, as names quoted as needed (`['Power', 'Engine']`),
+   * from the top of the text with `global` (`$::Engine`): what follows it in a chain stays.
+   */
+  setReferenceStart(reference: { readonly node: SysmlNode }, names: string[], global = false): void {
+    const node = this.node(reference)
+    const first = node.kind === 'QualifiedName' ? node : findNode(node, 'QualifiedName')
+    if (first === undefined) throw new SysmlEditError('The reference has no name.')
+    const written = `${global ? '$::' : ''}${names.map(sysmlName).join('::')}`
+    const fresh = this.fragment(`part x : ${written};`, 'QualifiedName', `${written} as a name`)
+    if (first === node) {
+      node.children.splice(0, node.children.length, ...fresh.children)
+      this.adopt(node)
+      return
+    }
+    this.replace(this.parents.get(first)!, first, fresh)
+  }
+
+  /**
+   * Where each node is now in `print()`: the offset of its first token that is no note or
+   * whitespace. A node of the document the editor was made from is found by itself, as an edit
+   * names it; undefined for one taken out.
+   */
+  locator(): (node: SysmlNode) => number | undefined {
+    const offsets = firstTokenOffsets(this.root)
+    return (node) => offsets.get(this.copies.get(node) ?? node)
+  }
+
+  /**
    * Writes one name of a reference anew, quoted as needed: the name at `index`, counted over all of
    * its steps (`Vehicles::Car.engine` has three). For a renamed element, the names that point to it.
    */
@@ -821,6 +891,29 @@ export class SysmlTextEditor {
     }
     return chunk
   }
+}
+
+/** For each node of a tree, the offset of its first token that is no trivia, counting the tokens as printed. */
+export function firstTokenOffsets(root: SysmlNode): Map<SysmlNode, number> {
+  const offsets = new Map<SysmlNode, number>()
+  let offset = 0
+  const open: SysmlNode[] = []
+  const walk = (node: SysmlNode) => {
+    open.push(node)
+    for (const child of node.children) {
+      if (isSysmlToken(child)) {
+        if (!isTrivia(child)) {
+          for (const waiting of open) offsets.set(waiting, offset)
+          open.length = 0
+        }
+        offset += child.text.length
+      } else walk(child)
+    }
+    const at = open.indexOf(node)
+    if (at >= 0) open.splice(at, 1)
+  }
+  walk(root)
+  return offsets
 }
 
 /** The body of an element, if it has one: its last child of kind `Body`. */

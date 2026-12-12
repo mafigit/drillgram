@@ -1179,6 +1179,43 @@ test('J7 An agent draws SysML cases and a sequence: a use case with its actor an
   }
 })
 
+test('J7 An agent draws a SysML allocation between two parts, and a SysML view that exposes them', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    await call('set_view_notation', { notation: 'sysmlGeneral' })
+    const logical = await call('add_box', { name: 'torqueGenerator', sysml: { metaclass: 'PartUsage' } })
+    const physical = await call('add_box', { name: 'engine', sysml: { metaclass: 'PartUsage' } })
+    await call('add_box', { name: 'alternator', sysml: { metaclass: 'PartUsage' } })
+    // An allocation: a line with «allocate», typed by the allocation def it is of.
+    const allocation = await call('add_relationship', { from: logical.id, to: physical.id, label: 'torque', sysml: { metaclass: 'AllocationUsage', type: 'LogicalToPhysical' } })
+    expect(allocation).toMatchObject({ label: 'torque', sysml: { metaclass: 'AllocationUsage', type: 'LogicalToPhysical' } })
+    await expect(editor.line('torqueGenerator to engine: «allocate» torque')).toBeVisible()
+    await expect(editor.sysmlRelationship('AllocationUsage').getByTestId('sysml-end-target')).toHaveAttribute('data-mark', 'arrow')
+    // A SysML view that exposes two of the parts: a view of its own with them on it, and its SysML data.
+    const view = await call('create_view', { name: 'allocations', sysml: { expose: [logical.id, physical.id], render: 'Views::asInterconnectionDiagram' } })
+    expect(view).toMatchObject({ name: 'allocations', sysml: { metaclass: 'ViewUsage', render: 'Views::asInterconnectionDiagram' } })
+    await expect(editor.element('torqueGenerator')).toBeVisible()
+    await expect(editor.element('engine')).toBeVisible()
+    await expect(editor.element('alternator')).toHaveCount(0)
+    await expect(editor.sysmlRelationship('AllocationUsage')).toHaveCount(1)
+    // Written as SysML v2 from the Overview: the allocation, and the view with what it exposes.
+    await call('open_view', { view_id: 'landscape' })
+    const exported = await call('export_diagram', { format: 'sysml' })
+    expect(exported.text).toContain('allocation torque : LogicalToPhysical allocate torqueGenerator to engine;')
+    expect(exported.text).toContain('view allocations {\n    expose torqueGenerator;\n    expose engine;\n    render Views::asInterconnectionDiagram;\n}')
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
 test('J7 An agent imports SysML v2 text: packages with what is in them, as one change; text that does not read is refused with its line', async ({ editor, consoleErrors }) => {
   await editor.open()
   const { url, token } = await editor.connectAgent()

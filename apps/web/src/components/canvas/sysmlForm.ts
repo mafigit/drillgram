@@ -139,6 +139,8 @@ export const SYSML_RELATIONSHIP_LABEL: Record<SysmlConnectionMetaclass, string> 
   Succession: 'Succession',
   Transition: 'Transition',
   ...CASE_RELATIONSHIP_LABEL,
+  AllocationUsage: 'Allocation',
+  AllocationDefinition: 'Allocation def',
 }
 
 export const SYSML_RELATIONSHIP_KINDS = SYSML_CONNECTION_METACLASSES

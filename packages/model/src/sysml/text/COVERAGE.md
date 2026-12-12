@@ -229,3 +229,16 @@ are in `docs/agents/sysml.md`, "The interconnection view". Tests: `interconnecti
 (examples: two levels of nesting, a chain into a part's type, every form, what stays text, edits),
 and the properties of `exportProperties.spec.ts` with these statements in the generated texts and
 lines in the generated models.
+
+# Allocations and views (SysML 8/10)
+
+The import and the export of allocations (`importAllocation.ts`, `exportAllocation.ts`) and of
+SysML's views (`importViews.ts`, `exportViews.ts`); the rules are in docs/agents/sysml.md,
+"Allocations and views".
+
+| What | Tests |
+| --- | --- |
+| An allocation as a line, named and typed; an allocation def between the types of its ends; nested allocations, a chain past a box, what stays text | `allocationDiagram.spec.ts` |
+| An imported text unedited, byte for byte; an allocation added in the box around both ends, one taken out, one changed written anew in its place, those nested in one taken out written anew; drawn allocations fresh, read back the same (and a property on generated ones) | `allocationDiagram.spec.ts` |
+| A view of a box with the boxes it exposes (`::*`, `::**`, a name), its filters, viewpoints, rendering, type and the rest kept; a view def; the notation by rendering or standard view def | `../../__tests__/views.spec.ts` |
+| A view written back unedited; a box added exposed after the other exposes, one taken off, an expose of many written as those that stay; a view renamed, its rendering written anew; a drawn view fresh, read back with its places | `../../__tests__/views.spec.ts` |

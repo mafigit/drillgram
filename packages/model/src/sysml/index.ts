@@ -9,6 +9,10 @@ export type { SysmlEndRule } from './hints'
 export { installSysmlText, sysmlFormat } from './format'
 export { sysmlDiagramOfView } from './view'
 export * from './behaviour'
+export { ALLOCATION_LINES, isAllocationLine } from './allocation'
+export { SYSML_VIEW_METACLASSES, sysmlViewNotation, sysmlViewProblem, sysmlViewWritten, tidySysmlView, withSysmlViewData } from './views'
+export type { SysmlDiagramView, SysmlView, SysmlViewMetaclass } from './views'
+export type { AllocationLine, SysmlAllocationParts } from './allocation'
 export {
   REQUIREMENT_CONNECTION_METACLASSES,
   isRequirementMetaclass,

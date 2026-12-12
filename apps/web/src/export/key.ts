@@ -205,6 +205,8 @@ const SYSML_RELATIONSHIP_WORDS: Readonly<Record<SysmlConnectionMetaclass, string
   Succession: 'Succession: first … then …',
   Transition: 'Transition: trigger [guard] / effect',
   ...CASE_RELATIONSHIP_WORDS,
+  AllocationUsage: 'Allocation «allocate»: to what it is allocated to',
+  AllocationDefinition: 'Allocation def «allocation def»: between the definitions of its ends',
 }
 
 /** What the key says each control node of SysML is (SysML 6/10), under which ID: a fork and a join are one entry, as a decision and a merge. */
@@ -480,6 +482,8 @@ export function sysmlKeyParts(look: SysmlKeyLook): { d: string; fill: 'none' | '
     case 'Derivation':
     case 'Refinement':
     case 'Include':
+    case 'AllocationUsage':
+    case 'AllocationDefinition':
       return [{ d: 'M0 7H19', fill: 'none', dashed: true }, { d: 'M14 3.5L19 7L14 10.5', fill: 'none' }]
     case 'FeatureMembership':
       return [{ d: 'M9 7H20', fill: 'none' }, { d: 'M1 7L5 4L9 7L5 10Z', fill: 'line' }]

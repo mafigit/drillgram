@@ -221,7 +221,14 @@ export function importNamedInteractions(before: Workspace, imported: Workspace, 
     const added = addInteraction(next, like, one.name.trim() || 'Sequence diagram', [], notation)
     if (added === next) continue
     const view = added.views.at(-1)!
-    next = importInteraction(added, view.id, { level: 'context', elements: one.boxes, relationships: [], interaction: one.interaction })
+    // A SysML sequence's lifelines are the boxes the import made (#103: a part nested deeper too): on
+    // the view first, so that a box of the same name elsewhere is not taken for one.
+    let placed = added
+    for (const box of notation === 'sysmlSequence' ? one.boxes : []) {
+      const object = objectOf(box.id)
+      if (object !== undefined) placed = placeObject(placed, view.id, object)
+    }
+    next = importInteraction(placed, view.id, { level: 'context', elements: one.boxes, relationships: [], interaction: one.interaction })
     made.set(id, view.interaction!)
   }
   const brought = next

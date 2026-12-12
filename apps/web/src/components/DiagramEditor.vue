@@ -157,7 +157,7 @@ import {
   allocationLabel,
   sysmlLineKeyword,
   sysmlEventMarks,
-  sysmlLifelineEvents,
+  sysmlLifelineEventsOf,
   sysmlSubjectFrame,
   sysmlRequirements,
   composeDrift,
@@ -647,7 +647,9 @@ const interactionLaid = computed(() => {
  */
 const interactionEvents = computed(() => {
   if (!interactionLaid.value || !viewInteraction.value) return []
-  const declared = view.value.notation === 'sysmlSequence' ? (lifeline: string) => sysmlLifelineEvents(workspace.value.model.objects.find((object) => object.id === lifeline)?.sysml?.unmapped) : undefined
+  // Those of the parts nested in a lifeline that are no lifelines of their own too (#103).
+  const lifelines = new Set(viewInteraction.value.lifelines.map((lifeline) => lifeline.object))
+  const declared = view.value.notation === 'sysmlSequence' ? (lifeline: string) => sysmlLifelineEventsOf(workspace.value.model.objects, lifeline, lifelines) : undefined
   return sysmlEventMarks(viewInteraction.value, interactionLaid.value, declared)
 })
 /** The message or fragment selected on the canvas, which Delete deletes. */

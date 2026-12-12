@@ -636,7 +636,15 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   `message name of Payload from a to b;` (after `then` too) whose ends are boxes in the same owner as
   the message, or event occurrences in them (`from driver.turnKey`: drawn at `driver`), into one
   sequence per owner, in the order of the text (`ReferredInteraction.owner`); `importNamedInteractions`
-  makes it a SysML sequence view of that owner, its lifelines the boxes of their names. The declaration
+  makes it a SysML sequence view of that owner, its lifelines the boxes of their names. A lifeline may
+  be a box nested in a box of the owner (#103: `from vehicle.cruiseController.setSpeedReceived` is
+  drawn to the lifeline of "cruiseController"), written through its owners (`featureIn`); the export
+  keeps the sequence in the box it is of (`ReferredInteraction.owner`, the view's `scope`) where that
+  holds every lifeline. A message of no ends (`message setSpeed of SetSpeed;`, #103) runs between the
+  boxes whose event occurrences say where it starts and ends (`event setSpeed.sourceEvent;`,
+  `event setSpeed.targetEvent;`, one box each in the owner, at any depth): it keeps `byEvents` and is
+  written with no ends while those boxes' kept text still says so, else with its ends. A payload's
+  multiplicity is part of the message's text (`publish of Publish[1]`). The declaration
   of an event occurrence stays text. Edited, the messages stay
   as written as far as they are the same, their event occurrences too, and in the same order; from the
   first that differs, they are taken out and written anew after the owner's members, so the text has
@@ -663,7 +671,8 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   … { … }`, read off the members it keeps as text, `sysmlLifelineEvents`), in their order, a dot each
   between the one before and the one after that a message meets (the head and the lifeline's end where
   there is none), spread evenly (`sysmlEventMarks`' `eventsOf`). Nothing is kept for them: they stay
-  the box's text.
+  the box's text. Those of a part nested in a lifeline that is no lifeline of its own come after the
+  lifeline's own, named after the way down (`hand.wave`, #103, `sysmlLifelineEventsOf`).
 - **MCP**: `objective` on `sysml` of `add_box` and `edit_box`; `Include` on the relationship tools;
   `create_interaction`'s `notation`; `read_requirements` says a verification case among `verified_by`.
 - **The hints** (`sysml/caseHints.ts`): `sysml.include-end`, an include that starts or ends at no use
@@ -683,10 +692,11 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   before); no succession between two read messages and no message kind (the Release's successions
   between messages name messages of nested parts, which are no messages of ours, or stand beside
   messages with no ends); no stakeholder, concern or frame in a case's objective.
-- **Not yet:** a message of no ends (`message m of M;`), and one between event occurrences of nested
-  parts (`vehicle.cruiseController.setSpeedReceived`), stay text, and so does a succession between
-  them; an event occurrence of a part nested in a lifeline is not drawn; an event occurrence added in
-  the app is no part of the box (it is its kept text).
+- **Not yet:** a message of no ends whose lifelines do not both say where it starts and ends (no
+  `event m.sourceEvent;`, or two boxes that say it) stays text, and so does a succession to it; an
+  end through what is no box of the file (a part of a type imported from another file, the Release's
+  `Interaction Example-1`) too; an event occurrence added in the app is no part of the box (it is its
+  kept text).
 
 ## Behaviour (SysML 6/10, J145)
 

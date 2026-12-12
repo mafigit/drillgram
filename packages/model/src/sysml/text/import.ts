@@ -406,12 +406,12 @@ class Reading {
     }
     const resolve = (reference: SysmlTextReference) => this.document.resolve(reference)
     const isBox = (one: SysmlTextElement) => this.ids.has(one)
-    const succession = messageSuccession(element, resolve, (one) => sysmlMessage(one, resolve, isBox) !== undefined)
+    const succession = messageSuccession(element, resolve, (one) => sysmlMessage(one, resolve, isBox, this.document.elements) !== undefined)
     if (succession !== undefined) {
       this.successions.push(succession)
       return true
     }
-    const message = sysmlMessage(element, resolve, isBox)
+    const message = sysmlMessage(element, resolve, isBox, this.document.elements)
     if (message === undefined) return false
     this.sequences.set(owner, [...(this.sequences.get(owner) ?? []), message])
     return true
@@ -426,8 +426,8 @@ class Reading {
       const index = new Set(written.map((message) => message.element))
       const messages = sysmlMessageOrder(written, messageOrderPairs(written, this.successions))
       const follows = (message: SysmlTextMessage) => this.successions.filter(({ first, then }) => then === message.element && index.has(first)).map(({ first }) => first.name!)
-      const all = owner === undefined ? this.document.elements : owner.members
-      const lifelines = [...new Set(messages.flatMap((message) => [message.from, message.to]))].sort((a, b) => all.indexOf(a) - all.indexOf(b))
+      // In the order of the text, a lifeline nested in another (#103) after it.
+      const lifelines = [...new Set(messages.flatMap((message) => [message.from, message.to]))].sort((a, b) => a.span.start - b.span.start)
       const idOf = (element: SysmlTextElement) => ids(this.ids.get(element)!)
       const boxes = lifelines.map((lifeline) => diagram.elements.find((element) => element.id === idOf(lifeline))!)
       const ownerId = owner === undefined ? undefined : ids(this.ids.get(owner)!)

@@ -826,6 +826,47 @@ export function editedAllocationsAndViews(text: string): string {
   return sysmlFormat.serialize(diagram)
 }
 
+/**
+ * What the gaps closed after SysML 4/10, 5/10 and 7/10 write, drawn: a chain that goes on into its
+ * box's type, kept after the box was renamed (`rightSocket.pin`); a requirement's stakeholder,
+ * concern and frame, a constraint of two lines nested in it and a constraint def's expression of
+ * two lines; a message between two event occurrences of its lifelines.
+ */
+const DRAWN_GAPS: Diagram = {
+  level: 'context',
+  title: 'Overview',
+  notation: 'sysmlGeneral',
+  elements: [
+    { id: 'pkg', kind: 'box', name: 'Quiet', sysml: { metaclass: 'Package', unmapped: ['private import ScalarValues::*;', 'concern def Sleep;', 'concern calm : Sleep;'] } },
+    { id: 'Person', kind: 'box', name: 'Person', inside: 'pkg', sysml: { metaclass: 'PartDefinition' } },
+    { id: 'Vehicle', kind: 'box', name: 'Vehicle', inside: 'pkg', sysml: { metaclass: 'PartDefinition', attributes: [{ name: 'noise', type: 'Real' }] } },
+    { id: 'Socket', kind: 'box', name: 'Socket', inside: 'pkg', sysml: { metaclass: 'PartDefinition', ports: [{ name: 'pin' }] } },
+    { id: 'Board', kind: 'box', name: 'Board', inside: 'pkg', sysml: { metaclass: 'PartDefinition' } },
+    { id: 'left', kind: 'box', name: 'left', inside: 'Board', sysml: { metaclass: 'PartUsage', type: 'Socket' } },
+    { id: 'right', kind: 'box', name: 'rightSocket', inside: 'Board', sysml: { metaclass: 'PartUsage', type: 'Socket' } },
+    {
+      id: 'quiet', kind: 'box', name: 'quiet', inside: 'pkg',
+      sysml: {
+        metaclass: 'RequirementUsage', shortName: 'Q1', subject: { name: 'v', type: 'Vehicle' }, stakeholders: [{ name: 'neighbour', type: 'Person' }],
+        require: [{ expression: 'v.noise < 70 and\n    v.noise >= 0' }], concerns: [{ name: 'rest', type: 'Sleep' }], frames: ['calm'],
+      },
+    },
+    { id: 'Band', kind: 'box', name: 'Band', inside: 'pkg', sysml: { metaclass: 'ConstraintDefinition', attributes: [{ name: 'x', type: 'Real' }], expression: 'x >= 0 and\n    x < 70' } },
+    { id: 'Night', kind: 'box', name: 'Night', inside: 'pkg', sysml: { metaclass: 'OccurrenceDefinition' } },
+    { id: 'horn', kind: 'box', name: 'horn', inside: 'Night', sysml: { metaclass: 'PartUsage', unmapped: ['event occurrence honk;'] } },
+    { id: 'sleeper', kind: 'box', name: 'sleeper', inside: 'Night', sysml: { metaclass: 'PartUsage', type: 'Person', unmapped: ['event occurrence wake;'] } },
+  ],
+  relationships: [{ from: 'left', to: 'right', sysml: { metaclass: 'ConnectionUsage', sourceChain: 'left.pin', targetChain: 'right.pin' } }],
+  referred: {
+    night: {
+      name: 'Night',
+      notation: 'sysmlSequence',
+      boxes: [{ id: 'horn', kind: 'box', name: 'horn' }, { id: 'sleeper', kind: 'box', name: 'sleeper' }],
+      interaction: { lifelines: [{ object: 'horn' }, { object: 'sleeper' }], fragments: [{ id: 'm1', kind: 'async', from: 'horn', to: 'sleeper', text: 'beep', sysml: { fromEvent: 'honk', toEvent: 'wake' } }] },
+    },
+  },
+}
+
 /** What the export writes (SysML 3/10, #95) for the pilot to read: the drawn diagrams fresh, and each round trip imported and edited. */
 export function exportedSysmlSamples(): SysmlSample[] {
   const requirements = SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-requirements')!.text
@@ -838,6 +879,7 @@ export function exportedSysmlSamples(): SysmlSample[] {
     { name: 'exported-cases-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_CASES)) },
     { name: 'round-trip-cases-edited', text: editedCases(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-cases')!.text) },
     { name: 'exported-allocations-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_ALLOCATIONS)) },
+    { name: 'exported-gaps-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_GAPS)) },
     { name: 'round-trip-allocations-and-views-edited', text: editedAllocationsAndViews(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-allocations-and-views')!.text) },
     ...SYSML_ROUND_TRIPS.map((one) => ({ name: `${one.name}-exported`, text: exportedSysml(one.text) })),
   ]

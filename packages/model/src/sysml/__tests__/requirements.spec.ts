@@ -126,6 +126,35 @@ describe('requirements and constraints in the layer of SysML', () => {
     // A part's doc is no compartment: the general view of SysML 1/10 stays as it is.
     expect(sysmlCompartmentsOf({ metaclass: 'PartDefinition', doc: 'A car.', attributes: [{ name: 'mass' }] })).toEqual([{ name: 'attributes', rows: ['mass'] }])
   })
+
+  it('keep the stakeholders, the concerns and what they frame as rows of compartments, checked for their form only', () => {
+    const safety = tidySysmlElement({
+      metaclass: 'RequirementDefinition',
+      subject: { name: 'v', type: 'Vehicle' },
+      stakeholders: [{ name: 'se', type: "'Systems Engineer'" }, { name: ' ' }],
+      concerns: [{ name: 'noise', type: 'Noise', multiplicity: '0..1' }],
+      frames: [" 'system breakdown' ", '', 'Concerns::modularity'],
+    })
+    expect(safety).toEqual({
+      metaclass: 'RequirementDefinition',
+      subject: { name: 'v', type: 'Vehicle' },
+      stakeholders: [{ name: 'se', type: "'Systems Engineer'" }],
+      concerns: [{ name: 'noise', type: 'Noise', multiplicity: '0..1' }],
+      frames: ["'system breakdown'", 'Concerns::modularity'],
+    })
+    expect(sysmlCompartmentsOf(safety!)).toEqual([
+      { name: 'subject', rows: ['v : Vehicle'] },
+      { name: 'stakeholders', rows: ["se : 'Systems Engineer'"] },
+      { name: 'concerns', rows: ['noise : Noise[0..1]'] },
+      { name: 'frames', rows: ["'system breakdown'", 'Concerns::modularity'] },
+    ])
+    expect(sysmlElementProblem(safety)).toBeUndefined()
+    expect(sysmlElementProblem({ metaclass: 'RequirementUsage', stakeholders: [{ type: 'S' }] })).toBe('a stakeholder has no name')
+    expect(sysmlElementProblem({ metaclass: 'RequirementUsage', frames: ['a', ' '] })).toBe('a frame is empty')
+    expect(sysmlElementProblem({ metaclass: 'ConstraintUsage', frames: ['a'] })).toMatch(/^only a requirement definition or (.* or )?a requirement usage( or .*)? frames concerns$/)
+    // A constraint has none of these.
+    expect(tidySysmlElement({ metaclass: 'ConstraintUsage', stakeholders: [{ name: 's' }], frames: ['c'] })).toEqual({ metaclass: 'ConstraintUsage' })
+  })
 })
 
 describe('the lines of requirements', () => {

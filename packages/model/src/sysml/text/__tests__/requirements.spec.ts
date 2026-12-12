@@ -214,6 +214,152 @@ describe('the expression at the end of a body, edited', () => {
     expect(edited(inPackage('    constraint def C {\n        doc /* D. */\n    }'), 'y < 1')).toBe(inPackage('    constraint def C {\n        doc /* D. */\n        y < 1\n    }'))
     expect(parseSysml(edited(inPackage('    constraint def C { x > 0 }'), undefined)).elements[0]!.members[0]!.text).toBe('constraint def C { }')
   })
+
+  it('writes an expression of several lines with the indentation of the line it starts on', () => {
+    // Its lines after the first are kept as deep below that line as they were: written there, they are that much deeper.
+    expect(edited(inPackage('    constraint def C;'), 'a and\n    b')).toBe(inPackage('    constraint def C {\n        a and\n            b\n    }'))
+    expect(edited(inPackage('    constraint def C { x > 0 }'), 'a and\n    b')).toBe(inPackage('    constraint def C { a and\n        b }'))
+    expect(edited(inPackage('    constraint def C {\n        doc /* D. */\n    }'), 'a and\n    b')).toBe(inPackage('    constraint def C {\n        doc /* D. */\n        a and\n            b\n    }'))
+  })
+})
+
+/** A requirement with stakeholders, concerns it frames and one of its own: rows of its compartments, and what stays text. */
+const CONCERNS = `package Safety {
+    requirement def <'S1'> SafeVehicle {
+        doc /* Safe to drive. */
+        subject v : Vehicle;
+        stakeholder se : 'Systems Engineer';
+        stakeholder driver : Driver;
+        frame 'system breakdown';
+        frame Concerns::modularity[0..*];
+        concern noise : Noise;
+        stakeholder :>> owner;
+        frame concern c1 {
+            doc /* Its own. */
+        }
+        require constraint { v.safe }
+    }
+}
+`
+
+describe('the stakeholders and concerns of a requirement', () => {
+  it('are read into rows of its compartments; what says more stays text', () => {
+    const diagram = imported(CONCERNS)
+    expect(sysmlOf(diagram, 'SafeVehicle')).toMatchObject({
+      stakeholders: [{ name: 'se', type: "'Systems Engineer'" }, { name: 'driver', type: 'Driver' }],
+      frames: ["'system breakdown'", 'Concerns::modularity[0..*]'],
+      concerns: [{ name: 'noise', type: 'Noise' }],
+    })
+    expect(byName(diagram, 'SafeVehicle').sysml!.unmapped).toEqual(['stakeholder :>> owner;', 'frame concern c1 {\n            doc /* Its own. */\n        }'])
+    expect(sysmlFormat.serialize(diagram)).toBe(CONCERNS)
+  })
+
+  it('are written back where they stood when edited, and read back the same', () => {
+    const diagram = imported(CONCERNS)
+    edit(diagram, 'SafeVehicle', { stakeholders: [{ name: 'se', type: "'Systems Engineer'" }, { name: 'owner', type: 'Owner' }], frames: undefined, concerns: [{ name: 'noise', type: 'Noise', multiplicity: '1' }] })
+    const text = sysmlFormat.serialize(diagram)
+    expect(text).toBe(
+      CONCERNS.replace("        stakeholder driver : Driver;\n        frame 'system breakdown';\n        frame Concerns::modularity[0..*];\n        concern noise : Noise;\n", '        stakeholder owner : Owner;\n        concern noise : Noise[1];\n'),
+    )
+    expect(sysmlOf(imported(text), 'SafeVehicle')).toMatchObject({ stakeholders: [{ name: 'se' }, { name: 'owner', type: 'Owner' }], concerns: [{ name: 'noise', multiplicity: '1' }] })
+    expect(sysmlOf(imported(text), 'SafeVehicle').frames).toBeUndefined()
+  })
+
+  it('are written fresh after the subject, and read back the same', () => {
+    const drawn: Diagram = {
+      level: 'context',
+      notation: 'sysmlGeneral',
+      elements: [{
+        id: 'r', kind: 'box', name: 'quiet',
+        sysml: { metaclass: 'RequirementUsage', subject: { name: 'v', type: 'Vehicle' }, stakeholders: [{ name: 'neighbour', type: 'Person' }], require: [{ expression: 'v.noise < 70' }], concerns: [{ name: 'sleep', type: 'Sleep' }], frames: ['noise', 'Comfort::calm'] },
+      }],
+      relationships: [],
+    }
+    const text = sysmlFormat.serialize(drawn)
+    expect(text).toBe(`requirement quiet {
+    subject v : Vehicle;
+    stakeholder neighbour : Person;
+    require constraint { v.noise < 70 }
+    concern sleep : Sleep;
+    frame noise;
+    frame Comfort::calm;
+}
+`)
+    expect(sysmlFormat.parse(text).elements.map((element) => element.sysml)).toEqual(drawn.elements.map((element) => element.sysml))
+  })
+})
+
+/** Expressions of several lines, two levels down: each line after the first 4 spaces deeper than the line it starts on. */
+const NESTED = `package P {
+    package Q {
+        constraint def C {
+            a and
+                b
+        }
+        requirement R {
+            require constraint { x and
+                y }
+        }
+    }
+}
+`
+
+describe('an expression of several lines', () => {
+  it('is read with its lines after the first as deep as they are below the line it starts on', () => {
+    const diagram = imported(NESTED)
+    expect(sysmlOf(diagram, 'C')).toMatchObject({ expression: 'a and\n    b' })
+    expect(sysmlOf(diagram, 'R')).toMatchObject({ require: [{ expression: 'x and\n    y' }] })
+    expect(sysmlFormat.serialize(diagram)).toBe(NESTED)
+  })
+
+  it('is written fresh at its place, and reads back the same', () => {
+    const diagram = imported(NESTED)
+    delete diagram.sysmlSource
+    const text = sysmlFormat.serialize(diagram)
+    expect(text).toBe(NESTED)
+    // One level up: its lines go with it.
+    const up = structuredClone(diagram)
+    const q = up.elements.find((element) => element.name === 'Q')!
+    for (const element of up.elements) if (element.inside === q.id) element.inside = q.inside
+    up.elements = up.elements.filter((element) => element !== q)
+    const moved = sysmlFormat.serialize(up)
+    expect(moved).toContain('    constraint def C {\n        a and\n            b\n    }\n')
+    expect(moved).toContain('        require constraint { x and\n            y }\n')
+    expect(sysmlOf(sysmlFormat.parse(moved), 'C')).toMatchObject({ expression: 'a and\n    b' })
+    expect(sysmlFormat.serialize(sysmlFormat.parse(moved))).toBe(moved)
+  })
+
+  it('is written anew where it changed in an imported text, indented there, and reads back the same', () => {
+    const diagram = imported(NESTED)
+    edit(diagram, 'C', { expression: 'a or\n    c' })
+    edit(diagram, 'R', { require: [{ expression: 'x or\n    z' }] })
+    const text = sysmlFormat.serialize(diagram)
+    expect(text).toBe(NESTED.replace('a and\n                b', 'a or\n                c').replace('x and\n                y', 'x or\n                z'))
+    const read = imported(text)
+    expect(sysmlOf(read, 'C')).toMatchObject({ expression: 'a or\n    c' })
+    expect(sysmlOf(read, 'R')).toMatchObject({ require: [{ expression: 'x or\n    z' }] })
+  })
+
+  it('reads back the same from any requirement drawn nested, its expressions of several lines', () => {
+    const expression = fc.constantFrom('x > 0', 'a and\n    b', 'a\n    and b\n        and c')
+    const row = fc.record({ name: fc.constantFrom('c', 'full'), expression }, { requiredKeys: [] })
+    const requirement = fc
+      .record({
+        metaclass: fc.constantFrom('RequirementDefinition' as const, 'RequirementUsage' as const, 'ConstraintDefinition' as const, 'ConstraintUsage' as const),
+        require: fc.array(row, { maxLength: 2 }),
+        expression,
+      }, { requiredKeys: ['metaclass'] })
+      .map((parts) => tidySysmlElement(parts) as SysmlElement)
+    fc.assert(fc.property(fc.array(requirement, { minLength: 1, maxLength: 3 }), fc.integer({ min: 0, max: 2 }), (sysmls, depth) => {
+      const packages: DiagramElement[] = Array.from({ length: depth }, (_, at) => ({ id: `p${at}`, kind: 'box', name: `P${at}`, ...(at > 0 && { inside: `p${at - 1}` }), sysml: { metaclass: 'Package' } }))
+      const inside = depth === 0 ? {} : { inside: `p${depth - 1}` }
+      const diagram: Diagram = { level: 'context', notation: 'sysmlGeneral', elements: [...packages, ...sysmls.map((sysml, at) => ({ id: `e${at + 1}`, kind: 'box' as const, name: `r${at}`, ...inside, sysml }))], relationships: [] as Relationship[] }
+      const text = sysmlFormat.serialize(diagram)
+      const read = sysmlFormat.parse(text)
+      expect(read.elements.slice(depth).map((element) => element.sysml)).toEqual(sysmls)
+      expect(sysmlFormat.serialize(read)).toBe(text)
+    }))
+  })
 })
 
 /** A model of requirements drawn in the app. */

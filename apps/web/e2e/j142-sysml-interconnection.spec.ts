@@ -125,5 +125,26 @@ test('J142 A vehicle imported onto an interconnection view: its ports connected 
   await editor.undo()
   await expect(editor.sysmlRelationship('ConnectionUsage')).toHaveCount(0)
   await expect(editor.hintCount).toHaveAccessibleName('No hints')
+
+  // The flow's item and the chain of its end edited in its form, as an agent can: the line says
+  // them at once, and the export writes the flow anew with them, the chain going on into the port's
+  // type (`inlet.fuel`, the item of FuelPort).
+  await editor.drillDown('Vehicle')
+  await editor.drillDown('powertrain')
+  // Its label lies under the inlet's port here: the line is opened from the keyboard (J37).
+  await editor.line('fuelOut to inlet: of Fuel').focus()
+  await page.keyboard.press('Enter')
+  await editor.openLineStyle()
+  await expect(page.getByRole('textbox', { name: 'Item', exact: true })).toHaveValue('Fuel')
+  await expect(page.getByRole('textbox', { name: 'Source chain', exact: true })).toHaveValue('tank.fuelOut')
+  await expect(page.getByRole('textbox', { name: 'Target chain', exact: true })).toHaveValue('powertrain.engine.inlet')
+  await page.getByRole('textbox', { name: 'Item', exact: true }).fill('fuel : Fuel')
+  await page.getByRole('textbox', { name: 'Target chain', exact: true }).fill('powertrain.engine.inlet.fuel')
+  await page.getByRole('textbox', { name: 'Target chain', exact: true }).press('Enter')
+  await expect(editor.sysmlRelationship('FlowUsage')).toHaveAccessibleName('fuelOut to inlet: of fuel : Fuel')
+  await editor.backTo('Overview')
+  const edited = await readFile(await (await editor.exportAs('SysML v2')).path(), 'utf8')
+  expect(edited).not.toContain('flow of Fuel from')
+  expect(edited).toContain('        flow of fuel : Fuel from tank.fuelOut to powertrain.engine.inlet.fuel;\n')
   expect(consoleErrors).toEqual([])
 })

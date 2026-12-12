@@ -6,7 +6,8 @@ const text = async (download: Download) => readFile(await download.path(), 'utf8
 
 /**
  * A use case of our own: "Drive Vehicle" with its subject, a driver and an objective, which includes
- * "Start Engine"; and a requirement for a verification case to verify.
+ * "Start Engine"; a requirement for a verification case to verify; and the messages of an ignition,
+ * the first from an event occurrence of the key's holder to one of the engine.
  */
 const MODEL = `part def Vehicle;
 
@@ -27,6 +28,17 @@ use case def 'Drive Vehicle' {
 
 use case def 'Start Engine' {
     subject vehicle : Vehicle;
+}
+
+part def Ignition {
+    part holder : Driver {
+        event occurrence turnKey;
+    }
+    part engine : Vehicle {
+        event occurrence fire;
+    }
+    message start of StartCmd from holder.turnKey to engine.fire;
+    then message running from engine to holder;
 }
 `
 
@@ -52,6 +64,37 @@ test('J145 A use case with a driver and an include comes in; a verification case
   await editor.backTo('Overview')
   const original = await text(await editor.exportAs('SysML v2'))
   expect(original).toBe(MODEL)
+
+  // An actor typed by a requirement: a hint says what SysML types an actor by, nothing is refused; undone, none.
+  await expect(editor.hintCount).toHaveAccessibleName('No hints')
+  await editor.drillDown('Drive Vehicle')
+  await editor.addSysml('Actor', 'mechanic', { type: 'massLimit' })
+  await expect(editor.hintCount).toHaveAccessibleName('1 hint')
+  await editor.openHints()
+  await expect(editor.hints).toHaveText(["Actor 'mechanic' is typed by Requirement 'massLimit', a usage: SysML types an actor by a part or item definition"])
+  await editor.undo()
+  await expect(editor.hintCount).toHaveAccessibleName('No hints')
+  // The hints hold the corner a sequence view's panel takes: closed, by their count.
+  await editor.hintCount.click()
+  await expect(editor.hintsPanel).toBeHidden()
+  await editor.backTo('Overview')
+
+  // The ignition's sequence view: each event occurrence a dot on its lifeline, at the row of the
+  // message that starts or ends at it, its name beside it; the key says what the dot is.
+  await editor.drillDown('Ignition')
+  await editor.views.and(page.locator('[data-interaction="true"]')).click()
+  await expect(editor.interactionMessages).toHaveText(['start of StartCmd', 'running'])
+  const turnKey = editor.canvas.getByRole('img', { name: 'Event occurrence turnKey of holder', exact: true })
+  await expect(turnKey).toBeVisible()
+  await expect(editor.canvas.getByRole('img', { name: 'Event occurrence fire of engine', exact: true })).toBeVisible()
+  await expect(editor.canvas.getByTestId('event-occurrence')).toHaveCount(2)
+  const dot = (await turnKey.boundingBox())!
+  const holderLine = (await editor.canvas.getByTestId('lifeline').first().boundingBox())!
+  const start = (await editor.interactionMessages.first().getByTestId('message-line').boundingBox())!
+  expect(Math.abs(dot.x + dot.width / 2 - (holderLine.x + holderLine.width / 2))).toBeLessThan(2)
+  expect(Math.abs(dot.y + dot.height / 2 - (start.y + start.height / 2))).toBeLessThan(2)
+  await expect(editor.keyEntry('Event occurrence: a dot on its lifeline, where a message starts or ends at it')).toBeVisible()
+  await editor.backTo('Overview')
 
   // A verification case that verifies the requirement: the grid says so, the export writes its objective.
   const test = await editor.addSysml('Verification def', 'Mass Test')

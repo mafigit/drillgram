@@ -64,6 +64,9 @@ describe('the SysML rows of a box\'s form (J139)', () => {
       require: [],
       assume: [],
       expression: '',
+      stakeholders: [],
+      concerns: [],
+      frames: [],
       // Behaviour's parts (SysML 6/10), none here.
       parameters: [],
       isParallel: false,
@@ -85,6 +88,17 @@ describe('the SysML rows of a box\'s form (J139)', () => {
     expect(sysmlOfForm(form, requirement)).toEqual(requirement)
     expect(sysmlOfForm({ ...emptySysmlForm('ConstraintDefinition'), expression: ' fuel > 0 ', require: ['x'] })).toEqual({ metaclass: 'ConstraintDefinition', expression: 'fuel > 0' })
     expect(sysmlOfForm({ ...emptySysmlForm('RequirementDefinition'), require: ['', 'mass <= 2000'], subject: 'car' })).toEqual({ metaclass: 'RequirementDefinition', subject: { name: 'car' }, require: [{ expression: 'mass <= 2000' }] })
+    // Its stakeholders and concerns a row each as SysML writes them, what it frames by name (SysML 5/10).
+    const safety: SysmlElement = { metaclass: 'RequirementDefinition', stakeholders: [{ name: 'systems engineer', type: 'Engineer' }], concerns: [{ name: 'noise', type: 'Noise', multiplicity: '0..1' }], frames: ["'system breakdown'"] }
+    const rows = sysmlFormOf(safety)
+    expect(rows).toMatchObject({ stakeholders: ["'systems engineer' : Engineer"], concerns: ['noise : Noise[0..1]'], frames: ["'system breakdown'"] })
+    expect(sysmlOfForm(rows, safety)).toEqual(safety)
+    expect(sysmlOfForm({ ...emptySysmlForm('RequirementUsage'), stakeholders: ['', 'driver : Driver'], concerns: ['in comfort'], frames: [' Concerns::calm ', ''] })).toEqual({
+      metaclass: 'RequirementUsage',
+      stakeholders: [{ name: 'driver', type: 'Driver' }],
+      concerns: [{ name: 'comfort' }],
+      frames: ['Concerns::calm'],
+    })
   })
 
   it('reads new rows, leaves out empty ones, keeps what reads as no feature as its name; a usage its type', () => {

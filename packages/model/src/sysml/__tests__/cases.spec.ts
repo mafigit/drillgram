@@ -16,8 +16,11 @@ import {
   isSysmlUsage,
   parseSysmlMessage,
   printSysmlMessage,
+  SELF_MESSAGE,
+  interactionLayout,
   sysmlCompartmentsOf,
   sysmlDiagramOfView,
+  sysmlEventMarks,
   sysmlElementProblem,
   sysmlLineKeyword,
   sysmlRequirements,
@@ -25,7 +28,7 @@ import {
   tidySysmlElement,
   validateWorkspace,
 } from '../../index'
-import type { SysmlConnection, SysmlElement, Workspace } from '../../index'
+import type { Interaction, SysmlConnection, SysmlElement, Workspace } from '../../index'
 import { readSysmlDiagram, writeSysmlDiagram } from '../text/index'
 
 // Cases of SysML v2 (SysML 7/10), based on OMG SysML 2.0: use cases, analysis and verification
@@ -130,9 +133,81 @@ describe('the hints about cases (SysML 7/10)', () => {
     expect(actors.model.objects.find((object) => object.name === 'passenger')?.parent).toBe('Drive')
     expect(said(actors)).toEqual(["sysml.actor-owner: Actor 'driver' stands in no case or requirement: SysML's actor is one of a case or a requirement"])
   })
+
+  it('say when an actor or a subject is typed by no part or item def, a case by no case def of its kind, a perform by no action or case', () => {
+    let ws = emptyWorkspace()
+    ws = box(ws, 'Vehicle', { metaclass: 'PartDefinition' })
+    ws = box(ws, 'Driver', { metaclass: 'PartDefinition' })
+    ws = box(ws, 'Fuel', { metaclass: 'ItemDefinition' })
+    ws = box(ws, 'FuelPort', { metaclass: 'PortDefinition' })
+    ws = box(ws, 'Start', { metaclass: 'UseCaseDefinition' })
+    ws = box(ws, 'Run', { metaclass: 'ActionDefinition' })
+    ws = box(ws, 'driver', { metaclass: 'PartUsage', type: 'Driver' })
+    // A case's subject and actors typed well: no hint.
+    ws = box(ws, 'Drive', { metaclass: 'UseCaseDefinition', subject: { name: 'vehicle', type: 'Vehicle' } })
+    ws = ensureViewInside(ws, 'Drive')
+    ws = box(ws, 'person', { metaclass: 'ActorUsage', type: 'Driver' }, 'inside-Drive')
+    ws = box(ws, 'load', { metaclass: 'ActorUsage', type: 'Fuel' }, 'inside-Drive')
+    ws = box(ws, 'start', { metaclass: 'UseCaseUsage', type: 'Start' })
+    ws = box(ws, 'run', { metaclass: 'PerformActionUsage', type: 'Run' })
+    ws = box(ws, 'drive', { metaclass: 'PerformActionUsage', type: 'Drive' })
+    // A name not in the workspace, or of the standard library, is no business of this rule.
+    ws = box(ws, 'Test', { metaclass: 'VerificationCaseDefinition', subject: { name: 'v', type: 'Elsewhere' } })
+    expect(said(ws).filter((hint) => hint.startsWith('sysml.case-typing'))).toEqual([])
+
+    // Typed by what does not fit: a warning each, nothing refused.
+    ws = box(ws, 'pump', { metaclass: 'ActorUsage', type: 'FuelPort' }, 'inside-Drive')
+    ws = box(ws, 'Refuel', { metaclass: 'UseCaseDefinition', subject: { name: 'port', type: 'FuelPort' } })
+    ws = box(ws, 'Check', { metaclass: 'AnalysisCaseDefinition', subject: { name: 'who', type: 'driver' } })
+    ws = box(ws, 'park', { metaclass: 'UseCaseUsage', type: 'Vehicle' })
+    ws = box(ws, 'test', { metaclass: 'VerificationCaseUsage', type: 'Start' })
+    ws = box(ws, 'carry', { metaclass: 'PerformActionUsage', type: 'Fuel' })
+    expect(() => validateWorkspace(ws)).not.toThrow()
+    expect(said(ws).filter((hint) => hint.startsWith('sysml.case-typing'))).toEqual([
+      "sysml.case-typing: Actor 'pump' is typed by Port def 'FuelPort': SysML types an actor by a part or item definition",
+      "sysml.case-typing: Subject 'port' of Use case def 'Refuel' is typed by Port def 'FuelPort': SysML types a subject by a part or item definition",
+      "sysml.case-typing: Subject 'who' of Analysis def 'Check' is typed by Part 'driver', a usage: SysML types a subject by a part or item definition",
+      "sysml.case-typing: Use case 'park' is typed by Part def 'Vehicle': SysML types a use case by a use case definition",
+      "sysml.case-typing: Verification 'test' is typed by Use case def 'Start': SysML types a verification case by a verification case definition",
+      "sysml.case-typing: Perform action 'carry' is typed by Item def 'Fuel': SysML performs an action or a case, typed by its definition",
+    ])
+    expect(checkWorkspace(ws).filter((hint) => hint.rule === 'sysml.case-typing').every((hint) => hint.severity === 'warning')).toBe(true)
+  })
 })
 
 describe('the sequence view (SysML 7/10)', () => {
+  it('draws the event occurrences a message starts or ends at on their lifelines, at its row', () => {
+    const interaction: Interaction = {
+      lifelines: [{ object: 'a' }, { object: 'b' }],
+      fragments: [
+        { id: 'm1', kind: 'async', from: 'a', to: 'b', text: 'ping', sysml: { fromEvent: 'sent' } },
+        { id: 'm2', kind: 'async', from: 'b', to: 'a', text: 'pong' },
+        { id: 'm3', kind: 'sync', from: 'b', to: 'b', text: 'think', sysml: { fromEvent: 'start', toEvent: 'done' } },
+      ],
+    }
+    const laid = interactionLayout({ lifelines: [{ id: 'a', size: { width: 120, height: 60 } }, { id: 'b', size: { width: 120, height: 60 } }], interaction }, (text) => ({ width: text.length * 7, height: 18 }))
+    const [a, b] = laid.lifelines
+    const [m1, , m3] = laid.messages
+    expect(sysmlEventMarks(interaction, laid)).toEqual([
+      { message: 'm1', end: 'from', lifeline: 'a', name: 'sent', x: a!.x, y: m1!.y },
+      // A message to itself ends below where it starts.
+      { message: 'm3', end: 'from', lifeline: 'b', name: 'start', x: b!.x, y: m3!.y },
+      { message: 'm3', end: 'to', lifeline: 'b', name: 'done', x: b!.x, y: m3!.y + SELF_MESSAGE.height },
+    ])
+    // On a workspace, kept on the message through the check.
+    let ws = emptyWorkspace()
+    ws = applyEvent(ws, { type: 'interactionAdded', view: L, name: 'Ping', notation: 'sysmlSequence' })
+    const view = ws.views.at(-1)!
+    ws = applyEvent(ws, { type: 'objectAdded', view: view.id, kind: 'box', name: 'a', details: { sysml: { metaclass: 'PartUsage' } } })
+    ws = applyEvent(ws, { type: 'objectAdded', view: view.id, kind: 'box', name: 'b', details: { sysml: { metaclass: 'PartUsage' } } })
+    const [first, second] = ws.model.objects.map((object) => object.id)
+    const id = view.interaction!
+    const withEvents: Workspace = { ...ws, interactions: { [id]: { ...ws.interactions![id]!, fragments: [{ id: 'm1', kind: 'async', from: first!, to: second!, text: 'ping', sysml: { fromEvent: 'sent' } }] } } }
+    expect(() => validateWorkspace(withEvents)).not.toThrow()
+    const broken: Workspace = { ...withEvents, interactions: { [id]: { ...withEvents.interactions![id]!, fragments: [{ id: 'm1', kind: 'async', from: first!, to: second!, text: 'ping', sysml: { fromEvent: ' ' } }] } } }
+    expect(() => validateWorkspace(broken)).toThrow(/event occurrence/)
+  })
+
   it('is a notation of its own, "SysML sequence view"', () => {
     expect(VIEW_NOTATIONS).toContain('sysmlSequence')
     expect(NOTATION_LABEL.sysmlSequence).toBe('SysML sequence view')

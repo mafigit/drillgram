@@ -11,8 +11,9 @@ function changed(before: string, after: string): string[] {
 }
 
 /**
- * Requirements of our own: two with ids and text, one nested in the other; a part that satisfies
- * the first, and a satisfy that ends at a part, which SysML's hints point out.
+ * Requirements of our own: two with ids and text, one nested in the other, one with a stakeholder
+ * and a concern it frames; a part that satisfies the first, and a satisfy that ends at a part, which
+ * SysML's hints point out.
  */
 const MODEL = `part def Vehicle;
 
@@ -33,6 +34,8 @@ requirement <'R1'> massLimit {
 
 requirement <'R2'> power {
     doc /* The engine shall deliver 100 kW. */
+    stakeholder owner : Owner;
+    frame economy;
 }
 
 satisfy massLimit by vehicle;
@@ -55,6 +58,9 @@ test('J143 Requirements with ids and text come in with a satisfy and a nested on
   await expect(massLimit.getByRole('list', { name: 'subject' }).getByRole('listitem')).toHaveText(['v : Vehicle'])
   await expect(massLimit.getByRole('list', { name: 'require constraints' }).getByRole('listitem')).toHaveText(['{ v.mass <= 2000 }'])
   await expect(editor.element('power').getByTestId('sysml-title')).toHaveText('<R2> power')
+  // Its stakeholder and the concern it frames: rows of their compartments, not kept text.
+  await expect(editor.element('power').getByRole('list', { name: 'stakeholders' }).getByRole('listitem')).toHaveText(['owner : Owner'])
+  await expect(editor.element('power').getByRole('list', { name: 'frames' }).getByRole('listitem')).toHaveText(['economy'])
 
   // The satisfy from vehicle: dashed, an open arrow at the requirement, «satisfy» on it.
   const satisfy = editor.line('vehicle to massLimit: «satisfy»')
@@ -99,5 +105,26 @@ test('J143 Requirements with ids and text come in with a satisfy and a nested on
 
   const exported = await text(await editor.exportAs('SysML v2'))
   expect(changed(original, exported)).toEqual(['+satisfy power by engine;'])
+
+  // A stakeholder added in the form: written after the one there, the frame where it stood.
+  await editor.openEditForm('power')
+  const form = page.getByRole('form', { name: /^Edit / })
+  const stakeholders = form.getByRole('group', { name: 'stakeholders', exact: true }).getByRole('textbox', { name: 'Stakeholder', exact: true })
+  await expect(stakeholders.nth(0)).toHaveValue('owner : Owner')
+  await stakeholders.nth(0).press('Enter')
+  await stakeholders.nth(1).fill('neighbour : Person')
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect(editor.element('power').getByRole('list', { name: 'stakeholders' }).getByRole('listitem')).toHaveText(['owner : Owner', 'neighbour : Person'])
+  const stakes = await text(await editor.exportAs('SysML v2'))
+  expect(stakes).toContain("requirement <'R2'> power {\n    doc /* The engine shall deliver 100 kW. */\n    stakeholder owner : Owner;\n    stakeholder neighbour : Person;\n    frame economy;\n}\n")
+
+  // A constraint whose expression has two lines, added at the top: its second line indented from where it is written.
+  const light = await editor.addSysml('Constraint def', 'Light')
+  await editor.openEditForm('Light')
+  await page.getByRole('form', { name: /^Edit / }).getByRole('textbox', { name: 'Expression', exact: true }).fill('mass <= 2000 and\n    mass > 0')
+  await page.getByRole('form', { name: /^Edit / }).getByRole('button', { name: 'Save' }).click()
+  await expect(light.getByRole('list', { name: 'expression' }).getByRole('listitem')).toContainText('mass > 0')
+  const expressed = await text(await editor.exportAs('SysML v2'))
+  expect(expressed).toContain('\nconstraint def Light {\n    mass <= 2000 and\n        mass > 0\n}\n')
   expect(consoleErrors).toEqual([])
 })

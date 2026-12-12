@@ -152,6 +152,8 @@ describe('cases read into boxes', () => {
       { name: 'StartUp', notation: 'sysmlSequence', owner: 'StartUp', lifelines: ['driver', 'car'], messages: ['driver to car: start of StartCmd', 'car to driver: ready'] },
     ])
     expect(byName(diagram, 'StartUp').sysml!.unmapped).toBeUndefined()
+    // The event occurrence the first message starts at is kept on it, by its name in its lifeline.
+    expect(interactionOf(diagram).fragments.map((message) => ('kind' in message ? message.sysml : undefined))).toEqual([{ fromEvent: 'turnKey' }, undefined])
   })
 
   it('keeps as text a message to what is no part of its owner, and an objective that says more', () => {
@@ -242,7 +244,44 @@ describe('cases written back', () => {
     interaction.fragments.reverse()
     const text = sysmlFormat.serialize(diagram)
     expect(sequences(imported(text))[0]!.messages).toEqual(['car to driver: ready', 'driver to car: start of StartCmd'])
-    expect(text).toContain('        message ready from car to driver;\n        then message start of StartCmd from driver to car;\n')
+    // Written anew, a message names the event occurrence it starts at, not its lifeline alone.
+    expect(text).toContain('        message ready from car to driver;\n        then message start of StartCmd from driver.turnKey to car;\n')
+    expect(interactionOf(imported(text)).fragments.map((message) => ('kind' in message ? message.sysml : undefined))).toEqual([undefined, { fromEvent: 'turnKey' }])
+  })
+
+  it('writes a message anew where only its event occurrence changed', () => {
+    const diagram = imported()
+    const first = interactionOf(diagram).fragments[0]!
+    if (!('kind' in first)) throw new Error('no message')
+    first.sysml = { toEvent: 'ignite' }
+    const text = sysmlFormat.serialize(diagram)
+    // From it on, the messages are written anew in their order: the same lines but the first.
+    expect(changed(SOURCE, text)).toEqual(['-        message start of StartCmd from driver.turnKey to car;', '+        message start of StartCmd from driver to car.ignite;'])
+  })
+})
+
+describe('event occurrences of a sequence written fresh', () => {
+  it('names the event occurrence a drawn message starts or ends at after its lifeline, and reads it back so', () => {
+    const drawn: Diagram = {
+      level: 'context',
+      elements: [
+        { id: 'o', kind: 'box', name: 'Handshake', sysml: { metaclass: 'OccurrenceDefinition' } },
+        { id: 'a', kind: 'box', name: 'a', inside: 'o', sysml: { metaclass: 'PartUsage', unmapped: ['event occurrence sent;'] } },
+        { id: 'b', kind: 'box', name: 'b', inside: 'o', sysml: { metaclass: 'PartUsage', unmapped: ["event occurrence 'got it';"] } },
+      ],
+      relationships: [],
+      referred: {
+        i1: {
+          name: 'Handshake',
+          notation: 'sysmlSequence',
+          boxes: [{ id: 'a', kind: 'box', name: 'a' }, { id: 'b', kind: 'box', name: 'b' }],
+          interaction: { lifelines: [{ object: 'a' }, { object: 'b' }], fragments: [{ id: 'm1', kind: 'async', from: 'a', to: 'b', text: 'ping', sysml: { fromEvent: 'sent', toEvent: 'got it' } }] },
+        },
+      },
+    }
+    const text = sysmlFormat.serialize(drawn)
+    expect(text).toContain("    message ping from a.sent to b.'got it';\n")
+    expect(interactionOf(sysmlFormat.parse(text)).fragments).toEqual([expect.objectContaining({ text: 'ping', sysml: { fromEvent: 'sent', toEvent: 'got it' } })])
   })
 })
 

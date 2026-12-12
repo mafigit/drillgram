@@ -989,7 +989,7 @@ test('J7 An agent draws a SysML general view: part defs with an attribute, a par
   }
 })
 
-test('J7 An agent draws SysML requirements: ids, text, a subject and a constraint; a satisfy and a verify; reads the grid of requirements', async ({ editor, consoleErrors }) => {
+test('J7 An agent draws SysML requirements: ids, text, a subject, a constraint, stakeholders, concerns and frames; a satisfy and a verify; reads the grid of requirements', async ({ editor, consoleErrors }) => {
   await editor.open()
   const { url, token } = await editor.connectAgent()
   const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
@@ -1004,11 +1004,20 @@ test('J7 An agent draws SysML requirements: ids, text, a subject and a constrain
     const test = await call('add_box', { name: 'massTest', sysml: { metaclass: 'PartUsage' } })
     const requirement = await call('add_box', {
       name: 'massLimit',
-      sysml: { metaclass: 'RequirementUsage', shortName: 'R1', doc: 'The vehicle shall weigh at most 2000 kg.', subject: { name: 'v', type: 'Vehicle' }, require: [{ expression: 'v.mass <= 2000' }] },
+      sysml: {
+        metaclass: 'RequirementUsage', shortName: 'R1', doc: 'The vehicle shall weigh at most 2000 kg.', subject: { name: 'v', type: 'Vehicle' }, require: [{ expression: 'v.mass <= 2000' }],
+        stakeholders: [{ name: 'owner', type: 'Owner' }], concerns: [{ name: 'weight', type: 'Weight' }], frames: ['economy'],
+      },
     })
-    expect(requirement).toMatchObject({ sysml: { metaclass: 'RequirementUsage', shortName: 'R1', subject: { name: 'v', type: 'Vehicle' }, require: [{ expression: 'v.mass <= 2000' }] } })
+    expect(requirement).toMatchObject({
+      sysml: { metaclass: 'RequirementUsage', shortName: 'R1', subject: { name: 'v', type: 'Vehicle' }, require: [{ expression: 'v.mass <= 2000' }], stakeholders: [{ name: 'owner', type: 'Owner' }], concerns: [{ name: 'weight', type: 'Weight' }], frames: ['economy'] },
+    })
     await expect(editor.element('massLimit').getByTestId('sysml-title')).toHaveText('<R1> massLimit')
     await expect(editor.element('massLimit').getByRole('list', { name: 'require constraints' }).getByRole('listitem')).toHaveText(['{ v.mass <= 2000 }'])
+    // Its stakeholders, its concerns and the concerns it frames: rows of their compartments.
+    await expect(editor.element('massLimit').getByRole('list', { name: 'stakeholders' }).getByRole('listitem')).toHaveText(['owner : Owner'])
+    await expect(editor.element('massLimit').getByRole('list', { name: 'concerns' }).getByRole('listitem')).toHaveText(['weight : Weight'])
+    await expect(editor.element('massLimit').getByRole('list', { name: 'frames' }).getByRole('listitem')).toHaveText(['economy'])
     const satisfy = await call('add_relationship', { from: vehicle.id, to: requirement.id, sysml: { metaclass: 'Satisfy' } })
     expect(satisfy).toMatchObject({ sysml: { metaclass: 'Satisfy' } })
     await call('add_relationship', { from: test.id, to: requirement.id, sysml: { metaclass: 'Verify' } })

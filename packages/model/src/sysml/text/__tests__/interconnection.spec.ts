@@ -304,16 +304,30 @@ connection def Mount {
     expect(back.elements.map((one) => [one.name, one.sysml?.metaclass])).toEqual(drawn.elements.map((one) => [one.name, one.sysml?.metaclass]))
   })
 
-  it('writes a chain anew where its box moved or was renamed in a drawn model', () => {
-    const drawn: Diagram = {
+  it('keeps the tail of a chain that went on into a type where its box was renamed or moved in a drawn model', () => {
+    // P holds a and q, q holds b; each line's target chain goes on past b into b's type (`.x`).
+    const drawn = (b: { name: string; inside: string }, targetChain: string): Diagram => ({
       level: 'context',
       elements: [
         { id: 'p', kind: 'box', name: 'P', sysml: { metaclass: 'PartDefinition' } },
         { id: 'a', kind: 'box', name: 'a', inside: 'p', sysml: { metaclass: 'PartUsage' } },
-        { id: 'b', kind: 'box', name: 'renamed', inside: 'p', sysml: { metaclass: 'PartUsage' } },
+        { id: 'q', kind: 'box', name: 'q', inside: 'p', sysml: { metaclass: 'PartUsage' } },
+        { id: 'b', kind: 'box', name: b.name, inside: b.inside, sysml: { metaclass: 'PartUsage' } },
       ],
-      relationships: [{ from: 'a', to: 'b', sysml: { metaclass: 'ConnectionUsage', sourceChain: 'a', targetChain: 'b.x' } }],
-    }
-    expect(writeSysmlDiagram(drawn)).toContain('    connect a to renamed;\n')
+      relationships: [{ from: 'a', to: 'b', sysml: { metaclass: 'ConnectionUsage', sourceChain: 'a', targetChain } }],
+    })
+    // b renamed: the chain from the boxes, then what went on past b.
+    expect(writeSysmlDiagram(drawn({ name: 'renamed', inside: 'p' }, 'b.x'))).toContain('    connect a to renamed.x;\n')
+    // Its owner renamed, b not: the same.
+    expect(writeSysmlDiagram(drawn({ name: 'b', inside: 'q' }, 'old.b.x.y'))).toContain('    connect a to q.b.x.y;\n')
+    // b moved out of q, its name the same: past its name, the tail.
+    expect(writeSysmlDiagram(drawn({ name: 'b', inside: 'p' }, 'q.b.x'))).toContain('    connect a to b.x;\n')
+    // b renamed in q, which stayed: the boxes above it are the same, so the tail is what follows it.
+    expect(writeSysmlDiagram(drawn({ name: 'c', inside: 'q' }, 'q.b.x'))).toContain('    connect a to q.c.x;\n')
+    // b renamed and moved at once: which step was b cannot be told, so the chain is written from the boxes alone.
+    expect(writeSysmlDiagram(drawn({ name: 'c', inside: 'p' }, 'q.b.x'))).toContain('    connect a to c;\n')
+    // Read back, the chain written is kept: the tail stays through a round trip.
+    const text = writeSysmlDiagram(drawn({ name: 'renamed', inside: 'p' }, 'b.x'))
+    expect(readSysmlFormat(text).relationships[0]!.sysml).toEqual({ metaclass: 'ConnectionUsage', targetChain: 'renamed.x' })
   })
 })

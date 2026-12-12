@@ -10,7 +10,7 @@ colors:
   fold-grey: "oklch(0.97 0 0)"
   pencil-grey: "oklch(0.53 0 0)"
   rule-line: "oklch(0.922 0 0)"
-  focus-grey: "oklch(0.708 0 0)"
+  input-stroke: "oklch(0.62 0 0)"
   survey-red: "oklch(0.577 0.245 27.325)"
   kind-person: "oklch(0.62 0.17 240)"
   kind-software-system: "oklch(0.55 0.22 275)"
@@ -170,11 +170,14 @@ diagram holds. Values above are the Light theme; every theme redefines the same 
 - **Pencil Grey**: secondary text (descriptions, kind tags, labels), connector strokes, the
   plain box kind. Every theme keeps it at 4.5:1 or more on the page, cards, Fold Grey, popovers
   and the canvas (J54 measures it).
-- **Rule Line**: borders and input strokes (in dark themes a 10–15% white line instead).
-- **Focus Grey**: the focus ring, at half strength around the control. Solarized and
-  Catppuccin give it their blue or lavender; that is the only place a theme's accent reaches
-  chrome. A card or a line with the keyboard's focus is ringed in Chart Ink instead, 2px of the
-  screen at any zoom: half-strength grey had 1.5:1 on the canvas, WCAG 1.4.11 wants 3:1.
+- **Rule Line**: hairlines that only divide: cards, panels, the header's edge (in dark themes
+  a 10–15% white line instead).
+- **Input Stroke**: the stroke of text fields, outline buttons and selects (`--input`), at 3:1 or
+  more on the page, cards and popovers in every theme, each theme with a grey of its own
+  palette. A field is found before it has the focus.
+- **Focus**: the keyboard's focus is Chart Ink everywhere (`--ring` is each theme's ink): a 2px
+  ring 2px off a control of the chrome, and 2px of the screen at any zoom around a card or a
+  line. The grey ring at half strength had 1.5:1; WCAG 1.4.11 wants 3:1.
 - **Survey Red**: destructive actions and error cards. The line of a relationship that is not
   yet a part's ("Relationship of the box, not yet of a part") is not red: not done is nothing
   wrong, so it is dashed ink with an open head.
@@ -191,8 +194,8 @@ diagram holds. Values above are the Light theme; every theme redefines the same 
 
 ### Named Rules
 **The Colour Belongs to the Map Rule.** The app's own buttons, bars, tabs and panels carry no
-hue. If a colour appears on chrome, it must be a theme's focus ring or a mark that mirrors the
-canvas (a kind chip in a list, a line swatch in a form).
+hue. If a colour appears on chrome, it must be a mark that mirrors the canvas (a kind chip in
+a list, a line swatch in a form).
 
 **The Fixed Key Rule.** A C4 kind keeps its hue family in every theme: Person is always blue,
 Container always teal. A theme may change tone and lightness, never the family.
@@ -282,7 +285,8 @@ backdrop blur, a 1px Rule Line border.
   colour (45% and 55% mixes). It is a working signal and goes when the work is done.
 - **Agent's touch**: a card an agent just changed (J7) gets a 2px ring in Chart Ink that fades
   in 1.6s; a line it changed is drawn in ink as long. While an agent is connected a floating
-  chip over the canvas says "Agent connected" ("· working" during a tool call), no hue.
+  chip over the canvas says "Sharing · waiting for an agent" until the agent's first call, then
+"Agent connected" ("· working" during a tool call), no hue.
 
 ### Named Rules
 **The Flat Table Rule.** Shadows say "this floats over the map". A card never gets more than

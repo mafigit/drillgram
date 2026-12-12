@@ -4,9 +4,11 @@ import { CheckIcon, CopyIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { showError } from '@/composables/useErrors'
 
-// The button on a block of code in a text (lib/copyCode.ts): a press puts the code on the
-// clipboard and the button says "Copied" for a moment; refused, a card says what to do instead.
-const props = defineProps<{ code: () => string }>()
+// The button on a block of code in a text (lib/copyCode.ts) and on what the agent's sharing
+// dialog gives to paste: a press puts the code on the clipboard and the button says "Copied" for
+// a moment; refused, a card says what to do instead. `label` names what it copies, where more
+// than one thing stands near ("URL": "Copy URL").
+const props = defineProps<{ code: () => string; label?: string }>()
 
 const copied = ref(false)
 let resets: ReturnType<typeof setTimeout> | undefined
@@ -24,7 +26,15 @@ onBeforeUnmount(() => clearTimeout(resets))
 </script>
 
 <template>
-  <Button type="button" variant="outline" size="xs" class="pointer-coarse:h-8 pointer-coarse:px-2.5" :title="copied ? 'Copied to the clipboard' : 'Copy it to the clipboard'" @click="copy">
+  <Button
+    type="button"
+    variant="outline"
+    size="xs"
+    class="pointer-coarse:h-8 pointer-coarse:px-2.5"
+    :aria-label="label && !copied ? `Copy ${label}` : undefined"
+    :title="copied ? 'Copied to the clipboard' : 'Copy it to the clipboard'"
+    @click="copy"
+  >
     <CheckIcon v-if="copied" aria-hidden="true" />
     <CopyIcon v-else aria-hidden="true" />
     {{ copied ? 'Copied' : 'Copy' }}

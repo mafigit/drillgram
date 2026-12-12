@@ -1,9 +1,9 @@
 import { ref, shallowRef } from 'vue'
 import { agentRelay } from './api'
 
-// What the rest of the app knows of agent sharing (J7): whether an MCP client is connected to
-// the open workspace, and the question that is asked before that workspace is left, which
-// ends the connection. The connection itself is `AgentConnectionDialog.vue`'s.
+// What the rest of the app knows of agent sharing (J7): whether the open workspace is shared
+// with an agent, whether one has called yet, and the question that is asked before that
+// workspace is left, which ends the sharing. The connection itself is `AgentConnectionDialog.vue`'s.
 
 /**
  * This build can share a workspace with an agent: it has "Connect agent". The one place that
@@ -12,8 +12,15 @@ import { agentRelay } from './api'
  */
 export const agentSharingAvailable = agentRelay
 
-/** An MCP client is paired with the open workspace. */
+/**
+ * The open workspace is shared with an agent: an MCP client may call it, whether or not one has.
+ * Leaving the workspace ends that, and is asked first.
+ */
 export const agentActive = ref(false)
+/** An agent has called a tool since sharing began: from then on the chip says it is connected. */
+export const agentCalled = ref(false)
+/** When sharing ends by itself (`Date.now()`'s time), while it is on. */
+export const agentSharingEnds = ref<number>()
 /** How many tool calls of the agent are being worked on right now. */
 export const agentCalls = ref(0)
 
@@ -45,8 +52,8 @@ export function leavesWorkspace(to: Place, from: Place): boolean {
 }
 
 /**
- * Whether the app may go from one address to another: with an agent connected, leaving the
- * workspace ends its connection, and is asked first. `stillThere`: whether the workspace of an
+ * Whether the app may go from one address to another: while sharing with an agent, leaving the
+ * workspace ends the sharing, and is asked first, whether or not an agent has called yet. `stillThere`: whether the workspace of an
  * address exists; one that was just deleted is left without a question.
  */
 export async function mayLeave(to: Place, from: Place, stillThere: (place: string) => boolean): Promise<boolean> {

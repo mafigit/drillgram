@@ -1,23 +1,28 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { LoaderCircleIcon, PlugIcon } from '@lucide/vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
+import { EyeIcon, EyeOffIcon, LoaderCircleIcon, PlugIcon } from '@lucide/vue'
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import CodeCopy from './CodeCopy.vue'
 import { useBusy } from '../composables/useBusy'
 import { showError } from '../composables/useErrors'
-import { connectAgent } from '../lib/agentConnection'
+import { connectAgent, sharingEndedNotice } from '../lib/agentConnection'
 import { loadAgentHelp } from '../lib/agentHelp'
 import type { AgentConnection } from '../lib/agentConnection'
 import type { AgentTool } from '../lib/agentProtocol'
-import { agentActive, agentCalls } from '../lib/agentSharing'
+import { agentActive, agentCalled, agentCalls, agentSharingEnds } from '../lib/agentSharing'
 import { browserOnly } from '../lib/api'
 import { renderMarkdown } from '../lib/markdown'
 
 const props = defineProps<{ runTool: (tool: AgentTool, signal: AbortSignal) => Promise<Record<string, unknown>> }>()
 const open = ref(false)
 const connection = shallowRef<AgentConnection>()
+// The token is masked: this dialog is often on a shared screen. Copy takes it whole all the same.
+const tokenShown = ref(false)
+const urlField = useId()
+const tokenField = useId()
 const { busy, run } = useBusy()
 let sharing: AbortController | undefined
 
@@ -96,8 +101,12 @@ const commands = computed(() => {
   ]
 })
 
-/** A tool call of the agent, counted while it runs: the chip says that the agent is at work. */
+/**
+ * A tool call of the agent, counted while it runs: the chip says that the agent is at work. The
+ * first is the sign that an agent is connected: the relay's socket opens long before.
+ */
 const runTool: typeof props.runTool = async (tool, signal) => {
+  agentCalled.value = true
   agentCalls.value++
   try {
     return await props.runTool(tool, signal)
@@ -114,11 +123,15 @@ function start() {
       connection.value = await connectAgent(runTool, (reason) => {
         if (sharing !== attempt) return
         stop()
-        if (reason !== 'Sharing expired') showError('Agent sharing disconnected. Start sharing again to reconnect.')
-        else if (always.value) start()
+        const notice = sharingEndedNotice(reason, always.value)
+        if (notice) showError(notice)
+        else start()
       }, attempt.signal)
       // The rest of the app knows: a chip says so, and leaving the workspace asks first.
-      agentActive.value = sharing === attempt
+      if (sharing === attempt) {
+        agentActive.value = true
+        agentSharingEnds.value = connection.value.ends
+      }
     } catch {
       if (sharing !== attempt) return
       stop()
@@ -132,7 +145,10 @@ function stop() {
   sharing = undefined
   current?.abort()
   connection.value = undefined
+  tokenShown.value = false
   agentActive.value = false
+  agentCalled.value = false
+  agentSharingEnds.value = undefined
 }
 
 onBeforeUnmount(stop)
@@ -167,14 +183,43 @@ onBeforeUnmount(stop)
         </DialogDescription>
       </DialogHeader>
       <template v-if="connection">
-        <label class="flex flex-col gap-1.5 text-sm font-medium">
-          MCP URL
-          <Input :model-value="connection.url" readonly spellcheck="false" @focus="(event: FocusEvent) => (event.target as HTMLInputElement).select()" />
-        </label>
-        <label class="flex flex-col gap-1.5 text-sm font-medium">
-          Bearer token
-          <Input :model-value="connection.token" readonly spellcheck="false" autocomplete="off" @focus="(event: FocusEvent) => (event.target as HTMLInputElement).select()" />
-        </label>
+        <div class="flex flex-col gap-1.5">
+          <label :for="urlField" class="text-sm font-medium">MCP URL</label>
+          <div class="flex items-center gap-1.5">
+            <Input :id="urlField" :model-value="connection.url" readonly spellcheck="false" class="min-w-0 flex-1" @focus="(event: FocusEvent) => (event.target as HTMLInputElement).select()" />
+            <CodeCopy :code="() => connection?.url ?? ''" label="URL" />
+          </div>
+        </div>
+        <div class="flex flex-col gap-1.5">
+          <label :for="tokenField" class="text-sm font-medium">Bearer token</label>
+          <div class="flex items-center gap-1.5">
+            <Input
+              :id="tokenField"
+              :model-value="connection.token"
+              :type="tokenShown ? 'text' : 'password'"
+              readonly
+              spellcheck="false"
+              autocomplete="off"
+              class="min-w-0 flex-1 font-mono text-xs"
+              @focus="(event: FocusEvent) => (event.target as HTMLInputElement).select()"
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              class="pointer-coarse:h-8 pointer-coarse:px-2.5"
+              :aria-label="tokenShown ? 'Hide token' : 'Show token'"
+              :title="tokenShown ? 'Hide the token' : 'Show the token'"
+              :aria-pressed="tokenShown"
+              @click="tokenShown = !tokenShown"
+            >
+              <EyeOffIcon v-if="tokenShown" aria-hidden="true" />
+              <EyeIcon v-else aria-hidden="true" />
+              {{ tokenShown ? 'Hide' : 'Show' }}
+            </Button>
+            <CodeCopy :code="() => connection?.token ?? ''" label="token" />
+          </div>
+        </div>
         <section v-if="helpKnown && !help" class="min-w-0 space-y-2 border-t pt-3">
           <h3 class="font-semibold">How to connect</h3>
           <TabsRoot default-value="claude">
@@ -201,9 +246,15 @@ onBeforeUnmount(stop)
             </TabsContent>
             <TabsContent v-for="command in commands" :key="command.client" :value="command.client" class="space-y-2 pt-3">
               <p>In Bash or Zsh, run this block and paste the token when prompted. Use the same terminal for the next block.</p>
-              <pre class="bg-muted whitespace-pre-wrap wrap-anywhere rounded-md p-2.5 text-xs"><code>{{ tokenPrompt }}</code></pre>
+              <div class="code-block">
+                <pre><code>{{ tokenPrompt }}</code></pre>
+                <div class="code-block-copy"><CodeCopy :code="() => tokenPrompt" /></div>
+              </div>
               <p>Add Drillgram once. Run the last line to start the client with the current token.</p>
-              <pre class="bg-muted whitespace-pre-wrap wrap-anywhere rounded-md p-2.5 text-xs"><code>{{ command.add + '\n' + command.run }}</code></pre>
+              <div class="code-block">
+                <pre><code>{{ command.add + '\n' + command.run }}</code></pre>
+                <div class="code-block-copy"><CodeCopy :code="() => command.add + '\n' + command.run" /></div>
+              </div>
               <p>Type <code>/mcp</code> in the client to check the connection.</p>
             </TabsContent>
           </TabsRoot>

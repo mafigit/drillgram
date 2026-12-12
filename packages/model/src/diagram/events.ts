@@ -1,5 +1,5 @@
-import { withSysmlViewData } from '../sysml/views'
-import type { SysmlView } from '../sysml/views'
+import { moveSysmlView, setSysmlView, withSysmlViewData } from '../sysml/views'
+import type { SysmlView, SysmlViewChange, SysmlViewFiltered } from '../sysml/views'
 import { exampleNamed, exampleWorkspace } from './catalogue'
 import { addExample } from './addExample'
 import type { Diagram, ElementKind, GroupStyle, LineColour, LineStyle, FillColour } from './model'
@@ -110,6 +110,14 @@ export type WorkspaceEvent =
    */
   | { type: 'viewAdded'; view: string; name: string; copy: boolean; interaction?: string; notation?: InteractionNotation; sysml?: SysmlView; expose?: string[] }
   | { type: 'viewRenamed'; view: string; name: string }
+  /**
+   * A SysML view's filters, viewpoints, type or rendering changed (SysML 8/10): a list given
+   * replaces the one there, `null` takes a type or rendering off. With `filtered`, what its filters
+   * say of its boxes, worked out where the parser is (`sysmlViewFiltered`): its cards become those.
+   */
+  | { type: 'viewSysmlSet'; view: string; sysml: SysmlViewChange; filtered?: SysmlViewFiltered }
+  /** A SysML view moved into another box, with the views inside it; none: to the Overview (SysML 8/10). */
+  | { type: 'viewMoved'; view: string; into?: string }
   | { type: 'viewRemoved'; view: string }
   /** A flow (J13) of the box `view` is about: a view of its own that tells numbered steps. */
   | { type: 'flowAdded'; view: string; name: string }
@@ -417,6 +425,10 @@ function applied(ws: Workspace, event: WorkspaceEvent): Workspace {
       return onView(ws, event.view, (w) => addView(w, event.view, event.name, event.copy))
     case 'viewRenamed':
       return renameView(ws, event.view, event.name)
+    case 'viewSysmlSet':
+      return setSysmlView(ws, event.view, event.sysml, event.filtered)
+    case 'viewMoved':
+      return moveSysmlView(ws, event.view, event.into)
     case 'viewRemoved':
       return removeView(ws, event.view)
     case 'flowAdded':
@@ -665,6 +677,10 @@ function described(before: Workspace, event: WorkspaceEvent): string {
       return `Added the ${event.interaction === undefined ? 'view' : (INTERACTION_DIAGRAM[event.notation ?? 'umlCommunication'] ?? 'view')} "${event.name.trim()}"`
     case 'viewRenamed':
       return `Renamed the ${viewWord(event.view)} ${viewName(event.view)} to "${event.name.trim()}"`
+    case 'viewSysmlSet':
+      return `Changed the SysML view ${viewName(event.view)}: its filters, viewpoints, type or rendering`
+    case 'viewMoved':
+      return event.into === undefined ? `Moved the view ${viewName(event.view)} to the Overview` : `Moved the view ${viewName(event.view)} into ${name(event.into)}`
     case 'viewRemoved':
       return `Deleted the ${viewWord(event.view)} ${viewName(event.view)}`
     case 'flowAdded':

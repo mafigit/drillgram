@@ -1,4 +1,4 @@
-import type { Diagram } from '@drillgram/model'
+import type { Diagram, SysmlViewChange, SysmlViewFiltered, Workspace } from '@drillgram/model'
 import type { SysmlRead } from '@drillgram/model/sysml-text'
 
 // Reading SysML v2 text for the import (SysML 2/10, J141), and writing it for the export (SysML 3/10,
@@ -7,16 +7,24 @@ import type { SysmlRead } from '@drillgram/model/sysml-text'
 // error whose message says its line and column; what cannot be written is a `DiagramFormatError`,
 // as any format's.
 
-type Answer = { id: number; read: SysmlRead } | { id: number; text: string } | { id: number; error: string; format?: true }
+/** What a SysML view's edit says (SysML 8/10): a filter or viewpoint that does not read, for its field; else what the filters say of its boxes. */
+export interface SysmlViewEditAnswer {
+  problem?: { field: 'filters' | 'viewpoints'; problem: string }
+  filtered?: SysmlViewFiltered
+}
+
+type Answer = { id: number; read: SysmlRead } | { id: number; text: string } | { id: number; viewEdit: SysmlViewEditAnswer } | { id: number; error: string; format?: true }
 
 export interface SysmlWorker {
   read(text: string): Promise<SysmlRead>
   write(diagram: Diagram): Promise<string>
+  viewEdit(workspace: Workspace, view: string, change: SysmlViewChange): Promise<SysmlViewEditAnswer>
 }
 
 /** `readSysmlDiagram` and `sysmlFormat.serialize` asked of a worker. */
 export function sysmlThrough(worker: Pick<Worker, 'postMessage' | 'addEventListener'>): SysmlWorker {
-  const waiting = new Map<number, { resolve: (answer: SysmlRead | string) => void; reject: (error: Error) => void }>()
+  type Answered = SysmlRead | string | SysmlViewEditAnswer
+  const waiting = new Map<number, { resolve: (answer: Answered) => void; reject: (error: Error) => void }>()
   let next = 0
   worker.addEventListener('message', (event) => {
     const data = (event as MessageEvent<Answer>).data
@@ -26,19 +34,27 @@ export function sysmlThrough(worker: Pick<Worker, 'postMessage' | 'addEventListe
       const error = new Error(data.error)
       if (data.format) error.name = 'DiagramFormatError'
       asker?.reject(error)
-    } else asker?.resolve('read' in data ? data.read : data.text)
+    } else asker?.resolve('read' in data ? data.read : 'viewEdit' in data ? data.viewEdit : data.text)
   })
   worker.addEventListener('error', () => {
     for (const asker of waiting.values()) asker.reject(new Error('Drillgram could not read the file. Try again.'))
     waiting.clear()
   })
-  const ask = <T extends SysmlRead | string>(message: object) =>
+  const ask = <T extends Answered>(message: object) =>
     new Promise<T>((resolve, reject) => {
       const id = next++
-      waiting.set(id, { resolve: resolve as (answer: SysmlRead | string) => void, reject })
+      waiting.set(id, { resolve: resolve as (answer: Answered) => void, reject })
       worker.postMessage({ id, ...message })
     })
-  return { read: (text) => ask<SysmlRead>({ text }), write: (diagram) => ask<string>({ write: diagram }) }
+  return {
+    read: (text) => ask<SysmlRead>({ text }),
+    write: (diagram) => ask<string>({ write: diagram }),
+    // The part of the workspace the filters need, as plain data: the boxes, the view, the texts.
+    viewEdit: (workspace, view, change) =>
+      ask<SysmlViewEditAnswer>({
+        viewEdit: JSON.parse(JSON.stringify({ workspace: { model: { objects: workspace.model.objects, connections: [] }, views: workspace.views.filter((one) => one.id === view), sysmlSources: workspace.sysmlSources ?? [] }, view, change })),
+      }),
+  }
 }
 
 let background: SysmlWorker | undefined
@@ -52,4 +68,9 @@ export function readSysmlInBackground(text: string): Promise<SysmlRead> {
 /** Write a view as SysML v2 text (`sysmlDiagramOfView`) without holding the page up. */
 export function writeSysmlInBackground(diagram: Diagram): Promise<string> {
   return worker().write(diagram)
+}
+
+/** A SysML view's edit read and its filters worked out (SysML 8/10), without holding the page up. */
+export function editSysmlViewInBackground(workspace: Workspace, view: string, change: SysmlViewChange): Promise<SysmlViewEditAnswer> {
+  return worker().viewEdit(workspace, view, change)
 }

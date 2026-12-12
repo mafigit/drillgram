@@ -1,5 +1,9 @@
 import { validateDiagram } from '../../diagram/model'
+import { applyEvent } from '../../diagram/events'
+import { ROOT_VIEW_ID, emptyWorkspace, importDiagram, placeObject } from '../../diagram/workspace'
 import { sysmlFormat } from '../format'
+import { sysmlDiagramOfView } from '../view'
+import { sysmlViewFiltered } from '../text/viewFiltered'
 import { isSysmlToken, parseSysml, readSysmlDiagram, readSysmlLayout, sysmlLayoutMember, SysmlTextEditor, writeSysml, writeSysmlLayout } from '../text'
 import type { Diagram, DrawnBox } from '../../diagram/model'
 import type { SysmlMemberDescription, SysmlTextElement, SysmlViewLayout } from '../text'
@@ -521,6 +525,47 @@ package Mission {
 `,
   },
   {
+    // SysML 8/10's gaps closed: views whose filters decide their boxes (in brackets, their own, their
+    // view def's), a view inside a view, and an allocation def whose ends have no names.
+    name: 'round-trip-filtered-views',
+    text: `package Car {
+    private import ScalarValues::*;
+    private import Views::*;
+    metadata def Hazard {
+        attribute critical : Boolean;
+    }
+    viewpoint def SafetyViewpoint;
+    part def Seat;
+    part def Lamp;
+    part seat : Seat {
+        @Hazard { critical = true; }
+    }
+    part horn {
+        @Hazard { critical = false; }
+    }
+    part radio;
+    allocation def SeatToLamp {
+        end : Seat;
+        end : Lamp;
+    }
+    view def HazardView {
+        filter @Hazard;
+    }
+    view hazards : HazardView {
+        expose Car::*;
+    }
+    view tables {
+        expose Car::*[@SysML::PartUsage];
+        view critical {
+            expose Car::*;
+            filter @Hazard and (as Hazard).critical;
+            render asElementTable;
+        }
+    }
+}
+`,
+  },
+  {
     name: 'round-trip-tabs-crlf',
     text: 'package Tabs {\r\n\tpart def Box {\r\n\t\tpart inner : Inner[2];\r\n\t}\r\n\tpart def Inner;\r\n}\r\n',
   },
@@ -846,6 +891,8 @@ const DRAWN_ALLOCATIONS: Diagram = {
     { from: 'LE', to: 'PE', label: 'LogicalToPhysical', sysml: { metaclass: 'AllocationDefinition', sourceEnd: 'logical', targetEnd: 'physical' } },
     { from: 'logic', to: 'board', label: 'onBoard', sysml: { metaclass: 'AllocationUsage', type: 'LogicalToPhysical' } },
     { from: 'logic', to: 'chip', sysml: { metaclass: 'AllocationUsage' } },
+    // Ends of no name, as SysML writes them: `end : PhysicalElement;`.
+    { from: 'PE', to: 'LE', label: 'PhysicalToLogical', sysml: { metaclass: 'AllocationDefinition' } },
   ],
   layout: { boxes: { arch: { x: 40, y: 40, width: 220, height: 120 } }, lines: [] },
   sysmlViews: [
@@ -990,6 +1037,7 @@ export function exportedSysmlSamples(): SysmlSample[] {
     { name: 'exported-allocations-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_ALLOCATIONS)) },
     { name: 'exported-gaps-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_GAPS)) },
     { name: 'round-trip-allocations-and-views-edited', text: editedAllocationsAndViews(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-allocations-and-views')!.text) },
+    { name: 'round-trip-filtered-views-edited', text: editedFilteredViews(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-filtered-views')!.text) },
     ...SYSML_ROUND_TRIPS.map((one) => ({ name: `${one.name}-exported`, text: exportedSysml(one.text) })),
     { name: 'round-trip-export-gaps-edited', text: editedExportGaps() },
   ]
@@ -1050,6 +1098,26 @@ package Plant {
   delete named('Kinds').shape
   named('Rig').viewEnclosing = true
   return sysmlFormat.serialize(diagram)
+}
+
+/**
+ * SysML 8/10's views edited in the workspace, as the app edits them, and written by the export: a
+ * view's filter and viewpoint changed (applied to its boxes), the view inside a view moved into a
+ * part, a box added to a filtered view.
+ */
+export function editedFilteredViews(text: string): string {
+  const read = readSysmlDiagram(text)
+  const top = new Set(read.diagram.elements.filter((element) => element.inside === undefined).map((element) => element.id))
+  const pick = (onTop: boolean) => Object.fromEntries(Object.entries(read.places).filter(([id]) => top.has(id) === onTop))
+  let ws = importDiagram(emptyWorkspace(), ROOT_VIEW_ID, read.diagram, pick(true), pick(false))
+  const view = (name: string) => ws.views.find((one) => one.name === name)!.id
+  const box = (name: string) => ws.model.objects.find((one) => one.name === name)!.id
+  const change = { filters: ['(as Hazard).critical'], viewpoints: ['satisfy requirement safe : SafetyViewpoint;'] }
+  const filtered = sysmlViewFiltered(ws, view('hazards'), change)
+  ws = applyEvent(ws, { type: 'viewSysmlSet', view: view('hazards'), sysml: change, ...(filtered !== undefined && { filtered }) })
+  ws = applyEvent(ws, { type: 'viewMoved', view: view('critical'), into: box('radio') })
+  ws = placeObject(ws, view('tables'), box('Seat'))
+  return sysmlFormat.serialize(sysmlDiagramOfView(ws, ROOT_VIEW_ID))
 }
 
 /**

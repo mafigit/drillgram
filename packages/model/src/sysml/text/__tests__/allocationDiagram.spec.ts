@@ -160,6 +160,33 @@ describe('allocations exported', () => {
     expect(lines(sysmlFormat.parse(text))).toEqual(lines(drawn))
   })
 
+  it('writes the ends a drawn allocation def does not name as SysML does, with no name: they redefine Allocation’s source and target by their place; read back the same', () => {
+    const drawn: Diagram = {
+      level: 'context',
+      notation: 'sysmlGeneral',
+      elements: [
+        { id: 'LE', kind: 'box', name: 'LE', sysml: { metaclass: 'PartDefinition' } },
+        { id: 'PE', kind: 'box', name: 'PE', sysml: { metaclass: 'PartDefinition' } },
+      ],
+      relationships: [
+        { from: 'LE', to: 'PE', label: 'L2P', sysml: { metaclass: 'AllocationDefinition' } },
+        { from: 'PE', to: 'LE', label: 'Back', sysml: { metaclass: 'AllocationDefinition', targetEnd: 'logical' } },
+      ],
+    }
+    const text = sysmlFormat.serialize(structuredClone(drawn))
+    expect(text).toContain('allocation def L2P {\n    end : LE;\n    end : PE;\n}\n')
+    expect(text).toContain('allocation def Back {\n    end : PE;\n    end logical : LE;\n}\n')
+    expect(text).not.toMatch(/end (source|target)\b/)
+    expect(lines(sysmlFormat.parse(text))).toEqual(lines(drawn))
+  })
+
+  it('reads an allocation def with ends of no name as a line, and gives the text back byte for byte', () => {
+    const text = 'part def L;\npart def P;\nallocation def L2P {\n    end : L;\n    end : P;\n}\n'
+    const { diagram } = readSysmlDiagram(text)
+    expect(lines(diagram)).toEqual(['L -> P AllocationDefinition "L2P"'])
+    expect(sysmlFormat.serialize(diagram)).toBe(text)
+  })
+
   it('writes drawn allocations between generated boxes and reads them back the same (property)', () => {
     const names = ['a', 'b', 'c', 'd', 'e']
     fc.assert(

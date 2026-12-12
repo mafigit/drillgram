@@ -17,7 +17,9 @@ import type { Relationship } from '../../diagram/model'
 //   usages it is nested in with dots (`logical.sensing`), as SysML wants an accessible feature, or
 //   by the chain it was read with.
 // - An allocation def is `allocation def L2P { end logical : L; end physical : P; }`, where its
-//   lines' ends are; an end the line names not is `source` or `target`.
+//   lines' ends are; an end the line names not has no name (`end : L;`), as SysML writes one: SysML
+//   2.0 makes it redefine the end at its place of the def it specializes, Allocations::Allocation's
+//   `source` or `target` (KerML's rule that end features redefine by position).
 // - Edited: a statement whose lines are all still there stays as written; one whose own line
 //   changed is written anew where it stood, one whose line is gone is taken out; a line new is a
 //   statement in its owner. What was nested in a statement written anew or taken out and is still
@@ -29,8 +31,9 @@ const isAllocation = (line: Relationship) => isAllocationLine(line.sysml?.metacl
 function statementText(tree: SysmlTree, owner: SysmlTreeNode | undefined, line: Relationship): string {
   const sysml = line.sysml!
   if (sysml.metaclass === 'AllocationDefinition') {
-    const end = (name: string | undefined, fallback: string, id: string) => `    end ${sysmlName(name ?? fallback)} : ${nameIn(tree, owner, id)};`
-    return [`allocation def ${sysmlName(line.label ?? 'Allocation')} {`, end(sysml.sourceEnd, 'source', line.from), end(sysml.targetEnd, 'target', line.to), '}'].join('\n')
+    // An end of no name, as SysML writes one (`end : Wheel[1];`): it redefines Allocations::Allocation's `source` or `target` by its place.
+    const end = (name: string | undefined, id: string) => `    end ${name === undefined ? '' : `${sysmlName(name)} `}: ${nameIn(tree, owner, id)};`
+    return [`allocation def ${sysmlName(line.label ?? 'Allocation')} {`, end(sysml.sourceEnd, line.from), end(sysml.targetEnd, line.to), '}'].join('\n')
   }
   const source = sysml.sourceChain ?? featureIn(tree, owner, line.from)
   const target = sysml.targetChain ?? featureIn(tree, owner, line.to)

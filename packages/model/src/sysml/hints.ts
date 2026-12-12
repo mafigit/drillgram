@@ -8,6 +8,7 @@ import { connectionChain, connectionEnd } from './interconnectionHints'
 import { REQUIREMENT_RULES } from './requirementHints'
 import { CASE_RULES } from './caseHints'
 import { BEHAVIOUR_RULES } from './behaviourHints'
+import { VIEW_RULES } from './viewHints'
 
 // SysML v2's rules as hints (SysML 9/10, on the engine of #24): what a model breaks, said and never
 // refused (docs/agents/sysml.md: "Nothing is refused for SysML's rules"). They look at the boxes
@@ -254,5 +255,5 @@ export const SYSML_RULES: RuleSet = {
   id: 'sysml',
   name: 'SysML',
   owns: (object) => object.sysml !== undefined,
-  rules: [unresolvedName, typingKind, multiplicity, redefinition, specializationCycle, connectionEnd, connectionChain, ...REQUIREMENT_RULES, ...CASE_RULES, ...BEHAVIOUR_RULES],
+  rules: [unresolvedName, typingKind, multiplicity, redefinition, specializationCycle, connectionEnd, connectionChain, ...REQUIREMENT_RULES, ...CASE_RULES, ...BEHAVIOUR_RULES, ...VIEW_RULES],
 }

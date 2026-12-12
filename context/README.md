@@ -1168,7 +1168,10 @@ Project started 2026-11-03.
   there. The steps, what each points at (CSS selectors, mostly a button's `aria-label`) and how it
   knows that it was answered are `src/tour/steps.ts`; `useSpotlight`
   (`composables/useSpotlight.ts`, `spotlight/place.ts`), which a lesson's "Show me" shares, draws
-  the light and puts the card beside its target. That the tour was begun or skipped is kept in the
+  the light and puts the card beside its target. A part of the target laid out but hidden is on its
+  way to its place (the bar over the selected card, its first frames): the light leaves it out and
+  the card waits for it, so the card never moves once it shows (`onItsWay`, #92; a quick "Next"
+  landed in the card's text as it moved). That the tour was begun or skipped is kept in the
   browser (`drillgram.tour`, `tour/seen.ts`). A guest in somebody else's workspace and the viewer
   are offered no tour: it needs a workspace of one's own. What the tour had before (views, flows,
   the history, Arrange, the File menu, themes, working together, agents) is left to where it is

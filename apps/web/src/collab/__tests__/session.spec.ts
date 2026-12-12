@@ -160,6 +160,15 @@ describe('a shared session', () => {
     expect(log.entries.map((kept) => kept.entry)).toEqual([comment])
   })
 
+  it('lets a guest restore a version (J149): the changes after it go for everybody', async () => {
+    const { log, join } = hosting()
+    await log.append(0, [change('a', 'Shop'), change('b', 'Bank')])
+    const ben = await join('Ben')
+    const restored: LogEntry = { id: 'r', type: 'restored', position: 1 }
+    expect(await ben.guest.server.append(2, [restored])).toEqual({ ok: true, head: 3 })
+    expect(log.entries.map((kept) => kept.entry)).toEqual([change('a', 'Shop'), change('b', 'Bank'), restored])
+  })
+
   it('says the host\'s refusal with its status', async () => {
     const { log, join } = hosting()
     log.read = () => Promise.reject(Object.assign(new Error('gone'), { status: 404 }))

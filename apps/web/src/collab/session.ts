@@ -82,10 +82,10 @@ export function pointerOf(said: unknown): Pointer | undefined {
     : undefined
 }
 
-/** What a guest may write, and another browser say it wrote: changes, comments and steps along the timeline. Clearing is the host's. */
+/** What a guest may write, and another browser say it wrote: changes, comments, steps along the timeline and a version restored (J149). Clearing is the host's. */
 export function entriesOf(said: unknown): LogEntry[] | undefined {
   if (!Array.isArray(said) || said.length === 0 || said.length > MAX_BATCH) return undefined
-  const fine = said.every((entry) => isObject(entry) && typeof entry.id === 'string' && entry.id.length <= 100 && (entry.type === 'change' || entry.type === 'comment' || entry.type === 'wentTo'))
+  const fine = said.every((entry) => isObject(entry) && typeof entry.id === 'string' && entry.id.length <= 100 && (entry.type === 'change' || entry.type === 'comment' || entry.type === 'wentTo' || entry.type === 'restored'))
   return fine ? (said as LogEntry[]) : undefined
 }
 

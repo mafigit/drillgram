@@ -31,6 +31,8 @@ export interface WorkspaceStore {
   /** Go to the workspace as it was after this many changes. */
   goTo: (position: number) => void
   goToSaved: (position: number) => Promise<boolean>
+  /** Restore the workspace as it is at the cursor (J149): the changes after it are dropped from the log for good. */
+  restore: () => void
   canUndo: ComputedRef<boolean>
   canRedo: ComputedRef<boolean>
   /**
@@ -211,6 +213,7 @@ function storeOf({ log, history: now }: Opened, sharing?: Sharing): WorkspaceSto
     redo: () => log.goTo(now.value.cursor + 1),
     goTo: (position) => log.goTo(position),
     goToSaved: (position) => log.goToSaved(position),
+    restore: () => log.restore(),
     canUndo: computed(() => now.value.cursor > 0),
     canRedo: computed(() => now.value.cursor < now.value.log.length),
     clear: () => log.clear(),

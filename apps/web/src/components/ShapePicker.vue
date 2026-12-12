@@ -23,6 +23,8 @@ const props = defineProps<{
   notation?: ViewNotation
   /** Asked to open from elsewhere (N or /, the empty workspace); `byKey`: from the keyboard. A new object each time. */
   ask?: { byKey: boolean }
+  /** Why it adds nothing now (J149, viewing the past): disabled, with this as its title. */
+  disabled?: string
 }>()
 const emit = defineEmits<{ pick: [kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string, uml?: UmlMetaclass, pseudostate?: PseudostateKind, sysml?: SysmlMetaclass, pin?: 'in' | 'out'] }>()
 
@@ -142,7 +144,7 @@ function pickFirst() {
     <PopoverTrigger as-child>
       <!-- Dragged onto the canvas instead, it puts a plain box where it is let go. On a phone its
            sign alone: the toolbar keeps room for a selection's buttons there too (#71). -->
-      <Button variant="ghost" size="lg" title="Add a shape, or drag a box where it goes" @pointerdown="(event: PointerEvent) => startToolDrag('box', event)">
+      <Button variant="ghost" size="lg" :disabled="disabled !== undefined" :title="disabled ?? 'Add a shape, or drag a box where it goes'" @pointerdown="(event: PointerEvent) => disabled === undefined && startToolDrag('box', event)">
         <ShapesIcon aria-hidden="true" />
         <span class="max-sm:sr-only">Add shape</span>
       </Button>

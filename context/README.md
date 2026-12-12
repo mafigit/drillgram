@@ -953,8 +953,13 @@ Project started 2026-11-03.
 - History (J4, J31): every change is an event in a change log, with its time. Undo and redo
   (buttons in the top bar, Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y; Cmd on a Mac) step through it. The
   History button opens the timeline and the log: drag the slider, turn the wheel over it or click
-  a change to see the diagram as it was; the diagram follows to where the change was made. A new
-  change after going back drops the undone ones. Log and position survive a reload and are the
+  a change to see the diagram as it was; the diagram follows to where the change was made. That
+  is viewing the past (J149, #88): a bar over the canvas says "Viewing change 2 of 4", with "Back
+  to now" and "Restore this version", and the canvas is read-only meanwhile, its edit controls
+  disabled with the reason; restoring asks first and drops the later changes from the log (a
+  `restored` entry). At the start of the history the canvas says so instead of offering a fresh
+  start. A new change after an undo drops the undone ones; an agent's changes are refused while the
+  person views the past, and its own `move_history` begins no viewing. Log and position survive a reload and are the
   same in every browser of the user: they are the workspace's log on the server (J60). The
   editor works on the last 1000 changes. With a server, each change names the account that made
   it, as the server has it (J139): an agent's change names the person whose tab it worked in.

@@ -1,4 +1,4 @@
-import { changeEntry, commentEntry, emptyWorkspace, moveEntry, replay, startHistory } from '@drillgram/model'
+import { changeEntry, commentEntry, emptyWorkspace, moveEntry, replay, restoreEntry, startHistory } from '@drillgram/model'
 import type { ChangeAuthor, CommentEvent, History, LogEntry, WorkspaceEvent } from '@drillgram/model'
 
 /** An entry as the server gives it back, with its number in the log. */
@@ -172,6 +172,11 @@ export class WorkspaceLog {
     const last = this.pending.at(-1)
     if (entry && last?.type === 'wentTo' && !this.confirmations.has(last.id)) this.pending.pop()
     this.took({ history, entry })
+  }
+
+  /** Restores the version the editor is at (J149): the changes after it are dropped, for good. */
+  restore(): void {
+    this.took(restoreEntry(this.history, this.deps.newId()))
   }
 
   goToSaved(position: number): Promise<boolean> {

@@ -88,6 +88,8 @@ export type ConnectionEdge = Edge<
 export interface CanvasActions {
   /** The workspace is looked at, not changed (J66): a card offers nothing that changes it. */
   locked: Readonly<Ref<boolean>>
+  /** Why it is locked, where a card shows its buttons disabled with this as their title (J149, viewing the past); none: they are gone. */
+  frozenWhy?: Readonly<Ref<string | undefined>>
   /** The view is drawn in a UML notation (J117): cards and lines offer UML's actions and fields; elsewhere only those that are UML. */
   umlView: Readonly<Ref<boolean>>
   /** The view is drawn in SysML's notation (J140): cards and lines offer SysML's fields; elsewhere only those that are SysML. */

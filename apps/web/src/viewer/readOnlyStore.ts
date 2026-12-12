@@ -17,6 +17,7 @@ export function readOnlyStore({ name, workspace }: DiagramFile): WorkspaceStore 
     redo: () => {},
     goTo: () => {},
     goToSaved: nothing,
+    restore: () => {},
     canUndo: computed(() => false),
     canRedo: computed(() => false),
     clear: async () => {},

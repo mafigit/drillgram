@@ -389,6 +389,15 @@ const readOnly = store.readOnly === true
 /** With a server, a member who may only look (J134): locked for good too, the rest of the editor as ever. */
 const viewer = store.role === 'viewer'
 const locked = readOnly || viewer ? ref(true) : useLock(workspaceKey)
+// Viewing the past (J149): the timeline of the history went back. The diagram is looked at, as
+// when locked, until "Back to now" or "Restore this version"; undo and redo step along the log as
+// ever, and so does an agent's own move_history, which enters no viewing. Reaching now ends it.
+const viewingPast = ref(false)
+watch(() => history.value.cursor >= history.value.log.length, (now) => now && (viewingPast.value = false), { flush: 'sync' })
+/** The editor changes nothing now: locked (J66), or viewing the past (J149). */
+const frozen = computed(() => locked.value || viewingPast.value)
+/** Why an edit control is disabled while viewing the past (J149). */
+const PAST = 'Viewing the past: Back to now or Restore this version'
 /** Arrange puts short lines first (J131): this browser's choice, in the menu "More". */
 const shortLines = useShortLines()
 /** Where a view of this workspace is, by the address of the one that is open. */
@@ -396,7 +405,7 @@ const viewPath = (viewId: string, rootViewId: string) => viewPathOf(route, viewI
 /** Tool calls of an agent at work through the editor (an import, "Arrange"): their changes are the agent's (J7). */
 let agentWork = 0
 const dispatch = (event: WorkspaceEvent) => {
-  if (!locked.value) store.dispatch(event, agentWork > 0 ? 'agent' : undefined)
+  if (!frozen.value) store.dispatch(event, agentWork > 0 ? 'agent' : undefined)
 }
 /** Working on this workspace with others; a guest is in somebody else's (collab/, J19). */
 const sharing = store.sharing
@@ -502,7 +511,7 @@ const views = computed(() => viewsOf(workspace.value, viewId.value).map((v) => (
  * fills itself with what the box and its parts are connected to.
  */
 function openContextView(objectId: string) {
-  if (!contextViewOf(workspace.value, objectId) && !locked.value) dispatch({ type: 'contextViewAdded', object: objectId })
+  if (!contextViewOf(workspace.value, objectId) && !frozen.value) dispatch({ type: 'contextViewAdded', object: objectId })
   const made = contextViewOf(workspace.value, objectId)
   if (made) router.push(viewPath(made.id, ROOT_VIEW_ID))
 }
@@ -617,7 +626,7 @@ function selectTimingItem(item: TimingItem | undefined) {
 }
 function removeTimingItem() {
   const item = timingSelected.value
-  if (!item || locked.value) return
+  if (!item || frozen.value) return
   timingSelected.value = undefined
   const on = viewId.value
   dispatch(
@@ -673,7 +682,7 @@ function selectInteractionItem(item: InteractionItem | undefined) {
 }
 function removeInteractionItem() {
   const item = interactionSelected.value
-  if (!item || locked.value) return
+  if (!item || frozen.value) return
   interactionSelected.value = undefined
   dispatch(item.type === 'message' ? { type: 'messageRemoved', view: viewId.value, message: item.id } : { type: 'fragmentRemoved', view: viewId.value, fragment: item.id })
 }
@@ -870,7 +879,7 @@ function open(objectId: string) {
   // A node of an interaction overview (J116) opens onto a sequence diagram of its interaction,
   // made the first time it is opened, as the view inside a box is.
   const object = workspace.value.model.objects.find((o) => o.id === objectId)
-  if (object && opensOntoInteraction(object.uml) && interactionViewOf(workspace.value, objectId) === undefined && !locked.value) {
+  if (object && opensOntoInteraction(object.uml) && interactionViewOf(workspace.value, objectId) === undefined && !frozen.value) {
     dispatch({ type: 'interactionOpened', view: viewId.value, object: objectId, name: object.name })
   }
   const opened = drillDown(workspace.value, viewId.value, objectId)
@@ -882,7 +891,7 @@ function open(objectId: string) {
 }
 /** A ref fragment's interaction (J116) opened, as a node of an interaction overview opens: its sequence diagram, made when there is none. */
 function openInteraction(interaction: string, name: string) {
-  if (viewOfInteraction(workspace.value, interaction, 'umlSequence') === undefined && !locked.value) dispatch({ type: 'interactionOpened', view: viewId.value, interaction, name })
+  if (viewOfInteraction(workspace.value, interaction, 'umlSequence') === undefined && !frozen.value) dispatch({ type: 'interactionOpened', view: viewId.value, interaction, name })
   const shown = viewOfInteraction(workspace.value, interaction, 'umlSequence')
   if (shown !== undefined) router.push(viewPath(shown, ROOT_VIEW_ID))
   else showError(`"${name}" has no sequence diagram yet: unlock the diagram to make one by opening it.`)
@@ -917,7 +926,7 @@ const addingPortOn = ref<string>()
 
 /** "Add port" on a card (J109): the form of a new port, which goes on that card's border. */
 function startAddingPort(objectId: string) {
-  if (locked.value) return
+  if (frozen.value) return
   startAdding('box', undefined, '', '', undefined, 'Port')
   addingPortOn.value = objectId
 }
@@ -930,7 +939,7 @@ const addingConstraintOn = ref<{ object: string } | { connection: string }>()
 
 /** "Add constraint" on a card (UML 10/15): the form of an OCL constraint, a note stuck on that card. */
 function startAddingConstraint(objectId: string) {
-  if (locked.value) return
+  if (frozen.value) return
   notesHidden.value = false
   startAdding('box', undefined, '', 'stickyNote', undefined, 'Constraint')
   addingConstraintOn.value = { object: objectId }
@@ -939,7 +948,7 @@ function startAddingConstraint(objectId: string) {
 /** "Add constraint" in the form of a line (#42): what was typed there is saved, then the form of a constraint on that line. */
 function constrainLabelled() {
   const connection = labelling.value
-  if (locked.value || connection === null) return
+  if (frozen.value || connection === null) return
   commitLabel()
   notesHidden.value = false
   startAdding('box', undefined, '', 'stickyNote', undefined, 'Constraint')
@@ -1054,15 +1063,38 @@ const AgentConnectionDialog = agentSharingAvailable && !readOnly && !viewer
   ? defineAsyncComponent(() => import('./AgentConnectionDialog.vue'))
   : undefined
 
+/**
+ * While the person views the past (J149) an agent changes nothing: it is told so, and how to bring
+ * the person back to now.
+ */
+function refuseWhileViewing() {
+  if (!viewingPast.value) return
+  const { cursor, log } = history.value
+  throw new Error(
+    `The person is viewing the past in the history (change ${cursor} of ${log.length}): Drillgram changes nothing until they press "Back to now" or "Restore this version". `
+      + `move_history with go_to ${log.length} goes back to now.`,
+  )
+}
 /** The agent's changes, logged as its own (J7). */
 const agentStore: WorkspaceStore = {
   ...store,
-  dispatch: (event) => store.dispatch(event, 'agent'),
-  dispatchSaved: (event) => store.dispatchSaved(event, 'agent'),
+  dispatch: (event) => {
+    refuseWhileViewing()
+    store.dispatch(event, 'agent')
+  },
+  dispatchSaved: (event) => {
+    refuseWhileViewing()
+    return store.dispatchSaved(event, 'agent')
+  },
+  restore: () => {
+    refuseWhileViewing()
+    store.restore()
+  },
 }
 /** Work of the editor done for an agent: what it dispatches meanwhile is the agent's. */
 function asAgent<F extends (...args: never[]) => unknown>(work: F): F {
   return ((...args: Parameters<F>) => {
+    refuseWhileViewing()
     agentWork++
     const done = () => agentWork--
     try {
@@ -1254,7 +1286,7 @@ function goToDrift(objectId: string) {
 }
 function addFromCompose(entry: DriftEntry & { kind: 'missing' }) {
   const box = driftOf.value?.box
-  if (box === undefined || locked.value) return
+  if (box === undefined || frozen.value) return
   dispatch({
     type: 'objectAdded',
     view: driftView(workspace.value, box),
@@ -1264,7 +1296,7 @@ function addFromCompose(entry: DriftEntry & { kind: 'missing' }) {
   })
 }
 function updateFromCompose(entry: DriftEntry & { kind: 'differing' }) {
-  if (locked.value) return
+  if (frozen.value) return
   dispatch({ type: 'objectEdited', object: entry.box, name: entry.name, details: { technology: entry.file ?? '' } })
 }
 
@@ -1416,7 +1448,7 @@ const cardMenuItems = computed<QuickMenuItem[]>(() => {
   const data = card.data as { opens?: boolean; shape?: BoxShape }
   return [
     ...(data.opens ? [{ key: 'open', label: 'Open', icon: ZoomInIcon }] : []),
-    ...(locked.value
+    ...(frozen.value
       ? []
       : [
           { key: 'edit', label: 'Edit', icon: PencilIcon },
@@ -1519,7 +1551,7 @@ const addingExample = ref<string>()
 const catalogueHere = computed(() => workspace.value.model.objects.length === 0)
 async function addExample(id: string) {
   const example = exampleNamed(id)
-  if (!example || addingExample.value !== undefined || locked.value) return
+  if (!example || addingExample.value !== undefined || frozen.value) return
   if (catalogueHere.value) {
     showCatalogue.value = false
     // The Overview's first view, where the example shows all of itself.
@@ -1583,7 +1615,7 @@ function droppedPlace(middle: Point, size: Size, note: boolean): Point {
 
 /** A button of the toolbar let go on the canvas: its form floats there, and the card lands there. */
 function onToolDropped(tool: DragTool, screen: Point, at: Point) {
-  if (locked.value) return
+  if (frozen.value) return
   if (tool === 'note') notesHidden.value = false
   floatAt.value = screen
   startAdding('box', { x: at.x - CARD.width / 2, y: at.y - CARD.height / 2 }, '', tool === 'note' ? 'stickyNote' : '')
@@ -1926,7 +1958,7 @@ function onCanvasClick(event: MouseEvent) {
 function onCanvasDoubleClick(event: MouseEvent) {
   const first = clickedEdge
   clickedEdge = undefined
-  if (locked.value) return
+  if (frozen.value) return
   if (!first || event.timeStamp - first.at > 600) return
   if (Math.hypot(event.clientX - first.x, event.clientY - first.y) > 8) return
   const connection = workspace.value.model.connections.find((c) => c.id === first.id)
@@ -1963,7 +1995,7 @@ watch(labelling, (now) => {
 /** Enter on the line with the focus opens its form, Delete deletes it: as the double-click and "Delete relationship" do. */
 function lineKey(id: string, key: 'enter' | 'delete') {
   const connection = workspace.value.model.connections.find((c) => c.id === id)
-  if (!connection || locked.value) return
+  if (!connection || frozen.value) return
   if (key === 'delete') {
     dispatch({ type: 'connectionsRemoved', connections: [id] })
     // The keyboard goes on from the card the line came from.
@@ -1981,7 +2013,7 @@ const editName = ref('')
 const editDetails = ref<{ description: string; technology: string; instances: string; external: boolean; shape: BoxShape | ''; columns: ColumnRow[]; uml: UmlForm; sysml: SysmlForm }>({ description: '', technology: '', instances: '', external: false, shape: '', columns: [], uml: emptyUmlForm(), sysml: emptySysmlForm() })
 
 function startEditing(objectId: string, at: Point) {
-  if (locked.value) return
+  if (frozen.value) return
   const object = workspace.value.model.objects.find((o) => o.id === objectId)
   if (!object) return
   editName.value = object.name
@@ -2248,27 +2280,28 @@ function leavingWith(objectId: string): string[] {
 }
 
 const canvasActions: CanvasActions = {
-  locked,
+  locked: frozen,
+  frozenWhy: computed(() => (viewingPast.value && !locked.value ? PAST : undefined)),
   umlView,
   sysmlView,
   open,
   rename: (objectId, name) => dispatch({ type: 'objectRenamed', object: objectId, name }),
-  pickIcons: (objectId, at) => locked.value || (iconsOf.value = { id: objectId, at }),
+  pickIcons: (objectId, at) => frozen.value || (iconsOf.value = { id: objectId, at }),
   edit: startEditing,
   copy: (objectId) => copyCards([objectId]),
   whereUsed: showUsages,
   connectFrom: (id: string) => (connectingFrom.value = id),
-  moveInto: (id: string) => locked.value || (movingBox.value = id),
-  changeKind: (id: string) => locked.value || (kindOfBox.value = id),
-  tags: (objectId, at) => locked.value || (tagsOfBox.value = { id: objectId, at }),
-  leaveOff: (objectId) => locked.value || dispatch({ type: 'cardsLeftOff', view: viewId.value, objects: leavingWith(objectId) }),
+  moveInto: (id: string) => frozen.value || (movingBox.value = id),
+  changeKind: (id: string) => frozen.value || (kindOfBox.value = id),
+  tags: (objectId, at) => frozen.value || (tagsOfBox.value = { id: objectId, at }),
+  leaveOff: (objectId) => frozen.value || dispatch({ type: 'cardsLeftOff', view: viewId.value, objects: leavingWith(objectId) }),
   leaveCount: (objectId) => leavingWith(objectId).length,
   contextView: openContextView,
   compareCompose: showDrift,
-  detach: (noteId) => locked.value || dispatch({ type: 'noteDetached', view: viewId.value, note: noteId }),
+  detach: (noteId) => frozen.value || dispatch({ type: 'noteDetached', view: viewId.value, note: noteId }),
   addPort: startAddingPort,
   addConstraint: startAddingConstraint,
-  fillObject: (objectId, colour) => locked.value || dispatch({ type: 'objectFilled', object: objectId, ...(colour && { colour }) }),
+  fillObject: (objectId, colour) => frozen.value || dispatch({ type: 'objectFilled', object: objectId, ...(colour && { colour }) }),
   resize: (objectId, box) => resizeCardTo(objectId, box),
   resizing: resizingCard,
   describe: (objectId, text) => {
@@ -2411,7 +2444,7 @@ function rebuildNodes() {
         // parts already, from before, still opens to them.
         opens: !isStickyNote(object) && !isControlNode(object.uml?.metaclass) && !(object.uml === undefined && sysmlSign(object.sysml?.metaclass) !== undefined) && !isPort(object) && (object.kind !== 'person' || parts.has(object.id)),
         // A box on the Overview has a System Context view (J95); locked, only one there is opens.
-        context: contextable(object) && (!locked.value || contextViewOf(workspace.value, object.id) !== undefined),
+        context: contextable(object) && (!frozen.value || contextViewOf(workspace.value, object.id) !== undefined),
         parts: parts.get(object.id) ?? 0,
         // A code element without an icon of its own shows its language's.
         icons: object.icons ?? (object.kind === 'code' ? [languageIcon(object.technology)].filter((icon) => icon !== undefined) : []),
@@ -2431,7 +2464,7 @@ function rebuildNodes() {
     // The containers first, so the picture draws what is in them over them.
     .sort((a, b) => (nesting.size === 0 ? 0 : depthOf(a.id) - depthOf(b.id)))
 }
-watch([workspace, viewId, notesHidden, hiddenByTags, perspectiveGroup, locked, sequence, interactionLaid, timingLaid], rebuildNodes, { immediate: true })
+watch([workspace, viewId, notesHidden, hiddenByTags, perspectiveGroup, frozen, sequence, interactionLaid, timingLaid], rebuildNodes, { immediate: true })
 
 // The boundary: inside an object (a system's Container diagram, a container's Component diagram)
 // the object itself is not a card but a frame around its parts, with its name on it, as C4 draws
@@ -2509,7 +2542,7 @@ const boundary = computed(() => {
 const frameActions = computed(() => {
   const about = framed.value?.about
   // A port is UML's (J117): where UML is in use, on the view or on the box.
-  if (!about || locked.value || isPort(about) || isStickyNote(about) || !(umlView.value || about.uml)) return []
+  if (!about || frozen.value || isPort(about) || isStickyNote(about) || !(umlView.value || about.uml)) return []
   if (sequence.value || interactionView.value || communicationView.value || timingView.value) return []
   return [{ id: 'port', label: 'Add port', icon: SquarePlusIcon, run: () => startAddingPort(about.id) }]
 })
@@ -3238,7 +3271,7 @@ function resizeCardTo(objectId: string, box: Point & Size) {
       dispatch({ type: 'cardResized', view: viewId.value, object: objectId, size, ...((to.x !== was.x || to.y !== was.y) && { to }) })
     }
     const now = { ...view.value.positions[objectId]!, ...cardSize(view.value, objectId) }
-    if (!locked.value && (now.width !== size.width || now.height !== size.height)) {
+    if (!frozen.value && (now.width !== size.width || now.height !== size.height)) {
       const name = workspace.value.model.objects.find((o) => o.id === objectId)?.name ?? objectId
       showError(`"${name}" would reach into another card at that size, so it keeps its size.`)
     }
@@ -3512,7 +3545,7 @@ function reachOfPorts(id: string): Reach {
 }
 
 async function arrange(signal?: AbortSignal, boxIds?: string[], shortPaths = shortLines.value) {
-  if (locked.value && !signal) return
+  if (frozen.value && !signal) return
   if (boxIds && boxIds.length < 2) throw new Error('Choose at least two boxes to arrange a selection.')
   if (!canArrange.value || arranging.value) {
     if (signal && sequenceStyle.value) throw new Error('A flow drawn as a sequence lays itself out: set_flow_style collaboration to arrange its cards.')
@@ -3923,7 +3956,7 @@ async function showHint(hint: Hint) {
   const on = hint.view ?? (view.value.connections.includes(id) ? viewId.value : workspace.value.views.find((v) => v.connections.includes(id))?.id)
   if (!connection || on === undefined) return
   if (on !== viewId.value) await router.push(viewPath(on, ROOT_VIEW_ID))
-  if (locked.value) return
+  if (frozen.value) return
   newLabel.value = connection.label ?? ''
   newTechnology.value = connection.technology ?? ''
   labelling.value = id
@@ -3931,7 +3964,7 @@ async function showHint(hint: Hint) {
 
 /** "Open its form" on a hint: its view opens with the card and the card's form beside it, or with the line's form. */
 async function editHint(hint: Hint) {
-  if (locked.value) return
+  if (frozen.value) return
   await showHint(hint)
   // A line's form is what pressing its hint opens.
   if (hint.element.kind !== 'object') return
@@ -4554,7 +4587,7 @@ const selectedGrouped = computed(() => selected.value.some((id) => view.value.gr
 // diagram is (its buttons on the card shrink with the zoom; WCAG 2.5.8), a finger's (40 px) where
 // the pointer is one. While a line's form is open the bar waits: it lay over the form (#57).
 const soleCard = computed(() => {
-  if (locked.value || selected.value.length !== 1) return undefined
+  if (frozen.value || selected.value.length !== 1) return undefined
   const node = nodes.value.find((n) => n.id === selected.value[0])
   if (!node || node.type !== 'object' || isStickyNote(node.data)) return undefined
   const data = node.data as { opens?: boolean; kind: ElementKind; external?: boolean; technology?: string; description?: string; inside?: string[] }
@@ -4856,7 +4889,7 @@ const leaving = ref<{ cards: string[]; rest: string[]; title: string }>()
 
 function removeSelected(given?: string[] | Event) {
   const cards = Array.isArray(given) ? given : selected.value
-  if (cards.length === 0 || locked.value) return
+  if (cards.length === 0 || frozen.value) return
   const off = view.value.scope === undefined && view.value.context === undefined ? [] : cards.filter((id) => canLeaveOff(workspace.value, viewId.value, id) && !holdsCard(workspace.value, viewId.value, id))
   if (off.length > 0) {
     const title = off.length === 1 ? `Leave "${objectName(off[0]!)}" off this view?` : `Leave ${off.length} cards off this view?`
@@ -4891,7 +4924,7 @@ function confirmDelete() {
 }
 
 async function removeCardsNow(cards: string[]) {
-  if (locked.value) return
+  if (frozen.value) return
   dispatch({ type: 'cardsRemoved', view: viewId.value, objects: cards })
   // Inside a box a card from outside its frame stays. Said after the change has closed the cards before it.
   await nextTick()
@@ -5026,7 +5059,7 @@ const canClear = computed(
 )
 
 async function clearWorkspace() {
-  if (locked.value) return
+  if (frozen.value) return
   labelling.value = null
   stopAdding()
   editing.value = undefined
@@ -5066,6 +5099,30 @@ function travel(to: number, confirm = false) {
   }
   return saved
 }
+/** The timeline of the history, or a change picked in its list (J149): going back there is viewing the past. */
+function lookBack(position: number) {
+  const done = travel(position)
+  if (history.value.cursor < history.value.log.length) viewingPast.value = true
+  return done
+}
+/** "Back to now" (J149): the last change, and the editor edits again. */
+function backToNow() {
+  travel(history.value.log.length)
+}
+/** "Restore this version" (J149): asks first, with how many later changes go. */
+const restoring = ref(false)
+const laterChanges = computed(() => history.value.log.length - history.value.cursor)
+function restoreVersion() {
+  restoring.value = false
+  if (locked.value || !viewingPast.value) return
+  store.restore()
+  viewingPast.value = false
+}
+/** The change the past shows, for the bar over the canvas (J149): its time, none at the start. */
+const pastAt = computed(() => {
+  const entry = history.value.log[history.value.cursor - 1]
+  return entry && new Date(entry.at).toLocaleTimeString()
+})
 /** A step back or on along the history, said in words (J125). */
 function step(by: -1 | 1) {
   const from = history.value.cursor
@@ -5117,6 +5174,19 @@ watch(locked, (now) => {
   labelling.value = null
   closeQuickMenu()
   showHistory.value = false
+})
+
+// Viewing the past (J149) leaves what was open to change something; the history stays open.
+watch(viewingPast, (now) => {
+  if (!now) return
+  stopAdding()
+  editing.value = undefined
+  iconsOf.value = undefined
+  groupEditing.value = undefined
+  grouping.value = false
+  labelling.value = null
+  connectingFrom.value = undefined
+  closeQuickMenu()
 })
 
 // The tour (J63, TourGuide.vue): it is told on the example, which it loads into an empty
@@ -5329,6 +5399,8 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
   // The other keys change the workspace.
   if (locked.value) return
   const key = event.key.toLowerCase()
+  // Viewing the past (J149): undo and redo step along the log as ever; nothing else changes it.
+  if (viewingPast.value && !((event.ctrlKey || event.metaKey) && (key === 'z' || key === 'y'))) return
   if (event.ctrlKey || event.metaKey) {
     // Copy the selection: before the browser takes the key for a bookmark.
     const copy = key === 'd' && selected.value.length > 0 ? () => copyCards(selected.value) : undefined
@@ -5637,7 +5709,7 @@ const keyMeanings = computed(() => workspace.value.key?.meanings ?? {})
 
 /** Say what an entry of the key means, for the whole workspace (J92); empty words take it off. */
 function mean(entry: KeyEntry, meaning: string) {
-  if (locked.value) return
+  if (frozen.value) return
   dispatch({ type: 'keyMeaningSet', entry: entry.id, label: entry.words, ...(meaning && { meaning }) })
 }
 
@@ -5882,7 +5954,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           class="xl:w-auto xl:px-2.5"
           aria-label="Arrange"
           :title="sequenceStyle ? 'A sequence lays itself out' : arrangeSome ? `Arrange the ${selected.length} selected cards (Shift+A)` : 'Arrange the diagram (Shift+A)'"
-          :disabled="locked || !canArrange || arranging !== undefined"
+          :disabled="frozen || !canArrange || arranging !== undefined"
           :class="{ 'disabled:opacity-100': arranging }"
           :aria-busy="arranging !== undefined"
           @click="arrange()"
@@ -5985,12 +6057,12 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         <!-- To empty a shared workspace is for the one who shares it. -->
         <FileMenu
           :imports="readOnly ? undefined : (importMenu?.entries ?? [])"
-          :import-disabled="locked"
+          :import-disabled="frozen"
           :exports="exportMenu?.entries ?? []"
           :export-disabled="nodes.length === 0"
           :exporting="exportMenu?.working"
           :share="sharing && shareMenu ? { on: sharing.state.value === 'on', open: shareMenu.open, members: sharing.role === 'member' } : undefined"
-          :clear="readOnly ? undefined : { disabled: locked || !canClear || guest || (store.role !== undefined && store.role !== 'owner'), ask: () => clearMenu?.ask() }"
+          :clear="readOnly ? undefined : { disabled: frozen || !canClear || guest || (store.role !== undefined && store.role !== 'owner'), ask: () => clearMenu?.ask() }"
         />
         <ShareMenu v-if="sharing" ref="shareMenu" :sharing="sharing" :workspace="workspaceKey" :role="store.role" />
       </template>
@@ -6032,13 +6104,13 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           :edges-focusable="false"
           snap-to-grid
           :snap-grid="[SNAP_GRID, SNAP_GRID]"
-          :nodes-draggable="!locked && !comments.placing.value"
-          :nodes-connectable="!locked"
+          :nodes-draggable="!frozen && !comments.placing.value"
+          :nodes-connectable="!frozen"
           :pro-options="{ hideAttribution: true }"
           @connect="onConnect"
           @edges-change="onEdgesChange"
           @pane-click="chosenLine = undefined"
-          @pane-context-menu="(event: MouseEvent) => (event.preventDefault(), quickMenuCard = undefined, locked || (quickMenuAt = { x: event.clientX, y: event.clientY }))"
+          @pane-context-menu="(event: MouseEvent) => (event.preventDefault(), quickMenuCard = undefined, frozen || (quickMenuAt = { x: event.clientX, y: event.clientY }))"
           @node-context-menu="onNodeContextMenu"
           @node-drag="onNodeDrag"
           @node-drag-stop="onNodeDragStop"
@@ -6106,7 +6178,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
               >{{ heading.type }}<span class="sr-only">: </span></span>
               <span data-testid="view-scope">{{ heading.box }}<span v-if="heading.view" class="sr-only">{{ heading.view }}</span></span>
             </h2>
-            <ViewTabs :views="views" :current="viewId" :locked="locked" @add="addView" @add-flow="addFlow" @rename="renameView" @remove="removeView" />
+            <ViewTabs :views="views" :current="viewId" :locked="frozen" @add="addView" @add-flow="addFlow" @rename="renameView" @remove="removeView" />
             <!-- A flow tells steps, in no notation of its own. A button no wider than its icon
                  until a notation is picked: the row stays short and covers no more of the canvas. -->
             <Popover v-if="!flowView && !interactionView && !communicationView" v-model:open="notationOpen">
@@ -6124,7 +6196,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                         ? `Drawn as a ${NOTATION_LABEL[drawnIn]}, as the view around it`
                         : 'Notation: C4, UML or any shapes'
                   "
-                  :disabled="locked"
+                  :disabled="frozen"
                 >
                   <PencilRulerIcon aria-hidden="true" />
                   <!-- Taken on from around it (J93): said too, muted as no choice of this view's own; its own in ink. -->
@@ -6198,7 +6270,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                 </div>
                 <p class="text-muted-foreground text-xs">Picks the shapes offered first and how exports write the view.</p>
                 <!-- A SysML view's own filters and viewpoints (SysML 8/10, J147). -->
-                <SysmlViewForm v-if="view.sysml" :sysml="view.sysml" :busy="sysmlViewBusy" :problem="sysmlViewProblem" :locked="locked" :scope="view.scope" :boxes="sysmlViewHomes" :def-problem="sysmlViewMetaclassProblem(view, 'ViewDefinition')" @save="saveSysmlView" />
+                <SysmlViewForm v-if="view.sysml" :sysml="view.sysml" :busy="sysmlViewBusy" :problem="sysmlViewProblem" :locked="frozen" :scope="view.scope" :boxes="sysmlViewHomes" :def-problem="sysmlViewMetaclassProblem(view, 'ViewDefinition')" @save="saveSysmlView" />
                 <!-- Inside a box that stands in another (J96): that box as a boundary around this one. -->
                 <label v-if="enclosingShown" class="flex items-center gap-2 border-t pt-2 text-xs">
                   <input
@@ -6225,7 +6297,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                 type="button"
                 role="radio"
                 :aria-checked="(sequenceStyle ? 'sequence' : 'collaboration') === style"
-                :disabled="locked"
+                :disabled="frozen"
                 :aria-label="style === 'sequence' ? 'Sequence' : 'Collaboration'"
                 :title="style === 'sequence' ? 'Sequence: the cards side by side, the steps top to bottom' : 'Collaboration: numbered lines between the cards'"
                 class="text-muted-foreground aria-checked:bg-background aria-checked:text-foreground flex items-center gap-1 rounded px-1.5 py-0.5 font-medium capitalize aria-checked:shadow-sm disabled:opacity-60"
@@ -6241,13 +6313,13 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           <CanvasKey
             :entries="keyEntries"
             :meanings="keyMeanings"
-            :editable="!locked"
+            :editable="!frozen"
             :hints="hintsHere.cards.size > 0 || hintsHere.lines.size > 0"
             :parts="nodes.some((node) => node.type === 'object' && (node.data as { opens?: boolean; parts?: number }).opens && ((node.data as { parts?: number }).parts ?? 0) > 0)"
             @mean="mean"
             @resize="keyResized = {}"
             :left-off="leftOff"
-            :locked="locked"
+            :locked="frozen"
             @show-again="(id: string) => dispatch({ type: 'cardShownAgain', view: viewId, object: id })"
           />
           <CanvasControls ref="controls" :reveal="added" :centre="found" :key-resized="keyResized" :diagram="cameraView" :corner="minimapKept && !narrow ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :minimap="minimapRoom && !minimapKept && !narrow ? MINIMAP_ROOM : undefined" @fits="(all: boolean) => (diagramFits = all)" @label-font="(font: number) => (labelFont = font)" @name-font="(font: number) => (nameFont = font)" @group-font="(font: number) => (groupFont = font)" @lit-font="(font: number) => (litFont = font)" @part="(part?: Box) => (fitPart = part)" @panels="(boxes: Box[]) => (canvasPanels = boxes)" :framed="boundary !== undefined" :boundary="boundary" :labels-drawn-at="labelsDrawnAt" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView" :people="peopleShown" :cover="formCover">
@@ -6259,7 +6331,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                  over the labels of connectors near the top of the canvas (J37, J85); the header
                  has no room left on a tablet. -->
             <ModelViewsMenu
-              :sequence="!locked && !readOnly && umlUsed"
+              :sequence="!frozen && !readOnly && umlUsed"
               :tags="showTags"
               :tagged="tagLens.focus.length > 0 || tagLens.hidden.length > 0 || perspectiveGroup !== undefined"
               :decisions="showDecisions"
@@ -6373,14 +6445,14 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                   :class="[frame.style?.icon ? 'left-8 max-w-[calc(100%-62px)]' : 'left-1.5 max-w-[calc(100%-36px)]', (frame.opacity ?? 0) >= 50 && 'card-group-label-on-fill', (grownGroupNames.get(frame.id)?.top ?? 0) < 0 && 'card-group-out']"
                   :style="grownLook(frame.id, 'name', frame.style?.icon !== undefined)"
                   @click.stop="(event: MouseEvent) => selectGroup(frame.id, event.shiftKey || event.ctrlKey || event.metaKey)"
-                  @dblclick.stop="(event: MouseEvent) => locked || (groupEditing = { id: frame.id, at: { x: event.clientX, y: event.clientY } })"
+                  @dblclick.stop="(event: MouseEvent) => frozen || (groupEditing = { id: frame.id, at: { x: event.clientX, y: event.clientY } })"
                 >
                   <strong class="card-group-name max-w-full truncate text-xs leading-tight font-semibold">{{ frame.name }}</strong>
                   <span v-if="frame.type" class="text-muted-foreground max-w-full truncate text-[10px] leading-tight">[{{ frame.type }}]</span>
                 </button>
                 <!-- In sight on the frame itself: the cards stay, one undo brings the frame back. -->
                 <button
-                  v-if="!locked"
+                  v-if="!frozen"
                   type="button"
                   :aria-label="`Delete the group ${frame.name}`"
                   title="Delete this frame: its cards stay"
@@ -6441,7 +6513,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                   </template>
                 </p>
                 <!-- Empty: where the first part will stand. -->
-                <p v-if="frameEmpty" class="text-muted-foreground absolute text-center text-sm" :style="{ top: `${BOUNDARY_ROOM.top}px`, left: `${BOUNDARY_ROOM.side}px`, right: `${BOUNDARY_ROOM.side}px` }">Nothing inside "{{ boundary.name }}" yet.{{ locked ? '' : ' "Add shape" below gives it parts.' }}</p>
+                <p v-if="frameEmpty" class="text-muted-foreground absolute text-center text-sm" :style="{ top: `${BOUNDARY_ROOM.top}px`, left: `${BOUNDARY_ROOM.side}px`, right: `${BOUNDARY_ROOM.side}px` }">Nothing inside "{{ boundary.name }}" yet.{{ frozen ? '' : ' "Add shape" below gives it parts.' }}</p>
                 <!-- What the box's card offers on its frame (J109: "Add port"), in a menu as on the card. -->
                 <DropdownMenuRoot v-if="frameActions.length > 0" :modal="false">
                   <DropdownMenuTrigger as-child>
@@ -6481,7 +6553,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                 :layout="interactionLaid"
                 :names="lifelineNames"
                 :selected="interactionSelected"
-                :locked="locked"
+                :locked="frozen"
                 :events="interactionEvents"
                 @select="selectInteractionItem"
                 @move-message="(message: string, position: number) => dispatch({ type: 'messageMoved', view: viewId, message, position })"
@@ -6492,7 +6564,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                 :layout="timingLaid"
                 :names="lifelineNames"
                 :selected="timingSelected"
-                :locked="locked"
+                :locked="frozen"
                 @select="selectTimingItem"
                 @move-state-change="(change: string, at: number) => dispatch({ type: 'stateChangeEdited', view: viewId, change, at })"
                 @move-message="(message: string, at: number) => dispatch({ type: 'messageEdited', view: viewId, message, at })"
@@ -6678,7 +6750,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         :name="objectName(driftOf.box)"
         :entries="drift.entries"
         :problem="drift.problem"
-        :locked="locked"
+        :locked="frozen"
         @compare="(text: string) => driftOf && (driftOf = { box: driftOf.box, text })"
         @select="goToDrift"
         @add="addFromCompose"
@@ -6728,7 +6800,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         :fragments="shownFragments"
         :operations="lifelineOperations"
         :drawing="drawing"
-        :locked="locked"
+        :locked="frozen"
         @draw-again="drawAgain"
         @add="(message) => dispatch({ type: 'messageAdded', view: viewId, ...message })"
         @edit="(message: string, changes) => dispatch({ type: 'messageEdited', view: viewId, message, ...changes })"
@@ -6745,7 +6817,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           :lifelines="shownTimelines"
           :state-changes="shownStateChanges"
           :constraints="shownConstraints"
-          :locked="locked"
+          :locked="frozen"
           @style="(lifeline, style) => dispatch({ type: 'timelineStyled', view: viewId, lifeline, style })"
           @add-state-change="(change) => dispatch({ type: 'stateChangeAdded', view: viewId, ...change })"
           @remove-state-change="(change: string) => dispatch({ type: 'stateChangeRemoved', view: viewId, change })"
@@ -6761,7 +6833,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         :steps="shownSteps"
         :along="stepAlong"
         :elsewhere="stepElsewhere"
-        :locked="locked"
+        :locked="frozen"
         :playing="playing"
         @add="addStep"
         @edit="(step: string, text: string, technology: string, reverse: boolean) => dispatch({ type: 'flowStepEdited', view: viewId, step, text, technology, reverse })"
@@ -6776,7 +6848,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         :focus="tagLens.focus"
         :hidden="tagLens.hidden"
         :perspective="perspectiveGroup?.id"
-        :locked="locked"
+        :locked="frozen"
         @focus="(tag: string) => toggleTag('focus', tag)"
         @hide="(tag: string) => toggleTag('hidden', tag)"
         @perspective="togglePerspective"
@@ -6792,7 +6864,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         class="side-panel absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
         :hints="hintsShown"
         :rule-sets="hintRuleSets"
-        :locked="locked"
+        :locked="frozen"
         @go="showHint"
         @edit="editHint"
         @ignore="(hint: Hint) => dispatch({ type: 'hintIgnored', hint: hintKey(hint) })"
@@ -6805,7 +6877,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         v-model:about="decisionsAboutBox"
         class="side-panel absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:max-h-[55vh] max-sm:w-[calc(100%-1.5rem)]"
         :workspace="workspace"
-        :locked="locked"
+        :locked="frozen"
         :selected="selected"
         :box-name="objectName"
         :connection-name="connectionSaid"
@@ -6820,8 +6892,42 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         class="side-panel absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] max-sm:max-h-[30vh]"
         :entries="changes"
         :cursor="history.cursor"
-        @go="travel"
+        :viewing="viewingPast"
+        @go="lookBack"
       />
+      <!-- Viewing the past (J149): over the canvas, with the history closed too, until now again.
+           Above the toolbar; on a phone one short row under the view's title, where the key and the
+           zoom buttons leave it room, and not while the history, which takes that place, is open. -->
+      <section
+        v-if="viewingPast"
+        aria-label="Viewing the past"
+        class="bg-popover/90 text-popover-foreground absolute bottom-20 left-1/2 z-[21] flex max-w-[calc(100%-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-1 rounded-2xl border py-1 pr-1 pl-3 text-sm shadow-lg backdrop-blur max-sm:top-16 max-sm:bottom-auto max-sm:flex-nowrap max-sm:pl-2"
+        :class="{ 'max-sm:hidden': showHistory }"
+      >
+        <HistoryIcon class="text-muted-foreground size-4 shrink-0 max-sm:hidden" aria-hidden="true" />
+        <span class="font-medium whitespace-nowrap"><span class="max-sm:sr-only">Viewing change </span>{{ history.cursor }} of {{ history.log.length }}</span>
+        <template v-if="pastAt">
+          <span class="text-muted-foreground max-sm:hidden" aria-hidden="true">·</span>
+          <span class="text-muted-foreground whitespace-nowrap max-sm:hidden">{{ pastAt }}</span>
+        </template>
+        <Button variant="ghost" size="sm" @click="backToNow">Back to now</Button>
+        <Button variant="ghost" size="sm" :disabled="locked" @click="restoring = true">Restore this version</Button>
+      </section>
+      <Dialog v-model:open="restoring">
+        <DialogContent class="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Restore this version?</DialogTitle>
+            <DialogDescription>
+              The diagram goes back to change {{ history.cursor }}, and the
+              {{ laterChanges === 1 ? 'later change goes' : `${laterChanges} later changes go` }} from the history for good.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" @click="restoring = false">Cancel</Button>
+            <Button variant="destructive" @click="restoreVersion">Restore</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <!-- What undo, redo or Arrange just changed (J125), below Undo and Redo: a live region that
            is always there, so that what comes into it is read out. -->
       <div role="status" class="pointer-events-none absolute top-3 right-3 z-30 flex max-w-[calc(100%-1.5rem)] justify-end">
@@ -6857,10 +6963,16 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         v-if="nodes.length === 0 && !frameEmpty"
         class="text-muted-foreground pointer-events-none absolute inset-0 grid place-content-center justify-items-center gap-3 text-sm"
       >
-        <p v-if="flowView">No steps yet. Add the first in the list of steps: its cards come with it.</p>
+        <!-- Scrubbed to the start of a history that has changes (J149): no fresh start offered, the way back. -->
+        <div v-if="viewingPast && history.cursor === 0" role="group" aria-label="Start of the history" class="flex flex-col items-center gap-2 *:pointer-events-auto">
+          <p>Start of the history</p>
+          <Button variant="outline" @click="backToNow">Back to now</Button>
+        </div>
+        <p v-else-if="flowView">No steps yet. Add the first in the list of steps: its cards come with it.</p>
+        <p v-else-if="viewingPast">Nothing here at this change.</p>
         <p v-else>Nothing here yet. Add something from the bar below.</p>
-        <!-- One main action, then the example, then the tour and the tutorials; the catalogue is in File, Import. -->
-        <div v-if="workspace.model.objects.length === 0 && !locked" role="group" aria-label="Start" class="flex flex-col items-center gap-2 *:pointer-events-auto">
+        <!-- One main action, then the example, then the tour and the tutorials; the catalogue is in File, Import. Not while viewing the past (J149): there it would drop every change. -->
+        <div v-if="workspace.model.objects.length === 0 && !frozen" role="group" aria-label="Start" class="flex flex-col items-center gap-2 *:pointer-events-auto">
           <Button @click="shapesAsked = { byKey: false }">
             <ShapesIcon aria-hidden="true" />
             Add your first box
@@ -7030,13 +7142,13 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         <Button v-if="soleCard.opens" variant="ghost" size="sm" :class="barButtonClass" aria-label="Open" title="Open it: the diagram inside (Enter)" @click="open(soleCard.id)">
           <ZoomInIcon aria-hidden="true" /><span data-bar-word :class="barWordClass">Open</span>
         </Button>
-        <Button variant="ghost" size="sm" :class="barButtonClass" aria-label="Edit" title="Edit its name, description and more" @click="editSoleCard">
+        <Button variant="ghost" size="sm" :class="barButtonClass" aria-label="Edit" :title="viewingPast ? PAST : 'Edit its name, description and more'" :disabled="viewingPast" @click="editSoleCard">
           <PencilIcon aria-hidden="true" /><span data-bar-word :class="barWordClass">Edit</span>
         </Button>
-        <Button v-if="!selectionBarInRow" variant="ghost" size="sm" :class="barButtonClass" aria-label="Icons" title="Give it icons" @click="iconsOfSoleCard">
+        <Button v-if="!selectionBarInRow" variant="ghost" size="sm" :class="barButtonClass" aria-label="Icons" :title="viewingPast ? PAST : 'Give it icons'" :disabled="viewingPast" @click="iconsOfSoleCard">
           <ImagePlusIcon aria-hidden="true" /><span data-bar-word :class="barWordClass">Icons</span>
         </Button>
-        <Button v-if="!selectionBarInRow" variant="ghost" size="sm" :class="barButtonClass" aria-label="Connect to…" title="Draw a line from it to another card, without a drag" @click="connectingFrom = soleCard.id">
+        <Button v-if="!selectionBarInRow" variant="ghost" size="sm" :class="barButtonClass" aria-label="Connect to…" :title="viewingPast ? PAST : 'Draw a line from it to another card, without a drag'" :disabled="viewingPast" @click="connectingFrom = soleCard.id">
           <SplineIcon aria-hidden="true" /><span data-bar-word :class="barWordClass">Connect to…</span>
         </Button>
         <CardMenu :items="soleCardMenu">
@@ -7054,7 +7166,8 @@ function onPickPress(event: PointerEvent | MouseEvent) {
             :class="barButtonClass"
             class="text-destructive hover:bg-destructive/10 hover:text-destructive"
             aria-label="Delete"
-            title="Delete it"
+            :title="viewingPast ? PAST : 'Delete it'"
+            :disabled="viewingPast"
             @click="removeSelected([soleCard.id])"
           >
             <Trash2Icon aria-hidden="true" />
@@ -7132,6 +7245,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
             :ask="shapesAsked"
             :kinds="kinds"
             :notation="drawnIn"
+            :disabled="viewingPast ? PAST : undefined"
             @pick="(kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string, uml?: UmlMetaclass, pseudostate?: PseudostateKind, sysml?: SysmlMetaclass, pin?: 'in' | 'out') => startAdding(kind, undefined, technology, shape, icon, uml, pseudostate, sysml, pin)"
           />
           <!-- Sticky notes (J69): a button of their own, and a way to hide them all. -->
@@ -7139,9 +7253,10 @@ function onPickPress(event: PointerEvent | MouseEvent) {
             variant="ghost"
             size="lg"
             aria-label="Add sticky note"
-            title="Add a sticky note, or drag it where it goes: let go on a shape, it sticks there"
+            :title="viewingPast ? PAST : 'Add a sticky note, or drag it where it goes: let go on a shape, it sticks there'"
+            :disabled="viewingPast"
             @click="startAddingNote"
-            @pointerdown="(event: PointerEvent) => startToolDrag('note', event)"
+            @pointerdown="(event: PointerEvent) => viewingPast || startToolDrag('note', event)"
           >
             <StickyNoteIcon aria-hidden="true" />
             <span class="max-lg:sr-only">Sticky note</span>
@@ -7178,7 +7293,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
             <PopoverTrigger as-child>
               <!-- On a phone the toolbar keeps to the screen: the buttons after "Add shape" show their signs only.
                    This one, the longest, already on a tablet: else the toolbar covers the zoom buttons. -->
-              <Button variant="ghost" size="lg" :disabled="existing.length === 0" aria-label="Add existing object" title="Add existing object">
+              <Button variant="ghost" size="lg" :disabled="viewingPast || existing.length === 0" aria-label="Add existing object" :title="viewingPast ? PAST : 'Add existing object'">
                 <CopyPlusIcon aria-hidden="true" />
                 <span class="max-lg:sr-only">Add existing object</span>
               </Button>
@@ -7207,7 +7322,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           <span class="bg-border mx-0.5 h-5 w-px" aria-hidden="true" />
           <Popover v-model:open="grouping">
             <PopoverTrigger as-child>
-              <Button variant="ghost" size="lg" :disabled="selectedGroupable.length === 0" :title="groupTitle">
+              <Button variant="ghost" size="lg" :disabled="viewingPast || selectedGroupable.length === 0" :title="viewingPast ? PAST : groupTitle">
                 <GroupIcon aria-hidden="true" />
                 <span class="max-lg:sr-only">Group</span>
               </Button>
@@ -7221,8 +7336,8 @@ function onPickPress(event: PointerEvent | MouseEvent) {
             size="lg"
             class="text-destructive hover:bg-destructive/10 hover:text-destructive"
             aria-label="Delete"
-            :title="selected.length > 0 ? 'Delete the selected cards' : 'Select the cards to delete first'"
-            :disabled="selected.length === 0"
+            :title="viewingPast ? PAST : selected.length > 0 ? 'Delete the selected cards' : 'Select the cards to delete first'"
+            :disabled="viewingPast || selected.length === 0"
             @click="removeSelected"
           >
             <Trash2Icon aria-hidden="true" />

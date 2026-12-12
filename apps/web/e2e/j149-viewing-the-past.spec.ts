@@ -31,12 +31,16 @@ test('J149 The past is read-only until "Restore this version"', async ({ page, e
   await expect(editor.element('Customer')).toHaveCount(0)
   await expect(editor.relationships).toHaveCount(0)
 
-  // A hand that moves a card while looking moves nothing, and the later changes stay.
-  const place = () => editor.element('Billing').boundingBox()
-  const before = await place()
+  // A hand that moves a card while looking moves nothing, and the later changes stay. A card that
+  // cannot be dragged moves the whole diagram: it stays where it was among the others.
+  const among = async () => {
+    const [a, b] = [(await editor.element('Billing').boundingBox())!, (await editor.element('Online Shop').boundingBox())!]
+    return { x: a.x - b.x, y: a.y - b.y }
+  }
+  const before = await among()
   await editor.move('Billing', { x: 48, y: 0 })
   await expect(editor.pastBar).toContainText('Viewing change 2 of 4')
-  expect(await place()).toEqual(before)
+  expect(await among()).toEqual(before)
   await expect(page.getByRole('button', { name: 'Redo', exact: true })).toBeEnabled()
 
   // Every edit control is there, disabled, and says why; the toolbar keeps its width.

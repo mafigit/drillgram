@@ -76,6 +76,7 @@ describe('a workspace as a file', () => {
     const entry = fc.oneof(
       fc.record({ id: fc.uuid(), type: fc.constant('change' as const), at: fc.constant(AT), event: fc.string().map((name) => add(name)) }),
       fc.record({ id: fc.uuid(), type: fc.constant('wentTo' as const), position: fc.nat(50) }),
+      fc.record({ id: fc.uuid(), type: fc.constant('restored' as const), position: fc.nat(50) }),
     )
     fc.assert(
       fc.property(fc.string(), fc.array(entry, { maxLength: 30 }), (name, entries) => {

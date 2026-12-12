@@ -1,7 +1,7 @@
 import { applyComment } from './comments'
 import type { CommentEvent } from './comments'
 import type { WorkspaceEvent } from './events'
-import { goTo, record, startHistory } from './history'
+import { goTo, record, restore, startHistory } from './history'
 import type { ChangeAuthor, History } from './history'
 import { emptyWorkspace } from './workspace'
 
@@ -23,6 +23,8 @@ export type LogEntry =
   | { id: string; type: 'comment'; at: string; event: CommentEvent }
   /** The editor went to the workspace as it was after `position` changes: undo, redo, the timeline. */
   | { id: string; type: 'wentTo'; position: number }
+  /** A version was restored (J149): the editor is after `position` changes, and the changes after it are dropped. */
+  | { id: string; type: 'restored'; position: number }
   /** Everything before was deleted: the workspace starts again, empty. Written by the server. */
   | { id?: string; type: 'cleared' }
 
@@ -48,6 +50,15 @@ export function moveEntry(history: History, position: number, id: string): { his
 }
 
 /**
+ * The history with the changes after the place it is at dropped (J149), and the entry that says
+ * so. No entry when nothing comes after.
+ */
+export function restoreEntry(history: History, id: string): { history: History; entry?: LogEntry } {
+  if (history.cursor === history.log.length) return { history }
+  return { history: restore(history, history.cursor), entry: { id, type: 'restored', position: history.cursor } }
+}
+
+/**
  * The history that entries add up to, from an empty workspace or from the history given. What
  * is no entry this version knows is passed over, and so is a change that cannot be applied: a
  * log that a later version wrote, or that holds one broken entry, still opens.
@@ -58,6 +69,7 @@ export function replay(entries: readonly unknown[], from: History = startHistory
     if (!isObject(entry)) continue
     if (entry.type === 'cleared') history = startHistory(emptyWorkspace())
     else if (entry.type === 'wentTo' && typeof entry.position === 'number') history = goTo(history, entry.position)
+    else if (entry.type === 'restored' && typeof entry.position === 'number') history = restore(history, entry.position)
     else if (entry.type === 'comment' && typeof entry.at === 'string' && isObject(entry.event)) {
       history = commentEntry(history, entry.event as CommentEvent, entry.at, '').history
     } else if (entry.type === 'change' && typeof entry.at === 'string' && isObject(entry.event) && typeof entry.event.type === 'string') {

@@ -165,6 +165,28 @@ describe('WorkspaceLog', () => {
     expect(server.entries).toHaveLength(3)
   })
 
+  it('restores a version (J149): the later changes go, in this browser and for the next one that reads the log', async () => {
+    const { log, server, names } = await open()
+    log.dispatch(add('Shop'), AT)
+    log.dispatch(add('Bank'), AT)
+    log.dispatch(add('Mail'), AT)
+    log.goTo(1)
+    log.restore()
+    expect(names()).toEqual(['Shop'])
+    expect(log.history.log).toHaveLength(1)
+    expect(log.history.cursor).toBe(1)
+    await log.settled()
+    expect(server.entries.at(-1)!.entry).toMatchObject({ type: 'restored', position: 1 })
+    // Nothing after now: nothing to restore, nothing written.
+    log.restore()
+    await log.settled()
+    expect(server.entries.at(-1)!.entry).toMatchObject({ type: 'restored', position: 1 })
+
+    const again = await open(server)
+    expect(again.log.history.log).toHaveLength(1)
+    expect(again.names()).toEqual(['Shop'])
+  })
+
   it('confirms a requested change only after its entry reaches storage', async () => {
     const { log, server, names } = await open()
     let release = () => {}

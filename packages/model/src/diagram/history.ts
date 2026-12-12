@@ -73,6 +73,16 @@ export function record(history: History, event: WorkspaceEvent, at: string, by?:
   return { base, log, cursor: log.length, states, comments: history.comments }
 }
 
+/**
+ * Restore the workspace as it was after `position` events (J149): the history goes there and the
+ * changes after it are dropped from the log for good. Nothing comes after the end: the history given.
+ */
+export function restore(history: History, position: number): History {
+  const cursor = Math.min(Math.max(Math.round(position), 0), history.log.length)
+  if (cursor === history.log.length) return cursor === history.cursor ? history : { ...history, cursor }
+  return { ...history, log: history.log.slice(0, cursor), states: history.states.slice(0, cursor + 1), cursor }
+}
+
 /** Show the workspace as it was after `position` events. The log stays: redo leads forward. */
 export function goTo(history: History, position: number): History {
   const cursor = Math.min(Math.max(Math.round(position), 0), history.log.length)

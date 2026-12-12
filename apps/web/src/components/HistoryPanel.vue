@@ -2,13 +2,16 @@
 import { computed, nextTick, ref, watch } from 'vue'
 
 // The change log as a timeline: drag the slider, turn the wheel over it or click a change to see
-// the diagram as it was then. Changes after that point stay in the log until a new change comes,
-// and the panel says so while there are any.
+// the diagram as it was then, viewed, not changed, until "Back to now" or "Restore this version"
+// (J149). After an undo the changes after that point stay in the log until a new change comes, and
+// the panel says so while there are any.
 const props = defineProps<{
   /** Every change, oldest first; `who`: with a server, the account that made it (#87). */
   entries: { text: string; at: string; who?: string }[]
   /** How many of them are applied. */
   cursor: number
+  /** Viewing the past (J149): a change now is no change; the bar over the canvas says what to do. */
+  viewing?: boolean
 }>()
 const emit = defineEmits<{ go: [position: number] }>()
 
@@ -63,7 +66,7 @@ watch(
       @input="emit('go', Number(($event.target as HTMLInputElement).value))"
       @wheel.prevent="onWheel"
     />
-    <p v-if="later > 0" role="status" class="text-xs">
+    <p v-if="later > 0 && !viewing" role="status" class="text-xs">
       A change now drops the {{ later === 1 ? 'later change' : `${later} later changes` }}.
     </p>
     <p v-if="entries.length === 0" class="text-muted-foreground">No changes yet.</p>

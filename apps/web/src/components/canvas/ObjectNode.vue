@@ -46,6 +46,8 @@ const props = defineProps<NodeProps<ObjectNode>>()
 
 const actions = inject(CANVAS_ACTIONS)
 const locked = computed(() => actions?.locked.value === true)
+/** Viewing the past (J149): the buttons that change the card stay, disabled, with this as their title. */
+const frozenWhy = computed(() => actions?.frozenWhy?.value)
 const faded = inject(CANVAS_FADED)
 /** An agent just changed it (J7). */
 const agentTouched = inject(CANVAS_AGENT_TOUCHED, undefined)
@@ -978,8 +980,8 @@ function commitText() {
     <!-- Shown with the card selected or under the pointer (main.css), on a chip of paper over the
          card's top edge (J123). Locked, only what reads. -->
     <div class="card-tools nodrag nopan bg-popover/90 absolute z-20 gap-0.5 rounded-lg border p-0.5 shadow-lg backdrop-blur" :class="{ 'is-below': toolsBelow }">
-      <template v-if="!locked">
-      <Button variant="ghost" size="icon-xs" class="text-muted-foreground" aria-label="Edit" title="Edit" @click.stop="edit">
+      <template v-if="!locked || frozenWhy">
+      <Button variant="ghost" size="icon-xs" class="text-muted-foreground" aria-label="Edit" :title="frozenWhy ?? 'Edit'" :disabled="locked" @click.stop="edit">
         <PencilIcon aria-hidden="true" />
       </Button>
       <!-- Any card takes a colour; a sticky note takes no icons (J69). -->
@@ -988,16 +990,17 @@ function commitText() {
         size="icon-xs"
         class="text-muted-foreground"
         aria-label="Colour"
-        title="Colour"
+        :title="frozenWhy ?? 'Colour'"
+        :disabled="locked"
         :aria-expanded="pickingColour"
         @click.stop="pickingColour = !pickingColour"
       >
         <PaletteIcon aria-hidden="true" />
       </Button>
-      <Button v-if="!isNote" variant="ghost" size="icon-xs" class="text-muted-foreground" aria-label="Icons" title="Icons" @click.stop="pickIcons">
+      <Button v-if="!isNote" variant="ghost" size="icon-xs" class="text-muted-foreground" aria-label="Icons" :title="frozenWhy ?? 'Icons'" :disabled="locked" @click.stop="pickIcons">
         <ImagePlusIcon aria-hidden="true" />
       </Button>
-      <Button variant="ghost" size="icon-xs" class="text-muted-foreground" aria-label="Copy" title="Copy" @click.stop="actions?.copy(id)">
+      <Button variant="ghost" size="icon-xs" class="text-muted-foreground" aria-label="Copy" :title="frozenWhy ?? 'Copy'" :disabled="locked" @click.stop="actions?.copy(id)">
         <CopyIcon aria-hidden="true" />
       </Button>
       </template>

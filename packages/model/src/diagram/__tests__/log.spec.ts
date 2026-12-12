@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import fc from 'fast-check'
 import type { WorkspaceEvent } from '../events'
-import { MAX_LOG, goTo, record, startHistory } from '../history'
+import { MAX_LOG, goTo, record, restore, startHistory } from '../history'
 import type { History } from '../history'
-import { changeEntry, moveEntry, replay } from '../log'
+import { changeEntry, moveEntry, replay, restoreEntry } from '../log'
 import type { LogEntry } from '../log'
 import { ROOT_VIEW_ID, emptyWorkspace } from '../workspace'
 
@@ -75,6 +75,33 @@ describe('moveEntry', () => {
   })
 })
 
+describe('restoreEntry', () => {
+  const three = () => [add('Shop'), add('Bank'), add('Mail')].reduce((history, event, i) => changeEntry(history, event, AT, `c${i}`).history, startHistory(emptyWorkspace()))
+
+  it('drops the changes after the place the history is at (J149), and the entry says where', () => {
+    const { history, entry } = restoreEntry(moveEntry(three(), 1, 'm').history, 'r')
+    expect(names(history)).toEqual(['Shop'])
+    expect(history.log).toHaveLength(1)
+    expect(history.cursor).toBe(1)
+    expect(history.states).toHaveLength(2)
+    expect(entry).toEqual({ id: 'r', type: 'restored', position: 1 })
+  })
+
+  it('restores the start too: an empty log over the base', () => {
+    const { history, entry } = restoreEntry(moveEntry(three(), 0, 'm').history, 'r')
+    expect(history.log).toEqual([])
+    expect(history.cursor).toBe(0)
+    expect(entry).toEqual({ id: 'r', type: 'restored', position: 0 })
+  })
+
+  it('gives no entry where nothing comes after: the history is now already', () => {
+    const now = three()
+    const { history, entry } = restoreEntry(now, 'r')
+    expect(entry).toBeUndefined()
+    expect(history).toBe(now)
+  })
+})
+
 describe('replay', () => {
   it('starts with an empty workspace', () => {
     expect(saved(replay([]))).toEqual(saved(startHistory(emptyWorkspace())))
@@ -90,6 +117,20 @@ describe('replay', () => {
     const history = replay(entries)
     expect(names(history)).toEqual(['Shop', 'Bank'])
     expect(history.log.map((logged) => logged.event)).toEqual([add('Shop'), add('Bank')])
+    expect(history.cursor).toBe(2)
+  })
+
+  it('drops the later changes at an entry that says a version was restored (J149), wherever the cursor was', () => {
+    const history = replay([
+      { id: '1', type: 'change', at: AT, event: add('Shop') },
+      { id: '2', type: 'change', at: AT, event: add('Billing') },
+      { id: '3', type: 'change', at: AT, event: add('Bank') },
+      { id: '4', type: 'restored', position: 1 },
+      { id: '5', type: 'restored', position: 'first' },
+      { id: '6', type: 'change', at: AT, event: add('Mail') },
+    ])
+    expect(history.log.map((logged) => logged.event)).toEqual([add('Shop'), add('Mail')])
+    expect(names(history)).toEqual(['Shop', 'Mail'])
     expect(history.cursor).toBe(2)
   })
 
@@ -136,11 +177,12 @@ describe('replay', () => {
     expect(saved(history)).toEqual(saved(live))
   }, 60_000)
 
-  it('gives the history the editor had, for any changes, steps back and steps forward', () => {
+  it('gives the history the editor had, for any changes, steps back and forward, and restored versions', () => {
     const step = fc.oneof(
       { weight: 3, arbitrary: fc.record({ kind: fc.constant('add' as const), name: fc.constantFrom('Shop', 'Bank', 'Mail', ' ') }) },
       { weight: 1, arbitrary: fc.record({ kind: fc.constant('remove' as const) }) },
       { weight: 2, arbitrary: fc.record({ kind: fc.constant('go' as const), to: fc.integer({ min: -1, max: 12 }) }) },
+      { weight: 1, arbitrary: fc.record({ kind: fc.constant('restore' as const) }) },
     )
     fc.assert(
       fc.property(fc.array(step, { maxLength: 30 }), (steps) => {
@@ -149,9 +191,10 @@ describe('replay', () => {
         for (const taken of steps) {
           const first = live.states[live.cursor]!.model.objects[0]
           const event = taken.kind === 'add' ? add(taken.name) : { type: 'objectsRemoved' as const, objects: first ? [first.id] : [] }
-          const made = taken.kind === 'go' ? moveEntry(live, taken.to, id()) : changeEntry(live, event, AT, id())
+          const made = taken.kind === 'go' ? moveEntry(live, taken.to, id()) : taken.kind === 'restore' ? restoreEntry(live, id()) : changeEntry(live, event, AT, id())
           // The editor without a log: the same history.
-          expect(saved(made.history)).toEqual(saved(taken.kind === 'go' ? goTo(live, taken.to) : record(live, event, AT)))
+          const alone = taken.kind === 'go' ? goTo(live, taken.to) : taken.kind === 'restore' ? restore(live, live.cursor) : record(live, event, AT)
+          expect(saved(made.history)).toEqual(saved(alone))
           live = made.history
           if (made.entry) entries.push(made.entry)
         }

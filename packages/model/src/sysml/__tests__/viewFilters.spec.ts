@@ -168,9 +168,50 @@ describe('the filters of SysML views, applied at the import', () => {
     expect(cards(imported(text), 'critical').sort()).toEqual([...cards(ws, 'critical'), 'radio'].sort())
   })
 
-  it('cannot keep a box past the filters of the view def a view is typed by, and leaves them as they are', () => {
+  it('keeps a box added by hand past the filters of the view def a view is typed by: an unnamed view inside it exposes it, which takes none of them', () => {
+    // `typed : HazardView` takes HazardView's `@Hazard`: the radio has none. SysML 2.0 applies a
+    // view's owned and inherited filters to all it exposes, but a view inside a view is a subview
+    // (`View::subviews`) typed by `View` alone: its exposes meet no filter of the view def.
     const added = placeObject(ws, viewNamed(ws, 'typed').id, idOf(ws, 'radio'))
-    expect(model(exported(added))).toBe(CAR.replace('        expose Car::*;\n        filter istype SysML::PartUsage;\n', '        expose Car::*;\n        expose radio;\n        filter istype SysML::PartUsage;\n'))
+    const text = exported(added)
+    expect(model(text)).toBe(
+      CAR.replace(
+        '        expose Car::*;\n        filter istype SysML::PartUsage;\n    }\n',
+        '        expose Car::*;\n        filter istype SysML::PartUsage;\n        view {\n            expose radio;\n        }\n    }\n',
+      ),
+    )
+    // Read again: the radio is on the view, and the unnamed view is no view of its own.
+    const again = imported(text)
+    expect(cards(again, 'typed').sort()).toEqual([...cards(ws, 'typed'), 'radio'].sort())
+    expect(again.views.map((view) => view.name)).toEqual(ws.views.map((view) => view.name))
+    expect(exported(again)).toBe(text)
+  })
+
+  it('takes a box off that an unnamed view inside it exposes: its expose goes, and the unnamed view when it is empty', () => {
+    const again = imported(exported(placeObject(ws, viewNamed(ws, 'typed').id, idOf(ws, 'radio'))))
+    const off = applyEvent(again, { type: 'cardsRemoved', view: viewNamed(again, 'typed').id, objects: [idOf(again, 'radio')] })
+    expect(cards(off, 'typed')).toEqual(cards(ws, 'typed'))
+    expect(model(exported(off))).toBe(CAR)
+  })
+
+  it('keeps a box added in the same export as a change of the view\'s filters that leave it out', () => {
+    const view = viewNamed(ws, 'hazards').id
+    const change = { filters: ['(as Hazard).critical'] }
+    const filtered = sysmlViewFiltered(ws, view, change)
+    const changed = placeObject(applyEvent(ws, { type: 'viewSysmlSet', view, sysml: change, ...(filtered !== undefined && { filtered }) }), view, idOf(ws, 'radio'))
+    const text = exported(changed)
+    expect(model(text)).toBe(
+      CAR.replace('        expose Car::**[@Hazard];\n', '        expose Car::**[@Hazard];\n        filter (as Hazard).critical;\n        view {\n            expose radio;\n        }\n'),
+    )
+    expect(cards(imported(text), 'hazards').sort()).toEqual([...cards(changed, 'hazards')].sort())
+  })
+
+  it('keeps the boxes an unnamed view inside it exposes when the view\'s filters are edited', () => {
+    const again = imported(exported(placeObject(ws, viewNamed(ws, 'typed').id, idOf(ws, 'radio'))))
+    const view = viewNamed(again, 'typed').id
+    const change = { filters: ['@Hazard and (as Hazard).critical'] }
+    const filtered = sysmlViewFiltered(again, view, change)
+    expect(filtered?.shown.map(nameOf(again)).sort()).toEqual(['abs', 'lamp', 'radio', 'seat'])
   })
 })
 

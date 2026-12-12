@@ -5214,6 +5214,12 @@ import that file into a new workspace and open "critical". Expected: the export 
 own filter into its other expose, `expose Car::*[@Hazard and (as Hazard).critical];`, and gives the
 radio `expose radio;`; imported again, "critical" shows the seat and the radio, not the horn.
 
+Past a view def's filter (a test of its own): "hazards" typed by the view def "HazardView", whose
+`filter @Hazard;` leaves the radio out; "Add existing object", "radio"; export, import into a new
+workspace. Expected: the export gives the view an unnamed view inside it, `view { expose radio; }`,
+which no filter of the view def applies to; imported again, "hazards" shows the seat and the radio,
+and the unnamed view is no tab of its own.
+
 A view inside a view (a test of its own): "tables" with the views "engines" and "wheels" in it.
 Expected: three tabs of "Car", "wheels" with "wheel" alone; unedited, the file as it was; "tables"
 deleted, the other two stay, written in the package.

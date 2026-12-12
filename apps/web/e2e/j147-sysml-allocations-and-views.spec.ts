@@ -197,6 +197,49 @@ test('J147 A box added by hand to a filtered view stays on it after the next imp
   expect(consoleErrors).toEqual([])
 })
 
+/** Our own: a view typed by a view def whose filter keeps the hazards alone. */
+const TYPED = `package Car {
+    metadata def Hazard;
+    part seat {
+        @Hazard;
+    }
+    part radio;
+    view def HazardView {
+        filter @Hazard;
+    }
+    view hazards : HazardView {
+        expose Car::*;
+    }
+}
+`
+
+test('J147 A box added by hand that the filter of the view\'s view def leaves out stays: an unnamed view inside the view exposes it', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  await editor.importSysml(TYPED, 'car.sysml')
+  await editor.drillDown('Car')
+  await editor.goToView('hazards')
+  await expect(editor.element('radio')).toHaveCount(0)
+
+  // The radio, which has no Hazard, added by hand: the view def's filter cannot go into brackets.
+  await editor.addExisting('radio')
+  await expect(editor.element('radio')).toBeVisible()
+  await editor.backTo('Overview')
+  const written = await text(await editor.exportAs('SysML v2'))
+  const layout = written.indexOf('package DiagramLayouts')
+  expect(layout < 0 ? written : written.slice(0, layout).trimEnd() + '\n').toBe(
+    TYPED.replace('        expose Car::*;\n    }\n}\n', '        expose Car::*;\n        view {\n            expose radio;\n        }\n    }\n}\n'),
+  )
+
+  // Imported again: the radio is on the view beside the seat, and the unnamed view is no tab of its own.
+  await editor.newWorkspace('Again')
+  await editor.importSysml(written, 'car.sysml')
+  await editor.drillDown('Car')
+  await editor.goToView('hazards')
+  for (const name of ['seat', 'radio']) await expect(editor.element(name)).toBeVisible()
+  await expect(editor.views.filter({ hasText: /^view$/ })).toHaveCount(0)
+  expect(consoleErrors).toEqual([])
+})
+
 /** Our own: a view with two views inside it. */
 const TABLES = `package Car {
     part engine;

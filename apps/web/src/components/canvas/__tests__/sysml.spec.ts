@@ -3,6 +3,7 @@ import type { SysmlElement } from '@drillgram/model'
 import { NOTATION_LIBRARY, SHAPE_LIBRARIES, isModellingLibrary } from '../kinds'
 import { drawnAsSysml, emptySysmlForm, sysmlFormOf, sysmlOfForm } from '../sysmlForm'
 import { sysmlDashed, sysmlEndMark, sysmlEnds } from '../sysmlEnds'
+import { sysmlKeyParts } from '../../../export/key'
 import { isSysmlNotation } from '@/lib/sysmlInUse'
 
 const VEHICLE: SysmlElement = {
@@ -117,6 +118,12 @@ describe('the SysML rows of a box\'s form (J140)', () => {
     expect(viewpointForm).toMatchObject({ type: 'StructureViewpoint', stakeholders: ['se : Engineer'], frames: ['modularity', 'concern cost'] })
     expect(sysmlOfForm(viewpointForm, viewpoint)).toEqual(viewpoint)
     expect(sysmlOfForm({ ...emptySysmlForm('ConcernDefinition'), stakeholders: ['buyer : Buyer'], concerns: ['price : Price'] })).toEqual({ metaclass: 'ConcernDefinition', stakeholders: [{ name: 'buyer', type: 'Buyer' }], concerns: [{ name: 'price', type: 'Price' }] })
+    // A require or an assume constraint that says more (#103: metadata) is shown as its card says it, kept while it is as it was.
+    const goal: SysmlElement = { metaclass: 'RequirementUsage', require: [{ name: 'g', written: 'require #goal g;' }], assume: [{ expression: 'x > 0' }] }
+    const goalForm = sysmlFormOf(goal)
+    expect(goalForm).toMatchObject({ require: ['#goal g'], assume: ['{ x > 0 }'] })
+    expect(sysmlOfForm(goalForm, goal)).toEqual(goal)
+    expect(sysmlOfForm({ ...goalForm, require: ['#goal g', 'y < 1'] }, goal)).toMatchObject({ require: [goal.require![0], { expression: 'y < 1' }] })
   })
 
   it('reads new rows, leaves out empty ones, keeps what reads as no feature as its name; a usage its type', () => {
@@ -155,6 +162,12 @@ describe('the ends of a SysML relationship (J140)', () => {
     expect(sysmlEndMark({ metaclass: 'Specialization' }, 'source')).toBe('none')
     expect(sysmlDashed({ metaclass: 'Dependency' })).toBe(true)
     expect(sysmlDashed({ metaclass: 'Specialization' })).toBe(false)
+    // A require and an assume (#103): dashed, an open arrow at what it names.
+    for (const metaclass of ['Require', 'Assume'] as const) {
+      expect(sysmlEndMark({ metaclass }, 'target')).toBe('arrow')
+      expect(sysmlDashed({ metaclass })).toBe(true)
+      expect(sysmlKeyParts(metaclass)).toEqual(sysmlKeyParts('Satisfy'))
+    }
   })
 
   it('draws them at the ends of the line: a hollow triangle, its two dots or its bar besides', () => {

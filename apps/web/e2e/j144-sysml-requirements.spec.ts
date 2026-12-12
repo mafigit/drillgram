@@ -176,3 +176,31 @@ test('J144 A concern def and a viewpoint come in as boxes with their stakeholder
   expect(changed(VIEWPOINTS, await text(await editor.exportAs('SysML v2')))).toEqual(['+    frame cost;'])
   expect(consoleErrors).toEqual([])
 })
+
+/** A requirement that requires another with a multiplicity, assumes one by name and a constraint with metadata (#103). */
+const ASSUMES = `requirement def Swappable {
+    require modular [0..*];
+    assume cheap;
+    assume #goal constraint quiet;
+}
+
+requirement modular;
+
+requirement cheap;
+
+metadata def goal;
+`
+
+test('J144 A require with a multiplicity and an assume that names a requirement are lines; an assume with metadata a row', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  await editor.importSysml(ASSUMES, 'assumes.sysml')
+
+  // Dashed lines with their keyword, the require's multiplicity after it.
+  await expect(editor.line('Swappable to modular: «require» [0..*]')).toBeVisible()
+  await expect(editor.line('Swappable to cheap: «assume»')).toBeVisible()
+  await expect(editor.sysmlRelationship('Assume').getByTestId('sysml-end-target')).toHaveAttribute('data-mark', 'arrow')
+  // The assume with metadata is a row of its compartment, as written after its keyword.
+  await expect(editor.element('Swappable').getByRole('list', { name: 'assume constraints' }).getByRole('listitem')).toHaveText(['#goal constraint quiet'])
+  expect(await text(await editor.exportAs('SysML v2'))).toBe(ASSUMES)
+  expect(consoleErrors).toEqual([])
+})

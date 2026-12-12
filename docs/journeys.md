@@ -5067,6 +5067,9 @@ Test: `apps/web/e2e/j144-sysml-requirements.spec.ts`
    'Systems Engineer'`), the viewpoint def "StructureViewpoint" (the same stakeholder, `frame
    modularity;`) and the concern "modularity". Export as SysML v2. Edit "StructureViewpoint": under
    "frames", press Enter on the row and type `cost`; save. Export as SysML v2.
+8. On its own: import a `.sysml` file with the requirement def "Swappable" (`require modular
+   [0..*];`, `assume cheap;`, `assume #goal constraint quiet;`) and the requirements "modular" and
+   "cheap". Export as SysML v2.
 
 Expected: requirements and constraints of SysML v2, based on OMG SysML 2.0 (docs/agents/sysml.md,
 "Requirements"), are boxes: "massLimit" is drawn with rounded corners under «requirement», its
@@ -5089,6 +5092,8 @@ expression is written in its body with its second line 4 spaces deeper than its 
 («concern def», «concern», «viewpoint def»), their stakeholders and frames rows of their
 compartments, not kept text; exported unedited, the file comes back byte for byte; with a frame
 added in the form, the export differs by one line, `frame cost;` after `frame modularity;`.
+"Swappable" has a dashed line «require» [0..*] to "modular" and «assume» to "cheap", and the row
+`#goal constraint quiet` under "assume constraints"; exported, the file is the one imported.
 
 ## J145 SysML behaviour
 

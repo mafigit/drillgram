@@ -203,7 +203,7 @@ describe('requirements written back', () => {
 })
 
 describe('a require that names a requirement', () => {
-  it('is a line from the requirement that requires it, with «require»; one that says more stays text', () => {
+  it('is a line from the requirement that requires it, with «require» and its multiplicity; one with metadata is a row', () => {
     const text = `requirement def R {
     require r1;
     require r2 [0..*];
@@ -215,9 +215,14 @@ requirement r3;
 metadata def goal;
 `
     const diagram = imported(text)
-    expect(lines(diagram)).toEqual(['R r1 Require'])
-    expect(byName(diagram, 'R').sysml!.unmapped).toEqual(['require r2 [0..*];', 'require #goal r3;'])
+    expect(lines(diagram)).toEqual(['R r1 Require', 'R r2 Require'])
+    expect(diagram.relationships[1]!.sysml).toEqual({ metaclass: 'Require', multiplicity: '0..*' })
+    // `require #goal r3;` declares a constraint r3 with the metadata #goal (SysML 2.0's grammar): a row of R, as written.
+    expect(sysmlOf(diagram, 'R')).toEqual({ metaclass: 'RequirementDefinition', require: [{ name: 'r3', written: 'require #goal r3;' }] })
+    expect(byName(diagram, 'R').sysml!.unmapped).toBeUndefined()
+    expect(sysmlCompartmentsOf(byName(diagram, 'R').sysml!)).toEqual([{ name: 'require constraints', rows: ['#goal r3'] }])
     expect(sysmlLineKeyword({ metaclass: 'Require' })).toBe('«require»')
+    expect(sysmlLineKeyword({ metaclass: 'Require', multiplicity: '0..*' })).toBe('«require» [0..*]')
     expect(sysmlFormat.serialize(diagram)).toBe(text)
   })
 
@@ -244,6 +249,91 @@ metadata def goal;
     const text = sysmlFormat.serialize(drawn)
     expect(text).toBe('requirement safe {\n    require braking;\n}\n\nrequirement braking;\n')
     expect(lines(sysmlFormat.parse(text))).toEqual(['safe braking Require'])
+  })
+})
+
+/** Requires and assumes that say more than a name (#103): a multiplicity, metadata, a redefinition; assumes that name what they assume. */
+const ASSUMES = `package P {
+    requirement def R {
+        doc /* Safe. */
+        assume r4;
+        assume c1 [0..*];
+        require c2 [0..*];
+        assume #goal constraint payload;
+        require constraint c5 :>> c;
+        assume constraint { x > 0 }
+    }
+    requirement r4;
+    constraint c1;
+    constraint c2;
+    constraint c;
+    metadata def goal;
+}
+`
+
+describe('an assume that names a requirement, and requires and assumes that say more', () => {
+  it('are lines «assume» and «require» with their multiplicity, or rows written as they are', () => {
+    const diagram = imported(ASSUMES)
+    expect(lines(diagram)).toEqual(['R r4 Assume', 'R c1 Assume', 'R c2 Require'])
+    expect(diagram.relationships.map((line) => line.sysml)).toEqual([{ metaclass: 'Assume' }, { metaclass: 'Assume', multiplicity: '0..*' }, { metaclass: 'Require', multiplicity: '0..*' }])
+    expect(sysmlLineKeyword({ metaclass: 'Assume' })).toBe('«assume»')
+    expect(sysmlOf(diagram, 'R')).toEqual({
+      metaclass: 'RequirementDefinition',
+      doc: 'Safe.',
+      require: [{ name: 'c5', written: 'require constraint c5 :>> c;' }],
+      assume: [{ name: 'payload', written: 'assume #goal constraint payload;' }, { expression: 'x > 0' }],
+    })
+    expect(byName(diagram, 'R').sysml!.unmapped).toBeUndefined()
+    expect(sysmlCompartmentsOf(byName(diagram, 'R').sysml!)).toEqual([
+      { name: 'doc', rows: ['Safe.'] },
+      { name: 'require constraints', rows: ['c5 :>> c'] },
+      { name: 'assume constraints', rows: ['#goal constraint payload', '{ x > 0 }'] },
+    ])
+    expect(sysmlFormat.serialize(diagram)).toBe(ASSUMES)
+  })
+
+  it('are written anew where they changed: a multiplicity, a line gone and one drawn, a row added beside those written', () => {
+    const diagram = imported(ASSUMES)
+    const [toR4, , toC2] = diagram.relationships
+    toC2!.sysml = { metaclass: 'Require', multiplicity: '1' }
+    diagram.relationships = diagram.relationships.filter((line) => line !== toR4)
+    diagram.relationships.push({ from: idOf(diagram, 'R'), to: idOf(diagram, 'c'), sysml: { metaclass: 'Assume' } })
+    const sysml = byName(diagram, 'R').sysml!
+    edit(diagram, 'R', { assume: [...sysml.assume!, { expression: 'y > 0' }] })
+    const text = sysmlFormat.serialize(diagram)
+    expect(text).toBe(
+      // The assumes written anew after the last of them, the one written as it was among them; the lines new at the end.
+      ASSUMES.replace('        assume r4;\n', '')
+        .replace('        require c2 [0..*];\n', '')
+        .replace('        assume #goal constraint payload;\n', '')
+        .replace('        assume constraint { x > 0 }\n', '        assume #goal constraint payload;\n        assume constraint { x > 0 }\n        assume constraint { y > 0 }\n        require c2 [1];\n        assume c;\n'),
+    )
+    const read = imported(text)
+    expect(lines(read)).toEqual(['R c1 Assume', 'R c2 Require', 'R c Assume'])
+    expect(read.relationships[1]!.sysml).toEqual({ metaclass: 'Require', multiplicity: '1' })
+    expect(sysmlOf(read, 'R').assume).toEqual([{ name: 'payload', written: 'assume #goal constraint payload;' }, { expression: 'x > 0' }, { expression: 'y > 0' }])
+  })
+
+  it('are written fresh in the requirement, and read back', () => {
+    const drawn: Diagram = {
+      level: 'context',
+      notation: 'sysmlGeneral',
+      elements: [
+        { id: 'a', kind: 'box', name: 'safe', sysml: { metaclass: 'RequirementUsage', require: [{ name: 'g', written: 'require #goal g;' }] } },
+        { id: 'b', kind: 'box', name: 'braking', sysml: { metaclass: 'RequirementUsage' } },
+        { id: 'c', kind: 'box', name: 'dry', sysml: { metaclass: 'ConstraintUsage' } },
+      ],
+      relationships: [
+        { from: 'a', to: 'b', sysml: { metaclass: 'Require', multiplicity: '0..*' } },
+        { from: 'a', to: 'c', sysml: { metaclass: 'Assume' } },
+      ],
+    }
+    const text = sysmlFormat.serialize(drawn)
+    expect(text).toBe('requirement safe {\n    require #goal g;\n    require braking [0..*];\n    assume dry;\n}\n\nrequirement braking;\n\nconstraint dry;\n')
+    const read = sysmlFormat.parse(text)
+    expect(lines(read)).toEqual(['safe braking Require', 'safe dry Assume'])
+    expect(read.relationships.map((line) => line.sysml)).toEqual(drawn.relationships.map((line) => line.sysml))
+    expect(read.elements[0]!.sysml!.require).toEqual([{ name: 'g', written: 'require #goal g;' }])
   })
 })
 

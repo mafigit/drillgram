@@ -15,6 +15,7 @@ import {
   parseSysmlConstraint,
   printSysmlConstraint,
   sysmlCompartmentsOf,
+  sysmlConnectionProblem,
   sysmlElementProblem,
   sysmlLineKeyword,
   sysmlRequirements,
@@ -206,6 +207,25 @@ describe('the lines of requirements', () => {
       expect(tidySysmlConnection({ metaclass })).toEqual({ metaclass })
     }
     expect(SYSML_CONNECTION_METACLASSES).not.toContain('Trace')
+  })
+
+  it('are a require and an assume with a multiplicity of their own, checked for its form only (#103)', () => {
+    expect(SYSML_CONNECTION_METACLASSES).toContain('Assume')
+    expect(tidySysmlConnection({ metaclass: 'Require', multiplicity: ' [0..*] ' })).toEqual({ metaclass: 'Require', multiplicity: '0..*' })
+    expect(tidySysmlConnection({ metaclass: 'Assume', multiplicity: '' })).toEqual({ metaclass: 'Assume' })
+    expect(tidySysmlConnection({ metaclass: 'Satisfy', multiplicity: '1' })).toEqual({ metaclass: 'Satisfy' })
+    expect(sysmlConnectionProblem({ metaclass: 'Assume', multiplicity: '0..*' })).toBeUndefined()
+    expect(sysmlConnectionProblem({ metaclass: 'Satisfy', multiplicity: '1' })).toBe('only a require or an assume has a multiplicity')
+    expect(sysmlConnectionProblem({ metaclass: 'Require', multiplicity: ' ' })).toBe('its multiplicity is empty')
+    expect(sysmlLineKeyword({ metaclass: 'Assume', multiplicity: '1' })).toBe('«assume» [1]')
+  })
+
+  it('keep a require or assume constraint that says more as written, its row what follows the keyword (#103)', () => {
+    expect(printSysmlConstraint({ name: 'g', written: 'require #goal g;' })).toBe('#goal g')
+    expect(printSysmlConstraint({ name: 'c5', written: 'require constraint c5 :>> c {\n    doc /* C. */\n}' })).toBe('c5 :>> c { … }')
+    expect(tidySysmlElement({ metaclass: 'RequirementUsage', assume: [{ name: 'g', written: ' assume #goal g; ' }] })).toEqual({ metaclass: 'RequirementUsage', assume: [{ name: 'g', written: 'assume #goal g;' }] })
+    expect(sysmlElementProblem({ metaclass: 'RequirementUsage', require: [{ written: 'require #goal g;' }] })).toBeUndefined()
+    expect(sysmlElementProblem({ metaclass: 'RequirementUsage', require: [{ name: 'g', written: ' ' }] })).toBe('a require constraint is written as nothing')
   })
 
   it('say their keyword on the line', () => {

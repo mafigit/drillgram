@@ -4948,6 +4948,12 @@ Undo takes all of it back. SysML v2 text pasted where another format was chosen 
 v2. With a layout annotation each box is where the file has it, and the layout's package is no box;
 those it places nowhere are arranged beside them, on no other card.
 
+In a fresh app, import a package "Office" with a part def "Laptop" of four attributes and five
+ports, beside a part def "Desk" with one port, and open "Office". Expected: Laptop's ports stand
+on its left and right sides, below its name; each port's name stands outside the card, clear of
+the other names and of the other cards; every row of "attributes" is whole in the card, under
+neither the open button nor a port.
+
 ## J142 SysML v2 text exported
 
 Test: `apps/web/e2e/j142-sysml-export.spec.ts`

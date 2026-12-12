@@ -140,3 +140,69 @@ test('J141 A .sysml file with two packages comes in arranged and nested as one c
   expect(await apart(editor, ['Vehicle', 'Engine', 'SportsCar', 'FuelPort'])).toBe(true)
   expect(consoleErrors).toEqual([])
 })
+
+/** A part def of our own with more rows and ports than a card holds at its first size, beside another with one port. */
+const PORTED = `package Office {
+    port def PowerPort;
+    port def VideoPort;
+    port def UsbPort;
+    part def Laptop {
+        attribute mass : Real;
+        attribute screenSize : Real;
+        attribute batteryLife : Real;
+        attribute keyTravel : Real;
+        port powerIn : ~PowerPort;
+        port hdmiOut : VideoPort;
+        port usbA : UsbPort;
+        port usbC : UsbPort;
+        port headset : UsbPort;
+    }
+    part def Desk {
+        attribute height : Real;
+        port powerOut : PowerPort;
+    }
+}
+`
+
+type Box = { x: number; y: number; width: number; height: number }
+const overlap = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+const boxOf = async (locator: Locator): Promise<Box> => (await locator.boundingBox())!
+
+test('J141 A part def\'s ports come in on its sides below its name, each name outside the card, the card as large as its rows', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  await editor.importSysml(PORTED, 'office.sysml')
+  await editor.drillDown('Office')
+  const laptop = editor.element('Laptop')
+  await expect(laptop.getByRole('list', { name: 'attributes' }).getByRole('listitem')).toHaveCount(4)
+
+  const card = await boxOf(laptop)
+  const title = await boxOf(laptop.getByTestId('sysml-title'))
+  const ports = ['powerIn', 'hdmiOut', 'usbA', 'usbC', 'headset']
+  const names: Box[] = []
+  for (const port of ports) {
+    // On the left or the right side, below the name: the top and the bottom are the name's and the open button's.
+    const square = await boxOf(editor.element(port))
+    const middle = { x: square.x + square.width / 2, y: square.y + square.height / 2 }
+    expect(Math.min(Math.abs(middle.x - card.x), Math.abs(middle.x - (card.x + card.width))), port).toBeLessThanOrEqual(2)
+    expect(square.y, port).toBeGreaterThanOrEqual(title.y + title.height)
+    expect(square.y + square.height, port).toBeLessThanOrEqual(card.y + card.height)
+    // Its name outside the card, on the outer side, where it covers none of the card's text.
+    const name = await boxOf(editor.element(port).getByTestId('port-name'))
+    expect(overlap(name, card), port).toBe(false)
+    names.push(name)
+  }
+  // The names stand clear of each other and of the other cards.
+  for (const [at, name] of names.entries()) {
+    for (const other of names.slice(at + 1)) expect(overlap(name, other)).toBe(false)
+    for (const neighbour of ['Desk', 'PowerPort', 'VideoPort', 'UsbPort']) expect(overlap(name, await boxOf(editor.element(neighbour))), neighbour).toBe(false)
+  }
+  // Every row whole in the card, under neither the open button nor a port.
+  const open = await boxOf(laptop.getByRole('button', { name: /^Open Laptop/ }))
+  for (const row of await laptop.getByRole('list', { name: 'attributes' }).getByRole('listitem').all()) {
+    const box = await boxOf(row)
+    expect(box.y + box.height).toBeLessThanOrEqual(card.y + card.height)
+    expect(overlap(box, open), await row.textContent() ?? '').toBe(false)
+    for (const port of ports) expect(overlap(box, await boxOf(editor.element(port))), port).toBe(false)
+  }
+  expect(consoleErrors).toEqual([])
+})

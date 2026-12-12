@@ -268,6 +268,37 @@ test('J147 A box added by hand that the filter of the view\'s view def leaves ou
   expect(consoleErrors).toEqual([])
 })
 
+/** Our own: a library of metadata in a file of its own, and a model that imports it. */
+const LIB = `package Lib {
+    metadata def Hazard;
+    metadata def Brake :> Hazard;
+}
+`
+const BRAKES = `package Brakes {
+    private import Lib::*;
+    part abs {
+        @Brake;
+    }
+    part radio;
+    view hazards {
+        expose Brakes::*;
+        filter @Hazard;
+    }
+}
+`
+
+test('J147 A view’s filter finds its names in another file of the workspace, through the file’s imports', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  await editor.importSysml(LIB, 'lib.sysml')
+  await editor.importSysml(BRAKES, 'brakes.sysml')
+  await editor.drillDown('Brakes')
+  await editor.goToView('hazards')
+  // abs is marked Brake, which the library says is a Hazard.
+  await expect(editor.element('abs')).toBeVisible()
+  await expect(editor.element('radio')).toHaveCount(0)
+  expect(consoleErrors).toEqual([])
+})
+
 /** Our own: a view with two views inside it. */
 const TABLES = `package Car {
     part engine;

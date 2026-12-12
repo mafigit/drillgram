@@ -27,3 +27,21 @@ describe('a SysML view’s edit asked of the worker', () => {
     expect(() => structuredClone(posted[0])).not.toThrow()
   })
 })
+
+describe('a SysML text read by the worker', () => {
+  it('sends the other texts of the workspace with it, as plain data, for its views\' filters (#103)', async () => {
+    const posted: { id: number; text: string; context: string[] }[] = []
+    const listeners: Record<string, (event: unknown) => void> = {}
+    const worker = sysmlThrough({
+      postMessage: (message: (typeof posted)[number]) => {
+        posted.push(message)
+        queueMicrotask(() => listeners.message!({ data: { id: message.id, read: { kept: 0 } } }))
+      },
+      addEventListener: (type: string, listener: (event: unknown) => void) => (listeners[type] = listener),
+    } as never)
+    const texts = reactive(['package Lib;\n'])
+    expect(await worker.read('package Car;\n', texts)).toEqual({ kept: 0 })
+    expect(posted[0]).toMatchObject({ text: 'package Car;\n', context: ['package Lib;\n'] })
+    expect(() => structuredClone(posted[0])).not.toThrow()
+  })
+})

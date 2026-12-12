@@ -5225,6 +5225,11 @@ workspace. Expected: the export gives the view an unnamed view inside it, `view 
 which no filter of the view def applies to; imported again, "hazards" shows the seat and the radio,
 and the unnamed view is no tab of its own.
 
+Across files (a test of its own): import "lib.sysml" (the metadata defs "Hazard" and "Brake", which
+specializes it), then "brakes.sysml", which imports the library: the parts "abs" (`@Brake`) and
+"radio", and the view "hazards" (`filter @Hazard;`). Expected: "hazards" shows abs, not the radio:
+the filter finds "Hazard" and what specializes it in the other file, through the file's import.
+
 A view inside a view (a test of its own): "tables" with the views "engines" and "wheels" in it.
 Expected: three tabs of "Car", "wheels" with "wheel" alone; unedited, the file as it was; "tables"
 deleted, the other two stay, written in the package.

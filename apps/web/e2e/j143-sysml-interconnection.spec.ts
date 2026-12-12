@@ -256,6 +256,66 @@ test('J143 A connection of three ends is a diamond with a line to each end; a fl
   expect(consoleErrors).toEqual([])
 })
 
+/**
+ * The rig again, its connection of three ends named and counted: fuel carried from the tank's end,
+ * "supply", to the engine's, "demand", in its body.
+ */
+const NAMED_RIG = `package Plant {
+    item def Fuel;
+    part def Rig {
+        part tank {
+            out port fuelOut;
+        }
+        part engine {
+            in port fuelIn;
+        }
+        part cooler {
+            port coolant;
+        }
+        connection circuit[1] connect ([1] supply ::> tank.fuelOut, demand ::> engine.fuelIn, cooler.coolant) {
+            flow of Fuel from supply.self to demand.self;
+        }
+    }
+}
+`
+
+test('J143 A connection of three named ends carries fuel between two of them: drawn on their lines, exported as it came in, an end\'s multiplicity edited', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.setNotation('SysML interconnection view')
+  await editor.importSysml(NAMED_RIG, 'rig.sysml')
+  await editor.drillDown('Plant')
+  await editor.drillDown('Rig')
+
+  // The diamond says its name, multiplicity and the flow; each end's line its multiplicity and name.
+  const circuit = editor.element('circuit')
+  await expect(circuit.getByTestId('junction-name')).toHaveText('circuit[1]; flow of Fuel')
+  const supply = editor.line('circuit to fuelOut: [1] supply')
+  const demand = editor.line('circuit to fuelIn: demand')
+  // The fuel leaves the tank's end toward the diamond, and comes from it to the engine's.
+  await expect(supply.getByTestId('sysml-flow')).toHaveAttribute('data-direction', 'back')
+  await expect(demand.getByTestId('sysml-flow')).toHaveAttribute('data-direction', 'forward')
+  await expect(editor.line('circuit to coolant').getByTestId('sysml-flow')).toHaveCount(0)
+
+  // Exported unedited: as it came in, byte for byte.
+  await editor.backTo('Overview')
+  expect(await readFile(await (await editor.exportAs('SysML v2')).path(), 'utf8')).toBe(NAMED_RIG)
+
+  // The supply's multiplicity edited in its line's form: said at once, written in its place, the body as it was.
+  await editor.drillDown('Plant')
+  await editor.drillDown('Rig')
+  await supply.focus()
+  await page.keyboard.press('Enter')
+  await editor.openLineStyle()
+  await expect(page.getByRole('textbox', { name: 'End multiplicity' })).toHaveValue('1')
+  await page.getByRole('textbox', { name: 'End multiplicity' }).fill('0..1')
+  await page.getByRole('textbox', { name: 'End multiplicity' }).press('Enter')
+  await expect(editor.line('circuit to fuelOut: [0..1] supply').getByTestId('sysml-flow')).toHaveCount(1)
+  await editor.backTo('Overview')
+  const edited = await readFile(await (await editor.exportAs('SysML v2')).path(), 'utf8')
+  expect(edited).toBe(NAMED_RIG.replace('[1] supply', '[0..1] supply'))
+  expect(consoleErrors).toEqual([])
+})
+
 /** Whether one card lies inside another on the screen, give or take a pixel. */
 async function liesIn(inner: Locator, outer: Locator): Promise<boolean> {
   const [a, b] = [(await inner.boundingBox())!, (await outer.boundingBox())!]

@@ -16,16 +16,18 @@ describe('the parts of a SysML line in its form (J143)', () => {
     expect(sysmlLineFieldsOf('AllocationUsage')).toEqual(['type', 'sourceChain', 'targetChain'])
     expect(sysmlLineFieldsOf('Specialization')).toEqual([])
     expect(sysmlLineFieldsOf('Succession')).toEqual([])
+    // A junction's line to an end of an n-ary connection: its chain and the end's multiplicity, its name the label.
+    expect(sysmlLineFieldsOf('EndFeatureMembership')).toEqual(['targetChain', 'multiplicity'])
     expect(sysmlLineFieldsOf('')).toEqual([])
   })
 
   it('shows what the line says, an empty field for a part it does not say', () => {
-    expect(sysmlLineFormOf(FLOW)).toEqual({ item: 'Fuel', type: '', sourceChain: 'tank.fuelOut', targetChain: 'powertrain.engine.inlet', flows: [] })
-    expect(sysmlLineFormOf(undefined)).toEqual({ item: '', type: '', sourceChain: '', targetChain: '', flows: [] })
+    expect(sysmlLineFormOf(FLOW)).toEqual({ item: 'Fuel', type: '', sourceChain: 'tank.fuelOut', targetChain: 'powertrain.engine.inlet', multiplicity: '', flows: [] })
+    expect(sysmlLineFormOf(undefined)).toEqual({ item: '', type: '', sourceChain: '', targetChain: '', multiplicity: '', flows: [] })
   })
 
   it('gives the line what the form says: a field emptied takes the part away, one typed is trimmed', () => {
-    expect(sysmlOfLineForm({ item: ' fuel : Fuel ', type: 'FuelFlow', sourceChain: '', targetChain: 'powertrain.engine.inlet.fuel', flows: [] }, FLOW)).toEqual({
+    expect(sysmlOfLineForm({ item: ' fuel : Fuel ', type: 'FuelFlow', sourceChain: '', targetChain: 'powertrain.engine.inlet.fuel', multiplicity: '', flows: [] }, FLOW)).toEqual({
       metaclass: 'FlowUsage',
       item: 'fuel : Fuel',
       type: 'FuelFlow',
@@ -35,10 +37,15 @@ describe('the parts of a SysML line in its form (J143)', () => {
 
   it('keeps only the parts the metaclass has, and what else the line says', () => {
     // A binding has no item and no type: typed in, they are not kept.
-    expect(sysmlOfLineForm({ item: 'Fuel', type: 'T', sourceChain: 'a.p', targetChain: 'b.q', flows: [newFlowRow()] }, { metaclass: 'BindingConnectorAsUsage' })).toEqual({ metaclass: 'BindingConnectorAsUsage', sourceChain: 'a.p', targetChain: 'b.q' })
+    expect(sysmlOfLineForm({ item: 'Fuel', type: 'T', sourceChain: 'a.p', targetChain: 'b.q', multiplicity: '1', flows: [newFlowRow()] }, { metaclass: 'BindingConnectorAsUsage' })).toEqual({ metaclass: 'BindingConnectorAsUsage', sourceChain: 'a.p', targetChain: 'b.q' })
     // A transition's parts are no business of this form: they stay as they are.
     const transition: SysmlConnection = { metaclass: 'Transition', trigger: 'tick', guard: 'ready' }
-    expect(sysmlOfLineForm({ item: '', type: '', sourceChain: '', targetChain: '', flows: [] }, transition)).toEqual(transition)
+    expect(sysmlOfLineForm({ item: '', type: '', sourceChain: '', targetChain: '', multiplicity: '', flows: [] }, transition)).toEqual(transition)
+  })
+
+  it('gives a junction\'s line to an end its multiplicity', () => {
+    const end: SysmlConnection = { metaclass: 'EndFeatureMembership', targetChain: 'a.x' }
+    expect(sysmlOfLineForm({ ...sysmlLineFormOf(end), multiplicity: ' [0..1] ' }, end)).toEqual({ ...end, multiplicity: '0..1' })
   })
 
   it('is the same line when nothing in the form changed', () => {

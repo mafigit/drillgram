@@ -18,14 +18,18 @@ import {
   interconnectionLabel,
   isSysmlDefinition,
   isSysmlUsage,
+  junctionEndFlows,
+  junctionTitle,
   ownSize,
   removeConnections,
   sysmlSign,
   setViewNotation,
   sysmlConnectionProblem,
   sysmlDiagramOfView,
+  sysmlElementProblem,
   sysmlFormat,
   tidySysmlConnection,
+  tidySysmlElement,
   validateWorkspace,
 } from '../../index'
 import { readSysmlDiagram } from '../text/index'
@@ -66,12 +70,12 @@ describe('the interconnection view on the typed layer', () => {
   it('has the junction of an n-ary connection as a usage drawn as a small diamond, and a line to each end that keeps its chain', () => {
     for (const metaclass of ['ConnectionUsage', 'InterfaceUsage'] as const) {
       expect(isSysmlUsage(metaclass)).toBe(true)
-      expect(SYSML_ELEMENT_PARTS[metaclass]).toEqual(['type', 'origin', 'unmapped'])
+      expect(SYSML_ELEMENT_PARTS[metaclass]).toEqual(['type', 'multiplicity', 'flows', 'origin', 'unmapped'])
       expect(sysmlSign(metaclass)).toBe('DecisionNode')
     }
     expect(sysmlSign('PartUsage')).toBeUndefined()
     expect(sysmlSign('ForkNode')).toBe('ForkNode')
-    expect(SYSML_CONNECTION_PARTS.EndFeatureMembership).toEqual(['targetChain'])
+    expect(SYSML_CONNECTION_PARTS.EndFeatureMembership).toEqual(['targetChain', 'multiplicity'])
     expect(tidySysmlConnection({ metaclass: 'EndFeatureMembership', targetChain: ' a.x ', sourceChain: 'hub', type: 'T' })).toEqual({ metaclass: 'EndFeatureMembership', targetChain: 'a.x' })
     expect(sysmlConnectionProblem({ metaclass: 'EndFeatureMembership', sourceChain: 'hub' })).toContain('has a source chain')
     let ws = box(emptyWorkspace(), 'hub', { metaclass: 'ConnectionUsage', type: 'Hub' })
@@ -99,6 +103,38 @@ describe('the interconnection view on the typed layer', () => {
     // Said on the line after its declaration.
     expect(interconnectionLabel('hose', { metaclass: 'ConnectionUsage', flows: [{ kind: 'flow', item: 'Fuel' }, { kind: 'message', item: 'Ping', isReversed: true }] })).toBe('hose; flow of Fuel; message of Ping')
     expect(interconnectionLabel(undefined, { metaclass: 'InterfaceUsage', flows: [{ kind: 'flow', name: 'heat', type: 'HeatFlow' }] })).toBe('«interface»; flow heat : HeatFlow')
+  })
+
+  it('keeps on a junction its multiplicity and the flows it carries between its ends, by their names; on an end its multiplicity', () => {
+    const flows = [
+      { kind: 'flow', item: ' Fuel ', from: 's', to: 'd', text: 'flow of Fuel from s.self to d.self;' },
+      { kind: 'message', item: 'Ping', from: 'd', to: ' s ', isReversed: true },
+      { kind: 'flow', from: 's' },
+      { kind: 'pipe', from: 's', to: 'd' },
+    ]
+    // A message is none: a named end is no occurrence for it to run between. A flow of no kind said is a flow.
+    expect(tidySysmlElement({ metaclass: 'ConnectionUsage', type: 'Hub', multiplicity: '[2]', flows: [...flows, { item: 'Oil', from: 'd', to: 's' }] })).toEqual({
+      metaclass: 'ConnectionUsage', type: 'Hub', multiplicity: '2',
+      flows: [{ kind: 'flow', item: 'Fuel', from: 's', to: 'd', text: 'flow of Fuel from s.self to d.self;' }, { kind: 'flow', item: 'Oil', from: 'd', to: 's' }],
+    })
+    expect(sysmlElementProblem({ metaclass: 'ConnectionUsage', flows: [{ kind: 'message', from: 's', to: 'd' }] })).toBe('a message is no flow a junction carries')
+    expect(tidySysmlElement({ metaclass: 'PartUsage', flows })).toEqual({ metaclass: 'PartUsage' })
+    expect(sysmlElementProblem({ metaclass: 'ConnectionUsage', flows: [{ kind: 'flow', from: 's', to: 'd' }] })).toBeUndefined()
+    expect(sysmlElementProblem({ metaclass: 'ConnectionUsage', flows: [{ kind: 'flow', from: 's' }] })).toBe('a flow it carries names no end it runs to')
+    expect(sysmlElementProblem({ metaclass: 'PartUsage', flows: [] })).toBe('only a connection usage or an interface usage carries flows')
+    expect(tidySysmlConnection({ metaclass: 'EndFeatureMembership', targetChain: 'a.x', multiplicity: ' [1] ' })).toEqual({ metaclass: 'EndFeatureMembership', targetChain: 'a.x', multiplicity: '1' })
+    expect(sysmlConnectionProblem({ metaclass: 'ConnectionUsage', multiplicity: '1' })).toBe('only a connection end has a multiplicity')
+    // Said beside the diamond after its declaration, and on the line to an end before its name.
+    const hub: SysmlElement = { metaclass: 'ConnectionUsage', type: 'Hub', multiplicity: '2', flows: [{ kind: 'flow', item: 'Fuel', from: 's', to: 'd' }, { kind: 'flow', from: 'd', to: 's' }] }
+    expect(junctionTitle('hub', hub)).toBe('hub : Hub[2]; flow of Fuel; flow')
+    expect(interconnectionLabel('s', { metaclass: 'EndFeatureMembership', multiplicity: '1' })).toBe('[1] s')
+    expect(interconnectionLabel(undefined, { metaclass: 'EndFeatureMembership', multiplicity: '0..1' })).toBe('[0..1]')
+    expect(interconnectionLabel('d', { metaclass: 'EndFeatureMembership' })).toBe('d')
+    // Each drawn on the lines to its two ends: leaving one, toward the diamond; coming to the other, away from it.
+    expect(junctionEndFlows(hub, 's')).toEqual([{ kind: 'flow', item: 'Fuel', isReversed: true }, { kind: 'flow' }])
+    expect(junctionEndFlows(hub, 'd')).toEqual([{ kind: 'flow', item: 'Fuel' }, { kind: 'flow', isReversed: true }])
+    expect(junctionEndFlows(hub, undefined)).toEqual([])
+    expect(junctionEndFlows({ metaclass: 'PartUsage' }, 's')).toEqual([])
   })
 
   it('tidies any parts into what is well formed', () => {

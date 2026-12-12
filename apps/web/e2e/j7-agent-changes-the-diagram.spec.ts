@@ -1148,18 +1148,25 @@ test('J7 An agent draws a SysML interconnection view: parts with ports, a flow o
     const written = await call('export_diagram', { format: 'sysml' })
     expect(written.text).toContain('part def Car {\n    part tank {\n        out port fuelOut;\n    }\n    part engine {\n        in port fuelIn : ~FuelPort;\n    }\n    interface hose : FuelLine connect tank.fuelOut to engine.fuelIn;\n}\n')
     // A connection of three ends: its junction a diamond, with a line to each end, in order; written as one statement.
+    // Two ends named, one with a multiplicity, and fuel carried between them: drawn on their lines, written in its body.
     await call('open_view', { inside_box_id: car.id })
-    const bus = await call('add_box', { name: 'bus', sysml: { metaclass: 'ConnectionUsage', type: 'Bus' } })
-    for (const end of [tank, engine, inlet]) await call('add_relationship', { from: bus.id, to: end.id, sysml: { metaclass: 'EndFeatureMembership' } })
+    const bus = await call('add_box', { name: 'bus', sysml: { metaclass: 'ConnectionUsage', type: 'Bus', multiplicity: '2', flows: [{ item: 'Fuel', from: 's', to: 'd' }] } })
+    expect(bus).toMatchObject({ sysml: { flows: [{ kind: 'flow', item: 'Fuel', from: 's', to: 'd' }] } })
+    for (const [end, label, multiplicity] of [[tank, 's', '1'], [engine, 'd', undefined], [inlet, undefined, undefined]] as const) {
+      await call('add_relationship', { from: bus.id, to: end.id, ...(label && { label }), sysml: { metaclass: 'EndFeatureMembership', ...(multiplicity && { multiplicity }) } })
+    }
     await expect(editor.element('bus').getByTestId('sysml-node')).toHaveAttribute('data-node', 'ConnectionUsage')
+    await expect(editor.element('bus').getByTestId('junction-name')).toHaveText('bus : Bus[2]; flow of Fuel')
     await expect(editor.sysmlRelationship('EndFeatureMembership')).toHaveCount(3)
+    await expect(editor.line('bus to tank: [1] s').getByTestId('sysml-flow')).toHaveAttribute('data-direction', 'back')
+    await expect(editor.line('bus to engine: d').getByTestId('sysml-flow')).toHaveAttribute('data-direction', 'forward')
     // Fuel flows along a connection from the tank to the engine, a message back: said on its line, written in its body.
     const feed = await call('add_relationship', { from: tank.id, to: engine.id, label: 'feed', sysml: { metaclass: 'ConnectionUsage', flows: [{ kind: 'flow', item: 'Fuel' }, { kind: 'message', item: 'Ping', isReversed: true }] } })
     expect(feed).toMatchObject({ sysml: { metaclass: 'ConnectionUsage', flows: [{ kind: 'flow', item: 'Fuel' }, { kind: 'message', item: 'Ping', isReversed: true }] } })
     await expect(editor.line('tank to engine: feed; flow of Fuel; message of Ping').getByTestId('sysml-flow')).toHaveCount(2)
     await call('open_view', { view_id: 'landscape' })
     const carried = (await call('export_diagram', { format: 'sysml' })).text
-    expect(carried).toContain('    connection bus : Bus connect (tank, engine, engine.fuelIn);\n')
+    expect(carried).toContain('    connection bus[2] : Bus connect ([1] s ::> tank, d ::> engine, engine.fuelIn) {\n        flow of Fuel from s.self to d.self;\n    }\n')
     expect(carried).toContain('    connection feed connect tank to engine {\n        flow of Fuel from source.self to target.self;\n        message of Ping from target to source;\n    }\n')
     // A connection between two definitions is no connection of features: check_diagram says so of each end, nothing refused.
     const other = await call('add_box', { name: 'Engine', sysml: { metaclass: 'PartDefinition' } })

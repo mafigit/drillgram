@@ -101,6 +101,44 @@ export class DiagramEditor {
     expect(apart, 'the card stands beside what it points at').toBe(true)
   }
 
+  /** Take the tour (J63) from the header's menu "More", from any workspace. */
+  async takeTheTourFromMore(): Promise<void> {
+    await this.moreButton.click()
+    await this.page.getByRole('menuitem', { name: 'Take the tour' }).click()
+    await expect(this.tourStep).toHaveText('Welcome to Drillgram')
+  }
+
+  /** The round handle a line is dragged from, on an element's card. */
+  connectionHandle(name: string): Locator {
+    return this.element(name).getByTestId('connection-handle')
+  }
+
+  /**
+   * The handle on an element's card is shown (not see-through) and at least this big on the screen,
+   * to half a pixel: grown by the zoom (main.css `.tour-handle`), it is 16 px less a rounding.
+   */
+  async expectHandleShown(name: string, size = 16): Promise<void> {
+    const handle = this.connectionHandle(name)
+    await expect(handle).toBeVisible()
+    await expect.poll(() => handle.evaluate((shown) => getComputedStyle(shown).opacity), `the handle of ${name} is drawn`).toBe('1')
+    const shown = async () => {
+      const box = await handle.boundingBox()
+      return Math.min(box?.width ?? 0, box?.height ?? 0)
+    }
+    await expect.poll(shown, `the handle of ${name} on the screen`).toBeGreaterThanOrEqual(size - 0.5)
+  }
+
+  /** The names of the user's workspaces, as the workspace menu (J58) lists them. */
+  async workspaceNames(): Promise<string[]> {
+    await this.workspace.click()
+    const items = this.page.getByRole('menuitemradio')
+    await expect(items.first()).toBeVisible()
+    const names = (await items.allInnerTexts()).map((name) => name.trim())
+    await this.page.keyboard.press('Escape')
+    await expect(items).toHaveCount(0)
+    return names
+  }
+
   /** Which of the things given lie under the card of the tour, by their names; empty when none does. */
   async underTheTour(things: Locator[]): Promise<string[]> {
     const card = await this.tour.boundingBox()
@@ -1591,6 +1629,11 @@ export class DiagramEditor {
    */
   async drillDown(name: string): Promise<void> {
     await this.openButton(name).click()
+  }
+
+  /** The bar over the selected card, zoomed far out. */
+  get selectedCardToolbar(): Locator {
+    return this.page.getByRole('toolbar', { name: 'Selected card' })
   }
 
   /** A button of the bar over the selected card, zoomed far out: "Open", "Edit", "More actions". */

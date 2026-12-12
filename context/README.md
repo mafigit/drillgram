@@ -1140,26 +1140,33 @@ Project started 2026-11-03.
   there: users, the same diagrams on a second device by themselves (a workspace goes there as
   a file, J64). `mise run cloudflare` puts the build on
   Cloudflare (Workers static assets, the free plan; `operations.md`, "Without a server").
-- A tour on the first visit (J63, 2026-11-26): on a workspace nothing was ever done in, in a
-  browser the tour was never shown to, a card welcomes and offers a tour (a new user lands on
-  Home first, J132, and meets it in the workspace they open from there). It loads the example
-  and goes through 21 steps, each with a frame of light around the part of the editor it is
-  about (`TourGuide.vue` in `DiagramEditor.vue`), working together among them, with a server and
-  without one; and one more where the app can share a workspace with an agent ("Connect agent": the flag
-  `agentSharingAvailable` in `lib/agentSharing.ts`, which the button and the tour both go by).
-  Besides the Overview and the inside of "Web Shop" it opens the example's flow "Checkout" and
-  its view "Deployment", and shows them whole (`whole`: the canvas keeps the zoom of the diagram
-  before, too small for a small one). The page under it stays the app: seven steps
-  ask for something (open a box, go back, add a shape, connect, move, arrange, open the
-  history) and the tour goes on when it was done, or with "Next". The step about the history
-  opens it and waits while the timeline is tried; behind it the history closes and the diagram
-  is back at now. Where the canvas is worked on, the card goes to the far corner (`away`). The steps, what each points
-  at (CSS selectors, mostly a button's `aria-label`) and how it knows that it was answered are
-  `src/tour/steps.ts`; `useSpotlight` (`composables/useSpotlight.ts`, `spotlight/place.ts`), which a
-  lesson's "Show me" shares, draws the light and puts the card beside its target. That the tour was
-  begun or skipped is kept in the browser (`drillgram.tour`, `tour/seen.ts`). An empty
-  workspace offers it again ("Take the tour"). A new feature gets a step there, or a sentence
-  in the step of its part.
+- A tour on the first visit (J63, 2026-11-26; five steps since #92, 2026-12-12): on a workspace
+  nothing was ever done in, in a browser the tour was never shown to, a card welcomes and offers a
+  tour (a new user lands on Home first, J132, and meets it in the workspace they open from there);
+  "Take the tour" on an empty workspace and in "More" offers it again, on any workspace. "Start the
+  tour" makes a workspace "Bookshop example" (`useWorkspaces().create`, an ordinary workspace of the
+  user's, with a server and without one), opens it and loads the example there: the user's own
+  workspace is never changed. Five steps follow, each with a frame of light around the part of the
+  editor it is about (`TourGuide.vue` in `DiagramEditor.vue`) and at most about 40 words: open
+  "Web Shop", what is inside it, back by the breadcrumb, add a shape, connect "Customer" to "Web
+  Shop". The page under it stays the app: four steps ask for something, and the tour goes on when
+  it was done, or with "Next". The first step lights the box and the bar over it together, so the
+  card stands clear of both. The step on connecting brings both cards near on every screen
+  (`near.everywhere`), selects "Customer" and grows its handle to 16 px of the screen at the least
+  (`handle`: the class `tour-handle` on the page, `main.css`). Where the canvas is worked on, the
+  card goes to the far corner (`away`). The last card offers "Start your own diagram", which opens
+  the workspace the tour began in and takes the example's away, "Keep the example", which ends the
+  tour there, and "Learn". The editor is made anew for each workspace, so what the tour is at (its
+  step, the workspace it began in, the example's) is kept for the tab (`tour/run.ts`,
+  `sessionStorage`): the tour goes on in the example's workspace, and after a reload, and only
+  there. The steps, what each points at (CSS selectors, mostly a button's `aria-label`) and how it
+  knows that it was answered are `src/tour/steps.ts`; `useSpotlight`
+  (`composables/useSpotlight.ts`, `spotlight/place.ts`), which a lesson's "Show me" shares, draws
+  the light and puts the card beside its target. That the tour was begun or skipped is kept in the
+  browser (`drillgram.tour`, `tour/seen.ts`). A guest in somebody else's workspace and the viewer
+  are offered no tour: it needs a workspace of one's own. What the tour had before (views, flows,
+  the history, Arrange, the File menu, themes, working together, agents) is left to where it is
+  used: a new feature gets no step.
 - Tutorials (J118, J119, 2026-12-05; Tutorial 2/11): courses taken in the editor itself.
   "Learn" (the workspace menu, the empty canvas, the tour's last card) opens the catalogue
   (`components/tutorial/TutorialCatalogue.vue`, `tutorials/catalogue.ts`): each course with
@@ -1381,8 +1388,8 @@ Project started 2026-11-03.
   as before (below 1024 px wide or 700 px high, signs). The journeys' `cardAction` takes a finger's path: the card's own button
   while it is large enough, else the bar's. The tour speaks of
   taps on touch screens (`touch` of a step), brings the cards a step asks to work on near on a
-  phone (`near`), and a reload in the middle of it goes on at the same step (the tab's
-  `sessionStorage`). Touch drags of cards need `@xyflow/vue` 2.0.3 or later: 2.0.2 bound a new
+  phone (`near`; the two to connect on every screen), and a reload in the middle of it goes on at
+  the same step (the tab's `sessionStorage`, `tour/run.ts`). Touch drags of cards need `@xyflow/vue` 2.0.3 or later: 2.0.2 bound a new
   drag to the card at the first move, which lost the finger (mouse drags were not hit).
 - Run as a stack (2026-11-26): `docker compose up --build` builds one image with the server and
   the web app and runs it with a PostgreSQL (`Dockerfile`, `compose.yaml`; `operations.md`,

@@ -54,8 +54,8 @@ you sign in, and your diagrams are kept there, in as many workspaces as you like
   each change as it is made.
 - **A workspace as a file**: export a workspace with its history, and import it in another
   browser or on another server.
-- **A tour**: the first visit offers a tour of three minutes through all of this, on an
-  example.
+- **A tour**: the first visit offers a tour of five short steps on an example, in a workspace of
+  its own; it ends back in yours, or keeps the example. "More" offers it again.
 - **Tutorials**: courses taken in the editor itself, beside the canvas, one small step at a
   time: read, draw, answer a question or mend a diagram, with checks that tick as you work,
   hints, and "Do it for me". The first teaches the C4 model in 17 modules, about three hours,

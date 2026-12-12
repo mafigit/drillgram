@@ -175,8 +175,9 @@ diagram holds. Values above are the Light theme; every theme redefines the same 
   Catppuccin give it their blue or lavender; that is the only place a theme's accent reaches
   chrome. A card or a line with the keyboard's focus is ringed in Chart Ink instead, 2px of the
   screen at any zoom: half-strength grey had 1.5:1 on the canvas, WCAG 1.4.11 wants 3:1.
-- **Survey Red**: destructive actions, error cards, and the line of a relationship that is not
-  yet a part ("Relationship of the box, not yet of a part").
+- **Survey Red**: destructive actions and error cards. The line of a relationship that is not
+  yet a part's ("Relationship of the box, not yet of a part") is not red: not done is nothing
+  wrong, so it is dashed ink with an open head.
 
 ### Tertiary: the kind key
 - **Kind Person** (sky blue), **Kind Software System** (indigo-violet), **Kind Container**

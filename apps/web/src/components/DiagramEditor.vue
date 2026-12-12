@@ -22,6 +22,7 @@ import {
   ListChecksIcon,
   LoaderCircleIcon,
   LockIcon,
+  CompassIcon,
   RouteIcon,
   LockOpenIcon,
   Redo2Icon,
@@ -355,7 +356,7 @@ import { isSysmlNotation, usesSysml } from '../lib/sysmlInUse'
 import { BROUGHT_KEY, localHistory } from '../lib/localWorkspace'
 import { viewPathOf } from '../lib/viewPath'
 import { useWorkspaces } from '../composables/useWorkspaces'
-import { TOUR_BOX, TOUR_DEPLOYMENT, TOUR_FLOW } from '../tour/steps'
+import { TOUR_BOX, TOUR_WORKSPACE } from '../tour/steps'
 import type { TourPlace, TourScene } from '../tour/steps'
 // The tutorials (Tutorial 2/11): the lesson beside the canvas and the catalogue.
 import type { Nav } from '@drillgram/model'
@@ -5277,41 +5278,35 @@ watch(viewingPast, (now) => {
   closeQuickMenu()
 })
 
-// The tour (J63, TourGuide.vue): it is told on the example, which it loads into an empty
-// workspace, and follows what is done here to know when a step was answered.
+// The tour (J63, TourGuide.vue): it is told on the example, in a workspace of its own that it
+// makes and loads it into (#92), and follows what is done here to know when a step was answered.
 const tour = ref<InstanceType<typeof TourGuide>>()
 /** Nothing was ever done in this workspace: the tour starts by itself there, once in a browser. Not where a course opened (Tutorial 2/11). */
 const fresh = !guest && !readOnly && !viewer && store.workspace.value.model.objects.length === 0 && history.value.log.length === 0 && !bookmarkInWorkspace(workspaceKey)
+/** The tour makes a workspace of its own: not for a guest in somebody else's, nor in the viewer (J80). */
+const tourOffered = !guest && !readOnly
 /** The diagrams of the example the tour opens, by what they are to it, while the example is there. */
 const tourViews = computed(() => {
-  const named = (name: string) => workspace.value.model.objects.find((object) => object.name === name)
-  const box = named(TOUR_BOX)
-  const flowOf = named(TOUR_FLOW.box)
-  const views: Partial<Record<TourPlace, string>> = {
-    overview: ROOT_VIEW_ID,
-    inside: box && `inside-${box.id}`,
-    flow: flowOf && workspace.value.views.find((view) => view.flow && view.scope === flowOf.id && view.name === TOUR_FLOW.name)?.id,
-    deployment: workspace.value.views.find((view) => !view.flow && view.scope === undefined && view.name === TOUR_DEPLOYMENT)?.id,
-  }
+  const box = workspace.value.model.objects.find((object) => object.name === TOUR_BOX)
+  const views: Partial<Record<TourPlace, string>> = { overview: ROOT_VIEW_ID, inside: box && `inside-${box.id}` }
   return views
 })
 const tourScene = computed<TourScene>(() => ({
   at: (Object.keys(tourViews.value) as TourPlace[]).find((place) => tourViews.value[place] === viewId.value) ?? 'elsewhere',
   objects: workspace.value.model.objects.length,
   connections: workspace.value.model.connections.length,
-  changes: history.value.cursor,
-  lastChange: history.value.log[history.value.cursor - 1]?.event.type,
-  historyOpen: showHistory.value,
   typing: labelling.value !== null,
 }))
-/**
- * The history, for the tour's step about it. Closed behind that step, with the diagram back
- * at now: the steps that follow are about what is there today.
- */
-function tourHistory(open: boolean) {
-  showHistory.value = open
-  if (!open && history.value.cursor < history.value.log.length) travel(history.value.log.length)
+/** The workspace the tour is told in, made empty: the tour loads the example into it there. */
+async function tourMake(): Promise<string> {
+  return (await workspaceList.create(TOUR_WORKSPACE)).id
 }
+/** Opens a workspace for the tour; whether it was (an agent connected here asks first, J7). */
+async function tourOpen(id: string): Promise<boolean> {
+  return (await router.push(`/w/${id}`)) === undefined
+}
+/** Takes the example's workspace away when the tour leads back to the user's own. */
+const tourDrop = (id: string) => workspaceList.remove(id)
 // The toolbar stands in the middle, and keeps to the screen. Its width is the same with a card
 // selected or none (Group and Delete are always there, #71), so no button moves under the pointer.
 const toolbar = useTemplateRef<HTMLElement>('toolbar')
@@ -6002,6 +5997,16 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         <AgentConnectionDialog v-if="AgentConnectionDialog" :run-tool="onAgentTool" />
       </template>
       <template #more>
+        <!-- The tour (J63), on any workspace: it is told in one of its own (#92). -->
+        <DropdownMenuItem
+          v-if="tourOffered"
+          class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 outline-none"
+          title="Five short steps on a made-up bookshop, in a workspace of its own"
+          @select="tour?.start()"
+        >
+          <CompassIcon class="text-muted-foreground size-4" aria-hidden="true" />
+          Take the tour
+        </DropdownMenuItem>
         <!-- The lock (J66) is of this browser: the viewer has none. -->
         <DropdownMenuCheckboxItem
           v-if="!readOnly && !viewer"
@@ -7071,7 +7076,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
             Add your first box
           </Button>
           <Button variant="outline" @click="loadExample()">Open the bookshop example</Button>
-          <Button variant="link" class="text-muted-foreground" @click="tour?.start()">Take the tour</Button>
+          <Button v-if="tourOffered" variant="link" class="text-muted-foreground" @click="tour?.start()">Take the tour</Button>
           <Button v-if="!guest" variant="link" class="text-muted-foreground" @click="learning = true">Learn</Button>
         </div>
         <Button
@@ -7176,7 +7181,21 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       <ChangeKindDialog :box="kindBox" :libraries="kindChoices" @pick="changeKindTo" @close="kindOfBox = undefined" />
       <ExampleCatalogue v-model:open="showCatalogue" :here="catalogueHere" :adding="addingExample" @add="addExample" />
       <TutorialCatalogue v-if="!guest && !readOnly && !viewer" v-model:open="learning" :starting="lesson.starting.value" @start="startCourse" @resume="resumeCourse" />
-      <TourGuide ref="tour" :scene="tourScene" :fresh="fresh" :load="loadExample" :go="tourGo" :history="tourHistory" :near="tourBringNear" :whole="tourShowWhole" :learn="guest ? undefined : () => (learning = true)" :select="tourSelect" />
+      <TourGuide
+        v-if="tourOffered"
+        ref="tour"
+        :scene="tourScene"
+        :fresh="fresh"
+        :workspace="workspaceKey"
+        :load="loadExample"
+        :make="tourMake"
+        :open="tourOpen"
+        :drop="tourDrop"
+        :go="tourGo"
+        :near="tourBringNear"
+        :learn="viewer ? undefined : () => (learning = true)"
+        :select="tourSelect"
+      />
 
       <!-- The bar over the selected card zoomed far out (J98). With a mouse its buttons say their
            names however low the screen, and their signs alone only where the bar with words has no

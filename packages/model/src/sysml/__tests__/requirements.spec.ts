@@ -157,6 +157,48 @@ describe('requirements and constraints in the layer of SysML', () => {
   })
 })
 
+describe('concern defs, concerns and viewpoints in the layer of SysML', () => {
+  it('are boxes, definitions and usages, with their keywords, keeping the rows a requirement keeps', () => {
+    for (const metaclass of ['ConcernDefinition', 'ConcernUsage', 'ViewpointDefinition', 'ViewpointUsage']) expect(SYSML_METACLASSES).toContain(metaclass)
+    expect(isSysmlDefinition('ConcernDefinition')).toBe(true)
+    expect(isSysmlDefinition('ViewpointDefinition')).toBe(true)
+    expect(isSysmlUsage('ConcernUsage')).toBe(true)
+    expect(isSysmlUsage('ViewpointUsage')).toBe(true)
+    expect(SYSML_KEYWORD.ConcernDefinition).toBe('concern def')
+    expect(SYSML_KEYWORD.ViewpointUsage).toBe('viewpoint')
+    const viewpoint = tidySysmlElement({
+      metaclass: 'ViewpointUsage',
+      shortName: 'VP1',
+      type: 'StructureViewpoint',
+      stakeholders: [{ name: 'se', type: "'Systems Engineer'" }],
+      concerns: [{ name: 'noise', type: 'Noise' }],
+      frames: ['modularity'],
+      expression: 'x',
+    })
+    expect(viewpoint).toEqual({ metaclass: 'ViewpointUsage', shortName: 'VP1', type: 'StructureViewpoint', stakeholders: [{ name: 'se', type: "'Systems Engineer'" }], concerns: [{ name: 'noise', type: 'Noise' }], frames: ['modularity'] })
+    expect(sysmlTitle('structure', viewpoint!)).toBe('<VP1> structure : StructureViewpoint')
+    expect(sysmlCompartmentsOf(viewpoint!)).toEqual([
+      { name: 'stakeholders', rows: ["se : 'Systems Engineer'"] },
+      { name: 'concerns', rows: ['noise : Noise'] },
+      { name: 'frames', rows: ['modularity'] },
+    ])
+    expect(sysmlCompartmentsOf({ metaclass: 'ConcernDefinition', doc: 'Modular.', stakeholders: [{ name: 'se' }] })).toEqual([
+      { name: 'doc', rows: ['Modular.'] },
+      { name: 'stakeholders', rows: ['se'] },
+    ])
+    expect(sysmlElementProblem({ metaclass: 'ConcernUsage', frames: ['a', ' '] })).toBe('a frame is empty')
+  })
+
+  it('may be what a satisfy ends at: SysML\'s concern and viewpoint are requirements', () => {
+    let ws = box(emptyWorkspace(), 'view', { metaclass: 'PartUsage' })
+    ws = box(ws, 'structure', { metaclass: 'ViewpointUsage' })
+    ws = box(ws, 'modularity', { metaclass: 'ConcernDefinition' })
+    ws = line(ws, 'view', 'structure', 'Satisfy')
+    ws = line(ws, 'view', 'modularity', 'Verify')
+    expect(said(ws)).toEqual([])
+  })
+})
+
 describe('the lines of requirements', () => {
   it('are satisfy, verify, derivation and refinement, a trace being a dependency', () => {
     for (const metaclass of ['Satisfy', 'Verify', 'Derivation', 'Refinement']) {

@@ -102,7 +102,9 @@ const drawn: fc.Arbitrary<Diagram> = tree
         const owner = inside === undefined ? undefined : flat[inside]!.metaclass
         // So is a directed item of an action or a state: one of its parameters (SysML 6/10).
         const isParameter = node.metaclass === 'ItemUsage' && owner !== undefined && /^(Action|State|PerformAction)/.test(owner)
-        const metaclass = (node.metaclass === 'AttributeUsage' && owner !== undefined && owner !== 'Package') || isParameter ? 'PartUsage' : node.metaclass
+        // So is a concern in a requirement, a concern or a viewpoint (#103): a row of its concerns.
+        const isConcernRow = node.metaclass === 'ConcernUsage' && owner !== undefined && /^(Requirement|Concern|Viewpoint)/.test(owner)
+        const metaclass = (node.metaclass === 'AttributeUsage' && owner !== undefined && owner !== 'Package') || isParameter || isConcernRow ? 'PartUsage' : node.metaclass
         flat.push({ metaclass, ...(inside !== undefined && { inside }) })
         walk(node.children, flat.length - 1)
       }

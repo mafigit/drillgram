@@ -351,6 +351,103 @@ describe('the stakeholders and concerns of a requirement', () => {
   })
 })
 
+/** Concern defs, concerns and viewpoints with their stakeholders, concerns and frames; a concern written in a requirement stays a row of it. */
+const VIEWPOINTS = `package Views {
+    concern def <'C1'> Modularity {
+        doc /* Parts can be swapped. */
+        subject s : System;
+        stakeholder se : 'Systems Engineer';
+        stakeholder :>> owner;
+    }
+    concern modularity : Modularity {
+        stakeholder driver : Driver;
+    }
+    viewpoint def StructureViewpoint {
+        stakeholder se : 'Systems Engineer';
+        frame modularity;
+        frame concern cost {
+            doc /* Cheap. */
+        }
+    }
+    viewpoint structure : StructureViewpoint {
+        frame modularity[0..1];
+        require constraint { true }
+    }
+    requirement def R {
+        concern noise : Noise;
+    }
+}
+`
+
+describe('the stakeholders, concerns and frames of a concern def, a concern and a viewpoint', () => {
+  it('are rows of their boxes, as a requirement\'s are; a concern in a requirement stays a row of it', () => {
+    const diagram = imported(VIEWPOINTS)
+    expect(diagram.elements.map((element) => `${element.name} ${element.sysml?.metaclass}`)).toEqual([
+      'Views Package', 'Modularity ConcernDefinition', 'modularity ConcernUsage', 'StructureViewpoint ViewpointDefinition', 'structure ViewpointUsage', 'R RequirementDefinition',
+    ])
+    expect(sysmlOf(diagram, 'Modularity')).toEqual({
+      metaclass: 'ConcernDefinition',
+      shortName: 'C1',
+      doc: 'Parts can be swapped.',
+      subject: { name: 's', type: 'System' },
+      stakeholders: [{ name: 'se', type: "'Systems Engineer'" }, { name: 'owner', written: 'stakeholder :>> owner;' }],
+    })
+    expect(sysmlOf(diagram, 'modularity')).toEqual({ metaclass: 'ConcernUsage', type: 'Modularity', stakeholders: [{ name: 'driver', type: 'Driver' }] })
+    expect(sysmlOf(diagram, 'StructureViewpoint')).toEqual({
+      metaclass: 'ViewpointDefinition',
+      stakeholders: [{ name: 'se', type: "'Systems Engineer'" }],
+      frames: ['modularity', { name: 'cost', written: 'frame concern cost {\n    doc /* Cheap. */\n}' }],
+    })
+    expect(sysmlOf(diagram, 'structure')).toEqual({ metaclass: 'ViewpointUsage', type: 'StructureViewpoint', frames: ['modularity[0..1]'], require: [{ expression: 'true' }] })
+    expect(sysmlOf(diagram, 'R')).toEqual({ metaclass: 'RequirementDefinition', concerns: [{ name: 'noise', type: 'Noise' }] })
+    for (const element of diagram.elements) expect(element.sysml!.unmapped).toBeUndefined()
+    expect(sysmlCompartmentsOf(byName(diagram, 'StructureViewpoint').sysml!)).toEqual([
+      { name: 'stakeholders', rows: ["se : 'Systems Engineer'"] },
+      { name: 'frames', rows: ['modularity', 'concern cost { … }'] },
+    ])
+    expect(sysmlFormat.serialize(diagram)).toBe(VIEWPOINTS)
+  })
+
+  it('are written back where they stood when edited, and read back the same', () => {
+    const diagram = imported(VIEWPOINTS)
+    edit(diagram, 'Modularity', { stakeholders: [{ name: 'se', type: "'Systems Engineer'" }, { name: 'buyer', type: 'Buyer' }] })
+    edit(diagram, 'StructureViewpoint', { frames: ['modularity', 'cost'] })
+    const text = sysmlFormat.serialize(diagram)
+    expect(text).toBe(
+      VIEWPOINTS.replace('        stakeholder :>> owner;\n', '        stakeholder buyer : Buyer;\n').replace('        frame concern cost {\n            doc /* Cheap. */\n        }\n', '        frame cost;\n'),
+    )
+    expect(sysmlOf(imported(text), 'Modularity').stakeholders).toEqual([{ name: 'se', type: "'Systems Engineer'" }, { name: 'buyer', type: 'Buyer' }])
+    expect(sysmlOf(imported(text), 'StructureViewpoint').frames).toEqual(['modularity', 'cost'])
+  })
+
+  it('are written fresh, and read back the same', () => {
+    const drawn: Diagram = {
+      level: 'context',
+      notation: 'sysmlGeneral',
+      elements: [
+        { id: 'c', kind: 'box', name: 'Noise', sysml: { metaclass: 'ConcernDefinition', stakeholders: [{ name: 'neighbour', type: 'Person' }] } },
+        { id: 'v', kind: 'box', name: 'quiet', sysml: { metaclass: 'ViewpointUsage', shortName: 'V1', stakeholders: [{ name: 'driver', type: 'Driver' }], concerns: [{ name: 'sleep', type: 'Sleep' }], frames: ['noise'] } },
+        { id: 'n', kind: 'box', name: 'noise', sysml: { metaclass: 'ConcernUsage', type: 'Noise' } },
+      ],
+      relationships: [],
+    }
+    const text = sysmlFormat.serialize(drawn)
+    expect(text).toBe(`concern def Noise {
+    stakeholder neighbour : Person;
+}
+
+viewpoint <V1> quiet {
+    stakeholder driver : Driver;
+    concern sleep : Sleep;
+    frame noise;
+}
+
+concern noise : Noise;
+`)
+    expect(sysmlFormat.parse(text).elements.map((element) => element.sysml)).toEqual(drawn.elements.map((element) => element.sysml))
+  })
+})
+
 /** Expressions of several lines, two levels down: each line after the first 4 spaces deeper than the line it starts on. */
 const NESTED = `package P {
     package Q {

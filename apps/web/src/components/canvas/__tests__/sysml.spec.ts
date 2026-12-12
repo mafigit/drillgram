@@ -18,7 +18,7 @@ describe('the library "SysML" (J140)', () => {
   it('offers the shapes of the general view, in their order, and is the library of its notation', () => {
     const library = SHAPE_LIBRARIES.find((one) => one.name === 'SysML')
     // The general view's first, in their order; each later slice adds its own after them.
-    expect(library?.shapes.map((shape) => [shape.label, shape.sysml]).slice(0, 15)).toEqual([
+    expect(library?.shapes.map((shape) => [shape.label, shape.sysml]).slice(0, 19)).toEqual([
       ['Part def', 'PartDefinition'],
       ['Part', 'PartUsage'],
       ['Port def', 'PortDefinition'],
@@ -36,6 +36,11 @@ describe('the library "SysML" (J140)', () => {
       ['Requirement', 'RequirementUsage'],
       ['Constraint def', 'ConstraintDefinition'],
       ['Constraint', 'ConstraintUsage'],
+      // #103: a concern def, a concern, a viewpoint def and a viewpoint, requirements with their rows.
+      ['Concern def', 'ConcernDefinition'],
+      ['Concern', 'ConcernUsage'],
+      ['Viewpoint def', 'ViewpointDefinition'],
+      ['Viewpoint', 'ViewpointUsage'],
     ])
     expect(library?.shapes.find((shape) => shape.sysml === 'Package')?.shape).toBe('folder')
     expect(NOTATION_LIBRARY.sysmlGeneral).toBe('SysML')
@@ -106,6 +111,12 @@ describe('the SysML rows of a box\'s form (J140)', () => {
       concerns: [{ name: 'comfort' }],
       frames: ['Concerns::calm'],
     })
+    // A viewpoint's and a concern def's the same (#103), a row that says more kept while it is as it was.
+    const viewpoint: SysmlElement = { metaclass: 'ViewpointUsage', type: 'StructureViewpoint', stakeholders: [{ name: 'se', type: 'Engineer' }], frames: ['modularity', { name: 'cost', written: 'frame concern cost;' }] }
+    const viewpointForm = sysmlFormOf(viewpoint)
+    expect(viewpointForm).toMatchObject({ type: 'StructureViewpoint', stakeholders: ['se : Engineer'], frames: ['modularity', 'concern cost'] })
+    expect(sysmlOfForm(viewpointForm, viewpoint)).toEqual(viewpoint)
+    expect(sysmlOfForm({ ...emptySysmlForm('ConcernDefinition'), stakeholders: ['buyer : Buyer'], concerns: ['price : Price'] })).toEqual({ metaclass: 'ConcernDefinition', stakeholders: [{ name: 'buyer', type: 'Buyer' }], concerns: [{ name: 'price', type: 'Price' }] })
   })
 
   it('reads new rows, leaves out empty ones, keeps what reads as no feature as its name; a usage its type', () => {

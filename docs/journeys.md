@@ -5063,6 +5063,10 @@ Test: `apps/web/e2e/j144-sysml-requirements.spec.ts`
    Export as SysML v2.
 6. Add a "Constraint def" "Light" from the library "SysML"; edit it, type the expression
    `mass <= 2000 and` and, on a line of its own, `    mass > 0`; save. Export as SysML v2.
+7. On its own: import a `.sysml` file with the concern def "Modularity" (the stakeholder `se :
+   'Systems Engineer'`), the viewpoint def "StructureViewpoint" (the same stakeholder, `frame
+   modularity;`) and the concern "modularity". Export as SysML v2. Edit "StructureViewpoint": under
+   "frames", press Enter on the row and type `cost`; save. Export as SysML v2.
 
 Expected: requirements and constraints of SysML v2, based on OMG SysML 2.0 (docs/agents/sysml.md,
 "Requirements"), are boxes: "massLimit" is drawn with rounded corners under «requirement», its
@@ -5081,7 +5085,10 @@ line, `satisfy power by engine;`. "power" has the compartments "stakeholders" (`
 export writes `stakeholder neighbour : Person;` after the first, the frames where they stood, the one
 with a body as it was written. The constraint's
 expression is written in its body with its second line 4 spaces deeper than its first,
-`mass <= 2000 and` then `mass > 0`.
+`mass <= 2000 and` then `mass > 0`. A concern def, a concern and a viewpoint def are boxes too
+(«concern def», «concern», «viewpoint def»), their stakeholders and frames rows of their
+compartments, not kept text; exported unedited, the file comes back byte for byte; with a frame
+added in the form, the export differs by one line, `frame cost;` after `frame modularity;`.
 
 ## J145 SysML behaviour
 

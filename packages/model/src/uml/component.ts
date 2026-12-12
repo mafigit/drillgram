@@ -1,4 +1,5 @@
 import type { Point, Size } from '../diagram/workspace'
+import { isSysmlPin } from '../sysml/behaviour'
 
 // UML 8/15: the component diagram and the composite structure diagram (UML 2.5.1, chapter 11) on
 // the box model. A component is a classifier (`Component` in `UML_CLASSIFIERS`): a box drawn with
@@ -46,18 +47,18 @@ export function isConnectorKind(kind: unknown): kind is ConnectorKind {
 /**
  * Whether a box is a port: its card is small, and stuck on the box it is a port of. A UML port, or
  * a SysML v2 port usage (SysML 1/10), which the general view draws the same way: a small square on
- * its owner's border.
+ * its owner's border; and a SysML v2 action's parameter drawn as a pin (SysML 6/10, `isSysmlPin`).
  */
-export function isPort(object: { uml?: { metaclass: string }; sysml?: { metaclass: string } } | undefined): boolean {
-  return object?.uml?.metaclass === 'Port' || object?.sysml?.metaclass === 'PortUsage'
+export function isPort(object: { uml?: { metaclass: string }; sysml?: { metaclass: string; isParameter?: boolean } } | undefined): boolean {
+  return object?.uml?.metaclass === 'Port' || object?.sysml?.metaclass === 'PortUsage' || isSysmlPin(object?.sysml)
 }
 
 /** The size of a port's card on any view: a small square on its box's border. */
 export const PORT_SIZE: Size = { width: 24, height: 24 }
 
 /** The size the card of a box has by what it is in UML or SysML: a port's; `undefined` for any other. */
-export function portSize(uml: { metaclass: string } | undefined, sysml?: { metaclass: string }): Size | undefined {
-  return uml?.metaclass === 'Port' || sysml?.metaclass === 'PortUsage' ? PORT_SIZE : undefined
+export function portSize(uml: { metaclass: string } | undefined, sysml?: { metaclass: string; isParameter?: boolean }): Size | undefined {
+  return uml?.metaclass === 'Port' || sysml?.metaclass === 'PortUsage' || isSysmlPin(sysml) ? PORT_SIZE : undefined
 }
 
 /**
@@ -119,20 +120,26 @@ export function portPlace(box: Point & Size, size: Size, wanted: Point): Point {
  * box's other ports on each side), right, left, bottom, top. The ports of one side stand evenly
  * along it, in the order of what they go to.
  */
-export function portsAround(box: Point & Size, ports: readonly { id: string; size: Size; toward?: Point }[], taken: Readonly<Partial<Record<BorderSide, number>>> = {}): Map<string, Point> {
+export function portsAround(box: Point & Size, ports: readonly { id: string; size: Size; toward?: Point; side?: BorderSide }[], taken: Readonly<Partial<Record<BorderSide, number>>> = {}): Map<string, Point> {
   const count: Record<BorderSide, number> = { right: 0, left: 0, bottom: 0, top: 0, ...taken }
   const sides = new Map<BorderSide, { id: string; size: Size; along: number }[]>()
   const put = (side: BorderSide, port: { id: string; size: Size }, along: number) => {
     sides.set(side, [...(sides.get(side) ?? []), { ...port, along }])
     count[side]++
   }
+  // A side of its own first: a SysML parameter's pin, `in` on the left, `out` on the right (`pinSide`), in the order of what it goes to.
   for (const port of ports) {
-    if (port.toward === undefined) continue
+    if (port.side === undefined) continue
+    const along = port.toward === undefined ? Infinity : port.side === 'left' || port.side === 'right' ? port.toward.y : port.toward.x
+    put(port.side, port, along)
+  }
+  for (const port of ports) {
+    if (port.toward === undefined || port.side !== undefined) continue
     const side = portSide(box, { ...port.toward, width: 0, height: 0 })
     put(side, port, side === 'left' || side === 'right' ? port.toward.y : port.toward.x)
   }
   for (const port of ports) {
-    if (port.toward !== undefined) continue
+    if (port.toward !== undefined || port.side !== undefined) continue
     let fewest: BorderSide = 'right'
     for (const side of ['left', 'bottom', 'top'] as const) if (count[side] < count[fewest]) fewest = side
     put(fewest, port, Infinity)
@@ -150,6 +157,24 @@ export function portsAround(box: Point & Size, ports: readonly { id: string; siz
     })
   }
   return places
+}
+
+/**
+ * The side of its box a SysML action's parameter stands on by its direction, as SysML draws pins:
+ * `in` on the left, `out` on the right; none for `inout` or no direction (where there is room).
+ */
+export function pinSide(object: { sysml?: { metaclass: string; isParameter?: boolean; direction?: string } } | undefined): BorderSide | undefined {
+  if (!isSysmlPin(object?.sysml)) return undefined
+  return object!.sysml!.direction === 'in' ? 'left' : object!.sysml!.direction === 'out' ? 'right' : undefined
+}
+
+/**
+ * Where the next pin of a box goes on the side its direction gives it (`pinSide`): the `index`th of
+ * that side, from its middle downwards a step apart, around again from its top.
+ */
+export function nextPinPlace(box: Point & Size, size: Size, side: 'left' | 'right', index: number): Point {
+  const along = (box.height / 2 + PORT_STEP * index) % Math.max(box.height, 1)
+  return portPlace(box, size, { x: (side === 'left' ? box.x : box.x + box.width) - size.width / 2, y: box.y + along - size.height / 2 })
 }
 
 /** How far apart the ports a box is given one after the other stand on its border. */

@@ -4940,6 +4940,16 @@ Test: `apps/web/e2e/j142-sysml-export.spec.ts`
    in "ports", and save. Go back to the Overview and export it as SysML v2.
 8. In a new workspace, import that file. Open "Vehicles", then "Power"; go back to the Overview and
    export it again.
+9. In a new workspace, import a file of the package "Plant": the part defs "Vehicle", "Base",
+   "Engine" (the port `fuelIn`), "Tank" (the port `fuelOut`), "Chassis", the package "Kinds", the
+   part def "Car" (`:> Vehicle`, with the part `engine : Engine`) and the part def "Rig" (the parts
+   `car : Car` and `tank : Tank`, `connect tank.fuelOut to car.engine.fuelIn;`, the attribute
+   `load = car.engine`). Open "Plant", then "Car", move "engine" into "Chassis" and open the hints.
+10. Back in "Plant", move "Vehicle" into "Kinds" and connect "Car" to "Base" as a "Specialization".
+11. Open "Rig"; under "Notation" switch on "Draw Plant around it". Go back to the Overview and export
+    it as SysML v2.
+12. In a new workspace, import that file. Open "Plant", then "Rig"; go back to the Overview and export
+    it again.
 
 Expected: "Export" offers "SysML v2" where the workspace uses SysML (as J117 for UML; an empty
 workspace has nothing to export). The file `overview.sysml` is SysML v2 text, based on OMG SysML 2.0 (docs/agents/sysml.md): `part def Vehicle`
@@ -4953,6 +4963,12 @@ it now stands at the end; `part def <V1> Vehicle` has its short name, `port char
 a member of Vehicle, and the package `DiagramLayouts` keeps its colour and that the port is a row of
 "ports". Imported again, Vehicle is blue, lists `charge : ChargePort` in "ports" with no port on its
 border, Engine stands in "Power", and the file exported unedited is the same.
+A hint on the connection says that `car.engine.fuelIn` no longer reaches "engine", which moved to
+"Chassis", and that SysML v2 text cuts the end to `car`. Every name of the text still finds an
+element, and the text stays valid SysML: the connection's end is `car`, where its line is drawn,
+and so is `attribute load = car;`, the engine no longer a feature of the car; Car, which lost its
+only member, is `part def Car :> Kinds::Vehicle, Base;` again, the header written anew. The layout of Rig's view keeps `enclosing = true;`; imported
+again, Plant is drawn around Rig's view, its switch is on, and the file exported unedited is the same.
 
 ## J143 A SysML interconnection view
 
@@ -5035,9 +5051,10 @@ Test: `apps/web/e2e/j144-sysml-requirements.spec.ts`
 
 1. Open the app. Import a `.sysml` file (File, Import, SysML v2) with the part defs "Vehicle" and
    "Engine", the parts "vehicle" and "engine", the requirement "massLimit" (id `R1`, a doc, the
-   subject `v : Vehicle`, the attribute `mass : Real`, a require constraint) with the requirement
+   subject `v : Vehicle`, the attribute `mass : Real`, a require constraint, `require power;`) with the requirement
    "fuelLimit" (id `R1.1`) nested in it, the requirement "power" (id `R2`, the stakeholder `owner :
-   Owner`, `frame economy;`), `satisfy massLimit by vehicle;` and `satisfy vehicle by engine;`.
+   Owner`, `frame economy;`, `frame concern noise { … }` with a doc in its body), `satisfy massLimit
+   by vehicle;` and `satisfy vehicle by engine;`.
 2. Open the hints, close them. Open "massLimit" and go back to the Overview.
 3. Under "Model views", open "Requirements"; close it.
 4. Export as SysML v2. Connect "engine" to "power" and pick "Satisfy" under "SysML relationship".
@@ -5053,14 +5070,16 @@ title `<R1> massLimit`, with the compartments "doc" (its text), "subject" (`v : 
 "require constraints" (`{ v.mass <= 2000 }`). Each satisfy is a dashed line with an
 open arrow at the requirement and «satisfy» on it; the one that ends at the part "vehicle" is kept,
 and the one hint says "Satisfy 'engine' to 'vehicle' ends at Part 'vehicle', which is no
-requirement: SysML's satisfy ends at a requirement". "fuelLimit" is a box inside "massLimit". The
+requirement: SysML's satisfy ends at a requirement". `require power;` is a dashed line from
+"massLimit" to "power" with an open arrow and «require», no kept text. "fuelLimit" is a box inside "massLimit". The
 grid "Requirements" lists every requirement of the workspace, an owner before what is nested in
 it, with its id, name, text (its doc) and what satisfies and verifies it: "massLimit" satisfied by
 "vehicle". Exported unedited, the file is the one imported, byte for byte. Once the satisfy is
 drawn, the grid says "engine" satisfies "power", and the export differs from the first by one
 line, `satisfy power by engine;`. "power" has the compartments "stakeholders" (`owner : Owner`) and "frames"
-(`economy`); with a stakeholder added, both rows are in "stakeholders", and the export writes
-`stakeholder neighbour : Person;` after the first, the frame where it stood. The constraint's
+(`economy`, `concern noise { … }`); with a stakeholder added, both rows are in "stakeholders", and the
+export writes `stakeholder neighbour : Person;` after the first, the frames where they stood, the one
+with a body as it was written. The constraint's
 expression is written in its body with its second line 4 spaces deeper than its first,
 `mass <= 2000 and` then `mass > 0`.
 
@@ -5070,11 +5089,13 @@ Test: `apps/web/e2e/j145-sysml-behaviour.spec.ts`
 
 1. Open the app. Import a `.sysml` file (File, Import, SysML v2) with the package "Vehicle": an
    action def "ProvidePower" with the parameters `in item fuel : Fuel` and `out item torque : Torque`
-   that starts, forks into the actions "generateTorque" and "cool", joins them again and is done; and
+   that starts, forks into the actions "generateTorque" and "cool", joins them again and is done, with
+   a flow of `Heat` from the parameter `hot` of "generateTorque" to the parameter `warm` of "cool"; and
    a state def "VehicleStates" that enters "Off", with the states "Off", "Starting" (its entry action
    `ignite`) and "On", and the transitions from "Off" to "Starting" on "StartSignal", from "Starting"
    to "On" if "fuelOk", and from "On" to "Off" on "OffSignal"; and an action def "CheckFuel" that
-   starts, decides "enough" and is done if "fuelOk", else goes on to "refuel".
+   starts, decides "enough" and is done if "fuelOk", else goes on to "refuel", then accepts `full`
+   ("tanked") and sends a new `Torque` ("notify").
 2. Open "Vehicle", then "ProvidePower"; go back to "Vehicle" and open "VehicleStates".
 3. Go back to the Overview and export it as SysML v2 (File, Export, SysML v2).
 4. Open "Vehicle", then "VehicleStates". Connect "Starting" to "Off", pick "Transition" under "SysML
@@ -5085,16 +5106,20 @@ Test: `apps/web/e2e/j145-sysml-behaviour.spec.ts`
 
 Expected: SysML v2's behaviour (docs/agents/sysml.md, "Behaviour") is boxes and lines of the typed
 layer, not kept text. In the package the action def and the state def are boxes with «action def»
-and «state def»; the action's parameters are pins on its border, an `in` one on the left, an `out`
-one on the right, each named as SysML writes it (`in fuel : Fuel`). "ProvidePower" opens onto a
-"SysML action flow view": the actions rounded with «action», the start a filled circle, the fork and
-the join bars across the flow, the done a bull's eye, and six successions, each an arrow to the
-next. "VehicleStates" opens onto a "SysML state transition view": the states rounded with «state»,
+and «state def»; the action's parameters are pins on its border, each a small square of its own as
+a port is, with its direction as the arrow in it and its name beside it (`fuel : Fuel`).
+"ProvidePower" opens onto a "SysML action flow view": its parameters on the frame, the actions
+rounded with «action», the start a filled circle, the fork and the join bars across the flow, the
+done a bull's eye, and six successions, each an arrow to the next; the flow of heat runs from the pin
+`hot` on "generateTorque" to the pin `warm` on "cool", with a filled arrow and `of Heat`. "VehicleStates" opens onto a "SysML state transition view": the states rounded with «state»,
 "Starting" listing `entry action ignite` in its compartment "actions", a start with a succession to
 "Off", and three transitions, each labelled with its trigger or its guard (`[fuelOk]`). Exported
 unedited, the file is the one imported, byte for byte. The transition drawn says "Abort" on its line;
 exported, only one line is new, `transition first Starting accept Abort then Off;`, the last member of
-"VehicleStates". In "CheckFuel" the decision's `else refuel;` is a succession labelled `[else]`. The
+"VehicleStates". In "CheckFuel" the decision's `else refuel;` is a succession labelled `[else]`; the send "notify" is
+drawn as a box pointed at its right and the accept "tanked" as a box with a notch at its left, as UML
+draws a send-signal and an accept-event action, each with its keyword («send», «accept»), and the key
+explains both. The
 transition drawn from the action "refuel" to the decision "enough" is drawn, not refused, and the hints
 say twice that it does not run between states: it starts at Action 'refuel' and ends at Decide 'enough',
 "which is no state".
@@ -5105,11 +5130,13 @@ Test: `apps/web/e2e/j146-sysml-cases-and-sequences.spec.ts`
 
 1. Open the app. Import a `.sysml` file (File, Import, SysML v2) with the part defs "Vehicle" and
    "Driver", the requirement "massLimit" (id `R1`, a doc), the use case def "Drive Vehicle" (the
-   subject `vehicle : Vehicle`, the actor `driver : Driver`, an objective with a doc, `include use
+   subject `vehicle : Vehicle`, the actor `driver : Driver`, an objective with a doc and
+   `frame concern safety { … }` with a doc in its body, `include use
    case 'start engine' : 'Start Engine';`), the use case def "Start Engine" and the part def
-   "Ignition" (the parts `holder : Driver` with the event occurrence "turnKey" and `engine :
-   Vehicle` with "fire", `message start of StartCmd from holder.turnKey to engine.fire;` and `then
-   message running from engine to holder;`). Open "Drive Vehicle" and go back to the Overview.
+   "Ignition" (the parts `holder : Driver` with the event occurrences "seated" and "turnKey" and `engine :
+   Vehicle` with "fire", `message start of StartCmd from holder.turnKey to engine.fire;`, `then
+   message running from engine to holder;`, `message check from holder to engine;` and `first check
+   then start;`). Open "Drive Vehicle" and go back to the Overview.
    Export as SysML v2.
 2. Open "Drive Vehicle", add an "Actor" "mechanic" of the type "massLimit" from the library
    "SysML", open the hints, undo, close the hints, go back to the Overview. Open "Ignition", then
@@ -5118,25 +5145,31 @@ Test: `apps/web/e2e/j146-sysml-cases-and-sequences.spec.ts`
    pick "Verify" under "SysML relationship". Under "Model views", open "Requirements"; close it.
    Export as SysML v2.
 4. In the notation picker, under "SysML…", pick "New SysML sequence view…" and name it "Start up".
-   Add the parts "person" (type "Driver") and "car" (type "Vehicle"), and an asynchronous message
-   "start of StartCmd" from "person" to "car". Export as SysML v2.
+   Add the parts "person" (type "Driver") and "car" (type "Vehicle"), an asynchronous message
+   "start of StartCmd" from "person" to "car" and a reply "ready" from "car" to "person". Export as
+   SysML v2.
 
 Expected: cases of SysML v2, based on OMG SysML 2.0 (docs/agents/sysml.md, "Cases and
-sequences"), are boxes: "Drive Vehicle" under «use case def», with the compartments "subject"
-(`vehicle : Vehicle`) and "objective" (its doc); the include is a dashed line with an open arrow at
+sequences"), are boxes: "Drive Vehicle" under «use case def», with the compartments "objective"
+(its doc) and "frames" (`concern safety { … }`), drawn inside the frame of its subject, which says `vehicle : Vehicle` in its top left
+corner (no compartment "subject"; the key says "Subject: the frame around its case"); the include is a dashed line with an open arrow at
 "Start Engine", «include» and its name "start engine" on it. Inside "Drive Vehicle" the actor
 "driver" is a stick figure under «actor», titled `driver : Driver`. Exported unedited, the file is
 the one imported, byte for byte. The actor typed by a requirement is drawn, never refused, with a
 hint ("Actor 'mechanic' is typed by Requirement 'massLimit', a usage: SysML types an actor by a part
 or item definition"); undone, no hint is left. The ignition's sequence view has the lifelines
-"holder" and "engine" and the two messages; each event occurrence is a dot on its lifeline at the row
-of the message that starts or ends at it, its name beside it, and the key says "Event occurrence".
+"holder" and "engine" and the three messages in the order their successions give ("check",
+"start of StartCmd", "running"); each event occurrence is a dot on its lifeline at the row
+of the message that starts or ends at it, its name beside it, and "seated", which no message meets,
+a dot on the holder's lifeline above "turnKey"; the key says "Event occurrence".
 "Mass Test" is a card under «verification def», its verify a
 dashed line with «verify»; the grid says "Mass Test" verifies "massLimit"; the export is the file
 imported followed by `verification def 'Mass Test'` whose objective verifies `massLimit`. The
 sequence view is a view of its own: two lifelines, the parts' cards drawn the SysML way, the
-message between them; its export writes the two parts and `message start of StartCmd from person
-to car;`.
+messages between them, the reply dashed with an open arrow; its export writes the two parts,
+`message start of StartCmd from person to car;` and `message ready from car to person;`, and keeps
+the reply's kind in the package at the end (`metadata DiagramMessage`, `place = 2`, `kind =
+"reply"`): SysML 2.0 has no word for it.
 
 ## J147 SysML allocations and views
 

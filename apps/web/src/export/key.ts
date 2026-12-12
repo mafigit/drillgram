@@ -182,18 +182,21 @@ export interface DiagramKey {
     nodes?: readonly SysmlControlNode[]
     pins?: boolean
     guards?: boolean
+    /** A send and an accept, each in its outline: which there are. */
+    signals?: readonly ('SendActionUsage' | 'AcceptActionUsage')[]
     /** The interconnection view (SysML 4/10): a port with a direction, its arrow; the diamond of an n-ary connection. */
     directions?: boolean
     junctions?: boolean
     /** The flows and messages a connection carries, a small arrow each on its line. */
     carried?: boolean
-    /** Cases (SysML 7/10): an actor's stick figure. */
+    /** Cases (SysML 7/10): an actor's stick figure; the frame of a case's subject. */
     actors?: boolean
+    subjects?: boolean
   }
 }
 
 /** What a SysML entry of the key shows (J140): a definition's or a usage's card, or a kind of relationship as it is drawn. */
-export type SysmlKeyLook = 'definition' | 'usage' | 'direction' | 'actor' | SysmlConnectionMetaclass
+export type SysmlKeyLook = 'definition' | 'usage' | 'direction' | 'actor' | 'subject' | SysmlConnectionMetaclass
 
 /** What the key says each kind of SysML relationship is (J140), with the sign SysML v2's text writes for it. */
 const SYSML_RELATIONSHIP_WORDS: Readonly<Record<SysmlConnectionMetaclass, string>> = {
@@ -400,6 +403,7 @@ export function keyList(key: DiagramKey): KeyEntry[] {
   if (key.sysml?.abstract) entries.push({ id: 'sysml:abstract', words: 'Abstract: its name slanted', sign: { type: 'umlAbstract' } })
   if (key.sysml?.packages) entries.push({ id: 'sysml:package', words: 'Package: a folder', sign: { type: 'shape', shape: 'folder' } })
   if (key.sysml?.actors) entries.push({ id: 'sysml:actor', words: 'Actor: a stick figure in its case', sign: { type: 'sysml', look: 'actor' } })
+  if (key.sysml?.subjects) entries.push({ id: 'sysml:subject', words: 'Subject: the frame around its case', sign: { type: 'sysml', look: 'subject' } })
   if (key.sysml?.ports) entries.push({ id: 'sysml:port', words: "Port: a square on its owner's border", sign: { type: 'umlStructure', sign: 'port' } })
   if (key.sysml?.directions) entries.push({ id: 'sysml:port-direction', words: PORT_DIRECTION_KEY, sign: { type: 'sysml', look: 'direction' } })
   if (key.sysml?.junctions) entries.push({ id: 'sysml:junction', words: JUNCTION_KEY, sign: { type: 'umlActivityNode', node: 'DecisionNode' } })
@@ -413,6 +417,9 @@ export function keyList(key: DiagramKey): KeyEntry[] {
     nodesSaid.add(id)
     entries.push({ id, words, sign: { type: 'umlActivityNode', node: SYSML_CONTROL_SIGN[node] } })
   }
+  // A send and an accept in their outlines (SysML 6/10), as UML draws a send-signal and an accept-event action.
+  if (key.sysml?.signals?.includes('SendActionUsage')) entries.push({ id: 'sysml:send', words: 'Send action: a box pointed at its right', sign: { type: 'shape', shape: 'tag' } })
+  if (key.sysml?.signals?.includes('AcceptActionUsage')) entries.push({ id: 'sysml:accept', words: 'Accept action: a box with a notch at its left', sign: { type: 'shape', shape: 'odd' } })
   if (key.sysml?.pins) entries.push({ id: 'sysml:pin', words: "Parameter: a pin on its action's border, in left, out right", sign: { type: 'umlStructure', sign: 'port' } })
   if (key.sysml?.guards) entries.push({ id: 'sysml:guard', words: 'Guard, in brackets', sign: { type: 'umlGuard' } })
   // A UML activity (J106): each node once (a decision and a merge share their diamond, a fork and
@@ -471,6 +478,8 @@ export function keyList(key: DiagramKey): KeyEntry[] {
  */
 export function sysmlKeyParts(look: SysmlKeyLook): { d: string; fill: 'none' | 'line'; dashed?: true }[] {
   if (look === 'definition') return [{ d: 'M1 1H19V13H1Z', fill: 'none' }]
+  // A case's subject: a frame, its name in the corner, the case inside it (SysML 7/10).
+  if (look === 'subject') return [{ d: 'M0.5 0.5H19.5V13.5H0.5Z', fill: 'none' }, { d: 'M2 3H8', fill: 'none' }, { d: 'M7 5.5H17A2 2 0 0 1 19 7.5V10A2 2 0 0 1 17 12H7A2 2 0 0 1 5 10V7.5A2 2 0 0 1 7 5.5Z', fill: 'none' }]
   if (look === 'actor') return [{ d: 'M8.5 2.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0', fill: 'none' }, { d: 'M10 4V9M6 6H14M10 9L7 13M10 9L13 13', fill: 'none' }]
   if (look === 'usage') return [{ d: 'M5 1H15A4 4 0 0 1 19 5V9A4 4 0 0 1 15 13H5A4 4 0 0 1 1 9V5A4 4 0 0 1 5 1Z', fill: 'none' }]
   // A port's square with the arrow of its direction (SysML 4/10).
@@ -489,6 +498,7 @@ export function sysmlKeyParts(look: SysmlKeyLook): { d: string; fill: 'none' | '
     case 'Verify':
     case 'Derivation':
     case 'Refinement':
+    case 'Require':
     case 'Include':
     case 'AllocationUsage':
     case 'AllocationDefinition':

@@ -136,3 +136,84 @@ package Power {
   expect(await text(await editor.exportAs('SysML v2'))).toBe(exported)
   expect(consoleErrors).toEqual([])
 })
+
+// J142, steps 9 to 12: a part moved out of the type a chain goes through, a line added to a header
+// whose kept name moved, and the box around a view switched on: every name still finds its box, and
+// the switch comes back.
+test('J142 An imported file exported after a part left the type a chain goes through, a header got a line and a view drew its box around: the names find their boxes, the switch comes back', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.importSysml(
+    `package Plant {
+    part def Vehicle;
+    part def Base;
+    package Kinds;
+    part def Engine {
+        port fuelIn;
+    }
+    part def Tank {
+        port fuelOut;
+    }
+    part def Car :> Vehicle {
+        part engine : Engine;
+    }
+    part def Chassis;
+    part def Rig {
+        part car : Car;
+        part tank : Tank;
+        connect tank.fuelOut to car.engine.fuelIn;
+        attribute load = car.engine;
+    }
+}
+`,
+    'plant.sysml',
+  )
+  await editor.drillDown('Plant')
+
+  // engine moved out of Car, which car.engine went through, into Chassis.
+  await editor.drillDown('Car')
+  await editor.moveInto('engine', 'Chassis, in Plant')
+  await expect(editor.element('engine')).toHaveCount(0)
+  // The connection's end no longer leads to it: a hint says so, and what the text will do.
+  await editor.openHints()
+  await expect(editor.hints.filter({ hasText: 'car.engine.fuelIn' })).toHaveText([
+    "Connection 'tank' to 'car' ends at car.engine.fuelIn, but Part 'engine' no longer stands in what Part 'car' is: it moved to Part def 'Chassis'. SysML v2 text cuts the end to car",
+  ])
+  await editor.backTo('Plant')
+
+  // Vehicle moved into Kinds; Car specializes Base too: its header is written anew.
+  await editor.moveInto('Vehicle', 'Kinds, in Plant')
+  await expect(editor.element('Vehicle')).toHaveCount(0)
+  await editor.connectSysml('Car', 'Base', 'Specialization')
+  await expect(editor.sysmlRelationship('Specialization').first()).toBeVisible()
+
+  // Inside Rig, Plant drawn around it.
+  await editor.drillDown('Rig')
+  await editor.notation.click()
+  await page.getByRole('checkbox', { name: 'Draw Plant around it' }).check()
+  await page.keyboard.press('Escape')
+  await expect(editor.enclosing).toBeVisible()
+
+  await editor.backTo('Overview')
+  const exported = await text(await editor.exportAs('SysML v2'))
+  // Car lost its only member: `;` again. The end and the expression are cut to the car: the engine is no feature of it any more.
+  expect(exported).toContain('    part def Car :> Kinds::Vehicle, Base;\n')
+  expect(exported).toContain('        connect tank.fuelOut to car;\n')
+  expect(exported).toContain('        attribute load = car;\n')
+  expect(exported).toContain('    part def Chassis {\n        part engine : Engine;\n    }\n')
+  expect(exported).toMatch(/viewName = "Plant::Rig";\n[\s\S]*?enclosing = true;\n/)
+
+  // Imported into a new workspace: Plant drawn around Rig's view, the switch on.
+  await editor.newWorkspace('Imported')
+  await editor.importSysml(exported, 'plant.sysml')
+  await editor.drillDown('Plant')
+  await editor.drillDown('Rig')
+  await expect(editor.enclosing).toBeVisible()
+  await expect(editor.enclosing).toContainText('Plant')
+  await editor.notation.click()
+  await expect(page.getByRole('checkbox', { name: 'Draw Plant around it' })).toBeChecked()
+  await page.keyboard.press('Escape')
+  await editor.backTo('Overview')
+  // Exported unedited: the same file.
+  expect(await text(await editor.exportAs('SysML v2'))).toBe(exported)
+  expect(consoleErrors).toEqual([])
+})

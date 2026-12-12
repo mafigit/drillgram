@@ -5,7 +5,7 @@ import { sysmlFormat } from '../format'
 import { sysmlDiagramOfView } from '../view'
 import { sysmlViewFiltered } from '../text/viewFiltered'
 import { isSysmlToken, parseSysml, readSysmlDiagram, readSysmlLayout, sysmlLayoutMember, SysmlTextEditor, writeSysml, writeSysmlLayout } from '../text'
-import type { Diagram, DrawnBox } from '../../diagram/model'
+import type { Diagram, DiagramElement, DrawnBox } from '../../diagram/model'
 import type { SysmlMemberDescription, SysmlTextElement, SysmlViewLayout } from '../text'
 
 // SysML v2 texts of our own that the official examples check (SysML 10/10, deploy/sysml-check)
@@ -398,6 +398,43 @@ package Mission {
 }
 `,
   },
+  // SysML 6/10's last gaps (#98): parameters as pins with a flow of items between them, a decision of
+  // no name with an else, and a state machine whose entry action says more than `entry;`, then its
+  // initial transition.
+  {
+    name: 'round-trip-behaviour-gaps',
+    text: `package Brewing {
+    private import ScalarValues::*;
+    item def Water;
+    action def Brew {
+        in item water : Water;
+        out item coffee : Water;
+        first start then heat;
+        action heat {
+            in item cold : Water;
+            out item hot : Water;
+        }
+        then decide;
+            if true then pour;
+            else done;
+        action pour {
+            in item hot : Water;
+        }
+        flow of Water from heat.hot to pour.hot;
+    }
+    state def Kettle {
+        attribute warm : Boolean;
+        entry action fill {
+            doc /* Water in. */
+        } then Cold;
+        state Cold;
+        state Hot;
+        state Idle;
+        transition first Cold if warm then Hot;
+    }
+}
+`,
+  },
   {
     // SysML 5/10: requirements with ids, text, a subject and constraints, nested; satisfy, verify,
     // derivation and refinement, which the import reads as lines.
@@ -452,9 +489,10 @@ package Mission {
 `,
   },
   {
-    // SysML 7/10: use cases with a subject, actors, an objective and includes; an analysis with its
-    // result; verification cases whose objective verifies a requirement; messages between the parts
-    // of an occurrence, in their order, one to an event occurrence.
+    // SysML 7/10: use cases with a subject, actors, an objective (a frame with a body, a row of the
+    // case) and includes; an analysis with its result; verification cases whose
+    // objective verifies a requirement; a require that names a requirement; messages between the parts
+    // of an occurrence, in their order, one to an event occurrence, one put first by a succession.
     name: 'round-trip-cases',
     text: `package Driving {
     private import ScalarValues::*;
@@ -475,8 +513,14 @@ package Mission {
         actor passengers : Driver[0..4];
         objective {
             doc /* Get the driver where they want to go. */
+            frame concern safety {
+                doc /* Nobody gets hurt. */
+            }
         }
         include use case 'start engine' : 'Start Engine';
+    }
+    requirement <'R2'> safe {
+        require massLimit;
     }
     use case def 'Start Engine' {
         subject vehicle : Vehicle;
@@ -499,11 +543,14 @@ package Mission {
     verification massCheck : MassTest;
     occurrence def StartUp {
         part driver : Driver {
+            event occurrence seated;
             event occurrence turnKey;
         }
         part car : Vehicle;
         message start of StartCmd from driver.turnKey to car;
         then message ready of Ready from car to driver;
+        message check from driver to car;
+        first check then start;
     }
 }
 `,
@@ -830,6 +877,63 @@ export function editedBehaviour(text: string): string {
 
 
 /**
+ * SysML 6/10's last gaps (#98), imported and written by the export after edits: a pin renamed and one
+ * added, the initial transition after an entry action turned to another state, an else from a start
+ * that is no element of the text, an else in a state's body (a transition: SysML has no `else`
+ * there) and a line to a decision of no name coloured and dashed.
+ */
+export function editedBehaviourGaps(text: string): string {
+  const diagram = sysmlFormat.parse(text)
+  const named = (name: string, owner?: string): DiagramElement => diagram.elements.find((one) => one.name === name && (owner === undefined || one.inside === named(owner).id))!
+  const lineOf = (from: DiagramElement, to: DiagramElement) => diagram.relationships.find((line) => line.from === from.id && line.to === to.id)!
+  named('coffee').name = 'brew'
+  diagram.elements.push({ id: 'cup', kind: 'box', name: 'cup', inside: named('Brew').id, sysml: { metaclass: 'ItemUsage', type: 'Water', direction: 'in', isParameter: true } })
+  lineOf(named('start', 'Kettle'), named('Cold')).to = named('Idle').id
+  diagram.relationships.push(
+    { from: named('start', 'Brew').id, to: named('pour').id, label: '[else]', sysml: { metaclass: 'Succession', guard: 'else' } },
+    { from: named('Cold').id, to: named('Idle').id, label: '[else]', sysml: { metaclass: 'Succession', guard: 'else' } },
+  )
+  Object.assign(lineOf(named('decide'), named('pour')), { colour: 'red', line: 'dashed' })
+  return sysmlFormat.serialize(diagram)
+}
+
+/** SysML 6/10's last gaps drawn in the app: pins with a flow of items between them, a state that starts after its entry action, an else in a state's body. */
+const DRAWN_BEHAVIOUR_GAPS: Diagram = {
+  level: 'context',
+  title: 'Overview',
+  notation: 'sysmlActionFlow',
+  elements: [
+    { id: 'Water', kind: 'box', name: 'Water', sysml: { metaclass: 'ItemDefinition' } },
+    { id: 'Boiled', kind: 'box', name: 'Boiled', sysml: { metaclass: 'ItemDefinition' } },
+    { id: 'brew', kind: 'box', name: 'Brew', sysml: { metaclass: 'ActionDefinition' } },
+    { id: 'heat', kind: 'box', name: 'heat', inside: 'brew', sysml: { metaclass: 'ActionUsage' } },
+    { id: 'hot', kind: 'box', name: 'hot', inside: 'heat', sysml: { metaclass: 'ItemUsage', type: 'Water', direction: 'out', isParameter: true } },
+    { id: 'pour', kind: 'box', name: 'pour', inside: 'brew', sysml: { metaclass: 'ActionUsage' } },
+    { id: 'into', kind: 'box', name: 'into', inside: 'pour', sysml: { metaclass: 'ItemUsage', type: 'Water', direction: 'in', isParameter: true } },
+    { id: 'kettle', kind: 'box', name: 'Kettle', sysml: { metaclass: 'StateDefinition', entry: 'action fill' } },
+    { id: 'kstart', kind: 'box', name: 'start', inside: 'kettle', sysml: { metaclass: 'StartNode' } },
+    { id: 'cold', kind: 'box', name: 'Cold', inside: 'kettle', sysml: { metaclass: 'StateUsage' } },
+    { id: 'warm', kind: 'box', name: 'Warm', inside: 'kettle', sysml: { metaclass: 'StateUsage' } },
+  ],
+  relationships: [
+    { from: 'heat', to: 'pour', sysml: { metaclass: 'Succession' } },
+    { from: 'hot', to: 'into', sysml: { metaclass: 'FlowUsage', item: 'Water' } },
+    { from: 'kstart', to: 'cold', sysml: { metaclass: 'Succession' } },
+    { from: 'cold', to: 'warm', label: 'Boiled', sysml: { metaclass: 'Transition', trigger: 'Boiled' } },
+    { from: 'warm', to: 'cold', label: '[else]', sysml: { metaclass: 'Succession', guard: 'else' } },
+  ],
+  layout: {
+    boxes: {
+      brew: { x: 40, y: 40, width: 600, height: 400 },
+      hot: { x: 200, y: 50, width: 24, height: 24 },
+      kettle: { x: 700, y: 40, width: 400, height: 300 },
+      kstart: { x: 20, y: 20, width: 40, height: 40 },
+    },
+    lines: [],
+  },
+}
+
+/**
  * Requirements drawn in the app (SysML 5/10), as the export writes them fresh: a requirement with its
  * id, text, subject and constraints, one nested in it, a constraint def, and a satisfy, a verify, a
  * derivation and a refinement, with the library's names qualified.
@@ -915,6 +1019,9 @@ export function editedCases(text: string): string {
   const [driver, car] = sequence.lifelines.map((one) => one.object)
   sequence.fragments.reverse()
   sequence.fragments.push({ id: 'm9', kind: 'async', from: driver!, to: car!, text: 'stop of StartCmd' })
+  // A reply, which the package at the end says; a concern added to the objective's.
+  Object.assign(sequence.fragments.find((one) => 'text' in one && one.text === 'ready of Ready')!, { kind: 'reply' })
+  drive!.sysml = { ...drive!.sysml!, concerns: [{ name: 'comfort' }] }
   return sysmlFormat.serialize(diagram)
 }
 
@@ -1055,14 +1162,29 @@ const DRAWN_GAPS: Diagram = {
     { id: 'Night', kind: 'box', name: 'Night', inside: 'pkg', sysml: { metaclass: 'OccurrenceDefinition' } },
     { id: 'horn', kind: 'box', name: 'horn', inside: 'Night', sysml: { metaclass: 'PartUsage', unmapped: ['event occurrence honk;'] } },
     { id: 'sleeper', kind: 'box', name: 'sleeper', inside: 'Night', sysml: { metaclass: 'PartUsage', type: 'Person', unmapped: ['event occurrence wake;'] } },
+    // The gaps closed after SysML 7/10: a case's subject (its frame) and its objective's frame, a require that names a requirement, a reply and a succession between messages.
+    { id: 'rested', kind: 'box', name: 'rested', inside: 'pkg', sysml: { metaclass: 'RequirementUsage', shortName: 'Q2' } },
+    {
+      id: 'commute', kind: 'box', name: 'commute', inside: 'pkg',
+      sysml: { metaclass: 'UseCaseUsage', subject: { name: 'v', type: 'Vehicle' }, objective: 'Arrive rested.', frames: ['calm'] },
+    },
   ],
-  relationships: [{ from: 'left', to: 'right', sysml: { metaclass: 'ConnectionUsage', sourceChain: 'left.pin', targetChain: 'right.pin' } }],
+  relationships: [
+    { from: 'left', to: 'right', sysml: { metaclass: 'ConnectionUsage', sourceChain: 'left.pin', targetChain: 'right.pin' } },
+    { from: 'quiet', to: 'rested', sysml: { metaclass: 'Require' } },
+  ],
   referred: {
     night: {
       name: 'Night',
       notation: 'sysmlSequence',
       boxes: [{ id: 'horn', kind: 'box', name: 'horn' }, { id: 'sleeper', kind: 'box', name: 'sleeper' }],
-      interaction: { lifelines: [{ object: 'horn' }, { object: 'sleeper' }], fragments: [{ id: 'm1', kind: 'async', from: 'horn', to: 'sleeper', text: 'beep', sysml: { fromEvent: 'honk', toEvent: 'wake' } }] },
+      interaction: {
+        lifelines: [{ object: 'horn' }, { object: 'sleeper' }],
+        fragments: [
+          { id: 'm1', kind: 'async', from: 'horn', to: 'sleeper', text: 'beep', sysml: { fromEvent: 'honk', toEvent: 'wake' } },
+          { id: 'm2', kind: 'reply', from: 'sleeper', to: 'horn', text: 'grumble', sysml: { follows: ['beep'] } },
+        ],
+      },
     },
   },
 }
@@ -1082,6 +1204,8 @@ export function exportedSysmlSamples(): SysmlSample[] {
     { name: 'exported-cases-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_CASES)) },
     { name: 'round-trip-cases-edited', text: editedCases(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-cases')!.text) },
     { name: 'round-trip-behaviour-edited', text: editedBehaviour(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-behaviour')!.text) },
+    { name: 'round-trip-behaviour-gaps-edited', text: editedBehaviourGaps(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-behaviour-gaps')!.text) },
+    { name: 'exported-behaviour-gaps-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_BEHAVIOUR_GAPS)) },
     { name: 'exported-allocations-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_ALLOCATIONS)) },
     { name: 'exported-gaps-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_GAPS)) },
     { name: 'round-trip-allocations-and-views-edited', text: editedAllocationsAndViews(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-allocations-and-views')!.text) },
@@ -1089,6 +1213,7 @@ export function exportedSysmlSamples(): SysmlSample[] {
     { name: 'round-trip-filtered-views-by-hand', text: filteredViewByHand(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-filtered-views')!.text) },
     { name: 'round-trip-filtered-views-edited', text: editedFilteredViews(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-filtered-views')!.text) },
     ...SYSML_ROUND_TRIPS.map((one) => ({ name: `${one.name}-exported`, text: exportedSysml(one.text) })),
+    { name: 'round-trip-export-gaps-edited', text: editedExportGaps() },
   ]
 }
 
@@ -1105,6 +1230,63 @@ export function editedInterconnectionGaps(text: string): string {
   named('cooler').name = 'radiator'
   // The connection that carries fuel renamed: written anew, its flow and message as they were written.
   diagram.relationships.find((line) => line.label === 'feed')!.label = 'supply'
+  return sysmlFormat.serialize(diagram)
+}
+
+/**
+ * A text of ours imported and written by the export after the edits that #95's last gaps are about
+ * (SysML 3/10): parts moved out of the type the chains of connections went through: into the type
+ * of one of its parts (`car.engine.fuelIn` becomes `car.powertrain.engine.fuelIn`), into a package
+ * (`Kinds::spare.fuelIn`), and into a definition no way leads to (the end and the value cut to
+ * `car`); a header's line added while the box its kept name points to moved,
+ * a package without its folder, a port row added to a part def written with `;` and taken out, and
+ * the box around a view switched on.
+ */
+export function editedExportGaps(): string {
+  const text = `// Our own example of the export's edits.
+package Plant {
+    part def Vehicle;
+    part def Base;
+    package Kinds;
+    part def Engine {
+        port fuelIn;
+    }
+    part def Brake {
+        port pad;
+    }
+    part def Powertrain;
+    part def Car :> Vehicle {
+        part powertrain : Powertrain;
+        part engine : Engine;
+        part spare : Engine;
+        part brake : Brake;
+    }
+    part def Chassis;
+    part def Tank {
+        port fuelOut;
+    }
+    part def Rig {
+        part car : Car;
+        part tank : Tank;
+        connect tank.fuelOut to car.engine.fuelIn;
+        connect tank.fuelOut to car.spare.fuelIn;
+        connect tank.fuelOut to car.brake.pad;
+        part stop = car.brake;
+    }
+}
+`
+  const first = sysmlFormat.parse(text)
+  first.elements.find((one) => one.name === 'Base')!.sysml!.ports = [{ name: 'mount' }]
+  const diagram = sysmlFormat.parse(sysmlFormat.serialize(first))
+  const named = (name: string) => diagram.elements.find((one) => one.name === name)!
+  delete named('Base').sysml!.ports
+  named('engine').inside = named('Powertrain').id
+  named('spare').inside = named('Kinds').id
+  named('brake').inside = named('Chassis').id
+  named('Vehicle').inside = named('Kinds').id
+  diagram.relationships.push({ from: named('Car').id, to: named('Base').id, sysml: { metaclass: 'Specialization' } })
+  delete named('Kinds').shape
+  named('Rig').viewEnclosing = true
   return sysmlFormat.serialize(diagram)
 }
 

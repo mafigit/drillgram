@@ -1,5 +1,5 @@
 import { plainLines } from '@/lib/markdown'
-import { LINE_COLOURS, LINE_COLOUR_HEX, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isControlNode, isInstance, isPort, isInterconnectionJunction, junctionTitle, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlSign, sysmlCompartmentsOf, sysmlTitle, typedName, vertexSize } from '@drillgram/model'
+import { LINE_COLOURS, LINE_COLOUR_HEX, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isControlNode, isInstance, isPort, isInterconnectionJunction, junctionTitle, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlSign, sysmlCompartmentsOf, sysmlSubjectFrame, sysmlTitle, typedName, vertexSize } from '@drillgram/model'
 import type { BorderSide, BoxShape, ElementKind, LineColour, LineStyle, FillColour, Point, SysmlConnection, SysmlElement, TableColumn, UmlConnection, UmlElement } from '@drillgram/model'
 import { codeBadge, isAbstractCode } from '../components/canvas/codeLanguages'
 import { KIND_LABEL, cardType } from '../components/canvas/kinds'
@@ -8,8 +8,8 @@ import { ICON_NODE_TOP, boxShape, iconNodeSize } from '../components/canvas/shap
 import type { GroupStyleLook } from '../components/canvas/groupStyles'
 import { umlDashed, umlEnds } from '../components/canvas/umlEnds'
 import { drawnAsClassifier, drawnAsObject, taggedValueRows, umlKeywords } from '../components/canvas/umlForm'
-import { drawnAsSysml, sysmlCorners, sysmlKeywordOf } from '../components/canvas/sysmlForm'
-import { STICK_FIGURE } from '../components/canvas/sysmlCases'
+import { drawnAsSysml, drawnInSysmlOutline, sysmlCorners, sysmlKeywordOf } from '../components/canvas/sysmlForm'
+import { STICK_FIGURE, SUBJECT_FRAME } from '../components/canvas/sysmlCases'
 import { sysmlDashed, sysmlEnds, sysmlFlowMarks } from '../components/canvas/sysmlEnds'
 import { portArrowPath, portArrows } from '../components/canvas/sysmlInterconnection'
 import { ARTIFACT_SIGN } from '../components/canvas/structureShapes'
@@ -557,12 +557,19 @@ function sysmlCard(card: SceneCard & { sysml: SysmlElement }, options: SvgOption
   const { sysml } = card
   const look = sysmlCorners(sysml) ?? 'other'
   const compartments = sysmlCompartmentsOf(sysml).map((compartment): Compartment => ({ what: compartment.name, titled: true, rows: compartment.rows.map((text, at) => ({ text, ...(compartment.pins?.[at] !== undefined && { pin: compartment.pins[at] }) })) }))
+  // A case's subject (SysML 7/10): the card is its frame, square, its name in the top left corner, the case inside.
+  const subject = sysmlSubjectFrame(sysml)
+  const inner = subject === undefined ? card : { ...card, x: card.x + SUBJECT_FRAME.pad, y: card.y + SUBJECT_FRAME.head, width: card.width - 2 * SUBJECT_FRAME.pad, height: card.height - SUBJECT_FRAME.head - SUBJECT_FRAME.pad }
   const parts = classifierParts(
-    card,
+    inner,
     { radius: SYSML_RADIUS[look], keywords: sysmlKeywordOf(sysml), name: card.uml ? card.name : sysmlTitle(card.name, sysml), nameLook: sysml.isAbstract ? ' font-style="italic"' : '', compartments, figure: sysml.metaclass === 'ActorUsage' },
     options,
   )
-  return `<g data-sysml-card="${escapeXml(card.name)}" data-sysml="${look}">${parts.join('')}</g>`
+  const drawn = `<g data-sysml-card="${escapeXml(card.name)}" data-sysml="${look}">${parts.join('')}</g>`
+  if (subject === undefined) return drawn
+  const name = truncate(subject, card.width - 2 * SUBJECT_FRAME.nameX, FONT.feature, options.measure)
+  const frame = `<rect x="${n(card.x + 0.5)}" y="${n(card.y + 0.5)}" width="${n(card.width - 1)}" height="${n(card.height - 1)}" fill="none" stroke="${COLOURS['card-foreground']}"/>${text({ x: card.x + SUBJECT_FRAME.nameX, y: card.y + SUBJECT_FRAME.nameY, text: name, font: FONT.feature, size: 11, weight: 400, fill: COLOURS['card-foreground'], anchor: 'start' })}`
+  return `<g data-sysml-subject="${escapeXml(subject)}">${frame}${drawn}</g>`
 }
 
 const TABLE = { radius: 6, head: 36, row: 20, key: 16, padLeft: 6, padRight: 10, gap: 5, type: 96 }
@@ -789,7 +796,8 @@ function cardItself(card: SceneCard, options: SvgOptions): string {
   // does: its lines as written, in a monospaced font, from the top left; no name.
   const constraint = constraintText(card.uml)
   if (constraint !== undefined) return `<g data-constraint="">${parts.join('')}${constraintLines(card, constraint, inner, pad, options.measure)}</g>`
-  const name = wrap(card.name, Math.max(inner - 2 * iconsRoom, 20), 2, FONT.name, measure)
+  // A send or an accept in its own outline (SysML 6/10) says its title, `Stop() to driver`.
+  const name = wrap(drawnInSysmlOutline(card) ? sysmlTitle(card.name, card.sysml!) : card.name, Math.max(inner - 2 * iconsRoom, 20), 2, FONT.name, measure)
   const nameHeight = Math.max(name.length, 1) * CARD.nameLine
   // What runs inside a deployment node, under its name, as its card names it (J83, #63).
   const inside = card.inside && card.inside.length > 0 ? insideRows(card.inside, inner, measure) : []
@@ -818,9 +826,11 @@ function cardItself(card: SceneCard, options: SvgOptions): string {
     ),
   )
   // A box in the outline its metaclass gives it says its keywords over its name (J110: «executionEnvironment»).
+  // So does a send or an accept in SysML's (SysML 6/10): «send», «accept».
   const keywords = card.uml && card.shape && METACLASS_SHAPE[card.uml.metaclass] === card.shape ? umlKeywords(card.uml) : []
-  if (keywords.length > 0) {
-    const said = truncate(keywords.map((keyword) => `«${keyword}»`).join(' '), inner, FONT.keywords, measure)
+  const sysmlSaid = drawnInSysmlOutline(card) ? sysmlKeywordOf(card.sysml!) : undefined
+  if (keywords.length > 0 || sysmlSaid !== undefined) {
+    const said = truncate(sysmlSaid ?? keywords.map((keyword) => `«${keyword}»`).join(' '), inner, FONT.keywords, measure)
     parts.push(text({ x: middle, y: start - 7, text: said, font: FONT.keywords, size: 10.5, weight: 400, fill: COLOURS['muted-foreground'] }))
   }
   if (iconNode) {

@@ -8,10 +8,15 @@ import type { SysmlFeature } from './model'
 //
 // - A case keeps its subject (`subject vehicle : Vehicle`, the part requirements keep too) and its
 //   objective: the doc of `objective { doc /* … */ }`, which the card shows in a compartment. A
-//   verification case's objective verifies requirements: those are lines (`Verify`), not text.
+//   verification case's objective verifies requirements: those are lines (`Verify`), not text. Its
+//   subject is drawn as a frame around the case, named as SysML writes it (`vehicle : Vehicle`), as
+//   UML draws the subject of its use cases (#99); a requirement's subject stays a compartment.
 // - An actor (`actor driver : Driver`) is a part usage that its case owns as an actor: a box inside
 //   its case, drawn as a stick figure. SysML's grammar calls it an `ActorUsage`; its metaclass is a
 //   part usage's, which a box of ours says as `ActorUsage` to keep where it stands.
+// - The concerns and frames of a case's objective (a requirement, where SysML 2.0 takes them) are rows
+//   of the case, in the compartments a requirement has for them. A stakeholder is none: it is a
+//   parameter, which an objective may not have before its subject.
 // - An analysis case's result (`return economy : Real;`) stays text, kept on its box.
 
 /** The definitions of cases, drawn with square corners. */
@@ -46,7 +51,10 @@ export interface SysmlCaseParts {
   objective?: string
 }
 
-const CASE = ['isAbstract', 'shortName', 'doc', 'attributes', 'origin', 'unmapped', 'subject', 'objective'] as const
+// Its objective's concerns and frames too: SysML 2.0 takes them in a requirement's body, the objective's. Not
+// stakeholders: a stakeholder is a parameter, and the pilot refuses one in an objective, whose subject must
+// be its first ("Subject must be first parameter").
+const CASE = ['isAbstract', 'shortName', 'doc', 'attributes', 'origin', 'unmapped', 'subject', 'objective', 'concerns', 'frames'] as const
 const USED = ['type', 'multiplicity'] as const
 
 /** The parts each keeps, for `SYSML_ELEMENT_PARTS`. An actor keeps what a part usage of no ports does, but `abstract`, which SysML does not write before `actor`. */
@@ -86,11 +94,17 @@ export function tidySysmlObjective(value: unknown): string | undefined {
   return trimmed === '' ? undefined : trimmed
 }
 
-/** The compartments a case shows besides its attributes: its subject first, its objective after them. */
-export function caseCompartments(sysml: SysmlCaseParts & { metaclass: string; subject?: SysmlFeature }): { before: { name: string; rows: string[] }[]; after: { name: string; rows: string[] }[] } {
+/**
+ * The compartments a case shows besides its attributes: its objective, after them. Its subject is
+ * no compartment: it is the frame around the case (`sysmlSubjectFrame` in features.ts), as UML draws
+ * a use case's subject.
+ */
+export function caseCompartments(sysml: SysmlCaseParts & { metaclass: string }): { before: { name: string; rows: string[] }[]; after: { name: string; rows: string[] }[] } {
   if (!isSysmlCase(sysml.metaclass)) return { before: [], after: [] }
-  return {
-    before: sysml.subject !== undefined ? [{ name: 'subject', rows: [`${sysml.subject.name}${sysml.subject.type !== undefined ? ` : ${sysml.subject.type}` : ''}`] }] : [],
-    after: sysml.objective !== undefined ? [{ name: 'objective', rows: [sysml.objective] }] : [],
-  }
+  return { before: [], after: sysml.objective !== undefined ? [{ name: 'objective', rows: [sysml.objective] }] : [] }
+}
+
+/** The subject of a case, which its frame says: none for what is no case, or a case of no subject. */
+export function framedSubject(sysml: { metaclass: string; subject?: SysmlFeature }): SysmlFeature | undefined {
+  return isSysmlCase(sysml.metaclass) ? sysml.subject : undefined
 }

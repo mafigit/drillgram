@@ -10,14 +10,18 @@
 //   start a filled circle, the done a bull's eye, a fork and a join a bar, a decision and a merge a
 //   diamond. The start and the done are no metaclasses of SysML: they are the `start` and `done`
 //   every action has (`first start;`, `then done;`), and a state's empty `entry;` its start.
-// - An action's parameters (`in item fuel : Fuel`) are rows, drawn as pins on its border; a
-//   state's `entry`, `do` and `exit` actions are its parts, as written after the keyword.
+// - An action's parameter (`in item fuel : Fuel`) is a pin: an item or attribute usage with
+//   `isParameter`, a box stuck on its action's border as a port is on a part's (`isPort`), so that
+//   a flow of items runs to it. One drawn as a row of the compartment "parameters" stays a row,
+//   drawn with a pin of its own at its row. A state's `entry`, `do` and `exit` actions are its parts,
+//   as written after the keyword.
 // - A succession (`first a then b`, `then b`, `if guard then b`) and a transition (`transition first
 //   A accept Sig if guard do act then B`) are lines: their trigger, guard and effect are kept as
 //   written, not evaluated, and the line says them (`sysmlLineLabel`). `else b;` after a decision is
 //   a succession whose guard is `else`, drawn `[else]`.
 // - A perform names the action it performs (`perform steer;`): `performs`, as written.
 
+import type { BoxShape } from '../diagram/model'
 import type { Size } from '../diagram/workspace'
 import type { UmlControlNode } from '../uml/activity'
 import type { ViewNotation } from '../uml/model'
@@ -72,8 +76,13 @@ export const SYSML_BEHAVIOUR_KEYWORD: Readonly<Record<SysmlBehaviourMetaclass, s
 
 /** The parts of a box that behaviour brings (`SysmlElement` has them). */
 export interface SysmlBehaviourParts {
-  /** An action's (or a state's) parameters, `in item fuel : Fuel`: rows, drawn as pins on its border. */
+  /** An action's (or a state's) parameters, `in item fuel : Fuel`, drawn as rows of the compartment "parameters", each with a pin at its row. */
   parameters?: SysmlFeature[]
+  /**
+   * Of an item or an attribute usage in an action or a state: it is one of its parameters, a pin, a
+   * box stuck on its owner's border as a port is (`isPort`). `true` only when set.
+   */
+  isParameter?: true
   /** `state s parallel`: its states run side by side. `true` only when set. */
   isParallel?: true
   /** A state's entry action as written after `entry`: `action ignite`, `ignite`. */
@@ -98,6 +107,7 @@ export const SYSML_BEHAVIOUR_TEXT_PARTS = ['entry', 'do', 'exit', 'payload', 'vi
 /** What a box says it has when it has a part its metaclass does not, after "only a …". */
 export const SYSML_BEHAVIOUR_PART_SAID: Readonly<Record<keyof SysmlBehaviourParts, string>> = {
   parameters: 'has parameters',
+  isParameter: 'is a parameter',
   isParallel: 'is parallel',
   entry: 'has an entry action',
   do: 'has a do action',
@@ -106,6 +116,14 @@ export const SYSML_BEHAVIOUR_PART_SAID: Readonly<Record<keyof SysmlBehaviourPart
   via: 'has a via',
   receiver: 'has a receiver',
   performs: 'performs an action',
+}
+
+/** The part an item or an attribute usage gets from behaviour (`SYSML_ELEMENT_PARTS` adds it to theirs): being a parameter, a pin. */
+export const SYSML_PIN_PARTS = ['isParameter'] as const
+
+/** Whether a box is a parameter of its action drawn as a pin: a box stuck on its owner's border, as a port is. */
+export function isSysmlPin(sysml: { metaclass: string; isParameter?: boolean } | undefined): boolean {
+  return (sysml?.metaclass === 'ItemUsage' || sysml?.metaclass === 'AttributeUsage') && sysml.isParameter === true
 }
 
 // The parts each metaclass keeps, beside those of the general view (`SYSML_ELEMENT_PARTS`).
@@ -146,6 +164,13 @@ export function sysmlNodeSize(sysml: { metaclass: string } | undefined): Size | 
   if (sysml !== undefined && isInterconnectionJunction(sysml.metaclass)) return JUNCTION_SIZE
   return sysml !== undefined && isSysmlControlNode(sysml.metaclass) ? NODE_SIZE[sysml.metaclass] : undefined
 }
+
+/**
+ * The outline a send and an accept are drawn with, as UML draws a send-signal action and an
+ * accept-event action (SysML 2.0's notation takes them over): a box pointed at its right, a box with
+ * a notch at its left (the box shapes `tag` and `odd`). Their keyword and title stand inside it.
+ */
+export const SYSML_BEHAVIOUR_SHAPE = { SendActionUsage: 'tag', AcceptActionUsage: 'odd' } as const satisfies Partial<Record<SysmlBehaviourMetaclass, BoxShape>>
 
 /** The sign of UML's activity each control node is drawn with, on the canvas, in the picture and the key: a start UML's initial node, a done its final node. */
 export const SYSML_CONTROL_SIGN: Readonly<Record<SysmlControlNode, UmlControlNode>> = {

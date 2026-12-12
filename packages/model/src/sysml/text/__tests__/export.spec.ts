@@ -167,9 +167,9 @@ describe('a drawn model written fresh', () => {
       level: 'context',
       notation: 'sysmlGeneral',
       elements: [
-        { id: 'p', kind: 'box', name: 'Vehicles', sysml: { metaclass: 'Package' } },
+        { id: 'p', kind: 'box', name: 'Vehicles', shape: 'folder', sysml: { metaclass: 'Package' } },
         { id: 'v', kind: 'box', name: 'Vehicle', inside: 'p', sysml: { metaclass: 'PartDefinition' } },
-        { id: 'q', kind: 'box', name: 'Power', sysml: { metaclass: 'Package' } },
+        { id: 'q', kind: 'box', name: 'Power', shape: 'folder', sysml: { metaclass: 'Package' } },
         { id: 'b', kind: 'box', name: 'Battery', inside: 'q', sysml: { metaclass: 'PartDefinition' } },
         { id: 'e', kind: 'box', name: 'Electric', inside: 'p', sysml: { metaclass: 'PartDefinition' } },
       ],

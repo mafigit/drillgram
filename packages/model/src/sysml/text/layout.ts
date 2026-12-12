@@ -33,6 +33,8 @@ import type { SysmlTextMemberDescription } from './writer'
 // - Positions are kept to a hundredth.
 
 export const SYSML_LAYOUT_PACKAGE = 'DiagramLayouts'
+/** The shape of a box with no outline of its own where its metaclass gives one (`SysmlBoxData.shape`). */
+export const SYSML_NO_SHAPE = 'none'
 export const SYSML_LAYOUT_DEFINITION = 'DiagramLayout'
 
 /** Where a view draws one element. */
@@ -49,6 +51,8 @@ export interface SysmlViewLayout {
   /** The name of the view. */
   view: string
   boxes: SysmlBoxPlace[]
+  /** On the view inside a box: whether the box around it is drawn as a boundary (`View.enclosing`, J96), where it is switched. */
+  enclosing?: boolean
 }
 
 /**
@@ -73,7 +77,11 @@ export interface SysmlBoxData {
   role?: 'boundary' | 'enclosing'
   /** The colour its card is filled with (`DiagramElement.fill`). */
   fill?: string
-  /** Its outline, where it is not the one its metaclass gives (`DiagramElement.shape`). */
+  /**
+   * Its outline, where it is not the one its metaclass gives (`DiagramElement.shape`); `none`
+   * (`SYSML_NO_SHAPE`) where its metaclass gives one and it has none of its own: a package that
+   * lost its folder is a plain box.
+   */
   shape?: string
   /** The names of its icons, by a space between them (`DiagramElement.icons`). */
   icons?: string
@@ -97,11 +105,27 @@ export interface SysmlLineData {
   style?: string
 }
 
-/** A row of a compartment that the text writes as a member and the import would read as a box: a port of the compartment "ports". */
+/**
+ * A row of a compartment that the text writes as a member and the import would read as a box: a
+ * port of the compartment "ports", a parameter of the compartment "parameters" (SysML 6/10: else a pin).
+ */
 export interface SysmlRowData {
   /** The member's qualified name, as a layout's row names a box. */
   element: string
-  compartment: 'ports'
+  compartment: 'ports' | 'parameters'
+}
+
+/**
+ * The kind of a message of a sequence view (SysML 7/10) where it is not SysML's own: SysML 2.0 has no
+ * word for a synchronous call or a reply (its message is a transfer, asynchronous), so a message drawn
+ * as one is said here. The message is named by its sequence, the qualified name of the box its
+ * messages stand in (`""`: the top of the file), and its `place` among them, from 1, in the order the
+ * sequence view draws them.
+ */
+export interface SysmlMessageData {
+  sequence: string
+  place: number
+  kind: string
 }
 
 /** The diagram's level and notation, where they are not an import's: a context diagram in the SysML general view. */
@@ -117,9 +141,10 @@ export interface SysmlDrawing {
   boxes?: SysmlBoxData[]
   lines?: SysmlLineData[]
   rows?: SysmlRowData[]
+  messages?: SysmlMessageData[]
 }
 
-export const SYSML_DRAWING_DEFINITIONS = { view: 'DiagramView', box: 'DiagramBox', line: 'DiagramLine', row: 'DiagramRow' } as const
+export const SYSML_DRAWING_DEFINITIONS = { view: 'DiagramView', box: 'DiagramBox', line: 'DiagramLine', row: 'DiagramRow', message: 'DiagramMessage' } as const
 type DrawingKind = keyof typeof SYSML_DRAWING_DEFINITIONS
 
 const DOC = 'Where each view draws its elements: qualified name, x, y, width and height. Not part of the model: delete this package to drop the layout.'
@@ -127,6 +152,7 @@ const MORE = 'Its other metadata says what the diagram draws beyond SysML: the k
 
 const STRING = 'ScalarValues::String'
 const BOOLEAN = 'ScalarValues::Boolean'
+const INTEGER = 'ScalarValues::Integer'
 /**
  * The features of each definition of ours beyond the layout, with their types: the first ones are
  * said always. Those marked `later` came after the first texts were written: a definition lists
@@ -140,6 +166,7 @@ const FEATURES: Record<DrawingKind, [name: string, type: string, always: boolean
   ],
   line: [['source', STRING, true], ['target', STRING, true], ['label', STRING, false], ['technology', STRING, false], ['metaclass', STRING, false, true], ['colour', STRING, false, true], ['style', STRING, false, true]],
   row: [['element', STRING, true], ['compartment', STRING, true]],
+  message: [['sequence', STRING, true], ['place', INTEGER, true], ['kind', STRING, true]],
 }
 
 function number(value: number): string {
@@ -155,7 +182,7 @@ export function sysmlLayoutText(views: SysmlViewLayout[], eol = '\n'): string {
 
 /** The package at the end of the text: the layout and what the diagram draws beyond SysML; undefined when there is nothing to say. */
 export function sysmlDrawingText(drawing: SysmlDrawing, eol = '\n'): string | undefined {
-  const empty = drawing.views.length === 0 && drawing.view === undefined && (drawing.boxes ?? []).length === 0 && (drawing.lines ?? []).length === 0 && (drawing.rows ?? []).length === 0
+  const empty = drawing.views.length === 0 && drawing.view === undefined && (drawing.boxes ?? []).length === 0 && (drawing.lines ?? []).length === 0 && (drawing.rows ?? []).length === 0 && (drawing.messages ?? []).length === 0
   return empty ? undefined : drawingText(drawing, eol)
 }
 
@@ -163,11 +190,15 @@ function drawingText(drawing: SysmlDrawing, eol: string): string {
   const boxes = drawing.boxes ?? []
   const lines = drawing.lines ?? []
   const rows = drawing.rows ?? []
-  const more = drawing.view !== undefined || boxes.length > 0 || lines.length > 0 || rows.length > 0
+  const messages = drawing.messages ?? []
+  const more = drawing.view !== undefined || boxes.length > 0 || lines.length > 0 || rows.length > 0 || messages.length > 0
   const out = [`package ${SYSML_LAYOUT_PACKAGE} {`, `    doc ${sysmlComment(more ? `${DOC} ${MORE}` : DOC)}`, `    metadata def ${SYSML_LAYOUT_DEFINITION} {`]
-  out.push('        attribute viewName : ScalarValues::String;', '        attribute boxes : Base::Anything[0..*] ordered nonunique;', '    }')
-  const usages: Record<DrawingKind, object[]> = { view: drawing.view === undefined ? [] : [drawing.view], box: boxes, line: lines, row: rows }
-  const used = (['view', 'box', 'line', 'row'] as const).filter((kind) => usages[kind].length > 0)
+  out.push('        attribute viewName : ScalarValues::String;', '        attribute boxes : Base::Anything[0..*] ordered nonunique;')
+  // Said only where a view says it, as the features of ours added after the first texts.
+  if (drawing.views.some((view) => view.enclosing !== undefined)) out.push(`        attribute enclosing : ${BOOLEAN}[0..1];`)
+  out.push('    }')
+  const usages: Record<DrawingKind, object[]> = { view: drawing.view === undefined ? [] : [drawing.view], box: boxes, line: lines, row: rows, message: messages }
+  const used = (['view', 'box', 'line', 'row', 'message'] as const).filter((kind) => usages[kind].length > 0)
   for (const kind of used) {
     out.push(`    metadata def ${SYSML_DRAWING_DEFINITIONS[kind]} {`)
     for (const [name, type, always, later] of FEATURES[kind]) {
@@ -187,6 +218,7 @@ function drawingText(drawing: SysmlDrawing, eol: string): string {
       })
       out.push('        );')
     }
+    if (view.enclosing !== undefined) out.push(`        enclosing = ${String(view.enclosing)};`)
     out.push('    }')
   }
   const usage = (kind: DrawingKind, values: object) => {
@@ -194,7 +226,7 @@ function drawingText(drawing: SysmlDrawing, eol: string): string {
     for (const [name] of FEATURES[kind]) {
       const value = (values as Record<string, unknown>)[name]
       if (value === undefined) continue
-      out.push(`        ${name} = ${typeof value === 'boolean' ? String(value) : sysmlString(String(value))};`)
+      out.push(`        ${name} = ${typeof value === 'boolean' || typeof value === 'number' ? String(value) : sysmlString(String(value))};`)
     }
     out.push('    }')
   }
@@ -202,6 +234,7 @@ function drawingText(drawing: SysmlDrawing, eol: string): string {
   for (const box of boxes) usage('box', box)
   for (const line of lines) usage('line', line)
   for (const row of rows) usage('row', row)
+  for (const message of messages) usage('message', message)
   out.push('}')
   return out.join(eol)
 }
@@ -225,7 +258,12 @@ export function isSysmlLayoutPackage(element: SysmlTextElement): boolean {
 export function readSysmlLayout(document: SysmlTextDocument): SysmlViewLayout[] {
   return metadataOf(document, SYSML_LAYOUT_DEFINITION).map((features) => {
     const name = features.get('viewName') ?? []
-    return { view: typeof name[0] === 'string' ? name[0] : '', boxes: rows(features.get('boxes') ?? []) }
+    const enclosing = features.get('enclosing') ?? []
+    return {
+      view: typeof name[0] === 'string' ? name[0] : '',
+      boxes: rows(features.get('boxes') ?? []),
+      ...(enclosing.length === 1 && typeof enclosing[0] === 'boolean' && { enclosing: enclosing[0] }),
+    }
   })
 }
 
@@ -288,9 +326,14 @@ export function readSysmlDrawing(document: SysmlTextDocument): SysmlDrawing {
   if (lines.length > 0) drawing.lines = lines
   const rows = metadataOf(document, SYSML_DRAWING_DEFINITIONS.row).flatMap((features): SysmlRowData[] => {
     const [element, compartment] = [text(features, 'element'), text(features, 'compartment')]
-    return element === undefined || compartment !== 'ports' ? [] : [{ element, compartment }]
+    return element === undefined || (compartment !== 'ports' && compartment !== 'parameters') ? [] : [{ element, compartment }]
   })
   if (rows.length > 0) drawing.rows = rows
+  const messages = metadataOf(document, SYSML_DRAWING_DEFINITIONS.message).flatMap((features): SysmlMessageData[] => {
+    const [sequence, place, kind] = [text(features, 'sequence'), one(features, 'place'), text(features, 'kind')]
+    return sequence === undefined || kind === undefined || typeof place !== 'number' || !Number.isInteger(place) || place < 1 ? [] : [{ sequence, place, kind }]
+  })
+  if (messages.length > 0) drawing.messages = messages
   return drawing
 }
 

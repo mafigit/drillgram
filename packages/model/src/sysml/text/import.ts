@@ -1,15 +1,18 @@
 import { parseSysml } from './document'
-import { isSysmlLayoutPackage, readSysmlDrawing, readSysmlLayout } from './layout'
+import { isSysmlLayoutPackage, readSysmlDrawing, readSysmlLayout, SYSML_NO_SHAPE } from './layout'
 import { INTERCONNECTION_BOXES, isJunctionStatement, junctionEnds, junctionLines, readInterconnection } from './importInterconnection'
 import { SYSML_BEHAVIOUR_BOXES, SysmlBehaviourReader } from './importBehaviour'
 import { isRequirementRow, REQUIREMENT_BOXES, requirementData, requirementIsBox, requirementLines } from './importRequirements'
 import { readAllocation } from './importAllocation'
 import { isSysmlViewElement, readSysmlView } from './importViews'
-import { CASE_BOXES, caseBoxMetaclass, caseData, caseIsBox, caseObjective, includeLine, isCaseRow, sysmlMessage } from './importCases'
+import { CASE_BOXES, caseBoxMetaclass, caseData, caseIsBox, caseObjective, includeLine, isCaseRow, messageOrderPairs, messageSuccession, sysmlMessage } from './importCases'
 import type { SysmlTextMessage } from './importCases'
 import { SYSML_KEYWORD, sysmlShape, tidySysmlElement, tidySysmlFeature } from '../model'
 import { ELEMENT_KINDS, isBoxShape, isFillColour, isLineColour, isLineStyle } from '../../diagram/model'
 import { isViewNotation } from '../../uml/model'
+import { MESSAGE_KINDS } from '../../uml/interaction'
+import { sysmlMessageOrder } from '../sequence'
+import type { MessageKind } from '../../uml/interaction'
 import type { SysmlDrawing } from './layout'
 import type { SysmlTextDocument, SysmlTextElement, SysmlTextReference } from './document'
 import type { SysmlConnectionMetaclass, SysmlElement, SysmlFeature, SysmlMetaclass, SysmlSource } from '../model'
@@ -119,6 +122,8 @@ class Reading {
   private readonly paths = new Map<string, number[]>()
   /** The messages of each owner's sequence (SysML 7/10), in the order of the text; undefined: the top of the file. */
   private readonly sequences = new Map<SysmlTextElement | undefined, SysmlTextMessage[]>()
+  /** The successions between messages (SysML 7/10): each the message before and the message after. */
+  private readonly successions: { first: SysmlTextElement; then: SysmlTextElement }[] = []
   private made = 0
   private readonly behaviour: SysmlBehaviourReader
   /** What the package at the end of the text says beyond SysML. */
@@ -127,12 +132,15 @@ class Reading {
   private readonly portRows: Set<string>
   /** The junctions of n-ary connections (SysML 4/10): boxes, each with a line to each of its ends. */
   private readonly junctions = new Set<SysmlTextElement>()
+  /** The parameters of actions and states it lists as rows of the compartment "parameters" (SysML 6/10), by their qualified names. */
+  private readonly parameterRows: Set<string>
   /** SysML v2's views (SysML 8/10), with where each is in the text. */
   private readonly views: { element: SysmlTextElement; path: number[]; within?: number }[] = []
 
   constructor(private readonly document: SysmlTextDocument) {
     this.drawing = readSysmlDrawing(document)
     this.portRows = new Set((this.drawing.rows ?? []).filter((row) => row.compartment === 'ports').map((row) => row.element))
+    this.parameterRows = new Set((this.drawing.rows ?? []).filter((row) => row.compartment === 'parameters').map((row) => row.element))
     this.behaviour = new SysmlBehaviourReader({
       document,
       idOf: (element) => this.ids.get(element),
@@ -140,6 +148,7 @@ class Reading {
       newId: () => `e${this.ids.size + ++this.made}`,
       isRow,
       feature: (element) => this.feature(element),
+      isParameterRow: (element) => element.qualifiedName !== undefined && this.parameterRows.has(element.qualifiedName),
     })
   }
 
@@ -298,7 +307,7 @@ class Reading {
       ports: ports.map((row) => this.feature(row)),
       ...this.behaviour.parts(element, metaclass),
       ...requirementData(element, this.document.text),
-      ...caseData(element, this.boxOf),
+      ...caseData(element, this.boxOf, this.document.text),
       origin: { source: SYSML_SOURCE_ID, path, ...(element.qualifiedName !== undefined && { qualifiedName: element.qualifiedName }) },
       unmapped,
     }) as SysmlElement
@@ -395,7 +404,14 @@ class Reading {
       this.relationships.push({ from: include.from, to: include.to, ...(include.label !== undefined && { label: include.label }), sysml: { metaclass: 'Include' } })
       return true
     }
-    const message = sysmlMessage(element, (reference) => this.document.resolve(reference), (one) => this.ids.has(one))
+    const resolve = (reference: SysmlTextReference) => this.document.resolve(reference)
+    const isBox = (one: SysmlTextElement) => this.ids.has(one)
+    const succession = messageSuccession(element, resolve, (one) => sysmlMessage(one, resolve, isBox) !== undefined)
+    if (succession !== undefined) {
+      this.successions.push(succession)
+      return true
+    }
+    const message = sysmlMessage(element, resolve, isBox)
     if (message === undefined) return false
     this.sequences.set(owner, [...(this.sequences.get(owner) ?? []), message])
     return true
@@ -405,7 +421,11 @@ class Reading {
   private referred(diagram: Diagram, ids: (id: string) => string): Record<string, ReferredInteraction> | undefined {
     if (this.sequences.size === 0) return undefined
     const referred: Record<string, ReferredInteraction> = {}
-    for (const [owner, messages] of this.sequences) {
+    for (const [owner, written] of this.sequences) {
+      // In the order the successions between them give, else the text's.
+      const index = new Set(written.map((message) => message.element))
+      const messages = sysmlMessageOrder(written, messageOrderPairs(written, this.successions))
+      const follows = (message: SysmlTextMessage) => this.successions.filter(({ first, then }) => then === message.element && index.has(first)).map(({ first }) => first.name!)
       const all = owner === undefined ? this.document.elements : owner.members
       const lifelines = [...new Set(messages.flatMap((message) => [message.from, message.to]))].sort((a, b) => all.indexOf(a) - all.indexOf(b))
       const idOf = (element: SysmlTextElement) => ids(this.ids.get(element)!)
@@ -418,11 +438,21 @@ class Reading {
         boxes: boxes.map((box) => ({ id: box.id, kind: box.kind, name: box.name })),
         interaction: {
           lifelines: boxes.map((box) => ({ object: box.id })),
-          fragments: messages.map((message, at) => ({ id: `m${at + 1}`, kind: 'async' as const, from: idOf(message.from), to: idOf(message.to), text: message.text, ...(message.events !== undefined && { sysml: message.events }) })),
+          fragments: messages.map((message, at) => {
+            const sysml = { ...message.events, ...(follows(message).length > 0 && { follows: follows(message) }) }
+            return { id: `m${at + 1}`, kind: this.messageKind(owner, at + 1), from: idOf(message.from), to: idOf(message.to), text: message.text, ...(Object.keys(sysml).length > 0 && { sysml }) }
+          }),
         },
       }
     }
     return referred
+  }
+
+  /** The kind of a message, by its owner and its place there: the one the package at the end says, else asynchronous, as SysML's message is. */
+  private messageKind(owner: SysmlTextElement | undefined, at: number): MessageKind {
+    const sequence = owner === undefined ? '' : owner.qualifiedName
+    const kind = (this.drawing.messages ?? []).find((row) => row.sequence === sequence && row.place === at)?.kind
+    return (MESSAGE_KINDS as readonly string[]).includes(kind ?? '') ? (kind as MessageKind) : 'async'
   }
 
   /** A dependency between boxes: a line from each client to each supplier. False, and no line, when an end is no box. */
@@ -462,16 +492,32 @@ class Reading {
     return places
   }
 
-  /** An action's start and done (SysML 6/10), named after their owner (`Drive::start`), the first of each: an element of no name, or none. Each its name, its id and its owner's name. */
+  /**
+   * The boxes of no qualified name in the text, named after their owner (SysML 6/10): an action's
+   * start and done (`Drive::start`, the first of each), and a box of no name of its own by the name
+   * the import gives it (`decide;` is `CheckFuel::decide`), a second of that name in the owner
+   * numbered (`CheckFuel::decide2`), past the names an element there has. Each its name, its id and
+   * its owner's name.
+   */
   private ends(): [string, string, string][] {
     const owners = new Map([...this.ids].map(([element, id]) => [id, element]))
+    const qualified = new Set([...this.ids.keys()].flatMap((element) => (element.qualifiedName === undefined ? [] : [element.qualifiedName])))
     const found = new Map<string, [string, string, string]>()
     for (const box of this.elements) {
       const metaclass = box.sysml?.metaclass
       const owner = box.inside === undefined ? undefined : owners.get(box.inside)
-      if ((metaclass !== 'StartNode' && metaclass !== 'DoneNode') || owner?.qualifiedName === undefined) continue
-      const name = `${owner.qualifiedName}::${metaclass === 'StartNode' ? 'start' : 'done'}`
-      if (!found.has(name)) found.set(name, [name, box.id, owner.qualifiedName])
+      if (owner?.qualifiedName === undefined) continue
+      const own = owners.get(box.id)
+      const last = metaclass === 'StartNode' || metaclass === 'DoneNode' ? (metaclass === 'StartNode' ? 'start' : 'done') : own !== undefined && own.qualifiedName === undefined ? box.name : undefined
+      if (last === undefined) continue
+      const base = `${owner.qualifiedName}::${last}`
+      if (metaclass === 'StartNode' || metaclass === 'DoneNode') {
+        if (!found.has(base) && !qualified.has(base)) found.set(base, [base, box.id, owner.qualifiedName])
+        continue
+      }
+      let name = base
+      for (let at = 2; found.has(name) || qualified.has(name); at++) name = `${base}${at}`
+      found.set(name, [name, box.id, owner.qualifiedName])
     }
     return [...found.values()]
   }
@@ -531,6 +577,8 @@ function drawn(diagram: Diagram, drawing: SysmlDrawing, named: Map<string, strin
     }
     if (row.fill !== undefined && isFillColour(row.fill)) element.fill = row.fill
     if (row.shape !== undefined && isBoxShape(row.shape)) element.shape = row.shape
+    // A box with no outline of its own where its metaclass gives one: a package without its folder.
+    if (row.shape === SYSML_NO_SHAPE) delete element.shape
     const icons = row.icons?.split(' ').filter((icon) => /^[a-z0-9][a-z0-9-]*$/.test(icon)) ?? []
     if (icons.length > 0) element.icons = [...new Set(icons)]
     const frame = element.kind === 'softwareSystem' || element.kind === 'container' ? element.kind : undefined
@@ -563,6 +611,12 @@ function drawn(diagram: Diagram, drawing: SysmlDrawing, named: Map<string, strin
     if (row.technology !== undefined) line.technology = row.technology
     if (row.colour !== undefined && isLineColour(row.colour)) line.colour = row.colour
     if (row.style !== undefined && isLineStyle(row.style)) line.line = row.style
+  }
+  // The switch of the box around the view inside a box (J96), kept in that view's layout.
+  for (const view of drawing.views) {
+    const id = view.enclosing === undefined ? undefined : named.get(view.view)
+    const element = id === undefined ? undefined : byId.get(ids(id))
+    if (element !== undefined && diagram.elements.includes(element)) element.viewEnclosing = view.enclosing
   }
   if (drawing.view !== undefined && (C4_LEVELS as readonly string[]).includes(drawing.view.level)) {
     diagram.level = drawing.view.level as C4Level

@@ -289,3 +289,128 @@ describe('the names on cases, messages, allocations and views (SysML 7/10 and 8/
     }
   })
 })
+
+describe('a name further along a chain, where the box of a later step moved', () => {
+  // A note of its own, which the model does not say: the text is kept, and edited.
+  const CHAIN = `// Chains.
+package P {
+    part def Vehicle;
+    part def Engine {
+        port fuelIn;
+    }
+    part def Car :> Vehicle {
+        part engine : Engine;
+    }
+    part def Chassis;
+    part def Tank {
+        port fuelOut;
+    }
+    part def Rig {
+        part car : Car;
+        part tank : Tank;
+        connect tank.fuelOut to car.engine.fuelIn;
+        attribute load = car.engine;
+    }
+}
+`
+  /** What each step of every name written in an element resolves to. */
+  const steps = (text: string, owner: (element: { metaclass: string; qualifiedName?: string }) => boolean) => {
+    const document = parseSysml(text)
+    return document
+      .all()
+      .filter(owner)
+      .flatMap((element) => element.references.map((reference) => `${reference.text} -> ${document.resolveSteps(reference).map((step) => step?.qualifiedName).join(' . ')}`))
+  }
+
+  it("where no way leads to the box: a connection's end and an expression are cut after the last step that still finds its element", () => {
+    const diagram = imported(CHAIN)
+    named(diagram, 'engine').inside = named(diagram, 'Chassis').id
+    const text = sysmlFormat.serialize(diagram)
+    // `Chassis::engine` is no feature accessible from Rig, which SysML refuses: the end is the car, as the line drawn.
+    expect(text).toBe(
+      CHAIN.replace('    part def Car :> Vehicle {\n        part engine : Engine;\n    }\n    part def Chassis;\n', '    part def Car :> Vehicle;\n    part def Chassis {\n        part engine : Engine;\n    }\n')
+        .replace('car.engine.fuelIn', 'car')
+        .replace('load = car.engine', 'load = car'),
+    )
+    expect(steps(text, (element) => element.metaclass === 'ConnectionUsage')).toEqual(['tank.fuelOut -> P::Rig::tank . P::Tank::fuelOut', 'car -> P::Rig::car'])
+    expect(steps(text, (element) => element.qualifiedName === 'P::Rig::load')).toEqual(['car -> P::Rig::car'])
+    // Read again, the connection runs where it ran: to the car.
+    const line = (diagram: Diagram) => diagram.relationships.find((one) => one.sysml?.metaclass === 'ConnectionUsage')!
+    const again = imported(text)
+    expect(line(again).to).toBe(named(again, 'car').id)
+    expect(line(diagram).to).toBe(named(diagram, 'car').id)
+  })
+
+  it("where no way leads to the box but it stands in a package: a connection's end starts anew at it, a feature of no type", () => {
+    const diagram = imported(CHAIN.replace('    part def Chassis;\n', '    package Spares;\n'))
+    named(diagram, 'engine').inside = named(diagram, 'Spares').id
+    const text = sysmlFormat.serialize(diagram)
+    expect(text).toContain('        connect tank.fuelOut to Spares::engine.fuelIn;\n')
+    expect(steps(text, (element) => element.metaclass === 'ConnectionUsage')[1]).toBe('Spares::engine.fuelIn -> P::Spares::engine . P::Engine::fuelIn')
+  })
+
+  it('goes on through the features of the step before where a way still leads to the box: moved into the type of one of them', () => {
+    const text = CHAIN.replace('    part def Car :> Vehicle {\n', '    part def Powertrain;\n    part def Car :> Vehicle {\n        part powertrain : Powertrain;\n')
+    const diagram = imported(text)
+    named(diagram, 'engine').inside = named(diagram, 'Powertrain').id
+    const out = sysmlFormat.serialize(diagram)
+    expect(out).toContain('        connect tank.fuelOut to car.powertrain.engine.fuelIn;\n')
+    expect(out).toContain('        attribute load = car.powertrain.engine;\n')
+    expect(steps(out, (element) => element.metaclass === 'ConnectionUsage')[1]).toBe('car.powertrain.engine.fuelIn -> P::Rig::car . P::Car::powertrain . P::Powertrain::engine . P::Engine::fuelIn')
+    expect(steps(out, (element) => element.qualifiedName === 'P::Rig::load')).toEqual(['car.powertrain.engine -> P::Rig::car . P::Car::powertrain . P::Powertrain::engine'])
+  })
+
+  it('stays as written where the step before still finds the box: moved into a type it inherits from', () => {
+    const diagram = imported(CHAIN)
+    named(diagram, 'engine').inside = named(diagram, 'Vehicle').id
+    const text = sysmlFormat.serialize(diagram)
+    expect(text).toContain('        connect tank.fuelOut to car.engine.fuelIn;\n')
+    expect(text).toContain('        attribute load = car.engine;\n')
+    expect(steps(text, (element) => element.metaclass === 'ConnectionUsage')[1]).toBe('car.engine.fuelIn -> P::Rig::car . P::Vehicle::engine . P::Engine::fuelIn')
+  })
+})
+
+describe('a name written by a header the export rewrites, because its lines changed', () => {
+  it('is read again in the text: a name kept in the header follows its box that moved', () => {
+    const text = `// Headers.
+package P {
+    part def Vehicle;
+    part def Base;
+    package Q;
+    part def Car :> Vehicle;
+}
+`
+    const diagram = imported(text)
+    named(diagram, 'Vehicle').inside = named(diagram, 'Q').id
+    diagram.relationships.push({ from: named(diagram, 'Car').id, to: named(diagram, 'Base').id, sysml: { metaclass: 'Specialization' } })
+    const out = sysmlFormat.serialize(diagram)
+    expect(out).toContain('    part def Car :> Q::Vehicle, Base;\n')
+    const document = parseSysml(out)
+    expect(document.find('P::Car')!.references.map((reference) => document.resolve(reference)?.qualifiedName)).toEqual(['P::Q::Vehicle', 'P::Base'])
+  })
+
+  it('is read again in the text: a new name the diagram finds but the text does not (an alias of the text hides it) is qualified', () => {
+    const text = `// Aliases.
+package P {
+    part def Vehicle;
+    part def Truck;
+    package R {
+        alias Vehicle for P::Truck;
+        part def Car;
+    }
+}
+`
+    const diagram = imported(text)
+    diagram.relationships.push({ from: named(diagram, 'Car').id, to: named(diagram, 'Vehicle').id, sysml: { metaclass: 'Specialization' } })
+    const out = sysmlFormat.serialize(diagram)
+    expect(out).toContain('        part def Car :> P::Vehicle;\n')
+    expect(resolved(out, 'P::R::Car', 'specialization')).toBe('P::Vehicle')
+    // A box added with its line, in the same export.
+    const added = imported(text)
+    added.elements.push({ id: 'van', kind: 'box', name: 'Van', inside: named(added, 'R').id, sysml: { metaclass: 'PartDefinition' } })
+    added.relationships.push({ from: 'van', to: named(added, 'Vehicle').id, sysml: { metaclass: 'Specialization' } })
+    const written = sysmlFormat.serialize(added)
+    expect(written).toContain('        part def Van :> P::Vehicle;\n')
+    expect(resolved(written, 'P::R::Van', 'specialization')).toBe('P::Vehicle')
+  })
+})

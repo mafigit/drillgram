@@ -151,7 +151,7 @@ flow def FuelFlow;
     ])
   })
 
-  it('reads a flow of items between the parameters of actions as a line between the actions, the parameters in its chains', () => {
+  it('reads a flow of items between the parameters of actions as a line between their pins, the parameters in its chains', () => {
     const text = `item def Fuel;
 action def ProvidePower {
     action pump {
@@ -166,9 +166,10 @@ action def ProvidePower {
     const { diagram, kept } = readSysmlDiagram(text)
     expect(kept).toBe(0)
     expect(linesOf(diagram)).toEqual([
-      { line: 'FlowUsage ProvidePower::pump -> ProvidePower::burn', metaclass: 'FlowUsage', sourceChain: 'pump.fuel', targetChain: 'burn.fuel', item: 'Fuel' },
+      { line: 'FlowUsage ProvidePower::pump::fuel -> ProvidePower::burn::fuel', metaclass: 'FlowUsage', sourceChain: 'pump.fuel', targetChain: 'burn.fuel', item: 'Fuel' },
     ])
-    expect(element(diagram, 'ProvidePower::pump').sysml?.parameters).toEqual([{ name: 'fuel', type: 'Fuel', direction: 'out' }])
+    // A parameter is a pin, a box on its action's border (#98's gaps): the flow runs to it.
+    expect(element(diagram, 'ProvidePower::pump::fuel').sysml).toMatchObject({ metaclass: 'ItemUsage', type: 'Fuel', direction: 'out', isParameter: true })
     expect(writeSysmlDiagram(diagram)).toBe(text)
     expect(writeSysmlDiagram(readSysmlFormat(text))).toBe(text)
   })

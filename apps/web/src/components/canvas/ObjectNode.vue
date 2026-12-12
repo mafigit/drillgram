@@ -16,7 +16,7 @@ import { Handle, NodeResizeControl, Position, ResizeControlVariant, storeToRefs,
 import type { NodeProps, OnResize, OnResizeEnd, ResizeParams } from '@xyflow/vue'
 import { CopyIcon, EllipsisIcon, ImagePlusIcon, LightbulbIcon, PaletteIcon, PencilIcon, PinIcon, ScrollTextIcon, UserIcon, ZoomInIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
-import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isActivityNode, isControlNode, isPort, junctionTitle, sysmlSign, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlCompartmentsOf, sysmlTitle, typedName } from '@drillgram/model'
+import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isActivityNode, isControlNode, isPort, junctionTitle, sysmlSign, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlCompartmentsOf, sysmlSubjectFrame, sysmlTitle, typedName } from '@drillgram/model'
 import type { FillColour } from '@drillgram/model'
 import { vFocus } from '@/lib/focus'
 import MarkdownField from '../MarkdownField.vue'
@@ -28,7 +28,7 @@ import { cardFits } from './cardRoom'
 import { floatingPanels } from './formPlace'
 import { KIND_ICON, cardType } from './kinds'
 import { drawnAsClassifier, drawnAsObject, taggedValueRows, umlKeywords } from './umlForm'
-import { drawnAsSysml, sysmlCorners, sysmlKeywordOf } from './sysmlForm'
+import { drawnAsSysml, drawnInSysmlOutline, sysmlCorners, sysmlKeywordOf } from './sysmlForm'
 import { STICK_FIGURE } from './sysmlCases'
 import { ARTIFACT_SIGN } from './structureShapes'
 import { RAKE, activitySign } from './activityNodes'
@@ -195,12 +195,16 @@ const portHeadings = computed(() => (isPortCard.value && props.data.sysml && !pr
 // usage is a port's small square on its owner's border; a package its folder.
 const sysml = computed(() => (!outline.value && !isTable.value && !isNote.value && !isPortCard.value && drawnAsSysml(props.data) ? props.data.sysml : undefined))
 const sysmlLook = computed(() => (sysml.value ? (sysmlCorners(sysml.value) ?? 'other') : undefined))
+/** A send or an accept (SysML 6/10): in the outline SysML gives it, its keyword and its title inside. */
+const sysmlOutlined = computed(() => (outline.value && drawnInSysmlOutline(props.data) ? props.data.sysml : undefined))
 const sysmlCompartments = computed(() => {
   const drawn = sysml.value
   if (!drawn) return []
   // A requirement's doc, subject and constraints and a constraint's expression too (SysML 5/10).
   return sysmlCompartmentsOf(drawn)
 })
+/** A case's subject (SysML 7/10, #99): the card is the frame around the case, its name in the top left corner. */
+const subjectFrame = computed(() => (sysml.value ? sysmlSubjectFrame(sysml.value) : undefined))
 /** How wide a word of the name is, in em of its font (600 of the body's): measured where the browser can. */
 function emWidth(word: string): number {
   // Measured again once the app's font is there: before, the browser's own stood in.
@@ -216,7 +220,7 @@ function emWidth(word: string): number {
 }
 const shownName = computed(() => {
   if (instance.value) return instanceTitle(props.data)
-  if (props.data.sysml && (sysml.value || isPortCard.value) && !props.data.uml) return sysmlTitle(props.data.name, props.data.sysml)
+  if (props.data.sysml && (sysml.value || sysmlOutlined.value || isPortCard.value) && !props.data.uml) return sysmlTitle(props.data.name, props.data.sysml)
   return props.data.uml?.metaclass === 'Property' || isPortCard.value ? typedName(props.data.name, props.data.uml) : props.data.name
 })
 const interfaces = computed(() => {
@@ -619,6 +623,7 @@ function commitText() {
       'is-table': isTable,
       'is-uml': uml !== undefined || instance !== undefined || sysml !== undefined,
       'is-sysml': sysml !== undefined,
+      'has-subject': subjectFrame !== undefined,
       'is-uml-control': control !== undefined,
       'is-uml-object': activity === 'ObjectNode',
       'is-uml-frame': tag !== undefined,
@@ -749,6 +754,8 @@ function commitText() {
       <span v-else data-testid="icon-placeholder" class="card-icon-placeholder block size-full" title="No icon yet: press Icons to give it one" />
     </div>
 
+    <!-- A case's subject (SysML 7/10): the frame around the case, named in its top left corner. -->
+    <span v-if="subjectFrame !== undefined" data-testid="sysml-subject-frame" role="img" :aria-label="`Subject ${subjectFrame}`" class="subject-frame-name">{{ subjectFrame }}</span>
     <div ref="body" class="card-body relative flex min-h-0 w-full flex-1 flex-col items-center gap-1" :class="newText !== undefined ? 'justify-start pt-3' : isIconNode ? 'justify-start' : 'justify-center'">
       <p v-if="keywords" data-testid="uml-keywords" class="card-uml-keywords">{{ keywords }}</p>
       <!-- An actor (SysML 7/10): a stick figure over its keyword. -->
@@ -756,7 +763,7 @@ function commitText() {
         <circle :cx="STICK_FIGURE.head.cx" :cy="STICK_FIGURE.head.cy" :r="STICK_FIGURE.head.r" />
         <path :d="STICK_FIGURE.d" />
       </svg>
-      <p v-if="!keywords && sysml" data-testid="sysml-keyword" class="card-uml-keywords">{{ sysmlKeywordOf(sysml) }}</p>
+      <p v-if="!keywords && (sysml ?? sysmlOutlined)" data-testid="sysml-keyword" class="card-uml-keywords">{{ sysmlKeywordOf((sysml ?? sysmlOutlined)!) }}</p>
       <!-- The name, with the icons left of it; as much room is kept free on its right. -->
       <div v-if="!isNote" class="card-name-row relative w-full shrink-0" :style="isCode ? undefined : { paddingInline: iconsRoom }">
         <span v-if="badge" data-testid="code-badge" class="code-badge" aria-hidden="true">{{ badge }}</span>

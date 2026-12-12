@@ -245,8 +245,9 @@ const said = (m: LaidMessage) => `${props.names[m.from] ?? m.from} to ${props.na
     </svg>
   </div>
   <!-- SysML v2's event occurrences (SysML 7/10): a dot on its lifeline where a message starts or
-       ends at one, its name beside it; placed on the lifeline as a destroyed one's cross is. -->
-  <template v-for="mark in events ?? []" :key="`${mark.message}-${mark.end}`">
+       ends at one, its name beside it; placed on the lifeline as a destroyed one's cross is. One no
+       message meets is a dot in its order among the others. -->
+  <template v-for="mark in events ?? []" :key="mark.message === undefined ? `${mark.lifeline}:${mark.name}` : `${mark.message}-${mark.end}`">
     <svg
       data-testid="event-occurrence"
       role="img"

@@ -2,7 +2,7 @@ import { isRequirementRow, requirementLines, requirementRowTexts } from './impor
 import { sysmlName } from './writer'
 import { sysmlReferenceName } from '../tree'
 import { REQUIREMENT_CONNECTION_METACLASSES } from '../requirements'
-import { isVerificationCase } from '../cases'
+import { isSysmlCase, isVerificationCase } from '../cases'
 import { isSysmlUsage } from '../model'
 import type { SysmlEditTarget, SysmlPlace, SysmlTextEditor } from './editor'
 import type { SysmlTextDocument, SysmlTextElement, SysmlTextReference } from './document'
@@ -48,8 +48,8 @@ function constraintText(kind: 'require' | 'assume', constraint: SysmlConstraint)
 const rowText = (keyword: 'stakeholder' | 'concern', row: SysmlFeature) =>
   `${keyword} ${sysmlName(row.name)}${row.type !== undefined ? ` : ${row.type}` : ''}${row.multiplicity !== undefined ? `[${row.multiplicity}]` : ''};`
 
-/** The members a part of a requirement's rows writes, in order. */
-function partTexts(sysml: SysmlElement, part: RequirementRowPart): string[] {
+/** The members a part of a requirement's rows writes, in order; a row that says more as it was written. */
+export function partTexts(sysml: SysmlElement, part: RequirementRowPart): string[] {
   switch (part) {
     case 'subject':
       return sysml.subject === undefined ? [] : [subjectText(sysml.subject)]
@@ -57,23 +57,26 @@ function partTexts(sysml: SysmlElement, part: RequirementRowPart): string[] {
     case 'assume':
       return (sysml[part] ?? []).map((row) => constraintText(part, row))
     case 'stakeholders':
-      return (sysml.stakeholders ?? []).map((row) => rowText('stakeholder', row))
+      return (sysml.stakeholders ?? []).map((row) => row.written ?? rowText('stakeholder', row))
     case 'concerns':
-      return (sysml.concerns ?? []).map((row) => rowText('concern', row))
+      return (sysml.concerns ?? []).map((row) => row.written ?? rowText('concern', row))
     case 'frames':
-      return (sysml.frames ?? []).map((name) => `frame ${name};`)
+      return (sysml.frames ?? []).map((frame) => (typeof frame === 'string' ? `frame ${frame};` : frame.written))
   }
 }
 
+/** The parts a box writes as its own members: a case's stakeholders, concerns and frames are its objective's (SysML 7/10, `exportCases.ts`). */
+const ownParts = (sysml: SysmlElement, parts: readonly RequirementRowPart[]) => (isSysmlCase(sysml.metaclass) ? parts.filter((part) => part !== 'stakeholders' && part !== 'concerns' && part !== 'frames') : parts)
+
 /** The parts of a requirement written as rows: the subject and its stakeholders first, the rest after the attributes. */
-type RequirementRowPart = 'subject' | 'stakeholders' | 'require' | 'assume' | 'concerns' | 'frames'
+export type RequirementRowPart = 'subject' | 'stakeholders' | 'require' | 'assume' | 'concerns' | 'frames'
 const FIRST: readonly RequirementRowPart[] = ['subject', 'stakeholders']
 const ROWS: readonly RequirementRowPart[] = ['require', 'assume', 'concerns', 'frames']
 
 /** What a requirement's or a constraint's data writes as members of its box, fresh: the subject and stakeholders first, the constraints, concerns and frames after the rows, the expression last. */
 export function requirementMembers(sysml: SysmlElement | undefined): { first: SysmlMemberDescription[]; rows: SysmlMemberDescription[]; last: SysmlMemberDescription[] } {
   const text = (value: string): SysmlMemberDescription => ({ kind: 'text', text: value })
-  const of = (parts: readonly RequirementRowPart[]) => (sysml === undefined ? [] : parts.flatMap((part) => partTexts(sysml, part)).map(text))
+  const of = (parts: readonly RequirementRowPart[]) => (sysml === undefined ? [] : ownParts(sysml, parts).flatMap((part) => partTexts(sysml, part)).map(text))
   return {
     first: of(FIRST),
     rows: of(ROWS),
@@ -81,10 +84,10 @@ export function requirementMembers(sysml: SysmlElement | undefined): { first: Sy
   }
 }
 
-/** The box a statement of a line stands in: the verifier for a verify, else the innermost box around both ends; undefined at the top. */
+/** The box a statement of a line stands in: the verifier for a verify, the requirement that requires for a require, else the innermost box around both ends; undefined at the top. */
 export function ownerOf(tree: SysmlTree, line: Relationship): SysmlTreeNode | undefined {
   const [from, to] = [tree.nodes.get(line.from)!, tree.nodes.get(line.to)!]
-  if (line.sysml?.metaclass === 'Verify') return from
+  if (line.sysml?.metaclass === 'Verify' || line.sysml?.metaclass === 'Require') return from
   const around = new Set<SysmlTreeNode>()
   for (let at = from.parent; at !== undefined; at = at.parent) around.add(at)
   for (let at = to.parent; at !== undefined; at = at.parent) if (around.has(at)) return at
@@ -133,6 +136,9 @@ function statements(tree: SysmlTree, owner: SysmlTreeNode | undefined, lines: Re
       case 'Verify':
         if (verified.length === 0) written.push('verification')
         verified.push(`verify ${feature(line.to)};`)
+        break
+      case 'Require':
+        written.push(`require ${feature(line.to)};`)
         break
       case 'Refinement':
         written.push(`${REFINEMENT} dependency ${line.label === undefined ? '' : `${sysmlName(line.label)} `}from ${name(line.from)} to ${name(line.to)};`)
@@ -228,7 +234,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stri
  */
 export function editRequirementParts(editor: SysmlTextEditor, text: SysmlTextElement, now: SysmlElement, was: SysmlElement): void {
   if (now.expression !== was.expression) editor.setResult(text, now.expression)
-  const parts = [...FIRST, ...ROWS].filter((part) => !same(now[part], was[part]))
+  const parts = ownParts(now, [...FIRST, ...ROWS]).filter((part) => !same(now[part], was[part]))
   if (parts.length === 0) return
   const members = text.members
   const replaced = new Set(parts.flatMap((part) => requirementRowTexts(text, part)))

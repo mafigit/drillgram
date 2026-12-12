@@ -19,8 +19,10 @@ import {
   SELF_MESSAGE,
   interactionLayout,
   sysmlCompartmentsOf,
+  sysmlSubjectFrame,
   sysmlDiagramOfView,
   sysmlEventMarks,
+  sysmlLifelineEvents,
   sysmlElementProblem,
   sysmlLineKeyword,
   sysmlRequirements,
@@ -85,13 +87,18 @@ describe('cases in the layer of SysML', () => {
     expect(sysmlElementProblem({ metaclass: 'ActorUsage', subject: { name: 'v' } })).toMatch(/^only .* has a subject$/)
   })
 
-  it('show the subject and the objective in compartments; an actor its type in its title', () => {
+  it('show the objective in a compartment and the subject as the frame around the case; an actor its type in its title', () => {
     expect(sysmlCompartmentsOf({ metaclass: 'UseCaseDefinition', subject: { name: 'vehicle', type: 'Vehicle' }, objective: 'Get there.', attributes: [{ name: 'distance', type: 'Real' }] })).toEqual([
-      { name: 'subject', rows: ['vehicle : Vehicle'] },
       { name: 'attributes', rows: ['distance : Real'] },
       { name: 'objective', rows: ['Get there.'] },
     ])
     expect(sysmlCompartmentsOf({ metaclass: 'ActorUsage', type: 'Driver' })).toEqual([])
+    // The frame says the subject as SysML writes it, of a case only: a requirement's stays a compartment.
+    expect(sysmlSubjectFrame({ metaclass: 'UseCaseDefinition', subject: { name: 'vehicle', type: 'Vehicle' } })).toBe('vehicle : Vehicle')
+    expect(sysmlSubjectFrame({ metaclass: 'AnalysisCaseUsage', subject: { name: 'front wheel', type: 'Wheel', multiplicity: '2' } })).toBe('front wheel : Wheel[2]')
+    expect(sysmlSubjectFrame({ metaclass: 'UseCaseDefinition' })).toBeUndefined()
+    expect(sysmlSubjectFrame({ metaclass: 'RequirementDefinition', subject: { name: 'v', type: 'Vehicle' } })).toBeUndefined()
+    expect(sysmlCompartmentsOf({ metaclass: 'RequirementDefinition', subject: { name: 'v', type: 'Vehicle' } })).toEqual([{ name: 'subject', rows: ['v : Vehicle'] }])
   })
 
   it('include a use case with a dashed line that says «include»', () => {
@@ -211,6 +218,35 @@ describe('the sequence view (SysML 7/10)', () => {
     expect(() => validateWorkspace(withEvents)).not.toThrow()
     const broken: Workspace = { ...withEvents, interactions: { [id]: { ...withEvents.interactions![id]!, fragments: [{ id: 'm1', kind: 'async', from: first!, to: second!, text: 'ping', sysml: { fromEvent: ' ' } }] } } }
     expect(() => validateWorkspace(broken)).toThrow(/event occurrence/)
+  })
+
+  it('draws the event occurrences no message starts or ends at on their lifelines too, in their order between the others', () => {
+    const interaction: Interaction = {
+      lifelines: [{ object: 'a' }, { object: 'b' }],
+      fragments: [
+        { id: 'm1', kind: 'async', from: 'a', to: 'b', text: 'ping', sysml: { fromEvent: 'sent' } },
+        { id: 'm2', kind: 'async', from: 'b', to: 'a', text: 'pong', sysml: { toEvent: 'heard' } },
+      ],
+    }
+    const laid = interactionLayout({ lifelines: [{ id: 'a', size: { width: 120, height: 60 } }, { id: 'b', size: { width: 120, height: 60 } }], interaction }, (text) => ({ width: text.length * 7, height: 18 }))
+    const [a, b] = laid.lifelines
+    const [m1, m2] = laid.messages
+    // The event occurrences of each lifeline's box, as its kept text declares them, in order.
+    expect(sysmlLifelineEvents(['event occurrence ready;', 'attribute x;', "then event occurrence 'after all' : Done;", 'event occurrence sent;', 'then event occurrence heard { doc /* Heard. */ }', 'event occurrence wait;'])).toEqual(['ready', 'after all', 'sent', 'heard', 'wait'])
+    expect(sysmlLifelineEvents(undefined)).toEqual([])
+    const events: Record<string, string[]> = { a: ['ready', 'sent', 'between', 'heard', 'after'], b: ['idle'] }
+    const marks = sysmlEventMarks(interaction, laid, (lifeline) => events[lifeline] ?? [])
+    const at = (lifeline: string, name: string) => marks.find((mark) => mark.lifeline === lifeline && mark.name === name)
+    expect(marks.filter((mark) => mark.message !== undefined)).toHaveLength(2)
+    // Before the first that a message meets, between two, after the last; on a lifeline no message meets, along it.
+    expect(at('a', 'ready')).toMatchObject({ x: a!.x })
+    expect(at('a', 'ready')!.y).toBeGreaterThan(a!.top)
+    expect(at('a', 'ready')!.y).toBeLessThan(m1!.y)
+    expect(at('a', 'between')!.y).toBe((m1!.y + m2!.y) / 2)
+    expect(at('a', 'after')!.y).toBe((m2!.y + a!.bottom) / 2)
+    expect(at('b', 'idle')).toEqual({ lifeline: 'b', name: 'idle', x: b!.x, y: (b!.top + b!.bottom) / 2 })
+    // One a message meets is drawn once, at that message.
+    expect(marks.filter((mark) => mark.name === 'sent')).toHaveLength(1)
   })
 
   it('is a notation of its own, "SysML sequence view"', () => {

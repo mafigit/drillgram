@@ -103,4 +103,61 @@ package Night {
     const interaction: Interaction = Object.values(sysmlFormat.parse(written).referred!)[0]!.interaction
     expect(interaction.fragments).toEqual([expect.objectContaining({ text: 'beep of Signals::Beep', sysml: { fromEvent: 'honk', toEvent: 'wake' } })])
   })
+
+  it('follows a requirement a require names into its new package', () => {
+    const text = `// Ours.
+package Specs {
+    requirement safe {
+        require braking;
+    }
+    requirement braking;
+    package Brakes;
+}
+`
+    const diagram = sysmlFormat.parse(text)
+    moveInto(diagram, 'braking', 'Brakes')
+    const written = sysmlFormat.serialize(diagram)
+    expect(written).toContain('    requirement safe {\n        require Brakes::braking;\n    }\n')
+    expect(found(written, (element) => /^require\s/.test(element.text))).toEqual(['referenceSubsetting Brakes::braking -> Specs::Brakes::braking'])
+    const back = sysmlFormat.parse(written)
+    expect(back.relationships.map((line) => [named(back, 'safe').id === line.from, named(back, 'braking').id === line.to, line.sysml?.metaclass])).toEqual([[true, true, 'Require']])
+  })
+
+  it("names a message's sequence by where its owner moved, so its kind stays", () => {
+    const text = `// Ours.
+package Night {
+    package Plays;
+    occurrence def Wake {
+        part horn;
+        part sleeper;
+        message beep from horn to sleeper;
+        then message grumble from sleeper to horn;
+    }
+}
+package DiagramLayouts {
+    doc /* Where each view draws its elements: qualified name, x, y, width and height. Not part of the model: delete this package to drop the layout. Its other metadata says what the diagram draws beyond SysML: the kind of a box, a line that is no relationship of SysML. */
+    metadata def DiagramLayout {
+        attribute viewName : ScalarValues::String;
+        attribute boxes : Base::Anything[0..*] ordered nonunique;
+    }
+    metadata def DiagramMessage {
+        attribute sequence : ScalarValues::String;
+        attribute place : ScalarValues::Integer;
+        attribute kind : ScalarValues::String;
+    }
+    metadata DiagramMessage {
+        sequence = "Night::Wake";
+        place = 2;
+        kind = "reply";
+    }
+}
+`
+    const kinds = (diagram: Diagram) => Object.values(diagram.referred!)[0]!.interaction.fragments.map((message) => ('kind' in message ? message.kind : undefined))
+    const diagram = sysmlFormat.parse(text)
+    expect(kinds(diagram)).toEqual(['async', 'reply'])
+    moveInto(diagram, 'Wake', 'Plays')
+    const written = sysmlFormat.serialize(diagram)
+    expect(written).toContain('        sequence = "Night::Plays::Wake";\n')
+    expect(kinds(sysmlFormat.parse(written))).toEqual(['async', 'reply'])
+  })
 })

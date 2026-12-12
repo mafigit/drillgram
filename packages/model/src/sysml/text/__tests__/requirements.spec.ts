@@ -3,6 +3,8 @@ import fc from 'fast-check'
 import { parseSysml, readSysmlDiagram, SysmlTextEditor } from '../index'
 import { sysmlFormat } from '../../format'
 import { tidySysmlElement } from '../../model'
+import { sysmlCompartmentsOf } from '../../features'
+import { sysmlLineKeyword } from '../../requirements'
 import { validateDiagram } from '../../../diagram/model'
 import type { Diagram, DiagramElement, Relationship } from '../../../diagram/model'
 import type { SysmlElement } from '../../model'
@@ -113,8 +115,8 @@ describe('requirements read into boxes', () => {
       require: [{ expression: 'v.mass <= limit' }],
       assume: [{ name: 'fuelled', type: 'Fuelled' }],
     })
-    // A require that names a requirement is no constraint of the box: kept as its text.
-    expect(byName(diagram, 'MassLimit').sysml!.unmapped).toEqual(['require fullMass;'])
+    // A require that names a requirement is no constraint of the box: a line to it (SysML 7/10), not text.
+    expect(byName(diagram, 'MassLimit').sysml!.unmapped).toBeUndefined()
     expect(sysmlOf(diagram, 'massLimit')).toEqual({ metaclass: 'RequirementUsage', shortName: 'R1', type: 'MassLimit', doc: 'The vehicle shall weigh at most 2000 kg.' })
     expect(sysmlOf(diagram, 'Fuelled')).toEqual({ metaclass: 'ConstraintDefinition', doc: 'Fuel in the tank.', expression: 'fuel > 0' })
     expect(sysmlOf(diagram, 'lowMass')).toEqual({ metaclass: 'ConstraintUsage', type: 'Fuelled' })
@@ -124,6 +126,7 @@ describe('requirements read into boxes', () => {
     const { diagram } = readSysmlDiagram(SOURCE)
     expect(lines(diagram)).toEqual([
       'vehicle massLimit Verify',
+      'MassLimit fullMass Require',
       'fullMass power Verify',
       'vehicle massLimit Satisfy',
       'engine power Satisfy',
@@ -199,6 +202,51 @@ describe('requirements written back', () => {
   })
 })
 
+describe('a require that names a requirement', () => {
+  it('is a line from the requirement that requires it, with «require»; one that says more stays text', () => {
+    const text = `requirement def R {
+    require r1;
+    require r2 [0..*];
+    require #goal r3;
+}
+requirement r1;
+requirement r2;
+requirement r3;
+metadata def goal;
+`
+    const diagram = imported(text)
+    expect(lines(diagram)).toEqual(['R r1 Require'])
+    expect(byName(diagram, 'R').sysml!.unmapped).toEqual(['require r2 [0..*];', 'require #goal r3;'])
+    expect(sysmlLineKeyword({ metaclass: 'Require' })).toBe('«require»')
+    expect(sysmlFormat.serialize(diagram)).toBe(text)
+  })
+
+  it('is taken out where its line is gone, and written in the requirement that requires where one is drawn', () => {
+    const diagram = imported()
+    diagram.relationships = diagram.relationships.filter((line) => line.sysml?.metaclass !== 'Require')
+    diagram.relationships.push({ from: idOf(diagram, 'massLimit'), to: idOf(diagram, 'power'), sysml: { metaclass: 'Require' } })
+    const text = sysmlFormat.serialize(diagram)
+    expect(text).not.toContain('require fullMass;')
+    expect(text).toContain("        requirement <'R1.1'> fuelLimit;\n        require power;\n    }\n")
+    expect(lines(imported(text))).toContain('massLimit power Require')
+  })
+
+  it('is written fresh in the requirement that requires, and read back', () => {
+    const drawn: Diagram = {
+      level: 'context',
+      notation: 'sysmlGeneral',
+      elements: [
+        { id: 'a', kind: 'box', name: 'safe', sysml: { metaclass: 'RequirementUsage' } },
+        { id: 'b', kind: 'box', name: 'braking', sysml: { metaclass: 'RequirementUsage' } },
+      ],
+      relationships: [{ from: 'a', to: 'b', sysml: { metaclass: 'Require' } }],
+    }
+    const text = sysmlFormat.serialize(drawn)
+    expect(text).toBe('requirement safe {\n    require braking;\n}\n\nrequirement braking;\n')
+    expect(lines(sysmlFormat.parse(text))).toEqual(['safe braking Require'])
+  })
+})
+
 describe('the expression at the end of a body, edited', () => {
   const edited = (text: string, expression: string | undefined) => {
     const document = parseSysml(text)
@@ -223,7 +271,7 @@ describe('the expression at the end of a body, edited', () => {
   })
 })
 
-/** A requirement with stakeholders, concerns it frames and one of its own: rows of its compartments, and what stays text. */
+/** A requirement with stakeholders, concerns it frames and one of its own: rows of its compartments, also what says more (SysML 7/10). */
 const CONCERNS = `package Safety {
     requirement def <'S1'> SafeVehicle {
         doc /* Safe to drive. */
@@ -243,15 +291,29 @@ const CONCERNS = `package Safety {
 `
 
 describe('the stakeholders and concerns of a requirement', () => {
-  it('are read into rows of its compartments; what says more stays text', () => {
+  it('are read into rows of its compartments; one that says more keeps its member as written', () => {
     const diagram = imported(CONCERNS)
     expect(sysmlOf(diagram, 'SafeVehicle')).toMatchObject({
-      stakeholders: [{ name: 'se', type: "'Systems Engineer'" }, { name: 'driver', type: 'Driver' }],
-      frames: ["'system breakdown'", 'Concerns::modularity[0..*]'],
+      stakeholders: [{ name: 'se', type: "'Systems Engineer'" }, { name: 'driver', type: 'Driver' }, { name: 'owner', written: 'stakeholder :>> owner;' }],
+      frames: ["'system breakdown'", 'Concerns::modularity[0..*]', { name: 'c1', written: 'frame concern c1 {\n    doc /* Its own. */\n}' }],
       concerns: [{ name: 'noise', type: 'Noise' }],
     })
-    expect(byName(diagram, 'SafeVehicle').sysml!.unmapped).toEqual(['stakeholder :>> owner;', 'frame concern c1 {\n            doc /* Its own. */\n        }'])
+    expect(byName(diagram, 'SafeVehicle').sysml!.unmapped).toBeUndefined()
+    // The card says what follows the keyword, a body as { … }.
+    expect(sysmlCompartmentsOf(byName(diagram, 'SafeVehicle').sysml!).filter((one) => ['stakeholders', 'frames'].includes(one.name))).toEqual([
+      { name: 'stakeholders', rows: ["se : 'Systems Engineer'", 'driver : Driver', ':>> owner'] },
+      { name: 'frames', rows: ["'system breakdown'", 'Concerns::modularity[0..*]', 'concern c1 { … }'] },
+    ])
     expect(sysmlFormat.serialize(diagram)).toBe(CONCERNS)
+  })
+
+  it('writes a row that says more as it was written, where its part is written anew', () => {
+    const diagram = imported(CONCERNS)
+    const sysml = byName(diagram, 'SafeVehicle').sysml!
+    edit(diagram, 'SafeVehicle', { frames: [...sysml.frames!.slice(1)] })
+    const text = sysmlFormat.serialize(diagram)
+    expect(text).toBe(CONCERNS.replace("        frame 'system breakdown';\n        frame Concerns::modularity[0..*];\n        concern noise : Noise;\n        stakeholder :>> owner;\n        frame concern c1 {\n            doc /* Its own. */\n        }\n", "        concern noise : Noise;\n        stakeholder :>> owner;\n        frame Concerns::modularity[0..*];\n        frame concern c1 {\n            doc /* Its own. */\n        }\n"))
+    expect(sysmlOf(imported(text), 'SafeVehicle').frames).toEqual(sysml.frames!.slice(1))
   })
 
   it('are written back where they stood when edited, and read back the same', () => {
@@ -259,7 +321,7 @@ describe('the stakeholders and concerns of a requirement', () => {
     edit(diagram, 'SafeVehicle', { stakeholders: [{ name: 'se', type: "'Systems Engineer'" }, { name: 'owner', type: 'Owner' }], frames: undefined, concerns: [{ name: 'noise', type: 'Noise', multiplicity: '1' }] })
     const text = sysmlFormat.serialize(diagram)
     expect(text).toBe(
-      CONCERNS.replace("        stakeholder driver : Driver;\n        frame 'system breakdown';\n        frame Concerns::modularity[0..*];\n        concern noise : Noise;\n", '        stakeholder owner : Owner;\n        concern noise : Noise[1];\n'),
+      CONCERNS.replace("        stakeholder driver : Driver;\n        frame 'system breakdown';\n        frame Concerns::modularity[0..*];\n        concern noise : Noise;\n        stakeholder :>> owner;\n        frame concern c1 {\n            doc /* Its own. */\n        }\n", '        stakeholder owner : Owner;\n        concern noise : Noise[1];\n'),
     )
     expect(sysmlOf(imported(text), 'SafeVehicle')).toMatchObject({ stakeholders: [{ name: 'se' }, { name: 'owner', type: 'Owner' }], concerns: [{ name: 'noise', multiplicity: '1' }] })
     expect(sysmlOf(imported(text), 'SafeVehicle').frames).toBeUndefined()

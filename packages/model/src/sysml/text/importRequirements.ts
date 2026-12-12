@@ -3,7 +3,7 @@ import { tidySysmlConstraint, tidySysmlExpression } from '../requirements'
 import { tidySysmlFeature } from '../model'
 import type { SysmlNode } from './cst'
 import type { SysmlTextElement, SysmlTextReference } from './document'
-import type { RequirementConnectionMetaclass, SysmlConstraint, SysmlRequirementParts } from '../requirements'
+import type { RequirementConnectionMetaclass, SysmlConstraint, SysmlFrame, SysmlRequirementParts, SysmlStakeholderRow } from '../requirements'
 import type { SysmlMetaclass } from '../model'
 
 // Requirements read into boxes and lines (SysML 5/10), for the import (`import.ts`) and for the
@@ -14,12 +14,15 @@ import type { SysmlMetaclass } from '../model'
 // - A requirement's first `subject v : Vehicle;` is its subject, and each `require constraint` and
 //   `assume constraint` that says no more than a name, a type and an expression is a row of it; a
 //   constraint's expression (the last thing in its body) is its expression. What says more stays
-//   kept text (`require fullMass;`, a constraint with a doc of its own).
+//   kept text (`require fullMass;`, a constraint with a doc of its own). Its stakeholders, concerns
+//   and frames are rows, also one that says more (`stakeholder :>> owner;`, `frame concern c { … }`):
+//   that row keeps its member as written.
 // - `satisfy R by x;` is a line from x to R; `verify R;` in a box a line from that box to R, and so
 //   is `verification { objective { verify R; } }` in a box, which the export writes for a verify
 //   (only a requirement's body takes `verify R;` itself); a connection `#derivation` with an
 //   `#original` end and `#derive` ends a line from each derived requirement to the original one; a
-//   dependency `#refinement` a line from each client to each supplier. Only where every end is a
+//   dependency `#refinement` a line from each client to each supplier; `require r1;` in a box a line
+//   from that box to r1 (SysML 7/10). Only where every end is a
 //   box; else the statement is kept text. A declaration in a satisfy (`satisfy requirement r : R by
 //   x`), a negated one and one with a body stay text too.
 
@@ -104,23 +107,58 @@ const bodiless = (element: SysmlTextElement) => element.members.length === 0 && 
 type OtherRow = 'stakeholders' | 'concerns' | 'frames'
 
 /**
- * Which of those rows a member is: `stakeholder se : Engineer;`, `concern noise : Noise;` (a name, at
- * most a type and a multiplicity), `frame modularity;` (a concern by name, a multiplicity it may have). What says more, `frame
- * concern c { … }` or `stakeholder :>> owner;`, stays text.
+ * Which of those rows a member is: `stakeholder se : Engineer;`, `concern noise : Noise;`, `frame
+ * modularity;` (SysML 5/10), and also what says more (SysML 7/10): `stakeholder :>> owner;`, `frame
+ * concern c { … }`, a concern with a body. Those keep their member as written (`isPlainRow` false).
  */
 function otherRowKind(element: SysmlTextElement): OtherRow | undefined {
-  if (element.metaclass === 'PartUsage' && element.membership === 'stakeholder') {
-    return element.name !== undefined && plain(element, true) && typedOnce(element) && bodiless(element) ? 'stakeholders' : undefined
-  }
+  if (element.metaclass === 'PartUsage' && element.membership === 'stakeholder') return /^stakeholder\b/.test(element.text) ? 'stakeholders' : undefined
   if (element.metaclass !== 'ConcernUsage') return undefined
-  if (element.membership === undefined) return /^concern\b/.test(element.text) && element.name !== undefined && plain(element, true) && typedOnce(element) && bodiless(element) ? 'concerns' : undefined
-  if (element.membership !== 'frame' || /^frame\s+(concern\b|#)/.test(element.text)) return undefined
-  const [reference] = element.references
-  return element.name === undefined && element.references.length === 1 && reference!.role === 'referenceSubsetting' && plain(element, true) && bodiless(element) ? 'frames' : undefined
+  if (element.membership === undefined) return /^concern\b/.test(element.text) ? 'concerns' : undefined
+  return element.membership === 'frame' && /^frame\b/.test(element.text) ? 'frames' : undefined
 }
 
-/** A stakeholder or a concern as its row keeps it. */
-const rowFeatureOf = (element: SysmlTextElement) => tidySysmlFeature({ name: element.name, type: element.references[0]?.text, multiplicity: element.multiplicity?.text }, false)
+/** Whether a row says no more than a row's parts: a stakeholder's or a concern's name, type and multiplicity, a frame's concern by name. */
+function isPlainRow(element: SysmlTextElement, kind: OtherRow): boolean {
+  if (kind !== 'frames') return element.name !== undefined && plain(element, true) && typedOnce(element) && bodiless(element)
+  if (/^frame\s+(concern\b|#)/.test(element.text)) return false
+  const [reference] = element.references
+  return element.name === undefined && element.references.length === 1 && reference!.role === 'referenceSubsetting' && plain(element, true) && bodiless(element)
+}
+
+/** A member as written, its lines after the first as deep as they are below the line it starts on: so it is the same wherever it is written. */
+function writtenOf(element: SysmlTextElement, text: string): string {
+  const span = sysmlSpan(element.node)
+  const lineStart = Math.max(text.lastIndexOf('\n', span.start - 1), text.lastIndexOf('\r', span.start - 1)) + 1
+  const base = /^[ \t]*/.exec(text.slice(lineStart, span.start))![0]
+  return text.slice(span.start, span.end).replace(/(\r\n|\r|\n)([ \t]*)/g, (_, _end: string, indent: string) => `\n${indent.startsWith(base) ? indent.slice(base.length) : indent.trimStart()}`)
+}
+
+/** What a row that says more is named by: its name, else the feature it redefines or subsets, else what it is. */
+const rowName = (element: SysmlTextElement) => element.name ?? element.effectiveName ?? element.references.find((reference) => reference.role !== 'typing')?.text ?? element.references[0]?.text ?? (element.membership === 'stakeholder' ? 'stakeholder' : 'concern')
+
+/** A stakeholder or a concern as its row keeps it; one that says more with its member as written. */
+function rowFeatureOf(element: SysmlTextElement, kind: OtherRow, text: string): SysmlStakeholderRow | undefined {
+  if (isPlainRow(element, kind)) return tidySysmlFeature({ name: element.name, type: element.references[0]?.text, multiplicity: element.multiplicity?.text }, false)
+  return { name: rowName(element), written: writtenOf(element, text) }
+}
+
+/** A frame as its row keeps it: the concern by its name as written and how many (`c3[0..*]`), or its member as written. */
+function frameOf(element: SysmlTextElement, text: string): SysmlFrame {
+  return isPlainRow(element, 'frames') ? `${element.references[0]!.text}${element.multiplicity?.text ?? ''}` : { name: rowName(element), written: writtenOf(element, text) }
+}
+
+/** The stakeholders, concerns and frames among the members of a requirement (or of a case's objective), as its rows keep them. */
+export function stakeholderRows(owner: SysmlTextElement, text: string): Pick<SysmlRequirementParts, 'stakeholders' | 'concerns' | 'frames'> {
+  const others = (kind: OtherRow) => owner.members.filter((member) => otherRowKind(member) === kind)
+  const stakeholders = others('stakeholders').flatMap((member) => rowFeatureOf(member, 'stakeholders', text) ?? [])
+  const concerns = others('concerns').flatMap((member) => rowFeatureOf(member, 'concerns', text) ?? [])
+  const frames = others('frames').map((member) => frameOf(member, text))
+  return { ...(stakeholders.length > 0 && { stakeholders }), ...(concerns.length > 0 && { concerns }), ...(frames.length > 0 && { frames }) }
+}
+
+/** Whether a member is a stakeholder, a concern or a frame, a row of its owner's. */
+export const isStakeholderRow = (element: SysmlTextElement): boolean => otherRowKind(element) !== undefined
 
 /** Whether a member of an owner is one of the parts of a requirement the import reads into its box: a subject, a constraint, a stakeholder, a concern, a frame. */
 export function isRequirementRow(element: SysmlTextElement, owner: SysmlTextElement): boolean {
@@ -143,18 +181,11 @@ export function requirementData(element: SysmlTextElement, text: string): SysmlR
   const subject = element.members.find((member) => isSubjectRow(member, element))
   const rows = (kind: 'require' | 'assume') => element.members.filter((member) => constraintRowKind(member) === kind).flatMap((member) => constraintOf(member, text) ?? [])
   const [require, assume] = [rows('require'), rows('assume')]
-  const others = (kind: OtherRow) => element.members.filter((member) => otherRowKind(member) === kind)
-  const stakeholders = others('stakeholders').flatMap((member) => rowFeatureOf(member) ?? [])
-  const concerns = others('concerns').flatMap((member) => rowFeatureOf(member) ?? [])
-  // A concern it frames by its name as written, and how many as written: `c3[0..*]`.
-  const frames = others('frames').map((member) => `${member.references[0]!.text}${member.multiplicity?.text ?? ''}`)
   return {
     ...(subject !== undefined && { subject: tidySysmlFeature({ name: subject.name, type: subject.references[0]?.text }) }),
     ...(require.length > 0 && { require }),
     ...(assume.length > 0 && { assume }),
-    ...(stakeholders.length > 0 && { stakeholders }),
-    ...(concerns.length > 0 && { concerns }),
-    ...(frames.length > 0 && { frames }),
+    ...stakeholderRows(element, text),
   }
 }
 
@@ -192,6 +223,9 @@ const bare = (element: SysmlTextElement, keyword: string) =>
   expressionNodes(element).length === 0 &&
   !element.modifiers.isNegated
 
+/** Whether a require says nothing beyond its keyword and what it names: no prefix. */
+const plainRequire = (element: SysmlTextElement) => element.visibility === undefined && element.value === undefined && !element.afterThen && Object.values(element.modifiers).every((modifier) => modifier === undefined || modifier === false)
+
 /** Whether a member is `verify R;`, and no more. */
 const isVerify = (element: SysmlTextElement) =>
   element.metaclass === 'RequirementUsage' && element.membership === 'verify' && bare(element, 'verify') && element.references.length === 1 && element.references[0]!.role === 'referenceSubsetting'
@@ -217,6 +251,13 @@ export function requirementLines(element: SysmlTextElement, owner: string | unde
       if (owner === undefined || !isVerify(element)) return undefined
       const [to] = ends(element.references)
       return to === undefined ? undefined : [line(owner, to, 'Verify')]
+    }
+    case 'ConstraintUsage': {
+      // `require r1;` in a requirement (SysML 7/10): a line from it to what it names, where both are boxes.
+      if (owner === undefined || element.membership !== 'require' || !bare(element, 'require') || element.multiplicity !== undefined || element.references.length !== 1) return undefined
+      if (element.references[0]!.role !== 'referenceSubsetting' || !plainRequire(element)) return undefined
+      const [to] = ends(element.references)
+      return to === undefined ? undefined : [line(owner, to, 'Require')]
     }
     case 'VerificationCaseUsage': {
       // `verification { objective { verify R; } }` in a box: what the export writes for a verify

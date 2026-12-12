@@ -1,8 +1,10 @@
-import { sysmlDrawingText } from './text/layout'
+import { SYSML_NO_SHAPE, sysmlDrawingText } from './text/layout'
 import { sysmlQualifiedName } from './text/writer'
 import { sysmlShape } from './model'
 import { sysmlViewLayouts } from './viewLayout'
-import type { SysmlBoxData, SysmlDrawing, SysmlLineData, SysmlRowData, SysmlViewLayout } from './text/layout'
+import { sysmlMessagesByOwner, sysmlSequences } from './sequence'
+import type { SysmlBoxData, SysmlDrawing, SysmlLineData, SysmlMessageData, SysmlRowData, SysmlViewLayout } from './text/layout'
+import { canHaveShape } from '../diagram/model'
 import type { Diagram, DiagramElement, Relationship } from '../diagram/model'
 
 // A diagram as SysML v2 text nests it (SysML 3/10): each box a member of the box it stands in, the
@@ -183,8 +185,12 @@ export function sysmlReferenceName(tree: SysmlTree, from: SysmlTreeNode | undefi
   return `$::${sysmlQualifiedName(path)}`
 }
 
-/** Its outline where it is not the one its metaclass gives it (a package's folder). */
-const ownShape = (element: DiagramElement): string | undefined => (element.shape !== undefined && element.shape !== sysmlShape(element.sysml) ? element.shape : undefined)
+/** Its outline where it is not the one its metaclass gives it (a package's folder); none where it has none of its own but its metaclass gives one. */
+const ownShape = (element: DiagramElement): string | undefined => {
+  const given = sysmlShape(element.sysml)
+  if (element.shape === undefined) return given !== undefined && canHaveShape(element.kind) ? SYSML_NO_SHAPE : undefined
+  return element.shape !== given ? element.shape : undefined
+}
 
 /** Whether a box says something to C4 or the diagram that SysML has no word for: it gets a row of `DiagramBox`. */
 function boxData(node: SysmlTreeNode, name: string): SysmlBoxData | undefined {
@@ -226,12 +232,24 @@ export function sysmlDrawing(diagram: Diagram, tree: SysmlTree = sysmlTree(diagr
     return false
   }
   // An action's start and done (SysML 6/10) are named as SysML names them, after their owner: `Drive::start`, the first of each.
+  // A box of no name in its text (`decide;`), by the name the import gave it: `CheckFuel::decide`, a second one `CheckFuel::decide2`, past the names of its siblings.
   const ends = new Map<SysmlTreeNode, string>()
   for (const node of tree.order) {
     const metaclass = node.element.sysml?.metaclass
-    if ((metaclass !== 'StartNode' && metaclass !== 'DoneNode') || node.parent === undefined || unnamed(node.parent)) continue
-    const name = `${sysmlTreeName(node.parent)}::${metaclass === 'StartNode' ? 'start' : 'done'}`
-    if (![...ends.values()].includes(name)) ends.set(node, name)
+    if (node.parent === undefined || unnamed(node.parent)) continue
+    const own = node.element.sysml?.origin
+    const nameless = metaclass !== 'StartNode' && metaclass !== 'DoneNode' && own !== undefined && own.qualifiedName === undefined
+    if (metaclass !== 'StartNode' && metaclass !== 'DoneNode' && !nameless) continue
+    const parent = node.parent
+    const base = `${sysmlTreeName(parent)}::${nameless ? node.element.name : metaclass === 'StartNode' ? 'start' : 'done'}`
+    if (!nameless) {
+      if (![...ends.values()].includes(base)) ends.set(node, base)
+      continue
+    }
+    const taken = (name: string) => [...ends.values()].includes(name) || parent.children.some((other) => other !== node && !unnamed(other) && `${sysmlTreeName(parent)}::${other.element.name}` === name)
+    let name = base
+    for (let at = 2; taken(name); at++) name = `${base}${at}`
+    ends.set(node, name)
   }
   const nameOf = (node: SysmlTreeNode) => (byIdentity ? sysmlIdentity(node) : (ends.get(node) ?? (unnamed(node) ? undefined : sysmlTreeName(node))))
   const places = diagram.layout?.boxes ?? {}
@@ -247,7 +265,9 @@ export function sysmlDrawing(diagram: Diagram, tree: SysmlTree = sysmlTree(diagr
   for (const node of tree.order) {
     const name = nameOf(node)
     const rows = rowsOf(node.children)
-    if (name !== undefined && rows.length > 0) views.push({ view: name, boxes: rows })
+    // The switch of the box around the view inside it (J96), where it is switched: a view of no cards too.
+    const enclosing = node.boundary ? undefined : node.element.viewEnclosing
+    if (name !== undefined && (rows.length > 0 || enclosing !== undefined)) views.push({ view: name, boxes: rows, ...(enclosing !== undefined && { enclosing }) })
   }
   // SysML v2's views (SysML 8/10), each by its qualified name.
   views.push(...sysmlViewLayouts(diagram.sysmlViews, tree, nameOf, byIdentity))
@@ -281,16 +301,31 @@ export function sysmlDrawing(diagram: Diagram, tree: SysmlTree = sysmlTree(diagr
   const drawnOwnWay = lines.filter((line) => line.metaclass !== undefined).sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0))
   lines.splice(0, lines.length, ...plain, ...drawnOwnWay)
   // A port of the compartment "ports" is written as a port, which the import reads as a box: a row says it is a row.
+  // So is a parameter of the compartment "parameters", which the import reads as a pin (SysML 6/10).
   const rows = tree.order.flatMap((node): SysmlRowData[] => {
     const name = nameOf(node)
-    return name === undefined ? [] : (node.element.sysml?.ports ?? []).map((row) => ({ element: `${name}::${row.name}`, compartment: 'ports' as const }))
+    if (name === undefined) return []
+    return [
+      ...(node.element.sysml?.ports ?? []).map((row) => ({ element: `${name}::${row.name}`, compartment: 'ports' as const })),
+      ...(node.element.sysml?.parameters ?? []).map((row) => ({ element: `${name}::${row.name}`, compartment: 'parameters' as const })),
+    ]
   })
+  // A message of a sequence view of another kind than SysML's, asynchronous (SysML 7/10): by its owner and its place there.
+  const messages: SysmlMessageData[] = []
+  for (const [owner, written] of sysmlMessagesByOwner(sysmlSequences(diagram, tree))) {
+    const sequence = owner === undefined ? '' : nameOf(owner)
+    if (sequence === undefined) continue
+    written.forEach((message, at) => {
+      if (message.kind !== 'async') messages.push({ sequence, place: at + 1, kind: message.kind })
+    })
+  }
   return {
     views,
     ...((diagram.level !== 'context' || diagram.notation !== 'sysmlGeneral') && { view: { level: diagram.level, ...(diagram.notation !== undefined && { notation: diagram.notation }) } }),
     ...(boxes.length > 0 && { boxes }),
     ...(lines.length > 0 && { lines }),
     ...(rows.length > 0 && { rows }),
+    ...(messages.length > 0 && { messages }),
   }
 }
 

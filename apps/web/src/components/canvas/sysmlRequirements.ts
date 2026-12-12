@@ -29,6 +29,7 @@ export const REQUIREMENT_RELATIONSHIP_LABEL: Readonly<Record<RequirementConnecti
   Verify: 'Verify',
   Derivation: 'Derivation',
   Refinement: 'Refinement',
+  Require: 'Require',
 }
 
 /** What the key says each is, with the keyword on its line. */
@@ -37,4 +38,5 @@ export const REQUIREMENT_RELATIONSHIP_WORDS: Readonly<Record<RequirementConnecti
   Verify: 'Verify «verify»: to the requirement it verifies',
   Derivation: 'Derivation «derivation»: from the derived requirement to the original',
   Refinement: 'Refinement «refinement»: to what it refines',
+  Require: 'Require «require»: to the requirement it requires',
 }

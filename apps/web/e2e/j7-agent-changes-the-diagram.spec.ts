@@ -1031,6 +1031,9 @@ test('J7 An agent draws SysML requirements: ids, text, a subject, a constraint, 
     const constraint = await call('add_box', { name: 'Fuelled', sysml: { metaclass: 'ConstraintDefinition', expression: 'fuel > 0' } })
     await call('edit_box', { box_id: constraint.id, sysml: { metaclass: 'ConstraintDefinition', expression: 'fuel >= 1' } })
     await expect(editor.element('Fuelled').getByRole('list', { name: 'expression' }).getByRole('listitem')).toHaveText(['{ fuel >= 1 }'])
+    // A require that names what it requires (SysML 7/10): a dashed line with «require».
+    expect(await call('add_relationship', { from: requirement.id, to: constraint.id, sysml: { metaclass: 'Require' } })).toMatchObject({ sysml: { metaclass: 'Require' } })
+    await expect(editor.line('massLimit to Fuelled: «require»')).toBeVisible()
     // The grid of requirements, as the dialog shows it.
     expect(await call('read_requirements')).toEqual({
       requirements: [{
@@ -1054,7 +1057,7 @@ test('J7 An agent draws SysML requirements: ids, text, a subject, a constraint, 
   }
 })
 
-test('J7 An agent draws SysML behaviour: an action flow with a fork, parameters and a perform, a state machine with a guarded transition', async ({ editor, consoleErrors }) => {
+test('J7 An agent draws SysML behaviour: an action flow with a fork, parameters, a pin and a perform, a state machine with a guarded transition', async ({ editor, consoleErrors }) => {
   await editor.open()
   const { url, token } = await editor.connectAgent()
   const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
@@ -1068,6 +1071,14 @@ test('J7 An agent draws SysML behaviour: an action flow with a fork, parameters 
     const power = await call('add_box', { name: 'ProvidePower', sysml: { metaclass: 'ActionDefinition', parameters: [{ name: 'fuel', type: 'Fuel', direction: 'in' }] } })
     await expect(editor.element('ProvidePower').getByRole('list', { name: 'parameters' }).getByRole('listitem')).toHaveText(['in fuel : Fuel'])
     expect(await call('open_view', { inside_box_id: power.id })).toMatchObject({ view: { notation: 'sysmlActionFlow' } })
+    // A parameter of its own: a pin on the action's frame, its direction the arrow in it.
+    const torque = await call('add_box', { name: 'torque', sysml: { metaclass: 'ItemUsage', type: 'Torque', direction: 'out', isParameter: true } })
+    expect(torque).toMatchObject({ sysml: { metaclass: 'ItemUsage', type: 'Torque', direction: 'out', isParameter: true } })
+    await expect(editor.element('torque').getByTestId('port-direction')).toHaveAttribute('data-direction', 'out')
+    // Written in its action, after the parameter of the compartment.
+    await call('open_view', { view_id: 'landscape' })
+    expect((await call('export_diagram', { format: 'sysml' })).text).toContain('action def ProvidePower {\n    in item fuel : Fuel;\n    out item torque : Torque;\n}\n')
+    await call('open_view', { inside_box_id: power.id })
     const start = await call('add_box', { name: 'start', sysml: { metaclass: 'StartNode' } })
     const fork = await call('add_box', { name: 'split', sysml: { metaclass: 'ForkNode' } })
     const cool = await call('add_box', { name: 'cool', sysml: { metaclass: 'ActionUsage' } })

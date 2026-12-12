@@ -2,7 +2,7 @@
 
 SysML v2, based on OMG SysML 2.0, comes in slices (the issues "SysML 1/10" to "SysML 10/10"):
 the general view first (J139), then the textual notation read and written (SysML 2/10 and 3/10),
-then the other views and the hints. The owner's decisions are in
+then the other views and the hints (SysML 9/10, J147). The owner's decisions are in
 `context/private/notes/decisions.md`. Say "SysML v2" and "based on OMG SysML 2.0"; never
 "compliant" or "certified", in code, docs, the app or a commit.
 
@@ -104,7 +104,51 @@ then the other views and the hints. The owner's decisions are in
   stays where it was drawn and comes back as a plain box. Its diagram interchange takes the view for
   a class diagram (`DIAGRAM_KINDS`), which is what those boxes are in UML. SysML's own text comes
   with SysML 3/10 (#95).
-- **Not in this slice:** the text (2/10, 3/10); no hints.
+- **Not in this slice:** the text (2/10, 3/10); the hints (9/10, below).
+
+## Hints (SysML 9/10, J147)
+
+`SYSML_RULES` (`sysml/hints.ts`) is a rule set of the engine of hints (J87, `diagram/hints.ts`),
+registered after OCL's: on while a box carries `sysml` data, it checks those boxes and the SysML
+connections between two of them, whatever made them (drawing, an agent, an import), and never
+refuses anything. The hints show in the hints panel, as a mark on the card or the line, and in the
+agent's `check_diagram`, as UML's do; "SysML rules" switches them off for the workspace.
+
+| Rule | Said when | Severity | On |
+| --- | --- | --- | --- |
+| `sysml.name-not-found` | a usage's type, or a feature's of a compartment, names nothing in the workspace: "… is typed by 'Moter', which is not found: nothing in the workspace has that name" | warning | the box |
+| `sysml.library-name` | that name is the standard library's (below): "… is typed by 'ISQ::MassValue', from the standard library (ISQ), not checked" | info | the box |
+| `sysml.typing-kind` | a usage (or a feature) is typed by a usage, or by a definition of the wrong kind: a part by a part def, an item by an item or part def, a port by a port def, an attribute by an attribute def; by its type's name or by a line of feature typing | warning | the box, or the line |
+| `sysml.multiplicity` | a multiplicity does not parse (`1..`, `*..4`, `-1`), or its lower bound is above its upper one (`5..2`); on a usage or a feature | warning | the box |
+| `sysml.redefinition` | a redefinition (`:>>`) of a usage whose owner the redefining usage's owner does not specialize or is not typed by, however far up; or the redefining usage has no owner | warning | the redefinition |
+| `sysml.specialization-cycle` | an element specializes itself through specializations, subsettings and redefinitions, with the shortest way round | warning | each element in the cycle |
+
+- **Names** (`nameResolver` in `sysml/hintParts.ts`): a name resolves to a SysML box of that name or
+  short name, anywhere in the workspace (a box has no `import` to narrow it down); a qualified name
+  `Vehicles::Engine` to a box `Engine` whose owners, going out, are `Vehicles`. A box's owner is the
+  box it stands in, or the owner at the other end of its line of feature membership. A name two boxes
+  have is the one that fits.
+- **The standard library** (`sysml/library.ts`) is known by its package names only,
+  `SYSML_LIBRARY_PACKAGES`, read off the Release repository's `sysml.library` folders (one package per
+  file, named as the file), and the scalar value types `Real`, `Integer`, `Boolean`, `String` and the
+  like (`SYSML_SCALAR_VALUES`), which a model names without their package. No library file is in the
+  repository and nothing in it is checked: a name whose first segment is such a package
+  (`ISQ::MassValue`, `SI::kg`) is the quiet `sysml.library-name`, never "not found". A box of the
+  workspace of that name wins.
+- **Multiplicities** are read by SysML's own literal forms (`sysmlMultiplicityProblem`), not by
+  UML's; a bound that is a name or an expression (`[n]`, `0..wheelCount`) is SysML too, and not
+  checked.
+- **A box is named** by its keyword as the library "SysML" says it, "Part def 'Vehicle'", "Part
+  'engine'"; a feature of a compartment "Attribute 'mass' of Part def 'Vehicle'"; a line
+  "Redefinition 'motor' to 'engine'" (`sysml/hintParts.ts`, nothing of UML's hint parts).
+- **A later slice adds its rules** in a file of its own beside `sysml/hints.ts`, naming boxes and
+  lines with `sysml/hintParts.ts`, and lists them in `SYSML_RULES.rules`, with unit tests and a
+  journey that shows one. A relationship whose ends must be of a kind is one call of the hook
+  `sysmlEndRule({ rule, metaclasses, end, accepts, wanted, why })`: the satisfy and verify of
+  SysML 5/10 (#97, an end that is no requirement) and a connection's or a flow's ends (an end that is
+  no feature of its context) are left to the slices that bring those metaclasses.
+- **Not yet:** a connection or flow end that is no feature of its context, a satisfy or verify whose
+  ends are no requirement (their metaclasses come with later slices).
 
 ## Where things are
 
@@ -123,3 +167,4 @@ then the other views and the hints. The owner's decisions are in
 | Mermaid, D2, PlantUML and XMI: a plain box with its «keyword», SysML left out of XMI | `sysml/plain.ts` (`sysmlKeywordOf`, `sysmlNamed`, `withoutSysml`), `diagram/d2.ts` (`drawnSysml`) |
 | "Change kind…": the kind's SysML metaclass | `diagram/workspace.ts` (`BoxKind.sysml`, `changeKind`), `canvas/kinds.ts` (`kindLibraries`) |
 | The MCP tools | `lib/agentTools.ts` (`sysmlBox`, `sysmlRelationship`), `lib/agentEditor.ts` |
+| The hints: the rules, their parts, the hook of later slices; the standard library's names | `sysml/hints.ts` (`SYSML_RULES`, `sysmlEndRule`), `sysml/hintParts.ts`, `sysml/library.ts` |

@@ -2,3 +2,6 @@
 export * from './model'
 export * from './features'
 export * from './plain'
+export * from './library'
+export { sysmlEndRule, sysmlMultiplicityProblem } from './hints'
+export type { SysmlEndRule } from './hints'

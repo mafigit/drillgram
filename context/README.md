@@ -316,8 +316,8 @@ Project started 2026-11-03.
   label), "Ignore here" per element (and view), a switch per rule set. Both are events
   (`hintIgnored`, `hintsSwitched`) kept in `Workspace.hints`: undone, kept, shared. Worked out in
   a worker a moment after an edit. A new hint waits until its card's or line's form has closed
-  and 2 s have passed (`lib/holdHints.ts`, J128); one shown stays. An agent asks `check_diagram`. UML's rules (`UML_RULES`) and
-  OCL's register into the same engine; the hints of each UML diagram are in `docs/agents/uml.md`.
+  and 2 s have passed (`lib/holdHints.ts`, J128); one shown stays. An agent asks `check_diagram`. UML's rules (`UML_RULES`),
+  OCL's and SysML's (`SYSML_RULES`, docs/agents/sysml.md) register into the same engine; the hints of each UML diagram are in `docs/agents/uml.md`.
 - Error cards (J50): what went wrong (a refused connection, "Arrange" without a layout, an
   export without a file) is a card in the top right corner, which goes by itself after 8 seconds,
   on "Close" or with the next change (`composables/useErrors.ts`, `ErrorCards.vue` in `App.vue`).
@@ -385,6 +385,14 @@ Project started 2026-11-03.
   PNG draw what the canvas draws; Mermaid, D2 and PlantUML write a SysML box as a plain box with its
   «keyword» and name, and XMI leaves SysML out (`sysml/plain.ts`). Not yet: the text (SysML 2/10,
   3/10).
+- SysML hints (J147, 2026-12-12; SysML 9/10, [sysml](../docs/agents/sysml.md)): the rule set
+  "SysML" (`SYSML_RULES`, `sysml/hints.ts`) on the engine of hints, for the boxes with `sysml` data:
+  a type that names nothing in the workspace ("not found"; a name of the standard library, known by
+  its package names only, a quiet "from the standard library, not checked"), a usage typed by a
+  usage or a definition of the wrong kind, a multiplicity that does not parse or makes no sense, a
+  redefinition of a feature the owner does not inherit, a cycle of specializations. Shown, never
+  refused; `check_diagram` has them. Later slices add theirs (`sysmlEndRule` for a satisfy's or a
+  verify's ends).
 - UML state machine diagram (J105, 2026-12-02; UML 4/15, [uml](../docs/agents/uml.md)): the
   notation "UML state machine diagram" opens "Add shape" on the library "UML state": State,
   the pseudostates (Initial, Choice, Fork, Join, Shallow and Deep history, Entry and Exit

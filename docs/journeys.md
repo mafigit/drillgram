@@ -5020,7 +5020,10 @@ powertrain.engine.inlet.fuel;`, the chain going on into the port's type.
 2. Open "Plant", then "Rig"; look at the connection and the key.
 3. Go back to the Overview and export it as SysML v2.
 4. Open "Plant", then "Rig"; reach the line from "circuit" to "coolant" with Tab, press Enter and
-   "Delete relationship". Export again.
+   "Delete relationship".
+5. Reach the line "feed" with Tab, press Enter and open "Style": under the flows it carries, type
+   the item `Diesel` into flow 1, press "Remove flow 2", press "Add flow" and type `Oil`, press
+   Enter. Export again.
 
 Expected: the connection is a small diamond, "circuit : Circuit" below it, with nothing inside it
 to open, and a line from it to each of the three ports; the key says "N-ary connection: a diamond,
@@ -5029,7 +5032,12 @@ small arrow toward the engine and one back toward the tank; the key says "Flow o
 item on the line, a small arrow the way it flows". Exported unedited, the file is the one imported,
 byte for byte. With
 the cooler's end taken off, the export writes the connection anew in its place with the two ends
-left: `connection circuit : Circuit connect (tank.fuelOut, engine.fuelIn);`.
+left: `connection circuit : Circuit connect (tank.fuelOut, engine.fuelIn);`. The form of "feed"
+shows a row for each flow it carries, the fuel a flow "Fuel" from source to target, the ping a
+message from target to source; a flow added takes the cursor in its item. Saved, the line says
+"feed; flow of Diesel; flow of Oil" at once, with two small arrows, and the export writes only what
+changed, where it stood: `flow of Diesel from source.self to target.self;` in the fuel's place, the
+message gone, `flow of Oil from source.self to target.self;` after it, the line's header as it was.
 
 ### A part inside its owner's card
 

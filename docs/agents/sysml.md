@@ -434,8 +434,15 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   target to source;`; `connectionEnds`): a flow never names what is gone. The pilot reads a flow
   named after its interface (`pipe.source.fuel`) only where the interface stands in a package; in a
   part def, "Must be an accessible feature" (tried 2026-12-12). MCP: `flows` on the `sysml` of `add_relationship` and
-  `edit_relationship` (kind, name, type, item, isReversed; J7). The line's form leaves them as they
-  are.
+  `edit_relationship` (kind, name, type, item, isReversed; J7). The line's form edits them too
+  (`sysmlLineForm.ts`, under "Style": a row each of its kind, name, type, item and the way it runs,
+  "Add flow", "Remove flow n"): a row not edited keeps its flow as read, its text too; an edited one
+  loses its text and is written from its parts. The export writes back only what changed
+  (`editCarried`): a member that still says a flow, by its text or by its parts (an agent gives them
+  back without their texts), stays byte for byte; an edited flow takes the place of one that went
+  between the same two kept ones, a new one goes before the next one kept, or at the end; the
+  header is written anew only where the line changed; a line that carries none any more is its
+  statement without a body, in its place.
 - **The hint** `sysml.connection-end` (`sysml/interconnectionHints.ts`), below.
 - **Flows in actions** (SysML 6/10's behaviour): a flow between actions is read as a line too, from
   the box of each end's chain; a chain that names a parameter (`a.out`, a pin, #98's gaps) runs to
@@ -464,8 +471,7 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   the junctions, of a connection that carries a flow and a message (by `source` and `target`), and
   of a box added by hand to a filtered view among them.
 - **Not yet:** an n-ary connection with a named end (`connect (a ::> x, …)`), a multiplicity or a
-  body stays text, and a junction carries no flows; the line's form does not edit the flows a line
-  carries (agents and the text do); a flow's kept item and type are not checked; "Arrange" lays an interconnection view
+  body stays text, and a junction carries no flows; a flow's kept item and type are not checked; "Arrange" lays an interconnection view
   out flat, and the owners' cards then grow around their parts where it put them.
 
 ## Requirements (SysML 5/10, J144)

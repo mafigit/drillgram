@@ -3,7 +3,7 @@ import { computed, inject, ref, watch } from 'vue'
 import { useElementSize } from '@vueuse/core'
 import { BaseEdge, EdgeLabelRenderer, EdgeText, storeToRefs, useInternalNode, useVueFlowStore } from '@xyflow/vue'
 import type { EdgeProps, InternalNode } from '@xyflow/vue'
-import { BracesIcon, ChevronDownIcon, LightbulbIcon, Trash2Icon } from '@lucide/vue'
+import { BracesIcon, ChevronDownIcon, LightbulbIcon, PlusIcon, Trash2Icon, XIcon } from '@lucide/vue'
 import { LINE_COLOURS, LINE_STYLES } from '@drillgram/model'
 import type { Point } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
@@ -22,7 +22,7 @@ import { NAVIGABILITY, RELATIONSHIP_KINDS, RELATIONSHIP_LABEL, hasEnds, isFlowKi
 import { umlDashed, umlEnds } from './umlEnds'
 import { sysmlDashed, sysmlEnds, sysmlFlowMarks } from './sysmlEnds'
 import { SYSML_RELATIONSHIP_KINDS, SYSML_RELATIONSHIP_LABEL } from './sysmlForm'
-import { SYSML_LINE_FIELD, sysmlLineFieldsOf } from './sysmlLineForm'
+import { SYSML_LINE_FIELD, newFlowRow, sysmlLineCarries, sysmlLineFieldsOf } from './sysmlLineForm'
 import { assemblySign } from './componentNodes'
 
 // A connector runs along the route the layout engine laid for it, around the cards. While one of
@@ -516,6 +516,44 @@ const formStyle = computed(() => {
             :title="SYSML_LINE_FIELD[field].title"
             class="h-7 w-32 px-1.5 text-xs"
           />
+        </div>
+        <!-- The flows and messages a connection or an interface carries (SysML 4/10, J143), a row each,
+             as SysML declares them in its body; saved with the label. A row added takes the cursor in its item. -->
+        <div v-if="sysmlShown && sysmlLineCarries(actions.labelSysmlKind.value)" role="group" aria-label="Flows it carries" class="flex flex-col gap-1 px-1">
+          <div v-for="(flow, index) in actions.newSysmlLine.value.flows" :key="index" class="flex flex-wrap items-center gap-1">
+            <select v-model="flow.kind" :aria-label="`Flow ${index + 1} kind`" title="A flow of items, or a message" class="form-select h-7 w-auto py-0 text-xs">
+              <option value="flow">Flow</option>
+              <option value="message">Message</option>
+            </select>
+            <Input v-model="flow.name" :aria-label="`Flow ${index + 1} name`" placeholder="name" title="Its name, if it has one" class="h-7 w-20 px-1.5 text-xs" />
+            <Input v-model="flow.type" :aria-label="`Flow ${index + 1} type`" placeholder="FlowDef" title="What it is typed by: a flow definition" class="h-7 w-20 px-1.5 text-xs" />
+            <Input v-model="flow.item" v-focus="flow.from === undefined" :aria-label="`Flow ${index + 1} item`" placeholder="Item" title="What it carries, as SysML writes it after &quot;of&quot;: Fuel" class="h-7 w-20 px-1.5 text-xs" />
+            <select
+              :value="flow.reversed ? 'back' : 'forward'"
+              :aria-label="`Flow ${index + 1} runs`"
+              title="The way it runs along the line"
+              class="form-select h-7 w-auto py-0 text-xs"
+              @change="flow.reversed = ($event.target as HTMLSelectElement).value === 'back'"
+            >
+              <option value="forward">source → target</option>
+              <option value="back">target → source</option>
+            </select>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              class="text-muted-foreground"
+              :aria-label="`Remove flow ${index + 1}`"
+              title="Take this flow off the line"
+              @click="actions.newSysmlLine.value.flows.splice(index, 1)"
+            >
+              <XIcon aria-hidden="true" />
+            </Button>
+          </div>
+          <Button type="button" variant="ghost" size="sm" class="text-muted-foreground self-start" title="Add a flow or a message this line carries" @click="actions.newSysmlLine.value.flows.push(newFlowRow())">
+            <PlusIcon data-icon="inline-start" aria-hidden="true" />
+            Add flow
+          </Button>
         </div>
         <!-- The style of the line (J85): solid, dashed or dotted; a press draws it so at once. -->
         <div role="radiogroup" aria-label="Line" class="flex items-center gap-1 px-1 pb-0.5">

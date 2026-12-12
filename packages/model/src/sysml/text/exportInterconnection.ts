@@ -8,6 +8,7 @@ import type { SysmlEditTarget, SysmlPlace, SysmlTextEditor } from './editor'
 import type { SysmlTextDocument, SysmlTextElement, SysmlTextReference } from './document'
 import type { SysmlMemberDescription } from './writer'
 import type { SysmlTree, SysmlTreeNode } from '../tree'
+import type { SysmlLineFlow } from '../interconnection'
 import type { Diagram, Relationship } from '../../diagram/model'
 
 // The interconnection view written as SysML v2 text (SysML 4/10, #96), for the export (`export.ts`).
@@ -160,6 +161,15 @@ function keptText(text: string, line: Relationship, ends: readonly [string, stri
   return written
 }
 
+/** A flow or a message a line carries, written from its parts between the connection's own ends: `flow of Fuel from source.self to target.self;`. */
+function flowStatement(flow: SysmlLineFlow, names: readonly [string, string]): string {
+  const ends = flow.kind === 'flow' ? names.map((name) => `${name}.self`) : names
+  const [from, to] = flow.isReversed ? [ends[1], ends[0]] : ends
+  const own = [flow.name === undefined ? undefined : sysmlName(flow.name), flow.type === undefined ? undefined : `: ${flow.type}`].filter((word) => word !== undefined).join(' ')
+  const said = [own === '' ? undefined : own, flow.item === undefined ? undefined : `of ${flow.item}`].filter((word) => word !== undefined).join(' ')
+  return said === '' ? `${flow.kind} ${from} to ${to};` : `${flow.kind} ${said} from ${from} to ${to};`
+}
+
 export function interconnectionStatement(tree: SysmlTree, line: Relationship, context = interconnectionContext(tree, line), carriedFlows: CarriedFlows = 'checked'): string {
   const sysml = line.sysml!
   const [from, to] = [tree.nodes.get(line.from)!, tree.nodes.get(line.to)!]
@@ -173,12 +183,7 @@ export function interconnectionStatement(tree: SysmlTree, line: Relationship, co
   const names = connectionEnds(tree, sysml.type)
   const carried = (carriedFlows === 'header' ? [] : (sysml.flows ?? [])).map((flow) => {
     const kept = flow.text !== undefined && carriedFlows === 'checked' ? keptText(flow.text, line, [a, b], names) : undefined
-    if (kept !== undefined) return kept
-    const ends = flow.kind === 'flow' ? names.map((name) => `${name}.self`) : names
-    const [from, to] = flow.isReversed ? [ends[1], ends[0]] : ends
-    const own = [flow.name === undefined ? undefined : sysmlName(flow.name), flow.type === undefined ? undefined : `: ${flow.type}`].filter((word) => word !== undefined).join(' ')
-    const said = [own === '' ? undefined : own, flow.item === undefined ? undefined : `of ${flow.item}`].filter((word) => word !== undefined).join(' ')
-    return said === '' ? `${flow.kind} ${from} to ${to};` : `${flow.kind} ${said} from ${from} to ${to};`
+    return kept ?? flowStatement(flow, names)
   })
   const end = carried.length === 0 ? ';' : ` {\n${carried.map((text) => `    ${text.replace(/\r\n?|\n/g, '\n    ')}`).join('\n')}\n}`
   switch (sysml.metaclass) {
@@ -224,13 +229,6 @@ export function junctionStatement(tree: SysmlTree, lines: readonly Relationship[
   if (chains.length < 2) return declaration === '' ? `${keyword};` : `${keyword} ${declaration};`
   if (declaration === '') return keyword === 'interface' ? `interface ${ends};` : `connect ${ends};`
   return `${keyword} ${declaration} connect ${ends};`
-}
-
-/** The statements of the flows in a statement's body as written: a line each between its braces. */
-function carriedTexts(statement: string): string[] {
-  const open = statement.indexOf(' {\n')
-  if (open < 0) return []
-  return statement.slice(open + 3, statement.lastIndexOf('\n}')).split('\n').map((line) => line.replace(/^ {4}/, ''))
 }
 
 /** Whether a line is one of the interconnection view's, between two boxes the text writes. */
@@ -285,12 +283,16 @@ export function editInterconnections(edits: InterconnectionEdits): void {
     stale.push({ element, read })
   }
   for (const { element, read } of stale) {
-    // A line that changed but still runs between the same boxes and carries flows kept from this
-    // statement's body: its header is written anew in its place, its body stays, so the names of
-    // its flows follow renames and moves as the text's other names do (`keepNamesFound`).
+    // A line that still runs between the same boxes and carries flows kept from this statement's
+    // body, or says the same but for its flows: this statement, edited in its place. Its header is
+    // written anew where the line changed, its body stays, so the names of its flows follow renames
+    // and moves as the text's other names do (`keepNamesFound`); then only the flows that changed.
     const texts = new Set((read.sysml.flows ?? []).flatMap((flow) => flow.text ?? []))
     const kept = (line: Relationship) => (line.sysml?.flows ?? []).flatMap((flow) => flow.text ?? [])
-    const line = [...left].find((one) => one.from === edits.nowId(read.from) && one.to === edits.nowId(read.to) && kept(one).length > 0 && kept(one).every((text) => texts.has(text)))
+    const between = (one: Relationship) => one.from === edits.nowId(read.from) && one.to === edits.nowId(read.to)
+    const line =
+      [...left].find((one) => between(one) && kept(one).length > 0 && kept(one).every((text) => texts.has(text))) ??
+      [...left].find((one) => between(one) && sameHeader(one, read))
     if (line === undefined) {
       guarded('A connection', () => editor.removeMember(element))
       continue
@@ -301,12 +303,13 @@ export function editInterconnections(edits: InterconnectionEdits): void {
     if ((element.owner === undefined ? undefined : edits.nodeOf(element.owner)) !== context) {
       guarded('A connection', () => editor.moveMember(element, owner, context === undefined ? edits.atTop() : {}))
     }
-    guarded('A connection', () => editor.replaceHeader(element, interconnectionStatement(tree, line, context, 'header')))
-    const wanted = new Set(kept(line))
-    for (const member of element.members) if (!wanted.has(member.text)) guarded('A connection', () => editor.removeMember(member))
-    // A flow drawn on it since: written from its parts, after those kept.
-    const fresh = interconnectionStatement(tree, { ...line, sysml: { ...line.sysml!, flows: (line.sysml!.flows ?? []).filter((flow) => flow.text === undefined || !texts.has(flow.text)) } }, context, 'parts')
-    for (const text of carriedTexts(fresh)) guarded('A connection', () => editor.addMember(element, text))
+    // It carries none now: the statement without a body, in its place.
+    if ((line.sysml!.flows ?? []).length === 0) {
+      guarded('A connection', () => editor.replaceMember(element, interconnectionStatement(tree, line, context, 'parts')))
+      continue
+    }
+    if (!sameHeader(line, read)) guarded('A connection', () => editor.replaceHeader(element, interconnectionStatement(tree, line, context, 'header')))
+    guarded('A connection', () => editCarried(editor, element, read.sysml.flows ?? [], line.sysml!.flows ?? [], connectionEnds(tree, line.sysml!.type)))
   }
   for (const line of left) {
     const context = interconnectionContext(tree, line)
@@ -315,6 +318,53 @@ export function editInterconnections(edits: InterconnectionEdits): void {
     guarded('A connection', () => editor.addMember(owner, interconnectionStatement(tree, line, context, 'parts'), context === undefined ? edits.atTop() : {}))
   }
   editJunctions(edits)
+}
+
+/** Whether a line says what a statement read says, but for the flows it carries. */
+function sameHeader(line: Relationship, read: { label?: string; sysml: Relationship['sysml'] & object }): boolean {
+  const { flows: _now, ...now } = line.sysml ?? { metaclass: '' }
+  const { flows: _was, ...was } = read.sysml
+  return line.label === read.label && sameSysml(now, was)
+}
+
+/** What a flow says, without the text it was read from. */
+const flowParts = ({ text: _text, ...parts }: SysmlLineFlow) => JSON.stringify(parts)
+
+/**
+ * The body of a statement edited to carry a line's flows, written back minimally: a member that
+ * still says a flow (its text kept, or the same parts, as an agent gives them back without their
+ * texts) stays as it is; a flow edited takes the place of one that went between the same two kept
+ * ones, the others go; a flow new there is written before the next one kept, or at the end.
+ */
+function editCarried(editor: SysmlTextEditor, element: SysmlTextElement, read: readonly SysmlLineFlow[], flows: readonly SysmlLineFlow[], names: readonly [string, string]): void {
+  const members = element.members
+  const memberOf: (number | undefined)[] = flows.map(() => undefined)
+  const used = new Set<number>()
+  const match = (fits: (flow: SysmlLineFlow, was: SysmlLineFlow) => boolean) =>
+    flows.forEach((flow, at) => {
+      if (memberOf[at] !== undefined) return
+      const found = read.findIndex((was, index) => !used.has(index) && fits(flow, was))
+      if (found >= 0) (memberOf[at] = found, used.add(found))
+    })
+  match((flow, was) => flow.text !== undefined && flow.text === was.text)
+  match((flow, was) => flowParts(flow) === flowParts(was))
+  // The members that went, each in the gap after as many kept ones as stand before it in the text.
+  const gapOfMember = (index: number) => [...used].filter((one) => one < index).length
+  const gone = members.map((_, index) => index).filter((index) => !used.has(index))
+  let keptSoFar = 0
+  flows.forEach((flow, at) => {
+    if (memberOf[at] !== undefined) return void keptSoFar++
+    const text = flowStatement(flow, names)
+    const slot = gone.findIndex((index) => gapOfMember(index) === keptSoFar)
+    if (slot >= 0) {
+      editor.replaceMember(members[gone[slot]!]!, text)
+      gone.splice(slot, 1)
+      return
+    }
+    const next = memberOf.slice(at + 1).find((index) => index !== undefined)
+    editor.addMember(element, text, next === undefined ? {} : { before: members[next]! })
+  })
+  for (const index of gone) editor.removeMember(members[index]!)
 }
 
 /**

@@ -4,6 +4,7 @@ import { isSysmlUsage } from './model'
 import type { SysmlConnectionMetaclass, SysmlMetaclass } from './model'
 import { along, ancestry, box, called, featureCalled, line, lineCalled, names, nameResolver, ownersOf, sysmlOf } from './hintParts'
 import type { SysmlLink, SysmlObject } from './hintParts'
+import { REQUIREMENT_RULES } from './requirementHints'
 
 // SysML v2's rules as hints (SysML 9/10, on the engine of #24): what a model breaks, said and never
 // refused (docs/agents/sysml.md: "Nothing is refused for SysML's rules"). They look at the boxes
@@ -250,5 +251,5 @@ export const SYSML_RULES: RuleSet = {
   id: 'sysml',
   name: 'SysML',
   owns: (object) => object.sysml !== undefined,
-  rules: [unresolvedName, typingKind, multiplicity, redefinition, specializationCycle],
+  rules: [unresolvedName, typingKind, multiplicity, redefinition, specializationCycle, ...REQUIREMENT_RULES],
 }

@@ -198,7 +198,10 @@ the 210 names that pointed to it alone, and read again.
 (`SysmlElement.unmapped`, `SysmlSource.unmapped`), the text whole (`Diagram.sysmlSource`), where each
 box came from (`SysmlElement.origin`), the places of the layout annotation, and what the rest of its
 package says beyond SysML (an id, a C4 kind, a plain line: SysML 3/10). The rules are in
-`docs/agents/sysml.md`, "The import". Tests: `import.spec.ts` (examples, and a property on generated
+`docs/agents/sysml.md`, "The import". Requirements (SysML 5/10) are read and written by `importRequirements.ts` and `exportRequirements.ts`:
+boxes with their subject, constraints and expression, and satisfy, verify, derivation and refinement
+as lines (tests: `requirements.spec.ts`; `SysmlTextEditor.setResult` sets the expression at the end of
+a body). Tests: `import.spec.ts` (examples, and a property on generated
 texts: every element is a box, a row, a doc, a line or kept text on its owner). Over the 310 `.sysml`
 files of the Release repository's tag `2026-10` (not committed): all read and imported, 7,613 boxes,
 732 lines, 6,017 members kept as text.

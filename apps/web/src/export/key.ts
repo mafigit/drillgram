@@ -3,6 +3,7 @@ import type { BoxShape, ElementKind, FillColour, LineColour, LineStyle, Pseudost
 import { KIND_LABEL } from '../components/canvas/kinds'
 import { LINE_STYLE_LABEL } from '../components/canvas/lineStyles'
 import { SHAPE_ABOUT } from '../components/canvas/shapes'
+import { REQUIREMENT_RELATIONSHIP_WORDS } from '../components/canvas/sysmlRequirements'
 import type { GroupStyleLook } from '../components/canvas/groupStyles'
 import type { StructureKeySign } from '../components/canvas/componentNodes'
 
@@ -182,6 +183,7 @@ const SYSML_RELATIONSHIP_WORDS: Readonly<Record<SysmlConnectionMetaclass, string
   Redefinition: 'Redefinition :>>',
   Dependency: 'Dependency',
   FeatureMembership: 'Composite membership: the diamond at the owner',
+  ...REQUIREMENT_RELATIONSHIP_WORDS,
 }
 
 /** The signs of a timing diagram (J115), in the order the key lists them. */
@@ -426,6 +428,10 @@ export function sysmlKeyParts(look: SysmlKeyLook): { d: string; fill: 'none' | '
     case 'Redefinition':
       return [{ d: 'M0 7H13', fill: 'none' }, triangle, { d: 'M10 3V11', fill: 'none' }]
     case 'Dependency':
+    case 'Satisfy':
+    case 'Verify':
+    case 'Derivation':
+    case 'Refinement':
       return [{ d: 'M0 7H19', fill: 'none', dashed: true }, { d: 'M14 3.5L19 7L14 10.5', fill: 'none' }]
     case 'FeatureMembership':
       return [{ d: 'M9 7H20', fill: 'none' }, { d: 'M1 7L5 4L9 7L5 10Z', fill: 'line' }]

@@ -127,6 +127,7 @@ watch(
     details.value.shape = hasShape.value ? (sysmlShape({ metaclass }) ?? '') : ''
     if (sysmlHas('attributes') && sysml.value.attributes.length === 0) sysml.value.attributes.push('')
     if (sysmlHas('ports') && sysml.value.ports.length === 0) sysml.value.ports.push('')
+    if (sysmlHas('require') && sysml.value.require.length === 0) sysml.value.require.push('')
   },
   { immediate: true },
 )
@@ -375,6 +376,11 @@ function add() {
         </div>
         <UmlRowsField v-if="sysmlHas('attributes')" v-model="sysml.attributes" label="attributes" row="Attribute" placeholder="mass : Real" @save="add()" />
         <UmlRowsField v-if="sysmlHas('ports')" v-model="sysml.ports" label="ports" row="Port" placeholder="in fuel : ~FuelPort" @save="add()" />
+        <!-- A requirement's subject and constraints, a constraint's expression (SysML 5/10). -->
+        <input v-if="sysmlHas('subject')" v-model="sysml.subject" aria-label="Subject" placeholder="Subject, e.g. v : Vehicle" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
+        <UmlRowsField v-if="sysmlHas('require')" v-model="sysml.require" label="require constraints" row="Require constraint" placeholder="{ v.mass <= 2000 }" @save="add()" />
+        <UmlRowsField v-if="sysmlHas('assume')" v-model="sysml.assume" label="assume constraints" row="Assume constraint" placeholder="{ v.fuel > 0 }" @save="add()" />
+        <textarea v-if="sysmlHas('expression')" v-model="sysml.expression" aria-label="Expression" placeholder="Expression, e.g. mass <= 2000" rows="2" autocomplete="off" class="border-input bg-background rounded-md border px-2 py-1.5 font-mono text-xs outline-none focus-visible:ring-2" @keydown.enter.ctrl.prevent="add()" @keydown.enter.meta.prevent="add()" />
         <input v-model="sysml.shortName" aria-label="Short name" placeholder="Short name, e.g. V1" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
         <textarea v-model="sysml.doc" aria-label="Doc" placeholder="Doc: what it is, as its doc comment says" rows="2" autocomplete="off" class="border-input bg-background rounded-md border px-2 py-1.5 text-xs outline-none focus-visible:ring-2" @keydown.enter.ctrl.prevent="add()" @keydown.enter.meta.prevent="add()" />
       </div>

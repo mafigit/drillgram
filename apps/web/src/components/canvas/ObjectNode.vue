@@ -16,7 +16,7 @@ import { Handle, NodeResizeControl, Position, ResizeControlVariant, storeToRefs,
 import type { NodeProps, OnResize, OnResizeEnd, ResizeParams } from '@xyflow/vue'
 import { CopyIcon, EllipsisIcon, ImagePlusIcon, LightbulbIcon, PaletteIcon, PencilIcon, PinIcon, ScrollTextIcon, UserIcon, ZoomInIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
-import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isActivityNode, isControlNode, isPort, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlTitle, typedName } from '@drillgram/model'
+import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isActivityNode, isControlNode, isPort, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlCompartmentsOf, sysmlTitle, typedName } from '@drillgram/model'
 import type { FillColour } from '@drillgram/model'
 import { vFocus } from '@/lib/focus'
 import MarkdownField from '../MarkdownField.vue'
@@ -189,7 +189,8 @@ const sysmlLook = computed(() => (sysml.value ? (sysmlCorners(sysml.value) ?? 'o
 const sysmlCompartments = computed(() => {
   const drawn = sysml.value
   if (!drawn) return []
-  return (['attributes', 'ports'] as const).flatMap((name) => (drawn[name]?.length ? [{ name, rows: drawn[name]!.map((feature) => printSysmlFeature(feature, { quoted: false })) }] : []))
+  // A requirement's doc, subject and constraints and a constraint's expression too (SysML 5/10).
+  return sysmlCompartmentsOf(drawn)
 })
 /** How wide a word of the name is, in em of its font (600 of the body's): measured where the browser can. */
 function emWidth(word: string): number {

@@ -230,6 +230,7 @@ The tools let it:
 - Read the change history, undo, redo or jump to a history position.
 - Find where a box is used (`find_usages`) and read the dependency matrix of a box or of the
   Overview (`read_dependency_matrix`).
+- Read the grid of SysML requirements, with what satisfies and verifies each (`read_requirements`).
 - Draw a flow as a collaboration or a sequence diagram (`set_flow_style`), and read the whole
   model as nodes and edges (`read_model_graph`).
 

@@ -1,5 +1,6 @@
+import { isSysmlFileName, sysmlFileOrder } from '@drillgram/model'
 import type { Diagram, SysmlViewChange, SysmlViewFiltered, Workspace } from '@drillgram/model'
-import type { SysmlRead } from '@drillgram/model/sysml-text'
+import type { SysmlFile, SysmlRead } from '@drillgram/model/sysml-text'
 
 // Reading SysML v2 text for the import (SysML 2/10, J141), and writing it for the export (SysML 3/10,
 // J142), in a worker (`workers/sysml.worker.ts`), so the page never stops while a large file is read
@@ -17,6 +18,8 @@ type Answer = { id: number; read: SysmlRead } | { id: number; text: string } | {
 
 export interface SysmlWorker {
   read(text: string, context?: readonly string[]): Promise<SysmlRead>
+  /** A folder's files read as one model (J150). */
+  readFiles(files: readonly SysmlFile[], context?: readonly string[]): Promise<SysmlRead>
   write(diagram: Diagram): Promise<string>
   viewEdit(workspace: Workspace, view: string, change: SysmlViewChange): Promise<SysmlViewEditAnswer>
 }
@@ -48,6 +51,7 @@ export function sysmlThrough(worker: Pick<Worker, 'postMessage' | 'addEventListe
     })
   return {
     read: (text, context = []) => ask<SysmlRead>({ text, context: [...context] }),
+    readFiles: (files, context = []) => ask<SysmlRead>({ files: files.map(({ name, text }) => ({ name, text })), context: [...context] }),
     write: (diagram) => ask<string>({ write: diagram }),
     // The part of the workspace the filters need, as plain data: the boxes, the view, the texts.
     viewEdit: (workspace, view, change) =>
@@ -63,6 +67,22 @@ const worker = () => (background ??= sysmlThrough(new Worker(new URL('../workers
 /** Read SysML v2 text without holding the page up; with the other texts of the workspace, where its views' filters find names too (#103). */
 export function readSysmlInBackground(text: string, context: readonly string[] = []): Promise<SysmlRead> {
   return worker().read(text, context)
+}
+
+/** Read the files of a folder as one SysML v2 model (J150) without holding the page up; with the other texts of the workspace, as a text alone. */
+export function readSysmlFilesInBackground(files: readonly SysmlFile[], context: readonly string[] = []): Promise<SysmlRead> {
+  return worker().readFiles(files, context)
+}
+
+/**
+ * The SysML v2 files among those chosen in the import dialog (J150), read, by their paths in the
+ * folder chosen (a file picked alone by its own name), in the order they are read in. The others
+ * (a README, a picture) are not read at all.
+ */
+export async function chosenSysmlFiles(chosen: Iterable<File>): Promise<SysmlFile[]> {
+  const named = [...chosen].map((file) => ({ file, name: file.webkitRelativePath || file.name })).filter(({ name }) => isSysmlFileName(name))
+  named.sort((a, b) => sysmlFileOrder(a.name, b.name))
+  return Promise.all(named.map(async ({ file, name }) => ({ name, text: await file.text() })))
 }
 
 /** Write a view as SysML v2 text (`sysmlDiagramOfView`) without holding the page up. */

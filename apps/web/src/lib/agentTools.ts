@@ -590,8 +590,15 @@ export const agentTools = {
     + 'states, imports, comments) is no box: it is kept as its text on its owner\'s sysml.unmapped, and each box says where in the text it was '
     + 'read from (sysml.origin). A view of no notation becomes a SysML general view; the layout annotation (package DiagramLayouts) places the boxes, the '
     + 'rest is arranged. Text that does not read is refused with its line and column, and nothing is imported. Answers with the boxes made '
-    + '(id, name, metaclass, parent) and kept: how many members were kept as text.',
-    z.object({ text: z.string().min(1).max(2_000_000) }), 'add'),
+    + '(id, name, metaclass, parent) and kept: how many members were kept as text. '
+    + 'A model of several files (a folder): give files, each its path in the folder and its text, in place of text; they are read as one model, '
+    + 'one after the other in the order of their paths, so a name of one file is found in another, and a file that does not read is named with its line and column.',
+    z.object({
+      text: z.string().min(1).max(2_000_000).optional(),
+      files: z.array(z.object({ name: z.string().min(1).max(500), text: z.string().max(2_000_000) })).min(1).max(2_000).optional(),
+    }).refine((args) => (args.text === undefined) !== (args.files === undefined), 'Supply either text or files.')
+      .refine((args) => (args.files ?? []).reduce((sum, file) => sum + file.text.length, 0) <= 2_000_000, 'The files hold more than 2,000,000 characters together.')
+      .refine((args) => new Set((args.files ?? []).map((file) => file.name)).size === (args.files ?? []).length, 'Name each file once.'), 'add'),
   gather_workspaces: tool('Gather a landscape (C4 system landscape) from other workspaces the user can open, by name or ID: the people and '
     + 'software systems on each Overview and the relationships between them come onto this Overview as boxes linked to their source, as one '
     + 'undoable edit. A box with the same kind and name in two sources, or already here, is one box. Their name and description stay the source\'s.',

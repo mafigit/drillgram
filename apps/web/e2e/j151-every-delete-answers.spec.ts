@@ -1,8 +1,8 @@
 import { test, expect } from './fixtures.ts'
 
-// J150 Every delete answers with the change chip: docs/journeys.md#j150-every-delete-answers-with-the-change-chip
+// J151 Every delete answers with the change chip: docs/journeys.md#j151-every-delete-answers-with-the-change-chip
 
-test('J150 Deleting a card, a line, a frame and a view each says so, with an Undo that brings it back', async ({ editor, page, consoleErrors }) => {
+test('J151 Deleting a card, a line, a frame and a view each says so, with an Undo that brings it back', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   await editor.addElement('Software System', 'Shop')
   await editor.addElement('Software System', 'Payments')
@@ -51,7 +51,7 @@ test('J150 Deleting a card, a line, a frame and a view each says so, with an Und
   expect(consoleErrors).toEqual([])
 })
 
-test('J150 A frame shows its delete button only when pointed at, focused or selected, large enough to hit', async ({ editor, page, consoleErrors, hasTouch }) => {
+test('J151 A frame shows its delete button only when pointed at, focused or selected, large enough to hit', async ({ editor, page, consoleErrors, hasTouch }) => {
   await editor.open()
   await editor.fileMenu(['Import', 'Examples'])
   const catalogue = page.getByRole('dialog', { name: 'Examples' })

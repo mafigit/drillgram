@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { reactive } from 'vue'
 import { ROOT_VIEW_ID, applyEvent, emptyWorkspace } from '@drillgram/model'
-import { sysmlThrough } from '../sysmlImport'
+import { chosenSysmlFiles, sysmlThrough } from '../sysmlImport'
 
 // The worker of SysML text asked to work out a SysML view's edit (SysML 8/10, J147): what it is
 // sent is plain data, the part of the workspace the filters need; its answer comes back to the asker.
@@ -43,5 +43,49 @@ describe('a SysML text read by the worker', () => {
     expect(await worker.read('package Car;\n', texts)).toEqual({ kept: 0 })
     expect(posted[0]).toMatchObject({ text: 'package Car;\n', context: ['package Lib;\n'] })
     expect(() => structuredClone(posted[0])).not.toThrow()
+  })
+})
+
+describe('the files of a folder read by the worker (J150)', () => {
+  it('sends the files by their names, with the other texts of the workspace, as plain data', async () => {
+    const posted: { id: number; files: { name: string; text: string }[]; context: string[] }[] = []
+    const listeners: Record<string, (event: unknown) => void> = {}
+    const worker = sysmlThrough({
+      postMessage: (message: (typeof posted)[number]) => {
+        posted.push(message)
+        queueMicrotask(() => listeners.message!({ data: { id: message.id, read: { kept: 0 } } }))
+      },
+      addEventListener: (type: string, listener: (event: unknown) => void) => (listeners[type] = listener),
+    } as never)
+    const files = reactive([{ name: 'm/a.sysml', text: 'part def A;\n' }])
+    expect(await worker.readFiles(files, reactive(['package Lib;\n']))).toEqual({ kept: 0 })
+    expect(posted[0]).toMatchObject({ files: [{ name: 'm/a.sysml', text: 'part def A;\n' }], context: ['package Lib;\n'] })
+    expect(() => structuredClone(posted[0])).not.toThrow()
+  })
+})
+
+describe('the files chosen in the dialog (J150)', () => {
+  /** A file as the browser gives one of a folder: its path from the folder chosen, or none when picked alone. */
+  const file = (path: string, text: string, inFolder = true) => {
+    const one = new File([text], path.split('/').at(-1)!)
+    if (inFolder) Object.defineProperty(one, 'webkitRelativePath', { value: path })
+    return one
+  }
+
+  it('reads the .sysml files of a folder by their paths, in order, and leaves the rest unread', async () => {
+    const readme = file('garage/README.md', '# Garage')
+    readme.text = () => Promise.reject(new Error('read a file that is no SysML'))
+    const chosen = [file('garage/ports/Ports.sysml', 'package Ports;'), readme, file('garage/Vehicle.sysml', 'part def Vehicle;'), file('garage/.git/x.sysml', '')]
+    expect(await chosenSysmlFiles(chosen)).toEqual([
+      { name: 'garage/Vehicle.sysml', text: 'part def Vehicle;' },
+      { name: 'garage/ports/Ports.sysml', text: 'package Ports;' },
+    ])
+  })
+
+  it('names files picked together by their own names', async () => {
+    expect(await chosenSysmlFiles([file('b.sysml', 'part def B;', false), file('a.sysml', 'part def A;', false)])).toEqual([
+      { name: 'a.sysml', text: 'part def A;' },
+      { name: 'b.sysml', text: 'part def B;' },
+    ])
   })
 })

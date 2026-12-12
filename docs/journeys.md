@@ -5363,9 +5363,35 @@ reload. In step 6 the canvas says "Start of the history" with "Back to now" and 
 bar shows: an undo is no look back, and the change drops the two undone ones (the log has three).
 An agent (J7) is refused a change while the person views the past.
 
-## J150 Every delete answers with the change chip
+## J150 A folder of SysML v2 files imported
 
-Test: `apps/web/e2e/j150-every-delete-answers.spec.ts` (#90).
+Test: `apps/web/e2e/j150-sysml-folder-import.spec.ts`
+
+1. Open the app. Under File, "Import", "SysML v2", press "Open a folder" and choose the folder
+   "garage": `Vehicle.sysml` (a private import of `Ports::*` and the part def "Vehicle" with the
+   port `fuel : FuelPort`), `cars/SportsCar.sysml` (the part def "SportsCar", which specializes
+   "Vehicle"), `ports/Ports.sysml` (the package "Ports" with the port def "FuelPort") and a
+   `README.md`. Press "Import diagram".
+2. Export the view as SysML v2 (File, "Export", "SysML v2"), then press Undo.
+3. Choose the folder "broken", whose `parts/Engine.sysml` does not read (line 2 has no type after
+   its colon), and press "Import diagram".
+4. In a new browser, pick the three `.sysml` files together with "Open files" and import them.
+
+Expected: the dialog lists the files it will read, the `.sysml` files of the folder and of the
+folders in it, by their paths in the order of their names: `garage/Vehicle.sysml`,
+`garage/cars/SportsCar.sysml`, `garage/ports/Ports.sysml`; the README is not read. The files come in
+as one model, one change, read off the main thread, onto the open view, which becomes a SysML
+general view: a name of one file is found in another, as SysML's packages at the top of a file are
+global: the port says `fuel : FuelPort` and the specialization of "Vehicle" is drawn, a hollow
+triangle at "Vehicle". Exported unedited, the text is the files one after the other in that order,
+byte for byte. One Undo takes all of it back. The broken folder closes the dialog and is an error
+card that names the file with its line and column ("broken/parts/Engine.sysml, line 2, column 19"),
+and nothing comes in. Files picked together (where a folder cannot be picked, as on a tablet) come
+in the same way.
+
+## J151 Every delete answers with the change chip
+
+Test: `apps/web/e2e/j151-every-delete-answers.spec.ts` (#90).
 
 1. Open the app, add the software systems "Shop" and "Payments" and connect them ("Pays with").
 2. Select "Payments" and press Delete; press "Undo" on the chip.

@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { CombineIcon, ContainerIcon, ExternalLinkIcon, FileCodeIcon, LibraryBigIcon, FileTextIcon, FileUpIcon, LoaderCircleIcon, StickyNoteIcon } from '@lucide/vue'
+import { CombineIcon, ContainerIcon, ExternalLinkIcon, FileCodeIcon, FolderUpIcon, LibraryBigIcon, FileTextIcon, FileUpIcon, LoaderCircleIcon, StickyNoteIcon } from '@lucide/vue'
 import type { MenuEntry } from '../lib/menuEntry'
 import { composeFormat, d2Format, mermaidFormat, miroPastedDiagram, miroPdfPagesDiagram, readMiroBoard, xmiFormat } from '@drillgram/model'
 import { isSysmlText, parseDiagramText } from '../lib/pastedKind'
 import { showError } from '../composables/useErrors'
 import { loadXmiReader } from '../lib/lazyModel'
 import type { Diagram } from '@drillgram/model'
+import type { SysmlFile } from '@drillgram/model/sysml-text'
+import { chosenSysmlFiles } from '../lib/sysmlImport'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -23,8 +25,8 @@ const props = defineProps<{
   bring: (diagram: Diagram) => Promise<void>
   /** Read XMI and put it on the open one (J114); answers with what was read and left out, in words. */
   bringXmi?: (text: string) => Promise<string>
-  /** Read SysML v2 text and put it on the open one (J141), off the main thread; throws with its line and column where it does not read. */
-  bringSysml?: (text: string) => Promise<unknown>
+  /** Read SysML v2 text, or a folder's files as one model (J150), and put it on the open one (J141), off the main thread; throws with its line and column (and file) where it does not read. */
+  bringSysml?: (text: string | readonly SysmlFile[]) => Promise<unknown>
   disabled?: boolean
   /** "Gather from workspaces" (J99) is offered: on the Overview, with workspaces to read. */
   gather?: boolean
@@ -80,6 +82,11 @@ const FORMATS: { format: { id: string; name: string }; hint: string; accept: str
 
 const chosen = ref<(typeof FORMATS)[number]>()
 const text = ref('')
+/** SysML v2 files chosen together, or a folder's (J150), read as one model in place of the text. */
+const sysmlFiles = ref<SysmlFile[]>()
+/** While the files chosen are read: the control that chose them spins. */
+const choosing = ref(false)
+const isSysml = computed(() => chosen.value?.format.id === SYSML_FORMAT.id)
 const problem = ref<string>()
 const working = ref(false)
 /** What an import of XMI read and left out (J114): said in a dialog of its own once it is in. */
@@ -102,12 +109,44 @@ defineExpose({ entries })
 function start(item: (typeof FORMATS)[number]) {
   chosen.value = item
   text.value = ''
+  sysmlFiles.value = undefined
   problem.value = undefined
 }
 
 async function openFile(event: Event) {
   const file = (event.target as HTMLInputElement).files?.[0]
   if (file) text.value = await file.text()
+}
+
+/**
+ * SysML v2 files picked together, or a folder chosen (J150): its `.sysml` files, and those of the
+ * folders in it, are read as one model and listed. One file picked alone goes into the text, as
+ * any format's.
+ */
+async function openSysmlFiles(event: Event, folder: boolean) {
+  const input = event.target as HTMLInputElement
+  const picked = [...(input.files ?? [])]
+  input.value = ''
+  if (picked.length === 0 || choosing.value) return
+  problem.value = undefined
+  choosing.value = true
+  try {
+    if (!folder && picked.length === 1) {
+      sysmlFiles.value = undefined
+      text.value = await picked[0]!.text()
+      return
+    }
+    const files = await chosenSysmlFiles(picked)
+    if (files.length === 0) {
+      problem.value = folder ? 'This folder has no .sysml file in it, nor in its folders.' : 'None of these is a .sysml file.'
+      return
+    }
+    sysmlFiles.value = files
+  } catch (error) {
+    problem.value = `Drillgram could not read the files: ${error instanceof Error ? error.message : String(error)}`
+  } finally {
+    choosing.value = false
+  }
 }
 
 // Miro (J67): items copied on a board and pasted here, a board exported as a vector PDF, or a whole
@@ -196,7 +235,7 @@ async function bring() {
   if (props.bringSysml && (item.format.id === SYSML_FORMAT.id || (item.format.id !== xmiFormat.id && isSysmlText(text.value)))) {
     working.value = true
     try {
-      await props.bringSysml(text.value)
+      await props.bringSysml(sysmlFiles.value ?? text.value)
     } catch (error) {
       showError(`${error instanceof Error ? error.message : String(error)} Nothing was imported: mend the file and import it again.`)
     } finally {
@@ -250,7 +289,20 @@ async function bring() {
       <!-- The box grows with its text up to half the window, then the text scrolls in it: the
            button under it stays on screen however long the diagram is. -->
       <form class="grid gap-3" @submit.prevent="bring">
+        <!-- A folder's files (J150): listed in place of the text, read as one model. -->
+        <div v-if="sysmlFiles" class="grid gap-2 text-sm">
+          <p class="text-muted-foreground">
+            {{ sysmlFiles.length === 1 ? 'This file is read' : `These ${sysmlFiles.length} files are read as one model` }}, in this order:
+          </p>
+          <ul aria-label="SysML files" class="max-h-[40vh] overflow-y-auto rounded-md border px-3 py-2 font-mono text-xs">
+            <li v-for="file in sysmlFiles" :key="file.name" class="py-0.5">{{ file.name }}</li>
+          </ul>
+          <button type="button" class="text-muted-foreground hover:text-foreground justify-self-start underline" @click="(sysmlFiles = undefined), (problem = undefined)">
+            Paste text instead
+          </button>
+        </div>
         <Textarea
+          v-else
           v-model="text"
           v-focus
           :aria-label="chosen.format.name"
@@ -262,14 +314,29 @@ async function bring() {
         />
         <p v-if="problem" role="alert" class="text-destructive text-sm">{{ problem }}</p>
         <DialogFooter class="items-center sm:justify-between">
-          <label class="text-muted-foreground hover:text-foreground flex cursor-pointer items-center gap-2 text-sm">
+          <!-- SysML v2 (J150): a model is often a folder of files, which are read together. -->
+          <div v-if="isSysml" class="flex flex-wrap items-center gap-4" :aria-busy="choosing">
+            <label class="text-muted-foreground hover:text-foreground flex cursor-pointer items-center gap-2 text-sm">
+              <LoaderCircleIcon v-if="choosing" class="size-4 animate-spin" aria-hidden="true" />
+              <FileUpIcon v-else class="size-4" aria-hidden="true" />
+              Open files
+              <input type="file" class="sr-only" multiple :accept="chosen.accept" :disabled="choosing || working" @change="openSysmlFiles($event, false)" />
+            </label>
+            <label class="text-muted-foreground hover:text-foreground flex cursor-pointer items-center gap-2 text-sm">
+              <LoaderCircleIcon v-if="choosing" class="size-4 animate-spin" aria-hidden="true" />
+              <FolderUpIcon v-else class="size-4" aria-hidden="true" />
+              Open a folder
+              <input type="file" class="sr-only" webkitdirectory :disabled="choosing || working" @change="openSysmlFiles($event, true)" />
+            </label>
+          </div>
+          <label v-else class="text-muted-foreground hover:text-foreground flex cursor-pointer items-center gap-2 text-sm">
             <FileUpIcon class="size-4" aria-hidden="true" />
             Open a file
             <input type="file" class="sr-only" :accept="chosen.accept" @change="openFile" />
           </label>
           <Button
             type="submit"
-            :disabled="text.trim() === '' || working"
+            :disabled="(sysmlFiles === undefined && text.trim() === '') || working || choosing"
             :class="{ 'disabled:opacity-100': working }"
             :aria-busy="working"
           >

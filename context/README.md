@@ -52,7 +52,7 @@ Project started 2026-11-03.
   width and bring the tab cut there whole; the side with more fades out, and the open tab is
   always all in sight (`ViewTabs.vue`, #59). Each view has its own cards, places and sizes; an added view starts with the cards of
   the view it is made from or empty, gets nothing by itself afterwards, and is renamed and
-  deleted in its tab (at once, no question: the change chip says so, with its Undo, J150; on a
+  deleted in its tab (at once, no question: the change chip says so, with its Undo, J151; on a
   touch screen the bin is in the tab's menu, "Actions of the view …"). The
   breadcrumb's last level stays in ink whichever of its views is open (J51). Opening a box from an added view opens the box's view of the same name
   when it has one (J74), so a layer is followed down; else, and from a first view, its first view.
@@ -399,6 +399,12 @@ Project started 2026-11-03.
   (SysML 3/10). The layout annotation places the boxes; the rest of each view is arranged. A file
   that does not read is an error card with its line and column, and nothing comes in. An agent
   imports with `import_sysml`.
+- A folder of SysML v2 files imported (J150, 2026-12-12, [sysml](../docs/agents/sysml.md)): in the
+  same dialog, "Open a folder" (or "Open files", several picked together) lists the folder's
+  `.sysml` files, its folders' too, and reads them as one model, so a name of one file is found in
+  another; a file that does not read is named on the card with its own line and column. The
+  workspace keeps them as one text with where each file starts; the export writes that text, the
+  files one after the other. `import_sysml` takes `files`.
 - SysML v2 official examples check (2026-12-12; SysML 10/10, [sysml](../docs/agents/sysml.md)):
   `deploy/sysml-check/check <image>`, outside `bin/ci-check`, reads every file of the SysML v2
   Release 2026-10 with our parser (byte for byte back, imported) and has the pilot implementation of
@@ -1496,7 +1502,7 @@ Project started 2026-11-03.
   2026-12-05, gave their lines the longest ways and was dropped on 2026-12-11). Shift+A arranges too; A alone does not (WCAG 2.1.4). Undo,
   redo and Arrange say what they changed in a note under Undo and Redo, in the history's
   sentence (`role="status"`, 5 s; Arrange's with its own "Undo", J125). Every delete answers in
-  the same chip with its "Undo" (J150, #90): a card, a line, a frame, a view, several at once, from
+  the same chip with its "Undo" (J151, #90): a card, a line, a frame, a view, several at once, from
   the toolbar, a key, a menu or an agent: 'Deleted "Payments" and 1 line' (`deletedText` in
   `events.ts`, said by `sayDeleted` after each change the editor or an agent dispatches). The
   With two or more cards selected (Ctrl, Cmd or Shift with a click, or a frame drawn with Shift

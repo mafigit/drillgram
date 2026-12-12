@@ -72,6 +72,7 @@ import {
 // when an agent connects, and with them OCL, in place for `check_diagram` too.
 import { checkConstraints, parseOcl } from '@drillgram/model/ocl'
 import type { Decision, Diagram, DiagramFile, Interaction, DiagramLayout, GatheredSource, ElementKind, ModelObject, ObjectDetails, Point, SysmlConnection, SysmlElement, SysmlView, SysmlViewChange, UmlAttribute, StateChange, TimeConstraint, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
+import type { SysmlFile } from '@drillgram/model/sysml-text'
 
 /** The hints of a profile (UML 15/15), which apply_stereotype returns for the box. */
 const PROFILE_HINTS: readonly string[] = ['uml.stereotype-metaclass', 'uml.tagged-value', 'uml.profile-applied']
@@ -106,8 +107,8 @@ export interface AgentEditor {
   importDiagram: (diagram: Diagram, signal: AbortSignal) => Promise<void>
   /** Import XMI (J114): read, brought onto the visible diagram, and what was read and left out in words. */
   importXmi: (text: string, signal: AbortSignal) => Promise<string>
-  /** Import SysML v2 text (J141): read off the main thread, brought onto the visible diagram; the boxes made, and how many members were kept as text. Throws with the line and column where it does not read. */
-  importSysml: (text: string, signal: AbortSignal) => Promise<{ boxes: ModelObject[]; kept: number }>
+  /** Import SysML v2 text (J141), or a folder's files as one model (J150): read off the main thread, brought onto the visible diagram; the boxes made, and how many members were kept as text. Throws with the line and column (and file) where it does not read. */
+  importSysml: (text: string | readonly SysmlFile[], signal: AbortSignal) => Promise<{ boxes: ModelObject[]; kept: number }>
   exportScene: () => Scene
   /** The workspace with its name, as the viewer's file holds it (J80): what the Markdown export writes (J135). */
   file: () => DiagramFile
@@ -1085,7 +1086,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       return { view_id: shown() }
     }
     case 'import_sysml': {
-      const { boxes, kept } = await editor.importSysml(tool.args.text, signal)
+      const { boxes, kept } = await editor.importSysml(tool.args.files ?? tool.args.text!, signal)
       return {
         view_id: editor.view().id,
         boxes: boxes.map((box) => ({ id: box.id, name: box.name, metaclass: box.sysml?.metaclass, ...(box.parent !== undefined && { parent: box.parent }) })),

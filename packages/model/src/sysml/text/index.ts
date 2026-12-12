@@ -78,6 +78,8 @@ export type { SysmlBoxData, SysmlBoxPlace, SysmlDrawing, SysmlLineData, SysmlVie
 
 // Reading into boxes (SysML 2/10): the import.
 export { readSysmlDiagram, SYSML_SOURCE_ID } from './import'
+export { joinSysmlFiles, readSysmlFiles } from './files'
+export type { SysmlFile } from './files'
 // A SysML view's filters edited (SysML 8/10): what they say of its boxes, for the event `viewSysmlSet`.
 export { sysmlViewChangeProblem, sysmlViewFiltered } from './viewFiltered'
 export type { SysmlReadPlace, SysmlRead, SysmlReadOptions } from './import'

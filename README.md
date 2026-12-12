@@ -37,7 +37,7 @@ you sign in, and your diagrams are kept there, in as many workspaces as you like
 - **Import and export**: SVG, PNG, Mermaid and D2 out, UML as PlantUML and XMI 2.5.1 (with its layout, UMLDI), the whole workspace as Markdown for an LLM; Mermaid (C4 and flowcharts), D2 and
   Docker Compose in.
 - **SysML v2** (based on OMG SysML 2.0): read, draw and write its textual notation. A `.sysml`
-  file's parts, ports, connections, requirements, actions, states, cases, sequences and
+  file's (or a whole folder's, read as one model) parts, ports, connections, requirements, actions, states, cases, sequences and
   allocations become boxes and lines in the general, interconnection, action flow, state
   transition and sequence views; written back, what you did not change comes back byte for byte,
   and the places of the boxes travel in the file. Hints say where a model goes against SysML.

@@ -12,7 +12,7 @@ function changed(before: string, after: string): string[] {
 
 /**
  * Requirements of our own: two with ids and text, one nested in the other, one with a stakeholder
- * and a concern it frames; a part that satisfies the first, and a satisfy that ends at a part, which
+ * and two concerns it frames, one by name, one of its own with a body; a part that satisfies the first, and a satisfy that ends at a part, which
  * SysML's hints point out.
  */
 const MODEL = `part def Vehicle;
@@ -27,6 +27,7 @@ requirement <'R1'> massLimit {
     doc /* The vehicle shall weigh at most 2000 kg. */
     subject v : Vehicle;
     require constraint { v.mass <= 2000 }
+    require power;
     requirement <'R1.1'> fuelLimit {
         doc /* The fuel shall weigh at most 60 kg. */
     }
@@ -36,6 +37,9 @@ requirement <'R2'> power {
     doc /* The engine shall deliver 100 kW. */
     stakeholder owner : Owner;
     frame economy;
+    frame concern noise {
+        doc /* Quiet. */
+    }
 }
 
 satisfy massLimit by vehicle;
@@ -60,8 +64,12 @@ test('J144 Requirements with ids and text come in with a satisfy and a nested on
   await expect(editor.element('power').getByTestId('sysml-title')).toHaveText('<R2> power')
   // Its stakeholder and the concern it frames: rows of their compartments, not kept text.
   await expect(editor.element('power').getByRole('list', { name: 'stakeholders' }).getByRole('listitem')).toHaveText(['owner : Owner'])
-  await expect(editor.element('power').getByRole('list', { name: 'frames' }).getByRole('listitem')).toHaveText(['economy'])
+  // A frame that says more (its own concern, with a body) is a row too: what follows `frame`, its body as { … }.
+  await expect(editor.element('power').getByRole('list', { name: 'frames' }).getByRole('listitem')).toHaveText(['economy', 'concern noise { … }'])
 
+  // A require that names a requirement (SysML 7/10): a dashed line with «require» to it, no kept text.
+  await expect(editor.line('massLimit to power: «require»')).toBeVisible()
+  await expect(editor.sysmlRelationship('Require').getByTestId('sysml-end-target')).toHaveAttribute('data-mark', 'arrow')
   // The satisfy from vehicle: dashed, an open arrow at the requirement, «satisfy» on it.
   const satisfy = editor.line('vehicle to massLimit: «satisfy»')
   await expect(satisfy).toBeVisible()
@@ -116,7 +124,7 @@ test('J144 Requirements with ids and text come in with a satisfy and a nested on
   await form.getByRole('button', { name: 'Save' }).click()
   await expect(editor.element('power').getByRole('list', { name: 'stakeholders' }).getByRole('listitem')).toHaveText(['owner : Owner', 'neighbour : Person'])
   const stakes = await text(await editor.exportAs('SysML v2'))
-  expect(stakes).toContain("requirement <'R2'> power {\n    doc /* The engine shall deliver 100 kW. */\n    stakeholder owner : Owner;\n    stakeholder neighbour : Person;\n    frame economy;\n}\n")
+  expect(stakes).toContain("requirement <'R2'> power {\n    doc /* The engine shall deliver 100 kW. */\n    stakeholder owner : Owner;\n    stakeholder neighbour : Person;\n    frame economy;\n    frame concern noise {\n        doc /* Quiet. */\n    }\n}\n")
 
   // A constraint whose expression has two lines, added at the top: its second line indented from where it is written.
   const light = await editor.addSysml('Constraint def', 'Light')

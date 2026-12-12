@@ -453,9 +453,10 @@ package Mission {
 `,
   },
   {
-    // SysML 7/10: use cases with a subject, actors, an objective and includes; an analysis with its
-    // result; verification cases whose objective verifies a requirement; messages between the parts
-    // of an occurrence, in their order, one to an event occurrence.
+    // SysML 7/10: use cases with a subject, actors, an objective (a frame with a body, a row of the
+    // case) and includes; an analysis with its result; verification cases whose
+    // objective verifies a requirement; a require that names a requirement; messages between the parts
+    // of an occurrence, in their order, one to an event occurrence, one put first by a succession.
     name: 'round-trip-cases',
     text: `package Driving {
     private import ScalarValues::*;
@@ -476,8 +477,14 @@ package Mission {
         actor passengers : Driver[0..4];
         objective {
             doc /* Get the driver where they want to go. */
+            frame concern safety {
+                doc /* Nobody gets hurt. */
+            }
         }
         include use case 'start engine' : 'Start Engine';
+    }
+    requirement <'R2'> safe {
+        require massLimit;
     }
     use case def 'Start Engine' {
         subject vehicle : Vehicle;
@@ -500,11 +507,14 @@ package Mission {
     verification massCheck : MassTest;
     occurrence def StartUp {
         part driver : Driver {
+            event occurrence seated;
             event occurrence turnKey;
         }
         part car : Vehicle;
         message start of StartCmd from driver.turnKey to car;
         then message ready of Ready from car to driver;
+        message check from driver to car;
+        first check then start;
     }
 }
 `,
@@ -961,6 +971,9 @@ export function editedCases(text: string): string {
   const [driver, car] = sequence.lifelines.map((one) => one.object)
   sequence.fragments.reverse()
   sequence.fragments.push({ id: 'm9', kind: 'async', from: driver!, to: car!, text: 'stop of StartCmd' })
+  // A reply, which the package at the end says; a concern added to the objective's.
+  Object.assign(sequence.fragments.find((one) => 'text' in one && one.text === 'ready of Ready')!, { kind: 'reply' })
+  drive!.sysml = { ...drive!.sysml!, concerns: [{ name: 'comfort' }] }
   return sysmlFormat.serialize(diagram)
 }
 
@@ -1101,14 +1114,29 @@ const DRAWN_GAPS: Diagram = {
     { id: 'Night', kind: 'box', name: 'Night', inside: 'pkg', sysml: { metaclass: 'OccurrenceDefinition' } },
     { id: 'horn', kind: 'box', name: 'horn', inside: 'Night', sysml: { metaclass: 'PartUsage', unmapped: ['event occurrence honk;'] } },
     { id: 'sleeper', kind: 'box', name: 'sleeper', inside: 'Night', sysml: { metaclass: 'PartUsage', type: 'Person', unmapped: ['event occurrence wake;'] } },
+    // The gaps closed after SysML 7/10: a case's subject (its frame) and its objective's frame, a require that names a requirement, a reply and a succession between messages.
+    { id: 'rested', kind: 'box', name: 'rested', inside: 'pkg', sysml: { metaclass: 'RequirementUsage', shortName: 'Q2' } },
+    {
+      id: 'commute', kind: 'box', name: 'commute', inside: 'pkg',
+      sysml: { metaclass: 'UseCaseUsage', subject: { name: 'v', type: 'Vehicle' }, objective: 'Arrive rested.', frames: ['calm'] },
+    },
   ],
-  relationships: [{ from: 'left', to: 'right', sysml: { metaclass: 'ConnectionUsage', sourceChain: 'left.pin', targetChain: 'right.pin' } }],
+  relationships: [
+    { from: 'left', to: 'right', sysml: { metaclass: 'ConnectionUsage', sourceChain: 'left.pin', targetChain: 'right.pin' } },
+    { from: 'quiet', to: 'rested', sysml: { metaclass: 'Require' } },
+  ],
   referred: {
     night: {
       name: 'Night',
       notation: 'sysmlSequence',
       boxes: [{ id: 'horn', kind: 'box', name: 'horn' }, { id: 'sleeper', kind: 'box', name: 'sleeper' }],
-      interaction: { lifelines: [{ object: 'horn' }, { object: 'sleeper' }], fragments: [{ id: 'm1', kind: 'async', from: 'horn', to: 'sleeper', text: 'beep', sysml: { fromEvent: 'honk', toEvent: 'wake' } }] },
+      interaction: {
+        lifelines: [{ object: 'horn' }, { object: 'sleeper' }],
+        fragments: [
+          { id: 'm1', kind: 'async', from: 'horn', to: 'sleeper', text: 'beep', sysml: { fromEvent: 'honk', toEvent: 'wake' } },
+          { id: 'm2', kind: 'reply', from: 'sleeper', to: 'horn', text: 'grumble', sysml: { follows: ['beep'] } },
+        ],
+      },
     },
   },
 }

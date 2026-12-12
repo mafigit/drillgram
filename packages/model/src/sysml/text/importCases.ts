@@ -1,10 +1,11 @@
 import { isSysmlToken, isTrivia } from './cst'
-import { isSubjectRow, requirementLines } from './importRequirements'
+import { isStakeholderRow, isSubjectRow, requirementLines, stakeholderRows } from './importRequirements'
 import { isVerificationCase } from '../cases'
 import { printSysmlMessage } from '../sequence'
 import type { SysmlMessageEvents } from '../sequence'
 import type { SysmlTextElement, SysmlTextReference } from './document'
 import type { SysmlCaseParts } from '../cases'
+import type { SysmlRequirementParts } from '../requirements'
 import { tidySysmlFeature } from '../model'
 import type { SysmlFeature, SysmlMetaclass } from '../model'
 
@@ -17,15 +18,17 @@ import type { SysmlFeature, SysmlMetaclass } from '../model'
 //   draws one yet. The anonymous `verification { objective { verify R; } }` that the export of
 //   requirements writes in a box (SysML 5/10) is no box: it is a verify from that box.
 // - A case's first `subject v : Vehicle;` is its subject, as a requirement's is. Its first
-//   `objective` that holds no more than a doc and, in a verification case, `verify R;` statements
-//   whose requirements are boxes, is its objective (the doc) and a line `Verify` from the case to
-//   each requirement. An objective that says more stays text, whole.
+//   `objective` that holds no more than a doc, concerns and frames (rows of the case, as a
+//   requirement's) and, in a verification case, `verify R;` statements whose requirements are boxes,
+//   is its objective (the doc) and a line `Verify` from the case to each requirement. An objective
+//   that says more (a stakeholder too, a parameter) stays text, whole.
 // - `include use case name : Start;`, `include start;` and `include use case name :> start;` in a
 //   box, with no body, are a line `Include` from that box to Start (or start), labelled with the
 //   name, where the target is a box; else text.
 // - `message name of Payload from a to b;` (also after `then`) whose ends are boxes that stand in
 //   the same owner as the message, or event occurrences in them, is a message of that owner's
-//   sequence, in the order of the text; else text. A succession between messages stays text.
+//   sequence, in the order of the text; else text. A succession between two such messages of one
+//   owner (`first pong then ping;`, no name and no body) orders them, as the view draws them.
 
 /** The cases' metaclasses of the text that are boxes, for `BOXES`. */
 export const CASE_BOXES: Readonly<Record<string, SysmlMetaclass>> = {
@@ -88,25 +91,32 @@ const isVerify = (element: SysmlTextElement) =>
 /** An objective as a case's box reads it: its doc and the requirements it verifies, each a box (`box`); undefined when it says more, or names what is no box. */
 export interface CaseObjective {
   doc?: string
+  /** Its stakeholders, concerns and frames, as the case's rows keep them. */
+  rows: Pick<SysmlRequirementParts, 'stakeholders' | 'concerns' | 'frames'>
   /** The boxes of the requirements it verifies, in order; null for one no longer there. */
   verifies: (string | null)[]
   /** Its `verify R;` statements, in order. */
   statements: SysmlTextElement[]
 }
 
-/** A case's first objective, read: its doc and its verifies; undefined when it is none of its rows. */
-export function caseObjective(element: SysmlTextElement, owner: SysmlTextElement, box: (reference: SysmlTextReference) => string | null | undefined): CaseObjective | undefined {
+/** A case's first objective, read: its doc, its stakeholders, concerns and frames, and its verifies; undefined when it is none of its rows. */
+export function caseObjective(element: SysmlTextElement, owner: SysmlTextElement, box: (reference: SysmlTextReference) => string | null | undefined, text = ''): CaseObjective | undefined {
   if (!isCaseText(owner) || element.membership !== 'objective' || element.metaclass !== 'RequirementUsage') return undefined
   if (owner.members.find((member) => member.membership === 'objective') !== element) return undefined
   if (element.name !== undefined || element.references.length > 0 || !plain(element) || !noExpression(element)) return undefined
   const [first, ...rest] = element.members
   const doc = first?.metaclass === 'Documentation' && first.annotation?.locale === undefined ? first : undefined
-  const statements = doc === undefined ? element.members : rest
+  const members = doc === undefined ? element.members : rest
+  // Its concerns and frames are the case's rows; a stakeholder (a parameter) is none, and keeps the objective text.
+  const statements = members.filter((member) => !isStakeholderRow(member) || member.membership === 'stakeholder')
   if (!statements.every(isVerify) || (statements.length > 0 && !isVerificationCase(CASE_BOXES[owner.metaclass]))) return undefined
   const verifies = statements.map((statement) => box(statement.references[0]!))
   if (verifies.some((id) => id === undefined)) return undefined
-  return { ...(doc !== undefined && { doc: doc.annotation!.body }), verifies: verifies as (string | null)[], statements }
+  return { ...(doc !== undefined && { doc: doc.annotation!.body }), rows: caseRowsOf(stakeholderRows(element, text)), verifies: verifies as (string | null)[], statements }
 }
+
+/** A case's rows of its objective's: its concerns and frames. */
+const caseRowsOf = ({ stakeholders: _stakeholders, ...rows }: Pick<SysmlRequirementParts, 'stakeholders' | 'concerns' | 'frames'>) => rows
 
 /** Whether a member of an owner is one of the parts of a case the import reads into its box: its subject, its objective. */
 export function isCaseRow(element: SysmlTextElement, owner: SysmlTextElement, box: (reference: SysmlTextReference) => string | null | undefined): boolean {
@@ -115,13 +125,14 @@ export function isCaseRow(element: SysmlTextElement, owner: SysmlTextElement, bo
 }
 
 /** The parts of a case's box read from its text: its subject, as a requirement's is read, and its objective. */
-export function caseData(element: SysmlTextElement, box: (reference: SysmlTextReference) => string | null | undefined): SysmlCaseParts & { subject?: SysmlFeature } {
+export function caseData(element: SysmlTextElement, box: (reference: SysmlTextReference) => string | null | undefined, text = ''): SysmlCaseParts & Pick<SysmlRequirementParts, 'stakeholders' | 'concerns' | 'frames'> & { subject?: SysmlFeature } {
   if (!isCaseText(element)) return {}
-  const objective = element.members.map((member) => caseObjective(member, element, box)).find((one) => one !== undefined)
+  const objective = element.members.map((member) => caseObjective(member, element, box, text)).find((one) => one !== undefined)
   const subject = caseSubject(element)
   return {
     ...(subject !== undefined && { subject: tidySysmlFeature({ name: subject.name, type: subject.references[0]?.text }) }),
     ...(objective?.doc !== undefined && { objective: objective.doc }),
+    ...objective?.rows,
   }
 }
 
@@ -154,6 +165,8 @@ export function includeLine(element: SysmlTextElement, owner: string | undefined
 
 /** A message as read: between two lifelines, by the elements of the text they are, with its text and the event occurrences it starts and ends at. */
 export interface SysmlTextMessage {
+  /** The message's own element of the text. */
+  element: SysmlTextElement
   from: SysmlTextElement
   to: SysmlTextElement
   text: string
@@ -187,6 +200,7 @@ export function sysmlMessage(element: SysmlTextElement, resolve: (reference: Sys
   if (from === undefined || to === undefined) return undefined
   const events: SysmlMessageEvents = { ...(from.event !== undefined && { fromEvent: from.event }), ...(to.event !== undefined && { toEvent: to.event }) }
   return {
+    element,
     from: from.box,
     to: to.box,
     text: printSysmlMessage({ ...(element.name !== undefined && { name: element.name }), ...(payloads[0] !== undefined && { payload: payloads[0].text }) }),
@@ -194,3 +208,29 @@ export function sysmlMessage(element: SysmlTextElement, resolve: (reference: Sys
   }
 }
 
+
+/**
+ * A succession between two messages of a sequence, `first pong then ping;`, and no more (no name, no
+ * guard, no body), each end a message (`isMessage`) that stands where the succession stands; undefined
+ * when it is no such succession.
+ */
+export function messageSuccession(element: SysmlTextElement, resolve: (reference: SysmlTextReference) => SysmlTextElement | undefined, isMessage: (element: SysmlTextElement) => boolean): { first: SysmlTextElement; then: SysmlTextElement } | undefined {
+  if (element.metaclass !== 'SuccessionAsUsage' || !/^first\s/.test(element.text) || element.name !== undefined || !plain(element) || !empty(element) || element.afterThen) return undefined
+  const ends = element.references.filter((reference) => reference.role === 'end')
+  if (ends.length !== 2 || ends.length !== element.references.length) return undefined
+  const [first, then] = ends.map(resolve)
+  if (first === undefined || then === undefined || first === then) return undefined
+  const fits = (one: SysmlTextElement) => one.owner === element.owner && one.name !== undefined && isMessage(one)
+  return fits(first) && fits(then) ? { first, then } : undefined
+}
+
+/**
+ * The order of a sequence's messages as pairs of their indexes, the first before the second: a
+ * message written `then message …` after the message before it, and each succession between two of
+ * them (`messageSuccession`).
+ */
+export function messageOrderPairs(messages: readonly { element: SysmlTextElement }[], successions: readonly { first: SysmlTextElement; then: SysmlTextElement }[]): (readonly [number, number])[] {
+  const index = new Map(messages.map((message, at) => [message.element, at]))
+  const thens = messages.flatMap((message, at): [number, number][] => (at > 0 && message.element.afterThen ? [[at - 1, at]] : []))
+  return [...thens, ...successions.flatMap(({ first, then }) => (index.has(first) && index.has(then) ? [[index.get(first)!, index.get(then)!] as const] : []))]
+}

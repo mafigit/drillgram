@@ -167,8 +167,8 @@ const sysmlBox = z.object({
   require: z.array(sysmlConstraint).max(100).optional().describe('Of a requirement: the constraints it requires, require constraint { v.mass <= 2000 }.'),
   assume: z.array(sysmlConstraint).max(100).optional().describe('Of a requirement: the constraints it assumes.'),
   stakeholders: z.array(sysmlRow).max(100).optional().describe("Of a requirement: who has a stake in it, stakeholder se : 'Systems Engineer'; listed in its compartment \"stakeholders\"."),
-  concerns: z.array(sysmlRow).max(100).optional().describe('Of a requirement: concerns of its own, concern noise : Noise; listed in its compartment "concerns".'),
-  frames: z.array(umlText).max(100).optional().describe("Of a requirement: the concerns it frames, by name as SysML writes it (frame 'system breakdown'); listed in its compartment \"frames\"."),
+  concerns: z.array(sysmlRow).max(100).optional().describe('Of a requirement or a case (its objective\'s): concerns of its own, concern noise : Noise; listed in its compartment "concerns".'),
+  frames: z.array(umlText).max(100).optional().describe("Of a requirement or a case (its objective's): the concerns it frames, by name as SysML writes it (frame 'system breakdown'); listed in its compartment \"frames\"."),
   expression: z.string().trim().min(1).max(2000).optional().describe('Of a constraint: its Boolean expression as SysML v2 writes it, without braces: mass <= 2000.'),
   parameters: z.array(sysmlFeature).max(100).optional().describe('Of an action (or a state): its parameters, each with its direction, listed in its compartment "parameters" with a pin at each row: in fuel : Fuel.'),
   isParameter: z.boolean().optional().describe('Of an ItemUsage or AttributeUsage added inside an action or a state (on the view inside it): it is a parameter, a pin standing on that box\'s border on every view as a port does, with its direction (in, out, inout) as an arrow; a flow of items (FlowUsage) runs to it.'),
@@ -218,7 +218,8 @@ const sysmlRelationship = z.object({
     + 'or redefines to the other, Dependency from the client to the supplier (dashed), FeatureMembership from an owner to a part it owns '
     + 'where the owner is not drawn around it (a filled diamond at the owner). Of requirements: Satisfy from what satisfies to the '
     + 'requirement (satisfy R by x), Verify from what verifies to the requirement, Derivation from a derived requirement to the original '
-    + 'one, Refinement from what refines to what it refines; each dashed with an open arrow and its keyword («satisfy»). A trace is a '
+    + 'one, Refinement from what refines to what it refines, Require from a requirement to one it requires (require r1); each dashed with '
+    + 'an open arrow and its keyword («satisfy»). A trace is a '
     + 'Dependency. Succession (first a then b) points from an action or node to the next, with its guard; Transition from a state to '
     + 'the next, with its trigger, guard and effect: its line says them, trigger [guard] / effect. '
     + 'The interconnection view\'s lines run between parts and '

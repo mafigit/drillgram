@@ -11,7 +11,8 @@ import { INTERCONNECTION_CONNECTION_PARTS, INTERCONNECTION_DEFINITIONS, INTERCON
 import type { SysmlInterconnectionParts } from './interconnection'
 import { SYSML_BEHAVIOUR_CONNECTIONS, SYSML_BEHAVIOUR_DEFINITIONS, SYSML_BEHAVIOUR_KEYWORD, SYSML_BEHAVIOUR_LINE_PARTS, SYSML_BEHAVIOUR_PARTS, SYSML_BEHAVIOUR_PART_SAID, SYSML_BEHAVIOUR_TEXT_PARTS, SYSML_BEHAVIOUR_SHAPE, SYSML_BEHAVIOUR_USAGES, SYSML_CONTROL_NODES, SYSML_PIN_PARTS, sysmlBehaviourLineProblem, tidySysmlBehaviourLine } from './behaviour'
 import type { SysmlBehaviourLineParts, SysmlBehaviourParts } from './behaviour'
-import { REQUIREMENT_CONNECTION_METACLASSES, REQUIREMENT_CONNECTION_PARTS, REQUIREMENT_DEFINITIONS, REQUIREMENT_KEYWORD, REQUIREMENT_PARTS, REQUIREMENT_PART_SAID, REQUIREMENT_USAGES, requirementPartsProblem, tidySysmlConstraints, tidySysmlExpression, tidySysmlFrames } from './requirements'
+import { REQUIREMENT_CONNECTION_METACLASSES, REQUIREMENT_CONNECTION_PARTS, REQUIREMENT_DEFINITIONS, REQUIREMENT_KEYWORD, REQUIREMENT_PARTS, REQUIREMENT_PART_SAID, REQUIREMENT_USAGES, requirementPartsProblem, tidySysmlConstraints, tidySysmlExpression, tidySysmlFrames, tidySysmlRequirementRow } from './requirements'
+import type { SysmlStakeholderRow } from './requirements'
 import type { SysmlRequirementParts } from './requirements'
 import { ALLOCATION_CONNECTION_PARTS, ALLOCATION_LINES, allocationPartsProblem, isAllocationLine, tidyAllocationParts } from './allocation'
 import type { SysmlAllocationParts } from './allocation'
@@ -470,6 +471,9 @@ export function tidySysmlFeature(value: unknown, conjugable = true): SysmlFeatur
 const features = (value: unknown, conjugable: boolean): SysmlFeature[] =>
   Array.isArray(value) ? value.flatMap((item) => tidySysmlFeature(item, conjugable) ?? []) : []
 
+/** Stakeholders or concerns as kept: features, each with its member as written where it says more. */
+const requirementRows = (value: unknown): SysmlStakeholderRow[] => (Array.isArray(value) ? value.flatMap((item) => tidySysmlRequirementRow(tidySysmlFeature(item, false), item) ?? []) : [])
+
 /** A doc as kept: trimmed, its lines kept, an empty one none. */
 function tidyDoc(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined
@@ -505,8 +509,8 @@ export function tidySysmlElement(value: unknown): SysmlElement | undefined {
     require: has('require') ? tidySysmlConstraints(value.require) : undefined,
     assume: has('assume') ? tidySysmlConstraints(value.assume) : undefined,
     expression: has('expression') ? tidySysmlExpression(value.expression) : undefined,
-    stakeholders: has('stakeholders') ? features(value.stakeholders, false) : undefined,
-    concerns: has('concerns') ? features(value.concerns, false) : undefined,
+    stakeholders: has('stakeholders') ? requirementRows(value.stakeholders) : undefined,
+    concerns: has('concerns') ? requirementRows(value.concerns) : undefined,
     frames: has('frames') ? tidySysmlFrames(value.frames) : undefined,
     objective: has('objective') ? tidySysmlObjective(value.objective) : undefined,
   })

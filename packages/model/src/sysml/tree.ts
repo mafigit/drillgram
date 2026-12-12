@@ -2,7 +2,8 @@ import { SYSML_NO_SHAPE, sysmlDrawingText } from './text/layout'
 import { sysmlQualifiedName } from './text/writer'
 import { sysmlShape } from './model'
 import { sysmlViewLayouts } from './viewLayout'
-import type { SysmlBoxData, SysmlDrawing, SysmlLineData, SysmlRowData, SysmlViewLayout } from './text/layout'
+import { sysmlMessagesByOwner, sysmlSequences } from './sequence'
+import type { SysmlBoxData, SysmlDrawing, SysmlLineData, SysmlMessageData, SysmlRowData, SysmlViewLayout } from './text/layout'
 import { canHaveShape } from '../diagram/model'
 import type { Diagram, DiagramElement, Relationship } from '../diagram/model'
 
@@ -309,12 +310,22 @@ export function sysmlDrawing(diagram: Diagram, tree: SysmlTree = sysmlTree(diagr
       ...(node.element.sysml?.parameters ?? []).map((row) => ({ element: `${name}::${row.name}`, compartment: 'parameters' as const })),
     ]
   })
+  // A message of a sequence view of another kind than SysML's, asynchronous (SysML 7/10): by its owner and its place there.
+  const messages: SysmlMessageData[] = []
+  for (const [owner, written] of sysmlMessagesByOwner(sysmlSequences(diagram, tree))) {
+    const sequence = owner === undefined ? '' : nameOf(owner)
+    if (sequence === undefined) continue
+    written.forEach((message, at) => {
+      if (message.kind !== 'async') messages.push({ sequence, place: at + 1, kind: message.kind })
+    })
+  }
   return {
     views,
     ...((diagram.level !== 'context' || diagram.notation !== 'sysmlGeneral') && { view: { level: diagram.level, ...(diagram.notation !== undefined && { notation: diagram.notation }) } }),
     ...(boxes.length > 0 && { boxes }),
     ...(lines.length > 0 && { lines }),
     ...(rows.length > 0 && { rows }),
+    ...(messages.length > 0 && { messages }),
   }
 }
 

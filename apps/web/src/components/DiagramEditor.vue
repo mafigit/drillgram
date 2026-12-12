@@ -155,6 +155,8 @@ import {
   allocationLabel,
   sysmlLineKeyword,
   sysmlEventMarks,
+  sysmlLifelineEvents,
+  sysmlSubjectFrame,
   sysmlRequirements,
   composeDrift,
   driftView,
@@ -637,8 +639,15 @@ const interactionLaid = computed(() => {
   const lifelines = interaction.lifelines.filter((l) => Object.hasOwn(view.value.positions, l.object))
   return interactionLayout({ lifelines: lifelines.map((l) => ({ id: l.object, size: cardSize(view.value, l.object) })), interaction }, labelSize)
 })
-/** SysML v2's event occurrences its messages start and end at, on their lifelines (SysML 7/10). */
-const interactionEvents = computed(() => (interactionLaid.value && viewInteraction.value ? sysmlEventMarks(viewInteraction.value, interactionLaid.value) : []))
+/**
+ * SysML v2's event occurrences its messages start and end at, on their lifelines (SysML 7/10); on a
+ * SysML sequence view also those no message meets, as each lifeline's box declares them.
+ */
+const interactionEvents = computed(() => {
+  if (!interactionLaid.value || !viewInteraction.value) return []
+  const declared = view.value.notation === 'sysmlSequence' ? (lifeline: string) => sysmlLifelineEvents(workspace.value.model.objects.find((object) => object.id === lifeline)?.sysml?.unmapped) : undefined
+  return sysmlEventMarks(viewInteraction.value, interactionLaid.value, declared)
+})
 /** The message or fragment selected on the canvas, which Delete deletes. */
 const interactionSelected = ref<InteractionItem>()
 watch(viewId, () => (interactionSelected.value = undefined))
@@ -5508,6 +5517,7 @@ const diagramKey = computed((): DiagramKey => {
     directions: sysmlCards.some((card) => (card.sysml!.metaclass === 'PortUsage' || isSysmlPin(card.sysml)) && card.sysml!.direction !== undefined),
     // SysML 7/10: an actor's stick figure.
     actors: sysmlDrawn.some((card) => card.sysml!.metaclass === 'ActorUsage'),
+    subjects: sysmlDrawn.some((card) => sysmlSubjectFrame(card.sysml!) !== undefined),
     relationships: SYSML_CONNECTION_METACLASSES.filter((kind) => lines.some((link) => !link.uml && link.sysml?.metaclass === kind)),
     // Behaviour (SysML 6/10): its control nodes, an action's pins, a guard on a line.
     nodes: SYSML_CONTROL_NODES.filter((node) => sysmlCards.some((card) => !card.uml && !card.shape && card.sysml!.metaclass === node)),

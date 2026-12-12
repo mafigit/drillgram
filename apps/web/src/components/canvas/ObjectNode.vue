@@ -16,7 +16,7 @@ import { Handle, NodeResizeControl, Position, ResizeControlVariant, storeToRefs,
 import type { NodeProps, OnResize, OnResizeEnd, ResizeParams } from '@xyflow/vue'
 import { CopyIcon, EllipsisIcon, ImagePlusIcon, LightbulbIcon, PaletteIcon, PencilIcon, PinIcon, ScrollTextIcon, UserIcon, ZoomInIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
-import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isActivityNode, isControlNode, isPort, isSysmlControlNode, SYSML_CONTROL_SIGN, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlCompartmentsOf, sysmlTitle, typedName } from '@drillgram/model'
+import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isActivityNode, isControlNode, isPort, isSysmlControlNode, SYSML_CONTROL_SIGN, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlCompartmentsOf, sysmlSubjectFrame, sysmlTitle, typedName } from '@drillgram/model'
 import type { FillColour, SysmlControlNode } from '@drillgram/model'
 import { vFocus } from '@/lib/focus'
 import MarkdownField from '../MarkdownField.vue'
@@ -200,6 +200,8 @@ const sysmlCompartments = computed(() => {
   // A requirement's doc, subject and constraints and a constraint's expression too (SysML 5/10).
   return sysmlCompartmentsOf(drawn)
 })
+/** A case's subject (SysML 7/10, #99): the card is the frame around the case, its name in the top left corner. */
+const subjectFrame = computed(() => (sysml.value ? sysmlSubjectFrame(sysml.value) : undefined))
 /** How wide a word of the name is, in em of its font (600 of the body's): measured where the browser can. */
 function emWidth(word: string): number {
   // Measured again once the app's font is there: before, the browser's own stood in.
@@ -618,6 +620,7 @@ function commitText() {
       'is-table': isTable,
       'is-uml': uml !== undefined || instance !== undefined || sysml !== undefined,
       'is-sysml': sysml !== undefined,
+      'has-subject': subjectFrame !== undefined,
       'is-uml-control': control !== undefined,
       'is-uml-object': activity === 'ObjectNode',
       'is-uml-frame': tag !== undefined,
@@ -744,6 +747,8 @@ function commitText() {
       <span v-else data-testid="icon-placeholder" class="card-icon-placeholder block size-full" title="No icon yet: press Icons to give it one" />
     </div>
 
+    <!-- A case's subject (SysML 7/10): the frame around the case, named in its top left corner. -->
+    <span v-if="subjectFrame !== undefined" data-testid="sysml-subject-frame" role="img" :aria-label="`Subject ${subjectFrame}`" class="subject-frame-name">{{ subjectFrame }}</span>
     <div ref="body" class="card-body relative flex min-h-0 w-full flex-1 flex-col items-center gap-1" :class="newText !== undefined ? 'justify-start pt-3' : isIconNode ? 'justify-start' : 'justify-center'">
       <p v-if="keywords" data-testid="uml-keywords" class="card-uml-keywords">{{ keywords }}</p>
       <!-- An actor (SysML 7/10): a stick figure over its keyword. -->

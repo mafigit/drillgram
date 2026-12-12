@@ -1,4 +1,4 @@
-import { CARD, STICKY_NOTE, controlNodeSize, instanceTitle, isInstance, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlCompartmentsOf, sysmlNodeSize, sysmlTitle, vertexSize } from '@drillgram/model'
+import { CARD, STICKY_NOTE, controlNodeSize, instanceTitle, isInstance, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlCompartmentsOf, sysmlNodeSize, sysmlSubjectFrame, sysmlTitle, vertexSize } from '@drillgram/model'
 import type { BoxShape, ElementKind, Size, SysmlElement, TableColumn, UmlElement } from '@drillgram/model'
 import { renderMarkdown } from '@/lib/markdown'
 import { languageIcon } from './codeLanguages'
@@ -270,7 +270,8 @@ function umlProbe(card: CardText & { uml: UmlElement }, size: Size): Probe {
  * features that has any, its text under them (`.object-card.is-uml.is-sysml` in main.css).
  */
 function sysmlProbe(card: CardText & { sysml: SysmlElement }, size: Size): Probe {
-  const probe = el('div', 'object-card is-uml is-sysml')
+  // A case's subject is the frame around it (SysML 7/10): `.has-subject` gives the frame's room.
+  const probe = el('div', `object-card is-uml is-sysml${sysmlSubjectFrame(card.sysml) !== undefined ? ' has-subject' : ''}`)
   probe.setAttribute('aria-hidden', 'true')
   probe.style.cssText = `position:absolute;left:-10000px;top:0;visibility:hidden;pointer-events:none;box-sizing:border-box;width:${size.width}px;border:1px solid transparent;display:flex;flex-direction:column`
   const body = el('div', 'card-body flex w-full flex-col')

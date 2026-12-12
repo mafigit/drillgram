@@ -1963,6 +1963,41 @@
   border-radius: 14px;
 }
 
+/* A case's subject (SysML 7/10, #99): the card is the frame around the case, square, as UML draws a
+   use case's subject, its name in the top left corner; the case is drawn inside it, with the corners
+   of its kind. The room is SUBJECT_FRAME's (canvas/sysmlCases.ts), which the measure and the SVG take. */
+.object-card.is-sysml.has-subject {
+  padding: 22px 8px 8px;
+  border-color: var(--card-foreground);
+  border-radius: 0;
+}
+
+.object-card.is-sysml.has-subject > .card-body {
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+
+.object-card.is-sysml.has-subject[data-sysml='usage'] > .card-body {
+  border-radius: 14px;
+}
+
+.object-card.is-sysml.has-subject[data-sysml='other'] > .card-body {
+  border-radius: 4px;
+}
+
+.subject-frame-name {
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  left: 8px;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 14px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .card-compartment.is-sysml .compartment-name {
   color: var(--muted-foreground);
   font-size: 10px;

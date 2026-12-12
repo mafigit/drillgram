@@ -686,6 +686,37 @@ export class SysmlTextEditor {
     this.adopt(node)
   }
 
+  /**
+   * Writes a member's header anew, as the header of a statement written as SysML v2 text
+   * (`connection pipe connect a to b;`): its body stays, with its members as they are, the targets of
+   * the edits after it, and its names found again as any (`keepNamesFound`).
+   */
+  replaceHeader(target: SysmlEditTarget, statement: string): void {
+    const node = this.node(target)
+    let tree: SysmlNode
+    try {
+      tree = parseSysmlTree(statement.replace(/\r\n|\r/g, '\n'))
+    } catch (error) {
+      if (error instanceof SysmlSyntaxError) throw new SysmlEditError(`The header does not read: ${error.message} In: ${statement}`)
+      throw error
+    }
+    const fresh = tree.children.filter(isElement)[0]
+    const [body, freshBody] = [bodyOf(node), fresh === undefined ? undefined : bodyOf(fresh)]
+    if (fresh === undefined || body === undefined || freshBody === undefined) throw new SysmlEditError(`A header of one statement with a body: ${statement}`)
+    this.guard(node, () => {
+      node.kind = fresh.kind
+      // The space before its body stays as it was; the fresh header's own goes.
+      const trivia = (child: SysmlChild | undefined) => child !== undefined && isSysmlToken(child) && isTrivia(child)
+      let from = node.children.indexOf(body)
+      while (from > 0 && trivia(node.children[from - 1])) from--
+      const header = fresh.children.slice(0, fresh.children.indexOf(freshBody))
+      while (header.length > 0 && trivia(header.at(-1))) header.pop()
+      const keep = node.children.slice(from)
+      node.children.splice(0, node.children.length, ...header, ...keep)
+      this.adopt(node)
+    })
+  }
+
   /** Takes a member out, with the notes on the lines right above it and after it on its line. Around it, no more blank lines than were on either side. */
   removeMember(target: SysmlEditTarget): void {
     this.cut(this.node(target))

@@ -152,10 +152,10 @@ function itemOf(element: SysmlTextElement): string | undefined {
 }
 
 /** A chain's steps as written, `a.'b c'.d`: what tells one end from another, the way it is written. */
-const stepsOf = (chain: string) => chain.match(/'(?:[^'\\]|\\.)*'|[^.'\s]+/g) ?? []
+export const stepsOf = (chain: string) => chain.match(/'(?:[^'\\]|\\.)*'|[^.'\s]+/g) ?? []
 
 /** Whether two ends written in one context are on one chain: the same, or one a feature of the other (`a.x` and `a.x.fuel`, `a` and `a.x`). */
-function sameEnd(a: string, b: string): boolean {
+export function sameEnd(a: string, b: string): boolean {
   const [one, other] = [stepsOf(a), stepsOf(b)]
   const shorter = Math.min(one.length, other.length)
   return shorter > 0 && one.slice(0, shorter).every((step, at) => step === other[at])

@@ -246,7 +246,8 @@ export const SYSML_INTERCONNECTION = `package VehicleModel {
 /**
  * A rig of our own (SysML 4/10's gaps closed): a tank, an engine and a cooler joined by connections
  * of three ends, one typed by a connection def of three ends, an interface of three ports; a
- * connection that carries a flow of fuel to the engine and a message back.
+ * connection that carries a flow of fuel to the engine and a message back; an interface between parts
+ * of the package whose flow names its ends after it, as the Release writes one.
  */
 export const SYSML_INTERCONNECTION_GAPS = `package Plant {
     item def Fuel;
@@ -275,6 +276,15 @@ export const SYSML_INTERCONNECTION_GAPS = `package Plant {
             flow of Fuel from source.fuel to target.fuel;
             message of Ping from target to source;
         }
+    }
+    part pump {
+        out port outlet : FuelPort;
+    }
+    part burner {
+        in port inlet : ~FuelPort;
+    }
+    interface hose connect pump.outlet to burner.inlet {
+        flow of Fuel from hose.source.fuel to hose.target.fuel;
     }
 }
 `
@@ -1228,8 +1238,13 @@ export function editedInterconnectionGaps(text: string): string {
   const [junction, coolant] = [named('interface'), named('coolant')]
   diagram.relationships = diagram.relationships.filter((line) => !(line.from === junction.id && line.to === coolant.id))
   named('cooler').name = 'radiator'
-  // The connection that carries fuel renamed: written anew, its flow and message as they were written.
+  // The connections that carry fuel renamed, and the engine and the pump: their headers written anew
+  // in their places, their flows and message kept, the names following (`hose.source.fuel` is
+  // `pipe.source.fuel`), as the pilot reads a flow named after its interface where that stands in a package.
   diagram.relationships.find((line) => line.label === 'feed')!.label = 'supply'
+  diagram.relationships.find((line) => line.label === 'hose')!.label = 'pipe'
+  named('engine').name = 'motor'
+  named('pump').name = 'feeder'
   return sysmlFormat.serialize(diagram)
 }
 

@@ -420,10 +420,20 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   (`flowWords`), and draws a small filled arrow each, the way it runs, a third of the way along it
   (`sysmlFlowMarks`, `data-testid="sysml-flow"`, `data-direction` forward or back; the picture
   too); the key says "Flow on a connection". The export writes them in the line's body: an
-  imported statement whose line is the same stays byte for byte; a line written anew writes each
-  flow's `text` as it was, else from its parts between the connection's own ends (`flow of Fuel from
-  source.self to target.self;`, every element having `self`; `message of Ping from target to
-  source;`; `connectionEnds`). MCP: `flows` on the `sysml` of `add_relationship` and
+  imported statement whose line is the same stays byte for byte. One whose line changed but still
+  runs between the same boxes and carries flows kept from its body is written anew in its place,
+  its header alone (`replaceHeader`): its body stays, so its flows' names follow renames and moves
+  as the text's other names do (step 6, `keepNamesFound`), and flows taken off go, flows drawn on
+  it since come after. Otherwise (a new line, one that runs to another box) its flows are written
+  from their parts. A drawn model writes a kept `text` with its names following the line
+  (`keptText`): the connection's own ends by name stay, a name after them is the line's name now,
+  a feature of an end is written from the end as the statement writes it now, also where it named
+  it as the line's kept chain did before a rename (`b.y.gas` is `beta.y.gas`). Where a name names
+  none of those, the flow is written from its parts between the connection's own ends (`flow of
+  Fuel from source.self to target.self;`, every element having `self`; `message of Ping from
+  target to source;`; `connectionEnds`): a flow never names what is gone. The pilot reads a flow
+  named after its interface (`pipe.source.fuel`) only where the interface stands in a package; in a
+  part def, "Must be an accessible feature" (tried 2026-12-12). MCP: `flows` on the `sysml` of `add_relationship` and
   `edit_relationship` (kind, name, type, item, isReversed; J7). The line's form leaves them as they
   are.
 - **The hint** `sysml.connection-end` (`sysml/interconnectionHints.ts`), below.
@@ -455,8 +465,7 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   of a box added by hand to a filtered view among them.
 - **Not yet:** an n-ary connection with a named end (`connect (a ::> x, …)`), a multiplicity or a
   body stays text, and a junction carries no flows; the line's form does not edit the flows a line
-  carries (agents and the text do); a flow kept from its text is written as that text where its
-  line is written anew, so a rename does not reach into it; "Arrange" lays an interconnection view
+  carries (agents and the text do); a flow's kept item and type are not checked; "Arrange" lays an interconnection view
   out flat, and the owners' cards then grow around their parts where it put them.
 
 ## Requirements (SysML 5/10, J144)

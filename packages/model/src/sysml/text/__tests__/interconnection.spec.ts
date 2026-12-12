@@ -527,7 +527,7 @@ connection def Mount {
     expect(text).not.toContain('b.y.gas')
   })
 
-  it('writes a flow kept from its text in a drawn model as written only where its names still name the line\'s ends', () => {
+  it('writes a flow kept from its text in a drawn model with its names following the line and its boxes, else from its parts', () => {
     const drawn: Diagram = {
       level: 'context',
       elements: [
@@ -537,13 +537,15 @@ connection def Mount {
       ],
       relationships: [
         {
+          // Its target chain as the text wrote it, before the box was renamed.
           from: 'a', to: 'b', label: 'feed', sysml: {
             metaclass: 'ConnectionUsage',
+            targetChain: 'b',
             flows: [
               { kind: 'flow', item: 'Fuel', text: 'flow of Fuel from source.fuel to target.fuel;' },
               { kind: 'flow', item: 'Gas', text: 'flow of Gas from a.gas to b.gas;' },
               { kind: 'flow', item: 'Heat', text: 'flow of Heat from hose.source.heat to hose.target.heat;' },
-              { kind: 'flow', item: 'Oil', text: 'flow of Oil from feed.source.oil to feed.target.oil;' },
+              { kind: 'flow', item: 'Oil', text: 'flow of Oil from x.oil to y.oil;' },
             ],
           },
         },
@@ -551,9 +553,9 @@ connection def Mount {
     }
     expect(writeSysmlDiagram(drawn)).toContain(`    connection feed connect a to renamed {
         flow of Fuel from source.fuel to target.fuel;
-        flow of Gas from source.self to target.self;
-        flow of Heat from source.self to target.self;
-        flow of Oil from feed.source.oil to feed.target.oil;
+        flow of Gas from a.gas to renamed.gas;
+        flow of Heat from feed.source.heat to feed.target.heat;
+        flow of Oil from source.self to target.self;
     }`)
   })
 

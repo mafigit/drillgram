@@ -2007,6 +2007,12 @@
   white-space: nowrap;
 }
 
+/* A SysML card's rows keep clear of the ports on its sides: half a port (PORT_SIZE, 24 px) reaches
+   12 px into the card (svg.ts `SYSML_ROW_X`). */
+.card-compartment.is-sysml {
+  padding-inline: 16px;
+}
+
 .card-compartment.is-sysml .compartment-name {
   color: var(--muted-foreground);
   font-size: 10px;

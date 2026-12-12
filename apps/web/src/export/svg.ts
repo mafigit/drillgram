@@ -422,6 +422,8 @@ function codeCard(card: SceneCard, options: SvgOptions): string {
 
 /** A UML classifier's layout: `.object-card.is-uml` and `.card-compartment` in assets/main.css, in pixels. */
 const UML = { radius: 4, padX: 12, keywordsTop: 7, keywordsLine: 12.6, nameTop: 8, nameAfterKeywords: 1, nameLine: 18.75, nameBottom: 6, rowX: 10, rowPad: 3, row: 16, least: 9, textPad: 6, textLine: 15.125, typeLine: 12.5, typeBottom: 4 }
+/** Where a SysML compartment's rows start, clear of the ports on the card's sides: `.card-compartment.is-sysml` in assets/main.css. */
+const SYSML_ROW_X = 16
 /** The name line of a SysML compartment: `.card-compartment.is-sysml .compartment-name` in assets/main.css. */
 const COMPARTMENT_NAME = { line: 14, font: `italic 400 10px ${SANS}` }
 
@@ -478,10 +480,11 @@ function classifierParts(card: SceneCard, look: { radius: number; keywords?: str
       drawn.push(text({ x: middle, y: at + COMPARTMENT_NAME.line / 2, text: what, font: COMPARTMENT_NAME.font, size: 10, weight: 400, fill: COLOURS['muted-foreground'], extra: ' font-style="italic" data-compartment-name=""' }))
       at += COMPARTMENT_NAME.line
     }
+    const rowX = titled ? SYSML_ROW_X : UML.rowX
     for (const row of rows) {
       if (at + UML.row > bottom) break
       const style = `${row.isStatic ? ' text-decoration="underline"' : ''}${row.isAbstract ? ' font-style="italic"' : ''} data-feature=""`
-      drawn.push(text({ x: card.x + UML.rowX, y: at + UML.row / 2, text: truncate(row.text, card.width - 2 * UML.rowX, FONT.feature, measure), font: FONT.feature, size: 11, weight: 400, fill: COLOURS['card-foreground'], anchor: 'start', extra: style }))
+      drawn.push(text({ x: card.x + rowX, y: at + UML.row / 2, text: truncate(row.text, card.width - 2 * rowX, FONT.feature, measure), font: FONT.feature, size: 11, weight: 400, fill: COLOURS['card-foreground'], anchor: 'start', extra: style }))
       // A parameter (SysML 6/10): a pin on the border at its row, `in` left, `out` right, as on the canvas.
       const pins = row.pin === undefined ? [] : row.pin === 'inout' ? [card.x, card.x + card.width] : [row.pin === 'in' ? card.x : card.x + card.width]
       for (const x of pins) drawn.push(`<rect data-pin="${row.pin}" x="${n(x - 5.5)}" y="${n(at + 2.5)}" width="11" height="11" fill="${COLOURS.card}" stroke="${COLOURS['card-foreground']}" stroke-width="1.5"/>`)

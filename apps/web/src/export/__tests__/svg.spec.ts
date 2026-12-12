@@ -846,6 +846,8 @@ describe('a SysML general view (J140)', () => {
     ])
     // A line over each compartment, from border to border.
     expect(vehicle.querySelectorAll('line')).toHaveLength(2)
+    // Its rows start clear of the ports on its sides, as on the canvas (`.card-compartment.is-sysml`).
+    for (const feature of vehicle.querySelectorAll('[data-feature]')) expect(feature.getAttribute('x')).toBe('16')
   })
 
   it('draws a usage with rounded corners, titled with its type and multiplicity', () => {

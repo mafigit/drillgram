@@ -74,7 +74,8 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   a feature only, with no card of its own. Its title stands outside its owner, on the side away
   from it (`portNameOutside`, `[data-outside]` in `main.css`, `portCard` in the picture): the owner
   lists its features inside, and a title there covered them (a UML port keeps its name inside, its
-  interfaces' lollipops and sockets outside).
+  interfaces' lollipops and sockets outside). The rows of a SysML compartment start 16 px in, clear
+  of the half port (12 px) that reaches into the card (`.card-compartment.is-sysml`, `SYSML_ROW_X`).
 - **Relationships and their ends** (`canvas/sysmlEnds.ts`, from the notation's pictures): a
   specialization and a subsetting have a hollow triangle at the general end, a feature typing the
   same with two dots, a redefinition with a bar across the line, a dependency is dashed with an

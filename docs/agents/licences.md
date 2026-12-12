@@ -45,6 +45,9 @@ those its tests alone use.
   pilot's Xtext or Java, and no grammar (`*.kebnf`, `*.kgbnf`), library or example file copied in.
   Reading them as a reference is fine; SysML v2 is our own code from the OMG specification
   ([sysml.md](sysml.md)).
+  The official examples check (`deploy/sysml-check`, SysML 10/10) fetches the Release and the
+  pilot's Jupyter kernel into its own image while it is built, each by its checksum, and only that
+  check uses them: nothing of them is committed or shipped, so nothing is added to `NOTICE`.
 
 ## What the checks do not know
 

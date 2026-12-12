@@ -396,6 +396,11 @@ Project started 2026-11-03.
   (SysML 3/10). The layout annotation places the boxes; the rest of each view is arranged. A file
   that does not read is an error card with its line and column, and nothing comes in. An agent
   imports with `import_sysml`.
+- SysML v2 official examples check (2026-12-12; SysML 10/10, [sysml](../docs/agents/sysml.md)):
+  `deploy/sysml-check/check <image>`, outside `bin/ci-check`, reads every file of the SysML v2
+  Release 2026-10 with our parser (byte for byte back, imported) and has the pilot implementation of
+  that release read our own models, with the layout annotation, and the Release's examples
+  rewritten by our text editor. All pass; the layout annotation is accepted as written.
 - SysML hints (J147, 2026-12-12; SysML 9/10, [sysml](../docs/agents/sysml.md)): the rule set
   "SysML" (`SYSML_RULES`, `sysml/hints.ts`) on the engine of hints, for the boxes with `sysml` data:
   a type that names nothing in the workspace ("not found"; a name of the standard library, known by

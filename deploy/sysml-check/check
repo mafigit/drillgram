@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# The official examples check of SysML v2 (SysML 10/10; docs/agents/sysml.md, "The official
+# examples check"): every .sysml and .kerml file of the SysML v2 Release 2026-10 read with our
+# parser, printed back byte for byte and imported; our own models, as the model's API writes them
+# with their layout, and the Release's examples rewritten by our text editor, read without an error
+# by the pilot implementation of that release. Prints a table; fails on any failure that is not a
+# known gap (gaps.tsv).
+#
+#   deploy/sysml-check/check <image>    <image>: the app's image of the check
+#                                       (DRILLGRAM_CI_IMAGE=<image> bin/ci-check image), with the
+#                                       change to check in it
+#
+# Needs Docker, and the network for the build (the Release and the pilot, by their checksums); the
+# check itself runs without. Not part of bin/ci-check: run it before pushing a change to the
+# parser, the import or the export of SysML v2.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+app=${1:?usage: deploy/sysml-check/check <the app image of the check, built with: DRILLGRAM_CI_IMAGE=<image> bin/ci-check image>}
+img="drillgram-sysml-check-$$-$RANDOM"
+work=$(mktemp -d)
+trap 'docker rmi -f "$img" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+bin/docker-build -t "$img" deploy/sysml-check
+
+docker run --rm --network none "$img" corpus >"$work/corpus.tar"
+# Our side, in the app's image: the Release read and imported, the examples rewritten, our samples.
+docker run --rm -i --network none "$app" sh -ec '
+  mkdir -p /corpus /out && tar x -C /corpus
+  cd apps/web
+  DRILLGRAM_SYSML_SAMPLES=/out/samples pnpm exec vitest run src/lib/__tests__/sysmlSamples.spec.ts >&2
+  DRILLGRAM_SYSML_CORPUS=/corpus DRILLGRAM_SYSML_OUT=/out pnpm exec vitest run --config ../../deploy/sysml-check/vitest.config.mts >&2
+  tar c -C /out .' <"$work/corpus.tar" >"$work/ours.tar"
+# The pilot's side, and the table.
+docker run --rm -i --network none "$img" <"$work/ours.tar"

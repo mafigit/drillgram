@@ -201,6 +201,61 @@ agent's `check_diagram`, as UML's do; "SysML rules" switches them off for the wo
 - **Not yet:** a connection or flow end that is no feature of its context, a satisfy or verify whose
   ends are no requirement (their metaclasses come with later slices).
 
+## The official examples check (SysML 10/10)
+
+`deploy/sysml-check/check <image>` checks our SysML v2 against the official files and the official
+reader, headless in containers that are thrown away, and fails on anything that is not a known gap.
+Like `deploy/xmi-check` it is a separate image, not part of `bin/ci-check`. **Run it before pushing
+a change to the parser, the writer, the text editor, the layout annotation, the import or the
+export of SysML v2.**
+
+- **What it fetches**, while its image is built, each by its sha256 (`deploy/sysml-check/Dockerfile`):
+  the Systems-Modeling/SysML-v2-Release tag `2026-10` (GitHub's archive of the tag), and the pilot
+  implementation that release names (`install/jupyter/install.sh`: the Jupyter kernel 0.64.0, the
+  asset `jupyter-sysml-kernel-0.64.0.zip` of the pilot's release `2026-10`; the build fails when the
+  Release names another). Nothing of either is in the repository or the app (EPL-2.0,
+  [licences.md](licences.md)).
+- **Read**, in the app's image of the check (`deploy/sysml-check/read.check.ts`, run by vitest with
+  its own config, so it is no test of `pnpm test`): every `.sysml` and `.kerml` file under `sysml/`,
+  `kerml/` and `sysml.library/` reads with our parser (`.kerml` as KerML), prints back byte for byte,
+  and each `.sysml` file imports (`readSysmlDiagram`, `validateDiagram`, `importDiagram` into an
+  empty workspace, `validateWorkspace`). A `.kerml` file is not imported: the import reads SysML.
+- **Write**: the pilot reads, with the standard library it ships loaded, one file at a time
+  (`SysMLInteractive`, as its Jupyter kernel does; `SysmlCheck.java` calls it, nothing of it ported):
+  - our own models (`sysml/testing/sysmlSamples.ts`, written out by apps/web
+    `lib/__tests__/sysmlSamples.spec.ts` with `DRILLGRAM_SYSML_SAMPLES`): written with the model's
+    API (`writeSysml`, J139's model and every header part and relationship the writer writes, with
+    the layout annotation of `sysmlLayoutMember` and `writeSysmlLayout`, quoted and escaped names,
+    negative and fractional places, a view of no boxes), and the round-trip cases
+    (`SYSML_ROUND_TRIPS`) as they are and rewritten by the text editor (`rewrittenSysml`: a layout of
+    every box, a doc, a multiplicity, a member added). Each must give no error.
+  - every example of `sysml/`, imported and rewritten the same way: it must give no error the
+    example as published does not give already (many examples import other files, which the pilot,
+    reading one file at a time, does not find).
+- **The table** says, for each folder and extension and for our samples, how many files were read,
+  printed back byte for byte, imported and accepted by the pilot, then the failures grouped by
+  production (our step and its message without the place, or the pilot's kind of issue: `Syntax`,
+  `Linking`, a validation's name) with the first files. Known gaps are listed by file with the reason
+  in `deploy/sysml-check/gaps.tsv`; a gap that no longer fails fails the check, so take it out then.
+- **The command**: build the app's image of the check with the change in it, then run the check:
+  `DRILLGRAM_CI_IMAGE=<image> bin/ci-check image && deploy/sysml-check/check <image>`. It needs
+  Docker and, to build, the network; the check itself runs without. About two to three minutes once the
+  images are built.
+- **What it found (2026-12-12)**: all 252 examples of `sysml/`, 58 `.kerml` files of `kerml/` and
+  the 58 `.sysml` and 36 `.kerml` files of `sysml.library/` read and print back byte for byte; the
+  310 `.sysml` files import; the pilot reads all 10 of our samples and all 252 rewritten examples
+  with no new error. Nothing in `gaps.tsv`. Two of our first samples were wrong models, not wrong
+  text, and were changed: an `allocate` of an action inside a part def ("must be an accessible
+  feature", the pilot wants it from outside: `allocate car.drive to car.engine`), and a requirement
+  usage binding its subject again. With the layout's `Base::Anything` misspelt on purpose, the pilot
+  refused 6 of 10 samples and 250 of 252 rewritten examples: the check has teeth.
+- **The layout annotation** (`package DiagramLayouts { metadata def DiagramLayout { … } metadata
+  DiagramLayout { … } }`, as `layout.ts` writes it) is read by the pilot without an error or a
+  warning, in our samples and after each example of the Release: it stays as it is.
+- **TODO (SysML 3/10, #95):** add the export to the write check: each case of `SYSML_ROUND_TRIPS`
+  imported, then written by `sysmlFormat`, gives the same text, and the pilot reads the export of
+  each, and of a drawn diagram with its layout; add a case for each slice that maps more.
+
 ## Where things are
 
 | What | Where |
@@ -221,3 +276,4 @@ agent's `check_diagram`, as UML's do; "SysML rules" switches them off for the wo
 | The import: text into boxes, lines and kept text; where a box came from (`SysmlOrigin`, `SysmlSource`) | `sysml/text/import.ts` (`readSysmlDiagram`), `sysml/model.ts`, `Workspace.sysmlSources`, `importDiagram` |
 | The import in the app: the menu, the worker, the places, pasted text | `ImportMenu.vue`, `workers/sysml.worker.ts`, `lib/sysmlImport.ts`, `lib/sysmlPlaces.ts`, `bringSysml` in `DiagramEditor.vue`, `lib/pastedKind.ts` |
 | The hints: the rules, their parts, the hook of later slices; the standard library's names | `sysml/hints.ts` (`SYSML_RULES`, `sysmlEndRule`), `sysml/hintParts.ts`, `sysml/library.ts` |
+| The official examples check: the image, the read, the pilot's side, the known gaps; our samples and round-trip cases | `deploy/sysml-check/` (`check`, `Dockerfile`, `read.check.ts`, `SysmlCheck.java`, `gaps.tsv`), `sysml/testing/sysmlSamples.ts`, apps/web `lib/__tests__/sysmlSamples.spec.ts` |

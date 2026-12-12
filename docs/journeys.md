@@ -5441,7 +5441,9 @@ Test: `apps/web/e2e/j152-sysml-inherited-features.spec.ts`
    `supply : Supply`, with `connect supply.pwrOut to sensing.controller.pwrIn` and
    `connect supply.pwrOut to sensing.sensor.pwr`). Open "Robots", then "Robot".
 2. Go back to the Overview and export it as SysML v2.
-3. Open "Robots", add the port "debug" to "Controller", open "Robot". Undo. Reload.
+3. Open "Robots", open "Controller" and add the port "debug" typed `DataPort` from the library
+   "SysML". Go back to "Robots" and open "Robot". Undo. Reload, go back to "Robots" and open
+   "Robot".
 
 Expected: the view inside "Robot" is a SysML interconnection view. The card `sensing : Sensing`
 holds the cards `^controller : Controller` and `^sensor : Sensor` (the caret: features the part
@@ -5450,4 +5452,5 @@ of its definition on its border; `supply : Supply` has its port `pwrOut`. The ro
 run from `pwrOut` to the ports `pwrIn` and `pwr` deep in the sensing part, and the sensing's own
 connection runs from `dataOut` to `sensorIn` inside it. No hints. The export is the file byte for
 byte. The port "debug" added to "Controller" is on the controller in the sensing part too; Undo
-takes it away everywhere; after the reload the parts and lines are as before.
+takes it away everywhere and shows "Controller", where it was added; after the reload the parts
+and lines are as before.

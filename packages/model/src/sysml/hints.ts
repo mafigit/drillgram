@@ -5,6 +5,7 @@ import type { SysmlConnectionMetaclass, SysmlMetaclass } from './model'
 import { along, ancestry, box, called, featureCalled, libraryImportsOf, line, lineCalled, names, nameResolver, ownersOf, segmentsOf, sysmlOf } from './hintParts'
 import type { SysmlLink, SysmlObject } from './hintParts'
 import { connectionChain, connectionEnd, flowItem } from './interconnectionHints'
+import { asWritten } from './inherited'
 import { REQUIREMENT_RULES } from './requirementHints'
 import { CASE_RULES } from './caseHints'
 import { BEHAVIOUR_RULES } from './behaviourHints'
@@ -258,5 +259,9 @@ export const SYSML_RULES: RuleSet = {
   id: 'sysml',
   name: 'SysML',
   owns: (object) => object.sysml !== undefined,
-  rules: [unresolvedName, typingKind, multiplicity, redefinition, specializationCycle, connectionEnd, connectionChain, flowItem, ...REQUIREMENT_RULES, ...CASE_RULES, ...BEHAVIOUR_RULES, ...VIEW_RULES],
+  // Each about the model as the text says it: without what parts inherit (J152), which the text
+  // never says and which would be said twice.
+  rules: [unresolvedName, typingKind, multiplicity, redefinition, specializationCycle, connectionEnd, connectionChain, flowItem, ...REQUIREMENT_RULES, ...CASE_RULES, ...BEHAVIOUR_RULES, ...VIEW_RULES].map(
+    (rule): HintRule => (ws) => rule(asWritten(ws)),
+  ),
 }

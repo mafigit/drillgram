@@ -130,6 +130,12 @@ export interface SysmlElement extends SysmlBehaviourParts, SysmlRequirementParts
    * text's export (SysML 3/10) puts them back.
    */
   unmapped?: string[]
+  /**
+   * The id of the member of its owner's definition it stands for (`inherited.ts`): a part or a port
+   * a usage has because its definition has it, kept by the model, never written into the text.
+   * Absent on a box of its own.
+   */
+  inherited?: string
 }
 
 /** Where an imported box comes from: a text the workspace keeps (`Workspace.sysmlSources`) and the element in it. */
@@ -189,7 +195,7 @@ export type SysmlElementPart = Exclude<keyof SysmlElement, 'metaclass'>
 /** What every box keeps of the text it was imported from (SysML 2/10), whatever its metaclass. */
 const SOURCE_PARTS = ['origin', 'unmapped'] as const satisfies readonly SysmlElementPart[]
 const DEFINITION_PARTS = ['isAbstract', 'shortName', 'doc', 'attributes', 'ports', ...SOURCE_PARTS] as const satisfies readonly SysmlElementPart[]
-const USAGE_PARTS = ['isAbstract', 'shortName', 'type', 'multiplicity', 'direction', 'doc', 'attributes', 'ports', ...SOURCE_PARTS] as const satisfies readonly SysmlElementPart[]
+const USAGE_PARTS = ['isAbstract', 'shortName', 'type', 'multiplicity', 'direction', 'doc', 'attributes', 'ports', 'inherited', ...SOURCE_PARTS] as const satisfies readonly SysmlElementPart[]
 
 /**
  * The parts of a box's `sysml` data each metaclass has, the one table of them (as UML's
@@ -315,6 +321,7 @@ const PART_SAID: Record<SysmlElementPart, string> = {
   ports: 'has ports',
   origin: 'has an origin',
   unmapped: 'keeps text',
+  inherited: 'is inherited',
   flows: 'carries flows',
   ...SYSML_BEHAVIOUR_PART_SAID,
   ...REQUIREMENT_PART_SAID,
@@ -366,6 +373,7 @@ export function sysmlElementProblem(sysml: unknown): string | undefined {
   if (!optional(sysml.shortName)) return 'it has an empty short name'
   if (!optional(sysml.type)) return 'it has an empty type'
   if (!optional(sysml.multiplicity)) return 'it has an empty multiplicity'
+  if (!optional(sysml.inherited)) return 'it is inherited from nothing'
   if (sysml.direction !== undefined && !among(SYSML_DIRECTIONS, sysml.direction)) return `it has an unknown direction: ${String(sysml.direction)}`
   if (sysml.doc !== undefined && (typeof sysml.doc !== 'string' || sysml.doc.trim() === '')) return 'its doc is empty'
   return (
@@ -546,6 +554,7 @@ export function tidySysmlElement(value: unknown): SysmlElement | undefined {
     ...Object.fromEntries(SYSML_BEHAVIOUR_TEXT_PARTS.map((part) => [part, has(part) ? text(value[part]) : undefined])),
     origin: has('origin') ? tidyOrigin(value.origin) : undefined,
     unmapped: has('unmapped') ? keptTexts(value.unmapped) : undefined,
+    inherited: has('inherited') ? text(value.inherited) : undefined,
     subject: has('subject') ? tidySysmlFeature(value.subject, false) : undefined,
     require: has('require') ? tidySysmlConstraints(value.require) : undefined,
     assume: has('assume') ? tidySysmlConstraints(value.assume) : undefined,

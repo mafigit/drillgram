@@ -384,6 +384,33 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   `data-container`), what is deeper lies over it and comes later in the picture; lines run to the
   parts in it, no longer lifted to it. Nothing of the text changes: only places and sizes, which
   the layout's package keeps.
+- **What a part has from its definition** (J152, `sysml/inherited.ts`): a text says a part's parts
+  and ports on its definition (`part sensing : Sensing;`, `Sensing` with `part controller :
+  Controller;`), so the model keeps them on the part too. After every change
+  (`keptInheritedFeatures`, in `events.ts` before the nesting and the ports) each part usage typed
+  by a part def of the model has a copy of each part, port and junction the def owns, with all that
+  stands in them, and of each interconnection line of the def between two of them; a copy typed by
+  a def has that def's in turn, eight levels at most, a def never twice on one way down (nor a def
+  in its own parts). A member the usage has itself by the same name is not copied. A copy's id is
+  the usage's and the member's joined by `__` (`sensing__controller`, `sensing__controller__pwrIn`),
+  so a copy of a copy has the id the copy's own inheritance gives it and a line of the def lands on
+  the copies of its ends by their ids; its `sysml.inherited` names the member it stands for (on a
+  usage, a junction and an interconnection line: a part of the form, `inherited` in the parts
+  tables), its origin and kept text are left off. A copy is kept as its member says it: an edit of a copy does not
+  hold (edit the member); a copy no def says any more goes, from every view.
+  A line whose chain goes on past its end box (`sensing.controller.pwrIn`) runs to the deepest box
+  the chain names, copies too, and back up to what is left when a copy goes. On an
+  interconnection view a copy of a part or a junction is put where its owner stands, when it is new,
+  its owner new on the view or the view new to the notation (taken off, it stays off), and the
+  nesting puts it in its owner's card; its ports come with it, a copied line where both its ends
+  are. The canvas and the picture title a copy with SysML's caret: `^controller : Controller`
+  (`sysmlTitle`). None of it is the text's: the export leaves the copies and copied lines out and
+  writes each line from the box of its own its chain starts from (`ownEnd`, `sysmlDiagramOfView`);
+  the hints read the model as the text says it (`asWritten`); after an import the layout the export
+  would write is noted once all this has run (`withSysmlLayoutsCaptured`), so an unedited text
+  comes back byte for byte. An import opens a SysML box whose parts (or their ports) are connected
+  by an interconnection line onto an interconnection view (`connectsParts`, `importDiagram`), the
+  others onto the general view as before.
 - **Arrange with parts inside their owners' cards** (#103, `lib/arrangeNested.ts`, called by the
   editor's `arrange`): each container's parts are laid out among themselves first, the deepest
   first, then the container is one card among the others at its level, as large as its parts and

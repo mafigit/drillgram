@@ -20,6 +20,7 @@ import { isArtifact } from '../uml/deployment'
 import { profilesShown } from '../uml/profile'
 import { PORT_SIZE, SYSML_PORTS_TOP, isPort, nextPinPlace, nextPortPlace, pinSide, portNameOutside, portPlace, portSide, portSize, portsAround } from '../uml/component'
 import { sysmlDiagramOfView } from '../sysml/view'
+import { isInterconnectionLine } from '../sysml/interconnection'
 import { sysmlViewProblem, withSysmlViews } from '../sysml/views'
 import type { SysmlView } from '../sysml/views'
 import { sysmlDrawingOf } from '../sysml/tree'
@@ -2917,6 +2918,15 @@ function standsOnInterconnection(ws: Workspace, object: ModelObject): boolean {
   return around !== undefined && nearestNotation(ws, around) === 'sysmlInterconnection'
 }
 
+/** Whether a SysML interconnection line runs between two parts or ports a box owns, or the ports of its parts. */
+function connectsParts(ws: Workspace, objectId: string): boolean {
+  const owned = (id: string) => {
+    const object = ws.model.objects.find((o) => o.id === id)
+    return object?.parent === objectId || (isPort(object) && ws.model.objects.find((o) => o.id === object?.parent)?.parent === objectId)
+  }
+  return ws.model.connections.some((c) => isInterconnectionLine(c.sysml?.metaclass) && owned(c.from) && owned(c.to))
+}
+
 /** Make sure the view that looks inside an object exists. Any object can be opened. */
 export function ensureViewInside(ws: Workspace, objectId: string): Workspace {
   const object = ws.model.objects.find((o) => o.id === objectId)
@@ -3956,6 +3966,9 @@ export function importDiagram(
   ]
   for (const holder of holders) {
     result = ensureViewInside(result, holder)
+    // A SysML box whose parts are connected opens onto an interconnection view (SysML 4/10, J152).
+    const opened = findViewInside(result, holder)
+    if (opened?.notation === 'sysmlGeneral' && connectsParts(result, holder)) result = { ...result, views: replaceView(result, { ...opened, notation: 'sysmlInterconnection' }) }
     const inside = findViewInside(result, holder)
     // At the places given for what stands in it (SysML 2/10: its layout annotation, or arranged), else where there is room.
     if (inside) result = { ...result, views: replaceView(result, show(inside, (id) => insidePlaces[byNew.get(id) ?? ''], holder)) }
@@ -3991,6 +4004,25 @@ export function importDiagram(
   const withSource: Workspace = { ...result, sysmlSources: [...(ws.sysmlSources ?? []), sysmlSource] }
   const layout = sysmlDrawingOf(sysmlDiagramOfView(withSource, view.id), true) ?? ''
   return { ...result, sysmlSources: [...(ws.sysmlSources ?? []), { ...sysmlSource, layout }] }
+}
+
+/**
+ * The texts new since `before` with what the export would write at their end now (SysML 3/10):
+ * after an import, once all that follows every change has run (what parts inherit, J152, nested
+ * in their cards), so an unedited text comes back as it was read.
+ */
+export function withSysmlLayoutsCaptured(before: Workspace, after: Workspace): Workspace {
+  const had = new Set((before.sysmlSources ?? []).map((source) => source.id))
+  if (!after.sysmlSources?.some((source) => !had.has(source.id) && source.view !== undefined)) return after
+  let changed = false
+  const sources = after.sysmlSources.map((source) => {
+    if (had.has(source.id) || source.view === undefined || findView(after, source.view) === undefined) return source
+    const layout = sysmlDrawingOf(sysmlDiagramOfView(after, source.view), true) ?? ''
+    if (layout === source.layout) return source
+    changed = true
+    return { ...source, layout }
+  })
+  return changed ? { ...after, sysmlSources: sources } : after
 }
 
 /** An id for one more SysML v2 text of the workspace: `s1`, `s2`, the first one free. */

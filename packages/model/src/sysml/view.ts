@@ -4,6 +4,7 @@ import { sysmlSequencesOf } from './sequence'
 import type { Diagram, DiagramElement, DrawnBox, Relationship } from '../diagram/model'
 import type { ModelObject, View, Workspace } from '../diagram/workspace'
 import { sysmlViewsOf, withSysmlContext } from './views'
+import { isInherited, ownEnd } from './inherited'
 
 // A view as SysML v2 text writes it (SysML 3/10, J142): the boxes on it with everything inside them,
 // nested, and each where the view it stands on draws it. In SysML v2 the model is the text and its
@@ -22,10 +23,12 @@ export function sysmlDiagramOfView(ws: Workspace, viewId: string): Diagram {
   if (view === undefined) throw new DiagramFormatError(`Unknown view: ${viewId}`)
   const source = ws.sysmlSources?.find((one) => one.view === viewId)
   const placed = (on: View | undefined, id: string) => on !== undefined && Object.hasOwn(on.positions, id)
-  const wanted = new Set(ws.model.objects.filter((object) => placed(view, object.id) || (source !== undefined && object.sysml?.origin?.source === source.id)).map((object) => object.id))
+  // What a part has from its definition (J152) is the model's, not the text's: never written.
+  const objects = ws.model.objects.filter((object) => !isInherited(object))
+  const wanted = new Set(objects.filter((object) => placed(view, object.id) || (source !== undefined && object.sysml?.origin?.source === source.id)).map((object) => object.id))
   // And all that stands in them.
   const byParent = new Map<string, ModelObject[]>()
-  for (const object of ws.model.objects) if (object.parent !== undefined) byParent.set(object.parent, [...(byParent.get(object.parent) ?? []), object])
+  for (const object of objects) if (object.parent !== undefined) byParent.set(object.parent, [...(byParent.get(object.parent) ?? []), object])
   for (const id of [...wanted]) {
     const todo = [id]
     while (todo.length > 0) {
@@ -60,12 +63,15 @@ export function sysmlDiagramOfView(ws: Workspace, viewId: string): Diagram {
     if (on !== undefined && placed(on, object.id)) boxes[object.id] = { ...on.positions[object.id]!, ...(ownSize(object) ?? cardSize(on, object.id)) }
     for (const child of byParent.get(object.id) ?? []) if (wanted.has(child.id)) add(child)
   }
-  for (const object of ws.model.objects) if (wanted.has(object.id) && !inSet(object)) add(object)
+  for (const object of objects) if (wanted.has(object.id) && !inSet(object)) add(object)
+  // A line that ends on what a part inherits ends, in the text, on the part its chain starts from.
+  const byId = new Map(ws.model.objects.map((object) => [object.id, object]))
+  const end = (id: string) => ownEnd(ws, id, byId)
   const relationships: Relationship[] = ws.model.connections
-    .filter((connection) => wanted.has(connection.from) && wanted.has(connection.to))
+    .filter((connection) => !isInherited(connection) && wanted.has(end(connection.from)) && wanted.has(end(connection.to)))
     .map((connection) => ({
-      from: connection.from,
-      to: connection.to,
+      from: end(connection.from),
+      to: end(connection.to),
       ...(connection.label !== undefined && { label: connection.label }),
       ...(connection.technology !== undefined && { technology: connection.technology }),
       ...(connection.colour !== undefined && { colour: connection.colour }),

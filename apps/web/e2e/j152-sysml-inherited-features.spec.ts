@@ -95,17 +95,23 @@ test('J152 A part shows the parts and ports of its definition, its connections e
   await editor.backTo('Overview')
   expect(await readFile(await (await editor.exportAs('SysML v2')).path(), 'utf8')).toBe(ROBOT)
 
-  // A port added to the Controller def: the controller in the sensing part has it too.
+  // A port added to the Controller def, inside it from the SysML library: the controller in the
+  // sensing part has it too.
   await editor.drillDown('Robots')
-  await editor.addPort('Controller', 'debug', { type: 'DataPort' })
+  await editor.drillDown('Controller')
+  await editor.addSysml('Port', 'debug', { type: 'DataPort' })
+  await editor.backTo('Robots')
   await editor.drillDown('Robot')
   await expect(editor.element('debug')).toBeVisible()
   expect(await liesIn(editor.element('debug'), editor.element('controller'), true)).toBe(true)
 
-  // One undo takes it back, everywhere; a reload keeps the rest.
+  // One undo takes it back, everywhere, and shows the def it was added to; a reload keeps the rest.
   await editor.undo()
   await expect(editor.element('debug')).toHaveCount(0)
   await page.reload()
+  await editor.backTo('Robots')
+  await editor.drillDown('Robot')
+  await expect(editor.element('debug')).toHaveCount(0)
   await expect(editor.element('controller').getByTestId('sysml-title')).toHaveText('^controller : Controller')
   expect(await runsBetween(editor, toController, editor.element('pwrOut'), editor.element('pwrIn'))).toBe(true)
   expect(consoleErrors).toEqual([])

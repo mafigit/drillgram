@@ -51,8 +51,8 @@ export const JUNCTION_KEYWORD: Readonly<Record<InterconnectionJunction, string>>
 
 /** What a junction keeps: its type, its multiplicity, the flows it carries, and where it was read from. */
 export const JUNCTION_PARTS: Readonly<Record<InterconnectionJunction, readonly SysmlElementPart[]>> = {
-  ConnectionUsage: ['type', 'multiplicity', 'flows', 'origin', 'unmapped'],
-  InterfaceUsage: ['type', 'multiplicity', 'flows', 'origin', 'unmapped'],
+  ConnectionUsage: ['type', 'multiplicity', 'flows', 'origin', 'unmapped', 'inherited'],
+  InterfaceUsage: ['type', 'multiplicity', 'flows', 'origin', 'unmapped', 'inherited'],
 }
 
 /**
@@ -117,6 +117,11 @@ export interface SysmlInterconnectionParts {
    * from a.x to b.y;`), each drawn on the line the way it runs. Absent when it carries none.
    */
   flows?: SysmlLineFlow[]
+  /**
+   * The id of the line of its owner's definition it stands for (`inherited.ts`): a line between the
+   * parts a usage inherits, kept by the model, never written into the text. Absent on a line of its own.
+   */
+  inherited?: string
 }
 
 /** A flow or a message a connection or an interface carries, in its body: on its line, the way it runs. */
@@ -150,12 +155,12 @@ export type InterconnectionConnection = (typeof INTERCONNECTION_CONNECTIONS)[num
 
 /** The parts each line keeps, as UML's `CONNECTION_PARTS`. A binding is typed by nothing and carries nothing; a junction's end keeps its chain. */
 export const INTERCONNECTION_CONNECTION_PARTS: Readonly<Record<InterconnectionConnection, readonly SysmlConnectionPart[]>> = {
-  ConnectionUsage: [...ENDS, 'type', 'flows'],
-  InterfaceUsage: [...ENDS, 'type', 'flows'],
-  BindingConnectorAsUsage: [...ENDS],
-  FlowUsage: [...ENDS, 'type', 'item'],
-  SuccessionFlowUsage: [...ENDS, 'type', 'item'],
-  EndFeatureMembership: ['targetChain', 'multiplicity'],
+  ConnectionUsage: [...ENDS, 'type', 'flows', 'inherited'],
+  InterfaceUsage: [...ENDS, 'type', 'flows', 'inherited'],
+  BindingConnectorAsUsage: [...ENDS, 'inherited'],
+  FlowUsage: [...ENDS, 'type', 'item', 'inherited'],
+  SuccessionFlowUsage: [...ENDS, 'type', 'item', 'inherited'],
+  EndFeatureMembership: ['targetChain', 'multiplicity', 'inherited'],
 }
 
 export function isInterconnectionLine(metaclass: unknown): metaclass is InterconnectionLine {
@@ -173,6 +178,7 @@ const PART_SAID: Record<keyof SysmlInterconnectionParts, string> = {
   item: 'has an item',
   multiplicity: 'has a multiplicity',
   flows: 'carries flows',
+  inherited: 'is inherited',
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)

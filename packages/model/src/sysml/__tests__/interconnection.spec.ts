@@ -49,8 +49,8 @@ describe('the interconnection view on the typed layer', () => {
   })
 
   it('keeps on each line the parts its metaclass has: its ends as feature chains, its type, a flow\'s item', () => {
-    expect(SYSML_CONNECTION_PARTS.FlowUsage).toEqual(['sourceChain', 'targetChain', 'type', 'item'])
-    expect(SYSML_CONNECTION_PARTS.BindingConnectorAsUsage).toEqual(['sourceChain', 'targetChain'])
+    expect(SYSML_CONNECTION_PARTS.FlowUsage).toEqual(['sourceChain', 'targetChain', 'type', 'item', 'inherited'])
+    expect(SYSML_CONNECTION_PARTS.BindingConnectorAsUsage).toEqual(['sourceChain', 'targetChain', 'inherited'])
     expect(SYSML_CONNECTION_PARTS.Specialization).toEqual([])
     expect(tidySysmlConnection({ metaclass: 'FlowUsage', sourceChain: ' tank.fuelOut ', targetChain: 'engine.fuelIn', item: 'Fuel', type: '' })).toEqual({
       metaclass: 'FlowUsage',
@@ -70,12 +70,12 @@ describe('the interconnection view on the typed layer', () => {
   it('has the junction of an n-ary connection as a usage drawn as a small diamond, and a line to each end that keeps its chain', () => {
     for (const metaclass of ['ConnectionUsage', 'InterfaceUsage'] as const) {
       expect(isSysmlUsage(metaclass)).toBe(true)
-      expect(SYSML_ELEMENT_PARTS[metaclass]).toEqual(['type', 'multiplicity', 'flows', 'origin', 'unmapped'])
+      expect(SYSML_ELEMENT_PARTS[metaclass]).toEqual(['type', 'multiplicity', 'flows', 'origin', 'unmapped', 'inherited'])
       expect(sysmlSign(metaclass)).toBe('DecisionNode')
     }
     expect(sysmlSign('PartUsage')).toBeUndefined()
     expect(sysmlSign('ForkNode')).toBe('ForkNode')
-    expect(SYSML_CONNECTION_PARTS.EndFeatureMembership).toEqual(['targetChain', 'multiplicity'])
+    expect(SYSML_CONNECTION_PARTS.EndFeatureMembership).toEqual(['targetChain', 'multiplicity', 'inherited'])
     expect(tidySysmlConnection({ metaclass: 'EndFeatureMembership', targetChain: ' a.x ', sourceChain: 'hub', type: 'T' })).toEqual({ metaclass: 'EndFeatureMembership', targetChain: 'a.x' })
     expect(sysmlConnectionProblem({ metaclass: 'EndFeatureMembership', sourceChain: 'hub' })).toContain('has a source chain')
     let ws = box(emptyWorkspace(), 'hub', { metaclass: 'ConnectionUsage', type: 'Hub' })
@@ -87,8 +87,8 @@ describe('the interconnection view on the typed layer', () => {
   })
 
   it('keeps on a connection or an interface the flows and messages it carries, each the way it runs along the line', () => {
-    expect(SYSML_CONNECTION_PARTS.ConnectionUsage).toEqual(['sourceChain', 'targetChain', 'type', 'flows'])
-    expect(SYSML_CONNECTION_PARTS.InterfaceUsage).toEqual(['sourceChain', 'targetChain', 'type', 'flows'])
+    expect(SYSML_CONNECTION_PARTS.ConnectionUsage).toEqual(['sourceChain', 'targetChain', 'type', 'flows', 'inherited'])
+    expect(SYSML_CONNECTION_PARTS.InterfaceUsage).toEqual(['sourceChain', 'targetChain', 'type', 'flows', 'inherited'])
     expect(tidySysmlConnection({ metaclass: 'ConnectionUsage', flows: [{ kind: 'flow', item: ' Fuel ', isReversed: false, text: 'flow of Fuel from a to b;' }, { kind: 'pipe' }, { kind: 'message', isReversed: true, name: '' }] })).toEqual({
       metaclass: 'ConnectionUsage',
       flows: [{ kind: 'flow', item: 'Fuel', text: 'flow of Fuel from a to b;' }, { kind: 'message', isReversed: true }],
@@ -230,9 +230,11 @@ describe('a text of the interconnection view in a workspace', () => {
     expect(ws.model.connections).toHaveLength(5)
     for (const name of ['VehicleModel', 'Vehicle', 'powertrain']) expect(effectiveNotation(ws, findViewInside(ws, idOf(ws, name))!.id)).toBe('sysmlInterconnection')
     expect(sysmlFormat.serialize(sysmlDiagramOfView(ws, L))).toBe(SYSML_INTERCONNECTION)
-    // On a view of no notation, the general view, as before; the inside of its boxes too.
+    // On a view of no notation, the general view, as before; the inside of its boxes too, but of
+    // one whose parts are connected (J152): that opens onto an interconnection view.
     const general = imported(SYSML_INTERCONNECTION)
-    expect(effectiveNotation(general, findViewInside(general, idOf(general, 'Vehicle'))!.id)).toBe('sysmlGeneral')
+    expect(effectiveNotation(general, findViewInside(general, idOf(general, 'VehicleModel'))!.id)).toBe('sysmlGeneral')
+    expect(effectiveNotation(general, findViewInside(general, idOf(general, 'Vehicle'))!.id)).toBe('sysmlInterconnection')
   })
 
   it('takes an n-ary connection in as its junction and its ends, and gives it back byte for byte', () => {

@@ -34,11 +34,13 @@ export function printSysmlFeature(feature: SysmlFeature, { quoted = true }: { qu
 }
 
 /**
- * What a usage's card says as its title: `engine : Engine[2]`, its name as the box has it; a
- * definition's and a package's, its name.
+ * What a usage's card says as its title: `engine : Engine[2]`, its name as the box has it, after
+ * a `^` where it is inherited; a definition's and a package's, its name.
  */
 export function sysmlTitle(name: string, sysml: SysmlElement | undefined): string {
   if (!sysml) return name
+  // What a usage has from its definition (J152) is marked as SysML's notation marks an inherited feature: `^controller : Controller`.
+  if (sysml.inherited !== undefined) return `^${sysmlTitle(name, { ...sysml, inherited: undefined })}`
   // A send or an accept named by its keyword alone says what it sends or accepts (SysML 6/10): `Stop() to driver`.
   if ((sysml.metaclass === 'SendActionUsage' || sysml.metaclass === 'AcceptActionUsage') && name === SYSML_KEYWORD[sysml.metaclass] && sysml.payload !== undefined) {
     return [sysml.payload, sysml.via === undefined ? undefined : `via ${sysml.via}`, sysml.receiver === undefined ? undefined : `to ${sysml.receiver}`].filter(Boolean).join(' ')

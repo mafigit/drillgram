@@ -7,6 +7,7 @@ import { NOTATION_LABEL } from '../uml/model'
 import type { UmlConnection, UmlElement, ViewNotation } from '../uml/model'
 import { addPort, keptPorts } from '../uml/ports'
 import { keptNestedParts } from '../sysml/nesting'
+import { keptInheritedFeatures } from '../sysml/inherited'
 import type { SysmlConnection } from '../sysml/model'
 import {
   addContextView,
@@ -28,6 +29,7 @@ import {
   detachNote,
   isStickyNote,
   keptLeftOff,
+  withSysmlLayoutsCaptured,
   leaveOff,
   moveFlowStep,
   moveInto,
@@ -373,18 +375,21 @@ export function applyEvent(ws: Workspace, event: WorkspaceEvent): Workspace {
   // Every other change keeps the settings of hints, the key's meanings, the groups of tags and the
   // decisions (J101), which the model's functions do not know; a decision lets go of what is
   // deleted, and a view forgets leaving off a card that is on it after all (J94).
-  // The interactions too, and each view of one keeps to its lifelines (J107, J112); then, last,
+  // A SysML part usage has what its definition says (J152). The interactions too, and each view of
+  // one keeps to its lifelines (J107, J112); then, last,
   // ports stay on their boxes' borders (J109), wherever the change before put their cards. One
   // chain, in this order: what moves a card comes before what sticks a port back on its box. A
   // frame of an opened box that grew over a card outside it has it moved out first, but where
   // the change brings views as they were saved.
   if (after === ws) return ws
-  const kept = keptInteractionsAfter(ws, keptLeftOff(keptSysmlSources(ws, keptTags(ws, keptDecisions(ws, keptKey(ws, keptHintSettings(ws, after)))))))
+  const kept = keptInteractionsAfter(ws, keptLeftOff(keptInheritedFeatures(ws, keptSysmlSources(ws, keptTags(ws, keptDecisions(ws, keptKey(ws, keptHintSettings(ws, after))))))))
   const ported = keptPorts(LOADS.has(event.type) ? kept : keptClearOfFrames(ws, kept))
   // An interconnection view's parts go into their owners' cards (SysML 4/10), their ports with them;
   // then the ports of a container that grew follow its border.
   const nested = keptNestedParts(ws, ported)
-  return nested === ported ? ported : keptPorts(nested)
+  const done = nested === ported ? ported : keptPorts(nested)
+  // An imported text keeps what its export writes now, so it comes back as it was read.
+  return event.type === 'diagramImported' ? withSysmlLayoutsCaptured(ws, done) : done
 }
 
 /** The changes that bring views as they were saved, or as another workspace or a file has them: their cards are where those put them. */

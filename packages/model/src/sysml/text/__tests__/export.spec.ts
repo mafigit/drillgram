@@ -76,7 +76,7 @@ ${LAYOUT_HEAD}
 }
 `
 
-/** A file of somebody's own: notes, a comment, an action the general view does not draw, a dependency. */
+/** A file of somebody's own: notes, a comment, a calculation the general view does not draw, a dependency. */
 const SOURCE = `// Vehicles of our own.
 package Vehicles {
     doc /* Cars and what drives them. */
@@ -88,7 +88,7 @@ package Vehicles {
 
     part def Engine;
     part def SportsCar :> Vehicle {
-        action drive;
+        calc drive;
     }
     dependency from SportsCar to Engine;
 }
@@ -304,11 +304,11 @@ describe('an imported text written back', () => {
     expect(changed(SOURCE, sysmlFormat.serialize(fewer))).toEqual([
       '-    part def Engine;',
       '-    part def SportsCar :> Vehicle {',
-      '-        action drive;',
+      '-        calc drive;',
       '-    }',
       '-    dependency from SportsCar to Engine;',
       '+    part def SportsCar :> Vehicle {',
-      '+        action drive;',
+      '+        calc drive;',
       '+    }',
     ])
   })
@@ -318,7 +318,7 @@ describe('an imported text written back', () => {
     named(diagram, 'engine').inside = named(diagram, 'SportsCar').id
     const text = sysmlFormat.serialize(diagram)
     expect(text).toContain('        attribute speed : Real;\n    }')
-    expect(text).toContain('    part def SportsCar :> Vehicle {\n        action drive;\n        part engine : Engine[1];\n    }')
+    expect(text).toContain('    part def SportsCar :> Vehicle {\n        calc drive;\n        part engine : Engine[1];\n    }')
   })
 
   it('adds and takes out the lines of a header and dependencies', () => {
@@ -330,12 +330,12 @@ describe('an imported text written back', () => {
     ]
     expect(changed(SOURCE, sysmlFormat.serialize(diagram))).toEqual([
       '-    part def SportsCar :> Vehicle {',
-      '-        action drive;',
+      '-        calc drive;',
       '-    }',
       '-    dependency from SportsCar to Engine;',
       '-}',
       '+    part def SportsCar :> Engine {',
-      '+        action drive;',
+      '+        calc drive;',
       '+    }',
       '+}',
       '+',
@@ -383,6 +383,6 @@ describe('an imported text written back', () => {
     const read = readSysmlDiagram(sysmlFormat.serialize(diagram)).diagram
     expect(() => validateDiagram(read)).not.toThrow()
     expect(read.elements.map((element) => element.name)).toEqual(diagram.elements.map((element) => element.name))
-    expect(named(read, 'SportsCar').sysml?.unmapped).toEqual(['action drive;'])
+    expect(named(read, 'SportsCar').sysml?.unmapped).toEqual(['calc drive;'])
   })
 })

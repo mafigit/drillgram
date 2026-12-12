@@ -44,7 +44,10 @@ const text = fc.tuple(fc.array(member, { minLength: 1, maxLength: 5 }), fc.const
 /** Names unique in the whole model: nothing found by its name is hidden by another of that name. */
 const BOX_NAMES = ['Vehicle', 'Engine', 'Front Wheel', 'wheel', 'Battery', 'fuel', 'Power', 'part', 'Größe', "it's", 'Car', 'axle']
 const ROW_NAMES = ['mass', 'speed', 'range']
-const METACLASS = fc.constantFrom<SysmlMetaclass>(...SYSML_METACLASSES)
+// A start and a done, a send and an accept stand in a flow and say what it does: written with it,
+// they are drawn models of their own (behaviourDiagram.spec.ts, SysML 6/10).
+const IN_A_FLOW: readonly SysmlMetaclass[] = ['StartNode', 'DoneNode', 'SendActionUsage', 'AcceptActionUsage']
+const METACLASS = fc.constantFrom<SysmlMetaclass>(...SYSML_METACLASSES.filter((metaclass) => !IN_A_FLOW.includes(metaclass)))
 const sysmlOf = (metaclass: SysmlMetaclass) =>
   fc
     .record(
@@ -83,7 +86,9 @@ const drawn: fc.Arbitrary<Diagram> = tree
         if (flat.length >= BOX_NAMES.length) return
         // An attribute usage in an owner that lists attributes is a row of it: drawn as a box only outside one.
         const owner = inside === undefined ? undefined : flat[inside]!.metaclass
-        const metaclass = node.metaclass === 'AttributeUsage' && owner !== undefined && owner !== 'Package' ? 'PartUsage' : node.metaclass
+        // So is a directed item of an action or a state: one of its parameters (SysML 6/10).
+        const isParameter = node.metaclass === 'ItemUsage' && owner !== undefined && /^(Action|State|PerformAction)/.test(owner)
+        const metaclass = (node.metaclass === 'AttributeUsage' && owner !== undefined && owner !== 'Package') || isParameter ? 'PartUsage' : node.metaclass
         flat.push({ metaclass, ...(inside !== undefined && { inside }) })
         walk(node.children, flat.length - 1)
       }

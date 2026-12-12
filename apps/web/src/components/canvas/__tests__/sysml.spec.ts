@@ -48,6 +48,15 @@ describe('the SysML rows of a box\'s form (J139)', () => {
       doc: 'A vehicle.',
       attributes: ['mass : Real'],
       ports: ['in fuel : ~FuelPort'],
+      // Behaviour's parts (SysML 6/10), none here.
+      parameters: [],
+      isParallel: false,
+      entry: '',
+      do: '',
+      exit: '',
+      payload: '',
+      via: '',
+      receiver: '',
     })
     expect(sysmlOfForm(form, VEHICLE)).toEqual(VEHICLE)
   })

@@ -1,0 +1,104 @@
+import { readFile } from 'node:fs/promises'
+import type { Download } from '@playwright/test'
+import { test, expect } from './fixtures.ts'
+
+const text = async (download: Download) => readFile(await download.path(), 'utf8')
+
+/** The lines of a text that differ from another's, as `-old` and `+new`. */
+function changed(before: string, after: string): string[] {
+  const [a, b] = [before.split('\n'), after.split('\n')]
+  return [...a.filter((line) => !b.includes(line)).map((line) => `-${line}`), ...b.filter((line) => !a.includes(line)).map((line) => `+${line}`)]
+}
+
+/** A file of our own: an action that provides power, forked into two actions that join again, and a vehicle's states. */
+const VEHICLE = `package Vehicle {
+    item def Fuel;
+    item def Torque;
+    item def StartSignal;
+    item def OffSignal;
+    action def ProvidePower {
+        in item fuel : Fuel;
+        out item torque : Torque;
+        first start;
+        then fork splitPower;
+            then generateTorque;
+            then cool;
+        action generateTorque;
+        action cool;
+        first generateTorque then joinPower;
+        first cool then joinPower;
+        join joinPower;
+        then done;
+    }
+    state def VehicleStates {
+        entry; then Off;
+        state Off;
+        state Starting {
+            entry action ignite;
+        }
+        state On;
+        transition first Off accept StartSignal then Starting;
+        transition first Starting if fuelOk then On;
+        transition first On accept OffSignal then Off;
+    }
+}
+`
+
+// J144 SysML behaviour: docs/journeys.md#j144-sysml-behaviour
+test('J144 An imported action flow and state machine show in their views; a transition drawn is in the exported text', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.importSysml(VEHICLE, 'vehicle.sysml')
+  await editor.drillDown('Vehicle')
+
+  // The definitions of behaviour are boxes of the package, each with its keyword; an action's parameters are pins on its border.
+  await expect(editor.element('ProvidePower').getByTestId('sysml-keyword')).toHaveText('«action def»')
+  await expect(editor.element('VehicleStates').getByTestId('sysml-keyword')).toHaveText('«state def»')
+  const pins = editor.element('ProvidePower').getByRole('list', { name: 'parameters' }).getByRole('listitem')
+  await expect(pins).toHaveText(['in fuel : Fuel', 'out torque : Torque'])
+  await expect(pins.first()).toHaveAttribute('data-pin', 'in')
+  await expect(pins.last()).toHaveAttribute('data-pin', 'out')
+
+  // The action flow view: the start, a fork into two actions, their join, the done; successions between them.
+  await editor.drillDown('ProvidePower')
+  await expect(editor.notation).toHaveAccessibleName('Notation: SysML action flow view')
+  for (const name of ['generateTorque', 'cool']) await expect(editor.element(name).getByTestId('sysml-keyword')).toHaveText('«action»')
+  for (const [name, node] of [['start', 'StartNode'], ['splitPower', 'ForkNode'], ['joinPower', 'JoinNode'], ['done', 'DoneNode']]) {
+    await expect(editor.element(name).getByTestId('sysml-node')).toHaveAttribute('data-node', node)
+  }
+  const split = (await editor.element('splitPower').boundingBox())!
+  expect(split.width).toBeGreaterThan(3 * split.height)
+  const successions = editor.sysmlRelationship('Succession')
+  await expect(successions).toHaveCount(6)
+  await expect(successions.getByTestId('sysml-end-target').first()).toHaveAttribute('data-mark', 'arrow')
+  await editor.backTo('Vehicle')
+
+  // The state transition view: the states, the initial one marked by a start, transitions with their triggers and guard.
+  await editor.drillDown('VehicleStates')
+  await expect(editor.notation).toHaveAccessibleName('Notation: SysML state transition view')
+  for (const name of ['Off', 'Starting', 'On']) await expect(editor.element(name).getByTestId('sysml-keyword')).toHaveText('«state»')
+  await expect(editor.element('Starting').getByRole('list', { name: 'actions' }).getByRole('listitem')).toHaveText(['entry action ignite'])
+  await expect(editor.element('start').getByTestId('sysml-node')).toHaveAttribute('data-node', 'StartNode')
+  await expect(editor.sysmlRelationship('Succession')).toHaveCount(1)
+  const transitions = editor.sysmlRelationship('Transition')
+  await expect(transitions).toHaveCount(3)
+  const labels = () => transitions.evaluateAll((all) => all.map((line) => line.getAttribute('aria-label') ?? '').sort())
+  await expect.poll(labels).toEqual(['Off to Starting: StartSignal', 'On to Off: OffSignal', 'Starting to On: [fuelOk]'])
+
+  // Exported from the view it was imported onto, unedited: the file as it came in, byte for byte.
+  await editor.backTo('Overview')
+  const first = await text(await editor.exportAs('SysML v2'))
+  expect(first).toBe(VEHICLE)
+
+  // One more transition drawn: it is in the text, and nothing else changed.
+  await editor.drillDown('Vehicle')
+  await editor.drillDown('VehicleStates')
+  await editor.connectSysmlTransition('Starting', 'Off', { trigger: 'Abort' })
+  await expect(transitions).toHaveCount(4)
+  await expect.poll(labels).toContain('Starting to Off: Abort')
+  await editor.backTo('Overview')
+  const second = await text(await editor.exportAs('SysML v2'))
+  expect(changed(first, second)).toEqual(['+        transition first Starting accept Abort then Off;'])
+  expect(second).toContain('        transition first On accept OffSignal then Off;\n        transition first Starting accept Abort then Off;\n    }')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  expect(consoleErrors).toEqual([])
+})

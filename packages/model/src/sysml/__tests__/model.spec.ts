@@ -18,9 +18,11 @@ import {
 
 describe('the SysML data of a box', () => {
   it('has one list of metaclasses: definitions and usages, told apart by their metaclass, and a package', () => {
-    expect(SYSML_METACLASSES).toEqual(['PartDefinition', 'PortDefinition', 'AttributeDefinition', 'ItemDefinition', 'PartUsage', 'PortUsage', 'AttributeUsage', 'ItemUsage', 'Package'])
-    expect(SYSML_METACLASSES.filter(isSysmlDefinition)).toEqual(['PartDefinition', 'PortDefinition', 'AttributeDefinition', 'ItemDefinition'])
-    expect(SYSML_METACLASSES.filter(isSysmlUsage)).toEqual(['PartUsage', 'PortUsage', 'AttributeUsage', 'ItemUsage'])
+    // The general view's, then each later slice's from a file of its own (behaviour, SysML 6/10: behaviour.spec.ts).
+    expect(SYSML_METACLASSES.slice(0, 4)).toEqual(['PartDefinition', 'PortDefinition', 'AttributeDefinition', 'ItemDefinition'])
+    expect(SYSML_METACLASSES.filter(isSysmlDefinition).slice(0, 4)).toEqual(['PartDefinition', 'PortDefinition', 'AttributeDefinition', 'ItemDefinition'])
+    expect(SYSML_METACLASSES.filter(isSysmlUsage).slice(0, 4)).toEqual(['PartUsage', 'PortUsage', 'AttributeUsage', 'ItemUsage'])
+    expect(SYSML_METACLASSES).toContain('Package')
     expect(SYSML_KEYWORD.PartDefinition).toBe('part def')
     expect(SYSML_KEYWORD.PortUsage).toBe('port')
     // Every metaclass has its row of parts, and a package is a folder.
@@ -130,7 +132,7 @@ describe('the SysML data of a box', () => {
 
 describe('the SysML data of a connection', () => {
   it('has one list of metaclasses and one table of their parts', () => {
-    expect(SYSML_CONNECTION_METACLASSES).toEqual(['Specialization', 'FeatureTyping', 'Subsetting', 'Redefinition', 'Dependency', 'FeatureMembership'])
+    expect(SYSML_CONNECTION_METACLASSES.slice(0, 6)).toEqual(['Specialization', 'FeatureTyping', 'Subsetting', 'Redefinition', 'Dependency', 'FeatureMembership'])
     expect(Object.keys(SYSML_CONNECTION_PARTS).sort()).toEqual([...SYSML_CONNECTION_METACLASSES].sort())
   })
 

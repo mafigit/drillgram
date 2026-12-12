@@ -2813,8 +2813,8 @@ leaves out a row that has no connection going out and a column with none coming 
 can be changed. On the Overview, "Customer" has 1 connection to "Online Shop".
 
 Deleting a box that is used elsewhere (on another view, or in a flow) asks first and says what
-goes with it, from the same lookup as the delete: "Deletes 2 connections and 1 flow step, and
-takes it off 2 views." "Cancel" leaves everything as it was; "Delete" deletes it, also from
+goes with it, from the same lookup as the delete: "Deletes API, its 1 component, 1 diagram, 2
+connections and 1 flow step, and takes them off 2 views." "Cancel" leaves everything as it was; "Delete" deletes it, also from
 "Runtime"; one undo brings it back. A box used nowhere else, as "Cache", goes at once.
 
 ## J89 A UML class diagram

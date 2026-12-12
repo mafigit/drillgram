@@ -111,7 +111,8 @@ test('J88 Deleting a box that is used elsewhere says first what goes with it', a
 
   await editor.delete('API')
   const asking = page.getByRole('dialog', { name: 'Delete "API"?' })
-  await expect(asking).toContainText('Deletes 2 connections and 1 flow step, and takes it off 2 views.')
+  // Its component and the diagram inside it go too, and are said (#90).
+  await expect(asking).toContainText('Deletes API, its 1 component, 1 diagram, 2 connections and 1 flow step, and takes them off 2 views.')
   await asking.getByRole('button', { name: 'Cancel' }).click()
   await expect(asking).toHaveCount(0)
   await expect(editor.element('API')).toBeVisible()

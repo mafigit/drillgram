@@ -4870,3 +4870,25 @@ line stays, and the history says "Changed "Vehicle" from a SysML part definition
 definition". Once the workspace uses SysML, its choice in the notation picker is unfolded. On a
 plain C4 view neither "UML" nor "SysML" is a tab of "Add shape", and a box's form says nothing of
 SysML.
+
+## J147 SysML hints
+
+Test: `apps/web/e2e/j147-sysml-hints.spec.ts`
+
+1. Open the app and connect an agent. The agent sets the view to the SysML general view and adds
+   the part defs "Vehicle", "Engine" and "Car", the part "engine" typed by "Engine" and owned by
+   "Vehicle", and the part "motor" typed by "Moter" and owned by "Car" (each owner by a line of
+   feature membership), and a redefinition from "motor" to "engine". It checks the diagram.
+   (SysML text import, SysML 2/10, is not in yet; once it is, this step imports a file with the same
+   model.)
+2. Open the hints. Press the pencil of the hint about "motor", type "Engine" as its type and save.
+3. Connect "Car" to "Vehicle" and pick "Specialization" under "SysML relationship". Reload.
+
+Expected: nothing is refused: every box and line the agent asks for is there, "motor" titled
+`motor : Moter`. Two hints show, on "motor" and on the redefinition, and `check_diagram` has the
+same two under the rule set "SysML": "Part 'motor' is typed by 'Moter', which is not found: nothing
+in the workspace has that name" and "Part 'motor' of Part def 'Car' redefines Part 'engine' of Part
+def 'Vehicle', which Part def 'Car' does not inherit: SysML redefines a feature of what the owner
+specializes". The switch "SysML rules" is on. With the type fixed in the form, the card says
+`motor : Engine` and only the redefinition's hint is left; once "Car" specializes "Vehicle", none,
+and none comes back after the reload. Each of SysML's hints is in docs/agents/sysml.md.

@@ -99,7 +99,7 @@ describe('the engine of hints', () => {
     expect(checkWorkspace(ws, [loud]).map((hint) => hint.message)).toEqual(['Ann', 'Bob', 'c1'])
   })
 
-  it('takes the rule sets of later notations beside C4 and UML, one per id', () => {
+  it('takes the rule sets of later notations beside C4, UML, OCL and SysML, one per id', () => {
     const later: RuleSet = { id: 'later', name: 'Later', owns: () => false, rules: [] }
     registerRuleSet(later)
     registerRuleSet({ ...later, name: 'Later, again' })
@@ -107,6 +107,7 @@ describe('the engine of hints', () => {
       ['c4', 'C4'],
       ['uml', 'UML'],
       ['ocl', 'OCL'],
+      ['sysml', 'SysML'],
       ['later', 'Later, again'],
     ])
     expect(ruleSets()[0]).toBe(C4_RULES)

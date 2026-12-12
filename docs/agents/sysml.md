@@ -869,9 +869,11 @@ shared lists, import and export only register them.
   cannot show). So is a view inside a view: a view of its own, of the box the outer one is of,
   noting the view it stands in (`within`; in the diagram's list its index). The boxes it exposes
   are the cards on it: `expose a;` a, `expose a::*;` what a owns, `expose a::**;` a and all in it,
-  as its filters keep them (below). Its type, its rendering (`render asTreeDiagram;`), its filters
-  and the viewpoints it satisfies (`satisfy …;`, a `viewpoint`) are kept as written, the rest of its
-  body as text (`unmapped`). Its places are the layout annotation's view named by its qualified name
+  as its filters keep them (below). Its type (a view's `: T`, a view def's `:> T`), its rendering
+  (`render asTreeDiagram;`), its filters, the viewpoints it satisfies (`satisfy …;`, a `viewpoint`),
+  its first doc (`doc /* … */`, `SysmlView.doc`) and its aliases (`alias Eng for Car::engine;`, each
+  as written after `alias`, `aliases`) are kept as written, the rest of its body as text
+  (`unmapped`: a second doc, a comment, an alias with a body). Its places are the layout annotation's view named by its qualified name
   (`Vehicle::allocationView`, `Car::tables::engines`).
 - **Filters are applied** (`text/filters.ts`, `shownBy`): a filter in brackets after an `expose`
   (`expose Vehicle::**[@Safety];`) decides which of its names it brings; the view's own `filter`s,
@@ -911,8 +913,15 @@ shared lists, import and export only register them.
   a new one inside a view of the text in that view. A view inside one that goes, or in a box that
   goes, is written anew where it stands now.
 - **Edited after it is made**: a SysML view's filters and viewpoints in its form ("SysML view" under
-  "Notation", `SysmlViewForm.vue`: one a line; "A view of" moves it), or by `create_view` with
-  `view_id` (and `sysml`, `inside_box_id`). The event `viewSysmlSet` sets them; changed filters are
+  "Notation", `SysmlViewForm.vue`: one a line; "A view of" moves it), its doc, its aliases (one a
+  line) and whether it "Is a" view or a view def (#103), or by `create_view` with `view_id` (and
+  `sysml`, `inside_box_id`). Into an imported text, a doc changed is written in its place, a new one
+  as the first member, one taken off goes; an alias added comes after the doc and the aliases there,
+  one taken off goes; a view made a view def gets `def` after its keyword and its type written as
+  what it specializes (`view summary : PartsView` becomes `view def summary :> PartsView`), and back.
+  An alias that does not read is said at its field. Only a view that exposes nothing becomes a view
+  def (`sysmlViewMetaclassProblem`; the form's choice waits, disabled, saying why; the tool says it):
+  SysML 2.0's grammar has no `expose` in a view def's body, and the pilot refused one (2026-12-12). The event `viewSysmlSet` sets them; changed filters are
   worked out where the parser is (`sysmlViewFiltered`: in the SysML worker, `editSysmlViewInBackground`;
   the page opens without the parser, J72) and travel in the event (`filtered`: the cards after, the
   undecided), so applying it needs no parser and every peer applies the same. Judged: the cards on
@@ -945,11 +954,12 @@ shared lists, import and export only register them.
   view, past its filters (also when they are edited, `sysmlViewFiltered`), and it is no view of its
   own. A box taken off takes its expose out, and the unnamed view with its last one; a second box
   goes into the same one. Measured: the pilot reads both (`round-trip-filtered-views-subviews`).
-- **Not yet:** the rest of a view's body (a doc, an alias, `unmapped`) changes only in the text; a
+- **Not yet:** the rest of a view's body (`unmapped`) changes only in the text, and so does a view's
+  short name; a view def that specializes several view defs keeps only the first as its type when
+  it is made a view; a
   filter's names resolve in the file of the boxes, not through imports of other files (a
   library's metadata by its last name); a filter edited does not bring back a box an `expose` of
-  another file brings; a view's metaclass (`view` or `view def`) is not changed after it is made;
-  a view written fresh (a drawn model) keeps its filters in its body.
+  another file brings; a view written fresh (a drawn model) keeps its filters in its body.
 
 ## Hints (SysML 9/10, J148)
 

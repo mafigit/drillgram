@@ -14,7 +14,10 @@ export type SysmlViewMetaclass = (typeof SYSML_VIEW_METACLASSES)[number]
 /** What a drillgram view is in SysML v2 (`View.sysml`): what the text says of it beyond the boxes it exposes. */
 export interface SysmlView {
   metaclass: SysmlViewMetaclass
-  /** The view definition it is typed by, as written: `PartsView`, `StandardViewDefinitions::GeneralView`. */
+  /**
+   * The view definition it is typed by, as written: `PartsView`, `StandardViewDefinitions::GeneralView`;
+   * of a view def, the one it specializes (`view def V :> PartsView`).
+   */
   type?: string
   /** What follows `render`, as written: `asTreeDiagram`, `Views::asInterconnectionDiagram`. */
   render?: string
@@ -22,9 +25,13 @@ export interface SysmlView {
   filters?: string[]
   /** The viewpoints it satisfies, each statement as written: `satisfy requirement s : Structure;`. */
   viewpoints?: string[]
+  /** Its first `doc` comment, as a box's (#103). */
+  doc?: string
+  /** The aliases in its body, each as written after `alias`: `Eng for Car::engine` (#103). */
+  aliases?: string[]
   /** Where it was read from (SysML 2/10's origin of a box). */
   origin?: SysmlOrigin
-  /** The rest of its body (a doc, an alias), each member as written; a view inside it is a view of its own. */
+  /** The rest of its body (a second doc, a comment, …), each member as written; a view inside it is a view of its own. */
   unmapped?: string[]
   /** Of a view inside another view in the text: the id of that view in the workspace. */
   within?: string
@@ -130,7 +137,7 @@ export function sysmlViewWritten(sysml: SysmlView, notation: ViewNotation | unde
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const said = (value: unknown) => typeof value === 'string' && value.trim() !== '' && !/[\r\n]/.test(value)
 const texts = (value: unknown) => Array.isArray(value) && value.every((text) => typeof text === 'string' && text.trim() !== '')
-const LISTS = ['filters', 'viewpoints', 'unmapped'] as const
+const LISTS = ['filters', 'viewpoints', 'aliases', 'unmapped'] as const
 
 /** What is wrong with a view's SysML data, in words; nothing when it is well formed. */
 export function sysmlViewProblem(sysml: unknown): string | undefined {
@@ -138,6 +145,7 @@ export function sysmlViewProblem(sysml: unknown): string | undefined {
   if (!(SYSML_VIEW_METACLASSES as readonly unknown[]).includes(sysml.metaclass)) return `its SysML view has an unknown metaclass: ${String(sysml.metaclass)}`
   for (const part of ['type', 'render', 'within'] as const) if (sysml[part] !== undefined && !said(sysml[part])) return `its SysML view has an empty ${part}`
   if (sysml.moved !== undefined && sysml.moved !== true) return 'its SysML view’s moved is not true'
+  if (sysml.doc !== undefined && (typeof sysml.doc !== 'string' || sysml.doc.trim() === '')) return 'its SysML view has an empty doc'
   for (const part of LISTS) if (sysml[part] !== undefined && !texts(sysml[part])) return `its SysML view’s ${part} are no list of texts`
   if (sysml.undecided !== undefined && (!Array.isArray(sysml.undecided) || !sysml.undecided.every((one) => isObject(one) && said(one.box) && said(one.filter) && said(one.why)))) {
     return 'its SysML view’s undecided boxes are no list of boxes, filters and reasons'
@@ -157,7 +165,8 @@ export function tidySysmlView(value: unknown): SysmlView | undefined {
   if (!isObject(value) || !(SYSML_VIEW_METACLASSES as readonly unknown[]).includes(value.metaclass)) return undefined
   const one = (text: unknown) => (typeof text === 'string' && text.replace(/\s*[\r\n]+\s*/g, ' ').trim() !== '' ? text.replace(/\s*[\r\n]+\s*/g, ' ').trim() : undefined)
   const list = (items: unknown, trim: boolean) => (Array.isArray(items) ? items.flatMap((text) => (typeof text === 'string' && text.trim() !== '' ? [trim ? text.trim() : text] : [])) : [])
-  const [filters, viewpoints, unmapped] = [list(value.filters, true), list(value.viewpoints, true), list(value.unmapped, false)]
+  const [filters, viewpoints, aliases, unmapped] = [list(value.filters, true), list(value.viewpoints, true), list(value.aliases, true), list(value.unmapped, false)]
+  const doc = typeof value.doc === 'string' && value.doc.trim() !== '' ? value.doc.trim() : undefined
   const undecided = Array.isArray(value.undecided)
     ? value.undecided.flatMap((one): SysmlUndecided[] => (isObject(one) && said(one.box) && said(one.filter) && said(one.why) ? [{ box: one.box as string, filter: one.filter as string, why: one.why as string }] : []))
     : []
@@ -170,6 +179,8 @@ export function tidySysmlView(value: unknown): SysmlView | undefined {
     ...(value.moved === true && { moved: true as const }),
     ...(filters.length > 0 && { filters }),
     ...(viewpoints.length > 0 && { viewpoints }),
+    ...(doc !== undefined && { doc }),
+    ...(aliases.length > 0 && { aliases }),
     ...(origin !== undefined && { origin }),
     ...(unmapped.length > 0 && { unmapped }),
     ...(undecided.length > 0 && { undecided }),

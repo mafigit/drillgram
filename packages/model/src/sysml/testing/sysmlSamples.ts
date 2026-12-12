@@ -1222,6 +1222,7 @@ export function exportedSysmlSamples(): SysmlSample[] {
     { name: 'round-trip-interconnection-gaps-edited', text: editedInterconnectionGaps(SYSML_INTERCONNECTION_GAPS) },
     { name: 'round-trip-filtered-views-by-hand', text: filteredViewByHand(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-filtered-views')!.text) },
     { name: 'round-trip-filtered-views-subviews', text: filteredViewsPastInherited(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-filtered-views')!.text) },
+    { name: 'round-trip-view-body-edited', text: editedViewBody() },
     { name: 'round-trip-filtered-views-edited', text: editedFilteredViews(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-filtered-views')!.text) },
     ...SYSML_ROUND_TRIPS.map((one) => ({ name: `${one.name}-exported`, text: exportedSysml(one.text) })),
     { name: 'round-trip-export-gaps-edited', text: editedExportGaps() },
@@ -1336,6 +1337,45 @@ export function filteredViewsPastInherited(text: string): string {
   const filtered = sysmlViewFiltered(ws, view('critical'), change)
   ws = applyEvent(ws, { type: 'viewSysmlSet', view: view('critical'), sysml: change, ...(filtered !== undefined && { filtered }) })
   ws = placeObject(ws, view('critical'), box('horn'))
+  return sysmlFormat.serialize(sysmlDiagramOfView(ws, ROOT_VIEW_ID))
+}
+
+/**
+ * A view's doc, aliases and metaclass edited (#103), as the app edits them, and written by the
+ * export: a doc changed and one given, an alias added, a view that exposes nothing made a view def
+ * (its type written as what it specializes) and a view def made a view.
+ */
+export function editedViewBody(): string {
+  const text = `// Our own example of views with a doc and aliases.
+package Car {
+    part engine;
+    part wheel;
+    view def PartsView;
+    view parts : PartsView {
+        doc /* The parts of the car. */
+        alias Eng for Car::engine;
+        expose Car::*;
+    }
+    view def WheelsView :> PartsView {
+        filter @SysML::PartUsage;
+    }
+    view summary : PartsView {
+        render Views::asTreeDiagram;
+    }
+    view plain {
+        expose Car::engine;
+    }
+}
+`
+  const read = readSysmlDiagram(text)
+  const top = new Set(read.diagram.elements.filter((element) => element.inside === undefined).map((element) => element.id))
+  const pick = (onTop: boolean) => Object.fromEntries(Object.entries(read.places).filter(([id]) => top.has(id) === onTop))
+  let ws = importDiagram(emptyWorkspace(), ROOT_VIEW_ID, read.diagram, pick(true), pick(false))
+  const view = (name: string) => ws.views.find((one) => one.name === name)!.id
+  ws = applyEvent(ws, { type: 'viewSysmlSet', view: view('parts'), sysml: { doc: 'Every part.', aliases: ['Eng for Car::engine', 'Whl for Car::wheel'] } })
+  ws = applyEvent(ws, { type: 'viewSysmlSet', view: view('WheelsView'), sysml: { metaclass: 'ViewUsage' } })
+  ws = applyEvent(ws, { type: 'viewSysmlSet', view: view('summary'), sysml: { metaclass: 'ViewDefinition' } })
+  ws = applyEvent(ws, { type: 'viewSysmlSet', view: view('plain'), sysml: { doc: 'The engine alone.', aliases: ['Eng for Car::engine'] } })
   return sysmlFormat.serialize(sysmlDiagramOfView(ws, ROOT_VIEW_ID))
 }
 

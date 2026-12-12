@@ -11,7 +11,7 @@ export { installSysmlText, sysmlFormat } from './format'
 export { sysmlDiagramOfView } from './view'
 export * from './behaviour'
 export { ALLOCATION_LINES, allocationLabel, isAllocationLine } from './allocation'
-export { SYSML_VIEW_METACLASSES, canMoveSysmlView, changedSysmlView, moveSysmlView, setSysmlView, sysmlViewNotation, sysmlViewProblem, sysmlViewWritten, tidySysmlView, withSysmlViewData } from './views'
+export { SYSML_VIEW_METACLASSES, canMoveSysmlView, changedSysmlView, moveSysmlView, setSysmlView, sysmlViewMetaclassProblem, sysmlViewNotation, sysmlViewProblem, sysmlViewWritten, tidySysmlView, withSysmlViewData } from './views'
 export type { SysmlDiagramView, SysmlUndecided, SysmlView, SysmlViewChange, SysmlViewFiltered, SysmlViewMetaclass } from './views'
 export type { AllocationLine, SysmlAllocationParts } from './allocation'
 export {

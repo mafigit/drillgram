@@ -15,7 +15,7 @@ import { sysmlViewNotation, tidySysmlView } from './viewData'
 import type { DrawnBox } from '../diagram/model'
 import type { ModelObject, View, Workspace } from '../diagram/workspace'
 import type { SysmlSource } from './model'
-import type { SysmlDiagramView, SysmlUndecided, SysmlView } from './viewData'
+import type { SysmlDiagramView, SysmlUndecided, SysmlView, SysmlViewMetaclass } from './viewData'
 
 export * from './viewData'
 
@@ -174,6 +174,12 @@ export interface SysmlViewChange {
   viewpoints?: string[]
   type?: string | null
   render?: string | null
+  /** Its first doc (#103); `null` takes it off. */
+  doc?: string | null
+  /** The aliases in its body, each as written after `alias` (#103). */
+  aliases?: string[]
+  /** A view or a view def (#103): its type stays, written as what the one is typed by or the other specializes. */
+  metaclass?: SysmlViewMetaclass
 }
 
 /**
@@ -188,16 +194,38 @@ export interface SysmlViewFiltered {
 
 const sameList = (a: readonly string[] | undefined, b: readonly string[] | undefined) => JSON.stringify(a ?? []) === JSON.stringify(b ?? [])
 
+/**
+ * Why a view cannot become a view def or a view (#103), in words; nothing where it can. SysML 2.0
+ * has no `expose` in a view def's body (the pilot refuses one), so a view that exposes boxes stays
+ * a view; a view def becomes a view whenever.
+ */
+export function sysmlViewMetaclassProblem(view: View, metaclass: SysmlViewMetaclass): string | undefined {
+  if (metaclass !== 'ViewDefinition' || view.sysml?.metaclass === 'ViewDefinition' || Object.keys(view.positions).length === 0) return undefined
+  return `A view def exposes nothing in SysML 2.0: take the boxes off the view "${view.name ?? view.id}" first, or keep it a view`
+}
+
 /** A view's SysML data after a change, tidied; undefined for a view that is no SysML view. */
 export function changedSysmlView(view: View | undefined, change: SysmlViewChange): SysmlView | undefined {
   const before = view?.sysml
   if (before === undefined) return undefined
-  const pick = (part: 'type' | 'render') => (change[part] === undefined ? before[part] : (change[part] ?? undefined))
-  return tidySysmlView({ ...before, filters: change.filters ?? before.filters, viewpoints: change.viewpoints ?? before.viewpoints, type: pick('type'), render: pick('render') })!
+  const pick = (part: 'type' | 'render' | 'doc') => (change[part] === undefined ? before[part] : (change[part] ?? undefined))
+  // A view that exposes boxes stays a view (`sysmlViewMetaclassProblem`).
+  const metaclass = change.metaclass === undefined || sysmlViewMetaclassProblem(view!, change.metaclass) !== undefined ? before.metaclass : change.metaclass
+  return tidySysmlView({
+    ...before,
+    metaclass,
+    filters: change.filters ?? before.filters,
+    viewpoints: change.viewpoints ?? before.viewpoints,
+    aliases: change.aliases ?? before.aliases,
+    type: pick('type'),
+    render: pick('render'),
+    doc: pick('doc'),
+  })!
 }
 
 /**
- * A view's SysML data edited (SysML 8/10): its filters, viewpoints, type and rendering, its notation
+ * A view's SysML data edited (SysML 8/10): its filters, viewpoints, type and rendering (and #103's doc,
+ * aliases and metaclass), its notation
  * as its rendering or type now says. With what its filters say (`filtered`), its cards become those
  * boxes: a card they leave out goes, a box they bring comes; the boxes they cannot be evaluated for
  * are noted (`undecided`). Unchanged for a view that is no SysML view, or when nothing changes.
@@ -207,7 +235,14 @@ export function setSysmlView(ws: Workspace, viewId: string, change: SysmlViewCha
   const before = view?.sysml
   const data = changedSysmlView(view, change)
   if (view === undefined || before === undefined || data === undefined) return ws
-  const same = sameList(data.filters, before.filters) && sameList(data.viewpoints, before.viewpoints) && data.type === before.type && data.render === before.render
+  const same =
+    sameList(data.filters, before.filters) &&
+    sameList(data.viewpoints, before.viewpoints) &&
+    sameList(data.aliases, before.aliases) &&
+    data.type === before.type &&
+    data.render === before.render &&
+    data.doc === before.doc &&
+    data.metaclass === before.metaclass
   if (same && filtered === undefined) return ws
   const notation = data.type !== before.type || data.render !== before.render ? sysmlViewNotation(data) : view.notation
   const { undecided: _old, ...kept } = data

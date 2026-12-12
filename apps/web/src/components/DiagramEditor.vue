@@ -187,6 +187,7 @@ import {
   ownSize,
   sysmlDiagramOfView,
   canMoveSysmlView,
+  sysmlViewMetaclassProblem,
 } from '@drillgram/model'
 import type { DriftEntry } from '@drillgram/model'
 import type { BorderSide, BoxShape, Connection as ModelConnection, Diagram, DiagramFile, DiagramLayout, DrawnBox, ElementKind, FrameLook, GroupStyle, Hint, ModelObject, ObjectDetails, Point, PseudostateKind, SequenceNotation, Size, SysmlConnection, SysmlConnectionMetaclass, SysmlMetaclass, SysmlViewChange, UmlConnection, UmlMetaclass, ViewGroup, WorkspaceEvent } from '@drillgram/model'
@@ -2188,7 +2189,7 @@ watch(notationOpen, (open) => {
 // A SysML view's filters and viewpoints (SysML 8/10, J147): read and worked out off the page's
 // thread, then one event; a line that does not read is said at its field.
 const sysmlViewBusy = ref(false)
-const sysmlViewProblem = ref<{ field: 'filters' | 'viewpoints'; problem: string }>()
+const sysmlViewProblem = ref<{ field: 'filters' | 'viewpoints' | 'aliases'; problem: string }>()
 watch(viewId, () => (sysmlViewProblem.value = undefined))
 /** The boxes a SysML view can be moved into: by name. */
 const sysmlViewHomes = computed(() =>
@@ -6096,7 +6097,8 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                   <span v-if="drawnIn" :class="{ 'text-foreground': notation }">{{ drawnIn === 'c4' ? 'C4' : isSysmlNotation(drawnIn) ? 'SysML' : 'UML' }}</span>
                 </Button>
               </PopoverTrigger>
-              <PopoverContent align="start" class="flex w-64 flex-col gap-2 p-2">
+              <!-- As tall as the room below its button, then it scrolls: a SysML view's form is long (#103). -->
+              <PopoverContent align="start" class="flex max-h-(--reka-popover-content-available-height) w-64 flex-col gap-2 overflow-y-auto p-2">
                 <!-- Any shapes or C4; UML's under "UML…", folded while the workspace uses none (J117). -->
                 <div role="radiogroup" aria-label="Notation" class="flex flex-col gap-px text-sm">
                   <button
@@ -6162,7 +6164,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                 </div>
                 <p class="text-muted-foreground text-xs">Picks the shapes offered first and how exports write the view.</p>
                 <!-- A SysML view's own filters and viewpoints (SysML 8/10, J147). -->
-                <SysmlViewForm v-if="view.sysml" :sysml="view.sysml" :busy="sysmlViewBusy" :problem="sysmlViewProblem" :locked="locked" :scope="view.scope" :boxes="sysmlViewHomes" @save="saveSysmlView" />
+                <SysmlViewForm v-if="view.sysml" :sysml="view.sysml" :busy="sysmlViewBusy" :problem="sysmlViewProblem" :locked="locked" :scope="view.scope" :boxes="sysmlViewHomes" :def-problem="sysmlViewMetaclassProblem(view, 'ViewDefinition')" @save="saveSysmlView" />
                 <!-- Inside a box that stands in another (J96): that box as a boundary around this one. -->
                 <label v-if="enclosingShown" class="flex items-center gap-2 border-t pt-2 text-xs">
                   <input

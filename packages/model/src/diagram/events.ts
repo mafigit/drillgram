@@ -683,7 +683,7 @@ function described(before: Workspace, event: WorkspaceEvent): string {
     case 'viewRenamed':
       return `Renamed the ${viewWord(event.view)} ${viewName(event.view)} to "${event.name.trim()}"`
     case 'viewSysmlSet':
-      return `Changed the SysML view ${viewName(event.view)}: its filters, viewpoints, type or rendering`
+      return `Changed the SysML view ${viewName(event.view)}: its filters, viewpoints, type, rendering, doc, aliases or metaclass`
     case 'viewMoved':
       return event.into === undefined ? `Moved the view ${viewName(event.view)} to the Overview` : `Moved the view ${viewName(event.view)} into ${name(event.into)}`
     case 'viewRemoved':

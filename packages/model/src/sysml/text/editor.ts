@@ -536,6 +536,27 @@ export class SysmlTextEditor {
 
   // --- behaviour (SysML 6/10)
 
+  /**
+   * Makes a usage a definition (`view v` becomes `view def v`) or the other way round: `def` written
+   * after its keyword or taken out. What it is typed by or specializes is the caller's (#103).
+   */
+  setDefinition(target: SysmlEditTarget, isDefinition: boolean): void {
+    const node = this.node(target)
+    const wanted = isDefinition ? node.kind.replace(/Usage$/, 'Definition') : node.kind.replace(/Definition$/, 'Usage')
+    if (wanted === node.kind) return
+    const at = node.children.findIndex((child) => isSysmlToken(child) && child.kind === 'keyword' && PREFIX_RANK[child.text] === undefined)
+    if (at < 0) throw new SysmlEditError(`No keyword to make ${isDefinition ? 'a definition' : 'a usage'} of: ${printSysml(node)}`)
+    this.guard(node, () => {
+      if (isDefinition) node.children.splice(at + 1, 0, ws(' '), keyword('def'))
+      else {
+        let def = at + 1
+        while (def < node.children.length && isSysmlToken(node.children[def]!) && isTrivia(node.children[def] as SysmlToken)) def++
+        if ((node.children[def] as SysmlToken | undefined)?.text === 'def') node.children.splice(at + 1, def - at)
+      }
+      node.kind = wanted
+    })
+  }
+
   /** Writes `then` before the element's keyword (`then fork f;`: it follows the member before it), or takes it out. */
   setThen(target: SysmlEditTarget, isThen: boolean): void {
     this.setPrefix(target, ['then'], isThen ? 'then' : undefined)

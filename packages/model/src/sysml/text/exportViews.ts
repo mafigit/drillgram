@@ -1,6 +1,6 @@
 import { nameIn } from './exportRequirements'
-import { exposingSubviews, filtered, filtersOfTexts, inheritedFilters, isSysmlViewElement, ownFilters, shownBy, viewFiltersOf } from './importViews'
-import { sysmlName } from './writer'
+import { aliasText, exposingSubviews, filtered, filtersOfTexts, inheritedFilters, isPlainAlias, isSysmlViewElement, ownFilters, shownBy, viewFiltersOf } from './importViews'
+import { sysmlComment, sysmlName } from './writer'
 import { sysmlViewWritten } from '../viewData'
 import type { SysmlEditTarget, SysmlPlace, SysmlTextEditor } from './editor'
 import type { SysmlTextDocument, SysmlTextElement } from './document'
@@ -40,6 +40,8 @@ export function rememberViews(tree: SysmlTree, diagram: Diagram): void {
 function viewText(tree: SysmlTree, owner: SysmlTreeNode | undefined, view: SysmlDiagramView, all: readonly SysmlDiagramView[] = []): string {
   const { render, type } = sysmlViewWritten(view.sysml, view.notation)
   const body = [
+    ...(view.sysml.doc !== undefined ? [`doc ${sysmlComment(view.sysml.doc)}`] : []),
+    ...(view.sysml.aliases ?? []).map((alias) => `alias ${alias};`),
     ...view.exposes.filter((id) => tree.nodes.has(id)).map((id) => `expose ${nameIn(tree, owner, id)};`),
     ...(view.sysml.filters ?? []).map((filter) => `filter ${filter};`),
     ...(view.sysml.viewpoints ?? []),
@@ -47,7 +49,9 @@ function viewText(tree: SysmlTree, owner: SysmlTreeNode | undefined, view: Sysml
     ...(view.sysml.unmapped ?? []),
     ...all.filter((one) => one.within !== undefined && all[one.within] === view).map((one) => viewText(tree, owner, one, all)),
   ]
-  const header = `${view.sysml.metaclass === 'ViewDefinition' ? 'view def' : 'view'} ${sysmlName(view.name)}${type !== undefined ? ` : ${type}` : ''}`
+  // A view is typed by its type (`:`), a view def specializes it (`:>`).
+  const definition = view.sysml.metaclass === 'ViewDefinition'
+  const header = `${definition ? 'view def' : 'view'} ${sysmlName(view.name)}${type !== undefined ? ` ${definition ? ':>' : ':'} ${type}` : ''}`
   if (body.length === 0) return `${header};`
   const indented = body.map((text) => text.split('\n').map((line) => (line === '' ? line : `    ${line}`)).join('\n'))
   return [`${header} {`, ...indented, '}'].join('\n')
@@ -126,12 +130,19 @@ export function editSysmlViews(edit: ViewEdit): void {
       edit.guarded(label, () => editor.moveMember(text, target, target === undefined ? edit.atTop() : {}))
     }
     if (view.name !== was.name) edit.guarded(label, () => editor.rename(text, view.name))
+    if (view.sysml.doc !== was.sysml.doc) edit.guarded(label, () => editor.setDoc(text, view.sysml.doc))
+    editStatements(edit, view, text, ALIASES, was.sysml.aliases, view.sysml.aliases)
     const subview = editExposes(edit, view, was, text, owner)
     editStatements(edit, view, text, FILTERS, was.sysml.filters, view.sysml.filters)
     editStatements(edit, view, text, VIEWPOINTS, was.sysml.viewpoints, view.sysml.viewpoints)
     writeSubview(edit, view, text, owner, subview)
     const [written, before] = [sysmlViewWritten(view.sysml, view.notation), sysmlViewWritten(was.sysml, was.notation)]
-    if (written.type !== before.type) edit.guarded(label, () => editor.setReferences(text, 'typing', written.type === undefined ? [] : [written.type]))
+    if (view.sysml.metaclass !== was.sysml.metaclass) {
+      // `view v : T` and `view def v :> T`: its type taken off as the one, and written as the other.
+      if (before.type !== undefined) edit.guarded(label, () => editor.setReferences(text, typeRole(was), []))
+      edit.guarded(label, () => editor.setDefinition(text, view.sysml.metaclass === 'ViewDefinition'))
+      if (written.type !== undefined) edit.guarded(label, () => editor.setReferences(text, typeRole(view), [written.type!]))
+    } else if (written.type !== before.type) edit.guarded(label, () => editor.setReferences(text, typeRole(view), written.type === undefined ? [] : [written.type]))
     if (written.render !== before.render) {
       const rendered = text.members.find((member) => member.metaclass === 'RenderingUsage' && member.membership === 'render')
       if (rendered !== undefined) edit.guarded(label, () => editor.removeMember(rendered))
@@ -304,6 +315,11 @@ function editStatements(edit: ViewEdit, view: SysmlDiagramView, text: SysmlTextE
     edit.guarded(label, () => edit.editor.addMember(text, kind.write(item), next === undefined ? {} : { before: next }))
   }
 }
+
+const ALIASES: Statements = { is: isPlainAlias, read: aliasText, write: (alias) => `alias ${alias};`, after: [isPlainAlias] }
+
+/** How a view names its type: a view is typed by it, a view def specializes it. */
+const typeRole = (view: SysmlDiagramView) => (view.sysml.metaclass === 'ViewDefinition' ? 'specialization' : 'typing')
 
 const sameList = (a: readonly string[] | undefined, b: readonly string[] | undefined) => JSON.stringify(a ?? []) === JSON.stringify(b ?? [])
 

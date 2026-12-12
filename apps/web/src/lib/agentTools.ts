@@ -245,7 +245,7 @@ const sysmlRelationship = z.object({
     + 'Each keeps only what its metaclass has.')
 // SysML 8/10: a SysML v2 view, what create_view makes of a view with sysml.
 const sysmlView = z.object({
-  metaclass: z.enum(SYSML_VIEW_METACLASSES).default('ViewUsage').describe('ViewUsage (view v) or ViewDefinition (view def V).'),
+  metaclass: z.enum(SYSML_VIEW_METACLASSES).optional().describe('ViewUsage (view v, the default) or ViewDefinition (view def V); with view_id it turns one into the other, its type then written as what the view def specializes (:>).'),
   expose: ids.optional().describe('The boxes it exposes: they stand on the view, and the export writes an expose for each.'),
   type: umlText.optional().describe('The view def it is typed by, as written; a standard one (StandardViewDefinitions::ActionFlowView) gives its notation.'),
   render: umlText.optional().describe('Its rendering, as written after render: Views::asInterconnectionDiagram gives the interconnection view, Views::asTreeDiagram the general view.'),
@@ -253,6 +253,8 @@ const sysmlView = z.object({
     + 'Applied: a box they leave out is not on the view (metadata tests @T, istype, hastype, casts as T and their features, and, or, not, comparisons); '
     + 'a box a filter cannot be evaluated for stays, with a hint (sysml.filter-undecided).'),
   viewpoints: z.array(umlText).optional().describe('The viewpoints it satisfies, each statement as written: satisfy requirement s : Structure;.'),
+  doc: text.nullable().optional().describe('Its doc, the first doc comment of its body; null takes it off.'),
+  aliases: z.array(umlText).optional().describe('The aliases in its body, each as written after alias: Eng for Car::engine.'),
 }).describe('What the view is in SysML v2 (based on OMG SysML 2.0). Its notation follows from render, else from a standard view def as its type, else the SysML general view.')
 
 /** An example of the catalogue (J90), by its id. */
@@ -425,7 +427,7 @@ export const agentTools = {
     + 'lifelines as bands along a time axis (add_state_change, add_time_constraint, set_timeline; add_message with at). With sysml and a name: '
     + 'a SysML v2 view (view usage or view def) that exposes the boxes sysml.expose, which stand on it; export_diagram from the view of its '
     + 'scope writes it as a view with an expose for each box on it. With view_id and sysml instead of a name: change that SysML view after it is '
-    + 'made, its filters, viewpoints, type or rendering, each given replacing the one there (filters: [] takes them off); changed filters are applied '
+    + 'made, its filters, viewpoints, type, rendering, doc, aliases or metaclass, each given replacing the one there (filters: [] takes them off); changed filters are applied '
     + 'to the boxes on it, and the export writes the change into its text. With view_id and inside_box_id: move that SysML view into that box '
     + '(an empty inside_box_id: to the Overview), with the views inside it; the cards it cannot show there go, and the export writes it there.',
     z.object({ name: name.optional(), copy: z.boolean().default(false), context_of: id.optional(), interaction_id: id.optional(), notation: z.enum(['umlCommunication', 'umlTiming']).optional(), sysml: sysmlView.optional(), view_id: id.optional(), inside_box_id: z.union([id, z.literal('')]).optional() }).refine(

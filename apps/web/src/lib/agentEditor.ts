@@ -65,6 +65,7 @@ import {
   workspaceAsMarkdown,
   sysmlDiagramOfView,
   canMoveSysmlView,
+  sysmlViewMetaclassProblem,
   sysmlRequirements,
 } from '@drillgram/model'
 // OCL's parser and evaluator (J72: not before a workspace opens): the agent's tools are loaded
@@ -770,9 +771,19 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         const summary = () => ({ ...viewSummary(editor.workspace().views.find((item) => item.id === target.id)!), boxes: Object.keys(editor.workspace().views.find((item) => item.id === target.id)!.positions) })
         let changed = false
         if (tool.args.sysml !== undefined) {
-          const { expose, metaclass: _metaclass, filters, viewpoints, type, render } = tool.args.sysml
+          const { expose, metaclass, filters, viewpoints, type, render, doc, aliases } = tool.args.sysml
           if (expose !== undefined) throw new Error('expose names the boxes of a new view: place_box and remove_boxes_from_view change the boxes on this one.')
-          const change: SysmlViewChange = { ...(filters !== undefined && { filters }), ...(viewpoints !== undefined && { viewpoints }), ...(type !== undefined && { type }), ...(render !== undefined && { render }) }
+          const refused = metaclass === undefined ? undefined : sysmlViewMetaclassProblem(target, metaclass)
+          if (refused !== undefined) throw new Error(`${refused}.`)
+          const change: SysmlViewChange = {
+            ...(filters !== undefined && { filters }),
+            ...(viewpoints !== undefined && { viewpoints }),
+            ...(type !== undefined && { type }),
+            ...(render !== undefined && { render }),
+            ...(doc !== undefined && { doc }),
+            ...(aliases !== undefined && { aliases }),
+            ...(metaclass !== undefined && { metaclass }),
+          }
           const answer = await editSysmlViewInBackground(workspace, target.id, change)
           if (answer.problem !== undefined) throw new Error(answer.problem.problem)
           changed = (await commit({ type: 'viewSysmlSet', view: target.id, sysml: change, ...(answer.filtered !== undefined && { filtered: answer.filtered }) })).changed !== false
@@ -811,7 +822,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         const problem = (await editSysmlViewInBackground(workspace, viewId, { filters })).problem
         if (problem !== undefined) throw new Error(problem.problem)
       }
-      let made = await commit({ type: 'viewAdded', view: viewId, name: name!, copy, ...(sysml && { sysml: data as SysmlView, expose: expose ?? [] }) }, () => ({
+      let made = await commit({ type: 'viewAdded', view: viewId, name: name!, copy, ...(sysml && { sysml: { ...data, metaclass: data.metaclass ?? 'ViewUsage' } as SysmlView, expose: expose ?? [] }) }, () => ({
         ...viewSummary(editor.workspace().views.at(-1)!),
       }))
       if (typeof made.id === 'string' && filters !== undefined && filters.length > 0) {

@@ -135,16 +135,35 @@ export function shownBy(document: SysmlTextDocument, expose: SysmlTextElement, f
   return exposedBy(document, expose).flatMap((element) => filtered(document, element, [...own, ...filters]) ?? [])
 }
 
+/** A `doc` of no name and no language, as the view's data keeps it: a comment after `doc`. */
+export function isPlainDoc(member: SysmlTextElement): boolean {
+  return member.metaclass === 'Documentation' && /^doc\s*\/\*/.test(member.text)
+}
+
+/** An alias the view's data keeps: `alias Eng for Car::engine;`, with no short name and no body. */
+export function isPlainAlias(member: SysmlTextElement): boolean {
+  return member.metaclass === 'Alias' && /^alias\s+[^<{;]+\sfor\s[^{;]+;$/.test(member.text)
+}
+
+/** An alias as the view's data keeps it, after `alias`: `Eng for Car::engine`. */
+export function aliasText(member: SysmlTextElement): string {
+  return member.text.replace(/^alias\s+/, '').replace(/\s*;$/, '')
+}
+
 /** What a view's body says, as `SysmlView` keeps it, and the `expose`s in it. */
 function viewData(element: SysmlTextElement, origin: SysmlView['origin']): { sysml: SysmlView; exposes: SysmlTextElement[] } {
   const filters: string[] = []
   const viewpoints: string[] = []
+  const aliases: string[] = []
   const unmapped: string[] = []
   const exposes: SysmlTextElement[] = []
   let render: string | undefined
+  const doc = element.members.find((member) => member.metaclass === 'Documentation')
   for (const member of element.members) {
     const text = member.text
     if (member.metaclass === 'Expose') exposes.push(member)
+    else if (member === doc && doc.annotation?.body !== undefined && doc.annotation.body.trim() !== '' && isPlainDoc(doc)) continue
+    else if (isPlainAlias(member)) aliases.push(aliasText(member))
     // A view inside it is a view of its own (`within`), or, unnamed with only exposes, a part of it.
     else if (isSysmlViewElement(member)) continue
     else if (member.metaclass === 'ElementFilter') filters.push(text.replace(/^filter\s+/, '').replace(/\s*;$/, ''))
@@ -153,13 +172,16 @@ function viewData(element: SysmlTextElement, origin: SysmlView['origin']): { sys
       render = text.replace(/^render\s+/, '').replace(/\s*;$/, '')
     } else unmapped.push(text)
   }
-  const typing = element.references.find((reference) => reference.role === 'typing')
+  // A view's type is the view def it is typed by; a view def's, the one it specializes.
+  const typing = element.references.find((reference) => reference.role === (element.metaclass === 'ViewDefinition' ? 'specialization' : 'typing'))
   const sysml = tidySysmlView({
     metaclass: element.metaclass,
     type: typing?.text,
     render,
     filters,
     viewpoints,
+    doc: doc !== undefined && isPlainDoc(doc) ? doc.annotation?.body : undefined,
+    aliases,
     origin,
     unmapped,
   })!

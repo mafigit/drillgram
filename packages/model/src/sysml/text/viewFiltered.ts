@@ -1,6 +1,6 @@
 import { parseSysml } from './document'
 import { parseSysmlFilter } from './filters'
-import { exposingSubviews, filtered, filtersOfTexts, inheritedFilters, isSysmlViewElement, shownBy } from './importViews'
+import { exposingSubviews, filtered, filtersOfTexts, inheritedFilters, isPlainAlias, isSysmlViewElement, shownBy } from './importViews'
 import { changedSysmlView } from '../views'
 import type { SysmlTextDocument, SysmlTextElement } from './document'
 import type { SysmlViewFilter } from './importViews'
@@ -137,13 +137,26 @@ function readsAsViewpoint(text: string): boolean {
   }
 }
 
+/** Whether an alias reads as SysML writes one in a view, after `alias`: `Eng for Car::engine`, one statement. */
+function readsAsAlias(text: string): boolean {
+  try {
+    const members = parseSysml(`view v {\n    alias ${text};\n}\n`).elements[0]?.members ?? []
+    return members.length === 1 && isPlainAlias(members[0]!) && members[0]!.text === `alias ${text.trim()};`
+  } catch {
+    return false
+  }
+}
+
 /** What is wrong with a change of a view's filters and viewpoints, in words, for the field it was typed in; nothing when each reads. */
-export function sysmlViewChangeProblem(change: SysmlViewChange): { field: 'filters' | 'viewpoints'; problem: string } | undefined {
+export function sysmlViewChangeProblem(change: SysmlViewChange): { field: 'filters' | 'viewpoints' | 'aliases'; problem: string } | undefined {
   for (const filter of change.filters ?? []) {
     if (parseSysmlFilter(filter) === undefined) return { field: 'filters', problem: `The filter '${filter}' does not read as a SysML expression, as written after filter: @Safety and (as Safety).isMandatory` }
   }
   for (const viewpoint of change.viewpoints ?? []) {
     if (!readsAsViewpoint(viewpoint)) return { field: 'viewpoints', problem: `The viewpoint '${viewpoint}' does not read as one statement: satisfy requirement s : Structure;` }
+  }
+  for (const alias of change.aliases ?? []) {
+    if (!readsAsAlias(alias)) return { field: 'aliases', problem: `The alias '${alias}' does not read as SysML writes one after alias: Eng for Car::engine` }
   }
   return undefined
 }

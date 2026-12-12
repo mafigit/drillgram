@@ -9,7 +9,7 @@ import type { SysmlRead } from '@drillgram/model/sysml-text'
 
 /** What a SysML view's edit says (SysML 8/10): a filter or viewpoint that does not read, for its field; else what the filters say of its boxes. */
 export interface SysmlViewEditAnswer {
-  problem?: { field: 'filters' | 'viewpoints'; problem: string }
+  problem?: { field: 'filters' | 'viewpoints' | 'aliases'; problem: string }
   filtered?: SysmlViewFiltered
 }
 

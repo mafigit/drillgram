@@ -16,8 +16,8 @@ import { Handle, NodeResizeControl, Position, ResizeControlVariant, storeToRefs,
 import type { NodeProps, OnResize, OnResizeEnd, ResizeParams } from '@xyflow/vue'
 import { CopyIcon, EllipsisIcon, ImagePlusIcon, LightbulbIcon, PaletteIcon, PencilIcon, PinIcon, ScrollTextIcon, UserIcon, ZoomInIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
-import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isActivityNode, isControlNode, isPort, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlCompartmentsOf, sysmlTitle, typedName } from '@drillgram/model'
-import type { FillColour } from '@drillgram/model'
+import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isActivityNode, isControlNode, isPort, isSysmlControlNode, SYSML_CONTROL_SIGN, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlCompartmentsOf, sysmlTitle, typedName } from '@drillgram/model'
+import type { FillColour, SysmlControlNode } from '@drillgram/model'
 import { vFocus } from '@/lib/focus'
 import MarkdownField from '../MarkdownField.vue'
 import { renderMarkdown } from '@/lib/markdown'
@@ -39,6 +39,7 @@ import { CANVAS_ACTIONS, CANVAS_AGENT_TOUCHED, CANVAS_DECISIONS, CANVAS_FADED, C
 import { farInsideFont, insideCount, insideForm, insideMore } from './insideList'
 import CardMenu from './CardMenu.vue'
 import { cardMenu } from './cardMenu'
+import { portArrowPath, portArrows } from './sysmlInterconnection'
 import type { ObjectNode } from './types'
 
 const props = defineProps<NodeProps<ObjectNode>>()
@@ -153,7 +154,9 @@ const isVertexSign = computed(() => props.data.uml?.metaclass === 'Pseudostate' 
 // action has UML's rake in its corner, an object node square corners. A control node is its sign
 // alone (activityNodes.ts), its name only for those who cannot see it.
 const activity = computed(() => (!outline.value && !isTable.value && !isNote.value && isActivityNode(props.data.uml?.metaclass) ? props.data.uml!.metaclass : undefined))
-const control = computed(() => (isControlNode(activity.value) ? activity.value : undefined))
+// A control node of SysML (SysML 6/10) is drawn as UML's sign for it; `data-node` says its SysML metaclass.
+const sysmlControl = computed(() => (!outline.value && !isTable.value && !isNote.value && !props.data.uml && isSysmlControlNode(props.data.sysml?.metaclass) ? props.data.sysml!.metaclass as SysmlControlNode : undefined))
+const control = computed(() => (isControlNode(activity.value) ? activity.value : sysmlControl.value ? SYSML_CONTROL_SIGN[sysmlControl.value] : undefined))
 // A node of an interaction overview (J116): a frame with "ref" (an interaction use) or "sd" (an
 // inline interaction) in its top left corner; an inline interaction its messages under its name.
 const tag = computed(() => (!outline.value && !isTable.value && !isNote.value ? frameTag(props.data.uml?.metaclass) : undefined))
@@ -181,6 +184,8 @@ const tagged = computed(() => {
 // sockets (componentNodes.ts).
 const isComponent = computed(() => uml.value?.metaclass === 'Component')
 const isPortCard = computed(() => isPort(props.data))
+/** Where the arrows of a SysML port's direction point (SysML 4/10); none for a UML port, or a port of no direction. */
+const portHeadings = computed(() => (isPortCard.value && props.data.sysml && !props.data.uml ? portArrows(props.data.sysml.direction, props.data.portSide) : []))
 // SysML v2 (J139): a definition with square corners, a usage with rounded ones, the keyword in
 // guillemets over the name («part def»), a usage's title its type (`engine : Engine`), then the
 // compartments "attributes" and "ports", each named, a feature a row as SysML writes it. A port
@@ -657,8 +662,8 @@ function commitText() {
          action has UML's rake in its bottom right corner. `data-node` says its metaclass. -->
     <svg
       v-if="sign"
-      data-testid="activity-node"
-      :data-node="activity"
+      :data-testid="sysmlControl ? 'sysml-node' : 'activity-node'"
+      :data-node="sysmlControl ?? activity"
       class="activity-sign pointer-events-none absolute inset-0 size-full overflow-visible"
       :viewBox="`0 0 ${sign.width} ${sign.height}`"
       aria-hidden="true"
@@ -688,6 +693,10 @@ function commitText() {
     </svg>
     <!-- A port (J109): its name beside it, away from its box; `data-side` the side of the box it is on. -->
     <span v-if="isPortCard" data-testid="port-name" aria-hidden="true" class="port-name pointer-events-none absolute" :data-side="data.portSide ?? 'loose'">{{ shownName }}</span>
+    <!-- A SysML port's direction (SysML 4/10): the arrow in its square, into its owner or out of it. -->
+    <svg v-if="portHeadings.length > 0" data-testid="port-direction" :data-direction="data.sysml?.direction" class="port-direction pointer-events-none absolute inset-0 size-full" viewBox="0 0 20 20" aria-hidden="true">
+      <path v-for="heading in portHeadings" :key="heading" :data-heading="heading" :d="portArrowPath(heading, 20)" />
+    </svg>
     <!-- The interfaces it provides and requires (J109): a lollipop or a socket each, its name beside it. -->
     <svg v-if="interfaces" class="uml-interfaces pointer-events-none absolute inset-0 size-full overflow-visible" aria-hidden="true">
       <g v-for="sign in interfaces" :key="`${sign.way}:${sign.name}`" :data-testid="`uml-${sign.way}`" :data-interface="sign.name">
@@ -812,7 +821,7 @@ function commitText() {
       <div v-for="compartment in sysmlCompartments" :key="compartment.name" class="card-compartment is-sysml" :class="selected ? 'nowheel overflow-y-auto' : 'overflow-hidden'">
         <p class="compartment-name" aria-hidden="true">{{ compartment.name }}</p>
         <ul :aria-label="compartment.name">
-          <li v-for="(row, at) in compartment.rows" :key="at">{{ row }}</li>
+          <li v-for="(row, at) in compartment.rows" :key="at" :data-pin="compartment.pins?.[at]" :class="compartment.pins?.[at] && 'is-pin'">{{ row }}</li>
         </ul>
       </div>
       <!-- An object's slots (J110): a row each, as UML writes them. -->

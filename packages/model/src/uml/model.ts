@@ -414,6 +414,11 @@ export const VIEW_NOTATIONS = [
   'umlTiming',
   // SysML v2's (SysML 1/10): the general view, its definitions and usages; docs/agents/sysml.md.
   'sysmlGeneral',
+  // SysML 4/10: parts with their ports, and the connections and flows between them.
+  'sysmlInterconnection',
+  // SysML 6/10: behaviour, an action's flow and a state's transitions.
+  'sysmlActionFlow',
+  'sysmlStateTransition',
   // SysML 7/10: the sequence view, an interaction drawn in SysML's notation (sysml/sequence.ts).
   'sysmlSequence',
 ] as const
@@ -436,6 +441,9 @@ export const NOTATION_LABEL: Record<ViewNotation, string> = {
   umlInteractionOverview: 'UML interaction overview diagram',
   umlTiming: 'UML timing diagram',
   sysmlGeneral: 'SysML general view',
+  sysmlInterconnection: 'SysML interconnection view',
+  sysmlActionFlow: 'SysML action flow view',
+  sysmlStateTransition: 'SysML state transition view',
   sysmlSequence: 'SysML sequence view',
 }
 

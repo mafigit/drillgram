@@ -4850,7 +4850,9 @@ Test: `apps/web/e2e/j139-sysml-general-view.spec.ts`
 Expected: SysML v2, based on OMG SysML 2.0, is a typed layer of its own beside UML
 (docs/agents/sysml.md): a box with `sysml` data, a line with `sysml` data, whatever its kind. The
 notation opens "Add shape" on the library "SysML" (part def, part, port def, port, attribute def,
-item def, item, package, then the requirement def, requirement, constraint def and constraint of J143); a box opened from it starts in the same notation. A definition is drawn
+item def, item, package; then, since J142, connection, interface and flow def; then the requirement
+def, requirement, constraint def and constraint of J143); a box opened from it starts in the same
+notation. A definition is drawn
 with square corners, a usage with rounded ones, each with its keyword in guillemets over its name
 («part def», «part»); a usage's title says its type (`engine : Engine`). Attributes and ports are
 rows of the form, as SysML writes them, listed on the card in the compartments "attributes" and
@@ -4879,7 +4881,7 @@ Test: `apps/web/e2e/j140-sysml-import.spec.ts`
    has no type after its colon) and press "Import diagram".
 2. Do the same with a file of two packages, "Vehicles" and "Power": part defs with attributes, a
    part def "Vehicle" with the port `fuel : FuelPort` and the part `engine : Engine`, a part def
-   "SportsCar" that specializes "Vehicle", a port def, and an action def "Drive".
+   "SportsCar" that specializes "Vehicle", a port def, and a calc def "Drive".
 3. Open "Vehicles", then "Vehicle"; go back to the Overview and open "Power".
 4. Go back to the Overview and press Undo.
 5. Paste the same text into the import dialog of "Mermaid" and import it.
@@ -4893,7 +4895,7 @@ becomes a SysML general view: each package a folder, apart from each other; insi
 (a SysML general view too) its definitions, arranged by the layout engine, none on another, with
 their keywords («part def», «port def»), the attributes in the compartment "attributes", the port
 `fuel : FuelPort` a small square on Vehicle's border, a hollow triangle at Vehicle for the
-specialization; inside "Vehicle" the part `engine : Engine` in its frame. The action def is no
+specialization; inside "Vehicle" the part `engine : Engine` in its frame. The calc def is no
 box: what the general view does not draw is kept as its text on its owner, for the export. One
 Undo takes all of it back. SysML v2 text pasted where another format was chosen is read as SysML
 v2. With a layout annotation each box is where the file has it, and the layout's package is no box;
@@ -4921,6 +4923,39 @@ same boxes come with the same line and the same places, `engine : Engine` inside
 again unedited, the file is the same, byte for byte. After the rename only the attribute's line
 differs: `attribute weight : Real;` for `attribute mass : Real;`.
 
+## J142 A SysML interconnection view
+
+Test: `apps/web/e2e/j142-sysml-interconnection.spec.ts`
+
+1. Open the app, press "Notation" beside the tabs and pick "SysML interconnection view" under
+   "SysML…". Under File, "Import", "SysML v2", open a `.sysml` file of a vehicle: a part def
+   "Vehicle" with the parts "tank" (port `out fuelOut : FuelPort`), "powertrain" (port
+   `in fuelIn : ~FuelPort`, with the parts "engine" and "transmission" and their ports inside it)
+   and "wheels"; an interface `interface : FuelLine connect tank.fuelOut to powertrain.fuelIn`, the
+   powertrain's port bound to the engine's, the engine connected to the transmission, the
+   transmission's output connected to the wheels two levels up
+   (`connect powertrain.transmission.output to wheels.hub`), and fuel flowing from the tank to the
+   engine (`flow of Fuel from tank.fuelOut to powertrain.engine.inlet`).
+2. Open "VehicleModel", then "Vehicle", then "powertrain"; look at the lines and the key.
+3. Go back to the Overview and export it as SysML v2.
+4. Open "VehicleModel", connect "Vehicle" to "FuelLine" and pick "Connection" under "SysML
+   relationship"; open the hints; undo.
+
+Expected: SysML v2's interconnection view, based on OMG SysML 2.0 (docs/agents/sysml.md): the views
+inside the imported boxes are interconnection views too. The interface def is «interface def» with
+its ends as ports on its border. Inside "Vehicle" its parts stand with their ports on their borders,
+each port's direction an arrow in its square and its conjugated type `fuelIn : ~FuelPort`; the
+interface runs from the tank's port to the powertrain's, "«interface» : FuelLine", and the lines
+that run on into the powertrain come to its card. Inside "powertrain" the binding "=" runs from its
+port on the frame to the engine's inlet, a connection from the engine's shaft to the
+transmission's input; and, two levels down from where they are written, the transmission's output
+is connected to the wheels' hub, and the flow "of Fuel" runs from the tank's port, around the frame,
+to the engine's inlet with an arrow at the inlet. The key lists the interface, the binding, the flow
+and the port's direction. Exported unedited, the file is the one imported, byte for byte: every
+feature chain as it came in. A connection between two definitions is drawn, never refused, with a
+hint on each end ("… starts at Part def 'Vehicle', which is no feature of its context"); undone,
+no hint is left.
+
 ## J143 SysML requirements
 
 Test: `apps/web/e2e/j143-sysml-requirements.spec.ts`
@@ -4947,6 +4982,35 @@ it, with its id, name, text (its doc) and what satisfies and verifies it: "massL
 "vehicle". Exported unedited, the file is the one imported, byte for byte. Once the satisfy is
 drawn, the grid says "engine" satisfies "power", and the export differs from the first by one
 line, `satisfy power by engine;`.
+
+## J144 SysML behaviour
+
+Test: `apps/web/e2e/j144-sysml-behaviour.spec.ts`
+
+1. Open the app. Import a `.sysml` file (File, Import, SysML v2) with the package "Vehicle": an
+   action def "ProvidePower" with the parameters `in item fuel : Fuel` and `out item torque : Torque`
+   that starts, forks into the actions "generateTorque" and "cool", joins them again and is done; and
+   a state def "VehicleStates" that enters "Off", with the states "Off", "Starting" (its entry action
+   `ignite`) and "On", and the transitions from "Off" to "Starting" on "StartSignal", from "Starting"
+   to "On" if "fuelOk", and from "On" to "Off" on "OffSignal".
+2. Open "Vehicle", then "ProvidePower"; go back to "Vehicle" and open "VehicleStates".
+3. Go back to the Overview and export it as SysML v2 (File, Export, SysML v2).
+4. Open "Vehicle", then "VehicleStates". Connect "Starting" to "Off", pick "Transition" under "SysML
+   relationship" and type the trigger "Abort". Go back to the Overview and export it as SysML v2
+   again.
+
+Expected: SysML v2's behaviour (docs/agents/sysml.md, "Behaviour") is boxes and lines of the typed
+layer, not kept text. In the package the action def and the state def are boxes with «action def»
+and «state def»; the action's parameters are pins on its border, an `in` one on the left, an `out`
+one on the right, each named as SysML writes it (`in fuel : Fuel`). "ProvidePower" opens onto a
+"SysML action flow view": the actions rounded with «action», the start a filled circle, the fork and
+the join bars across the flow, the done a bull's eye, and six successions, each an arrow to the
+next. "VehicleStates" opens onto a "SysML state transition view": the states rounded with «state»,
+"Starting" listing `entry action ignite` in its compartment "actions", a start with a succession to
+"Off", and three transitions, each labelled with its trigger or its guard (`[fuelOk]`). Exported
+unedited, the file is the one imported, byte for byte. The transition drawn says "Abort" on its line;
+exported, only one line is new, `transition first Starting accept Abort then Off;`, the last member of
+"VehicleStates".
 
 ## J145 SysML cases and sequences
 

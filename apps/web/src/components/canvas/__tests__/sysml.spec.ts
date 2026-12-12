@@ -18,7 +18,7 @@ describe('the library "SysML" (J139)', () => {
   it('offers the shapes of the general view, in their order, and is the library of its notation', () => {
     const library = SHAPE_LIBRARIES.find((one) => one.name === 'SysML')
     // The general view's first, in their order; each later slice adds its own after them.
-    expect(library?.shapes.map((shape) => [shape.label, shape.sysml]).slice(0, 12)).toEqual([
+    expect(library?.shapes.map((shape) => [shape.label, shape.sysml]).slice(0, 15)).toEqual([
       ['Part def', 'PartDefinition'],
       ['Part', 'PartUsage'],
       ['Port def', 'PortDefinition'],
@@ -27,6 +27,10 @@ describe('the library "SysML" (J139)', () => {
       ['Item def', 'ItemDefinition'],
       ['Item', 'ItemUsage'],
       ['Package', 'Package'],
+      // SysML 4/10: the interconnection view's definitions.
+      ['Connection def', 'ConnectionDefinition'],
+      ['Interface def', 'InterfaceDefinition'],
+      ['Flow def', 'FlowDefinition'],
       // SysML 5/10: requirements and constraints after the general view's.
       ['Requirement def', 'RequirementDefinition'],
       ['Requirement', 'RequirementUsage'],
@@ -35,6 +39,7 @@ describe('the library "SysML" (J139)', () => {
     ])
     expect(library?.shapes.find((shape) => shape.sysml === 'Package')?.shape).toBe('folder')
     expect(NOTATION_LIBRARY.sysmlGeneral).toBe('SysML')
+    expect(NOTATION_LIBRARY.sysmlInterconnection).toBe('SysML')
     // Offered after the others, as UML's are (J117).
     expect(isModellingLibrary('SysML')).toBe(true)
     expect(isModellingLibrary('UML state')).toBe(true)
@@ -59,6 +64,15 @@ describe('the SysML rows of a box\'s form (J139)', () => {
       require: [],
       assume: [],
       expression: '',
+      // Behaviour's parts (SysML 6/10), none here.
+      parameters: [],
+      isParallel: false,
+      entry: '',
+      do: '',
+      exit: '',
+      payload: '',
+      via: '',
+      receiver: '',
       objective: '',
     })
     expect(sysmlOfForm(form, VEHICLE)).toEqual(VEHICLE)

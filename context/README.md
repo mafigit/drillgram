@@ -419,6 +419,15 @@ Project started 2026-11-03.
   unedited text byte for byte. "Requirements" under Model views (where SysML is in use) is a grid of
   every requirement with what satisfies and verifies it; an agent reads it with `read_requirements`.
   The hint `sysml.requirement-end` says when a satisfy or verify ends at no requirement.
+- SysML behaviour (J144, 2026-12-12; SysML 6/10, [sysml](../docs/agents/sysml.md)): action defs,
+  actions, performs, sends, accepts, state defs and states are SysML boxes; the start, done, fork,
+  join, decide and merge are drawn as UML's signs; an action's parameters are pins on its border, a
+  state lists its entry, do and exit. Successions and transitions are lines that say their trigger,
+  guard and effect. An action opens onto a "SysML action flow view", a state onto a "SysML state
+  transition view", with the libraries "SysML action" and "SysML state". The import reads them as
+  boxes and lines instead of kept text, the export writes them back (unedited byte for byte; a new
+  transition a statement at the end of its owner). An agent draws them (`sysml` parts on the box and
+  relationship tools).
 - SysML cases and sequences (J145, 2026-12-12; SysML 7/10, [sysml](../docs/agents/sysml.md)): use
   case, analysis and verification case definitions and usages are boxes of the library "SysML" with
   their subject and objective in compartments; an actor is a stick figure inside its case; an include
@@ -435,7 +444,19 @@ Project started 2026-11-03.
   usage or a definition of the wrong kind, a multiplicity that does not parse or makes no sense, a
   redefinition of a feature the owner does not inherit, a cycle of specializations. Shown, never
   refused; `check_diagram` has them. Later slices add theirs (`sysmlEndRule` for a satisfy's or a
-  verify's ends).
+  verify's ends; SysML 4/10 the ends of a connection or a flow, `sysml.connection-end`).
+- SysML interconnection view (J142, 2026-12-12; SysML 4/10, [sysml](../docs/agents/sysml.md)): the
+  notation "SysML interconnection view" (the views inside its SysML boxes take it on) and, in the
+  library "SysML", connection, interface and flow defs. Lines between parts and ports: connection,
+  interface («interface»), binding ("="), flow ("of Fuel", an arrow the way it flows), succession
+  flow (dashed); a port shows its direction as an arrow in its square. A line's end may name a
+  nested feature (`powertrain.engine.inlet`): it runs to the innermost box, the chain kept
+  (`sourceChain`, `targetChain`), and the export writes it as it came in (byte for byte unedited),
+  a drawn line in its context, the part nearest above both ends. The hint `sysml.connection-end`
+  says an end that is no feature of its context. Code in `sysml/interconnection.ts`,
+  `interconnectionHints.ts`, `sysml/text/importInterconnection.ts`, `exportInterconnection.ts`,
+  `canvas/sysmlInterconnection.ts`; MCP: `sysml` on the relationship tools takes the chains, the
+  type and the item.
 - UML state machine diagram (J105, 2026-12-02; UML 4/15, [uml](../docs/agents/uml.md)): the
   notation "UML state machine diagram" opens "Add shape" on the library "UML state": State,
   the pseudostates (Initial, Choice, Fork, Join, Shallow and Deep history, Entry and Exit

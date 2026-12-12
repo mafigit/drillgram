@@ -197,6 +197,48 @@ export function writtenSysmlSamples(): SysmlSample[] {
  * doc, a multiplicity, a member), and by the export (SysML 3/10, `exportedSysml`): unedited it gives
  * the same text, edited the pilot reads it. Extend this list with cases of each new slice.
  */
+/**
+ * A vehicle of our own (SysML 4/10, J142): a tank, a powertrain with an engine and a transmission,
+ * and wheels, their ports connected across two levels of nesting, fuel flowing from the tank to the
+ * engine; an interface typed by an interface def, a binding of a port to the port it delegates to.
+ */
+export const SYSML_INTERCONNECTION = `package VehicleModel {
+    item def Fuel;
+    port def FuelPort {
+        out item fuel : Fuel;
+    }
+    port def TorquePort;
+    interface def FuelLine {
+        end port supply : FuelPort;
+        end port demand : ~FuelPort;
+    }
+    part def Vehicle {
+        part tank {
+            out port fuelOut : FuelPort;
+        }
+        part powertrain {
+            in port fuelIn : ~FuelPort;
+            part engine {
+                in port fuelIn : ~FuelPort;
+                out port torqueOut : TorquePort;
+            }
+            part transmission {
+                in port torqueIn : ~TorquePort;
+                out port torqueOut : TorquePort;
+            }
+            bind fuelIn = engine.fuelIn;
+            connect engine.torqueOut to transmission.torqueIn;
+        }
+        part wheels[4] {
+            in port torqueIn : ~TorquePort;
+        }
+        interface : FuelLine connect tank.fuelOut to powertrain.fuelIn;
+        connect powertrain.transmission.torqueOut to wheels.torqueIn;
+        flow of Fuel from tank.fuelOut to powertrain.engine.fuelIn;
+    }
+}
+`
+
 export const SYSML_ROUND_TRIPS: SysmlSample[] = [
   {
     name: 'round-trip-vehicles',
@@ -227,7 +269,7 @@ package Power {
   },
   {
     name: 'round-trip-kept-text',
-    text: `// Behaviour and requirements are kept as text by the import.
+    text: `// Requirements are kept as text by the import; behaviour is boxes and lines since SysML 6/10.
 package Mission {
     private import ScalarValues::*;
     requirement def <'R1'> Endurance {
@@ -259,6 +301,58 @@ package Mission {
     part drone : Drone;
     requirement endurance : Endurance;
     satisfy endurance by drone;
+}
+`,
+  },
+  // SysML 6/10: an action flow with parameters, a fork and a join, a decision, a send and an accept; a
+  // state machine with its start, a state's entry, do and exit, a parallel state, transitions with a
+  // trigger, a guard and an effect.
+  {
+    name: 'round-trip-behaviour',
+    text: `package Vehicle {
+    private import ScalarValues::*;
+    item def Fuel;
+    item def Torque;
+    item def StartSignal;
+    item def OffSignal;
+    part def Driver;
+    action def ProvidePower {
+        in item fuel : Fuel;
+        out item torque : Torque;
+        in ref driver : Driver;
+        first start;
+        then fork splitPower;
+            then generateTorque;
+            then cool;
+        action generateTorque;
+        action cool;
+        first generateTorque then joinPower;
+        first cool then joinPower;
+        join joinPower;
+        then decide check;
+            if true then report;
+        action report;
+        then send new StartSignal() to driver;
+        then accept off : OffSignal;
+        then done;
+    }
+    state def VehicleStates {
+        entry; then Off;
+        state Off;
+        state Starting {
+            entry action ignite;
+            do action crank;
+            exit action stop;
+        }
+        state On parallel {
+            state engine;
+            state lights;
+        }
+            accept OffSignal then Off;
+        attribute fuelOk : Boolean;
+        transition first Off accept StartSignal then Starting;
+        transition toOn first Starting if fuelOk do action report then On;
+    }
 }
 `,
   },
@@ -373,6 +467,11 @@ package Mission {
 `,
   },
   {
+    // SysML 4/10: parts with ports, connected across two levels of nesting; an interface, a binding, flows.
+    name: 'round-trip-interconnection',
+    text: SYSML_INTERCONNECTION,
+  },
+  {
     name: 'round-trip-tabs-crlf',
     text: 'package Tabs {\r\n\tpart def Box {\r\n\t\tpart inner : Inner[2];\r\n\t}\r\n\tpart def Inner;\r\n}\r\n',
   },
@@ -457,6 +556,87 @@ const DRAWN: Diagram = {
     lines: [],
   },
 }
+
+/**
+ * An interconnection view drawn in the app (SysML 4/10, #96), as the export writes it fresh: parts
+ * with ports, nested two deep; an interface typed by an interface def, a binding, a connection, a
+ * flow of an item and a succession flow, each written in the part nearest above its ends.
+ */
+const DRAWN_INTERCONNECTION: Diagram = {
+  level: 'context',
+  title: 'Overview',
+  notation: 'sysmlInterconnection',
+  elements: [
+    { id: 'fuel', kind: 'box', name: 'Fuel', sysml: { metaclass: 'ItemDefinition' } },
+    { id: 'port', kind: 'box', name: 'FuelPort', sysml: { metaclass: 'PortDefinition' } },
+    { id: 'line', kind: 'box', name: 'FuelLine', sysml: { metaclass: 'InterfaceDefinition' } },
+    { id: 'flowdef', kind: 'box', name: 'FuelFlow', sysml: { metaclass: 'FlowDefinition' } },
+    { id: 'conndef', kind: 'box', name: 'Mount', sysml: { metaclass: 'ConnectionDefinition' } },
+    // A definition's ports and parts are its ends, at least two each.
+    { id: 'supply', kind: 'box', name: 'supply', inside: 'line', sysml: { metaclass: 'PortUsage', type: 'FuelPort' } },
+    { id: 'demand', kind: 'box', name: 'demand', inside: 'line', sysml: { metaclass: 'PortUsage', type: 'FuelPort', isConjugated: true } },
+    { id: 'source', kind: 'box', name: 'source', inside: 'flowdef', sysml: { metaclass: 'PortUsage', type: 'FuelPort' } },
+    { id: 'sink', kind: 'box', name: 'sink', inside: 'flowdef', sysml: { metaclass: 'PortUsage', type: 'FuelPort', isConjugated: true } },
+    { id: 'holder', kind: 'box', name: 'holder', inside: 'conndef', sysml: { metaclass: 'PartUsage' } },
+    { id: 'held', kind: 'box', name: 'held', inside: 'conndef', sysml: { metaclass: 'PartUsage' } },
+    { id: 'car', kind: 'box', name: 'Car', sysml: { metaclass: 'PartDefinition' } },
+    { id: 'tank', kind: 'box', name: 'tank', inside: 'car', sysml: { metaclass: 'PartUsage' } },
+    { id: 'out', kind: 'box', name: 'fuelOut', inside: 'tank', sysml: { metaclass: 'PortUsage', direction: 'out', type: 'FuelPort' } },
+    { id: 'power', kind: 'box', name: 'powertrain', inside: 'car', sysml: { metaclass: 'PartUsage' } },
+    { id: 'in', kind: 'box', name: 'fuelIn', inside: 'power', sysml: { metaclass: 'PortUsage', direction: 'in', type: 'FuelPort', isConjugated: true } },
+    { id: 'engine', kind: 'box', name: 'engine', inside: 'power', sysml: { metaclass: 'PartUsage' } },
+    { id: 'inlet', kind: 'box', name: 'inlet', inside: 'engine', sysml: { metaclass: 'PortUsage', direction: 'in', type: 'FuelPort', isConjugated: true } },
+  ],
+  relationships: [
+    { from: 'out', to: 'in', sysml: { metaclass: 'InterfaceUsage', type: 'FuelLine' } },
+    { from: 'in', to: 'inlet', sysml: { metaclass: 'BindingConnectorAsUsage' } },
+    { from: 'out', to: 'inlet', label: 'feed', sysml: { metaclass: 'FlowUsage', type: 'FuelFlow', item: 'Fuel' } },
+    { from: 'tank', to: 'power', sysml: { metaclass: 'ConnectionUsage', type: 'Mount' } },
+    { from: 'out', to: 'inlet', sysml: { metaclass: 'SuccessionFlowUsage', item: 'Fuel' } },
+  ],
+  layout: {
+    boxes: {
+      fuel: { x: 40, y: 40, width: 220, height: 120 },
+      car: { x: 340, y: 40, width: 220, height: 120 },
+      tank: { x: 40, y: 40, width: 220, height: 120 },
+      out: { x: 248, y: 88, width: 24, height: 24 },
+    },
+    lines: [],
+  },
+}
+
+/** Behaviour drawn in the app (SysML 6/10): an action flow from its start through a fork to its done, a state machine from its start. */
+const DRAWN_BEHAVIOUR: Diagram = {
+  level: 'context',
+  title: 'Overview',
+  notation: 'sysmlActionFlow',
+  elements: [
+    { id: 'Fuel', kind: 'box', name: 'Fuel', sysml: { metaclass: 'ItemDefinition' } },
+    { id: 'Go', kind: 'box', name: 'Go', sysml: { metaclass: 'ItemDefinition' } },
+    { id: 'power', kind: 'box', name: 'ProvidePower', sysml: { metaclass: 'ActionDefinition', parameters: [{ name: 'fuel', type: 'Fuel', direction: 'in' }] } },
+    { id: 'start', kind: 'box', name: 'start', inside: 'power', sysml: { metaclass: 'StartNode' } },
+    { id: 'split', kind: 'box', name: 'split', inside: 'power', sysml: { metaclass: 'ForkNode' } },
+    { id: 'generate', kind: 'box', name: 'generate', inside: 'power', sysml: { metaclass: 'ActionUsage' } },
+    { id: 'cool', kind: 'box', name: 'cool', inside: 'power', sysml: { metaclass: 'ActionUsage' } },
+    { id: 'joined', kind: 'box', name: 'joined', inside: 'power', sysml: { metaclass: 'JoinNode' } },
+    { id: 'done', kind: 'box', name: 'done', inside: 'power', sysml: { metaclass: 'DoneNode' } },
+    { id: 'machine', kind: 'box', name: 'VehicleStates', sysml: { metaclass: 'StateDefinition' } },
+    { id: 'entry', kind: 'box', name: 'start', inside: 'machine', sysml: { metaclass: 'StartNode' } },
+    { id: 'off', kind: 'box', name: 'Off', inside: 'machine', sysml: { metaclass: 'StateUsage', do: 'action idle' } },
+    { id: 'on', kind: 'box', name: 'On', inside: 'machine', sysml: { metaclass: 'StateUsage', isParallel: true, entry: 'action ignite' } },
+  ],
+  relationships: [
+    { from: 'start', to: 'split', sysml: { metaclass: 'Succession' } },
+    { from: 'split', to: 'generate', sysml: { metaclass: 'Succession' } },
+    { from: 'split', to: 'cool', label: '[true]', sysml: { metaclass: 'Succession', guard: 'true' } },
+    { from: 'generate', to: 'joined', sysml: { metaclass: 'Succession' } },
+    { from: 'cool', to: 'joined', sysml: { metaclass: 'Succession' } },
+    { from: 'joined', to: 'done', sysml: { metaclass: 'Succession' } },
+    { from: 'entry', to: 'off', sysml: { metaclass: 'Succession' } },
+    { from: 'off', to: 'on', label: 'Go / action report', sysml: { metaclass: 'Transition', trigger: 'Go', effect: 'action report' } },
+  ],
+}
+
 
 /**
  * Requirements drawn in the app (SysML 5/10), as the export writes them fresh: a requirement with its
@@ -552,6 +732,8 @@ export function exportedSysmlSamples(): SysmlSample[] {
   const requirements = SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-requirements')!.text
   return [
     { name: 'exported-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN)) },
+    { name: 'exported-interconnection-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_INTERCONNECTION)) },
+    { name: 'exported-drawn-behaviour', text: sysmlFormat.serialize(structuredClone(DRAWN_BEHAVIOUR)) },
     { name: 'exported-requirements-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_REQUIREMENTS)) },
     { name: 'round-trip-requirements-edited', text: editedRequirements(requirements) },
     { name: 'exported-cases-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_CASES)) },
@@ -593,6 +775,11 @@ export function exportedSysml(text: string): string {
   diagram.elements.push({ id: 'added', kind: 'box', name: 'Added By Export', ...(container !== undefined && { inside: container.id }), sysml: { metaclass: 'PartDefinition', doc: 'A box the export added.' } })
   if (definition !== undefined) diagram.relationships.push({ from: 'added', to: definition.id, sysml: { metaclass: 'Specialization' } })
   if (other !== undefined) diagram.relationships.push({ from: 'added', to: other.id, label: 'Uses', sysml: { metaclass: 'Dependency' } })
+  // Behaviour (SysML 6/10): a succession between the first two actions of an owner, a guarded transition between its first two states.
+  for (const [metaclass, line] of [['ActionUsage', { metaclass: 'Succession' }], ['StateUsage', { metaclass: 'Transition', guard: 'true' }]] as const) {
+    const [first, second] = diagram.elements.filter((one) => one.sysml?.metaclass === metaclass && one.inside !== undefined && one.inside === diagram.elements.find((two) => two.sysml?.metaclass === metaclass && two.inside !== undefined)?.inside)
+    if (first !== undefined && second !== undefined) diagram.relationships.push({ from: second.id, to: first.id, sysml: line })
+  }
   const boxes: Record<string, DrawnBox> = {}
   diagram.elements.forEach((one, at) => (boxes[one.id] = { x: 40 + (at % 4) * 260, y: 40 + Math.floor(at / 4) * 160, width: 220, height: 120 }))
   diagram.title = 'Overview'

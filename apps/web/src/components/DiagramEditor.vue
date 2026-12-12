@@ -139,12 +139,18 @@ import {
   plantumlWrites,
   stateDiagramOfView,
   sameUml,
+  sameSysml,
   SYSML_CONNECTION_METACLASSES,
+  SYSML_CONTROL_NODES,
   isSysmlDefinition,
   isSysmlUsage,
+  isSysmlBehaviourLine,
+  isSysmlControlNode,
+  tidySysmlConnection,
   tidySysmlElement,
   tidyUmlElement,
   umlLineKeyword,
+  interconnectionLabel,
   sysmlLineKeyword,
   sysmlRequirements,
   composeDrift,
@@ -1893,10 +1899,14 @@ function onCanvasDoubleClick(event: MouseEvent) {
 }
 
 /** Open a line's form with what it says now. */
-function editLine(connection: { id: string; label?: string; technology?: string; uml?: UmlConnection }) {
+function editLine(connection: { id: string; label?: string; technology?: string; uml?: UmlConnection; sysml?: SysmlConnection }) {
   newLabel.value = connection.label ?? ''
   newTechnology.value = connection.technology ?? ''
   newEnds.value = endsFormOf(connection.uml)
+  // A SysML succession or transition (SysML 6/10): its parts in the fields of a transition.
+  if (!connection.uml && isSysmlBehaviourLine(connection.sysml?.metaclass)) {
+    newEnds.value = { ...newEnds.value, trigger: connection.sysml!.trigger ?? '', guard: connection.sysml!.guard ?? '', effect: connection.sysml!.effect ?? '' }
+  }
   labelling.value = connection.id
 }
 
@@ -2041,6 +2051,15 @@ const editRoom = computed(() => {
 function commitLabel() {
   if (labelling.value !== null) {
     const before = labelledUml.value
+    // A SysML succession or transition says its parts (SysML 6/10): they are its label too.
+    const system = workspace.value.model.connections.find((c) => c.id === labelling.value)?.sysml
+    if (!before && system && isSysmlBehaviourLine(system.metaclass)) {
+      const { trigger, guard, effect } = newEnds.value
+      const after = tidySysmlConnection({ metaclass: system.metaclass, trigger, guard, effect })
+      if (after && !sameSysml(after, system)) dispatch({ type: 'connectionTyped', connection: labelling.value, sysml: after })
+      labelling.value = null
+      return
+    }
     // A transition's line says its parts (J105): they are its label.
     if (before?.metaclass !== 'Transition') {
       dispatch({
@@ -2065,6 +2084,17 @@ const labelledUml = computed<UmlConnection | undefined>(() => workspace.value.mo
 /** Make the connection whose form is open another kind of SysML relationship (J139), at once; `''`: none. What it is in UML stays. */
 function setSysmlKind(kind: SysmlConnectionMetaclass | '') {
   if (labelling.value === null) return
+  // A line made a succession or a transition (SysML 6/10) keeps what it said, read as its parts.
+  if (isSysmlBehaviourLine(kind)) {
+    const ends = newEnds.value
+    if (!ends.trigger && !ends.guard && !ends.effect) {
+      const said = parseTransitionLabel(newLabel.value)
+      newEnds.value = kind === 'Transition' ? { ...ends, trigger: said.trigger ?? '', guard: said.guard ?? '', effect: said.effect ?? '' } : { ...ends, guard: said.guard ?? '' }
+    }
+    const { trigger, guard, effect } = newEnds.value
+    dispatch({ type: 'connectionTyped', connection: labelling.value, sysml: tidySysmlConnection({ metaclass: kind, trigger, guard, effect })! })
+    return
+  }
   dispatch({ type: 'connectionTyped', connection: labelling.value, sysml: kind === '' ? null : { metaclass: kind } })
 }
 
@@ -2285,11 +2315,11 @@ function rebuildNodes() {
         ...(object.uml && { uml: object.uml }),
         ...(object.sysml && { sysml: object.sysml }),
         // A sticky note is a note, not a box with an inside (J69).
-        // A control node of a UML activity (J106) has nothing inside it to open.
+        // A control node of a UML activity (J106), or of SysML (SysML 6/10), has nothing inside it to open.
         // A port (J109) neither: it is a point of its box's border.
         // A person (owner's call, 2026-12-04) neither: someone, not a thing with parts; one that has
         // parts already, from before, still opens to them.
-        opens: !isStickyNote(object) && !isControlNode(object.uml?.metaclass) && !isPort(object) && (object.kind !== 'person' || parts.has(object.id)),
+        opens: !isStickyNote(object) && !isControlNode(object.uml?.metaclass) && !(object.uml === undefined && isSysmlControlNode(object.sysml?.metaclass)) && !isPort(object) && (object.kind !== 'person' || parts.has(object.id)),
         // A box on the Overview has a System Context view (J95); locked, only one there is opens.
         context: contextable(object) && (!locked.value || contextViewOf(workspace.value, object.id) !== undefined),
         parts: parts.get(object.id) ?? 0,
@@ -3799,8 +3829,9 @@ const links = computed(() => {
   const shown = new Set(view.value.connections)
   // A relationship says what it is for and, where it applies, how: "Sends orders to [HTTPS]". An
   // include or an extend says its keyword first (UML 3/15): "«extend» (Discount)".
+  // A connection or a flow of SysML (4/10) says its keyword, its name and type, and its item: "of Fuel".
   const says = (c: { label?: string; technology?: string; uml?: UmlConnection; sysml?: SysmlConnection }) =>
-    [umlLineKeyword(c.uml) ?? (c.uml ? undefined : sysmlLineKeyword(c.sysml)), c.label, c.technology && `[${c.technology}]`].filter(Boolean).join(' ') || undefined
+    [umlLineKeyword(c.uml) ?? (c.uml ? undefined : sysmlLineKeyword(c.sysml)), (!c.uml && interconnectionLabel(c.label, c.sysml)) || c.label, c.technology && `[${c.technology}]`].filter(Boolean).join(' ') || undefined
   const own = workspace.value.model.connections
     .filter((c) => shown.has(c.id))
     .map((c) => ({ id: c.id, from: c.from, to: c.to, label: says(c), colour: c.colour, line: c.line, uml: c.uml, sysml: c.sysml, lifted: false }))
@@ -5399,9 +5430,14 @@ const diagramKey = computed((): DiagramKey => {
     abstract: sysmlDrawn.some((card) => card.sysml!.isAbstract),
     packages: sysmlCards.some((card) => card.sysml!.metaclass === 'Package'),
     ports: sysmlCards.some((card) => card.sysml!.metaclass === 'PortUsage'),
+    directions: sysmlCards.some((card) => card.sysml!.metaclass === 'PortUsage' && card.sysml!.direction !== undefined),
     // SysML 7/10: an actor's stick figure.
     actors: sysmlDrawn.some((card) => card.sysml!.metaclass === 'ActorUsage'),
     relationships: SYSML_CONNECTION_METACLASSES.filter((kind) => lines.some((link) => !link.uml && link.sysml?.metaclass === kind)),
+    // Behaviour (SysML 6/10): its control nodes, an action's pins, a guard on a line.
+    nodes: SYSML_CONTROL_NODES.filter((node) => sysmlCards.some((card) => !card.uml && !card.shape && card.sysml!.metaclass === node)),
+    pins: sysmlDrawn.some((card) => (card.sysml!.parameters?.length ?? 0) > 0),
+    guards: lines.some((link) => !link.uml && link.sysml?.guard !== undefined),
   }
   // A deployment node's count (J84), on a card or on the frame of the opened node.
   const count = cards.find((card) => card.instances)?.instances ?? boundary.value?.instances

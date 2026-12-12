@@ -1971,6 +1971,27 @@
   text-align: center;
 }
 
+/* An action's parameters (SysML 6/10): each a pin, a small square on the card's border at its row,
+   an `in` one on the left, an `out` one on the right, an `inout` one on both. Positioned against the
+   card, not the compartment, so that the compartment's overflow does not cut it. */
+.card-compartment li.is-pin::before,
+.card-compartment li.is-pin[data-pin='inout']::after {
+  position: absolute;
+  left: -6px;
+  width: 11px;
+  height: 11px;
+  margin-top: 2.5px;
+  border: 1.5px solid var(--foreground);
+  background: var(--card);
+  content: '';
+}
+
+.card-compartment li.is-pin[data-pin='out']::before,
+.card-compartment li.is-pin[data-pin='inout']::after {
+  right: -6px;
+  left: auto;
+}
+
 /* The nodes of a UML activity (J106; canvas/ObjectNode.vue, canvas/activityNodes.ts): an action
    is the card as it is, round corners and its name; an object node has square corners; a control
    node is its sign alone, in a small card, its name not shown. The sign is drawn in the colour of
@@ -2187,6 +2208,12 @@
   bottom: calc(100% + 2px);
   left: 50%;
   transform: translateX(-50%);
+}
+
+/* A SysML port's direction (SysML 4/10): a small arrow in its square, in the colour of its text. */
+.port-direction path {
+  fill: var(--foreground);
+  stroke: none;
 }
 
 .uml-interfaces path,

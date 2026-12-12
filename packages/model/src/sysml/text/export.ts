@@ -2,8 +2,10 @@ import { parseSysml } from './document'
 import { SysmlEditError, SysmlTextEditor } from './editor'
 import { SysmlSyntaxError, sysmlProblemText } from './errors'
 import { readSysmlDocument } from './import'
+import { asEnd, editInterconnections, interconnectionMembers, withoutWrittenChains } from './exportInterconnection'
 import { sysmlLayoutTarget, writeSysmlDrawing } from './layout'
 import { sysmlName, writeSysml } from './writer'
+import { behaviourElement, behaviourLines, behaviourMembers, editBehaviourLines, editBehaviourParts, isImpliedNode, isWrittenNode } from './exportBehaviour'
 import { editRequirementParts, editRequirementStatements, isRequirementStatement, requirementMembers, requirementStatements } from './exportRequirements'
 import { caseMembers, caseStatements, editCaseStatements, sysmlSequences } from './exportCases'
 import type { SysmlSequenceWritten } from './exportCases'
@@ -58,10 +60,10 @@ function rowDescription(row: SysmlFeature, metaclass: 'AttributeUsage' | 'PortUs
 }
 
 /** A box as the writer describes it: its header, its doc, its rows, and its members (boxes too, unless `alone`). */
-function describe(node: SysmlTreeNode, tree: SysmlTree, lines: Relationship[], alone = false, sequences: SysmlSequenceWritten[] = []): SysmlElementDescription {
+function describe(node: SysmlTreeNode, tree: SysmlTree, lines: Relationship[], alone = false, sequences: SysmlSequenceWritten[] = []): SysmlMemberDescription {
   const { element } = node
   const sysml = element.sysml
-  const metaclass: SysmlWrittenMetaclass = sysml?.metaclass ?? 'PartUsage'
+  const metaclass = sysml?.metaclass ?? 'PartUsage'
   const from = (metaclasses: Set<string>) =>
     isDeclared(node) ? lines.filter((line) => line.from === element.id && metaclasses.has(line.sysml?.metaclass ?? '') && tree.nodes.has(line.to)).map((line) => sysmlReferenceName(tree, node, tree.nodes.get(line.to)!)) : []
   const specializes = from(SPECIALIZING)
@@ -74,15 +76,18 @@ function describe(node: SysmlTreeNode, tree: SysmlTree, lines: Relationship[], a
     ...(sysml?.attributes ?? []).map((row) => rowDescription(row, 'AttributeUsage')),
     ...(sysml?.ports ?? []).map((row) => rowDescription(row, 'PortUsage')),
     ...requirement.rows,
-    ...(alone ? [] : node.children.map((child) => describe(child, tree, lines, false, sequences))),
+    // Behaviour (SysML 6/10): parameters, a state's actions, the boxes in it and its successions and transitions.
+    ...behaviourMembers(node, tree, lines, alone, (child) => asEnd(node, child, describe(child, tree, lines, false, sequences))),
+    // The interconnection view (SysML 4/10): connections and flows written in this box.
+    ...(alone ? [] : interconnectionMembers(tree, lines, node)),
     ...(alone ? [] : requirementStatements(tree, node, lines)),
     ...(alone ? [] : caseStatements(tree, node, lines, sequences)),
     ...(sysml?.unmapped ?? []).map((text): SysmlMemberDescription => ({ kind: 'text', text })),
     ...requirement.last,
   ]
-  return {
+  const description: SysmlElementDescription = {
     kind: 'element',
-    metaclass,
+    metaclass: metaclass as SysmlWrittenMetaclass,
     name: element.name,
     ...(sysml?.shortName !== undefined && { shortName: sysml.shortName }),
     ...(sysml?.isAbstract && { isAbstract: true }),
@@ -94,6 +99,7 @@ function describe(node: SysmlTreeNode, tree: SysmlTree, lines: Relationship[], a
     ...(sysml?.doc !== undefined && { doc: sysml.doc }),
     ...(members.length > 0 && { members }),
   }
+  return behaviourElement(node, description) ?? description
 }
 
 /** Whether a line is written as a dependency: one of SysML, or a plain one (no SysML data). */
@@ -110,7 +116,9 @@ function fresh(diagram: Diagram): string {
   const tree = sysmlTree(diagram)
   const lines = diagram.relationships
   const sequences = sysmlSequences(diagram, tree)
-  const members: SysmlMemberDescription[] = tree.roots.map((node) => describe(node, tree, lines, false, sequences))
+  const members: SysmlMemberDescription[] = tree.roots.filter(isWrittenNode).map((node) => describe(node, tree, lines, false, sequences))
+  members.push(...interconnectionMembers(tree, lines, undefined))
+  members.push(...behaviourLines(undefined, tree, lines))
   for (const line of lines) if (isDependency(line)) members.push({ kind: 'text', text: dependencyText(tree, line) })
   members.push(...requirementStatements(tree, undefined, lines))
   members.push(...caseStatements(tree, undefined, lines, sequences))
@@ -259,6 +267,7 @@ function edited(diagram: Diagram): string {
     if (!!a.isAbstract !== !!b.isAbstract) guarded(label, () => editor.setAbstract(target, !!a.isAbstract))
     if (a.direction !== b.direction) guarded(label, () => editor.setDirection(target, a.direction))
     if (a.doc !== b.doc) guarded(label, () => editor.setDoc(target, a.doc))
+    editBehaviourParts(text, a, b, { editor, guarded, label, renamed, isBoxText })
     rowEdits.push(() => editRows(claim, a.attributes ?? [], b.attributes ?? [], a.ports ?? []))
     rowEdits.push(() => guarded(label, () => editRequirementParts(editor, text, a, b)))
   }
@@ -354,7 +363,9 @@ function edited(diagram: Diagram): string {
       }
       continue
     }
-    const description = describe(node, tree, lines, true)
+    // A start or a done of no element is named by its successions alone (SysML 6/10).
+    if (isImpliedNode(node, (owner) => handles.has(owner) && claims.has(owner))) continue
+    const description = asEnd(node.parent, node, describe(node, tree, lines, true))
     guarded(`"${node.element.name}"`, () => handles.set(node, editor.addMember(owner, description, placeIn(node.parent))))
   }
 
@@ -400,6 +411,18 @@ function edited(diagram: Diagram): string {
   editRequirementStatements(statementEdit)
   // Objectives, includes and messages (SysML 7/10), likewise.
   editCaseStatements(statementEdit, sysmlSequences(diagram, tree))
+
+  // 4b. Successions and transitions (SysML 6/10).
+  editBehaviourLines({ editor, base, tree, lines, claimOf, handles, guarded, atTop })
+
+  // 4b. Connections, interfaces, bindings and flows (SysML 4/10), the same way, each in its context.
+  editInterconnections({
+    document, editor, tree, lines, guarded, atTop,
+    baseId: (element) => baseIdAt.get(key(pathOf(element))),
+    nowId: (id) => claimOf.get(id)?.element.id,
+    isRead: (element) => element.owner === undefined || isBoxText(element.owner),
+    handleOf: (node) => handles.get(node),
+  })
 
   // 5. Boxes of the text that are gone, with what is in them (what moved out of them has moved).
   for (const [at, { text }] of baseAt) {
@@ -465,13 +488,13 @@ export function readSysmlFormat(text: string): Diagram {
   if (title !== undefined) diagram.title = title
   if (Object.keys(read.places).length > 0) diagram.layout = { boxes: read.places, lines: [] }
   const { sysmlSource: _source, ...bare } = diagram
-  const model: Diagram = {
+  const model: Diagram = withoutWrittenChains({
     ...bare,
     elements: bare.elements.map((element) => {
       if (element.sysml?.origin === undefined) return element
       const { origin: _origin, ...sysml } = element.sysml
       return { ...element, sysml }
     }),
-  }
+  })
   return fresh(model) === text ? model : diagram
 }

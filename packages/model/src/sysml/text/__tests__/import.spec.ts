@@ -16,7 +16,7 @@ const VEHICLES = `package Vehicles {
         in attribute <v> speed : Real[1] = 0;
         port fuel : ~FuelPort;
         part engine : Engine[0..1];
-        action drive;
+        calc drive;
     }
     part def Engine;
     part def SportsCar :> Vehicle, Base::Thing;
@@ -101,20 +101,20 @@ describe('SysML v2 text read into boxes and lines', () => {
 
   it('keeps what the general view does not draw as its text, untouched, on its owner; at the top on the source', () => {
     const text = `${VEHICLES}// the end
-action def Drive {
+calc def Drive {
     // first
-    then action start;
+    then calc start;
 }
 private import Power::*;
 `
     const { diagram } = readSysmlDiagram(text)
     expect(byName(diagram.elements, 'Vehicles').sysml?.unmapped).toEqual(['import ScalarValues::*;', 'dependency from Engine to ISQ::Mass;'])
-    expect(byName(diagram.elements, 'Vehicle').sysml?.unmapped).toEqual(['action drive;'])
+    expect(byName(diagram.elements, 'Vehicle').sysml?.unmapped).toEqual(['calc drive;'])
     expect(byName(diagram.elements, 'Engine').sysml?.unmapped).toBeUndefined()
     expect(diagram.sysmlSource).toEqual({
       id: 's1',
       text,
-      unmapped: ['action def Drive {\n    // first\n    then action start;\n}', 'private import Power::*;'],
+      unmapped: ['calc def Drive {\n    // first\n    then calc start;\n}', 'private import Power::*;'],
     })
   })
 
@@ -183,9 +183,9 @@ private import Power::*;
   })
 
   it('reads a file with nothing the general view draws as no boxes, its text kept', () => {
-    const { diagram } = readSysmlDiagram('action def Drive;\n')
+    const { diagram } = readSysmlDiagram('calc def Drive;\n')
     expect(diagram.elements).toEqual([])
-    expect(diagram.sysmlSource).toMatchObject({ unmapped: ['action def Drive;'] })
+    expect(diagram.sysmlSource).toMatchObject({ unmapped: ['calc def Drive;'] })
   })
 
   it('accounts for every element of any text: a box, a row, a doc, a line, or text kept on its owner', () => {

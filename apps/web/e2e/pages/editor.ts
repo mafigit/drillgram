@@ -897,6 +897,23 @@ export class DiagramEditor {
     await this.page.getByRole('textbox', { name: 'Relationship label' }).press('Enter')
   }
 
+  /**
+   * Draw a SysML transition (J144): a line picked as "Transition" under "SysML relationship", its
+   * trigger, guard and effect each in a field of its own.
+   */
+  async connectSysmlTransition(from: string, to: string, parts: TransitionParts = {}): Promise<void> {
+    const handle = this.element(from).getByTestId('connection-handle')
+    await handle.hover()
+    const [start, end] = [await centre(handle), await centre(this.element(to))]
+    await this.page.mouse.move(start.x, start.y)
+    await this.page.mouse.down()
+    await this.page.mouse.move(end.x, end.y, { steps: 5 })
+    await this.page.mouse.up()
+    await this.openLineStyle()
+    await this.page.getByRole('combobox', { name: 'SysML relationship' }).selectOption('Transition')
+    await this.fillTransition(parts)
+  }
+
   /** The relationships on the canvas that are SysML relationships of a metaclass (J139). */
   sysmlRelationship(metaclass: string): Locator {
     return this.relationships.and(this.page.locator(`[data-sysml="${metaclass}"]`))

@@ -26,6 +26,8 @@ test('J76 Each cloud has a library of its icons; a shape from it is its icon wit
     'UML profile',
     'UML interaction overview',
     'SysML',
+    'SysML action',
+    'SysML state',
   ])
   await page.getByRole('tab', { name: 'AWS' }).click()
   const aws = page.getByRole('tabpanel')

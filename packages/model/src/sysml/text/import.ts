@@ -1,5 +1,7 @@
 import { parseSysml } from './document'
 import { isSysmlLayoutPackage, readSysmlDrawing, readSysmlLayout } from './layout'
+import { INTERCONNECTION_BOXES, readInterconnection } from './importInterconnection'
+import { SYSML_BEHAVIOUR_BOXES, SysmlBehaviourReader } from './importBehaviour'
 import { isRequirementRow, REQUIREMENT_BOXES, requirementData, requirementIsBox, requirementLines } from './importRequirements'
 import { CASE_BOXES, caseBoxMetaclass, caseData, caseIsBox, caseObjective, includeLine, isCaseRow, sysmlMessage } from './importCases'
 import type { SysmlTextMessage } from './importCases'
@@ -52,12 +54,14 @@ const BOXES: Readonly<Record<string, SysmlMetaclass>> = {
   PortUsage: 'PortUsage',
   AttributeUsage: 'AttributeUsage',
   ItemUsage: 'ItemUsage',
+  ...INTERCONNECTION_BOXES,
+  // Behaviour (SysML 6/10): importBehaviour.ts.
+  ...SYSML_BEHAVIOUR_BOXES,
+  // Requirements (SysML 5/10): importRequirements.ts.
   ...REQUIREMENT_BOXES,
   ...CASE_BOXES,
 }
 
-/** The metaclass of the box an element of the text is, if it is one: by its metaclass, an actor by its membership too (SysML 7/10). */
-const boxMetaclass = (element: SysmlTextElement): SysmlMetaclass | undefined => caseBoxMetaclass(element) ?? BOXES[element.metaclass]
 
 /** Where the layout annotation places a box, on the view inside its owner. */
 export interface SysmlReadPlace {
@@ -111,8 +115,26 @@ class Reading {
   private readonly paths = new Map<string, number[]>()
   /** The messages of each owner's sequence (SysML 7/10), in the order of the text; undefined: the top of the file. */
   private readonly sequences = new Map<SysmlTextElement | undefined, SysmlTextMessage[]>()
+  private made = 0
+  private readonly behaviour: SysmlBehaviourReader
 
-  constructor(private readonly document: SysmlTextDocument) {}
+  constructor(private readonly document: SysmlTextDocument) {
+    this.behaviour = new SysmlBehaviourReader({
+      document,
+      idOf: (element) => this.ids.get(element),
+      addBox: (box) => this.elements.push(box),
+      newId: () => `e${this.ids.size + ++this.made}`,
+      isRow,
+      feature: (element) => this.feature(element),
+    })
+  }
+
+  /** What an element is as a box, its metaclass; undefined for no box. */
+  private metaclassOf(element: SysmlTextElement, owner: SysmlTextElement | undefined): SysmlMetaclass | undefined {
+    const behaviour = this.behaviour.metaclass(element, owner)
+    // An actor by its membership too (SysML 7/10).
+    return behaviour === null ? undefined : (behaviour ?? caseBoxMetaclass(element) ?? BOXES[element.metaclass])
+  }
 
   read(): { read: SysmlRead; paths: Map<string, number[]>; title?: string } {
     const top = this.document.elements.filter((element) => !isSysmlLayoutPackage(element))
@@ -150,14 +172,14 @@ class Reading {
   }
 
   private isBox(element: SysmlTextElement, owner: SysmlTextElement | undefined): boolean {
-    const metaclass = boxMetaclass(element)
+    const metaclass = this.metaclassOf(element, owner)
     if (metaclass === undefined || !requirementIsBox(element) || !caseIsBox(element)) return false
     if (element.metaclass !== 'AttributeUsage' || owner === undefined) return true
     return !(this.listsAttributes(owner) && isRow(element))
   }
 
   private listsAttributes(owner: SysmlTextElement): boolean {
-    const metaclass = boxMetaclass(owner)
+    const metaclass = this.metaclassOf(owner, owner.owner)
     return metaclass !== undefined && tidySysmlElement({ metaclass, attributes: [{ name: 'a' }] })?.attributes !== undefined
   }
 
@@ -173,8 +195,10 @@ class Reading {
       else if (owner !== undefined && isRequirementRow(member, owner)) continue
       else if (this.caseMember(member, owner)) continue
       else if (member.metaclass === 'Dependency' && this.dependency(member)) continue
+      else if (this.interconnection(member)) continue
       else if (owner !== undefined && member.metaclass === 'Documentation' && this.isFirstDoc(member, owner)) continue
       else if (owner !== undefined && member.metaclass === 'AttributeUsage' && this.listsAttributes(owner) && isRow(member)) continue
+      else if (this.behaviour.consumes(member, owner, this.relationships)) continue
       else keep(member)
     }
     return kept
@@ -187,11 +211,12 @@ class Reading {
   private box(element: SysmlTextElement, owner: SysmlTextElement | undefined, path: number[]): void {
     const id = this.ids.get(element)!
     this.paths.set(id, path)
-    const metaclass = boxMetaclass(element)!
+    const metaclass = this.metaclassOf(element, owner)!
     const at = this.elements.length
     // Its place first, so that the boxes come in the order of the text, an owner before its members.
     this.elements.push(undefined as unknown as DiagramElement)
     this.lines(element)
+    this.behaviour.headerLine(element, owner, this.relationships)
     const unmapped = this.walk(element.members, element, path)
     this.keptCount += unmapped.length
     const typing = element.references.find((reference) => reference.role === 'typing')
@@ -207,6 +232,7 @@ class Reading {
       direction: element.modifiers.direction,
       doc,
       attributes: rows.map((row) => this.feature(row)),
+      ...this.behaviour.parts(element, metaclass),
       ...requirementData(element, this.document.text),
       ...caseData(element, this.boxOf),
       origin: { source: SYSML_SOURCE_ID, path, ...(element.qualifiedName !== undefined && { qualifiedName: element.qualifiedName }) },
@@ -256,6 +282,13 @@ class Reading {
       const to = target === undefined ? undefined : this.ids.get(target)
       if (to !== undefined) this.relationships.push({ from: this.ids.get(element)!, to, sysml: { metaclass } })
     }
+  }
+
+  /** A connection, an interface, a binding or a flow between boxes (SysML 4/10): a line. False, and no line, where the text says more than a line keeps. */
+  private interconnection(element: SysmlTextElement): boolean {
+    const line = readInterconnection(element, this.document, (one) => this.ids.get(one))
+    if (line !== undefined) this.relationships.push(line)
+    return line !== undefined
   }
 
   /** A statement of requirements (SysML 5/10): a satisfy, a verify, a derivation or a refinement, read as lines where all its ends are boxes. */

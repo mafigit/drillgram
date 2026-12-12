@@ -1041,6 +1041,98 @@ test('J7 An agent draws SysML requirements: ids, text, a subject and a constrain
   }
 })
 
+test('J7 An agent draws SysML behaviour: an action flow with a fork and parameters, a state machine with a guarded transition', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    // An action def with its parameters as pins; it opens onto an action flow view.
+    const power = await call('add_box', { name: 'ProvidePower', sysml: { metaclass: 'ActionDefinition', parameters: [{ name: 'fuel', type: 'Fuel', direction: 'in' }] } })
+    await expect(editor.element('ProvidePower').getByRole('list', { name: 'parameters' }).getByRole('listitem')).toHaveText(['in fuel : Fuel'])
+    expect(await call('open_view', { inside_box_id: power.id })).toMatchObject({ view: { notation: 'sysmlActionFlow' } })
+    const start = await call('add_box', { name: 'start', sysml: { metaclass: 'StartNode' } })
+    const fork = await call('add_box', { name: 'split', sysml: { metaclass: 'ForkNode' } })
+    const cool = await call('add_box', { name: 'cool', sysml: { metaclass: 'ActionUsage' } })
+    await expect(editor.element('split').getByTestId('sysml-node')).toHaveAttribute('data-node', 'ForkNode')
+    await call('add_relationship', { from: start.id, to: fork.id, sysml: { metaclass: 'Succession' } })
+    const guarded = await call('add_relationship', { from: fork.id, to: cool.id, sysml: { metaclass: 'Succession', guard: 'hot' } })
+    expect(guarded).toMatchObject({ label: '[hot]', sysml: { metaclass: 'Succession', guard: 'hot' } })
+    await expect(editor.sysmlRelationship('Succession')).toHaveCount(2)
+    // A state def with its states; a transition says its trigger and guard on its line.
+    await call('open_view', { view_id: 'landscape' })
+    const states = await call('add_box', { name: 'VehicleStates', sysml: { metaclass: 'StateDefinition' } })
+    expect(await call('open_view', { inside_box_id: states.id })).toMatchObject({ view: { notation: 'sysmlStateTransition' } })
+    const off = await call('add_box', { name: 'Off', sysml: { metaclass: 'StateUsage' } })
+    const on = await call('add_box', { name: 'On', sysml: { metaclass: 'StateUsage', entry: 'action ignite' } })
+    await expect(editor.element('On').getByRole('list', { name: 'actions' }).getByRole('listitem')).toHaveText(['entry action ignite'])
+    const transition = await call('add_relationship', { from: off.id, to: on.id, sysml: { metaclass: 'Transition', trigger: 'StartSignal', guard: 'fuelOk' } })
+    expect(transition).toMatchObject({ label: 'StartSignal [fuelOk]' })
+    await call('edit_relationship', { relationship_id: transition.id, sysml: { metaclass: 'Transition', trigger: 'StartSignal', effect: 'action report' } })
+    expect(await call('read_workspace')).toMatchObject({
+      relationships: expect.arrayContaining([expect.objectContaining({ id: transition.id, label: 'StartSignal / action report', sysml: { metaclass: 'Transition', trigger: 'StartSignal', effect: 'action report' } })]),
+    })
+    // Written as SysML v2: the transition in its state def.
+    const exported = await call('export_diagram', { format: 'sysml' })
+    expect(exported.text).toContain('transition first Off accept StartSignal do action report then On;')
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
+test('J7 An agent draws a SysML interconnection view: parts with ports, a flow of an item between ports, its ends as feature chains', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    expect(await call('set_view_notation', { notation: 'sysmlInterconnection' })).toMatchObject({ view: { notation: 'sysmlInterconnection' } })
+    const car = await call('add_box', { name: 'Car', sysml: { metaclass: 'PartDefinition' } })
+    // Inside Car: the tank and the engine, each with a port on its border.
+    await call('open_view', { inside_box_id: car.id })
+    const tank = await call('add_box', { name: 'tank', sysml: { metaclass: 'PartUsage' } })
+    const engine = await call('add_box', { name: 'engine', sysml: { metaclass: 'PartUsage' } })
+    await call('open_view', { inside_box_id: tank.id })
+    const out = await call('add_box', { name: 'fuelOut', sysml: { metaclass: 'PortUsage', direction: 'out' } })
+    await call('open_view', { inside_box_id: engine.id })
+    const inlet = await call('add_box', { name: 'fuelIn', sysml: { metaclass: 'PortUsage', direction: 'in', type: 'FuelPort', isConjugated: true } })
+    await call('open_view', { inside_box_id: car.id })
+    await expect(editor.notation).toHaveAccessibleName('Notation: SysML interconnection view')
+    // Fuel flows from the tank's port to the engine's: the item on the line, an arrow the way it flows, the ends as chains.
+    const flow = await call('add_relationship', { from: out.id, to: inlet.id, sysml: { metaclass: 'FlowUsage', item: 'Fuel', sourceChain: 'tank.fuelOut', targetChain: 'engine.fuelIn' } })
+    expect(flow).toMatchObject({ sysml: { metaclass: 'FlowUsage', item: 'Fuel', sourceChain: 'tank.fuelOut', targetChain: 'engine.fuelIn' } })
+    await expect(editor.sysmlRelationship('FlowUsage')).toHaveAccessibleName('fuelOut to fuelIn: of Fuel')
+    await expect(editor.sysmlRelationship('FlowUsage').getByTestId('sysml-end-target')).toHaveAttribute('data-mark', 'filled-arrow')
+    await expect(editor.element('fuelIn').getByTestId('port-direction')).toHaveAttribute('data-direction', 'in')
+    // Made an interface typed by an interface def, named; written in its context, Car.
+    await call('edit_relationship', { relationship_id: flow.id, label: 'hose', sysml: { metaclass: 'InterfaceUsage', type: 'FuelLine' } })
+    await expect(editor.sysmlRelationship('InterfaceUsage')).toHaveAccessibleName('fuelOut to fuelIn: «interface» hose : FuelLine')
+    await call('open_view', { view_id: 'landscape' })
+    const written = await call('export_diagram', { format: 'sysml' })
+    expect(written.text).toContain('part def Car {\n    part tank {\n        out port fuelOut;\n    }\n    part engine {\n        in port fuelIn : ~FuelPort;\n    }\n    interface hose : FuelLine connect tank.fuelOut to engine.fuelIn;\n}\n')
+    // A connection between two definitions is no connection of features: check_diagram says so of each end, nothing refused.
+    const other = await call('add_box', { name: 'Engine', sysml: { metaclass: 'PartDefinition' } })
+    const wrong = await call('add_relationship', { from: car.id, to: other.id, sysml: { metaclass: 'ConnectionUsage' } })
+    const checked = await call('check_diagram')
+    expect((checked.hints as { rule: string }[]).filter((hint) => hint.rule === 'sysml.connection-end')).toEqual([
+      expect.objectContaining({ relationship_id: wrong.id, message: expect.stringContaining("Connection 'Car' to 'Engine' starts at Part def 'Car', which is no feature of its context") }),
+      expect.objectContaining({ relationship_id: wrong.id, message: expect.stringContaining("ends at Part def 'Engine', which is no feature of its context") }),
+    ])
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
 test('J7 An agent draws SysML cases and a sequence: a use case with its actor and an include, a verification case verifying a requirement, messages on a SysML sequence view', async ({ editor, consoleErrors }) => {
   await editor.open()
   const { url, token } = await editor.connectAgent()
@@ -1093,7 +1185,7 @@ test('J7 An agent imports SysML v2 text: packages with what is in them, as one c
   const call = toolCaller(client)
 
   try {
-    const text = 'package Vehicles {\n    part def Vehicle {\n        attribute mass : Real;\n        part engine : Engine;\n    }\n    part def Engine;\n    action def Drive;\n}\n'
+    const text = 'package Vehicles {\n    part def Vehicle {\n        attribute mass : Real;\n        part engine : Engine;\n    }\n    part def Engine;\n    calc def Drive;\n}\n'
     const imported = await call('import_sysml', { text })
     // The boxes it made, each with its metaclass and the box it stands in; what is no box is counted.
     const boxes = imported.boxes as { id: string; name: string; metaclass: string; parent?: string }[]
@@ -1107,7 +1199,7 @@ test('J7 An agent imports SysML v2 text: packages with what is in them, as one c
     expect(read).toMatchObject({
       boxes: expect.arrayContaining([
         expect.objectContaining({ id: vehicle!.id, sysml: expect.objectContaining({ metaclass: 'PartDefinition', attributes: [{ name: 'mass', type: 'Real' }], origin: expect.objectContaining({ qualifiedName: 'Vehicles::Vehicle' }) }) }),
-        expect.objectContaining({ id: vehicles!.id, sysml: expect.objectContaining({ metaclass: 'Package', unmapped: ['action def Drive;'] }) }),
+        expect.objectContaining({ id: vehicles!.id, sysml: expect.objectContaining({ metaclass: 'Package', unmapped: ['calc def Drive;'] }) }),
       ]),
     })
     // Exported as SysML v2 unedited: the text as it came in, byte for byte; renamed, that name alone changes.

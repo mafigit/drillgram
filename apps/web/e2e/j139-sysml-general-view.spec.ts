@@ -40,8 +40,12 @@ test('J139 Part defs with an attribute, a part inside its owner and a specializa
   await page.getByRole('button', { name: 'Add shape' }).click()
   await expect(page.getByRole('tab', { name: 'SysML', exact: true, selected: true })).toBeVisible()
   const offered = () => page.getByRole('tabpanel').getByRole('button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')))
-  // The general view's shapes, then the requirements' (SysML 5/10, J143), then each later slice's (cases, J145).
-  await expect.poll(async () => (await offered()).slice(0, 12)).toEqual(['Add Part def', 'Add Part', 'Add Port def', 'Add Port', 'Add Attribute def', 'Add Item def', 'Add Item', 'Add Package', 'Add Requirement def', 'Add Requirement', 'Add Constraint def', 'Add Constraint'])
+  // The general view's shapes, then the interconnection view's (SysML 4/10, J142), then the requirements' (SysML 5/10, J143), then the behaviour's (SysML 6/10) and cases' (SysML 7/10, J145).
+  await expect.poll(async () => (await offered()).slice(0, 15)).toEqual([
+    'Add Part def', 'Add Part', 'Add Port def', 'Add Port', 'Add Attribute def', 'Add Item def', 'Add Item', 'Add Package',
+    'Add Connection def', 'Add Interface def', 'Add Flow def',
+    'Add Requirement def', 'Add Requirement', 'Add Constraint def', 'Add Constraint',
+  ])
   await expect.poll(offered).toEqual(expect.arrayContaining(['Add Use case def', 'Add Actor', 'Add Verification def']))
   await page.keyboard.press('Escape')
 

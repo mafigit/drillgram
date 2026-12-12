@@ -208,3 +208,24 @@ objective, includes and a verification case's verifies as lines, messages as seq
 texts: every element is a box, a row, a doc, a line or kept text on its owner). Over the 310 `.sysml`
 files of the Release repository's tag `2026-10` (not committed): all read and imported, 7,613 boxes,
 732 lines, 6,017 members kept as text.
+
+# Behaviour (SysML 6/10)
+
+The import and the export of actions and states (`importBehaviour.ts`, `exportBehaviour.ts`); the
+rules are in docs/agents/sysml.md, "Behaviour".
+
+| What | Tests |
+| --- | --- |
+| An action def's parameters, actions and control nodes, its start and done; successions `first … then …`, `then …` and in a header; a state def's states, entry, do and exit, its start and transitions; send, accept, perform, decisions with guards, merges; what is kept as text | `behaviourDiagram.spec.ts` |
+| An imported text written back unedited, byte for byte; a transition and a succession added, one taken out, a guard edited in place; a state added with its entry, states renamed in transitions; parameters edited in place; a drawn action flow and state machine fresh | `behaviourDiagram.spec.ts` |
+| Generated action flows and state machines, written and read again, are the same model; written again from their own text, the same text | `behaviourDiagram.spec.ts` |
+# The interconnection view (SysML 4/10)
+
+`importInterconnection.ts` reads connection, interface and flow definitions as boxes and the
+statements `connect`, `interface`, `bind`, `flow` and `succession flow` as lines between the boxes of
+their ends' feature chains, the chains kept as written; `exportInterconnection.ts` writes them, a
+drawn line in its context, an imported statement as it was while its line is the same. The rules
+are in `docs/agents/sysml.md`, "The interconnection view". Tests: `interconnection.spec.ts`
+(examples: two levels of nesting, a chain into a part's type, every form, what stays text, edits),
+and the properties of `exportProperties.spec.ts` with these statements in the generated texts and
+lines in the generated models.

@@ -9,7 +9,7 @@ import { ACTIVITY_NODE_ABOUT, ACTIVITY_NODE_LABEL } from './activityNodes'
 import { STRUCTURE_ABOUT, STRUCTURE_LABEL } from './structureShapes'
 import type { UmlShapeElement } from './structureShapes'
 import { INTERACTION_NODE_ABOUT, INTERACTION_NODE_LABEL } from './interactionNodes'
-import { SYSML_ABOUT, SYSML_LABEL, SYSML_LIBRARY_METACLASSES } from './sysmlForm'
+import { SYSML_ABOUT, SYSML_ACTION_METACLASSES, SYSML_LABEL, SYSML_LIBRARY_METACLASSES, SYSML_STATE_METACLASSES } from './sysmlForm'
 
 export const KIND_LABEL: Record<ElementKind, string> = {
   box: 'Box',
@@ -192,6 +192,11 @@ export const NOTATION_LIBRARY: Record<ViewNotation, string> = {
   umlTiming: 'UML',
   // SysML v2's general view (SysML 1/10): its definitions and usages.
   sysmlGeneral: 'SysML',
+  // SysML 4/10: the interconnection view's parts, ports and connection definitions.
+  sysmlInterconnection: 'SysML',
+  // SysML 6/10: behaviour, an action's flow and a state machine.
+  sysmlActionFlow: 'SysML action',
+  sysmlStateTransition: 'SysML state',
   // SysML's sequence view (SysML 7/10): its lifelines are parts and occurrences.
   sysmlSequence: 'SysML',
 }
@@ -211,6 +216,10 @@ const STATE_SHAPES_OF_LIBRARY: { label: string; about: string; uml: UmlMetaclass
   { label: 'Terminate', about: 'A cross: the machine stops at once', uml: 'Pseudostate', pseudostate: 'terminate' },
 ]
 
+const sysmlShapeOf = (metaclass: SysmlMetaclass): Shape => {
+  const shape = sysmlShape({ metaclass })
+  return { kind: 'box', label: SYSML_LABEL[metaclass], about: SYSML_ABOUT[metaclass], sysml: metaclass, ...(shape && { shape }) }
+}
 const shapeOf = (kind: ElementKind): Shape => ({ kind, label: KIND_LABEL[kind], about: KIND_ABOUT[kind] })
 const shaped = (shape: BoxShape): Shape => ({ kind: 'box', label: SHAPE_ABOUT[shape].label, about: SHAPE_ABOUT[shape].about, shape })
 
@@ -289,10 +298,18 @@ export const SHAPE_LIBRARIES: ShapeLibrary[] = [
   {
     name: 'SysML',
     about: 'SysML v2, based on OMG SysML 2.0: definitions with square corners, usages with rounded ones, ports and packages',
-    shapes: SYSML_LIBRARY_METACLASSES.map((metaclass) => {
-      const shape = sysmlShape({ metaclass })
-      return { kind: 'box' as const, label: SYSML_LABEL[metaclass], about: SYSML_ABOUT[metaclass], sysml: metaclass, ...(shape && { shape }) }
-    }),
+    shapes: SYSML_LIBRARY_METACLASSES.map(sysmlShapeOf),
+  },
+  // SysML 6/10: an action flow's actions and control nodes, a state machine's states.
+  {
+    name: 'SysML action',
+    about: 'SysML v2 actions: actions with their parameters as pins, send and accept, and the nodes that steer the flow',
+    shapes: SYSML_ACTION_METACLASSES.map(sysmlShapeOf),
+  },
+  {
+    name: 'SysML state',
+    about: 'SysML v2 states: state defs, states with their entry, do and exit, and where the machine starts',
+    shapes: SYSML_STATE_METACLASSES.map(sysmlShapeOf),
   },
   {
     name: 'Network',
@@ -315,7 +332,7 @@ export function isUmlLibrary(name: string): boolean {
  * and as a tab of its own only on a view in a notation of theirs (J117, J139).
  */
 export function isModellingLibrary(name: string): boolean {
-  return isUmlLibrary(name) || name === 'SysML'
+  return isUmlLibrary(name) || name === 'SysML' || name.startsWith('SysML ')
 }
 
 /** The name the form gives any metaclass a library offers. */

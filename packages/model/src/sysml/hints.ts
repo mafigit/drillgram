@@ -4,6 +4,7 @@ import { isSysmlUsage } from './model'
 import type { SysmlConnectionMetaclass, SysmlMetaclass } from './model'
 import { along, ancestry, box, called, featureCalled, line, lineCalled, names, nameResolver, ownersOf, sysmlOf } from './hintParts'
 import type { SysmlLink, SysmlObject } from './hintParts'
+import { connectionEnd } from './interconnectionHints'
 import { REQUIREMENT_RULES } from './requirementHints'
 import { CASE_RULES } from './caseHints'
 
@@ -252,5 +253,5 @@ export const SYSML_RULES: RuleSet = {
   id: 'sysml',
   name: 'SysML',
   owns: (object) => object.sysml !== undefined,
-  rules: [unresolvedName, typingKind, multiplicity, redefinition, specializationCycle, ...REQUIREMENT_RULES, ...CASE_RULES],
+  rules: [unresolvedName, typingKind, multiplicity, redefinition, specializationCycle, connectionEnd, ...REQUIREMENT_RULES, ...CASE_RULES],
 }

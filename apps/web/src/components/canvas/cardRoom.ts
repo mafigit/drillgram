@@ -1,4 +1,4 @@
-import { CARD, STICKY_NOTE, controlNodeSize, instanceTitle, isInstance, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlCompartmentsOf, sysmlTitle, vertexSize } from '@drillgram/model'
+import { CARD, STICKY_NOTE, controlNodeSize, instanceTitle, isInstance, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlCompartmentsOf, sysmlNodeSize, sysmlTitle, vertexSize } from '@drillgram/model'
 import type { BoxShape, ElementKind, Size, SysmlElement, TableColumn, UmlElement } from '@drillgram/model'
 import { renderMarkdown } from '@/lib/markdown'
 import { languageIcon } from './codeLanguages'
@@ -35,7 +35,7 @@ export interface CardText {
  * The size of a card that is a UML sign alone: a pseudostate or a final state (J105, which has its
  * outline as its shape), a control node of an activity without an outline of its own (J106).
  */
-const signSize = (card: CardText): Size | undefined => vertexSize(card.uml) ?? (card.shape ? undefined : controlNodeSize(card.uml))
+const signSize = (card: CardText): Size | undefined => vertexSize(card.uml) ?? (card.shape ? undefined : (controlNodeSize(card.uml) ?? (card.uml ? undefined : sysmlNodeSize(card.sysml))))
 
 /**
  * The size a card needs to show all of its text: `CARD` for a card without a description or with

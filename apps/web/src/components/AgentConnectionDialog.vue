@@ -145,7 +145,7 @@ onBeforeUnmount(stop)
         variant="ghost"
         size="icon"
         :aria-label="connection ? 'Agent sharing active' : 'Connect agent'"
-        :title="connection ? 'Agent sharing active' : 'Connect agent'"
+        :title="connection ? 'Agent sharing active' : 'Connect agent: an AI agent reads and changes this workspace with you, over MCP'"
         :class="{ 'bg-accent': connection }"
         @pointerenter="askHelp"
         @focus="askHelp"

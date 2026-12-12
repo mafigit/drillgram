@@ -1,35 +1,43 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { XIcon } from '@lucide/vue'
+import { LoaderCircleIcon, XIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
-import { browserOnly } from '../lib/api'
+import { failureText } from '../lib/api'
 import { focusShown } from '../lib/focus'
-import { agentSharingAvailable } from '../lib/agentSharing'
+import { showError } from '../composables/useErrors'
 import { roomBelow } from '../spotlight/place'
 import { useSpotlight } from '../composables/useSpotlight'
 import { markTourSeen, tourSeen } from '../tour/seen'
-import { tourSteps } from '../tour/steps'
+import { forgetRun, keepRun, keptRun } from '../tour/run'
+import type { TourRun } from '../tour/run'
+import { TOUR_STEPS } from '../tour/steps'
 import { useNarrow, useTouch } from '../composables/useTouch'
 import type { TourPlace, TourScene } from '../tour/steps'
 
 // The tour (J63): a card that goes from one part of the editor to the next and says what it
 // is for, with a light on that part. The page under it stays the app: a step that asks for
-// something is done on the real thing, and the tour goes on when it was.
+// something is done on the real thing, and the tour goes on when it was. It is told in a
+// workspace of its own, made from the example (#92): the user's own stays as it was, and the
+// end leads back to it.
 const props = defineProps<{
   /** Where the editor is and what was done in it. */
   scene: TourScene
   /** Nothing was ever done in the open workspace: there the tour starts by itself, once in a browser. */
   fresh: boolean
+  /** The workspace that is open, by its id. */
+  workspace: string
   /** Fills the empty workspace with the example the tour is told on. */
   load: () => void
+  /** Makes the workspace the tour is told in, empty; its id. */
+  make: () => Promise<string>
+  /** Opens a workspace; whether it was opened (a question on the way may keep the user where they are). */
+  open: (workspace: string) => Promise<boolean>
+  /** Takes the example's workspace away. */
+  drop: (workspace: string) => Promise<unknown>
   /** Opens the diagram a step is about. */
   go: (where: TourPlace) => Promise<unknown>
-  /** Opens the history for the step about it; closes it behind that step, with the diagram back at now. */
-  history: (open: boolean) => void
   /** Brings cards of the example near, by their names, clear of the bottom of the screen the card of the tour takes. */
   near?: (names: string[], room: number) => unknown
-  /** Shows the whole diagram that is open. */
-  whole?: () => unknown
   /** Opens the catalogue of tutorials: offered on the last card. */
   learn?: () => unknown
   /** Selects a card of the example by its name. */
@@ -40,9 +48,10 @@ const touch = useTouch()
 /** A phone: the whole diagram is shown small, too small to work on a card of it. */
 const narrow = useNarrow()
 
-const steps = tourSteps(browserOnly, agentSharingAvailable)
+const steps = TOUR_STEPS
 /** The steps between the welcome and the goodbye: those are counted. */
 const COUNTED = steps.length - 2
+const LAST = steps.length - 1
 
 /** The step that is shown; none while there is no tour. */
 const index = ref<number>()
@@ -51,18 +60,21 @@ const step = computed(() => (index.value === undefined ? undefined : steps[index
 let before: TourScene = props.scene
 /** On the way to a step's diagram: what happens meanwhile is no answer to the step before. */
 let moving = false
+/** The tour under way: where it began, and the example's workspace it is told in. */
+let run: TourRun | undefined
+/** Going from one workspace to the other, at the start and at the end: its button is busy. */
+const busy = ref(false)
 
 async function show(to: number) {
   const next = steps[to]
   if (moving || !next) return
   moving = true
   try {
-    if ((next.history ?? false) !== (step.value?.history ?? false)) props.history(next.history ?? false)
     if (next.at && props.scene.at !== next.at) await props.go(next.at)
-    if (next.whole) await props.whole?.()
-    // The card of the tour stands out of the way under the cards brought near. Its height is
-    // that of the step before, at least that of a long step.
-    if (narrow.value && next.near) await props.near?.(next.near, roomBelow(Math.max(cardSize.value.height, 260)))
+    // The card of the tour stands out of the way under the cards brought near. On a phone its
+    // height is that of the step before, at least that of a long step; elsewhere it stands in a
+    // corner, beside them.
+    if (next.near && (narrow.value || next.near.everywhere)) await props.near?.(next.near.cards, roomBelow(narrow.value ? Math.max(cardSize.value.height, 260) : 0))
     if (next.select) await props.select?.(next.select)
     // The editor says where it is, and what was just done in it, on its next turn.
     await nextTick()
@@ -81,17 +93,51 @@ defineExpose({ start })
 
 function end() {
   markTourSeen()
+  forgetRun()
+  run = undefined
   index.value = undefined
 }
 
-function forward() {
-  if (index.value === undefined) return
-  if (index.value === 0) {
-    // Said yes to: from here on the tour does not start by itself again.
-    markTourSeen()
-    if (props.scene.objects === 0) props.load()
+/** "Start the tour": the example's workspace is made and opened; the tour goes on there. */
+async function begin() {
+  // Said yes to: from here on the tour does not start by itself again.
+  markTourSeen()
+  busy.value = true
+  try {
+    const made = await props.make()
+    keepRun({ step: 1, from: props.workspace, workspace: made })
+    if (!(await props.open(made))) {
+      forgetRun()
+      await props.drop(made)
+    }
+  } catch (failure) {
+    showError(`The tour could not make its workspace. ${failureText(failure)}`)
+  } finally {
+    busy.value = false
   }
-  if (index.value === steps.length - 1) end()
+}
+
+/** "Start your own diagram": back to the workspace the tour began in, as it was; the example's goes. */
+async function ownDiagram() {
+  const { from, workspace } = run ?? {}
+  if (!from || !workspace || from === workspace) return end()
+  busy.value = true
+  try {
+    if (!(await props.open(from))) return
+    markTourSeen()
+    forgetRun()
+    await props.drop(workspace)
+  } catch (failure) {
+    showError(`The example's workspace could not be taken away. ${failureText(failure)}`)
+  } finally {
+    busy.value = false
+  }
+}
+
+function forward() {
+  if (index.value === undefined || busy.value) return
+  if (index.value === 0) void begin()
+  else if (index.value === LAST) void ownDiagram()
   else void show(index.value + 1)
 }
 
@@ -108,47 +154,45 @@ watch(
   },
 )
 
-// A reload in the middle of the tour: it goes on at the step it was at. That belongs to the tab.
-const STEP_KEY = 'drillgram.tour.step'
+// A reload in the middle of the tour, or the workspace of the example just opened: it goes on at
+// the step it was at. That belongs to the tab.
 watch(index, (now) => {
-  try {
-    if (now === undefined || now === 0) window.sessionStorage.removeItem(STEP_KEY)
-    else window.sessionStorage.setItem(STEP_KEY, String(now))
-  } catch {
-    // Storage refused (a private window): a reload ends the tour.
-  }
+  if (run && now !== undefined && now > 0) keepRun((run = { ...run, step: now }))
 })
-function keptStep(): number | undefined {
-  try {
-    const kept = Number(window.sessionStorage.getItem(STEP_KEY))
-    return Number.isInteger(kept) && kept > 0 && kept < steps.length ? kept : undefined
-  } catch {
-    return undefined
-  }
-}
 
 onMounted(() => {
-  const kept = keptStep()
-  if (kept === undefined) {
+  const kept = keptRun()
+  // Only in the example's workspace: elsewhere the tour waits until the user is back there.
+  if (!kept || kept.workspace !== props.workspace) {
     if (props.fresh && !tourSeen()) start()
     return
   }
-  // The example comes back with the workspace: the step waits for it.
+  run = kept
+  // The example comes back with the workspace, or is loaded into it, new: the step waits for it.
+  if (props.scene.objects === 0) props.load()
   let resumed = false
   watch(
     () => props.scene.objects > 0,
     (loaded) => {
       if (!loaded || resumed) return
       resumed = true
-      void show(kept)
+      void show(kept.step)
     },
     { immediate: true },
   )
 })
 
+// The handle of the card a step asks to connect from is shown big enough to take (#92, main.css).
+watch(
+  () => step.value?.handle === true,
+  (shown) => document.documentElement.classList.toggle('tour-handle', shown),
+  { immediate: true },
+)
+onBeforeUnmount(() => document.documentElement.classList.remove('tour-handle'))
+
 // Where the light and the card are (useSpotlight): the light on what the step points at, the
 // card beside it.
-const { card, cardSize, light, place } = useSpotlight({ target: () => step.value?.target, orElse: () => step.value?.orElse, side: () => step.value?.side, active: () => step.value !== undefined })
+const { card, cardSize, light, place } = useSpotlight({ target: () => step.value?.target, side: () => step.value?.side, active: () => step.value !== undefined })
 const text = computed(() => (step.value && touch.value ? (step.value.touch ?? step.value.text) : step.value?.text))
 
 // The welcome and the goodbye stand over a page that waits: a modal dialog. The keyboard is with
@@ -208,7 +252,7 @@ function keepFocus(event: KeyboardEvent) {
             <h3 class="text-base leading-tight font-semibold tracking-tight">{{ step.title }}</h3>
           </div>
           <Button
-            v-if="index > 0 && index < steps.length - 1"
+            v-if="index > 0 && index < LAST"
             variant="ghost"
             size="icon-xs"
             class="text-muted-foreground -mt-1 -mr-1 shrink-0"
@@ -227,13 +271,23 @@ function keepFocus(event: KeyboardEvent) {
         <div v-if="index > 0 && index <= COUNTED" class="bg-muted h-1 overflow-hidden rounded-full" aria-hidden="true">
           <div class="tour-progress bg-primary h-full rounded-full" :style="{ width: `${(index / COUNTED) * 100}%` }" />
         </div>
-        <div class="flex items-center justify-end gap-2 pt-0.5">
-          <!-- The tour ends where a course can begin (Tutorial 2/11). -->
-          <Button v-if="index === steps.length - 1 && learn" variant="ghost" class="mr-auto" @click="end(), learn()">Learn</Button>
-          <Button v-if="index === 0" variant="ghost" @click="end">Skip the tour</Button>
+        <!-- The end (#92): the user's own diagram first, the example kept, or a course begun (Tutorial 2/11). -->
+        <div v-if="index === LAST" class="flex flex-col gap-2 pt-0.5">
+          <Button ref="primary" class="w-full" :disabled="busy" :aria-busy="busy" @click="forward">
+            <LoaderCircleIcon v-if="busy" class="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+            Start your own diagram
+          </Button>
+          <div class="flex items-center gap-2">
+            <Button v-if="learn" variant="ghost" :disabled="busy" @click="end(), learn()">Learn</Button>
+            <Button variant="outline" class="ml-auto" :disabled="busy" @click="end">Keep the example</Button>
+          </div>
+        </div>
+        <div v-else class="flex items-center justify-end gap-2 pt-0.5">
+          <Button v-if="index === 0" variant="ghost" :disabled="busy" @click="end">Skip the tour</Button>
           <Button v-else-if="index > 1" variant="ghost" @click="back">Back</Button>
-          <Button ref="primary" @click="forward">
-            {{ index === 0 ? 'Start the tour' : index === steps.length - 1 ? 'Done' : 'Next' }}
+          <Button ref="primary" :disabled="busy" :aria-busy="busy" @click="forward">
+            <LoaderCircleIcon v-if="busy" class="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+            {{ index === 0 ? 'Start the tour' : 'Next' }}
           </Button>
         </div>
       </section>

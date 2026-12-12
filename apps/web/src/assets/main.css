@@ -2463,3 +2463,12 @@
   background: color-mix(in oklch, var(--card) 40%, transparent);
   justify-content: flex-start;
 }
+
+/* The tour's step on connecting (J63, #92): the handle of the selected card is shown, at least
+   16 px of the screen however far out the diagram is, so that it is found and taken. */
+.tour-handle .vue-flow__node.selected .connect-handle {
+  opacity: 1;
+  width: max(16px, calc(16px / var(--zoom, 1)));
+  height: max(16px, calc(16px / var(--zoom, 1)));
+  border-width: max(2px, calc(2px / var(--zoom, 1)));
+}

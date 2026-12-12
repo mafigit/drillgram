@@ -20,7 +20,7 @@ void afterFirstLoad().then(() => (loaded.value = true))
     <!-- The sections of Home (J132) are one page: its list stays as one goes between them. -->
     <component :is="Component" :key="String(route.params.workspace ?? route.params.room ?? (route.meta.home ? 'home' : route.name))" />
   </RouterView>
-  <!-- An agent is connected to the open workspace: the window glows, and leaving asks first. -->
+  <!-- An agent is connected to the open workspace: a chip under the top bar says so, and leaving asks first. -->
   <AgentPresence />
   <!-- Without a server, kept in a folder the browser asks about again (J71). -->
   <FolderGate v-if="browserOnly" />

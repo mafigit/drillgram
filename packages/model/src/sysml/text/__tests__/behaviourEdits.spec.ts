@@ -202,6 +202,77 @@ describe('an else after a decision', () => {
   })
 })
 
+describe('a line to a box of no name of its own', () => {
+  const UNNAMED = `action def Drive {
+    first start;
+    then accept go : Go via p;
+    then send Stop() to driver;
+    then perform steer;
+    action sprint;
+    action crawl;
+}
+action def Other {
+    action far;
+}
+`
+  it('names the box in the text, and the line by that name', () => {
+    const text = edited(UNNAMED, (diagram) => {
+      diagram.relationships.push(
+        { from: named(diagram, 'sprint').id, to: named(diagram, 'accept').id, sysml: { metaclass: 'Succession' } },
+        { from: named(diagram, 'perform action').id, to: named(diagram, 'crawl').id, sysml: { metaclass: 'Succession' } },
+        { from: named(diagram, 'send').id, to: named(diagram, 'sprint').id, label: '[late]', sysml: { metaclass: 'Succession', guard: 'late' } },
+      )
+    })
+    const [was, now] = [UNNAMED.split('\n'), text.split('\n')]
+    expect(was.filter((line) => !now.includes(line))).toEqual(['    then accept go : Go via p;', '    then send Stop() to driver;', '    then perform steer;'])
+    expect(now.filter((line) => !was.includes(line))).toEqual([
+      '    then action accept1 accept go : Go via p;',
+      '    then action send1 send Stop() to driver;',
+      '    then perform action perform1 ::> steer;',
+      '    first sprint then accept1;',
+      '    first perform1 then crawl;',
+      '    first send1 if late then sprint;',
+    ])
+    const back = sysmlFormat.parse(text)
+    expect(lines(back)).toEqual(expect.arrayContaining(['sprint -> accept1 Succession', 'perform1 -> crawl Succession', 'send1 -> sprint Succession {"guard":"late"} "[late]"']))
+    expect(named(back, 'perform1').sysml).toMatchObject({ metaclass: 'PerformActionUsage', performs: 'steer' })
+    // A box renamed in the app is named so in the text, and by its lines.
+    const renamed = edited(UNNAMED, (diagram) => {
+      named(diagram, 'send').name = 'notify'
+      diagram.relationships.push({ from: named(diagram, 'notify').id, to: named(diagram, 'crawl').id, sysml: { metaclass: 'Succession' } })
+    })
+    expect(renamed).toContain('    then action notify send Stop() to driver;\n')
+    expect(renamed).toContain('    first notify then crawl;\n')
+  })
+
+  it('names a drawn box named by its keyword in a fresh text', () => {
+    const drawn: Diagram = {
+      level: 'context',
+      notation: 'sysmlActionFlow',
+      elements: [
+        { id: 'a', kind: 'box', name: 'Wait', sysml: { metaclass: 'ActionDefinition' } },
+        { id: 'g', kind: 'box', name: 'accept', inside: 'a', sysml: { metaclass: 'AcceptActionUsage', payload: 'go : Go' } },
+        { id: 'd', kind: 'box', name: 'decide', inside: 'a', sysml: { metaclass: 'DecisionNode' } },
+        { id: 'r', kind: 'box', name: 'run', inside: 'a', sysml: { metaclass: 'ActionUsage' } },
+      ],
+      relationships: [
+        { from: 'g', to: 'd', sysml: { metaclass: 'Succession' } },
+        { from: 'd', to: 'r', label: '[fast]', sysml: { metaclass: 'Succession', guard: 'fast' } },
+      ],
+    }
+    const text = sysmlFormat.serialize(drawn)
+    expect(text).toContain('    action accept1 accept go : Go;\n    decide decide1;\n')
+    expect(text).toContain('    first accept1 then decide1;\n    first decide1 if fast then run;\n')
+    expect(lines(sysmlFormat.parse(text)).sort()).toEqual(['accept1 -> decide1 Succession', 'decide1 -> run Succession {"guard":"fast"} "[fast]"'])
+  })
+
+  it('is refused in words where the box stands in another owner', () => {
+    const diagram = sysmlFormat.parse(UNNAMED)
+    diagram.relationships.push({ from: named(diagram, 'far').id, to: named(diagram, 'accept').id, sysml: { metaclass: 'Succession' } })
+    expect(() => sysmlFormat.serialize(diagram)).toThrow('The succession to "accept" could not be written into its SysML v2 text: "accept" has no name there and stands in "Drive", not in "Other", where the succession is written')
+  })
+})
+
 describe('the names of successions and transitions', () => {
   it('stay when their parts change', () => {
     expect(changed(DRIVE, edited(DRIVE, (diagram) => {

@@ -210,10 +210,7 @@ func (l *liveRooms) kept(ctx context.Context, db *store.Store, workspace string,
 		slog.Error("the room of a workspace was not told what its log kept", "workspace", workspace, "error", err)
 		return
 	}
-	views := make([]logEntryView, len(entries))
-	for i, entry := range entries {
-		views[i] = logEntryView{Seq: entry.Seq, At: entry.At, By: entry.By, Entry: entry.Entry}
-	}
+	views := viewLogEntries(entries)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, one := range r.seats {

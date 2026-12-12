@@ -156,10 +156,10 @@ func TestTheRoomHearsWhatTheLogKept(t *testing.T) {
 	// A viewer writes nothing: refused, and nobody hears of it.
 	cleo.post("/api/workspaces/"+shared+"/log", obj{"after": 0, "entries": []obj{{"id": "c1", "type": "change"}}}).is(http.StatusForbidden)
 	// Ben writes his change himself, as himself; everybody in the room hears what the log kept,
-	// he too (his other tabs would else miss it).
+	// he too (his other tabs would else miss it), and by his name (#87).
 	ben.post("/api/workspaces/"+shared+"/log", obj{"after": 0, "entries": []obj{{"id": "b1", "type": "change"}, {"id": "b2", "type": "change"}}}).is(http.StatusOK)
 	for _, socket := range sockets {
-		hears(t, socket, `{"type":"kept","head":2,"entries":[{"seq":1,"by":"`+benID+`","entry":{"id":"b1","type":"change"}},{"seq":2,"by":"`+benID+`","entry":{"id":"b2","type":"change"}}]}`)
+		hears(t, socket, `{"type":"kept","head":2,"entries":[{"seq":1,"by":"`+benID+`","name":"ben","entry":{"id":"b1","type":"change"}},{"seq":2,"by":"`+benID+`","name":"ben","entry":{"id":"b2","type":"change"}}]}`)
 	}
 	// Sent again, nothing new is kept: nothing to hear. Then a clear, which everybody hears.
 	ben.post("/api/workspaces/"+shared+"/log", obj{"after": 0, "entries": []obj{{"id": "b1", "type": "change"}, {"id": "b2", "type": "change"}}}).is(http.StatusOK)

@@ -321,10 +321,20 @@ func (s *server) moveWorkspace(c fiber.Ctx) error {
 }
 
 type logEntryView struct {
-	Seq   int64           `json:"seq"`
-	At    time.Time       `json:"at"`
-	By    string          `json:"by"`
+	Seq int64     `json:"seq"`
+	At  time.Time `json:"at"`
+	By  string    `json:"by"`
+	// Name says who By is, for the history (#87): the server's word, not what the entry says.
+	Name  string          `json:"name"`
 	Entry json.RawMessage `json:"entry"`
+}
+
+func viewLogEntries(entries []store.LogEntry) []logEntryView {
+	views := make([]logEntryView, len(entries))
+	for i, entry := range entries {
+		views[i] = logEntryView{Seq: entry.Seq, At: entry.At, By: entry.By, Name: entry.Name, Entry: entry.Entry}
+	}
+	return views
 }
 
 // maxEntries is how many entries one request may add to a log.
@@ -345,11 +355,7 @@ func (s *server) readLog(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	views := make([]logEntryView, len(entries))
-	for i, entry := range entries {
-		views[i] = logEntryView{Seq: entry.Seq, At: entry.At, By: entry.By, Entry: entry.Entry}
-	}
-	return c.JSON(fiber.Map{"head": head, "entries": views})
+	return c.JSON(fiber.Map{"head": head, "entries": viewLogEntries(entries)})
 }
 
 func (s *server) appendLog(c fiber.Ctx) error {

@@ -100,8 +100,11 @@ The web app needs it: see "The web app and the server" below.
   the same lock as any append. Other ids, another order, something else after them, an entry
   without an id or a "Start over" between are a 409. `DELETE` removes every entry and leaves
   one that says so, the numbers going on. The server keeps an entry as it came (`jsonb`) and reads
-  nothing of it but its id, and that only to know entries sent again. The browser's database
-  and a folder answer alike: the scenarios in `apps/server/internal/api/testdata/log.json` are
+  nothing of it but its id, and that only to know entries sent again. Each entry it gives comes
+  with `by`, the user who wrote it, and `name`, what that user is called now (their name, else
+  their address; empty when they are gone): the history names who made each change by it (J139,
+  #87), over the `who` a browser writes into its own change to show it at once (`vouched` in
+  `lib/workspaceLog.ts`). The browser's database and a folder name nobody. They answer alike: the scenarios in `apps/server/internal/api/testdata/log.json` are
   played by all three (`workspaces_test.go`, `logScenarios.spec.ts`).
 - **API:** `/api/health`, `/api/session` (who is signed in, or nobody: never a refusal),
   `/api/auth/config|login|logout`, `/api/auth/oidc/start|callback`,

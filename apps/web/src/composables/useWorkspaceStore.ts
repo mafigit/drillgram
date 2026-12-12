@@ -9,9 +9,10 @@ import type { HostSharing, Sharing } from '../collab/sharing'
 import { api, ApiError, browserOnly } from '../lib/api'
 import type { WorkspaceInfo } from '../lib/api'
 import { storedOutbox } from '../lib/outbox'
-import { WorkspaceLog } from '../lib/workspaceLog'
-import type { LogServer, Outbox, Problem, ServerEntry } from '../lib/workspaceLog'
+import { WorkspaceLog, vouched } from '../lib/workspaceLog'
+import type { LogServer, Outbox, Problem, SentEntry } from '../lib/workspaceLog'
 import { useWorkspaces } from './useWorkspaces'
+import { useSession } from './useSession'
 
 export interface WorkspaceStore {
   /** The workspace at the point of the change log the editor is at. */
@@ -65,7 +66,10 @@ const STORE: InjectionKey<WorkspaceStore> = Symbol('workspace store')
 export function serverLog(workspaceId: string): LogServer {
   const path = `/workspaces/${workspaceId}/log`
   return {
-    read: (after) => api.get<{ head: number; entries: ServerEntry[] }>(`${path}?after=${after}`),
+    async read(after) {
+      const { head, entries } = await api.get<{ head: number; entries: SentEntry[] }>(`${path}?after=${after}`)
+      return { head, entries: entries.map(vouched) }
+    },
     async append(after, entries) {
       try {
         return { ok: true, head: (await api.post<{ head: number }>(path, { after, entries })).head }
@@ -103,11 +107,11 @@ async function openLiveStore(workspaceId: string, onProblem: (problem: Problem) 
       return own.append(after, entries)
     },
   }
-  const [info, opened] = await Promise.all([api.get<WorkspaceInfo>(`/workspaces/${workspaceId}`), openLog(told, storedOutbox(workspaceId), onProblem)])
+  const [info, opened] = await Promise.all([api.get<WorkspaceInfo>(`/workspaces/${workspaceId}`), openLog(told, storedOutbox(workspaceId), onProblem, signedInName())])
   live = liveSharing({
     workspace: workspaceId,
     onEntries: (after, entries) => opened.log.tentative(after, entries),
-    onKept: (head, entries) => opened.log.received(head, entries),
+    onKept: (head, entries) => opened.log.received(head, entries.map(vouched)),
     onRole,
   })
   return { ...storeOf(opened, live), role: info.role }
@@ -173,12 +177,19 @@ export async function openSharedStore(
 type Opened = { log: WorkspaceLog; history: ShallowRef<History> }
 
 /** Reads a log and keeps the editor's history of it up to date. */
-async function openLog(server: LogServer, outbox: Outbox, onProblem: (problem: Problem) => void): Promise<Opened> {
+/** What the server calls the signed-in user (its live room and its log, #87): their name, else their address. */
+function signedInName(): string | undefined {
+  const user = useSession().user.value
+  return user ? user.name || user.email : undefined
+}
+
+async function openLog(server: LogServer, outbox: Outbox, onProblem: (problem: Problem) => void, who?: string): Promise<Opened> {
   // Made before the log calls back, filled when it is open.
   const history = shallowRef<History>()
   const log = await WorkspaceLog.open({
     server,
     outbox,
+    who,
     onHistory: (next) => (history.value = next),
     onProblem,
     newId: () => crypto.randomUUID(),

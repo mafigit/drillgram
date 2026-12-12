@@ -4805,6 +4805,7 @@ const changes = computed(() =>
   history.value.log.map((entry, i) => ({
     text: (entry.by === 'agent' ? 'Agent: ' : '') + describeEvent(history.value.states[i]!, entry.event),
     at: entry.at,
+    who: entry.who,
   })),
 )
 

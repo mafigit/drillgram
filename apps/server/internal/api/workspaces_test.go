@@ -163,8 +163,43 @@ type logView struct {
 		Seq   int64           `json:"seq"`
 		At    string          `json:"at"`
 		By    string          `json:"by"`
+		Name  string          `json:"name"`
 		Entry json.RawMessage `json:"entry"`
 	} `json:"entries"`
+}
+
+// The history says who made each change (#87): the server names the user who wrote an entry,
+// as they are called now, whatever the entry says of itself.
+func TestTheLogNamesWhoWroteEachEntry(t *testing.T) {
+	s := start(t)
+	ada, ben := s.user("ada@example.org"), s.user("ben@example.org")
+	id := workspaces(ada)[0].ID
+	ada.post("/api/workspaces/"+id+"/members", obj{"email": "ben@example.org", "role": "editor"}).is(http.StatusCreated)
+
+	ada.post("/api/workspaces/"+id+"/log", obj{"after": 0, "entries": []obj{{"type": "change", "who": "Ben"}}}).is(http.StatusOK)
+	ben.post("/api/workspaces/"+id+"/log", obj{"after": 1, "entries": []obj{{"type": "change"}, {"type": "wentTo", "position": 1}}}).is(http.StatusOK)
+	names := func(reader *client, after string) []string {
+		var log logView
+		reader.get("/api/workspaces/" + id + "/log?after=" + after).is(http.StatusOK).into(&log)
+		var names []string
+		for _, entry := range log.Entries {
+			names = append(names, entry.Name)
+		}
+		return names
+	}
+	if got := names(ben, "0"); fmt.Sprint(got) != "[ada ben ben]" {
+		t.Fatalf("the log names %q", got)
+	}
+
+	// A new name is the name of every entry; without one, the address says who.
+	ben.patch("/api/me", obj{"name": "Benjamin"}).is(http.StatusOK)
+	ada.patch("/api/me", obj{"name": ""}).is(http.StatusOK)
+	if got := names(ada, "0"); fmt.Sprint(got) != "[ada@example.org Benjamin Benjamin]" {
+		t.Fatalf("after the renames the log names %q", got)
+	}
+	if got := names(ada, "2"); fmt.Sprint(got) != "[Benjamin]" {
+		t.Fatalf("the log after 2 names %q", got)
+	}
 }
 
 func TestTheLogOfAWorkspaceIsAppendedToAndReadInOrder(t *testing.T) {

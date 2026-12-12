@@ -14,6 +14,8 @@ export interface LoggedEvent {
   event: WorkspaceEvent
   /** An agent made it; none: the person. */
   by?: ChangeAuthor
+  /** With a server, the name of the account whose browser made it (#87); none without one. */
+  who?: string
 }
 
 /**
@@ -43,7 +45,7 @@ export function startHistory(base: Workspace): History {
 }
 
 /** Apply a change and log it. A change that changes nothing is not logged. */
-export function record(history: History, event: WorkspaceEvent, at: string, by?: ChangeAuthor): History {
+export function record(history: History, event: WorkspaceEvent, at: string, by?: ChangeAuthor, who?: string): History {
   const before = history.states[history.cursor]!
   if (applyEvent(before, event) === before) return history
 
@@ -58,7 +60,7 @@ export function record(history: History, event: WorkspaceEvent, at: string, by?:
       ? { ...last.event, label: event.label, ...(event.technology !== undefined && { technology: event.technology }) }
       : undefined
   const kept = drawn ? history.cursor - 1 : history.cursor
-  const entry: LoggedEvent = drawn ? { ...last!, event: drawn } : { at, event, ...(by && { by }) }
+  const entry: LoggedEvent = drawn ? { ...last!, event: drawn } : { at, event, ...(by && { by }), ...(who && { who }) }
 
   let base = history.base
   let log = [...history.log.slice(0, kept), entry]

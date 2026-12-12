@@ -179,7 +179,7 @@ test('J7 A chip says an agent is connected, its changes are marked, and leaving 
   expect(consoleErrors).toEqual([])
 })
 
-test('J7 An agent edits boxes, relationships, views and history', async ({ editor, page, consoleErrors }) => {
+test('J7 An agent edits boxes, relationships, views and history', async ({ editor, page, server, account, consoleErrors }) => {
   await editor.open()
   const { url, token } = await editor.connectAgent()
   const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
@@ -228,7 +228,11 @@ test('J7 An agent edits boxes, relationships, views and history', async ({ edito
     await call('move_history', { action: 'redo' })
     await expect(editor.element('Order Queue')).toBeVisible()
     const history = await call('read_history')
-    expect(history.entries).toEqual(expect.arrayContaining([expect.objectContaining({ text: 'Imported 1 object' })]))
+    // With a server, each change names who made it (#87): the agent works in this person's tab.
+    const imported = (history.entries as { text: string; by?: string }[]).find((entry) => entry.text === 'Imported 1 object')
+    expect(imported).toBeDefined()
+    if (server) expect(imported?.by).toBe(account.name)
+    else expect(imported).not.toHaveProperty('by')
     const workspace = await call('read_workspace')
     expect(workspace.boxes).toEqual(expect.arrayContaining([expect.objectContaining({ id: api.id, parent: shop.id })]))
     expect(consoleErrors).toEqual([])

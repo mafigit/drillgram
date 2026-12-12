@@ -7,6 +7,26 @@ export interface ServerEntry {
   entry: LogEntry
 }
 
+/**
+ * An entry as the server sends it: with a server, also the name of the user who wrote it (#87);
+ * empty when that user is gone. The browser's database and a folder name nobody.
+ */
+export interface SentEntry extends ServerEntry {
+  name?: string
+}
+
+/**
+ * The entry with the server's word on who wrote a change: its name for the writer counts, not
+ * what the entry says of itself. Without that word, the entry as it is.
+ */
+export function vouched({ seq, name, entry }: SentEntry): ServerEntry {
+  if (name === undefined || entry.type !== 'change') return { seq, entry }
+  const named: Extract<LogEntry, { type: 'change' }> = { ...entry }
+  if (name) named.who = name
+  else delete named.who
+  return { seq, entry: named }
+}
+
 /** The log of one workspace on the server. A request that fails throws; `{ status }` when the server refused it. */
 export interface LogServer {
   /** The entries after the one numbered `after`, and the number of the newest. */
@@ -40,6 +60,8 @@ export type Problem = 'offline' | 'signInEnded' | 'online' | 'conflict' | 'signe
 export interface LogDeps {
   server: LogServer
   outbox: Outbox
+  /** With a server, the name of the signed-in user: their changes say so at once (#87). */
+  who?: string
   onHistory: (history: History) => void
   onProblem: (problem: Problem) => void
   /** An id for a new entry, one of a kind. */
@@ -128,12 +150,12 @@ export class WorkspaceLog {
 
   /** Makes a change: shown at once, then written. */
   dispatch(event: WorkspaceEvent, at: string, by?: ChangeAuthor): void {
-    this.took(changeEntry(this.history, event, at, this.deps.newId(), by))
+    this.took(changeEntry(this.history, event, at, this.deps.newId(), by, this.deps.who))
   }
 
   /** Makes a change and reports whether its specific entry reached storage. */
   dispatchSaved(event: WorkspaceEvent, at: string, by?: ChangeAuthor): Promise<boolean> {
-    return this.takeConfirmed(changeEntry(this.history, event, at, this.deps.newId(), by))
+    return this.takeConfirmed(changeEntry(this.history, event, at, this.deps.newId(), by, this.deps.who))
   }
 
   /** Says something about a diagram (J17): shown at once, then written; no step to undo. */

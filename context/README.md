@@ -938,7 +938,8 @@ Project started 2026-11-03.
   a change to see the diagram as it was; the diagram follows to where the change was made. A new
   change after going back drops the undone ones. Log and position survive a reload and are the
   same in every browser of the user: they are the workspace's log on the server (J60). The
-  editor works on the last 1000 changes.
+  editor works on the last 1000 changes. With a server, each change names the account that made
+  it, as the server has it (J139): an agent's change names the person whose tab it worked in.
 - Markdown on cards (J44): the description of a card is Markdown (CommonMark with tables,
   strikethrough, links found in plain text and task lists; `lib/markdown.ts`, markdown-it, MIT).
   HTML written in the text is shown as text. A card is as tall as its text needs, up to 480 px

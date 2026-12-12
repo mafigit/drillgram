@@ -16,6 +16,10 @@ import {
   setConnectionLabel,
 } from '../workspace'
 import type { Workspace } from '../workspace'
+import { applyEvent, deletedText } from '../events'
+import type { WorkspaceEvent } from '../events'
+import { bookshopExample } from '../examples'
+import { record, startHistory } from '../history'
 import { deletionImpact, dependencyMatrix, findUsages, impactText } from '../usages'
 
 // Where a box is used and what depends on it (J88), whatever its kind: the views it stands on,
@@ -137,11 +141,11 @@ describe('where a box is used', () => {
 })
 
 describe('what a delete takes with it', () => {
-  it('counts the connections and flow steps it deletes and the other views it takes the box off', () => {
+  it('counts the parts, diagrams, connections and flow steps it deletes and the other views it takes them off', () => {
     const ws = shop()
     const impact = deletionImpact(ws, 'inside-OnlineShop', ['API'])
-    expect(impact).toEqual({ connections: 3, steps: 1, views: 3 })
-    expect(impactText(impact, 1)).toBe('Deletes 3 connections and 1 flow step, and takes it off 3 views.')
+    expect(impact).toEqual({ deleted: ['API'], parts: { component: 1 }, diagrams: 1, flows: [], connections: 3, steps: 1, views: 3 })
+    expect(impactText(impact, 1)).toBe('Deletes API, its 1 component, 1 diagram, 3 connections and 1 flow step, and takes them off 3 views.')
     // As the delete itself does.
     const after = removeCards(ws, 'inside-OnlineShop', ['API'])
     expect(ws.model.connections.length - after.model.connections.length).toBe(3)
@@ -149,15 +153,126 @@ describe('what a delete takes with it', () => {
 
   it('says nothing when only a card of an added view goes', () => {
     const impact = deletionImpact(shop(), 'view-1', ['API'])
-    expect(impact).toEqual({ connections: 0, steps: 0, views: 0 })
+    expect(impact).toEqual({ deleted: [], parts: {}, diagrams: 0, flows: [], connections: 0, steps: 0, views: 0 })
     expect(impactText(impact, 1)).toBeUndefined()
   })
 
+  // #90: "Web Shop" of the bookshop holds containers, components, two diagrams and the flow "Checkout".
+  it('lists all that goes with a box that has parts, as the delete takes it', () => {
+    const ws = openView(bookshopExample(), ROOT_VIEW_ID)
+    const shopId = ws.model.objects.find((o) => o.name === 'Web Shop')!.id
+    const impact = deletionImpact(ws, ROOT_VIEW_ID, [shopId])
+    expect(impactText(impact, 1)).toBe(
+      'Deletes Web Shop, its 6 containers and 4 components, 2 diagrams, the flow "Checkout" (5 steps) and 14 connections, and takes them off 1 view.',
+    )
+  })
+
+  const none = { deleted: [], parts: {}, diagrams: 0, flows: [] }
   it('says it in words, one or many', () => {
-    expect(impactText({ connections: 1, steps: 0, views: 0 }, 1)).toBe('Deletes 1 connection.')
-    expect(impactText({ connections: 0, steps: 2, views: 0 }, 1)).toBe('Deletes 2 flow steps.')
-    expect(impactText({ connections: 0, steps: 0, views: 1 }, 1)).toBe('Takes it off 1 view.')
-    expect(impactText({ connections: 4, steps: 2, views: 3 }, 2)).toBe('Deletes 4 connections and 2 flow steps, and takes them off 3 views.')
+    expect(impactText({ ...none, connections: 1, steps: 0, views: 0 }, 1)).toBe('Deletes 1 connection.')
+    expect(impactText({ ...none, connections: 0, steps: 2, views: 0 }, 1)).toBe('Deletes 2 flow steps.')
+    expect(impactText({ ...none, connections: 0, steps: 0, views: 1 }, 1)).toBe('Takes it off 1 view.')
+    expect(impactText({ ...none, connections: 4, steps: 2, views: 3 }, 2)).toBe('Deletes 4 connections and 2 flow steps, and takes them off 3 views.')
+    expect(impactText({ deleted: ['A', 'B'], parts: { person: 1, container: 2 }, diagrams: 0, flows: [{ name: 'Pay', steps: 1 }, { name: 'Ship', steps: 0 }], connections: 0, steps: 0, views: 0 }, 2)).toBe(
+      'Deletes 2 boxes, their 1 person and 2 containers, the flow "Pay" (1 step) and the flow "Ship".',
+    )
+  })
+
+  // Any model, any cards of any view: the dialog states what the delete the editor sends removes.
+  const objectAt = (ws: Workspace, n: number) => ws.model.objects[n % (ws.model.objects.length || 1)]?.id ?? 'x'
+  const viewAt = (ws: Workspace, n: number) => ws.views[n % ws.views.length]!.id
+  const cardsOn = (ws: Workspace, viewId: string) => Object.keys(ws.views.find((v) => v.id === viewId)?.positions ?? {})
+  const cardAt = (ws: Workspace, viewId: string, n: number) => {
+    const placed = cardsOn(ws, viewId)
+    return placed[n % (placed.length || 1)] ?? 'x'
+  }
+  const connectionAt = (ws: Workspace, n: number) => ws.model.connections[n % (ws.model.connections.length || 1)]?.id ?? 'x'
+  const kinds = fc.constantFrom('box', 'person', 'softwareSystem', 'container', 'component', 'infrastructureNode')
+  // Weighted towards boxes inside boxes, connections and flows: what a delete takes along.
+  const edit: fc.Arbitrary<(ws: Workspace) => WorkspaceEvent> = fc.oneof(
+    { weight: 3, arbitrary: fc.tuple(fc.nat(), kinds).map(([v, kind]) => (ws: Workspace): WorkspaceEvent => ({ type: 'objectAdded', view: viewAt(ws, v), kind, name: 'Box' })) },
+    { weight: 3, arbitrary: fc.tuple(fc.nat(), kinds).map(([n, kind]) => (ws: Workspace): WorkspaceEvent => ({ type: 'objectAdded', view: `inside-${objectAt(ws, n)}`, kind, name: 'Part' })) },
+    { weight: 2, arbitrary: fc.tuple(fc.nat(), fc.nat()).map(([v, n]) => (ws: Workspace): WorkspaceEvent => ({ type: 'objectPlaced', view: viewAt(ws, v), object: objectAt(ws, n) })) },
+    {
+      weight: 3,
+      arbitrary: fc.tuple(fc.nat(), fc.nat(), fc.nat()).map(([v, a, b]) => (ws: Workspace): WorkspaceEvent => {
+        const view = viewAt(ws, v)
+        return { type: 'connected', view, from: cardAt(ws, view, a), to: cardAt(ws, view, b), label: 'uses' }
+      }),
+    },
+    { weight: 1, arbitrary: fc.nat().map((v) => (ws: Workspace): WorkspaceEvent => ({ type: 'flowAdded', view: viewAt(ws, v), name: 'Flow' })) },
+    { weight: 1, arbitrary: fc.tuple(fc.nat(), fc.boolean()).map(([v, copy]) => (ws: Workspace): WorkspaceEvent => ({ type: 'viewAdded', view: viewAt(ws, v), name: 'View', copy })) },
+    {
+      weight: 3,
+      arbitrary: fc.tuple(fc.nat(), fc.nat()).map(([v, c]) => (ws: Workspace): WorkspaceEvent => ({ type: 'flowStepAdded', view: viewAt(ws, v), connection: connectionAt(ws, c), text: 'Step' })),
+    },
+  )
+  const model = fc.array(edit, { minLength: 10, maxLength: 40 }).map((edits) => {
+    let history = startHistory(emptyWorkspace())
+    for (const make of edits) history = record(history, make(history.states[history.cursor]!), '2026-12-12T12:00:00.000Z')
+    return history.states[history.cursor]!
+  })
+  const byKind = (ws: Workspace, ids: Iterable<string>) => {
+    const counts: Record<string, number> = {}
+    for (const id of ids) {
+      const kind = ws.model.objects.find((o) => o.id === id)!.kind
+      counts[kind] = (counts[kind] ?? 0) + 1
+    }
+    return counts
+  }
+
+  it('states for any model exactly what the delete removes', () => {
+    fc.assert(
+      fc.property(model, fc.nat(), fc.array(fc.nat(), { minLength: 1, maxLength: 3 }), (saved, v, picks) => {
+        const viewId = viewAt(saved, v)
+        // What the editor shows and asks about: the view opened.
+        const ws = openView(saved, viewId)
+        const cards = [...new Set(picks.map((n) => cardAt(ws, viewId, n)))]
+        const impact = deletionImpact(ws, viewId, cards)
+        // What the editor sends.
+        const after = applyEvent(saved, { type: 'cardsRemoved', view: viewId, objects: cards })
+        const left = new Set(after.model.objects.map((o) => o.id))
+        const gone = ws.model.objects.filter((o) => !left.has(o.id)).map((o) => o.id)
+        const asked = gone.filter((id) => cards.includes(id))
+        expect(impact.deleted).toEqual(asked.map((id) => ws.model.objects.find((o) => o.id === id)!.name))
+        expect(impact.parts).toEqual(byKind(ws, gone.filter((id) => !cards.includes(id))))
+        expect(impact.connections).toBe(ws.model.connections.length - after.model.connections.length)
+        const kept = new Map(after.views.map((view) => [view.id, view]))
+        const lost = ws.views.filter((view) => !kept.has(view.id))
+        expect(impact.diagrams).toBe(lost.filter((view) => !view.flow).length)
+        expect(impact.flows).toEqual(lost.filter((view) => view.flow).map((view) => ({ name: view.name, steps: view.flow!.steps.length })))
+        const stayed = ws.views.filter((view) => kept.has(view.id))
+        expect(impact.steps).toBe(stayed.reduce((n, view) => n + (view.flow?.steps.length ?? 0) - (kept.get(view.id)!.flow?.steps.length ?? 0), 0))
+        expect(impact.views).toBe(stayed.filter((view) => view.id !== viewId && cardsOn(ws, view.id).some((id) => !cardsOn(after, view.id).includes(id))).length)
+        // And the words say each of those numbers, or nothing when nothing besides the cards goes.
+        const text = impactText(impact, cards.length)
+        const counts = [impact.connections, impact.steps, impact.views, impact.diagrams, ...Object.values(impact.parts)].filter((n) => n > 0)
+        if (counts.length === 0 && impact.flows.length === 0) expect(text).toBeUndefined()
+        for (const n of counts) expect(text).toMatch(new RegExp(`\\b${n} `))
+      }),
+      { numRuns: 150 },
+    )
+  })
+})
+
+describe('what a delete says on the change chip', () => {
+  it('names what went, and the lines that went with it', () => {
+    let ws = emptyWorkspace()
+    ws = addObject(ws, ROOT_VIEW_ID, 'softwareSystem', 'Shop')
+    ws = addObject(ws, ROOT_VIEW_ID, 'softwareSystem', 'Payments')
+    ws = connect(ws, ROOT_VIEW_ID, 'Shop', 'Payments', 'Pays with')
+    ws = openView(ws, ROOT_VIEW_ID)
+    expect(deletedText(ws, { type: 'cardsRemoved', view: ROOT_VIEW_ID, objects: ['Payments'] })).toBe('Deleted "Payments" and 1 line')
+    expect(deletedText(ws, { type: 'cardsRemoved', view: ROOT_VIEW_ID, objects: ['Shop', 'Payments'] })).toBe('Deleted 2 objects and 1 line')
+    expect(deletedText(ws, { type: 'connectionsRemoved', connections: ['c1'] })).toBe('Deleted the line "Shop" to "Payments"')
+    expect(deletedText(ws, { type: 'connectionsRemoved', connections: ['c1', 'c2'] })).toBe('Deleted 2 lines')
+    expect(deletedText(ws, { type: 'objectsRemoved', objects: ['Shop'] })).toBe('Deleted "Shop" and 1 line')
+    ws = addView(ws, ROOT_VIEW_ID, 'Runtime', true)
+    expect(deletedText(ws, { type: 'viewRemoved', view: 'view-1' })).toBe('Deleted the view "Runtime"')
+  })
+
+  it('says nothing of a change that deletes nothing', () => {
+    expect(deletedText(shop(), { type: 'viewRenamed', view: 'view-1', name: 'Later' })).toBeUndefined()
   })
 })
 

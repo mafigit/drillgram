@@ -656,6 +656,35 @@ export class DiagramEditor {
     await form.getByRole('button', { name: 'Group', exact: true }).click()
   }
 
+  /**
+   * The button on a frame that deletes it, by the frame's name (#90). It shows only while the
+   * frame is pointed at, has the focus or has its cards selected; else it is not there to find.
+   */
+  frameDelete(name: string): Locator {
+    return this.page.getByRole('button', { name: `Delete the group ${name}`, exact: true })
+  }
+
+  /** Delete a frame with its own button: the frame pointed at first, with a finger its name tapped (which selects its cards). */
+  async deleteFrame(name: string): Promise<void> {
+    const label = this.page.getByRole('button', { name: `Group ${name}`, exact: true })
+    const finger = await this.page.evaluate(() => matchMedia('(pointer: coarse)').matches)
+    if (finger) await label.tap()
+    else await label.hover()
+    await this.frameDelete(name).click()
+  }
+
+  /** Delete an added view: with the bin in its tab, or on a touch screen from the tab's menu (#90). */
+  async deleteView(name: string): Promise<void> {
+    const finger = await this.page.evaluate(() => matchMedia('(pointer: coarse)').matches)
+    if (finger) await this.page.getByRole('button', { name: `Actions of the view ${name}`, exact: true }).click()
+    await this.page.getByRole('button', { name: `Delete the view ${name}`, exact: true }).click()
+  }
+
+  /** Delete in the canvas's toolbar: the selected cards, or the chosen line (#90). */
+  get toolbarDelete(): Locator {
+    return this.page.getByRole('toolbar', { name: 'Diagram tools' }).getByRole('button', { name: 'Delete', exact: true })
+  }
+
   /** The tabs of the views of the open box, the first view first. */
   get views(): Locator {
     return this.page.getByRole('tablist', { name: 'Views' }).getByRole('tab')
@@ -1407,7 +1436,7 @@ export class DiagramEditor {
     return this.page.locator('[data-change-note]')
   }
 
-  /** "Undo" in the note of an arrangement (J125). */
+  /** "Undo" in the note of an arrangement or a delete (J125, J150). */
   get changeNoteUndo(): Locator {
     return this.changeNoteChip.getByRole('button', { name: 'Undo' })
   }

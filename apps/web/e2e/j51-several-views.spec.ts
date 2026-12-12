@@ -68,26 +68,29 @@ test('J51 A box has several views, each with its own cards and layout', async ({
   await page.keyboard.press('Enter')
   await expect(editor.views).toHaveText(['Structure', 'Deployment', 'Checkout flow'])
   // The button deletes at once, and undo brings the view back. A bin, not a "close" ×, large
-  // enough to hit (24 px) and not faded.
-  const bin = page.getByRole('button', { name: 'Delete the view Checkout flow' })
+  // enough to hit (24 px) and not faded. On a touch screen it is in the tab's menu (#90), whose
+  // button stands where the bin would.
+  const bin = page.getByRole('button', { name: hasTouch ? 'Actions of the view Checkout flow' : 'Delete the view Checkout flow' })
   await page.mouse.move(0, 0)
   const size = (await bin.boundingBox())!
   expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(24)
   await expect(bin).toHaveCSS('opacity', '1')
   // Only the open tab shows its bin; another one's waits, in its place, until it is pointed at.
-  const other = page.getByRole('button', { name: 'Delete the view Deployment' })
+  const other = page.getByRole('button', { name: hasTouch ? 'Actions of the view Deployment' : 'Delete the view Deployment' })
   if (!hasTouch) {
     await expect(other).toHaveCSS('opacity', '0')
     await editor.views.nth(1).hover()
     await expect(other).toHaveCSS('opacity', '1')
   }
-  await bin.click()
+  await editor.deleteView('Checkout flow')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(editor.views).toHaveText(['Structure', 'Deployment'])
-  await expect(page.getByRole('status').filter({ hasText: 'Deleted the view "Checkout flow"' })).toContainText('Undo brings it back')
+  // Said as every delete is (#90): the change chip with its Undo.
+  await expect(page.getByRole('status').filter({ hasText: 'Deleted the view "Checkout flow"' })).toBeVisible()
+  await expect(editor.changeNoteUndo).toBeVisible()
   await expect(editor.views.nth(0)).toHaveAttribute('aria-selected', 'true')
-  await expect(page.getByRole('button', { name: 'Delete the view Deployment' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Delete the view Structure' })).toHaveCount(0)
+  await expect(other).toBeVisible()
+  await expect(page.getByRole('button', { name: /^(Delete|Actions of) the view Structure$/ })).toHaveCount(0)
   await editor.undo()
   await expect(editor.views).toHaveText(['Structure', 'Deployment', 'Checkout flow'])
 

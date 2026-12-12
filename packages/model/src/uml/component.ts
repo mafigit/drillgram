@@ -70,6 +70,33 @@ export function portNameOutside(port: { uml?: { metaclass: string }; sysml?: { m
   return port.sysml?.metaclass === 'PortUsage' && port.uml === undefined
 }
 
+/**
+ * About how wide a character of a port's name is (11 px of text), and how high the name is: what
+ * the room kept for a name outside its box is reckoned with, before the browser draws it.
+ */
+export const PORT_NAME_CHARACTER = 6.6
+const PORT_NAME_HEIGHT = 16
+
+/**
+ * About where the name of a port drawn outside its box stands (`portNameOutside`, main.css
+ * `.port-name[data-outside]`): beside the port on the side away from the box, 3 px off it on the
+ * left and right, 2 px above or below it, as wide as its text with 4 px to spare.
+ */
+export function outsideNameBox(owner: Point & Size, port: Point & Size, title: string): Point & Size {
+  const width = Math.ceil(title.length * PORT_NAME_CHARACTER) + 4
+  const [x, y] = [port.x + port.width / 2, port.y + port.height / 2]
+  switch (portSide(owner, port)) {
+    case 'right':
+      return { x: port.x + port.width + 3, y: y - PORT_NAME_HEIGHT / 2, width, height: PORT_NAME_HEIGHT }
+    case 'left':
+      return { x: port.x - 3 - width, y: y - PORT_NAME_HEIGHT / 2, width, height: PORT_NAME_HEIGHT }
+    case 'top':
+      return { x: x - width / 2, y: port.y - 2 - PORT_NAME_HEIGHT, width, height: PORT_NAME_HEIGHT }
+    default:
+      return { x: x - width / 2, y: port.y + port.height + 2, width, height: PORT_NAME_HEIGHT }
+  }
+}
+
 /** Where a SysML box's ports start on its left and right sides: below its keyword and a name of two lines. */
 export const SYSML_PORTS_TOP = 72
 

@@ -191,6 +191,10 @@ import {
   sysmlDiagramOfView,
   canMoveSysmlView,
   sysmlViewMetaclassProblem,
+  inheritedChangeProblem,
+  outsideNameBox,
+  portNameOutside,
+  sysmlTitle,
 } from '@drillgram/model'
 import type { DriftEntry } from '@drillgram/model'
 import type { BorderSide, BoxShape, Connection as ModelConnection, Diagram, DiagramFile, DiagramLayout, DrawnBox, ElementKind, FrameLook, GroupStyle, Hint, ModelObject, ObjectDetails, Point, PseudostateKind, SequenceNotation, Size, SysmlConnection, SysmlConnectionMetaclass, SysmlMetaclass, SysmlViewChange, UmlConnection, UmlMetaclass, ViewGroup, WorkspaceEvent } from '@drillgram/model'
@@ -410,6 +414,12 @@ const viewPath = (viewId: string, rootViewId: string) => viewPathOf(route, viewI
 let agentWork = 0
 const dispatch = (event: WorkspaceEvent) => {
   if (frozen.value) return
+  // What a SysML part has from its definition is changed there (J152): said, not made.
+  const inherited = inheritedChangeProblem(workspace.value, event)
+  if (inherited !== undefined) {
+    showError(inherited)
+    return
+  }
   const was = history.value
   store.dispatch(event, agentWork > 0 ? 'agent' : undefined)
   sayDeleted(was)
@@ -1087,12 +1097,16 @@ const agentStore: WorkspaceStore = {
   ...store,
   dispatch: (event) => {
     refuseWhileViewing()
+    const inherited = inheritedChangeProblem(workspace.value, event)
+    if (inherited !== undefined) throw new Error(inherited)
     const was = history.value
     store.dispatch(event, 'agent')
     sayDeleted(was)
   },
   dispatchSaved: (event) => {
     refuseWhileViewing()
+    const inherited = inheritedChangeProblem(workspace.value, event)
+    if (inherited !== undefined) throw new Error(inherited)
     const was = history.value
     const saved = store.dispatchSaved(event, 'agent')
     sayDeleted(was)
@@ -2494,6 +2508,9 @@ const framed = computed(() => {
   const ws = workspace.value
   const viewOf = view.value.id
   const isInside = (id: string) => holdsCard(ws, viewOf, id)
+  // A SysML view shows what it exposes (SysML 8/10): where that is none of its box's own, the box
+  // is no frame around it, which would stand empty over its cards.
+  if (view.value.sysml !== undefined && !Object.keys(view.value.positions).some(isInside)) return undefined
   // What the frame is drawn around: its cards, no sticky note (J69).
   const sizes = (id: string) => isInside(id) && !isStickyNote(objects.get(id))
   return { about, isInside, sizes, parentOf: (id: string) => objects.get(id)?.parent }
@@ -2536,13 +2553,21 @@ const boundary = computed(() => {
   // The box's own ports stand on its frame (J109), not in it: the frame is around the rest.
   const ports = onFrame.value
   const within = (id: string) => sizes(id) && !ports.has(id)
-  const cards = nodes.value
-    .filter((node) => within(node.id))
-    .map((node) => ({
-      ...node.position,
-      width: typeof node.width === 'number' ? node.width : CARD.width,
-      height: typeof node.height === 'number' ? node.height : CARD.height,
-    }))
+  const boxOf = (node: (typeof nodes.value)[number]) => ({
+    ...node.position,
+    width: typeof node.width === 'number' ? node.width : CARD.width,
+    height: typeof node.height === 'number' ? node.height : CARD.height,
+  })
+  const byId = new Map(nodes.value.map((node) => [node.id, node]))
+  const objects = new Map(workspace.value.model.objects.map((object) => [object.id, object]))
+  const inner = nodes.value.filter((node) => within(node.id))
+  // The names of their ports that stand outside them (SysML) are inside it too.
+  const names = inner.flatMap((node) => {
+    const port = objects.get(node.id)
+    const owner = port?.parent === undefined ? undefined : byId.get(port.parent)
+    return port && owner && portNameOutside(port) ? [outsideNameBox(boxOf(owner), boxOf(node), sysmlTitle(port.name, port.sysml))] : []
+  })
+  const cards = [...inner.map(boxOf), ...names]
   return { name: about.name, kind: about.kind, instances: about.instances, ...frameAround(cards, linesInside(within, (link) => routes.value.get(link.id))) }
 })
 

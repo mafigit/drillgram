@@ -1,6 +1,7 @@
 import { CARD, cardSize, effectiveNotation, findViewInside, isStickyNote } from '../diagram/workspace'
 import type { ModelObject, Size, View, Workspace } from '../diagram/workspace'
-import { isPort } from '../uml/component'
+import { isPort, outsideNameBox, portNameOutside } from '../uml/component'
+import { sysmlTitle } from './features'
 
 // A part drawn inside its owner's card on one view (SysML 4/10's gaps), as SysML's interconnection
 // view draws a part's parts: where an interconnection view shows a box and a box inside it, however
@@ -31,6 +32,11 @@ interface Box {
 }
 
 const isPlaced = (view: View, id: string) => Object.hasOwn(view.positions, id)
+/** The box round some boxes. */
+const around = (boxes: readonly Box[]): Box => {
+  const [x, y] = [Math.min(...boxes.map((b) => b.x)), Math.min(...boxes.map((b) => b.y))]
+  return { x, y, width: Math.max(...boxes.map((b) => b.x + b.width)) - x, height: Math.max(...boxes.map((b) => b.y + b.height)) - y }
+}
 const boxOn = (view: View, id: string): Box => ({ ...view.positions[id]!, ...cardSize(view, id) })
 const inside = (inner: Box, outer: Box) => inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height
 
@@ -95,6 +101,15 @@ function nestedView(ws: Workspace, view: View, was: View | undefined): View {
     walk(container)
     return all
   }
+  /** What a card takes on the view: its box, and a port's name where it stands outside its box (`outsideNameBox`). */
+  const reach = (id: string): Box => {
+    const box = boxOn(current(), id)
+    const object = objects.get(id)
+    if (object?.parent === undefined || !isPort(object) || !portNameOutside(object) || !isPlaced(view, object.parent)) return box
+    return around([box, outsideNameBox(boxOn(current(), object.parent), box, sysmlTitle(object.name, object.sysml))])
+  }
+  /** What a card takes with all it holds and their ports, its own ports and their names too. */
+  const reachAll = (id: string): Box => around([boxOn(current(), id), ...held(id, true).map(reach)])
   /** How deep a container stands: one held by none is 0. */
   const depth = (id: string): number => {
     let count = 0
@@ -138,12 +153,15 @@ function nestedView(ws: Workspace, view: View, was: View | undefined): View {
       // What it holds comes with it, its ports too.
       const [dx, dy] = [positions[id]!.x - from.x, positions[id]!.y - from.y]
       for (const one of held(id, true)) positions[one] = { x: positions[one]!.x + dx, y: positions[one]!.y + dy }
+      // The names of its ports on its left side stand in the container too: it goes right by them.
+      const over = positions[id]!.x - reachAll(id).x
+      if (over > 0) for (const one of [id, ...held(id, true)]) positions[one] = { x: positions[one]!.x + over, y: positions[one]!.y }
     }
     settled.add(id)
   }
   // Each container as large as what it holds needs, the deepest first.
   for (const container of containers.sort((a, b) => depth(b) - depth(a))) {
-    const boxes = held(container).map((id) => boxOn(current(), id))
+    const boxes = held(container).map(reach)
     if (boxes.length === 0) continue
     const left = Math.min(...boxes.map((one) => one.x)) - PAD
     const top = Math.min(...boxes.map((one) => one.y)) - HEAD
@@ -158,7 +176,7 @@ function nestedView(ws: Workspace, view: View, was: View | undefined): View {
     Object.keys(positions).filter((id) => !nested.has(id) && id !== view.scope && !isPort(objects.get(id)) && !isStickyNote(objects.get(id)) && view.attached?.[id] === undefined)
   const near = (a: Box, b: Box) => a.x < b.x + b.width + GAP && b.x < a.x + a.width + GAP && a.y < b.y + b.height + GAP && b.y < a.y + a.height + GAP
   for (let round = 0; round < 50 && containers.length > 0; round++) {
-    const all = blocks().map((id) => ({ id, box: boxOn(current(), id) }))
+    const all = blocks().map((id) => ({ id, box: reachAll(id) }))
     const clash = all.flatMap((a) => all.filter((b) => a.id < b.id && near(a.box, b.box)).map((b) => [a, b] as const)).find(([a, b]) => holders.has(a.id) || holders.has(b.id))
     if (clash === undefined) break
     const [upper, lower] = clash[0].box.y <= clash[1].box.y ? clash : [clash[1], clash[0]]

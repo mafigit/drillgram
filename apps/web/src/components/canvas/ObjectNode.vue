@@ -449,22 +449,33 @@ const textFieldStyle = computed(() => ({
 /**
  * Far out a box with parts has its badge on its bottom edge (main.css `.card-open.has-parts`). A
  * name that reaches down there (two lines on a short card, far out) keeps it lower, under its last
- * line (#74): where the name ends, px of the diagram from the card's top, as the card lays it out.
+ * line (#74), and so does a row of a compartment (a SysML card's attributes): where the lower of
+ * them ends, px of the diagram from the card's top, as the card lays it out.
  */
 const nameFoot = ref<number>()
 const hasBadge = computed(() => far.value && props.data.opens && props.data.parts > 0 && !isVertexSign.value)
 function measureNameFoot() {
-  const name = card.value?.querySelector<HTMLElement>('[data-card-name]')
-  let foot: number | undefined
-  if (name && name.offsetHeight > 0) {
-    foot = name.offsetHeight
-    let at: HTMLElement | null = name
+  /** Where an element of the card ends, px of the diagram from the card's top; undefined for one not laid out in it. */
+  const footOf = (element: HTMLElement): number | undefined => {
+    if (element.offsetHeight === 0) return undefined
+    let foot = element.offsetHeight
+    let at: HTMLElement | null = element
     while (at && at !== card.value) {
       foot += at.offsetTop
       at = at.offsetParent as HTMLElement | null
     }
-    if (!at) foot = undefined
+    return at ? foot : undefined
   }
+  const name = card.value?.querySelector<HTMLElement>('[data-card-name]')
+  // The rows of its compartments too (attributes, ports, …), each as far as its compartment shows it:
+  // the badge goes under the last one it would lie on, as under the name.
+  const rows = [...(card.value?.querySelectorAll<HTMLElement>('.card-compartment') ?? [])].flatMap((compartment) => {
+    const last = [...compartment.querySelectorAll<HTMLElement>('li')].at(-1)
+    const [row, shown] = [last && footOf(last), footOf(compartment)]
+    return row === undefined || shown === undefined ? [] : [Math.min(row - compartment.scrollTop, shown)]
+  })
+  const feet = [...(name ? [footOf(name)] : []), ...rows].filter((foot): foot is number => foot !== undefined)
+  const foot = feet.length === 0 ? undefined : Math.max(...feet)
   if (nameFoot.value !== foot) nameFoot.value = foot
 }
 let footWatch: ResizeObserver | undefined

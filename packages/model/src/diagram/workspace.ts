@@ -18,7 +18,8 @@ import type { PseudostateKind } from '../uml/state'
 import { controlNodeSize } from '../uml/activity'
 import { isArtifact } from '../uml/deployment'
 import { profilesShown } from '../uml/profile'
-import { PORT_SIZE, SYSML_PORTS_TOP, isPort, nextPinPlace, nextPortPlace, pinSide, portNameOutside, portPlace, portSide, portSize, portsAround } from '../uml/component'
+import { PORT_SIZE, SYSML_PORTS_TOP, isPort, nextPinPlace, nextPortPlace, outsideNameBox, pinSide, portNameOutside, portPlace, portSide, portSize, portsAround } from '../uml/component'
+import { sysmlTitle } from '../sysml/features'
 import { sysmlDiagramOfView } from '../sysml/view'
 import { isInterconnectionLine } from '../sysml/interconnection'
 import { sysmlViewProblem, withSysmlViews } from '../sysml/views'
@@ -359,6 +360,20 @@ export function frameOfView(ws: Workspace, viewId: string): (Point & Size) | und
   return view?.scope === undefined ? undefined : frameOf(ws, view)
 }
 
+/**
+ * The names of the ports on a view that stand outside their boxes (`portNameOutside`), by the
+ * ports' ids: about where each is drawn (`outsideNameBox`), with the cards where `changed` puts
+ * them. What a frame or a container goes round reaches round these too.
+ */
+export function portNameBoxes(ws: Workspace, view: View, changed: Readonly<Record<string, Point & Partial<Size>>> = {}): Map<string, Point & Size> {
+  const names = new Map<string, Point & Size>()
+  for (const port of ws.model.objects) {
+    if (port.parent === undefined || !portNameOutside(port) || !isPlaced(view, port.id) || !isPlaced(view, port.parent)) continue
+    names.set(port.id, outsideNameBox(cardBox(view, port.parent, changed), cardBox(view, port.id, changed), sysmlTitle(port.name, port.sysml)))
+  }
+  return names
+}
+
 function frameOf(ws: Workspace, view: View, changed: Readonly<Record<string, Point & Partial<Size>>> = {}): Point & Size {
   const objects = new Map(ws.model.objects.map((object) => [object.id, object]))
   // Not the ports on the frame, nor what is stuck on them, however far (a port of a port, SysML):
@@ -370,7 +385,10 @@ function frameOf(ws: Workspace, view: View, changed: Readonly<Record<string, Poi
     seen.add(id)
     return onFrameAfterAll(on, seen)
   }
-  const own = Object.keys(view.positions).filter((id) => holds(ws, view, id) && !onFrameAfterAll(id)).map((id) => cardBox(view, id, changed))
+  const ids = Object.keys(view.positions).filter((id) => holds(ws, view, id) && !onFrameAfterAll(id))
+  // The names of their ports that stand outside them too (`portNameBoxes`).
+  const names = ids.length === 0 ? new Map<string, Point & Size>() : portNameBoxes(ws, view, changed)
+  const own = [...ids.map((id) => cardBox(view, id, changed)), ...ids.flatMap((id) => names.get(id) ?? [])]
   const cards = own.length > 0 ? own : [{ x: 40, y: 40, ...CARD }]
   const x = Math.min(...cards.map((card) => card.x)) - FRAME.side
   const y = Math.min(...cards.map((card) => card.y)) - FRAME.top

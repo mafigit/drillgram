@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { ROOT_VIEW_ID, applyEvent, sysmlTitle, checkWorkspace, effectiveNotation, emptyWorkspace, findViewInside, nestedCards, sysmlDiagramOfView, sysmlElementProblem, sysmlConnectionProblem, tidySysmlElement, validateWorkspace } from '../../index'
+import { ROOT_VIEW_ID, applyEvent, cardSize, frameOfView, portNameBoxes, sysmlTitle, checkWorkspace, effectiveNotation, emptyWorkspace, findViewInside, nestedCards, sysmlDiagramOfView, sysmlElementProblem, sysmlConnectionProblem, tidySysmlElement, validateWorkspace } from '../../index'
 import type { ModelObject, Workspace } from '../../index'
 import { readSysmlDiagram, writeSysmlDiagram } from '../text/index'
-import { asWritten, keptInheritedFeatures, ownEnd } from '../inherited'
+import { asWritten, inheritedChangeProblem, keptInheritedFeatures, ownEnd } from '../inherited'
 
 // What a part usage has from its definition (J152): copies of the def's parts and ports, its lines
 // between them, a line's chain followed into them; none of it written into the text or hinted at.
@@ -91,12 +91,35 @@ describe('what a part usage inherits from its definition', () => {
     ])
   })
 
+  it('makes room in a part\'s card, and in the view\'s frame, for the names of its parts\' ports outside their cards', () => {
+    const inside = findViewInside(ws, 'Robot')!
+    const names = portNameBoxes(ws, inside)
+    type Box = { x: number; y: number; width: number; height: number }
+    const holds = (outer: Box, inner: Box) => inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height
+    const sensing = { ...inside.positions.sensing!, ...cardSize(inside, 'sensing') }
+    for (const port of ['sensing__controller__pwrIn', 'sensing__controller__sensorIn', 'sensing__sensor__dataOut', 'sensing__sensor__pwr']) {
+      expect(names.has(port), port).toBe(true)
+      expect(holds(sensing, names.get(port)!), port).toBe(true)
+    }
+    const frame = frameOfView(ws, inside.id)!
+    for (const [port, name] of names) expect(holds(frame, name), port).toBe(true)
+  })
+
   it('writes the text as it came in, and hints at nothing', () => {
     expect(writeSysmlDiagram(sysmlDiagramOfView(ws, ROOT_VIEW_ID))).toBe(ROBOT)
     expect(checkWorkspace(ws)).toEqual([])
     expect(ownEnd(ws, 'sensing__controller__pwrIn')).toBe('sensing')
     expect(asWritten(ws).model.objects.some((o) => o.sysml?.inherited !== undefined)).toBe(false)
     expect(ends(asWritten(ws))).toEqual(['sensor -> controller', 'supply -> sensing', 'supply -> sensing'])
+  })
+
+  it('writes a line drawn to inherited ports with the chain down to them', () => {
+    const robot = findViewInside(ws, 'Robot')!.id
+    const drawn = applyEvent(ws, { type: 'connected', view: robot, from: 'supply__pwrOut', to: 'sensing__sensor__dataOut', sysml: { metaclass: 'ConnectionUsage' } })
+    expect(writeSysmlDiagram(sysmlDiagramOfView(drawn, ROOT_VIEW_ID))).toContain('        connect supply.pwrOut to sensing.sensor.dataOut;\n')
+    // It stays on those ports.
+    expect(drawn.model.connections.at(-1)).toMatchObject({ from: 'supply__pwrOut', to: 'sensing__sensor__dataOut' })
+    expect(checkWorkspace(drawn)).toEqual([])
   })
 
   it('follows the definition: a port added there is on the copies too, and goes with it', () => {
@@ -135,6 +158,24 @@ describe('what a part usage inherits from its definition', () => {
     expect(sysmlTitle('controller', box(ws, 'sensing__controller')!.sysml)).toBe('^controller : Controller')
     expect(sysmlTitle('pwr', box(ws, 'sensing__sensor__pwr')!.sysml)).toBe('^pwr : ~PowerPort')
     expect(sysmlTitle('sensing', box(ws, 'sensing')!.sysml)).toBe('sensing : Sensing')
+  })
+
+  it('refuses an edit of what a part has from its definition, saying where it is changed; moving its card or connecting it is no edit', () => {
+    const said = '"controller" is what "sensing" has from its definition "Sensing": change it there.'
+    expect(inheritedChangeProblem(ws, { type: 'objectRenamed', object: 'sensing__controller', name: 'ctl' })).toBe(said)
+    expect(inheritedChangeProblem(ws, { type: 'objectsRemoved', objects: ['supply', 'sensing__controller'] })).toBe(said)
+    expect(inheritedChangeProblem(ws, { type: 'changesApplied', label: 'Two', events: [{ type: 'objectRenamed', object: 'supply', name: 's' }, { type: 'objectFilled', object: 'sensing__controller', colour: 'blue' }] })).toBe(said)
+    expect(inheritedChangeProblem(ws, { type: 'objectMovedInto', object: 'pwrIn', into: 'sensing__controller' })).toBe(said)
+    // A port of a copy: what the copied part has from its own definition.
+    expect(inheritedChangeProblem(ws, { type: 'objectRenamed', object: 'sensing__controller__pwrIn', name: 'p' })).toBe('"pwrIn" is what "controller" has from its definition "Controller": change it there.')
+    // A box added inside a copy, on the view inside it.
+    const inside = { ...ws, views: [...ws.views, { id: 'inside-copy', scope: 'sensing__controller', positions: {}, connections: [] }] }
+    expect(inheritedChangeProblem(inside, { type: 'objectAdded', view: 'inside-copy', kind: 'container', name: 'x' })).toBe(said)
+    const robot = findViewInside(ws, 'Robot')!.id
+    expect(inheritedChangeProblem(ws, { type: 'objectsMoved', view: robot, moves: [{ object: 'sensing__controller', to: { x: 0, y: 0 } }] })).toBeUndefined()
+    expect(inheritedChangeProblem(ws, { type: 'cardsRemoved', view: robot, objects: ['sensing__controller'] })).toBeUndefined()
+    expect(inheritedChangeProblem(ws, { type: 'connected', view: robot, from: 'supply__pwrOut', to: 'sensing__sensor__dataOut' })).toBeUndefined()
+    expect(inheritedChangeProblem(ws, { type: 'objectRenamed', object: 'controller', name: 'ctl' })).toBeUndefined()
   })
 
   it('keeps the mark as the form of the data says it: a text, only on a usage or a junction', () => {

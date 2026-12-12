@@ -1,4 +1,4 @@
-import { CARD_GAP, isPort, portNameOutside, sysmlPortsHeight, sysmlTitle } from '@drillgram/model'
+import { CARD_GAP, PORT_NAME_CHARACTER, isPort, portNameOutside, sysmlPortsHeight, sysmlTitle } from '@drillgram/model'
 import type { Diagram, DiagramElement, Point, Size } from '@drillgram/model'
 
 // Where the boxes of an imported SysML v2 text go (SysML 2/10, J141), view by view: the top of the
@@ -17,8 +17,8 @@ export type SysmlArrange = (cards: (Box & { id: string })[], lines: { from: stri
 
 /** Where the first card of a view stands when the file places none of it. */
 const START = { x: 40, y: 40 }
-/** About how wide a port's name is per character, at its 11 px (main.css `.port-name`). */
-const NAME_CHARACTER = 6.6
+/** About how wide a port's name is per character, at its 11 px (main.css `.port-name`): the model's reckoning (`outsideNameBox`). */
+const NAME_CHARACTER = PORT_NAME_CHARACTER
 /** From a card's border to the far end of a port's name outside it: half the port, the gap, the padding. */
 const NAME_OFF = 12 + 3 + 4
 

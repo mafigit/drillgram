@@ -1,5 +1,6 @@
 import { effectiveNotation, removeConnections, removeObjects } from '../diagram/workspace'
 import type { Connection, ModelObject, View, Workspace } from '../diagram/workspace'
+import type { WorkspaceEvent } from '../diagram/events'
 import { segmentsOf } from './hintParts'
 import { isPort } from '../uml/component'
 import { INTERCONNECTION_CONNECTIONS, isInterconnectionJunction } from './interconnection'
@@ -181,11 +182,27 @@ export function keptInheritedFeatures(before: Workspace, after: Workspace): Work
     }
     return at
   }
+  /** The chain down to an inherited box from the box of its own it stands in: `sensing.sensor.dataOut`. */
+  const chainTo = (id: string): string | undefined => {
+    const steps: string[] = []
+    let at = finalById.get(id)
+    for (let count = 0; at !== undefined && count <= finalById.size; at = finalById.get(at.parent ?? ''), count++) {
+      steps.unshift(/^[A-Za-z_][A-Za-z0-9_]*$/.test(at.name) ? at.name : `'${at.name.replace(/['\\]/g, '\\$&')}'`)
+      if (!isInherited(at)) return steps.join('.')
+    }
+    return undefined
+  }
   const retargeted = (connection: Connection): Connection => {
-    const sysml = connection.sysml as SysmlConnection | undefined
+    let sysml = connection.sysml as SysmlConnection | undefined
     if (sysml === undefined || !LINES.has(sysml.metaclass)) return connection
+    // A line of its own drawn to an inherited box keeps the chain down to it, which the export writes.
+    if (!isInherited(connection)) {
+      const source = sysml.sourceChain === undefined && isInherited(finalById.get(connection.from)) ? chainTo(connection.from) : undefined
+      const target = sysml.targetChain === undefined && isInherited(finalById.get(connection.to)) ? chainTo(connection.to) : undefined
+      if (source !== undefined || target !== undefined) sysml = { ...sysml, ...(source !== undefined && { sourceChain: source }), ...(target !== undefined && { targetChain: target }) }
+    }
     const [from, to] = [deepest(connection.from, sysml.sourceChain), deepest(connection.to, sysml.targetChain)]
-    return from === connection.from && to === connection.to ? connection : { ...connection, from, to }
+    return from === connection.from && to === connection.to && sysml === connection.sysml ? connection : { ...connection, from, to, sysml }
   }
   const ownLines = after.model.connections.filter((c) => !isInherited(c)).map(retargeted)
   // A def's lines between its members, on each usage typed by it, by the ids of the copies of their ends.
@@ -272,4 +289,47 @@ function shownView(before: Workspace, after: Workspace, view: View): View {
   const fresh = lines.filter((c) => !before.model.connections.some((one) => one.id === c.id) || !shows(was, c.from) || !shows(was, c.to))
   if (positions === view.positions && fresh.length === 0) return view
   return { ...shown, connections: [...view.connections, ...fresh.map((c) => c.id)] }
+}
+
+/** The boxes a change edits in the model, by the kind of change: what it is about, not where it stands. */
+const EDITED: Partial<Record<WorkspaceEvent['type'], (event: never) => readonly string[]>> = {
+  objectEdited: (event: { object: string }) => [event.object],
+  objectRenamed: (event: { object: string }) => [event.object],
+  objectKindChanged: (event: { object: string }) => [event.object],
+  objectFilled: (event: { object: string }) => [event.object],
+  objectIconsSet: (event: { object: string }) => [event.object],
+  objectTagged: (event: { object: string }) => [event.object],
+  objectUntagged: (event: { object: string }) => [event.object],
+  objectMovedInto: (event: { object: string; into?: string }) => [event.object, ...(event.into === undefined ? [] : [event.into])],
+  objectsRemoved: (event: { objects: string[] }) => event.objects,
+  objectsCopied: (event: { copies: { object: string }[] }) => event.copies.map((copy) => copy.object),
+  portAdded: (event: { object: string }) => [event.object],
+}
+
+/**
+ * Why a change is not made, where it edits what a part has from its definition (J152): that is
+ * the definition's, changed there, and a copy edited would be the member's again at once. In
+ * words for an error card, naming the definition; `undefined` for a change it does not touch. A
+ * card of a copy moved, resized, taken off a view or connected is no edit of it.
+ */
+export function inheritedChangeProblem(ws: Workspace, event: WorkspaceEvent): string | undefined {
+  if (event.type === 'changesApplied') {
+    for (const one of event.events) {
+      const problem = inheritedChangeProblem(ws, one)
+      if (problem !== undefined) return problem
+    }
+    return undefined
+  }
+  const byId = new Map(ws.model.objects.map((o) => [o.id, o]))
+  // A box added on the view inside a copy would stand in it, where the definition says what stands.
+  const inside = event.type === 'objectAdded' ? ws.views.find((view) => view.id === event.view)?.scope : undefined
+  const ids = [...(EDITED[event.type]?.(event as never) ?? []), ...(inside === undefined ? [] : [inside])]
+  const copy = ids.map((id) => byId.get(id)).find(isInherited)
+  if (copy === undefined) return undefined
+  const usage = byId.get(copy.parent ?? '')
+  const member = byId.get(copy.sysml!.inherited!)
+  let definition = member === undefined ? undefined : byId.get(member.parent ?? '')
+  for (let steps = 0; definition !== undefined && definition.sysml?.metaclass !== 'PartDefinition' && steps <= byId.size; steps++) definition = byId.get(definition.parent ?? '')
+  const where = definition === undefined ? 'its definition' : `its definition "${definition.name}"`
+  return `"${copy.name}" is what "${usage?.name ?? copy.name}" has from ${where}: change it there.`
 }

@@ -4470,7 +4470,8 @@ label shown is cut by the canvas's edge: where a fit shows a part of the diagram
 placed in that part.
 No badge lies on a letter of its card's name, on any screen: where the name reaches down to the
 bottom edge (two lines on a short card, "Order Management"), the badge stands lower, 2 px of the
-screen under its last line, still 24 px (#74).
+screen under its last line, still 24 px (#74). So too under the last row of a compartment that
+reaches down there (a SysML card's attributes, J141).
 
 The bar over the selected card stands beside it, at most 24 px off: above it, else below, right or
 left, as near the middle of that side as it can. It lies over no other card's name and no control

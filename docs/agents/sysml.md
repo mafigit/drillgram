@@ -396,14 +396,18 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   so a copy of a copy has the id the copy's own inheritance gives it and a line of the def lands on
   the copies of its ends by their ids; its `sysml.inherited` names the member it stands for (on a
   usage, a junction and an interconnection line: a part of the form, `inherited` in the parts
-  tables), its origin and kept text are left off. A copy is kept as its member says it: an edit of a copy does not
-  hold (edit the member); a copy no def says any more goes, from every view.
+  tables), its origin and kept text are left off. A copy is kept as its member says it: an edit of it (its name, form,
+  kind, colour, icons, tags, a delete, a move into another box, a box or a port added in it) is
+  refused before it is made, on an error card that names the definition where it is changed
+  (`inheritedChangeProblem`, in the editor's `dispatch` and the agent's); moving its card, taking
+  it off a view and connecting it are no edits. A copy no def says any more goes, from every view.
   A line whose chain goes on past its end box (`sensing.controller.pwrIn`) runs to the deepest box
   the chain names, copies too, and back up to what is left when a copy goes. On an
   interconnection view a copy of a part or a junction is put where its owner stands, when it is new,
   its owner new on the view or the view new to the notation (taken off, it stays off), and the
   nesting puts it in its owner's card; its ports come with it, a copied line where both its ends
-  are. The canvas and the picture title a copy with SysML's caret: `^controller : Controller`
+  are. A line drawn by hand to an inherited box keeps the chain down to it from the box of its own
+  it stands in (`sensing.sensor.dataOut`), which the export writes. The canvas and the picture title a copy with SysML's caret: `^controller : Controller`
   (`sysmlTitle`). None of it is the text's: the export leaves the copies and copied lines out and
   writes each line from the box of its own its chain starts from (`ownEnd`, `sysmlDiagramOfView`);
   the hints read the model as the text says it (`asWritten`); after an import the layout the export
@@ -411,6 +415,14 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   comes back byte for byte. An import opens a SysML box whose parts (or their ports) are connected
   by an interconnection line onto an interconnection view (`connectsParts`, `importDiagram`), the
   others onto the general view as before.
+- **The names of ports outside their cards take room** (`outsideNameBox` in `uml/component.ts`,
+  about 6.6 px a character, 3 px off the port; `portNameBoxes` on a view): a container goes round
+  the names of the ports of what it holds, a part new in it goes right by the names on its left
+  side, and the cards pushed below a container count their ports' names (`nesting.ts`); the frame
+  of the opened box goes round them too, in the model (`frameOf`) and in the editor. The import's
+  arrange keeps the same room beside each card (`lib/sysmlPlaces.ts`).
+- **A SysML view that shows another package's boxes** (none of its own box's parts) draws no frame
+  of its box (`framed` in `DiagramEditor.vue`): an empty one stood over the cards it exposes.
 - **Arrange with parts inside their owners' cards** (#103, `lib/arrangeNested.ts`, called by the
   editor's `arrange`): each container's parts are laid out among themselves first, the deepest
   first, then the container is one card among the others at its level, as large as its parts and

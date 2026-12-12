@@ -628,7 +628,8 @@ Test: `apps/web/e2e/j8-tablet.spec.ts`. Tablet project only (touch).
 4. Pinch to zoom in.
 5. Reload the page.
 6. In a fresh app, load the example and tap "Web Shop"; press "Edit" in the bar over it, then
-   Escape. Tap "Analytics" twice, one tap right after the other.
+   Escape. Tap "Analytics" twice, one tap right after the other. In a fresh app add the software
+   system "Shop"; tap it, its "More actions", Escape, and "Shop" again, as quickly.
 7. In a fresh browser load the example, tap "Key" and reload.
 
 Expected: the pinch zooms the canvas in; after the reload both elements and the labelled
@@ -636,7 +637,10 @@ relationship are still there. A tap on a card selects it, and nothing else: the 
 buttons and, zoomed far out, its text under the finger once selected, and the tap is still the
 card's, not that of a button that came there (it opened the box, or the card's form). Its
 actions are its buttons and, below zoom 0.7, the bar over it ("Selected card"), whose "Edit"
-opens the form. A double tap writes on the card, as a double-click does. Below 1024 px (a tablet
+opens the form. A double tap writes on the card, as a double-click does; two taps with another
+press between them are no double tap, however quick: "Shop" stays selected and nothing is
+written on it (J113's taps on a card, its "More actions", the menu and the card again opened the
+box on a fast machine). Below 1024 px (a tablet
 in portrait) the key starts folded into its name, "Key", and covers no diagram; tapped, it opens,
 and stays open after the reload (the browser keeps how it was left).
 

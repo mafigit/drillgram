@@ -4977,6 +4977,32 @@ unedited, the file is the one imported, byte for byte. The transition drawn says
 exported, only one line is new, `transition first Starting accept Abort then Off;`, the last member of
 "VehicleStates".
 
+## J146 SysML allocations and views
+
+Test: `apps/web/e2e/j146-sysml-allocations-and-views.spec.ts`
+
+1. Open the app. Import a `.sysml` file (File, Import, SysML v2) with the package "Vehicle": a
+   package "Logical" with the part def "LogicalElement" and the parts "torqueGenerator" and
+   "electricalGenerator", a package "Physical" with the part def "PhysicalElement" and the parts
+   "engine" and "alternator", the allocation def "LogicalToPhysical" between the two part defs, the
+   allocation "torqueAllocation" of "torqueGenerator" to "engine", an allocation of
+   "electricalGenerator" to "alternator", and two views: "logicalView", which exposes what "Logical"
+   owns, and "allocationView", which exposes "torqueGenerator" and "engine" and renders as an
+   interconnection diagram.
+2. Open "Vehicle", go to the view "logicalView", then to "allocationView".
+3. Go back to the Overview and export it as SysML v2 (File, Export, SysML v2).
+4. Open "Vehicle", go to "allocationView" and add the existing box "alternator" to it. Go back to the
+   Overview and export it as SysML v2 again.
+
+Expected: SysML v2's views and allocations (docs/agents/sysml.md, "Allocations and views") are
+drillgram's. Each `view` of the package is a view of "Vehicle", a tab beside its own: "logicalView"
+in the SysML general view, with "LogicalElement", "torqueGenerator" and "electricalGenerator" and
+nothing of "Physical"; "allocationView" with "torqueGenerator" and "engine" only, and the allocation
+between them: a dashed line with an arrow at "engine", labelled «allocate» torqueAllocation. Exported
+unedited, the file is the one imported, byte for byte. With "alternator" on "allocationView", the
+view says `expose Physical::alternator;` after its other exposes, and the rest of the model is as it
+was; where the view's cards stand comes in the layout's package at the end.
+
 ## J147 SysML hints
 
 Test: `apps/web/e2e/j147-sysml-hints.spec.ts`

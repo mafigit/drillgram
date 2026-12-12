@@ -225,6 +225,61 @@ then the other views and the hints (SysML 9/10, J147). The owner's decisions are
   and icons of boxes and lines, an enclosing boundary (C4's, J96); a name that another element
   hides (an inherited member of the same name) is not looked for.
 
+## Requirements (SysML 5/10, J143)
+
+- **Metaclasses** (`sysml/requirements.ts`, taken into the lists and tables of `model.ts` with one
+  line each): `RequirementDefinition` and `ConstraintDefinition` (square corners), `RequirementUsage`
+  and `ConstraintUsage` (rounded), «requirement def», «requirement», «constraint def», «constraint».
+  A requirement keeps a short name (its id, `<'R1'>`), its doc (its text), a `subject`
+  (`SysmlFeature`: `subject v : Vehicle`), attributes and the constraints it requires and assumes
+  (`require`, `assume`: `SysmlConstraint`, a name, a type and an expression as written, each
+  optional); a usage its type and multiplicity too. A constraint keeps its Boolean `expression`, as
+  written, without its braces. Nesting is the box model's: a requirement in a requirement is a box in
+  a box.
+- **The card** says the id before the name (`<R1> massLimit`, `sysmlTitle`) and the compartments
+  "doc", "subject", "attributes", "require constraints", "assume constraints" and a constraint's
+  "expression" (`sysmlCompartmentsOf`, which the canvas, its measure and the SVG draw). A part's doc
+  stays off its card, as before. The form has a field for the subject, a row per constraint
+  (`printSysmlConstraint`, `parseSysmlConstraint`: `fuelled : Fuelled { fuel > 0 }`, a row that is no
+  name and type is its expression) and a field for the expression.
+- **Lines** (`REQUIREMENT_CONNECTION_METACLASSES`): `Satisfy` from what satisfies to the requirement,
+  `Verify` from what verifies to it (any box for now; the verification case comes with SysML 7/10),
+  `Derivation` from a derived requirement to the original one, `Refinement` from what refines to what
+  it refines. Each is dashed with an open arrow at its target and its keyword over its label
+  («satisfy», «verify», «derivation», «refinement», `sysmlLineKeyword`). A trace is a `Dependency`:
+  SysML v2 has no trace of its own, it writes one as a dependency.
+- **The import** (`text/importRequirements.ts`): a requirement or a constraint is a box unless it
+  is a member by a keyword (`require constraint`, `verify r`, `objective`). A requirement's first
+  `subject` with a name and at most a type is its subject; each `require constraint` and `assume
+  constraint` that says no more than a name, a type and an expression is a row of it; a constraint's
+  expression (the one non-member at the end of its body) is its expression. `satisfy R by x;` is a
+  line from x to R; `verify R;` in a box a line from that box; a connection `#derivation` with one
+  `#original` end and `#derive` ends a line from each derived requirement to the original; a
+  dependency `#refinement` a line from each client to each supplier. The metadata is known by its
+  last name, short or long (`derivation`, `DerivationMetadata`). Only where every end is a box; a
+  statement with a declaration (`satisfy requirement r : R by x`), a name, a body or `not`, and
+  `require fullMass;` stay kept text.
+- **The export** (`text/exportRequirements.ts`): fresh, a requirement's subject comes first, its
+  constraints after its rows, a constraint's expression last in its body; a satisfy, a derivation and
+  a refinement stand in the innermost box around both ends (else at the top), a verify in the box
+  that verifies. The library's names are written qualified (`#RequirementDerivation::derivation`,
+  `#ModelingMetadata::refinement`), so a fresh text needs no import. An imported text is edited in
+  place: a subject or constraints that changed are written anew where they stood, an expression is
+  replaced (`SysmlTextEditor.setResult`), a statement whose lines are all still there stays as
+  written, one that lost a line goes, a line new is a statement in its owner (as the dependencies).
+- **The grid** "Requirements" (Model views, where the workspace uses SysML; `RequirementsGrid.vue`,
+  `sysmlRequirements` in `sysml/requirementGrid.ts`): a table, as the dependency matrix is one, of
+  every requirement of the workspace, an owner before what is nested in it, with its id, name, text
+  and what satisfies and verifies it; a name pressed shows it on its diagram. An agent reads the
+  same with `read_requirements`.
+- **The hint** `sysml.requirement-end` (`sysml/requirementHints.ts`, with `sysmlEndRule`): a satisfy
+  or a verify that ends at no requirement ("Satisfy 'engine' to 'vehicle' ends at Part 'vehicle',
+  which is no requirement: SysML's satisfy ends at a requirement"), a derivation that starts or ends
+  at none. A warning on the line.
+- **Not yet:** an expression of several lines is written with the indentation of its new place and
+  read back with it; a short name changed on an imported requirement (as any box, SysML 3/10); a
+  `require` that names a requirement, actors, stakeholders, concerns and `frame` stay kept text.
+
 ## Hints (SysML 9/10, J147)
 
 `SYSML_RULES` (`sysml/hints.ts`) is a rule set of the engine of hints (J87, `diagram/hints.ts`),
@@ -241,6 +296,7 @@ agent's `check_diagram`, as UML's do; "SysML rules" switches them off for the wo
 | `sysml.multiplicity` | a multiplicity does not parse (`1..`, `*..4`, `-1`), or its lower bound is above its upper one (`5..2`); on a usage or a feature | warning | the box |
 | `sysml.redefinition` | a redefinition (`:>>`) of a usage whose owner the redefining usage's owner does not specialize or is not typed by, however far up; or the redefining usage has no owner | warning | the redefinition |
 | `sysml.specialization-cycle` | an element specializes itself through specializations, subsettings and redefinitions, with the shortest way round | warning | each element in the cycle |
+| `sysml.requirement-end` | a satisfy or a verify ends at no requirement, a derivation starts or ends at none (SysML 5/10, below "Requirements") | warning | the line |
 
 - **Names** (`nameResolver` in `sysml/hintParts.ts`): a name resolves to a SysML box of that name or
   short name, anywhere in the workspace (a box has no `import` to narrow it down); a qualified name
@@ -266,8 +322,9 @@ agent's `check_diagram`, as UML's do; "SysML rules" switches them off for the wo
   `sysmlEndRule({ rule, metaclasses, end, accepts, wanted, why })`: the satisfy and verify of
   SysML 5/10 (#97, an end that is no requirement) and a connection's or a flow's ends (an end that is
   no feature of its context) are left to the slices that bring those metaclasses.
-- **Not yet:** a connection or flow end that is no feature of its context, a satisfy or verify whose
-  ends are no requirement (their metaclasses come with later slices).
+- **Not yet:** a connection or flow end that is no feature of its context (its metaclasses come with
+  a later slice). A satisfy's or a verify's end that is no requirement is SysML 5/10's
+  (`sysml.requirement-end`, above).
 
 ## The official examples check (SysML 10/10)
 
@@ -327,6 +384,15 @@ export of SysML v2.**
   def added that specializes it and depends on another box, every box placed); unedited, each gives
   its text back (apps/web `sysmlSamples.spec.ts`). On 2026-12-12 the pilot read all 14 samples; with
   `ScalarValues::Boolean` of `DiagramBox` misspelt on purpose it refused `exported-drawn`.
+- **Requirements (SysML 5/10)** are in the samples too: `round-trip-requirements` (requirements with
+  ids, text, subject and constraints, nested; satisfy, verify, derivation, refinement), the same
+  edited (`editedRequirements`: a subject, a constraint and an expression changed, each line drawn
+  anew) and a drawn model fresh (`exported-requirements-drawn`). On 2026-12-12 the pilot read all 19
+  samples. What it refused on the way, and the export writes since: `verify` in a part's body (only a
+  requirement's body takes it: a verify is written as a verification's objective) and a nested
+  feature named with `::` where an accessible feature is wanted (`::> massLimit::fuelLimit`: written
+  with dots). A package named `Requirements` is the standard library's name too: the sample's is
+  `MassRequirements`.
 
 ## Where things are
 
@@ -350,4 +416,5 @@ export of SysML v2.**
 | The hints: the rules, their parts, the hook of later slices; the standard library's names | `sysml/hints.ts` (`SYSML_RULES`, `sysmlEndRule`), `sysml/hintParts.ts`, `sysml/library.ts` |
 | The official examples check: the image, the read, the pilot's side, the known gaps; our samples and round-trip cases | `deploy/sysml-check/` (`check`, `Dockerfile`, `read.check.ts`, `SysmlCheck.java`, `gaps.tsv`), `sysml/testing/sysmlSamples.ts`, apps/web `lib/__tests__/sysmlSamples.spec.ts` |
 | The export: the format, a view as a diagram, the tree, names and the package at the end; fresh and edited text | `sysml/format.ts` (`sysmlFormat`), `sysml/view.ts` (`sysmlDiagramOfView`), `sysml/tree.ts` (`sysmlTree`, `sysmlReferenceName`, `sysmlDrawingOf`), `sysml/text/export.ts`, `sysml/text/layout.ts` (`readSysmlDrawing`) |
+| Requirements: metaclasses, parts, lines and compartments; their import and export; the grid; the hint | `sysml/requirements.ts`, `sysml/text/importRequirements.ts`, `sysml/text/exportRequirements.ts`, `sysml/requirementGrid.ts`, `sysml/requirementHints.ts`, apps/web `canvas/sysmlRequirements.ts`, `RequirementsGrid.vue` |
 | The export in the app: the menu, the worker | `ExportMenu.vue`, `export/download.ts`, `workers/sysml.worker.ts`, `lib/sysmlImport.ts` (`writeSysmlInBackground`), MCP `export_diagram` in `lib/agentEditor.ts` |

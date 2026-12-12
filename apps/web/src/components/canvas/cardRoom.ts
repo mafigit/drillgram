@@ -1,4 +1,4 @@
-import { CARD, STICKY_NOTE, controlNodeSize, instanceTitle, isInstance, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlTitle, vertexSize } from '@drillgram/model'
+import { CARD, STICKY_NOTE, controlNodeSize, instanceTitle, isInstance, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlCompartmentsOf, sysmlTitle, vertexSize } from '@drillgram/model'
 import type { BoxShape, ElementKind, Size, SysmlElement, TableColumn, UmlElement } from '@drillgram/model'
 import { renderMarkdown } from '@/lib/markdown'
 import { languageIcon } from './codeLanguages'
@@ -278,13 +278,11 @@ function sysmlProbe(card: CardText & { sysml: SysmlElement }, size: Size): Probe
   const name = el('strong', 'card-name line-clamp-2 block text-[15px] leading-tight font-semibold', sysmlTitle(card.name, card.sysml))
   nameRow.append(name)
   body.append(nameRow)
-  for (const compartment of ['attributes', 'ports'] as const) {
-    const features = card.sysml[compartment] ?? []
-    if (features.length === 0) continue
+  for (const compartment of sysmlCompartmentsOf(card.sysml)) {
     const box = el('div', 'card-compartment is-sysml')
-    box.append(el('p', 'compartment-name', compartment))
+    box.append(el('p', 'compartment-name', compartment.name))
     const list = el('ul', '')
-    for (const feature of features) list.append(el('li', '', printSysmlFeature(feature, { quoted: false })))
+    for (const row of compartment.rows) list.append(el('li', '', row))
     box.append(list)
     body.append(box)
   }

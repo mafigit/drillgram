@@ -145,6 +145,8 @@ import {
   tidySysmlElement,
   tidyUmlElement,
   umlLineKeyword,
+  sysmlLineKeyword,
+  sysmlRequirements,
   composeDrift,
   driftView,
   linkedFrom,
@@ -173,7 +175,7 @@ import {
   sysmlDiagramOfView,
 } from '@drillgram/model'
 import type { DriftEntry } from '@drillgram/model'
-import type { BorderSide, BoxShape, Connection as ModelConnection, Diagram, DiagramFile, DiagramLayout, DrawnBox, ElementKind, FrameLook, GroupStyle, Hint, ModelObject, ObjectDetails, Point, PseudostateKind, Size, SysmlConnectionMetaclass, SysmlMetaclass, UmlConnection, UmlMetaclass, ViewGroup, WorkspaceEvent } from '@drillgram/model'
+import type { BorderSide, BoxShape, Connection as ModelConnection, Diagram, DiagramFile, DiagramLayout, DrawnBox, ElementKind, FrameLook, GroupStyle, Hint, ModelObject, ObjectDetails, Point, PseudostateKind, Size, SysmlConnection, SysmlConnectionMetaclass, SysmlMetaclass, UmlConnection, UmlMetaclass, ViewGroup, WorkspaceEvent } from '@drillgram/model'
 import { UML_STRUCTURE_KEY } from './canvas/structureShapes'
 import { drawnAsClassifier, emptyUmlForm, endsFormOf, relationshipKindOf, umlFormOf, umlOfForm, umlOfKind } from './canvas/umlForm'
 import type { EndsForm, RelationshipKind, UmlForm } from './canvas/umlForm'
@@ -234,6 +236,7 @@ import type { ShownUsages } from './UsagesPanel.vue'
 import DependencyMatrix from './DependencyMatrix.vue'
 import ModelGraph from './ModelGraph.vue'
 import ModelTree from './ModelTree.vue'
+import RequirementsGrid from './RequirementsGrid.vue'
 import { sequenceLayout } from './canvas/sequenceLayout'
 import type { MatrixCellShown } from './DependencyMatrix.vue'
 import FlowSteps from './FlowSteps.vue'
@@ -689,8 +692,9 @@ const lifelineOperations = computed(() =>
   Object.fromEntries(shownLifelines.value.map((l) => [l.id, callableOperations(workspace.value.model, l.id)])),
 )
 /** An entry of "Model views" (ModelViewsMenu.vue): a dialog opens, a panel opens or closes. */
-function openModelView(view: 'matrix' | 'graph' | 'tree' | 'tags' | 'decisions') {
+function openModelView(view: 'matrix' | 'graph' | 'tree' | 'tags' | 'decisions' | 'requirements') {
   if (view === 'matrix') matrixOpen.value = true
+  else if (view === 'requirements') requirementsOpen.value = true
   else if (view === 'graph') graphOpen.value = true
   else if (view === 'tree') treeOpen.value = true
   else if (view === 'tags') showTags.value = !showTags.value
@@ -1329,6 +1333,10 @@ const matrix = computed(() => {
     cells: of.cells.map<MatrixCellShown>((cell) => ({ from: cell.from, to: cell.to, lines: cell.connections.map((c) => saysConnection(c).says) })),
   }
 })
+
+// The grid of SysML's requirements (SysML 5/10), read-only, where the workspace uses SysML.
+const requirementsOpen = ref(false)
+const requirementRows = computed(() => (requirementsOpen.value ? sysmlRequirements(workspace.value) : []))
 
 // Other views of the model (J98): the whole of it as a force-directed graph and as a tree.
 // Read-only, also when locked and in the viewer. A box pressed there opens on its diagram.
@@ -3787,8 +3795,8 @@ const links = computed(() => {
   const shown = new Set(view.value.connections)
   // A relationship says what it is for and, where it applies, how: "Sends orders to [HTTPS]". An
   // include or an extend says its keyword first (UML 3/15): "«extend» (Discount)".
-  const says = (c: { label?: string; technology?: string; uml?: UmlConnection }) =>
-    [umlLineKeyword(c.uml), c.label, c.technology && `[${c.technology}]`].filter(Boolean).join(' ') || undefined
+  const says = (c: { label?: string; technology?: string; uml?: UmlConnection; sysml?: SysmlConnection }) =>
+    [umlLineKeyword(c.uml) ?? (c.uml ? undefined : sysmlLineKeyword(c.sysml)), c.label, c.technology && `[${c.technology}]`].filter(Boolean).join(' ') || undefined
   const own = workspace.value.model.connections
     .filter((c) => shown.has(c.id))
     .map((c) => ({ id: c.id, from: c.from, to: c.to, label: says(c), colour: c.colour, line: c.line, uml: c.uml, sysml: c.sysml, lifted: false }))
@@ -6070,6 +6078,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
               :tags="showTags"
               :tagged="tagLens.focus.length > 0 || tagLens.hidden.length > 0 || perspectiveGroup !== undefined"
               :decisions="showDecisions"
+              :requirements="sysmlUsed"
               @open="openModelView"
               @sequence="addInteraction"
             />
@@ -6492,6 +6501,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       />
       <DependencyMatrix v-if="matrix" v-model:open="matrixOpen" :title="matrix.title" :boxes="matrix.boxes" :cells="matrix.cells" />
       <ModelGraph v-if="graphOpen" v-model:open="graphOpen" :name="viewerFile().name" :graph="graphShown" @show="showOnItsDiagram" />
+      <RequirementsGrid v-if="requirementsOpen" v-model:open="requirementsOpen" :rows="requirementRows" @show="showOnItsDiagram" />
       <ModelTree v-if="treeOpen" v-model:open="treeOpen" :lines="treeShown" :objects="workspace.model.objects" @show="showOnItsDiagram" />
       <!-- A delete that takes more than what is on screen asks first (J88). -->
       <Dialog :open="deleting !== undefined" @update:open="(open: boolean) => open || (deleting = undefined)">

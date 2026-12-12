@@ -290,6 +290,47 @@ export class SysmlTextEditor {
   }
 
   /**
+   * Sets the expression at the end of its body, as written (`fuel > 0`): a constraint's, a
+   * calculation's result (SysML 5/10). Undefined takes it out. A body of `;` becomes `{ … }`.
+   */
+  setResult(target: SysmlEditTarget, expression: string | undefined): void {
+    const node = this.declaration(target, 'result')
+    const body = bodyOf(node)
+    const existing = body?.children.filter((child): child is SysmlNode => !isSysmlToken(child) && child.element !== true)
+    if (existing !== undefined && existing.length > 1) throw new SysmlEditError('Its body holds more than one expression.')
+    const old = existing?.[0]
+    this.guard(node, () => {
+      if (expression === undefined) {
+        if (old !== undefined) this.removePart(body!, old)
+        return
+      }
+      const indent = this.lineIndent(node)
+      const fresh = this.fragment(`constraint def x {${this.eol}${indent}    ${expression}${this.eol}${indent}}`, 'Body', `${expression} as an expression`)
+      if (old !== undefined) {
+        const replacement = fresh.children.find((child): child is SysmlNode => !isSysmlToken(child) && child.element !== true)!
+        this.replace(body!, old, replacement)
+        return
+      }
+      const open = body?.children.some((child) => isSysmlToken(child) && child.text === '{')
+      if (body === undefined || !open) {
+        if (body !== undefined) {
+          const at = node.children.indexOf(body)
+          this.replace(node, body, fresh)
+          if (!isWhitespace(node.children[at - 1])) this.insert(node, at, [ws(' ')])
+        } else this.insert(node, node.children.length, [ws(' '), fresh])
+        return
+      }
+      // Before the closing brace, on a line of its own after the last member.
+      let close = body.children.length - 1
+      while (close > 0 && !(isSysmlToken(body.children[close]!) && (body.children[close] as SysmlToken).text === '}')) close--
+      const at = lastSignificant(body.children, close) + 1
+      const inner = fresh.children.filter((child) => !(isSysmlToken(child) && (child.text === '{' || child.text === '}')))
+      const trailing = inner.length > 0 && isSysmlToken(inner.at(-1)!) && isTrivia(inner.at(-1) as SysmlToken) ? inner.slice(0, -1) : inner
+      this.insert(body, at, trailing)
+    })
+  }
+
+  /**
    * Adds a member, written as SysML v2 text (`satisfy R by x;`) or described, to an element's body,
    * or at the top of the file for no owner. It is indented like its siblings, or 4 spaces deeper
    * than its owner. An owner written with `;` gets a body.

@@ -40,7 +40,8 @@ test('J139 Part defs with an attribute, a part inside its owner and a specializa
   await page.getByRole('button', { name: 'Add shape' }).click()
   await expect(page.getByRole('tab', { name: 'SysML', exact: true, selected: true })).toBeVisible()
   const offered = () => page.getByRole('tabpanel').getByRole('button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')))
-  await expect.poll(offered).toEqual(['Add Part def', 'Add Part', 'Add Port def', 'Add Port', 'Add Attribute def', 'Add Item def', 'Add Item', 'Add Package'])
+  // The general view's shapes, then the requirements' (SysML 5/10, J143).
+  await expect.poll(offered).toEqual(['Add Part def', 'Add Part', 'Add Port def', 'Add Port', 'Add Attribute def', 'Add Item def', 'Add Item', 'Add Package', 'Add Requirement def', 'Add Requirement', 'Add Constraint def', 'Add Constraint'])
   await page.keyboard.press('Escape')
 
   // Part def Vehicle with its attribute in the compartment "attributes"; part def Engine.

@@ -1,4 +1,5 @@
 import { SYSML_DIRECTIONS, tidySysmlFeature } from './model'
+import { isRequirementMetaclass, requirementCompartments } from './requirements'
 import type { SysmlElement, SysmlFeature } from './model'
 
 // A feature of a compartment as SysML v2 writes it, the form's row and the card's line alike:
@@ -38,7 +39,21 @@ export function printSysmlFeature(feature: SysmlFeature, { quoted = true }: { qu
 export function sysmlTitle(name: string, sysml: SysmlElement | undefined): string {
   if (!sysml) return name
   const { type, multiplicity, isConjugated } = sysml
-  return printSysmlFeature({ name, ...(type !== undefined && { type }), ...(multiplicity !== undefined && { multiplicity }), ...(isConjugated && { isConjugated }) }, { quoted: false })
+  // A requirement's and a constraint's id before its name (SysML 5/10): `<R1> massLimit`.
+  const id = isRequirementMetaclass(sysml.metaclass) && sysml.shortName !== undefined ? `<${sysml.shortName}> ` : ''
+  return id + printSysmlFeature({ name, ...(type !== undefined && { type }), ...(multiplicity !== undefined && { multiplicity }), ...(isConjugated && { isConjugated }) }, { quoted: false })
+}
+
+/**
+ * The named compartments a card shows, in order, a row each as SysML writes it: "attributes" and
+ * "ports" (SysML 1/10); a requirement's "doc", "subject", "require constraints" and "assume
+ * constraints", a constraint's "expression" (SysML 5/10). The canvas, its measure and the SVG
+ * draw these.
+ */
+export function sysmlCompartmentsOf(sysml: SysmlElement): { name: string; rows: string[] }[] {
+  const features = (['attributes', 'ports'] as const).flatMap((name) => (sysml[name]?.length ? [{ name, rows: sysml[name]!.map((feature) => printSysmlFeature(feature, { quoted: false })) }] : []))
+  const requirement = requirementCompartments(sysml)
+  return [...requirement.before, ...features, ...requirement.after]
 }
 
 const NAME = String.raw`(?:'(?:[^'\\]|\\.)*'|[^\s:<>\[\]~']+)`

@@ -64,6 +64,7 @@ import {
   framePorts,
   workspaceAsMarkdown,
   sysmlDiagramOfView,
+  sysmlRequirements,
 } from '@drillgram/model'
 // OCL's parser and evaluator (J72: not before a workspace opens): the agent's tools are loaded
 // when an agent connects, and with them OCL, in place for `check_diagram` too.
@@ -478,6 +479,21 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
           relationships: Object.fromEntries(
             cells.filter((cell) => cell.from === from).map((cell) => [cell.to, cell.connections.map(({ id }) => id)]),
           ),
+        })),
+      }
+    }
+    case 'read_requirements': {
+      const ends = (list: { id: string; name: string }[]) => list.map((end) => ({ box_id: end.id, name: end.name }))
+      return {
+        requirements: sysmlRequirements(workspace).map((row) => ({
+          box_id: row.id,
+          ...(row.shortName !== undefined && { id: row.shortName }),
+          name: row.name,
+          metaclass: row.metaclass,
+          ...(row.text !== undefined && { text: row.text }),
+          ...(row.parent !== undefined && { parent_box_id: row.parent }),
+          satisfied_by: ends(row.satisfiedBy),
+          verified_by: ends(row.verifiedBy),
         })),
       }
     }

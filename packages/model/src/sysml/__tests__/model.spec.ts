@@ -18,9 +18,13 @@ import {
 
 describe('the SysML data of a box', () => {
   it('has one list of metaclasses: definitions and usages, told apart by their metaclass, and a package', () => {
-    expect(SYSML_METACLASSES).toEqual(['PartDefinition', 'PortDefinition', 'AttributeDefinition', 'ItemDefinition', 'PartUsage', 'PortUsage', 'AttributeUsage', 'ItemUsage', 'Package'])
-    expect(SYSML_METACLASSES.filter(isSysmlDefinition)).toEqual(['PartDefinition', 'PortDefinition', 'AttributeDefinition', 'ItemDefinition'])
-    expect(SYSML_METACLASSES.filter(isSysmlUsage)).toEqual(['PartUsage', 'PortUsage', 'AttributeUsage', 'ItemUsage'])
+    // The general view's; each later slice adds its own (SysML 5/10: requirements, constraints).
+    expect(SYSML_METACLASSES).toEqual(expect.arrayContaining(['PartDefinition', 'PortDefinition', 'AttributeDefinition', 'ItemDefinition', 'PartUsage', 'PortUsage', 'AttributeUsage', 'ItemUsage', 'Package']))
+    expect(SYSML_METACLASSES.filter(isSysmlDefinition).slice(0, 4)).toEqual(['PartDefinition', 'PortDefinition', 'AttributeDefinition', 'ItemDefinition'])
+    expect(SYSML_METACLASSES.filter(isSysmlUsage).slice(0, 4)).toEqual(['PartUsage', 'PortUsage', 'AttributeUsage', 'ItemUsage'])
+    // Each is a definition, a usage or a package, and none twice.
+    expect(SYSML_METACLASSES.every((metaclass) => isSysmlDefinition(metaclass) || isSysmlUsage(metaclass) || metaclass === 'Package')).toBe(true)
+    expect(new Set(SYSML_METACLASSES).size).toBe(SYSML_METACLASSES.length)
     expect(SYSML_KEYWORD.PartDefinition).toBe('part def')
     expect(SYSML_KEYWORD.PortUsage).toBe('port')
     // Every metaclass has its row of parts, and a package is a folder.
@@ -130,7 +134,9 @@ describe('the SysML data of a box', () => {
 
 describe('the SysML data of a connection', () => {
   it('has one list of metaclasses and one table of their parts', () => {
-    expect(SYSML_CONNECTION_METACLASSES).toEqual(['Specialization', 'FeatureTyping', 'Subsetting', 'Redefinition', 'Dependency', 'FeatureMembership'])
+    // The general view's first; each later slice adds its own (SysML 5/10: satisfy, verify, derivation, refinement).
+    expect(SYSML_CONNECTION_METACLASSES.slice(0, 6)).toEqual(['Specialization', 'FeatureTyping', 'Subsetting', 'Redefinition', 'Dependency', 'FeatureMembership'])
+    expect(new Set(SYSML_CONNECTION_METACLASSES).size).toBe(SYSML_CONNECTION_METACLASSES.length)
     expect(Object.keys(SYSML_CONNECTION_PARTS).sort()).toEqual([...SYSML_CONNECTION_METACLASSES].sort())
   })
 

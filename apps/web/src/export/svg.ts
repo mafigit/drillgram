@@ -1,5 +1,5 @@
 import { plainLines } from '@/lib/markdown'
-import { LINE_COLOURS, LINE_COLOUR_HEX, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isControlNode, isInstance, isPort, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlTitle, typedName, vertexSize } from '@drillgram/model'
+import { LINE_COLOURS, LINE_COLOUR_HEX, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isControlNode, isInstance, isPort, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlCompartmentsOf, sysmlTitle, typedName, vertexSize } from '@drillgram/model'
 import type { BorderSide, BoxShape, ElementKind, LineColour, LineStyle, FillColour, Point, SysmlConnection, SysmlElement, TableColumn, UmlConnection, UmlElement } from '@drillgram/model'
 import { codeBadge, isAbstractCode } from '../components/canvas/codeLanguages'
 import { KIND_LABEL, cardType } from '../components/canvas/kinds'
@@ -542,9 +542,7 @@ const SYSML_RADIUS = { definition: 0, usage: 14, other: UML.radius }
 function sysmlCard(card: SceneCard & { sysml: SysmlElement }, options: SvgOptions): string {
   const { sysml } = card
   const look = sysmlCorners(sysml) ?? 'other'
-  const compartments = (['attributes', 'ports'] as const).flatMap((what): Compartment[] =>
-    sysml[what]?.length ? [{ what, titled: true, rows: sysml[what]!.map((feature) => ({ text: printSysmlFeature(feature, { quoted: false }) })) }] : [],
-  )
+  const compartments = sysmlCompartmentsOf(sysml).map((compartment): Compartment => ({ what: compartment.name, titled: true, rows: compartment.rows.map((text) => ({ text })) }))
   const parts = classifierParts(
     card,
     { radius: SYSML_RADIUS[look], keywords: sysmlKeywordOf(sysml), name: card.uml ? card.name : sysmlTitle(card.name, sysml), nameLook: sysml.isAbstract ? ' font-style="italic"' : '', compartments },

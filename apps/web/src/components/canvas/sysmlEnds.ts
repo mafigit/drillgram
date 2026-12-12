@@ -34,14 +34,22 @@ export function sysmlEndMark(sysml: SysmlConnection, side: 'source' | 'target'):
     case 'Redefinition':
       return 'redefinition'
     case 'Dependency':
+    // SysML 5/10: satisfy, verify, derivation and refinement, each with its keyword on the line.
+    case 'Satisfy':
+    case 'Verify':
+    case 'Derivation':
+    case 'Refinement':
       return 'arrow'
   }
 }
 
 /** Whether a SysML relationship is drawn dashed for what it is: a dependency. */
 export function sysmlDashed(sysml: SysmlConnection | undefined): boolean {
-  return sysml?.metaclass === 'Dependency'
+  return sysml !== undefined && DASHED.has(sysml.metaclass)
 }
+
+/** The relationships drawn dashed: a dependency, and those of requirements (SysML 5/10). */
+const DASHED = new Set(['Dependency', 'Satisfy', 'Verify', 'Derivation', 'Refinement'])
 
 const r = (n: number) => Math.round(n * 10) / 10
 const at = (p: Point, d: Point, along: number, across: number): Point => ({ x: p.x - d.x * along - d.y * across, y: p.y - d.y * along + d.x * across })

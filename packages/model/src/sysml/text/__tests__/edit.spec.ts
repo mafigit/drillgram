@@ -270,6 +270,15 @@ describe('members', () => {
     expect(printed(edits)).toBe('part def A;\npart def B;\nstate s parallel {\n}\npart def D {\n    // kept\n}\n')
   })
 
+  it("adds a member after the last without the spaces that end the line before that one, and takes it out again to the text as it was", () => {
+    const text = 'package P {\n\tpart def A {\t\t\t\n\t\tattribute a;\n\t}\n}\n'
+    const [edits, document] = editor(text)
+    const added = edits.addMember(element(document, 'P::A'), 'port p;')
+    expect(printed(edits)).toBe('package P {\n\tpart def A {\t\t\t\n\t\tattribute a;\n\t\tport p;\n\t}\n}\n')
+    edits.removeMember(added)
+    expect(printed(edits)).toBe(text)
+  })
+
   it('takes out an element at the top of the file', () => {
     const [edits, document] = editor('package A;\n\npackage B;\n\npackage C;\n')
     edits.removeMember(document.elements[0]!)

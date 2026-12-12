@@ -5209,6 +5209,11 @@ does not read is said at its field and changes nothing. The filter `(as Hazard).
 viewpoint saved (the button busy, then done): the horn leaves the view, and the export writes both
 after the view's expose. The filter taken off again: the horn comes back.
 
+Doc, aliases and what it is (a test of its own): on "hazards", an alias that does not read is said
+at its field; "Is a: view def" waits, disabled, saying that a view def exposes nothing in SysML 2.0;
+the doc "What can hurt." and the alias `Loud for Car::horn` saved. Expected: the export writes the
+doc and the alias first in the body of `view hazards`, the rest as it was.
+
 Added by hand (a test of its own): on "critical", "Add existing object", "radio"; export, then
 import that file into a new workspace and open "critical". Expected: the export moves the view's
 own filter into its other expose, `expose Car::*[@Hazard and (as Hazard).critical];`, and gives the

@@ -1260,9 +1260,14 @@ test('J7 An agent draws a SysML allocation between two parts, and a SysML view t
     expect((await call('export_diagram', { format: 'sysml' })).text).toContain(
       'view allocations {\n    filter @SysML::PartDefinition;\n    satisfy requirement allocated : AllocationConcern;\n    render Views::asInterconnectionDiagram;\n}',
     )
+    // Its doc and aliases, and made a view def (#103): written as its first members, the keyword with def.
+    expect(await call('create_view', { view_id: view.id, sysml: { doc: 'Where torque goes.', aliases: ['T for torqueGenerator'], metaclass: 'ViewDefinition' } })).toMatchObject({
+      id: view.id, sysml: { metaclass: 'ViewDefinition', doc: 'Where torque goes.', aliases: ['T for torqueGenerator'] },
+    })
+    expect((await call('export_diagram', { format: 'sysml' })).text).toContain('view def allocations {\n    doc /* Where torque goes. */\n    alias T for torqueGenerator;\n    filter @SysML::PartDefinition;\n')
     // Moved into a box: a view of it now, written in it.
     expect(await call('create_view', { view_id: view.id, inside_box_id: logical.id })).toMatchObject({ id: view.id, scope: logical.id })
-    expect((await call('export_diagram', { format: 'sysml' })).text).toContain('part torqueGenerator {\n    view allocations {\n')
+    expect((await call('export_diagram', { format: 'sysml' })).text).toContain('part torqueGenerator {\n    view def allocations {\n')
     // Made with a filter: applied to what it exposes at once.
     expect(await call('create_view', { name: 'parts', sysml: { expose: [physical.id], filters: ['istype SysML::PartUsage and not @Hazard'] } })).toMatchObject({ name: 'parts', sysml: { filters: ['istype SysML::PartUsage and not @Hazard'] } })
     await expect(editor.element('engine')).toBeVisible()

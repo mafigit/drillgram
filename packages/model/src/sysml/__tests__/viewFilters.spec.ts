@@ -299,7 +299,7 @@ describe('a view’s filters and viewpoints edited after it is made', () => {
     const before = imported(CAR)
     const ws = set(before, 'hazards', { render: 'Views::asInterconnectionDiagram' })
     expect(viewNamed(ws, 'hazards').notation).toBe('sysmlInterconnection')
-    expect(describeEvent(before, { type: 'viewSysmlSet', view: viewNamed(ws, 'hazards').id, sysml: { filters: ['@Hazard'] } })).toBe('Changed the SysML view "hazards": its filters, viewpoints, type or rendering')
+    expect(describeEvent(before, { type: 'viewSysmlSet', view: viewNamed(ws, 'hazards').id, sysml: { filters: ['@Hazard'] } })).toBe('Changed the SysML view "hazards": its filters, viewpoints, type, rendering, doc, aliases or metaclass')
   })
 
   it('changes nothing when nothing changed, and nothing of a view that is no SysML view', () => {

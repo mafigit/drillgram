@@ -170,6 +170,34 @@ test('J147 A view’s filters and viewpoints are edited in its form: applied to 
   expect(consoleErrors).toEqual([])
 })
 
+test('J147 A view’s doc and aliases are edited in its form, written into the text where they changed; one that exposes boxes stays a view', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.importSysml(CAR, 'car.sysml')
+  await editor.drillDown('Car')
+  await editor.goToView('hazards')
+
+  // An alias that does not read: said at its field, nothing changed.
+  await editor.editSysmlView({ aliases: 'part x' })
+  await expect(editor.sysmlViewForm.getByRole('textbox', { name: 'Aliases' })).toHaveAccessibleDescription(/The alias 'part x' does not read/)
+
+  // A view def exposes nothing in SysML 2.0: the choice waits, saying why.
+  const viewDef = editor.sysmlViewForm.getByRole('combobox', { name: 'Is a' }).getByRole('option', { name: 'view def' })
+  await expect(viewDef).toHaveJSProperty('disabled', true)
+  await expect(viewDef).toHaveAttribute('title', /A view def exposes nothing in SysML 2.0/)
+
+  await editor.editSysmlView({ doc: 'What can hurt.', aliases: 'Loud for Car::horn' })
+  await page.keyboard.press('Escape')
+  await expect(editor.element('horn')).toBeVisible()
+  await editor.backTo('Overview')
+  const written = await text(await editor.exportAs('SysML v2'))
+  const layout = written.indexOf('package DiagramLayouts')
+  expect(layout < 0 ? written : written.slice(0, layout).trimEnd() + '\n').toBe(
+    CAR.replace('    view hazards {\n', '    view hazards {\n        doc /* What can hurt. */\n        alias Loud for Car::horn;\n'),
+  )
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  expect(consoleErrors).toEqual([])
+})
+
 test('J147 A box added by hand to a filtered view stays on it after the next import: the view\'s own filter goes into its other expose', async ({ editor, consoleErrors }) => {
   await editor.open()
   await editor.importSysml(CAR, 'car.sysml')

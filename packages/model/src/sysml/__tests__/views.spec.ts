@@ -84,7 +84,7 @@ describe('SysML views imported', () => {
     expect(ws.views.filter((view) => view.sysml !== undefined)).toHaveLength(2)
   })
 
-  it('keeps filters, viewpoints and what else a view says as text, and reads a view def as a view too', () => {
+  it('keeps filters, viewpoints, its doc and what else a view says as text, and reads a view def as a view too', () => {
     const ws = imported(`package Parts {
     part def Car;
     part car : Car;
@@ -101,7 +101,8 @@ describe('SysML views imported', () => {
 }
 `)
     expect(() => validateWorkspace(ws)).not.toThrow()
-    expect(viewNamed(ws, 'tree').sysml).toMatchObject({ metaclass: 'ViewUsage', type: 'PartsTree', filters: ['@Safety'], viewpoints: ['satisfy requirement structure : Structure;'], unmapped: ['doc /* Every part. */'] })
+    expect(viewNamed(ws, 'tree').sysml).toMatchObject({ metaclass: 'ViewUsage', type: 'PartsTree', filters: ['@Safety'], viewpoints: ['satisfy requirement structure : Structure;'], doc: 'Every part.' })
+    expect(viewNamed(ws, 'tree').sysml?.unmapped).toBeUndefined()
     // `Parts::**` brings the package and all in it; its filter `@Safety` (and its type's `@SysML::PartUsage`) leave none: nothing has that metadata.
     expect(cards(ws, 'tree')).toEqual([])
     expect(viewNamed(ws, 'PartsTree').sysml).toMatchObject({ metaclass: 'ViewDefinition', filters: ['@SysML::PartUsage'], render: 'asTreeDiagram' })
@@ -213,7 +214,7 @@ describe('a view inside a view', () => {
     expect(() => validateWorkspace(ws)).not.toThrow()
     const [tabular, engines, wheels] = ['tabular', 'engines', 'wheels'].map((name) => viewNamed(ws, name))
     expect([tabular.scope, engines.scope, wheels.scope]).toEqual(Array(3).fill(idOf(ws, 'Car')))
-    expect(tabular.sysml).toMatchObject({ unmapped: ['doc /* Tables of the car. */'] })
+    expect(tabular.sysml).toMatchObject({ doc: 'Tables of the car.' })
     expect(engines.sysml).toMatchObject({ render: 'asElementTable', within: tabular.id, origin: { qualifiedName: 'Car::tabular::engines' } })
     expect(cards(ws, 'engines')).toEqual(['engine'])
     expect(cards(ws, 'wheels')).toEqual(['wheel'])

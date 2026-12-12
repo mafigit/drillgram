@@ -787,11 +787,14 @@ export class DiagramEditor {
   }
 
   /**
-   * Change the open SysML view's filters and viewpoints (J147), one a line, or the box it is a view
-   * of, and save; "Notation" stays open (Escape closes it). A line that does not read is said at its field.
+   * Change the open SysML view's filters and viewpoints (J147), one a line, its doc, aliases and
+   * whether it is a view or a view def (#103), or the box it is a view of, and save; "Notation" stays open (Escape closes it). A line that does not read is said at its field.
    */
-  async editSysmlView(change: { filters?: string; viewpoints?: string; viewOf?: string }): Promise<void> {
+  async editSysmlView(change: { filters?: string; viewpoints?: string; viewOf?: string; doc?: string; aliases?: string; isA?: 'view' | 'view def' }): Promise<void> {
     if ((await this.sysmlViewForm.count()) === 0) await this.notation.click()
+    if (change.isA !== undefined) await this.sysmlViewForm.getByRole('combobox', { name: 'Is a' }).selectOption({ label: change.isA })
+    if (change.doc !== undefined) await this.sysmlViewForm.getByRole('textbox', { name: 'Doc' }).fill(change.doc)
+    if (change.aliases !== undefined) await this.sysmlViewForm.getByRole('textbox', { name: 'Aliases' }).fill(change.aliases)
     if (change.filters !== undefined) await this.sysmlViewForm.getByRole('textbox', { name: 'Filters' }).fill(change.filters)
     if (change.viewpoints !== undefined) await this.sysmlViewForm.getByRole('textbox', { name: 'Viewpoints' }).fill(change.viewpoints)
     if (change.viewOf !== undefined) await this.sysmlViewForm.getByRole('combobox', { name: 'A view of' }).selectOption({ label: change.viewOf })

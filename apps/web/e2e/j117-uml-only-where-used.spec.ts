@@ -75,9 +75,11 @@ test('J117 A C4 view and free drawing show no UML; a UML notation brings it, and
   // Free drawing, in no notation: the same.
   await editor.setNotation('Any shapes')
   expect(await umlOffered(page, editor)).toEqual(NONE)
-  // Importing is choosing UML on purpose: XMI is there, last.
+  // Importing is choosing UML on purpose: XMI is there, last but SysML v2 (J140), which is chosen on purpose too.
   await editor.fileMenu(['Import'])
-  await expect(page.getByRole('menu').last().getByRole('menuitem').last()).toContainText('XMI')
+  const imports = page.getByRole('menu').last().getByRole('menuitem')
+  await expect(imports.nth(-2)).toContainText('XMI')
+  await expect(imports.last()).toContainText('SysML v2')
   await page.keyboard.press('Escape')
 
   // Picking a UML notation brings it all.

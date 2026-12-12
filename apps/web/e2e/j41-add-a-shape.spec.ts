@@ -16,8 +16,8 @@ test('J41 "Add shape" offers each library on a tab; C4 is one of them', async ({
   const more = editor.page.getByRole('button', { name: 'More libraries' })
   await expect(more).toHaveAttribute('aria-expanded', 'false')
   await more.click()
-  // UML's libraries last, after the clouds: C4 and free drawing come first (J117).
-  const ALL = ['Basic', 'Flowchart', 'C4', 'Code', 'Network', 'AWS', 'Azure', 'Google Cloud', 'Kubernetes', 'Cloudflare', 'UML', 'UML state', 'UML activity', 'UML component', 'UML deployment', 'UML profile', 'UML interaction overview']
+  // UML's libraries, then SysML's, last, after the clouds: C4 and free drawing come first (J117).
+  const ALL = ['Basic', 'Flowchart', 'C4', 'Code', 'Network', 'AWS', 'Azure', 'Google Cloud', 'Kubernetes', 'Cloudflare', 'UML', 'UML state', 'UML activity', 'UML component', 'UML deployment', 'UML profile', 'UML interaction overview', 'SysML']
   await expect(tabs).toHaveText(ALL)
   await expect(more).toHaveAttribute('aria-expanded', 'true')
   await more.click()

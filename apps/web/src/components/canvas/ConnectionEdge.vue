@@ -22,6 +22,7 @@ import { NAVIGABILITY, RELATIONSHIP_KINDS, RELATIONSHIP_LABEL, hasEnds, isFlowKi
 import { umlDashed, umlEnds } from './umlEnds'
 import { sysmlDashed, sysmlEnds } from './sysmlEnds'
 import { SYSML_RELATIONSHIP_KINDS, SYSML_RELATIONSHIP_LABEL } from './sysmlForm'
+import { SYSML_LINE_FIELD, sysmlLineFieldsOf } from './sysmlLineForm'
 import { assemblySign } from './componentNodes'
 
 // A connector runs along the route the layout engine laid for it, around the cards. While one of
@@ -493,6 +494,16 @@ const formStyle = computed(() => {
             <option value="">SysML kind: none</option>
             <option v-for="kind in SYSML_RELATIONSHIP_KINDS" :key="kind" :value="kind">{{ SYSML_RELATIONSHIP_LABEL[kind] }}</option>
           </select>
+          <!-- A line of the interconnection view (SysML 4/10, J142): its item, type and the chains of its ends, as SysML writes them; saved with the label. -->
+          <Input
+            v-for="field in sysmlLineFieldsOf(actions.labelSysmlKind.value)"
+            :key="field"
+            v-model="actions.newSysmlLine.value[field]"
+            :aria-label="SYSML_LINE_FIELD[field].label"
+            :placeholder="SYSML_LINE_FIELD[field].placeholder"
+            :title="SYSML_LINE_FIELD[field].title"
+            class="h-7 w-32 px-1.5 text-xs"
+          />
         </div>
         <!-- The style of the line (J85): solid, dashed or dotted; a press draws it so at once. -->
         <div role="radiogroup" aria-label="Line" class="flex items-center gap-1 px-1 pb-0.5">

@@ -1,5 +1,6 @@
 import { isTime, keptTiming, timingByIds, timingProblem } from './timing'
 import type { StateChange, TimeConstraint } from './timing'
+import type { SysmlMessageEvents } from '../sysml/sequence'
 
 // A UML interaction (UML 2.5.1, ch. 17): what a sequence diagram (J107), a communication diagram
 // (J112) and a timing diagram (J115, timing.ts) show. It is the workspace's, by an id (`Workspace.interactions`, interactions.ts), and a
@@ -66,6 +67,12 @@ export interface Message {
    * through the gate, on the other side, so that it is drawn and read as any message.
    */
   gate?: MessageGate
+  /**
+   * SysML v2's sequence view (SysML 7/10): the event occurrences of its lifelines it starts and ends
+   * at (`from driver.turnKey`), by their names in their lifelines. Kept as SysML's text says them;
+   * nothing of UML's reads them.
+   */
+  sysml?: SysmlMessageEvents
 }
 
 /**
@@ -520,6 +527,9 @@ export function interactionProblem(value: unknown, lifelines: ReadonlySet<string
         if (f.operation !== undefined && !isText(f.operation)) return `has a message with an invalid operation: ${f.id}`
         if (f.connection !== undefined && !isText(f.connection)) return `has a message with an invalid connection: ${f.id}`
         if (f.at !== undefined && !isTime(f.at)) return `has a message at an invalid time: ${f.id}`
+        if (f.sysml !== undefined && (!isObject(f.sysml) || Object.entries(f.sysml).some(([end, name]) => !['fromEvent', 'toEvent'].includes(end) || !isText(name)))) {
+          return `has a message with an invalid event occurrence: ${f.id}`
+        }
         if (f.gate !== undefined) {
           const gate = f.gate
           if (!isObject(gate) || !(GATE_ENDS as readonly unknown[]).includes(gate.end) || !isText(gate.name)) return `has a message on an invalid gate: ${f.id}`

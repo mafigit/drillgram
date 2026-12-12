@@ -29,6 +29,10 @@ export interface SysmlForm {
   assume: string[]
   /** A constraint's expression: `mass <= 2000`. */
   expression: string
+  /** A requirement's stakeholders and concerns, a row each as SysML writes them (`se : Engineer`), and the concerns it frames by name. */
+  stakeholders: string[]
+  concerns: string[]
+  frames: string[]
   /** Behaviour (SysML 6/10): an action's parameters, a row each (`in fuel : Fuel`). */
   parameters: string[]
   isParallel: boolean
@@ -144,7 +148,7 @@ export const SYSML_RELATIONSHIP_LABEL: Record<SysmlConnectionMetaclass, string> 
 export const SYSML_RELATIONSHIP_KINDS = SYSML_CONNECTION_METACLASSES
 
 export function emptySysmlForm(metaclass: SysmlMetaclass | '' = ''): SysmlForm {
-  return { metaclass, isAbstract: false, shortName: '', type: '', multiplicity: '', direction: '', doc: '', attributes: [], ports: [], subject: '', require: [], assume: [], expression: '', parameters: [], isParallel: false, entry: '', do: '', exit: '', payload: '', via: '', receiver: '', objective: '' }
+  return { metaclass, isAbstract: false, shortName: '', type: '', multiplicity: '', direction: '', doc: '', attributes: [], ports: [], subject: '', require: [], assume: [], expression: '', stakeholders: [], concerns: [], frames: [], parameters: [], isParallel: false, entry: '', do: '', exit: '', payload: '', via: '', receiver: '', objective: '' }
 }
 
 /** The form of what a box is in SysML; an empty one for a box that is nothing in SysML. */
@@ -164,6 +168,9 @@ export function sysmlFormOf(sysml: SysmlElement | undefined): SysmlForm {
     require: (sysml.require ?? []).map(printSysmlConstraint),
     assume: (sysml.assume ?? []).map(printSysmlConstraint),
     expression: sysml.expression ?? '',
+    stakeholders: (sysml.stakeholders ?? []).map((feature) => printSysmlFeature(feature)),
+    concerns: (sysml.concerns ?? []).map((feature) => printSysmlFeature(feature)),
+    frames: [...(sysml.frames ?? [])],
     parameters: (sysml.parameters ?? []).map((feature) => printSysmlFeature(feature)),
     isParallel: sysml.isParallel === true,
     entry: sysml.entry ?? '',
@@ -201,6 +208,10 @@ export function sysmlOfForm(form: SysmlForm, before?: SysmlElement): SysmlElemen
       require: form.require.map((row) => parseSysmlConstraint(row)),
       assume: form.assume.map((row) => parseSysmlConstraint(row)),
       expression: form.expression,
+      // A stakeholder or a concern is a name, a type and a multiplicity, as SysML writes them in a requirement.
+      stakeholders: rows(form.stakeholders, kept(before?.stakeholders)).map(asRow),
+      concerns: rows(form.concerns, kept(before?.concerns)).map(asRow),
+      frames: form.frames,
       parameters: rows(form.parameters, kept(before?.parameters)),
       isParallel: form.isParallel,
       entry: form.entry,
@@ -213,6 +224,9 @@ export function sysmlOfForm(form: SysmlForm, before?: SysmlElement): SysmlElemen
     }) ?? null
   )
 }
+
+/** A stakeholder's or a concern's row: its name, type and multiplicity. */
+const asRow = ({ name, type, multiplicity }: SysmlFeature): SysmlFeature => ({ name, ...(type !== undefined && { type }), ...(multiplicity !== undefined && { multiplicity }) })
 
 /** Whether a form's metaclass offers this part (`SYSML_ELEMENT_PARTS`). */
 export const sysmlFormHas = sysmlElementHas

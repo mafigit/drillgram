@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { storeToRefs, useVueFlowStore } from '@xyflow/vue'
 import { SELF_MESSAGE } from '@drillgram/model'
-import type { InteractionLayout, LaidMessage } from '@drillgram/model'
+import type { InteractionLayout, LaidMessage, SysmlEventMark } from '@drillgram/model'
 
 // A UML sequence diagram on the canvas (J107), in the diagram's own measures (inside Vue Flow's
 // viewport, as a flow drawn as a sequence is, J97): the combined fragments under everything, the
@@ -19,6 +19,8 @@ const props = defineProps<{
   names: Record<string, string>
   selected?: InteractionItem
   locked?: boolean
+  /** SysML v2's sequence view (SysML 7/10): the event occurrences its messages start and end at, on their lifelines. */
+  events?: readonly SysmlEventMark[]
 }>()
 const emit = defineEmits<{
   select: [item: InteractionItem | undefined]
@@ -242,4 +244,25 @@ const said = (m: LaidMessage) => `${props.names[m.from] ?? m.from} to ${props.na
       <path :d="part.head" stroke="currentColor" stroke-width="1.5" :fill="filled(part.message) ? 'currentColor' : 'none'" />
     </svg>
   </div>
+  <!-- SysML v2's event occurrences (SysML 7/10): a dot on its lifeline where a message starts or
+       ends at one, its name beside it; placed on the lifeline as a destroyed one's cross is. -->
+  <template v-for="mark in events ?? []" :key="`${mark.message}-${mark.end}`">
+    <svg
+      data-testid="event-occurrence"
+      role="img"
+      :aria-label="`Event occurrence ${mark.name} of ${names[mark.lifeline] ?? mark.lifeline}`"
+      class="text-foreground pointer-events-none absolute top-0 left-0 overflow-visible"
+      width="10"
+      height="10"
+      :style="{ transform: `translate(${mark.x - 5}px, ${mark.y - 5}px)` }"
+    >
+      <circle cx="5" cy="5" r="4" fill="currentColor" />
+    </svg>
+    <p
+      data-testid="event-name"
+      class="text-muted-foreground pointer-events-none absolute top-0 left-0 text-xs whitespace-nowrap"
+      :style="{ transform: `translate(${mark.x + 6}px, ${mark.y + 3}px)` }"
+      aria-hidden="true"
+    >{{ mark.name }}</p>
+  </template>
 </template>

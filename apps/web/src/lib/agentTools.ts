@@ -150,6 +150,8 @@ const sysmlFeature = z.object({
 })
 const sysmlConstraint = z.object({ name: umlText.optional(), type: umlText.optional(), expression: z.string().trim().min(1).max(2000).optional() })
   .describe('A constraint of a requirement: a name and type as written, and its Boolean expression without braces, each optional.')
+const sysmlRow = z.object({ name: umlText, type: umlText.optional(), multiplicity: multiplicity.optional() })
+  .describe('A stakeholder or a concern of a requirement: its name, the type and multiplicity as written.')
 const sysmlBox = z.object({
   metaclass: z.enum(SYSML_METACLASSES),
   isAbstract: z.boolean().optional(),
@@ -164,6 +166,9 @@ const sysmlBox = z.object({
   subject: z.object({ name: umlText, type: umlText.optional() }).optional().describe('Of a requirement or a case: what it is about, subject v : Vehicle.'),
   require: z.array(sysmlConstraint).max(100).optional().describe('Of a requirement: the constraints it requires, require constraint { v.mass <= 2000 }.'),
   assume: z.array(sysmlConstraint).max(100).optional().describe('Of a requirement: the constraints it assumes.'),
+  stakeholders: z.array(sysmlRow).max(100).optional().describe("Of a requirement: who has a stake in it, stakeholder se : 'Systems Engineer'; listed in its compartment \"stakeholders\"."),
+  concerns: z.array(sysmlRow).max(100).optional().describe('Of a requirement: concerns of its own, concern noise : Noise; listed in its compartment "concerns".'),
+  frames: z.array(umlText).max(100).optional().describe("Of a requirement: the concerns it frames, by name as SysML writes it (frame 'system breakdown'); listed in its compartment \"frames\"."),
   expression: z.string().trim().min(1).max(2000).optional().describe('Of a constraint: its Boolean expression as SysML v2 writes it, without braces: mass <= 2000.'),
   parameters: z.array(sysmlFeature).max(100).optional().describe('Of an action (or a state): its parameters, each with its direction, drawn as pins on its border: in fuel : Fuel.'),
   isParallel: z.boolean().optional().describe('Of a state: its states run side by side (state s parallel).'),
@@ -178,7 +183,7 @@ const sysmlBox = z.object({
   + 'AttributeDefinition, ItemDefinition, RequirementDefinition, ConstraintDefinition) is drawn with square corners, a usage (PartUsage, '
   + 'PortUsage, AttributeUsage, ItemUsage, RequirementUsage, ConstraintUsage) with rounded ones and its type (engine : Engine), each with '
   + 'its keyword («part def»); a Package as a folder. A requirement shows its id (shortName, <R1> before its name) and its text (doc), '
-  + 'its subject, attributes and require and assume constraints; a constraint its expression. A part owned by another box, or a '
+  + 'its subject, attributes, require and assume constraints, stakeholders, concerns and frames; a constraint its expression. A part owned by another box, or a '
   + 'requirement nested in another, is added on the view inside that box (open_view inside_box_id); a PortUsage there stands on the '
   + 'box\'s border on every view. Each metaclass keeps only what it has: a definition no type, a package only its short name and doc. Behaviour (SysML 6/10): an '
   + 'ActionDefinition, ActionUsage, PerformActionUsage, SendActionUsage, AcceptActionUsage (rounded, «action») with its parameters as '

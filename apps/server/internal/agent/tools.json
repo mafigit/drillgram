@@ -866,6 +866,74 @@
                     "description": "A constraint of a requirement: a name and type as written, and its Boolean expression without braces, each optional."
                   }
                 },
+                "stakeholders": {
+                  "description": "Of a requirement: who has a stake in it, stakeholder se : 'Systems Engineer'; listed in its compartment \"stakeholders\".",
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "type": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "multiplicity": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ],
+                    "description": "A stakeholder or a concern of a requirement: its name, the type and multiplicity as written."
+                  }
+                },
+                "concerns": {
+                  "description": "Of a requirement: concerns of its own, concern noise : Noise; listed in its compartment \"concerns\".",
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "type": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "multiplicity": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ],
+                    "description": "A stakeholder or a concern of a requirement: its name, the type and multiplicity as written."
+                  }
+                },
+                "frames": {
+                  "description": "Of a requirement: the concerns it frames, by name as SysML writes it (frame 'system breakdown'); listed in its compartment \"frames\".",
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
                 "expression": {
                   "description": "Of a constraint: its Boolean expression as SysML v2 writes it, without braces: mass <= 2000.",
                   "type": "string",
@@ -967,7 +1035,7 @@
               "required": [
                 "metaclass"
               ],
-              "description": "What the box is in SysML v2, independent of its kind and of uml. A definition (PartDefinition, PortDefinition, AttributeDefinition, ItemDefinition, RequirementDefinition, ConstraintDefinition) is drawn with square corners, a usage (PartUsage, PortUsage, AttributeUsage, ItemUsage, RequirementUsage, ConstraintUsage) with rounded ones and its type (engine : Engine), each with its keyword («part def»); a Package as a folder. A requirement shows its id (shortName, <R1> before its name) and its text (doc), its subject, attributes and require and assume constraints; a constraint its expression. A part owned by another box, or a requirement nested in another, is added on the view inside that box (open_view inside_box_id); a PortUsage there stands on the box's border on every view. Each metaclass keeps only what it has: a definition no type, a package only its short name and doc. Behaviour (SysML 6/10): an ActionDefinition, ActionUsage, PerformActionUsage, SendActionUsage, AcceptActionUsage (rounded, «action») with its parameters as pins opens onto a sysmlActionFlow view; a StateDefinition or StateUsage with its entry, do and exit onto a sysmlStateTransition view. Inside them the control nodes StartNode (a filled circle: an action's start, a state machine's entry), DoneNode, ForkNode, JoinNode, DecisionNode and MergeNode are drawn as their sign. ConnectionDefinition, InterfaceDefinition and FlowDefinition (SysML 4/10) are definitions too, their ports and parts their ends. Cases (SysML 7/10): a UseCaseDefinition or UseCaseUsage, AnalysisCaseDefinition or AnalysisCaseUsage, VerificationCaseDefinition or VerificationCaseUsage shows its subject and objective; an ActorUsage (actor driver : Driver) is a stick figure, added on the view inside its case; OccurrenceDefinition and OccurrenceUsage own and are the lifelines of a sysmlSequence view."
+              "description": "What the box is in SysML v2, independent of its kind and of uml. A definition (PartDefinition, PortDefinition, AttributeDefinition, ItemDefinition, RequirementDefinition, ConstraintDefinition) is drawn with square corners, a usage (PartUsage, PortUsage, AttributeUsage, ItemUsage, RequirementUsage, ConstraintUsage) with rounded ones and its type (engine : Engine), each with its keyword («part def»); a Package as a folder. A requirement shows its id (shortName, <R1> before its name) and its text (doc), its subject, attributes, require and assume constraints, stakeholders, concerns and frames; a constraint its expression. A part owned by another box, or a requirement nested in another, is added on the view inside that box (open_view inside_box_id); a PortUsage there stands on the box's border on every view. Each metaclass keeps only what it has: a definition no type, a package only its short name and doc. Behaviour (SysML 6/10): an ActionDefinition, ActionUsage, PerformActionUsage, SendActionUsage, AcceptActionUsage (rounded, «action») with its parameters as pins opens onto a sysmlActionFlow view; a StateDefinition or StateUsage with its entry, do and exit onto a sysmlStateTransition view. Inside them the control nodes StartNode (a filled circle: an action's start, a state machine's entry), DoneNode, ForkNode, JoinNode, DecisionNode and MergeNode are drawn as their sign. ConnectionDefinition, InterfaceDefinition and FlowDefinition (SysML 4/10) are definitions too, their ports and parts their ends. Cases (SysML 7/10): a UseCaseDefinition or UseCaseUsage, AnalysisCaseDefinition or AnalysisCaseUsage, VerificationCaseDefinition or VerificationCaseUsage shows its subject and objective; an ActorUsage (actor driver : Driver) is a stick figure, added on the view inside its case; OccurrenceDefinition and OccurrenceUsage own and are the lifelines of a sysmlSequence view."
             },
             {
               "type": "null"
@@ -1738,6 +1806,74 @@
                     "description": "A constraint of a requirement: a name and type as written, and its Boolean expression without braces, each optional."
                   }
                 },
+                "stakeholders": {
+                  "description": "Of a requirement: who has a stake in it, stakeholder se : 'Systems Engineer'; listed in its compartment \"stakeholders\".",
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "type": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "multiplicity": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ],
+                    "description": "A stakeholder or a concern of a requirement: its name, the type and multiplicity as written."
+                  }
+                },
+                "concerns": {
+                  "description": "Of a requirement: concerns of its own, concern noise : Noise; listed in its compartment \"concerns\".",
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "type": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "multiplicity": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ],
+                    "description": "A stakeholder or a concern of a requirement: its name, the type and multiplicity as written."
+                  }
+                },
+                "frames": {
+                  "description": "Of a requirement: the concerns it frames, by name as SysML writes it (frame 'system breakdown'); listed in its compartment \"frames\".",
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
                 "expression": {
                   "description": "Of a constraint: its Boolean expression as SysML v2 writes it, without braces: mass <= 2000.",
                   "type": "string",
@@ -1839,7 +1975,7 @@
               "required": [
                 "metaclass"
               ],
-              "description": "What the box is in SysML v2, independent of its kind and of uml. A definition (PartDefinition, PortDefinition, AttributeDefinition, ItemDefinition, RequirementDefinition, ConstraintDefinition) is drawn with square corners, a usage (PartUsage, PortUsage, AttributeUsage, ItemUsage, RequirementUsage, ConstraintUsage) with rounded ones and its type (engine : Engine), each with its keyword («part def»); a Package as a folder. A requirement shows its id (shortName, <R1> before its name) and its text (doc), its subject, attributes and require and assume constraints; a constraint its expression. A part owned by another box, or a requirement nested in another, is added on the view inside that box (open_view inside_box_id); a PortUsage there stands on the box's border on every view. Each metaclass keeps only what it has: a definition no type, a package only its short name and doc. Behaviour (SysML 6/10): an ActionDefinition, ActionUsage, PerformActionUsage, SendActionUsage, AcceptActionUsage (rounded, «action») with its parameters as pins opens onto a sysmlActionFlow view; a StateDefinition or StateUsage with its entry, do and exit onto a sysmlStateTransition view. Inside them the control nodes StartNode (a filled circle: an action's start, a state machine's entry), DoneNode, ForkNode, JoinNode, DecisionNode and MergeNode are drawn as their sign. ConnectionDefinition, InterfaceDefinition and FlowDefinition (SysML 4/10) are definitions too, their ports and parts their ends. Cases (SysML 7/10): a UseCaseDefinition or UseCaseUsage, AnalysisCaseDefinition or AnalysisCaseUsage, VerificationCaseDefinition or VerificationCaseUsage shows its subject and objective; an ActorUsage (actor driver : Driver) is a stick figure, added on the view inside its case; OccurrenceDefinition and OccurrenceUsage own and are the lifelines of a sysmlSequence view."
+              "description": "What the box is in SysML v2, independent of its kind and of uml. A definition (PartDefinition, PortDefinition, AttributeDefinition, ItemDefinition, RequirementDefinition, ConstraintDefinition) is drawn with square corners, a usage (PartUsage, PortUsage, AttributeUsage, ItemUsage, RequirementUsage, ConstraintUsage) with rounded ones and its type (engine : Engine), each with its keyword («part def»); a Package as a folder. A requirement shows its id (shortName, <R1> before its name) and its text (doc), its subject, attributes, require and assume constraints, stakeholders, concerns and frames; a constraint its expression. A part owned by another box, or a requirement nested in another, is added on the view inside that box (open_view inside_box_id); a PortUsage there stands on the box's border on every view. Each metaclass keeps only what it has: a definition no type, a package only its short name and doc. Behaviour (SysML 6/10): an ActionDefinition, ActionUsage, PerformActionUsage, SendActionUsage, AcceptActionUsage (rounded, «action») with its parameters as pins opens onto a sysmlActionFlow view; a StateDefinition or StateUsage with its entry, do and exit onto a sysmlStateTransition view. Inside them the control nodes StartNode (a filled circle: an action's start, a state machine's entry), DoneNode, ForkNode, JoinNode, DecisionNode and MergeNode are drawn as their sign. ConnectionDefinition, InterfaceDefinition and FlowDefinition (SysML 4/10) are definitions too, their ports and parts their ends. Cases (SysML 7/10): a UseCaseDefinition or UseCaseUsage, AnalysisCaseDefinition or AnalysisCaseUsage, VerificationCaseDefinition or VerificationCaseUsage shows its subject and objective; an ActorUsage (actor driver : Driver) is a stick figure, added on the view inside its case; OccurrenceDefinition and OccurrenceUsage own and are the lifelines of a sysmlSequence view."
             },
             {
               "type": "null"

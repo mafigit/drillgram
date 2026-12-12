@@ -267,7 +267,17 @@ then the other views and the hints (SysML 9/10, J147). The owner's decisions are
   for byte; one whose line went or changed goes; a new or changed line is a statement at the end of
   its context. Renaming a box renames its names in the chains (the export's step for every name).
   `readSysmlFormat` drops the chains the writer would write by itself
-  (`withoutWrittenChains`): a drawn model comes back as drawn.
+  (`withoutWrittenChains`): a drawn model comes back as drawn. A kept chain that no longer leads
+  through its boxes (a box renamed or moved in a drawn model, which has no text to rename its
+  chains) is written from the boxes, then the steps that went on past them into a type (`tailOf`):
+  those after the end box's name where it is still in the chain, else, where the box was renamed in
+  place (the boxes above it the same, its old step naming no other box beside it), those after as
+  many steps as there are boxes; renamed and moved at once, none can be told, and none is kept.
+- **The line's form** (`canvas/sysmlLineForm.ts`, the SysML row under "Style" in `ConnectionEdge.vue`):
+  the fields a line's metaclass has of `item`, `type`, `sourceChain` and `targetChain`
+  (`sysmlLineFieldsOf`, from `SYSML_CONNECTION_PARTS`; an allocation's chains and type too), saved with
+  the label (`commitSysmlLine`, one `connectionTyped`); an emptied field takes the part away. A chain
+  is kept as typed, as an agent's is: the line still runs between its boxes (J142).
 - **MCP**: `sysml` on `add_relationship` and `edit_relationship` takes `sourceChain`, `targetChain`,
   `type` and `item`; `set_view_notation` `sysmlInterconnection`; a J7 step.
 - **The hint** `sysml.connection-end` (`sysml/interconnectionHints.ts`), below.
@@ -285,9 +295,7 @@ then the other views and the hints (SysML 9/10, J147). The owner's decisions are
   bindings, 23 flows), 7,751 boxes (138 more: the three definitions and what is in them), 5,952
   members kept as text (65 fewer than 6,017); all 310 imported into valid workspaces and written
   back byte for byte, read as the format and through a workspace.
-- **Not yet:** editing a line's item, type or chains in its form (an agent can); a chain whose box
-  was renamed in a drawn model without a text is written anew from the boxes, losing a tail that
-  went on into a type; n-ary connections, messages, flows on a connection
+- **Not yet:** n-ary connections, messages, flows on a connection
   (`flow … from` inside a connection's body) stay text; a nested part is drawn on the view inside
   its owner, not inside its owner's card on one view.
 
@@ -300,11 +308,23 @@ then the other views and the hints (SysML 9/10, J147). The owner's decisions are
   (`SysmlFeature`: `subject v : Vehicle`), attributes and the constraints it requires and assumes
   (`require`, `assume`: `SysmlConstraint`, a name, a type and an expression as written, each
   optional); a usage its type and multiplicity too. A constraint keeps its Boolean `expression`, as
-  written, without its braces. Nesting is the box model's: a requirement in a requirement is a box in
+  written, without its braces, its lines after the first as deep as they are below the line it starts
+  on (`sysmlBodyExpression`): written at another place, fresh or by `SysmlTextEditor.setResult`, they
+  are indented from the line it starts on there, and read back the same. Nesting is the box model's: a requirement in a requirement is a box in
   a box.
 - **The card** says the id before the name (`<R1> massLimit`, `sysmlTitle`) and the compartments
-  "doc", "subject", "attributes", "require constraints", "assume constraints" and a constraint's
-  "expression" (`sysmlCompartmentsOf`, which the canvas, its measure and the SVG draw). A part's doc
+  "doc", "subject", "attributes", "stakeholders", "require constraints", "assume constraints",
+  "concerns", "frames" and a constraint's "expression" (`sysmlCompartmentsOf`, which the canvas, its
+  measure and the SVG draw).
+- **Stakeholders, concerns and frames** of a requirement (`stakeholders`, `concerns`: `SysmlFeature`s
+  of a name, a type and a multiplicity as written; `frames`: the names of the concerns it frames as
+  written, `c3[0..*]` with its multiplicity): `stakeholder se : 'Systems Engineer';`, `concern noise :
+  Noise;`, `frame modularity;` are rows of their compartments, edited in the form (rows "Stakeholder",
+  "Concern", "Frame") and by an agent (`sysml` of `add_box`, `edit_box`). What says more stays kept
+  text: `stakeholder :>> owner;`, `frame concern c { … }`, any of them with a body. Fresh, the
+  stakeholders come after the subject, the concerns and frames after the constraints; edited, the
+  rows of a part that changed are written anew where they stood (`editRequirementParts`). In a
+  concern def, a viewpoint or a case they stay text, as before. A part's doc
   stays off its card, as before. The form has a field for the subject, a row per constraint
   (`printSysmlConstraint`, `parseSysmlConstraint`: `fuelled : Fuelled { fuel > 0 }`, a row that is no
   name and type is its expression) and a field for the expression.
@@ -342,10 +362,14 @@ then the other views and the hints (SysML 9/10, J147). The owner's decisions are
   or a verify that ends at no requirement ("Satisfy 'engine' to 'vehicle' ends at Part 'vehicle',
   which is no requirement: SysML's satisfy ends at a requirement"), a derivation that starts or ends
   at none. A warning on the line.
-- **Not yet:** an expression of several lines is written with the indentation of its new place and
-  read back with it; a short name changed on an imported requirement (as any box, SysML 3/10); a
-  `require` that names a requirement, stakeholders, concerns and `frame` stay kept text (actors are
-  boxes since SysML 7/10, below).
+- **Measured** on 2026-12-12 over the Release's 310 `.sysml` files of tag `2026-10` (outside the
+  repository): all 310 written back byte for byte, read as the format and through a workspace. Of
+  their stakeholders and frames one stands in a requirement (`frame c3[0..*];` of a requirement def
+  in `RequirementTest.sysml`), now a row; the others stand in viewpoints and concern defs and stay
+  text: 6,015 `unmapped` entries (boxes' and files'), one fewer than before.
+- **Not yet:** a short name changed on an imported requirement (as any box, SysML 3/10); a
+  `require` that names a requirement stays kept text, and so do stakeholders, concerns and frames
+  outside a requirement (actors are boxes since SysML 7/10, below).
 
 ## Cases and sequences (SysML 7/10, J145)
 
@@ -398,17 +422,33 @@ then the other views and the hints (SysML 9/10, J147). The owner's decisions are
   the message, or event occurrences in them (`from driver.turnKey`: drawn at `driver`), into one
   sequence per owner, in the order of the text (`ReferredInteraction.owner`); `importNamedInteractions`
   makes it a SysML sequence view of that owner, its lifelines the boxes of their names. A succession
-  (`first m1 then m2;`) and an event occurrence stay text. Edited, the messages stay as written as far
-  as they are the same and in the same order; from the first that differs, they are taken out and
-  written anew after the owner's members, so the text has them in their order.
+  (`first m1 then m2;`) and the declaration of an event occurrence stay text. Edited, the messages stay
+  as written as far as they are the same, their event occurrences too, and in the same order; from the
+  first that differs, they are taken out and written anew after the owner's members, so the text has
+  them in their order.
+- **Event occurrences** a message starts or ends at are kept on the message by their names in their
+  lifelines (`Message.sysml`: `fromEvent`, `toEvent`, `SysmlMessageEvents`; `interactionProblem` checks
+  their form), and written after the lifeline's name (`from driver.turnKey`), fresh and anew. They are
+  drawn as UML's sequence diagram draws its destruction occurrence (the cross on its lifeline): a dot on
+  the lifeline where the message meets it, its name beside it (`sysmlEventMarks` from the layout,
+  `InteractionLayer.vue`, `export/interactionSvg.ts`), with "Event occurrence" in the key. A message
+  edited with UML's tools (`editMessage`) loses them: it is written naming its lifelines.
 - **MCP**: `objective` on `sysml` of `add_box` and `edit_box`; `Include` on the relationship tools;
   `create_interaction`'s `notation`; `read_requirements` says a verification case among `verified_by`.
 - **The hints** (`sysml/caseHints.ts`): `sysml.include-end`, an include that starts or ends at no use
-  case (`sysmlEndRule`); `sysml.actor-owner`, an actor that stands in no case or requirement.
-- **Not yet:** event occurrences drawn on their lifelines (a message to one is drawn at its lifeline,
-  and a message written anew names the lifeline, not the event); a message's kind; successions between
-  messages other than their order; the subject drawn as a frame around a case; stakeholders, concerns
-  and `frame` (kept text, as before); a typing hint for cases and actors.
+  case (`sysmlEndRule`); `sysml.actor-owner`, an actor that stands in no case or requirement;
+  `sysml.case-typing`, by name, as `sysml.typing-kind` does: an actor or a case's subject typed by what
+  is no part or item def, a use case, analysis or verification usage by no definition of its kind, a
+  perform by no action or case def (an include is a line, `sysml.include-end` says where it ends). A
+  warning on the box, never a refusal. A requirement's subject is not checked (a requirement may be
+  about anything).
+- **Measured** on 2026-12-12 over the Release's 310 `.sysml` files of tag `2026-10` (outside the
+  repository): all 310 written back byte for byte, read as the format and through a workspace; 13
+  messages in 3 files, each at event occurrences: 26 ends kept on them (none before); no
+  `sysml.case-typing` hint in any of them, imported.
+- **Not yet:** a message's kind; successions between messages other than their order; the subject
+  drawn as a frame around a case; stakeholders, concerns and `frame` of a case (kept text, as before);
+  event occurrences no message starts or ends at are not drawn.
 
 ## Behaviour (SysML 6/10, J144)
 
@@ -624,6 +664,11 @@ export of SysML v2.**
   `DRILLGRAM_CI_IMAGE=<image> bin/ci-check image && deploy/sysml-check/check <image>`. It needs
   Docker and, to build, the network; the check itself runs without. About two to three minutes once the
   images are built.
+- **The gaps closed after SysML 4/10, 5/10 and 7/10** are in the samples as a drawn model fresh
+  (`exported-gaps-drawn`): a chain kept past a renamed box (`rightSocket.pin`), a requirement's
+  stakeholder, concern and frame, a constraint and an expression of two lines, a message between two
+  event occurrences. On 2026-12-12 the pilot read all 38 samples and all 252 rewritten examples with
+  no new error.
 - **What it found (2026-12-12)**: all 252 examples of `sysml/`, 58 `.kerml` files of `kerml/` and
   the 58 `.sysml` and 36 `.kerml` files of `sysml.library/` read and print back byte for byte; the
   310 `.sysml` files import; the pilot reads all 10 of our samples and all 252 rewritten examples
@@ -667,7 +712,7 @@ export of SysML v2.**
 | The fields on the box model, `setConnectionSysml`, `connect(…, uml, sysml)`, the check | `diagram/workspace.ts`, `diagram/model.ts`, `diagram/events.ts` |
 | The library "SysML", the form's rows, a card drawn the SysML way (`drawnAsSysml`) | `apps/web/src/components/canvas/kinds.ts`, `canvas/sysmlForm.ts`, `AddObjectForm.vue` |
 | The card, its measure | `canvas/ObjectNode.vue`, `canvas/cardRoom.ts` (`sysmlProbe`) |
-| A line's ends, the line's form | `canvas/sysmlEnds.ts`, `canvas/ConnectionEdge.vue` |
+| A line's ends, the line's form; a line's item, type and chains in it | `canvas/sysmlEnds.ts`, `canvas/ConnectionEdge.vue`, `canvas/sysmlLineForm.ts` |
 | Where SysML is in use; the notation picker's "SysML…" | `lib/sysmlInUse.ts`, `DiagramEditor.vue` |
 | The key | `export/key.ts` (`DiagramKey.sysml`, `sysmlKeyParts`), `canvas/CanvasKey.vue`, `export/svg.ts` |
 | The SVG and PNG: a card, a port, a line's ends | `apps/web/src/export/svg.ts` (`sysmlCard`, `portCard`, `sysmlEndMarks`) |

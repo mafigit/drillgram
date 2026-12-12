@@ -4,6 +4,7 @@ import { sysmlComment, sysmlName } from './writer'
 import { isSysmlUsage } from '../model'
 import { isVerificationCase } from '../cases'
 import { parseSysmlMessage, printSysmlMessage } from '../sequence'
+import type { SysmlMessageEvents } from '../sequence'
 import { DiagramFormatError } from '../../diagram/model'
 import type { RequirementEdit } from './exportRequirements'
 import type { SysmlTextElement, SysmlTextReference } from './document'
@@ -31,7 +32,7 @@ import type { Diagram, Relationship } from '../../diagram/model'
 /** A sequence as the export writes it: the box its messages stand in (none: the top) and its messages in order. */
 export interface SysmlSequenceWritten {
   owner: SysmlTreeNode | undefined
-  messages: { from: string; to: string; text: string }[]
+  messages: { from: string; to: string; text: string; events?: SysmlMessageEvents }[]
 }
 
 /** A message's text as SysML writes it: its name quoted where needed. */
@@ -55,7 +56,9 @@ export function sysmlSequences(diagram: Diagram, tree: SysmlTree): SysmlSequence
     if (one.notation !== 'sysmlSequence') return []
     const lifelines = one.interaction.lifelines.map((lifeline) => lifeline.object)
     if (lifelines.length === 0 || !lifelines.every((id) => tree.nodes.has(id))) return []
-    const messages = one.interaction.fragments.flatMap((fragment) => ('from' in fragment && tree.nodes.has(fragment.from) && tree.nodes.has(fragment.to) ? [{ from: fragment.from, to: fragment.to, text: messageText(fragment.text) }] : []))
+    const messages = one.interaction.fragments.flatMap((fragment) =>
+      'from' in fragment && tree.nodes.has(fragment.from) && tree.nodes.has(fragment.to) ? [{ from: fragment.from, to: fragment.to, text: messageText(fragment.text), ...(fragment.sysml !== undefined && { events: fragment.sysml }) }] : [],
+    )
     return messages.length === 0 ? [] : [{ owner: around(tree, lifelines), messages }]
   })
 }
@@ -96,7 +99,9 @@ const takesThen = (owner: SysmlTreeNode | undefined) => owner !== undefined && o
 /** A message as written: `then message start of StartCmd from driver to car;`. */
 function messageStatement(tree: SysmlTree, owner: SysmlTreeNode | undefined, message: SysmlSequenceWritten['messages'][number], then: boolean): string {
   const text = message.text === '' ? '' : `${message.text} `
-  return `${then ? 'then ' : ''}message ${text}from ${featureIn(tree, owner, message.from)} to ${featureIn(tree, owner, message.to)};`
+  // An end at an event occurrence names it after its lifeline: `driver.turnKey`.
+  const end = (box: string, event: string | undefined) => [featureIn(tree, owner, box), ...(event === undefined ? [] : event.split('.').map(sysmlName))].join('.')
+  return `${then ? 'then ' : ''}message ${text}from ${end(message.from, message.events?.fromEvent)} to ${end(message.to, message.events?.toEvent)};`
 }
 
 /** The statements of cases and sequences standing in an owner (undefined: the top), as members of a fresh text: its includes, then its messages. */
@@ -167,7 +172,7 @@ export function editCaseStatements(edit: RequirementEdit, sequences: SysmlSequen
   }
 
   // Messages: the same as far as they are the same and in order; the rest anew after them.
-  const read = new Map<SysmlTreeNode | undefined, { element: SysmlTextElement; from: string | null | undefined; to: string | null | undefined; text: string }[]>()
+  const read = new Map<SysmlTreeNode | undefined, { element: SysmlTextElement; from: string | null | undefined; to: string | null | undefined; text: string; events: SysmlMessageEvents | undefined }[]>()
   const owners = new Map<SysmlTreeNode | undefined, SysmlTextElement | undefined>()
   for (const element of document.all()) {
     if (!inBox(element)) continue
@@ -178,7 +183,7 @@ export function editCaseStatements(edit: RequirementEdit, sequences: SysmlSequen
     const owner = ownerId === undefined ? undefined : tree.nodes.get(ownerId)
     if (element.owner !== undefined && owner === undefined) continue
     owners.set(owner, element.owner)
-    read.set(owner, [...(read.get(owner) ?? []), { element, from: edit.boxNow(message.from), to: edit.boxNow(message.to), text: message.text }])
+    read.set(owner, [...(read.get(owner) ?? []), { element, from: edit.boxNow(message.from), to: edit.boxNow(message.to), text: message.text, events: message.events }])
   }
   const now = new Map<SysmlTreeNode | undefined, SysmlSequenceWritten['messages']>()
   for (const one of sequences) now.set(one.owner, [...(now.get(one.owner) ?? []), ...one.messages])
@@ -186,7 +191,8 @@ export function editCaseStatements(edit: RequirementEdit, sequences: SysmlSequen
     const was = read.get(owner) ?? []
     const wantedHere = now.get(owner) ?? []
     let kept = 0
-    while (kept < was.length && kept < wantedHere.length && was[kept]!.from === wantedHere[kept]!.from && was[kept]!.to === wantedHere[kept]!.to && was[kept]!.text === wantedHere[kept]!.text) kept++
+    const alike = (one: (typeof was)[number], other: (typeof wantedHere)[number]) => one.from === other.from && one.to === other.to && one.text === other.text && same(one.events, other.events)
+    while (kept < was.length && kept < wantedHere.length && alike(was[kept]!, wantedHere[kept]!)) kept++
     const gone = new Set(was.slice(kept).map((one) => one.element))
     for (const element of gone) edit.guarded('A message', () => editor.removeMember(element))
     if (kept === wantedHere.length) continue

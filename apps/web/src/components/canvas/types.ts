@@ -2,6 +2,7 @@ import type { ComputedRef, InjectionKey, Ref } from 'vue'
 import type { Edge, Node } from '@xyflow/vue'
 import type { BorderSide, BoxShape, ElementKind, LineColour, LineStyle, FillColour, SysmlConnection, SysmlConnectionMetaclass, SysmlElement, TableColumn, UmlConnection, UmlElement, UmlStereotype } from '@drillgram/model'
 import type { EndsForm, RelationshipKind } from './umlForm'
+import type { SysmlLineForm } from './sysmlLineForm'
 import type { FarLabel } from './farLabels'
 
 /** How many of what runs inside a deployment node its card names (J83); the rest it counts. The SVG export draws it so too (#63). */
@@ -160,6 +161,8 @@ export interface CanvasActions {
   setSysmlKind: (kind: SysmlConnectionMetaclass | '') => void
   /** The multiplicities and roles at its ends, as typed: saved with the label. */
   newEnds: Ref<EndsForm>
+  /** A SysML line's item, type and chains, as typed (J142): saved with the label. */
+  newSysmlLine: Ref<SysmlLineForm>
 }
 
 export const CANVAS_ACTIONS: InjectionKey<CanvasActions> = Symbol('canvas actions')

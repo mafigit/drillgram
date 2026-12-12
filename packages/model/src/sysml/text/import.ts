@@ -367,7 +367,7 @@ class Reading {
         boxes: boxes.map((box) => ({ id: box.id, kind: box.kind, name: box.name })),
         interaction: {
           lifelines: boxes.map((box) => ({ object: box.id })),
-          fragments: messages.map((message, at) => ({ id: `m${at + 1}`, kind: 'async' as const, from: idOf(message.from), to: idOf(message.to), text: message.text })),
+          fragments: messages.map((message, at) => ({ id: `m${at + 1}`, kind: 'async' as const, from: idOf(message.from), to: idOf(message.to), text: message.text, ...(message.events !== undefined && { sysml: message.events }) })),
         },
       }
     }

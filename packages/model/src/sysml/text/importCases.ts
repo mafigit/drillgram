@@ -2,6 +2,7 @@ import { isSysmlToken, isTrivia } from './cst'
 import { isSubjectRow, requirementLines } from './importRequirements'
 import { isVerificationCase } from '../cases'
 import { printSysmlMessage } from '../sequence'
+import type { SysmlMessageEvents } from '../sequence'
 import type { SysmlTextElement, SysmlTextReference } from './document'
 import type { SysmlCaseParts } from '../cases'
 import { tidySysmlFeature } from '../model'
@@ -151,11 +152,13 @@ export function includeLine(element: SysmlTextElement, owner: string | undefined
   return to === null ? null : { from: owner, to, ...(element.name !== undefined && { label: element.name }) }
 }
 
-/** A message as read: between two lifelines, by the elements of the text they are, with its text. */
+/** A message as read: between two lifelines, by the elements of the text they are, with its text and the event occurrences it starts and ends at. */
 export interface SysmlTextMessage {
   from: SysmlTextElement
   to: SysmlTextElement
   text: string
+  /** By their names in their lifelines (`turnKey`), where an end names one. */
+  events?: SysmlMessageEvents
 }
 
 /**
@@ -168,14 +171,26 @@ export function sysmlMessage(element: SysmlTextElement, resolve: (reference: Sys
   const ends = element.references.filter((reference) => reference.role === 'end')
   const payloads = element.references.filter((reference) => reference.role === 'payload')
   if (ends.length !== 2 || payloads.length > 1 || ends.length + payloads.length !== element.references.length) return undefined
-  const lifeline = (reference: SysmlTextReference): SysmlTextElement | undefined => {
+  const lifeline = (reference: SysmlTextReference): { box: SysmlTextElement; event?: string } | undefined => {
     let found = resolve(reference)
-    // An event occurrence a message starts or ends at stands on the lifeline it is in.
-    while (found !== undefined && found.metaclass === 'EventOccurrenceUsage' && !isBox(found)) found = found.owner
-    return found !== undefined && isBox(found) && found.owner === element.owner ? found : undefined
+    // An event occurrence a message starts or ends at stands on the lifeline it is in: kept by its name there.
+    const event: string[] = []
+    while (found !== undefined && found.metaclass === 'EventOccurrenceUsage' && !isBox(found)) {
+      if (found.name === undefined) return undefined
+      event.unshift(found.name)
+      found = found.owner
+    }
+    if (found === undefined || !isBox(found) || found.owner !== element.owner) return undefined
+    return { box: found, ...(event.length > 0 && { event: event.join('.') }) }
   }
   const [from, to] = ends.map(lifeline)
   if (from === undefined || to === undefined) return undefined
-  return { from, to, text: printSysmlMessage({ ...(element.name !== undefined && { name: element.name }), ...(payloads[0] !== undefined && { payload: payloads[0].text }) }) }
+  const events: SysmlMessageEvents = { ...(from.event !== undefined && { fromEvent: from.event }), ...(to.event !== undefined && { toEvent: to.event }) }
+  return {
+    from: from.box,
+    to: to.box,
+    text: printSysmlMessage({ ...(element.name !== undefined && { name: element.name }), ...(payloads[0] !== undefined && { payload: payloads[0].text }) }),
+    ...(Object.keys(events).length > 0 && { events }),
+  }
 }
 

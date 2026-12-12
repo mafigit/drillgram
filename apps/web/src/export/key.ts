@@ -160,7 +160,7 @@ export interface DiagramKey {
   /** The perspective the reader looks through (J12): its group, its tags on the diagram, and whether a card fades for having none. */
   perspective?: { group: string; tags: readonly { name: string; colour: LineColour }[]; untagged: boolean }
   /** A UML sequence diagram (J107): the kinds of its messages but replies (`replies`), its activations, its combined fragments. */
-  interaction?: { messages: readonly KeyMessage[]; activations: boolean; fragments: boolean }
+  interaction?: { messages: readonly KeyMessage[]; activations: boolean; fragments: boolean; events?: boolean }
   /** A UML communication diagram (J112): its lines are links, each listing its messages by their numbers by nesting. */
   communication?: boolean
   /** A UML interaction overview (J116): the nodes that stand for an interaction there are, an interaction use first. */
@@ -285,6 +285,8 @@ export type KeySign =
   /** A message of a sequence diagram (J107): an open arrow, dashed for a create, a cross for a destroy. */
   | { type: 'message'; kind: KeyMessage }
   | { type: 'activation' }
+  /** SysML v2's sequence view (SysML 7/10): an event occurrence, a dot on a lifeline. */
+  | { type: 'event' }
   | { type: 'fragment' }
   /** A timing diagram (J115): a state line, a value lifeline, a constraint. */
   | { type: 'timing'; sign: KeyTimingSign }
@@ -441,6 +443,7 @@ export function keyList(key: DiagramKey): KeyEntry[] {
   }
   if (key.interaction?.activations) entries.push({ id: 'activation', words: 'Activation: from a call to its reply', sign: { type: 'activation' } })
   if (key.interaction?.fragments) entries.push({ id: 'fragment', words: 'Combined fragment: its operator, a guard per operand', sign: { type: 'fragment' } })
+  if (key.interaction?.events) entries.push({ id: 'sysml:event-occurrence', words: 'Event occurrence: a dot on its lifeline, where a message starts or ends at it', sign: { type: 'event' } })
   // A UML communication diagram (J112): a link, its messages numbered by nesting.
   if (key.communication) entries.push({ id: 'uml:link', words: COMMUNICATION_KEY, sign: { type: 'line' } })
   // A UML timing diagram (J115): its state lines, value lifelines and constraints.

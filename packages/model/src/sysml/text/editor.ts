@@ -305,7 +305,10 @@ export class SysmlTextEditor {
         return
       }
       const indent = this.lineIndent(node)
-      const fresh = this.fragment(`constraint def x {${this.eol}${indent}    ${expression}${this.eol}${indent}}`, 'Body', `${expression} as an expression`)
+      // Its lines after the first as deep below the line it starts on as they say: that of the one it replaces, else its own.
+      const from = old === undefined ? `${indent}    ` : this.lineIndent(old)
+      const lines = expression.replace(/\r\n|\r|\n/g, `${this.eol}${from}`)
+      const fresh = this.fragment(`constraint def x {${this.eol}${indent}    ${lines}${this.eol}${indent}}`, 'Body', `${expression} as an expression`)
       if (old !== undefined) {
         const replacement = fresh.children.find((child): child is SysmlNode => !isSysmlToken(child) && child.element !== true)!
         this.replace(body!, old, replacement)

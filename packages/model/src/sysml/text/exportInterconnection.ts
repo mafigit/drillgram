@@ -35,26 +35,53 @@ export function interconnectionContext(tree: SysmlTree, line: Relationship): Sys
   return above(from).find((node) => theirs.has(node))
 }
 
-/** The names of a chain as written, each step a plain name: `a.'b c'.d`; undefined for one qualified, from the top or conjugated. */
-function plainSteps(chain: string): string[] | undefined {
+/** The steps of a chain as written, each a plain name, `a.'b c'.d`; undefined for one qualified, from the top or conjugated. */
+function writtenSteps(chain: string): string[] | undefined {
   const steps = chain.match(/'(?:[^'\\]|\\.)*'|[^.'\s]+/g)
   if (steps === null || steps.join('.') !== chain.trim()) return undefined
   if (steps.some((step) => step.includes(':') || step.includes('$') || step.includes('~'))) return undefined
-  return steps.map((step) => (/^'.*'$/.test(step) ? step.slice(1, -1).replace(/\\(.)/g, '$1') : step))
+  return steps
+}
+
+/** A step as the name it says: `'b c'` is `b c`. */
+const unquoted = (step: string) => (/^'.*'$/.test(step) ? step.slice(1, -1).replace(/\\(.)/g, '$1') : step)
+
+/**
+ * The steps of a kept chain past its boxes, which went on into the last box's type (`engine.fuelIn`:
+ * `fuelIn`), where the boxes are no longer the ones it names (a drawn model has no text that
+ * renames its chains): past the end box's name, where it is still in the chain (an owner of it
+ * renamed, or the box moved); else, the box renamed where it stands, past as many steps as there are
+ * boxes, where the boxes above it are the same and that many steps do not name another box beside
+ * it. None where that cannot be told: the box renamed and moved at once.
+ */
+function tailOf(steps: readonly string[], path: readonly SysmlTreeNode[]): string[] {
+  const names = steps.map(unquoted)
+  const end = path.at(-1)!.element.name
+  if (names[path.length - 1] === end) return steps.slice(path.length)
+  const at = names.indexOf(end)
+  if (at !== -1) return steps.slice(at + 1)
+  // Renamed where it stands: the boxes above it the same, and the step where it stood names no other box beside it (else it moved too).
+  const above = path.slice(0, -1)
+  const beside = (path.at(-1)!.parent?.children ?? []).map((node) => node.element.name)
+  const stood = names[path.length - 1]
+  return steps.length > path.length && above.every((node, index) => names[index] === node.element.name) && !beside.includes(stood!) ? steps.slice(path.length) : []
 }
 
 /**
  * An end of a line as a feature chain from its context: the one kept from the text where it still
  * fits, else the boxes' names, a `.` after a usage (a feature) and `::` after a package or a
- * definition (a namespace): `powertrain.engine.fuelIn`, `Engine::fuelIn`.
+ * definition (a namespace): `powertrain.engine.fuelIn`, `Engine::fuelIn`; then what the kept one
+ * said past its boxes (`tailOf`).
  */
 function endChain(context: SysmlTreeNode | undefined, end: SysmlTreeNode, kept: string | undefined): string {
   const path: SysmlTreeNode[] = []
   for (let at: SysmlTreeNode | undefined = end; at !== undefined && at !== context; at = at.parent) path.unshift(at)
-  const steps = kept === undefined ? undefined : plainSteps(kept)
-  if (steps !== undefined && steps.length >= path.length && path.every((node, at) => steps[at] === node.element.name)) return kept!
+  const steps = kept === undefined ? undefined : writtenSteps(kept)
+  if (steps !== undefined && steps.length >= path.length && path.every((node, at) => unquoted(steps[at]!) === node.element.name)) return kept!
   const isFeature = (node: SysmlTreeNode) => node.element.sysml === undefined || isSysmlUsage(node.element.sysml.metaclass)
-  return path.map((node, at) => `${at === 0 ? '' : isFeature(path[at - 1]!) ? '.' : '::'}${sysmlName(node.element.name)}`).join('')
+  const boxes = path.map((node, at) => `${at === 0 ? '' : isFeature(path[at - 1]!) ? '.' : '::'}${sysmlName(node.element.name)}`).join('')
+  const tail = steps === undefined || path.length === 0 ? [] : tailOf(steps, path)
+  return [boxes, ...tail].join('.')
 }
 
 const ENDS = new Set(['PortUsage', 'PartUsage', 'ItemUsage'])

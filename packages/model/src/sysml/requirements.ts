@@ -49,10 +49,16 @@ export interface SysmlRequirementParts {
   assume?: SysmlConstraint[]
   /** Of a constraint: its Boolean expression, as written, without the braces around it. */
   expression?: string
+  /** Of a requirement: who has a stake in it, `stakeholder se : 'Systems Engineer'`; listed in the compartment "stakeholders". */
+  stakeholders?: SysmlFeature[]
+  /** Of a requirement: concerns of its own, `concern noise : Noise`; listed in the compartment "concerns". */
+  concerns?: SysmlFeature[]
+  /** Of a requirement: the concerns it frames, by name as written, `frame 'system breakdown'`; listed in the compartment "frames". */
+  frames?: string[]
 }
 
 const COMMON = ['isAbstract', 'shortName', 'doc', 'attributes', 'origin', 'unmapped'] as const
-const REQUIREMENT = [...COMMON, 'subject', 'require', 'assume'] as const
+const REQUIREMENT = [...COMMON, 'subject', 'require', 'assume', 'stakeholders', 'concerns', 'frames'] as const
 const CONSTRAINT = [...COMMON, 'expression'] as const
 const USED = ['type', 'multiplicity'] as const
 
@@ -70,6 +76,9 @@ export const REQUIREMENT_PART_SAID = {
   require: 'has require constraints',
   assume: 'has assume constraints',
   expression: 'has an expression',
+  stakeholders: 'has stakeholders',
+  concerns: 'has concerns',
+  frames: 'frames concerns',
 } as const
 
 /**
@@ -136,6 +145,21 @@ export function requirementPartsProblem(sysml: Record<string, unknown>): string 
     }
   }
   if (sysml.expression !== undefined && (typeof sysml.expression !== 'string' || sysml.expression.trim() === '')) return 'its expression is empty'
+  for (const [part, one] of [['stakeholders', 'a stakeholder'], ['concerns', 'a concern']] as const) {
+    const rows = sysml[part]
+    if (rows === undefined) continue
+    if (!Array.isArray(rows)) return `its ${part} are no list`
+    for (const row of rows) {
+      if (!isObject(row)) return `${one} is no feature`
+      if (!said(row.name)) return `${one} has no name`
+      if (!optional(row.type)) return `${one} has an empty type`
+      if (!optional(row.multiplicity)) return `${one} has an empty multiplicity`
+    }
+  }
+  if (sysml.frames !== undefined) {
+    if (!Array.isArray(sysml.frames)) return 'its frames are no list'
+    if (!sysml.frames.every(said)) return 'a frame is empty'
+  }
   return undefined
 }
 
@@ -178,6 +202,13 @@ export function tidySysmlConstraint(value: unknown): SysmlConstraint | undefined
   return Object.keys(tidy).length === 0 ? undefined : tidy
 }
 
+/** The concerns a requirement frames as kept: each name on one line, trimmed; none empty. */
+export function tidySysmlFrames(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const rows = value.flatMap((row) => line(row) ?? [])
+  return rows.length === 0 ? undefined : rows
+}
+
 /** The constraints of a requirement as kept: those that say something. */
 export function tidySysmlConstraints(value: unknown): SysmlConstraint[] | undefined {
   if (!Array.isArray(value)) return undefined
@@ -210,6 +241,12 @@ export function parseSysmlConstraint(row: string): SysmlConstraint | undefined {
 
 // --- the compartments of the card
 
+/** A stakeholder or a concern as its row says it: `se : 'Systems Engineer'`, `noise : Noise[0..1]`. */
+export function printSysmlRequirementRow(row: SysmlFeature): string {
+  return `${row.name}${row.type !== undefined ? ` : ${row.type}` : ''}${row.multiplicity !== undefined ? `[${row.multiplicity}]` : ''}`
+}
+const printRow = printSysmlRequirementRow
+
 /** The compartments a requirement or a constraint shows besides its attributes: its doc first, then the rest after them. */
 export function requirementCompartments(sysml: SysmlRequirementParts & { metaclass: string; doc?: string }): { before: { name: string; rows: string[] }[]; after: { name: string; rows: string[] }[] } {
   if (!isRequirementMetaclass(sysml.metaclass)) return { before: [], after: [] }
@@ -218,8 +255,11 @@ export function requirementCompartments(sysml: SysmlRequirementParts & { metacla
     ...(sysml.subject !== undefined ? [{ name: 'subject', rows: [`${sysml.subject.name}${sysml.subject.type !== undefined ? ` : ${sysml.subject.type}` : ''}`] }] : []),
   ]
   const after = [
+    ...(sysml.stakeholders?.length ? [{ name: 'stakeholders', rows: sysml.stakeholders.map(printRow) }] : []),
     ...(sysml.require?.length ? [{ name: 'require constraints', rows: sysml.require.map(printSysmlConstraint) }] : []),
     ...(sysml.assume?.length ? [{ name: 'assume constraints', rows: sysml.assume.map(printSysmlConstraint) }] : []),
+    ...(sysml.concerns?.length ? [{ name: 'concerns', rows: sysml.concerns.map(printRow) }] : []),
+    ...(sysml.frames?.length ? [{ name: 'frames', rows: sysml.frames }] : []),
     ...(sysml.expression !== undefined ? [{ name: 'expression', rows: [`{ ${sysml.expression} }`] }] : []),
   ]
   return { before, after }

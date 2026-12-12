@@ -1223,6 +1223,9 @@ function keySign(sign: KeySign, x: number, y: number, options: SvgOptions): stri
         : `<path d="M${n(x)} ${n(y + 10)}h18" stroke="${muted}" stroke-width="1.3"${sign.kind === 'create' ? ' stroke-dasharray="3 2"' : ''}/><path d="M${n(x + 14)} ${n(y + 6.5)}l5 3.5-5 3.5" stroke="${muted}" stroke-width="1.2" fill="none"/>`
     case 'activation':
       return `<rect x="${n(x + 7)}" y="${n(y + 2)}" width="6" height="16" fill="${COLOURS.card}" stroke="${muted}" stroke-width="1.2"/>`
+    // SysML v2's event occurrence (SysML 7/10): a dot on a lifeline.
+    case 'event':
+      return `<path d="M${n(x + 10)} ${n(y + 1)}V${n(y + 19)}" stroke="${muted}" stroke-width="1.5" stroke-dasharray="${LIFELINE_DASHES}"/><circle cx="${n(x + 10)}" cy="${n(y + 10)}" r="4" fill="${COLOURS.foreground}"/>`
     case 'fragment':
       return `<rect x="${n(x + 1)}" y="${n(y + 3)}" width="18" height="14" fill="none" stroke="${muted}" stroke-width="1.2"/><path d="M${n(x + 1)} ${n(y + 8)}h6l2-2v-3" fill="none" stroke="${muted}" stroke-width="1"/>`
     // A timing diagram (J115): a state line's step, a value's crossing, a constraint's bar.

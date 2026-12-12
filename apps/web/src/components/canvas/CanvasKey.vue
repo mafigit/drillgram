@@ -342,6 +342,11 @@ function cancel() {
             <svg v-else-if="entry.sign.type === 'activation'" class="h-4 w-5 text-muted-foreground" viewBox="0 0 20 16" aria-hidden="true">
               <rect x="7" y="1" width="6" height="14" fill="var(--card)" stroke="currentColor" stroke-width="1.2" />
             </svg>
+            <!-- SysML v2's event occurrence (SysML 7/10): a dot on a lifeline. -->
+            <svg v-else-if="entry.sign.type === 'event'" class="h-4 w-5 text-foreground" viewBox="0 0 20 16" aria-hidden="true">
+              <path d="M10 1v14" class="text-muted-foreground" stroke="currentColor" stroke-width="1.2" stroke-dasharray="3 2" />
+              <circle cx="10" cy="8" r="3.5" fill="currentColor" />
+            </svg>
             <svg v-else-if="entry.sign.type === 'fragment'" class="h-4 w-5 text-muted-foreground" viewBox="0 0 20 16" aria-hidden="true">
               <rect x="1" y="1" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.2" />
               <path d="M1 6h6l2-2V1" fill="none" stroke="currentColor" stroke-width="1" />

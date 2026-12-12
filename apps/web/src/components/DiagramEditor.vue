@@ -152,6 +152,7 @@ import {
   umlLineKeyword,
   interconnectionLabel,
   sysmlLineKeyword,
+  sysmlEventMarks,
   sysmlRequirements,
   composeDrift,
   driftView,
@@ -187,6 +188,8 @@ import { drawnAsClassifier, emptyUmlForm, endsFormOf, relationshipKindOf, umlFor
 import type { EndsForm, RelationshipKind, UmlForm } from './canvas/umlForm'
 import { drawnAsSysml, emptySysmlForm, sysmlFormOf, sysmlOfForm } from './canvas/sysmlForm'
 import type { SysmlForm } from './canvas/sysmlForm'
+import { sysmlLineFieldsOf, sysmlLineFormOf, sysmlOfLineForm } from './canvas/sysmlLineForm'
+import type { SysmlLineForm } from './canvas/sysmlLineForm'
 import { GROUP_STYLE } from './canvas/groupStyles'
 import { MIN_ZOOM, MIN_ZOOM_NARROW, coveredStrip } from './canvas/fit'
 import { STRUCTURE_KEY_SIGNS } from './canvas/componentNodes'
@@ -630,6 +633,8 @@ const interactionLaid = computed(() => {
   const lifelines = interaction.lifelines.filter((l) => Object.hasOwn(view.value.positions, l.object))
   return interactionLayout({ lifelines: lifelines.map((l) => ({ id: l.object, size: cardSize(view.value, l.object) })), interaction }, labelSize)
 })
+/** SysML v2's event occurrences its messages start and end at, on their lifelines (SysML 7/10). */
+const interactionEvents = computed(() => (interactionLaid.value && viewInteraction.value ? sysmlEventMarks(viewInteraction.value, interactionLaid.value) : []))
 /** The message or fragment selected on the canvas, which Delete deletes. */
 const interactionSelected = ref<InteractionItem>()
 watch(viewId, () => (interactionSelected.value = undefined))
@@ -1733,6 +1738,11 @@ const newLabel = ref('')
 const newTechnology = ref('')
 /** The multiplicities and roles at the ends of the connection whose form is open (J89). */
 const newEnds = ref<EndsForm>(endsFormOf(undefined))
+/** The item, type and chains of a SysML line of the interconnection view whose form is open (J142), however it was opened. */
+const newSysmlLine = ref<SysmlLineForm>(sysmlLineFormOf(undefined))
+watch(labelling, (id) => {
+  newSysmlLine.value = sysmlLineFormOf(id === null ? undefined : workspace.value.model.connections.find((c) => c.id === id)?.sysml)
+})
 
 function onConnect(connection: Connection) {
   // On a flow a drawn line picks the connection for the next step (J13).
@@ -2075,8 +2085,17 @@ function commitLabel() {
     if (before && after && !sameUml(endsFormOf(after), endsFormOf(before))) {
       dispatch({ type: 'connectionTyped', connection: labelling.value, uml: after })
     }
+    commitSysmlLine(labelling.value)
   }
   labelling.value = null
+}
+
+/** A SysML line's item, type and chains (J142), when they were changed in its form. */
+function commitSysmlLine(id: string) {
+  const sysml = workspace.value.model.connections.find((c) => c.id === id)?.sysml
+  if (!sysml || sysmlLineFieldsOf(sysml.metaclass).length === 0) return
+  const after = sysmlOfLineForm(newSysmlLine.value, sysml)
+  if (!sameSysml(after, sysml)) dispatch({ type: 'connectionTyped', connection: id, sysml: after })
 }
 
 /** What the connection whose form is open is in UML. */
@@ -2223,6 +2242,7 @@ const canvasActions: CanvasActions = {
   labelSysmlKind: computed(() => workspace.value.model.connections.find((c) => c.id === labelling.value)?.sysml?.metaclass ?? ''),
   setSysmlKind,
   newEnds,
+  newSysmlLine,
 }
 provide(CANVAS_ACTIONS, canvasActions)
 
@@ -5348,7 +5368,12 @@ function exportScene(): Scene {
     ...(told && { lifelines: told.lifelines.map(({ x, top, bottom }) => ({ x, top, bottom })) }),
     ...(laid && {
       lifelines: laid.lifelines.map(({ x, top, bottom }) => ({ x, top, bottom })),
-      interaction: { fragments: laid.fragments, activations: laid.activations, destroyed: laid.lifelines.filter((l) => l.destroyed).map((l) => ({ x: l.x, y: l.bottom })) },
+      interaction: {
+        fragments: laid.fragments,
+        activations: laid.activations,
+        destroyed: laid.lifelines.filter((l) => l.destroyed).map((l) => ({ x: l.x, y: l.bottom })),
+        events: interactionEvents.value.map(({ x, y, name }) => ({ x, y, name })),
+      },
     }),
     ...(timed && { timing: { bands: timed.bands, constraints: timed.constraints, axis: timed.axis } }),
     boundary: boundary.value,
@@ -5461,6 +5486,7 @@ const diagramKey = computed((): DiagramKey => {
         messages: (['sync', 'async', 'create', 'destroy'] as const).filter((kind) => interactionLaid.value!.messages.some((m) => m.kind === kind)),
         activations: interactionLaid.value.activations.length > 0,
         fragments: interactionLaid.value.fragments.length > 0,
+        events: interactionEvents.value.length > 0,
       },
     }),
     // A UML timing diagram (J115): its kinds of message, its state lines, value lifelines and constraints.
@@ -6344,6 +6370,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                 :names="lifelineNames"
                 :selected="interactionSelected"
                 :locked="locked"
+                :events="interactionEvents"
                 @select="selectInteractionItem"
                 @move-message="(message: string, position: number) => dispatch({ type: 'messageMoved', view: viewId, message, position })"
               />

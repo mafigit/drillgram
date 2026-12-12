@@ -3,13 +3,15 @@ import { COLOURS } from './palette'
 
 // What a UML sequence diagram (J107) adds to the picture (svg.ts), as the canvas draws it
 // (canvas/InteractionLayer.vue): the combined fragments with their operators and guards, the
-// activations, the cross of a destroyed lifeline. The lifelines and the messages are drawn as
+// activations, the cross of a destroyed lifeline, SysML v2's event occurrences on their lifelines. The lifelines and the messages are drawn as
 // a flow's sequence is (J97): the scene's lifelines and connectors.
 
 /** The parts of a sequence diagram the scene carries besides lifelines and connectors, where the layout put them. */
 export type SceneInteraction = Pick<InteractionLayout, 'fragments' | 'activations'> & {
   /** Where a destroyed lifeline ends. */
   destroyed: readonly { x: number; y: number }[]
+  /** SysML v2's event occurrences (SysML 7/10): on their lifelines, where a message starts or ends at one. */
+  events?: readonly { x: number; y: number; name: string }[]
 }
 
 const SANS = "'Geist Variable', Geist, ui-sans-serif, system-ui, sans-serif"
@@ -44,6 +46,10 @@ export function interactionSvg(drawing: SceneInteraction, measure: (text: string
   const over = [
     ...drawing.activations.map(({ box }) => `<rect data-activation="" x="${n(box.x)}" y="${n(box.y)}" width="${n(box.width)}" height="${n(box.height)}" fill="${COLOURS.card}" ${LINE}/>`),
     ...drawing.destroyed.map(({ x, y }) => `<path data-destroyed="" d="M${n(x - 7)} ${n(y - 7)}L${n(x + 7)} ${n(y + 7)}M${n(x + 7)} ${n(y - 7)}L${n(x - 7)} ${n(y + 7)}" stroke="${COLOURS.foreground}" stroke-width="2"/>`),
+    ...(drawing.events ?? []).map(
+      ({ x, y, name }) =>
+        `<g data-event-occurrence="${escape(name)}"><circle cx="${n(x)}" cy="${n(y)}" r="4" fill="${COLOURS.foreground}"/><text x="${n(x + 6)}" y="${n(y + 10)}" font-family="${escape(SANS)}" font-size="12" fill="${COLOURS['muted-foreground']}" dominant-baseline="central">${escape(name)}</text></g>`,
+    ),
   ]
   return { under, over }
 }

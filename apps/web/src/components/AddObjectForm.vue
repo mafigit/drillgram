@@ -381,6 +381,10 @@ function add() {
         <input v-if="sysmlHas('subject')" v-model="sysml.subject" aria-label="Subject" placeholder="Subject, e.g. v : Vehicle" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
         <UmlRowsField v-if="sysmlHas('require')" v-model="sysml.require" label="require constraints" row="Require constraint" placeholder="{ v.mass <= 2000 }" @save="add()" />
         <UmlRowsField v-if="sysmlHas('assume')" v-model="sysml.assume" label="assume constraints" row="Assume constraint" placeholder="{ v.fuel > 0 }" @save="add()" />
+        <!-- Its stakeholders and concerns, and the concerns it frames (SysML 5/10): rows of their compartments. -->
+        <UmlRowsField v-if="sysmlHas('stakeholders')" v-model="sysml.stakeholders" label="stakeholders" row="Stakeholder" placeholder="se : 'Systems Engineer'" @save="add()" />
+        <UmlRowsField v-if="sysmlHas('concerns')" v-model="sysml.concerns" label="concerns" row="Concern" placeholder="noise : Noise" @save="add()" />
+        <UmlRowsField v-if="sysmlHas('frames')" v-model="sysml.frames" label="frames" row="Frame" placeholder="A concern it frames, e.g. modularity" @save="add()" />
         <textarea v-if="sysmlHas('expression')" v-model="sysml.expression" aria-label="Expression" placeholder="Expression, e.g. mass <= 2000" rows="2" autocomplete="off" class="border-input bg-background rounded-md border px-2 py-1.5 font-mono text-xs outline-none focus-visible:ring-2" @keydown.enter.ctrl.prevent="add()" @keydown.enter.meta.prevent="add()" />
         <!-- Behaviour (SysML 6/10): an action's parameters, drawn as pins; a state's entry, do and exit; what a send or an accept says. -->
         <UmlRowsField v-if="sysmlHas('parameters')" v-model="sysml.parameters" label="parameters" row="Parameter" placeholder="in fuel : Fuel" @save="add()" />

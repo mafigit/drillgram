@@ -44,12 +44,39 @@ function constraintText(kind: 'require' | 'assume', constraint: SysmlConstraint)
   return constraint.expression === undefined ? `${head};` : `${head} { ${constraint.expression} }`
 }
 
-/** What a requirement's or a constraint's data writes as members of its box, fresh: the subject first, the constraints after the rows, the expression last. */
+/** A stakeholder or a concern of a requirement as its member writes it: `stakeholder se : 'Systems Engineer';`, `concern noise : Noise[0..1];`. */
+const rowText = (keyword: 'stakeholder' | 'concern', row: SysmlFeature) =>
+  `${keyword} ${sysmlName(row.name)}${row.type !== undefined ? ` : ${row.type}` : ''}${row.multiplicity !== undefined ? `[${row.multiplicity}]` : ''};`
+
+/** The members a part of a requirement's rows writes, in order. */
+function partTexts(sysml: SysmlElement, part: RequirementRowPart): string[] {
+  switch (part) {
+    case 'subject':
+      return sysml.subject === undefined ? [] : [subjectText(sysml.subject)]
+    case 'require':
+    case 'assume':
+      return (sysml[part] ?? []).map((row) => constraintText(part, row))
+    case 'stakeholders':
+      return (sysml.stakeholders ?? []).map((row) => rowText('stakeholder', row))
+    case 'concerns':
+      return (sysml.concerns ?? []).map((row) => rowText('concern', row))
+    case 'frames':
+      return (sysml.frames ?? []).map((name) => `frame ${name};`)
+  }
+}
+
+/** The parts of a requirement written as rows: the subject and its stakeholders first, the rest after the attributes. */
+type RequirementRowPart = 'subject' | 'stakeholders' | 'require' | 'assume' | 'concerns' | 'frames'
+const FIRST: readonly RequirementRowPart[] = ['subject', 'stakeholders']
+const ROWS: readonly RequirementRowPart[] = ['require', 'assume', 'concerns', 'frames']
+
+/** What a requirement's or a constraint's data writes as members of its box, fresh: the subject and stakeholders first, the constraints, concerns and frames after the rows, the expression last. */
 export function requirementMembers(sysml: SysmlElement | undefined): { first: SysmlMemberDescription[]; rows: SysmlMemberDescription[]; last: SysmlMemberDescription[] } {
   const text = (value: string): SysmlMemberDescription => ({ kind: 'text', text: value })
+  const of = (parts: readonly RequirementRowPart[]) => (sysml === undefined ? [] : parts.flatMap((part) => partTexts(sysml, part)).map(text))
   return {
-    first: sysml?.subject !== undefined ? [text(subjectText(sysml.subject))] : [],
-    rows: [...(sysml?.require ?? []).map((row) => text(constraintText('require', row))), ...(sysml?.assume ?? []).map((row) => text(constraintText('assume', row)))],
+    first: of(FIRST),
+    rows: of(ROWS),
     last: sysml?.expression !== undefined ? [text(sysml.expression)] : [],
   }
 }
@@ -201,14 +228,14 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stri
  */
 export function editRequirementParts(editor: SysmlTextEditor, text: SysmlTextElement, now: SysmlElement, was: SysmlElement): void {
   if (now.expression !== was.expression) editor.setResult(text, now.expression)
-  const parts = (['subject', 'require', 'assume'] as const).filter((part) => !same(now[part], was[part]))
+  const parts = [...FIRST, ...ROWS].filter((part) => !same(now[part], was[part]))
   if (parts.length === 0) return
   const members = text.members
   const replaced = new Set(parts.flatMap((part) => requirementRowTexts(text, part)))
   const rows = members.filter((member) => isRequirementRow(member, text) || (member.metaclass === 'AttributeUsage' && !member.members.length))
   for (const part of parts) {
     const old = requirementRowTexts(text, part)
-    const written = part === 'subject' ? (now.subject === undefined ? [] : [subjectText(now.subject)]) : (now[part] ?? []).map((row) => constraintText(part, row))
+    const written = partTexts(now, part)
     // Where they stood: before what came after the last of them; a part new after the other rows, a subject after the doc.
     const after = old.at(-1) ?? (part === 'subject' ? undefined : rows.filter((row) => !replaced.has(row)).at(-1))
     const from = after === undefined ? members.findIndex((member) => member.metaclass !== 'Documentation') : members.indexOf(after) + 1

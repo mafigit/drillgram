@@ -1,6 +1,8 @@
 import { sysmlName } from './text/writer'
 import { interactionMessages } from '../uml/interaction'
+import { SELF_MESSAGE } from '../uml/interactionLayout'
 import type { Interaction } from '../uml/interaction'
+import type { InteractionLayout } from '../uml/interactionLayout'
 import type { ReferredInteraction } from '../diagram/model'
 import type { Workspace } from '../diagram/workspace'
 
@@ -16,8 +18,46 @@ import type { Workspace } from '../diagram/workspace'
 //   (`of StartCmd`), both or neither (`parseSysmlMessage`). Text that says no such thing is its name,
 //   quoted where SysML needs quotes.
 // - Its kind (a call, a reply …) is UML's; SysML's message is a transfer, and the text says none.
-// - An event occurrence a message starts or ends at (`from driver.turnKey`) is drawn at the
-//   lifeline it is in, and stays in the text as written while the message is not edited.
+// - An event occurrence a message starts or ends at (`from driver.turnKey`) is kept on the message
+//   by its name in its lifeline (`Message.sysml`), drawn on that lifeline at the message's row (as
+//   UML's sequence diagram draws the cross of a destruction on its lifeline), and written after the
+//   lifeline's name.
+
+/** The event occurrences a message starts and ends at, by their names in its lifelines: `turnKey` of `driver.turnKey`. */
+export interface SysmlMessageEvents {
+  fromEvent?: string
+  toEvent?: string
+}
+
+/** An event occurrence drawn on its lifeline: where the message that starts or ends at it meets the lifeline. */
+export interface SysmlEventMark {
+  message: string
+  end: 'from' | 'to'
+  lifeline: string
+  name: string
+  x: number
+  y: number
+}
+
+/**
+ * The event occurrences of a sequence view's messages, where they are drawn: on the lifeline of
+ * their end, at the message's row (a message to itself ends lower, `SELF_MESSAGE`). A message or a
+ * lifeline the layout does not have is left out.
+ */
+export function sysmlEventMarks(interaction: Interaction, layout: Pick<InteractionLayout, 'lifelines' | 'messages'>): SysmlEventMark[] {
+  const xOf = new Map(layout.lifelines.map((lifeline) => [lifeline.id, lifeline.x]))
+  const laid = new Map(layout.messages.map((message) => [message.id, message]))
+  return interactionMessages(interaction).flatMap((message): SysmlEventMark[] => {
+    const at = laid.get(message.id)
+    if (message.sysml === undefined || at === undefined) return []
+    const ends = [['from', message.from, message.sysml.fromEvent], ['to', message.to, message.sysml.toEvent]] as const
+    return ends.flatMap(([end, lifeline, name]) => {
+      const x = xOf.get(lifeline)
+      if (name === undefined || x === undefined) return []
+      return [{ message: message.id, end, lifeline, name, x, y: at.y + (end === 'to' && message.from === message.to ? SELF_MESSAGE.height : 0) }]
+    })
+  })
+}
 
 /** The notation of the sequence view. */
 export const SYSML_SEQUENCE = 'sysmlSequence' as const

@@ -8,7 +8,7 @@ import { ICON_NODE_TOP, boxShape, iconNodeSize } from '../components/canvas/shap
 import type { GroupStyleLook } from '../components/canvas/groupStyles'
 import { umlDashed, umlEnds } from '../components/canvas/umlEnds'
 import { drawnAsClassifier, drawnAsObject, taggedValueRows, umlKeywords } from '../components/canvas/umlForm'
-import { drawnAsSysml, sysmlCorners, sysmlKeywordOf } from '../components/canvas/sysmlForm'
+import { drawnAsSysml, drawnInSysmlOutline, sysmlCorners, sysmlKeywordOf } from '../components/canvas/sysmlForm'
 import { STICK_FIGURE } from '../components/canvas/sysmlCases'
 import { sysmlDashed, sysmlEnds } from '../components/canvas/sysmlEnds'
 import { portArrowPath, portArrows } from '../components/canvas/sysmlInterconnection'
@@ -783,7 +783,8 @@ function cardItself(card: SceneCard, options: SvgOptions): string {
   // does: its lines as written, in a monospaced font, from the top left; no name.
   const constraint = constraintText(card.uml)
   if (constraint !== undefined) return `<g data-constraint="">${parts.join('')}${constraintLines(card, constraint, inner, pad, options.measure)}</g>`
-  const name = wrap(card.name, Math.max(inner - 2 * iconsRoom, 20), 2, FONT.name, measure)
+  // A send or an accept in its own outline (SysML 6/10) says its title, `Stop() to driver`.
+  const name = wrap(drawnInSysmlOutline(card) ? sysmlTitle(card.name, card.sysml!) : card.name, Math.max(inner - 2 * iconsRoom, 20), 2, FONT.name, measure)
   const nameHeight = Math.max(name.length, 1) * CARD.nameLine
   // What runs inside a deployment node, under its name, as its card names it (J83, #63).
   const inside = card.inside && card.inside.length > 0 ? insideRows(card.inside, inner, measure) : []
@@ -812,9 +813,11 @@ function cardItself(card: SceneCard, options: SvgOptions): string {
     ),
   )
   // A box in the outline its metaclass gives it says its keywords over its name (J110: «executionEnvironment»).
+  // So does a send or an accept in SysML's (SysML 6/10): «send», «accept».
   const keywords = card.uml && card.shape && METACLASS_SHAPE[card.uml.metaclass] === card.shape ? umlKeywords(card.uml) : []
-  if (keywords.length > 0) {
-    const said = truncate(keywords.map((keyword) => `«${keyword}»`).join(' '), inner, FONT.keywords, measure)
+  const sysmlSaid = drawnInSysmlOutline(card) ? sysmlKeywordOf(card.sysml!) : undefined
+  if (keywords.length > 0 || sysmlSaid !== undefined) {
+    const said = truncate(sysmlSaid ?? keywords.map((keyword) => `«${keyword}»`).join(' '), inner, FONT.keywords, measure)
     parts.push(text({ x: middle, y: start - 7, text: said, font: FONT.keywords, size: 10.5, weight: 400, fill: COLOURS['muted-foreground'] }))
   }
   if (iconNode) {

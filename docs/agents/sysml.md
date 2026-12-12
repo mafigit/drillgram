@@ -366,9 +366,10 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   `type` and `item`; `set_view_notation` `sysmlInterconnection`; a J7 step.
 - **The hint** `sysml.connection-end` (`sysml/interconnectionHints.ts`), below.
 - **Flows in actions** (SysML 6/10's behaviour): a flow between actions is read as a line too, from
-  the box of each end's chain; a chain that names a parameter (`a.out`, a row with a pin, no box)
-  runs to the action and keeps the parameter in the chain, so `flow of Fuel from a.out to b.in`
-  becomes a line between the actions `a` and `b`, written back as it came in.
+  the box of each end's chain; a chain that names a parameter (`a.out`, a pin, #98's gaps) runs to
+  the pin, so `flow of Fuel from a.out to b.in` becomes a line between the pins `out` and `in`,
+  written back as it came in. (Before, the parameters were rows and the line ran between the
+  actions.)
 - **The official examples check** has the vehicle of J143 among `SYSML_ROUND_TRIPS`
   (`round-trip-interconnection`, as written, rewritten and exported after edits) and a drawn
   interconnection view written fresh (`exported-interconnection-drawn`): on 2026-12-12 the pilot read
@@ -541,17 +542,31 @@ The action flow view and the state transition view, from files of their own: `sy
 
 - **Boxes.** `ActionDefinition` and `StateDefinition` are definitions (square corners, «action
   def»); `ActionUsage`, `PerformActionUsage` («perform action»), `SendActionUsage` («send»),
-  `AcceptActionUsage` («accept») and `StateUsage` usages (rounded, «action», «state»). The control
+  `AcceptActionUsage` («accept») and `StateUsage` usages (rounded, «action», «state»). A send and
+  an accept are drawn in the outline UML gives a send-signal and an accept-event action, which
+  SysML 2.0's notation takes over: a send a box pointed at its right, an accept a box with a notch
+  at its left, the box shapes `tag` and `odd` (`SYSML_BEHAVIOUR_SHAPE` in `SYSML_SHAPE`, given by
+  `addObject` and the import as a package's folder is), with their keyword and title inside
+  (`drawnInSysmlOutline`, on the canvas and in the picture); the key says "Send action" and "Accept
+  action". UML's layer has no shapes of its own for them: the box shapes are the ones reused. The control
   nodes `SYSML_CONTROL_NODES` are neither: `StartNode`, `DoneNode`, `ForkNode`, `JoinNode`,
   `DecisionNode`, `MergeNode`, each drawn as UML's sign for it (`SYSML_CONTROL_SIGN`: a filled
   circle, a bull's eye, a bar, a diamond), the size of UML's (`sysmlNodeSize`, given by `ownSize`),
   its name read out, not shown. The start and the done are no metaclasses of SysML: they are the
   `start` and `done` every action has (`first start;`, `then done;`), and a state's bare `entry;`
   is a state machine's start.
+- **A parameter is a pin** (#98's gaps): an item or attribute usage with `isParameter` (a part of
+  theirs, `SYSML_PIN_PARTS`), a box inside its action stuck on its border as a port is on a
+  part's: `isPort` and `portSize` take it (`isSysmlPin`), so it is the port's small square, its
+  name and type beside it, its direction the arrow in it, on every view its action is on and on
+  the frame of the view inside it. A flow of items between parameters runs to the pins themselves.
+  An agent adds one with `isParameter` on `add_box` on the view inside the action (a J7 step).
 - **Parts** (`SYSML_BEHAVIOUR_PARTS`): an action's (and a state's) `parameters`, rows as SysML
-  writes a feature (`in fuel : Fuel`), drawn as pins: a small square on the card's border at its
-  row, `in` on the left, `out` on the right, `inout` both (`.is-pin` in `main.css`, the compartment
-  "parameters"); a state's `entry`, `do` and `exit` as written after the keyword (`action
+  writes a feature (`in fuel : Fuel`), as the form and an agent give them: drawn with a pin each, a
+  small square on the card's border at its row, `in` on the left, `out` on the right, `inout` both
+  (`.is-pin` in `main.css`, the compartment "parameters"); the package at the end says that a
+  parameter written from a row is one (`DiagramRow`, `compartment = "parameters"`), as of a port's
+  row, so that it comes back a row; a state's `entry`, `do` and `exit` as written after the keyword (`action
   ignite`), listed in the compartment "actions", and `isParallel`; a send's `payload`, `via` and
   `receiver`, an accept's `payload` and `via`, as written; a perform's `performs`, the action it
   performs as written after `perform` (`perform steer;`) or `::>`. A send or an accept named by its
@@ -571,8 +586,12 @@ The action flow view and the state transition view, from files of their own: `sy
 - **The import** reads an action def, an action, a perform, a send, an accept, a state def, a state
   and the control nodes as boxes; `first start;` (and a state's `entry;`) as the start; a `done`
   named by a succession as a box of its owner with no element of the text. An `in`, `out` or
-  `inout` item or attribute of an action or a state, written as a row would be, is a parameter. A
+  `inout` item or attribute of an action or a state, written as a row would be, is a parameter: a
+  pin, unless the package at the end lists it as a row. A
   state's `entry`, `do` and `exit` on one line are its parts; one of several lines is kept text. A
+  `then Off;` after an entry action that says more than `entry;` (`entry action init { … } then
+  Off;`, `entry action warm; then Off;`) is the state machine's initial transition: a succession
+  from a start of the state that is no element of the text, as an action's `done` is. A
   succession is a line: `first a then b;`, and `then b;` (or a member written `then …`) from the
   member before it that is an occurrence (no succession, flow, connection or attribute);
   `first a if g then b;` (with `succession` or without) and `if g then b;` after a decision a succession with a guard;
@@ -580,10 +599,15 @@ The action flow view and the state transition view, from files of their own: `sy
   succession whose guard is `else`. A transition, and in a state `accept S then B;` from the state
   before it, is a line with its parts. A perform's target (`perform steer;`) is its `performs`. A
   statement with an end that is no box is kept as text.
-- **The export** writes them fresh: a parameter `in item fuel : Fuel;`, a state's actions, a
-  control node `fork f;`, an action's start `first start;` and a state's `entry;` with its
-  successions right after it (`then Off;`), a done as nothing; an else succession right after its
-  source (`decide d; else b;`); each other succession and transition a statement at the end of the
+- **The export** writes them fresh: a parameter `in item fuel : Fuel;` (a pin and a row alike), a
+  state's actions, a control node `fork f;`, an action's start `first start;` and a state's
+  `entry;` with its successions right after it (`then Off;`), or, where the state has an entry
+  action of its own, its successions right after that and no `entry;` (`entry action warm; then
+  Off;`), a done as nothing; an else succession right after its source (`decide d; else b;`), but in
+  a state's body, where SysML's grammar takes no `else` (the pilot refuses `else b;`, `if g then
+  b;` and a decision there, 2026-12-12), a transition taken where none of the other guards from its
+  state holds: `transition first Off if not warm then Idle;`, `if not ((a and b) or c)` for several,
+  no guard where there is none (read back, it is that transition, no else); each other succession and transition a statement at the end of the
   owner of its source (`first a then b;`, `first a if g then b;`, `transition first A accept S if g
   do e then B;`); a perform `perform steer;`, or `perform action p : P ::> steer;` with a name of its
   own. Into an imported text it compares each line with the line the import read from its
@@ -592,8 +616,13 @@ The action flow view and the state transition view, from files of their own: `sy
   member before it (`then b;`, `if g then b;`) and stands in an action, again so; one gone is taken
   out, and one written in a box's own header (`then fork f;`) takes the `then` out of it
   (`fork f;`); a new one is a statement at the end of its owner, after a state's own `entry;` for
-  its start, and an else after its source and the `if … then` lines that follow it, indented as
-  they are. Parameters, a state's actions, `parallel` (with a body made for it: `state s parallel
+  its start (or after its entry action and the `then`s that follow it, where its start is no
+  element: `entry;` and the `then` at the end where it has no entry at all), and an else after its
+  source and the `if … then` lines that follow it, indented as they are. A state machine's initial
+  `then Off;` to another state is written anew in place (`} then On;`, `editor.replaceReference`).
+  An else from an action's start that is no element of the text (`first start then a;`) gets one:
+  `first start;` at the end of the action, the else right after it (`first start; else b;`, which
+  the pilot reads). A new pin goes after the action's parameters (`pinPlace`). Parameters, a state's actions, `parallel` (with a body made for it: `state s parallel
   { }`, as SysML's grammar wants), what a send or an accept says (each of
   payload, `via`, `to` in its place) and a perform's target are edited in place
   (`SysmlTextEditor.setParallel`, `setActionPart`, `setPerformed`, `setThen`). Unedited, byte for
@@ -602,8 +631,11 @@ The action flow view and the state transition view, from files of their own: `sy
   names them, after their owner: `("Vehicle::ProvidePower::start", …)`, `…::done`, the first of each
   in an owner (`sysmlDrawing` in `tree.ts`, `places` in `import.ts`); a state machine's start is
   `…::start` as well. Before, they had no row and were arranged anew. The rows of #95's line styles
-  name them so too: a succession to a done keeps its colour and line. A line from or to a box with
-  no qualified name (`decide;`) has no row, and its style is not kept.
+  name them so too: a succession to a done keeps its colour and line. So does a box of no qualified
+  name in the text (`decide;`, `action;`) in an owner that has one, by the name the import gives it:
+  `"CheckFuel::decide"`, the first of each name in an owner and none that an element there has
+  (`ends` in `import.ts`, `sysmlDrawing` in `tree.ts`): its place and the colour and line of a line
+  to or from it are kept.
 - **The official examples check** has the pilot read a drawn action flow and state machine written
   fresh (`exported-drawn-behaviour`) and the round trip `round-trip-behaviour` as written, rewritten
   and exported with a succession and a guarded transition added (`exportedSysml`); on 2026-12-12 it
@@ -626,13 +658,24 @@ The action flow view and the state transition view, from files of their own: `sy
   `sysmlEndRule`; `sysml.perform-action`, a perform that names no action (no `performs` and no
   type), or names a box of another kind, or nothing in the workspace (a chain `a.b` by its last
   name; a name of the standard library not checked). Warnings, never refusals.
-- **Not yet:** a flow of items between parameters (`flow of Fuel from a.out to b.in`) is a line
-  between the actions, its chains naming the parameters (SysML 4/10, "Flows in actions"); it does
-  not run to the pins themselves, which are rows, no boxes. The `then` after an entry action that
-  says more than `entry;`. An else succession from a start that is no element of the text
-  (`first start then a;`) is refused in words, having nowhere to stand; one in a state's body is
-  written `else b;` as in an action, which SysML's grammar may not take there (not checked by the
-  pilot). A send or an accept is drawn as a card, not as SysML's pentagon or notched box.
+- **The last gaps** (#98, 2026-12-12) are in the samples too: `round-trip-behaviour-gaps` (pins
+  with a flow of items between them, a decision of no name with an else, an entry action with a
+  body and its `then`) as written, rewritten and exported; the same edited
+  (`editedBehaviourGaps`: a pin renamed and one added, the initial `then` turned to another state,
+  an else from a start of no element, an else in a state's body, a line to `decide` coloured); and
+  `exported-behaviour-gaps-drawn` (pins and a flow between them, a state that starts after its
+  entry action, an else in a state's body). `deploy/sysml-check`: 310 of 310 Release files byte for
+  byte and imported through `diagramImported`, the pilot read all 52 samples and the 252 rewritten
+  examples. **Measured** on the Release's 310 `.sysml` files (2026-12-12, in the app's image of the
+  check): 66 parameters in 13 files are pins now, 11 flows run between pins; 9 initial transitions
+  after an entry action are lines; all 14 sends and 21 accepts come in their outlines; 1,801 boxes
+  of no qualified name stand in an owner that has one (the first of each name gets a row); no else
+  stands in a state's body. All 310 read in 0.27 s.
+- **Not yet:** a pin is placed at the next free step of its action's border, not `in` on the left
+  and `out` on the right as a row's pin; "Add shape" offers no pin (an agent's `isParameter`, or
+  the import) and the form's parameters are rows. A second box of no name with the same name in one
+  owner (two `decide;`) has no row. An else in a state's body read back is the transition it was
+  written as, not an else.
 - **A box of no name of its own** (`accept go : Go;`, `perform steer;`, `decide;`, named by its
   keyword in the app) is given one in the text when a new line names it: its keyword's first word
   and a number, `then action accept1 accept go : Go;`, `perform action perform1 ::> steer;`,

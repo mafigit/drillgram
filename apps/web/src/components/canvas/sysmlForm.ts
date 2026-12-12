@@ -1,4 +1,4 @@
-import { SYSML_CONNECTION_METACLASSES, isSysmlControlNode, isSysmlDefinition, isSysmlUsage, parseSysmlConstraint, parseSysmlFeature, printSysmlConstraint, printSysmlFeature, sysmlElementHas, tidySysmlElement } from '@drillgram/model'
+import { SYSML_BEHAVIOUR_SHAPE, SYSML_CONNECTION_METACLASSES, isSysmlControlNode, isSysmlDefinition, isSysmlUsage, parseSysmlConstraint, parseSysmlFeature, printSysmlConstraint, printSysmlFeature, sysmlElementHas, tidySysmlElement } from '@drillgram/model'
 import type { BoxShape, ElementKind, SysmlConnectionMetaclass, SysmlDirection, SysmlElement, SysmlFeature, SysmlMetaclass, UmlElement } from '@drillgram/model'
 import { drawnAsClassifier } from './umlForm'
 import { INTERCONNECTION_ABOUT, INTERCONNECTION_LABEL, INTERCONNECTION_RELATIONSHIP_LABEL } from './sysmlInterconnection'
@@ -244,6 +244,16 @@ export function drawnAsSysml(card: { kind: ElementKind; shape?: BoxShape | ''; u
   // A control node (SysML 6/10) is its sign alone, as UML's are.
   if (!card.sysml || card.shape || isSysmlControlNode(card.sysml.metaclass)) return false
   return !drawnAsClassifier(card)
+}
+
+/**
+ * Whether a card is drawn in the outline SysML gives its metaclass, with its keyword and title in
+ * it (SysML 6/10): a send pointed at its right, an accept with a notch at its left, as UML draws
+ * them. Another outline, a package's folder, or none: no.
+ */
+export function drawnInSysmlOutline(card: { shape?: BoxShape | ''; uml?: UmlElement; sysml?: SysmlElement }): boolean {
+  if (!card.sysml || card.uml || !card.shape) return false
+  return (SYSML_BEHAVIOUR_SHAPE as Partial<Record<string, BoxShape>>)[card.sysml.metaclass] === card.shape
 }
 
 /** How a card's corners say what it is: a definition square, a usage rounded; none for what is neither. */

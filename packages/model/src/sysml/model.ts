@@ -9,7 +9,7 @@
 import type { BoxShape } from '../diagram/model'
 import { INTERCONNECTION_CONNECTION_PARTS, INTERCONNECTION_DEFINITIONS, INTERCONNECTION_ELEMENT_PARTS, INTERCONNECTION_KEYWORD, INTERCONNECTION_LINES, interconnectionPartsProblem, tidyInterconnectionParts } from './interconnection'
 import type { SysmlInterconnectionParts } from './interconnection'
-import { SYSML_BEHAVIOUR_CONNECTIONS, SYSML_BEHAVIOUR_DEFINITIONS, SYSML_BEHAVIOUR_KEYWORD, SYSML_BEHAVIOUR_LINE_PARTS, SYSML_BEHAVIOUR_PARTS, SYSML_BEHAVIOUR_PART_SAID, SYSML_BEHAVIOUR_TEXT_PARTS, SYSML_BEHAVIOUR_USAGES, SYSML_CONTROL_NODES, SYSML_PIN_PARTS, sysmlBehaviourLineProblem, tidySysmlBehaviourLine } from './behaviour'
+import { SYSML_BEHAVIOUR_CONNECTIONS, SYSML_BEHAVIOUR_DEFINITIONS, SYSML_BEHAVIOUR_KEYWORD, SYSML_BEHAVIOUR_LINE_PARTS, SYSML_BEHAVIOUR_PARTS, SYSML_BEHAVIOUR_PART_SAID, SYSML_BEHAVIOUR_TEXT_PARTS, SYSML_BEHAVIOUR_SHAPE, SYSML_BEHAVIOUR_USAGES, SYSML_CONTROL_NODES, SYSML_PIN_PARTS, sysmlBehaviourLineProblem, tidySysmlBehaviourLine } from './behaviour'
 import type { SysmlBehaviourLineParts, SysmlBehaviourParts } from './behaviour'
 import { REQUIREMENT_CONNECTION_METACLASSES, REQUIREMENT_CONNECTION_PARTS, REQUIREMENT_DEFINITIONS, REQUIREMENT_KEYWORD, REQUIREMENT_PARTS, REQUIREMENT_PART_SAID, REQUIREMENT_USAGES, requirementPartsProblem, tidySysmlConstraints, tidySysmlExpression, tidySysmlFrames } from './requirements'
 import type { SysmlRequirementParts } from './requirements'
@@ -205,7 +205,7 @@ export function sysmlElementHas(metaclass: unknown, part: SysmlElementPart): boo
  * The outline a box is drawn with by its SysML metaclass, unless another was asked for: a package a
  * folder. Definitions and usages are told apart by their corners, not by an outline.
  */
-export const SYSML_SHAPE: Readonly<Partial<Record<SysmlMetaclass, BoxShape>>> = { Package: 'folder' }
+export const SYSML_SHAPE: Readonly<Partial<Record<SysmlMetaclass, BoxShape>>> = { Package: 'folder', ...SYSML_BEHAVIOUR_SHAPE }
 
 /** The outline a box is drawn with by what it is in SysML; none for most. */
 export function sysmlShape(sysml: { metaclass: string } | undefined): BoxShape | undefined {

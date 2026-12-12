@@ -182,6 +182,8 @@ export interface DiagramKey {
     nodes?: readonly SysmlControlNode[]
     pins?: boolean
     guards?: boolean
+    /** A send and an accept, each in its outline: which there are. */
+    signals?: readonly ('SendActionUsage' | 'AcceptActionUsage')[]
     /** The interconnection view (SysML 4/10): a port with a direction, its arrow. */
     directions?: boolean
     /** Cases (SysML 7/10): an actor's stick figure. */
@@ -408,6 +410,9 @@ export function keyList(key: DiagramKey): KeyEntry[] {
     nodesSaid.add(id)
     entries.push({ id, words, sign: { type: 'umlActivityNode', node: SYSML_CONTROL_SIGN[node] } })
   }
+  // A send and an accept in their outlines (SysML 6/10), as UML draws a send-signal and an accept-event action.
+  if (key.sysml?.signals?.includes('SendActionUsage')) entries.push({ id: 'sysml:send', words: 'Send action: a box pointed at its right', sign: { type: 'shape', shape: 'tag' } })
+  if (key.sysml?.signals?.includes('AcceptActionUsage')) entries.push({ id: 'sysml:accept', words: 'Accept action: a box with a notch at its left', sign: { type: 'shape', shape: 'odd' } })
   if (key.sysml?.pins) entries.push({ id: 'sysml:pin', words: "Parameter: a pin on its action's border, in left, out right", sign: { type: 'umlStructure', sign: 'port' } })
   if (key.sysml?.guards) entries.push({ id: 'sysml:guard', words: 'Guard, in brackets', sign: { type: 'umlGuard' } })
   // A UML activity (J106): each node once (a decision and a merge share their diamond, a fork and

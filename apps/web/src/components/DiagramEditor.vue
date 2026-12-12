@@ -189,7 +189,7 @@ import type { BorderSide, BoxShape, Connection as ModelConnection, Diagram, Diag
 import { UML_STRUCTURE_KEY } from './canvas/structureShapes'
 import { drawnAsClassifier, emptyUmlForm, endsFormOf, relationshipKindOf, umlFormOf, umlOfForm, umlOfKind } from './canvas/umlForm'
 import type { EndsForm, RelationshipKind, UmlForm } from './canvas/umlForm'
-import { drawnAsSysml, emptySysmlForm, sysmlFormOf, sysmlOfForm } from './canvas/sysmlForm'
+import { drawnAsSysml, drawnInSysmlOutline, emptySysmlForm, sysmlFormOf, sysmlOfForm } from './canvas/sysmlForm'
 import type { SysmlForm } from './canvas/sysmlForm'
 import { sysmlLineFieldsOf, sysmlLineFormOf, sysmlOfLineForm } from './canvas/sysmlLineForm'
 import type { SysmlLineForm } from './canvas/sysmlLineForm'
@@ -5513,6 +5513,7 @@ const diagramKey = computed((): DiagramKey => {
     nodes: SYSML_CONTROL_NODES.filter((node) => sysmlCards.some((card) => !card.uml && !card.shape && card.sysml!.metaclass === node)),
     pins: sysmlDrawn.some((card) => (card.sysml!.parameters?.length ?? 0) > 0) || sysmlCards.some((card) => isSysmlPin(card.sysml)),
     guards: lines.some((link) => !link.uml && link.sysml?.guard !== undefined),
+    signals: (['SendActionUsage', 'AcceptActionUsage'] as const).filter((metaclass) => sysmlCards.some((card) => card.sysml!.metaclass === metaclass && drawnInSysmlOutline(card))),
   }
   // A deployment node's count (J84), on a card or on the frame of the opened node.
   const count = cards.find((card) => card.instances)?.instances ?? boundary.value?.instances

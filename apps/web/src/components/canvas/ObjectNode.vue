@@ -28,7 +28,7 @@ import { cardFits } from './cardRoom'
 import { floatingPanels } from './formPlace'
 import { KIND_ICON, cardType } from './kinds'
 import { drawnAsClassifier, drawnAsObject, taggedValueRows, umlKeywords } from './umlForm'
-import { drawnAsSysml, sysmlCorners, sysmlKeywordOf } from './sysmlForm'
+import { drawnAsSysml, drawnInSysmlOutline, sysmlCorners, sysmlKeywordOf } from './sysmlForm'
 import { STICK_FIGURE } from './sysmlCases'
 import { ARTIFACT_SIGN } from './structureShapes'
 import { RAKE, activitySign } from './activityNodes'
@@ -192,6 +192,8 @@ const portHeadings = computed(() => (isPortCard.value && props.data.sysml && !pr
 // usage is a port's small square on its owner's border; a package its folder.
 const sysml = computed(() => (!outline.value && !isTable.value && !isNote.value && !isPortCard.value && drawnAsSysml(props.data) ? props.data.sysml : undefined))
 const sysmlLook = computed(() => (sysml.value ? (sysmlCorners(sysml.value) ?? 'other') : undefined))
+/** A send or an accept (SysML 6/10): in the outline SysML gives it, its keyword and its title inside. */
+const sysmlOutlined = computed(() => (outline.value && drawnInSysmlOutline(props.data) ? props.data.sysml : undefined))
 const sysmlCompartments = computed(() => {
   const drawn = sysml.value
   if (!drawn) return []
@@ -213,7 +215,7 @@ function emWidth(word: string): number {
 }
 const shownName = computed(() => {
   if (instance.value) return instanceTitle(props.data)
-  if (props.data.sysml && (sysml.value || isPortCard.value) && !props.data.uml) return sysmlTitle(props.data.name, props.data.sysml)
+  if (props.data.sysml && (sysml.value || sysmlOutlined.value || isPortCard.value) && !props.data.uml) return sysmlTitle(props.data.name, props.data.sysml)
   return props.data.uml?.metaclass === 'Property' || isPortCard.value ? typedName(props.data.name, props.data.uml) : props.data.name
 })
 const interfaces = computed(() => {
@@ -749,7 +751,7 @@ function commitText() {
         <circle :cx="STICK_FIGURE.head.cx" :cy="STICK_FIGURE.head.cy" :r="STICK_FIGURE.head.r" />
         <path :d="STICK_FIGURE.d" />
       </svg>
-      <p v-if="!keywords && sysml" data-testid="sysml-keyword" class="card-uml-keywords">{{ sysmlKeywordOf(sysml) }}</p>
+      <p v-if="!keywords && (sysml ?? sysmlOutlined)" data-testid="sysml-keyword" class="card-uml-keywords">{{ sysmlKeywordOf((sysml ?? sysmlOutlined)!) }}</p>
       <!-- The name, with the icons left of it; as much room is kept free on its right. -->
       <div v-if="!isNote" class="card-name-row relative w-full shrink-0" :style="isCode ? undefined : { paddingInline: iconsRoom }">
         <span v-if="badge" data-testid="code-badge" class="code-badge" aria-hidden="true">{{ badge }}</span>

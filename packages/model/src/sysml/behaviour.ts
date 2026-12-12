@@ -21,6 +21,7 @@
 //   a succession whose guard is `else`, drawn `[else]`.
 // - A perform names the action it performs (`perform steer;`): `performs`, as written.
 
+import type { BoxShape } from '../diagram/model'
 import type { Size } from '../diagram/workspace'
 import type { UmlControlNode } from '../uml/activity'
 import type { ViewNotation } from '../uml/model'
@@ -161,6 +162,13 @@ const NODE_SIZE: Readonly<Record<SysmlControlNode, Size>> = {
 export function sysmlNodeSize(sysml: { metaclass: string } | undefined): Size | undefined {
   return sysml !== undefined && isSysmlControlNode(sysml.metaclass) ? NODE_SIZE[sysml.metaclass] : undefined
 }
+
+/**
+ * The outline a send and an accept are drawn with, as UML draws a send-signal action and an
+ * accept-event action (SysML 2.0's notation takes them over): a box pointed at its right, a box with
+ * a notch at its left (the box shapes `tag` and `odd`). Their keyword and title stand inside it.
+ */
+export const SYSML_BEHAVIOUR_SHAPE = { SendActionUsage: 'tag', AcceptActionUsage: 'odd' } as const satisfies Partial<Record<SysmlBehaviourMetaclass, BoxShape>>
 
 /** The sign of UML's activity each control node is drawn with, on the canvas, in the picture and the key: a start UML's initial node, a done its final node. */
 export const SYSML_CONTROL_SIGN: Readonly<Record<SysmlControlNode, UmlControlNode>> = {

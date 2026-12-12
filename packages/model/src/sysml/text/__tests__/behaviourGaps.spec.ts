@@ -194,6 +194,37 @@ describe('a line to or from a box of no name of its own', () => {
     expect(sysmlFormat.serialize(sysmlFormat.parse(text))).toBe(text)
   })
 
+  it('keeps its style for a second box of the same name in one owner, numbered in the layout', () => {
+    const TWICE = `action def Route {
+    first start;
+    then decide;
+        if near then walk;
+        else ride;
+    action walk;
+    then decide;
+        if wet then ride;
+        else done;
+    action ride;
+    action decide2;
+}
+`
+    const diagram = sysmlFormat.parse(TWICE)
+    const [first, second] = diagram.elements.filter((element) => element.name === 'decide')
+    Object.assign(lineOf(diagram, first!, named(diagram, 'ride')), { colour: 'teal' })
+    Object.assign(lineOf(diagram, second!, named(diagram, 'ride')), { colour: 'red', line: 'dashed' })
+    const text = sysmlFormat.serialize(diagram)
+    // `decide2` is an action of the text: the second decision is the third of the name.
+    expect(text).toContain('source = "Route::decide";')
+    expect(text).toContain('source = "Route::decide3";')
+    const back = sysmlFormat.parse(text)
+    const [one, two] = back.elements.filter((element) => element.name === 'decide')
+    expect([lineOf(back, one!, named(back, 'ride')), lineOf(back, two!, named(back, 'ride'))].map((line) => [line.colour, line.line])).toEqual([
+      ['teal', undefined],
+      ['red', 'dashed'],
+    ])
+    expect(sysmlFormat.serialize(sysmlFormat.parse(text))).toBe(text)
+  })
+
   it('keeps its place in the layout too', () => {
     const diagram = sysmlFormat.parse(CHECK)
     const inside = diagram.elements.filter((element) => element.inside === named(diagram, 'CheckFuel').id)

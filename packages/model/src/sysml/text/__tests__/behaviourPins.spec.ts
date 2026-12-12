@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readSysmlDiagram } from '../index'
 import { sysmlFormat } from '../../format'
-import { ROOT_VIEW_ID, applyEvent, emptyWorkspace, isPort, keptPorts, portSize, sysmlDiagramOfView, sysmlElementProblem, tidySysmlElement, validateDiagram } from '../../../index'
+import { ROOT_VIEW_ID, applyEvent, cardSize, emptyWorkspace, isPort, keptPorts, portSize, sysmlDiagramOfView, sysmlElementProblem, tidySysmlElement, validateDiagram } from '../../../index'
 import type { Diagram, DiagramElement, Relationship, Workspace } from '../../../index'
 
 // SysML 6/10's gaps (#98): an action's parameter is a pin, a box on its action's border as a port
@@ -78,6 +78,44 @@ describe('a parameter of an action', () => {
     expect(root.attached?.[water.id]).toBe(brew.id)
     expect(keptPorts(ws)).toBe(ws)
     expect(sysmlFormat.serialize(sysmlDiagramOfView(ws, ROOT_VIEW_ID))).toBe(BREW)
+  })
+
+  it('stands where SysML draws it: `in` on the left, `out` on the right, `inout` where there is room', () => {
+    const text = `action def Mix {
+    in item a : Water;
+    in item b : Water;
+    out item c : Water;
+    inout item d : Water;
+    action stir {
+        in item x : Water;
+        out item y : Water;
+    }
+}
+`
+    const ws = imported(text)
+    const object = (name: string) => ws.model.objects.find((one) => one.name === name)!
+    const sideOn = (viewId: string, pin: string, box: { x: number; y: number; width: number; height: number }) => {
+      const view = ws.views.find((one) => one.id === viewId)!
+      const at = view.positions[object(pin).id]!
+      const middle = { x: at.x + 12, y: at.y + 12 }
+      if (Math.abs(middle.x - box.x) <= 1) return 'left'
+      if (Math.abs(middle.x - (box.x + box.width)) <= 1) return 'right'
+      if (Math.abs(middle.y - box.y) <= 1) return 'top'
+      if (Math.abs(middle.y - (box.y + box.height)) <= 1) return 'bottom'
+      return 'off'
+    }
+    const root = ws.views.find((view) => view.id === ROOT_VIEW_ID)!
+    const mix = { ...root.positions[object('Mix').id]!, ...cardSize(root, object('Mix').id) }
+    expect(['a', 'b', 'c'].map((pin) => sideOn(ROOT_VIEW_ID, pin, mix))).toEqual(['left', 'left', 'right'])
+    expect(sideOn(ROOT_VIEW_ID, 'd', mix)).toMatch(/^(left|right|top|bottom)$/)
+    // Two on one side do not stand on each other.
+    expect(root.positions[object('a').id]).not.toEqual(root.positions[object('b').id])
+    // On the view inside the action, the pins of a part stand on its card the same way.
+    const inside = ws.views.find((view) => view.scope === object('Mix').id)!
+    const stir = { ...inside.positions[object('stir').id]!, ...cardSize(inside, object('stir').id) }
+    expect([sideOn(inside.id, 'x', stir), sideOn(inside.id, 'y', stir)]).toEqual(['left', 'right'])
+    expect(keptPorts(ws)).toBe(ws)
+    expect(sysmlFormat.serialize(sysmlDiagramOfView(ws, ROOT_VIEW_ID))).toBe(text)
   })
 
   it('is written where it was when renamed, and a new one after the last parameter', () => {

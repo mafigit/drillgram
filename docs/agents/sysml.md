@@ -256,6 +256,16 @@ then the other views and the hints (SysML 9/10, J147). The owner's decisions are
   With SysML 7/10 and 8/10 merged: still 310 of 310 both ways (a sequence's messages imported as
   the app does, `importNamedInteractions`); moved in 250 files, every name followed (103 names in 40
   files without `keepNamesFound`).
+- **Which path a "through a workspace" number measures** (#98, 2026-12-12): the app imports a file
+  with one event, `diagramImported` (the file's places on top and inside), which runs
+  `importDiagram`, then `importNamedInteractions` (the sequences), then what every change runs
+  (`keptPorts`, …). `importDiagram` alone leaves the sequences out (307 of 310 then), and
+  `importDiagram` with `importNamedInteractions` but without the event skipped `keptPorts`, which
+  moved a port of a port on a frame 40 px on every change (`frameOf` grew around the ports stuck on
+  the frame's own port): 5 files then came back with a layout nobody made. Measured since through
+  the event: 310 of 310 byte for byte, and as the format and as `importDiagram` with
+  `importNamedInteractions` 310 of 310 too. `deploy/sysml-check`'s read step measures the event's
+  path, so this cannot be missed again.
 - **Not yet:** a name further along a chain that points to a moved box (`car.engine` where `engine`
   moved out of the car's type) stays as written; a name written by a header the export rewrites
   (its lines changed) is the tree's, not read again in the text. A port row taken out leaves its
@@ -535,7 +545,7 @@ The action flow view and the state transition view, from files of their own: `sy
   The pilot accepted all 33 samples and the 252 rewritten examples. It refused `state Off parallel;`
   first (a parallel state takes a body): the writer and the editor write `parallel { }` since. On
   the Release, the 310 `.sysml` files of `sysml/` and `sysml.library/` still import and export
-  unedited byte for byte; 4 `else` lines and 73 perform targets are read into the model now.
+  unedited byte for byte, as the format and through the event `diagramImported`; 4 `else` lines and 73 perform targets are read into the model now.
 - **Hints** (`sysml/behaviourHints.ts`, in `SYSML_RULES`): `sysml.transition-end`, a transition
   that starts or ends at no state (a start and a done count as one); `sysml.succession-end`, a
   succession that starts or ends at no action, state, start, done or other control node, both by
@@ -686,8 +696,10 @@ export of SysML v2.**
 - **Read**, in the app's image of the check (`deploy/sysml-check/read.check.ts`, run by vitest with
   its own config, so it is no test of `pnpm test`): every `.sysml` and `.kerml` file under `sysml/`,
   `kerml/` and `sysml.library/` reads with our parser (`.kerml` as KerML), prints back byte for byte,
-  and each `.sysml` file imports (`readSysmlDiagram`, `validateDiagram`, `importDiagram` into an
-  empty workspace, `validateWorkspace`). A `.kerml` file is not imported: the import reads SysML.
+  and each `.sysml` file imports as the app imports it (`readSysmlDiagram`, `validateDiagram`, the
+  event `diagramImported` into an empty workspace, `validateWorkspace`) and exports unedited from
+  that view byte for byte (`sysmlDiagramOfView`): the table's "Imported" counts files that do both.
+  A `.kerml` file is not imported: the import reads SysML.
 - **Write**: the pilot reads, with the standard library it ships loaded, one file at a time
   (`SysMLInteractive`, as its Jupyter kernel does; `SysmlCheck.java` calls it, nothing of it ported):
   - our own models (`sysml/testing/sysmlSamples.ts`, written out by apps/web

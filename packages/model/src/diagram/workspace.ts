@@ -359,7 +359,16 @@ export function frameOfView(ws: Workspace, viewId: string): (Point & Size) | und
 
 function frameOf(ws: Workspace, view: View, changed: Readonly<Record<string, Point & Partial<Size>>> = {}): Point & Size {
   const objects = new Map(ws.model.objects.map((object) => [object.id, object]))
-  const own = Object.keys(view.positions).filter((id) => holds(ws, view, id) && !onFrame(view, objects.get(id))).map((id) => cardBox(view, id, changed))
+  // Not the ports on the frame, nor what is stuck on them, however far (a port of a port, SysML):
+  // the frame is placed around the cards, those on it around the frame, else it grew with each change.
+  const onFrameAfterAll = (id: string, seen = new Set<string>()): boolean => {
+    if (onFrame(view, objects.get(id))) return true
+    const on = view.attached?.[id]
+    if (on === undefined || seen.has(id)) return false
+    seen.add(id)
+    return onFrameAfterAll(on, seen)
+  }
+  const own = Object.keys(view.positions).filter((id) => holds(ws, view, id) && !onFrameAfterAll(id)).map((id) => cardBox(view, id, changed))
   const cards = own.length > 0 ? own : [{ x: 40, y: 40, ...CARD }]
   const x = Math.min(...cards.map((card) => card.x)) - FRAME.side
   const y = Math.min(...cards.map((card) => card.y)) - FRAME.top

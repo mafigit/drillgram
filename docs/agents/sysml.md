@@ -406,9 +406,22 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   bindings, 23 flows), 7,751 boxes (138 more: the three definitions and what is in them), 5,952
   members kept as text (65 fewer than 6,017); all 310 imported into valid workspaces and written
   back byte for byte, read as the format and through a workspace.
-- **Not yet:** n-ary connections, messages, flows on a connection
-  (`flow … from` inside a connection's body) stay text; a nested part is drawn on the view inside
-  its owner, not inside its owner's card on one view.
+- **Measured** again on 2026-12-12 with SysML 4/10's gaps closed, over the same 310 files: the
+  Release writes three connections in the parenthesised form; one of them, of four ends that are
+  boxes (`Simple Tests/ConnectionTest.sysml`), is a junction with four lines, the other two keep
+  named ends or ends that are no boxes and stay text. Seven flows in the bodies of five interfaces
+  are carried on their lines (`Interaction Realization-2.sysml`, and `ServerSequenceRealization-3`
+  and `ServerSequenceOutsideRealization-3`, which name the ends after the interface,
+  `publication_interface.source.publish`); none is a message. 9,208 boxes (one more), 6,005 members
+  kept as text (six fewer than 6,011 on the commit before), 19 interfaces (five more); all imported
+  and written back byte for byte. The pilot read our 51 samples, those of
+  the junctions, of a connection that carries a flow and a message (by `source` and `target`), and
+  of a box added by hand to a filtered view among them.
+- **Not yet:** an n-ary connection with a named end (`connect (a ::> x, …)`), a multiplicity or a
+  body stays text, and a junction carries no flows; the line's form does not edit the flows a line
+  carries (agents and the text do); a flow kept from its text is written as that text where its
+  line is written anew, so a rename does not reach into it; "Arrange" lays an interconnection view
+  out flat, and the owners' cards then grow around their parts where it put them.
 
 ## Requirements (SysML 5/10, J144)
 

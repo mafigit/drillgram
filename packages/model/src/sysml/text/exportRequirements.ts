@@ -52,7 +52,7 @@ export function requirementMembers(sysml: SysmlElement | undefined): { first: Sy
 }
 
 /** The box a statement of a line stands in: the verifier for a verify, else the innermost box around both ends; undefined at the top. */
-function ownerOf(tree: SysmlTree, line: Relationship): SysmlTreeNode | undefined {
+export function ownerOf(tree: SysmlTree, line: Relationship): SysmlTreeNode | undefined {
   const [from, to] = [tree.nodes.get(line.from)!, tree.nodes.get(line.to)!]
   if (line.sysml?.metaclass === 'Verify') return from
   const around = new Set<SysmlTreeNode>()
@@ -62,7 +62,7 @@ function ownerOf(tree: SysmlTree, line: Relationship): SysmlTreeNode | undefined
 }
 
 /** A name of a box as a statement in an owner writes it. */
-function nameIn(tree: SysmlTree, owner: SysmlTreeNode | undefined, target: string): string {
+export function nameIn(tree: SysmlTree, owner: SysmlTreeNode | undefined, target: string): string {
   // Written as a member of the owner: a node of no box of its own whose parent is the owner.
   const here = owner === undefined ? undefined : ({ element: { id: '', kind: 'box', name: '' }, parent: owner, children: [] } as SysmlTreeNode)
   return sysmlReferenceName(tree, here, tree.nodes.get(target)!)
@@ -76,7 +76,7 @@ const isFeature = (node: SysmlTreeNode | undefined) => node !== undefined && !no
  * ends, a derivation's, a verify's): through the usages it is nested in with dots
  * (`vehicle.engine`), the rest as a qualified name.
  */
-function featureIn(tree: SysmlTree, owner: SysmlTreeNode | undefined, target: string): string {
+export function featureIn(tree: SysmlTree, owner: SysmlTreeNode | undefined, target: string): string {
   const chain: SysmlTreeNode[] = [tree.nodes.get(target)!]
   while (isFeature(chain[0]!.parent) && chain[0]!.parent !== owner && !isAround(chain[0]!.parent!, owner)) chain.unshift(chain[0]!.parent!)
   return [nameIn(tree, owner, chain[0]!.element.id), ...chain.slice(1).map((node) => sysmlName(node.element.name))].join('.')

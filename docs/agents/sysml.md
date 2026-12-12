@@ -349,6 +349,65 @@ The action flow view and the state transition view, from files of their own: `sy
   done in the layout annotation (they are arranged anew). A send or an accept is drawn as a card,
   not as SysML's pentagon or notched box. Hints about behaviour.
 
+## Allocations and views (SysML 8/10, J146)
+
+Allocations and SysML's own views, from files of their own: `sysml/allocation.ts` (the lines, their
+parts and keywords), `sysml/viewData.ts` (a view's SysML data, its notation, its form) and
+`sysml/views.ts` (views of the workspace made and written), `sysml/text/importAllocation.ts`,
+`importViews.ts`, `exportAllocation.ts`, `exportViews.ts`; the shared lists, import and export only
+register them.
+
+- **Allocations are lines** between any boxes, on any view (`ALLOCATION_LINES`):
+  `AllocationUsage` («allocate», `allocate logical to physical`) from what is allocated to what it
+  is allocated to, its name the line's label, its type as written (`type`); an end that names a
+  feature past the innermost box of its chain (`logical.sensing.rate`, where `rate` is no box) runs
+  to that box and keeps the chain as written (`sourceChain`, `targetChain`). `AllocationDefinition`
+  («allocation def») from the definition its first end is typed by to that of its second, the
+  names of its ends kept (`sourceEnd`, `targetEnd`). Both dashed with an open arrow at the target.
+- **Import** (`readAllocation`): an allocation whose ends are boxes is a line, with a line for each
+  allocation nested in its body; one with named or n-ary ends (`allocate (l ::> a, p ::> b)`), a
+  short name, a multiplicity, a value, a modifier, an end that is no box or a body of anything but
+  such allocations stays text. An allocation def is a line when its body is two ends alone, each
+  typed by a box.
+- **Export**: fresh, an allocation is a statement in the innermost box around both ends
+  (`allocation torque : LogicalToPhysical allocate a.x to b;`, ends through usages with dots, as
+  SysML wants an accessible feature), a def `allocation def L2P { end logical : L; end physical : P; }`.
+  Into an imported text a statement whose lines are all there stays; one whose own line changed is
+  written anew in its place; one gone is taken out; what was nested in a statement written anew or
+  taken out and is still there is written anew in its owner; a line new is a statement in its owner.
+- **A SysML view is a drillgram view** (`View.sysml`, `SysmlView`): a `view` (or a `view def`) at the
+  top of the file or in a box is a view of the box that owns it (of the view the text came onto, at
+  the top; of the Overview when it exposes its owner or a box around it, which a view inside it
+  cannot show). The boxes it exposes are the cards on it: `expose a;` a, `expose a::*;` what a owns,
+  `expose a::**;` a and all in it; a filter in brackets is not applied. Its type, its rendering
+  (`render asTreeDiagram;`), its filters and the viewpoints it satisfies (`satisfy …;`, a `viewpoint`)
+  are kept as written, the rest of its body as text (`unmapped`). Its places are the layout
+  annotation's view named by its qualified name (`Vehicle::allocationView`).
+- **Its notation** (`sysmlViewNotation`): by its rendering where one fits (`asInterconnectionDiagram`
+  the interconnection view, `asTreeDiagram` the general view), else by the standard view def it is
+  typed by (`ActionFlowView`, `afv`, …), else the general view. A notation the app does not have yet
+  is drawn as the general view: `sysmlInterconnection` (SysML 4/10) and `sysmlSequence` (SysML 7/10)
+  are in the tables and take effect once they are in `VIEW_NOTATIONS`. Written (`sysmlViewWritten`):
+  as the view says while that gives its notation; else the notation's rendering
+  (`Views::asInterconnectionDiagram`), or its standard view def as the type
+  (`StandardViewDefinitions::ActionFlowView`).
+- **Which views are written** (`sysmlViewsOf`, `Diagram.sysmlViews`): those of the text imported onto
+  the view exported, and every other view of its scope or of a box it writes that has SysML data or
+  was added in a SysML notation: a `view` with an `expose` for each box on it that the export writes.
+  The view inside a package (SysML 2/10) and the view exported are no SysML views: they live in the
+  layout annotation only. Into an imported text, a view is renamed, its `expose`s changed only where
+  its cards changed (one that brings only boxes still on it stays as written, the others go, a box
+  no `expose` brings gets one after the last), its rendering and type set anew when its notation
+  changed; a view gone is taken out, a new one written in its owner.
+- **MCP**: `add_relationship` and `edit_relationship` take the allocation's parts in `sysml`;
+  `create_view` with `sysml` (`expose`, `render`, `type`, `filters`, `viewpoints`) makes a SysML view
+  with those boxes on it (event `viewAdded` with `sysml` and `expose`). A J7 step.
+- **Not yet:** a filter is not applied, an `expose` with one in brackets brings all its names do; a
+  view's own filters, viewpoints and the rest of its body change only in the text (no form or tool
+  edits them after it is made); a view that moves to another box keeps its place in the text; a
+  nested view is text of the view around it; the type of an allocation is not drawn on its line; a
+  drawn allocation def with no end names is written with `source` and `target`.
+
 ## Hints (SysML 9/10, J147)
 
 `SYSML_RULES` (`sysml/hints.ts`) is a rule set of the engine of hints (J87, `diagram/hints.ts`),
@@ -488,4 +547,6 @@ export of SysML v2.**
 | Requirements: metaclasses, parts, lines and compartments; their import and export; the grid; the hint | `sysml/requirements.ts`, `sysml/text/importRequirements.ts`, `sysml/text/exportRequirements.ts`, `sysml/requirementGrid.ts`, `sysml/requirementHints.ts`, apps/web `canvas/sysmlRequirements.ts`, `RequirementsGrid.vue` |
 | Behaviour (SysML 6/10): metaclasses, parts, sizes, notations; the import and the export of actions and states | `sysml/behaviour.ts`, `sysml/text/importBehaviour.ts`, `sysml/text/exportBehaviour.ts` |
 | Behaviour in the app: the libraries "SysML action" and "SysML state", the signs, pins and compartments, a transition's fields, the key | `canvas/kinds.ts`, `sysml/features.ts` (`sysmlCompartmentsOf`), `ObjectNode.vue`, `ConnectionEdge.vue`, `export/key.ts`, `export/svg.ts` |
+| Allocations (SysML 8/10): the lines, their parts and keywords; their import and export | `sysml/allocation.ts`, `sysml/text/importAllocation.ts`, `sysml/text/exportAllocation.ts`, apps/web `canvas/sysmlEnds.ts`, `export/key.ts` |
+| SysML views (SysML 8/10): a view's data and notation; the views made at the import, written by the export, made by an agent | `sysml/viewData.ts`, `sysml/views.ts` (`withSysmlViews`, `sysmlViewsOf`, `withSysmlViewData`), `sysml/viewLayout.ts`, `sysml/text/importViews.ts`, `sysml/text/exportViews.ts`, apps/web `lib/sysmlViewPlaces.ts`, `create_view` in `lib/agentEditor.ts` |
 | The export in the app: the menu, the worker | `ExportMenu.vue`, `export/download.ts`, `workers/sysml.worker.ts`, `lib/sysmlImport.ts` (`writeSysmlInBackground`), MCP `export_diagram` in `lib/agentEditor.ts` |

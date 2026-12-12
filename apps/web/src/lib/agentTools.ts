@@ -16,6 +16,7 @@ import {
   PARAMETER_DIRECTIONS,
   PSEUDOSTATE_KINDS,
   SYSML_CONNECTION_METACLASSES,
+  SYSML_VIEW_METACLASSES,
   SYSML_DIRECTIONS,
   SYSML_METACLASSES,
   IMPORT_VISIBILITIES,
@@ -187,6 +188,12 @@ const sysmlRelationship = z.object({
   trigger: umlText.optional().describe('Of a Transition: what fires it, as written after accept: StartSignal, after 5 [s].'),
   guard: umlText.optional().describe('Of a Succession or a Transition: what must hold, as written after if, without brackets: fuelOk.'),
   effect: umlText.optional().describe('Of a Transition: what it does, as written after do: action report.'),
+  // SysML 8/10: an allocation's type and chains, an allocation def's ends.
+  type: umlText.optional().describe('Of an AllocationUsage: the allocation def it is typed by, as written: LogicalToPhysical.'),
+  sourceChain: umlText.optional().describe('Of an AllocationUsage: its first end as written where it goes on past the box the line runs from, a feature chain: logical.sensing.rate. Left out, the export names the box.'),
+  targetChain: umlText.optional().describe('Of an AllocationUsage: its second end, the same way.'),
+  sourceEnd: umlText.optional().describe('Of an AllocationDefinition: the name of its first end, logical.'),
+  targetEnd: umlText.optional().describe('Of an AllocationDefinition: the name of its second end, physical.'),
 })
   .describe('What the relationship is in SysML v2, independent of uml. Specialization (:>) points from the specific definition to the '
     + 'general one, FeatureTyping (:) from a usage to its definition, Subsetting (:>) and Redefinition (:>>) from the usage that subsets '
@@ -195,7 +202,19 @@ const sysmlRelationship = z.object({
     + 'requirement (satisfy R by x), Verify from what verifies to the requirement, Derivation from a derived requirement to the original '
     + 'one, Refinement from what refines to what it refines; each dashed with an open arrow and its keyword («satisfy»). A trace is a '
     + 'Dependency. Succession (first a then b) points from an action or node to the next, with its guard; Transition from a state to '
-    + 'the next, with its trigger, guard and effect: its line says them, trigger [guard] / effect.')
+    + 'the next, with its trigger, guard and effect: its line says them, trigger [guard] / effect. AllocationUsage (allocate a to b, «allocate», '
+    + 'dashed with an arrow) runs between any boxes, from what is allocated to what it is allocated to, its label its name; AllocationDefinition '
+    + '(«allocation def») from the definition its first end is typed by to that of its second.')
+// SysML 8/10: a SysML v2 view, what create_view makes of a view with sysml.
+const sysmlView = z.object({
+  metaclass: z.enum(SYSML_VIEW_METACLASSES).default('ViewUsage').describe('ViewUsage (view v) or ViewDefinition (view def V).'),
+  expose: ids.optional().describe('The boxes it exposes: they stand on the view, and the export writes an expose for each.'),
+  type: umlText.optional().describe('The view def it is typed by, as written; a standard one (StandardViewDefinitions::ActionFlowView) gives its notation.'),
+  render: umlText.optional().describe('Its rendering, as written after render: Views::asInterconnectionDiagram gives the interconnection view, Views::asTreeDiagram the general view.'),
+  filters: z.array(umlText).optional().describe('Its filter conditions, each as written after filter: @SysML::PartUsage. Kept as text, not applied.'),
+  viewpoints: z.array(umlText).optional().describe('The viewpoints it satisfies, each statement as written: satisfy requirement s : Structure;. Kept as text.'),
+}).describe('What the view is in SysML v2 (based on OMG SysML 2.0). Its notation follows from render, else from a standard view def as its type, else the SysML general view.')
+
 /** An example of the catalogue (J90), by its id. */
 const exampleId = z.enum(EXAMPLES.map((example) => example.id) as [string, ...string[]])
 const exampleList = EXAMPLES.map((example) => `${example.id} (${example.group}: ${example.name})`).join(', ')
@@ -363,8 +382,10 @@ export const agentTools = {
     + 'communication diagram of that interaction (the interaction_id a sequence diagram reports), beside a view that shows it: its lifelines '
     + 'as boxes, a line per pair listing their messages numbered by nesting (1, 1.1, 2). The interaction is shared: a message added, changed or '
     + 'deleted on either view (add_message, ...) is on both. With interaction_id and notation umlTiming: a UML timing diagram of it instead, its '
-    + 'lifelines as bands along a time axis (add_state_change, add_time_constraint, set_timeline; add_message with at).',
-    z.object({ name: name.optional(), copy: z.boolean().default(false), context_of: id.optional(), interaction_id: id.optional(), notation: z.enum(['umlCommunication', 'umlTiming']).optional() }).refine(
+    + 'lifelines as bands along a time axis (add_state_change, add_time_constraint, set_timeline; add_message with at). With sysml and a name: '
+    + 'a SysML v2 view (view usage or view def) that exposes the boxes sysml.expose, which stand on it; export_diagram from the view of its '
+    + 'scope writes it as a view with an expose for each box on it.',
+    z.object({ name: name.optional(), copy: z.boolean().default(false), context_of: id.optional(), interaction_id: id.optional(), notation: z.enum(['umlCommunication', 'umlTiming']).optional(), sysml: sysmlView.optional() }).refine(
       (args) => (args.name === undefined) !== (args.context_of === undefined), 'Supply either a name or context_of.',
     ).refine((args) => args.interaction_id === undefined || args.context_of === undefined, 'Supply interaction_id with a name, not with context_of.')
       .refine((args) => args.notation === undefined || args.interaction_id !== undefined, 'Supply notation with interaction_id.'), 'add'),

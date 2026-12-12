@@ -1,5 +1,6 @@
 import { sysmlDrawingText } from './text/layout'
 import { sysmlQualifiedName } from './text/writer'
+import { sysmlViewLayouts } from './viewLayout'
 import type { SysmlBoxData, SysmlDrawing, SysmlLineData, SysmlViewLayout } from './text/layout'
 import type { Diagram, DiagramElement, Relationship } from '../diagram/model'
 
@@ -164,6 +165,8 @@ export function sysmlDrawing(diagram: Diagram, tree: SysmlTree = sysmlTree(diagr
     const rows = rowsOf(node.children)
     if (name !== undefined && rows.length > 0) views.push({ view: name, boxes: rows })
   }
+  // SysML v2's views (SysML 8/10), each by its qualified name.
+  views.push(...sysmlViewLayouts(diagram.sysmlViews, tree, nameOf, byIdentity))
   const boxes = tree.order.flatMap((node) => {
     const name = nameOf(node)
     const data = name === undefined ? undefined : boxData(node, name)

@@ -120,6 +120,8 @@ export const SYSML_RELATIONSHIP_LABEL: Record<SysmlConnectionMetaclass, string> 
   ...REQUIREMENT_RELATIONSHIP_LABEL,
   Succession: 'Succession',
   Transition: 'Transition',
+  AllocationUsage: 'Allocation',
+  AllocationDefinition: 'Allocation def',
 }
 
 export const SYSML_RELATIONSHIP_KINDS = SYSML_CONNECTION_METACLASSES

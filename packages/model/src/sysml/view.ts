@@ -2,6 +2,7 @@ import { DiagramFormatError } from '../diagram/model'
 import { cardSize, findViewInside, ownSize, viewTitle } from '../diagram/workspace'
 import type { Diagram, DiagramElement, DrawnBox, Relationship } from '../diagram/model'
 import type { ModelObject, View, Workspace } from '../diagram/workspace'
+import { sysmlViewsOf } from './views'
 
 // A view as SysML v2 text writes it (SysML 3/10, J141): the boxes on it with everything inside them,
 // nested, and each where the view it stands on draws it. In SysML v2 the model is the text and its
@@ -64,6 +65,8 @@ export function sysmlDiagramOfView(ws: Workspace, viewId: string): Diagram {
       ...(connection.technology !== undefined && { technology: connection.technology }),
       ...(connection.sysml !== undefined && { sysml: connection.sysml }),
     }))
+  // SysML v2's views (SysML 8/10): those of the text imported here, and the SysML views of its scope and its boxes.
+  const sysmlViews = sysmlViewsOf(ws, view, wanted, source)
   return {
     level: 'context',
     title: viewTitle(ws, viewId),
@@ -72,5 +75,6 @@ export function sysmlDiagramOfView(ws: Workspace, viewId: string): Diagram {
     relationships,
     ...(Object.keys(boxes).length > 0 && { layout: { boxes, lines: [] } }),
     ...(source !== undefined && { sysmlSource: source }),
+    ...(sysmlViews.length > 0 && { sysmlViews }),
   }
 }

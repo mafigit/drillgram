@@ -317,6 +317,7 @@ import { arrangeInBackground, useLayoutEngine } from '../composables/useLayoutEn
 import { readXmiInBackground } from '../lib/xmiImport'
 import { readSysmlInBackground } from '../lib/sysmlImport'
 import { sysmlPlaces } from '../lib/sysmlPlaces'
+import { sysmlViewPlaces } from '../lib/sysmlViewPlaces'
 import type { SysmlArrange } from '../lib/sysmlPlaces'
 import type { Scene, SceneConnector } from '../export/svg'
 import { timingBoxes } from '../export/timingSvg'
@@ -3693,6 +3694,9 @@ async function bringSysml(text: string, signal?: AbortSignal): Promise<{ boxes: 
     }
   }
   const places = await sysmlPlaces(diagram, read.places, sizeOf, arrange)
+  // SysML's views (SysML 8/10): the boxes each exposes, placed on it the same way.
+  const sysmlViews = await sysmlViewPlaces(diagram, sizeOf, arrange)
+  if (sysmlViews !== undefined) diagram.sysmlViews = sysmlViews
   signal?.throwIfAborted()
   const top = new Set(diagram.elements.filter((element) => element.inside === undefined).map((element) => element.id))
   const pick = (onTop: boolean) => Object.fromEntries(Object.entries(places).filter(([id]) => top.has(id) === onTop))

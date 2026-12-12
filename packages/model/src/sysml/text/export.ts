@@ -6,6 +6,8 @@ import { sysmlLayoutTarget, writeSysmlDrawing } from './layout'
 import { sysmlName, writeSysml } from './writer'
 import { behaviourElement, behaviourLines, behaviourMembers, editBehaviourLines, editBehaviourParts, isImpliedNode, isWrittenNode } from './exportBehaviour'
 import { editRequirementParts, editRequirementStatements, isRequirementStatement, requirementMembers, requirementStatements } from './exportRequirements'
+import { allocationStatements, editAllocations } from './exportAllocation'
+import { editSysmlViews, rememberViews, viewMembers } from './exportViews'
 import { sysmlDrawingOf, sysmlReferenceName, sysmlTree, sysmlTreeName } from '../tree'
 import { DiagramFormatError } from '../../diagram/model'
 import type { SysmlTextDocument, SysmlTextElement, SysmlTextReference } from './document'
@@ -75,6 +77,8 @@ function describe(node: SysmlTreeNode, tree: SysmlTree, lines: Relationship[], a
     // Behaviour (SysML 6/10): parameters, a state's actions, the boxes in it and its successions and transitions.
     ...behaviourMembers(node, tree, lines, alone, (child) => describe(child, tree, lines)),
     ...(alone ? [] : requirementStatements(tree, node, lines)),
+    ...(alone ? [] : allocationStatements(tree, node, lines)),
+    ...(alone ? [] : viewMembers(tree, node)),
     ...(sysml?.unmapped ?? []).map((text): SysmlMemberDescription => ({ kind: 'text', text })),
     ...requirement.last,
   ]
@@ -107,11 +111,14 @@ function dependencyText(tree: SysmlTree, line: Relationship): string {
 /** A diagram drawn in the app, as fresh SysML v2 text. */
 function fresh(diagram: Diagram): string {
   const tree = sysmlTree(diagram)
+  rememberViews(tree, diagram)
   const lines = diagram.relationships
   const members: SysmlMemberDescription[] = tree.roots.filter(isWrittenNode).map((node) => describe(node, tree, lines))
   members.push(...behaviourLines(undefined, tree, lines))
   for (const line of lines) if (isDependency(line)) members.push({ kind: 'text', text: dependencyText(tree, line) })
   members.push(...requirementStatements(tree, undefined, lines))
+  members.push(...allocationStatements(tree, undefined, lines))
+  members.push(...viewMembers(tree, undefined))
   const drawing = sysmlDrawingOf(diagram)
   if (drawing !== undefined) members.push({ kind: 'text', text: drawing })
   return writeSysml(members)
@@ -399,6 +406,41 @@ function edited(diagram: Diagram): string {
     guarded,
   })
 
+  // Allocations (SysML 8/10), as the dependencies.
+  editAllocations({
+    document,
+    editor,
+    tree,
+    lines,
+    isBoxText,
+    boxNow: (element) => {
+      const box = element === undefined ? undefined : baseIdAt.get(key(pathOf(element)))
+      return box === undefined ? undefined : (claimOf.get(box)?.element.id ?? null)
+    },
+    handle: (node) => handles.get(node),
+    atTop,
+    guarded,
+  })
+
+  // SysML's views (SysML 8/10): edited in place, new ones in their owners.
+  editSysmlViews({
+    document,
+    editor,
+    tree,
+    source: source.id,
+    base: base.sysmlViews ?? [],
+    now: diagram.sysmlViews ?? [],
+    at: (path) => follow(document, path),
+    boxNow: (element) => {
+      const box = element === undefined ? undefined : baseIdAt.get(key(pathOf(element)))
+      return box === undefined ? undefined : (claimOf.get(box)?.element.id ?? null)
+    },
+    idNow: (id) => claimOf.get(id)?.element.id,
+    handle: (node) => handles.get(node),
+    atTop,
+    guarded,
+  })
+
   // 4b. Successions and transitions (SysML 6/10).
   editBehaviourLines({ editor, base, tree, lines, claimOf, handles, guarded, atTop })
 
@@ -473,6 +515,8 @@ export function readSysmlFormat(text: string): Diagram {
       const { origin: _origin, ...sysml } = element.sysml
       return { ...element, sysml }
     }),
+    // SysML's views (SysML 8/10) as the model says them, without where they were read from.
+    ...(bare.sysmlViews !== undefined && { sysmlViews: bare.sysmlViews.map(({ sysml: { origin: _origin, ...sysml }, ...view }) => ({ ...view, sysml })) }),
   }
   return fresh(model) === text ? model : diagram
 }

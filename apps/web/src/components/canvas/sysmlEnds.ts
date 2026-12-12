@@ -42,6 +42,9 @@ export function sysmlEndMark(sysml: SysmlConnection, side: 'source' | 'target'):
     // A succession and a transition (SysML 6/10): an open arrow at what comes next, the line solid.
     case 'Succession':
     case 'Transition':
+    // An allocation and an allocation def (SysML 8/10): dashed, an open arrow at what it is allocated to.
+    case 'AllocationUsage':
+    case 'AllocationDefinition':
       return 'arrow'
   }
 }
@@ -51,8 +54,8 @@ export function sysmlDashed(sysml: SysmlConnection | undefined): boolean {
   return sysml !== undefined && DASHED.has(sysml.metaclass)
 }
 
-/** The relationships drawn dashed: a dependency, and those of requirements (SysML 5/10). */
-const DASHED = new Set(['Dependency', 'Satisfy', 'Verify', 'Derivation', 'Refinement'])
+/** The relationships drawn dashed: a dependency, those of requirements (SysML 5/10) and allocations (SysML 8/10). */
+const DASHED = new Set(['Dependency', 'Satisfy', 'Verify', 'Derivation', 'Refinement', 'AllocationUsage', 'AllocationDefinition'])
 
 const r = (n: number) => Math.round(n * 10) / 10
 const at = (p: Point, d: Point, along: number, across: number): Point => ({ x: p.x - d.x * along - d.y * across, y: p.y - d.y * along + d.x * across })

@@ -11,6 +11,8 @@ import { SYSML_BEHAVIOUR_CONNECTIONS, SYSML_BEHAVIOUR_DEFINITIONS, SYSML_BEHAVIO
 import type { SysmlBehaviourLineParts, SysmlBehaviourParts } from './behaviour'
 import { REQUIREMENT_CONNECTION_METACLASSES, REQUIREMENT_CONNECTION_PARTS, REQUIREMENT_DEFINITIONS, REQUIREMENT_KEYWORD, REQUIREMENT_PARTS, REQUIREMENT_PART_SAID, REQUIREMENT_USAGES, requirementPartsProblem, tidySysmlConstraints, tidySysmlExpression } from './requirements'
 import type { SysmlRequirementParts } from './requirements'
+import { ALLOCATION_CONNECTION_PARTS, ALLOCATION_LINES, allocationPartsProblem, tidyAllocationParts } from './allocation'
+import type { SysmlAllocationParts } from './allocation'
 
 /**
  * The definitions of the general view (SysML 1/10). A later slice adds its own (an action def, a
@@ -206,7 +208,7 @@ export function sysmlShape(sysml: { metaclass: string } | undefined): BoxShape |
  * a part owned by its owner, drawn as a line where the owner is not drawn around it. Each later
  * slice adds its own (a connection, a flow, a satisfy) from a file of its own.
  */
-export const SYSML_CONNECTION_METACLASSES = ['Specialization', 'FeatureTyping', 'Subsetting', 'Redefinition', 'Dependency', 'FeatureMembership', ...SYSML_BEHAVIOUR_CONNECTIONS, ...REQUIREMENT_CONNECTION_METACLASSES] as const
+export const SYSML_CONNECTION_METACLASSES = ['Specialization', 'FeatureTyping', 'Subsetting', 'Redefinition', 'Dependency', 'FeatureMembership', ...SYSML_BEHAVIOUR_CONNECTIONS, ...REQUIREMENT_CONNECTION_METACLASSES, ...ALLOCATION_LINES] as const
 export type SysmlConnectionMetaclass = (typeof SYSML_CONNECTION_METACLASSES)[number]
 
 export function isSysmlConnectionMetaclass(value: unknown): value is SysmlConnectionMetaclass {
@@ -218,7 +220,7 @@ export function isSysmlConnectionMetaclass(value: unknown): value is SysmlConnec
  * its type, the subsetting to the subsetted, the redefining to the redefined, the client to the
  * supplier, and from the owner to what it owns.
  */
-export interface SysmlConnection extends SysmlBehaviourLineParts {
+export interface SysmlConnection extends SysmlBehaviourLineParts, SysmlAllocationParts {
   metaclass: SysmlConnectionMetaclass
 }
 
@@ -238,6 +240,7 @@ export const SYSML_CONNECTION_PARTS: Readonly<Record<SysmlConnectionMetaclass, r
   FeatureMembership: [],
   ...SYSML_BEHAVIOUR_LINE_PARTS,
   ...REQUIREMENT_CONNECTION_PARTS,
+  ...ALLOCATION_CONNECTION_PARTS,
 }
 
 /** The way SysML v2's text says each relationship (`:>`, `:`, `:>>`, `dependency`); none for a membership, which is nesting. */
@@ -379,7 +382,8 @@ export function sysmlSourceProblem(source: unknown): string | undefined {
 export function sysmlConnectionProblem(sysml: unknown): string | undefined {
   if (!isObject(sysml)) return 'its SysML data is no object'
   if (!isSysmlConnectionMetaclass(sysml.metaclass)) return `it has an unknown SysML metaclass: ${String(sysml.metaclass)}`
-  return sysmlBehaviourLineProblem(sysml)
+  // SysML 8/10: an allocation's parts (allocation.ts).
+  return sysmlBehaviourLineProblem(sysml) ?? allocationPartsProblem(sysml)
 }
 
 // Tidying: what a form or an agent gives, made into what the model keeps. Texts are trimmed, an
@@ -504,7 +508,7 @@ export function keptSysmlSource(next: SysmlElement | undefined, before: SysmlEle
 /** The `sysml` data of a connection as the model keeps it; `undefined` for what has no metaclass of ours. */
 export function tidySysmlConnection(value: unknown): SysmlConnection | undefined {
   if (!isObject(value) || !isSysmlConnectionMetaclass(value.metaclass)) return undefined
-  return { metaclass: value.metaclass, ...tidySysmlBehaviourLine(value) }
+  return { metaclass: value.metaclass, ...tidySysmlBehaviourLine(value), ...tidyAllocationParts(value) }
 }
 
 /** Whether two pieces of SysML data say the same. Both are tidy (or absent). */

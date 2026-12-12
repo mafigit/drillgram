@@ -428,6 +428,14 @@ Project started 2026-11-03.
   boxes and lines instead of kept text, the export writes them back (unedited byte for byte; a new
   transition a statement at the end of its owner). An agent draws them (`sysml` parts on the box and
   relationship tools).
+- SysML allocations and views (J146, 2026-12-12; SysML 8/10, [sysml](../docs/agents/sysml.md)):
+  allocations and allocation defs are dashed lines with «allocate» or «allocation def» between any
+  boxes, read and written as SysML v2 text (`allocate a to b;`, nested ones, chains past a box). A
+  SysML `view` (or `view def`) is a view of the box that owns it, with the boxes it exposes as its
+  cards, its notation by its rendering or standard view def, its filters and viewpoints kept as
+  text (`View.sysml`); a view added in a SysML notation, or by an agent with `create_view` and
+  `sysml`, is written as a `view` with an `expose` per card. Unedited, the text comes back byte for
+  byte; a card added is a new `expose`.
 - SysML hints (J147, 2026-12-12; SysML 9/10, [sysml](../docs/agents/sysml.md)): the rule set
   "SysML" (`SYSML_RULES`, `sysml/hints.ts`) on the engine of hints, for the boxes with `sysml` data:
   a type that names nothing in the workspace ("not found"; a name of the standard library, known by

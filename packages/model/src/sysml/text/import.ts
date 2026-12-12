@@ -2,6 +2,8 @@ import { parseSysml } from './document'
 import { isSysmlLayoutPackage, readSysmlDrawing, readSysmlLayout } from './layout'
 import { SYSML_BEHAVIOUR_BOXES, SysmlBehaviourReader } from './importBehaviour'
 import { isRequirementRow, REQUIREMENT_BOXES, requirementData, requirementIsBox, requirementLines } from './importRequirements'
+import { readAllocation } from './importAllocation'
+import { isSysmlViewElement, readSysmlView } from './importViews'
 import { SYSML_KEYWORD, sysmlShape, tidySysmlElement, tidySysmlFeature } from '../model'
 import { ELEMENT_KINDS } from '../../diagram/model'
 import { isViewNotation } from '../../uml/model'
@@ -109,6 +111,8 @@ class Reading {
   private readonly paths = new Map<string, number[]>()
   private made = 0
   private readonly behaviour: SysmlBehaviourReader
+  /** SysML v2's views (SysML 8/10), with where each is in the text. */
+  private readonly views: { element: SysmlTextElement; path: number[] }[] = []
 
   constructor(private readonly document: SysmlTextDocument) {
     this.behaviour = new SysmlBehaviourReader({
@@ -141,6 +145,13 @@ class Reading {
     for (const [element, id] of this.ids) if (element.qualifiedName !== undefined && !named.has(element.qualifiedName)) named.set(element.qualifiedName, id)
     const ids = drawn(diagram, drawing, named)
     const boxes = new Set(diagram.elements.map((element) => element.id))
+    const layout = readSysmlLayout(this.document)
+    const idOf = (element: SysmlTextElement) => {
+      const id = this.ids.get(element)
+      return id === undefined || !boxes.has(ids(id)) ? undefined : ids(id)
+    }
+    const views = this.views.map(({ element, path }) => readSysmlView(this.document, element, path, SYSML_SOURCE_ID, idOf, layout))
+    if (views.length > 0) diagram.sysmlViews = views
     // The view the top of the file stands on: the layout's view whose name is no element's.
     const qualified = new Set(this.document.all().flatMap((element) => (element.qualifiedName === undefined ? [] : [element.qualifiedName])))
     const title = drawing.views.find((view) => !qualified.has(view.view))?.view
@@ -180,12 +191,14 @@ class Reading {
     for (const member of members) {
       const at = [...path, all.indexOf(member)]
       if (this.ids.has(member)) this.box(member, owner, at)
+      else if (isSysmlViewElement(member)) this.views.push({ element: member, path: at })
       else if (this.requirementLines(member, owner)) continue
       else if (owner !== undefined && isRequirementRow(member, owner)) continue
       else if (member.metaclass === 'Dependency' && this.dependency(member)) continue
       else if (owner !== undefined && member.metaclass === 'Documentation' && this.isFirstDoc(member, owner)) continue
       else if (owner !== undefined && member.metaclass === 'AttributeUsage' && this.listsAttributes(owner) && isRow(member)) continue
       else if (this.behaviour.consumes(member, owner, this.relationships)) continue
+      else if (this.allocation(member)) continue
       else keep(member)
     }
     return kept
@@ -279,6 +292,13 @@ class Reading {
     if (read === undefined) return false
     for (const line of read) this.relationships.push({ from: line!.from, to: line!.to, ...(line!.label !== undefined && { label: line!.label }), sysml: { metaclass: line!.metaclass } })
     return true
+  }
+
+  /** An allocation between boxes, with those nested in it, or an allocation def between two (SysML 8/10): lines. False, and no line, where it says more than lines keep. */
+  private allocation(element: SysmlTextElement): boolean {
+    const lines = readAllocation(element, this.document, (one) => this.ids.get(one))
+    if (lines !== undefined) this.relationships.push(...lines)
+    return lines !== undefined
   }
 
   /** A dependency between boxes: a line from each client to each supplier. False, and no line, when an end is no box. */

@@ -2210,6 +2210,12 @@
   transform: translateX(-50%);
 }
 
+/* A SysML port's direction (SysML 4/10): a small arrow in its square, in the colour of its text. */
+.port-direction path {
+  fill: var(--foreground);
+  stroke: none;
+}
+
 .uml-interfaces path,
 .uml-interfaces circle {
   fill: none;

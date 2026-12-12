@@ -1,6 +1,6 @@
 import { validateDiagram } from '../diagram/model'
 import type { Diagram } from '../diagram/model'
-import { addObject, addView, isStickyNote, placeObject, placeableObjects, takeCardsOff } from '../diagram/workspace'
+import { addObject, addView, findViewInside, isStickyNote, placeObject, placeableObjects, takeCardsOff } from '../diagram/workspace'
 import type { View, Workspace } from '../diagram/workspace'
 import { tidyUmlElement } from './model'
 import { addMessage, combinedFragments, emptyInteraction, interactionMessages, isMessage, keptInteraction } from './interaction'
@@ -39,17 +39,21 @@ function lifelineCards(ws: Workspace, view: View): string[] {
   return Object.keys(view.positions).filter((id) => !isStickyNote(ws.model.objects.find((o) => o.id === id)))
 }
 
+/** The notations a new interaction is drawn in as a sequence: UML's sequence diagram, SysML's sequence view (SysML 7/10). */
+export const SEQUENCE_NOTATIONS = ['umlSequence', 'sysmlSequence'] as const
+export type SequenceNotation = (typeof SEQUENCE_NOTATIONS)[number]
+
 /**
  * One more view of the box a view is about that is a sequence diagram of a new interaction, under
- * a name, drawn in UML's notation; the boxes `lifelines` names come onto it as its lifelines, in
- * that order.
+ * a name, drawn in UML's notation, or SysML's sequence view (SysML 7/10), drawn the same; the
+ * boxes `lifelines` names come onto it as its lifelines, in that order.
  */
-export function addInteraction(ws: Workspace, likeViewId: string, name: string, lifelines: readonly string[] = []): Workspace {
+export function addInteraction(ws: Workspace, likeViewId: string, name: string, lifelines: readonly string[] = [], notation: SequenceNotation = 'umlSequence'): Workspace {
   const added = addView(ws, likeViewId, name, false)
   if (added === ws) return ws
   const made = added.views.at(-1)!
   const id = nextInteractionId(added.interactions)
-  let next = withInteraction(withView(added, { ...made, interaction: id, notation: 'umlSequence' }), id, emptyInteraction())
+  let next = withInteraction(withView(added, { ...made, interaction: id, notation: (SEQUENCE_NOTATIONS as readonly string[]).includes(notation) ? notation : 'umlSequence' }), id, emptyInteraction())
   for (const object of lifelines) next = placeObject(next, made.id, object)
   return keptInteractions(next)
 }
@@ -205,15 +209,23 @@ export function importNamedInteractions(before: Workspace, imported: Workspace, 
   if (imported === before || (named.length === 0 && into === undefined)) return imported
   let next = keptInteractionsAfter(before, imported)
   const made = new Map<string, string>()
+  // The boxes the import made, in the order of the diagram's elements (after a boundary's frame).
+  const fresh = imported.model.objects.filter((object) => !before.model.objects.some((old) => old.id === object.id))
+  const offset = fresh.length - diagram.elements.length
+  const objectOf = (element: string) => (offset < 0 ? undefined : fresh[diagram.elements.findIndex((one) => one.id === element) + offset]?.id)
   for (const [id, one] of named) {
-    const added = addInteraction(next, viewId, one.name.trim() || 'Sequence diagram')
+    // A SysML sequence view (SysML 7/10) is a view of the box its messages stand in, beside the view inside it.
+    const owner = one.owner === undefined ? undefined : objectOf(one.owner)
+    const like = (owner === undefined ? undefined : findViewInside(next, owner)?.id) ?? viewId
+    const notation = one.notation === 'sysmlSequence' ? one.notation : 'umlSequence'
+    const added = addInteraction(next, like, one.name.trim() || 'Sequence diagram', [], notation)
     if (added === next) continue
     const view = added.views.at(-1)!
     next = importInteraction(added, view.id, { level: 'context', elements: one.boxes, relationships: [], interaction: one.interaction })
     made.set(id, view.interaction!)
   }
-  const fresh = new Set(made.values())
   const brought = next
+  const madeIds = new Set(made.values())
   // A ref names the interaction the file names by its id, now by its id in the workspace; one the
   // file names none of (D2's, Mermaid's, which say its text only, #45) the interaction of its name,
   // those just brought counted too, when exactly one other than its own has it.
@@ -230,7 +242,7 @@ export function importNamedInteractions(before: Workspace, imported: Workspace, 
     })
   const interactions = Object.fromEntries(
     Object.entries(next.interactions ?? {}).map(([id, one]) => {
-      if (fresh.has(id)) return [id, { ...one, fragments: renamed(one.fragments, id) }]
+      if (madeIds.has(id)) return [id, { ...one, fragments: renamed(one.fragments, id) }]
       if (id === into?.interaction) return [id, { ...one, fragments: [...one.fragments.slice(0, into.from), ...renamed(one.fragments.slice(into.from), id)] }]
       return [id, one]
     }),

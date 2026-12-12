@@ -9,7 +9,9 @@ import type { GroupStyleLook } from '../components/canvas/groupStyles'
 import { umlDashed, umlEnds } from '../components/canvas/umlEnds'
 import { drawnAsClassifier, drawnAsObject, taggedValueRows, umlKeywords } from '../components/canvas/umlForm'
 import { drawnAsSysml, sysmlCorners, sysmlKeywordOf } from '../components/canvas/sysmlForm'
+import { STICK_FIGURE } from '../components/canvas/sysmlCases'
 import { sysmlDashed, sysmlEnds } from '../components/canvas/sysmlEnds'
+import { portArrowPath, portArrows } from '../components/canvas/sysmlInterconnection'
 import { ARTIFACT_SIGN } from '../components/canvas/structureShapes'
 import { RAKE, activityKeyParts, activitySign } from '../components/canvas/activityNodes'
 import { frameTag, interactionNodeKeyParts } from '../components/canvas/interactionNodes'
@@ -434,7 +436,7 @@ type Compartment = { what: string; rows: Row[]; titled?: true }
  * a row each from the left; its text under them, its type at the bottom. Rows the card has no room
  * for are left out, as on the canvas.
  */
-function classifierParts(card: SceneCard, look: { radius: number; keywords?: string; name: string; nameLook: string; compartments: readonly Compartment[] }, options: SvgOptions): string[] {
+function classifierParts(card: SceneCard, look: { radius: number; keywords?: string; name: string; nameLook: string; compartments: readonly Compartment[]; figure?: boolean }, options: SvgOptions): string[] {
   const { measure } = options
   const inner = card.width - 2 * UML.padX
   const middle = card.x + card.width / 2
@@ -445,6 +447,15 @@ function classifierParts(card: SceneCard, look: { radius: number; keywords?: str
     `<rect x="${n(card.x + 0.5)}" y="${n(card.y + 0.5)}" width="${n(card.width - 1)}" height="${n(card.height - 1)}" rx="${look.radius}" fill="${card.fill ? FILL_COLOUR_HEX[card.fill] : card.external ? COLOURS.muted : COLOURS.card}" stroke="${COLOURS.border}"/>`,
   ]
   let y = card.y
+  // A SysML actor's stick figure over its keyword (SysML 7/10), as the canvas draws it.
+  if (look.figure) {
+    y += 4
+    const [x0, y0] = [middle - STICK_FIGURE.width / 2, y]
+    parts.push(
+      `<g data-stick-figure="" transform="translate(${n(x0)} ${n(y0)})" fill="none" stroke="${COLOURS['card-foreground']}" stroke-width="1.5" stroke-linecap="round"><circle cx="${STICK_FIGURE.head.cx}" cy="${STICK_FIGURE.head.cy}" r="${STICK_FIGURE.head.r}"/><path d="${STICK_FIGURE.d}"/></g>`,
+    )
+    y += STICK_FIGURE.height
+  }
   if (look.keywords !== undefined) {
     y += UML.keywordsTop
     const said = truncate(look.keywords, inner, FONT.keywords, measure)
@@ -548,7 +559,7 @@ function sysmlCard(card: SceneCard & { sysml: SysmlElement }, options: SvgOption
   const compartments = sysmlCompartmentsOf(sysml).map((compartment): Compartment => ({ what: compartment.name, titled: true, rows: compartment.rows.map((text, at) => ({ text, ...(compartment.pins?.[at] !== undefined && { pin: compartment.pins[at] }) })) }))
   const parts = classifierParts(
     card,
-    { radius: SYSML_RADIUS[look], keywords: sysmlKeywordOf(sysml), name: card.uml ? card.name : sysmlTitle(card.name, sysml), nameLook: sysml.isAbstract ? ' font-style="italic"' : '', compartments },
+    { radius: SYSML_RADIUS[look], keywords: sysmlKeywordOf(sysml), name: card.uml ? card.name : sysmlTitle(card.name, sysml), nameLook: sysml.isAbstract ? ' font-style="italic"' : '', compartments, figure: sysml.metaclass === 'ActorUsage' },
     options,
   )
   return `<g data-sysml-card="${escapeXml(card.name)}" data-sysml="${look}">${parts.join('')}</g>`
@@ -681,6 +692,8 @@ function portCard(card: SceneCard, options: SvgOptions): string {
   return [
     `<g ${card.sysml && !card.uml ? 'data-sysml-port' : 'data-uml-port'}="${escapeXml(card.name)}">`,
     `<rect x="${n(card.x + 0.5)}" y="${n(card.y + 0.5)}" width="${n(card.width - 1)}" height="${n(card.height - 1)}" rx="2" fill="${card.fill ? FILL_COLOUR_HEX[card.fill] : COLOURS.card}" stroke="${ink}"/>`,
+    // A SysML port's direction (SysML 4/10): the arrow in its square, into its owner or out of it.
+    ...(card.sysml && !card.uml ? portArrows(card.sysml.direction, card.portSide).map((heading) => `<path data-port-direction="${heading}" d="${portArrowPath(heading, card.width)}" transform="translate(${n(card.x)} ${n(card.y)})" fill="${ink}"/>`) : []),
     text({ x: at.x, y: at.y, text: name, font: FONT.end, size: 11, weight: 400, fill: ink, anchor: at.anchor }),
     '</g>',
   ].join('')

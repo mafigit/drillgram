@@ -824,11 +824,11 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       step(tool.args.step_id)
       return commit({ type: 'flowStepRemoved', view: viewId, step: tool.args.step_id })
     case 'create_interaction': {
-      const { name, inside_box_id: inside, lifeline_box_ids: lifelines } = tool.args
+      const { name, inside_box_id: inside, lifeline_box_ids: lifelines, notation } = tool.args
       if (inside !== undefined) box(inside)
       lifelines?.forEach(box)
       const from = inside === undefined ? viewId : (findViewInside(workspace, inside)?.id ?? `inside-${inside}`)
-      const made = await commit({ type: 'interactionAdded', view: from, name, ...(lifelines && { lifelines }) }, () => ({
+      const made = await commit({ type: 'interactionAdded', view: from, name, ...(lifelines && { lifelines }), ...(notation !== undefined && notation !== 'umlSequence' && { notation }) }, () => ({
         ...viewSummary(editor.workspace().views.at(-1)!),
       }))
       if (typeof made.id === 'string' && editor.view().id === viewId && !signal.aborted) await editor.navigate(made.id)

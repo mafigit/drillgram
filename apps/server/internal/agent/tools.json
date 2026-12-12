@@ -630,10 +630,17 @@
                     "PortDefinition",
                     "AttributeDefinition",
                     "ItemDefinition",
+                    "ConnectionDefinition",
+                    "InterfaceDefinition",
+                    "FlowDefinition",
                     "ActionDefinition",
                     "StateDefinition",
                     "RequirementDefinition",
                     "ConstraintDefinition",
+                    "UseCaseDefinition",
+                    "AnalysisCaseDefinition",
+                    "VerificationCaseDefinition",
+                    "OccurrenceDefinition",
                     "PartUsage",
                     "PortUsage",
                     "AttributeUsage",
@@ -645,6 +652,11 @@
                     "StateUsage",
                     "RequirementUsage",
                     "ConstraintUsage",
+                    "UseCaseUsage",
+                    "AnalysisCaseUsage",
+                    "VerificationCaseUsage",
+                    "ActorUsage",
+                    "OccurrenceUsage",
                     "Package",
                     "StartNode",
                     "DoneNode",
@@ -784,7 +796,7 @@
                   }
                 },
                 "subject": {
-                  "description": "Of a requirement: what it is about, subject v : Vehicle.",
+                  "description": "Of a requirement or a case: what it is about, subject v : Vehicle.",
                   "type": "object",
                   "properties": {
                     "name": {
@@ -944,12 +956,18 @@
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 200
+                },
+                "objective": {
+                  "description": "Of a case (use case, analysis, verification): what it is for, the doc of its objective.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
                 }
               },
               "required": [
                 "metaclass"
               ],
-              "description": "What the box is in SysML v2, independent of its kind and of uml. A definition (PartDefinition, PortDefinition, AttributeDefinition, ItemDefinition, RequirementDefinition, ConstraintDefinition) is drawn with square corners, a usage (PartUsage, PortUsage, AttributeUsage, ItemUsage, RequirementUsage, ConstraintUsage) with rounded ones and its type (engine : Engine), each with its keyword («part def»); a Package as a folder. A requirement shows its id (shortName, <R1> before its name) and its text (doc), its subject, attributes and require and assume constraints; a constraint its expression. A part owned by another box, or a requirement nested in another, is added on the view inside that box (open_view inside_box_id); a PortUsage there stands on the box's border on every view. Each metaclass keeps only what it has: a definition no type, a package only its short name and doc. Behaviour (SysML 6/10): an ActionDefinition, ActionUsage, PerformActionUsage, SendActionUsage, AcceptActionUsage (rounded, «action») with its parameters as pins opens onto a sysmlActionFlow view; a StateDefinition or StateUsage with its entry, do and exit onto a sysmlStateTransition view. Inside them the control nodes StartNode (a filled circle: an action's start, a state machine's entry), DoneNode, ForkNode, JoinNode, DecisionNode and MergeNode are drawn as their sign."
+              "description": "What the box is in SysML v2, independent of its kind and of uml. A definition (PartDefinition, PortDefinition, AttributeDefinition, ItemDefinition, RequirementDefinition, ConstraintDefinition) is drawn with square corners, a usage (PartUsage, PortUsage, AttributeUsage, ItemUsage, RequirementUsage, ConstraintUsage) with rounded ones and its type (engine : Engine), each with its keyword («part def»); a Package as a folder. A requirement shows its id (shortName, <R1> before its name) and its text (doc), its subject, attributes and require and assume constraints; a constraint its expression. A part owned by another box, or a requirement nested in another, is added on the view inside that box (open_view inside_box_id); a PortUsage there stands on the box's border on every view. Each metaclass keeps only what it has: a definition no type, a package only its short name and doc. Behaviour (SysML 6/10): an ActionDefinition, ActionUsage, PerformActionUsage, SendActionUsage, AcceptActionUsage (rounded, «action») with its parameters as pins opens onto a sysmlActionFlow view; a StateDefinition or StateUsage with its entry, do and exit onto a sysmlStateTransition view. Inside them the control nodes StartNode (a filled circle: an action's start, a state machine's entry), DoneNode, ForkNode, JoinNode, DecisionNode and MergeNode are drawn as their sign. ConnectionDefinition, InterfaceDefinition and FlowDefinition (SysML 4/10) are definitions too, their ports and parts their ends. Cases (SysML 7/10): a UseCaseDefinition or UseCaseUsage, AnalysisCaseDefinition or AnalysisCaseUsage, VerificationCaseDefinition or VerificationCaseUsage shows its subject and objective; an ActorUsage (actor driver : Driver) is a stick figure, added on the view inside its case; OccurrenceDefinition and OccurrenceUsage own and are the lifelines of a sysmlSequence view."
             },
             {
               "type": "null"
@@ -1484,10 +1502,17 @@
                     "PortDefinition",
                     "AttributeDefinition",
                     "ItemDefinition",
+                    "ConnectionDefinition",
+                    "InterfaceDefinition",
+                    "FlowDefinition",
                     "ActionDefinition",
                     "StateDefinition",
                     "RequirementDefinition",
                     "ConstraintDefinition",
+                    "UseCaseDefinition",
+                    "AnalysisCaseDefinition",
+                    "VerificationCaseDefinition",
+                    "OccurrenceDefinition",
                     "PartUsage",
                     "PortUsage",
                     "AttributeUsage",
@@ -1499,6 +1524,11 @@
                     "StateUsage",
                     "RequirementUsage",
                     "ConstraintUsage",
+                    "UseCaseUsage",
+                    "AnalysisCaseUsage",
+                    "VerificationCaseUsage",
+                    "ActorUsage",
+                    "OccurrenceUsage",
                     "Package",
                     "StartNode",
                     "DoneNode",
@@ -1638,7 +1668,7 @@
                   }
                 },
                 "subject": {
-                  "description": "Of a requirement: what it is about, subject v : Vehicle.",
+                  "description": "Of a requirement or a case: what it is about, subject v : Vehicle.",
                   "type": "object",
                   "properties": {
                     "name": {
@@ -1798,12 +1828,18 @@
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 200
+                },
+                "objective": {
+                  "description": "Of a case (use case, analysis, verification): what it is for, the doc of its objective.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
                 }
               },
               "required": [
                 "metaclass"
               ],
-              "description": "What the box is in SysML v2, independent of its kind and of uml. A definition (PartDefinition, PortDefinition, AttributeDefinition, ItemDefinition, RequirementDefinition, ConstraintDefinition) is drawn with square corners, a usage (PartUsage, PortUsage, AttributeUsage, ItemUsage, RequirementUsage, ConstraintUsage) with rounded ones and its type (engine : Engine), each with its keyword («part def»); a Package as a folder. A requirement shows its id (shortName, <R1> before its name) and its text (doc), its subject, attributes and require and assume constraints; a constraint its expression. A part owned by another box, or a requirement nested in another, is added on the view inside that box (open_view inside_box_id); a PortUsage there stands on the box's border on every view. Each metaclass keeps only what it has: a definition no type, a package only its short name and doc. Behaviour (SysML 6/10): an ActionDefinition, ActionUsage, PerformActionUsage, SendActionUsage, AcceptActionUsage (rounded, «action») with its parameters as pins opens onto a sysmlActionFlow view; a StateDefinition or StateUsage with its entry, do and exit onto a sysmlStateTransition view. Inside them the control nodes StartNode (a filled circle: an action's start, a state machine's entry), DoneNode, ForkNode, JoinNode, DecisionNode and MergeNode are drawn as their sign."
+              "description": "What the box is in SysML v2, independent of its kind and of uml. A definition (PartDefinition, PortDefinition, AttributeDefinition, ItemDefinition, RequirementDefinition, ConstraintDefinition) is drawn with square corners, a usage (PartUsage, PortUsage, AttributeUsage, ItemUsage, RequirementUsage, ConstraintUsage) with rounded ones and its type (engine : Engine), each with its keyword («part def»); a Package as a folder. A requirement shows its id (shortName, <R1> before its name) and its text (doc), its subject, attributes and require and assume constraints; a constraint its expression. A part owned by another box, or a requirement nested in another, is added on the view inside that box (open_view inside_box_id); a PortUsage there stands on the box's border on every view. Each metaclass keeps only what it has: a definition no type, a package only its short name and doc. Behaviour (SysML 6/10): an ActionDefinition, ActionUsage, PerformActionUsage, SendActionUsage, AcceptActionUsage (rounded, «action») with its parameters as pins opens onto a sysmlActionFlow view; a StateDefinition or StateUsage with its entry, do and exit onto a sysmlStateTransition view. Inside them the control nodes StartNode (a filled circle: an action's start, a state machine's entry), DoneNode, ForkNode, JoinNode, DecisionNode and MergeNode are drawn as their sign. ConnectionDefinition, InterfaceDefinition and FlowDefinition (SysML 4/10) are definitions too, their ports and parts their ends. Cases (SysML 7/10): a UseCaseDefinition or UseCaseUsage, AnalysisCaseDefinition or AnalysisCaseUsage, VerificationCaseDefinition or VerificationCaseUsage shows its subject and objective; an ActorUsage (actor driver : Driver) is a stick figure, added on the view inside its case; OccurrenceDefinition and OccurrenceUsage own and are the lifelines of a sysmlSequence view."
             },
             {
               "type": "null"
@@ -2657,15 +2693,45 @@
                 "Redefinition",
                 "Dependency",
                 "FeatureMembership",
+                "ConnectionUsage",
+                "InterfaceUsage",
+                "BindingConnectorAsUsage",
+                "FlowUsage",
+                "SuccessionFlowUsage",
                 "Succession",
                 "Transition",
                 "Satisfy",
                 "Verify",
                 "Derivation",
                 "Refinement",
+                "Include",
                 "AllocationUsage",
                 "AllocationDefinition"
               ]
+            },
+            "sourceChain": {
+              "description": "Of a connection, interface, binding, flow or AllocationUsage: its first end, as a feature chain from where the line is written down to its box, e.g. powertrain.engine.fuelIn; it may go on into the box's type (engine.fuelIn where fuelIn is a port of the part def Engine). Left out, the export names the box from the box both ends stand in.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "targetChain": {
+              "description": "Of a connection, interface, binding, flow or AllocationUsage: its second end, as a feature chain from where the line is written down to its box, e.g. powertrain.engine.fuelIn; it may go on into the box's type (engine.fuelIn where fuelIn is a port of the part def Engine). Left out, the export names the box from the box both ends stand in.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "type": {
+              "description": "Of a connection, interface, flow or AllocationUsage: what it is typed by, by name (a ConnectionDefinition, InterfaceDefinition, FlowDefinition, or the allocation def of an allocation: LogicalToPhysical).",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "item": {
+              "description": "Of a flow: what flows, as written after of: Fuel, or fuel : Fuel. Said on the line, \"of Fuel\".",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
             },
             "trigger": {
               "description": "Of a Transition: what fires it, as written after accept: StartSignal, after 5 [s].",
@@ -2681,24 +2747,6 @@
             },
             "effect": {
               "description": "Of a Transition: what it does, as written after do: action report.",
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200
-            },
-            "type": {
-              "description": "Of an AllocationUsage: the allocation def it is typed by, as written: LogicalToPhysical.",
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200
-            },
-            "sourceChain": {
-              "description": "Of an AllocationUsage: its first end as written where it goes on past the box the line runs from, a feature chain: logical.sensing.rate. Left out, the export names the box.",
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200
-            },
-            "targetChain": {
-              "description": "Of an AllocationUsage: its second end, the same way.",
               "type": "string",
               "minLength": 1,
               "maxLength": 200
@@ -2719,7 +2767,7 @@
           "required": [
             "metaclass"
           ],
-          "description": "What the relationship is in SysML v2, independent of uml. Specialization (:>) points from the specific definition to the general one, FeatureTyping (:) from a usage to its definition, Subsetting (:>) and Redefinition (:>>) from the usage that subsets or redefines to the other, Dependency from the client to the supplier (dashed), FeatureMembership from an owner to a part it owns where the owner is not drawn around it (a filled diamond at the owner). Of requirements: Satisfy from what satisfies to the requirement (satisfy R by x), Verify from what verifies to the requirement, Derivation from a derived requirement to the original one, Refinement from what refines to what it refines; each dashed with an open arrow and its keyword («satisfy»). A trace is a Dependency. Succession (first a then b) points from an action or node to the next, with its guard; Transition from a state to the next, with its trigger, guard and effect: its line says them, trigger [guard] / effect. AllocationUsage (allocate a to b, «allocate», dashed with an arrow) runs between any boxes, from what is allocated to what it is allocated to, its label its name; AllocationDefinition («allocation def») from the definition its first end is typed by to that of its second."
+          "description": "What the relationship is in SysML v2, independent of uml. Specialization (:>) points from the specific definition to the general one, FeatureTyping (:) from a usage to its definition, Subsetting (:>) and Redefinition (:>>) from the usage that subsets or redefines to the other, Dependency from the client to the supplier (dashed), FeatureMembership from an owner to a part it owns where the owner is not drawn around it (a filled diamond at the owner). Of requirements: Satisfy from what satisfies to the requirement (satisfy R by x), Verify from what verifies to the requirement, Derivation from a derived requirement to the original one, Refinement from what refines to what it refines; each dashed with an open arrow and its keyword («satisfy»). A trace is a Dependency. Succession (first a then b) points from an action or node to the next, with its guard; Transition from a state to the next, with its trigger, guard and effect: its line says them, trigger [guard] / effect. The interconnection view's lines run between parts and ports: ConnectionUsage (connect a.p to b.q), InterfaceUsage (between ports, «interface»), BindingConnectorAsUsage (bind a = b, \"=\"), FlowUsage (flow of Fuel from a to b: an arrow the way the item flows) and SuccessionFlowUsage (dashed); the label is the line's name. A Verify from a verification case is written as its objective's verify. Of cases (SysML 7/10): Include from the use case that includes to the one included, dashed, «include», its label the name of the included use case usage. AllocationUsage (allocate a to b, «allocate», dashed with an arrow) runs between any boxes, from what is allocated to what it is allocated to, its label its name; AllocationDefinition («allocation def») from the definition its first end is typed by to that of its second. Each keeps only what its metaclass has."
         }
       },
       "required": [
@@ -2905,15 +2953,45 @@
                     "Redefinition",
                     "Dependency",
                     "FeatureMembership",
+                    "ConnectionUsage",
+                    "InterfaceUsage",
+                    "BindingConnectorAsUsage",
+                    "FlowUsage",
+                    "SuccessionFlowUsage",
                     "Succession",
                     "Transition",
                     "Satisfy",
                     "Verify",
                     "Derivation",
                     "Refinement",
+                    "Include",
                     "AllocationUsage",
                     "AllocationDefinition"
                   ]
+                },
+                "sourceChain": {
+                  "description": "Of a connection, interface, binding, flow or AllocationUsage: its first end, as a feature chain from where the line is written down to its box, e.g. powertrain.engine.fuelIn; it may go on into the box's type (engine.fuelIn where fuelIn is a port of the part def Engine). Left out, the export names the box from the box both ends stand in.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "targetChain": {
+                  "description": "Of a connection, interface, binding, flow or AllocationUsage: its second end, as a feature chain from where the line is written down to its box, e.g. powertrain.engine.fuelIn; it may go on into the box's type (engine.fuelIn where fuelIn is a port of the part def Engine). Left out, the export names the box from the box both ends stand in.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "type": {
+                  "description": "Of a connection, interface, flow or AllocationUsage: what it is typed by, by name (a ConnectionDefinition, InterfaceDefinition, FlowDefinition, or the allocation def of an allocation: LogicalToPhysical).",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "item": {
+                  "description": "Of a flow: what flows, as written after of: Fuel, or fuel : Fuel. Said on the line, \"of Fuel\".",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
                 },
                 "trigger": {
                   "description": "Of a Transition: what fires it, as written after accept: StartSignal, after 5 [s].",
@@ -2929,24 +3007,6 @@
                 },
                 "effect": {
                   "description": "Of a Transition: what it does, as written after do: action report.",
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 200
-                },
-                "type": {
-                  "description": "Of an AllocationUsage: the allocation def it is typed by, as written: LogicalToPhysical.",
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 200
-                },
-                "sourceChain": {
-                  "description": "Of an AllocationUsage: its first end as written where it goes on past the box the line runs from, a feature chain: logical.sensing.rate. Left out, the export names the box.",
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 200
-                },
-                "targetChain": {
-                  "description": "Of an AllocationUsage: its second end, the same way.",
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 200
@@ -2967,7 +3027,7 @@
               "required": [
                 "metaclass"
               ],
-              "description": "What the relationship is in SysML v2, independent of uml. Specialization (:>) points from the specific definition to the general one, FeatureTyping (:) from a usage to its definition, Subsetting (:>) and Redefinition (:>>) from the usage that subsets or redefines to the other, Dependency from the client to the supplier (dashed), FeatureMembership from an owner to a part it owns where the owner is not drawn around it (a filled diamond at the owner). Of requirements: Satisfy from what satisfies to the requirement (satisfy R by x), Verify from what verifies to the requirement, Derivation from a derived requirement to the original one, Refinement from what refines to what it refines; each dashed with an open arrow and its keyword («satisfy»). A trace is a Dependency. Succession (first a then b) points from an action or node to the next, with its guard; Transition from a state to the next, with its trigger, guard and effect: its line says them, trigger [guard] / effect. AllocationUsage (allocate a to b, «allocate», dashed with an arrow) runs between any boxes, from what is allocated to what it is allocated to, its label its name; AllocationDefinition («allocation def») from the definition its first end is typed by to that of its second."
+              "description": "What the relationship is in SysML v2, independent of uml. Specialization (:>) points from the specific definition to the general one, FeatureTyping (:) from a usage to its definition, Subsetting (:>) and Redefinition (:>>) from the usage that subsets or redefines to the other, Dependency from the client to the supplier (dashed), FeatureMembership from an owner to a part it owns where the owner is not drawn around it (a filled diamond at the owner). Of requirements: Satisfy from what satisfies to the requirement (satisfy R by x), Verify from what verifies to the requirement, Derivation from a derived requirement to the original one, Refinement from what refines to what it refines; each dashed with an open arrow and its keyword («satisfy»). A trace is a Dependency. Succession (first a then b) points from an action or node to the next, with its guard; Transition from a state to the next, with its trigger, guard and effect: its line says them, trigger [guard] / effect. The interconnection view's lines run between parts and ports: ConnectionUsage (connect a.p to b.q), InterfaceUsage (between ports, «interface»), BindingConnectorAsUsage (bind a = b, \"=\"), FlowUsage (flow of Fuel from a to b: an arrow the way the item flows) and SuccessionFlowUsage (dashed); the label is the line's name. A Verify from a verification case is written as its objective's verify. Of cases (SysML 7/10): Include from the use case that includes to the one included, dashed, «include», its label the name of the included use case usage. AllocationUsage (allocate a to b, «allocate», dashed with an arrow) runs between any boxes, from what is allocated to what it is allocated to, its label its name; AllocationDefinition («allocation def») from the definition its first end is typed by to that of its second. Each keeps only what its metaclass has."
             },
             {
               "type": "null"
@@ -3663,7 +3723,7 @@
   },
   {
     "name": "create_interaction",
-    "description": "Add and open a UML sequence diagram: a view whose boxes are lifelines, side by side, with messages between them top to bottom and combined fragments around them. It belongs to the current scope, or to the inside of the box inside_box_id. lifeline_box_ids come onto it as its first lifelines, in that order; any box added to it later (add_box, place_box) is one too. It answers with its interaction_id: create_view draws the same interaction as a communication diagram.",
+    "description": "Add and open a UML sequence diagram: a view whose boxes are lifelines, side by side, with messages between them top to bottom and combined fragments around them. It belongs to the current scope, or to the inside of the box inside_box_id. lifeline_box_ids come onto it as its first lifelines, in that order; any box added to it later (add_box, place_box) is one too. It answers with its interaction_id: create_view draws the same interaction as a communication diagram. notation sysmlSequence makes it a SysML v2 sequence view, drawn the same: its lifelines parts (sysml PartUsage), its messages SysML's, their text \"name of Payload\" (start of StartCmd), written by export_diagram sysml as message start of StartCmd from a to b; in their order.",
     "inputSchema": {
       "type": "object",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -3687,6 +3747,13 @@
             "minLength": 1,
             "maxLength": 500
           }
+        },
+        "notation": {
+          "type": "string",
+          "enum": [
+            "umlSequence",
+            "sysmlSequence"
+          ]
         }
       },
       "required": [
@@ -4243,7 +4310,7 @@
   },
   {
     "name": "set_view_notation",
-    "description": "Draw the visible view in a notation: c4 (C4: the view is titled with its C4 type, \"Container View: Shop\", and so are the views inside its boxes that have no notation of their own; in no notation a view is titled with its name alone), umlClass (a UML class diagram), umlUseCase (a UML use case diagram: its subject is the box the view is inside, the use cases its parts, the actors outside), umlState (a UML state machine diagram), umlActivity (a UML activity diagram), umlComponent (a UML component diagram), umlCompositeStructure (the inside of a component: its parts and ports; a Component opens as one), umlDeployment (nodes, execution environments, artifacts), umlPackage (packages and their imports; a package opens onto one), umlObject (objects of classes with their slots, and links), umlProfile (a UML profile diagram: stereotypes and the metaclasses they extend), umlInteractionOverview (a UML interaction overview: an activity whose nodes are interaction uses and inline interactions), sysmlGeneral (a SysML v2 general view: definitions, usages, ports, packages and their relationships; a box with sysml data opens onto one), sysmlActionFlow (a SysML v2 action flow view: actions, control nodes and successions; an action opens onto one), sysmlStateTransition (a SysML v2 state transition view: states and transitions; a state opens onto one) or none. A hint only: it picks the shapes offered first and the dialect export_diagram writes (PlantUML: that diagram; Mermaid: a class diagram, a state diagram, a flowchart for an activity), and never limits what the view holds.",
+    "description": "Draw the visible view in a notation: c4 (C4: the view is titled with its C4 type, \"Container View: Shop\", and so are the views inside its boxes that have no notation of their own; in no notation a view is titled with its name alone), umlClass (a UML class diagram), umlUseCase (a UML use case diagram: its subject is the box the view is inside, the use cases its parts, the actors outside), umlState (a UML state machine diagram), umlActivity (a UML activity diagram), umlComponent (a UML component diagram), umlCompositeStructure (the inside of a component: its parts and ports; a Component opens as one), umlDeployment (nodes, execution environments, artifacts), umlPackage (packages and their imports; a package opens onto one), umlObject (objects of classes with their slots, and links), umlProfile (a UML profile diagram: stereotypes and the metaclasses they extend), umlInteractionOverview (a UML interaction overview: an activity whose nodes are interaction uses and inline interactions), sysmlGeneral (a SysML v2 general view: definitions, usages, ports, packages and their relationships; a box with sysml data opens onto one), sysmlActionFlow (a SysML v2 action flow view: actions, control nodes and successions; an action opens onto one), sysmlStateTransition (a SysML v2 state transition view: states and transitions; a state opens onto one), sysmlInterconnection (a SysML v2 interconnection view: parts with ports on their borders, and the connections, interfaces, bindings and flows between them; a box with sysml data on one opens onto one) or none. A hint only: it picks the shapes offered first and the dialect export_diagram writes (PlantUML: that diagram; Mermaid: a class diagram, a state diagram, a flowchart for an activity), and never limits what the view holds.",
     "inputSchema": {
       "type": "object",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -4267,8 +4334,10 @@
             "umlInteractionOverview",
             "umlTiming",
             "sysmlGeneral",
+            "sysmlInterconnection",
             "sysmlActionFlow",
             "sysmlStateTransition",
+            "sysmlSequence",
             "none"
           ]
         }
@@ -4425,7 +4494,7 @@
   },
   {
     "name": "import_sysml",
-    "description": "Import SysML v2 text (a .sysml file, based on OMG SysML 2.0) into the visible diagram as one undoable edit. Each package becomes a box (a folder) with what is in it inside, each part, port, attribute and item definition or usage a box with sysml data, nested in its owner (a port on its owner's border; an attribute a row of its owner's compartment where a row says it); specializations, subsettings, redefinitions and dependencies between them are relationships, a usage's type its sysml type. What the general view does not draw (actions, states, imports, comments) is no box: it is kept as its text on its owner's sysml.unmapped, and each box says where in the text it was read from (sysml.origin). The view becomes a SysML general view; the layout annotation (package DiagramLayouts) places the boxes, the rest is arranged. Text that does not read is refused with its line and column, and nothing is imported. Answers with the boxes made (id, name, metaclass, parent) and kept: how many members were kept as text.",
+    "description": "Import SysML v2 text (a .sysml file, based on OMG SysML 2.0) into the visible diagram as one undoable edit. Each package becomes a box (a folder) with what is in it inside, each part, port, attribute and item definition or usage a box with sysml data, nested in its owner (a port on its owner's border; an attribute a row of its owner's compartment where a row says it); specializations, subsettings, redefinitions and dependencies between them are relationships, a usage's type its sysml type; a connection, interface or flow definition is a box, and connections, interfaces, bindings and flows between parts and ports are relationships with their feature chains as written. What the views do not draw (actions, states, imports, comments) is no box: it is kept as its text on its owner's sysml.unmapped, and each box says where in the text it was read from (sysml.origin). A view of no notation becomes a SysML general view; the layout annotation (package DiagramLayouts) places the boxes, the rest is arranged. Text that does not read is refused with its line and column, and nothing is imported. Answers with the boxes made (id, name, metaclass, parent) and kept: how many members were kept as text.",
     "inputSchema": {
       "type": "object",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -5003,7 +5072,7 @@
   },
   {
     "name": "check_diagram",
-    "description": "Check the workspace, or one view (view_id), against the rules of the notation its boxes come from (C4, for boxes on a view drawn in C4 (set_view_notation c4, or taken on from around it): labels and technologies, descriptions, where nodes stand, what holds containers and components, what is directly connected; UML, for boxes and relationships with uml data: cycles of generalizations, multiplicities, abstract operations in concrete classes, interface attributes, features alike, composite ends above 1, use cases outside their subject, actors with no association with a use case, an actor associated with another actor or an interface, two use cases of one subject associated, an include or extend that does not join two use cases, ports on what owns none, provided or required interfaces that are no interface, connectors to what is no part or port, assemblies of other interfaces, delegations that cross no border, objects of a classifier that is not there, slots of no attribute or not of its type, links of no association or to what is no object, «device» on what is no node, interaction overview nodes that name no interaction, flows into an initial or out of a final node, more than one flow into a fork or out of a join or merge, decisions with unguarded flows, stereotypes applied to a metaclass they do not extend, tagged values that do not fit their tag, profiles not applied where their stereotype is, metaclasses UML does not have; SysML, for boxes and relationships with sysml data: types that name nothing in the workspace (a name of the standard library, ISQ::MassValue or Real, only said to be not checked), usages typed by a usage or by a definition of the wrong kind, multiplicities that do not parse or make no sense, redefinitions of a feature the owner does not inherit, cycles of specializations, a satisfy or verify that ends at no requirement, a derivation between boxes that are no requirements). Returns the rule sets in use, whether each is on, and the hints: rule, severity, the box_id or relationship_id, the view_id of a hint about a place, and the message. Hints never block an edit; fix what they say with the editing tools. Rule sets switched off and hints ignored in the workspace are left out.",
+    "description": "Check the workspace, or one view (view_id), against the rules of the notation its boxes come from (C4, for boxes on a view drawn in C4 (set_view_notation c4, or taken on from around it): labels and technologies, descriptions, where nodes stand, what holds containers and components, what is directly connected; UML, for boxes and relationships with uml data: cycles of generalizations, multiplicities, abstract operations in concrete classes, interface attributes, features alike, composite ends above 1, use cases outside their subject, actors with no association with a use case, an actor associated with another actor or an interface, two use cases of one subject associated, an include or extend that does not join two use cases, ports on what owns none, provided or required interfaces that are no interface, connectors to what is no part or port, assemblies of other interfaces, delegations that cross no border, objects of a classifier that is not there, slots of no attribute or not of its type, links of no association or to what is no object, «device» on what is no node, interaction overview nodes that name no interaction, flows into an initial or out of a final node, more than one flow into a fork or out of a join or merge, decisions with unguarded flows, stereotypes applied to a metaclass they do not extend, tagged values that do not fit their tag, profiles not applied where their stereotype is, metaclasses UML does not have; SysML, for boxes and relationships with sysml data: types that name nothing in the workspace (a name of the standard library, ISQ::MassValue or Real, only said to be not checked), usages typed by a usage or by a definition of the wrong kind, multiplicities that do not parse or make no sense, redefinitions of a feature the owner does not inherit, cycles of specializations, a satisfy or verify that ends at no requirement, a derivation between boxes that are no requirements, ends of a connection or a flow that are no feature of its context, an include that joins no two use cases, an actor that stands in no case or requirement). Returns the rule sets in use, whether each is on, and the hints: rule, severity, the box_id or relationship_id, the view_id of a hint about a place, and the message. Hints never block an edit; fix what they say with the editing tools. Rule sets switched off and hints ignored in the workspace are left out.",
     "inputSchema": {
       "type": "object",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -5685,10 +5754,17 @@
                 "PortDefinition",
                 "AttributeDefinition",
                 "ItemDefinition",
+                "ConnectionDefinition",
+                "InterfaceDefinition",
+                "FlowDefinition",
                 "ActionDefinition",
                 "StateDefinition",
                 "RequirementDefinition",
                 "ConstraintDefinition",
+                "UseCaseDefinition",
+                "AnalysisCaseDefinition",
+                "VerificationCaseDefinition",
+                "OccurrenceDefinition",
                 "PartUsage",
                 "PortUsage",
                 "AttributeUsage",
@@ -5700,6 +5776,11 @@
                 "StateUsage",
                 "RequirementUsage",
                 "ConstraintUsage",
+                "UseCaseUsage",
+                "AnalysisCaseUsage",
+                "VerificationCaseUsage",
+                "ActorUsage",
+                "OccurrenceUsage",
                 "Package",
                 "StartNode",
                 "DoneNode",

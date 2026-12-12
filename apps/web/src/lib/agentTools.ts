@@ -31,6 +31,7 @@ import {
   MESSAGE_KINDS,
   CONNECTOR_KINDS,
   TIMELINE_STYLES,
+  SEQUENCE_NOTATIONS,
 } from '@drillgram/model'
 import { z } from 'zod'
 
@@ -160,7 +161,7 @@ const sysmlBox = z.object({
   doc: z.string().trim().min(1).max(2000).optional().describe('Its documentation, as its doc comment says it.'),
   attributes: z.array(sysmlFeature).max(100).optional().describe('Its attributes, listed in its compartment "attributes": mass : Real.'),
   ports: z.array(sysmlFeature).max(100).optional().describe('Its ports, listed in its compartment "ports". A PortUsage box inside a box stands on that box\'s border instead.'),
-  subject: z.object({ name: umlText, type: umlText.optional() }).optional().describe('Of a requirement: what it is about, subject v : Vehicle.'),
+  subject: z.object({ name: umlText, type: umlText.optional() }).optional().describe('Of a requirement or a case: what it is about, subject v : Vehicle.'),
   require: z.array(sysmlConstraint).max(100).optional().describe('Of a requirement: the constraints it requires, require constraint { v.mass <= 2000 }.'),
   assume: z.array(sysmlConstraint).max(100).optional().describe('Of a requirement: the constraints it assumes.'),
   expression: z.string().trim().min(1).max(2000).optional().describe('Of a constraint: its Boolean expression as SysML v2 writes it, without braces: mass <= 2000.'),
@@ -172,6 +173,7 @@ const sysmlBox = z.object({
   payload: umlText.optional().describe('Of a SendActionUsage: what it sends, e.g. Stop(); of an AcceptActionUsage: what it accepts, e.g. sig : Signal or after 5 [s].'),
   via: umlText.optional().describe('Of a send or an accept: the port it goes through.'),
   receiver: umlText.optional().describe('Of a send: whom it sends to.'),
+  objective: z.string().trim().min(1).max(2000).optional().describe('Of a case (use case, analysis, verification): what it is for, the doc of its objective.'),
 }).describe('What the box is in SysML v2, independent of its kind and of uml. A definition (PartDefinition, PortDefinition, '
   + 'AttributeDefinition, ItemDefinition, RequirementDefinition, ConstraintDefinition) is drawn with square corners, a usage (PartUsage, '
   + 'PortUsage, AttributeUsage, ItemUsage, RequirementUsage, ConstraintUsage) with rounded ones and its type (engine : Engine), each with '
@@ -182,16 +184,25 @@ const sysmlBox = z.object({
   + 'ActionDefinition, ActionUsage, PerformActionUsage, SendActionUsage, AcceptActionUsage (rounded, «action») with its parameters as '
   + 'pins opens onto a sysmlActionFlow view; a StateDefinition or StateUsage with its entry, do and exit onto a sysmlStateTransition '
   + 'view. Inside them the control nodes StartNode (a filled circle: an action\'s start, a state machine\'s entry), DoneNode, '
-  + 'ForkNode, JoinNode, DecisionNode and MergeNode are drawn as their sign.')
+  + 'ForkNode, JoinNode, DecisionNode and MergeNode are drawn as their sign. ConnectionDefinition, InterfaceDefinition and '
+  + 'FlowDefinition (SysML 4/10) are definitions too, their ports and parts their ends. Cases (SysML 7/10): a UseCaseDefinition or '
+  + 'UseCaseUsage, AnalysisCaseDefinition or AnalysisCaseUsage, VerificationCaseDefinition or VerificationCaseUsage shows its subject and '
+  + 'objective; an ActorUsage (actor driver : Driver) is a stick figure, added on the view inside its case; OccurrenceDefinition and '
+  + 'OccurrenceUsage own and are the lifelines of a sysmlSequence view.')
+// SysML 4/10: a connection's or a flow's ends as feature chains, its type, a flow's item.
+const CHAIN = 'as a feature chain from where the line is written down to its box, e.g. powertrain.engine.fuelIn; it may go on into the box\'s '
+  + 'type (engine.fuelIn where fuelIn is a port of the part def Engine). Left out, the export names the box from the box both ends stand in.'
 const sysmlRelationship = z.object({
   metaclass: z.enum(SYSML_CONNECTION_METACLASSES),
+  sourceChain: umlText.optional().describe(`Of a connection, interface, binding, flow or AllocationUsage: its first end, ${CHAIN}`),
+  targetChain: umlText.optional().describe(`Of a connection, interface, binding, flow or AllocationUsage: its second end, ${CHAIN}`),
+  type: umlText.optional().describe('Of a connection, interface, flow or AllocationUsage: what it is typed by, by name (a ConnectionDefinition, InterfaceDefinition, '
+    + 'FlowDefinition, or the allocation def of an allocation: LogicalToPhysical).'),
+  item: umlText.optional().describe('Of a flow: what flows, as written after of: Fuel, or fuel : Fuel. Said on the line, "of Fuel".'),
   trigger: umlText.optional().describe('Of a Transition: what fires it, as written after accept: StartSignal, after 5 [s].'),
   guard: umlText.optional().describe('Of a Succession or a Transition: what must hold, as written after if, without brackets: fuelOk.'),
   effect: umlText.optional().describe('Of a Transition: what it does, as written after do: action report.'),
-  // SysML 8/10: an allocation's type and chains, an allocation def's ends.
-  type: umlText.optional().describe('Of an AllocationUsage: the allocation def it is typed by, as written: LogicalToPhysical.'),
-  sourceChain: umlText.optional().describe('Of an AllocationUsage: its first end as written where it goes on past the box the line runs from, a feature chain: logical.sensing.rate. Left out, the export names the box.'),
-  targetChain: umlText.optional().describe('Of an AllocationUsage: its second end, the same way.'),
+  // SysML 8/10: an allocation def's ends.
   sourceEnd: umlText.optional().describe('Of an AllocationDefinition: the name of its first end, logical.'),
   targetEnd: umlText.optional().describe('Of an AllocationDefinition: the name of its second end, physical.'),
 })
@@ -202,9 +213,15 @@ const sysmlRelationship = z.object({
     + 'requirement (satisfy R by x), Verify from what verifies to the requirement, Derivation from a derived requirement to the original '
     + 'one, Refinement from what refines to what it refines; each dashed with an open arrow and its keyword («satisfy»). A trace is a '
     + 'Dependency. Succession (first a then b) points from an action or node to the next, with its guard; Transition from a state to '
-    + 'the next, with its trigger, guard and effect: its line says them, trigger [guard] / effect. AllocationUsage (allocate a to b, «allocate», '
-    + 'dashed with an arrow) runs between any boxes, from what is allocated to what it is allocated to, its label its name; AllocationDefinition '
-    + '(«allocation def») from the definition its first end is typed by to that of its second.')
+    + 'the next, with its trigger, guard and effect: its line says them, trigger [guard] / effect. '
+    + 'The interconnection view\'s lines run between parts and '
+    + 'ports: ConnectionUsage (connect a.p to b.q), InterfaceUsage (between ports, «interface»), BindingConnectorAsUsage (bind a = b, "="), '
+    + 'FlowUsage (flow of Fuel from a to b: an arrow the way the item flows) and SuccessionFlowUsage (dashed); the label is the line\'s name. '
+    + 'A Verify from a verification case is written as its objective\'s verify. Of cases (SysML 7/10): Include from the use case that '
+    + 'includes to the one included, dashed, «include», its label the name of the included use case usage. '
+    + 'AllocationUsage (allocate a to b, «allocate», dashed with an arrow) runs between any boxes, from what is allocated to what it is '
+    + 'allocated to, its label its name; AllocationDefinition («allocation def») from the definition its first end is typed by to that of its second. '
+    + 'Each keeps only what its metaclass has.')
 // SysML 8/10: a SysML v2 view, what create_view makes of a view with sysml.
 const sysmlView = z.object({
   metaclass: z.enum(SYSML_VIEW_METACLASSES).default('ViewUsage').describe('ViewUsage (view v) or ViewDefinition (view def V).'),
@@ -418,8 +435,10 @@ export const agentTools = {
   create_interaction: tool('Add and open a UML sequence diagram: a view whose boxes are lifelines, side by side, with messages between them '
     + 'top to bottom and combined fragments around them. It belongs to the current scope, or to the inside of the box inside_box_id. '
     + 'lifeline_box_ids come onto it as its first lifelines, in that order; any box added to it later (add_box, place_box) is one too. '
-    + 'It answers with its interaction_id: create_view draws the same interaction as a communication diagram.',
-    z.object({ name, inside_box_id: id.optional(), lifeline_box_ids: ids.optional() }), 'add'),
+    + 'It answers with its interaction_id: create_view draws the same interaction as a communication diagram. notation sysmlSequence '
+    + 'makes it a SysML v2 sequence view, drawn the same: its lifelines parts (sysml PartUsage), its messages SysML\'s, their text '
+    + '"name of Payload" (start of StartCmd), written by export_diagram sysml as message start of StartCmd from a to b; in their order.',
+    z.object({ name, inside_box_id: id.optional(), lifeline_box_ids: ids.optional(), notation: z.enum(SEQUENCE_NOTATIONS).optional() }), 'add'),
   add_message: tool('Add a message to the visible sequence diagram (or communication diagram of one), from the lifeline of one box to another '
     + '(or to itself). kind: sync '
     + '(a call; its sender waits), async, reply, create (makes its receiver, whose head then stands at this row) or destroy (its receiver '
@@ -492,7 +511,8 @@ export const agentTools = {
     + 'are interaction uses and inline interactions), sysmlGeneral (a SysML v2 general view: definitions, usages, ports, packages and '
     + 'their relationships; a box with sysml data opens onto one), sysmlActionFlow (a SysML v2 action flow view: actions, control nodes '
     + 'and successions; an action opens onto one), sysmlStateTransition (a SysML v2 state transition view: states and transitions; a '
-    + 'state opens onto one) or none. A hint only: it picks the shapes offered first and the dialect export_diagram '
+    + 'state opens onto one), sysmlInterconnection (a SysML v2 interconnection view: parts with ports on their borders, and the connections, '
+    + 'interfaces, bindings and flows between them; a box with sysml data on one opens onto one) or none. A hint only: it picks the shapes offered first and the dialect export_diagram '
     + 'writes (PlantUML: that diagram; Mermaid: a class diagram, a state diagram, a flowchart for an activity), and never limits what the view holds.',
     z.object({ notation: z.enum([...VIEW_NOTATIONS, 'none']) })),
   rename_view: tool('Rename a view that was added to a box or to the Overview.',
@@ -522,9 +542,11 @@ export const agentTools = {
   import_sysml: tool('Import SysML v2 text (a .sysml file, based on OMG SysML 2.0) into the visible diagram as one undoable edit. Each package becomes '
     + 'a box (a folder) with what is in it inside, each part, port, attribute and item definition or usage a box with sysml data, nested in its owner '
     + '(a port on its owner\'s border; an attribute a row of its owner\'s compartment where a row says it); specializations, subsettings, '
-    + 'redefinitions and dependencies between them are relationships, a usage\'s type its sysml type. What the general view does not draw (actions, '
+    + 'redefinitions and dependencies between them are relationships, a usage\'s type its sysml type; a connection, interface or flow definition '
+    + 'is a box, and connections, interfaces, bindings and flows between parts and ports are relationships with their feature chains as written. '
+    + 'What the views do not draw (actions, '
     + 'states, imports, comments) is no box: it is kept as its text on its owner\'s sysml.unmapped, and each box says where in the text it was '
-    + 'read from (sysml.origin). The view becomes a SysML general view; the layout annotation (package DiagramLayouts) places the boxes, the '
+    + 'read from (sysml.origin). A view of no notation becomes a SysML general view; the layout annotation (package DiagramLayouts) places the boxes, the '
     + 'rest is arranged. Text that does not read is refused with its line and column, and nothing is imported. Answers with the boxes made '
     + '(id, name, metaclass, parent) and kept: how many members were kept as text.',
     z.object({ text: z.string().min(1).max(2_000_000) }), 'add'),
@@ -597,7 +619,7 @@ export const agentTools = {
     + 'that does not join two use cases, ports on what owns none, provided or required interfaces that are no interface, connectors to what is no part or port, '
     + 'assemblies of other interfaces, delegations that cross no border, objects of a classifier that is not there, slots of no attribute or not of its type, links of '
     + 'no association or to what is no object, «device» on what is no node, interaction overview nodes that name no interaction, flows into an initial or out of a final '
-    + 'node, more than one flow into a fork or out of a join or merge, decisions with unguarded flows, stereotypes applied to a metaclass they do not extend, tagged values that do not fit their tag, profiles not applied where their stereotype is, metaclasses UML does not have; SysML, for boxes and relationships with sysml data: types that name nothing in the workspace (a name of the standard library, ISQ::MassValue or Real, only said to be not checked), usages typed by a usage or by a definition of the wrong kind, multiplicities that do not parse or make no sense, redefinitions of a feature the owner does not inherit, cycles of specializations, a satisfy or verify that ends at no requirement, a derivation between boxes that are no requirements). Returns the rule sets in use, whether each is on, and the hints: rule, severity, the box_id or '
+    + 'node, more than one flow into a fork or out of a join or merge, decisions with unguarded flows, stereotypes applied to a metaclass they do not extend, tagged values that do not fit their tag, profiles not applied where their stereotype is, metaclasses UML does not have; SysML, for boxes and relationships with sysml data: types that name nothing in the workspace (a name of the standard library, ISQ::MassValue or Real, only said to be not checked), usages typed by a usage or by a definition of the wrong kind, multiplicities that do not parse or make no sense, redefinitions of a feature the owner does not inherit, cycles of specializations, a satisfy or verify that ends at no requirement, a derivation between boxes that are no requirements, ends of a connection or a flow that are no feature of its context, an include that joins no two use cases, an actor that stands in no case or requirement). Returns the rule sets in use, whether each is on, and the hints: rule, severity, the box_id or '
     + 'relationship_id, the view_id of a hint about a place, and the message. Hints never block an edit; fix what they say '
     + 'with the editing tools. Rule sets switched off and hints ignored in the workspace are left out.',
     z.object({ view_id: id.optional() }), 'read'),

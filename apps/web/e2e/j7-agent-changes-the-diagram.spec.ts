@@ -1085,6 +1085,96 @@ test('J7 An agent draws SysML behaviour: an action flow with a fork and paramete
   }
 })
 
+test('J7 An agent draws a SysML interconnection view: parts with ports, a flow of an item between ports, its ends as feature chains', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    expect(await call('set_view_notation', { notation: 'sysmlInterconnection' })).toMatchObject({ view: { notation: 'sysmlInterconnection' } })
+    const car = await call('add_box', { name: 'Car', sysml: { metaclass: 'PartDefinition' } })
+    // Inside Car: the tank and the engine, each with a port on its border.
+    await call('open_view', { inside_box_id: car.id })
+    const tank = await call('add_box', { name: 'tank', sysml: { metaclass: 'PartUsage' } })
+    const engine = await call('add_box', { name: 'engine', sysml: { metaclass: 'PartUsage' } })
+    await call('open_view', { inside_box_id: tank.id })
+    const out = await call('add_box', { name: 'fuelOut', sysml: { metaclass: 'PortUsage', direction: 'out' } })
+    await call('open_view', { inside_box_id: engine.id })
+    const inlet = await call('add_box', { name: 'fuelIn', sysml: { metaclass: 'PortUsage', direction: 'in', type: 'FuelPort', isConjugated: true } })
+    await call('open_view', { inside_box_id: car.id })
+    await expect(editor.notation).toHaveAccessibleName('Notation: SysML interconnection view')
+    // Fuel flows from the tank's port to the engine's: the item on the line, an arrow the way it flows, the ends as chains.
+    const flow = await call('add_relationship', { from: out.id, to: inlet.id, sysml: { metaclass: 'FlowUsage', item: 'Fuel', sourceChain: 'tank.fuelOut', targetChain: 'engine.fuelIn' } })
+    expect(flow).toMatchObject({ sysml: { metaclass: 'FlowUsage', item: 'Fuel', sourceChain: 'tank.fuelOut', targetChain: 'engine.fuelIn' } })
+    await expect(editor.sysmlRelationship('FlowUsage')).toHaveAccessibleName('fuelOut to fuelIn: of Fuel')
+    await expect(editor.sysmlRelationship('FlowUsage').getByTestId('sysml-end-target')).toHaveAttribute('data-mark', 'filled-arrow')
+    await expect(editor.element('fuelIn').getByTestId('port-direction')).toHaveAttribute('data-direction', 'in')
+    // Made an interface typed by an interface def, named; written in its context, Car.
+    await call('edit_relationship', { relationship_id: flow.id, label: 'hose', sysml: { metaclass: 'InterfaceUsage', type: 'FuelLine' } })
+    await expect(editor.sysmlRelationship('InterfaceUsage')).toHaveAccessibleName('fuelOut to fuelIn: «interface» hose : FuelLine')
+    await call('open_view', { view_id: 'landscape' })
+    const written = await call('export_diagram', { format: 'sysml' })
+    expect(written.text).toContain('part def Car {\n    part tank {\n        out port fuelOut;\n    }\n    part engine {\n        in port fuelIn : ~FuelPort;\n    }\n    interface hose : FuelLine connect tank.fuelOut to engine.fuelIn;\n}\n')
+    // A connection between two definitions is no connection of features: check_diagram says so of each end, nothing refused.
+    const other = await call('add_box', { name: 'Engine', sysml: { metaclass: 'PartDefinition' } })
+    const wrong = await call('add_relationship', { from: car.id, to: other.id, sysml: { metaclass: 'ConnectionUsage' } })
+    const checked = await call('check_diagram')
+    expect((checked.hints as { rule: string }[]).filter((hint) => hint.rule === 'sysml.connection-end')).toEqual([
+      expect.objectContaining({ relationship_id: wrong.id, message: expect.stringContaining("Connection 'Car' to 'Engine' starts at Part def 'Car', which is no feature of its context") }),
+      expect.objectContaining({ relationship_id: wrong.id, message: expect.stringContaining("ends at Part def 'Engine', which is no feature of its context") }),
+    ])
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
+test('J7 An agent draws SysML cases and a sequence: a use case with its actor and an include, a verification case verifying a requirement, messages on a SysML sequence view', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    await call('set_view_notation', { notation: 'sysmlGeneral' })
+    const drive = await call('add_box', { name: 'Drive', sysml: { metaclass: 'UseCaseDefinition', subject: { name: 'vehicle', type: 'Vehicle' }, objective: 'Get there.' } })
+    expect(drive).toMatchObject({ sysml: { metaclass: 'UseCaseDefinition', subject: { name: 'vehicle', type: 'Vehicle' }, objective: 'Get there.' } })
+    await expect(editor.element('Drive').getByRole('list', { name: 'objective' }).getByRole('listitem')).toHaveText(['Get there.'])
+    const start = await call('add_box', { name: 'Start', sysml: { metaclass: 'UseCaseDefinition' } })
+    expect(await call('add_relationship', { from: drive.id, to: start.id, sysml: { metaclass: 'Include' } })).toMatchObject({ sysml: { metaclass: 'Include' } })
+    await expect(editor.line('Drive to Start: «include»')).toBeVisible()
+    // The actor stands in its use case, a stick figure.
+    await call('open_view', { inside_box_id: drive.id })
+    await call('add_box', { name: 'driver', sysml: { metaclass: 'ActorUsage', type: 'Driver' } })
+    await expect(editor.element('driver').getByTestId('sysml-stick-figure')).toBeVisible()
+    await call('open_view', { view_id: 'landscape' })
+    // A verification case verifies a requirement: the grid says it.
+    const requirement = await call('add_box', { name: 'massLimit', sysml: { metaclass: 'RequirementUsage', shortName: 'R1' } })
+    const test = await call('add_box', { name: 'MassTest', sysml: { metaclass: 'VerificationCaseDefinition' } })
+    await call('add_relationship', { from: test.id, to: requirement.id, sysml: { metaclass: 'Verify' } })
+    expect(await call('read_requirements')).toMatchObject({ requirements: [{ box_id: requirement.id, verified_by: [{ box_id: test.id, name: 'MassTest' }] }] })
+    expect(await call('export_diagram', { format: 'sysml' })).toMatchObject({ text: expect.stringContaining('verification def MassTest {\n    objective {\n        verify massLimit;\n    }\n}\n') })
+    // A SysML sequence view, through the sequence tools: two lifelines and a message, written as SysML writes it.
+    const sequence = await call('create_interaction', { name: 'Start up', notation: 'sysmlSequence' })
+    expect(sequence).toMatchObject({ name: 'Start up', notation: 'sysmlSequence' })
+    const person = await call('add_box', { name: 'person', sysml: { metaclass: 'PartUsage' } })
+    const car = await call('add_box', { name: 'car', sysml: { metaclass: 'PartUsage' } })
+    await call('add_message', { from: person.id, to: car.id, kind: 'async', text: 'start of StartCmd' })
+    await expect(editor.interactionMessages).toHaveText(['start of StartCmd'])
+    expect(await call('export_diagram', { format: 'sysml' })).toMatchObject({ text: expect.stringContaining('part person;\n\npart car;\n\nmessage start of StartCmd from person to car;\n') })
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
 test('J7 An agent draws a SysML allocation between two parts, and a SysML view that exposes them', async ({ editor, consoleErrors }) => {
   await editor.open()
   const { url, token } = await editor.connectAgent()

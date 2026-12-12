@@ -1,7 +1,9 @@
 import { SYSML_CONNECTION_METACLASSES, isSysmlControlNode, isSysmlDefinition, isSysmlUsage, parseSysmlConstraint, parseSysmlFeature, printSysmlConstraint, printSysmlFeature, sysmlElementHas, tidySysmlElement } from '@drillgram/model'
 import type { BoxShape, ElementKind, SysmlConnectionMetaclass, SysmlDirection, SysmlElement, SysmlFeature, SysmlMetaclass, UmlElement } from '@drillgram/model'
 import { drawnAsClassifier } from './umlForm'
+import { INTERCONNECTION_ABOUT, INTERCONNECTION_LABEL, INTERCONNECTION_RELATIONSHIP_LABEL } from './sysmlInterconnection'
 import { REQUIREMENT_ABOUT, REQUIREMENT_LABEL, REQUIREMENT_LIBRARY, REQUIREMENT_RELATIONSHIP_LABEL } from './sysmlRequirements'
+import { CASE_ABOUT, CASE_LABEL, CASE_LIBRARY, CASE_RELATIONSHIP_LABEL } from './sysmlCases'
 
 // What a box is in SysML v2 as its form holds it (AddObjectForm.vue, SysML 1/10): every feature of
 // its compartments a line of text as SysML writes it, a row each, as UML's attributes are (J89).
@@ -38,6 +40,8 @@ export interface SysmlForm {
   payload: string
   via: string
   receiver: string
+  /** A case's objective, its doc (SysML 7/10). */
+  objective: string
 }
 
 /** The names the library and the form give each metaclass, as SysML's keywords say them. */
@@ -51,6 +55,7 @@ export const SYSML_LABEL: Record<SysmlMetaclass, string> = {
   ItemDefinition: 'Item def',
   ItemUsage: 'Item',
   Package: 'Package',
+  ...INTERCONNECTION_LABEL,
   ...REQUIREMENT_LABEL,
   // Behaviour (SysML 6/10).
   ActionDefinition: 'Action def',
@@ -66,6 +71,7 @@ export const SYSML_LABEL: Record<SysmlMetaclass, string> = {
   JoinNode: 'Join',
   DecisionNode: 'Decide',
   MergeNode: 'Merge',
+  ...CASE_LABEL,
 }
 
 /** What each shape of the library "SysML" is for, in one line. */
@@ -79,6 +85,7 @@ export const SYSML_ABOUT: Record<SysmlMetaclass, string> = {
   ItemDefinition: 'A kind of thing that flows or is stored: fuel, a signal',
   ItemUsage: 'An item of its owner, typed by an item def',
   Package: 'A folder of definitions and usages',
+  ...INTERCONNECTION_ABOUT,
   ...REQUIREMENT_ABOUT,
   ActionDefinition: 'A kind of action: opens onto its action flow; its parameters are pins on its border',
   ActionUsage: 'A step of a flow, typed by an action def: rounded, «action»',
@@ -93,10 +100,18 @@ export const SYSML_ABOUT: Record<SysmlMetaclass, string> = {
   JoinNode: 'A bar: the steps side by side come together',
   DecisionNode: 'A diamond: the guards on its way out pick one',
   MergeNode: 'A diamond: ways come together again',
+  ...CASE_ABOUT,
 }
 
 /** The metaclasses the library "SysML" offers, in its order, and the form too. */
-export const SYSML_LIBRARY_METACLASSES = ['PartDefinition', 'PartUsage', 'PortDefinition', 'PortUsage', 'AttributeDefinition', 'ItemDefinition', 'ItemUsage', 'Package', ...REQUIREMENT_LIBRARY] as const satisfies readonly SysmlMetaclass[]
+export const SYSML_LIBRARY_METACLASSES = [
+  'PartDefinition', 'PartUsage', 'PortDefinition', 'PortUsage', 'AttributeDefinition', 'ItemDefinition', 'ItemUsage', 'Package',
+  // SysML 4/10: the interconnection view's definitions.
+  'ConnectionDefinition', 'InterfaceDefinition', 'FlowDefinition',
+  ...REQUIREMENT_LIBRARY,
+  // SysML 7/10: cases, actors and occurrences.
+  ...CASE_LIBRARY,
+] as const satisfies readonly SysmlMetaclass[]
 
 /** The library "SysML action" (SysML 6/10): an action flow's actions and control nodes. */
 export const SYSML_ACTION_METACLASSES = [
@@ -117,9 +132,11 @@ export const SYSML_RELATIONSHIP_LABEL: Record<SysmlConnectionMetaclass, string> 
   Redefinition: 'Redefinition',
   Dependency: 'Dependency',
   FeatureMembership: 'Composite membership',
+  ...INTERCONNECTION_RELATIONSHIP_LABEL,
   ...REQUIREMENT_RELATIONSHIP_LABEL,
   Succession: 'Succession',
   Transition: 'Transition',
+  ...CASE_RELATIONSHIP_LABEL,
   AllocationUsage: 'Allocation',
   AllocationDefinition: 'Allocation def',
 }
@@ -127,7 +144,7 @@ export const SYSML_RELATIONSHIP_LABEL: Record<SysmlConnectionMetaclass, string> 
 export const SYSML_RELATIONSHIP_KINDS = SYSML_CONNECTION_METACLASSES
 
 export function emptySysmlForm(metaclass: SysmlMetaclass | '' = ''): SysmlForm {
-  return { metaclass, isAbstract: false, shortName: '', type: '', multiplicity: '', direction: '', doc: '', attributes: [], ports: [], subject: '', require: [], assume: [], expression: '', parameters: [], isParallel: false, entry: '', do: '', exit: '', payload: '', via: '', receiver: '' }
+  return { metaclass, isAbstract: false, shortName: '', type: '', multiplicity: '', direction: '', doc: '', attributes: [], ports: [], subject: '', require: [], assume: [], expression: '', parameters: [], isParallel: false, entry: '', do: '', exit: '', payload: '', via: '', receiver: '', objective: '' }
 }
 
 /** The form of what a box is in SysML; an empty one for a box that is nothing in SysML. */
@@ -155,6 +172,7 @@ export function sysmlFormOf(sysml: SysmlElement | undefined): SysmlForm {
     payload: sysml.payload ?? '',
     via: sysml.via ?? '',
     receiver: sysml.receiver ?? '',
+    objective: sysml.objective ?? '',
   }
 }
 
@@ -191,6 +209,7 @@ export function sysmlOfForm(form: SysmlForm, before?: SysmlElement): SysmlElemen
       payload: form.payload,
       via: form.via,
       receiver: form.receiver,
+      objective: form.objective,
     }) ?? null
   )
 }

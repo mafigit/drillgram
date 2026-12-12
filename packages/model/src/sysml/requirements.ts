@@ -1,5 +1,6 @@
 import { ALLOCATION_LINE_KEYWORD } from './allocation'
 import type { SysmlConnection, SysmlFeature } from './model'
+import { CASE_LINE_KEYWORD } from './cases'
 
 // Requirements and constraints of SysML v2 (SysML 5/10), based on OMG SysML 2.0: their metaclasses,
 // the parts each keeps, their lines and how the card says them. The lists and tables of `model.ts`
@@ -92,6 +93,7 @@ const LINE_KEYWORD: Readonly<Record<string, string>> = {
   Refinement: '«refinement»',
   // SysML 8/10: «allocate», «allocation def» (allocation.ts).
   ...ALLOCATION_LINE_KEYWORD,
+  ...CASE_LINE_KEYWORD,
 }
 
 /** The keyword a SysML line says over its label: `«satisfy»`; none for the general view's lines. */

@@ -428,6 +428,15 @@ Project started 2026-11-03.
   boxes and lines instead of kept text, the export writes them back (unedited byte for byte; a new
   transition a statement at the end of its owner). An agent draws them (`sysml` parts on the box and
   relationship tools).
+- SysML cases and sequences (J145, 2026-12-12; SysML 7/10, [sysml](../docs/agents/sysml.md)): use
+  case, analysis and verification case definitions and usages are boxes of the library "SysML" with
+  their subject and objective in compartments; an actor is a stick figure inside its case; an include
+  is a dashed line with «include»; a verify from a verification case is its objective's `verify`.
+  Occurrence defs and usages are boxes too. "New SysML sequence view…" (notation picker, "SysML…";
+  MCP `create_interaction` with `notation: 'sysmlSequence'`) is an interaction drawn as UML's sequence
+  diagram, its messages `message start of StartCmd from a to b;` in SysML v2 text, in their order. The
+  import reads all of these (messages per owner into sequence views), the export writes them back, an
+  unedited text byte for byte. Hints `sysml.include-end` and `sysml.actor-owner`.
 - SysML allocations and views (J146, 2026-12-12; SysML 8/10, [sysml](../docs/agents/sysml.md)):
   allocations and allocation defs are dashed lines with «allocate» or «allocation def» between any
   boxes, read and written as SysML v2 text (`allocate a to b;`, nested ones, chains past a box). A
@@ -443,7 +452,19 @@ Project started 2026-11-03.
   usage or a definition of the wrong kind, a multiplicity that does not parse or makes no sense, a
   redefinition of a feature the owner does not inherit, a cycle of specializations. Shown, never
   refused; `check_diagram` has them. Later slices add theirs (`sysmlEndRule` for a satisfy's or a
-  verify's ends).
+  verify's ends; SysML 4/10 the ends of a connection or a flow, `sysml.connection-end`).
+- SysML interconnection view (J142, 2026-12-12; SysML 4/10, [sysml](../docs/agents/sysml.md)): the
+  notation "SysML interconnection view" (the views inside its SysML boxes take it on) and, in the
+  library "SysML", connection, interface and flow defs. Lines between parts and ports: connection,
+  interface («interface»), binding ("="), flow ("of Fuel", an arrow the way it flows), succession
+  flow (dashed); a port shows its direction as an arrow in its square. A line's end may name a
+  nested feature (`powertrain.engine.inlet`): it runs to the innermost box, the chain kept
+  (`sourceChain`, `targetChain`), and the export writes it as it came in (byte for byte unedited),
+  a drawn line in its context, the part nearest above both ends. The hint `sysml.connection-end`
+  says an end that is no feature of its context. Code in `sysml/interconnection.ts`,
+  `interconnectionHints.ts`, `sysml/text/importInterconnection.ts`, `exportInterconnection.ts`,
+  `canvas/sysmlInterconnection.ts`; MCP: `sysml` on the relationship tools takes the chains, the
+  type and the item.
 - UML state machine diagram (J105, 2026-12-02; UML 4/15, [uml](../docs/agents/uml.md)): the
   notation "UML state machine diagram" opens "Add shape" on the library "UML state": State,
   the pseudostates (Initial, Choice, Fork, Join, Shallow and Deep history, Entry and Exit
@@ -1332,7 +1353,7 @@ Project started 2026-11-03.
   MCP client can be paired with the open workspace. The relay is the Worker or the server
   (`/mcp`), with the same answers (`architecture.md`, "Server").
   The client can read the workspace, switch views, edit the diagram, arrange cards, import and
-  export, and move through history. Its frames take a cloud's style and stand in frames (J77, J79); it adds infrastructure nodes (J82) and tells flows (J13: `create_flow`, `add_flow_step`, `edit_flow_step`, `move_flow_step`, `delete_flow_step`; `read_diagram` and `read_workspace` give the steps and say which views are flows). It colours boxes (`set_box_color`) and frames (`group_boxes`, `edit_group`: `color`, `opacity`), resizes cards (`resize_box`), sticks notes (`attach_note`, `detach_note`), takes cards off added views (`remove_boxes_from_view`) and reads, writes and resolves comments as "Agent" (`read_comments`, `add_comment`, `reply_to_comment`, `resolve_comment`, `delete_comment`). It finds where a box is used and reads the dependency matrix (J88: `find_usages`, `read_dependency_matrix`), and the grid of SysML requirements (J143: `read_requirements`). It records architecture decisions (J101: `list_decisions`, `read_decision`, `add_decision`, `edit_decision`, `link_decision`, `unlink_decision`, `supersede_decision`, `delete_decision`; `read_diagram` and `read_workspace` give a box's `decisions`). It gathers a landscape from other workspaces and updates it (J99: `gather_workspaces`, `update_from_sources`; `read_workspace` lists the sources), imports Docker Compose (`import_diagram` with `compose`) and compares a box with a Compose file (J100: `compare_with_compose`). It tags boxes (J12: `tag_box`, `untag_box`, `rename_tag`, `delete_tag`, `rename_tag_group`, `delete_tag_group`; `read_workspace` gives `tag_groups`) and leaves cards off a view (J94: `leave_off_view`, `show_on_view_again`; `read_diagram` gives `left_off`). Rule (owner, 2026-12-01): every feature that changes or reads a diagram is a tool too; UI-only settings (theme, lock, camera marks) are not. The sharing dialog gives setup instructions for Claude, Codex
+  export, and move through history. Its frames take a cloud's style and stand in frames (J77, J79); it adds infrastructure nodes (J82) and tells flows (J13: `create_flow`, `add_flow_step`, `edit_flow_step`, `move_flow_step`, `delete_flow_step`; `read_diagram` and `read_workspace` give the steps and say which views are flows). It colours boxes (`set_box_color`) and frames (`group_boxes`, `edit_group`: `color`, `opacity`), resizes cards (`resize_box`), sticks notes (`attach_note`, `detach_note`), takes cards off added views (`remove_boxes_from_view`) and reads, writes and resolves comments as "Agent" (`read_comments`, `add_comment`, `reply_to_comment`, `resolve_comment`, `delete_comment`). It finds where a box is used and reads the dependency matrix (J88: `find_usages`, `read_dependency_matrix`), and the grid of SysML requirements (J143: `read_requirements`); it draws a SysML sequence view with `create_interaction`'s `notation` (J145). It records architecture decisions (J101: `list_decisions`, `read_decision`, `add_decision`, `edit_decision`, `link_decision`, `unlink_decision`, `supersede_decision`, `delete_decision`; `read_diagram` and `read_workspace` give a box's `decisions`). It gathers a landscape from other workspaces and updates it (J99: `gather_workspaces`, `update_from_sources`; `read_workspace` lists the sources), imports Docker Compose (`import_diagram` with `compose`) and compares a box with a Compose file (J100: `compare_with_compose`). It tags boxes (J12: `tag_box`, `untag_box`, `rename_tag`, `delete_tag`, `rename_tag_group`, `delete_tag_group`; `read_workspace` gives `tag_groups`) and leaves cards off a view (J94: `leave_off_view`, `show_on_view_again`; `read_diagram` gives `left_off`). Rule (owner, 2026-12-01): every feature that changes or reads a diagram is a tool too; UI-only settings (theme, lock, camera marks) are not. The sharing dialog gives setup instructions for Claude, Codex
   and Claude Code. Changes go into the workspace's change log. See [operations](operations.md#connect-an-mcp-client).
   While a client is connected a neutral chip over the canvas says "Agent connected" ("· working"
   while a tool call runs; `AgentPresence.vue` in `App.vue`); what a tool call changed is ringed

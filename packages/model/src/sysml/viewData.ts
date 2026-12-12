@@ -82,12 +82,7 @@ const lastName = (text: string | undefined): string | undefined => {
   return /^'.*'$/.test(last) ? last.slice(1, -1) : last
 }
 
-/**
- * A notation the app has, else the general view. The interconnection view (SysML 4/10, #96) and
- * the sequence view (SysML 7/10, #99) come in their own slices: until their notation is in
- * `VIEW_NOTATIONS`, what stands for one is drawn in the general view. MERGE: nothing to switch on;
- * the tables above already name them.
- */
+/** A notation the app has, else the general view (for a table entry of a notation the app does not draw). */
 const known = (notation: string | undefined): ViewNotation | undefined => (notation === undefined ? undefined : isViewNotation(notation) ? notation : 'sysmlGeneral')
 
 /** The notation a SysML view is drawn in: by its rendering where one fits, else by the standard view definition it is typed by, else the general view. */

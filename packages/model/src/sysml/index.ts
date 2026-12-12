@@ -1,5 +1,6 @@
 // SysML v2 as a typed layer on the box model, based on OMG SysML 2.0: see model.ts and docs/agents/sysml.md.
 export * from './model'
+export * from './interconnection'
 export * from './features'
 export * from './plain'
 export * from './library'
@@ -23,4 +24,9 @@ export {
 } from './requirements'
 export type { RequirementConnectionMetaclass, SysmlConstraint } from './requirements'
 export { sysmlRequirements } from './requirementGrid'
+export { CASE_CONNECTION_METACLASSES, isSysmlCase, isUseCase, isVerificationCase } from './cases'
+export type { CaseConnectionMetaclass, CaseMetaclass } from './cases'
+export type { OccurrenceMetaclass } from './occurrences'
+export { SYSML_SEQUENCE, parseSysmlMessage, printSysmlMessage, sysmlSequencesOf } from './sequence'
+export type { SysmlMessageText } from './sequence'
 export type { SysmlRequirementRow } from './requirementGrid'

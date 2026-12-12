@@ -1,3 +1,4 @@
+import { isInterconnectionFlow } from '@drillgram/model'
 import type { Point, SysmlConnection } from '@drillgram/model'
 
 // The ends of a SysML v2 relationship as its graphical notation draws them (SysML 1/10): at the
@@ -8,7 +9,7 @@ import type { Point, SysmlConnection } from '@drillgram/model'
 // connector's last piece at that end, in the line's colour.
 
 /** What stands at an end. */
-export type SysmlEndMark = 'none' | 'triangle' | 'typing' | 'redefinition' | 'arrow' | 'filled-diamond'
+export type SysmlEndMark = 'none' | 'triangle' | 'typing' | 'redefinition' | 'arrow' | 'filled-diamond' | 'filled-arrow'
 
 export interface DrawnSysmlEnd {
   side: 'source' | 'target'
@@ -42,10 +43,15 @@ export function sysmlEndMark(sysml: SysmlConnection, side: 'source' | 'target'):
     // A succession and a transition (SysML 6/10): an open arrow at what comes next, the line solid.
     case 'Succession':
     case 'Transition':
+    // SysML 7/10: an include, «include» on the line.
+    case 'Include':
     // An allocation and an allocation def (SysML 8/10): dashed, an open arrow at what it is allocated to.
     case 'AllocationUsage':
     case 'AllocationDefinition':
       return 'arrow'
+    // SysML 4/10: a flow's arrow points the way its item flows; a connection, an interface and a binding have none.
+    default:
+      return isInterconnectionFlow(sysml.metaclass) ? 'filled-arrow' : 'none'
   }
 }
 
@@ -54,8 +60,8 @@ export function sysmlDashed(sysml: SysmlConnection | undefined): boolean {
   return sysml !== undefined && DASHED.has(sysml.metaclass)
 }
 
-/** The relationships drawn dashed: a dependency, those of requirements (SysML 5/10) and allocations (SysML 8/10). */
-const DASHED = new Set(['Dependency', 'Satisfy', 'Verify', 'Derivation', 'Refinement', 'AllocationUsage', 'AllocationDefinition'])
+/** The relationships drawn dashed: a dependency, those of requirements (SysML 5/10), a succession flow, an include, and allocations (SysML 8/10). */
+const DASHED = new Set(['Dependency', 'Satisfy', 'Verify', 'Derivation', 'Refinement', 'SuccessionFlowUsage', 'Include', 'AllocationUsage', 'AllocationDefinition'])
 
 const r = (n: number) => Math.round(n * 10) / 10
 const at = (p: Point, d: Point, along: number, across: number): Point => ({ x: p.x - d.x * along - d.y * across, y: p.y - d.y * along + d.x * across })
@@ -85,6 +91,7 @@ export function sysmlEnds(sysml: SysmlConnection, points: readonly Point[]): Dra
     if (mark === 'redefinition') drawn.extra = path([at(tip, d, 18, 8), at(tip, d, 18, -8)], false)
     if (mark === 'filled-diamond') Object.assign(drawn, { path: path([tip, at(tip, d, 9, 5.5), at(tip, d, 18, 0), at(tip, d, 9, -5.5)], true), fill: 'filled' })
     if (mark === 'arrow') drawn.path = path([at(tip, d, 11, 6), tip, at(tip, d, 11, -6)], false)
+    if (mark === 'filled-arrow') Object.assign(drawn, { path: path([tip, at(tip, d, 12, 6), at(tip, d, 12, -6)], true), fill: 'filled' })
     return drawn
   })
 }

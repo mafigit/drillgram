@@ -19,10 +19,12 @@ import {
 
 describe('the SysML data of a box', () => {
   it('has one list of metaclasses: definitions and usages, told apart by their metaclass, and a package', () => {
-    // The general view's; each later slice adds its own (SysML 5/10: requirements, constraints; SysML 6/10: behaviour.spec.ts).
+    // The general view's; each later slice adds its own (SysML 4/10: the interconnection view's; SysML 5/10: requirements, constraints; SysML 6/10: behaviour.spec.ts).
     expect(SYSML_METACLASSES).toEqual(expect.arrayContaining(['PartDefinition', 'PortDefinition', 'AttributeDefinition', 'ItemDefinition', 'PartUsage', 'PortUsage', 'AttributeUsage', 'ItemUsage', 'Package']))
     expect(SYSML_METACLASSES.filter(isSysmlDefinition).slice(0, 4)).toEqual(['PartDefinition', 'PortDefinition', 'AttributeDefinition', 'ItemDefinition'])
     expect(SYSML_METACLASSES.filter(isSysmlUsage).slice(0, 4)).toEqual(['PartUsage', 'PortUsage', 'AttributeUsage', 'ItemUsage'])
+    // SysML 4/10: the interconnection view's definitions, right after the general view's.
+    expect(SYSML_METACLASSES.filter(isSysmlDefinition).slice(4, 7)).toEqual(['ConnectionDefinition', 'InterfaceDefinition', 'FlowDefinition'])
     // Each is a definition, a usage, a package or a control node (SysML 6/10), and none twice.
     expect(SYSML_METACLASSES.every((metaclass) => isSysmlDefinition(metaclass) || isSysmlUsage(metaclass) || metaclass === 'Package' || isSysmlControlNode(metaclass))).toBe(true)
     expect(new Set(SYSML_METACLASSES).size).toBe(SYSML_METACLASSES.length)
@@ -135,8 +137,9 @@ describe('the SysML data of a box', () => {
 
 describe('the SysML data of a connection', () => {
   it('has one list of metaclasses and one table of their parts', () => {
-    // The general view's first; each later slice adds its own (SysML 5/10: satisfy, verify, derivation, refinement).
+    // The general view's first; each later slice adds its own (SysML 4/10: connections and flows; SysML 5/10: satisfy, verify, derivation, refinement).
     expect(SYSML_CONNECTION_METACLASSES.slice(0, 6)).toEqual(['Specialization', 'FeatureTyping', 'Subsetting', 'Redefinition', 'Dependency', 'FeatureMembership'])
+    expect(SYSML_CONNECTION_METACLASSES.slice(6, 11)).toEqual(['ConnectionUsage', 'InterfaceUsage', 'BindingConnectorAsUsage', 'FlowUsage', 'SuccessionFlowUsage'])
     expect(new Set(SYSML_CONNECTION_METACLASSES).size).toBe(SYSML_CONNECTION_METACLASSES.length)
     expect(Object.keys(SYSML_CONNECTION_PARTS).sort()).toEqual([...SYSML_CONNECTION_METACLASSES].sort())
   })

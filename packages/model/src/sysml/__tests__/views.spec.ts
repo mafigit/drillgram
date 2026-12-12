@@ -5,7 +5,6 @@ import {
   applyEvent,
   emptyWorkspace,
   importDiagram,
-  isViewNotation,
   leaveOff,
   placeObject,
   renameView,
@@ -63,8 +62,8 @@ const model = (text: string) => {
   const at = text.indexOf('package DiagramLayouts')
   return at < 0 ? text : `${text.slice(0, at).trimEnd()}\n`
 }
-/** What an interconnection view is drawn as: its own notation once SysML 4/10 is in, until then the general view. */
-const INTERCONNECTION = isViewNotation('sysmlInterconnection') ? 'sysmlInterconnection' : 'sysmlGeneral'
+/** What an interconnection view is drawn as: its own notation (SysML 4/10). */
+const INTERCONNECTION = 'sysmlInterconnection'
 
 describe('SysML views imported', () => {
   it('makes each view of a box a view of that box, with the boxes it exposes and the lines between them', () => {
@@ -113,7 +112,9 @@ describe('SysML views imported', () => {
     expect(sysmlViewNotation({ render: 'Views::asInterconnectionDiagram' })).toBe(INTERCONNECTION)
     expect(sysmlViewNotation({ type: 'StandardViewDefinitions::ActionFlowView' })).toBe('sysmlActionFlow')
     expect(sysmlViewNotation({ type: 'stv' })).toBe('sysmlStateTransition')
-    expect(sysmlViewNotation({ type: 'SequenceView' })).toBe(isViewNotation('sysmlSequence') ? 'sysmlSequence' : 'sysmlGeneral')
+    expect(sysmlViewNotation({ type: 'SequenceView' })).toBe('sysmlSequence')
+    expect(sysmlViewNotation({ type: 'sv' })).toBe('sysmlSequence')
+    expect(sysmlViewNotation({ type: 'StandardViewDefinitions::InterconnectionView' })).toBe('sysmlInterconnection')
     expect(sysmlViewNotation({ render: 'asElementTable' })).toBe('sysmlGeneral')
     expect(sysmlViewNotation({})).toBe('sysmlGeneral')
   })

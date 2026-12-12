@@ -201,7 +201,10 @@ package says beyond SysML (an id, a C4 kind, a plain line: SysML 3/10). The rule
 `docs/agents/sysml.md`, "The import". Requirements (SysML 5/10) are read and written by `importRequirements.ts` and `exportRequirements.ts`:
 boxes with their subject, constraints and expression, and satisfy, verify, derivation and refinement
 as lines (tests: `requirements.spec.ts`; `SysmlTextEditor.setResult` sets the expression at the end of
-a body). Tests: `import.spec.ts` (examples, and a property on generated
+a body). Cases and sequences (SysML 7/10) by `importCases.ts` and `exportCases.ts`: use cases,
+analyses, verifications and occurrences as boxes, actors as boxes in their case, a subject and an
+objective, includes and a verification case's verifies as lines, messages as sequences (tests:
+`cases.spec.ts`). Tests: `import.spec.ts` (examples, and a property on generated
 texts: every element is a box, a row, a doc, a line or kept text on its owner). Over the 310 `.sysml`
 files of the Release repository's tag `2026-10` (not committed): all read and imported, 7,613 boxes,
 732 lines, 6,017 members kept as text.
@@ -216,6 +219,16 @@ rules are in docs/agents/sysml.md, "Behaviour".
 | An action def's parameters, actions and control nodes, its start and done; successions `first … then …`, `then …` and in a header; a state def's states, entry, do and exit, its start and transitions; send, accept, perform, decisions with guards, merges; what is kept as text | `behaviourDiagram.spec.ts` |
 | An imported text written back unedited, byte for byte; a transition and a succession added, one taken out, a guard edited in place; a state added with its entry, states renamed in transitions; parameters edited in place; a drawn action flow and state machine fresh | `behaviourDiagram.spec.ts` |
 | Generated action flows and state machines, written and read again, are the same model; written again from their own text, the same text | `behaviourDiagram.spec.ts` |
+# The interconnection view (SysML 4/10)
+
+`importInterconnection.ts` reads connection, interface and flow definitions as boxes and the
+statements `connect`, `interface`, `bind`, `flow` and `succession flow` as lines between the boxes of
+their ends' feature chains, the chains kept as written; `exportInterconnection.ts` writes them, a
+drawn line in its context, an imported statement as it was while its line is the same. The rules
+are in `docs/agents/sysml.md`, "The interconnection view". Tests: `interconnection.spec.ts`
+(examples: two levels of nesting, a chain into a part's type, every form, what stays text, edits),
+and the properties of `exportProperties.spec.ts` with these statements in the generated texts and
+lines in the generated models.
 
 # Allocations and views (SysML 8/10)
 

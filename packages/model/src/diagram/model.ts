@@ -528,6 +528,10 @@ export interface DiagramLayout {
  */
 export interface ReferredInteraction {
   name: string
+  /** The notation of the view that draws it, when not a UML sequence diagram: a SysML sequence view (SysML 7/10). */
+  notation?: ViewNotation
+  /** The element of the diagram it belongs to, by its id: the view that draws it is a view of that box (SysML 7/10). */
+  owner?: string
   boxes: { id: string; kind: ElementKind; name: string }[]
   interaction: Interaction
 }
@@ -666,6 +670,8 @@ export function validateDiagram(diagram: Diagram): void {
     }
     const problem = interactionProblem(referred.interaction, boxes)
     if (problem) throw new DiagramFormatError(`The interaction ${id} ${problem}`)
+    if (referred.notation !== undefined && !isViewNotation(referred.notation)) throw new DiagramFormatError(`The interaction ${id} has an unknown notation: ${String(referred.notation)}`)
+    if (referred.owner !== undefined && !ids.has(referred.owner)) throw new DiagramFormatError(`The interaction ${id} belongs to an element it has not: ${String(referred.owner)}`)
   }
   const boundary = diagram.boundary
   if (boundary) {

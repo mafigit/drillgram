@@ -1,0 +1,201 @@
+import { describe, expect, it } from 'vitest'
+import {
+  ROOT_VIEW_ID,
+  SYSML_CONNECTION_METACLASSES,
+  SYSML_KEYWORD,
+  SYSML_METACLASSES,
+  VIEW_NOTATIONS,
+  NOTATION_LABEL,
+  addObject,
+  applyEvent,
+  checkWorkspace,
+  connect,
+  ensureViewInside,
+  emptyWorkspace,
+  isSysmlDefinition,
+  isSysmlUsage,
+  parseSysmlMessage,
+  printSysmlMessage,
+  sysmlCompartmentsOf,
+  sysmlDiagramOfView,
+  sysmlElementProblem,
+  sysmlLineKeyword,
+  sysmlRequirements,
+  tidySysmlConnection,
+  tidySysmlElement,
+  validateWorkspace,
+} from '../../index'
+import type { SysmlConnection, SysmlElement, Workspace } from '../../index'
+import { readSysmlDiagram, writeSysmlDiagram } from '../text/index'
+
+// Cases of SysML v2 (SysML 7/10), based on OMG SysML 2.0: use cases, analysis and verification
+// cases and their actors in the one list and table of metaclasses; the include line; a verify from
+// a verification case; and the sequence view, an interaction drawn in SysML's notation.
+
+const L = ROOT_VIEW_ID
+const box = (ws: Workspace, name: string, element: SysmlElement, view = L) => addObject(ws, view, 'box', name, { sysml: element })
+const line = (ws: Workspace, from: string, to: string, metaclass: SysmlConnection['metaclass'], view = L) => connect(ws, view, from, to, undefined, undefined, { metaclass })
+
+describe('cases in the layer of SysML', () => {
+  it('are in the one list of metaclasses, definitions and usages, with their keywords; an actor is a usage', () => {
+    const cases = ['UseCaseDefinition', 'UseCaseUsage', 'AnalysisCaseDefinition', 'AnalysisCaseUsage', 'VerificationCaseDefinition', 'VerificationCaseUsage', 'ActorUsage']
+    for (const metaclass of cases) expect(SYSML_METACLASSES).toContain(metaclass)
+    expect(cases.filter(isSysmlDefinition)).toEqual(['UseCaseDefinition', 'AnalysisCaseDefinition', 'VerificationCaseDefinition'])
+    expect(cases.filter(isSysmlUsage)).toEqual(['UseCaseUsage', 'AnalysisCaseUsage', 'VerificationCaseUsage', 'ActorUsage'])
+    expect(SYSML_KEYWORD).toMatchObject({
+      UseCaseDefinition: 'use case def',
+      UseCaseUsage: 'use case',
+      AnalysisCaseDefinition: 'analysis def',
+      AnalysisCaseUsage: 'analysis',
+      VerificationCaseDefinition: 'verification def',
+      VerificationCaseUsage: 'verification',
+      ActorUsage: 'actor',
+    })
+  })
+
+  it('bring occurrences, the owners and lifelines of a sequence view, a definition and a usage', () => {
+    expect(isSysmlDefinition('OccurrenceDefinition')).toBe(true)
+    expect(isSysmlUsage('OccurrenceUsage')).toBe(true)
+    expect(SYSML_KEYWORD).toMatchObject({ OccurrenceDefinition: 'occurrence def', OccurrenceUsage: 'occurrence' })
+    expect(tidySysmlElement({ metaclass: 'OccurrenceUsage', type: 'Ping', objective: 'x' })).toEqual({ metaclass: 'OccurrenceUsage', type: 'Ping' })
+  })
+
+  it('keep a subject and an objective; a usage its type; an actor its type and multiplicity, no subject', () => {
+    expect(tidySysmlElement({ metaclass: 'UseCaseDefinition', subject: { name: 'vehicle', type: 'Vehicle' }, objective: '  Get there.\n  Safely. ', type: 'X' })).toEqual({
+      metaclass: 'UseCaseDefinition',
+      subject: { name: 'vehicle', type: 'Vehicle' },
+      objective: 'Get there.\n  Safely.',
+    })
+    expect(tidySysmlElement({ metaclass: 'VerificationCaseUsage', type: 'MassTest', objective: ' ' })).toEqual({ metaclass: 'VerificationCaseUsage', type: 'MassTest' })
+    expect(tidySysmlElement({ metaclass: 'AnalysisCaseUsage', subject: { name: 'v' }, objective: 'Fast.' })).toEqual({ metaclass: 'AnalysisCaseUsage', subject: { name: 'v' }, objective: 'Fast.' })
+    expect(tidySysmlElement({ metaclass: 'ActorUsage', type: 'Driver', multiplicity: '[1]', subject: { name: 'v' }, objective: 'x' })).toEqual({ metaclass: 'ActorUsage', type: 'Driver', multiplicity: '1' })
+    // A part has no objective.
+    expect(tidySysmlElement({ metaclass: 'PartDefinition', objective: 'x' })).toEqual({ metaclass: 'PartDefinition' })
+  })
+
+  it('check only the form of an objective, saying which metaclasses have one', () => {
+    expect(sysmlElementProblem({ metaclass: 'UseCaseUsage', objective: 'Get there.' })).toBeUndefined()
+    expect(sysmlElementProblem({ metaclass: 'UseCaseUsage', objective: '  ' })).toBe('its objective is empty')
+    expect(sysmlElementProblem({ metaclass: 'PartUsage', objective: 'x' })).toBe(
+      'only a use case definition or an analysis case definition or a verification case definition or a use case usage or an analysis case usage or a verification case usage has an objective',
+    )
+    expect(sysmlElementProblem({ metaclass: 'ActorUsage', subject: { name: 'v' } })).toMatch(/^only .* has a subject$/)
+  })
+
+  it('show the subject and the objective in compartments; an actor its type in its title', () => {
+    expect(sysmlCompartmentsOf({ metaclass: 'UseCaseDefinition', subject: { name: 'vehicle', type: 'Vehicle' }, objective: 'Get there.', attributes: [{ name: 'distance', type: 'Real' }] })).toEqual([
+      { name: 'subject', rows: ['vehicle : Vehicle'] },
+      { name: 'attributes', rows: ['distance : Real'] },
+      { name: 'objective', rows: ['Get there.'] },
+    ])
+    expect(sysmlCompartmentsOf({ metaclass: 'ActorUsage', type: 'Driver' })).toEqual([])
+  })
+
+  it('include a use case with a dashed line that says «include»', () => {
+    expect(SYSML_CONNECTION_METACLASSES).toContain('Include')
+    expect(tidySysmlConnection({ metaclass: 'Include' })).toEqual({ metaclass: 'Include' })
+    expect(sysmlLineKeyword({ metaclass: 'Include' })).toBe('«include»')
+  })
+
+  it('verify a requirement from a verification case: the grid says the case verifies it', () => {
+    let ws = emptyWorkspace()
+    ws = box(ws, 'massLimit', { metaclass: 'RequirementUsage', shortName: 'R1' })
+    ws = box(ws, 'Mass Test', { metaclass: 'VerificationCaseDefinition', subject: { name: 'vehicle', type: 'Vehicle' } })
+    const [requirement, test] = ws.model.objects.map((object) => object.id)
+    ws = line(ws, test!, requirement!, 'Verify')
+    expect(() => validateWorkspace(ws)).not.toThrow()
+    expect(sysmlRequirements(ws)[0]!.verifiedBy).toEqual([{ id: test, name: 'Mass Test' }])
+  })
+})
+
+describe('the hints about cases (SysML 7/10)', () => {
+  const said = (ws: Workspace) => checkWorkspace(ws).filter((hint) => hint.ruleSet === 'sysml').map((hint) => `${hint.rule}: ${hint.message}`)
+
+  it('say when an include does not join two use cases, and when an actor stands in no case', () => {
+    let ws = emptyWorkspace()
+    ws = box(ws, 'Drive', { metaclass: 'UseCaseDefinition' })
+    ws = box(ws, 'Start', { metaclass: 'UseCaseDefinition' })
+    ws = box(ws, 'engine', { metaclass: 'PartUsage' })
+    const [drive, start, engine] = ws.model.objects.map((object) => object.id)
+    ws = line(ws, drive!, start!, 'Include')
+    expect(said(ws)).toEqual([])
+    ws = line(ws, drive!, engine!, 'Include')
+    expect(said(ws)).toEqual(["sysml.include-end: Include 'Drive' to 'engine' ends at Part 'engine', which is no use case: SysML's include joins two use cases"])
+    // An actor at the top stands in no case; inside one it does.
+    let actors = box(emptyWorkspace(), 'driver', { metaclass: 'ActorUsage' })
+    expect(said(actors)).toEqual(["sysml.actor-owner: Actor 'driver' stands in no case or requirement: SysML's actor is one of a case or a requirement"])
+    actors = box(actors, 'Drive', { metaclass: 'UseCaseDefinition' })
+    actors = ensureViewInside(actors, 'Drive')
+    actors = box(actors, 'passenger', { metaclass: 'ActorUsage' }, 'inside-Drive')
+    expect(actors.model.objects.find((object) => object.name === 'passenger')?.parent).toBe('Drive')
+    expect(said(actors)).toEqual(["sysml.actor-owner: Actor 'driver' stands in no case or requirement: SysML's actor is one of a case or a requirement"])
+  })
+})
+
+describe('the sequence view (SysML 7/10)', () => {
+  it('is a notation of its own, "SysML sequence view"', () => {
+    expect(VIEW_NOTATIONS).toContain('sysmlSequence')
+    expect(NOTATION_LABEL.sysmlSequence).toBe('SysML sequence view')
+  })
+
+  it('is an interaction drawn in SysML\'s notation, its boxes the lifelines, its messages written with their payload', () => {
+    let ws = emptyWorkspace()
+    ws = applyEvent(ws, { type: 'interactionAdded', view: L, name: 'Start up', notation: 'sysmlSequence' })
+    const view = ws.views.at(-1)!
+    expect(view).toMatchObject({ name: 'Start up', notation: 'sysmlSequence' })
+    expect(view.interaction).toBeDefined()
+    ws = applyEvent(ws, { type: 'objectAdded', view: view.id, kind: 'box', name: 'driver', details: { sysml: { metaclass: 'PartUsage', type: 'Driver' } } })
+    ws = applyEvent(ws, { type: 'objectAdded', view: view.id, kind: 'box', name: 'car', details: { sysml: { metaclass: 'PartUsage', type: 'Car' } } })
+    const [driver, car] = ws.model.objects.map((object) => object.id)
+    ws = applyEvent(ws, { type: 'messageAdded', view: view.id, kind: 'async', from: driver!, to: car!, text: 'start of StartCmd' })
+    expect(() => validateWorkspace(ws)).not.toThrow()
+    expect(ws.interactions![view.interaction!]!.lifelines.map((one) => one.object)).toEqual([driver, car])
+    // The view as SysML v2 writes it: its lifelines, and the interaction they stand in.
+    const diagram = sysmlDiagramOfView(ws, view.id)
+    expect(diagram.notation).toBe('sysmlSequence')
+    expect(diagram.elements.map((element) => element.name)).toEqual(['driver', 'car'])
+    expect(Object.values(diagram.referred ?? {})).toEqual([
+      expect.objectContaining({ name: 'Start up', notation: 'sysmlSequence', interaction: expect.objectContaining({ fragments: [expect.objectContaining({ from: driver, to: car, text: 'start of StartCmd' })] }) }),
+    ])
+  })
+
+  it('comes in with an import: the messages of an owner a sequence view of that owner, its lifelines the owner\'s parts', () => {
+    const text = `part def Driver;
+part def StartUp {
+    part driver : Driver;
+    part car;
+    message start of StartCmd from driver to car;
+    then message ready from car to driver;
+}
+`
+    const { diagram } = readSysmlDiagram(text)
+    let ws = applyEvent(emptyWorkspace(), { type: 'diagramImported', view: L, diagram })
+    expect(() => validateWorkspace(ws)).not.toThrow()
+    const startUp = ws.model.objects.find((object) => object.name === 'StartUp')!
+    const sequence = ws.views.find((view) => view.notation === 'sysmlSequence')!
+    expect(sequence).toMatchObject({ name: 'StartUp', scope: startUp.id })
+    const interaction = ws.interactions![sequence.interaction!]!
+    const name = (id: string) => ws.model.objects.find((object) => object.id === id)!
+    expect(interaction.lifelines.map((lifeline) => name(lifeline.object).name)).toEqual(['driver', 'car'])
+    expect(interaction.lifelines.every((lifeline) => name(lifeline.object).parent === startUp.id)).toBe(true)
+    expect(ws.model.objects.filter((object) => object.name === 'driver')).toHaveLength(1)
+    expect(interaction.fragments.map((message) => 'text' in message && message.text)).toEqual(['start of StartCmd', 'ready'])
+    // Written back from the view the text came onto, unedited: the same text.
+    expect(writeSysmlDiagram(sysmlDiagramOfView(ws, L))).toBe(text)
+    ws = applyEvent(ws, { type: 'messageMoved', view: sequence.id, message: interaction.fragments[1]!.id, position: 0 })
+    expect(writeSysmlDiagram(sysmlDiagramOfView(ws, L))).toContain('    message ready from car to driver;\n    then message start of StartCmd from driver to car;\n')
+  })
+
+  it('reads and prints a message as SysML writes it: a name, a payload, both or neither', () => {
+    expect(parseSysmlMessage('start of StartCmd')).toEqual({ name: 'start', payload: 'StartCmd' })
+    expect(parseSysmlMessage('of StartCmd')).toEqual({ payload: 'StartCmd' })
+    expect(parseSysmlMessage("'turn on'")).toEqual({ name: 'turn on' })
+    expect(parseSysmlMessage('')).toEqual({})
+    // Text that is no SysML message is its name.
+    expect(parseSysmlMessage('placeOrder()')).toEqual({ name: 'placeOrder()' })
+    expect(printSysmlMessage({ name: 'start', payload: 'StartCmd' })).toBe('start of StartCmd')
+    expect(printSysmlMessage({ name: 'turn on' })).toBe("'turn on'")
+    expect(printSysmlMessage({ payload: 'Ping' })).toBe('of Ping')
+    expect(printSysmlMessage({ name: 'placeOrder()' })).toBe("'placeOrder()'")
+  })
+})

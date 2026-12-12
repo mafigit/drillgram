@@ -1,0 +1,175 @@
+import { describe, expect, it } from 'vitest'
+import fc from 'fast-check'
+import {
+  INTERCONNECTION_LINES,
+  ROOT_VIEW_ID,
+  SYSML_CONNECTION_PARTS,
+  SYSML_ELEMENT_PARTS,
+  addObject,
+  applyEvent,
+  checkWorkspace,
+  connect,
+  effectiveNotation,
+  emptyWorkspace,
+  ensureViewInside,
+  findViewInside,
+  importDiagram,
+  keptPorts,
+  interconnectionLabel,
+  isSysmlDefinition,
+  removeConnections,
+  setViewNotation,
+  sysmlConnectionProblem,
+  sysmlDiagramOfView,
+  sysmlFormat,
+  tidySysmlConnection,
+  validateWorkspace,
+} from '../../index'
+import { readSysmlDiagram } from '../text/index'
+import { SYSML_INTERCONNECTION } from '../testing/sysmlSamples'
+import type { SysmlConnection, SysmlElement, Workspace } from '../../index'
+
+// The interconnection view (SysML 4/10, #96): its metaclasses on the typed layer, its lines' parts,
+// the hint about an end that is no feature of its context, and a text imported onto the view and
+// written back from the workspace.
+
+describe('the interconnection view on the typed layer', () => {
+  it('has connection, interface and flow definitions as definitions, with a definition\'s parts', () => {
+    for (const metaclass of ['ConnectionDefinition', 'InterfaceDefinition', 'FlowDefinition'] as const) {
+      expect(isSysmlDefinition(metaclass)).toBe(true)
+      expect(SYSML_ELEMENT_PARTS[metaclass]).toEqual(SYSML_ELEMENT_PARTS.PartDefinition)
+    }
+  })
+
+  it('keeps on each line the parts its metaclass has: its ends as feature chains, its type, a flow\'s item', () => {
+    expect(SYSML_CONNECTION_PARTS.FlowUsage).toEqual(['sourceChain', 'targetChain', 'type', 'item'])
+    expect(SYSML_CONNECTION_PARTS.BindingConnectorAsUsage).toEqual(['sourceChain', 'targetChain'])
+    expect(SYSML_CONNECTION_PARTS.Specialization).toEqual([])
+    expect(tidySysmlConnection({ metaclass: 'FlowUsage', sourceChain: ' tank.fuelOut ', targetChain: 'engine.fuelIn', item: 'Fuel', type: '' })).toEqual({
+      metaclass: 'FlowUsage',
+      sourceChain: 'tank.fuelOut',
+      targetChain: 'engine.fuelIn',
+      item: 'Fuel',
+    })
+    // A binding carries nothing and is typed by nothing; a specialization has no ends of its own.
+    expect(tidySysmlConnection({ metaclass: 'BindingConnectorAsUsage', item: 'Fuel', type: 'T', sourceChain: 'a' })).toEqual({ metaclass: 'BindingConnectorAsUsage', sourceChain: 'a' })
+    expect(tidySysmlConnection({ metaclass: 'Specialization', sourceChain: 'a' })).toEqual({ metaclass: 'Specialization' })
+    expect(sysmlConnectionProblem({ metaclass: 'ConnectionUsage', sourceChain: 'a.b', type: 'Link' })).toBeUndefined()
+    expect(sysmlConnectionProblem({ metaclass: 'ConnectionUsage', item: 'Fuel' })).toBe('only a flow or a succession flow has an item')
+    expect(sysmlConnectionProblem({ metaclass: 'Redefinition', targetChain: 'a' })).toContain('has a target chain')
+    expect(sysmlConnectionProblem({ metaclass: 'FlowUsage', item: ' ' })).toBe('its item is empty')
+  })
+
+  it('tidies any parts into what is well formed', () => {
+    const value = fc.record({ metaclass: fc.constantFrom(...INTERCONNECTION_LINES, 'Dependency' as const), sourceChain: fc.string(), targetChain: fc.string(), type: fc.string(), item: fc.string() }, { requiredKeys: ['metaclass'] })
+    fc.assert(
+      fc.property(value, (given) => {
+        expect(sysmlConnectionProblem(tidySysmlConnection(given))).toBeUndefined()
+      }),
+    )
+  })
+
+  it('says on the line its keyword, its declaration and its item, as SysML labels it', () => {
+    expect(interconnectionLabel(undefined, { metaclass: 'FlowUsage', item: 'Fuel' })).toBe('of Fuel')
+    expect(interconnectionLabel('fuelFlow', { metaclass: 'FlowUsage', type: 'FuelFlow', item: 'Fuel' })).toBe('fuelFlow : FuelFlow of Fuel')
+    expect(interconnectionLabel(undefined, { metaclass: 'InterfaceUsage', type: 'FuelLine' })).toBe('«interface» : FuelLine')
+    expect(interconnectionLabel(undefined, { metaclass: 'BindingConnectorAsUsage' })).toBe('=')
+    expect(interconnectionLabel(undefined, { metaclass: 'SuccessionFlowUsage' })).toBe('«succession flow»')
+    expect(interconnectionLabel(undefined, { metaclass: 'ConnectionUsage' })).toBeUndefined()
+    expect(interconnectionLabel('Needs', { metaclass: 'Dependency' })).toBeUndefined()
+  })
+})
+
+const L = ROOT_VIEW_ID
+const box = (ws: Workspace, name: string, sysml: SysmlElement, view = L) => addObject(ws, view, 'box', name, { sysml })
+const inside = (ws: Workspace, owner: string) => findViewInside(ensureViewInside(ws, owner), owner)!.id
+const said = (ws: Workspace) => checkWorkspace(ws).filter((hint) => hint.rule === 'sysml.connection-end').map((hint) => hint.message)
+
+/** Part def Car with the parts tank (port fuelOut) and engine (port fuelIn); part def Engine with the port starter. */
+function car(): Workspace {
+  let ws = box(box(emptyWorkspace(), 'Car', { metaclass: 'PartDefinition' }), 'Engine', { metaclass: 'PartDefinition' })
+  ws = ensureViewInside(ensureViewInside(ws, 'Car'), 'Engine')
+  ws = box(box(ws, 'tank', { metaclass: 'PartUsage' }, inside(ws, 'Car')), 'engine', { metaclass: 'PartUsage', type: 'Engine' }, inside(ws, 'Car'))
+  ws = box(ws, 'starter', { metaclass: 'PortUsage' }, inside(ws, 'Engine'))
+  ws = ensureViewInside(ensureViewInside(ws, 'tank'), 'engine')
+  ws = box(ws, 'fuelOut', { metaclass: 'PortUsage', direction: 'out' }, inside(ws, 'tank'))
+  // The ports come onto every view their box is on, as after every change in the app.
+  return keptPorts(box(ws, 'fuelIn', { metaclass: 'PortUsage', direction: 'in' }, inside(ws, 'engine')))
+}
+
+describe('the hint about a connection\'s ends (sysml.connection-end)', () => {
+  it('says nothing of features of one context reached through usages', () => {
+    let ws = car()
+    ws = connect(ws, inside(ws, 'Car'), 'fuelOut', 'fuelIn', undefined, undefined, { metaclass: 'FlowUsage', item: 'Fuel' })
+    ws = connect(ws, inside(ws, 'Car'), 'tank', 'engine', undefined, undefined, { metaclass: 'ConnectionUsage' })
+    expect(ws.model.connections).toHaveLength(2)
+    expect(said(ws)).toEqual([])
+  })
+
+  it('says an end that is a definition, or that stands in one below the context', () => {
+    let ws = car()
+    ws = connect(ws, L, 'Car', 'Engine', undefined, undefined, { metaclass: 'ConnectionUsage' })
+    // From outside the part def Engine, to a port of it: no view shows both, an import draws it.
+    ws = { ...ws, model: { ...ws.model, connections: [...ws.model.connections, { id: 'bound', from: 'starter', to: 'fuelIn', sysml: { metaclass: 'BindingConnectorAsUsage' } }] } }
+    const messages = said(ws)
+    expect(messages).toEqual([
+      "Connection 'Car' to 'Engine' starts at Part def 'Car', which is no feature of its context: Part def 'Car' is no usage; SysML connects the features of one context, reached through usages",
+      "Connection 'Car' to 'Engine' ends at Part def 'Engine', which is no feature of its context: Part def 'Engine' is no usage; SysML connects the features of one context, reached through usages",
+      "Binding 'starter' to 'fuelIn' starts at Port 'starter', which is no feature of its context: it stands in Part def 'Engine', which is no usage; SysML connects the features of one context, reached through usages",
+      "Binding 'starter' to 'fuelIn' ends at Port 'fuelIn', which is no feature of its context: it stands in Part def 'Car', which is no usage; SysML connects the features of one context, reached through usages",
+    ])
+    // Never refused: the workspace is valid, the lines are there.
+    expect(() => validateWorkspace(ws)).not.toThrow()
+    expect(ws.model.connections).toHaveLength(2)
+    // Gone with the lines.
+    ws = removeConnections(ws, ws.model.connections.map((connection) => connection.id))
+    expect(said(ws)).toEqual([])
+  })
+
+  it('takes a port of the context itself as a feature of it', () => {
+    let ws = car()
+    ws = keptPorts(box(ws, 'fuel', { metaclass: 'PortUsage' }, inside(ws, 'Car')))
+    ws = connect(ws, inside(ws, 'Car'), 'fuel', 'fuelOut', undefined, undefined, { metaclass: 'BindingConnectorAsUsage' })
+    expect(ws.model.connections).toHaveLength(1)
+    expect(said(ws)).toEqual([])
+  })
+})
+
+/** The text imported onto a view as the app does it. */
+function imported(text: string, notation?: 'sysmlInterconnection'): Workspace {
+  const read = readSysmlDiagram(text)
+  const top = new Set(read.diagram.elements.filter((element) => element.inside === undefined).map((element) => element.id))
+  const pick = (onTop: boolean) => Object.fromEntries(Object.entries(read.places).filter(([id]) => top.has(id) === onTop))
+  const start = notation === undefined ? emptyWorkspace() : setViewNotation(emptyWorkspace(), L, notation)
+  return importDiagram(start, L, read.diagram, pick(true), pick(false))
+}
+
+const idOf = (ws: Workspace, name: string, parent?: string): string => ws.model.objects.find((object) => object.name === name && (parent === undefined || object.parent === idOf(ws, parent)))!.id
+
+describe('a text of the interconnection view in a workspace', () => {
+  it('comes onto an interconnection view, whose boxes open onto interconnection views, and goes back byte for byte', () => {
+    const ws = imported(SYSML_INTERCONNECTION, 'sysmlInterconnection')
+    expect(() => validateWorkspace(ws)).not.toThrow()
+    expect(ws.model.connections).toHaveLength(5)
+    for (const name of ['VehicleModel', 'Vehicle', 'powertrain']) expect(effectiveNotation(ws, findViewInside(ws, idOf(ws, name))!.id)).toBe('sysmlInterconnection')
+    expect(sysmlFormat.serialize(sysmlDiagramOfView(ws, L))).toBe(SYSML_INTERCONNECTION)
+    // On a view of no notation, the general view, as before; the inside of its boxes too.
+    const general = imported(SYSML_INTERCONNECTION)
+    expect(effectiveNotation(general, findViewInside(general, idOf(general, 'Vehicle'))!.id)).toBe('sysmlGeneral')
+  })
+
+  it('writes a line drawn there, an agent\'s chain as given, in its context', () => {
+    let ws = imported(SYSML_INTERCONNECTION, 'sysmlInterconnection')
+    const view = findViewInside(ws, idOf(ws, 'Vehicle'))!.id
+    const sysml: SysmlConnection = { metaclass: 'ConnectionUsage', targetChain: 'powertrain.fuelIn' }
+    // As an agent's add_relationship does it: an event, which keeps the workspace's text.
+    ws = applyEvent(ws, { type: 'connected', view, from: idOf(ws, 'tank'), to: idOf(ws, 'fuelIn', 'powertrain'), label: 'spare', sysml })
+    expect(ws.model.connections.at(-1)!.sysml).toEqual(sysml)
+    expect(sysmlFormat.serialize(sysmlDiagramOfView(ws, L))).toBe(
+      SYSML_INTERCONNECTION.replace(
+        '        flow of Fuel from tank.fuelOut to powertrain.engine.fuelIn;\n',
+        '        flow of Fuel from tank.fuelOut to powertrain.engine.fuelIn;\n        connection spare connect tank to powertrain.fuelIn;\n',
+      ),
+    )
+  })
+})

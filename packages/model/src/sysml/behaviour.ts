@@ -22,6 +22,7 @@ import type { Size } from '../diagram/workspace'
 import type { UmlControlNode } from '../uml/activity'
 import type { ViewNotation } from '../uml/model'
 import type { SysmlFeature } from './model'
+import { JUNCTION_SIZE, isInterconnectionJunction } from './interconnection'
 
 /** The definitions of behaviour: drawn with square corners, as every definition. */
 export const SYSML_BEHAVIOUR_DEFINITIONS = ['ActionDefinition', 'StateDefinition'] as const
@@ -140,8 +141,9 @@ const NODE_SIZE: Readonly<Record<SysmlControlNode, Size>> = {
   MergeNode: { width: 60, height: 60 },
 }
 
-/** The size the card of a box has by what it is in SysML: a control node's; `undefined` for any other. */
+/** The size the card of a box has by what it is in SysML: a control node's, a junction's (SysML 4/10); `undefined` for any other. */
 export function sysmlNodeSize(sysml: { metaclass: string } | undefined): Size | undefined {
+  if (sysml !== undefined && isInterconnectionJunction(sysml.metaclass)) return JUNCTION_SIZE
   return sysml !== undefined && isSysmlControlNode(sysml.metaclass) ? NODE_SIZE[sysml.metaclass] : undefined
 }
 
@@ -153,6 +155,15 @@ export const SYSML_CONTROL_SIGN: Readonly<Record<SysmlControlNode, UmlControlNod
   JoinNode: 'JoinNode',
   DecisionNode: 'DecisionNode',
   MergeNode: 'MergeNode',
+}
+
+/**
+ * The sign a box is drawn as by what it is in SysML, alone, without a card: a control node UML's
+ * sign for it, the junction of an n-ary connection (SysML 4/10) a diamond. `undefined` for a card.
+ */
+export function sysmlSign(metaclass: unknown): UmlControlNode | undefined {
+  if (isInterconnectionJunction(metaclass)) return 'DecisionNode'
+  return isSysmlControlNode(metaclass) ? SYSML_CONTROL_SIGN[metaclass] : undefined
 }
 
 /** The notation the view inside a box starts with, by what it is in SysML: an action flow, a state transition view, else the general view. */

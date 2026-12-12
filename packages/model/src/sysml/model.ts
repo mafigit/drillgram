@@ -7,7 +7,7 @@
 // repository is copied (docs/agents/sysml.md).
 
 import type { BoxShape } from '../diagram/model'
-import { INTERCONNECTION_CONNECTION_PARTS, INTERCONNECTION_DEFINITIONS, INTERCONNECTION_ELEMENT_PARTS, INTERCONNECTION_KEYWORD, INTERCONNECTION_LINES, interconnectionPartsProblem, tidyInterconnectionParts } from './interconnection'
+import { INTERCONNECTION_CONNECTION_PARTS, INTERCONNECTION_CONNECTIONS, INTERCONNECTION_DEFINITIONS, INTERCONNECTION_ELEMENT_PARTS, INTERCONNECTION_JUNCTIONS, INTERCONNECTION_KEYWORD, JUNCTION_KEYWORD, JUNCTION_PARTS, interconnectionPartsProblem, tidyInterconnectionParts } from './interconnection'
 import type { SysmlInterconnectionParts } from './interconnection'
 import { SYSML_BEHAVIOUR_CONNECTIONS, SYSML_BEHAVIOUR_DEFINITIONS, SYSML_BEHAVIOUR_KEYWORD, SYSML_BEHAVIOUR_LINE_PARTS, SYSML_BEHAVIOUR_PARTS, SYSML_BEHAVIOUR_PART_SAID, SYSML_BEHAVIOUR_TEXT_PARTS, SYSML_BEHAVIOUR_USAGES, SYSML_CONTROL_NODES, sysmlBehaviourLineProblem, tidySysmlBehaviourLine } from './behaviour'
 import type { SysmlBehaviourLineParts, SysmlBehaviourParts } from './behaviour'
@@ -27,7 +27,7 @@ export const SYSML_DEFINITIONS = ['PartDefinition', 'PortDefinition', 'Attribute
 export type SysmlDefinition = (typeof SYSML_DEFINITIONS)[number]
 
 /** The usages of the general view, each of a definition above; drawn with rounded corners. */
-export const SYSML_USAGES = ['PartUsage', 'PortUsage', 'AttributeUsage', 'ItemUsage', ...SYSML_BEHAVIOUR_USAGES, ...REQUIREMENT_USAGES, ...CASE_USAGES, ...OCCURRENCE_USAGES] as const
+export const SYSML_USAGES = ['PartUsage', 'PortUsage', 'AttributeUsage', 'ItemUsage', ...INTERCONNECTION_JUNCTIONS, ...SYSML_BEHAVIOUR_USAGES, ...REQUIREMENT_USAGES, ...CASE_USAGES, ...OCCURRENCE_USAGES] as const
 export type SysmlUsage = (typeof SYSML_USAGES)[number]
 
 /** What is neither: a package, drawn as a folder; the control nodes of behaviour (SysML 6/10), drawn as their sign. */
@@ -69,6 +69,7 @@ export const SYSML_KEYWORD: Readonly<Record<SysmlMetaclass, string>> = {
   ItemUsage: 'item',
   Package: 'package',
   ...INTERCONNECTION_KEYWORD,
+  ...JUNCTION_KEYWORD,
   ...SYSML_BEHAVIOUR_KEYWORD,
   ...REQUIREMENT_KEYWORD,
   ...CASE_KEYWORD,
@@ -190,6 +191,7 @@ export const SYSML_ELEMENT_PARTS: Readonly<Record<SysmlMetaclass, readonly Sysml
   ItemUsage: ['isAbstract', 'shortName', 'type', 'multiplicity', 'direction', 'doc', 'attributes', ...SOURCE_PARTS],
   Package: ['shortName', 'doc', ...SOURCE_PARTS],
   ...INTERCONNECTION_ELEMENT_PARTS,
+  ...JUNCTION_PARTS,
   ...SYSML_BEHAVIOUR_PARTS,
   ...REQUIREMENT_PARTS,
   ...CASE_PARTS,
@@ -219,7 +221,7 @@ export function sysmlShape(sysml: { metaclass: string } | undefined): BoxShape |
  * a part owned by its owner, drawn as a line where the owner is not drawn around it. Each later
  * slice adds its own (a connection, a flow, a satisfy) from a file of its own.
  */
-export const SYSML_CONNECTION_METACLASSES = ['Specialization', 'FeatureTyping', 'Subsetting', 'Redefinition', 'Dependency', 'FeatureMembership', ...INTERCONNECTION_LINES, ...SYSML_BEHAVIOUR_CONNECTIONS, ...REQUIREMENT_CONNECTION_METACLASSES, ...CASE_CONNECTION_METACLASSES, ...ALLOCATION_LINES] as const
+export const SYSML_CONNECTION_METACLASSES = ['Specialization', 'FeatureTyping', 'Subsetting', 'Redefinition', 'Dependency', 'FeatureMembership', ...INTERCONNECTION_CONNECTIONS, ...SYSML_BEHAVIOUR_CONNECTIONS, ...REQUIREMENT_CONNECTION_METACLASSES, ...CASE_CONNECTION_METACLASSES, ...ALLOCATION_LINES] as const
 export type SysmlConnectionMetaclass = (typeof SYSML_CONNECTION_METACLASSES)[number]
 
 export function isSysmlConnectionMetaclass(value: unknown): value is SysmlConnectionMetaclass {

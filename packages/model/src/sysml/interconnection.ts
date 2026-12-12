@@ -7,6 +7,7 @@
 //
 // Our own code, written from the specification's grammar and notation clauses (docs/agents/sysml.md).
 
+import type { Size } from '../diagram/workspace'
 import type { SysmlConnectionMetaclass, SysmlConnectionPart, SysmlElementPart } from './model'
 
 /** The definitions of the interconnection view: drawn with square corners, as every definition. */
@@ -30,6 +31,40 @@ export const INTERCONNECTION_KEYWORD: Readonly<Record<InterconnectionDefinition,
   InterfaceDefinition: 'interface def',
   FlowDefinition: 'flow def',
 }
+
+/**
+ * A connection or an interface of more than two ends, `connect (a.p, b.q, c.r)`, drawn as UML draws
+ * an n-ary association: a small diamond, its junction, with a line to each end
+ * (`EndFeatureMembership`). The junction is a box of the connection's metaclass, a usage, in its
+ * context; its name and type are the connection's. A connection of two ends stays a line.
+ */
+const among = <T extends string>(list: readonly T[], value: unknown): value is T => typeof value === 'string' && (list as readonly string[]).includes(value)
+
+export const INTERCONNECTION_JUNCTIONS = ['ConnectionUsage', 'InterfaceUsage'] as const
+export type InterconnectionJunction = (typeof INTERCONNECTION_JUNCTIONS)[number]
+
+/** The keyword of a junction, which also names one that has no name of its own. */
+export const JUNCTION_KEYWORD: Readonly<Record<InterconnectionJunction, string>> = {
+  ConnectionUsage: 'connection',
+  InterfaceUsage: 'interface',
+}
+
+/** What a junction keeps: its type, and where it was read from. */
+export const JUNCTION_PARTS: Readonly<Record<InterconnectionJunction, readonly SysmlElementPart[]>> = {
+  ConnectionUsage: ['type', 'origin', 'unmapped'],
+  InterfaceUsage: ['type', 'origin', 'unmapped'],
+}
+
+/** The size of a junction's card on any view: its diamond. */
+export const JUNCTION_SIZE: Size = { width: 32, height: 32 }
+
+/** Whether a box's metaclass is a junction of an n-ary connection. */
+export function isInterconnectionJunction(metaclass: unknown): metaclass is InterconnectionJunction {
+  return among(INTERCONNECTION_JUNCTIONS, metaclass)
+}
+
+/** The line from a junction to one of its ends: SysML 2.0's membership of an end feature, its chain as written in `targetChain`. */
+export const JUNCTION_END = 'EndFeatureMembership' as const
 
 /** What a definition of the interconnection view keeps: as a part def, its ends among its ports. */
 const DEFINITION_PARTS = ['isAbstract', 'shortName', 'doc', 'attributes', 'ports', 'origin', 'unmapped'] as const satisfies readonly SysmlElementPart[]
@@ -58,16 +93,19 @@ export interface SysmlInterconnectionParts {
 
 const ENDS = ['sourceChain', 'targetChain'] as const satisfies readonly SysmlConnectionPart[]
 
-/** The parts each line keeps, as UML's `CONNECTION_PARTS`. A binding is typed by nothing and carries nothing. */
-export const INTERCONNECTION_CONNECTION_PARTS: Readonly<Record<InterconnectionLine, readonly SysmlConnectionPart[]>> = {
+/** Every connection metaclass of the interconnection view: its lines, and the line from a junction to an end. */
+export const INTERCONNECTION_CONNECTIONS = [...INTERCONNECTION_LINES, JUNCTION_END] as const
+export type InterconnectionConnection = (typeof INTERCONNECTION_CONNECTIONS)[number]
+
+/** The parts each line keeps, as UML's `CONNECTION_PARTS`. A binding is typed by nothing and carries nothing; a junction's end keeps its chain. */
+export const INTERCONNECTION_CONNECTION_PARTS: Readonly<Record<InterconnectionConnection, readonly SysmlConnectionPart[]>> = {
   ConnectionUsage: [...ENDS, 'type'],
   InterfaceUsage: [...ENDS, 'type'],
   BindingConnectorAsUsage: [...ENDS],
   FlowUsage: [...ENDS, 'type', 'item'],
   SuccessionFlowUsage: [...ENDS, 'type', 'item'],
+  EndFeatureMembership: ['targetChain'],
 }
-
-const among = <T extends string>(list: readonly T[], value: unknown): value is T => typeof value === 'string' && (list as readonly string[]).includes(value)
 
 export function isInterconnectionLine(metaclass: unknown): metaclass is InterconnectionLine {
   return among(INTERCONNECTION_LINES, metaclass)
@@ -84,7 +122,8 @@ const PART_SAID: Record<keyof SysmlInterconnectionParts, string> = {
   item: 'has an item',
 }
 
-const partsOf = (metaclass: string): readonly SysmlConnectionPart[] => (isInterconnectionLine(metaclass) ? INTERCONNECTION_CONNECTION_PARTS[metaclass] : [])
+const isConnection = (metaclass: unknown): metaclass is InterconnectionConnection => among(INTERCONNECTION_CONNECTIONS, metaclass)
+const partsOf = (metaclass: string): readonly SysmlConnectionPart[] => (isConnection(metaclass) ? INTERCONNECTION_CONNECTION_PARTS[metaclass] : [])
 
 const said = (value: unknown) => typeof value === 'string' && value.trim() !== '' && !/[\r\n]/.test(value)
 
@@ -94,8 +133,8 @@ export function interconnectionPartsProblem(sysml: Record<string, unknown>): str
   for (const part of Object.keys(PART_SAID) as (keyof SysmlInterconnectionParts)[]) {
     if (sysml[part] === undefined) continue
     if (!partsOf(metaclass).includes(part)) {
-      const owners = INTERCONNECTION_LINES.filter((line) => INTERCONNECTION_CONNECTION_PARTS[line].includes(part))
-      return `only ${owners.map((line) => `a ${lineWords(line)}`).join(' or ')} ${PART_SAID[part]}`
+      const owners = INTERCONNECTION_CONNECTIONS.filter((line) => INTERCONNECTION_CONNECTION_PARTS[line].includes(part))
+      return `only ${owners.map((line) => `a ${line === JUNCTION_END ? 'connection end' : lineWords(line)}`).join(' or ')} ${PART_SAID[part]}`
     }
     if (!said(sysml[part])) return `its ${part} is empty`
   }
@@ -143,4 +182,15 @@ export function interconnectionLabel(label: string | undefined, sysml: ({ metacl
     sysml.item !== undefined ? `of ${sysml.item}` : undefined,
   ].filter((word) => word !== undefined)
   return words.length > 0 ? words.join(' ') : undefined
+}
+
+/**
+ * What a junction says beside its diamond (SysML 4/10): an interface its keyword, then its name
+ * where it has one of its own and its type, `hub : Hub`. Empty for a connection of neither.
+ */
+export function junctionTitle(name: string, sysml: { metaclass: string; type?: string }): string {
+  if (!isInterconnectionJunction(sysml.metaclass)) return name
+  const own = name !== JUNCTION_KEYWORD[sysml.metaclass] ? name : undefined
+  const declaration = [own, sysml.type !== undefined ? `: ${sysml.type}` : undefined].filter((word) => word !== undefined).join(' ')
+  return [sysml.metaclass === 'InterfaceUsage' ? '«interface»' : undefined, declaration === '' ? undefined : declaration].filter((word) => word !== undefined).join(' ')
 }

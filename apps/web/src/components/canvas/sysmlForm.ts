@@ -1,7 +1,7 @@
-import { SYSML_CONNECTION_METACLASSES, isSysmlControlNode, isSysmlDefinition, isSysmlUsage, parseSysmlConstraint, parseSysmlFeature, printSysmlConstraint, printSysmlFeature, sysmlElementHas, tidySysmlElement } from '@drillgram/model'
+import { SYSML_CONNECTION_METACLASSES, isSysmlDefinition, sysmlSign, isSysmlUsage, parseSysmlConstraint, parseSysmlFeature, printSysmlConstraint, printSysmlFeature, sysmlElementHas, tidySysmlElement } from '@drillgram/model'
 import type { BoxShape, ElementKind, SysmlConnectionMetaclass, SysmlDirection, SysmlElement, SysmlFeature, SysmlMetaclass, UmlElement } from '@drillgram/model'
 import { drawnAsClassifier } from './umlForm'
-import { INTERCONNECTION_ABOUT, INTERCONNECTION_LABEL, INTERCONNECTION_RELATIONSHIP_LABEL } from './sysmlInterconnection'
+import { INTERCONNECTION_ABOUT, INTERCONNECTION_LABEL, INTERCONNECTION_RELATIONSHIP_LABEL, JUNCTION_ABOUT, JUNCTION_LABEL } from './sysmlInterconnection'
 import { REQUIREMENT_ABOUT, REQUIREMENT_LABEL, REQUIREMENT_LIBRARY, REQUIREMENT_RELATIONSHIP_LABEL } from './sysmlRequirements'
 import { CASE_ABOUT, CASE_LABEL, CASE_LIBRARY, CASE_RELATIONSHIP_LABEL } from './sysmlCases'
 
@@ -62,6 +62,7 @@ export const SYSML_LABEL: Record<SysmlMetaclass, string> = {
   ItemUsage: 'Item',
   Package: 'Package',
   ...INTERCONNECTION_LABEL,
+  ...JUNCTION_LABEL,
   ...REQUIREMENT_LABEL,
   // Behaviour (SysML 6/10).
   ActionDefinition: 'Action def',
@@ -92,6 +93,7 @@ export const SYSML_ABOUT: Record<SysmlMetaclass, string> = {
   ItemUsage: 'An item of its owner, typed by an item def',
   Package: 'A folder of definitions and usages',
   ...INTERCONNECTION_ABOUT,
+  ...JUNCTION_ABOUT,
   ...REQUIREMENT_ABOUT,
   ActionDefinition: 'A kind of action: opens onto its action flow; its parameters are pins on its border',
   ActionUsage: 'A step of a flow, typed by an action def: rounded, «action»',
@@ -241,8 +243,8 @@ export const sysmlFormHas = sysmlElementHas
  * classifier, which came first.
  */
 export function drawnAsSysml(card: { kind: ElementKind; shape?: BoxShape | ''; uml?: UmlElement; sysml?: SysmlElement }): boolean {
-  // A control node (SysML 6/10) is its sign alone, as UML's are.
-  if (!card.sysml || card.shape || isSysmlControlNode(card.sysml.metaclass)) return false
+  // A control node (SysML 6/10) is its sign alone, as UML's are; so is a junction (SysML 4/10), a diamond.
+  if (!card.sysml || card.shape || sysmlSign(card.sysml.metaclass) !== undefined) return false
   return !drawnAsClassifier(card)
 }
 

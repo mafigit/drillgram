@@ -552,6 +552,27 @@ export class SysmlTextEditor {
     return { node: elements[0]! }
   }
 
+  /**
+   * Writes a member anew in its place, as SysML v2 text (`connect (a, b, c);`): what it says goes,
+   * the notes and the space around it stay, and it stays the target it was, for the edits after.
+   */
+  replaceMember(target: SysmlEditTarget, member: string): void {
+    const node = this.node(target)
+    let tree: SysmlNode
+    try {
+      tree = parseSysmlTree(member.replace(/\r\n|\r/g, '\n'))
+    } catch (error) {
+      if (error instanceof SysmlSyntaxError) throw new SysmlEditError(`The member does not read: ${error.message} In: ${member}`)
+      throw error
+    }
+    const elements = tree.children.filter(isElement)
+    if (elements.length !== 1) throw new SysmlEditError(`A member is one element, not ${elements.length}: ${member}`)
+    const fresh = elements[0]!
+    node.kind = fresh.kind
+    node.children.splice(0, node.children.length, ...fresh.children)
+    this.adopt(node)
+  }
+
   /** Takes a member out, with the notes on the lines right above it and after it on its line. Around it, no more blank lines than were on either side. */
   removeMember(target: SysmlEditTarget): void {
     this.cut(this.node(target))

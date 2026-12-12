@@ -1,4 +1,4 @@
-import type { InterconnectionDefinition, InterconnectionLine, SysmlDirection } from '@drillgram/model'
+import type { InterconnectionConnection, InterconnectionDefinition, InterconnectionJunction, SysmlDirection } from '@drillgram/model'
 
 // SysML v2's interconnection view on the canvas (SysML 4/10, #96): the names the library, the forms
 // and the key give its definitions and lines, and how a port shows its direction. The tables of
@@ -19,22 +19,39 @@ export const INTERCONNECTION_ABOUT: Readonly<Record<InterconnectionDefinition, s
 }
 
 /** The names the form of a line gives each line of the interconnection view. */
-export const INTERCONNECTION_RELATIONSHIP_LABEL: Readonly<Record<InterconnectionLine, string>> = {
+export const INTERCONNECTION_RELATIONSHIP_LABEL: Readonly<Record<InterconnectionConnection, string>> = {
   ConnectionUsage: 'Connection',
   InterfaceUsage: 'Interface',
   BindingConnectorAsUsage: 'Binding',
   FlowUsage: 'Flow',
   SuccessionFlowUsage: 'Succession flow',
+  EndFeatureMembership: 'Connection end',
 }
 
 /** What the key says each line is, with the text SysML v2 writes for it. */
-export const INTERCONNECTION_KEY_WORDS: Readonly<Record<InterconnectionLine, string>> = {
+export const INTERCONNECTION_KEY_WORDS: Readonly<Record<InterconnectionConnection, string>> = {
   ConnectionUsage: 'Connection: connect a.p to b.q',
   InterfaceUsage: 'Interface: «interface» between ports',
   BindingConnectorAsUsage: 'Binding: = , both ends the same',
   FlowUsage: 'Flow: of Item, the arrow the way it flows',
   SuccessionFlowUsage: 'Succession flow: dashed, after its source is done',
+  EndFeatureMembership: 'Connection end: from the diamond of an n-ary connection to one of its ends',
 }
+
+/** The names the form gives the junction of an n-ary connection, a usage (SysML 4/10). */
+export const JUNCTION_LABEL: Readonly<Record<InterconnectionJunction, string>> = {
+  ConnectionUsage: 'Connection (n-ary)',
+  InterfaceUsage: 'Interface (n-ary)',
+}
+
+/** What each junction is for, in one line. */
+export const JUNCTION_ABOUT: Readonly<Record<InterconnectionJunction, string>> = {
+  ConnectionUsage: 'A connection of more than two ends: a diamond, a line to each end',
+  InterfaceUsage: 'An interface of more than two ends: a diamond, a line to each port',
+}
+
+/** What the key says the diamond of an n-ary connection is. */
+export const JUNCTION_KEY = 'N-ary connection: a diamond, a line to each of its ends'
 
 /** What the key says a port's arrow is. */
 export const PORT_DIRECTION_KEY = 'Port direction: the arrow in its square, into its owner or out of it'

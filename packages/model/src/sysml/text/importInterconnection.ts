@@ -1,5 +1,5 @@
 import { isSysmlToken, printSysml } from './cst'
-import { isInterconnectionFlow, isInterconnectionLine, tidyInterconnectionParts } from '../interconnection'
+import { JUNCTION_END, isInterconnectionFlow, isInterconnectionJunction, isInterconnectionLine, tidyInterconnectionParts } from '../interconnection'
 import type { InterconnectionDefinition, SysmlInterconnectionParts } from '../interconnection'
 import type { SysmlNode } from './cst'
 import type { SysmlTextDocument, SysmlTextElement, SysmlTextReference } from './document'
@@ -16,8 +16,11 @@ import type { SysmlConnection } from '../model'
 //   (`sourceChain`, `targetChain`), so a step that goes on into a part's type (`engine.fuelIn`, where
 //   `fuelIn` is a port of the part def `Engine`) stays in the text and the line runs to `engine`.
 // - What a line has no place for stays kept text: a statement with members, a name of its own on
-//   an end (`[1] a ::> x`), more than two ends, a multiplicity, a value, a modifier, a short name, a
-//   message, and an end whose first step is no box (the standard library's, an action).
+//   an end (`[1] a ::> x`), a multiplicity, a value, a modifier, a short name, a message, and an end
+//   whose first step is no box (the standard library's, an action).
+// - A connection or an interface of more than two ends, `connect (a.p, b.q, c.r)`, that says no more
+//   than its name, its type and its ends is a box, its junction (`isJunctionStatement`), with a line
+//   to each end (`junctionEnds`), each keeping its chain.
 
 /** The definitions of the interconnection view, each a box of its metaclass (`import.ts` `BOXES`). */
 export const INTERCONNECTION_BOXES: Readonly<Record<InterconnectionDefinition, InterconnectionDefinition>> = {
@@ -46,13 +49,26 @@ function bareEnd(end: SysmlNode): boolean {
 
 /** Whether a statement says no more than a line keeps: its name, its type, a flow's item, two ends. */
 function isLineStatement(element: SysmlTextElement): boolean {
+  return isInterconnectionLine(element.metaclass) && saysOnly(element, 2)
+}
+
+/**
+ * Whether a statement is a connection or an interface of more than two ends, `connect (a, b, c)`,
+ * that says no more than its junction keeps: its name, its type, its ends.
+ */
+export function isJunctionStatement(element: SysmlTextElement): boolean {
+  return isInterconnectionJunction(element.metaclass) && nodesOf(element.node, (kind) => kind === 'ConnectorEnd').length > 2 && saysOnly(element, undefined)
+}
+
+/** Whether a statement says no more than its name, its type, a flow's item and ends that are chains alone: two, or (undefined) any number. */
+function saysOnly(element: SysmlTextElement, count: number | undefined): boolean {
   const { modifiers } = element
   const ends = nodesOf(element.node, (kind) => END_KINDS.has(kind))
   const flow = isInterconnectionFlow(element.metaclass)
+  const endCount = count ?? ends.length
   return (
-    isInterconnectionLine(element.metaclass) &&
     !nodesOf(element.node, (kind) => kind === 'MessageEvent').length &&
-    ends.length === 2 &&
+    ends.length === endCount &&
     ends.every(bareEnd) &&
     element.members.length === 0 &&
     element.shortName === undefined &&
@@ -63,7 +79,7 @@ function isLineStatement(element: SysmlTextElement): boolean {
     element.value === undefined &&
     modifiers.direction === undefined &&
     !Object.entries(modifiers).some(([flag, set]) => flag !== 'direction' && set === true) &&
-    element.references.filter((reference) => reference.role === 'end').length === 2 &&
+    element.references.filter((reference) => reference.role === 'end').length === endCount &&
     element.references.filter((reference) => reference.role === 'typing').length <= 1 &&
     element.references.every(
       (reference) => reference.role === 'end' || (reference.role === 'typing' && !reference.conjugated) || (flow && reference.role === 'payload'),
@@ -111,4 +127,15 @@ export function readInterconnection(element: SysmlTextElement, document: SysmlTe
   }
   const metaclass = element.metaclass as SysmlConnection['metaclass']
   return { from, to, ...(element.name !== undefined && { label: element.name }), sysml: { metaclass, ...tidyInterconnectionParts(metaclass, parts as Record<string, unknown>) } }
+}
+
+/** The ends of a junction as read: the box each runs to, and its chain as written. Undefined where an end is no box: then the statement is kept as its text. */
+export function junctionEnds(element: SysmlTextElement, document: SysmlTextDocument, idOf: (element: SysmlTextElement) => string | undefined): { to: string; chain: string }[] | undefined {
+  const ends = element.references.filter((reference) => reference.role === 'end').map((reference) => ({ to: endBox(document, reference, idOf), chain: reference.text }))
+  return ends.every((end) => end.to !== undefined) ? (ends as { to: string; chain: string }[]) : undefined
+}
+
+/** The lines from a junction to its ends, in the order of the text. */
+export function junctionLines(junction: string, ends: readonly { to: string; chain: string }[]): InterconnectionRead[] {
+  return ends.map((end) => ({ from: junction, to: end.to, sysml: { metaclass: JUNCTION_END, targetChain: end.chain } }))
 }

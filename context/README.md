@@ -471,7 +471,9 @@ Project started 2026-11-03.
   nested feature (`powertrain.engine.inlet`): it runs to the innermost box, the chain kept
   (`sourceChain`, `targetChain`), and the export writes it as it came in (byte for byte unedited),
   a drawn line in its context, the part nearest above both ends. The hint `sysml.connection-end`
-  says an end that is no feature of its context. Code in `sysml/interconnection.ts`,
+  says an end that is no feature of its context. A connection of more than two ends is a small
+  diamond, its junction (a `ConnectionUsage` or `InterfaceUsage` box), with a line
+  (`EndFeatureMembership`) to each end. Code in `sysml/interconnection.ts`,
   `interconnectionHints.ts`, `sysml/text/importInterconnection.ts`, `exportInterconnection.ts`,
   `canvas/sysmlInterconnection.ts`; MCP: `sysml` on the relationship tools takes the chains, the
   type and the item.

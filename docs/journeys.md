@@ -4993,6 +4993,22 @@ no hint is left. The flow's form shows its item "Fuel" and the chains of its end
 export writes the flow anew in "Vehicle", `flow of fuel : Fuel from tank.fuelOut to
 powertrain.engine.inlet.fuel;`, the chain going on into the port's type.
 
+### A connection of three ends
+
+1. Under File, "Import", "SysML v2", open a `.sysml` file of a rig: a part def "Rig" with the
+   parts "tank", "engine" and "cooler", each with a port, and one connection of three ends,
+   `connection circuit : Circuit connect (tank.fuelOut, engine.fuelIn, cooler.coolant)`.
+2. Open "Plant", then "Rig"; look at the connection and the key.
+3. Go back to the Overview and export it as SysML v2.
+4. Open "Plant", then "Rig"; reach the line from "circuit" to "coolant" with Tab, press Enter and
+   "Delete relationship". Export again.
+
+Expected: the connection is a small diamond, "circuit : Circuit" below it, with nothing inside it
+to open, and a line from it to each of the three ports; the key says "N-ary connection: a diamond,
+a line to each of its ends". Exported unedited, the file is the one imported, byte for byte. With
+the cooler's end taken off, the export writes the connection anew in its place with the two ends
+left: `connection circuit : Circuit connect (tank.fuelOut, engine.fuelIn);`.
+
 ## J144 SysML requirements
 
 Test: `apps/web/e2e/j144-sysml-requirements.spec.ts`

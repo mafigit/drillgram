@@ -7,7 +7,7 @@ import { REQUIREMENT_RELATIONSHIP_WORDS } from '../components/canvas/sysmlRequir
 import { CASE_RELATIONSHIP_WORDS } from '../components/canvas/sysmlCases'
 import type { GroupStyleLook } from '../components/canvas/groupStyles'
 import type { StructureKeySign } from '../components/canvas/componentNodes'
-import { INTERCONNECTION_KEY_WORDS, PORT_DIRECTION_KEY } from '../components/canvas/sysmlInterconnection'
+import { INTERCONNECTION_KEY_WORDS, JUNCTION_KEY, PORT_DIRECTION_KEY } from '../components/canvas/sysmlInterconnection'
 
 // The key of a diagram (c4model.com/diagrams/notation): every colour, shape, icon, border and
 // line on it, each once, drawn as it looks (J92). "Every visual variation is a claim": each entry
@@ -182,8 +182,9 @@ export interface DiagramKey {
     nodes?: readonly SysmlControlNode[]
     pins?: boolean
     guards?: boolean
-    /** The interconnection view (SysML 4/10): a port with a direction, its arrow. */
+    /** The interconnection view (SysML 4/10): a port with a direction, its arrow; the diamond of an n-ary connection. */
     directions?: boolean
+    junctions?: boolean
     /** Cases (SysML 7/10): an actor's stick figure. */
     actors?: boolean
   }
@@ -399,6 +400,7 @@ export function keyList(key: DiagramKey): KeyEntry[] {
   if (key.sysml?.actors) entries.push({ id: 'sysml:actor', words: 'Actor: a stick figure in its case', sign: { type: 'sysml', look: 'actor' } })
   if (key.sysml?.ports) entries.push({ id: 'sysml:port', words: "Port: a square on its owner's border", sign: { type: 'umlStructure', sign: 'port' } })
   if (key.sysml?.directions) entries.push({ id: 'sysml:port-direction', words: PORT_DIRECTION_KEY, sign: { type: 'sysml', look: 'direction' } })
+  if (key.sysml?.junctions) entries.push({ id: 'sysml:junction', words: JUNCTION_KEY, sign: { type: 'umlActivityNode', node: 'DecisionNode' } })
   for (const kind of key.sysml?.relationships ?? []) entries.push({ id: `sysml:${slug(kind.replace(/([a-z])([A-Z])/g, '$1-$2'))}`, words: SYSML_RELATIONSHIP_WORDS[kind], sign: { type: 'sysml', look: kind } })
   // Behaviour (SysML 6/10): each control node by UML's sign for it, a pin by a port's square, a guard.
   const nodesSaid = new Set<string>()

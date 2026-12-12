@@ -329,6 +329,26 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   is kept as typed, as an agent's is: the line still runs between its boxes (J143).
 - **MCP**: `sysml` on `add_relationship` and `edit_relationship` takes `sourceChain`, `targetChain`,
   `type` and `item`; `set_view_notation` `sysmlInterconnection`; a J7 step.
+- **N-ary connections** (`connect (a.p, b.q, c.r)`, `interface (…)`, `connection hub : Hub connect
+  (…)`), as UML draws an n-ary association: the connection is a box, its junction, a usage of the
+  metaclass `ConnectionUsage` or `InterfaceUsage` (`INTERCONNECTION_JUNCTIONS`, keeping its `type`)
+  in its context, drawn as a small diamond (`sysmlSign`, `JUNCTION_SIZE` 32 px) with its name and
+  type below it (`junctionTitle`: `hub : Hub`, an interface `«interface»`; one of no name is named
+  by its keyword and shows none), and nothing inside it to open. A line of the metaclass
+  `EndFeatureMembership` (SysML 2.0's membership of an end feature) runs from it to each end, in
+  the order of the ends, its `targetChain` the end as written. The import reads one that says no
+  more than its name, its type and three ends or more that are chains alone, each end's first step
+  a box (`isJunctionStatement`, `junctionEnds`; else kept text, as before); a connection of two
+  ends stays a line. The export writes a junction as its statement in its owner
+  (`junctionStatement`), its ends chains from there; an imported one stays byte for byte while the
+  ends it would write are the ones written and it is named as before (its name and type are the
+  box's: a rename follows its names as any box's), else it is written anew in its place
+  (`editJunctions`, the editor's `replaceMember`, which keeps the element's place and identity for
+  the edits after it). One of fewer than two ends is written as its declaration alone
+  (`connection hub;`): SysML 2.0's grammar connects two ends at least. The key says "N-ary
+  connection: a diamond, a line to each of its ends" and "Connection end"; the picture draws the
+  diamond and its title. MCP: `add_box` with `sysml.metaclass` `ConnectionUsage`, then an
+  `add_relationship` `EndFeatureMembership` to each end (J7).
 - **The hint** `sysml.connection-end` (`sysml/interconnectionHints.ts`), below.
 - **Flows in actions** (SysML 6/10's behaviour): a flow between actions is read as a line too, from
   the box of each end's chain; a chain that names a parameter (`a.out`, a row with a pin, no box)

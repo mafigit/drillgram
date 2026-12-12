@@ -243,6 +243,36 @@ export const SYSML_INTERCONNECTION = `package VehicleModel {
 }
 `
 
+/**
+ * A rig of our own (SysML 4/10's gaps closed): a tank, an engine and a cooler joined by connections
+ * of three ends, one typed by a connection def of three ends, an interface of three ports.
+ */
+export const SYSML_INTERCONNECTION_GAPS = `package Plant {
+    item def Fuel;
+    port def FuelPort {
+        out item fuel : Fuel;
+    }
+    connection def Circuit {
+        end part source;
+        end part sink;
+        end part spill;
+    }
+    part def Rig {
+        part tank {
+            out port fuelOut : FuelPort;
+        }
+        part engine {
+            in port fuelIn : ~FuelPort;
+        }
+        part cooler {
+            port coolant;
+        }
+        connection circuit : Circuit connect (tank, engine, cooler);
+        interface (tank.fuelOut, engine.fuelIn, cooler.coolant);
+    }
+}
+`
+
 export const SYSML_ROUND_TRIPS: SysmlSample[] = [
   {
     name: 'round-trip-vehicles',
@@ -478,6 +508,11 @@ package Mission {
     text: SYSML_INTERCONNECTION,
   },
   {
+    // SysML 4/10's gaps closed: connections of three ends, each a junction with a line to each end.
+    name: 'round-trip-interconnection-gaps',
+    text: SYSML_INTERCONNECTION_GAPS,
+  },
+  {
     // SysML 8/10: allocations between a logical and a physical architecture, one nested, and views
     // that expose parts, with a filter, a viewpoint and renderings, which the import reads as views.
     name: 'round-trip-allocations-and-views',
@@ -680,6 +715,8 @@ const DRAWN_INTERCONNECTION: Diagram = {
     { id: 'in', kind: 'box', name: 'fuelIn', inside: 'power', sysml: { metaclass: 'PortUsage', direction: 'in', type: 'FuelPort', isConjugated: true } },
     { id: 'engine', kind: 'box', name: 'engine', inside: 'power', sysml: { metaclass: 'PartUsage' } },
     { id: 'inlet', kind: 'box', name: 'inlet', inside: 'engine', sysml: { metaclass: 'PortUsage', direction: 'in', type: 'FuelPort', isConjugated: true } },
+    // A connection of three ends (SysML 4/10's gaps): its junction, a line to each end.
+    { id: 'bus', kind: 'box', name: 'bus', inside: 'car', sysml: { metaclass: 'ConnectionUsage' } },
   ],
   relationships: [
     { from: 'out', to: 'in', sysml: { metaclass: 'InterfaceUsage', type: 'FuelLine' } },
@@ -687,6 +724,9 @@ const DRAWN_INTERCONNECTION: Diagram = {
     { from: 'out', to: 'inlet', label: 'feed', sysml: { metaclass: 'FlowUsage', type: 'FuelFlow', item: 'Fuel' } },
     { from: 'tank', to: 'power', sysml: { metaclass: 'ConnectionUsage', type: 'Mount' } },
     { from: 'out', to: 'inlet', sysml: { metaclass: 'SuccessionFlowUsage', item: 'Fuel' } },
+    { from: 'bus', to: 'tank', sysml: { metaclass: 'EndFeatureMembership' } },
+    { from: 'bus', to: 'power', sysml: { metaclass: 'EndFeatureMembership' } },
+    { from: 'bus', to: 'in', sysml: { metaclass: 'EndFeatureMembership' } },
   ],
   layout: {
     boxes: {
@@ -1037,9 +1077,23 @@ export function exportedSysmlSamples(): SysmlSample[] {
     { name: 'exported-allocations-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_ALLOCATIONS)) },
     { name: 'exported-gaps-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_GAPS)) },
     { name: 'round-trip-allocations-and-views-edited', text: editedAllocationsAndViews(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-allocations-and-views')!.text) },
+    { name: 'round-trip-interconnection-gaps-edited', text: editedInterconnectionGaps(SYSML_INTERCONNECTION_GAPS) },
     { name: 'round-trip-filtered-views-edited', text: editedFilteredViews(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-filtered-views')!.text) },
     ...SYSML_ROUND_TRIPS.map((one) => ({ name: `${one.name}-exported`, text: exportedSysml(one.text) })),
   ]
+}
+
+/**
+ * SysML 4/10's gaps edited and written by the export: an end taken off the interface of three
+ * ports, which is written anew in its place with two, and the cooler renamed, its names following.
+ */
+export function editedInterconnectionGaps(text: string): string {
+  const diagram = sysmlFormat.parse(text)
+  const named = (name: string) => diagram.elements.find((one) => one.name === name)!
+  const [junction, coolant] = [named('interface'), named('coolant')]
+  diagram.relationships = diagram.relationships.filter((line) => !(line.from === junction.id && line.to === coolant.id))
+  named('cooler').name = 'radiator'
+  return sysmlFormat.serialize(diagram)
 }
 
 /**

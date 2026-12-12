@@ -1,6 +1,6 @@
 import { sysmlName, writeSysmlMember } from './writer'
-import { readInterconnection } from './importInterconnection'
-import { INTERCONNECTION_DEFINITIONS, isInterconnectionLine } from '../interconnection'
+import { isJunctionStatement, readInterconnection } from './importInterconnection'
+import { INTERCONNECTION_DEFINITIONS, JUNCTION_END, JUNCTION_KEYWORD, isInterconnectionJunction, isInterconnectionLine } from '../interconnection'
 import { isSysmlUsage, sameSysml } from '../model'
 import { sysmlTree } from '../tree'
 import type { SysmlEditTarget, SysmlPlace, SysmlTextEditor } from './editor'
@@ -19,6 +19,10 @@ import type { Diagram, Relationship } from '../../diagram/model'
 // - A text imported is edited as the export edits it: a statement whose line is still there, the
 //   same, stays as it is, byte for byte; one whose line is gone or was changed goes; a line new or
 //   changed is a statement at the end of its context.
+// - The junction of an n-ary connection is a box whose statement is `connection hub : Hub connect
+//   (a.p, b.q, c.r);` in its owner, its context: an end for each of its lines, in their order
+//   (`junctionStatement`). An imported one stays as written while it says the same ends; else it
+//   is written anew in its place.
 
 /** The boxes above a box, nearest first. */
 const above = (node: SysmlTreeNode): SysmlTreeNode[] => {
@@ -119,6 +123,35 @@ export function interconnectionStatement(tree: SysmlTree, line: Relationship, co
   }
 }
 
+/** The lines from a junction to its ends, in their order. */
+const junctionLinesOf = (tree: SysmlTree, lines: readonly Relationship[], junction: SysmlTreeNode) =>
+  lines.filter((line) => line.from === junction.element.id && line.sysml?.metaclass === JUNCTION_END && tree.nodes.has(line.to))
+
+/** The ends of a junction as the text writes them: a chain from the junction's owner, its context, to each end's box. */
+function junctionChains(tree: SysmlTree, lines: readonly Relationship[], junction: SysmlTreeNode): string[] {
+  return junctionLinesOf(tree, lines, junction).map((line) => endChain(junction.parent, tree.nodes.get(line.to)!, line.sysml!.targetChain))
+}
+
+/** Whether a junction's name is one of its own: one named by its keyword alone has none. */
+const ownName = (junction: SysmlTreeNode) => isInterconnectionJunction(junction.element.sysml?.metaclass) && junction.element.name !== JUNCTION_KEYWORD[junction.element.sysml.metaclass]
+
+/**
+ * The statement of a junction, an n-ary connection or interface (SysML 4/10), `connection hub : Hub
+ * connect (a.p, b.q, c.r);`; undefined for a box that is no junction.
+ */
+export function junctionStatement(tree: SysmlTree, lines: readonly Relationship[], junction: SysmlTreeNode): string | undefined {
+  const sysml = junction.element.sysml
+  if (sysml === undefined || !isInterconnectionJunction(sysml.metaclass)) return undefined
+  const chains = junctionChains(tree, lines, junction)
+  const ends = `(${chains.join(', ')})`
+  const declaration = [ownName(junction) ? sysmlName(junction.element.name) : undefined, sysml.type === undefined ? undefined : `: ${sysml.type}`].filter((word) => word !== undefined).join(' ')
+  const keyword = sysml.metaclass === 'InterfaceUsage' ? 'interface' : 'connection'
+  // Fewer than two ends cannot be written as connected (SysML 2.0's grammar wants two): the declaration alone.
+  if (chains.length < 2) return declaration === '' ? `${keyword};` : `${keyword} ${declaration};`
+  if (declaration === '') return keyword === 'interface' ? `interface ${ends};` : `connect ${ends};`
+  return `${keyword} ${declaration} connect ${ends};`
+}
+
 /** Whether a line is one of the interconnection view's, between two boxes the text writes. */
 const isWritten = (tree: SysmlTree, line: Relationship) => isInterconnectionLine(line.sysml?.metaclass) && tree.nodes.has(line.from) && tree.nodes.has(line.to)
 
@@ -132,6 +165,8 @@ export interface InterconnectionEdits {
   document: SysmlTextDocument
   editor: SysmlTextEditor
   tree: SysmlTree
+  /** The box of the diagram that is the box the import read of an element of the text now; undefined for none. */
+  nodeOf: (element: SysmlTextElement) => SysmlTreeNode | undefined
   lines: readonly Relationship[]
   /** The id the import gave the box of an element of the text; undefined for an element that is no box. */
   baseId: (element: SysmlTextElement) => string | undefined
@@ -172,6 +207,27 @@ export function editInterconnections(edits: InterconnectionEdits): void {
     const owner = context === undefined ? undefined : edits.handleOf(context)
     guarded('A connection', () => editor.addMember(owner, interconnectionStatement(tree, line, context), context === undefined ? edits.atTop() : {}))
   }
+  editJunctions(edits)
+}
+
+/**
+ * The junctions of an imported text: one whose ends, as the export would write them now, are those
+ * written, and which still has a name where it had one, stays as it is (its name and type are the
+ * box's, edited as any box's); another is written anew in its place, its ends from its lines.
+ */
+function editJunctions(edits: InterconnectionEdits): void {
+  const { document, editor, tree, guarded } = edits
+  for (const element of document.all()) {
+    if (!isJunctionStatement(element) || !edits.isRead(element)) continue
+    const node = edits.nodeOf(element)
+    if (node === undefined) continue
+    const written = element.references.filter((reference) => reference.role === 'end').map((reference) => reference.text)
+    const now = junctionChains(tree, edits.lines, node)
+    const named = element.name !== undefined
+    const type = element.references.find((reference) => reference.role === 'typing')?.text
+    if (named === ownName(node) && type === node.element.sysml?.type && now.length === written.length && now.every((chain, at) => chain === written[at])) continue
+    guarded(`"${node.element.name}"`, () => editor.replaceMember(element, junctionStatement(tree, edits.lines, node)!))
+  }
 }
 
 /**
@@ -183,6 +239,12 @@ export function withoutWrittenChains(diagram: Diagram): Diagram {
   return {
     ...diagram,
     relationships: diagram.relationships.map((line) => {
+      // A junction's end: its chain, where the export writes it by itself.
+      const junction = line.sysml?.metaclass === JUNCTION_END ? tree.nodes.get(line.from) : undefined
+      if (junction !== undefined && tree.nodes.has(line.to) && line.sysml!.targetChain === endChain(junction.parent, tree.nodes.get(line.to)!, undefined)) {
+        const { targetChain: _chain, ...rest } = line.sysml!
+        return { ...line, sysml: rest }
+      }
       if (!isWritten(tree, line)) return line
       const context = interconnectionContext(tree, line)
       const { sourceChain, targetChain, ...rest } = line.sysml!

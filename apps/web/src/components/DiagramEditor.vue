@@ -145,7 +145,8 @@ import {
   isSysmlDefinition,
   isSysmlUsage,
   isSysmlBehaviourLine,
-  isSysmlControlNode,
+  isInterconnectionJunction,
+  sysmlSign,
   tidySysmlConnection,
   tidySysmlElement,
   tidyUmlElement,
@@ -2378,7 +2379,7 @@ function rebuildNodes() {
         // A port (J109) neither: it is a point of its box's border.
         // A person (owner's call, 2026-12-04) neither: someone, not a thing with parts; one that has
         // parts already, from before, still opens to them.
-        opens: !isStickyNote(object) && !isControlNode(object.uml?.metaclass) && !(object.uml === undefined && isSysmlControlNode(object.sysml?.metaclass)) && !isPort(object) && (object.kind !== 'person' || parts.has(object.id)),
+        opens: !isStickyNote(object) && !isControlNode(object.uml?.metaclass) && !(object.uml === undefined && sysmlSign(object.sysml?.metaclass) !== undefined) && !isPort(object) && (object.kind !== 'person' || parts.has(object.id)),
         // A box on the Overview has a System Context view (J95); locked, only one there is opens.
         context: contextable(object) && (!locked.value || contextViewOf(workspace.value, object.id) !== undefined),
         parts: parts.get(object.id) ?? 0,
@@ -5509,6 +5510,8 @@ const diagramKey = computed((): DiagramKey => {
     relationships: SYSML_CONNECTION_METACLASSES.filter((kind) => lines.some((link) => !link.uml && link.sysml?.metaclass === kind)),
     // Behaviour (SysML 6/10): its control nodes, an action's pins, a guard on a line.
     nodes: SYSML_CONTROL_NODES.filter((node) => sysmlCards.some((card) => !card.uml && !card.shape && card.sysml!.metaclass === node)),
+    // SysML 4/10: the diamond of an n-ary connection.
+    junctions: sysmlCards.some((card) => !card.uml && !card.shape && isInterconnectionJunction(card.sysml!.metaclass)),
     pins: sysmlDrawn.some((card) => (card.sysml!.parameters?.length ?? 0) > 0),
     guards: lines.some((link) => !link.uml && link.sysml?.guard !== undefined),
   }

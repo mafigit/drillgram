@@ -2,7 +2,7 @@ import { parseSysml } from './document'
 import { SysmlEditError, SysmlTextEditor } from './editor'
 import { SysmlSyntaxError, sysmlProblemText } from './errors'
 import { readSysmlDocument } from './import'
-import { asEnd, editInterconnections, interconnectionMembers, withoutWrittenChains } from './exportInterconnection'
+import { asEnd, editInterconnections, interconnectionMembers, junctionStatement, withoutWrittenChains } from './exportInterconnection'
 import { keepNamesFound } from './exportNames'
 import { sysmlLayoutTarget, writeSysmlDrawing } from './layout'
 import { sysmlName, writeSysml } from './writer'
@@ -14,6 +14,7 @@ import { caseMembers, caseStatements, editCaseStatements, sysmlSequences } from 
 import type { SysmlSequenceWritten } from './exportCases'
 import { sysmlDrawingOf, sysmlReferenceName, sysmlTree, sysmlTreeName } from '../tree'
 import { DiagramFormatError } from '../../diagram/model'
+import { isInterconnectionJunction } from '../interconnection'
 import type { SysmlTextDocument, SysmlTextElement, SysmlTextReference } from './document'
 import type { SysmlEditRole, SysmlEditTarget } from './editor'
 import type { SysmlElementDescription, SysmlMemberDescription, SysmlWrittenMetaclass } from './writer'
@@ -64,6 +65,9 @@ function rowDescription(row: SysmlFeature, metaclass: 'AttributeUsage' | 'PortUs
 
 /** A box as the writer describes it: its header, its doc, its rows, and its members (boxes too, unless `alone`). */
 function describe(node: SysmlTreeNode, tree: SysmlTree, lines: Relationship[], alone = false, sequences: SysmlSequenceWritten[] = []): SysmlMemberDescription {
+  // The junction of an n-ary connection (SysML 4/10): its statement.
+  const junction = junctionStatement(tree, lines, node)
+  if (junction !== undefined) return { kind: 'text', text: junction }
   const { element } = node
   const sysml = element.sysml
   const metaclass = sysml?.metaclass ?? 'PartUsage'
@@ -271,7 +275,8 @@ function edited(drawn: Diagram): string {
     }
     const typeNow = typeOf(node, tree, lines)
     const typeWas = b.type === undefined ? undefined : `${b.isConjugated ? '~' : ''}${b.type}`
-    if (typeNow !== typeWas) {
+    // A junction's type (SysML 4/10) is written with its statement (`editJunctions`).
+    if (typeNow !== typeWas && !isInterconnectionJunction(a.metaclass)) {
       guarded(label, () => editor.setReferences(target, 'typing', typeNow === undefined ? [] : [typeNow]))
       for (const reference of text.references) if (reference.role === 'typing') handled.add(reference)
     }
@@ -478,6 +483,10 @@ function edited(drawn: Diagram): string {
     document, editor, tree, lines, guarded, atTop,
     baseId: (element) => baseIdAt.get(key(pathOf(element))),
     nowId: (id) => claimOf.get(id)?.element.id,
+    nodeOf: (element) => {
+      const id = baseIdAt.get(key(pathOf(element)))
+      return id === undefined ? undefined : claimOf.get(id)
+    },
     isRead: (element) => element.owner === undefined || isBoxText(element.owner),
     handleOf: (node) => handles.get(node),
   })

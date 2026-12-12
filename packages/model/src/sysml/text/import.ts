@@ -1,6 +1,6 @@
 import { parseSysml } from './document'
 import { isSysmlLayoutPackage, readSysmlDrawing, readSysmlLayout } from './layout'
-import { INTERCONNECTION_BOXES, readInterconnection } from './importInterconnection'
+import { INTERCONNECTION_BOXES, isJunctionStatement, junctionEnds, junctionLines, readInterconnection } from './importInterconnection'
 import { SYSML_BEHAVIOUR_BOXES, SysmlBehaviourReader } from './importBehaviour'
 import { isRequirementRow, REQUIREMENT_BOXES, requirementData, requirementIsBox, requirementLines } from './importRequirements'
 import { readAllocation } from './importAllocation'
@@ -125,6 +125,8 @@ class Reading {
   private readonly drawing: SysmlDrawing
   /** The ports it lists as rows of the compartment "ports", by their qualified names. */
   private readonly portRows: Set<string>
+  /** The junctions of n-ary connections (SysML 4/10): boxes, each with a line to each of its ends. */
+  private readonly junctions = new Set<SysmlTextElement>()
   /** SysML v2's views (SysML 8/10), with where each is in the text. */
   private readonly views: { element: SysmlTextElement; path: number[]; within?: number }[] = []
 
@@ -143,6 +145,8 @@ class Reading {
 
   /** What an element is as a box, its metaclass; undefined for no box. */
   private metaclassOf(element: SysmlTextElement, owner: SysmlTextElement | undefined): SysmlMetaclass | undefined {
+    // The junction of an n-ary connection (SysML 4/10), a usage of the connection's metaclass.
+    if (this.junctions.has(element)) return element.metaclass as SysmlMetaclass
     const behaviour = this.behaviour.metaclass(element, owner)
     // An actor by its membership too (SysML 7/10).
     return behaviour === null ? undefined : (behaviour ?? caseBoxMetaclass(element) ?? BOXES[element.metaclass])
@@ -152,6 +156,7 @@ class Reading {
     const top = this.document.elements.filter((element) => !isSysmlLayoutPackage(element))
     // The boxes first, all of them: a line may run to a box later in the file.
     this.findBoxes(top, undefined)
+    this.findJunctions(top)
     this.walk(top, undefined, [])
     const source: SysmlSource = { id: SYSML_SOURCE_ID, text: this.document.text, ...(this.kept.length > 0 && { unmapped: this.kept }) }
     this.keptCount += this.kept.length
@@ -190,6 +195,21 @@ class Reading {
       this.ids.set(member, `e${this.ids.size + 1}`)
       this.findBoxes(member.members, member)
     }
+  }
+
+  /**
+   * The n-ary connections whose ends are all boxes (SysML 4/10), at the top or in a box: each a box,
+   * its junction, once every other box is known, since an end may name a box later in the file.
+   */
+  private findJunctions(top: SysmlTextElement[]): void {
+    const walk = (members: SysmlTextElement[]) => {
+      for (const member of members) {
+        if (this.ids.has(member)) walk(member.members)
+        else if (isJunctionStatement(member) && junctionEnds(member, this.document, (one) => this.ids.get(one)) !== undefined) this.junctions.add(member)
+      }
+    }
+    walk(top)
+    for (const junction of this.junctions) this.ids.set(junction, `e${this.ids.size + 1}`)
   }
 
   private isBox(element: SysmlTextElement, owner: SysmlTextElement | undefined): boolean {
@@ -257,6 +277,7 @@ class Reading {
     // Its place first, so that the boxes come in the order of the text, an owner before its members.
     this.elements.push(undefined as unknown as DiagramElement)
     this.lines(element)
+    if (this.junctions.has(element)) this.relationships.push(...junctionLines(id, junctionEnds(element, this.document, (one) => this.ids.get(one))!))
     this.behaviour.headerLine(element, owner, this.relationships)
     const unmapped = this.walk(element.members, element, path)
     this.keptCount += unmapped.length

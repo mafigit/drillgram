@@ -16,8 +16,8 @@ import { Handle, NodeResizeControl, Position, ResizeControlVariant, storeToRefs,
 import type { NodeProps, OnResize, OnResizeEnd, ResizeParams } from '@xyflow/vue'
 import { CopyIcon, EllipsisIcon, ImagePlusIcon, LightbulbIcon, PaletteIcon, PencilIcon, PinIcon, ScrollTextIcon, UserIcon, ZoomInIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
-import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isActivityNode, isControlNode, isPort, isSysmlControlNode, SYSML_CONTROL_SIGN, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlCompartmentsOf, sysmlTitle, typedName } from '@drillgram/model'
-import type { FillColour, SysmlControlNode } from '@drillgram/model'
+import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isActivityNode, isControlNode, isPort, junctionTitle, sysmlSign, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlCompartmentsOf, sysmlTitle, typedName } from '@drillgram/model'
+import type { FillColour } from '@drillgram/model'
 import { vFocus } from '@/lib/focus'
 import MarkdownField from '../MarkdownField.vue'
 import { renderMarkdown } from '@/lib/markdown'
@@ -154,9 +154,12 @@ const isVertexSign = computed(() => props.data.uml?.metaclass === 'Pseudostate' 
 // action has UML's rake in its corner, an object node square corners. A control node is its sign
 // alone (activityNodes.ts), its name only for those who cannot see it.
 const activity = computed(() => (!outline.value && !isTable.value && !isNote.value && isActivityNode(props.data.uml?.metaclass) ? props.data.uml!.metaclass : undefined))
-// A control node of SysML (SysML 6/10) is drawn as UML's sign for it; `data-node` says its SysML metaclass.
-const sysmlControl = computed(() => (!outline.value && !isTable.value && !isNote.value && !props.data.uml && isSysmlControlNode(props.data.sysml?.metaclass) ? props.data.sysml!.metaclass as SysmlControlNode : undefined))
-const control = computed(() => (isControlNode(activity.value) ? activity.value : sysmlControl.value ? SYSML_CONTROL_SIGN[sysmlControl.value] : undefined))
+// A control node of SysML (SysML 6/10) is drawn as UML's sign for it, the junction of an n-ary
+// connection (SysML 4/10) as a diamond; `data-node` says its SysML metaclass.
+const sysmlControl = computed(() => (!outline.value && !isTable.value && !isNote.value && !props.data.uml && sysmlSign(props.data.sysml?.metaclass) !== undefined ? props.data.sysml!.metaclass : undefined))
+const control = computed(() => (isControlNode(activity.value) ? activity.value : sysmlControl.value ? sysmlSign(sysmlControl.value) : undefined))
+// A junction says its name and type beside its diamond, `hub : Hub`.
+const junctionName = computed(() => (sysmlControl.value === 'ConnectionUsage' || sysmlControl.value === 'InterfaceUsage' ? junctionTitle(props.data.name, props.data.sysml!) : ''))
 // A node of an interaction overview (J116): a frame with "ref" (an interaction use) or "sd" (an
 // inline interaction) in its top left corner; an inline interaction its messages under its name.
 const tag = computed(() => (!outline.value && !isTable.value && !isNote.value ? frameTag(props.data.uml?.metaclass) : undefined))
@@ -692,6 +695,8 @@ function commitText() {
       <path :d="COMPONENT_ICON" />
     </svg>
     <!-- A port (J109): its name beside it, away from its box; `data-side` the side of the box it is on. -->
+    <!-- The junction of an n-ary connection (SysML 4/10): its name and type below its diamond. -->
+    <span v-if="junctionName" data-testid="junction-name" aria-hidden="true" class="port-name pointer-events-none absolute" data-side="top">{{ junctionName }}</span>
     <span v-if="isPortCard" data-testid="port-name" aria-hidden="true" class="port-name pointer-events-none absolute" :data-side="data.portSide ?? 'loose'">{{ shownName }}</span>
     <!-- A SysML port's direction (SysML 4/10): the arrow in its square, into its owner or out of it. -->
     <svg v-if="portHeadings.length > 0" data-testid="port-direction" :data-direction="data.sysml?.direction" class="port-direction pointer-events-none absolute inset-0 size-full" viewBox="0 0 20 20" aria-hidden="true">

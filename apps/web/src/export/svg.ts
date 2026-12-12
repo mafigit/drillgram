@@ -1,5 +1,5 @@
 import { plainLines } from '@/lib/markdown'
-import { LINE_COLOURS, LINE_COLOUR_HEX, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isControlNode, isInstance, isPort, isSysmlControlNode, printAttribute, printOperation, printSlot, printSysmlFeature, SYSML_CONTROL_SIGN, sysmlCompartmentsOf, sysmlTitle, typedName, vertexSize } from '@drillgram/model'
+import { LINE_COLOURS, LINE_COLOUR_HEX, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isControlNode, isInstance, isPort, isInterconnectionJunction, junctionTitle, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlSign, sysmlCompartmentsOf, sysmlTitle, typedName, vertexSize } from '@drillgram/model'
 import type { BorderSide, BoxShape, ElementKind, LineColour, LineStyle, FillColour, Point, SysmlConnection, SysmlElement, TableColumn, UmlConnection, UmlElement } from '@drillgram/model'
 import { codeBadge, isAbstractCode } from '../components/canvas/codeLanguages'
 import { KIND_LABEL, cardType } from '../components/canvas/kinds'
@@ -735,8 +735,14 @@ function cardItself(card: SceneCard, options: SvgOptions): string {
   if (drawnAsSysml(card)) return sysmlCard(card as SceneCard & { sysml: SysmlElement }, options)
   // A control node of a UML activity (J106) is its sign alone; another node a card, as any.
   if (card.uml && !card.shape && isControlNode(card.uml.metaclass)) return controlNode(card, card.uml.metaclass)
-  // So is a control node of SysML (SysML 6/10), by UML's sign for it.
-  if (card.sysml && !card.uml && !card.shape && isSysmlControlNode(card.sysml.metaclass)) return `<g data-sysml-node="${card.sysml.metaclass}">${controlNode(card, SYSML_CONTROL_SIGN[card.sysml.metaclass])}</g>`
+  // So is a control node of SysML (SysML 6/10), by UML's sign for it; and the junction of an n-ary
+  // connection (SysML 4/10), a diamond with its name and type below it.
+  const sign = card.sysml && !card.uml && !card.shape ? sysmlSign(card.sysml.metaclass) : undefined
+  if (sign !== undefined) {
+    const title = isInterconnectionJunction(card.sysml!.metaclass) ? junctionTitle(card.name, card.sysml!) : ''
+    const below = title === '' ? '' : `<text x="${n(card.x + card.width / 2)}" y="${n(card.y + card.height + 13)}" text-anchor="middle" font-size="11" fill="${COLOURS.foreground}">${escapeXml(title)}</text>`
+    return `<g data-sysml-node="${card.sysml!.metaclass}">${controlNode(card, sign)}${below}</g>`
+  }
   if (card.uml?.metaclass === 'ObjectNode' || card.uml?.metaclass === 'CallBehaviorAction') return activityCard(card, card.uml.metaclass, options)
   if (!card.shape && frameTag(card.uml?.metaclass)) return interactionCard(card, frameTag(card.uml?.metaclass)!, options)
   if (card.kind === 'code') return codeCard(card, options)

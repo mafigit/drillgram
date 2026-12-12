@@ -646,6 +646,13 @@
       box-shadow: 0 0 0 calc(1px / var(--zoom, 1)) var(--card);
     }
   }
+
+  /* A container's (SysML 4/10) near its right corner: the cards it holds stand from its left,
+     their badges at their own left corners, the last of them just above its bottom edge. */
+  &.is-container .card-open.has-parts {
+    left: auto;
+    right: min(calc(14px / var(--zoom, 1)), 46px);
+  }
 }
 
 /* Zoomed far out (below 0.7, CanvasControls.vue `is-far-labels`) a line's label would be a few
@@ -2499,6 +2506,12 @@
 .object-card.is-container {
   background: color-mix(in oklch, var(--card) 40%, transparent);
   justify-content: flex-start;
+}
+
+/* Its title on one line, as wide as the card is made for it at 15 px (`NESTED_NAME_CHARACTER`,
+   nesting.ts): the parts it holds start below one line. Larger far out, it ends in an ellipsis. */
+.object-card.is-container .card-name {
+  -webkit-line-clamp: 1;
 }
 
 /* The tour's step on connecting (J63, #92): the handle of the selected card is shown, at least

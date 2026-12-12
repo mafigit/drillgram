@@ -14,12 +14,18 @@ import { sysmlTitle } from './features'
 // - a part put on the view where its owner is goes into the owner's card, laid out as it is on the
 //   view inside its owner, unless it stands in the card already (a saved layout);
 // - a container moved takes what it holds along;
-// - a container is as large as what it holds needs, with room for its title above.
+// - a container is as large as what it holds needs, with room for its title above, on one line.
 
 /** The room between a container's border and what it holds, and above it, for its keyword and name. */
 export const NESTED_PAD = 24
 export const NESTED_HEAD = 56
 const [PAD, HEAD] = [NESTED_PAD, NESTED_HEAD]
+/** About how wide a character of a container's title is, at its 15 px semibold (main.css `.is-container .card-name`). */
+export const NESTED_NAME_CHARACTER = 8.6
+/** The room beside a container's title: the card's padding and border on both sides. */
+const NAME_SIDES = 32
+/** How wide a container is at least for its title on one line, above what it holds. */
+const titleWidth = (object: ModelObject | undefined) => (object === undefined ? 0 : Math.ceil(sysmlTitle(object.name, object.sysml).length * NESTED_NAME_CHARACTER) + NAME_SIDES)
 /** The room a container leaves to a card it grew over and pushed below it: twice `CARD_GAP`. */
 export const NESTED_GAP = 40
 const GAP = NESTED_GAP
@@ -168,7 +174,7 @@ function nestedView(ws: Workspace, view: View, was: View | undefined): View {
     const right = Math.max(...boxes.map((one) => one.x + one.width)) + PAD
     const bottom = Math.max(...boxes.map((one) => one.y + one.height)) + PAD
     positions[container] = { x: left, y: top }
-    sizes[container] = { width: Math.max(CARD.width, right - left), height: Math.max(CARD.height, bottom - top) }
+    sizes[container] = { width: Math.max(CARD.width, right - left, titleWidth(objects.get(container))), height: Math.max(CARD.height, bottom - top) }
   }
   // What a container grew over goes below it: each card or outermost container that overlaps
   // another goes under it, what it holds and its ports with it, until none overlaps (a few rounds).

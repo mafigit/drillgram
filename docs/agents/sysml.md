@@ -405,7 +405,10 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   the chain names, copies too, and back up to what is left when a copy goes. On an
   interconnection view a copy of a part or a junction is put where its owner stands, when it is new,
   its owner new on the view or the view new to the notation (taken off, it stays off), and the
-  nesting puts it in its owner's card; its ports come with it, a copied line where both its ends
+  nesting puts it in its owner's card, as large as its member's card on a view that shows it; its
+  ports come with it, each where its member (or the member's member, as far as one is shown)
+  stands on its own box's card there, the box grown to that card's size, so a definition's ports
+  on its sides stay on the sides of each part typed by it; a copied line where both its ends
   are. A line drawn by hand to an inherited box keeps the chain down to it from the box of its own
   it stands in (`sensing.sensor.dataOut`), which the export writes. The canvas and the picture title a copy with SysML's caret: `^controller : Controller`
   (`sysmlTitle`). None of it is the text's: the export leaves the copies and copied lines out and
@@ -421,6 +424,11 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   side, and the cards pushed below a container count their ports' names (`nesting.ts`); the frame
   of the opened box goes round them too, in the model (`frameOf`) and in the editor. The import's
   arrange keeps the same room beside each card (`lib/sysmlPlaces.ts`).
+- **A container's title is one line** (`nesting.ts`, `NESTED_NAME_CHARACTER`, about 8.6 px a
+  character of its 15 px): the container is at least as wide as its title needs, so the parts it
+  holds, from `NESTED_HEAD` below its top, never cover a second line; far out, where the name grows,
+  it ends in an ellipsis (`.is-container .card-name` in `main.css`). Its "has parts" badge stands
+  near its right corner, clear of the badges of the cards it holds at their left corners.
 - **A SysML view that shows another package's boxes** (none of its own box's parts) draws no frame
   of its box (`framed` in `DiagramEditor.vue`): an empty one stood over the cards it exposes.
 - **Arrange with parts inside their owners' cards** (#103, `lib/arrangeNested.ts`, called by the

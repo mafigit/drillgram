@@ -1,5 +1,5 @@
-import { effectiveNotation, removeConnections, removeObjects } from '../diagram/workspace'
-import type { Connection, ModelObject, View, Workspace } from '../diagram/workspace'
+import { cardSize, effectiveNotation, removeConnections, removeObjects } from '../diagram/workspace'
+import type { Connection, ModelObject, Size, View, Workspace } from '../diagram/workspace'
 import type { WorkspaceEvent } from '../diagram/events'
 import { segmentsOf } from './hintParts'
 import { isPort } from '../uml/component'
@@ -266,18 +266,45 @@ function shownView(before: Workspace, after: Workspace, view: View): View {
   const placed = (on: View | undefined, id: string) => on !== undefined && Object.hasOwn(on.positions, id)
   const had = new Set(before.model.objects.map((o) => o.id))
   let positions = view.positions
+  let sizes = view.sizes
   if (effectiveNotation(after, view.id) === 'sysmlInterconnection') {
     const newNotation = was === undefined || effectiveNotation(before, view.id) !== 'sysmlInterconnection'
-    const right = () => Math.max(0, ...Object.entries(positions).map(([id, at]) => at.x + (view.sizes?.[id]?.width ?? 0))) + 200
+    const right = () => Math.max(0, ...Object.entries(positions).map(([id, at]) => at.x + (sizes?.[id]?.width ?? 0))) + 200
+    const byId = new Map(after.model.objects.map((o) => [o.id, o]))
+    /** A copy new here: it, its owner on the view or the view to the notation. */
+    const arriving = (object: ModelObject) =>
+      isInherited(object) && object.parent !== undefined && !placed({ ...view, positions }, object.id) && !view.leftOff?.includes(object.id) &&
+      Object.hasOwn(positions, object.parent) && !(had.has(object.id) && placed(was, object.parent) && !newNotation)
+    const grown = (id: string, size: Size) => {
+      const now = sizes !== undefined && Object.hasOwn(sizes, id) ? sizes[id]! : undefined
+      if (now !== undefined && now.width >= size.width && now.height >= size.height) return
+      sizes = { ...sizes, [id]: { width: Math.max(now?.width ?? 0, size.width), height: Math.max(now?.height ?? 0, size.height) } }
+    }
     for (const object of after.model.objects) {
-      if (!isInherited(object) || object.sysml!.metaclass === 'PortUsage' || object.parent === undefined || placed({ ...view, positions }, object.id)) continue
-      if (view.leftOff?.includes(object.id) || !Object.hasOwn(positions, object.parent)) continue
-      if (had.has(object.id) && placed(was, object.parent) && !newNotation) continue
-      // Off to the right of all, where the nesting finds it outside its owner's card and takes it in.
-      positions = { ...positions, [object.id]: { x: right(), y: positions[object.parent]!.y } }
+      if (object.sysml?.metaclass === 'PortUsage' || !arriving(object)) continue
+      // Off to the right of all, where the nesting finds it outside its owner's card and takes it in;
+      // as large as its member's card on a view of the definition.
+      positions = { ...positions, [object.id]: { x: right(), y: positions[object.parent!]!.y } }
+      const shownAt = after.views.find((one) => !one.flow && !one.interaction && placed(one, object.sysml!.inherited!))
+      if (shownAt !== undefined) grown(object.id, cardSize(shownAt, object.sysml!.inherited!))
+    }
+    // A port where its member stands on its own box's card, on a view of that box's definition,
+    // its box as large as that card: a copy's member, or the member's member, as far as one is shown.
+    for (const port of after.model.objects) {
+      if (port.sysml?.metaclass !== 'PortUsage' || !arriving(port)) continue
+      for (let member = byId.get(port.sysml.inherited!), steps = 0; member?.parent !== undefined && steps <= DEPTH; member = byId.get(member.sysml?.inherited ?? ''), steps++) {
+        const shownAt = after.views.find((one) => !one.flow && !one.interaction && placed(one, member!.id) && placed(one, member!.parent!) && one.attached?.[member!.id] === member!.parent)
+        if (shownAt === undefined) continue
+        const [from, at] = [shownAt.positions[member.parent]!, shownAt.positions[member.id]!]
+        const owner = positions[port.parent!]!
+        positions = { ...positions, [port.id]: { x: owner.x + at.x - from.x, y: owner.y + at.y - from.y } }
+        sizes = { ...sizes, [port.id]: cardSize(shownAt, member.id) }
+        grown(port.parent!, cardSize(shownAt, member.parent))
+        break
+      }
     }
   }
-  const shown = { ...view, positions }
+  const shown = { ...view, positions, ...(sizes !== undefined && { sizes }) }
   // A port is on every view its box is on, or will be once the ports are stuck on their boxes (`keptPorts`).
   const objects = new Map(after.model.objects.map((o) => [o.id, o]))
   const shows = (on: View | undefined, id: string) => {
@@ -287,7 +314,7 @@ function shownView(before: Workspace, after: Workspace, view: View): View {
   const drawn = new Set(view.connections)
   const lines = after.model.connections.filter((c) => isInherited(c) && !drawn.has(c.id) && shows(shown, c.from) && shows(shown, c.to))
   const fresh = lines.filter((c) => !before.model.connections.some((one) => one.id === c.id) || !shows(was, c.from) || !shows(was, c.to))
-  if (positions === view.positions && fresh.length === 0) return view
+  if (positions === view.positions && sizes === view.sizes && fresh.length === 0) return view
   return { ...shown, connections: [...view.connections, ...fresh.map((c) => c.id)] }
 }
 

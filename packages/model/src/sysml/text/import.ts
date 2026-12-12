@@ -126,7 +126,7 @@ class Reading {
   /** The ports it lists as rows of the compartment "ports", by their qualified names. */
   private readonly portRows: Set<string>
   /** SysML v2's views (SysML 8/10), with where each is in the text. */
-  private readonly views: { element: SysmlTextElement; path: number[] }[] = []
+  private readonly views: { element: SysmlTextElement; path: number[]; within?: number }[] = []
 
   constructor(private readonly document: SysmlTextDocument) {
     this.drawing = readSysmlDrawing(document)
@@ -169,7 +169,7 @@ class Reading {
       const id = this.ids.get(element)
       return id === undefined || !boxes.has(ids(id)) ? undefined : ids(id)
     }
-    const views = this.views.map(({ element, path }) => readSysmlView(this.document, element, path, SYSML_SOURCE_ID, idOf, layout))
+    const views = this.views.map(({ element, path, within }) => ({ ...readSysmlView(this.document, element, path, SYSML_SOURCE_ID, idOf, layout), ...(within !== undefined && { within }) }))
     if (views.length > 0) diagram.sysmlViews = views
     // The view the top of the file stands on: the layout's view whose name is no element's.
     const qualified = new Set(this.document.all().flatMap((element) => (element.qualifiedName === undefined ? [] : [element.qualifiedName])))
@@ -220,7 +220,7 @@ class Reading {
     for (const member of members) {
       const at = [...path, all.indexOf(member)]
       if (this.ids.has(member)) this.box(member, owner, at)
-      else if (isSysmlViewElement(member)) this.views.push({ element: member, path: at })
+      else if (isSysmlViewElement(member)) this.view(member, at, undefined)
       else if (this.requirementLines(member, owner)) continue
       else if (owner !== undefined && isRequirementRow(member, owner)) continue
       else if (this.caseMember(member, owner)) continue
@@ -234,6 +234,15 @@ class Reading {
       else keep(member)
     }
     return kept
+  }
+
+  /** A view, and the views inside it: each a view of its own, noting the one it stands in. */
+  private view(element: SysmlTextElement, path: number[], within: number | undefined): void {
+    const at = this.views.length
+    this.views.push({ element, path, ...(within !== undefined && { within }) })
+    element.members.forEach((member, index) => {
+      if (isSysmlViewElement(member)) this.view(member, [...path, index], at)
+    })
   }
 
   private isFirstDoc(element: SysmlTextElement, owner: SysmlTextElement): boolean {

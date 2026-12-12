@@ -234,8 +234,10 @@ const sysmlView = z.object({
   expose: ids.optional().describe('The boxes it exposes: they stand on the view, and the export writes an expose for each.'),
   type: umlText.optional().describe('The view def it is typed by, as written; a standard one (StandardViewDefinitions::ActionFlowView) gives its notation.'),
   render: umlText.optional().describe('Its rendering, as written after render: Views::asInterconnectionDiagram gives the interconnection view, Views::asTreeDiagram the general view.'),
-  filters: z.array(umlText).optional().describe('Its filter conditions, each as written after filter: @SysML::PartUsage. Kept as text, not applied.'),
-  viewpoints: z.array(umlText).optional().describe('The viewpoints it satisfies, each statement as written: satisfy requirement s : Structure;. Kept as text.'),
+  filters: z.array(umlText).optional().describe('Its filter conditions, each as written after filter: @Safety and (as Safety).isMandatory, @SysML::PartUsage. '
+    + 'Applied: a box they leave out is not on the view (metadata tests @T, istype, hastype, casts as T and their features, and, or, not, comparisons); '
+    + 'a box a filter cannot be evaluated for stays, with a hint (sysml.filter-undecided).'),
+  viewpoints: z.array(umlText).optional().describe('The viewpoints it satisfies, each statement as written: satisfy requirement s : Structure;.'),
 }).describe('What the view is in SysML v2 (based on OMG SysML 2.0). Its notation follows from render, else from a standard view def as its type, else the SysML general view.')
 
 /** An example of the catalogue (J90), by its id. */
@@ -407,10 +409,15 @@ export const agentTools = {
     + 'deleted on either view (add_message, ...) is on both. With interaction_id and notation umlTiming: a UML timing diagram of it instead, its '
     + 'lifelines as bands along a time axis (add_state_change, add_time_constraint, set_timeline; add_message with at). With sysml and a name: '
     + 'a SysML v2 view (view usage or view def) that exposes the boxes sysml.expose, which stand on it; export_diagram from the view of its '
-    + 'scope writes it as a view with an expose for each box on it.',
-    z.object({ name: name.optional(), copy: z.boolean().default(false), context_of: id.optional(), interaction_id: id.optional(), notation: z.enum(['umlCommunication', 'umlTiming']).optional(), sysml: sysmlView.optional() }).refine(
-      (args) => (args.name === undefined) !== (args.context_of === undefined), 'Supply either a name or context_of.',
-    ).refine((args) => args.interaction_id === undefined || args.context_of === undefined, 'Supply interaction_id with a name, not with context_of.')
+    + 'scope writes it as a view with an expose for each box on it. With view_id and sysml instead of a name: change that SysML view after it is '
+    + 'made, its filters, viewpoints, type or rendering, each given replacing the one there (filters: [] takes them off); changed filters are applied '
+    + 'to the boxes on it, and the export writes the change into its text. With view_id and inside_box_id: move that SysML view into that box '
+    + '(an empty inside_box_id: to the Overview), with the views inside it; the cards it cannot show there go, and the export writes it there.',
+    z.object({ name: name.optional(), copy: z.boolean().default(false), context_of: id.optional(), interaction_id: id.optional(), notation: z.enum(['umlCommunication', 'umlTiming']).optional(), sysml: sysmlView.optional(), view_id: id.optional(), inside_box_id: z.union([id, z.literal('')]).optional() }).refine(
+      (args) => args.view_id !== undefined || (args.name === undefined) !== (args.context_of === undefined), 'Supply either a name or context_of.',
+    ).refine((args) => args.view_id === undefined || ((args.sysml !== undefined || args.inside_box_id !== undefined) && args.name === undefined && args.context_of === undefined && args.interaction_id === undefined), 'Supply view_id with sysml or inside_box_id alone: it changes that SysML view.')
+      .refine((args) => args.inside_box_id === undefined || args.view_id !== undefined, 'Supply inside_box_id with view_id: it moves that view.')
+      .refine((args) => args.interaction_id === undefined || args.context_of === undefined, 'Supply interaction_id with a name, not with context_of.')
       .refine((args) => args.notation === undefined || args.interaction_id !== undefined, 'Supply notation with interaction_id.'), 'add'),
   create_flow: tool('Add and open a flow: a C4 dynamic diagram, a view that tells a feature or use case as numbered steps '
     + 'along existing relationships. It belongs to the current scope, or to the inside of the box inside_box_id.',

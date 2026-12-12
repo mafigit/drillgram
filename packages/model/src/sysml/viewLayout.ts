@@ -8,12 +8,23 @@ import type { SysmlDiagramView } from './viewData'
 // it was read from, else the box that owns it and its name.
 
 export function sysmlViewLayouts(views: readonly SysmlDiagramView[] | undefined, tree: SysmlTree, nameOf: (node: SysmlTreeNode) => string | undefined, byIdentity: boolean): SysmlViewLayout[] {
-  return (views ?? []).flatMap((view) => {
+  const all = views ?? []
+  /** A view's qualified name: past the views it stands in (`within`) to the box that owns it. */
+  const qualified = (view: SysmlDiagramView): string | undefined => {
+    const around = view.within === undefined ? undefined : all[view.within]
+    if (around !== undefined) {
+      const name = qualified(around)
+      return name === undefined ? undefined : `${name}::${view.name}`
+    }
     const owner = view.owner === undefined ? undefined : tree.nodes.get(view.owner)
     const ownerName = owner === undefined ? undefined : nameOf(owner)
-    if (view.owner !== undefined && ownerName === undefined) return []
+    if (view.owner !== undefined && ownerName === undefined) return undefined
+    return ownerName === undefined ? view.name : `${ownerName}::${view.name}`
+  }
+  return all.flatMap((view) => {
     const origin = view.sysml.origin
-    const name = byIdentity && origin !== undefined ? `${origin.source}@${origin.path.join('.')}` : ownerName === undefined ? view.name : `${ownerName}::${view.name}`
+    const name = byIdentity && origin !== undefined ? `${origin.source}@${origin.path.join('.')}` : qualified(view)
+    if (name === undefined) return []
     const boxes = view.exposes.flatMap((id) => {
       const node = tree.nodes.get(id)
       const place = view.places?.[id]

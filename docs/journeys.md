@@ -5126,7 +5126,26 @@ nothing of "Physical"; "allocationView" with "torqueGenerator" and "engine" only
 between them: a dashed line with an arrow at "engine", labelled «allocate» torqueAllocation. Exported
 unedited, the file is the one imported, byte for byte. With "alternator" on "allocationView", the
 view says `expose Physical::alternator;` after its other exposes, and the rest of the model is as it
-was; where the view's cards stand comes in the layout's package at the end.
+was; where the view's cards stand comes in the layout's package at the end. The allocation's line
+says its type after its name: «allocate» torqueAllocation : LogicalToPhysical.
+
+Filters (a test of its own): a file "Car" with the metadata def "Hazard" (`critical`), the parts
+"seat" (critical), "horn" (not critical) and "radio", and the views "hazards" (`expose
+Car::*[@Hazard];`), "critical" (`filter @Hazard and (as Hazard).critical;`) and "measured" (a filter
+with a call). Expected: "hazards" shows seat and horn, "critical" seat alone, "measured" all three,
+each with a hint that its filter is not evaluated for it; unedited, the file comes back as it was.
+
+Editing (a test of its own): on "hazards", "Notation" holds the form "SysML view". A filter that
+does not read is said at its field and changes nothing. The filter `(as Hazard).critical` and a
+viewpoint saved (the button busy, then done): the horn leaves the view, and the export writes both
+after the view's expose. The filter taken off again: the horn comes back.
+
+A view inside a view (a test of its own): "tables" with the views "engines" and "wheels" in it.
+Expected: three tabs of "Car", "wheels" with "wheel" alone; unedited, the file as it was; "tables"
+deleted, the other two stay, written in the package.
+
+Moved (a test of its own): "allocationView" set to "A view of: Logical" in its form. Expected: it is
+a view of "Logical", and the export writes it inside the package "Logical", the rest as it was.
 
 ## J148 SysML hints
 

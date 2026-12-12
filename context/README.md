@@ -444,10 +444,17 @@ Project started 2026-11-03.
   allocations and allocation defs are dashed lines with «allocate» or «allocation def» between any
   boxes, read and written as SysML v2 text (`allocate a to b;`, nested ones, chains past a box). A
   SysML `view` (or `view def`) is a view of the box that owns it, with the boxes it exposes as its
-  cards, its notation by its rendering or standard view def, its filters and viewpoints kept as
-  text (`View.sysml`); a view added in a SysML notation, or by an agent with `create_view` and
-  `sysml`, is written as a `view` with an `expose` per card. Unedited, the text comes back byte for
-  byte; a card added is a new `expose`.
+  cards, its notation by its rendering or standard view def (`View.sysml`); a view inside a view is
+  a view of its own. Its filters (in brackets after an `expose`, its own `filter`s, its view def's)
+  decide its cards: metadata tests, `istype`/`hastype`, casts and their features, `and`/`or`/`not`,
+  comparisons; what the app cannot evaluate keeps its cards with the hint `sysml.filter-undecided`.
+  Its filters and viewpoints are edited in its form under "Notation" (or `create_view` with
+  `view_id`), worked out in the SysML worker and applied to its cards; it moves to another box
+  there too ("A view of"; `inside_box_id`), its text with it. A view added in a SysML notation, or by
+  an agent with `create_view` and `sysml`, is written as a `view` with an `expose` per card.
+  Unedited, the text comes back byte for byte; a card added is a new `expose`. An allocation's
+  type is on its line (`«allocate» torque : LogicalToPhysical`); an allocation def's end with no
+  name is written `end : L;`.
 - SysML hints (J148, 2026-12-12; SysML 9/10, [sysml](../docs/agents/sysml.md)): the rule set
   "SysML" (`SYSML_RULES`, `sysml/hints.ts`) on the engine of hints, for the boxes with `sysml` data:
   a type that names nothing in the workspace ("not found"; a name of the standard library, known by

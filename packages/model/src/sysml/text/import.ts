@@ -445,16 +445,25 @@ class Reading {
     return places
   }
 
-  /** An action's start and done (SysML 6/10), named after their owner (`Drive::start`), the first of each: an element of no name, or none. Each its name, its id and its owner's name. */
+  /**
+   * The boxes of no qualified name in the text, named after their owner (SysML 6/10): an action's
+   * start and done (`Drive::start`), and a box of no name of its own by the name the import gives
+   * it (`decide;` is `CheckFuel::decide`), the first of each name in an owner, none that an element
+   * there has. Each its name, its id and its owner's name.
+   */
   private ends(): [string, string, string][] {
     const owners = new Map([...this.ids].map(([element, id]) => [id, element]))
+    const qualified = new Set([...this.ids.keys()].flatMap((element) => (element.qualifiedName === undefined ? [] : [element.qualifiedName])))
     const found = new Map<string, [string, string, string]>()
     for (const box of this.elements) {
       const metaclass = box.sysml?.metaclass
       const owner = box.inside === undefined ? undefined : owners.get(box.inside)
-      if ((metaclass !== 'StartNode' && metaclass !== 'DoneNode') || owner?.qualifiedName === undefined) continue
-      const name = `${owner.qualifiedName}::${metaclass === 'StartNode' ? 'start' : 'done'}`
-      if (!found.has(name)) found.set(name, [name, box.id, owner.qualifiedName])
+      if (owner?.qualifiedName === undefined) continue
+      const own = owners.get(box.id)
+      const last = metaclass === 'StartNode' || metaclass === 'DoneNode' ? (metaclass === 'StartNode' ? 'start' : 'done') : own !== undefined && own.qualifiedName === undefined ? box.name : undefined
+      if (last === undefined) continue
+      const name = `${owner.qualifiedName}::${last}`
+      if (!found.has(name) && !qualified.has(name)) found.set(name, [name, box.id, owner.qualifiedName])
     }
     return [...found.values()]
   }

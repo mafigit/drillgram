@@ -243,6 +243,18 @@ export class SysmlTextEditor {
   }
 
   /**
+   * Writes a reference of one name anew, as a node of its own (`then Off;` to `then On;`, SysML 6/10):
+   * the name it had is gone, so that `keepNamesFound` does not write back what it found before.
+   */
+  replaceReference(reference: { readonly node: SysmlNode }, names: string[]): void {
+    const node = this.node(reference)
+    const parent = this.parents.get(node)
+    if (node.kind !== 'QualifiedName' || parent === undefined) throw new SysmlEditError('The reference is no name of its own.')
+    const written = names.map(sysmlName).join('::')
+    this.replace(parent, node, this.fragment(`part x : ${written};`, 'QualifiedName', `${written} as a name`))
+  }
+
+  /**
    * Writes the steps of a feature chain up to the one at `upTo` (from 0) anew as one name, quoted as
    * needed, from the top of the text with `global`: what follows that step stays. `car.engine.fuelIn`
    * with `upTo` 1 and `['Chassis', 'engine']` becomes `Chassis::engine.fuelIn`.

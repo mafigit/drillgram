@@ -258,6 +258,8 @@ export class SysmlBehaviourReader {
       if (state && member.metaclass !== 'StateUsage') continue
       // A parameter is no step a `then` follows (a pin since #98's gaps, a row before).
       if (this.isParameter(member)) return undefined
+      // A state's entry action that says more than `entry;`: a `then` after it is the state machine's initial transition, from its start.
+      if (isStateOwner(owner) && member.membership === 'entry' && !isBareEntry(member)) return this.implied(owner, 'start')
       return this.boxOf(member, owner)
     }
     return undefined

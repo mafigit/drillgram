@@ -74,11 +74,16 @@ const ownerOf = (tree: SysmlTree, line: Relationship) => tree.nodes.get(line.fro
  * (`transition toOn first …`, `succession feed first …`); as a target succession (`if g then b;`,
  * `then b;`) where it stands right after what it follows; an else succession always so, `else b;`.
  */
-function statementText(tree: SysmlTree, line: Relationship, name?: string, target = false, naming: Naming = (owner, node) => nameIn(tree, owner, node)): string {
+function statementText(tree: SysmlTree, line: Relationship, name?: string, target = false, naming: Naming = (owner, node) => nameIn(tree, owner, node), lines: readonly Relationship[] = []): string {
   const owner = ownerOf(tree, line)
   const sysml = line.sysml!
   // The source is named only where the statement says it.
   const to = naming(owner, tree.nodes.get(line.to)!, 'to', line)
+  if (isSysmlElse(sysml) && isStateElse(tree, line)) {
+    // SysML has no `else` in a state's body: a transition taken where none of the other guards from its state holds.
+    const guard = elseGuard(line, lines)
+    return `transition ${name === undefined ? '' : `${name} `}first ${naming(owner, tree.nodes.get(line.from)!, 'from', line)}${guard === undefined ? '' : ` if ${guard}`} then ${to};`
+  }
   if (isSysmlElse(sysml)) return `else ${to};`
   const targetForm = sysml.metaclass === 'Succession' && name === undefined && target
   const from = targetForm ? '' : naming(owner, tree.nodes.get(line.from)!, 'from', line)
@@ -89,6 +94,20 @@ function statementText(tree: SysmlTree, line: Relationship, name?: string, targe
   if (name !== undefined) return `succession ${name} first ${from}${guard} then ${to};`
   if (target) return `${guard.trim()}${guard === '' ? '' : ' '}then ${to};`
   return `first ${from}${guard} then ${to};`
+}
+
+/** Whether an else succession stands in a state's body, where SysML's grammar takes no `else` (the pilot refuses it, 2026-12-12): it is written as a transition. */
+const isStateElse = (tree: SysmlTree, line: Relationship) => isSysmlElse(line.sysml) && isSysmlState(metaclassOf(ownerOf(tree, line)))
+
+/**
+ * The guard of an else in a state's body: none of the guards of the other lines from its state,
+ * `not warm`, `not ((warm and ready) or cold)`; undefined where it has none, a transition of no guard.
+ */
+function elseGuard(line: Relationship, lines: readonly Relationship[]): string | undefined {
+  const guards = lines.filter((one) => one !== line && one.from === line.from && isSysmlBehaviourLine(one.sysml?.metaclass) && one.sysml?.guard !== undefined && !isSysmlElse(one.sysml)).map((one) => one.sysml!.guard!)
+  if (guards.length === 0) return undefined
+  const parts = guards.map((guard) => (/\s/.test(guard) ? `(${guard})` : guard))
+  return parts.length === 1 ? `not ${parts[0]}` : `not (${parts.join(' or ')})`
 }
 
 /** How a statement in `owner` names an end of its line. */
@@ -158,12 +177,14 @@ const isBehaviourLine = (tree: SysmlTree, line: Relationship) => isSysmlBehaviou
 
 /** The lines whose statements stand in an owner (undefined: the top of the text), but those right after a state's `entry;` and the else successions. */
 export function behaviourLines(owner: SysmlTreeNode | undefined, tree: SysmlTree, lines: Relationship[]): SysmlMemberDescription[] {
-  return lines.filter((line) => isBehaviourLine(tree, line) && ownerOf(tree, line) === owner && !isEntryLine(tree, line) && !isSysmlElse(line.sysml)).map((line) => ({ kind: 'text', text: statementText(tree, line) }))
+  return lines
+    .filter((line) => isBehaviourLine(tree, line) && ownerOf(tree, line) === owner && !isEntryLine(tree, line) && (!isSysmlElse(line.sysml) || isStateElse(tree, line)))
+    .map((line) => ({ kind: 'text', text: statementText(tree, line, undefined, false, undefined, lines) }))
 }
 
-/** The else successions from a box, written right after it: `else b;`. */
+/** The else successions from a box, written right after it: `else b;`; not in a state's body, where they are transitions. */
 export function elseLinesAfter(node: SysmlTreeNode, tree: SysmlTree, lines: Relationship[]): SysmlMemberDescription[] {
-  return lines.filter((line) => line.from === node.element.id && isBehaviourLine(tree, line) && isSysmlElse(line.sysml)).map((line) => ({ kind: 'text', text: statementText(tree, line) }))
+  return lines.filter((line) => line.from === node.element.id && isBehaviourLine(tree, line) && isSysmlElse(line.sysml) && !isStateElse(tree, line)).map((line) => ({ kind: 'text', text: statementText(tree, line) }))
 }
 
 /**
@@ -174,14 +195,21 @@ export function elseLinesAfter(node: SysmlTreeNode, tree: SysmlTree, lines: Rela
 export function behaviourMembers(node: SysmlTreeNode, tree: SysmlTree, lines: Relationship[], alone: boolean, describe: (child: SysmlTreeNode) => SysmlMemberDescription): SysmlMemberDescription[] {
   const sysml = node.element.sysml
   const members: SysmlMemberDescription[] = (sysml?.parameters ?? []).map(parameterDescription)
-  for (const which of STATE_ACTIONS) if (sysml?.[which] !== undefined) members.push({ kind: 'text', text: `${which} ${sysml[which]};` })
+  /** The initial transitions of a state machine, from its start: `then Off;`, each right after its entry. */
+  const initial = (start: SysmlTreeNode): SysmlMemberDescription[] =>
+    lines.filter((line) => line.from === start.element.id && isBehaviourLine(tree, line) && !isSysmlElse(line.sysml)).map((line) => ({ kind: 'text', text: `then ${nameIn(tree, node, tree.nodes.get(line.to)!)};` }))
+  // A state whose entry action says more than `entry;` starts there: its start is written as no `entry;` of its own.
+  const startAfterEntry = sysml?.entry !== undefined ? node.children.find((child) => metaclassOf(child) === 'StartNode' && inState(child)) : undefined
+  for (const which of STATE_ACTIONS) {
+    if (sysml?.[which] === undefined) continue
+    members.push({ kind: 'text', text: `${which} ${sysml[which]};` })
+    if (which === 'entry' && startAfterEntry !== undefined && !alone) members.push(...initial(startAfterEntry))
+  }
   if (alone) return members
   for (const child of node.children) {
-    if (!isWrittenNode(child)) continue
+    if (!isWrittenNode(child) || child === startAfterEntry) continue
     members.push(describe(child))
-    if (metaclassOf(child) === 'StartNode' && inState(child)) {
-      for (const line of lines) if (line.from === child.element.id && isBehaviourLine(tree, line) && !isSysmlElse(line.sysml)) members.push({ kind: 'text', text: `then ${nameIn(tree, node, tree.nodes.get(line.to)!)};` })
-    }
+    if (metaclassOf(child) === 'StartNode' && inState(child)) members.push(...initial(child))
     members.push(...elseLinesAfter(child, tree, lines))
   }
   return [...members, ...behaviourLines(node, tree, lines)]
@@ -258,8 +286,8 @@ export interface SysmlBehaviourEdit {
   lines: Relationship[]
   /** By the ids of the boxes the import read: the box of the diagram that names its element. */
   claimOf: ReadonlyMap<string, SysmlTreeNode>
-  /** Where each box is in the editor's text, once the boxes are in place. */
-  handles: ReadonlyMap<SysmlTreeNode, SysmlEditTarget>
+  /** Where each box is in the editor's text, once the boxes are in place; an action's start written for an else is noted here. */
+  handles: Map<SysmlTreeNode, SysmlEditTarget>
   guarded: (what: string, edit: () => void) => void
   atTop: () => { before?: SysmlEditTarget }
   /** The element of the text a box names, if it names one. */
@@ -396,7 +424,14 @@ export function editBehaviourLines(edit: SysmlBehaviourEdit): void {
   }
   /** Where an else succession goes: right after its source and the target successions that follow it (`if … then …;`). */
   const afterSource = (handle: SysmlEditTarget | undefined, source: SysmlTreeNode): SysmlPlace => {
-    const own = handles.get(source)
+    let own = handles.get(source)
+    // An action's start of no element (`first start then a;`): `first start;` of its own at the end of the action, the else after it.
+    if (own === undefined && metaclassOf(source) === 'StartNode' && !inState(source) && handle !== undefined) {
+      guarded('An else succession', () => {
+        own = editor.addMember(handle, 'first start;')
+        handles.set(source, own)
+      })
+    }
     if (own === undefined) throw new DiagramFormatError(`The else succession from "${source.element.name}" could not be written into its SysML v2 text: "${source.element.name}" is no element of it`)
     const members = editor.members(handle)
     const start = editor.span(own).start
@@ -420,12 +455,42 @@ export function editBehaviourLines(edit: SysmlBehaviourEdit): void {
       guarded('A succession', () => editor.addMember(handle, `then ${naming(owner, tree.nodes.get(line.to)!, 'to', line)};`, after === undefined ? {} : { before: after }))
       return
     }
-    const place = isSysmlElse(line.sysml) ? afterSource(handle, source) : before !== undefined ? { before } : owner === undefined ? atTop() : {}
+    // From a state machine's start of no element: `then Off;` right after its entry action (`entry action init { … }`) and the `then`s that follow it, or after an `entry;` of its own.
+    if (isEntryLine(tree, line) && source.element.sysml?.origin === undefined && handle !== undefined && owner !== undefined) {
+      const entry = textOf(owner)?.members.find((member) => member.membership === 'entry' && !isBareEntry(member))
+      const written = `then ${naming(owner, tree.nodes.get(line.to)!, 'to', line)};`
+      guarded('A succession', () => {
+        if (entry === undefined) {
+          editor.addMember(handle, 'entry;')
+          editor.addMember(handle, written)
+          return
+        }
+        const members = editor.members(handle)
+        const start = editor.span(entry).start
+        let at = members.findIndex((member) => editor.span(member).start === start) + 1
+        while (at > 0 && at < members.length && members[at]!.node.kind === 'SuccessionAsUsage') at++
+        editor.addMember(handle, written, at > 0 && at < members.length ? { before: members[at]! } : {})
+      })
+      return
+    }
+    const place = isSysmlElse(line.sysml) && !isStateElse(tree, line) ? afterSource(handle, source) : before !== undefined ? { before } : owner === undefined ? atTop() : {}
     // A target succession only where it reads as one: in an action, not a state (there `if g then b;` is a transition).
     const asTarget = target && !isSysmlState(metaclassOf(owner))
-    guarded(line.sysml?.metaclass === 'Transition' ? 'A transition' : 'A succession', () => editor.addMember(handle, statementText(tree, line, name, asTarget, naming), place))
+    guarded(line.sysml?.metaclass === 'Transition' || isStateElse(tree, line) ? 'A transition' : 'A succession', () => editor.addMember(handle, statementText(tree, line, name, asTarget, naming, lines), place))
   }
   for (const { line, from, to, element, header } of stale) {
+    // A state machine's initial `then Off;` (after `entry;` or an entry action) to another state: its name written anew in place.
+    const source = from === undefined ? undefined : tree.nodes.get(from)
+    const ends = element.references.filter((reference) => reference.role === 'end')
+    if (!header && source !== undefined && metaclassOf(source) === 'StartNode' && inState(source) && element.afterThen && ends.length === 1) {
+      const retarget = [...left].find((one) => one.from === from && isEntryLine(tree, one) && sameSysml(one.sysml, line.sysml))
+      const name = retarget === undefined ? undefined : naming(ownerOf(tree, retarget), tree.nodes.get(retarget.to)!, 'to', retarget)
+      if (retarget !== undefined && name !== undefined && /^[A-Za-z_][A-Za-z0-9_]*$/.test(name) && ends[0]!.node.kind === 'QualifiedName') {
+        left.delete(retarget)
+        guarded('A succession', () => editor.replaceReference(ends[0]!, [name]))
+        continue
+      }
+    }
     const instead = from === undefined || to === undefined ? undefined : [...left].find((one) => one.from === from && one.to === to && one.sysml?.metaclass === line.sysml?.metaclass && !isEntryLine(tree, one))
     if (header) {
       // The `then` of a box's own header goes with its box; a box still there loses its `then`, and a line changed is written before it.

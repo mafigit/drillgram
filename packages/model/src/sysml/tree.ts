@@ -231,11 +231,16 @@ export function sysmlDrawing(diagram: Diagram, tree: SysmlTree = sysmlTree(diagr
     return false
   }
   // An action's start and done (SysML 6/10) are named as SysML names them, after their owner: `Drive::start`, the first of each.
+  // A box of no name in its text (`decide;`), by the name the import gave it: `CheckFuel::decide`, the first of each name in an owner, none a sibling has.
   const ends = new Map<SysmlTreeNode, string>()
   for (const node of tree.order) {
     const metaclass = node.element.sysml?.metaclass
-    if ((metaclass !== 'StartNode' && metaclass !== 'DoneNode') || node.parent === undefined || unnamed(node.parent)) continue
-    const name = `${sysmlTreeName(node.parent)}::${metaclass === 'StartNode' ? 'start' : 'done'}`
+    if (node.parent === undefined || unnamed(node.parent)) continue
+    const own = node.element.sysml?.origin
+    const nameless = metaclass !== 'StartNode' && metaclass !== 'DoneNode' && own !== undefined && own.qualifiedName === undefined
+    if (metaclass !== 'StartNode' && metaclass !== 'DoneNode' && !nameless) continue
+    if (nameless && node.parent.children.some((other) => other !== node && !unnamed(other) && other.element.name === node.element.name)) continue
+    const name = `${sysmlTreeName(node.parent)}::${nameless ? node.element.name : metaclass === 'StartNode' ? 'start' : 'done'}`
     if (![...ends.values()].includes(name)) ends.set(node, name)
   }
   const nameOf = (node: SysmlTreeNode) => (byIdentity ? sysmlIdentity(node) : (ends.get(node) ?? (unnamed(node) ? undefined : sysmlTreeName(node))))

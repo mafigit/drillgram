@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseSysml } from '../index'
 import { sysmlFormat } from '../../format'
+import { SYSML_ROUND_TRIPS } from '../../testing/sysmlSamples'
 import type { Diagram, DiagramElement } from '../../../diagram/model'
 import type { SysmlElement } from '../../model'
 
@@ -237,5 +238,54 @@ package P {
 `)
     named(diagram, 'Motor').name = 'Engine'
     expect(sysmlFormat.serialize(diagram)).toContain('        part e : Engine;')
+  })
+})
+
+describe('the names on cases, messages, allocations and views (SysML 7/10 and 8/10)', () => {
+  const sample = (name: string) => SYSML_ROUND_TRIPS.find((one) => one.name === name)!.text
+  /** Each name of a text that finds an element, by its owner, role and place, with what it finds. */
+  const found = (text: string): Map<string, string> => {
+    const document = parseSysml(text)
+    const out = new Map<string, string>()
+    for (const element of document.all()) {
+      if (element.qualifiedName === undefined) continue
+      element.references.forEach((reference, at) => {
+        const target = document.resolveSteps(reference)[0]?.qualifiedName
+        if (target !== undefined) out.set(`${element.qualifiedName}#${reference.role}#${at}`, target)
+      })
+    }
+    return out
+  }
+  /** Whether every name that found an element before finds the same one after a box moved from `from` to `to`. */
+  const follows = (before: string, after: string, from: string, to: string) => {
+    const moved = (name: string) => (name === from || name.startsWith(`${from}::`) ? to + name.slice(from.length) : name)
+    const now = found(after)
+    return [...found(before)].filter(([key, target]) => {
+      const [owner, ...rest] = key.split('#')
+      return now.get([moved(owner!), ...rest].join('#')) !== moved(target)
+    })
+  }
+
+  it("rewrite a view's expose, an allocation's ends and a chain's start to a moved box", () => {
+    const text = sample('round-trip-allocations-and-views')
+    const diagram = imported(text)
+    named(diagram, 'engine').inside = named(diagram, 'Logical').id
+    const out = sysmlFormat.serialize(diagram)
+    expect(out).toContain('        expose Logical::engine;\n')
+    expect(out).toContain('allocate Logical::torqueGenerator to Logical::engine {')
+    expect(out).toContain('allocate Logical::torqueGenerator.regulator to Logical::engine.controller;')
+    expect(follows(text, out, 'Vehicle::Physical::engine', 'Vehicle::Logical::engine')).toEqual([])
+  })
+
+  it("rewrite a case's subject, an actor's type and a message's payload to a moved definition", () => {
+    const text = sample('round-trip-cases')
+    for (const [box, into] of [['Driver', 'Vehicle'], ['StartCmd', 'Vehicle']] as const) {
+      const diagram = imported(text)
+      named(diagram, box).inside = named(diagram, into).id
+      const out = sysmlFormat.serialize(diagram)
+      expect(follows(text, out, `Driving::${box}`, `Driving::${into}::${box}`), box).toEqual([])
+      if (box === 'Driver') expect(out).toContain('        actor driver : Vehicle::Driver;\n')
+      else expect(out).toContain('        message start of Vehicle::StartCmd from driver.turnKey to car;\n')
+    }
   })
 })

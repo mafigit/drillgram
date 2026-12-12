@@ -419,6 +419,8 @@ export const VIEW_NOTATIONS = [
   // SysML 6/10: behaviour, an action's flow and a state's transitions.
   'sysmlActionFlow',
   'sysmlStateTransition',
+  // SysML 7/10: the sequence view, an interaction drawn in SysML's notation (sysml/sequence.ts).
+  'sysmlSequence',
 ] as const
 export type ViewNotation = (typeof VIEW_NOTATIONS)[number]
 
@@ -442,6 +444,7 @@ export const NOTATION_LABEL: Record<ViewNotation, string> = {
   sysmlInterconnection: 'SysML interconnection view',
   sysmlActionFlow: 'SysML action flow view',
   sysmlStateTransition: 'SysML state transition view',
+  sysmlSequence: 'SysML sequence view',
 }
 
 /**

@@ -3,6 +3,7 @@ import { parseSysml, readSysmlDiagram, readSysmlDrawing } from '../index'
 import { sysmlFormat } from '../../format'
 import { sysmlDiagramOfView } from '../../view'
 import { ROOT_VIEW_ID, emptyWorkspace, importDiagram, validateWorkspace } from '../../../index'
+import { SYSML_ROUND_TRIPS } from '../../testing/sysmlSamples'
 import type { Diagram, DiagramElement } from '../../../diagram/model'
 import type { SysmlElement } from '../../model'
 import type { Workspace } from '../../../index'
@@ -169,5 +170,26 @@ describe('the frame of C4 boundary around the boundary (J96)', () => {
     expect(text).toContain("part 'Ride Platform' {\n    part 'Web App';\n    part Backend {\n        part 'Sign-in API';\n    }\n}")
     expect(text).toContain('        role = "enclosing";')
     expect(sysmlFormat.parse(text)).toEqual(ENCLOSED)
+  })
+})
+
+describe('the colour of the lines and boxes of cases, allocations and views (SysML 7/10 and 8/10)', () => {
+  const sample = (name: string) => SYSML_ROUND_TRIPS.find((one) => one.name === name)!.text
+
+  it('keeps the colour and line of an allocation and an include, and the colour of a use case', () => {
+    for (const [name, metaclass, box] of [['round-trip-allocations-and-views', 'AllocationUsage', 'engine'], ['round-trip-cases', 'Include', 'Drive Vehicle']] as const) {
+      const text = sample(name)
+      const diagram = imported(text)
+      const line = diagram.relationships.find((one) => one.sysml?.metaclass === metaclass)!
+      line.colour = 'red'
+      line.line = 'dotted'
+      named(diagram, box).fill = 'yellow'
+      const out = sysmlFormat.serialize(diagram)
+      expect(out.startsWith(text.trimEnd()), name).toBe(true)
+      const again = imported(out)
+      expect(again.relationships.find((one) => one.sysml?.metaclass === metaclass && one.from === line.from && one.to === line.to), name).toMatchObject({ colour: 'red', line: 'dotted' })
+      expect(named(again, box).fill, name).toBe('yellow')
+      expect(sysmlFormat.serialize(again), name).toBe(out)
+    }
   })
 })

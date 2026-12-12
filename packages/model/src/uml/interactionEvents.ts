@@ -15,6 +15,7 @@ import {
 import type { InteractionOperator, MessageKind } from './interaction'
 import { INTERACTION_DIAGRAM, interactionNotation } from './interactionViews'
 import { addInteraction, addInteractionMessage, interactionOfView, onInteraction } from './sequenceDiagram'
+import type { SequenceNotation } from './sequenceDiagram'
 
 // The changes of an interaction (J107), made on any view of it (a sequence diagram, a communication
 // diagram, J112), as the change log keeps them: each a
@@ -23,7 +24,7 @@ import { addInteraction, addInteractionMessage, interactionOfView, onInteraction
 
 export type InteractionEvent =
   /** A sequence diagram of the box `view` is about; the boxes `lifelines` names are its first lifelines. */
-  | { type: 'interactionAdded'; view: string; name: string; lifelines?: string[] }
+  | { type: 'interactionAdded'; view: string; name: string; lifelines?: string[]; notation?: SequenceNotation }
   /** A lifeline put at another place, 0 the leftmost. */
   | { type: 'lifelineMoved'; view: string; object: string; position: number }
   /**
@@ -79,7 +80,7 @@ export function applyInteractionEvent(ws: Workspace, event: InteractionEvent): W
     case 'interactionAdded': {
       // Opened first, as the editor shows the view a sequence diagram is added beside.
       const opened = openView(ws, event.view)
-      const added = addInteraction(opened, event.view, event.name, Array.isArray(event.lifelines) ? event.lifelines : [])
+      const added = addInteraction(opened, event.view, event.name, Array.isArray(event.lifelines) ? event.lifelines : [], event.notation)
       return added === opened ? ws : added
     }
     case 'lifelineMoved':
@@ -124,7 +125,7 @@ export function describeInteractionEvent(before: Workspace, event: InteractionEv
   const box = (id: string) => `"${before.model.objects.find((o) => o.id === id)?.name ?? id}"`
   switch (event.type) {
     case 'interactionAdded':
-      return `Added the sequence diagram "${event.name.trim()}"`
+      return `Added the ${event.notation === 'sysmlSequence' ? 'SysML sequence view' : 'sequence diagram'} "${event.name.trim()}"`
     case 'lifelineMoved':
       return `Moved the lifeline ${box(event.object)} of ${diagram} to ${Math.max(0, Math.floor(event.position)) + 1}`
     case 'messageAdded': {

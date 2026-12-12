@@ -197,6 +197,8 @@ export const NOTATION_LIBRARY: Record<ViewNotation, string> = {
   // SysML 6/10: behaviour, an action's flow and a state machine.
   sysmlActionFlow: 'SysML action',
   sysmlStateTransition: 'SysML state',
+  // SysML's sequence view (SysML 7/10): its lifelines are parts and occurrences.
+  sysmlSequence: 'SysML',
 }
 
 /** What each vertex of a state machine is for, in one line, for the shape picker (J105). */

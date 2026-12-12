@@ -253,6 +253,9 @@ then the other views and the hints (SysML 9/10, J147). The owner's decisions are
   all 245; without `keepNamesFound`, 100 names in 38 files found nothing or something else. One box
   renamed in each of 281 files: no name found another element after the rename. The 310 files
   read, written and compared in 3.8 s together, the format's round trip 0.6 s of it.
+  With SysML 7/10 and 8/10 merged: still 310 of 310 both ways (a sequence's messages imported as
+  the app does, `importNamedInteractions`); moved in 250 files, every name followed (103 names in 40
+  files without `keepNamesFound`).
 - **Not yet:** a name further along a chain that points to a moved box (`car.engine` where `engine`
   moved out of the car's type) stays as written; a name written by a header the export rewrites
   (its lines changed) is the tree's, not read again in the text. A port row taken out leaves its
@@ -380,7 +383,71 @@ then the other views and the hints (SysML 9/10, J147). The owner's decisions are
   at none. A warning on the line.
 - **Not yet:** an expression of several lines is written with the indentation of its new place and
   read back with it; a
-  `require` that names a requirement, actors, stakeholders, concerns and `frame` stay kept text.
+  `require` that names a requirement, stakeholders, concerns and `frame` stay kept text (actors are
+  boxes since SysML 7/10, below).
+
+## Cases and sequences (SysML 7/10, J145)
+
+- **Metaclasses** (`sysml/cases.ts`, `sysml/occurrences.ts`, taken into the lists and tables of
+  `model.ts` with one line each): `UseCaseDefinition`, `AnalysisCaseDefinition`,
+  `VerificationCaseDefinition` (square corners), `UseCaseUsage`, `AnalysisCaseUsage`,
+  `VerificationCaseUsage` (rounded), «use case def», «analysis», «verification def» …; `ActorUsage`,
+  «actor»; `OccurrenceDefinition` and `OccurrenceUsage`, «occurrence def», «occurrence», the owners
+  and lifelines of a sequence beside parts. A case keeps its `subject` (the requirements' part,
+  `subject vehicle : Vehicle`) and its `objective` (the doc of `objective { doc /* … */ }`), shown in
+  the compartments "subject" and "objective" (`caseCompartments`); a usage its type and multiplicity.
+  An actor is SysML's grammar's `ActorUsage`, a part usage owned as an actor of its case: a box inside
+  its case, drawn as a stick figure over its keyword (`STICK_FIGURE` in `canvas/sysmlCases.ts`, the
+  canvas, its measure and the SVG); it keeps a part usage's parts but ports and `abstract`, which SysML
+  does not write before `actor`. An analysis case's `return` result stays kept text.
+- **Lines**: `Include` (`CASE_CONNECTION_METACLASSES`) from the use case that includes to the one
+  included, dashed with an open arrow and «include», labelled with the name of the included use case
+  usage. A `Verify` from a verification case is its objective's `verify`; from any other box it stays
+  the requirements' (SysML 5/10). The subject is no frame: the box model's frame is the box a view is
+  inside, and a case's subject is a feature of it, not its owner; it is a compartment.
+- **The import** (`text/importCases.ts`): a case and an occurrence, a definition or a usage, is a box,
+  an actor a box inside its case; a stakeholder stays text (no view draws one), and so do concerns and
+  `frame`. A case's first subject with a name and at most a type is its subject; its first
+  `objective` that holds no more than a doc and, in a verification case, `verify R;` whose
+  requirements are boxes, is its objective and a `Verify` from the case to each; else the objective is
+  kept text, whole. `include use case n : Start;`, `include start;` and `include use case n :> start;`
+  with no body are an `Include` from the box they stand in, where the target is a box. The anonymous
+  `verification { objective { verify R; } }` the requirements' export writes in a box is no box.
+- **The export** (`text/exportCases.ts`): fresh, a case's objective comes after its subject, with the
+  verifies of a verification case in it; an include stands in the use case that includes, `include use
+  case n : Start;` to a definition, `include start;` (`include use case n :> start;` with a label) to a
+  usage. Edited, an objective that changed is written anew where it stood (an objective kept as text
+  that would change is a `DiagramFormatError`); includes as the requirements' statements.
+- **The sequence view** (`sysml/sequence.ts`): the notation `sysmlSequence`, "SysML sequence view", is
+  an interaction of the workspace (`Workspace.interactions`, as J107's) drawn by an added view: its
+  lifelines are boxes, its messages are drawn as UML's sequence diagram draws them, with its tools
+  (`InteractionLayer.vue`, the list of messages, MCP's `add_message`, …). Made with "New SysML sequence
+  view…" under "SysML…" of the notation picker, or MCP's `create_interaction` with `notation:
+  'sysmlSequence'` (`interactionAdded`'s `notation`, `addInteraction`'s, `SEQUENCE_NOTATIONS`). It
+  opens "Add shape" on the library "SysML". A message's text is SysML's between `message` and `from`:
+  `start of StartCmd`, `of StartCmd`, `start` (`parseSysmlMessage`, `printSysmlMessage`); other text is
+  its name, quoted. Its kind is UML's and is not written; a combined fragment is not either (SysML's
+  messages stand in none).
+- **Its text**: a view's export (`sysmlDiagramOfView`) carries every sequence view whose lifelines are
+  all boxes it writes (`Diagram.referred`, `notation: 'sysmlSequence'`, `sysmlSequencesOf`). Its
+  messages stand in the innermost box all its lifelines stand in (else at the top of the file), after
+  its members: `message start of StartCmd from driver to car;`, each after the first with `then` in a
+  definition's or a usage's body (not a package's, where SysML takes no `then`). The import reads
+  `message name of Payload from a to b;` (after `then` too) whose ends are boxes in the same owner as
+  the message, or event occurrences in them (`from driver.turnKey`: drawn at `driver`), into one
+  sequence per owner, in the order of the text (`ReferredInteraction.owner`); `importNamedInteractions`
+  makes it a SysML sequence view of that owner, its lifelines the boxes of their names. A succession
+  (`first m1 then m2;`) and an event occurrence stay text. Edited, the messages stay as written as far
+  as they are the same and in the same order; from the first that differs, they are taken out and
+  written anew after the owner's members, so the text has them in their order.
+- **MCP**: `objective` on `sysml` of `add_box` and `edit_box`; `Include` on the relationship tools;
+  `create_interaction`'s `notation`; `read_requirements` says a verification case among `verified_by`.
+- **The hints** (`sysml/caseHints.ts`): `sysml.include-end`, an include that starts or ends at no use
+  case (`sysmlEndRule`); `sysml.actor-owner`, an actor that stands in no case or requirement.
+- **Not yet:** event occurrences drawn on their lifelines (a message to one is drawn at its lifeline,
+  and a message written anew names the lifeline, not the event); a message's kind; successions between
+  messages other than their order; the subject drawn as a frame around a case; stakeholders, concerns
+  and `frame` (kept text, as before); a typing hint for cases and actors.
 
 ## Behaviour (SysML 6/10, J144)
 
@@ -451,6 +518,65 @@ The action flow view and the state transition view, from files of their own: `sy
   done in the layout annotation (they are arranged anew). A send or an accept is drawn as a card,
   not as SysML's pentagon or notched box. Hints about behaviour.
 
+## Allocations and views (SysML 8/10, J146)
+
+Allocations and SysML's own views, from files of their own: `sysml/allocation.ts` (the lines, their
+parts and keywords), `sysml/viewData.ts` (a view's SysML data, its notation, its form) and
+`sysml/views.ts` (views of the workspace made and written), `sysml/text/importAllocation.ts`,
+`importViews.ts`, `exportAllocation.ts`, `exportViews.ts`; the shared lists, import and export only
+register them.
+
+- **Allocations are lines** between any boxes, on any view (`ALLOCATION_LINES`):
+  `AllocationUsage` («allocate», `allocate logical to physical`) from what is allocated to what it
+  is allocated to, its name the line's label, its type as written (`type`); an end that names a
+  feature past the innermost box of its chain (`logical.sensing.rate`, where `rate` is no box) runs
+  to that box and keeps the chain as written (`sourceChain`, `targetChain`). `AllocationDefinition`
+  («allocation def») from the definition its first end is typed by to that of its second, the
+  names of its ends kept (`sourceEnd`, `targetEnd`). Both dashed with an open arrow at the target.
+- **Import** (`readAllocation`): an allocation whose ends are boxes is a line, with a line for each
+  allocation nested in its body; one with named or n-ary ends (`allocate (l ::> a, p ::> b)`), a
+  short name, a multiplicity, a value, a modifier, an end that is no box or a body of anything but
+  such allocations stays text. An allocation def is a line when its body is two ends alone, each
+  typed by a box.
+- **Export**: fresh, an allocation is a statement in the innermost box around both ends
+  (`allocation torque : LogicalToPhysical allocate a.x to b;`, ends through usages with dots, as
+  SysML wants an accessible feature), a def `allocation def L2P { end logical : L; end physical : P; }`.
+  Into an imported text a statement whose lines are all there stays; one whose own line changed is
+  written anew in its place; one gone is taken out; what was nested in a statement written anew or
+  taken out and is still there is written anew in its owner; a line new is a statement in its owner.
+- **A SysML view is a drillgram view** (`View.sysml`, `SysmlView`): a `view` (or a `view def`) at the
+  top of the file or in a box is a view of the box that owns it (of the view the text came onto, at
+  the top; of the Overview when it exposes its owner or a box around it, which a view inside it
+  cannot show). The boxes it exposes are the cards on it: `expose a;` a, `expose a::*;` what a owns,
+  `expose a::**;` a and all in it; a filter in brackets is not applied. Its type, its rendering
+  (`render asTreeDiagram;`), its filters and the viewpoints it satisfies (`satisfy …;`, a `viewpoint`)
+  are kept as written, the rest of its body as text (`unmapped`). Its places are the layout
+  annotation's view named by its qualified name (`Vehicle::allocationView`).
+- **Its notation** (`sysmlViewNotation`): by its rendering where one fits (`asInterconnectionDiagram`
+  the interconnection view, `asTreeDiagram` the general view), else by the standard view def it is
+  typed by (`InterconnectionView`, `ActionFlowView`, `afv`, `SequenceView`, …), else the general
+  view: the interconnection view (SysML 4/10) and the sequence view (SysML 7/10) are their own
+  notations. Written (`sysmlViewWritten`):
+  as the view says while that gives its notation; else the notation's rendering
+  (`Views::asInterconnectionDiagram`), or its standard view def as the type
+  (`StandardViewDefinitions::ActionFlowView`).
+- **Which views are written** (`sysmlViewsOf`, `Diagram.sysmlViews`): those of the text imported onto
+  the view exported, and every other view of its scope or of a box it writes that has SysML data or
+  was added in a SysML notation: a `view` with an `expose` for each box on it that the export writes.
+  The view inside a package (SysML 2/10) and the view exported are no SysML views: they live in the
+  layout annotation only. Into an imported text, a view is renamed, its `expose`s changed only where
+  its cards changed (one that brings only boxes still on it stays as written, the others go, a box
+  no `expose` brings gets one after the last), its rendering and type set anew when its notation
+  changed; a view gone is taken out, a new one written in its owner.
+- **MCP**: `add_relationship` and `edit_relationship` take the allocation's parts in `sysml`;
+  `create_view` with `sysml` (`expose`, `render`, `type`, `filters`, `viewpoints`) makes a SysML view
+  with those boxes on it (event `viewAdded` with `sysml` and `expose`). A J7 step.
+- **Not yet:** a filter is not applied, an `expose` with one in brackets brings all its names do; a
+  view's own filters, viewpoints and the rest of its body change only in the text (no form or tool
+  edits them after it is made); a view that moves to another box keeps its place in the text; a
+  nested view is text of the view around it; the type of an allocation is not drawn on its line; a
+  drawn allocation def with no end names is written with `source` and `target`.
+
 ## Hints (SysML 9/10, J147)
 
 `SYSML_RULES` (`sysml/hints.ts`) is a rule set of the engine of hints (J87, `diagram/hints.ts`),
@@ -469,6 +595,8 @@ agent's `check_diagram`, as UML's do; "SysML rules" switches them off for the wo
 | `sysml.specialization-cycle` | an element specializes itself through specializations, subsettings and redefinitions, with the shortest way round | warning | each element in the cycle |
 | `sysml.connection-end` | an end of a connection, interface, binding or flow is no feature of its context: it is a definition or a package, or stands in one below the context (the box nearest above both ends); SysML 4/10 | warning | the line, once for each such end |
 | `sysml.requirement-end` | a satisfy or a verify ends at no requirement, a derivation starts or ends at none (SysML 5/10, below "Requirements") | warning | the line |
+| `sysml.include-end` | an include starts or ends at no use case (SysML 7/10, "Cases and sequences") | warning | the line |
+| `sysml.actor-owner` | an actor stands in no case or requirement (SysML 7/10) | warning | the box |
 
 - **Names** (`nameResolver` in `sysml/hintParts.ts`): a name resolves to a SysML box of that name or
   short name, anywhere in the workspace (a box has no `import` to narrow it down); a qualified name
@@ -553,10 +681,16 @@ export of SysML v2.**
   def added that specializes it and depends on another box, every box placed); unedited, each gives
   its text back (apps/web `sysmlSamples.spec.ts`). On 2026-12-12 the pilot read all 14 samples; with
   `ScalarValues::Boolean` of `DiagramBox` misspelt on purpose it refused `exported-drawn`.
+- **Cases and sequences (SysML 7/10)** are in the samples: `round-trip-cases` (use cases with a subject,
+  actors, an objective and an include, an analysis with its result, verification cases, messages of an
+  occurrence def, one to an event occurrence), the same edited (`editedCases`: an objective and a subject
+  changed, a verify and an include drawn, the messages turned round and one added) and a drawn model
+  fresh (`exported-cases-drawn`).
   #95's gaps added three: `exported-drawn-styled` (colours, a shape, icons, a coloured line of SysML
   and a plain one, ports of the compartment "ports"), `exported-c4-enclosed` (C4's boundary and the
   box around it) and `round-trip-vehicles-moved` (a box moved, its names followed, a short name, a
-  colour, a port row). On 2026-12-12 the pilot read all 30 samples and the 252 rewritten examples.
+  colour, a port row). On 2026-12-12 the pilot read all 30 samples and the 252 rewritten examples;
+  with SysML 7/10 and 8/10 merged, all 40 samples and the 252 rewritten examples.
 - **Requirements (SysML 5/10)** are in the samples too: `round-trip-requirements` (requirements with
   ids, text, subject and constraints, nested; satisfy, verify, derivation, refinement), the same
   edited (`editedRequirements`: a subject, a constraint and an expression changed, each line drawn
@@ -594,4 +728,7 @@ export of SysML v2.**
 | Requirements: metaclasses, parts, lines and compartments; their import and export; the grid; the hint | `sysml/requirements.ts`, `sysml/text/importRequirements.ts`, `sysml/text/exportRequirements.ts`, `sysml/requirementGrid.ts`, `sysml/requirementHints.ts`, apps/web `canvas/sysmlRequirements.ts`, `RequirementsGrid.vue` |
 | Behaviour (SysML 6/10): metaclasses, parts, sizes, notations; the import and the export of actions and states | `sysml/behaviour.ts`, `sysml/text/importBehaviour.ts`, `sysml/text/exportBehaviour.ts` |
 | Behaviour in the app: the libraries "SysML action" and "SysML state", the signs, pins and compartments, a transition's fields, the key | `canvas/kinds.ts`, `sysml/features.ts` (`sysmlCompartmentsOf`), `ObjectNode.vue`, `ConnectionEdge.vue`, `export/key.ts`, `export/svg.ts` |
+| Cases, actors, occurrences and the sequence view: metaclasses, parts, the include, messages; their import and export; the hints | `sysml/cases.ts`, `sysml/occurrences.ts`, `sysml/sequence.ts`, `sysml/caseHints.ts`, `sysml/text/importCases.ts`, `sysml/text/exportCases.ts`, apps/web `canvas/sysmlCases.ts`, `NewSequenceDiagram.vue` |
+| Allocations (SysML 8/10): the lines, their parts and keywords; their import and export | `sysml/allocation.ts`, `sysml/text/importAllocation.ts`, `sysml/text/exportAllocation.ts`, apps/web `canvas/sysmlEnds.ts`, `export/key.ts` |
+| SysML views (SysML 8/10): a view's data and notation; the views made at the import, written by the export, made by an agent | `sysml/viewData.ts`, `sysml/views.ts` (`withSysmlViews`, `sysmlViewsOf`, `withSysmlViewData`), `sysml/viewLayout.ts`, `sysml/text/importViews.ts`, `sysml/text/exportViews.ts`, apps/web `lib/sysmlViewPlaces.ts`, `create_view` in `lib/agentEditor.ts` |
 | The export in the app: the menu, the worker | `ExportMenu.vue`, `export/download.ts`, `workers/sysml.worker.ts`, `lib/sysmlImport.ts` (`writeSysmlInBackground`), MCP `export_diagram` in `lib/agentEditor.ts` |

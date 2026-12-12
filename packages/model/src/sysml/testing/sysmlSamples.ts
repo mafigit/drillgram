@@ -410,9 +410,113 @@ package Mission {
 `,
   },
   {
+    // SysML 7/10: use cases with a subject, actors, an objective and includes; an analysis with its
+    // result; verification cases whose objective verifies a requirement; messages between the parts
+    // of an occurrence, in their order, one to an event occurrence.
+    name: 'round-trip-cases',
+    text: `package Driving {
+    private import ScalarValues::*;
+    part def Vehicle {
+        attribute mass : Real;
+    }
+    part def Driver;
+    item def StartCmd;
+    item def Ready;
+    requirement <'R1'> massLimit {
+        doc /* The vehicle shall weigh at most 2000 kg. */
+        subject v : Vehicle;
+    }
+    use case def 'Drive Vehicle' {
+        doc /* Driving it somewhere. */
+        subject vehicle : Vehicle;
+        actor driver : Driver;
+        actor passengers : Driver[0..4];
+        objective {
+            doc /* Get the driver where they want to go. */
+        }
+        include use case 'start engine' : 'Start Engine';
+    }
+    use case def 'Start Engine' {
+        subject vehicle : Vehicle;
+    }
+    use case drive : 'Drive Vehicle';
+    analysis def FuelEconomy {
+        subject v : Vehicle;
+        objective {
+            doc /* Know how far it goes. */
+        }
+        return economy : Real;
+    }
+    verification def MassTest {
+        subject v : Vehicle;
+        objective {
+            doc /* Weigh it. */
+            verify massLimit;
+        }
+    }
+    verification massCheck : MassTest;
+    occurrence def StartUp {
+        part driver : Driver {
+            event occurrence turnKey;
+        }
+        part car : Vehicle;
+        message start of StartCmd from driver.turnKey to car;
+        then message ready of Ready from car to driver;
+    }
+}
+`,
+  },
+  {
     // SysML 4/10: parts with ports, connected across two levels of nesting; an interface, a binding, flows.
     name: 'round-trip-interconnection',
     text: SYSML_INTERCONNECTION,
+  },
+  {
+    // SysML 8/10: allocations between a logical and a physical architecture, one nested, and views
+    // that expose parts, with a filter, a viewpoint and renderings, which the import reads as views.
+    name: 'round-trip-allocations-and-views',
+    text: `package Vehicle {
+    private import Views::*;
+    package Logical {
+        part def LogicalElement;
+        part def TorqueGenerator :> LogicalElement;
+        part torqueGenerator : TorqueGenerator {
+            part regulator;
+        }
+        part electricalGenerator : LogicalElement;
+    }
+    package Physical {
+        part def PhysicalElement;
+        part engine : PhysicalElement {
+            part controller;
+        }
+        part alternator : PhysicalElement;
+    }
+    allocation def LogicalToPhysical {
+        end logical : Logical::LogicalElement;
+        end physical : Physical::PhysicalElement;
+    }
+    allocation torqueAllocation : LogicalToPhysical allocate Logical::torqueGenerator to Physical::engine {
+        allocate Logical::torqueGenerator.regulator to Physical::engine.controller;
+    }
+    allocate Logical::electricalGenerator to Physical::alternator;
+    viewpoint def StructureViewpoint;
+    view def PartsView {
+        filter @SysML::PartUsage;
+    }
+    view logicalView : PartsView {
+        expose Logical::**;
+        render asTreeDiagram;
+    }
+    view allocationView {
+        doc /* What runs where. */
+        satisfy requirement structure : StructureViewpoint;
+        expose Logical::torqueGenerator;
+        expose Physical::engine;
+        render asInterconnectionDiagram;
+    }
+}
+`,
   },
   {
     name: 'round-trip-tabs-crlf',
@@ -608,6 +712,121 @@ const DRAWN_REQUIREMENTS: Diagram = {
 }
 
 /**
+ * Cases and a sequence drawn in the app (SysML 7/10), as the export writes them fresh: a use case
+ * with its subject, objective, an actor and an include; a verification case verifying a
+ * requirement; an analysis; two parts and the messages between them on a sequence view.
+ */
+const DRAWN_CASES: Diagram = {
+  level: 'context',
+  title: 'Overview',
+  notation: 'sysmlGeneral',
+  elements: [
+    { id: 'Vehicle', kind: 'box', name: 'Vehicle', sysml: { metaclass: 'PartDefinition' } },
+    { id: 'Driver', kind: 'box', name: 'Driver', sysml: { metaclass: 'PartDefinition' } },
+    { id: 'Ping', kind: 'box', name: 'Ping', sysml: { metaclass: 'ItemDefinition' } },
+    { id: 'drive', kind: 'box', name: 'Drive Vehicle', sysml: { metaclass: 'UseCaseDefinition', subject: { name: 'vehicle', type: 'Vehicle' }, objective: 'Get there.' } },
+    { id: 'driver', kind: 'box', name: 'driver', inside: 'drive', sysml: { metaclass: 'ActorUsage', type: 'Driver' } },
+    { id: 'start', kind: 'box', name: 'Start Engine', sysml: { metaclass: 'UseCaseDefinition', subject: { name: 'vehicle', type: 'Vehicle' } } },
+    { id: 'massLimit', kind: 'box', name: 'massLimit', sysml: { metaclass: 'RequirementUsage', shortName: 'R1', doc: 'At most 2000 kg.' } },
+    { id: 'test', kind: 'box', name: 'Mass Test', sysml: { metaclass: 'VerificationCaseDefinition', subject: { name: 'v', type: 'Vehicle' }, objective: 'Weigh it.' } },
+    { id: 'economy', kind: 'box', name: 'economy', sysml: { metaclass: 'AnalysisCaseUsage', objective: 'Know how far it goes.' } },
+    { id: 'a', kind: 'box', name: 'a', sysml: { metaclass: 'PartUsage', type: 'Driver' } },
+    { id: 'b', kind: 'box', name: 'b', sysml: { metaclass: 'PartUsage', type: 'Vehicle' } },
+  ],
+  relationships: [
+    { from: 'drive', to: 'start', label: 'start', sysml: { metaclass: 'Include' } },
+    { from: 'test', to: 'massLimit', sysml: { metaclass: 'Verify' } },
+  ],
+  referred: {
+    i1: {
+      name: 'Ping pong',
+      notation: 'sysmlSequence',
+      boxes: [
+        { id: 'a', kind: 'box', name: 'a' },
+        { id: 'b', kind: 'box', name: 'b' },
+      ],
+      interaction: {
+        lifelines: [{ object: 'a' }, { object: 'b' }],
+        fragments: [
+          { id: 'm1', kind: 'async', from: 'a', to: 'b', text: 'ping of Ping' },
+          { id: 'm2', kind: 'async', from: 'b', to: 'a', text: 'pong' },
+        ],
+      },
+    },
+  },
+}
+
+/**
+ * Cases imported and written by the export after edits (SysML 7/10): an objective and a subject
+ * changed, a verify drawn from a verification case usage, an include drawn, a message added and
+ * the messages turned round.
+ */
+export function editedCases(text: string): string {
+  const diagram = sysmlFormat.parse(text)
+  const named = (name: string) => diagram.elements.find((one) => one.name === name)!
+  const [drive, start, check, requirement] = ['Drive Vehicle', 'Start Engine', 'massCheck', 'massLimit'].map(named)
+  drive!.sysml = { ...drive!.sysml!, objective: 'Arrive.', subject: { name: 'car', type: 'Vehicle' } }
+  diagram.relationships.push({ from: check!.id, to: requirement!.id, sysml: { metaclass: 'Verify' } }, { from: named('drive').id, to: start!.id, sysml: { metaclass: 'Include' } })
+  const sequence = Object.values(diagram.referred ?? {})[0]!.interaction
+  const [driver, car] = sequence.lifelines.map((one) => one.object)
+  sequence.fragments.reverse()
+  sequence.fragments.push({ id: 'm9', kind: 'async', from: driver!, to: car!, text: 'stop of StartCmd' })
+  return sysmlFormat.serialize(diagram)
+}
+
+/**
+ * SysML 8/10's model as it is drawn: a logical and a physical part, an allocation def between their
+ * definitions, an allocation between the parts and one to a part nested in one, and a view that
+ * exposes them, rendered as an interconnection diagram, with its places.
+ */
+const DRAWN_ALLOCATIONS: Diagram = {
+  level: 'context',
+  title: 'Overview',
+  notation: 'sysmlGeneral',
+  elements: [
+    { id: 'arch', kind: 'box', name: 'Architecture', sysml: { metaclass: 'Package' } },
+    { id: 'LE', kind: 'box', name: 'LogicalElement', inside: 'arch', sysml: { metaclass: 'PartDefinition' } },
+    { id: 'PE', kind: 'box', name: 'PhysicalElement', inside: 'arch', sysml: { metaclass: 'PartDefinition' } },
+    { id: 'logic', kind: 'box', name: 'logic', inside: 'arch', sysml: { metaclass: 'PartUsage', type: 'LogicalElement' } },
+    { id: 'board', kind: 'box', name: 'board', inside: 'arch', sysml: { metaclass: 'PartUsage', type: 'PhysicalElement' } },
+    { id: 'chip', kind: 'box', name: 'chip', inside: 'board', sysml: { metaclass: 'PartUsage' } },
+  ],
+  relationships: [
+    { from: 'LE', to: 'PE', label: 'LogicalToPhysical', sysml: { metaclass: 'AllocationDefinition', sourceEnd: 'logical', targetEnd: 'physical' } },
+    { from: 'logic', to: 'board', label: 'onBoard', sysml: { metaclass: 'AllocationUsage', type: 'LogicalToPhysical' } },
+    { from: 'logic', to: 'chip', sysml: { metaclass: 'AllocationUsage' } },
+  ],
+  layout: { boxes: { arch: { x: 40, y: 40, width: 220, height: 120 } }, lines: [] },
+  sysmlViews: [
+    {
+      name: 'deployment',
+      owner: 'arch',
+      exposes: ['logic', 'board'],
+      sysml: { metaclass: 'ViewUsage', render: 'Views::asInterconnectionDiagram' },
+      places: { logic: { x: 40, y: 40, width: 160, height: 80 }, board: { x: 320, y: 40, width: 160, height: 80 } },
+    },
+  ],
+}
+
+/**
+ * Allocations and views imported and written by the export after edits (SysML 8/10): a box added to
+ * a view and one taken off another, an allocation taken out and one drawn anew, and a view added.
+ */
+export function editedAllocationsAndViews(text: string): string {
+  const diagram = sysmlFormat.parse(text)
+  const named = (name: string) => diagram.elements.find((one) => one.name === name)!.id
+  const views = diagram.sysmlViews!
+  const allocation = views.find((view) => view.name === 'allocationView')!
+  allocation.exposes = [...allocation.exposes, named('alternator')]
+  const logical = views.find((view) => view.name === 'logicalView')!
+  logical.exposes = logical.exposes.filter((id) => id !== named('regulator'))
+  diagram.relationships = diagram.relationships.filter((line) => line.from !== named('electricalGenerator'))
+  diagram.relationships.push({ from: named('electricalGenerator'), to: named('engine'), sysml: { metaclass: 'AllocationUsage', type: 'LogicalToPhysical' } })
+  views.push({ name: 'physicalView', owner: named('Physical'), exposes: [named('engine'), named('alternator')], sysml: { metaclass: 'ViewUsage' } })
+  return sysmlFormat.serialize(diagram)
+}
+
+/**
  * What the package at the end keeps beyond SysML (SysML 3/10, #95): a box's colour, shape and icons,
  * a line of SysML and a plain one drawn their own way, ports of the compartment "ports".
  */
@@ -673,6 +892,10 @@ export function exportedSysmlSamples(): SysmlSample[] {
     { name: 'exported-c4-enclosed', text: sysmlFormat.serialize(structuredClone(DRAWN_ENCLOSED)) },
     { name: 'round-trip-vehicles-moved', text: movedSysml(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-vehicles')!.text) },
     { name: 'round-trip-requirements-edited', text: editedRequirements(requirements) },
+    { name: 'exported-cases-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_CASES)) },
+    { name: 'round-trip-cases-edited', text: editedCases(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-cases')!.text) },
+    { name: 'exported-allocations-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_ALLOCATIONS)) },
+    { name: 'round-trip-allocations-and-views-edited', text: editedAllocationsAndViews(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-allocations-and-views')!.text) },
     ...SYSML_ROUND_TRIPS.map((one) => ({ name: `${one.name}-exported`, text: exportedSysml(one.text) })),
   ]
 }

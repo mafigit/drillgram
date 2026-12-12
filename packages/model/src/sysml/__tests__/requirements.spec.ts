@@ -74,7 +74,8 @@ describe('requirements and constraints in the layer of SysML', () => {
 
   it('check only the form of these parts, saying which metaclasses have them', () => {
     expect(sysmlElementProblem({ metaclass: 'RequirementUsage', subject: { name: 'v' }, require: [{ expression: 'x > 0' }] })).toBeUndefined()
-    expect(sysmlElementProblem({ metaclass: 'PartDefinition', subject: { name: 'v' } })).toBe('only a requirement definition or a requirement usage has a subject')
+    // Requirements first; the cases of a later slice (SysML 7/10) have a subject too.
+    expect(sysmlElementProblem({ metaclass: 'PartDefinition', subject: { name: 'v' } })).toMatch(/^only a requirement definition or (.* or )?a requirement usage( or .*)? has a subject$/)
     expect(sysmlElementProblem({ metaclass: 'PartUsage', expression: 'x' })).toBe('only a constraint definition or a constraint usage has an expression')
     expect(sysmlElementProblem({ metaclass: 'RequirementUsage', subject: { type: 'Vehicle' } })).toBe('its subject has no name')
     expect(sysmlElementProblem({ metaclass: 'RequirementUsage', require: [{}] })).toBe('a require constraint says nothing')

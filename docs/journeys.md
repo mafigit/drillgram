@@ -5024,6 +5024,60 @@ unedited, the file is the one imported, byte for byte. The transition drawn says
 exported, only one line is new, `transition first Starting accept Abort then Off;`, the last member of
 "VehicleStates".
 
+## J145 SysML cases and sequences
+
+Test: `apps/web/e2e/j145-sysml-cases-and-sequences.spec.ts`
+
+1. Open the app. Import a `.sysml` file (File, Import, SysML v2) with the part defs "Vehicle" and
+   "Driver", the requirement "massLimit" (id `R1`, a doc), the use case def "Drive Vehicle" (the
+   subject `vehicle : Vehicle`, the actor `driver : Driver`, an objective with a doc, `include use
+   case 'start engine' : 'Start Engine';`) and the use case def "Start Engine". Open "Drive
+   Vehicle" and go back to the Overview. Export as SysML v2.
+2. Add a "Verification def" "Mass Test" from the library "SysML". Connect it to "massLimit" and
+   pick "Verify" under "SysML relationship". Under "Model views", open "Requirements"; close it.
+   Export as SysML v2.
+3. In the notation picker, under "SysML…", pick "New SysML sequence view…" and name it "Start up".
+   Add the parts "person" (type "Driver") and "car" (type "Vehicle"), and an asynchronous message
+   "start of StartCmd" from "person" to "car". Export as SysML v2.
+
+Expected: cases of SysML v2, based on OMG SysML 2.0 (docs/agents/sysml.md, "Cases and
+sequences"), are boxes: "Drive Vehicle" under «use case def», with the compartments "subject"
+(`vehicle : Vehicle`) and "objective" (its doc); the include is a dashed line with an open arrow at
+"Start Engine", «include» and its name "start engine" on it. Inside "Drive Vehicle" the actor
+"driver" is a stick figure under «actor», titled `driver : Driver`. Exported unedited, the file is
+the one imported, byte for byte. "Mass Test" is a card under «verification def», its verify a
+dashed line with «verify»; the grid says "Mass Test" verifies "massLimit"; the export is the file
+imported followed by `verification def 'Mass Test'` whose objective verifies `massLimit`. The
+sequence view is a view of its own: two lifelines, the parts' cards drawn the SysML way, the
+message between them; its export writes the two parts and `message start of StartCmd from person
+to car;`.
+
+## J146 SysML allocations and views
+
+Test: `apps/web/e2e/j146-sysml-allocations-and-views.spec.ts`
+
+1. Open the app. Import a `.sysml` file (File, Import, SysML v2) with the package "Vehicle": a
+   package "Logical" with the part def "LogicalElement" and the parts "torqueGenerator" and
+   "electricalGenerator", a package "Physical" with the part def "PhysicalElement" and the parts
+   "engine" and "alternator", the allocation def "LogicalToPhysical" between the two part defs, the
+   allocation "torqueAllocation" of "torqueGenerator" to "engine", an allocation of
+   "electricalGenerator" to "alternator", and two views: "logicalView", which exposes what "Logical"
+   owns, and "allocationView", which exposes "torqueGenerator" and "engine" and renders as an
+   interconnection diagram.
+2. Open "Vehicle", go to the view "logicalView", then to "allocationView".
+3. Go back to the Overview and export it as SysML v2 (File, Export, SysML v2).
+4. Open "Vehicle", go to "allocationView" and add the existing box "alternator" to it. Go back to the
+   Overview and export it as SysML v2 again.
+
+Expected: SysML v2's views and allocations (docs/agents/sysml.md, "Allocations and views") are
+drillgram's. Each `view` of the package is a view of "Vehicle", a tab beside its own: "logicalView"
+in the SysML general view, with "LogicalElement", "torqueGenerator" and "electricalGenerator" and
+nothing of "Physical"; "allocationView" with "torqueGenerator" and "engine" only, and the allocation
+between them: a dashed line with an arrow at "engine", labelled «allocate» torqueAllocation. Exported
+unedited, the file is the one imported, byte for byte. With "alternator" on "allocationView", the
+view says `expose Physical::alternator;` after its other exposes, and the rest of the model is as it
+was; where the view's cards stand comes in the layout's package at the end.
+
 ## J147 SysML hints
 
 Test: `apps/web/e2e/j147-sysml-hints.spec.ts`

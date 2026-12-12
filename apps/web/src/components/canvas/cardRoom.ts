@@ -6,6 +6,7 @@ import { cardType } from './kinds'
 import { boxShape } from './shapes'
 import { drawnAsClassifier, drawnAsObject, taggedValueRows, umlKeywords } from './umlForm'
 import { drawnAsSysml, sysmlKeywordOf } from './sysmlForm'
+import { STICK_FIGURE } from './sysmlCases'
 
 /** A card grows with its text up to this height, in canvas pixels; longer text scrolls inside it. */
 export const MAX_CARD_HEIGHT = 480
@@ -273,6 +274,12 @@ function sysmlProbe(card: CardText & { sysml: SysmlElement }, size: Size): Probe
   probe.setAttribute('aria-hidden', 'true')
   probe.style.cssText = `position:absolute;left:-10000px;top:0;visibility:hidden;pointer-events:none;box-sizing:border-box;width:${size.width}px;border:1px solid transparent;display:flex;flex-direction:column`
   const body = el('div', 'card-body flex w-full flex-col')
+  // An actor's stick figure over its keyword (SysML 7/10).
+  if (card.sysml.metaclass === 'ActorUsage') {
+    const figure = el('div', 'shrink-0')
+    figure.style.height = `${STICK_FIGURE.height + 4}px`
+    body.append(figure)
+  }
   body.append(el('p', 'card-uml-keywords', sysmlKeywordOf(card.sysml)))
   const nameRow = el('div', 'card-name-row relative w-full shrink-0')
   const name = el('strong', 'card-name line-clamp-2 block text-[15px] leading-tight font-semibold', sysmlTitle(card.name, card.sysml))

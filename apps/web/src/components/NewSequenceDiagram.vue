@@ -11,7 +11,8 @@ import { Popover, PopoverContent } from '@/components/ui/popover'
 // the menu's button: the entry is gone once the menu closes. "New sequence diagram…" in "Notation"
 // opens it too, over that button: there it is in any workspace, the menu's entry only where UML is
 // in use (J117).
-defineProps<{ anchor?: HTMLElement }>()
+// SysML's sequence view (SysML 7/10) is added with the same form, named so (`sysml`).
+const props = defineProps<{ anchor?: HTMLElement; sysml?: boolean }>()
 const emit = defineEmits<{ add: [name: string] }>()
 const open = defineModel<boolean>('open', { default: false })
 
@@ -28,10 +29,10 @@ function add() {
 <template>
   <Popover v-model:open="open">
     <PopoverContent side="top" align="end" :reference="anchor" class="w-64">
-      <form aria-label="New sequence diagram" class="flex flex-col gap-2.5" @submit.prevent="add">
+      <form :aria-label="props.sysml ? 'New SysML sequence view' : 'New sequence diagram'" class="flex flex-col gap-2.5" @submit.prevent="add">
         <Input v-model="name" v-focus aria-label="Title" placeholder="Checkout, Sign in, …" autocomplete="off" class="h-9" />
         <p class="text-muted-foreground text-xs">A view of its own: each box added to it is a lifeline, the messages go between them.</p>
-        <Button type="submit" size="sm" :disabled="name.trim() === ''">Add sequence diagram</Button>
+        <Button type="submit" size="sm" :disabled="name.trim() === ''">{{ props.sysml ? 'Add sequence view' : 'Add sequence diagram' }}</Button>
       </form>
     </PopoverContent>
   </Popover>

@@ -394,6 +394,8 @@ function add() {
             <input v-if="sysmlHas('receiver')" v-model="sysml.receiver" aria-label="Receiver" placeholder="To whom, e.g. driver" autocomplete="off" class="border-input bg-background h-8 min-w-0 flex-1 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
           </div>
         </template>
+        <!-- A case's objective (SysML 7/10). -->
+        <textarea v-if="sysmlHas('objective')" v-model="sysml.objective" aria-label="Objective" placeholder="Objective: what the case is for" rows="2" autocomplete="off" class="border-input bg-background rounded-md border px-2 py-1.5 text-xs outline-none focus-visible:ring-2" @keydown.enter.ctrl.prevent="add()" @keydown.enter.meta.prevent="add()" />
         <input v-model="sysml.shortName" aria-label="Short name" placeholder="Short name, e.g. V1" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
         <textarea v-model="sysml.doc" aria-label="Doc" placeholder="Doc: what it is, as its doc comment says" rows="2" autocomplete="off" class="border-input bg-background rounded-md border px-2 py-1.5 text-xs outline-none focus-visible:ring-2" @keydown.enter.ctrl.prevent="add()" @keydown.enter.meta.prevent="add()" />
       </div>

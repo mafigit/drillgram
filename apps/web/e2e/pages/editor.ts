@@ -1834,6 +1834,19 @@ export class DiagramEditor {
   }
 
   /**
+   * Add a SysML sequence view (SysML 7/10, J145) to the box that is open, beside its views; it
+   * opens. Asked for in the notation picker, under "SysML…".
+   */
+  async newSysmlSequenceView(name: string): Promise<void> {
+    await this.notation.click()
+    await this.pickNotation('New SysML sequence view…')
+    const form = this.page.getByRole('form', { name: 'New SysML sequence view' })
+    await form.getByRole('textbox', { name: 'Title' }).fill(name)
+    await form.getByRole('button', { name: 'Add sequence view' }).click()
+    await expect(this.page.getByRole('complementary', { name: 'Sequence' })).toBeVisible()
+  }
+
+  /**
    * Draw the interaction of the open sequence diagram again as a communication diagram (J112): a
    * view of its own beside it, which opens.
    */

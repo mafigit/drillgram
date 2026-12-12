@@ -6,6 +6,8 @@ import type { Interaction } from '../uml/interaction'
 import type { UmlProfile } from '../uml/profile'
 import type { CommunicationOutline } from '../uml/communicationText'
 import { sysmlConnectionProblem, sysmlElementProblem, sysmlSourceProblem } from '../sysml/model'
+import { sysmlDiagramViewsProblem } from '../sysml/viewData'
+import type { SysmlDiagramView } from '../sysml/viewData'
 import type { SysmlConnection, SysmlElement, SysmlSource } from '../sysml/model'
 
 /**
@@ -489,6 +491,11 @@ export interface Diagram {
    * name it (`SysmlElement.origin`). Absent on any other diagram.
    */
   sysmlSource?: SysmlSource
+  /**
+   * The SysML views it shows beside itself (SysML 8/10): SysML v2's `view`s, each the boxes it
+   * exposes, where it draws them and what the text says of it beyond them. Absent when there are none.
+   */
+  sysmlViews?: SysmlDiagramView[]
 }
 
 /** A card or a frame as drawn: its top-left corner and its size, in the pixels of the diagram. */
@@ -526,6 +533,10 @@ export interface DiagramLayout {
  */
 export interface ReferredInteraction {
   name: string
+  /** The notation of the view that draws it, when not a UML sequence diagram: a SysML sequence view (SysML 7/10). */
+  notation?: ViewNotation
+  /** The element of the diagram it belongs to, by its id: the view that draws it is a view of that box (SysML 7/10). */
+  owner?: string
   boxes: { id: string; kind: ElementKind; name: string }[]
   interaction: Interaction
 }
@@ -638,6 +649,8 @@ export function validateDiagram(diagram: Diagram): void {
     const problem = sysmlSourceProblem(diagram.sysmlSource)
     if (problem) throw new DiagramFormatError(`${problem[0]!.toUpperCase()}${problem.slice(1)}`)
   }
+  const viewProblem = sysmlDiagramViewsProblem(diagram.sysmlViews, new Set(diagram.elements.map((element) => element.id)))
+  if (viewProblem) throw new DiagramFormatError(viewProblem)
   const constraining = new Set<string>()
   for (const relationship of diagram.relationships) {
     if (relationship.constraints === undefined) continue
@@ -668,6 +681,8 @@ export function validateDiagram(diagram: Diagram): void {
     }
     const problem = interactionProblem(referred.interaction, boxes)
     if (problem) throw new DiagramFormatError(`The interaction ${id} ${problem}`)
+    if (referred.notation !== undefined && !isViewNotation(referred.notation)) throw new DiagramFormatError(`The interaction ${id} has an unknown notation: ${String(referred.notation)}`)
+    if (referred.owner !== undefined && !ids.has(referred.owner)) throw new DiagramFormatError(`The interaction ${id} belongs to an element it has not: ${String(referred.owner)}`)
   }
   const boundary = diagram.boundary
   if (boundary) {

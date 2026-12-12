@@ -29,6 +29,7 @@ import { floatingPanels } from './formPlace'
 import { KIND_ICON, cardType } from './kinds'
 import { drawnAsClassifier, drawnAsObject, taggedValueRows, umlKeywords } from './umlForm'
 import { drawnAsSysml, sysmlCorners, sysmlKeywordOf } from './sysmlForm'
+import { STICK_FIGURE } from './sysmlCases'
 import { ARTIFACT_SIGN } from './structureShapes'
 import { RAKE, activitySign } from './activityNodes'
 import { frameTag } from './interactionNodes'
@@ -743,7 +744,12 @@ function commitText() {
 
     <div ref="body" class="card-body relative flex min-h-0 w-full flex-1 flex-col items-center gap-1" :class="newText !== undefined ? 'justify-start pt-3' : isIconNode ? 'justify-start' : 'justify-center'">
       <p v-if="keywords" data-testid="uml-keywords" class="card-uml-keywords">{{ keywords }}</p>
-      <p v-else-if="sysml" data-testid="sysml-keyword" class="card-uml-keywords">{{ sysmlKeywordOf(sysml) }}</p>
+      <!-- An actor (SysML 7/10): a stick figure over its keyword. -->
+      <svg v-if="!keywords && sysml?.metaclass === 'ActorUsage'" data-testid="sysml-stick-figure" class="shrink-0" :width="STICK_FIGURE.width" :height="STICK_FIGURE.height" :viewBox="`0 0 ${STICK_FIGURE.width} ${STICK_FIGURE.height}`" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+        <circle :cx="STICK_FIGURE.head.cx" :cy="STICK_FIGURE.head.cy" :r="STICK_FIGURE.head.r" />
+        <path :d="STICK_FIGURE.d" />
+      </svg>
+      <p v-if="!keywords && sysml" data-testid="sysml-keyword" class="card-uml-keywords">{{ sysmlKeywordOf(sysml) }}</p>
       <!-- The name, with the icons left of it; as much room is kept free on its right. -->
       <div v-if="!isNote" class="card-name-row relative w-full shrink-0" :style="isCode ? undefined : { paddingInline: iconsRoom }">
         <span v-if="badge" data-testid="code-badge" class="code-badge" aria-hidden="true">{{ badge }}</span>

@@ -151,13 +151,14 @@ action def ProvidePower {
 }
 `
     const { diagram, kept } = readSysmlDiagram(text)
-    expect(kept).toBe(6)
+    // The message is no line of the interconnection view: since SysML 7/10 it is a message of P's sequence view.
+    expect(kept).toBe(5)
+    expect(Object.values(diagram.referred ?? {}).map((one) => one.interaction.fragments.map((message) => 'text' in message && message.text))).toEqual([['of Hello']])
     expect(linesOf(diagram).map(({ line }) => line)).toEqual(['ConnectionUsage P::a -> P::b'])
     expect(element(diagram, 'P').sysml?.unmapped?.map((one) => one.split('\n')[0])).toEqual([
       'connect a.x to b.x {',
       'connect (a, b, c);',
       'connect [1] a ::> a.x to b.x;',
-      'message of Hello from a to b;',
       'connect a to Library::Thing;',
       'abstract connect a to b;',
     ])

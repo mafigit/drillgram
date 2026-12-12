@@ -1133,6 +1133,85 @@ test('J7 An agent draws a SysML interconnection view: parts with ports, a flow o
   }
 })
 
+test('J7 An agent draws SysML cases and a sequence: a use case with its actor and an include, a verification case verifying a requirement, messages on a SysML sequence view', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    await call('set_view_notation', { notation: 'sysmlGeneral' })
+    const drive = await call('add_box', { name: 'Drive', sysml: { metaclass: 'UseCaseDefinition', subject: { name: 'vehicle', type: 'Vehicle' }, objective: 'Get there.' } })
+    expect(drive).toMatchObject({ sysml: { metaclass: 'UseCaseDefinition', subject: { name: 'vehicle', type: 'Vehicle' }, objective: 'Get there.' } })
+    await expect(editor.element('Drive').getByRole('list', { name: 'objective' }).getByRole('listitem')).toHaveText(['Get there.'])
+    const start = await call('add_box', { name: 'Start', sysml: { metaclass: 'UseCaseDefinition' } })
+    expect(await call('add_relationship', { from: drive.id, to: start.id, sysml: { metaclass: 'Include' } })).toMatchObject({ sysml: { metaclass: 'Include' } })
+    await expect(editor.line('Drive to Start: «include»')).toBeVisible()
+    // The actor stands in its use case, a stick figure.
+    await call('open_view', { inside_box_id: drive.id })
+    await call('add_box', { name: 'driver', sysml: { metaclass: 'ActorUsage', type: 'Driver' } })
+    await expect(editor.element('driver').getByTestId('sysml-stick-figure')).toBeVisible()
+    await call('open_view', { view_id: 'landscape' })
+    // A verification case verifies a requirement: the grid says it.
+    const requirement = await call('add_box', { name: 'massLimit', sysml: { metaclass: 'RequirementUsage', shortName: 'R1' } })
+    const test = await call('add_box', { name: 'MassTest', sysml: { metaclass: 'VerificationCaseDefinition' } })
+    await call('add_relationship', { from: test.id, to: requirement.id, sysml: { metaclass: 'Verify' } })
+    expect(await call('read_requirements')).toMatchObject({ requirements: [{ box_id: requirement.id, verified_by: [{ box_id: test.id, name: 'MassTest' }] }] })
+    expect(await call('export_diagram', { format: 'sysml' })).toMatchObject({ text: expect.stringContaining('verification def MassTest {\n    objective {\n        verify massLimit;\n    }\n}\n') })
+    // A SysML sequence view, through the sequence tools: two lifelines and a message, written as SysML writes it.
+    const sequence = await call('create_interaction', { name: 'Start up', notation: 'sysmlSequence' })
+    expect(sequence).toMatchObject({ name: 'Start up', notation: 'sysmlSequence' })
+    const person = await call('add_box', { name: 'person', sysml: { metaclass: 'PartUsage' } })
+    const car = await call('add_box', { name: 'car', sysml: { metaclass: 'PartUsage' } })
+    await call('add_message', { from: person.id, to: car.id, kind: 'async', text: 'start of StartCmd' })
+    await expect(editor.interactionMessages).toHaveText(['start of StartCmd'])
+    expect(await call('export_diagram', { format: 'sysml' })).toMatchObject({ text: expect.stringContaining('part person;\n\npart car;\n\nmessage start of StartCmd from person to car;\n') })
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
+test('J7 An agent draws a SysML allocation between two parts, and a SysML view that exposes them', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    await call('set_view_notation', { notation: 'sysmlGeneral' })
+    const logical = await call('add_box', { name: 'torqueGenerator', sysml: { metaclass: 'PartUsage' } })
+    const physical = await call('add_box', { name: 'engine', sysml: { metaclass: 'PartUsage' } })
+    await call('add_box', { name: 'alternator', sysml: { metaclass: 'PartUsage' } })
+    // An allocation: a line with «allocate», typed by the allocation def it is of.
+    const allocation = await call('add_relationship', { from: logical.id, to: physical.id, label: 'torque', sysml: { metaclass: 'AllocationUsage', type: 'LogicalToPhysical' } })
+    expect(allocation).toMatchObject({ label: 'torque', sysml: { metaclass: 'AllocationUsage', type: 'LogicalToPhysical' } })
+    await expect(editor.line('torqueGenerator to engine: «allocate» torque')).toBeVisible()
+    await expect(editor.sysmlRelationship('AllocationUsage').getByTestId('sysml-end-target')).toHaveAttribute('data-mark', 'arrow')
+    // A SysML view that exposes two of the parts: a view of its own with them on it, and its SysML data.
+    const view = await call('create_view', { name: 'allocations', sysml: { expose: [logical.id, physical.id], render: 'Views::asInterconnectionDiagram' } })
+    expect(view).toMatchObject({ name: 'allocations', sysml: { metaclass: 'ViewUsage', render: 'Views::asInterconnectionDiagram' } })
+    await expect(editor.element('torqueGenerator')).toBeVisible()
+    await expect(editor.element('engine')).toBeVisible()
+    await expect(editor.element('alternator')).toHaveCount(0)
+    await expect(editor.sysmlRelationship('AllocationUsage')).toHaveCount(1)
+    // Written as SysML v2 from the Overview: the allocation, and the view with what it exposes.
+    await call('open_view', { view_id: 'landscape' })
+    const exported = await call('export_diagram', { format: 'sysml' })
+    expect(exported.text).toContain('allocation torque : LogicalToPhysical allocate torqueGenerator to engine;')
+    expect(exported.text).toContain('view allocations {\n    expose torqueGenerator;\n    expose engine;\n    render Views::asInterconnectionDiagram;\n}')
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})
+
 test('J7 An agent imports SysML v2 text: packages with what is in them, as one change; text that does not read is refused with its line', async ({ editor, consoleErrors }) => {
   await editor.open()
   const { url, token } = await editor.connectAgent()

@@ -4,6 +4,7 @@ import { KIND_LABEL } from '../components/canvas/kinds'
 import { LINE_STYLE_LABEL } from '../components/canvas/lineStyles'
 import { SHAPE_ABOUT } from '../components/canvas/shapes'
 import { REQUIREMENT_RELATIONSHIP_WORDS } from '../components/canvas/sysmlRequirements'
+import { CASE_RELATIONSHIP_WORDS } from '../components/canvas/sysmlCases'
 import type { GroupStyleLook } from '../components/canvas/groupStyles'
 import type { StructureKeySign } from '../components/canvas/componentNodes'
 import { INTERCONNECTION_KEY_WORDS, PORT_DIRECTION_KEY } from '../components/canvas/sysmlInterconnection'
@@ -183,11 +184,13 @@ export interface DiagramKey {
     guards?: boolean
     /** The interconnection view (SysML 4/10): a port with a direction, its arrow. */
     directions?: boolean
+    /** Cases (SysML 7/10): an actor's stick figure. */
+    actors?: boolean
   }
 }
 
 /** What a SysML entry of the key shows (J139): a definition's or a usage's card, or a kind of relationship as it is drawn. */
-export type SysmlKeyLook = 'definition' | 'usage' | 'direction' | SysmlConnectionMetaclass
+export type SysmlKeyLook = 'definition' | 'usage' | 'direction' | 'actor' | SysmlConnectionMetaclass
 
 /** What the key says each kind of SysML relationship is (J139), with the sign SysML v2's text writes for it. */
 const SYSML_RELATIONSHIP_WORDS: Readonly<Record<SysmlConnectionMetaclass, string>> = {
@@ -201,6 +204,9 @@ const SYSML_RELATIONSHIP_WORDS: Readonly<Record<SysmlConnectionMetaclass, string
   ...REQUIREMENT_RELATIONSHIP_WORDS,
   Succession: 'Succession: first … then …',
   Transition: 'Transition: trigger [guard] / effect',
+  ...CASE_RELATIONSHIP_WORDS,
+  AllocationUsage: 'Allocation «allocate»: to what it is allocated to',
+  AllocationDefinition: 'Allocation def «allocation def»: between the definitions of its ends',
 }
 
 /** What the key says each control node of SysML is (SysML 6/10), under which ID: a fork and a join are one entry, as a decision and a merge. */
@@ -388,6 +394,7 @@ export function keyList(key: DiagramKey): KeyEntry[] {
   if (key.sysml?.usages) entries.push({ id: 'sysml:usage', words: 'Usage: rounded corners, name : Type', sign: { type: 'sysml', look: 'usage' } })
   if (key.sysml?.abstract) entries.push({ id: 'sysml:abstract', words: 'Abstract: its name slanted', sign: { type: 'umlAbstract' } })
   if (key.sysml?.packages) entries.push({ id: 'sysml:package', words: 'Package: a folder', sign: { type: 'shape', shape: 'folder' } })
+  if (key.sysml?.actors) entries.push({ id: 'sysml:actor', words: 'Actor: a stick figure in its case', sign: { type: 'sysml', look: 'actor' } })
   if (key.sysml?.ports) entries.push({ id: 'sysml:port', words: "Port: a square on its owner's border", sign: { type: 'umlStructure', sign: 'port' } })
   if (key.sysml?.directions) entries.push({ id: 'sysml:port-direction', words: PORT_DIRECTION_KEY, sign: { type: 'sysml', look: 'direction' } })
   for (const kind of key.sysml?.relationships ?? []) entries.push({ id: `sysml:${slug(kind.replace(/([a-z])([A-Z])/g, '$1-$2'))}`, words: SYSML_RELATIONSHIP_WORDS[kind], sign: { type: 'sysml', look: kind } })
@@ -456,6 +463,7 @@ export function keyList(key: DiagramKey): KeyEntry[] {
  */
 export function sysmlKeyParts(look: SysmlKeyLook): { d: string; fill: 'none' | 'line'; dashed?: true }[] {
   if (look === 'definition') return [{ d: 'M1 1H19V13H1Z', fill: 'none' }]
+  if (look === 'actor') return [{ d: 'M8.5 2.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0', fill: 'none' }, { d: 'M10 4V9M6 6H14M10 9L7 13M10 9L13 13', fill: 'none' }]
   if (look === 'usage') return [{ d: 'M5 1H15A4 4 0 0 1 19 5V9A4 4 0 0 1 15 13H5A4 4 0 0 1 1 9V5A4 4 0 0 1 5 1Z', fill: 'none' }]
   // A port's square with the arrow of its direction (SysML 4/10).
   if (look === 'direction') return [{ d: 'M0 7H5M15 7H20M5 2H15V12H5Z', fill: 'none' }, { d: 'M13 7L8 4V10Z', fill: 'line' }]
@@ -473,6 +481,9 @@ export function sysmlKeyParts(look: SysmlKeyLook): { d: string; fill: 'none' | '
     case 'Verify':
     case 'Derivation':
     case 'Refinement':
+    case 'Include':
+    case 'AllocationUsage':
+    case 'AllocationDefinition':
       return [{ d: 'M0 7H19', fill: 'none', dashed: true }, { d: 'M14 3.5L19 7L14 10.5', fill: 'none' }]
     case 'FeatureMembership':
       return [{ d: 'M9 7H20', fill: 'none' }, { d: 'M1 7L5 4L9 7L5 10Z', fill: 'line' }]

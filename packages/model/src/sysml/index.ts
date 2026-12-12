@@ -9,6 +9,10 @@ export type { SysmlEndRule } from './hints'
 export { installSysmlText, sysmlFormat } from './format'
 export { sysmlDiagramOfView } from './view'
 export * from './behaviour'
+export { ALLOCATION_LINES, isAllocationLine } from './allocation'
+export { SYSML_VIEW_METACLASSES, sysmlViewNotation, sysmlViewProblem, sysmlViewWritten, tidySysmlView, withSysmlViewData } from './views'
+export type { SysmlDiagramView, SysmlView, SysmlViewMetaclass } from './views'
+export type { AllocationLine, SysmlAllocationParts } from './allocation'
 export {
   REQUIREMENT_CONNECTION_METACLASSES,
   isRequirementMetaclass,
@@ -20,4 +24,9 @@ export {
 } from './requirements'
 export type { RequirementConnectionMetaclass, SysmlConstraint } from './requirements'
 export { sysmlRequirements } from './requirementGrid'
+export { CASE_CONNECTION_METACLASSES, isSysmlCase, isUseCase, isVerificationCase } from './cases'
+export type { CaseConnectionMetaclass, CaseMetaclass } from './cases'
+export type { OccurrenceMetaclass } from './occurrences'
+export { SYSML_SEQUENCE, parseSysmlMessage, printSysmlMessage, sysmlSequencesOf } from './sequence'
+export type { SysmlMessageText } from './sequence'
 export type { SysmlRequirementRow } from './requirementGrid'

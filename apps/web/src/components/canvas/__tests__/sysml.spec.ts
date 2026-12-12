@@ -3,6 +3,7 @@ import type { SysmlElement } from '@drillgram/model'
 import { NOTATION_LIBRARY, SHAPE_LIBRARIES, isModellingLibrary } from '../kinds'
 import { drawnAsSysml, emptySysmlForm, sysmlFormOf, sysmlOfForm } from '../sysmlForm'
 import { sysmlDashed, sysmlEndMark, sysmlEnds } from '../sysmlEnds'
+import { isSysmlNotation } from '@/lib/sysmlInUse'
 
 const VEHICLE: SysmlElement = {
   metaclass: 'PartDefinition',
@@ -16,7 +17,8 @@ const VEHICLE: SysmlElement = {
 describe('the library "SysML" (J139)', () => {
   it('offers the shapes of the general view, in their order, and is the library of its notation', () => {
     const library = SHAPE_LIBRARIES.find((one) => one.name === 'SysML')
-    expect(library?.shapes.map((shape) => [shape.label, shape.sysml])).toEqual([
+    // The general view's first, in their order; each later slice adds its own after them.
+    expect(library?.shapes.map((shape) => [shape.label, shape.sysml]).slice(0, 15)).toEqual([
       ['Part def', 'PartDefinition'],
       ['Part', 'PartUsage'],
       ['Port def', 'PortDefinition'],
@@ -71,6 +73,7 @@ describe('the SysML rows of a box\'s form (J139)', () => {
       payload: '',
       via: '',
       receiver: '',
+      objective: '',
     })
     expect(sysmlOfForm(form, VEHICLE)).toEqual(VEHICLE)
   })
@@ -142,5 +145,42 @@ describe('the lines of requirements (SysML 5/10)', () => {
       expect(sysmlEndMark({ metaclass }, 'target')).toBe('arrow')
       expect(sysmlEndMark({ metaclass }, 'source')).toBe('none')
     }
+  })
+})
+
+describe('cases and the sequence view (SysML 7/10)', () => {
+  it('offers use cases, actors, analysis and verification cases after the requirements; the sequence view opens the library', () => {
+    const library = SHAPE_LIBRARIES.find((one) => one.name === 'SysML')
+    const shapes = library!.shapes.map((shape) => [shape.label, shape.sysml])
+    expect(shapes).toEqual(expect.arrayContaining([
+      ['Use case def', 'UseCaseDefinition'],
+      ['Use case', 'UseCaseUsage'],
+      ['Actor', 'ActorUsage'],
+      ['Analysis def', 'AnalysisCaseDefinition'],
+      ['Analysis', 'AnalysisCaseUsage'],
+      ['Verification def', 'VerificationCaseDefinition'],
+      ['Verification', 'VerificationCaseUsage'],
+      ['Occurrence def', 'OccurrenceDefinition'],
+      ['Occurrence', 'OccurrenceUsage'],
+    ]))
+    expect(new Set(shapes.map(([label]) => label)).size).toBe(shapes.length)
+    expect(NOTATION_LIBRARY.sysmlSequence).toBe('SysML')
+    expect(isSysmlNotation('sysmlSequence')).toBe(true)
+  })
+
+  it('draws a case the SysML way; an include dashed with an open arrow', () => {
+    expect(drawnAsSysml({ kind: 'box', sysml: { metaclass: 'UseCaseDefinition' } })).toBe(true)
+    expect(drawnAsSysml({ kind: 'box', sysml: { metaclass: 'ActorUsage' } })).toBe(true)
+    expect(sysmlDashed({ metaclass: 'Include' })).toBe(true)
+    expect(sysmlEndMark({ metaclass: 'Include' }, 'target')).toBe('arrow')
+    expect(sysmlEndMark({ metaclass: 'Include' }, 'source')).toBe('none')
+  })
+
+  it('shows an objective in the form and reads it back', () => {
+    const drive: SysmlElement = { metaclass: 'UseCaseDefinition', subject: { name: 'vehicle', type: 'Vehicle' }, objective: 'Get there.\nSafely.' }
+    const form = sysmlFormOf(drive)
+    expect(form).toMatchObject({ subject: 'vehicle : Vehicle', objective: 'Get there.\nSafely.' })
+    expect(sysmlOfForm(form, drive)).toEqual(drive)
+    expect(sysmlOfForm({ ...emptySysmlForm('PartDefinition'), objective: 'x' })).toEqual({ metaclass: 'PartDefinition' })
   })
 })

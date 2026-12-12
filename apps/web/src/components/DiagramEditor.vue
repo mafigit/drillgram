@@ -181,7 +181,7 @@ import {
   sysmlDiagramOfView,
 } from '@drillgram/model'
 import type { DriftEntry } from '@drillgram/model'
-import type { BorderSide, BoxShape, Connection as ModelConnection, Diagram, DiagramFile, DiagramLayout, DrawnBox, ElementKind, FrameLook, GroupStyle, Hint, ModelObject, ObjectDetails, Point, PseudostateKind, Size, SysmlConnection, SysmlConnectionMetaclass, SysmlMetaclass, UmlConnection, UmlMetaclass, ViewGroup, WorkspaceEvent } from '@drillgram/model'
+import type { BorderSide, BoxShape, Connection as ModelConnection, Diagram, DiagramFile, DiagramLayout, DrawnBox, ElementKind, FrameLook, GroupStyle, Hint, ModelObject, ObjectDetails, Point, PseudostateKind, SequenceNotation, Size, SysmlConnection, SysmlConnectionMetaclass, SysmlMetaclass, UmlConnection, UmlMetaclass, ViewGroup, WorkspaceEvent } from '@drillgram/model'
 import { UML_STRUCTURE_KEY } from './canvas/structureShapes'
 import { drawnAsClassifier, emptyUmlForm, endsFormOf, relationshipKindOf, umlFormOf, umlOfForm, umlOfKind } from './canvas/umlForm'
 import type { EndsForm, RelationshipKind, UmlForm } from './canvas/umlForm'
@@ -318,6 +318,7 @@ import { arrangeInBackground, useLayoutEngine } from '../composables/useLayoutEn
 import { readXmiInBackground } from '../lib/xmiImport'
 import { readSysmlInBackground } from '../lib/sysmlImport'
 import { sysmlPlaces } from '../lib/sysmlPlaces'
+import { sysmlViewPlaces } from '../lib/sysmlViewPlaces'
 import type { SysmlArrange } from '../lib/sysmlPlaces'
 import type { Scene, SceneConnector } from '../export/svg'
 import { timingBoxes } from '../export/timingSvg'
@@ -708,9 +709,9 @@ function openModelView(view: 'matrix' | 'graph' | 'tree' | 'tags' | 'decisions' 
   else openDecisions()
 }
 
-function addInteraction(name: string) {
+function addInteraction(name: string, notation: SequenceNotation = 'umlSequence') {
   const before = new Set(workspace.value.views.map((v) => v.id))
-  dispatch({ type: 'interactionAdded', view: viewId.value, name })
+  dispatch({ type: 'interactionAdded', view: viewId.value, name, ...(notation !== 'umlSequence' && { notation }) })
   const made = workspace.value.views.find((v) => !before.has(v.id))
   if (made) router.push(viewPath(made.id, ROOT_VIEW_ID))
 }
@@ -2131,11 +2132,14 @@ const aroundIt = computed(() =>
 const notationOpen = ref(false)
 /** "Notation" offers C4 first, then UML's in a group of their own (J117); a sequence diagram is a view of its own. */
 const UML_NOTATIONS = VIEW_NOTATIONS.filter((one) => isUmlNotation(one) && !isInteractionNotation(one))
-/** SysML's notations, under "SysML…" (J139): the general view. */
-const SYSML_NOTATIONS = VIEW_NOTATIONS.filter(isSysmlNotation)
+/** SysML's notations, under "SysML…" (J139): the general view; a sequence view is a view of its own (SysML 7/10). */
+const SYSML_NOTATIONS = VIEW_NOTATIONS.filter((one) => isSysmlNotation(one) && one !== 'sysmlSequence')
 const NEW_SEQUENCE = 'new-sequence'
+const NEW_SYSML_SEQUENCE = 'new-sysml-sequence'
 /** "New sequence diagram…" picked in "Notation" (J117): its form, over the notation's button. */
 const sequenceFromNotation = ref(false)
+/** The notation of the sequence that form adds: UML's sequence diagram, or SysML's sequence view (SysML 7/10). */
+const sequenceNotation = ref<SequenceNotation>('umlSequence')
 const notationButton = useTemplateRef<{ $el: HTMLElement }>('notationButton')
 /** UML's notations unfolded in "Notation": by a press, or while the workspace uses UML (J117). */
 const umlUnfolded = ref(false)
@@ -2148,7 +2152,8 @@ watch(notationOpen, (open) => {
   if (!open) sysmlUnfolded.value = false
 })
 function setNotation(value: string) {
-  if (value === NEW_SEQUENCE) {
+  if (value === NEW_SEQUENCE || value === NEW_SYSML_SEQUENCE) {
+    sequenceNotation.value = value === NEW_SEQUENCE ? 'umlSequence' : 'sysmlSequence'
     notationOpen.value = false
     void nextTick(() => (sequenceFromNotation.value = true))
     return
@@ -3694,6 +3699,9 @@ async function bringSysml(text: string, signal?: AbortSignal): Promise<{ boxes: 
     }
   }
   const places = await sysmlPlaces(diagram, read.places, sizeOf, arrange)
+  // SysML's views (SysML 8/10): the boxes each exposes, placed on it the same way.
+  const sysmlViews = await sysmlViewPlaces(diagram, sizeOf, arrange)
+  if (sysmlViews !== undefined) diagram.sysmlViews = sysmlViews
   signal?.throwIfAborted()
   const top = new Set(diagram.elements.filter((element) => element.inside === undefined).map((element) => element.id))
   const pick = (onTop: boolean) => Object.fromEntries(Object.entries(places).filter(([id]) => top.has(id) === onTop))
@@ -5427,6 +5435,8 @@ const diagramKey = computed((): DiagramKey => {
     packages: sysmlCards.some((card) => card.sysml!.metaclass === 'Package'),
     ports: sysmlCards.some((card) => card.sysml!.metaclass === 'PortUsage'),
     directions: sysmlCards.some((card) => card.sysml!.metaclass === 'PortUsage' && card.sysml!.direction !== undefined),
+    // SysML 7/10: an actor's stick figure.
+    actors: sysmlDrawn.some((card) => card.sysml!.metaclass === 'ActorUsage'),
     relationships: SYSML_CONNECTION_METACLASSES.filter((kind) => lines.some((link) => !link.uml && link.sysml?.metaclass === kind)),
     // Behaviour (SysML 6/10): its control nodes, an action's pins, a guard on a line.
     nodes: SYSML_CONTROL_NODES.filter((node) => sysmlCards.some((card) => !card.uml && !card.shape && card.sysml!.metaclass === node)),
@@ -6047,6 +6057,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                     >
                       {{ NOTATION_LABEL[one] }}
                     </button>
+                    <button v-if="!readOnly" type="button" class="notation-choice" @click="setNotation(NEW_SYSML_SEQUENCE)">New SysML sequence view…</button>
                   </div>
                 </div>
                 <p class="text-muted-foreground text-xs">Picks the shapes offered first and how exports write the view.</p>
@@ -6062,7 +6073,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                 </label>
               </PopoverContent>
             </Popover>
-            <NewSequenceDiagram v-model:open="sequenceFromNotation" :anchor="notationButton?.$el" @add="addInteraction" />
+            <NewSequenceDiagram v-model:open="sequenceFromNotation" :anchor="notationButton?.$el" :sysml="sequenceNotation === 'sysmlSequence'" @add="(name: string) => addInteraction(name, sequenceNotation)" />
             <!-- A flow's style (J97): C4's two ways of drawing a dynamic diagram, the same steps. -->
             <div
               v-if="flowView"

@@ -52,7 +52,8 @@ export function viewFiltersOf(document: SysmlTextDocument, view: SysmlTextElemen
   return [...ownFilters(document, view), ...inheritedFilters(document, view)]
 }
 
-function ownFilters(document: SysmlTextDocument, view: SysmlTextElement): SysmlViewFilter[] {
+/** A view's own `filter`s, as written in its body. */
+export function ownFilters(document: SysmlTextDocument, view: SysmlTextElement): SysmlViewFilter[] {
   return view.members.flatMap((member) => {
     if (member.metaclass !== 'ElementFilter') return []
     const condition = member.node.children.find((child): child is SysmlNode => !('text' in child) && child.kind === 'FilterCondition')

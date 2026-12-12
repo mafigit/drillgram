@@ -1086,6 +1086,7 @@ export function exportedSysmlSamples(): SysmlSample[] {
     { name: 'exported-gaps-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_GAPS)) },
     { name: 'round-trip-allocations-and-views-edited', text: editedAllocationsAndViews(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-allocations-and-views')!.text) },
     { name: 'round-trip-interconnection-gaps-edited', text: editedInterconnectionGaps(SYSML_INTERCONNECTION_GAPS) },
+    { name: 'round-trip-filtered-views-by-hand', text: filteredViewByHand(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-filtered-views')!.text) },
     { name: 'round-trip-filtered-views-edited', text: editedFilteredViews(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-filtered-views')!.text) },
     ...SYSML_ROUND_TRIPS.map((one) => ({ name: `${one.name}-exported`, text: exportedSysml(one.text) })),
   ]
@@ -1105,6 +1106,19 @@ export function editedInterconnectionGaps(text: string): string {
   // The connection that carries fuel renamed: written anew, its flow and message as they were written.
   diagram.relationships.find((line) => line.label === 'feed')!.label = 'supply'
   return sysmlFormat.serialize(diagram)
+}
+
+/**
+ * A box added by hand to a view whose own filter leaves it out (SysML 4/10's gaps closed, views.ts):
+ * the radio on the view "critical"; its filter goes into the brackets of the view's other expose.
+ */
+export function filteredViewByHand(text: string): string {
+  const read = readSysmlDiagram(text)
+  const top = new Set(read.diagram.elements.filter((element) => element.inside === undefined).map((element) => element.id))
+  const pick = (onTop: boolean) => Object.fromEntries(Object.entries(read.places).filter(([id]) => top.has(id) === onTop))
+  const ws = importDiagram(emptyWorkspace(), ROOT_VIEW_ID, read.diagram, pick(true), pick(false))
+  const view = ws.views.find((one) => one.name === 'critical')!.id
+  return sysmlFormat.serialize(sysmlDiagramOfView(placeObject(ws, view, ws.model.objects.find((one) => one.name === 'radio')!.id), ROOT_VIEW_ID))
 }
 
 /**

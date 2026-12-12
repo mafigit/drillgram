@@ -5176,6 +5176,11 @@ does not read is said at its field and changes nothing. The filter `(as Hazard).
 viewpoint saved (the button busy, then done): the horn leaves the view, and the export writes both
 after the view's expose. The filter taken off again: the horn comes back.
 
+Added by hand (a test of its own): on "critical", "Add existing object", "radio"; export, then
+import that file into a new workspace and open "critical". Expected: the export moves the view's
+own filter into its other expose, `expose Car::*[@Hazard and (as Hazard).critical];`, and gives the
+radio `expose radio;`; imported again, "critical" shows the seat and the radio, not the horn.
+
 A view inside a view (a test of its own): "tables" with the views "engines" and "wheels" in it.
 Expected: three tabs of "Car", "wheels" with "wheel" alone; unedited, the file as it was; "tables"
 deleted, the other two stay, written in the package.

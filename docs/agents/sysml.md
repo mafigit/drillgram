@@ -768,12 +768,23 @@ shared lists, import and export only register them.
   `create_view` with `sysml` (`expose`, `render`, `type`, `filters`, `viewpoints`) makes a SysML view
   with those boxes on it (event `viewAdded` with `sysml` and `expose`); with `view_id` it changes
   one (`sysml` without `expose`, `inside_box_id`, empty for the Overview). J7 steps.
+- **A box added by hand to a filtered view stays** (`keptPastOwnFilters` in `exportViews.ts`, J147):
+  SysML 2.0 applies a view's filters to every element its exposes bring (`ViewUsage::exposedElement`
+  keeps those that meet all its owned and inherited `viewCondition`s), so neither an `expose` of
+  its own nor one of a single membership gets past them. Where the view's own filters leave out a
+  box added by hand (or one new in the diagram, which has no text to judge), the export moves them
+  into brackets on each of the view's other exposes (`expose Car::*[@Hazard];`, an expose's own
+  filter, which applies to what it brings alone and keeps the same elements there), takes the
+  `filter` statements out and gives the box a plain `expose`; read again, the view shows the same
+  boxes and the one added. Its own filters are then none (`SysmlView.filters` empty), the exposes'
+  brackets carry them. Measured: the pilot reads such a view (`round-trip-filtered-views-by-hand`).
 - **Not yet:** the rest of a view's body (a doc, an alias, `unmapped`) changes only in the text; a
   filter's names resolve in the file of the boxes, not through imports of other files (a
   library's metadata by its last name); a filter edited does not bring back a box an `expose` of
   another file brings; a view's metaclass (`view` or `view def`) is not changed after it is made;
-  a box added by hand to a filtered view gets its own `expose`, which the view's filters still
-  judge on the next import.
+  a box added by hand that the filters of the view def a view is typed by leave out still drops
+  off at the next import (they cannot be moved), and so does one added in the same export as a
+  change of the view's filters; a view written fresh (a drawn model) keeps its filters in its body.
 
 ## Hints (SysML 9/10, J148)
 

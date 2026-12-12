@@ -226,6 +226,19 @@ test('J63 A workspace that has something in it starts no tour', async ({ page, e
   await expect(editor.tour).toHaveCount(0)
 })
 
+test('J63 A step\'s card stands still once it shows, so a quick "Next" is not missed', async ({ page, editor, consoleErrors }) => {
+  await editor.open()
+  await editor.watchTourCard('Boxes that open')
+  await editor.tourPress('Start the tour')
+  await expect(editor.tourStep).toHaveText('Boxes that open')
+  // The bar over "Web Shop" is part of what step 1 points at: it comes a frame or two after the card is selected.
+  await expect(page.getByRole('toolbar', { name: 'Selected card' })).toBeVisible()
+  await expect.poll(async () => (await editor.tourCardPlaces()).length).toBeGreaterThan(0)
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+  expect(await editor.tourCardPlaces()).toHaveLength(1)
+  expect(consoleErrors).toEqual([])
+})
+
 test('J63 A reload in the middle of the tour goes on at the step it was at', async ({ page, editor, consoleErrors }) => {
   await editor.open()
   await editor.tourPress('Start the tour')

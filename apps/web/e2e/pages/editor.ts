@@ -67,6 +67,33 @@ export class DiagramEditor {
     return this.tour.getByRole('heading')
   }
 
+  /**
+   * Notes, in every frame from now on, where the tour's card stands while it shows the step of
+   * this title (#92): read them with `tourCardPlaces`. A card that moves once shown is a "Next" a
+   * quick press misses.
+   */
+  async watchTourCard(title: string): Promise<void> {
+    await this.page.evaluate((title) => {
+      const places: string[] = []
+      ;(window as unknown as { tourCardPlaces: string[] }).tourCardPlaces = places
+      const note = () => {
+        const card = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Tour"]')
+        if (card && getComputedStyle(card).visibility !== 'hidden' && card.querySelector('h1, h2, h3')?.textContent?.trim() === title) {
+          const { x, y } = card.getBoundingClientRect()
+          const place = `${Math.round(x)},${Math.round(y)}`
+          if (places.at(-1) !== place) places.push(place)
+        }
+        requestAnimationFrame(note)
+      }
+      requestAnimationFrame(note)
+    }, title)
+  }
+
+  /** The places the tour's card stood at since `watchTourCard`, each once, in their order. */
+  async tourCardPlaces(): Promise<string[]> {
+    return this.page.evaluate(() => (window as unknown as { tourCardPlaces: string[] }).tourCardPlaces)
+  }
+
   /** Press a button of the tour's card: "Next", "Back", "Start the tour". */
   async tourPress(name: string): Promise<void> {
     await this.tour.getByRole('button', { name, exact: true }).click()

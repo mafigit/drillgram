@@ -2057,7 +2057,9 @@ the tour" does. "Start the tour" makes a workspace "Bookshop example" with the e
 opens it; the user's own is not changed. Five steps follow ("Step 1 of 5"): open a box, what is
 inside it, back by the breadcrumb, add a shape, connect two cards. Each says in about 40 words at
 most what a part of the app is for, with a frame of light around that part and the card beside
-it, never on it. The first step selects "Web Shop" and lights it and the bar over it together
+it, never on it. A step's card stands still from the frame it shows in: it waits for what it
+points at to be in its place (a "Next" pressed at once was missed as the card moved, #92). The
+first step selects "Web Shop" and lights it and the bar over it together
 (the magnifier on the card is too small to see with the whole diagram on the screen). Inside,
 the step says that a dashed line with an open head is a connection of the box that no part of it
 has yet, as the key says. The step on connecting brings "Customer" and "Web Shop" near on every

@@ -1,4 +1,5 @@
 import type { Point, Size } from '../diagram/workspace'
+import { isSysmlPin } from '../sysml/behaviour'
 
 // UML 8/15: the component diagram and the composite structure diagram (UML 2.5.1, chapter 11) on
 // the box model. A component is a classifier (`Component` in `UML_CLASSIFIERS`): a box drawn with
@@ -46,18 +47,18 @@ export function isConnectorKind(kind: unknown): kind is ConnectorKind {
 /**
  * Whether a box is a port: its card is small, and stuck on the box it is a port of. A UML port, or
  * a SysML v2 port usage (SysML 1/10), which the general view draws the same way: a small square on
- * its owner's border.
+ * its owner's border; and a SysML v2 action's parameter drawn as a pin (SysML 6/10, `isSysmlPin`).
  */
-export function isPort(object: { uml?: { metaclass: string }; sysml?: { metaclass: string } } | undefined): boolean {
-  return object?.uml?.metaclass === 'Port' || object?.sysml?.metaclass === 'PortUsage'
+export function isPort(object: { uml?: { metaclass: string }; sysml?: { metaclass: string; isParameter?: boolean } } | undefined): boolean {
+  return object?.uml?.metaclass === 'Port' || object?.sysml?.metaclass === 'PortUsage' || isSysmlPin(object?.sysml)
 }
 
 /** The size of a port's card on any view: a small square on its box's border. */
 export const PORT_SIZE: Size = { width: 24, height: 24 }
 
 /** The size the card of a box has by what it is in UML or SysML: a port's; `undefined` for any other. */
-export function portSize(uml: { metaclass: string } | undefined, sysml?: { metaclass: string }): Size | undefined {
-  return uml?.metaclass === 'Port' || sysml?.metaclass === 'PortUsage' ? PORT_SIZE : undefined
+export function portSize(uml: { metaclass: string } | undefined, sysml?: { metaclass: string; isParameter?: boolean }): Size | undefined {
+  return uml?.metaclass === 'Port' || sysml?.metaclass === 'PortUsage' || isSysmlPin(sysml) ? PORT_SIZE : undefined
 }
 
 /**

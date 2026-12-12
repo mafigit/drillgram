@@ -146,6 +146,7 @@ import {
   isSysmlUsage,
   isSysmlBehaviourLine,
   isSysmlControlNode,
+  isSysmlPin,
   tidySysmlConnection,
   tidySysmlElement,
   tidyUmlElement,
@@ -5499,17 +5500,18 @@ const diagramKey = computed((): DiagramKey => {
   const sysmlDrawn = sysmlCards.filter((card) => drawnAsSysml(card))
   const sysmlKey = {
     definitions: sysmlDrawn.some((card) => isSysmlDefinition(card.sysml!.metaclass)),
-    usages: sysmlDrawn.some((card) => isSysmlUsage(card.sysml!.metaclass) && card.sysml!.metaclass !== 'PortUsage'),
+    usages: sysmlDrawn.some((card) => isSysmlUsage(card.sysml!.metaclass) && card.sysml!.metaclass !== 'PortUsage' && !isSysmlPin(card.sysml)),
     abstract: sysmlDrawn.some((card) => card.sysml!.isAbstract),
     packages: sysmlCards.some((card) => card.sysml!.metaclass === 'Package'),
     ports: sysmlCards.some((card) => card.sysml!.metaclass === 'PortUsage'),
-    directions: sysmlCards.some((card) => card.sysml!.metaclass === 'PortUsage' && card.sysml!.direction !== undefined),
+    // A parameter's pin shows its direction as a port does (SysML 6/10).
+    directions: sysmlCards.some((card) => (card.sysml!.metaclass === 'PortUsage' || isSysmlPin(card.sysml)) && card.sysml!.direction !== undefined),
     // SysML 7/10: an actor's stick figure.
     actors: sysmlDrawn.some((card) => card.sysml!.metaclass === 'ActorUsage'),
     relationships: SYSML_CONNECTION_METACLASSES.filter((kind) => lines.some((link) => !link.uml && link.sysml?.metaclass === kind)),
     // Behaviour (SysML 6/10): its control nodes, an action's pins, a guard on a line.
     nodes: SYSML_CONTROL_NODES.filter((node) => sysmlCards.some((card) => !card.uml && !card.shape && card.sysml!.metaclass === node)),
-    pins: sysmlDrawn.some((card) => (card.sysml!.parameters?.length ?? 0) > 0),
+    pins: sysmlDrawn.some((card) => (card.sysml!.parameters?.length ?? 0) > 0) || sysmlCards.some((card) => isSysmlPin(card.sysml)),
     guards: lines.some((link) => !link.uml && link.sysml?.guard !== undefined),
   }
   // A deployment node's count (J84), on a card or on the frame of the opened node.

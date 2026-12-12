@@ -15,8 +15,10 @@ import type { DiagramElement, Relationship } from '../../diagram/model'
 //   time a succession goes to it (`DoneNode`, no element of the text). A `start` or `done` that the
 //   file itself names is that element.
 // - An `in`, `out` or `inout` item or attribute of an action or a state, written as a row would be,
-//   is a parameter: a row (`parameters`). A state's `entry`, `do` and `exit` on one line are its
-//   parts, as written after the keyword.
+//   is a parameter: a pin, a box of its own with `isParameter`, stuck on its owner's border as a
+//   port is; a flow of items between parameters runs to it. One that the package at the end lists
+//   as a row of the compartment "parameters" (`DiagramRow`) is a row (`parameters`). A state's
+//   `entry`, `do` and `exit` on one line are its parts, as written after the keyword.
 // - A succession is a line: `first a then b;`, and `then b;` (or a member written `then …`) from
 //   the member before it that is an occurrence (an action, a state, a node; no succession, flow or
 //   attribute). `if g then b;` after a decision, and `first a if g then b;` (or with `succession`), is a
@@ -38,6 +40,8 @@ export interface SysmlBehaviourHost {
   isRow(element: SysmlTextElement): boolean
   /** A row of a compartment as SysML writes it. */
   feature(element: SysmlTextElement): SysmlFeature
+  /** Whether the package at the end lists a parameter as a row of the compartment "parameters". */
+  isParameterRow(element: SysmlTextElement): boolean
 }
 
 /** A line read from the text and the statement it is written in: on its own, or in the header of a box (`then fork f;`). */
@@ -130,7 +134,8 @@ export class SysmlBehaviourReader {
       const [reference] = element.references
       return owner !== undefined && reference !== undefined && this.isLibrary(reference, 'start') ? 'StartNode' : null
     }
-    if (isBehaviourOwner(owner) && this.isParameter(element)) return null
+    // A parameter is a pin, a box (its metaclass the text's); one listed as a row is a row.
+    if (isBehaviourOwner(owner) && this.isParameter(element)) return this.host.isParameterRow(element) ? null : undefined
     // A state's entry, do and exit: its parts, or kept text when they say more than a line.
     if (isStateOwner(owner) && element.membership !== undefined && STATE_ACTIONS.has(element.membership)) return null
     return SYSML_BEHAVIOUR_BOXES[element.metaclass]
@@ -138,7 +143,7 @@ export class SysmlBehaviourReader {
 
   /** The parts of a box of behaviour read from its element: parameters, a state's actions, a send's or an accept's. */
   parts(element: SysmlTextElement, metaclass: SysmlMetaclass): SysmlBehaviourParts {
-    const parameters = isBehaviourOwner(element) ? element.members.filter((member) => this.isParameter(member)).map((member) => this.host.feature(member)) : []
+    const parameters = isBehaviourOwner(element) ? element.members.filter((member) => this.isRowParameter(member)).map((member) => this.host.feature(member)) : []
     const actions: Record<string, string> = {}
     if (isStateOwner(element)) {
       for (const member of element.members) {
@@ -150,6 +155,7 @@ export class SysmlBehaviourReader {
     const trigger = part(node, 'Trigger') ?? node
     return {
       ...(parameters.length > 0 && { parameters }),
+      ...(this.isPin(element) && { isParameter: true as const }),
       ...(element.modifiers.isParallel && { isParallel: true }),
       ...actions,
       ...(metaclass === 'SendActionUsage' && {
@@ -173,7 +179,7 @@ export class SysmlBehaviourReader {
   /** Whether a member is read here and is no kept text: a parameter, a state's action, a succession or a transition whose ends are boxes (its line read). */
   consumes(member: SysmlTextElement, owner: SysmlTextElement | undefined, lines: Relationship[]): boolean {
     if (owner === undefined) return false
-    if (isBehaviourOwner(owner) && this.isParameter(member)) return true
+    if (isBehaviourOwner(owner) && this.isRowParameter(member)) return true
     if (isStateOwner(owner) && member.membership !== undefined && STATE_ACTIONS.has(member.membership) && this.isStatePart(member, owner)) return true
     // An initial node that names an action of the file: that action follows, and nothing more is said.
     if (member.metaclass === 'InitialNode') return this.endOf(member.references[0], owner, 'start') !== undefined
@@ -184,6 +190,16 @@ export class SysmlBehaviourReader {
 
   private isParameter(element: SysmlTextElement): boolean {
     return PARAMETERS.has(element.metaclass) && element.modifiers.direction !== undefined && this.host.isRow(element)
+  }
+
+  /** A parameter of an action or a state that is a row of its compartment "parameters": the package at the end lists it so. */
+  private isRowParameter(element: SysmlTextElement): boolean {
+    return this.isParameter(element) && this.host.isParameterRow(element)
+  }
+
+  /** A parameter of an action or a state that is a pin, a box on its owner's border: any one not listed as a row. */
+  isPin(element: SysmlTextElement): boolean {
+    return isBehaviourOwner(element.owner) && this.isParameter(element) && !this.host.isParameterRow(element)
   }
 
   /** Whether a state's entry, do or exit action is one of its parts: the first of its kind, on one line, not the bare `entry;` of its start. */
@@ -240,6 +256,8 @@ export class SysmlBehaviourReader {
       if (member.category !== 'usage' && member.metaclass !== 'InitialNode') continue
       if (NO_OCCURRENCE.has(member.metaclass)) continue
       if (state && member.metaclass !== 'StateUsage') continue
+      // A parameter is no step a `then` follows (a pin since #98's gaps, a row before).
+      if (this.isParameter(member)) return undefined
       return this.boxOf(member, owner)
     }
     return undefined

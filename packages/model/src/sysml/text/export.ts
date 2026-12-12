@@ -7,7 +7,7 @@ import { keepNamesFound } from './exportNames'
 import type { SysmlWrittenName } from './exportNames'
 import { sysmlLayoutTarget, writeSysmlDrawing } from './layout'
 import { sysmlName, writeSysml } from './writer'
-import { behaviourElement, behaviourLines, behaviourMembers, editBehaviourLines, editBehaviourParts, elseLinesAfter, isImpliedNode, isWrittenNode, withBehaviourNames } from './exportBehaviour'
+import { behaviourElement, behaviourLines, behaviourMembers, editBehaviourLines, editBehaviourParts, elseLinesAfter, isImpliedNode, isWrittenNode, pinPlace, withBehaviourNames } from './exportBehaviour'
 import { editRequirementParts, editRequirementStatements, isRequirementStatement, requirementMembers, requirementStatements } from './exportRequirements'
 import { allocationStatements, editAllocations } from './exportAllocation'
 import { editSysmlViews, rememberViews, viewMembers } from './exportViews'
@@ -428,7 +428,9 @@ function edited(drawn: Diagram): string {
     // A start or a done of no element is named by its successions alone (SysML 6/10).
     if (isImpliedNode(node, (owner) => handles.has(owner) && claims.has(owner))) continue
     const description = asEnd(node.parent, node, describe(node, tree, lines, true))
-    guarded(`"${node.element.name}"`, () => handles.set(node, editor.addMember(owner, description, placeIn(node.parent))))
+    // A new pin goes after the parameters of its action's text (SysML 6/10).
+    const place = pinPlace(node, node.parent === undefined ? undefined : claims.get(node.parent)?.text, editor, owner) ?? placeIn(node.parent)
+    guarded(`"${node.element.name}"`, () => handles.set(node, editor.addMember(owner, description, place)))
     noteHeader(node)
   }
 

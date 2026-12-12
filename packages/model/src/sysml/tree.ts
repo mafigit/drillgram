@@ -288,9 +288,14 @@ export function sysmlDrawing(diagram: Diagram, tree: SysmlTree = sysmlTree(diagr
   const drawnOwnWay = lines.filter((line) => line.metaclass !== undefined).sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0))
   lines.splice(0, lines.length, ...plain, ...drawnOwnWay)
   // A port of the compartment "ports" is written as a port, which the import reads as a box: a row says it is a row.
+  // So is a parameter of the compartment "parameters", which the import reads as a pin (SysML 6/10).
   const rows = tree.order.flatMap((node): SysmlRowData[] => {
     const name = nameOf(node)
-    return name === undefined ? [] : (node.element.sysml?.ports ?? []).map((row) => ({ element: `${name}::${row.name}`, compartment: 'ports' as const }))
+    if (name === undefined) return []
+    return [
+      ...(node.element.sysml?.ports ?? []).map((row) => ({ element: `${name}::${row.name}`, compartment: 'ports' as const })),
+      ...(node.element.sysml?.parameters ?? []).map((row) => ({ element: `${name}::${row.name}`, compartment: 'parameters' as const })),
+    ]
   })
   return {
     views,

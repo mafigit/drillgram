@@ -125,12 +125,15 @@ class Reading {
   private readonly drawing: SysmlDrawing
   /** The ports it lists as rows of the compartment "ports", by their qualified names. */
   private readonly portRows: Set<string>
+  /** The parameters of actions and states it lists as rows of the compartment "parameters" (SysML 6/10), by their qualified names. */
+  private readonly parameterRows: Set<string>
   /** SysML v2's views (SysML 8/10), with where each is in the text. */
   private readonly views: { element: SysmlTextElement; path: number[]; within?: number }[] = []
 
   constructor(private readonly document: SysmlTextDocument) {
     this.drawing = readSysmlDrawing(document)
     this.portRows = new Set((this.drawing.rows ?? []).filter((row) => row.compartment === 'ports').map((row) => row.element))
+    this.parameterRows = new Set((this.drawing.rows ?? []).filter((row) => row.compartment === 'parameters').map((row) => row.element))
     this.behaviour = new SysmlBehaviourReader({
       document,
       idOf: (element) => this.ids.get(element),
@@ -138,6 +141,7 @@ class Reading {
       newId: () => `e${this.ids.size + ++this.made}`,
       isRow,
       feature: (element) => this.feature(element),
+      isParameterRow: (element) => element.qualifiedName !== undefined && this.parameterRows.has(element.qualifiedName),
     })
   }
 

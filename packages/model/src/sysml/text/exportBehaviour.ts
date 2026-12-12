@@ -1,7 +1,7 @@
 import { SysmlEditError } from './editor'
 import { isBareEntry, isParameterText, stateAction, sysmlBehaviourStatement } from './importBehaviour'
 import { sysmlName, writeSysmlMember } from './writer'
-import { isSysmlBehaviourLine, isSysmlElse, isSysmlState, SYSML_BEHAVIOUR_KEYWORD } from '../behaviour'
+import { isSysmlBehaviourLine, isSysmlElse, isSysmlPin, isSysmlState, SYSML_BEHAVIOUR_KEYWORD } from '../behaviour'
 import { sameSysml, SYSML_KEYWORD } from '../model'
 import { sysmlNameFinds, sysmlReferenceName, sysmlTree } from '../tree'
 import { DiagramFormatError } from '../../diagram/model'
@@ -325,6 +325,21 @@ export function editBehaviourParts(
   const members = text.members
   const next = last === undefined ? members.find((member) => member.metaclass !== 'Documentation' && !texts.includes(member)) : members.slice(members.indexOf(last) + 1).find((member) => !texts.includes(member) || kept.has(member))
   for (const row of fresh) guarded(label, () => editor.addMember(text, parameterDescription(row), next === undefined ? {} : { before: next }))
+}
+
+/**
+ * Where a new pin goes in the text of its action (SysML 6/10): right after the parameters there, or
+ * before the first member that is no doc where it has none; undefined for a box that is no pin, or
+ * an owner of no text, where it goes at the end as any new box. A member that went from the owner
+ * (moved out) is no place.
+ */
+export function pinPlace(node: SysmlTreeNode, owner: SysmlTextElement | undefined, editor: SysmlTextEditor, handle: SysmlEditTarget | undefined): SysmlPlace | undefined {
+  if (!isSysmlPin(node.element.sysml) || owner === undefined || handle === undefined) return undefined
+  const there = new Set(editor.members(handle).map((member) => editor.span(member).start))
+  const members = owner.members.filter((member) => there.has(editor.span(member).start))
+  const last = members.reduce((at, member, index) => (isParameterText(member) ? index : at), -1)
+  const next = last >= 0 ? members[last + 1] : members.find((member) => member.metaclass !== 'Documentation')
+  return next === undefined ? {} : { before: next }
 }
 
 /** The successions and transitions of an imported text, written where the lines changed. */

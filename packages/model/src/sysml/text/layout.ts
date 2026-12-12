@@ -105,11 +105,14 @@ export interface SysmlLineData {
   style?: string
 }
 
-/** A row of a compartment that the text writes as a member and the import would read as a box: a port of the compartment "ports". */
+/**
+ * A row of a compartment that the text writes as a member and the import would read as a box: a
+ * port of the compartment "ports", a parameter of the compartment "parameters" (SysML 6/10: else a pin).
+ */
 export interface SysmlRowData {
   /** The member's qualified name, as a layout's row names a box. */
   element: string
-  compartment: 'ports'
+  compartment: 'ports' | 'parameters'
 }
 
 /** The diagram's level and notation, where they are not an import's: a context diagram in the SysML general view. */
@@ -305,7 +308,7 @@ export function readSysmlDrawing(document: SysmlTextDocument): SysmlDrawing {
   if (lines.length > 0) drawing.lines = lines
   const rows = metadataOf(document, SYSML_DRAWING_DEFINITIONS.row).flatMap((features): SysmlRowData[] => {
     const [element, compartment] = [text(features, 'element'), text(features, 'compartment')]
-    return element === undefined || compartment !== 'ports' ? [] : [{ element, compartment }]
+    return element === undefined || (compartment !== 'ports' && compartment !== 'parameters') ? [] : [{ element, compartment }]
   })
   if (rows.length > 0) drawing.rows = rows
   return drawing

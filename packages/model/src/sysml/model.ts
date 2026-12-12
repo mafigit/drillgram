@@ -9,7 +9,7 @@
 import type { BoxShape } from '../diagram/model'
 import { INTERCONNECTION_CONNECTION_PARTS, INTERCONNECTION_DEFINITIONS, INTERCONNECTION_ELEMENT_PARTS, INTERCONNECTION_KEYWORD, INTERCONNECTION_LINES, interconnectionPartsProblem, tidyInterconnectionParts } from './interconnection'
 import type { SysmlInterconnectionParts } from './interconnection'
-import { SYSML_BEHAVIOUR_CONNECTIONS, SYSML_BEHAVIOUR_DEFINITIONS, SYSML_BEHAVIOUR_KEYWORD, SYSML_BEHAVIOUR_LINE_PARTS, SYSML_BEHAVIOUR_PARTS, SYSML_BEHAVIOUR_PART_SAID, SYSML_BEHAVIOUR_TEXT_PARTS, SYSML_BEHAVIOUR_USAGES, SYSML_CONTROL_NODES, sysmlBehaviourLineProblem, tidySysmlBehaviourLine } from './behaviour'
+import { SYSML_BEHAVIOUR_CONNECTIONS, SYSML_BEHAVIOUR_DEFINITIONS, SYSML_BEHAVIOUR_KEYWORD, SYSML_BEHAVIOUR_LINE_PARTS, SYSML_BEHAVIOUR_PARTS, SYSML_BEHAVIOUR_PART_SAID, SYSML_BEHAVIOUR_TEXT_PARTS, SYSML_BEHAVIOUR_USAGES, SYSML_CONTROL_NODES, SYSML_PIN_PARTS, sysmlBehaviourLineProblem, tidySysmlBehaviourLine } from './behaviour'
 import type { SysmlBehaviourLineParts, SysmlBehaviourParts } from './behaviour'
 import { REQUIREMENT_CONNECTION_METACLASSES, REQUIREMENT_CONNECTION_PARTS, REQUIREMENT_DEFINITIONS, REQUIREMENT_KEYWORD, REQUIREMENT_PARTS, REQUIREMENT_PART_SAID, REQUIREMENT_USAGES, requirementPartsProblem, tidySysmlConstraints, tidySysmlExpression, tidySysmlFrames } from './requirements'
 import type { SysmlRequirementParts } from './requirements'
@@ -186,8 +186,8 @@ export const SYSML_ELEMENT_PARTS: Readonly<Record<SysmlMetaclass, readonly Sysml
   ItemDefinition: ['isAbstract', 'shortName', 'doc', 'attributes', ...SOURCE_PARTS],
   PartUsage: USAGE_PARTS,
   PortUsage: [...USAGE_PARTS, 'isConjugated'],
-  AttributeUsage: ['isAbstract', 'shortName', 'type', 'multiplicity', 'direction', 'doc', 'attributes', ...SOURCE_PARTS],
-  ItemUsage: ['isAbstract', 'shortName', 'type', 'multiplicity', 'direction', 'doc', 'attributes', ...SOURCE_PARTS],
+  AttributeUsage: ['isAbstract', 'shortName', 'type', 'multiplicity', 'direction', 'doc', 'attributes', ...SYSML_PIN_PARTS, ...SOURCE_PARTS],
+  ItemUsage: ['isAbstract', 'shortName', 'type', 'multiplicity', 'direction', 'doc', 'attributes', ...SYSML_PIN_PARTS, ...SOURCE_PARTS],
   Package: ['shortName', 'doc', ...SOURCE_PARTS],
   ...INTERCONNECTION_ELEMENT_PARTS,
   ...SYSML_BEHAVIOUR_PARTS,
@@ -362,6 +362,7 @@ export function sysmlElementProblem(sysml: unknown): string | undefined {
 /** The parts of behaviour (SysML 6/10): a flag that is true, texts that say something on one line. */
 function behaviourProblem(sysml: Record<string, unknown>): string | undefined {
   if (!flag(sysml.isParallel)) return 'its isParallel is not true'
+  if (!flag(sysml.isParameter)) return 'its isParameter is not true'
   const empty = SYSML_BEHAVIOUR_TEXT_PARTS.find((part) => !optional(sysml[part]))
   return empty === undefined ? undefined : `its ${empty} is empty`
 }
@@ -496,6 +497,7 @@ export function tidySysmlElement(value: unknown): SysmlElement | undefined {
     ports: has('ports') ? features(value.ports, true) : undefined,
     parameters: has('parameters') ? features(value.parameters, false) : undefined,
     isParallel: has('isParallel') ? yes(value.isParallel) : undefined,
+    isParameter: has('isParameter') ? yes(value.isParameter) : undefined,
     ...Object.fromEntries(SYSML_BEHAVIOUR_TEXT_PARTS.map((part) => [part, has(part) ? text(value[part]) : undefined])),
     origin: has('origin') ? tidyOrigin(value.origin) : undefined,
     unmapped: has('unmapped') ? keptTexts(value.unmapped) : undefined,

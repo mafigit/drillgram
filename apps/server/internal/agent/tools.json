@@ -941,7 +941,7 @@
                   "maxLength": 2000
                 },
                 "parameters": {
-                  "description": "Of an action (or a state): its parameters, each with its direction, drawn as pins on its border: in fuel : Fuel.",
+                  "description": "Of an action (or a state): its parameters, each with its direction, listed in its compartment \"parameters\" with a pin at each row: in fuel : Fuel.",
                   "maxItems": 100,
                   "type": "array",
                   "items": {
@@ -984,6 +984,10 @@
                       "name"
                     ]
                   }
+                },
+                "isParameter": {
+                  "description": "Of an ItemUsage or AttributeUsage added inside an action or a state (on the view inside it): it is a parameter, a pin standing on that box's border on every view as a port does, with its direction (in, out, inout) as an arrow; a flow of items (FlowUsage) runs to it.",
+                  "type": "boolean"
                 },
                 "isParallel": {
                   "description": "Of a state: its states run side by side (state s parallel).",
@@ -1887,7 +1891,7 @@
                   "maxLength": 2000
                 },
                 "parameters": {
-                  "description": "Of an action (or a state): its parameters, each with its direction, drawn as pins on its border: in fuel : Fuel.",
+                  "description": "Of an action (or a state): its parameters, each with its direction, listed in its compartment \"parameters\" with a pin at each row: in fuel : Fuel.",
                   "maxItems": 100,
                   "type": "array",
                   "items": {
@@ -1930,6 +1934,10 @@
                       "name"
                     ]
                   }
+                },
+                "isParameter": {
+                  "description": "Of an ItemUsage or AttributeUsage added inside an action or a state (on the view inside it): it is a parameter, a pin standing on that box's border on every view as a port does, with its direction (in, out, inout) as an arrow; a flow of items (FlowUsage) runs to it.",
+                  "type": "boolean"
                 },
                 "isParallel": {
                   "description": "Of a state: its states run side by side (state s parallel).",

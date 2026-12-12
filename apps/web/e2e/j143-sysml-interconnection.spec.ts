@@ -219,3 +219,50 @@ test('J143 A connection of three ends is a diamond with a line to each end; a fl
   expect(edited).toContain('        connection circuit : Circuit connect (tank.fuelOut, engine.fuelIn);\n')
   expect(consoleErrors).toEqual([])
 })
+
+/** Whether one card lies inside another on the screen, give or take a pixel. */
+async function liesIn(inner: Locator, outer: Locator): Promise<boolean> {
+  const [a, b] = [(await inner.boundingBox())!, (await outer.boundingBox())!]
+  return a.x >= b.x - 1 && a.y >= b.y - 1 && a.x + a.width <= b.x + b.width + 1 && a.y + a.height <= b.y + b.height + 1
+}
+
+test('J143 A part put on the view where its owner is stands in its owner\'s card, which grows around it and takes it along', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.setNotation('SysML interconnection view')
+  await editor.importSysml(VEHICLE, 'vehicle.sysml')
+  await editor.drillDown('VehicleModel')
+  await editor.drillDown('Vehicle')
+  // Before: the flow to the engine's inlet comes to the powertrain's card.
+  await expect(editor.element('engine')).toHaveCount(0)
+
+  // The engine and the transmission put on Vehicle's view: inside the powertrain's card, as they
+  // stand inside it, their ports on their borders; the powertrain a container around them.
+  await editor.addExisting('engine')
+  await editor.addExisting('transmission')
+  const powertrain = editor.element('powertrain')
+  await expect(powertrain.locator('[data-container="true"]')).toHaveCount(1)
+  for (const name of ['engine', 'transmission', 'inlet', 'shaft']) expect(await liesIn(editor.element(name), powertrain), name).toBe(true)
+  expect(await liesIn(editor.element('tank'), powertrain)).toBe(false)
+  // The lines run to the parts in it now: the flow to the engine's inlet, the shaft to the transmission's input.
+  const flow = editor.sysmlRelationship('FlowUsage')
+  expect(await runsBetween(editor, flow, editor.element('fuelOut'), editor.element('inlet'))).toBe(true)
+  const shaft = editor.relationships.and(page.getByRole('button', { name: 'shaft to input', exact: true }))
+  expect(await runsBetween(editor, shaft, editor.element('shaft'), editor.element('input'))).toBe(true)
+
+  // The powertrain dragged aside, where there is room: what is in it comes along.
+  const before = (await editor.element('engine').boundingBox())!
+  const box = (await powertrain.getByTestId('sysml-keyword').boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width / 2 + 160, box.y + box.height / 2, { steps: 5 })
+  await page.mouse.up()
+  await expect.poll(async () => Math.round((await editor.element('engine').boundingBox())!.x - before.x)).toBeGreaterThan(40)
+  for (const name of ['engine', 'transmission']) expect(await liesIn(editor.element(name), powertrain), name).toBe(true)
+
+  // The model is as it was: the export writes the same text, the places in its layout.
+  await editor.backTo('Overview')
+  const exported = await readFile(await (await editor.exportAs('SysML v2')).path(), 'utf8')
+  const layout = exported.indexOf('package DiagramLayouts')
+  expect(layout < 0 ? exported : `${exported.slice(0, layout).trimEnd()}\n`).toBe(VEHICLE)
+  expect(consoleErrors).toEqual([])
+})

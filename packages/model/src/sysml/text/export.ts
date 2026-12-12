@@ -5,7 +5,7 @@ import { readSysmlDocument } from './import'
 import { asEnd, editInterconnections, interconnectionMembers, withoutWrittenChains } from './exportInterconnection'
 import { sysmlLayoutTarget, writeSysmlDrawing } from './layout'
 import { sysmlName, writeSysml } from './writer'
-import { behaviourElement, behaviourLines, behaviourMembers, editBehaviourLines, editBehaviourParts, isImpliedNode, isWrittenNode } from './exportBehaviour'
+import { behaviourElement, behaviourLines, behaviourMembers, editBehaviourLines, editBehaviourParts, elseLinesAfter, isImpliedNode, isWrittenNode } from './exportBehaviour'
 import { editRequirementParts, editRequirementStatements, isRequirementStatement, requirementMembers, requirementStatements } from './exportRequirements'
 import { caseMembers, caseStatements, editCaseStatements, sysmlSequences } from './exportCases'
 import type { SysmlSequenceWritten } from './exportCases'
@@ -116,7 +116,7 @@ function fresh(diagram: Diagram): string {
   const tree = sysmlTree(diagram)
   const lines = diagram.relationships
   const sequences = sysmlSequences(diagram, tree)
-  const members: SysmlMemberDescription[] = tree.roots.filter(isWrittenNode).map((node) => describe(node, tree, lines, false, sequences))
+  const members: SysmlMemberDescription[] = tree.roots.filter(isWrittenNode).flatMap((node) => [describe(node, tree, lines, false, sequences), ...elseLinesAfter(node, tree, lines)])
   members.push(...interconnectionMembers(tree, lines, undefined))
   members.push(...behaviourLines(undefined, tree, lines))
   for (const line of lines) if (isDependency(line)) members.push({ kind: 'text', text: dependencyText(tree, line) })

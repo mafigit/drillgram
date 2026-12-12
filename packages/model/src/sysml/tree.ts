@@ -148,7 +148,15 @@ export function sysmlDrawing(diagram: Diagram, tree: SysmlTree = sysmlTree(diagr
     }
     return false
   }
-  const nameOf = (node: SysmlTreeNode) => (byIdentity ? sysmlIdentity(node) : unnamed(node) ? undefined : sysmlTreeName(node))
+  // An action's start and done (SysML 6/10) are named as SysML names them, after their owner: `Drive::start`, the first of each.
+  const ends = new Map<SysmlTreeNode, string>()
+  for (const node of tree.order) {
+    const metaclass = node.element.sysml?.metaclass
+    if ((metaclass !== 'StartNode' && metaclass !== 'DoneNode') || node.parent === undefined || unnamed(node.parent)) continue
+    const name = `${sysmlTreeName(node.parent)}::${metaclass === 'StartNode' ? 'start' : 'done'}`
+    if (![...ends.values()].includes(name)) ends.set(node, name)
+  }
+  const nameOf = (node: SysmlTreeNode) => (byIdentity ? sysmlIdentity(node) : (ends.get(node) ?? (unnamed(node) ? undefined : sysmlTreeName(node))))
   const places = diagram.layout?.boxes ?? {}
   const views: SysmlViewLayout[] = []
   const rowsOf = (nodes: SysmlTreeNode[]) =>

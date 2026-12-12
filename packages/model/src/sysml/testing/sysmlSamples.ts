@@ -304,8 +304,8 @@ package Mission {
 }
 `,
   },
-  // SysML 6/10: an action flow with parameters, a fork and a join, a decision, a send and an accept; a
-  // state machine with its start, a state's entry, do and exit, a parallel state, transitions with a
+  // SysML 6/10: an action flow with parameters, a fork and a join, a decision with an else, a send, an
+  // accept and a perform; a state machine with its start, a state's entry, do and exit, a parallel state, transitions with a
   // trigger, a guard and an effect.
   {
     name: 'round-trip-behaviour',
@@ -331,9 +331,11 @@ package Mission {
         join joinPower;
         then decide check;
             if true then report;
+            else done;
         action report;
         then send new StartSignal() to driver;
         then accept off : OffSignal;
+        then perform generateTorque;
         then done;
     }
     state def VehicleStates {
@@ -624,6 +626,8 @@ const DRAWN_BEHAVIOUR: Diagram = {
     { id: 'entry', kind: 'box', name: 'start', inside: 'machine', sysml: { metaclass: 'StartNode' } },
     { id: 'off', kind: 'box', name: 'Off', inside: 'machine', sysml: { metaclass: 'StateUsage', do: 'action idle' } },
     { id: 'on', kind: 'box', name: 'On', inside: 'machine', sysml: { metaclass: 'StateUsage', isParallel: true, entry: 'action ignite' } },
+    { id: 'check', kind: 'box', name: 'check', inside: 'power', sysml: { metaclass: 'DecisionNode' } },
+    { id: 'again', kind: 'box', name: 'again', inside: 'power', sysml: { metaclass: 'PerformActionUsage', performs: 'generate' } },
   ],
   relationships: [
     { from: 'start', to: 'split', sysml: { metaclass: 'Succession' } },
@@ -631,10 +635,51 @@ const DRAWN_BEHAVIOUR: Diagram = {
     { from: 'split', to: 'cool', label: '[true]', sysml: { metaclass: 'Succession', guard: 'true' } },
     { from: 'generate', to: 'joined', sysml: { metaclass: 'Succession' } },
     { from: 'cool', to: 'joined', sysml: { metaclass: 'Succession' } },
-    { from: 'joined', to: 'done', sysml: { metaclass: 'Succession' } },
+    { from: 'joined', to: 'check', sysml: { metaclass: 'Succession' } },
+    { from: 'check', to: 'again', label: '[false]', sysml: { metaclass: 'Succession', guard: 'false' } },
+    { from: 'check', to: 'done', label: '[else]', sysml: { metaclass: 'Succession', guard: 'else' } },
     { from: 'entry', to: 'off', sysml: { metaclass: 'Succession' } },
     { from: 'off', to: 'on', label: 'Go / action report', sysml: { metaclass: 'Transition', trigger: 'Go', effect: 'action report' } },
   ],
+  // The start and the done placed too: their rows are named after their owner (`ProvidePower::start`).
+  layout: {
+    boxes: {
+      power: { x: 40, y: 40, width: 600, height: 400 },
+      start: { x: 20, y: 20, width: 40, height: 40 },
+      split: { x: 100, y: 30, width: 160, height: 20 },
+      done: { x: 500, y: 300, width: 40, height: 40 },
+      machine: { x: 700, y: 40, width: 400, height: 300 },
+      entry: { x: 20, y: 20, width: 40, height: 40 },
+    },
+    lines: [],
+  },
+}
+
+/**
+ * Behaviour imported and written by the export after edits (SysML 6/10, the gaps of #98): `parallel`
+ * moved from one state to another, what a send and an accept say, what a perform performs, a guard of
+ * a named transition, a guard turned into `else` and back, and the succession of a box's own `then`
+ * taken out.
+ */
+export function editedBehaviour(text: string): string {
+  const diagram = sysmlFormat.parse(text)
+  const named = (name: string) => diagram.elements.find((one) => one.name === name)!
+  const id = (name: string) => named(name).id
+  const lineOf = (from: string, to: string) => diagram.relationships.find((line) => line.from === id(from) && line.to === id(to))!
+  const on = named('On')
+  const { isParallel: _parallel, ...onParts } = on.sysml!
+  on.sysml = onParts
+  named('Off').sysml = { ...named('Off').sysml!, isParallel: true }
+  named('send').sysml = { ...named('send').sysml!, payload: 'new OffSignal()' }
+  named('accept').sysml = { ...named('accept').sysml!, payload: 'stop : StartSignal' }
+  named('perform action').sysml = { ...named('perform action').sysml!, performs: 'cool' }
+  const toOn = lineOf('Starting', 'On')
+  toOn.sysml = { ...toOn.sysml!, metaclass: 'Transition', guard: 'fuelOk and true' }
+  const [report, done] = [lineOf('check', 'report'), diagram.relationships.find((line) => line.from === id('check') && line.sysml?.guard === 'else')!]
+  report.sysml = { metaclass: 'Succession', guard: 'else' }
+  done.sysml = { metaclass: 'Succession', guard: 'false' }
+  diagram.relationships.splice(diagram.relationships.indexOf(lineOf('start', 'splitPower')), 1)
+  return sysmlFormat.serialize(diagram)
 }
 
 
@@ -738,6 +783,7 @@ export function exportedSysmlSamples(): SysmlSample[] {
     { name: 'round-trip-requirements-edited', text: editedRequirements(requirements) },
     { name: 'exported-cases-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_CASES)) },
     { name: 'round-trip-cases-edited', text: editedCases(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-cases')!.text) },
+    { name: 'round-trip-behaviour-edited', text: editedBehaviour(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-behaviour')!.text) },
     ...SYSML_ROUND_TRIPS.map((one) => ({ name: `${one.name}-exported`, text: exportedSysml(one.text) })),
   ]
 }

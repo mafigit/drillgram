@@ -384,6 +384,19 @@ class Reading {
       const box = view?.boxes.find((one) => one.element === element.qualifiedName)
       if (box !== undefined) places[id] = { x: box.x, y: box.y, width: box.width, height: box.height }
     }
+    // An action's start and done (SysML 6/10), named after their owner (`Drive::start`), the first of each: an element of no name, or none.
+    const owners = new Map([...this.ids].map(([element, id]) => [id, element]))
+    const seen = new Set<string>()
+    for (const box of this.elements) {
+      const metaclass = box.sysml?.metaclass
+      const owner = box.inside === undefined ? undefined : owners.get(box.inside)
+      if ((metaclass !== 'StartNode' && metaclass !== 'DoneNode') || owner?.qualifiedName === undefined) continue
+      const name = `${owner.qualifiedName}::${metaclass === 'StartNode' ? 'start' : 'done'}`
+      if (seen.has(name)) continue
+      seen.add(name)
+      const place = layout.find((one) => one.view === owner.qualifiedName)?.boxes.find((one) => one.element === name)
+      if (place !== undefined) places[box.id] = { x: place.x, y: place.y, width: place.width, height: place.height }
+    }
     return places
   }
 }

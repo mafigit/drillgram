@@ -382,7 +382,7 @@ function add() {
         <UmlRowsField v-if="sysmlHas('require')" v-model="sysml.require" label="require constraints" row="Require constraint" placeholder="{ v.mass <= 2000 }" @save="add()" />
         <UmlRowsField v-if="sysmlHas('assume')" v-model="sysml.assume" label="assume constraints" row="Assume constraint" placeholder="{ v.fuel > 0 }" @save="add()" />
         <textarea v-if="sysmlHas('expression')" v-model="sysml.expression" aria-label="Expression" placeholder="Expression, e.g. mass <= 2000" rows="2" autocomplete="off" class="border-input bg-background rounded-md border px-2 py-1.5 font-mono text-xs outline-none focus-visible:ring-2" @keydown.enter.ctrl.prevent="add()" @keydown.enter.meta.prevent="add()" />
-        <!-- Behaviour (SysML 6/10): an action's parameters, drawn as pins; a state's entry, do and exit; what a send or an accept says. -->
+        <!-- Behaviour (SysML 6/10): an action's parameters, drawn as pins; a state's entry, do and exit; what a send or an accept says; what a perform performs. -->
         <UmlRowsField v-if="sysmlHas('parameters')" v-model="sysml.parameters" label="parameters" row="Parameter" placeholder="in fuel : Fuel" @save="add()" />
         <template v-if="sysmlHas('entry')">
           <input v-for="which in (['entry', 'do', 'exit'] as const)" :key="which" v-model="sysml[which]" :aria-label="`${which[0]!.toUpperCase()}${which.slice(1)} action`" :placeholder="`${which} action, e.g. action ignite`" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
@@ -394,6 +394,7 @@ function add() {
             <input v-if="sysmlHas('receiver')" v-model="sysml.receiver" aria-label="Receiver" placeholder="To whom, e.g. driver" autocomplete="off" class="border-input bg-background h-8 min-w-0 flex-1 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
           </div>
         </template>
+        <input v-if="sysmlHas('performs')" v-model="sysml.performs" aria-label="Performs" placeholder="The action it performs, e.g. steer" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
         <!-- A case's objective (SysML 7/10). -->
         <textarea v-if="sysmlHas('objective')" v-model="sysml.objective" aria-label="Objective" placeholder="Objective: what the case is for" rows="2" autocomplete="off" class="border-input bg-background rounded-md border px-2 py-1.5 text-xs outline-none focus-visible:ring-2" @keydown.enter.ctrl.prevent="add()" @keydown.enter.meta.prevent="add()" />
         <input v-model="sysml.shortName" aria-label="Short name" placeholder="Short name, e.g. V1" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />

@@ -430,14 +430,16 @@ The action flow view and the state transition view, from files of their own: `sy
   row, `in` on the left, `out` on the right, `inout` both (`.is-pin` in `main.css`, the compartment
   "parameters"); a state's `entry`, `do` and `exit` as written after the keyword (`action
   ignite`), listed in the compartment "actions", and `isParallel`; a send's `payload`, `via` and
-  `receiver`, an accept's `payload` and `via`, as written. A send or an accept named by its keyword
-  alone is titled with what it says (`Stop() to driver`).
+  `receiver`, an accept's `payload` and `via`, as written; a perform's `performs`, the action it
+  performs as written after `perform` (`perform steer;`) or `::>`. A send or an accept named by its
+  keyword alone is titled with what it says (`Stop() to driver`), a perform with what it performs.
 - **Lines** (`SYSML_BEHAVIOUR_CONNECTIONS`): a `Succession` (its `guard`) and a `Transition` (its
   `trigger`, what follows `accept`; its `guard`; its `effect`, what follows `do`), each kept as
   written, not evaluated. Their line says them, `trigger [guard] / effect` (`sysmlLineLabel`): the
   model writes the label when the parts change (`connect`, `setConnectionSysml`), the line's form
   has the fields of a transition (a succession its guard). An open arrow at what comes next, the
-  line solid.
+  line solid. A decision's `else b;` is a succession whose guard is `else` (`SYSML_ELSE_GUARD`,
+  `isSysmlElse`), drawn `[else]` as UML draws it: a guard typed `else` is the else.
 - **Views.** `sysmlActionFlow` ("SysML action flow view") and `sysmlStateTransition` ("SysML state
   transition view") are SysML's notations (`isSysmlNotation`); they open "Add shape" on the
   libraries "SysML action" and "SysML state". An action opens onto an action flow, a state onto a
@@ -450,34 +452,64 @@ The action flow view and the state transition view, from files of their own: `sy
   state's `entry`, `do` and `exit` on one line are its parts; one of several lines is kept text. A
   succession is a line: `first a then b;`, and `then b;` (or a member written `then …`) from the
   member before it that is an occurrence (no succession, flow, connection or attribute);
-  `first a if g then b;` (with `succession` or without) and `if g then b;` after a decision a succession with a guard.
-  A transition, and in a state `accept S then B;` from the state before it, is a line with its
-  parts. A statement with an end that is no box, and `else b;`, is kept as text.
+  `first a if g then b;` (with `succession` or without) and `if g then b;` after a decision a succession with a guard;
+  `else b;` from the member before it that is an occurrence (its decision, past the `if … then` lines), a
+  succession whose guard is `else`. A transition, and in a state `accept S then B;` from the state
+  before it, is a line with its parts. A perform's target (`perform steer;`) is its `performs`. A
+  statement with an end that is no box is kept as text.
 - **The export** writes them fresh: a parameter `in item fuel : Fuel;`, a state's actions, a
   control node `fork f;`, an action's start `first start;` and a state's `entry;` with its
-  successions right after it (`then Off;`), a done as nothing; each succession and transition a
-  statement at the end of the owner of its source (`first a then b;`, `first a if g then b;`,
-  `transition first A accept S if g do e then B;`). Into an imported text it compares each
-  line with the line the import read from its statement: one still there stays; one whose parts
-  changed is written anew in its place; one gone is taken out; a new one is a statement at the end
-  of its owner, after a state's own `entry;` for its start. Parameters and a state's actions are
-  edited in place. Unedited, byte for byte.
+  successions right after it (`then Off;`), a done as nothing; an else succession right after its
+  source (`decide d; else b;`); each other succession and transition a statement at the end of the
+  owner of its source (`first a then b;`, `first a if g then b;`, `transition first A accept S if g
+  do e then B;`); a perform `perform steer;`, or `perform action p : P ::> steer;` with a name of its
+  own. Into an imported text it compares each line with the line the import read from its
+  statement: one still there stays; one whose parts changed is written anew in its place, with the
+  name it had (`transition toOn first …`, `succession feed first …`) and, where it followed the
+  member before it (`then b;`, `if g then b;`) and stands in an action, again so; one gone is taken
+  out, and one written in a box's own header (`then fork f;`) takes the `then` out of it
+  (`fork f;`); a new one is a statement at the end of its owner, after a state's own `entry;` for
+  its start, and an else after its source and the `if … then` lines that follow it, indented as
+  they are. Parameters, a state's actions, `parallel` (with a body made for it: `state s parallel
+  { }`, as SysML's grammar wants), what a send or an accept says (each of
+  payload, `via`, `to` in its place) and a perform's target are edited in place
+  (`SysmlTextEditor.setParallel`, `setActionPart`, `setPerformed`, `setThen`). Unedited, byte for
+  byte.
+- **The layout annotation** keeps the places of an action's start and done too, named as SysML
+  names them, after their owner: `("Vehicle::ProvidePower::start", …)`, `…::done`, the first of each
+  in an owner (`sysmlDrawing` in `tree.ts`, `places` in `import.ts`); a state machine's start is
+  `…::start` as well. Before, they had no row and were arranged anew.
 - **The official examples check** has the pilot read a drawn action flow and state machine written
   fresh (`exported-drawn-behaviour`) and the round trip `round-trip-behaviour` as written, rewritten
   and exported with a succession and a guarded transition added (`exportedSysml`); on 2026-12-12 it
   accepted all 18 samples and the 252 rewritten examples. It refused `succession first a if g then
   b;` (a syntax error: the guarded succession is written without `succession`) and a target
   transition `accept S then B;` that does not follow its state directly, which the import reads
-  all the same (nothing is refused).
+  all the same (nothing is refused). The gaps closed after it (#98, 2026-12-12) are in the samples
+  too: `round-trip-behaviour` has an else and a perform, `round-trip-behaviour-edited`
+  (`editedBehaviour`) moves `parallel` from one state to another, changes what a send and an accept
+  say and what the perform performs, a guard of the named transition `toOn`, turns a guard into
+  `else` and the else into a guard, and takes a header's `then` out; `exported-drawn-behaviour` has
+  a decision's else, a perform `perform action again ::> generate;` and its start and done placed.
+  The pilot accepted all 33 samples and the 252 rewritten examples. It refused `state Off parallel;`
+  first (a parallel state takes a body): the writer and the editor write `parallel { }` since. On
+  the Release, the 310 `.sysml` files of `sysml/` and `sysml.library/` still import and export
+  unedited byte for byte; 4 `else` lines and 73 perform targets are read into the model now.
+- **Hints** (`sysml/behaviourHints.ts`, in `SYSML_RULES`): `sysml.transition-end`, a transition
+  that starts or ends at no state (a start and a done count as one); `sysml.succession-end`, a
+  succession that starts or ends at no action, state, start, done or other control node, both by
+  `sysmlEndRule`; `sysml.perform-action`, a perform that names no action (no `performs` and no
+  type), or names a box of another kind, or nothing in the workspace (a chain `a.b` by its last
+  name; a name of the standard library not checked). Warnings, never refusals.
 - **Not yet:** a flow of items between parameters (`flow of Fuel from a.out to b.in`) is a line
   between the actions, its chains naming the parameters (SysML 4/10, "Flows in actions"); it does
-  not run to the pins themselves, which are rows, no boxes. A change of `parallel`, of what a send
-  or an accept says, of a perform's target, or the removal of a succession written in a box's own
-  header (`then fork f;`) is refused in words ("is changed in the text only"). `else b;` after a
-  decision, the `then` after an entry action that says more than `entry;`, the names of successions
-  and transitions (written anew without them when their parts change), the places of a start and a
-  done in the layout annotation (they are arranged anew). A send or an accept is drawn as a card,
-  not as SysML's pentagon or notched box. Hints about behaviour.
+  not run to the pins themselves, which are rows, no boxes. The `then` after an entry action that
+  says more than `entry;`. An else succession from a start that is no element of the text
+  (`first start then a;`) is refused in words, having nowhere to stand; one in a state's body is
+  written `else b;` as in an action, which SysML's grammar may not take there (not checked by the
+  pilot). A new line to or from a box of no name of its own (`accept go : Go;` is named `accept`)
+  names it by that word, which does not read. A send or an accept is drawn as a card, not as
+  SysML's pentagon or notched box.
 
 ## Hints (SysML 9/10, J147)
 
@@ -499,6 +531,9 @@ agent's `check_diagram`, as UML's do; "SysML rules" switches them off for the wo
 | `sysml.requirement-end` | a satisfy or a verify ends at no requirement, a derivation starts or ends at none (SysML 5/10, below "Requirements") | warning | the line |
 | `sysml.include-end` | an include starts or ends at no use case (SysML 7/10, "Cases and sequences") | warning | the line |
 | `sysml.actor-owner` | an actor stands in no case or requirement (SysML 7/10) | warning | the box |
+| `sysml.transition-end` | a transition starts or ends at no state, start or done (SysML 6/10, "Behaviour") | warning | the line, once for each such end |
+| `sysml.succession-end` | a succession starts or ends at no action, state, start, done or control node (SysML 6/10) | warning | the line, once for each such end |
+| `sysml.perform-action` | a perform names no action: nothing it performs and no type, a box of another kind, or nothing in the workspace (SysML 6/10) | warning | the box |
 
 - **Names** (`nameResolver` in `sysml/hintParts.ts`): a name resolves to a SysML box of that name or
   short name, anywhere in the workspace (a box has no `import` to narrow it down); a qualified name

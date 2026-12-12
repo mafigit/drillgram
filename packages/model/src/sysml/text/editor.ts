@@ -38,6 +38,8 @@ export type SysmlDirection = 'in' | 'out' | 'inout'
 export interface SysmlPlace {
   /** Before this member of the same owner; at the end without it. */
   before?: SysmlEditTarget
+  /** Indented as this member of the same owner, not as the one it goes before: `else b;` after `if g then a;`. */
+  indentAs?: SysmlEditTarget
 }
 
 const ws = (text: string): SysmlToken => ({ kind: 'whitespace', text, offset: 0 })
@@ -330,6 +332,114 @@ export class SysmlTextEditor {
     })
   }
 
+  // --- behaviour (SysML 6/10)
+
+  /** Writes `then` before the element's keyword (`then fork f;`: it follows the member before it), or takes it out. */
+  setThen(target: SysmlEditTarget, isThen: boolean): void {
+    this.setPrefix(target, ['then'], isThen ? 'then' : undefined)
+  }
+
+  /** Writes `parallel` after a state's header (`state s parallel { … }`, a body made for it where it had none), or takes it out. */
+  setParallel(target: SysmlEditTarget, isParallel: boolean): void {
+    const node = this.declaration(target, "'parallel'")
+    const body = this.body(node)
+    const at = body.children.findIndex((child) => !(isSysmlToken(child) && isTrivia(child)))
+    const found = at >= 0 && isSysmlToken(body.children[at]!) && (body.children[at] as SysmlToken).text === 'parallel'
+    if (found === isParallel) return
+    this.guard(node, () => {
+      if (!isParallel) {
+        // `parallel {` loses the space after it; `parallel;` the space before it.
+        if (isWhitespace(body.children[at + 1])) body.children.splice(at, 2)
+        else {
+          body.children.splice(at, 1)
+          const before = node.children.indexOf(body) - 1
+          if (isWhitespace(node.children[before])) node.children.splice(before, 1)
+        }
+        return
+      }
+      const open = body.children.some((child) => isSysmlToken(child) && child.text === '{')
+      if (open) body.children.splice(0, 0, keyword('parallel'), ws(' '))
+      else {
+        // SysML's parallel state has a body: `state s;` becomes `state s parallel { }`.
+        const semicolon = body.children.findIndex((child) => isSymbol(child, ';'))
+        body.children.splice(semicolon, 1, keyword('parallel'), ws(' '), { kind: 'symbol', text: '{', offset: 0 }, ws(' '), { kind: 'symbol', text: '}', offset: 0 })
+        const at = node.children.indexOf(body)
+        if (!isWhitespace(node.children[at - 1])) node.children.splice(at, 0, ws(' '))
+      }
+    })
+  }
+
+  /**
+   * Sets a part of a send or an accept as written: what it sends or accepts (`Stop()`, `sig :
+   * Signal`, `after 5 [s]`), the port after `via`, whom a send sends to after `to`. Undefined takes
+   * it out.
+   */
+  setActionPart(target: SysmlEditTarget, part: 'payload' | 'via' | 'to', text: string | undefined): void {
+    const node = this.node(target)
+    if (node.kind !== 'SendActionUsage' && node.kind !== 'AcceptActionUsage') throw new SysmlEditError(`This ${node.kind} has no ${part}.`)
+    const send = node.kind === 'SendActionUsage'
+    if (!send && part === 'to') throw new SysmlEditError('An accept has no receiver.')
+    // An accept's parts are in its trigger; a send's in its header.
+    const container = send ? node : node.children.find((child): child is SysmlNode => !isSysmlToken(child) && child.kind === 'Trigger')
+    if (container === undefined) throw new SysmlEditError('This accept has no trigger.')
+    const kinds = part === 'payload' ? ['Payload', 'TriggerValue'] : part === 'via' ? ['Via'] : ['To']
+    const existing = container.children.find((child): child is SysmlNode => !isSysmlToken(child) && kinds.includes(child.kind))
+    this.guard(node, () => {
+      if (text === undefined) {
+        if (existing !== undefined) this.removePart(container, existing)
+        return
+      }
+      const keywordOf = send ? 'send' : 'accept'
+      const snippet = part === 'payload' ? `action x ${keywordOf} ${text};` : send ? `action x send p ${part} ${text};` : `action x accept p via ${text};`
+      const what = `${text} as ${part === 'payload' ? 'what it says' : `its ${part}`}`
+      const parsed = this.fragment(snippet, send ? 'SendActionUsage' : 'Trigger', what)
+      const fresh = parsed.children.find((child): child is SysmlNode => !isSysmlToken(child) && kinds.includes(child.kind))
+      if (fresh === undefined) throw new SysmlEditError(`${what} does not read as one.`)
+      if (existing !== undefined) {
+        this.replace(container, existing, fresh)
+        return
+      }
+      // After the parts before it, else after the keyword: `send p via q to r`.
+      const order = ['Payload', 'TriggerValue', 'Via', 'To']
+      const rank = order.indexOf(kinds[0]!)
+      let after = container.children.findIndex((child) => isSysmlToken(child) && child.kind === 'keyword' && child.text === keywordOf)
+      container.children.forEach((child, index) => {
+        if (!isSysmlToken(child) && order.includes(child.kind) && order.indexOf(child.kind) < rank) after = index
+      })
+      this.insert(container, after + 1, [ws(' '), fresh])
+    })
+  }
+
+  /**
+   * Sets the action a perform performs, as written: `perform steer;`, and for a perform declared
+   * with `action`, `perform action p : P ::> steer;`. Undefined takes it out: `perform action;`.
+   */
+  setPerformed(target: SysmlEditTarget, name: string | undefined): void {
+    const node = this.node(target)
+    if (node.kind !== 'PerformActionUsage') throw new SysmlEditError(`This ${node.kind} performs nothing.`)
+    const existing = node.children.find((child): child is SysmlNode => !isSysmlToken(child) && child.kind === 'ReferenceSubsetting')
+    const declared = node.children.some((child) => isSysmlToken(child) && child.kind === 'keyword' && child.text === 'action')
+    if (existing !== undefined && name !== undefined && referenceTexts(existing).join(', ') === name) return
+    this.guard(node, () => {
+      if (name === undefined) {
+        if (existing === undefined) return
+        if (declared) this.removePart(node, existing)
+        else node.children[node.children.indexOf(existing)] = keyword('action')
+        return
+      }
+      const fragment = this.fragment(`part x ::> ${name};`, 'ReferenceSubsetting', `${name} as a name`)
+      if (existing === undefined) {
+        this.insertPart(node, 'ReferenceSubsetting', fragment, ' ')
+        return
+      }
+      // Keeps the way it was written (`perform x`, `::>`, `references`).
+      const keep = existing.children.findIndex((child) => !isSysmlToken(child))
+      const from = fragment.children.findIndex((child) => !isSysmlToken(child))
+      existing.children.splice(keep, existing.children.length - keep, ...fragment.children.slice(from))
+      this.adopt(existing)
+    })
+  }
+
   /**
    * Adds a member, written as SysML v2 text (`satisfy R by x;`) or described, to an element's body,
    * or at the top of the file for no owner. It is indented like its siblings, or 4 spaces deeper
@@ -567,7 +677,8 @@ export class SysmlTextEditor {
     if (before !== undefined && this.parents.get(before) !== container) throw new SysmlEditError('The member to go before is not a member of that owner.')
     const members = children.filter(isElement)
     const result = children.find((child) => !isSysmlToken(child) && child.kind === 'ResultExpression') as SysmlNode | undefined
-    const sibling = before ?? result ?? members[members.length - 1]
+    const like = place.indentAs === undefined ? undefined : this.node(place.indentAs)
+    const sibling = like ?? before ?? result ?? members[members.length - 1]
     const ownerIndent = owner === undefined ? '' : this.lineIndent(owner)
     const unit = ownerIndent.includes('\t') ? '\t' : '    '
     const indent = sibling !== undefined && this.atLineStart(sibling) ? this.lineIndent(sibling) : owner === undefined ? '' : ownerIndent + unit
@@ -587,6 +698,13 @@ export class SysmlTextEditor {
     if (goesBefore !== undefined) {
       const start = this.attachedStart(container, goesBefore)
       const lineStart = this.atLineStart(goesBefore)
+      if (like !== undefined && lineStart) {
+        // Its own line indented as `indentAs`; the member after it keeps its own.
+        this.insert(container, start, [...moved, ws(eol + this.lineIndent(goesBefore))])
+        const space = container.children[start - 1]
+        if (isWhitespace(space) && breaks(space.text) > 0) container.children[start - 1] = ws(space.text.slice(0, lastBreakEnd(space.text)) + indent)
+        return
+      }
       this.insert(container, start, [...moved, ws(lineStart ? eol + indent : ' ')])
       return
     }

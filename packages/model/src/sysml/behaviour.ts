@@ -14,7 +14,9 @@
 //   state's `entry`, `do` and `exit` actions are its parts, as written after the keyword.
 // - A succession (`first a then b`, `then b`, `if guard then b`) and a transition (`transition first
 //   A accept Sig if guard do act then B`) are lines: their trigger, guard and effect are kept as
-//   written, not evaluated, and the line says them (`sysmlLineLabel`).
+//   written, not evaluated, and the line says them (`sysmlLineLabel`). `else b;` after a decision is
+//   a succession whose guard is `else`, drawn `[else]`.
+// - A perform names the action it performs (`perform steer;`): `performs`, as written.
 
 import type { Size } from '../diagram/workspace'
 import type { UmlControlNode } from '../uml/activity'
@@ -85,10 +87,12 @@ export interface SysmlBehaviourParts {
   via?: string
   /** Whom a send sends to, as written after `to`. */
   receiver?: string
+  /** The action a perform performs, as written after `perform` (`perform steer;`) or `::>`: `steer`, `providePower.generate`. */
+  performs?: string
 }
 
 /** The parts of behaviour that are texts as written. */
-export const SYSML_BEHAVIOUR_TEXT_PARTS = ['entry', 'do', 'exit', 'payload', 'via', 'receiver'] as const
+export const SYSML_BEHAVIOUR_TEXT_PARTS = ['entry', 'do', 'exit', 'payload', 'via', 'receiver', 'performs'] as const
 
 /** What a box says it has when it has a part its metaclass does not, after "only a …". */
 export const SYSML_BEHAVIOUR_PART_SAID: Readonly<Record<keyof SysmlBehaviourParts, string>> = {
@@ -100,6 +104,7 @@ export const SYSML_BEHAVIOUR_PART_SAID: Readonly<Record<keyof SysmlBehaviourPart
   payload: 'has a payload',
   via: 'has a via',
   receiver: 'has a receiver',
+  performs: 'performs an action',
 }
 
 // The parts each metaclass keeps, beside those of the general view (`SYSML_ELEMENT_PARTS`).
@@ -112,7 +117,7 @@ export const SYSML_BEHAVIOUR_PARTS = {
   ActionDefinition: ['isAbstract', 'shortName', 'doc', 'parameters', ...SOURCE],
   StateDefinition: ['isAbstract', 'shortName', 'doc', 'isParallel', 'entry', 'do', 'exit', 'parameters', ...SOURCE],
   ActionUsage: ACTION,
-  PerformActionUsage: ['shortName', 'type', 'multiplicity', 'doc', 'parameters', ...SOURCE],
+  PerformActionUsage: ['shortName', 'type', 'multiplicity', 'doc', 'parameters', 'performs', ...SOURCE],
   SendActionUsage: ['shortName', 'doc', 'payload', 'via', 'receiver', ...SOURCE],
   AcceptActionUsage: ['shortName', 'doc', 'payload', 'via', ...SOURCE],
   StateUsage: STATE,
@@ -212,6 +217,14 @@ export function tidySysmlBehaviourLine(value: unknown): SysmlBehaviourLineParts 
     ...(has('guard') && bare !== undefined && { guard: bare }),
     ...(has('effect') && done !== undefined && { effect: done }),
   }
+}
+
+/** The guard of an else succession, `else b;` after a decision: drawn `[else]`, as UML draws it. */
+export const SYSML_ELSE_GUARD = 'else'
+
+/** Whether a line is an else succession: a succession whose guard is `else`. */
+export function isSysmlElse(sysml: ({ metaclass: string } & SysmlBehaviourLineParts) | undefined): boolean {
+  return sysml?.metaclass === 'Succession' && sysml.guard === SYSML_ELSE_GUARD
 }
 
 /** Whether a line of this metaclass says its parts as its label: a succession and a transition. */

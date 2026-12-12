@@ -1,0 +1,241 @@
+import { describe, expect, it } from 'vitest'
+import { parseSysml } from '../index'
+import { sysmlFormat } from '../../format'
+import type { Diagram, DiagramElement } from '../../../diagram/model'
+import type { SysmlElement } from '../../model'
+
+// The names of an imported text that point to a box the workspace moved, renamed or gave a new short
+// name (SysML 3/10, #95): each still finds its element where it now is, by the shortest name that
+// does from where it is written, and a qualified one stays qualified. A name is found as SysML finds
+// it, an inherited member of the same name too, which hides one further out.
+
+const imported = (text: string): Diagram => sysmlFormat.parse(text)
+const named = (diagram: Diagram, name: string): DiagramElement => {
+  const found = diagram.elements.find((element) => element.name === name)
+  if (found === undefined) throw new Error(`no ${name}`)
+  return found
+}
+const edit = (diagram: Diagram, name: string, sysml: Partial<SysmlElement>): void => {
+  const element = named(diagram, name)
+  element.sysml = { ...element.sysml!, ...sysml }
+}
+/** The lines of a text that differ from another's, as `-old` and `+new`, in order. */
+function changed(before: string, after: string): string[] {
+  const [a, b] = [before.split('\n'), after.split('\n')]
+  let start = 0
+  while (start < a.length && start < b.length && a[start] === b[start]) start++
+  let end = 0
+  while (end < a.length - start && end < b.length - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++
+  return [...a.slice(start, a.length - end).map((line) => `-${line}`), ...b.slice(start, b.length - end).map((line) => `+${line}`)]
+}
+/** The qualified name of what a reference written in an element resolves to. */
+function resolved(text: string, owner: string, role = 'typing'): string | undefined {
+  const document = parseSysml(text)
+  const element = document.find(owner)
+  const reference = element?.references.find((one) => one.role === role)
+  return reference === undefined ? undefined : document.resolve(reference)?.qualifiedName
+}
+
+const MOVES = `package Vehicles {
+    part def Vehicle {
+        part engine : Engine;
+    }
+    part def Engine;
+}
+package Power {
+    part def Battery;
+    part def Pack {
+        part cell : Battery;
+    }
+}
+part def Bus :> Vehicles::Vehicle {
+    part spare : Vehicles::Engine;
+    part battery : Power::Battery;
+}
+`
+
+describe('the names that point to a moved box', () => {
+  it('are written anew where they no longer find it: the shortest name that does, a qualified one qualified', () => {
+    const diagram = imported(MOVES)
+    named(diagram, 'Engine').inside = named(diagram, 'Power').id
+    const text = sysmlFormat.serialize(diagram)
+    expect(text).toBe(`package Vehicles {
+    part def Vehicle {
+        part engine : Power::Engine;
+    }
+}
+package Power {
+    part def Battery;
+    part def Pack {
+        part cell : Battery;
+    }
+    part def Engine;
+}
+part def Bus :> Vehicles::Vehicle {
+    part spare : Power::Engine;
+    part battery : Power::Battery;
+}
+`)
+    expect(resolved(text, 'Vehicles::Vehicle::engine')).toBe('Power::Engine')
+    expect(resolved(text, 'Bus::spare')).toBe('Power::Engine')
+  })
+
+  it('stay as written where they still find it, and a qualified one goes through the owners it now has', () => {
+    const diagram = imported(MOVES)
+    named(diagram, 'Engine').inside = named(diagram, 'Vehicle').id
+    const text = sysmlFormat.serialize(diagram)
+    // Inside Vehicle, `Engine` still finds it; from Bus, `Vehicles::Engine` no longer does.
+    expect(text).toBe(MOVES.replace('    }\n    part def Engine;\n}', '        part def Engine;\n    }\n}').replace('Vehicles::Engine', 'Vehicles::Vehicle::Engine'))
+    expect(resolved(text, 'Bus::spare')).toBe('Vehicles::Vehicle::Engine')
+  })
+
+  it('follow a box moved out of the package of a name that pointed to it, unqualified and qualified', () => {
+    const diagram = imported(MOVES)
+    named(diagram, 'Battery').inside = named(diagram, 'Vehicles').id
+    const text = sysmlFormat.serialize(diagram)
+    expect(text).toContain('        part cell : Vehicles::Battery;')
+    expect(text).toContain('    part battery : Vehicles::Battery;')
+    expect(resolved(text, 'Power::Pack::cell')).toBe('Vehicles::Battery')
+    expect(resolved(text, 'Bus::battery')).toBe('Vehicles::Battery')
+  })
+
+  it('follow a box moved with its owner', () => {
+    const diagram = imported(MOVES)
+    named(diagram, 'Vehicle').inside = named(diagram, 'Power').id
+    const text = sysmlFormat.serialize(diagram)
+    expect(text).toContain('part def Bus :> Power::Vehicle {')
+    expect(resolved(text, 'Bus', 'specialization')).toBe('Power::Vehicle')
+    expect(resolved(text, 'Power::Vehicle::engine')).toBe('Vehicles::Engine')
+    expect(text).toContain('        part engine : Vehicles::Engine;')
+  })
+
+  it('leave an unedited text byte for byte', () => {
+    expect(sysmlFormat.serialize(imported(MOVES))).toBe(MOVES)
+  })
+})
+
+describe('a short name changed on an imported box', () => {
+  const SHORT = `package Vehicles {
+    part def <'V1'> Vehicle {
+        attribute <'m'> mass : Real;
+    }
+    part def Engine;
+    part car : V1;
+    requirement <'R1'> massLimit;
+}
+`
+
+  it('is written, and the names that used the old one use the new one', () => {
+    const diagram = imported(SHORT)
+    edit(diagram, 'Vehicle', { shortName: 'V2' })
+    edit(diagram, 'Engine', { shortName: 'E1' })
+    edit(diagram, 'massLimit', { shortName: 'R2' })
+    const text = sysmlFormat.serialize(diagram)
+    expect(changed(SHORT, text)).toEqual([
+      "-    part def <'V1'> Vehicle {",
+      '-        attribute <\'m\'> mass : Real;',
+      '-    }',
+      '-    part def Engine;',
+      '-    part car : V1;',
+      "-    requirement <'R1'> massLimit;",
+      "+    part def <'V2'> Vehicle {",
+      '+        attribute <\'m\'> mass : Real;',
+      '+    }',
+      '+    part def <E1> Engine;',
+      '+    part car : V2;',
+      "+    requirement <'R2'> massLimit;",
+    ])
+    expect(resolved(text, 'Vehicles::car')).toBe('Vehicles::Vehicle')
+  })
+
+  it('is taken out, and a name that used it names the box by its name', () => {
+    const diagram = imported(SHORT)
+    edit(diagram, 'Vehicle', { shortName: undefined })
+    const text = sysmlFormat.serialize(diagram)
+    expect(text).toContain('    part def Vehicle {\n')
+    expect(text).toContain('    part car : Vehicle;\n')
+  })
+
+  it('is written on a row of a compartment', () => {
+    const diagram = imported(SHORT)
+    edit(diagram, 'Vehicle', { attributes: [{ name: 'mass', shortName: 'kg', type: 'Real' }] })
+    expect(changed(SHORT, sysmlFormat.serialize(diagram))).toEqual(["-        attribute <'m'> mass : Real;", "+        attribute <'kg'> mass : Real;"])
+    const none = imported(SHORT)
+    edit(none, 'Vehicle', { attributes: [{ name: 'mass', type: 'Real' }] })
+    expect(changed(SHORT, sysmlFormat.serialize(none))).toEqual(["-        attribute <'m'> mass : Real;", '+        attribute mass : Real;'])
+  })
+})
+
+describe('a name hidden by an inherited member of the same name', () => {
+  // A note of its own, which the model does not say: the text is kept, and edited.
+  const HIDDEN = `// Inherited names.
+package P {
+    part def Motor;
+    part def Base {
+        part Engine;
+    }
+    part def Car :> Base {
+        part e : Motor;
+    }
+}
+`
+
+  it('is looked for when an element is renamed: a name it would hide is qualified', () => {
+    const diagram = imported(HIDDEN)
+    named(diagram, 'Motor').name = 'Engine'
+    const text = sysmlFormat.serialize(diagram)
+    expect(changed(HIDDEN, text)).toEqual([
+      '-    part def Motor;',
+      '-    part def Base {',
+      '-        part Engine;',
+      '-    }',
+      '-    part def Car :> Base {',
+      '-        part e : Motor;',
+      '+    part def Engine;',
+      '+    part def Base {',
+      '+        part Engine;',
+      '+    }',
+      '+    part def Car :> Base {',
+      '+        part e : P::Engine;',
+    ])
+    expect(resolved(text, 'P::Car::e')).toBe('P::Engine')
+  })
+
+  it('is looked for when a drawn model names a box: an inherited member hides one further out', () => {
+    const text = sysmlFormat.serialize({
+      level: 'context',
+      notation: 'sysmlGeneral',
+      elements: [
+        { id: 'p', kind: 'box', name: 'P', sysml: { metaclass: 'Package' } },
+        { id: 'engine', kind: 'box', name: 'Engine', inside: 'p', sysml: { metaclass: 'PartDefinition' } },
+        { id: 'base', kind: 'box', name: 'Base', inside: 'p', sysml: { metaclass: 'PartDefinition' } },
+        { id: 'inherited', kind: 'box', name: 'Engine', inside: 'base', sysml: { metaclass: 'PartUsage' } },
+        { id: 'car', kind: 'box', name: 'Car', inside: 'p', sysml: { metaclass: 'PartDefinition' } },
+        { id: 'e', kind: 'box', name: 'e', inside: 'car', sysml: { metaclass: 'PartUsage' } },
+        { id: 'bus', kind: 'box', name: 'Bus', inside: 'p', sysml: { metaclass: 'PartDefinition' } },
+      ],
+      relationships: [
+        { from: 'car', to: 'base', sysml: { metaclass: 'Specialization' } },
+        { from: 'e', to: 'engine', sysml: { metaclass: 'FeatureTyping' } },
+        // Not hidden where nothing is inherited.
+        { from: 'bus', to: 'engine', sysml: { metaclass: 'Specialization' } },
+      ],
+    })
+    expect(text).toContain('        part e : P::Engine;')
+    expect(text).toContain('    part def Bus :> Engine;')
+    expect(resolved(text, 'P::Car::e')).toBe('P::Engine')
+  })
+
+  it('leaves a supertype of the standard library unresolved: nothing is hidden by it', () => {
+    const diagram = imported(`// From the library.
+package P {
+    part def Motor;
+    part def Car :> Parts::Part {
+        part e : Motor;
+    }
+}
+`)
+    named(diagram, 'Motor').name = 'Engine'
+    expect(sysmlFormat.serialize(diagram)).toContain('        part e : Engine;')
+  })
+})

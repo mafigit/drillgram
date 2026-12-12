@@ -4914,6 +4914,13 @@ Test: `apps/web/e2e/j141-sysml-export.spec.ts`
 4. In a new workspace, import that file (File, Import, SysML v2). Open "Vehicle" and go back. Export
    it as SysML v2 again.
 5. In the form of "Vehicle", change the attribute to `weight : Real` and save. Export it as SysML v2.
+6. In a new workspace, import a file of the packages "Vehicles" (the part def "Vehicle" with the part
+   `engine : Engine`, the part def "Engine") and "Power" (the part def "Battery"). Open "Vehicles"
+   and move "Engine" into "Power" ("Move into…").
+7. Colour "Vehicle" blue; in its form give it the short name "V1" and the port `charge : ChargePort`
+   in "ports", and save. Go back to the Overview and export it as SysML v2.
+8. In a new workspace, import that file. Open "Vehicles", then "Power"; go back to the Overview and
+   export it again.
 
 Expected: "Export" offers "SysML v2" where the workspace uses SysML (as J117 for UML; an empty
 workspace has nothing to export). The file `overview.sysml` is SysML v2 text, based on OMG SysML 2.0 (docs/agents/sysml.md): `part def Vehicle`
@@ -4922,6 +4929,11 @@ and at its end one package `DiagramLayouts` that says where each view draws its 
 same boxes come with the same line and the same places, `engine : Engine` inside "Vehicle". Exported
 again unedited, the file is the same, byte for byte. After the rename only the attribute's line
 differs: `attribute weight : Real;` for `attribute mass : Real;`.
+The names of the text follow what moved: `part engine : Power::Engine;` finds Engine in "Power", where
+it now stands at the end; `part def <V1> Vehicle` has its short name, `port charge : ChargePort;` is
+a member of Vehicle, and the package `DiagramLayouts` keeps its colour and that the port is a row of
+"ports". Imported again, Vehicle is blue, lists `charge : ChargePort` in "ports" with no port on its
+border, Engine stands in "Power", and the file exported unedited is the same.
 
 ## J142 A SysML interconnection view
 

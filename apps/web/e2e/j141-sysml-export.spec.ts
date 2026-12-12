@@ -77,3 +77,62 @@ test('J141 A drawn general view exported as SysML v2 comes back the same in a ne
   expect(second.split('\n')).toHaveLength(first.split('\n').length)
   expect(consoleErrors).toEqual([])
 })
+
+// J141, steps 6 to 9: what the workspace changed in an imported file follows into the text.
+test('J141 An imported file exported after a box moved, a short name, a colour and a port of the compartment: the names follow, and all comes back', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.importSysml(
+    `package Vehicles {
+    part def Vehicle {
+        part engine : Engine;
+    }
+    part def Engine;
+}
+package Power {
+    part def Battery;
+}
+`,
+    'vehicles.sysml',
+  )
+  await editor.drillDown('Vehicles')
+
+  // Engine moved into Power: the name that types the part engine must still find it.
+  await editor.moveInto('Engine', 'Power')
+  await expect(editor.element('Engine')).toHaveCount(0)
+
+  // Vehicle coloured blue, given a short name and a port in its compartment "ports".
+  await editor.element('Vehicle').click()
+  await editor.element('Vehicle').getByRole('button', { name: 'Colour' }).click()
+  await editor.element('Vehicle').getByRole('button', { name: 'Blue' }).click()
+  await editor.openEditForm('Vehicle')
+  const form = page.getByRole('form', { name: /^Edit / })
+  await form.getByRole('textbox', { name: 'Short name' }).fill('V1')
+  await form.getByRole('group', { name: 'ports', exact: true }).getByRole('textbox', { name: 'Port', exact: true }).fill('charge : ChargePort')
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect(editor.element('Vehicle').getByRole('list', { name: 'ports' }).getByRole('listitem')).toHaveText(['charge : ChargePort'])
+
+  // The file is the text imported onto the Overview: exported from there.
+  await editor.backTo('Overview')
+  const exported = await text(await editor.exportAs('SysML v2'))
+  // The row before the members, as a drawn box writes its compartments.
+  expect(exported).toContain('    part def <V1> Vehicle {\n        port charge : ChargePort;\n        part engine : Power::Engine;\n    }\n')
+  expect(exported).toContain('package Power {\n    part def Battery;\n    part def Engine;\n}')
+  expect(exported).toContain('fill = "blue";')
+  expect(exported).toContain('compartment = "ports";')
+
+  // Imported into a new workspace: Engine in Power, Vehicle blue with its port a row, no port on its border.
+  await editor.newWorkspace('Imported')
+  await editor.importSysml(exported, 'vehicles.sysml')
+  await editor.drillDown('Vehicles')
+  await expect(editor.element('Vehicle').locator('[data-fill="blue"]')).toHaveCount(1)
+  await expect(editor.element('Vehicle').getByRole('list', { name: 'ports' }).getByRole('listitem')).toHaveText(['charge : ChargePort'])
+  await expect(editor.element('charge')).toHaveCount(0)
+  await expect(editor.element('Engine')).toHaveCount(0)
+  await editor.backTo('Overview')
+  await editor.drillDown('Power')
+  await expect(editor.element('Engine')).toBeVisible()
+  await editor.backTo('Overview')
+  // Exported unedited: the same file.
+  expect(await text(await editor.exportAs('SysML v2'))).toBe(exported)
+  expect(consoleErrors).toEqual([])
+})

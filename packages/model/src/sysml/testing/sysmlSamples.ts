@@ -607,6 +607,60 @@ const DRAWN_REQUIREMENTS: Diagram = {
   ],
 }
 
+/**
+ * What the package at the end keeps beyond SysML (SysML 3/10, #95): a box's colour, shape and icons,
+ * a line of SysML and a plain one drawn their own way, ports of the compartment "ports".
+ */
+const DRAWN_STYLED: Diagram = {
+  level: 'context',
+  title: 'Overview',
+  notation: 'sysmlGeneral',
+  elements: [
+    { id: 'vehicle', kind: 'box', name: 'Vehicle', fill: 'blue', icons: ['postgresql'], sysml: { metaclass: 'PartDefinition', ports: [{ name: 'fuel', type: 'FuelPort' }, { name: 'power', type: 'FuelPort', isConjugated: true, direction: 'in' }] } },
+    { id: 'Engine', kind: 'box', name: 'Engine', shape: 'cylinder', sysml: { metaclass: 'PartDefinition' } },
+    { id: 'FuelPort', kind: 'box', name: 'FuelPort', sysml: { metaclass: 'PortDefinition' } },
+    { id: 'store', kind: 'container', name: 'Store', fill: 'green', shape: 'cylinder' },
+  ],
+  relationships: [
+    { from: 'Engine', to: 'vehicle', colour: 'red', line: 'dashed', sysml: { metaclass: 'Specialization' } },
+    { from: 'vehicle', to: 'FuelPort', label: 'Needs', colour: 'teal', sysml: { metaclass: 'Dependency' } },
+    { from: 'vehicle', to: 'store', label: 'Writes', colour: 'blue', line: 'dotted' },
+  ],
+}
+
+/** A C4 component diagram with the box around its boundary (J96): parts around their siblings, as the export writes it. */
+const DRAWN_ENCLOSED: Diagram = {
+  level: 'component',
+  title: 'Backend',
+  elements: [
+    { id: 'web', kind: 'container', name: 'Web App' },
+    { id: 'signin', kind: 'component', name: 'Sign-in API' },
+    { id: 'fleet', kind: 'softwareSystem', name: 'Fleet Registry', external: true },
+  ],
+  relationships: [
+    { from: 'web', to: 'signin', label: 'Makes API calls to' },
+    { from: 'signin', to: 'fleet', label: 'Gets bikes from' },
+  ],
+  boundary: { id: 'backend', kind: 'container', name: 'Backend', members: ['signin'] },
+  enclosing: { id: 'ride', kind: 'softwareSystem', name: 'Ride Platform', members: ['web'] },
+}
+
+/**
+ * J141's vehicles imported and written after edits the names of the text must follow (SysML 3/10,
+ * #95): Engine moved into Power, Vehicle given a short name, Engine a colour, the dependency a line
+ * of its own, a port added to the compartment "ports".
+ */
+export function movedSysml(text: string): string {
+  const diagram = sysmlFormat.parse(text)
+  const named = (name: string) => diagram.elements.find((one) => one.name === name)!
+  const [engine, power, vehicle] = ['Engine', 'Power', 'Vehicle'].map(named)
+  engine!.inside = power!.id
+  engine!.fill = 'orange'
+  vehicle!.sysml = { ...vehicle!.sysml!, shortName: 'V', ports: [{ name: 'charge', type: 'FuelPort' }] }
+  for (const line of diagram.relationships) if (line.sysml?.metaclass === 'Dependency') line.colour = 'purple'
+  return sysmlFormat.serialize(diagram)
+}
+
 /** What the export writes (SysML 3/10, #95) for the pilot to read: the drawn diagrams fresh, and each round trip imported and edited. */
 export function exportedSysmlSamples(): SysmlSample[] {
   const requirements = SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-requirements')!.text
@@ -615,6 +669,9 @@ export function exportedSysmlSamples(): SysmlSample[] {
     { name: 'exported-interconnection-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_INTERCONNECTION)) },
     { name: 'exported-drawn-behaviour', text: sysmlFormat.serialize(structuredClone(DRAWN_BEHAVIOUR)) },
     { name: 'exported-requirements-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_REQUIREMENTS)) },
+    { name: 'exported-drawn-styled', text: sysmlFormat.serialize(structuredClone(DRAWN_STYLED)) },
+    { name: 'exported-c4-enclosed', text: sysmlFormat.serialize(structuredClone(DRAWN_ENCLOSED)) },
+    { name: 'round-trip-vehicles-moved', text: movedSysml(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-vehicles')!.text) },
     { name: 'round-trip-requirements-edited', text: editedRequirements(requirements) },
     ...SYSML_ROUND_TRIPS.map((one) => ({ name: `${one.name}-exported`, text: exportedSysml(one.text) })),
   ]

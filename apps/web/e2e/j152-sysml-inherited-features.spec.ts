@@ -126,3 +126,74 @@ test('J152 A part shows the parts and ports of its definition, its connections e
   expect(await runsBetween(editor, toController, editor.element('pwrOut'), editor.element('pwrIn'))).toBe(true)
   expect(consoleErrors).toEqual([])
 })
+
+/**
+ * A drone of our own whose flight controller has six ports and whose control part has a long
+ * name: the controller in it, from its definition, is as tall as its ports need on its sides.
+ */
+const DRONE = `package Drones {
+    port def Cmd;
+    part def FlightController {
+        port rcIn : ~Cmd;
+        port motorOut : Cmd;
+        port gimbalOut : Cmd;
+        port telemetryOut : Cmd;
+        port sensorIn : ~Cmd;
+        port pwr : ~Cmd;
+    }
+    part def Imu {
+        port dataOut : Cmd;
+        part chip;
+    }
+    part def FlightControlAndSensing {
+        part flightController : FlightController;
+        part imu : Imu;
+        connect imu.dataOut to flightController.sensorIn;
+    }
+    part def Radio {
+        port c2Out : Cmd;
+    }
+    part def Drone {
+        part flightControl : FlightControlAndSensing;
+        part radio : Radio;
+        connect radio.c2Out to flightControl.flightController.rcIn;
+    }
+}
+`
+
+const overlaps = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+
+test('J152 A part from a definition is as tall as its ports need; a container keeps its title and its badge clear of what it holds', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.importSysml(DRONE, 'drones.sysml')
+  await editor.drillDown('Drones')
+  await editor.drillDown('Drone')
+  const control = editor.element('flightControl')
+  const controller = editor.element('flightController')
+  await expect(controller.getByTestId('sysml-title')).toHaveText('^flightController : FlightController')
+
+  // Its six ports stand on its left and right sides, below its name: none on its top or bottom.
+  const card = await boxOf(controller)
+  const title = await boxOf(controller.getByTestId('sysml-title'))
+  for (const port of ['rcIn', 'motorOut', 'gimbalOut', 'telemetryOut', 'sensorIn', 'pwr']) {
+    const at = await boxOf(editor.element(port))
+    const middle = { x: at.x + at.width / 2, y: at.y + at.height / 2 }
+    const onSide = Math.abs(middle.x - card.x) <= 2 || Math.abs(middle.x - card.x - card.width) <= 2
+    expect(onSide, `${port} on a side`).toBe(true)
+    expect(middle.y > title.y + title.height && middle.y < card.y + card.height, `${port} below the name`).toBe(true)
+  }
+
+  // The control part's whole title stands above the cards it holds, none of them over it.
+  const head = await boxOf(control.getByTestId('sysml-title').first())
+  for (const name of ['flightController', 'imu']) expect(overlaps(head, await boxOf(editor.element(name))), `${name} over the title`).toBe(false)
+
+  // Far out, its "has parts" badge is clear of the badges of the cards it holds.
+  const zoom = () => editor.canvas.evaluate((canvas) => Number(getComputedStyle(canvas.querySelector('.vue-flow')!).getPropertyValue('--zoom')))
+  while ((await zoom()) > 0.6) await page.getByRole('button', { name: 'Zoom out' }).click()
+  const badge = editor.openButton('flightControl')
+  await expect(badge.getByTestId('has-parts')).toBeVisible()
+  const inner = editor.openButton('imu')
+  await expect(inner.getByTestId('has-parts')).toBeVisible()
+  expect(overlaps(await boxOf(badge), await boxOf(inner))).toBe(false)
+  expect(consoleErrors).toEqual([])
+})

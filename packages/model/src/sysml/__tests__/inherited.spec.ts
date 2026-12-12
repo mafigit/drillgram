@@ -178,6 +178,15 @@ describe('what a part usage inherits from its definition', () => {
     expect(inheritedChangeProblem(ws, { type: 'objectRenamed', object: 'controller', name: 'ctl' })).toBeUndefined()
   })
 
+  it('puts a copy\'s ports where its member\'s stand on the card of its definition, the copy as large as that card', () => {
+    const defs = findViewInside(ws, 'Robots')!
+    const robot = findViewInside(ws, 'Robot')!
+    const offset = (view: typeof robot, port: string, owner: string) => ({ x: view.positions[port]!.x - view.positions[owner]!.x, y: view.positions[port]!.y - view.positions[owner]!.y })
+    for (const port of ['pwrIn', 'sensorIn']) expect(offset(robot, `sensing__controller__${port}`, 'sensing__controller'), port).toEqual(offset(defs, port, 'Controller'))
+    expect(cardSize(robot, 'sensing__controller')).toEqual(cardSize(defs, 'Controller'))
+    expect(cardSize(robot, 'sensing__controller__pwrIn')).toEqual(cardSize(defs, 'pwrIn'))
+  })
+
   it('keeps the mark as the form of the data says it: a text, only on a usage or a junction', () => {
     expect(sysmlElementProblem({ metaclass: 'PartUsage', inherited: 'controller' })).toBeUndefined()
     expect(sysmlElementProblem({ metaclass: 'PartUsage', inherited: ' ' })).toBe('it is inherited from nothing')

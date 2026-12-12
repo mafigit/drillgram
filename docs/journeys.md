@@ -5467,3 +5467,16 @@ its title stays. The export is the file byte for
 byte. The port "debug" added to "Controller" is on the controller in the sensing part too; Undo
 takes it away everywhere and shows "Controller", where it was added; after the reload the parts
 and lines are as before.
+
+A second test imports a package "Drones": the part def "FlightController" with six ports, "Imu"
+(port `dataOut`, part `chip`), "FlightControlAndSensing" (the parts `flightController :
+FlightController` and `imu : Imu`, connected), "Radio" (port `c2Out`) and "Drone" (the parts
+`flightControl : FlightControlAndSensing` and `radio : Radio`, `radio.c2Out` connected to
+`flightControl.flightController.rcIn`). It opens "Drones", then "Drone", and zooms out to 0.6 or
+less.
+
+Expected: the six ports of `^flightController` stand on its left and right sides below its name,
+where they stand on the card of "FlightController", none on its top or bottom: the card is as
+large as that one. The title `flightControl : FlightControlAndSensing` stands on one line above
+the cards it holds, none of them over it. Zoomed out, its "has parts" badge is clear of the badge
+of `^imu` it holds.

@@ -5,6 +5,7 @@ import { SYSML_BEHAVIOUR_BOXES, SysmlBehaviourReader } from './importBehaviour'
 import { isRequirementRow, REQUIREMENT_BOXES, requirementData, requirementIsBox, requirementLines } from './importRequirements'
 import { readAllocation } from './importAllocation'
 import { isExposingSubview, isSysmlViewElement, readSysmlView } from './importViews'
+import { withContext } from './filterContext'
 import { CASE_BOXES, caseBoxMetaclass, caseData, caseIsBox, caseObjective, includeLine, isCaseRow, messageOrderPairs, messageSuccession, sysmlMessage } from './importCases'
 import type { SysmlTextMessage } from './importCases'
 import { SYSML_KEYWORD, sysmlShape, tidySysmlElement, tidySysmlFeature } from '../model'
@@ -88,13 +89,22 @@ export interface SysmlRead {
 }
 
 /** Reads a SysML v2 text for the import. Throws `SysmlSyntaxError`, with the line and the column, where it does not read: then nothing is read. */
-export function readSysmlDiagram(text: string): SysmlRead {
-  return readSysmlDocument(parseSysml(text)).read
+export function readSysmlDiagram(text: string, options: SysmlReadOptions = {}): SysmlRead {
+  return readSysmlDocument(parseSysml(text), options.context).read
 }
 
-/** What the import reads of a parsed text, and where in the text each box is: its path of member indexes, also for a box with no SysML data. */
-export function readSysmlDocument(document: SysmlTextDocument): { read: SysmlRead; paths: Map<string, number[]>; title?: string } {
-  return new Reading(document).read()
+/** How a text is read: with the other SysML texts of the workspace (#103), where its views' filters find names too. */
+export interface SysmlReadOptions {
+  context?: readonly string[]
+}
+
+/**
+ * What the import reads of a parsed text, and where in the text each box is: its path of member
+ * indexes, also for a box with no SysML data. Its views' filters find names in the texts of
+ * `context` too (`withContext`).
+ */
+export function readSysmlDocument(document: SysmlTextDocument, context?: readonly string[]): { read: SysmlRead; paths: Map<string, number[]>; title?: string } {
+  return new Reading(document, withContext(document, context)).read()
 }
 
 /** Whether a row of a compartment says all of an element's header but its value. */
@@ -137,7 +147,11 @@ class Reading {
   /** SysML v2's views (SysML 8/10), with where each is in the text. */
   private readonly views: { element: SysmlTextElement; path: number[]; within?: number }[] = []
 
-  constructor(private readonly document: SysmlTextDocument) {
+  constructor(
+    private readonly document: SysmlTextDocument,
+    /** The text read with the other texts of the workspace, for its views' filters (#103). */
+    private readonly context: SysmlTextDocument = document,
+  ) {
     this.drawing = readSysmlDrawing(document)
     this.portRows = new Set((this.drawing.rows ?? []).filter((row) => row.compartment === 'ports').map((row) => row.element))
     this.parameterRows = new Set((this.drawing.rows ?? []).filter((row) => row.compartment === 'parameters').map((row) => row.element))
@@ -183,7 +197,7 @@ class Reading {
       const id = this.ids.get(element)
       return id === undefined || !boxes.has(ids(id)) ? undefined : ids(id)
     }
-    const views = this.views.map(({ element, path, within }) => ({ ...readSysmlView(this.document, element, path, SYSML_SOURCE_ID, idOf, layout), ...(within !== undefined && { within }) }))
+    const views = this.views.map(({ element, path, within }) => ({ ...readSysmlView(this.document, element, path, SYSML_SOURCE_ID, idOf, layout, this.context), ...(within !== undefined && { within }) }))
     if (views.length > 0) diagram.sysmlViews = views
     // The view the top of the file stands on: the layout's view whose name is no element's.
     const qualified = new Set(this.document.all().flatMap((element) => (element.qualifiedName === undefined ? [] : [element.qualifiedName])))

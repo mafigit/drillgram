@@ -1,5 +1,6 @@
 import { evaluateSysmlFilter, namesByName, namesIn, parseSysmlFilter } from './filters'
 import { printSysml } from './cst'
+import { samePlace } from './filterContext'
 import { sysmlViewNotation, tidySysmlView } from '../viewData'
 import type { SysmlNode } from './cst'
 import type { SysmlFilterNames } from './filters'
@@ -199,19 +200,25 @@ export function readSysmlView(
   source: string,
   idOf: (element: SysmlTextElement) => string | undefined,
   layout: readonly SysmlViewLayout[],
+  context: SysmlTextDocument = document,
 ): SysmlDiagramView {
-  const { sysml, exposes } = viewData(element, { source, path, ...(element.qualifiedName !== undefined && { qualifiedName: element.qualifiedName }) })
-  const filters = viewFiltersOf(document, element)
+  const { sysml } = viewData(element, { source, path, ...(element.qualifiedName !== undefined && { qualifiedName: element.qualifiedName }) })
+  // Its filters evaluated in the text read with the other texts of the workspace (`withContext`), on the same elements.
+  const at = samePlace(document, element, context) ?? element
+  const where = at === element ? document : context
+  const filters = viewFiltersOf(where, at)
   const ids: string[] = []
   const named = new Map<string, string>()
   const undecided: NonNullable<SysmlView['undecided']> = []
   // The exposes of an unnamed view inside it meet none of its filters (`isExposingSubview`).
-  const brought = [...exposes.map((expose) => ({ expose, filters })), ...exposingSubviews(element).flatMap((subview) => subview.members.map((expose) => ({ expose, filters: [] })))]
+  const exposes = at.members.filter((member) => member.metaclass === 'Expose')
+  const brought = [...exposes.map((expose) => ({ expose, filters })), ...exposingSubviews(at).flatMap((subview) => subview.members.map((expose) => ({ expose, filters: [] })))]
   for (const { expose, filters } of brought) {
-    for (const shown of shownBy(document, expose, filters)) {
-      const id = idOf(shown.element)
-      if (id === undefined) continue
-      if (shown.element.qualifiedName !== undefined) named.set(shown.element.qualifiedName, id)
+    for (const shown of shownBy(where, expose, filters)) {
+      const own = samePlace(where, shown.element, document)
+      const id = own === undefined ? undefined : idOf(own)
+      if (id === undefined || own === undefined) continue
+      if (own.qualifiedName !== undefined) named.set(own.qualifiedName, id)
       if (ids.includes(id)) continue
       ids.push(id)
       if (shown.undecided !== undefined) undecided.push({ box: id, ...shown.undecided })

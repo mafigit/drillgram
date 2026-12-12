@@ -79,6 +79,17 @@ export function sysmlViewsOf(ws: Workspace, of: View, wanted: ReadonlySet<string
   })
 }
 
+/** The other SysML texts of the workspace than one, in order: where its views' filters find names too (#103). */
+export function sysmlContextOf(ws: Workspace, sourceId: string): string[] {
+  return (ws.sysmlSources ?? []).filter((source) => source.id !== sourceId).map((source) => source.text)
+}
+
+/** A text of the workspace with the others as its context, for the export; as it is where there are none. */
+export function withSysmlContext(ws: Workspace, source: SysmlSource): SysmlSource {
+  const context = sysmlContextOf(ws, source.id)
+  return context.length === 0 ? source : { ...source, context }
+}
+
 /** A view's SysML data as the text formats carry it: without what only the workspace keeps. */
 function textual(sysml: SysmlView | undefined): SysmlView {
   if (sysml === undefined) return { metaclass: 'ViewUsage' }

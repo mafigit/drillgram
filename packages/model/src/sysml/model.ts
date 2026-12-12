@@ -164,6 +164,11 @@ export interface SysmlSource {
    * renamed box. An unedited file comes back byte for byte. Absent before the import sets it.
    */
   layout?: string
+  /**
+   * The other SysML texts of the workspace, where its views' filters find names too (#103): given
+   * to the export with the text (`sysmlDiagramOfView`), never kept on the workspace.
+   */
+  context?: string[]
 }
 
 /** A part of a box's `sysml` data besides its metaclass. */
@@ -394,6 +399,7 @@ export function sysmlSourceProblem(source: unknown): string | undefined {
   if (typeof source.text !== 'string') return `the SysML text ${String(source.id)} has no text`
   if (source.view !== undefined && !said(source.view)) return `the SysML text ${source.id} names no view`
   if (source.layout !== undefined && typeof source.layout !== 'string') return `the SysML text ${source.id} has a layout that is no text`
+  if (source.context !== undefined && (!Array.isArray(source.context) || !source.context.every((text) => typeof text === 'string'))) return `the SysML text ${source.id} has a context that is no list of texts`
   const kept = keptTextProblem(source.unmapped)
   return kept === undefined ? undefined : `the SysML text ${source.id}: ${kept}`
 }

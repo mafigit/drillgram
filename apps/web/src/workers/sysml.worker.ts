@@ -6,7 +6,7 @@ import type { Diagram, SysmlViewChange, Workspace } from '@drillgram/model'
 import { readSysmlDiagram, sysmlFormat, SysmlSyntaxError, sysmlProblemText, sysmlViewChangeProblem, sysmlViewFiltered } from '@drillgram/model/sysml-text'
 
 // A SysML view's filters edited (SysML 8/10): what they say of its boxes, from the texts the boxes came from.
-type Request = { id: number; text: string } | { id: number; write: Diagram } | { id: number; viewEdit: { workspace: Workspace; view: string; change: SysmlViewChange } }
+type Request = { id: number; text: string; context?: string[] } | { id: number; write: Diagram } | { id: number; viewEdit: { workspace: Workspace; view: string; change: SysmlViewChange } }
 
 addEventListener('message', ({ data }: MessageEvent<Request>) => {
   try {
@@ -17,7 +17,8 @@ addEventListener('message', ({ data }: MessageEvent<Request>) => {
       const filtered = problem === undefined ? sysmlViewFiltered(workspace, view, change) : undefined
       postMessage({ id: data.id, viewEdit: { ...(problem !== undefined && { problem }), ...(filtered !== undefined && { filtered }) } })
     }
-    else postMessage({ id: data.id, read: readSysmlDiagram(data.text) })
+    // The other texts of the workspace, where its views' filters find names too (#103).
+    else postMessage({ id: data.id, read: readSysmlDiagram(data.text, { context: data.context ?? [] }) })
   } catch (error) {
     // Where it does not read: "Line 3, column 19: …". What cannot be written says so, as a format does.
     const format = error instanceof Error && error.name === 'DiagramFormatError'

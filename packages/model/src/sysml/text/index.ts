@@ -80,7 +80,7 @@ export type { SysmlBoxData, SysmlBoxPlace, SysmlDrawing, SysmlLineData, SysmlVie
 export { readSysmlDiagram, SYSML_SOURCE_ID } from './import'
 // A SysML view's filters edited (SysML 8/10): what they say of its boxes, for the event `viewSysmlSet`.
 export { sysmlViewChangeProblem, sysmlViewFiltered } from './viewFiltered'
-export type { SysmlReadPlace, SysmlRead } from './import'
+export type { SysmlReadPlace, SysmlRead, SysmlReadOptions } from './import'
 
 // The format (SysML 3/10): a diagram written as SysML v2 text, and read. Importing this entry puts
 // them in place for `sysmlFormat` of the model's index.

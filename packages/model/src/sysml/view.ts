@@ -3,7 +3,7 @@ import { cardSize, findViewInside, ownSize, viewTitle } from '../diagram/workspa
 import { sysmlSequencesOf } from './sequence'
 import type { Diagram, DiagramElement, DrawnBox, Relationship } from '../diagram/model'
 import type { ModelObject, View, Workspace } from '../diagram/workspace'
-import { sysmlViewsOf } from './views'
+import { sysmlViewsOf, withSysmlContext } from './views'
 
 // A view as SysML v2 text writes it (SysML 3/10, J142): the boxes on it with everything inside them,
 // nested, and each where the view it stands on draws it. In SysML v2 the model is the text and its
@@ -83,7 +83,8 @@ export function sysmlDiagramOfView(ws: Workspace, viewId: string): Diagram {
     elements,
     relationships,
     ...(Object.keys(boxes).length > 0 && { layout: { boxes, lines: [] } }),
-    ...(source !== undefined && { sysmlSource: source }),
+    // With the other texts of the workspace, where its views' filters find names too (#103).
+    ...(source !== undefined && { sysmlSource: withSysmlContext(ws, source) }),
     ...(sysmlViews.length > 0 && { sysmlViews }),
     ...(Object.keys(referred).length > 0 && { referred }),
   }

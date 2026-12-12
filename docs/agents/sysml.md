@@ -889,8 +889,14 @@ shared lists, import and export only register them.
   is false, `true or x` true, whatever x is. Anything else (a call, a test of another operand, a
   feature with no value) is undecided: the box stays, and `sysml.filter-undecided` (info, on the box
   on that view, `sysml/viewHints.ts`) says which filter, why, and that it stays (`SysmlView.undecided`,
-  never written). Never refused. A name a filter writes resolves in the file, else by its last name
-  (a name of the standard library).
+  never written). Never refused. A name a filter writes resolves in the file and, through the
+  file's imports, in the other SysML texts of the workspace (#103, `text/filterContext.ts`: the text
+  read again with the others after it, so that the parser's own resolution finds a metadata def of
+  a library file, what specializes it, its defaults and a view def there; the import is given the
+  workspace's texts, `readSysmlDiagram(text, { context })`, the export each text's others,
+  `SysmlSource.context`, never kept), else by its last name (a name of the standard library).
+  Where the texts together do not read, the file alone. A text imported before the library it
+  names is judged without it.
 - **Its notation** (`sysmlViewNotation`): by its rendering where one fits (`asInterconnectionDiagram`
   the interconnection view, `asTreeDiagram` the general view), else by the standard view def it is
   typed by (`InterconnectionView`, `ActionFlowView`, `afv`, `SequenceView`, …), else the general
@@ -956,9 +962,8 @@ shared lists, import and export only register them.
   goes into the same one. Measured: the pilot reads both (`round-trip-filtered-views-subviews`).
 - **Not yet:** the rest of a view's body (`unmapped`) changes only in the text, and so does a view's
   short name; a view def that specializes several view defs keeps only the first as its type when
-  it is made a view; a
-  filter's names resolve in the file of the boxes, not through imports of other files (a
-  library's metadata by its last name); a filter edited does not bring back a box an `expose` of
+  it is made a view; a view of a text imported before the library its filters name is not judged
+  again when the library comes; a filter edited does not bring back a box an `expose` of
   another file brings; a view written fresh (a drawn model) keeps its filters in its body.
 
 ## Hints (SysML 9/10, J148)

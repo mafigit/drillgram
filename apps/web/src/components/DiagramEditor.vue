@@ -3760,7 +3760,8 @@ async function bringXmi(text: string, signal?: AbortSignal): Promise<string> {
  * the column where the text does not read, and nothing comes in. Answers with the boxes it made.
  */
 async function bringSysml(text: string, signal?: AbortSignal): Promise<{ boxes: ModelObject[]; kept: number }> {
-  const read = await readSysmlInBackground(text)
+  // The workspace's other texts: a filter of a view finds a name in them through the text's imports (#103).
+  const read = await readSysmlInBackground(text, (workspace.value.sysmlSources ?? []).map((source) => source.text))
   signal?.throwIfAborted()
   const { diagram } = read
   // The room each card's text needs, measured in the page: a few cards at a time, so that a large

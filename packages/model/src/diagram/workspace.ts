@@ -3790,7 +3790,8 @@ export function importDiagram(
   // Every element its id first: one may stand inside one that comes after it.
   for (const element of diagram.elements) ids.set(element.id, fresh(element.name.trim() || element.id))
   // The SysML v2 text it was read from (SysML 2/10), kept under an id of its own that its boxes name.
-  const sysmlSource = diagram.sysmlSource && { ...diagram.sysmlSource, id: freeSysmlSourceId(ws), view: view.id }
+  const { context: _context, ...given } = diagram.sysmlSource ?? { id: '', text: '' }
+  const sysmlSource = diagram.sysmlSource && { ...given, id: freeSysmlSourceId(ws), view: view.id }
   const sourced = (sysml: SysmlElement | undefined): SysmlElement | undefined =>
     sysml?.origin !== undefined && sysmlSource !== undefined && sysml.origin.source === diagram.sysmlSource!.id
       ? { ...sysml, origin: { ...sysml.origin, source: sysmlSource.id } }
@@ -3960,7 +3961,11 @@ export function importDiagram(
     if (inside) result = { ...result, views: replaceView(result, { ...inside, enclosing: element.viewEnclosing }) }
   }
   // SysML v2's views (SysML 8/10): a view each, of the box that owns it in the text.
-  result = withSysmlViews(result, diagram.sysmlViews, ids, view.scope)
+  // Their origins name the text's id in the workspace, as its boxes' do: the second text is no `s1`.
+  const sysmlViews = diagram.sysmlViews?.map((one) =>
+    sysmlSource !== undefined && one.sysml.origin?.source === diagram.sysmlSource!.id ? { ...one, sysml: { ...one.sysml, origin: { ...one.sysml.origin, source: sysmlSource.id } } } : one,
+  )
+  result = withSysmlViews(result, sysmlViews, ids, view.scope)
   if (sysmlSource === undefined) return result
   // The ports of its boxes on every view those stand on, as after every change (`keptPorts`): a part's
   // ports on the view of its owner's owner too (SysML 4/10), where the export then finds them.

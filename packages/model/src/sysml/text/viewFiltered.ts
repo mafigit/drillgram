@@ -1,7 +1,8 @@
 import { parseSysml } from './document'
 import { parseSysmlFilter } from './filters'
 import { exposingSubviews, filtered, filtersOfTexts, inheritedFilters, isPlainAlias, isSysmlViewElement, shownBy } from './importViews'
-import { changedSysmlView } from '../views'
+import { changedSysmlView, sysmlContextOf } from '../views'
+import { withContext } from './filterContext'
 import type { SysmlTextDocument, SysmlTextElement } from './document'
 import type { SysmlViewFilter } from './importViews'
 import type { SysmlViewChange, SysmlViewFiltered } from '../views'
@@ -48,7 +49,9 @@ function elementAt(document: SysmlTextDocument, path: readonly number[]): SysmlT
 /** Where an element of a SysML text of the workspace is: its text and the element; undefined for one not read from a text that is there. */
 function textOf(ws: Workspace, origin: { source: string; path: number[] } | undefined): { document: SysmlTextDocument; element: SysmlTextElement } | undefined {
   const source = origin === undefined ? undefined : ws.sysmlSources?.find((one) => one.id === origin.source)
-  const document = source === undefined ? null : documentOf(source)
+  const alone = source === undefined ? null : documentOf(source)
+  // Read with the other texts of the workspace, where the filters find names too (#103): the text's elements are at the same paths there.
+  const document = alone === null ? null : withContext(alone, sysmlContextOf(ws, source!.id))
   const element = document === null ? undefined : elementAt(document, origin!.path)
   return document === null || element === undefined ? undefined : { document, element }
 }

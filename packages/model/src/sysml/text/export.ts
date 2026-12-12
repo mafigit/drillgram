@@ -11,6 +11,7 @@ import { behaviourElement, behaviourLines, behaviourMembers, editBehaviourLines,
 import { editRequirementParts, editRequirementStatements, isRequirementStatement, requirementMembers, requirementStatements } from './exportRequirements'
 import { allocationStatements, editAllocations } from './exportAllocation'
 import { editSysmlViews, rememberViews, viewMembers } from './exportViews'
+import { withContext } from './filterContext'
 import { caseMembers, caseStatements, editCaseStatements, sysmlSequences } from './exportCases'
 import type { SysmlSequenceWritten } from './exportCases'
 import { sysmlDrawingOf, sysmlReferenceName, sysmlTree, sysmlTreeName } from '../tree'
@@ -169,7 +170,7 @@ function edited(drawn: Diagram): string {
   const diagram = withBehaviourNames(drawn)
   const source = diagram.sysmlSource!
   const document = parseSysml(source.text)
-  const { read, paths, title } = readSysmlDocument(document)
+  const { read, paths, title } = readSysmlDocument(document, source.context)
   const base = read.diagram
   const tree = sysmlTree(diagram)
   const lines = diagram.relationships
@@ -501,6 +502,7 @@ function edited(drawn: Diagram): string {
   // SysML's views (SysML 8/10): edited in place, new ones in their owners.
   editSysmlViews({
     document,
+    context: withContext(document, source.context),
     editor,
     tree,
     source: source.id,

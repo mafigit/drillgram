@@ -106,6 +106,39 @@ describe('a port of the compartment "ports"', () => {
   })
 })
 
+describe('a row added to an element written with `;` and taken out again', () => {
+  it('gives the `;` back: the text as it was', () => {
+    const OURS = `// Ours.\n${SOURCE}`
+    const diagram = imported(OURS)
+    edit(diagram, 'Engine', { ports: [{ name: 'shaft' }] })
+    const withPort = sysmlFormat.serialize(diagram)
+    expect(withPort).toContain('    part def Engine {\n        port shaft;\n    }\n')
+    const again = imported(withPort)
+    edit(again, 'Engine', { ports: undefined })
+    expect(sysmlFormat.serialize(again)).toBe(OURS)
+  })
+})
+
+describe('the package at the end, where nothing in it changed', () => {
+  it('stays as written while a box of no name is in the text: it is not taken for a box renamed', () => {
+    const NAMELESS = `// Ours.
+package P {
+    action def Drive {
+        action;
+    }
+    part def Engine;
+}
+`
+    const coloured = imported(NAMELESS)
+    named(coloured, 'Engine').fill = 'orange'
+    // Its package written by hand: a tab on the last line, which a package written anew would not have.
+    const text = `${sysmlFormat.serialize(coloured)}\t\n`
+    const diagram = imported(text)
+    edit(diagram, 'Engine', { doc: 'Runs.' })
+    expect(sysmlFormat.serialize(diagram)).toBe(text.replace('    part def Engine;\n', '    part def Engine {\n        doc /* Runs. */\n    }\n'))
+  })
+})
+
 describe('a package that lost its folder', () => {
   it('drawn, comes back without one', () => {
     const PLAIN: Diagram = {

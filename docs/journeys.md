@@ -4941,9 +4941,10 @@ Test: `apps/web/e2e/j142-sysml-export.spec.ts`
 8. In a new workspace, import that file. Open "Vehicles", then "Power"; go back to the Overview and
    export it again.
 9. In a new workspace, import a file of the package "Plant": the part defs "Vehicle", "Base",
-   "Engine", "Chassis", the package "Kinds", the part def "Car" (`:> Vehicle`, with the part
-   `engine : Engine`) and the part def "Rig" (the part `car : Car`, the attribute
-   `load = car.engine`). Open "Plant", then "Car", and move "engine" into "Chassis".
+   "Engine" (the port `fuelIn`), "Tank" (the port `fuelOut`), "Chassis", the package "Kinds", the
+   part def "Car" (`:> Vehicle`, with the part `engine : Engine`) and the part def "Rig" (the parts
+   `car : Car` and `tank : Tank`, `connect tank.fuelOut to car.engine.fuelIn;`, the attribute
+   `load = car.engine`). Open "Plant", then "Car", move "engine" into "Chassis" and open the hints.
 10. Back in "Plant", move "Vehicle" into "Kinds" and connect "Car" to "Base" as a "Specialization".
 11. Open "Rig"; under "Notation" switch on "Draw Plant around it". Go back to the Overview and export
     it as SysML v2.
@@ -4962,9 +4963,11 @@ it now stands at the end; `part def <V1> Vehicle` has its short name, `port char
 a member of Vehicle, and the package `DiagramLayouts` keeps its colour and that the port is a row of
 "ports". Imported again, Vehicle is blue, lists `charge : ChargePort` in "ports" with no port on its
 border, Engine stands in "Power", and the file exported unedited is the same.
-Every name still finds its box: `attribute load = Chassis::engine;` starts the chain anew at the
-engine, which is no longer a feature of the car, and the header written anew reads
-`part def Car :> Kinds::Vehicle, Base`. The layout of Rig's view keeps `enclosing = true;`; imported
+A hint on the connection says that `car.engine.fuelIn` no longer reaches "engine", which moved to
+"Chassis", and that SysML v2 text cuts the end to `car`. Every name of the text still finds an
+element, and the text stays valid SysML: the connection's end is `car`, where its line is drawn,
+and so is `attribute load = car;`, the engine no longer a feature of the car; Car, which lost its
+only member, is `part def Car :> Kinds::Vehicle, Base;` again, the header written anew. The layout of Rig's view keeps `enclosing = true;`; imported
 again, Plant is drawn around Rig's view, its switch is on, and the file exported unedited is the same.
 
 ## J143 A SysML interconnection view

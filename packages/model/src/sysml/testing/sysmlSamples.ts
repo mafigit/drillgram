@@ -997,13 +997,15 @@ export function exportedSysmlSamples(): SysmlSample[] {
 
 /**
  * A text of ours imported and written by the export after the edits that #95's last gaps are about
- * (SysML 3/10): a part moved out of the type a chain went through into the type of one of its parts
- * (`car.engine.fuelIn` becomes `car.powertrain.engine.fuelIn`), a header's
- * line added while the box its kept name points to moved, a package without its folder, and the box
- * around a view switched on.
+ * (SysML 3/10): parts moved out of the type the chains of connections went through: into the type
+ * of one of its parts (`car.engine.fuelIn` becomes `car.powertrain.engine.fuelIn`), into a package
+ * (`Kinds::spare.fuelIn`), and into a definition no way leads to (the end and the value cut to
+ * `car`); a header's line added while the box its kept name points to moved,
+ * a package without its folder, a port row added to a part def written with `;` and taken out, and
+ * the box around a view switched on.
  */
 export function editedExportGaps(): string {
-  const diagram = sysmlFormat.parse(`// Our own example of the export's edits.
+  const text = `// Our own example of the export's edits.
 package Plant {
     part def Vehicle;
     part def Base;
@@ -1011,11 +1013,17 @@ package Plant {
     part def Engine {
         port fuelIn;
     }
+    part def Brake {
+        port pad;
+    }
     part def Powertrain;
     part def Car :> Vehicle {
         part powertrain : Powertrain;
         part engine : Engine;
+        part spare : Engine;
+        part brake : Brake;
     }
+    part def Chassis;
     part def Tank {
         port fuelOut;
     }
@@ -1023,11 +1031,20 @@ package Plant {
         part car : Car;
         part tank : Tank;
         connect tank.fuelOut to car.engine.fuelIn;
+        connect tank.fuelOut to car.spare.fuelIn;
+        connect tank.fuelOut to car.brake.pad;
+        part stop = car.brake;
     }
 }
-`)
+`
+  const first = sysmlFormat.parse(text)
+  first.elements.find((one) => one.name === 'Base')!.sysml!.ports = [{ name: 'mount' }]
+  const diagram = sysmlFormat.parse(sysmlFormat.serialize(first))
   const named = (name: string) => diagram.elements.find((one) => one.name === name)!
+  delete named('Base').sysml!.ports
   named('engine').inside = named('Powertrain').id
+  named('spare').inside = named('Kinds').id
+  named('brake').inside = named('Chassis').id
   named('Vehicle').inside = named('Kinds').id
   diagram.relationships.push({ from: named('Car').id, to: named('Base').id, sysml: { metaclass: 'Specialization' } })
   delete named('Kinds').shape

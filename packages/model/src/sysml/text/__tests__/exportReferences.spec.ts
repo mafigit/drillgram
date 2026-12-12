@@ -322,24 +322,31 @@ package P {
       .flatMap((element) => element.references.map((reference) => `${reference.text} -> ${document.resolveSteps(reference).map((step) => step?.qualifiedName).join(' . ')}`))
   }
 
-  it("starts the chain anew at that box, by the shortest name that finds it, where it is no longer a feature of the step before; the steps after it stay", () => {
+  it("where no way leads to the box: a connection's end and an expression are cut after the last step that still finds its element", () => {
     const diagram = imported(CHAIN)
     named(diagram, 'engine').inside = named(diagram, 'Chassis').id
     const text = sysmlFormat.serialize(diagram)
+    // `Chassis::engine` is no feature accessible from Rig, which SysML refuses: the end is the car, as the line drawn.
     expect(text).toBe(
-      CHAIN.replace('        part engine : Engine;\n    }\n    part def Chassis;\n', '    }\n    part def Chassis {\n        part engine : Engine;\n    }\n')
-        .replace('car.engine.fuelIn', 'Chassis::engine.fuelIn')
-        .replace('load = car.engine', 'load = Chassis::engine'),
+      CHAIN.replace('    part def Car :> Vehicle {\n        part engine : Engine;\n    }\n    part def Chassis;\n', '    part def Car :> Vehicle;\n    part def Chassis {\n        part engine : Engine;\n    }\n')
+        .replace('car.engine.fuelIn', 'car')
+        .replace('load = car.engine', 'load = car'),
     )
-    expect(text).toContain('        connect tank.fuelOut to Chassis::engine.fuelIn;\n')
-    expect(text).toContain('        attribute load = Chassis::engine;\n')
-    expect(steps(text, (element) => element.metaclass === 'ConnectionUsage')).toEqual(['tank.fuelOut -> P::Rig::tank . P::Tank::fuelOut', 'Chassis::engine.fuelIn -> P::Chassis::engine . P::Engine::fuelIn'])
-    expect(steps(text, (element) => element.qualifiedName === 'P::Rig::load')).toEqual(['Chassis::engine -> P::Chassis::engine'])
-    // Read again, the connection runs to the engine where it now is.
+    expect(steps(text, (element) => element.metaclass === 'ConnectionUsage')).toEqual(['tank.fuelOut -> P::Rig::tank . P::Tank::fuelOut', 'car -> P::Rig::car'])
+    expect(steps(text, (element) => element.qualifiedName === 'P::Rig::load')).toEqual(['car -> P::Rig::car'])
+    // Read again, the connection runs where it ran: to the car.
+    const line = (diagram: Diagram) => diagram.relationships.find((one) => one.sysml?.metaclass === 'ConnectionUsage')!
     const again = imported(text)
-    const line = again.relationships.find((one) => one.sysml?.metaclass === 'ConnectionUsage')!
-    expect(line.to).toBe(named(again, 'engine').id)
-    expect(named(again, 'engine').inside).toBe(named(again, 'Chassis').id)
+    expect(line(again).to).toBe(named(again, 'car').id)
+    expect(line(diagram).to).toBe(named(diagram, 'car').id)
+  })
+
+  it("where no way leads to the box but it stands in a package: a connection's end starts anew at it, a feature of no type", () => {
+    const diagram = imported(CHAIN.replace('    part def Chassis;\n', '    package Spares;\n'))
+    named(diagram, 'engine').inside = named(diagram, 'Spares').id
+    const text = sysmlFormat.serialize(diagram)
+    expect(text).toContain('        connect tank.fuelOut to Spares::engine.fuelIn;\n')
+    expect(steps(text, (element) => element.metaclass === 'ConnectionUsage')[1]).toBe('Spares::engine.fuelIn -> P::Spares::engine . P::Engine::fuelIn')
   })
 
   it('goes on through the features of the step before where a way still leads to the box: moved into the type of one of them', () => {

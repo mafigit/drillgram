@@ -147,13 +147,20 @@ test('J142 An imported file exported after a part left the type a chain goes thr
     part def Vehicle;
     part def Base;
     package Kinds;
-    part def Engine;
+    part def Engine {
+        port fuelIn;
+    }
+    part def Tank {
+        port fuelOut;
+    }
     part def Car :> Vehicle {
         part engine : Engine;
     }
     part def Chassis;
     part def Rig {
         part car : Car;
+        part tank : Tank;
+        connect tank.fuelOut to car.engine.fuelIn;
         attribute load = car.engine;
     }
 }
@@ -166,6 +173,11 @@ test('J142 An imported file exported after a part left the type a chain goes thr
   await editor.drillDown('Car')
   await editor.moveInto('engine', 'Chassis, in Plant')
   await expect(editor.element('engine')).toHaveCount(0)
+  // The connection's end no longer leads to it: a hint says so, and what the text will do.
+  await editor.openHints()
+  await expect(editor.hints.filter({ hasText: 'car.engine.fuelIn' })).toHaveText([
+    "Connection 'tank' to 'car' ends at car.engine.fuelIn, but Part 'engine' no longer stands in what Part 'car' is: it moved to Part def 'Chassis'. SysML v2 text cuts the end to car",
+  ])
   await editor.backTo('Plant')
 
   // Vehicle moved into Kinds; Car specializes Base too: its header is written anew.
@@ -183,8 +195,10 @@ test('J142 An imported file exported after a part left the type a chain goes thr
 
   await editor.backTo('Overview')
   const exported = await text(await editor.exportAs('SysML v2'))
-  expect(exported).toContain('    part def Car :> Kinds::Vehicle, Base {\n')
-  expect(exported).toContain('        attribute load = Chassis::engine;\n')
+  // Car lost its only member: `;` again. The end and the expression are cut to the car: the engine is no feature of it any more.
+  expect(exported).toContain('    part def Car :> Kinds::Vehicle, Base;\n')
+  expect(exported).toContain('        connect tank.fuelOut to car;\n')
+  expect(exported).toContain('        attribute load = car;\n')
   expect(exported).toContain('    part def Chassis {\n        part engine : Engine;\n    }\n')
   expect(exported).toMatch(/viewName = "Plant::Rig";\n[\s\S]*?enclosing = true;\n/)
 

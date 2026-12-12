@@ -254,7 +254,20 @@ describe('members', () => {
     edits.removeMember(element(document, 'C::c'))
     edits.removeMember(element(document, 'D::d'))
     edits.removeMember(element(document, 'F::g'))
-    expect(printed(edits)).toBe('part def A {\n\n    part b;\n}\npart def C {\n}\npart def D { part e; }\npart def F {\n    part f;\n}\n')
+    // The only member gone, the body goes: `;` says the same.
+    expect(printed(edits)).toBe('part def A {\n\n    part b;\n}\npart def C;\npart def D { part e; }\npart def F {\n    part f;\n}\n')
+  })
+
+  it('gives `;` back to an element whose last member goes, the one it was given too; a body that keeps something stays', () => {
+    const [edits, document] = editor('part def A;\npart def B {\n    part c;\n}\nstate s parallel {\n    state t;\n}\npart def D {\n    // kept\n\n    part d;\n}\n')
+    const added = edits.addMember(element(document, 'A'), 'part x;')
+    expect(edits.print()).toBe('part def A {\n    part x;\n}\npart def B {\n    part c;\n}\nstate s parallel {\n    state t;\n}\npart def D {\n    // kept\n\n    part d;\n}\n')
+    edits.removeMember(added)
+    edits.removeMember(element(document, 'B::c'))
+    // `parallel` takes a body: it stays.
+    edits.removeMember(element(document, 's::t'))
+    edits.removeMember(element(document, 'D::d'))
+    expect(printed(edits)).toBe('part def A;\npart def B;\nstate s parallel {\n}\npart def D {\n    // kept\n}\n')
   })
 
   it('takes out an element at the top of the file', () => {
@@ -267,7 +280,7 @@ describe('members', () => {
   it('moves a member with its note into another owner, indented anew', () => {
     const [edits, document] = editor('package P {\n    part def A {\n        // the b\n        part b {\n            part c;\n        }\n    }\n}\npackage Q {\n}\n')
     edits.moveMember(element(document, 'P::A::b'), element(document, 'Q'))
-    expect(printed(edits)).toBe('package P {\n    part def A {\n    }\n}\npackage Q {\n    // the b\n    part b {\n        part c;\n    }\n}\n')
+    expect(printed(edits)).toBe('package P {\n    part def A;\n}\npackage Q {\n    // the b\n    part b {\n        part c;\n    }\n}\n')
   })
 
   it('moves a member before another and to the top of the file, and keeps it editable', () => {

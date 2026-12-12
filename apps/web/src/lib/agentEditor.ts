@@ -63,6 +63,7 @@ import {
   constraintName,
   framePorts,
   workspaceAsMarkdown,
+  sysmlDiagramOfView,
 } from '@drillgram/model'
 // OCL's parser and evaluator (J72: not before a workspace opens): the agent's tools are loaded
 // when an agent connects, and with them OCL, in place for `check_diagram` too.
@@ -74,6 +75,7 @@ const PROFILE_HINTS: readonly string[] = ['uml.stereotype-metaclass', 'uml.tagge
 import type { WorkspaceStore } from '../composables/useWorkspaceStore'
 import { GROUP_STYLE } from '../components/canvas/groupStyles'
 import { fileName, isTextFormat, pngOfSvg, svgOf, textOf, toBase64 } from '../export/download'
+import { writeSysmlInBackground } from './sysmlImport'
 import type { Scene } from '../export/svg'
 import { keyList } from '../export/key'
 import type { DiagramKey } from '../export/key'
@@ -1032,6 +1034,11 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         return { file_name: fileName(file.name, 'llm'), format, text: workspaceAsMarkdown(file) }
       }
       const file_name = fileName(viewTitle(workspace, viewId), format)
+      // SysML v2 (J141): the model under the view's boxes, an imported text edited in place, written in a worker.
+      if (format === 'sysml') {
+        if (flowSequence(workspace, viewId)) throw new Error('SysML v2 is not written for a flow.')
+        return { file_name, format, text: await writeSysmlInBackground(sysmlDiagramOfView(workspace, viewId)) }
+      }
       if (isTextFormat(format)) {
         // A flow (J13) as a sequence diagram; PlantUML for a view in a UML notation (issue #41); XMI a UML model (issue #36).
         return { file_name, format, text: textOf(diagramOfView(workspace, viewId, editor.drawnView()), format, flowSequence(workspace, viewId), deploymentDiagramOfView(workspace, viewId), stateDiagramOfView(workspace, viewId)) }

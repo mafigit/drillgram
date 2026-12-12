@@ -1,19 +1,23 @@
 import geistLatin from '@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url'
-import { DiagramFormatError, d2Format, mermaidActivityFormat, mermaidClassFormat, mermaidCommunicationFormat, mermaidFormat, mermaidSequenceFormat, mermaidStateFormat, plantumlFormat, sequenceAsD2, sequenceAsMermaid, sequenceDiagramAsD2, writableAsMermaid, workspaceAsMarkdown, writeDiagramFile, xmiFormat } from '@drillgram/model'
+import { DiagramFormatError, d2Format, mermaidActivityFormat, mermaidClassFormat, mermaidCommunicationFormat, mermaidFormat, mermaidSequenceFormat, mermaidStateFormat, plantumlFormat, sequenceAsD2, sequenceAsMermaid, sequenceDiagramAsD2, sysmlFormat, writableAsMermaid, workspaceAsMarkdown, writeDiagramFile, xmiFormat } from '@drillgram/model'
 import type { Diagram, DiagramFile, FlowSequence } from '@drillgram/model'
 import { iconUrl } from '../composables/useTechIcons'
 import { diagramSvg } from './svg'
+import { writeSysmlInBackground } from '../lib/sysmlImport'
 import type { Scene } from './svg'
 
-/** `viewer`: the diagrams as they are now, for the viewer (J80); `llm`: all of them as Markdown (J135). */
-export type ExportFormat = 'svg' | 'png' | 'mermaid' | 'd2' | 'plantuml' | 'xmi' | 'viewer' | 'llm'
+/**
+ * `viewer`: the diagrams as they are now, for the viewer (J80); `llm`: all of them as Markdown (J135);
+ * `sysml`: the view's SysML v2 text (J141), written in a worker (`writeSysmlInBackground`).
+ */
+export type ExportFormat = 'svg' | 'png' | 'mermaid' | 'd2' | 'plantuml' | 'xmi' | 'sysml' | 'viewer' | 'llm'
 
 /** The formats a diagram is written in as text. */
 export type TextFormat = 'mermaid' | 'd2' | 'plantuml' | 'xmi'
 export const isTextFormat = (format: ExportFormat): format is TextFormat => format === 'mermaid' || format === 'd2' || format === 'plantuml' || format === 'xmi'
 
 /** The file extension of each format. */
-const EXTENSION: Record<ExportFormat, string> = { svg: 'svg', png: 'png', mermaid: 'mmd', d2: 'd2', plantuml: plantumlFormat.fileExtension, xmi: xmiFormat.fileExtension, viewer: 'json', llm: 'md' }
+const EXTENSION: Record<ExportFormat, string> = { svg: 'svg', png: 'png', mermaid: 'mmd', d2: 'd2', plantuml: plantumlFormat.fileExtension, xmi: xmiFormat.fileExtension, sysml: sysmlFormat.fileExtension, viewer: 'json', llm: 'md' }
 
 /** A file name from a diagram's title: "Online Shop" gives "online-shop". */
 export function fileName(title: string, format: ExportFormat): string {
@@ -150,7 +154,7 @@ export function textOf(diagram: Diagram, format: TextFormat, sequence?: FlowSequ
  * diagram as text (a flow as its sequence), the diagrams for the viewer, or all of them as
  * Markdown for a language model.
  */
-export async function exportDiagram(open: { scene: Scene; diagram: Diagram; sequence?: FlowSequence; deployment?: Diagram; states?: Diagram; viewer: DiagramFile }, format: ExportFormat): Promise<void> {
+export async function exportDiagram(open: { scene: Scene; diagram: Diagram; sequence?: FlowSequence; deployment?: Diagram; states?: Diagram; sysml?: Diagram; viewer: DiagramFile }, format: ExportFormat): Promise<void> {
   // The whole workspace, whatever diagram is open: named after the workspace.
   if (format === 'llm') {
     save(new Blob([workspaceAsMarkdown(open.viewer)], { type: 'text/markdown;charset=utf-8' }), fileName(open.viewer.name, format))
@@ -163,6 +167,12 @@ export async function exportDiagram(open: { scene: Scene; diagram: Diagram; sequ
   }
   if (isTextFormat(format)) {
     save(new Blob([textOf(open.diagram, format, open.sequence, open.deployment, open.states)], { type: 'text/plain;charset=utf-8' }), name)
+    return
+  }
+  // The view's SysML v2 text (J141): the model under its boxes, an imported text edited in place.
+  if (format === 'sysml') {
+    if (open.sysml === undefined) throw new DiagramFormatError('SysML v2 is written for a view of SysML')
+    save(new Blob([await writeSysmlInBackground(open.sysml)], { type: 'text/plain;charset=utf-8' }), name)
     return
   }
   const svg = await svgOf(open.scene)

@@ -164,6 +164,31 @@ export class SysmlTextEditor {
   }
 
   /**
+   * Writes one name of a reference anew, quoted as needed: the name at `index`, counted over all of
+   * its steps (`Vehicles::Car.engine` has three). For a renamed element, the names that point to it.
+   */
+  renameInReference(reference: { readonly node: SysmlNode }, index: number, name: string): void {
+    const node = this.node(reference)
+    let count = 0
+    const walk = (current: SysmlNode): boolean => {
+      for (let i = 0; i < current.children.length; i++) {
+        const child = current.children[i]!
+        if (!isSysmlToken(child)) {
+          if (walk(child)) return true
+          continue
+        }
+        if (child.kind !== 'name') continue
+        if (count++ === index) {
+          current.children[i] = { kind: 'name', text: sysmlName(name), offset: 0 }
+          return true
+        }
+      }
+      return false
+    }
+    if (!walk(node)) throw new SysmlEditError(`The reference has no name ${index + 1}.`)
+  }
+
+  /**
    * Sets the names an element is typed by (`:`), specializes (`:>`, a usage's subsetting) or
    * redefines (`:>>`), as written: `['Vehicles::Car']`, `['~FuelPort']` for a conjugated port.
    * An empty list takes them out. The same names as before change nothing.

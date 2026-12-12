@@ -2,6 +2,9 @@
 // Apart from the model's index, so the page opens a workspace without the parser; the import reads
 // a file off the main thread.
 
+import { installSysmlText } from '../format'
+import { readSysmlFormat, writeSysmlDiagram } from './export'
+
 export { KERML_KEYWORDS, lexSysml, SYSML_KEYWORDS } from './lexer'
 export { SysmlSyntaxError, sysmlProblemText, lineColumn } from './errors'
 export {
@@ -59,16 +62,26 @@ export type {
 export { readSysmlMembers } from './reader'
 export {
   isSysmlLayoutPackage,
+  readSysmlDrawing,
   readSysmlLayout,
   removeSysmlLayout,
+  SYSML_DRAWING_DEFINITIONS,
   SYSML_LAYOUT_DEFINITION,
   SYSML_LAYOUT_PACKAGE,
+  sysmlDrawingText,
   sysmlLayoutMember,
   sysmlLayoutText,
+  writeSysmlDrawing,
   writeSysmlLayout,
 } from './layout'
-export type { SysmlBoxPlace, SysmlViewLayout } from './layout'
+export type { SysmlBoxData, SysmlBoxPlace, SysmlDrawing, SysmlLineData, SysmlViewData, SysmlViewLayout } from './layout'
 
 // Reading into boxes (SysML 2/10): the import.
 export { readSysmlDiagram, SYSML_SOURCE_ID } from './import'
 export type { SysmlReadPlace, SysmlRead } from './import'
+
+// The format (SysML 3/10): a diagram written as SysML v2 text, and read. Importing this entry puts
+// them in place for `sysmlFormat` of the model's index.
+export { readSysmlFormat, writeSysmlDiagram } from './export'
+export { sysmlFormat } from '../format'
+installSysmlText({ write: writeSysmlDiagram, read: readSysmlFormat })

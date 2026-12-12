@@ -482,7 +482,7 @@ export const agentTools = {
     + 'containers with an image-like technology that the file lacks (extra), and containers whose technology differs from the file (differing). '
     + 'Fix them with add_box (kind container) or edit_box.',
     z.object({ box_id: id, text: z.string().min(1).max(200_000) }), 'read'),
-  export_diagram: tool('Export the visible diagram as Mermaid, D2, SVG, or a PNG image; as PlantUML (plantuml) when the view is drawn in a '
+  export_diagram: tool('Export the visible diagram as Mermaid, D2, SysML v2, SVG, or a PNG image; as PlantUML (plantuml) when the view is drawn in a '
     + 'UML notation (set_view_notation), written in the dialect of that notation: umlClass a class diagram, umlUseCase a use case diagram, '
     + 'umlState a state machine (Mermaid too: a stateDiagram-v2 with the states inside its composite states), umlActivity an activity '
     + 'diagram (Mermaid: a flowchart), umlComponent and umlCompositeStructure a component diagram with ports, lollipops and ball-and-socket assemblies, '
@@ -491,9 +491,12 @@ export const agentTools = {
     + 'A sequence diagram (create_interaction) as Mermaid\'s sequenceDiagram, D2\'s sequence_diagram or PlantUML\'s sequence diagram. '
     + 'A communication diagram as PlantUML boxes with numbered links; as a Mermaid flowchart and D2 boxes, a line each way a link carries messages, its arrow at the receiver, a message a row. A timing diagram as PlantUML\'s timing diagram; Mermaid and D2 have none and refuse it, naming PlantUML. '
     + 'As XMI 2.5.1 (xmi), a UML model of any view but a flow: classifiers with their features and relationships, C4 kinds as stereotypes, profiles as uml:Profile with their stereotypes and tagged values. '
+    + 'As SysML v2 text (sysml, a .sysml file, based on OMG SysML 2.0), any view but a flow: the boxes on it with all that stands in them, nested; boxes drawn here written fresh, '
+    + 'a text imported onto the view (import_sysml) written from that text, changed only where the workspace edited it (byte for byte when nothing was), names pointing to a renamed element renamed too; '
+    + 'where each view draws its boxes in a package DiagramLayouts at the end, which import_sysml reads back. '
     + 'As markdown, the whole workspace whatever view is visible, for a language model: every box with its kind, id, description and tags, nested in what it is a part of; '
     + 'the relationships, the views with their boxes and flows, the tag groups and the decisions. No positions.',
-    z.object({ format: z.enum(['mermaid', 'd2', 'plantuml', 'svg', 'png', 'xmi', 'markdown']) }), 'read'),
+    z.object({ format: z.enum(['mermaid', 'd2', 'plantuml', 'svg', 'png', 'xmi', 'sysml', 'markdown']) }), 'read'),
   read_comments: tool('Read the comments of the workspace (pins on its views), with their replies, authors and times. A '
     + 'thread on a box names it (box_id); a resolved one says who resolved it.', z.object({}), 'read'),
   add_comment: tool('Comment on the visible view, as Agent: on a box (box_id; the pin goes where the box goes) or at a point '

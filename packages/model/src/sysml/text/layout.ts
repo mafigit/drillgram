@@ -51,7 +51,60 @@ export interface SysmlViewLayout {
   boxes: SysmlBoxPlace[]
 }
 
+/**
+ * What a diagram draws of a box that SysML has no word for (SysML 3/10): its id, its C4 kind and
+ * what C4 says of it, or that it is no SysML element at all (a C4 person written as a part). Only
+ * the parts said are written; the element is named as a layout's row names it.
+ */
+export interface SysmlBoxData {
+  element: string
+  id: string
+  kind: string
+  /** `false`: the box has no SysML data; the text writes it as a part. */
+  sysml?: false
+  description?: string
+  technology?: string
+  external?: true
+  instances?: string
+  /** `boundary`: the frame of the diagram (C4's boundary), written as a part around its members. */
+  role?: 'boundary'
+}
+
+/** A line the diagram draws that is no SysML relationship, written as a dependency: its ends by qualified names, and what C4 says of it. */
+export interface SysmlLineData {
+  source: string
+  target: string
+  label?: string
+  technology?: string
+}
+
+/** The diagram's level and notation, where they are not an import's: a context diagram in the SysML general view. */
+export interface SysmlViewData {
+  level: string
+  notation?: string
+}
+
+/** Everything the package at the end of the text keeps: the layout, and what the diagram draws beyond SysML. */
+export interface SysmlDrawing {
+  views: SysmlViewLayout[]
+  view?: SysmlViewData
+  boxes?: SysmlBoxData[]
+  lines?: SysmlLineData[]
+}
+
+export const SYSML_DRAWING_DEFINITIONS = { view: 'DiagramView', box: 'DiagramBox', line: 'DiagramLine' } as const
+
 const DOC = 'Where each view draws its elements: qualified name, x, y, width and height. Not part of the model: delete this package to drop the layout.'
+const MORE = 'Its other metadata says what the diagram draws beyond SysML: the kind of a box, a line that is no relationship of SysML.'
+
+const STRING = 'ScalarValues::String'
+const BOOLEAN = 'ScalarValues::Boolean'
+/** The features of each definition of ours beyond the layout, with their types: the first ones are said always. */
+const FEATURES: Record<'view' | 'box' | 'line', [string, string, boolean][]> = {
+  view: [['level', STRING, true], ['notation', STRING, false]],
+  box: [['element', STRING, true], ['id', STRING, true], ['kind', STRING, true], ['sysml', BOOLEAN, false], ['description', STRING, false], ['technology', STRING, false], ['external', BOOLEAN, false], ['instances', STRING, false], ['role', STRING, false]],
+  line: [['source', STRING, true], ['target', STRING, true], ['label', STRING, false], ['technology', STRING, false]],
+}
 
 function number(value: number): string {
   if (!Number.isFinite(value)) throw new RangeError(`A position must be a finite number, not ${value}.`)
@@ -61,23 +114,54 @@ function number(value: number): string {
 
 /** The package of the layout, as SysML v2 text, with a line end of its own (`\n` unless said otherwise) and no line end after it. */
 export function sysmlLayoutText(views: SysmlViewLayout[], eol = '\n'): string {
-  const lines = [`package ${SYSML_LAYOUT_PACKAGE} {`, `    doc ${sysmlComment(DOC)}`, `    metadata def ${SYSML_LAYOUT_DEFINITION} {`]
-  lines.push('        attribute viewName : ScalarValues::String;', '        attribute boxes : Base::Anything[0..*] ordered nonunique;', '    }')
-  for (const view of views) {
-    lines.push(`    metadata ${SYSML_LAYOUT_DEFINITION} {`, `        viewName = ${sysmlString(view.view)};`)
-    if (view.boxes.length === 0) lines.push('        boxes = ();')
+  return drawingText({ views }, eol)
+}
+
+/** The package at the end of the text: the layout and what the diagram draws beyond SysML; undefined when there is nothing to say. */
+export function sysmlDrawingText(drawing: SysmlDrawing, eol = '\n'): string | undefined {
+  const empty = drawing.views.length === 0 && drawing.view === undefined && (drawing.boxes ?? []).length === 0 && (drawing.lines ?? []).length === 0
+  return empty ? undefined : drawingText(drawing, eol)
+}
+
+function drawingText(drawing: SysmlDrawing, eol: string): string {
+  const boxes = drawing.boxes ?? []
+  const lines = drawing.lines ?? []
+  const more = drawing.view !== undefined || boxes.length > 0 || lines.length > 0
+  const out = [`package ${SYSML_LAYOUT_PACKAGE} {`, `    doc ${sysmlComment(more ? `${DOC} ${MORE}` : DOC)}`, `    metadata def ${SYSML_LAYOUT_DEFINITION} {`]
+  out.push('        attribute viewName : ScalarValues::String;', '        attribute boxes : Base::Anything[0..*] ordered nonunique;', '    }')
+  const used = (['view', 'box', 'line'] as const).filter((kind) => (kind === 'view' ? drawing.view !== undefined : (kind === 'box' ? boxes : lines).length > 0))
+  for (const kind of used) {
+    out.push(`    metadata def ${SYSML_DRAWING_DEFINITIONS[kind]} {`)
+    for (const [name, type, always] of FEATURES[kind]) out.push(`        attribute ${name} : ${type}${always ? '' : '[0..1]'};`)
+    out.push('    }')
+  }
+  for (const view of drawing.views) {
+    out.push(`    metadata ${SYSML_LAYOUT_DEFINITION} {`, `        viewName = ${sysmlString(view.view)};`)
+    if (view.boxes.length === 0) out.push('        boxes = ();')
     else {
-      lines.push('        boxes = (')
+      out.push('        boxes = (')
       view.boxes.forEach((box, index) => {
         const row = [sysmlString(box.element), number(box.x), number(box.y), number(box.width), number(box.height)].join(', ')
-        lines.push(`            (${row})${index < view.boxes.length - 1 ? ',' : ''}`)
+        out.push(`            (${row})${index < view.boxes.length - 1 ? ',' : ''}`)
       })
-      lines.push('        );')
+      out.push('        );')
     }
-    lines.push('    }')
+    out.push('    }')
   }
-  lines.push('}')
-  return lines.join(eol)
+  const usage = (kind: 'view' | 'box' | 'line', values: object) => {
+    out.push(`    metadata ${SYSML_DRAWING_DEFINITIONS[kind]} {`)
+    for (const [name] of FEATURES[kind]) {
+      const value = (values as Record<string, unknown>)[name]
+      if (value === undefined) continue
+      out.push(`        ${name} = ${typeof value === 'boolean' ? String(value) : sysmlString(String(value))};`)
+    }
+    out.push('    }')
+  }
+  if (drawing.view !== undefined) usage('view', drawing.view)
+  for (const box of boxes) usage('box', box)
+  for (const line of lines) usage('line', line)
+  out.push('}')
+  return out.join(eol)
 }
 
 /** The package of the layout as a member for `writeSysml`, written last. */
@@ -97,29 +181,95 @@ export function isSysmlLayoutPackage(element: SysmlTextElement): boolean {
 
 /** The layout kept in a text, view by view, in the order of the text. Rows that are not a name and four numbers are skipped. */
 export function readSysmlLayout(document: SysmlTextDocument): SysmlViewLayout[] {
-  const views: SysmlViewLayout[] = []
+  return metadataOf(document, SYSML_LAYOUT_DEFINITION).map((features) => {
+    const name = features.get('viewName') ?? []
+    return { view: typeof name[0] === 'string' ? name[0] : '', boxes: rows(features.get('boxes') ?? []) }
+  })
+}
+
+/** All the package at the end of a text keeps: the layout, and what the diagram draws beyond SysML. What does not read as ours is skipped. */
+export function readSysmlDrawing(document: SysmlTextDocument): SysmlDrawing {
+  const one = (features: Map<string, Literal[]>, name: string) => {
+    const values = features.get(name)
+    return values?.length === 1 ? values[0] : undefined
+  }
+  const text = (features: Map<string, Literal[]>, name: string) => {
+    const value = one(features, name)
+    return typeof value === 'string' ? value : undefined
+  }
+  const drawing: SysmlDrawing = { views: readSysmlLayout(document) }
+  const view = metadataOf(document, SYSML_DRAWING_DEFINITIONS.view)[0]
+  const level = view === undefined ? undefined : text(view, 'level')
+  if (view !== undefined && level !== undefined) {
+    const notation = text(view, 'notation')
+    drawing.view = { level, ...(notation !== undefined && { notation }) }
+  }
+  const boxes = metadataOf(document, SYSML_DRAWING_DEFINITIONS.box).flatMap((features): SysmlBoxData[] => {
+    const [element, id, kind] = [text(features, 'element'), text(features, 'id'), text(features, 'kind')]
+    if (element === undefined || id === undefined || kind === undefined) return []
+    const [description, technology, instances, role] = [text(features, 'description'), text(features, 'technology'), text(features, 'instances'), text(features, 'role')]
+    return [
+      {
+        element,
+        id,
+        kind,
+        ...(one(features, 'sysml') === false && { sysml: false as const }),
+        ...(description !== undefined && { description }),
+        ...(technology !== undefined && { technology }),
+        ...(one(features, 'external') === true && { external: true as const }),
+        ...(instances !== undefined && { instances }),
+        ...(role === 'boundary' && { role }),
+      },
+    ]
+  })
+  if (boxes.length > 0) drawing.boxes = boxes
+  const lines = metadataOf(document, SYSML_DRAWING_DEFINITIONS.line).flatMap((features): SysmlLineData[] => {
+    const [source, target, label, technology] = [text(features, 'source'), text(features, 'target'), text(features, 'label'), text(features, 'technology')]
+    if (source === undefined || target === undefined) return []
+    return [{ source, target, ...(label !== undefined && { label }), ...(technology !== undefined && { technology }) }]
+  })
+  if (lines.length > 0) drawing.lines = lines
+  return drawing
+}
+
+type Literal = string | number | boolean | undefined
+
+/** The metadata usages of a definition of ours, in the order of the text: each feature set in its body, by name, as literals. */
+function metadataOf(document: SysmlTextDocument, definition: string): Map<string, Literal[]>[] {
+  const found: Map<string, Literal[]>[] = []
   for (const element of document.all()) {
     if (element.metaclass !== 'MetadataUsage') continue
     const typing = element.references.find((reference) => reference.role === 'typing')
     const last = typing?.path[typing.path.length - 1]
-    if (last?.[last.length - 1] !== SYSML_LAYOUT_DEFINITION) continue
-    const feature = (name: string) => element.members.find((member) => member.effectiveName === name)?.value?.expression
-    const view = feature('viewName')
-    const name = view === undefined ? [] : literals(view)
-    const boxes = feature('boxes')
-    views.push({ view: typeof name[0] === 'string' ? name[0] : '', boxes: boxes === undefined ? [] : rows(literals(boxes)) })
+    if (last?.[last.length - 1] !== definition) continue
+    const features = new Map<string, Literal[]>()
+    for (const member of element.members) {
+      const expression = member.value?.expression
+      if (member.effectiveName !== undefined && expression !== undefined && !features.has(member.effectiveName)) features.set(member.effectiveName, literals(expression))
+    }
+    found.push(features)
   }
-  return views
+  return found
 }
 
 /** Writes the layout into the text, in place of the one there, or at its end; no views take it out. */
 export function writeSysmlLayout(editor: SysmlTextEditor, views: SysmlViewLayout[]): void {
+  writeSysmlDrawing(editor, views.length === 0 ? undefined : sysmlLayoutText(views))
+}
+
+/** Writes the package at the end of the text (`sysmlDrawingText`), in place of the one there, or at its end; undefined takes it out. */
+export function writeSysmlDrawing(editor: SysmlTextEditor, text: string | undefined): void {
   const members = editor.members()
   const at = members.findIndex(isLayoutNode)
   const next = at >= 0 ? members[at + 1] : undefined
   if (at >= 0) editor.removeMember(members[at]!)
-  if (views.length === 0) return
-  editor.addMember(undefined, sysmlLayoutText(views), next === undefined ? {} : { before: next })
+  if (text === undefined) return
+  editor.addMember(undefined, text, next === undefined ? {} : { before: next })
+}
+
+/** The package of the layout among the members at the top of an editor's text. */
+export function sysmlLayoutTarget(editor: SysmlTextEditor): SysmlEditTarget | undefined {
+  return editor.members().find(isLayoutNode)
 }
 
 /** Takes the layout out of the text. */
@@ -147,8 +297,8 @@ function nameOf(node: SysmlNode): string | undefined {
   return undefined
 }
 
-/** The literals of an expression, sequences flattened: strings, numbers (`-40` too), undefined for anything else. */
-function literals(node: SysmlNode): (string | number | undefined)[] {
+/** The literals of an expression, sequences flattened: strings, numbers (`-40` too), `true` and `false`, undefined for anything else. */
+function literals(node: SysmlNode): Literal[] {
   const parts = node.children.filter((child): child is SysmlNode => !isSysmlToken(child))
   const tokens = node.children.filter((child) => isSysmlToken(child) && !isTrivia(child))
   switch (node.kind) {
@@ -159,6 +309,7 @@ function literals(node: SysmlNode): (string | number | undefined)[] {
       if (token === undefined || !isSysmlToken(token)) return [undefined]
       if (token.kind === 'string') return [stringValue(token)]
       if (token.kind === 'integer' || token.kind === 'real') return [Number(token.text)]
+      if (token.text === 'true' || token.text === 'false') return [token.text === 'true']
       return [undefined]
     }
     case 'OperatorExpression': {
@@ -174,7 +325,7 @@ function literals(node: SysmlNode): (string | number | undefined)[] {
   }
 }
 
-function rows(values: (string | number | undefined)[]): SysmlBoxPlace[] {
+function rows(values: Literal[]): SysmlBoxPlace[] {
   const boxes: SysmlBoxPlace[] = []
   for (let i = 0; i < values.length; i++) {
     const element = values[i]

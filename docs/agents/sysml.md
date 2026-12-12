@@ -103,8 +103,7 @@ then the other views and the hints (SysML 9/10, J147). The owner's decisions are
   as a dependency; a port usage is stuck on nothing there (only a UML port or a note is), so its card
   stays where it was drawn and comes back as a plain box. Its diagram interchange takes the view for
   a class diagram (`DIAGRAM_KINDS`), which is what those boxes are in UML. SysML's own text comes
-  with SysML 3/10 (#95).
-- **Not yet:** writing the text (3/10).
+  with SysML 3/10 (#95): File ▸ Export ▸ SysML v2, below.
 
 ## The import (SysML 2/10, J140)
 
@@ -132,7 +131,7 @@ then the other views and the hints (SysML 9/10, J147). The owner's decisions are
   its last): on its owner's `sysml.unmapped`, in the order of the text (an action, an import, a
   comment, a second doc, a dependency to a name not in the file), or at the top of the file on the
   source's `unmapped`. What is inside kept text stays in it.
-- **For the export (SysML 3/10)**: the text is kept whole, byte for byte, on the workspace
+- **For the export (SysML 3/10, below)**: the text is kept whole, byte for byte, on the workspace
   (`Workspace.sysmlSources`: `{ id: 's1', text, view, unmapped? }`, the view it came onto), and
   each box says where in it it was read from (`sysml.origin`: `{ source: 's1', path, qualifiedName? }`;
   `path` the indexes of `SysmlTextElement.members` from the top of the file, which finds an element
@@ -142,7 +141,8 @@ then the other views and the hints (SysML 9/10, J147). The owner's decisions are
   type, metadata) is only in the source.
 - **Views and places**: the open view takes the notation `sysmlGeneral` when it has none; each
   package's view (the view inside its box) and every other view inside a box opens onto it. The
-  layout annotation (`DiagramLayouts`, SysML 3/10) is no box and no kept text; its rows place the
+  layout annotation (`DiagramLayouts`, SysML 3/10) is no box and no kept text; its other metadata
+  gives back what the export's diagram drew beyond SysML (below); its rows place the
   boxes: a view inside a box is the annotation's view named by that box's qualified name, the open
   view any view whose name is no element's qualified name (`readSysmlDiagram`'s `places`). On each
   view the boxes it places keep their places (as large as their text needs, at least), and the rest
@@ -156,6 +156,74 @@ then the other views and the hints (SysML 9/10, J147). The owner's decisions are
   packages, 3,728 attribute usages, 966 part usages, 1,173 attribute defs …), 732 lines (386
   redefinitions, 173 specializations, 161 subsettings, 12 dependencies), 6,017 members kept as text;
   reading all of them took 0.16 s, bringing them into workspaces 0.19 s.
+
+## The export (SysML 3/10, J141)
+
+- **File ▸ Export ▸ SysML v2** (`.sysml`), offered where the workspace uses SysML (`usesSysml`, as
+  XMI where it uses UML) on any view but a flow, and MCP's `export_diagram` with `format: 'sysml'`
+  everywhere. It is `sysmlFormat` (`sysml/format.ts`), in `diagramFormats` and `diagramWriters`,
+  with `runDiagramFormatContract`; its reading and writing live in `@drillgram/model/sysml-text`
+  (`sysml/text/export.ts`), which puts them in place when it is loaded, so the page opens without
+  the parser (J72). The app writes in the worker that reads (`workers/sysml.worker.ts`,
+  `writeSysmlInBackground`): an imported text is parsed again to be edited.
+- **What a view writes** (`sysmlDiagramOfView`, `sysml/view.ts`): the boxes placed on it and every
+  box of the text imported onto it (`SysmlSource.view`), with all that stands in them, nested by
+  `ModelObject.parent`; the connections between any two of them; each box's place on the view it
+  stands on (the view inside its owner, or this one) as `Diagram.layout`; the view's title. In SysML
+  the model is the text and an owner holds its members, so a view writes the model under its
+  boxes, not only what it shows; a box of the text the view no longer shows stays in the text.
+- **A drawn model is written fresh** (`writeSysml`): each box a definition, a usage or a package by
+  its metaclass (a box with no SysML data a `part`), nested as `sysmlTree` nests it (a part owned
+  by a line of feature membership in its owner); the rows of its compartments, its doc and its kept
+  text as members; a specialization or a subsetting as `:>`, a redefinition as `:>>` and a line of
+  feature typing as the type where the box says none, in the header; dependencies and plain lines
+  as `dependency Name from A to B;` after the boxes. A name in a header is the target's name alone
+  where SysML finds it from there, else qualified as far as needed, else from the top (`$::`,
+  `sysmlReferenceName`).
+- **An imported text is written from itself** (`SysmlTextEditor`), changed only where the
+  workspace differs from what the text says; unedited, byte for byte. What changed is found by
+  comparing, not by replaying the history: each box names its element by `origin` (else, a box
+  without one, by the element's qualified name), and is compared with that element as the import
+  reads it; the lines between such boxes with the lines the import reads. So a rename is a new name
+  in the element and in every name of the text that points to it (`renameInReference`), the
+  rows of a compartment are edited in place (by their order when as many as before, else by their
+  names; new ones after the last), a type, a multiplicity, `abstract`, a direction and a doc are
+  set where they are, a box moved goes to the end of its new owner, a new box to the end of its
+  owner or of the file, a box gone is taken out with what is in it, the names of a header are set
+  anew where its lines changed (names that are no box, the standard library's, stay), and a
+  dependency statement goes when one of its lines did, a new line is a statement at the end.
+  A box whose metaclass changed is taken out and written anew. An edit the text has no place for
+  is a `DiagramFormatError` with the box's name.
+- **The package at the end** (`DiagramLayouts`, `sysml/tree.ts` `sysmlDrawingOf`) is the layout of
+  every view (the view by its title, the view inside a box by the box's qualified name), and, only
+  where there is one, what the diagram draws that SysML has no word for: `DiagramView` (a level or
+  a notation other than a context diagram in the SysML general view), `DiagramBox` (a box's id and
+  C4 kind, description, technology, `external`, instances, `sysml = false` for a box with no SysML
+  data, `role = "boundary"` for C4's frame) and `DiagramLine` (a plain line, written as a
+  dependency). The import reads them back (`readSysmlDrawing`): a C4 diagram goes through SysML v2
+  and comes back the same, which the format's contract asks. An imported text keeps its own
+  package while nothing but names changed: the import notes what the export would then write, each
+  box named by its element, not its name (`SysmlSource.layout`); the export writes the package anew
+  only when that differs, or when it names a box that was renamed or moved.
+- **Read** (`sysmlFormat.parse`, `readSysmlFormat`): as the import reads (`readSysmlDiagram`), with
+  the places of the layout as `Diagram.layout` and its view's name as the title. A text the model
+  says in full (the writer writes it the same from the model alone) keeps no copy of itself:
+  `parse(serialize(model))` is the model, ids aside, and `serialize(parse(text))` is the text.
+- **Properties** (`text/__tests__/exportProperties.spec.ts`): an imported text written back without
+  an edit is the same text, on generated texts; a drawn model written and read again is the same
+  model, the same boxes, data, nesting, lines and places, on generated models.
+- **The official examples check** (SysML 10/10, below) has the pilot implementation read what the
+  export writes: a drawn diagram fresh and the round trips edited; all accepted (2026-12-12).
+- **Measured** on 2026-12-12 over the Release repository's 310 `.sysml` files of tag `2026-10`
+  (outside the repository): all 310 written back byte for byte, read as the format and through a
+  workspace (imported, then the view exported); one element renamed in each of the 295 with a box of
+  a plain name: in all of them only that name and the 210 names that pointed to it changed, and the
+  text read again. All 310 written back in 0.9 s.
+- **Not yet:** the names that point to a moved box (a qualified one may find nothing where it is
+  now), a short name changed on a box (the text keeps its own), a port of the compartment
+  "ports" (written as a port, it comes back as a port on the border), the colour, shape, line style
+  and icons of boxes and lines, an enclosing boundary (C4's, J96); a name that another element
+  hides (an inherited member of the same name) is not looked for.
 
 ## Hints (SysML 9/10, J147)
 
@@ -252,9 +320,13 @@ export of SysML v2.**
 - **The layout annotation** (`package DiagramLayouts { metadata def DiagramLayout { … } metadata
   DiagramLayout { … } }`, as `layout.ts` writes it) is read by the pilot without an error or a
   warning, in our samples and after each example of the Release: it stays as it is.
-- **TODO (SysML 3/10, #95):** add the export to the write check: each case of `SYSML_ROUND_TRIPS`
-  imported, then written by `sysmlFormat`, gives the same text, and the pilot reads the export of
-  each, and of a drawn diagram with its layout; add a case for each slice that maps more.
+- **The export (SysML 3/10)** is in the write check: our samples have a drawn diagram as the export
+  writes it fresh (`exported-drawn`: J139's model with its layout, a C4 container that is a part
+  def, a box of no SysML, a plain line, so `DiagramBox` and `DiagramLine` too) and each case of
+  `SYSML_ROUND_TRIPS` imported and exported after edits (`exportedSysml`: a definition renamed, a part
+  def added that specializes it and depends on another box, every box placed); unedited, each gives
+  its text back (apps/web `sysmlSamples.spec.ts`). On 2026-12-12 the pilot read all 14 samples; with
+  `ScalarValues::Boolean` of `DiagramBox` misspelt on purpose it refused `exported-drawn`.
 
 ## Where things are
 
@@ -277,3 +349,5 @@ export of SysML v2.**
 | The import in the app: the menu, the worker, the places, pasted text | `ImportMenu.vue`, `workers/sysml.worker.ts`, `lib/sysmlImport.ts`, `lib/sysmlPlaces.ts`, `bringSysml` in `DiagramEditor.vue`, `lib/pastedKind.ts` |
 | The hints: the rules, their parts, the hook of later slices; the standard library's names | `sysml/hints.ts` (`SYSML_RULES`, `sysmlEndRule`), `sysml/hintParts.ts`, `sysml/library.ts` |
 | The official examples check: the image, the read, the pilot's side, the known gaps; our samples and round-trip cases | `deploy/sysml-check/` (`check`, `Dockerfile`, `read.check.ts`, `SysmlCheck.java`, `gaps.tsv`), `sysml/testing/sysmlSamples.ts`, apps/web `lib/__tests__/sysmlSamples.spec.ts` |
+| The export: the format, a view as a diagram, the tree, names and the package at the end; fresh and edited text | `sysml/format.ts` (`sysmlFormat`), `sysml/view.ts` (`sysmlDiagramOfView`), `sysml/tree.ts` (`sysmlTree`, `sysmlReferenceName`, `sysmlDrawingOf`), `sysml/text/export.ts`, `sysml/text/layout.ts` (`readSysmlDrawing`) |
+| The export in the app: the menu, the worker | `ExportMenu.vue`, `export/download.ts`, `workers/sysml.worker.ts`, `lib/sysmlImport.ts` (`writeSysmlInBackground`), MCP `export_diagram` in `lib/agentEditor.ts` |

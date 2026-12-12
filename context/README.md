@@ -383,8 +383,7 @@ Project started 2026-11-03.
   relationship tools, `set_view_notation` `sysmlGeneral`). "Change kind…" offers SysML's
   metaclasses, keeping the SysML parts the new one has too (`change_box_kind` `sysml`). The SVG and
   PNG draw what the canvas draws; Mermaid, D2 and PlantUML write a SysML box as a plain box with its
-  «keyword» and name, and XMI leaves SysML out (`sysml/plain.ts`). Not yet: writing the text (SysML
-  3/10).
+  «keyword» and name, and XMI leaves SysML out (`sysml/plain.ts`); SysML v2's own text is J141's.
 - SysML v2 text imported (J140, 2026-12-12; SysML 2/10, [sysml](../docs/agents/sysml.md)): File,
   Import, "SysML v2" reads a `.sysml` file (or pasted text, also into another format's dialog) off
   the main thread and brings it onto the open view as one change, which becomes a SysML general
@@ -401,6 +400,15 @@ Project started 2026-11-03.
   Release 2026-10 with our parser (byte for byte back, imported) and has the pilot implementation of
   that release read our own models, with the layout annotation, and the Release's examples
   rewritten by our text editor. All pass; the layout annotation is accepted as written.
+- SysML v2 text exported (J141, 2026-12-12; SysML 3/10, [sysml](../docs/agents/sysml.md)): File,
+  Export, "SysML v2" (where the workspace uses SysML) writes the open view's boxes and all that
+  stands in them as a `.sysml` file, in a worker: a drawn model fresh and idiomatic, an imported
+  text from that text, changed only where the workspace differs from what the text says (a rename
+  with every name that points to it, a type, a row, a box added, moved or deleted, a line); an
+  unedited import comes back byte for byte. One package `DiagramLayouts` at the end keeps where each
+  view draws its boxes, and what the diagram draws beyond SysML (C4's kinds, plain lines); the import
+  reads it back. `sysmlFormat` is a `DiagramFormat` of its own; an agent exports with
+  `export_diagram` `sysml`.
 - SysML hints (J147, 2026-12-12; SysML 9/10, [sysml](../docs/agents/sysml.md)): the rule set
   "SysML" (`SYSML_RULES`, `sysml/hints.ts`) on the engine of hints, for the boxes with `sysml` data:
   a type that names nothing in the workspace ("not found"; a name of the standard library, known by

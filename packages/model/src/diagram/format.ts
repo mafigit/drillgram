@@ -3,6 +3,7 @@ import { d2Format } from './d2'
 import { mermaidFormat } from './mermaid'
 import { plantumlFormat } from './plantuml'
 import { xmiFormat } from './xmi'
+import { sysmlFormat } from '../sysml/format'
 
 /** Writes a `Diagram` as one text format: an export. */
 export interface DiagramWriter {
@@ -20,10 +21,10 @@ export interface DiagramFormat extends DiagramWriter {
 }
 
 /** The formats read and written. */
-export const diagramFormats: readonly DiagramFormat[] = [mermaidFormat, d2Format, xmiFormat]
+export const diagramFormats: readonly DiagramFormat[] = [mermaidFormat, d2Format, xmiFormat, sysmlFormat]
 
-/** Every format a diagram is written in: those read too (XMI since #37), and those written only (PlantUML). */
-export const diagramWriters: readonly DiagramWriter[] = [mermaidFormat, d2Format, plantumlFormat, xmiFormat]
+/** Every format a diagram is written in: those read too (XMI since #37, SysML v2 since SysML 3/10), and those written only (PlantUML). */
+export const diagramWriters: readonly DiagramWriter[] = [mermaidFormat, d2Format, plantumlFormat, xmiFormat, sysmlFormat]
 
 /** A format that is read and written. */
 export function getDiagramFormat(id: string): DiagramFormat {

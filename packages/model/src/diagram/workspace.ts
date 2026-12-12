@@ -19,6 +19,8 @@ import { controlNodeSize } from '../uml/activity'
 import { isArtifact } from '../uml/deployment'
 import { profilesShown } from '../uml/profile'
 import { PORT_SIZE, isPort, nextPortPlace, portPlace, portSide, portSize, portsAround } from '../uml/component'
+import { sysmlDiagramOfView } from '../sysml/view'
+import { sysmlDrawingOf } from '../sysml/tree'
 import { SYSML_METACLASSES, keptSysmlSource, sameSysml, sysmlConnectionProblem, sysmlElementProblem, sysmlShape, sysmlSourceProblem, tidySysmlConnection, tidySysmlElement } from '../sysml/model'
 import type { SysmlConnection, SysmlElement, SysmlMetaclass, SysmlSource } from '../sysml/model'
 import type { BorderSide } from '../uml/component'
@@ -3912,7 +3914,12 @@ export function importDiagram(
     }
     for (const [name, members] of regions) if (inside) result = groupCards(result, inside.id, members, name)
   }
-  return sysmlSource === undefined ? result : { ...result, sysmlSources: [...(ws.sysmlSources ?? []), sysmlSource] }
+  if (sysmlSource === undefined) return result
+  // What the export would write at the end of the text now (SysML 3/10), each box named by what
+  // stays the same through a rename: while it would write the same, the text comes back as it was read.
+  const withSource: Workspace = { ...result, sysmlSources: [...(ws.sysmlSources ?? []), sysmlSource] }
+  const layout = sysmlDrawingOf(sysmlDiagramOfView(withSource, view.id), true) ?? ''
+  return { ...result, sysmlSources: [...(ws.sysmlSources ?? []), { ...sysmlSource, layout }] }
 }
 
 /** An id for one more SysML v2 text of the workspace: `s1`, `s2`, the first one free. */

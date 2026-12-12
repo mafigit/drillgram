@@ -170,6 +170,7 @@ import {
   stereotypesAvailable,
   xmiReportText,
   ownSize,
+  sysmlDiagramOfView,
 } from '@drillgram/model'
 import type { DriftEntry } from '@drillgram/model'
 import type { BorderSide, BoxShape, Connection as ModelConnection, Diagram, DiagramFile, DiagramLayout, DrawnBox, ElementKind, FrameLook, GroupStyle, Hint, ModelObject, ObjectDetails, Point, PseudostateKind, Size, SysmlConnectionMetaclass, SysmlMetaclass, UmlConnection, UmlMetaclass, ViewGroup, WorkspaceEvent } from '@drillgram/model'
@@ -5789,6 +5790,8 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           :flow="flowView"
           :plantuml="!flowView && plantumlWrites(notation)"
           :xmi="umlUsed"
+          :sysml="() => sysmlDiagramOfView(workspace, viewId)"
+          :sysml-used="sysmlUsed"
         />
         <!-- To empty a shared workspace is for the one who shares it. -->
         <FileMenu

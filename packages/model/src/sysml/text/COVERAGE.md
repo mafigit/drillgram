@@ -76,8 +76,9 @@ an expression. What does not resolve is mostly the standard library, which is no
 
 # Writing SysML v2 text (SysML 3/10)
 
-Three parts, for the slices that import into boxes and export from them. Tests: `edit.spec.ts`,
-`write.spec.ts`, `layout.spec.ts`, and the properties in `writeProperties.spec.ts`.
+Three parts, for the slices that import into boxes and export from them, and the export itself.
+Tests: `edit.spec.ts`, `write.spec.ts`, `layout.spec.ts`, `export.spec.ts`, and the properties in
+`writeProperties.spec.ts` and `exportProperties.spec.ts`.
 
 ## Edits on a parsed text: `SysmlTextEditor`
 
@@ -98,12 +99,14 @@ are now.
 | `addMember(owner \| undefined, text \| description, { before? })` | One element, indented like its siblings or 4 spaces (a tab in a file of tabs) deeper than its owner; `;` becomes `{ … }`; the text's own line ends |
 | `removeMember(target)` | With the notes and bare comments on the lines right above it and a note after it on its line. Around it, no more blank lines than on either side, and none more after `{` or before `}` |
 | `moveMember(target, owner \| undefined, { before? })` | Taken out as above and added with its notes, indented anew |
+| `renameInReference(reference, index, name)` | One name of a reference (counted over its steps, `A::B.c` has three), quoted as needed: what the export does for each name that points to a renamed element |
 
 - A relationship statement is a member: `addMember(owner, 'satisfy R by x;')` or a described one.
 - An edit throws `SysmlEditError` and changes nothing when the text given does not read, when the
   element is gone or is no definition or usage (for header edits), or when an edit of a header
   would leave the element unreadable (checked by reading the element's text alone).
-- Names that point to a renamed or moved element are not changed: the caller edits them.
+- Names that point to a renamed or moved element are not changed: the caller edits them
+  (`renameInReference`, `setReferences`), as the export does for a rename.
 
 ## Fresh text from a description: `writeSysml`, `readSysmlMembers`
 
@@ -120,7 +123,10 @@ for character, else it stays `text`; notes and the layout's package are left out
 
 `writeSysmlLayout(editor, views)` puts one package at the end of the text, in place of the one
 there; `removeSysmlLayout(editor)` takes it out; `readSysmlLayout(document)` reads the views back;
-`sysmlLayoutMember(views)` is the package as the last member of a fresh text. An element is named
+`sysmlLayoutMember(views)` is the package as the last member of a fresh text; `sysmlDrawingText`,
+`writeSysmlDrawing` and `readSysmlDrawing` do the same for the whole package, with the metadata the
+export adds where a diagram draws more than SysML says (`DiagramView`, `DiagramBox`, `DiagramLine`,
+docs/agents/sysml.md, "The export"). An element is named
 by its qualified name as a string (names unquoted, joined by `::`), so a renamed element leaves a
 row nobody reads, not a broken reference. Each row is the name, x, y, width, height; numbers are
 kept to a hundredth. It is plain metadata as SysML 2.0 writes it (8.2.2.27): the usages' bodies
@@ -150,7 +156,7 @@ package DiagramLayouts {
 | What | Why |
 | --- | --- |
 | A layout written and taken out again gives the text back byte for byte, but for a text that ends in a line of spaces or mixes line ends | Taking a member out keeps no more blank lines than were on either side and writes the text's first line end; 308 of the 310 files below come back byte for byte |
-| References to a renamed or moved element | Not followed: the export (SysML 4/10 on) knows what it renamed and edits the references with `setReferences` |
+| References to a renamed or moved element | Not followed by the editor: the export knows what it renamed and edits each name that resolves to it (`renameInReference`); the names that point to a moved element are not changed yet: one that found it where it was may find nothing where it is now |
 | `*/` in a doc | A comment cannot hold it: written `* /` |
 
 ## Measured on the Release repository (not committed)
@@ -165,12 +171,33 @@ and a doc of two lines and read, 100 were refused, nearly all for the type: stat
 of the header caught; the layout was written into all 310, read back the same, and left the
 model's text as it was.
 
+## The export: `writeSysmlDiagram`, `readSysmlFormat` (`export.ts`)
+
+What `sysmlFormat` writes and reads (SysML 3/10, J141): a diagram without a text of its own fresh
+with `writeSysml`, one imported from a text from that text with `SysmlTextEditor`, changed only where
+the diagram differs from what the text says, found by comparing each box with its element as the
+import reads it. The rules are in docs/agents/sysml.md, "The export".
+
+| What | Tests |
+| --- | --- |
+| A drawn model: nested members, rows, doc, header lines, dependencies, the package at the end; read back the same | `export.spec.ts` |
+| Names in a header and in a dependency: the shortest that finds the box from there, else qualified, else from the top (`$::`) | `export.spec.ts`, `exportProperties.spec.ts` |
+| C4's data through SysML v2: kinds, descriptions, technologies, a boundary, plain lines, the level (the format's contract) | `export.spec.ts` |
+| An imported text unedited: byte for byte; renamed: the name and the names that point to it; a row of a compartment renamed, added, taken out; type, multiplicity, `abstract`, direction, doc; boxes added, moved, taken out; header lines and dependencies added and taken out; the layout written anew only where boxes moved or a box it names was renamed | `export.spec.ts`, `../../__tests__/exportView.spec.ts` |
+| export(import(text)) is the text, on generated texts; import(export(model)) is the model, on generated drawn models | `exportProperties.spec.ts` |
+
+Measured on 2026-12-12 over the Release repository's 310 `.sysml` files of tag `2026-10` (not
+committed): 310 of 310 written back byte for byte, read as the format and through a workspace; one
+element of a plain name renamed in each of the 295 files that have one: 295 changed that name and
+the 210 names that pointed to it alone, and read again.
+
 # Reading into boxes (SysML 2/10)
 
 `readSysmlDiagram(text)` (`import.ts`) reads a text for the import: a `Diagram` in the notation
 `sysmlGeneral` of the boxes and lines of the general view, with what it does not draw kept as text
 (`SysmlElement.unmapped`, `SysmlSource.unmapped`), the text whole (`Diagram.sysmlSource`), where each
-box came from (`SysmlElement.origin`), and the places of the layout annotation. The rules are in
+box came from (`SysmlElement.origin`), the places of the layout annotation, and what the rest of its
+package says beyond SysML (an id, a C4 kind, a plain line: SysML 3/10). The rules are in
 `docs/agents/sysml.md`, "The import". Tests: `import.spec.ts` (examples, and a property on generated
 texts: every element is a box, a row, a doc, a line or kept text on its owner). Over the 310 `.sysml`
 files of the Release repository's tag `2026-10` (not committed): all read and imported, 7,613 boxes,

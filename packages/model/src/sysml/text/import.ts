@@ -1,9 +1,13 @@
 import { parseSysml } from './document'
-import { isSysmlLayoutPackage, readSysmlLayout } from './layout'
+import { isSysmlLayoutPackage, readSysmlDrawing, readSysmlLayout } from './layout'
 import { SYSML_KEYWORD, sysmlShape, tidySysmlElement, tidySysmlFeature } from '../model'
+import { ELEMENT_KINDS } from '../../diagram/model'
+import { isViewNotation } from '../../uml/model'
+import type { SysmlDrawing } from './layout'
 import type { SysmlTextDocument, SysmlTextElement } from './document'
 import type { SysmlConnectionMetaclass, SysmlElement, SysmlFeature, SysmlMetaclass, SysmlSource } from '../model'
-import type { Diagram, DiagramElement, Relationship } from '../../diagram/model'
+import type { Diagram, DiagramElement, ElementKind, Relationship } from '../../diagram/model'
+import type { C4Level } from '../../index'
 
 // A SysML v2 text read into boxes and lines (SysML 2/10), for the import. What the general view
 // draws (SysML 1/10) becomes boxes with `sysml` data, nested in their owners, and lines between
@@ -27,6 +31,9 @@ import type { Diagram, DiagramElement, Relationship } from '../../diagram/model'
 // - The layout annotation (SysML 3/10, `DiagramLayouts`) is no box and no kept text: its places
 //   come back as `places`. A view inside a box is named by that box's qualified name; the view the
 //   file's top-level boxes stand on by any other name (its title).
+// - The rest of that package says what the export's diagram drew beyond SysML (SysML 3/10): a
+//   box's id and C4 kind, that it is no SysML element (a C4 person written as a part), the frame of
+//   a C4 boundary, a dependency that is a plain line, the diagram's level and notation.
 
 /** The id the source of a read text has, until the import gives it one of the workspace's. */
 export const SYSML_SOURCE_ID = 's1'
@@ -63,7 +70,12 @@ export interface SysmlRead {
 
 /** Reads a SysML v2 text for the import. Throws `SysmlSyntaxError`, with the line and the column, where it does not read: then nothing is read. */
 export function readSysmlDiagram(text: string): SysmlRead {
-  return new Reading(parseSysml(text)).read()
+  return readSysmlDocument(parseSysml(text)).read
+}
+
+/** What the import reads of a parsed text, and where in the text each box is: its path of member indexes, also for a box with no SysML data. */
+export function readSysmlDocument(document: SysmlTextDocument): { read: SysmlRead; paths: Map<string, number[]>; title?: string } {
+  return new Reading(document).read()
 }
 
 /** Whether a row of a compartment says all of an element's header but its value. */
@@ -88,10 +100,11 @@ class Reading {
   private readonly relationships: Relationship[] = []
   private readonly kept: string[] = []
   private keptCount = 0
+  private readonly paths = new Map<string, number[]>()
 
   constructor(private readonly document: SysmlTextDocument) {}
 
-  read(): SysmlRead {
+  read(): { read: SysmlRead; paths: Map<string, number[]>; title?: string } {
     const top = this.document.elements.filter((element) => !isSysmlLayoutPackage(element))
     // The boxes first, all of them: a line may run to a box later in the file.
     this.findBoxes(top, undefined)
@@ -99,7 +112,20 @@ class Reading {
     const source: SysmlSource = { id: SYSML_SOURCE_ID, text: this.document.text, ...(this.kept.length > 0 && { unmapped: this.kept }) }
     this.keptCount += this.kept.length
     const diagram: Diagram = { level: 'context', notation: 'sysmlGeneral', elements: this.elements, relationships: this.relationships, sysmlSource: source }
-    return { diagram, places: this.places(), kept: this.keptCount }
+    const places = this.places()
+    const drawing = readSysmlDrawing(this.document)
+    const named = new Map<string, string>()
+    for (const [element, id] of this.ids) if (element.qualifiedName !== undefined && !named.has(element.qualifiedName)) named.set(element.qualifiedName, id)
+    const ids = drawn(diagram, drawing, named)
+    const boxes = new Set(diagram.elements.map((element) => element.id))
+    // The view the top of the file stands on: the layout's view whose name is no element's.
+    const qualified = new Set(this.document.all().flatMap((element) => (element.qualifiedName === undefined ? [] : [element.qualifiedName])))
+    const title = drawing.views.find((view) => !qualified.has(view.view))?.view
+    return {
+      read: { diagram, places: Object.fromEntries(Object.entries(places).flatMap(([id, place]) => (boxes.has(ids(id)) ? [[ids(id), place]] : []))), kept: this.keptCount },
+      paths: new Map([...this.paths].map(([id, path]) => [ids(id), path])),
+      ...(title !== undefined && title !== '' && { title }),
+    }
   }
 
   /** Which elements are boxes, and their ids. */
@@ -145,6 +171,7 @@ class Reading {
 
   private box(element: SysmlTextElement, owner: SysmlTextElement | undefined, path: number[]): void {
     const id = this.ids.get(element)!
+    this.paths.set(id, path)
     const metaclass = BOXES[element.metaclass]!
     const at = this.elements.length
     // Its place first, so that the boxes come in the order of the text, an owner before its members.
@@ -246,4 +273,80 @@ class Reading {
     }
     return places
   }
+}
+
+const C4_LEVELS: readonly C4Level[] = ['context', 'container', 'component', 'code', 'deployment']
+
+/**
+ * What the package at the end of the text says beyond SysML, put on what was read: each box of a
+ * row its id and what C4 says of it, without SysML data where it has none; the frame of a boundary
+ * out of the elements; a plain line without SysML data; the diagram's level and notation. Gives
+ * the id each read box has now. The ids the reading gave that a row takes are given anew.
+ */
+function drawn(diagram: Diagram, drawing: SysmlDrawing, named: Map<string, string>): (id: string) => string {
+  const renamed = new Map<string, string>()
+  const rows = (drawing.boxes ?? []).filter((row) => named.has(row.element) && /^[A-Za-z_][A-Za-z0-9_]*$/.test(row.id))
+  const rowIds = new Set<string>()
+  for (const row of rows) {
+    const id = named.get(row.element)!
+    if (renamed.has(id) || rowIds.has(row.id)) continue
+    renamed.set(id, row.id)
+    rowIds.add(row.id)
+  }
+  const taken = new Set([...diagram.elements.map((element) => element.id), ...rowIds])
+  let next = diagram.elements.length + 1
+  for (const element of diagram.elements) {
+    if (renamed.has(element.id) || !rowIds.has(element.id)) continue
+    while (taken.has(`e${next}`)) next++
+    renamed.set(element.id, `e${next}`)
+    taken.add(`e${next}`)
+  }
+  const ids = (id: string) => renamed.get(id) ?? id
+  if (renamed.size > 0) {
+    for (const element of diagram.elements) {
+      element.id = ids(element.id)
+      if (element.inside !== undefined) element.inside = ids(element.inside)
+      if (element.attachedTo !== undefined) element.attachedTo = ids(element.attachedTo)
+    }
+    for (const line of diagram.relationships) {
+      line.from = ids(line.from)
+      line.to = ids(line.to)
+    }
+  }
+  const byId = new Map(diagram.elements.map((element) => [element.id, element]))
+  for (const row of rows) {
+    const element = byId.get(ids(named.get(row.element)!))
+    if (element === undefined || element.id !== row.id) continue
+    if ((ELEMENT_KINDS as readonly string[]).includes(row.kind)) element.kind = row.kind as ElementKind
+    if (row.description !== undefined) element.description = row.description
+    if (row.technology !== undefined) element.technology = row.technology
+    if (row.external) element.external = true
+    if (row.instances !== undefined) element.instances = row.instances
+    if (row.sysml === false) {
+      delete element.sysml
+      delete element.shape
+    }
+    // The frame of the diagram: its members stand in it, not inside a box.
+    if (row.role === 'boundary' && (element.kind === 'softwareSystem' || element.kind === 'container')) {
+      const members = diagram.elements.filter((other) => other.inside === element.id)
+      for (const member of members) delete member.inside
+      diagram.elements.splice(diagram.elements.indexOf(element), 1)
+      diagram.boundary = { id: element.id, kind: element.kind, name: element.name, members: members.map((member) => member.id) }
+    }
+  }
+  const matched = new Set<Relationship>()
+  for (const row of drawing.lines ?? []) {
+    const [from, to] = [named.get(row.source), named.get(row.target)].map((id) => (id === undefined ? undefined : ids(id)))
+    const line = diagram.relationships.find((one) => !matched.has(one) && one.from === from && one.to === to && one.sysml?.metaclass === 'Dependency' && one.label === row.label)
+    if (line === undefined) continue
+    matched.add(line)
+    delete line.sysml
+    if (row.technology !== undefined) line.technology = row.technology
+  }
+  if (drawing.view !== undefined && (C4_LEVELS as readonly string[]).includes(drawing.view.level)) {
+    diagram.level = drawing.view.level as C4Level
+    if (drawing.view.notation !== undefined && isViewNotation(drawing.view.notation)) diagram.notation = drawing.view.notation
+    else delete diagram.notation
+  }
+  return ids
 }

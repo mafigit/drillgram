@@ -10,7 +10,7 @@ import type { Diagram, DiagramFile, FlowSequence } from '@drillgram/model'
 import type { Scene } from '../export/svg'
 
 // Export: the open diagram as a picture (PNG, SVG) or as text (Mermaid, D2, PlantUML for a
-// view in a UML notation, XMI for any but a flow), the diagrams for the viewer (J80), or all of them
+// view in a UML notation, XMI for any but a flow, SysML v2 where the workspace uses SysML, J141), the diagrams for the viewer (J80), or all of them
 // as Markdown for an LLM (J135), in the viewer too. Its entries
 // stand in the File menu (FileMenu.vue, `entries`). The press shows at once (docs/agents/design.md):
 // the File button spins (`working`) and takes no second export until the file is saved.
@@ -33,6 +33,10 @@ const props = defineProps<{
   plantuml?: boolean
   /** The workspace uses UML (J117): the menu offers XMI. */
   xmi?: boolean
+  /** The view as SysML v2 writes it (SysML 3/10): the menu offers it where the workspace uses SysML (J117, J141). */
+  sysml?: () => Diagram
+  /** The workspace uses SysML. */
+  sysmlUsed?: boolean
 }>()
 
 const working = ref(false)
@@ -41,7 +45,7 @@ async function run(format: ExportFormat) {
   if (working.value) return
   working.value = true
   try {
-    await exportDiagram({ scene: props.scene(), diagram: props.diagram(), sequence: props.sequence?.(), deployment: props.deployment?.(), states: props.states?.(), viewer: props.viewer() }, format)
+    await exportDiagram({ scene: props.scene(), diagram: props.diagram(), sequence: props.sequence?.(), deployment: props.deployment?.(), states: props.states?.(), ...(format === 'sysml' && { sysml: props.sysml?.() }), viewer: props.viewer() }, format)
   } catch (error) {
     console.warn('The diagram could not be exported:', error)
     const reason = error instanceof Error && error.name === 'DiagramFormatError' ? ` ${error.message}.` : ' Try again.'
@@ -59,14 +63,24 @@ const FORMATS: { format: ExportFormat; label: string; hint: string; flowHint?: s
   { format: 'plantuml', label: 'PlantUML', hint: 'UML as text', icon: FileCodeIcon },
   { format: 'viewer', label: 'Viewer', hint: 'Read-only, in a page of your own', icon: PanelsTopLeftIcon },
   { format: 'xmi', label: 'XMI', hint: 'UML model, for UML tools', icon: FileCodeIcon },
+  { format: 'sysml', label: 'SysML v2', hint: 'SysML model as text', icon: FileCodeIcon },
   { format: 'llm', label: 'LLM', hint: 'All of it as Markdown, for AI', icon: BotIcon },
 ]
 const LABEL = Object.fromEntries(FORMATS.map((item) => [item.format, item.label])) as Record<ExportFormat, string>
 /**
  * What the menu offers: PlantUML only for a view in a UML notation it is written for; XMI for any
- * view but a flow (issue #36), where the workspace uses UML (J117).
+ * view but a flow (issue #36), where the workspace uses UML (J117); SysML v2 for any view but a
+ * flow where the workspace uses SysML (J141). Never by the functions it is given: the editor gives
+ * new ones each time it draws, and the menu's entries are part of what it draws.
  */
-const offered = computed(() => FORMATS.filter((item) => (item.format !== 'plantuml' || props.plantuml) && (item.format !== 'xmi' || (props.xmi && !props.flow))))
+const offered = computed(() =>
+  FORMATS.filter(
+    (item) =>
+      (item.format !== 'plantuml' || props.plantuml) &&
+      (item.format !== 'xmi' || (props.xmi && !props.flow)) &&
+      (item.format !== 'sysml' || (props.sysmlUsed && !props.flow)),
+  ),
+)
 /** The whole workspace as a file (J64) is saved by the workspace menu, where there is one. */
 const workspaceMenu = useWorkspaceMenu()
 /** "Export" in the File menu. */

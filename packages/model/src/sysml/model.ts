@@ -138,6 +138,14 @@ export interface SysmlSource {
   view?: string
   /** What stands at the top of the file and is no box (an action def, an import), each as its text, in order. */
   unmapped?: string[]
+  /**
+   * The package the export (SysML 3/10) would write at the end of the text right after the import,
+   * where the import placed the boxes, each box named by its element in the text, not by its name
+   * (`sysmlDrawingOf(…, true)`); empty when it would write none. While the export would write the
+   * same, nothing but names changed: it leaves the text's own end as it was, unless that names a
+   * renamed box. An unedited file comes back byte for byte. Absent before the import sets it.
+   */
+  layout?: string
 }
 
 /** A part of a box's `sysml` data besides its metaclass. */
@@ -340,6 +348,7 @@ export function sysmlSourceProblem(source: unknown): string | undefined {
   if (!said(source.id)) return 'a SysML text has no id'
   if (typeof source.text !== 'string') return `the SysML text ${String(source.id)} has no text`
   if (source.view !== undefined && !said(source.view)) return `the SysML text ${source.id} names no view`
+  if (source.layout !== undefined && typeof source.layout !== 'string') return `the SysML text ${source.id} has a layout that is no text`
   const kept = keptTextProblem(source.unmapped)
   return kept === undefined ? undefined : `the SysML text ${source.id}: ${kept}`
 }

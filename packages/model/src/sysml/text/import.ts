@@ -1,5 +1,6 @@
 import { parseSysml } from './document'
 import { isSysmlLayoutPackage, readSysmlDrawing, readSysmlLayout } from './layout'
+import { INTERCONNECTION_BOXES, readInterconnection } from './importInterconnection'
 import { SYSML_KEYWORD, sysmlShape, tidySysmlElement, tidySysmlFeature } from '../model'
 import { ELEMENT_KINDS } from '../../diagram/model'
 import { isViewNotation } from '../../uml/model'
@@ -49,6 +50,7 @@ const BOXES: Readonly<Record<string, SysmlMetaclass>> = {
   PortUsage: 'PortUsage',
   AttributeUsage: 'AttributeUsage',
   ItemUsage: 'ItemUsage',
+  ...INTERCONNECTION_BOXES,
 }
 
 /** Where the layout annotation places a box, on the view inside its owner. */
@@ -158,6 +160,7 @@ class Reading {
       const at = [...path, all.indexOf(member)]
       if (this.ids.has(member)) this.box(member, owner, at)
       else if (member.metaclass === 'Dependency' && this.dependency(member)) continue
+      else if (this.interconnection(member)) continue
       else if (owner !== undefined && member.metaclass === 'Documentation' && this.isFirstDoc(member, owner)) continue
       else if (owner !== undefined && member.metaclass === 'AttributeUsage' && this.listsAttributes(owner) && isRow(member)) continue
       else keep(member)
@@ -239,6 +242,13 @@ class Reading {
       const to = target === undefined ? undefined : this.ids.get(target)
       if (to !== undefined) this.relationships.push({ from: this.ids.get(element)!, to, sysml: { metaclass } })
     }
+  }
+
+  /** A connection, an interface, a binding or a flow between boxes (SysML 4/10): a line. False, and no line, where the text says more than a line keeps. */
+  private interconnection(element: SysmlTextElement): boolean {
+    const line = readInterconnection(element, this.document, (one) => this.ids.get(one))
+    if (line !== undefined) this.relationships.push(line)
+    return line !== undefined
   }
 
   /** A dependency between boxes: a line from each client to each supplier. False, and no line, when an end is no box. */

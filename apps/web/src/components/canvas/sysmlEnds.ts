@@ -1,3 +1,4 @@
+import { isInterconnectionFlow } from '@drillgram/model'
 import type { Point, SysmlConnection } from '@drillgram/model'
 
 // The ends of a SysML v2 relationship as its graphical notation draws them (SysML 1/10): at the
@@ -8,7 +9,7 @@ import type { Point, SysmlConnection } from '@drillgram/model'
 // connector's last piece at that end, in the line's colour.
 
 /** What stands at an end. */
-export type SysmlEndMark = 'none' | 'triangle' | 'typing' | 'redefinition' | 'arrow' | 'filled-diamond'
+export type SysmlEndMark = 'none' | 'triangle' | 'typing' | 'redefinition' | 'arrow' | 'filled-diamond' | 'filled-arrow'
 
 export interface DrawnSysmlEnd {
   side: 'source' | 'target'
@@ -35,12 +36,15 @@ export function sysmlEndMark(sysml: SysmlConnection, side: 'source' | 'target'):
       return 'redefinition'
     case 'Dependency':
       return 'arrow'
+    // SysML 4/10: a flow's arrow points the way its item flows; a connection, an interface and a binding have none.
+    default:
+      return isInterconnectionFlow(sysml.metaclass) ? 'filled-arrow' : 'none'
   }
 }
 
 /** Whether a SysML relationship is drawn dashed for what it is: a dependency. */
 export function sysmlDashed(sysml: SysmlConnection | undefined): boolean {
-  return sysml?.metaclass === 'Dependency'
+  return sysml?.metaclass === 'Dependency' || sysml?.metaclass === 'SuccessionFlowUsage'
 }
 
 const r = (n: number) => Math.round(n * 10) / 10
@@ -71,6 +75,7 @@ export function sysmlEnds(sysml: SysmlConnection, points: readonly Point[]): Dra
     if (mark === 'redefinition') drawn.extra = path([at(tip, d, 18, 8), at(tip, d, 18, -8)], false)
     if (mark === 'filled-diamond') Object.assign(drawn, { path: path([tip, at(tip, d, 9, 5.5), at(tip, d, 18, 0), at(tip, d, 9, -5.5)], true), fill: 'filled' })
     if (mark === 'arrow') drawn.path = path([at(tip, d, 11, 6), tip, at(tip, d, 11, -6)], false)
+    if (mark === 'filled-arrow') Object.assign(drawn, { path: path([tip, at(tip, d, 12, 6), at(tip, d, 12, -6)], true), fill: 'filled' })
     return drawn
   })
 }

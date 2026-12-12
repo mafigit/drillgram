@@ -1,6 +1,7 @@
 import { SYSML_CONNECTION_METACLASSES, isSysmlDefinition, isSysmlUsage, parseSysmlFeature, printSysmlFeature, sysmlElementHas, tidySysmlElement } from '@drillgram/model'
 import type { BoxShape, ElementKind, SysmlConnectionMetaclass, SysmlDirection, SysmlElement, SysmlFeature, SysmlMetaclass, UmlElement } from '@drillgram/model'
 import { drawnAsClassifier } from './umlForm'
+import { INTERCONNECTION_ABOUT, INTERCONNECTION_LABEL, INTERCONNECTION_RELATIONSHIP_LABEL } from './sysmlInterconnection'
 
 // What a box is in SysML v2 as its form holds it (AddObjectForm.vue, SysML 1/10): every feature of
 // its compartments a line of text as SysML writes it, a row each, as UML's attributes are (J89).
@@ -32,6 +33,7 @@ export const SYSML_LABEL: Record<SysmlMetaclass, string> = {
   ItemDefinition: 'Item def',
   ItemUsage: 'Item',
   Package: 'Package',
+  ...INTERCONNECTION_LABEL,
 }
 
 /** What each shape of the library "SysML" is for, in one line. */
@@ -45,10 +47,15 @@ export const SYSML_ABOUT: Record<SysmlMetaclass, string> = {
   ItemDefinition: 'A kind of thing that flows or is stored: fuel, a signal',
   ItemUsage: 'An item of its owner, typed by an item def',
   Package: 'A folder of definitions and usages',
+  ...INTERCONNECTION_ABOUT,
 }
 
 /** The metaclasses the library "SysML" offers, in its order, and the form too. */
-export const SYSML_LIBRARY_METACLASSES = ['PartDefinition', 'PartUsage', 'PortDefinition', 'PortUsage', 'AttributeDefinition', 'ItemDefinition', 'ItemUsage', 'Package'] as const satisfies readonly SysmlMetaclass[]
+export const SYSML_LIBRARY_METACLASSES = [
+  'PartDefinition', 'PartUsage', 'PortDefinition', 'PortUsage', 'AttributeDefinition', 'ItemDefinition', 'ItemUsage', 'Package',
+  // SysML 4/10: the interconnection view's definitions.
+  'ConnectionDefinition', 'InterfaceDefinition', 'FlowDefinition',
+] as const satisfies readonly SysmlMetaclass[]
 
 /** What the form of a box offers to make it in SysML: the library's, then an attribute usage, which the form alone offers. */
 export const SYSML_FORM_METACLASSES: readonly SysmlMetaclass[] = [...SYSML_LIBRARY_METACLASSES, 'AttributeUsage']
@@ -61,6 +68,7 @@ export const SYSML_RELATIONSHIP_LABEL: Record<SysmlConnectionMetaclass, string> 
   Redefinition: 'Redefinition',
   Dependency: 'Dependency',
   FeatureMembership: 'Composite membership',
+  ...INTERCONNECTION_RELATIONSHIP_LABEL,
 }
 
 export const SYSML_RELATIONSHIP_KINDS = SYSML_CONNECTION_METACLASSES

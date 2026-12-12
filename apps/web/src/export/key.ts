@@ -5,6 +5,7 @@ import { LINE_STYLE_LABEL } from '../components/canvas/lineStyles'
 import { SHAPE_ABOUT } from '../components/canvas/shapes'
 import type { GroupStyleLook } from '../components/canvas/groupStyles'
 import type { StructureKeySign } from '../components/canvas/componentNodes'
+import { INTERCONNECTION_KEY_WORDS, PORT_DIRECTION_KEY } from '../components/canvas/sysmlInterconnection'
 
 // The key of a diagram (c4model.com/diagrams/notation): every colour, shape, icon, border and
 // line on it, each once, drawn as it looks (J92). "Every visual variation is a claim": each entry
@@ -168,11 +169,11 @@ export interface DiagramKey {
    * SysML v2's general view (J139): its definitions and usages by their corners, an abstract one,
    * its packages, its ports on a border, each kind of SysML relationship there is.
    */
-  sysml?: { definitions: boolean; usages: boolean; abstract: boolean; packages: boolean; ports: boolean; relationships: readonly SysmlConnectionMetaclass[] }
+  sysml?: { definitions: boolean; usages: boolean; abstract: boolean; packages: boolean; ports: boolean; relationships: readonly SysmlConnectionMetaclass[]; directions?: boolean }
 }
 
 /** What a SysML entry of the key shows (J139): a definition's or a usage's card, or a kind of relationship as it is drawn. */
-export type SysmlKeyLook = 'definition' | 'usage' | SysmlConnectionMetaclass
+export type SysmlKeyLook = 'definition' | 'usage' | 'direction' | SysmlConnectionMetaclass
 
 /** What the key says each kind of SysML relationship is (J139), with the sign SysML v2's text writes for it. */
 const SYSML_RELATIONSHIP_WORDS: Readonly<Record<SysmlConnectionMetaclass, string>> = {
@@ -182,6 +183,7 @@ const SYSML_RELATIONSHIP_WORDS: Readonly<Record<SysmlConnectionMetaclass, string
   Redefinition: 'Redefinition :>>',
   Dependency: 'Dependency',
   FeatureMembership: 'Composite membership: the diamond at the owner',
+  ...INTERCONNECTION_KEY_WORDS,
 }
 
 /** The signs of a timing diagram (J115), in the order the key lists them. */
@@ -359,6 +361,7 @@ export function keyList(key: DiagramKey): KeyEntry[] {
   if (key.sysml?.abstract) entries.push({ id: 'sysml:abstract', words: 'Abstract: its name slanted', sign: { type: 'umlAbstract' } })
   if (key.sysml?.packages) entries.push({ id: 'sysml:package', words: 'Package: a folder', sign: { type: 'shape', shape: 'folder' } })
   if (key.sysml?.ports) entries.push({ id: 'sysml:port', words: "Port: a square on its owner's border", sign: { type: 'umlStructure', sign: 'port' } })
+  if (key.sysml?.directions) entries.push({ id: 'sysml:port-direction', words: PORT_DIRECTION_KEY, sign: { type: 'sysml', look: 'direction' } })
   for (const kind of key.sysml?.relationships ?? []) entries.push({ id: `sysml:${slug(kind.replace(/([a-z])([A-Z])/g, '$1-$2'))}`, words: SYSML_RELATIONSHIP_WORDS[kind], sign: { type: 'sysml', look: kind } })
   // A UML activity (J106): each node once (a decision and a merge share their diamond, a fork and
   // a join their bar), each kind of flow, its guards and the lightning of one that interrupts.
@@ -416,6 +419,8 @@ export function keyList(key: DiagramKey): KeyEntry[] {
 export function sysmlKeyParts(look: SysmlKeyLook): { d: string; fill: 'none' | 'line'; dashed?: true }[] {
   if (look === 'definition') return [{ d: 'M1 1H19V13H1Z', fill: 'none' }]
   if (look === 'usage') return [{ d: 'M5 1H15A4 4 0 0 1 19 5V9A4 4 0 0 1 15 13H5A4 4 0 0 1 1 9V5A4 4 0 0 1 5 1Z', fill: 'none' }]
+  // A port's square with the arrow of its direction (SysML 4/10).
+  if (look === 'direction') return [{ d: 'M0 7H5M15 7H20M5 2H15V12H5Z', fill: 'none' }, { d: 'M13 7L8 4V10Z', fill: 'line' }]
   const triangle = { d: 'M19 7L13 3V11Z', fill: 'none' as const }
   switch (look) {
     case 'Specialization':
@@ -429,5 +434,14 @@ export function sysmlKeyParts(look: SysmlKeyLook): { d: string; fill: 'none' | '
       return [{ d: 'M0 7H19', fill: 'none', dashed: true }, { d: 'M14 3.5L19 7L14 10.5', fill: 'none' }]
     case 'FeatureMembership':
       return [{ d: 'M9 7H20', fill: 'none' }, { d: 'M1 7L5 4L9 7L5 10Z', fill: 'line' }]
+    // SysML 4/10: a flow's filled arrow, a succession flow's dashed; a binding says =, the others are plain.
+    case 'FlowUsage':
+      return [{ d: 'M0 7H13', fill: 'none' }, { d: 'M19 7L13 3.5V10.5Z', fill: 'line' }]
+    case 'SuccessionFlowUsage':
+      return [{ d: 'M0 7H13', fill: 'none', dashed: true }, { d: 'M19 7L13 3.5V10.5Z', fill: 'line' }]
+    case 'BindingConnectorAsUsage':
+      return [{ d: 'M0 7H7M13 7H20', fill: 'none' }, { d: 'M8 5H12M8 9H12', fill: 'none' }]
+    default:
+      return [{ d: 'M0 7H20', fill: 'none' }]
   }
 }

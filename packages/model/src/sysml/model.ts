@@ -7,12 +7,14 @@
 // repository is copied (docs/agents/sysml.md).
 
 import type { BoxShape } from '../diagram/model'
+import { INTERCONNECTION_CONNECTION_PARTS, INTERCONNECTION_DEFINITIONS, INTERCONNECTION_ELEMENT_PARTS, INTERCONNECTION_KEYWORD, INTERCONNECTION_LINES, interconnectionPartsProblem, tidyInterconnectionParts } from './interconnection'
+import type { SysmlInterconnectionParts } from './interconnection'
 
 /**
  * The definitions of the general view (SysML 1/10). A later slice adds its own (an action def, a
  * state def) from a file of its own; drawn with square corners.
  */
-export const SYSML_DEFINITIONS = ['PartDefinition', 'PortDefinition', 'AttributeDefinition', 'ItemDefinition'] as const
+export const SYSML_DEFINITIONS = ['PartDefinition', 'PortDefinition', 'AttributeDefinition', 'ItemDefinition', ...INTERCONNECTION_DEFINITIONS] as const
 export type SysmlDefinition = (typeof SYSML_DEFINITIONS)[number]
 
 /** The usages of the general view, each of a definition above; drawn with rounded corners. */
@@ -57,6 +59,7 @@ export const SYSML_KEYWORD: Readonly<Record<SysmlMetaclass, string>> = {
   AttributeUsage: 'attribute',
   ItemUsage: 'item',
   Package: 'package',
+  ...INTERCONNECTION_KEYWORD,
 }
 
 /** The direction of a feature (`FeatureDirectionKind`): in, out, inout. */
@@ -173,6 +176,7 @@ export const SYSML_ELEMENT_PARTS: Readonly<Record<SysmlMetaclass, readonly Sysml
   AttributeUsage: ['isAbstract', 'shortName', 'type', 'multiplicity', 'direction', 'doc', 'attributes', ...SOURCE_PARTS],
   ItemUsage: ['isAbstract', 'shortName', 'type', 'multiplicity', 'direction', 'doc', 'attributes', ...SOURCE_PARTS],
   Package: ['shortName', 'doc', ...SOURCE_PARTS],
+  ...INTERCONNECTION_ELEMENT_PARTS,
 }
 
 /** Whether a box of this metaclass has that part of `sysml` data (`SYSML_ELEMENT_PARTS`). */
@@ -198,7 +202,7 @@ export function sysmlShape(sysml: { metaclass: string } | undefined): BoxShape |
  * a part owned by its owner, drawn as a line where the owner is not drawn around it. Each later
  * slice adds its own (a connection, a flow, a satisfy) from a file of its own.
  */
-export const SYSML_CONNECTION_METACLASSES = ['Specialization', 'FeatureTyping', 'Subsetting', 'Redefinition', 'Dependency', 'FeatureMembership'] as const
+export const SYSML_CONNECTION_METACLASSES = ['Specialization', 'FeatureTyping', 'Subsetting', 'Redefinition', 'Dependency', 'FeatureMembership', ...INTERCONNECTION_LINES] as const
 export type SysmlConnectionMetaclass = (typeof SYSML_CONNECTION_METACLASSES)[number]
 
 export function isSysmlConnectionMetaclass(value: unknown): value is SysmlConnectionMetaclass {
@@ -210,7 +214,7 @@ export function isSysmlConnectionMetaclass(value: unknown): value is SysmlConnec
  * its type, the subsetting to the subsetted, the redefining to the redefined, the client to the
  * supplier, and from the owner to what it owns.
  */
-export interface SysmlConnection {
+export interface SysmlConnection extends SysmlInterconnectionParts {
   metaclass: SysmlConnectionMetaclass
 }
 
@@ -228,6 +232,7 @@ export const SYSML_CONNECTION_PARTS: Readonly<Record<SysmlConnectionMetaclass, r
   Redefinition: [],
   Dependency: [],
   FeatureMembership: [],
+  ...INTERCONNECTION_CONNECTION_PARTS,
 }
 
 /** The way SysML v2's text says each relationship (`:>`, `:`, `:>>`, `dependency`); none for a membership, which is nesting. */
@@ -357,7 +362,7 @@ export function sysmlSourceProblem(source: unknown): string | undefined {
 export function sysmlConnectionProblem(sysml: unknown): string | undefined {
   if (!isObject(sysml)) return 'its SysML data is no object'
   if (!isSysmlConnectionMetaclass(sysml.metaclass)) return `it has an unknown SysML metaclass: ${String(sysml.metaclass)}`
-  return undefined
+  return interconnectionPartsProblem(sysml)
 }
 
 // Tidying: what a form or an agent gives, made into what the model keeps. Texts are trimmed, an
@@ -475,7 +480,7 @@ export function keptSysmlSource(next: SysmlElement | undefined, before: SysmlEle
 /** The `sysml` data of a connection as the model keeps it; `undefined` for what has no metaclass of ours. */
 export function tidySysmlConnection(value: unknown): SysmlConnection | undefined {
   if (!isObject(value) || !isSysmlConnectionMetaclass(value.metaclass)) return undefined
-  return { metaclass: value.metaclass }
+  return { metaclass: value.metaclass, ...tidyInterconnectionParts(value.metaclass, value) }
 }
 
 /** Whether two pieces of SysML data say the same. Both are tidy (or absent). */

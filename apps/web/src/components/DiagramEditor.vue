@@ -145,6 +145,7 @@ import {
   tidySysmlElement,
   tidyUmlElement,
   umlLineKeyword,
+  interconnectionLabel,
   composeDrift,
   driftView,
   linkedFrom,
@@ -3787,8 +3788,9 @@ const links = computed(() => {
   const shown = new Set(view.value.connections)
   // A relationship says what it is for and, where it applies, how: "Sends orders to [HTTPS]". An
   // include or an extend says its keyword first (UML 3/15): "«extend» (Discount)".
-  const says = (c: { label?: string; technology?: string; uml?: UmlConnection }) =>
-    [umlLineKeyword(c.uml), c.label, c.technology && `[${c.technology}]`].filter(Boolean).join(' ') || undefined
+  // A connection or a flow of SysML (4/10) says its keyword, its name and type, and its item: "of Fuel".
+  const says = (c: { label?: string; technology?: string; uml?: UmlConnection; sysml?: ModelConnection['sysml'] }) =>
+    [umlLineKeyword(c.uml), (!c.uml && interconnectionLabel(c.label, c.sysml)) || c.label, c.technology && `[${c.technology}]`].filter(Boolean).join(' ') || undefined
   const own = workspace.value.model.connections
     .filter((c) => shown.has(c.id))
     .map((c) => ({ id: c.id, from: c.from, to: c.to, label: says(c), colour: c.colour, line: c.line, uml: c.uml, sysml: c.sysml, lifted: false }))
@@ -5387,6 +5389,7 @@ const diagramKey = computed((): DiagramKey => {
     abstract: sysmlDrawn.some((card) => card.sysml!.isAbstract),
     packages: sysmlCards.some((card) => card.sysml!.metaclass === 'Package'),
     ports: sysmlCards.some((card) => card.sysml!.metaclass === 'PortUsage'),
+    directions: sysmlCards.some((card) => card.sysml!.metaclass === 'PortUsage' && card.sysml!.direction !== undefined),
     relationships: SYSML_CONNECTION_METACLASSES.filter((kind) => lines.some((link) => !link.uml && link.sysml?.metaclass === kind)),
   }
   // A deployment node's count (J84), on a card or on the frame of the opened node.

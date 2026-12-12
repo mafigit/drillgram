@@ -10,6 +10,7 @@ import { umlDashed, umlEnds } from '../components/canvas/umlEnds'
 import { drawnAsClassifier, drawnAsObject, taggedValueRows, umlKeywords } from '../components/canvas/umlForm'
 import { drawnAsSysml, sysmlCorners, sysmlKeywordOf } from '../components/canvas/sysmlForm'
 import { sysmlDashed, sysmlEnds } from '../components/canvas/sysmlEnds'
+import { portArrowPath, portArrows } from '../components/canvas/sysmlInterconnection'
 import { ARTIFACT_SIGN } from '../components/canvas/structureShapes'
 import { RAKE, activityKeyParts, activitySign } from '../components/canvas/activityNodes'
 import { frameTag, interactionNodeKeyParts } from '../components/canvas/interactionNodes'
@@ -680,6 +681,8 @@ function portCard(card: SceneCard, options: SvgOptions): string {
   return [
     `<g ${card.sysml && !card.uml ? 'data-sysml-port' : 'data-uml-port'}="${escapeXml(card.name)}">`,
     `<rect x="${n(card.x + 0.5)}" y="${n(card.y + 0.5)}" width="${n(card.width - 1)}" height="${n(card.height - 1)}" rx="2" fill="${card.fill ? FILL_COLOUR_HEX[card.fill] : COLOURS.card}" stroke="${ink}"/>`,
+    // A SysML port's direction (SysML 4/10): the arrow in its square, into its owner or out of it.
+    ...(card.sysml && !card.uml ? portArrows(card.sysml.direction, card.portSide).map((heading) => `<path data-port-direction="${heading}" d="${portArrowPath(heading, card.width)}" transform="translate(${n(card.x)} ${n(card.y)})" fill="${ink}"/>`) : []),
     text({ x: at.x, y: at.y, text: name, font: FONT.end, size: 11, weight: 400, fill: ink, anchor: at.anchor }),
     '</g>',
   ].join('')

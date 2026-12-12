@@ -202,3 +202,14 @@ package says beyond SysML (an id, a C4 kind, a plain line: SysML 3/10). The rule
 texts: every element is a box, a row, a doc, a line or kept text on its owner). Over the 310 `.sysml`
 files of the Release repository's tag `2026-10` (not committed): all read and imported, 7,613 boxes,
 732 lines, 6,017 members kept as text.
+
+# The interconnection view (SysML 4/10)
+
+`importInterconnection.ts` reads connection, interface and flow definitions as boxes and the
+statements `connect`, `interface`, `bind`, `flow` and `succession flow` as lines between the boxes of
+their ends' feature chains, the chains kept as written; `exportInterconnection.ts` writes them, a
+drawn line in its context, an imported statement as it was while its line is the same. The rules
+are in `docs/agents/sysml.md`, "The interconnection view". Tests: `interconnection.spec.ts`
+(examples: two levels of nesting, a chain into a part's type, every form, what stays text, edits),
+and the properties of `exportProperties.spec.ts` with these statements in the generated texts and
+lines in the generated models.

@@ -2,6 +2,7 @@ import { parseSysml } from './document'
 import { SysmlEditError, SysmlTextEditor } from './editor'
 import { SysmlSyntaxError, sysmlProblemText } from './errors'
 import { readSysmlDocument } from './import'
+import { asEnd, editInterconnections, interconnectionMembers, withoutWrittenChains } from './exportInterconnection'
 import { sysmlLayoutTarget, writeSysmlDrawing } from './layout'
 import { sysmlName, writeSysml } from './writer'
 import { sysmlDrawingOf, sysmlReferenceName, sysmlTree, sysmlTreeName } from '../tree'
@@ -67,7 +68,8 @@ function describe(node: SysmlTreeNode, tree: SysmlTree, lines: Relationship[], a
   const members: SysmlMemberDescription[] = [
     ...(sysml?.attributes ?? []).map((row) => rowDescription(row, 'AttributeUsage')),
     ...(sysml?.ports ?? []).map((row) => rowDescription(row, 'PortUsage')),
-    ...(alone ? [] : node.children.map((child) => describe(child, tree, lines))),
+    ...(alone ? [] : node.children.map((child) => asEnd(node, child, describe(child, tree, lines)))),
+    ...(alone ? [] : interconnectionMembers(tree, lines, node)),
     ...(sysml?.unmapped ?? []).map((text): SysmlMemberDescription => ({ kind: 'text', text })),
   ]
   return {
@@ -99,7 +101,7 @@ function dependencyText(tree: SysmlTree, line: Relationship): string {
 function fresh(diagram: Diagram): string {
   const tree = sysmlTree(diagram)
   const lines = diagram.relationships
-  const members: SysmlMemberDescription[] = tree.roots.map((node) => describe(node, tree, lines))
+  const members: SysmlMemberDescription[] = [...tree.roots.map((node) => describe(node, tree, lines)), ...interconnectionMembers(tree, lines, undefined)]
   for (const line of lines) if (isDependency(line)) members.push({ kind: 'text', text: dependencyText(tree, line) })
   const drawing = sysmlDrawingOf(diagram)
   if (drawing !== undefined) members.push({ kind: 'text', text: drawing })
@@ -340,7 +342,7 @@ function edited(diagram: Diagram): string {
       }
       continue
     }
-    const description = describe(node, tree, lines, true)
+    const description = asEnd(node.parent, node, describe(node, tree, lines, true))
     guarded(`"${node.element.name}"`, () => handles.set(node, editor.addMember(owner, description, placeIn(node.parent))))
   }
 
@@ -368,6 +370,15 @@ function edited(diagram: Diagram): string {
     guarded('A dependency', () => editor.removeMember(element))
   }
   for (const line of wantedLines) if (left.has(line)) guarded('A dependency', () => editor.addMember(undefined, dependencyText(tree, line), atTop()))
+
+  // 4b. Connections, interfaces, bindings and flows (SysML 4/10), the same way, each in its context.
+  editInterconnections({
+    document, editor, tree, lines, guarded, atTop,
+    baseId: (element) => baseIdAt.get(key(pathOf(element))),
+    nowId: (id) => claimOf.get(id)?.element.id,
+    isRead: (element) => element.owner === undefined || isBoxText(element.owner),
+    handleOf: (node) => handles.get(node),
+  })
 
   // 5. Boxes of the text that are gone, with what is in them (what moved out of them has moved).
   for (const [at, { text }] of baseAt) {
@@ -433,13 +444,13 @@ export function readSysmlFormat(text: string): Diagram {
   if (title !== undefined) diagram.title = title
   if (Object.keys(read.places).length > 0) diagram.layout = { boxes: read.places, lines: [] }
   const { sysmlSource: _source, ...bare } = diagram
-  const model: Diagram = {
+  const model: Diagram = withoutWrittenChains({
     ...bare,
     elements: bare.elements.map((element) => {
       if (element.sysml?.origin === undefined) return element
       const { origin: _origin, ...sysml } = element.sysml
       return { ...element, sysml }
     }),
-  }
+  })
   return fresh(model) === text ? model : diagram
 }

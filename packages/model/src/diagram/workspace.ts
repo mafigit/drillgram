@@ -2870,12 +2870,18 @@ export function flowLines(ws: Workspace, viewId: string): FlowLine[] {
   return [...lines.values()].map((line) => ({ ...line, label: line.steps.map(stepLabel).join(' / ') }))
 }
 
+/** The SysML notation the view inside a SysML box starts with: the interconnection view where the box stands on one, else the general view. */
+function sysmlNotationInside(ws: Workspace, object: ModelObject): ViewNotation {
+  const around = ws.views.find((v) => v.scope === object.parent && v.name === undefined)
+  return around !== undefined && nearestNotation(ws, around) === 'sysmlInterconnection' ? 'sysmlInterconnection' : 'sysmlGeneral'
+}
+
 /** Make sure the view that looks inside an object exists. Any object can be opened. */
 export function ensureViewInside(ws: Workspace, objectId: string): Workspace {
   const object = ws.model.objects.find((o) => o.id === objectId)
   if (!object || findViewInside(ws, objectId)) return ws
-  // A SysML element (SysML 1/10) opens onto a general view of what it owns.
-  const notation = notationInside(object.uml) ?? (object.sysml ? 'sysmlGeneral' : undefined)
+  // A SysML element (SysML 1/10) opens onto a general view of what it owns; from an interconnection view, onto one (SysML 4/10).
+  const notation = notationInside(object.uml) ?? (object.sysml ? sysmlNotationInside(ws, object) : undefined)
   const view: View = { id: `inside-${objectId}`, scope: objectId, positions: {}, connections: [], ...(notation && { notation }) }
   return { ...ws, views: [...ws.views, view] }
 }
@@ -3915,6 +3921,10 @@ export function importDiagram(
     for (const [name, members] of regions) if (inside) result = groupCards(result, inside.id, members, name)
   }
   if (sysmlSource === undefined) return result
+  // The ports of its boxes on every view those stand on, as after every change (`keptPorts`): a part's
+  // ports on the view of its owner's owner too (SysML 4/10), where the export then finds them.
+  const ported = result
+  result = { ...result, views: result.views.map((one) => withPorts(ported, one)) }
   // What the export would write at the end of the text now (SysML 3/10), each box named by what
   // stays the same through a rename: while it would write the same, the text comes back as it was read.
   const withSource: Workspace = { ...result, sysmlSources: [...(ws.sysmlSources ?? []), sysmlSource] }

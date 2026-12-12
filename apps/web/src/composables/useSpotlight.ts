@@ -11,6 +11,16 @@ import type { Box, Side } from '../spotlight/place'
 /** Air between what the light is on and its frame. */
 const AIR = 6
 
+/** What a selector finds: the first element (the tour's), or with `anyShown` all of them. */
+const found = (selector: string, anyShown: boolean) => (anyShown ? [...document.querySelectorAll(selector)] : [document.querySelector(selector)])
+/** Laid out on the page: drawn with a size, shown or not. */
+const laidOut = (element: Element | null): element is Element => {
+  const box = element?.getBoundingClientRect()
+  return box !== undefined && (box.width > 0 || box.height > 0)
+}
+/** Laid out, but hidden while it is being placed: the bar over a selected card, its first frames. */
+const hidden = (element: Element) => getComputedStyle(element).visibility === 'hidden'
+
 /**
  * The box around everything the selectors find shown on the page; nothing when nothing is shown.
  * Of each selector the first element it finds (the tour's); `anyShown`: the first one shown, for a
@@ -19,18 +29,29 @@ const AIR = 6
 export function boxAround(selectors: readonly string[], anyShown = false): Box | undefined {
   let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity]
   for (const selector of selectors) {
-    const elements = anyShown ? [...document.querySelectorAll(selector)] : [document.querySelector(selector)]
-    for (const element of elements) {
-      const found = element?.getBoundingClientRect()
-      if (!found || (found.width === 0 && found.height === 0)) continue
-      left = Math.min(left, found.left)
-      top = Math.min(top, found.top)
-      right = Math.max(right, found.right)
-      bottom = Math.max(bottom, found.bottom)
+    for (const element of found(selector, anyShown)) {
+      if (!laidOut(element) || hidden(element)) continue
+      const box = element.getBoundingClientRect()
+      left = Math.min(left, box.left)
+      top = Math.min(top, box.top)
+      right = Math.max(right, box.right)
+      bottom = Math.max(bottom, box.bottom)
       break
     }
   }
   return right < left ? undefined : { x: left, y: top, width: right - left, height: bottom - top }
+}
+
+/**
+ * Whether a part of what the selectors find is still on its way: laid out but hidden, and nothing
+ * of its selector shown. The card waits for it, or it would stand beside where the part was before
+ * it was placed, and move a frame later (#92: a quick "Next" was missed).
+ */
+export function onItsWay(selectors: readonly string[], anyShown = false): boolean {
+  return selectors.some((selector) => {
+    const elements = found(selector, anyShown).filter(laidOut)
+    return elements.length > 0 && elements.every(hidden)
+  })
 }
 
 const same = (a: Box | undefined, b: Box | undefined) =>
@@ -51,20 +72,25 @@ export interface SpotlightOptions {
 
 /**
  * Where the light and its card are, as styles. `card` is the element of the card: it is measured
- * too, and hidden until it was (it would jump).
+ * too, and hidden until it was, and while a part of what the light is on is still being placed
+ * (it would jump).
  */
 export function useSpotlight(options: SpotlightOptions) {
   const card = ref<HTMLElement>()
   const spot = shallowRef<Box>()
   const cardSize = shallowRef({ width: 0, height: 0 })
+  /** A part of what the light is on is still being placed: the card waits, hidden. */
+  const waiting = ref(false)
   const screen = useWindowSize()
 
   useRafFn(() => {
     if (toValue(options.active) === false) return
     const target = toValue(options.target)
     const orElse = toValue(options.orElse)
-    const found = target && (boxAround(target, options.anyShown) ?? (orElse && boxAround(orElse, options.anyShown)))
-    if (!same(found, spot.value)) spot.value = found
+    const lit = target && (boxAround(target, options.anyShown) ?? (orElse && boxAround(orElse, options.anyShown)))
+    if (!same(lit, spot.value)) spot.value = lit
+    const pending = target !== undefined && onItsWay(target, options.anyShown)
+    if (pending !== waiting.value) waiting.value = pending
     const { offsetWidth: width = 0, offsetHeight: height = 0 } = card.value ?? {}
     if (width !== cardSize.value.width || height !== cardSize.value.height) cardSize.value = { width, height }
   })
@@ -81,7 +107,7 @@ export function useSpotlight(options: SpotlightOptions) {
     const box = lit.value
     const framed = box && { x: box.x - AIR, y: box.y - AIR, width: box.width + 2 * AIR, height: box.height + 2 * AIR }
     const at = placeCard(framed, cardSize.value, { width: screen.width.value, height: screen.height.value }, toValue(options.side))
-    return { left: `${at.x}px`, top: `${at.y}px`, visibility: cardSize.value.width === 0 ? ('hidden' as const) : undefined }
+    return { left: `${at.x}px`, top: `${at.y}px`, visibility: cardSize.value.width === 0 || waiting.value ? ('hidden' as const) : undefined }
   })
   return { card, cardSize, light, place }
 }

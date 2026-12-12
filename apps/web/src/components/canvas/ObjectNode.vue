@@ -30,6 +30,8 @@ import { KIND_ICON, cardType } from './kinds'
 import { drawnAsClassifier, drawnAsObject, taggedValueRows, umlKeywords } from './umlForm'
 import { drawnAsSysml, drawnInSysmlOutline, sysmlCorners, sysmlKeywordOf } from './sysmlForm'
 import { STICK_FIGURE } from './sysmlCases'
+import { clickCounter, isDoubleTap } from './doubleTap'
+import type { Tap } from './doubleTap'
 import { ARTIFACT_SIGN } from './structureShapes'
 import { RAKE, activitySign } from './activityNodes'
 import { frameTag } from './interactionNodes'
@@ -567,18 +569,19 @@ function onTouchEnd() {
   clearTimeout(tapEnds)
   tapEnds = setTimeout(() => (tapped.value = false), 400)
 }
-// A finger's double-click: a second tap on the card soon after the first, where the browser sends
-// none (WebKit sends no dblclick for two taps). Not while "Select several" holds, where each tap
-// adds or takes out.
-let lastTap: { at: number; x: number; y: number } | undefined
+// A finger's double-click: a second tap on the card soon after the first, with no other press
+// between them, where the browser sends none (WebKit sends no dblclick for two taps; doubleTap.ts).
+// Not while "Select several" holds, where each tap adds or takes out.
+const clicks = clickCounter()
+let lastTap: Tap | undefined
 function onClick(event: MouseEvent) {
   const fromTap = tapped.value
   tapped.value = false
   clearTimeout(tapEnds)
   if (!fromTap || multiSelectionActive.value) return (lastTap = undefined)
   const before = lastTap
-  lastTap = { at: event.timeStamp, x: event.clientX, y: event.clientY }
-  if (!before || event.timeStamp - before.at > 500 || Math.hypot(event.clientX - before.x, event.clientY - before.y) > 24) return
+  lastTap = { at: event.timeStamp, x: event.clientX, y: event.clientY, click: clicks() }
+  if (!isDoubleTap(before, lastTap)) return
   lastTap = undefined
   onDoubleClick(event)
 }

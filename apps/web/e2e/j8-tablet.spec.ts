@@ -46,6 +46,20 @@ test('J8 A tap selects a card and offers what can be done with it; a double tap 
   expect(consoleErrors).toEqual([])
 })
 
+test('J8 A tap on a card, a press elsewhere, then a tap on the card again is no double tap', async ({ page, editor, consoleErrors }) => {
+  await editor.open()
+  await editor.addElement('Software System', 'Shop')
+  // As quick as a test goes (J113 opened a box so): the card, its own More actions, the card again.
+  await editor.element('Shop').tap()
+  await editor.element('Shop').getByRole('button', { name: 'More actions' }).tap()
+  await expect(page.getByRole('menu')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await editor.element('Shop').tap()
+  await expect(editor.element('Shop')).toHaveClass(/selected/)
+  await expect(editor.element('Shop').getByRole('textbox')).toHaveCount(0)
+  expect(consoleErrors).toEqual([])
+})
+
 test('J8 Zoomed far out, the bar over a card holds its More actions: Move into… and Change kind… are a finger away', async ({ page, editor, consoleErrors }) => {
   await editor.open()
   await page.getByRole('button', { name: 'Open the bookshop example' }).tap()

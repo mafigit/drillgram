@@ -1168,7 +1168,10 @@ Project started 2026-11-03.
   there. The steps, what each points at (CSS selectors, mostly a button's `aria-label`) and how it
   knows that it was answered are `src/tour/steps.ts`; `useSpotlight`
   (`composables/useSpotlight.ts`, `spotlight/place.ts`), which a lesson's "Show me" shares, draws
-  the light and puts the card beside its target. That the tour was begun or skipped is kept in the
+  the light and puts the card beside its target. A part of the target laid out but hidden is on its
+  way to its place (the bar over the selected card, its first frames): the light leaves it out and
+  the card waits for it, so the card never moves once it shows (`onItsWay`, #92; a quick "Next"
+  landed in the card's text as it moved). That the tour was begun or skipped is kept in the
   browser (`drillgram.tour`, `tour/seen.ts`). A guest in somebody else's workspace and the viewer
   are offered no tour: it needs a workspace of one's own. What the tour had before (views, flows,
   the history, Arrange, the File menu, themes, working together, agents) is left to where it is
@@ -1337,7 +1340,10 @@ Project started 2026-11-03.
   show; a fit (the example coming in, "Fit to screen") goes no further out than where a card's
   name is 12 px of the screen and shows the part with the people and the boxes with parts, and
   says the rest is a drag away (#78); the label form of a connection keeps its size and stays on the screen at any zoom;
-  "Select several" (touch screens only) holds the multi-select key down. Zoomed far out the bar
+  "Select several" (touch screens only) holds the multi-select key down. Two taps on a card are
+  its double-click (WebKit sends none) when the second comes within 500 ms and 24 px and is the
+  next click on the page: a press between them ends the pair, however quick (`canvas/doubleTap.ts`,
+  `clickCounter` counts clicks as they go down, a stopped one too; J8). Zoomed far out the bar
   over a selected card ("Selected card") lists, under a folded row ("6 line labels"), the labels
   of the card's lines that have no room on the canvas: each one shown is placed at 11 px of the
   screen clear of the names and of the others (`litLabels` in `canvas/farLabels.ts`; J123, #69).

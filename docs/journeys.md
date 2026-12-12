@@ -628,7 +628,8 @@ Test: `apps/web/e2e/j8-tablet.spec.ts`. Tablet project only (touch).
 4. Pinch to zoom in.
 5. Reload the page.
 6. In a fresh app, load the example and tap "Web Shop"; press "Edit" in the bar over it, then
-   Escape. Tap "Analytics" twice, one tap right after the other.
+   Escape. Tap "Analytics" twice, one tap right after the other. In a fresh app add the software
+   system "Shop"; tap it, its "More actions", Escape, and "Shop" again, as quickly.
 7. In a fresh browser load the example, tap "Key" and reload.
 
 Expected: the pinch zooms the canvas in; after the reload both elements and the labelled
@@ -636,7 +637,10 @@ relationship are still there. A tap on a card selects it, and nothing else: the 
 buttons and, zoomed far out, its text under the finger once selected, and the tap is still the
 card's, not that of a button that came there (it opened the box, or the card's form). Its
 actions are its buttons and, below zoom 0.7, the bar over it ("Selected card"), whose "Edit"
-opens the form. A double tap writes on the card, as a double-click does. Below 1024 px (a tablet
+opens the form. A double tap writes on the card, as a double-click does; two taps with another
+press between them are no double tap, however quick: "Shop" stays selected and nothing is
+written on it (J113's taps on a card, its "More actions", the menu and the card again opened the
+box on a fast machine). Below 1024 px (a tablet
 in portrait) the key starts folded into its name, "Key", and covers no diagram; tapped, it opens,
 and stays open after the reload (the browser keeps how it was left).
 
@@ -2053,7 +2057,9 @@ the tour" does. "Start the tour" makes a workspace "Bookshop example" with the e
 opens it; the user's own is not changed. Five steps follow ("Step 1 of 5"): open a box, what is
 inside it, back by the breadcrumb, add a shape, connect two cards. Each says in about 40 words at
 most what a part of the app is for, with a frame of light around that part and the card beside
-it, never on it. The first step selects "Web Shop" and lights it and the bar over it together
+it, never on it. A step's card stands still from the frame it shows in: it waits for what it
+points at to be in its place (a "Next" pressed at once was missed as the card moved, #92). The
+first step selects "Web Shop" and lights it and the bar over it together
 (the magnifier on the card is too small to see with the whole diagram on the screen). Inside,
 the step says that a dashed line with an open head is a connection of the box that no part of it
 has yet, as the key says. The step on connecting brings "Customer" and "Web Shop" near on every

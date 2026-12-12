@@ -4999,9 +4999,10 @@ Test: `apps/web/e2e/j144-sysml-requirements.spec.ts`
 
 1. Open the app. Import a `.sysml` file (File, Import, SysML v2) with the part defs "Vehicle" and
    "Engine", the parts "vehicle" and "engine", the requirement "massLimit" (id `R1`, a doc, the
-   subject `v : Vehicle`, the attribute `mass : Real`, a require constraint) with the requirement
+   subject `v : Vehicle`, the attribute `mass : Real`, a require constraint, `require power;`) with the requirement
    "fuelLimit" (id `R1.1`) nested in it, the requirement "power" (id `R2`, the stakeholder `owner :
-   Owner`, `frame economy;`), `satisfy massLimit by vehicle;` and `satisfy vehicle by engine;`.
+   Owner`, `frame economy;`, `frame concern noise { … }` with a doc in its body), `satisfy massLimit
+   by vehicle;` and `satisfy vehicle by engine;`.
 2. Open the hints, close them. Open "massLimit" and go back to the Overview.
 3. Under "Model views", open "Requirements"; close it.
 4. Export as SysML v2. Connect "engine" to "power" and pick "Satisfy" under "SysML relationship".
@@ -5017,14 +5018,16 @@ title `<R1> massLimit`, with the compartments "doc" (its text), "subject" (`v : 
 "require constraints" (`{ v.mass <= 2000 }`). Each satisfy is a dashed line with an
 open arrow at the requirement and «satisfy» on it; the one that ends at the part "vehicle" is kept,
 and the one hint says "Satisfy 'engine' to 'vehicle' ends at Part 'vehicle', which is no
-requirement: SysML's satisfy ends at a requirement". "fuelLimit" is a box inside "massLimit". The
+requirement: SysML's satisfy ends at a requirement". `require power;` is a dashed line from
+"massLimit" to "power" with an open arrow and «require», no kept text. "fuelLimit" is a box inside "massLimit". The
 grid "Requirements" lists every requirement of the workspace, an owner before what is nested in
 it, with its id, name, text (its doc) and what satisfies and verifies it: "massLimit" satisfied by
 "vehicle". Exported unedited, the file is the one imported, byte for byte. Once the satisfy is
 drawn, the grid says "engine" satisfies "power", and the export differs from the first by one
 line, `satisfy power by engine;`. "power" has the compartments "stakeholders" (`owner : Owner`) and "frames"
-(`economy`); with a stakeholder added, both rows are in "stakeholders", and the export writes
-`stakeholder neighbour : Person;` after the first, the frame where it stood. The constraint's
+(`economy`, `concern noise { … }`); with a stakeholder added, both rows are in "stakeholders", and the
+export writes `stakeholder neighbour : Person;` after the first, the frames where they stood, the one
+with a body as it was written. The constraint's
 expression is written in its body with its second line 4 spaces deeper than its first,
 `mass <= 2000 and` then `mass > 0`.
 
@@ -5069,11 +5072,13 @@ Test: `apps/web/e2e/j146-sysml-cases-and-sequences.spec.ts`
 
 1. Open the app. Import a `.sysml` file (File, Import, SysML v2) with the part defs "Vehicle" and
    "Driver", the requirement "massLimit" (id `R1`, a doc), the use case def "Drive Vehicle" (the
-   subject `vehicle : Vehicle`, the actor `driver : Driver`, an objective with a doc, `include use
+   subject `vehicle : Vehicle`, the actor `driver : Driver`, an objective with a doc and
+   `frame concern safety { … }` with a doc in its body, `include use
    case 'start engine' : 'Start Engine';`), the use case def "Start Engine" and the part def
-   "Ignition" (the parts `holder : Driver` with the event occurrence "turnKey" and `engine :
-   Vehicle` with "fire", `message start of StartCmd from holder.turnKey to engine.fire;` and `then
-   message running from engine to holder;`). Open "Drive Vehicle" and go back to the Overview.
+   "Ignition" (the parts `holder : Driver` with the event occurrences "seated" and "turnKey" and `engine :
+   Vehicle` with "fire", `message start of StartCmd from holder.turnKey to engine.fire;`, `then
+   message running from engine to holder;`, `message check from holder to engine;` and `first check
+   then start;`). Open "Drive Vehicle" and go back to the Overview.
    Export as SysML v2.
 2. Open "Drive Vehicle", add an "Actor" "mechanic" of the type "massLimit" from the library
    "SysML", open the hints, undo, close the hints, go back to the Overview. Open "Ignition", then
@@ -5082,25 +5087,31 @@ Test: `apps/web/e2e/j146-sysml-cases-and-sequences.spec.ts`
    pick "Verify" under "SysML relationship". Under "Model views", open "Requirements"; close it.
    Export as SysML v2.
 4. In the notation picker, under "SysML…", pick "New SysML sequence view…" and name it "Start up".
-   Add the parts "person" (type "Driver") and "car" (type "Vehicle"), and an asynchronous message
-   "start of StartCmd" from "person" to "car". Export as SysML v2.
+   Add the parts "person" (type "Driver") and "car" (type "Vehicle"), an asynchronous message
+   "start of StartCmd" from "person" to "car" and a reply "ready" from "car" to "person". Export as
+   SysML v2.
 
 Expected: cases of SysML v2, based on OMG SysML 2.0 (docs/agents/sysml.md, "Cases and
-sequences"), are boxes: "Drive Vehicle" under «use case def», with the compartments "subject"
-(`vehicle : Vehicle`) and "objective" (its doc); the include is a dashed line with an open arrow at
+sequences"), are boxes: "Drive Vehicle" under «use case def», with the compartments "objective"
+(its doc) and "frames" (`concern safety { … }`), drawn inside the frame of its subject, which says `vehicle : Vehicle` in its top left
+corner (no compartment "subject"; the key says "Subject: the frame around its case"); the include is a dashed line with an open arrow at
 "Start Engine", «include» and its name "start engine" on it. Inside "Drive Vehicle" the actor
 "driver" is a stick figure under «actor», titled `driver : Driver`. Exported unedited, the file is
 the one imported, byte for byte. The actor typed by a requirement is drawn, never refused, with a
 hint ("Actor 'mechanic' is typed by Requirement 'massLimit', a usage: SysML types an actor by a part
 or item definition"); undone, no hint is left. The ignition's sequence view has the lifelines
-"holder" and "engine" and the two messages; each event occurrence is a dot on its lifeline at the row
-of the message that starts or ends at it, its name beside it, and the key says "Event occurrence".
+"holder" and "engine" and the three messages in the order their successions give ("check",
+"start of StartCmd", "running"); each event occurrence is a dot on its lifeline at the row
+of the message that starts or ends at it, its name beside it, and "seated", which no message meets,
+a dot on the holder's lifeline above "turnKey"; the key says "Event occurrence".
 "Mass Test" is a card under «verification def», its verify a
 dashed line with «verify»; the grid says "Mass Test" verifies "massLimit"; the export is the file
 imported followed by `verification def 'Mass Test'` whose objective verifies `massLimit`. The
 sequence view is a view of its own: two lifelines, the parts' cards drawn the SysML way, the
-message between them; its export writes the two parts and `message start of StartCmd from person
-to car;`.
+messages between them, the reply dashed with an open arrow; its export writes the two parts,
+`message start of StartCmd from person to car;` and `message ready from car to person;`, and keeps
+the reply's kind in the package at the end (`metadata DiagramMessage`, `place = 2`, `kind =
+"reply"`): SysML 2.0 has no word for it.
 
 ## J147 SysML allocations and views
 

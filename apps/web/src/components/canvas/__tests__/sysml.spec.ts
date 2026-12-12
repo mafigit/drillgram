@@ -94,6 +94,12 @@ describe('the SysML rows of a box\'s form (J140)', () => {
     const rows = sysmlFormOf(safety)
     expect(rows).toMatchObject({ stakeholders: ["'systems engineer' : Engineer"], concerns: ['noise : Noise[0..1]'], frames: ["'system breakdown'"] })
     expect(sysmlOfForm(rows, safety)).toEqual(safety)
+    // A row that says more (SysML 7/10) is shown as its card says it, and kept as written while it is as it was.
+    const more: SysmlElement = { metaclass: 'RequirementDefinition', stakeholders: [{ name: 'owner', written: 'stakeholder :>> owner;' }], frames: [{ name: 'c', written: 'frame concern c {\n    doc /* C. */\n}' }] }
+    const moreForm = sysmlFormOf(more)
+    expect(moreForm).toMatchObject({ stakeholders: [':>> owner'], frames: ['concern c { … }'] })
+    expect(sysmlOfForm(moreForm, more)).toEqual(more)
+    expect(sysmlOfForm({ ...moreForm, stakeholders: [':>> owner', 'rider : Person'] }, more)).toMatchObject({ stakeholders: [more.stakeholders![0], { name: 'rider', type: 'Person' }] })
     expect(sysmlOfForm({ ...emptySysmlForm('RequirementUsage'), stakeholders: ['', 'driver : Driver'], concerns: ['in comfort'], frames: [' Concerns::calm ', ''] })).toEqual({
       metaclass: 'RequirementUsage',
       stakeholders: [{ name: 'driver', type: 'Driver' }],

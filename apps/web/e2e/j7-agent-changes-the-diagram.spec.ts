@@ -1031,6 +1031,9 @@ test('J7 An agent draws SysML requirements: ids, text, a subject, a constraint, 
     const constraint = await call('add_box', { name: 'Fuelled', sysml: { metaclass: 'ConstraintDefinition', expression: 'fuel > 0' } })
     await call('edit_box', { box_id: constraint.id, sysml: { metaclass: 'ConstraintDefinition', expression: 'fuel >= 1' } })
     await expect(editor.element('Fuelled').getByRole('list', { name: 'expression' }).getByRole('listitem')).toHaveText(['{ fuel >= 1 }'])
+    // A require that names what it requires (SysML 7/10): a dashed line with «require».
+    expect(await call('add_relationship', { from: requirement.id, to: constraint.id, sysml: { metaclass: 'Require' } })).toMatchObject({ sysml: { metaclass: 'Require' } })
+    await expect(editor.line('massLimit to Fuelled: «require»')).toBeVisible()
     // The grid of requirements, as the dialog shows it.
     expect(await call('read_requirements')).toEqual({
       requirements: [{

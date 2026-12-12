@@ -924,6 +924,31 @@ describe('SysML behaviour (SysML 6/10, J145)', () => {
   })
 })
 
+describe('SysML cases (SysML 7/10, J146)', () => {
+  const scene: Scene = {
+    title: 'Driving',
+    cards: [{ x: 0, y: 0, width: 240, height: 160, name: 'Drive', kind: 'box', external: false, icons: [], sysml: { metaclass: 'UseCaseDefinition', subject: { name: 'vehicle', type: 'Vehicle' }, objective: 'Get there.' } }],
+    connectors: [],
+    key: { kinds: [], external: false, relationships: false, sysml: { definitions: true, usages: false, abstract: false, packages: false, ports: false, relationships: [], subjects: true } },
+  }
+  const doc = () => parse(diagramSvg(scene, { measure }))
+
+  it('draws a case\'s subject as a frame around the case, named as SysML writes it, not as a compartment', () => {
+    const frame = doc().querySelector('[data-sysml-subject="vehicle : Vehicle"]')!
+    expect(frame).not.toBeNull()
+    const [outer, inner] = [...doc().querySelectorAll('[data-sysml-subject] > rect, [data-sysml-card="Drive"] rect')].map((rect) => ['x', 'y', 'width', 'height'].map((at) => Number(rect.getAttribute(at))))
+    // The case stands inside its frame, under the frame's name.
+    expect(inner![0]).toBeGreaterThan(outer![0]!)
+    expect(inner![1]).toBeGreaterThan(outer![1]! + 12)
+    expect(inner![0]! + inner![2]!).toBeLessThan(outer![0]! + outer![2]!)
+    expect(inner![1]! + inner![3]!).toBeLessThan(outer![1]! + outer![3]!)
+    expect(frame.querySelector('text')!.textContent).toBe('vehicle : Vehicle')
+    const card = doc().querySelector('[data-sysml-card="Drive"]')!
+    expect([...card.querySelectorAll('text')].map((t) => t.textContent)).toEqual(['«use case def»', 'Drive', 'objective', 'Get there.'])
+    expect(texts(doc())).toEqual(expect.arrayContaining(['Subject: the frame around its case']))
+  })
+})
+
 describe('an interaction overview (J116)', () => {
   const node = (more: Partial<Scene['cards'][number]>): Scene => ({
     title: 'Order process',

@@ -3,6 +3,7 @@ import fc from 'fast-check'
 import { readSysmlDiagram } from '../index'
 import { sysmlFormat } from '../../format'
 import { tidySysmlElement } from '../../model'
+import { sysmlCompartmentsOf } from '../../features'
 import { validateDiagram } from '../../../diagram/model'
 import type { Diagram, DiagramElement, Relationship } from '../../../diagram/model'
 import type { Interaction } from '../../../uml/interaction'
@@ -257,6 +258,190 @@ describe('cases written back', () => {
     const text = sysmlFormat.serialize(diagram)
     // From it on, the messages are written anew in their order: the same lines but the first.
     expect(changed(SOURCE, text)).toEqual(['-        message start of StartCmd from driver.turnKey to car;', '+        message start of StartCmd from driver to car.ignite;'])
+  })
+})
+
+describe('concerns and frames of a case, in its objective', () => {
+  const CASE = `use case def Drive {
+    subject v : Vehicle;
+    objective {
+        doc /* Arrive. */
+        concern comfort : Comfort;
+        concern :>> calm;
+        frame safety;
+        frame concern noise {
+            doc /* Quiet. */
+        }
+    }
+}
+`
+  it('are rows of the case, the objective still its objective; written back unedited', () => {
+    const diagram = imported(CASE)
+    expect(sysmlOf(diagram, 'Drive')).toEqual({
+      metaclass: 'UseCaseDefinition',
+      subject: { name: 'v', type: 'Vehicle' },
+      objective: 'Arrive.',
+      concerns: [{ name: 'comfort', type: 'Comfort' }, { name: 'calm', written: 'concern :>> calm;' }],
+      frames: ['safety', { name: 'noise', written: 'frame concern noise {\n    doc /* Quiet. */\n}' }],
+    })
+    expect(byName(diagram, 'Drive').sysml!.unmapped).toBeUndefined()
+    expect(sysmlCompartmentsOf(byName(diagram, 'Drive').sysml!)).toEqual([
+      { name: 'objective', rows: ['Arrive.'] },
+      { name: 'concerns', rows: ['comfort : Comfort', ':>> calm'] },
+      { name: 'frames', rows: ['safety', 'concern noise { … }'] },
+    ])
+    expect(sysmlFormat.serialize(diagram)).toBe(CASE)
+  })
+
+  it('write the objective anew in its place where they changed, a row that says more as written', () => {
+    const diagram = imported(CASE)
+    edit(diagram, 'Drive', { concerns: [{ name: 'comfort', type: 'Comfort' }] })
+    const text = sysmlFormat.serialize(diagram)
+    expect(changed(CASE, text)).toEqual(['-        concern :>> calm;'])
+    expect(sysmlOf(imported(text), 'Drive').concerns).toEqual([{ name: 'comfort', type: 'Comfort' }])
+    // A stakeholder is a parameter, which an objective may not have before its subject: the objective stays text.
+    const kept = imported(CASE.replace('        concern comfort : Comfort;\n', '        stakeholder driver : Driver;\n'))
+    expect(sysmlOf(kept, 'Drive').objective).toBeUndefined()
+    expect(byName(kept, 'Drive').sysml!.unmapped).toHaveLength(1)
+  })
+
+  it('are written fresh in the objective of a drawn case, and read back the same', () => {
+    const sysml: SysmlElement = { metaclass: 'UseCaseUsage', objective: 'Go.', concerns: [{ name: 'cost', type: 'Cost' }], frames: ['comfort'] }
+    const drawn: Diagram = { level: 'context', notation: 'sysmlGeneral', elements: [{ id: 'e1', kind: 'box', name: 'commute', sysml }], relationships: [] }
+    const text = sysmlFormat.serialize(drawn)
+    expect(text).toBe(`use case commute {
+    objective {
+        doc /* Go. */
+        concern cost : Cost;
+        frame comfort;
+    }
+}
+`)
+    expect(sysmlFormat.parse(text).elements[0]!.sysml).toEqual(sysml)
+  })
+})
+
+describe('the kind of a message (SysML has no word for it: the package at the end keeps it)', () => {
+  const KINDS = `${SOURCE}package DiagramLayouts {
+    doc /* Where each view draws its elements: qualified name, x, y, width and height. Not part of the model: delete this package to drop the layout. Its other metadata says what the diagram draws beyond SysML: the kind of a box, a line that is no relationship of SysML. */
+    metadata def DiagramLayout {
+        attribute viewName : ScalarValues::String;
+        attribute boxes : Base::Anything[0..*] ordered nonunique;
+    }
+    metadata def DiagramMessage {
+        attribute sequence : ScalarValues::String;
+        attribute place : ScalarValues::Integer;
+        attribute kind : ScalarValues::String;
+    }
+    metadata DiagramMessage {
+        sequence = "Driving::StartUp";
+        place = 2;
+        kind = "reply";
+    }
+}
+`
+  const kinds = (diagram: Diagram) => interactionOf(diagram).fragments.map((message) => ('kind' in message ? message.kind : undefined))
+
+  it('reads a message asynchronous, as SysML\'s message is, unless the package says another kind; and writes it back unedited', () => {
+    expect(kinds(imported())).toEqual(['async', 'async'])
+    expect(kinds(imported(KINDS))).toEqual(['async', 'reply'])
+    expect(sysmlFormat.serialize(imported(KINDS))).toBe(KINDS)
+  })
+
+  it('writes a kind changed into the package, the messages as they are', () => {
+    const diagram = imported(KINDS)
+    const [first] = interactionOf(diagram).fragments
+    if (!('kind' in first!)) throw new Error('no message')
+    first.kind = 'sync'
+    const text = sysmlFormat.serialize(diagram)
+    expect(text.slice(0, SOURCE.length)).toBe(SOURCE)
+    expect(text).toContain('    metadata DiagramMessage {\n        sequence = "Driving::StartUp";\n        place = 1;\n        kind = "sync";\n    }\n')
+    expect(kinds(imported(text))).toEqual(['sync', 'reply'])
+    // Back to asynchronous: no row says it.
+    first.kind = 'async'
+    const second = interactionOf(diagram).fragments[1]!
+    if (!('kind' in second)) throw new Error('no message')
+    second.kind = 'async'
+    expect(sysmlFormat.serialize(diagram)).not.toContain('DiagramMessage')
+  })
+
+  it('writes a drawn sequence\'s kinds fresh, and reads them back', () => {
+    const drawn = structuredClone(DRAWN)
+    const fragments = Object.values(drawn.referred!)[0]!.interaction.fragments
+    Object.assign(fragments[0]!, { kind: 'sync' })
+    Object.assign(fragments[1]!, { kind: 'reply' })
+    const text = sysmlFormat.serialize(drawn)
+    expect(text.startsWith(DRAWN_TEXT)).toBe(true)
+    expect(text).toContain('    metadata DiagramMessage {\n        sequence = "";\n        place = 1;\n        kind = "sync";\n    }\n')
+    expect(kinds(sysmlFormat.parse(text))).toEqual(['sync', 'reply'])
+  })
+})
+
+describe('successions between messages (their order beyond the text\'s)', () => {
+  const TALK = `part def Talk {
+    part a;
+    part b;
+    message ping from a to b;
+    message pong from b to a;
+    message bye from a to b;
+    first pong then ping;
+}
+`
+  const order = (diagram: Diagram) => interactionOf(diagram).fragments.map((message) => ('kind' in message ? [message.text, message.sysml?.follows] : undefined))
+
+  it('draws the messages in the order the successions give, each keeping the messages it follows, and writes the text back unedited', () => {
+    const diagram = imported(TALK)
+    expect(order(diagram)).toEqual([['pong', undefined], ['ping', ['pong']], ['bye', undefined]])
+    expect(byName(diagram, 'Talk').sysml!.unmapped).toBeUndefined()
+    expect(sysmlFormat.serialize(diagram)).toBe(TALK)
+  })
+
+  it('keeps a message written `then` after the one before it, as a succession', () => {
+    const text = `part def Talk {
+    part a;
+    part b;
+    message ping from a to b;
+    then message pong from b to a;
+    message hello from a to b;
+    first hello then ping;
+}
+`
+    const diagram = imported(text)
+    expect(order(diagram)).toEqual([['hello', undefined], ['ping', ['hello']], ['pong', undefined]])
+    expect(sysmlFormat.serialize(diagram)).toBe(text)
+  })
+
+  it('keeps a succession between messages that are no parts of the sequence, or that says more, as text', () => {
+    const text = `part def Talk {
+    part a;
+    part b;
+    message ping from a to b;
+    message pong from b to a;
+    succession s first pong then ping;
+}
+`
+    const diagram = imported(text)
+    expect(order(diagram)).toEqual([['ping', undefined], ['pong', undefined]])
+    expect(byName(diagram, 'Talk').sysml!.unmapped).toEqual(['succession s first pong then ping;'])
+    expect(sysmlFormat.serialize(diagram)).toBe(text)
+  })
+
+  it('takes a succession out where the order drawn no longer keeps it, and writes the messages anew in that order', () => {
+    const diagram = imported(TALK)
+    const fragments = interactionOf(diagram).fragments
+    fragments.splice(0, 2, fragments[1]!, fragments[0]!)
+    const text = sysmlFormat.serialize(diagram)
+    expect(text).not.toContain('first pong then ping;')
+    expect(order(imported(text)).map((one) => one![0])).toEqual(['ping', 'pong', 'bye'])
+  })
+
+  it('writes a drawn message\'s successions fresh, after the messages, and reads them back', () => {
+    const drawn = structuredClone(DRAWN)
+    const fragments = Object.values(drawn.referred!)[0]!.interaction.fragments
+    Object.assign(fragments[1]!, { sysml: { follows: ['ping'] } })
+    const text = sysmlFormat.serialize(drawn)
+    expect(text).toContain('message ping of Ping from a to b;\n\nmessage pong from b to a;\n\nfirst ping then pong;\n')
+    expect(order(sysmlFormat.parse(text))).toEqual([['ping of Ping', undefined], ['pong', ['ping']]])
   })
 })
 

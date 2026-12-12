@@ -505,7 +505,8 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   rows of a part that changed are written anew where they stood (`editRequirementParts`). A case's
   concerns and frames are its objective's (below). A concern def, a concern and a viewpoint (#103) have the same
   rows, in the form and for an agent; a concern written in a requirement (`concern noise : Noise;`)
-  stays a row of it, no box of its own (`requirementIsBox`). A part's doc
+  stays a row of it, no box of its own (`requirementIsBox`): a concern box drawn inside one is
+  written so and read back as a row, as an attribute in a part def is. A part's doc
   stays off its card, as before. The form has a field for the subject, a row per constraint
   (`printSysmlConstraint`, `parseSysmlConstraint`: `fuelled : Fuelled { fuel > 0 }`, a row that is no
   name and type is its expression) and a field for the expression.
@@ -563,6 +564,10 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   `unmapped` entries, 7 fewer than the 6,011 of `sysml-fixes` before. None of the Release's stakeholders, concerns
   or frames stands in a requirement box or a case's objective that says more than a row: those
   stand in concern defs, concerns and viewpoints.
+- **Measured** with #103's gaps closed (2026-12-12, the Release's 252 `.sysml` examples of tag
+  `2026-10`, read as the format): 12 concern defs, concerns, viewpoint defs and viewpoints are boxes
+  now, `assume c1 [0..*];` and `require c2 [0..*];` of `RequirementTest.sysml` lines; 2,183
+  `unmapped` entries, 28 fewer than the 2,211 before (same count, same files).
 - **Not yet:** a `require` or an `assume` with a prefix (`private`, `ref`, …), or that names what is no
   box, stays text; the line's form does not edit a require's multiplicity (an agent and the text do).
 
@@ -692,8 +697,15 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   before); no succession between two read messages and no message kind (the Release's successions
   between messages name messages of nested parts, which are no messages of ours, or stand beside
   messages with no ends); no stakeholder, concern or frame in a case's objective.
+- **Measured** with #103's gaps closed (2026-12-12, the same 252 examples): 23 messages in sequences,
+  10 more than the 13 before: 8 messages of no ends whose lifelines' event occurrences say their ends
+  (`17b-Sequence-Modeling`, `Interaction Example-2`, the Annex A vehicle model), several to parts
+  nested in another, and 2 more of the Annex A model between nested parts.
 - **Not yet:** a message of no ends whose lifelines do not both say where it starts and ends (no
-  `event m.sourceEvent;`, or two boxes that say it) stays text, and so does a succession to it; an
+  `event m.sourceEvent;`, or two boxes that say it) stays text, and so does a succession to it; so
+  does one to a nested part whose name another box in the owner has (a lifeline is found by its
+  name: the Annex A model's two `speedSensorPort`s), and one to a nested port (a view shows a port
+  only with its box); an
   end through what is no box of the file (a part of a type imported from another file, the Release's
   `Interaction Example-1`) too; an event occurrence added in the app is no part of the box (it is its
   kept text).

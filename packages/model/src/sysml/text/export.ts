@@ -553,7 +553,12 @@ function edited(drawn: Diagram): string {
   // 7. The package at the end: anew where boxes moved, or where it names a box that was renamed or moved.
   const drawing = sysmlDrawingOf(diagram)
   const existing = layout === undefined ? undefined : editor.print().slice(editor.span(layout).start, editor.span(layout).end)
-  const renamedBox = [...claims.values()].some((claim) => claim.text.qualifiedName !== sysmlTreeName(claim.node))
+  // A box renamed or moved, by its names from the top as the diagram and as the text's reading nest it: a box of no name has its keyword in both.
+  const baseTree = sysmlTree(base)
+  const renamedBox = [...claims.values()].some((claim) => {
+    const was = baseTree.nodes.get(claim.base.id)
+    return was === undefined || sysmlTreeName(was) !== sysmlTreeName(claim.node)
+  })
   // What the text's own package said, each box by what stays the same through a rename: as the
   // import put it in place (`SysmlSource.layout`), else as the text reads (`readSysmlFormat`). Where
   // the diagram says something else, the package is written anew, or taken out where it would say
@@ -563,7 +568,7 @@ function edited(drawn: Diagram): string {
     sysmlDrawingOf(withBehaviourNames({ ...base, ...(title !== undefined && { title }), ...(Object.keys(read.places).length > 0 && { layout: { boxes: read.places, lines: [] } }) }), true) ??
     ''
   const unchanged = (sysmlDrawingOf(diagram, true) ?? '') === said && (existing === undefined || !renamedBox)
-  if (!unchanged) guarded('The layout', () => writeSysmlDrawing(editor, drawing))
+  if (!unchanged && drawing !== existing) guarded('The layout', () => writeSysmlDrawing(editor, drawing))
   return editor.print()
 }
 

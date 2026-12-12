@@ -457,7 +457,8 @@ Project started 2026-11-03.
   usage or a definition of the wrong kind, a multiplicity that does not parse or makes no sense, a
   redefinition of a feature the owner does not inherit, a cycle of specializations. Shown, never
   refused; `check_diagram` has them. Later slices add theirs (`sysmlEndRule` for a satisfy's or a
-  verify's ends; SysML 4/10 the ends of a connection or a flow, `sysml.connection-end`).
+  verify's ends; SysML 4/10 the ends of a connection or a flow, `sysml.connection-end`; SysML 3/10
+  a connection's chain that no longer leads to a box that moved, `sysml.connection-chain`).
 - SysML interconnection view (J143, 2026-12-12; SysML 4/10, [sysml](../docs/agents/sysml.md)): the
   notation "SysML interconnection view" (the views inside its SysML boxes take it on) and, in the
   library "SysML", connection, interface and flow defs. Lines between parts and ports: connection,

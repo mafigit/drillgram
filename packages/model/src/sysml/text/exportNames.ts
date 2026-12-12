@@ -14,8 +14,12 @@ import type { SysmlEditTarget, SysmlTextEditor } from './editor'
 // Each step of a chain is looked at: where a later step no longer finds its element (`car.engine`,
 // the engine moved out of the car's type), the chain goes on to it through the features of the step
 // before where a way leads there (`car.powertrain.engine`, the engine moved into the type of the
-// car's powertrain), else it starts anew at that element, by the shortest name that finds it
-// (`Chassis::engine.fuelIn`): the steps before it no longer lead there. The steps after it stay. The names a header the export rewrote gives (`writtenNames`) are read
+// car's powertrain). Else, where that element stands in a package or at the top, the chain starts
+// anew at it, by the shortest name that finds it, the steps after it kept (`Spares::engine.fuelIn`);
+// where it is a feature of another type, the name is cut after the last step that still finds its
+// element (`car`): started anew there it would be no accessible feature, which SysML refuses, as a
+// connection's end and in an expression alike. `sysml.connection-chain` says so on the line in the
+// workspace. The names a header the export rewrote gives (`writtenNames`) are read
 // again too, each against the element it was written for.
 
 /** A name the export wrote into a header, and the element it was written for (one of the text before, or one the export added); undefined: no element of the text. */
@@ -80,6 +84,15 @@ export function keepNamesFound(before: SysmlTextDocument, editor: SysmlTextEdito
       const way = step > 0 ? after.featurePath(found[step - 1]!, wanted) : undefined
       if (way !== undefined) {
         edits.push(() => editor.setReferenceStep(reference, step, way))
+        continue
+      }
+      // No way leads there. Started anew at a feature of another type (`Chassis::engine`), the name
+      // would be no feature accessible from where it is written, which SysML refuses (a connection's
+      // end, an expression alike): it is cut after the last step that still finds its element
+      // (`car`), which is where a line is drawn to. A box in a package (a feature of no type) starts anew.
+      const accessible = wanted.owner === undefined || wanted.owner.metaclass === 'Package' || wanted.owner.metaclass === 'LibraryPackage'
+      if (step > 0 && !accessible) {
+        edits.push(() => editor.setReferenceLength(reference, step))
         continue
       }
       const written = reference.path[step] ?? []

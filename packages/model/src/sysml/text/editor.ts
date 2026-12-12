@@ -302,6 +302,31 @@ export class SysmlTextEditor {
   }
 
   /**
+   * Keeps the first `count` steps of a feature chain (at least one) and takes the rest out:
+   * `car.engine.fuelIn` with `count` 1 becomes `car`.
+   */
+  setReferenceLength(reference: { readonly node: SysmlNode }, count: number): void {
+    const node = this.node(reference)
+    if (count < 1) throw new SysmlEditError('A chain keeps one step at least.')
+    if (node.kind === 'FeatureChain') {
+      const steps = node.children.flatMap((child, at) => (isSysmlToken(child) ? [] : [at]))
+      const last = steps[count - 1]
+      if (last === undefined) throw new SysmlEditError(`The reference has no step ${count}.`)
+      node.children.splice(last + 1)
+      return
+    }
+    // In an expression `a.b.c` is `(a.b).c`: the chain of the first steps is the first part of the next.
+    const inner = (at: SysmlNode) => at.children.find((child): child is SysmlNode => !isSysmlToken(child))
+    let length = 1
+    for (let at: SysmlNode | undefined = node; at?.kind === 'FeatureChainExpression'; at = inner(at)) length++
+    if (node.kind !== 'FeatureChainExpression' || count > length) throw new SysmlEditError(`The reference has no step ${count}.`)
+    let kept: SysmlNode | undefined = node
+    for (let i = length; i > count && kept !== undefined; i--) kept = inner(kept)
+    if (kept === undefined || kept === node) return
+    this.replace(this.parents.get(node)!, node, kept)
+  }
+
+  /**
    * The names an element's header gives for a role (as `setReferences` names it), in their order:
    * each a target that `setReferenceStart` and `locator` take.
    */
@@ -967,7 +992,19 @@ export class SysmlTextEditor {
       const to = isWhitespace(after) ? end + 1 : end
       children.splice(from, to - from + 1, ...(merged === '' ? [] : [ws(merged)]))
     }
+    this.collapse(container)
     return chunk
+  }
+
+  /** A body left with nothing but whitespace becomes `;` again, as `part def A;` was before a member was added: it says the same. */
+  private collapse(container: SysmlNode): void {
+    if (container === this.root || container.kind !== 'Body') return
+    const children = container.children
+    if (!isSymbol(children[0], '{') || !isSymbol(children[children.length - 1], '}') || !children.slice(1, -1).every(isWhitespace)) return
+    children.splice(0, children.length, { kind: 'symbol', text: ';', offset: 0 })
+    const owner = this.parents.get(container)
+    const at = owner === undefined ? -1 : owner.children.indexOf(container)
+    if (owner !== undefined && at > 0 && isWhitespace(owner.children[at - 1])) owner.children.splice(at - 1, 1)
   }
 }
 

@@ -196,7 +196,7 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   rows of a compartment are edited in place (by their order when as many as before, else by their
   names; new ones after the last), a type, a multiplicity, `abstract`, a direction and a doc are
   set where they are, a box moved goes to the end of its new owner, a new box to the end of its
-  owner or of the file, a box gone is taken out with what is in it, the names of a header are set
+  owner or of the file, a box gone is taken out with what is in it (an owner whose body is left empty is written with `;` again, as before a member was added), the names of a header are set
   anew where its lines changed (names that are no box, the standard library's, stay), and a
   dependency statement goes when one of its lines did, a new line is a statement at the end.
   A box whose metaclass changed is taken out and written anew. An edit the text has no place for
@@ -213,10 +213,13 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   its element (`car.engine.fuelIn`, the engine moved out of the car's type), the chain goes on to it
   through the features of the step before where a way leads there (`car.powertrain.engine.fuelIn`,
   the engine moved into the type of the car's powertrain; `featurePath`, at most three features in
-  between), else it starts anew at that element by the shortest name that finds it
-  (`Chassis::engine.fuelIn`): the steps before it no longer lead there, and SysML's rules may then
-  refuse a connection's end (the pilot does: "Must be an accessible feature"), which the export
-  does not judge. The steps after it stay. The names a header written anew gives (its lines changed,
+  between). Else, where the element stands in a package or at the top, it starts anew at it by the
+  shortest name that finds it (`Spares::engine.fuelIn`), the steps after it kept; where it is a
+  feature of another type, the name is cut after the last step that still finds its element
+  (`connect tank.fuelOut to car;`, `attribute load = car;`): started anew there
+  (`Chassis::engine`) it is no accessible feature, which the pilot refuses as a connection's end
+  and in an expression alike ("Must be an accessible feature", 2026-12-12), and `car` is where the
+  line is drawn. `sysml.connection-chain` says so on the line before the export. The names a header written anew gives (its lines changed,
   or a box new) are read again too, each against the box it was written for, the kept ones and the
   new ones alike: `part def Car :> Kinds::Vehicle, Base` where Vehicle moved and Base is new, a name
   an alias of the text hides that the diagram does not know of qualified. Unedited, nothing is read
@@ -290,15 +293,18 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   box moved to the top of the file: every name that found an element in all its steps before finds
   the same one after, in all 71; 104 names were written anew. Through a workspace (`diagramImported`),
   the switch of the box around the first view inside a box that has one, switched against its kind:
-  kept and written back byte for byte in 255 of 259 files; the other 4 are 2 boxes of no name (no
-  view the layout can name) and 2 files whose edited round trip differs with a box only coloured too
-  (a tab at the end of the file, a port 12 px off: not this). A package's folder taken off: back
-  without it in 305 of 307, the same 2 files. A port row added to a part def and taken out again,
-  as the format: no `DiagramRow` and no package left in all 156; 85 byte for byte, the other 71
-  keep the body `{ }` the row made of a `;`. `deploy/sysml-check`: 310 of 310 byte for byte, read,
-  imported, and our samples, `round-trip-export-gaps-edited` among them, accepted by the pilot.
-- **Not yet:** a body the export made of a `;` for a member stays `{ }` once that member is taken
-  out again. A switch "Draw … around it" of the view exported from is not written (it is the view
+  kept and written back byte for byte in 257 of 259 files; the other 2 are boxes of no name (no
+  view the layout can name). A package's folder taken off: back without it in 307 of 307. The first
+  SysML box coloured, exported, imported again and exported unedited: the same text in 310 of 310
+  (before, 308: the package at the end was written anew where nothing in it changed, since a box of
+  no name, `action`, has no qualified name in the text and was taken for a box renamed; written
+  anew, a port 12 px off or a tab at the end of the file changed). A port row added to a part def
+  and taken out again, as the format: no `DiagramRow` and no package left in all 156, 153 byte for
+  byte (85 before: the body `{ }` the row made of a `;` stayed; a body left empty is `;` again); the
+  other 3 lose the tabs on a blank line after the row's place. `deploy/sysml-check`: 310 of 310 byte
+  for byte, read, imported, and our 43 samples, `round-trip-export-gaps-edited` among them (ends cut,
+  started anew and gone on through a feature, a `;` given back), accepted by the pilot.
+- **Not yet:** a blank line of tabs or spaces next to a member taken out can lose them. A switch "Draw … around it" of the view exported from is not written (it is the view
   the text is imported onto, and keeps its own). A line has no icons.
 
 ## The interconnection view (SysML 4/10, J143)
@@ -712,6 +718,7 @@ agent's `check_diagram`, as UML's do; "SysML rules" switches them off for the wo
 | `sysml.multiplicity` | a multiplicity does not parse (`1..`, `*..4`, `-1`), or its lower bound is above its upper one (`5..2`); on a usage or a feature | warning | the box |
 | `sysml.redefinition` | a redefinition (`:>>`) of a usage whose owner the redefining usage's owner does not specialize or is not typed by, however far up; or the redefining usage has no owner | warning | the redefinition |
 | `sysml.specialization-cycle` | an element specializes itself through specializations, subsettings and redefinitions, with the shortest way round | warning | each element in the cycle |
+| `sysml.connection-chain` | an end of a connection, interface, binding or flow written as a chain (`car.engine.fuelIn`) whose step after the box the line is drawn to names a box that moved out of what the step before is (its type, a supertype, or the type of a feature on the way, three deep), and SysML v2 text cuts it to the steps before (or starts it anew at a box in a package); a step the workspace cannot follow (a library type, a name no box has, as a rename leaves it) is not judged; SysML 3/10 | warning | the line |
 | `sysml.connection-end` | an end of a connection, interface, binding or flow is no feature of its context: it is a definition or a package, or stands in one below the context (the box nearest above both ends); SysML 4/10 | warning | the line, once for each such end |
 | `sysml.requirement-end` | a satisfy or a verify ends at no requirement, a derivation starts or ends at none (SysML 5/10, below "Requirements") | warning | the line |
 | `sysml.include-end` | an include starts or ends at no use case (SysML 7/10, "Cases and sequences") | warning | the line |

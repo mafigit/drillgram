@@ -113,12 +113,19 @@ export class DiagramEditor {
     return this.element(name).getByTestId('connection-handle')
   }
 
-  /** The handle on an element's card is shown (not see-through) and at least this big on the screen. */
+  /**
+   * The handle on an element's card is shown (not see-through) and at least this big on the screen,
+   * to half a pixel: grown by the zoom (main.css `.tour-handle`), it is 16 px less a rounding.
+   */
   async expectHandleShown(name: string, size = 16): Promise<void> {
     const handle = this.connectionHandle(name)
     await expect(handle).toBeVisible()
     await expect.poll(() => handle.evaluate((shown) => getComputedStyle(shown).opacity), `the handle of ${name} is drawn`).toBe('1')
-    await expect.poll(async () => Math.min((await handle.boundingBox())?.width ?? 0, (await handle.boundingBox())?.height ?? 0), `the handle of ${name} on the screen`).toBeGreaterThanOrEqual(size)
+    const shown = async () => {
+      const box = await handle.boundingBox()
+      return Math.min(box?.width ?? 0, box?.height ?? 0)
+    }
+    await expect.poll(shown, `the handle of ${name} on the screen`).toBeGreaterThanOrEqual(size - 0.5)
   }
 
   /** The names of the user's workspaces, as the workspace menu (J58) lists them. */

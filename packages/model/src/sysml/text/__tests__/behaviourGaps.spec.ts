@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseSysml } from '../index'
 import { sysmlFormat } from '../../format'
+import { sysmlShape } from '../../model'
 import type { Diagram, DiagramElement, Relationship } from '../../../diagram/model'
 
 // SysML 6/10's last gaps (#98): the `then` after an entry action that says more than `entry;`, an
@@ -199,5 +200,36 @@ describe('a line to or from a box of no name of its own', () => {
     diagram.layout = { boxes: Object.fromEntries(inside.map((element, at) => [element.id, { x: 10 * at, y: 20 * at, width: 60, height: 60 }])), lines: [] }
     const back = sysmlFormat.parse(sysmlFormat.serialize(diagram))
     expect(back.layout?.boxes[named(back, 'decide').id]).toEqual(diagram.layout.boxes[named(diagram, 'decide').id])
+  })
+})
+
+describe('a send and an accept', () => {
+  const SIGNALS = `action def Drive {
+    first start;
+    then accept go : Go via p;
+    then send Stop() to driver;
+}
+`
+  it('are drawn as SysML draws them: a send a box pointed at its right, an accept one with a notch at its left', () => {
+    expect([sysmlShape({ metaclass: 'SendActionUsage' }), sysmlShape({ metaclass: 'AcceptActionUsage' }), sysmlShape({ metaclass: 'ActionUsage' })]).toEqual(['tag', 'odd', undefined])
+    const diagram = sysmlFormat.parse(SIGNALS)
+    expect([named(diagram, 'accept').shape, named(diagram, 'send').shape]).toEqual(['odd', 'tag'])
+    expect(sysmlFormat.serialize(diagram)).toBe(SIGNALS)
+  })
+
+  it('drawn in their outlines are written fresh with nothing about it in the package at the end', () => {
+    const drawn: Diagram = {
+      level: 'context',
+      notation: 'sysmlActionFlow',
+      elements: [
+        { id: 'a', kind: 'box', name: 'Drive', sysml: { metaclass: 'ActionDefinition' } },
+        { id: 's', kind: 'box', name: 'notify', inside: 'a', shape: 'tag', sysml: { metaclass: 'SendActionUsage', payload: 'Stop()' } },
+        { id: 'g', kind: 'box', name: 'wait', inside: 'a', shape: 'odd', sysml: { metaclass: 'AcceptActionUsage', payload: 'go : Go' } },
+      ],
+      relationships: [],
+    }
+    const text = sysmlFormat.serialize(drawn)
+    expect(text).not.toContain('shape')
+    expect(sysmlFormat.parse(text).elements.map((element) => element.shape)).toEqual([undefined, 'tag', 'odd'])
   })
 })

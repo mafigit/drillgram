@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { sysmlCompartmentsOf } from '@drillgram/model'
 import type { SysmlElement } from '@drillgram/model'
 import { NOTATION_LIBRARY, SHAPE_LIBRARIES, isModellingLibrary } from '../kinds'
-import { drawnAsSysml, emptySysmlForm, sysmlFormOf, sysmlOfForm } from '../sysmlForm'
+import { drawnAsSysml, drawnInSysmlOutline, emptySysmlForm, sysmlFormOf, sysmlOfForm } from '../sysmlForm'
 import { sysmlDashed, sysmlEndMark } from '../sysmlEnds'
 import { isSysmlNotation } from '../../../lib/sysmlInUse'
 import { keyList } from '../../../export/key'
@@ -46,6 +46,14 @@ describe('a card of behaviour', () => {
     expect(drawnAsSysml({ kind: 'box', sysml: { metaclass: 'StateUsage' } })).toBe(true)
   })
 
+  it('draws a send and an accept in the outline SysML gives them, with their keyword and title', () => {
+    expect(drawnInSysmlOutline({ shape: 'tag', sysml: { metaclass: 'SendActionUsage' } })).toBe(true)
+    expect(drawnInSysmlOutline({ shape: 'odd', sysml: { metaclass: 'AcceptActionUsage' } })).toBe(true)
+    expect(drawnInSysmlOutline({ shape: 'cloud', sysml: { metaclass: 'AcceptActionUsage' } })).toBe(false)
+    expect(drawnInSysmlOutline({ shape: 'folder', sysml: { metaclass: 'Package' } })).toBe(false)
+    expect(drawnInSysmlOutline({ sysml: { metaclass: 'SendActionUsage' } })).toBe(false)
+  })
+
   it('lists an action\'s parameters as pins, in on the left and out on the right; a state\'s actions', () => {
     expect(sysmlCompartmentsOf({ metaclass: 'ActionDefinition', parameters: [{ name: 'fuel', type: 'Fuel', direction: 'in' }, { name: 'torque', direction: 'out' }] })).toEqual([
       { name: 'parameters', rows: ['in fuel : Fuel', 'out torque'], pins: ['in', 'out'] },
@@ -84,7 +92,7 @@ describe('the key of behaviour', () => {
     const entries = keyList({
       kinds: [],
       shapes: [],
-      sysml: { definitions: false, usages: true, abstract: false, packages: false, ports: false, relationships: ['Succession', 'Transition'], nodes: ['StartNode', 'ForkNode', 'JoinNode', 'DoneNode'], pins: true, guards: true },
+      sysml: { definitions: false, usages: true, abstract: false, packages: false, ports: false, relationships: ['Succession', 'Transition'], nodes: ['StartNode', 'ForkNode', 'JoinNode', 'DoneNode'], pins: true, guards: true, signals: ['SendActionUsage', 'AcceptActionUsage'] },
     } as never)
     expect(entries.filter((entry) => entry.id.startsWith('sysml:')).map((entry) => [entry.id, entry.words])).toEqual([
       ['sysml:usage', 'Usage: rounded corners, name : Type'],
@@ -93,6 +101,8 @@ describe('the key of behaviour', () => {
       ['sysml:start', 'Start: where it starts'],
       ['sysml:fork-join', 'Fork or join'],
       ['sysml:done', 'Done: where the action ends'],
+      ['sysml:send', 'Send action: a box pointed at its right'],
+      ['sysml:accept', 'Accept action: a box with a notch at its left'],
       ['sysml:pin', "Parameter: a pin on its action's border, in left, out right"],
       ['sysml:guard', 'Guard, in brackets'],
     ])

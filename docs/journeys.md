@@ -5055,7 +5055,8 @@ Test: `apps/web/e2e/j145-sysml-behaviour.spec.ts`
    a state def "VehicleStates" that enters "Off", with the states "Off", "Starting" (its entry action
    `ignite`) and "On", and the transitions from "Off" to "Starting" on "StartSignal", from "Starting"
    to "On" if "fuelOk", and from "On" to "Off" on "OffSignal"; and an action def "CheckFuel" that
-   starts, decides "enough" and is done if "fuelOk", else goes on to "refuel".
+   starts, decides "enough" and is done if "fuelOk", else goes on to "refuel", then accepts `full`
+   ("tanked") and sends a new `Torque` ("notify").
 2. Open "Vehicle", then "ProvidePower"; go back to "Vehicle" and open "VehicleStates".
 3. Go back to the Overview and export it as SysML v2 (File, Export, SysML v2).
 4. Open "Vehicle", then "VehicleStates". Connect "Starting" to "Off", pick "Transition" under "SysML
@@ -5076,7 +5077,10 @@ done a bull's eye, and six successions, each an arrow to the next; the flow of h
 "Off", and three transitions, each labelled with its trigger or its guard (`[fuelOk]`). Exported
 unedited, the file is the one imported, byte for byte. The transition drawn says "Abort" on its line;
 exported, only one line is new, `transition first Starting accept Abort then Off;`, the last member of
-"VehicleStates". In "CheckFuel" the decision's `else refuel;` is a succession labelled `[else]`. The
+"VehicleStates". In "CheckFuel" the decision's `else refuel;` is a succession labelled `[else]`; the send "notify" is
+drawn as a box pointed at its right and the accept "tanked" as a box with a notch at its left, as UML
+draws a send-signal and an accept-event action, each with its keyword («send», «accept»), and the key
+explains both. The
 transition drawn from the action "refuel" to the decision "enough" is drawn, not refused, and the hints
 say twice that it does not run between states: it starts at Action 'refuel' and ends at Decide 'enough',
 "which is no state".

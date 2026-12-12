@@ -121,7 +121,9 @@ then the other views and the hints (SysML 9/10, J147). The owner's decisions are
   `ModelObject.parent`). A port usage is a box on its owner's border, as one drawn (J139). An
   attribute usage owned by a box that lists attributes is a row of its compartment when a row says
   all of its header but its value (its own name, at most one type, a multiplicity, a direction, a
-  short name, no members, no other modifier); else a box. A box's first `doc` is its `doc`.
+  short name, no members, no other modifier); else a box. A port usage is a row of its owner's
+  compartment "ports" instead where the package at the end lists it so (`DiagramRow`, below "The
+  export") and a row says all of it. A box's first `doc` is its `doc`.
 - **Lines**: a definition's `:>` that names a box of the file is a `Specialization`, a usage's `:>`
   a `Subsetting`, its `:>>` a `Redefinition`; a `dependency` whose clients and suppliers are all
   boxes a `Dependency` from each client to each supplier, labelled with its name. A usage's type is
@@ -179,7 +181,12 @@ then the other views and the hints (SysML 9/10, J147). The owner's decisions are
   feature typing as the type where the box says none, in the header; dependencies and plain lines
   as `dependency Name from A to B;` after the boxes. A name in a header is the target's name alone
   where SysML finds it from there, else qualified as far as needed, else from the top (`$::`,
-  `sysmlReferenceName`).
+  `sysmlReferenceName`). It is found as SysML's name resolution finds it (KerML 8.2.3.5): among the
+  owned members of each owner outward, and the members it inherits, as far as the diagram knows its
+  supertypes (the lines of specialization, subsetting, redefinition and feature typing, and a type
+  that names a box; `SysmlTree.generals`): an inherited member hides a box of the same name further
+  out, which is then qualified (`part e : P::Engine;`). A supertype of the standard library is
+  unknown and hides nothing.
 - **An imported text is written from itself** (`SysmlTextEditor`), changed only where the
   workspace differs from what the text says; unedited, byte for byte. What changed is found by
   comparing, not by replaying the history: each box names its element by `origin` (else, a box
@@ -193,15 +200,35 @@ then the other views and the hints (SysML 9/10, J147). The owner's decisions are
   anew where its lines changed (names that are no box, the standard library's, stay), and a
   dependency statement goes when one of its lines did, a new line is a statement at the end.
   A box whose metaclass changed is taken out and written anew. An edit the text has no place for
-  is a `DiagramFormatError` with the box's name.
+  is a `DiagramFormatError` with the box's name. A short name (`<V1>`, a requirement's id) is set,
+  changed or taken out where it stands, on a box and on a row (`setShortName`), quoted as it was.
+- **The names of the text follow** (`text/exportNames.ts`, `keepNamesFound`): after the edits, every
+  name of the text is read again as the document resolves it (owned, inherited, aliased, imported,
+  outward), and one that no longer finds what it found is written anew: a box moved to another owner,
+  a short name changed, a rename that an inherited member of the same name now hides. It gets the
+  shortest name that finds its element from where it is written, a qualified one stays qualified
+  (`Vehicles::Engine` becomes `Power::Engine`, not `Engine`), a `$::` one from the top, and a name
+  that used the old short name the new one. A name that found nothing before (the standard
+  library's) stays as written. Only the first step of a chain is looked at (`engine.mass` follows
+  `engine`). Unedited, nothing is read again.
 - **The package at the end** (`DiagramLayouts`, `sysml/tree.ts` `sysmlDrawingOf`) is the layout of
   every view (the view by its title, the view inside a box by the box's qualified name), and, only
   where there is one, what the diagram draws that SysML has no word for: `DiagramView` (a level or
   a notation other than a context diagram in the SysML general view), `DiagramBox` (a box's id and
   C4 kind, description, technology, `external`, instances, `sysml = false` for a box with no SysML
-  data, `role = "boundary"` for C4's frame) and `DiagramLine` (a plain line, written as a
-  dependency). The import reads them back (`readSysmlDrawing`): a C4 diagram goes through SysML v2
-  and comes back the same, which the format's contract asks. An imported text keeps its own
+  data, `role = "boundary"` for C4's frame and `role = "enclosing"` for the box around it, J96, a
+  part around the frame and its siblings; its `fill`, its `shape` where it is not its metaclass's,
+  its `icons` by their names with a space between), `DiagramLine` (a plain line, written as a
+  dependency; with `metaclass`, a line of SysML the text writes itself, for its `colour` and
+  `style`, dashed or dotted, after the plain ones in an order of their own, as the text reads its
+  lines back in its order, not the diagram's) and `DiagramRow` (a port of the compartment "ports", written as a
+  `port`, which the import would read as a box: `compartment = "ports"`). The import reads them
+  back (`readSysmlDrawing`): a C4 diagram goes through SysML v2 and comes back the same, which the
+  format's contract asks. Each new feature is an optional `ScalarValues::String` as before, and a
+  definition lists the features added after the first texts (`fill`, `shape`, `icons`,
+  `metaclass`, `colour`, `style`) only where a usage says them: a text written before stays as it
+  was. `DiagramElement.icons` carries a box's icons from the workspace (`sysmlDiagramOfView`) and
+  back (`importDiagram`); the other formats leave them out. An imported text keeps its own
   package while nothing but names changed: the import notes what the export would then write, each
   box named by its element, not its name (`SysmlSource.layout`); the export writes the package anew
   only when that differs, or when it names a box that was renamed or moved.
@@ -219,11 +246,33 @@ then the other views and the hints (SysML 9/10, J147). The owner's decisions are
   workspace (imported, then the view exported); one element renamed in each of the 295 with a box of
   a plain name: in all of them only that name and the 210 names that pointed to it changed, and the
   text read again. All 310 written back in 0.9 s.
-- **Not yet:** the names that point to a moved box (a qualified one may find nothing where it is
-  now), a short name changed on a box (the text keeps its own), a port of the compartment
-  "ports" (written as a port, it comes back as a port on the border), the colour, shape, line style
-  and icons of boxes and lines, an enclosing boundary (C4's, J96); a name that another element
-  hides (an inherited member of the same name) is not looked for.
+- **Measured** again on 2026-12-12 (#95's gaps, same corpus, outside the repository): all 310 still
+  written back byte for byte, as the format and through a workspace, and imported into valid
+  workspaces. In each of the 245 files with a definition in a package, that definition moved to the
+  top of the file: every name of the text that found an element before finds the same one after, in
+  all 245; without `keepNamesFound`, 100 names in 38 files found nothing or something else. One box
+  renamed in each of 281 files: no name found another element after the rename. The 310 files
+  read, written and compared in 3.8 s together, the format's round trip 0.6 s of it.
+  With SysML 7/10 and 8/10 merged: still 310 of 310 both ways (a sequence's messages imported as
+  the app does, `importNamedInteractions`); moved in 250 files, every name followed (103 names in 40
+  files without `keepNamesFound`).
+- **Which path a "through a workspace" number measures** (#98, 2026-12-12): the app imports a file
+  with one event, `diagramImported` (the file's places on top and inside), which runs
+  `importDiagram`, then `importNamedInteractions` (the sequences), then what every change runs
+  (`keptPorts`, …). `importDiagram` alone leaves the sequences out (307 of 310 then), and
+  `importDiagram` with `importNamedInteractions` but without the event skipped `keptPorts`, which
+  moved a port of a port on a frame 40 px on every change (`frameOf` grew around the ports stuck on
+  the frame's own port): 5 files then came back with a layout nobody made. Measured since through
+  the event: 310 of 310 byte for byte, and as the format and as `importDiagram` with
+  `importNamedInteractions` 310 of 310 too. `deploy/sysml-check`'s read step measures the event's
+  path, so this cannot be missed again.
+- **Not yet:** a name further along a chain that points to a moved box (`car.engine` where `engine`
+  moved out of the car's type) stays as written; a name written by a header the export rewrites
+  (its lines changed) is the tree's, not read again in the text. A port row taken out leaves its
+  `DiagramRow` in a package the diagram would otherwise not write. A package that lost its folder
+  (no shape) comes back with it. On a workspace the box around the boundary follows from the
+  nesting and the kinds (C4's are drawn around by default); a view's own switch
+  (`View.enclosing`, "Draw … around it") is not kept. A line has no icons.
 
 ## The interconnection view (SysML 4/10, J142)
 
@@ -367,9 +416,8 @@ then the other views and the hints (SysML 9/10, J147). The owner's decisions are
   their stakeholders and frames one stands in a requirement (`frame c3[0..*];` of a requirement def
   in `RequirementTest.sysml`), now a row; the others stand in viewpoints and concern defs and stay
   text: 6,015 `unmapped` entries (boxes' and files'), one fewer than before.
-- **Not yet:** a short name changed on an imported requirement (as any box, SysML 3/10); a
-  `require` that names a requirement stays kept text, and so do stakeholders, concerns and frames
-  outside a requirement (actors are boxes since SysML 7/10, below).
+- **Not yet:** a `require` that names a requirement stays kept text, and so do stakeholders,
+  concerns and frames outside a requirement (actors are boxes since SysML 7/10, below).
 
 ## Cases and sequences (SysML 7/10, J145)
 
@@ -470,14 +518,16 @@ The action flow view and the state transition view, from files of their own: `sy
   row, `in` on the left, `out` on the right, `inout` both (`.is-pin` in `main.css`, the compartment
   "parameters"); a state's `entry`, `do` and `exit` as written after the keyword (`action
   ignite`), listed in the compartment "actions", and `isParallel`; a send's `payload`, `via` and
-  `receiver`, an accept's `payload` and `via`, as written. A send or an accept named by its keyword
-  alone is titled with what it says (`Stop() to driver`).
+  `receiver`, an accept's `payload` and `via`, as written; a perform's `performs`, the action it
+  performs as written after `perform` (`perform steer;`) or `::>`. A send or an accept named by its
+  keyword alone is titled with what it says (`Stop() to driver`), a perform with what it performs.
 - **Lines** (`SYSML_BEHAVIOUR_CONNECTIONS`): a `Succession` (its `guard`) and a `Transition` (its
   `trigger`, what follows `accept`; its `guard`; its `effect`, what follows `do`), each kept as
   written, not evaluated. Their line says them, `trigger [guard] / effect` (`sysmlLineLabel`): the
   model writes the label when the parts change (`connect`, `setConnectionSysml`), the line's form
   has the fields of a transition (a succession its guard). An open arrow at what comes next, the
-  line solid.
+  line solid. A decision's `else b;` is a succession whose guard is `else` (`SYSML_ELSE_GUARD`,
+  `isSysmlElse`), drawn `[else]` as UML draws it: a guard typed `else` is the else.
 - **Views.** `sysmlActionFlow` ("SysML action flow view") and `sysmlStateTransition` ("SysML state
   transition view") are SysML's notations (`isSysmlNotation`); they open "Add shape" on the
   libraries "SysML action" and "SysML state". An action opens onto an action flow, a state onto a
@@ -490,34 +540,75 @@ The action flow view and the state transition view, from files of their own: `sy
   state's `entry`, `do` and `exit` on one line are its parts; one of several lines is kept text. A
   succession is a line: `first a then b;`, and `then b;` (or a member written `then …`) from the
   member before it that is an occurrence (no succession, flow, connection or attribute);
-  `first a if g then b;` (with `succession` or without) and `if g then b;` after a decision a succession with a guard.
-  A transition, and in a state `accept S then B;` from the state before it, is a line with its
-  parts. A statement with an end that is no box, and `else b;`, is kept as text.
+  `first a if g then b;` (with `succession` or without) and `if g then b;` after a decision a succession with a guard;
+  `else b;` from the member before it that is an occurrence (its decision, past the `if … then` lines), a
+  succession whose guard is `else`. A transition, and in a state `accept S then B;` from the state
+  before it, is a line with its parts. A perform's target (`perform steer;`) is its `performs`. A
+  statement with an end that is no box is kept as text.
 - **The export** writes them fresh: a parameter `in item fuel : Fuel;`, a state's actions, a
   control node `fork f;`, an action's start `first start;` and a state's `entry;` with its
-  successions right after it (`then Off;`), a done as nothing; each succession and transition a
-  statement at the end of the owner of its source (`first a then b;`, `first a if g then b;`,
-  `transition first A accept S if g do e then B;`). Into an imported text it compares each
-  line with the line the import read from its statement: one still there stays; one whose parts
-  changed is written anew in its place; one gone is taken out; a new one is a statement at the end
-  of its owner, after a state's own `entry;` for its start. Parameters and a state's actions are
-  edited in place. Unedited, byte for byte.
+  successions right after it (`then Off;`), a done as nothing; an else succession right after its
+  source (`decide d; else b;`); each other succession and transition a statement at the end of the
+  owner of its source (`first a then b;`, `first a if g then b;`, `transition first A accept S if g
+  do e then B;`); a perform `perform steer;`, or `perform action p : P ::> steer;` with a name of its
+  own. Into an imported text it compares each line with the line the import read from its
+  statement: one still there stays; one whose parts changed is written anew in its place, with the
+  name it had (`transition toOn first …`, `succession feed first …`) and, where it followed the
+  member before it (`then b;`, `if g then b;`) and stands in an action, again so; one gone is taken
+  out, and one written in a box's own header (`then fork f;`) takes the `then` out of it
+  (`fork f;`); a new one is a statement at the end of its owner, after a state's own `entry;` for
+  its start, and an else after its source and the `if … then` lines that follow it, indented as
+  they are. Parameters, a state's actions, `parallel` (with a body made for it: `state s parallel
+  { }`, as SysML's grammar wants), what a send or an accept says (each of
+  payload, `via`, `to` in its place) and a perform's target are edited in place
+  (`SysmlTextEditor.setParallel`, `setActionPart`, `setPerformed`, `setThen`). Unedited, byte for
+  byte.
+- **The layout annotation** keeps the places of an action's start and done too, named as SysML
+  names them, after their owner: `("Vehicle::ProvidePower::start", …)`, `…::done`, the first of each
+  in an owner (`sysmlDrawing` in `tree.ts`, `places` in `import.ts`); a state machine's start is
+  `…::start` as well. Before, they had no row and were arranged anew. The rows of #95's line styles
+  name them so too: a succession to a done keeps its colour and line. A line from or to a box with
+  no qualified name (`decide;`) has no row, and its style is not kept.
 - **The official examples check** has the pilot read a drawn action flow and state machine written
   fresh (`exported-drawn-behaviour`) and the round trip `round-trip-behaviour` as written, rewritten
   and exported with a succession and a guarded transition added (`exportedSysml`); on 2026-12-12 it
   accepted all 18 samples and the 252 rewritten examples. It refused `succession first a if g then
   b;` (a syntax error: the guarded succession is written without `succession`) and a target
   transition `accept S then B;` that does not follow its state directly, which the import reads
-  all the same (nothing is refused).
+  all the same (nothing is refused). The gaps closed after it (#98, 2026-12-12) are in the samples
+  too: `round-trip-behaviour` has an else and a perform, `round-trip-behaviour-edited`
+  (`editedBehaviour`) moves `parallel` from one state to another, changes what a send and an accept
+  say and what the perform performs, a guard of the named transition `toOn`, turns a guard into
+  `else` and the else into a guard, and takes a header's `then` out; `exported-drawn-behaviour` has
+  a decision's else, a perform `perform action again ::> generate;` and its start and done placed.
+  The pilot accepted all 33 samples and the 252 rewritten examples. It refused `state Off parallel;`
+  first (a parallel state takes a body): the writer and the editor write `parallel { }` since. On
+  the Release, the 310 `.sysml` files of `sysml/` and `sysml.library/` still import and export
+  unedited byte for byte, as the format and through the event `diagramImported`; 4 `else` lines and 73 perform targets are read into the model now.
+- **Hints** (`sysml/behaviourHints.ts`, in `SYSML_RULES`): `sysml.transition-end`, a transition
+  that starts or ends at no state (a start and a done count as one); `sysml.succession-end`, a
+  succession that starts or ends at no action, state, start, done or other control node, both by
+  `sysmlEndRule`; `sysml.perform-action`, a perform that names no action (no `performs` and no
+  type), or names a box of another kind, or nothing in the workspace (a chain `a.b` by its last
+  name; a name of the standard library not checked). Warnings, never refusals.
 - **Not yet:** a flow of items between parameters (`flow of Fuel from a.out to b.in`) is a line
   between the actions, its chains naming the parameters (SysML 4/10, "Flows in actions"); it does
-  not run to the pins themselves, which are rows, no boxes. A change of `parallel`, of what a send
-  or an accept says, of a perform's target, or the removal of a succession written in a box's own
-  header (`then fork f;`) is refused in words ("is changed in the text only"). `else b;` after a
-  decision, the `then` after an entry action that says more than `entry;`, the names of successions
-  and transitions (written anew without them when their parts change), the places of a start and a
-  done in the layout annotation (they are arranged anew). A send or an accept is drawn as a card,
-  not as SysML's pentagon or notched box. Hints about behaviour.
+  not run to the pins themselves, which are rows, no boxes. The `then` after an entry action that
+  says more than `entry;`. An else succession from a start that is no element of the text
+  (`first start then a;`) is refused in words, having nowhere to stand; one in a state's body is
+  written `else b;` as in an action, which SysML's grammar may not take there (not checked by the
+  pilot). A send or an accept is drawn as a card, not as SysML's pentagon or notched box.
+- **A box of no name of its own** (`accept go : Go;`, `perform steer;`, `decide;`, named by its
+  keyword in the app) is given one in the text when a new line names it: its keyword's first word
+  and a number, `then action accept1 accept go : Go;`, `perform action perform1 ::> steer;`,
+  `decide decide1;` (`SysmlTextEditor.rename`, `naming` in `editBehaviourLines`); a new box so named
+  gets it in a fresh text too (`withBehaviourNames`). The name is one that nothing finds yet from
+  where the box stands, as #95's resolution finds names (owned, inherited, further out:
+  `sysmlNameFinds`), and the line names the box through `sysmlReferenceName` like any other. A name, not a feature chain: an unnamed
+  feature has no chain to reach it by. Where the box stands in another owner than the line's
+  statement, the edit is refused in words. Before, the keyword was written as its name, which
+  does not read; the pilot reads both samples with it (`round-trip-behaviour-edited`,
+  `exported-drawn-behaviour`).
 
 ## Allocations and views (SysML 8/10, J146)
 
@@ -598,6 +689,9 @@ agent's `check_diagram`, as UML's do; "SysML rules" switches them off for the wo
 | `sysml.requirement-end` | a satisfy or a verify ends at no requirement, a derivation starts or ends at none (SysML 5/10, below "Requirements") | warning | the line |
 | `sysml.include-end` | an include starts or ends at no use case (SysML 7/10, "Cases and sequences") | warning | the line |
 | `sysml.actor-owner` | an actor stands in no case or requirement (SysML 7/10) | warning | the box |
+| `sysml.transition-end` | a transition starts or ends at no state, start or done (SysML 6/10, "Behaviour") | warning | the line, once for each such end |
+| `sysml.succession-end` | a succession starts or ends at no action, state, start, done or control node (SysML 6/10) | warning | the line, once for each such end |
+| `sysml.perform-action` | a perform names no action: nothing it performs and no type, a box of another kind, or nothing in the workspace (SysML 6/10) | warning | the box |
 
 - **Names** (`nameResolver` in `sysml/hintParts.ts`): a name resolves to a SysML box of that name or
   short name, anywhere in the workspace (a box has no `import` to narrow it down); a qualified name
@@ -641,8 +735,10 @@ export of SysML v2.**
 - **Read**, in the app's image of the check (`deploy/sysml-check/read.check.ts`, run by vitest with
   its own config, so it is no test of `pnpm test`): every `.sysml` and `.kerml` file under `sysml/`,
   `kerml/` and `sysml.library/` reads with our parser (`.kerml` as KerML), prints back byte for byte,
-  and each `.sysml` file imports (`readSysmlDiagram`, `validateDiagram`, `importDiagram` into an
-  empty workspace, `validateWorkspace`). A `.kerml` file is not imported: the import reads SysML.
+  and each `.sysml` file imports as the app imports it (`readSysmlDiagram`, `validateDiagram`, the
+  event `diagramImported` into an empty workspace, `validateWorkspace`) and exports unedited from
+  that view byte for byte (`sysmlDiagramOfView`): the table's "Imported" counts files that do both.
+  A `.kerml` file is not imported: the import reads SysML.
 - **Write**: the pilot reads, with the standard library it ships loaded, one file at a time
   (`SysMLInteractive`, as its Jupyter kernel does; `SysmlCheck.java` calls it, nothing of it ported):
   - our own models (`sysml/testing/sysmlSamples.ts`, written out by apps/web
@@ -692,6 +788,11 @@ export of SysML v2.**
   occurrence def, one to an event occurrence), the same edited (`editedCases`: an objective and a subject
   changed, a verify and an include drawn, the messages turned round and one added) and a drawn model
   fresh (`exported-cases-drawn`).
+  #95's gaps added three: `exported-drawn-styled` (colours, a shape, icons, a coloured line of SysML
+  and a plain one, ports of the compartment "ports"), `exported-c4-enclosed` (C4's boundary and the
+  box around it) and `round-trip-vehicles-moved` (a box moved, its names followed, a short name, a
+  colour, a port row). On 2026-12-12 the pilot read all 30 samples and the 252 rewritten examples;
+  with SysML 7/10 and 8/10 merged, all 40 samples and the 252 rewritten examples.
 - **Requirements (SysML 5/10)** are in the samples too: `round-trip-requirements` (requirements with
   ids, text, subject and constraints, nested; satisfy, verify, derivation, refinement), the same
   edited (`editedRequirements`: a subject, a constraint and an expression changed, each line drawn
@@ -725,6 +826,7 @@ export of SysML v2.**
 | The interconnection view (SysML 4/10): its metaclasses and parts, its hint; read and written; on the canvas | `sysml/interconnection.ts`, `sysml/interconnectionHints.ts`, `sysml/text/importInterconnection.ts`, `sysml/text/exportInterconnection.ts`, `canvas/sysmlInterconnection.ts` |
 | The official examples check: the image, the read, the pilot's side, the known gaps; our samples and round-trip cases | `deploy/sysml-check/` (`check`, `Dockerfile`, `read.check.ts`, `SysmlCheck.java`, `gaps.tsv`), `sysml/testing/sysmlSamples.ts`, apps/web `lib/__tests__/sysmlSamples.spec.ts` |
 | The export: the format, a view as a diagram, the tree, names and the package at the end; fresh and edited text | `sysml/format.ts` (`sysmlFormat`), `sysml/view.ts` (`sysmlDiagramOfView`), `sysml/tree.ts` (`sysmlTree`, `sysmlReferenceName`, `sysmlDrawingOf`), `sysml/text/export.ts`, `sysml/text/layout.ts` (`readSysmlDrawing`) |
+| The names of an edited text that must still find their element; the shortest name from a place | `sysml/text/exportNames.ts` (`keepNamesFound`), `SysmlTextDocument.nameFrom`, `SysmlTextEditor.setReferenceStart`, `setShortName` |
 | Requirements: metaclasses, parts, lines and compartments; their import and export; the grid; the hint | `sysml/requirements.ts`, `sysml/text/importRequirements.ts`, `sysml/text/exportRequirements.ts`, `sysml/requirementGrid.ts`, `sysml/requirementHints.ts`, apps/web `canvas/sysmlRequirements.ts`, `RequirementsGrid.vue` |
 | Behaviour (SysML 6/10): metaclasses, parts, sizes, notations; the import and the export of actions and states | `sysml/behaviour.ts`, `sysml/text/importBehaviour.ts`, `sysml/text/exportBehaviour.ts` |
 | Behaviour in the app: the libraries "SysML action" and "SysML state", the signs, pins and compartments, a transition's fields, the key | `canvas/kinds.ts`, `sysml/features.ts` (`sysmlCompartmentsOf`), `ObjectNode.vue`, `ConnectionEdge.vue`, `export/key.ts`, `export/svg.ts` |

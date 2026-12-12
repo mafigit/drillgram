@@ -8,7 +8,8 @@ import type { RuleHint, HintRule } from '../diagram/hints'
 
 // SysML's hints about cases (SysML 7/10), beside `hints.ts`: an include joins two use cases (the
 // hook `sysmlEndRule`), an actor is one of a case or a requirement, where SysML's grammar takes
-// it, and what cases, actors and performs are typed by. Said, never refused.
+// it, and what cases and actors are typed by (a perform's type is `sysml.perform-action`'s,
+// behaviourHints.ts). Said, never refused.
 
 /** An include that starts or ends at no use case: "Include 'Drive' to 'engine' ends at Part 'engine', which is no use case: …". */
 const includeEnd: HintRule = sysmlEndRule({
@@ -39,15 +40,13 @@ interface Typing {
 }
 
 const PART_OR_ITEM = ['PartDefinition', 'ItemDefinition']
-const ACTION_OR_CASE = ['ActionDefinition', 'UseCaseDefinition', 'AnalysisCaseDefinition', 'VerificationCaseDefinition']
 
-/** By metaclass: an actor is a part (a part or item def), a case usage one of its kind's definition, a perform an action or a case. */
+/** By metaclass: an actor is a part (a part or item def), a case usage one of its kind's definition. */
 const TYPED_BY: Readonly<Record<string, Typing>> = {
   ActorUsage: { by: PART_OR_ITEM, says: 'types an actor by a part or item definition' },
   UseCaseUsage: { by: ['UseCaseDefinition'], says: 'types a use case by a use case definition' },
   AnalysisCaseUsage: { by: ['AnalysisCaseDefinition'], says: 'types an analysis case by an analysis case definition' },
   VerificationCaseUsage: { by: ['VerificationCaseDefinition'], says: 'types a verification case by a verification case definition' },
-  PerformActionUsage: { by: ACTION_OR_CASE, says: 'performs an action or a case, typed by its definition' },
 }
 
 /** A case's subject, as the requirements' is: a part or an item. */
@@ -55,8 +54,8 @@ const SUBJECT: Typing = { by: PART_OR_ITEM, says: 'types a subject by a part or 
 
 /**
  * `sysml.case-typing`: an actor or a case's subject typed by what is no part or item definition, a
- * use case, analysis or verification case typed by no definition of its kind, a perform (an include
- * is one, drawn as a line: `sysml.include-end`) by no action or case. Only names that are boxes of
+ * use case, analysis or verification case typed by no definition of its kind (a perform's type is
+ * `sysml.perform-action`'s; an include is a line, `sysml.include-end`'s). Only names that are boxes of
  * the workspace; a name two boxes have is taken as the one that fits, as `sysml.typing-kind` does.
  */
 const caseTyping: HintRule = (ws) => {

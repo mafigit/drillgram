@@ -76,6 +76,7 @@ describe('the SysML rows of a box\'s form (J139)', () => {
       payload: '',
       via: '',
       receiver: '',
+      performs: '',
       objective: '',
     })
     expect(sysmlOfForm(form, VEHICLE)).toEqual(VEHICLE)

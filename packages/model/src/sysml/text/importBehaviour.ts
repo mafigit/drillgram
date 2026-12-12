@@ -1,5 +1,5 @@
 import { isSysmlToken, printSysml } from './cst'
-import { isSysmlAction, isSysmlState, sysmlLineLabel } from '../behaviour'
+import { isSysmlAction, isSysmlState, SYSML_ELSE_GUARD, sysmlLineLabel } from '../behaviour'
 import type { SysmlNode } from './cst'
 import type { SysmlTextDocument, SysmlTextElement, SysmlTextReference } from './document'
 import type { SysmlBehaviourMetaclass, SysmlBehaviourParts } from '../behaviour'
@@ -22,7 +22,8 @@ import type { DiagramElement, Relationship } from '../../diagram/model'
 //   attribute). `if g then b;` after a decision, and `first a if g then b;` (or with `succession`), is a
 //   succession with a guard. A transition (`transition first A accept S if g do e then B;`, and in a
 //   state `accept S then B;` from the state before it) is a line with its trigger, guard and effect
-//   as written. A statement with an end that is no box, and `else b;`, is kept as text.
+//   as written; `else b;` after a decision a succession whose guard is `else`. A perform's target
+//   (`perform steer;`) is its `performs`. A statement with an end that is no box is kept as text.
 
 /** What the import's reading gives this file. */
 export interface SysmlBehaviourHost {
@@ -104,6 +105,9 @@ function said(node: SysmlNode | undefined, keyword?: string): string | undefined
   return text === '' || /[\r\n]/.test(text) ? undefined : text
 }
 
+/** A text on one line, or nothing. */
+const oneLine = (text: string | undefined) => (text === undefined || /[\r\n]/.test(text) ? undefined : text)
+
 /** A state's action as written after its keyword, without the `;`: one line only. */
 export function stateAction(element: SysmlTextElement): string | undefined {
   const text = element.text.slice(element.membership!.length).replace(/;\s*$/, '').trim()
@@ -154,6 +158,7 @@ export class SysmlBehaviourReader {
         receiver: said(part(node, 'To'), 'to'),
       }),
       ...(metaclass === 'AcceptActionUsage' && { payload: said(part(trigger, 'Payload') ?? part(trigger, 'TriggerValue')), via: said(part(trigger, 'Via'), 'via') }),
+      ...(metaclass === 'PerformActionUsage' && { performs: oneLine(element.references.find((reference) => reference.role === 'referenceSubsetting')?.text) }),
     }
   }
 
@@ -267,7 +272,14 @@ export class SysmlBehaviourReader {
     const node = element.node
     const first = node.children.find((child) => isSysmlToken(child) && child.kind !== 'whitespace' && child.kind !== 'note' && child.kind !== 'comment')
     const keyword = first !== undefined && isSysmlToken(first) ? first.text : undefined
-    if (keyword === 'else') return false
+    if (keyword === 'else') {
+      // `else b;`: from the member before it, as `then b;` (the decision, past its `if … then` lines).
+      const from = this.before(element, owner)
+      const to = this.endOf(element.references.find((reference) => reference.role === 'target' || reference.role === 'end'), owner, 'done')
+      if (from === undefined || to === undefined) return false
+      this.push(lines, { from, to, sysml: { metaclass: 'Succession', guard: SYSML_ELSE_GUARD } }, element)
+      return true
+    }
     const trigger = said(part(node, 'Trigger'), 'accept')
     const guard = said(part(node, 'Guard'), 'if')
     const effect = said(part(node, 'Effect'), 'do')

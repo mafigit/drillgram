@@ -58,6 +58,10 @@ describe('a card of behaviour', () => {
     expect(sysmlOfForm(sysmlFormOf(state), state)).toEqual(state)
     const send: SysmlElement = { metaclass: 'SendActionUsage', payload: 'Stop()', via: 'p', receiver: 'driver' }
     expect(sysmlOfForm(sysmlFormOf(send), send)).toEqual(send)
+    // What a perform performs (`perform steer;`), a field of its own.
+    const perform: SysmlElement = { metaclass: 'PerformActionUsage', performs: 'providePower.generate' }
+    expect(sysmlFormOf(perform).performs).toBe('providePower.generate')
+    expect(sysmlOfForm(sysmlFormOf(perform), perform)).toEqual(perform)
     expect(sysmlOfForm({ ...emptySysmlForm('ActionDefinition'), parameters: ['in fuel : Fuel', '', 'out torque : Torque'] })).toEqual({
       metaclass: 'ActionDefinition',
       parameters: [{ name: 'fuel', type: 'Fuel', direction: 'in' }, { name: 'torque', type: 'Torque', direction: 'out' }],

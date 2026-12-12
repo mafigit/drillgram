@@ -304,8 +304,8 @@ package Mission {
 }
 `,
   },
-  // SysML 6/10: an action flow with parameters, a fork and a join, a decision, a send and an accept; a
-  // state machine with its start, a state's entry, do and exit, a parallel state, transitions with a
+  // SysML 6/10: an action flow with parameters, a fork and a join, a decision with an else, a send, an
+  // accept and a perform; a state machine with its start, a state's entry, do and exit, a parallel state, transitions with a
   // trigger, a guard and an effect.
   {
     name: 'round-trip-behaviour',
@@ -331,9 +331,11 @@ package Mission {
         join joinPower;
         then decide check;
             if true then report;
+            else done;
         action report;
         then send new StartSignal() to driver;
         then accept off : OffSignal;
+        then perform generateTorque;
         then done;
     }
     state def VehicleStates {
@@ -671,6 +673,10 @@ const DRAWN_BEHAVIOUR: Diagram = {
     { id: 'entry', kind: 'box', name: 'start', inside: 'machine', sysml: { metaclass: 'StartNode' } },
     { id: 'off', kind: 'box', name: 'Off', inside: 'machine', sysml: { metaclass: 'StateUsage', do: 'action idle' } },
     { id: 'on', kind: 'box', name: 'On', inside: 'machine', sysml: { metaclass: 'StateUsage', isParallel: true, entry: 'action ignite' } },
+    { id: 'check', kind: 'box', name: 'check', inside: 'power', sysml: { metaclass: 'DecisionNode' } },
+    { id: 'again', kind: 'box', name: 'again', inside: 'power', sysml: { metaclass: 'PerformActionUsage', performs: 'generate' } },
+    // Named by its keyword alone, as the library names a new one: the export names it, `accept1`.
+    { id: 'waiting', kind: 'box', name: 'accept', inside: 'power', sysml: { metaclass: 'AcceptActionUsage', payload: 'go : Go' } },
   ],
   relationships: [
     { from: 'start', to: 'split', sysml: { metaclass: 'Succession' } },
@@ -678,10 +684,55 @@ const DRAWN_BEHAVIOUR: Diagram = {
     { from: 'split', to: 'cool', label: '[true]', sysml: { metaclass: 'Succession', guard: 'true' } },
     { from: 'generate', to: 'joined', sysml: { metaclass: 'Succession' } },
     { from: 'cool', to: 'joined', sysml: { metaclass: 'Succession' } },
-    { from: 'joined', to: 'done', sysml: { metaclass: 'Succession' } },
+    { from: 'split', to: 'waiting', sysml: { metaclass: 'Succession' } },
+    { from: 'waiting', to: 'joined', sysml: { metaclass: 'Succession' } },
+    { from: 'joined', to: 'check', sysml: { metaclass: 'Succession' } },
+    { from: 'check', to: 'again', label: '[false]', sysml: { metaclass: 'Succession', guard: 'false' } },
+    { from: 'check', to: 'done', label: '[else]', sysml: { metaclass: 'Succession', guard: 'else' } },
     { from: 'entry', to: 'off', sysml: { metaclass: 'Succession' } },
     { from: 'off', to: 'on', label: 'Go / action report', sysml: { metaclass: 'Transition', trigger: 'Go', effect: 'action report' } },
   ],
+  // The start and the done placed too: their rows are named after their owner (`ProvidePower::start`).
+  layout: {
+    boxes: {
+      power: { x: 40, y: 40, width: 600, height: 400 },
+      start: { x: 20, y: 20, width: 40, height: 40 },
+      split: { x: 100, y: 30, width: 160, height: 20 },
+      done: { x: 500, y: 300, width: 40, height: 40 },
+      machine: { x: 700, y: 40, width: 400, height: 300 },
+      entry: { x: 20, y: 20, width: 40, height: 40 },
+    },
+    lines: [],
+  },
+}
+
+/**
+ * Behaviour imported and written by the export after edits (SysML 6/10, the gaps of #98): `parallel`
+ * moved from one state to another, what a send and an accept say, what a perform performs, a guard of
+ * a named transition, a guard turned into `else` and back, the succession of a box's own `then`
+ * taken out, and lines drawn to an accept and from a perform that have no name in the text.
+ */
+export function editedBehaviour(text: string): string {
+  const diagram = sysmlFormat.parse(text)
+  const named = (name: string) => diagram.elements.find((one) => one.name === name)!
+  const id = (name: string) => named(name).id
+  const lineOf = (from: string, to: string) => diagram.relationships.find((line) => line.from === id(from) && line.to === id(to))!
+  const on = named('On')
+  const { isParallel: _parallel, ...onParts } = on.sysml!
+  on.sysml = onParts
+  named('Off').sysml = { ...named('Off').sysml!, isParallel: true }
+  named('send').sysml = { ...named('send').sysml!, payload: 'new OffSignal()' }
+  named('accept').sysml = { ...named('accept').sysml!, payload: 'stop : StartSignal' }
+  named('perform action').sysml = { ...named('perform action').sysml!, performs: 'cool' }
+  const toOn = lineOf('Starting', 'On')
+  toOn.sysml = { ...toOn.sysml!, metaclass: 'Transition', guard: 'fuelOk and true' }
+  const [report, done] = [lineOf('check', 'report'), diagram.relationships.find((line) => line.from === id('check') && line.sysml?.guard === 'else')!]
+  report.sysml = { metaclass: 'Succession', guard: 'else' }
+  done.sysml = { metaclass: 'Succession', guard: 'false' }
+  diagram.relationships.splice(diagram.relationships.indexOf(lineOf('start', 'splitPower')), 1)
+  // New lines to and from boxes of no name of their own (`accept stop;`, `perform cool;`): the text names them first.
+  diagram.relationships.push({ from: id('report'), to: id('accept'), sysml: { metaclass: 'Succession' } }, { from: id('perform action'), to: id('cool'), sysml: { metaclass: 'Succession' } })
+  return sysmlFormat.serialize(diagram)
 }
 
 
@@ -827,6 +878,60 @@ export function editedAllocationsAndViews(text: string): string {
 }
 
 /**
+ * What the package at the end keeps beyond SysML (SysML 3/10, #95): a box's colour, shape and icons,
+ * a line of SysML and a plain one drawn their own way, ports of the compartment "ports".
+ */
+const DRAWN_STYLED: Diagram = {
+  level: 'context',
+  title: 'Overview',
+  notation: 'sysmlGeneral',
+  elements: [
+    { id: 'vehicle', kind: 'box', name: 'Vehicle', fill: 'blue', icons: ['postgresql'], sysml: { metaclass: 'PartDefinition', ports: [{ name: 'fuel', type: 'FuelPort' }, { name: 'power', type: 'FuelPort', isConjugated: true, direction: 'in' }] } },
+    { id: 'Engine', kind: 'box', name: 'Engine', shape: 'cylinder', sysml: { metaclass: 'PartDefinition' } },
+    { id: 'FuelPort', kind: 'box', name: 'FuelPort', sysml: { metaclass: 'PortDefinition' } },
+    { id: 'store', kind: 'container', name: 'Store', fill: 'green', shape: 'cylinder' },
+  ],
+  relationships: [
+    { from: 'Engine', to: 'vehicle', colour: 'red', line: 'dashed', sysml: { metaclass: 'Specialization' } },
+    { from: 'vehicle', to: 'FuelPort', label: 'Needs', colour: 'teal', sysml: { metaclass: 'Dependency' } },
+    { from: 'vehicle', to: 'store', label: 'Writes', colour: 'blue', line: 'dotted' },
+  ],
+}
+
+/** A C4 component diagram with the box around its boundary (J96): parts around their siblings, as the export writes it. */
+const DRAWN_ENCLOSED: Diagram = {
+  level: 'component',
+  title: 'Backend',
+  elements: [
+    { id: 'web', kind: 'container', name: 'Web App' },
+    { id: 'signin', kind: 'component', name: 'Sign-in API' },
+    { id: 'fleet', kind: 'softwareSystem', name: 'Fleet Registry', external: true },
+  ],
+  relationships: [
+    { from: 'web', to: 'signin', label: 'Makes API calls to' },
+    { from: 'signin', to: 'fleet', label: 'Gets bikes from' },
+  ],
+  boundary: { id: 'backend', kind: 'container', name: 'Backend', members: ['signin'] },
+  enclosing: { id: 'ride', kind: 'softwareSystem', name: 'Ride Platform', members: ['web'] },
+}
+
+/**
+ * J141's vehicles imported and written after edits the names of the text must follow (SysML 3/10,
+ * #95): Engine moved into Power, Vehicle given a short name, Engine a colour, the dependency a line
+ * of its own, a port added to the compartment "ports".
+ */
+export function movedSysml(text: string): string {
+  const diagram = sysmlFormat.parse(text)
+  const named = (name: string) => diagram.elements.find((one) => one.name === name)!
+  const [engine, power, vehicle] = ['Engine', 'Power', 'Vehicle'].map(named)
+  engine!.inside = power!.id
+  engine!.fill = 'orange'
+  vehicle!.sysml = { ...vehicle!.sysml!, shortName: 'V', ports: [{ name: 'charge', type: 'FuelPort' }] }
+  for (const line of diagram.relationships) if (line.sysml?.metaclass === 'Dependency') line.colour = 'purple'
+  return sysmlFormat.serialize(diagram)
+}
+
+/**
  * What the gaps closed after SysML 4/10, 5/10 and 7/10 write, drawn: a chain that goes on into its
  * box's type, kept after the box was renamed (`rightSocket.pin`); a requirement's stakeholder,
  * concern and frame, a constraint of two lines nested in it and a constraint def's expression of
@@ -875,9 +980,13 @@ export function exportedSysmlSamples(): SysmlSample[] {
     { name: 'exported-interconnection-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_INTERCONNECTION)) },
     { name: 'exported-drawn-behaviour', text: sysmlFormat.serialize(structuredClone(DRAWN_BEHAVIOUR)) },
     { name: 'exported-requirements-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_REQUIREMENTS)) },
+    { name: 'exported-drawn-styled', text: sysmlFormat.serialize(structuredClone(DRAWN_STYLED)) },
+    { name: 'exported-c4-enclosed', text: sysmlFormat.serialize(structuredClone(DRAWN_ENCLOSED)) },
+    { name: 'round-trip-vehicles-moved', text: movedSysml(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-vehicles')!.text) },
     { name: 'round-trip-requirements-edited', text: editedRequirements(requirements) },
     { name: 'exported-cases-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_CASES)) },
     { name: 'round-trip-cases-edited', text: editedCases(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-cases')!.text) },
+    { name: 'round-trip-behaviour-edited', text: editedBehaviour(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-behaviour')!.text) },
     { name: 'exported-allocations-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_ALLOCATIONS)) },
     { name: 'exported-gaps-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_GAPS)) },
     { name: 'round-trip-allocations-and-views-edited', text: editedAllocationsAndViews(SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-allocations-and-views')!.text) },

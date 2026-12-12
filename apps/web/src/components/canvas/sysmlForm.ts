@@ -44,6 +44,8 @@ export interface SysmlForm {
   payload: string
   via: string
   receiver: string
+  /** The action a perform performs, as written after `perform`: `steer`. */
+  performs: string
   /** A case's objective, its doc (SysML 7/10). */
   objective: string
 }
@@ -148,7 +150,7 @@ export const SYSML_RELATIONSHIP_LABEL: Record<SysmlConnectionMetaclass, string> 
 export const SYSML_RELATIONSHIP_KINDS = SYSML_CONNECTION_METACLASSES
 
 export function emptySysmlForm(metaclass: SysmlMetaclass | '' = ''): SysmlForm {
-  return { metaclass, isAbstract: false, shortName: '', type: '', multiplicity: '', direction: '', doc: '', attributes: [], ports: [], subject: '', require: [], assume: [], expression: '', stakeholders: [], concerns: [], frames: [], parameters: [], isParallel: false, entry: '', do: '', exit: '', payload: '', via: '', receiver: '', objective: '' }
+  return { metaclass, isAbstract: false, shortName: '', type: '', multiplicity: '', direction: '', doc: '', attributes: [], ports: [], subject: '', require: [], assume: [], expression: '', stakeholders: [], concerns: [], frames: [], parameters: [], isParallel: false, entry: '', do: '', exit: '', payload: '', via: '', receiver: '', performs: '', objective: '' }
 }
 
 /** The form of what a box is in SysML; an empty one for a box that is nothing in SysML. */
@@ -179,6 +181,7 @@ export function sysmlFormOf(sysml: SysmlElement | undefined): SysmlForm {
     payload: sysml.payload ?? '',
     via: sysml.via ?? '',
     receiver: sysml.receiver ?? '',
+    performs: sysml.performs ?? '',
     objective: sysml.objective ?? '',
   }
 }
@@ -220,6 +223,7 @@ export function sysmlOfForm(form: SysmlForm, before?: SysmlElement): SysmlElemen
       payload: form.payload,
       via: form.via,
       receiver: form.receiver,
+      performs: form.performs,
       objective: form.objective,
     }) ?? null
   )

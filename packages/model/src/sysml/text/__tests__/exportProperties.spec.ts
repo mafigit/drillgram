@@ -49,6 +49,7 @@ const text = fc.tuple(fc.array(member, { minLength: 1, maxLength: 5 }), fc.const
 /** Names unique in the whole model: nothing found by its name is hidden by another of that name. */
 const BOX_NAMES = ['Vehicle', 'Engine', 'Front Wheel', 'wheel', 'Battery', 'fuel', 'Power', 'part', 'Größe', "it's", 'Car', 'axle']
 const ROW_NAMES = ['mass', 'speed', 'range']
+const PORT_NAMES = ['fuelIn', 'charge']
 // A start and a done, a send and an accept stand in a flow and say what it does: written with it,
 // they are drawn models of their own (behaviourDiagram.spec.ts, SysML 6/10).
 const IN_A_FLOW: readonly SysmlMetaclass[] = ['StartNode', 'DoneNode', 'SendActionUsage', 'AcceptActionUsage']
@@ -66,6 +67,11 @@ const sysmlOf = (metaclass: SysmlMetaclass) =>
         doc: fc.constantFrom('A thing.', 'Two\nlines.'),
         attributes: fc.uniqueArray(
           fc.record({ name: fc.constantFrom(...ROW_NAMES), type: fc.constantFrom('Real', 'String'), multiplicity: fc.constantFrom('1', '0..1'), direction: fc.constantFrom('in' as const, 'out' as const) }, { requiredKeys: ['name'] }),
+          { selector: (row) => row.name, maxLength: 2 },
+        ),
+        // Ports of the compartment "ports" (#95): written as ports, read back as rows.
+        ports: fc.uniqueArray(
+          fc.record({ name: fc.constantFrom(...PORT_NAMES), type: fc.constantFrom('FuelPort', 'Plug'), isConjugated: fc.constant(true), direction: fc.constantFrom('in' as const, 'out' as const) }, { requiredKeys: ['name', 'type'] }),
           { selector: (row) => row.name, maxLength: 2 },
         ),
       },
@@ -102,10 +108,25 @@ const drawn: fc.Arbitrary<Diagram> = tree
     return fc.tuple(
       fc.constant(flat),
       fc.tuple(...flat.map((box) => sysmlOf(box.metaclass))),
-      fc.array(fc.tuple(fc.nat(flat.length - 1), fc.nat(flat.length - 1), fc.constantFrom('header', 'dependency'), fc.option(fc.constantFrom('Needs', 'Feeds it'))), { maxLength: 4 }),
+      fc.array(
+        fc.tuple(
+          fc.nat(flat.length - 1),
+          fc.nat(flat.length - 1),
+          fc.constantFrom('header', 'dependency'),
+          fc.option(fc.constantFrom('Needs', 'Feeds it')),
+          // How it is drawn (#95): kept in the package at the end. After its SysML data, in the order the reading gives the keys.
+          fc.record({ colour: fc.constantFrom('red' as const, 'teal' as const), line: fc.constantFrom('dashed' as const, 'dotted' as const) }, { requiredKeys: [] }),
+        ),
+        { maxLength: 4 },
+      ),
       fc.array(fc.option(fc.record({ x: fc.integer({ min: -200, max: 2000 }), y: fc.integer({ min: 0, max: 2000 }), width: fc.constantFrom(220, 240.5), height: fc.constantFrom(120, 160) })), { minLength: flat.length, maxLength: flat.length }),
       fc.option(fc.constantFrom('Overview', 'Vehicles')),
       fc.array(fc.tuple(fc.nat(flat.length - 1), fc.constantFrom('container', 'component'), fc.option(fc.constantFrom('Takes orders'))), { maxLength: 2 }),
+      // A box's colour, outline and icons (#95), kept in the package at the end.
+      fc.array(
+        fc.record({ fill: fc.constantFrom('blue' as const, 'grey' as const), shape: fc.constantFrom('cylinder' as const, 'hexagon' as const), icons: fc.constantFrom(['postgresql'], ['aws-lambda']) }, { requiredKeys: [] }),
+        { minLength: flat.length, maxLength: flat.length },
+      ),
       // SysML 4/10: connections, interfaces, bindings and flows between any two boxes, with a name, a type, an item.
       fc.array(
         fc.tuple(fc.nat(flat.length - 1), fc.nat(flat.length - 1), fc.constantFrom(...INTERCONNECTION_LINES), fc.option(fc.constantFrom('hose', 'Fuel Line')), fc.option(fc.constantFrom('Link', 'Pkg::Link')), fc.option(fc.constantFrom('Fuel', 'fuel : Fuel'))),
@@ -113,7 +134,7 @@ const drawn: fc.Arbitrary<Diagram> = tree
       ),
     )
   })
-  .map(([flat, sysmls, lines, places, title, c4, connections]) => {
+  .map(([flat, sysmls, lines, places, title, c4, paints, connections]) => {
     const elements: DiagramElement[] = flat.map((box, at) => ({
       id: `e${at + 1}`,
       kind: 'box',
@@ -122,6 +143,7 @@ const drawn: fc.Arbitrary<Diagram> = tree
       ...(box.inside !== undefined && { inside: `e${box.inside + 1}` }),
       sysml: sysmls[at]!,
     }))
+    paints.forEach((paint, at) => Object.assign(elements[at]!, paint))
     for (const [at, kind, description] of c4) {
       const element = elements[at]!
       element.kind = kind
@@ -129,13 +151,13 @@ const drawn: fc.Arbitrary<Diagram> = tree
     }
     const isDefinition = (at: number) => flat[at]!.metaclass.endsWith('Definition')
     const relationships: Relationship[] = []
-    for (const [from, to, how, label] of lines) {
+    for (const [from, to, how, label, drawn] of lines) {
       if (from === to) continue
-      if (how === 'dependency') relationships.push({ from: `e${from + 1}`, to: `e${to + 1}`, ...(label !== null && { label }), sysml: { metaclass: 'Dependency' } })
+      if (how === 'dependency') relationships.push({ from: `e${from + 1}`, to: `e${to + 1}`, ...(label !== null && { label }), sysml: { metaclass: 'Dependency' }, ...drawn })
       // A definition specializes a definition; a usage subsets or redefines a usage.
-      else if (isDefinition(from) && isDefinition(to)) relationships.push({ from: `e${from + 1}`, to: `e${to + 1}`, sysml: { metaclass: 'Specialization' } })
+      else if (isDefinition(from) && isDefinition(to)) relationships.push({ from: `e${from + 1}`, to: `e${to + 1}`, sysml: { metaclass: 'Specialization' }, ...drawn })
       else if (!isDefinition(from) && !isDefinition(to) && flat[from]!.metaclass !== 'Package' && flat[to]!.metaclass !== 'Package') {
-        relationships.push({ from: `e${from + 1}`, to: `e${to + 1}`, sysml: { metaclass: label === null ? 'Subsetting' : 'Redefinition' } })
+        relationships.push({ from: `e${from + 1}`, to: `e${to + 1}`, sysml: { metaclass: label === null ? 'Subsetting' : 'Redefinition' }, ...drawn })
       }
     }
     for (const [from, to, metaclass, label, type, item] of connections) {

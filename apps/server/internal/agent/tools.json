@@ -1025,6 +1025,12 @@
                   "minLength": 1,
                   "maxLength": 200
                 },
+                "performs": {
+                  "description": "Of a PerformActionUsage: the action it performs, as written after perform: steer, providePower.generate.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
                 "objective": {
                   "description": "Of a case (use case, analysis, verification): what it is for, the doc of its objective.",
                   "type": "string",
@@ -1965,6 +1971,12 @@
                   "minLength": 1,
                   "maxLength": 200
                 },
+                "performs": {
+                  "description": "Of a PerformActionUsage: the action it performs, as written after perform: steer, providePower.generate.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
                 "objective": {
                   "description": "Of a case (use case, analysis, verification): what it is for, the doc of its objective.",
                   "type": "string",
@@ -2876,7 +2888,7 @@
               "maxLength": 200
             },
             "guard": {
-              "description": "Of a Succession or a Transition: what must hold, as written after if, without brackets: fuelOk.",
+              "description": "Of a Succession or a Transition: what must hold, as written after if, without brackets: fuelOk. A Succession from a decision whose guard is else is its else (else b), drawn [else].",
               "type": "string",
               "minLength": 1,
               "maxLength": 200
@@ -3136,7 +3148,7 @@
                   "maxLength": 200
                 },
                 "guard": {
-                  "description": "Of a Succession or a Transition: what must hold, as written after if, without brackets: fuelOk.",
+                  "description": "Of a Succession or a Transition: what must hold, as written after if, without brackets: fuelOk. A Succession from a decision whose guard is else is its else (else b), drawn [else].",
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 200

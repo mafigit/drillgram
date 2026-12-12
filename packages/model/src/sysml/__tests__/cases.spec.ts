@@ -134,7 +134,7 @@ describe('the hints about cases (SysML 7/10)', () => {
     expect(said(actors)).toEqual(["sysml.actor-owner: Actor 'driver' stands in no case or requirement: SysML's actor is one of a case or a requirement"])
   })
 
-  it('say when an actor or a subject is typed by no part or item def, a case by no case def of its kind, a perform by no action or case', () => {
+  it('say when an actor or a subject is typed by no part or item def, a case by no case def of its kind; a perform by no action or case is the behaviour\'s', () => {
     let ws = emptyWorkspace()
     ws = box(ws, 'Vehicle', { metaclass: 'PartDefinition' })
     ws = box(ws, 'Driver', { metaclass: 'PartDefinition' })
@@ -151,9 +151,11 @@ describe('the hints about cases (SysML 7/10)', () => {
     ws = box(ws, 'start', { metaclass: 'UseCaseUsage', type: 'Start' })
     ws = box(ws, 'run', { metaclass: 'PerformActionUsage', type: 'Run' })
     ws = box(ws, 'drive', { metaclass: 'PerformActionUsage', type: 'Drive' })
+    // A case is an action: a perform may perform one.
+    ws = box(ws, 'go', { metaclass: 'PerformActionUsage', performs: 'start' })
     // A name not in the workspace, or of the standard library, is no business of this rule.
     ws = box(ws, 'Test', { metaclass: 'VerificationCaseDefinition', subject: { name: 'v', type: 'Elsewhere' } })
-    expect(said(ws).filter((hint) => hint.startsWith('sysml.case-typing'))).toEqual([])
+    expect(said(ws).filter((hint) => hint.startsWith('sysml.case-typing') || hint.startsWith('sysml.perform-action'))).toEqual([])
 
     // Typed by what does not fit: a warning each, nothing refused.
     ws = box(ws, 'pump', { metaclass: 'ActorUsage', type: 'FuelPort' }, 'inside-Drive')
@@ -169,7 +171,10 @@ describe('the hints about cases (SysML 7/10)', () => {
       "sysml.case-typing: Subject 'who' of Analysis def 'Check' is typed by Part 'driver', a usage: SysML types a subject by a part or item definition",
       "sysml.case-typing: Use case 'park' is typed by Part def 'Vehicle': SysML types a use case by a use case definition",
       "sysml.case-typing: Verification 'test' is typed by Use case def 'Start': SysML types a verification case by a verification case definition",
-      "sysml.case-typing: Perform action 'carry' is typed by Item def 'Fuel': SysML performs an action or a case, typed by its definition",
+    ])
+    // A perform's type is the behaviour's rule, one rule for a perform, not two.
+    expect(said(ws).filter((hint) => hint.startsWith('sysml.perform-action'))).toEqual([
+      "sysml.perform-action: Perform action 'carry' is typed by Item def 'Fuel': SysML performs an action or a case, typed by its definition",
     ])
     expect(checkWorkspace(ws).filter((hint) => hint.rule === 'sysml.case-typing').every((hint) => hint.severity === 'warning')).toBe(true)
   })

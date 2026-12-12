@@ -187,7 +187,7 @@ describe('behaviour exported', () => {
     toOn.sysml = { metaclass: 'Transition', guard: 'fuelOk and warm', effect: 'action report' }
     expect(changed(VEHICLE, sysmlFormat.serialize(guarded))).toEqual([
       '-        transition toOn first Starting if fuelOk do action report then On;',
-      '+        transition first Starting if fuelOk and warm do action report then On;',
+      '+        transition toOn first Starting if fuelOk and warm do action report then On;',
     ])
   })
 
@@ -250,7 +250,7 @@ state def VehicleStates {
     state Off {
         do action idle;
     }
-    state On parallel;
+    state On parallel { }
     transition first Off accept Go then On;
 }
 
@@ -274,6 +274,7 @@ const drawnBehaviour: fc.Arbitrary<Diagram> = fc
       fc.constantFrom<SysmlElement>(
         { metaclass: 'ActionUsage' },
         { metaclass: 'PerformActionUsage', type: 'Brewing' },
+        { metaclass: 'PerformActionUsage', performs: 'brewing' },
         { metaclass: 'SendActionUsage', payload: 'Ready()', receiver: 'barista' },
         { metaclass: 'AcceptActionUsage', payload: 'order : Order', via: 'counter' },
       ),
@@ -285,7 +286,7 @@ const drawnBehaviour: fc.Arbitrary<Diagram> = fc
     done: fc.boolean(),
     states: fc.subarray(STATES, { minLength: 1 }),
     entries: fc.array(fc.constantFrom('action warn', 'lamp'), { maxLength: 4 }),
-    flows: fc.array(fc.tuple(fc.nat(9), fc.nat(9), fc.option(fc.constantFrom('ready', 'x > 1'))), { maxLength: 6 }),
+    flows: fc.array(fc.tuple(fc.nat(9), fc.nat(9), fc.option(fc.constantFrom('ready', 'x > 1', 'else'))), { maxLength: 6 }),
     transitions: fc.array(fc.tuple(fc.nat(9), fc.nat(9), fc.option(fc.constantFrom('Go', 'after 5 [s]')), fc.option(fc.constantFrom('ok')), fc.option(fc.constantFrom('action log'))), { maxLength: 5 }),
   })
   .map(({ actions, kinds, parameters, nodes, start, done, states, entries, flows, transitions }) => {

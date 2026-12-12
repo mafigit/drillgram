@@ -4914,6 +4914,13 @@ Test: `apps/web/e2e/j141-sysml-export.spec.ts`
 4. In a new workspace, import that file (File, Import, SysML v2). Open "Vehicle" and go back. Export
    it as SysML v2 again.
 5. In the form of "Vehicle", change the attribute to `weight : Real` and save. Export it as SysML v2.
+6. In a new workspace, import a file of the packages "Vehicles" (the part def "Vehicle" with the part
+   `engine : Engine`, the part def "Engine") and "Power" (the part def "Battery"). Open "Vehicles"
+   and move "Engine" into "Power" ("Move into…").
+7. Colour "Vehicle" blue; in its form give it the short name "V1" and the port `charge : ChargePort`
+   in "ports", and save. Go back to the Overview and export it as SysML v2.
+8. In a new workspace, import that file. Open "Vehicles", then "Power"; go back to the Overview and
+   export it again.
 
 Expected: "Export" offers "SysML v2" where the workspace uses SysML (as J117 for UML; an empty
 workspace has nothing to export). The file `overview.sysml` is SysML v2 text, based on OMG SysML 2.0 (docs/agents/sysml.md): `part def Vehicle`
@@ -4922,6 +4929,11 @@ and at its end one package `DiagramLayouts` that says where each view draws its 
 same boxes come with the same line and the same places, `engine : Engine` inside "Vehicle". Exported
 again unedited, the file is the same, byte for byte. After the rename only the attribute's line
 differs: `attribute weight : Real;` for `attribute mass : Real;`.
+The names of the text follow what moved: `part engine : Power::Engine;` finds Engine in "Power", where
+it now stands at the end; `part def <V1> Vehicle` has its short name, `port charge : ChargePort;` is
+a member of Vehicle, and the package `DiagramLayouts` keeps its colour and that the port is a row of
+"ports". Imported again, Vehicle is blue, lists `charge : ChargePort` in "ports" with no port on its
+border, Engine stands in "Power", and the file exported unedited is the same.
 
 ## J142 A SysML interconnection view
 
@@ -5006,12 +5018,15 @@ Test: `apps/web/e2e/j144-sysml-behaviour.spec.ts`
    that starts, forks into the actions "generateTorque" and "cool", joins them again and is done; and
    a state def "VehicleStates" that enters "Off", with the states "Off", "Starting" (its entry action
    `ignite`) and "On", and the transitions from "Off" to "Starting" on "StartSignal", from "Starting"
-   to "On" if "fuelOk", and from "On" to "Off" on "OffSignal".
+   to "On" if "fuelOk", and from "On" to "Off" on "OffSignal"; and an action def "CheckFuel" that
+   starts, decides "enough" and is done if "fuelOk", else goes on to "refuel".
 2. Open "Vehicle", then "ProvidePower"; go back to "Vehicle" and open "VehicleStates".
 3. Go back to the Overview and export it as SysML v2 (File, Export, SysML v2).
 4. Open "Vehicle", then "VehicleStates". Connect "Starting" to "Off", pick "Transition" under "SysML
    relationship" and type the trigger "Abort". Go back to the Overview and export it as SysML v2
    again.
+5. Open "Vehicle", then "CheckFuel". Connect "refuel" to "enough" as a "Transition", and open the
+   hints.
 
 Expected: SysML v2's behaviour (docs/agents/sysml.md, "Behaviour") is boxes and lines of the typed
 layer, not kept text. In the package the action def and the state def are boxes with «action def»
@@ -5024,7 +5039,10 @@ next. "VehicleStates" opens onto a "SysML state transition view": the states rou
 "Off", and three transitions, each labelled with its trigger or its guard (`[fuelOk]`). Exported
 unedited, the file is the one imported, byte for byte. The transition drawn says "Abort" on its line;
 exported, only one line is new, `transition first Starting accept Abort then Off;`, the last member of
-"VehicleStates".
+"VehicleStates". In "CheckFuel" the decision's `else refuel;` is a succession labelled `[else]`. The
+transition drawn from the action "refuel" to the decision "enough" is drawn, not refused, and the hints
+say twice that it does not run between states: it starts at Action 'refuel' and ends at Decide 'enough',
+"which is no state".
 
 ## J145 SysML cases and sequences
 

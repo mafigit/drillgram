@@ -43,6 +43,8 @@ export function sysmlTitle(name: string, sysml: SysmlElement | undefined): strin
   if ((sysml.metaclass === 'SendActionUsage' || sysml.metaclass === 'AcceptActionUsage') && name === SYSML_KEYWORD[sysml.metaclass] && sysml.payload !== undefined) {
     return [sysml.payload, sysml.via === undefined ? undefined : `via ${sysml.via}`, sysml.receiver === undefined ? undefined : `to ${sysml.receiver}`].filter(Boolean).join(' ')
   }
+  // A perform named by its keyword alone says what it performs: `perform steer;` is titled `steer`.
+  if (sysml.metaclass === 'PerformActionUsage' && name === SYSML_KEYWORD.PerformActionUsage && sysml.performs !== undefined && sysml.type === undefined) return sysml.performs
   const { type, multiplicity, isConjugated } = sysml
   // A requirement's and a constraint's id before its name (SysML 5/10): `<R1> massLimit`.
   const id = isRequirementMetaclass(sysml.metaclass) && sysml.shortName !== undefined ? `<${sysml.shortName}> ` : ''

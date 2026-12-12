@@ -178,6 +178,7 @@ const sysmlBox = z.object({
   payload: umlText.optional().describe('Of a SendActionUsage: what it sends, e.g. Stop(); of an AcceptActionUsage: what it accepts, e.g. sig : Signal or after 5 [s].'),
   via: umlText.optional().describe('Of a send or an accept: the port it goes through.'),
   receiver: umlText.optional().describe('Of a send: whom it sends to.'),
+  performs: umlText.optional().describe('Of a PerformActionUsage: the action it performs, as written after perform: steer, providePower.generate.'),
   objective: z.string().trim().min(1).max(2000).optional().describe('Of a case (use case, analysis, verification): what it is for, the doc of its objective.'),
 }).describe('What the box is in SysML v2, independent of its kind and of uml. A definition (PartDefinition, PortDefinition, '
   + 'AttributeDefinition, ItemDefinition, RequirementDefinition, ConstraintDefinition) is drawn with square corners, a usage (PartUsage, '
@@ -205,7 +206,7 @@ const sysmlRelationship = z.object({
     + 'FlowDefinition, or the allocation def of an allocation: LogicalToPhysical).'),
   item: umlText.optional().describe('Of a flow: what flows, as written after of: Fuel, or fuel : Fuel. Said on the line, "of Fuel".'),
   trigger: umlText.optional().describe('Of a Transition: what fires it, as written after accept: StartSignal, after 5 [s].'),
-  guard: umlText.optional().describe('Of a Succession or a Transition: what must hold, as written after if, without brackets: fuelOk.'),
+  guard: umlText.optional().describe('Of a Succession or a Transition: what must hold, as written after if, without brackets: fuelOk. A Succession from a decision whose guard is else is its else (else b), drawn [else].'),
   effect: umlText.optional().describe('Of a Transition: what it does, as written after do: action report.'),
   // SysML 8/10: an allocation def's ends.
   sourceEnd: umlText.optional().describe('Of an AllocationDefinition: the name of its first end, logical.'),

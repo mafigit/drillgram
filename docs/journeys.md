@@ -5429,3 +5429,25 @@ Delete can be pressed and is titled 'Delete the line "Shop" to "Payments"'; with
 it says "Select the cards to delete first, or a line". An agent's delete (J7) answers with the
 chip too. In step 6 no frame shows its × at rest; pointed at, focused, or with its cards selected
 its own shows, 24 px or more on the screen (44 for a finger), and deletes the frame with the chip.
+
+## J152 A part usage shows what its definition says
+
+Test: `apps/web/e2e/j152-sysml-inherited-features.spec.ts`
+
+1. Open the app. Import a `.sysml` file of a package "Robots": the part defs "Sensor" (ports
+   `dataOut`, `pwr`), "Controller" (ports `sensorIn`, `pwrIn`), "Sensing" (the parts
+   `controller : Controller` and `sensor : Sensor`, connected `sensor.dataOut` to
+   `controller.sensorIn`), "Supply" (port `pwrOut`) and "Robot" (the parts `sensing : Sensing` and
+   `supply : Supply`, with `connect supply.pwrOut to sensing.controller.pwrIn` and
+   `connect supply.pwrOut to sensing.sensor.pwr`). Open "Robots", then "Robot".
+2. Go back to the Overview and export it as SysML v2.
+3. Open "Robots", add the port "debug" to "Controller", open "Robot". Undo. Reload.
+
+Expected: the view inside "Robot" is a SysML interconnection view. The card `sensing : Sensing`
+holds the cards `^controller : Controller` and `^sensor : Sensor` (the caret: features the part
+has from its definition, kept in step with it, never written into the text), each with the ports
+of its definition on its border; `supply : Supply` has its port `pwrOut`. The robot's connections
+run from `pwrOut` to the ports `pwrIn` and `pwr` deep in the sensing part, and the sensing's own
+connection runs from `dataOut` to `sensorIn` inside it. No hints. The export is the file byte for
+byte. The port "debug" added to "Controller" is on the controller in the sensing part too; Undo
+takes it away everywhere; after the reload the parts and lines are as before.

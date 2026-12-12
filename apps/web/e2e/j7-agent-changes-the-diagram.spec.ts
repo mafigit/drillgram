@@ -1016,6 +1016,11 @@ test('J7 An agent imports SysML v2 text: packages with what is in them, as one c
         expect.objectContaining({ id: vehicles!.id, sysml: expect.objectContaining({ metaclass: 'Package', unmapped: ['action def Drive;'] }) }),
       ]),
     })
+    // Exported as SysML v2 unedited: the text as it came in, byte for byte; renamed, that name alone changes.
+    expect(await call('export_diagram', { format: 'sysml' })).toEqual({ file_name: expect.stringMatching(/\.sysml$/), format: 'sysml', text })
+    await call('edit_box', { box_id: engine!.id, name: 'motor' })
+    expect(await call('export_diagram', { format: 'sysml' })).toMatchObject({ text: text.replace('part engine', 'part motor') })
+    await call('move_history', { action: 'undo' })
     // One undo takes it all back.
     await call('move_history', { action: 'undo' })
     await expect(editor.element('Vehicles')).toHaveCount(0)

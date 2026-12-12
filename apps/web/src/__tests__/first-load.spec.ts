@@ -65,6 +65,12 @@ describe('what the page loads before a workspace opens', () => {
     expect(loaded.packages.has('fast-xml-parser')).toBe(false)
     expect(named('uml/xmiRead.ts')).toBe(false)
   })
+
+  it('has no SysML v2 parser nor its editor: they come with an import or an export of SysML v2, in a worker', () => {
+    expect(named('sysml/text/parser.ts')).toBe(false)
+    expect(named('sysml/text/editor.ts')).toBe(false)
+    expect(named('sysml/text/export.ts')).toBe(false)
+  })
 })
 
 describe("what the hints' worker loads when it starts", () => {

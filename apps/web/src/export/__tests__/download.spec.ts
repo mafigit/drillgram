@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fileName, pngScale, textOf } from '../download'
+import { fileName, isTextFormat, pngScale, textOf } from '../download'
 import type { Diagram, FlowSequence } from '@drillgram/model'
 
 describe('fileName', () => {
@@ -104,6 +104,13 @@ describe('textOf as XMI (issue #36)', () => {
   it('refuses a flow, which is no interaction yet', () => {
     const sequence: FlowSequence = { title: 'A flow', participants: [], messages: [] }
     expect(() => textOf(diagram, 'xmi', sequence)).toThrow('XMI is not written for a flow yet')
+  })
+})
+
+describe('a SysML v2 file (SysML 3/10, J141)', () => {
+  it('is named .sysml, and is no text format of textOf: it is written off the main thread', () => {
+    expect(fileName('Overview', 'sysml')).toBe('overview.sysml')
+    expect(isTextFormat('sysml')).toBe(false)
   })
 })
 

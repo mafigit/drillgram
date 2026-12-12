@@ -12,7 +12,7 @@ export type ElementKind = 'Box' | 'Person' | 'Software System' | 'Container' | '
 type Corner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
 
 export type ElementDetails = { description?: string; technology?: string; external?: boolean }
-export type ExportFormat = 'PNG' | 'SVG' | 'Mermaid' | 'D2' | 'PlantUML' | 'XMI' | 'Viewer' | 'LLM'
+export type ExportFormat = 'PNG' | 'SVG' | 'Mermaid' | 'D2' | 'PlantUML' | 'XMI' | 'SysML v2' | 'Viewer' | 'LLM'
 export type DiagramKind = 'System Landscape' | 'Free-form'
 /** The parts of a transition of a state machine (J105), each in a field of its own. */
 /** The entries of "Model views" (J98), in their order. */

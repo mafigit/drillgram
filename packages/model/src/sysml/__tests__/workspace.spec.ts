@@ -208,7 +208,8 @@ action def Drive;
   it('keeps the text it was read from on the workspace, with what is kept at its top, and each box names it', () => {
     const ws = imported(emptyWorkspace())
     expect(() => validateWorkspace(ws)).not.toThrow()
-    expect(ws.sysmlSources).toEqual([{ id: 's1', text: TEXT, view: ROOT_VIEW_ID, unmapped: ['action def Drive;'] }])
+    // With what the export would write at its end right after the import (SysML 3/10): the places the import gave.
+    expect(ws.sysmlSources).toEqual([{ id: 's1', text: TEXT, view: ROOT_VIEW_ID, unmapped: ['action def Drive;'], layout: expect.stringContaining('package DiagramLayouts {') }])
     const vehicle = ws.model.objects.find((o) => o.name === 'Vehicle')!
     expect(vehicle.sysml).toMatchObject({ origin: { source: 's1', path: [0, 0], qualifiedName: 'Vehicles::Vehicle' }, unmapped: ['action drive;'] })
     // A second file is a second text, and its boxes name that one.

@@ -1,5 +1,7 @@
 import { validateDiagram } from '../../diagram/model'
+import { sysmlFormat } from '../format'
 import { isSysmlToken, parseSysml, readSysmlDiagram, readSysmlLayout, sysmlLayoutMember, SysmlTextEditor, writeSysml, writeSysmlLayout } from '../text'
+import type { Diagram, DrawnBox } from '../../diagram/model'
 import type { SysmlMemberDescription, SysmlTextElement, SysmlViewLayout } from '../text'
 
 // SysML v2 texts of our own that the official examples check (SysML 10/10, deploy/sysml-check)
@@ -191,10 +193,9 @@ export function writtenSysmlSamples(): SysmlSample[] {
 }
 
 /**
- * Texts read in and written out again. Today each is rewritten with the text editor
- * (`rewrittenSysml`: a layout, a doc, a multiplicity, a member); the export (SysML 3/10, #95) adds
- * its own case: imported, then written by the export, it gives the same text, and the pilot reads
- * that. Extend this list with cases of each new slice.
+ * Texts read in and written out again: rewritten with the text editor (`rewrittenSysml`: a layout, a
+ * doc, a multiplicity, a member), and by the export (SysML 3/10, `exportedSysml`): unedited it gives
+ * the same text, edited the pilot reads it. Extend this list with cases of each new slice.
  */
 export const SYSML_ROUND_TRIPS: SysmlSample[] = [
   {
@@ -308,4 +309,70 @@ function layoutOf(elements: ReadElement[]): SysmlViewLayout[] {
     layout.boxes.push({ element: name, x: 40 + (at % 4) * 220, y: 40 + Math.floor(at / 4) * 140, width: 180, height: 100 })
   }
   return [...views.values()]
+}
+
+/**
+ * A diagram drawn in the app, as the export writes it fresh (SysML 3/10, J141): J139's model with
+ * the places of its views, and what SysML has no word for, kept in the package at the end: a C4
+ * container that is a part def too, a box with no SysML data, a plain line with a technology.
+ */
+const DRAWN: Diagram = {
+  level: 'context',
+  title: 'Overview',
+  notation: 'sysmlGeneral',
+  elements: [
+    { id: 'vehicle', kind: 'box', name: 'Vehicle', sysml: { metaclass: 'PartDefinition', attributes: [{ name: 'mass', type: 'ScalarValues::Real' }] } },
+    { id: 'engine', kind: 'box', name: 'engine', inside: 'vehicle', sysml: { metaclass: 'PartUsage', type: 'Engine', multiplicity: '1' } },
+    { id: 'fuel', kind: 'box', name: 'fuel', inside: 'vehicle', sysml: { metaclass: 'PortUsage', type: 'FuelPort', isConjugated: true } },
+    { id: 'Engine', kind: 'container', name: 'Engine', technology: 'Rust', description: 'Turns fuel into motion', sysml: { metaclass: 'PartDefinition', isAbstract: true, doc: 'What drives it.' } },
+    { id: 'FuelPort', kind: 'box', name: 'FuelPort', sysml: { metaclass: 'PortDefinition' } },
+    { id: 'sports', kind: 'box', name: 'Sports Car', sysml: { metaclass: 'PartDefinition' } },
+    { id: 'driver', kind: 'person', name: 'Driver', description: 'Drives it' },
+  ],
+  relationships: [
+    { from: 'sports', to: 'vehicle', sysml: { metaclass: 'Specialization' } },
+    { from: 'Engine', to: 'FuelPort', label: 'Needs', sysml: { metaclass: 'Dependency' } },
+    { from: 'driver', to: 'sports', label: 'Drives', technology: 'Pedals' },
+  ],
+  layout: {
+    boxes: {
+      vehicle: { x: 40, y: 40, width: 220, height: 160 },
+      engine: { x: 60, y: 60, width: 220, height: 120 },
+      fuel: { x: -10, y: 90, width: 20, height: 20 },
+      Engine: { x: 340, y: 40, width: 220, height: 120 },
+      FuelPort: { x: 640, y: 40, width: 220, height: 120 },
+      sports: { x: 40, y: 280, width: 220, height: 120 },
+      driver: { x: -260.5, y: 280, width: 160, height: 120 },
+    },
+    lines: [],
+  },
+}
+
+/** What the export writes (SysML 3/10, #95) for the pilot to read: the drawn diagram fresh, and each round trip imported and edited. */
+export function exportedSysmlSamples(): SysmlSample[] {
+  return [
+    { name: 'exported-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN)) },
+    ...SYSML_ROUND_TRIPS.map((one) => ({ name: `${one.name}-exported`, text: exportedSysml(one.text) })),
+  ]
+}
+
+/**
+ * A text imported and written by the export after edits, as a workspace makes them: its first
+ * definition renamed (the names that point to it follow), a part def added in its first package that
+ * specializes it and depends on the second box, and every box placed on a grid.
+ */
+export function exportedSysml(text: string): string {
+  const diagram = sysmlFormat.parse(text)
+  const definition = diagram.elements.find((one) => one.sysml?.metaclass === 'PartDefinition')
+  if (definition !== undefined) definition.name = `Renamed ${definition.name}`
+  const container = diagram.elements.find((one) => one.sysml?.metaclass === 'Package')
+  const other = diagram.elements.find((one) => one !== definition && one !== container)
+  diagram.elements.push({ id: 'added', kind: 'box', name: 'Added By Export', ...(container !== undefined && { inside: container.id }), sysml: { metaclass: 'PartDefinition', doc: 'A box the export added.' } })
+  if (definition !== undefined) diagram.relationships.push({ from: 'added', to: definition.id, sysml: { metaclass: 'Specialization' } })
+  if (other !== undefined) diagram.relationships.push({ from: 'added', to: other.id, label: 'Uses', sysml: { metaclass: 'Dependency' } })
+  const boxes: Record<string, DrawnBox> = {}
+  diagram.elements.forEach((one, at) => (boxes[one.id] = { x: 40 + (at % 4) * 260, y: 40 + Math.floor(at / 4) * 160, width: 220, height: 120 }))
+  diagram.title = 'Overview'
+  diagram.layout = { boxes, lines: [] }
+  return sysmlFormat.serialize(diagram)
 }

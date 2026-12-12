@@ -4899,21 +4899,42 @@ Undo takes all of it back. SysML v2 text pasted where another format was chosen 
 v2. With a layout annotation each box is where the file has it, and the layout's package is no box;
 those it places nowhere are arranged beside them, on no other card.
 
+## J141 SysML v2 text exported
+
+Test: `apps/web/e2e/j141-sysml-export.spec.ts`
+
+1. Open the app.
+2. Pick "SysML general view" under "Notation". From the library "SysML" add the part def "Vehicle"
+   with the attribute `mass : Real` and the part def "Engine"; open "Vehicle", add the part
+   "engine" typed by "Engine" and go back to the Overview; add the part def "SportsCar" and connect
+   it to "Vehicle" as a "Specialization".
+3. Under File, "Export", pick "SysML v2".
+4. In a new workspace, import that file (File, Import, SysML v2). Open "Vehicle" and go back. Export
+   it as SysML v2 again.
+5. In the form of "Vehicle", change the attribute to `weight : Real` and save. Export it as SysML v2.
+
+Expected: "Export" offers "SysML v2" where the workspace uses SysML (as J117 for UML; an empty
+workspace has nothing to export). The file `overview.sysml` is SysML v2 text, based on OMG SysML 2.0 (docs/agents/sysml.md): `part def Vehicle`
+with `attribute mass : Real;` and `part engine : Engine;` inside it, `part def SportsCar :> Vehicle;`,
+and at its end one package `DiagramLayouts` that says where each view draws its boxes. Imported, the
+same boxes come with the same line and the same places, `engine : Engine` inside "Vehicle". Exported
+again unedited, the file is the same, byte for byte. After the rename only the attribute's line
+differs: `attribute weight : Real;` for `attribute mass : Real;`.
+
 ## J147 SysML hints
 
 Test: `apps/web/e2e/j147-sysml-hints.spec.ts`
 
-1. Open the app and connect an agent. The agent sets the view to the SysML general view and adds
-   the part defs "Vehicle", "Engine" and "Car", the part "engine" typed by "Engine" and owned by
-   "Vehicle", and the part "motor" typed by "Moter" and owned by "Car" (each owner by a line of
-   feature membership), and a redefinition from "motor" to "engine". It checks the diagram.
-   (SysML text import, SysML 2/10, is not in yet; once it is, this step imports a file with the same
-   model.)
+1. Open the app. Import a `.sysml` file (File, Import, SysML v2) with the part defs "Vehicle",
+   "Engine" and "Car", the part "engine" typed by "Engine" inside "Vehicle", and the part "motor"
+   typed by "Moter" inside "Car", which redefines `Vehicle::engine`. Open "Car". Connect an agent;
+   it checks the diagram.
 2. Open the hints. Press the pencil of the hint about "motor", type "Engine" as its type and save.
-3. Connect "Car" to "Vehicle" and pick "Specialization" under "SysML relationship". Reload.
+3. Go back to the Overview. Connect "Car" to "Vehicle" and pick "Specialization" under "SysML
+   relationship". Reload and open "Car".
 
-Expected: nothing is refused: every box and line the agent asks for is there, "motor" titled
-`motor : Moter`. Two hints show, on "motor" and on the redefinition, and `check_diagram` has the
+Expected: nothing is refused: every box and line of the file is there, "motor" titled
+`motor : Moter`. Two hints show, one on "motor", and `check_diagram` has the
 same two under the rule set "SysML": "Part 'motor' is typed by 'Moter', which is not found: nothing
 in the workspace has that name" and "Part 'motor' of Part def 'Car' redefines Part 'engine' of Part
 def 'Vehicle', which Part def 'Car' does not inherit: SysML redefines a feature of what the owner

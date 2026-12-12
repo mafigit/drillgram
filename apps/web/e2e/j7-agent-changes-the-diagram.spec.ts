@@ -1075,6 +1075,12 @@ test('J7 An agent draws SysML behaviour: an action flow with a fork, parameters,
     const torque = await call('add_box', { name: 'torque', sysml: { metaclass: 'ItemUsage', type: 'Torque', direction: 'out', isParameter: true } })
     expect(torque).toMatchObject({ sysml: { metaclass: 'ItemUsage', type: 'Torque', direction: 'out', isParameter: true } })
     await expect(editor.element('torque').getByTestId('port-direction')).toHaveAttribute('data-direction', 'out')
+    // On the right of the frame, as SysML draws an out pin, not where the card would have gone (#103).
+    const offRight = async () => {
+      const [pin, frame] = [(await editor.element('torque').boundingBox())!, (await editor.boundary.boundingBox())!]
+      return Math.abs(pin.x + pin.width / 2 - (frame.x + frame.width))
+    }
+    await expect.poll(offRight).toBeLessThan(3)
     // Written in its action, after the parameter of the compartment.
     await call('open_view', { view_id: 'landscape' })
     expect((await call('export_diagram', { format: 'sysml' })).text).toContain('action def ProvidePower {\n    in item fuel : Fuel;\n    out item torque : Torque;\n}\n')

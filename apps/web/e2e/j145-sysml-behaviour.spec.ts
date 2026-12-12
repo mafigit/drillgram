@@ -156,3 +156,41 @@ test('J145 An imported action flow and state machine show in their views; a tran
   await expect(page.getByRole('alert')).toHaveCount(0)
   expect(consoleErrors).toEqual([])
 })
+
+test('J145 A pin from "Add shape" stands on its action\'s frame by its direction; its form says it is a parameter', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.importSysml(VEHICLE, 'vehicle.sysml')
+  await editor.drillDown('Vehicle')
+  await editor.drillDown('ProvidePower')
+  const frame = editor.boundary
+
+  // An in pin and an out pin from the library "SysML action": on the left and on the right of the frame.
+  const water = await editor.addShape('SysML action', 'In pin', 'water')
+  const power = await editor.addShape('SysML action', 'Out pin', 'power')
+  await expect.poll(() => onBorder(water, frame)).toBe(true)
+  await expect.poll(() => onBorder(power, frame)).toBe(true)
+  const middle = async (one: Locator) => {
+    const [p, f] = [(await one.boundingBox())!, (await frame.boundingBox())!]
+    return (p.x + p.width / 2 - f.x) / f.width
+  }
+  await expect.poll(() => middle(water)).toBeLessThan(0.05)
+  await expect.poll(() => middle(power)).toBeGreaterThan(0.95)
+  await expect(water.getByTestId('port-direction')).toHaveAttribute('data-direction', 'in')
+
+  // Its form: a parameter, its type set there; still a pin after the save.
+  await editor.openEditForm('water')
+  const parameter = page.getByRole('checkbox', { name: 'Parameter: a pin on its action' })
+  await expect(parameter).toBeChecked()
+  await page.getByRole('textbox', { name: 'Type' }).fill('Water')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(water.getByTestId('port-name')).toHaveText('water : Water')
+  await expect.poll(() => onBorder(water, frame)).toBe(true)
+
+  // Written as the action's parameters.
+  await editor.backTo('Overview')
+  const written = await text(await editor.exportAs('SysML v2'))
+  expect(written).toContain('in item water : Water;')
+  expect(written).toContain('out item power;')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  expect(consoleErrors).toEqual([])
+})

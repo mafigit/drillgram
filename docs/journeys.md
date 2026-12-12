@@ -5124,6 +5124,12 @@ transition drawn from the action "refuel" to the decision "enough" is drawn, not
 say twice that it does not run between states: it starts at Action 'refuel' and ends at Decide 'enough',
 "which is no state".
 
+Pins from "Add shape" (a test of its own): on the view inside "ProvidePower", "Add shape", the
+library "SysML action", "In pin" named "water" and "Out pin" named "power". Expected: "water" stands
+on the left of the frame with an arrow in, "power" on the right; the form of "water" has "Parameter:
+a pin on its action" checked, and with the type "Water" saved it is still a pin, titled
+`water : Water`; the export writes `in item water : Water;` and `out item power;` in the action.
+
 ## J146 SysML cases and sequences
 
 Test: `apps/web/e2e/j146-sysml-cases-and-sequences.spec.ts`

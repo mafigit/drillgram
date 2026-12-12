@@ -69,6 +69,7 @@ describe('the SysML rows of a box\'s form (J140)', () => {
       frames: [],
       // Behaviour's parts (SysML 6/10), none here.
       parameters: [],
+      isParameter: false,
       isParallel: false,
       entry: '',
       do: '',

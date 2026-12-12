@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { sysmlCompartmentsOf } from '@drillgram/model'
 import type { SysmlElement } from '@drillgram/model'
-import { NOTATION_LIBRARY, SHAPE_LIBRARIES, isModellingLibrary } from '../kinds'
+import { NOTATION_LIBRARY, SHAPE_LIBRARIES, isKindOf, isModellingLibrary } from '../kinds'
 import { drawnAsSysml, drawnInSysmlOutline, emptySysmlForm, sysmlFormOf, sysmlOfForm } from '../sysmlForm'
 import { sysmlDashed, sysmlEndMark } from '../sysmlEnds'
 import { isSysmlNotation } from '../../../lib/sysmlInUse'
@@ -24,7 +24,15 @@ describe('the libraries of behaviour', () => {
       ['Join', 'JoinNode'],
       ['Decide', 'DecisionNode'],
       ['Merge', 'MergeNode'],
+      ['In pin', 'ItemUsage'],
+      ['Out pin', 'ItemUsage'],
     ])
+    // #103: a pin is a parameter of the action the view is inside, in or out.
+    const pins = SHAPE_LIBRARIES.find((one) => one.name === 'SysML action')!.shapes.filter((shape) => shape.pin !== undefined)
+    expect(pins.map((shape) => shape.pin)).toEqual(['in', 'out'])
+    expect(isKindOf({ kind: 'box', sysml: { metaclass: 'ItemUsage', isParameter: true, direction: 'out' } }, pins[1]!)).toBe(true)
+    expect(isKindOf({ kind: 'box', sysml: { metaclass: 'ItemUsage', isParameter: true, direction: 'out' } }, pins[0]!)).toBe(false)
+    expect(isKindOf({ kind: 'box', sysml: { metaclass: 'ItemUsage' } }, pins[0]!)).toBe(false)
     expect(shapes('SysML state')).toEqual([
       ['State def', 'StateDefinition'],
       ['State', 'StateUsage'],
@@ -106,5 +114,18 @@ describe('the key of behaviour', () => {
       ['sysml:pin', "Parameter: a pin on its action's border, in left, out right"],
       ['sysml:guard', 'Guard, in brackets'],
     ])
+  })
+})
+
+describe('a pin in the form of its box (#103)', () => {
+  it('says that an item or attribute usage is a parameter, and keeps it so when it is saved', () => {
+    const pin: SysmlElement = { metaclass: 'ItemUsage', type: 'Fuel', direction: 'in', isParameter: true }
+    const form = sysmlFormOf(pin)
+    expect(form.isParameter).toBe(true)
+    expect(sysmlOfForm(form, pin)).toMatchObject({ metaclass: 'ItemUsage', type: 'Fuel', direction: 'in', isParameter: true })
+    expect(sysmlOfForm({ ...form, isParameter: false }, pin)?.isParameter).toBeUndefined()
+    expect(sysmlOfForm({ ...emptySysmlForm('AttributeUsage'), direction: 'out', isParameter: true })).toMatchObject({ metaclass: 'AttributeUsage', direction: 'out', isParameter: true })
+    // A part usage has no parameter: the form's flag says nothing of it.
+    expect(sysmlOfForm({ ...emptySysmlForm('PartUsage'), isParameter: true })?.isParameter).toBeUndefined()
   })
 })

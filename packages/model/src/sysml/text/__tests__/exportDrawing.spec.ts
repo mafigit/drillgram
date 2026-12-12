@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { parseSysml, readSysmlDiagram, readSysmlDrawing } from '../index'
+import { parseSysml, readSysmlDiagram, readSysmlDrawing, readSysmlLayout } from '../index'
 import { sysmlFormat } from '../../format'
 import { sysmlDiagramOfView } from '../../view'
-import { ROOT_VIEW_ID, emptyWorkspace, importDiagram, validateWorkspace } from '../../../index'
+import { ROOT_VIEW_ID, emptyWorkspace, ensureViewInside, enclosingSwitch, findViewInside, importDiagram, setViewEnclosing, validateWorkspace } from '../../../index'
 import { SYSML_ROUND_TRIPS } from '../../testing/sysmlSamples'
 import type { Diagram, DiagramElement } from '../../../diagram/model'
 import type { SysmlElement } from '../../model'
@@ -81,6 +81,62 @@ describe('a port of the compartment "ports"', () => {
     expect(named(imported(renamed), 'Vehicle').sysml?.ports).toEqual([{ name: 'power', type: 'Socket', multiplicity: '2' }])
     edit(again, 'Vehicle', { ports: undefined })
     expect(sysmlFormat.serialize(again)).not.toContain('port power')
+  })
+
+  it('taken out, takes its row of the package at the end with it, and the package where nothing else is left in it', () => {
+    // A note of its own, which the model does not say: the text is kept, and edited.
+    const OURS = `// Ours.\n${SOURCE}`
+    const diagram = imported(OURS)
+    edit(diagram, 'Vehicle', { ports: [{ name: 'power', type: 'PowerPort' }] })
+    const withPort = sysmlFormat.serialize(diagram)
+    expect(withPort).toContain('compartment = "ports";')
+    const again = imported(withPort)
+    edit(again, 'Vehicle', { ports: undefined })
+    expect(sysmlFormat.serialize(again)).toBe(OURS)
+    // With something else to say, the package stays, without the row.
+    const coloured = imported(withPort)
+    edit(coloured, 'Vehicle', { ports: undefined })
+    named(coloured, 'Engine').fill = 'orange'
+    const text = sysmlFormat.serialize(coloured)
+    expect(text.startsWith(OURS)).toBe(true)
+    const drawing = readSysmlDrawing(parseSysml(text))
+    expect(drawing.rows).toBeUndefined()
+    expect(drawing.boxes).toEqual([expect.objectContaining({ element: 'Vehicles::Engine', fill: 'orange' })])
+    expect(text).not.toContain('DiagramRow')
+  })
+})
+
+describe('a package that lost its folder', () => {
+  it('drawn, comes back without one', () => {
+    const PLAIN: Diagram = {
+      level: 'context',
+      title: 'Overview',
+      notation: 'sysmlGeneral',
+      elements: [
+        { id: 'p', kind: 'box', name: 'Vehicles', sysml: { metaclass: 'Package' } },
+        // A package drawn as the app draws one, a folder: nothing to say, and the id the reading gives it.
+        { id: 'e2', kind: 'box', name: 'Power', shape: 'folder', sysml: { metaclass: 'Package' } },
+      ],
+      relationships: [],
+    }
+    const text = sysmlFormat.serialize(structuredClone(PLAIN))
+    expect(text).toContain('        element = "Vehicles";\n        id = "p";\n        kind = "box";\n        shape = "none";\n')
+    expect(readSysmlDrawing(parseSysml(text)).boxes?.map((box) => box.element)).toEqual(['Vehicles'])
+    expect(sysmlFormat.parse(text)).toEqual(PLAIN)
+  })
+
+  it('imported, comes back without one, and through a workspace', () => {
+    const OURS = `// Ours.\n${SOURCE}`
+    const diagram = imported(OURS)
+    expect(named(diagram, 'Vehicles').shape).toBe('folder')
+    delete named(diagram, 'Vehicles').shape
+    const text = sysmlFormat.serialize(diagram)
+    expect(text.startsWith(OURS)).toBe(true)
+    expect(named(imported(text), 'Vehicles').shape).toBeUndefined()
+    expect(sysmlFormat.serialize(imported(text))).toBe(text)
+    const ws = importDiagram(emptyWorkspace(), ROOT_VIEW_ID, readSysmlDiagram(text).diagram)
+    expect(ws.model.objects.find((object) => object.name === 'Vehicles')!.shape).toBeUndefined()
+    expect(sysmlFormat.serialize(sysmlDiagramOfView(ws, ROOT_VIEW_ID))).toContain('shape = "none";')
   })
 })
 
@@ -191,5 +247,72 @@ describe('the colour of the lines and boxes of cases, allocations and views (Sys
       expect(named(again, box).fill, name).toBe('yellow')
       expect(sysmlFormat.serialize(again), name).toBe(out)
     }
+  })
+})
+
+describe('the switch of a view inside a box, "Draw … around it" (J96)', () => {
+  const NESTED = `package Vehicles {
+    part def Vehicle {
+        part engine : Engine;
+    }
+    part def Engine;
+}
+`
+  const inside = (ws: Workspace, name: string) => findViewInside(ws, ws.model.objects.find((object) => object.name === name)!.id)!
+
+  it('is kept in the layout of that view and read back: the box around follows it', () => {
+    let ws = importDiagram(emptyWorkspace(), ROOT_VIEW_ID, readSysmlDiagram(NESTED).diagram)
+    // Vehicles is a plain box: not drawn around Vehicle's view unless switched on.
+    expect(enclosingSwitch(ws, inside(ws, 'Vehicle').id)?.shown).toBe(false)
+    ws = setViewEnclosing(ws, inside(ws, 'Vehicle').id, true)
+    const text = sysmlFormat.serialize(sysmlDiagramOfView(ws, ROOT_VIEW_ID))
+    expect(text.startsWith(NESTED)).toBe(true)
+    expect(text).toContain('        attribute enclosing : ScalarValues::Boolean[0..1];\n')
+    expect(text).toMatch(/viewName = "Vehicles::Vehicle";\n {8}boxes = \(\n[^)]*\)\n {8}\);\n {8}enclosing = true;\n/)
+    expect(readSysmlLayout(parseSysml(text)).find((view) => view.view === 'Vehicles::Vehicle')?.enclosing).toBe(true)
+
+    const back = importDiagram(emptyWorkspace(), ROOT_VIEW_ID, readSysmlDiagram(text).diagram)
+    expect(() => validateWorkspace(back)).not.toThrow()
+    expect(inside(back, 'Vehicle').enclosing).toBe(true)
+    expect(enclosingSwitch(back, inside(back, 'Vehicle').id)?.shown).toBe(true)
+    expect(inside(back, 'Vehicles').enclosing).toBeUndefined()
+    // Exported unedited: the same text.
+    expect(sysmlFormat.serialize(sysmlDiagramOfView(back, ROOT_VIEW_ID))).toBe(text)
+    // Switched back to what its kind says: the switch goes from the text again.
+    const off = setViewEnclosing(back, inside(back, 'Vehicle').id, undefined)
+    expect(sysmlFormat.serialize(sysmlDiagramOfView(off, ROOT_VIEW_ID))).not.toContain('enclosing')
+  })
+
+  it('switched off where its kind would draw it, on a view of no cards, is kept too', () => {
+    let ws = importDiagram(emptyWorkspace(), ROOT_VIEW_ID, readSysmlDiagram(NESTED).diagram)
+    // engine's view, inside Vehicle: as a C4 container, Vehicle would be drawn around it.
+    ws = { ...ws, model: { ...ws.model, objects: ws.model.objects.map((object) => (object.name === 'Vehicle' ? { ...object, kind: 'container' as const } : object)) } }
+    ws = ensureViewInside(ws, ws.model.objects.find((object) => object.name === 'engine')!.id)
+    expect(enclosingSwitch(ws, inside(ws, 'engine').id)?.shown).toBe(true)
+    ws = setViewEnclosing(ws, inside(ws, 'engine').id, false)
+    const text = sysmlFormat.serialize(sysmlDiagramOfView(ws, ROOT_VIEW_ID))
+    expect(text).toMatch(/viewName = "Vehicles::Vehicle::engine";\n {8}boxes = \(\);\n {8}enclosing = false;\n/)
+    const back = importDiagram(emptyWorkspace(), ROOT_VIEW_ID, readSysmlDiagram(text).diagram)
+    expect(inside(back, 'engine').enclosing).toBe(false)
+    expect(enclosingSwitch(back, inside(back, 'engine').id)?.shown).toBe(false)
+    expect(sysmlFormat.serialize(sysmlDiagramOfView(back, ROOT_VIEW_ID))).toBe(text)
+  })
+
+  it("goes through the format as the box's `viewEnclosing`", () => {
+    const SWITCHED: Diagram = {
+      level: 'context',
+      title: 'Overview',
+      notation: 'sysmlGeneral',
+      elements: [
+        { id: 'p', kind: 'box', name: 'Vehicles', shape: 'folder', sysml: { metaclass: 'Package' } },
+        { id: 'v', kind: 'box', name: 'Vehicle', inside: 'p', viewEnclosing: true, sysml: { metaclass: 'PartDefinition' } },
+      ],
+      relationships: [],
+    }
+    const text = sysmlFormat.serialize(structuredClone(SWITCHED))
+    expect(text).toContain('        viewName = "Vehicles::Vehicle";\n        boxes = ();\n        enclosing = true;\n')
+    const back = sysmlFormat.parse(text)
+    expect(back.elements.find((element) => element.name === 'Vehicle')?.viewEnclosing).toBe(true)
+    expect(sysmlFormat.serialize(back)).toBe(text)
   })
 })

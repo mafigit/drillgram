@@ -463,6 +463,15 @@ export const agentTools = {
     + 'read_diagram gives the message its gate (end, name, ref_id: the ref, none for the interaction\'s own) and the ref its gates (name, '
     + 'direction in or out, message_id); its end there is the lifeline it reaches through the gate. Answers with report (xmi): what was read and what was skipped.',
     z.object({ format: z.enum(['mermaid', 'd2', 'compose', 'xmi']), text: z.string().min(1).max(2_000_000) }), 'add'),
+  import_sysml: tool('Import SysML v2 text (a .sysml file, based on OMG SysML 2.0) into the visible diagram as one undoable edit. Each package becomes '
+    + 'a box (a folder) with what is in it inside, each part, port, attribute and item definition or usage a box with sysml data, nested in its owner '
+    + '(a port on its owner\'s border; an attribute a row of its owner\'s compartment where a row says it); specializations, subsettings, '
+    + 'redefinitions and dependencies between them are relationships, a usage\'s type its sysml type. What the general view does not draw (actions, '
+    + 'states, imports, comments) is no box: it is kept as its text on its owner\'s sysml.unmapped, and each box says where in the text it was '
+    + 'read from (sysml.origin). The view becomes a SysML general view; the layout annotation (package DiagramLayouts) places the boxes, the '
+    + 'rest is arranged. Text that does not read is refused with its line and column, and nothing is imported. Answers with the boxes made '
+    + '(id, name, metaclass, parent) and kept: how many members were kept as text.',
+    z.object({ text: z.string().min(1).max(2_000_000) }), 'add'),
   gather_workspaces: tool('Gather a landscape (C4 system landscape) from other workspaces the user can open, by name or ID: the people and '
     + 'software systems on each Overview and the relationships between them come onto this Overview as boxes linked to their source, as one '
     + 'undoable edit. A box with the same kind and name in two sources, or already here, is one box. Their name and description stay the source\'s.',

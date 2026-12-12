@@ -101,13 +101,52 @@ export interface SysmlElement {
   attributes?: SysmlFeature[]
   /** Its ports, listed in the compartment "ports"; a port that is a box of its own stands on the border instead. */
   ports?: SysmlFeature[]
+  /**
+   * Where the box was read from (SysML 2/10): the text it was imported from and the element there.
+   * Only an import sets it; an edit of the box's data keeps it (`keptSysmlSource`).
+   */
+  origin?: SysmlOrigin
+  /**
+   * What of the element the general view does not draw (SysML 2/10): its members that are no box,
+   * row, doc or line (an action, an import, a comment), each as its text, untouched, in order. The
+   * text's export (SysML 3/10) puts them back.
+   */
+  unmapped?: string[]
+}
+
+/** Where an imported box comes from: a text the workspace keeps (`Workspace.sysmlSources`) and the element in it. */
+export interface SysmlOrigin {
+  /** The id of the text in `Workspace.sysmlSources`. */
+  source: string
+  /** The element's place in the text: its index among the members of the file, then among its owner's, and so on (`SysmlTextElement.members`). */
+  path: number[]
+  /** Its qualified name, names unquoted and joined by `::`, when it and every owner around it have a name. */
+  qualifiedName?: string
+}
+
+/**
+ * A SysML v2 text imported (SysML 2/10), as it was read, byte for byte: what the export (SysML 3/10)
+ * writes back unchanged when nothing was edited, and edits in place otherwise. The boxes made of it
+ * name it by its id (`SysmlElement.origin`).
+ */
+export interface SysmlSource {
+  /** `s1`, `s2`: one of a kind in the workspace. */
+  id: string
+  /** The text as read. */
+  text: string
+  /** The view it was imported onto: its top-level boxes stand there. Absent before the import sets it. */
+  view?: string
+  /** What stands at the top of the file and is no box (an action def, an import), each as its text, in order. */
+  unmapped?: string[]
 }
 
 /** A part of a box's `sysml` data besides its metaclass. */
 export type SysmlElementPart = Exclude<keyof SysmlElement, 'metaclass'>
 
-const DEFINITION_PARTS = ['isAbstract', 'shortName', 'doc', 'attributes', 'ports'] as const satisfies readonly SysmlElementPart[]
-const USAGE_PARTS = ['isAbstract', 'shortName', 'type', 'multiplicity', 'direction', 'doc', 'attributes', 'ports'] as const satisfies readonly SysmlElementPart[]
+/** What every box keeps of the text it was imported from (SysML 2/10), whatever its metaclass. */
+const SOURCE_PARTS = ['origin', 'unmapped'] as const satisfies readonly SysmlElementPart[]
+const DEFINITION_PARTS = ['isAbstract', 'shortName', 'doc', 'attributes', 'ports', ...SOURCE_PARTS] as const satisfies readonly SysmlElementPart[]
+const USAGE_PARTS = ['isAbstract', 'shortName', 'type', 'multiplicity', 'direction', 'doc', 'attributes', 'ports', ...SOURCE_PARTS] as const satisfies readonly SysmlElementPart[]
 
 /**
  * The parts of a box's `sysml` data each metaclass has, the one table of them (as UML's
@@ -119,13 +158,13 @@ const USAGE_PARTS = ['isAbstract', 'shortName', 'type', 'multiplicity', 'directi
 export const SYSML_ELEMENT_PARTS: Readonly<Record<SysmlMetaclass, readonly SysmlElementPart[]>> = {
   PartDefinition: DEFINITION_PARTS,
   PortDefinition: DEFINITION_PARTS,
-  AttributeDefinition: ['isAbstract', 'shortName', 'doc', 'attributes'],
-  ItemDefinition: ['isAbstract', 'shortName', 'doc', 'attributes'],
+  AttributeDefinition: ['isAbstract', 'shortName', 'doc', 'attributes', ...SOURCE_PARTS],
+  ItemDefinition: ['isAbstract', 'shortName', 'doc', 'attributes', ...SOURCE_PARTS],
   PartUsage: USAGE_PARTS,
   PortUsage: [...USAGE_PARTS, 'isConjugated'],
-  AttributeUsage: ['isAbstract', 'shortName', 'type', 'multiplicity', 'direction', 'doc', 'attributes'],
-  ItemUsage: ['isAbstract', 'shortName', 'type', 'multiplicity', 'direction', 'doc', 'attributes'],
-  Package: ['shortName', 'doc'],
+  AttributeUsage: ['isAbstract', 'shortName', 'type', 'multiplicity', 'direction', 'doc', 'attributes', ...SOURCE_PARTS],
+  ItemUsage: ['isAbstract', 'shortName', 'type', 'multiplicity', 'direction', 'doc', 'attributes', ...SOURCE_PARTS],
+  Package: ['shortName', 'doc', ...SOURCE_PARTS],
 }
 
 /** Whether a box of this metaclass has that part of `sysml` data (`SYSML_ELEMENT_PARTS`). */
@@ -219,6 +258,8 @@ const PART_SAID: Record<SysmlElementPart, string> = {
   doc: 'has a doc',
   attributes: 'has attributes',
   ports: 'has ports',
+  origin: 'has an origin',
+  unmapped: 'keeps text',
 }
 
 function strayPartProblem(sysml: Record<string, unknown>): string | undefined {
@@ -268,7 +309,39 @@ export function sysmlElementProblem(sysml: unknown): string | undefined {
   if (!optional(sysml.multiplicity)) return 'it has an empty multiplicity'
   if (sysml.direction !== undefined && !among(SYSML_DIRECTIONS, sysml.direction)) return `it has an unknown direction: ${String(sysml.direction)}`
   if (sysml.doc !== undefined && (typeof sysml.doc !== 'string' || sysml.doc.trim() === '')) return 'its doc is empty'
-  return listProblem(sysml.attributes, 'attributes', (feature) => featureProblem(feature, 'attribute')) ?? listProblem(sysml.ports, 'ports', (feature) => featureProblem(feature, 'port'))
+  return (
+    listProblem(sysml.attributes, 'attributes', (feature) => featureProblem(feature, 'attribute')) ??
+    listProblem(sysml.ports, 'ports', (feature) => featureProblem(feature, 'port')) ??
+    originProblem(sysml.origin) ??
+    keptTextProblem(sysml.unmapped)
+  )
+}
+
+function originProblem(origin: unknown): string | undefined {
+  if (origin === undefined) return undefined
+  if (!isObject(origin) || !said(origin.source)) return 'its origin names no text'
+  if (!Array.isArray(origin.path) || origin.path.length === 0 || !origin.path.every((index) => Number.isInteger(index) && (index as number) >= 0)) {
+    return 'its origin has no path of member indexes'
+  }
+  if (origin.qualifiedName !== undefined && (typeof origin.qualifiedName !== 'string' || origin.qualifiedName === '')) return 'its origin has an empty qualified name'
+  return undefined
+}
+
+/** Kept text (`unmapped`): a list of texts, none empty. */
+function keptTextProblem(kept: unknown): string | undefined {
+  if (kept === undefined) return undefined
+  if (!Array.isArray(kept) || !kept.every((text) => typeof text === 'string' && text.trim() !== '')) return 'its kept text is no list of texts'
+  return undefined
+}
+
+/** What is wrong with a SysML v2 text the workspace keeps (`Workspace.sysmlSources`), in words; nothing when it is well formed. */
+export function sysmlSourceProblem(source: unknown): string | undefined {
+  if (!isObject(source)) return 'a SysML text is no object'
+  if (!said(source.id)) return 'a SysML text has no id'
+  if (typeof source.text !== 'string') return `the SysML text ${String(source.id)} has no text`
+  if (source.view !== undefined && !said(source.view)) return `the SysML text ${source.id} names no view`
+  const kept = keptTextProblem(source.unmapped)
+  return kept === undefined ? undefined : `the SysML text ${source.id}: ${kept}`
 }
 
 /** What is wrong with the `sysml` data of a connection, in words; nothing when it is well formed. */
@@ -363,7 +436,31 @@ export function tidySysmlElement(value: unknown): SysmlElement | undefined {
     doc: has('doc') ? tidyDoc(value.doc) : undefined,
     attributes: has('attributes') ? features(value.attributes, false) : undefined,
     ports: has('ports') ? features(value.ports, true) : undefined,
+    origin: has('origin') ? tidyOrigin(value.origin) : undefined,
+    unmapped: has('unmapped') ? keptTexts(value.unmapped) : undefined,
   })
+}
+
+/** An origin as kept: whole, or none when it is not well formed. */
+function tidyOrigin(value: unknown): SysmlOrigin | undefined {
+  if (!isObject(value) || originProblem(value) !== undefined) return undefined
+  const { source, path, qualifiedName } = value as unknown as SysmlOrigin
+  return { source, path: [...path], ...(qualifiedName !== undefined && { qualifiedName }) }
+}
+
+/** Kept text, untouched: every text that says something, as it is. */
+function keptTexts(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  return value.filter((text): text is string => typeof text === 'string' && text.trim() !== '')
+}
+
+/**
+ * A box's SysML data after an edit, with what it keeps of its source (its origin, its kept text)
+ * from before when the edit says nothing of those: a form or an agent edits what the box shows.
+ */
+export function keptSysmlSource(next: SysmlElement | undefined, before: SysmlElement | undefined): SysmlElement | undefined {
+  if (next === undefined || before === undefined || next.origin !== undefined || next.unmapped !== undefined) return next
+  return tidySysmlElement({ ...next, origin: before.origin, unmapped: before.unmapped })
 }
 
 /** The `sysml` data of a connection as the model keeps it; `undefined` for what has no metaclass of ours. */

@@ -380,8 +380,19 @@ Project started 2026-11-03.
   dots), subsetting, redefinition (with a bar), dependency (dashed, an open arrow) and composite
   membership (a filled diamond at the owner); the key lists them. On a plain C4 view neither UML's
   nor SysML's library is a tab of "Add shape". An agent does all of it (`sysml` on the box and
-  relationship tools, `set_view_notation` `sysmlGeneral`). Not yet: the text (SysML 2/10, 3/10),
+  relationship tools, `set_view_notation` `sysmlGeneral`). Not yet: writing the text (SysML 3/10),
   SysML in "Change kind…", the SVG and PNG draw a SysML box as a plain card.
+- SysML v2 text imported (J140, 2026-12-12; SysML 2/10, [sysml](../docs/agents/sysml.md)): File,
+  Import, "SysML v2" reads a `.sysml` file (or pasted text, also into another format's dialog) off
+  the main thread and brings it onto the open view as one change, which becomes a SysML general
+  view: each package a folder with its members on the view inside it, part, port, attribute and
+  item definitions and usages boxes nested in their owners (a port on its owner's border, a simple
+  attribute a row of its owner's compartment), specializations, subsettings, redefinitions and
+  dependencies between them lines. What the general view does not draw (actions, states, imports,
+  comments) is kept as its text on its owner, and the whole text on the workspace, for the export
+  (SysML 3/10). The layout annotation places the boxes; the rest of each view is arranged. A file
+  that does not read is an error card with its line and column, and nothing comes in. An agent
+  imports with `import_sysml`.
 - UML state machine diagram (J105, 2026-12-02; UML 4/15, [uml](../docs/agents/uml.md)): the
   notation "UML state machine diagram" opens "Add shape" on the library "UML state": State,
   the pseudostates (Initial, Choice, Fork, Join, Shallow and Deep history, Entry and Exit

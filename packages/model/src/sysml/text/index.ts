@@ -68,3 +68,7 @@ export {
   writeSysmlLayout,
 } from './layout'
 export type { SysmlBoxPlace, SysmlViewLayout } from './layout'
+
+// Reading into boxes (SysML 2/10): the import.
+export { readSysmlDiagram, SYSML_SOURCE_ID } from './import'
+export type { SysmlReadPlace, SysmlRead } from './import'

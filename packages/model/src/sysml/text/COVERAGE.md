@@ -164,3 +164,14 @@ and a doc of two lines and read, 100 were refused, nearly all for the type: stat
 `flow`, `first … then`, `connect`, `bind` and transitions have no place for `: T`, which the check
 of the header caught; the layout was written into all 310, read back the same, and left the
 model's text as it was.
+
+# Reading into boxes (SysML 2/10)
+
+`readSysmlDiagram(text)` (`import.ts`) reads a text for the import: a `Diagram` in the notation
+`sysmlGeneral` of the boxes and lines of the general view, with what it does not draw kept as text
+(`SysmlElement.unmapped`, `SysmlSource.unmapped`), the text whole (`Diagram.sysmlSource`), where each
+box came from (`SysmlElement.origin`), and the places of the layout annotation. The rules are in
+`docs/agents/sysml.md`, "The import". Tests: `import.spec.ts` (examples, and a property on generated
+texts: every element is a box, a row, a doc, a line or kept text on its owner). Over the 310 `.sysml`
+files of the Release repository's tag `2026-10` (not committed): all read and imported, 7,613 boxes,
+732 lines, 6,017 members kept as text.

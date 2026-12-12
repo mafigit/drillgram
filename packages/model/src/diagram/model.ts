@@ -5,8 +5,8 @@ import { interactionProblem } from '../uml/interaction'
 import type { Interaction } from '../uml/interaction'
 import type { UmlProfile } from '../uml/profile'
 import type { CommunicationOutline } from '../uml/communicationText'
-import { sysmlConnectionProblem, sysmlElementProblem } from '../sysml/model'
-import type { SysmlConnection, SysmlElement } from '../sysml/model'
+import { sysmlConnectionProblem, sysmlElementProblem, sysmlSourceProblem } from '../sysml/model'
+import type { SysmlConnection, SysmlElement, SysmlSource } from '../sysml/model'
 
 /**
  * The shape of an object. `box` is the plain shape of the Basic library; `person` to `component`
@@ -478,6 +478,12 @@ export interface Diagram {
    * (`XmiRead.places`). Absent unless the editor gives it (`diagramOfView` with what is drawn).
    */
   layout?: DiagramLayout
+  /**
+   * The SysML v2 text the diagram was read from (SysML 2/10), as it was, with what stands at its top
+   * and is no box: the import keeps it on the workspace (`Workspace.sysmlSources`), and its boxes
+   * name it (`SysmlElement.origin`). Absent on any other diagram.
+   */
+  sysmlSource?: SysmlSource
 }
 
 /** A card or a frame as drawn: its top-left corner and its size, in the pixels of the diagram. */
@@ -616,6 +622,10 @@ export function validateDiagram(diagram: Diagram): void {
     if (element.sysml === undefined) continue
     const problem = sysmlElementProblem(element.sysml)
     if (problem) throw new DiagramFormatError(`Element ${element.id}: ${problem} (SysML)`)
+  }
+  if (diagram.sysmlSource !== undefined) {
+    const problem = sysmlSourceProblem(diagram.sysmlSource)
+    if (problem) throw new DiagramFormatError(`${problem[0]!.toUpperCase()}${problem.slice(1)}`)
   }
   const constraining = new Set<string>()
   for (const relationship of diagram.relationships) {

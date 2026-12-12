@@ -80,10 +80,61 @@ then the other views and the hints. The owner's decisions are in
   A line that is UML too is drawn with UML's ends.
 - **The event** `connectionTyped` with `sysml` sets what the line is in SysML (`null`: nothing)
   and leaves its `uml` alone; without `sysml` it is UML's, as before.
-- **Not in this slice:** the text (2/10, 3/10); "Change kind…" offers no SysML shape (its kinds
+- **Not in this slice:** the text (2/10, 3/10, below); "Change kind…" offers no SysML shape (its kinds
   carry no SysML data); the SVG and PNG export draw a SysML box as a plain card and its line with
   no ends; Mermaid, D2, PlantUML and XMI write the boxes as boxes (XMI's diagram interchange takes
   the view for a class diagram, `DIAGRAM_KINDS`); no hints.
+
+## The import (SysML 2/10, J140)
+
+- **File ▸ Import ▸ SysML v2** (last, beside XMI: SysML is chosen on purpose, J117) reads a `.sysml`
+  file or pasted text off the main thread (`workers/sysml.worker.ts`, `lib/sysmlImport.ts`) with
+  `readSysmlDiagram` (`sysml/text/import.ts`) and brings it onto the open view as one change
+  (`bringSysml`, `diagramImported`): one undo takes it back. SysML v2 text pasted into another
+  format's dialog is read as SysML v2 (`isSysmlText` in `lib/pastedKind.ts`, by its first words,
+  without the parser); `import_diagram` refuses it ("import it as SysML v2": `import_sysml`).
+- **Where it does not read**, the dialog closes (its backdrop would hide the card) and an error card
+  says the line and the column (`Line 3, column 19: …`); nothing comes in. An agent gets the same
+  words as the tool's error.
+- **What becomes a box**: a package (a folder; a library package too), and a part, port, attribute
+  or item, each a definition or a usage, nested in its owner (`DiagramElement.inside`, then
+  `ModelObject.parent`). A port usage is a box on its owner's border, as one drawn (J139). An
+  attribute usage owned by a box that lists attributes is a row of its compartment when a row says
+  all of its header but its value (its own name, at most one type, a multiplicity, a direction, a
+  short name, no members, no other modifier); else a box. A box's first `doc` is its `doc`.
+- **Lines**: a definition's `:>` that names a box of the file is a `Specialization`, a usage's `:>`
+  a `Subsetting`, its `:>>` a `Redefinition`; a `dependency` whose clients and suppliers are all
+  boxes a `Dependency` from each client to each supplier, labelled with its name. A usage's type is
+  its `type`, said on its card, not a `FeatureTyping` line (the title says it). A name the file does
+  not have (the standard library's) draws nothing.
+- **Everything else is kept as its text, untouched** (`SysmlTextElement.text`, from its first token to
+  its last): on its owner's `sysml.unmapped`, in the order of the text (an action, an import, a
+  comment, a second doc, a dependency to a name not in the file), or at the top of the file on the
+  source's `unmapped`. What is inside kept text stays in it.
+- **For the export (SysML 3/10)**: the text is kept whole, byte for byte, on the workspace
+  (`Workspace.sysmlSources`: `{ id: 's1', text, view, unmapped? }`, the view it came onto), and
+  each box says where in it it was read from (`sysml.origin`: `{ source: 's1', path, qualifiedName? }`;
+  `path` the indexes of `SysmlTextElement.members` from the top of the file, which finds an element
+  without a name too). An edit of a box's SysML data keeps `origin` and `unmapped` unless it says
+  them (`keptSysmlSource` in `editObject`); `sysml: null` takes all off. A copied box keeps its
+  origin: two boxes may name one element. Header text the box does not show (a value, a second
+  type, metadata) is only in the source.
+- **Views and places**: the open view takes the notation `sysmlGeneral` when it has none; each
+  package's view (the view inside its box) and every other view inside a box opens onto it. The
+  layout annotation (`DiagramLayouts`, SysML 3/10) is no box and no kept text; its rows place the
+  boxes: a view inside a box is the annotation's view named by that box's qualified name, the open
+  view any view whose name is no element's qualified name (`readSysmlDiagram`'s `places`). On each
+  view the boxes it places keep their places (as large as their text needs, at least), and the rest
+  are arranged by the layout engine among themselves, with the lines between them and what is in
+  them, to the right of the placed ones (`lib/sysmlPlaces.ts`); `diagramImported`'s `inside` puts the
+  nested ones on the views inside their owners (`importDiagram`'s `insidePlaces`).
+- **MCP**: `import_sysml` (text in; the boxes made, each with its id, name, metaclass and parent,
+  and `kept`, how many members were kept as text), a J7 step.
+- **Measured** on 2026-12-12 over the Release repository's 310 `.sysml` files of tag `2026-10`
+  (outside the repository): all 310 read, imported into a workspace and valid; 7,613 boxes (531
+  packages, 3,728 attribute usages, 966 part usages, 1,173 attribute defs …), 732 lines (386
+  redefinitions, 173 specializations, 161 subsettings, 12 dependencies), 6,017 members kept as text;
+  reading all of them took 0.16 s, bringing them into workspaces 0.19 s.
 
 ## Where things are
 
@@ -98,4 +149,6 @@ then the other views and the hints. The owner's decisions are in
 | A line's ends, the line's form | `canvas/sysmlEnds.ts`, `canvas/ConnectionEdge.vue` |
 | Where SysML is in use; the notation picker's "SysML…" | `lib/sysmlInUse.ts`, `DiagramEditor.vue` |
 | The key | `export/key.ts` (`DiagramKey.sysml`, `sysmlKeyParts`), `canvas/CanvasKey.vue`, `export/svg.ts` |
-| The MCP tools | `lib/agentTools.ts` (`sysmlBox`, `sysmlRelationship`), `lib/agentEditor.ts` |
+| The MCP tools | `lib/agentTools.ts` (`sysmlBox`, `sysmlRelationship`, `import_sysml`), `lib/agentEditor.ts` |
+| The import: text into boxes, lines and kept text; where a box came from (`SysmlOrigin`, `SysmlSource`) | `sysml/text/import.ts` (`readSysmlDiagram`), `sysml/model.ts`, `Workspace.sysmlSources`, `importDiagram` |
+| The import in the app: the menu, the worker, the places, pasted text | `ImportMenu.vue`, `workers/sysml.worker.ts`, `lib/sysmlImport.ts`, `lib/sysmlPlaces.ts`, `bringSysml` in `DiagramEditor.vue`, `lib/pastedKind.ts` |

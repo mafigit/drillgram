@@ -5050,7 +5050,8 @@ Test: `apps/web/e2e/j145-sysml-behaviour.spec.ts`
 
 1. Open the app. Import a `.sysml` file (File, Import, SysML v2) with the package "Vehicle": an
    action def "ProvidePower" with the parameters `in item fuel : Fuel` and `out item torque : Torque`
-   that starts, forks into the actions "generateTorque" and "cool", joins them again and is done; and
+   that starts, forks into the actions "generateTorque" and "cool", joins them again and is done, with
+   a flow of `Heat` from the parameter `hot` of "generateTorque" to the parameter `warm` of "cool"; and
    a state def "VehicleStates" that enters "Off", with the states "Off", "Starting" (its entry action
    `ignite`) and "On", and the transitions from "Off" to "Starting" on "StartSignal", from "Starting"
    to "On" if "fuelOk", and from "On" to "Off" on "OffSignal"; and an action def "CheckFuel" that
@@ -5065,11 +5066,12 @@ Test: `apps/web/e2e/j145-sysml-behaviour.spec.ts`
 
 Expected: SysML v2's behaviour (docs/agents/sysml.md, "Behaviour") is boxes and lines of the typed
 layer, not kept text. In the package the action def and the state def are boxes with «action def»
-and «state def»; the action's parameters are pins on its border, an `in` one on the left, an `out`
-one on the right, each named as SysML writes it (`in fuel : Fuel`). "ProvidePower" opens onto a
-"SysML action flow view": the actions rounded with «action», the start a filled circle, the fork and
-the join bars across the flow, the done a bull's eye, and six successions, each an arrow to the
-next. "VehicleStates" opens onto a "SysML state transition view": the states rounded with «state»,
+and «state def»; the action's parameters are pins on its border, each a small square of its own as
+a port is, with its direction as the arrow in it and its name beside it (`fuel : Fuel`).
+"ProvidePower" opens onto a "SysML action flow view": its parameters on the frame, the actions
+rounded with «action», the start a filled circle, the fork and the join bars across the flow, the
+done a bull's eye, and six successions, each an arrow to the next; the flow of heat runs from the pin
+`hot` on "generateTorque" to the pin `warm` on "cool", with a filled arrow and `of Heat`. "VehicleStates" opens onto a "SysML state transition view": the states rounded with «state»,
 "Starting" listing `entry action ignite` in its compartment "actions", a start with a succession to
 "Off", and three transitions, each labelled with its trigger or its guard (`[fuelOk]`). Exported
 unedited, the file is the one imported, byte for byte. The transition drawn says "Abort" on its line;

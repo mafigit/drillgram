@@ -68,14 +68,19 @@ function changed(before: string, after: string): string[] {
 }
 
 describe('behaviour imported', () => {
-  it('makes an action def a box with its parameters as rows, its actions and control nodes boxes inside it', () => {
+  it('makes an action def a box with its parameters as pins, its actions and control nodes boxes inside it', () => {
     const { diagram } = readSysmlDiagram(VEHICLE)
     expect(() => validateDiagram(diagram)).not.toThrow()
     const power = named(diagram, 'ProvidePower')
-    expect(power.sysml).toMatchObject({ metaclass: 'ActionDefinition', parameters: [{ name: 'fuel', type: 'Fuel', direction: 'in' }, { name: 'torque', type: 'Torque', direction: 'out' }] })
+    // Its parameters are pins, boxes on its border, as a port is (#98's gaps); before, rows of a compartment.
+    expect(power.sysml?.parameters).toBeUndefined()
+    expect([named(diagram, 'fuel').sysml, named(diagram, 'torque').sysml]).toMatchObject([
+      { metaclass: 'ItemUsage', type: 'Fuel', direction: 'in', isParameter: true },
+      { metaclass: 'ItemUsage', type: 'Torque', direction: 'out', isParameter: true },
+    ])
     expect(power.sysml?.unmapped).toBeUndefined()
     const inside = diagram.elements.filter((element) => element.inside === power.id).map((element) => `${element.sysml?.metaclass} ${element.name}`)
-    expect(inside).toEqual(['StartNode start', 'ForkNode splitPower', 'ActionUsage generateTorque', 'ActionUsage cool', 'JoinNode joinPower', 'DoneNode done'])
+    expect(inside).toEqual(['ItemUsage fuel', 'ItemUsage torque', 'StartNode start', 'ForkNode splitPower', 'ActionUsage generateTorque', 'ActionUsage cool', 'JoinNode joinPower', 'DoneNode done'])
     // The start is the element `first start;`; the done is no element of the text.
     expect(named(diagram, 'start').sysml?.origin?.path).toEqual([0, 2, 2])
     expect(named(diagram, 'done').sysml).toEqual({ metaclass: 'DoneNode' })
@@ -204,9 +209,11 @@ describe('behaviour exported', () => {
   })
 
   it('writes the parameters of an action edited in place', () => {
+    // Pins since #98's gaps: one renamed where it is, a new one after the last.
     const diagram = sysmlFormat.parse(VEHICLE)
     const power = named(diagram, 'ProvidePower')
-    power.sysml = { ...power.sysml!, parameters: [{ name: 'fuel', type: 'Fuel', direction: 'in' }, { name: 'power', type: 'Torque', direction: 'out' }, { name: 'heat', type: 'Heat', direction: 'out' }] }
+    named(diagram, 'torque').name = 'power'
+    diagram.elements.push({ id: 'heat', kind: 'box', name: 'heat', inside: power.id, sysml: { metaclass: 'ItemUsage', type: 'Heat', direction: 'out', isParameter: true } })
     expect(changed(VEHICLE, sysmlFormat.serialize(diagram))).toEqual(['-        out item torque : Torque;', '+        out item power : Torque;', '+        out item heat : Heat;'])
   })
 

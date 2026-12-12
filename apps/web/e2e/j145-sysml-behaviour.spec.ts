@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import type { Download } from '@playwright/test'
+import type { Download, Locator } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
 
 const text = async (download: Download) => readFile(await download.path(), 'utf8')
@@ -10,12 +10,22 @@ function changed(before: string, after: string): string[] {
   return [...a.filter((line) => !b.includes(line)).map((line) => `-${line}`), ...b.filter((line) => !a.includes(line)).map((line) => `+${line}`)]
 }
 
+/** Whether a pin's middle is on its box's border, give or take a little, as parts of the box's width and height (J109's way). */
+async function onBorder(pin: Locator, box: Locator): Promise<boolean> {
+  const [p, b] = [(await pin.boundingBox())!, (await box.boundingBox())!]
+  const [x, y] = [(p.x + p.width / 2 - b.x) / b.width, (p.y + p.height / 2 - b.y) / b.height]
+  const near = (a: number, c: number) => Math.abs(a - c) <= 0.02
+  const within = (at: number) => at >= -0.02 && at <= 1.02
+  return ((near(x, 0) || near(x, 1)) && within(y)) || ((near(y, 0) || near(y, 1)) && within(x))
+}
+
 /** A file of our own: an action that provides power, forked into two actions that join again, and a vehicle's states. */
 const VEHICLE = `package Vehicle {
     item def Fuel;
     item def Torque;
     item def StartSignal;
     item def OffSignal;
+    item def Heat;
     action def ProvidePower {
         in item fuel : Fuel;
         out item torque : Torque;
@@ -23,8 +33,13 @@ const VEHICLE = `package Vehicle {
         then fork splitPower;
             then generateTorque;
             then cool;
-        action generateTorque;
-        action cool;
+        action generateTorque {
+            out item hot : Heat;
+        }
+        action cool {
+            in item warm : Heat;
+        }
+        flow of Heat from generateTorque.hot to cool.warm;
         first generateTorque then joinPower;
         first cool then joinPower;
         join joinPower;
@@ -57,13 +72,16 @@ test('J145 An imported action flow and state machine show in their views; a tran
   await editor.importSysml(VEHICLE, 'vehicle.sysml')
   await editor.drillDown('Vehicle')
 
-  // The definitions of behaviour are boxes of the package, each with its keyword; an action's parameters are pins on its border.
+  // The definitions of behaviour are boxes of the package, each with its keyword; an action's parameters are pins on its border,
+  // each a square of its own as a port is (#98's gaps; rows of a compartment before), its direction the arrow in it.
   await expect(editor.element('ProvidePower').getByTestId('sysml-keyword')).toHaveText('«action def»')
   await expect(editor.element('VehicleStates').getByTestId('sysml-keyword')).toHaveText('«state def»')
-  const pins = editor.element('ProvidePower').getByRole('list', { name: 'parameters' }).getByRole('listitem')
-  await expect(pins).toHaveText(['in fuel : Fuel', 'out torque : Torque'])
-  await expect(pins.first()).toHaveAttribute('data-pin', 'in')
-  await expect(pins.last()).toHaveAttribute('data-pin', 'out')
+  await expect(editor.element('ProvidePower').getByRole('list', { name: 'parameters' })).toHaveCount(0)
+  for (const [pin, direction, title] of [['fuel', 'in', 'fuel : Fuel'], ['torque', 'out', 'torque : Torque']]) {
+    await expect(editor.element(pin).getByTestId('port-direction')).toHaveAttribute('data-direction', direction!)
+    await expect(editor.element(pin).getByTestId('port-name')).toHaveText(title!)
+    await expect.poll(() => onBorder(editor.element(pin!), editor.element('ProvidePower'))).toBe(true)
+  }
 
   // The action flow view: the start, a fork into two actions, their join, the done; successions between them.
   await editor.drillDown('ProvidePower')
@@ -77,6 +95,12 @@ test('J145 An imported action flow and state machine show in their views; a tran
   const successions = editor.sysmlRelationship('Succession')
   await expect(successions).toHaveCount(6)
   await expect(successions.getByTestId('sysml-end-target').first()).toHaveAttribute('data-mark', 'arrow')
+  // The action's own parameters stand on the frame; the flow of heat runs from one action's pin to the other's, not between the actions.
+  await expect.poll(() => onBorder(editor.element('fuel'), editor.boundary)).toBe(true)
+  await expect.poll(() => onBorder(editor.element('hot'), editor.element('generateTorque'))).toBe(true)
+  await expect.poll(() => onBorder(editor.element('warm'), editor.element('cool'))).toBe(true)
+  await expect(editor.sysmlRelationship('FlowUsage')).toHaveAccessibleName('hot to warm: of Heat')
+  await expect(editor.sysmlRelationship('FlowUsage').getByTestId('sysml-end-target')).toHaveAttribute('data-mark', 'filled-arrow')
   await editor.backTo('Vehicle')
 
   // The state transition view: the states, the initial one marked by a start, transitions with their triggers and guard.

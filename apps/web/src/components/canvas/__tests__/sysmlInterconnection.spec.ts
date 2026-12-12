@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { INTERCONNECTION_LINES, junctionTitle } from '@drillgram/model'
-import { sysmlDashed, sysmlEndMark, sysmlEnds } from '../sysmlEnds'
+import { sysmlDashed, sysmlEndMark, sysmlEnds, sysmlFlowMarks } from '../sysmlEnds'
 import { SYSML_LABEL, SYSML_RELATIONSHIP_KINDS, SYSML_RELATIONSHIP_LABEL, drawnAsSysml } from '../sysmlForm'
 import { portArrowPath, portArrows } from '../sysmlInterconnection'
 import { keyList, sysmlKeyParts } from '../../../export/key'
@@ -51,6 +51,24 @@ describe('an n-ary connection (SysML 4/10\'s gaps)', () => {
     expect(key.filter((entry) => entry.id.startsWith('sysml:')).map((entry) => [entry.id, entry.words])).toEqual([
       ['sysml:junction', 'N-ary connection: a diamond, a line to each of its ends'],
       ['sysml:end-feature-membership', 'Connection end: from the diamond of an n-ary connection to one of its ends'],
+    ])
+  })
+})
+
+describe('the flows and messages a connection carries (SysML 4/10\'s gaps)', () => {
+  it('are each a small filled arrow along the line, the way it runs, and an entry of the key', () => {
+    const marks = sysmlFlowMarks({ metaclass: 'ConnectionUsage', flows: [{ kind: 'flow', item: 'Fuel' }, { kind: 'message', isReversed: true }] }, [{ x: 0, y: 0 }, { x: 120, y: 0 }])
+    expect(marks.map(({ kind, direction }) => [kind, direction])).toEqual([['flow', 'forward'], ['message', 'back']])
+    // Each a closed triangle, the first pointing to the target (right), the second back (left), apart.
+    const xs = marks.map((mark) => mark.path.match(/-?\d+(\.\d+)?/g)!.map(Number).filter((_, at) => at % 2 === 0))
+    expect(marks.every((mark) => mark.path.endsWith('Z'))).toBe(true)
+    expect(xs[0]![0]).toBeGreaterThan(Math.max(...xs[0]!.slice(1)))
+    expect(xs[1]![0]).toBeLessThan(Math.min(...xs[1]!.slice(1)))
+    expect(Math.min(...xs[1]!)).toBeGreaterThanOrEqual(Math.max(...xs[0]!))
+    expect(sysmlFlowMarks({ metaclass: 'FlowUsage' }, [{ x: 0, y: 0 }, { x: 120, y: 0 }])).toEqual([])
+    const key = keyList({ kinds: [], shapes: [], relationships: false, sysml: { definitions: false, usages: false, abstract: false, packages: false, ports: false, carried: true, relationships: [] } } as never)
+    expect(key.filter((entry) => entry.id.startsWith('sysml:')).map((entry) => [entry.id, entry.words])).toEqual([
+      ['sysml:carried', 'Flow on a connection: its item on the line, a small arrow the way it flows'],
     ])
   })
 })

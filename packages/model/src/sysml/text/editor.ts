@@ -569,7 +569,8 @@ export class SysmlTextEditor {
     if (elements.length !== 1) throw new SysmlEditError(`A member is one element, not ${elements.length}: ${member}`)
     const fresh = elements[0]!
     node.kind = fresh.kind
-    node.children.splice(0, node.children.length, ...fresh.children)
+    // Its lines after the first, a body's, indented from where it stands, in the text's line ends.
+    node.children.splice(0, node.children.length, ...reindent(fresh.children, '', this.lineIndent(node), this.eol))
     this.adopt(node)
   }
 

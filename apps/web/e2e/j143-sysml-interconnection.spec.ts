@@ -151,7 +151,8 @@ test('J143 A vehicle imported onto an interconnection view: its ports connected 
 
 /**
  * A rig of our own (SysML 4/10's gaps): a tank, an engine and a cooler joined by one connection of
- * three ends, drawn as a diamond with a line to each end.
+ * three ends, drawn as a diamond with a line to each end; fuel flowing along a connection from the
+ * tank to the engine, a message going back.
  */
 const RIG = `package Plant {
     part def Rig {
@@ -165,11 +166,15 @@ const RIG = `package Plant {
             port coolant;
         }
         connection circuit : Circuit connect (tank.fuelOut, engine.fuelIn, cooler.coolant);
+        connection feed connect tank.fuelOut to engine.fuelIn {
+            flow of Fuel from source.self to target.self;
+            message of Ping from target to source;
+        }
     }
 }
 `
 
-test('J143 A connection of three ends is a diamond with a line to each end; exported, as it came in; an end taken off, written anew', async ({ editor, page, consoleErrors }) => {
+test('J143 A connection of three ends is a diamond with a line to each end; a flow and a message on a connection; exported, as it came in; an end taken off, written anew', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   await editor.setNotation('SysML interconnection view')
   await editor.importSysml(RIG, 'rig.sysml')
@@ -189,6 +194,14 @@ test('J143 A connection of three ends is a diamond with a line to each end; expo
   await expect(editor.keyEntry('N-ary connection: a diamond, a line to each of its ends')).toBeVisible()
   // Nothing inside it to open.
   await expect(circuit.getByRole('button', { name: 'Open circuit' })).toHaveCount(0)
+
+  // The flow and the message the connection carries: said on its line, a small arrow each the way it runs.
+  const feed = editor.line('fuelOut to fuelIn: feed; flow of Fuel; message of Ping')
+  await expect(feed).toHaveAttribute('data-sysml', 'ConnectionUsage')
+  await expect(feed.getByTestId('sysml-flow')).toHaveCount(2)
+  await expect(feed.getByTestId('sysml-flow').first()).toHaveAttribute('data-direction', 'forward')
+  await expect(feed.getByTestId('sysml-flow').last()).toHaveAttribute('data-direction', 'back')
+  await expect(editor.keyEntry('Flow on a connection: its item on the line, a small arrow the way it flows')).toBeVisible()
 
   // Exported unedited: as it came in, byte for byte.
   await editor.backTo('Overview')

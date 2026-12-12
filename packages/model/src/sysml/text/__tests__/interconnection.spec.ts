@@ -22,6 +22,30 @@ const linesOf = (diagram: Diagram) =>
 
 const element = (diagram: Diagram, path: string) => diagram.elements.find((one) => pathOf(diagram, one.id) === path)!
 
+/** Connections that carry flows and messages in their bodies, one each way, and one whose flow runs between other ends. */
+const CARRIED = `part def P {
+    part a {
+        port x;
+    }
+    part b {
+        port y;
+    }
+    part c;
+    connection hose : Hose connect a.x to b.y {
+        flow of Fuel from source.fuel to target.fuel;
+        message of Ping from target to source;
+        flow fuel : FuelFlow of Fuel from hose.source.fuel to hose.target.fuel;
+        flow of Gas from a.x.gas to b.y.gas;
+    }
+    interface a.x to b.y {
+        flow of Heat from b to a;
+    }
+    connect a to b {
+        flow of Fuel from c to a;
+    }
+}
+`
+
 /** Connections of three ends: a named, typed one between ports, an interface of no name whose last chain goes on into c's type. */
 const NARY = `part def C {
     port w;
@@ -164,6 +188,32 @@ action def ProvidePower {
       { line: 'EndFeatureMembership P::interface -> P::b::y', metaclass: 'EndFeatureMembership', targetChain: 'b.y' },
       { line: 'EndFeatureMembership P::interface -> P::c', metaclass: 'EndFeatureMembership', targetChain: 'c.w' },
     ])
+  })
+
+  it('reads the flows and messages a connection or an interface carries as the line\'s, each the way it runs along the line', () => {
+    const { diagram, kept } = readSysmlDiagram(CARRIED)
+    expect(() => validateDiagram(diagram)).not.toThrow()
+    expect(kept).toBe(1)
+    expect(linesOf(diagram)).toEqual([
+      {
+        line: 'ConnectionUsage P::a::x -> P::b::y', metaclass: 'ConnectionUsage', sourceChain: 'a.x', targetChain: 'b.y', type: 'Hose', label: 'hose',
+        flows: [
+          // By the connection's own ends, as SysML 2.0 wants them there, or by the line's.
+          { kind: 'flow', item: 'Fuel', text: 'flow of Fuel from source.fuel to target.fuel;' },
+          { kind: 'message', item: 'Ping', isReversed: true, text: 'message of Ping from target to source;' },
+          // By the connection's name and its end, as the Release writes it; or by the line's ends as written.
+          { kind: 'flow', name: 'fuel', type: 'FuelFlow', item: 'Fuel', text: 'flow fuel : FuelFlow of Fuel from hose.source.fuel to hose.target.fuel;' },
+          { kind: 'flow', item: 'Gas', text: 'flow of Gas from a.x.gas to b.y.gas;' },
+        ],
+      },
+      // Its ends a part each, the interface's a port of it: the heat flows back.
+      {
+        line: 'InterfaceUsage P::a::x -> P::b::y', metaclass: 'InterfaceUsage', sourceChain: 'a.x', targetChain: 'b.y',
+        flows: [{ kind: 'flow', item: 'Heat', isReversed: true, text: 'flow of Heat from b to a;' }],
+      },
+    ])
+    // A flow between other ends than the connection's: the statement is kept as its text.
+    expect(element(diagram, 'P').sysml?.unmapped).toEqual(['connect a to b {\n        flow of Fuel from c to a;\n    }'])
   })
 
   it('keeps as text what a line has no place for', () => {
@@ -435,5 +485,67 @@ connection def Mount {
       ['EndFeatureMembership Car::interface -> Car::b', undefined],
       ['EndFeatureMembership Car::interface -> Car::c', undefined],
     ])
+  })
+  it('writes the flows and messages a line carries in its body: as they came in, or anew with the line', () => {
+    const { diagram } = readSysmlDiagram(CARRIED)
+    expect(writeSysmlDiagram(diagram)).toBe(CARRIED)
+    // The connection renamed: written anew at the end of its context, its flows and messages as they were written.
+    const renamed = structuredClone(diagram)
+    renamed.relationships[0]!.label = 'pipe'
+    const text = writeSysmlDiagram(renamed)
+    // Its flows as they were written: a rename of the line does not reach into them.
+    expect(text).not.toContain('connection hose')
+    expect(text).toContain(`    connect a to b {
+        flow of Fuel from c to a;
+    }
+    connection pipe : Hose connect a.x to b.y {
+        flow of Fuel from source.fuel to target.fuel;
+        message of Ping from target to source;
+        flow fuel : FuelFlow of Fuel from hose.source.fuel to hose.target.fuel;
+        flow of Gas from a.x.gas to b.y.gas;
+    }
+}`)
+    // A flow taken off: the others stay.
+    const fewer = structuredClone(diagram)
+    fewer.relationships[1]!.sysml!.flows = undefined
+    expect(writeSysmlDiagram(fewer)).toContain('    interface a.x to b.y;\n')
+  })
+
+  it('writes the flows and messages of a drawn line from what it says of them; read back, the same', () => {
+    const drawn: Diagram = {
+      level: 'context',
+      elements: [
+        { id: 'p', kind: 'box', name: 'P', sysml: { metaclass: 'PartDefinition' } },
+        { id: 'a', kind: 'box', name: 'a', inside: 'p', sysml: { metaclass: 'PartUsage' } },
+        { id: 'b', kind: 'box', name: 'b', inside: 'p', sysml: { metaclass: 'PartUsage' } },
+      ],
+      relationships: [
+        {
+          from: 'a', to: 'b', sysml: {
+            metaclass: 'ConnectionUsage',
+            flows: [{ kind: 'flow', item: 'Fuel' }, { kind: 'message', item: 'Ping', isReversed: true }, { kind: 'flow', name: 'heat', type: 'HeatFlow' }, { kind: 'message' }],
+          },
+        },
+      ],
+    }
+    const text = writeSysmlDiagram(drawn)
+    expect(text).toContain(`part def P {
+    part a;
+    part b;
+    connect a to b {
+        flow of Fuel from source.self to target.self;
+        message of Ping from target to source;
+        flow heat : HeatFlow from source.self to target.self;
+        message source to target;
+    }
+}`)
+    const back = readSysmlFormat(text)
+    expect(back.relationships[0]!.sysml!.flows).toEqual([
+      { kind: 'flow', item: 'Fuel', text: 'flow of Fuel from source.self to target.self;' },
+      { kind: 'message', item: 'Ping', isReversed: true, text: 'message of Ping from target to source;' },
+      { kind: 'flow', name: 'heat', type: 'HeatFlow', text: 'flow heat : HeatFlow from source.self to target.self;' },
+      { kind: 'message', text: 'message source to target;' },
+    ])
+    expect(writeSysmlDiagram(back)).toBe(text)
   })
 })

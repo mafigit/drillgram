@@ -82,6 +82,25 @@ describe('the interconnection view on the typed layer', () => {
     expect(() => validateWorkspace(ws)).not.toThrow()
   })
 
+  it('keeps on a connection or an interface the flows and messages it carries, each the way it runs along the line', () => {
+    expect(SYSML_CONNECTION_PARTS.ConnectionUsage).toEqual(['sourceChain', 'targetChain', 'type', 'flows'])
+    expect(SYSML_CONNECTION_PARTS.InterfaceUsage).toEqual(['sourceChain', 'targetChain', 'type', 'flows'])
+    expect(tidySysmlConnection({ metaclass: 'ConnectionUsage', flows: [{ kind: 'flow', item: ' Fuel ', isReversed: false, text: 'flow of Fuel from a to b;' }, { kind: 'pipe' }, { kind: 'message', isReversed: true, name: '' }] })).toEqual({
+      metaclass: 'ConnectionUsage',
+      flows: [{ kind: 'flow', item: 'Fuel', text: 'flow of Fuel from a to b;' }, { kind: 'message', isReversed: true }],
+    })
+    expect(tidySysmlConnection({ metaclass: 'ConnectionUsage', flows: [] })).toEqual({ metaclass: 'ConnectionUsage' })
+    expect(tidySysmlConnection({ metaclass: 'FlowUsage', flows: [{ kind: 'flow' }] })).toEqual({ metaclass: 'FlowUsage' })
+    expect(sysmlConnectionProblem({ metaclass: 'ConnectionUsage', flows: [{ kind: 'flow', item: 'Fuel' }] })).toBeUndefined()
+    expect(sysmlConnectionProblem({ metaclass: 'FlowUsage', flows: [{ kind: 'flow' }] })).toBe('only a connection or an interface carries flows')
+    expect(sysmlConnectionProblem({ metaclass: 'ConnectionUsage', flows: [{ kind: 'pipe' }] })).toBe('a flow it carries is no flow and no message')
+    expect(sysmlConnectionProblem({ metaclass: 'ConnectionUsage', flows: [{ kind: 'flow', item: ' ' }] })).toBe('a flow it carries has an empty item')
+    expect(sysmlConnectionProblem({ metaclass: 'ConnectionUsage', flows: 'x' })).toBe('its flows are no list')
+    // Said on the line after its declaration.
+    expect(interconnectionLabel('hose', { metaclass: 'ConnectionUsage', flows: [{ kind: 'flow', item: 'Fuel' }, { kind: 'message', item: 'Ping', isReversed: true }] })).toBe('hose; flow of Fuel; message of Ping')
+    expect(interconnectionLabel(undefined, { metaclass: 'InterfaceUsage', flows: [{ kind: 'flow', name: 'heat', type: 'HeatFlow' }] })).toBe('«interface»; flow heat : HeatFlow')
+  })
+
   it('tidies any parts into what is well formed', () => {
     const value = fc.record({ metaclass: fc.constantFrom(...INTERCONNECTION_LINES, 'Dependency' as const), sourceChain: fc.string(), targetChain: fc.string(), type: fc.string(), item: fc.string() }, { requiredKeys: ['metaclass'] })
     fc.assert(

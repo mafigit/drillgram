@@ -4988,6 +4988,8 @@ Test: `apps/web/e2e/j143-sysml-interconnection.spec.ts`
 4. Open "VehicleModel", connect "Vehicle" to "FuelLine" and pick "Connection" under "SysML
    relationship"; open the hints; undo.
 5. Open "Vehicle", then "powertrain"; open the flow "of Fuel" (Tab to it, Enter), open "Style", type the item
+   `Water`, press Enter; open the hints; undo.
+6. Open the flow "of Fuel" again, open "Style", type the item
    `fuel : Fuel` and the target chain `powertrain.engine.inlet.fuel`, press Enter. Go back to the
    Overview and export it as SysML v2 again.
 
@@ -5004,7 +5006,8 @@ to the engine's inlet with an arrow at the inlet. The key lists the interface, t
 and the port's direction. Exported unedited, the file is the one imported, byte for byte: every
 feature chain as it came in. A connection between two definitions is drawn, never refused, with a
 hint on each end ("… starts at Part def 'Vehicle', which is no feature of its context"); undone,
-no hint is left. The flow's form shows its item "Fuel" and the chains of its ends as they came in
+no hint is left. An item the model does not have is drawn too, "of Water", with a hint on the line
+("… carries 'Water', which is not found …"); undone, none is left. The flow's form shows its item "Fuel" and the chains of its ends as they came in
 (`tank.fuelOut`, `powertrain.engine.inlet`); edited, the line says "of fuel : Fuel" at once, and the
 export writes the flow anew in "Vehicle", `flow of fuel : Fuel from tank.fuelOut to
 powertrain.engine.inlet.fuel;`, the chain going on into the port's type.

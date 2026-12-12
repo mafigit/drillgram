@@ -131,7 +131,19 @@ test('J143 A vehicle imported onto an interconnection view: its ports connected 
   // type (`inlet.fuel`, the item of FuelPort).
   await editor.drillDown('Vehicle')
   await editor.drillDown('powertrain')
+  // An item the model does not have: a hint on the line, nothing refused; undone, none.
   // Its label lies under the inlet's port here: the line is opened from the keyboard (J37).
+  await editor.line('fuelOut to inlet: of Fuel').focus()
+  await page.keyboard.press('Enter')
+  await editor.openLineStyle()
+  await page.getByRole('textbox', { name: 'Item', exact: true }).fill('Water')
+  await page.getByRole('textbox', { name: 'Item', exact: true }).press('Enter')
+  await expect(editor.sysmlRelationship('FlowUsage')).toHaveAccessibleName('fuelOut to inlet: of Water')
+  await expect(editor.hintCount).toHaveAccessibleName('1 hint')
+  if ((await editor.hintsPanel.count()) === 0) await editor.openHints()
+  await expect(editor.hints).toHaveText(["Flow 'fuelOut' to 'inlet' carries 'Water', which is not found: nothing in the workspace has that name"])
+  await editor.undo()
+  await expect(editor.hintCount).toHaveAccessibleName('No hints')
   await editor.line('fuelOut to inlet: of Fuel').focus()
   await page.keyboard.press('Enter')
   await editor.openLineStyle()

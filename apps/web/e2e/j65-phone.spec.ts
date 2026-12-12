@@ -304,13 +304,13 @@ test('J65 The tour fits the phone and speaks of fingers', async ({ page, editor,
   await expect(editor.tourStep).toHaveText('Boxes that open')
   const open = editor.element('Web Shop').getByRole('button', { name: 'Open' })
   await expect.poll(async () => (await open.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(16)
+  expect(await editor.underTheTour([editor.element('Web Shop')])).toEqual([])
   await open.tap()
   await expect(editor.tourStep).toHaveText('Inside the box')
 
-  // Every step there is in this build (agents and shared sessions where it has them, J63).
-  const steps = Number(/Step \d+ of (\d+)/.exec(await editor.tour.innerText())?.[1])
-  expect(steps).toBeGreaterThanOrEqual(21)
-  for (let step = 2; step <= steps; step++) {
+  // Five steps, each with its light on the screen and words for a finger.
+  await expect(editor.tour).toContainText('Step 2 of 5')
+  for (let step = 2; step <= 5; step++) {
     const title = await editor.tourStep.innerText()
     const text = await editor.tour.innerText()
     expect(text, title).not.toMatch(/\b(Ctrl|Cmd|click|right-click|Shift|Scroll)\b/i)
@@ -324,12 +324,10 @@ test('J65 The tour fits the phone and speaks of fingers', async ({ page, editor,
       await expect(editor.tourStep).toHaveText('Add a shape')
       continue
     }
-    if (title === 'The history') {
-      // The diagram under the history stays in sight, to see it go back in time.
-      expect(await editor.underTheTour([page.getByRole('complementary', { name: 'History' })])).toEqual([])
-      const [card, history, canvas] = await Promise.all([editor.tour.boundingBox(), page.getByRole('complementary', { name: 'History' }).boundingBox(), editor.canvas.boundingBox()])
-      const covered = (card!.height + history!.height) / canvas!.height
-      expect(covered).toBeLessThan(0.8)
+    if (title === 'Connect two cards') {
+      // Both cards near and clear of the tour, the handle on the lit one big enough for a finger.
+      expect(await editor.underTheTour([editor.element('Customer'), editor.element('Web Shop')])).toEqual([])
+      await editor.expectHandleShown('Customer')
     }
     await editor.tourPress('Next')
   }

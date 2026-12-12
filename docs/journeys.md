@@ -2011,50 +2011,44 @@ Test: `apps/web/e2e/j63-tour.spec.ts`. Also on the project `browser-only`.
 1. Open the app in a browser the tour was never shown to, on a workspace nothing was done in
    (from Home, J132, where a new user lands: the tour waits for the workspace).
 2. Press "Start the tour".
-3. Do what the steps ask for: open "Web Shop" ("Open" over it), go back with the breadcrumb, add a shape,
-   connect "Customer" to "Web Shop", press "Arrange", press "History". In the history, press
-   the first change. Go through the others with "Next".
-4. Press "Done", then reload.
+3. Do what the steps ask for: open "Web Shop" ("Open" over it), go back with the breadcrumb, add
+   a shape, connect "Customer" to "Web Shop" and type the label.
+4. Press "Start your own diagram", then reload.
 
-Also: reload in the middle of the tour, then press "End the tour" and reload.
-Also: reload at the welcome, then press Escape, add a card and reload; delete the
-card and press "Take the tour". Also: go through steps with "Next" and "Back" without doing
-what they ask for, then press "End the tour". Also: open a workspace that has a card in a
-browser the tour was never shown to.
+Also: go to the end with "Next", adding a shape on the way, and press "Keep the example"; open
+"My workspace". Also: skip the tour, add a card, and take the tour from "More"; go to the end with
+"Next" and press "Start your own diagram". Also: reload in the middle of the tour, then press
+"End the tour" and reload. Also: reload at the welcome, then press Escape, add a card and reload;
+delete the card and press "Take the tour". Also: go through the steps with "Next" and "Back"
+without doing what they ask for, then press "End the tour". Also: open a workspace that has a
+card in a browser the tour was never shown to.
 
-Expected: a card in the middle of the screen welcomes and says how long the tour takes (about
-four minutes); the page behind it waits. The welcome is a modal dialog: "Start the tour" has the
-keyboard, Tab and Shift+Tab stay in the card, and Escape skips the tour as "Skip the tour" does. "Start the tour" loads the example, and each of the 22
-steps that follow ("Step 1 of 21"; one more where the app shares a workspace with an agent,
-"Connect agent") says what a part of the app is
-for, with a frame of light around that part and the card beside it, never on it. The first
-step selects "Web Shop" and lights "Open" in the bar of the selected card (the magnifier on the
-card is too small to see with the whole diagram on the screen). After the
-views of "Web Shop" the tour opens the example's flow "Checkout" inside "Shop API" (J13), with
-its list of steps in the light, then goes back inside "Web Shop" for the way back; no step is
-about UML (J117); after the selection of several cards, the Overview's view
-"Deployment", with a frame inside frames in the light (J77, J79), and goes back to the Overview
-for the step after it. Both are shown whole, as "Fit to screen" shows them, the flow's cards beside
-its list of steps, not under it. A step after "Add a shape"
-shows "Add existing object" (J48); the step on an agent lights "Connect agent" and says it is
-MCP (J7). What came since the tour was first written is said in the step of its part: the
-libraries of shapes (Network, the clouds' icons, C4's Infrastructure Node), a line's label,
-technology and colour and its deletion, resizing a card, a card's colour, the lock, the
-viewer's page or embed. Where the canvas itself is worked on (connecting, moving,
-a card's focus) the card stands in the far corner, and the cards around the lit one are in
-sight. The step about the history has the history open, opened by the tour for who did not
-press "History", and stays while the timeline is tried; going on closes the history and brings
-the diagram back to now. The page under the tour is the app: a step that asks for
-something is done on the real thing and the tour goes on by itself, after the label of a new
-connection was typed; "Next" goes on without, and opens the diagram the next step is about.
-"Back" goes to the step before, on its diagram. The tour ends with "Done", "End the tour" or
-"Skip the tour", and what was done on the way stays; its last card also offers "Learn", the
-tutorials (J118). It starts by itself once in a browser,
-and only on a workspace nothing was ever done in: not again after it was begun or skipped (it
-is there again after a reload at the welcome), and not on a workspace that has something. A
-reload in the middle of the tour goes on at the step it was at, on its diagram; after "End the
-tour" a reload brings no tour. An
-empty workspace offers it with "Take the tour".
+Expected: a card in the middle of the screen welcomes and says the tour is five short steps, in
+a workspace of its own; the page behind it waits. The welcome is a modal dialog: "Start the
+tour" has the keyboard, Tab and Shift+Tab stay in the card, and Escape skips the tour as "Skip
+the tour" does. "Start the tour" makes a workspace "Bookshop example" with the example in it and
+opens it; the user's own is not changed. Five steps follow ("Step 1 of 5"): open a box, what is
+inside it, back by the breadcrumb, add a shape, connect two cards. Each says in about 40 words at
+most what a part of the app is for, with a frame of light around that part and the card beside
+it, never on it. The first step selects "Web Shop" and lights it and the bar over it together
+(the magnifier on the card is too small to see with the whole diagram on the screen). Inside,
+the step says that a dashed line with an open head is a connection of the box that no part of it
+has yet, as the key says. The step on connecting brings "Customer" and "Web Shop" near on every
+screen, both clear of the tour's card, with "Customer" selected and its round handle shown, at
+least 16 px of the screen. No step is about UML (J117). The page under the tour is the app: a
+step that asks for something is done on the real thing and the tour goes on by itself, after the
+label of a new connection was typed; "Next" goes on without, and opens the diagram the next step
+is about. "Back" goes to the step before, on its diagram. The last card, again a modal dialog,
+offers "Start your own diagram" (with the keyboard), which goes back to the workspace the tour
+began in, as it was, and takes the example's workspace away; and "Keep the example", which ends
+the tour in the example's workspace, kept beside the user's own with what was done in it; and
+"Learn", the tutorials (J118). "End the tour" ends it at any step, in the example's workspace.
+It starts by itself once in a browser, and only on a workspace nothing was ever done in: not
+again after it was begun or skipped (it is there again after a reload at the welcome), and not
+on a workspace that has something. A reload in the middle of the tour goes on at the step it was
+at, on its diagram, in the example's workspace; after "End the tour" a reload brings no tour. An
+empty workspace offers it with "Take the tour", and "More" in the top bar offers it on any
+workspace.
 
 ## J64 A workspace as a file
 
@@ -2133,9 +2127,9 @@ person (sharing, users) keeps "Name", where a contact is what fits.
 "Select several" stays pressed: each tap adds a card to the selection or takes it out, and the
 toolbar with "Group" and "Delete" keeps to the screen, each of its buttons too: with a card
 selected "Add shape" shows its sign alone (its name is still its name). The tour brings "Web Shop" near enough
-to press its magnifier, its light is never beyond the screen in any of its steps, and it
-speaks of taps and fingers, not of clicks, keys or scrolling; at the history the diagram stays in
-sight beside the tour. A tap on a card selects it and offers its actions (the bar "Selected card"
+to press its magnifier, clear of the tour's card; its light is never beyond the screen in any of its five steps, and it
+speaks of taps and fingers, not of clicks, keys or scrolling; at the step on connecting, "Customer" and "Web Shop"
+are both clear of the tour's card, and the handle on "Customer" is shown, at least 16 px of the screen. A tap on a card selects it and offers its actions (the bar "Selected card"
 far out, with "Edit"), as on the tablet (J8); a double tap writes on it. Far out, where a line's
 label would be a few pixels high, it waits: shown for a selected card at one end of the line, at
 least 11 px of the screen, where it has room clear of the names and the other labels, else said

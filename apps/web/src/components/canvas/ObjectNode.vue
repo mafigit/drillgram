@@ -16,7 +16,7 @@ import { Handle, NodeResizeControl, Position, ResizeControlVariant, storeToRefs,
 import type { NodeProps, OnResize, OnResizeEnd, ResizeParams } from '@xyflow/vue'
 import { CopyIcon, EllipsisIcon, ImagePlusIcon, LightbulbIcon, PaletteIcon, PencilIcon, PinIcon, ScrollTextIcon, UserIcon, ZoomInIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
-import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isActivityNode, isControlNode, isPort, junctionTitle, sysmlSign, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlCompartmentsOf, sysmlSubjectFrame, sysmlTitle, typedName } from '@drillgram/model'
+import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isActivityNode, isControlNode, isPort, junctionTitle, portNameOutside, sysmlSign, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlCompartmentsOf, sysmlSubjectFrame, sysmlTitle, typedName } from '@drillgram/model'
 import type { FillColour } from '@drillgram/model'
 import { vFocus } from '@/lib/focus'
 import MarkdownField from '../MarkdownField.vue'
@@ -709,7 +709,7 @@ function commitText() {
     <!-- A port (J109): its name beside it, away from its box; `data-side` the side of the box it is on. -->
     <!-- The junction of an n-ary connection (SysML 4/10): its name and type below its diamond. -->
     <span v-if="junctionName" data-testid="junction-name" aria-hidden="true" class="port-name pointer-events-none absolute" data-side="top">{{ junctionName }}</span>
-    <span v-if="isPortCard" data-testid="port-name" aria-hidden="true" class="port-name pointer-events-none absolute" :data-side="data.portSide ?? 'loose'">{{ shownName }}</span>
+    <span v-if="isPortCard" data-testid="port-name" aria-hidden="true" class="port-name pointer-events-none absolute" :data-side="data.portSide ?? 'loose'" :data-outside="portNameOutside(data) || undefined">{{ shownName }}</span>
     <!-- A SysML port's direction (SysML 4/10): the arrow in its square, into its owner or out of it. -->
     <svg v-if="portHeadings.length > 0" data-testid="port-direction" :data-direction="data.sysml?.direction" class="port-direction pointer-events-none absolute inset-0 size-full" viewBox="0 0 20 20" aria-hidden="true">
       <path v-for="heading in portHeadings" :key="heading" :data-heading="heading" :d="portArrowPath(heading, 20)" />

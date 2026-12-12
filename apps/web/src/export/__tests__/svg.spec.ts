@@ -862,6 +862,10 @@ describe('a SysML general view (J140)', () => {
     const port = doc().querySelector('[data-sysml-port="fuelIn"]')!
     expect(port.querySelector('rect')!.getAttribute('width')).toBe('15')
     expect(port.querySelector('text')!.textContent).toBe('fuelIn : ~FuelPort')
+    // On its owner's right side, its name outside, to the right of it, as the canvas has it.
+    const name = port.querySelector('text')!
+    expect(name.getAttribute('text-anchor')).toBe('start')
+    expect(Number(name.getAttribute('x'))).toBeGreaterThan(212 + 16)
   })
 
   it("draws every SysML line's ends as the canvas does, and no arrowhead of its own", () => {

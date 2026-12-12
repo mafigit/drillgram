@@ -1,5 +1,5 @@
 import { plainLines } from '@/lib/markdown'
-import { LINE_COLOURS, LINE_COLOUR_HEX, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isControlNode, isInstance, isPort, isInterconnectionJunction, junctionTitle, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlSign, sysmlCompartmentsOf, sysmlSubjectFrame, sysmlTitle, typedName, vertexSize } from '@drillgram/model'
+import { LINE_COLOURS, LINE_COLOUR_HEX, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isControlNode, isInstance, isPort, isInterconnectionJunction, junctionTitle, portNameOutside, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlSign, sysmlCompartmentsOf, sysmlSubjectFrame, sysmlTitle, typedName, vertexSize } from '@drillgram/model'
 import type { BorderSide, BoxShape, ElementKind, LineColour, LineStyle, FillColour, Point, SysmlConnection, SysmlElement, TableColumn, UmlConnection, UmlElement } from '@drillgram/model'
 import { codeBadge, isAbstractCode } from '../components/canvas/codeLanguages'
 import { KIND_LABEL, cardType } from '../components/canvas/kinds'
@@ -674,6 +674,9 @@ function interactionCard(shown: SceneCard, tag: string, options: SvgOptions): st
   return `<g data-interaction-node="${escapeXml(shown.uml!.metaclass)}">${parts.join('')}</g>`
 }
 
+/** The side across from a side: where a name outside its box stands as one inside on that side would. */
+const OPPOSITE = { right: 'left', left: 'right', top: 'bottom', bottom: 'top' } as const
+
 /** What a port says beside its square: a UML port its type (J109), a SysML port usage its type and multiplicity (J140). */
 function portName(card: Pick<SceneCard, 'name' | 'uml' | 'sysml'>): string {
   return card.sysml && !card.uml ? sysmlTitle(card.name, card.sysml) : typedName(card.name, card.uml)
@@ -687,13 +690,14 @@ function portCard(card: SceneCard, options: SvgOptions): string {
   const ink = COLOURS.foreground
   const name = portName(card)
   const [middleX, middleY] = [card.x + card.width / 2, card.y + card.height / 2]
-  // On the inner side, over its box; above a loose one (on the view inside its box).
+  // On the inner side, over its box; a SysML port usage's on the outer side (portNameOutside); above a loose one (on the view inside its box).
+  const side = card.portSide === undefined ? undefined : portNameOutside(card) ? OPPOSITE[card.portSide] : card.portSide
   const at: { x: number; y: number; anchor: 'start' | 'middle' | 'end' } =
-    card.portSide === 'right'
+    side === 'right'
       ? { x: card.x - 3, y: middleY, anchor: 'end' }
-      : card.portSide === 'left'
+      : side === 'left'
         ? { x: card.x + card.width + 3, y: middleY, anchor: 'start' }
-        : card.portSide === 'top'
+        : side === 'top'
           ? { x: middleX, y: card.y + card.height + 9, anchor: 'middle' }
           : { x: middleX, y: card.y - 9, anchor: 'middle' }
   return [

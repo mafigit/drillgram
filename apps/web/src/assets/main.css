@@ -2254,6 +2254,28 @@
   transform: translateX(-50%);
 }
 
+/* A SysML port usage's name stands outside its box, on the side away from it (portNameOutside):
+   its box lists its features inside. The import keeps room for it beside the card (sysmlPlaces.ts). */
+.port-name[data-outside][data-side='right'] {
+  right: auto;
+  left: calc(100% + 3px);
+}
+
+.port-name[data-outside][data-side='left'] {
+  left: auto;
+  right: calc(100% + 3px);
+}
+
+.port-name[data-outside][data-side='top'] {
+  top: auto;
+  bottom: calc(100% + 2px);
+}
+
+.port-name[data-outside][data-side='bottom'] {
+  bottom: auto;
+  top: calc(100% + 2px);
+}
+
 /* A SysML port's direction (SysML 4/10): a small arrow in its square, in the colour of its text. */
 .port-direction path {
   fill: var(--foreground);

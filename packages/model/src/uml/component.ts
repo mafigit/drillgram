@@ -62,6 +62,23 @@ export function portSize(uml: { metaclass: string } | undefined, sysml?: { metac
 }
 
 /**
+ * Whether a port's name stands outside its box, on the side away from it: a SysML port usage's,
+ * whose box lists its features inside (J140). A UML port keeps its name inside, over its box, its
+ * interfaces' lollipops and sockets outside (J109).
+ */
+export function portNameOutside(port: { uml?: { metaclass: string }; sysml?: { metaclass: string } }): boolean {
+  return port.sysml?.metaclass === 'PortUsage' && port.uml === undefined
+}
+
+/** Where a SysML box's ports start on its left and right sides: below its keyword and a name of two lines. */
+export const SYSML_PORTS_TOP = 72
+
+/** The height a SysML box needs for this many ports on its left and right sides, below its name, a step apart. */
+export function sysmlPortsHeight(ports: number): number {
+  return ports === 0 ? 0 : SYSML_PORTS_TOP + Math.ceil(ports / 2) * PORT_STEP
+}
+
+/**
  * What a part or a port says on its card, as UML writes a property: `engine : Engine [2]`. Its name
  * alone without a type and a multiplicity.
  */
@@ -117,10 +134,16 @@ export function portPlace(box: Point & Size, size: Size, wanted: Point): Point {
  * top-left corners: each on the side of the box its connectors go to (`toward`, the middle of
  * what is at their other ends: the side it is furthest out of, the nearest side when it lies
  * inside, as on the frame), one wired to nothing on the side with fewest ports (`taken`: the
- * box's other ports on each side), right, left, bottom, top. The ports of one side stand evenly
- * along it, in the order of what they go to.
+ * box's other ports on each side) of those it may stand on (`sides`), right, left, bottom, top.
+ * The ports of one side stand evenly along it, in the order of what they go to; on the left and
+ * the right below `top` (a SysML box's name, `SYSML_PORTS_TOP`).
  */
-export function portsAround(box: Point & Size, ports: readonly { id: string; size: Size; toward?: Point; side?: BorderSide }[], taken: Readonly<Partial<Record<BorderSide, number>>> = {}): Map<string, Point> {
+export function portsAround(
+  box: Point & Size,
+  ports: readonly { id: string; size: Size; toward?: Point; side?: BorderSide; sides?: readonly BorderSide[] }[],
+  taken: Readonly<Partial<Record<BorderSide, number>>> = {},
+  top = 0,
+): Map<string, Point> {
   const count: Record<BorderSide, number> = { right: 0, left: 0, bottom: 0, top: 0, ...taken }
   const sides = new Map<BorderSide, { id: string; size: Size; along: number }[]>()
   const put = (side: BorderSide, port: { id: string; size: Size }, along: number) => {
@@ -140,8 +163,9 @@ export function portsAround(box: Point & Size, ports: readonly { id: string; siz
   }
   for (const port of ports) {
     if (port.toward !== undefined || port.side !== undefined) continue
-    let fewest: BorderSide = 'right'
-    for (const side of ['left', 'bottom', 'top'] as const) if (count[side] < count[fewest]) fewest = side
+    const [first, ...others] = port.sides ?? (['right', 'left', 'bottom', 'top'] as const)
+    let fewest: BorderSide = first ?? 'right'
+    for (const side of others) if (count[side] < count[fewest]) fewest = side
     put(fewest, port, Infinity)
   }
   const places = new Map<string, Point>()
@@ -151,7 +175,7 @@ export function portsAround(box: Point & Size, ports: readonly { id: string; siz
       const part = (at + 1) / (ordered.length + 1)
       const middle =
         side === 'left' || side === 'right'
-          ? { x: side === 'left' ? box.x : box.x + box.width, y: box.y + part * box.height }
+          ? { x: side === 'left' ? box.x : box.x + box.width, y: box.y + top + part * (box.height - top) }
           : { x: box.x + part * box.width, y: side === 'top' ? box.y : box.y + box.height }
       places.set(port.id, portPlace(box, port.size, { x: middle.x - port.size.width / 2, y: middle.y - port.size.height / 2 }))
     })

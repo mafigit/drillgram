@@ -71,7 +71,10 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   they take UML's `Port`: a small square stuck on its owner's border on every view its owner is
   on, on the frame of the view inside it (`withPorts`, J109). This is the one place UML's code
   serves SysML: the box model's ports are not UML's. A port listed in the compartment "ports" is
-  a feature only, with no card of its own.
+  a feature only, with no card of its own. Its title stands outside its owner, on the side away
+  from it (`portNameOutside`, `[data-outside]` in `main.css`, `portCard` in the picture): the owner
+  lists its features inside, and a title there covered them (a UML port keeps its name inside, its
+  interfaces' lollipops and sockets outside).
 - **Relationships and their ends** (`canvas/sysmlEnds.ts`, from the notation's pictures): a
   specialization and a subsetting have a hollow triangle at the general end, a feature typing the
   same with two dots, a redefinition with a bar across the line, a dependency is dashed with an
@@ -118,7 +121,14 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   words as the tool's error.
 - **What becomes a box**: a package (a folder; a library package too), and a part, port, attribute
   or item, each a definition or a usage, nested in its owner (`DiagramElement.inside`, then
-  `ModelObject.parent`). A port usage is a box on its owner's border, as one drawn (J140). An
+  `ModelObject.parent`). A port usage is a box on its owner's border, as one drawn (J140); one the
+  file places nowhere and nothing is wired to stands on its card's left or right side, the side
+  with fewer, below its keyword and a name of two lines (`SYSML_PORTS_TOP`; `importedPorts`,
+  `portsAround`'s `sides` and `top`), and the card is as tall as its ports need there, a step
+  for each two (`sysmlPortsHeight`), the layout engine keeping room beside it for their titles
+  (`lib/sysmlPlaces.ts`). Before (2026-12-12) they went round the border, the top and the bottom
+  too, and the public examples' part defs had their titles written over each other and over the
+  attributes. An
   attribute usage owned by a box that lists attributes is a row of its compartment when a row says
   all of its header but its value (its own name, at most one type, a multiplicity, a direction, a
   short name, no members, no other modifier); else a box. A port usage is a row of its owner's

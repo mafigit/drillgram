@@ -18,7 +18,7 @@ import type { PseudostateKind } from '../uml/state'
 import { controlNodeSize } from '../uml/activity'
 import { isArtifact } from '../uml/deployment'
 import { profilesShown } from '../uml/profile'
-import { PORT_SIZE, isPort, nextPinPlace, nextPortPlace, pinSide, portPlace, portSide, portSize, portsAround } from '../uml/component'
+import { PORT_SIZE, SYSML_PORTS_TOP, isPort, nextPinPlace, nextPortPlace, pinSide, portNameOutside, portPlace, portSide, portSize, portsAround } from '../uml/component'
 import { sysmlDiagramOfView } from '../sysml/view'
 import { sysmlViewProblem, withSysmlViews } from '../sysml/views'
 import type { SysmlView } from '../sysml/views'
@@ -498,13 +498,17 @@ function importedPorts(ws: Workspace, view: View, free: readonly ModelObject[]):
       const side = portSide(box, { ...view.positions[other.id]!, ...cardSize(view, other.id) })
       taken[side] = (taken[side] ?? 0) + 1
     }
+    // On a SysML card a port wired to nothing stands on its left or its right, below its name: its
+    // name outside (`portNameOutside`), clear of the card's name, rows and open button.
+    const sysmlCard = owner !== view.scope && objects.get(owner)?.sysml !== undefined
     const wanted = own.map((port) => {
       const ends = ws.model.connections.flatMap((c) => (c.from === port.id ? [c.to] : c.to === port.id ? [c.from] : [])).flatMap((id) => at(id) ?? [])
       const toward = ends.length === 0 ? undefined : { x: ends.reduce((sum, p) => sum + p.x, 0) / ends.length, y: ends.reduce((sum, p) => sum + p.y, 0) / ends.length }
       const side = pinSide(port)
-      return { id: port.id, size: cardSize(view, port.id), ...(toward && { toward }), ...(side && { side }) }
+      const sides = sysmlCard && portNameOutside(port) ? (['right', 'left'] as const) : undefined
+      return { id: port.id, size: cardSize(view, port.id), ...(toward && { toward }), ...(side && { side }), ...(sides && { sides }) }
     })
-    for (const [id, place] of portsAround(box, wanted, taken)) shown = { ...shown, positions: { ...shown.positions, [id]: place } }
+    for (const [id, place] of portsAround(box, wanted, taken, sysmlCard ? SYSML_PORTS_TOP : 0)) shown = { ...shown, positions: { ...shown.positions, [id]: place } }
   }
   return shown
 }

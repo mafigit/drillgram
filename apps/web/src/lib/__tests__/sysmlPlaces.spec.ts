@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readSysmlDiagram } from '@drillgram/model/sysml-text'
+import { sysmlPortsHeight } from '@drillgram/model'
 import { sysmlPlaces } from '../sysmlPlaces'
 import type { SysmlArrange } from '../sysmlPlaces'
 
@@ -39,6 +40,24 @@ function rowEngine() {
 
 const size = () => ({ width: 200, height: 100 })
 
+/** A part def with more ports than a card's side holds at its first size, beside one with one port. */
+const PORTED = `package Office {
+    part def Laptop {
+        port powerIn : ~PowerPort;
+        port hdmiOut : VideoPort;
+        port usbA : UsbPort;
+        port usbC : UsbPort;
+        port headset : UsbPort;
+    }
+    part def Desk {
+        port powerOut : PowerPort;
+    }
+    port def PowerPort;
+    port def VideoPort;
+    port def UsbPort;
+}
+`
+
 const overlap = (a: { x: number; y: number; width: number; height: number }, b: typeof a) =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 
@@ -56,7 +75,8 @@ describe('the places of an imported SysML v2 text', () => {
     expect(Object.keys(places).sort()).toEqual(diagram.elements.filter((element) => element.name !== 'fuel').map((element) => element.id).sort())
     // A view of one card is not arranged: the card stands at the start.
     expect(places[id('Battery')]).toEqual({ x: 40, y: 40, width: 200, height: 100 })
-    expect(places[id('Vehicle')]).toEqual({ x: 40, y: 40, width: 200, height: 100 })
+    // Vehicle's port stands on its side below its name: the card is as tall as that needs.
+    expect(places[id('Vehicle')]).toEqual({ x: 40, y: 40, width: 200, height: sysmlPortsHeight(1) })
   })
 
   it('keeps the places the file gives and arranges the rest beside them, on none of them', async () => {
@@ -77,5 +97,32 @@ describe('the places of an imported SysML v2 text', () => {
     const id = (name: string) => diagram.elements.find((element) => element.name === name)!.id
     const places = await sysmlPlaces(diagram, { [id('Engine')]: { x: 0, y: 0, width: 50, height: 20 } }, size, rowEngine().arrange)
     expect(places[id('Engine')]).toEqual({ x: 0, y: 0, width: 200, height: 100 })
+  })
+
+  it('makes a card with ports as tall as they need on its sides, below its name', async () => {
+    const { diagram } = readSysmlDiagram(PORTED)
+    const id = (name: string) => diagram.elements.find((element) => element.name === name)!.id
+    const places = await sysmlPlaces(diagram, {}, size, rowEngine().arrange)
+    expect(places[id('Laptop')]!.height).toBe(sysmlPortsHeight(5))
+    // A card the file places is as tall as its ports need too.
+    const given = await sysmlPlaces(diagram, { [id('Laptop')]: { x: 0, y: 0, width: 240, height: 120 } }, size, rowEngine().arrange)
+    expect(given[id('Laptop')]).toEqual({ x: 0, y: 0, width: 240, height: sysmlPortsHeight(5) })
+  })
+
+  it('keeps room beside a card for its ports\' names, outside it: the layout engine is asked with it, and the cards stand that far apart', async () => {
+    const { diagram } = readSysmlDiagram(PORTED)
+    const id = (name: string) => diagram.elements.find((element) => element.name === name)!.id
+    const widths: Record<string, number> = {}
+    const { arrange } = rowEngine()
+    const places = await sysmlPlaces(diagram, {}, size, async (cards, lines) => {
+      for (const card of cards) widths[card.id] = card.width
+      return arrange(cards, lines)
+    })
+    // The longest name, "powerIn : ~PowerPort", on either side; the port defs have none.
+    expect(widths[id('Laptop')]).toBeGreaterThan(200 + 2 * 100)
+    expect(widths[id('PowerPort')]).toBe(200)
+    const [laptop, desk] = [places[id('Laptop')]!, places[id('Desk')]!]
+    expect(laptop.width).toBe(200)
+    expect(desk.x - (laptop.x + laptop.width)).toBeGreaterThan(100)
   })
 })

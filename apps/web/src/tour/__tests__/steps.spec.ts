@@ -158,6 +158,20 @@ describe('tourSteps', () => {
     }
   })
 
+  it('says only what is true of the app (#92): the line of the box is dashed, the agent shows as a chip, Clear is in File', () => {
+    const all = [...tourSteps(false, true), ...tourSteps(true, true)]
+    for (const known of all) {
+      for (const text of [known.text, known.touch ?? '']) {
+        expect(text, known.id).not.toMatch(/red line/i)
+        expect(text, known.id).not.toMatch(/glow/i)
+        expect(text, known.id).not.toMatch(/its button in the top bar/i)
+      }
+    }
+    expect(step('inside').text).toMatch(/dashed line/)
+    expect(tourSteps(false, true).find((known) => known.id === 'agent')!.text).toMatch(/"Agent connected"/)
+    expect(step('done').text).toMatch(/File, then "Clear workspace"/)
+  })
+
   it('brings near, on a phone, the cards a step asks to work on', () => {
     const near = (id: string) => steps.find((known) => known.id === id)!.near
     expect(near('open')).toEqual(['Web Shop'])

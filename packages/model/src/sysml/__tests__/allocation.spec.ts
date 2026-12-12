@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   SYSML_CONNECTION_METACLASSES,
+  allocationLabel,
   SYSML_CONNECTION_PARTS,
   isAllocationLine,
   sysmlConnectionProblem,
@@ -54,5 +55,17 @@ describe('allocations as lines', () => {
     ws = connect(ws, ROOT_VIEW_ID, 'Logic', 'Server', 'runs on', undefined, { metaclass: 'AllocationUsage', type: 'Deployment' })
     expect(ws.model.connections[0]!.sysml).toEqual({ metaclass: 'AllocationUsage', type: 'Deployment' })
     expect(() => validateWorkspace(ws)).not.toThrow()
+  })
+})
+
+describe('what an allocation says on its line', () => {
+  it('says its name and the allocation def it is typed by, as an interconnection line says its type', () => {
+    expect(allocationLabel('torque', { metaclass: 'AllocationUsage', type: 'LogicalToPhysical' })).toBe('torque : LogicalToPhysical')
+    expect(allocationLabel(undefined, { metaclass: 'AllocationUsage', type: 'LogicalToPhysical' })).toBe(': LogicalToPhysical')
+    expect(allocationLabel('torque', { metaclass: 'AllocationUsage' })).toBe('torque')
+    expect(allocationLabel(undefined, { metaclass: 'AllocationUsage' })).toBeUndefined()
+    // Not of an allocation usage: nothing of its own.
+    expect(allocationLabel('L2P', { metaclass: 'AllocationDefinition' })).toBeUndefined()
+    expect(allocationLabel('x', undefined)).toBeUndefined()
   })
 })

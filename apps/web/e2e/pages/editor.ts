@@ -781,6 +781,25 @@ export class DiagramEditor {
     return this.page.getByRole('button', { name: /^Notation/ })
   }
 
+  /** The form of a SysML view's own data in "Notation" (SysML 8/10, J147): its filters and viewpoints. */
+  get sysmlViewForm(): Locator {
+    return this.page.getByRole('form', { name: 'SysML view' })
+  }
+
+  /**
+   * Change the open SysML view's filters and viewpoints (J147), one a line, or the box it is a view
+   * of, and save; "Notation" stays open (Escape closes it). A line that does not read is said at its field.
+   */
+  async editSysmlView(change: { filters?: string; viewpoints?: string; viewOf?: string }): Promise<void> {
+    if ((await this.sysmlViewForm.count()) === 0) await this.notation.click()
+    if (change.filters !== undefined) await this.sysmlViewForm.getByRole('textbox', { name: 'Filters' }).fill(change.filters)
+    if (change.viewpoints !== undefined) await this.sysmlViewForm.getByRole('textbox', { name: 'Viewpoints' }).fill(change.viewpoints)
+    if (change.viewOf !== undefined) await this.sysmlViewForm.getByRole('combobox', { name: 'A view of' }).selectOption({ label: change.viewOf })
+    const save = this.sysmlViewForm.getByRole('button', { name: 'Save the view' })
+    await save.click()
+    await expect(this.sysmlViewForm).not.toHaveAttribute('aria-busy', 'true')
+  }
+
   /** Pick the notation of the open view (J89): "UML class diagram", or "Any shapes" for none. */
   async setNotation(label: string): Promise<void> {
     await this.notation.click()

@@ -1041,7 +1041,7 @@ test('J7 An agent draws SysML requirements: ids, text, a subject and a constrain
   }
 })
 
-test('J7 An agent draws SysML behaviour: an action flow with a fork and parameters, a state machine with a guarded transition', async ({ editor, consoleErrors }) => {
+test('J7 An agent draws SysML behaviour: an action flow with a fork, parameters and a perform, a state machine with a guarded transition', async ({ editor, consoleErrors }) => {
   await editor.open()
   const { url, token } = await editor.connectAgent()
   const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
@@ -1063,6 +1063,10 @@ test('J7 An agent draws SysML behaviour: an action flow with a fork and paramete
     const guarded = await call('add_relationship', { from: fork.id, to: cool.id, sysml: { metaclass: 'Succession', guard: 'hot' } })
     expect(guarded).toMatchObject({ label: '[hot]', sysml: { metaclass: 'Succession', guard: 'hot' } })
     await expect(editor.sysmlRelationship('Succession')).toHaveCount(2)
+    // A perform names the action it performs.
+    const again = await call('add_box', { name: 'again', sysml: { metaclass: 'PerformActionUsage', performs: 'cool' } })
+    expect(again).toMatchObject({ sysml: { metaclass: 'PerformActionUsage', performs: 'cool' } })
+    expect((await call('export_diagram', { format: 'sysml' })).text).toContain('perform action again ::> cool;')
     // A state def with its states; a transition says its trigger and guard on its line.
     await call('open_view', { view_id: 'landscape' })
     const states = await call('add_box', { name: 'VehicleStates', sysml: { metaclass: 'StateDefinition' } })

@@ -41,11 +41,18 @@ const VEHICLE = `package Vehicle {
         transition first Starting if fuelOk then On;
         transition first On accept OffSignal then Off;
     }
+    action def CheckFuel {
+        first start;
+        then decide enough;
+            if fuelOk then done;
+            else refuel;
+        action refuel;
+    }
 }
 `
 
 // J144 SysML behaviour: docs/journeys.md#j144-sysml-behaviour
-test('J144 An imported action flow and state machine show in their views; a transition drawn is in the exported text', async ({ editor, page, consoleErrors }) => {
+test('J144 An imported action flow and state machine show in their views; a transition drawn is in the exported text; an else is a line, a stray transition a hint', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   await editor.importSysml(VEHICLE, 'vehicle.sysml')
   await editor.drillDown('Vehicle')
@@ -99,6 +106,20 @@ test('J144 An imported action flow and state machine show in their views; a tran
   const second = await text(await editor.exportAs('SysML v2'))
   expect(changed(first, second)).toEqual(['+        transition first Starting accept Abort then Off;'])
   expect(second).toContain('        transition first On accept OffSignal then Off;\n        transition first Starting accept Abort then Off;\n    }')
+
+  // A decision's else is a line, "[else]"; a transition drawn between an action and a decision is a hint, not refused.
+  await editor.drillDown('Vehicle')
+  await editor.drillDown('CheckFuel')
+  const flow = editor.sysmlRelationship('Succession')
+  const flowLabels = () => flow.evaluateAll((all) => all.map((line) => line.getAttribute('aria-label') ?? '').sort())
+  await expect.poll(flowLabels).toContain('enough to refuel: [else]')
+  await editor.connectSysmlTransition('refuel', 'enough')
+  await expect(editor.sysmlRelationship('Transition')).toHaveCount(1)
+  await editor.openHints()
+  await expect(editor.hints.filter({ hasText: "Transition 'refuel' to 'enough'" })).toHaveText([
+    "Transition 'refuel' to 'enough' starts at Action 'refuel', which is no state: SysML's transition runs from a state to a state",
+    "Transition 'refuel' to 'enough' ends at Decide 'enough', which is no state: SysML's transition runs from a state to a state",
+  ])
   await expect(page.getByRole('alert')).toHaveCount(0)
   expect(consoleErrors).toEqual([])
 })

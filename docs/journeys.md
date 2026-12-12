@@ -4992,12 +4992,15 @@ Test: `apps/web/e2e/j144-sysml-behaviour.spec.ts`
    that starts, forks into the actions "generateTorque" and "cool", joins them again and is done; and
    a state def "VehicleStates" that enters "Off", with the states "Off", "Starting" (its entry action
    `ignite`) and "On", and the transitions from "Off" to "Starting" on "StartSignal", from "Starting"
-   to "On" if "fuelOk", and from "On" to "Off" on "OffSignal".
+   to "On" if "fuelOk", and from "On" to "Off" on "OffSignal"; and an action def "CheckFuel" that
+   starts, decides "enough" and is done if "fuelOk", else goes on to "refuel".
 2. Open "Vehicle", then "ProvidePower"; go back to "Vehicle" and open "VehicleStates".
 3. Go back to the Overview and export it as SysML v2 (File, Export, SysML v2).
 4. Open "Vehicle", then "VehicleStates". Connect "Starting" to "Off", pick "Transition" under "SysML
    relationship" and type the trigger "Abort". Go back to the Overview and export it as SysML v2
    again.
+5. Open "Vehicle", then "CheckFuel". Connect "refuel" to "enough" as a "Transition", and open the
+   hints.
 
 Expected: SysML v2's behaviour (docs/agents/sysml.md, "Behaviour") is boxes and lines of the typed
 layer, not kept text. In the package the action def and the state def are boxes with «action def»
@@ -5010,7 +5013,10 @@ next. "VehicleStates" opens onto a "SysML state transition view": the states rou
 "Off", and three transitions, each labelled with its trigger or its guard (`[fuelOk]`). Exported
 unedited, the file is the one imported, byte for byte. The transition drawn says "Abort" on its line;
 exported, only one line is new, `transition first Starting accept Abort then Off;`, the last member of
-"VehicleStates".
+"VehicleStates". In "CheckFuel" the decision's `else refuel;` is a succession labelled `[else]`. The
+transition drawn from the action "refuel" to the decision "enough" is drawn, not refused, and the hints
+say twice that it does not run between states: it starts at Action 'refuel' and ends at Decide 'enough',
+"which is no state".
 
 ## J145 SysML cases and sequences
 

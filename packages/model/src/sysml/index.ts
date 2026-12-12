@@ -8,3 +8,16 @@ export { sysmlEndRule, sysmlMultiplicityProblem } from './hints'
 export type { SysmlEndRule } from './hints'
 export { installSysmlText, sysmlFormat } from './format'
 export { sysmlDiagramOfView } from './view'
+export * from './behaviour'
+export {
+  REQUIREMENT_CONNECTION_METACLASSES,
+  isRequirementMetaclass,
+  isSysmlRequirement,
+  parseSysmlConstraint,
+  printSysmlConstraint,
+  sysmlLineKeyword,
+  tidySysmlConstraint,
+} from './requirements'
+export type { RequirementConnectionMetaclass, SysmlConstraint } from './requirements'
+export { sysmlRequirements } from './requirementGrid'
+export type { SysmlRequirementRow } from './requirementGrid'

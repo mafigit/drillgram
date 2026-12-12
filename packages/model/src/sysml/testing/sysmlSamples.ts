@@ -269,7 +269,7 @@ package Power {
   },
   {
     name: 'round-trip-kept-text',
-    text: `// Behaviour and requirements are kept as text by the import.
+    text: `// Requirements are kept as text by the import; behaviour is boxes and lines since SysML 6/10.
 package Mission {
     private import ScalarValues::*;
     requirement def <'R1'> Endurance {
@@ -301,6 +301,111 @@ package Mission {
     part drone : Drone;
     requirement endurance : Endurance;
     satisfy endurance by drone;
+}
+`,
+  },
+  // SysML 6/10: an action flow with parameters, a fork and a join, a decision, a send and an accept; a
+  // state machine with its start, a state's entry, do and exit, a parallel state, transitions with a
+  // trigger, a guard and an effect.
+  {
+    name: 'round-trip-behaviour',
+    text: `package Vehicle {
+    private import ScalarValues::*;
+    item def Fuel;
+    item def Torque;
+    item def StartSignal;
+    item def OffSignal;
+    part def Driver;
+    action def ProvidePower {
+        in item fuel : Fuel;
+        out item torque : Torque;
+        in ref driver : Driver;
+        first start;
+        then fork splitPower;
+            then generateTorque;
+            then cool;
+        action generateTorque;
+        action cool;
+        first generateTorque then joinPower;
+        first cool then joinPower;
+        join joinPower;
+        then decide check;
+            if true then report;
+        action report;
+        then send new StartSignal() to driver;
+        then accept off : OffSignal;
+        then done;
+    }
+    state def VehicleStates {
+        entry; then Off;
+        state Off;
+        state Starting {
+            entry action ignite;
+            do action crank;
+            exit action stop;
+        }
+        state On parallel {
+            state engine;
+            state lights;
+        }
+            accept OffSignal then Off;
+        attribute fuelOk : Boolean;
+        transition first Off accept StartSignal then Starting;
+        transition toOn first Starting if fuelOk do action report then On;
+    }
+}
+`,
+  },
+  {
+    // SysML 5/10: requirements with ids, text, a subject and constraints, nested; satisfy, verify,
+    // derivation and refinement, which the import reads as lines.
+    name: 'round-trip-requirements',
+    text: `package MassRequirements {
+    private import ScalarValues::*;
+    private import RequirementDerivation::*;
+    private import ModelingMetadata::*;
+    part def Vehicle {
+        attribute mass : Real;
+    }
+    part def Engine;
+    part vehicle : Vehicle {
+        part engine : Engine;
+    }
+    constraint def Positive {
+        doc /* A number above nought. */
+        in x : Real;
+        x > 0
+    }
+    requirement def <'R0'> MassLimit {
+        doc /* The mass shall be at most the limit. */
+        subject v : Vehicle;
+        attribute limit : Real;
+        require constraint { v.mass <= limit }
+        assume constraint { limit > 0 }
+    }
+    requirement <'R1'> massLimit : MassLimit {
+        doc /* The vehicle shall weigh at most 2000 kg. */
+        requirement <'R1.1'> fuelLimit {
+            doc /* The fuel shall weigh at most 60 kg. */
+        }
+    }
+    requirement <'R2'> power {
+        doc /* The engine shall deliver 100 kW. */
+    }
+    satisfy massLimit by vehicle;
+    satisfy power by vehicle.engine;
+    #derivation connection {
+        end #original ::> massLimit;
+        end #derive ::> power;
+    }
+    #refinement dependency from power to massLimit;
+    part massTest {
+        verification {
+            objective {
+                verify massLimit;
+            }
+        }
+    }
 }
 `,
   },
@@ -443,13 +548,95 @@ const DRAWN_INTERCONNECTION: Diagram = {
   },
 }
 
+/** Behaviour drawn in the app (SysML 6/10): an action flow from its start through a fork to its done, a state machine from its start. */
+const DRAWN_BEHAVIOUR: Diagram = {
+  level: 'context',
+  title: 'Overview',
+  notation: 'sysmlActionFlow',
+  elements: [
+    { id: 'Fuel', kind: 'box', name: 'Fuel', sysml: { metaclass: 'ItemDefinition' } },
+    { id: 'Go', kind: 'box', name: 'Go', sysml: { metaclass: 'ItemDefinition' } },
+    { id: 'power', kind: 'box', name: 'ProvidePower', sysml: { metaclass: 'ActionDefinition', parameters: [{ name: 'fuel', type: 'Fuel', direction: 'in' }] } },
+    { id: 'start', kind: 'box', name: 'start', inside: 'power', sysml: { metaclass: 'StartNode' } },
+    { id: 'split', kind: 'box', name: 'split', inside: 'power', sysml: { metaclass: 'ForkNode' } },
+    { id: 'generate', kind: 'box', name: 'generate', inside: 'power', sysml: { metaclass: 'ActionUsage' } },
+    { id: 'cool', kind: 'box', name: 'cool', inside: 'power', sysml: { metaclass: 'ActionUsage' } },
+    { id: 'joined', kind: 'box', name: 'joined', inside: 'power', sysml: { metaclass: 'JoinNode' } },
+    { id: 'done', kind: 'box', name: 'done', inside: 'power', sysml: { metaclass: 'DoneNode' } },
+    { id: 'machine', kind: 'box', name: 'VehicleStates', sysml: { metaclass: 'StateDefinition' } },
+    { id: 'entry', kind: 'box', name: 'start', inside: 'machine', sysml: { metaclass: 'StartNode' } },
+    { id: 'off', kind: 'box', name: 'Off', inside: 'machine', sysml: { metaclass: 'StateUsage', do: 'action idle' } },
+    { id: 'on', kind: 'box', name: 'On', inside: 'machine', sysml: { metaclass: 'StateUsage', isParallel: true, entry: 'action ignite' } },
+  ],
+  relationships: [
+    { from: 'start', to: 'split', sysml: { metaclass: 'Succession' } },
+    { from: 'split', to: 'generate', sysml: { metaclass: 'Succession' } },
+    { from: 'split', to: 'cool', label: '[true]', sysml: { metaclass: 'Succession', guard: 'true' } },
+    { from: 'generate', to: 'joined', sysml: { metaclass: 'Succession' } },
+    { from: 'cool', to: 'joined', sysml: { metaclass: 'Succession' } },
+    { from: 'joined', to: 'done', sysml: { metaclass: 'Succession' } },
+    { from: 'entry', to: 'off', sysml: { metaclass: 'Succession' } },
+    { from: 'off', to: 'on', label: 'Go / action report', sysml: { metaclass: 'Transition', trigger: 'Go', effect: 'action report' } },
+  ],
+}
+
+
+/**
+ * Requirements drawn in the app (SysML 5/10), as the export writes them fresh: a requirement with its
+ * id, text, subject and constraints, one nested in it, a constraint def, and a satisfy, a verify, a
+ * derivation and a refinement, with the library's names qualified.
+ */
+const DRAWN_REQUIREMENTS: Diagram = {
+  level: 'context',
+  title: 'Overview',
+  notation: 'sysmlGeneral',
+  elements: [
+    { id: 'specs', kind: 'box', name: 'Specs', shape: 'folder', sysml: { metaclass: 'Package' } },
+    { id: 'Vehicle', kind: 'box', name: 'Vehicle', inside: 'specs', sysml: { metaclass: 'PartDefinition', attributes: [{ name: 'mass', type: 'ScalarValues::Real' }] } },
+    { id: 'vehicle', kind: 'box', name: 'vehicle', inside: 'specs', sysml: { metaclass: 'PartUsage', type: 'Vehicle' } },
+    { id: 'massLimit', kind: 'box', name: 'massLimit', inside: 'specs', sysml: { metaclass: 'RequirementUsage', shortName: 'R1', doc: 'The vehicle shall weigh at most 2000 kg.', subject: { name: 'v', type: 'Vehicle' }, require: [{ expression: 'v.mass <= 2000' }] } },
+    { id: 'fuelLimit', kind: 'box', name: 'fuelLimit', inside: 'massLimit', sysml: { metaclass: 'RequirementUsage', shortName: 'R1.1', doc: 'The fuel shall weigh at most 60 kg.' } },
+    { id: 'Positive', kind: 'box', name: 'Positive', inside: 'specs', sysml: { metaclass: 'ConstraintDefinition', expression: 'true' } },
+    { id: 'massTest', kind: 'box', name: 'massTest', sysml: { metaclass: 'PartUsage' } },
+  ],
+  relationships: [
+    { from: 'vehicle', to: 'massLimit', sysml: { metaclass: 'Satisfy' } },
+    { from: 'massTest', to: 'massLimit', sysml: { metaclass: 'Verify' } },
+    { from: 'fuelLimit', to: 'massLimit', sysml: { metaclass: 'Derivation' } },
+    { from: 'fuelLimit', to: 'massLimit', sysml: { metaclass: 'Refinement' } },
+  ],
+}
+
 /** What the export writes (SysML 3/10, #95) for the pilot to read: the drawn diagrams fresh, and each round trip imported and edited. */
 export function exportedSysmlSamples(): SysmlSample[] {
+  const requirements = SYSML_ROUND_TRIPS.find((one) => one.name === 'round-trip-requirements')!.text
   return [
     { name: 'exported-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN)) },
     { name: 'exported-interconnection-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_INTERCONNECTION)) },
+    { name: 'exported-drawn-behaviour', text: sysmlFormat.serialize(structuredClone(DRAWN_BEHAVIOUR)) },
+    { name: 'exported-requirements-drawn', text: sysmlFormat.serialize(structuredClone(DRAWN_REQUIREMENTS)) },
+    { name: 'round-trip-requirements-edited', text: editedRequirements(requirements) },
     ...SYSML_ROUND_TRIPS.map((one) => ({ name: `${one.name}-exported`, text: exportedSysml(one.text) })),
   ]
+}
+
+/**
+ * Requirements imported and written by the export after edits (SysML 5/10): a subject, a constraint
+ * and an expression changed, and a satisfy, a verify, a derivation and a refinement drawn anew.
+ */
+export function editedRequirements(text: string): string {
+  const diagram = sysmlFormat.parse(text)
+  const named = (name: string) => diagram.elements.find((one) => one.name === name)!
+  const [limit, positive, power, fuel, engine, test] = ['MassLimit', 'Positive', 'power', 'fuelLimit', 'engine', 'massTest'].map(named)
+  limit!.sysml = { ...limit!.sysml!, subject: { name: 'car', type: 'Vehicle' }, require: [{ expression: 'car.mass <= limit' }] }
+  positive!.sysml = { ...positive!.sysml!, expression: 'x >= 1' }
+  diagram.relationships.push(
+    { from: engine!.id, to: fuel!.id, sysml: { metaclass: 'Satisfy' } },
+    { from: test!.id, to: power!.id, sysml: { metaclass: 'Verify' } },
+    { from: fuel!.id, to: power!.id, sysml: { metaclass: 'Derivation' } },
+    { from: fuel!.id, to: power!.id, sysml: { metaclass: 'Refinement' } },
+  )
+  return sysmlFormat.serialize(diagram)
 }
 
 /**
@@ -466,6 +653,11 @@ export function exportedSysml(text: string): string {
   diagram.elements.push({ id: 'added', kind: 'box', name: 'Added By Export', ...(container !== undefined && { inside: container.id }), sysml: { metaclass: 'PartDefinition', doc: 'A box the export added.' } })
   if (definition !== undefined) diagram.relationships.push({ from: 'added', to: definition.id, sysml: { metaclass: 'Specialization' } })
   if (other !== undefined) diagram.relationships.push({ from: 'added', to: other.id, label: 'Uses', sysml: { metaclass: 'Dependency' } })
+  // Behaviour (SysML 6/10): a succession between the first two actions of an owner, a guarded transition between its first two states.
+  for (const [metaclass, line] of [['ActionUsage', { metaclass: 'Succession' }], ['StateUsage', { metaclass: 'Transition', guard: 'true' }]] as const) {
+    const [first, second] = diagram.elements.filter((one) => one.sysml?.metaclass === metaclass && one.inside !== undefined && one.inside === diagram.elements.find((two) => two.sysml?.metaclass === metaclass && two.inside !== undefined)?.inside)
+    if (first !== undefined && second !== undefined) diagram.relationships.push({ from: second.id, to: first.id, sysml: line })
+  }
   const boxes: Record<string, DrawnBox> = {}
   diagram.elements.forEach((one, at) => (boxes[one.id] = { x: 40 + (at % 4) * 260, y: 40 + Math.floor(at / 4) * 160, width: 220, height: 120 }))
   diagram.title = 'Overview'

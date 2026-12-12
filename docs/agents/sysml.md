@@ -271,6 +271,10 @@ then the other views and the hints (SysML 9/10, J147). The owner's decisions are
 - **MCP**: `sysml` on `add_relationship` and `edit_relationship` takes `sourceChain`, `targetChain`,
   `type` and `item`; `set_view_notation` `sysmlInterconnection`; a J7 step.
 - **The hint** `sysml.connection-end` (`sysml/interconnectionHints.ts`), below.
+- **Flows in actions** (SysML 6/10's behaviour): a flow between actions is read as a line too, from
+  the box of each end's chain; a chain that names a parameter (`a.out`, a row with a pin, no box)
+  runs to the action and keeps the parameter in the chain, so `flow of Fuel from a.out to b.in`
+  becomes a line between the actions `a` and `b`, written back as it came in.
 - **The official examples check** has the vehicle of J142 among `SYSML_ROUND_TRIPS`
   (`round-trip-interconnection`, as written, rewritten and exported after edits) and a drawn
   interconnection view written fresh (`exported-interconnection-drawn`): on 2026-12-12 the pilot read
@@ -283,10 +287,133 @@ then the other views and the hints (SysML 9/10, J147). The owner's decisions are
   back byte for byte, read as the format and through a workspace.
 - **Not yet:** editing a line's item, type or chains in its form (an agent can); a chain whose box
   was renamed in a drawn model without a text is written anew from the boxes, losing a tail that
-  went on into a type; an interface def's or connection def's `end` features are ports or parts of
-  it, written without `end` in a fresh text; n-ary connections, messages, flows on a connection
+  went on into a type; n-ary connections, messages, flows on a connection
   (`flow … from` inside a connection's body) stay text; a nested part is drawn on the view inside
   its owner, not inside its owner's card on one view.
+
+## Requirements (SysML 5/10, J143)
+
+- **Metaclasses** (`sysml/requirements.ts`, taken into the lists and tables of `model.ts` with one
+  line each): `RequirementDefinition` and `ConstraintDefinition` (square corners), `RequirementUsage`
+  and `ConstraintUsage` (rounded), «requirement def», «requirement», «constraint def», «constraint».
+  A requirement keeps a short name (its id, `<'R1'>`), its doc (its text), a `subject`
+  (`SysmlFeature`: `subject v : Vehicle`), attributes and the constraints it requires and assumes
+  (`require`, `assume`: `SysmlConstraint`, a name, a type and an expression as written, each
+  optional); a usage its type and multiplicity too. A constraint keeps its Boolean `expression`, as
+  written, without its braces. Nesting is the box model's: a requirement in a requirement is a box in
+  a box.
+- **The card** says the id before the name (`<R1> massLimit`, `sysmlTitle`) and the compartments
+  "doc", "subject", "attributes", "require constraints", "assume constraints" and a constraint's
+  "expression" (`sysmlCompartmentsOf`, which the canvas, its measure and the SVG draw). A part's doc
+  stays off its card, as before. The form has a field for the subject, a row per constraint
+  (`printSysmlConstraint`, `parseSysmlConstraint`: `fuelled : Fuelled { fuel > 0 }`, a row that is no
+  name and type is its expression) and a field for the expression.
+- **Lines** (`REQUIREMENT_CONNECTION_METACLASSES`): `Satisfy` from what satisfies to the requirement,
+  `Verify` from what verifies to it (any box for now; the verification case comes with SysML 7/10),
+  `Derivation` from a derived requirement to the original one, `Refinement` from what refines to what
+  it refines. Each is dashed with an open arrow at its target and its keyword over its label
+  («satisfy», «verify», «derivation», «refinement», `sysmlLineKeyword`). A trace is a `Dependency`:
+  SysML v2 has no trace of its own, it writes one as a dependency.
+- **The import** (`text/importRequirements.ts`): a requirement or a constraint is a box unless it
+  is a member by a keyword (`require constraint`, `verify r`, `objective`). A requirement's first
+  `subject` with a name and at most a type is its subject; each `require constraint` and `assume
+  constraint` that says no more than a name, a type and an expression is a row of it; a constraint's
+  expression (the one non-member at the end of its body) is its expression. `satisfy R by x;` is a
+  line from x to R; `verify R;` in a box a line from that box; a connection `#derivation` with one
+  `#original` end and `#derive` ends a line from each derived requirement to the original; a
+  dependency `#refinement` a line from each client to each supplier. The metadata is known by its
+  last name, short or long (`derivation`, `DerivationMetadata`). Only where every end is a box; a
+  statement with a declaration (`satisfy requirement r : R by x`), a name, a body or `not`, and
+  `require fullMass;` stay kept text.
+- **The export** (`text/exportRequirements.ts`): fresh, a requirement's subject comes first, its
+  constraints after its rows, a constraint's expression last in its body; a satisfy, a derivation and
+  a refinement stand in the innermost box around both ends (else at the top), a verify in the box
+  that verifies. The library's names are written qualified (`#RequirementDerivation::derivation`,
+  `#ModelingMetadata::refinement`), so a fresh text needs no import. An imported text is edited in
+  place: a subject or constraints that changed are written anew where they stood, an expression is
+  replaced (`SysmlTextEditor.setResult`), a statement whose lines are all still there stays as
+  written, one that lost a line goes, a line new is a statement in its owner (as the dependencies).
+- **The grid** "Requirements" (Model views, where the workspace uses SysML; `RequirementsGrid.vue`,
+  `sysmlRequirements` in `sysml/requirementGrid.ts`): a table, as the dependency matrix is one, of
+  every requirement of the workspace, an owner before what is nested in it, with its id, name, text
+  and what satisfies and verifies it; a name pressed shows it on its diagram. An agent reads the
+  same with `read_requirements`.
+- **The hint** `sysml.requirement-end` (`sysml/requirementHints.ts`, with `sysmlEndRule`): a satisfy
+  or a verify that ends at no requirement ("Satisfy 'engine' to 'vehicle' ends at Part 'vehicle',
+  which is no requirement: SysML's satisfy ends at a requirement"), a derivation that starts or ends
+  at none. A warning on the line.
+- **Not yet:** an expression of several lines is written with the indentation of its new place and
+  read back with it; a short name changed on an imported requirement (as any box, SysML 3/10); a
+  `require` that names a requirement, actors, stakeholders, concerns and `frame` stay kept text.
+
+## Behaviour (SysML 6/10, J144)
+
+The action flow view and the state transition view, from files of their own: `sysml/behaviour.ts`
+(the metaclasses, parts, sizes, notations), `sysml/text/importBehaviour.ts` (the import) and
+`sysml/text/exportBehaviour.ts` (the export); the shared lists and tables only register them.
+
+- **Boxes.** `ActionDefinition` and `StateDefinition` are definitions (square corners, «action
+  def»); `ActionUsage`, `PerformActionUsage` («perform action»), `SendActionUsage` («send»),
+  `AcceptActionUsage` («accept») and `StateUsage` usages (rounded, «action», «state»). The control
+  nodes `SYSML_CONTROL_NODES` are neither: `StartNode`, `DoneNode`, `ForkNode`, `JoinNode`,
+  `DecisionNode`, `MergeNode`, each drawn as UML's sign for it (`SYSML_CONTROL_SIGN`: a filled
+  circle, a bull's eye, a bar, a diamond), the size of UML's (`sysmlNodeSize`, given by `ownSize`),
+  its name read out, not shown. The start and the done are no metaclasses of SysML: they are the
+  `start` and `done` every action has (`first start;`, `then done;`), and a state's bare `entry;`
+  is a state machine's start.
+- **Parts** (`SYSML_BEHAVIOUR_PARTS`): an action's (and a state's) `parameters`, rows as SysML
+  writes a feature (`in fuel : Fuel`), drawn as pins: a small square on the card's border at its
+  row, `in` on the left, `out` on the right, `inout` both (`.is-pin` in `main.css`, the compartment
+  "parameters"); a state's `entry`, `do` and `exit` as written after the keyword (`action
+  ignite`), listed in the compartment "actions", and `isParallel`; a send's `payload`, `via` and
+  `receiver`, an accept's `payload` and `via`, as written. A send or an accept named by its keyword
+  alone is titled with what it says (`Stop() to driver`).
+- **Lines** (`SYSML_BEHAVIOUR_CONNECTIONS`): a `Succession` (its `guard`) and a `Transition` (its
+  `trigger`, what follows `accept`; its `guard`; its `effect`, what follows `do`), each kept as
+  written, not evaluated. Their line says them, `trigger [guard] / effect` (`sysmlLineLabel`): the
+  model writes the label when the parts change (`connect`, `setConnectionSysml`), the line's form
+  has the fields of a transition (a succession its guard). An open arrow at what comes next, the
+  line solid.
+- **Views.** `sysmlActionFlow` ("SysML action flow view") and `sysmlStateTransition` ("SysML state
+  transition view") are SysML's notations (`isSysmlNotation`); they open "Add shape" on the
+  libraries "SysML action" and "SysML state". An action opens onto an action flow, a state onto a
+  state transition view (`sysmlNotationInside`, in `ensureViewInside`); any other SysML box onto the
+  general view.
+- **The import** reads an action def, an action, a perform, a send, an accept, a state def, a state
+  and the control nodes as boxes; `first start;` (and a state's `entry;`) as the start; a `done`
+  named by a succession as a box of its owner with no element of the text. An `in`, `out` or
+  `inout` item or attribute of an action or a state, written as a row would be, is a parameter. A
+  state's `entry`, `do` and `exit` on one line are its parts; one of several lines is kept text. A
+  succession is a line: `first a then b;`, and `then b;` (or a member written `then …`) from the
+  member before it that is an occurrence (no succession, flow, connection or attribute);
+  `first a if g then b;` (with `succession` or without) and `if g then b;` after a decision a succession with a guard.
+  A transition, and in a state `accept S then B;` from the state before it, is a line with its
+  parts. A statement with an end that is no box, and `else b;`, is kept as text.
+- **The export** writes them fresh: a parameter `in item fuel : Fuel;`, a state's actions, a
+  control node `fork f;`, an action's start `first start;` and a state's `entry;` with its
+  successions right after it (`then Off;`), a done as nothing; each succession and transition a
+  statement at the end of the owner of its source (`first a then b;`, `first a if g then b;`,
+  `transition first A accept S if g do e then B;`). Into an imported text it compares each
+  line with the line the import read from its statement: one still there stays; one whose parts
+  changed is written anew in its place; one gone is taken out; a new one is a statement at the end
+  of its owner, after a state's own `entry;` for its start. Parameters and a state's actions are
+  edited in place. Unedited, byte for byte.
+- **The official examples check** has the pilot read a drawn action flow and state machine written
+  fresh (`exported-drawn-behaviour`) and the round trip `round-trip-behaviour` as written, rewritten
+  and exported with a succession and a guarded transition added (`exportedSysml`); on 2026-12-12 it
+  accepted all 18 samples and the 252 rewritten examples. It refused `succession first a if g then
+  b;` (a syntax error: the guarded succession is written without `succession`) and a target
+  transition `accept S then B;` that does not follow its state directly, which the import reads
+  all the same (nothing is refused).
+- **Not yet:** a flow of items between parameters (`flow of Fuel from a.out to b.in`) is a line
+  between the actions, its chains naming the parameters (SysML 4/10, "Flows in actions"); it does
+  not run to the pins themselves, which are rows, no boxes. A change of `parallel`, of what a send
+  or an accept says, of a perform's target, or the removal of a succession written in a box's own
+  header (`then fork f;`) is refused in words ("is changed in the text only"). `else b;` after a
+  decision, the `then` after an entry action that says more than `entry;`, the names of successions
+  and transitions (written anew without them when their parts change), the places of a start and a
+  done in the layout annotation (they are arranged anew). A send or an accept is drawn as a card,
+  not as SysML's pentagon or notched box. Hints about behaviour.
 
 ## Hints (SysML 9/10, J147)
 
@@ -305,6 +432,7 @@ agent's `check_diagram`, as UML's do; "SysML rules" switches them off for the wo
 | `sysml.redefinition` | a redefinition (`:>>`) of a usage whose owner the redefining usage's owner does not specialize or is not typed by, however far up; or the redefining usage has no owner | warning | the redefinition |
 | `sysml.specialization-cycle` | an element specializes itself through specializations, subsettings and redefinitions, with the shortest way round | warning | each element in the cycle |
 | `sysml.connection-end` | an end of a connection, interface, binding or flow is no feature of its context: it is a definition or a package, or stands in one below the context (the box nearest above both ends); SysML 4/10 | warning | the line, once for each such end |
+| `sysml.requirement-end` | a satisfy or a verify ends at no requirement, a derivation starts or ends at none (SysML 5/10, below "Requirements") | warning | the line |
 
 - **Names** (`nameResolver` in `sysml/hintParts.ts`): a name resolves to a SysML box of that name or
   short name, anywhere in the workspace (a box has no `import` to narrow it down); a qualified name
@@ -328,10 +456,8 @@ agent's `check_diagram`, as UML's do; "SysML rules" switches them off for the wo
   lines with `sysml/hintParts.ts`, and lists them in `SYSML_RULES.rules`, with unit tests and a
   journey that shows one. A relationship whose ends must be of a kind is one call of the hook
   `sysmlEndRule({ rule, metaclasses, end, accepts, wanted, why })`: the satisfy and verify of
-  SysML 5/10 (#97, an end that is no requirement) is left to the slice that brings those metaclasses;
-  a connection's or a flow's ends are a rule of their own (`interconnectionHints.ts`, SysML 4/10).
-- **Not yet:** a satisfy or verify whose ends are no requirement (their metaclasses come with a
-  later slice).
+  SysML 5/10 (#97, an end that is no requirement) is a call of it (`sysml.requirement-end`); a
+  connection's or a flow's ends are a rule of their own (`interconnectionHints.ts`, SysML 4/10).
 
 ## The official examples check (SysML 10/10)
 
@@ -391,6 +517,15 @@ export of SysML v2.**
   def added that specializes it and depends on another box, every box placed); unedited, each gives
   its text back (apps/web `sysmlSamples.spec.ts`). On 2026-12-12 the pilot read all 14 samples; with
   `ScalarValues::Boolean` of `DiagramBox` misspelt on purpose it refused `exported-drawn`.
+- **Requirements (SysML 5/10)** are in the samples too: `round-trip-requirements` (requirements with
+  ids, text, subject and constraints, nested; satisfy, verify, derivation, refinement), the same
+  edited (`editedRequirements`: a subject, a constraint and an expression changed, each line drawn
+  anew) and a drawn model fresh (`exported-requirements-drawn`). On 2026-12-12 the pilot read all 19
+  samples. What it refused on the way, and the export writes since: `verify` in a part's body (only a
+  requirement's body takes it: a verify is written as a verification's objective) and a nested
+  feature named with `::` where an accessible feature is wanted (`::> massLimit::fuelLimit`: written
+  with dots). A package named `Requirements` is the standard library's name too: the sample's is
+  `MassRequirements`.
 
 ## Where things are
 
@@ -415,4 +550,7 @@ export of SysML v2.**
 | The interconnection view (SysML 4/10): its metaclasses and parts, its hint; read and written; on the canvas | `sysml/interconnection.ts`, `sysml/interconnectionHints.ts`, `sysml/text/importInterconnection.ts`, `sysml/text/exportInterconnection.ts`, `canvas/sysmlInterconnection.ts` |
 | The official examples check: the image, the read, the pilot's side, the known gaps; our samples and round-trip cases | `deploy/sysml-check/` (`check`, `Dockerfile`, `read.check.ts`, `SysmlCheck.java`, `gaps.tsv`), `sysml/testing/sysmlSamples.ts`, apps/web `lib/__tests__/sysmlSamples.spec.ts` |
 | The export: the format, a view as a diagram, the tree, names and the package at the end; fresh and edited text | `sysml/format.ts` (`sysmlFormat`), `sysml/view.ts` (`sysmlDiagramOfView`), `sysml/tree.ts` (`sysmlTree`, `sysmlReferenceName`, `sysmlDrawingOf`), `sysml/text/export.ts`, `sysml/text/layout.ts` (`readSysmlDrawing`) |
+| Requirements: metaclasses, parts, lines and compartments; their import and export; the grid; the hint | `sysml/requirements.ts`, `sysml/text/importRequirements.ts`, `sysml/text/exportRequirements.ts`, `sysml/requirementGrid.ts`, `sysml/requirementHints.ts`, apps/web `canvas/sysmlRequirements.ts`, `RequirementsGrid.vue` |
+| Behaviour (SysML 6/10): metaclasses, parts, sizes, notations; the import and the export of actions and states | `sysml/behaviour.ts`, `sysml/text/importBehaviour.ts`, `sysml/text/exportBehaviour.ts` |
+| Behaviour in the app: the libraries "SysML action" and "SysML state", the signs, pins and compartments, a transition's fields, the key | `canvas/kinds.ts`, `sysml/features.ts` (`sysmlCompartmentsOf`), `ObjectNode.vue`, `ConnectionEdge.vue`, `export/key.ts`, `export/svg.ts` |
 | The export in the app: the menu, the worker | `ExportMenu.vue`, `export/download.ts`, `workers/sysml.worker.ts`, `lib/sysmlImport.ts` (`writeSysmlInBackground`), MCP `export_diagram` in `lib/agentEditor.ts` |

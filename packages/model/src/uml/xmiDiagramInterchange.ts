@@ -72,6 +72,9 @@ export const DIAGRAM_KINDS: Readonly<Record<ViewNotation, readonly DiagramKind[]
   // SysML v2's general view (SysML 1/10) has no UML diagram: its boxes are written as a class diagram's, as C4's are.
   sysmlGeneral: [CLASS_DIAGRAM],
   sysmlInterconnection: [CLASS_DIAGRAM],
+  // Nor have SysML's views of behaviour (SysML 6/10): XMI writes their boxes as a class diagram's too.
+  sysmlActionFlow: [CLASS_DIAGRAM],
+  sysmlStateTransition: [CLASS_DIAGRAM],
 }
 
 const number = (value: number) => String(Object.is(value, -0) ? 0 : value)

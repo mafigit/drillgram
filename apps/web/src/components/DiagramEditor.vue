@@ -139,13 +139,20 @@ import {
   plantumlWrites,
   stateDiagramOfView,
   sameUml,
+  sameSysml,
   SYSML_CONNECTION_METACLASSES,
+  SYSML_CONTROL_NODES,
   isSysmlDefinition,
   isSysmlUsage,
+  isSysmlBehaviourLine,
+  isSysmlControlNode,
+  tidySysmlConnection,
   tidySysmlElement,
   tidyUmlElement,
   umlLineKeyword,
   interconnectionLabel,
+  sysmlLineKeyword,
+  sysmlRequirements,
   composeDrift,
   driftView,
   linkedFrom,
@@ -174,7 +181,7 @@ import {
   sysmlDiagramOfView,
 } from '@drillgram/model'
 import type { DriftEntry } from '@drillgram/model'
-import type { BorderSide, BoxShape, Connection as ModelConnection, Diagram, DiagramFile, DiagramLayout, DrawnBox, ElementKind, FrameLook, GroupStyle, Hint, ModelObject, ObjectDetails, Point, PseudostateKind, Size, SysmlConnectionMetaclass, SysmlMetaclass, UmlConnection, UmlMetaclass, ViewGroup, WorkspaceEvent } from '@drillgram/model'
+import type { BorderSide, BoxShape, Connection as ModelConnection, Diagram, DiagramFile, DiagramLayout, DrawnBox, ElementKind, FrameLook, GroupStyle, Hint, ModelObject, ObjectDetails, Point, PseudostateKind, Size, SysmlConnection, SysmlConnectionMetaclass, SysmlMetaclass, UmlConnection, UmlMetaclass, ViewGroup, WorkspaceEvent } from '@drillgram/model'
 import { UML_STRUCTURE_KEY } from './canvas/structureShapes'
 import { drawnAsClassifier, emptyUmlForm, endsFormOf, relationshipKindOf, umlFormOf, umlOfForm, umlOfKind } from './canvas/umlForm'
 import type { EndsForm, RelationshipKind, UmlForm } from './canvas/umlForm'
@@ -235,6 +242,7 @@ import type { ShownUsages } from './UsagesPanel.vue'
 import DependencyMatrix from './DependencyMatrix.vue'
 import ModelGraph from './ModelGraph.vue'
 import ModelTree from './ModelTree.vue'
+import RequirementsGrid from './RequirementsGrid.vue'
 import { sequenceLayout } from './canvas/sequenceLayout'
 import type { MatrixCellShown } from './DependencyMatrix.vue'
 import FlowSteps from './FlowSteps.vue'
@@ -690,8 +698,9 @@ const lifelineOperations = computed(() =>
   Object.fromEntries(shownLifelines.value.map((l) => [l.id, callableOperations(workspace.value.model, l.id)])),
 )
 /** An entry of "Model views" (ModelViewsMenu.vue): a dialog opens, a panel opens or closes. */
-function openModelView(view: 'matrix' | 'graph' | 'tree' | 'tags' | 'decisions') {
+function openModelView(view: 'matrix' | 'graph' | 'tree' | 'tags' | 'decisions' | 'requirements') {
   if (view === 'matrix') matrixOpen.value = true
+  else if (view === 'requirements') requirementsOpen.value = true
   else if (view === 'graph') graphOpen.value = true
   else if (view === 'tree') treeOpen.value = true
   else if (view === 'tags') showTags.value = !showTags.value
@@ -1331,6 +1340,10 @@ const matrix = computed(() => {
   }
 })
 
+// The grid of SysML's requirements (SysML 5/10), read-only, where the workspace uses SysML.
+const requirementsOpen = ref(false)
+const requirementRows = computed(() => (requirementsOpen.value ? sysmlRequirements(workspace.value) : []))
+
 // Other views of the model (J98): the whole of it as a force-directed graph and as a tree.
 // Read-only, also when locked and in the viewer. A box pressed there opens on its diagram.
 const graphOpen = ref(false)
@@ -1886,10 +1899,14 @@ function onCanvasDoubleClick(event: MouseEvent) {
 }
 
 /** Open a line's form with what it says now. */
-function editLine(connection: { id: string; label?: string; technology?: string; uml?: UmlConnection }) {
+function editLine(connection: { id: string; label?: string; technology?: string; uml?: UmlConnection; sysml?: SysmlConnection }) {
   newLabel.value = connection.label ?? ''
   newTechnology.value = connection.technology ?? ''
   newEnds.value = endsFormOf(connection.uml)
+  // A SysML succession or transition (SysML 6/10): its parts in the fields of a transition.
+  if (!connection.uml && isSysmlBehaviourLine(connection.sysml?.metaclass)) {
+    newEnds.value = { ...newEnds.value, trigger: connection.sysml!.trigger ?? '', guard: connection.sysml!.guard ?? '', effect: connection.sysml!.effect ?? '' }
+  }
   labelling.value = connection.id
 }
 
@@ -2034,6 +2051,15 @@ const editRoom = computed(() => {
 function commitLabel() {
   if (labelling.value !== null) {
     const before = labelledUml.value
+    // A SysML succession or transition says its parts (SysML 6/10): they are its label too.
+    const system = workspace.value.model.connections.find((c) => c.id === labelling.value)?.sysml
+    if (!before && system && isSysmlBehaviourLine(system.metaclass)) {
+      const { trigger, guard, effect } = newEnds.value
+      const after = tidySysmlConnection({ metaclass: system.metaclass, trigger, guard, effect })
+      if (after && !sameSysml(after, system)) dispatch({ type: 'connectionTyped', connection: labelling.value, sysml: after })
+      labelling.value = null
+      return
+    }
     // A transition's line says its parts (J105): they are its label.
     if (before?.metaclass !== 'Transition') {
       dispatch({
@@ -2058,6 +2084,17 @@ const labelledUml = computed<UmlConnection | undefined>(() => workspace.value.mo
 /** Make the connection whose form is open another kind of SysML relationship (J139), at once; `''`: none. What it is in UML stays. */
 function setSysmlKind(kind: SysmlConnectionMetaclass | '') {
   if (labelling.value === null) return
+  // A line made a succession or a transition (SysML 6/10) keeps what it said, read as its parts.
+  if (isSysmlBehaviourLine(kind)) {
+    const ends = newEnds.value
+    if (!ends.trigger && !ends.guard && !ends.effect) {
+      const said = parseTransitionLabel(newLabel.value)
+      newEnds.value = kind === 'Transition' ? { ...ends, trigger: said.trigger ?? '', guard: said.guard ?? '', effect: said.effect ?? '' } : { ...ends, guard: said.guard ?? '' }
+    }
+    const { trigger, guard, effect } = newEnds.value
+    dispatch({ type: 'connectionTyped', connection: labelling.value, sysml: tidySysmlConnection({ metaclass: kind, trigger, guard, effect })! })
+    return
+  }
   dispatch({ type: 'connectionTyped', connection: labelling.value, sysml: kind === '' ? null : { metaclass: kind } })
 }
 
@@ -2274,11 +2311,11 @@ function rebuildNodes() {
         ...(object.uml && { uml: object.uml }),
         ...(object.sysml && { sysml: object.sysml }),
         // A sticky note is a note, not a box with an inside (J69).
-        // A control node of a UML activity (J106) has nothing inside it to open.
+        // A control node of a UML activity (J106), or of SysML (SysML 6/10), has nothing inside it to open.
         // A port (J109) neither: it is a point of its box's border.
         // A person (owner's call, 2026-12-04) neither: someone, not a thing with parts; one that has
         // parts already, from before, still opens to them.
-        opens: !isStickyNote(object) && !isControlNode(object.uml?.metaclass) && !isPort(object) && (object.kind !== 'person' || parts.has(object.id)),
+        opens: !isStickyNote(object) && !isControlNode(object.uml?.metaclass) && !(object.uml === undefined && isSysmlControlNode(object.sysml?.metaclass)) && !isPort(object) && (object.kind !== 'person' || parts.has(object.id)),
         // A box on the Overview has a System Context view (J95); locked, only one there is opens.
         context: contextable(object) && (!locked.value || contextViewOf(workspace.value, object.id) !== undefined),
         parts: parts.get(object.id) ?? 0,
@@ -3789,8 +3826,8 @@ const links = computed(() => {
   // A relationship says what it is for and, where it applies, how: "Sends orders to [HTTPS]". An
   // include or an extend says its keyword first (UML 3/15): "«extend» (Discount)".
   // A connection or a flow of SysML (4/10) says its keyword, its name and type, and its item: "of Fuel".
-  const says = (c: { label?: string; technology?: string; uml?: UmlConnection; sysml?: ModelConnection['sysml'] }) =>
-    [umlLineKeyword(c.uml), (!c.uml && interconnectionLabel(c.label, c.sysml)) || c.label, c.technology && `[${c.technology}]`].filter(Boolean).join(' ') || undefined
+  const says = (c: { label?: string; technology?: string; uml?: UmlConnection; sysml?: SysmlConnection }) =>
+    [umlLineKeyword(c.uml) ?? (c.uml ? undefined : sysmlLineKeyword(c.sysml)), (!c.uml && interconnectionLabel(c.label, c.sysml)) || c.label, c.technology && `[${c.technology}]`].filter(Boolean).join(' ') || undefined
   const own = workspace.value.model.connections
     .filter((c) => shown.has(c.id))
     .map((c) => ({ id: c.id, from: c.from, to: c.to, label: says(c), colour: c.colour, line: c.line, uml: c.uml, sysml: c.sysml, lifted: false }))
@@ -5391,6 +5428,10 @@ const diagramKey = computed((): DiagramKey => {
     ports: sysmlCards.some((card) => card.sysml!.metaclass === 'PortUsage'),
     directions: sysmlCards.some((card) => card.sysml!.metaclass === 'PortUsage' && card.sysml!.direction !== undefined),
     relationships: SYSML_CONNECTION_METACLASSES.filter((kind) => lines.some((link) => !link.uml && link.sysml?.metaclass === kind)),
+    // Behaviour (SysML 6/10): its control nodes, an action's pins, a guard on a line.
+    nodes: SYSML_CONTROL_NODES.filter((node) => sysmlCards.some((card) => !card.uml && !card.shape && card.sysml!.metaclass === node)),
+    pins: sysmlDrawn.some((card) => (card.sysml!.parameters?.length ?? 0) > 0),
+    guards: lines.some((link) => !link.uml && link.sysml?.guard !== undefined),
   }
   // A deployment node's count (J84), on a card or on the frame of the opened node.
   const count = cards.find((card) => card.instances)?.instances ?? boundary.value?.instances
@@ -6073,6 +6114,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
               :tags="showTags"
               :tagged="tagLens.focus.length > 0 || tagLens.hidden.length > 0 || perspectiveGroup !== undefined"
               :decisions="showDecisions"
+              :requirements="sysmlUsed"
               @open="openModelView"
               @sequence="addInteraction"
             />
@@ -6495,6 +6537,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       />
       <DependencyMatrix v-if="matrix" v-model:open="matrixOpen" :title="matrix.title" :boxes="matrix.boxes" :cells="matrix.cells" />
       <ModelGraph v-if="graphOpen" v-model:open="graphOpen" :name="viewerFile().name" :graph="graphShown" @show="showOnItsDiagram" />
+      <RequirementsGrid v-if="requirementsOpen" v-model:open="requirementsOpen" :rows="requirementRows" @show="showOnItsDiagram" />
       <ModelTree v-if="treeOpen" v-model:open="treeOpen" :lines="treeShown" :objects="workspace.model.objects" @show="showOnItsDiagram" />
       <!-- A delete that takes more than what is on screen asks first (J88). -->
       <Dialog :open="deleting !== undefined" @update:open="(open: boolean) => open || (deleting = undefined)">

@@ -1,0 +1,221 @@
+import type { SysmlConnection, SysmlFeature } from './model'
+
+// Requirements and constraints of SysML v2 (SysML 5/10), based on OMG SysML 2.0: their metaclasses,
+// the parts each keeps, their lines and how the card says them. The lists and tables of `model.ts`
+// take these in with one line each; nothing here imports a value of `model.ts`, so that either
+// file may be read first. Our own code, from the specification's grammar and notation clauses.
+
+/** The definitions of requirements, drawn with square corners. */
+export const REQUIREMENT_DEFINITIONS = ['RequirementDefinition', 'ConstraintDefinition'] as const
+/** The usages of requirements, drawn with rounded corners. */
+export const REQUIREMENT_USAGES = ['RequirementUsage', 'ConstraintUsage'] as const
+export type RequirementMetaclass = (typeof REQUIREMENT_DEFINITIONS)[number] | (typeof REQUIREMENT_USAGES)[number]
+
+/** Whether a box of this metaclass is a requirement, a definition or a usage. */
+export const isSysmlRequirement = (metaclass: unknown): boolean => metaclass === 'RequirementDefinition' || metaclass === 'RequirementUsage'
+/** Whether a box of this metaclass is a requirement or a constraint: its card says its id before its name. */
+export const isRequirementMetaclass = (metaclass: unknown): metaclass is RequirementMetaclass =>
+  (REQUIREMENT_DEFINITIONS as readonly unknown[]).includes(metaclass) || (REQUIREMENT_USAGES as readonly unknown[]).includes(metaclass)
+
+/** The keyword SysML v2 writes for each, in the text and in guillemets on the card. */
+export const REQUIREMENT_KEYWORD: Readonly<Record<RequirementMetaclass, string>> = {
+  RequirementDefinition: 'requirement def',
+  RequirementUsage: 'requirement',
+  ConstraintDefinition: 'constraint def',
+  ConstraintUsage: 'constraint',
+}
+
+/**
+ * A constraint of a requirement, `require constraint fuelled : Fuelled { fuel > 0 }`: its name and
+ * type as written, its expression as written, each when said. Listed in the compartment "require
+ * constraints" or "assume constraints".
+ */
+export interface SysmlConstraint {
+  name?: string
+  type?: string
+  /** The Boolean expression, as written, without the braces around it. */
+  expression?: string
+}
+
+/** The parts of `SysmlElement` that requirements and constraints bring. */
+export interface SysmlRequirementParts {
+  /** Of a requirement: what it is about, `subject v : Vehicle`. */
+  subject?: SysmlFeature
+  /** Of a requirement: what it requires, `require constraint { … }`. */
+  require?: SysmlConstraint[]
+  /** Of a requirement: what it assumes, `assume constraint { … }`. */
+  assume?: SysmlConstraint[]
+  /** Of a constraint: its Boolean expression, as written, without the braces around it. */
+  expression?: string
+}
+
+const COMMON = ['isAbstract', 'shortName', 'doc', 'attributes', 'origin', 'unmapped'] as const
+const REQUIREMENT = [...COMMON, 'subject', 'require', 'assume'] as const
+const CONSTRAINT = [...COMMON, 'expression'] as const
+const USED = ['type', 'multiplicity'] as const
+
+/** The parts each keeps, for `SYSML_ELEMENT_PARTS`. */
+export const REQUIREMENT_PARTS = {
+  RequirementDefinition: REQUIREMENT,
+  RequirementUsage: [...REQUIREMENT, ...USED],
+  ConstraintDefinition: CONSTRAINT,
+  ConstraintUsage: [...CONSTRAINT, ...USED],
+} as const
+
+/** What a box says it has when it has one of these parts its metaclass has not, after "only a …". */
+export const REQUIREMENT_PART_SAID = {
+  subject: 'has a subject',
+  require: 'has require constraints',
+  assume: 'has assume constraints',
+  expression: 'has an expression',
+} as const
+
+/**
+ * The lines of requirements, each from the element that does it to the requirement: a satisfy
+ * (`satisfy R by x`) from what satisfies, a verify (`verify R`) from what verifies, a derivation
+ * (the Requirement Derivation library's connection) from the derived requirement to the original
+ * one, a refinement (`#refinement dependency`) from what refines to what is refined. A trace is a
+ * dependency, as SysML v2 writes it: the general view's `Dependency`.
+ */
+export const REQUIREMENT_CONNECTION_METACLASSES = ['Satisfy', 'Verify', 'Derivation', 'Refinement'] as const
+export type RequirementConnectionMetaclass = (typeof REQUIREMENT_CONNECTION_METACLASSES)[number]
+
+/** Their parts, for `SYSML_CONNECTION_PARTS`: none. */
+export const REQUIREMENT_CONNECTION_PARTS: Readonly<Record<RequirementConnectionMetaclass, readonly []>> = { Satisfy: [], Verify: [], Derivation: [], Refinement: [] }
+
+/** The keyword each says on its line, as the graphical notation writes `«satisfy»`. */
+const LINE_KEYWORD: Readonly<Record<string, string>> = {
+  Satisfy: '«satisfy»',
+  Verify: '«verify»',
+  Derivation: '«derivation»',
+  Refinement: '«refinement»',
+}
+
+/** The keyword a SysML line says over its label: `«satisfy»`; none for the general view's lines. */
+export function sysmlLineKeyword(sysml: SysmlConnection | { metaclass: string } | undefined): string | undefined {
+  return sysml === undefined ? undefined : LINE_KEYWORD[sysml.metaclass]
+}
+
+// --- the form of the parts: what `sysmlElementProblem` checks
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+const said = (value: unknown) => typeof value === 'string' && value.trim() !== '' && !/[\r\n]/.test(value)
+const optional = (value: unknown) => value === undefined || said(value)
+const expressed = (value: unknown) => value === undefined || (typeof value === 'string' && value.trim() !== '')
+
+function constraintProblem(row: unknown, kind: 'require' | 'assume'): string | undefined {
+  const one = `a ${kind} constraint`
+  if (!isObject(row)) return `${one} is no constraint`
+  if (row.name === undefined && row.type === undefined && row.expression === undefined) return `${one} says nothing`
+  if (!optional(row.name)) return `${one} has an empty name`
+  if (!optional(row.type)) return `${one} has an empty type`
+  if (!expressed(row.expression)) return `${one} has an empty expression`
+  return undefined
+}
+
+/** What is wrong with the form of the parts of requirements on a box's SysML data; nothing when they are well formed. */
+export function requirementPartsProblem(sysml: Record<string, unknown>): string | undefined {
+  const subject = sysml.subject
+  if (subject !== undefined) {
+    if (!isObject(subject)) return 'its subject is no feature'
+    if (!said(subject.name)) return 'its subject has no name'
+    if (!optional(subject.type)) return 'its subject has an empty type'
+  }
+  for (const kind of ['require', 'assume'] as const) {
+    const rows = sysml[kind]
+    if (rows === undefined) continue
+    if (!Array.isArray(rows)) return `its ${kind} constraints are no list`
+    for (const row of rows) {
+      const problem = constraintProblem(row, kind)
+      if (problem) return problem
+    }
+  }
+  if (sysml.expression !== undefined && (typeof sysml.expression !== 'string' || sysml.expression.trim() === '')) return 'its expression is empty'
+  return undefined
+}
+
+// --- tidying: what a form or an agent gives, as the model keeps it
+
+const line = (value: unknown): string | undefined => {
+  if (typeof value !== 'string') return undefined
+  const trimmed = value.replace(/\s*[\r\n]+\s*/g, ' ').trim()
+  return trimmed === '' ? undefined : trimmed
+}
+
+/** An expression as kept: trimmed, its lines kept, the braces around it taken off; none when empty. */
+export function tidySysmlExpression(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  let trimmed = value.replace(/\r\n?/g, '\n').trim()
+  if (/^\{[\s\S]*\}$/.test(trimmed) && balanced(trimmed.slice(1, -1))) trimmed = trimmed.slice(1, -1).trim()
+  return trimmed === '' ? undefined : trimmed
+}
+
+/** Whether the braces in a text close as they open. */
+function balanced(text: string): boolean {
+  let depth = 0
+  for (const c of text) {
+    if (c === '{') depth++
+    else if (c === '}' && --depth < 0) return false
+  }
+  return depth === 0
+}
+
+/** A constraint of a requirement as kept; `undefined` for one that says nothing. */
+export function tidySysmlConstraint(value: unknown): SysmlConstraint | undefined {
+  if (!isObject(value)) return undefined
+  const tidy: SysmlConstraint = {}
+  const name = line(value.name)
+  const type = line(value.type)
+  const expression = tidySysmlExpression(value.expression)
+  if (name !== undefined) tidy.name = name
+  if (type !== undefined) tidy.type = type
+  if (expression !== undefined) tidy.expression = expression
+  return Object.keys(tidy).length === 0 ? undefined : tidy
+}
+
+/** The constraints of a requirement as kept: those that say something. */
+export function tidySysmlConstraints(value: unknown): SysmlConstraint[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const rows = value.flatMap((row) => tidySysmlConstraint(row) ?? [])
+  return rows.length === 0 ? undefined : rows
+}
+
+// --- a constraint as a row of the card and the form
+
+/** A constraint of a requirement as its row says it: `fuelled : Fuelled { fuel > 0 }`, `{ mass <= 2000 }`. */
+export function printSysmlConstraint(constraint: SysmlConstraint): string {
+  const head = [constraint.name, constraint.type !== undefined ? `: ${constraint.type}` : undefined].filter((piece) => piece !== undefined).join(' ')
+  const body = constraint.expression !== undefined ? `{ ${constraint.expression} }` : ''
+  return [head, body].filter((piece) => piece !== '').join(' ')
+}
+
+/**
+ * A row as typed, read as a constraint: `name : Type { expression }`, each piece optional; a row
+ * that is no name and type is taken as the expression alone (`mass <= 2000`).
+ */
+export function parseSysmlConstraint(row: string): SysmlConstraint | undefined {
+  const trimmed = row.trim()
+  if (trimmed === '') return undefined
+  const brace = trimmed.indexOf('{')
+  const [head, body] = brace >= 0 && trimmed.endsWith('}') ? [trimmed.slice(0, brace).trim(), trimmed.slice(brace)] : [trimmed, undefined]
+  const named = /^(?:('(?:[^'\\]|\\.)*'|[A-Za-z_][A-Za-z0-9_]*)\s*)?(?::\s*([^{}]+?))?$/.exec(head)
+  if (named === null || (head !== '' && named[1] === undefined && named[2] === undefined)) return tidySysmlConstraint({ expression: trimmed })
+  return tidySysmlConstraint({ name: named[1], type: named[2], expression: body })
+}
+
+// --- the compartments of the card
+
+/** The compartments a requirement or a constraint shows besides its attributes: its doc first, then the rest after them. */
+export function requirementCompartments(sysml: SysmlRequirementParts & { metaclass: string; doc?: string }): { before: { name: string; rows: string[] }[]; after: { name: string; rows: string[] }[] } {
+  if (!isRequirementMetaclass(sysml.metaclass)) return { before: [], after: [] }
+  const before = [
+    ...(sysml.doc !== undefined ? [{ name: 'doc', rows: [sysml.doc] }] : []),
+    ...(sysml.subject !== undefined ? [{ name: 'subject', rows: [`${sysml.subject.name}${sysml.subject.type !== undefined ? ` : ${sysml.subject.type}` : ''}`] }] : []),
+  ]
+  const after = [
+    ...(sysml.require?.length ? [{ name: 'require constraints', rows: sysml.require.map(printSysmlConstraint) }] : []),
+    ...(sysml.assume?.length ? [{ name: 'assume constraints', rows: sysml.assume.map(printSysmlConstraint) }] : []),
+    ...(sysml.expression !== undefined ? [{ name: 'expression', rows: [`{ ${sysml.expression} }`] }] : []),
+  ]
+  return { before, after }
+}

@@ -85,6 +85,20 @@
     }
   },
   {
+    "name": "read_requirements",
+    "description": "Read the grid of SysML v2 requirements of the whole workspace, as the dialog Requirements shows it: every box that is a RequirementDefinition or RequirementUsage, an owner before the requirements nested in it, with its id (its short name), name, text (its doc), the requirement it is nested in, and the boxes that satisfy and verify it (by Satisfy and Verify relationships to it).",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {}
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
     "name": "open_view",
     "description": "Show a view by ID, or drill into a box by ID. The Overview ID is landscape. Supply exactly one ID. A node of an interaction overview (InteractionUse, Interaction) opens onto the sequence diagram of its interaction, made the first time.",
     "inputSchema": {
@@ -619,11 +633,28 @@
                     "ConnectionDefinition",
                     "InterfaceDefinition",
                     "FlowDefinition",
+                    "ActionDefinition",
+                    "StateDefinition",
+                    "RequirementDefinition",
+                    "ConstraintDefinition",
                     "PartUsage",
                     "PortUsage",
                     "AttributeUsage",
                     "ItemUsage",
-                    "Package"
+                    "ActionUsage",
+                    "PerformActionUsage",
+                    "SendActionUsage",
+                    "AcceptActionUsage",
+                    "StateUsage",
+                    "RequirementUsage",
+                    "ConstraintUsage",
+                    "Package",
+                    "StartNode",
+                    "DoneNode",
+                    "ForkNode",
+                    "JoinNode",
+                    "DecisionNode",
+                    "MergeNode"
                   ]
                 },
                 "isAbstract": {
@@ -754,12 +785,174 @@
                       "name"
                     ]
                   }
+                },
+                "subject": {
+                  "description": "Of a requirement: what it is about, subject v : Vehicle.",
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "type": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ]
+                },
+                "require": {
+                  "description": "Of a requirement: the constraints it requires, require constraint { v.mass <= 2000 }.",
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "type": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "expression": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2000
+                      }
+                    },
+                    "description": "A constraint of a requirement: a name and type as written, and its Boolean expression without braces, each optional."
+                  }
+                },
+                "assume": {
+                  "description": "Of a requirement: the constraints it assumes.",
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "type": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "expression": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2000
+                      }
+                    },
+                    "description": "A constraint of a requirement: a name and type as written, and its Boolean expression without braces, each optional."
+                  }
+                },
+                "expression": {
+                  "description": "Of a constraint: its Boolean expression as SysML v2 writes it, without braces: mass <= 2000.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
+                },
+                "parameters": {
+                  "description": "Of an action (or a state): its parameters, each with its direction, drawn as pins on its border: in fuel : Fuel.",
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "shortName": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "type": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "multiplicity": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
+                      },
+                      "direction": {
+                        "type": "string",
+                        "enum": [
+                          "in",
+                          "out",
+                          "inout"
+                        ]
+                      },
+                      "isConjugated": {
+                        "description": "Of a port: its type conjugated, written ~FuelPort.",
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ]
+                  }
+                },
+                "isParallel": {
+                  "description": "Of a state: its states run side by side (state s parallel).",
+                  "type": "boolean"
+                },
+                "entry": {
+                  "description": "Of a state: its entry action as written after entry, e.g. action ignite.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "do": {
+                  "description": "Of a state: its do action as written after do.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "exit": {
+                  "description": "Of a state: its exit action as written after exit.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "payload": {
+                  "description": "Of a SendActionUsage: what it sends, e.g. Stop(); of an AcceptActionUsage: what it accepts, e.g. sig : Signal or after 5 [s].",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "via": {
+                  "description": "Of a send or an accept: the port it goes through.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "receiver": {
+                  "description": "Of a send: whom it sends to.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
                 }
               },
               "required": [
                 "metaclass"
               ],
-              "description": "What the box is in SysML v2, independent of its kind and of uml. A definition (PartDefinition, PortDefinition, AttributeDefinition, ItemDefinition) is drawn with square corners, a usage (PartUsage, PortUsage, AttributeUsage, ItemUsage) with rounded ones and its type (engine : Engine), each with its keyword («part def»); a Package as a folder. A part owned by another box is added on the view inside that box (open_view inside_box_id); a PortUsage there stands on the box's border on every view. Each metaclass keeps only what it has: a definition no type, a package only its short name and doc."
+              "description": "What the box is in SysML v2, independent of its kind and of uml. A definition (PartDefinition, PortDefinition, AttributeDefinition, ItemDefinition, RequirementDefinition, ConstraintDefinition) is drawn with square corners, a usage (PartUsage, PortUsage, AttributeUsage, ItemUsage, RequirementUsage, ConstraintUsage) with rounded ones and its type (engine : Engine), each with its keyword («part def»); a Package as a folder. A requirement shows its id (shortName, <R1> before its name) and its text (doc), its subject, attributes and require and assume constraints; a constraint its expression. A part owned by another box, or a requirement nested in another, is added on the view inside that box (open_view inside_box_id); a PortUsage there stands on the box's border on every view. Each metaclass keeps only what it has: a definition no type, a package only its short name and doc. Behaviour (SysML 6/10): an ActionDefinition, ActionUsage, PerformActionUsage, SendActionUsage, AcceptActionUsage (rounded, «action») with its parameters as pins opens onto a sysmlActionFlow view; a StateDefinition or StateUsage with its entry, do and exit onto a sysmlStateTransition view. Inside them the control nodes StartNode (a filled circle: an action's start, a state machine's entry), DoneNode, ForkNode, JoinNode, DecisionNode and MergeNode are drawn as their sign. ConnectionDefinition, InterfaceDefinition and FlowDefinition (SysML 4/10) are definitions too, their ports and parts their ends."
             },
             {
               "type": "null"
@@ -1297,11 +1490,28 @@
                     "ConnectionDefinition",
                     "InterfaceDefinition",
                     "FlowDefinition",
+                    "ActionDefinition",
+                    "StateDefinition",
+                    "RequirementDefinition",
+                    "ConstraintDefinition",
                     "PartUsage",
                     "PortUsage",
                     "AttributeUsage",
                     "ItemUsage",
-                    "Package"
+                    "ActionUsage",
+                    "PerformActionUsage",
+                    "SendActionUsage",
+                    "AcceptActionUsage",
+                    "StateUsage",
+                    "RequirementUsage",
+                    "ConstraintUsage",
+                    "Package",
+                    "StartNode",
+                    "DoneNode",
+                    "ForkNode",
+                    "JoinNode",
+                    "DecisionNode",
+                    "MergeNode"
                   ]
                 },
                 "isAbstract": {
@@ -1432,12 +1642,174 @@
                       "name"
                     ]
                   }
+                },
+                "subject": {
+                  "description": "Of a requirement: what it is about, subject v : Vehicle.",
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "type": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ]
+                },
+                "require": {
+                  "description": "Of a requirement: the constraints it requires, require constraint { v.mass <= 2000 }.",
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "type": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "expression": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2000
+                      }
+                    },
+                    "description": "A constraint of a requirement: a name and type as written, and its Boolean expression without braces, each optional."
+                  }
+                },
+                "assume": {
+                  "description": "Of a requirement: the constraints it assumes.",
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "type": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "expression": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2000
+                      }
+                    },
+                    "description": "A constraint of a requirement: a name and type as written, and its Boolean expression without braces, each optional."
+                  }
+                },
+                "expression": {
+                  "description": "Of a constraint: its Boolean expression as SysML v2 writes it, without braces: mass <= 2000.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
+                },
+                "parameters": {
+                  "description": "Of an action (or a state): its parameters, each with its direction, drawn as pins on its border: in fuel : Fuel.",
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "shortName": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "type": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "multiplicity": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
+                      },
+                      "direction": {
+                        "type": "string",
+                        "enum": [
+                          "in",
+                          "out",
+                          "inout"
+                        ]
+                      },
+                      "isConjugated": {
+                        "description": "Of a port: its type conjugated, written ~FuelPort.",
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ]
+                  }
+                },
+                "isParallel": {
+                  "description": "Of a state: its states run side by side (state s parallel).",
+                  "type": "boolean"
+                },
+                "entry": {
+                  "description": "Of a state: its entry action as written after entry, e.g. action ignite.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "do": {
+                  "description": "Of a state: its do action as written after do.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "exit": {
+                  "description": "Of a state: its exit action as written after exit.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "payload": {
+                  "description": "Of a SendActionUsage: what it sends, e.g. Stop(); of an AcceptActionUsage: what it accepts, e.g. sig : Signal or after 5 [s].",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "via": {
+                  "description": "Of a send or an accept: the port it goes through.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "receiver": {
+                  "description": "Of a send: whom it sends to.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
                 }
               },
               "required": [
                 "metaclass"
               ],
-              "description": "What the box is in SysML v2, independent of its kind and of uml. A definition (PartDefinition, PortDefinition, AttributeDefinition, ItemDefinition) is drawn with square corners, a usage (PartUsage, PortUsage, AttributeUsage, ItemUsage) with rounded ones and its type (engine : Engine), each with its keyword («part def»); a Package as a folder. A part owned by another box is added on the view inside that box (open_view inside_box_id); a PortUsage there stands on the box's border on every view. Each metaclass keeps only what it has: a definition no type, a package only its short name and doc."
+              "description": "What the box is in SysML v2, independent of its kind and of uml. A definition (PartDefinition, PortDefinition, AttributeDefinition, ItemDefinition, RequirementDefinition, ConstraintDefinition) is drawn with square corners, a usage (PartUsage, PortUsage, AttributeUsage, ItemUsage, RequirementUsage, ConstraintUsage) with rounded ones and its type (engine : Engine), each with its keyword («part def»); a Package as a folder. A requirement shows its id (shortName, <R1> before its name) and its text (doc), its subject, attributes and require and assume constraints; a constraint its expression. A part owned by another box, or a requirement nested in another, is added on the view inside that box (open_view inside_box_id); a PortUsage there stands on the box's border on every view. Each metaclass keeps only what it has: a definition no type, a package only its short name and doc. Behaviour (SysML 6/10): an ActionDefinition, ActionUsage, PerformActionUsage, SendActionUsage, AcceptActionUsage (rounded, «action») with its parameters as pins opens onto a sysmlActionFlow view; a StateDefinition or StateUsage with its entry, do and exit onto a sysmlStateTransition view. Inside them the control nodes StartNode (a filled circle: an action's start, a state machine's entry), DoneNode, ForkNode, JoinNode, DecisionNode and MergeNode are drawn as their sign. ConnectionDefinition, InterfaceDefinition and FlowDefinition (SysML 4/10) are definitions too, their ports and parts their ends."
             },
             {
               "type": "null"
@@ -2295,7 +2667,13 @@
                 "InterfaceUsage",
                 "BindingConnectorAsUsage",
                 "FlowUsage",
-                "SuccessionFlowUsage"
+                "SuccessionFlowUsage",
+                "Succession",
+                "Transition",
+                "Satisfy",
+                "Verify",
+                "Derivation",
+                "Refinement"
               ]
             },
             "sourceChain": {
@@ -2321,12 +2699,30 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200
+            },
+            "trigger": {
+              "description": "Of a Transition: what fires it, as written after accept: StartSignal, after 5 [s].",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "guard": {
+              "description": "Of a Succession or a Transition: what must hold, as written after if, without brackets: fuelOk.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "effect": {
+              "description": "Of a Transition: what it does, as written after do: action report.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
             }
           },
           "required": [
             "metaclass"
           ],
-          "description": "What the relationship is in SysML v2, independent of uml. Specialization (:>) points from the specific definition to the general one, FeatureTyping (:) from a usage to its definition, Subsetting (:>) and Redefinition (:>>) from the usage that subsets or redefines to the other, Dependency from the client to the supplier (dashed), FeatureMembership from an owner to a part it owns where the owner is not drawn around it (a filled diamond at the owner). The interconnection view's lines run between parts and ports: ConnectionUsage (connect a.p to b.q), InterfaceUsage (between ports, «interface»), BindingConnectorAsUsage (bind a = b, \"=\"), FlowUsage (flow of Fuel from a to b: an arrow the way the item flows) and SuccessionFlowUsage (dashed); the label is the line's name. Each keeps only what its metaclass has."
+          "description": "What the relationship is in SysML v2, independent of uml. Specialization (:>) points from the specific definition to the general one, FeatureTyping (:) from a usage to its definition, Subsetting (:>) and Redefinition (:>>) from the usage that subsets or redefines to the other, Dependency from the client to the supplier (dashed), FeatureMembership from an owner to a part it owns where the owner is not drawn around it (a filled diamond at the owner). Of requirements: Satisfy from what satisfies to the requirement (satisfy R by x), Verify from what verifies to the requirement, Derivation from a derived requirement to the original one, Refinement from what refines to what it refines; each dashed with an open arrow and its keyword («satisfy»). A trace is a Dependency. Succession (first a then b) points from an action or node to the next, with its guard; Transition from a state to the next, with its trigger, guard and effect: its line says them, trigger [guard] / effect. The interconnection view's lines run between parts and ports: ConnectionUsage (connect a.p to b.q), InterfaceUsage (between ports, «interface»), BindingConnectorAsUsage (bind a = b, \"=\"), FlowUsage (flow of Fuel from a to b: an arrow the way the item flows) and SuccessionFlowUsage (dashed); the label is the line's name. Each keeps only what its metaclass has."
         }
       },
       "required": [
@@ -2516,7 +2912,13 @@
                     "InterfaceUsage",
                     "BindingConnectorAsUsage",
                     "FlowUsage",
-                    "SuccessionFlowUsage"
+                    "SuccessionFlowUsage",
+                    "Succession",
+                    "Transition",
+                    "Satisfy",
+                    "Verify",
+                    "Derivation",
+                    "Refinement"
                   ]
                 },
                 "sourceChain": {
@@ -2542,12 +2944,30 @@
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 200
+                },
+                "trigger": {
+                  "description": "Of a Transition: what fires it, as written after accept: StartSignal, after 5 [s].",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "guard": {
+                  "description": "Of a Succession or a Transition: what must hold, as written after if, without brackets: fuelOk.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "effect": {
+                  "description": "Of a Transition: what it does, as written after do: action report.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
                 }
               },
               "required": [
                 "metaclass"
               ],
-              "description": "What the relationship is in SysML v2, independent of uml. Specialization (:>) points from the specific definition to the general one, FeatureTyping (:) from a usage to its definition, Subsetting (:>) and Redefinition (:>>) from the usage that subsets or redefines to the other, Dependency from the client to the supplier (dashed), FeatureMembership from an owner to a part it owns where the owner is not drawn around it (a filled diamond at the owner). The interconnection view's lines run between parts and ports: ConnectionUsage (connect a.p to b.q), InterfaceUsage (between ports, «interface»), BindingConnectorAsUsage (bind a = b, \"=\"), FlowUsage (flow of Fuel from a to b: an arrow the way the item flows) and SuccessionFlowUsage (dashed); the label is the line's name. Each keeps only what its metaclass has."
+              "description": "What the relationship is in SysML v2, independent of uml. Specialization (:>) points from the specific definition to the general one, FeatureTyping (:) from a usage to its definition, Subsetting (:>) and Redefinition (:>>) from the usage that subsets or redefines to the other, Dependency from the client to the supplier (dashed), FeatureMembership from an owner to a part it owns where the owner is not drawn around it (a filled diamond at the owner). Of requirements: Satisfy from what satisfies to the requirement (satisfy R by x), Verify from what verifies to the requirement, Derivation from a derived requirement to the original one, Refinement from what refines to what it refines; each dashed with an open arrow and its keyword («satisfy»). A trace is a Dependency. Succession (first a then b) points from an action or node to the next, with its guard; Transition from a state to the next, with its trigger, guard and effect: its line says them, trigger [guard] / effect. The interconnection view's lines run between parts and ports: ConnectionUsage (connect a.p to b.q), InterfaceUsage (between ports, «interface»), BindingConnectorAsUsage (bind a = b, \"=\"), FlowUsage (flow of Fuel from a to b: an arrow the way the item flows) and SuccessionFlowUsage (dashed); the label is the line's name. Each keeps only what its metaclass has."
             },
             {
               "type": "null"
@@ -3767,7 +4187,7 @@
   },
   {
     "name": "set_view_notation",
-    "description": "Draw the visible view in a notation: c4 (C4: the view is titled with its C4 type, \"Container View: Shop\", and so are the views inside its boxes that have no notation of their own; in no notation a view is titled with its name alone), umlClass (a UML class diagram), umlUseCase (a UML use case diagram: its subject is the box the view is inside, the use cases its parts, the actors outside), umlState (a UML state machine diagram), umlActivity (a UML activity diagram), umlComponent (a UML component diagram), umlCompositeStructure (the inside of a component: its parts and ports; a Component opens as one), umlDeployment (nodes, execution environments, artifacts), umlPackage (packages and their imports; a package opens onto one), umlObject (objects of classes with their slots, and links), umlProfile (a UML profile diagram: stereotypes and the metaclasses they extend), umlInteractionOverview (a UML interaction overview: an activity whose nodes are interaction uses and inline interactions), sysmlGeneral (a SysML v2 general view: definitions, usages, ports, packages and their relationships; a box with sysml data opens onto one), sysmlInterconnection (a SysML v2 interconnection view: parts with ports on their borders, and the connections, interfaces, bindings and flows between them; a box with sysml data on one opens onto one) or none. A hint only: it picks the shapes offered first and the dialect export_diagram writes (PlantUML: that diagram; Mermaid: a class diagram, a state diagram, a flowchart for an activity), and never limits what the view holds.",
+    "description": "Draw the visible view in a notation: c4 (C4: the view is titled with its C4 type, \"Container View: Shop\", and so are the views inside its boxes that have no notation of their own; in no notation a view is titled with its name alone), umlClass (a UML class diagram), umlUseCase (a UML use case diagram: its subject is the box the view is inside, the use cases its parts, the actors outside), umlState (a UML state machine diagram), umlActivity (a UML activity diagram), umlComponent (a UML component diagram), umlCompositeStructure (the inside of a component: its parts and ports; a Component opens as one), umlDeployment (nodes, execution environments, artifacts), umlPackage (packages and their imports; a package opens onto one), umlObject (objects of classes with their slots, and links), umlProfile (a UML profile diagram: stereotypes and the metaclasses they extend), umlInteractionOverview (a UML interaction overview: an activity whose nodes are interaction uses and inline interactions), sysmlGeneral (a SysML v2 general view: definitions, usages, ports, packages and their relationships; a box with sysml data opens onto one), sysmlActionFlow (a SysML v2 action flow view: actions, control nodes and successions; an action opens onto one), sysmlStateTransition (a SysML v2 state transition view: states and transitions; a state opens onto one), sysmlInterconnection (a SysML v2 interconnection view: parts with ports on their borders, and the connections, interfaces, bindings and flows between them; a box with sysml data on one opens onto one) or none. A hint only: it picks the shapes offered first and the dialect export_diagram writes (PlantUML: that diagram; Mermaid: a class diagram, a state diagram, a flowchart for an activity), and never limits what the view holds.",
     "inputSchema": {
       "type": "object",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -3792,6 +4212,8 @@
             "umlTiming",
             "sysmlGeneral",
             "sysmlInterconnection",
+            "sysmlActionFlow",
+            "sysmlStateTransition",
             "none"
           ]
         }
@@ -4526,7 +4948,7 @@
   },
   {
     "name": "check_diagram",
-    "description": "Check the workspace, or one view (view_id), against the rules of the notation its boxes come from (C4, for boxes on a view drawn in C4 (set_view_notation c4, or taken on from around it): labels and technologies, descriptions, where nodes stand, what holds containers and components, what is directly connected; UML, for boxes and relationships with uml data: cycles of generalizations, multiplicities, abstract operations in concrete classes, interface attributes, features alike, composite ends above 1, use cases outside their subject, actors with no association with a use case, an actor associated with another actor or an interface, two use cases of one subject associated, an include or extend that does not join two use cases, ports on what owns none, provided or required interfaces that are no interface, connectors to what is no part or port, assemblies of other interfaces, delegations that cross no border, objects of a classifier that is not there, slots of no attribute or not of its type, links of no association or to what is no object, «device» on what is no node, interaction overview nodes that name no interaction, flows into an initial or out of a final node, more than one flow into a fork or out of a join or merge, decisions with unguarded flows, stereotypes applied to a metaclass they do not extend, tagged values that do not fit their tag, profiles not applied where their stereotype is, metaclasses UML does not have; SysML, for boxes and relationships with sysml data: types that name nothing in the workspace (a name of the standard library, ISQ::MassValue or Real, only said to be not checked), usages typed by a usage or by a definition of the wrong kind, multiplicities that do not parse or make no sense, redefinitions of a feature the owner does not inherit, cycles of specializations, ends of a connection or a flow that are no feature of its context). Returns the rule sets in use, whether each is on, and the hints: rule, severity, the box_id or relationship_id, the view_id of a hint about a place, and the message. Hints never block an edit; fix what they say with the editing tools. Rule sets switched off and hints ignored in the workspace are left out.",
+    "description": "Check the workspace, or one view (view_id), against the rules of the notation its boxes come from (C4, for boxes on a view drawn in C4 (set_view_notation c4, or taken on from around it): labels and technologies, descriptions, where nodes stand, what holds containers and components, what is directly connected; UML, for boxes and relationships with uml data: cycles of generalizations, multiplicities, abstract operations in concrete classes, interface attributes, features alike, composite ends above 1, use cases outside their subject, actors with no association with a use case, an actor associated with another actor or an interface, two use cases of one subject associated, an include or extend that does not join two use cases, ports on what owns none, provided or required interfaces that are no interface, connectors to what is no part or port, assemblies of other interfaces, delegations that cross no border, objects of a classifier that is not there, slots of no attribute or not of its type, links of no association or to what is no object, «device» on what is no node, interaction overview nodes that name no interaction, flows into an initial or out of a final node, more than one flow into a fork or out of a join or merge, decisions with unguarded flows, stereotypes applied to a metaclass they do not extend, tagged values that do not fit their tag, profiles not applied where their stereotype is, metaclasses UML does not have; SysML, for boxes and relationships with sysml data: types that name nothing in the workspace (a name of the standard library, ISQ::MassValue or Real, only said to be not checked), usages typed by a usage or by a definition of the wrong kind, multiplicities that do not parse or make no sense, redefinitions of a feature the owner does not inherit, cycles of specializations, a satisfy or verify that ends at no requirement, a derivation between boxes that are no requirements, ends of a connection or a flow that are no feature of its context). Returns the rule sets in use, whether each is on, and the hints: rule, severity, the box_id or relationship_id, the view_id of a hint about a place, and the message. Hints never block an edit; fix what they say with the editing tools. Rule sets switched off and hints ignored in the workspace are left out.",
     "inputSchema": {
       "type": "object",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -5211,11 +5633,28 @@
                 "ConnectionDefinition",
                 "InterfaceDefinition",
                 "FlowDefinition",
+                "ActionDefinition",
+                "StateDefinition",
+                "RequirementDefinition",
+                "ConstraintDefinition",
                 "PartUsage",
                 "PortUsage",
                 "AttributeUsage",
                 "ItemUsage",
-                "Package"
+                "ActionUsage",
+                "PerformActionUsage",
+                "SendActionUsage",
+                "AcceptActionUsage",
+                "StateUsage",
+                "RequirementUsage",
+                "ConstraintUsage",
+                "Package",
+                "StartNode",
+                "DoneNode",
+                "ForkNode",
+                "JoinNode",
+                "DecisionNode",
+                "MergeNode"
               ]
             }
           },

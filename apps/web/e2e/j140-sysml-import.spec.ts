@@ -2,7 +2,7 @@ import type { Locator } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
 import type { DiagramEditor } from './pages/editor.ts'
 
-/** Two packages of our own: part defs with attributes, a port and a part inside, a specialization, and an action def the general view does not draw. */
+/** Two packages of our own: part defs with attributes, a port and a part inside, a specialization, and a calc def the general view does not draw. */
 const VEHICLES = `package Vehicles {
     doc /* Cars and what drives them. */
     part def Vehicle {
@@ -13,7 +13,7 @@ const VEHICLES = `package Vehicles {
     part def Engine;
     part def SportsCar :> Vehicle;
     port def FuelPort;
-    action def Drive;
+    calc def Drive;
 }
 package Power {
     part def Battery {

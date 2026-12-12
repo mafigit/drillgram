@@ -196,11 +196,11 @@ describe('SysML v2 text imported into the workspace (SysML 2/10)', () => {
   const TEXT = `package Vehicles {
     part def Vehicle {
         part engine : Engine;
-        action drive;
+        calc drive;
     }
     part def Engine;
 }
-action def Drive;
+calc def Drive;
 `
   const imported = (ws: Workspace, text = TEXT, inside: Record<string, { x: number; y: number; width?: number; height?: number }> = {}) =>
     applyEvent(ws, { type: 'diagramImported', view: ROOT_VIEW_ID, diagram: readSysmlDiagram(text).diagram, inside })
@@ -209,9 +209,9 @@ action def Drive;
     const ws = imported(emptyWorkspace())
     expect(() => validateWorkspace(ws)).not.toThrow()
     // With what the export would write at its end right after the import (SysML 3/10): the places the import gave.
-    expect(ws.sysmlSources).toEqual([{ id: 's1', text: TEXT, view: ROOT_VIEW_ID, unmapped: ['action def Drive;'], layout: expect.stringContaining('package DiagramLayouts {') }])
+    expect(ws.sysmlSources).toEqual([{ id: 's1', text: TEXT, view: ROOT_VIEW_ID, unmapped: ['calc def Drive;'], layout: expect.stringContaining('package DiagramLayouts {') }])
     const vehicle = ws.model.objects.find((o) => o.name === 'Vehicle')!
-    expect(vehicle.sysml).toMatchObject({ origin: { source: 's1', path: [0, 0], qualifiedName: 'Vehicles::Vehicle' }, unmapped: ['action drive;'] })
+    expect(vehicle.sysml).toMatchObject({ origin: { source: 's1', path: [0, 0], qualifiedName: 'Vehicles::Vehicle' }, unmapped: ['calc drive;'] })
     // A second file is a second text, and its boxes name that one.
     const twice = imported(ws, 'part def Wheel;\n')
     expect(twice.sysmlSources!.map((source) => source.id)).toEqual(['s1', 's2'])

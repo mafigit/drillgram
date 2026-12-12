@@ -40,10 +40,11 @@ test('J139 Part defs with an attribute, a part inside its owner and a specializa
   await page.getByRole('button', { name: 'Add shape' }).click()
   await expect(page.getByRole('tab', { name: 'SysML', exact: true, selected: true })).toBeVisible()
   const offered = () => page.getByRole('tabpanel').getByRole('button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')))
+  // The general view's shapes, then the interconnection view's (SysML 4/10, J142), then the requirements' (SysML 5/10, J143).
   await expect.poll(offered).toEqual([
     'Add Part def', 'Add Part', 'Add Port def', 'Add Port', 'Add Attribute def', 'Add Item def', 'Add Item', 'Add Package',
-    // SysML 4/10 (J142): the interconnection view's definitions.
     'Add Connection def', 'Add Interface def', 'Add Flow def',
+    'Add Requirement def', 'Add Requirement', 'Add Constraint def', 'Add Constraint',
   ])
   await page.keyboard.press('Escape')
 

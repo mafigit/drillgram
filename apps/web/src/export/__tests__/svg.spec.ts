@@ -892,6 +892,38 @@ describe('a SysML general view (J139)', () => {
   })
 })
 
+describe('SysML behaviour (SysML 6/10, J144)', () => {
+  const box = (name: string, x: number, sysml: NonNullable<Scene['cards'][number]['sysml']>, size = { width: 220, height: 140 }): Scene['cards'][number] => ({ x, y: 0, ...size, name, kind: 'box', external: false, icons: [], sysml })
+  const scene: Scene = {
+    title: 'ProvidePower',
+    cards: [
+      box('ProvidePower', 0, { metaclass: 'ActionDefinition', parameters: [{ name: 'fuel', type: 'Fuel', direction: 'in' }, { name: 'torque', type: 'Torque', direction: 'out' }] }),
+      box('Starting', 300, { metaclass: 'StateUsage', entry: 'action ignite' }),
+      box('split', 600, { metaclass: 'ForkNode' }, { width: 160, height: 20 }),
+      box('start', 800, { metaclass: 'StartNode' }, { width: 40, height: 40 }),
+    ],
+    connectors: [{ path: 'M 0 300 L 200 300', points: [{ x: 0, y: 300 }, { x: 200, y: 300 }], label: 'Go [ok]', sysml: { metaclass: 'Transition', trigger: 'Go', guard: 'ok' } }],
+    key: { kinds: [], external: false, relationships: false, sysml: { definitions: true, usages: true, abstract: false, packages: false, ports: false, relationships: ['Transition'], nodes: ['StartNode', 'ForkNode'], pins: true } },
+  }
+  const doc = () => parse(diagramSvg(scene, { measure }))
+
+  it('draws an action\'s parameters as pins on its border, in left and out right, and a state\'s actions', () => {
+    const power = doc().querySelector('[data-sysml-card="ProvidePower"]')!
+    expect([...power.querySelectorAll('text')].map((t) => t.textContent)).toEqual(['«action def»', 'ProvidePower', 'parameters', 'in fuel : Fuel', 'out torque : Torque'])
+    const pins = [...power.querySelectorAll('[data-pin]')].map((pin) => [pin.getAttribute('data-pin'), Number(pin.getAttribute('x')) + 5.5])
+    expect(pins).toEqual([['in', 0], ['out', 220]])
+    expect([...doc().querySelector('[data-sysml-card="Starting"]')!.querySelectorAll('[data-feature]')].map((t) => t.textContent)).toEqual(['entry action ignite'])
+  })
+
+  it('draws a control node as its sign alone, and a transition with an arrow', () => {
+    expect(doc().querySelector('[data-sysml-node="ForkNode"] [data-activity-node="ForkNode"]')).not.toBeNull()
+    expect(doc().querySelector('[data-sysml-node="StartNode"] [data-activity-node="InitialNode"]')).not.toBeNull()
+    expect(doc().querySelector('[data-sysml-card="split"]')).toBeNull()
+    expect([...doc().querySelectorAll('[data-sysml-end]')].map((end) => end.getAttribute('data-sysml-end'))).toEqual(['arrow'])
+    expect(texts(doc())).toEqual(expect.arrayContaining(['Transition: trigger [guard] / effect', 'Start: where it starts', 'Fork or join', "Parameter: a pin on its action's border, in left, out right"]))
+  })
+})
+
 describe('an interaction overview (J116)', () => {
   const node = (more: Partial<Scene['cards'][number]>): Scene => ({
     title: 'Order process',

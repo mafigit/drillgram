@@ -108,6 +108,28 @@ flow def FuelFlow;
     ])
   })
 
+  it('reads a flow of items between the parameters of actions as a line between the actions, the parameters in its chains', () => {
+    const text = `item def Fuel;
+action def ProvidePower {
+    action pump {
+        out item fuel : Fuel;
+    }
+    action burn {
+        in item fuel : Fuel;
+    }
+    flow of Fuel from pump.fuel to burn.fuel;
+}
+`
+    const { diagram, kept } = readSysmlDiagram(text)
+    expect(kept).toBe(0)
+    expect(linesOf(diagram)).toEqual([
+      { line: 'FlowUsage ProvidePower::pump -> ProvidePower::burn', metaclass: 'FlowUsage', sourceChain: 'pump.fuel', targetChain: 'burn.fuel', item: 'Fuel' },
+    ])
+    expect(element(diagram, 'ProvidePower::pump').sysml?.parameters).toEqual([{ name: 'fuel', type: 'Fuel', direction: 'out' }])
+    expect(writeSysmlDiagram(diagram)).toBe(text)
+    expect(writeSysmlDiagram(readSysmlFormat(text))).toBe(text)
+  })
+
   it('keeps as text what a line has no place for', () => {
     const text = `part def P {
     part a {

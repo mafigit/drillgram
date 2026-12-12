@@ -29,6 +29,11 @@ describe('the library "SysML" (J139)', () => {
       ['Connection def', 'ConnectionDefinition'],
       ['Interface def', 'InterfaceDefinition'],
       ['Flow def', 'FlowDefinition'],
+      // SysML 5/10: requirements and constraints after the general view's.
+      ['Requirement def', 'RequirementDefinition'],
+      ['Requirement', 'RequirementUsage'],
+      ['Constraint def', 'ConstraintDefinition'],
+      ['Constraint', 'ConstraintUsage'],
     ])
     expect(library?.shapes.find((shape) => shape.sysml === 'Package')?.shape).toBe('folder')
     expect(NOTATION_LIBRARY.sysmlGeneral).toBe('SysML')
@@ -53,8 +58,30 @@ describe('the SysML rows of a box\'s form (J139)', () => {
       doc: 'A vehicle.',
       attributes: ['mass : Real'],
       ports: ['in fuel : ~FuelPort'],
+      subject: '',
+      require: [],
+      assume: [],
+      expression: '',
+      // Behaviour's parts (SysML 6/10), none here.
+      parameters: [],
+      isParallel: false,
+      entry: '',
+      do: '',
+      exit: '',
+      payload: '',
+      via: '',
+      receiver: '',
     })
     expect(sysmlOfForm(form, VEHICLE)).toEqual(VEHICLE)
+  })
+
+  it('shows a requirement\'s subject and constraints and a constraint\'s expression as rows, and reads them back (SysML 5/10)', () => {
+    const requirement: SysmlElement = { metaclass: 'RequirementUsage', shortName: 'R1', doc: 'Light.', subject: { name: 'v', type: 'Vehicle' }, require: [{ expression: 'v.mass <= 2000' }], assume: [{ name: 'full', type: 'Full' }] }
+    const form = sysmlFormOf(requirement)
+    expect(form).toMatchObject({ subject: 'v : Vehicle', require: ['{ v.mass <= 2000 }'], assume: ['full : Full'], expression: '' })
+    expect(sysmlOfForm(form, requirement)).toEqual(requirement)
+    expect(sysmlOfForm({ ...emptySysmlForm('ConstraintDefinition'), expression: ' fuel > 0 ', require: ['x'] })).toEqual({ metaclass: 'ConstraintDefinition', expression: 'fuel > 0' })
+    expect(sysmlOfForm({ ...emptySysmlForm('RequirementDefinition'), require: ['', 'mass <= 2000'], subject: 'car' })).toEqual({ metaclass: 'RequirementDefinition', subject: { name: 'car' }, require: [{ expression: 'mass <= 2000' }] })
   })
 
   it('reads new rows, leaves out empty ones, keeps what reads as no feature as its name; a usage its type', () => {
@@ -105,5 +132,15 @@ describe('the ends of a SysML relationship (J139)', () => {
     expect(sysmlEnds({ metaclass: 'Redefinition' }, points)[1]!.extra).toBe('M 82 8 L 82 -8')
     expect(sysmlEnds({ metaclass: 'Specialization' }, points)[1]!.extra).toBeUndefined()
     expect(sysmlEnds({ metaclass: 'FeatureMembership' }, points)[0]).toMatchObject({ mark: 'filled-diamond', fill: 'filled' })
+  })
+})
+
+describe('the lines of requirements (SysML 5/10)', () => {
+  it('are dashed with an open arrow at the requirement', () => {
+    for (const metaclass of ['Satisfy', 'Verify', 'Derivation', 'Refinement'] as const) {
+      expect(sysmlDashed({ metaclass })).toBe(true)
+      expect(sysmlEndMark({ metaclass }, 'target')).toBe('arrow')
+      expect(sysmlEndMark({ metaclass }, 'source')).toBe('none')
+    }
   })
 })

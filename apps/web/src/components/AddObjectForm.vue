@@ -127,6 +127,8 @@ watch(
     details.value.shape = hasShape.value ? (sysmlShape({ metaclass }) ?? '') : ''
     if (sysmlHas('attributes') && sysml.value.attributes.length === 0) sysml.value.attributes.push('')
     if (sysmlHas('ports') && sysml.value.ports.length === 0) sysml.value.ports.push('')
+    if (sysmlHas('require') && sysml.value.require.length === 0) sysml.value.require.push('')
+    if (sysmlHas('parameters') && sysml.value.parameters.length === 0) sysml.value.parameters.push('')
   },
   { immediate: true },
 )
@@ -375,6 +377,23 @@ function add() {
         </div>
         <UmlRowsField v-if="sysmlHas('attributes')" v-model="sysml.attributes" label="attributes" row="Attribute" placeholder="mass : Real" @save="add()" />
         <UmlRowsField v-if="sysmlHas('ports')" v-model="sysml.ports" label="ports" row="Port" placeholder="in fuel : ~FuelPort" @save="add()" />
+        <!-- A requirement's subject and constraints, a constraint's expression (SysML 5/10). -->
+        <input v-if="sysmlHas('subject')" v-model="sysml.subject" aria-label="Subject" placeholder="Subject, e.g. v : Vehicle" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
+        <UmlRowsField v-if="sysmlHas('require')" v-model="sysml.require" label="require constraints" row="Require constraint" placeholder="{ v.mass <= 2000 }" @save="add()" />
+        <UmlRowsField v-if="sysmlHas('assume')" v-model="sysml.assume" label="assume constraints" row="Assume constraint" placeholder="{ v.fuel > 0 }" @save="add()" />
+        <textarea v-if="sysmlHas('expression')" v-model="sysml.expression" aria-label="Expression" placeholder="Expression, e.g. mass <= 2000" rows="2" autocomplete="off" class="border-input bg-background rounded-md border px-2 py-1.5 font-mono text-xs outline-none focus-visible:ring-2" @keydown.enter.ctrl.prevent="add()" @keydown.enter.meta.prevent="add()" />
+        <!-- Behaviour (SysML 6/10): an action's parameters, drawn as pins; a state's entry, do and exit; what a send or an accept says. -->
+        <UmlRowsField v-if="sysmlHas('parameters')" v-model="sysml.parameters" label="parameters" row="Parameter" placeholder="in fuel : Fuel" @save="add()" />
+        <template v-if="sysmlHas('entry')">
+          <input v-for="which in (['entry', 'do', 'exit'] as const)" :key="which" v-model="sysml[which]" :aria-label="`${which[0]!.toUpperCase()}${which.slice(1)} action`" :placeholder="`${which} action, e.g. action ignite`" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
+        </template>
+        <template v-if="sysmlHas('payload')">
+          <input v-model="sysml.payload" aria-label="Payload" :placeholder="sysmlHas('receiver') ? 'What it sends, e.g. Stop()' : 'What it accepts, e.g. sig : Signal'" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
+          <div class="flex gap-2">
+            <input v-model="sysml.via" aria-label="Via" placeholder="Via a port, e.g. p" autocomplete="off" class="border-input bg-background h-8 min-w-0 flex-1 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
+            <input v-if="sysmlHas('receiver')" v-model="sysml.receiver" aria-label="Receiver" placeholder="To whom, e.g. driver" autocomplete="off" class="border-input bg-background h-8 min-w-0 flex-1 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
+          </div>
+        </template>
         <input v-model="sysml.shortName" aria-label="Short name" placeholder="Short name, e.g. V1" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
         <textarea v-model="sysml.doc" aria-label="Doc" placeholder="Doc: what it is, as its doc comment says" rows="2" autocomplete="off" class="border-input bg-background rounded-md border px-2 py-1.5 text-xs outline-none focus-visible:ring-2" @keydown.enter.ctrl.prevent="add()" @keydown.enter.meta.prevent="add()" />
       </div>
@@ -476,6 +495,10 @@ function add() {
             <label v-if="sysmlHas('isAbstract')" class="text-muted-foreground flex shrink-0 items-center gap-1.5 text-sm">
               <input v-model="sysml.isAbstract" type="checkbox" class="accent-primary size-4" aria-label="SysML abstract" />
               Abstract
+            </label>
+            <label v-if="sysmlHas('isParallel')" class="text-muted-foreground flex shrink-0 items-center gap-1.5 text-sm">
+              <input v-model="sysml.isParallel" type="checkbox" class="accent-primary size-4" aria-label="SysML parallel" />
+              Parallel
             </label>
           </div>
         </div>

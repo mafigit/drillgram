@@ -16,8 +16,8 @@ import { Handle, NodeResizeControl, Position, ResizeControlVariant, storeToRefs,
 import type { NodeProps, OnResize, OnResizeEnd, ResizeParams } from '@xyflow/vue'
 import { CopyIcon, EllipsisIcon, ImagePlusIcon, LightbulbIcon, PaletteIcon, PencilIcon, PinIcon, ScrollTextIcon, UserIcon, ZoomInIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
-import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isActivityNode, isControlNode, isPort, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlTitle, typedName } from '@drillgram/model'
-import type { FillColour } from '@drillgram/model'
+import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isActivityNode, isControlNode, isPort, isSysmlControlNode, SYSML_CONTROL_SIGN, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlCompartmentsOf, sysmlTitle, typedName } from '@drillgram/model'
+import type { FillColour, SysmlControlNode } from '@drillgram/model'
 import { vFocus } from '@/lib/focus'
 import MarkdownField from '../MarkdownField.vue'
 import { renderMarkdown } from '@/lib/markdown'
@@ -153,7 +153,9 @@ const isVertexSign = computed(() => props.data.uml?.metaclass === 'Pseudostate' 
 // action has UML's rake in its corner, an object node square corners. A control node is its sign
 // alone (activityNodes.ts), its name only for those who cannot see it.
 const activity = computed(() => (!outline.value && !isTable.value && !isNote.value && isActivityNode(props.data.uml?.metaclass) ? props.data.uml!.metaclass : undefined))
-const control = computed(() => (isControlNode(activity.value) ? activity.value : undefined))
+// A control node of SysML (SysML 6/10) is drawn as UML's sign for it; `data-node` says its SysML metaclass.
+const sysmlControl = computed(() => (!outline.value && !isTable.value && !isNote.value && !props.data.uml && isSysmlControlNode(props.data.sysml?.metaclass) ? props.data.sysml!.metaclass as SysmlControlNode : undefined))
+const control = computed(() => (isControlNode(activity.value) ? activity.value : sysmlControl.value ? SYSML_CONTROL_SIGN[sysmlControl.value] : undefined))
 // A node of an interaction overview (J116): a frame with "ref" (an interaction use) or "sd" (an
 // inline interaction) in its top left corner; an inline interaction its messages under its name.
 const tag = computed(() => (!outline.value && !isTable.value && !isNote.value ? frameTag(props.data.uml?.metaclass) : undefined))
@@ -192,7 +194,8 @@ const sysmlLook = computed(() => (sysml.value ? (sysmlCorners(sysml.value) ?? 'o
 const sysmlCompartments = computed(() => {
   const drawn = sysml.value
   if (!drawn) return []
-  return (['attributes', 'ports'] as const).flatMap((name) => (drawn[name]?.length ? [{ name, rows: drawn[name]!.map((feature) => printSysmlFeature(feature, { quoted: false })) }] : []))
+  // A requirement's doc, subject and constraints and a constraint's expression too (SysML 5/10).
+  return sysmlCompartmentsOf(drawn)
 })
 /** How wide a word of the name is, in em of its font (600 of the body's): measured where the browser can. */
 function emWidth(word: string): number {
@@ -658,8 +661,8 @@ function commitText() {
          action has UML's rake in its bottom right corner. `data-node` says its metaclass. -->
     <svg
       v-if="sign"
-      data-testid="activity-node"
-      :data-node="activity"
+      :data-testid="sysmlControl ? 'sysml-node' : 'activity-node'"
+      :data-node="sysmlControl ?? activity"
       class="activity-sign pointer-events-none absolute inset-0 size-full overflow-visible"
       :viewBox="`0 0 ${sign.width} ${sign.height}`"
       aria-hidden="true"
@@ -812,7 +815,7 @@ function commitText() {
       <div v-for="compartment in sysmlCompartments" :key="compartment.name" class="card-compartment is-sysml" :class="selected ? 'nowheel overflow-y-auto' : 'overflow-hidden'">
         <p class="compartment-name" aria-hidden="true">{{ compartment.name }}</p>
         <ul :aria-label="compartment.name">
-          <li v-for="(row, at) in compartment.rows" :key="at">{{ row }}</li>
+          <li v-for="(row, at) in compartment.rows" :key="at" :data-pin="compartment.pins?.[at]" :class="compartment.pins?.[at] && 'is-pin'">{{ row }}</li>
         </ul>
       </div>
       <!-- An object's slots (J110): a row each, as UML writes them. -->

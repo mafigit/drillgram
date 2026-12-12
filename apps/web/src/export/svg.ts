@@ -1,5 +1,5 @@
 import { plainLines } from '@/lib/markdown'
-import { LINE_COLOURS, LINE_COLOUR_HEX, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isControlNode, isInstance, isPort, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlTitle, typedName, vertexSize } from '@drillgram/model'
+import { LINE_COLOURS, LINE_COLOUR_HEX, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isControlNode, isInstance, isPort, isSysmlControlNode, printAttribute, printOperation, printSlot, printSysmlFeature, SYSML_CONTROL_SIGN, sysmlCompartmentsOf, sysmlTitle, typedName, vertexSize } from '@drillgram/model'
 import type { BorderSide, BoxShape, ElementKind, LineColour, LineStyle, FillColour, Point, SysmlConnection, SysmlElement, TableColumn, UmlConnection, UmlElement } from '@drillgram/model'
 import { codeBadge, isAbstractCode } from '../components/canvas/codeLanguages'
 import { KIND_LABEL, cardType } from '../components/canvas/kinds'
@@ -425,7 +425,7 @@ const UML = { radius: 4, padX: 12, keywordsTop: 7, keywordsLine: 12.6, nameTop: 
 const COMPARTMENT_NAME = { line: 14, font: `italic 400 10px ${SANS}` }
 
 /** A row of a compartment: a feature as it is written, underlined when static, slanted when abstract. */
-type Row = { text: string; isStatic?: true; isAbstract?: true }
+type Row = { text: string; isStatic?: true; isAbstract?: true; pin?: 'in' | 'out' | 'inout' }
 /** A compartment: what it holds (`data-compartment`), its rows, and the name it says in its first line (SysML's). */
 type Compartment = { what: string; rows: Row[]; titled?: true }
 
@@ -472,6 +472,9 @@ function classifierParts(card: SceneCard, look: { radius: number; keywords?: str
       if (at + UML.row > bottom) break
       const style = `${row.isStatic ? ' text-decoration="underline"' : ''}${row.isAbstract ? ' font-style="italic"' : ''} data-feature=""`
       drawn.push(text({ x: card.x + UML.rowX, y: at + UML.row / 2, text: truncate(row.text, card.width - 2 * UML.rowX, FONT.feature, measure), font: FONT.feature, size: 11, weight: 400, fill: COLOURS['card-foreground'], anchor: 'start', extra: style }))
+      // A parameter (SysML 6/10): a pin on the border at its row, `in` left, `out` right, as on the canvas.
+      const pins = row.pin === undefined ? [] : row.pin === 'inout' ? [card.x, card.x + card.width] : [row.pin === 'in' ? card.x : card.x + card.width]
+      for (const x of pins) drawn.push(`<rect data-pin="${row.pin}" x="${n(x - 5.5)}" y="${n(at + 2.5)}" width="11" height="11" fill="${COLOURS.card}" stroke="${COLOURS['card-foreground']}" stroke-width="1.5"/>`)
       at += UML.row
     }
     parts.push(`<g data-compartment="${what}">${drawn.join('')}</g>`)
@@ -543,9 +546,7 @@ const SYSML_RADIUS = { definition: 0, usage: 14, other: UML.radius }
 function sysmlCard(card: SceneCard & { sysml: SysmlElement }, options: SvgOptions): string {
   const { sysml } = card
   const look = sysmlCorners(sysml) ?? 'other'
-  const compartments = (['attributes', 'ports'] as const).flatMap((what): Compartment[] =>
-    sysml[what]?.length ? [{ what, titled: true, rows: sysml[what]!.map((feature) => ({ text: printSysmlFeature(feature, { quoted: false }) })) }] : [],
-  )
+  const compartments = sysmlCompartmentsOf(sysml).map((compartment): Compartment => ({ what: compartment.name, titled: true, rows: compartment.rows.map((text, at) => ({ text, ...(compartment.pins?.[at] !== undefined && { pin: compartment.pins[at] }) })) }))
   const parts = classifierParts(
     card,
     { radius: SYSML_RADIUS[look], keywords: sysmlKeywordOf(sysml), name: card.uml ? card.name : sysmlTitle(card.name, sysml), nameLook: sysml.isAbstract ? ' font-style="italic"' : '', compartments },
@@ -724,6 +725,8 @@ function cardItself(card: SceneCard, options: SvgOptions): string {
   if (drawnAsSysml(card)) return sysmlCard(card as SceneCard & { sysml: SysmlElement }, options)
   // A control node of a UML activity (J106) is its sign alone; another node a card, as any.
   if (card.uml && !card.shape && isControlNode(card.uml.metaclass)) return controlNode(card, card.uml.metaclass)
+  // So is a control node of SysML (SysML 6/10), by UML's sign for it.
+  if (card.sysml && !card.uml && !card.shape && isSysmlControlNode(card.sysml.metaclass)) return `<g data-sysml-node="${card.sysml.metaclass}">${controlNode(card, SYSML_CONTROL_SIGN[card.sysml.metaclass])}</g>`
   if (card.uml?.metaclass === 'ObjectNode' || card.uml?.metaclass === 'CallBehaviorAction') return activityCard(card, card.uml.metaclass, options)
   if (!card.shape && frameTag(card.uml?.metaclass)) return interactionCard(card, frameTag(card.uml?.metaclass)!, options)
   if (card.kind === 'code') return codeCard(card, options)

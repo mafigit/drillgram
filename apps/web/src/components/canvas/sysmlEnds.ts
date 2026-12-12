@@ -35,6 +35,14 @@ export function sysmlEndMark(sysml: SysmlConnection, side: 'source' | 'target'):
     case 'Redefinition':
       return 'redefinition'
     case 'Dependency':
+    // SysML 5/10: satisfy, verify, derivation and refinement, each with its keyword on the line.
+    case 'Satisfy':
+    case 'Verify':
+    case 'Derivation':
+    case 'Refinement':
+    // A succession and a transition (SysML 6/10): an open arrow at what comes next, the line solid.
+    case 'Succession':
+    case 'Transition':
       return 'arrow'
     // SysML 4/10: a flow's arrow points the way its item flows; a connection, an interface and a binding have none.
     default:
@@ -44,8 +52,11 @@ export function sysmlEndMark(sysml: SysmlConnection, side: 'source' | 'target'):
 
 /** Whether a SysML relationship is drawn dashed for what it is: a dependency. */
 export function sysmlDashed(sysml: SysmlConnection | undefined): boolean {
-  return sysml?.metaclass === 'Dependency' || sysml?.metaclass === 'SuccessionFlowUsage'
+  return sysml !== undefined && DASHED.has(sysml.metaclass)
 }
+
+/** The relationships drawn dashed: a dependency, and those of requirements (SysML 5/10). */
+const DASHED = new Set(['Dependency', 'Satisfy', 'Verify', 'Derivation', 'Refinement', 'SuccessionFlowUsage'])
 
 const r = (n: number) => Math.round(n * 10) / 10
 const at = (p: Point, d: Point, along: number, across: number): Point => ({ x: p.x - d.x * along - d.y * across, y: p.y - d.y * along + d.x * across })

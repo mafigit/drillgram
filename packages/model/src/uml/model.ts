@@ -416,6 +416,9 @@ export const VIEW_NOTATIONS = [
   'sysmlGeneral',
   // SysML 4/10: parts with their ports, and the connections and flows between them.
   'sysmlInterconnection',
+  // SysML 6/10: behaviour, an action's flow and a state's transitions.
+  'sysmlActionFlow',
+  'sysmlStateTransition',
 ] as const
 export type ViewNotation = (typeof VIEW_NOTATIONS)[number]
 
@@ -437,6 +440,8 @@ export const NOTATION_LABEL: Record<ViewNotation, string> = {
   umlTiming: 'UML timing diagram',
   sysmlGeneral: 'SysML general view',
   sysmlInterconnection: 'SysML interconnection view',
+  sysmlActionFlow: 'SysML action flow view',
+  sysmlStateTransition: 'SysML state transition view',
 }
 
 /**

@@ -1,5 +1,6 @@
-import { SYSML_DIRECTIONS, tidySysmlFeature } from './model'
-import type { SysmlElement, SysmlFeature } from './model'
+import { SYSML_DIRECTIONS, SYSML_KEYWORD, tidySysmlFeature } from './model'
+import { isRequirementMetaclass, requirementCompartments } from './requirements'
+import type { SysmlDirection, SysmlElement, SysmlFeature } from './model'
 
 // A feature of a compartment as SysML v2 writes it, the form's row and the card's line alike:
 // `in <m> mass : Real[1]`, a port's conjugated type `fuel : ~FuelPort`. Written from the grammar of
@@ -37,8 +38,40 @@ export function printSysmlFeature(feature: SysmlFeature, { quoted = true }: { qu
  */
 export function sysmlTitle(name: string, sysml: SysmlElement | undefined): string {
   if (!sysml) return name
+  // A send or an accept named by its keyword alone says what it sends or accepts (SysML 6/10): `Stop() to driver`.
+  if ((sysml.metaclass === 'SendActionUsage' || sysml.metaclass === 'AcceptActionUsage') && name === SYSML_KEYWORD[sysml.metaclass] && sysml.payload !== undefined) {
+    return [sysml.payload, sysml.via === undefined ? undefined : `via ${sysml.via}`, sysml.receiver === undefined ? undefined : `to ${sysml.receiver}`].filter(Boolean).join(' ')
+  }
   const { type, multiplicity, isConjugated } = sysml
-  return printSysmlFeature({ name, ...(type !== undefined && { type }), ...(multiplicity !== undefined && { multiplicity }), ...(isConjugated && { isConjugated }) }, { quoted: false })
+  // A requirement's and a constraint's id before its name (SysML 5/10): `<R1> massLimit`.
+  const id = isRequirementMetaclass(sysml.metaclass) && sysml.shortName !== undefined ? `<${sysml.shortName}> ` : ''
+  return id + printSysmlFeature({ name, ...(type !== undefined && { type }), ...(multiplicity !== undefined && { multiplicity }), ...(isConjugated && { isConjugated }) }, { quoted: false })
+}
+
+/**
+ * The named compartments a card shows, in order, a row each as SysML writes it: "attributes" and
+ * "ports" (SysML 1/10); a requirement's "doc", "subject", "require constraints" and "assume
+ * constraints", a constraint's "expression" (SysML 5/10). The canvas, its measure and the SVG
+ * draw these.
+ */
+export function sysmlCompartmentsOf(sysml: SysmlElement): { name: string; rows: string[]; pins?: SysmlDirection[] }[] {
+  const features = (['attributes', 'ports'] as const).flatMap((name) => (sysml[name]?.length ? [{ name, rows: sysml[name]!.map((feature) => printSysmlFeature(feature, { quoted: false })) }] : []))
+  const requirement = requirementCompartments(sysml)
+  return [...requirement.before, ...features, ...behaviourCompartments(sysml), ...requirement.after]
+}
+
+/**
+ * Behaviour's compartments (SysML 6/10): an action's "parameters", each also a pin on the card's
+ * border (`pins`: `in` on the left, `out` on the right, `inout` both); a state's "actions", `entry
+ * action ignite`.
+ */
+function behaviourCompartments(sysml: SysmlElement): { name: string; rows: string[]; pins?: SysmlDirection[] }[] {
+  const parameters = sysml.parameters ?? []
+  const actions = (['entry', 'do', 'exit'] as const).flatMap((which) => (sysml[which] === undefined ? [] : [`${which} ${sysml[which]}`]))
+  return [
+    ...(parameters.length > 0 ? [{ name: 'parameters', rows: parameters.map((feature) => printSysmlFeature(feature, { quoted: false })), pins: parameters.map((feature) => feature.direction ?? 'in') }] : []),
+    ...(actions.length > 0 ? [{ name: 'actions', rows: actions }] : []),
+  ]
 }
 
 const NAME = String.raw`(?:'(?:[^'\\]|\\.)*'|[^\s:<>\[\]~']+)`

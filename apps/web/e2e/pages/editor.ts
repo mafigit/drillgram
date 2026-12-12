@@ -18,7 +18,7 @@ export type DiagramKind = 'System Landscape' | 'Free-form'
 /** The entries of "Model views" (J98), in their order. */
 /** The entries of "Model views" (J98) in any workspace; "New sequence diagram" joins them where UML is in use (J117). */
 export const MODEL_VIEWS = ['Dependency matrix', 'Model graph', 'Model tree', 'Tags and perspectives', 'Decisions'] as const
-export type ModelView = (typeof MODEL_VIEWS)[number] | 'New sequence diagram'
+export type ModelView = (typeof MODEL_VIEWS)[number] | 'New sequence diagram' | 'Requirements'
 export type TransitionParts = { trigger?: string; guard?: string; effect?: string }
 /** What a marker of hints on a card or a line is called: "Hint: …", or "2 hints: …" (J87). */
 const HINT_MARK = /^(Hint|\d+ hints): /
@@ -895,6 +895,23 @@ export class DiagramEditor {
     await this.openLineStyle()
     await this.page.getByRole('combobox', { name: 'SysML relationship' }).selectOption(kind)
     await this.page.getByRole('textbox', { name: 'Relationship label' }).press('Enter')
+  }
+
+  /**
+   * Draw a SysML transition (J144): a line picked as "Transition" under "SysML relationship", its
+   * trigger, guard and effect each in a field of its own.
+   */
+  async connectSysmlTransition(from: string, to: string, parts: TransitionParts = {}): Promise<void> {
+    const handle = this.element(from).getByTestId('connection-handle')
+    await handle.hover()
+    const [start, end] = [await centre(handle), await centre(this.element(to))]
+    await this.page.mouse.move(start.x, start.y)
+    await this.page.mouse.down()
+    await this.page.mouse.move(end.x, end.y, { steps: 5 })
+    await this.page.mouse.up()
+    await this.openLineStyle()
+    await this.page.getByRole('combobox', { name: 'SysML relationship' }).selectOption('Transition')
+    await this.fillTransition(parts)
   }
 
   /** The relationships on the canvas that are SysML relationships of a metaclass (J139). */

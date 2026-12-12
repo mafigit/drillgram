@@ -5342,6 +5342,11 @@ specializes". The switch "SysML rules" is on. With the type fixed in the form, t
 `motor : Engine` and only the redefinition's hint is left; once "Car" specializes "Vehicle", none,
 and none comes back after the reload. Each of SysML's hints is in docs/agents/sysml.md.
 
+In a fresh app, import a package "Vehicles" that says `private import ISQBase::MassValue;` and
+`private import ISQ::*;`, with a part def "Vehicle" whose attributes are typed `MassValue` and
+`LengthValue`, and open "Vehicles". Expected: two quiet hints, each saying the type is from the
+standard library (ISQBase, ISQ) and not checked; neither is "not found".
+
 ## J149 Looking back is safe
 
 Test: `apps/web/e2e/j149-viewing-the-past.spec.ts` (#88).

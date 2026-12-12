@@ -11,11 +11,13 @@ import {
   editObject,
   emptyWorkspace,
   ensureViewInside,
+  importDiagram,
   ruleSetsOf,
   sysmlEndRule,
   validateWorkspace,
 } from '../../index'
 import type { RuleSet, SysmlConnection, SysmlElement, Workspace } from '../../index'
+import { readSysmlDiagram } from '../text/index'
 
 // SysML's rule set (SysML 9/10): SysML v2's rules as hints, on the engine of #24. It checks only
 // the boxes that carry `sysml` data and the lines between two of them, and refuses nothing.
@@ -115,6 +117,39 @@ describe('a name that resolves to nothing in the workspace', () => {
     expect(checkWorkspace(ws).every((hint) => hint.rule === 'sysml.library-name' && hint.severity === 'info')).toBe(true)
     // A box of the workspace of that name wins over the library.
     expect(said(sysml(ws, 'Integer', { metaclass: 'AttributeDefinition' }))).not.toContain("Attribute 'count' of Part def 'Vehicle' is typed by 'Integer', from the standard library (ScalarValues), not checked")
+  })
+
+  it('takes a name its owners import from the standard library as the library\'s: a member by its name, any name of a package imported whole', () => {
+    // As a model kept in files names the library's quantities: `private import ISQBase::MassValue;` in its package, kept as text.
+    let ws = sysml(emptyWorkspace(), 'Vehicles', { metaclass: 'Package', unmapped: ['private import ISQBase::MassValue;', 'public import ISQ::*;', "import 'SI'::**;"] })
+    ws = ensureViewInside(ws, 'Vehicles')
+    ws = sysml(ws, 'Vehicle', { metaclass: 'PartDefinition', attributes: [{ name: 'mass', type: 'MassValue' }, { name: 'length', type: 'LengthValue' }, { name: 'unit', type: 'm' }] }, 'inside-Vehicles')
+    // Deeper in: the owners' imports go along, however far out.
+    ws = ensureViewInside(ws, 'Vehicle')
+    ws = sysml(ws, 'speed', { metaclass: 'AttributeUsage', type: 'SpeedValue' }, 'inside-Vehicle')
+    expect(said(ws)).toEqual([
+      "Attribute 'speed' is typed by 'SpeedValue', from the standard library (ISQ), not checked",
+      "Attribute 'mass' of Part def 'Vehicle' is typed by 'MassValue', from the standard library (ISQBase), not checked",
+      "Attribute 'length' of Part def 'Vehicle' is typed by 'LengthValue', from the standard library (ISQ), not checked",
+      "Attribute 'unit' of Part def 'Vehicle' is typed by 'm', from the standard library (SI), not checked",
+    ])
+  })
+
+  it('still finds nothing for a name no import gives: another member, a package not of the library, a box outside the importing package', () => {
+    let ws = sysml(emptyWorkspace(), 'Vehicles', { metaclass: 'Package', unmapped: ['private import ISQBase::MassValue;', 'private import Spares::*;', 'doc /* imports ISQ::* in words only */'] })
+    ws = ensureViewInside(ws, 'Vehicles')
+    ws = sysml(ws, 'Vehicle', { metaclass: 'PartDefinition', attributes: [{ name: 'length', type: 'LengthValue' }] }, 'inside-Vehicles')
+    ws = sysml(ws, 'Truck', { metaclass: 'PartDefinition', attributes: [{ name: 'mass', type: 'MassValue' }] })
+    expect(said(ws)).toEqual([
+      "Attribute 'length' of Part def 'Vehicle' is typed by 'LengthValue', which is not found: nothing in the workspace has that name",
+      "Attribute 'mass' of Part def 'Truck' is typed by 'MassValue', which is not found: nothing in the workspace has that name",
+    ])
+  })
+
+  it('takes the imports at the top of an imported text as every box\'s of that text', () => {
+    const text = 'private import ISQ::*;\npart def Vehicle {\n    attribute mass : MassValue;\n}\n'
+    const ws = importDiagram(emptyWorkspace(), L, readSysmlDiagram(text).diagram)
+    expect(said(ws)).toEqual(["Attribute 'mass' of Part def 'Vehicle' is typed by 'MassValue', from the standard library (ISQ), not checked"])
   })
 
   it('knows the packages of the standard library by name only', () => {

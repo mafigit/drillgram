@@ -75,3 +75,28 @@ test('J148 A model with an unknown type and a bad redefinition: two hints, nothi
   await expect(editor.element('motor').getByTestId('sysml-title')).toHaveText('motor : Engine')
   expect(consoleErrors).toEqual([])
 })
+
+/** A model that names the standard library's quantities as a model kept in files does: through its package's imports. */
+const IMPORTS = `package Vehicles {
+    private import ISQBase::MassValue;
+    private import ISQ::*;
+    part def Vehicle {
+        attribute mass : MassValue;
+        attribute length : LengthValue;
+    }
+}
+`
+
+test('J148 A type the package imports from the standard library is not "not found": a quiet word says it is not checked', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  await editor.importSysml(IMPORTS, 'vehicles.sysml')
+  await editor.drillDown('Vehicles')
+
+  await expect(editor.hintCount).toHaveAccessibleName('2 hints')
+  await editor.openHints()
+  await expect(editor.hints).toHaveText([
+    "Attribute 'mass' of Part def 'Vehicle' is typed by 'MassValue', from the standard library (ISQBase), not checked",
+    "Attribute 'length' of Part def 'Vehicle' is typed by 'LengthValue', from the standard library (ISQ), not checked",
+  ])
+  expect(consoleErrors).toEqual([])
+})

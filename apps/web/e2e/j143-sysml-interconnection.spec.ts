@@ -174,7 +174,7 @@ const RIG = `package Plant {
 }
 `
 
-test('J143 A connection of three ends is a diamond with a line to each end; a flow and a message on a connection; exported, as it came in; an end taken off, written anew', async ({ editor, page, consoleErrors }) => {
+test('J143 A connection of three ends is a diamond with a line to each end; a flow and a message on a connection; exported, as it came in; an end taken off, written anew; the flows edited in the line\'s form', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   await editor.setNotation('SysML interconnection view')
   await editor.importSysml(RIG, 'rig.sysml')
@@ -214,9 +214,33 @@ test('J143 A connection of three ends is a diamond with a line to each end; a fl
   await page.keyboard.press('Enter')
   await page.getByRole('button', { name: 'Delete relationship' }).click()
   await expect(editor.sysmlRelationship('EndFeatureMembership')).toHaveCount(2)
+
+  // The flows the connection carries edited in its form: the fuel's item, the message taken off, a
+  // flow of oil added. The line says them at once; the export writes only what changed, in its place.
+  await feed.focus()
+  await page.keyboard.press('Enter')
+  await editor.openLineStyle()
+  await expect(page.getByRole('combobox', { name: 'Flow 1 kind' })).toHaveValue('flow')
+  await expect(page.getByRole('textbox', { name: 'Flow 1 item' })).toHaveValue('Fuel')
+  await expect(page.getByRole('combobox', { name: 'Flow 2 kind' })).toHaveValue('message')
+  await expect(page.getByRole('combobox', { name: 'Flow 2 runs' })).toHaveValue('back')
+  await page.getByRole('textbox', { name: 'Flow 1 item' }).fill('Diesel')
+  await page.getByRole('button', { name: 'Remove flow 2' }).click()
+  await page.getByRole('button', { name: 'Add flow' }).click()
+  await expect(page.getByRole('textbox', { name: 'Flow 2 item' })).toBeFocused()
+  await page.keyboard.type('Oil')
+  await page.keyboard.press('Enter')
+  const fed = editor.line('fuelOut to fuelIn: feed; flow of Diesel; flow of Oil')
+  await expect(fed.getByTestId('sysml-flow')).toHaveCount(2)
+
   await editor.backTo('Overview')
   const edited = await readFile(await (await editor.exportAs('SysML v2')).path(), 'utf8')
   expect(edited).toContain('        connection circuit : Circuit connect (tank.fuelOut, engine.fuelIn);\n')
+  expect(edited).toContain(`        connection feed connect tank.fuelOut to engine.fuelIn {
+            flow of Diesel from source.self to target.self;
+            flow of Oil from source.self to target.self;
+        }
+`)
   expect(consoleErrors).toEqual([])
 })
 

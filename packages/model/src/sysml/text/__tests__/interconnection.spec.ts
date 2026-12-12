@@ -511,6 +511,36 @@ connection def Mount {
     expect(writeSysmlDiagram(fewer)).toContain('    interface a.x to b.y;\n')
   })
 
+  it('writes back only the flows edited on a line: each in its place, the header and the other flows byte for byte', () => {
+    const { diagram } = readSysmlDiagram(CARRIED)
+    const edited = (edit: (flows: NonNullable<Relationship['sysml']>['flows'] & object, all: Relationship[]) => void) => {
+      const copy = structuredClone(diagram)
+      edit(copy.relationships[0]!.sysml!.flows!, copy.relationships)
+      return writeSysmlDiagram(copy)
+    }
+    const first = 'flow of Fuel from source.fuel to target.fuel;'
+    // Its item changed, as the line's form does it: its text goes with what it said, the flow is written from its parts where it stood.
+    const item = edited((flows) => (flows[0] = { kind: 'flow', item: 'Diesel' }))
+    expect(item).toBe(CARRIED.replace(first, 'flow of Diesel from source.self to target.self;'))
+    // Turned round: the message runs from the source now.
+    expect(edited((flows) => (flows[1] = { kind: 'message', item: 'Ping' }))).toBe(CARRIED.replace('message of Ping from target to source;', 'message of Ping from source to target;'))
+    // One taken off, one added at the end: the one goes, the other comes after the last.
+    const swapped = edited((flows) => flows.splice(1, 1) && flows.push({ kind: 'message', item: 'Pong' }))
+    expect(swapped).toBe(CARRIED.replace('        message of Ping from target to source;\n', '').replace('from a.x.gas to b.y.gas;\n', 'from a.x.gas to b.y.gas;\n        message of Pong from source to target;\n'))
+    // One added between two: there.
+    const between = edited((flows) => flows.splice(1, 0, { kind: 'flow', name: 'oil', item: 'Oil' }))
+    expect(between).toBe(CARRIED.replace(`${first}\n`, `${first}\n        flow oil of Oil from source.self to target.self;\n`))
+    // Given again without their texts, as an agent gives them, the same: nothing is written anew.
+    expect(edited((flows) => flows.forEach((flow) => delete flow.text))).toBe(CARRIED)
+    // The interface's only flow taken off: its statement without a body, where it stood.
+    expect(edited((_, all) => delete all[1]!.sysml!.flows)).toBe(CARRIED.replace('    interface a.x to b.y {\n        flow of Heat from b to a;\n    }\n', '    interface a.x to b.y;\n'))
+    // Renamed and a flow edited at once: its header anew, the flow in its place, the others as they were.
+    const both = structuredClone(diagram)
+    both.relationships[0]!.label = 'pipe'
+    both.relationships[0]!.sysml!.flows![3] = { kind: 'flow', item: 'Steam' }
+    expect(writeSysmlDiagram(both)).toBe(CARRIED.replace('hose : Hose', 'pipe : Hose').replace('hose.source.fuel to hose.target.fuel', 'pipe.source.fuel to pipe.target.fuel').replace('flow of Gas from a.x.gas to b.y.gas;', 'flow of Steam from source.self to target.self;'))
+  })
+
   it('writes the flows of a line that runs to another box from their parts: their names named its ends before', () => {
     const { diagram } = readSysmlDiagram(CARRIED)
     const moved = structuredClone(diagram)

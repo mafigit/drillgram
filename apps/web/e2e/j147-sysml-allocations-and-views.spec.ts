@@ -170,6 +170,33 @@ test('J147 A view’s filters and viewpoints are edited in its form: applied to 
   expect(consoleErrors).toEqual([])
 })
 
+test('J147 A box added by hand to a filtered view stays on it after the next import: the view\'s own filter goes into its other expose', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  await editor.importSysml(CAR, 'car.sysml')
+  await editor.drillDown('Car')
+  await editor.goToView('critical')
+  await expect(editor.element('radio')).toHaveCount(0)
+
+  // The radio, which has no Hazard, added by hand.
+  await editor.addExisting('radio')
+  await expect(editor.element('radio')).toBeVisible()
+  await editor.backTo('Overview')
+  const written = await text(await editor.exportAs('SysML v2'))
+  const layout = written.indexOf('package DiagramLayouts')
+  expect(layout < 0 ? written : written.slice(0, layout).trimEnd() + '\n').toBe(
+    CAR.replace('        expose Car::*;\n        filter @Hazard and (as Hazard).critical;\n', '        expose Car::*[@Hazard and (as Hazard).critical];\n        expose radio;\n'),
+  )
+
+  // Imported again, into a workspace of its own: the radio is on the view, beside the seat; the horn is not.
+  await editor.newWorkspace('Again')
+  await editor.importSysml(written, 'car.sysml')
+  await editor.drillDown('Car')
+  await editor.goToView('critical')
+  for (const name of ['seat', 'radio']) await expect(editor.element(name)).toBeVisible()
+  await expect(editor.element('horn')).toHaveCount(0)
+  expect(consoleErrors).toEqual([])
+})
+
 /** Our own: a view with two views inside it. */
 const TABLES = `package Car {
     part engine;

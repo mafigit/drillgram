@@ -153,6 +153,25 @@ describe('the filters of SysML views, applied at the import', () => {
     const added = placeObject(ws, viewNamed(ws, 'hazards').id, idOf(ws, 'radio'))
     expect(model(exported(added))).toBe(CAR.replace('        expose Car::**[@Hazard];\n', '        expose Car::**[@Hazard];\n        expose radio;\n'))
   })
+
+  it('keeps a box added by hand past the view\'s own filters: they go into its other exposes\' brackets, which SysML 2.0 applies to those alone', () => {
+    // The radio has no Hazard: the view's own filter would leave it out at the next import.
+    const added = placeObject(ws, viewNamed(ws, 'critical').id, idOf(ws, 'radio'))
+    const text = exported(added)
+    expect(model(text)).toBe(
+      CAR.replace(
+        '        expose Car::*;\n        filter @Hazard and (as Hazard).critical;\n',
+        '        expose Car::*[@Hazard and (as Hazard).critical];\n        expose radio;\n',
+      ),
+    )
+    // Read again: the same boxes, the radio among them.
+    expect(cards(imported(text), 'critical').sort()).toEqual([...cards(ws, 'critical'), 'radio'].sort())
+  })
+
+  it('cannot keep a box past the filters of the view def a view is typed by, and leaves them as they are', () => {
+    const added = placeObject(ws, viewNamed(ws, 'typed').id, idOf(ws, 'radio'))
+    expect(model(exported(added))).toBe(CAR.replace('        expose Car::*;\n        filter istype SysML::PartUsage;\n', '        expose Car::*;\n        expose radio;\n        filter istype SysML::PartUsage;\n'))
+  })
 })
 
 describe('a filter evaluated on its own', () => {

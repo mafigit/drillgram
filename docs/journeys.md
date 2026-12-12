@@ -347,9 +347,14 @@ in the Cloudflare build: the relay is the server, or the Worker.
     add "Book Club" and try to load module 0; load it with `overwrite`.
 36. Through MCP, import as XMI the made-up file of MagicDraw with gates of J114 (`CAMEO_GATE_XMI`,
     #45); read the diagram; open its ref "Pay" and read it again.
+37. Through MCP, add "Shop" and "Billing". In the app, open the history and pick change 1 (J149).
+    Through MCP, add "Bank"; read the history; go to position 2, then to 1 and to 2 again; add
+    "Bank".
 
 Expected: changes appear in the editor as the calls succeed and the current diagram survives
-reload. A box added without a place lands as one a person adds (J124): "Payment Service", the
+reload. In step 37, while the person views the past, `add_box` is refused in words that say so and
+name `move_history`, and the log is as it was; `go_to` the last position ends viewing; the
+agent's own `go_to` does not enter it, and "Bank" is added then. A box added without a place lands as one a person adds (J124): "Payment Service", the
 first, in the middle of the canvas, under no title. In step 16 the tab shares as soon as the box is ticked and again by itself after the
 reload; the agent reaches it through the proxy alone. Unticked, the next visit shares nothing. An overlapping move leaves all cards in place. The PNG is returned as an MCP image.
 After you stop sharing, the relay refuses the token. An agent's frames are drawn as a cloud draws
@@ -1175,17 +1180,17 @@ Test: `apps/web/e2e/j31-timeline.spec.ts`
 3. Drag the timeline back to the first change and hold it there.
 4. Let go.
 5. Redo twice.
-6. Drag the timeline back to the first change again, let go, and add a software system
-   "Warehouse".
+6. Undo twice and add a software system "Warehouse".
 7. In a fresh app: draw step 1, undo once, reload the page and open the history.
 8. In a fresh app, on a desktop: draw step 1, open the history and turn the wheel over the
    timeline, one notch up and one down.
 
 Expected: in step 2 the change log lists the three changes in order, each with what changed and
-when. In step 3 the diagram shows only "Online Shop", and still does after step 4; the history
-says "A change now drops the 2 later changes." After step 5 "Billing" and the connector are back
-and that line is gone. After step 6 the change log has two changes: the two that
-were undone are dropped. In step 7 the change log still has its three changes after the reload,
+when. In step 3 the diagram shows only "Online Shop", and still does after step 4, viewing the past
+(J149): "Viewing change 1 of 3". After step 5 "Billing" and the connector are back and the bar
+is gone: Redo reached now. In step 6 the history says "A change now drops the 2 later changes."
+after the two undos, and after the change the change log has two changes: the two that were
+undone are dropped. In step 7 the change log still has its three changes after the reload,
 the connector is still undone, and redo brings it back. In step 8 the wheel takes the connector
 away and brings it back.
 
@@ -5313,3 +5318,30 @@ def 'Vehicle', which Part def 'Car' does not inherit: SysML redefines a feature 
 specializes". The switch "SysML rules" is on. With the type fixed in the form, the card says
 `motor : Engine` and only the redefinition's hint is left; once "Car" specializes "Vehicle", none,
 and none comes back after the reload. Each of SysML's hints is in docs/agents/sysml.md.
+
+## J149 Looking back is safe
+
+Test: `apps/web/e2e/j149-viewing-the-past.spec.ts` (#88).
+
+1. Open the app and make four changes: add the software systems "Online Shop" and "Billing",
+   connect them ("Pays") and add a person "Customer".
+2. Open the history, pick change 2 and close the history with Escape.
+3. Drag "Billing" 48 px. Select it and press Delete.
+4. Press "Back to now".
+5. Open the history, pick change 2 and press "Restore this version"; cancel, press it again and
+   restore. Reload and open the history.
+6. In a fresh app, make the four changes, open the history and drag the timeline to the start.
+   Press "Back to now" on the canvas.
+7. In a fresh app, make the four changes, undo twice and add a software system "Warehouse".
+
+Expected: after step 2 a bar over the canvas says "Viewing change 2 of 4" with the time of the
+change, "Back to now" and "Restore this version", with the history closed too. The canvas is
+read-only while it shows: nothing of step 3 moves or deletes anything, Redo stays enabled, and
+"Add shape", Delete and a card's Edit are there but disabled, titled "Viewing the past: Back to
+now or Restore this version"; the toolbar keeps its width. After step 4 all four changes are
+back and the editor edits. In step 5 the question names the "2 later changes" that go; cancelled,
+nothing goes; restored, the log has two changes, Redo is disabled, and so it stays after the
+reload. In step 6 the canvas says "Start of the history" with "Back to now" and offers neither
+"Add your first box" nor the example; "Back to now" brings the four changes back. In step 7 no
+bar shows: an undo is no look back, and the change drops the two undone ones (the log has three).
+An agent (J7) is refused a change while the person views the past.

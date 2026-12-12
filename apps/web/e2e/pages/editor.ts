@@ -1431,6 +1431,16 @@ export class DiagramEditor {
     return this.page.getByRole('slider', { name: 'Timeline' })
   }
 
+  /** The bar over the canvas while the timeline shows the past (J149): which change, "Back to now", "Restore this version". */
+  get pastBar(): Locator {
+    return this.page.getByRole('region', { name: 'Viewing the past' })
+  }
+
+  /** Pick a change in the open history by its number (1: the first): the diagram as it was after it. */
+  async pickChange(number: number): Promise<void> {
+    await this.changes.nth(number - 1).getByRole('button').click()
+  }
+
   /** The count of hints in the header (J87): "3 hints", "1 hint", "No hints" (its icon alone) or "Hints off". */
   get hintCount(): Locator {
     return this.page.getByRole('button', { name: /^(\d+ hints?|No hints|Hints off)$/ })

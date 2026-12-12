@@ -2882,3 +2882,42 @@ test("J7 An agent imports another tool's ref with gates and reads each gate, on 
     await client.close()
   }
 })
+
+test('J7 An agent changes nothing while the person looks at the past, and move_history brings them back to now (J149)', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'editor-tools-journey', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }))
+  const call = toolCaller(client)
+
+  try {
+    await call('add_box', { name: 'Shop' })
+    await call('add_box', { name: 'Billing' })
+    await editor.openHistory()
+    await editor.pickChange(1)
+    await expect(editor.pastBar).toContainText('Viewing change 1 of 2')
+
+    const refused = await client.callTool({ name: 'add_box', arguments: { name: 'Bank' } })
+    expect(refused.isError).toBe(true)
+    const said = JSON.stringify(refused.content)
+    expect(said).toContain('viewing the past')
+    expect(said).toContain('move_history')
+    expect(await call('read_history')).toMatchObject({ position: 1, total: 2 })
+    await expect(editor.element('Bank')).toHaveCount(0)
+
+    // go_to the last position ends the look back; the agent's own go_to enters none.
+    await call('move_history', { action: 'go_to', position: 2 })
+    await expect(editor.pastBar).toHaveCount(0)
+    await call('move_history', { action: 'go_to', position: 1 })
+    await expect(editor.pastBar).toHaveCount(0)
+    await call('move_history', { action: 'go_to', position: 2 })
+    await call('add_box', { name: 'Bank' })
+    await expect(editor.element('Bank')).toBeVisible()
+    expect(await call('read_history')).toMatchObject({ position: 3, total: 3 })
+    expect(consoleErrors).toEqual([])
+  } finally {
+    await client.close()
+  }
+})

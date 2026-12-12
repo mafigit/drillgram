@@ -956,6 +956,17 @@ test('J7 An agent draws a SysML general view: part defs with an attribute, a par
     const special = await call('add_relationship', { from: sports.id, to: vehicle.id, sysml: { metaclass: 'Specialization' } })
     expect(special).toMatchObject({ sysml: { metaclass: 'Specialization' } })
     await expect(editor.sysmlRelationship('Specialization').getByTestId('sysml-end-target')).toHaveAttribute('data-mark', 'triangle')
+    // SysML's hints (SysML 9/10): check_diagram says them, never refusing; Real is the standard library's, not checked.
+    expect(await call('check_diagram')).toEqual({
+      rule_sets: [{ id: 'sysml', name: 'SysML', on: true }],
+      hints: [{
+        rule: 'sysml.library-name',
+        rule_set: 'sysml',
+        severity: 'info',
+        box_id: vehicle.id,
+        message: "Attribute 'mass' of Part def 'Vehicle' is typed by 'Real', from the standard library (ScalarValues), not checked",
+      }],
+    })
     // Changed and taken off as a whole; UML data is another matter.
     await call('edit_relationship', { relationship_id: special.id, sysml: { metaclass: 'Dependency' } })
     await expect(editor.sysmlRelationship('Dependency').getByTestId('sysml-end-target')).toHaveAttribute('data-mark', 'arrow')

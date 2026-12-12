@@ -630,6 +630,29 @@ export function describeEvent(before: Workspace, event: WorkspaceEvent): string 
   return DELETING.has(event.type) ? said + stepsTakenAlong(before, applyEvent(before, event)) : said
 }
 
+/** Every change that deletes something the person can see: a box, a card, a line, a frame, a view, a step. */
+const DELETES: ReadonlySet<WorkspaceEvent['type']> = new Set(['cardsRemoved', 'objectsRemoved', 'connectionsRemoved', 'groupRemoved', 'viewRemoved', 'flowStepRemoved'])
+
+/**
+ * What a delete did, in words, for the change chip with its Undo (#90): the history's words, and
+ * the lines that went with a card: 'Deleted "Payments" and 1 line'. A line itself is a line
+ * there: 'Deleted the line "Shop" to "Payments"'. `undefined` for a change that deletes nothing.
+ * `before` is the workspace it applied to.
+ */
+export function deletedText(before: Workspace, event: WorkspaceEvent): string | undefined {
+  if (!DELETES.has(event.type)) return undefined
+  const after = applyEvent(before, event)
+  const along = DELETING.has(event.type) ? stepsTakenAlong(before, after) : ''
+  if (event.type === 'connectionsRemoved') {
+    const name = (id: string) => `"${before.model.objects.find((o) => o.id === id)?.name ?? id}"`
+    const connection = event.connections.length === 1 ? before.model.connections.find((c) => c.id === event.connections[0]) : undefined
+    return (connection ? `Deleted the line ${name(connection.from)} to ${name(connection.to)}` : `Deleted ${event.connections.length} lines`) + along
+  }
+  const lines = before.model.connections.length - after.model.connections.length
+  const withLines = (event.type === 'cardsRemoved' || event.type === 'objectsRemoved') && lines > 0 ? ` and ${lines} ${lines === 1 ? 'line' : 'lines'}` : ''
+  return described(before, event) + withLines + along
+}
+
 /**
  * The steps of flows a change took along, in words, to follow what it said: ", and step 3 of the
  * flow "Place an order"", ", and 3 steps of 2 flows". Nothing when it took none.

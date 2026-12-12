@@ -93,7 +93,7 @@ test('J79 Subnets in a VPC in a region: frames stand inside frames', async ({ ed
 
   // Deleted, the VPC leaves its subnet to the region.
   await editor.fitToScreen()
-  await page.getByRole('button', { name: 'Delete the group VPC', exact: true }).click()
+  await editor.deleteFrame('VPC')
   await expect(editor.groups).toHaveCount(3)
   expect(holds(await boxOf(editor.group('Region')), await boxOf(editor.group('Public subnet')))).toBe(true)
 

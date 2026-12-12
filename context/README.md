@@ -52,7 +52,8 @@ Project started 2026-11-03.
   width and bring the tab cut there whole; the side with more fades out, and the open tab is
   always all in sight (`ViewTabs.vue`, #59). Each view has its own cards, places and sizes; an added view starts with the cards of
   the view it is made from or empty, gets nothing by itself afterwards, and is renamed and
-  deleted in its tab (at once, with a note that undo brings it back: no question). The
+  deleted in its tab (at once, no question: the change chip says so, with its Undo, J150; on a
+  touch screen the bin is in the tab's menu, "Actions of the view …"). The
   breadcrumb's last level stays in ink whichever of its views is open (J51). Opening a box from an added view opens the box's view of the same name
   when it has one (J74), so a layer is followed down; else, and from a first view, its first view.
   Delete takes a card off an added view only (`removeCards`, the event
@@ -273,7 +274,10 @@ Project started 2026-11-03.
   stay. The SVG and PNG export draw the frames (`groups` of the `Scene`) and "Group" in the
   key. The Mermaid export of an activity writes them as subgraphs; D2 draws the frames of a view
   in a UML notation as containers and reads them back as frames (#44, 2026-12-04); a C4 view's
-  frames are left out of both.
+  frames are left out of both. A frame's × (it deletes the frame, its cards stay) shows only
+  while the frame is pointed at (by its name too, which can stand above it), has the focus, or
+  was chosen by its name and its cards stay selected; 24 px of the screen at any zoom, 44 for a
+  finger (#90). Its delete answers with the change chip.
 - Frames as a cloud draws them (J77): a group can have a style (`ViewGroup.style`, one of
   `GROUP_STYLES` in `@drillgram/model`): AWS's VPC, subnets, region, zone and the like, Google
   Cloud's project, region, zone, VPC network and subnet, Azure's subscription, resource group,
@@ -810,8 +814,11 @@ Project started 2026-11-03.
   parts' included, counted at the first box of the matrix that holds an end (`cardsFor`, as the
   lines one level up); empty rows and columns can be hidden. A delete that takes a box off another
   view or deletes flow steps asks first and says what goes ("Deletes 2 connections and 1 flow
-  step, and takes it off 2 views."), counted from `removeCards` itself (`deletionImpact`,
-  `impactText`); any other delete goes at once, as before. Agents: `find_usages`,
+  step, and takes it off 2 views."); a box with parts, inner diagrams or flows names all of it
+  ("Deletes Web Shop, its 6 containers and 4 components, 2 diagrams, the flow "Checkout" (5 steps)
+  and 14 connections", #90), counted from `removeCards` itself (`deletionImpact`, `impactText`;
+  a property test holds it to what the delete removes, for any model); any other delete goes at
+  once, as before. Agents: `find_usages`,
   `read_dependency_matrix`.
 - Other views of the model (J98, 2026-12-01; the book, ch. 12: alternative visualisations):
   "Model graph" and "Model tree" beside "Dependency matrix" in "Model views", read-only, also locked
@@ -1006,7 +1013,9 @@ Project started 2026-11-03.
   A card's tools float on a chip over its top edge, 24 px each at any zoom. Delete, Backspace or the Delete
   button removes the selected cards from the model, with what is inside them and their
   connections; on a view that is not the object's first one, only from that view (J51). When
-  that takes it off other views or deletes flow steps, it asks first (J88).
+  that takes it off other views or deletes flow steps, it asks first (J88). With no card
+  selected, Delete (key or toolbar) deletes the chosen line; the toolbar's Delete names what it
+  deletes in its title (#90).
 - Edit what is there (J37): "Edit" on a selected card opens its form (name, description,
   technology, external) as one change; a double-click on a connector opens its label to change
   it or to delete the connector. Tab reaches a connector of the diagram (a `button` named by its
@@ -1479,7 +1488,10 @@ Project started 2026-11-03.
   are laid out as every other box, next to what they use (J126; a row of people on top, from
   2026-12-05, gave their lines the longest ways and was dropped on 2026-12-11). Shift+A arranges too; A alone does not (WCAG 2.1.4). Undo,
   redo and Arrange say what they changed in a note under Undo and Redo, in the history's
-  sentence (`role="status"`, 5 s; Arrange's with its own "Undo", J125). The
+  sentence (`role="status"`, 5 s; Arrange's with its own "Undo", J125). Every delete answers in
+  the same chip with its "Undo" (J150, #90): a card, a line, a frame, a view, several at once, from
+  the toolbar, a key, a menu or an agent: 'Deleted "Payments" and 1 line' (`deletedText` in
+  `events.ts`, said by `sayDeleted` after each change the editor or an agent dispatches). The
   With two or more cards selected (Ctrl, Cmd or Shift with a click, or a frame drawn with Shift
   held; J33) only those are arranged, by the connections among them; they move aside as one
   group when a card that stays is in the way (`canvas/blockPlace.ts`). The

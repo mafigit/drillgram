@@ -421,6 +421,9 @@ test('J7 An agent reuses boxes, exports images and removes diagram content', asy
     await call('delete_boxes', { box_ids: [bank.id] })
     await expect(editor.element('Bank')).toHaveCount(0)
     await expect(editor.element('Bank copy')).toBeVisible()
+    // An agent's delete answers as the person's does (#90): the change chip, with its Undo.
+    await expect(editor.changeNote).toHaveText('Deleted "Bank"')
+    await expect(editor.changeNoteUndo).toBeVisible()
     expect(consoleErrors).toEqual([])
   } finally {
     await client.close()

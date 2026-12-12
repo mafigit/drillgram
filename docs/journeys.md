@@ -1044,6 +1044,13 @@ Also: open the app and press "Add your first box". The empty workspace offers on
 the catalogue of examples (J90) is in File, Import. "Add your first box" opens "Add shape"
 with its search taking what is typed.
 
+Also (#90): open the bookshop example, select "Web Shop" and press Delete; press "Delete" in the
+question; search for its containers and components; undo. The question says all that goes, counted
+by the delete itself: "Deletes Web Shop, its 6 containers and 4 components, 2 diagrams, the flow
+"Checkout" (5 steps) and 14 connections, and takes them off 1 view." (the view "Deployment"). The
+change chip says "Deleted "Web Shop"", Search finds none of the ten, and one undo brings all of
+it back.
+
 ## J22 Focus on one object
 
 Test: `apps/web/e2e/j22-focus-on-one-object.spec.ts`
@@ -2822,8 +2829,8 @@ leaves out a row that has no connection going out and a column with none coming 
 can be changed. On the Overview, "Customer" has 1 connection to "Online Shop".
 
 Deleting a box that is used elsewhere (on another view, or in a flow) asks first and says what
-goes with it, from the same lookup as the delete: "Deletes 2 connections and 1 flow step, and
-takes it off 2 views." "Cancel" leaves everything as it was; "Delete" deletes it, also from
+goes with it, from the same lookup as the delete: "Deletes API, its 1 component, 1 diagram, 2
+connections and 1 flow step, and takes them off 2 views." "Cancel" leaves everything as it was; "Delete" deletes it, also from
 "Runtime"; one undo brings it back. A box used nowhere else, as "Cache", goes at once.
 
 ## J89 A UML class diagram
@@ -5361,3 +5368,27 @@ reload. In step 6 the canvas says "Start of the history" with "Back to now" and 
 "Add your first box" nor the example; "Back to now" brings the four changes back. In step 7 no
 bar shows: an undo is no look back, and the change drops the two undone ones (the log has three).
 An agent (J7) is refused a change while the person views the past.
+
+## J150 Every delete answers with the change chip
+
+Test: `apps/web/e2e/j150-every-delete-answers.spec.ts` (#90).
+
+1. Open the app, add the software systems "Shop" and "Payments" and connect them ("Pays with").
+2. Select "Payments" and press Delete; press "Undo" on the chip.
+3. Press the line "Pays with" and press Delete in the toolbar; press "Undo" on the chip.
+4. Put both cards in a frame "Cloud". Point at the frame (on a touch screen, tap its name) and
+   press its ×; press "Undo" on the chip.
+5. Add a view "Runtime" and delete it with the bin in its tab (on a touch screen, from the
+   tab's menu, "Actions of the view Runtime"); press "Undo" on the chip.
+6. In a fresh app, add the example "Three-tier web app" from File, Import, Examples. Point at
+   the frame "shop-vpc" (on a touch screen, tap its name), then, with the mouse, take the
+   pointer away and give its name the keyboard's focus. Press its ×.
+
+Expected: every delete answers with the one change chip that Arrange uses (J125), in the same
+place, with "Undo": 'Deleted "Payments" and 1 line', 'Deleted the line "Shop" to "Payments"',
+'Deleted the group "Cloud"', 'Deleted the view "Runtime"'. Its Undo brings each back, and the chip
+then says "Undid: …". The view's row has no note of its own. With a line chosen the toolbar's
+Delete can be pressed and is titled 'Delete the line "Shop" to "Payments"'; with nothing chosen
+it says "Select the cards to delete first, or a line". An agent's delete (J7) answers with the
+chip too. In step 6 no frame shows its × at rest; pointed at, focused, or with its cards selected
+its own shows, 24 px or more on the screen (44 for a finger), and deletes the frame with the chip.

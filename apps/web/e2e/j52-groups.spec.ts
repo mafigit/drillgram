@@ -90,9 +90,9 @@ test('J52 Cards of a view stand in frames with a name, as the nodes of a deploym
   await editor.undo()
   await expect(editor.group('prod-mssql')).toBeVisible()
 
-  // The frame has a button of its own to delete it, in sight: the cards stay.
+  // The frame has a button of its own to delete it, in sight while it is pointed at (#90): the cards stay.
   await editor.fitToScreen()
-  await page.getByRole('button', { name: 'Delete the group prod-mssql' }).click()
+  await editor.deleteFrame('prod-mssql')
   await expect(editor.groups).toHaveCount(0)
   await expect(editor.element('Netbank DB')).toBeVisible()
   await editor.undo()

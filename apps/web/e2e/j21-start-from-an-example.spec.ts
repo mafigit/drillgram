@@ -60,6 +60,40 @@ test('J21 The example fills the landscape and can be drilled into', async ({ pag
   expect(consoleErrors).toEqual([])
 })
 
+// #90: the question before deleting a box with parts names all that goes, as the delete takes it.
+test('J21 Deleting the Web Shop says first all that goes with it, and Search then finds none of it', async ({ page, editor, consoleErrors }) => {
+  await editor.open()
+  await page.getByRole('button', { name: 'Open the bookshop example' }).click()
+  await expect(editor.element('Web Shop')).toBeVisible()
+
+  await editor.delete('Web Shop')
+  const asking = page.getByRole('dialog', { name: 'Delete "Web Shop"?' })
+  await expect(asking).toContainText(
+    'Deletes Web Shop, its 6 containers and 4 components, 2 diagrams, the flow "Checkout" (5 steps) and 14 connections, and takes them off 1 view.',
+  )
+  await asking.getByRole('button', { name: 'Delete' }).click()
+  await expect(editor.element('Web Shop')).toHaveCount(0)
+  await expect(page.getByRole('status').filter({ hasText: 'Deleted "Web Shop"' })).toBeVisible()
+
+  // The 6 containers and 4 components it named: Search finds none of them.
+  const parts = ['Single-Page App', 'Mobile App', 'Shop API', 'Product Database', 'Search Index', 'Basket Cache', 'Sign-in Guard', 'Catalogue', 'Basket', 'Checkout']
+  await page.getByRole('button', { name: 'Search' }).click()
+  const field = page.getByRole('combobox', { name: 'Search' })
+  const found = page.getByRole('listbox', { name: 'Found objects' }).getByRole('option')
+  for (const name of parts) {
+    await field.fill(name)
+    await expect(found.filter({ hasText: new RegExp(`^${name}`) })).toHaveCount(0)
+  }
+  await page.keyboard.press('Escape')
+
+  // One undo brings all of it back.
+  await editor.undo()
+  await expect(editor.element('Web Shop')).toBeVisible()
+  await editor.drillDown('Web Shop')
+  await expect(editor.element('Shop API')).toBeVisible()
+  expect(consoleErrors).toEqual([])
+})
+
 test('J21 An empty workspace offers one main action: the first box', async ({ page, editor, consoleErrors, hasTouch }) => {
   await editor.open()
   const empty = page.getByRole('group', { name: 'Start' })

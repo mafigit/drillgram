@@ -359,6 +359,8 @@ import { TOUR_BOX, TOUR_DEPLOYMENT, TOUR_FLOW } from '../tour/steps'
 import type { TourPlace, TourScene } from '../tour/steps'
 // The tutorials (Tutorial 2/11): the lesson beside the canvas and the catalogue.
 import type { Nav } from '@drillgram/model'
+import { deletedText } from '@drillgram/model'
+import type { History } from '@drillgram/model'
 import LessonPanel from './tutorial/LessonPanel.vue'
 import TutorialCatalogue from './tutorial/TutorialCatalogue.vue'
 import { useLesson } from '../composables/useLesson'
@@ -405,7 +407,10 @@ const viewPath = (viewId: string, rootViewId: string) => viewPathOf(route, viewI
 /** Tool calls of an agent at work through the editor (an import, "Arrange"): their changes are the agent's (J7). */
 let agentWork = 0
 const dispatch = (event: WorkspaceEvent) => {
-  if (!frozen.value) store.dispatch(event, agentWork > 0 ? 'agent' : undefined)
+  if (frozen.value) return
+  const was = history.value
+  store.dispatch(event, agentWork > 0 ? 'agent' : undefined)
+  sayDeleted(was)
 }
 /** Working on this workspace with others; a guest is in somebody else's (collab/, J19). */
 const sharing = store.sharing
@@ -1080,11 +1085,16 @@ const agentStore: WorkspaceStore = {
   ...store,
   dispatch: (event) => {
     refuseWhileViewing()
+    const was = history.value
     store.dispatch(event, 'agent')
+    sayDeleted(was)
   },
   dispatchSaved: (event) => {
     refuseWhileViewing()
-    return store.dispatchSaved(event, 'agent')
+    const was = history.value
+    const saved = store.dispatchSaved(event, 'agent')
+    sayDeleted(was)
+    return saved
   },
   restore: () => {
     refuseWhileViewing()
@@ -2736,6 +2746,7 @@ function selectGroup(groupId: string, besides = false) {
   if (!groups.some((group) => group.id === groupId)) return
   const cards = cardsWithin(groups, groupId)
   selectNext = besides ? [...new Set([...selected.value, ...cards])] : cards
+  chosenFrame.value = groupId
   rebuildNodes()
 }
 
@@ -4566,6 +4577,53 @@ const edges = computed<ConnectionEdge[]>(() => {
 // node goes with its last card (J82).
 const selected = computed(() => nodes.value.filter((n) => n.selected).map((n) => n.id))
 
+// A frame's × shows while the frame is pointed at, has the focus (CSS), or is chosen by its name
+// while its cards stay selected (#90): never at rest, where eleven of them stood on a cloud's
+// diagram, one click from deleting a frame.
+const chosenFrame = ref<string>()
+watch(selected, (cards) => {
+  const id = chosenFrame.value
+  if (id === undefined) return
+  const within = cardsWithin(view.value.groups ?? [], id)
+  if (within.length === 0 || within.some((card) => !cards.includes(card))) chosenFrame.value = undefined
+})
+watch(viewId, () => (chosenFrame.value = pointedFrame.value = undefined))
+/**
+ * The frame under a mouse or a pen: the one whose name or button it is on (a name can stand above
+ * its frame), else the innermost around it. A frame lets the pointer through to the canvas, so it
+ * is found by where the pointer is.
+ */
+const pointedFrame = ref<string>()
+let framePointing = 0
+function onCanvasPointerMove(event: PointerEvent) {
+  if (event.pointerType === 'touch' || (view.value.groups ?? []).length === 0) return
+  const own = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-frame]')?.dataset.frame : undefined
+  if (own !== undefined) {
+    cancelAnimationFrame(framePointing)
+    framePointing = 0
+    pointedFrame.value = own
+    return
+  }
+  if (framePointing !== 0) return
+  const [canvas, x, y] = [event.currentTarget as HTMLElement, event.clientX, event.clientY]
+  framePointing = requestAnimationFrame(() => {
+    framePointing = 0
+    let found: { id?: string; area: number } = { area: Infinity }
+    for (const frame of canvas.querySelectorAll<HTMLElement>('[data-frame]')) {
+      const box = frame.getBoundingClientRect()
+      const area = box.width * box.height
+      if (x >= box.left && x <= box.right && y >= box.top && y <= box.bottom && area < found.area) found = { id: frame.dataset.frame, area }
+    }
+    pointedFrame.value = found.id
+  })
+}
+function onCanvasPointerLeave() {
+  cancelAnimationFrame(framePointing)
+  framePointing = 0
+  pointedLine.value = pointedFrame.value = undefined
+}
+onBeforeUnmount(() => cancelAnimationFrame(framePointing))
+
 // What this browser has selected is said to the others who have the workspace open (J134):
 // the reader's own state, no change of the workspace, so a viewer's too. Said when it changes.
 let selectionSaid = ''
@@ -4899,6 +4957,25 @@ function removeSelected(given?: string[] | Event) {
   return removeCardsOf(cards)
 }
 
+/** The line Delete deletes while no card is selected (#90): the chosen one, a connection of the model. */
+const lineToDelete = computed(() => workspace.value.model.connections.find((c) => c.id === chosenLine.value))
+/** What the toolbar's Delete deletes, in its title. */
+const deleteTitle = computed(() => {
+  if (viewingPast.value) return PAST
+  const cards = selected.value
+  if (cards.length > 0) return cards.length === 1 ? `Delete "${objectName(cards[0]!)}"` : `Delete ${cards.length} cards`
+  const line = lineToDelete.value
+  return line ? `Delete the line "${objectName(line.from)}" to "${objectName(line.to)}"` : 'Select the cards to delete first, or a line'
+})
+/** Delete, from the toolbar or the key: the selected cards, else the chosen line. */
+function deleteSelection() {
+  if (selected.value.length > 0 || frozen.value) return removeSelected()
+  const line = lineToDelete.value
+  if (!line) return
+  dispatch({ type: 'connectionsRemoved', connections: [line.id] })
+  chosenLine.value = undefined
+}
+
 function confirmLeaveOff() {
   const asked = leaving.value
   leaving.value = undefined
@@ -5136,13 +5213,24 @@ const redo = () => step(1)
 
 // What undo, redo and Arrange changed, said for a moment over the canvas (J125): a change seen
 // only as cards that glide, or a line that is gone, is easily missed. It takes no focus.
-const changeNote = shallowRef<{ text: string; undoes?: number }>()
+const changeNote = shallowRef<{ text: string; undoes?: number; undoLabel?: string }>()
 const CHANGE_NOTE_FOR = 5000
 let changeNoteEnd: ReturnType<typeof setTimeout> | undefined
-/** `undoes`: the cursor of the change its "Undo" takes back. */
-function sayChange(text: string, undoes?: number) {
-  changeNote.value = { text, undoes }
+/** `undoes`: the cursor of the change its "Undo" takes back; `undoLabel`: what that Undo says it does. */
+function sayChange(text: string, undoes?: number, undoLabel = 'Undo arranging') {
+  changeNote.value = { text, undoes, undoLabel }
   holdChangeNote(false)
+}
+/**
+ * Every delete answers with the same chip and its Undo (#90): a card, a line, a frame, a view,
+ * several at once, from the toolbar, a key, a menu or an agent. `was`: the history before the
+ * change; nothing is said when it was not logged.
+ */
+function sayDeleted(was: History) {
+  const now = history.value
+  if (now === was || now.cursor === 0 || now.cursor !== now.log.length) return
+  const text = deletedText(now.states[now.cursor - 1]!, now.log[now.cursor - 1]!.event)
+  if (text !== undefined) sayChange(text, now.cursor, 'Undo deleting')
 }
 /** Held while the pointer or the keyboard is on it, so its "Undo" does not go away under it. */
 function holdChangeNote(held: boolean) {
@@ -5421,7 +5509,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
     // A message or fragment of a sequence diagram (J107), a state change, message or constraint of a timing diagram (J115), else the selected cards.
     if (interactionSelected.value) removeInteractionItem()
     else if (timingSelected.value) removeTimingItem()
-    else removeSelected()
+    else deleteSelection()
   } else if (key === 'a' && event.shiftKey) {
     // The same as the button: canvas/shortcuts.ts lists the keys for the legend. Not A alone: a
     // letter that changes the whole diagram is too easily pressed by mistake (WCAG 2.1.4).
@@ -6086,7 +6174,8 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         @click.capture="(event: MouseEvent) => (onPickPress(event), onCanvasClick(event))"
         @pointerdown.capture="onPickPress"
         @pointerover="onCanvasPointerOver"
-        @pointerleave="pointedLine = undefined"
+        @pointermove="onCanvasPointerMove"
+        @pointerleave="onCanvasPointerLeave"
         @dblclick.capture="onCanvasDoubleClick"
       >
         <VueFlow
@@ -6410,7 +6499,8 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                 v-for="frame in groupFrames"
                 :key="frame.id"
                 data-testid="card-group"
-                class="card-group pointer-events-none absolute top-0 left-0 rounded-2xl border"
+                :data-frame="frame.id"
+                class="card-group group/frame pointer-events-none absolute top-0 left-0 rounded-2xl border"
                 :class="[
                   frame.style || frame.colour ? 'is-styled' : '',
                   frame.style && !frame.style.dashed ? 'border-solid' : 'border-dashed',
@@ -6450,17 +6540,20 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                   <strong class="card-group-name max-w-full truncate text-xs leading-tight font-semibold">{{ frame.name }}</strong>
                   <span v-if="frame.type" class="text-muted-foreground max-w-full truncate text-[10px] leading-tight">[{{ frame.type }}]</span>
                 </button>
-                <!-- In sight on the frame itself: the cards stay, one undo brings the frame back. -->
+                <!-- On the frame itself while it is pointed at, focused or chosen (#90): the cards stay, the
+                     chip's Undo brings the frame back. 24 px of the screen whatever the zoom, 44 for a finger, and a
+                     pixel to spare: the zoom's division rounds down. -->
                 <button
                   v-if="!frozen"
                   type="button"
                   :aria-label="`Delete the group ${frame.name}`"
                   title="Delete this frame: its cards stay"
-                  class="nodrag nopan text-muted-foreground hover:bg-accent hover:text-foreground pointer-events-auto absolute top-1 right-1 grid size-5 place-items-center rounded-md"
+                  class="nodrag nopan text-muted-foreground hover:bg-accent hover:text-foreground pointer-events-auto absolute top-1 right-1 grid size-[calc(25px/var(--zoom,1))] place-items-center rounded-md pointer-coarse:size-[calc(45px/var(--zoom,1))]"
+                  :class="pointedFrame === frame.id || chosenFrame === frame.id ? 'visible' : 'invisible group-focus-within/frame:visible'"
                   @click.stop="deleteGroupFrame(frame.id)"
                   @dblclick.stop
                 >
-                  <XIcon class="size-3.5" aria-hidden="true" />
+                  <XIcon class="size-[calc(14px/var(--zoom,1))]" aria-hidden="true" />
                 </button>
               </div>
               <!-- The box around the opened one (J96): its boundary, dashed, around the frame and the
@@ -6944,7 +7037,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           <span data-testid="change-note" class="truncate">{{ changeNote.text }}</span>
           <template v-if="changeNote.undoes !== undefined">
             <span class="text-muted-foreground" aria-hidden="true">·</span>
-            <Button ref="changeNoteUndo" variant="ghost" size="sm" aria-label="Undo arranging" @click="undoFromNote">Undo</Button>
+            <Button ref="changeNoteUndo" variant="ghost" size="sm" :aria-label="changeNote.undoLabel" @click="undoFromNote">Undo</Button>
           </template>
         </div>
       </div>
@@ -7336,9 +7429,9 @@ function onPickPress(event: PointerEvent | MouseEvent) {
             size="lg"
             class="text-destructive hover:bg-destructive/10 hover:text-destructive"
             aria-label="Delete"
-            :title="viewingPast ? PAST : selected.length > 0 ? 'Delete the selected cards' : 'Select the cards to delete first'"
-            :disabled="viewingPast || selected.length === 0"
-            @click="removeSelected"
+            :title="deleteTitle"
+            :disabled="viewingPast || (selected.length === 0 && !lineToDelete)"
+            @click="deleteSelection"
           >
             <Trash2Icon aria-hidden="true" />
             <span class="max-sm:sr-only">Delete</span>

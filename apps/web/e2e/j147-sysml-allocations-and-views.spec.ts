@@ -329,7 +329,7 @@ test('J147 A view inside a view is a view of its own: a tab of the box, its own 
   // The view around them deleted: the two stay, written in the package.
   await editor.drillDown('Car')
   await editor.goToView('tables')
-  await page.getByRole('button', { name: 'Delete the view tables' }).click()
+  await editor.deleteView('tables')
   await expect(editor.views.filter({ hasText: /^(engines|wheels)$/ })).toHaveCount(2)
   await editor.backTo('Overview')
   const written = await text(await editor.exportAs('SysML v2'))

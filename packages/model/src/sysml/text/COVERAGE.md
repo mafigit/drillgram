@@ -125,7 +125,8 @@ by its qualified name as a string (names unquoted, joined by `::`), so a renamed
 row nobody reads, not a broken reference. Each row is the name, x, y, width, height; numbers are
 kept to a hundredth. It is plain metadata as SysML 2.0 writes it (8.2.2.27): the usages' bodies
 only redefine the definition's features with literal values and sequences of them, which
-metadata takes; `view` is a reserved word, hence `viewName`.
+metadata takes; `view` is a reserved word, hence `viewName`. The pilot implementation of the Release 2026-10 (0.64.0) reads it without
+an error or a warning, with its standard library loaded (`deploy/sysml-check`, SysML 10/10).
 
 ```
 package DiagramLayouts {
@@ -150,7 +151,6 @@ package DiagramLayouts {
 | --- | --- |
 | A layout written and taken out again gives the text back byte for byte, but for a text that ends in a line of spaces or mixes line ends | Taking a member out keeps no more blank lines than were on either side and writes the text's first line end; 308 of the 310 files below come back byte for byte |
 | References to a renamed or moved element | Not followed: the export (SysML 4/10 on) knows what it renamed and edits the references with `setReferences` |
-| Whether the official pilot implementation accepts the layout | Written from the grammar (metadata usage, `MetadataBodyUsage`: redefinitions with a value); checked against other tools in SysML 10/10 |
 | `*/` in a doc | A comment cannot hold it: written `* /` |
 
 ## Measured on the Release repository (not committed)

@@ -40,7 +40,10 @@ test('J149 The past is read-only until "Restore this version"', async ({ page, e
   const before = await among()
   await editor.move('Billing', { x: 48, y: 0 })
   await expect(editor.pastBar).toContainText('Viewing change 2 of 4')
-  expect(await among()).toEqual(before)
+  // To half a pixel: on a tablet the zoomed canvas pans by fractions that round apart (4e-6 px).
+  const after = await among()
+  expect(after.x).toBeCloseTo(before.x, 0)
+  expect(after.y).toBeCloseTo(before.y, 0)
   await expect(page.getByRole('button', { name: 'Redo', exact: true })).toBeEnabled()
 
   // Every edit control is there, disabled, and says why; the toolbar keeps its width.

@@ -5482,6 +5482,15 @@ large as that one. The title `flightControl : FlightControlAndSensing` stands on
 the cards it holds, none of them over it. Zoomed out, its "has parts" badge is clear of the badge
 of `^imu` it holds.
 
+A third test imports a package "Satellites": the part defs "CameraPayload" (ports `control`,
+`videoOut`, `pwr`), "Computer" (ports `camCtl`, `tmIn`, `pwrIn`), "PowerUnit" (port `busOut`),
+"Bus" (the parts `obc : Computer` and `eps : PowerUnit`) and "Satellite" (the parts `camera :
+CameraPayload` and `bus : Bus`, its ports connected `camCtl` to `control`, `videoOut` to `tmIn`,
+`busOut` to `pwr` and to `pwrIn`, and `camera` to `eps`). It opens "Satellites", then "Satellite".
+
+Expected: each line ends on the ports (or parts) it names and runs around the cards: it leaves a
+port on the side away from the port's owner, and crosses neither `camera`, `^obc` nor `^eps`.
+
 ## J153 SysML reads as SysML
 
 Test: `apps/web/e2e/j153-sysml-reads-as-sysml.spec.ts`

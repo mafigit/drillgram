@@ -197,3 +197,69 @@ test('J152 A part from a definition is as tall as its ports need; a container ke
   expect(overlaps(await boxOf(badge), await boxOf(inner))).toBe(false)
   expect(consoleErrors).toEqual([])
 })
+
+/**
+ * A small satellite of our own: a camera beside a bus that holds the computer and the power unit,
+ * every connection between ports from the definitions, one between two parts.
+ */
+const SATELLITE = `package Satellites {
+    port def Power;
+    port def Telemetry;
+    port def CameraControl;
+    part def CameraPayload {
+        port control : ~CameraControl;
+        port videoOut : Telemetry;
+        port pwr : ~Power;
+    }
+    part def Computer {
+        port camCtl : CameraControl;
+        port tmIn : ~Telemetry;
+        port pwrIn : ~Power;
+    }
+    part def PowerUnit {
+        port busOut : Power;
+    }
+    part def Bus {
+        part obc : Computer;
+        part eps : PowerUnit;
+    }
+    part def Satellite {
+        part camera : CameraPayload;
+        part bus : Bus;
+        connect bus.obc.camCtl to camera.control;
+        connect camera.videoOut to bus.obc.tmIn;
+        connect bus.eps.busOut to camera.pwr;
+        connect bus.eps.busOut to bus.obc.pwrIn;
+        connect camera to bus.eps;
+    }
+}
+`
+
+test('J152 A connection to a port comes to it from outside its owner, around the cards', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.importSysml(SATELLITE, 'satellites.sysml')
+  await editor.drillDown('Satellites')
+  await editor.drillDown('Satellite')
+  await expect(editor.element('obc').getByTestId('sysml-title')).toHaveText('^obc : Computer')
+
+  // The cards a line may not cross: every part that holds no other, the ports' owners among them.
+  const cards = await Promise.all(['camera', 'obc', 'eps'].map(async (name) => ({ name, box: await boxOf(editor.element(name)) })))
+  const within = (point: { x: number; y: number }, box: Box) => point.x > box.x + 1 && point.x < box.x + box.width - 1 && point.y > box.y + 1 && point.y < box.y + box.height - 1
+  const lines = [
+    ['camCtl to control', 'camCtl', 'control'],
+    ['videoOut to tmIn', 'videoOut', 'tmIn'],
+    ['busOut to pwr', 'busOut', 'pwr'],
+    ['busOut to pwrIn', 'busOut', 'pwrIn'],
+    ['camera to eps', 'camera', 'eps'],
+  ] as const
+  for (const [name, from, to] of lines) {
+    const line = editor.relationships.and(page.getByRole('button', { name, exact: true }))
+    // It ends on the ports it names...
+    await expect.poll(() => runsBetween(editor, line, editor.element(from), editor.element(to)), name).toBe(true)
+    // ...and runs around the cards, its ports' owners too: it leaves a port on the side away from
+    // its owner, never through the card the port stands on.
+    const crossed = (await editor.pointsAlong(line)).flatMap((point) => cards.filter((card) => within(point, card.box)).map((card) => card.name))
+    expect([...new Set(crossed)], `${name} crosses`).toEqual([])
+  }
+  expect(consoleErrors).toEqual([])
+})

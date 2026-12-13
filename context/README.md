@@ -1096,9 +1096,10 @@ Project started 2026-11-03.
   (`pages/HomePage.vue`, `components/home/`): the app's name, "New workspace", the sections Home
   (`/`), Favourites (`/favourites`), Browse (`/browse`) and Search (`/search`), at its foot the
   account or, without a server, "About this site"; on a phone (below 640 px) it folds to "Menu".
-  Home has a search field, "Start something new" (a blank workspace, the examples of J90 and the
-  courses of "Learn", each in a workspace of its own, open at once; one row that fades out at the
-  end that goes on past the edge, J157) and "Recent" (the
+  Home has a search field, "Start something new" (a blank workspace, "Untitled", made at once
+  without a question, and the examples of J90, each in a workspace of its own; a grid of tiles
+  with pictures of the examples' diagrams, J160), "Courses" (`HomeCourses.vue`, each course with
+  where the learner is and its progress, J159) and "Recent" (the
   12 opened last, those never opened after them, the newest first): name, when it was last
   opened in words ("Opened 5 minutes ago"), with a server its owner, and a star. Browse lists
   them all, sorted by last opened, name or when made, filtered by owner with a server, as a list
@@ -1166,7 +1167,7 @@ Project started 2026-11-03.
   (`handle`: the class `tour-handle` on the page, `main.css`). Where the canvas is worked on, the
   card goes to the far corner (`away`). The last card offers "Start your own diagram", which opens
   the workspace the tour began in and takes the example's away, "Keep the example", which ends the
-  tour there, and "Take a course" (the courses of "Learn"). The editor is made anew for each workspace, so what the tour is at (its
+  tour there, and "Take a course" (the courses of "Courses"). The editor is made anew for each workspace, so what the tour is at (its
   step, the workspace it began in, the example's) is kept for the tab (`tour/run.ts`,
   `sessionStorage`): the tour goes on in the example's workspace, and after a reload, and only
   there. The steps, what each points at (CSS selectors, mostly a button's `aria-label`) and how it
@@ -1181,7 +1182,7 @@ Project started 2026-11-03.
   the history, Arrange, the File menu, themes, working together, agents) is left to where it is
   used: a new feature gets no step.
 - Tutorials (J118, J119, 2026-12-05; Tutorial 2/11): courses taken in the editor itself.
-  "Learn" (the workspace menu, the empty canvas, the tour's last card) opens the catalogue
+  "Courses" (the workspace menu, the empty canvas, the tour's last card; "Learn" until J162) opens the catalogue
   (`components/tutorial/TutorialCatalogue.vue`, `tutorials/catalogue.ts`): each course with
   Start or Resume and its About card. A course opens in a new workspace named after it
   (`withLog`, its first entry the course's first checkpoint), so the learner's diagrams are
@@ -1211,7 +1212,7 @@ Project started 2026-11-03.
   model; the bookmark says which module that is, as a jump that changed nothing is not in the
   log, else the log: `loadedIn`), or from the module Back went to before it. So a reload keeps a
   jump, the learner's or an agent's, and Back and the outline still reach the modules before it.
-  Leaving the course's workspace leaves the lesson behind; "Learn" offers Resume. The checks get `nav` (the view, the breadcrumb, the panel open
+  Leaving the course's workspace leaves the lesson behind; "Courses" offers Resume. The checks get `nav` (the view, the breadcrumb, the panel open
   beside the canvas, the perspective, the colour-vision preview of the menu "More") and the key's entries of the canvas; "Do it for me" may open a view or a panel, or set the preview.
   A module can be done in a workspace of its own (`fresh`; the C4 course's last, the learner's
   own system; Tutorial 10/11): "Next" into it or a jump to it makes a new workspace with the
@@ -1234,7 +1235,7 @@ Project started 2026-11-03.
   and their view opens and the diagram is fitted; progress (the outline, `tutorial_status`) is
   the same whichever workspace of the course is open: steps of another part count by what the
   bookmark kept (`stepDoneIn`, `keptPart` when a part's workspace is left). The bookmark knows
-  each part's workspace (`parts`): a jump from "My system" to an earlier module goes to the
+  each part's workspace (`parts`): a jump from "The C4 model: your system" to an earlier module goes to the
   course's workspace (`jump` in the bookmark, loaded when the lesson opens there), a jump to the
   learner's own module opens their workspace again as it is, and starting or entering a part
   takes up a workspace of that name the course made before (in another browser) instead of a
@@ -1260,13 +1261,13 @@ Project started 2026-11-03.
   a sort in a wrong group, never their group) and a pick's `found` of `of`; a check names every
   fault it finds; `load_tutorial_checkpoint` in a workspace of the learner's own diagram is
   refused without `overwrite: true`.
-- The C4 course (J120, 2026-12-05; Tutorial 6/11 to 11/11): "Learn" offers it, loaded only when
+- The C4 course (J120, 2026-12-05; Tutorial 6/11 to 11/11): "Courses" offers it, loaded only when
   it starts (`tutorials/c4/`, `c4Tutorial`). 17 modules, 0 to 16 (the panel counts from 1),
   about 120 steps and three hours, on Bike Share, a made-up city bike-sharing company with
   no name, and its Ride Platform: why diagrams confuse, the vocabulary, system context, boxes
   and arrows, containers, what makes one container, components, code, a flow, deployment, the
   landscape, teams and queues, notation, working at scale, a review of "Scooter Share", and
-  the learner's own system in a workspace of its own ("My system"). Modules 0 to 4 turn a
+  the learner's own system in a workspace of its own ("The C4 model: your system"). Modules 0 to 4 turn a
   plain sketch into C4 without drawing it again (Change kind, Move into). Every module ends at
   a stored checkpoint (`checkpoints.json`, written by the integrity test), so a jump and "Do it
   for me" agree. The opened Cloud Region's nodes stand in three columns: shown whole beside the
@@ -1541,6 +1542,23 @@ Project started 2026-11-03.
   below 500 px of height. The components' styles keep to the shadow and radius scales and take no
   hue of Tailwind's palette (the alignment guides are `--line-green`), checked in
   `shadow-scale.spec.ts`.
+- The critique of Home and the courses of 2026-12-13 worked off (J159 to J163). The fixture course
+  is "How courses work" (it was "Try the tutorials"), and "Learn" is "Courses" everywhere, the
+  agent's tool texts too. The bookmark keeps where the learner is (`at`: module and step of all),
+  which Home's courses and the rows of course workspaces say (`composables/useCourses.ts`,
+  `bookmarkOfWorkspace`, `progressOf`); `openCourse` resumes when the course's workspace is known,
+  else starts it. Pictures of diagrams (`lib/previews.ts`, `components/home/DiagramPreview.vue`) are
+  kept in the browser (`drillgram.previews`, the last 60 workspaces, at most 60 boxes each),
+  written by the editor as the diagram changes (debounced) and as it closes; the examples' pictures
+  are made from the examples themselves. A row of Home has a "More" menu (Rename, Duplicate,
+  Delete; `duplicate` in `useWorkspaces.ts`, "Name (copy)"); deleting a course's workspace says
+  the learner's place goes with it (`courseGoesWith`). A browser that never saw the tour is
+  welcomed on Home (`HomeWelcome.vue`; `drillgram.home.welcome` = `away` after "Not now"). The
+  lesson: header "Module X of Y · title · Step n of m" with a progress bar, "Clue" (not "Hint"),
+  "What to remember" after the work, "Stay" the primary button of the gate, a note with "Reopen"
+  after Close (`closed`, 8 s), and an end that offers the steps still open (`openStep`), the next
+  course (`courseAfter`) and Home. Import is grouped (`group` in `menuEntry.ts`): Text, Examples
+  and workspaces, From other tools.
 
 ## Main parts
 

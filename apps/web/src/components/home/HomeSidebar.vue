@@ -27,9 +27,13 @@ const SECTIONS = [
 
 <template>
   <div class="bg-sidebar text-sidebar-foreground flex h-full w-60 flex-col gap-4 border-r p-3">
-    <div class="flex items-center gap-2 px-1.5 pt-1">
-      <img :src="logo" alt="" class="size-6 rounded-md" />
-      <h1 class="text-sm font-semibold tracking-tight">Drillgram</h1>
+    <div class="flex flex-col gap-0.5 px-1.5 pt-1">
+      <div class="flex items-center gap-2">
+        <img :src="logo" alt="" class="size-6 rounded-md" />
+        <h1 class="text-sm font-semibold tracking-tight">Drillgram</h1>
+      </div>
+      <!-- What the app is, in its own words (J160). -->
+      <p class="text-muted-foreground text-xs leading-snug">Architecture diagrams you can drill into.</p>
     </div>
     <Button class="justify-start" @click="emit('new')">
       <PlusIcon aria-hidden="true" />

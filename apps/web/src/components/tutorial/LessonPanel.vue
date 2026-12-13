@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import { RouterLink, useRouter } from 'vue-router'
 import { onKeyStroke, useElementSize, useEventListener, useWindowSize } from '@vueuse/core'
 import {
   CheckIcon,
   ChevronDownIcon,
-  LightbulbIcon,
   LoaderCircleIcon,
+  MessageCircleQuestionMarkIcon,
   PanelLeftCloseIcon,
   PanelLeftOpenIcon,
   ScanSearchIcon,
@@ -16,7 +17,10 @@ import { Button } from '@/components/ui/button'
 import { renderMarkdown } from '@/lib/markdown'
 import { vCopyCode } from '@/lib/copyCode'
 import { useSpotlight } from '../../composables/useSpotlight'
+import { useCourses } from '../../composables/useCourses'
+import { openCourse } from '../../composables/useLesson'
 import type { Lesson } from '../../composables/useLesson'
+import { courseAfter } from '../../tutorials/catalogue'
 import { SHOW_ME } from '../../tutorials/anchors'
 import { forTouch } from '../../tutorials/touch'
 import LessonQuiz from './LessonQuiz.vue'
@@ -44,12 +48,13 @@ const module = lesson.module
 
 /**
  * On a phone: pulled up for the whole step. A new step lets it rest again, so the canvas gets its
- * room back (#57); at rest it shows the step and its checks, and a step with nothing to check (to
- * read, a quiz) its text and question too: there is nothing else to look at.
+ * room back (#57); at rest it shows the step, how its text begins, its checks and the help for it
+ * (J163): the instruction and the help are never behind the handle. A step with nothing to check
+ * (to read, a quiz) shows its whole text and question: there is nothing else to look at.
  */
 const expanded = ref(false)
 const whole = computed(() => !props.narrow || expanded.value)
-const textShown = computed(() => whole.value || step.value?.kind === 'read' || step.value?.kind === 'quiz')
+const textCut = computed(() => !whole.value && step.value?.kind !== 'read' && step.value?.kind !== 'quiz')
 watch(
   () => step.value?.id,
   () => (expanded.value = false),
@@ -122,9 +127,18 @@ watch(
   { immediate: true },
 )
 
-// The header: the module, cut short when its title is long, and the step's count, always whole (#57).
-const whereModule = computed(() => `Module ${lesson.place.value.module + 1} · ${module.value?.title ?? ''}`)
+// The header: where in the whole course and in the module, always whole, and the module's title
+// on a line of its own under them (#57, J159).
+const whereModule = computed(() => `Module ${lesson.place.value.module + 1} of ${tutorial.value?.modules.length ?? 0}`)
 const whereStep = computed(() => `Step ${lesson.place.value.index + 1} of ${module.value?.steps.length ?? 0}`)
+/** How far into the whole course the open step is, 0 to 100: the hairline under the header. */
+/** The steps done of all, as the end says them ("1 of 7 steps done"), from the bookmark: no check runs for it. */
+const progress = computed(() => {
+  const all = new Set(tutorial.value?.modules.flatMap((one) => one.steps.map((step) => step.id)) ?? [])
+  if (all.size === 0) return 0
+  const finished = new Set(lesson.bookmark.value?.finished ?? [])
+  return Math.round(([...all].filter((id) => finished.has(id)).length / all.size) * 100)
+})
 /** The rail's words: the step of the module, and the checks passed. */
 const brief = computed(() => {
   const at = lesson.place.value
@@ -139,7 +153,23 @@ const text = computed(() => {
   // A finger taps: a step without words of its own for touch gets them from its text (#57).
   return renderMarkdown(props.touch ? (now.touch ?? forTouch(now.text)) : now.text)
 })
-const remember = computed(() => (lesson.lastOfModule.value && module.value?.remember ? renderMarkdown(module.value.remember) : undefined))
+/**
+ * "What to remember", on the module's last step, once that step is behind the learner: a quiz
+ * answered right, a step's checks passed (J159). Shown before, it gave a quiz's answer away.
+ */
+const remember = computed(() => {
+  const now = step.value
+  if (!lesson.lastOfModule.value || !module.value?.remember || !now) return undefined
+  const earned = now.kind === 'quiz' ? (lesson.result.value?.right ?? false) : now.kind === 'read' || lesson.allPassed.value
+  return earned ? renderMarkdown(module.value.remember) : undefined
+})
+/** An open check's reason, unless the open check above gave the same one (J159). */
+const whyOf = (at: number) => {
+  const checks = lesson.checks.value
+  const why = checks[at]?.why
+  if (!why || checks[at]!.pass) return undefined
+  return checks.slice(0, at).some((one) => !one.pass && one.why === why) ? undefined : why
+}
 const hints = computed(() => (step.value?.hints ?? []).map((hint) => (props.touch ? forTouch(hint) : hint)))
 const solvable = computed(() => step.value?.kind === 'do' || step.value?.kind === 'fix')
 
@@ -207,6 +237,31 @@ const finishPressed = () => (ready.value ? lesson.finish() : (lesson.gate.value 
 const allSteps = computed(() => tutorial.value?.modules.flatMap((one) => one.steps) ?? [])
 const stepsDone = computed(() => (lesson.ended.value ? allSteps.value.filter(lesson.done).length : 0))
 const stepsLeft = computed(() => stepsDone.value < allSteps.value.length)
+/** The steps still open at the end, by their place: the first few are offered there (J159). */
+const OPEN_OFFERED = 3
+const openSteps = computed(() => {
+  const course = tutorial.value
+  if (!course || !lesson.ended.value) return []
+  return course.modules.flatMap((one, at) => one.steps.flatMap((each, index) => (lesson.done(each) ? [] : [{ step: each, place: { module: at, index } }])))
+})
+/** The course to go on with after this one, and what its press does. */
+const router = useRouter()
+const { action } = useCourses()
+const nextCourse = computed(() => (lesson.entry.value ? courseAfter(lesson.entry.value.id) : undefined))
+
+/** The outline in the course's parts, each with its modules; one part of all when it has none (J159). */
+const parts = computed(() => {
+  const modules = tutorial.value?.modules ?? []
+  const named = lesson.entry.value?.parts ?? [{ title: '', from: 0 }]
+  return named.map((part, at) => {
+    const until = named[at + 1]?.from ?? modules.length
+    return { title: part.title, modules: modules.slice(part.from, until).map((one, offset) => ({ one, at: part.from + offset })) }
+  })
+})
+/** A part whose modules are all done is folded, unless the learner is in it; the learner unfolds it. */
+const unfolded = ref<Record<string, boolean>>({})
+const partOpen = (part: { title: string; modules: { at: number }[] }) =>
+  unfolded.value[part.title] ?? (part.modules.some(({ at }) => at === lesson.place.value.module) || !part.modules.every(({ at }) => lesson.moduleDone(at)))
 </script>
 
 <template>
@@ -243,15 +298,16 @@ const stepsLeft = computed(() => stepsDone.value < allSteps.value.length)
 
     <template v-else-if="step && tutorial">
       <!-- On a phone, the handle that pulls the sheet up. -->
+      <!-- 44 px high, with its words: a finger takes it, and an eye knows what it does (J163). -->
       <button
         v-if="narrow"
         type="button"
-        class="flex h-5 w-full shrink-0 items-center justify-center"
-        aria-label="Show the whole step"
+        class="text-muted-foreground flex h-11 w-full shrink-0 flex-col items-center justify-center gap-1 text-xs"
         :aria-expanded="expanded"
         @click="pull"
       >
         <span class="bg-foreground/25 h-1 w-9 rounded-full" aria-hidden="true" />
+        <span class="flex items-center gap-1">Show the whole step<ChevronDownIcon class="size-3.5 transition-transform" :class="{ 'rotate-180': !expanded }" aria-hidden="true" /></span>
       </button>
 
       <header class="flex shrink-0 items-center gap-1 px-2 pt-1" :class="narrow ? 'pb-0' : 'pt-2 pb-1'">
@@ -262,37 +318,73 @@ const stepsLeft = computed(() => stepsDone.value < allSteps.value.length)
           title="The modules of the course"
           @click="lesson.outline.value = !lesson.outline.value"
         >
-          <span class="truncate">{{ whereModule }}</span>
-          <span class="shrink-0 whitespace-pre"> · </span>
-          <span class="shrink-0 tabular-nums">{{ whereStep }}</span>
+          <!-- Read as one line, "Module 4 of 17 · Containers · Step 2 of 5"; seen as the counts over the title. -->
+          <span class="where grid min-w-0 flex-1">
+            <span class="where-module tabular-nums">{{ whereModule }}</span>
+            <span class="sr-only"> · </span>
+            <span class="where-title text-foreground truncate text-sm">{{ module?.title }}</span>
+            <span class="where-dot whitespace-pre" aria-hidden="true"> · </span>
+            <span class="where-step tabular-nums">{{ whereStep }}</span>
+          </span>
           <ChevronDownIcon class="size-3.5 shrink-0 transition-transform" :class="{ 'rotate-180': lesson.outline.value }" aria-hidden="true" />
         </button>
         <Button v-if="!narrow" variant="ghost" size="icon-sm" class="text-muted-foreground" aria-label="Fold the lesson" title="Fold the lesson: the map gets its width back" @click="lesson.fold(true)">
           <PanelLeftCloseIcon aria-hidden="true" />
         </Button>
-        <Button variant="ghost" size="icon-sm" class="text-muted-foreground" aria-label="Close the lesson" title="Close the lesson: Learn, in the workspace menu, opens it again" @click="lesson.close()">
+        <Button variant="ghost" size="icon-sm" class="text-muted-foreground" aria-label="Close the lesson" title="Close the lesson: your place is kept, and Courses, in the workspace menu, opens it again" @click="lesson.close()">
           <XIcon aria-hidden="true" />
         </Button>
       </header>
+      <div
+        role="progressbar"
+        aria-label="Course progress"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        :aria-valuenow="progress"
+        class="bg-muted mx-4 mb-1 h-0.5 shrink-0 overflow-hidden rounded-full"
+      >
+        <div class="bg-foreground h-full transition-[width]" :style="{ width: `${progress}%` }" />
+      </div>
 
       <!-- The outline: the modules with their done marks, and a jump to any of them. -->
       <div v-if="lesson.outline.value" class="border-b px-3 pb-3">
-        <ul aria-label="Modules" class="flex flex-col">
-          <li v-for="(one, at) in tutorial.modules" :key="one.id" class="flex items-center gap-2 py-1">
-            <span
-              class="grid size-4 shrink-0 place-items-center rounded-full"
-              :class="lesson.moduleDone(at) ? 'bg-foreground text-background' : 'border-foreground/30 border'"
-              aria-hidden="true"
-            >
-              <CheckIcon v-if="lesson.moduleDone(at)" class="size-3" stroke-width="3" />
-            </span>
-            <span class="min-w-0 flex-1 truncate" :class="{ 'font-medium': at === lesson.place.value.module }">
-              <span class="text-muted-foreground tabular-nums">{{ at + 1 }}</span> {{ one.title }}
-              <span class="sr-only">{{ lesson.moduleDone(at) ? ', Done' : '' }}</span>
-            </span>
-            <Button variant="ghost" size="xs" :aria-label="`Jump to ${one.title}`" @click="lesson.jumpTo.value = at">Jump</Button>
-          </li>
-        </ul>
+        <!-- In the course's parts; a part done is folded. The whole row is the way to its module. -->
+        <div v-for="part in parts" :key="part.title" class="flex flex-col">
+          <button
+            v-if="part.title"
+            type="button"
+            class="text-muted-foreground hover:text-foreground flex items-center gap-1 pt-2 pb-1 text-left text-xs font-medium"
+            :aria-expanded="partOpen(part)"
+            @click="unfolded = { ...unfolded, [part.title]: !partOpen(part) }"
+          >
+            {{ part.title }}
+            <ChevronDownIcon class="size-3.5 transition-transform" :class="{ 'rotate-180': partOpen(part) }" aria-hidden="true" />
+          </button>
+          <ul v-show="partOpen(part)" :aria-label="part.title ? `Modules: ${part.title}` : 'Modules'" class="flex flex-col">
+            <li v-for="{ one, at } in part.modules" :key="one.id">
+              <button
+                type="button"
+                class="hover:bg-muted focus-visible:ring-ring/50 aria-[current=step]:bg-muted flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left outline-none focus-visible:ring-3"
+                :aria-label="`Jump to ${one.title}`"
+                :aria-current="at === lesson.place.value.module ? 'step' : undefined"
+                @click="lesson.jumpTo.value = at"
+              >
+                <span
+                  class="grid size-4 shrink-0 place-items-center rounded-full"
+                  :class="lesson.moduleDone(at) ? 'bg-foreground text-background' : 'border-foreground/30 border'"
+                  aria-hidden="true"
+                >
+                  <CheckIcon v-if="lesson.moduleDone(at)" class="size-3" stroke-width="3" />
+                </span>
+                <span class="min-w-0 flex-1 truncate" :class="{ 'font-medium': at === lesson.place.value.module }">
+                  <span class="text-muted-foreground tabular-nums">{{ at + 1 }}</span> {{ one.title }}
+                  <span class="sr-only">{{ lesson.moduleDone(at) ? ', Done' : '' }}</span>
+                </span>
+                <span v-if="at === lesson.place.value.module" class="text-muted-foreground shrink-0 text-xs">You are here</span>
+              </button>
+            </li>
+          </ul>
+        </div>
         <div v-if="jumping" class="bg-muted mt-2 flex flex-col gap-2 rounded-xl p-3" role="group" aria-label="Jump to a module">
           <p class="leading-snug">{{ jumpWords }}</p>
           <div class="flex justify-end gap-2">
@@ -303,22 +395,40 @@ const stepsLeft = computed(() => stepsDone.value < allSteps.value.length)
       </div>
 
       <!-- The moment the course is finished (#57): said once, in ink, with what is next. -->
+      <!-- Done only when every step is: with steps left, the end says so and leads to them (J159). -->
       <section v-if="lesson.ended.value" aria-labelledby="course-done" class="flex min-h-0 flex-1 flex-col items-start gap-3 overflow-y-auto px-4 pt-3 pb-4">
-        <span class="course-done-mark bg-foreground text-background grid size-9 place-items-center rounded-full" aria-hidden="true">
+        <span v-if="!stepsLeft" class="course-done-mark bg-foreground text-background grid size-9 place-items-center rounded-full" aria-hidden="true">
           <CheckIcon class="size-5" stroke-width="3" />
         </span>
-        <h3 id="course-done" class="text-base leading-tight font-semibold tracking-tight">Course done</h3>
+        <h2 id="course-done" class="text-base leading-tight font-semibold tracking-tight">{{ stepsLeft ? 'You reached the end' : 'Course done' }}</h2>
         <p class="leading-relaxed">
-          You finished "{{ tutorial.name }}".
+          {{ stepsLeft ? `You went through "${tutorial.name}".` : `You finished "${tutorial.name}".` }}
           <span class="text-muted-foreground tabular-nums">{{ stepsDone }} of {{ allSteps.length }} steps done.</span>
         </p>
-        <p class="text-muted-foreground leading-relaxed">
-          {{ stepsLeft ? 'The outline marks the modules with steps left; jump to any of them to do it again.' : 'Every module is behind you. The outline still opens any of them, to look at it again.' }}
-        </p>
+        <template v-if="stepsLeft">
+          <p class="leading-relaxed">{{ openSteps.length === 1 ? '1 step is still open:' : `${openSteps.length} steps are still open:` }}</p>
+          <ul aria-label="Steps still open" class="flex w-full flex-col gap-1">
+            <li v-for="{ step: open, place } in openSteps.slice(0, OPEN_OFFERED)" :key="open.id">
+              <Button variant="outline" size="sm" class="w-full justify-start" :aria-label="`Open ${open.title}`" @click="lesson.openStep(place)">
+                <span class="truncate">{{ open.title }}</span>
+              </Button>
+            </li>
+          </ul>
+          <p v-if="openSteps.length > OPEN_OFFERED" class="text-muted-foreground text-xs">{{ openSteps.length - OPEN_OFFERED }} more in the outline.</p>
+        </template>
+        <p v-else class="text-muted-foreground leading-relaxed">Every module is behind you. The outline still opens any of them, to look at it again.</p>
+        <div class="flex flex-wrap items-center gap-2 pt-1">
+          <Button v-if="nextCourse" size="sm" :aria-label="`${action(nextCourse)} ${nextCourse.name}`" @click="openCourse(nextCourse, router)">
+            {{ action(nextCourse) }} {{ nextCourse.name }}
+          </Button>
+          <Button variant="ghost" size="sm" as-child>
+            <RouterLink to="/">Home</RouterLink>
+          </Button>
+        </div>
       </section>
 
       <div v-else ref="body" class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pt-1 pb-3">
-        <h3 class="text-base leading-tight font-semibold tracking-tight">{{ step.title }}</h3>
+        <h2 class="text-base leading-tight font-semibold tracking-tight">{{ step.title }}</h2>
 
         <p v-if="lesson.bookmark.value?.pairAgain && whole" class="bg-muted flex items-start gap-2 rounded-xl p-2.5 text-xs leading-snug">
           <span class="flex-1">The course has a workspace of its own, so your agent was left behind: pair it again here with "Connect agent".</span>
@@ -328,7 +438,7 @@ const stepsLeft = computed(() => stepsDone.value < allSteps.value.length)
         </p>
 
         <!-- eslint-disable-next-line vue/no-v-html -- lib/markdown.ts makes it safe -->
-        <div v-show="textShown" v-copy-code class="lesson-text leading-relaxed" @click="onText" v-html="text" />
+        <div v-copy-code class="lesson-text leading-relaxed" :class="{ 'line-clamp-2': textCut }" @click="onText" v-html="text" />
 
         <ul v-if="lesson.checks.value.length > 0" aria-label="Checks" class="flex flex-col gap-2">
           <li v-for="status in lesson.checks.value" :key="status.id" class="flex items-start gap-2.5">
@@ -343,7 +453,7 @@ const stepsLeft = computed(() => stepsDone.value < allSteps.value.length)
             <span class="min-w-0 leading-snug">
               <span class="sr-only">{{ status.pass ? 'Done:' : 'Not done:' }}</span>
               <span :class="{ 'text-muted-foreground': status.pass }">{{ status.says }}</span>
-              <span v-if="!status.pass && status.why" class="text-muted-foreground block text-xs">{{ status.why }}</span>
+              <span v-if="whyOf(lesson.checks.value.indexOf(status))" class="text-muted-foreground block text-xs">{{ whyOf(lesson.checks.value.indexOf(status)) }}</span>
             </span>
           </li>
         </ul>
@@ -356,23 +466,25 @@ const stepsLeft = computed(() => stepsDone.value < allSteps.value.length)
           :kept="lesson.answer.value"
           :picking="lesson.picking.value"
           :name-of="nameOf"
+          :touch="touch"
           @answer="lesson.answerQuiz"
           @pick="lesson.picking.value = !lesson.picking.value"
         />
 
-        <template v-if="whole">
-          <ol v-if="lesson.hintsShown.value > 0" aria-label="Hints for this step" class="flex flex-col gap-1.5">
-            <li v-for="(hint, at) in hints.slice(0, lesson.hintsShown.value)" :key="at" class="bg-muted flex items-start gap-2 rounded-xl px-2.5 py-2 text-xs leading-snug">
-              <LightbulbIcon class="text-muted-foreground mt-px size-3.5 shrink-0" aria-hidden="true" />
-              <!-- eslint-disable-next-line vue/no-v-html -- lib/markdown.ts makes it safe -->
-              <span class="lesson-text" @click="onText" v-html="renderMarkdown(hint)" />
-            </li>
-          </ol>
+        <!-- A clue of the lesson, not a hint: the canvas's hints are notation rules (J159). -->
+        <ol v-if="whole && lesson.hintsShown.value > 0" aria-label="Clues for this step" class="flex flex-col gap-1.5">
+          <li v-for="(hint, at) in hints.slice(0, lesson.hintsShown.value)" :key="at" class="bg-muted flex items-start gap-2 rounded-xl px-2.5 py-2 text-xs leading-snug">
+            <MessageCircleQuestionMarkIcon class="text-muted-foreground mt-px size-3.5 shrink-0" aria-hidden="true" />
+            <!-- eslint-disable-next-line vue/no-v-html -- lib/markdown.ts makes it safe -->
+            <span class="lesson-text" @click="onText" v-html="renderMarkdown(hint)" />
+          </li>
+        </ol>
 
-          <div v-if="hints.length > lesson.hintsShown.value || step.showMe?.length || solvable" class="flex flex-wrap gap-1.5">
-            <Button v-if="hints.length > lesson.hintsShown.value" variant="ghost" size="sm" @click="lesson.hintsShown.value++">
-              <LightbulbIcon aria-hidden="true" />
-              {{ lesson.hintsShown.value === 0 ? 'Hint' : 'Another hint' }}
+        <!-- The help for the step, at rest too on a phone (J163). A clue pressed there shows the whole step. -->
+        <div v-if="hints.length > lesson.hintsShown.value || step.showMe?.length || solvable" class="-ml-2.5 flex flex-wrap gap-1">
+            <Button v-if="hints.length > lesson.hintsShown.value" variant="ghost" size="sm" @click="(lesson.hintsShown.value++, narrow && (expanded = true))">
+              <MessageCircleQuestionMarkIcon aria-hidden="true" />
+              {{ lesson.hintsShown.value === 0 ? 'Clue' : 'Another clue' }}
             </Button>
             <Button v-if="step.showMe?.length" variant="ghost" size="sm" :aria-pressed="lesson.spot.value !== undefined" @click="lesson.showMe()">
               <ScanSearchIcon aria-hidden="true" />
@@ -383,14 +495,13 @@ const stepsLeft = computed(() => stepsDone.value < allSteps.value.length)
               <WandSparklesIcon v-else aria-hidden="true" />
               Do it for me
             </Button>
-          </div>
+        </div>
 
-          <section v-if="remember" aria-label="What to remember" class="rounded-xl border p-3">
-            <h4 class="text-muted-foreground mb-1 text-xs font-medium">What to remember</h4>
-            <!-- eslint-disable-next-line vue/no-v-html -- lib/markdown.ts makes it safe -->
-            <div class="lesson-text leading-relaxed" v-html="remember" />
-          </section>
-        </template>
+        <section v-if="!textCut && remember" aria-label="What to remember" class="rounded-xl border p-3">
+          <h3 class="text-muted-foreground mb-1 text-xs font-medium">What to remember</h3>
+          <!-- eslint-disable-next-line vue/no-v-html -- lib/markdown.ts makes it safe -->
+          <div class="lesson-text leading-relaxed" v-html="remember" />
+        </section>
       </div>
 
       <footer class="flex shrink-0 flex-col gap-2 border-t px-3 py-2.5">
@@ -401,8 +512,9 @@ const stepsLeft = computed(() => stepsDone.value < allSteps.value.length)
         <div v-else-if="lesson.gate.value" class="flex flex-col gap-2" role="group" aria-label="Continue anyway?">
           <p class="leading-snug">{{ gateWords }}</p>
           <div class="flex justify-end gap-2">
-            <Button variant="ghost" size="sm" @click="lesson.gate.value = false">Stay</Button>
-            <Button size="sm" @click="lesson.last.value ? lesson.finish() : lesson.forward(true)">Continue anyway</Button>
+            <!-- Staying is the way the lesson suggests; going on anyway is the quiet one (J159). -->
+            <Button variant="ghost" size="sm" @click="lesson.last.value ? lesson.finish() : lesson.forward(true)">Continue anyway</Button>
+            <Button variant="default" size="sm" @click="lesson.gate.value = false">Stay</Button>
           </div>
         </div>
         <div v-else-if="lesson.backAsked.value" class="flex flex-col gap-2" role="group" aria-label="Back to the module before">
@@ -433,6 +545,22 @@ const stepsLeft = computed(() => stepsDone.value < allSteps.value.length)
 /* Over the canvas, the sheet floats over the map, as every tool over it does. */
 .lesson-over {
   box-shadow: 0 -10px 28px -14px color-mix(in oklch, var(--foreground) 35%, transparent);
+}
+
+.where {
+  grid-template-columns: auto auto 1fr;
+}
+.where-module {
+  grid-area: 1 / 1;
+}
+.where-dot {
+  grid-area: 1 / 2;
+}
+.where-step {
+  grid-area: 1 / 3;
+}
+.where-title {
+  grid-area: 2 / 1 / 3 / 4;
 }
 
 .rail-words {

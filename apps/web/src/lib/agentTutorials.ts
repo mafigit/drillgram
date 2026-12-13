@@ -64,7 +64,7 @@ export function quizStatus(quiz: Quiz, answer: QuizAnswer | undefined, ws: Works
 const checksForAgent = (checks: readonly CheckStatus[]) => checks.map(({ id, says, pass, why }) => ({ id, says, pass, ...(!pass && why !== undefined && { why }) }))
 
 const NO_COURSE = 'This workspace is no tutorial\'s. Start one with start_tutorial in an empty workspace, or the user opens the course\'s workspace '
-  + '(Learn in the workspace menu, then Resume) and pairs the agent again there.'
+  + '(Courses in the workspace menu, then Resume) and pairs the agent again there.'
 
 /** The lesson of this workspace, loaded and open; refused in a workspace of no course. */
 async function lessonHere(tab: TutorialTab) {
@@ -133,7 +133,7 @@ export async function runTutorialTool(tool: TutorialTool, tab: TutorialTab): Pro
       if (!course.load) throw new Error(`"${course.name}" is not ready yet: list_tutorials says which can be taken (available).`)
       if (tab.ws().model.objects.length > 0) {
         throw new Error('start_tutorial works only in an empty workspace, and this one has boxes. A course started from the app opens a '
-          + 'workspace of its own, which ends this pairing; so ask the user to start it with Learn in the workspace menu and to pair the '
+          + 'workspace of its own, which ends this pairing; so ask the user to start it with Courses in the workspace menu and to pair the '
           + 'agent again there, or to open an empty workspace and pair the agent there.')
       }
       await lesson.startHere(course, tab.commit)

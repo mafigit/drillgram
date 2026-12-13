@@ -4,12 +4,11 @@ import { CheckIcon, ChevronDownIcon, LoaderCircleIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { renderMarkdown } from '@/lib/markdown'
-import { useWorkspaces } from '../../composables/useWorkspaces'
-import { bookmarkOf } from '../../tutorials/bookmark'
-import { COURSES } from '../../tutorials/catalogue'
+import { useCourses } from '../../composables/useCourses'
+import { COURSES, courseLength } from '../../tutorials/catalogue'
 import type { CourseEntry } from '../../tutorials/catalogue'
 
-// The catalogue of tutorials (Tutorial 2/11), opened by "Learn": each course with what it
+// The catalogue of courses (Tutorial 2/11), opened by "Courses": each course with what it
 // teaches, Start or Resume, and its About card. A course opens in a workspace of its own.
 const props = defineProps<{
   open: boolean
@@ -18,22 +17,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ 'update:open': [open: boolean]; start: [course: CourseEntry]; resume: [course: CourseEntry, options: { review?: boolean }] }>()
 
-const { workspaces } = useWorkspaces()
-/**
- * A course started in this browser whose workspace is still there, or one whose workspace (named
- * after it) was made in another: it is resumed, not started a second time (#57).
- */
-const resumable = (course: CourseEntry) => {
-  const kept = bookmarkOf(course.id)
-  return workspaces.value.some((known) => (kept !== undefined && known.id === kept.workspace) || (known.name === course.name && known.role === 'owner'))
-}
-/** A course finished once in this browser: the card says so (#57, #64). */
-const finished = (course: CourseEntry) => resumable(course) && bookmarkOf(course.id)?.done === true
-/** Finished, and every step still done: it is offered to review. A jump back since forgot steps: to resume, and to review (#64). */
-const complete = (course: CourseEntry) => finished(course) && bookmarkOf(course.id)?.complete !== false
-/** What the course's button does. */
-const action = (course: CourseEntry) => (complete(course) ? 'Review' : resumable(course) ? 'Resume' : 'Start')
-const length = (minutes: number) => (minutes < 60 ? `About ${minutes} minutes` : `About ${Math.round(minutes / 60)} hours, over several sittings`)
+const { finished, complete, action } = useCourses()
 
 /** The About cards shown, by course, as HTML once loaded. */
 const cards = ref<Record<string, string | undefined>>({})
@@ -52,7 +36,7 @@ watch(
   <Dialog :open="open" @update:open="(now: boolean) => !starting && emit('update:open', now)">
     <DialogContent class="max-h-[90dvh] overflow-y-auto sm:max-w-xl" :aria-busy="starting !== undefined">
       <DialogHeader>
-        <DialogTitle>Tutorials</DialogTitle>
+        <DialogTitle>Courses</DialogTitle>
         <DialogDescription>Learn by doing, in the editor itself. A course opens in a workspace of its own: your diagrams stay as they are.</DialogDescription>
       </DialogHeader>
       <ul class="flex flex-col gap-2">
@@ -62,7 +46,7 @@ watch(
               <div class="flex min-w-0 flex-1 flex-col gap-0.5">
                 <h3 :id="`course-${course.id}`" class="font-medium">{{ course.name }}</h3>
                 <p class="text-muted-foreground flex items-center gap-1.5 text-xs">
-                  {{ length(course.minutes) }}
+                  {{ courseLength(course.minutes) }}
                   <template v-if="finished(course)">
                     <span aria-hidden="true">·</span>
                     <span class="text-foreground inline-flex items-center gap-1 font-medium"><CheckIcon class="size-3.5" stroke-width="2.5" aria-hidden="true" />{{ complete(course) ? 'Course done' : 'Finished' }}</span>
@@ -123,6 +107,16 @@ watch(
 }
 .about-card :deep(p + p) {
   margin-top: 0.5rem;
+}
+.about-card :deep(ul) {
+  margin-top: 0.5rem;
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+.about-card :deep(ol) {
+  margin-top: 0.5rem;
+  list-style: decimal;
+  padding-left: 1.25rem;
 }
 .about-card :deep(a) {
   text-decoration: underline;

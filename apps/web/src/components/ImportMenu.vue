@@ -93,15 +93,19 @@ const report = ref<string>()
 
 /** A workspace file (J64) is opened by the workspace menu, where there is one. */
 const workspaceMenu = useWorkspaceMenu()
-const entry = (item: (typeof FORMATS)[number]): MenuEntry => ({ key: item.format.id, icon: item.icon, label: item.format.name, hint: item.hint, dialog: true, select: () => start(item) })
-/** "Import" in the File menu; XMI and SysML v2 last: C4 and free drawing come first, UML and SysML are chosen on purpose (J117). */
+const entry = (group: string) => (item: (typeof FORMATS)[number]): MenuEntry => ({ key: item.format.id, icon: item.icon, label: item.format.name, hint: item.hint, group, dialog: true, select: () => start(item) })
+/**
+ * "Import" in the File menu, in groups of a kind (J162): text, the examples and workspaces, and
+ * other tools; XMI and SysML v2 last: C4 and free drawing come first, UML and SysML are chosen on
+ * purpose (J117).
+ */
 const entries = computed<MenuEntry[]>(() => [
-  ...FORMATS.filter((item) => !MODELLING.has(item.format.id)).map(entry),
-  { key: 'miro', icon: StickyNoteIcon, label: 'Miro', hint: 'Copied items, or a board', dialog: true, select: () => startMiro() },
-  { key: 'examples', icon: LibraryBigIcon, label: 'Examples', hint: 'C4, AWS, Google Cloud', dialog: true, select: () => emit('examples') },
-  ...(props.gather ? [{ key: 'gather', icon: CombineIcon, label: 'From other workspaces', hint: 'Their people and systems, here', dialog: true, select: () => emit('gather') }] : []),
-  ...(workspaceMenu.present.value ? [{ key: 'workspace', icon: FileUpIcon, label: 'Workspace file', hint: 'Opens as a workspace of its own', dialog: true, select: workspaceMenu.askImport }] : []),
-  ...FORMATS.filter((item) => MODELLING.has(item.format.id) && (item.format.id !== SYSML_FORMAT.id || props.bringSysml)).map(entry),
+  ...FORMATS.filter((item) => !MODELLING.has(item.format.id)).map(entry('Text')),
+  { key: 'examples', icon: LibraryBigIcon, label: 'Examples', hint: 'C4, AWS, Google Cloud', group: 'Examples and workspaces', dialog: true, select: () => emit('examples') },
+  ...(props.gather ? [{ key: 'gather', icon: CombineIcon, label: 'From other workspaces', hint: 'Their people and systems, here', group: 'Examples and workspaces', dialog: true, select: () => emit('gather') }] : []),
+  ...(workspaceMenu.present.value ? [{ key: 'workspace', icon: FileUpIcon, label: 'Workspace file', hint: 'Opens as a workspace of its own', group: 'Examples and workspaces', dialog: true, select: workspaceMenu.askImport }] : []),
+  { key: 'miro', icon: StickyNoteIcon, label: 'Miro', hint: 'Copied items, or a board', group: 'From other tools', dialog: true, select: () => startMiro() },
+  ...FORMATS.filter((item) => MODELLING.has(item.format.id) && (item.format.id !== SYSML_FORMAT.id || props.bringSysml)).map(entry('From other tools')),
 ])
 defineExpose({ entries })
 

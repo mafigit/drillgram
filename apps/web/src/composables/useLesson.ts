@@ -38,6 +38,8 @@ import type { WorkspaceStore } from './useWorkspaceStore'
 
 /** As the hints, the checks wait this long after a change before they are run again (useHints). */
 const CHECK_DELAY = 150
+/** How long the note that the lesson was closed stays: as long as a card (docs/agents/design.md). */
+const CLOSED_NOTE = 8000
 
 /** The course being started, in any workspace: the lesson shows that it is busy at once. */
 export const starting = ref<string>()
@@ -72,6 +74,24 @@ export async function startCourse(entry: CourseEntry, router: Router): Promise<v
     await router.push(`/w/${made.id}`)
   } catch (failure) {
     showError(`"${entry.name}" could not start. ${failureText(failure)}`)
+  } finally {
+    starting.value = undefined
+  }
+}
+
+/**
+ * A course pressed on Home (J159): resumed where it was left when this browser has its place and
+ * its workspace is still there, else started. Starting it again would put the lesson back at its
+ * first step, over a diagram that has the later work.
+ */
+export async function openCourse(entry: CourseEntry, router: Router): Promise<void> {
+  const kept = bookmarkOf(entry.id)
+  if (!kept || !known(kept.workspace)) return startCourse(entry, router)
+  if (starting.value) return
+  starting.value = entry.id
+  try {
+    keepBookmark({ ...kept, open: true })
+    await router.push(`/w/${kept.workspace}`)
   } finally {
     starting.value = undefined
   }
@@ -263,7 +283,11 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
     ended.value = false
     backAsked.value = false
     const finished = bookmark.value?.finished ?? []
-    keep({ step: next.id, ...(next.kind === 'read' && !finished.includes(next.id) && { finished: [...finished, next.id] }) })
+    keep({
+      step: next.id,
+      at: { module: to.module, modules: course.modules.length, step: to.index, steps: course.modules[to.module]!.steps.length, total: course.modules.reduce((all, one) => all + one.steps.length, 0) },
+      ...(next.kind === 'read' && !finished.includes(next.id) && { finished: [...finished, next.id] }),
+    })
     if (next.kind === 'fix' && !bookmark.value?.seeded.includes(next.id)) {
       const seed = seedEvent(next, store.workspace.value)
       keep({ seeded: [...(bookmark.value?.seeded ?? []), next.id] })
@@ -284,6 +308,20 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
     } catch {
       return undefined
     }
+  }
+
+  /**
+   * Opens a step by its place, in the workspace of its part as it was left: the steps the end of a
+   * course lists (J159). Nothing is loaded over a diagram, as a jump would.
+   */
+  function openStep(to: StepPlace) {
+    const course = tutorial.value
+    if (!course) return
+    if (partStart(course, to.module) !== part.value) {
+      void toPart(to.module, { index: to.index })
+      return
+    }
+    open(to)
   }
 
   /** Shows the faults a step put in place: the view they are on, when it is one and not the open one, and the diagram whole. */
@@ -329,7 +367,7 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
    * there. Busy at once, as starting a course is. `last`: at the module's last step, its workspace as
    * it was left, which Back goes to from the first step of the part after (#62).
    */
-  async function toPart(to: number, { last = false } = {}): Promise<void> {
+  async function toPart(to: number, { last = false, index: at }: { last?: boolean; index?: number } = {}): Promise<void> {
     const course = tutorial.value
     const kept = bookmark.value
     if (!course || !kept || starting.value) return
@@ -341,16 +379,19 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
     const paired = agentActive.value && { pairAgain: true }
     const first = course.modules[to]!.steps[0]?.id
     if (other) {
-      const load = !last && !(fresh && to === start)
-      const index = course.modules[to]!.steps.length - 1
+      // A step asked for by its place (the end of the course, J159) is opened as its part was left, as Back's is.
+      const asked = at !== undefined
+      const load = !last && !asked && !(fresh && to === start)
+      const index = asked ? at : course.modules[to]!.steps.length - 1
+      const stay = last || asked
       keepBookmark({
         // A jump forgets the module's steps: a course finished once is not done any more (#64).
         ...(load ? { ...progress, ...forgetFrom(course, progress, to), ...(progress.done && { complete: false }) } : progress),
         workspace: other.id,
         parts: { ...map, [start]: other.id },
-        loaded: load || last ? to : start,
-        step: last ? course.modules[to]!.steps[index]?.id : first,
-        jump: { module: to, load, ...(last && { index }) },
+        loaded: load || stay ? to : start,
+        step: stay ? course.modules[to]!.steps[index]?.id : first,
+        jump: { module: to, load, ...(stay && { index }) },
         open: true,
         ...paired,
       })
@@ -577,9 +618,24 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
 
   const folded = computed(() => bookmark.value?.folded ?? false)
   const fold = (on: boolean) => keep({ folded: on })
+  /** The lesson was just closed: a note says the place is kept, with the way back (J159). */
+  const closed = ref(false)
+  let closedFor: ReturnType<typeof setTimeout> | undefined
   const close = () => {
     ended.value = false
     keep({ open: false })
+    closed.value = true
+    clearTimeout(closedFor)
+    closedFor = setTimeout(() => (closed.value = false), CLOSED_NOTE)
+  }
+  /** "Reopen", from the note: the lesson where it was. */
+  async function reopen() {
+    closed.value = false
+    clearTimeout(closedFor)
+    if (!bookmark.value) return
+    keep({ open: true })
+    if (tutorial.value) resume()
+    else await load()
   }
   /** The note to pair an agent again was read. */
   const pairedAgain = () => keep({ pairAgain: false })
@@ -617,6 +673,9 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
     ended,
     backAsked,
     folded,
+    closed,
+    reopen,
+    openStep,
     answer,
     result,
     forward,

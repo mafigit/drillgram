@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, markRaw, nextTick, onBeforeUnmount, onScopeDispose, provide, ref, shallowRef, useTemplateRef, watch, watchEffect } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { until, useElementSize, useEventListener, useMediaQuery, useRafFn, useResizeObserver } from '@vueuse/core'
+import { until, useElementSize, useEventListener, useMediaQuery, useRafFn, useResizeObserver, watchDebounced } from '@vueuse/core'
 import {
   CopyPlusIcon,
   ImagePlusIcon,
@@ -373,6 +373,7 @@ import type { Nav } from '@drillgram/model'
 import { deletedText } from '@drillgram/model'
 import type { History } from '@drillgram/model'
 import LessonPanel from './tutorial/LessonPanel.vue'
+import { keepPreview, previewOfWorkspace } from '../lib/previews'
 import TutorialCatalogue from './tutorial/TutorialCatalogue.vue'
 import { useLesson } from '../composables/useLesson'
 import { useWorkspaceMenu } from '../composables/useWorkspaceMenu'
@@ -5948,7 +5949,7 @@ const activityKey = computed(() => {
 })
 
 // The tutorials (Tutorial 2/11, useLesson): the lesson of the course this workspace opened for,
-// a column beside the canvas; "Learn" opens the catalogue. Its checks get where the learner is:
+// a column beside the canvas; "Courses" opens the catalogue. Its checks get where the learner is:
 // the open view, the breadcrumb, the panel open beside the canvas and the perspective (a setting
 // of this browser), and the key's entries of the open view as the canvas lists them.
 const openPanel = computed(() => {
@@ -5992,6 +5993,13 @@ function lessonFreshModule() {
 }
 const lesson = useLesson({ store, workspace: workspaceKey, router, nav: lessonNav, keyEntries: lessonKey, go: lessonGo, closePanel: lessonFreshModule, fit: tourShowWhole })
 const lessonShown = computed(() => !guest && !readOnly && !viewer && lesson.shown.value)
+// Home shows a workspace's Overview as this browser last saw it (J160): kept as it changes, and as the editor is left.
+if (route.params.workspace !== undefined && !readOnly) {
+  const writePreview = () => keepPreview(workspaceKey, previewOfWorkspace(store.workspace.value))
+  writePreview()
+  watchDebounced(() => store.workspace.value, writePreview, { debounce: 400, maxWait: 2000 })
+  onBeforeUnmount(writePreview)
+}
 // A course opens with its diagram shown whole, beside the column that just took its room.
 watch(lesson.tutorial, (now, before) => {
   if (now && !before) void tourShowWhole()
@@ -6257,14 +6265,23 @@ function onPickPress(event: PointerEvent | MouseEvent) {
          a phone: the canvas gives it room, and the key, the bar, the zoom and "Fit" keep to its edge. -->
     <!-- The page's main part (J155): a landmark a screen reader goes to. First in it, for the
          keyboard, a way past the cards to the tools: Tab goes through every card and line first. -->
-    <main class="flex min-h-0 flex-1 max-sm:flex-col">
+    <main class="relative flex min-h-0 flex-1 max-sm:flex-col">
     <a
       v-if="!readOnly"
       href="#diagram-tools"
-      class="bg-popover text-foreground sr-only z-50 rounded-lg border px-3 py-2 text-sm shadow-lg focus:not-sr-only focus:absolute focus:top-16 focus:left-4"
+      class="bg-popover text-foreground sr-only z-50 rounded-lg border px-3 py-2 text-sm shadow-lg focus:not-sr-only focus:absolute focus:top-4 focus:left-4"
       @click.prevent="skipToTools"
     >Skip to the diagram tools</a>
     <LessonPanel v-if="lessonShown" class="max-sm:order-last" :lesson="lesson" :narrow="narrow" :touch="touch" :name-of="objectName" :panel-open="!!cornerTaken" />
+    <!-- The lesson closed: its place is kept, said with the way back, for as long as a card (J159). -->
+    <div
+      v-if="!lessonShown && lesson.closed.value"
+      role="status"
+      class="bg-popover text-popover-foreground ring-foreground/10 absolute top-3 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-lg py-1.5 pr-1.5 pl-3 text-sm shadow-md ring-1"
+    >
+      Lesson closed. Your place is kept.
+      <Button variant="ghost" size="sm" @click="lesson.reopen()">Reopen</Button>
+    </div>
     <div class="@container relative min-h-0 min-w-0 flex-1" :style="{ '--title-below': titleBelow }">
       <div
         class="absolute inset-0"
@@ -7178,9 +7195,12 @@ function onPickPress(event: PointerEvent | MouseEvent) {
             <ShapesIcon aria-hidden="true" />
             Add your first box
           </Button>
-          <Button variant="outline" @click="loadExample()">Open the bookshop example</Button>
-          <Button v-if="tourOffered" variant="link" class="text-muted-foreground" @click="tour?.start()">Take the tour</Button>
-          <Button v-if="!guest" variant="link" class="text-muted-foreground" @click="learning = true">Learn</Button>
+          <!-- Beside a lesson the lesson leads (J162): an example or the tour would take the learner off it. -->
+          <template v-if="!lessonShown">
+            <Button variant="outline" @click="loadExample()">Open the bookshop example</Button>
+            <Button v-if="tourOffered" variant="link" class="text-muted-foreground" @click="tour?.start()">Take the tour</Button>
+            <Button v-if="!guest" variant="link" class="text-muted-foreground" @click="learning = true">Courses</Button>
+          </template>
         </div>
         <Button
           v-if="kept && !locked && workspace.model.objects.length === 0 && history.log.length === 0"

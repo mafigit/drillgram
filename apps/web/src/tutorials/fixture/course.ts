@@ -2,8 +2,9 @@ import { C4_RULES, ROOT_VIEW_ID, described, ensureConnection, ensureObject, hasO
 import type { Tutorial, Workspace, WorkspaceEvent } from '@drillgram/model'
 import checkpoints from './checkpoints.json'
 
-// The fixture course (Tutorial 1/11): a few steps in two modules, made to try the tutorial
-// engine on, in the course-integrity test and in the journeys of the lesson panel (J118, J119).
+// The fixture course (Tutorial 1/11), offered as "How courses work": a few steps in three modules,
+// each of a kind a course has, that say how a course is taken while they are done. The engine is
+// tried on it too, in the course-integrity test and in the journeys of the lesson panel (J118, J119, J159).
 // A step to do, a quiz, a step to fix and a quiz of each other kind, about Bike Share, a made-up
 // city bike-sharing company.
 
@@ -17,8 +18,8 @@ const platform = { view: ROOT_VIEW_ID, kind: 'softwareSystem', name: 'Ride Platf
 
 export const fixtureTutorial: Tutorial = {
   id: 'fixture',
-  name: 'Try the tutorials',
-  about: 'A few short steps about Bike Share, to see how a tutorial works.',
+  name: 'How courses work',
+  about: 'Seven short steps on Bike Share: a step to do, one to fix, the kinds of quiz, and the help a course gives.',
   // Drawn in C4 from the start, as the C4 course is: C4's hints speak only of views drawn in C4 (J128).
   start: [{ type: 'viewNotationSet', view: ROOT_VIEW_ID, notation: 'c4' }, rider],
   checkpoints,
@@ -31,8 +32,8 @@ export const fixtureTutorial: Tutorial = {
           kind: 'do',
           id: 'add-platform',
           title: 'Add the platform',
-          text: 'Bike Share runs one piece of software for its riders. Add a **software system** called *Ride Platform* to the Overview with [Add shape](#show:add-shape), and say in a sentence what it does.',
-          touch: 'Bike Share runs one piece of software for its riders. Tap [Add shape](#show:add-shape) and add a **software system** called *Ride Platform*, then say in a sentence what it does.',
+          text: 'Bike Share runs one piece of software for its riders. Add a **software system** called *Ride Platform* to the Overview with [Add shape](#show:add-shape), and say in a sentence what it does. The checks below tick as you draw.',
+          touch: 'Bike Share runs one piece of software for its riders. Tap [Add shape](#show:add-shape) and add a **software system** called *Ride Platform*, then say in a sentence what it does. The checks below tick as you draw.',
           showMe: ['add-shape'],
           hints: ['Add shape is in the bar at the foot of the canvas: pick Software System there.', "The description goes in the box's form: open it on the card and write one sentence."],
           checks: [
@@ -45,7 +46,7 @@ export const fixtureTutorial: Tutorial = {
           kind: 'quiz',
           id: 'platform-kind',
           title: 'What kind of box?',
-          text: 'Ride Platform is one box on the Overview, for now.',
+          text: 'Ride Platform is one box on the Overview, for now. A quiz says why an answer is right or not, so a wrong one is worth a try.',
           quiz: {
             type: 'choose',
             question: 'Why is Ride Platform a software system?',
@@ -67,7 +68,7 @@ export const fixtureTutorial: Tutorial = {
           kind: 'fix',
           id: 'mend-line',
           title: 'Mend the line',
-          text: 'Somebody drew a line from the Rider to Ride Platform that only says "uses". Say what the Rider does with it, and describe the Rider.',
+          text: 'A step to fix starts with its faults in place. Somebody drew a line from the Rider to Ride Platform that only says "uses". Say what the Rider does with it, and describe the Rider.',
           hints: ["Open the line's form: double-click its label.", 'Describe the Rider in the form of its card.'],
           seed: solution((plan) => {
             const from = ensureObject(plan, { view: ROOT_VIEW_ID, kind: 'person', name: 'Rider' })
@@ -106,7 +107,7 @@ export const fixtureTutorial: Tutorial = {
           kind: 'quiz',
           id: 'pick-person',
           title: 'Find the person',
-          text: 'One box on the Overview stands for people.',
+          text: 'One box on the Overview stands for people. Some questions are answered on the canvas itself.',
           quiz: {
             type: 'pick',
             question: 'Pick the person on the canvas.',
@@ -139,13 +140,13 @@ export const fixtureTutorial: Tutorial = {
       id: 'own-diagram',
       title: 'A diagram of your own',
       // Done in a new, empty workspace: the course's workspace keeps its diagram.
-      fresh: { name: 'My diagram', start: [] },
+      fresh: { name: 'How courses work: your diagram', start: [] },
       steps: [
         {
           kind: 'do',
           id: 'own-system',
           title: 'A system you know',
-          text: 'This is a new workspace, empty, for a diagram of your own. Add a **software system** you know well, and say what it does.',
+          text: 'This is a new workspace, empty, for a diagram of your own: the course keeps its own diagram where it was. Add a **software system** you know well, and say what it does.',
           // Any system but Bike Share's: in the course's workspace the step is not done.
           checks: [
             stateCheck('own-system', 'Add a software system of your own', (ws) => (ownSystem(ws) ? undefined : 'There is no software system of your own yet')),

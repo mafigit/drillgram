@@ -6,6 +6,9 @@ import type { Example, ExampleGroup } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { iconUrl } from '../composables/useTechIcons'
+import { previewOfWorkspace } from '../lib/previews'
+import type { Preview } from '../lib/previews'
+import DiagramPreview from './home/DiagramPreview.vue'
 
 // The catalogue of examples (J90): whole sets of diagrams to build on, for each kind of drawing
 // the app knows. Which workspace an example goes into is the editor's to say (`add`).
@@ -23,6 +26,8 @@ interface Entry {
   views: string
   /** Some icons of its services, each once: what it is drawn with. */
   icons: string[]
+  /** Its Overview, small (J162): what the diagram looks like before it is added. */
+  preview?: Preview
 }
 
 /** An id for the heading of a group: "Google Cloud" has a space, which an id may not have. */
@@ -30,6 +35,8 @@ const headingId = (group: ExampleGroup) => `examples-${group.toLowerCase().repla
 
 /** Built when the catalogue first opens: a few small workspaces, some milliseconds. */
 let built: { group: ExampleGroup; entries: Entry[] }[] | undefined
+/** The canvas's dotted ground, under an example's picture. */
+const ground = { backgroundColor: 'var(--canvas)', backgroundImage: 'radial-gradient(var(--canvas-dot) 1px, transparent 1px)', backgroundSize: '12px 12px' }
 const groups = computed(() => {
   if (!props.open && !built) return []
   built ??= EXAMPLE_GROUPS.map((group) => ({
@@ -37,7 +44,7 @@ const groups = computed(() => {
     entries: EXAMPLES.filter((example) => example.group === group).map((example) => {
       const ws = example.build(example.edition)
       const icons = [...new Set(ws.model.objects.flatMap((object) => (object.shape === 'icon' ? (object.icons ?? []) : [])))]
-      return { example, views: example.views(ws).join(', '), icons: icons.slice(0, 6) }
+      return { example, views: example.views(ws).join(', '), icons: icons.slice(0, 6), preview: previewOfWorkspace(ws) }
     }),
   }))
   return built
@@ -58,11 +65,14 @@ const groups = computed(() => {
         <h3 :id="headingId(group)" class="text-sm font-semibold">{{ group }}</h3>
         <div class="grid gap-2 sm:grid-cols-3">
           <article
-            v-for="{ example, views, icons } in entries"
+            v-for="{ example, views, icons, preview } in entries"
             :key="example.id"
             :aria-labelledby="`example-${example.id}`"
             class="ring-foreground/10 flex flex-col gap-2 rounded-lg p-3 ring-1"
           >
+            <div v-if="preview" class="-mx-3 -mt-3 mb-1 h-24 rounded-t-lg border-b px-3 py-2" :style="ground">
+              <DiagramPreview :preview="preview" :label="`${example.name}: its Overview`" />
+            </div>
             <h4 :id="`example-${example.id}`" class="font-medium">{{ example.name }}</h4>
             <div v-if="icons.length" class="flex flex-wrap gap-1" aria-hidden="true">
               <img v-for="icon in icons" :key="icon" :src="iconUrl(icon)" alt="" loading="lazy" class="size-6 rounded-sm bg-white object-contain p-px" />

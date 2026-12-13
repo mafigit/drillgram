@@ -16,7 +16,7 @@ model. These rules hold for every course and for everybody who writes one, perso
   that is not there yet gets an entry at the end, with its selectors; J118 finds every one of
   them on the page of a course, and those of the selected card (`open`) once a card that opens
   is selected.
-- A course is offered by "Learn" once it has an entry in `COURSES`
+- A course is offered by "Courses" once it has an entry in `COURSES`
   (`apps/web/src/tutorials/catalogue.ts`), with a `load` that imports it: course content is
   loaded only when it is started, so the main bundle stays as it is.
 - A step can have a text for touch screens (`touch`: "tap", not "click"), as the tour has, and

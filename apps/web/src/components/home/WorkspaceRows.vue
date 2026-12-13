@@ -1,12 +1,21 @@
 <script setup lang="ts">
+import { computed, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import { FolderInputIcon, StarIcon } from '@lucide/vue'
+import { CopyIcon, EllipsisIcon, FolderInputIcon, GraduationCapIcon, LoaderCircleIcon, PencilIcon, StarIcon, Trash2Icon } from '@lucide/vue'
+import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { vFocus } from '@/lib/focus'
 import { showError } from '../../composables/useErrors'
 import { useWorkspaces } from '../../composables/useWorkspaces'
 import { failureText } from '../../lib/api'
 import type { WorkspaceInfo } from '../../lib/api'
 import { isYours, openedSaid } from '../../lib/homeLists'
+import { previewOf } from '../../lib/previews'
+import { bookmarkOfWorkspace, courseGoesWith } from '../../tutorials/bookmark'
+import { courseNamed } from '../../tutorials/catalogue'
+import DiagramPreview from './DiagramPreview.vue'
 
 // A list of workspaces on Home (J132): a row each, or a card in a grid. The name opens the
 // workspace; the row says when it was opened last and, with a server, whose it is; the star makes
@@ -26,7 +35,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ move: [workspace: WorkspaceInfo] }>()
 
-const { starring, star } = useWorkspaces()
+const { starring, star, rename, remove, duplicate } = useWorkspaces()
 
 async function toggle(workspace: WorkspaceInfo) {
   try {
@@ -39,6 +48,55 @@ async function toggle(workspace: WorkspaceInfo) {
 const said = (workspace: WorkspaceInfo) => openedSaid(workspace.openedAt, props.now)
 const fullDate = (at: string | null) => (at === null ? undefined : new Date(at).toLocaleString())
 const ownerOf = (workspace: WorkspaceInfo) => (isYours(workspace) ? 'You' : workspace.owner)
+/** A workspace a course made: the row says so, and where the learner is when the lesson is in it (J159). */
+function courseOf(workspace: WorkspaceInfo): string | undefined {
+  const kept = bookmarkOfWorkspace(workspace.id)
+  const course = kept && courseNamed(kept.course)
+  if (!kept || !course) return undefined
+  return kept.workspace === workspace.id && kept.at ? `Course · Module ${kept.at.module + 1} of ${kept.at.modules}` : 'Course'
+}
+
+// A row's menu (J161): rename, duplicate and delete it without opening it. Its owner renames and
+// deletes it; a copy is anybody's who may read it.
+const owner = (workspace: WorkspaceInfo) => workspace.role === 'owner'
+/** The workspace a dialog asks about, and which. */
+const asked = ref<{ what: 'rename' | 'delete'; workspace: WorkspaceInfo }>()
+const name = ref('')
+const working = ref(false)
+/** The workspace being copied: its menu's button spins. */
+const copying = ref<string>()
+function ask(what: 'rename' | 'delete', workspace: WorkspaceInfo) {
+  name.value = workspace.name
+  asked.value = { what, workspace }
+}
+const shown = computed({ get: () => asked.value !== undefined, set: (now) => now || working.value || (asked.value = undefined) })
+async function act(work: () => Promise<unknown>) {
+  if (working.value) return
+  working.value = true
+  try {
+    await work()
+    asked.value = undefined
+  } catch (failure) {
+    showError(failureText(failure))
+  } finally {
+    working.value = false
+  }
+}
+const giveName = () => act(() => rename(asked.value!.workspace.id, name.value.trim()))
+const takeAway = () => act(() => remove(asked.value!.workspace.id))
+async function copy(workspace: WorkspaceInfo) {
+  if (copying.value) return
+  copying.value = workspace.id
+  try {
+    await duplicate(workspace.id)
+  } catch (failure) {
+    showError(`"${workspace.name}" could not be copied. ${failureText(failure)}`)
+  } finally {
+    copying.value = undefined
+  }
+}
+const ITEM = 'data-highlighted:bg-accent flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 outline-none'
+
 /** The canvas's dotted ground, on the card of a grid: a workspace is a canvas. */
 const ground = { backgroundColor: 'var(--canvas)', backgroundImage: 'radial-gradient(var(--canvas-dot) 1px, transparent 1px)', backgroundSize: '12px 12px' }
 </script>
@@ -62,7 +120,10 @@ const ground = { backgroundColor: 'var(--canvas)', backgroundImage: 'radial-grad
           : 'hover:bg-muted/60 items-center gap-3 px-3 py-2.5 transition-colors'
       "
     >
-      <div v-if="layout === 'grid'" class="border-b h-20" :style="ground" aria-hidden="true" />
+      <!-- Its Overview as this browser last saw it (J160); a workspace never opened here, the canvas alone. -->
+      <div v-if="layout === 'grid'" class="h-20 border-b px-3 py-2" :style="ground">
+        <DiagramPreview v-if="previewOf(workspace.id)" :preview="previewOf(workspace.id)!" :label="`${workspace.name}: its Overview`" />
+      </div>
       <div class="flex min-w-0 flex-1 items-center gap-3" :class="layout === 'grid' ? 'p-3' : ''">
         <div class="min-w-0 flex-1">
           <!-- The whole row opens it: the link reaches over it, under the star. -->
@@ -71,6 +132,10 @@ const ground = { backgroundColor: 'var(--canvas)', backgroundImage: 'radial-grad
             class="focus-visible:ring-ring/50 block truncate rounded-sm text-sm font-medium outline-none after:absolute after:inset-0 after:content-[''] focus-visible:ring-3"
           >{{ workspace.name }}</RouterLink>
           <p class="text-muted-foreground truncate text-xs">
+            <template v-if="courseOf(workspace)">
+              <GraduationCapIcon class="mb-px inline size-3" aria-hidden="true" />
+              {{ courseOf(workspace) }}<span aria-hidden="true"> · </span>
+            </template>
             <span :title="fullDate(workspace.openedAt)">{{ said(workspace) }}</span>
             <template v-if="workspace.owner !== undefined">
               <span aria-hidden="true"> · </span>
@@ -114,7 +179,77 @@ const ground = { backgroundColor: 'var(--canvas)', backgroundImage: 'radial-grad
         >
           <StarIcon :class="workspace.starred ? 'fill-current' : ''" aria-hidden="true" />
         </Button>
+        <DropdownMenuRoot :modal="false">
+          <DropdownMenuTrigger as-child>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              class="text-muted-foreground relative z-10"
+              :aria-label="`More for ${workspace.name}`"
+              title="Rename, duplicate or delete it"
+              :aria-busy="copying === workspace.id"
+            >
+              <LoaderCircleIcon v-if="copying === workspace.id" class="animate-spin" aria-hidden="true" />
+              <EllipsisIcon v-else aria-hidden="true" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuPortal>
+            <DropdownMenuContent align="end" :side-offset="4" class="bg-popover text-popover-foreground ring-foreground/10 z-50 min-w-44 rounded-lg p-1 text-sm shadow-md ring-1">
+              <DropdownMenuItem v-if="owner(workspace)" :class="ITEM" @select="ask('rename', workspace)">
+                <PencilIcon class="size-4" aria-hidden="true" />
+                Rename
+              </DropdownMenuItem>
+              <DropdownMenuItem :class="ITEM" :disabled="copying !== undefined" @select="copy(workspace)">
+                <CopyIcon class="size-4" aria-hidden="true" />
+                Duplicate
+              </DropdownMenuItem>
+              <DropdownMenuItem v-if="owner(workspace)" :class="[ITEM, 'text-destructive']" @select="ask('delete', workspace)">
+                <Trash2Icon class="size-4" aria-hidden="true" />
+                Delete
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenuPortal>
+        </DropdownMenuRoot>
       </div>
     </li>
   </ul>
+
+  <Dialog v-model:open="shown">
+    <DialogContent v-if="asked?.what === 'rename'" class="sm:max-w-md">
+      <form class="contents" :aria-busy="working" @submit.prevent="giveName">
+        <DialogHeader>
+          <DialogTitle>Rename the workspace</DialogTitle>
+          <DialogDescription>Its diagrams stay as they are.</DialogDescription>
+        </DialogHeader>
+        <label class="flex flex-col gap-1.5 text-sm font-medium">
+          Name
+          <Input v-model="name" v-focus autocomplete="off" required maxlength="200" class="h-9 font-normal" />
+        </label>
+        <DialogFooter>
+          <Button type="button" variant="ghost" @click="shown = false">Cancel</Button>
+          <Button type="submit" :disabled="working || name.trim() === ''" :aria-busy="working">
+            <LoaderCircleIcon v-if="working" class="animate-spin" aria-hidden="true" />
+            Rename
+          </Button>
+        </DialogFooter>
+      </form>
+    </DialogContent>
+    <DialogContent v-else-if="asked?.what === 'delete'" class="sm:max-w-md">
+      <DialogHeader>
+        <DialogTitle>Delete the workspace?</DialogTitle>
+        <DialogDescription>
+          "{{ asked.workspace.name }}" goes with every diagram, object and connection in it, and its change log, for everybody it is
+          shared with. This cannot be undone.
+          <template v-if="courseGoesWith(asked.workspace.id)">{{ courseGoesWith(asked.workspace.id) }}</template>
+        </DialogDescription>
+      </DialogHeader>
+      <DialogFooter>
+        <Button variant="ghost" @click="shown = false">Cancel</Button>
+        <Button variant="destructive" :disabled="working" :aria-busy="working" @click="takeAway">
+          <LoaderCircleIcon v-if="working" class="animate-spin" aria-hidden="true" />
+          Delete workspace
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
 </template>

@@ -1,27 +1,51 @@
 <script setup lang="ts">
-import { ref, useTemplateRef } from 'vue'
-import { useEventListener, useResizeObserver } from '@vueuse/core'
+import { computed, onMounted, ref, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
-import { GraduationCapIcon, LoaderCircleIcon, PlusIcon, ShapesIcon } from '@lucide/vue'
+import { LoaderCircleIcon, PlusIcon } from '@lucide/vue'
 import { EXAMPLES } from '@drillgram/model'
 import type { Example } from '@drillgram/model'
 import { showError } from '../../composables/useErrors'
-import { starting, startCourse } from '../../composables/useLesson'
-import { withLog } from '../../composables/useWorkspaces'
+import { starting } from '../../composables/useLesson'
+import { useWorkspaces, withLog } from '../../composables/useWorkspaces'
 import { failureText } from '../../lib/api'
-import { COURSES } from '../../tutorials/catalogue'
-import type { CourseEntry } from '../../tutorials/catalogue'
+import { previewOfWorkspace } from '../../lib/previews'
+import type { Preview } from '../../lib/previews'
+import DiagramPreview from './DiagramPreview.vue'
 
-// "Start something new" on Home (J132): a blank workspace, an example of the catalogue (J90) or
-// a course of "Learn" (Tutorial 2/11), each in a workspace of its own, open in the editor at once.
-const emit = defineEmits<{ blank: [] }>()
+// "Start something new" on Home (J132): a blank workspace or an example of the catalogue (J90),
+// each in a workspace of its own, open in the editor at once. All in sight, two by two on a phone
+// (J160, J163): an example shows its diagram and says what it is. The courses have a section of
+// their own (J159). The tiles are one stop of the keyboard, the arrows go between them (J160).
 const router = useRouter()
+const { workspaces, create } = useWorkspaces()
 
-/** The example whose workspace is being made. */
+/** The tile whose workspace is being made: an example's id, or "blank". */
 const making = ref<string>()
+const busy = () => making.value !== undefined || starting.value !== undefined
+
+/** "Untitled", or "Untitled 2" and on when the user has one of that name. */
+function untitled(): string {
+  const taken = new Set(workspaces.value.map((known) => known.name))
+  if (!taken.has('Untitled')) return 'Untitled'
+  for (let n = 2; ; n++) if (!taken.has(`Untitled ${n}`)) return `Untitled ${n}`
+}
+
+/** A blank workspace asks for nothing first (J161): "Untitled", renamed when the user likes. */
+async function blank() {
+  if (busy()) return
+  making.value = 'blank'
+  try {
+    const made = await create(untitled())
+    await router.push(`/w/${made.id}`)
+  } catch (failure) {
+    showError(`A new workspace could not be made. ${failureText(failure)}`)
+  } finally {
+    making.value = undefined
+  }
+}
 
 async function fromExample(example: Example) {
-  if (making.value || starting.value) return
+  if (busy()) return
   making.value = example.id
   try {
     const event = { type: 'exampleLoaded' as const, example: example.id, edition: example.edition }
@@ -34,85 +58,78 @@ async function fromExample(example: Example) {
   }
 }
 
-function fromCourse(course: CourseEntry) {
-  if (making.value || starting.value) return
-  void startCourse(course, router)
+/** The examples' pictures: built once the page is drawn, some milliseconds, and kept for the visit. */
+let built: Record<string, Preview | undefined> | undefined
+const previews = shallowRef<Record<string, Preview | undefined>>(built ?? {})
+onMounted(() => {
+  if (built) return
+  requestAnimationFrame(() => {
+    built ??= Object.fromEntries(EXAMPLES.map((example) => [example.id, previewOfWorkspace(example.build(example.edition))]))
+    previews.value = built
+  })
+})
+
+/** The tile the keyboard comes to: Tab stops at one, the arrows move between them. */
+const tiles = computed(() => 1 + EXAMPLES.length)
+const current = ref(0)
+const grid = ref<HTMLElement>()
+function move(event: KeyboardEvent) {
+  const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key]
+  const to = event.key === 'Home' ? 0 : event.key === 'End' ? tiles.value - 1 : by === undefined ? undefined : current.value + by
+  if (to === undefined) return
+  event.preventDefault()
+  current.value = Math.max(0, Math.min(tiles.value - 1, to))
+  grid.value?.querySelectorAll<HTMLButtonElement>('[data-tile]')[current.value]?.focus()
 }
 
-/**
- * Which end of the row goes on past its edge (J157): it fades out there, so the tiles cut by the
- * edge read as more to scroll to, not as a slip of the layout.
- */
-const row = useTemplateRef<HTMLElement>('row')
-const fade = ref<'start' | 'end' | 'both'>()
-function measure() {
-  const element = row.value
-  if (!element) return
-  const before = element.scrollLeft > 1
-  const after = element.scrollLeft + element.clientWidth < element.scrollWidth - 1
-  fade.value = before && after ? 'both' : before ? 'start' : after ? 'end' : undefined
-}
-useResizeObserver(row, measure)
-useEventListener(row, 'scroll', measure, { passive: true })
-
-const busy = () => making.value !== undefined || starting.value !== undefined
 const tile =
-  'bg-card hover:border-foreground/25 focus-visible:ring-ring/50 flex w-44 shrink-0 snap-start flex-col items-start gap-2 rounded-xl border p-3 text-left outline-none transition-colors focus-visible:ring-3 disabled:opacity-60'
+  'bg-card hover:border-foreground/25 focus-visible:ring-ring/50 flex min-w-0 flex-col items-start overflow-hidden rounded-xl border text-left outline-none transition-colors focus-visible:ring-3 disabled:opacity-60'
+/** The canvas's dotted ground, as the editor's and Browse's grid have it. */
+const ground = { backgroundColor: 'var(--canvas)', backgroundImage: 'radial-gradient(var(--canvas-dot) 1px, transparent 1px)', backgroundSize: '12px 12px' }
 </script>
 
 <template>
   <section aria-labelledby="start-new" class="flex flex-col gap-2.5">
     <h3 id="start-new" class="text-sm font-semibold">Start something new</h3>
-    <!-- One row that scrolls sideways where the page is narrow: the first ones are the most used. -->
-    <!-- Room of 4 px all round for a tile's focus ring, and a snap that leaves it: unscrolled, the
-         first tile stands under the heading (J157). -->
     <div
-      ref="row"
-      data-start-row
-      :data-fade="fade"
-      class="start-row -m-1 flex snap-x scroll-px-1 gap-3 overflow-x-auto p-1"
+      ref="grid"
+      class="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]"
       :aria-busy="busy()"
+      @keydown="move"
     >
-      <button type="button" :class="tile" :disabled="busy()" @click="emit('blank')">
-        <span class="bg-primary text-primary-foreground grid size-8 place-items-center rounded-lg" aria-hidden="true">
-          <PlusIcon class="size-4" />
+      <button type="button" data-tile :class="tile" :tabindex="current === 0 ? 0 : -1" :disabled="busy()" :aria-busy="making === 'blank'" @focus="current = 0" @click="blank">
+        <span class="grid h-16 w-full place-items-center border-b max-sm:h-12" :style="ground" aria-hidden="true">
+          <span class="bg-primary text-primary-foreground grid size-8 place-items-center rounded-lg">
+            <LoaderCircleIcon v-if="making === 'blank'" class="size-4 animate-spin" />
+            <PlusIcon v-else class="size-4" />
+          </span>
         </span>
-        <span class="text-sm font-medium">Blank workspace</span>
-        <span class="text-muted-foreground text-xs">Empty, to draw from scratch</span>
+        <span class="flex flex-col gap-0.5 p-3">
+          <span class="text-sm font-medium">Blank workspace</span>
+          <span class="text-muted-foreground text-xs">Empty, to draw from scratch</span>
+        </span>
       </button>
       <button
-        v-for="example in EXAMPLES"
+        v-for="(example, at) in EXAMPLES"
         :key="example.id"
         type="button"
+        data-tile
         :class="tile"
-        :title="example.about"
+        :tabindex="current === at + 1 ? 0 : -1"
         :disabled="busy()"
         :aria-busy="making === example.id"
+        @focus="current = at + 1"
         @click="fromExample(example)"
       >
-        <span class="bg-muted text-muted-foreground grid size-8 place-items-center rounded-lg" aria-hidden="true">
-          <LoaderCircleIcon v-if="making === example.id" class="size-4 animate-spin" />
-          <ShapesIcon v-else class="size-4" />
+        <span class="relative grid h-16 w-full place-items-center border-b px-3 py-2 max-sm:h-12" :style="ground">
+          <LoaderCircleIcon v-if="making === example.id" class="text-muted-foreground absolute top-2 right-2 size-4 animate-spin" aria-hidden="true" />
+          <DiagramPreview v-if="previews[example.id]" :preview="previews[example.id]!" :label="`${example.name}: its Overview`" />
         </span>
-        <span class="text-sm font-medium">{{ example.name }}</span>
-        <span class="text-muted-foreground text-xs">Example · {{ example.group }}</span>
-      </button>
-      <button
-        v-for="course in COURSES"
-        :key="course.id"
-        type="button"
-        :class="tile"
-        :title="course.about"
-        :disabled="busy() || !course.load"
-        :aria-busy="starting === course.id"
-        @click="fromCourse(course)"
-      >
-        <span class="bg-muted text-muted-foreground grid size-8 place-items-center rounded-lg" aria-hidden="true">
-          <LoaderCircleIcon v-if="starting === course.id" class="size-4 animate-spin" />
-          <GraduationCapIcon v-else class="size-4" />
+        <span class="flex min-w-0 flex-col gap-0.5 p-3">
+          <span class="text-sm font-medium">{{ example.name }}</span>
+          <span class="text-muted-foreground line-clamp-2 text-xs max-sm:hidden">{{ example.about }}</span>
+          <span class="text-muted-foreground text-xs">Example · {{ example.group }}</span>
         </span>
-        <span class="text-sm font-medium">{{ course.name }}</span>
-        <span class="text-muted-foreground text-xs">Course · about {{ course.minutes }} min</span>
       </button>
     </div>
   </section>

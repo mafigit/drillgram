@@ -121,6 +121,22 @@ async function fromFile(text: string): Promise<WorkspaceInfo> {
   return withLog(freeName(file.name), file.entries.map((entry) => ({ ...entry, id: crypto.randomUUID() })))
 }
 
+/**
+ * A copy of a workspace beside it (J161), "Name (copy)": its diagrams and its history, as a file
+ * of it would bring them, under ids of its own. Not opened: Home lists it.
+ */
+async function duplicate(id: string): Promise<WorkspaceInfo> {
+  const file = readWorkspaceFile((await fileOf(id)).text)
+  const taken = new Set(workspaces.value.map((known) => known.name))
+  let name = ''
+  for (let n = 1; ; n++) {
+    const mark = n === 1 ? ' (copy)' : ` (copy ${n})`
+    name = [...file.name].slice(0, MAX_NAME - mark.length).join('') + mark
+    if (!taken.has(name)) break
+  }
+  return withLog(name, file.entries.map((entry) => ({ ...entry, id: crypto.randomUUID() })))
+}
+
 /** A new workspace with a log: all of it, or nothing is made. A tutorial's course opens in one (Tutorial 1/11). */
 export async function withLog(name: string, entries: LogEntry[]): Promise<WorkspaceInfo> {
   const made = await create(name)
@@ -172,5 +188,5 @@ function first(): WorkspaceInfo | undefined {
 }
 
 export function useWorkspaces() {
-  return { workspaces, starring, load, create, move, rename, remove, opened, star, first, fileOf, fromFile }
+  return { workspaces, starring, load, create, move, rename, remove, opened, star, first, fileOf, fromFile, duplicate }
 }

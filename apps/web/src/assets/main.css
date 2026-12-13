@@ -2568,13 +2568,3 @@
   border-width: max(2px, calc(2px / var(--zoom, 1)));
 }
 
-/* Home's row of things to start from (J157): the end that goes on past the edge fades out. */
-.start-row[data-fade='end'] {
-  mask-image: linear-gradient(to right, #000 calc(100% - 3rem), transparent);
-}
-.start-row[data-fade='start'] {
-  mask-image: linear-gradient(to left, #000 calc(100% - 3rem), transparent);
-}
-.start-row[data-fade='both'] {
-  mask-image: linear-gradient(to right, transparent, #000 3rem, #000 calc(100% - 3rem), transparent);
-}

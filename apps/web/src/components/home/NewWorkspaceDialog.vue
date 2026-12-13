@@ -45,7 +45,11 @@ const make = () =>
             It starts empty, with diagrams of its own<template v-if="space">, in the space "{{ space.name }}": its members may open it</template>.
           </DialogDescription>
         </DialogHeader>
-        <Input v-model="name" v-focus aria-label="Title" placeholder="Title" autocomplete="off" required maxlength="200" class="h-9" />
+        <!-- Its name, said over the field (J161): a placeholder is gone once something is typed. -->
+        <label class="flex flex-col gap-1.5 text-sm font-medium">
+          Name
+          <Input v-model="name" v-focus placeholder="For example, Checkout service" autocomplete="off" required maxlength="200" class="h-9 font-normal" />
+        </label>
         <DialogFooter>
           <Button type="button" variant="ghost" @click="shown = false">Cancel</Button>
           <Button type="submit" :disabled="busy || name.trim() === ''" :aria-busy="busy">

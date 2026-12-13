@@ -5890,7 +5890,7 @@
   },
   {
     "name": "start_tutorial",
-    "description": "Start a tutorial (tutorial_id from list_tutorials) in the open workspace, which must be empty: its first module is loaded into it and the lesson opens beside the canvas, at its first step. A course started from the app opens a workspace of its own, which would end this pairing; so in a workspace with boxes this is refused, and the user starts the course with Learn in the workspace menu and pairs the agent again there. Returns the same as tutorial_status.",
+    "description": "Start a tutorial (tutorial_id from list_tutorials) in the open workspace, which must be empty: its first module is loaded into it and the lesson opens beside the canvas, at its first step. A course started from the app opens a workspace of its own, which would end this pairing; so in a workspace with boxes this is refused, and the user starts the course with Courses in the workspace menu and pairs the agent again there. Returns the same as tutorial_status.",
     "inputSchema": {
       "type": "object",
       "$schema": "https://json-schema.org/draft/2020-12/schema",

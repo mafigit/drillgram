@@ -740,7 +740,7 @@ export const agentTools = {
     z.object({}), 'read'),
   start_tutorial: tool('Start a tutorial (tutorial_id from list_tutorials) in the open workspace, which must be empty: its first module '
     + 'is loaded into it and the lesson opens beside the canvas, at its first step. A course started from the app opens a workspace of '
-    + 'its own, which would end this pairing; so in a workspace with boxes this is refused, and the user starts the course with Learn '
+    + 'its own, which would end this pairing; so in a workspace with boxes this is refused, and the user starts the course with Courses '
     + 'in the workspace menu and pairs the agent again there. Returns the same as tutorial_status.',
     z.object({ tutorial_id: id }), 'add'),
   tutorial_status: tool('Read the lesson of the tutorial of the open workspace, as the user sees it beside the canvas: the module and '

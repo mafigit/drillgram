@@ -19,6 +19,8 @@ const props = defineProps<{
   picking?: boolean
   /** What a picked box is called. */
   nameOf?: (object: string) => string
+  /** A finger: the quiz speaks of taps. */
+  touch?: boolean
 }>()
 const emit = defineEmits<{ answer: [answer: QuizAnswer]; pick: [] }>()
 
@@ -160,6 +162,10 @@ const name = `quiz-${Math.random().toString(36).slice(2)}`
     <legend class="mb-2.5 text-sm font-medium">{{ quiz.question }}</legend>
     <!-- How many to choose, as the buttons say it to the eye (#57): never which. -->
     <p v-if="quiz.type === 'choose'" class="text-muted-foreground -mt-1.5 text-xs">{{ several ? 'Choose every answer that fits.' : 'Choose one.' }}</p>
+    <!-- How a card is sorted, said before it is tried (J162). -->
+    <p v-else-if="quiz.type === 'sort'" class="text-muted-foreground -mt-1.5 text-xs">
+      {{ touch ? 'Drag each card onto its group, or tap a card and then its group.' : 'Drag each card onto its group, or click a card and then its group.' }}
+    </p>
 
     <!-- Choose. -->
     <div v-if="quiz.type === 'choose'" class="flex flex-col gap-1.5">

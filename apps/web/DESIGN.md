@@ -212,8 +212,8 @@ the full colour for the glyph. Cards themselves stay Survey Paper.
 technical: kind tags ("Container: Vue 3"), code text, counts.
 
 ### Hierarchy
-- **Headline** (600, 16px, 1.25, −0.025em): the view's title and dialog titles. Nothing in the
-  app is larger.
+- **Headline** (600, 16px, 1.25, −0.025em): the view's title, dialog titles, Home's section
+  headings and a lesson's step title. Nothing in the app is larger.
 - **Title** (600, 15px, 1.25): a card's name, at most two lines.
 - **Body** (400, 14px): menus, panels, dialogs, inputs (16px on phones, so iOS does not zoom).
 - **Label** (500, 12px): toolbar labels, the key, connector labels, form hints. The most used
@@ -379,6 +379,33 @@ Quiet and precise: small, grey, exact.
   the view's title over the canvas names the box (on a phone in a row of its own).
 - **View tabs:** next to the view's title, a segmented control: a Fold Grey track (10px
   corners), the selected tab a Survey Paper chip with `shadow-xs`, the others in Pencil Grey.
+
+### Home
+- **Start tiles:** a grid (two columns on a phone, as many as fit from `sm` up), never a row that
+  scrolls sideways: every tile is in sight. An example's tile shows a picture of its diagram
+  (`DiagramPreview`: its boxes and lines in ink on the dotted ground, no hue) over a line about it.
+  The arrow keys move between the tiles; Tab leaves the grid (one tab stop).
+- **Recent as a grid:** each workspace shows the picture of its diagram as it was last left
+  (`lib/previews.ts`, kept in the browser); an empty one shows the dotted ground alone. A course's
+  workspace says so ("Course · Module 2 of 3"). Rename, Duplicate and Delete are in a row's "More"
+  menu, never on the row itself.
+- **Courses:** a section of their own, each course with how long it takes, where the learner is
+  and a thin bar of its progress (ink on Fold Grey), and one button: Start, Resume or Review.
+- **Welcome:** a browser that never saw the tour gets one quiet card: what the app is for, "Take
+  the tour", the C4 course, and "Not now", which is for good.
+
+### Lessons
+- **Header:** "Module 2 of 3 · Who uses it · Step 1 of 4" over a 2px bar of the course's progress;
+  the step's title is a Headline.
+- **Clue, not Hint:** a lesson's help is a "Clue" (with its question-mark icon); "Hints" are the
+  editor's notation warnings. The two words never mix.
+- **Gates:** the button that keeps the learner where they are is the primary one ("Stay"); going
+  on anyway is the ghost button.
+- **What to remember** comes after the work: once the checks pass, or the quiz is answered right.
+- **The end** says what is still open and offers it ("Open …"), the next course and Home; it never
+  deletes the learner's diagram.
+- **On a phone** the sheet at rest keeps two lines of the step's text, "Clue" and "Do it for me" in
+  sight; its handle says "Show the whole step" in words and is 44px high.
 
 ### Error Cards
 Top right, over the page, `role="alert"`: one sentence saying what happened and what to do. They

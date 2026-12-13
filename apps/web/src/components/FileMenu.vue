@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { ChevronRightIcon, DownloadIcon, EraserIcon, FolderOpenIcon, LoaderCircleIcon, UploadIcon, UsersIcon } from '@lucide/vue'
 import {
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuPortal,
   DropdownMenuRoot,
   DropdownMenuSeparator,
@@ -32,6 +34,17 @@ const props = defineProps<{
   /** Start over; none for a guest. */
   clear?: { disabled: boolean; ask: () => void }
 }>()
+
+/** Import's entries in their groups (J162), in the order they come; an entry of no group is a group of one without a name. */
+const importGroups = computed(() => {
+  const groups: { name?: string; entries: MenuEntry[] }[] = []
+  for (const entry of props.imports ?? []) {
+    const last = groups.at(-1)
+    if (last && last.name === entry.group) last.entries.push(entry)
+    else groups.push({ name: entry.group, entries: [entry] })
+  }
+  return groups
+})
 
 /** The entry chosen opens a dialog or a panel: the closing menu leaves the cursor to it. */
 const toDialog = ref(false)
@@ -75,12 +88,21 @@ const LIST = 'bg-popover text-popover-foreground ring-foreground/10 z-50 rounded
             <ChevronRightIcon class="text-muted-foreground ml-auto size-4" aria-hidden="true" />
           </DropdownMenuSubTrigger>
           <DropdownMenuPortal>
-            <DropdownMenuSubContent :side-offset="6" :collision-padding="8" :class="[LIST, 'min-w-64']">
-              <DropdownMenuItem v-for="entry in imports" :key="entry.key" :disabled="entry.disabled" :class="ITEM" @select="choose(entry)">
-                <component :is="entry.icon" class="text-muted-foreground size-4" aria-hidden="true" />
-                <span class="font-medium">{{ entry.label }}</span>
-                <span v-if="entry.hint" class="text-muted-foreground ml-auto text-xs">{{ entry.hint }}</span>
-              </DropdownMenuItem>
+            <!-- Never wider than the screen (J163): a hint wraps rather than run past its edge. -->
+            <DropdownMenuSubContent :side-offset="6" :collision-padding="8" :class="[LIST, 'max-w-[calc(100vw-1rem)] min-w-64']">
+              <DropdownMenuGroup
+                v-for="(group, at) in importGroups"
+                :key="group.name ?? at"
+                :aria-labelledby="group.name ? `import-group-${at}` : undefined"
+                :class="at > 0 && 'mt-1 border-t pt-1'"
+              >
+                <DropdownMenuLabel v-if="group.name" :id="`import-group-${at}`" class="text-muted-foreground px-2 pt-1 pb-0.5 text-xs font-medium">{{ group.name }}</DropdownMenuLabel>
+                <DropdownMenuItem v-for="entry in group.entries" :key="entry.key" :disabled="entry.disabled" :class="ITEM" @select="choose(entry)">
+                  <component :is="entry.icon" class="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
+                  <span class="shrink-0 font-medium">{{ entry.label }}</span>
+                  <span v-if="entry.hint" class="text-muted-foreground ml-auto min-w-0 text-right text-xs">{{ entry.hint }}</span>
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
             </DropdownMenuSubContent>
           </DropdownMenuPortal>
         </DropdownMenuSub>

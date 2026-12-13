@@ -1,0 +1,69 @@
+import { CARD, ROOT_VIEW_ID } from '@drillgram/model'
+import type { Workspace } from '@drillgram/model'
+
+// A small picture of a workspace's Overview (J160): its cards as boxes and its lines, nothing
+// else, kept in this browser by workspace as the editor shows it. Home draws the workspaces opened
+// here with it, and the examples, which are built in the browser, with their own.
+
+export interface Preview {
+  width: number
+  height: number
+  /** Each card: x, y, width, height, from the top left corner of all of them. */
+  boxes: [number, number, number, number][]
+  /** Each line, from the middle of one card to the middle of the other. */
+  lines: [number, number, number, number][]
+}
+
+/** At most this many cards and lines: a picture, not the diagram; the first ones placed. */
+export const PREVIEW_BOXES = 60
+const PREVIEW_LINES = 90
+/** At most this many workspaces are kept: the ones written last. */
+const KEPT = 60
+const KEY = 'drillgram.previews'
+
+/** The Overview of a workspace as a preview; none when nothing is on it. */
+export function previewOfWorkspace(ws: Workspace): Preview | undefined {
+  const view = ws.views.find((one) => one.id === ROOT_VIEW_ID)
+  if (!view) return undefined
+  const placed = Object.entries(view.positions).slice(0, PREVIEW_BOXES)
+  if (placed.length === 0) return undefined
+  const size = (id: string) => view.sizes?.[id] ?? CARD
+  const left = Math.min(...placed.map(([, at]) => at.x))
+  const top = Math.min(...placed.map(([, at]) => at.y))
+  const boxes = placed.map(([id, at]): [number, number, number, number] => [Math.round(at.x - left), Math.round(at.y - top), size(id).width, size(id).height])
+  const middles = new Map(placed.map(([id], at) => [id, [boxes[at]![0] + boxes[at]![2] / 2, boxes[at]![1] + boxes[at]![3] / 2] as const]))
+  const lines: [number, number, number, number][] = []
+  for (const id of view.connections) {
+    if (lines.length >= PREVIEW_LINES) break
+    const line = ws.model.connections.find((one) => one.id === id)
+    const [from, to] = [line && middles.get(line.from), line && middles.get(line.to)]
+    if (from && to) lines.push([Math.round(from[0]), Math.round(from[1]), Math.round(to[0]), Math.round(to[1])])
+  }
+  return { width: Math.max(...boxes.map(([x, , w]) => x + w)), height: Math.max(...boxes.map(([, y, , h]) => y + h)), boxes, lines }
+}
+
+function readAll(): Record<string, Preview> {
+  try {
+    const kept = JSON.parse(window.localStorage.getItem(KEY) ?? '{}') as unknown
+    return typeof kept === 'object' && kept !== null ? (kept as Record<string, Preview>) : {}
+  } catch {
+    return {}
+  }
+}
+
+/** The preview kept for a workspace in this browser; none when it was never opened here. */
+export function previewOf(workspace: string): Preview | undefined {
+  const kept = readAll()[workspace]
+  return kept && Array.isArray(kept.boxes) && Array.isArray(kept.lines) ? kept : undefined
+}
+
+/** Keeps a workspace's preview, the newest last; none forgets it. */
+export function keepPreview(workspace: string, preview: Preview | undefined): void {
+  const { [workspace]: _before, ...others } = readAll()
+  const entries = Object.entries(others).slice(-(KEPT - 1))
+  try {
+    window.localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(preview ? [...entries, [workspace, preview]] : entries)))
+  } catch {
+    // Storage full or refused: Home shows the canvas without a picture.
+  }
+}

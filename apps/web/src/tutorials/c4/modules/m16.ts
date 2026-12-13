@@ -106,7 +106,7 @@ function ensureFocus(plan: Plan): string | undefined {
 export default {
   id: 'your-turn',
   title: 'Your turn',
-  fresh: { name: 'My system', start: [{ type: 'viewNotationSet', view: ROOT_VIEW_ID, notation: 'c4' }] },
+  fresh: { name: 'The C4 model: your system', start: [{ type: 'viewNotationSet', view: ROOT_VIEW_ID, notation: 'c4' }] },
   steps: [
     { kind: 'read', id: 'own-start', title: 'A system of your own', text: text('own-start'), showMe: ['hints'] },
     {

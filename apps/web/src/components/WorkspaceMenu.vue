@@ -25,6 +25,7 @@ import { useOpenWorkspaceStore } from '../composables/useWorkspaceStore'
 import { useWorkspaces } from '../composables/useWorkspaces'
 import { useWorkspaceMenu } from '../composables/useWorkspaceMenu'
 import { save } from '../export/download'
+import { courseGoesWith } from '../tutorials/bookmark'
 import { browserOnly, failureText } from '../lib/api'
 import MoveToSpaceDialog from './spaces/MoveToSpaceDialog.vue'
 
@@ -214,14 +215,14 @@ function importFile() {
           <FileDownIcon class="size-4" aria-hidden="true" />
           Export workspace
         </DropdownMenuItem>
-        <!-- The tutorials (Tutorial 2/11): a course opens in a workspace of its own. -->
+        <!-- The courses (Tutorial 2/11, J162): a course opens in a workspace of its own. -->
         <DropdownMenuItem
           class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 outline-none"
-          title="Tutorials: learn by doing, in a workspace of their own"
+          title="Courses: learn by doing, each in a workspace of its own"
           @select="asked.askLearn()"
         >
           <GraduationCapIcon class="size-4" aria-hidden="true" />
-          Learn
+          Courses
         </DropdownMenuItem>
         <!-- Only its owner changes a workspace. -->
         <template v-if="open?.role === 'owner'">
@@ -258,7 +259,11 @@ function importFile() {
           <DialogTitle>{{ asking === 'rename' ? 'Rename the workspace' : 'New workspace' }}</DialogTitle>
           <DialogDescription>{{ asking === 'rename' ? 'Its diagrams stay as they are.' : 'It starts empty, with diagrams of its own.' }}</DialogDescription>
         </DialogHeader>
-        <Input v-model="name" v-focus aria-label="Title" placeholder="Title" autocomplete="off" required maxlength="200" class="h-9" />
+        <!-- Its name, said over the field (J161): a placeholder is gone once something is typed. -->
+        <label class="flex flex-col gap-1.5 text-sm font-medium">
+          Name
+          <Input v-model="name" v-focus placeholder="For example, Checkout service" autocomplete="off" required maxlength="200" class="h-9 font-normal" />
+        </label>
         <DialogFooter>
           <Button type="button" variant="ghost" @click="asking = undefined">Cancel</Button>
           <Button type="submit" :disabled="busy || name.trim() === ''" :aria-busy="busy">
@@ -279,6 +284,7 @@ function importFile() {
         <DialogDescription>
           "{{ open?.name }}" goes with every diagram, object and connection in it, and its change log, for everybody it is shared
           with. This cannot be undone. Export first what you want to keep.
+          <template v-if="open && courseGoesWith(open.id)">{{ courseGoesWith(open.id) }}</template>
         </DialogDescription>
       </DialogHeader>
       <DialogFooter>

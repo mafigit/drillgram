@@ -8,7 +8,9 @@ import { Button } from '@/components/ui/button'
 import { DialogOverlay } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { vFocus } from '@/lib/focus'
+import HomeCourses from '../components/home/HomeCourses.vue'
 import HomeSidebar from '../components/home/HomeSidebar.vue'
+import HomeWelcome from '../components/home/HomeWelcome.vue'
 import NewWorkspaceDialog from '../components/home/NewWorkspaceDialog.vue'
 import StartSomethingNew from '../components/home/StartSomethingNew.vue'
 import WorkspaceRows from '../components/home/WorkspaceRows.vue'
@@ -151,11 +153,12 @@ const selectClass =
           <MenuIcon aria-hidden="true" />
         </Button>
         <img :src="logo" alt="" class="size-6 rounded-md" />
-        <span class="text-sm font-semibold tracking-tight">Drillgram</span>
+        <!-- The page's own heading on a phone, where the sidebar that has it is folded away (J163). -->
+        <h1 class="text-sm font-semibold tracking-tight">Drillgram</h1>
       </header>
       <main class="flex-1 overflow-auto" :aria-busy="loading">
         <div class="mx-auto flex w-full max-w-5xl flex-col gap-6 p-6 max-sm:p-4">
-          <h2 v-if="section !== 'space'" class="text-xl font-semibold tracking-tight">{{ TITLES[section] }}</h2>
+          <h2 v-if="section !== 'space'" class="text-base font-semibold tracking-tight">{{ TITLES[section] }}</h2>
 
           <!-- The search: Home's field and the one of Search find the same. -->
           <label v-if="section === 'home' || section === 'search'" class="relative block max-w-xl">
@@ -173,7 +176,7 @@ const selectClass =
           </label>
 
           <div v-if="unreachable && !loaded && signInEnded" class="flex max-w-sm flex-col items-start gap-3">
-            <h3 class="text-lg font-semibold tracking-tight">{{ SIGN_IN_ENDED.title }}</h3>
+            <h3 class="text-base font-semibold tracking-tight">{{ SIGN_IN_ENDED.title }}</h3>
             <p class="text-muted-foreground text-sm leading-snug">{{ SIGN_IN_ENDED.text }}</p>
             <Button :disabled="signingIn" :aria-busy="signingIn" @click="signInAgainAtTheDoor">
               <LoaderCircleIcon v-if="signingIn" class="size-4 animate-spin" aria-hidden="true" />
@@ -181,7 +184,7 @@ const selectClass =
             </Button>
           </div>
           <div v-else-if="unreachable && !loaded" class="flex max-w-sm flex-col items-start gap-3">
-            <h3 class="text-lg font-semibold tracking-tight">{{ NO_ANSWER.title }}</h3>
+            <h3 class="text-base font-semibold tracking-tight">{{ NO_ANSWER.title }}</h3>
             <p class="text-muted-foreground text-sm leading-snug">{{ NO_ANSWER.text }}</p>
             <Button @click="read">Try again</Button>
           </div>
@@ -199,7 +202,9 @@ const selectClass =
           <p v-else-if="section === 'search'" class="text-muted-foreground text-sm">Type a part of a workspace's name.</p>
 
           <template v-else-if="section === 'home'">
-            <StartSomethingNew @blank="askName" />
+            <HomeWelcome />
+            <StartSomethingNew />
+            <HomeCourses />
             <section aria-labelledby="recent" class="flex flex-col gap-2.5">
               <div class="flex items-baseline justify-between gap-3">
                 <h3 id="recent" class="text-sm font-semibold">Recent</h3>
@@ -207,7 +212,8 @@ const selectClass =
                   All {{ workspaces.length }} workspaces
                 </RouterLink>
               </div>
-              <WorkspaceRows v-if="recentOnes.length" label="Recent" :workspaces="recentOnes" :now="now" />
+              <!-- As the diagrams they are (J160): each with its Overview as this browser last saw it. -->
+              <WorkspaceRows v-if="recentOnes.length" label="Recent" layout="grid" :workspaces="recentOnes" :now="now" />
               <p v-else class="text-muted-foreground text-sm">No workspaces yet. Start one above.</p>
             </section>
           </template>
@@ -254,7 +260,7 @@ const selectClass =
             <div v-if="!browserOnly && layout === 'list' && browsed.length" class="text-muted-foreground -mb-4 flex gap-3 px-3 text-xs font-medium" aria-hidden="true">
               <span class="flex-1">Name</span>
               <span class="w-36 max-sm:w-20">Space</span>
-              <span class="w-[4.5rem]" />
+              <span class="w-[6.75rem]" />
             </div>
             <WorkspaceRows
               v-if="browsed.length"

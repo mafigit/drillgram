@@ -151,7 +151,7 @@ test('J7 A chip says an agent is connected, its changes are marked, and leaving 
   // On the way to another workspace: asked first, and "Stay" changes nothing.
   await editor.workspace.click()
   await page.getByRole('menuitem', { name: 'New workspace' }).click()
-  await page.getByRole('dialog', { name: 'New workspace' }).getByLabel('Title').fill('Other')
+  await page.getByRole('dialog', { name: 'New workspace' }).getByLabel('Name').fill('Other')
   await page.getByRole('dialog', { name: 'New workspace' }).getByRole('button', { name: 'Create' }).click()
   await expect(asking).toBeVisible()
   await expect(asking).toContainText('ends the agent\'s connection')
@@ -2793,7 +2793,7 @@ test('J7 An agent takes a tutorial with the learner: starts it in an empty works
     // The catalogue: both courses can be taken.
     expect(await call('list_tutorials')).toMatchObject({
       tutorials: expect.arrayContaining([
-        expect.objectContaining({ id: 'fixture', name: 'Try the tutorials', available: true, started: false }),
+        expect.objectContaining({ id: 'fixture', name: 'How courses work', available: true, started: false }),
         expect.objectContaining({ id: 'c4', name: 'The C4 model', available: true, started: false }),
       ]),
     })
@@ -2867,7 +2867,7 @@ test('J7 An agent takes a tutorial with the learner: starts it in an empty works
     // A jump to a module: its checkpoint in place of the diagram, the lesson at its first step.
     expect(await refusal('load_tutorial_checkpoint', { module: 7 })).toContain('module')
     expect(await call('load_tutorial_checkpoint', { module: 1 })).toMatchObject({ module: { index: 1, id: 'who-uses-it' }, step: { id: 'mend-line', kind: 'fix' } })
-    await expect(editor.lessonWhere).toHaveText('Module 2 · Who uses it · Step 1 of 4')
+    await expect(editor.lessonWhere).toHaveText('Module 2 of 3 · Who uses it · Step 1 of 4')
     await expect(editor.relationship('uses')).toHaveCount(1)
     expect(await call('tutorial_status')).toMatchObject({
       module: { index: 1 },
@@ -2881,7 +2881,7 @@ test('J7 An agent takes a tutorial with the learner: starts it in an empty works
     // from the module jumped to, not the quiz the learner left before it.
     expect(await call('tutorial_status')).toMatchObject({ module: { index: 1 }, step: { id: 'mend-line', done: true } })
     await page.reload()
-    await expect(editor.lessonWhere).toHaveText('Module 2 · Who uses it · Step 2 of 4')
+    await expect(editor.lessonWhere).toHaveText('Module 2 of 3 · Who uses it · Step 2 of 4')
     await expect(editor.lessonStep).toHaveText('Sort the boxes')
     // A reload ends the pairing (a browser lets agents in again by itself only when told to): the agent is paired again.
     await client.close()

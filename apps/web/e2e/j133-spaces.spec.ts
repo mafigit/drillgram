@@ -26,7 +26,7 @@ test('J133 A space gives its members its workspaces, with their role in it, unti
   await page.getByRole('button', { name: 'New workspace in Platform', exact: true }).click()
   const naming = page.getByRole('dialog', { name: 'New workspace' })
   await expect(naming).toContainText('Platform')
-  await naming.getByLabel('Title').fill('Checkout')
+  await naming.getByLabel('Name').fill('Checkout')
   await naming.getByRole('button', { name: 'Create' }).click()
   await expect(editor.workspace).toContainText('Checkout')
   const checkout = new URL(page.url()).pathname.split('/')[2]!

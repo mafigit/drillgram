@@ -1,9 +1,9 @@
 import { test, expect } from './fixtures.ts'
 
 // J119 Lessons on a tablet and a phone: docs/journeys.md#j119-lessons-on-a-tablet-and-a-phone
-// Played on the fixture course "Try the tutorials" (apps/web/src/tutorials/fixture/course.ts).
+// Played on the fixture course "How courses work" (apps/web/src/tutorials/fixture/course.ts).
 
-const COURSE = 'Try the tutorials'
+const COURSE = 'How courses work'
 
 test('J119 A lesson speaks of taps; on a phone it is a sheet under the canvas, and cards are sorted by tapping', async ({ page, editor, hasTouch, consoleErrors }) => {
   test.skip(!hasTouch, 'The journey of touch screens: J118 plays a course with a mouse')
@@ -16,11 +16,11 @@ test('J119 A lesson speaks of taps; on a phone it is a sheet under the canvas, a
   await expect(editor.lessonChecks).toHaveCount(2)
   const phrase = editor.lesson.getByText(/^Bike Share runs one piece of software/)
   if (narrow) {
-    // A sheet under the canvas, resting at the step and its checks; pulled up for the whole step.
+    // A sheet under the canvas, resting at the step, how its text begins and its checks (J163); pulled up for the whole step.
     const [canvas, sheet] = [(await editor.canvas.boundingBox())!, (await editor.lesson.boundingBox())!]
     expect(sheet.y).toBeGreaterThanOrEqual(canvas.y + canvas.height - 1)
     await expect(editor.lessonChecks.first()).toBeVisible()
-    await expect(phrase).toBeHidden()
+    await expect(phrase).toBeVisible()
     const handle = editor.lesson.getByRole('button', { name: 'Show the whole step' })
     await expect(handle).toHaveAttribute('aria-expanded', 'false')
     await handle.tap()
@@ -47,10 +47,10 @@ test('J119 A lesson speaks of taps; on a phone it is a sheet under the canvas, a
   await editor.lesson.getByRole('button', { name: 'Check answer' }).tap()
   await next.tap()
   await expect(editor.lessonStep).toHaveText('Mend the line')
-  // A hint without words of its own for a finger taps too (#57).
+  // A clue without words of its own for a finger taps too (#57).
   if (narrow) await handle.tap()
-  await editor.lesson.getByRole('button', { name: 'Hint' }).tap()
-  await expect(editor.lesson.getByRole('list', { name: 'Hints for this step' })).toContainText('double-tap its label')
+  await editor.lesson.getByRole('button', { name: 'Clue' }).tap()
+  await expect(editor.lesson.getByRole('list', { name: 'Clues for this step' })).toContainText('double-tap its label')
   if (narrow) {
     // Pulled up, the sheet lies over the canvas's controls (#62): let to rest, it shows them. The
     // canvas's hints opened: the sheet rests, and the floating toolbar lies over none of them (#57).

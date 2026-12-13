@@ -16,10 +16,10 @@ test('J132 Home lists the workspaces opened last, the starred ones, all of them 
     await expect(page.getByRole('button', { name: 'New space' })).toHaveCount(server ? 1 : 0)
     await expect(home.spaces).toHaveCount(0)
   }
-  // Something new to start from: a blank workspace, the examples, the courses.
+  // Something new to start from: a blank workspace, the examples; and the courses (J159).
   await expect(home.start.getByRole('button', { name: 'Blank workspace' })).toBeVisible()
   await expect(home.start.getByRole('button', { name: /Bookshop/ })).toBeVisible()
-  await expect(home.start.getByRole('button', { name: /The C4 model/ })).toBeVisible()
+  await expect(home.course('The C4 model')).toBeVisible()
   // The workspace a new user starts with, never opened yet.
   await expect(home.row(home.recent, 'My workspace')).toContainText('Not opened yet')
 

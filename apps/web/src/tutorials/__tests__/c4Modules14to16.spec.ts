@@ -273,7 +273,7 @@ describe('module 15, review like a reader', () => {
 describe('module 16, your turn', () => {
   it('is done in a new workspace of its own, which begins as an empty Overview in C4', () => {
     const own = c4Tutorial.modules[16]!
-    expect(own.fresh?.name).toBe('My system')
+    expect(own.fresh?.name).toBe('The C4 model: your system')
     const start = own.fresh!.start.reduce(applyEvent, emptyWorkspace())
     expect(start.model.objects).toEqual([])
     expect(start.views.find((v) => v.id === ROOT_VIEW_ID)?.notation).toBe('c4')

@@ -7,7 +7,7 @@ import { test, expect } from './fixtures.ts'
 
 const COURSE = 'The C4 model'
 
-test('J120 The C4 course is offered by Learn, and its System Context module is done by hand', async ({ page, editor, consoleErrors }) => {
+test('J120 The C4 course is offered by Courses, and its System Context module is done by hand', async ({ page, editor, consoleErrors }) => {
   await editor.open()
   await editor.learn()
   const card = editor.tutorials.getByRole('article', { name: COURSE })
@@ -15,7 +15,7 @@ test('J120 The C4 course is offered by Learn, and its System Context module is d
   await expect(card).not.toContainText('Being written')
   await editor.tutorials.getByRole('button', { name: `Start ${COURSE}` }).click()
   await expect(editor.workspace).toContainText(COURSE)
-  await expect(editor.lessonWhere).toHaveText('Module 1 · How this course works · Step 1 of 5')
+  await expect(editor.lessonWhere).toHaveText('Module 1 of 17 · How this course works · Step 1 of 5')
   await expect(editor.element('Rider')).toBeVisible()
   // The header keeps the step's count whole, however long the module's title (#57).
   const count = editor.lessonWhere.getByText(/^Step 1 of \d+$/)
@@ -27,7 +27,7 @@ test('J120 The C4 course is offered by Learn, and its System Context module is d
   await expect(editor.lesson.getByRole('list', { name: 'Modules' }).getByRole('listitem')).toHaveCount(17)
   await editor.lesson.getByRole('button', { name: 'Jump to System context' }).click()
   await editor.lessonPress('Jump')
-  await expect(editor.lessonWhere).toHaveText('Module 4 · System context · Step 1 of 7')
+  await expect(editor.lessonWhere).toHaveText('Module 4 of 17 · System context · Step 1 of 7')
   await expect(editor.element('Ride Platform')).toBeVisible()
   await editor.lessonPress('Next')
 
@@ -106,10 +106,10 @@ test('J120 The C4 course is offered by Learn, and its System Context module is d
   await editor.lessonPress('Next')
   await expect(editor.lessonStep).toHaveText('Its title and its key')
   await editor.lessonPress('Next')
-  await expect(editor.lessonWhere).toHaveText('Module 4 · System context · Step 7 of 7')
+  await expect(editor.lessonWhere).toHaveText('Module 4 of 17 · System context · Step 7 of 7')
   await expect(editor.lesson.getByRole('region', { name: 'What to remember' })).toContainText('One system in the middle')
   await editor.lessonPress('Next')
-  await expect(editor.lessonWhere).toHaveText('Module 5 · Boxes and arrows that explain themselves · Step 1 of 7')
+  await expect(editor.lessonWhere).toHaveText('Module 5 of 17 · Boxes and arrows that explain themselves · Step 1 of 7')
   expect(consoleErrors).toEqual([])
 })
 
@@ -119,12 +119,12 @@ test("J120 A jump to the deployment module, Do it for me through it, then the le
   await editor.lessonWhere.click()
   await editor.lesson.getByRole('button', { name: 'Jump to Where it runs' }).click()
   await editor.lessonPress('Jump')
-  await expect(editor.lessonWhere).toHaveText('Module 11 · Where it runs · Step 1 of 9')
+  await expect(editor.lessonWhere).toHaveText('Module 11 of 17 · Where it runs · Step 1 of 9')
 
   // Every step of the module: "Do it for me" where there is something to do, then Next.
   const next = editor.lesson.getByRole('button', { name: 'Next', exact: true })
   for (let step = 1; step <= 9; step++) {
-    await expect(editor.lessonWhere).toHaveText(`Module 11 · Where it runs · Step ${step} of 9`)
+    await expect(editor.lessonWhere).toHaveText(`Module 11 of 17 · Where it runs · Step ${step} of 9`)
     if (await editor.lesson.getByRole('button', { name: 'Do it for me' }).isVisible()) {
       await editor.lessonPress('Do it for me')
       await expect(editor.lessonChecks.filter({ hasText: 'Not done' })).toHaveCount(0)
@@ -150,7 +150,7 @@ test("J120 A jump to the deployment module, Do it for me through it, then the le
   await expect(editor.element('Cloud Region')).toBeVisible()
   await expect(editor.inside('Cloud Region').first()).toBeVisible()
   // A new module begins with no panel open beside the canvas, as the course is written.
-  await expect(editor.lessonWhere).toHaveText('Module 12 · The landscape · Step 1 of 8')
+  await expect(editor.lessonWhere).toHaveText('Module 12 of 17 · The landscape · Step 1 of 8')
   await expect(editor.decisionsPanel).toHaveCount(0)
   await editor.openDecisions()
   await expect(editor.decisions).toHaveCount(1)
@@ -162,8 +162,8 @@ test("J120 A jump to the deployment module, Do it for me through it, then the le
   await editor.lesson.getByRole('button', { name: 'Jump to Your turn' }).click()
   await expect(editor.lesson).toContainText('opens a new, empty workspace')
   await editor.lessonPress('Jump')
-  await expect(editor.workspace).toContainText('My system')
-  await expect(editor.lessonWhere).toHaveText('Module 17 · Your turn · Step 1 of 6')
+  await expect(editor.workspace).toContainText('The C4 model: your system')
+  await expect(editor.lessonWhere).toHaveText('Module 17 of 17 · Your turn · Step 1 of 6')
   await expect(editor.cards).toHaveCount(0)
   await expect(page.getByRole('dialog', { name: 'Tour' })).toHaveCount(0)
   await editor.lessonPress('Next')
@@ -190,16 +190,16 @@ test("J120 A jump to the deployment module, Do it for me through it, then the le
     }
     await next.click()
   }
-  await expect(editor.lessonWhere).toHaveText('Module 17 · Your turn · Step 6 of 6')
+  await expect(editor.lessonWhere).toHaveText('Module 17 of 17 · Your turn · Step 6 of 6')
   await expect(editor.lesson.getByRole('region', { name: 'What to remember' })).toBeVisible()
   // The course's last step finishes it.
   await expect(next).toHaveCount(0)
   await editor.lessonPress('Finish')
-  // The course is done, and says so (#57).
-  await expect(editor.lesson.getByRole('heading', { name: 'Course done' })).toBeVisible()
+  // The end of the course, and says so (#57); steps skipped above are still open (J159).
+  await expect(editor.lesson.getByRole('heading', { name: 'You reached the end' })).toBeVisible()
   await editor.lessonPress('Close')
   await expect(editor.lesson).toHaveCount(0)
-  await expect(editor.workspace).toContainText('My system')
+  await expect(editor.workspace).toContainText('The C4 model: your system')
 
   // The course's workspace keeps Bike Share.
   await editor.openWorkspace(COURSE)
@@ -456,7 +456,7 @@ test('J120 Shown whole on a laptop beside the lesson, the views with room for th
     ['Where it runs', 'What goes on it?', 'Deployment View: Overview - Live'],
   ] as const) {
     await jump(module, title)
-    await expect(page.getByRole('heading', { level: 2 })).toHaveText(view)
+    await expect(editor.heading).toHaveText(view)
     await editor.fitToScreen()
     const zoom = await editor.canvas.evaluate((canvas) => Number(getComputedStyle(canvas.querySelector('.vue-flow')!).getPropertyValue('--zoom')))
     expect(zoom, view).toBeLessThan(0.7)
@@ -489,7 +489,7 @@ test('J120 Shown whole beside the lesson, on a laptop and on a tablet, the opene
   // The Live environment, and the region opened as the lesson has the learner open it.
   await editor.goToView('Live')
   await editor.drillDown('Cloud Region')
-  await expect(page.getByRole('heading', { level: 2 })).toHaveText(/: Cloud Region$/)
+  await expect(editor.heading).toHaveText(/: Cloud Region$/)
   // On a tablet with the key folded, as it starts there (J8): unfolded, the key takes the lower
   // half of the canvas, and the region with the cards around it is too tall to read above it (#66).
   const fold = editor.keyPanel.getByRole('button', { name: 'Key', exact: true })
@@ -511,7 +511,7 @@ test('J120 Shown whole beside the lesson, on a laptop and on a tablet, the opene
   if (hasTouch) await fold.click()
   // The cluster in it, opened too, with what its pods are connected to around its frame (#66).
   await editor.drillDown('Kubernetes Cluster')
-  await expect(page.getByRole('heading', { level: 2 })).toHaveText(/: Kubernetes Cluster$/)
+  await expect(editor.heading).toHaveText(/: Kubernetes Cluster$/)
   await editor.fitToScreen()
   for (const name of ['Ride API Pod', 'Lock Gateway Pod']) await expect(editor.element(name)).toBeVisible()
   await expect.poll(small, 'Kubernetes Cluster').toEqual([])
@@ -563,7 +563,7 @@ test('J120 Shown whole beside the lesson, what runs inside the Live environment\
   await expect(lists.first()).toBeAttached()
   await expect.poll(unreadable, 'Live').toEqual([])
   await editor.drillDown('Cloud Region')
-  await expect(page.getByRole('heading', { level: 2 })).toHaveText(/: Cloud Region$/)
+  await expect(editor.heading).toHaveText(/: Cloud Region$/)
   await editor.fitToScreen()
   await expect(lists.first()).toBeAttached()
   await expect.poll(unreadable, 'Cloud Region').toEqual([])

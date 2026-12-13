@@ -41,7 +41,8 @@ export class DiagramEditor {
   constructor(readonly page: Page) {
     this.canvas = page.getByRole('application', { name: 'Diagram canvas' })
     this.breadcrumb = page.getByRole('navigation', { name: 'Breadcrumb' })
-    this.heading = page.getByRole('heading', { level: 2 })
+    // The view's title, on the canvas: a lesson beside it has a heading of the same level (J159).
+    this.heading = this.canvas.getByRole('heading', { level: 2 })
     this.title = this.heading.getByTestId('view-scope')
     this.key = page.getByRole('list', { name: 'Key' })
     this.workspace = page.getByRole('button', { name: /^Workspace: / })
@@ -2265,7 +2266,7 @@ export class DiagramEditor {
     await this.workspace.click()
     await this.page.getByRole('menuitem', { name: 'New workspace' }).click()
     const naming = this.page.getByRole('dialog', { name: 'New workspace' })
-    await this.expectCursorStaysIn(naming.getByLabel('Title'))
+    await this.expectCursorStaysIn(naming.getByLabel('Name'))
     await this.page.keyboard.type(name)
     await naming.getByRole('button', { name: 'Create' }).click()
     await expect(this.workspace).toContainText(name)
@@ -2274,7 +2275,7 @@ export class DiagramEditor {
   /** Open another workspace from the workspace menu (J58). */
   async openWorkspace(name: string): Promise<void> {
     await this.workspace.click()
-    await this.page.getByRole('menuitemradio', { name }).click()
+    await this.page.getByRole('menuitemradio', { name, exact: true }).click()
     await expect(this.workspace).toContainText(name)
   }
 
@@ -2827,12 +2828,12 @@ export class DiagramEditor {
 
   /** The title of the lesson's step that is shown. */
   get lessonStep(): Locator {
-    return this.lesson.getByRole('heading', { level: 3 })
+    return this.lesson.getByRole('heading', { level: 2 })
   }
 
-  /** The button at the top of the lesson that says where it is ("Module 1 · A first box · Step 1 of 2") and opens the outline. */
+  /** The button at the top of the lesson that says where it is ("Module 1 of 3 · A first box · Step 1 of 2") and opens the outline. */
   get lessonWhere(): Locator {
-    return this.lesson.getByRole('button', { name: /^Module \d+ · / })
+    return this.lesson.getByRole('button', { name: /^Module \d+ of \d+ · / })
   }
 
   /** The checks of the lesson's step, one line each. */
@@ -2850,15 +2851,15 @@ export class DiagramEditor {
     await this.lesson.getByRole('button', { name, exact: true }).click()
   }
 
-  /** The catalogue of tutorials. */
+  /** The catalogue of courses. */
   get tutorials(): Locator {
-    return this.page.getByRole('dialog', { name: 'Tutorials' })
+    return this.page.getByRole('dialog', { name: 'Courses' })
   }
 
-  /** "Learn" in the workspace menu: the catalogue of tutorials opens. */
+  /** "Courses" in the workspace menu: the catalogue of courses opens. */
   async learn(): Promise<void> {
     await this.workspace.click()
-    await this.page.getByRole('menuitem', { name: 'Learn' }).click()
+    await this.page.getByRole('menuitem', { name: 'Courses' }).click()
     await expect(this.tutorials).toBeVisible()
   }
 

@@ -7,7 +7,8 @@ file under `apps/web/e2e/`, named after its entry. A journey whose feature is no
 
 Projects: `chromium` (desktop), `webkit` (desktop, closest to iOS Safari) and `tablet` (iPad,
 touch). Journeys run on all three unless the entry says otherwise. The project `phone` (iPhone,
-touch) runs J2 (its steady tool bar), J65, J119, J123, J130, J132, J156 and J158 only.
+touch) runs J2 (its steady tool bar), J65, J119, J123, J130, J132, J156, J158, J159, J160 and
+J163 only.
 
 The journeys run against the server (`apps/server`) with the built app, on a database of its
 own. Every test starts signed in, as a user made for it with an empty workspace; "open the app"
@@ -345,8 +346,8 @@ in the Cloudflare build: the relay is the server, or the Worker.
     the diagram and export it as XMI; import the made-up timing diagram of Papyrus of J115; read the
     diagram and export it as XMI.
 35. Through MCP, list the tutorials and ask for the status in a workspace of no course. Add a box
-    and try to start "Try the tutorials" (`start_tutorial`); delete the box, try "The C4 model" and
-    a course that is not there, then start "Try the tutorials". Read the status, add "Ride
+    and try to start "How courses work" (`start_tutorial`); delete the box, try "The C4 model" and
+    a course that is not there, then start "How courses work". Read the status, add "Ride
     Platform", check the step, solve it twice, undo and solve it again. Press Next in the lesson
     and read the status of the quiz; try to solve it; the learner answers it. Try module 7, then load module 1
     (`load_tutorial_checkpoint`), read the status and solve its step; read the status again. Reload.
@@ -585,7 +586,7 @@ solving it is refused: the quiz is the learner's. Module 7 is refused; module 1 
 lesson's jump does, at "Mend the line" with the line "uses" in place, whose check says "uses"
 tells nothing; solving it labels the line "Finds and rents bikes with", and the status says the
 lesson is still at that step, done. After the reload the agent's jump holds: the lesson opens at
-the first step not done from module 1 on, "Sort the boxes" ("Module 2 · Who uses it · Step 2 of
+the first step not done from module 1 on, "Sort the boxes" ("Module 2 of 3 · Who uses it · Step 2 of
 4"), not at the quiz the learner left in module 0 before it. A sort answered wrong says which cards are misplaced
 (`misplaced`: Ride Platform), never the group they belong in; a choice says whether it takes one
 answer or several (`answers`). A jump to module 1 forgets the answers of its steps: 2 steps done,
@@ -1931,7 +1932,7 @@ has "Online Shop" and no "Reader". On Home the workspace that was open last come
 workspace and says that this cannot be undone; afterwards Home lists the workspaces left, and
 after the last one says that there are none and offers to start one. The address of a workspace
 that is not shared with the user leads to Home, with their own, and a card says that there is no
-such workspace.
+such workspace. "Blank workspace" asks nothing: it opens a new, empty "Untitled" at once (J161).
 
 ## J59 An admin manages the users
 
@@ -2071,7 +2072,7 @@ is about. "Back" goes to the step before, on its diagram. The last card, again a
 offers "Start your own diagram" (with the keyboard), which goes back to the workspace the tour
 began in, as it was, and takes the example's workspace away; and "Keep the example", which ends
 the tour in the example's workspace, kept beside the user's own with what was done in it; and
-"Learn", the tutorials (J118). "End the tour" ends it at any step, in the example's workspace.
+"Take a course", the courses (J118). "End the tour" ends it at any step, in the example's workspace.
 It starts by itself once in a browser, and only on a workspace nothing was ever done in: not
 again after it was begun or skipped (it is there again after a reload at the welcome), and not
 on a workspace that has something. A reload in the middle of the tour goes on at the step it was
@@ -4102,19 +4103,19 @@ remembered, and on a C4 view the form of a line opens with "Style" shut, as befo
 
 Test: `apps/web/e2e/j118-tutorial-engine.spec.ts` (also in `browser-only`)
 
-Played on the fixture course "Try the tutorials" (`apps/web/src/tutorials/fixture/course.ts`).
+Played on the fixture course "How courses work" (`apps/web/src/tutorials/fixture/course.ts`).
 
-1. Open the app and press "Learn" in the workspace menu; open "About this course" of "The C4
+1. Open the app and press "Courses" in the workspace menu; open "About this course" of "The C4
    model".
-2. Press "Start Try the tutorials". Look at the lesson and its checks; press "Show me", Escape,
+2. Press "Start How courses work". Look at the lesson and its checks; press "Show me", Escape,
    then the link "Add shape" in the step's text.
-3. Add the software system "Ride Platform". Press "Hint", then "Another hint".
+3. Add the software system "Ride Platform". Press "Clue", then "Another clue".
 4. Press "Next", then "Stay". Press "Do it for me", then Undo.
 5. Open the hints of the editor; Escape. Fold the lesson, then open it again.
-6. Open the workspace you had before; press "Learn" and "Resume Try the tutorials". Describe
+6. Open the workspace you had before; press "Courses" and "Resume How courses work". Describe
    "Ride Platform" in its form, then empty the description again; reload, press "Back". Forget this
-   browser's bookmark (another device), open the workspace you had, press "Learn" and "Resume Try
-   the tutorials".
+   browser's bookmark (another device), open the workspace you had, press "Courses" and "Resume How
+   courses work".
 7. A second test: start the course, press "Do it for me" and "Next". Answer the question wrong,
    then right; reload the page.
 8. Press "Do it for me" and "Next"; drag the cards "Ride Platform" and "Rider" into the wrong
@@ -4125,71 +4126,74 @@ Played on the fixture course "Try the tutorials" (`apps/web/src/tutorials/fixtur
     Jump to "Who uses it" and reload;
     press "Back", then "Next". Press "Next" ("Continue anyway") to its last step, then "Next".
     Press "Back", then "Go back", then "Next". Press "Do it for me" and reload. Open the
-    course's workspace, press "Learn" and "Resume Try the tutorials". Open the outline; jump to "A
-    first box", then to "A diagram of your own". Press "Finish", then "Close"; press "Learn" and
-    "Review Try the tutorials".
+    course's workspace, press "Courses" and "Resume How courses work". Open the outline; jump to "A
+    first box", then to "A diagram of your own". Press "Finish", then "Close"; press "Courses" and
+    "Review How courses work".
 12. A fourth test (#65): start the course, press "Do it for me" and "Next", answer the question
     right. Tag "Rider" (group "Audience", tag "Public"), look through the perspective "Audience",
     press "Zoom in" until the diagram is no longer whole; press "Next".
 13. A fifth test (#64): start the course and do every step ("Do it for me", the right answers, the
     cards sorted, "Rider" picked, the ride put in order with "Move … up"), then "Finish" and
-    "Close". Press "Learn" and "Review Try the tutorials"; jump to "Who uses it"; close the lesson.
-    Press "Learn" and "Resume Try the tutorials".
+    "Close". Press "Courses" and "Review How courses work"; jump to "Who uses it"; close the lesson.
+    Press "Courses" and "Resume How courses work".
 
-Expected: "Learn" opens "Tutorials": each course with how long it takes, Start or Resume, and its
+Expected: "Courses" opens "Courses": each course with how long it takes, Start or Resume, and its
 About card, which credits Simon Brown and links c4model.com. A course opens at once in a new
 workspace named after it, at its first step: the learner's own workspace is never touched, and
 the tour does not start in the course's. The lesson is a column beside the canvas, not over it:
-its header says "Module 1 · A first box · Step 1 of 2", then the step's title, its text, and a
+its header says "Module 1 of 3 · A first box · Step 1 of 2" over a bar of the course's progress, then the step's title, its text, and a
 checklist in which each open check says why it is not done ("There is no software system "Ride
 Platform" yet"). Back is off on the first step. "Show me", and a "Show me" link in the text,
 light the control the step names (from the registry `SHOW_ME` in
 `apps/web/src/tutorials/anchors.ts`, every one of which is on the page of a course; Open, the
 selected card's, once a card that opens is selected) until
 Escape or a press elsewhere. A check ticks as the learner works, a moment after the change: an
-ink tick, no hue, and its line dims. Hints come one at a time. Next always works, but while a
+ink tick, no hue, and its line dims. Clues come one at a time ("Clue", "Another clue": the editor's own hints stay "Hints"). Next always works, but while a
 check is open it asks "1 of 2 done: continue anyway?"; when every check passes, Next becomes the
 primary button, and no step goes on by itself. "Do it for me" is busy until it is done and
 finishes the step as one change, keeping what the learner did; one undo takes it back. The
 editor's hints open in their corner beside the lesson. Folded, the lesson is a rail that says
 "1/2 · 1/2" (the step of the module, the checks passed), and the canvas is wider by about the
-column's width. In another workspace there is no lesson; "Learn" offers "Resume", which opens
-the course's workspace again at its step. The last step of a module shows "What to remember".
+column's width. In another workspace there is no lesson; "Courses" offers "Resume", which opens
+the course's workspace again at its step. The last step of a module shows "What to remember" once its checks pass, or, on a quiz, once it
+is answered right (J159): not before.
 Every answer to a quiz says for each part whether it is right ("Right" or "Not right", with a
 sign, never in colour alone) and why. A reload opens the course at the first step that is not
-done, here the fix step "Mend the line" ("Module 2 · Who uses it · Step 1 of 4"), whose faults
+done, here the fix step "Mend the line" ("Module 2 of 3 · Who uses it · Step 1 of 4"), whose faults
 (the line "uses") were put in place as it opened. Cards are sorted by dragging them into a
 group. "Pick on the canvas" says so over the canvas; a press on a box answers instead of
 selecting or opening it, and ends the picking; Escape ends it too. The header opens the outline:
 the modules, each with a done mark, and "Jump to …", which says first that it replaces the
 diagram and that one undo brings it back; jumped, the diagram is the module's start and the
 lesson its first step. A reload keeps a jump: the lesson opens at the first step not done from
-the module jumped to on ("Module 2 · Who uses it · Step 1 of 4", its line "uses" in place), not at
-the quiz left undone in the module before it; "Back" still goes there ("Module 1 · A first box ·
+the module jumped to on ("Module 2 of 3 · Who uses it · Step 1 of 4", its line "uses" in place), not at
+the quiz left undone in the module before it; "Back" still goes there ("Module 1 of 3 · A first box ·
 Step 2 of 2"). The module "A diagram of your own" is done in a workspace of its own
 (`fresh`): "Next" from the module before, or a jump to it (which says first that it opens a new,
-empty workspace and that this one keeps its diagram), makes a new workspace "My diagram" with the
-module's start, where the tour does not start, and the lesson moves there ("Module 3 · A diagram
+empty workspace and that this one keeps its diagram), makes a new workspace "How courses work: your diagram" with the
+module's start, where the tour does not start, and the lesson moves there ("Module 3 of 3 · A diagram
 of your own · Step 1 of 1"); a reload opens it there again. Back on its first step says first
-that it opens the course's workspace "Try the tutorials" and that "My diagram" keeps the
+that it opens the course's workspace "How courses work" and that "How courses work: your diagram" keeps the
 learner's diagram ("Stay", "Go back"; #62); gone back, the course's workspace is as it was left
-(the line "uses" still there) at "Module 2 · Who uses it · Step 4 of 4", and "Next" opens "My
+(the line "uses" still there) at "Module 2 of 3 · Who uses it · Step 4 of 4", and "Next" opens "How courses work: your
 diagram" again, empty as before.
 The course's workspace keeps its diagram and has no lesson any more; "Resume" opens the new one.
 From there, the outline marks "A first box" done: what was done in the course's workspace counts in
 every workspace of the course. A jump back to it says first that it opens the course's workspace
-"Try the tutorials" and that "My diagram" keeps the learner's diagram, and does so: the module's
+"How courses work" and that "How courses work: your diagram" keeps the learner's diagram, and does so: the module's
 start there, the lesson at its first step. A jump to "A diagram of your own" from there says it
-opens "My diagram" again and does, with "Book Club" in it: there is one "My diagram". "Finish" shows
-"Course done" ("You finished …", the steps done of all, "Review the course", "Close"). Finished
+opens "How courses work: your diagram" again and does, with "Book Club" in it: there is one "How courses work: your diagram". "Finish" with steps
+open shows "You reached the end" ("You went through …", the steps done of all, the first steps
+still open, each with "Open …", the next course, "Home", "Review the course" and "Close"; J159);
+with none open it shows "Course done" ("You finished …"). Finished
 with steps left, the catalogue then says "Finished" and offers "Resume" and "Review", which opens
 the lesson with the outline open (#64). A fix step reached by "Next" from the module before
 (#65) has its faults in place (the line "uses"), the diagram whole on the canvas again and no
 perspective on (no badge on "Rider"). With every step done, "Finish" says "7 of 7 steps done"
-(the person picked in the course's workspace counts from "My diagram" too) and the catalogue says
+(the person picked in the course's workspace counts from "How courses work: your diagram" too) and the catalogue says
 "Course done" and offers "Review" alone; after a jump back to "Who uses it" it says "Finished" and
 offers "Review" and "Resume", which opens the course's workspace at the first step not done,
-"Module 2 · Who uses it · Step 1 of 4".
+"Module 2 of 3 · Who uses it · Step 1 of 4".
 A step done stays done (#57): the description emptied after the step was done leaves it ticked,
 and a reload opens the course at the step after it, whose "Back" shows every check done; only an
 undo back before it was done ("Do it for me", then Undo) takes the tick away. A browser that has no
@@ -4201,10 +4205,10 @@ no second one is made. No console errors.
 Test: `apps/web/e2e/j119-lessons-on-a-tablet-and-a-phone.spec.ts` (`tablet` and `phone`; skipped
 on the desktop projects)
 
-1. Open the app and start "Try the tutorials" from "Learn".
+1. Open the app and start "How courses work" from "Courses".
 2. On a phone, press the handle at the top of the lesson.
 3. Press "Do it for me" and "Next", answer the question, "Next". On a phone pull the sheet up; press
-   "Hint", then "Do it for me" and "Next".
+   "Clue", then "Do it for me" and "Next".
 4. Tap the card "Rider", then "Put Rider in Person"; tap "Ride Platform", then "Put Ride Platform
    in Software system"; press "Check answer".
 5. A second test, on a phone: start "The C4 model", "Next"; pull the sheet up and press "Show me",
@@ -4213,11 +4217,13 @@ on the desktop projects)
 
 Expected: the step's text speaks of taps ("Tap Add shape"), not clicks. On a tablet the lesson is
 the column beside the canvas, as on a desktop. On a phone it is a sheet under the canvas, which
-gives it room, resting at the step's line, its title and checks and the buttons Back and Next;
-its handle ("Show the whole step") pulls it up for the whole step, its text, hints and buttons.
+gives it room, resting at the step's line, its title, the start of its text (two lines), its
+checks, "Clue", "Do it for me" and the buttons Back and Next (J163); its handle, which says "Show
+the whole step" in words and is 44 px high, pulls it up for the whole step, its text, clues and
+buttons. "Clue" pulls it up too, to show the clue.
 A tapped card is held (pressed) until a group is tapped; then it stands in that group. The answer
 is right, with why. A new step lets the sheet rest again (#57), and a quiz shows its question and
-options at rest: nothing to pull up to answer it. A hint without words of its own for touch taps
+options at rest: nothing to pull up to answer it. A clue without words of its own for touch taps
 too ("double-tap its label"). On a phone, the canvas's hints opened while the sheet is pulled up
 let it rest, and the floating toolbar lies over none of them (#57); the panel's own "Close" shuts
 it, since there it lies over the count that opened it. Pulled up, the sheet comes over the canvas
@@ -4236,7 +4242,7 @@ Test: `apps/web/e2e/j120-c4-course.spec.ts` (also in `browser-only`)
 The C4 course (`apps/web/src/tutorials/c4/`), 17 modules on Bike Share, a made-up city
 bike-sharing company. The panel counts modules from 1, the course's files from 0.
 
-1. Open the app and press "Learn"; look at "The C4 model" and press "Start The C4 model".
+1. Open the app and press "Courses"; look at "The C4 model" and press "Start The C4 model".
 2. Press the lesson's header; jump to "System context". Press "Next".
 3. Zoom in twice; make the System Context view of "Ride Platform" from its More actions. Press
    "Next".
@@ -4279,25 +4285,25 @@ bike-sharing company. The panel counts modules from 1, the course's files from 0
    the view "Live" and press "Fit to screen"; open "Cloud Region" and press "Fit to screen". Select
    "Kubernetes Cluster".
 
-Expected: "Learn" offers the course, "About 3 hours, over several sittings", with Start, no
-longer "Being written"; its content loads only when it starts. It opens at "Module 1 · How this
+Expected: "Courses" offers the course, "About 3 hours, over several sittings", with Start, no
+longer "Being written"; its content loads only when it starts. It opens at "Module 1 of 17 · How this
 course works · Step 1 of 5", the step's count whole beside the long title (#57); the outline lists
 17 modules. A jump to "System context" puts its
-start in place of the diagram, shown whole as when the course opens ("Module 4 · System context ·
+start in place of the diagram, shown whole as when the course opens ("Module 4 of 17 · System context ·
 Step 1 of 7"). Each check of a step
 ticks as the learner does by hand what it asks, matched by role and loosely, never letter for
 letter: the System Context view made and open; both people right in the quiz, each with why;
 every person described and the three with a line to Ride Platform that says what they do; the
 outside systems external and described, Map Service and Journey Planner there with their lines.
 The last step of the module shows "What to remember", and "Next" goes on to module 5. A jump to
-"Where it runs" ("Module 11 · Where it runs · Step 1 of 9") and "Do it for me" on each step leave
+"Where it runs" ("Module 11 of 17 · Where it runs · Step 1 of 9") and "Do it for me" on each step leave
 every check passed; the views "Development" and "Live" are there, each reached by its tab, on a
 tablet too (#59), and one decision is recorded.
 The decisions that "Do it for me" opened for the Lock Simulator close on the next step, which
 works in no panel, so they cover nothing of the Live environment's steps (#62).
 A module begins with no panel open beside the canvas, so the decisions the module before
-opened are closed at "Module 12 · The landscape". "Your turn" opens a new, empty workspace "My
-system" ("Module 17 · Your turn · Step 1 of 6"), where the tour does not start; its checks look
+opened are closed at "Module 12 of 17 · The landscape". "Your turn" opens a new, empty workspace "The C4
+model: your system" ("Module 17 of 17 · Your turn · Step 1 of 6"), where the tour does not start; its checks look
 at the shape of the diagram only: one software system in focus, whatever it is called, passes.
 "Do it for me" draws the rest of a made-up example beside it; the last step has "Finish", which
 shows "Course done" (#57); "Close" closes the lesson. The course's workspace keeps Bike Share. No console errors. A preview of colour vision that "Do it for me" turned on is
@@ -4688,8 +4694,8 @@ browser that never saw the tour.
 Expected: `/` is Home, a page with a sidebar beside it: the app's name, "New workspace", then Home,
 Favourites, Browse and Search, and at its foot the account (with a server) or "About this site"
 (without one). On a phone the sidebar folds to a button "Menu". Home has a field "Search
-workspaces", a row "Start something new" (a blank workspace, the examples of J90, the courses of
-"Learn") and "Recent": each workspace with its name, when it was last opened ("Opened
+workspaces", "Start something new" (a blank workspace and the examples of J90, as a grid of
+tiles: J160), "Courses" (each course with its progress: J159) and "Recent": each workspace with its name, when it was last opened ("Opened
 just now", "Not opened yet" for one never opened), with a server its owner ("Owner: You"), and a
 star. The one opened last comes first; those never opened come after, the newest first. A new
 workspace is open in the editor at once, and the editor's top bar leads back to Home ("Home").
@@ -5553,14 +5559,14 @@ all again, shows the note again. The title row is solid on a phone: cards do not
 
 Test: `apps/web/e2e/j157-a-first-look-that-reads.spec.ts`
 
-1. Open Home on a screen 1024 px wide. Focus the first tile under "Start something new" and scroll
-   the row to its end.
+1. Open Home on a screen 1024 px wide. Look at the tiles under "Start something new" and focus the
+   first.
 2. With a browser the tour was never shown to (not on a phone), start the tour and go through its
    steps.
 
-Expected: the row starts unscrolled, its first tile under the heading, with room for the tile's
-whole focus ring. The row fades out at the end that goes on past the edge: at its end before it is
-scrolled, at its start after. The list of workspaces is "Recent" (one never opened says "Not opened
+Expected: the tiles are a grid (J160), its first tile under the heading, every tile wholly in
+sight (no row that scrolls and fades out at its edge any more), and nothing around a tile cuts off
+its 3 px focus ring. The list of workspaces is "Recent" (one never opened says "Not opened
 yet"). The tour's first step shows "Web Shop" with the people and systems around it at a zoom
 between 0.6 and 0.9, not the whole landscape ("Shipping Carrier" is out of sight), and points at
 the box and the bar over it. Its last card offers "Take a course", not a bare "Learn".
@@ -5579,3 +5585,98 @@ well. On the low screen the folded key's whole head takes the press, 24 px high 
 2.5.8), and the press turns it over. The minimap waits below 500 px of height; at 560 px, where the
 diagram still does not fit, it is back.
 
+## J159 A course keeps your place
+
+Test: `apps/web/e2e/j159-a-course-keeps-your-place.spec.ts`. Also on the projects `phone` and
+`browser-only`.
+
+1. Open Home. Under "Courses", start "How courses work".
+2. Press "Clue", then "Another clue". Press "Next" with a check still open.
+3. Do the step, press "Next" and answer the question right.
+4. Go back to Home; press "Resume How courses work".
+5. Close the lesson; press "Reopen" on the note that says so. Open the outline.
+6. A second test: start the course, "Next" through to "A diagram of your own"; press "Finish",
+   then "Continue anyway". Press "Open What kind of box?".
+
+Expected: Home lists the courses, each with how long it takes ("About 3 minutes", "About 3
+hours") and the button that fits: Start, Resume or Review. The lesson's header says "Module 1 of 3
+· A first box · Step 1 of 2" over a bar of the course's progress, and the step's title is a
+heading of its own. Each open check gives its reason once. Clues come under "Clue" and "Another
+clue" ("Clues for this step"). The gate before going on makes "Stay" the primary button and
+"Continue anyway" the quiet one. "What to remember" waits for the right answer. Back on Home the
+course's card says where the learner is ("Module 1 of 3") with a bar of its progress, and its
+workspace under "Recent" says it is a course's. "Resume" opens the course's workspace at the first
+step not done ("Module 2 of 3 · Who uses it · Step 1 of 4"), with its diagram. Closing the lesson
+says "Lesson closed. Your place is kept." with "Reopen", which opens it again at the same step.
+The outline marks the module the learner is in ("You are here"). Finishing with steps open says
+"You reached the end", how many are still open ("6 steps are still open") with the first ones to
+open ("Open What kind of box?"), the next course ("Start The C4 model") and a link "Home";
+"Open …" opens that step in the course's workspace. No console errors.
+
+## J160 Home shows diagrams
+
+Test: `apps/web/e2e/j160-home-shows-diagrams.spec.ts`. Also on the project `phone`.
+
+1. Open Home. Look at the sidebar and the tiles under "Start something new".
+2. Move between the tiles with the arrow keys; press Tab, then Shift+Tab.
+3. Open "Bookshop" and go back to Home.
+4. With a browser the tour was never shown to: open Home, press "Not now" and reload; again, press
+   "Take the tour".
+
+Expected: the sidebar says what the app is for under its name. The page's headings are 16 px.
+Every tile is wholly in sight; an example's tile shows a picture of its diagram ("Bookshop: its
+Overview") and a line about it. The arrow keys move between the tiles, Tab leaves the grid at once
+and Shift+Tab comes back to the tile that was focused. Under "Recent", a workspace that was opened
+shows a picture of its diagram; one with nothing in it ("My workspace") shows none. A browser that
+never saw the tour is welcomed ("Welcome"): what the app is for, "Take the tour", "Start The C4
+model" and "Not now", which puts it away for good; "Take the tour" starts the tour. With the tour
+seen there is no welcome. No console errors.
+
+## J161 Workspaces from Home
+
+Test: `apps/web/e2e/j161-workspaces-from-home.spec.ts`. Also on the project `browser-only`.
+
+1. Open Home and press "Blank workspace" twice, back to Home in between.
+2. On a row of "Recent" open "More for …": rename it to "Harbour map", duplicate it, delete the
+   copy.
+3. Press "New workspace" in the sidebar.
+4. Start "How courses work", then delete its workspace from the editor's workspace menu and from
+   its row on Home, pressing "Cancel" each time.
+
+Expected: "Blank workspace" asks nothing and opens "Untitled", then "Untitled 2". A row's menu
+offers Rename (the dialog "Rename the workspace", a field "Name"), Duplicate ("Harbour map
+(copy)") and Delete ("Delete the workspace?"), the first and last to its owner only. The field of
+"New workspace" is labelled "Name" and has the cursor. Deleting a course's workspace says that
+the learner's place goes with it ('Your place in "How courses work" goes with it.'), in the editor
+and on Home alike; deleting another workspace does not. No console errors.
+
+## J162 Imports, examples and courses in the editor
+
+Test: `apps/web/e2e/j162-imports-examples-and-courses-in-the-editor.spec.ts`
+
+1. Open the app and open "Import" in the File menu.
+2. Open "Examples" from there. Open "Courses" in the workspace menu and the C4 course's "About
+   this course".
+3. A second test: start "How courses work", jump to "Who uses it" and on to its sort quiz; then
+   jump to "A diagram of your own".
+
+Expected: the imports come in three groups: "Text" (Mermaid, D2, Docker Compose), "Examples and
+workspaces" (Examples first) and "From other tools" (Miro, XMI, SysML v2). Each example in the
+catalogue shows a picture of its diagram. The workspace menu says "Courses" (no "Learn") and opens
+the dialog "Courses"; the About card's lists are bulleted. The sort quiz says how to sort: "Drag
+each card onto its group, or click a card and then its group" ("tap" on a touch screen). The
+empty canvas of the course's own module offers only "Add your first box": the lesson leads, no
+example and no tour beside it. No console errors.
+
+## J163 Home and a lesson on a phone
+
+Test: `apps/web/e2e/j163-home-and-a-lesson-on-a-phone.spec.ts` (on the phone only)
+
+1. Open Home on a phone.
+2. Start "How courses work"; press the handle "Show the whole step", then press it again.
+3. Open the File menu and its "Import".
+
+Expected: Home's heading is "Drillgram"; the tiles stand two side by side and nothing scrolls
+sideways. At rest the lesson sheet shows the start of the step's text, "Clue" and "Do it for me".
+The handle says "Show the whole step" in words, is 44 px high or more, and says whether the step
+is open (`aria-expanded`). The Import menu stays on the screen. No console errors.

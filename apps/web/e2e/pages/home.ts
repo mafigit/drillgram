@@ -69,6 +69,24 @@ export class Home {
     return this.row(list, name).getByRole('button', { name: `Star ${name}`, exact: true })
   }
 
+  /** "Courses" on Home (J159): a card each, with how long it takes and how far the learner is. */
+  get courses(): Locator {
+    return this.page.getByRole('region', { name: 'Courses', exact: true })
+  }
+
+  /** The card of a course on Home, by its name. */
+  course(name: string): Locator {
+    return this.courses.getByRole('article', { name, exact: true })
+  }
+
+  /** The menu of a workspace's row (J161): Rename, Duplicate, Delete. */
+  async rowMenu(list: Locator, name: string): Promise<Locator> {
+    await this.row(list, name).getByRole('button', { name: `More for ${name}`, exact: true }).click()
+    const menu = this.page.getByRole('menu')
+    await expect(menu).toBeVisible()
+    return menu
+  }
+
   /** The sidebar, unfolded on a phone, where it is behind "Menu". */
   async sidebarShown(): Promise<Locator> {
     if (!(await this.sidebar.isVisible()) && (await this.menu.isVisible())) await this.menu.click()
@@ -87,7 +105,7 @@ export class Home {
     await this.sidebarShown()
     await this.page.getByRole('button', { name: 'New workspace', exact: true }).click()
     const naming = this.page.getByRole('dialog', { name: 'New workspace' })
-    await naming.getByLabel('Title').fill(name)
+    await naming.getByLabel('Name').fill(name)
     await naming.getByRole('button', { name: 'Create' }).click()
     await expect(naming).toHaveCount(0)
     await expect(this.page.getByRole('button', { name: /^Workspace: / })).toContainText(name)

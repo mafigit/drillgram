@@ -4,34 +4,30 @@ import { Home } from './pages/home.ts'
 // J157 A first look that reads: docs/journeys.md#j157-a-first-look-that-reads
 // Home's row of things to start from and its list of workspaces, and the tour's first and last card.
 
-test('J157 Home lines its row up with its heading, shows the row goes on, and calls its list "Recent"', async ({ page, consoleErrors }) => {
+test('J157 Home lines its tiles up with their heading, with room for a focus ring, and calls its list "Recent"', async ({ page, consoleErrors }) => {
   await page.setViewportSize({ width: 1024, height: 800 })
   const home = new Home(page)
   await home.open()
 
-  // The row starts where its heading does, unscrolled, and a ring around its first tile is whole.
-  const row = home.start.locator('[data-start-row]')
-  expect(await row.evaluate((element) => element.scrollLeft)).toBe(0)
+  // The tiles start where their heading does; all of them are in sight (J160), none past an edge.
   const heading = await home.start.getByRole('heading', { name: 'Start something new' }).boundingBox()
   const first = home.start.getByRole('button', { name: /Blank workspace/ })
   const tile = await first.boundingBox()
   expect(Math.abs(tile!.x - heading!.x)).toBeLessThanOrEqual(0.5)
+  for (const one of await home.start.getByRole('button').all()) await expect(one).toBeInViewport({ ratio: 1 })
+  // The focus ring is 3 px wide, and nothing around a tile cuts it off.
   await first.focus()
-  const ring = await row.evaluate((element) => {
-    const tile = element.querySelector('button')!.getBoundingClientRect()
-    const own = element.getBoundingClientRect()
-    return { roomLeft: tile.left - own.left, roomTop: tile.top - own.top }
+  const clipped = await first.evaluate((element) => {
+    for (let up = element.parentElement; up && up !== document.body; up = up.parentElement) {
+      const style = getComputedStyle(up)
+      if (style.overflowX !== 'visible' || style.overflowY !== 'visible') {
+        const [own, box] = [element.getBoundingClientRect(), up.getBoundingClientRect()]
+        if (own.left - box.left < 3 || own.top - box.top < 3) return true
+      }
+    }
+    return false
   })
-  // The focus ring is 3 px wide: the row keeps at least that much room around a tile.
-  expect(ring.roomLeft).toBeGreaterThanOrEqual(3)
-  expect(ring.roomTop).toBeGreaterThanOrEqual(3)
-
-  // Where the tiles go on past the edge the row fades out there, and not at its start.
-  const fade = () => row.evaluate((element) => getComputedStyle(element).maskImage || getComputedStyle(element).webkitMaskImage)
-  await expect.poll(fade).toMatch(/gradient/)
-  expect(await row.getAttribute('data-fade')).toBe('end')
-  await row.evaluate((element) => element.scrollTo({ left: element.scrollWidth }))
-  await expect.poll(() => row.getAttribute('data-fade')).toBe('start')
+  expect(clipped).toBe(false)
 
   // The list holds ones never opened too: it is "Recent", not "Recently opened".
   await expect(page.getByRole('heading', { name: 'Recent', exact: true })).toBeVisible()
@@ -69,7 +65,7 @@ test.describe('the tour', () => {
       await editor.tourPress('Next')
       await expect(editor.tourStep).toHaveText(name)
     }
-    // The last card says what "Learn" offers: a course.
+    // The last card says what "Courses" offers: a course.
     await expect(editor.tour.getByRole('button', { name: 'Take a course' })).toBeVisible()
     await expect(editor.tour.getByRole('button', { name: 'Learn', exact: true })).toHaveCount(0)
     expect(consoleErrors).toEqual([])

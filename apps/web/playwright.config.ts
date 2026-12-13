@@ -64,8 +64,8 @@ export default defineConfig<Options>({
     { name: 'tablet', testIgnore: WITHOUT_A_SERVER, timeout: WEBKIT_TIMEOUT, use: { ...devices['iPad Pro 11'], hasTouch: true } },
     // A narrow screen and a finger (J65, and lessons on a phone, J119, and J2's steady toolbar): their own journeys only, the others are for wider screens.
     // And J123's line labels of a selected card far out, which a phone shows smallest (#69), and
-    // Home's sidebar, which folds to a button there (J132); and a phone's room for the diagram (J156).
-    { name: 'phone', testMatch: /j(65-phone|119-lessons-on-a-tablet-and-a-phone|123-far-boxes-open|2-steady-toolbar|130-far-lines-say|132-home|156-phone-room|158-small-screens-keep-their-room)\.spec\.ts$/, timeout: WEBKIT_TIMEOUT, use: { ...devices['iPhone 15'] } },
+    // Home's sidebar, which folds to a button there (J132); and a phone's room for the diagram (J156); Home and courses on a phone (J159, J160, J163).
+    { name: 'phone', testMatch: /j(65-phone|119-lessons-on-a-tablet-and-a-phone|123-far-boxes-open|2-steady-toolbar|130-far-lines-say|132-home|156-phone-room|158-small-screens-keep-their-room|159-a-course-keeps-your-place|160-home-shows-diagrams|163-home-and-a-lesson-on-a-phone)\.spec\.ts$/, timeout: WEBKIT_TIMEOUT, use: { ...devices['iPhone 15'] } },
     // The same app without a server: its own journey, and those of the others that are about
     // what a workspace keeps (the cards, the change log, clearing, several workspaces), and the
     // tour (J63): the site without a server is where most first visits are; Home (J132), whose
@@ -74,7 +74,7 @@ export default defineConfig<Options>({
     // the meeting point of shared sessions (J19).
     {
       name: 'browser-only',
-      testMatch: [WITHOUT_A_SERVER, /j(2-first-diagram|7-agent-changes-the-diagram|4-edit-safely|31-timeline|43-clear-the-workspace|58-workspaces|63-tour|19-work-together|17-comments|64-workspace-file|66-lock|72-opens-after-an-update|90-example-catalogue|99-gathered-landscape|118-tutorial-engine|120-c4-course|132-home)\.spec\.ts$/],
+      testMatch: [WITHOUT_A_SERVER, /j(2-first-diagram|7-agent-changes-the-diagram|4-edit-safely|31-timeline|43-clear-the-workspace|58-workspaces|63-tour|19-work-together|17-comments|64-workspace-file|66-lock|72-opens-after-an-update|90-example-catalogue|99-gathered-landscape|118-tutorial-engine|120-c4-course|132-home|159-a-course-keeps-your-place|161-workspaces-from-home)\.spec\.ts$/],
       use: {
         ...devices['Desktop Chrome'],
         baseURL: browserOnlyURL,

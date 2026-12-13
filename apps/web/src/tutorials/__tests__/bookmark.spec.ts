@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MAX_LOG, ROOT_VIEW_ID, checkpointEvent, emptyWorkspace, record, resumeAt, startHistory, undo } from '@drillgram/model'
 import type { History, WorkspaceEvent } from '@drillgram/model'
-import { bookmarkInWorkspace, bookmarkOf, keepBookmark, loadedIn, newBookmark, partsOf } from '../bookmark'
+import { bookmarkInWorkspace, bookmarkOf, keepBookmark, loadedIn, newBookmark, partsOf, progressOf } from '../bookmark'
 import type { Bookmark } from '../bookmark'
 import { fixtureTutorial } from '../fixture/course'
 
@@ -45,6 +45,19 @@ describe('the bookmark of a course', () => {
     })
     expect(() => keepBookmark(newBookmark('fixture', 'w1'))).not.toThrow()
     expect(bookmarkOf('fixture')).toBeUndefined()
+  })
+})
+
+describe('the progress a bookmark says (J159)', () => {
+  it('is the steps done of all, not how far the place is: at the last module with one step done it is a seventh', () => {
+    const at = { module: 2, modules: 3, step: 0, steps: 1, total: 7 }
+    expect(progressOf({ ...newBookmark('fixture', 'w1'), finished: ['add-platform'], at })).toBeCloseTo(1 / 7)
+    expect(progressOf({ ...newBookmark('fixture', 'w1'), finished: ['add-platform', 'add-platform'], at })).toBeCloseTo(1 / 7)
+  })
+
+  it('is how far the place is for a bookmark kept before the course\'s count, and none without a place', () => {
+    expect(progressOf({ ...newBookmark('fixture', 'w1'), at: { module: 1, modules: 2, step: 1, steps: 2 } })).toBeCloseTo(0.75)
+    expect(progressOf(newBookmark('fixture', 'w1'))).toBeUndefined()
   })
 })
 

@@ -382,7 +382,8 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   its container are in neither's way when one is moved (`nestedWith`, in `moveObject` and
   `fitsOnView`). On the canvas a container's card shows what it holds through it (`is-container`,
   `data-container`), what is deeper lies over it and comes later in the picture; lines run to the
-  parts in it, no longer lifted to it. Nothing of the text changes: only places and sizes, which
+  parts in it, no longer lifted to it, around them: for the router a container is its head only, and a
+  line to a port comes to it from outside its owner, which is in its way (`canvas/portRoutes.ts`). Nothing of the text changes: only places and sizes, which
   the layout's package keeps.
 - **What a part has from its definition** (J152, `sysml/inherited.ts`): a text says a part's parts
   and ports on its definition (`part sensing : Sensing;`, `Sensing` with `part controller :

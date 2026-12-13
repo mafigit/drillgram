@@ -150,6 +150,7 @@ import {
   isSysmlBehaviourLine,
   isInterconnectionJunction,
   nestedCards,
+  NESTED_HEAD,
   sysmlSign,
   isSysmlPin,
   tidySysmlConnection,
@@ -311,6 +312,7 @@ import type { Box } from './canvas/geometry'
 import { joins, routePath } from './canvas/routePath'
 import { toOutlines } from './canvas/outlineEnds'
 import { routeWithClearLabels } from './canvas/routeLabels'
+import { portRequest } from './canvas/portRoutes'
 import { nearestPlace, placeBlock } from './canvas/blockPlace'
 import { LINES_STOP, enterLines, tabFromLine } from './canvas/lineFocus'
 import { LINE_DASHES } from './canvas/lineStyles'
@@ -4102,14 +4104,37 @@ const routing = computed(() => {
   const found = new Map<string, { route: readonly Point[]; labelAt?: Point }>()
   let around: LabelObstacles = { obstacles: [], keepOff: new Map() }
   if (!engine.value || links.value.length === 0) return { found, around }
-  // A sticky note on a card is no card to route around (J69): it may lie over anything.
-  const places = Object.fromEntries(Object.entries(view.value.positions).filter(([id]) => !isAttached(id)))
-  if (drag.value && Object.hasOwn(places, drag.value.id)) places[drag.value.id] = drag.value.place
+  // A port on its owner's border (J109, J140) is routed to as its owner's card stays in the way,
+  // and a container (SysML 4/10) by its head, around what it holds (portRoutes.ts). A sticky note
+  // on a card is no card to route around (J69): it may lie over anything; nor is a port of the
+  // opened box, on its frame.
+  const objects = new Map(workspace.value.model.objects.map((object) => [object.id, object]))
+  const owners = new Map(
+    Object.entries(view.value.attached ?? {}).filter(([id, on]) => isPort(objects.get(id)) && !onFrame.value.has(id) && Object.hasOwn(view.value.positions, on)),
+  )
+  const containers = nestedCards(workspace.value, view.value)
+  const places = Object.fromEntries(Object.entries(view.value.positions).filter(([id]) => owners.has(id) || !isAttached(id)))
+  if (drag.value && Object.hasOwn(places, drag.value.id)) {
+    // What goes with a dragged card goes with it here too: its ports, what it holds and their ports.
+    const was = places[drag.value.id]!
+    const [dx, dy] = [drag.value.place.x - was.x, drag.value.place.y - was.y]
+    const moves = (id: string): boolean => id === drag.value!.id || (owners.has(id) ? moves(owners.get(id)!) : containers.has(id) && moves(containers.get(id)!))
+    for (const [id, at] of Object.entries(places)) if (moves(id)) places[id] = { x: at.x + dx, y: at.y + dy }
+  }
   // A connector of such a note runs straight, from card to card.
-  const routed = links.value.filter((link) => Object.hasOwn(places, link.from) && Object.hasOwn(places, link.to))
+  const placed = links.value.filter((link) => Object.hasOwn(places, link.from) && Object.hasOwn(places, link.to))
+  if (placed.length === 0) return { found, around }
+  const placedCards = Object.entries(places).map(([id, p]) => ({ id, ...p, ...cardSize(view.value, id) }))
+  const asked = portRequest(
+    placedCards,
+    placed,
+    { owners, containers, head: NESTED_HEAD },
+  )
+  const routed = placed.filter((_, i) => asked.ends[i] !== undefined)
+  const drawnOf = placed.flatMap((_, i) => (asked.ends[i] !== undefined ? [i] : []))
   if (routed.length === 0) return { found, around }
-  const cards = Object.entries(places).map(([id, p]) => ({ id, ...p, ...cardSize(view.value, id) }))
-  const connections = routed.map((link) => ({ from: link.from, to: link.to, label: link.label ? labelSize(link.label) : undefined }))
+  const cards = asked.cards
+  const connections = routed.map((link, i) => ({ ...asked.ends[drawnOf[i]!]!, label: link.label ? labelSize(link.label) : undefined }))
   // The names of the frames are in the way of the lines as cards are, and of the labels (J42,
   // J79): the frames around cards where the cards are routed, and the frame of the opened box.
   // A line still crosses a frame, into it and out of it; its label stands inside the frame or
@@ -4127,7 +4152,7 @@ const routing = computed(() => {
     const obstacles = [...cards, ...names.map((box, i) => ({ id: `\u0000name ${i}`, ...box }))]
     const answer = routeWithClearLabels(engine.value!, { cards: obstacles, connections }, keepOff)
     around = { obstacles, keepOff: new Map(routed.map((link, i) => [link.id, keepOff(i)])) }
-    return new Map(routed.map((link, i) => [link.id, { route: answer.routes[i] ?? [], labelAt: answer.labels[i] ?? undefined }]))
+    return new Map(routed.map((link, i) => [link.id, { route: asked.drawn(drawnOf[i]!, answer.routes[i] ?? []), labelAt: answer.labels[i] ?? undefined }]))
   }
   try {
     let answer: Map<string, { route: readonly Point[]; labelAt?: Point }>
@@ -4135,7 +4160,7 @@ const routing = computed(() => {
       // The frame is drawn around the lines and labels inside it too: where they run is known
       // after routing. So once more where they took the frame further than its cards.
       const { sizes } = framed.value
-      const inside = cards.filter((card) => sizes(card.id))
+      const inside = placedCards.filter((card) => sizes(card.id) && !owners.has(card.id))
       const first = frameAround(inside, [])
       answer = route(first)
       const drawn = frameAround(inside, linesInside(sizes, (link) => answer.get(link.id)))

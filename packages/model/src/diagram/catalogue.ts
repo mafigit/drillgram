@@ -25,6 +25,8 @@ export interface Example {
   name: string
   /** What it shows, in a sentence. */
   about: string
+  /** What it shows in a few words, for a tile on Home that has two short lines for it (J164). */
+  brief: string
   edition: number
   build(edition: number): Workspace
   /** The names of its views of the Overview, the first one first. */
@@ -42,6 +44,7 @@ export const EXAMPLES: readonly Example[] = [
     group: 'C4',
     name: 'Bookshop',
     about: 'A made-up online bookshop in every C4 diagram: the landscape, containers, components, a flow and a deployment.',
+    brief: 'An online bookshop, in every C4 diagram',
     edition: EXAMPLE_EDITION,
     build: bookshopExample,
     views: overviewViews,
@@ -51,6 +54,7 @@ export const EXAMPLES: readonly Example[] = [
     group: 'AWS',
     name: 'Three-tier web app',
     about: 'A web app on ECS behind a load balancer, in two Availability Zones with their subnets, RDS and ElastiCache.',
+    brief: 'ECS, a load balancer and RDS in two zones',
     edition: 1,
     build: awsThreeTierExample,
     views: overviewViews,
@@ -60,6 +64,7 @@ export const EXAMPLES: readonly Example[] = [
     group: 'AWS',
     name: 'Serverless API',
     about: 'An order API with API Gateway, Lambda and DynamoDB, sign-in by Cognito and events through EventBridge and SQS.',
+    brief: 'API Gateway, Lambda, DynamoDB and events',
     edition: 1,
     build: awsServerlessExample,
     views: overviewViews,
@@ -69,6 +74,7 @@ export const EXAMPLES: readonly Example[] = [
     group: 'AWS',
     name: 'Data lake',
     about: 'Click events through Kinesis into S3, cleaned by Glue, governed by Lake Formation and queried with Athena.',
+    brief: 'Kinesis, S3, Glue and Athena',
     edition: 1,
     build: awsDataLakeExample,
     views: overviewViews,
@@ -78,6 +84,7 @@ export const EXAMPLES: readonly Example[] = [
     group: 'Google Cloud',
     name: 'Web app on Cloud Run',
     about: 'Cloud Run behind a global load balancer with Cloud CDN, Cloud SQL and Memorystore in a VPC network, jobs over Pub/Sub.',
+    brief: 'Cloud Run, Cloud SQL and Memorystore',
     edition: 1,
     build: gcpCloudRunExample,
     views: overviewViews,
@@ -87,6 +94,7 @@ export const EXAMPLES: readonly Example[] = [
     group: 'Google Cloud',
     name: 'Microservices on GKE',
     about: 'Services in two namespaces of a GKE cluster, in a subnet of a VPC network, with Cloud SQL, Memorystore and Pub/Sub.',
+    brief: 'Services in a GKE cluster, with Pub/Sub',
     edition: 1,
     build: gcpGkeExample,
     views: overviewViews,
@@ -96,6 +104,7 @@ export const EXAMPLES: readonly Example[] = [
     group: 'Google Cloud',
     name: 'Analytics pipeline',
     about: 'Events over Pub/Sub, streamed by Dataflow into BigQuery, models run by Composer, dashboards in Looker Studio.',
+    brief: 'Pub/Sub, Dataflow, BigQuery and Looker',
     edition: 1,
     build: gcpAnalyticsExample,
     views: overviewViews,

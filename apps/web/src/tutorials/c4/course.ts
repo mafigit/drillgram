@@ -31,5 +31,7 @@ export const c4Tutorial: Tutorial = {
   about: 'Learn to draw software architecture that explains itself, from the first sketch to a whole landscape, on Bike Share, a made-up city bike-sharing company.',
   start: START,
   checkpoints,
+  // The second step of "How a course works" shows the hints and what they say (J166).
+  hintsFrom: 'course-hints',
   modules: [m00, m01, m02, m03, m04, m05, m06, m07, m08, m09, m10, m11, m12, m13, m14, m15, m16],
 }

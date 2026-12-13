@@ -383,29 +383,53 @@ Quiet and precise: small, grey, exact.
 ### Home
 - **Start tiles:** a grid (two columns on a phone, as many as fit from `sm` up), never a row that
   scrolls sideways: every tile is in sight. An example's tile shows a picture of its diagram
-  (`DiagramPreview`: its boxes and lines in ink on the dotted ground, no hue) over a line about it.
-  The arrow keys move between the tiles; Tab leaves the grid (one tab stop).
+  (`DiagramPreview`: its boxes and lines in ink on the dotted ground, no hue) over a short line
+  about it (`brief`, two lines at most, never cut). The arrow keys move between the tiles, up and
+  down by a row; Tab leaves the grid (one tab stop). Blank's plus is outlined, not a fill of ink:
+  the content has one main button.
+- **Order:** on a first visit the tiles, the courses, then Recent. Once a workspace was opened,
+  Recent comes first and the tiles fold to one row (Blank, three examples, "All examples").
 - **Recent as a grid:** each workspace shows the picture of its diagram as it was last left
-  (`lib/previews.ts`, kept in the browser); an empty one shows the dotted ground alone. A course's
-  workspace says so ("Course · Module 2 of 3"). Rename, Duplicate and Delete are in a row's "More"
-  menu, never on the row itself.
-- **Courses:** a section of their own, each course with how long it takes, where the learner is
-  and a thin bar of its progress (ink on Fold Grey), and one button: Start, Resume or Review.
-- **Welcome:** a browser that never saw the tour gets one quiet card: what the app is for, "Take
-  the tour", the C4 course, and "Not now", which is for good.
+  (`lib/previews.ts`, kept in the browser); an empty one shows the dotted ground alone, and one
+  never opened says "Ready for your first diagram". A course's workspace says so ("Course · 2 of 7
+  steps done"). Rename, Duplicate and Delete are in a row's "More" menu, never on the row itself; a
+  copy takes the picture of the one it copies.
+- **Notes:** what a press on a row did is a note at the foot of the page (`NoticeCard`): "Copied
+  as …" with Open, "Deleted …" with Undo. A delete is final only when its note goes. Errors stay
+  cards in the corner.
+- **Touch:** on a touch screen the small icon buttons (Menu, Not now, Star, More) and a course's
+  button are 44px (`pointer-coarse:`); with a mouse they keep their size.
+- **Courses:** a section of their own, each course on the same card as in the catalogue
+  (`CourseCard`): how long it takes, or the steps done of all ("2 of 7 steps done") with a thin bar
+  of its progress (ink on Fold Grey), and one button: Start, Resume or Review.
+- **Welcome:** a browser that never saw the tour gets one quiet card: what to do first (not the
+  sidebar's tagline again), "Take the tour", the short course, and "Not now", which is for good
+  and keeps the tour away too.
 
 ### Lessons
 - **Header:** "Module 2 of 3 · Who uses it · Step 1 of 4" over a 2px bar of the course's progress;
   the step's title is a Headline.
 - **Clue, not Hint:** a lesson's help is a "Clue" (with its question-mark icon); "Hints" are the
   editor's notation warnings. The two words never mix.
-- **Gates:** the button that keeps the learner where they are is the primary one ("Stay"); going
-  on anyway is the ghost button.
+- **Gates:** the button that keeps the learner where they are is the primary one ("Stay"), at
+  Next's question and at Back's into the module before alike; going on is the ghost button. A quiz
+  not answered right asks too, as a step with checks open does.
+- **Help** (Clue, Show me, Do it for me) is dimmed (disabled) once every check of the step is
+  done: nothing is left to help with, and "Do it for me" still shows its work ending.
+- **Hints wait:** a course may keep the canvas's notation hints quiet until the step that teaches
+  them (`hintsFrom`).
+- **The rail** says its numbers in words: "Step 1 of 2 · 2 of 2 checks".
 - **What to remember** comes after the work: once the checks pass, or the quiz is answered right.
-- **The end** says what is still open and offers it ("Open …"), the next course and Home; it never
-  deletes the learner's diagram.
+- **The end** says what is still open and offers it ("Open …"), the next course (the one primary
+  button), "Review the course" and Home; the footer has nothing more. Closed and opened again it is
+  still the end. It never deletes the learner's diagram.
+- **Closed** the lesson says so for a while ("Lesson closed. Your place is kept."), and "Resume
+  lesson" in the top bar stays for as long as it is closed. Courses are in More, beside the tour.
 - **On a phone** the sheet at rest keeps two lines of the step's text, "Clue" and "Do it for me" in
-  sight; its handle says "Show the whole step" in words and is 44px high.
+  sight; a clue shows there without pulling the sheet up. Its handle says "Show the whole step",
+  pulled up "Show less", and is 44px high. A card "Do it for me" adds is brought into sight.
+- **Beside the column** the canvas is narrower: the key stands above the toolbar on any canvas
+  under 1280px wide (a container query, not the screen's width).
 
 ### Error Cards
 Top right, over the page, `role="alert"`: one sentence saying what happened and what to do. They

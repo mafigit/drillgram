@@ -248,7 +248,8 @@ const name = `quiz-${Math.random().toString(36).slice(2)}`
         <MousePointerClickIcon aria-hidden="true" />
         Pick on the canvas
       </Button>
-      <p v-if="picking" class="text-muted-foreground text-xs">Press a box on the canvas. Escape stops picking.</p>
+      <!-- Said once, here under its button, not over the canvas too (J166). -->
+      <p v-if="picking" role="status" class="text-muted-foreground text-xs">Pick a box on the canvas. Escape stops picking.</p>
       <p v-if="found" class="text-muted-foreground text-xs tabular-nums" aria-live="polite">{{ found.right }} of {{ found.of }} found</p>
     </div>
 

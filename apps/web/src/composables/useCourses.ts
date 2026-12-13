@@ -1,5 +1,5 @@
 import { useWorkspaces } from './useWorkspaces'
-import { bookmarkOf, progressOf } from '../tutorials/bookmark'
+import { bookmarkOf, placeSaid, progressOf } from '../tutorials/bookmark'
 import type { CourseEntry } from '../tutorials/catalogue'
 
 /**
@@ -23,12 +23,13 @@ export function useCourses() {
   const complete = (course: CourseEntry) => finished(course) && bookmarkOf(course.id)?.complete !== false
   /** What the course's button does. */
   const action = (course: CourseEntry): 'Start' | 'Resume' | 'Review' => (complete(course) ? 'Review' : resumable(course) ? 'Resume' : 'Start')
-  /** Where the learner is in a course started here, "Module 4 of 17", and how far that is, 0 to 1. */
+  /** How far a course started here is, "2 of 7 steps done", and as a share, 0 to 1. */
   const where = (course: CourseEntry): { said: string; progress: number } | undefined => {
     const kept = bookmarkOf(course.id)
     const progress = kept && resumable(course) ? progressOf(kept) : undefined
-    if (!kept?.at || progress === undefined) return undefined
-    return { said: `Module ${kept.at.module + 1} of ${kept.at.modules}`, progress }
+    const said = kept && placeSaid(kept)
+    if (progress === undefined || said === undefined) return undefined
+    return { said, progress }
   }
   return { resumable, finished, complete, action, where }
 }

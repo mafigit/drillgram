@@ -156,6 +156,8 @@ export interface WorkspaceInfo {
   createdAt: string
   /** When the signed-in user opened it last; null while they never did (Home, J132). */
   openedAt: string | null
+  /** The number of the newest entry of its log: 0 while nothing was ever done in it (J164). */
+  head?: number
   /** A favourite of the signed-in user's (Home, J132). */
   starred: boolean
   /** Who owns it, by name: the server says so; without one there is nobody else (Home, J132). */

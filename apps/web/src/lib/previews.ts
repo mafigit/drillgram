@@ -1,3 +1,4 @@
+import { ref } from 'vue'
 import { CARD, ROOT_VIEW_ID } from '@drillgram/model'
 import type { Workspace } from '@drillgram/model'
 
@@ -51,10 +52,14 @@ function readAll(): Record<string, Preview> {
   }
 }
 
+/** Grows with each preview kept: a page that shows them draws them again (a copy's, J165). */
+const keptCount = ref(0)
+
 /** The preview kept for a workspace in this browser; none when it was never opened here. */
 export function previewOf(workspace: string): Preview | undefined {
-  const kept = readAll()[workspace]
-  return kept && Array.isArray(kept.boxes) && Array.isArray(kept.lines) ? kept : undefined
+  void keptCount.value
+  const one = readAll()[workspace]
+  return one && Array.isArray(one.boxes) && Array.isArray(one.lines) ? one : undefined
 }
 
 /** Keeps a workspace's preview, the newest last; none forgets it. */
@@ -63,6 +68,7 @@ export function keepPreview(workspace: string, preview: Preview | undefined): vo
   const entries = Object.entries(others).slice(-(KEPT - 1))
   try {
     window.localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(preview ? [...entries, [workspace, preview]] : entries)))
+    keptCount.value++
   } catch {
     // Storage full or refused: Home shows the canvas without a picture.
   }

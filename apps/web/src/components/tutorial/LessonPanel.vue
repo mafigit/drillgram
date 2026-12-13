@@ -110,6 +110,17 @@ watch(
   () => lesson.spot.value,
   (spot) => spot !== undefined && props.narrow && (expanded.value = false),
 )
+// A clue shows where the sheet rests, the newest in sight: pulled up, the sheet lay over the bar the
+// clue names (J167).
+const clues = ref<HTMLElement>()
+watch(
+  () => lesson.hintsShown.value,
+  async (shown) => {
+    if (shown === 0) return
+    await nextTick()
+    clues.value?.lastElementChild?.scrollIntoView({ block: 'nearest' })
+  },
+)
 // A question resting high: its question and options in sight, the text above it a scroll away.
 const body = ref<HTMLElement>()
 watch(
@@ -139,12 +150,12 @@ const progress = computed(() => {
   const finished = new Set(lesson.bookmark.value?.finished ?? [])
   return Math.round(([...all].filter((id) => finished.has(id)).length / all.size) * 100)
 })
-/** The rail's words: the step of the module, and the checks passed. */
+/** The rail's words: the step of the module, and the checks passed, said as what they are (J166). */
 const brief = computed(() => {
   const at = lesson.place.value
-  const steps = `${at.index + 1}/${module.value?.steps.length ?? 0}`
+  const steps = `Step ${at.index + 1} of ${module.value?.steps.length ?? 0}`
   const checks = lesson.checks.value
-  return checks.length > 0 ? `${steps} · ${lesson.passed.value}/${checks.length}` : steps
+  return checks.length > 0 ? `${steps} · ${lesson.passed.value} of ${checks.length} checks` : steps
 })
 
 const text = computed(() => {
@@ -204,7 +215,10 @@ onKeyStroke('Escape', () => {
   if (lesson.spot.value !== undefined) lesson.spot.value = undefined
 })
 
-const gateWords = computed(() => `${lesson.passed.value} of ${lesson.checks.value.length} done: continue anyway?`)
+/** What Next asks first: a quiz as a step with checks does (J166). */
+const gateWords = computed(() =>
+  step.value?.kind === 'quiz' ? 'The question is not answered right yet: continue anyway?' : `${lesson.passed.value} of ${lesson.checks.value.length} done: continue anyway?`,
+)
 const jumping = computed(() => (lesson.jumpTo.value === undefined ? undefined : tutorial.value?.modules[lesson.jumpTo.value]))
 /** What the jump asked about does, in words, before it is made: where, and what stays (#57). */
 const jumpWords = computed(() => {
@@ -290,7 +304,7 @@ const partOpen = (part: { title: string; modules: { at: number }[] }) =>
       <Button variant="ghost" size="icon" aria-label="Open the lesson" title="Open the lesson" @click="lesson.fold(false)">
         <PanelLeftOpenIcon aria-hidden="true" />
       </Button>
-      <p class="rail-words text-muted-foreground font-mono text-xs tabular-nums">{{ brief }}</p>
+      <p class="rail-words text-muted-foreground text-xs tabular-nums" :title="brief">{{ brief }}</p>
       <span v-if="lesson.allPassed.value" class="bg-foreground text-background grid size-4 place-items-center rounded-full" aria-hidden="true">
         <CheckIcon class="size-3" stroke-width="3" />
       </span>
@@ -307,7 +321,7 @@ const partOpen = (part: { title: string; modules: { at: number }[] }) =>
         @click="pull"
       >
         <span class="bg-foreground/25 h-1 w-9 rounded-full" aria-hidden="true" />
-        <span class="flex items-center gap-1">Show the whole step<ChevronDownIcon class="size-3.5 transition-transform" :class="{ 'rotate-180': !expanded }" aria-hidden="true" /></span>
+        <span class="flex items-center gap-1">{{ expanded ? 'Show less' : 'Show the whole step' }}<ChevronDownIcon class="size-3.5 transition-transform" :class="{ 'rotate-180': !expanded }" aria-hidden="true" /></span>
       </button>
 
       <header class="flex shrink-0 items-center gap-1 px-2 pt-1" :class="narrow ? 'pb-0' : 'pt-2 pb-1'">
@@ -331,7 +345,7 @@ const partOpen = (part: { title: string; modules: { at: number }[] }) =>
         <Button v-if="!narrow" variant="ghost" size="icon-sm" class="text-muted-foreground" aria-label="Fold the lesson" title="Fold the lesson: the map gets its width back" @click="lesson.fold(true)">
           <PanelLeftCloseIcon aria-hidden="true" />
         </Button>
-        <Button variant="ghost" size="icon-sm" class="text-muted-foreground" aria-label="Close the lesson" title="Close the lesson: your place is kept, and Courses, in the workspace menu, opens it again" @click="lesson.close()">
+        <Button variant="ghost" size="icon-sm" class="text-muted-foreground" aria-label="Close the lesson" title="Close the lesson: your place is kept, and Resume lesson in the top bar opens it again" @click="lesson.close()">
           <XIcon aria-hidden="true" />
         </Button>
       </header>
@@ -417,10 +431,12 @@ const partOpen = (part: { title: string; modules: { at: number }[] }) =>
           <p v-if="openSteps.length > OPEN_OFFERED" class="text-muted-foreground text-xs">{{ openSteps.length - OPEN_OFFERED }} more in the outline.</p>
         </template>
         <p v-else class="text-muted-foreground leading-relaxed">Every module is behind you. The outline still opens any of them, to look at it again.</p>
+        <!-- One main button (J166): the next course, else looking back over this one. -->
         <div class="flex flex-wrap items-center gap-2 pt-1">
-          <Button v-if="nextCourse" size="sm" :aria-label="`${action(nextCourse)} ${nextCourse.name}`" @click="openCourse(nextCourse, router)">
+          <Button v-if="nextCourse" variant="default" size="sm" :aria-label="`${action(nextCourse)} ${nextCourse.name}`" @click="openCourse(nextCourse, router)">
             {{ action(nextCourse) }} {{ nextCourse.name }}
           </Button>
+          <Button :variant="nextCourse ? 'ghost' : 'default'" size="sm" @click="lesson.review()">Review the course</Button>
           <Button variant="ghost" size="sm" as-child>
             <RouterLink to="/">Home</RouterLink>
           </Button>
@@ -471,8 +487,9 @@ const partOpen = (part: { title: string; modules: { at: number }[] }) =>
           @pick="lesson.picking.value = !lesson.picking.value"
         />
 
-        <!-- A clue of the lesson, not a hint: the canvas's hints are notation rules (J159). -->
-        <ol v-if="whole && lesson.hintsShown.value > 0" aria-label="Clues for this step" class="flex flex-col gap-1.5">
+        <!-- A clue of the lesson, not a hint: the canvas's hints are notation rules (J159). At rest too
+             on a phone (J167): the sheet stays down, and the bar a clue names in sight. -->
+        <ol v-if="lesson.hintsShown.value > 0" ref="clues" aria-label="Clues for this step" class="flex flex-col gap-1.5">
           <li v-for="(hint, at) in hints.slice(0, lesson.hintsShown.value)" :key="at" class="bg-muted flex items-start gap-2 rounded-xl px-2.5 py-2 text-xs leading-snug">
             <MessageCircleQuestionMarkIcon class="text-muted-foreground mt-px size-3.5 shrink-0" aria-hidden="true" />
             <!-- eslint-disable-next-line vue/no-v-html -- lib/markdown.ts makes it safe -->
@@ -480,17 +497,22 @@ const partOpen = (part: { title: string; modules: { at: number }[] }) =>
           </li>
         </ol>
 
-        <!-- The help for the step, at rest too on a phone (J163). A clue pressed there shows the whole step. -->
-        <div v-if="hints.length > lesson.hintsShown.value || step.showMe?.length || solvable" class="-ml-2.5 flex flex-wrap gap-1">
-            <Button v-if="hints.length > lesson.hintsShown.value" variant="ghost" size="sm" @click="(lesson.hintsShown.value++, narrow && (expanded = true))">
+        <!-- The help for the step, at rest too on a phone (J163); dimmed once every check is done
+             (J166): nothing is left to help with, and "Do it for me" still says its work ended. -->
+        <div
+          v-if="hints.length > lesson.hintsShown.value || step.showMe?.length || solvable"
+          class="-ml-2.5 flex flex-wrap gap-1"
+          :title="lesson.allPassed.value ? 'Every check is done: no help needed' : undefined"
+        >
+            <Button v-if="hints.length > lesson.hintsShown.value" variant="ghost" size="sm" :disabled="lesson.allPassed.value" @click="lesson.hintsShown.value++">
               <MessageCircleQuestionMarkIcon aria-hidden="true" />
               {{ lesson.hintsShown.value === 0 ? 'Clue' : 'Another clue' }}
             </Button>
-            <Button v-if="step.showMe?.length" variant="ghost" size="sm" :aria-pressed="lesson.spot.value !== undefined" @click="lesson.showMe()">
+            <Button v-if="step.showMe?.length" variant="ghost" size="sm" :disabled="lesson.allPassed.value" :aria-pressed="lesson.spot.value !== undefined" @click="lesson.showMe()">
               <ScanSearchIcon aria-hidden="true" />
               Show me
             </Button>
-            <Button v-if="solvable" variant="ghost" size="sm" :aria-busy="lesson.solving.value" :disabled="lesson.solving.value" @click="lesson.solve()">
+            <Button v-if="solvable" variant="ghost" size="sm" :aria-busy="lesson.solving.value" :disabled="lesson.solving.value || lesson.allPassed.value" @click="lesson.solve()">
               <LoaderCircleIcon v-if="lesson.solving.value" class="animate-spin" aria-hidden="true" />
               <WandSparklesIcon v-else aria-hidden="true" />
               Do it for me
@@ -504,12 +526,9 @@ const partOpen = (part: { title: string; modules: { at: number }[] }) =>
         </section>
       </div>
 
-      <footer class="flex shrink-0 flex-col gap-2 border-t px-3 py-2.5">
-        <div v-if="lesson.ended.value" class="flex items-center justify-between gap-2">
-          <Button variant="ghost" @click="lesson.review()">Review the course</Button>
-          <Button @click="lesson.close()">Close</Button>
-        </div>
-        <div v-else-if="lesson.gate.value" class="flex flex-col gap-2" role="group" aria-label="Continue anyway?">
+      <!-- At the end its buttons are the end's own, and the header closes the lesson (J166). -->
+      <footer v-if="!lesson.ended.value" class="flex shrink-0 flex-col gap-2 border-t px-3 py-2.5">
+        <div v-if="lesson.gate.value" class="flex flex-col gap-2" role="group" aria-label="Continue anyway?">
           <p class="leading-snug">{{ gateWords }}</p>
           <div class="flex justify-end gap-2">
             <!-- Staying is the way the lesson suggests; going on anyway is the quiet one (J159). -->
@@ -519,12 +538,13 @@ const partOpen = (part: { title: string; modules: { at: number }[] }) =>
         </div>
         <div v-else-if="lesson.backAsked.value" class="flex flex-col gap-2" role="group" aria-label="Back to the module before">
           <p class="leading-snug">{{ backWords }}</p>
+          <!-- Staying is the way the lesson suggests, as at Next's question (J166). -->
           <div class="flex justify-end gap-2">
-            <Button variant="ghost" size="sm" @click="lesson.backAsked.value = false">Stay</Button>
-            <Button size="sm" :aria-busy="lesson.starting.value !== undefined" :disabled="lesson.starting.value !== undefined" @click="lesson.goBack()">
+            <Button variant="ghost" size="sm" :aria-busy="lesson.starting.value !== undefined" :disabled="lesson.starting.value !== undefined" @click="lesson.goBack()">
               <LoaderCircleIcon v-if="lesson.starting.value !== undefined" class="animate-spin" aria-hidden="true" />
               Go back
             </Button>
+            <Button variant="default" size="sm" @click="lesson.backAsked.value = false">Stay</Button>
           </div>
         </div>
         <div v-else class="flex items-center justify-between gap-2">

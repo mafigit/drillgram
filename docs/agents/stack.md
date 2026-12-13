@@ -97,5 +97,7 @@
   function that the Worker (`worker/signalRoom.ts`) and the dev server (`signal.vite.ts`) both
   call: change the rules there, with tests. A new class of Durable Objects is a new entry in
   the `migrations` of `wrangler.jsonc`, never a change to one that was deployed.
-- Keep the small "Vue Flow" attribution: the project asks for it unless one subscribes.
+- Vue Flow is credited by name in "About this site" and in the third-party notices, not by a link
+  on the canvas (J92, 2026-12-04): `hideAttribution` stays. Its warning about it shows only in
+  development.
 - When an issue sets or changes the stack, the commands or the repo layout, record it here.

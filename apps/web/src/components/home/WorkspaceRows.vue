@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import { CopyIcon, EllipsisIcon, FolderInputIcon, GraduationCapIcon, LoaderCircleIcon, PencilIcon, StarIcon, Trash2Icon } from '@lucide/vue'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
 import { Button } from '@/components/ui/button'
@@ -8,12 +8,13 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { vFocus } from '@/lib/focus'
 import { showError } from '../../composables/useErrors'
+import { showNotice } from '../../composables/useNotice'
 import { useWorkspaces } from '../../composables/useWorkspaces'
 import { failureText } from '../../lib/api'
 import type { WorkspaceInfo } from '../../lib/api'
 import { isYours, openedSaid } from '../../lib/homeLists'
-import { previewOf } from '../../lib/previews'
-import { bookmarkOfWorkspace, courseGoesWith } from '../../tutorials/bookmark'
+import { keepPreview, previewOf } from '../../lib/previews'
+import { bookmarkOfWorkspace, courseGoesWith, placeSaid } from '../../tutorials/bookmark'
 import { courseNamed } from '../../tutorials/catalogue'
 import DiagramPreview from './DiagramPreview.vue'
 
@@ -35,7 +36,8 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ move: [workspace: WorkspaceInfo] }>()
 
-const { starring, star, rename, remove, duplicate } = useWorkspaces()
+const { starring, star, rename, removeSoon, duplicate } = useWorkspaces()
+const router = useRouter()
 
 async function toggle(workspace: WorkspaceInfo) {
   try {
@@ -45,7 +47,11 @@ async function toggle(workspace: WorkspaceInfo) {
   }
 }
 
-const said = (workspace: WorkspaceInfo) => openedSaid(workspace.openedAt, props.now)
+/**
+ * When it was opened last. One never opened with nothing in it, as the app makes a new user's
+ * first, says what it is for, not that it waits (J164): the user never made it.
+ */
+const said = (workspace: WorkspaceInfo) => (workspace.openedAt === null && workspace.head === 0 ? 'Ready for your first diagram' : openedSaid(workspace.openedAt, props.now))
 const fullDate = (at: string | null) => (at === null ? undefined : new Date(at).toLocaleString())
 const ownerOf = (workspace: WorkspaceInfo) => (isYours(workspace) ? 'You' : workspace.owner)
 /** A workspace a course made: the row says so, and where the learner is when the lesson is in it (J159). */
@@ -53,7 +59,8 @@ function courseOf(workspace: WorkspaceInfo): string | undefined {
   const kept = bookmarkOfWorkspace(workspace.id)
   const course = kept && courseNamed(kept.course)
   if (!kept || !course) return undefined
-  return kept.workspace === workspace.id && kept.at ? `Course · Module ${kept.at.module + 1} of ${kept.at.modules}` : 'Course'
+  const place = kept.workspace === workspace.id ? placeSaid(kept) : undefined
+  return place ? `Course · ${place}` : 'Course'
 }
 
 // A row's menu (J161): rename, duplicate and delete it without opening it. Its owner renames and
@@ -83,12 +90,25 @@ async function act(work: () => Promise<unknown>) {
   }
 }
 const giveName = () => act(() => rename(asked.value!.workspace.id, name.value.trim()))
-const takeAway = () => act(() => remove(asked.value!.workspace.id))
+/**
+ * Delete: gone from the list at once, with Undo on a note while it stands; deleted for good when
+ * the note goes (J165). A delete that failed then is said, and the workspace is back.
+ */
+const takeAway = () =>
+  act(async () => {
+    const { name: was, id } = asked.value!.workspace
+    const { undo, gone } = removeSoon(id)
+    showNotice(`Deleted "${was}".`, { label: 'Undo', run: undo }, gone)
+    gone.catch((failure: unknown) => showError(`"${was}" could not be deleted. ${failureText(failure)}`))
+  })
+/** A copy says it was made, and shows the diagram it has, as the one it copies does (J165). */
 async function copy(workspace: WorkspaceInfo) {
   if (copying.value) return
   copying.value = workspace.id
   try {
-    await duplicate(workspace.id)
+    const made = await duplicate(workspace.id)
+    keepPreview(made.id, previewOf(workspace.id))
+    showNotice(`Copied as "${made.name}".`, { label: 'Open', run: () => router.push(`/w/${made.id}`) })
   } catch (failure) {
     showError(`"${workspace.name}" could not be copied. ${failureText(failure)}`)
   } finally {
@@ -165,10 +185,11 @@ const ground = { backgroundColor: 'var(--canvas)', backgroundImage: 'radial-grad
         <!-- Not one's own: the room of the button, so that the column of the space stays in line. -->
         <span v-else-if="movable" class="size-7 shrink-0" aria-hidden="true" />
         <!-- Pressed at once; busy while the server takes it, and a second press waits for that. -->
+        <!-- A finger's size on a touch screen (J167). -->
         <Button
           variant="ghost"
           size="icon-sm"
-          class="relative z-10"
+          class="relative z-10 pointer-coarse:size-11"
           :class="workspace.starred ? 'text-foreground' : 'text-muted-foreground'"
           :aria-label="`Star ${workspace.name}`"
           :title="workspace.starred ? 'A favourite: press to take it out of Favourites' : 'Star it: it is then in Favourites'"
@@ -184,7 +205,7 @@ const ground = { backgroundColor: 'var(--canvas)', backgroundImage: 'radial-grad
             <Button
               variant="ghost"
               size="icon-sm"
-              class="text-muted-foreground relative z-10"
+              class="text-muted-foreground relative z-10 pointer-coarse:size-11"
               :aria-label="`More for ${workspace.name}`"
               title="Rename, duplicate or delete it"
               :aria-busy="copying === workspace.id"
@@ -239,7 +260,7 @@ const ground = { backgroundColor: 'var(--canvas)', backgroundImage: 'radial-grad
         <DialogTitle>Delete the workspace?</DialogTitle>
         <DialogDescription>
           "{{ asked.workspace.name }}" goes with every diagram, object and connection in it, and its change log, for everybody it is
-          shared with. This cannot be undone.
+          shared with. Undo, on the note that says it went, brings it back for a few seconds.
           <template v-if="courseGoesWith(asked.workspace.id)">{{ courseGoesWith(asked.workspace.id) }}</template>
         </DialogDescription>
       </DialogHeader>

@@ -1182,7 +1182,7 @@ Project started 2026-11-03.
   the history, Arrange, the File menu, themes, working together, agents) is left to where it is
   used: a new feature gets no step.
 - Tutorials (J118, J119, 2026-12-05; Tutorial 2/11): courses taken in the editor itself.
-  "Courses" (the workspace menu, the empty canvas, the tour's last card; "Learn" until J162) opens the catalogue
+  "Courses" (More beside the tour since J168, the empty canvas, the tour's last card; the workspace menu from J162 to J168, "Learn" before) opens the catalogue
   (`components/tutorial/TutorialCatalogue.vue`, `tutorials/catalogue.ts`): each course with
   Start or Resume and its About card. A course opens in a new workspace named after it
   (`withLog`, its first entry the course's first checkpoint), so the learner's diagrams are
@@ -1559,6 +1559,28 @@ Project started 2026-11-03.
   after Close (`closed`, 8 s), and an end that offers the steps still open (`openStep`), the next
   course (`courseAfter`) and Home. Import is grouped (`group` in `menuEntry.ts`): Text, Examples
   and workspaces, From other tools.
+- Home and the courses, after the second critique (J164 to J168, 2026-12-13): Home puts one's own
+  work first once a workspace was opened ("Recent", then "Start something new" folded to Blank,
+  three examples and "All examples", then the courses); a first visit keeps the tiles first. The
+  arrows move by rows; an example's tile has a short line (`brief` in the model's catalogue). The
+  workspace the app makes for a new user says "Ready for your first diagram". The sidebar's "New
+  workspace" makes "Untitled" at once, as "Blank workspace" does (`useBlankWorkspace.ts`). A copy
+  takes the picture of the one it copies and is said on a note ("Copied as …", `useNotice.ts`,
+  `NoticeCard.vue`); a delete from a row is undone with "Undo" while its note stands
+  (`removeSoon` in `useWorkspaces.ts`: off the list at once, deleted on the server after 8 s or as
+  the page is left). "Not now" on the welcome keeps the tour away too, and the welcome offers the
+  short course. Home's course card is the catalogue's (`CourseCard.vue`), saying "2 of 7 steps
+  done" (`placeSaid`). In the lesson a quiz not answered right asks before Next as a step with
+  checks open does, and one answered right counts as a step done; "Stay" is the main button of
+  Back's question too; the help is dimmed once the checks pass; the rail says "Step 1 of 2 · 2 of 2
+  checks"; a course may keep notation hints quiet until the step that teaches them (`hintsFrom` on
+  the model's `Tutorial`; the fixture course from "Mend the line"); the end has one main button and
+  stays the end when the lesson is closed and opened again (`end` in the bookmark). "Resume lesson"
+  in the editor's top bar stays while a course's lesson is closed; "Courses" is in More. On a phone
+  a clue shows with the sheet at rest, the handle says "Show less" when pulled up, the card "Do it
+  for me" adds is brought into sight (`reveal`), and the touch targets of Home are 44 px. The key
+  stands above the toolbar on any canvas under 1280 px wide. Vue Flow stays credited in "About this
+  site" and the notices, not on the canvas (J92; `stack.md` said otherwise until now).
 
 ## Main parts
 

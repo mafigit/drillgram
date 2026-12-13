@@ -25,6 +25,7 @@ import {
   LoaderCircleIcon,
   LockIcon,
   CompassIcon,
+  GraduationCapIcon,
   RouteIcon,
   LockOpenIcon,
   Redo2Icon,
@@ -376,7 +377,6 @@ import LessonPanel from './tutorial/LessonPanel.vue'
 import { keepPreview, previewOfWorkspace } from '../lib/previews'
 import TutorialCatalogue from './tutorial/TutorialCatalogue.vue'
 import { useLesson } from '../composables/useLesson'
-import { useWorkspaceMenu } from '../composables/useWorkspaceMenu'
 import { bookmarkInWorkspace } from '../tutorials/bookmark'
 import type { CourseEntry } from '../tutorials/catalogue'
 
@@ -1007,7 +1007,7 @@ function startAdding(kind: ElementKind, at?: Point, technology = '', shape: BoxS
 }
 
 /** The card that was just put on the diagram, so the canvas can bring it into view. */
-const added = ref<{ id: string; whole?: boolean }>()
+const added = ref<{ id: string; whole?: boolean; fitted?: boolean }>()
 /** Each new one says the key took another size: the canvas may show the diagram again, clear of it (CanvasControls.vue). */
 const keyResized = shallowRef<object>()
 /** The cards to select when the cards are next rebuilt: the ones just added. */
@@ -3955,6 +3955,8 @@ watch(
   { flush: 'sync' },
 )
 const hintsShown = shallowRef<readonly Hint[]>([])
+/** A course keeps the hints quiet until the step that teaches them (J166): set from the lesson, below. */
+const hintsQuiet = ref(false)
 const hintsDue = ref(0)
 let hintsShownKeys = new Set<string>()
 let hintsTimer: ReturnType<typeof setTimeout> | undefined
@@ -3964,7 +3966,7 @@ watchEffect(() => {
   if (editing.value) busy.add(elementKey({ kind: 'object', id: editing.value.id }))
   if (labelling.value !== null) busy.add(elementKey({ kind: 'connection', id: labelling.value }))
   const now = Date.now()
-  const held = holdHints(notationHints.value, { shown: hintsShownKeys, busy, touched: hintTouched }, now)
+  const held = holdHints(hintsQuiet.value ? [] : notationHints.value, { shown: hintsShownKeys, busy, touched: hintTouched }, now)
   hintsShownKeys = held.shown
   hintsShown.value = held.hints
   clearTimeout(hintsTimer)
@@ -5991,8 +5993,20 @@ function lessonFreshModule() {
   if (tagLens.value.perspective === undefined) return
   tagLens.value = { focus: tagLens.value.focus, hidden: tagLens.value.hidden }
 }
-const lesson = useLesson({ store, workspace: workspaceKey, router, nav: lessonNav, keyEntries: lessonKey, go: lessonGo, closePanel: lessonFreshModule, fit: tourShowWhole })
+/**
+ * The cards "Do it for me" put on the open view, brought into sight: on a phone they landed off it,
+ * and there the card is what is shown, above the sheet (J167). Beside a wider canvas the view is
+ * fitted, never one card zoomed in on: the next step reads it whole, the key clear of it (J120).
+ */
+function lessonReveal(objects: string[]) {
+  const id = [...objects].reverse().find((one) => one in view.value.positions)
+  if (id !== undefined) added.value = narrow.value ? { id } : { id, fitted: true }
+}
+const lesson = useLesson({ store, workspace: workspaceKey, router, nav: lessonNav, keyEntries: lessonKey, go: lessonGo, closePanel: lessonFreshModule, fit: tourShowWhole, reveal: lessonReveal })
 const lessonShown = computed(() => !guest && !readOnly && !viewer && lesson.shown.value)
+watchEffect(() => (hintsQuiet.value = lessonShown.value && lesson.hintsQuiet.value))
+/** The course of this workspace, its lesson closed: the top bar resumes it for as long as it is (J168). */
+const lessonResumable = computed(() => !guest && !readOnly && !viewer && !lesson.shown.value && lesson.bookmark.value !== undefined)
 // Home shows a workspace's Overview as this browser last saw it (J160): kept as it changes, and as the editor is left.
 if (route.params.workspace !== undefined && !readOnly) {
   const writePreview = () => keepPreview(workspaceKey, previewOfWorkspace(store.workspace.value))
@@ -6013,7 +6027,6 @@ watch(
 )
 /** The catalogue of tutorials is open. */
 const learning = ref(false)
-watch(useWorkspaceMenu().learnAsked, () => (learning.value = true))
 function startCourse(course: CourseEntry) {
   learning.value = false
   void lesson.start(course)
@@ -6098,6 +6111,16 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           <CompassIcon class="text-muted-foreground size-4" aria-hidden="true" />
           Take the tour
         </DropdownMenuItem>
+        <!-- The courses (Tutorial 2/11), beside the tour (J168): a course opens in a workspace of its own. -->
+        <DropdownMenuItem
+          v-if="!guest && !readOnly"
+          class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 outline-none"
+          title="Courses: learn by doing, each in a workspace of its own"
+          @select="learning = true"
+        >
+          <GraduationCapIcon class="text-muted-foreground size-4" aria-hidden="true" />
+          Courses
+        </DropdownMenuItem>
         <!-- The lock (J66) is of this browser: the viewer has none. -->
         <DropdownMenuCheckboxItem
           v-if="!readOnly && !viewer"
@@ -6129,6 +6152,19 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         <DropdownMenuSeparator class="bg-border -mx-1 my-1 h-px" />
       </template>
       <template #actions>
+        <!-- A closed lesson, one press away for as long as it is closed (J168): its note goes after a while. -->
+        <Button
+          v-if="lessonResumable"
+          variant="ghost"
+          size="icon"
+          class="xl:w-auto xl:gap-1.5 xl:px-2.5"
+          aria-label="Resume lesson"
+          title="Resume lesson: the course of this workspace, where you left it"
+          @click="lesson.reopen()"
+        >
+          <GraduationCapIcon aria-hidden="true" />
+          <span class="max-xl:hidden">Resume lesson</span>
+        </Button>
         <ObjectSearch v-model:open="searching" :objects="searchable" @pick="goTo" />
         <template v-if="!readOnly">
         <!-- Its name beside its sign where the bar has room (J129). -->
@@ -6273,11 +6309,12 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       @click.prevent="skipToTools"
     >Skip to the diagram tools</a>
     <LessonPanel v-if="lessonShown" class="max-sm:order-last" :lesson="lesson" :narrow="narrow" :touch="touch" :name-of="objectName" :panel-open="!!cornerTaken" />
-    <!-- The lesson closed: its place is kept, said with the way back, for as long as a card (J159). -->
+    <!-- The lesson closed: its place is kept, said with the way back, for as long as a card (J159);
+         "Resume lesson" in the top bar stays after it (J168). On a phone over the toolbar, not the tabs (J167). -->
     <div
       v-if="!lessonShown && lesson.closed.value"
       role="status"
-      class="bg-popover text-popover-foreground ring-foreground/10 absolute top-3 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-lg py-1.5 pr-1.5 pl-3 text-sm shadow-md ring-1"
+      class="bg-popover text-popover-foreground ring-foreground/10 absolute top-3 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-lg py-1.5 pr-1.5 pl-3 text-sm whitespace-nowrap shadow-md ring-1 max-sm:top-auto max-sm:bottom-20"
     >
       Lesson closed. Your place is kept.
       <Button variant="ghost" size="sm" @click="lesson.reopen()">Reopen</Button>
@@ -7166,15 +7203,6 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           </template>
         </div>
       </div>
-
-      <!-- A quiz's pick mode (Tutorial 2/11): what a press on a card does now. -->
-      <p
-        v-if="lesson.picking.value"
-        role="status"
-        class="bg-popover/90 text-popover-foreground pointer-events-none absolute top-3 left-1/2 z-20 -translate-x-1/2 rounded-full border px-3 py-1.5 text-xs font-medium whitespace-nowrap shadow-lg backdrop-blur"
-      >
-        Pick a box on the canvas. Escape stops picking.
-      </p>
 
       <!-- Inside a box its frame says what is missing (`frameEmpty`). -->
       <div

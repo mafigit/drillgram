@@ -33,6 +33,8 @@ export interface Bookmark extends TutorialProgress {
   jump?: { module: number; load: boolean; index?: number }
   /** The course was finished once: the catalogue says so (#64). */
   done?: boolean
+  /** The lesson stands at the end of the course: closed and opened again, it is there still (J166). */
+  end?: boolean
   /**
    * Every step of the course is done, as the lesson saw it last; kept only once it was finished
    * (`done`). Done and complete, the catalogue offers to review the course; done and not, a jump
@@ -121,6 +123,17 @@ export function progressOf(bookmark: Bookmark): number | undefined {
   if (at.total) return Math.min(1, new Set(bookmark.finished).size / at.total)
   const within = at.steps && at.step !== undefined ? at.step / at.steps : 0
   return Math.min(1, (at.module + within) / at.modules)
+}
+
+/**
+ * Where a bookmark is, in words, as the lesson's end says it: "2 of 7 steps done" (J166). A bookmark
+ * kept before the course's count was known says its module instead. None before the lesson said
+ * where it is.
+ */
+export function placeSaid(bookmark: Bookmark): string | undefined {
+  const at = bookmark.at
+  if (!at) return undefined
+  return at.total ? `${Math.min(at.total, new Set(bookmark.finished).size)} of ${at.total} steps done` : `Module ${at.module + 1} of ${at.modules}`
 }
 
 /** Keeps a bookmark, in the place of the course's one before. */

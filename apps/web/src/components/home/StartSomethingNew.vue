@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef } from 'vue'
+import { computed, nextTick, onMounted, ref, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
-import { LoaderCircleIcon, PlusIcon } from '@lucide/vue'
+import { LayoutGridIcon, LoaderCircleIcon, PlusIcon } from '@lucide/vue'
 import { EXAMPLES } from '@drillgram/model'
 import type { Example } from '@drillgram/model'
+import { makeBlank, making } from '../../composables/useBlankWorkspace'
 import { showError } from '../../composables/useErrors'
 import { starting } from '../../composables/useLesson'
-import { useWorkspaces, withLog } from '../../composables/useWorkspaces'
+import { withLog } from '../../composables/useWorkspaces'
 import { failureText } from '../../lib/api'
 import { previewOfWorkspace } from '../../lib/previews'
 import type { Preview } from '../../lib/previews'
@@ -15,33 +16,30 @@ import DiagramPreview from './DiagramPreview.vue'
 // "Start something new" on Home (J132): a blank workspace or an example of the catalogue (J90),
 // each in a workspace of its own, open in the editor at once. All in sight, two by two on a phone
 // (J160, J163): an example shows its diagram and says what it is. The courses have a section of
-// their own (J159). The tiles are one stop of the keyboard, the arrows go between them (J160).
+// their own (J159). The tiles are one stop of the keyboard, the arrows go between them, by rows
+// too (J160, J164). Folded, once the user has work of their own (J164): Blank, the first examples
+// and "All examples", one row under Recent.
+const props = defineProps<{ folded?: boolean }>()
 const router = useRouter()
-const { workspaces, create } = useWorkspaces()
-
-/** The tile whose workspace is being made: an example's id, or "blank". */
-const making = ref<string>()
 const busy = () => making.value !== undefined || starting.value !== undefined
 
-/** "Untitled", or "Untitled 2" and on when the user has one of that name. */
-function untitled(): string {
-  const taken = new Set(workspaces.value.map((known) => known.name))
-  if (!taken.has('Untitled')) return 'Untitled'
-  for (let n = 2; ; n++) if (!taken.has(`Untitled ${n}`)) return `Untitled ${n}`
+/** A blank workspace asks for nothing first (J161): "Untitled", renamed when the user likes. */
+function blank() {
+  if (!busy()) void makeBlank(router)
 }
 
-/** A blank workspace asks for nothing first (J161): "Untitled", renamed when the user likes. */
-async function blank() {
-  if (busy()) return
-  making.value = 'blank'
-  try {
-    const made = await create(untitled())
-    await router.push(`/w/${made.id}`)
-  } catch (failure) {
-    showError(`A new workspace could not be made. ${failureText(failure)}`)
-  } finally {
-    making.value = undefined
-  }
+/** Folded, this many examples beside Blank; "All examples" unfolds the rest for the visit. */
+const FOLDED = 3
+const unfolded = ref(false)
+const shown = computed(() => (props.folded && !unfolded.value ? EXAMPLES.slice(0, FOLDED) : EXAMPLES))
+const more = computed(() => shown.value.length < EXAMPLES.length)
+function unfold() {
+  unfolded.value = true
+  // The keyboard stays where it was: on the first example it had not shown.
+  void nextTick(() => {
+    current.value = FOLDED + 1
+    grid.value?.querySelectorAll<HTMLButtonElement>('[data-tile]')[current.value]?.focus()
+  })
 }
 
 async function fromExample(example: Example) {
@@ -69,12 +67,15 @@ onMounted(() => {
   })
 })
 
-/** The tile the keyboard comes to: Tab stops at one, the arrows move between them. */
-const tiles = computed(() => 1 + EXAMPLES.length)
+/** The tile the keyboard comes to: Tab stops at one, the arrows move between them, up and down by a row. */
+const tiles = computed(() => 1 + shown.value.length + (more.value ? 1 : 0))
 const current = ref(0)
 const grid = ref<HTMLElement>()
+/** The tiles in a row of the grid, as the page lays it out now. */
+const columns = () => (grid.value ? getComputedStyle(grid.value).gridTemplateColumns.split(' ').filter(Boolean).length : 1)
 function move(event: KeyboardEvent) {
-  const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key]
+  const row = columns()
+  const by = { ArrowRight: 1, ArrowDown: row, ArrowLeft: -1, ArrowUp: -row }[event.key]
   const to = event.key === 'Home' ? 0 : event.key === 'End' ? tiles.value - 1 : by === undefined ? undefined : current.value + by
   if (to === undefined) return
   event.preventDefault()
@@ -99,7 +100,8 @@ const ground = { backgroundColor: 'var(--canvas)', backgroundImage: 'radial-grad
     >
       <button type="button" data-tile :class="tile" :tabindex="current === 0 ? 0 : -1" :disabled="busy()" :aria-busy="making === 'blank'" @focus="current = 0" @click="blank">
         <span class="grid h-16 w-full place-items-center border-b max-sm:h-12" :style="ground" aria-hidden="true">
-          <span class="bg-primary text-primary-foreground grid size-8 place-items-center rounded-lg">
+          <!-- Outlined, not a fill of ink: the page has one main button, not three (J164). -->
+          <span class="bg-card border-foreground/30 text-foreground grid size-8 place-items-center rounded-lg border">
             <LoaderCircleIcon v-if="making === 'blank'" class="size-4 animate-spin" />
             <PlusIcon v-else class="size-4" />
           </span>
@@ -110,7 +112,7 @@ const ground = { backgroundColor: 'var(--canvas)', backgroundImage: 'radial-grad
         </span>
       </button>
       <button
-        v-for="(example, at) in EXAMPLES"
+        v-for="(example, at) in shown"
         :key="example.id"
         type="button"
         data-tile
@@ -127,8 +129,26 @@ const ground = { backgroundColor: 'var(--canvas)', backgroundImage: 'radial-grad
         </span>
         <span class="flex min-w-0 flex-col gap-0.5 p-3">
           <span class="text-sm font-medium">{{ example.name }}</span>
-          <span class="text-muted-foreground line-clamp-2 text-xs max-sm:hidden">{{ example.about }}</span>
+          <span data-about class="text-muted-foreground line-clamp-2 text-xs text-pretty max-sm:hidden" :title="example.about">{{ example.brief }}</span>
           <span class="text-muted-foreground text-xs">Example · {{ example.group }}</span>
+        </span>
+      </button>
+      <button
+        v-if="more"
+        type="button"
+        data-tile
+        :class="tile"
+        :tabindex="current === tiles - 1 ? 0 : -1"
+        :disabled="busy()"
+        @focus="current = tiles - 1"
+        @click="unfold"
+      >
+        <span class="grid h-16 w-full place-items-center border-b max-sm:h-12" :style="ground" aria-hidden="true">
+          <LayoutGridIcon class="text-muted-foreground size-5" />
+        </span>
+        <span class="flex flex-col gap-0.5 p-3">
+          <span class="text-sm font-medium">All examples</span>
+          <span class="text-muted-foreground text-xs tabular-nums">{{ EXAMPLES.length }} examples</span>
         </span>
       </button>
     </div>

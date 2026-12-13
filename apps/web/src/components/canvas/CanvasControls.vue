@@ -22,9 +22,11 @@ const props = defineProps<{
    * and when even that cannot show it (a phone), the card is brought to the middle. `whole`: many
    * came at once (an example, an import), the last of them asks for all of them to be shown:
    * fitted unless every card and every frame is in sight (a frame can lie under the toolbar
-   * while all its cards are clear of it).
+   * while all its cards are clear of it). `fitted`: the view is fitted, the card never brought to
+   * the middle alone (a lesson's "Do it for me" beside a wide canvas: its next step reads the view
+   * whole, J120).
    */
-  reveal?: { id: string; whole?: boolean }
+  reveal?: { id: string; whole?: boolean; fitted?: boolean }
   /** The card to bring to the middle of the canvas: the one the search went to. */
   centre?: { id: string }
   /**
@@ -493,7 +495,7 @@ watch(
       if (!node || (card.whole ? allInSight() && allClearOfTitle() : seen(node))) return
       await fit()
       // Too big to show whole at the smallest zoom (on a phone): the new card is what is shown.
-      if (!card.whole && !seen(node)) await centreOn(node, 0)
+      if (!card.whole && !card.fitted && !seen(node)) await centreOn(node, 0)
     })
   },
 )

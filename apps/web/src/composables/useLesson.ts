@@ -84,13 +84,14 @@ export async function startCourse(entry: CourseEntry, router: Router): Promise<v
  * its workspace is still there, else started. Starting it again would put the lesson back at its
  * first step, over a diagram that has the later work.
  */
-export async function openCourse(entry: CourseEntry, router: Router): Promise<void> {
+export async function openCourse(entry: CourseEntry, router: Router, { review = false }: { review?: boolean } = {}): Promise<void> {
   const kept = bookmarkOf(entry.id)
   if (!kept || !known(kept.workspace)) return startCourse(entry, router)
   if (starting.value) return
   starting.value = entry.id
   try {
-    keepBookmark({ ...kept, open: true })
+    // Review: the outline opens with the lesson, as the catalogue's Review has it (J166).
+    keepBookmark({ ...kept, open: true, ...((review || (kept.done && kept.complete !== false)) && { outline: true }) })
     await router.push(`/w/${kept.workspace}`)
   } finally {
     starting.value = undefined
@@ -145,9 +146,11 @@ export interface LessonInputs {
   closePanel?: () => unknown
   /** Shows the diagram whole: when a step puts its faults in place (#57). */
   fit?: () => unknown
+  /** Brings the cards "Do it for me" put on the diagram into sight, by their ids: on a phone they landed off it (J167). */
+  reveal?: (objects: string[]) => unknown
 }
 
-export function useLesson({ store, workspace, router, nav, keyEntries, go, closePanel, fit }: LessonInputs) {
+export function useLesson({ store, workspace, router, nav, keyEntries, go, closePanel, fit, reveal }: LessonInputs) {
   const bookmark = shallowRef<Bookmark | undefined>(bookmarkInWorkspace(workspace))
   const tutorial = shallowRef<Tutorial>()
   const entry = computed(() => (bookmark.value ? courseNamed(bookmark.value.course) : undefined))
@@ -200,7 +203,7 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
   /** A step was opened here: the panel it worked in may be left open. */
   let visited = false
   const hintsShown = ref(0)
-  /** Next was pressed with checks open: the lesson asks whether to go on. */
+  /** Next was pressed with checks open, or a quiz not answered right: the lesson asks whether to go on. */
   const gate = ref(false)
   const solving = ref(false)
   /** A quiz's boxes are being picked on the canvas. */
@@ -285,6 +288,8 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
     const finished = bookmark.value?.finished ?? []
     keep({
       step: next.id,
+      // A step opened is no longer the end of the course (J166).
+      end: undefined,
       at: { module: to.module, modules: course.modules.length, step: to.index, steps: course.modules[to.module]!.steps.length, total: course.modules.reduce((all, one) => all + one.steps.length, 0) },
       ...(next.kind === 'read' && !finished.includes(next.id) && { finished: [...finished, next.id] }),
     })
@@ -431,22 +436,39 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
       const event = asked.load ? checkpointEvent(tutorial.value, asked.module) : undefined
       if (event) store.dispatch(event)
       open({ module: asked.module, index: asked.index ?? 0 })
-    } else resume()
+    } else resumeKept()
     reviewAsked()
+  }
+
+  /** Opens the lesson where it was left: at the end of the course when it stood there (J166). */
+  function resumeKept() {
+    const atEnd = bookmark.value?.end === true
+    resume()
+    if (!atEnd) return
+    ended.value = true
+    keep({ end: true })
   }
   void load()
 
   /** "Review": the outline opens with the lesson, once. */
   function reviewAsked() {
     if (!bookmark.value?.outline) return
-    keep({ outline: undefined })
+    keep({ outline: undefined, end: undefined })
+    ended.value = false
     outline.value = true
+  }
+
+  /** The open step is not done yet: its checks are open, or its quiz is not answered right. Next asks first (J166). */
+  function notDone(): boolean {
+    const now = step.value
+    if (now?.kind === 'quiz') return !(result.value?.right ?? false)
+    return checks.value.length > 0 && !allPassed.value
   }
 
   function forward(anyway = false) {
     const course = tutorial.value
     if (!course || last.value) return
-    if (!anyway && checks.value.length > 0 && !allPassed.value) {
+    if (!anyway && notDone()) {
       gate.value = true
       return
     }
@@ -479,13 +501,14 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
   /** "Finish" on the last step: the course is done, the lesson says so and the catalogue offers to review it (#57). */
   function finish() {
     gate.value = false
-    keep({ done: true })
+    keep({ done: true, end: true })
     ended.value = true
   }
 
   /** "Review the course", from the lesson that says it is done: the outline. */
   function review() {
     ended.value = false
+    keep({ end: undefined })
     outline.value = true
   }
 
@@ -505,7 +528,10 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
         await new Promise((done) => requestAnimationFrame(() => done(undefined)))
       }
       const event = solveEvent(now, store.workspace.value)
+      const before = new Set(store.workspace.value.model.objects.map((object) => object.id))
       if (event) await (by ?? store.dispatch)(event)
+      const made = store.workspace.value.model.objects.filter((object) => !before.has(object.id)).map((object) => object.id)
+      if (made.length > 0 && !by) await reveal?.(made)
       if ((now.kind === 'do' || now.kind === 'fix') && now.nav) {
         const to = now.nav(store.workspace.value)
         await go(to)
@@ -527,7 +553,10 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
   function answerQuiz(given: QuizAnswer) {
     const now = step.value
     if (now?.kind !== 'quiz') return
-    keep({ answers: { ...bookmark.value?.answers, [now.id]: given } })
+    // Answered right, the quiz is a step done: the bar, the end and Home count it (J166).
+    const right = gradeQuiz(now.quiz, given, store.workspace.value).right
+    const finished = (bookmark.value?.finished ?? []).filter((id) => id !== now.id)
+    keep({ answers: { ...bookmark.value?.answers, [now.id]: given }, finished: right ? [...finished, now.id] : finished })
   }
 
   /** A box picked on the canvas: one answers at once where one is right; else each is added and taken away. */
@@ -634,9 +663,21 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
     clearTimeout(closedFor)
     if (!bookmark.value) return
     keep({ open: true })
-    if (tutorial.value) resume()
+    if (tutorial.value) resumeKept()
     else await load()
   }
+
+  /**
+   * The notation's hints are kept quiet while the open step comes before the one that teaches them
+   * (`hintsFrom`): a learner is not greeted by a warning the course has not explained (J166).
+   */
+  const hintsQuiet = computed(() => {
+    const course = tutorial.value
+    const from = course?.hintsFrom === undefined ? undefined : stepAt(course, course.hintsFrom)
+    if (!shown.value || !from) return false
+    const here = place.value
+    return here.module < from.module || (here.module === from.module && here.index < from.index)
+  })
   /** The note to pair an agent again was read. */
   const pairedAgain = () => keep({ pairAgain: false })
 
@@ -672,6 +713,7 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
     jumpTo,
     ended,
     backAsked,
+    hintsQuiet,
     folded,
     closed,
     reopen,
@@ -705,7 +747,7 @@ export function useLesson({ store, workspace, router, nav, keyEntries, go, close
       if (await resumeCourse(course, router, workspace, options.review ?? false)) {
         bookmark.value = bookmarkInWorkspace(workspace)
         if (tutorial.value) {
-          resume()
+          resumeKept()
           reviewAsked()
         } else await load()
       }

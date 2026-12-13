@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { CheckIcon, ChevronDownIcon, LoaderCircleIcon } from '@lucide/vue'
-import { Button } from '@/components/ui/button'
+import { ChevronDownIcon } from '@lucide/vue'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { renderMarkdown } from '@/lib/markdown'
 import { useCourses } from '../../composables/useCourses'
-import { COURSES, courseLength } from '../../tutorials/catalogue'
+import { COURSES } from '../../tutorials/catalogue'
 import type { CourseEntry } from '../../tutorials/catalogue'
+import CourseCard from './CourseCard.vue'
 
 // The catalogue of courses (Tutorial 2/11), opened by "Courses": each course with what it
-// teaches, Start or Resume, and its About card. A course opens in a workspace of its own.
+// teaches, Start or Resume, and its About card. A course opens in a workspace of its own. Its card
+// is Home's (J166): both say the same of a course.
 const props = defineProps<{
   open: boolean
   /** The course being started, while it is. */
@@ -17,7 +18,8 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ 'update:open': [open: boolean]; start: [course: CourseEntry]; resume: [course: CourseEntry, options: { review?: boolean }] }>()
 
-const { finished, complete, action } = useCourses()
+const { complete, action } = useCourses()
+const press = (course: CourseEntry) => (action(course) === 'Start' ? emit('start', course) : emit('resume', course, { review: complete(course) }))
 
 /** The About cards shown, by course, as HTML once loaded. */
 const cards = ref<Record<string, string | undefined>>({})
@@ -41,44 +43,7 @@ watch(
       </DialogHeader>
       <ul class="flex flex-col gap-2">
         <li v-for="course in COURSES" :key="course.id">
-          <article :aria-labelledby="`course-${course.id}`" class="flex flex-col gap-2 rounded-xl border p-3">
-            <div class="flex items-start gap-3">
-              <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                <h3 :id="`course-${course.id}`" class="font-medium">{{ course.name }}</h3>
-                <p class="text-muted-foreground flex items-center gap-1.5 text-xs">
-                  {{ courseLength(course.minutes) }}
-                  <template v-if="finished(course)">
-                    <span aria-hidden="true">·</span>
-                    <span class="text-foreground inline-flex items-center gap-1 font-medium"><CheckIcon class="size-3.5" stroke-width="2.5" aria-hidden="true" />{{ complete(course) ? 'Course done' : 'Finished' }}</span>
-                  </template>
-                </p>
-              </div>
-              <!-- Finished once, steps left since: Review stays beside Resume (#64). -->
-              <Button
-                v-if="course.load && finished(course) && !complete(course)"
-                variant="ghost"
-                size="sm"
-                :aria-label="`Review ${course.name}`"
-                :disabled="starting !== undefined"
-                @click="emit('resume', course, { review: true })"
-              >
-                Review
-              </Button>
-              <Button
-                v-if="course.load"
-                :variant="action(course) === 'Resume' ? 'default' : 'outline'"
-                size="sm"
-                :aria-label="`${action(course)} ${course.name}`"
-                :aria-busy="starting === course.id"
-                :disabled="starting !== undefined"
-                @click="action(course) === 'Start' ? emit('start', course) : emit('resume', course, { review: complete(course) })"
-              >
-                <LoaderCircleIcon v-if="starting === course.id" class="animate-spin" aria-hidden="true" />
-                {{ action(course) }}
-              </Button>
-              <p v-else class="text-muted-foreground shrink-0 text-xs">Being written</p>
-            </div>
-            <p class="leading-snug">{{ course.about }}</p>
+          <CourseCard :course="course" :level="3" :starting="starting" @open="press" @review="emit('resume', course, { review: true })">
             <template v-if="course.card">
               <button
                 type="button"
@@ -93,7 +58,7 @@ watch(
               <!-- eslint-disable-next-line vue/no-v-html -- lib/markdown.ts makes it safe -->
               <div v-if="shown === course.id && cards[course.id]" class="about-card bg-muted rounded-lg p-3 text-sm leading-relaxed" v-html="cards[course.id]" />
             </template>
-          </article>
+          </CourseCard>
         </li>
       </ul>
     </DialogContent>

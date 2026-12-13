@@ -125,9 +125,10 @@ function cancel() {
 
 <template>
   <!-- Bottom left: new cards start top left and grow to the right, so this corner stays free longest. -->
-  <!-- Above the toolbar of the canvas below the xl width: it takes the whole width on a phone, and
-       on a tablet it reaches under the key, which lists every colour, shape and line (J92). -->
-  <Panel v-if="entries.length > 0 || (leftOff?.length ?? 0) > 0" data-canvas-key position="bottom-left" class="mb-6! flex flex-col items-start gap-2 max-xl:mb-20!">
+  <!-- Above the toolbar of a canvas under 1280 px wide: it takes the whole width on a phone, on a
+       tablet it reaches under the key, which lists every colour, shape and line (J92), and so it
+       does on a desktop beside a lesson's column (J168). The canvas's width, not the screen's. -->
+  <Panel v-if="entries.length > 0 || (leftOff?.length ?? 0) > 0" data-canvas-key position="bottom-left" class="mb-6! flex flex-col items-start gap-2 @max-[80rem]:mb-20!">
     <!-- Left off this view (J94): what the view leaves off, as the C4 book asks a diagram to say.
          A name pressed shows it again. -->
     <div

@@ -7,8 +7,8 @@ file under `apps/web/e2e/`, named after its entry. A journey whose feature is no
 
 Projects: `chromium` (desktop), `webkit` (desktop, closest to iOS Safari) and `tablet` (iPad,
 touch). Journeys run on all three unless the entry says otherwise. The project `phone` (iPhone,
-touch) runs J2 (its steady tool bar), J65, J119, J123, J130, J132, J156, J158, J159, J160 and
-J163 only.
+touch) runs J2 (its steady tool bar), J65, J119, J123, J130, J132, J156, J158, J159, J160, J163,
+J164 and J167 only.
 
 The journeys run against the server (`apps/server`) with the built app, on a database of its
 own. Every test starts signed in, as a user made for it with an empty workspace; "open the app"
@@ -5604,7 +5604,7 @@ hours") and the button that fits: Start, Resume or Review. The lesson's header s
 heading of its own. Each open check gives its reason once. Clues come under "Clue" and "Another
 clue" ("Clues for this step"). The gate before going on makes "Stay" the primary button and
 "Continue anyway" the quiet one. "What to remember" waits for the right answer. Back on Home the
-course's card says where the learner is ("Module 1 of 3") with a bar of its progress, and its
+course's card says how far the learner is ("2 of 7 steps done", J166) with a bar of its progress, and its
 workspace under "Recent" says it is a course's. "Resume" opens the course's workspace at the first
 step not done ("Module 2 of 3 · Who uses it · Step 1 of 4"), with its diagram. Closing the lesson
 says "Lesson closed. Your place is kept." with "Reopen", which opens it again at the same step.
@@ -5628,9 +5628,9 @@ Every tile is wholly in sight; an example's tile shows a picture of its diagram 
 Overview") and a line about it. The arrow keys move between the tiles, Tab leaves the grid at once
 and Shift+Tab comes back to the tile that was focused. Under "Recent", a workspace that was opened
 shows a picture of its diagram; one with nothing in it ("My workspace") shows none. A browser that
-never saw the tour is welcomed ("Welcome"): what the app is for, "Take the tour", "Start The C4
-model" and "Not now", which puts it away for good; "Take the tour" starts the tour. With the tour
-seen there is no welcome. No console errors.
+never saw the tour is welcomed ("Welcome"): what to do first ("New here?", J166), "Take the tour",
+"Start How courses work" and "Not now", which puts it away for good; "Take the tour" starts the
+tour. With the tour seen there is no welcome. No console errors.
 
 ## J161 Workspaces from Home
 
@@ -5639,14 +5639,15 @@ Test: `apps/web/e2e/j161-workspaces-from-home.spec.ts`. Also on the project `bro
 1. Open Home and press "Blank workspace" twice, back to Home in between.
 2. On a row of "Recent" open "More for …": rename it to "Harbour map", duplicate it, delete the
    copy.
-3. Press "New workspace" in the sidebar.
+3. In the editor, choose "New workspace" in the workspace menu.
 4. Start "How courses work", then delete its workspace from the editor's workspace menu and from
    its row on Home, pressing "Cancel" each time.
 
 Expected: "Blank workspace" asks nothing and opens "Untitled", then "Untitled 2". A row's menu
 offers Rename (the dialog "Rename the workspace", a field "Name"), Duplicate ("Harbour map
 (copy)") and Delete ("Delete the workspace?"), the first and last to its owner only. The field of
-"New workspace" is labelled "Name" and has the cursor. Deleting a course's workspace says that
+the editor's "New workspace" is labelled "Name" and has the cursor; Home's sidebar asks nothing
+(J165). Deleting a course's workspace says that
 the learner's place goes with it ('Your place in "How courses work" goes with it.'), in the editor
 and on Home alike; deleting another workspace does not. No console errors.
 
@@ -5655,15 +5656,15 @@ and on Home alike; deleting another workspace does not. No console errors.
 Test: `apps/web/e2e/j162-imports-examples-and-courses-in-the-editor.spec.ts`
 
 1. Open the app and open "Import" in the File menu.
-2. Open "Examples" from there. Open "Courses" in the workspace menu and the C4 course's "About
-   this course".
+2. Open "Examples" from there. Open "Courses" in More (J168) and the C4 course's "About this
+   course".
 3. A second test: start "How courses work", jump to "Who uses it" and on to its sort quiz; then
    jump to "A diagram of your own".
 
 Expected: the imports come in three groups: "Text" (Mermaid, D2, Docker Compose), "Examples and
 workspaces" (Examples first) and "From other tools" (Miro, XMI, SysML v2). Each example in the
-catalogue shows a picture of its diagram. The workspace menu says "Courses" (no "Learn") and opens
-the dialog "Courses"; the About card's lists are bulleted. The sort quiz says how to sort: "Drag
+catalogue shows a picture of its diagram. The workspace menu has neither "Learn" nor "Courses";
+More's "Courses" opens the dialog "Courses"; the About card's lists are bulleted. The sort quiz says how to sort: "Drag
 each card onto its group, or click a card and then its group" ("tap" on a touch screen). The
 empty canvas of the course's own module offers only "Add your first box": the lesson leads, no
 example and no tour beside it. No console errors.
@@ -5680,3 +5681,84 @@ Expected: Home's heading is "Drillgram"; the tiles stand two side by side and no
 sideways. At rest the lesson sheet shows the start of the step's text, "Clue" and "Do it for me".
 The handle says "Show the whole step" in words, is 44 px high or more, and says whether the step
 is open (`aria-expanded`). The Import menu stays on the screen. No console errors.
+
+## J164 Home for coming back
+
+Test: `apps/web/e2e/j164-home-for-coming-back.spec.ts`. Also on the project `phone`.
+
+1. Open Home in a new browser. Look at "Recent" and "Start something new"; focus the first tile and
+   press the down arrow, then the up arrow.
+2. Press "Blank workspace", go back to Home, and press "All examples".
+
+Expected: on a first visit the tiles come first and "Recent" last; "My workspace", which the app
+made, says "Ready for your first diagram". All seven examples are tiles, each with a short line
+that is not cut off ("An online bookshop, in every C4 diagram"). The down arrow goes to the tile
+below, the up arrow back. Once a workspace was opened "Recent" comes first, then "Start something
+new" folded to one row (Blank, three examples and "All examples", "7 examples"), then the courses;
+"All examples" shows all of them. No console errors.
+
+## J165 Workspaces said and undone
+
+Test: `apps/web/e2e/j165-workspaces-said-and-undone.spec.ts`
+
+1. Open Home and press "New workspace" in the sidebar. Add a person, go back to Home.
+2. Duplicate "Untitled" from its row.
+3. Delete the copy, press "Undo" on the note, and reload.
+4. Delete it again and wait for the note to go; reload.
+
+Expected: "New workspace" asks nothing and opens "Untitled", as "Blank workspace" does. The copy
+is said ('Copied as "Untitled (copy)".', with "Open") and shows the picture of its diagram. The
+delete asks first without saying it cannot be undone; the workspace is gone from "Recent" at once
+and a note says 'Deleted "Untitled (copy)".' with "Undo", which brings it back, after a reload
+too. Not undone, it is deleted for good when the note goes. No console errors.
+
+## J166 A lesson keeps its word
+
+Test: `apps/web/e2e/j166-a-lesson-keeps-its-word.spec.ts`
+
+1. With a browser the tour was never shown to: open Home, press "Not now" on the welcome, then
+   "Blank workspace".
+2. Start "How courses work". Press "Do it for me"; fold the lesson and open it again.
+3. Press "Next" on the quiz without answering, then "Stay"; answer it right and go on.
+4. Go on past each step with "Continue anyway". On "Find the person" press "Pick on the canvas".
+5. On the first step of "A diagram of your own" press "Back", then "Stay". Press "Finish" and
+   "Continue anyway".
+6. Close the lesson and press "Resume lesson" in the top bar. Open "Courses" in More; go Home.
+
+Expected: the welcome does not repeat the sidebar's tagline and offers "Take the tour" and "Start
+How courses work"; after "Not now" no tour comes over the empty workspace. The step's help (Clue,
+Do it for me) is dimmed (disabled) once its checks are done. The folded rail says "Step 1 of 2 · 2 of 2 checks". A
+quiz not answered right asks first ("not answered right yet: continue anyway?"), with "Stay" the
+main button, as Back's question into the module before has it. No notation hint shows ("No hints")
+until "Mend the line", the step that teaches them. Picking says "Escape stops picking." once. The
+end has one main button, "Review the course" and no "Close" in the footer; closed and resumed it is
+still the end. The catalogue's card and Home's say the same: "2 of 7 steps done", with a bar. No
+console errors.
+
+## J167 A lesson on a phone shows what it names
+
+Test: `apps/web/e2e/j167-a-lesson-on-a-phone-shows-what-it-names.spec.ts` (on the phone only)
+
+1. Open Home on a phone and start "How courses work" from its card.
+2. Press "Clue"; pull the sheet up with its handle, then down.
+3. Press "Do it for me".
+4. Close the lesson; reload, and press "Resume lesson".
+
+Expected: "Menu" and the course's "Start" are 44 px high or more. The clue shows where the sheet
+rests ("Clues for this step"), and the bar at the foot of the canvas it names stays in sight above
+the sheet. Pulled up, the handle says "Show less". The card "Do it for me" adds is wholly in sight
+above the sheet. The note "Lesson closed. Your place is kept." does not cover the tabs; after a
+reload "Resume lesson" in the top bar opens the lesson at the first step not done ("What kind of
+box?"). No console errors.
+
+## J168 The editor beside a lesson
+
+Test: `apps/web/e2e/j168-the-editor-beside-a-lesson.spec.ts`
+
+1. Open the app at 1280 by 800. Open "Courses" in More and start "How courses work". Press "Do it
+   for me".
+2. Close the lesson, reload, and press "Resume lesson" in the top bar.
+
+Expected: "Courses" is in More, beside "Take the tour". With the lesson's column beside it the key
+("Person" in sight) and the toolbar lie clear of each other. A closed lesson is one press away in the top bar for as long as it is
+closed: "Resume lesson" opens it at the first step not done and is then gone. No console errors.

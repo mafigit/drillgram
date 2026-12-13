@@ -1,18 +1,22 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { RouterLink } from 'vue-router'
-import { HouseIcon, InfoIcon, LibraryBigIcon, PlusIcon, SearchIcon, StarIcon } from '@lucide/vue'
+import { RouterLink, useRouter } from 'vue-router'
+import { HouseIcon, InfoIcon, LibraryBigIcon, LoaderCircleIcon, PlusIcon, SearchIcon, StarIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import AboutSite from '../AboutSite.vue'
 import AccountMenu from '../AccountMenu.vue'
 import SidebarSpaces from './SidebarSpaces.vue'
+import { makeBlank, making } from '../../composables/useBlankWorkspace'
+import { starting } from '../../composables/useLesson'
 import { useSession } from '../../composables/useSession'
 import { browserOnly } from '../../lib/api'
 
 // The sidebar of Home (J132): the app's name, a new workspace, the sections, and at its foot the
 // account, or without a server what the top bar's "About this site" says. With a server, "Your
 // spaces" (J133) under the sections. Beside the page; on a phone behind "Menu" (HomePage.vue).
-const emit = defineEmits<{ new: []; newSpace: [] }>()
+// "New workspace" does what "Blank workspace" does (J165): "Untitled", open at once.
+const emit = defineEmits<{ newSpace: [] }>()
+const router = useRouter()
 const { user } = useSession()
 const logo = `${import.meta.env.BASE_URL}logo.svg`
 const about = ref(false)
@@ -33,10 +37,17 @@ const SECTIONS = [
         <h1 class="text-sm font-semibold tracking-tight">Drillgram</h1>
       </div>
       <!-- What the app is, in its own words (J160). -->
-      <p class="text-muted-foreground text-xs leading-snug">Architecture diagrams you can drill into.</p>
+      <!-- Balanced: no word alone on its second line (J164). -->
+      <p class="text-muted-foreground text-xs leading-snug text-balance">Architecture diagrams you can drill into.</p>
     </div>
-    <Button class="justify-start" @click="emit('new')">
-      <PlusIcon aria-hidden="true" />
+    <Button
+      class="justify-start"
+      :aria-busy="making === 'blank'"
+      :disabled="making !== undefined || starting !== undefined"
+      @click="makeBlank(router)"
+    >
+      <LoaderCircleIcon v-if="making === 'blank'" class="animate-spin" aria-hidden="true" />
+      <PlusIcon v-else aria-hidden="true" />
       New workspace
     </Button>
     <nav aria-label="Sections" class="flex flex-col gap-0.5">

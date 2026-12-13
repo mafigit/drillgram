@@ -11,9 +11,9 @@ import { vFocus } from '@/lib/focus'
 import HomeCourses from '../components/home/HomeCourses.vue'
 import HomeSidebar from '../components/home/HomeSidebar.vue'
 import HomeWelcome from '../components/home/HomeWelcome.vue'
-import NewWorkspaceDialog from '../components/home/NewWorkspaceDialog.vue'
 import StartSomethingNew from '../components/home/StartSomethingNew.vue'
 import WorkspaceRows from '../components/home/WorkspaceRows.vue'
+import NoticeCard from '../components/home/NoticeCard.vue'
 import MoveToSpaceDialog from '../components/spaces/MoveToSpaceDialog.vue'
 import SpaceNameDialog from '../components/spaces/SpaceNameDialog.vue'
 import SpaceSection from '../components/spaces/SpaceSection.vue'
@@ -74,11 +74,6 @@ const narrow = useNarrow()
 const menu = ref(false)
 watch(() => route.fullPath, () => (menu.value = false))
 
-const naming = ref(false)
-function askName() {
-  menu.value = false
-  naming.value = true
-}
 
 /** What is typed into the search, of the section that is open. */
 const typed = ref('')
@@ -89,6 +84,9 @@ const searching = computed(() => typed.value.trim() !== '')
 /** "Recent" shows this many; Browse has them all. */
 const RECENT = 12
 const recentOnes = computed(() => recent(workspaces.value).slice(0, RECENT))
+/** The user has opened a workspace: Home puts their own work first and folds the rest (J164). */
+const returning = computed(() => workspaces.value.some((known) => known.openedAt !== null))
+const homeOrder = computed(() => (returning.value ? (['recent', 'start', 'courses'] as const) : (['start', 'courses', 'recent'] as const)))
 
 const sort = ref<Sort>('opened')
 const ownerChosen = ref('anyone')
@@ -146,10 +144,10 @@ const selectClass =
 
 <template>
   <div class="bg-background flex h-dvh">
-    <HomeSidebar v-if="!narrow" class="shrink-0" @new="askName" @new-space="askSpaceName" />
+    <HomeSidebar v-if="!narrow" class="shrink-0" @new-space="askSpaceName" />
     <div class="flex min-w-0 flex-1 flex-col">
       <header v-if="narrow" class="flex h-12 shrink-0 items-center gap-2 border-b px-2">
-        <Button variant="ghost" size="icon" aria-label="Menu" title="Menu: the sections, a new workspace" @click="menu = true">
+        <Button variant="ghost" size="icon" class="pointer-coarse:size-11" aria-label="Menu" title="Menu: the sections, a new workspace" @click="menu = true">
           <MenuIcon aria-hidden="true" />
         </Button>
         <img :src="logo" alt="" class="size-6 rounded-md" />
@@ -201,21 +199,25 @@ const selectClass =
           </template>
           <p v-else-if="section === 'search'" class="text-muted-foreground text-sm">Type a part of a workspace's name.</p>
 
+          <!-- Coming back, one's own work first and the things to start from folded under it; on a
+               first visit those first, Recent last (J164). In that order for the keyboard too. -->
           <template v-else-if="section === 'home'">
             <HomeWelcome />
-            <StartSomethingNew />
-            <HomeCourses />
-            <section aria-labelledby="recent" class="flex flex-col gap-2.5">
-              <div class="flex items-baseline justify-between gap-3">
-                <h3 id="recent" class="text-sm font-semibold">Recent</h3>
-                <RouterLink v-if="workspaces.length > RECENT" to="/browse" class="text-muted-foreground hover:text-foreground text-sm underline-offset-2 hover:underline">
-                  All {{ workspaces.length }} workspaces
-                </RouterLink>
-              </div>
-              <!-- As the diagrams they are (J160): each with its Overview as this browser last saw it. -->
-              <WorkspaceRows v-if="recentOnes.length" label="Recent" layout="grid" :workspaces="recentOnes" :now="now" />
-              <p v-else class="text-muted-foreground text-sm">No workspaces yet. Start one above.</p>
-            </section>
+            <template v-for="part in homeOrder" :key="part">
+              <StartSomethingNew v-if="part === 'start'" :folded="returning" />
+              <HomeCourses v-else-if="part === 'courses'" />
+              <section v-else aria-labelledby="recent" class="flex flex-col gap-2.5">
+                <div class="flex items-baseline justify-between gap-3">
+                  <h3 id="recent" class="text-sm font-semibold">Recent</h3>
+                  <RouterLink v-if="workspaces.length > RECENT" to="/browse" class="text-muted-foreground hover:text-foreground text-sm underline-offset-2 hover:underline">
+                    All {{ workspaces.length }} workspaces
+                  </RouterLink>
+                </div>
+                <!-- As the diagrams they are (J160): each with its Overview as this browser last saw it. -->
+                <WorkspaceRows v-if="recentOnes.length" label="Recent" layout="grid" :workspaces="recentOnes" :now="now" />
+                <p v-else class="text-muted-foreground text-sm">No workspaces yet. Start one above.</p>
+              </section>
+            </template>
           </template>
 
           <template v-else-if="section === 'favourites'">
@@ -299,11 +301,12 @@ const selectClass =
         <!-- The cursor stays where the section put it (Search's field), not back on "Menu". -->
         <DialogContent class="fixed inset-y-0 left-0 z-50 outline-none" :aria-describedby="undefined" @close-auto-focus.prevent>
           <DialogTitle class="sr-only">Menu</DialogTitle>
-          <HomeSidebar class="shadow-lg" @new="askName" @new-space="askSpaceName" />
+          <HomeSidebar class="shadow-lg" @new-space="askSpaceName" />
         </DialogContent>
       </DialogPortal>
     </DialogRoot>
-    <NewWorkspaceDialog v-model:open="naming" />
+    <!-- What a press on a row did: "Copied as …", "Deleted …" with Undo (J165). -->
+    <NoticeCard />
     <template v-if="!browserOnly">
       <SpaceNameDialog v-model:open="namingSpace" :save="makeSpace" />
       <MoveToSpaceDialog v-model:open="movingShown" :workspace="movingNow" />

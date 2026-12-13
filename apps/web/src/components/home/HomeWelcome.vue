@@ -7,11 +7,12 @@ import { showError } from '../../composables/useErrors'
 import { openCourse, starting } from '../../composables/useLesson'
 import { useWorkspaces } from '../../composables/useWorkspaces'
 import { failureText } from '../../lib/api'
-import { tourSeen } from '../../tour/seen'
+import { markTourSeen, tourSeen } from '../../tour/seen'
 import { courseNamed } from '../../tutorials/catalogue'
 
-// A first visit's welcome on Home (J160): what the app is, the tour and the C4 course, until the
-// tour was seen in this browser or the welcome put away ("Not now"), which the browser keeps.
+// A first visit's welcome on Home (J160): what to do first, the tour and the short course, until
+// the tour was seen in this browser or the welcome put away ("Not now"), which the browser keeps.
+// The tagline is the sidebar's; the welcome does not say it again (J166).
 const router = useRouter()
 const { first, create } = useWorkspaces()
 const KEY = 'drillgram.home.welcome'
@@ -24,10 +25,12 @@ function putAway(): boolean {
   }
 }
 const shown = ref(!tourSeen() && !putAway())
+/** "Not now" holds for the tour too (J166): it would start by itself over the next empty workspace. */
 function notNow() {
   shown.value = false
   try {
     window.localStorage.setItem(KEY, 'away')
+    markTourSeen()
   } catch {
     // A browser that keeps nothing welcomes again on the next visit.
   }
@@ -47,35 +50,37 @@ async function tour() {
     going.value = false
   }
 }
-const c4 = courseNamed('c4')
+/** The short course: three minutes, not the C4 model's hours (J166). */
+const course = courseNamed('fixture')
 </script>
 
 <template>
   <section v-if="shown" aria-label="Welcome" class="bg-card relative flex flex-col gap-3 rounded-xl border p-4 pr-12">
     <div class="flex flex-col gap-1">
-      <p class="text-base font-semibold tracking-tight">Architecture diagrams you can drill into.</p>
-      <p class="text-muted-foreground text-sm leading-snug">A box holds a diagram of its own: open it to see what is inside, and go back out the way you came.</p>
+      <p class="text-base font-semibold tracking-tight text-balance">New here? Start with a short look around.</p>
+      <p class="text-muted-foreground text-sm leading-snug text-pretty">The tour shows a box that holds a diagram of its own in five steps. A course teaches by doing, in a workspace of its own.</p>
     </div>
     <div class="flex flex-wrap gap-2">
-      <Button size="sm" :aria-busy="going" :disabled="going" @click="tour">
+      <Button size="sm" class="pointer-coarse:h-11" :aria-busy="going" :disabled="going" @click="tour">
         <LoaderCircleIcon v-if="going" class="animate-spin" aria-hidden="true" />
         <CompassIcon v-else aria-hidden="true" />
         Take the tour
       </Button>
       <Button
-        v-if="c4?.load"
+        v-if="course?.load"
         variant="outline"
         size="sm"
-        :aria-label="`Start ${c4.name}`"
-        :aria-busy="starting === c4.id"
+        class="pointer-coarse:h-11"
+        :aria-label="`Start ${course.name}`"
+        :aria-busy="starting === course.id"
         :disabled="starting !== undefined"
-        @click="openCourse(c4, router)"
+        @click="openCourse(course, router)"
       >
-        <LoaderCircleIcon v-if="starting === c4.id" class="animate-spin" aria-hidden="true" />
-        Start {{ c4.name }}
+        <LoaderCircleIcon v-if="starting === course.id" class="animate-spin" aria-hidden="true" />
+        Start {{ course.name }}
       </Button>
     </div>
-    <Button variant="ghost" size="icon-sm" class="text-muted-foreground absolute top-2 right-2" aria-label="Not now" title="Not now: the welcome goes, and stays away" @click="notNow">
+    <Button variant="ghost" size="icon-sm" class="text-muted-foreground absolute top-2 right-2 pointer-coarse:size-11" aria-label="Not now" title="Not now: the welcome and the tour stay away. More, in the editor, takes the tour" @click="notNow">
       <XIcon aria-hidden="true" />
     </Button>
   </section>

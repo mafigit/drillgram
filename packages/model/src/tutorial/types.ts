@@ -177,4 +177,10 @@ export interface Tutorial {
    * by the integrity test; "jump to a module" loads them as they are (`checkpointOf`).
    */
   checkpoints: readonly unknown[]
+  /**
+   * The step, by its id, that teaches the notation's hints: before it the canvas keeps them quiet,
+   * so that a learner is not greeted by a warning the course has not explained yet (J166). None:
+   * they show from the start.
+   */
+  hintsFrom?: string
 }

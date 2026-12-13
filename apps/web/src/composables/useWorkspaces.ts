@@ -18,10 +18,14 @@ onSignedOut(() => (workspaces.value = []))
 const marking = new Set<Promise<unknown>>()
 /** The workspaces whose star is on its way: their buttons are busy. */
 const starring = shallowRef<ReadonlySet<string>>(new Set())
+/** Workspaces deleted a moment ago, to be deleted for good when their undo has passed (J165). */
+const leaving = new Map<string, { flush: () => Promise<void> }>()
 
 async function load(): Promise<WorkspaceInfo[]> {
   await Promise.allSettled([...marking])
-  workspaces.value = await api.get<WorkspaceInfo[]>('/workspaces')
+  const all = await api.get<WorkspaceInfo[]>('/workspaces')
+  // One deleted a moment ago is gone from the list, though the server has it until its undo has passed (J165).
+  workspaces.value = all.filter((known) => !leaving.has(known.id))
   return workspaces.value
 }
 
@@ -59,6 +63,47 @@ async function remove(id: string): Promise<void> {
   await api.delete(`/workspaces/${id}`)
   workspaces.value = workspaces.value.filter((known) => known.id !== id)
 }
+
+/** How long a deleted workspace can be brought back: as long as its note stands (J165). */
+export const UNDO_STAYS = 8000
+
+
+/**
+ * Deletes a workspace with a moment to take it back (J165): gone from the list at once, from the
+ * server once `UNDO_STAYS` has passed, or as the page is left. `undo` brings it back where it was;
+ * `gone` settles when it was deleted for good or brought back, and rejects when the delete failed.
+ */
+function removeSoon(id: string): { undo: () => void; gone: Promise<void> } {
+  const before = workspaces.value
+  const at = before.findIndex((known) => known.id === id)
+  const info = before[at]
+  workspaces.value = before.filter((known) => known.id !== id)
+  let settle!: () => void
+  let fail!: (failure: unknown) => void
+  const gone = new Promise<void>((resolve, reject) => ([settle, fail] = [resolve, reject]))
+  const flush = async () => {
+    clearTimeout(timer)
+    if (!leaving.delete(id)) return
+    try {
+      await api.delete(`/workspaces/${id}`)
+      settle()
+    } catch (failure) {
+      if (info) workspaces.value = [...workspaces.value.slice(0, at), info, ...workspaces.value.slice(at)]
+      fail(failure)
+    }
+  }
+  const timer = setTimeout(() => void flush(), UNDO_STAYS)
+  leaving.set(id, { flush })
+  const undo = () => {
+    if (!leaving.delete(id)) return
+    clearTimeout(timer)
+    if (info && !workspaces.value.some((known) => known.id === id)) workspaces.value = [...workspaces.value.slice(0, at), info, ...workspaces.value.slice(at)]
+    settle()
+  }
+  return { undo, gone }
+}
+// Left before the undo has passed, the page deletes what was deleted, as far as it still can.
+if (typeof window !== 'undefined') window.addEventListener('pagehide', () => [...leaving.values()].forEach(({ flush }) => void flush()))
 
 /** The server takes this many entries in one request, and a request of a few megabytes. */
 const MAX_BATCH = 500
@@ -143,12 +188,14 @@ export async function withLog(name: string, entries: LogEntry[]): Promise<Worksp
   try {
     let head = 0
     for (const batch of batches(entries)) head = (await api.post<{ head: number }>(`/workspaces/${made.id}/log`, { after: head, entries: batch })).head
+    // The list knows it has something in it: Home lists one never opened that is not empty (J164).
+    changeKnown(made.id, { head })
+    return { ...made, head }
   } catch (failure) {
     // Half a workspace is none.
     await remove(made.id).catch(() => {})
     throw failure
   }
-  return made
 }
 
 /**
@@ -188,5 +235,5 @@ function first(): WorkspaceInfo | undefined {
 }
 
 export function useWorkspaces() {
-  return { workspaces, starring, load, create, move, rename, remove, opened, star, first, fileOf, fromFile, duplicate }
+  return { workspaces, starring, load, create, move, rename, remove, removeSoon, opened, star, first, fileOf, fromFile, duplicate }
 }

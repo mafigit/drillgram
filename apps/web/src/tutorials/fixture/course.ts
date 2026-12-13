@@ -23,6 +23,8 @@ export const fixtureTutorial: Tutorial = {
   // Drawn in C4 from the start, as the C4 course is: C4's hints speak only of views drawn in C4 (J128).
   start: [{ type: 'viewNotationSet', view: ROOT_VIEW_ID, notation: 'c4' }, rider],
   checkpoints,
+  // The Rider has no description from the start: the step to fix teaches the hint that says so.
+  hintsFrom: 'mend-line',
   modules: [
     {
       id: 'first-box',

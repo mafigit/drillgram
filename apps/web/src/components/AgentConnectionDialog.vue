@@ -304,7 +304,7 @@ onBeforeUnmount(stop)
 }
 .agent-help :deep(pre) {
   margin-top: 0.5rem;
-  border-radius: 0.375rem;
+  border-radius: var(--radius-sm);
   background: var(--muted);
   padding: 0.625rem;
   white-space: pre-wrap;

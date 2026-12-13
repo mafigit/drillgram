@@ -260,7 +260,10 @@ counts). It is never used for emphasis or decoration.
 The app is one full-height screen: a 48px header with the breadcrumb (it wraps onto two rows
 below 640px), the view's title and tabs over the canvas, and the canvas filling the rest.
 Tools float over the canvas at its edges: the minimap top right, the key bottom left, zoom
-controls bottom right, the add bar bottom centre. Error cards stack in the top right.
+controls bottom right, the add bar bottom centre. Error cards stack in the top right. The
+smallest screens keep that order by giving room back, not by squeezing the map: below 360px wide
+the add bar drops its gaps (each button keeps its size), below 500px high the minimap waits, and a
+folded panel's whole head takes the press (J158).
 
 The page itself never scrolls (`overflow: clip`). Spacing steps by 2, 4, 6, 8 and 12px inside
 controls and panels; the canvas grid is 24px. Cards are laid out by the layout engine and keep
@@ -300,7 +303,10 @@ backdrop blur, a 1px Rule Line border.
 Gently rounded, from small to large by role: inputs, buttons and menu items (10px), cards
 (14px), floating panels (18px), chips, badges and swatches fully round. Smaller chrome (a group's icon tile, inline code
 in a note) takes the scale's `--radius-sm` (6px), never a 3 or 4px of its own; only a notation's
-shapes keep theirs. Frames (the opened box,
+shapes keep theirs. The components' own styles keep to the same scales: a token (or a token's
+multiple, as a ring that stands off a card at a zoom), fully round, or none; no grey drop shadow
+of their own (a class of the shadow scale instead), and no hue of Tailwind's palette (the
+alignment guides are `--line-green`), all checked by `src/__tests__/shadow-scale.spec.ts`. Frames (the opened box,
 groups) are dashed 1px borders, the opened box's frame filled with a shade of the canvas. Shaped
 boxes (the 46 flowchart outlines, C4's person and database forms) draw their outline in SVG and
 drop the card's own border.

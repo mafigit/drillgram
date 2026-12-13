@@ -39,7 +39,7 @@ const shown = computed(() => {
       role="img"
       :aria-label="`Selected by ${mark.person.name}: ${mark.name}`"
       class="peer-selection absolute top-0 left-0"
-      :style="{ transform: `translate(${mark.left - 4}px, ${mark.top - 4}px)`, width: `${mark.width + 8}px`, height: `${mark.height + 8}px`, '--colour': `var(--line-${mark.person.colour})` }"
+      :style="{ transform: `translate(${mark.left - 4}px, ${mark.top - 4}px)`, width: `${mark.width + 8}px`, height: `${mark.height + 8}px`, '--colour': `var(--line-${mark.person.colour})`, '--zoom': viewport.zoom }"
     >
       <span aria-hidden="true" class="peer-selection-name absolute -top-5 left-1 max-w-40 truncate rounded-md px-1.5 py-0.5 text-[11px] leading-tight font-medium whitespace-nowrap">{{ mark.person.name }}</span>
     </div>
@@ -49,7 +49,8 @@ const shown = computed(() => {
 <style scoped>
 .peer-selection {
   border: 2px solid var(--colour);
-  border-radius: 12px;
+  /* The card's corner as the zoom draws it, and the 4 px the ring stands off it. */
+  border-radius: calc(var(--radius-xl) * var(--zoom, 1) + 4px);
   transition:
     transform 80ms linear,
     width 80ms linear,

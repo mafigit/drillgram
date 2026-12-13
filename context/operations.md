@@ -389,7 +389,7 @@ that cannot work stops the start with the reason.
 | `DATABASE_URL` | none, needed | The PostgreSQL. |
 | `LISTEN` | `:8080` | The address it listens on. |
 | `PUBLIC_URL` | none | Where people reach it, behind whatever proxies it. With an `https` address the session cookie is for HTTPS only. Single sign-on needs it. |
-| `WEB_DIR` | none | The folder of the built web app (`apps/web/dist`); without it the server is the API alone. |
+| `WEB_DIR` | none | The folder of the built web app (`apps/web/dist`); without it the server is the API alone. Its files go out in gzip, Brotli or zstd to a browser that reads them, compressed in memory: the folder may be read-only (`web.go`; the layout engine is 1 MB as it is, 326 kB in gzip). |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | none | The first user, an admin, made when there is no user yet. Of no effect later. |
 | `SESSION_LIFE` | `720h` | How long a sign-in holds. |
 | `LOGIN_TRIES_PER_MINUTE` | `10` | Wrong passwords for one address within a minute before sign-in is refused; `0` for no limit. |

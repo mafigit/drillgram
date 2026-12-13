@@ -1535,6 +1535,12 @@ Project started 2026-11-03.
   goes once the user moves the canvas (per view; Fit brings it back) and the title row is solid.
   "Short lines first" is "Arrange for short lines", "Gather from workspaces" is "From other
   workspaces", Ctrl+D is "Duplicate".
+- The audit of 2026-12-13 worked off (J158): the server sends the app compressed (gzip, Brotli or
+  zstd, in memory, `web.go`: a first visit 1.1 MB instead of 3.6 MB). At 320 px the tool bar keeps
+  to the screen (no gaps below 360 px); the folded key's head is a 32 px target; the minimap waits
+  below 500 px of height. The components' styles keep to the shadow and radius scales and take no
+  hue of Tailwind's palette (the alignment guides are `--line-green`), checked in
+  `shadow-scale.spec.ts`.
 
 ## Main parts
 

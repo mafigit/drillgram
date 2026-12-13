@@ -6291,12 +6291,13 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           <Background variant="dots" :gap="24" :size="1.5" />
           <!-- The minimap: the whole diagram small, with the part on screen marked. Dragging in it
                moves the view, the wheel over it zooms. Not on an empty diagram, not on a phone
-               (no room), and it makes room for the history, which opens in the same corner. -->
+               (no room) nor under 500 px high (a phone held sideways: a quarter of the canvas, J158), and
+               it makes room for the history, which opens in the same corner. -->
           <MiniMap
             v-if="minimapShown"
             position="top-right"
             aria-label="Minimap"
-            class="canvas-minimap max-sm:hidden"
+            class="canvas-minimap max-sm:hidden [@media(max-height:499px)]:hidden"
             :width="180"
             :height="120"
             :offset-scale="20"
@@ -6836,7 +6837,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                 v-for="guide in hints.guides"
                 :key="`${guide.upright} ${guide.at} ${guide.from}`"
                 data-testid="alignment-guide"
-                class="pointer-events-none absolute top-0 left-0 bg-emerald-500"
+                class="pointer-events-none absolute top-0 left-0 bg-(--line-green)"
                 :style="
                   guide.upright
                     ? {
@@ -6855,7 +6856,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                 v-for="gap in hints.gaps"
                 :key="`${gap.upright} ${gap.from}`"
                 data-testid="spacing-guide"
-                class="pointer-events-none absolute top-0 left-0 flex items-center justify-center border-emerald-500"
+                class="pointer-events-none absolute top-0 left-0 flex items-center justify-center border-(--line-green)"
                 :class="gap.upright ? 'border-y-2' : 'border-x-2'"
                 :style="
                   gap.upright
@@ -6871,13 +6872,13 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                       }
                 "
               >
-                <div class="bg-emerald-500" :class="gap.upright ? 'h-full w-0.5' : 'h-0.5 w-full'" />
+                <div class="bg-(--line-green)" :class="gap.upright ? 'h-full w-0.5' : 'h-0.5 w-full'" />
               </div>
               <div
                 v-for="mark in hints.sizes"
                 :key="`${mark.upright} ${mark.at} ${mark.from}`"
                 data-testid="size-guide"
-                class="pointer-events-none absolute top-0 left-0 flex items-center justify-center border-emerald-500"
+                class="pointer-events-none absolute top-0 left-0 flex items-center justify-center border-(--line-green)"
                 :class="mark.upright ? 'border-y-2' : 'border-x-2'"
                 :style="
                   mark.upright
@@ -6893,7 +6894,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                       }
                 "
               >
-                <div class="bg-emerald-500" :class="mark.upright ? 'h-full w-0.5' : 'h-0.5 w-full'" />
+                <div class="bg-(--line-green)" :class="mark.upright ? 'h-full w-0.5' : 'h-0.5 w-full'" />
               </div>
               <div
                 v-if="drag"
@@ -7371,7 +7372,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         ref="toolbar"
         role="toolbar"
         aria-label="Diagram tools"
-        class="bg-popover/90 absolute bottom-4 left-1/2 z-20 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-1 rounded-2xl border p-1.5 shadow-lg backdrop-blur"
+        class="bg-popover/90 absolute bottom-4 left-1/2 z-20 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-1 rounded-2xl border p-1.5 shadow-lg backdrop-blur max-[359px]:gap-0"
         :class="{ invisible: toolsGiveWay }"
         :style="toolbarStyle"
       >
@@ -7477,7 +7478,9 @@ function onPickPress(event: PointerEvent | MouseEvent) {
             <span class="max-lg:sr-only">Comment</span>
           </Button>
 
-          <span class="bg-border mx-1 h-5 w-px" aria-hidden="true" />
+          <!-- Below 360 px (a 320 px phone) the bar keeps to the screen without its gaps: its buttons
+               keep their size, the lines between the groups say where one ends (J158). -->
+          <span class="bg-border mx-1 h-5 w-px max-[359px]:mx-0" aria-hidden="true" />
 
           <Popover :open="pickingExisting && !floatAt" @update:open="(open: boolean) => (open ? (pickingExisting = true) : stopAdding())">
             <PopoverTrigger as-child>
@@ -7509,7 +7512,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           <!-- What a selection does: always there, disabled while it has nothing to do, so that the
                toolbar keeps its width and no button moves under the pointer when a card is
                selected or let go (#71). On a narrow screen the two show their signs only. -->
-          <span class="bg-border mx-0.5 h-5 w-px" aria-hidden="true" />
+          <span class="bg-border mx-0.5 h-5 w-px max-[359px]:mx-0" aria-hidden="true" />
           <Popover v-model:open="grouping">
             <PopoverTrigger as-child>
               <Button variant="ghost" size="lg" :disabled="viewingPast || selectedGroupable.length === 0" :title="viewingPast ? PAST : groupTitle">
@@ -7526,7 +7529,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           <Button
             variant="ghost"
             size="lg"
-            class="enabled:text-destructive enabled:hover:bg-destructive/10 enabled:hover:text-destructive ml-1.5"
+            class="enabled:text-destructive enabled:hover:bg-destructive/10 enabled:hover:text-destructive ml-1.5 max-[359px]:ml-0"
             aria-label="Delete"
             :title="deleteTitle"
             :disabled="viewingPast || (selected.length === 0 && !lineToDelete)"

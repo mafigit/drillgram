@@ -159,11 +159,13 @@ function cancel() {
       aria-label="Key"
       class="bg-popover/90 max-h-[60vh] max-w-56 overflow-y-auto rounded-xl border px-3 py-2 text-xs shadow-sm backdrop-blur"
     >
+      <!-- The whole head of the folded key takes the press, its padding too: 32 px high where its
+           word alone was 16 (WCAG 2.5.8; the audit of 2026-12-13, J158). -->
       <button
         v-if="narrow"
         type="button"
-        class="text-muted-foreground flex w-full items-center justify-between gap-2 font-medium tracking-wide uppercase"
-        :class="{ 'mb-1.5': unfolded }"
+        class="text-muted-foreground -mx-3 -mt-2 flex w-[calc(100%+1.5rem)] items-center justify-between gap-2 px-3 py-2 font-medium tracking-wide uppercase"
+        :class="unfolded ? 'mb-0' : '-mb-2'"
         :aria-expanded="unfolded"
         aria-label="Key"
         @click="unfolded = !unfolded"

@@ -88,7 +88,7 @@ const close = () => (props.comments.opened.value = undefined)
       v-for="pin in pins"
       :key="pin.id"
       type="button"
-      class="comment-pin nodrag nopan pointer-events-auto absolute top-0 left-0"
+      class="comment-pin nodrag nopan pointer-events-auto absolute top-0 left-0 shadow-md"
       :data-thread="pin.id"
       :aria-label="`Comment by ${pin.author}: ${pin.text}`"
       :title="`${pin.author}: ${pin.text}`"
@@ -100,7 +100,7 @@ const close = () => (props.comments.opened.value = undefined)
     </button>
     <span
       v-if="draft"
-      class="comment-pin is-draft absolute top-0 left-0"
+      class="comment-pin is-draft absolute top-0 left-0 shadow-md"
       aria-hidden="true"
       :style="{ transform: `translate(${draft.x}px, ${draft.y - 36}px)`, '--colour': 'var(--primary)' }"
     >
@@ -128,16 +128,14 @@ const close = () => (props.comments.opened.value = undefined)
 </template>
 
 <style scoped>
-/* A speech bubble whose lower left corner is its tip, as big as a fingertip. */
+/* A speech bubble whose lower left corner is its tip, as big as a fingertip. It floats over the
+   map with the scale's shadow-md, the hovered card's (a class in the template). */
 .comment-pin {
   width: 36px;
   height: 36px;
   border-radius: 50% 50% 50% 0;
   padding: 3px;
   background: var(--background);
-  box-shadow:
-    0 1px 2px rgb(0 0 0 / 0.2),
-    0 4px 12px rgb(0 0 0 / 0.15);
   cursor: pointer;
 }
 .comment-pin:focus-visible {
@@ -166,7 +164,7 @@ const close = () => (props.comments.opened.value = undefined)
   min-width: 18px;
   height: 18px;
   padding: 0 4px;
-  border-radius: 9px;
+  border-radius: 9999px;
   background: var(--foreground);
   color: var(--background);
   font-size: 11px;

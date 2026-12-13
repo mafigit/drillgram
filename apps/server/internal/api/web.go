@@ -42,8 +42,11 @@ func serveWeb(app *fiber.App, dir string) error {
 		} else {
 			c.Set(fiber.HeaderCacheControl, "no-cache")
 		}
-		// name is a file of the folder: fs.ValidPath and fs.Stat said so above.
-		return c.SendFile(filepath.Join(dir, filepath.FromSlash(name)))
+		// name is a file of the folder: fs.ValidPath and fs.Stat said so above. Compressed for a
+		// browser that reads gzip, Brotli or zstd (the layout engine is 1 MB as it is, 326 kB in
+		// gzip), and kept so in memory: given an fs.FS, fasthttp writes no copy into the folder,
+		// which may be read-only (a container's). What does not shrink (a font, a picture) goes as is.
+		return c.SendFile(name, fiber.SendFile{FS: files, Compress: true})
 	})
 	return nil
 }

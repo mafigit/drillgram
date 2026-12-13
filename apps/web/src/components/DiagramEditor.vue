@@ -4852,10 +4852,11 @@ const { pause: stopFollowing, resume: followCard } = useRafFn(
     const [room, at] = [bar.parentElement.getBoundingClientRect(), card.getBoundingClientRect()]
     const panels = floatingPanels(canvas, room)
     const size = { width: bar.offsetWidth, height: bar.offsetHeight }
-    // The card's own tools float over its top edge (J123): the bar stands clear of them too. They
-    // come a moment after a tap or a hover: then the bar is placed again.
-    const chip = card.querySelector('.card-tools')
-    const tools = chip && getComputedStyle(chip).visibility === 'visible' ? chip.getBoundingClientRect() : undefined
+    // The card's own tools float over its top edge (J123): the bar stands clear of them too, shown
+    // or not. They come and go with the pointer (with a mouse far out they wait while it is away,
+    // J154): a bar placed anew each time jumped away from the pointer on its way to it.
+    const chip = card.querySelector('.card-tools')?.getBoundingClientRect()
+    const tools = chip && chip.width > 0 && chip.height > 0 ? chip : undefined
     const asked = JSON.stringify([at, size, panels, room.width, room.height, tools])
     if (asked === selectionBarFor) return
     selectionBarFor = asked

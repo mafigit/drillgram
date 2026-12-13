@@ -204,9 +204,28 @@ let stopSaying: (() => void) | undefined
  * "Fit to screen" pressed says it, as its answer.
  */
 const heard = new Set<string | undefined>()
-/** A press, a key or a wheel since the status was said: what moved the view was the user. */
+/**
+ * A press, a touch, a key or a wheel on the canvas since the status was said: what moved the view
+ * was the user. Only there: the press on a menu that loads another example, or opens another view,
+ * is no pan, and the fit after it said nothing on that diagram again (J90).
+ */
 let gestured = false
-useEventListener(window, ['pointerdown', 'touchstart', 'wheel', 'keydown'], () => (gestured = true), { capture: true, passive: true })
+useEventListener(
+  vueFlowRef,
+  ['pointerdown', 'touchstart', 'wheel', 'keydown'],
+  (event: Event) => {
+    // A shortcut (Ctrl+Z, Cmd+D) changes the diagram, not where it is looked at.
+    if (event instanceof KeyboardEvent && (event.ctrlKey || event.metaKey || event.altKey)) return
+    gestured = true
+  },
+  { capture: true, passive: true },
+)
+// Another diagram: what was pressed before was not on it.
+watch(
+  () => props.diagram,
+  () => (gestured = false),
+  { flush: 'sync' },
+)
 function say(now: boolean, asked = false) {
   stopSaying?.()
   stopSaying = undefined

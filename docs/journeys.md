@@ -7,12 +7,12 @@ file under `apps/web/e2e/`, named after its entry. A journey whose feature is no
 
 Projects: `chromium` (desktop), `webkit` (desktop, closest to iOS Safari) and `tablet` (iPad,
 touch). Journeys run on all three unless the entry says otherwise. The project `phone` (iPhone,
-touch) runs J65 and J119 only.
+touch) runs J2 (its steady tool bar), J65, J119, J123, J130, J132 and J156 only.
 
 The journeys run against the server (`apps/server`) with the built app, on a database of its
 own. Every test starts signed in, as a user made for it with an empty workspace; "open the app"
 means that, and to open it from Home (J132), the app's own address, where it is the first under
-"Recently opened". J57 is about signing in itself. The browser of a test has seen the tour (J63),
+"Recent". J57 is about signing in itself. The browser of a test has seen the tour (J63),
 which else starts over every empty workspace; J63 is about a browser that has not.
 
 A fourth project, `browser-only`, runs against the app built to run without a server (J62), in
@@ -1927,7 +1927,7 @@ else's workspace.
 Expected: the menu's button names the open workspace. A new workspace is empty and open at
 once; its address names it, so a reload opens the same one with "Reader". "My workspace" still
 has "Online Shop" and no "Reader". On Home the workspace that was open last comes first under
-"Recently opened". The new name is on the button and in the menu. Deleting asks first, names the
+"Recent". The new name is on the button and in the menu. Deleting asks first, names the
 workspace and says that this cannot be undone; afterwards Home lists the workspaces left, and
 after the last one says that there are none and offers to start one. The address of a workspace
 that is not shared with the user leads to Home, with their own, and a card says that there is no
@@ -3239,17 +3239,17 @@ Test: `apps/web/e2e/j99-gathered-landscape.spec.ts`. Also on the project `browse
 C4's maturity level 5: each team keeps its own workspace, and the organisation's landscape is
 gathered from them, not drawn again.
 
-1. Open the app and press File, "Import", "Gather from workspaces"; press "New workspace" there,
+1. Open the app and press File, "Import", "From other workspaces"; press "New workspace" there,
    then Escape. Make the workspace "Payments team" with the person "Customer", the software
    systems "Ride Platform" and "Fleet Registry" (external), "Customer" connected to
    "Ride Platform" ("Uses") and that to "Fleet Registry" ("Gets bikes from").
 2. Make the workspace "Core team" with "Fleet Registry" ("Keeps the bikes") and the
    person "Back-office staff" connected to it ("Investigates problems in").
-3. Make the workspace "Bike Share landscape". On its Overview press File, "Import", then "Gather from
+3. Make the workspace "Bike Share landscape". On its Overview press File, "Import", then "From other
    workspaces", tick "Payments team" and "Core team" and press "Gather".
 4. Open the form of "Customer".
 5. In "Payments team", rename "Ride Platform" to "Bike Rentals" and add "Docking Station". Back in "Bike
-   Share landscape", press File, "Import", "Gather from workspaces", then "Update from sources". Open the history, undo,
+   Share landscape", press File, "Import", "From other workspaces", then "Update from sources". Open the history, undo,
    redo and reload.
 
 Expected: with no other workspace yet the dialog says so and what a landscape needs (a workspace
@@ -4657,14 +4657,14 @@ Test: `apps/web/e2e/j131-short-lines-first.spec.ts`
    "Sign In" and "Reports"; "Catalog" uses "Search", "Orders" uses "Payments" and "Accounts" uses
    "Sign In".
 2. Press "Arrange".
-3. Tick "Short lines first" in the menu "More" and press "Arrange" again.
+3. Tick "Arrange for short lines" in the menu "More" and press "Arrange" again.
 4. Reload the page.
 
 Expected: after step 2 the layout engine lays the diagram out as TALA does (J32): the systems in
 levels, with long lines between them, which finishing the drawing card by card does not undo.
 After step 3 it keeps the drawing with the shortest lines instead, of TALA's and five without
 levels and rows of alike cards: all lines together are at most four fifths as long as after step 2, and
-no two cards closer than 20 px. After step 4 "Short lines first" is still ticked: the choice is
+no two cards closer than 20 px. After step 4 "Arrange for short lines" is still ticked: the choice is
 kept in this browser. An agent can ask for it too (`arrange_diagram` with `shortPaths`, J7);
 without it, the agent's Arrange follows the tick.
 
@@ -4674,7 +4674,7 @@ Test: `apps/web/e2e/j132-home.spec.ts`. Also on the projects `phone` and `browse
 
 1. Open the app's own address: Home. Make two workspaces, "Harbour map" and "Tram network", with
    "New workspace" in the sidebar, each time back to Home from the editor's top bar.
-2. Open "Harbour map" from "Recently opened" and go back to Home.
+2. Open "Harbour map" from "Recent" and go back to Home.
 3. Star "Tram network" on its row, then open "Favourites".
 4. Open "Browse", sort by name, then by when they were made; show them as a grid and reload.
 5. Open "Search" and type "tram"; then "zzz". On Home type "harb" into its field and open what it
@@ -4689,7 +4689,7 @@ Expected: `/` is Home, a page with a sidebar beside it: the app's name, "New wor
 Favourites, Browse and Search, and at its foot the account (with a server) or "About this site"
 (without one). On a phone the sidebar folds to a button "Menu". Home has a field "Search
 workspaces", a row "Start something new" (a blank workspace, the examples of J90, the courses of
-"Learn") and "Recently opened": each workspace with its name, when it was last opened ("Opened
+"Learn") and "Recent": each workspace with its name, when it was last opened ("Opened
 just now", "Not opened yet" for one never opened), with a server its owner ("Owner: You"), and a
 star. The one opened last comes first; those never opened come after, the newest first. A new
 workspace is open in the editor at once, and the editor's top bar leads back to Home ("Home").
@@ -4702,7 +4702,7 @@ when none matches it says so. Opening a row opens the workspace (`/w/<id>`). Wit
 and whether a workspace was opened or starred is the user's own, on the server: another user does
 not see the first one's workspaces, and one shared with them shows who owns it and can be
 filtered by owner. While the list loads, the page says so ("Loading your workspaces") and is busy.
-A new user lands on Home, their first workspace offered under "Recently opened"; one press opens
+A new user lands on Home, their first workspace offered under "Recent"; one press opens
 it, and there the tour welcomes them (J63).
 
 ## J133 Spaces: a team's workspaces under one name
@@ -4937,8 +4937,9 @@ Test: `apps/web/e2e/j141-sysml-import.spec.ts`
    places "Power" left of "Vehicles", and "Engine" above and left of "Vehicle").
 
 Expected: SysML v2 text, based on OMG SysML 2.0 (docs/agents/sysml.md), is read off the main
-thread. The broken file closes the dialog and is an error card in the top right corner with its
-line and column ("Line 3, column 19"), and nothing comes in. The file comes onto the open view as one change, which
+thread. The broken file keeps the dialog open: its error stands at the field, with its line and
+column ("Line 3, column 19"), the text stays as it was, and nothing comes in (no error card: J153).
+Escape closes the dialog. The file comes onto the open view as one change, which
 becomes a SysML general view: each package a folder, apart from each other; inside a package
 (a SysML general view too) its definitions, arranged by the layout engine, none on another, with
 their keywords («part def», «port def»), the attributes in the compartment "attributes", the port
@@ -5411,8 +5412,8 @@ as one model, one change, read off the main thread, onto the open view, which be
 general view: a name of one file is found in another, as SysML's packages at the top of a file are
 global: the port says `fuel : FuelPort` and the specialization of "Vehicle" is drawn, a hollow
 triangle at "Vehicle". Exported unedited, the text is the files one after the other in that order,
-byte for byte. One Undo takes all of it back. The broken folder closes the dialog and is an error
-card that names the file with its line and column ("broken/parts/Engine.sysml, line 2, column 19"),
+byte for byte. One Undo takes all of it back. The broken folder keeps the dialog open, its error
+there naming the file with its line and column ("broken/parts/Engine.sysml, line 2, column 19"),
 and nothing comes in. Files picked together (where a folder cannot be picked, as on a tablet) come
 in the same way.
 
@@ -5480,3 +5481,77 @@ where they stand on the card of "FlightController", none on its top or bottom: t
 large as that one. The title `flightControl : FlightControlAndSensing` stands on one line above
 the cards it holds, none of them over it. Zoomed out, its "has parts" badge is clear of the badge
 of `^imu` it holds.
+
+## J153 SysML reads as SysML
+
+Test: `apps/web/e2e/j153-sysml-reads-as-sysml.spec.ts`
+
+1. Open the app. Under File, "Import", "SysML v2", paste a package "Robots" whose third line has a
+   part with no type after its colon (`part dataPort : ;`) and import it.
+2. Mend the line and import again. Show the key.
+
+Expected: the error stands at the field ("Line 3, column 21"), which is marked invalid with the
+caret on line 3; the text stays and the dialog stays open; no error card. Mended, the package
+comes in shown whole, below the title row and not under it. Its frame says «package», and inside it
+a definition's frame says «part def»: SysML keywords, never a C4 kind such as "[Box]". "Sensor",
+which has only ports, has no "has parts" badge; "Robot", which has parts, has one. The key names
+every entry in full (no "…") and explains the caret `^` of what a part has from its definition.
+Port names stay at least 10 px on the screen.
+
+## J154 One bar and a labelled record
+
+Test: `apps/web/e2e/j154-one-bar-and-a-labelled-record.spec.ts`
+
+1. Open the app on a screen 1440 px wide with the Bookshop example. Look at the top bar and the
+   tool bar; open the quick menu on the canvas.
+2. Fit the view and select "Analytics" with the mouse away from it. Open "More actions" on the bar
+   over it and choose "Colour…". Open "Keyboard shortcuts".
+
+Expected: History, Comments and Decisions are one group "Record", each with its word beside its
+icon at this width. The Arrange button's word keeps 4 px from its icon. The hints pill shows in
+words what it says to a screen reader. Delete, with nothing selected, is as grey as Group and 8 px
+or more from it; with a card selected it is red. The quick menu says "Add person", "Add software
+system": a sentence, not Title Case. The "has parts" badge is in the ink of the text, not green.
+A selected card has one bar of tools, the one over it: its own chip hides while the mouse is away.
+That bar's More menu holds "Duplicate" and "Colour…" and three labelled groups, "This card", "The
+model" and "The record" (with "Record decision"); "Colour…" opens the swatches, each 16 px or more.
+The list of shortcuts says "Duplicate the selection" for Ctrl+D.
+
+## J155 The keyboard reaches the tools
+
+Test: `apps/web/e2e/j155-keyboard-reaches-the-tools.spec.ts`
+
+1. Open the app. Tab from "Account" in the top bar; press Enter on what comes next.
+2. Press Ctrl+K.
+
+Expected: the page has a main landmark, and the heading reads "System Landscape View: Overview".
+The first Tab after the top bar shows the link "Skip to the diagram tools" in sight; Enter puts the
+focus in the diagram tools, past every card and line. Ctrl+K's search draws its focus ring around
+the whole field, not cut inside it.
+
+## J156 Room on a phone
+
+Test: `apps/web/e2e/j156-phone-room.spec.ts` (on the phone only)
+
+1. Open the app on a phone with the Bookshop example. Pan the canvas with a finger.
+2. Open "Deployment" and go back to "Structure". Press Fit.
+
+Expected: the note that not all of the diagram is in sight shows when the view opens and goes once
+the user moves the canvas; back on a view they moved, it stays away. Pressing Fit, which shows it
+all again, shows the note again. The title row is solid on a phone: cards do not show through it.
+
+## J157 A first look that reads
+
+Test: `apps/web/e2e/j157-a-first-look-that-reads.spec.ts`
+
+1. Open Home on a screen 1024 px wide. Focus the first tile under "Start something new" and scroll
+   the row to its end.
+2. With a browser the tour was never shown to (not on a phone), start the tour and go through its
+   steps.
+
+Expected: the row starts unscrolled, its first tile under the heading, with room for the tile's
+whole focus ring. The row fades out at the end that goes on past the edge: at its end before it is
+scrolled, at its start after. The list of workspaces is "Recent" (one never opened says "Not opened
+yet"). The tour's first step shows "Web Shop" with the people and systems around it at a zoom
+between 0.6 and 0.9, not the whole landscape ("Shipping Carrier" is out of sight), and points at
+the box and the bar over it. Its last card offers "Take a course", not a bare "Learn".

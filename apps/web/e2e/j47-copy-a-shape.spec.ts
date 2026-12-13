@@ -14,7 +14,7 @@ test('J47 A copy of a card stands beside it, with its kind and text', async ({ e
   const api = await editor.addElement('Container', 'API', { technology: 'Go', description: 'Answers the **shop**.' })
 
   await api.click()
-  await api.getByRole('button', { name: 'Copy' }).click()
+  await api.getByRole('button', { name: 'Duplicate' }).click()
 
   // A card of its own beside the first, the same but for its name.
   const copy = editor.element('API copy')

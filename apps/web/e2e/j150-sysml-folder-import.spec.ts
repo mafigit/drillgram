@@ -57,12 +57,14 @@ test('J150 A folder of .sysml files comes in as one model, names found across it
   await editor.undo()
   for (const name of ['Vehicle', 'SportsCar', 'Ports']) await expect(editor.element(name)).toHaveCount(0)
 
-  // A folder with a file that does not read: the card names the file, its line and column; nothing comes in.
+  // A folder with a file that does not read: the dialog says the file, its line and column, and
+  // stays open (J153); nothing comes in.
   await editor.chooseSysmlFolder(await folder(testInfo.outputPath('broken'), BROKEN))
   await editor.importChosen()
-  await expect(editor.errors).toContainText('broken/parts/Engine.sysml, line 2, column 19')
-  await expect(editor.errors).toContainText('Nothing was imported')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  const problem = page.getByRole('dialog', { name: 'Import SysML v2' }).getByRole('alert')
+  await expect(problem).toContainText('broken/parts/Engine.sysml, line 2, column 19')
+  await expect(problem).toContainText('Nothing was imported: mend the file')
+  await expect(editor.errors).toHaveCount(0)
   await expect(editor.element('Car')).toHaveCount(0)
   expect(consoleErrors).toEqual([])
 })

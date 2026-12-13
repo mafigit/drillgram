@@ -49,11 +49,11 @@ export class DiagramEditor {
 
   /**
    * Opens the app: its own address is Home (J132), where the workspace opened last is the first
-   * under "Recently opened" (a new user's only one), which opens in the editor.
+   * under "Recent" (a new user's only one), which opens in the editor.
    */
   async open(): Promise<void> {
     await this.page.goto('/')
-    await this.page.getByRole('list', { name: 'Recently opened' }).getByRole('link').first().click()
+    await this.page.getByRole('list', { name: 'Recent', exact: true }).getByRole('link').first().click()
     await this.page.waitForURL(/\/w\/[^/]+/)
   }
 
@@ -1259,16 +1259,16 @@ export class DiagramEditor {
     await this.page.keyboard.press('Escape')
   }
 
-  /** Tick or untick "Short lines first" in the menu "More" (J131): how Arrange lays the diagram out, in this browser. */
+  /** Tick or untick "Arrange for short lines" in the menu "More" (J131): how Arrange lays the diagram out, in this browser. */
   async toggleShortLines(): Promise<void> {
     await this.moreButton.click()
-    await this.page.getByRole('menuitemcheckbox', { name: 'Short lines first', exact: true }).click()
+    await this.page.getByRole('menuitemcheckbox', { name: 'Arrange for short lines', exact: true }).click()
   }
 
-  /** Whether "Short lines first" in the menu "More" is ticked (J131). */
+  /** Whether "Arrange for short lines" in the menu "More" is ticked (J131). */
   async expectShortLines(on: boolean): Promise<void> {
     await this.moreButton.click()
-    await expect(this.page.getByRole('menuitemcheckbox', { name: 'Short lines first', exact: true })).toHaveAttribute('aria-checked', String(on))
+    await expect(this.page.getByRole('menuitemcheckbox', { name: 'Arrange for short lines', exact: true })).toHaveAttribute('aria-checked', String(on))
     await this.page.keyboard.press('Escape')
   }
 
@@ -2280,12 +2280,12 @@ export class DiagramEditor {
 
   /** The dialog that gathers a landscape from other workspaces (J99). */
   get gatherDialog(): Locator {
-    return this.page.getByRole('dialog', { name: 'Gather from workspaces' })
+    return this.page.getByRole('dialog', { name: 'Import from other workspaces' })
   }
 
-  /** Open the dialog that gathers a landscape (J99): "Gather from workspaces" in the Import menu, on the Overview. */
+  /** Open the dialog that gathers a landscape (J99): "From other workspaces" in the Import menu, on the Overview. */
   async openGather(): Promise<void> {
-    await this.fileMenu(['Import', 'Gather from workspaces'])
+    await this.fileMenu(['Import', 'From other workspaces'])
     await expect(this.gatherDialog).toBeVisible()
   }
 

@@ -1,13 +1,14 @@
 import { test, expect } from './fixtures.ts'
 
 // J3 Open a box and go back: docs/journeys.md#j3-open-a-box-and-go-back
-test('J3 Any box opens to the diagram inside it, and the breadcrumb leads back', async ({ editor }) => {
+test('J3 Any box opens to the diagram inside it, and the breadcrumb leads back', async ({ editor, page }) => {
   await editor.open()
   await expect(editor.title).toHaveText('Overview')
   await editor.addElement('Software System', 'Online Shop')
-  // The magnifier is grey while nothing is inside a box, green once something is.
-  const GREEN = 'rgb(22, 163, 74)'
-  await expect(editor.openButton('Online Shop')).not.toHaveCSS('color', GREEN)
+  // The magnifier is grey while nothing is inside a box, in ink once something is (J154: green was
+  // the Infrastructure Node's).
+  const INK = await page.locator('body').evaluate((body) => getComputedStyle(body).color)
+  await expect(editor.openButton('Online Shop')).not.toHaveCSS('color', INK)
   await expect(editor.openButton('Online Shop')).toHaveAccessibleName('Open Online Shop')
   await expect(editor.openButton('Online Shop').getByTestId('has-parts')).toHaveCount(0)
 
@@ -52,7 +53,7 @@ test('J3 Any box opens to the diagram inside it, and the breadcrumb leads back',
   await editor.backTo('Overview')
   await expect(editor.title).toHaveText('Overview')
   await expect(editor.element('Online Shop')).toBeVisible()
-  await expect(editor.openButton('Online Shop')).toHaveCSS('color', GREEN)
+  await expect(editor.openButton('Online Shop')).toHaveCSS('color', INK)
   await expect(editor.element('Web App')).toHaveCount(0)
   // Not by colour alone: a mark on the magnifier, its name and the key say it too.
   await expect(editor.openButton('Online Shop')).toHaveAccessibleName('Open Online Shop, 1 part')

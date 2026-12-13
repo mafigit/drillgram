@@ -20,7 +20,7 @@ const HUB = `C4Context
   Rel(web, signin, "Uses")`
 
 // J131 Arrange can put short lines first: docs/journeys.md#j131-arrange-can-put-short-lines-first
-test('J131 With "Short lines first" ticked, Arrange draws shorter lines, and the tick stays', async ({ editor, page, consoleErrors }) => {
+test('J131 With "Arrange for short lines" ticked, Arrange draws shorter lines, and the tick stays', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   await editor.importMermaid(HUB)
   await expect(editor.element('Reports')).toBeVisible()

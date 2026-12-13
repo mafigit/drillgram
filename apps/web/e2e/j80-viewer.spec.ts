@@ -50,7 +50,7 @@ test('J80 An exported diagram is shown read-only by the viewer, in a page of its
   await webApp.getByText('Web App', { exact: true }).dblclick()
   await expect(page.getByRole('textbox')).toHaveCount(0)
   await webApp.click()
-  for (const name of ['Edit', 'Icons', 'Copy']) await expect(webApp.getByRole('button', { name })).toHaveCount(0)
+  for (const name of ['Edit', 'Icons', 'Duplicate']) await expect(webApp.getByRole('button', { name })).toHaveCount(0)
   await page.keyboard.press('Delete')
   await page.keyboard.press('ControlOrMeta+z')
   await page.keyboard.press('c')
@@ -66,7 +66,7 @@ test('J80 An exported diagram is shown read-only by the viewer, in a page of its
   await expect(legend).toContainText('Search')
   await expect(legend).toContainText('Jump to a camera mark')
   await expect(legend).toContainText('Add to the selection')
-  for (const gone of ['Arrange', 'Comment', 'Undo', 'Redo', 'Copy', 'Group', 'Delete', 'Double-click', 'Quick menu']) await expect(legend).not.toContainText(gone)
+  for (const gone of ['Arrange', 'Comment', 'Undo', 'Redo', 'Duplicate', 'Group', 'Delete', 'Double-click', 'Quick menu']) await expect(legend).not.toContainText(gone)
   await page.keyboard.press('Escape')
 
   // Looking around works as in the app, and the address follows.

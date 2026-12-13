@@ -11,9 +11,12 @@ test('J87 A container without a technology gets a hint, which the technology cle
   // C4's rules check what stands on a view drawn in C4 (J128).
   await editor.setNotation('C4 diagram')
   await editor.addElement('Software System', 'Shop', { description: 'Sells books' })
-  // C4's shapes are in use: the count stands in the header, with nothing to say yet: its icon alone.
+  // C4's shapes are in use: the count stands in the header, with nothing to say yet: "No hints",
+  // which it says in words too (J154: an empty room beside the bulb looked unfinished).
   await expect(editor.hintCount).toHaveAccessibleName('No hints')
-  await expect(editor.hintCount).toHaveText('', { useInnerText: true })
+  // Where the header has room for it (1024 px and wider): on a tablet the count stands with the
+  // view's controls, its marker alone, its name in words for a screen reader.
+  if (page.viewportSize()!.width >= 1024) await expect(editor.hintCount).toHaveText('No hints', { useInnerText: true })
   await editor.drillDown('Shop')
   await editor.addElement('Container', 'API', { description: 'Serves the shop' })
 

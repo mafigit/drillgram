@@ -90,7 +90,7 @@ test('J56 A table shows its columns, which are written in its form row by row', 
   await editor.addElement('Software System', 'Shop')
   await editor.connect('Shop', 'orders', 'Writes')
   await orders.click()
-  await orders.getByRole('button', { name: 'Copy' }).click()
+  await orders.getByRole('button', { name: 'Duplicate' }).click()
   await expect(editor.element('orders copy').getByRole('list', { name: 'Columns' }).getByRole('listitem')).toHaveCount(6)
   await editor.undo()
   await page.reload()

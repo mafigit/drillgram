@@ -74,8 +74,9 @@ describe('TOUR_STEPS', () => {
     expect(step('connect').select).toBe('Customer')
     expect(step('connect').handle).toBe(true)
     expect(step('connect').side).toBe('away')
-    // The box to open only on a phone: elsewhere the whole diagram is shown at the start.
-    expect(step('open').near).toEqual({ cards: ['Web Shop'] })
+    // The box to open alone on a phone; elsewhere the box with the cards around it, not the whole
+    // landscape, far enough out for the bar over the selected card (J157).
+    expect(step('open').near).toEqual({ cards: ['Web Shop'], wide: ['Customer', 'Web Shop', 'Order Management', 'Support Desk'], most: 0.85 })
   })
 
   it('is about C4 and free drawing: no step speaks of UML (J117)', () => {

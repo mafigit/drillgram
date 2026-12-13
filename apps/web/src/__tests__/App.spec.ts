@@ -69,10 +69,10 @@ describe('App', () => {
   it('shows Home with the workspaces of the user at the root and for an unknown address (J132)', async () => {
     for (const path of ['/', '/view/nope', '/some/route']) {
       const wrapper = await mountApp(path)
-      await vi.waitFor(() => expect(wrapper.find('ul[aria-label="Recently opened"]').exists()).toBe(true))
+      await vi.waitFor(() => expect(wrapper.find('ul[aria-label="Recent"]').exists()).toBe(true))
       expect(router.currentRoute.value.path).toBe('/')
       expect(wrapper.get('h2').text()).toBe('Home')
-      expect(wrapper.get('ul[aria-label="Recently opened"]').text()).toContain('My workspace')
+      expect(wrapper.get('ul[aria-label="Recent"]').text()).toContain('My workspace')
       wrapper.unmount()
     }
   })

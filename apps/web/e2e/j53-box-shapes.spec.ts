@@ -66,7 +66,7 @@ test('J53 A box takes a shape that says what it is: a database is a cylinder', a
   // A box with a shape is a box like any other: it connects, is copied with its shape, and is kept.
   await editor.connect('Orders DB', 'Events', 'Publishes to')
   await events.click()
-  await events.getByRole('button', { name: 'Copy' }).click()
+  await events.getByRole('button', { name: 'Duplicate' }).click()
   await expect(editor.element('Events copy').getByTestId('card-shape')).toHaveAttribute('data-shape', 'queue')
   await page.reload()
   await expect(editor.element('Events').getByTestId('card-shape')).toHaveAttribute('data-shape', 'queue')

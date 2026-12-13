@@ -151,6 +151,12 @@ describe('diagramSvg', () => {
     expect(doc.querySelector('rect[stroke-dasharray]')).not.toBeNull()
   })
 
+  it('draws the frame of an opened SysML box with its keyword, as the canvas does (J153)', () => {
+    const doc = parse(diagramSvg({ ...SCENE, title: 'Robot', boundary: { name: 'Robot', kind: 'box', tag: '«part def»', x: 0, y: 0, width: 700, height: 300 } }, { measure }))
+    expect(texts(doc)).toEqual(expect.arrayContaining(['Robot', '«part def»']))
+    expect(texts(doc)).not.toContain('[Box]')
+  })
+
   it('draws an empty diagram as its title alone', () => {
     const doc = parse(diagramSvg({ title: 'Empty', cards: [], connectors: [], key: { kinds: [], external: false, relationships: false } }, { measure }))
     expect(texts(doc)).toEqual(['Empty'])
@@ -894,7 +900,7 @@ describe('a SysML general view (J140)', () => {
   })
 
   it('lists SysML in the key', () => {
-    expect(texts(doc())).toEqual(expect.arrayContaining(['Definition: square corners, «… def»', 'Usage: rounded corners, name : Type', 'Specialization :>', 'Composite membership: the diamond at the owner']))
+    expect(texts(doc())).toEqual(expect.arrayContaining(['Definition: square corners, a keyword such as «part def»', 'Usage: rounded corners, name : Type', 'Specialization :>', 'Composite membership: the diamond at the owner']))
   })
 })
 

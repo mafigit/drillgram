@@ -34,7 +34,7 @@ test('J66 A locked workspace is looked at, not changed', async ({ page, editor, 
   await editor.relationship('Pays').getByText('Pays').dblclick({ force: true })
   await expect(page.getByRole('textbox')).toHaveCount(0)
   await billing.click()
-  for (const name of ['Edit', 'Icons', 'Copy']) await expect(billing.getByRole('button', { name })).toHaveCount(0)
+  for (const name of ['Edit', 'Icons', 'Duplicate']) await expect(billing.getByRole('button', { name })).toHaveCount(0)
   for (const handle of await editor.canvas.getByTestId('connection-handle').all()) await expect(handle).toBeHidden()
   await page.keyboard.press('Delete')
   await page.keyboard.press('ControlOrMeta+d')

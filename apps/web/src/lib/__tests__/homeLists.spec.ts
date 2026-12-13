@@ -54,7 +54,7 @@ describe('sorted', () => {
   it('by when they were made, the newest first', () => {
     expect(names(sorted(list, 'created'))).toEqual(['tram network', 'Harbour map', 'Workspace 10', 'Workspace 9'])
   })
-  it('by when they were opened, as "Recently opened"', () => {
+  it('by when they were opened, as "Recent"', () => {
     expect(names(sorted(list, 'opened'))).toEqual(names(recent(list)))
   })
 })

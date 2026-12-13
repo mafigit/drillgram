@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
 import { FRAME, GROUP_FRAME } from '@drillgram/model'
-import { boundaryNameAt, boundaryNameBox, clearOf, farBoundaryFont, farGroupFont, groupNameAt, groupNameBox, namesInTheWay } from '../frameNames'
+import { boundaryNameAt, boundaryNameBox, clearOf, farBoundaryFont, frameTag, farGroupFont, groupNameAt, groupNameBox, namesInTheWay } from '../frameNames'
 import type { Box } from '../geometry'
 
 /** Every letter 7 px wide, whatever the font. */
@@ -34,9 +34,24 @@ describe('groupNameBox', () => {
   })
 })
 
+describe('frameTag', () => {
+  it('is the box\'s kind in brackets, as C4 writes it', () => {
+    expect(frameTag({ kind: 'container' })).toBe('[Container]')
+  })
+
+  it('is SysML\'s keyword for a box that is SysML (J153), not "[Box]"', () => {
+    expect(frameTag({ kind: 'box', sysml: { metaclass: 'Package' } })).toBe('«package»')
+    expect(frameTag({ kind: 'box', sysml: { metaclass: 'PartDefinition' } })).toBe('«part def»')
+  })
+
+  it('is the kind for a box that is UML too: UML draws it', () => {
+    expect(frameTag({ kind: 'box', sysml: { metaclass: 'PartDefinition' }, uml: { metaclass: 'Class' } })).toBe('[Box]')
+  })
+})
+
 describe('boundaryNameBox', () => {
   it('is the chip, the name and its kind at the top left of the frame, above its cards', () => {
-    const box = boundaryNameBox({ x: 0, y: 0, width: 600, height: 300 }, { name: 'Online Shop', kind: 'Software System' }, measure)
+    const box = boundaryNameBox({ x: 0, y: 0, width: 600, height: 300 }, { name: 'Online Shop', kind: '[Software System]' }, measure)
     expect(box).toMatchObject({ x: 0, y: 0 })
     expect(box.width).toBeGreaterThanOrEqual(20 + 24 + 8 + 11 * 7 + 8 + 17 * 7 + 20)
     expect(box.height).toBeGreaterThanOrEqual(40)
@@ -44,7 +59,7 @@ describe('boundaryNameBox', () => {
   })
 
   it('is never wider than the frame', () => {
-    const box = boundaryNameBox({ x: 0, y: 0, width: 200, height: 300 }, { name: 'A name longer than the frame is wide', kind: 'Container' }, measure)
+    const box = boundaryNameBox({ x: 0, y: 0, width: 200, height: 300 }, { name: 'A name longer than the frame is wide', kind: '[Container]' }, measure)
     expect(box.width).toBeLessThanOrEqual(200)
   })
 })
@@ -64,7 +79,7 @@ describe('farBoundaryFont', () => {
 
 describe('boundaryNameAt', () => {
   const wide = { x: 0, y: 0, width: 1200, height: 600 }
-  const name = { name: 'Web Shop', kind: 'Software System' }
+  const name = { name: 'Web Shop', kind: '[Software System]' }
 
   it('is the name and its kind as they are, near in', () => {
     expect(boundaryNameAt(wide, name, 14, measure)).toEqual({ scale: 1, kind: true })

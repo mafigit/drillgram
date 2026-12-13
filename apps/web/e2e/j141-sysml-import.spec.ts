@@ -75,12 +75,16 @@ async function onBorder(port: Locator, box: Locator): Promise<boolean> {
 test('J141 A .sysml file with two packages comes in arranged and nested as one change; a broken one says its line on a card', async ({ editor, page, consoleErrors }) => {
   await editor.open()
 
-  // A broken file: an error card with its line and column, and nothing comes in.
+  // A broken file: its line and column at the field of the dialog, which stays open with the text
+  // to mend (J153), and nothing comes in.
   await editor.importSysml(BROKEN, 'broken.sysml')
-  await expect(editor.errors).toContainText('Line 3, column 19')
-  await expect(editor.errors).toContainText('Nothing was imported')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  const problem = page.getByRole('dialog', { name: 'Import SysML v2' }).getByRole('alert')
+  await expect(problem).toContainText('Line 3, column 19')
+  await expect(problem).toContainText('Nothing was imported')
+  await expect(editor.errors).toHaveCount(0)
   await expect(editor.element('Vehicles')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
 
   // The file: each package a folder on the open view, which becomes a SysML general view.
   await editor.importSysml(VEHICLES, 'vehicles.sysml')

@@ -16,7 +16,7 @@ export class Home {
   readonly sidebar: Locator
   /** The button that unfolds the sidebar on a phone. */
   readonly menu: Locator
-  /** "Recently opened" on Home: one row a workspace, the one opened last first. */
+  /** "Recent" on Home: one row a workspace, the one opened last first. */
   readonly recent: Locator
   /** "Start something new" on Home: a blank workspace, the examples, the courses. */
   readonly start: Locator
@@ -35,7 +35,7 @@ export class Home {
     this.heading = page.getByRole('heading', { level: 2 }).first()
     this.sidebar = page.getByRole('navigation', { name: 'Sections' })
     this.menu = page.getByRole('button', { name: 'Menu', exact: true })
-    this.recent = page.getByRole('list', { name: 'Recently opened' })
+    this.recent = page.getByRole('list', { name: 'Recent', exact: true })
     this.start = page.getByRole('region', { name: 'Start something new' })
     this.search = page.getByRole('searchbox', { name: 'Search workspaces' })
     this.results = page.getByRole('list', { name: 'Results' })
@@ -49,7 +49,7 @@ export class Home {
     await expect(this.heading).toHaveText('Home')
   }
 
-  /** A list of workspaces by its name: "Recently opened", "Favourites", "All workspaces", "Results". */
+  /** A list of workspaces by its name: "Recent", "Favourites", "All workspaces", "Results". */
   list(name: string): Locator {
     return this.page.getByRole('list', { name, exact: true })
   }

@@ -7,7 +7,7 @@ test('J34 A right-click on the canvas opens a round menu that adds a card there'
 
   await editor.openQuickMenu(at)
   // No shape picked yet: the plain box only.
-  await expect(editor.quickMenu.getByRole('menuitem')).toHaveText(['Add Box', 'Add existing object'])
+  await expect(editor.quickMenu.getByRole('menuitem')).toHaveText(['Add box', 'Add existing object'])
   // Nothing in the model yet: there is no existing object to add.
   await expect(editor.quickMenu.getByRole('menuitem', { name: 'Add existing object' })).toBeDisabled()
   // The items stand around the point that was clicked.
@@ -23,7 +23,7 @@ test('J34 A right-click on the canvas opens a round menu that adds a card there'
   await expect(editor.quickMenu).toHaveCount(0)
 
   await editor.openQuickMenu(at)
-  await editor.quickMenu.getByRole('menuitem', { name: 'Add Box' }).click()
+  await editor.quickMenu.getByRole('menuitem', { name: 'Add box' }).click()
   await expect(editor.quickMenu).toHaveCount(0)
   // The form floats where the ring was, not down in the toolbar.
   const form = (await editor.page.getByRole('form', { name: 'New box' }).boundingBox())!
@@ -72,16 +72,16 @@ test('J34 The menu offers the last six shapes picked, the latest first', async (
     await page.keyboard.press('Escape')
   }
   // Seven picked: the first one is no longer offered.
-  expect(await offered()).toEqual(['Add Cloud', 'Add Queue', 'Add Database', 'Add Component', 'Add Container', 'Add Software System', 'Add existing object'])
+  expect(await offered()).toEqual(['Add cloud', 'Add queue', 'Add database', 'Add component', 'Add container', 'Add software system', 'Add existing object'])
 
   // A shape picked in the ring comes first, and starts the form as itself.
   await editor.openQuickMenu(at)
-  await editor.quickMenu.getByRole('menuitem', { name: 'Add Database' }).click()
+  await editor.quickMenu.getByRole('menuitem', { name: 'Add database' }).click()
   await expect(page.getByRole('form', { name: 'New box' }).getByRole('combobox', { name: 'Shape' })).toHaveValue('cylinder')
   await page.getByRole('textbox', { name: 'Title' }).fill('Orders DB')
   await page.keyboard.press('Enter')
   await expect(editor.element('Orders DB')).toBeVisible()
-  const latest = ['Add Database', 'Add Cloud', 'Add Queue', 'Add Component', 'Add Container', 'Add Software System', 'Add existing object']
+  const latest = ['Add database', 'Add cloud', 'Add queue', 'Add component', 'Add container', 'Add software system', 'Add existing object']
   expect(await offered()).toEqual(latest)
 
   // The browser keeps them.

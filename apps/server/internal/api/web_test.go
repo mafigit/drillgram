@@ -1,6 +1,9 @@
 package api_test
 
 import (
+	"bytes"
+	"compress/gzip"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -78,6 +81,74 @@ func TestWhatABrowserMayKeepOfTheWebApp(t *testing.T) {
 	// A file of assets/ has its content in its name: it never changes.
 	if got := c.get("/assets/index-abc.js").is(http.StatusOK).header.Get("Cache-Control"); got != "public, max-age=31536000, immutable" {
 		t.Errorf("an asset: Cache-Control is %q", got)
+	}
+}
+
+// A browser that says it reads gzip or Brotli gets the app's files so (the audit of 2026-12-13): the
+// layout engine alone is 1 MB as it is and 326 kB in gzip, and nothing in front of the server
+// need compress them. What it reads back is the file, byte for byte; the page, which no proxy keeps,
+// varies by what the browser accepts.
+func TestTheServerCompressesTheWebAppForABrowserThatReadsIt(t *testing.T) {
+	dir := builtApp(t)
+	script := strings.Repeat("export const kinds = ['person', 'softwareSystem', 'container'];\n", 400)
+	engine := []byte(strings.Repeat("\x00asm\x01\x00\x00\x00 layout engine ", 2000))
+	for name, body := range map[string][]byte{"assets/OpenWorkspace-abc.js": []byte(script), "assets/tidy_layout-abc.wasm": engine} {
+		if err := os.WriteFile(filepath.Join(dir, name), body, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The folder may be one the server cannot write to (a container's): nothing is written there.
+	if err := os.Chmod(filepath.Join(dir, "assets"), 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(filepath.Join(dir, "assets"), 0o755) })
+	s := start(t, func(cfg *config.Config) { cfg.WebDir = dir })
+
+	for _, file := range []struct {
+		path string
+		body []byte
+	}{{"/assets/OpenWorkspace-abc.js", []byte(script)}, {"/assets/tidy_layout-abc.wasm", engine}} {
+		for encoding, read := range map[string]func(io.Reader) ([]byte, error){
+			"gzip": func(r io.Reader) ([]byte, error) {
+				z, err := gzip.NewReader(r)
+				if err != nil {
+					return nil, err
+				}
+				return io.ReadAll(z)
+			},
+			// Brotli's reader is no module of ours: the size and the header say it was compressed.
+			"br": nil,
+		} {
+			c := s.client()
+			c.headers["Accept-Encoding"] = encoding
+			got := c.get(file.path).is(http.StatusOK)
+			if got.header.Get("Content-Encoding") != encoding {
+				t.Fatalf("%s for %s: Content-Encoding %q", file.path, encoding, got.header.Get("Content-Encoding"))
+			}
+			if len(got.body) >= len(file.body)/2 {
+				t.Errorf("%s in %s: %d bytes of %d", file.path, encoding, len(got.body), len(file.body))
+			}
+			if read == nil {
+				continue
+			}
+			if back, err := read(strings.NewReader(got.body)); err != nil || !bytes.Equal(back, file.body) {
+				t.Errorf("%s in %s does not read back as the file (%v)", file.path, encoding, err)
+			}
+			if cache := got.header.Get("Cache-Control"); cache != "public, max-age=31536000, immutable" {
+				t.Errorf("%s in %s: Cache-Control is %q", file.path, encoding, cache)
+			}
+		}
+		// A browser that reads neither gets the file as it is.
+		if plain := s.client().get(file.path).is(http.StatusOK); plain.header.Get("Content-Encoding") != "" || plain.body != string(file.body) {
+			t.Errorf("%s without Accept-Encoding: %q, %d bytes", file.path, plain.header.Get("Content-Encoding"), len(plain.body))
+		}
+	}
+	if got := s.client().get("/assets/tidy_layout-abc.wasm").header.Get("Content-Type"); got != "application/wasm" {
+		t.Errorf("the engine is served as %q", got)
+	}
+	entries, err := os.ReadDir(filepath.Join(dir, "assets"))
+	if err != nil || len(entries) != 3 {
+		t.Errorf("the folder holds %d files after the requests (%v)", len(entries), err)
 	}
 }
 

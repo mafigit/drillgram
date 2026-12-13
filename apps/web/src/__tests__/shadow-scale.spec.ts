@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -40,3 +40,56 @@ function notation(lines: string[], line: number): boolean {
   }
   return false
 }
+
+// The components' own styles and classes keep to the same scales (the audit of 2026-12-13 found
+// a comment pin's shadow and corners, a peer's ring and the alignment guides off them).
+const here = dirname(fileURLToPath(import.meta.url))
+const components = readdirSync(join(here, '../components'), { recursive: true, encoding: 'utf8' })
+  .filter((file) => file.endsWith('.vue') && !file.startsWith('ui/'))
+  .map((file) => ({ file, text: readFileSync(join(here, '../components', file), 'utf8') }))
+const styleOf = (text: string) => [...text.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((match) => match[1]).join('\n')
+/** The layers of a `box-shadow`, split at the commas outside brackets. */
+function layers(value: string): string[] {
+  const found: string[] = []
+  let depth = 0
+  let start = 0
+  for (let i = 0; i < value.length; i++) {
+    if (value[i] === '(') depth++
+    else if (value[i] === ')') depth--
+    else if (value[i] === ',' && depth === 0) found.push(value.slice(start, i).trim()), (start = i + 1)
+  }
+  return [...found, value.slice(start).trim()]
+}
+/** A grey layer that lifts a thing: offset or blurred. A ring or a dimming spread is no lift. */
+const greyDrop = (layer: string) => {
+  if (!/rgb\(0 0 0/.test(layer)) return false
+  const [x = '0', y = '0', blur = '0'] = layer.replace(/rgb\([^)]*\)/, '').trim().split(/\s+/)
+  return [x, y, blur].some((length) => parseFloat(length) !== 0)
+}
+
+describe("the components' styles", () => {
+  it('cast no grey drop shadow of their own', () => {
+    const own = components.flatMap(({ file, text }) =>
+      [...styleOf(text).matchAll(/box-shadow:\s*([^;]+);/g)].flatMap((match) => layers(match[1]!.replace(/\s+/g, ' ')).filter(greyDrop).map((layer) => `${file}: ${layer}`)),
+    )
+    expect(own).toEqual([])
+  })
+
+  it('round corners from the scale: a token, fully round, or none', () => {
+    const odd = components.flatMap(({ file, text }) =>
+      [...styleOf(text).matchAll(/border-radius:\s*([^;]+);/g)]
+        .map((match) => match[1]!.trim())
+        .filter((value) => !/^(0|inherit|9999px|50%|50% 50% 50% 0)$/.test(value) && !/var\(--radius-[a-z0-9]+\)/.test(value))
+        .map((value) => `${file}: ${value}`),
+    )
+    expect(odd).toEqual([])
+  })
+
+  it('give the chrome no hue of Tailwind’s palette: colour is the map’s, from the tokens', () => {
+    // White behind a third party's logo and black dimming a dialog's page are no hue.
+    const hues = components.flatMap(({ file, text }) =>
+      [...text.matchAll(/\b(?:bg|text|border|ring|fill|stroke|outline)-(red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/g)].map((match) => `${file}: ${match[0]}`),
+    )
+    expect(hues).toEqual([])
+  })
+})

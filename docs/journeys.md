@@ -7,7 +7,7 @@ file under `apps/web/e2e/`, named after its entry. A journey whose feature is no
 
 Projects: `chromium` (desktop), `webkit` (desktop, closest to iOS Safari) and `tablet` (iPad,
 touch). Journeys run on all three unless the entry says otherwise. The project `phone` (iPhone,
-touch) runs J2 (its steady tool bar), J65, J119, J123, J130, J132 and J156 only.
+touch) runs J2 (its steady tool bar), J65, J119, J123, J130, J132, J156 and J158 only.
 
 The journeys run against the server (`apps/server`) with the built app, on a database of its
 own. Every test starts signed in, as a user made for it with an empty workspace; "open the app"
@@ -5555,3 +5555,18 @@ scrolled, at its start after. The list of workspaces is "Recent" (one never open
 yet"). The tour's first step shows "Web Shop" with the people and systems around it at a zoom
 between 0.6 and 0.9, not the whole landscape ("Shipping Carrier" is out of sight), and points at
 the box and the bar over it. Its last card offers "Take a course", not a bare "Learn".
+
+## J158 Small screens keep their room
+
+Test: `apps/web/e2e/j158-small-screens-keep-their-room.spec.ts`
+
+1. Open the app on a screen 320 px wide with the Bookshop example. Select "Customer".
+2. Open it on a screen 844 px wide and 390 px high (a phone held sideways, or 200 % zoom). Press
+   the key's toggle. Make the screen 900 by 560 px.
+
+Expected: at 320 px nothing scrolls sideways (WCAG 1.4.10). Every button of the tool bar is on the
+screen, Delete too, each 24 px wide or more; the bar over the selected card keeps to the screen as
+well. On the low screen the folded key's whole head takes the press, 24 px high or more (WCAG
+2.5.8), and the press turns it over. The minimap waits below 500 px of height; at 560 px, where the
+diagram still does not fit, it is back.
+

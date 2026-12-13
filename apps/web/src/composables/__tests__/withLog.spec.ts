@@ -24,7 +24,8 @@ describe('withLog', () => {
       return (path === '/workspaces' ? { id: 'w1', name: 'C4 course', role: 'owner' } : { head: 2 }) as never
     })
     const made = await withLog('C4 course', [entry('a', 'Ride Platform'), entry('b', 'Payment Provider')])
-    expect(made).toEqual({ id: 'w1', name: 'C4 course', role: 'owner' })
+    // With the head of its log: Home tells one with something in it from an empty one (J164).
+    expect(made).toEqual({ id: 'w1', name: 'C4 course', role: 'owner', head: 2 })
     expect(asked).toEqual([
       ['/workspaces', { name: 'C4 course' }],
       ['/workspaces/w1/log', { after: 0, entries: [entry('a', 'Ride Platform'), entry('b', 'Payment Provider')] }],

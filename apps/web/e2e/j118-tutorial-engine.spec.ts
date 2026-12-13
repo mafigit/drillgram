@@ -97,7 +97,7 @@ test('J118 A course opens in a workspace of its own, its checks tick as the lear
   // The column folds to a rail, and the canvas gets its width back.
   const wide = (await editor.canvas.boundingBox())!.width
   await editor.lesson.getByRole('button', { name: 'Fold the lesson' }).click()
-  await expect(editor.lesson).toContainText('1/2 · 1/2')
+  await expect(editor.lesson).toContainText('Step 1 of 2 · 1 of 2 checks')
   await expect.poll(async () => (await editor.canvas.boundingBox())!.width).toBeGreaterThan(wide + 280)
   await editor.lesson.getByRole('button', { name: 'Open the lesson' }).click()
   await expect(editor.lessonStep).toHaveText('Add the platform')
@@ -255,10 +255,11 @@ test("J118 A module of the learner's own opens in a new, empty workspace, and th
   await editor.lessonPress('Next')
   await editor.lessonPress('Continue anyway')
   await expect(editor.lessonWhere).toHaveText('Module 2 of 3 · Who uses it · Step 2 of 4')
-  await editor.lessonPress('Next')
-  await editor.lessonPress('Next')
+  // The quizzes not answered ask first (J166).
+  await editor.lessonNext()
+  await editor.lessonNext()
   await expect(editor.lessonWhere).toHaveText('Module 2 of 3 · Who uses it · Step 4 of 4')
-  await editor.lessonPress('Next')
+  await editor.lessonNext()
   await expect(editor.workspace).toContainText('How courses work: your diagram')
   await expect(editor.lessonWhere).toHaveText('Module 3 of 3 · A diagram of your own · Step 1 of 1')
   await expect(editor.cards).toHaveCount(0)
@@ -273,7 +274,7 @@ test("J118 A module of the learner's own opens in a new, empty workspace, and th
   await expect(editor.workspace).toContainText(COURSE)
   await expect(editor.lessonWhere).toHaveText('Module 2 of 3 · Who uses it · Step 4 of 4')
   await expect(editor.relationship('uses')).toHaveCount(1)
-  await editor.lessonPress('Next')
+  await editor.lessonNext()
   await expect(editor.workspace).toContainText('How courses work: your diagram')
   await expect(editor.lessonWhere).toHaveText('Module 3 of 3 · A diagram of your own · Step 1 of 1')
   await expect(editor.cards).toHaveCount(0)
@@ -324,7 +325,7 @@ test("J118 A module of the learner's own opens in a new, empty workspace, and th
   // Steps are left: not "done", and the end says so (J159).
   await expect(editor.lesson.getByRole('heading', { name: 'You reached the end' })).toBeVisible()
   await expect(editor.lesson).toContainText(`You went through "${COURSE}"`)
-  await editor.lessonPress('Close')
+  await editor.lessonPress('Close the lesson')
   await expect(editor.lesson).toHaveCount(0)
   await editor.learn()
   // Finished with steps left (#64): the card keeps that it was finished, and offers to resume and to review.
@@ -414,7 +415,8 @@ test('J118 Courses says "Course done" while every step is done; after a jump bac
   await expect(editor.lesson.getByRole('button', { name: 'Finish' })).toHaveAttribute('data-variant', 'default')
   await editor.lessonPress('Finish')
   await expect(editor.lesson).toContainText('7 of 7 steps done')
-  await editor.lessonPress('Close')
+  // The header closes it: the end's own buttons are the next course, Review and Home (J166).
+  await editor.lessonPress('Close the lesson')
 
   // Every step done: "Course done", and Review alone.
   await editor.learn()

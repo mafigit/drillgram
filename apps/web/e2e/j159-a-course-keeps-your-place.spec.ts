@@ -57,7 +57,7 @@ test('J159 Courses have a place on Home, and a course started there goes on wher
   // Home says how far the course is, and the course's workspace says it is one.
   await page.getByRole('link', { name: 'Home' }).click()
   await expect(home.heading).toHaveText('Home')
-  await expect(home.course(COURSE)).toContainText('Module 1 of 3')
+  await expect(home.course(COURSE)).toContainText('2 of 7 steps done')
   await expect(home.course(COURSE).getByRole('progressbar', { name: `Progress in ${COURSE}` })).not.toHaveAttribute('aria-valuenow', '0')
   await expect(home.row(home.recent, COURSE)).toContainText('Course')
 
@@ -91,11 +91,11 @@ test('J159 The end of a course says what is still open, leads to it, and on to t
   await editor.startTutorial(COURSE)
   await editor.lessonPress('Do it for me')
   await editor.lessonPress('Next')
-  // The rest skipped: a quiz lets Next go on, a step with checks open asks first.
+  // The rest skipped: Next asks first on each, a quiz as a step with checks open (J166).
   for (const step of ['What kind of box?', 'Mend the line', 'Sort the boxes', 'Find the person', 'A ride in order']) {
     await expect(editor.lessonStep).toHaveText(step)
     await editor.lessonPress('Next')
-    if (step === 'Mend the line') await editor.lessonPress('Continue anyway')
+    await editor.lessonPress('Continue anyway')
   }
   // The module of one's own opens in a workspace named after the course: nothing else is called that.
   await expect(editor.workspace).toContainText(`${COURSE}: your diagram`)

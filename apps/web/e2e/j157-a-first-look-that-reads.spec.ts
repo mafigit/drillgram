@@ -31,7 +31,7 @@ test('J157 Home lines its tiles up with their heading, with room for a focus rin
 
   // The list holds ones never opened too: it is "Recent", not "Recently opened".
   await expect(page.getByRole('heading', { name: 'Recent', exact: true })).toBeVisible()
-  await expect(page.getByRole('list', { name: 'Recent', exact: true })).toContainText('Not opened yet')
+  await expect(page.getByRole('list', { name: 'Recent', exact: true })).toContainText('Ready for your first diagram')
   await expect(page.getByText('Recently opened')).toHaveCount(0)
   expect(consoleErrors).toEqual([])
 })

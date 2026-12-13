@@ -42,11 +42,11 @@ test('J161 A blank workspace opens at once, and a row of Home renames, duplicate
   expect(consoleErrors).toEqual([])
 })
 
-test('J161 "New workspace" names it in a field labelled Name', async ({ page }) => {
-  const home = new Home(page)
-  await home.open()
-  await home.sidebarShown()
-  await page.getByRole('button', { name: 'New workspace', exact: true }).click()
+test('J161 "New workspace" in the editor names it in a field labelled Name', async ({ page, editor }) => {
+  // Home's sidebar makes one at once, as Blank does (J165); the editor's workspace menu asks its name.
+  await editor.open()
+  await editor.workspace.click()
+  await page.getByRole('menuitem', { name: 'New workspace' }).click()
   const naming = page.getByRole('dialog', { name: 'New workspace' })
   await expect(naming.getByText('Name', { exact: true })).toBeVisible()
   await expect(naming.getByLabel('Name')).toBeFocused()

@@ -20,8 +20,8 @@ test('J132 Home lists the workspaces opened last, the starred ones, all of them 
   await expect(home.start.getByRole('button', { name: 'Blank workspace' })).toBeVisible()
   await expect(home.start.getByRole('button', { name: /Bookshop/ })).toBeVisible()
   await expect(home.course('The C4 model')).toBeVisible()
-  // The workspace a new user starts with, never opened yet.
-  await expect(home.row(home.recent, 'My workspace')).toContainText('Not opened yet')
+  // The workspace a new user starts with, never opened yet: it says what it is for (J164).
+  await expect(home.row(home.recent, 'My workspace')).toContainText('Ready for your first diagram')
 
   // Two new workspaces: each is open in the editor at once, whose top bar leads back home.
   for (const name of ['Harbour map', 'Tram network']) {
@@ -158,7 +158,7 @@ test('J132 Another user sees their own workspaces, and who owns one shared with 
   await expect(his.editor.workspace).toContainText('Harbour map')
   await home.open()
   await expect.poll(() => home.names(home.recent)).toEqual(['Harbour map', 'My workspace'])
-  await expect(home.row(home.recent, 'My workspace')).toContainText('Not opened yet')
+  await expect(home.row(home.recent, 'My workspace')).toContainText('Ready for your first diagram')
 })
 
 test.describe('a browser the tour was never shown to', () => {

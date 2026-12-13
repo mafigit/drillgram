@@ -125,14 +125,14 @@ test("J120 A jump to the deployment module, Do it for me through it, then the le
   const next = editor.lesson.getByRole('button', { name: 'Next', exact: true })
   for (let step = 1; step <= 9; step++) {
     await expect(editor.lessonWhere).toHaveText(`Module 11 of 17 · Where it runs · Step ${step} of 9`)
-    if (await editor.lesson.getByRole('button', { name: 'Do it for me' }).isVisible()) {
+    if ((await editor.lesson.getByRole('button', { name: 'Do it for me' }).isVisible()) && (await editor.lesson.getByRole('button', { name: 'Do it for me' }).isEnabled())) {
       await editor.lessonPress('Do it for me')
       await expect(editor.lessonChecks.filter({ hasText: 'Not done' })).toHaveCount(0)
       await expect(next).toHaveAttribute('data-variant', 'default')
     }
     if (step === 9) await expect(editor.lesson.getByRole('region', { name: 'What to remember' })).toBeVisible()
     if (step === 4) await expect(editor.decisionsPanel).toBeVisible()
-    await next.click()
+    await editor.lessonNext()
     // The decisions the simulator's step opened go when the lesson moves on: they covered the
     // Live environment's steps (#62).
     if (step === 4) await expect(editor.decisionsPanel).toHaveCount(0)
@@ -197,7 +197,7 @@ test("J120 A jump to the deployment module, Do it for me through it, then the le
   await editor.lessonPress('Finish')
   // The end of the course, and says so (#57); steps skipped above are still open (J159).
   await expect(editor.lesson.getByRole('heading', { name: 'You reached the end' })).toBeVisible()
-  await editor.lessonPress('Close')
+  await editor.lessonPress('Close the lesson')
   await expect(editor.lesson).toHaveCount(0)
   await expect(editor.workspace).toContainText('The C4 model: your system')
 
@@ -256,11 +256,11 @@ test('J120 What stands around a frame stays outside it, done by hand, and the ke
   const goTo = async (title: string) => {
     while ((await editor.lessonStep.textContent()) !== title) {
       const doIt = editor.lesson.getByRole('button', { name: 'Do it for me' })
-      if (await doIt.isVisible()) {
+      if ((await doIt.isVisible()) && (await doIt.isEnabled())) {
         await doIt.click()
         await expect(editor.lessonChecks.filter({ hasText: 'Not done' })).toHaveCount(0)
       }
-      await editor.lessonPress('Next')
+      await editor.lessonNext()
     }
   }
 
@@ -342,11 +342,11 @@ test('J120 The key lies over no card of a container view shown whole, on a table
   // On to the step that moves the telemetry out of Ride Platform: its container view, shown whole.
   while ((await editor.lessonStep.textContent()) !== 'A system of its own') {
     const doIt = editor.lesson.getByRole('button', { name: 'Do it for me' })
-    if (await doIt.isVisible()) {
+    if ((await doIt.isVisible()) && (await doIt.isEnabled())) {
       await doIt.click()
       await expect(editor.lessonChecks.filter({ hasText: 'Not done' })).toHaveCount(0)
     }
-    await editor.lessonPress('Next')
+    await editor.lessonNext()
   }
   await expect(editor.element('Ride API')).toBeVisible()
   // As the step opens it, shown whole: the key, unfolded in its corner beside the lesson, lies over
@@ -378,11 +378,11 @@ test('J120 Shown whole, the course\'s views keep their cards clear of the floati
     await expect(editor.lessonWhere).toContainText(` · ${module} · Step 1 of `)
     while ((await editor.lessonStep.textContent()) !== title) {
       const doIt = editor.lesson.getByRole('button', { name: 'Do it for me' })
-      if (await doIt.isVisible()) {
+      if ((await doIt.isVisible()) && (await doIt.isEnabled())) {
         await doIt.click()
         await expect(editor.lessonChecks.filter({ hasText: 'Not done' })).toHaveCount(0)
       }
-      await editor.lessonPress('Next')
+      await editor.lessonNext()
     }
   }
   const controls = { 'Model views': editor.modelViewsButton, zoom: page.getByRole('button', { name: 'Zoom out' }), fit: page.getByRole('button', { name: 'Fit to screen' }) }
@@ -431,11 +431,11 @@ test('J120 Shown whole on a laptop beside the lesson, the views with room for th
     await expect(editor.lessonWhere).toContainText(` · ${module} · Step 1 of `)
     while ((await editor.lessonStep.textContent()) !== title) {
       const doIt = editor.lesson.getByRole('button', { name: 'Do it for me' })
-      if (await doIt.isVisible()) {
+      if ((await doIt.isVisible()) && (await doIt.isEnabled())) {
         await doIt.click()
         await expect(editor.lessonChecks.filter({ hasText: 'Not done' })).toHaveCount(0)
       }
-      await editor.lessonPress('Next')
+      await editor.lessonNext()
     }
   }
   const labels = editor.canvas.getByTestId('relationship').locator('.vue-flow__edge-text')
@@ -480,11 +480,11 @@ test('J120 Shown whole beside the lesson, on a laptop and on a tablet, the opene
   // On to the step after the live instances, each step done by "Do it for me".
   while ((await editor.lessonStep.textContent()) !== 'What goes on it?') {
     const doIt = editor.lesson.getByRole('button', { name: 'Do it for me' })
-    if (await doIt.isVisible()) {
+    if ((await doIt.isVisible()) && (await doIt.isEnabled())) {
       await doIt.click()
       await expect(editor.lessonChecks.filter({ hasText: 'Not done' })).toHaveCount(0)
     }
-    await editor.lessonPress('Next')
+    await editor.lessonNext()
   }
   // The Live environment, and the region opened as the lesson has the learner open it.
   await editor.goToView('Live')
@@ -526,11 +526,11 @@ test('J120 Shown whole beside the lesson, what runs inside the Live environment\
   await editor.lessonPress('Jump')
   while ((await editor.lessonStep.textContent()) !== 'What goes on it?') {
     const doIt = editor.lesson.getByRole('button', { name: 'Do it for me' })
-    if (await doIt.isVisible()) {
+    if ((await doIt.isVisible()) && (await doIt.isEnabled())) {
       await doIt.click()
       await expect(editor.lessonChecks.filter({ hasText: 'Not done' })).toHaveCount(0)
     }
-    await editor.lessonPress('Next')
+    await editor.lessonNext()
   }
   const lists = editor.canvas.getByRole('list', { name: 'Inside' })
   /**

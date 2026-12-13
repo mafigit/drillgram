@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MAX_LOG, ROOT_VIEW_ID, checkpointEvent, emptyWorkspace, record, resumeAt, startHistory, undo } from '@drillgram/model'
 import type { History, WorkspaceEvent } from '@drillgram/model'
-import { bookmarkInWorkspace, bookmarkOf, keepBookmark, loadedIn, newBookmark, partsOf, progressOf } from '../bookmark'
+import { bookmarkInWorkspace, bookmarkOf, keepBookmark, loadedIn, newBookmark, partsOf, placeSaid, progressOf } from '../bookmark'
 import type { Bookmark } from '../bookmark'
 import { fixtureTutorial } from '../fixture/course'
 
@@ -58,6 +58,18 @@ describe('the progress a bookmark says (J159)', () => {
   it('is how far the place is for a bookmark kept before the course\'s count, and none without a place', () => {
     expect(progressOf({ ...newBookmark('fixture', 'w1'), at: { module: 1, modules: 2, step: 1, steps: 2 } })).toBeCloseTo(0.75)
     expect(progressOf(newBookmark('fixture', 'w1'))).toBeUndefined()
+  })
+})
+
+describe('the place a bookmark says in words (J166)', () => {
+  it('says the steps done of all, as the end of the course does, each step once', () => {
+    const at = { module: 2, modules: 3, step: 0, steps: 1, total: 7 }
+    expect(placeSaid({ ...newBookmark('fixture', 'w1'), finished: ['add-platform', 'platform-kind', 'add-platform'], at })).toBe('2 of 7 steps done')
+  })
+
+  it('says the module for a bookmark kept before the course\'s count, and nothing without a place', () => {
+    expect(placeSaid({ ...newBookmark('fixture', 'w1'), at: { module: 1, modules: 3 } })).toBe('Module 2 of 3')
+    expect(placeSaid(newBookmark('fixture', 'w1'))).toBeUndefined()
   })
 })
 

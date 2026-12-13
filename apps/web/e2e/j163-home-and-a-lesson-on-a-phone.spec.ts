@@ -24,7 +24,7 @@ test('J163 On a phone Home has its heading and its tiles two by two, and the les
   await expect(editor.lesson.getByRole('button', { name: 'Clue' })).toBeVisible()
   await expect(editor.lesson.getByRole('button', { name: 'Do it for me' })).toBeVisible()
   // The handle says what it does, and a finger takes it: 44 px high.
-  const handle = editor.lesson.getByRole('button', { name: 'Show the whole step' })
+  const handle = editor.lessonHandle
   await expect(handle).toContainText('Show the whole step')
   expect((await handle.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await handle.tap()

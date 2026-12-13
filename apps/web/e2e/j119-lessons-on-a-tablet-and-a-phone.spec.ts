@@ -21,10 +21,10 @@ test('J119 A lesson speaks of taps; on a phone it is a sheet under the canvas, a
     expect(sheet.y).toBeGreaterThanOrEqual(canvas.y + canvas.height - 1)
     await expect(editor.lessonChecks.first()).toBeVisible()
     await expect(phrase).toBeVisible()
-    const handle = editor.lesson.getByRole('button', { name: 'Show the whole step' })
+    const handle = editor.lessonHandle
     await expect(handle).toHaveAttribute('aria-expanded', 'false')
     await handle.tap()
-    await expect(editor.lesson.getByRole('button', { name: 'Show the whole step' })).toHaveAttribute('aria-expanded', 'true')
+    await expect(editor.lessonHandle).toHaveAttribute('aria-expanded', 'true')
   } else {
     // A column beside the canvas, as on a desktop.
     expect(await editor.apart(editor.lesson, editor.canvas)).toBe(true)
@@ -39,7 +39,7 @@ test('J119 A lesson speaks of taps; on a phone it is a sheet under the canvas, a
   await editor.lesson.getByRole('button', { name: 'Do it for me' }).tap()
   await expect(next).toHaveAttribute('data-variant', 'default')
   await next.tap()
-  const handle = editor.lesson.getByRole('button', { name: 'Show the whole step' })
+  const handle = editor.lessonHandle
   // A new step leaves the canvas its room: the sheet rests again (#57), and a quiz's question and options are there at rest.
   if (narrow) await expect(handle).toHaveAttribute('aria-expanded', 'false')
   await expect(editor.lesson.getByText('Why is Ride Platform a software system?')).toBeVisible()
@@ -89,7 +89,7 @@ test('J119 On a phone the sheet pulled up leaves the canvas as it was, and a qui
   await editor.open()
   await editor.startTutorial('The C4 model')
   const next = editor.lesson.getByRole('button', { name: 'Next', exact: true })
-  const handle = editor.lesson.getByRole('button', { name: 'Show the whole step' })
+  const handle = editor.lessonHandle
   const keyChip = editor.canvas.getByRole('button', { name: 'Key', exact: true })
   const tabs = page.getByRole('tablist', { name: 'Views' })
   await next.tap()

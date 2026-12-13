@@ -100,15 +100,22 @@ export class Home {
     await expect(this.heading).toHaveText(section)
   }
 
-  /** "New workspace" in the sidebar: the workspace is made and open in the editor. */
+  /**
+   * "New workspace" in the sidebar: an "Untitled" workspace is made and open in the editor at once
+   * (J165), then named in the workspace menu.
+   */
   async newWorkspace(name: string): Promise<void> {
     await this.sidebarShown()
     await this.page.getByRole('button', { name: 'New workspace', exact: true }).click()
-    const naming = this.page.getByRole('dialog', { name: 'New workspace' })
+    const workspace = this.page.getByRole('button', { name: /^Workspace: / })
+    await expect(workspace).toContainText('Untitled')
+    await workspace.click()
+    await this.page.getByRole('menuitem', { name: 'Rename' }).click()
+    const naming = this.page.getByRole('dialog', { name: 'Rename the workspace' })
     await naming.getByLabel('Name').fill(name)
-    await naming.getByRole('button', { name: 'Create' }).click()
+    await naming.getByRole('button', { name: 'Rename' }).click()
     await expect(naming).toHaveCount(0)
-    await expect(this.page.getByRole('button', { name: /^Workspace: / })).toContainText(name)
+    await expect(workspace).toContainText(name)
   }
 
   /** "New space" in the sidebar (J133): the space is made and its page open. */

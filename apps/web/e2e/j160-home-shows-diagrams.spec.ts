@@ -20,7 +20,7 @@ test('J160 Home says what the app is, and shows the examples and the workspaces 
   // An example shows its diagram and says what it is.
   const bookshop = home.start.getByRole('button', { name: /Bookshop/ })
   await expect(bookshop.getByRole('img', { name: 'Bookshop: its Overview' })).toBeVisible()
-  await expect(bookshop).toContainText('A made-up online bookshop')
+  await expect(bookshop).toContainText('An online bookshop, in every C4 diagram')
 
   // The tiles are one stop of the keyboard: the arrows go from tile to tile, Tab goes on past them.
   const blank = home.start.getByRole('button', { name: /Blank workspace/ })
@@ -47,12 +47,13 @@ test('J160 Home says what the app is, and shows the examples and the workspaces 
 test.describe('a browser the tour was never shown to', () => {
   test.use({ tour: true })
 
-  test('J160 A first visit is welcomed on Home with the tour and the C4 course, until it is put away', async ({ page, editor }) => {
+  test('J160 A first visit is welcomed on Home with the tour and the short course, until it is put away', async ({ page, editor }) => {
     const home = new Home(page)
     await home.open()
     const welcome = page.getByRole('region', { name: 'Welcome' })
-    await expect(welcome).toContainText('Architecture diagrams you can drill into.')
-    await expect(welcome.getByRole('button', { name: 'Start The C4 model' })).toBeVisible()
+    // What to do first (J166): the tagline is the sidebar's.
+    await expect(welcome).toContainText('New here?')
+    await expect(welcome.getByRole('button', { name: 'Start How courses work' })).toBeVisible()
     // Put away, it stays away.
     await welcome.getByRole('button', { name: 'Not now' }).click()
     await expect(welcome).toHaveCount(0)

@@ -2826,6 +2826,11 @@ export class DiagramEditor {
     return this.page.getByRole('complementary', { name: 'Lesson' })
   }
 
+  /** On a phone, the handle that pulls the lesson's sheet up: "Show the whole step", pulled up "Show less" (J167). */
+  get lessonHandle(): Locator {
+    return this.lesson.getByRole('button', { name: /^(Show the whole step|Show less)$/ })
+  }
+
   /** The title of the lesson's step that is shown. */
   get lessonStep(): Locator {
     return this.lesson.getByRole('heading', { level: 2 })
@@ -2846,6 +2851,18 @@ export class DiagramEditor {
     return this.lessonChecks.filter({ hasText: says })
   }
 
+  /**
+   * "Next", and on past a step not done: a quiz not answered right asks first, as a step with
+   * checks open does (J166), and is answered "Continue anyway".
+   */
+  async lessonNext(): Promise<void> {
+    const before = await this.lessonStep.textContent()
+    await this.lessonPress('Next')
+    const gate = this.lesson.getByRole('group', { name: 'Continue anyway?' })
+    await expect(gate.or(this.lessonStep.filter({ hasNotText: before ?? '' }))).toBeVisible()
+    if (await gate.isVisible()) await gate.getByRole('button', { name: 'Continue anyway' }).click()
+  }
+
   /** Press a button of the lesson: "Next", "Back", "Do it for me", "Show me". */
   async lessonPress(name: string): Promise<void> {
     await this.lesson.getByRole('button', { name, exact: true }).click()
@@ -2856,9 +2873,9 @@ export class DiagramEditor {
     return this.page.getByRole('dialog', { name: 'Courses' })
   }
 
-  /** "Courses" in the workspace menu: the catalogue of courses opens. */
+  /** "Courses" in More, beside the tour (J168): the catalogue of courses opens. */
   async learn(): Promise<void> {
-    await this.workspace.click()
+    await this.page.getByRole('button', { name: 'More', exact: true }).click()
     await this.page.getByRole('menuitem', { name: 'Courses' }).click()
     await expect(this.tutorials).toBeVisible()
   }

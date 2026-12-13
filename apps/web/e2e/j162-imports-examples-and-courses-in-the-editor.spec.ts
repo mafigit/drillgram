@@ -22,9 +22,12 @@ test('J162 Import groups its entries, the examples show their diagrams, and the 
   await expect(examples.getByRole('article', { name: 'Bookshop' }).getByRole('img', { name: 'Bookshop: its Overview' })).toBeVisible()
   await page.keyboard.press('Escape')
 
-  // The workspace menu offers "Courses", which opens the courses; the About card's list has its marks.
+  // More offers "Courses" beside the tour (J168), which opens the courses; the About card's list has its marks.
   await editor.workspace.click()
   await expect(page.getByRole('menuitem', { name: 'Learn' })).toHaveCount(0)
+  await expect(page.getByRole('menuitem', { name: 'Courses' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'More', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Courses' }).click()
   const courses = page.getByRole('dialog', { name: 'Courses' })
   await expect(courses).toBeVisible()

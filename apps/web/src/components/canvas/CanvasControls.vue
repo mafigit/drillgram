@@ -64,7 +64,7 @@ const props = defineProps<{
   /** The labels of the lines, which can reach out past the cards too (J13): a fit shows them whole. */
   labels?: readonly { x: number; y: number; width: number; height: number }[]
   /** Cards to show big enough to work on, clear of `room` px at the bottom of the canvas (the tour's card on a phone). */
-  near?: { ids: string[]; room: number }
+  near?: { ids: string[]; room: number; most?: number }
   /** Each new one asks for the whole diagram to be shown: the tour, on a small diagram it opened after a large one. */
   whole?: object
   /**
@@ -143,7 +143,8 @@ function controlsRoom(): { width: number; height: number } | undefined {
  * can be read: where the whole does not fit at that zoom, the part with the people and the boxes
  * with parts, and the status says the rest is a drag away (#78).
  */
-async function fit() {
+/** `asked`: "Fit to screen" was pressed: it is told that not all fits, however often that was said (J156). */
+async function fit(asked = false) {
   const nodes = getNodes.value
   const boxOf = (node: (typeof nodes)[number]) => ({
     x: node.position.x,
@@ -179,9 +180,11 @@ async function fit() {
     if (bare.zoom > view.zoom && labelsWaitAt(bare.zoom)) view = bare
   }
   resting()
+  // The press on "Fit to screen" moved the view, not the user's pan: the status is not heard by it.
+  if (asked) gestured = false
   await setViewport({ x: view.x, y: view.y, zoom: view.zoom })
   await nextTick()
-  say(cards.length > 0 && !view.whole && !allInSight())
+  say(cards.length > 0 && !view.whole && !allInSight(), asked)
 }
 
 /** Whether the lines' labels wait at this zoom: not drawn, unless their line is pointed at or tapped. */
@@ -194,14 +197,28 @@ function labelsWaitAt(zoom: number): boolean {
 const notAll = ref(false)
 const SAID = 48
 let stopSaying: (() => void) | undefined
-function say(now: boolean) {
+/**
+ * The diagrams whose status went with a pan or a zoom of the user's own (J156): it was heard there,
+ * and a fit by itself of the same diagram after that (back from another view) does not say it
+ * again; it stood over the diagram on a phone each time. Another diagram's is news (J123).
+ * "Fit to screen" pressed says it, as its answer.
+ */
+const heard = new Set<string | undefined>()
+/** A press, a key or a wheel since the status was said: what moved the view was the user. */
+let gestured = false
+useEventListener(window, ['pointerdown', 'touchstart', 'wheel', 'keydown'], () => (gestured = true), { capture: true, passive: true })
+function say(now: boolean, asked = false) {
   stopSaying?.()
   stopSaying = undefined
-  notAll.value = now
-  if (!now) return
+  notAll.value = now && (asked || !heard.has(props.diagram))
+  if (!notAll.value) return
+  gestured = false
   const fitted = [...transform.value]
+  const diagram = props.diagram
   stopSaying = watch(transform, (moved) => {
-    if (moved.some((value, i) => Math.abs(value - fitted[i]!) > 0.5)) say(false)
+    if (!moved.some((value, i) => Math.abs(value - fitted[i]!) > 0.5)) return
+    if (gestured) heard.add(diagram)
+    say(false)
   })
 }
 
@@ -255,6 +272,29 @@ function clearOfPanels(node: { position: { x: number; y: number }; width?: unkno
     height: (typeof node.height === 'number' ? node.height : CARD.height) * zoom,
   }
   return floatingPanels(canvas, undefined, { title: false }).every((p) => card.x >= p.x + p.width || p.x >= card.x + card.width || card.y >= p.y + p.height || p.y >= card.y + card.height)
+}
+
+/**
+ * Whether the view's title row lies over none of the cards: a diagram shown whole is not shown
+ * under it (J153: an imported package came in half under the title, as a card on the canvas's top
+ * edge is in sight).
+ */
+function allClearOfTitle(): boolean {
+  const canvas = vueFlowRef.value
+  const title = canvas?.querySelector('.view-title-panel')?.getBoundingClientRect()
+  if (!canvas || !title || title.height === 0) return true
+  const room = canvas.getBoundingClientRect()
+  const [x, y, zoom] = transform.value
+  const top = { x: title.left - room.left, y: title.top - room.top, width: title.width, height: title.height }
+  return getNodes.value.every((node) => {
+    const card = {
+      x: node.position.x * zoom + x,
+      y: node.position.y * zoom + y,
+      width: (typeof node.width === 'number' ? node.width : CARD.width) * zoom,
+      height: (typeof node.height === 'number' ? node.height : CARD.height) * zoom,
+    }
+    return card.x >= top.x + top.width || top.x >= card.x + card.width || card.y >= top.y + top.height || top.y >= card.y + card.height
+  })
 }
 
 /** Whether the frame of the opened box, where it is known, is in sight. */
@@ -431,7 +471,7 @@ watch(
       // One card is seen where no panel lies over it either: the key's corner is no place for it (F1).
       // In an opened box, with the frame around: a part is seen in it (J124).
       const seen = (n: typeof node & object) => inSight(n) && clearOfPanels(n) && frameInSight()
-      if (!node || (card.whole ? allInSight() : seen(node))) return
+      if (!node || (card.whole ? allInSight() && allClearOfTitle() : seen(node))) return
       await fit()
       // Too big to show whole at the smallest zoom (on a phone): the new card is what is shown.
       if (!card.whole && !seen(node)) await centreOn(node, 0)
@@ -443,7 +483,7 @@ watch(
   () => props.near,
   (near) => {
     if (!near) return
-    void then(() => fitView({ nodes: near.ids.map((id) => ({ id })), padding: { top: 56, bottom: near.room, left: 24, right: 24 }, maxZoom: 1 }))
+    void then(() => fitView({ nodes: near.ids.map((id) => ({ id })), padding: { top: 56, bottom: near.room, left: 24, right: 24 }, maxZoom: near.most ?? 1 }))
   },
 )
 
@@ -606,7 +646,7 @@ watch(
       <Button variant="ghost" size="icon" aria-label="Zoom in" @click="zoomIn()">
         <PlusIcon aria-hidden="true" />
       </Button>
-      <Button variant="ghost" size="icon" aria-label="Fit to screen" @click="fit()">
+      <Button variant="ghost" size="icon" aria-label="Fit to screen" @click="fit(true)">
         <MaximizeIcon aria-hidden="true" />
       </Button>
       <!-- The legend of the keys, where a keyboard is at hand. -->

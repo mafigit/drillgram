@@ -281,6 +281,9 @@ backdrop blur, a 1px Rule Line border.
 - **Hovered card** (`shadow-md`): the card under the pointer.
 - **Floating tool** (`shadow-lg` + `backdrop-blur`): panels, menus, minimap, the add bar.
 - **Guide** (`shadow-xl`): the tour card, the one thing above the floating tools.
+- **Only the scale:** a grey shadow that lifts a thing is one of `shadow-xs` to `shadow-xl`, in
+  `main.css` too (`@apply shadow-lg`, `var(--shadow-xl)`); rings and the working glow are drawn
+  there, never a grey drop of their own (`src/__tests__/shadow-scale.spec.ts`).
 - **Working glow**: while Arrange thinks, a card gets a 2px ring and a soft drop in its kind
   colour (45% and 55% mixes). It is a working signal and goes when the work is done.
 - **Agent's touch**: a card an agent just changed (J7) gets a 2px ring in Chart Ink that fades
@@ -295,7 +298,9 @@ backdrop blur, a 1px Rule Line border.
 ## Shapes
 
 Gently rounded, from small to large by role: inputs, buttons and menu items (10px), cards
-(14px), floating panels (18px), chips, badges and swatches fully round. Frames (the opened box,
+(14px), floating panels (18px), chips, badges and swatches fully round. Smaller chrome (a group's icon tile, inline code
+in a note) takes the scale's `--radius-sm` (6px), never a 3 or 4px of its own; only a notation's
+shapes keep theirs. Frames (the opened box,
 groups) are dashed 1px borders, the opened box's frame filled with a shade of the canvas. Shaped
 boxes (the 46 flowchart outlines, C4's person and database forms) draw their outline in SVG and
 drop the card's own border.
@@ -311,8 +316,11 @@ Quiet and precise: small, grey, exact.
 - **Primary:** Chart Ink Strong with Survey Paper text, 10px side padding, 14px medium text. Used
   once per dialog, for the action that finishes it.
 - **Outline / Ghost:** the toolbar is ghost buttons, icon only (32px square), Fold Grey on hover
-  and while their menu is open.
-- **Destructive:** Survey Red text on a 10% red tint, never a solid red block.
+  and while their menu is open. Where several icons only differ by what they record, they are one
+  labelled group with their words beside them where the bar has room: History, Comments and
+  Decisions are "Record", worded from 1360px of width (J154).
+- **Destructive:** Survey Red text on a 10% red tint, never a solid red block. Red only while it
+  can act: a disabled Delete is as grey as its neighbours, and stands 8px or more off them (J154).
 - **Press:** moves down 1px; with work behind it, it shows a spinner at once, sets `aria-busy`,
   and stays disabled until the work is done.
 - **Focus:** a 2px ring of Chart Ink 2px off the button, the ring a card with the focus has
@@ -326,10 +334,17 @@ Quiet and precise: small, grey, exact.
 - **Content:** centred: the kind glyph above, the name (Title), the description (Card Text), the
   kind tag in mono at the foot.
 - **Tools:** edit and icon buttons appear only when the card is selected or under the pointer,
-  on a chip of paper (90%, `shadow-lg`) over the card's top edge, 24px of the screen each.
+  on a chip of paper (90%, `shadow-lg`) over the card's top edge, 24px of the screen each, their
+  glyphs 12px of the screen or more. **One bar for a selected card:** where the "Selected card"
+  bar stands over it (far out), the chip hides while a mouse is away (it comes back under the
+  pointer or with the focus in it; a finger, which has no hover, keeps it), and the bar's More holds what the chip did ("Colour…", "Duplicate"),
+  in labelled groups: "This card", "The model", "The record" (J154).
 - **Badges:** decisions and perspectives sit on the card's edge as small round badges. Far out
   a box with parts has a round badge of 24px of the screen on its bottom edge, lowered under the
-  name's last line where the name reaches down: a badge never covers a letter of a name.
+  name's last line where the name reaches down: a badge never covers a letter of a name. The badge
+  is in the ink of the text on a faint ink tint, as its sign in the key: green would say a kind or
+  a state, and it says neither (J154). A SysML definition with ports only has none: ports are not
+  parts (J153).
 
 ### Floating Panels
 - **Style:** 18px corners, Survey Paper at 90%, backdrop blur, `shadow-lg`, 12px padding, 14px

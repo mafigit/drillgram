@@ -13,7 +13,7 @@ import { isYours, openedSaid } from '../../lib/homeLists'
 // it a favourite, at the press. With a server, Browse shows the space of each (J133) and lets the
 // owner of one move it into a space.
 const props = defineProps<{
-  /** What the list is called: "Recently opened", "Favourites", "All workspaces", "Results". */
+  /** What the list is called: "Recent", "Favourites", "All workspaces", "Results". */
   label: string
   workspaces: readonly WorkspaceInfo[]
   layout?: 'list' | 'grid'

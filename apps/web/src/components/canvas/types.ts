@@ -108,6 +108,8 @@ export interface CanvasActions {
   resizing: (objectId: string, box: { x: number; y: number; width: number; height: number } | undefined) => void
   /** Make a copy of an object, beside it. */
   copy: (objectId: string) => void
+  /** The card whose swatches the bar over the selected card asked for ("Colour…", J154): it opens them, and clears this. */
+  colourAsked?: Ref<string | undefined>
   /** Show where an object is used (J88): its views, connections, flows and deployment. */
   whereUsed: (objectId: string) => void
   /** "Connect to…": a line from this card, its other end picked from a list (no drag). */

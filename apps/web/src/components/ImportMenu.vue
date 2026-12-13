@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { CombineIcon, ContainerIcon, ExternalLinkIcon, FileCodeIcon, FolderUpIcon, LibraryBigIcon, FileTextIcon, FileUpIcon, LoaderCircleIcon, StickyNoteIcon } from '@lucide/vue'
 import type { MenuEntry } from '../lib/menuEntry'
 import { composeFormat, d2Format, mermaidFormat, miroPastedDiagram, miroPdfPagesDiagram, readMiroBoard, xmiFormat } from '@drillgram/model'
 import { isSysmlText, parseDiagramText } from '../lib/pastedKind'
-import { showError } from '../composables/useErrors'
 import { loadXmiReader } from '../lib/lazyModel'
 import type { Diagram } from '@drillgram/model'
 import type { SysmlFile } from '@drillgram/model/sysml-text'
@@ -28,7 +27,7 @@ const props = defineProps<{
   /** Read SysML v2 text, or a folder's files as one model (J150), and put it on the open one (J141), off the main thread; throws with its line and column (and file) where it does not read. */
   bringSysml?: (text: string | readonly SysmlFile[]) => Promise<unknown>
   disabled?: boolean
-  /** "Gather from workspaces" (J99) is offered: on the Overview, with workspaces to read. */
+  /** "From other workspaces" (J99) is offered: on the Overview, with workspaces to read. */
   gather?: boolean
 }>()
 /** The catalogue of examples (J90), or the dialog that gathers a landscape (J99), was asked for: the editor opens it. */
@@ -100,7 +99,7 @@ const entries = computed<MenuEntry[]>(() => [
   ...FORMATS.filter((item) => !MODELLING.has(item.format.id)).map(entry),
   { key: 'miro', icon: StickyNoteIcon, label: 'Miro', hint: 'Copied items, or a board', dialog: true, select: () => startMiro() },
   { key: 'examples', icon: LibraryBigIcon, label: 'Examples', hint: 'C4, AWS, Google Cloud', dialog: true, select: () => emit('examples') },
-  ...(props.gather ? [{ key: 'gather', icon: CombineIcon, label: 'Gather from workspaces', hint: 'Their Overviews, here', dialog: true, select: () => emit('gather') }] : []),
+  ...(props.gather ? [{ key: 'gather', icon: CombineIcon, label: 'From other workspaces', hint: 'Their people and systems, here', dialog: true, select: () => emit('gather') }] : []),
   ...(workspaceMenu.present.value ? [{ key: 'workspace', icon: FileUpIcon, label: 'Workspace file', hint: 'Opens as a workspace of its own', dialog: true, select: workspaceMenu.askImport }] : []),
   ...FORMATS.filter((item) => MODELLING.has(item.format.id) && (item.format.id !== SYSML_FORMAT.id || props.bringSysml)).map(entry),
 ])
@@ -225,22 +224,42 @@ async function bringBoard() {
   }
 }
 
+/** The field of the text, for the cursor where the text does not read. */
+const field = ref<InstanceType<typeof Textarea>>()
+
+/** The cursor at the line and column an error names ("Line 3, column 19"), in the field, which takes it. */
+async function caretAt(said: string) {
+  const at = /line (\d+), column (\d+)/i.exec(said)
+  await nextTick()
+  const area = field.value?.$el as HTMLTextAreaElement | undefined
+  if (!area || !at) return area?.focus()
+  const lines = text.value.split('\n')
+  const line = Math.min(Number(at[1]), lines.length) - 1
+  const offset = lines.slice(0, line).reduce((sum, row) => sum + row.length + 1, 0) + Math.min(Number(at[2]) - 1, lines[line]!.length)
+  area.focus()
+  area.setSelectionRange(offset, offset)
+}
+
 async function bring() {
   const item = chosen.value
   if (!item || working.value) return
   problem.value = undefined
   // SysML v2 (J141), chosen or pasted where another format was: read off the main thread. Where it
-  // does not read, the dialog closes (its backdrop would hide the card) and a card says the line and
-  // the column; nothing comes in.
+  // does not read, what is wrong stands at the field with its line and column, as any format's
+  // (docs/agents/design.md): the dialog stays open with the text in it, the cursor on that line,
+  // so a slip is mended where it is (J153). Nothing comes in.
   if (props.bringSysml && (item.format.id === SYSML_FORMAT.id || (item.format.id !== xmiFormat.id && isSysmlText(text.value)))) {
     working.value = true
+    const files = sysmlFiles.value
     try {
-      await props.bringSysml(sysmlFiles.value ?? text.value)
+      await props.bringSysml(files ?? text.value)
+      chosen.value = undefined
     } catch (error) {
-      showError(`${error instanceof Error ? error.message : String(error)} Nothing was imported: mend the file and import it again.`)
+      const said = error instanceof Error ? error.message : String(error)
+      problem.value = `${said} Nothing was imported: mend the ${files ? 'file' : 'text'} and import it again.`
+      if (!files) await caretAt(said)
     } finally {
       working.value = false
-      chosen.value = undefined
     }
     return
   }
@@ -303,6 +322,7 @@ async function bring() {
         </div>
         <Textarea
           v-else
+          ref="field"
           v-model="text"
           v-focus
           :aria-label="chosen.format.name"

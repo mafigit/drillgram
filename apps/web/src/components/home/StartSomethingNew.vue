@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, useTemplateRef } from 'vue'
+import { useEventListener, useResizeObserver } from '@vueuse/core'
 import { useRouter } from 'vue-router'
 import { GraduationCapIcon, LoaderCircleIcon, PlusIcon, ShapesIcon } from '@lucide/vue'
 import { EXAMPLES } from '@drillgram/model'
@@ -38,6 +39,22 @@ function fromCourse(course: CourseEntry) {
   void startCourse(course, router)
 }
 
+/**
+ * Which end of the row goes on past its edge (J157): it fades out there, so the tiles cut by the
+ * edge read as more to scroll to, not as a slip of the layout.
+ */
+const row = useTemplateRef<HTMLElement>('row')
+const fade = ref<'start' | 'end' | 'both'>()
+function measure() {
+  const element = row.value
+  if (!element) return
+  const before = element.scrollLeft > 1
+  const after = element.scrollLeft + element.clientWidth < element.scrollWidth - 1
+  fade.value = before && after ? 'both' : before ? 'start' : after ? 'end' : undefined
+}
+useResizeObserver(row, measure)
+useEventListener(row, 'scroll', measure, { passive: true })
+
 const busy = () => making.value !== undefined || starting.value !== undefined
 const tile =
   'bg-card hover:border-foreground/25 focus-visible:ring-ring/50 flex w-44 shrink-0 snap-start flex-col items-start gap-2 rounded-xl border p-3 text-left outline-none transition-colors focus-visible:ring-3 disabled:opacity-60'
@@ -47,7 +64,15 @@ const tile =
   <section aria-labelledby="start-new" class="flex flex-col gap-2.5">
     <h3 id="start-new" class="text-sm font-semibold">Start something new</h3>
     <!-- One row that scrolls sideways where the page is narrow: the first ones are the most used. -->
-    <div class="-mx-1 flex snap-x gap-3 overflow-x-auto px-1 pb-1" :aria-busy="busy()">
+    <!-- Room of 4 px all round for a tile's focus ring, and a snap that leaves it: unscrolled, the
+         first tile stands under the heading (J157). -->
+    <div
+      ref="row"
+      data-start-row
+      :data-fade="fade"
+      class="start-row -m-1 flex snap-x scroll-px-1 gap-3 overflow-x-auto p-1"
+      :aria-busy="busy()"
+    >
       <button type="button" :class="tile" :disabled="busy()" @click="emit('blank')">
         <span class="bg-primary text-primary-foreground grid size-8 place-items-center rounded-lg" aria-hidden="true">
           <PlusIcon class="size-4" />

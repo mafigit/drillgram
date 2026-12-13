@@ -5,6 +5,8 @@ import { until, useElementSize, useEventListener, useMediaQuery, useRafFn, useRe
 import {
   CopyPlusIcon,
   ImagePlusIcon,
+  PaletteIcon,
+  CopyIcon,
   PencilIcon,
   SplineIcon,
   ZoomInIcon,
@@ -283,7 +285,8 @@ import CanvasPointers from './canvas/CanvasPointers.vue'
 import CanvasSelections from './canvas/CanvasSelections.vue'
 import CanvasQuickMenu from './canvas/CanvasQuickMenu.vue'
 import CardMenu from './canvas/CardMenu.vue'
-import { cardMenu } from './canvas/cardMenu'
+import { cardMenu, inGroups } from './canvas/cardMenu'
+import type { CardMenuItem } from './canvas/cardMenu'
 import CanvasToolDrop from './canvas/CanvasToolDrop.vue'
 import CanvasMarks from './canvas/CanvasMarks.vue'
 import MinimapMarks from './canvas/MinimapMarks.vue'
@@ -329,7 +332,7 @@ import { recentShapes, rememberShape } from './canvas/recentShapes'
 import { labelSize, textWidth } from './canvas/labelSize'
 import { LEGIBLE_LABEL, LIT_LABEL, boxOfPlace, farLabels, litLabels, outOfTheWay, pointedLabel } from './canvas/farLabels'
 import type { FarLabel, FarLabelInput } from './canvas/farLabels'
-import { boundaryNameAt, boundaryNameBox, clearOf, groupNameAt, groupNameBox, namesInTheWay, type GrownGroupName } from './canvas/frameNames'
+import { boundaryNameAt, boundaryNameBox, clearOf, frameTag, groupNameAt, groupNameBox, namesInTheWay, type GrownGroupName } from './canvas/frameNames'
 import { CANVAS_ACTIONS, CANVAS_AGENT_TOUCHED, CANVAS_DECISIONS, CANVAS_DRAG, CANVAS_FADED, CANVAS_FAR_LABELS, CANVAS_LIT_LABELS, CANVAS_POINTED_LABELS, CANVAS_HINTS, CANVAS_NOTE_TARGET, CANVAS_STEREOTYPES } from './canvas/types'
 import { clearOfCards, noteTarget, tether, tetherToLine } from './canvas/notes'
 import type { CanvasActions, ConnectionEdge, ObjectNode } from './canvas/types'
@@ -519,6 +522,17 @@ const { room: crumbRoom, tight: crumbTight } = useBreadcrumbRoom(() => crumbList
  */
 const fullTitle = computed(() => diagramTitle(workspace.value, viewId.value))
 const heading = computed(() => titleParts(workspace.value, viewId.value))
+/**
+ * What the heading says to a screen reader (J155): as it is written, "System Landscape View:
+ * Overview". Read from what it shows, the type came out in capitals and apart from its colon.
+ */
+const headingSaid = computed(() => `${heading.value.type ? `${heading.value.type}: ` : ''}${heading.value.box}${heading.value.view}`)
+
+/** "Skip to the diagram tools" (J155): the focus on the first of them that takes it. */
+function skipToTools() {
+  const first = toolbar.value?.querySelector<HTMLElement>('button:not(:disabled), [href], input, [tabindex]:not([tabindex="-1"])')
+  first?.focus()
+}
 
 // Views: the box that is open can have several, each with its own cards and layout. The tabs
 // beside the title go from one to the other; every view has its own address.
@@ -1326,7 +1340,7 @@ function updateFromCompose(entry: DriftEntry & { kind: 'differing' }) {
   dispatch({ type: 'objectEdited', object: entry.box, name: entry.name, details: { technology: entry.file ?? '' } })
 }
 
-// Gather from workspaces (J99): the landscape of other workspaces, read through the API, comes
+// "From other workspaces" (J99): the landscape of other workspaces, read through the API, comes
 // onto the Overview as one change. A workspace that cannot be read is said on a card.
 const gatherDialog = useTemplateRef<InstanceType<typeof GatherDialog>>('gatherDialog')
 // The File menu (FileMenu.vue) shows the entries of these; their dialogs are theirs.
@@ -1496,7 +1510,9 @@ const quickMenuShapes = computed(() => (recentShapes.value.length > 0 ? recentSh
 const quickMenuItems = computed<QuickMenuItem[]>(() => [
   ...quickMenuShapes.value.map((shape, i) => ({
     key: String(i),
-    label: `Add ${shape.label}`,
+    // In sentence case, as a menu says it (J154): "Add box", "Add software system"; a product's
+    // icon keeps its name as it is written ("Add AWS Lambda").
+    label: `Add ${shape.icon ? shape.label : shape.label.toLowerCase()}`,
     icon: KIND_ICON[shape.kind],
     image: shape.icon,
     shape: shape.shape,
@@ -2315,6 +2331,7 @@ const canvasActions: CanvasActions = {
   pickIcons: (objectId, at) => frozen.value || (iconsOf.value = { id: objectId, at }),
   edit: startEditing,
   copy: (objectId) => copyCards([objectId]),
+  colourAsked: ref<string>(),
   whereUsed: showUsages,
   connectFrom: (id: string) => (connectingFrom.value = id),
   moveInto: (id: string) => frozen.value || (movingBox.value = id),
@@ -2399,7 +2416,8 @@ function rebuildNodes() {
   selectNext = undefined
   const names = new Map(workspace.value.model.objects.map((object) => [object.id, object.name]))
   const parts = new Map<string | undefined, number>()
-  for (const object of workspace.value.model.objects) parts.set(object.parent, (parts.get(object.parent) ?? 0) + 1)
+  // A port stands on its box's border, not inside it: a box with ports alone has nothing inside to open (J153).
+  for (const object of workspace.value.model.objects) if (!isPort(object)) parts.set(object.parent, (parts.get(object.parent) ?? 0) + 1)
   // A sticky note stuck on a card has a pin (J69); a port stuck on its box (J109) its side instead.
   const stuckOn = (object: ModelObject) => {
     const on = view.value.attached?.[object.id]
@@ -2547,7 +2565,7 @@ const boundary = computed(() => {
   if (sequence.value) {
     const around = sequence.value.boundary
     const { about } = framed.value
-    return around && { name: about.name, kind: about.kind, instances: about.instances, ...around }
+    return around && { name: about.name, kind: about.kind, tag: frameTag(about), instances: about.instances, ...around }
   }
   const { about, sizes } = framed.value
   // The box's own ports stand on its frame (J109), not in it: the frame is around the rest.
@@ -2568,7 +2586,7 @@ const boundary = computed(() => {
     return port && owner && portNameOutside(port) ? [outsideNameBox(boxOf(owner), boxOf(node), sysmlTitle(port.name, port.sysml))] : []
   })
   const cards = [...inner.map(boxOf), ...names]
-  return { name: about.name, kind: about.kind, instances: about.instances, ...frameAround(cards, linesInside(within, (link) => routes.value.get(link.id))) }
+  return { name: about.name, kind: about.kind, tag: frameTag(about), instances: about.instances, ...frameAround(cards, linesInside(within, (link) => routes.value.get(link.id))) }
 })
 
 /**
@@ -2619,7 +2637,7 @@ const enclosure = computed(() => {
   const y = Math.min(...boxes.map((b) => b.y)) - ENCLOSING_FRAME.top
   const right = Math.max(...boxes.map((b) => b.x + b.width)) + ENCLOSING_FRAME.side
   const bottom = Math.max(...boxes.map((b) => b.y + b.height)) + ENCLOSING_FRAME.bottom
-  return { name: around.box.name, kind: around.box.kind, members, x, y, width: right - x, height: bottom - y }
+  return { name: around.box.name, kind: around.box.kind, tag: frameTag(around.box), members, x, y, width: right - x, height: bottom - y }
 })
 /** The card the boundary around stands as among the cards outside it, for the layout engine. */
 const ENCLOSURE_CARD = '\u0000enclosure'
@@ -3951,7 +3969,7 @@ watchEffect(() => {
 })
 onScopeDispose(() => clearTimeout(hintsTimer))
 /** The words the count says before any hint: its button is never narrower than these (its digits all as wide). */
-const HINT_COUNT_WIDEST = ['Hints off', '0 hints']
+const HINT_COUNT_WIDEST = ['Hints off', 'No hints', '0 hints']
 const hintCount = computed(() => {
   if (hintRuleSets.value.every((set) => !set.on)) return 'Hints off'
   const n = hintsShown.value.length
@@ -4099,7 +4117,7 @@ const routing = computed(() => {
   const groups = groupFramesAt(drag.value ? { [drag.value.id]: drag.value.place } : {})
   const route = (frame?: Box) => {
     const about = framed.value?.about
-    const boundaryName = frame && about ? [boundaryNameBox(frame, { name: about.name, kind: KIND_LABEL[about.kind], instances: about.instances }, textWidth)] : []
+    const boundaryName = frame && about ? [boundaryNameBox(frame, { name: about.name, kind: frameTag(about), instances: about.instances }, textWidth)] : []
     const names = namesInTheWay([...groups.map((group) => group.name), ...boundaryName], cards)
     const holds = (inside: (id: string) => boolean, link: (typeof routed)[number]) => inside(link.from) && inside(link.to)
     const keepOff = (i: number) => [
@@ -4267,7 +4285,7 @@ const nameFont = ref(14)
 const frameName = computed(() => {
   const frame = boundary.value
   if (!frame) return undefined
-  const name = { name: frame.name, kind: KIND_LABEL[frame.kind], instances: frame.instances }
+  const name = { name: frame.name, kind: frame.tag, instances: frame.instances }
   const at = boundaryNameAt(frame, name, nameFont.value, textWidth)
   // What labels drawn larger keep off, where it is larger than the layout engine knew it.
   const box = at && at.scale > 1 ? boundaryNameBox(frame, at.kind ? name : { name: name.name }, textWidth, at.scale) : undefined
@@ -4308,7 +4326,7 @@ function growGroupNames(): Map<string, GrownGroupName> {
   const names = frames.map((frame) => groupNameBox(frame, { name: frame.name, type: frame.type, icon: frame.style?.icon !== undefined }, textWidth))
   const opened = boundary.value
   const otherFrames = [...(opened ? [opened] : []), ...(enclosure.value ? [enclosure.value] : [])]
-  const openedName = opened && (frameName.value?.box ?? boundaryNameBox(opened, { name: opened.name, kind: KIND_LABEL[opened.kind], instances: opened.instances }, textWidth))
+  const openedName = opened && (frameName.value?.box ?? boundaryNameBox(opened, { name: opened.name, kind: opened.tag, instances: opened.instances }, textWidth))
   const lines = [
     ...links.value.flatMap((link) => {
       const route = routes.value.get(link.id)?.route
@@ -4717,9 +4735,17 @@ function soleCardMenu() {
     return corner ? { x: corner.right, y: corner.bottom } : { x: window.innerWidth / 2, y: window.innerHeight / 3 }
   }
   const items = cardMenu({ id: card.id, data: card.data, umlHere: umlView.value || card.data.uml !== undefined, tagsAt }, canvasActions)
-  // In the toolbar's row "Icons" is in this list rather than a button of its own, as "Connect to…"
-  // always is: the row has room for the card's name, Delete and letting it go besides (#83).
-  return selectionBarInRow.value ? [{ id: 'icons', label: 'Icons', icon: ImagePlusIcon, run: iconsOfSoleCard }, ...items] : items
+  // What the card's own chip has besides (J154): the chip waits for the pointer while this bar
+  // shows, so that a selected card has one bar. In the toolbar's row "Icons" is in this list
+  // rather than a button of its own, as "Connect to…" always is: the row has room for the card's
+  // name, Delete and letting it go besides (#83).
+  const changes = !frozen.value
+  const own: CardMenuItem[] = [
+    ...(changes && selectionBarInRow.value ? [{ id: 'icons', label: 'Icons', icon: ImagePlusIcon, run: iconsOfSoleCard }] : []),
+    ...(changes ? [{ id: 'colour', label: 'Colour…', icon: PaletteIcon, run: () => (canvasActions.colourAsked!.value = card.id) }] : []),
+    ...(changes ? [{ id: 'duplicate', label: 'Duplicate', icon: CopyIcon, run: () => canvasActions.copy(card.id) }] : []),
+  ]
+  return inGroups([...own, ...items])
 }
 /** Let the selected card go, from the bar in the toolbar's row: the toolbar comes back at once (#83). */
 function letGoOfCard() {
@@ -5379,13 +5405,13 @@ const toolbarStyle = computed(() => {
 })
 
 /** The cards a step of the tour asks to work on, brought near on a phone (CanvasControls). */
-const tourNear = shallowRef<{ ids: string[]; room: number }>()
-async function tourBringNear(names: string[], room: number) {
+const tourNear = shallowRef<{ ids: string[]; room: number; most?: number }>()
+async function tourBringNear(names: string[], room: number, most?: number) {
   // The example the tour just loaded is drawn on the next turn.
   await nextTick()
   const ids = names.flatMap((name) => workspace.value.model.objects.filter((object) => object.name === name && nodes.value.some((node) => node.id === object.id)).map((object) => object.id))
   if (ids.length === 0) return
-  tourNear.value = { ids, room }
+  tourNear.value = { ids, room, ...(most !== undefined && { most }) }
   await nextTick()
 }
 
@@ -5665,7 +5691,7 @@ function exportScene(): Scene {
     ...(timed && { timing: { bands: timed.bands, constraints: timed.constraints, axis: timed.axis } }),
     boundary: boundary.value,
     ...(enclosure.value && {
-      enclosing: { name: enclosure.value.name, kind: enclosure.value.kind, x: enclosure.value.x, y: enclosure.value.y, width: enclosure.value.width, height: enclosure.value.height },
+      enclosing: { name: enclosure.value.name, kind: enclosure.value.kind, tag: enclosure.value.tag, x: enclosure.value.x, y: enclosure.value.y, width: enclosure.value.width, height: enclosure.value.height },
     }),
     // Outer frames first (`groupFrames` keeps that order), so the export draws them under the frames in them.
     groups: groupFrames.value.map(({ name, type, style, colour, opacity, x, y, width, height }) => ({
@@ -5751,6 +5777,7 @@ const diagramKey = computed((): DiagramKey => {
     // SysML 7/10: an actor's stick figure.
     actors: sysmlDrawn.some((card) => card.sysml!.metaclass === 'ActorUsage'),
     subjects: sysmlDrawn.some((card) => sysmlSubjectFrame(card.sysml!) !== undefined),
+    inherited: sysmlCards.some((card) => card.sysml!.inherited !== undefined),
     relationships: SYSML_CONNECTION_METACLASSES.filter((kind) => lines.some((link) => !link.uml && link.sysml?.metaclass === kind)),
     // Behaviour (SysML 6/10): its control nodes, an action's pins, a guard on a line.
     nodes: SYSML_CONTROL_NODES.filter((node) => sysmlCards.some((card) => !card.uml && !card.shape && card.sysml!.metaclass === node)),
@@ -6017,10 +6044,11 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           <LightbulbIcon :class="{ 'hint-icon': hintsShown.length > 0 }" aria-hidden="true" />
           <!-- Never narrower than "0 hints", what it says before the hints come in: the buttons
                beside it stay where they are when they come, a moment after a change (a press
-               meant for History landed on Redo; #45). A count of many hints may be wider. -->
+               meant for History landed on Redo; #45). A count of many hints may be wider. It says
+               what its name says, "No hints" too: an empty room beside the bulb looked unfinished (J154). -->
           <span class="grid text-left tabular-nums">
             <span v-for="widest in HINT_COUNT_WIDEST" :key="widest" class="invisible col-start-1 row-start-1">{{ widest }}</span>
-            <span v-if="hintsShown.length > 0 || hintCount === 'Hints off'" class="col-start-1 row-start-1">{{ hintCount }}</span>
+            <span class="col-start-1 row-start-1">{{ hintCount }}</span>
           </span>
         </Button>
         <AgentConnectionDialog v-if="AgentConnectionDialog" :run-tool="onAgentTool" />
@@ -6057,7 +6085,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           @update:model-value="(on: boolean | 'indeterminate') => (shortLines = on === true)"
         >
           <RouteIcon class="text-muted-foreground size-4" aria-hidden="true" />
-          Short lines first
+          Arrange for short lines
           <DropdownMenuItemIndicator class="ml-auto"><CheckIcon class="size-4" aria-hidden="true" /></DropdownMenuItemIndicator>
         </DropdownMenuCheckboxItem>
         <DropdownMenuItem class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 outline-none lg:hidden" @select="toggleDecisions">
@@ -6073,7 +6101,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         <Button
           variant="ghost"
           size="icon"
-          class="xl:w-auto xl:px-2.5"
+          class="xl:w-auto xl:gap-1.5 xl:px-2.5"
           aria-label="Arrange"
           :title="sequenceStyle ? 'A sequence lays itself out' : arrangeSome ? `Arrange the ${selected.length} selected cards (Shift+A)` : 'Arrange the diagram (Shift+A)'"
           :disabled="frozen || !canArrange || arranging !== undefined"
@@ -6106,9 +6134,14 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         >
           <Redo2Icon aria-hidden="true" />
         </Button>
+        <!-- The record (J154): History, Comments and Decisions side by side as one, each with its
+             name in words where the header has room; on a narrow screen their signs, Decisions in
+             "More". At 1360 px and wider: below, the breadcrumb needs the room (J3). -->
+        <div role="group" aria-label="Record" class="flex items-center gap-0.5">
         <Button
           variant="ghost"
           size="icon"
+          class="min-[1360px]:w-auto min-[1360px]:gap-1.5 min-[1360px]:px-2.5"
           aria-label="History"
           title="History: the timeline and the change log"
           :disabled="locked"
@@ -6117,18 +6150,20 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           @click="(showHistory = !showHistory), (showComments = false), (showHints = false)"
         >
           <HistoryIcon aria-hidden="true" />
+          <span class="max-[1359px]:hidden">History</span>
         </Button>
         <Button
           variant="ghost"
           size="icon"
           aria-label="Comments"
           title="Comments: the open and the resolved ones of this diagram"
-          class="relative"
+          class="relative min-[1360px]:w-auto min-[1360px]:gap-1.5 min-[1360px]:px-2.5"
           :aria-pressed="showComments"
           :class="{ 'bg-accent': showComments }"
           @click="(showComments = !showComments), (showHistory = false), (showHints = false)"
         >
           <MessagesSquareIcon aria-hidden="true" />
+          <span class="max-[1359px]:hidden">Comments</span>
           <span
             v-if="comments.pins.value.length > 0"
             class="bg-primary text-primary-foreground absolute -top-0.5 -right-0.5 min-w-4 rounded-full px-1 text-[10px] leading-4 font-semibold"
@@ -6140,7 +6175,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         <Button
           variant="ghost"
           size="icon"
-          class="max-lg:hidden"
+          class="max-lg:hidden min-[1360px]:w-auto min-[1360px]:gap-1.5 min-[1360px]:px-2.5"
           aria-label="Decisions"
           title="Decisions: why the boxes are as they are"
           :aria-pressed="showDecisions"
@@ -6148,7 +6183,9 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           @click="toggleDecisions"
         >
           <ScrollTextIcon aria-hidden="true" />
+          <span class="max-[1359px]:hidden">Decisions</span>
         </Button>
+        </div>
         <ImportMenu
           ref="importMenu"
           :bring="bringDiagram"
@@ -6192,7 +6229,15 @@ function onPickPress(event: PointerEvent | MouseEvent) {
 
     <!-- The lesson of a tutorial (Tutorial 2/11) is a column beside the canvas, a sheet under it on
          a phone: the canvas gives it room, and the key, the bar, the zoom and "Fit" keep to its edge. -->
-    <div class="flex min-h-0 flex-1 max-sm:flex-col">
+    <!-- The page's main part (J155): a landmark a screen reader goes to. First in it, for the
+         keyboard, a way past the cards to the tools: Tab goes through every card and line first. -->
+    <main class="flex min-h-0 flex-1 max-sm:flex-col">
+    <a
+      v-if="!readOnly"
+      href="#diagram-tools"
+      class="bg-popover text-foreground sr-only z-50 rounded-lg border px-3 py-2 text-sm shadow-lg focus:not-sr-only focus:absolute focus:top-16 focus:left-4"
+      @click.prevent="skipToTools"
+    >Skip to the diagram tools</a>
     <LessonPanel v-if="lessonShown" class="max-sm:order-last" :lesson="lesson" :narrow="narrow" :touch="touch" :name-of="objectName" :panel-open="!!cornerTaken" />
     <div class="@container relative min-h-0 min-w-0 flex-1" :style="{ '--title-below': titleBelow }">
       <div
@@ -6201,6 +6246,8 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           arranging && [`is-${arranging}`, arrangeSome && 'is-partial'],
           travelling && !arranging && 'is-gliding is-travelling',
           lesson.picking.value && 'is-picking',
+          // One bar for a selected card far out (J154): its own chip waits for the pointer (main.css).
+          soleCard && selectionBarShown && 'has-card-bar',
         ]"
         role="application"
         aria-label="Diagram canvas"
@@ -6293,7 +6340,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                  and the tabs keep to the title's row, over less of the canvas. Where the
                  breadcrumb has no room for the box's name, the title says it, in a row of its own
                  over the tabs, which keep their room (#70). -->
-            <h2 class="relative shrink-0 text-base font-semibold whitespace-nowrap" :class="crumbTight ? 'max-sm:basis-full max-sm:whitespace-normal' : 'max-sm:sr-only'">
+            <h2 :aria-label="headingSaid" class="relative shrink-0 text-base font-semibold whitespace-nowrap" :class="crumbTight ? 'max-sm:basis-full max-sm:whitespace-normal' : 'max-sm:sr-only'">
               <span
                 v-if="heading.type"
                 data-testid="view-type"
@@ -6605,7 +6652,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                 <p data-testid="enclosing-name" class="flex w-fit items-center gap-2 px-4 pt-3 text-sm">
                   <component :is="KIND_ICON[enclosure.kind]" class="text-muted-foreground size-3.5" aria-hidden="true" />
                   <strong class="font-semibold">{{ enclosure.name }}</strong>
-                  <span class="text-muted-foreground text-xs">[{{ KIND_LABEL[enclosure.kind] }}]</span>
+                  <span class="text-muted-foreground text-xs">{{ enclosure.tag }}</span>
                 </p>
               </div>
               <div
@@ -6635,7 +6682,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                   </span>
                   <strong class="font-semibold">{{ boundary.name }}</strong>
                   <template v-if="frameName?.at?.kind !== false">
-                    <span class="text-muted-foreground text-xs">[{{ KIND_LABEL[boundary.kind] }}]</span>
+                    <span class="text-muted-foreground text-xs">{{ boundary.tag }}</span>
                     <span v-if="boundary.instances" class="text-muted-foreground font-mono text-xs font-semibold">x{{ boundary.instances }}</span>
                   </template>
                 </p>
@@ -7319,6 +7366,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         </template>
       </div>
       <div
+        id="diagram-tools"
         ref="toolbar"
         role="toolbar"
         aria-label="Diagram tools"
@@ -7472,10 +7520,12 @@ function onPickPress(event: PointerEvent | MouseEvent) {
               <GroupForm :existing="view.groups ?? []" :ungroup="selectedGrouped" @submit="groupSelected" @ungroup="ungroupSelected" />
             </PopoverContent>
           </Popover>
+          <!-- Red only while it has something to delete, and a step apart from Group (J154): a red
+               button at rest beside Group read as a danger at hand. -->
           <Button
             variant="ghost"
             size="lg"
-            class="text-destructive hover:bg-destructive/10 hover:text-destructive"
+            class="enabled:text-destructive enabled:hover:bg-destructive/10 enabled:hover:text-destructive ml-1.5"
             aria-label="Delete"
             :title="deleteTitle"
             :disabled="viewingPast || (selected.length === 0 && !lineToDelete)"
@@ -7487,6 +7537,6 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         </template>
       </div>
     </div>
-    </div>
+    </main>
   </div>
 </template>

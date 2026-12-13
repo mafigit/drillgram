@@ -136,7 +136,7 @@ export async function withLog(name: string, entries: LogEntry[]): Promise<Worksp
 }
 
 /**
- * The user opened a workspace (Home, J132): first in "Recently opened" at once, and on the server
+ * The user opened a workspace (Home, J132): first in "Recent" at once, and on the server
  * soon. A mark that did not arrive is not worth a card: the workspace is open all the same.
  */
 function opened(id: string): void {

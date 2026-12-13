@@ -9,7 +9,7 @@ import { useWorkspaceMenu } from '../composables/useWorkspaceMenu'
 // Gather a landscape from the workspaces of the teams (J99), on the Overview: the people and
 // software systems on their Overviews come in as linked boxes. The sources gathered before can be
 // read again ("Update from sources"). Reading the workspaces takes a moment: the button spins.
-// "Gather from workspaces" in File, Import opens it (`start`). With no other workspace it says what
+// "From other workspaces" in File, Import opens it (`start`). With no other workspace it says what
 // a landscape needs and offers to make one.
 const props = defineProps<{
   /** The open workspace: it is no source of its own. */
@@ -69,7 +69,7 @@ defineExpose({ start })
   <Dialog :open="open" @update:open="(now: boolean) => !now && !working && (open = false)">
     <DialogContent class="sm:max-w-md" :aria-busy="working !== undefined">
       <DialogHeader>
-        <DialogTitle>Gather from workspaces</DialogTitle>
+        <DialogTitle>Import from other workspaces</DialogTitle>
         <DialogDescription>
           The people and software systems on the Overview of each workspace come here as linked boxes, with what connects them.
           Their names and descriptions stay theirs; Undo takes it back.

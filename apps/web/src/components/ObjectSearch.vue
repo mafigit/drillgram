@@ -62,7 +62,9 @@ function pick(object: Found | undefined) {
       </button>
     </PopoverTrigger>
     <PopoverContent align="end" class="w-80 p-0">
-      <div class="flex items-center gap-2 border-b px-3">
+      <!-- Ringed as one with its icon, inside the popover's rounded edge (J155): its own ring, 2 px
+           off the field, was square and cut off by the popover. -->
+      <div class="search-field flex items-center gap-2 rounded-t-[inherit] border-b px-3">
         <SearchIcon class="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
         <input
           v-model="text"

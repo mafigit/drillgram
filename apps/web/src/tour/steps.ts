@@ -43,7 +43,13 @@ export type TourStep = {
    * Cards of the example the step asks to work on, brought near enough to do it: on a phone, where
    * the whole diagram is shown small, or `everywhere`.
    */
-  near?: { cards: string[]; everywhere?: boolean }
+  near?: {
+    cards: string[]
+    everywhere?: boolean
+    /** On a wider screen (where `cards` are not brought near): these, at most at this zoom (J157). */
+    wide?: string[]
+    most?: number
+  }
   /** The handle of the selected card is shown, big enough to take, however far out the diagram is. */
   handle?: boolean
   /** The diagram the step is about: the tour opens it when the step begins. */
@@ -77,7 +83,9 @@ export const TOUR_STEPS: TourStep[] = [
     target: [card(TOUR_BOX), SELECTED_BAR],
     select: TOUR_BOX,
     side: 'right',
-    near: { cards: [TOUR_BOX] },
+    // The box with the people who use it and what it uses, far enough out (under 0.9) for the bar
+    // over the selected card to say "Open".
+    near: { cards: [TOUR_BOX], wide: [TOUR_CARD, TOUR_BOX, 'Order Management', 'Support Desk'], most: 0.85 },
     at: 'overview',
     done: (now) => now.at === 'inside',
   },

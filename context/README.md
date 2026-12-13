@@ -397,12 +397,13 @@ Project started 2026-11-03.
   dependencies between them lines. What the general view does not draw (actions, states, imports,
   comments) is kept as its text on its owner, and the whole text on the workspace, for the export
   (SysML 3/10). The layout annotation places the boxes; the rest of each view is arranged. A file
-  that does not read is an error card with its line and column, and nothing comes in. An agent
+  that does not read keeps the dialog and its text: the error stands at the field with its line
+  and column, the caret on that line, and nothing comes in (J153, `ImportMenu.vue`). An agent
   imports with `import_sysml`.
 - A folder of SysML v2 files imported (J150, 2026-12-12, [sysml](../docs/agents/sysml.md)): in the
   same dialog, "Open a folder" (or "Open files", several picked together) lists the folder's
   `.sysml` files, its folders' too, and reads them as one model, so a name of one file is found in
-  another; a file that does not read is named on the card with its own line and column. The
+  another; a file that does not read is named in the dialog's error with its own line and column. The
   workspace keeps them as one text with where each file starts; the export writes that text, the
   files one after the other. `import_sysml` takes `files`.
 - SysML v2 official examples check (2026-12-12; SysML 10/10, [sysml](../docs/agents/sysml.md)):
@@ -795,7 +796,7 @@ Project started 2026-11-03.
   reads up to 3 as dotted. The line one level up has its own (J18). Not in the Mermaid exports. Agents use
   `set_relationship_line`.
 - A landscape gathered from the workspaces of its teams (J99, 2026-12-01; C4's maturity level 5):
-  "Gather from workspaces" in the Import menu on the Overview brings the people and software systems of other
+  "From other workspaces" in the Import menu on the Overview brings the people and software systems of other
   workspaces the user can open, and what connects them, in as linked boxes ("from Payments team"
   on the card), as one change. The same box of two teams (same kind and name, or already linked)
   is one; its name and description are its owner's and read-only here. "Update from sources"
@@ -1096,7 +1097,8 @@ Project started 2026-11-03.
   (`/`), Favourites (`/favourites`), Browse (`/browse`) and Search (`/search`), at its foot the
   account or, without a server, "About this site"; on a phone (below 640 px) it folds to "Menu".
   Home has a search field, "Start something new" (a blank workspace, the examples of J90 and the
-  courses of "Learn", each in a workspace of its own, open at once) and "Recently opened" (the
+  courses of "Learn", each in a workspace of its own, open at once; one row that fades out at the
+  end that goes on past the edge, J157) and "Recent" (the
   12 opened last, those never opened after them, the newest first): name, when it was last
   opened in words ("Opened 5 minutes ago"), with a server its owner, and a star. Browse lists
   them all, sorted by last opened, name or when made, filtered by owner with a server, as a list
@@ -1108,7 +1110,7 @@ Project started 2026-11-03.
   browser's database (`browserServer.ts`) or the browser's notes of a folder (`folderServer.ts`,
   never the files), played alike from `testdata/home.json`. The editor's sign and name in the
   top bar lead back to Home ("Home"). A new user lands on Home with "My workspace" first under
-  "Recently opened"; one press opens it, and the tour (J63) welcomes them there. With a server
+  "Recent"; one press opens it, and the tour (J63) welcomes them there. With a server
   the sidebar lists the user's spaces too (J133).
 - Spaces (J133, owner's call 2026-12-09, #85; with a server only, the app without one shows
   none): a team's workspaces under one name. A space has a name and members, each owner, editor
@@ -1157,12 +1159,14 @@ Project started 2026-11-03.
   "Web Shop", what is inside it, back by the breadcrumb, add a shape, connect "Customer" to "Web
   Shop". The page under it stays the app: four steps ask for something, and the tour goes on when
   it was done, or with "Next". The first step lights the box and the bar over it together, so the
-  card stands clear of both. The step on connecting brings both cards near on every screen
+  card stands clear of both; on a screen wider than a phone it brings "Web Shop" near with the
+  cards around it (`near.wide`, at most zoom 0.85, under the 0.9 where the bar says "Open"), not
+  the whole landscape of 22 cards (J157). The step on connecting brings both cards near on every screen
   (`near.everywhere`), selects "Customer" and grows its handle to 16 px of the screen at the least
   (`handle`: the class `tour-handle` on the page, `main.css`). Where the canvas is worked on, the
   card goes to the far corner (`away`). The last card offers "Start your own diagram", which opens
   the workspace the tour began in and takes the example's away, "Keep the example", which ends the
-  tour there, and "Learn". The editor is made anew for each workspace, so what the tour is at (its
+  tour there, and "Take a course" (the courses of "Learn"). The editor is made anew for each workspace, so what the tour is at (its
   step, the workspace it began in, the example's) is kept for the tab (`tour/run.ts`,
   `sessionStorage`): the tour goes on in the example's workspace, and after a reload, and only
   there. The steps, what each points at (CSS selectors, mostly a button's `aria-label`) and how it
@@ -1465,7 +1469,7 @@ Project started 2026-11-03.
   name from 1280 px, the workspace's name stays (shortened) at any width, and "Decisions" stands
   beside History and Comments, in "More" below 1024 px. N or / opens "Add shape" (J41); the
   empty workspace's main action is "Add your first box" (J21).
-- Short lines first (J131, 2026-12-09): a tick in the top bar's "More", kept in the browser for
+- Arrange for short lines (J131, 2026-12-09): a tick in the top bar's "More", kept in the browser for
   every workspace (`useShortLines`). With it, Arrange asks the engine for `shortPaths` on every
   call of the press (groups, frames, enclosures): the drawing with the shortest lines, of TALA's
   and five without its levels and rows (docs/agents/layout-engine.md). Some three times the
@@ -1521,6 +1525,16 @@ Project started 2026-11-03.
   `packages/layout/docs/placement-port.md` and `router-port.md`.
 - Labels (J28): a connector's label sits beside the line where there is room, clear of cards,
   other connectors and other labels; the engine picks the place that covers the least.
+- A design critique worked off (J153 to J157, 2026-12-13): a SysML frame says its keyword
+  («package», «part def», `frameTag` in `canvas/frameNames.ts`), never "[Box]"; ports are no parts;
+  the key explains `^`; an import is shown whole below the title row. A selected card has one bar
+  (the chip hides while the pointer is away; the bar's More has "Colour…" and "Duplicate" in the
+  groups "This card", "The model", "The record", `cardMenu.ts`). History, Comments and Decisions
+  are the group "Record". Delete is red only while it can act. A skip link leads past the canvas to
+  the diagram tools, and the editor's middle is `main`. On a phone the note "not all in sight"
+  goes once the user moves the canvas (per view; Fit brings it back) and the title row is solid.
+  "Short lines first" is "Arrange for short lines", "Gather from workspaces" is "From other
+  workspaces", Ctrl+D is "Duplicate".
 
 ## Main parts
 

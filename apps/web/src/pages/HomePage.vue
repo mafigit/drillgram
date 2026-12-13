@@ -84,7 +84,7 @@ watch(() => props.section, () => (typed.value = ''))
 const found = computed(() => matching(workspaces.value, typed.value))
 const searching = computed(() => typed.value.trim() !== '')
 
-/** "Recently opened" shows this many; Browse has them all. */
+/** "Recent" shows this many; Browse has them all. */
 const RECENT = 12
 const recentOnes = computed(() => recent(workspaces.value).slice(0, RECENT))
 
@@ -200,14 +200,14 @@ const selectClass =
 
           <template v-else-if="section === 'home'">
             <StartSomethingNew @blank="askName" />
-            <section aria-labelledby="recently-opened" class="flex flex-col gap-2.5">
+            <section aria-labelledby="recent" class="flex flex-col gap-2.5">
               <div class="flex items-baseline justify-between gap-3">
-                <h3 id="recently-opened" class="text-sm font-semibold">Recently opened</h3>
+                <h3 id="recent" class="text-sm font-semibold">Recent</h3>
                 <RouterLink v-if="workspaces.length > RECENT" to="/browse" class="text-muted-foreground hover:text-foreground text-sm underline-offset-2 hover:underline">
                   All {{ workspaces.length }} workspaces
                 </RouterLink>
               </div>
-              <WorkspaceRows v-if="recentOnes.length" label="Recently opened" :workspaces="recentOnes" :now="now" />
+              <WorkspaceRows v-if="recentOnes.length" label="Recent" :workspaces="recentOnes" :now="now" />
               <p v-else class="text-muted-foreground text-sm">No workspaces yet. Start one above.</p>
             </section>
           </template>

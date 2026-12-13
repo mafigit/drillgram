@@ -269,7 +269,7 @@ done piece by piece.
   wins; TALA's pick among them, so never longer. On 304 diagrams 23% shorter; 10 seeds gave
   27% at twice the time, 20 gave 30%; dropping the symmetry reward or the trees gave nothing.
   The bookshop landscape takes 2.9 s in WebAssembly instead of 1.1. The editor asks for it
-  when "Short lines first" is ticked in the menu "More" (J131, `useShortLines`, kept in the
+  when "Arrange for short lines" is ticked in the menu "More" (J131, `useShortLines`, kept in the
   browser), for every engine call of one Arrange; an agent with `arrange_diagram`'s
   `short_paths`.
 

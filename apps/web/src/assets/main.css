@@ -409,6 +409,15 @@
   --tw-ring-shadow: 0 0 #0000;
 }
 
+.search-field input:focus-visible {
+  outline: none;
+}
+
+.search-field:has(input:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
 /* A tinted square in the colour of an object's kind (`--kind` is set on the element). */
 .kind-chip {
   color: var(--kind);
@@ -486,6 +495,14 @@
 
 .view-title-panel {
   background: color-mix(in oklch, var(--canvas) 85%, transparent);
+}
+
+/* On a phone the row takes the width, over the cards panned under it: solid there (J156), at 85%
+   their names printed through its title and tabs. */
+@media (width < 40rem) {
+  .view-title-panel {
+    background: var(--canvas);
+  }
 }
 
 /* On a phone a panel beside the canvas (DiagramEditor.vue `side-panel`: the history, the hints, the
@@ -625,8 +642,10 @@
     transform: none;
     z-index: 11;
     border-radius: 9999px;
-    background: color-mix(in oklch, var(--line-green) 14%, var(--card));
-    box-shadow: 0 0 0 calc(1px / var(--zoom, 1)) var(--line-green);
+    /* Ink, not a hue (J154): green read as the Infrastructure Node's colour, and the Colour
+       Belongs to the Map Rule keeps hue for what the diagram says. */
+    background: color-mix(in oklch, var(--foreground) 8%, var(--card));
+    box-shadow: 0 0 0 calc(1px / var(--zoom, 1)) var(--foreground);
 
     svg {
       display: block;
@@ -962,7 +981,8 @@
   border-radius: 9999px;
   color: var(--tint);
   background: color-mix(in oklch, var(--tint) 12%, var(--popover));
-  box-shadow: 0 6px 16px -6px rgb(0 0 0 / 0.3);
+  /* The shadow scale's, as the zoom bar's (F29 of the critique of 2026-12-13). */
+  @apply shadow-lg;
   transition:
     transform 120ms,
     box-shadow 120ms,
@@ -986,7 +1006,7 @@
   background: color-mix(in oklch, var(--tint) 24%, var(--popover));
   box-shadow:
     0 0 0 3px color-mix(in oklch, var(--tint) 35%, transparent),
-    0 8px 20px -6px rgb(0 0 0 / 0.35);
+    var(--shadow-xl);
 }
 
 .quick-menu-item:disabled {
@@ -1094,6 +1114,29 @@
   transition-delay: 0s;
 }
 
+/* Far out the bar over the selected card has its actions (DiagramEditor.vue, J154): the card's own
+   chip then waits for the pointer, else a selected card had two bars side by side with different
+   buttons in each. Only far out (`is-far`), where the bar is drawn: nearer it waits and the chip is
+   the only one. With a mouse only: a finger has no hover to bring the chip back, and a tap on it
+   fell through to the canvas and let the card go. Its signs grow as its buttons do, 12 px of the screen at the least. */
+@media (hover: hover) and (pointer: fine) {
+  .has-card-bar .vue-flow.is-far .vue-flow__node.selected .object-card:not(:hover) .card-tools:not(:focus-within, :has([data-state='open'])) {
+    visibility: hidden;
+    transition-delay: 0s;
+  }
+}
+
+.card-tools > button svg {
+  width: max(12px, calc(12px / var(--zoom, 1)));
+  height: max(12px, calc(12px / var(--zoom, 1)));
+}
+
+/* A card's swatches far out (J154: "Colour…" in the bar): as large on the screen as near in. */
+.is-far .note-colours {
+  scale: calc(1 / var(--zoom, 1));
+  transform-origin: top right;
+}
+
 /* The chip reaches over the card above: the card under the pointer stands over its neighbours. */
 .vue-flow__node:has(.object-card:hover),
 .vue-flow__node:has(.card-tools:focus-within) {
@@ -1175,7 +1218,7 @@
 }
 
 .dark .card-group-icon {
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   padding: 1px;
   background: #fff;
 }
@@ -1281,7 +1324,7 @@
   }
 
   code {
-    border-radius: 3px;
+    border-radius: var(--radius-sm);
     padding: 0 3px;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 10px;
@@ -1340,7 +1383,7 @@
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
-  box-shadow: 0 4px 12px -4px rgb(0 0 0 / 0.2);
+  @apply shadow-lg;
 }
 
 .canvas-minimap .vue-flow__minimap-node.is-selected {
@@ -1516,7 +1559,7 @@
    theme's orange, the same in the key and the hints panel. A hint, not an error: never red. */
 /* The key's sign for a box with parts: the magnifier as the card draws it (ObjectNode.vue). */
 .key-parts-sign {
-  color: var(--line-green);
+  color: var(--foreground);
 }
 .key-parts-dot {
   position: absolute;
@@ -2235,8 +2278,10 @@
   border-radius: 2px;
   /* Over its box's text: on a ground of its own. */
   background: color-mix(in oklch, var(--card) 85%, transparent);
-  font-size: 11px;
-  line-height: 14px;
+  /* 10 px of the screen or more as the canvas zooms out (J153): at 11 px of the diagram it was 8
+     on the screen where a model opens, too small to read. No larger than a card's name far out. */
+  font-size: clamp(11px, calc(10px / var(--zoom, 1)), 22px);
+  line-height: 1.27;
   white-space: nowrap;
 }
 
@@ -2521,4 +2566,15 @@
   width: max(16px, calc(16px / var(--zoom, 1)));
   height: max(16px, calc(16px / var(--zoom, 1)));
   border-width: max(2px, calc(2px / var(--zoom, 1)));
+}
+
+/* Home's row of things to start from (J157): the end that goes on past the edge fades out. */
+.start-row[data-fade='end'] {
+  mask-image: linear-gradient(to right, #000 calc(100% - 3rem), transparent);
+}
+.start-row[data-fade='start'] {
+  mask-image: linear-gradient(to left, #000 calc(100% - 3rem), transparent);
+}
+.start-row[data-fade='both'] {
+  mask-image: linear-gradient(to right, transparent, #000 3rem, #000 calc(100% - 3rem), transparent);
 }

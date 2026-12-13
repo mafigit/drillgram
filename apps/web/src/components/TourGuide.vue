@@ -37,7 +37,7 @@ const props = defineProps<{
   /** Opens the diagram a step is about. */
   go: (where: TourPlace) => Promise<unknown>
   /** Brings cards of the example near, by their names, clear of the bottom of the screen the card of the tour takes. */
-  near?: (names: string[], room: number) => unknown
+  near?: (names: string[], room: number, most?: number) => unknown
   /** Opens the catalogue of tutorials: offered on the last card. */
   learn?: () => unknown
   /** Selects a card of the example by its name. */
@@ -75,6 +75,9 @@ async function show(to: number) {
     // height is that of the step before, at least that of a long step; elsewhere it stands in a
     // corner, beside them.
     if (next.near && (narrow.value || next.near.everywhere)) await props.near?.(next.near.cards, roomBelow(narrow.value ? Math.max(cardSize.value.height, 260) : 0))
+    // On a wider screen the first step shows the box and what is around it, not the whole
+    // landscape of the example (J157): its 22 cards and 30 lines were the first picture the tour gave.
+    else if (next.near?.wide && !narrow.value) await props.near?.(next.near.wide, roomBelow(0), next.near.most)
     if (next.select) await props.select?.(next.select)
     // The editor says where it is, and what was just done in it, on its next turn.
     await nextTick()
@@ -278,7 +281,7 @@ function keepFocus(event: KeyboardEvent) {
             Start your own diagram
           </Button>
           <div class="flex items-center gap-2">
-            <Button v-if="learn" variant="ghost" :disabled="busy" @click="end(), learn()">Learn</Button>
+            <Button v-if="learn" variant="ghost" :disabled="busy" @click="end(), learn()">Take a course</Button>
             <Button variant="outline" class="ml-auto" :disabled="busy" @click="end">Keep the example</Button>
           </div>
         </div>

@@ -67,6 +67,16 @@ const isNote = computed(() => props.data.shape === 'stickyNote')
 /** The colour the card is filled with: a note is yellow without one, another card has none. */
 const fill = computed<FillColour | undefined>(() => props.data.fill ?? (isNote.value ? 'yellow' : undefined))
 const pickingColour = ref(false)
+// "Colour…" in the bar over the selected card far out (J154), where the card's own chip waits for
+// the pointer: its swatches open here, as the chip's button opens them.
+watch(
+  () => actions?.colourAsked?.value,
+  (asked) => {
+    if (asked !== props.id) return
+    pickingColour.value = true
+    actions!.colourAsked!.value = undefined
+  },
+)
 function colourAs(colour: FillColour | undefined) {
   pickingColour.value = false
   actions?.fillObject(props.id, colour)
@@ -938,7 +948,7 @@ function commitText() {
     >
 
     <!-- A pseudostate (J105) holds nothing: on its small card the button would cover it. -->
-    <!-- Green with a dot while something is inside: not by colour alone (the key says it too). -->
+    <!-- In ink with a dot while something is inside: not by colour alone (the key says it too). -->
     <!-- No stop of Tab: Enter on the card opens it (DiagramEditor.vue), one stop a card. -->
     <Button
       v-if="data.opens && !isVertexSign"
@@ -946,7 +956,7 @@ function commitText() {
       size="icon-xs"
       tabindex="-1"
       class="card-open nodrag nopan absolute top-1 left-1"
-      :class="data.parts > 0 ? 'has-parts text-(--line-green) hover:text-(--line-green)' : 'text-muted-foreground'"
+      :class="data.parts > 0 ? 'has-parts text-foreground hover:text-foreground' : 'text-muted-foreground'"
       :style="nameFoot === undefined ? undefined : { '--name-foot': `${nameFoot}px` }"
       :aria-label="openLabel"
       :title="openLabel"
@@ -1014,7 +1024,7 @@ function commitText() {
       <Button v-if="!isNote" variant="ghost" size="icon-xs" class="text-muted-foreground" aria-label="Icons" :title="frozenWhy ?? 'Icons'" :disabled="locked" @click.stop="pickIcons">
         <ImagePlusIcon aria-hidden="true" />
       </Button>
-      <Button variant="ghost" size="icon-xs" class="text-muted-foreground" aria-label="Copy" :title="frozenWhy ?? 'Copy'" :disabled="locked" @click.stop="actions?.copy(id)">
+      <Button variant="ghost" size="icon-xs" class="text-muted-foreground" aria-label="Duplicate" :title="frozenWhy ?? 'Duplicate'" :disabled="locked" @click.stop="actions?.copy(id)">
         <CopyIcon aria-hidden="true" />
       </Button>
       </template>

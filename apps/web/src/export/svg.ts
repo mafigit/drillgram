@@ -123,9 +123,10 @@ export interface Scene {
   cards: readonly SceneCard[]
   connectors: readonly SceneConnector[]
   /** The frame around the parts of the object the diagram is about. */
-  boundary?: { name: string; kind: ElementKind; instances?: string; x: number; y: number; width: number; height: number }
+  /** `tag`: what the frame says the box is, beside its name (`frameTag`): «part def», else "[Container]". */
+  boundary?: { name: string; kind: ElementKind; tag?: string; instances?: string; x: number; y: number; width: number; height: number }
   /** The boundary of the box around the opened one (J96), around the frame and the cards of its other parts. */
-  enclosing?: { name: string; kind: ElementKind; x: number; y: number; width: number; height: number }
+  enclosing?: { name: string; kind: ElementKind; tag?: string; x: number; y: number; width: number; height: number }
   /** The frames around cards (groups), as the canvas draws them under the cards. */
   groups?: readonly SceneGroup[]
   /** The lines from each sticky note that is stuck on a card to that card. */
@@ -1011,7 +1012,7 @@ function boundary(frame: NonNullable<Scene['boundary']>, measure: SvgOptions['me
     text({
       x: at.x + 32 + nameWidth + 8,
       y: at.y,
-      text: `[${KIND_LABEL[frame.kind]}]`,
+      text: frame.tag ?? `[${KIND_LABEL[frame.kind]}]`,
       font: FONT.small,
       size: 12,
       weight: 400,
@@ -1022,7 +1023,7 @@ function boundary(frame: NonNullable<Scene['boundary']>, measure: SvgOptions['me
     ...(frame.instances
       ? [
           text({
-            x: at.x + 32 + nameWidth + 8 + measure(`[${KIND_LABEL[frame.kind]}]`, FONT.small) + 8,
+            x: at.x + 32 + nameWidth + 8 + measure(frame.tag ?? `[${KIND_LABEL[frame.kind]}]`, FONT.small) + 8,
             y: at.y,
             text: `x${frame.instances}`,
             font: FONT.small,
@@ -1085,7 +1086,7 @@ function enclosingFrame(frame: NonNullable<Scene['enclosing']>, measure: SvgOpti
     text({
       x: at.x + 22 + measure(frame.name, FONT.boundaryName) + 8,
       y: at.y,
-      text: `[${KIND_LABEL[frame.kind]}]`,
+      text: frame.tag ?? `[${KIND_LABEL[frame.kind]}]`,
       font: FONT.small,
       size: 12,
       weight: 400,

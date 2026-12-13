@@ -20,7 +20,7 @@ export const SHORTCUTS: { what: string; keys: string[]; changes?: true }[] = [
   { what: 'Comment: click where it goes', keys: ['C'], changes: true },
   { what: 'Undo', keys: [MOD, 'Z'], changes: true },
   { what: 'Redo', keys: [MOD, 'Shift', 'Z'], changes: true },
-  { what: 'Copy the selection', keys: [MOD, 'D'], changes: true },
+  { what: 'Duplicate the selection', keys: [MOD, 'D'], changes: true },
   { what: 'Group the selection', keys: [MOD, 'G'], changes: true },
   { what: 'Delete the selection', keys: ['Delete'], changes: true },
   { what: 'Add to the selection', keys: [MOD, 'Click'] },

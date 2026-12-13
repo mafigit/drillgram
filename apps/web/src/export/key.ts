@@ -192,11 +192,13 @@ export interface DiagramKey {
     /** Cases (SysML 7/10): an actor's stick figure; the frame of a case's subject. */
     actors?: boolean
     subjects?: boolean
+    /** What a part has from its definition (J152), its name after a caret: `^controller : Controller`. */
+    inherited?: boolean
   }
 }
 
 /** What a SysML entry of the key shows (J140): a definition's or a usage's card, or a kind of relationship as it is drawn. */
-export type SysmlKeyLook = 'definition' | 'usage' | 'direction' | 'actor' | 'subject' | SysmlConnectionMetaclass
+export type SysmlKeyLook = 'definition' | 'usage' | 'direction' | 'actor' | 'subject' | 'inherited' | SysmlConnectionMetaclass
 
 /** What the key says each kind of SysML relationship is (J140), with the sign SysML v2's text writes for it. */
 const SYSML_RELATIONSHIP_WORDS: Readonly<Record<SysmlConnectionMetaclass, string>> = {
@@ -398,8 +400,10 @@ export function keyList(key: DiagramKey): KeyEntry[] {
     entries.push({ id: own?.id ?? `uml:${slug(kind)}`, words: own?.words ?? words, sign: { type: 'umlRelationship', kind } })
   }
   // SysML v2 (J140): definitions and usages by their corners, packages, ports, each kind of relationship.
-  if (key.sysml?.definitions) entries.push({ id: 'sysml:definition', words: 'Definition: square corners, «… def»', sign: { type: 'sysml', look: 'definition' } })
+  if (key.sysml?.definitions) entries.push({ id: 'sysml:definition', words: 'Definition: square corners, a keyword such as «part def»', sign: { type: 'sysml', look: 'definition' } })
   if (key.sysml?.usages) entries.push({ id: 'sysml:usage', words: 'Usage: rounded corners, name : Type', sign: { type: 'sysml', look: 'usage' } })
+  // The caret, which says nothing to a reader new to SysML v2 (J153).
+  if (key.sysml?.inherited) entries.push({ id: 'sysml:inherited', words: '^name: what a part has from its definition, changed there', sign: { type: 'sysml', look: 'inherited' } })
   if (key.sysml?.abstract) entries.push({ id: 'sysml:abstract', words: 'Abstract: its name slanted', sign: { type: 'umlAbstract' } })
   if (key.sysml?.packages) entries.push({ id: 'sysml:package', words: 'Package: a folder', sign: { type: 'shape', shape: 'folder' } })
   if (key.sysml?.actors) entries.push({ id: 'sysml:actor', words: 'Actor: a stick figure in its case', sign: { type: 'sysml', look: 'actor' } })
@@ -481,6 +485,8 @@ export function sysmlKeyParts(look: SysmlKeyLook): { d: string; fill: 'none' | '
   // A case's subject: a frame, its name in the corner, the case inside it (SysML 7/10).
   if (look === 'subject') return [{ d: 'M0.5 0.5H19.5V13.5H0.5Z', fill: 'none' }, { d: 'M2 3H8', fill: 'none' }, { d: 'M7 5.5H17A2 2 0 0 1 19 7.5V10A2 2 0 0 1 17 12H7A2 2 0 0 1 5 10V7.5A2 2 0 0 1 7 5.5Z', fill: 'none' }]
   if (look === 'actor') return [{ d: 'M8.5 2.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0', fill: 'none' }, { d: 'M10 4V9M6 6H14M10 9L7 13M10 9L13 13', fill: 'none' }]
+  // A caret over a usage's rounded card (J153).
+  if (look === 'inherited') return [{ d: 'M5 1H15A4 4 0 0 1 19 5V9A4 4 0 0 1 15 13H5A4 4 0 0 1 1 9V5A4 4 0 0 1 5 1Z', fill: 'none' }, { d: 'M7 9L10 5L13 9', fill: 'none' }]
   if (look === 'usage') return [{ d: 'M5 1H15A4 4 0 0 1 19 5V9A4 4 0 0 1 15 13H5A4 4 0 0 1 1 9V5A4 4 0 0 1 5 1Z', fill: 'none' }]
   // A port's square with the arrow of its direction (SysML 4/10).
   if (look === 'direction') return [{ d: 'M0 7H5M15 7H20M5 2H15V12H5Z', fill: 'none' }, { d: 'M13 7L8 4V10Z', fill: 'line' }]

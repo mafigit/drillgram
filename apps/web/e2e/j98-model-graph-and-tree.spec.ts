@@ -247,7 +247,8 @@ test('J98 The buttons beside the zoom keep clear of the toolbar and of each othe
   await editor.open()
   await page.getByRole('button', { name: 'Open the bookshop example' }).click()
   await editor.element('Web Shop').click()
-  await expect(editor.element('Web Shop').getByRole('button', { name: 'Edit' })).toBeVisible()
+  // Selected: its Edit on its own chip, or far out in the bar over it (J169).
+  await expect(editor.element('Web Shop').getByRole('button', { name: 'Edit' }).or(editor.selectedCardButton('Edit'))).toBeVisible()
   const toolbar = page.getByRole('toolbar', { name: 'Diagram tools' })
   await expect(toolbar.getByRole('button', { name: 'Delete' })).toBeEnabled()
   // A touch screen lists no keys without a keyboard (J35).

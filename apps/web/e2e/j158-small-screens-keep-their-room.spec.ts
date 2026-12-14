@@ -14,6 +14,10 @@ async function onScreen(page: Page, thing: Locator): Promise<boolean> {
 
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 
+// The key as a browser that never touched it shows it this narrow: folded. Unfolded on a phone it
+// stands over the zoom's row and covers a good part of so small a canvas (J173).
+test.describe('the key folded', () => {
+test.use({ keyOpened: false })
 test('J158 At 320 px wide the tool bars keep to the screen and nothing scrolls sideways', async ({ page, editor, hasTouch, consoleErrors }) => {
   await page.setViewportSize({ width: 320, height: 640 })
   await editor.open()
@@ -32,13 +36,13 @@ test('J158 At 320 px wide the tool bars keep to the screen and nothing scrolls s
   await expect(tools.getByRole('button', { name: 'Delete' })).toBeInViewport({ ratio: 1 })
 
   // A card selected: its bar, which takes the tool bar's row on a phone, keeps to the screen too.
-  // "Customer": with a mouse the key stands unfolded over "Web Shop" this narrow.
   await (hasTouch ? editor.element('Customer').tap() : editor.element('Customer').click())
   const bar = page.getByRole('toolbar', { name: 'Selected card' })
   await expect(bar).toBeVisible()
   expect(await onScreen(page, bar)).toBe(true)
   expect(await sideways(page)).toBeLessThanOrEqual(0)
   expect(consoleErrors).toEqual([])
+})
 })
 
 test('J158 On a low screen the key folds behind a toggle a finger can take, and the minimap gives the canvas its room', async ({ page, editor, hasTouch, consoleErrors }) => {

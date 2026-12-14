@@ -16,7 +16,7 @@ const gapInside = (control: Locator) =>
   })
 
 // J154 One bar for a selected card, and a record that says its name: docs/journeys.md#j154-one-bar-for-a-selected-card-and-a-record-that-says-its-name
-test('J154 The header says History, Comments and Decisions as one record; a card far out has one bar; menus are grouped and plain', async ({ editor, page, consoleErrors, hasTouch }) => {
+test('J154 The header says History, Comments and Decisions as one record; a card far out has one bar; menus are grouped and plain', async ({ editor, page, consoleErrors }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await editor.open()
   await page.getByRole('button', { name: 'Open the bookshop example' }).click()
@@ -47,8 +47,8 @@ test('J154 The header says History, Comments and Decisions as one record; a card
   await expect(editor.quickMenu.getByRole('menuitem').first()).toHaveText(/^Add [a-z]+( [a-z]+)*$/)
   await page.keyboard.press('Escape')
 
-  // Far out, a selected card has one bar: its own chip of tools waits until the pointer is on the
-  // card, and the bar's "More" has what the chip had besides.
+  // Far out, a selected card has one bar: its own chip of tools waits (J169), and the bar's "More"
+  // has what the chip had besides.
   await editor.fitToScreen()
   await expect(editor.canvas.locator('.vue-flow.is-far')).toHaveCount(1)
   // A box with parts says so in ink: green was the Infrastructure Node's.
@@ -56,12 +56,10 @@ test('J154 The header says History, Comments and Decisions as one record; a card
   await editor.element('Analytics').click()
   const bar = editor.selectedCardToolbar
   await expect(bar.getByRole('button', { name: 'Edit' })).toBeVisible()
-  // With a mouse its own chip waits for the pointer; a finger has no hover to bring it back, so on
-  // a touch screen the chip stays (a tap on it fell through to the canvas otherwise).
+  // Its own chip waits, the pointer on the card or not, on a touch screen too (J169).
+  await expect(editor.element('Analytics').getByRole('button', { name: 'Colour' })).toBeHidden()
   await page.mouse.move(5, 450)
-  const own = editor.element('Analytics').getByRole('button', { name: 'Colour' })
-  if (hasTouch) await expect(own).toBeVisible()
-  else await expect(own).toBeHidden()
+  await expect(editor.element('Analytics').getByRole('button', { name: 'Colour' })).toBeHidden()
   await bar.getByRole('button', { name: 'More actions' }).click()
   const menu = page.getByRole('menu')
   await expect(menu.getByRole('menuitem', { name: 'Duplicate' })).toBeVisible()

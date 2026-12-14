@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ROOT_VIEW_ID, applyEvent, cardSize, frameOfView, portNameBoxes, sysmlTitle, checkWorkspace, effectiveNotation, emptyWorkspace, findViewInside, nestedCards, sysmlDiagramOfView, sysmlElementProblem, sysmlConnectionProblem, tidySysmlElement, validateWorkspace } from '../../index'
 import type { ModelObject, Workspace } from '../../index'
 import { readSysmlDiagram, writeSysmlDiagram } from '../text/index'
-import { asWritten, inheritedChangeProblem, keptInheritedFeatures, ownEnd } from '../inherited'
+import { asWritten, inheritedChangeProblem, inheritedFrom, keptInheritedFeatures, ownEnd } from '../inherited'
 
 // What a part usage has from its definition (J152): copies of the def's parts and ports, its lines
 // between them, a line's chain followed into them; none of it written into the text or hinted at.
@@ -176,6 +176,15 @@ describe('what a part usage inherits from its definition', () => {
     expect(inheritedChangeProblem(ws, { type: 'cardsRemoved', view: robot, objects: ['sensing__controller'] })).toBeUndefined()
     expect(inheritedChangeProblem(ws, { type: 'connected', view: robot, from: 'supply__pwrOut', to: 'sensing__sensor__dataOut' })).toBeUndefined()
     expect(inheritedChangeProblem(ws, { type: 'objectRenamed', object: 'controller', name: 'ctl' })).toBeUndefined()
+  })
+
+  it('says where a copy comes from: the part that has it and the definition that says it; nothing for a box of its own', () => {
+    const from = inheritedFrom(ws, 'sensing__controller')!
+    expect([from.copy.name, from.usage?.name, from.definition?.name]).toEqual(['controller', 'sensing', 'Sensing'])
+    const port = inheritedFrom(ws, 'sensing__controller__pwrIn')!
+    expect([port.usage?.id, port.definition?.name]).toEqual(['sensing__controller', 'Controller'])
+    expect(inheritedFrom(ws, 'controller')).toBeUndefined()
+    expect(inheritedFrom(ws, 'nothing')).toBeUndefined()
   })
 
   it('puts a copy\'s ports where its member\'s stand on the card of its definition, the copy as large as that card', () => {

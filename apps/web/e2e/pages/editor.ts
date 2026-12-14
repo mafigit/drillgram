@@ -598,24 +598,26 @@ export class DiagramEditor {
    * comparing it with Docker Compose, its System Context view. The card is selected first.
    */
   async cardAction(name: string, action: string): Promise<void> {
+    const finger = await this.openCardMenu(name)
+    const item = this.page.getByRole('menuitem', { name: action, exact: true })
+    if (finger) await item.tap()
+    else await item.click()
+  }
+
+  /**
+   * Select a card and open its "More actions": zoomed far out in the bar over it, which then has
+   * the card's actions, its own chip waiting (J169); nearer on the card's own button, a finger's
+   * size there (#57). Whether the pointer is a finger, as the menu is then pressed.
+   */
+  async openCardMenu(name: string): Promise<boolean> {
     const finger = await this.page.evaluate(() => matchMedia('(pointer: coarse)').matches)
-    if (!finger) {
-      await this.element(name).click()
-      await this.element(name).getByRole('button', { name: 'More actions' }).click()
-      await this.page.getByRole('menuitem', { name: action, exact: true }).click()
-      return
-    }
-    // A finger takes the path it can reach (#57): the card's own button while it is large enough;
-    // zoomed far out, where it is a few px and a neighbour's handle may lie over it, the bar over
-    // the selected card, which has the same list.
-    await this.element(name).tap()
-    const own = this.element(name).getByRole('button', { name: 'More actions' })
-    // Measured once it shows: 24 px at zoom 1, and the bar comes below zoom 0.9 (21.6 px).
-    await expect(own).toBeVisible()
-    const small = ((await own.boundingBox())?.width ?? 0) < 21.5
-    const more = small ? this.page.getByRole('toolbar', { name: 'Selected card' }).getByRole('button', { name: 'More actions' }) : own
-    await more.tap()
-    await this.page.getByRole('menuitem', { name: action, exact: true }).tap()
+    const far = (await this.canvas.locator('.vue-flow.is-far').count()) > 0
+    const more = far ? this.selectedCardButton('More actions') : this.element(name).getByRole('button', { name: 'More actions' })
+    if (finger) await this.element(name).tap()
+    else await this.element(name).click()
+    if (finger) await more.tap()
+    else await more.click()
+    return finger
   }
 
   /** Select a card and open its "Where used" (J88): its views, connections, flows and deployment. */
@@ -1345,10 +1347,14 @@ export class DiagramEditor {
     return found
   }
 
-  /** Open the form of a card: select it, then press "Edit" on its corner. */
+  /**
+   * Open the form of a card: select it, then press "Edit" on its corner; zoomed far out, in the
+   * bar over it, which then has the card's actions (J169).
+   */
   async openEditForm(name: string): Promise<void> {
     await this.element(name).click()
-    await this.element(name).getByRole('button', { name: 'Edit' }).click()
+    const far = (await this.canvas.locator('.vue-flow.is-far').count()) > 0
+    await (far ? this.selectedCardButton('Edit') : this.element(name).getByRole('button', { name: 'Edit' })).click()
   }
 
   /** Open the form of a relationship: double-click its label. */
@@ -1408,15 +1414,17 @@ export class DiagramEditor {
   private async freePointOf(label: string): Promise<Point> {
     const line = this.relationship(label)
     const points = await this.pointsAlong(line)
-    const free = await this.page.evaluate(({ points, label }) => {
+    // The line's own element under the point: its name may say more than the label (a UML
+    // stereotype: "plug to out: «delegate» hands on").
+    const free = await line.evaluate((self, { points }) => {
       const cards = [...document.querySelectorAll('.vue-flow__node')].map((card) => card.getBoundingClientRect())
       const clear = (p: { x: number; y: number }) => cards.every((card) => p.x < card.left - 12 || p.x > card.right + 12 || p.y < card.top - 12 || p.y > card.bottom + 12)
-      const own = (p: { x: number; y: number }) => document.elementFromPoint(p.x, p.y)?.closest('[data-testid="relationship"]')?.getAttribute('aria-label')?.endsWith(`: ${label}`)
+      const own = (p: { x: number; y: number }) => document.elementFromPoint(p.x, p.y)?.closest('[data-testid="relationship"]') === self
       // On whole pixels, and the line on top 3 px around too: at the very edge of what lies over
       // the line (the bar of a selected card), WebKit gave the press to that (J95).
       const around = (p: { x: number; y: number }) => [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]].every(([dx, dy]) => own({ x: p.x + dx!, y: p.y + dy! }))
       return points.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) })).find((p) => clear(p) && around(p))
-    }, { points, label })
+    }, { points })
     expect(free, `A point of the line "${label}" clear of the cards, where nothing lies over it`).toBeDefined()
     return free!
   }

@@ -105,8 +105,7 @@ test('J94 On an added view inside a box a part is left off too, and stays on the
   await editor.connect('API', 'Logging', 'Logs to')
 
   // On the first view inside the box a part keeps its delete: nothing offers to leave it off.
-  await editor.element('Logging').click()
-  await editor.element('Logging').getByRole('button', { name: 'More actions' }).click()
+  await editor.openCardMenu('Logging')
   await expect(page.getByRole('menuitem', { name: 'Move into…' })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: 'Leave off this view' })).toHaveCount(0)
   await page.keyboard.press('Escape')

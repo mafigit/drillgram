@@ -273,4 +273,36 @@ describe('placeFit on a phone uses the free height (#82)', () => {
     const wide = { width: 700, height: 578 }
     for (const box of shown(cards, placeFit(cards, wide, room))) expect(cut(box, wide)).toBe(false)
   })
+
+  // The same example on a taller phone (390 x 844, the canvas 763 px high), as the editor lays it
+  // out: kept from cutting a card at the sides, the people's row went below the title's band and
+  // the view opened on its top half empty (the critique of 2026-12-14, J171).
+  it('on a taller phone, opens on the people under the title, a card cut at a side rather than half the canvas empty', () => {
+    const TALL = { width: 390, height: 763 }
+    const at = [[550, 40], [1060, 40], [1400, 40], [1910, 40], [2420, 40], [40, 330], [550, 330], [1060, 330], [1740, 330], [2420, 330], [210, 620], [890, 620], [1570, 660], [550, 910], [890, 910], [1910, 620], [40, 910], [1230, 910], [1570, 950], [2080, 910], [720, 1200], [1060, 1200]] as const
+    const laid = at.map(([x, y]) => ({ x, y, width: 220, height: 120 }))
+    const people = laid.slice(0, 5)
+    const view = placeFit(laid, TALL, { above: { width: 125, height: 170 }, said: 48, focus: [...people, laid[6]!, laid[11]!] })
+    const after = shown(laid, view)
+    const onCanvas = after.filter((box) => rightOf(box) > 0 && box.x < TALL.width && bottomOf(box) > 0 && box.y < TALL.height)
+    // Some room under the title, as the view stands in the middle of where it is as good: an eighth
+    // of the canvas at the most, where it was half of it.
+    expect(Math.min(...onCanvas.map((box) => box.y)) - 56).toBeLessThan(TALL.height / 8)
+    const peopleInSight = shown(people, view).filter((box) => inRoom(box, TALL, 130))
+    expect(peopleInSight.length).toBeGreaterThanOrEqual(2)
+  })
+
+  // The example's "Web Shop" opened on a phone (393 x 554), its controls in one row over the
+  // toolbar: a card fewer under that row, and the frame the tour lights was cut at the right (J65).
+  it('on a phone, keeps an opened box whole across where it fits, as the canvas keeps a card whole', () => {
+    const PHONE = { width: 393, height: 554 }
+    const at = [[550, 40], [210, 1130], [-110, 620], [1220, 620], [1400, 910], [530, 1130], [210, 330], [890, 330], [550, 620], [210, 910], [550, 910], [890, 910]] as const
+    const laid = at.map(([x, y]) => ({ x, y, width: 220, height: 120 }))
+    const frame = { x: 170, y: 258, width: 980, height: 812 }
+    const view = placeFit(laid, PHONE, { above: { width: 260, height: 134 }, said: 48, focus: [laid[0]!, laid[3]!, laid[8]!], frames: [frame] }, [frame])
+    const [shownFrame] = shown([frame], view)
+    expect(shownFrame!.width).toBeLessThanOrEqual(PHONE.width)
+    expect(shownFrame!.x).toBeGreaterThanOrEqual(0)
+    expect(rightOf(shownFrame!)).toBeLessThanOrEqual(PHONE.width)
+  })
 })

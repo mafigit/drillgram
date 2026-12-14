@@ -90,15 +90,21 @@ test('J152 A part shows the parts and ports of its definition, its connections e
   const inside = editor.relationships.and(page.getByRole('button', { name: 'dataOut to sensorIn', exact: true }))
   expect(await runsBetween(editor, inside, editor.element('dataOut'), editor.element('sensorIn'))).toBe(true)
   await expect(editor.hintCount).toHaveAccessibleName('No hints')
-  // The names of the inherited ports, outside their cards, stand in the sensing part's card too.
+  // The names of the inherited ports, outside their cards, stand in the sensing part's card too, at
+  // full size: further out a name grows to stay readable (J153) and may reach past that room, as
+  // the fit takes in the supply's lines, routed around the cards (J172).
+  const zoom = () => editor.canvas.locator('.vue-flow').evaluate((flow) => Number(getComputedStyle(flow).getPropertyValue('--zoom')))
+  while ((await zoom()) < 1) await page.getByRole('button', { name: 'Zoom in', exact: true }).click()
   for (const port of ['pwrIn', 'sensorIn', 'dataOut', 'pwr']) expect(await liesIn(editor.element(port).getByTestId('port-name'), sensing), port).toBe(true)
+  await editor.fitToScreen()
 
-  // What the part has from its definition is changed there: an edit of it here is refused, saying where.
+  // What the part has from its definition is changed there: its form here says where, and takes
+  // no typing (J172).
   await editor.openEditForm('controller')
   const form = page.getByRole('form', { name: /^Edit / })
-  await form.getByRole('textbox', { name: 'Title' }).fill('ctl')
-  await form.getByRole('button', { name: 'Save' }).click()
-  await expect(editor.errors.last()).toContainText('from its definition "Sensing"')
+  await expect(form.getByRole('note')).toContainText('from its definition "Sensing"')
+  await expect(form.getByRole('textbox', { name: 'Title' })).toBeDisabled()
+  await form.getByRole('button', { name: 'Close' }).click()
   await expect(editor.element('controller').getByTestId('sysml-title')).toHaveText('^controller : Controller')
 
   // Exported unedited: the text as it came in, nothing of what the parts inherit written into it.

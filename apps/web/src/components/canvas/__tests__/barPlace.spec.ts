@@ -52,6 +52,15 @@ describe('placeBeside', () => {
     expect(at).toEqual({ x: 650, y: 300 - 12 - 30 })
   })
 
+  it('lies over no label of the card\'s own lines: it stands further off rather than there', () => {
+    const own: Box = { x: 560, y: 230, width: 180, height: 60 }
+    const at = place({ labels: [own], own: [own] })!
+    expect(overlap(boxOf(at), own)).toBe(false)
+    expect(gap(boxOf(at), CARD)).toBeLessThanOrEqual(BAR_NEAR)
+    // Where only the top is open and the card's own label is there: no place beside it.
+    expect(place({ labels: [own], own: [own], cards: OPEN_ABOVE })).toBeUndefined()
+  })
+
   it('stays clear of the card\'s own tools: they are pressed too', () => {
     const tools: Box = { x: 600, y: 270, width: 100, height: 28 }
     expect(place({ tools })).toEqual({ x: 650, y: 360 + 12 + 30 })

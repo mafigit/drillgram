@@ -402,6 +402,12 @@ test.describe('J123 a fit that reads', () => {
       // says unpointed, its words where they have room (#77), never its whole label grown.
       await expect(editor.canvas.locator('.vue-flow__edge:hover .edge-label.is-pointed')).toHaveCount(0)
       await expect(editor.canvas.locator('.vue-flow__edge:hover .edge-label:not(.is-legible) .vue-flow__edge-text')).toBeHidden()
+      // Nor is a line the view brought under it: the browser says the pointer is over the line that
+      // came there, though the pointer never moved (a race the journey lost one time in ten).
+      if (!hasTouch) {
+        await editor.canvas.locator('.vue-flow__edge').first().dispatchEvent('pointerover', { pointerType: 'mouse', bubbles: true })
+        await expect(editor.canvas.locator('.edge-label.is-pointed')).toHaveCount(0)
+      }
 
       const notAll = page.getByRole('status').filter({ hasText: 'The whole diagram does not fit this screen: drag to see the rest.' })
       // On a phone a card wholly in the room of the toolbar and the row over it (the bottom 130 px)

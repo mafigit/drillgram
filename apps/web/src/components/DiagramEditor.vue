@@ -1989,6 +1989,9 @@ function chooseFrameLine(key: string) {
 // the names as a selected card's are. Not a finger, whose tap leaves no pointer behind: a tapped
 // line is chosen. The line under the pointer, or none, as the pointer moves over the canvas.
 const pointedLine = ref<string>()
+// Nor the line under a pointer that rests where it was as the view moved (CanvasControls.vue
+// `resting`, #78): the browser says the pointer is over a line the view brought under it.
+const pointerResting = ref(false)
 function onCanvasPointerOver(event: PointerEvent) {
   if (event.pointerType === 'touch') return
   pointedLine.value = (event.target as Element).closest?.('.vue-flow__edge')?.getAttribute('data-id') ?? undefined
@@ -4496,7 +4499,7 @@ const litPlaces = computed(() => {
  */
 const pointedPlaces = computed(() => {
   const font = litFont.value
-  const ids = new Set([pointedLine.value, pointedFrameLine.value, chosenLine.value].filter((id) => id !== undefined))
+  const ids = new Set([pointerResting.value ? undefined : pointedLine.value, pointedFrameLine.value, chosenLine.value].filter((id) => id !== undefined))
   const lines = allInputs.value
   if (font <= 12 || flowView.value || communicationView.value) return undefined
   const places = new Map<string, FarLabel>()
@@ -6573,7 +6576,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
             :locked="frozen"
             @show-again="(id: string) => dispatch({ type: 'cardShownAgain', view: viewId, object: id })"
           />
-          <CanvasControls ref="controls" :reveal="added" :centre="found" :key-resized="keyResized" :diagram="cameraView" :corner="minimapKept && !narrow ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :minimap="minimapRoom && !minimapKept && !narrow ? MINIMAP_ROOM : undefined" @fits="(all: boolean) => (diagramFits = all)" @label-font="(font: number) => (labelFont = font)" @name-font="(font: number) => (nameFont = font)" @group-font="(font: number) => (groupFont = font)" @lit-font="(font: number) => (litFont = font)" @part="(part?: Box) => (fitPart = part)" @panels="(boxes: Box[]) => (canvasPanels = boxes)" :framed="boundary !== undefined" :boundary="boundary" :labels-drawn-at="labelsDrawnAt" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView" :people="peopleShown" :cover="formCover">
+          <CanvasControls ref="controls" :reveal="added" :centre="found" :key-resized="keyResized" :diagram="cameraView" :corner="minimapKept && !narrow ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :minimap="minimapRoom && !minimapKept && !narrow ? MINIMAP_ROOM : undefined" @fits="(all: boolean) => (diagramFits = all)" @label-font="(font: number) => (labelFont = font)" @name-font="(font: number) => (nameFont = font)" @group-font="(font: number) => (groupFont = font)" @lit-font="(font: number) => (litFont = font)" @part="(part?: Box) => (fitPart = part)" @panels="(boxes: Box[]) => (canvasPanels = boxes)" @resting="(on: boolean) => (pointerResting = on)" :framed="boundary !== undefined" :boundary="boundary" :labels-drawn-at="labelsDrawnAt" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView" :people="peopleShown" :cover="formCover">
             <!-- The other views of the model (J98), one menu named in words: the dependency matrix
                  (J88), the graph and the tree, read-only, also when locked and in the viewer; tags
                  and perspectives (J12) and the decisions (J101), the reader's; "New sequence

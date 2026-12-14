@@ -106,6 +106,8 @@ const emit = defineEmits<{
   part: [Box | undefined]
   /** The panels floating over the canvas, px of the diagram, in steps as the view moves: far labels keep clear of them (#77, #78). */
   panels: [Box[]]
+  /** Whether the pointer rests where it was as the view moved: the line it is over is not pointed at (#78). */
+  resting: [boolean]
 }>()
 
 const { zoomIn, zoomOut, fitView, setViewport, getNode, getNodes, setCenter } = useVueFlow()
@@ -251,6 +253,7 @@ let restingAt: { x: number; y: number } | undefined
 function resting() {
   restingAt = pointer ?? { x: -1, y: -1 }
   vueFlowRef.value?.classList.add('is-resting')
+  emit('resting', true)
 }
 function moved(event: PointerEvent) {
   pointer = { x: event.clientX, y: event.clientY }
@@ -258,6 +261,7 @@ function moved(event: PointerEvent) {
   if (event.type === 'pointermove' && Math.hypot(event.clientX - restingAt.x, event.clientY - restingAt.y) < 3) return
   restingAt = undefined
   vueFlowRef.value?.classList.remove('is-resting')
+  emit('resting', false)
 }
 useEventListener(window, 'pointermove', moved, { capture: true, passive: true })
 useEventListener(window, 'pointerdown', moved, { capture: true, passive: true })

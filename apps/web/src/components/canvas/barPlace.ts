@@ -20,20 +20,24 @@ const overlaps = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width 
  * card). Above the card first, then below, right and left; on a side, as near its middle as it
  * can. It never lies over the card, its own tools (`tools`), another card (`cards`, and the
  * controls a finger presses on the canvas), a panel or the canvas's edge. It lies over no line's
- * label (`labels`) where it has a place clear of them. Over a line it may lie: a line is no control.
+ * label (`labels`) where it has a place clear of them; over a label of the card's own lines
+ * (`own`) never beside it: those are what the card's selection brought out to be read (the
+ * critique of 2026-12-14). Over a line it may lie: a line is no control.
  */
 export function placeBeside(o: {
   card: Box
   size: { width: number; height: number }
   cards: readonly Box[]
   labels: readonly Box[]
+  /** The labels of the card's own lines, of `labels` or not. */
+  own?: readonly Box[]
   tools?: Box
   panels: readonly Box[]
   room: { width: number; height: number }
 }): Point | undefined {
   const { card, size, room } = o
   const [halfW, halfH] = [size.width / 2, size.height / 2]
-  const hard = [...o.cards, ...o.panels, ...(o.tools ? [o.tools] : [])]
+  const hard = [...o.cards, ...o.panels, ...(o.tools ? [o.tools] : []), ...(o.own ?? [])]
   const middle = { x: card.x + card.width / 2, y: card.y + card.height / 2 }
   const places: { at: Point; cost: number }[] = []
   const add = (at: Point, cost: number) => {

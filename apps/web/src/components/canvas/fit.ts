@@ -9,7 +9,7 @@ import type { Box } from './geometry'
 // land under it, and the free height is used (#78).
 
 /** The title of the diagram and the tabs of its views, top left. */
-const TITLE_ROOM = 56
+export const TITLE_ROOM = 56
 /** The floating toolbar at the bottom of the canvas. */
 export const TOOLBAR_HEIGHT = 80
 /** Narrower than this (a phone), the zoom buttons and the key stand in a row above the toolbar. */
@@ -78,6 +78,11 @@ export type FitRoom = {
   top?: boolean
   /** Where the whole cannot be shown at the smallest zoom, what is shown first: the people and the boxes with parts. */
   focus?: readonly Box[]
+  /**
+   * The frames on the canvas (an opened box's): where the whole cannot be shown, the canvas's edge
+   * cuts one no more than a card where it fits across at that zoom.
+   */
+  frames?: readonly Box[]
 }
 
 export type Fit = View & {
@@ -224,8 +229,9 @@ const MOVES = 240
 /**
  * Where the whole does not fit at the smallest zoom: the part that reads. Of the views at that
  * zoom, or a little larger, the one where the canvas's edge cuts no card (a card is on it whole or
- * not at all), then with the most of `focus` (else of the cards) wholly in the free room and clear
- * of the panels, then (on a phone) with no more than BAND px empty under the title where cards lie
+ * not at all), nor a frame that fits across it (`frames`: J65's opened box was cut at the side
+ * once the phone's controls stood in one row), then with the most of `focus` (else of the cards)
+ * wholly in the free room and clear of the panels, then (on a phone) with no more than BAND px empty under the title where cards lie
  * below the free room, then the fewest on the canvas but not there (under a panel, the title, the
  * toolbar), then the most cards there, then the largest zoom (the same cards larger), nearest the
  * middle of the focus. On a phone a card wholly in the room of the toolbar and the row over it is
@@ -234,6 +240,7 @@ const MOVES = 240
  */
 function readablePart(cards: readonly Box[], canvas: Size, free: Rect, panels: readonly Rect[], least: number, room: FitRoom): View {
   const focus = new Set(room.focus && room.focus.length > 0 ? room.focus : cards)
+  const frames = room.frames ?? []
   const phone = coveredStrip(canvas.width) > 0
   const middle = boundsOf([...focus])
   const words = Math.ceil(cards.length / 32)
@@ -250,7 +257,7 @@ function readablePart(cards: readonly Box[], canvas: Size, free: Rect, panels: r
     const edges = axis === 'x' ? [0, canvas.width, free.left, free.right] : [0, canvas.height, free.top, free.bottom]
     const events = [
       ...new Set(
-        cards.flatMap((card) => {
+        [...cards, ...frames].flatMap((card) => {
           const [start, size] = axis === 'x' ? [card.x, card.width] : [card.y, card.height]
           return edges.flatMap((edge) => [edge - start * zoom, edge - (start + size) * zoom])
         }),
@@ -263,10 +270,18 @@ function readablePart(cards: readonly Box[], canvas: Size, free: Rect, panels: r
   // What the cards do along one axis at a move, a bit each: off the canvas, cut by its edge, in
   // the free room, over each panel. Worked out once per move; a pair of moves is then a few words.
   // Along the height on a phone too: in the toolbar's room (`strip`), near the title (`high`), below the free room (`low`).
-  type Along = { off: Uint32Array; cut: Uint32Array; free: Uint32Array; panels: Uint32Array[]; strip: Uint32Array; high: Uint32Array; low: Uint32Array }
+  // The frames' too: off the canvas, cut by its edge where they fit across it (`framesOff`, `framesCut`).
+  type Along = { off: Uint32Array; cut: Uint32Array; free: Uint32Array; panels: Uint32Array[]; strip: Uint32Array; high: Uint32Array; low: Uint32Array; framesOff: boolean[]; framesCut: boolean[] }
   const along = (zoom: number, axis: 'x' | 'y', move: number): Along => {
     const [size, low, high] = axis === 'x' ? [canvas.width, free.left, free.right] : [canvas.height, free.top, free.bottom]
-    const sets: Along = { off: new Uint32Array(words), cut: new Uint32Array(words), free: new Uint32Array(words), panels: panels.map(() => new Uint32Array(words)), strip: new Uint32Array(words), high: new Uint32Array(words), low: new Uint32Array(words) }
+    const sets: Along = { off: new Uint32Array(words), cut: new Uint32Array(words), free: new Uint32Array(words), panels: panels.map(() => new Uint32Array(words)), strip: new Uint32Array(words), high: new Uint32Array(words), low: new Uint32Array(words), framesOff: [], framesCut: [] }
+    for (const frame of frames) {
+      const [from, length] = axis === 'x' ? [frame.x, frame.width] : [frame.y, frame.height]
+      const start = from * zoom + move
+      const end = start + length * zoom
+      sets.framesOff.push(end <= 0 || start >= size)
+      sets.framesCut.push(length * zoom <= size + EPSILON && (start < -EPSILON || end > size + EPSILON))
+    }
     cards.forEach((card, at) => {
       const start = (axis === 'x' ? card.x : card.y) * zoom + move
       const end = start + (axis === 'x' ? card.width : card.height) * zoom
@@ -296,9 +311,10 @@ function readablePart(cards: readonly Box[], canvas: Size, free: Rect, panels: r
    * How good a view is, smaller first: the cards the canvas's edge cuts; the focus in the free room,
    * clear of the panels (less); on a phone, an empty band under the title over BAND px while cards
    * lie below; the cards on the canvas but not there (under a panel, the title, the toolbar); the
-   * cards there (less).
+   * cards there (less). `bandFirst`: the band first, the focus before the cuts (a phone's view
+   * that would open on that band, below).
    */
-  const judged = (xs: Along, ys: Along) => {
+  const judged = (xs: Along, ys: Along, bandFirst = false) => {
     let [cuts, seen, all, covered, near, below] = [0, 0, 0, 0, 0, 0]
     for (let word = 0; word < words; word++) {
       const on = ~xs.off[word]! & ~ys.off[word]!
@@ -312,9 +328,23 @@ function readablePart(cards: readonly Box[], canvas: Size, free: Rect, panels: r
       all += count(shown)
       seen += count(shown & focal[word]!)
     }
-    return [cuts, -seen, below > 0 && near === 0 ? 1 : 0, covered, -all]
+    frames.forEach((_, at) => {
+      if (!xs.framesOff[at] && !ys.framesOff[at] && (xs.framesCut[at] || ys.framesCut[at])) cuts++
+    })
+    const band = below > 0 && near === 0 ? 1 : 0
+    return bandFirst ? [band, -seen, cuts, covered, -all] : [cuts, -seen, band, covered, -all]
   }
-  let best: { zoom: number; x: number; y: number; key: number[]; far: number; xs: number[]; ys: number[] } | undefined
+  type Best = { zoom: number; x: number; y: number; key: number[]; far: number; xs: number[]; ys: number[] }
+  const better = (key: number[], far: number, than: Best | undefined) => {
+    const order = than ? ranks(key, than.key) : -1
+    return order < 0 || (order === 0 && far < than!.far)
+  }
+  // On a phone, the best view with the band first too: where the best that cuts no card opens on
+  // that band (the people's row kept off the canvas's sides went below it, and the top half of the
+  // canvas was empty: the critique of 2026-12-14, J171), this one is shown, a card cut at a side
+  // rather. A canvas this narrow cuts one at some side wherever the view stands.
+  let best: Best | undefined
+  let banded: Best | undefined
   for (const step of NEARER) {
     const zoom = least * step
     const xs = moves(zoom, 'x')
@@ -324,13 +354,27 @@ function readablePart(cards: readonly Box[], canvas: Size, free: Rect, panels: r
     for (const x of xs) {
       const across = along(zoom, 'x', x)
       for (const [index, y] of ys.entries()) {
-        const key = [...judged(across, downs[index]!), -step]
         const far = Math.hypot(x - aim.x, y - aim.y)
-        const order = best ? ranks(key, best.key) : -1
-        if (order < 0 || (order === 0 && far < best!.far)) best = { zoom, x, y, key, far, xs, ys }
+        const key = [...judged(across, downs[index]!), -step]
+        if (better(key, far, best)) best = { zoom, x, y, key, far, xs, ys }
+        if (!phone) continue
+        const bandKey = [...judged(across, downs[index]!, true), -step]
+        if (better(bandKey, far, banded)) banded = { zoom, x, y, key: bandKey, far, xs, ys }
       }
     }
   }
+  /** How far under the title the first card on the canvas stands in a view (px): the empty top. */
+  const emptyTop = (view: Best) => {
+    const tops = cards
+      .map((card) => ({ x: card.x * view.zoom + view.x, y: card.y * view.zoom + view.y, width: card.width * view.zoom, height: card.height * view.zoom }))
+      .filter((box) => box.x + box.width > 0 && box.x < canvas.width && box.y + box.height > free.top && box.y < canvas.height)
+      .map((box) => box.y)
+    return tops.length === 0 ? 0 : Math.max(0, Math.min(...tops) - free.top)
+  }
+  // Only where that band is a good part of the room: a smaller one is the price of no card cut,
+  // and the box a step of the tour lights (J65) stays whole.
+  const bandFirst = phone && best!.key[2] === 1 && banded!.key[0] === 0 && emptyTop(best!) > (free.bottom - free.top) / 4
+  if (bandFirst) best = banded
   const { zoom, key, xs, ys } = best!
   let { x, y } = best!
   // In the middle of the stretch where it stays as good: across, then up and down.
@@ -343,7 +387,7 @@ function readablePart(cards: readonly Box[], canvas: Size, free: Rect, panels: r
     const middle = (moves[low]! + moves[high]!) / 2
     return ranks(judge(middle), good) === 0 ? middle : at
   }
-  x = centred(xs, x, (move) => judged(along(zoom, 'x', move), along(zoom, 'y', y)))
-  if (!room.top) y = centred(ys, y, (move) => judged(along(zoom, 'x', x), along(zoom, 'y', move)))
+  x = centred(xs, x, (move) => judged(along(zoom, 'x', move), along(zoom, 'y', y), bandFirst))
+  if (!room.top) y = centred(ys, y, (move) => judged(along(zoom, 'x', x), along(zoom, 'y', move), bandFirst))
   return { x, y, zoom }
 }

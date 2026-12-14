@@ -44,12 +44,17 @@ const props = defineProps<{
   umlInUse?: boolean
   /** The box is on a view in SysML's notation (J140): the form asks what it is in SysML. */
   sysmlInUse?: boolean
+  /**
+   * What a part has from its definition (J152, J172): the part that has it and the definition that
+   * says it. Shown read-only, as nothing of it is changed here, with a way to that definition.
+   */
+  inherited?: { usage: string; definition?: string }
 }>()
 const name = defineModel<string>('name', { required: true })
 const details = defineModel<{ description: string; technology: string; instances: string; external: boolean; shape: BoxShape | ''; columns: ColumnRow[]; uml: UmlForm; sysml: SysmlForm }>('details', {
   required: true,
 })
-const emit = defineEmits<{ add: []; cancel: [] }>()
+const emit = defineEmits<{ add: []; cancel: []; openDefinition: [] }>()
 
 const hasTechnology = computed(
   () => props.kind === 'container' || props.kind === 'component' || props.kind === 'infrastructureNode' || props.kind === 'deploymentNode',
@@ -225,6 +230,8 @@ watch(name, (now) => {
   if (now.trim() !== '') nameMissing.value = false
 })
 function add() {
+  // Nothing of an inherited box is saved: its definition says it (J172).
+  if (props.inherited !== undefined) return
   if (!props.edit && !isNote.value && !isConstraint.value && props.linked === undefined && name.value.trim() === '') {
     nameMissing.value = true
     titleField.value?.$el.focus()
@@ -247,8 +254,13 @@ function add() {
       </span>
       {{ title }}
     </p>
+    <!-- What a part has from its definition is shown, not changed (J172): the form said Save and
+         the change was refused after the typing, which was lost (the critique of 2026-12-14). -->
+    <p v-if="inherited" role="note" class="text-muted-foreground rounded-md border border-dashed px-2 py-1.5 text-xs">
+      "{{ inherited.usage }}" has this from its definition{{ inherited.definition ? ` "${inherited.definition}"` : '' }}: change it there.
+    </p>
     <!-- Its fields scroll in the room the form has, under Save and Cancel, which stay in sight (#80). -->
-    <div class="-m-1.5 flex min-h-0 flex-col gap-2 overflow-y-auto overscroll-contain p-1.5">
+    <fieldset :disabled="inherited !== undefined" class="-m-1.5 flex min-h-0 min-w-0 flex-col gap-2 overflow-y-auto overscroll-contain border-0 p-1.5">
       <!-- "Title", not "Name": iOS Safari offers a contact for any field called "Name", whatever its
            autocomplete says, and the name of a box is no person's. Each field says its name over it (J127). -->
       <div v-if="!isNote" class="flex flex-col gap-1">
@@ -515,8 +527,12 @@ function add() {
           </div>
         </div>
       </template>
+    </fieldset>
+    <div v-if="inherited" class="flex justify-end gap-1">
+      <Button type="button" variant="ghost" @click="emit('cancel')">Close</Button>
+      <Button v-focus type="button" @click="emit('openDefinition')">Open {{ inherited.definition ?? 'its definition' }}</Button>
     </div>
-    <div class="flex justify-end gap-1">
+    <div v-else class="flex justify-end gap-1">
       <Button type="button" variant="ghost" @click="emit('cancel')">Cancel</Button>
       <Button type="submit">{{ edit ? 'Save' : 'Add' }}</Button>
     </div>

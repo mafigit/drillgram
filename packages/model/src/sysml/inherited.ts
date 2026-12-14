@@ -353,10 +353,26 @@ export function inheritedChangeProblem(ws: Workspace, event: WorkspaceEvent): st
   const ids = [...(EDITED[event.type]?.(event as never) ?? []), ...(inside === undefined ? [] : [inside])]
   const copy = ids.map((id) => byId.get(id)).find(isInherited)
   if (copy === undefined) return undefined
+  const { usage, definition } = inheritedFrom(ws, copy.id, byId)!
+  const where = definition === undefined ? 'its definition' : `its definition "${definition.name}"`
+  return `"${copy.name}" is what "${usage?.name ?? copy.name}" has from ${where}: change it there.`
+}
+
+/**
+ * Where a box a part has from its definition comes from (J152): the part that has it (`usage`, the
+ * box it stands in) and the part def that says it (`definition`), where they are. `undefined` for
+ * a box of its own. Its form shows it read-only and opens the definition (J172).
+ */
+export function inheritedFrom(
+  ws: Workspace,
+  id: string,
+  byId: ReadonlyMap<string, ModelObject> = new Map(ws.model.objects.map((o) => [o.id, o])),
+): { copy: ModelObject; usage?: ModelObject; definition?: ModelObject } | undefined {
+  const copy = byId.get(id)
+  if (copy === undefined || !isInherited(copy)) return undefined
   const usage = byId.get(copy.parent ?? '')
   const member = byId.get(copy.sysml!.inherited!)
   let definition = member === undefined ? undefined : byId.get(member.parent ?? '')
   for (let steps = 0; definition !== undefined && definition.sysml?.metaclass !== 'PartDefinition' && steps <= byId.size; steps++) definition = byId.get(definition.parent ?? '')
-  const where = definition === undefined ? 'its definition' : `its definition "${definition.name}"`
-  return `"${copy.name}" is what "${usage?.name ?? copy.name}" has from ${where}: change it there.`
+  return { copy, ...(usage !== undefined && { usage }), ...(definition !== undefined && { definition }) }
 }

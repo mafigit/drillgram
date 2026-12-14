@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useResizeObserver } from '@vueuse/core'
 import { Panel } from '@xyflow/vue'
 import { useMedia } from '../../composables/useTouch'
@@ -75,29 +75,34 @@ const UML_LOOK: Record<UmlKeyRelationship, { dashed?: boolean; start?: 'hollow-d
 /** A shape's outline, small, as the card draws it. */
 const outline = (sign: KeySign & { type: 'shape' }) => boxShape(sign.shape, 20, 16)
 
-// Below 1024 px (a phone, a tablet in portrait) the key would cover a good part of the diagram: it
-// starts folded into its name. How it was left is kept in the browser.
+// The key folds into its name at every width, as any panel over the diagram (the critique of
+// 2026-12-14). Below 1024 px (a phone, a tablet in portrait) it would cover a good part of the
+// diagram: there it starts folded; wider it starts open. How it was left is kept in the browser
+// and holds at every width from then on.
 const narrow = useMedia('(max-width: 1023px)')
 const KEY_STATE = 'drillgram.key'
-function keptOpen(): boolean {
+function kept(): boolean | undefined {
   try {
-    return window.localStorage.getItem(KEY_STATE) === 'open'
+    const state = window.localStorage.getItem(KEY_STATE)
+    return state === 'open' ? true : state === 'folded' ? false : undefined
   } catch {
-    return false
+    return undefined
   }
 }
 // The key grows as its entries say what they mean: the canvas may then show the diagram again,
 // clear of it (CanvasControls.vue).
 const box = ref<HTMLElement>()
 useResizeObserver(box, () => emit('resize'))
-const unfolded = ref(keptOpen())
-watch(unfolded, (now) => {
+const chosen = ref(kept())
+const unfolded = computed(() => chosen.value ?? !narrow.value)
+function fold() {
+  chosen.value = !unfolded.value
   try {
-    window.localStorage.setItem(KEY_STATE, now ? 'open' : 'folded')
+    window.localStorage.setItem(KEY_STATE, chosen.value ? 'open' : 'folded')
   } catch {
     // No storage (a private window): as long as the page.
   }
-})
+}
 
 // The entry whose meaning is being typed, and what is typed.
 const editing = ref<string>()
@@ -128,7 +133,10 @@ function cancel() {
   <!-- Above the toolbar of a canvas under 1280 px wide: it takes the whole width on a phone, on a
        tablet it reaches under the key, which lists every colour, shape and line (J92), and so it
        does on a desktop beside a lesson's column (J168). The canvas's width, not the screen's. -->
-  <Panel v-if="entries.length > 0 || (leftOff?.length ?? 0) > 0" data-canvas-key position="bottom-left" class="mb-6! flex flex-col items-start gap-2 @max-[80rem]:mb-20!">
+  <!-- On a phone, unfolded, it stands over the zoom and the status above it (CanvasControls.vue,
+       `--controls-room`), whose buttons are a finger's size there and take that row's width (J173):
+       folded it has its place beside them. -->
+  <Panel v-if="entries.length > 0 || (leftOff?.length ?? 0) > 0" data-canvas-key position="bottom-left" class="mb-6! flex flex-col items-start gap-2 @max-[80rem]:mb-20!" :class="{ 'max-sm:@max-[40rem]:mb-[calc(5rem+var(--controls-room,3.5rem)+0.375rem)]!': unfolded && entries.length > 0 }">
     <!-- Left off this view (J94): what the view leaves off, as the C4 book asks a diagram to say.
          A name pressed shows it again. -->
     <div
@@ -159,41 +167,42 @@ function cancel() {
       role="region"
       aria-label="Key"
       class="bg-popover/90 max-h-[60vh] max-w-56 overflow-y-auto rounded-xl border px-3 py-2 text-xs shadow-sm backdrop-blur"
+      :class="{ 'max-sm:@max-[40rem]:max-h-[max(2.5rem,min(60vh,var(--key-room,60vh)))]': unfolded }"
     >
-      <!-- The whole head of the folded key takes the press, its padding too: 32 px high where its
-           word alone was 16 (WCAG 2.5.8; the audit of 2026-12-13, J158). -->
+      <!-- The whole head of the key takes the press, its padding too: 32 px high where its word
+           alone was 16 (WCAG 2.5.8; the audit of 2026-12-13, J158). It folds the key at every
+           width (J169). -->
       <button
-        v-if="narrow"
         type="button"
         class="text-muted-foreground -mx-3 -mt-2 flex w-[calc(100%+1.5rem)] items-center justify-between gap-2 px-3 py-2 font-medium tracking-wide uppercase"
         :class="unfolded ? 'mb-0' : '-mb-2'"
         :aria-expanded="unfolded"
         aria-label="Key"
-        @click="unfolded = !unfolded"
+        @click="fold"
       >
         Key
-        <ChevronUpIcon class="size-3.5 transition-transform" :class="{ 'rotate-180': unfolded }" aria-hidden="true" />
-      </button>
-      <!-- The marker of hints (J87) beside the key's name: it is the editor's, not the diagram's,
-           and takes no row of its own, so the key grows no higher over the cards for it. -->
-      <div v-else class="mb-1.5 flex items-center justify-between gap-2">
-        <p class="text-muted-foreground font-medium tracking-wide uppercase">Key</p>
-        <span v-if="hints" data-testid="key-hint" class="flex items-center gap-1" title="Hint: a rule of the notation is not kept">
-          <span class="hint-key grid size-4 shrink-0 place-items-center rounded-full">
-            <LightbulbIcon class="size-2.5" aria-hidden="true" />
+        <span class="flex items-center gap-2">
+          <!-- The marker of hints (J87) beside the key's name: it is the editor's, not the
+               diagram's, and takes no row of its own, so the key grows no higher over the cards
+               for it. On a phone it is an entry of the list. -->
+          <span v-if="hints && !narrow" data-testid="key-hint" class="flex items-center gap-1 normal-case tracking-normal font-normal" title="Hint: a rule of the notation is not kept">
+            <span class="hint-key grid size-4 shrink-0 place-items-center rounded-full">
+              <LightbulbIcon class="size-2.5" aria-hidden="true" />
+            </span>
+            Hint
           </span>
-          Hint
+          <ChevronUpIcon class="size-3.5 transition-transform" :class="{ 'rotate-180': unfolded }" aria-hidden="true" />
         </span>
-      </div>
+      </button>
       <!-- The magnifier's mark (ObjectNode.vue): the editor's too, so a line under the key's name. -->
-      <p v-if="parts && (!narrow || unfolded)" class="mb-1.5 flex items-center gap-2" title="Has parts: open it to see what is inside">
+      <p v-if="parts && unfolded" class="mb-1.5 flex items-center gap-2" title="Has parts: open it to see what is inside">
         <span class="key-parts-sign relative grid h-5 w-5 shrink-0 place-items-center" aria-hidden="true">
           <ZoomInIcon class="size-3.5" />
           <span class="key-parts-dot" />
         </span>
         <span data-testid="key-parts">Has parts</span>
       </p>
-      <ul v-if="!narrow || unfolded" aria-label="Key" class="flex flex-col gap-1.5">
+      <ul v-if="unfolded" aria-label="Key" class="flex flex-col gap-1.5">
         <li v-for="entry in entries" :key="entry.id" class="flex items-start gap-2">
           <!-- The sign, drawn as the diagram draws the thing: a kind as the card's chip, its glyph on a tint of its colour.
                A square, but an instance count, which is as wide as it is ("x2..6", J84). -->

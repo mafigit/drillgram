@@ -41,9 +41,10 @@ const parts = computed(() => {
               v-for="item in part.items"
               :key="item.id"
               class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 outline-none pointer-coarse:min-h-10"
+              :class="{ 'text-destructive': item.destructive }"
               @select="item.run()"
             >
-              <component :is="item.icon" class="text-muted-foreground size-4" aria-hidden="true" />
+              <component :is="item.icon" class="size-4" :class="item.destructive ? 'text-destructive' : 'text-muted-foreground'" aria-hidden="true" />
               {{ item.label }}
               <span v-if="item.detail" class="text-muted-foreground ml-auto pl-3 text-xs tabular-nums">{{ item.detail }}</span>
             </DropdownMenuItem>

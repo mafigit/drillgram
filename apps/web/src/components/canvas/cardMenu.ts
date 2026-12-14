@@ -1,5 +1,5 @@
 import type { Component } from 'vue'
-import { BracesIcon, ContainerIcon, CornerDownRightIcon, EyeOffIcon, LocateFixedIcon, ShapesIcon, SplineIcon, ScrollTextIcon, SquarePlusIcon, TagIcon, WaypointsIcon } from '@lucide/vue'
+import { BracesIcon, ContainerIcon, CornerDownRightIcon, EyeOffIcon, LocateFixedIcon, ShapesIcon, SplineIcon, ScrollTextIcon, SquarePlusIcon, TagIcon, Trash2Icon, WaypointsIcon } from '@lucide/vue'
 import { isPort } from '@drillgram/model'
 import type { CanvasActions, ObjectNode } from './types'
 
@@ -21,6 +21,8 @@ export interface CardMenuItem {
   group?: CardMenuGroup
   /** Said after the label, muted: how many cards it acts on ("3 cards"). */
   detail?: string
+  /** It takes something away (Delete): said in red. */
+  destructive?: boolean
   run: () => void
 }
 
@@ -78,5 +80,9 @@ function cardMenuItems(card: CardMenuOf, actions: CanvasActions): CardMenuItem[]
     ...(!locked && !isNote && !isPortCard && card.umlHere ? [{ id: 'port', label: 'Add port', icon: SquarePlusIcon, group: 'model' as const, run: () => actions.addPort(id) }] : []),
     // An OCL constraint on any box but a sticky note (UML 10/15): a note stuck on it; where UML is in use.
     ...(!locked && !isNote && card.umlHere ? [{ id: 'constraint', label: 'Add constraint', icon: BracesIcon, group: 'model' as const, run: () => actions.addConstraint(id) }] : []),
+    // Delete, last of what is done to this card: every other way to act on a card has it (the
+    // right-click menu, the toolbar, the Delete key), the menu that says "More" did not (the
+    // critique of 2026-12-14, J169).
+    ...(!locked ? [{ id: 'delete', label: 'Delete', icon: Trash2Icon, destructive: true, run: () => actions.remove(id) }] : []),
   ]
 }

@@ -8,7 +8,7 @@ file under `apps/web/e2e/`, named after its entry. A journey whose feature is no
 Projects: `chromium` (desktop), `webkit` (desktop, closest to iOS Safari) and `tablet` (iPad,
 touch). Journeys run on all three unless the entry says otherwise. The project `phone` (iPhone,
 touch) runs J2 (its steady tool bar), J65, J119, J123, J130, J132, J156, J158, J159, J160, J163,
-J164 and J167 only.
+J164, J167, J171 and J173 only.
 
 The journeys run against the server (`apps/server`) with the built app, on a database of its
 own. Every test starts signed in, as a user made for it with an empty workspace; "open the app"
@@ -4459,7 +4459,7 @@ its left corner: the magnifier in the green of "Has parts", with its dot, 24 px 
 down to zoom 0.3 (further out a third of the card, so it never hides the name), clear of the kind's chip, the name and the card's tools ("Open Web Shop, 4
 parts"); pressed, it opens the box. A box without parts has none; it opens from its chip, the
 bar over it or Enter. A card's own tools (Edit, Colour, Icons, Copy, More actions) keep 24 px of
-the screen out there too, and the bar over the selected card stands clear of them where there is room (else of the cards around it: it holds the same). A double-click on a
+the screen out there too; selected, the card's tools wait while the bar over it holds them (J169). A double-click on a
 box with parts opens it, wherever on the card; its name and text are written in its form
 ("Edit"). A double-click on a box without parts writes its name or text as ever. A card's
 tools float on a chip of paper over its top edge, with a shadow, so the lines of a shape (a
@@ -5762,3 +5762,61 @@ Test: `apps/web/e2e/j168-the-editor-beside-a-lesson.spec.ts`
 Expected: "Courses" is in More, beside "Take the tour". With the lesson's column beside it the key
 ("Person" in sight) and the toolbar lie clear of each other. A closed lesson is one press away in the top bar for as long as it is
 closed: "Resume lesson" opens it at the first step not done and is then gone. No console errors.
+
+## J169 One set of actions for a selected card, and a key that folds on a desktop
+
+Test: `apps/web/e2e/j169-one-set-of-actions-and-a-key-that-folds.spec.ts`
+
+1. Open the bookshop example at 1440 by 900 and fit it to the screen (zoomed far out).
+2. Select "Web Shop", leaving the pointer on it. Open "More actions" in the bar over it.
+3. Press "Delete" there; undo.
+4. Fold the key with its name, reload.
+
+Expected: far out the bar over the selected card is its one set of actions: the card's own chip of
+buttons waits with the pointer on the card too, on a touch screen as well. The bar lies over no
+label of the card's own lines. Its "More actions" has "Delete", in red, last of "This card":
+it deletes the card, after the question a box with parts asks, and undo brings it back. The key folds into its name at 1440 px as on a
+phone, and stays folded after the reload. No console errors.
+
+## J170 A theme kept on Home
+
+Test: `apps/web/e2e/j170-a-theme-kept-on-home.spec.ts`
+
+1. Open a workspace and choose "Dark" in More.
+2. Go Home and reload.
+
+Expected: Home is drawn dark after the reload, as the workspace was: the theme is put on the page
+before its first page draws, whichever it is. No console errors.
+
+## J171 A phone opens on the diagram's people
+
+Test: `apps/web/e2e/j171-a-phone-opens-on-the-people.spec.ts` (on the phone only)
+
+1. Open the bookshop example on a phone 390 by 844.
+
+Expected: the first card stands near the top of the canvas, under the title: the canvas does not
+open on its top half empty. "Customer" and "Support Agent" are in sight. No console errors.
+
+## J172 What a part has from its definition is shown, and opens there
+
+Test: `apps/web/e2e/j172-an-inherited-part-opens-its-definition.spec.ts`
+
+1. Import a robot in SysML whose parts are typed by part defs with ports; open the robot.
+2. Open the form of "controller", a part the sensing part has from its definition "Sensing".
+3. Press "Open Sensing".
+
+Expected: the lines from the supply's port to the ports of the parts inside "sensing" leave their
+ports on the side away from the port's card and cross no card. The form of "controller" says it is
+what "sensing" has from its definition "Sensing", to be changed there: its fields cannot be typed
+in, it has no Save. "Open Sensing" closes it and opens the view inside "Sensing". No console errors.
+
+## J173 A phone's controls in one row, a finger's size
+
+Test: `apps/web/e2e/j173-a-phones-controls-in-one-row.spec.ts` (on the phone only)
+
+1. Open the bookshop example on a phone; unfold the key.
+
+Expected: "Model views", the hints and the zoom are in one bar over the toolbar. Each of its
+buttons and each of the diagram tools is 44 px high or more, the controls 44 px wide too, and the
+header's buttons 44 px high; the toolbar keeps to the screen. The unfolded key stands over the
+bar, clear of it. No console errors.

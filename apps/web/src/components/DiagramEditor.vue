@@ -196,6 +196,7 @@ import {
   canMoveSysmlView,
   sysmlViewMetaclassProblem,
   inheritedChangeProblem,
+  inheritedFrom,
   outsideNameBox,
   portNameOutside,
   sysmlTitle,
@@ -2078,6 +2079,22 @@ function startEditing(objectId: string, at: Point) {
   editing.value = { id: objectId, kind: object.kind, at }
 }
 
+/**
+ * What the card being edited has from its definition (J152): its form shows it read-only and
+ * offers that definition (J172), where it offered Save and the change was then refused.
+ */
+const editingFrom = computed(() => (editing.value === undefined ? undefined : inheritedFrom(workspace.value, editing.value.id)))
+const editingInherited = computed(() => {
+  const from = editingFrom.value
+  return from && { usage: from.usage?.name ?? from.copy.name, ...(from.definition && { definition: from.definition.name }) }
+})
+/** "Open Sensing" in the form of what a part has from it: the view inside the definition, where it is changed. */
+function openEditedDefinition() {
+  const definition = editingFrom.value?.definition
+  editing.value = undefined
+  if (definition) open(definition.id)
+}
+
 function commitEditing() {
   const now = editing.value
   editing.value = undefined
@@ -2337,6 +2354,7 @@ const canvasActions: CanvasActions = {
   pickIcons: (objectId, at) => frozen.value || (iconsOf.value = { id: objectId, at }),
   edit: startEditing,
   copy: (objectId) => copyCards([objectId]),
+  remove: (objectId) => removeSelected([objectId]),
   colourAsked: ref<string>(),
   whereUsed: showUsages,
   connectFrom: (id: string) => (connectingFrom.value = id),
@@ -4786,8 +4804,9 @@ function letGoOfCard() {
 // The bar stands beside the card, as the card is on the screen now (it follows a pan, a zoom, a
 // drag): at most 24 px off it, above it first, then below, right or left (barPlace.ts). It never
 // covers the card it is about, nor another card, any control on the canvas a finger presses or
-// drags (FINGER_TARGETS), the card's own tools, the key or another panel over the canvas; a
-// line it may lie over, and a line's label where no place clear of the labels is that near.
+// drags (FINGER_TARGETS), the card's own tools, the key or another panel over the canvas, nor a
+// label of the card's own lines; a line it may lie over, and another line's label where no place
+// clear of the labels is that near.
 // Where no place is that near
 // (a dense view), it stands further off (formPlace.ts) and its first line names the card, so
 // the link to the card is not lost (#73). Only zoomed far out (below 0.9, CanvasControls.vue
@@ -4872,7 +4891,9 @@ const { pause: stopFollowing, resume: followCard } = useRafFn(
         parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth)
       const width = Math.min(room.width - 2 * ROW_EDGE, Math.max(tools.width, Math.ceil(need)))
       const left = Math.max(ROW_EDGE, Math.min(tools.left - room.left + (tools.width - width) / 2, room.width - ROW_EDGE - width))
-      const placed = { left: `${Math.round(left)}px`, width: `${Math.round(width)}px`, bottom: `${Math.round(room.bottom - tools.bottom)}px`, minHeight: `${Math.round(tools.height)}px` }
+      // To the half px the toolbar stands at (it is centred): rounded, the bar stood half a px past it.
+      const px = (value: number) => `${Math.round(value * 2) / 2}px`
+      const placed = { left: px(left), width: px(width), bottom: px(room.bottom - tools.bottom), minHeight: px(tools.height) }
       if (Object.entries(placed).some(([key, value]) => selectionBarStyle.value[key] !== value)) selectionBarStyle.value = placed
       return
     }
@@ -4883,12 +4904,18 @@ const { pause: stopFollowing, resume: followCard } = useRafFn(
     const [room, at] = [bar.parentElement.getBoundingClientRect(), card.getBoundingClientRect()]
     const panels = floatingPanels(canvas, room)
     const size = { width: bar.offsetWidth, height: bar.offsetHeight }
-    // The card's own tools float over its top edge (J123): the bar stands clear of them too, shown
-    // or not. They come and go with the pointer (with a mouse far out they wait while it is away,
-    // J154): a bar placed anew each time jumped away from the pointer on its way to it.
-    const chip = card.querySelector('.card-tools')?.getBoundingClientRect()
+    // The card's own tools float over its top edge (J123). While the bar shows they wait (main.css
+    // `.has-card-bar`, J169): the bar has what they have, and a selected card has one set of
+    // actions. Only brought back by the keyboard or an open menu of theirs, the bar stands clear of them.
+    const chipOf = card.querySelector('.card-tools')
+    const chip = chipOf?.checkVisibility({ visibilityProperty: true }) ? chipOf.getBoundingClientRect() : undefined
     const tools = chip && chip.width > 0 && chip.height > 0 ? chip : undefined
-    const asked = JSON.stringify([at, size, panels, room.width, room.height, tools])
+    // The labels of the card's own lines, brought out by its selection to be read: they come a
+    // moment after it (farLabels.ts), and the bar beside the card never lies over them.
+    const ownLabels = [...canvas.querySelectorAll('.edge-label.is-lit .vue-flow__edge-textwrapper')]
+      .map((label) => label.getBoundingClientRect())
+      .filter((label) => label.width > 0 && label.height > 0)
+    const asked = JSON.stringify([at, size, panels, room.width, room.height, tools, ownLabels])
     if (asked === selectionBarFor) return
     selectionBarFor = asked
     const box = (r: DOMRect) => ({ x: r.left - room.left, y: r.top - room.top, width: r.width, height: r.height })
@@ -4905,6 +4932,7 @@ const { pause: stopFollowing, resume: followCard } = useRafFn(
     const shown = (elements: Element[]) => elements.map((target) => box(target.getBoundingClientRect())).filter((other) => other.width > 0 && other.height > 0)
     const isLabel = (target: Element) => target.matches('.vue-flow__edge-textwrapper')
     const [cards, labels] = [shown(targets.filter((target) => !isLabel(target))), shown(targets.filter(isLabel))]
+    const own = ownLabels.map(box)
     // The bar as it stands beside the card, without the card's name (its line, where the card has
     // nothing more to say), and its width with the words of its buttons and with their signs alone:
     // a word takes its own width and the gap before it.
@@ -4916,7 +4944,7 @@ const { pause: stopFollowing, resume: followCard } = useRafFn(
       0,
     )
     const beside = (width: number) => {
-      const near = placeBeside({ card: box(at), size: { width, height: plain.height }, cards, labels, tools: tools && box(tools), panels, room })
+      const near = placeBeside({ card: box(at), size: { width, height: plain.height }, cards, labels, own, tools: tools && box(tools), panels, room })
       return near && { middle: near, width, height: plain.height }
     }
     const [withWords, withSigns] = selectionBarWords.value ? [plain.width, plain.width - words] : [plain.width + words, plain.width]
@@ -7290,9 +7318,11 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                 :uml-in-use="umlView"
                 :sysml-in-use="sysmlView"
                 :linked="linkedFrom(workspace.model.objects.find((o) => o.id === editing!.id))"
+                :inherited="editingInherited"
                 edit
                 @add="commitEditing"
                 @cancel="editing = undefined"
+                @open-definition="openEditedDefinition"
               />
             </div>
           </div>

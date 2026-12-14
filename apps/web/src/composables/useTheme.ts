@@ -41,6 +41,15 @@ export function useTheme(): { theme: Ref<Theme>; set: (theme: Theme) => void } {
   return { theme, set }
 }
 
+/**
+ * Put the theme on the page before the app's first page draws, whatever that page is: Home has no
+ * header to choose one in, and opened it came up light where Dark was chosen (the critique of
+ * 2026-12-14, J170).
+ */
+export function applyTheme(): void {
+  apply(stored() ?? system())
+}
+
 function stored(): Theme | undefined {
   const value = window.localStorage.getItem(THEME_KEY)
   return THEMES.find((theme) => theme.id === value)?.id

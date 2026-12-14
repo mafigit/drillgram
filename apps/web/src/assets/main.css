@@ -508,10 +508,13 @@
 /* On a phone a panel beside the canvas (DiagramEditor.vue `side-panel`: the history, the hints, the
    tags, where a box is used and the rest) opens below the view's title row, which takes the
    width there, and on paper of its own: at 90% the row printed through it and ran into its
-   heading (#81). `--title-below` is where the row ends, one row or two. */
+   heading (#81). `--title-below` is where the row ends, one row or two. It ends above the floating
+   toolbar (16 px off the bottom, 58 px high with its 44 px buttons) and 10 px of air: J119's hints
+   ran under it once the toolbar grew to a finger's size. */
 @media (width < 40rem) {
   .side-panel {
     top: calc(var(--title-below, 3.5rem) + 0.5rem);
+    max-height: min(40vh, calc(100% - var(--title-below, 3.5rem) - 0.5rem - 5.25rem));
     background-color: var(--popover);
     backdrop-filter: none;
   }
@@ -683,6 +686,29 @@
    behind: the hover a browser keeps after a tap showed a label 7 times its size on a phone. */
 .is-far-labels .edge-label:not(.is-near, .is-legible, .is-pointed) {
   display: none;
+}
+
+/* A finger's size, 44 px (WCAG 2.5.5, the critique of 2026-12-14, J173): the controls over the
+   canvas where the pointer is a finger. The header's buttons as high: a row of ten has no room for
+   them as wide on a phone, 390 px. */
+@media (pointer: coarse) {
+  [data-canvas-controls] button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  /* As high on a phone, not as wide: the bar of seven keeps to a screen 360 px wide (J158). */
+  #diagram-tools button:not(form *) {
+    min-height: 44px;
+
+    @media (min-width: 640px) {
+      min-width: 44px;
+    }
+  }
+
+  header :is(button, a[href]) {
+    min-height: 44px;
+  }
 }
 
 /* A finger finds a line far out by a band a fingertip wide, 24 px of the screen, not the 20 px
@@ -1115,17 +1141,17 @@
 }
 
 /* Far out the bar over the selected card has its actions (DiagramEditor.vue, J154): the card's own
-   chip then waits for the pointer, else a selected card had two bars side by side with different
-   buttons in each. Only far out (`is-far`), where the bar is drawn: nearer it waits and the chip is
-   the only one. With a mouse only: a finger has no hover to bring the chip back, and a tap on it
-   fell through to the canvas and let the card go. Its signs grow as its buttons do, 12 px of the screen at the least. */
-@media (hover: hover) and (pointer: fine) {
-  .has-card-bar .vue-flow.is-far .vue-flow__node.selected .object-card:not(:hover) .card-tools:not(:focus-within, :has([data-state='open'])) {
-    visibility: hidden;
-    transition-delay: 0s;
-  }
+   chip then waits, with the pointer on the card too, else a selected card had two sets of actions
+   side by side with different buttons in each (the critique of 2026-12-14, J169). Only far out
+   (`is-far`), where the bar is drawn: nearer it waits and the chip is the only one. On a touch
+   screen too: the bar is a finger's size there, the chip's buttons were not, and a tap on them
+   fell through to the canvas. The keyboard brings it back (`:focus-within`), as an open menu of it keeps it. */
+.has-card-bar .vue-flow.is-far .vue-flow__node.selected .card-tools:not(:focus-within, :has([data-state='open'])) {
+  visibility: hidden;
+  transition-delay: 0s;
 }
 
+/* Its signs grow as its buttons do, 12 px of the screen at the least. */
 .card-tools > button svg {
   width: max(12px, calc(12px / var(--zoom, 1)));
   height: max(12px, calc(12px / var(--zoom, 1)));

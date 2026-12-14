@@ -263,7 +263,10 @@ Tools float over the canvas at its edges: the minimap top right, the key bottom 
 controls bottom right, the add bar bottom centre. Error cards stack in the top right. The
 smallest screens keep that order by giving room back, not by squeezing the map: below 360px wide
 the add bar drops its gaps (each button keeps its size), below 500px high the minimap waits, and a
-folded panel's whole head takes the press (J158).
+folded panel's whole head takes the press (J158). The key folds at every width (J169). On a phone
+"Model views", the hints and the zoom are one bar, and the unfolded key stands over it (J173). On a
+touch screen the canvas's controls are 44px each way, the add bar's buttons and the header's 44px
+high: a phone has no room for them as wide.
 
 The page itself never scrolls (`overflow: clip`). Spacing steps by 2, 4, 6, 8 and 12px inside
 controls and panels; the canvas grid is 24px. Cards are laid out by the layout engine and keep
@@ -342,9 +345,10 @@ Quiet and precise: small, grey, exact.
 - **Tools:** edit and icon buttons appear only when the card is selected or under the pointer,
   on a chip of paper (90%, `shadow-lg`) over the card's top edge, 24px of the screen each, their
   glyphs 12px of the screen or more. **One bar for a selected card:** where the "Selected card"
-  bar stands over it (far out), the chip hides while a mouse is away (it comes back under the
-  pointer or with the focus in it; a finger, which has no hover, keeps it), and the bar's More holds what the chip did ("Colour…", "Duplicate"),
-  in labelled groups: "This card", "The model", "The record" (J154).
+  bar stands over it (far out), the chip waits, the pointer on the card or not, on a touch screen
+  too (it comes back with the focus in it, J169), and the bar's More holds what the chip did
+  ("Colour…", "Duplicate") and Delete, in red, last of "This card", in labelled groups: "This
+  card", "The model", "The record" (J154). The bar never covers a label of the card's own lines.
 - **Badges:** decisions and perspectives sit on the card's edge as small round badges. Far out
   a box with parts has a round badge of 24px of the screen on its bottom edge, lowered under the
   name's last line where the name reaches down: a badge never covers a letter of a name. The badge

@@ -1340,7 +1340,7 @@ Project started 2026-11-03.
   is narrower. Where even that is too little (`tight`), the open level is cut (on a phone it gives
   its room back to the levels above) and the view's title over the canvas, on a phone otherwise
   for screen readers only, says the box in a row of its own over the tabs; the zoom buttons and the key stand above the canvas toolbar and the key folds away
-  (below 1024 px it starts folded, `drillgram.key` keeps how it was left; J8); the view
+  (at every width, J169; below 1024 px it starts folded, `drillgram.key` keeps how it was left; J8); the view
   fits itself when it opens with no card in sight and centres a new card that a fit cannot
   show; a fit (the example coming in, "Fit to screen") goes no further out than where a card's
   name is 12 px of the screen and shows the part with the people and the boxes with parts, and
@@ -1529,7 +1529,7 @@ Project started 2026-11-03.
 - A design critique worked off (J153 to J157, 2026-12-13): a SysML frame says its keyword
   («package», «part def», `frameTag` in `canvas/frameNames.ts`), never "[Box]"; ports are no parts;
   the key explains `^`; an import is shown whole below the title row. A selected card has one bar
-  (the chip hides while the pointer is away; the bar's More has "Colour…" and "Duplicate" in the
+  (the chip waits while the bar shows, J169; the bar's More has "Colour…" and "Duplicate" in the
   groups "This card", "The model", "The record", `cardMenu.ts`). History, Comments and Decisions
   are the group "Record". Delete is red only while it can act. A skip link leads past the canvas to
   the diagram tools, and the editor's middle is `main`. On a phone the note "not all in sight"
@@ -1584,6 +1584,24 @@ Project started 2026-11-03.
 
 ## Main parts
 
+- The editor's re-critique worked off (J169 to J173, 2026-12-14): far out a selected card has one
+  set of actions, the bar: the card's chip waits while it shows, the pointer on the card or not,
+  on a touch screen too (main.css `.has-card-bar`), and the bar keeps clear of the labels of the
+  card's own lines (`own` in `placeBeside`). "More actions" ends "This card" with Delete, in red
+  (`cardMenu.ts`, `CanvasActions.remove`). The key folds at every width, open on a wide screen
+  until it is folded. The theme is put on the page before its first page draws (`applyTheme` in
+  `main.ts`): Home has no header to do it. The form of what a part has from its definition
+  (`inheritedFrom`) is read-only, says so and offers "Open <definition>", where it said Save and
+  the change was refused. The engine keeps a line's ends where they are on a side too short to
+  spread them on (`spread_ends`): two lines on a port's half panicked there, and every line of the
+  view was drawn straight. A phone's fit puts the band under the title before the cuts where the
+  view that cuts no card opens with over a quarter of its room empty under the title (`readablePart`). On a phone "Model views",
+  the hints and the zoom are one bar, the unfolded key stands over it and its status
+  (`--controls-room`, as high as `--key-room` leaves under the title; CanvasControls.vue sets both); on a touch screen the
+  controls are 44 px each way, the tools and the header's buttons 44 px high (main.css). Where the
+  whole does not fit, the fit keeps a frame that fits across whole as it keeps a card
+  (`FitRoom.frames`): the one-row bar moved J65's opened "Web Shop" half off the phone. A panel
+  beside a phone's canvas ends above the taller toolbar (main.css `.side-panel`).
 - **`apps/web`** (`@drillgram/web`): the Vue 3 + Vite + TypeScript app, Vitest unit tests, Playwright e2e
   journeys in `e2e/`.
 - **`packages/model`** (`@drillgram/model`): shared domain types, no Vue imports. `C4Level`, and in

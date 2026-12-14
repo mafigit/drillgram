@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { Panel, storeToRefs, useVueFlow, useVueFlowStore } from '@xyflow/vue'
-import { useEventListener } from '@vueuse/core'
+import { useEventListener, useResizeObserver } from '@vueuse/core'
 import { KeyboardIcon, MaximizeIcon, MinusIcon, PlusIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -9,7 +9,7 @@ import { SHORTCUTS } from './shortcuts'
 import { FRAME } from '@drillgram/model'
 import { CARD } from './geometry'
 import type { Box } from './geometry'
-import { placeFit, toolbarRoom } from './fit'
+import { TITLE_ROOM, TOOLBAR_HEIGHT, placeFit, toolbarRoom } from './fit'
 import { useKeyboard, useNarrow } from '../../composables/useTouch'
 import { floatingPanels } from './formPlace'
 import { FAR_NAME_MOST, farLabelFont, litLabelFont } from './farLabels'
@@ -134,6 +134,19 @@ function keyRoom(): { width: number; height: number } | undefined {
  * which the part a fit shows keeps clear of too (#78).
  */
 const controlsPanel = ref<{ $el: HTMLElement }>()
+// How high these controls stand, the status over the zoom included, as `--controls-room` on the
+// canvas: on a phone the unfolded key stands over them (CanvasKey.vue, J173).
+// So too the room left above them under the title (`--key-room`): the key, as high as that at most,
+// stays clear of the tabs on a short canvas (a lesson's sheet under it, J119).
+function controlsRoomSaid() {
+  const flow = vueFlowRef.value
+  const high = Math.round(controlsPanel.value?.$el?.offsetHeight ?? 0)
+  if (!flow) return
+  flow.style.setProperty('--controls-room', `${high}px`)
+  flow.style.setProperty('--key-room', `${Math.max(0, Math.round(flow.clientHeight - TOOLBAR_HEIGHT - high - 6 - TITLE_ROOM))}px`)
+}
+useResizeObserver(computed(() => controlsPanel.value?.$el), controlsRoomSaid)
+useResizeObserver(vueFlowRef, controlsRoomSaid)
 function controlsRoom(): { width: number; height: number } | undefined {
   const canvas = vueFlowRef.value?.getBoundingClientRect()
   const panel = controlsPanel.value?.$el?.getBoundingClientRect?.()
@@ -173,7 +186,7 @@ async function fit(asked = false) {
   // shows keeps clear of them. The status that says the rest is a drag away stands over the zoom
   // once it shows.
   const controls = controlsRoom()
-  const room = { least: lesson ? minZoom.value : undefined, framed: props.framed && !props.boundary, corner: props.corner, minimap: props.minimap, key: keyRoom(), controls: narrow.value ? undefined : controls, above: narrow.value ? controls : undefined, said: notAll.value ? 0 : SAID, top: props.top, focus }
+  const room = { least: lesson ? minZoom.value : undefined, framed: props.framed && !props.boundary, corner: props.corner, minimap: props.minimap, key: keyRoom(), controls: narrow.value ? undefined : controls, above: narrow.value ? controls : undefined, said: notAll.value ? 0 : SAID, top: props.top, focus, frames }
   const shown = (beyond: readonly Box[], maxZoom = 1) => placeFit(cards, dimensions.value, { ...room, maxZoom }, beyond)
   let view = shown([...frames, ...labels])
   // Where the labels wait at that zoom, they are not drawn: what is, the cards and the frames, as
@@ -651,20 +664,27 @@ watch(
 <template>
   <!-- On a phone above the toolbar of the canvas, which takes the whole width there; so too on a
        canvas as narrow beside the lesson of a tutorial (Tutorial 2/11: a tablet upright). -->
-  <Panel ref="controlsPanel" position="bottom-right" class="flex flex-col items-end gap-1.5 max-sm:mb-20! @max-[40rem]:mb-20!">
+  <Panel ref="controlsPanel" data-canvas-controls position="bottom-right" class="flex flex-col items-end gap-1.5 max-sm:mb-20! @max-[40rem]:mb-20!">
     <!-- What the editor adds to the ways of looking at the view (the dependency matrix J88, the
          count of hints J87 where the header has no room, tags and perspectives J12, the model's
          graph and tree J98, the decisions J101): a bar of their own above the zoom, on every width,
          so the zoom and the keys stay where they were and the bar grows no wider. In one bar with
          the zoom they ran under the toolbar of the canvas, which grows while a card is selected:
          on a tablet with the matrix alone, on a desktop with all of them. -->
-    <div v-if="$slots.default" class="bg-popover/90 flex items-center gap-0.5 rounded-xl border p-1 shadow-lg backdrop-blur">
+    <!-- On a phone in the zoom's bar, a rule between: two bars and a status over the toolbar were
+         five layers floating over the diagram with the key and the title (the critique of
+         2026-12-14, J173). The phone's toolbar has its row of its own, under them. -->
+    <div v-if="$slots.default && !narrow" class="bg-popover/90 flex items-center gap-0.5 rounded-xl border p-1 shadow-lg backdrop-blur">
       <slot />
     </div>
     <p v-if="notAll" role="status" class="bg-popover/90 max-w-56 rounded-lg border px-2 py-1 text-xs shadow-sm backdrop-blur">
       The whole diagram does not fit this screen: drag to see the rest.
     </p>
     <div class="bg-popover/90 flex items-center gap-0.5 rounded-xl border p-1 shadow-lg backdrop-blur">
+      <template v-if="$slots.default && narrow">
+        <slot />
+        <span class="bg-border mx-0.5 h-5 w-px" aria-hidden="true" />
+      </template>
       <Button variant="ghost" size="icon" aria-label="Zoom out" @click="zoomOut()">
         <MinusIcon aria-hidden="true" />
       </Button>

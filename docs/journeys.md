@@ -641,7 +641,10 @@ actions are its buttons and, below zoom 0.7, the bar over it ("Selected card"), 
 opens the form. A double tap writes on the card, as a double-click does; two taps with another
 press between them are no double tap, however quick: "Shop" stays selected and nothing is
 written on it (J113's taps on a card, its "More actions", the menu and the card again opened the
-box on a fast machine). Below 1024 px (a tablet
+box on a fast machine). On a slow tablet, where each press keeps the page busy for 600 ms, a
+double tap still writes on the card: the half second counts from when the page has answered the
+first tap, and each tap's time is when the finger touched the card, not when its click came
+(CI's tablet stretched the two taps of a test past 500 ms). Below 1024 px (a tablet
 in portrait) the key starts folded into its name, "Key", and covers no diagram; tapped, it opens,
 and stays open after the reload (the browser keeps how it was left).
 

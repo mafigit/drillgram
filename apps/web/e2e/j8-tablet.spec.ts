@@ -46,6 +46,22 @@ test('J8 A tap selects a card and offers what can be done with it; a double tap 
   expect(consoleErrors).toEqual([])
 })
 
+test('J8 A double tap on a slow tablet still writes on the card: the second tap counts from when the page answered the first', async ({ page, editor, consoleErrors }) => {
+  await editor.open()
+  await page.getByRole('button', { name: 'Open the bookshop example' }).tap()
+  await expect(editor.element('Analytics')).toBeVisible()
+  // A slow tablet: each press keeps the page busy for 600 ms, longer than a double tap's half second.
+  await page.evaluate(() =>
+    document.addEventListener('click', () => {
+      const end = performance.now() + 600
+      while (performance.now() < end);
+    }, true),
+  )
+  await editor.doubleTap('Analytics')
+  await expect(editor.element('Analytics').getByRole('textbox')).toBeFocused()
+  expect(consoleErrors).toEqual([])
+})
+
 test('J8 A tap on a card, a press elsewhere, then a tap on the card again is no double tap', async ({ page, editor, consoleErrors }) => {
   await editor.open()
   await editor.addElement('Software System', 'Shop')

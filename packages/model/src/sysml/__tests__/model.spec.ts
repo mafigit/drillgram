@@ -106,6 +106,10 @@ describe('the SysML data of a box', () => {
     expect(tidySysmlElement({ metaclass: 'PartDefinition', type: 'Engine', attributes: [] })).toEqual({ metaclass: 'PartDefinition' })
     expect(tidySysmlElement({ metaclass: 'PortUsage', type: '~ FuelPort' })).toEqual({ metaclass: 'PortUsage', type: 'FuelPort', isConjugated: true })
     expect(tidySysmlElement({ metaclass: 'PortUsage', isConjugated: true })).toEqual({ metaclass: 'PortUsage' })
+    // Every tilde before the name is the conjugation's, none of the name (the property below found "~~").
+    expect(tidySysmlElement({ metaclass: 'ItemUsage', type: '~~' })).toEqual({ metaclass: 'ItemUsage' })
+    expect(tidySysmlElement({ metaclass: 'PortUsage', type: '~~FuelPort' })).toEqual({ metaclass: 'PortUsage', type: 'FuelPort', isConjugated: true })
+    expect(tidySysmlElement({ metaclass: 'PortUsage', type: '~ ~ FuelPort' })).toEqual({ metaclass: 'PortUsage', type: 'FuelPort', isConjugated: true })
   })
 
   it('tidies anything into data that is well formed, and tidy data stays as it is', () => {

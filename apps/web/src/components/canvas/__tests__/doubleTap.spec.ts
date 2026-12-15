@@ -14,6 +14,13 @@ describe('isDoubleTap', () => {
     expect(isDoubleTap(first, { at: 1100, x: 125, y: 100, click: 8 })).toBe(false)
   })
 
+  it('counts the half second from when the page answered the first tap, on a slow tablet (J8)', () => {
+    // Busy 600 ms with the first tap: the second, 200 ms after the page was free again, is the pair's.
+    expect(isDoubleTap({ ...first, answered: 1600 }, { at: 1800, x: 100, y: 100, click: 8 })).toBe(true)
+    // Half a second after the page answered is too late, as ever.
+    expect(isDoubleTap({ ...first, answered: 1600 }, { at: 2101, x: 100, y: 100, click: 8 })).toBe(false)
+  })
+
   it('takes no two taps with another press between them, however quick (J113 on a fast tablet)', () => {
     // The card, its "More actions", the menu's entry, the form's "Add", the card again: 358 ms.
     expect(isDoubleTap(first, { at: 1358, x: 100, y: 100, click: 10 })).toBe(false)

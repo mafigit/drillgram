@@ -21,6 +21,17 @@ export const FIXED_TIME = new Date('2026-01-01T09:00:00Z')
  */
 const NOT_AN_ERROR = ['ResizeObserver loop completed with undelivered notifications']
 
+/** What the page says when it is being left (`beforeunload`): from then on it is on its way out. */
+const LEAVING = 'drillgram-tests: the page is being left'
+
+/**
+ * WebKit's words for a read it refused. Refused while the page is being left, before the next one
+ * is there, it is none of the page's errors: WebKit refuses every read a page starts then, and
+ * reports it however the app takes the failure (J133 on CI, the workspace list read again as the
+ * test went to another address). Refused at any other time, or of another origin, it is one.
+ */
+const REFUSED = /^Fetch API cannot load (\S+) due to access control checks\.$/
+
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 
 const NO_MOTION_CSS = `*, *::before, *::after {
@@ -172,13 +183,25 @@ export const test = base.extend<Fixtures>({
 
   consoleErrors: async ({ page }, use) => {
     const errors: string[] = []
+    let leaving = false
     const collect = (text: string) => {
       if (!NOT_AN_ERROR.some((notice) => text.includes(notice))) errors.push(text)
     }
+    const leftBehind = (error: Error) => {
+      // Playwright cuts WebKit's words at the colon of the address: the stack holds them whole.
+      const read = REFUSED.exec(error.stack?.split('\n')[0] ?? '')?.[1]
+      return leaving && read !== undefined && URL.canParse(read) && new URL(read).origin === new URL(page.url()).origin
+    }
+    await page.addInitScript((leavingNow) => addEventListener('beforeunload', () => console.debug(leavingNow)), LEAVING)
+    // The next page is there: a step in the history of the one being left is none.
+    page.on('domcontentloaded', () => (leaving = false))
     page.on('console', (message) => {
+      if (message.type() === 'debug' && message.text() === LEAVING) leaving = true
       if (message.type() === 'error') collect(message.text())
     })
-    page.on('pageerror', (error) => collect(error.message))
+    page.on('pageerror', (error) => {
+      if (!leftBehind(error)) collect(error.message)
+    })
     await use(errors)
   },
 

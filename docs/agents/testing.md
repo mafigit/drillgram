@@ -100,6 +100,10 @@ Every change is test-driven. No production code without a failing test that dema
   `editor.element(name)` matches the exact name: "Customer" is not "Customer Accounts".
 - `consoleErrors` skips the notices listed in `NOT_AN_ERROR` in `fixtures.ts` (today only the
   browser's "ResizeObserver loop" notice). Add to that list only with the reason next to it.
+- It also skips WebKit's refusal of a read of the page's own origin that comes after the page's
+  `beforeunload` and before the next page has loaded: WebKit refuses every read a page starts
+  while it is being left and reports it as an error of the page, however the app takes it. A
+  refusal at any other time, or of another origin, is an error (`Harness` in `harness.spec.ts`).
 
 ### Clock and touch
 

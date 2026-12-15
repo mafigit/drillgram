@@ -27,6 +27,33 @@ test.describe('Harness', () => {
     expect(local).toBe(200)
   })
 
+  // WebKit refuses a read that a page starts while it is being left, and reports it as an error
+  // of the page, whatever the app does with the failure (J133 on CI): it is none. A read refused
+  // while the page stays is one.
+  test('a read refused as the page is left is no error of it, one refused while it stays is', async ({ page, editor, consoleErrors, browserName }) => {
+    await editor.open()
+    const refused: string[] = []
+    page.on('pageerror', (error) => refused.push(error.message))
+    // Leaving takes a moment, and a read starts in it.
+    await page.route((url) => url.pathname === '/slowly', async (route) => {
+      await new Promise((done) => setTimeout(done, 400))
+      await route.continue({ url: route.request().url().replace('/slowly', '/') })
+    })
+    await page.evaluate(() =>
+      addEventListener('beforeunload', () => setTimeout(() => void fetch('/api/workspaces').catch(() => {}), 50)),
+    )
+    await page.goto('/slowly')
+    await expect(page.getByRole('heading', { level: 2 }).first()).toBeVisible()
+    if (browserName === 'webkit') expect(refused.length).toBeGreaterThan(0)
+    expect(consoleErrors).toEqual([])
+
+    // Another origin answers no read of this one: refused while the page stays.
+    const other = new URL(page.url())
+    other.hostname = other.hostname === 'localhost' ? '127.0.0.1' : 'localhost'
+    await page.evaluate((address) => fetch(address).catch(() => {}), new URL('/api/workspaces', other).href)
+    await expect.poll(() => consoleErrors.length).toBeGreaterThan(0)
+  })
+
   test('animations and transitions are off', async ({ page, editor }) => {
     await editor.open()
 

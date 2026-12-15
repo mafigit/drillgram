@@ -57,8 +57,10 @@ const migrationLock = 4_704_172_611
 // The lock is the transaction's: a pooler that gives each transaction a connection of its own
 // (PgBouncer's transaction mode) would keep a lock of the session on the connection it was
 // taken on.
-func (s *Store) Migrate(ctx context.Context) error {
-	names, err := fs.Glob(migrations, "migrations/*.sql")
+func (s *Store) Migrate(ctx context.Context) error { return s.migrate(ctx, migrations) }
+
+func (s *Store) migrate(ctx context.Context, fsys fs.FS) error {
+	names, err := fs.Glob(fsys, "migrations/*.sql")
 	if err != nil {
 		return err
 	}
@@ -78,7 +80,7 @@ func (s *Store) Migrate(ctx context.Context) error {
 			if applied {
 				continue
 			}
-			statements, err := migrations.ReadFile(name)
+			statements, err := fs.ReadFile(fsys, name)
 			if err != nil {
 				return err
 			}

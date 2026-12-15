@@ -1,0 +1,114 @@
+# An upgrade from the last release to this chart and image, with the bundled PostgreSQL, as a
+# user would run it: what the last release kept (a workspace, its log, its view and invite
+# links) is all there after the migrations of this version, the links made before still open the
+# workspace, and the upgrade took a backup first that restores. $PREVIOUS_CHART (the last
+# release's chart, which runs its own image from GitHub's registry), $CHART, $IMAGE_REPOSITORY
+# and $IMAGE_TAG come from bin/helm-check.
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: upgrade
+spec:
+  timeouts:
+    assert: 4m
+    exec: 5m
+  steps:
+    - name: the last release installs, and somebody keeps a workspace in it and shares it by links
+      try:
+        - apply:
+            resource:
+              apiVersion: v1
+              kind: Secret
+              metadata:
+                name: drillgram-admin
+              stringData:
+                email: admin@example.org
+                password: helm-test-admin
+        - apply:
+            resource:
+              apiVersion: v1
+              kind: Secret
+              metadata:
+                name: drillgram-postgresql
+              stringData:
+                password: test/db:p@ss%word
+        - script:
+            env:
+              - name: NAMESPACE
+                value: ($namespace)
+            content: |
+              helm upgrade --install drillgram "$PREVIOUS_CHART" --namespace "$NAMESPACE" --wait --timeout 4m
+        - script:
+            env:
+              - name: NAMESPACE
+                value: ($namespace)
+            content: ../signed-in.sh '../kept.sh make'
+      catch: &logs
+        - podLogs:
+            selector: app.kubernetes.io/instance=drillgram
+            tail: 100
+        - events: {}
+    - name: upgrades to this version
+      try:
+        - script:
+            env:
+              - name: NAMESPACE
+                value: ($namespace)
+            content: |
+              helm upgrade drillgram "$CHART" --namespace "$NAMESPACE" --wait --timeout 4m \
+                --set-string image.repository="$IMAGE_REPOSITORY" --set-string image.tag="$IMAGE_TAG"
+        - assert:
+            resource:
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: drillgram
+              status:
+                availableReplicas: 1
+                updatedReplicas: 1
+      catch: *logs
+    - name: what the last release kept is there, and its links still open the workspace
+      try:
+        - script:
+            env:
+              - name: NAMESPACE
+                value: ($namespace)
+            content: ../signed-in.sh '../kept.sh check'
+      catch: *logs
+    - name: the upgrade took a backup first, which restores into a database of its own
+      try:
+        - script:
+            env:
+              - name: NAMESPACE
+                value: ($namespace)
+            content: ../backups.sh restore
+            check:
+              ($error == null): true
+              # The dump is of the last release's database: its links, and the log before any
+              # entry made after the upgrade.
+              "(contains($stdout, 'dumps: 1'))": true
+              "(contains($stdout, 'links: 2'))": true
+              "(contains($stdout, 'entries: 2'))": true
+      catch: *logs
+    - name: the next upgrade takes another backup, on the same volume, and keeps as many as it is told
+      try:
+        - script:
+            env:
+              - name: NAMESPACE
+                value: ($namespace)
+            content: |
+              helm upgrade drillgram "$CHART" --namespace "$NAMESPACE" --wait --timeout 4m \
+                --set-string image.repository="$IMAGE_REPOSITORY" --set-string image.tag="$IMAGE_TAG" \
+                --set backup.keep=1
+        - script:
+            env:
+              - name: NAMESPACE
+                value: ($namespace)
+            content: ../backups.sh restore
+            check:
+              ($error == null): true
+              # Only the newest, which has what was made after the first upgrade too.
+              "(contains($stdout, 'dumps: 1'))": true
+              (contains($stdout, '-r3.dump')): true
+              "(contains($stdout, 'entries: 3'))": true
+      catch: *logs

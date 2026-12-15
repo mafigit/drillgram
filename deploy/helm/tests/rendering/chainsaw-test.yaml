@@ -1,5 +1,7 @@
 # The chart as text: it lints, refuses what cannot work, renders an HTTPS setup that the
-# cluster takes, keeps WebSockets open behind ingress-nginx and names the STUN server it is told. $CHART is the chart (a folder or a packaged archive), set by bin/helm-check.
+# cluster takes, keeps WebSockets open behind ingress-nginx, names the STUN server it is told and
+# backs up the database before an upgrade where it should. $CHART is the chart (a folder or a
+# packaged archive), set by bin/helm-check.
 apiVersion: chainsaw.kyverno.io/v1alpha1
 kind: Test
 metadata:
@@ -114,3 +116,34 @@ spec:
               helm template drillgram "$CHART" >stun.yaml
               if grep -q DRILLGRAM_STUN_URL stun.yaml; then exit 1; fi
               rm stun.yaml
+    - name: backs up the bundled database before an upgrade, an external one when it is told, which the cluster takes
+      try:
+        - script:
+            env:
+              - name: NAMESPACE
+                value: ($namespace)
+            content: |
+              set -e
+              # With the bundled database: a Job before each upgrade, on a volume that stays.
+              helm template drillgram "$CHART" >bundled.yaml
+              grep -q 'helm.sh/hook: pre-upgrade' bundled.yaml
+              grep -A3 '^kind: PersistentVolumeClaim' bundled.yaml | grep -q 'name: drillgram-backups'
+              grep -q 'helm.sh/resource-policy: keep' bundled.yaml
+              grep -q 'value: "5"' bundled.yaml
+              kubectl -n "$NAMESPACE" apply --dry-run=server -f bundled.yaml
+              helm template drillgram "$CHART" --set backup.enabled=false >off.yaml
+              if grep -q 'helm.sh/hook' off.yaml; then exit 1; fi
+              # An external database is backed up only when that is asked for, with its own login.
+              helm template drillgram "$CHART" --set postgresql.enabled=false \
+                --set externalDatabase.existingSecret=external-db >external.yaml
+              if grep -q 'helm.sh/hook' external.yaml; then exit 1; fi
+              helm template drillgram "$CHART" --set postgresql.enabled=false \
+                --set externalDatabase.existingSecret=external-db --set externalDatabase.caSecret=external-ca \
+                --set backup.enabled=true --set backup.keep=3 --set backup.storageClass=fast >external.yaml
+              grep -q 'helm.sh/hook: pre-upgrade' external.yaml
+              [ "$(grep -c 'name: "external-db"' external.yaml)" -ge 2 ]
+              [ "$(grep -c 'secretName: "external-ca"' external.yaml)" -ge 2 ]
+              grep -q 'storageClassName: "fast"' external.yaml
+              grep -q 'value: "3"' external.yaml
+              kubectl -n "$NAMESPACE" apply --dry-run=server -f external.yaml
+              rm bundled.yaml off.yaml external.yaml

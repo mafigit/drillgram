@@ -30,8 +30,11 @@ test.describe('Harness', () => {
   // WebKit refuses a read that a page starts while it is being left, and reports it as an error
   // of the page, whatever the app does with the failure (J133 on CI): it is none. A read refused
   // while the page stays is one.
-  test('a read refused as the page is left is no error of it, one refused while it stays is', async ({ page, editor, consoleErrors, browserName }) => {
-    await editor.open()
+  test('a read refused as the page is left is no error of it, one refused while it stays is', async ({ page, consoleErrors, browserName }) => {
+    // A page of the origin without the app: the router keeps its place in the history as the
+    // page is left, which WebKit at times takes for a navigation that stops the slow one here.
+    await page.route((url) => url.pathname === '/plain', (route) => route.fulfill({ contentType: 'text/html', body: '<p>Plain</p>' }))
+    await page.goto('/plain')
     const refused: string[] = []
     page.on('pageerror', (error) => refused.push(error.message))
     // Leaving takes a moment, and a read starts in it.

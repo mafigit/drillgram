@@ -76,7 +76,7 @@ const OTHERS = [
 const opened = stateCheck('context-open', 'Make the System Context view of Ride Platform and open it', (ws, nav) => {
   if (!findObject(ws, PLATFORM)) return 'There is no software system Ride Platform on the Overview yet'
   const view = contextOf(ws)
-  if (!view) return 'Ride Platform has no System Context view yet: System Context is in the More actions of its card'
+  if (!view) return 'Ride Platform has no System Context view yet: "Open System Context view" is in the More actions of its card'
   return nav.view === view.id ? undefined : 'The System Context view is not open yet: its tab is beside the Overview'
 })
 
@@ -126,7 +126,7 @@ export default {
       title: 'Its own view',
       text: say('context-open'),
       showMe: ['views'],
-      hints: ['On the Overview, select the card of Ride Platform and open More actions: System Context is there.', 'A second press opens the same view again: each system has one.'],
+      hints: ['On the Overview, select the card of Ride Platform and open More actions: "Open System Context view" is there.', 'A second press opens the same view again: each system has one.'],
       checks: [opened],
       solve: part((plan) => {
         const platform = ensureBox(plan, 'ridePlatform')
@@ -191,6 +191,6 @@ export default {
     '- People are roles; a person belongs when you can write what they do with the system on their line.',
     "- Other companies' systems are marked external, bought and rented ones too.",
     '- Every line says in plain words what happens, read from where it starts.',
-    "- In Drillgram, System Context in a card's More actions makes a view that fills and updates itself.",
+    "- In Drillgram, *Open System Context view* in a card's More actions makes a view that fills and updates itself.",
   ].join('\n'),
 } satisfies Module

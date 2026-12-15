@@ -71,13 +71,14 @@ const course = courseNamed('fixture')
         variant="outline"
         size="sm"
         class="pointer-coarse:h-11"
-        :aria-label="`Start ${course.name}`"
+        :title="`Start the course ${course.name}`"
         :aria-busy="starting === course.id"
         :disabled="starting !== undefined"
         @click="openCourse(course, router)"
       >
+        <!-- How long it takes, not its name: "Start How courses work" read as a sentence gone wrong (J177). -->
         <LoaderCircleIcon v-if="starting === course.id" class="animate-spin" aria-hidden="true" />
-        Start {{ course.name }}
+        Start the {{ course.minutes }}-minute course
       </Button>
     </div>
     <Button variant="ghost" size="icon-sm" class="text-muted-foreground absolute top-2 right-2 pointer-coarse:size-11" aria-label="Not now" title="Not now: the welcome and the tour stay away. More, in the editor, takes the tour" @click="notNow">

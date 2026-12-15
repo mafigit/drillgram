@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { BotIcon, FileCodeIcon, FileDownIcon, FileTextIcon, ImageIcon, PanelsTopLeftIcon } from '@lucide/vue'
+import { BotIcon, FileCodeIcon, FileTextIcon, ImageIcon, PanelsTopLeftIcon } from '@lucide/vue'
 import type { MenuEntry } from '../lib/menuEntry'
 import { showError } from '../composables/useErrors'
-import { useWorkspaceMenu } from '../composables/useWorkspaceMenu'
 import { exportDiagram } from '../export/download'
 import type { ExportFormat } from '../export/download'
 import type { Diagram, DiagramFile, FlowSequence } from '@drillgram/model'
@@ -81,12 +80,9 @@ const offered = computed(() =>
       (item.format !== 'sysml' || (props.sysmlUsed && !props.flow)),
   ),
 )
-/** The whole workspace as a file (J64) is saved by the workspace menu, where there is one. */
-const workspaceMenu = useWorkspaceMenu()
-/** "Export" in the File menu. */
+/** "Export" in the File menu. The whole workspace as a file (J64) is saved in the workspace menu alone (J178). */
 const entries = computed<MenuEntry[]>(() => [
   ...offered.value.map((item) => ({ key: item.format, icon: item.icon, label: item.label, hint: (props.flow && item.flowHint) || item.hint, select: () => void run(item.format) })),
-  ...(workspaceMenu.present.value ? [{ key: 'workspace', icon: FileDownIcon, label: 'Workspace file', hint: 'All of it, with its history', select: workspaceMenu.askExport }] : []),
 ])
 defineExpose({ entries, working })
 </script>

@@ -89,7 +89,7 @@ Project started 2026-11-03.
 - A device shape (2026-12-05, #51): hardware with software of its own (a smart lock), drawn by us
   (`shapes.ts`: a casing with a chip on its top band), in the Basic library as a box and in C4 as
   a container; the key lists it as any shape ("Container, Device shape").
-- Colour vision (J54, 2026-12-05, #51): the menu "More" previews the canvas in greyscale or as a
+- Colour vision (J54, 2026-12-05, #51): "Display" in the menu "More" (J178) previews the canvas in greyscale or as a
   reader with protanopia, deuteranopia or tritanopia sees it (`useColourPreview.ts`,
   `data-colour-preview` on `<html>`, a CSS filter of `.vue-flow`, the SVG colour matrices of
   `ColourVisionFilters.vue`). A setting of this browser (`drillgram.colourPreview`), never a change
@@ -103,7 +103,7 @@ Project started 2026-11-03.
   tag and the perspective (a badge with the box's tag of the group on every card, the rest
   faded, explained in the key and drawn in the export) are the reader's settings
   (`useTagLens.ts`, in this browser per workspace, on every view), no change of the workspace.
-- System Context views (J95, 2026-12-01): "System Context" in "More actions" on the card of a box that stands on
+- System Context views (J95, 2026-12-01): "Open System Context view" in "More actions" (J177) on the card of a box that stands on
   the Overview makes C4's System Context diagram of it the first time and opens it after: an
   added view of the Overview focused on that box (`View.context`, the event `contextViewAdded`),
   one per box, with a sign on its tab, which says "<box>: System Context" and is not renamed;
@@ -1038,6 +1038,31 @@ Project started 2026-11-03.
   a step of the grid through the drag's own end (`moveByKey`). Tab from a selected card goes into
   the bar over it far out, one stop with the arrow keys along its buttons in the order drawn; Tab
   from there on to the lines. Vue Flow's description of a card is ours (`aria-label-config`).
+- The P2 findings of the critique of 2026-12-14 (J175 to J179):
+  - Undo and imports (J175): Home's example is where the workspace's history starts
+    (`exampleLoaded.start`, `undoFloor` in `history.ts`): Undo is off there and Ctrl+Z keeps it.
+    The header's hints button keeps its room once it has shown in a workspace (`hintsRoom`), so
+    the buttons beside it stay put. A SysML import says what it brought with Undo
+    (`importSysml`); a paste that is no SysML gets plain words.
+  - SysML forms (J176): the kind is a select of its own under the title, in groups
+    (`SYSML_FORM_GROUPS`), every SysML field has a visible label, a SysML line's label is its
+    "Name" with no technology, Delete stands apart. A box with parts has a square in a square,
+    Open the magnifier; the «keyword» stays 10 px of the screen or more.
+  - Words (J177): "Open System Context view"; Compose only on a system with containers
+    (`NodeData.containers`); "Start the 3-minute course"; on a phone 376 px wide or more each tool
+    and control has a word under its sign (`.tool-word`, hidden from screen readers), the header's
+    buttons are 44 px wide, the unfolded key folds at a touch of the diagram, the bar says
+    "2 labels".
+  - Menus (J178): the themes and the colour preview are "Display", a submenu of "More" that says
+    the theme in use (`AppHeader.vue`). A workspace file is saved and opened in the workspace
+    menu alone; the File menu no longer lists it (`useWorkspaceMenu` asks for new and export only).
+  - The map (J179): the key's line samples are 32 px long, the words of the key start in one
+    column (`signRoom`). Far out a word wider than its card breaks at even places with a soft
+    hyphen (`evenCuts` in `ObjectNode.vue`). A SysML port's name outside its box wraps at its
+    spaces within the room its owner keeps for it (`--name-room`, `outsideNameWidth`).
+  - Left open: the bookshop's Overview (F20) keeps its hand layout; a search of the grid for fewer
+    crossings gave nothing clearly better. The robot's supply line still loops round the top (see
+    the decision log): the engine's visibility graph has no point in the gap, an engine change.
 - The File menu (`FileMenu.vue`) holds Import, Export, Share and Clear; each part keeps its
   dialogs (`ImportMenu`, `ExportMenu`, `ShareMenu`, `ClearWorkspace`) and gives the menu its
   entries (`MenuEntry`), as a menu's entries are gone once it closes.

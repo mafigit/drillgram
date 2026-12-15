@@ -147,6 +147,7 @@ function pickFirst() {
       <Button variant="ghost" size="lg" :disabled="disabled !== undefined" :title="disabled ?? 'Add a shape, or drag a box where it goes'" @pointerdown="(event: PointerEvent) => disabled === undefined && startToolDrag('box', event)">
         <ShapesIcon aria-hidden="true" />
         <span class="max-sm:sr-only">Add shape</span>
+        <span class="tool-word" aria-hidden="true">Shape</span>
       </Button>
     </PopoverTrigger>
     <PopoverContent side="top" class="w-80 p-0" aria-label="Shapes" @open-auto-focus="(event: Event) => touch && !keyed && event.preventDefault()">

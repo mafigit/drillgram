@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
-import { useResizeObserver } from '@vueuse/core'
+import { useEventListener, useResizeObserver } from '@vueuse/core'
 import { Panel } from '@xyflow/vue'
 import { useMedia } from '../../composables/useTouch'
-import { ChevronUpIcon, LightbulbIcon, PencilIcon, ScrollTextIcon, TagsIcon, ZoomInIcon } from '@lucide/vue'
+import { ChevronUpIcon, LightbulbIcon, PencilIcon, ScrollTextIcon, SquareSquareIcon, TagsIcon } from '@lucide/vue'
 import { FILL_COLOUR_HEX } from '@drillgram/model'
 import { KIND_ABOUT, KIND_ICON } from './kinds'
 import { LIFTED_DASHES, LINE_DASHES } from './lineStyles'
@@ -72,6 +72,8 @@ const UML_LOOK: Record<UmlKeyRelationship, { dashed?: boolean; start?: 'hollow-d
   ProfileApplication: { dashed: true, end: 'arrow' },
 }
 
+/** How wide the column of the signs is: a line's sample is longer than a square sign (J179), and the words of every entry start in one place. */
+const signRoom = computed(() => (props.entries.some((entry) => entry.sign.type === 'line') ? '2rem' : '1.25rem'))
 /** A shape's outline, small, as the card draws it. */
 const outline = (sign: KeySign & { type: 'shape' }) => boxShape(sign.shape, 20, 16)
 
@@ -103,6 +105,19 @@ function fold() {
     // No storage (a private window): as long as the page.
   }
 }
+// On a phone the key unfolded covers a good part of the diagram: a touch of the diagram itself
+// (a card, a line, the canvas between them) folds it again, as a menu closes, and it stays
+// folded (J177). The key's own presses, and the bars over the canvas, leave it.
+const phone = useMedia('(max-width: 639px)')
+useEventListener(
+  document,
+  'pointerdown',
+  (event: PointerEvent) => {
+    if (!phone.value || !unfolded.value || !(event.target instanceof Element)) return
+    if (event.target.closest('.vue-flow__renderer') && !box.value?.contains(event.target)) fold()
+  },
+  { capture: true, passive: true },
+)
 
 // The entry whose meaning is being typed, and what is typed.
 const editing = ref<string>()
@@ -194,25 +209,26 @@ function cancel() {
           <ChevronUpIcon class="size-3.5 transition-transform" :class="{ 'rotate-180': unfolded }" aria-hidden="true" />
         </span>
       </button>
-      <!-- The magnifier's mark (ObjectNode.vue): the editor's too, so a line under the key's name. -->
-      <p v-if="parts && unfolded" class="mb-1.5 flex items-center gap-2" title="Has parts: open it to see what is inside">
-        <span class="key-parts-sign relative grid h-5 w-5 shrink-0 place-items-center" aria-hidden="true">
-          <ZoomInIcon class="size-3.5" />
+      <!-- The mark of a box with parts (ObjectNode.vue), a square in a square: the editor's too, so a line under the key's name. -->
+      <p v-if="parts && unfolded" class="mb-1.5 grid grid-cols-[var(--key-sign)_minmax(0,1fr)] items-center gap-2" :style="{ '--key-sign': signRoom }" title="Has parts: open it to see what is inside">
+        <span class="key-parts-sign relative grid h-5 w-5 shrink-0 place-items-center justify-self-center" aria-hidden="true">
+          <SquareSquareIcon class="size-3.5" />
           <span class="key-parts-dot" />
         </span>
         <span data-testid="key-parts">Has parts</span>
       </p>
-      <ul v-if="unfolded" aria-label="Key" class="flex flex-col gap-1.5">
-        <li v-for="entry in entries" :key="entry.id" class="flex items-start gap-2">
+      <ul v-if="unfolded" aria-label="Key" class="flex flex-col gap-1.5" :style="{ '--key-sign': signRoom }">
+        <li v-for="entry in entries" :key="entry.id" class="grid grid-cols-[minmax(var(--key-sign),max-content)_minmax(0,1fr)] items-start gap-2">
           <!-- The sign, drawn as the diagram draws the thing: a kind as the card's chip, its glyph on a tint of its colour.
                A square, but an instance count, which is as wide as it is ("x2..6", J84). -->
           <span
             data-testid="key-sign"
-            class="grid h-5 min-w-5 shrink-0 place-items-center"
+            class="grid h-5 min-w-5 shrink-0 place-items-center justify-self-center"
             :data-colour="entry.sign.type === 'line' ? entry.sign.colour : undefined"
             :data-shape="entry.sign.type === 'shape' ? entry.sign.shape : undefined"
             :class="{
-              'w-5': entry.sign.type !== 'instances',
+              'w-5': entry.sign.type !== 'instances' && entry.sign.type !== 'line',
+              'w-8': entry.sign.type === 'line',
               'kind-chip rounded-md': entry.sign.type === 'kind',
               'bg-external rounded-md border': entry.sign.type === 'external',
               'enclosing rounded-md border-2 border-dashed': entry.sign.type === 'enclosing',
@@ -244,10 +260,12 @@ function cancel() {
             "
           >
             <component :is="KIND_ICON[entry.sign.kind]" v-if="entry.sign.type === 'kind'" class="size-3" aria-hidden="true" />
-            <svg v-else-if="entry.sign.type === 'line'" class="h-2 w-5" viewBox="0 0 20 8" aria-hidden="true">
-              <path d="M0 4h15" stroke="currentColor" stroke-width="1.5" :stroke-dasharray="entry.sign.lifted ? LIFTED_DASHES : entry.sign.line ? LINE_DASHES[entry.sign.line] : undefined" />
-              <path v-if="entry.sign.open" d="M14 1l6 3-6 3" fill="none" stroke="currentColor" stroke-width="1.2" />
-              <path v-else d="M14 1l6 3-6 3z" fill="currentColor" />
+            <!-- A line's sample is long enough for its dashes to show whole (J179): a long dash and a
+                 short one again, not one dash that reads as a plain line. -->
+            <svg v-else-if="entry.sign.type === 'line'" class="h-2 w-8" viewBox="0 0 32 8" aria-hidden="true">
+              <path d="M0 4h27" stroke="currentColor" stroke-width="1.5" :stroke-dasharray="entry.sign.lifted ? LIFTED_DASHES : entry.sign.line ? LINE_DASHES[entry.sign.line] : undefined" />
+              <path v-if="entry.sign.open" d="M26 1l6 3-6 3" fill="none" stroke="currentColor" stroke-width="1.2" />
+              <path v-else d="M26 1l6 3-6 3z" fill="currentColor" />
             </svg>
             <svg v-else-if="entry.sign.type === 'umlClass'" class="h-4 w-5" viewBox="0 0 20 16" aria-hidden="true">
               <rect x="1" y="1" width="18" height="14" rx="1" fill="none" stroke="currentColor" stroke-width="1.2" />
@@ -408,8 +426,8 @@ function cancel() {
           </div>
         </li>
         <!-- On a phone the key is folded under its name: the hint's entry is in the list there. -->
-        <li v-if="hints && narrow" class="flex items-center gap-2">
-          <span class="hint-key grid size-4 shrink-0 place-items-center rounded-full">
+        <li v-if="hints && narrow" class="grid grid-cols-[var(--key-sign)_minmax(0,1fr)] items-center gap-2">
+          <span class="hint-key grid size-4 shrink-0 place-items-center justify-self-center rounded-full">
             <LightbulbIcon class="size-2.5" aria-hidden="true" />
           </span>
           Hint

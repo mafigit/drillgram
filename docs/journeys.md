@@ -1806,7 +1806,7 @@ import (`[(orders DB)]` is a cylinder).
 
 Test: `apps/web/e2e/j54-themes.spec.ts`
 
-1. Open the app, add a box and press "More" in the top bar.
+1. Open the app, add a box, press "More" in the top bar, then "Display" (J178).
 2. Choose "Solarized Dark", reload the page.
 3. Choose "Solarized Light", "Catppuccin Mocha", "Catppuccin Latte", then "Dark", then "Light".
 4. In each of the six themes, measure the muted text against the grounds it stands on.
@@ -1829,7 +1829,7 @@ course's check that colour is not the only signal): under "Colour vision" "Full 
 and the three common deficiencies, each with a sample of a red and a green as it shows them. The
 canvas alone, with its cards, lines and key, is drawn so (a CSS filter: `grayscale(1)`, or an SVG
 colour matrix per deficiency, after Machado and others, 2009); the top bar keeps its look, and a
-dot on "Theme" (its title says which preview) says one is on. A setting of this browser, like the
+dot on "More" (its title says which preview) says one is on, and "Display" names it. A setting of this browser, like the
 theme: kept over a reload, no change in the history, not in the export.
 
 ## J55 A connection with a colour
@@ -2091,8 +2091,6 @@ Test: `apps/web/e2e/j64-workspace-file.spec.ts`. Also on the project `browser-on
 4. Open "Online Shop", redo, open the history. Reload.
 
 Also: choose a file that is no workspace, twice; choose a workspace file of a later version.
-And: in the File menu press "Export", then "Workspace file"; then "Import", "Workspace file", and
-choose the file.
 And: while the server is slow to take a new card and its undo, press "Export workspace" (not on
 `browser-only`, which has no server to be slow).
 
@@ -2104,8 +2102,8 @@ the box, and the undone change still there to redo, with the whole history. It h
 of the workspace it came from, or that name with "(imported)" where a workspace has it
 already. It stays over a reload. A file that is no workspace is refused on a card ("This
 file is not a workspace of Drillgram"), the same file again too, and one of a later version
-with the advice to reload the app; nothing is made of them. The File menu lists the workspace
-file under Import and Export too ("Workspace file"), and does with it what the workspace menu does.
+with the advice to reload the app; nothing is made of them. The workspace menu is the file's one
+place: the File menu does not list it a second time (J178).
 A change still on its way to the server is in the file all the same, as the editor shows it.
 
 ## J65 On a phone
@@ -4613,8 +4611,8 @@ Test: `apps/web/e2e/j129-top-bar.spec.ts`
 2. On a screen 1440 px wide look at "Arrange"; then at 820 px wide (a tablet in portrait) look at
    the workspace's name and press "More", then "Decisions".
 
-Expected: "More" holds what is used less: "Lock" (ticked while locked), the six themes and,
-without a server, "About this site"; the top bar has no buttons of their own for them. Locked
+Expected: "More" holds what is used less: "Lock" (ticked while locked), "Display" with the six
+themes (J178) and, without a server, "About this site"; the top bar has no buttons of their own for them. Locked
 from there, the toolbar says so; unlocked from there, it no longer does. 1440 px wide, "Arrange"
 says its name beside its sign. The workspace's name stays readable at any width, shortened
 when long, never only a sign. "Decisions" stands beside History and Comments on a wide screen;
@@ -5469,7 +5467,8 @@ has from its definition, kept in step with it, never written into the text), eac
 of its definition on its border; `supply : Supply` has its port `pwrOut`. The robot's connections
 run from `pwrOut` to the ports `pwrIn` and `pwr` deep in the sensing part, and the sensing's own
 connection runs from `dataOut` to `sensorIn` inside it; the names of the ports, outside their
-cards, stand in the sensing part's card too. No hints. The edit of `^controller` is refused on an
+cards, stand in the sensing part's card too, as the view opens and at full size: far out a name
+grows to stay readable and wraps at its spaces to keep to that room (J179). No hints. The edit of `^controller` is refused on an
 error card that says it is what the part has from its definition "Sensing", where it is changed;
 its title stays. The export is the file byte for
 byte. The port "debug" added to "Controller" is on the controller in the sensing part too; Undo
@@ -5727,7 +5726,7 @@ Test: `apps/web/e2e/j166-a-lesson-keeps-its-word.spec.ts`
 6. Close the lesson and press "Resume lesson" in the top bar. Open "Courses" in More; go Home.
 
 Expected: the welcome does not repeat the sidebar's tagline and offers "Take the tour" and "Start
-How courses work"; after "Not now" no tour comes over the empty workspace. The step's help (Clue,
+the 3-minute course" (J177); after "Not now" no tour comes over the empty workspace. The step's help (Clue,
 Do it for me) is dimmed (disabled) once its checks are done. The folded rail says "Step 1 of 2 · 2 of 2 checks". A
 quiz not answered right asks first ("not answered right yet: continue anyway?"), with "Stay" the
 main button, as Back's question into the module before has it. No notation hint shows ("No hints")
@@ -5783,7 +5782,7 @@ phone, and stays folded after the reload. No console errors.
 
 Test: `apps/web/e2e/j170-a-theme-kept-on-home.spec.ts`
 
-1. Open a workspace and choose "Dark" in More.
+1. Open a workspace and choose "Dark" in More, Display.
 2. Go Home and reload.
 
 Expected: Home is drawn dark after the reload, as the workspace was: the theme is put on the page
@@ -5847,3 +5846,99 @@ press is one change to undo. Far out, Tab from a selected card goes into the bar
 first button in the order drawn ("Open"); the bar is one stop: the arrow keys, Home and End go
 along it, Tab goes on to the lines, Shift+Tab back to where it was in the bar and then to the
 card. Enter on the bar's "Open" opens "Web Shop". No console errors.
+
+## J175 An import and an undo say what they did
+
+Test: `apps/web/e2e/j175-an-import-and-an-undo-say-what-they-did.spec.ts`
+
+1. On Home, make a workspace from the "Bookshop" example. Press Undo, and Ctrl+Z on the canvas.
+   Add a software system; undo.
+2. In an empty workspace, open the bookshop example from the canvas. Undo, redo.
+3. In an empty workspace, open File, Import, SysML v2. Paste "Hello world, this is my robot." and
+   press "Import model". Paste a package with two definitions and import it; press "Undo" in the
+   note that says what came in.
+
+Expected: a workspace made from an example starts there: Undo is off and Ctrl+Z changes nothing
+(one undo emptied the new "Bookshop", the critique of 2026-12-14); a change after it is undone as
+ever. An example loaded into a workspace there was is still one change undo takes back. The
+buttons of the header stand where they were while the count of hints comes and goes with C4's
+shapes: its room stays, empty, where the workspace has no shapes with rules. The SysML dialog
+speaks of a model ("Paste the model", "Import model"). Words that start no SysML are told so in
+plain words ("does not read as SysML v2"), not as what the parser expected where; the text stays
+and nothing comes in. A model that comes in says over the canvas how many elements and connections it
+brought ("Imported … from SysML v2"), with an Undo that takes all of it back. No console errors.
+
+## J176 A SysML form speaks SysML
+
+Test: `apps/web/e2e/j176-a-sysml-form-speaks-sysml.spec.ts`
+
+1. Add a SysML part "engine" typed by "Engine" and open its form.
+2. Add a part "tank" and draw a line from it to "engine"; open "Style" in the line's form and pick
+   "Connection".
+3. Import a package of part defs and open it; zoom out once.
+
+Expected: the form is titled with what it is in SysML ("Edit part"), not "Edit box". Its "SysML
+kind" comes first after the title, in groups (Structure, Interconnection, Requirements, Cases and
+occurrences, Behaviour), not 43 kinds in one list under "Style", which a SysML box no longer has.
+Each SysML field says its name over it ("Type", "Multiplicity", "Direction", "Short name", "Doc"),
+not in a placeholder that typing takes away, and the direction reads whole ("None"). The line's
+form asks for a name, as SysML names a connection, and no technology: C4's "What for?" and "How?"
+are not asked. Its "SysML kind" and the chains of its ends say their names over them and read
+whole. Delete stands in a row of no field, at the far end of the row of "Style". Zoomed out, a
+keyword («part def») stays 10 px of the screen or more, as a port's name does. A box with parts is
+marked with a square in a square, in the key too (layers are "Model views"); the magnifier is
+"Open" alone, 24 px of the screen or more. No console errors.
+
+## J177 Words that say what they do
+
+Test: `apps/web/e2e/j177-words-that-say-what-they-do.spec.ts` (its last test on the phone only)
+
+1. Open the bookshop example. Open "More actions" of "Web Shop", then of "Card Processor"; press
+   "Open System Context view".
+2. On Home, as a first visit, look at the welcome.
+3. On a phone, open the bookshop example. Unfold the key; tap "Customer".
+
+Expected: a card's menu says its System Context as what it does, "Open System Context view", and
+offers "Compare with Docker Compose" on a system with containers only ("Web Shop"), not on one
+that has none to compare ("Card Processor"): it stood on every system of the landscape. The
+welcome offers the short course by how long it takes, "Start the 3-minute course", not "Start How
+courses work". On a phone each button of the tools and of the controls says what it does in a word
+under its sign ("Shape", "Note", "Views", "Hints", "Fit") where it is 376 px wide or more, the
+tools still keep to the screen, and the row of the header's buttons is 44 px wide as well as high
+(the first row leaves its room to the open box's name). The selected card's bar says its labels
+without an arrow, within the toolbar's row. The key unfolded covers cards: a touch of the
+diagram folds it again. The bar of the selected card says how many of its line labels wait in
+words, "2 labels", not a number and an arrow. No console errors.
+
+## J178 Menus with a place for each thing
+
+Test: `apps/web/e2e/j178-menus-with-a-place-for-each-thing.spec.ts`
+
+1. Open the app, add a box and press "More" in the top bar; press Escape.
+2. Open "More", then "Display"; press Escape.
+3. Choose "Dark" in "Display", and open "More" again.
+4. In another test, open the workspace menu; then the File menu's "Import", then its "Export".
+
+Expected: "More" is a short list, seven entries at most: what the page does (the tour, the
+courses, the lock, how Arrange lays out), "Display" and, without a server, the site. The themes
+and the colour preview are not among them: they are in "Display", a list of their own with its
+two groups, "Theme" (six) and "Colour vision" (five), the one in use ticked. "Display" says the
+theme in use beside its name ("Light", then "Dark"). Escape closes the whole menu. A workspace
+file has one place: the workspace menu ("Import workspace", "Export workspace"), where workspaces
+are made, opened and removed. The File menu's Import and Export, about the diagrams of this
+workspace, no longer list it a second time. No console errors.
+
+## J179 A map that reads
+
+Test: `apps/web/e2e/j179-a-map-that-reads.spec.ts` (its last test on the phone only)
+
+1. Open the bookshop example and look at the key.
+2. On a phone, open the bookshop example and look at "Recommendations".
+
+Expected: the key draws a line's sample 28 px long or more, so that a relationship one level down
+shows its long dash, its short one and the long one again, and does not read as a plain
+relationship. The words of every entry, a line's or a card's, start in one place. On a phone, far
+out, a name whose one word is wider than its card breaks into lines of about the same width,
+with a hyphen where it breaks ("Recommen-" / "dations"), not "Recommendati" / "ons"; it never
+leaves fewer than 3 letters on a line. A SysML port's name outside its box wraps far out rather than
+reach past the room its box's owner keeps for it (J152). No console errors.

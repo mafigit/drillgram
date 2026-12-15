@@ -77,13 +77,18 @@ export function portNameOutside(port: { uml?: { metaclass: string }; sysml?: { m
 export const PORT_NAME_CHARACTER = 6.6
 const PORT_NAME_HEIGHT = 16
 
+/** How wide the room kept for a port's name outside its box is (`outsideNameBox`): its text at 11 px, with 4 px to spare. */
+export function outsideNameWidth(title: string): number {
+  return Math.ceil(title.length * PORT_NAME_CHARACTER) + 4
+}
+
 /**
  * About where the name of a port drawn outside its box stands (`portNameOutside`, main.css
  * `.port-name[data-outside]`): beside the port on the side away from the box, 3 px off it on the
  * left and right, 2 px above or below it, as wide as its text with 4 px to spare.
  */
 export function outsideNameBox(owner: Point & Size, port: Point & Size, title: string): Point & Size {
-  const width = Math.ceil(title.length * PORT_NAME_CHARACTER) + 4
+  const width = outsideNameWidth(title)
   const [x, y] = [port.x + port.width / 2, port.y + port.height / 2]
   switch (portSide(owner, port)) {
     case 'right':

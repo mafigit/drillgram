@@ -2443,6 +2443,8 @@ function rebuildNodes() {
   const parts = new Map<string | undefined, number>()
   // A port stands on its box's border, not inside it: a box with ports alone has nothing inside to open (J153).
   for (const object of workspace.value.model.objects) if (!isPort(object)) parts.set(object.parent, (parts.get(object.parent) ?? 0) + 1)
+  // The systems with containers: they offer to be compared with a Compose file, which holds containers (J177).
+  const withContainers = new Set(workspace.value.model.objects.filter((object) => object.kind === 'container').map((object) => object.parent))
   // A sticky note stuck on a card has a pin (J69); a port stuck on its box (J109) its side instead.
   const stuckOn = (object: ModelObject) => {
     const on = view.value.attached?.[object.id]
@@ -2514,6 +2516,7 @@ function rebuildNodes() {
         opens: !isStickyNote(object) && !isControlNode(object.uml?.metaclass) && !(object.uml === undefined && sysmlSign(object.sysml?.metaclass) !== undefined) && !isPort(object) && (object.kind !== 'person' || parts.has(object.id)),
         // A box on the Overview has a System Context view (J95); locked, only one there is opens.
         context: contextable(object) && (!frozen.value || contextViewOf(workspace.value, object.id) !== undefined),
+        ...(withContainers.has(object.id) && { containers: true }),
         parts: parts.get(object.id) ?? 0,
         // A code element without an icon of its own shows its language's.
         icons: object.icons ?? (object.kind === 'code' ? [languageIcon(object.technology)].filter((icon) => icon !== undefined) : []),
@@ -3953,6 +3956,18 @@ async function bringSysml(text: string | readonly SysmlFile[], signal?: AbortSig
 }
 
 /**
+ * The import dialog's SysML v2 (J141): a model that comes in says what it brought, with an Undo
+ * that takes it all back (J175); it may land on another view than the eye is on.
+ */
+async function importSysml(text: string | readonly SysmlFile[]) {
+  const lines = workspace.value.model.connections.length
+  const { boxes } = await bringSysml(text)
+  const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
+  const brought = `${count(boxes.length, 'element')} and ${count(workspace.value.model.connections.length - lines, 'connection')}`
+  sayChange(`Imported ${brought} from SysML v2`, history.value.cursor, 'Undo importing')
+}
+
+/**
  * What the view draws between its cards: the connections made on it, and, one level up, that
  * two cards are connected by what is inside them (`liftedConnections`): one line per pair and
  * direction, however many connections there are. It says its one connection, with the
@@ -3967,6 +3982,14 @@ async function bringSysml(text: string | readonly SysmlFile[], signal?: AbortSig
 const hintsFound = readOnly ? shallowRef<readonly Hint[]>([]) : useHints(() => workspace.value)
 /** The rule sets the workspace uses: the count shows while there is one. None in the viewer (J80). */
 const hintRuleSets = computed(() => (readOnly ? [] : ruleSetsOf(workspace.value)))
+/**
+ * The count's room in the header, once it has shown in this workspace: it stays while the workspace
+ * is open, empty where no shapes with rules are left (J175). An undo that took the last of them
+ * away moved every button beside it by its width; a workspace that never had them keeps the room
+ * for its breadcrumb (J3).
+ */
+const hintsRoom = ref(hintRuleSets.value.length > 0)
+watch(hintRuleSets, (sets) => sets.length > 0 && (hintsRoom.value = true))
 const notationHints = computed(() => {
   const on = new Set(hintRuleSets.value.filter((set) => set.on).map((set) => set.id))
   const ignored = new Set(workspace.value.hints?.ignored ?? [])
@@ -5345,6 +5368,8 @@ const pastAt = computed(() => {
 })
 /** A step back or on along the history, said in words (J125). */
 function step(by: -1 | 1) {
+  // Where the workspace starts (an example it was made from, J175) is as far back as undo goes.
+  if (by < 0 && !store.canUndo.value) return undefined
   const from = history.value.cursor
   const entry = changes.value[by < 0 ? from - 1 : from]
   const done = travel(from + by)
@@ -6127,20 +6152,24 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           </template>
         </BreadcrumbList>
       </Breadcrumb>
-      <template v-if="AgentConnectionDialog || hintRuleSets.length > 0" #status>
+      <template v-if="AgentConnectionDialog || hintsRoom" #status>
         <!-- Hints (J87): how many, while the workspace uses the shapes of a notation with rules. On a
              wide screen only: on a tablet the header has no room left, even for the number alone,
              and the breadcrumb's way back lay under a button (J3). There the count stands with the
-             controls of the view, bottom right. -->
+             controls of the view, bottom right. Once shown its room stays, empty where no such
+             shapes are left: the buttons beside it jumped by its width when an undo took the last
+             one away (J175). -->
         <Button
-          v-if="hintRuleSets.length > 0"
+          v-if="hintsRoom"
           variant="ghost"
           size="sm"
           :aria-label="hintCount"
           title="Hints: where the diagrams break the rules of their notation"
           :aria-pressed="showHints"
+          :aria-hidden="hintRuleSets.length === 0 || undefined"
+          :inert="hintRuleSets.length === 0"
           class="max-lg:hidden"
-          :class="{ 'bg-accent': showHints }"
+          :class="{ 'bg-accent': showHints, invisible: hintRuleSets.length === 0 }"
           @click="openHints()"
         >
           <LightbulbIcon :class="{ 'hint-icon': hintsShown.length > 0 }" aria-hidden="true" />
@@ -6315,7 +6344,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           ref="importMenu"
           :bring="bringDiagram"
           :bring-xmi="bringXmi"
-          :bring-sysml="bringSysml"
+          :bring-sysml="importSysml"
           :gather="viewId === ROOT_VIEW_ID && !guest"
           @examples="showCatalogue = true"
           @gather="gatherDialog?.start()"
@@ -6663,6 +6692,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
               @click="openHints()"
             >
               <LightbulbIcon :class="{ 'hint-icon': hintsShown.length > 0 }" aria-hidden="true" />
+              <span class="tool-word" aria-hidden="true">Hints</span>
               <!-- The number on the marker, taking no room of its own: the controls beside it stay
                    where they are when it comes and goes (#45). -->
               <span
@@ -7452,10 +7482,12 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           title="The labels of its lines that have no room on the canvas this far out"
           @click="linesOpen = !linesOpen"
         >
-          <!-- In the toolbar's row beside the card's name and the buttons (#83): the count on the screen, "3 line labels" its name. -->
-          <template v-if="selectionBarInRow">{{ soleCard.lines.length }}<span class="sr-only">{{ soleCard.lines.length === 1 ? ' line label' : ' line labels' }}</span></template>
+          <!-- In the toolbar's row beside the card's name and the buttons (#83): "3 labels" on the
+               screen, a number and an arrow alone said nothing (J177); "3 line labels" its name. -->
+          <template v-if="selectionBarInRow">{{ soleCard.lines.length }}<span class="sr-only"> line</span>{{ soleCard.lines.length === 1 ? ' label' : ' labels' }}</template>
           <template v-else>{{ soleCard.lines.length === 1 ? '1 line label' : `${soleCard.lines.length} line labels` }}</template>
-          <ChevronDownIcon data-icon="inline-end" class="transition-transform" :class="{ 'rotate-180': linesOpen }" aria-hidden="true" />
+          <!-- In the row its words say it, with no room to spare for the arrow: the bar covered names at its ends the toolbar had left in sight (J123). -->
+          <ChevronDownIcon v-if="!selectionBarInRow" data-icon="inline-end" class="transition-transform" :class="{ 'rotate-180': linesOpen }" aria-hidden="true" />
         </Button>
         <ul
           v-if="linesOpen && soleCard.lines.length > 0"
@@ -7587,6 +7619,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           >
             <StickyNoteIcon aria-hidden="true" />
             <span class="max-lg:sr-only">Sticky note</span>
+            <span class="tool-word" aria-hidden="true">Note</span>
           </Button>
           <Button
             v-if="notesHere"
@@ -7599,6 +7632,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
             @click="notesHidden = !notesHidden"
           >
             <component :is="notesHidden ? EyeIcon : EyeOffIcon" aria-hidden="true" />
+            <span class="tool-word" aria-hidden="true">{{ notesHidden ? 'Show' : 'Hide' }}</span>
           </Button>
 
           <Button
@@ -7612,6 +7646,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           >
             <MessageSquarePlusIcon aria-hidden="true" />
             <span class="max-lg:sr-only">Comment</span>
+            <span class="tool-word" aria-hidden="true">Comment</span>
           </Button>
 
           <!-- Below 360 px (a 320 px phone) the bar keeps to the screen without its gaps: its buttons
@@ -7625,6 +7660,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
               <Button variant="ghost" size="lg" :disabled="viewingPast || existing.length === 0" aria-label="Add existing object" :title="viewingPast ? PAST : 'Add existing object'">
                 <CopyPlusIcon aria-hidden="true" />
                 <span class="max-lg:sr-only">Add existing object</span>
+                <span class="tool-word" aria-hidden="true">Existing</span>
               </Button>
             </PopoverTrigger>
             <PopoverContent side="top" class="w-72 p-0">
@@ -7643,6 +7679,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
             @click="selectSeveral = !selectSeveral"
           >
             <ListChecksIcon aria-hidden="true" />
+            <span class="tool-word" aria-hidden="true">Several</span>
           </Button>
 
           <!-- What a selection does: always there, disabled while it has nothing to do, so that the
@@ -7654,6 +7691,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
               <Button variant="ghost" size="lg" :disabled="viewingPast || selectedGroupable.length === 0" :title="viewingPast ? PAST : groupTitle">
                 <GroupIcon aria-hidden="true" />
                 <span class="max-lg:sr-only">Group</span>
+                <span class="tool-word" aria-hidden="true">Group</span>
               </Button>
             </PopoverTrigger>
             <PopoverContent side="top" align="center" class="w-auto">
@@ -7673,6 +7711,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           >
             <Trash2Icon aria-hidden="true" />
             <span class="max-sm:sr-only">Delete</span>
+            <span class="tool-word" aria-hidden="true">Delete</span>
           </Button>
         </template>
       </div>

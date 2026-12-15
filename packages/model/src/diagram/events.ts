@@ -214,8 +214,10 @@ export type WorkspaceEvent =
    * An example of the catalogue (J90) was loaded into an empty workspace: `example` is its id,
    * left out the bookshop, as before there was a catalogue. `edition`: which one of it (the
    * bookshop's: `EXAMPLE_EDITION`); left out, as before there were editions, the first.
+   * `start`: the workspace was made from it (on Home): where its history starts, which undo does
+   * not take back (J175); left out, loaded into a workspace there was, which undo empties again.
    */
-  | { type: 'exampleLoaded'; edition?: number; example?: string }
+  | { type: 'exampleLoaded'; edition?: number; example?: string; start?: true }
   /**
    * An example of the catalogue (J90) was added to a view of a workspace that has something: its
    * boxes and diagrams join the workspace's, its Overview's cards come onto the view (`addExample`).

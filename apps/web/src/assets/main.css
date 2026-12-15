@@ -689,8 +689,8 @@
 }
 
 /* A finger's size, 44 px (WCAG 2.5.5, the critique of 2026-12-14, J173): the controls over the
-   canvas where the pointer is a finger. The header's buttons as high: a row of ten has no room for
-   them as wide on a phone, 390 px. */
+   canvas where the pointer is a finger. The header's buttons as high, and as wide where the row has
+   the room. */
 @media (pointer: coarse) {
   [data-canvas-controls] button {
     min-width: 44px;
@@ -708,6 +708,53 @@
 
   header :is(button, a[href]) {
     min-height: 44px;
+  }
+
+  /* The page's buttons as wide where the phone's row of them has room for all of its eight, 376 px
+     and wider (J177). Not the first row's: the open box's name needs its room there (J65). */
+  @media (376px <= width < 40rem) {
+    [data-header-actions] button {
+      min-width: 44px;
+    }
+  }
+}
+
+/* A phone's bars say what each button does in a word under its sign (J177): signs alone, a copy
+   with a plus, a list with ticks, layers, were guessed at (the critique of 2026-12-14). A tablet
+   and a desktop have the room for their names beside the signs, or their titles to point at; a
+   phone narrower than 376 px has no room for the words: its bars keep to its screen (J158). */
+.tool-word {
+  display: none;
+}
+
+@media (width < 40rem) and (min-width: 376px) {
+  :is(#diagram-tools, [data-canvas-controls]) button:has(> .tool-word) {
+    flex-direction: column;
+    gap: 3px;
+    width: auto;
+    height: auto;
+    min-height: 44px;
+    padding: 4px 2px 3px;
+
+    /* One size of sign, so that the words of a bar stand on one line. */
+    > svg {
+      width: 16px;
+      height: 16px;
+    }
+  }
+
+  /* The tools no narrower than with their signs alone, 36 px: the bar of a selected card takes
+     their row, and lay on names at its ends the row had left in sight (J123). */
+  #diagram-tools button:has(> .tool-word) {
+    min-width: 36px;
+  }
+
+  .tool-word {
+    display: block;
+    font-size: 10px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
   }
 }
 
@@ -1981,12 +2028,14 @@
   padding-inline: 12px;
 }
 
+/* Its keywords («part def», «interface»): 10 px of the screen or more as the view is zoomed out,
+   as a port's name, up to 21 px of the diagram; they were 7.9 px at a desktop's fit (J176). */
 .card-uml-keywords {
   flex: none;
   padding: 7px 12px 0;
   overflow: hidden;
   color: var(--muted-foreground);
-  font-size: 10.5px;
+  font-size: clamp(10.5px, calc(10.5px / var(--zoom, 1)), 21px);
   line-height: 1.2;
   text-align: center;
   text-overflow: ellipsis;
@@ -2339,15 +2388,27 @@
 }
 
 /* A SysML port usage's name stands outside its box, on the side away from it (portNameOutside):
-   its box lists its features inside. The import keeps room for it beside the card (sysmlPlaces.ts). */
+   its box lists its features inside. The import keeps room for it beside the card (sysmlPlaces.ts),
+   as wide as the name at 11 px (`--name-room`, outsideNameBox). Far out the name grows to stay
+   readable (J153): it wraps there, at its spaces ("pwrIn :" / "~PowerPort"), rather than reach past
+   that room and out of the box that holds it (J179). */
+.port-name[data-outside] {
+  width: max-content;
+  max-width: var(--name-room, none);
+  white-space: normal;
+  text-align: center;
+}
+
 .port-name[data-outside][data-side='right'] {
   right: auto;
   left: calc(100% + 3px);
+  text-align: left;
 }
 
 .port-name[data-outside][data-side='left'] {
   left: auto;
   right: calc(100% + 3px);
+  text-align: right;
 }
 
 .port-name[data-outside][data-side='top'] {

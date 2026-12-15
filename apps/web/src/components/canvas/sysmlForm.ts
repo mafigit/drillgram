@@ -143,6 +143,18 @@ export const SYSML_STATE_METACLASSES = ['StateDefinition', 'StateUsage', 'StartN
 /** What the form of a box offers to make it in SysML: the libraries', then an attribute usage, which the form alone offers. */
 export const SYSML_FORM_METACLASSES: readonly SysmlMetaclass[] = [...new Set<SysmlMetaclass>([...SYSML_LIBRARY_METACLASSES, 'AttributeUsage', ...SYSML_ACTION_METACLASSES, ...SYSML_STATE_METACLASSES])]
 
+/**
+ * `SYSML_FORM_METACLASSES` in groups, as the form's "SysML kind" offers them (J176): 43 in one list
+ * under "Style" were a long way to a part (the critique of 2026-12-14). Each once, all of them.
+ */
+export const SYSML_FORM_GROUPS: readonly { label: string; metaclasses: readonly SysmlMetaclass[] }[] = [
+  { label: 'Structure', metaclasses: ['PartDefinition', 'PartUsage', 'PortDefinition', 'PortUsage', 'AttributeDefinition', 'AttributeUsage', 'ItemDefinition', 'ItemUsage', 'Package'] },
+  { label: 'Interconnection', metaclasses: ['ConnectionDefinition', 'InterfaceDefinition', 'FlowDefinition'] },
+  { label: 'Requirements', metaclasses: REQUIREMENT_LIBRARY },
+  { label: 'Cases and occurrences', metaclasses: CASE_LIBRARY },
+  { label: 'Behaviour', metaclasses: [...new Set<SysmlMetaclass>([...SYSML_ACTION_METACLASSES, ...SYSML_STATE_METACLASSES])] },
+]
+
 /** The names the form of a line gives each SysML relationship. */
 export const SYSML_RELATIONSHIP_LABEL: Record<SysmlConnectionMetaclass, string> = {
   Specialization: 'Specialization',

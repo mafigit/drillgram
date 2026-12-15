@@ -63,7 +63,8 @@ function cardMenuItems(card: CardMenuOf, actions: CanvasActions): CardMenuItem[]
     ...(!locked && data.leavable
       ? [{ id: 'leave', label: 'Leave off this view', icon: EyeOffIcon, ...(leaving > 1 && { detail: `${leaving} cards` }), run: () => actions.leaveOff(id) }]
       : []),
-    ...(data.context ? [{ id: 'context', label: 'System Context', icon: LocateFixedIcon, run: () => actions.contextView(id) }] : []),
+    // Said as what it does (J177): "System Context" alone had no verb. Made the first time, then opened.
+    ...(data.context ? [{ id: 'context', label: 'Open System Context view', icon: LocateFixedIcon, run: () => actions.contextView(id) }] : []),
     ...(!locked && !isNote ? [{ id: 'tags', label: 'Tags', icon: TagIcon, group: 'model' as const, run: () => actions.tags(id, card.tagsAt()) }] : []),
     // A line without a drag (WCAG 2.1.1): its other end picked from a list.
     ...(!locked && !isNote ? [{ id: 'connect', label: 'Connect to…', icon: SplineIcon, group: 'model' as const, run: () => actions.connectFrom(id) }] : []),
@@ -75,7 +76,9 @@ function cardMenuItems(card: CardMenuOf, actions: CanvasActions): CardMenuItem[]
     { id: 'used', label: 'Where used', icon: WaypointsIcon, group: 'model' as const, run: () => actions.whereUsed(id) },
     // Why the box is as it is (J101): a decision about it.
     ...(!locked && !isNote ? [{ id: 'decision', label: 'Record decision', icon: ScrollTextIcon, group: 'record' as const, run: () => actions.recordDecision(id) }] : []),
-    ...(data.kind === 'softwareSystem' ? [{ id: 'compose', label: 'Compare with Docker Compose', icon: ContainerIcon, group: 'model' as const, run: () => actions.compareCompose(id) }] : []),
+    // Where it has containers to compare (J177): on every system of a landscape it was offered to
+    // the people and the systems outside too, which have none.
+    ...(data.kind === 'softwareSystem' && data.containers ? [{ id: 'compose', label: 'Compare with Docker Compose', icon: ContainerIcon, group: 'model' as const, run: () => actions.compareCompose(id) }] : []),
     // A box's ports (J109): any box but a sticky note and a port; UML's, so where UML is in use (J117).
     ...(!locked && !isNote && !isPortCard && card.umlHere ? [{ id: 'port', label: 'Add port', icon: SquarePlusIcon, group: 'model' as const, run: () => actions.addPort(id) }] : []),
     // An OCL constraint on any box but a sticky note (UML 10/15): a note stuck on it; where UML is in use.

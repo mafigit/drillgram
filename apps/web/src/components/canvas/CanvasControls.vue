@@ -687,12 +687,15 @@ watch(
       </template>
       <Button variant="ghost" size="icon" aria-label="Zoom out" @click="zoomOut()">
         <MinusIcon aria-hidden="true" />
+        <span class="tool-word" aria-hidden="true">Out</span>
       </Button>
       <Button variant="ghost" size="icon" aria-label="Zoom in" @click="zoomIn()">
         <PlusIcon aria-hidden="true" />
+        <span class="tool-word" aria-hidden="true">In</span>
       </Button>
       <Button variant="ghost" size="icon" aria-label="Fit to screen" @click="fit(true)">
         <MaximizeIcon aria-hidden="true" />
+        <span class="tool-word" aria-hidden="true">Fit</span>
       </Button>
       <!-- The legend of the keys, where a keyboard is at hand. -->
       <span v-if="keyboard" class="bg-border mx-0.5 h-5 w-px" aria-hidden="true" />

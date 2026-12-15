@@ -14,9 +14,9 @@ if (!fontsLoaded.value) void document.fonts.ready.then(() => (fontsLoaded.value 
 import { computed, inject, onBeforeUnmount, useTemplateRef, watch } from 'vue'
 import { Handle, NodeResizeControl, Position, ResizeControlVariant, storeToRefs, useConnection, useVueFlowStore } from '@xyflow/vue'
 import type { NodeProps, OnResize, OnResizeEnd, ResizeParams } from '@xyflow/vue'
-import { CopyIcon, EllipsisIcon, ImagePlusIcon, LightbulbIcon, PaletteIcon, PencilIcon, PinIcon, ScrollTextIcon, UserIcon, ZoomInIcon } from '@lucide/vue'
+import { CopyIcon, EllipsisIcon, ImagePlusIcon, LightbulbIcon, PaletteIcon, PencilIcon, PinIcon, ScrollTextIcon, SquareSquareIcon, UserIcon, ZoomInIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
-import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isActivityNode, isControlNode, isPort, junctionTitle, portNameOutside, sysmlSign, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlCompartmentsOf, sysmlSubjectFrame, sysmlTitle, typedName } from '@drillgram/model'
+import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isActivityNode, isControlNode, isPort, junctionTitle, outsideNameWidth, portNameOutside, sysmlSign, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlCompartmentsOf, sysmlSubjectFrame, sysmlTitle, typedName } from '@drillgram/model'
 import type { FillColour } from '@drillgram/model'
 import { vFocus } from '@/lib/focus'
 import MarkdownField from '../MarkdownField.vue'
@@ -263,13 +263,29 @@ const text = computed(() => {
 // after: besides the spaces, where a word of a name written as one begins ("PerMinute|Tariff",
 // "SMS|Gateway") and after a hyphen, a dot, a slash or an underscore (#62). A piece wider than the
 // line even then is broken, but never so that a line keeps fewer than 3 letters ("Managemen/t"):
-// it may break only 3 letters or more from either end (`<wbr>`, which adds nothing to the text).
+// it may break only 3 letters or more from either end, with a hyphen (a soft one, drawn only where
+// the line breaks), into lines as even as they can be (J179).
 const FAR = 0.9
 const PIECE = /(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|(?<=[-_./])(?=\S)/
 const words = computed(() => shownName.value.split(/\s+/).filter(Boolean).flatMap((word) => word.split(PIECE)))
 const widestWord = computed(() => Math.max(1, ...words.value.map(emWidth)) * 1.04)
 /** The name in the pieces between which it may break, as one string (`NAME_BREAK` between them): a new one only when they change, not at every step of a zoom. */
 const NAME_BREAK = '\u0000'
+/** A soft hyphen: where a word may break, shown as "-" only where it does. */
+const SHY = '\u00AD'
+/**
+ * Where a word too wide for its line breaks (J179): into as few lines as hold it, each about as
+ * long as the others, a hyphen at its end; never 3 letters or fewer from either end. Where no
+ * such even cut fits, anywhere 3 letters from the ends, as before.
+ */
+function evenCuts(piece: string, least: number, width: number): number[] {
+  const fits = (part: string) => emWidth(`${part}-`) * 1.01 * least <= width
+  for (let lines = Math.max(2, Math.ceil((emWidth(piece) * 1.01 * least) / width)); lines <= piece.length / 3; lines++) {
+    const cuts = [...new Set(Array.from({ length: lines - 1 }, (_, k) => Math.min(piece.length - 3, Math.max(3, Math.round((piece.length * (k + 1)) / lines)))))]
+    if ([0, ...cuts].every((cut, k) => fits(piece.slice(cut, cuts[k] ?? piece.length)))) return cuts
+  }
+  return Array.from({ length: Math.max(0, piece.length - 5) }, (_, k) => k + 3)
+}
 const nameBreaks = computed(() => {
   const zoom = transform.value[2]
   const name = shownName.value
@@ -290,9 +306,14 @@ const nameBreaks = computed(() => {
         rest += piece
         continue
       }
-      parts.push(rest + piece.slice(0, 3))
-      for (let at = 3; at < piece.length - 3; at++) parts.push(piece[at]!)
-      rest = piece.slice(-3)
+      // Inside a word a soft hyphen (J179): a line broken there ends in "-", so it reads as one
+      // word on two lines, not as two words ("Recommen-" / "dations", not "Recommendati" / "ons").
+      let at = 0
+      for (const cut of evenCuts(piece, least, width)) {
+        rest += piece.slice(at, cut) + SHY
+        at = cut
+      }
+      rest += piece.slice(at)
     }
   }
   return [...parts, rest].join(NAME_BREAK)
@@ -730,7 +751,7 @@ function commitText() {
     <!-- A port (J109): its name beside it, away from its box; `data-side` the side of the box it is on. -->
     <!-- The junction of an n-ary connection (SysML 4/10): its name and type below its diamond. -->
     <span v-if="junctionName" data-testid="junction-name" aria-hidden="true" class="port-name pointer-events-none absolute" data-side="top">{{ junctionName }}</span>
-    <span v-if="isPortCard" data-testid="port-name" aria-hidden="true" class="port-name pointer-events-none absolute" :data-side="data.portSide ?? 'loose'" :data-outside="portNameOutside(data) || undefined">{{ shownName }}</span>
+    <span v-if="isPortCard" data-testid="port-name" aria-hidden="true" class="port-name pointer-events-none absolute" :data-side="data.portSide ?? 'loose'" :data-outside="portNameOutside(data) || undefined" :style="portNameOutside(data) ? { '--name-room': `${outsideNameWidth(sysmlTitle(data.name, data.sysml))}px` } : undefined">{{ shownName }}</span>
     <!-- A SysML port's direction (SysML 4/10): the arrow in its square, into its owner or out of it. -->
     <svg v-if="portHeadings.length > 0" data-testid="port-direction" :data-direction="data.sysml?.direction" class="port-direction pointer-events-none absolute inset-0 size-full" viewBox="0 0 20 20" aria-hidden="true">
       <path v-for="heading in portHeadings" :key="heading" :data-heading="heading" :d="portArrowPath(heading, 20)" />
@@ -962,7 +983,10 @@ function commitText() {
       :title="openLabel"
       @click="actions?.open(id)"
     >
-      <ZoomInIcon aria-hidden="true" />
+      <!-- A box with parts has a mark of its own, a square in a square, the key's too: the magnifier is "Open"
+           alone, and one glyph for both read as one thing (J176). -->
+      <SquareSquareIcon v-if="data.parts > 0" class="size-[55%]" aria-hidden="true" />
+      <ZoomInIcon v-else class="size-[55%]" aria-hidden="true" />
       <span v-if="data.parts > 0" data-testid="has-parts" class="card-open-parts" aria-hidden="true" />
     </Button>
 
@@ -1149,7 +1173,15 @@ function commitText() {
   border-radius: 9999px;
 }
 
-/* Something is inside: a dot at the magnifier's foot, besides its green. */
+/* Open is 24 px of the screen to press at any zoom the cards are drawn near at, as WCAG 2.5.8
+   asks: 24 px of the diagram were 18 on a SysML view fitted to a desktop (J176). Never more than
+   40 px of the diagram; far out main.css draws it otherwise. */
+.card-open {
+  width: min(calc(24px / var(--zoom, 1)), 40px);
+  height: min(calc(24px / var(--zoom, 1)), 40px);
+}
+
+/* Something is inside: a dot at the mark's foot. */
 .card-open-parts {
   position: absolute;
   right: 2px;

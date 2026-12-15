@@ -13,7 +13,6 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { vFocus } from '../lib/focus'
-import { useWorkspaceMenu } from '../composables/useWorkspaceMenu'
 
 // Import: a diagram written as text (Mermaid's C4 diagram, or D2 as the export writes it), pasted
 // or opened from a file, goes onto the open diagram. The editor places it (`bring`), which may take
@@ -91,19 +90,17 @@ const working = ref(false)
 /** What an import of XMI read and left out (J114): said in a dialog of its own once it is in. */
 const report = ref<string>()
 
-/** A workspace file (J64) is opened by the workspace menu, where there is one. */
-const workspaceMenu = useWorkspaceMenu()
 const entry = (group: string) => (item: (typeof FORMATS)[number]): MenuEntry => ({ key: item.format.id, icon: item.icon, label: item.format.name, hint: item.hint, group, dialog: true, select: () => start(item) })
 /**
  * "Import" in the File menu, in groups of a kind (J162): text, the examples and workspaces, and
  * other tools; XMI and SysML v2 last: C4 and free drawing come first, UML and SysML are chosen on
- * purpose (J117).
+ * purpose (J117). A workspace file (J64) is opened in the workspace menu alone (J178): it becomes a
+ * workspace of its own, it brings nothing into this one.
  */
 const entries = computed<MenuEntry[]>(() => [
   ...FORMATS.filter((item) => !MODELLING.has(item.format.id)).map(entry('Text')),
   { key: 'examples', icon: LibraryBigIcon, label: 'Examples', hint: 'C4, AWS, Google Cloud', group: 'Examples and workspaces', dialog: true, select: () => emit('examples') },
   ...(props.gather ? [{ key: 'gather', icon: CombineIcon, label: 'From other workspaces', hint: 'Their people and systems, here', group: 'Examples and workspaces', dialog: true, select: () => emit('gather') }] : []),
-  ...(workspaceMenu.present.value ? [{ key: 'workspace', icon: FileUpIcon, label: 'Workspace file', hint: 'Opens as a workspace of its own', group: 'Examples and workspaces', dialog: true, select: workspaceMenu.askImport }] : []),
   { key: 'miro', icon: StickyNoteIcon, label: 'Miro', hint: 'Copied items, or a board', group: 'From other tools', dialog: true, select: () => startMiro() },
   ...FORMATS.filter((item) => MODELLING.has(item.format.id) && (item.format.id !== SYSML_FORMAT.id || props.bringSysml)).map(entry('From other tools')),
 ])
@@ -260,7 +257,11 @@ async function bring() {
       chosen.value = undefined
     } catch (error) {
       const said = error instanceof Error ? error.message : String(error)
-      problem.value = `${said} Nothing was imported: mend the ${files ? 'file' : 'text'} and import it again.`
+      // Words that start no SysML at all get plain words, not the parser's, what it expected where (J175).
+      problem.value =
+        !files && !isSysmlText(text.value)
+          ? 'This does not read as SysML v2: a model starts with a package or a definition, as "package Robots {" or "part def Arm;" do. Nothing was imported.'
+          : `${said} Nothing was imported: mend the ${files ? 'file' : 'text'} and import it again.`
       if (!files) await caretAt(said)
     } finally {
       working.value = false
@@ -306,7 +307,8 @@ async function bring() {
       <DialogHeader>
         <DialogTitle>Import {{ chosen.format.name }}</DialogTitle>
         <DialogDescription>
-          Paste the diagram or open a file. It is added to the open diagram, beside what is there; Undo takes it back.
+          <!-- SysML v2 is a model, said so (J175): its views are drawn from it. -->
+          Paste the {{ isSysml ? 'model' : 'diagram' }} or open a file. It is added to the open diagram, beside what is there; Undo takes it back.
         </DialogDescription>
       </DialogHeader>
       <!-- The box grows with its text up to half the window, then the text scrolls in it: the
@@ -365,7 +367,7 @@ async function bring() {
             :aria-busy="working"
           >
             <LoaderCircleIcon v-if="working" class="animate-spin" aria-hidden="true" />
-            Import diagram
+            {{ isSysml ? 'Import model' : 'Import diagram' }}
           </Button>
         </DialogFooter>
       </form>

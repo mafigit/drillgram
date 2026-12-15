@@ -14,7 +14,7 @@ import { PSEUDOSTATE_LABEL, constraintProblem } from './canvas/umlForm'
 import { CANVAS_STEREOTYPES } from './canvas/types'
 import type { OclParser, UmlForm } from './canvas/umlForm'
 import { SYSML_DIRECTIONS, sysmlElementHas, sysmlShape } from '@drillgram/model'
-import { SYSML_FORM_METACLASSES, SYSML_LABEL } from './canvas/sysmlForm'
+import { SYSML_FORM_GROUPS, SYSML_LABEL } from './canvas/sysmlForm'
 import type { SysmlForm } from './canvas/sysmlForm'
 import { loadOcl } from '@/lib/lazyModel'
 import { CODE_LANGUAGES, OTHER_LANGUAGE, codeOf, codeTechnology } from './canvas/codeLanguages'
@@ -200,14 +200,15 @@ function setTagValue(stereotype: string, tag: string, value: string) {
   values[stereotype] = { ...values[stereotype], [tag]: value }
 }
 
-const title = computed(() => `${props.edit ? 'Edit' : 'New'} ${isNote.value ? 'sticky note' : KIND_LABEL[props.kind].toLowerCase()}`)
+// A SysML box says what it is in SysML, "Edit part def", not "Edit box" (J176).
+const title = computed(() => `${props.edit ? 'Edit' : 'New'} ${isNote.value ? 'sticky note' : sysml.value.metaclass ? SYSML_LABEL[sysml.value.metaclass].toLowerCase() : KIND_LABEL[props.kind].toLowerCase()}`)
 
 // How it looks waits under "Style", as on a line's form (J127): a Tab from the title goes on to
 // what it does, never into a list that takes the next letters. Open where a look was picked.
 const shapeShown = computed(() => hasShape.value && !isNote.value && !uml.value.metaclass && !sysml.value.metaclass)
 const umlRowShown = computed(() => !isNote.value && umlShown.value)
 const sysmlRowShown = computed(() => !isNote.value && sysmlShown.value)
-const styleOpen = ref(details.value.shape !== '' || uml.value.metaclass !== '' || sysml.value.metaclass !== '')
+const styleOpen = ref(details.value.shape !== '' || uml.value.metaclass !== '')
 const id = useId()
 
 // An OCL constraint (UML 10/15) is a note whose text is its OCL: typed here, and where it does not
@@ -278,6 +279,28 @@ function add() {
         />
       </div>
       <p v-if="nameMissing" id="title-missing" class="text-destructive text-xs">Give it a name.</p>
+      <!-- What it is in SysML v2, first after its title and in groups (J176): it decides the fields
+           under it, and 43 kinds in one list under "Style" were a long way to a part. Only where
+           SysML is in use (J140), as UML (J117). -->
+      <div v-if="sysmlRowShown" class="flex items-end gap-2">
+        <div class="flex min-w-0 flex-1 flex-col gap-1">
+          <label :for="`${id}-sysml-kind`" class="field-label">SysML kind</label>
+          <select :id="`${id}-sysml-kind`" v-model="sysml.metaclass" title="What it is in SysML v2" class="form-select">
+            <option value="">None</option>
+            <optgroup v-for="group in SYSML_FORM_GROUPS" :key="group.label" :label="group.label">
+              <option v-for="one in group.metaclasses" :key="one" :value="one">{{ SYSML_LABEL[one] }}</option>
+            </optgroup>
+          </select>
+        </div>
+        <label v-if="sysmlHas('isAbstract')" class="text-muted-foreground flex h-9 shrink-0 items-center gap-1.5 text-sm">
+          <input v-model="sysml.isAbstract" type="checkbox" class="accent-primary size-4" aria-label="SysML abstract" />
+          Abstract
+        </label>
+        <label v-if="sysmlHas('isParallel')" class="text-muted-foreground flex h-9 shrink-0 items-center gap-1.5 text-sm">
+          <input v-model="sysml.isParallel" type="checkbox" class="accent-primary size-4" aria-label="SysML parallel" />
+          Parallel
+        </label>
+      </div>
       <template v-if="isConstraint">
         <!-- Enter makes a new line in OCL too; Ctrl or Cmd with Enter saves. -->
         <textarea
@@ -377,15 +400,25 @@ function add() {
         </template>
       </template>
       <!-- SysML v2 (J140): a usage's type, multiplicity and direction, its short name, the rows of its
-           compartments as SysML writes a feature, its doc. Each metaclass offers its own parts. -->
+           compartments as SysML writes a feature, its doc. Each metaclass offers its own parts. Each
+           field says its name over it (J176): a placeholder alone said nothing once typed over. -->
       <div v-if="sysml.metaclass" role="group" aria-label="SysML" class="flex flex-col gap-2">
-        <div v-if="sysmlHas('type')" class="flex gap-2">
-          <input v-model="sysml.type" aria-label="Type" :placeholder="sysmlHas('isConjugated') ? 'Type, e.g. FuelPort or ~FuelPort' : 'Type, e.g. Engine'" autocomplete="off" class="border-input bg-background h-8 min-w-0 flex-1 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
-          <input v-model="sysml.multiplicity" aria-label="Multiplicity" placeholder="1..*" autocomplete="off" class="border-input bg-background h-8 w-20 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
-          <select v-model="sysml.direction" aria-label="Direction" class="form-select h-8 w-20 py-0 text-xs">
-            <option value="">No direction</option>
-            <option v-for="direction in SYSML_DIRECTIONS" :key="direction" :value="direction">{{ direction }}</option>
-          </select>
+        <div v-if="sysmlHas('type')" class="flex items-end gap-2">
+          <label class="flex min-w-0 flex-1 flex-col gap-1">
+            <span class="field-label">Type</span>
+            <input v-model="sysml.type" aria-label="Type" :placeholder="sysmlHas('isConjugated') ? 'e.g. FuelPort or ~FuelPort' : 'e.g. Engine'" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
+          </label>
+          <label class="flex w-20 shrink-0 flex-col gap-1">
+            <span class="field-label">Multiplicity</span>
+            <input v-model="sysml.multiplicity" aria-label="Multiplicity" placeholder="1..*" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
+          </label>
+          <label class="flex w-24 shrink-0 flex-col gap-1">
+            <span class="field-label">Direction</span>
+            <select v-model="sysml.direction" aria-label="Direction" class="form-select h-8 py-0 text-xs">
+              <option value="">None</option>
+              <option v-for="direction in SYSML_DIRECTIONS" :key="direction" :value="direction">{{ direction }}</option>
+            </select>
+          </label>
         </div>
         <!-- A parameter of the action it stands in, drawn as a pin on its border (#103). -->
         <label v-if="sysmlHas('isParameter')" class="flex items-center gap-2 text-xs">
@@ -395,31 +428,61 @@ function add() {
         <UmlRowsField v-if="sysmlHas('attributes')" v-model="sysml.attributes" label="attributes" row="Attribute" placeholder="mass : Real" @save="add()" />
         <UmlRowsField v-if="sysmlHas('ports')" v-model="sysml.ports" label="ports" row="Port" placeholder="in fuel : ~FuelPort" @save="add()" />
         <!-- A requirement's subject and constraints, a constraint's expression (SysML 5/10). -->
-        <input v-if="sysmlHas('subject')" v-model="sysml.subject" aria-label="Subject" placeholder="Subject, e.g. v : Vehicle" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
+        <label v-if="sysmlHas('subject')" class="flex flex-col gap-1">
+          <span class="field-label">Subject</span>
+          <input v-model="sysml.subject" aria-label="Subject" placeholder="e.g. v : Vehicle" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
+        </label>
         <UmlRowsField v-if="sysmlHas('require')" v-model="sysml.require" label="require constraints" row="Require constraint" placeholder="{ v.mass <= 2000 }" @save="add()" />
         <UmlRowsField v-if="sysmlHas('assume')" v-model="sysml.assume" label="assume constraints" row="Assume constraint" placeholder="{ v.fuel > 0 }" @save="add()" />
         <!-- Its stakeholders and concerns, and the concerns it frames (SysML 5/10): rows of their compartments. -->
         <UmlRowsField v-if="sysmlHas('stakeholders')" v-model="sysml.stakeholders" label="stakeholders" row="Stakeholder" placeholder="se : 'Systems Engineer'" @save="add()" />
         <UmlRowsField v-if="sysmlHas('concerns')" v-model="sysml.concerns" label="concerns" row="Concern" placeholder="noise : Noise" @save="add()" />
         <UmlRowsField v-if="sysmlHas('frames')" v-model="sysml.frames" label="frames" row="Frame" placeholder="A concern it frames, e.g. modularity" @save="add()" />
-        <textarea v-if="sysmlHas('expression')" v-model="sysml.expression" aria-label="Expression" placeholder="Expression, e.g. mass <= 2000" rows="2" autocomplete="off" class="border-input bg-background rounded-md border px-2 py-1.5 font-mono text-xs outline-none focus-visible:ring-2" @keydown.enter.ctrl.prevent="add()" @keydown.enter.meta.prevent="add()" />
+        <label v-if="sysmlHas('expression')" class="flex flex-col gap-1">
+          <span class="field-label">Expression</span>
+          <textarea v-model="sysml.expression" aria-label="Expression" placeholder="e.g. mass <= 2000" rows="2" autocomplete="off" class="border-input bg-background rounded-md border px-2 py-1.5 text-xs outline-none focus-visible:ring-2 font-mono" @keydown.enter.ctrl.prevent="add()" @keydown.enter.meta.prevent="add()" />
+        </label>
         <!-- Behaviour (SysML 6/10): an action's parameters, drawn as pins; a state's entry, do and exit; what a send or an accept says; what a perform performs. -->
         <UmlRowsField v-if="sysmlHas('parameters')" v-model="sysml.parameters" label="parameters" row="Parameter" placeholder="in fuel : Fuel" @save="add()" />
         <template v-if="sysmlHas('entry')">
-          <input v-for="which in (['entry', 'do', 'exit'] as const)" :key="which" v-model="sysml[which]" :aria-label="`${which[0]!.toUpperCase()}${which.slice(1)} action`" :placeholder="`${which} action, e.g. action ignite`" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
+          <label v-for="which in (['entry', 'do', 'exit'] as const)" :key="which" class="flex flex-col gap-1">
+            <span class="field-label">{{ `${which[0]!.toUpperCase()}${which.slice(1)} action` }}</span>
+            <input v-model="sysml[which]" :aria-label="`${which[0]!.toUpperCase()}${which.slice(1)} action`" placeholder="e.g. action ignite" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
+          </label>
         </template>
         <template v-if="sysmlHas('payload')">
-          <input v-model="sysml.payload" aria-label="Payload" :placeholder="sysmlHas('receiver') ? 'What it sends, e.g. Stop()' : 'What it accepts, e.g. sig : Signal'" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
+          <label class="flex flex-col gap-1">
+            <span class="field-label">Payload</span>
+            <input v-model="sysml.payload" aria-label="Payload" :placeholder="sysmlHas('receiver') ? 'What it sends, e.g. Stop()' : 'What it accepts, e.g. sig : Signal'" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
+          </label>
           <div class="flex gap-2">
-            <input v-model="sysml.via" aria-label="Via" placeholder="Via a port, e.g. p" autocomplete="off" class="border-input bg-background h-8 min-w-0 flex-1 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
-            <input v-if="sysmlHas('receiver')" v-model="sysml.receiver" aria-label="Receiver" placeholder="To whom, e.g. driver" autocomplete="off" class="border-input bg-background h-8 min-w-0 flex-1 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
+            <label class="flex min-w-0 flex-1 flex-col gap-1">
+              <span class="field-label">Via</span>
+              <input v-model="sysml.via" aria-label="Via" placeholder="A port, e.g. p" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
+            </label>
+            <label v-if="sysmlHas('receiver')" class="flex min-w-0 flex-1 flex-col gap-1">
+              <span class="field-label">Receiver</span>
+              <input v-model="sysml.receiver" aria-label="Receiver" placeholder="e.g. driver" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
+            </label>
           </div>
         </template>
-        <input v-if="sysmlHas('performs')" v-model="sysml.performs" aria-label="Performs" placeholder="The action it performs, e.g. steer" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
+        <label v-if="sysmlHas('performs')" class="flex flex-col gap-1">
+          <span class="field-label">Performs</span>
+          <input v-model="sysml.performs" aria-label="Performs" placeholder="The action it performs, e.g. steer" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
+        </label>
         <!-- A case's objective (SysML 7/10). -->
-        <textarea v-if="sysmlHas('objective')" v-model="sysml.objective" aria-label="Objective" placeholder="Objective: what the case is for" rows="2" autocomplete="off" class="border-input bg-background rounded-md border px-2 py-1.5 text-xs outline-none focus-visible:ring-2" @keydown.enter.ctrl.prevent="add()" @keydown.enter.meta.prevent="add()" />
-        <input v-model="sysml.shortName" aria-label="Short name" placeholder="Short name, e.g. V1" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
-        <textarea v-model="sysml.doc" aria-label="Doc" placeholder="Doc: what it is, as its doc comment says" rows="2" autocomplete="off" class="border-input bg-background rounded-md border px-2 py-1.5 text-xs outline-none focus-visible:ring-2" @keydown.enter.ctrl.prevent="add()" @keydown.enter.meta.prevent="add()" />
+        <label v-if="sysmlHas('objective')" class="flex flex-col gap-1">
+          <span class="field-label">Objective</span>
+          <textarea v-model="sysml.objective" aria-label="Objective" placeholder="What the case is for" rows="2" autocomplete="off" class="border-input bg-background rounded-md border px-2 py-1.5 text-xs outline-none focus-visible:ring-2" @keydown.enter.ctrl.prevent="add()" @keydown.enter.meta.prevent="add()" />
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="field-label">Short name</span>
+          <input v-model="sysml.shortName" aria-label="Short name" placeholder="e.g. V1" autocomplete="off" class="border-input bg-background h-8 rounded-md border px-2 text-xs outline-none focus-visible:ring-2" />
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="field-label">Doc</span>
+          <textarea v-model="sysml.doc" aria-label="Doc" placeholder="What it is, as its doc comment says" rows="2" autocomplete="off" class="border-input bg-background rounded-md border px-2 py-1.5 text-xs outline-none focus-visible:ring-2" @keydown.enter.ctrl.prevent="add()" @keydown.enter.meta.prevent="add()" />
+        </label>
       </div>
       <!-- Markdown; Enter makes a new line here, so Ctrl or Cmd with Enter saves. -->
       <p v-if="linked && details.description" data-testid="linked-description" class="text-muted-foreground max-h-32 overflow-y-auto rounded-md border px-2 py-1.5 text-sm whitespace-pre-wrap">{{ details.description }}</p>
@@ -468,7 +531,7 @@ function add() {
         <input v-model="details.external" type="checkbox" class="accent-primary size-4" :disabled="linked !== undefined" />
         External: not ours
       </label>
-      <template v-if="shapeShown || umlRowShown || sysmlRowShown">
+      <template v-if="shapeShown || umlRowShown">
         <Button
           type="button"
           variant="ghost"
@@ -508,21 +571,6 @@ function add() {
             <label v-if="isClassifier(uml.metaclass)" class="text-muted-foreground flex shrink-0 items-center gap-1.5 text-sm">
               <input v-model="uml.isAbstract" type="checkbox" class="accent-primary size-4" />
               Abstract
-            </label>
-          </div>
-          <!-- What it is in SysML v2: only where SysML is in use (J140), as UML (J117). -->
-          <div v-if="sysmlRowShown" class="flex items-center gap-2">
-            <select v-model="sysml.metaclass" aria-label="SysML" title="What it is in SysML v2" class="form-select min-w-0 flex-1">
-              <option value="">SysML kind: none</option>
-              <option v-for="one in SYSML_FORM_METACLASSES" :key="one" :value="one">{{ SYSML_LABEL[one] }}</option>
-            </select>
-            <label v-if="sysmlHas('isAbstract')" class="text-muted-foreground flex shrink-0 items-center gap-1.5 text-sm">
-              <input v-model="sysml.isAbstract" type="checkbox" class="accent-primary size-4" aria-label="SysML abstract" />
-              Abstract
-            </label>
-            <label v-if="sysmlHas('isParallel')" class="text-muted-foreground flex shrink-0 items-center gap-1.5 text-sm">
-              <input v-model="sysml.isParallel" type="checkbox" class="accent-primary size-4" aria-label="SysML parallel" />
-              Parallel
             </label>
           </div>
         </div>

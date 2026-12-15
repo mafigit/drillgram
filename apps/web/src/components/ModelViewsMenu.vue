@@ -50,6 +50,7 @@ const ITEM = 'data-highlighted:bg-accent data-[state=checked]:bg-accent/60 flex 
       >
         <LayersIcon aria-hidden="true" />
         <span class="max-sm:sr-only">Model views</span>
+        <span class="tool-word" aria-hidden="true">Views</span>
       </Button>
     </DropdownMenuTrigger>
     <DropdownMenuPortal>

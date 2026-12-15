@@ -37,6 +37,15 @@ export interface History {
   comments: readonly CommentThread[]
 }
 
+/**
+ * The fewest changes undo leaves applied: 1 where the workspace was made from an example (J175),
+ * its first change, which is where it starts; else 0, the empty workspace.
+ */
+export function undoFloor(history: Pick<History, 'log'>): number {
+  const first = history.log[0]?.event
+  return first?.type === 'exampleLoaded' && first.start === true ? 1 : 0
+}
+
 /** The log keeps this many changes; older ones become part of the base. */
 export const MAX_LOG = 1000
 

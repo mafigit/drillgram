@@ -1,5 +1,6 @@
 import { computed, inject, provide, shallowRef } from 'vue'
 import type { ComputedRef, InjectionKey, ShallowRef } from 'vue'
+import { undoFloor } from '@drillgram/model'
 import type { ChangeAuthor, CommentEvent, CommentThread, History, LogEntry, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { liveSharing } from '../collab/live'
 import type { LiveSharing } from '../collab/live'
@@ -209,12 +210,15 @@ function storeOf({ log, history: now }: Opened, sharing?: Sharing): WorkspaceSto
     dispatchSaved: (event, by) => log.dispatchSaved(event, new Date().toISOString(), by),
     comments: computed(() => now.value.comments),
     comment: (event) => log.comment(event, new Date().toISOString()),
-    undo: () => log.goTo(now.value.cursor - 1),
+    // Never before where the workspace starts: an example it was made from (J175).
+    undo: () => {
+      if (now.value.cursor > undoFloor(now.value)) log.goTo(now.value.cursor - 1)
+    },
     redo: () => log.goTo(now.value.cursor + 1),
     goTo: (position) => log.goTo(position),
     goToSaved: (position) => log.goToSaved(position),
     restore: () => log.restore(),
-    canUndo: computed(() => now.value.cursor > 0),
+    canUndo: computed(() => now.value.cursor > undoFloor(now.value)),
     canRedo: computed(() => now.value.cursor < now.value.log.length),
     clear: () => log.clear(),
     bring: (from) => log.bring(from),

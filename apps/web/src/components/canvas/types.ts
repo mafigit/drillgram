@@ -24,6 +24,8 @@ export type ObjectNode = Node<
     opens: boolean
     /** Whether it has a System Context view to open, or can have one made (J95): a box on the Overview. */
     context?: boolean
+    /** It has containers (J177): a software system with them can be compared with a Docker Compose file (J100). */
+    containers?: boolean
     /** How many boxes are inside it, in its frame: its magnifier is green and marked then. */
     parts: number
     /** Names of the icons on the card's corner, in their order. */

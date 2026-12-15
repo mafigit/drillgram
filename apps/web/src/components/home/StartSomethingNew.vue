@@ -46,7 +46,8 @@ async function fromExample(example: Example) {
   if (busy()) return
   making.value = example.id
   try {
-    const event = { type: 'exampleLoaded' as const, example: example.id, edition: example.edition }
+    // Made from it: where the workspace starts, which undo does not take back (J175).
+    const event = { type: 'exampleLoaded' as const, example: example.id, edition: example.edition, start: true as const }
     const made = await withLog(example.name, [{ id: crypto.randomUUID(), type: 'change', at: new Date().toISOString(), event }])
     await router.push(`/w/${made.id}`)
   } catch (failure) {

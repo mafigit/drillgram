@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { CheckIcon, EllipsisVerticalIcon, InfoIcon } from '@lucide/vue'
+import { CheckIcon, ChevronRightIcon, EllipsisVerticalIcon, InfoIcon, PaletteIcon } from '@lucide/vue'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -11,6 +11,9 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuRoot,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from 'reka-ui'
 import { computed } from 'vue'
@@ -50,6 +53,8 @@ const { theme, set } = useTheme()
 // How the canvas is previewed (#51), a setting of this browser beside the theme: the button says when it is on.
 const { preview, set: setPreview } = useColourPreview()
 const previewed = computed(() => COLOUR_PREVIEWS.find((known) => known.id === preview.value && known.id !== 'none'))
+/** What "Display" says beside its name (J178): the theme in use, and a colour preview while one is on. */
+const displayed = computed(() => [THEMES.find((known) => known.id === theme.value)?.name, previewed.value?.name].filter(Boolean).join(', '))
 /** The filter a preview draws the canvas with (main.css), for its sample in the menu. */
 const sampleFilter = (id: ColourPreview) => (id === 'none' ? 'none' : id === 'greyscale' ? 'grayscale(1)' : `url(#colour-vision-${id})`)
 // The workspaces and the account are for somebody who is signed in.
@@ -95,7 +100,7 @@ const about = ref(false)
     </div>
     <!-- The page's buttons close together, as one group: the header's gap between each of them
          took the breadcrumb's room on a tablet. -->
-    <div v-if="$slots.actions" class="flex shrink-0 items-center gap-0.5 max-sm:order-last max-sm:w-full max-sm:justify-between max-sm:gap-0">
+    <div v-if="$slots.actions" data-header-actions class="flex shrink-0 items-center gap-0.5 max-sm:order-last max-sm:w-full max-sm:justify-between max-sm:gap-0">
       <slot name="actions" />
     </div>
     <!-- What the page is connected to (an agent, J7): beside the theme, so on a phone it takes the
@@ -108,7 +113,7 @@ const about = ref(false)
          on) and without a server the site. Each theme shows its ground and an accent. -->
     <DropdownMenuRoot v-if="!plain" :modal="false">
       <DropdownMenuTrigger as-child>
-        <Button variant="ghost" size="icon" class="relative" aria-label="More" :title="previewed ? `More: the canvas ${previewed.said}` : 'More: lock, theme, colour vision, about'">
+        <Button variant="ghost" size="icon" class="relative" aria-label="More" :title="previewed ? `More: the canvas ${previewed.said}` : 'More: lock, display, about'">
           <EllipsisVerticalIcon aria-hidden="true" />
           <span v-if="previewed" class="bg-foreground absolute top-1.5 right-1.5 size-1.5 rounded-full" aria-hidden="true" />
         </Button>
@@ -122,48 +127,67 @@ const about = ref(false)
           @close-auto-focus="(event: Event) => about && event.preventDefault()"
         >
           <slot name="more" />
-          <DropdownMenuLabel class="text-muted-foreground px-2 pt-1 pb-1.5 text-[11px] font-medium tracking-wide uppercase">Theme</DropdownMenuLabel>
-          <DropdownMenuRadioGroup aria-label="Theme" :model-value="theme" @update:model-value="(chosen) => set(chosen as Theme)">
-            <DropdownMenuRadioItem
-              v-for="known in THEMES"
-              :key="known.id"
-              :value="known.id"
-              class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 outline-none"
-            >
-              <span
-                class="ring-foreground/20 grid size-4 place-items-center rounded-full ring-1"
-                :style="{ background: known.colours[0] }"
-                aria-hidden="true"
+          <!-- "Display" (J178): how the app looks here, the theme and the colour preview, in a list of
+               their own; "More" keeps to what the page does. It says the theme in use. -->
+          <DropdownMenuSeparator v-if="$slots.more" class="bg-border -mx-1 my-1 h-px" />
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger class="data-highlighted:bg-accent data-[state=open]:bg-accent flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 outline-none">
+              <PaletteIcon class="text-muted-foreground size-4" aria-hidden="true" />
+              Display
+              <span class="text-muted-foreground ml-auto max-w-32 truncate pl-3 text-xs">{{ displayed }}</span>
+              <ChevronRightIcon class="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
+            </DropdownMenuSubTrigger>
+            <DropdownMenuPortal>
+              <DropdownMenuSubContent
+                :side-offset="6"
+                :collision-padding="8"
+                class="bg-popover text-popover-foreground ring-foreground/10 z-50 min-w-52 rounded-lg p-1 text-sm shadow-md ring-1"
               >
-                <span class="size-1.5 rounded-full" :style="{ background: known.colours[1] }" />
-              </span>
-              <span class="font-medium">{{ known.name }}</span>
-              <DropdownMenuItemIndicator class="ml-auto">
-                <CheckIcon class="size-4" aria-hidden="true" />
-              </DropdownMenuItemIndicator>
-            </DropdownMenuRadioItem>
-          </DropdownMenuRadioGroup>
-          <DropdownMenuSeparator class="bg-border -mx-1 my-1 h-px" />
-          <!-- The canvas as a reader without full colour vision sees it: this browser only, never the workspace. -->
-          <DropdownMenuLabel class="text-muted-foreground px-2 pt-1 pb-1.5 text-[11px] font-medium tracking-wide uppercase">Colour vision</DropdownMenuLabel>
-          <DropdownMenuRadioGroup aria-label="Colour vision" :model-value="preview" @update:model-value="(chosen) => setPreview(chosen as ColourPreview)">
-            <DropdownMenuRadioItem
-              v-for="known in COLOUR_PREVIEWS"
-              :key="known.id"
-              :value="known.id"
-              class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 outline-none"
-            >
-              <!-- A red and a green of the map, as this preview shows them: where they look alike, colour alone says too little. -->
-              <span class="ring-foreground/20 flex size-4 overflow-hidden rounded-full ring-1" :style="{ filter: sampleFilter(known.id) }" aria-hidden="true">
-                <span class="h-full w-1/2" :style="{ background: LINE_COLOUR_HEX.red }" />
-                <span class="h-full w-1/2" :style="{ background: LINE_COLOUR_HEX.green }" />
-              </span>
-              <span class="font-medium">{{ known.name }}</span>
-              <DropdownMenuItemIndicator class="ml-auto">
-                <CheckIcon class="size-4" aria-hidden="true" />
-              </DropdownMenuItemIndicator>
-            </DropdownMenuRadioItem>
-          </DropdownMenuRadioGroup>
+                <DropdownMenuLabel class="text-muted-foreground px-2 pt-1 pb-1.5 text-[11px] font-medium tracking-wide uppercase">Theme</DropdownMenuLabel>
+                <DropdownMenuRadioGroup aria-label="Theme" :model-value="theme" @update:model-value="(chosen) => set(chosen as Theme)">
+                  <DropdownMenuRadioItem
+                    v-for="known in THEMES"
+                    :key="known.id"
+                    :value="known.id"
+                    class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 outline-none"
+                  >
+                    <span
+                      class="ring-foreground/20 grid size-4 place-items-center rounded-full ring-1"
+                      :style="{ background: known.colours[0] }"
+                      aria-hidden="true"
+                    >
+                      <span class="size-1.5 rounded-full" :style="{ background: known.colours[1] }" />
+                    </span>
+                    <span class="font-medium">{{ known.name }}</span>
+                    <DropdownMenuItemIndicator class="ml-auto">
+                      <CheckIcon class="size-4" aria-hidden="true" />
+                    </DropdownMenuItemIndicator>
+                  </DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
+                <DropdownMenuSeparator class="bg-border -mx-1 my-1 h-px" />
+                <!-- The canvas as a reader without full colour vision sees it: this browser only, never the workspace. -->
+                <DropdownMenuLabel class="text-muted-foreground px-2 pt-1 pb-1.5 text-[11px] font-medium tracking-wide uppercase">Colour vision</DropdownMenuLabel>
+                <DropdownMenuRadioGroup aria-label="Colour vision" :model-value="preview" @update:model-value="(chosen) => setPreview(chosen as ColourPreview)">
+                  <DropdownMenuRadioItem
+                    v-for="known in COLOUR_PREVIEWS"
+                    :key="known.id"
+                    :value="known.id"
+                    class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 outline-none"
+                  >
+                    <!-- A red and a green of the map, as this preview shows them: where they look alike, colour alone says too little. -->
+                    <span class="ring-foreground/20 flex size-4 overflow-hidden rounded-full ring-1" :style="{ filter: sampleFilter(known.id) }" aria-hidden="true">
+                      <span class="h-full w-1/2" :style="{ background: LINE_COLOUR_HEX.red }" />
+                      <span class="h-full w-1/2" :style="{ background: LINE_COLOUR_HEX.green }" />
+                    </span>
+                    <span class="font-medium">{{ known.name }}</span>
+                    <DropdownMenuItemIndicator class="ml-auto">
+                      <CheckIcon class="size-4" aria-hidden="true" />
+                    </DropdownMenuItemIndicator>
+                  </DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
+              </DropdownMenuSubContent>
+            </DropdownMenuPortal>
+          </DropdownMenuSub>
           <template v-if="browserOnly && !bare">
             <DropdownMenuSeparator class="bg-border -mx-1 my-1 h-px" />
             <DropdownMenuItem class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 outline-none" @select="about = true">

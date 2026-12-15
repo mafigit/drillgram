@@ -183,6 +183,8 @@ const umlShown = computed(() => actions?.umlView.value === true || umlLatched.va
 const sysmlLatched = ref(false)
 const sysmlEnd = computed(() => [source.value, target.value].some((node) => (node?.data as ObjectNode['data'] | undefined)?.sysml !== undefined))
 const sysmlShown = computed(() => actions?.sysmlView.value === true || sysmlLatched.value || sysmlEnd.value)
+/** A SysML line and nothing else (J176): named, as SysML names a connection, with no technology; one that has a technology keeps its field. */
+const sysmlLine = computed(() => sysmlShown.value && actions?.labelKind.value === '' && !actions.newTechnology.value)
 watch(
   () => props.data?.labelling,
   (labelling) => {
@@ -376,6 +378,14 @@ const formStyle = computed(() => {
             <Input v-model="actions.newEnds.value.effect" aria-label="Effect" placeholder="/ Effect" title="What it does when it fires" class="h-8" />
           </label>
         </template>
+        <!-- A SysML line is named, as SysML names a connection; it has no technology (J176): C4's
+             "What for?" and "How?" asked what SysML does not say. -->
+        <template v-else-if="sysmlLine">
+        <label class="flex w-56 grow flex-col gap-0.5">
+          <span class="field-label px-1">Name</span>
+          <Input v-model="actions.newLabel.value" v-focus.select aria-label="Relationship label" placeholder="e.g. fuelLine" class="h-8" />
+        </label>
+        </template>
         <template v-else>
         <label class="flex w-56 grow flex-col gap-0.5">
           <span class="field-label px-1">Label</span>
@@ -386,17 +396,10 @@ const formStyle = computed(() => {
           <Input v-model="actions.newTechnology.value" aria-label="Relationship technology" placeholder="How? e.g. HTTPS" class="h-8" />
         </label>
         </template>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          class="text-muted-foreground"
-          aria-label="Delete relationship"
-          title="Delete this relationship"
-          @click="actions.removeLabelled()"
-        >
-          <Trash2Icon aria-hidden="true" />
-        </Button>
+        </div>
+        <!-- "Style" and Delete in a row of their own, Delete at its far end: beside the technology a
+             press meant for the field could take the line away (J176). -->
+        <div class="flex items-center justify-between gap-1">
         <Button
           type="button"
           variant="ghost"
@@ -408,6 +411,17 @@ const formStyle = computed(() => {
         >
           Style
           <ChevronDownIcon data-icon="inline-end" class="transition-transform" :class="{ 'rotate-180': styleOpen }" aria-hidden="true" />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          class="text-muted-foreground hover:text-destructive"
+          aria-label="Delete relationship"
+          title="Delete this relationship"
+          @click="actions.removeLabelled()"
+        >
+          <Trash2Icon aria-hidden="true" />
         </Button>
         </div>
         <div v-if="styleOpen" :id="`${id}-style`" class="flex flex-col gap-1.5">
@@ -496,26 +510,31 @@ const formStyle = computed(() => {
           </template>
         </div>
         <!-- What it is in SysML v2 (J140): picked, it is drawn so at once. Only where SysML is in use. -->
-        <div v-if="sysmlShown" class="flex flex-wrap items-center gap-1 px-1">
-          <select
-            :value="actions.labelSysmlKind.value"
-            aria-label="SysML relationship"
-            class="form-select h-7 w-auto py-0 text-xs"
-            @change="actions.setSysmlKind(($event.target as HTMLSelectElement).value as never)"
-          >
-            <option value="">SysML kind: none</option>
-            <option v-for="kind in SYSML_RELATIONSHIP_KINDS" :key="kind" :value="kind">{{ SYSML_RELATIONSHIP_LABEL[kind] }}</option>
-          </select>
+        <!-- Each field says its name over it (J176). -->
+        <div v-if="sysmlShown" class="flex flex-wrap items-end gap-1 px-1">
+          <label class="flex flex-col gap-0.5">
+            <span class="field-label px-1">SysML kind</span>
+            <select
+              :value="actions.labelSysmlKind.value"
+              aria-label="SysML relationship"
+              class="form-select h-7 w-auto min-w-36 py-0 text-xs"
+              @change="actions.setSysmlKind(($event.target as HTMLSelectElement).value as never)"
+            >
+              <option value="">None</option>
+              <option v-for="kind in SYSML_RELATIONSHIP_KINDS" :key="kind" :value="kind">{{ SYSML_RELATIONSHIP_LABEL[kind] }}</option>
+            </select>
+          </label>
           <!-- A line of the interconnection view (SysML 4/10, J143): its item, type and the chains of its ends, as SysML writes them; saved with the label. -->
-          <Input
-            v-for="field in sysmlLineFieldsOf(actions.labelSysmlKind.value)"
-            :key="field"
-            v-model="actions.newSysmlLine.value[field]"
-            :aria-label="SYSML_LINE_FIELD[field].label"
-            :placeholder="SYSML_LINE_FIELD[field].placeholder"
-            :title="SYSML_LINE_FIELD[field].title"
-            class="h-7 w-32 px-1.5 text-xs"
-          />
+          <label v-for="field in sysmlLineFieldsOf(actions.labelSysmlKind.value)" :key="field" class="flex flex-col gap-0.5">
+            <span class="field-label px-1">{{ SYSML_LINE_FIELD[field].label }}</span>
+            <Input
+              v-model="actions.newSysmlLine.value[field]"
+              :aria-label="SYSML_LINE_FIELD[field].label"
+              :placeholder="SYSML_LINE_FIELD[field].placeholder"
+              :title="SYSML_LINE_FIELD[field].title"
+              class="h-7 w-36 px-1.5 text-xs"
+            />
+          </label>
         </div>
         <!-- The flows and messages a connection or an interface carries (SysML 4/10, J143), a row each,
              as SysML declares them in its body; saved with the label. A row added takes the cursor in its item. -->

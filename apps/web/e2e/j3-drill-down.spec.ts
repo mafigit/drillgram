@@ -91,14 +91,21 @@ test('J3 Any box opens to the diagram inside it, and the breadcrumb leads back',
   await expect(editor.announcement).toHaveText('Back on Overview')
 })
 
-test('J3 Each card is one stop of Tab', async ({ editor }) => {
+test('J3 The cards are one stop of Tab, the arrow keys go between them', async ({ editor, hasTouch }) => {
+  test.skip(hasTouch, 'The keyboard\'s: a touch screen has none at hand')
   await editor.open()
   // Described: a card with a hint (J87) has its marker as a stop of its own.
   await editor.addElement('Software System', 'Online Shop', { description: 'Sells books' })
   await editor.addElement('Software System', 'Billing', { description: 'Sends invoices' })
   await editor.clickCanvas()
   await editor.element('Online Shop').focus()
+  // Tab leaves the cards (J174): "Billing" is no stop of its own.
   await editor.page.keyboard.press('Tab')
+  await expect(editor.element('Billing')).not.toBeFocused()
+  await expect(editor.element('Online Shop')).not.toBeFocused()
+  await editor.element('Online Shop').focus()
+  const [shop, billing] = [(await editor.element('Online Shop').boundingBox())!, (await editor.element('Billing').boundingBox())!]
+  await editor.page.keyboard.press(billing.x > shop.x ? 'ArrowRight' : 'ArrowDown')
   await expect(editor.element('Billing')).toBeFocused()
 })
 

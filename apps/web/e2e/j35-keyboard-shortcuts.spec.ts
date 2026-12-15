@@ -17,7 +17,7 @@ test('J35 The canvas lists its keyboard shortcuts, and Shift+A arranges the diag
   // The legend opens from the panel at the bottom right and says what each key does.
   await editor.page.getByRole('button', { name: 'Keyboard shortcuts' }).click()
   const legend = editor.page.getByRole('list', { name: 'Keyboard shortcuts' })
-  for (const what of ['Search', 'Arrange', 'Undo', 'Redo', 'Delete the selection', 'Add to the selection', 'Select with a frame', 'Quick menu', 'Open the card with the focus', 'Up a level', 'Edit the line with the focus', 'Delete the line with the focus']) {
+  for (const what of ['Search', 'Arrange', 'Undo', 'Redo', 'Delete the selection', 'Add to the selection', 'Select with a frame', 'Quick menu', 'Open the card with the focus', 'Up a level', 'Edit the line with the focus', 'Delete the line with the focus', 'Go to the next card that way', 'Move the card with the focus']) {
     await expect(legend.getByRole('listitem').filter({ hasText: what })).toHaveCount(1)
   }
   await expect(legend.getByRole('listitem').filter({ hasText: 'Arrange' })).toContainText('Shift')

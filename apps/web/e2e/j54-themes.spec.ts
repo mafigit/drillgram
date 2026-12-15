@@ -6,15 +6,12 @@ test('J54 The theme is chosen from a menu, applies at once and is kept', async (
   await editor.addElement('Software System', 'Online Shop')
   const ground = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
   const canvas = () => page.evaluate(() => getComputedStyle(document.querySelector('.vue-flow')!).backgroundColor)
-  const choose = async (name: string) => {
-    await page.getByRole('button', { name: 'More', exact: true }).click()
-    await page.getByRole('menuitemradio', { name, exact: true }).click()
-  }
+  const choose = (name: string) => editor.chooseDisplay(name)
 
   const light = await ground()
 
-  // Six themes, the one in use ticked. (The menu also holds the colour preview of the canvas, a group of its own.)
-  await page.getByRole('button', { name: 'More', exact: true }).click()
+  // Six themes, the one in use ticked, in "Display" (J178). (It also holds the colour preview of the canvas, a group of its own.)
+  await editor.display()
   await expect(page.getByRole('group', { name: 'Theme' }).getByRole('menuitemradio')).toHaveText([
     /^Light/,
     /^Dark/,
@@ -37,7 +34,7 @@ test('J54 The theme is chosen from a menu, applies at once and is kept', async (
   // Kept over a reload.
   await page.reload()
   await expect.poll(ground).toBe('rgb(0, 43, 54)')
-  await page.getByRole('button', { name: 'More', exact: true }).click()
+  await editor.display()
   await expect(page.getByRole('menuitemradio', { name: 'Solarized Dark' })).toHaveAttribute('aria-checked', 'true')
   await page.keyboard.press('Escape')
 
@@ -110,9 +107,7 @@ test('J54 Muted text keeps 4.5:1 in every theme', async ({ editor, page }) => {
       return { ...ratios, apart: Math.round(((card! + 0.05) / (external! + 0.05)) * 100) / 100 }
     })
   for (const name of ['Light', 'Dark', 'Solarized Light', 'Solarized Dark', 'Catppuccin Latte', 'Catppuccin Mocha']) {
-    await page.getByRole('button', { name: 'More', exact: true }).click()
-    await page.getByRole('menuitemradio', { name, exact: true }).click()
-    await expect(page.getByRole('menuitemradio')).toHaveCount(0)
+    await editor.chooseDisplay(name)
     const { apart, ...ratios } = await contrasts()
     for (const [ground, ratio] of Object.entries(ratios)) expect(ratio, `${name}: ${ground}`).toBeGreaterThanOrEqual(4.5)
     // On near-black an external card's grey must still tell from a card of ours.
@@ -126,13 +121,10 @@ test('J54 The canvas is previewed in greyscale or as a colour-blind reader sees 
   await editor.addElement('Software System', 'Online Shop')
   await editor.addElement('Person', 'Customer')
   const filter = (selector: string) => page.evaluate((s) => getComputedStyle(document.querySelector(s)!).filter, selector)
-  const preview = async (name: string) => {
-    await editor.moreButton.click()
-    await page.getByRole('group', { name: 'Colour vision' }).getByRole('menuitemradio', { name, exact: true }).click()
-  }
+  const preview = (name: string) => editor.chooseDisplay(name, 'Colour vision')
 
   // Full colour by default; the choices are greyscale and the three common deficiencies.
-  await editor.moreButton.click()
+  await editor.display()
   await expect(page.getByRole('group', { name: 'Colour vision' }).getByRole('menuitemradio')).toHaveText([
     /^Full colour/,
     /^Greyscale/,
@@ -169,6 +161,6 @@ test('J54 The canvas is previewed in greyscale or as a colour-blind reader sees 
 
   await preview('Full colour')
   await expect.poll(() => filter('.vue-flow')).toBe('none')
-  await expect(editor.moreButton).toHaveAttribute('title', 'More: lock, theme, colour vision, about')
+  await expect(editor.moreButton).toHaveAttribute('title', 'More: lock, display, about')
   expect(consoleErrors).toEqual([])
 })

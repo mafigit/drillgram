@@ -11,6 +11,7 @@ import {
   serializeHistory,
   startHistory,
   undo,
+  undoFloor,
 } from '../history'
 import type { History } from '../history'
 import { DiagramFormatError } from '../model'
@@ -213,5 +214,14 @@ describe('any sequence of changes, undos and redos', () => {
         expect(parseHistory(serializeHistory(h))).toEqual(h)
       }),
     )
+  })
+})
+
+describe('undoFloor', () => {
+  it('keeps a workspace made from an example at its start, and lets undo empty one it was loaded into (J175)', () => {
+    expect(undoFloor(startHistory(emptyWorkspace()))).toBe(0)
+    expect(undoFloor(recordAll([{ type: 'exampleLoaded', example: 'bookshop', start: true }, add('Shop')]))).toBe(1)
+    expect(undoFloor(recordAll([{ type: 'exampleLoaded', example: 'bookshop' }, add('Shop')]))).toBe(0)
+    expect(undoFloor(recordAll([add('Shop'), { type: 'exampleLoaded', start: true }]))).toBe(0)
   })
 })

@@ -53,7 +53,7 @@ test.describe('a browser the tour was never shown to', () => {
     const welcome = page.getByRole('region', { name: 'Welcome' })
     // What to do first (J166): the tagline is the sidebar's.
     await expect(welcome).toContainText('New here?')
-    await expect(welcome.getByRole('button', { name: 'Start How courses work' })).toBeVisible()
+    await expect(welcome.getByRole('button', { name: 'Start the 3-minute course' })).toBeVisible()
     // Put away, it stays away.
     await welcome.getByRole('button', { name: 'Not now' }).click()
     await expect(welcome).toHaveCount(0)

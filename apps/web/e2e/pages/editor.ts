@@ -627,7 +627,7 @@ export class DiagramEditor {
 
   /** Select a card on the Overview and open its System Context view (J95), made the first time. */
   async contextView(name: string): Promise<void> {
-    await this.cardAction(name, 'System Context')
+    await this.cardAction(name, 'Open System Context view')
   }
 
   /**
@@ -1247,6 +1247,31 @@ export class DiagramEditor {
   /** The header's menu "More" (J129): the lock, the themes and, without a server, the site. */
   get moreButton(): Locator {
     return this.page.getByRole('button', { name: 'More', exact: true })
+  }
+
+  /**
+   * Open "Display" in "More" (J178): the themes and the colour preview, in a submenu of their
+   * own. The pointer goes into it as a hand moves it, along its entry, so it stays open.
+   */
+  async display(): Promise<Locator> {
+    await this.moreButton.click()
+    const item = this.page.getByRole('menuitem', { name: /^Display/ })
+    await item.click()
+    const sub = this.page.getByRole('menu').filter({ has: this.page.getByRole('group', { name: 'Theme' }) })
+    await expect(sub).toBeVisible()
+    const from = (await item.boundingBox())!
+    const to = (await sub.boundingBox())!
+    const y = Math.min(Math.max(from.y + from.height / 2, to.y + 8), to.y + to.height - 8)
+    const x = to.x > from.x ? to.x + 12 : to.x + to.width - 12
+    await this.page.mouse.move(x, y, { steps: 8 })
+    return sub
+  }
+
+  /** Choose a theme (J54) or a colour preview (#51) in "Display": the menu closes. */
+  async chooseDisplay(name: string, group: 'Theme' | 'Colour vision' = 'Theme'): Promise<void> {
+    const sub = await this.display()
+    await sub.getByRole('group', { name: group }).getByRole('menuitemradio', { name, exact: true }).click()
+    await expect(this.page.getByRole('menuitemradio')).toHaveCount(0)
   }
 
   /** Lock or unlock the workspace in this browser (J66): "Lock" in the menu "More". */
@@ -2230,7 +2255,7 @@ export class DiagramEditor {
     const dialog = this.page.getByRole('dialog', { name: 'Import SysML v2' })
     await dialog.getByLabel('Open files').setInputFiles({ name: file, mimeType: 'text/plain', buffer: Buffer.from(text) })
     await expect(field).not.toHaveValue('')
-    await dialog.getByRole('button', { name: 'Import diagram' }).click()
+    await dialog.getByRole('button', { name: /^Import (diagram|model)$/ }).click()
   }
 
   /**
@@ -2255,9 +2280,9 @@ export class DiagramEditor {
     await this.importChosen()
   }
 
-  /** Press "Import diagram" in the open import dialog. */
+  /** Press "Import diagram" in the open import dialog, "Import model" where it reads a model (SysML v2, XMI). */
   async importChosen(): Promise<void> {
-    await this.page.getByRole('dialog', { name: /^Import / }).getByRole('button', { name: 'Import diagram' }).click()
+    await this.page.getByRole('dialog', { name: /^Import / }).getByRole('button', { name: /^Import (diagram|model)$/ }).click()
   }
 
   /**

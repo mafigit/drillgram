@@ -58,7 +58,9 @@ test('J151 A frame shows its delete button only when pointed at, focused or sele
   await catalogue.getByRole('article', { name: 'Three-tier web app' }).getByRole('button', { name: 'Add Three-tier web app' }).click()
   await expect(editor.group('shop-vpc')).toBeVisible()
 
-  // At rest: no frame shows its ×.
+  // At rest: no frame shows its ×. The pointer off the canvas: it stayed where "Add" was pressed,
+  // which the example can bring a frame under (WebKit, once in six).
+  await page.mouse.move(0, 0)
   await expect(page.getByRole('button', { name: /^Delete the group / })).toHaveCount(0)
 
   // Pointed at (with a finger, its name tapped: its cards are selected), the frame's own shows, 24 px or more (44 for a finger).

@@ -81,7 +81,9 @@ describe('App', () => {
     const wrapper = await mountApp('/w/w1')
     await vi.waitFor(() => expect(wrapper.find('nav[aria-label="Breadcrumb"]').exists()).toBe(true))
     expect(wrapper.get('nav[aria-label="Breadcrumb"]').text()).toBe('Overview')
-    expect(wrapper.findAll('button').map((b) => b.text())).toContain('Add shape')
+    // A button's words, not the word a phone shows under its sign (`.tool-word`, hidden from a screen reader).
+    const said = (button: Element) => [...button.childNodes].filter((node) => !(node instanceof Element && node.classList.contains('tool-word'))).map((node) => node.textContent).join('').trim()
+    expect(wrapper.findAll('button').map((b) => said(b.element))).toContain('Add shape')
     wrapper.unmount()
   })
 

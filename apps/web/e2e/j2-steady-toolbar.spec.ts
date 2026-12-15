@@ -22,7 +22,8 @@ const SCREENS: { name: string; on: Device; size?: { width: number; height: numbe
 /** Where each button of the toolbar stands, by its name. */
 async function placesOf(toolbar: Locator): Promise<Map<string, number>> {
   const places = await toolbar.getByRole('button').filter({ visible: true }).evaluateAll((buttons) =>
-    buttons.map((button) => [button.getAttribute('aria-label') ?? button.textContent?.trim() ?? '', button.getBoundingClientRect().x] as const),
+    // Its name, not the word a phone shows under its sign (J177).
+    buttons.map((button) => [button.getAttribute('aria-label') ?? [...button.childNodes].filter((node) => !(node instanceof Element && node.classList.contains('tool-word'))).map((node) => node.textContent).join('').trim(), button.getBoundingClientRect().x] as const),
   )
   return new Map(places)
 }

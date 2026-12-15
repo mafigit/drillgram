@@ -18,7 +18,7 @@ test.describe('a browser the tour was never shown to', () => {
     // Not the tagline again, which the sidebar has: what to do first, and the short course.
     await expect(welcome).not.toContainText('Architecture diagrams you can drill into.')
     await expect(welcome.getByRole('button', { name: 'Take the tour' })).toBeVisible()
-    await expect(welcome.getByRole('button', { name: `Start ${COURSE}` })).toBeVisible()
+    await expect(welcome.getByRole('button', { name: 'Start the 3-minute course' })).toBeVisible()
     await welcome.getByRole('button', { name: 'Not now' }).click()
     await expect(welcome).toHaveCount(0)
 

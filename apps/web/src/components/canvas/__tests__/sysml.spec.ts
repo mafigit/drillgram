@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SysmlElement } from '@drillgram/model'
 import { NOTATION_LIBRARY, SHAPE_LIBRARIES, isModellingLibrary } from '../kinds'
-import { drawnAsSysml, emptySysmlForm, sysmlFormOf, sysmlOfForm } from '../sysmlForm'
+import { SYSML_FORM_GROUPS, SYSML_FORM_METACLASSES, drawnAsSysml, emptySysmlForm, sysmlFormOf, sysmlOfForm } from '../sysmlForm'
 import { sysmlDashed, sysmlEndMark, sysmlEnds } from '../sysmlEnds'
 import { sysmlKeyParts } from '../../../export/key'
 import { isSysmlNotation } from '@/lib/sysmlInUse'
@@ -228,5 +228,13 @@ describe('cases and the sequence view (SysML 7/10)', () => {
     expect(form).toMatchObject({ subject: 'vehicle : Vehicle', objective: 'Get there.\nSafely.' })
     expect(sysmlOfForm(form, drive)).toEqual(drive)
     expect(sysmlOfForm({ ...emptySysmlForm('PartDefinition'), objective: 'x' })).toEqual({ metaclass: 'PartDefinition' })
+  })
+})
+
+describe('SYSML_FORM_GROUPS', () => {
+  it('offers every kind the form offers, each once, in groups (J176)', () => {
+    const grouped = SYSML_FORM_GROUPS.flatMap((group) => group.metaclasses)
+    expect(new Set(grouped).size).toBe(grouped.length)
+    expect([...grouped].sort()).toEqual([...SYSML_FORM_METACLASSES].sort())
   })
 })

@@ -3,13 +3,15 @@ export const MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(na
 
 /**
  * What the keyboard and the mouse do on the canvas, for the legend. The keys themselves are
- * handled in DiagramEditor.vue, CanvasMarks.vue (camera marks) and by Vue Flow for the selection:
+ * handled in DiagramEditor.vue, useCanvasKeys.ts (the arrow keys), CanvasMarks.vue (camera marks) and by Vue Flow for the selection:
  * keep them in step. `changes`: it changes the workspace (or comments), so the viewer (J80) has
  * no such key.
  */
 export const SHORTCUTS: { what: string; keys: string[]; changes?: true }[] = [
   { what: 'Search', keys: [MOD, 'K'] },
   { what: 'Add shape', keys: ['N'], changes: true },
+  { what: 'Go to the next card that way', keys: ['←↑→↓'] },
+  { what: 'Move the card with the focus', keys: ['Shift', '←↑→↓'], changes: true },
   { what: 'Open the card with the focus', keys: ['Enter'] },
   { what: 'Up a level', keys: ['Alt', '↑'] },
   { what: 'Edit the line with the focus', keys: ['Enter'], changes: true },

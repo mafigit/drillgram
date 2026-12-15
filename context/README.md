@@ -1028,8 +1028,16 @@ Project started 2026-11-03.
   it or to delete the connector. Tab reaches a connector of the diagram (a `button` named by its
   ends and label; Vue Flow's `tabIndex` does not work on SVG, so `tabindex` is set too) after the
   cards: Vue Flow draws the lines first, so a line is `tabindex="-1"`, a stop after the cards
-  hands Tab on to them and Tab goes from line to line (`canvas/lineFocus.ts`). Enter opens its
-  form, Delete deletes it.
+  hands Tab on to them (`canvas/lineFocus.ts`). Enter opens its form, Delete deletes it.
+- The keyboard on the canvas (J174, F8 of the critique of 2026-12-14; `canvas/useCanvasKeys.ts`,
+  `canvas/cardFocus.ts`): the cards are one stop of Tab (a roving tabindex: only the card the
+  keyboard was on last is 0, the others and what stands on them -1, set on the page after each
+  change, as Vue Flow writes its own `tabIndex` once), the lines one more. The arrow keys go to the
+  nearest card that way (`nearestThatWay`) and along the lines; they are taken before Vue Flow's
+  own, which moved a selected card and kept the move nowhere. Shift and an arrow key move the card
+  a step of the grid through the drag's own end (`moveByKey`). Tab from a selected card goes into
+  the bar over it far out, one stop with the arrow keys along its buttons in the order drawn; Tab
+  from there on to the lines. Vue Flow's description of a card is ours (`aria-label-config`).
 - The File menu (`FileMenu.vue`) holds Import, Export, Share and Clear; each part keeps its
   dialogs (`ImportMenu`, `ExportMenu`, `ShareMenu`, `ClearWorkspace`) and gives the menu its
   entries (`MenuEntry`), as a menu's entries are gone once it closes.

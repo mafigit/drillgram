@@ -316,7 +316,8 @@ import { toOutlines } from './canvas/outlineEnds'
 import { routeWithClearLabels } from './canvas/routeLabels'
 import { portRequest } from './canvas/portRoutes'
 import { nearestPlace, placeBlock } from './canvas/blockPlace'
-import { LINES_STOP, enterLines, tabFromLine } from './canvas/lineFocus'
+import { LINES_STOP, enterLines } from './canvas/lineFocus'
+import { useCanvasKeys } from './canvas/useCanvasKeys'
 import { LINE_DASHES } from './canvas/lineStyles'
 import { cardFits, cardRoom } from './canvas/cardRoom'
 import type { CardText } from './canvas/cardRoom'
@@ -3309,6 +3310,18 @@ function onNodeDragStop({ nodes: moved }: NodeDragEvent) {
   rebuildNodes()
 }
 
+/**
+ * Shift and an arrow key on a card (J174): it moves a step of the grid, and the cards selected with
+ * it too, as a drag of it would; one press is one change, kept and undone as a drag's.
+ */
+function moveByKey(id: string, by: Point) {
+  if (frozen.value || comments.placing.value) return
+  const card = nodes.value.find((node) => node.id === id)
+  if (!card || card.draggable === false) return
+  const going = card.selected ? nodes.value.filter((node) => node.selected && node.draggable !== false) : [card]
+  onNodeDragStop({ nodes: going.map((node) => ({ ...node, position: { x: node.position.x + by.x, y: node.position.y + by.y } })) } as unknown as NodeDragEvent)
+}
+
 /** What a card shows of its object, to measure it by. */
 function textOf(objectId: string): CardText | undefined {
   const object = workspace.value.model.objects.find((o) => o.id === objectId)
@@ -4826,6 +4839,20 @@ const FINGER_TARGETS = [
   '.vue-flow__edge-textwrapper',
 ].join(', ')
 const selectionBar = useTemplateRef<HTMLElement>('selectionBar')
+const canvasRoot = useTemplateRef<HTMLElement>('canvasRoot')
+// What a screen reader is told of the keys on a card (Vue Flow's description, which said the arrow
+// keys move it); both of its texts, as it shows one or the other.
+const CARD_KEY_TEXT = 'The arrow keys go to the next card that way; Shift and an arrow key move this one. Enter opens it, Space selects it, Tab goes on.'
+const CARD_KEYS = { 'node.a11yDescription.default': CARD_KEY_TEXT, 'node.a11yDescription.keyboardDisabled': CARD_KEY_TEXT }
+// The keyboard on the canvas (J174): the cards one stop with the arrow keys between them, Shift and
+// an arrow key to move one, Tab into the bar over a selected card, the lines the next stop.
+const canvasKeys = useCanvasKeys({
+  canvas: computed(() => canvasRoot.value ?? undefined),
+  bar: computed(() => selectionBar.value ?? undefined),
+  barFor: () => (soleCard.value && selectionBarShown.value ? soleCard.value.id : undefined),
+  enabled: () => playing.value === undefined,
+  move: moveByKey,
+})
 const selectionBarStyle = ref<Record<string, string>>({ visibility: 'hidden' })
 /** Whether the bar stands further off than beside its card: then its first line names the card (#73). */
 const selectionBarNames = ref(false)
@@ -5507,9 +5534,6 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
     return
   }
 
-  // Tab from line to line, after the cards (J37).
-  const canvas = event.target instanceof Element ? event.target.closest('.vue-flow') : null
-  if (canvas && tabFromLine(canvas, event)) return
   // Typed while the form of a line drawn by "Connect to…" is on its way: its label.
   const nowhere = event.target === document.body || (event.target instanceof Element && event.target.closest('[role=dialog][data-state=closed]'))
   if (typedAhead && nowhere && !event.ctrlKey && !event.metaKey && !event.altKey) {
@@ -6352,6 +6376,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
     </div>
     <div class="@container relative min-h-0 min-w-0 flex-1" :style="{ '--title-below': titleBelow }">
       <div
+        ref="canvasRoot"
         class="absolute inset-0"
         :class="[
           arranging && [`is-${arranging}`, arrangeSome && 'is-partial'],
@@ -6369,6 +6394,8 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         @pointermove="onCanvasPointerMove"
         @pointerleave="onCanvasPointerLeave"
         @dblclick.capture="onCanvasDoubleClick"
+        @focusin="canvasKeys.onFocusIn"
+        @keydown.capture="canvasKeys.onKeyDown"
       >
         <VueFlow
           v-model:nodes="nodes"
@@ -6383,6 +6410,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           :delete-key-code="null"
           :multi-selection-key-code="selectSeveral || ALSO_SELECT"
           :edges-focusable="false"
+          :aria-label-config="CARD_KEYS"
           snap-to-grid
           :snap-grid="[SNAP_GRID, SNAP_GRID]"
           :nodes-draggable="!frozen && !comments.placing.value"
@@ -7395,6 +7423,8 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         ref="selectionBar"
         role="toolbar"
         aria-label="Selected card"
+        @keydown="canvasKeys.onBarKeyDown"
+        @focusin="canvasKeys.onBarFocusIn"
         class="bg-popover/90 absolute z-[25] flex flex-wrap items-center gap-0.5 rounded-xl border p-1 shadow-lg backdrop-blur"
         :class="[selectionBarInRow ? 'max-w-[calc(100%-2rem)] rounded-2xl py-0.5' : 'max-w-[calc(100%-1.5rem)]', { 'pointer-events-none': !selectionBarReady }]"
         :style="selectionBarStyle"

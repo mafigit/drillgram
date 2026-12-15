@@ -103,7 +103,7 @@ diagram types.
 4. Go back to "Online Shop" with the breadcrumb, then to "Overview".
 5. Give "Online Shop" the keyboard's focus, press Enter, then Alt+↑.
 6. In a fresh app add the described software systems "Online Shop" and "Billing", give "Online
-   Shop" the focus and press Tab.
+   Shop" the focus and press Tab; give it the focus again and press the arrow key towards "Billing".
 7. In a fresh app load the example and open "Recommendations"; go back, give "Web Shop" the
    focus and press Enter.
 
@@ -124,8 +124,8 @@ Opened, the keyboard's focus is on the box's first part, or on its frame while i
 on a box from outside that stands around it ("Customer" around "Web Shop"); back
 up, on the box it came out of, whether by Alt+↑ or the breadcrumb (WCAG 2.4.3). A screen reader
 hears where it is: "Opened Online Shop, 1 part", "Opened Online Shop, nothing inside yet", "Back
-on Overview". A card is one stop of Tab: its magnifier is none (Enter opens the card), so Tab
-goes from "Online Shop" to "Billing".
+on Overview". The cards are one stop of Tab (J174): its magnifier is none (Enter opens the card),
+and Tab goes from "Online Shop" past "Billing", out of the cards; the arrow key goes to "Billing".
 
 On a screen 1024 wide (a test of its own, #70): opened from the bookshop example, "Web Shop" and
 then "Shop API" stand whole in the breadcrumb, marked as the page that is open
@@ -1311,7 +1311,8 @@ Expected: in step 2 a legend lists what the keys do (on a touch screen the butto
 a key was pressed outside a field, a keyboard at hand; without one it would list nothing of use): Arrange (Shift A), Undo, Redo, Delete the
 selection, Add to the selection, Select with a frame, Quick menu, Open the card with the focus
 (Enter), Up a level (Alt ↑), Edit the line with the focus (Enter), Delete the line with the focus
-(Delete). Escape closes it. In step 3
+(Delete), Go to the next card that way (the arrow keys) and Move the card with the focus (Shift and
+an arrow key, J174). Escape closes it. In step 3
 A alone does nothing: a single letter that changes the whole diagram is pressed by mistake, or
 by speech input (WCAG 2.1.4). Shift+A arranges the diagram, as the Arrange button does (busy,
 then at rest), and says so (J125). In step 4 the letters go into the name and nothing is
@@ -5820,3 +5821,29 @@ Expected: "Model views", the hints and the zoom are in one bar over the toolbar.
 buttons and each of the diagram tools is 44 px high or more, the controls 44 px wide too, and the
 header's buttons 44 px high; the toolbar keeps to the screen. The unfolded key stands over the
 bar, clear of it. No console errors.
+
+## J174 The keyboard moves on the canvas
+
+Test: `apps/web/e2e/j174-the-keyboard-moves-on-the-canvas.spec.ts` (with a keyboard: not on a touch screen)
+
+1. Open the bookshop example. From "Account" in the top bar, press Tab until "Add shape" has the
+   focus.
+2. Give "Customer" the focus; press ↓, ↑ and →. Press Tab until a line has the focus; press ↓ and
+   ↑; Tab, Shift+Tab, Shift+Tab.
+3. In a fresh app add "Online Shop", give it the focus and press Shift+→ and Shift+↓. Reload; undo
+   twice.
+4. With the bookshop fitted (far out), give "Web Shop" the focus and press Space. Press Tab, →,
+   Tab, Shift+Tab, Shift+Tab; then Tab, ← and Enter.
+
+Expected: the cards are one stop of Tab and the lines one more, where every card and every line
+was one (45 stops before "Add shape", the critique of 2026-12-14): only the card the keyboard was
+on last takes Tab, and what stands on the other cards (a magnifier, the marker of hints) takes
+none. The arrow keys go to the nearest card that way (a step aside counts twice), moving no card;
+the card they leave takes Tab no more. On a line the arrow keys go to the next line and the one
+before; Tab from a line leaves the canvas, Shift+Tab comes back to that line and then to the card
+left last. Shift and an arrow key move the card with the focus a step of the grid (and those
+selected with it), as a drag does: it keeps the focus, the move is kept after a reload, and each
+press is one change to undo. Far out, Tab from a selected card goes into the bar over it, at its
+first button in the order drawn ("Open"); the bar is one stop: the arrow keys, Home and End go
+along it, Tab goes on to the lines, Shift+Tab back to where it was in the bar and then to the
+card. Enter on the bar's "Open" opens "Web Shop". No console errors.

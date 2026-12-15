@@ -177,7 +177,9 @@ diagram holds. Values above are the Light theme; every theme redefines the same 
   palette. A field is found before it has the focus.
 - **Focus**: the keyboard's focus is Chart Ink everywhere (`--ring` is each theme's ink): a 2px
   ring 2px off a control of the chrome, and 2px of the screen at any zoom around a card or a
-  line. The grey ring at half strength had 1.5:1; WCAG 1.4.11 wants 3:1.
+  line. The grey ring at half strength had 1.5:1; WCAG 1.4.11 wants 3:1. The canvas is few stops
+  of Tab, as a map is read: the cards one, the arrow keys between them, the bar over a selected
+  card one, the lines one (J174).
 - **Survey Red**: destructive actions and error cards. The line of a relationship that is not
   yet a part's ("Relationship of the box, not yet of a part") is not red: not done is nothing
   wrong, so it is dashed ink with an open head.

@@ -112,6 +112,92 @@ helm upgrade --install app "$chart" -n drillgram --set nameOverride=app --set se
 If you use a private image registry, configure `imagePullSecrets` with a list of Kubernetes
 Secret references. To use your own build, set `image.repository` and `image.tag`.
 
+## Upgrades and backups
+
+`helm upgrade` with a newer chart first backs up the database, then starts the new version. The
+new pod brings the database up to date (its migrations, all in one transaction) and serves once
+that is done; the old pod serves until then. Workspaces, their history and view and invite links
+(`/join/…`) stay as they were, and so do the addresses of workspaces (`/w/…`). Shared sessions
+and agents that were connected end, as with any restart.
+
+When a migration fails, the new pod does not start, nothing in the database changes and the old
+pod goes on serving: `helm upgrade --wait` fails, and the new pod's log says why. `helm rollback`
+goes back to the version before.
+
+### The backup before an upgrade
+
+Before each upgrade and rollback a Job dumps the database with `pg_dump` (its custom format) to
+the volume claim `<release>-backups`. If the dump fails, the upgrade stops before anything changes.
+The volume keeps the newest `backup.keep` dumps (5), named by time and the revision they came
+before: `drillgram-20261215T101500Z-r7.dump`. The first upgrade that backs up makes the volume,
+and Helm never deletes it, not on uninstall either.
+
+The backup is on with the bundled PostgreSQL. With an external database it is off, as its
+operator usually backs it up; set `backup.enabled=true` to have one too, or `backup.enabled=false`
+to turn it off. The Job reads the same address as Drillgram, with `libpq`: an address with
+options only Drillgram's driver knows (`pool_max_conns`) needs `backup.enabled=false` and a backup
+of your own. `backup.image` needs `pg_dump` of the server's major version or a later one.
+
+```yaml
+backup:
+  enabled: true
+  keep: 5
+  storageSize: 8Gi
+  storageClass: ""
+```
+
+### Restore a backup
+
+Stop Drillgram, restore the dump into its database, then run the version the dump came from. With
+the bundled PostgreSQL and the release `drillgram`, list the dumps first:
+
+```sh
+kubectl -n drillgram scale deployment drillgram --replicas 0
+kubectl -n drillgram apply -f - <<'POD'
+apiVersion: v1
+kind: Pod
+metadata:
+  name: drillgram-restore
+spec:
+  securityContext: {runAsUser: 999, runAsGroup: 999, runAsNonRoot: true}
+  containers:
+    - name: restore
+      image: postgres:17-bookworm
+      command: [sleep, "3600"]
+      env:
+        - {name: PGHOST, value: drillgram-postgres}
+        - {name: PGUSER, value: drillgram}
+        - name: PGPASSWORD
+          valueFrom: {secretKeyRef: {name: drillgram-postgresql, key: password}}
+      volumeMounts: [{name: backups, mountPath: /backups}]
+  volumes:
+    - name: backups
+      persistentVolumeClaim: {claimName: drillgram-backups}
+POD
+kubectl -n drillgram wait pod drillgram-restore --for=condition=Ready
+kubectl -n drillgram exec drillgram-restore -- ls /backups
+```
+
+Restore the one you want. A dump named `-r7` was taken before revision 7, so roll back to
+revision 6 afterwards:
+
+```sh
+kubectl -n drillgram exec drillgram-restore -- \
+  pg_restore --clean --if-exists --no-owner -d drillgram /backups/drillgram-20261215T101500Z-r7.dump
+kubectl -n drillgram delete pod drillgram-restore
+helm rollback drillgram 6 -n drillgram --wait
+```
+
+The rollback starts Drillgram again. With an external database, restore with `pg_restore` from
+wherever your database can be reached, then roll back the same way. To copy a dump out of the
+cluster, run `kubectl cp drillgram/drillgram-restore:/backups/<file> <file>` while the pod runs.
+
+A dump at any time, without the chart:
+
+```sh
+kubectl -n drillgram exec drillgram-postgres-0 -- pg_dump -U drillgram --format=custom drillgram > drillgram.dump
+```
+
 ## Agents and shared sessions
 
 Both need WebSockets that stay open for a long time: a tab that shares its workspace with an

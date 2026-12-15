@@ -1,0 +1,104 @@
+{{- if include "drillgram.backupEnabled" . }}
+{{- $claim := printf "%s-backups" .Release.Name }}
+{{- /* The volume is made by the first upgrade that backs up and never again: a hook's resource
+that Helm finds there already would stop the upgrade. Helm leaves it when the release goes. */}}
+{{- if not (lookup "v1" "PersistentVolumeClaim" .Release.Namespace $claim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $claim }}
+  labels:
+    {{- include "drillgram.backupSelector" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-upgrade,pre-rollback
+    helm.sh/hook-weight: "-10"
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with .Values.backup.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.backup.storageSize | quote }}
+---
+{{- end }}
+# Before the new version starts, migrates and serves: a dump of the database as the release
+# before left it. When it fails, so does the upgrade, and nothing else changes; the Job stays
+# for its log until the next upgrade.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-backup
+  labels:
+    {{- include "drillgram.backupSelector" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-upgrade,pre-rollback
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        {{- include "drillgram.backupSelector" . | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      # The postgres user of the official image, which may write the volume.
+      securityContext:
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: backup
+          image: {{ default .Values.postgresql.image .Values.backup.image | quote }}
+          env:
+            {{- include "drillgram.databaseEnv" . | trim | nindent 12 }}
+            - name: KEEP
+              value: {{ .Values.backup.keep | int | toString | quote }}
+            - name: REVISION
+              value: {{ .Release.Revision | toString | quote }}
+          command:
+            - bash
+            - -ec
+            - |
+              set -o pipefail
+              # Named by the time and the revision it comes before, so the newest sorts last.
+              name="drillgram-$(date -u +%Y%m%dT%H%M%SZ)-r$REVISION.dump"
+              pg_dump --format=custom --no-owner --file="/backups/$name.part" -d "$DRILLGRAM_DATABASE_URL"
+              mv "/backups/$name.part" "/backups/$name"
+              echo "Backed up the database to $name on the volume {{ $claim }}."
+              rm -f /backups/*.part
+              ls -1 /backups/drillgram-*.dump | sort | head -n -"$KEEP" | xargs -r rm -f --
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+            readOnlyRootFilesystem: true
+          {{- with .Values.backup.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: backups
+              mountPath: /backups
+            {{- with include "drillgram.databaseCaMount" . }}
+            {{- . | nindent 12 }}
+            {{- end }}
+      volumes:
+        - name: backups
+          persistentVolumeClaim:
+            claimName: {{ $claim }}
+        {{- with include "drillgram.databaseCaVolume" . }}
+        {{- . | nindent 8 }}
+        {{- end }}
+{{- end }}

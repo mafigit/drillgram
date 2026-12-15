@@ -52,6 +52,23 @@ jobs:
       - uses: actions/checkout@v6
         with:
           submodules: true # packages/layout is the engine's own repository
+      # A migration of the server that ran on main is never changed, and a new one comes after
+      # them all (bin/migrations-check), checked against what the commit goes onto: a pull
+      # request's base, or main before a push. Outside the image: it needs git's history.
+      - name: Install Node for the migrations check
+        if: matrix.part == 'unit'
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install_args: node
+      - name: Check the migrations against main
+        if: matrix.part == 'unit'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          case "$BASE" in *[!0]*) ;; *) echo "No commit of main to compare with."; exit 0 ;; esac
+          git fetch --no-tags --depth=1 origin "$BASE"
+          bin/migrations-check "$BASE"
       # The image is 4 to 6 minutes of compiling on a runner that starts with nothing, and most
       # of it (the engine, the server, the packages) is the same from one commit to the next.
       # So its layers are kept in GitHub's cache between runs (bin/docker-build): every job

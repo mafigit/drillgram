@@ -57,3 +57,21 @@ externalDatabase:
   credentialsSecret: ""
   # Optional Secret with ca.crt for a private CA.
   caSecret: ""
+
+# A dump of the database (pg_dump, its custom format) before each upgrade and rollback: a Job
+# runs it before the new version starts and migrates, and the upgrade does not happen when it
+# fails. The dumps stay on a volume of their own, <release>-backups, also when the release is
+# uninstalled. How to restore one: the chart's README.
+backup:
+  # Empty: on with the bundled PostgreSQL, off with an external one, whose backups are usually
+  # its operator's. true or false says so either way.
+  enabled: ""
+  # How many dumps the volume keeps; the oldest go.
+  keep: 5
+  storageSize: 8Gi
+  # Empty uses the default StorageClass.
+  storageClass: ""
+  # The image that has pg_dump, of the database server's major version or later. Empty takes
+  # postgresql.image.
+  image: ""
+  resources: {}

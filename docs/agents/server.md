@@ -32,6 +32,23 @@ What it is told at the start, and how to run it: [operations](../../context/oper
   when the server starts, all in one transaction that holds the lock against a second server:
   nothing that cannot run in a transaction (`CREATE INDEX CONCURRENTLY`), and no lock or setting
   of the session, which a pooler in transaction mode would keep on another connection.
+  A new one sorts after every one on `main`. Both are checked: `bin/migrations-check` (run by
+  `bin/pre-push` and by CI against the commit of `main` a change goes onto), and at every start
+  `Migrate` keeps each migration's SHA-256 in `schema_migrations` and refuses to start, changing
+  nothing, when one that ran was changed or a new one sorts before one that ran.
+- **A migration adds first and takes away a release later.** An upgrade starts the new server,
+  which migrates, while the old one still serves on the same database, and a rollback runs the
+  old one on the new tables. So a release only adds: a table, a column that may be null or has a
+  default, an index. What it stops reading (a column, a table) stays, and a later release drops
+  it, once no release that still reads it can be running. A rename is a new column, filled from
+  the old one in the same migration, written to both while the old one is read, and the old
+  one dropped later. A migration that changes rows (a backfill) is tested on rows of the old
+  shape, written by the migrations before it, not on an empty database.
+- **What people were given stays valid across an upgrade:** the tokens of view and invite links
+  (`workspace_links`, J137) and the ids in addresses (`/w/<id>`). A migration never changes or
+  drops them. The chart's `upgrade` test makes them with the last release and opens them after
+  the upgrade (`deploy/helm/tests/kept.sh`). A shared session's link (`/s/<room>`) and an
+  agent's token live in the server's memory and end with any restart, by design.
 - **SQL lives in `internal/store` only**, with `$1` parameters, never a text put together from
   what a request sent.
 - **The tests talk to the database as behind a pooler in transaction mode**

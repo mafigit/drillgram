@@ -492,12 +492,16 @@ export function tidySysmlMultiplicity(value: unknown): string | undefined {
   return bare === '' ? undefined : bare.replace(/\s*\.\.\s*/g, '..')
 }
 
-/** A type as kept: trimmed, a `~` before it taken as conjugation (`isConjugated`), not as part of its name. */
+/**
+ * A type as kept: trimmed, the `~` before it taken as conjugation (`isConjugated`), not as part of
+ * its name: every one of them, so that a name kept never starts with one and tidying it again
+ * keeps it (`~~` is no type named `~`).
+ */
 function tidyType(value: unknown): { type?: string; conjugated?: true } {
   const trimmed = text(value)
   if (trimmed === undefined) return {}
   const conjugated = trimmed.startsWith('~')
-  const type = text(conjugated ? trimmed.slice(1) : trimmed)
+  const type = text(trimmed.replace(/^[~\s]+/, ''))
   return { ...(type !== undefined && { type }), ...(conjugated && type !== undefined && { conjugated: true as const }) }
 }
 

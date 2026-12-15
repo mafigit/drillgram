@@ -1380,7 +1380,8 @@ Project started 2026-11-03.
   says the rest is a drag away (#78); the label form of a connection keeps its size and stays on the screen at any zoom;
   "Select several" (touch screens only) holds the multi-select key down. Two taps on a card are
   its double-click (WebKit sends none) when the second comes within 500 ms and 24 px and is the
-  next click on the page: a press between them ends the pair, however quick (`canvas/doubleTap.ts`,
+  next click on the page; a tap's time is its touchstart, and the 500 ms count from when the page
+  answered the first tap (a slow tablet, `Tap.answered`): a press between them ends the pair, however quick (`canvas/doubleTap.ts`,
   `clickCounter` counts clicks as they go down, a stopped one too; J8). Zoomed far out the bar
   over a selected card ("Selected card") lists, under a folded row ("6 line labels"), the labels
   of the card's lines that have no room on the canvas: each one shown is placed at 11 px of the

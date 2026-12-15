@@ -9,14 +9,20 @@ export interface Tap {
   x: number
   y: number
   click: number
+  /**
+   * When the page was free again after the tap, done with what it set off (J8): on a slow tablet
+   * that is long after the tap, and a second tap is only sent, or stamped, once the page is free.
+   */
+  answered?: number
 }
 
 export const DOUBLE_TAP_MS = 500
 export const DOUBLE_TAP_PX = 24
 
+/** Whether `now` is the second tap of a double tap: the half second counts from when the page answered `before`. */
 export function isDoubleTap(before: Tap | undefined, now: Tap): boolean {
   if (!before || now.click !== before.click + 1) return false
-  return now.at - before.at <= DOUBLE_TAP_MS && Math.hypot(now.x - before.x, now.y - before.y) <= DOUBLE_TAP_PX
+  return now.at - Math.max(before.at, before.answered ?? before.at) <= DOUBLE_TAP_MS && Math.hypot(now.x - before.x, now.y - before.y) <= DOUBLE_TAP_PX
 }
 
 const counters = new WeakMap<EventTarget, () => number>()

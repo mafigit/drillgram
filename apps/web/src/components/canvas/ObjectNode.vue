@@ -601,9 +601,12 @@ function onDoubleClick(event: MouseEvent) {
 const CONTROL = 'button, a, input, textarea, select, .vue-flow__handle'
 const tapped = ref(false)
 let tapEnds: ReturnType<typeof setTimeout> | undefined
+/** When the finger of the tap under way touched the card: a tap's time (J8), not its click's, which a busy page stamps late. */
+let touchedAt = 0
 function onTouchStart(event: TouchEvent) {
   if (event.touches.length !== 1 || (event.target as Element).closest(CONTROL)) return
   tapped.value = true
+  touchedAt = performance.now()
   clearTimeout(tapEnds)
 }
 // A finger that dragged sends no click: the buttons take presses again a moment after it lifts.
@@ -621,8 +624,12 @@ function onClick(event: MouseEvent) {
   tapped.value = false
   clearTimeout(tapEnds)
   if (!fromTap || multiSelectionActive.value) return (lastTap = undefined)
-  const before = lastTap
-  lastTap = { at: event.timeStamp, x: event.clientX, y: event.clientY, click: clicks() }
+  // A first tap the page has not answered yet: this one came while it was still busy with it.
+  const before = lastTap && { ...lastTap, answered: lastTap.answered ?? touchedAt }
+  const tap: Tap = { at: touchedAt, x: event.clientX, y: event.clientY, click: clicks() }
+  lastTap = tap
+  // When the page is free again: after the frame the tap sets off is drawn (J8, a slow tablet).
+  requestAnimationFrame(() => setTimeout(() => (tap.answered = performance.now())))
   if (!isDoubleTap(before, lastTap)) return
   lastTap = undefined
   onDoubleClick(event)

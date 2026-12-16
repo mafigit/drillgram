@@ -81,3 +81,74 @@ test('J25 A connector goes around the card between its ends', async ({ page, edi
   expect(await distanceToBorder(warehouse)).toBeGreaterThan(20)
   await page.mouse.up()
 })
+
+/** An Excalidraw rectangle named by the text bound to it, and that text. */
+function box(id: string, name: string, x: number, y: number, arrows: string[]) {
+  const common = { angle: 0, strokeColor: '#1e1e1e', backgroundColor: 'transparent', fillStyle: 'solid', strokeWidth: 2, strokeStyle: 'solid', roughness: 1, opacity: 100, groupIds: [], frameId: null, roundness: null, seed: 1, version: 1, versionNonce: 1, isDeleted: false, updated: 1, link: null, locked: false }
+  return [
+    { ...common, id, type: 'rectangle', x, y, width: 200, height: 100, boundElements: [{ id: `${id}-text`, type: 'text' }, ...arrows.map((arrow) => ({ id: arrow, type: 'arrow' }))] },
+    { ...common, id: `${id}-text`, type: 'text', x: x + 20, y: y + 38, width: 160, height: 25, boundElements: null, text: name, originalText: name, fontSize: 20, fontFamily: 5, textAlign: 'center', verticalAlign: 'middle', containerId: id },
+  ]
+}
+
+/** An Excalidraw arrow bound to two rectangles, with its label when it has one. */
+function arrow(id: string, from: { id: string; x: number; y: number }, to: { id: string; x: number; y: number }, label?: string) {
+  const common = { angle: 0, strokeColor: '#1e1e1e', backgroundColor: 'transparent', fillStyle: 'solid', strokeWidth: 2, strokeStyle: 'solid', roughness: 1, opacity: 100, groupIds: [], frameId: null, roundness: null, seed: 1, version: 1, versionNonce: 1, isDeleted: false, updated: 1, link: null, locked: false }
+  const [x, y] = [from.x + 200, from.y + 50]
+  return [
+    { ...common, id, type: 'arrow', x, y, width: to.x - x, height: to.y + 50 - y, boundElements: label ? [{ id: `${id}-text`, type: 'text' }] : null, points: [[0, 0], [to.x - x, to.y + 50 - y]], startBinding: { elementId: from.id, focus: 0, gap: 2 }, endBinding: { elementId: to.id, focus: 0, gap: 2 }, endArrowhead: 'arrow', startArrowhead: null },
+    ...(label ? [{ ...common, id: `${id}-text`, type: 'text', x: x + 100, y: y - 12, width: 160, height: 25, boundElements: null, text: label, originalText: label, fontSize: 20, fontFamily: 5, textAlign: 'center', verticalAlign: 'middle', containerId: id }] : []),
+  ]
+}
+
+/**
+ * Too big to lay its lines at once on the page: "Online Shop", "Billing" and "Warehouse" side by
+ * side, "Online Shop" connected to "Warehouse", and a row of forty stock rooms below, each connected
+ * to the next.
+ */
+function bigDrawing(): string {
+  const shop = { id: 'shop', x: 0, y: 0 }
+  const warehouse = { id: 'warehouse', x: 600, y: 0 }
+  const rooms = Array.from({ length: 40 }, (_, i) => ({ id: `room-${i}`, x: i * 300, y: 400 }))
+  const elements = [
+    ...box('shop', 'Online Shop', shop.x, shop.y, ['parcels']),
+    ...box('billing', 'Billing', 300, 0, []),
+    ...box('warehouse', 'Warehouse', warehouse.x, warehouse.y, ['parcels']),
+    ...arrow('parcels', shop, warehouse, 'Sends parcels to'),
+    ...rooms.flatMap((room, i) => box(room.id, `Stock room ${i + 1}`, room.x, room.y, [...(i > 0 ? [`next-${i - 1}`] : []), ...(i < rooms.length - 1 ? [`next-${i}`] : [])])),
+    ...rooms.slice(1).flatMap((room, i) => arrow(`next-${i}`, rooms[i]!, room)),
+  ]
+  return JSON.stringify({ type: 'excalidraw', version: 2, source: 'https://excalidraw.com', elements })
+}
+
+// On a big diagram laying the lines takes seconds: it goes on off the page's thread, and the page
+// goes on meanwhile. While their new ways are worked out the canvas says so, then they run them.
+test('J25 On a big diagram the canvas says its connectors are being laid while their new ways are worked out', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.openImport('Excalidraw')
+  await page.keyboard.insertText(bigDrawing())
+  await page.getByRole('button', { name: 'Import diagram' }).click()
+  const report = page.getByRole('dialog', { name: 'Imported from Excalidraw' })
+  await expect(report).toContainText('43 boxes and 40 connections came in')
+  await report.getByRole('button', { name: 'Close' }).click()
+  const [shop, billing, warehouse] = ['Online Shop', 'Billing', 'Warehouse'].map((name) => editor.element(name))
+  const connector = editor.relationship('Sends parcels to')
+  const throughAnyCard = async () => {
+    const points = await editor.pointsAlong(connector)
+    const counts = await Promise.all([shop!, billing!, warehouse!].map((card) => inside(points, card)))
+    return counts.reduce((sum, count) => sum + count, 0)
+  }
+  await expect.poll(throughAnyCard).toBe(0)
+  await expect(editor.canvas).toHaveAttribute('aria-busy', 'false')
+
+  // Billing goes: the connector is laid anew, one straight line now.
+  const busy = await editor.recordAttribute(editor.canvas, 'aria-busy')
+  await editor.delete('Billing')
+  await expect(billing!).toHaveCount(0)
+  await expect.poll(async () => {
+    const ys = (await editor.pointsAlong(connector)).map((p) => Math.round(p.y))
+    return Math.max(...ys) - Math.min(...ys)
+  }).toBeLessThanOrEqual(2)
+  await expect.poll(busy).toEqual(['true', 'false'])
+  expect(consoleErrors).toEqual([])
+})

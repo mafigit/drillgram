@@ -1117,12 +1117,18 @@ Test: `apps/web/e2e/j25-connectors-go-around-cards.spec.ts`
 4. Drag "Billing" back up to where it was and hold it there.
 5. Release it.
 6. Drag "Warehouse" onto "Billing" and hold it there.
+7. Import an Excalidraw drawing of the same three, "Online Shop" connected to "Warehouse", with
+   forty more cards in a row below, each connected to the next; delete "Billing".
 
 Expected: the connector never runs through a card that lies still. After step 2 it goes around
 "Billing". After step 3 it is one straight line. In step 4, while "Billing" is still held, the
 connector already bends around the place where "Billing" will land. After step 5 it goes around
 "Billing". In step 6 "Warehouse" cannot land on "Billing": an outline shows where it will land,
-and the connector runs to that outline, not to the card under the pointer.
+and the connector runs to that outline, not to the card under the pointer. The ways of the
+lines are worked out off the page's thread, which on a big diagram takes seconds while the page
+goes on: in step 7, a diagram too big to lay its lines at once, the canvas says its lines are
+being laid (`aria-busy`) until the connector runs its new way, one straight line. A small
+diagram's lines are laid at once, in step with a dragged card.
 
 ## J26 Cards snap to the grid and line up
 

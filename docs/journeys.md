@@ -266,7 +266,9 @@ in the Cloudflare build: the relay is the server, or the Worker.
     to the first. Through MCP, gather from "Payments team" and read the workspace; gather from a
     workspace that is not there; update from the sources. Import a Docker Compose file of "shop"
     with "api" and "db", then compare "shop" with a file that has a newer "api" and a "mailer";
-    import a file that is no Compose file.
+    import a file that is no Compose file. Import an Excalidraw drawing (J180) of a green
+    rectangle "Sketched API" with a dotted arrow to an ellipse with "Sketched DB" laid over it;
+    import JSON that is no drawing.
 22. Through MCP, add the software system "Shop" with the containers "API" and "DB", connected
     ("Reads from", SQL). Add the decision "Use PostgreSQL" about "DB" and the connection, with
     its context, decision and consequences; accept it; link "API" to it and unlink it again.
@@ -2225,7 +2227,9 @@ arrowhead, and a text beside such a line its caption; a text in no box is a box 
 Every shape of Miro's Basic, Flowchart and Callouts libraries comes as one of ours, by its name
 from a paste or a token; from a PDF by its outline and what is drawn on it (the bars of a
 subroutine, the rim of a database), all but the Callouts bracket, which the PDF leaves out. The
-board comes onto the open diagram as one change, laid out by the layout engine: a frame is a
+board comes onto the open diagram as one change: from a paste or a token each card where it
+stands on the board and as large (larger only where its text needs it), a shape with its fill as
+the nearest of our colours; from a PDF laid out by the layout engine. A frame is a
 box with what stands in it inside, and so is a shape drawn round other items (from a paste or a
 token: what it wholly covers is inside it, sticky notes alone stay stuck on it); a sticky note, a shape, a text and a card are boxes named
 by their first line, the rest of their text is the description; a shape keeps its outline
@@ -5665,7 +5669,7 @@ Test: `apps/web/e2e/j162-imports-examples-and-courses-in-the-editor.spec.ts`
    jump to "A diagram of your own".
 
 Expected: the imports come in three groups: "Text" (Mermaid, D2, Docker Compose), "Examples and
-workspaces" (Examples first) and "From other tools" (Miro, XMI, SysML v2). Each example in the
+workspaces" (Examples first) and "From other tools" (Miro, Excalidraw, XMI, SysML v2). Each example in the
 catalogue shows a picture of its diagram. The workspace menu has neither "Learn" nor "Courses";
 More's "Courses" opens the dialog "Courses"; the About card's lists are bulleted. The sort quiz says how to sort: "Drag
 each card onto its group, or click a card and then its group" ("tap" on a touch screen). The
@@ -5945,3 +5949,38 @@ out, a name whose one word is wider than its card breaks into lines of about the
 with a hyphen where it breaks ("Recommen-" / "dations"), not "Recommendati" / "ons"; it never
 leaves fewer than 3 letters on a line. A SysML port's name outside its box wraps far out rather than
 reach past the room its box's owner keeps for it (J152). No console errors.
+
+## J180 Import an Excalidraw drawing
+
+Test: `apps/web/e2e/j180-excalidraw-import.spec.ts`
+
+1. Open the app and add a software system "Already here". Press "File", "Import", then
+   "Excalidraw".
+2. Open a `.excalidraw` file: a frame "Checkout" round a blue rectangle "Cart" and an ellipse
+   "Pay", a dashed red arrow "Goes to" bound from one to the other; under "Pay" a diamond with
+   the text "Paid?" laid over it, which an arrow from "Pay" reaches without being bound; a text
+   "Notes" on its own; Excalidraw's pink sticky note "Ask legal" right of the diamond; a
+   scribble; a rectangle deleted in the drawing. Press "Import diagram", then "Close".
+3. Undo.
+4. Again, type something that is no drawing and press "Import diagram"; then paste elements
+   copied in Excalidraw (`excalidraw/clipboard`) and press it again.
+5. Open a drawing of Excalidraw for Obsidian (`.excalidraw.md`) as the plugin keeps it by
+   default, packed (`compressed-json`), and import it.
+6. Choose "Mermaid" in the import menu and paste the whole drawing.
+
+Expected: the drawing is read off the page's thread; meanwhile "Import diagram" spins and says
+it is busy. It comes in as it is drawn, as one change beside what is there, and a dialog
+"Imported from Excalidraw" says what came and what was left out ("5 boxes, 2 connections and 1
+frame came in, each where the drawing has it. Left out: 1 free drawing."). "Cart", "Pay",
+"Paid?", "Notes" and "Ask legal" are boxes; the scribble and the deleted rectangle are not. "Pay"
+is an ellipse, "Paid?" a diamond, "Notes" a text, "Ask legal" a sticky note of red paper (the
+nearest of ours to its pink); "Cart" is filled blue, and "Pay", filled with nothing, has no colour.
+"Checkout" is a frame round "Cart" and "Pay" (no box). "Goes to" is a connection, red and dashed;
+"Pay" is connected to "Paid?". The cards stand as in the drawing: "Cart" left of "Pay" in one
+row, "Paid?" under "Pay", "Notes" under "Cart" and left of "Paid?", "Ask legal" right of "Paid?"
+and level with it; each as large as drawn where its text shows whole in it, so "Paid?" is taller
+than "Cart". A sticky note lying on a shape is stuck on it. One undo takes it all back. What is
+no drawing is said at the field and the dialog stays open; the copy and the packed drawing of
+Obsidian come in as a drawing does. A drawing pasted where another format was chosen is read as
+Excalidraw. An agent imports one with `import_diagram`, format `excalidraw`, and is answered with
+the same words (J7). A drawing of 20,000 elements is read in about a tenth of a second.

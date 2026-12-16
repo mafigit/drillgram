@@ -1,0 +1,212 @@
+import type { Page } from '@playwright/test'
+import { test, expect } from './fixtures.ts'
+
+// J180 Import an Excalidraw drawing: docs/journeys.md#j180-import-an-excalidraw-drawing
+
+/** What every element of an Excalidraw scene says of itself, whatever it is. */
+const base = (id: string, type: string, x: number, y: number, width: number, height: number, more: Record<string, unknown> = {}) => ({
+  id,
+  type,
+  x,
+  y,
+  width,
+  height,
+  angle: 0,
+  strokeColor: '#1e1e1e',
+  backgroundColor: 'transparent',
+  fillStyle: 'solid',
+  strokeWidth: 2,
+  strokeStyle: 'solid',
+  roughness: 1,
+  opacity: 100,
+  groupIds: [],
+  frameId: null,
+  roundness: null,
+  seed: 1,
+  version: 1,
+  versionNonce: 1,
+  isDeleted: false,
+  boundElements: null,
+  updated: 1,
+  link: null,
+  locked: false,
+  ...more,
+})
+
+const text = (id: string, said: string, x: number, y: number, containerId: string | null, more: Record<string, unknown> = {}) =>
+  base(id, 'text', x, y, said.length * 10, 25, { text: said, originalText: said, fontSize: 20, fontFamily: 5, textAlign: 'center', verticalAlign: 'middle', containerId, ...more })
+
+/**
+ * A made-up drawing: a frame "Checkout" round a blue box "Cart" and an ellipse "Pay", a dashed red
+ * arrow "Goes to" from one to the other; a diamond "Paid?" under "Pay" that an arrow reaches
+ * without being bound to it; a text "Notes" on its own; a scribble, which is no box.
+ */
+const SCENE = {
+  type: 'excalidraw',
+  version: 2,
+  source: 'https://excalidraw.com',
+  elements: [
+    base('frame-1', 'frame', 60, 40, 620, 220, { name: 'Checkout' }),
+    base('cart', 'rectangle', 100, 100, 180, 90, { backgroundColor: '#a5d8ff', frameId: 'frame-1', boundElements: [{ id: 'cart-text', type: 'text' }, { id: 'goes', type: 'arrow' }] }),
+    text('cart-text', 'Cart', 170, 132, 'cart', { frameId: 'frame-1' }),
+    base('pay', 'ellipse', 460, 100, 180, 90, { frameId: 'frame-1', boundElements: [{ id: 'pay-text', type: 'text' }, { id: 'goes', type: 'arrow' }] }),
+    text('pay-text', 'Pay', 530, 132, 'pay', { frameId: 'frame-1' }),
+    base('goes', 'arrow', 282, 145, 176, 0, {
+      strokeColor: '#e03131',
+      strokeStyle: 'dashed',
+      frameId: 'frame-1',
+      points: [[0, 0], [176, 0]],
+      startBinding: { elementId: 'cart', focus: 0, gap: 2 },
+      endBinding: { elementId: 'pay', focus: 0, gap: 2 },
+      startArrowhead: null,
+      endArrowhead: 'arrow',
+      boundElements: [{ id: 'goes-text', type: 'text' }],
+    }),
+    text('goes-text', 'Goes to', 335, 132, 'goes', { frameId: 'frame-1' }),
+    base('paid', 'diamond', 460, 420, 180, 120, { boundElements: [{ id: 'paid-text', type: 'text' }] }),
+    text('paid-text', 'Paid?', 525, 467, 'paid'),
+    base('then', 'arrow', 550, 192, 0, 224, { points: [[0, 0], [0, 224]], startBinding: null, endBinding: null, startArrowhead: null, endArrowhead: 'arrow' }),
+    text('notes', 'Notes', 100, 450, null),
+    // Excalidraw's own sticky note, pink, on its own right of the diamond.
+    base('note', 'stickynote', 760, 420, 134, 134, { backgroundColor: '#ffc9c9', boundElements: [{ id: 'note-text', type: 'text' }] }),
+    text('note-text', 'Ask legal', 780, 470, 'note'),
+    base('scribble', 'freedraw', 100, 560, 50, 20, { points: [[0, 0], [50, 20]], pressures: [], simulatePressure: true }),
+    base('gone', 'rectangle', 900, 900, 100, 100, { isDeleted: true }),
+  ],
+  appState: { gridSize: null, viewBackgroundColor: '#ffffff' },
+  files: {},
+}
+
+async function openExcalidrawImport(page: Page) {
+  const dialog = page.getByRole('dialog', { name: 'Import Excalidraw' })
+  await expect(dialog).toBeVisible()
+  return dialog
+}
+
+/** What the import says once the drawing is in: what came and what was left out. Closed, it is gone. */
+async function closeReport(page: Page, says: string) {
+  const report = page.getByRole('dialog', { name: 'Imported from Excalidraw' })
+  await expect(report).toContainText(says)
+  await report.getByRole('button', { name: 'Close' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+}
+
+/**
+ * A drawing of Excalidraw for Obsidian as the plugin keeps it by default: packed with LZ-String
+ * (`compressToBase64`, lz-string 1.5.0, of a drawing of ours: a rectangle "Größe 名前").
+ */
+const OBSIDIAN = [
+  '---',
+  '',
+  'excalidraw-plugin: parsed',
+  'tags: [excalidraw]',
+  '',
+  '---',
+  '# Excalidraw Data',
+  '## Drawing',
+  '```compressed-json',
+  'N4IgLgngDgpiBcIYA8DGBDANgSwCYCd0B3EAGhADcZ8BnbAewDsEAmcmTGAWxkbBoQBtUHgQh0ZcNDiJ8MVGHSMA5p0nIEABnIQt5InjAALBAEYAbNpBGY2ZUbAIAHJoC+pEbjGPykWN5QfEA14FitdUKsDXGNnKxs7B1YAVl9AsQBxfAA3gH2YAAJAWBVAWSVJVCZFbEZqAEkvRAlXAF1XIA==',
+  '```',
+  '%%',
+].join('\n')
+
+test('J180 An Excalidraw drawing comes in as it was drawn', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.addElement('Software System', 'Already here')
+  const field = await editor.openImport('Excalidraw')
+  const dialog = await openExcalidrawImport(page)
+  await dialog.getByLabel('Open a file').setInputFiles({ name: 'checkout.excalidraw', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(SCENE)) })
+  await expect(field).not.toHaveValue('')
+  // It is read off the page's thread: the button says it works until the drawing is in.
+  const busy = await editor.recordAttribute(dialog.getByRole('button', { name: 'Import diagram' }), 'aria-busy')
+  await dialog.getByRole('button', { name: 'Import diagram' }).click()
+  // What came, and what the import left out.
+  await closeReport(page, '5 boxes, 2 connections and 1 frame came in, each where the drawing has it. Left out: 1 free drawing.')
+  expect(await busy()).toEqual(['true', 'false'])
+
+  // Every shape and text is a box on the open diagram, beside what was there; the scribble and
+  // what was deleted in the drawing do not come.
+  for (const name of ['Cart', 'Pay', 'Paid?', 'Notes', 'Ask legal', 'Already here']) await expect(editor.element(name)).toBeVisible()
+  await expect(editor.element('Checkout')).toHaveCount(0)
+
+  // Each keeps its look: its outline and its colour.
+  await expect(editor.element('Pay').getByTestId('card-shape')).toHaveAttribute('data-shape', 'circle')
+  await expect(editor.element('Paid?').getByTestId('card-shape')).toHaveAttribute('data-shape', 'diamond')
+  await expect(editor.element('Notes').getByTestId('card-shape')).toHaveAttribute('data-shape', 'text')
+  await expect(editor.element('Cart').locator('[data-fill="blue"]')).toHaveCount(1)
+  await expect(editor.element('Pay').locator('[data-fill]')).toHaveCount(0)
+
+  // The frame is a frame round the same cards, with its name.
+  await expect(editor.group('Checkout')).toBeVisible()
+
+  // The arrows are connections: the bound one with its label, its colour and its dashes; the one
+  // that only ends at the diamond reaches it too.
+  const goes = editor.relationship('Goes to')
+  await expect(goes).toHaveAttribute('data-colour', 'red')
+  await expect(goes).toHaveAttribute('data-line', 'dashed')
+  await expect(editor.line('Pay to Paid?')).toHaveCount(1)
+
+  // They stand where the drawing has them: Cart left of Pay in a row, Paid? under Pay, Notes
+  // under Cart, left of Paid?.
+  const [cart, pay, paid, notes] = await Promise.all(['Cart', 'Pay', 'Paid?', 'Notes'].map(async (name) => (await editor.element(name).boundingBox())!))
+  expect(cart.x + cart.width).toBeLessThan(pay.x)
+  expect(Math.abs(cart.y - pay.y)).toBeLessThan(4)
+  expect(paid.y).toBeGreaterThan(pay.y + pay.height)
+  expect(Math.abs(paid.x + paid.width / 2 - (pay.x + pay.width / 2))).toBeLessThan(4)
+  expect(notes.y).toBeGreaterThan(cart.y + cart.height)
+  expect(notes.x + notes.width).toBeLessThan(paid.x)
+  // A box keeps its size where its text fits: the diamond is taller than the box.
+  expect(paid.height).toBeGreaterThan(cart.height)
+  // The sticky note is a sticky note of its paper, where the drawing has it: right of the diamond, level with it.
+  await expect(editor.element('Ask legal').getByTestId('card-shape')).toHaveAttribute('data-shape', 'stickyNote')
+  await expect(editor.element('Ask legal').locator('[data-fill="red"]')).toHaveCount(1)
+  const note = (await editor.element('Ask legal').boundingBox())!
+  expect(note.x).toBeGreaterThan(paid.x + paid.width)
+  expect(Math.abs(note.y - paid.y)).toBeLessThan(4)
+
+  // One change: one undo takes it all back.
+  await editor.undo()
+  await expect(editor.element('Cart')).toHaveCount(0)
+  await expect(editor.element('Already here')).toBeVisible()
+  expect(consoleErrors).toEqual([])
+})
+
+test('J180 Elements copied in Excalidraw are pasted in; what is no drawing is said at the field', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  const field = await editor.openImport('Excalidraw')
+  await page.keyboard.insertText('{"type": "something else"}')
+  await page.getByRole('button', { name: 'Import diagram' }).click()
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('no Excalidraw drawing')
+  await expect(page.getByRole('dialog')).toHaveCount(1)
+
+  // What Excalidraw puts on the clipboard: the elements, without the rest of the scene.
+  await field.fill(JSON.stringify({ type: 'excalidraw/clipboard', elements: SCENE.elements.slice(1, 8), files: {} }))
+  await page.getByRole('button', { name: 'Import diagram' }).click()
+  await closeReport(page, '3 boxes and 1 connection came in')
+  await expect(editor.element('Cart')).toBeVisible()
+  await expect(editor.element('Pay')).toBeVisible()
+  await expect(editor.relationship('Goes to')).toBeVisible()
+  expect(consoleErrors).toEqual([])
+})
+
+test('J180 A drawing of Excalidraw for Obsidian comes in, packed as the plugin keeps it', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.openImport('Excalidraw')
+  const dialog = await openExcalidrawImport(page)
+  await dialog.getByLabel('Open a file').setInputFiles({ name: 'Drawing.excalidraw.md', mimeType: 'text/markdown', buffer: Buffer.from(OBSIDIAN) })
+  await dialog.getByRole('button', { name: 'Import diagram' }).click()
+  await closeReport(page, 'Nothing was left out.')
+  await expect(editor.element('Größe 名前')).toBeVisible()
+  expect(consoleErrors).toEqual([])
+})
+
+test('J180 An Excalidraw drawing pasted where another format was chosen is read as one', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.openImport('Mermaid')
+  await page.keyboard.insertText(JSON.stringify(SCENE))
+  await page.getByRole('button', { name: 'Import diagram' }).click()
+  await closeReport(page, 'Left out: 1 free drawing.')
+  await expect(editor.element('Cart')).toBeVisible()
+  await expect(editor.group('Checkout')).toBeVisible()
+  expect(consoleErrors).toEqual([])
+})

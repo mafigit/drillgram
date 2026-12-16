@@ -2101,6 +2101,26 @@ test('J7 An agent gathers a landscape from another workspace, imports Docker Com
       ],
     })
     expect((await client.callTool({ name: 'import_diagram', arguments: { format: 'compose', text: 'services: [1' } })).isError).toBe(true)
+
+    // An Excalidraw drawing (J180): its shapes as it draws them, its arrows connections.
+    const sketch = {
+      type: 'excalidraw',
+      version: 2,
+      elements: [
+        { id: 'a', type: 'rectangle', x: 0, y: 0, width: 200, height: 80, backgroundColor: '#b2f2bb', boundElements: [{ id: 'a-t', type: 'text' }] },
+        { id: 'a-t', type: 'text', x: 40, y: 30, width: 120, height: 25, text: 'Sketched API', containerId: 'a' },
+        { id: 'b', type: 'ellipse', x: 0, y: 300, width: 200, height: 80 },
+        { id: 'b-t', type: 'text', x: 40, y: 330, width: 120, height: 25, text: 'Sketched DB', containerId: null },
+        { id: 'r', type: 'arrow', x: 100, y: 82, width: 0, height: 216, points: [[0, 0], [0, 216]], strokeStyle: 'dotted', startBinding: { elementId: 'a' }, endBinding: { elementId: 'b' }, endArrowhead: 'arrow' },
+      ],
+    }
+    expect(await call('import_diagram', { format: 'excalidraw', text: JSON.stringify(sketch) })).toMatchObject({
+      report: '2 boxes and 1 connection came in, each where the drawing has it. Nothing was left out.',
+    })
+    await expect(editor.element('Sketched API').locator('[data-fill="green"]')).toHaveCount(1)
+    await expect(editor.element('Sketched DB').getByTestId('card-shape')).toHaveAttribute('data-shape', 'circle')
+    await expect(editor.line('Sketched API to Sketched DB')).toHaveAttribute('data-line', 'dotted')
+    expect((await client.callTool({ name: 'import_diagram', arguments: { format: 'excalidraw', text: '{"elements": 1}' } })).isError).toBe(true)
     expect(consoleErrors).toEqual([])
   } finally {
     await client.close()

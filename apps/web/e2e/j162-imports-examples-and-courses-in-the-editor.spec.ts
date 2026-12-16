@@ -7,12 +7,13 @@ import { test, expect } from './fixtures.ts'
 test('J162 Import groups its entries, the examples show their diagrams, and the courses are called courses', async ({ page, editor, consoleErrors }) => {
   await editor.open()
 
-  // Import's entries come in groups, each with its name; XMI and SysML v2 stay last (J117).
+  // Import's entries come in groups, each with its name; XMI and SysML v2 stay last (J117). A drawing
+  // of Excalidraw comes from another tool, as a Miro board does (J180).
   await editor.fileMenu(['Import'])
   const imports = page.getByRole('menu').last()
   await expect(imports.getByRole('group', { name: 'Text' }).getByRole('menuitem')).toHaveText([/^Mermaid/, /^D2/, /^Docker Compose/])
   await expect(imports.getByRole('group', { name: 'Examples and workspaces' }).getByRole('menuitem').first()).toContainText('Examples')
-  await expect(imports.getByRole('group', { name: 'From other tools' }).getByRole('menuitem')).toHaveText([/^Miro/, /^XMI/, /^SysML v2/])
+  await expect(imports.getByRole('group', { name: 'From other tools' }).getByRole('menuitem')).toHaveText([/^Miro/, /^Excalidraw/, /^XMI/, /^SysML v2/])
   await page.keyboard.press('Escape')
   await expect(page.getByRole('menu')).toHaveCount(0)
 

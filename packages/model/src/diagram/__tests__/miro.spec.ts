@@ -131,6 +131,21 @@ describe('miroDiagram', () => {
     for (const loose of ['Payments', 'Bank', 'Audit', 'Fraud check', 'Too slow']) expect(named(loose).inside).toBeUndefined()
     expect(named('Ask legal').attachedTo).toBe(named('Ledger').id)
     expect(named('Too slow').attachedTo).toBe(named('Fraud check').id)
+    // Each keeps where it stands on the board and its size: its top left corner, from its middle.
+    expect(board.layout?.boxes[named('Bank').id]).toEqual({ x: 525, y: -50, width: 150, height: 100 })
+    expect(board.layout?.boxes[named('Ledger').id]).toEqual({ x: -175, y: -50, width: 150, height: 100 })
+  })
+
+  it('keeps the fill of a shape, by its hue', () => {
+    const board = miroDiagram(
+      [
+        { id: '1', type: 'shape', data: { content: 'Blue', shape: 'rectangle' }, style: { fillColor: '#a5d8ff' } },
+        { id: '2', type: 'shape', data: { content: 'White', shape: 'rectangle' }, style: { fillColor: '#ffffff' } },
+        { id: '3', type: 'sticky_note', data: { content: 'Note' }, style: { fillColor: 'light_green' } },
+      ],
+      [],
+    )
+    expect(board.elements.map((element) => element.fill)).toEqual(['blue', undefined, 'green'])
   })
 
   it('names a box without text by what it is', () => {
@@ -355,6 +370,21 @@ describe('a copy from Miro', () => {
     expect(named('Bank').inside).toBeUndefined()
     expect(named('Ask legal')).toMatchObject({ inside: named('Payments').id, attachedTo: named('Ledger').id })
     expect(diagram.relationships).toEqual([{ from: named('Bank').id, to: named('Ledger').id }])
+    // Where each stood in the copy, as large as it was there.
+    expect(diagram.layout?.boxes[named('Bank').id]).toEqual({ x: -690, y: -100, width: 180, height: 200 })
+    expect(diagram.layout?.boxes[named('Ask legal').id]).toEqual({ x: -100, y: -80, width: 80, height: 80 })
+  })
+
+  it('keeps the fill of a copied shape', () => {
+    const copy = {
+      data: {
+        objects: [
+          { id: 0, type: 14, widgetData: { type: 'shape', json: { text: '<p>Blue</p>', shape: '3', style: JSON.stringify({ bc: 0xa5d8ff }) } } },
+          { id: 1, type: 14, widgetData: { type: 'shape', json: { text: '<p>Plain</p>', shape: '3', style: JSON.stringify({ bc: 0xffffff }) } } },
+        ],
+      },
+    }
+    expect(miroPastedDiagram(clipboardOf(copy)).elements.map((element) => element.fill)).toEqual(['blue', undefined])
   })
 
   it('says what is wrong with what was pasted', () => {

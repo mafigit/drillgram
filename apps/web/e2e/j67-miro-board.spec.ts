@@ -111,6 +111,55 @@ test('J67 A shape drawn round items copied on a Miro board holds them', async ({
   expect(consoleErrors).toEqual([])
 })
 
+/** Three shapes in an L, a fourth blue one, not in a row as the layout engine would put them. */
+const IN_AN_L = {
+  boardId: 'uXjVMadeUp0=',
+  data: {
+    objects: [
+      copiedShape(0, 'Top', 0, -300, 200, 100),
+      copiedShape(1, 'Below', 0, 0, 200, 100),
+      copiedShape(2, 'Left', -500, 0, 200, 100),
+      { id: 3, type: 14, widgetData: { type: 'line', json: { primary: { widgetIndex: 0 }, secondary: { widgetIndex: 1 }, _parent: null } } },
+      {
+        id: 4,
+        type: 14,
+        widgetData: {
+          type: 'shape',
+          json: {
+            _position: { offsetPx: { x: 500, y: -300 }, schema: 'canvasOffsetPx' },
+            scale: { scale: 1 },
+            size: { width: 200, height: 100 },
+            _parent: null,
+            text: '<p>Blue</p>',
+            shape: '3',
+            style: JSON.stringify({ bc: 0xa5d8ff }),
+          },
+        },
+      },
+    ],
+  },
+  version: 2,
+  host: 'miro.com',
+}
+
+test('J67 Items copied on a Miro board keep where they stand and their colour', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.openMiroImport()
+  await paste(page, clipboardOf(IN_AN_L), 'Top\nBelow\nLeft\nBlue')
+  await page.getByRole('button', { name: 'Import from Miro' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  const [top, below, left, blue] = await Promise.all(['Top', 'Below', 'Left', 'Blue'].map(async (name) => (await editor.element(name).boundingBox())!))
+  expect(below.y).toBeGreaterThan(top.y + top.height)
+  expect(Math.abs(below.x - top.x)).toBeLessThan(4)
+  expect(left.x + left.width).toBeLessThan(below.x)
+  expect(Math.abs(left.y - below.y)).toBeLessThan(4)
+  expect(Math.abs(blue.y - top.y)).toBeLessThan(4)
+  expect(blue.x).toBeGreaterThan(top.x + top.width)
+  await expect(editor.element('Blue').locator('[data-fill="blue"]')).toHaveCount(1)
+  expect(consoleErrors).toEqual([])
+})
+
 test('J67 A board exported as a vector PDF comes in', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   await editor.openMiroImport()

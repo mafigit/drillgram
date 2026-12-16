@@ -2344,7 +2344,7 @@ export class DiagramEditor {
   }
 
   /** Paste a diagram written as text into the import dialog and bring it onto the open diagram. */
-  async importDiagram(format: 'Mermaid' | 'D2' | 'Docker Compose', text: string): Promise<void> {
+  async importDiagram(format: 'Mermaid' | 'D2' | 'Docker Compose' | 'Excalidraw', text: string): Promise<void> {
     await this.openImport(format)
     await this.page.keyboard.insertText(text)
     await this.page.getByRole('button', { name: 'Import diagram' }).click()
@@ -2355,7 +2355,7 @@ export class DiagramEditor {
    * Open the import dialog of a format from the menu "Import": the cursor is in its text area and
    * stays there, so what is pasted or typed at once goes in. Gives back the text area.
    */
-  async openImport(format: 'Mermaid' | 'D2' | 'Docker Compose' | 'XMI' | 'SysML v2'): Promise<Locator> {
+  async openImport(format: 'Mermaid' | 'D2' | 'Docker Compose' | 'XMI' | 'SysML v2' | 'Excalidraw'): Promise<Locator> {
     await this.fileMenu(['Import', format])
     const field = this.page.getByRole('dialog', { name: `Import ${format}` }).getByRole('textbox', { name: format, exact: true })
     await this.expectCursorStaysIn(field)

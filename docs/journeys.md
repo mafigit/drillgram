@@ -1127,8 +1127,8 @@ connector already bends around the place where "Billing" will land. After step 5
 and the connector runs to that outline, not to the card under the pointer. The ways of the
 lines are worked out off the page's thread, which on a big diagram takes seconds while the page
 goes on: in step 7, a diagram too big to lay its lines at once, the canvas says its lines are
-being laid (`aria-busy`) until the connector runs its new way, one straight line. A small
-diagram's lines are laid at once, in step with a dragged card.
+being laid (`aria-busy`) until the connector runs its new way, one straight line. The page
+loads the engine once: what lays the lines is given it. A small diagram's lines are laid at once, in step with a dragged card.
 
 ## J26 Cards snap to the grid and line up
 

@@ -124,6 +124,13 @@ function bigDrawing(): string {
 // On a big diagram laying the lines takes seconds: it goes on off the page's thread, and the page
 // goes on meanwhile. While their new ways are worked out the canvas says so, then they run them.
 test('J25 On a big diagram the canvas says its connectors are being laid while their new ways are worked out', async ({ editor, page, consoleErrors }) => {
+  // What the page loads of the engine: once. The worker laying the lines is given a copy of the
+  // file the page fetched, and fetches none of its own.
+  const loads: string[] = []
+  page.on('request', (request) => {
+    const name = new URL(request.url()).pathname.split('/').pop()!
+    if (/^(route\.worker|tidy_layout)\b/.test(name)) loads.push(name.replace(/-[^.]*\./, '.'))
+  })
   await editor.open()
   await editor.openImport('Excalidraw')
   await page.keyboard.insertText(bigDrawing())
@@ -150,5 +157,7 @@ test('J25 On a big diagram the canvas says its connectors are being laid while t
     return Math.max(...ys) - Math.min(...ys)
   }).toBeLessThanOrEqual(2)
   await expect.poll(busy).toEqual(['true', 'false'])
+  expect(loads.filter((load) => load.endsWith('.wasm'))).toEqual(['tidy_layout.wasm'])
+  expect(loads).toContain('route.worker.js')
   expect(consoleErrors).toEqual([])
 })

@@ -1141,10 +1141,30 @@ Project started 2026-11-03.
   go between (`sizedByFile`). Measured in Node on a drawing of 20,000 elements (6,000 boxes, 5,900
   arrows, 700 frames): reading 6.9 s to 0.12 s, `importDiagram` 10.5 s to 0.14 s. Each is
   checked against the pair-by-pair way it replaced (property tests). In Chromium the import's
-  own work is 0.1 to 0.2 s on the page's thread even for 770 boxes; what holds the page then is
-  the editor's line router (`routeWithClearLabels` in the `routing` computed of
-  `DiagramEditor.vue`, run in WebAssembly on the page's thread), the same for any diagram so big:
-  2.3 s for 620 boxes and 20 lines in 7 frames, 43 s for 770 boxes and 230 lines in 190 frames.
+  own work is 0.1 to 0.2 s on the page's thread even for 770 boxes. Laying the lines took far
+  longer (2.3 s for 620 boxes and 20 lines in 7 frames, 43 s for 770 boxes and 230 lines in 190
+  frames) and held the page until it went to a worker (below).
+- The lines of a big diagram are laid in a worker (2026-12-16): `lineWork` and `frameLineWork`
+  in `DiagramEditor.vue` work out on the page what the lines are laid for (cards, names of
+  frames, what each label keeps off). Where cards (names counted) times connections is at most
+  `ON_PAGE` (1,000, about 40 ms; `lib/lineRouter.ts`) they are laid there at once, as before, in
+  step with a dragged card. A bigger diagram goes to `routeInBackground`, which sends it to
+  `workers/route.worker.ts` (its own engine, `routeWithClearLabels`): one stream of asks per
+  kind ('lines', 'frame'), one ask out at a time; of those waiting only the newest is sent, and
+  a worker still busy after 300 ms while a newer ask waits is stopped and a new one started.
+  Meanwhile the canvas says the lines are being laid (`aria-busy`, J25; not on each line: Vue
+  Flow draws a change of an edge a tick later, by when a fast answer has come), and of the
+  routes the worker laid only those that still join their cards where they stand count
+  (`routing`): an old one, or one of another diagram, moves no fit and no frame (J3). A line
+  without one runs with one bend (`elbow`). The bar over a selected card takes its first place
+  only once they are laid: it keeps clear of the labels of the card's lines, which move when
+  they come (the tour's example has 22 cards and 30 lines: its card moved once shown, J63).
+  Still on the page: the lines inside a frame that "Arrange" lays once (`linesInsideAt`).
+  Measured in Chromium on imported drawings, the longest the page was held: 770 boxes, 230 lines
+  in 190 frames 44 s to 2.5 s; 620 boxes 4.7 s to 2.0 s; 1,500 boxes and 1,460 lines 7.5 s to
+  5.4 s. What holds it then is the fit to the view and its check of what is readable (`fit`,
+  `readablePart`, about 1 s), Vue Flow taking in the cards, and the focus going back when a
+  dialog closes.
 - How an import keeps the original's look (2026-12-16): a reader that knows where its boxes
   lie puts them in `Diagram.layout` (Excalidraw, Miro); `bringDiagram` then places the cards
   there (`lib/drawnPlaces.ts`), unless the caller places them itself (XMI, SysML); a sticky note

@@ -343,6 +343,8 @@ import { CANVAS_ACTIONS, CANVAS_AGENT_TOUCHED, CANVAS_DECISIONS, CANVAS_DRAG, CA
 import { clearOfCards, noteTarget, tether, tetherToLine } from './canvas/notes'
 import type { CanvasActions, ConnectionEdge, ObjectNode } from './canvas/types'
 import { arrangeInBackground, useLayoutEngine } from '../composables/useLayoutEngine'
+import { laidOnPage, routeInBackground } from '../lib/lineRouter'
+import type { Routes } from 'tidy-layout'
 import { arrangeNested } from '../lib/arrangeNested'
 import type { Reach } from '../lib/arrangeNested'
 import { readXmiInBackground } from '../lib/xmiImport'
@@ -2926,32 +2928,47 @@ const outsideCards = computed(() => {
 const overlaps = (a: Box, b: Box) =>
   a.x <= b.x + b.width && b.x <= a.x + a.width && a.y <= b.y + b.height && b.y <= a.y + a.height
 
-/** The routes of the frame's connections, from the engine, by their key. */
-const frameRoutes = computed(() => {
-  const found = new Map<string, { route: readonly Point[]; labelAt?: Point }>()
+/** What the frame's connections are laid for now: laid here when they are few, else `lay` hands it to the worker, as `lineWork` does. */
+const frameLineWork = computed(() => {
   const frame = boundary.value
-  if (!engine.value || !frame || frameLinks.value.length === 0) return found
+  const laying = engine.value
+  if (!laying || !frame || frameLinks.value.length === 0) return undefined
   // A card dragged onto the frame has no way to it, and the engine takes no cards that touch.
   const cards = outsideCards.value.filter((card) => !overlaps(card, frame))
   const standing = new Set(cards.map((card) => card.id))
   const routed = frameLinks.value.filter((link) => standing.has(link.other))
-  if (routed.length === 0) return found
-  try {
-    const answer = routeWithClearLabels(engine.value, {
-      cards: [...cards, { id: FRAME_CARD, x: frame.x, y: frame.y, width: frame.width, height: frame.height }],
-      connections: routed.map((link) => ({
-        from: link.inwards ? link.other : FRAME_CARD,
-        to: link.inwards ? FRAME_CARD : link.other,
-        label: link.label ? labelSize(link.label) : undefined,
-      })),
-    })
-    routed.forEach((link, i) => found.set(link.key, { route: answer.routes[i] ?? [], labelAt: answer.labels[i] ?? undefined }))
-  } catch (error) {
-    // The connectors then run from card to frame with one bend at most.
-    console.warn('The layout engine could not route the connectors to the frame:', error)
+  if (routed.length === 0) return undefined
+  const request = {
+    cards: [...cards, { id: FRAME_CARD, x: frame.x, y: frame.y, width: frame.width, height: frame.height }],
+    connections: routed.map((link) => ({
+      from: link.inwards ? link.other : FRAME_CARD,
+      to: link.inwards ? FRAME_CARD : link.other,
+      label: link.label ? labelSize(link.label) : undefined,
+    })),
   }
-  return found
+  const finish = (answer: Routes): LaidLines => new Map(routed.map((link, i) => [link.key, { route: answer.routes[i] ?? [], labelAt: answer.labels[i] ?? undefined }]))
+  // Few: laid here, at once (`lineWork`).
+  if (laidOnPage(request)) {
+    try {
+      return { laid: finish(routeWithClearLabels(laying, request)) }
+    } catch (error) {
+      // The connectors then run from card to frame with one bend at most.
+      console.warn('The layout engine could not route the connectors to the frame:', error)
+      return { laid: new Map() as LaidLines }
+    }
+  }
+  const lay = async () => {
+    const answer = await routeInBackground('frame', { request })
+    return answer && finish(answer)
+  }
+  return { lay }
 })
+/** The routes of the frame's connections the worker laid last, by their key. */
+const frameLaidInBackground = shallowRef<LaidLines>(new Map())
+/** The routes of the frame's connections, by their key: laid here, else as the worker laid them last (`boundaryLinks` takes one only where it still joins its card and the frame). */
+const frameRoutes = computed((): LaidLines => frameLineWork.value?.laid ?? (frameLineWork.value ? frameLaidInBackground.value : new Map()))
+/** The frame's connections are being laid anew in the worker. */
+const layingFrameLines = ref(false)
 
 const boundaryLinks = computed(() => {
   const frame = boundary.value
@@ -4185,10 +4202,18 @@ interface LabelObstacles {
   obstacles: readonly Box[]
   keepOff: ReadonlyMap<string, readonly Box[]>
 }
-const routing = computed(() => {
-  const found = new Map<string, { route: readonly Point[]; labelAt?: Point }>()
-  let around: LabelObstacles = { obstacles: [], keepOff: new Map() }
-  if (!engine.value || links.value.length === 0) return { found, around }
+/** Laid lines: per line its route and the place of its label. */
+type LaidLines = Map<string, { route: readonly Point[]; labelAt?: Point }>
+const NO_LINES = { found: new Map() as LaidLines, around: { obstacles: [], keepOff: new Map() } as LabelObstacles }
+/**
+ * What the lines are laid for now, worked out here from the cards and the frames: laid here at
+ * once where the diagram is small, else `lay` hands it to the worker (`lib/lineRouter.ts`), which
+ * takes seconds on a big diagram. Every reactive value is read here, not in `lay`: what is read
+ * there is not watched.
+ */
+const lineWork = computed(() => {
+  const laying = engine.value
+  if (!laying || links.value.length === 0) return undefined
   // A port on its owner's border (J109, J140) is routed to as its owner's card stays in the way,
   // and a container (SysML 4/10) by its head, around what it holds (portRoutes.ts). A sticky note
   // on a card is no card to route around (J69): it may lie over anything; nor is a port of the
@@ -4208,57 +4233,152 @@ const routing = computed(() => {
   }
   // A connector of such a note runs straight, from card to card.
   const placed = links.value.filter((link) => Object.hasOwn(places, link.from) && Object.hasOwn(places, link.to))
-  if (placed.length === 0) return { found, around }
+  if (placed.length === 0) return undefined
   const placedCards = Object.entries(places).map(([id, p]) => ({ id, ...p, ...cardSize(view.value, id) }))
-  const asked = portRequest(
+  const portAsked = portRequest(
     placedCards,
     placed,
     { owners, containers, head: NESTED_HEAD },
   )
-  const routed = placed.filter((_, i) => asked.ends[i] !== undefined)
-  const drawnOf = placed.flatMap((_, i) => (asked.ends[i] !== undefined ? [i] : []))
-  if (routed.length === 0) return { found, around }
-  const cards = asked.cards
-  const connections = routed.map((link, i) => ({ ...asked.ends[drawnOf[i]!]!, label: link.label ? labelSize(link.label) : undefined }))
+  const routed = placed.filter((_, i) => portAsked.ends[i] !== undefined)
+  const drawnOf = placed.flatMap((_, i) => (portAsked.ends[i] !== undefined ? [i] : []))
+  if (routed.length === 0) return undefined
+  const cards = portAsked.cards
+  const connections = routed.map((link, i) => ({ ...portAsked.ends[drawnOf[i]!]!, label: link.label ? labelSize(link.label) : undefined }))
   // The names of the frames are in the way of the lines as cards are, and of the labels (J42,
   // J79): the frames around cards where the cards are routed, and the frame of the opened box.
   // A line still crosses a frame, into it and out of it; its label stands inside the frame or
   // outside, not across the frame's line, unless the frame holds both its ends.
   const groups = groupFramesAt(drag.value ? { [drag.value.id]: drag.value.place } : {})
-  const route = (frame?: Box) => {
-    const about = framed.value?.about
+  const opened = framed.value
+  const inside = opened ? placedCards.filter((card) => opened.sizes(card.id) && !owners.has(card.id)) : []
+  const asked = (frame?: Box) => {
+    const about = opened?.about
     const boundaryName = frame && about ? [boundaryNameBox(frame, { name: about.name, kind: frameTag(about), instances: about.instances }, textWidth)] : []
     const names = namesInTheWay([...groups.map((group) => group.name), ...boundaryName], cards)
-    const holds = (inside: (id: string) => boolean, link: (typeof routed)[number]) => inside(link.from) && inside(link.to)
-    const keepOff = (i: number) => [
-      ...groups.flatMap((group) => (holds((id) => group.cards.has(id), routed[i]!) ? [] : frameLines(group.frame))),
-      ...(frame && framed.value && !holds(framed.value.isInside, routed[i]!) ? frameLines(frame) : []),
-    ]
+    const holds = (isInside: (id: string) => boolean, link: (typeof routed)[number]) => isInside(link.from) && isInside(link.to)
+    const keepOff = routed.map((link) => [
+      ...groups.flatMap((group) => (holds((id) => group.cards.has(id), link) ? [] : frameLines(group.frame))),
+      ...(frame && opened && !holds(opened.isInside, link) ? frameLines(frame) : []),
+    ])
     const obstacles = [...cards, ...names.map((box, i) => ({ id: `\u0000name ${i}`, ...box }))]
-    const answer = routeWithClearLabels(engine.value!, { cards: obstacles, connections }, keepOff)
-    around = { obstacles, keepOff: new Map(routed.map((link, i) => [link.id, keepOff(i)])) }
-    return new Map(routed.map((link, i) => [link.id, { route: asked.drawn(drawnOf[i]!, answer.routes[i] ?? []), labelAt: answer.labels[i] ?? undefined }]))
+    const finish = (answer: Routes): typeof NO_LINES => ({
+      found: new Map(routed.map((link, i) => [link.id, { route: portAsked.drawn(drawnOf[i]!, answer.routes[i] ?? []), labelAt: answer.labels[i] ?? undefined }])),
+      around: { obstacles, keepOff: new Map(routed.map((link, i) => [link.id, keepOff[i]!])) },
+    })
+    return { request: { cards: obstacles, connections }, keepOff, finish }
   }
-  try {
-    let answer: Map<string, { route: readonly Point[]; labelAt?: Point }>
-    if (framed.value) {
-      // The frame is drawn around the lines and labels inside it too: where they run is known
-      // after routing. So once more where they took the frame further than its cards.
-      const { sizes } = framed.value
-      const inside = placedCards.filter((card) => sizes(card.id) && !owners.has(card.id))
-      const first = frameAround(inside, [])
-      answer = route(first)
-      const drawn = frameAround(inside, linesInside(sizes, (link) => answer.get(link.id)))
-      if (drawn.x !== first.x || drawn.y !== first.y || drawn.width !== first.width || drawn.height !== first.height) answer = route(drawn)
-    } else answer = route()
-    for (const [id, drawn] of answer) found.set(id, drawn)
-  } catch (error) {
-    // The connectors then run from card to card with one bend at most, not around other cards.
-    console.warn('The layout engine could not route the connectors:', error)
+  // The frame is drawn around the lines and labels inside it too: where they run is known after
+  // routing. So once more where they took the frame further than its cards.
+  const first = opened && frameAround(inside, [])
+  const grown = (laid: typeof NO_LINES) => {
+    if (!opened || !first) return undefined
+    const drawn = frameAround(inside, linesInside(opened.sizes, (link) => laid.found.get(link.id)))
+    return drawn.x !== first.x || drawn.y !== first.y || drawn.width !== first.width || drawn.height !== first.height ? drawn : undefined
   }
-  return { found, around }
+  // A small diagram is laid here, at once, as the cards move: in a few ms.
+  if (laidOnPage(asked(first).request)) {
+    const route = (frame?: Box) => {
+      const { request, keepOff, finish } = asked(frame)
+      return finish(routeWithClearLabels(laying, request, (i) => keepOff[i] ?? []))
+    }
+    try {
+      const laid = route(first)
+      const again = grown(laid)
+      return { laid: again ? route(again) : laid }
+    } catch (error) {
+      // The connectors then run from card to card with one bend at most, not around other cards.
+      console.warn('The layout engine could not route the connectors:', error)
+      return { laid: NO_LINES }
+    }
+  }
+  // A big one in the worker: seconds, while the page goes on.
+  const route = async (frame?: Box) => {
+    const { request, keepOff, finish } = asked(frame)
+    const answer = await routeInBackground('lines', { request, keepOff })
+    return answer && finish(answer)
+  }
+  const lay = async () => {
+    const laid = await route(first)
+    const again = laid && grown(laid)
+    return again ? route(again) : laid
+  }
+  // Where each line's cards stand now, as the canvas draws them (`drawnConnector`).
+  const at = new Map(placedCards.map((card) => [card.id, card]))
+  return { lay, ends: new Map(routed.map((link) => [link.id, [at.get(link.from)!, at.get(link.to)!] as const])) }
+})
+/** The lines as the worker last laid them, for the newest ask; until then as they were. */
+const laidInBackground = shallowRef(NO_LINES)
+/** The lines are being laid anew in the worker: the canvas says so (`aria-busy`) until it answers. */
+const layingLines = ref(false)
+let layings = 0
+watch(
+  lineWork,
+  async (work) => {
+    const mine = ++layings
+    if (!work?.lay) {
+      layingLines.value = false
+      return
+    }
+    layingLines.value = true
+    let laid: typeof NO_LINES | undefined
+    try {
+      laid = await work.lay()
+    } catch (error) {
+      // The connectors then run from card to card with one bend at most, not around other cards.
+      console.warn('The layout engine could not route the connectors:', error)
+      laid = NO_LINES
+    }
+    // A newer ask overtook this one: its answer comes.
+    if (mine !== layings || !laid) return
+    laidInBackground.value = laid
+    layingLines.value = false
+  },
+  { immediate: true },
+)
+/**
+ * The lines' routes and their labels' places. Of those the worker laid, only the ones that still
+ * run between their cards where they stand: until its answer to the newest ask comes, one laid
+ * for an earlier place, or on another diagram, counts nowhere (a fit, the frame around them; J3).
+ */
+const routing = computed((): typeof NO_LINES => {
+  const work = lineWork.value
+  if (!work) return NO_LINES
+  if (work.laid) return work.laid
+  const { found, around } = laidInBackground.value
+  const kept: LaidLines = new Map()
+  for (const [id, drawn] of found) {
+    const ends = work.ends.get(id)
+    if (ends && joins(drawn.route, ...ends)) kept.set(id, drawn)
+  }
+  return { found: kept, around }
 })
 const routes = computed(() => routing.value.found)
+// The frame's lines are laid once the diagram's are known: the frame reaches around those (`boundary`).
+let frameLayings = 0
+watch(
+  frameLineWork,
+  async (work) => {
+    const mine = ++frameLayings
+    if (!work?.lay) {
+      layingFrameLines.value = false
+      return
+    }
+    layingFrameLines.value = true
+    let laid: LaidLines | undefined
+    try {
+      laid = await work.lay()
+    } catch (error) {
+      // The connectors then run from card to frame with one bend at most.
+      console.warn('The layout engine could not route the connectors to the frame:', error)
+      laid = new Map()
+    }
+    if (mine !== frameLayings || !laid) return
+    frameLaidInBackground.value = laid
+    layingFrameLines.value = false
+  },
+  { immediate: true },
+)
 
 // The ports of the opened box (J109): on the border of its frame, as UML draws a composite
 // structure, stuck on no card. The model keeps them on its own frame, around the cards
@@ -4976,6 +5096,10 @@ const { pause: stopFollowing, resume: followCard } = useRafFn(
       selectionBarInRow.value = false
       selectionBarStyle.value = { visibility: 'hidden' }
     }
+    // Its first place beside the card waits for the lines laid in the worker (a big diagram, the
+    // tour's example): the labels of the card's lines, which it keeps clear of, move when they come,
+    // and the bar with them, and the tour's card beside it (J63). Once placed, it follows the card.
+    if (selectionBarStyle.value.visibility === 'hidden' && (layingLines.value || layingFrameLines.value)) return
     const [room, at] = [bar.parentElement.getBoundingClientRect(), card.getBoundingClientRect()]
     const panels = floatingPanels(canvas, room)
     const size = { width: bar.offsetWidth, height: bar.offsetHeight }
@@ -6442,7 +6566,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         ]"
         role="application"
         aria-label="Diagram canvas"
-        :aria-busy="arranging !== undefined || travelling"
+        :aria-busy="arranging !== undefined || travelling || layingLines || layingFrameLines"
         @click.capture="(event: MouseEvent) => (onPickPress(event), onCanvasClick(event))"
         @pointerdown.capture="onPickPress"
         @pointerover="onCanvasPointerOver"

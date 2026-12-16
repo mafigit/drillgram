@@ -9,6 +9,7 @@
     "./ocl": "./src/oclEntry.ts",
     "./sysml-text": "./src/sysml/text/index.ts",
     "./xmi-read": "./src/xmiReadEntry.ts",
+    "./excalidraw": "./src/diagram/excalidraw.ts",
     "./tutorial-integrity": "./src/tutorial/integrity.ts"
   },
   "types": "./src/index.ts",

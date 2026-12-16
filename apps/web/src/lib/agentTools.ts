@@ -566,12 +566,17 @@ export const agentTools = {
     z.object({ box_ids: ids.optional(), short_paths: z.boolean().optional() })),
   load_example: tool(`Load an example of the catalogue as one undoable edit: a whole set of diagrams to build on. An empty workspace it fills; else its boxes come onto the visible diagram, to the right of what is there, and its other views come along. The examples: ${exampleList}. Without one, the C4 bookshop.`,
     z.object({ example: exampleId.optional() }), 'add'),
-  import_diagram: tool('Import Mermaid C4, Mermaid flowchart, Mermaid class diagram, Mermaid state diagram, Mermaid sequence diagram, D2 text, a Docker Compose file or XMI into the visible diagram '
+  import_diagram: tool('Import Mermaid C4, Mermaid flowchart, Mermaid class diagram, Mermaid state diagram, Mermaid sequence diagram, D2 text, a Docker Compose file, XMI or an Excalidraw drawing into the visible diagram '
     + 'as one undoable edit. compose: each service is a container (technology: its image without registry and digest, or build: <context>), '
     + 'depends_on and links are relationships "Depends on"; on the Overview they go in a new software system named after the project, '
     + 'in an open software system they become its containers. xmi: a UML model in XMI 2.1 or 2.5 (Drillgram\'s own export comes back without loss; '
     + 'Enterprise Architect, MagicDraw/Cameo and Papyrus as far as Drillgram has their elements), laid out as in the file when it has a layout (UMLDI), '
-    + 'else arranged; an open sequence diagram takes the file\'s first interaction. A sequence diagram (Mermaid\'s sequenceDiagram, or XMI of an '
+    + 'else arranged; an open sequence diagram takes the file\'s first interaction. excalidraw: a .excalidraw file\'s JSON, elements copied in Excalidraw '
+    + '(type excalidraw/clipboard) or an Excalidraw for Obsidian .excalidraw.md (compressed or not), brought in as drawn: each rectangle, ellipse '
+    + '(circle), diamond and sticky note (stuck on the shape it lies on) a box named by its text, with its fill as the nearest paper colour, where it lies and as large (larger only where its text '
+    + 'needs it); a text on its own a text box; an Excalidraw frame, or a shape drawn round others, a frame of the view round their boxes; an arrow or '
+    + 'line from shape to shape (bound, or ending on or near one) a connection with its label, nearest colour and dashed or dotted line. Free drawing, '
+    + 'images and groups are left out; report says what came and what was left out. A Miro board likewise keeps its places (the Import menu only). A sequence diagram (Mermaid\'s sequenceDiagram, or XMI of an '
     + 'interaction and nothing else) imported on a view that is no sequence diagram becomes a sequence diagram of its own beside it, named after '
     + 'its title, which opens: view_id is that view. Its participants are the boxes of their names. A communication diagram as Drillgram\'s D2 or '
     + 'Mermaid export writes it is its interaction again (messages with their kinds, operations and fragments): into an open communication diagram, '
@@ -579,8 +584,8 @@ export const agentTools = {
     + 'names the interaction of the workspace whose name its text gives (its arguments left aside), when exactly one other than its own has it; '
     + 'else none, and read_diagram says why (no_interaction). A message of XMI on a gate (UML\'s, of a ref or of its interaction) keeps it: '
     + 'read_diagram gives the message its gate (end, name, ref_id: the ref, none for the interaction\'s own) and the ref its gates (name, '
-    + 'direction in or out, message_id); its end there is the lifeline it reaches through the gate. Answers with report (xmi): what was read and what was skipped.',
-    z.object({ format: z.enum(['mermaid', 'd2', 'compose', 'xmi']), text: z.string().min(1).max(2_000_000) }), 'add'),
+    + 'direction in or out, message_id); its end there is the lifeline it reaches through the gate. Answers with report (xmi, excalidraw): what was read and what was skipped.',
+    z.object({ format: z.enum(['mermaid', 'd2', 'compose', 'xmi', 'excalidraw']), text: z.string().min(1).max(2_000_000) }), 'add'),
   import_sysml: tool('Import SysML v2 text (a .sysml file, based on OMG SysML 2.0) into the visible diagram as one undoable edit. Each package becomes '
     + 'a box (a folder) with what is in it inside, each part, port, attribute and item definition or usage a box with sysml data, nested in its owner '
     + '(a port on its owner\'s border; an attribute a row of its owner\'s compartment where a row says it); specializations, subsettings, '

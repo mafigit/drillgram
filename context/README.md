@@ -1109,8 +1109,49 @@ Project started 2026-11-03.
   its outline: corners after simplifying the outline, matched against corner lists of each
   shape (`OUTLINES` in `miroPdf.ts`), and what is drawn on it (bars, rims, rings, dots);
   checked on an export of every shape, all but the Callouts bracket, which the PDF leaves out.
-  Basic shapes in a paste come by number (`SHAPE_CODES`, all 23 of the panel). Laid out as
-  any import, not at Miro's places. Not over MCP.
+  Basic shapes in a paste come by number (`SHAPE_CODES`, all 23 of the panel). Since
+  2026-12-16 a paste and a board come at Miro's places and sizes (`Diagram.layout`, as an
+  Excalidraw drawing does; what stands in a frame on the view inside it, as it stands there),
+  and a shape keeps its fill as the nearest of our papers (`nearestFillColour`; a copy's fill is
+  read from `bc` in its style, found by reading the format, not yet checked on a real copy). The
+  PDF is still laid out by the engine. Not over MCP.
+- Excalidraw drawings (J180, 2026-12-16): "Import", then "Excalidraw", or a drawing pasted
+  where another format was chosen, or `import_diagram` with `excalidraw`. Reads a `.excalidraw`
+  file, a copy from Excalidraw (`excalidraw/clipboard`) and Excalidraw for Obsidian's
+  `.excalidraw.md`, packed or not: the plugin packs its JSON with LZ-String by default, which
+  `lzBase64Text` unpacks (our own reading of the format, no package). `excalidraw.ts` in the
+  model, run in a worker (`workers/excalidraw.worker.ts`, `lib/excalidrawImport.ts`, through the
+  model's entry `@drillgram/model/excalidraw`); a dialog "Imported from Excalidraw" then says what
+  came and what was left out (`excalidrawReportText`), and so does the agent's answer. The drawing
+  comes in as drawn. Rectangles, ellipses (`circle`) and diamonds are boxes named by their bound
+  text, or by a text that lies on them; Excalidraw's sticky note is ours, all its text shown, stuck
+  on the shape it lies on most; a text on its own is a text box; each keeps its place and size
+  (`Diagram.layout`) and its fill as the nearest paper. An Excalidraw frame, and a shape drawn
+  round others, is a frame of the view round their cards (not a box with parts: the drawing shows
+  them side by side), with its colour where the shape had one. Arrows and lines from shape to
+  shape, bound or ending on or within 16 px of one, are connections with their label, nearest
+  line colour and dashes; an arrow pointing back only is turned round. Free drawing, images (but
+  where an arrow is bound to one), lines that join no two shapes and Excalidraw's groups, which
+  draw nothing, are left out. Checked on Excalidraw's own banner scene and the plugin's test
+  drawings (2026-12-16).
+- Large imports (2026-12-16): what lies in what, and what an arrow's end is near, is found by
+  cells of the plane (`Grid` in `excalidraw.ts`), the cards an import places are placed in one
+  pass (`placeEach`, `PlacedCards` in `workspace.ts`), the spread of a file's places is checked
+  by a sweep (`lib/laidOut.ts`) and the cards' texts are measured 50 at a time with the page let
+  go between (`sizedByFile`). Measured in Node on a drawing of 20,000 elements (6,000 boxes, 5,900
+  arrows, 700 frames): reading 6.9 s to 0.12 s, `importDiagram` 10.5 s to 0.14 s. Each is
+  checked against the pair-by-pair way it replaced (property tests). In Chromium the import's
+  own work is 0.1 to 0.2 s on the page's thread even for 770 boxes; what holds the page then is
+  the editor's line router (`routeWithClearLabels` in the `routing` computed of
+  `DiagramEditor.vue`, run in WebAssembly on the page's thread), the same for any diagram so big:
+  2.3 s for 620 boxes and 20 lines in 7 frames, 43 s for 770 boxes and 230 lines in 190 frames.
+- How an import keeps the original's look (2026-12-16): a reader that knows where its boxes
+  lie puts them in `Diagram.layout` (Excalidraw, Miro); `bringDiagram` then places the cards
+  there (`lib/drawnPlaces.ts`), unless the caller places them itself (XMI, SysML); a sticky note
+  the file places goes there too. A card keeps
+  the file's size wherever its text shows whole in it (`cardFits`), else grows to what its text
+  needs: XMI's small boxes too. Mermaid and D2 say no places: they are still arranged; a fill
+  they say (`style … fill`, `style.fill`) is not read yet.
 - Server (`apps/server`, 2026-11-26): Go with Fiber and PostgreSQL. Users (made by an admin, the
   first start makes the admin), sign-in four ways (password, single sign-on through OpenID
   Connect, the header of a proxy, a signed token in a header: the last two as Grafana does it),

@@ -3917,12 +3917,16 @@ export function importDiagram(
       const given = wanted(id)
       return given && { x: given.x, y: given.y }
     }
-    for (const object of lands.filter((one) => !onACard(one))) {
-      const given = wanted(object.id)
-      const at = point(object.id)
-      const size = ownSize(object) ?? (given && isSize({ width: given.width, height: given.height }) ? { width: given.width!, height: given.height! } : undefined)
-      shown = place(shown, object.id, at && isFree(shown, at, undefined, size) ? at : undefined, size)
-    }
+    shown = placeEach(
+      shown,
+      lands
+        .filter((one) => !onACard(one))
+        .map((object) => {
+          const given = wanted(object.id)
+          const size = ownSize(object) ?? (given && isSize({ width: given.width, height: given.height }) ? { width: given.width!, height: given.height! } : undefined)
+          return { id: object.id, at: point(object.id), size }
+        }),
+    )
     // A note stuck on a card lies where it is wanted, on anything; else over the card's top right corner.
     for (const object of lands.filter(onACard)) {
       const on = stuckOn.get(object.id)!
@@ -3960,7 +3964,7 @@ export function importDiagram(
   for (const frame of view.flow ? [] : [...frames].sort((a, b) => depth(b) - depth(a))) {
     const cards = deepMembers(frame).flatMap((id) => (ids.has(id) ? [ids.get(id)!] : []))
     const before = new Set((findView(result, viewId)?.groups ?? []).map((group) => group.id))
-    result = groupCards(result, viewId, cards, frame.name, undefined, frame.style)
+    result = groupCards(result, viewId, cards, frame.name, undefined, frame.style, frame.colour !== undefined ? { colour: frame.colour } : {})
     const made = findView(result, viewId)?.groups?.find((group) => !before.has(group.id))
     if (made) madeGroups.set(frame.id, made.id)
   }
@@ -3978,10 +3982,8 @@ export function importDiagram(
     result = { ...result, views: replaceView(result, withGroups(now, groups)) }
   }
   // Every new box that has something inside gets its diagram, with those cards on it.
-  const holders = [
-    ...(ownFrame && frame !== undefined ? [frame] : []),
-    ...diagram.elements.filter((element) => diagram.elements.some((other) => other.inside === element.id)).map((element) => ids.get(element.id)!),
-  ]
+  const holding = new Set(diagram.elements.flatMap((element) => (element.inside !== undefined ? [element.inside] : [])))
+  const holders = [...(ownFrame && frame !== undefined ? [frame] : []), ...diagram.elements.filter((element) => holding.has(element.id)).map((element) => ids.get(element.id)!)]
   for (const holder of holders) {
     result = ensureViewInside(result, holder)
     // A SysML box whose parts are connected opens onto an interconnection view (SysML 4/10, J152).
@@ -4631,6 +4633,86 @@ function place(view: View, objectId: string, position?: Point, size?: Size): Vie
   const free = position ?? firstFree(view, gridSlot, Object.keys(view.positions).length, size)
   const placed = { ...view, positions: { ...view.positions, [objectId]: free } }
   return size ? withSize(placed, objectId, size) : placed
+}
+
+/** Put a card on a view where it is wanted when that is free there, else on the first free slot of the grid. */
+export function placeWanted(view: View, objectId: string, at?: Point, size?: Size): View {
+  return place(view, objectId, at && isFree(view, at, undefined, size) ? at : undefined, size)
+}
+
+/**
+ * `placeWanted` for many cards in turn, each seeing those before it, in one pass: the view is not
+ * copied for each card (J180: an import of 6,000 cards took 10 s on the page's thread).
+ */
+export function placeEach(view: View, cards: readonly { id: string; at?: Point; size?: Size }[]): View {
+  if (cards.length === 0) return view
+  const positions = { ...view.positions }
+  const sizes: Record<string, Size> = { ...view.sizes }
+  const { sizes: _sizes, ...rest } = view
+  const work: View = { ...rest, positions, sizes }
+  // The cards in the way of a new one, found by cells of the plane (as `isFree` would find them
+  // among all): each card in the cells its box with the gap round it covers. A note stuck on a
+  // card is in nobody's way.
+  const near = new PlacedCards()
+  for (const [id, at] of Object.entries(positions)) if (view.attached?.[id] === undefined) near.put(id, at, cardSize(work, id))
+  const free = (at: Point, size: Size) => near.around(at, size).every(([, otherAt, otherSize]) => apart(at, size, otherAt, otherSize))
+  const frames = view.groups?.length ? [...frameBoxes(view).values()] : []
+  let count = Object.keys(positions).length
+  let sized = false
+  for (const card of cards) {
+    const size = card.size ?? CARD
+    let to = card.at && free(card.at, size) ? card.at : undefined
+    // As `firstFree`: the grid's slots from the count of cards on, clear of the cards and the frames.
+    for (let index = count; to === undefined; index++) {
+      const slot = gridSlot(index)
+      if (free(slot, size) && frames.every((frame) => apart(slot, size, frame, frame))) to = slot
+    }
+    if (!Object.hasOwn(positions, card.id)) count++
+    positions[card.id] = to
+    if (card.size) {
+      sized = true
+      if (card.size.width === CARD.width && card.size.height === CARD.height) delete sizes[card.id]
+      else sizes[card.id] = { width: card.size.width, height: card.size.height }
+    }
+    if (view.attached?.[card.id] === undefined) near.put(card.id, to, cardSize(work, card.id))
+  }
+  // As `place` leaves it: the sizes last once a card brought one, and none when there are none.
+  if (!sized) return { ...view, positions }
+  return { ...rest, positions, ...(Object.keys(sizes).length > 0 && { sizes }) }
+}
+
+/** The cards of a view by cells of the plane, for `placeEach`: each where it is now, the one place it was before forgotten. */
+class PlacedCards {
+  private static readonly CELL = 256
+  private readonly cells = new Map<string, Set<string>>()
+  private readonly boxes = new Map<string, { at: Point; size: Size; keys: string[] }>()
+
+  put(id: string, at: Point, size: Size) {
+    for (const key of this.boxes.get(id)?.keys ?? []) this.cells.get(key)?.delete(id)
+    const keys = this.keysOf(at, size)
+    for (const key of keys) {
+      let ids = this.cells.get(key)
+      if (!ids) this.cells.set(key, (ids = new Set()))
+      ids.add(id)
+    }
+    this.boxes.set(id, { at, size, keys })
+  }
+
+  /** The cards whose box with the gap round it meets a card of `size` at `at`, each once: its id, place and size. */
+  around(at: Point, size: Size): [string, Point, Size][] {
+    const found = new Set<string>()
+    for (const key of this.keysOf(at, size)) for (const id of this.cells.get(key) ?? []) found.add(id)
+    return [...found].map((id) => [id, this.boxes.get(id)!.at, this.boxes.get(id)!.size])
+  }
+
+  private keysOf(at: Point, size: Size): string[] {
+    const cell = (value: number) => Math.floor(value / PlacedCards.CELL)
+    const keys: string[] = []
+    for (let x = cell(at.x - CARD_GAP); x <= cell(at.x + size.width + CARD_GAP); x++) {
+      for (let y = cell(at.y - CARD_GAP); y <= cell(at.y + size.height + CARD_GAP); y++) keys.push(`${x},${y}`)
+    }
+    return keys
+  }
 }
 
 /** A view with the size of one card set: kept only when it is not `CARD`. */

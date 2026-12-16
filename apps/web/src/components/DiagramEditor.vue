@@ -191,6 +191,7 @@ import {
   callableOperations,
   stereotypesAvailable,
   xmiReportText,
+  excalidrawReportText,
   ownSize,
   sysmlDiagramOfView,
   canMoveSysmlView,
@@ -347,6 +348,9 @@ import type { Reach } from '../lib/arrangeNested'
 import { readXmiInBackground } from '../lib/xmiImport'
 import { editSysmlViewInBackground, readSysmlFilesInBackground, readSysmlInBackground } from '../lib/sysmlImport'
 import type { SysmlFile } from '@drillgram/model/sysml-text'
+import { drawnPlaces } from '../lib/drawnPlaces'
+import { laidOut } from '../lib/laidOut'
+import { readExcalidrawInBackground } from '../lib/excalidrawImport'
 import { sysmlPlaces } from '../lib/sysmlPlaces'
 import { sysmlViewPlaces } from '../lib/sysmlViewPlaces'
 import type { SysmlArrange } from '../lib/sysmlPlaces'
@@ -1198,6 +1202,7 @@ function agentEditorOf(): AgentEditor {
     },
     importDiagram: asAgent(bringDiagram),
     importXmi: asAgent(bringXmi),
+    importExcalidraw: asAgent(bringExcalidraw),
     importSysml: asAgent(bringSysml),
     exportScene,
     file: viewerFile,
@@ -3763,6 +3768,14 @@ async function bringDiagram(
 ) {
   // A sequence diagram (J107) goes into the one that is open: its participants are boxes, its messages its own.
   if (diagram.interaction) return bringInteraction(diagram, signal)
+  // A file that draws its boxes (a drawing of Excalidraw, a Miro board: J180, J67) comes in as it
+  // is drawn: each card where it stands and as large, unless the caller places them itself. The
+  // places go with the change; the layout itself is the file's, not the workspace's.
+  if (diagram.layout && Object.keys(given).length === 0 && Object.keys(inside).length === 0) ({ given, inside } = drawnPlaces(diagram))
+  if (diagram.layout) {
+    const { layout: _drawn, ...rest } = diagram
+    diagram = rest
+  }
   const asked = { workspace: workspace.value, view: viewId.value }
   // What comes onto this diagram: the elements that stand inside no other of the file (a
   // flowchart's subgraphs hold the rest, each on the diagram inside its box).
@@ -3777,8 +3790,15 @@ async function bringDiagram(
   const boxOfPort = new Map(onDiagram.flatMap((element) => (portOnBox(element) && !inFile.has(element.id) ? [[element.id, element.attachedTo!] as const] : [])))
   // Where the file had them (XMI's layout, J114), spread as far as the cards need; those it has no
   // place for in a row under them. The layout engine arranges a file with no layout.
-  const sized = sizedByFile(cardElements, given)
-  const placed = laidOut(cardElements.map((element) => element.id), sized.places, new Set(cardElements.flatMap((element) => (element.attachedTo !== undefined ? [element.id] : []))))
+  const sized = await sizedByFile(cardElements, given)
+  signal?.throwIfAborted()
+  // A note the file places (a drawing's, J180) goes where it is, with the cards; it is no reason to spread them.
+  const placedNotes = noteElements.filter((element) => given[element.id] !== undefined)
+  const placed = laidOut(
+    [...cardElements, ...placedNotes].map((element) => element.id),
+    sized.places,
+    new Set([...cardElements, ...placedNotes].flatMap((element) => (element.attachedTo !== undefined || element.shape === 'stickyNote' ? [element.id] : []))),
+  )
   let laid = placed ?? cardElements.map((element, i) => ({
     id: element.id,
     x: (i % 4) * (CARD.width + 100),
@@ -3824,6 +3844,7 @@ async function bringDiagram(
   const onCards: (Box & { id: string })[] = []
   const looseNotes: (Box & { id: string })[] = []
   for (const element of noteElements) {
+    if (placed && placedNotes.includes(element)) continue
     const on = cardsNow.find((card) => card.id === element.attachedTo)
     if (on) onCards.push({ id: element.id, x: on.x + on.width - STICKY_NOTE.width / 2, y: on.y - STICKY_NOTE.height / 2, ...STICKY_NOTE })
     else looseNotes.push({ id: element.id, x: from + row++ * (STICKY_NOTE.width + CARD_GAP), y: under, ...STICKY_NOTE })
@@ -3850,53 +3871,46 @@ async function bringDiagram(
 }
 
 /**
- * The places a file gives its cards with the sizes it gives them (XMI's layout, #43): a card is as
- * large as the file says, but never smaller than its text needs (`cardRoom`), as a card resized by
+ * The places a file gives its cards with the sizes it gives them (XMI's layout, #43; a drawing, J180):
+ * a card is as large as the file says, but never smaller than its text needs (`cardFits`, else
+ * `cardRoom`), as a card resized by
  * hand (J68); one that has a size of its own (a port, a sticky note, a pseudostate, a control node)
  * keeps that. `kept`: the cards whose size the file gives, which the import keeps.
  */
-function sizedByFile(elements: readonly Diagram['elements'][number][], given: Readonly<Record<string, Point & Partial<Size>>>): { places: Record<string, Point & Partial<Size>>; kept: Set<string> } {
+async function sizedByFile(
+  elements: readonly Diagram['elements'][number][],
+  given: Readonly<Record<string, Point & Partial<Size>>>,
+): Promise<{ places: Record<string, Point & Partial<Size>>; kept: Set<string> }> {
   const kept = new Set<string>()
-  const places = Object.fromEntries(
-    Object.entries(given).map(([id, at]) => {
-      const element = elements.find((one) => one.id === id)
-      if (!element || at.width === undefined || at.height === undefined || ownSize(element)) return [id, at]
-      const { name, kind, description, technology, external, shape, columns, uml } = element
-      const room = cardRoom({ name, kind, description, technology, external, shape, columns, uml, icons: 0 })
-      kept.add(id)
-      return [id, { x: at.x, y: at.y, width: Math.max(at.width, room.width), height: Math.max(at.height, room.height) }]
-    }),
-  )
+  const byId = new Map(elements.map((element) => [element.id, element]))
+  const places: Record<string, Point & Partial<Size>> = {}
+  // Each text measured in the page: a few at a time, so that a large file never holds the page up
+  // (docs/agents/design.md; J180: 6,000 boxes of a drawing). The same text in the same size is measured once.
+  const measured = new Map<string, Point & Partial<Size>>()
+  let probes = 0
+  for (const [id, at] of Object.entries(given)) {
+    const element = byId.get(id)
+    if (!element || at.width === undefined || at.height === undefined || ownSize(element)) {
+      places[id] = at
+      continue
+    }
+    const { name, kind, description, technology, external, shape, columns, uml } = element
+    const text = { name, kind, description, technology, external, shape, columns, uml, icons: 0 }
+    kept.add(id)
+    const key = JSON.stringify([text, at.width, at.height])
+    let size = measured.get(key)
+    if (!size) {
+      if (++probes % 50 === 0) await new Promise((resolve) => setTimeout(resolve))
+      // As the file draws it where its text shows whole there (a small box of a drawing, J180).
+      const room = cardFits(text, { width: at.width, height: at.height }) ? { width: at.width, height: at.height } : cardRoom(text)
+      size = { x: 0, y: 0, width: Math.max(at.width, room.width), height: Math.max(at.height, room.height) }
+      measured.set(key, size)
+    }
+    places[id] = { x: at.x, y: at.y, width: size.width, height: size.height }
+  }
   return { places, kept }
 }
 
-/**
- * The cards at the places a file gives them, spread until none lies on another (the file's boxes may
- * be smaller than cards), and those it gives none in a row under them; none when it gives no place.
- * A card is as large as the file says where it says (Drillgram's own file, #42), else a card's
- * usual size; one stuck on another (a port on its box's border) lies on it, and is no reason to spread.
- */
-function laidOut(ids: readonly string[], given: Readonly<Record<string, Point & Partial<Size>>>, stuck: ReadonlySet<string> = new Set()): (Box & { id: string })[] | undefined {
-  const placed = ids.filter((id) => given[id] !== undefined)
-  if (placed.length === 0) return undefined
-  const sizeOf = (id: string): Size => {
-    const { width, height } = given[id]!
-    return width !== undefined && height !== undefined ? { width, height } : CARD
-  }
-  const apart = (a: string, b: string, k: number) => {
-    const [dx, dy] = [(given[b]!.x - given[a]!.x) * k, (given[b]!.y - given[a]!.y) * k]
-    return dx >= sizeOf(a).width + CARD_GAP || -dx >= sizeOf(b).width + CARD_GAP || dy >= sizeOf(a).height + CARD_GAP || -dy >= sizeOf(b).height + CARD_GAP
-  }
-  const loose = placed.filter((id) => !stuck.has(id))
-  const clear = (k: number) => loose.every((a, i) => loose.slice(i + 1).every((b) => apart(a, b, k)))
-  let k = 1
-  while (!clear(k) && k < 4) k += 0.25
-  const cards = placed.map((id) => ({ id, x: given[id]!.x * k, y: given[id]!.y * k, ...sizeOf(id) }))
-  const left = Math.min(...cards.map((card) => card.x))
-  const under = Math.max(...cards.map((card) => card.y + card.height)) + 2 * CARD_GAP
-  const rest = ids.filter((id) => given[id] === undefined).map((id, i) => ({ id, x: left + i * (CARD.width + CARD_GAP), y: under, ...CARD }))
-  return [...cards, ...rest]
-}
 
 
 /**
@@ -3909,6 +3923,17 @@ async function bringXmi(text: string, signal?: AbortSignal): Promise<string> {
   signal?.throwIfAborted()
   await bringDiagram(read.diagram, signal, read.places)
   return xmiReportText(read.report)
+}
+
+/**
+ * Import an Excalidraw drawing (J180): read off the main thread, brought as any diagram at the
+ * drawing's places. Says in words what came and what was left out.
+ */
+async function bringExcalidraw(text: string, signal?: AbortSignal): Promise<string> {
+  const read = await readExcalidrawInBackground(text)
+  signal?.throwIfAborted()
+  await bringDiagram(read.diagram, signal)
+  return excalidrawReportText(read)
 }
 
 /**
@@ -6344,6 +6369,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           ref="importMenu"
           :bring="bringDiagram"
           :bring-xmi="bringXmi"
+          :bring-excalidraw="bringExcalidraw"
           :bring-sysml="importSysml"
           :gather="viewId === ROOT_VIEW_ID && !guest"
           @examples="showCatalogue = true"

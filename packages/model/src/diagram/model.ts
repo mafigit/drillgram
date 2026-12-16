@@ -223,18 +223,26 @@ export const LINE_COLOUR_HEX: Record<LineColour, string> = {
   pink: '#db2777',
 }
 
-/** Hue (0 to 360) and how strong the colour is (0: a grey) of `#rgb` or `#rrggbb`. */
-function hueOf(hex: string): { hue: number; strength: number } | undefined {
-  const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(hex)
-  const long = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex)
-  const parts = short ? short.slice(1).map((c) => c + c) : long?.slice(1)
+/**
+ * Hue (0 to 360), how strong the colour is (0: a grey) and how light (0 black, 1 white) of `#rgb`
+ * or `#rrggbb`, with an alpha after it or not (`#rgba`, `#rrggbbaa`); none for a colour that is
+ * not there (an alpha of 0).
+ */
+function hueOf(hex: string): { hue: number; strength: number; light: number } | undefined {
+  const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])([0-9a-f])?$/i.exec(hex)
+  const long = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})?$/i.exec(hex)
+  const parts = short ? short.slice(1).map((c) => (c === undefined ? c : c + c)) : long?.slice(1)
   if (!parts) return undefined
-  const [r, g, b] = parts.map((part) => parseInt(part, 16) / 255) as [number, number, number]
+  if (parts[3] !== undefined && parseInt(parts[3], 16) === 0) return undefined
+  const [r, g, b] = parts.slice(0, 3).map((part) => parseInt(part!, 16) / 255) as [number, number, number]
   const [max, min] = [Math.max(r, g, b), Math.min(r, g, b)]
-  if (max === min) return { hue: 0, strength: 0 }
+  const light = (max + min) / 2
+  if (max === min) return { hue: 0, strength: 0, light }
   const hue = max === r ? ((g - b) / (max - min)) % 6 : max === g ? (b - r) / (max - min) + 2 : (r - g) / (max - min) + 4
-  return { hue: (hue * 60 + 360) % 360, strength: max === 0 ? 0 : (max - min) / max }
+  return { hue: (hue * 60 + 360) % 360, strength: max === 0 ? 0 : (max - min) / max, light }
 }
+
+const hueApart = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b))
 
 /**
  * The colour of ours nearest to one a file gives: one of our names, or a value (`#rgb`,
@@ -245,8 +253,7 @@ export function nearestLineColour(colour: string): LineColour | undefined {
   if (isLineColour(said)) return said
   const found = hueOf(said)
   if (!found || found.strength < 0.25) return undefined
-  const apart = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b))
-  return [...LINE_COLOURS].sort((a, b) => apart(hueOf(LINE_COLOUR_HEX[a])!.hue, found.hue) - apart(hueOf(LINE_COLOUR_HEX[b])!.hue, found.hue))[0]
+  return [...LINE_COLOURS].sort((a, b) => hueApart(hueOf(LINE_COLOUR_HEX[a])!.hue, found.hue) - hueApart(hueOf(LINE_COLOUR_HEX[b])!.hue, found.hue))[0]
 }
 
 /** The colours a card can be filled with: light, for dark ink on them. A sticky note is yellow without one. */
@@ -268,6 +275,22 @@ export const FILL_COLOUR_HEX: Record<FillColour, string> = {
   teal: '#99f6e4',
   green: '#bbf7d0',
   grey: '#e5e7eb',
+}
+
+/**
+ * The paper of ours nearest to a fill a file gives (`#rgb`, `#rrggbb`, with an alpha or not, or
+ * one of our names), by its hue: what a drawing tool fills a shape with (Excalidraw, Miro). White,
+ * a colour that is not there (`transparent`, an alpha of 0) or what is no colour is none; a grey
+ * or black is grey.
+ */
+export function nearestFillColour(colour: string): FillColour | undefined {
+  const said = colour.trim().toLowerCase()
+  if (isFillColour(said)) return said
+  const found = hueOf(said)
+  if (!found) return undefined
+  if (found.strength < 0.12) return found.light > 0.96 ? undefined : 'grey'
+  const hued = FILL_COLOURS.filter((name) => name !== 'grey')
+  return [...hued].sort((a, b) => hueApart(hueOf(FILL_COLOUR_HEX[a])!.hue, found.hue) - hueApart(hueOf(FILL_COLOUR_HEX[b])!.hue, found.hue))[0]
 }
 
 /** What a column of a table is for its table: its key, a pointer to another table, or unique. */
@@ -552,6 +575,8 @@ export interface DiagramFrame {
   id: string
   name: string
   style?: GroupStyle
+  /** The colour of its line, name and fill (J86); its style's or grey without. Read from a drawing (Excalidraw); no format writes it. */
+  colour?: LineColour
   /** The frame it stands in. */
   parent?: string
   /** Ids of the elements it holds itself, in the order of `elements`. */
@@ -733,6 +758,7 @@ export function validateDiagram(diagram: Diagram): void {
   }
   for (const frame of diagram.frames ?? []) {
     if (frame.style !== undefined && !isGroupStyle(frame.style)) throw new DiagramFormatError(`Frame ${frame.id} has an unknown style: ${String(frame.style)}`)
+    if (frame.colour !== undefined && !isLineColour(frame.colour)) throw new DiagramFormatError(`Frame ${frame.id} has an unknown colour: ${String(frame.colour)}`)
     if (frame.parent !== undefined && !diagram.frames!.some((other) => other.id === frame.parent)) throw new DiagramFormatError(`Frame ${frame.id} stands in an unknown frame`)
     if (frame.members.some((id) => !ids.has(id))) throw new DiagramFormatError(`Frame ${frame.id} holds an unknown element`)
   }

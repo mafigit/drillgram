@@ -1,5 +1,6 @@
 import {
   exampleNamed,
+  isExcalidrawText,
   whyRefNamesNone,
   cardSize,
   ROOT_VIEW_ID,
@@ -107,6 +108,8 @@ export interface AgentEditor {
   importDiagram: (diagram: Diagram, signal: AbortSignal) => Promise<void>
   /** Import XMI (J114): read, brought onto the visible diagram, and what was read and left out in words. */
   importXmi: (text: string, signal: AbortSignal) => Promise<string>
+  /** Read an Excalidraw drawing off the main thread and bring it in as drawn (J180); answers with what came and was left out. */
+  importExcalidraw: (text: string, signal: AbortSignal) => Promise<string>
   /** Import SysML v2 text (J141), or a folder's files as one model (J150): read off the main thread, brought onto the visible diagram; the boxes made, and how many members were kept as text. Throws with the line and column (and file) where it does not read. */
   importSysml: (text: string | readonly SysmlFile[], signal: AbortSignal) => Promise<{ boxes: ModelObject[]; kept: number }>
   exportScene: () => Scene
@@ -1080,6 +1083,11 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       // XMI (#37) says what it read and what it left out.
       if (tool.args.format === 'xmi') {
         const report = await editor.importXmi(tool.args.text, signal)
+        return { view_id: shown(), report }
+      }
+      // An Excalidraw drawing (J180), named so or given as another format, says what it left out.
+      if (tool.args.format === 'excalidraw' || isExcalidrawText(tool.args.text)) {
+        const report = await editor.importExcalidraw(tool.args.text, signal)
         return { view_id: shown(), report }
       }
       await editor.importDiagram(parseDiagramText(tool.args.format, tool.args.text), signal)

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
-import { CombineIcon, ContainerIcon, ExternalLinkIcon, FileCodeIcon, FolderUpIcon, LibraryBigIcon, FileTextIcon, FileUpIcon, LoaderCircleIcon, StickyNoteIcon } from '@lucide/vue'
+import { CombineIcon, ContainerIcon, ExternalLinkIcon, FileCodeIcon, FolderUpIcon, LibraryBigIcon, FileTextIcon, FileUpIcon, LoaderCircleIcon, PenToolIcon, StickyNoteIcon } from '@lucide/vue'
 import type { MenuEntry } from '../lib/menuEntry'
-import { composeFormat, d2Format, mermaidFormat, miroPastedDiagram, miroPdfPagesDiagram, readMiroBoard, xmiFormat } from '@drillgram/model'
+import { composeFormat, d2Format, excalidrawFormat, isExcalidrawText, mermaidFormat, miroPastedDiagram, miroPdfPagesDiagram, readMiroBoard, xmiFormat } from '@drillgram/model'
 import { isSysmlText, parseDiagramText } from '../lib/pastedKind'
 import { loadXmiReader } from '../lib/lazyModel'
 import type { Diagram } from '@drillgram/model'
@@ -14,8 +14,8 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { vFocus } from '../lib/focus'
 
-// Import: a diagram written as text (Mermaid's C4 diagram, or D2 as the export writes it), pasted
-// or opened from a file, goes onto the open diagram. The editor places it (`bring`), which may take
+// Import: a diagram written as text (Mermaid's C4 diagram, or D2 as the export writes it) or a
+// drawing (Excalidraw), pasted or opened from a file, goes onto the open diagram. The editor places it (`bring`), which may take
 // a moment: the button spins meanwhile (docs/agents/design.md). Its entries stand in the File menu
 // (FileMenu.vue, `entries`); its dialogs are here, open after the menu closes.
 const props = defineProps<{
@@ -23,6 +23,8 @@ const props = defineProps<{
   bring: (diagram: Diagram) => Promise<void>
   /** Read XMI and put it on the open one (J114); answers with what was read and left out, in words. */
   bringXmi?: (text: string) => Promise<string>
+  /** Read an Excalidraw drawing off the main thread and put it on the open one (J180); answers with what came and was left out, in words. */
+  bringExcalidraw?: (text: string) => Promise<string>
   /** Read SysML v2 text, or a folder's files as one model (J150), and put it on the open one (J141), off the main thread; throws with its line and column (and file) where it does not read. */
   bringSysml?: (text: string | readonly SysmlFile[]) => Promise<unknown>
   disabled?: boolean
@@ -36,6 +38,8 @@ const emit = defineEmits<{ examples: []; gather: [] }>()
 const SYSML_FORMAT = { id: 'sysml', name: 'SysML v2' }
 /** The languages chosen on purpose, last in the menu: UML's XMI, SysML v2 (J117). */
 const MODELLING = new Set<string>([xmiFormat.id, SYSML_FORMAT.id])
+/** Drawings of another tool (J180): beside Miro, not with the text formats. */
+const DRAWN = new Set<string>([excalidrawFormat.id])
 
 const FORMATS: { format: { id: string; name: string }; hint: string; accept: string; icon: typeof FileCodeIcon; example: string }[] = [
   {
@@ -59,6 +63,15 @@ const FORMATS: { format: { id: string; name: string }; hint: string; accept: str
     accept: '.yaml,.yml,.txt',
     icon: ContainerIcon,
     example: 'name: shop\nservices:\n  api:\n    image: acme/api:1.4\n    depends_on: [db]\n  db:\n    image: postgres:16',
+  },
+  // J180: a drawing (a .excalidraw file, Excalidraw for Obsidian's .excalidraw.md) or elements
+  // copied in Excalidraw; it comes in as it is drawn: places, sizes, outlines, fills, frames.
+  {
+    format: excalidrawFormat,
+    hint: 'A drawing, or copied elements',
+    accept: '.excalidraw,.json,.md,.txt',
+    icon: PenToolIcon,
+    example: '{\n  "type": "excalidraw",\n  "elements": [ … ]\n}',
   },
   // J114: a UML model of Drillgram or of another tool; what was left out is said after.
   {
@@ -87,8 +100,8 @@ const choosing = ref(false)
 const isSysml = computed(() => chosen.value?.format.id === SYSML_FORMAT.id)
 const problem = ref<string>()
 const working = ref(false)
-/** What an import of XMI read and left out (J114): said in a dialog of its own once it is in. */
-const report = ref<string>()
+/** What an import of XMI (J114) or of a drawing (J180) read and left out: said in a dialog of its own once it is in. */
+const report = ref<{ from: string; text: string }>()
 
 const entry = (group: string) => (item: (typeof FORMATS)[number]): MenuEntry => ({ key: item.format.id, icon: item.icon, label: item.format.name, hint: item.hint, group, dialog: true, select: () => start(item) })
 /**
@@ -98,10 +111,11 @@ const entry = (group: string) => (item: (typeof FORMATS)[number]): MenuEntry => 
  * workspace of its own, it brings nothing into this one.
  */
 const entries = computed<MenuEntry[]>(() => [
-  ...FORMATS.filter((item) => !MODELLING.has(item.format.id)).map(entry('Text')),
+  ...FORMATS.filter((item) => !MODELLING.has(item.format.id) && !DRAWN.has(item.format.id)).map(entry('Text')),
   { key: 'examples', icon: LibraryBigIcon, label: 'Examples', hint: 'C4, AWS, Google Cloud', group: 'Examples and workspaces', dialog: true, select: () => emit('examples') },
   ...(props.gather ? [{ key: 'gather', icon: CombineIcon, label: 'From other workspaces', hint: 'Their people and systems, here', group: 'Examples and workspaces', dialog: true, select: () => emit('gather') }] : []),
   { key: 'miro', icon: StickyNoteIcon, label: 'Miro', hint: 'Copied items, or a board', group: 'From other tools', dialog: true, select: () => startMiro() },
+  ...FORMATS.filter((item) => DRAWN.has(item.format.id)).map(entry('From other tools')),
   ...FORMATS.filter((item) => MODELLING.has(item.format.id) && (item.format.id !== SYSML_FORMAT.id || props.bringSysml)).map(entry('From other tools')),
 ])
 defineExpose({ entries })
@@ -268,10 +282,27 @@ async function bring() {
     }
     return
   }
+  // An Excalidraw drawing (J180), chosen or pasted where another format was: read off the main thread.
+  if (props.bringExcalidraw && (item.format.id === excalidrawFormat.id || (item.format.id !== xmiFormat.id && isExcalidrawText(text.value)))) {
+    working.value = true
+    try {
+      const said = await props.bringExcalidraw(text.value)
+      // The button says the work is done before the dialog closes over it.
+      working.value = false
+      await nextTick()
+      report.value = { from: excalidrawFormat.name, text: said }
+      chosen.value = undefined
+    } catch (error) {
+      problem.value = error instanceof Error ? error.message : String(error)
+    } finally {
+      working.value = false
+    }
+    return
+  }
   if (item.format.id === xmiFormat.id && props.bringXmi) {
     working.value = true
     try {
-      report.value = await props.bringXmi(text.value)
+      report.value = { from: 'XMI', text: await props.bringXmi(text.value) }
       chosen.value = undefined
     } catch (error) {
       problem.value = error instanceof Error ? error.message : String(error)
@@ -374,12 +405,12 @@ async function bring() {
     </DialogContent>
   </Dialog>
 
-  <!-- What an import of XMI read and left out (J114): the boxes are on the diagram behind it. -->
+  <!-- What an import of XMI (J114) or a drawing (J180) read and left out: the boxes are on the diagram behind it. -->
   <Dialog :open="report !== undefined" @update:open="(open: boolean) => !open && (report = undefined)">
     <DialogContent v-if="report !== undefined" class="sm:max-w-md" :show-close-button="false">
       <DialogHeader>
-        <DialogTitle>Imported from XMI</DialogTitle>
-        <DialogDescription>{{ report }}</DialogDescription>
+        <DialogTitle>Imported from {{ report.from }}</DialogTitle>
+        <DialogDescription>{{ report.text }}</DialogDescription>
       </DialogHeader>
       <DialogFooter>
         <Button type="button" @click="report = undefined">Close</Button>

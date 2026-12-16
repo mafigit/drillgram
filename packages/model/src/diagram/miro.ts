@@ -1,5 +1,5 @@
-import { nearestLineColour } from './model'
-import type { BoxShape, Diagram, DiagramElement, FillColour, Relationship } from './model'
+import { nearestFillColour, nearestLineColour } from './model'
+import type { BoxShape, Diagram, DiagramElement, DrawnBox, FillColour, Relationship } from './model'
 
 // A Miro board, read as boxes through Miro's REST API (v2), the one documented way to its
 // content: Miro's own exports are pictures, a CSV of text and a backup only Miro reads.
@@ -15,7 +15,7 @@ export interface MiroItem {
   /** Its middle (`origin: 'center'`): on the board, or from the top left corner of its frame (`relativeTo: 'parent_top_left'`). */
   position?: { x?: unknown; y?: unknown; relativeTo?: unknown }
   geometry?: { width?: unknown; height?: unknown }
-  /** A sticky note's paper: `fillColor`, one of Miro's names (`light_yellow`, `cyan`). */
+  /** A sticky note's paper: `fillColor`, one of Miro's names (`light_yellow`, `cyan`); a shape's fill, `#rrggbb`. */
   style?: { fillColor?: unknown }
 }
 
@@ -261,7 +261,9 @@ export function miroDiagram(items: readonly MiroItem[], connectors: readonly Mir
     ids.set(miroId, id)
     const parent = idOf(item.parent?.id)
     if (parent !== undefined) parents.set(id, parent)
-    const fill = item.type === 'sticky_note' && typeof item.style?.fillColor === 'string' ? FILL_COLOURS.get(item.style.fillColor) : undefined
+    // Its paper or its fill, as near as ours come to it.
+    const said = item.style?.fillColor
+    const fill = typeof said !== 'string' ? undefined : item.type === 'sticky_note' ? (FILL_COLOURS.get(said) ?? nearestFillColour(said)) : nearestFillColour(said)
     elements.push({
       id,
       kind: 'box',
@@ -296,7 +298,13 @@ export function miroDiagram(items: readonly MiroItem[], connectors: readonly Mir
     const colour = typeof stroke === 'string' ? nearestLineColour(stroke) : undefined
     return [{ from, to, ...(label !== '' && { label }), ...(colour !== undefined && { colour }) }]
   })
-  return { level: 'context', elements, relationships }
+  // Each where it stands on the board and as large (J67): the import keeps the board's look.
+  const boxes: Record<string, DrawnBox> = {}
+  for (const [miroId, id] of ids) {
+    const rect = places.get(miroId)
+    if (rect) boxes[id] = { ...rect }
+  }
+  return { level: 'context', elements, relationships, ...(Object.keys(boxes).length > 0 && { layout: { boxes, lines: [] } }) }
 }
 
 type Rect = { x: number; y: number; width: number; height: number }
@@ -541,7 +549,8 @@ export function miroClipboardBoard(data: unknown): { items: MiroItem[]; connecto
     } else if (type === 'sticker') {
       items.push({ id, type: 'sticky_note', data: { content: json.text }, ...within })
     } else if (type === 'shape') {
-      items.push({ id, type: 'shape', data: { content: json.text, shape: SHAPE_CODES.get(String(json.shape)) }, ...within })
+      const fillColor = hexColour(styleOf(json.style).bc)
+      items.push({ id, type: 'shape', data: { content: json.text, shape: SHAPE_CODES.get(String(json.shape)) }, ...(fillColor !== undefined && { style: { fillColor } }), ...within })
     } else if (type === 'stencil') {
       // Named by its element (`flowchart-document`); a container holds what is put in it.
       const element = String(asRecord(json['ns:diagrammingNotation']).element ?? asRecord(json.schema).id ?? '')

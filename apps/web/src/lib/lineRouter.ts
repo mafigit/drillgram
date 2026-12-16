@@ -110,20 +110,3 @@ export const ON_PAGE = 1000
 export function laidOnPage(request: RouteRequest): boolean {
   return request.cards.length * request.connections.length <= ON_PAGE
 }
-
-/** One worker per stream of asks the canvas makes, started at its first ask. */
-const routers = new Map<string, LineRouter>()
-
-/**
- * Lay lines without holding the page up: on a big diagram the engine's `route` takes seconds.
- * `kind` names a stream of asks of its own (the diagram's lines, the lines to an opened box's
- * frame): each has its own worker, and a newer ask overtakes only an older one of its kind.
- */
-export function routeInBackground(kind: string, ask: RouteAsk): Promise<Routes | undefined> {
-  let router = routers.get(kind)
-  if (!router) {
-    router = routerThrough(() => new Worker(new URL('../workers/route.worker.ts', import.meta.url), { type: 'module' }))
-    routers.set(kind, router)
-  }
-  return router(ask)
-}

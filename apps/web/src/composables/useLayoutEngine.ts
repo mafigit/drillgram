@@ -2,9 +2,13 @@ import { shallowRef } from 'vue'
 import type { ShallowRef } from 'vue'
 import { LayoutEngineError, loadLayoutEngine } from 'tidy-layout'
 import type { ArrangeRequest, ArrangeResponse, LayoutEngine } from 'tidy-layout'
+import type { Routes } from 'tidy-layout'
 import engineUrl from 'tidy-layout/engine.wasm?url'
+import { routerThrough } from '../lib/lineRouter'
+import type { LineRouter, RouteAsk } from '../lib/lineRouter'
 
 const engine = shallowRef<LayoutEngine>()
+let bytes: ArrayBuffer | undefined
 let loading: Promise<void> | undefined
 
 /**
@@ -12,12 +16,22 @@ let loading: Promise<void> | undefined
  * and if loading fails, the value is `undefined` and callers fall back to the model's own rules.
  */
 export function useLayoutEngine(): ShallowRef<LayoutEngine | undefined> {
-  loading ??= loadLayoutEngine(fetch(engineUrl))
-    .then((loaded) => {
-      engine.value = loaded
+  loading ??= fetch(engineUrl)
+    .then((response) => response.arrayBuffer())
+    .then(async (fetched) => {
+      bytes = fetched
+      engine.value = await loadLayoutEngine(fetched)
     })
     .catch((error: unknown) => console.warn('The layout engine did not load:', error))
   return engine
+}
+
+/**
+ * The engine's file as the page fetched it, once it has: a worker given a copy fetches none of its
+ * own (`routeInBackground`).
+ */
+export function layoutEngineBytes(): ArrayBuffer | undefined {
+  return bytes
 }
 
 type Answer = { id: number; answer: ArrangeResponse } | { id: number; error: string }
@@ -58,4 +72,26 @@ export function arrangeInBackground(request: ArrangeRequest): Promise<ArrangeRes
     new Worker(new URL('../workers/arrange.worker.ts', import.meta.url), { type: 'module' }),
   )
   return background(request)
+}
+
+/** One worker per stream of asks the canvas makes, started at its first ask. */
+const routers = new Map<string, LineRouter>()
+
+/**
+ * Lay lines without holding the page up: on a big diagram the engine's `route` takes seconds.
+ * `kind` names a stream of asks of its own (the diagram's lines, the lines to an opened box's
+ * frame): each has its own worker, and a newer ask overtakes only an older one of its kind.
+ */
+export function routeInBackground(kind: string, ask: RouteAsk): Promise<Routes | undefined> {
+  let router = routers.get(kind)
+  if (!router) {
+    router = routerThrough(() => {
+      const worker = new Worker(new URL('../workers/route.worker.ts', import.meta.url), { type: 'module' })
+      // The engine the page fetched, copied: the worker fetches none of its own (`layoutEngineBytes`).
+      worker.postMessage({ engine: layoutEngineBytes() })
+      return worker
+    })
+    routers.set(kind, router)
+  }
+  return router(ask)
 }

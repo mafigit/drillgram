@@ -1,14 +1,20 @@
 // The lines of the canvas laid off the main thread: on a big diagram the engine's `route` takes
-// seconds (lib/lineRouter.ts). This worker has its own engine and answers one ask at a time.
+// seconds (lib/lineRouter.ts). This worker has its own engine, started from a copy of the file
+// the page fetched (its first message): it fetches none. It answers one ask at a time.
 import { loadLayoutEngine } from 'tidy-layout'
-import engineUrl from 'tidy-layout/engine.wasm?url'
+import type { LayoutEngine } from 'tidy-layout'
 import { routeWithClearLabels } from '../components/canvas/routeLabels'
 import type { RouteAsk } from '../lib/lineRouter'
 
-const engine = loadLayoutEngine(fetch(engineUrl))
+let engine: Promise<LayoutEngine> | undefined
 
-addEventListener('message', async ({ data }: MessageEvent<{ id: number; ask: RouteAsk }>) => {
+addEventListener('message', async ({ data }: MessageEvent<{ engine: ArrayBuffer } | { id: number; ask: RouteAsk }>) => {
+  if ('engine' in data) {
+    engine = loadLayoutEngine(data.engine)
+    return
+  }
   try {
+    if (!engine) throw new Error('The worker laying the lines was given no engine')
     const { request, keepOff } = data.ask
     postMessage({ id: data.id, answer: routeWithClearLabels(await engine, request, (i) => keepOff?.[i] ?? []) })
   } catch (error) {

@@ -1148,8 +1148,10 @@ Project started 2026-11-03.
   in `DiagramEditor.vue` work out on the page what the lines are laid for (cards, names of
   frames, what each label keeps off). Where cards (names counted) times connections is at most
   `ON_PAGE` (1,000, about 40 ms; `lib/lineRouter.ts`) they are laid there at once, as before, in
-  step with a dragged card. A bigger diagram goes to `routeInBackground`, which sends it to
-  `workers/route.worker.ts` (its own engine, `routeWithClearLabels`): one stream of asks per
+  step with a dragged card. A bigger diagram goes to `routeInBackground` (in
+  `useLayoutEngine.ts`, beside `arrangeInBackground`), which sends it to
+  `workers/route.worker.ts` (`routeWithClearLabels` on an engine of its own, started from a
+  copy of the file the page fetched, `layoutEngineBytes`, so it fetches none). One stream of asks per
   kind ('lines', 'frame'), one ask out at a time; of those waiting only the newest is sent, and
   a worker still busy after 300 ms while a newer ask waits is stopped and a new one started.
   Meanwhile the canvas says the lines are being laid (`aria-busy`, J25; not on each line: Vue

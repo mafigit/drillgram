@@ -35,6 +35,8 @@ import { validateTags } from './tags'
 import type { TagGroup } from './tags'
 import { validateDecisions } from './decisions'
 import type { Decision } from './decisions'
+import { isIconName, mayCarryIcon, validateIconSets } from './customIcons'
+import type { CustomIconSet } from './customIcons'
 
 export interface Point {
   x: number
@@ -47,7 +49,8 @@ export interface ModelObject extends Omit<DiagramElement, 'attachedTo'> {
   parent?: string
   /**
    * Icons attached to the object, shown on a corner of its card on every diagram: what it is made
-   * with or runs on. Each is the name of an icon in the editor's icon library.
+   * with or runs on. Each is the name of an icon in the editor's icon library, or of a custom icon
+   * (`<prefix>:<name>`, #104) the workspace holds or held.
    */
   icons?: string[]
   /**
@@ -64,8 +67,6 @@ export interface ModelObject extends Omit<DiagramElement, 'attachedTo'> {
 
 /** How many icons one object can carry: one (owner's call, 2026-11-25; it was six before). */
 export const MAX_ICONS = 1
-/** The form of an icon's name: lower-case letters, digits and hyphens. */
-const ICON_NAME = /^[a-z0-9][a-z0-9-]*$/
 
 export interface Connection extends Relationship {
   id: string
@@ -270,6 +271,11 @@ export interface Workspace {
    * it (`SysmlElement.origin`). Absent while none was imported.
    */
   sysmlSources?: SysmlSource[]
+  /**
+   * The custom icons the workspace holds (#104), by set, in the order they came: only those put
+   * into it one by one, never a whole set of a library. Absent while it holds none.
+   */
+  iconSets?: CustomIconSet[]
 }
 
 /**
@@ -857,13 +863,16 @@ export interface ObjectDetails {
   sysml?: SysmlElement | null
 }
 
-/** Icons as `setObjectIcons` takes them: names of icons, each once, `MAX_ICONS` at most. */
-function validIcons(icons: unknown): icons is string[] {
+/**
+ * Icons as `setObjectIcons` takes them: names of icons, each once, `MAX_ICONS` at most; a custom
+ * one only when the workspace holds it (#104).
+ */
+function validIcons(ws: Workspace, icons: unknown): icons is string[] {
   return (
     Array.isArray(icons) &&
     icons.length <= MAX_ICONS &&
     new Set(icons).size === icons.length &&
-    icons.every((icon) => typeof icon === 'string' && ICON_NAME.test(icon))
+    icons.every((icon) => mayCarryIcon(ws, icon))
   )
 }
 
@@ -922,7 +931,7 @@ export function addObject(
   const room = isSize(size) ? size : ownSize({ shape, uml, sysml })
   const columns = shape === 'table' ? tidyColumns(details.columns) : []
   // A sticky note is its text alone: no icons.
-  const icons = shape !== 'stickyNote' && validIcons(details.icons) ? details.icons : []
+  const icons = shape !== 'stickyNote' && validIcons(ws, details.icons) ? details.icons : []
   const object: ModelObject = {
     id,
     kind,
@@ -1383,7 +1392,7 @@ function withoutOrphanedConstraints(ws: Workspace): Workspace {
 export function setObjectIcons(ws: Workspace, objectId: string, icons: readonly string[]): Workspace {
   const object = ws.model.objects.find((o) => o.id === objectId)
   // A sticky note is its text alone: no icons.
-  if (!object || isStickyNote(object) || !validIcons(icons)) return ws
+  if (!object || isStickyNote(object) || !validIcons(ws, icons)) return ws
   const before = object.icons ?? []
   if (before.length === icons.length && before.every((icon, i) => icon === icons[i])) return ws
   const { icons: _old, ...rest } = object
@@ -3861,7 +3870,7 @@ export function importDiagram(
       ...(element.shape !== undefined && { shape: element.shape }),
       ...(element.columns !== undefined && { columns: element.columns.map((column) => ({ ...column })) }),
       ...(element.fill !== undefined && !(element.fill === 'yellow' && element.shape === 'stickyNote') && { fill: element.fill }),
-      ...(element.shape !== 'stickyNote' && validIcons(element.icons) && element.icons.length > 0 && { icons: [...element.icons] }),
+      ...(element.shape !== 'stickyNote' && validIcons(ws, element.icons) && element.icons.length > 0 && { icons: [...element.icons] }),
       ...(tidyUmlElement(element.uml) && { uml: tidyUmlElement(element.uml) }),
       ...(tidySysmlElement(element.sysml) && { sysml: sourced(tidySysmlElement(element.sysml)) }),
       // Kept as drawn (J181): its figures, until it is converted to a shape of ours.
@@ -4217,6 +4226,7 @@ function upgrade(ws: Workspace): Workspace {
     ...(ws.lastDecision !== undefined && { lastDecision: ws.lastDecision }),
     ...(ws.interactions !== undefined && { interactions: ws.interactions }),
     ...(ws.sysmlSources !== undefined && { sysmlSources: ws.sysmlSources }),
+    ...(ws.iconSets !== undefined && { iconSets: ws.iconSets }),
   })
 }
 
@@ -4249,6 +4259,7 @@ export function validateWorkspace(ws: Workspace): void {
   validateTags(ws)
   validateDecisions(ws)
   validateSysmlSources(ws)
+  validateIconSets(ws)
   const objects = new Map<string, ModelObject>()
   for (const object of ws.model.objects) {
     if (typeof object.id !== 'string' || !ELEMENT_ID.test(object.id)) {
@@ -4284,7 +4295,7 @@ export function validateWorkspace(ws: Workspace): void {
         icons.length > 0 &&
         icons.length <= MAX_ICONS &&
         new Set(icons).size === icons.length &&
-        icons.every((icon) => typeof icon === 'string' && ICON_NAME.test(icon))
+        icons.every(isIconName)
       if (!fine) throw new Error(`Object "${object.id}" has icons that are not icon names`)
     }
     if (!canBeExternal(object.kind) && object.external !== undefined) {

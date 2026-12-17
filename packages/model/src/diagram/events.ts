@@ -9,6 +9,8 @@ import { addPort, keptPorts } from '../uml/ports'
 import { keptNestedParts } from '../sysml/nesting'
 import { keptInheritedFeatures } from '../sysml/inherited'
 import type { SysmlConnection } from '../sysml/model'
+import { importIcons, removeIconSet } from './customIcons'
+import type { IconSetDetails } from './customIcons'
 import {
   addContextView,
   enclosingSwitch,
@@ -186,6 +188,13 @@ export type WorkspaceEvent =
     }
   /** The icons on the corner of an object's card, all of them, in their order. */
   | { type: 'objectIconsSet'; object: string; icons: string[] }
+  /**
+   * Custom icons came into the workspace (#104): some icons of a set, sanitised, by name, with
+   * the set's details (customIcons.ts). Refused whole when one cannot come.
+   */
+  | { type: 'iconsImported'; set: IconSetDetails; icons: Record<string, string> }
+  /** A custom icon set and its icons went out of the workspace (#104); the cards keep the names. */
+  | { type: 'iconSetRemoved'; prefix: string }
   /** Objects were deleted from the model, from every view: what "Delete" wrote until 2026-11-27, and an agent's `delete_boxes`. */
   | { type: 'objectsRemoved'; objects: string[] }
   /** "Delete" on cards of a view: deleted where the object is at home, else taken off that view only (`removeCards`). */
@@ -367,6 +376,10 @@ export function applyEvent(ws: Workspace, event: WorkspaceEvent): Workspace {
       return unlinkDecision(ws, event.number, event)
     case 'decisionRemoved':
       return removeDecision(ws, event.number)
+    case 'iconsImported':
+      return importIcons(ws, event.set, event.icons)
+    case 'iconSetRemoved':
+      return removeIconSet(ws, event.prefix)
     // Each event of these goes through all that follows itself, and keeps the settings as alone.
     case 'changesApplied':
       return appliedTogether(ws, event.events)
@@ -384,7 +397,7 @@ export function applyEvent(ws: Workspace, event: WorkspaceEvent): Workspace {
   // frame of an opened box that grew over a card outside it has it moved out first, but where
   // the change brings views as they were saved.
   if (after === ws) return ws
-  const kept = keptInteractionsAfter(ws, keptLeftOff(keptInheritedFeatures(ws, keptSysmlSources(ws, keptTags(ws, keptDecisions(ws, keptKey(ws, keptHintSettings(ws, after))))))))
+  const kept = keptInteractionsAfter(ws, keptLeftOff(keptInheritedFeatures(ws, keptSysmlSources(ws, keptTags(ws, keptDecisions(ws, keptIconSets(ws, keptKey(ws, keptHintSettings(ws, after)))))))))
   const ported = keptPorts(LOADS.has(event.type) ? kept : keptClearOfFrames(ws, kept))
   // An interconnection view's parts go into their owners' cards (SysML 4/10), their ports with them;
   // then the ports of a container that grew follow its border.
@@ -413,6 +426,12 @@ function meanKeyEntry(ws: Workspace, entry: string, meaning: string | undefined)
 function keptSysmlSources(before: Workspace, after: Workspace): Workspace {
   if (Object.hasOwn(after, 'sysmlSources') || before.sysmlSources === undefined) return after
   return { ...after, sysmlSources: before.sysmlSources }
+}
+
+/** The custom icons (#104) go along with every change that does not bring its own. */
+function keptIconSets(before: Workspace, after: Workspace): Workspace {
+  if (Object.hasOwn(after, 'iconSets') || before.iconSets === undefined) return after
+  return { ...after, iconSets: before.iconSets }
 }
 
 function keptKey(before: Workspace, after: Workspace): Workspace {
@@ -782,6 +801,15 @@ function described(before: Workspace, event: WorkspaceEvent): string {
     }
     case 'objectIconsSet':
       return `Changed the icons of ${name(event.object)}`
+    case 'iconsImported': {
+      const names = Object.keys(event.icons)
+      if (names.length === 1) return `Brought the icon ${event.set.prefix}:${names[0]} into the workspace`
+      return `Brought ${names.length} icons of the set "${event.set.name.trim()}" into the workspace`
+    }
+    case 'iconSetRemoved': {
+      const set = before.iconSets?.find((candidate) => candidate.prefix === event.prefix)
+      return `Removed the icon set "${set?.name ?? event.prefix}" from the workspace`
+    }
     case 'objectRenamed':
       return `Renamed ${name(event.object)} to "${event.name.trim()}"`
     case 'objectsRemoved':

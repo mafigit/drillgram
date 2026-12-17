@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
-import { MAX_ICONS_EVENT, MAX_ICON_SVG, MAX_WORKSPACE_ICONS, customIcon, iconsImportProblem, isIconName } from '../customIcons'
+import { MAX_ICONS_EVENT, MAX_WORKSPACE_ICONS, customIcon, iconsImportProblem, isIconName } from '../customIcons'
+import { MAX_ICON_SVG } from '../svgIcon'
 import type { IconSetDetails } from '../customIcons'
 import { applyEvent, describeEvent } from '../events'
 import type { WorkspaceEvent } from '../events'

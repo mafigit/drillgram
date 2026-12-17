@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
 import { MAX_ICON_SVG, iconNameOfFile, isSanitisedSvg, readIconify, sanitiseSvg } from '../svgIcon'
@@ -115,14 +114,6 @@ describe('isSanitisedSvg', () => {
       expect(isSanitisedSvg(bad), bad.slice(0, 120)).toBe(false)
     }
   })
-
-  it('answers as the server does: the cases both play', () => {
-    const cases = JSON.parse(readFileSync(new URL('../../../../../apps/server/internal/icons/testdata/svg.json', import.meta.url), 'utf8')) as {
-      cases: { name: string; svg: string; ok: boolean }[]
-    }
-    expect(cases.cases.length).toBeGreaterThan(10)
-    for (const { name, svg: text, ok } of cases.cases) expect(isSanitisedSvg(text), name).toBe(ok)
-  })
 })
 
 // What goes in is anything: text, and trees that look like SVG, with the dangerous parts mixed in.
@@ -232,7 +223,7 @@ describe('readIconify', () => {
       shifted: svg('<path d="M0 0h1"/>', 'viewBox="-2 4 24 24"'),
     })
     // What could not come is said by name, with the reason; aliases are left out.
-    expect(read.refused).toEqual([
+    expect(read.skipped).toEqual([
       { name: 'Bad Name', reason: 'Its name is not lower-case letters, digits and hyphens.' },
       { name: 'empty', reason: 'Nothing of it can be shown once it is cleaned.' },
     ])

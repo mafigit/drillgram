@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { plainLines, renderMarkdown } from '../markdown'
+import fc from 'fast-check'
+import { markdownOfPlainText } from '@drillgram/model'
 
 /** The rendered HTML as elements, to ask what is in it. */
 function page(text: string): HTMLElement {
@@ -100,5 +102,35 @@ describe('plainLines', () => {
     expect(plainLines('Sells books\nto customers')).toEqual(['Sells books', 'to customers'])
     expect(plainLines('```\na = 1\nb = 2\n```')).toEqual(['a = 1', 'b = 2'])
     expect(plainLines('')).toEqual([])
+  })
+})
+
+describe('a drawing\'s plain text as Markdown (J180)', () => {
+  /** What the page shows of rendered Markdown: its text, a line to each line break. */
+  const shown = (html: string) => {
+    const at = document.createElement('div')
+    at.innerHTML = html.replace(/<br\s*\/?>\n?/g, '\n')
+    return (at.textContent ?? '').replace(/\n+$/, '')
+  }
+
+  it('shows the very text a drawing says, marks and all', () => {
+    const said = '# of Reads = # of Writes (roughly)\n1. Users can create and upload files\n- Parallel uploading to S3\n-> useful on client startup\nID | Version | Hash\na*b*c _d_ [x](y) `z` ~~w~~ <b> &amp; \\n\n---\n+ more'
+    expect(shown(renderMarkdown(markdownOfPlainText(said)))).toBe(said)
+  })
+
+  it('shows a gap between paragraphs as a gap between paragraphs', () => {
+    const root = page(markdownOfPlainText('Chunks DB Considerations\n\nWithin a single leader\nwe lock\n\n-> If trying'))
+    expect([...root.querySelectorAll('p')].map((p) => p.textContent)).toEqual(['Chunks DB Considerations', 'Within a single leader\nwe lock', '-> If trying'])
+  })
+
+  it('shows any text of printable lines as it is', () => {
+    const line = fc.stringMatching(/^[ -~]{1,40}$/).map((s) => s.trim()).filter((s) => s !== '')
+    fc.assert(
+      fc.property(fc.array(line, { minLength: 1, maxLength: 5 }), (lines) => {
+        const said = lines.join('\n')
+        expect(shown(renderMarkdown(markdownOfPlainText(said)))).toBe(said)
+      }),
+      { numRuns: 300 },
+    )
   })
 })

@@ -211,3 +211,98 @@ test('J180 An Excalidraw drawing pasted where another format was chosen is read 
   await expect(editor.group('Checkout')).toBeVisible()
   expect(consoleErrors).toEqual([])
 })
+
+/**
+ * A made-up drawing whose shapes lie on each other, as drawings have them: a box "Service" drawn
+ * with two shadows under it (three rectangles, a little down and right of each other), a box
+ * "Notes" with a text that runs over its right edge, and a box "Far" well to the right.
+ */
+const LAID_ON = {
+  type: 'excalidraw',
+  version: 2,
+  source: 'https://excalidraw.com',
+  elements: [
+    base('shadow-2', 'rectangle', 16, 16, 120, 80),
+    base('shadow-1', 'rectangle', 8, 8, 120, 80),
+    base('service', 'rectangle', 0, 0, 120, 80, { backgroundColor: '#ffec99', boundElements: [{ id: 'service-text', type: 'text' }] }),
+    text('service-text', 'Service', 25, 28, 'service'),
+    base('notes', 'rectangle', 300, 0, 300, 200, { boundElements: [{ id: 'notes-text', type: 'text' }] }),
+    text('notes-text', 'Notes', 425, 10, 'notes'),
+    text('body', 'Runs over the edge of its box', 320, 80, null, { width: 320, textAlign: 'left' }),
+    base('far', 'rectangle', 1000, 0, 120, 80, { boundElements: [{ id: 'far-text', type: 'text' }] }),
+    text('far-text', 'Far', 1045, 28, 'far'),
+  ],
+  appState: {},
+  files: {},
+}
+
+test('J180 A drawing whose shapes lie on each other comes in as drawn: not spread, nothing moved', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.openImport('Excalidraw')
+  const dialog = await openExcalidrawImport(page)
+  await dialog.getByLabel('Open a file').setInputFiles({ name: 'laid-on.excalidraw', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(LAID_ON)) })
+  await dialog.getByRole('button', { name: 'Import diagram' }).click()
+  await closeReport(page, '4 boxes came in, each where the drawing has it. Nothing was left out.')
+
+  // The box and its shadows are one box of our stacked shape.
+  await expect(editor.element('Service').getByTestId('card-shape')).toHaveAttribute('data-shape', 'processes')
+  await expect(editor.element('Rectangle')).toHaveCount(0)
+  const [service, notes, body, far] = await Promise.all(['Service', 'Notes', 'Runs over the edge of its box', 'Far'].map(async (name) => (await editor.element(name).boundingBox())!))
+  // As far apart as drawn, for the size they are drawn (the stack is 136 wide, "Far" 1,000 to its right): not spread.
+  expect((far.x - service.x) / service.width).toBeCloseTo(1000 / 136, 0)
+  // The text still lies over the edge of its box, as drawn.
+  expect(body.x).toBeGreaterThan(notes.x)
+  expect(body.x).toBeLessThan(notes.x + notes.width)
+  expect(body.x + body.width).toBeGreaterThan(notes.x + notes.width)
+  expect(body.y).toBeGreaterThan(notes.y)
+  expect(body.y).toBeLessThan(notes.y + notes.height)
+  expect(consoleErrors).toEqual([])
+})
+
+/**
+ * A made-up drawing of a notes panel, as system-design drawings have them: a title and many lines
+ * written on a rectangle, and a box "Far" well to its right, so that the whole is seen far out.
+ */
+const NOTES_LINES = ['1. Users upload files', '2. Files are shared', '3. Changes reach every device', '4. Old versions stay', '# of Reads = # of Writes']
+const NOTES_PANEL = {
+  type: 'excalidraw',
+  version: 2,
+  source: 'https://excalidraw.com',
+  elements: [
+    base('panel', 'rectangle', 0, 0, 400, 220),
+    text('title', 'Requirements', 20, 10, null, { textAlign: 'left' }),
+    base('lines', 'text', 20, 50, 340, 150, { text: NOTES_LINES.join('\n'), originalText: NOTES_LINES.join('\n'), fontSize: 20, fontFamily: 5, textAlign: 'left', verticalAlign: 'top', containerId: null }),
+    base('far', 'rectangle', 3000, 0, 120, 80, { boundElements: [{ id: 'far-text', type: 'text' }] }),
+    text('far-text', 'Far', 3045, 28, 'far'),
+  ],
+  appState: {},
+  files: {},
+}
+
+test('J180 Far out, a drawing\'s text shows small, as the drawing does, where text of ours waits', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.openImport('Excalidraw')
+  const dialog = await openExcalidrawImport(page)
+  await dialog.getByLabel('Open a file').setInputFiles({ name: 'notes.excalidraw', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(NOTES_PANEL)) })
+  await dialog.getByRole('button', { name: 'Import diagram' }).click()
+  await closeReport(page, '2 boxes came in, each where the drawing has it. Nothing was left out.')
+  await editor.fitToScreen()
+  await editor.clickCanvas()
+  const zoom = () => editor.canvas.evaluate((canvas) => Number(getComputedStyle(canvas.querySelector('.vue-flow')!).getPropertyValue('--zoom')))
+  await expect.poll(zoom).toBeLessThan(0.5)
+  // Every line shows, as written, smaller than 10 px of the screen: the drawing's own size there.
+  const panel = editor.element('Requirements')
+  for (const line of NOTES_LINES) await expect(panel.getByText(line)).toBeVisible()
+  const size = await panel.locator('.card-text').evaluate((text) => parseFloat(getComputedStyle(text).fontSize))
+  expect(size * (await zoom())).toBeLessThan(10)
+  await expect.poll(() => editor.descriptionFaults()).toEqual([])
+  // The text a person writes waits there, too long to read whole (J9, J98).
+  const long = 'Keeps the stock of every book, takes the orders from the shop and sends the parcels out.'
+  await editor.addElement('Software System', 'Warehouse', { description: long })
+  await editor.fitToScreen()
+  await editor.clickCanvas()
+  await expect.poll(zoom).toBeLessThan(0.5)
+  await expect(editor.element('Warehouse').getByText(long)).toBeHidden()
+  await expect(panel.getByText(NOTES_LINES[0]!)).toBeVisible()
+  expect(consoleErrors).toEqual([])
+})

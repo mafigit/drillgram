@@ -52,7 +52,7 @@ describe('readDrawio', () => {
 
   it('makes a box of each shape we have, with its outline, its fill and its text without HTML', () => {
     validateDiagram(read.diagram)
-    expect(named('Web App')).toMatchObject({ kind: 'box', description: 'Serves pages', fill: 'blue' })
+    expect(named('Web App')).toMatchObject({ kind: 'box', description: 'Serves pages', fill: 'blue', drawnText: true })
     expect(named('Web App').shape).toBeUndefined()
     expect(named('Orders DB')).toMatchObject({ shape: 'cylinder' })
     expect(named('Paid?')).toMatchObject({ shape: 'diamond' })

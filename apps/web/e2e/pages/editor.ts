@@ -843,7 +843,7 @@ export class DiagramEditor {
    */
   /**
    * The cards whose description shows but cannot be read whole (J9): cut short, out of its card,
-   * or zoomed out under 10 px of the screen. "Online Shop: cut" and the like; none is all well.
+   * or zoomed out under 10 px of the screen (but a drawing's text, J180). "Online Shop: cut" and the like; none is all well.
    */
   async descriptionFaults(): Promise<string[]> {
     return this.canvas.locator('.object-card:not(.is-note) .card-text').evaluateAll((texts) =>
@@ -856,7 +856,8 @@ export class DiagramEditor {
         const faults: string[] = []
         if (element.scrollHeight > element.clientHeight + 1) faults.push(`${name}: cut`)
         if (element.getBoundingClientRect().bottom > card.getBoundingClientRect().bottom + 0.5) faults.push(`${name}: out of its card`)
-        if (zoom < 0.9 && parseFloat(getComputedStyle(element).fontSize) * zoom < 10 - 0.01) faults.push(`${name}: under 10 px`)
+        // A drawing's text (J180) shows small far out, as the drawing does.
+        if (zoom < 0.9 && !card.classList.contains('has-drawn-text') && parseFloat(getComputedStyle(element).fontSize) * zoom < 10 - 0.01) faults.push(`${name}: under 10 px`)
         return faults
       }),
     )

@@ -51,7 +51,7 @@ describe('miroDiagram', () => {
     expect(named('Cart & basket')).toMatchObject({ kind: 'box', description: 'Cart & basket\nHolds what\nis chosen', inside: named('Checkout')!.id })
     expect(named('Orders DB')).toMatchObject({ shape: 'cylinder', inside: named('Checkout')!.id })
     expect(named('Payment Provider')?.shape).toBeUndefined()
-    expect(named('Fraud check')).toMatchObject({ description: 'Looks at every payment' })
+    expect(named('Fraud check')).toMatchObject({ description: 'Looks at every payment', drawnText: true })
     expect(named('Remember the refunds')).toMatchObject({ shape: 'text' })
   })
 

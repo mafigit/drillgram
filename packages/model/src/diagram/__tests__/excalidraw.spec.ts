@@ -371,7 +371,7 @@ describe('figures kept as drawn (J181)', () => {
       text('sparkle', '✨', 20, 10),
       text('title', 'Functional Requirements', 60, 10),
     ])
-    expect(notes.elements).toEqual([expect.objectContaining({ name: 'Functional Requirements', description: '1. Upload files\n2. Share them' })])
+    expect(notes.elements).toEqual([expect.objectContaining({ name: 'Functional Requirements', description: '1\\. Upload files\n2\\. Share them' })])
   })
 
   it('draws the same wherever it lies on the plane', () => {
@@ -427,8 +427,23 @@ describe('a large drawing', () => {
   it('finds the shapes drawn round others and what each holds as looking at every pair does', () => {
     const holdsAll = (o: { x: number; y: number; width: number; height: number }, i: { x: number; y: number; width: number; height: number }) =>
       o.x - 1 <= i.x && o.y - 1 <= i.y && o.x + o.width + 1 >= i.x + i.width && o.y + o.height + 1 >= i.y + i.height && o.width * o.height > i.width * i.height
+    // Rectangles of one size a little apart are a stack, one box (tested above): not what this looks at.
+    const step = (d: number, size: number) => Math.abs(d) > 0 && Math.abs(d) <= Math.min(30, size / 4)
+    const stacked = (rects: { x: number; y: number; width: number; height: number }[]) =>
+      rects.some((a, i) =>
+        rects.some(
+          (b, j) =>
+            i !== j &&
+            Math.abs(a.width - b.width) <= 4 &&
+            Math.abs(a.height - b.height) <= 4 &&
+            step(b.x - a.x, a.width) &&
+            step(b.y - a.y, a.height) &&
+            Math.sign(b.x - a.x) === Math.sign(b.y - a.y),
+        ),
+      )
     fc.assert(
       fc.property(rectangles(12), (rects) => {
+        fc.pre(!stacked(rects))
         const made = excalidrawDiagram(drawingOf(rects))
         const holder = rects.map((r) => rects.some((other) => holdsAll(r, other)))
         const smallest = (r: (typeof rects)[number], self: number) =>
@@ -505,5 +520,95 @@ describe('nearestFillColour', () => {
     expect(nearestFillColour('#a5d8ff00')).toBeUndefined()
     expect(nearestFillColour('#000')).toBe('grey')
     expect(nearestFillColour('teal')).toBe('teal')
+  })
+})
+
+describe('a drawing as Excalidraw draws it (J180, J181)', () => {
+  it('draws a figure turned as it is turned: each element round its own middle', () => {
+    // A queue: a database's figures, each turned a quarter round its own middle.
+    const turn = { angle: Math.PI / 2, groupIds: ['queue'] }
+    const read = readExcalidraw(
+      scene([
+        shape('end', 'ellipse', 400, 0, 140, 36, turn),
+        shape('side', 'line', 400, 18, 0, 104, { ...turn, points: [[0, 0], [0, 104]] }),
+        text('name', 'Kafka', 440, 60, null, { groupIds: ['queue'] }),
+      ]),
+    )
+    const queue = read.diagram.elements.find((element) => element.name === 'Kafka')!
+    const at = read.diagram.layout!.boxes[queue.id]!
+    // The ellipse stands upright, 36 wide and 140 tall round its middle (470, 18); the line lies across, from x 452 to 348 at y 70.
+    expect(at.x).toBeLessThanOrEqual(348)
+    expect(at.x + at.width).toBeGreaterThanOrEqual(488)
+    expect(at.y).toBeLessThanOrEqual(-52)
+    expect(at.y + at.height).toBeGreaterThanOrEqual(88)
+    expect(at.y + at.height).toBeLessThan(100)
+    const [end, side] = queue.svg!.parts
+    expect(end).toMatchObject({ type: 'path', d: expect.stringContaining(' A') })
+    // Turned clockwise, its top end goes right.
+    expect(side).toMatchObject({ type: 'path', d: `M${452 - at.x} ${70 - at.y} L${348 - at.x} ${70 - at.y}` })
+    validateDiagram(read.diagram)
+  })
+
+  it('makes one box of a stack of rectangles, as a shadow is drawn, in our shape of stacked boxes', () => {
+    const read = readExcalidraw(
+      scene([
+        shape('back', 'rectangle', 2897, 582, 118, 120),
+        shape('middle', 'rectangle', 2889, 573, 118, 120),
+        shape('front', 'rectangle', 2880, 563, 118, 120, { backgroundColor: '#ffec99' }),
+        text('label', 'Permissions Service', 2890, 610, 'front'),
+        shape('lb', 'rectangle', 2500, 600, 120, 60),
+        arrow('to', 2622, 630, [[0, 0], [270, 10]], { startBinding: { elementId: 'lb' }, endBinding: { elementId: 'back' } }),
+      ]),
+    )
+    validateDiagram(read.diagram)
+    expect(read.diagram.elements.map((element) => element.name)).toEqual(['Permissions Service', 'Rectangle'])
+    const service = read.diagram.elements[0]!
+    expect(service).toMatchObject({ shape: 'processes', fill: 'yellow' })
+    expect(read.diagram.layout!.boxes[service.id]).toEqual({ x: 2880, y: 563, width: 135, height: 139 })
+    expect(read.diagram.relationships).toEqual([{ from: read.diagram.elements[1]!.id, to: service.id }])
+  })
+
+  it('writes what a text says as Markdown that shows it as it is', () => {
+    const read = readExcalidraw(scene([shape('box', 'rectangle', 0, 0, 400, 200), text('notes', 'Functional Requirements\n1. Users upload files\n# of Reads = # of Writes', 10, 10, 'box')]))
+    expect(read.diagram.elements[0]).toMatchObject({ name: 'Functional Requirements', description: '1\\. Users upload files\n\\# of Reads = # of Writes', drawnText: true })
+  })
+
+  it('takes a text that runs a little over the edge of a box for the box\'s, as it looks', () => {
+    // A notes panel: its title and its text, which runs 15 pixels past its bottom, as drawn texts do.
+    const read = readExcalidraw(
+      scene([
+        shape('panel', 'rectangle', 342, 523, 908, 1056),
+        text('title', 'High Level Design', 360, 540),
+        shape('body', 'text', 355, 606, 757, 988, { text: 'Document Permissions\nSchema', containerId: null }),
+      ]),
+    )
+    expect(read.diagram.elements.map((element) => element.name)).toEqual(['High Level Design'])
+    expect(read.diagram.elements[0]!.description).toBe('Document Permissions\nSchema')
+  })
+
+  it('measures a text by the lines it writes: blank lines at its end run past a box unseen', () => {
+    // Five lines of 26 pixels, the last two blank: what shows ends 78 pixels down, well in the
+    // panel, though the text's own box runs 33 pixels past the panel's bottom.
+    const read = readExcalidraw(
+      scene([
+        shape('panel', 'rectangle', 0, 0, 400, 157),
+        text('title', 'High Level Design (continued)', 20, 20),
+        shape('body', 'text', 20, 60, 300, 130, { text: 'Chunks DB Considerations\n\nWithin a single leader\n\n', containerId: null }),
+      ]),
+    )
+    expect(read.diagram.elements.map((element) => element.name)).toEqual(['High Level Design (continued)'])
+    expect(read.diagram.elements[0]!.description).toBe('Chunks DB Considerations\n\nWithin a single leader')
+  })
+
+  it('keeps rectangles apart that only lie near each other or differ in size', () => {
+    const read = readExcalidraw(
+      scene([
+        shape('a', 'rectangle', 0, 0, 118, 120),
+        shape('b', 'rectangle', 60, 60, 118, 120),
+        shape('c', 'rectangle', 400, 0, 118, 120),
+        shape('d', 'rectangle', 408, 8, 80, 60),
+      ]),
+    )
+    expect(read.diagram.elements.filter((element) => element.shape === 'processes')).toEqual([])
   })
 })

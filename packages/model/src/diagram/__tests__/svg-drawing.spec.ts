@@ -94,6 +94,31 @@ describe('a box kept as drawn', () => {
     expect(view.positions[id('After')]).not.toEqual({ x: 600, y: 300 })
   })
 
+  it('lies with every card of a drawing where the drawing has it, where they lie on each other too', () => {
+    // A drawing's places (Excalidraw, draw.io, Miro) are the drawing: a text over a box's edge, a
+    // box on another as its shadow. None is moved.
+    const diagram: Diagram = {
+      level: 'context',
+      elements: [
+        { id: 'back', kind: 'box', name: 'Back' },
+        { id: 'front', kind: 'box', name: 'Front' },
+        { id: 'words', kind: 'box', name: 'Words', shape: 'text' },
+      ],
+      relationships: [],
+    }
+    const places = { back: { x: 609, y: 309, width: 120, height: 60 }, front: { x: 600, y: 300, width: 120, height: 60 }, words: { x: 610, y: 350, width: 200, height: 30 } }
+    const ws = importDiagram(emptyWorkspace(), ROOT_VIEW_ID, diagram, places, {}, true)
+    validateWorkspace(ws)
+    const view = ws.views[0]!
+    const id = (name: string) => ws.model.objects.find((o) => o.name === name)!.id
+    expect(view.positions[id('Back')]).toEqual({ x: 609, y: 309 })
+    expect(view.positions[id('Front')]).toEqual({ x: 600, y: 300 })
+    expect(view.positions[id('Words')]).toEqual({ x: 610, y: 350 })
+    // Without, the import makes each card clear of those before it, as before.
+    const clear = importDiagram(emptyWorkspace(), ROOT_VIEW_ID, diagram, places)
+    expect(clear.views[0]!.positions[clear.model.objects.find((o) => o.name === 'Front')!.id]).not.toEqual({ x: 600, y: 300 })
+  })
+
   it('is a drawing in words, and no kind of ours yet: even the plain box is one to convert it to', () => {
     const ws = drawn()
     const box = ws.model.objects[0]!
@@ -113,5 +138,25 @@ describe('a box kept as drawn', () => {
     expect(after.views[0]!.positions[id]).toEqual(ws.views[0]!.positions[id])
     expect(describeEvent(ws, { type: 'objectKindChanged', object: id, kind: 'box', shape: 'cylinder' })).toBe('Changed "Orders DB" from a drawing to a cylinder')
     expect(changeKind(ws, id, { kind: 'person' }).model.objects[0]!.svg).toBeUndefined()
+  })
+})
+
+// Text written in a drawing (J180): far out, its card shows it small, as the drawing does,
+// where text of ours waits for the room to be read (J98).
+describe('a drawing\'s text', () => {
+  const notes = (drawnText: unknown): Diagram => ({ level: 'context', elements: [{ id: 'notes', kind: 'box', name: 'Requirements', description: '1\\. Upload files', drawnText: drawnText as true }], relationships: [] })
+
+  it('comes onto a workspace marked as a drawing\'s, kept over saving and loading', () => {
+    const ws = importDiagram(emptyWorkspace(), ROOT_VIEW_ID, notes(true), { notes: { x: 0, y: 0, width: 400, height: 220 } })
+    expect(ws.model.objects).toEqual([expect.objectContaining({ name: 'Requirements', drawnText: true })])
+    expect(parseWorkspace(serializeWorkspace(ws)).model.objects[0]!.drawnText).toBe(true)
+  })
+
+  it('is marked with true or not at all', () => {
+    expect(() => validateDiagram(notes(true))).not.toThrow()
+    expect(() => validateDiagram(notes('yes'))).toThrow(DiagramFormatError)
+    const ws = importDiagram(emptyWorkspace(), ROOT_VIEW_ID, notes(true), {})
+    const bad = { ...ws, model: { ...ws.model, objects: ws.model.objects.map((o) => ({ ...o, drawnText: 1 })) } }
+    expect(() => validateWorkspace(bad as unknown as Workspace)).toThrow(ws.model.objects[0]!.id)
   })
 })

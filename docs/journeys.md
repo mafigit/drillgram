@@ -5991,6 +5991,14 @@ Test: `apps/web/e2e/j180-excalidraw-import.spec.ts`
 5. Open a drawing of Excalidraw for Obsidian (`.excalidraw.md`) as the plugin keeps it by
    default, packed (`compressed-json`), and import it.
 6. Choose "Mermaid" in the import menu and paste the whole drawing.
+7. Import a drawing whose shapes lie on each other: a yellow rectangle "Service" with two drawn
+   under it, each 8 px further down and right, as a shadow is drawn; a rectangle "Notes" with a
+   text of its own that starts in it and runs 40 px past its right edge; a rectangle "Far"
+   1,000 px right of "Service".
+8. Import a notes panel: a rectangle with a title "Requirements" and five lines written in it
+   ("1. Users upload files" ... "# of Reads = # of Writes"), and a box "Far" 3,000 px to its
+   right. Fit the diagram to the screen, far out; add a software system "Warehouse" with a long
+   description and fit again.
 
 Expected: the drawing is read off the page's thread; meanwhile "Import diagram" spins and says
 it is busy. It comes in as it is drawn, as one change beside what is there, and a dialog
@@ -6008,7 +6016,16 @@ than "Cart". A sticky note lying on a shape is stuck on it. One undo takes it al
 no drawing is said at the field and the dialog stays open; the copy and the packed drawing of
 Obsidian come in as a drawing does. A drawing pasted where another format was chosen is read as
 Excalidraw. An agent imports one with `import_diagram`, format `excalidraw`, and is answered with
-the same words (J7). A drawing of 20,000 elements is read in about a tenth of a second.
+the same words (J7). A drawing of 20,000 elements is read in about a tenth of a second. The
+drawing with shapes on each other comes in as "4 boxes came in, each where the drawing has it.
+Nothing was left out.": "Service" and its shadows are one box of the stacked shape ("processes")
+round all three, and no box "Rectangle" comes; nothing is moved off another or spread apart, so
+"Far" lies as many widths of "Service" to its right as drawn; the text over the edge of "Notes" is
+a text box of its own, still over that edge. A text that runs past its box by a few pixels only,
+or by blank lines at its end, is the box's text; what a text says shows as written, "1." and "#"
+and gaps between paragraphs too, not as Markdown; an element turned in the drawing is turned.
+Far out, the notes panel shows all five lines, small, under 10 px of the screen, as the drawing
+does; "Warehouse"'s description, text of ours, waits there for the room to be read (J9, J98).
 
 ## J181 Figures of a drawing that are no shape of ours come in drawn, to convert
 

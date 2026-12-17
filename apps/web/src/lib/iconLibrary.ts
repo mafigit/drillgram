@@ -53,17 +53,25 @@ type KeptSet = LibrarySet & { bytes: number }
 type KeptIcon = { prefix: string; name: string; svg: string }
 
 /** This browser's library of icon sets. */
-export function browserLibrary(storage: IDBFactory = indexedDB): IconLibrary {
+export function browserLibrary(storage?: IDBFactory): IconLibrary {
   let opening: Promise<IDBDatabase> | undefined
+  // Opened at the first use, not before: a browser may keep no storage (some private windows),
+  // and then only the library's own calls fail, each said where it is used. A failed opening is
+  // tried again the next time.
   const database = () =>
     (opening ??= new Promise<IDBDatabase>((resolve, reject) => {
-      const request = storage.open(DATABASE, 1)
+      const factory = storage ?? (globalThis as { indexedDB?: IDBFactory }).indexedDB
+      if (!factory) return reject(new Error('This browser keeps no icons.'))
+      const request = factory.open(DATABASE, 1)
       request.onupgradeneeded = () => {
         request.result.createObjectStore(SETS, { keyPath: 'prefix' })
         request.result.createObjectStore(ICONS, { keyPath: ['prefix', 'name'] })
       }
       request.onsuccess = () => resolve(request.result)
       request.onerror = () => reject(request.error ?? new Error('This browser keeps no icons.'))
+    }).catch((failure: unknown) => {
+      opening = undefined
+      throw failure
     }))
   const refuse = (message: string) => Promise.reject(new LibraryRefusal(message))
 

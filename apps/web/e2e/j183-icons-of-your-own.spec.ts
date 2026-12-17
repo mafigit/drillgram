@@ -2,8 +2,8 @@ import { readFile } from 'node:fs/promises'
 import { test, expect } from './fixtures.ts'
 import type { Browser } from './fixtures.ts'
 
-// J181 Icons of your own: docs/journeys.md#j181-icons-of-your-own
-// Custom icon sets (#104): SVG files become a set of this browser's library (the space's, J182,
+// J183 Icons of your own: docs/journeys.md#j183-icons-of-your-own
+// Custom icon sets (#104): SVG files become a set of this browser's library (the space's, J184,
 // when the workspace is in one). A workspace holds only the icons put into it, so they go
 // wherever it goes: a reload, a second person in the room, the export. Both builds.
 
@@ -20,7 +20,7 @@ const BILLING = `<?xml version="1.0" encoding="UTF-8"?>
 const SHIPPING = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 7h12v10H2zM14 10h4l4 4v3h-8z" fill="#e07b00"/></svg>`
 const NOT_AN_ICON = `<html><body>Hello</body></html>`
 
-test('J181 SVG files become a set: a card carries one of them, wherever the workspace goes', async ({ page, editor, browserOf, account, newAccount, server, consoleErrors }) => {
+test('J183 SVG files become a set: a card carries one of them, wherever the workspace goes', async ({ page, editor, browserOf, account, newAccount, server, consoleErrors }) => {
   await editor.open()
   await editor.addElement('Software System', 'Billing')
   await editor.addElement('Software System', 'Shipping')
@@ -118,7 +118,7 @@ test('J181 SVG files become a set: a card carries one of them, wherever the work
   expect(consoleErrors).toEqual([])
 })
 
-test('J181 What cannot come says so on a card', async ({ page, editor, consoleErrors }) => {
+test('J183 What cannot come says so on a card', async ({ page, editor, consoleErrors }) => {
   await editor.open()
   await editor.addElement('Software System', 'Billing')
   await editor.openIconPicker('Billing')

@@ -6074,9 +6074,9 @@ field and the dialog stays open; a packed file comes in as a plain one. A file p
 another format was chosen is read as draw.io. An agent imports one with `import_diagram`, format
 `drawio`, and is answered with the same words (J7).
 
-## J181 Icons of your own
+## J183 Icons of your own
 
-Test: `apps/web/e2e/j181-icons-of-your-own.spec.ts`; also in `browser-only`
+Test: `apps/web/e2e/j183-icons-of-your-own.spec.ts`; also in `browser-only`
 
 1. Open the app and add the software systems "Billing" and "Shipping". Open the icons of
    "Billing" and press "Import icons…".
@@ -6095,7 +6095,7 @@ Test: `apps/web/e2e/j181-icons-of-your-own.spec.ts`; also in `browser-only`
 
 Expected: the files are read and cleaned off the page's thread: "2 icons are ready: billing,
 shipping." and, left out, "readme.svg: This is no SVG."; the dialog says the icons are cleaned
-and that the set goes to this browser's library (the space's, J182, for a workspace in one). The
+and that the set goes to this browser's library (the space's, J184, for a workspace in one). The
 prefix is made of the name ("acme-symbols") until it is typed. "Import" spins while it works. The
 set is a tab of its own after the app's, chosen, with its two icons and, under them, "Acme
 symbols · Own work · by Acme Ltd"; under the pointer an icon says its whole name, set, licence and
@@ -6111,9 +6111,9 @@ for another set ("The library holds another set with the prefix "ours": Ours, Ow
 which comes in under a prefix of its own. A refusal that only the press finds (the server's,
 after somebody else's import) is said on an error card.
 
-## J182 A space's icons
+## J184 A space's icons
 
-Test: `apps/web/e2e/j182-a-spaces-icons.spec.ts`; with a server only
+Test: `apps/web/e2e/j184-a-spaces-icons.spec.ts`; with a server only
 
 1. Ada makes the space "Platform" with Ben as an editor, and the workspace "Checkout" in it. She
    adds "Storefront", opens its icons and presses "Import icons…".

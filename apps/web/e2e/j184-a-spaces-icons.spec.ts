@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures.ts'
 import { Home } from './pages/home.ts'
 
-// J182 A space's icons: docs/journeys.md#j182-a-spaces-icons
+// J184 A space's icons: docs/journeys.md#j184-a-spaces-icons
 // Custom icon sets (#104): a space keeps a library of icon sets for all its workspaces, on the
 // server. Picking one of its icons copies it into the workspace, so a workspace moved out of the
 // space keeps its icons. With a server only: without one there are no spaces.
@@ -20,8 +20,8 @@ const DEMO = JSON.stringify({
   aliases: { home: { parent: 'house' } },
 })
 
-test('J182 A set in a space is for all its workspaces, and a picked icon stays with the workspace', async ({ page, editor, browserOf, newAccount, server, consoleErrors }) => {
-  test.skip(!server, 'Without a server there are no spaces: J181 has the library of the browser.')
+test('J184 A set in a space is for all its workspaces, and a picked icon stays with the workspace', async ({ page, editor, browserOf, newAccount, server, consoleErrors }) => {
+  test.skip(!server, 'Without a server there are no spaces: J183 has the library of the browser.')
   await page.request.patch('/api/me', { data: { name: 'Ada' } })
   const benAccount = await newAccount('Ben')
   const home = new Home(page)

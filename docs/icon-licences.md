@@ -89,7 +89,7 @@ copied.
 
 ## Icons of your own (#104)
 
-Besides these, a user can import icon sets of their own (J181, J182): SVG files or an Iconify
+Besides these, a user can import icon sets of their own (J183, J184): SVG files or an Iconify
 JSON set. They are not the app's: they live in the user's library (the browser's, or a space's
 on the server) and in the workspaces they are picked into, never in the build, and the rules
 above do not cover them. Whoever imports a set names its licence and author; the import says

@@ -6068,3 +6068,59 @@ it; an image draw.io only links to is never asked for) and the edge that ends no
 field and the dialog stays open; a packed file comes in as a plain one. A file pasted where
 another format was chosen is read as draw.io. An agent imports one with `import_diagram`, format
 `drawio`, and is answered with the same words (J7).
+
+## J181 Icons of your own
+
+Test: `apps/web/e2e/j181-icons-of-your-own.spec.ts`; also in `browser-only`
+
+1. Open the app and add the software systems "Billing" and "Shipping". Open the icons of
+   "Billing" and press "Import icons…".
+2. Choose two SVG files as an editor saves them, `billing.svg` (with a script and an event
+   handler in it) and `Shipping.svg`, and a file `readme.svg` that is no SVG. Name the set "Acme
+   symbols", give it the prefix "acme", the licence "Own work" and the author "Acme Ltd"; press
+   "Import".
+3. Point at "acme:shipping", then press "acme:billing"; press Escape.
+4. Reload.
+5. Ben comes into the room: a member of the workspace with a server (J134), by the link without
+   one (J19). He opens the icons of "Shipping", chooses "Acme symbols" and presses "acme:billing".
+6. Export the diagram as SVG.
+7. Open the icons of "Billing", choose "Acme symbols" and press "Remove from the workspace". Undo.
+8. In another workspace, import a file that is no SVG; then a set under the prefix "aws"; then
+   one under a prefix the library holds for another set.
+
+Expected: the files are read and cleaned off the page's thread: "2 icons are ready: billing,
+shipping." and, left out, "readme.svg: This is no SVG."; the dialog says the icons are cleaned
+and that the set goes to this browser's library (the space's, J182, for a workspace in one). The
+prefix is made of the name ("acme-symbols") until it is typed. "Import" spins while it works. The
+set is a tab of its own after the app's, chosen, with its two icons and, under them, "Acme
+symbols · Own work · by Acme Ltd"; under the pointer an icon says its whole name, set, licence and
+author. Pressed, the icon goes into the workspace and onto the card as one change; it is drawn,
+and nothing of the file ran. After the reload it is there. Ben sees it on "Billing" and finds
+"acme:billing" under "Acme symbols", but not "acme:shipping", which is only in Ada's browser;
+what he picks Ada sees. The export draws the icon as a picture of its own and names its set,
+licence and author in its `<metadata>`, and holds no script. Removed from the workspace, the
+set goes, for Ben too: each card that carried one of its icons shows a dashed placeholder that
+says the icon's name. Undo brings it back. A file that is no SVG leaves nothing to import; the
+prefix of one of the app's sets is refused at its field; another set under a prefix the library
+holds is said on an error card, and the dialog stays open.
+
+## J182 A space's icons
+
+Test: `apps/web/e2e/j182-a-spaces-icons.spec.ts`; with a server only
+
+1. Ada makes the space "Platform" with Ben as an editor, and the workspace "Checkout" in it. She
+   adds "Storefront", opens its icons and presses "Import icons…".
+2. She chooses a set in Iconify's JSON form (three icons, "Demo Icons" by "Demo Studio", MIT)
+   and presses "Import"; then closes the picker.
+3. Ben opens "Checkout", adds "Payments", opens its icons, chooses "Demo Icons", types "lea" and
+   presses "demo:leaf".
+4. Ada moves "Checkout" to no space from Browse and opens it again; she opens the icons of
+   "Storefront" and chooses "Demo Icons".
+
+Expected: in a workspace of a space the import fills the library of the space ("the library of
+the space Platform"), and the set's name, prefix, licence and author come from the file. The set
+is a tab with its three icons; nothing of it is in the workspace yet, so there is no "Remove from
+the workspace", but "Remove from the space" for its owners and editors. Ben finds the set in the
+workspace: it is the space's. His pick copies the icon into the workspace and both see it on
+"Payments". Out of the space, the workspace keeps the icon, drawn as before; the space's library
+is not offered any more, so "Demo Icons" holds only the icon the workspace has.

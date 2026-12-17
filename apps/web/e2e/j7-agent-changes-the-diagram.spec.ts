@@ -379,6 +379,17 @@ test('J7 An agent reuses boxes, exports images and removes diagram content', asy
       icons: expect.arrayContaining([expect.objectContaining({ name: 'postgresql' })]),
     })
     await call('set_box_icons', { box_id: bank.id, icons: ['postgresql'] })
+    // Icons of its own (#104): an agent brings them straight into the workspace, cleaned, as a set,
+    // and puts one on a box; a prefix of the app's own sets is refused.
+    const vault = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" onload="alert(1)"><script>alert(1)</script><rect x="2" y="2" width="20" height="20" fill="#c33"/></svg>'
+    expect(await call('import_icons', { set: { prefix: 'acme', name: 'Acme symbols', licence: 'Own work', author: 'Acme Ltd' }, icons: [{ name: 'vault', svg: vault }] })).toMatchObject({ icons: ['acme:vault'] })
+    expect(await call('search_icons', { query: 'acme:' })).toMatchObject({
+      icons: [{ name: 'acme:vault', where: 'workspace', set: 'Acme symbols', licence: 'Own work', author: 'Acme Ltd' }],
+    })
+    await call('set_box_icons', { box_id: shop.id, icons: ['acme:vault'] })
+    await expect(editor.element('Shop').getByRole('img', { name: 'acme:vault' })).toBeVisible()
+    expect((await client.callTool({ name: 'import_icons', arguments: { set: { prefix: 'aws', name: 'Mine', licence: 'MIT' }, icons: [{ name: 'vault', svg: vault }] } })).isError).toBe(true)
+    expect((await client.callTool({ name: 'set_box_icons', arguments: { box_id: shop.id, icons: ['acme:unknown'] } })).isError).toBe(true)
     const edge = await call('add_relationship', { from: shop.id, to: bank.id, label: 'Pays' })
     // The camera is still as far out as the example needed. There, on a tablet, the label of
     // the selected Bank's short line has no room clear of the two names and waits in the bar

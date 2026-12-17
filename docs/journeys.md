@@ -198,8 +198,10 @@ in the Cloudflare build: the relay is the server, or the Worker.
 8. In an empty workspace, load the example "Microservices on GKE" by its id (J90) and return to
    history position zero; load the example and return to history position zero. Add the box
    "Shop", load the example "Serverless API" beside it and undo. Attach an
-   icon, copy a box, place an existing box on a new view, and export SVG and PNG. Remove the
-   view, a group, a relationship and a box.
+   icon; import a custom icon "vault" (with a script in it) as the set "Acme symbols" under
+   "acme", find it, put it on "Shop", and import one under the prefix "aws"; copy a box, place
+   an existing box on a new view, and export SVG and PNG. Remove the view, a group, a
+   relationship and a box.
 9. Start sharing; hover the chip, wait twenty minutes and hover it again; add a box; connect an
    MCP client, then through it add the box "Billing"; open the history. Open the box.
    Make a workspace "Other" and press "Stay". Press
@@ -370,7 +372,10 @@ reload. In step 37, while the person views the past, `add_box` is refused in wor
 name `move_history`, and the log is as it was; `go_to` the last position ends viewing; the
 agent's own `go_to` does not enter it, and "Bank" is added then. A box added without a place lands as one a person adds (J124): "Payment Service", the
 first, in the middle of the canvas, under no title. In step 16 the tab shares as soon as the box is ticked and again by itself after the
-reload; the agent reaches it through the proxy alone. Unticked, the next visit shares nothing. An overlapping move leaves all cards in place. The PNG is returned as an MCP image.
+reload; the agent reaches it through the proxy alone. Unticked, the next visit shares nothing. An overlapping move leaves all cards in place. The custom icon comes in cleaned and is named
+"acme:vault"; search finds it in the workspace with its set, licence and author, and it is drawn
+on "Shop"; the prefix "aws" and an icon nobody has are refused. The PNG is returned as an MCP
+image.
 After you stop sharing, the relay refuses the token. An agent's frames are drawn as a cloud draws
 them (J77) and stand in frames (J79) as a person's do: a frame without a name takes its style's,
 boxes that make up whole frames put those frames in the new one, and a frame is never put in

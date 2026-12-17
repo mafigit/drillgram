@@ -1,5 +1,7 @@
 import { nearestFillColour, nearestLineColour } from './model'
 import type { BoxShape, Diagram, DiagramElement, DrawnBox, FillColour, Relationship } from './model'
+import { drawnColour, leastRect, num, pathRound } from './drawnParts'
+import type { SvgPart } from './svgDrawing'
 
 // A Miro board, read as boxes through Miro's REST API (v2), the one documented way to its
 // content: Miro's own exports are pictures, a CSV of text and a backup only Miro reads.
@@ -153,6 +155,9 @@ const SHAPES = new Map<string, BoxShape>([
   ['callouts-bracket', 'brace'],
 ])
 
+/** The names of Miro's shapes that are a plain box of ours: any other name we have no shape for is kept as drawn (J181). */
+const PLAIN = new Set(['rectangle', 'round_rectangle', 'flowchart-process', 'flowchart-process-sharp'])
+
 /**
  * The basic shapes a copy names by a number (`shape: '4'`, and `st` in its style), in the API's
  * words: matched by widget id with the names the board gives, on a board holding each of them
@@ -237,16 +242,40 @@ export function miroDiagram(items: readonly MiroItem[], connectors: readonly Mir
   const ids = new Map<string, string>()
   const taken = new Set<string>()
   const parents = new Map<string, string>()
+  const places = placesOf(items)
   for (const item of items) {
     const miroId = idOf(item.id)
     if (miroId === undefined || ids.has(miroId)) continue
-    const fallback = BOXES.get(item.type) ?? (ends.has(miroId) ? (OTHERS.get(item.type) ?? 'Item') : undefined)
+    const rect = places.get(miroId)
+    // Kept as drawn (J181), where the board says where it lies: an image, a document, an embed
+    // (joined or not: the API gives their address only, never fetched), a shape we have none for.
+    const drawn = rect !== undefined && (OTHERS.has(item.type) || (item.type === 'shape' && typeof item.data?.shape === 'string' && !SHAPES.has(item.data.shape) && !PLAIN.has(item.data.shape)))
+    const fallback = BOXES.get(item.type) ?? (ends.has(miroId) || drawn ? (OTHERS.get(item.type) ?? 'Item') : undefined)
     if (fallback === undefined) continue
     const data = item.data ?? {}
     const text = [...lines(data.title), ...lines(data.content)]
     const [name = lines(data.url)[0] ?? fallback, ...rest] = text
     // A sticky note shows its text alone, all of it; its name is only its first line (J69).
     const description = (item.type === 'sticky_note' ? text : [...rest, ...lines(data.description)]).join('\n')
+    const said = item.style?.fillColor
+    if (drawn) {
+      const card = leastRect(rect)
+      const inner = { x: rect.x - card.x, y: rect.y - card.y, width: rect.width, height: rect.height }
+      const fill = typeof said === 'string' ? drawnColour(said) : undefined
+      const parts: SvgPart[] = [
+        { type: 'path', d: pathRound(inner, { x: 0, y: 0 }), stroke: 'currentColor', ...(fill !== undefined && { fill }) },
+        ...(text.length > 0 ? [{ type: 'text' as const, x: 0, y: num(Math.max(0, (card.height - 14 * (1 + (text.length - 1) * 1.25)) / 2)), text: text.join('\n'), size: 14, width: num(card.width), align: 'center' as const }] : []),
+      ]
+      places.set(miroId, card)
+      let id = `m${miroId.replace(/[^A-Za-z0-9_]/g, '_')}`
+      while (taken.has(id)) id += '_'
+      taken.add(id)
+      ids.set(miroId, id)
+      const parent = idOf(item.parent?.id)
+      if (parent !== undefined) parents.set(id, parent)
+      elements.push({ id, kind: 'box', name, ...(description !== '' && { description }), svg: { width: num(card.width), height: num(card.height), parts } })
+      continue
+    }
     const shape =
       item.type === 'text'
         ? 'text'
@@ -262,7 +291,6 @@ export function miroDiagram(items: readonly MiroItem[], connectors: readonly Mir
     const parent = idOf(item.parent?.id)
     if (parent !== undefined) parents.set(id, parent)
     // Its paper or its fill, as near as ours come to it.
-    const said = item.style?.fillColor
     const fill = typeof said !== 'string' ? undefined : item.type === 'sticky_note' ? (FILL_COLOURS.get(said) ?? nearestFillColour(said)) : nearestFillColour(said)
     elements.push({
       id,
@@ -282,7 +310,6 @@ export function miroDiagram(items: readonly MiroItem[], connectors: readonly Mir
     while (at !== undefined && at !== element.id) at = inside.get(at)
     if (at === undefined) inside.set(element.id, parent)
   }
-  const places = placesOf(items)
   const holders = holdShapes(items, elements, ids, places, inside)
   for (const element of elements) {
     const parent = inside.get(element.id)
@@ -354,9 +381,11 @@ function holdShapes(
 ): Set<string> {
   const type = new Map(items.map((item) => [idOf(item.id), item.type]))
   const note = new Set(elements.filter((element) => element.shape === 'stickyNote').map((element) => element.id))
+  // What is kept as drawn holds nothing (J181).
+  const drawn = new Set(elements.filter((element) => element.svg !== undefined).map((element) => element.id))
   const placed = [...ids].flatMap(([miroId, id]) => {
     const rect = places.get(miroId)
-    return rect ? [{ id, rect, frame: inside.get(id), shape: type.get(miroId) === 'shape' }] : []
+    return rect ? [{ id, rect, frame: inside.get(id), shape: type.get(miroId) === 'shape' && !drawn.has(id) }] : []
   })
   const smallest = (wanted: (typeof placed)[number], among: typeof placed) => {
     let best: (typeof placed)[number] | undefined
@@ -393,7 +422,7 @@ function stickNotes(
   const shared = (a: Rect, b: Rect) =>
     Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y))
   const element = new Map(elements.map((made) => [made.id, made]))
-  const takers = [...ids].filter(([miroId, id]) => type.get(miroId) !== 'frame' && !holders.has(id) && element.get(id)?.shape !== 'stickyNote')
+  const takers = [...ids].filter(([miroId, id]) => type.get(miroId) !== 'frame' && !holders.has(id) && element.get(id)?.shape !== 'stickyNote' && element.get(id)?.svg === undefined)
   for (const [miroId, id] of ids) {
     const note = element.get(id)
     const rect = note?.shape === 'stickyNote' ? places.get(miroId) : undefined

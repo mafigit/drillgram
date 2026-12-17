@@ -1556,6 +1556,29 @@
   background: var(--background);
 }
 
+/* Kept as drawn (J181): its figures are all there is of it, outlined red and dashed until it is
+   converted to a shape of ours with the button under it, in the same red. */
+.object-card.is-drawn {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+}
+
+.card-drawing {
+  outline: 2px dashed #dc2626;
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+  color: var(--foreground);
+}
+
+.card-convert,
+.card-convert:hover {
+  border-color: #dc2626;
+  color: #dc2626;
+  background: var(--background);
+}
+
 /* A box with a shape: the outline is drawn (canvas/shapes.ts), the card keeps no border, ground
    or shadow of its own. Selected, the outline is the ring; under the pointer it lifts. */
 .object-card.is-shaped {

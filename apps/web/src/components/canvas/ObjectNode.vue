@@ -14,7 +14,7 @@ if (!fontsLoaded.value) void document.fonts.ready.then(() => (fontsLoaded.value 
 import { computed, inject, onBeforeUnmount, useTemplateRef, watch } from 'vue'
 import { Handle, NodeResizeControl, Position, ResizeControlVariant, storeToRefs, useConnection, useVueFlowStore } from '@xyflow/vue'
 import type { NodeProps, OnResize, OnResizeEnd, ResizeParams } from '@xyflow/vue'
-import { CopyIcon, EllipsisIcon, ImagePlusIcon, LightbulbIcon, PaletteIcon, PencilIcon, PinIcon, ScrollTextIcon, SquareSquareIcon, UserIcon, ZoomInIcon } from '@lucide/vue'
+import { CopyIcon, EllipsisIcon, ImagePlusIcon, LightbulbIcon, PaletteIcon, PencilIcon, PinIcon, ScrollTextIcon, ShapesIcon, SquareSquareIcon, UserIcon, ZoomInIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isActivityNode, isControlNode, isPort, junctionTitle, outsideNameWidth, portNameOutside, sysmlSign, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlCompartmentsOf, sysmlSubjectFrame, sysmlTitle, typedName } from '@drillgram/model'
 import type { FillColour } from '@drillgram/model'
@@ -43,6 +43,7 @@ import CardMenu from './CardMenu.vue'
 import { cardMenu } from './cardMenu'
 import { portArrowPath, portArrows } from './sysmlInterconnection'
 import type { ObjectNode } from './types'
+import { drawnDash, drawnText } from './drawnFigures'
 
 const props = defineProps<NodeProps<ObjectNode>>()
 
@@ -151,6 +152,12 @@ const shapeRoom = computed(() => {
 })
 
 const isCode = computed(() => props.data.kind === 'code')
+/**
+ * Kept as drawn (J181): what an import had no shape of ours for. The card shows its figures, each
+ * an SVG element of its own (never markup of the drawing's), outlined red and dashed, and a button
+ * under it converts it to a shape of ours (the list of "Change kind…", J122).
+ */
+const drawing = computed(() => props.data.svg)
 const isTable = computed(() => props.data.shape === 'table')
 const badge = computed(() => (isCode.value ? codeBadge(props.data.technology) : undefined))
 // A UML classifier (J89), whatever its kind (a piece of code too): its keywords in guillemets
@@ -692,6 +699,7 @@ function commitText() {
       'takes-note': takesNote,
       'takes-drop': takesDrop,
       'is-tapped': tapped,
+      'is-drawn': drawing !== undefined,
     }"
     :data-takes-note="takesNote || undefined"
     :data-fill="fill"
@@ -722,6 +730,59 @@ function commitText() {
         <path v-for="dot in outline.filled ?? []" :key="dot" :d="dot" class="card-shape-filled" />
       </g>
     </svg>
+    <!-- Kept as drawn (J181): its figures as the drawing has them, marked red until converted. -->
+    <div v-if="drawing" data-testid="card-drawing" class="card-drawing pointer-events-none absolute inset-0">
+      <svg class="size-full overflow-visible" :viewBox="`0 0 ${drawing.width} ${drawing.height}`" aria-hidden="true">
+        <template v-for="(part, at) in drawing.parts" :key="at">
+          <path
+            v-if="part.type === 'path'"
+            :d="part.d"
+            :stroke="part.stroke ?? 'none'"
+            :stroke-width="part.strokeWidth ?? 1"
+            :stroke-dasharray="drawnDash(part)"
+            :fill="part.fill ?? 'none'"
+            :opacity="part.opacity"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <ellipse
+            v-else-if="part.type === 'ellipse'"
+            :cx="part.cx"
+            :cy="part.cy"
+            :rx="part.rx"
+            :ry="part.ry"
+            :stroke="part.stroke ?? 'none'"
+            :stroke-width="part.strokeWidth ?? 1"
+            :stroke-dasharray="drawnDash(part)"
+            :fill="part.fill ?? 'none'"
+            :opacity="part.opacity"
+          />
+          <text
+            v-else-if="part.type === 'text'"
+            :x="drawnText(part).x"
+            :y="part.y"
+            :font-size="part.size"
+            :text-anchor="drawnText(part).anchor"
+            :fill="part.colour ?? 'currentColor'"
+            :opacity="part.opacity"
+          ><tspan v-for="(line, row) in drawnText(part).lines" :key="row" :x="drawnText(part).x" :dy="row === 0 ? part.size : part.size * 1.25">{{ line }}</tspan></text>
+          <image v-else-if="part.type === 'image'" :x="part.x" :y="part.y" :width="part.width" :height="part.height" :href="part.href" :opacity="part.opacity" preserveAspectRatio="none" />
+        </template>
+      </svg>
+    </div>
+    <Button
+      v-if="drawing"
+      variant="outline"
+      size="xs"
+      class="card-convert nodrag nopan absolute top-full left-1/2 z-10 mt-1.5 -translate-x-1/2 text-[11px] whitespace-nowrap shadow-sm"
+      :title="frozenWhy ?? (locked ? 'Unlock the diagram to convert it' : 'Make it a shape of ours: pick which')"
+      :disabled="locked"
+      @click.stop="actions?.changeKind(id)"
+      @dblclick.stop
+    >
+      <ShapesIcon aria-hidden="true" />
+      Convert to Drillgram shape
+    </Button>
     <!-- A node of a UML activity (J106): a control node's sign fills its card; a call behavior
          action has UML's rake in its bottom right corner. `data-node` says its metaclass. -->
     <svg
@@ -810,7 +871,11 @@ function commitText() {
 
     <!-- A case's subject (SysML 7/10): the frame around the case, named in its top left corner. -->
     <span v-if="subjectFrame !== undefined" data-testid="sysml-subject-frame" role="img" :aria-label="`Subject ${subjectFrame}`" class="subject-frame-name">{{ subjectFrame }}</span>
-    <div ref="body" class="card-body relative flex min-h-0 w-full flex-1 flex-col items-center gap-1" :class="newText !== undefined ? 'justify-start pt-3' : isIconNode ? 'justify-start' : 'justify-center'">
+    <div
+      ref="body"
+      class="card-body relative flex min-h-0 w-full flex-1 flex-col items-center gap-1"
+      :class="[newText !== undefined ? 'justify-start pt-3' : isIconNode ? 'justify-start' : 'justify-center', drawing && newName === undefined && newText === undefined && 'sr-only']"
+    >
       <p v-if="keywords" data-testid="uml-keywords" class="card-uml-keywords">{{ keywords }}</p>
       <!-- An actor (SysML 7/10): a stick figure over its keyword. -->
       <svg v-if="!keywords && sysml?.metaclass === 'ActorUsage'" data-testid="sysml-stick-figure" class="shrink-0" :width="STICK_FIGURE.width" :height="STICK_FIGURE.height" :viewBox="`0 0 ${STICK_FIGURE.width} ${STICK_FIGURE.height}`" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">

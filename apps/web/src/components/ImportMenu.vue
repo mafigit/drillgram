@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
-import { CombineIcon, ContainerIcon, ExternalLinkIcon, FileCodeIcon, FolderUpIcon, LibraryBigIcon, FileTextIcon, FileUpIcon, LoaderCircleIcon, PenToolIcon, StickyNoteIcon } from '@lucide/vue'
+import { CombineIcon, ContainerIcon, ExternalLinkIcon, FileCodeIcon, FolderUpIcon, LibraryBigIcon, FileTextIcon, FileUpIcon, LoaderCircleIcon, NetworkIcon, PenToolIcon, StickyNoteIcon } from '@lucide/vue'
 import type { MenuEntry } from '../lib/menuEntry'
-import { composeFormat, d2Format, excalidrawFormat, isExcalidrawText, mermaidFormat, miroPastedDiagram, miroPdfPagesDiagram, readMiroBoard, xmiFormat } from '@drillgram/model'
+import { composeFormat, d2Format, drawioFormat, excalidrawFormat, isDrawioText, isExcalidrawText, mermaidFormat, miroPastedDiagram, miroPdfPagesDiagram, readMiroBoard, xmiFormat } from '@drillgram/model'
 import { isSysmlText, parseDiagramText } from '../lib/pastedKind'
 import { loadXmiReader } from '../lib/lazyModel'
 import type { Diagram } from '@drillgram/model'
@@ -25,6 +25,8 @@ const props = defineProps<{
   bringXmi?: (text: string) => Promise<string>
   /** Read an Excalidraw drawing off the main thread and put it on the open one (J180); answers with what came and was left out, in words. */
   bringExcalidraw?: (text: string) => Promise<string>
+  /** Read a draw.io diagram off the main thread and put it on the open one (J182); answers with what came and was left out, in words. */
+  bringDrawio?: (text: string) => Promise<string>
   /** Read SysML v2 text, or a folder's files as one model (J150), and put it on the open one (J141), off the main thread; throws with its line and column (and file) where it does not read. */
   bringSysml?: (text: string | readonly SysmlFile[]) => Promise<unknown>
   disabled?: boolean
@@ -39,7 +41,7 @@ const SYSML_FORMAT = { id: 'sysml', name: 'SysML v2' }
 /** The languages chosen on purpose, last in the menu: UML's XMI, SysML v2 (J117). */
 const MODELLING = new Set<string>([xmiFormat.id, SYSML_FORMAT.id])
 /** Drawings of another tool (J180): beside Miro, not with the text formats. */
-const DRAWN = new Set<string>([excalidrawFormat.id])
+const DRAWN = new Set<string>([excalidrawFormat.id, drawioFormat.id])
 
 const FORMATS: { format: { id: string; name: string }; hint: string; accept: string; icon: typeof FileCodeIcon; example: string }[] = [
   {
@@ -72,6 +74,15 @@ const FORMATS: { format: { id: string; name: string }; hint: string; accept: str
     accept: '.excalidraw,.json,.md,.txt',
     icon: PenToolIcon,
     example: '{\n  "type": "excalidraw",\n  "elements": [ … ]\n}',
+  },
+  // J182: a .drawio file or shapes copied in draw.io; its first page comes in as it is drawn, what
+  // has no shape of ours kept as drawn (J181).
+  {
+    format: drawioFormat,
+    hint: 'A diagram, or copied shapes',
+    accept: '.drawio,.dio,.xml,.txt',
+    icon: NetworkIcon,
+    example: '<mxfile>\n  <diagram name="Page-1">…</diagram>\n</mxfile>',
   },
   // J114: a UML model of Drillgram or of another tool; what was left out is said after.
   {
@@ -277,6 +288,22 @@ async function bring() {
           ? 'This does not read as SysML v2: a model starts with a package or a definition, as "package Robots {" or "part def Arm;" do. Nothing was imported.'
           : `${said} Nothing was imported: mend the ${files ? 'file' : 'text'} and import it again.`
       if (!files) await caretAt(said)
+    } finally {
+      working.value = false
+    }
+    return
+  }
+  // A draw.io diagram (J182), chosen or pasted where another format was: read off the main thread.
+  if (props.bringDrawio && (item.format.id === drawioFormat.id || isDrawioText(text.value))) {
+    working.value = true
+    try {
+      const said = await props.bringDrawio(text.value)
+      working.value = false
+      await nextTick()
+      report.value = { from: drawioFormat.name, text: said }
+      chosen.value = undefined
+    } catch (error) {
+      problem.value = error instanceof Error ? error.message : String(error)
     } finally {
       working.value = false
     }

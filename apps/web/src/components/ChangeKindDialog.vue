@@ -23,7 +23,8 @@ const said = (shape: Shape, library: string, now: boolean) => `${shape.label} ($
 const groups = computed(() =>
   props.libraries.map((library) => ({
     name: library.name,
-    shapes: library.shapes.map((shape) => ({ shape, now: props.box !== undefined && isKindOf(props.box, shape) })),
+    // A box kept as drawn (J181) is no kind of ours yet: nothing is what it is now.
+    shapes: library.shapes.map((shape) => ({ shape, now: props.box !== undefined && props.box.svg === undefined && isKindOf(props.box, shape) })),
   })),
 )
 </script>
@@ -31,8 +32,12 @@ const groups = computed(() =>
 <template>
   <CommandDialog
     :open="box !== undefined"
-    :title="box ? `Change the kind of &quot;${box.name}&quot;` : ''"
-    description="Pick what it is. It keeps its name, parts and lines; what the new kind cannot carry goes, and undo takes it back."
+    :title="!box ? '' : box.svg ? `Convert &quot;${box.name}&quot; to a Drillgram shape` : `Change the kind of &quot;${box.name}&quot;`"
+    :description="
+      box?.svg
+        ? 'Pick the shape it is. It keeps its name, place and lines, and is drawn as that shape from then on; undo takes it back to the drawing.'
+        : 'Pick what it is. It keeps its name, parts and lines; what the new kind cannot carry goes, and undo takes it back.'
+    "
     @update:open="(open: boolean) => open || emit('close')"
   >
     <CommandInput placeholder="Find a kind" aria-label="Find a kind" />

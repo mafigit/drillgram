@@ -296,6 +296,7 @@ export const agentTools = {
     + 'left_off lists the boxes the view leaves off, which its note names ("Left off this view"); each box lists its tag IDs (tags). '
     + 'A box with architecture decisions names their numbers (decisions). attached names the box each sticky note and port is stuck on; on the view '
     + 'inside a box, on_frame lists the IDs of that box\'s ports, which stand on its frame. '
+    + 'A box an import kept as drawn (J181: figures a drawing has no shape of ours for) carries its figures as svg, its card marked red; change_box_kind makes it a shape of ours. '
     + 'title is the title: in the notation c4 its C4 type and scope ("Container View: Shop"), else its name; view.diagram_type '
     + 'the C4 diagram type read off what the view shows, only in the notation c4 (none inside a plain box). key lists the entries of its key (every kind, '
     + 'shape, icon, colour and line style on it), each with its ID, label and the meaning the workspace gives it.', z.object({}), 'read'),
@@ -566,7 +567,7 @@ export const agentTools = {
     z.object({ box_ids: ids.optional(), short_paths: z.boolean().optional() })),
   load_example: tool(`Load an example of the catalogue as one undoable edit: a whole set of diagrams to build on. An empty workspace it fills; else its boxes come onto the visible diagram, to the right of what is there, and its other views come along. The examples: ${exampleList}. Without one, the C4 bookshop.`,
     z.object({ example: exampleId.optional() }), 'add'),
-  import_diagram: tool('Import Mermaid C4, Mermaid flowchart, Mermaid class diagram, Mermaid state diagram, Mermaid sequence diagram, D2 text, a Docker Compose file, XMI or an Excalidraw drawing into the visible diagram '
+  import_diagram: tool('Import Mermaid C4, Mermaid flowchart, Mermaid class diagram, Mermaid state diagram, Mermaid sequence diagram, D2 text, a Docker Compose file, XMI, an Excalidraw drawing or a draw.io diagram into the visible diagram '
     + 'as one undoable edit. compose: each service is a container (technology: its image without registry and digest, or build: <context>), '
     + 'depends_on and links are relationships "Depends on"; on the Overview they go in a new software system named after the project, '
     + 'in an open software system they become its containers. xmi: a UML model in XMI 2.1 or 2.5 (Drillgram\'s own export comes back without loss; '
@@ -575,8 +576,13 @@ export const agentTools = {
     + '(type excalidraw/clipboard) or an Excalidraw for Obsidian .excalidraw.md (compressed or not), brought in as drawn: each rectangle, ellipse '
     + '(circle), diamond and sticky note (stuck on the shape it lies on) a box named by its text, with its fill as the nearest paper colour, where it lies and as large (larger only where its text '
     + 'needs it); a text on its own a text box; an Excalidraw frame, or a shape drawn round others, a frame of the view round their boxes; an arrow or '
-    + 'line from shape to shape (bound, or ending on or near one) a connection with its label, nearest colour and dashed or dotted line. Free drawing, '
-    + 'images and groups are left out; report says what came and what was left out. A Miro board likewise keeps its places (the Import menu only). A sequence diagram (Mermaid\'s sequenceDiagram, or XMI of an '
+    + 'line from shape to shape (bound, or ending on or near one) a connection with its label, nearest colour and dashed or dotted line. A group of '
+    + 'figures, a free drawing, an image and a line joining no two shapes come in kept as drawn (svg in read_diagram), to be converted with change_box_kind; '
+    + 'report says what came and what was left out. drawio: a .drawio file (packed pages too) or an mxGraphModel copied in draw.io; its first page '
+    + 'comes in as drawn: each shape we have a shape for (rectangle, ellipse, rhombus, cylinder, cloud, document, flowchart shapes, ...; umlActor a '
+    + 'person) a box named by its label (HTML taken off; later lines its description) with its nearest paper colour, where it lies and as large; a swimlane '
+    + 'or container a frame round what it holds; an edge between shapes a connection with its label, nearest colour and dashes; a shape of a '
+    + 'library we have none for (AWS, Azure, ...), an image and an edge joining no two shapes kept as drawn; report names the other pages, left out. A Miro board likewise keeps its places (the Import menu only). A sequence diagram (Mermaid\'s sequenceDiagram, or XMI of an '
     + 'interaction and nothing else) imported on a view that is no sequence diagram becomes a sequence diagram of its own beside it, named after '
     + 'its title, which opens: view_id is that view. Its participants are the boxes of their names. A communication diagram as Drillgram\'s D2 or '
     + 'Mermaid export writes it is its interaction again (messages with their kinds, operations and fragments): into an open communication diagram, '
@@ -584,8 +590,8 @@ export const agentTools = {
     + 'names the interaction of the workspace whose name its text gives (its arguments left aside), when exactly one other than its own has it; '
     + 'else none, and read_diagram says why (no_interaction). A message of XMI on a gate (UML\'s, of a ref or of its interaction) keeps it: '
     + 'read_diagram gives the message its gate (end, name, ref_id: the ref, none for the interaction\'s own) and the ref its gates (name, '
-    + 'direction in or out, message_id); its end there is the lifeline it reaches through the gate. Answers with report (xmi, excalidraw): what was read and what was skipped.',
-    z.object({ format: z.enum(['mermaid', 'd2', 'compose', 'xmi', 'excalidraw']), text: z.string().min(1).max(2_000_000) }), 'add'),
+    + 'direction in or out, message_id); its end there is the lifeline it reaches through the gate. Answers with report (xmi, excalidraw, drawio): what was read and what was skipped.',
+    z.object({ format: z.enum(['mermaid', 'd2', 'compose', 'xmi', 'excalidraw', 'drawio']), text: z.string().min(1).max(2_000_000) }), 'add'),
   import_sysml: tool('Import SysML v2 text (a .sysml file, based on OMG SysML 2.0) into the visible diagram as one undoable edit. Each package becomes '
     + 'a box (a folder) with what is in it inside, each part, port, attribute and item definition or usage a box with sysml data, nested in its owner '
     + '(a port on its owner\'s border; an attribute a row of its owner\'s compartment where a row says it); specializations, subsettings, '
@@ -770,7 +776,8 @@ export const agentTools = {
     + 'and only with their yes call again with overwrite: true. Returns the same as tutorial_status.',
     z.object({ module: z.number().int().min(0).max(1_000), overwrite: z.boolean().optional() }), 'edit'),
   change_box_kind: tool('Change what kind a box is (kind, and its outline as shape, what it is in UML as uml, or in SysML v2 as sysml), e.g. a plain box of a '
-    + 'sketch into a softwareSystem or a person. It keeps its ID, name, description, tags, decisions, parts and relationships; shape is the '
+    + 'sketch into a softwareSystem or a person, or a box an import kept as drawn (svg, J181) into a shape of ours, which drops its drawing. '
+    + 'It keeps its ID, name, description, tags, decisions, parts and relationships; shape is the '
     + 'outline of the new kind (none: the plain one). What the new kind cannot carry goes, and dropped lists it in words: a technology on a '
     + 'kind without one, external on what is no person or software system, instances on what is no deploymentNode, columns on what is no '
     + 'table, UML or SysML data the new metaclass has not; a kind without uml (or sysml) has no UML (or SysML) data. technology: what code is in now ("Rust struct"); else the box keeps its own where the new '

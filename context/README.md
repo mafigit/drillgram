@@ -1103,7 +1103,8 @@ Project started 2026-11-03.
   which not every team allows). Frames are boxes with their items inside; sticky notes,
   shapes, texts and cards are boxes (first line the name, the rest the description, a shape's
   outline where we have it); connectors are connections with their captions and colour;
-  images, documents and embeds only where a connector ends at them. Every shape of Miro's
+  images, documents and embeds without a place only where a connector ends at them (with one,
+  kept as drawn: see below). Every shape of Miro's
   panel comes as one of ours (`SHAPES` in `miro.ts`: the API's names and the libraries'
   element names, read off a board holding them all through Miro's MCP server). From the PDF by
   its outline: corners after simplifying the outline, matched against corner lists of each
@@ -1130,10 +1131,52 @@ Project started 2026-11-03.
   round others, is a frame of the view round their cards (not a box with parts: the drawing shows
   them side by side), with its colour where the shape had one. Arrows and lines from shape to
   shape, bound or ending on or within 16 px of one, are connections with their label, nearest
-  line colour and dashes; an arrow pointing back only is turned round. Free drawing, images (but
-  where an arrow is bound to one), lines that join no two shapes and Excalidraw's groups, which
-  draw nothing, are left out. Checked on Excalidraw's own banner scene and the plugin's test
-  drawings (2026-12-16).
+  line colour and dashes; an arrow pointing back only is turned round. Names follow the texts in
+  reading order, top to bottom; a sign before the first word (an emoji) is no part of the name.
+  Checked on Excalidraw's own banner scene and the plugin's test drawings (2026-12-16).
+- Kept as drawn (J181, 2026-12-17): what has no shape of ours comes in as a box whose card shows
+  its figures as SVG, outlined red and dashed, with "Convert to Drillgram shape" under it, which
+  opens the list of "Change kind…" (J122); picked, the box is that shape and its drawing goes
+  (`changedKind`); undo brings it back. Such a box carries `svg` (`SvgDrawing` in
+  `svgDrawing.ts`: paths, ellipses, texts, images, in the box's own pixels), never markup: the
+  card draws each figure with an element of its own, `svgDrawingProblem` checks each for its form
+  (no script, no address but an image's own `data:` one, no CSS in a colour) wherever a diagram
+  is read or a workspace loaded, and black is the theme's text (`currentColor`). From Excalidraw:
+  the figures a group holds as one (two figures at least, at most one text that says something;
+  else the group is a part of the drawing grouped, and its groups within are tried: a database of
+  ellipses and lines, a load balancer, a stick figure), named by all their caption says, a text
+  lying on them included; arrows bound to any figure of it join its box. A free drawing, an
+  image with its own file, and a line or arrow that joins no two shapes are such a box each. A
+  drawn box keeps its size, lies where drawn over other cards too and moves none (`asDrawn` in
+  `placeEach`, the stuck ones of `laidOut`); a text on its own grows round its middle, so an
+  underline stays under it. Tried on a public system-design drawing of 162 elements (a file
+  store: 73 boxes and 37 connections with three lines doubled before, 41 and 20 after, 21 of the
+  boxes drawn). Left out still: elements of a kind not read, empty frames, an image without its
+  file, a line of no length. Not drawn yet: the rotation of an element, Excalidraw's
+  hand-drawn roughness and its fonts; the app's SVG export draws a drawn box as a plain one.
+- draw.io diagrams (J182, 2026-12-17): "Import", then "draw.io" (beside Excalidraw under "From
+  other tools"), or one pasted where another format was chosen, MCP `import_diagram` format
+  `drawio`. Reads a `.drawio` file (`<mxfile>`, its pages written out or packed: base64 of raw
+  DEFLATE of the URI-escaped XML, unpacked by our own `inflate.ts`) or an `<mxGraphModel>` as
+  draw.io copies it; only the first page, the others named in the report. The light part
+  (`drawio.ts`: `isDrawioText`, the report) is in the model's index; the reader (`drawioRead.ts`,
+  on `parseXml` of the XMI import) is the entry `@drillgram/model/drawio`, run in
+  `workers/drawio.worker.ts`. A shape we have (rectangle, ellipse, rhombus, cylinder, cloud,
+  document, the flowchart library, ...; `umlActor` a person) is a box where it lies, as large, its
+  HTML label as text (first line its name, the rest its description) and its fill the nearest
+  paper; a swimlane or `container=1` a frame round what it holds, a group nothing; an edge
+  between two boxes a connection (label, its edge labels, nearest colour, dashes, way round). Kept
+  as drawn (J181): a stencil of a library we have no shape for (AWS, Azure, Cisco: a plain outline
+  in its colours with its label, never draw.io's own stencil, per the decision on its libraries
+  above), an image (its `data:` picture only; one it links to is an outline and never fetched),
+  an edge that joins no two boxes. Left out: hidden cells, edges with nothing to draw, empty
+  containers.
+- Kept as drawn from Miro (J67, J181, 2026-12-17): where a paste or the token says where an
+  item lies, a shape or stencil whose name we have no shape for (not a plain rectangle) and an
+  image, document, embed or link preview, joined or not, come in as an outline of their size in
+  their fill with their text (Miro gives no figure of theirs; an image's address is never
+  fetched). Such a box holds nothing and takes no sticky note. The PDF way has no places: as
+  before.
 - Large imports (2026-12-16): what lies in what, and what an arrow's end is near, is found by
   cells of the plane (`Grid` in `excalidraw.ts`), the cards an import places are placed in one
   pass (`placeEach`, `PlacedCards` in `workspace.ts`), the spread of a file's places is checked

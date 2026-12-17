@@ -7,6 +7,8 @@ import type { UmlProfile } from '../uml/profile'
 import type { CommunicationOutline } from '../uml/communicationText'
 import { sysmlConnectionProblem, sysmlElementProblem, sysmlSourceProblem } from '../sysml/model'
 import { sysmlDiagramViewsProblem } from '../sysml/viewData'
+import { svgDrawingProblem } from './svgDrawing'
+import type { SvgDrawing } from './svgDrawing'
 import type { SysmlDiagramView } from '../sysml/viewData'
 import type { SysmlConnection, SysmlElement, SysmlSource } from '../sysml/model'
 
@@ -405,6 +407,12 @@ export interface DiagramElement {
    * SysML v2 text keeps it (SysML 3/10, the layout of that view); the other formats leave it out.
    */
   viewEnclosing?: boolean
+  /**
+   * Its figures as a drawing has them, where an import had no shape of ours for them (J181):
+   * its card shows them, marked, until it is converted to a shape of ours ("Change kind…"),
+   * which drops them. Only Drillgram's own files keep them; the other formats leave them out.
+   */
+  svg?: SvgDrawing
 }
 
 export interface Relationship {
@@ -650,6 +658,11 @@ export function validateDiagram(diagram: Diagram): void {
   for (const element of diagram.elements) {
     if (element.fill === undefined) continue
     if (!isFillColour(element.fill)) throw new DiagramFormatError(`Element ${element.id} has an unknown fill: ${String(element.fill)}`)
+  }
+  for (const element of diagram.elements) {
+    if (element.svg === undefined) continue
+    const problem = svgDrawingProblem(element.svg)
+    if (problem !== undefined) throw new DiagramFormatError(`Element ${element.id}: ${problem}`)
   }
   for (const element of diagram.elements) {
     if (element.icons === undefined) continue

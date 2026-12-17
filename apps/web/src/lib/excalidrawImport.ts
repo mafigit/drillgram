@@ -3,14 +3,14 @@ import type { ExcalidrawRead } from '@drillgram/model'
 // Reading an Excalidraw drawing for the import (J180) in a worker (`workers/excalidraw.worker.ts`),
 // so the page never stops while a large drawing is read: each request gets its own answer.
 
-type Answer = { id: number; read: ExcalidrawRead } | { id: number; error: string }
+type Answer<R> = { id: number; read: R } | { id: number; error: string }
 
-/** `readExcalidraw` asked of a worker. */
-export function excalidrawThrough(worker: Pick<Worker, 'postMessage' | 'addEventListener'>): (text: string) => Promise<ExcalidrawRead> {
-  const waiting = new Map<number, { resolve: (read: ExcalidrawRead) => void; reject: (error: Error) => void }>()
+/** A reader of a drawing asked of a worker that answers as `workers/excalidraw.worker.ts` does: Excalidraw's, draw.io's (J182). */
+export function readerThrough<R>(worker: Pick<Worker, 'postMessage' | 'addEventListener'>): (text: string) => Promise<R> {
+  const waiting = new Map<number, { resolve: (read: R) => void; reject: (error: Error) => void }>()
   let next = 0
   worker.addEventListener('message', (event) => {
-    const data = (event as MessageEvent<Answer>).data
+    const data = (event as MessageEvent<Answer<R>>).data
     const asker = waiting.get(data.id)
     waiting.delete(data.id)
     if ('error' in data) asker?.reject(new Error(data.error))
@@ -27,6 +27,9 @@ export function excalidrawThrough(worker: Pick<Worker, 'postMessage' | 'addEvent
       worker.postMessage({ id, text })
     })
 }
+
+/** `readExcalidraw` asked of a worker. */
+export const excalidrawThrough = (worker: Pick<Worker, 'postMessage' | 'addEventListener'>) => readerThrough<ExcalidrawRead>(worker)
 
 let background: ((text: string) => Promise<ExcalidrawRead>) | undefined
 

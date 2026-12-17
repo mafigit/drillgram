@@ -1,6 +1,6 @@
 import type { ComputedRef, InjectionKey, Ref } from 'vue'
 import type { Edge, Node } from '@xyflow/vue'
-import type { BorderSide, BoxShape, ElementKind, LineColour, LineStyle, FillColour, SysmlConnection, SysmlConnectionMetaclass, SysmlElement, TableColumn, UmlConnection, UmlElement, UmlStereotype } from '@drillgram/model'
+import type { BorderSide, BoxShape, ElementKind, LineColour, LineStyle, FillColour, SvgDrawing, SysmlConnection, SysmlConnectionMetaclass, SysmlElement, TableColumn, UmlConnection, UmlElement, UmlStereotype } from '@drillgram/model'
 import type { EndsForm, RelationshipKind } from './umlForm'
 import type { SysmlLineForm } from './sysmlLineForm'
 import type { FarLabel } from './farLabels'
@@ -54,6 +54,8 @@ export type ObjectNode = Node<
     leavable?: boolean
     /** Gathered from other workspaces (J99): their names, "Payments team and Core team". */
     linkedFrom?: string
+    /** Kept as drawn (J181): its figures, which the card shows, marked, with the button that converts it. */
+    svg?: SvgDrawing
   },
   'object'
 >

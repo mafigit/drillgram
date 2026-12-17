@@ -10,7 +10,8 @@
     "./sysml-text": "./src/sysml/text/index.ts",
     "./xmi-read": "./src/xmiReadEntry.ts",
     "./excalidraw": "./src/diagram/excalidraw.ts",
-    "./tutorial-integrity": "./src/tutorial/integrity.ts"
+    "./tutorial-integrity": "./src/tutorial/integrity.ts",
+    "./drawio": "./src/diagram/drawioRead.ts"
   },
   "types": "./src/index.ts",
   "scripts": {
@@ -18,6 +19,7 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "@types/node": "^24.13.4",
     "fast-check": "^4.10.3",
     "typescript": "~6.0.0",
     "vitest": "^4.1.11"

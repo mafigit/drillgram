@@ -1,6 +1,7 @@
 import type { C4Level } from '../index'
 import { COLUMN_KEYS, DiagramFormatError, sourcesProblem, ELEMENT_ID, ELEMENT_KINDS, canHaveShape, columnsProblem, isBoxShape, isGroupStyle, isLineColour, isLineStyle, isFillColour, tidyInstances, validateDiagram } from './model'
 import type { BoxShape, SourceLink, ColumnKey, Diagram, DiagramElement, DiagramLayout, DiagramFrame, ElementKind, GroupStyle, LineColour, LineStyle, FillColour, ReferredInteraction, Relationship, TableColumn } from './model'
+import { svgDrawingProblem } from './svgDrawing'
 import { UML_METACLASSES, copyUml, isViewNotation, notationInside, opensOntoInteraction, sameUml, tidyUmlConnection, tidyUmlElement, umlConnectionProblem, umlElementProblem, umlShape } from '../uml/model'
 import { interactionViewOf } from '../uml/interactionOverviewEvents'
 import { inlineMessageLines, interactionName, isInteractionNode } from '../uml/interactionOverview'
@@ -1661,7 +1662,9 @@ export interface BoxKind {
 }
 
 /** A kind in a few words, with its article: "a container", "a cylinder", "a UML class", "a SysML part definition". */
-export function kindInWords(box: { kind: ElementKind; shape?: BoxShape; uml?: { metaclass: string; kind?: string }; sysml?: { metaclass: string } }): string {
+export function kindInWords(box: { kind: ElementKind; shape?: BoxShape; uml?: { metaclass: string; kind?: string }; sysml?: { metaclass: string }; svg?: unknown }): string {
+  // Kept as drawn (J181): a drawing until it is converted to a shape of ours.
+  if (box.svg !== undefined) return 'a drawing'
   const words = (name: string) => name.replace(/([a-z])([A-Z0-9])/g, '$1 $2').toLowerCase()
   const KIND: Record<ElementKind, string> = {
     box: 'box',
@@ -1726,6 +1729,8 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 /** Whether a box is that kind already: its kind, outline, metaclasses and pseudostate, its icon and code's technology where said. */
 function sameKind(object: ModelObject, to: BoxKind): boolean {
   return (
+    // A box kept as drawn (J181) is no kind of ours yet: any is one to convert it to.
+    object.svg === undefined &&
     object.kind === to.kind &&
     object.shape === to.shape &&
     object.uml?.metaclass === to.uml &&
@@ -1742,7 +1747,8 @@ function sameKind(object: ModelObject, to: BoxKind): boolean {
  * `tidySysmlElement`), and a kind with no metaclass of theirs has none of their data.
  */
 function changedKind(object: ModelObject, to: BoxKind): ModelObject {
-  const { technology: _t, external: _e, shape: _s, columns: _c, instances: _i, uml: _u, sysml: _y, icons: _icons, ...rest } = object
+  // Its drawing (J181) goes: it is a shape of ours now.
+  const { technology: _t, external: _e, shape: _s, columns: _c, instances: _i, uml: _u, sysml: _y, icons: _icons, svg: _svg, ...rest } = object
   const technology = !hasTechnology(to.kind) ? undefined : to.technology !== undefined && to.technology.trim() !== '' ? to.technology.trim() : object.technology
   const shape = canHaveShape(to.kind) ? to.shape : undefined
   const uml = to.uml === undefined ? undefined : tidyUmlElement({ ...object.uml, metaclass: to.uml, kind: to.pseudostate })
@@ -3858,6 +3864,8 @@ export function importDiagram(
       ...(element.shape !== 'stickyNote' && validIcons(element.icons) && element.icons.length > 0 && { icons: [...element.icons] }),
       ...(tidyUmlElement(element.uml) && { uml: tidyUmlElement(element.uml) }),
       ...(tidySysmlElement(element.sysml) && { sysml: sourced(tidySysmlElement(element.sysml)) }),
+      // Kept as drawn (J181): its figures, until it is converted to a shape of ours.
+      ...(element.svg !== undefined && { svg: element.svg }),
     })
   }
   let next = ws.model.connections.length + 1
@@ -3924,7 +3932,7 @@ export function importDiagram(
         .map((object) => {
           const given = wanted(object.id)
           const size = ownSize(object) ?? (given && isSize({ width: given.width, height: given.height }) ? { width: given.width!, height: given.height! } : undefined)
-          return { id: object.id, at: point(object.id), size }
+          return { id: object.id, at: point(object.id), size, ...(object.svg !== undefined && { asDrawn: true }) }
         }),
     )
     // A note stuck on a card lies where it is wanted, on anything; else over the card's top right corner.
@@ -4289,6 +4297,10 @@ export function validateWorkspace(ws: Workspace): void {
     if (object.fill !== undefined && !isFillColour(object.fill)) {
       throw new DiagramFormatError(`Object ${object.id} has an unknown fill: ${String(object.fill)}`)
     }
+    if (object.svg !== undefined) {
+      const problem = svgDrawingProblem(object.svg)
+      if (problem !== undefined) throw new DiagramFormatError(`Object ${object.id}: ${problem}`)
+    }
     if (object.columns !== undefined) {
       if (object.shape !== 'table') throw new DiagramFormatError(`Object ${object.id} has columns but is no table`)
       const problem = columnsProblem(object.columns)
@@ -4644,7 +4656,7 @@ export function placeWanted(view: View, objectId: string, at?: Point, size?: Siz
  * `placeWanted` for many cards in turn, each seeing those before it, in one pass: the view is not
  * copied for each card (J180: an import of 6,000 cards took 10 s on the page's thread).
  */
-export function placeEach(view: View, cards: readonly { id: string; at?: Point; size?: Size }[]): View {
+export function placeEach(view: View, cards: readonly { id: string; at?: Point; size?: Size; asDrawn?: boolean }[]): View {
   if (cards.length === 0) return view
   const positions = { ...view.positions }
   const sizes: Record<string, Size> = { ...view.sizes }
@@ -4661,7 +4673,9 @@ export function placeEach(view: View, cards: readonly { id: string; at?: Point; 
   let sized = false
   for (const card of cards) {
     const size = card.size ?? CARD
-    let to = card.at && free(card.at, size) ? card.at : undefined
+    // Kept as drawn (J181): where the drawing has it, on another card too (an underline under its
+    // text), and in the way of none.
+    let to = card.at && (card.asDrawn === true || free(card.at, size)) ? card.at : undefined
     // As `firstFree`: the grid's slots from the count of cards on, clear of the cards and the frames.
     for (let index = count; to === undefined; index++) {
       const slot = gridSlot(index)
@@ -4674,7 +4688,7 @@ export function placeEach(view: View, cards: readonly { id: string; at?: Point; 
       if (card.size.width === CARD.width && card.size.height === CARD.height) delete sizes[card.id]
       else sizes[card.id] = { width: card.size.width, height: card.size.height }
     }
-    if (view.attached?.[card.id] === undefined) near.put(card.id, to, cardSize(work, card.id))
+    if (view.attached?.[card.id] === undefined && card.asDrawn !== true) near.put(card.id, to, cardSize(work, card.id))
   }
   // As `place` leaves it: the sizes last once a card brought one, and none when there are none.
   if (!sized) return { ...view, positions }

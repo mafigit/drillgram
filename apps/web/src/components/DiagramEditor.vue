@@ -192,6 +192,7 @@ import {
   stereotypesAvailable,
   xmiReportText,
   excalidrawReportText,
+  drawioReportText,
   ownSize,
   sysmlDiagramOfView,
   canMoveSysmlView,
@@ -353,6 +354,7 @@ import type { SysmlFile } from '@drillgram/model/sysml-text'
 import { drawnPlaces } from '../lib/drawnPlaces'
 import { laidOut } from '../lib/laidOut'
 import { readExcalidrawInBackground } from '../lib/excalidrawImport'
+import { readDrawioInBackground } from '../lib/drawioImport'
 import { sysmlPlaces } from '../lib/sysmlPlaces'
 import { sysmlViewPlaces } from '../lib/sysmlViewPlaces'
 import type { SysmlArrange } from '../lib/sysmlPlaces'
@@ -1205,6 +1207,7 @@ function agentEditorOf(): AgentEditor {
     importDiagram: asAgent(bringDiagram),
     importXmi: asAgent(bringXmi),
     importExcalidraw: asAgent(bringExcalidraw),
+    importDrawio: asAgent(bringDrawio),
     importSysml: asAgent(bringSysml),
     exportScene,
     file: viewerFile,
@@ -2502,6 +2505,8 @@ function rebuildNodes() {
       ...((isStickyNote(object) || isPort(object)) && { zIndex: 1001 }),
       ...(!isStickyNote(object) && !isPort(object) && nesting.has(object.id) && { zIndex: depthOf(object.id) }),
       ariaLabel: object.name,
+      // Kept as drawn (J181): so marked for what reads the page.
+      ...(object.svg && { domAttributes: { 'data-drawn': 'true' } as ObjectNode['domAttributes'] }),
       data: {
         name: object.name,
         kind: object.kind,
@@ -2538,6 +2543,7 @@ function rebuildNodes() {
         leavable: canLeaveOff(workspace.value, viewId.value, object.id),
         // Gathered from other workspaces (J99): where it came from.
         ...(object.sources && { linkedFrom: linkedFrom(object) }),
+        ...(object.svg && { svg: object.svg }),
       },
     }))
     // The containers first, so the picture draws what is in them over them.
@@ -3809,12 +3815,13 @@ async function bringDiagram(
   // place for in a row under them. The layout engine arranges a file with no layout.
   const sized = await sizedByFile(cardElements, given)
   signal?.throwIfAborted()
-  // A note the file places (a drawing's, J180) goes where it is, with the cards; it is no reason to spread them.
+  // A note the file places (a drawing's, J180) goes where it is, with the cards; it is no reason to
+  // spread them. Nor is what is kept as drawn (J181): an underline lies under its text, as drawn.
   const placedNotes = noteElements.filter((element) => given[element.id] !== undefined)
   const placed = laidOut(
     [...cardElements, ...placedNotes].map((element) => element.id),
     sized.places,
-    new Set([...cardElements, ...placedNotes].flatMap((element) => (element.attachedTo !== undefined || element.shape === 'stickyNote' ? [element.id] : []))),
+    new Set([...cardElements, ...placedNotes].flatMap((element) => (element.attachedTo !== undefined || element.shape === 'stickyNote' || element.svg !== undefined ? [element.id] : []))),
   )
   let laid = placed ?? cardElements.map((element, i) => ({
     id: element.id,
@@ -3903,11 +3910,17 @@ async function sizedByFile(
   const places: Record<string, Point & Partial<Size>> = {}
   // Each text measured in the page: a few at a time, so that a large file never holds the page up
   // (docs/agents/design.md; J180: 6,000 boxes of a drawing). The same text in the same size is measured once.
-  const measured = new Map<string, Point & Partial<Size>>()
+  const measured = new Map<string, Point & Size>()
   let probes = 0
   for (const [id, at] of Object.entries(given)) {
     const element = byId.get(id)
     if (!element || at.width === undefined || at.height === undefined || ownSize(element)) {
+      places[id] = at
+      continue
+    }
+    // Kept as drawn (J181): as large as its figures, which have no text of ours to make room for.
+    if (element.svg !== undefined) {
+      kept.add(id)
       places[id] = at
       continue
     }
@@ -3923,7 +3936,10 @@ async function sizedByFile(
       size = { x: 0, y: 0, width: Math.max(at.width, room.width), height: Math.max(at.height, room.height) }
       measured.set(key, size)
     }
-    places[id] = { x: at.x, y: at.y, width: size.width, height: size.height }
+    // A text on its own has no outline: grown, it grows round its middle, so its words stay where
+    // they were drawn (an underline kept as drawn stays under them, J181).
+    const [dx, dy] = shape === 'text' ? [(size.width - at.width) / 2, (size.height - at.height) / 2] : [0, 0]
+    places[id] = { x: at.x - dx, y: at.y - dy, width: size.width, height: size.height }
   }
   return { places, kept }
 }
@@ -3951,6 +3967,17 @@ async function bringExcalidraw(text: string, signal?: AbortSignal): Promise<stri
   signal?.throwIfAborted()
   await bringDiagram(read.diagram, signal)
   return excalidrawReportText(read)
+}
+
+/**
+ * Import a draw.io diagram (J182): its first page read off the main thread, brought as any diagram
+ * at its places. Says in words what came and what was left out.
+ */
+async function bringDrawio(text: string, signal?: AbortSignal): Promise<string> {
+  const read = await readDrawioInBackground(text)
+  signal?.throwIfAborted()
+  await bringDiagram(read.diagram, signal)
+  return drawioReportText(read)
 }
 
 /**
@@ -6494,6 +6521,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           :bring="bringDiagram"
           :bring-xmi="bringXmi"
           :bring-excalidraw="bringExcalidraw"
+          :bring-drawio="bringDrawio"
           :bring-sysml="importSysml"
           :gather="viewId === ROOT_VIEW_ID && !guest"
           @examples="showCatalogue = true"

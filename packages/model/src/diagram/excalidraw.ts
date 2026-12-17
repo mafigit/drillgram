@@ -1,5 +1,8 @@
 import { DiagramFormatError, nearestFillColour, nearestLineColour } from './model'
 import type { BoxShape, Diagram, DiagramElement, DiagramFrame, DrawnBox, Relationship } from './model'
+import { SVG_TEXT_COLOUR, keptAsDrawnText, svgDrawingProblem } from './svgDrawing'
+import { around, drawnColour, drawnRect, headAt, num, pathThrough } from './drawnParts'
+import type { SvgDrawing, SvgPaint, SvgPart } from './svgDrawing'
 
 // An Excalidraw drawing, read as boxes as it is drawn: a `.excalidraw` file (JSON, `type:
 // "excalidraw"`), what Excalidraw puts on the clipboard when elements are copied (`type:
@@ -11,8 +14,11 @@ import type { BoxShape, Diagram, DiagramElement, DiagramFrame, DrawnBox, Relatio
 //
 // What is drawn keeps its look and place: each shape its outline, fill and size where it lies
 // (`Diagram.layout`), each arrow its colour and dashes, a frame (Excalidraw's, or a shape drawn
-// round others) a frame of the view round the same cards. Free drawing, images and embeds are no
-// boxes, as Excalidraw's groups are no frames: they draw nothing.
+// round others) a frame of the view round the same cards. What has no shape of ours comes in as it
+// was drawn (J181), a box whose card shows its figures as SVG until it is converted: the figures
+// Excalidraw groups as one (a database of ellipses and lines, a stick figure), a free drawing, an
+// image, a line or arrow that joins no two shapes. A group that holds more than one text is a part
+// of the drawing grouped, not one figure: its shapes are read as any.
 
 /** An element of a drawing; only what is read here. */
 export interface ExcalidrawElement {
@@ -41,7 +47,20 @@ export interface ExcalidrawElement {
   startArrowhead?: string | null
   endArrowhead?: string | null
   link?: string | null
+  /** The groups it is in, the innermost first. */
+  groupIds?: string[]
+  /** An image's: its file among the drawing's `files`. */
+  fileId?: string | null
+  strokeWidth?: number
+  /** 0 to 100. */
+  opacity?: number
+  /** A text's. */
+  fontSize?: number
+  textAlign?: string
 }
+
+/** The files of a drawing (`files`): its images, by their id. */
+export type ExcalidrawFiles = Readonly<Record<string, { dataURL?: unknown; mimeType?: unknown } | undefined>>
 
 /** The shapes of a drawing that are boxes, and their outline. */
 const SHAPES = new Map<string, BoxShape | undefined>([
@@ -153,6 +172,11 @@ export function isExcalidrawText(text: string): boolean {
 
 /** The live elements of a drawing or a copy; throws with what is wrong in words. */
 export function excalidrawElements(text: string): ExcalidrawElement[] {
+  return excalidrawScene(text).elements
+}
+
+/** The live elements of a drawing or a copy, and its files; throws with what is wrong in words. */
+function excalidrawScene(text: string): { elements: ExcalidrawElement[]; files: ExcalidrawFiles } {
   let data: unknown
   try {
     data = JSON.parse(unwrapped(text))
@@ -164,10 +188,11 @@ export function excalidrawElements(text: string): ExcalidrawElement[] {
   if (!Array.isArray(scene.elements) || (scene.type !== undefined && scene.type !== 'excalidraw' && scene.type !== 'excalidraw/clipboard')) {
     throw new DiagramFormatError(NO_DRAWING)
   }
-  return scene.elements.filter((element): element is ExcalidrawElement => {
+  const elements = scene.elements.filter((element): element is ExcalidrawElement => {
     const e = asRecord(element)
     return typeof e.id === 'string' && e.id !== '' && typeof e.type === 'string' && e.isDeleted !== true && [e.x, e.y, e.width, e.height].every(isNumber)
   })
+  return { elements, files: asRecord(scene.files) as ExcalidrawFiles }
 }
 
 /** The lines of a text, trimmed, without empty ones. */
@@ -270,46 +295,230 @@ export interface ExcalidrawRead {
   left: ExcalidrawLeft
 }
 
-/** A drawing as a diagram of boxes, where and as it is drawn. */
-export function excalidrawDiagram(given: readonly ExcalidrawElement[]): Diagram {
-  return drawingOf(given).diagram
+/** A drawing as a diagram of boxes, where and as it is drawn; `files`, its images (`files` of the scene). */
+export function excalidrawDiagram(given: readonly ExcalidrawElement[], files: ExcalidrawFiles = {}): Diagram {
+  return drawingOf(given, files).diagram
 }
 
-function drawingOf(given: readonly ExcalidrawElement[]): ExcalidrawRead {
+/** A card of the drawing: a shape, a text on its own, or figures kept as drawn (`drawn`, J181). */
+type Card = { id: string; e: ExcalidrawElement; rect: Rect; drawn?: { parts: SvgPart[]; said: string[] } }
+
+/** The text a figure, a line or a drawing is named by where none is: the first of these. */
+const DRAWN_NAME: Record<string, string> = { freedraw: 'Drawing', image: 'Image', arrow: 'Arrow', line: 'Line' }
+/** Whether a line says something: a letter or a digit. */
+const SAYS = /[\p{L}\p{N}]/u
+
+/** Where an element's figure lies: a line's or a drawing's by its points, another's by its box. */
+function boundsOf(e: ExcalidrawElement): Rect {
+  const points = pointsOf(e)
+  if (points.length === 0) return rectOf(e)
+  const xs = points.map((p) => p.x)
+  const ys = points.map((p) => p.y)
+  const [x, y] = [Math.min(...xs), Math.min(...ys)]
+  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y }
+}
+
+/** The points of a line, an arrow or a free drawing, on the plane; none for another element. */
+function pointsOf(e: ExcalidrawElement): { x: number; y: number }[] {
+  if (!Array.isArray(e.points)) return []
+  return e.points.flatMap((p) => (Array.isArray(p) && isNumber(p[0]) && isNumber(p[1]) ? [{ x: e.x + p[0], y: e.y + p[1] }] : []))
+}
+
+/** How a figure is drawn: its outline, its ground where `filled`, dashes and opacity. */
+function paintOf(e: ExcalidrawElement, filled: boolean): SvgPaint {
+  const stroke = drawnColour(e.strokeColor)
+  const fill = filled ? drawnColour(e.backgroundColor) : undefined
+  const dash = e.strokeStyle === 'dashed' || e.strokeStyle === 'dotted' ? e.strokeStyle : undefined
+  const opacity = isNumber(e.opacity) && e.opacity >= 0 && e.opacity < 100 ? num(e.opacity / 100) : undefined
+  return {
+    ...(stroke !== undefined && { stroke }),
+    ...(isNumber(e.strokeWidth) && e.strokeWidth >= 0 && { strokeWidth: e.strokeWidth }),
+    ...(fill !== undefined && { fill }),
+    ...(dash !== undefined && { dash }),
+    ...(opacity !== undefined && { opacity }),
+  }
+}
+
+/** The figures of elements as SVG, from `origin`, in the order they are drawn; an image without its own file draws nothing. */
+function partsOf(elements: readonly ExcalidrawElement[], origin: { x: number; y: number }, files: ExcalidrawFiles): SvgPart[] {
+  const parts: SvgPart[] = []
+  for (const e of elements) {
+    const r = rectOf(e)
+    const [x, y] = [num(r.x - origin.x), num(r.y - origin.y)]
+    switch (e.type) {
+      case 'rectangle':
+      case 'stickynote':
+      case 'embeddable':
+      case 'iframe':
+        parts.push({ type: 'path', d: `M${x} ${y} L${num(x + r.width)} ${y} L${num(x + r.width)} ${num(y + r.height)} L${x} ${num(y + r.height)} Z`, ...paintOf(e, true) })
+        break
+      case 'diamond': {
+        const [cx, cy] = [num(x + r.width / 2), num(y + r.height / 2)]
+        parts.push({ type: 'path', d: `M${cx} ${y} L${num(x + r.width)} ${cy} L${cx} ${num(y + r.height)} L${x} ${cy} Z`, ...paintOf(e, true) })
+        break
+      }
+      case 'ellipse':
+        parts.push({ type: 'ellipse', cx: num(x + r.width / 2), cy: num(y + r.height / 2), rx: num(r.width / 2), ry: num(r.height / 2), ...paintOf(e, true) })
+        break
+      case 'line':
+      case 'arrow':
+      case 'freedraw': {
+        const points = pointsOf(e)
+        if (points.length === 0) break
+        const first = points[0]!
+        const last = points.at(-1)!
+        // A line drawn round back to where it starts is a figure, filled where it is.
+        const closed = e.type !== 'arrow' && points.length > 2 && first.x === last.x && first.y === last.y
+        parts.push({ type: 'path', d: points.length === 1 ? `${pathThrough(points, origin)} l0 0` : pathThrough(points, origin), ...paintOf(e, closed), ...(e.type === 'freedraw' && { stroke: drawnColour(e.strokeColor) ?? SVG_TEXT_COLOUR }) })
+        const { dash: _dash, fill: _fill, ...head } = paintOf(e, false)
+        const heads = [e.endArrowhead ? headAt(last, points.at(-2) ?? last, origin) : undefined, e.startArrowhead ? headAt(first, points[1] ?? first, origin) : undefined]
+        for (const d of heads) if (d !== undefined) parts.push({ type: 'path', d, ...head })
+        break
+      }
+      case 'text': {
+        const said = e.originalText ?? e.text ?? ''
+        if (said.trim() === '') break
+        const colour = drawnColour(e.strokeColor)
+        const align = e.textAlign === 'center' || e.textAlign === 'right' ? e.textAlign : 'left'
+        const opacity = paintOf(e, false).opacity
+        parts.push({ type: 'text', x, y, text: said, size: isNumber(e.fontSize) && e.fontSize > 0 ? e.fontSize : 20, width: num(r.width), align, ...(colour !== undefined && { colour }), ...(opacity !== undefined && { opacity }) })
+        break
+      }
+      case 'image': {
+        const href = typeof e.fileId === 'string' ? files[e.fileId]?.dataURL : undefined
+        const image: SvgPart = { type: 'image', x, y, width: num(r.width), height: num(r.height), href: String(href) }
+        if (typeof href === 'string' && svgDrawingProblem({ width: 0, height: 0, parts: [image] }) === undefined) parts.push(image)
+        break
+      }
+    }
+  }
+  return parts
+}
+
+/** The lines of texts as they read, from top to bottom and left to right. */
+function readingOrder(texts: readonly { at: { x: number; y: number }; lines: string[] }[]): string[] {
+  return [...texts].sort((a, b) => a.at.y - b.at.y || a.at.x - b.at.x).flatMap((text) => text.lines)
+}
+
+/**
+ * The figures Excalidraw groups that are one figure, each by its group: the elements in it, with
+ * the texts bound to them. A group is one where it holds two figures at least and at most one text
+ * that says something; else a part of the drawing was grouped, and its groups within are looked at.
+ */
+function figuresOf(all: readonly ExcalidrawElement[]): Map<string, ExcalidrawElement[]> {
+  const members = new Map<string, ExcalidrawElement[]>()
+  for (const e of all) for (const group of Array.isArray(e.groupIds) ? e.groupIds : []) if (typeof group === 'string') members.set(group, [...(members.get(group) ?? []), e])
+  const isFigure = new Map<string, boolean>()
+  const figure = (group: string) => {
+    if (!isFigure.has(group)) {
+      const held = members.get(group) ?? []
+      const drawn = held.filter((e) => e.type !== 'text' && !FRAMES.has(e.type)).length
+      const texts = held.filter((e) => e.type === 'text' && SAYS.test(e.originalText ?? e.text ?? '')).length
+      isFigure.set(group, drawn >= 2 && texts <= 1)
+    }
+    return isFigure.get(group)!
+  }
+  const figures = new Map<string, ExcalidrawElement[]>()
+  const taken = new Set<string>()
+  for (const e of all) {
+    if (FRAMES.has(e.type) || !Array.isArray(e.groupIds)) continue
+    // The outermost group that is one figure.
+    const group = [...e.groupIds].reverse().find((one) => typeof one === 'string' && figure(one))
+    if (group === undefined) continue
+    figures.set(group, [...(figures.get(group) ?? []), e])
+    taken.add(e.id)
+  }
+  // A text bound to a figure is in it, grouped with it or not.
+  const groupOf = new Map<string, string>()
+  for (const [group, held] of figures) for (const e of held) groupOf.set(e.id, group)
+  for (const e of all) {
+    if (e.type !== 'text' || taken.has(e.id) || typeof e.containerId !== 'string') continue
+    const group = groupOf.get(e.containerId)
+    if (group !== undefined) figures.get(group)!.push(e)
+  }
+  return figures
+}
+
+function drawingOf(given: readonly ExcalidrawElement[], files: ExcalidrawFiles = {}): ExcalidrawRead {
   // An id is one element's: the first that has it.
   const byId = new Map<string, ExcalidrawElement>()
   for (const e of given) if (!byId.has(e.id)) byId.set(e.id, e)
   const all = [...byId.values()]
-  // The texts bound to a shape or an arrow are their labels.
-  const labels = new Map<string, string[]>()
-  for (const e of all) {
+  // Figures grouped as one (J181), each a card kept as drawn: by the id of each element in one, the figure's.
+  const figures = figuresOf(all)
+  const figureOf = new Map<string, string>()
+  for (const [group, held] of figures) for (const e of held) figureOf.set(e.id, `group:${group}`)
+  const loose = all.filter((e) => !figureOf.has(e.id))
+  // The texts bound to a shape or an arrow are their labels, as they read.
+  const labelTexts = new Map<string, { at: { x: number; y: number }; lines: string[] }[]>()
+  const label = (id: string, e: ExcalidrawElement, lines: string[]) => labelTexts.set(id, [...(labelTexts.get(id) ?? []), { at: { x: e.x, y: e.y }, lines }])
+  const labelOf = (id: string) => readingOrder(labelTexts.get(id) ?? [])
+  for (const e of loose) {
     if (e.type !== 'text' || typeof e.containerId !== 'string' || !byId.has(e.containerId)) continue
-    labels.set(e.containerId, [...(labels.get(e.containerId) ?? []), ...linesOf(e.originalText ?? e.text)])
+    label(e.containerId, e, linesOf(e.originalText ?? e.text))
   }
-  const bound = new Set(all.flatMap((e) => (LINES.has(e.type) ? [e.startBinding?.elementId, e.endBinding?.elementId] : [])).filter((id) => id !== undefined))
-  const shapes = all.filter((e) => SHAPES.has(e.type) || (ONLY_CONNECTED.has(e.type) && bound.has(e.id))).map((e) => ({ id: e.id, e, rect: rectOf(e) }))
+  const bound = new Set(loose.flatMap((e) => (LINES.has(e.type) ? [e.startBinding?.elementId, e.endBinding?.elementId] : [])).filter((id) => id !== undefined))
+  const withFile = (e: ExcalidrawElement) => e.type === 'image' && partsOf([e], e, files).length > 0
+  const shapes = loose.filter((e) => SHAPES.has(e.type) || (ONLY_CONNECTED.has(e.type) && !withFile(e) && bound.has(e.id))).map((e) => ({ id: e.id, e, rect: rectOf(e) }))
+  // Each figure, free drawing and image of its own a card kept as drawn.
+  const figureCards: (Card & { grouped: boolean; texts: ExcalidrawElement[] })[] = [
+    ...[...figures].map(([group, held]) => {
+      const rect = drawnRect(around(held.map(boundsOf)))
+      const id = `group:${group}`
+      return { id, e: { id, type: 'figure', ...rect }, rect, grouped: true, texts: held.filter((e) => e.type === 'text'), drawn: { parts: [], said: [] } }
+    }),
+    ...loose
+      .filter((e) => (e.type === 'freedraw' && pointsOf(e).length > 0) || withFile(e))
+      .map((e) => {
+        const rect = drawnRect(boundsOf(e))
+        return { id: e.id, e: { ...e, type: 'figure' }, rect, grouped: false, texts: [], drawn: { parts: [], said: [] as string[] }, kind: e.type }
+      }),
+  ]
+  // A text on its own that lies on figures grouped as one is theirs: its middle in them, in the smallest.
+  const figureGrid = new Grid(figureCards.filter((card) => card.grouped))
+  const onFigure = new Set<string>()
+  for (const e of loose) {
+    if (e.type !== 'text' || (typeof e.containerId === 'string' && byId.has(e.containerId)) || linesOf(e.originalText ?? e.text).length === 0) continue
+    const r = rectOf(e)
+    const middle = { x: r.x + r.width / 2, y: r.y + r.height / 2 }
+    let best: (typeof figureCards)[number] | undefined
+    for (const card of figureGrid.at(middle.x, middle.y)) if (near(card.rect, middle, 0) && (!best || area(card.rect) < area(best.rect))) best = card
+    if (!best) continue
+    best.texts.push(e)
+    onFigure.add(e.id)
+  }
+  for (const card of figureCards) {
+    const held = card.grouped ? [...figures.get(card.id.slice('group:'.length))!, ...card.texts.filter((e) => onFigure.has(e.id))] : [byId.get(card.id)!]
+    card.drawn = {
+      parts: partsOf(held, card.rect, files),
+      said: readingOrder(card.texts.map((e) => ({ at: { x: e.x, y: e.y }, lines: linesOf(e.originalText ?? e.text) }))),
+    }
+    if (!card.grouped) card.drawn.said = linesOf(byId.get(card.id)!.type === 'image' ? (byId.get(card.id)!.link ?? '') : '')
+  }
   // A shape drawn round others is a frame round their cards, as is a frame of Excalidraw.
   // What lies in a shape has its top left corner in it.
-  const corners = new Grid(shapes.filter((s) => s.e.type !== 'stickynote').map((s) => ({ ...s, rect: { x: s.rect.x, y: s.rect.y, width: 0, height: 0 }, whole: s.rect })))
+  const corners = new Grid(
+    [...shapes.filter((s) => s.e.type !== 'stickynote'), ...figureCards].map((s) => ({ ...s, rect: { x: s.rect.x, y: s.rect.y, width: 0, height: 0 }, whole: s.rect })),
+  )
   const holders = new Set(
     shapes
-      .filter((s) => !ONLY_CONNECTED.has(s.e.type) && s.e.type !== 'stickynote' && corners.over({ x: s.rect.x - 1, y: s.rect.y - 1, width: s.rect.width + 2, height: s.rect.height + 2 }).some((other) => holds(s.rect, other.whole)))
+      .filter((s) => !ONLY_CONNECTED.has(s.e.type) && s.e.type !== 'stickynote' && corners.over({ x: s.rect.x - 1, y: s.rect.y - 1, width: s.rect.width + 2, height: s.rect.height + 2 }).some((other) => other.id !== s.id && holds(s.rect, other.whole)))
       .map((s) => s.id),
   )
   const shapeGrid = new Grid(shapes, 1)
   // A text on its own that lies in a shape is its label, as it looks: in the smallest shape that
   // holds it. In a shape drawn round others, the first such text names the frame; another is a
   // text of its own in it.
-  const freeTexts: { id: string; e: ExcalidrawElement; rect: Rect }[] = []
-  for (const e of all) {
+  const freeTexts: Card[] = []
+  for (const e of loose) {
     const said = linesOf(e.originalText ?? e.text)
-    if (e.type !== 'text' || (typeof e.containerId === 'string' && byId.has(e.containerId)) || said.length === 0) continue
+    if (e.type !== 'text' || (typeof e.containerId === 'string' && byId.has(e.containerId)) || said.length === 0 || onFigure.has(e.id)) continue
     const rect = rectOf(e)
     const shape = smallestHolding(shapeGrid, rect)
-    if (shape && !(holders.has(shape.id) && labels.has(shape.id))) labels.set(shape.id, [...(labels.get(shape.id) ?? []), ...said])
+    if (shape && !(holders.has(shape.id) && labelTexts.has(shape.id))) label(shape.id, e, said)
     else freeTexts.push({ id: e.id, e, rect })
   }
-  const boxes = [...shapes.filter((s) => !holders.has(s.id)), ...freeTexts]
+  const boxes: Card[] = [...shapes.filter((s) => !holders.has(s.id)), ...freeTexts, ...figureCards]
   const frameShapes = shapes.filter((s) => holders.has(s.id))
   const excalidrawFrames = all.filter((e) => FRAMES.has(e.type)).map((e) => ({ id: e.id, e, rect: rectOf(e) }))
 
@@ -323,14 +532,68 @@ function drawingOf(given: readonly ExcalidrawElement[]): ExcalidrawRead {
   const ids = new Map(boxes.map((box) => [box.id, idFor(box.id)]))
   const frameIds = new Map([...excalidrawFrames, ...frameShapes].map((frame) => [frame.id, idFor(frame.id)]))
 
+  // The arrows and lines from shape to shape: an end bound to one, or loose on or near one. One
+  // bound to a figure grouped as one joins its card.
+  const reach = new Grid(boxes, REACH)
+  const endAt = (binding: ExcalidrawElement['startBinding'], at: { x: number; y: number }): string | undefined => {
+    const said = binding?.elementId
+    if (said !== undefined) {
+      const card = ids.has(said) ? said : figureOf.get(said)
+      if (card !== undefined && ids.has(card)) return ids.get(card)
+      // Bound to a text that is a shape's label: to the shape.
+      const text = byId.get(said)
+      if (text?.type === 'text' && typeof text.containerId === 'string' && ids.has(text.containerId)) return ids.get(text.containerId)
+    }
+    let best: Card | undefined
+    for (const box of reach.at(at.x, at.y)) if (near(box.rect, at, REACH) && (!best || area(box.rect) < area(best.rect))) best = box
+    return best && ids.get(best.id)
+  }
+  const relationships: Relationship[] = []
+  const unjoined: ExcalidrawElement[] = []
+  for (const e of loose) {
+    if (!LINES.has(e.type)) continue
+    const points = pointsOf(e)
+    if (points.length < 2 || points.length !== e.points?.length) {
+      unjoined.push(e)
+      continue
+    }
+    let [from, to] = [endAt(e.startBinding, points[0]!), endAt(e.endBinding, points.at(-1)!)]
+    if (from === undefined || to === undefined || from === to) {
+      unjoined.push(e)
+      continue
+    }
+    // An arrow that points back only goes from its end to its start.
+    if (e.startArrowhead && !e.endArrowhead) [from, to] = [to, from]
+    const said = labelOf(e.id).join(' ')
+    const colour = nearestLineColour(e.strokeColor ?? '')
+    const line = e.strokeStyle === 'dashed' || e.strokeStyle === 'dotted' ? e.strokeStyle : undefined
+    relationships.push({ from, to, ...(said !== '' && { label: said }), ...(colour !== undefined && { colour }), ...(line !== undefined && { line }) })
+  }
+  // A line or arrow that joins no two shapes is kept as drawn, with its label; one of no length draws nothing.
+  const lineCards: Card[] = unjoined.flatMap((e) => {
+    const figure = boundsOf(e)
+    if (pointsOf(e).length < 2 || (figure.width === 0 && figure.height === 0)) return []
+    const rect = drawnRect(figure)
+    const labels = loose.filter((t) => t.type === 'text' && t.containerId === e.id)
+    return [{ id: e.id, e: { ...e, type: 'figure' }, rect, drawn: { parts: partsOf([e, ...labels], rect, files), said: labelOf(e.id) } }]
+  })
+  for (const card of lineCards) ids.set(card.id, idFor(card.id))
+  boxes.push(...lineCards)
+
   const layout: Record<string, DrawnBox> = {}
-  const elements: DiagramElement[] = boxes.map(({ id, e, rect }) => {
-    const said = e.type === 'text' ? linesOf(e.originalText ?? e.text) : (labels.get(id) ?? [])
-    const [name = (e.type === 'image' || ONLY_CONNECTED.has(e.type)) && e.link ? e.link : (UNNAMED[e.type] ?? 'Box'), ...rest] = said
+  const elements: DiagramElement[] = boxes.map(({ id, e, rect, drawn }) => {
+    const said = drawn ? drawn.said : e.type === 'text' ? linesOf(e.originalText ?? e.text) : labelOf(id)
+    const kind = drawn ? (byId.get(id)?.type ?? 'figure') : e.type
+    const fallback = drawn ? (DRAWN_NAME[kind] ?? 'Drawing') : (e.type === 'image' || ONLY_CONNECTED.has(e.type)) && e.link ? e.link : (UNNAMED[e.type] ?? 'Box')
+    // The name is the first line that says something; a sign before it (an emoji) is no part of it.
+    const named = said.findIndex((line) => SAYS.test(line))
+    const from = named < 0 ? said : said.slice(named)
+    // Figures kept as drawn are named by all their caption says ("File Writer" over two lines).
+    const [name = fallback, ...rest] = drawn && from.length > 0 ? [from.join(' ')] : from
     // A sticky note shows its text alone, all of it (J69).
     const note = e.type === 'stickynote'
-    const shape = e.type === 'text' ? 'text' : SHAPES.get(e.type)
-    const fill = e.type === 'text' ? undefined : nearestFillColour(e.backgroundColor ?? '')
+    const shape = drawn ? undefined : e.type === 'text' ? 'text' : SHAPES.get(e.type)
+    const fill = drawn || e.type === 'text' ? undefined : nearestFillColour(e.backgroundColor ?? '')
     const made = ids.get(id)!
     layout[made] = { ...rect }
     return {
@@ -340,6 +603,7 @@ function drawingOf(given: readonly ExcalidrawElement[]): ExcalidrawRead {
       ...(note ? said.length > 0 && { description: said.join('\n') } : rest.length > 0 && { description: rest.join('\n') }),
       ...(shape !== undefined && { shape }),
       ...(fill !== undefined && { fill }),
+      ...(drawn && { svg: { width: num(rect.width), height: num(rect.height), parts: drawn.parts } satisfies SvgDrawing }),
     }
   })
 
@@ -351,7 +615,7 @@ function drawingOf(given: readonly ExcalidrawElement[]): ExcalidrawRead {
     if (note.e.type !== 'stickynote') continue
     let best: { id: string; area: number } | undefined
     for (const other of boxGrid.over(note.rect)) {
-      if (other.e.type === 'stickynote' || other.e.type === 'text') continue
+      if (other.e.type === 'stickynote' || other.e.type === 'text' || other.drawn) continue
       const covered = shared(note.rect, other.rect)
       if (covered > 0 && (!best || covered > best.area)) best = { id: other.id, area: covered }
     }
@@ -359,12 +623,12 @@ function drawingOf(given: readonly ExcalidrawElement[]): ExcalidrawRead {
   }
 
   // Each card and frame in the frame that holds it: the smallest shape drawn round it, else the
-  // frame of Excalidraw it says it stands in.
+  // frame of Excalidraw it says it stands in (a figure grouped as one: the one its first element does).
   const frameGrid = new Grid(frameShapes, 1)
-  const frameOf = (one: { id: string; e: ExcalidrawElement; rect: Rect }): string | undefined => {
+  const frameOf = (one: Card): string | undefined => {
     const around = smallestHolding(frameGrid, one.rect, one.id)
     if (around) return frameIds.get(around.id)
-    const own = one.e.frameId
+    const own = one.id.startsWith('group:') ? figures.get(one.id.slice('group:'.length))?.[0]?.frameId : one.e.frameId
     return typeof own === 'string' && frameIds.has(own) && own !== one.id ? frameIds.get(own) : undefined
   }
   // Each box's frame, worked out once.
@@ -375,7 +639,7 @@ function drawingOf(given: readonly ExcalidrawElement[]): ExcalidrawRead {
   }
   const frames: DiagramFrame[] = [...excalidrawFrames, ...frameShapes].map((frame) => {
     const id = frameIds.get(frame.id)!
-    const said = FRAMES.has(frame.e.type) ? linesOf(frame.e.name ?? '') : (labels.get(frame.id) ?? [])
+    const said = FRAMES.has(frame.e.type) ? linesOf(frame.e.name ?? '') : labelOf(frame.id)
     const parent = FRAMES.has(frame.e.type) ? undefined : frameOf(frame)
     layout[id] = { ...frame.rect }
     const colour = frameColour(frame.e)
@@ -397,41 +661,13 @@ function drawingOf(given: readonly ExcalidrawElement[]): ExcalidrawRead {
   }
   const kept = frames.filter(used)
 
-  // The arrows and lines from shape to shape: an end bound to one, or loose on or near one.
-  const reach = new Grid(boxes, REACH)
-  const endAt = (binding: ExcalidrawElement['startBinding'], at: { x: number; y: number }): string | undefined => {
-    const said = binding?.elementId
-    if (said !== undefined) {
-      if (ids.has(said)) return ids.get(said)
-      // Bound to a text that is a shape's label: to the shape.
-      const text = byId.get(said)
-      if (text?.type === 'text' && typeof text.containerId === 'string' && ids.has(text.containerId)) return ids.get(text.containerId)
-    }
-    let best: (typeof boxes)[number] | undefined
-    for (const box of reach.at(at.x, at.y)) if (near(box.rect, at, REACH) && (!best || area(box.rect) < area(best.rect))) best = box
-    return best && ids.get(best.id)
-  }
-  const relationships: Relationship[] = all.flatMap((e) => {
-    if (!LINES.has(e.type) || !Array.isArray(e.points) || e.points.length < 2) return []
-    const point = (p: [number, number] | undefined) => (Array.isArray(p) && isNumber(p[0]) && isNumber(p[1]) ? { x: e.x + p[0], y: e.y + p[1] } : undefined)
-    const [first, last] = [point(e.points[0]), point(e.points.at(-1))]
-    if (!first || !last) return []
-    let [from, to] = [endAt(e.startBinding, first), endAt(e.endBinding, last)]
-    if (from === undefined || to === undefined || from === to) return []
-    // An arrow that points back only goes from its end to its start.
-    if (e.startArrowhead && !e.endArrowhead) [from, to] = [to, from]
-    const label = (labels.get(e.id) ?? []).join(' ')
-    const colour = nearestLineColour(e.strokeColor ?? '')
-    const line = e.strokeStyle === 'dashed' || e.strokeStyle === 'dotted' ? e.strokeStyle : undefined
-    return [{ from, to, ...(label !== '' && { label }), ...(colour !== undefined && { colour }), ...(line !== undefined && { line }) }]
-  })
-  const count = (wanted: (e: ExcalidrawElement) => boolean) => all.filter(wanted).length
+  const count = (wanted: (e: ExcalidrawElement) => boolean) => loose.filter(wanted).length
   const came = new Set(boxes.map((box) => box.id))
   const counts: ExcalidrawLeft = {
-    freedraw: count((e) => e.type === 'freedraw'),
+    freedraw: count((e) => e.type === 'freedraw' && !came.has(e.id)),
     image: count((e) => e.type === 'image' && !came.has(e.id)),
     embed: count((e) => (e.type === 'embeddable' || e.type === 'iframe') && !came.has(e.id)),
-    arrow: count((e) => LINES.has(e.type)) - relationships.length,
+    arrow: count((e) => LINES.has(e.type) && !came.has(e.id)) - relationships.length,
     frame: frames.length - kept.length,
     other: count((e) => !KNOWN.has(e.type)),
   }
@@ -450,7 +686,8 @@ function drawingOf(given: readonly ExcalidrawElement[]): ExcalidrawRead {
 
 /** Reads a drawing or a copy for the import, with what it leaves out; throws `DiagramFormatError` with what is wrong in words. */
 export function readExcalidraw(text: string): ExcalidrawRead {
-  const read = drawingOf(excalidrawElements(text))
+  const scene = excalidrawScene(text)
+  const read = drawingOf(scene.elements, scene.files)
   if (read.diagram.elements.length === 0) {
     throw new DiagramFormatError('This drawing has nothing Drillgram takes: rectangles, ellipses, diamonds, sticky notes, texts and the arrows between them.')
   }
@@ -477,7 +714,9 @@ export function excalidrawReportText(read: ExcalidrawRead): string {
     ['other', 'element of a kind Drillgram does not read', 'elements of a kind Drillgram does not read'],
   ]
   const out = words.flatMap(([key, one, many]) => (left[key] ? [counted(left[key]!, one, many)] : []))
-  return `${came} came in, each where the drawing has it. ${out.length > 0 ? `Left out: ${listed(out)}.` : 'Nothing was left out.'}`
+  // Kept as drawn (J181): marked, to be converted.
+  const kept = keptAsDrawnText(diagram.elements.filter((element) => element.svg !== undefined).length)
+  return `${came} came in, each where the drawing has it. ${kept}${out.length > 0 ? `Left out: ${listed(out)}.` : 'Nothing was left out.'}`
 }
 
 /** The colour of a frame drawn round cards: its outline's, else its fill's, where either is one. */

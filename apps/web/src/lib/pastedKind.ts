@@ -1,4 +1,4 @@
-import { composeFormat, d2Format, DiagramFormatError, flowchartFormat, isExcalidrawText, isClassDiagram, isCommunicationFlowchart, isFlowchart, mermaidCommunicationFormat, isSequenceDiagram, isStateDiagram, mermaidClassFormat, mermaidFormat, mermaidSequenceFormat, mermaidStateFormat, xmiFormat } from '@drillgram/model'
+import { composeFormat, d2Format, DiagramFormatError, isDrawioText, flowchartFormat, isExcalidrawText, isClassDiagram, isCommunicationFlowchart, isFlowchart, mermaidCommunicationFormat, isSequenceDiagram, isStateDiagram, mermaidClassFormat, mermaidFormat, mermaidSequenceFormat, mermaidStateFormat, xmiFormat } from '@drillgram/model'
 import type { Diagram } from '@drillgram/model'
 
 // What a text pasted into the import is, when it is not what the chosen format reads: said in
@@ -52,6 +52,8 @@ export function isSysmlText(text: string): boolean {
 export function parseDiagramText(format: string, source: string): Diagram {
   // SysML v2 text is read by its own import, off the main thread (J141).
   if (format !== 'xmi' && isSysmlText(source)) throw new Error('This is SysML v2 text: import it as SysML v2.')
+  // A draw.io diagram (J182) is read by its own import, off the main thread.
+  if (format === 'drawio' || isDrawioText(source)) throw new Error('This is a draw.io diagram: import it as draw.io.')
   // An Excalidraw drawing (J180) is read by its own import, off the main thread.
   if (format === 'excalidraw' || (format !== 'xmi' && isExcalidrawText(source))) throw new Error('This is an Excalidraw drawing: import it as Excalidraw.')
   const problem = format === 'compose' || format === 'xmi' ? undefined : notWhatWasChosen(format, source)

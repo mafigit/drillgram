@@ -24,8 +24,8 @@ export (also as Markdown for an LLM: **Export**, then **LLM**), but not change a
   diagram, so links into a view keep working.
 - The JSON is read by the browser. From another site it needs that site's CORS headers.
 - Every path in the viewer is relative, so it works under any folder.
-- A diagram's own icons (custom icon sets) are drawn from `blob:` URLs, or `data:` ones where the
-  browser has none. A site with a Content Security Policy allows them with `img-src 'self' data: blob:`.
+- A diagram's own icons (custom icon sets) are drawn from `data:` URLs. A site with a Content
+  Security Policy allows them with `img-src 'self' data:`.
 
 ## Build
 

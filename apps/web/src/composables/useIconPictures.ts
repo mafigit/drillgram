@@ -5,8 +5,9 @@ import type { Workspace } from '@drillgram/model'
 import { iconUrl } from './useTechIcons'
 
 // Where the picture of an icon on a card is (#104): an icon of the app's is a file it ships; a
-// custom one is the workspace's own picture, shown as a `blob:` URL in an `<img>`, where an SVG
-// runs no script and loads nothing from outside. One URL per picture, not one per card.
+// custom one is the workspace's own picture, shown as a `data:` URL in an `<img>`, where an SVG
+// runs no script and loads nothing from outside. One URL per picture, not one per card. Not a
+// `blob:` URL: WebKit does not load one in a page its service worker controls (the installed app).
 
 export interface IconPictures {
   /** The URL of an icon's picture; none for a custom icon the workspace does not hold. */
@@ -24,13 +25,13 @@ const urls = new Map<string, string>()
 export function svgUrl(svg: string): string {
   let url = urls.get(svg)
   if (url === undefined) {
-    url = typeof URL.createObjectURL === 'function' ? URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })) : svgDataUrl(svg)
+    url = svgDataUrl(svg)
     urls.set(svg, url)
   }
   return url
 }
 
-/** A sanitised picture as a `data:` URL, for a file that must stand on its own (the export). Its form is ASCII. */
+/** A sanitised picture as a `data:` URL, for a card or for a file that must stand on its own (the export). Its form is ASCII. */
 export const svgDataUrl = (svg: string) => `data:image/svg+xml;base64,${btoa(svg)}`
 
 /** Gives the cards and the key of this editor the pictures of the workspace's custom icons. */

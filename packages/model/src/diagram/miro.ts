@@ -1,6 +1,7 @@
 import { nearestFillColour, nearestLineColour } from './model'
 import type { BoxShape, Diagram, DiagramElement, DrawnBox, FillColour, Relationship } from './model'
 import { drawnColour, leastRect, num, pathRound } from './drawnParts'
+import { markdownOfPlainText } from './plainText'
 import type { SvgPart } from './svgDrawing'
 
 // A Miro board, read as boxes through Miro's REST API (v2), the one documented way to its
@@ -256,7 +257,8 @@ export function miroDiagram(items: readonly MiroItem[], connectors: readonly Mir
     const text = [...lines(data.title), ...lines(data.content)]
     const [name = lines(data.url)[0] ?? fallback, ...rest] = text
     // A sticky note shows its text alone, all of it; its name is only its first line (J69).
-    const description = (item.type === 'sticky_note' ? text : [...rest, ...lines(data.description)]).join('\n')
+    // Miro's text is plain once its HTML is taken off: Markdown that shows it as it is.
+    const description = markdownOfPlainText((item.type === 'sticky_note' ? text : [...rest, ...lines(data.description)]).join('\n'))
     const said = item.style?.fillColor
     if (drawn) {
       const card = leastRect(rect)
@@ -273,7 +275,7 @@ export function miroDiagram(items: readonly MiroItem[], connectors: readonly Mir
       ids.set(miroId, id)
       const parent = idOf(item.parent?.id)
       if (parent !== undefined) parents.set(id, parent)
-      elements.push({ id, kind: 'box', name, ...(description !== '' && { description }), svg: { width: num(card.width), height: num(card.height), parts } })
+      elements.push({ id, kind: 'box', name, ...(description !== '' && { description, drawnText: true as const }), svg: { width: num(card.width), height: num(card.height), parts } })
       continue
     }
     const shape =
@@ -296,7 +298,7 @@ export function miroDiagram(items: readonly MiroItem[], connectors: readonly Mir
       id,
       kind: 'box',
       name,
-      ...(description !== '' && { description }),
+      ...(description !== '' && { description, drawnText: true as const }),
       ...(shape !== undefined && { shape }),
       ...(fill !== undefined && { fill: fill }),
     })

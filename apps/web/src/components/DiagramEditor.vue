@@ -2563,6 +2563,8 @@ function rebuildNodes() {
         // Gathered from other workspaces (J99): where it came from.
         ...(object.sources && { linkedFrom: linkedFrom(object) }),
         ...(object.svg && { svg: object.svg }),
+        // Its text a drawing's (J180): far out, shown small as the drawing shows it.
+        ...(object.drawnText && { drawnText: true as const }),
       },
     }))
     // The containers first, so the picture draws what is in them over them.
@@ -3813,7 +3815,10 @@ async function bringDiagram(
   // A file that draws its boxes (a drawing of Excalidraw, a Miro board: J180, J67) comes in as it
   // is drawn: each card where it stands and as large, unless the caller places them itself. The
   // places go with the change; the layout itself is the file's, not the workspace's.
-  if (diagram.layout && Object.keys(given).length === 0 && Object.keys(inside).length === 0) ({ given, inside } = drawnPlaces(diagram))
+  // Its places are the drawing: where its shapes lie on each other (a text over a box's edge, a
+  // box's shadow) they stay so; nothing is spread or moved apart.
+  const drawing = diagram.layout !== undefined && Object.keys(given).length === 0 && Object.keys(inside).length === 0
+  if (drawing) ({ given, inside } = drawnPlaces(diagram))
   if (diagram.layout) {
     const { layout: _drawn, ...rest } = diagram
     diagram = rest
@@ -3836,11 +3841,12 @@ async function bringDiagram(
   signal?.throwIfAborted()
   // A note the file places (a drawing's, J180) goes where it is, with the cards; it is no reason to
   // spread them. Nor is what is kept as drawn (J181): an underline lies under its text, as drawn.
+  // Nor is anything of a drawing.
   const placedNotes = noteElements.filter((element) => given[element.id] !== undefined)
   const placed = laidOut(
     [...cardElements, ...placedNotes].map((element) => element.id),
     sized.places,
-    new Set([...cardElements, ...placedNotes].flatMap((element) => (element.attachedTo !== undefined || element.shape === 'stickyNote' || element.svg !== undefined ? [element.id] : []))),
+    new Set([...cardElements, ...placedNotes].flatMap((element) => (drawing || element.attachedTo !== undefined || element.shape === 'stickyNote' || element.svg !== undefined ? [element.id] : []))),
   )
   let laid = placed ?? cardElements.map((element, i) => ({
     id: element.id,
@@ -3901,7 +3907,14 @@ async function bringDiagram(
   const before = new Set(Object.keys(view.value.positions))
   const was = store.workspace.value
   signal?.throwIfAborted()
-  const event: WorkspaceEvent = { type: 'diagramImported', view: viewId.value, diagram, places, ...(Object.keys(inside).length > 0 && { inside: { ...inside } }) }
+  const event: WorkspaceEvent = {
+    type: 'diagramImported',
+    view: viewId.value,
+    diagram,
+    places,
+    ...(Object.keys(inside).length > 0 && { inside: { ...inside } }),
+    ...(drawing && { asDrawn: true as const }),
+  }
   const saved = signal ? store.dispatchSaved(event) : dispatch(event)
   if (store.workspace.value === was) {
     throw new Error(

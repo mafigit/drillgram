@@ -1133,6 +1133,21 @@ Project started 2026-11-03.
   shape, bound or ending on or within 16 px of one, are connections with their label, nearest
   line colour and dashes; an arrow pointing back only is turned round. Names follow the texts in
   reading order, top to bottom; a sign before the first word (an emoji) is no part of the name.
+  A text on its own is a shape's when the shape holds it but for a rim (a tenth of the text's
+  smaller side, 24 px at most), its blank lines at start and end not counted. What a text says
+  becomes Markdown that shows it as written (`markdownOfPlainText` in `plainText.ts`, also for
+  draw.io and Miro): "1.", "#", "-", "*" and the like escaped; a run of blank lines is one gap
+  between paragraphs. A stack of rectangles of one size, each up to 30 px further along both
+  axes (a shadow, a pile), is one box of the shape "processes" round them all, named by the one
+  with text; a pile with two texts is no stack. A drawing's places are kept as they are, with
+  cards on each other (since 2026-12-17): the editor sends `asDrawn` with `diagramImported` when
+  the diagram has a layout and nothing else asks for places (`importDiagram`'s last argument), and
+  marks every card stuck for `laidOut`, so nothing is moved off another or spread up to four
+  times. Text from a drawing is marked (`drawnText` on the element and object, set by the
+  Excalidraw, draw.io and Miro readers, kept in our own files only): far out its card shows it
+  small, as the drawing does, instead of waiting for the room to be read (J98); the card has the
+  class `has-drawn-text`. An element's `angle` is drawn: points and corners turned round the element's middle, a
+  turned ellipse as two arcs.
   Checked on Excalidraw's own banner scene and the plugin's test drawings (2026-12-16).
 - Kept as drawn (J181, 2026-12-17): what has no shape of ours comes in as a box whose card shows
   its figures as SVG, outlined red and dashed, with "Convert to Drillgram shape" under it, which
@@ -1151,9 +1166,10 @@ Project started 2026-11-03.
   `placeEach`, the stuck ones of `laidOut`); a text on its own grows round its middle, so an
   underline stays under it. Tried on a public system-design drawing of 162 elements (a file
   store: 73 boxes and 37 connections with three lines doubled before, 41 and 20 after, 21 of the
-  boxes drawn). Left out still: elements of a kind not read, empty frames, an image without its
-  file, a line of no length. Not drawn yet: the rotation of an element, Excalidraw's
-  hand-drawn roughness and its fonts; the app's SVG export draws a drawn box as a plain one.
+  boxes drawn; since the stacks and kept places, 34 and 19, 22 drawn, laid out as the drawing
+  is, each notes panel with all its text). Left out still: elements of a kind not read, empty frames, an image without its
+  file, a line of no length. Not drawn yet: Excalidraw's hand-drawn roughness, its fonts and a
+  text's alignment (ours is centred); the app's SVG export draws a drawn box as a plain one.
 - draw.io diagrams (J182, 2026-12-17): "Import", then "draw.io" (beside Excalidraw under "From
   other tools"), or one pasted where another format was chosen, MCP `import_diagram` format
   `drawio`. Reads a `.drawio` file (`<mxfile>`, its pages written out or packed: base64 of raw

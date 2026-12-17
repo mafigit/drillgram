@@ -1,7 +1,9 @@
 import { DiagramFormatError, nearestFillColour, nearestLineColour } from './model'
 import type { BoxShape, Diagram, DiagramElement, DiagramFrame, DrawnBox, Relationship } from './model'
 import { SVG_TEXT_COLOUR, keptAsDrawnText, svgDrawingProblem } from './svgDrawing'
-import { around, drawnColour, drawnRect, headAt, num, pathThrough } from './drawnParts'
+import { around, boundsOfPoints, drawnColour, drawnRect, headAt, num, pathThrough } from './drawnParts'
+import { markdownOfPlainText } from './plainText'
+import type { Point } from './drawnParts'
 import type { SvgDrawing, SvgPaint, SvgPart } from './svgDrawing'
 
 // An Excalidraw drawing, read as boxes as it is drawn: a `.excalidraw` file (JSON, `type:
@@ -57,6 +59,8 @@ export interface ExcalidrawElement {
   /** A text's. */
   fontSize?: number
   textAlign?: string
+  /** How far it is turned clockwise round its middle, in radians. */
+  angle?: number
 }
 
 /** The files of a drawing (`files`): its images, by their id. */
@@ -196,11 +200,25 @@ function excalidrawScene(text: string): { elements: ExcalidrawElement[]; files: 
 }
 
 /** The lines of a text, trimmed, without empty ones. */
-const linesOf = (text: string | undefined) =>
-  (text ?? '')
-    .split('\n')
-    .map((line) => line.replace(/\s+/g, ' ').trim())
-    .filter((line) => line !== '')
+const linesOf = (text: string | undefined) => writtenOf(text).filter((line) => line !== '')
+
+/** The lines of a text, trimmed, as it is written: a run of empty lines between two that say something is one empty line, a gap between paragraphs. */
+const writtenOf = (text: string | undefined) =>
+  trimGaps(
+    (text ?? '')
+      .split('\n')
+      .map((line) => line.replace(/\s+/g, ' ').trim())
+      .filter((line, at, all) => line !== '' || (at > 0 && all[at - 1]!.trim() !== '')),
+  )
+
+/** Lines without the empty ones at their start and end. */
+function trimGaps(lines: readonly string[]): string[] {
+  let from = 0
+  let to = lines.length
+  while (from < to && lines[from] === '') from++
+  while (to > from && lines[to - 1] === '') to--
+  return lines.slice(from, to)
+}
 
 const rectOf = (e: ExcalidrawElement): Rect => ({
   // A shape drawn from right to left or upwards may say a negative size.
@@ -276,6 +294,17 @@ function smallestHolding<T extends { rect: Rect; id: string }>(among: Grid<T>, r
   return best
 }
 
+/** Where a text's lines show: its box but for blank lines at its start and end, which take room unseen. */
+function inkedRect(rect: Rect, said: string): Rect {
+  const lines = said.split('\n')
+  const first = lines.findIndex((line) => line.trim() !== '')
+  if (first < 0) return rect
+  let last = lines.length - 1
+  while (lines[last]!.trim() === '') last--
+  const line = rect.height / lines.length
+  return { x: rect.x, y: rect.y + first * line, width: rect.width, height: (last - first + 1) * line }
+}
+
 /** What a drawing held that the import leaves out, by kind: how many of each. */
 export interface ExcalidrawLeft {
   freedraw?: number
@@ -308,20 +337,54 @@ const DRAWN_NAME: Record<string, string> = { freedraw: 'Drawing', image: 'Image'
 /** Whether a line says something: a letter or a digit. */
 const SAYS = /[\p{L}\p{N}]/u
 
-/** Where an element's figure lies: a line's or a drawing's by its points, another's by its box. */
+/** Where an element's figure lies, turned as it is: a line's or a drawing's by its points, an ellipse's round its outline, another's by its corners; a text's by its box. */
 function boundsOf(e: ExcalidrawElement): Rect {
   const points = pointsOf(e)
-  if (points.length === 0) return rectOf(e)
-  const xs = points.map((p) => p.x)
-  const ys = points.map((p) => p.y)
-  const [x, y] = [Math.min(...xs), Math.min(...ys)]
-  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y }
+  if (points.length > 0) return boundsOfPoints(points)
+  const r = rectOf(e)
+  const angle = turnOf(e)
+  if (angle === 0 || e.type === 'text') return r
+  const middle = { x: r.x + r.width / 2, y: r.y + r.height / 2 }
+  if (e.type === 'ellipse') {
+    const [a, b] = [r.width / 2, r.height / 2]
+    const [w, h] = [Math.hypot(a * Math.cos(angle), b * Math.sin(angle)), Math.hypot(a * Math.sin(angle), b * Math.cos(angle))]
+    return { x: middle.x - w, y: middle.y - h, width: 2 * w, height: 2 * h }
+  }
+  return boundsOfPoints(cornersOf(r).map((p) => turned(p, middle, angle)))
 }
 
-/** The points of a line, an arrow or a free drawing, on the plane; none for another element. */
-function pointsOf(e: ExcalidrawElement): { x: number; y: number }[] {
+/** How far an element is turned round its middle, in radians; 0 for one that is not. */
+function turnOf(e: ExcalidrawElement): number {
+  if (!isNumber(e.angle)) return 0
+  const angle = e.angle % (2 * Math.PI)
+  return Math.abs(Math.sin(angle)) < 1e-6 && Math.cos(angle) > 0 ? 0 : angle
+}
+
+/** A point turned clockwise (on a plane whose y runs down) round another. */
+function turned(p: Point, about: Point, angle: number): Point {
+  if (angle === 0) return p
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)]
+  const [dx, dy] = [p.x - about.x, p.y - about.y]
+  return { x: about.x + dx * cos - dy * sin, y: about.y + dx * sin + dy * cos }
+}
+
+/** The corners of a rectangle, clockwise from its top left. */
+const cornersOf = (r: Rect): Point[] => [
+  { x: r.x, y: r.y },
+  { x: r.x + r.width, y: r.y },
+  { x: r.x + r.width, y: r.y + r.height },
+  { x: r.x, y: r.y + r.height },
+]
+
+/** The points of a line, an arrow or a free drawing, on the plane, turned as it is round the middle of their box (as Excalidraw turns one); none for another element. */
+function pointsOf(e: ExcalidrawElement): Point[] {
   if (!Array.isArray(e.points)) return []
-  return e.points.flatMap((p) => (Array.isArray(p) && isNumber(p[0]) && isNumber(p[1]) ? [{ x: e.x + p[0], y: e.y + p[1] }] : []))
+  const points = e.points.flatMap((p) => (Array.isArray(p) && isNumber(p[0]) && isNumber(p[1]) ? [{ x: e.x + p[0], y: e.y + p[1] }] : []))
+  const angle = turnOf(e)
+  if (angle === 0 || points.length === 0) return points
+  const box = boundsOfPoints(points)
+  const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  return points.map((p) => turned(p, middle, angle))
 }
 
 /** How a figure is drawn: its outline, its ground where `filled`, dashes and opacity. */
@@ -345,21 +408,42 @@ function partsOf(elements: readonly ExcalidrawElement[], origin: { x: number; y:
   for (const e of elements) {
     const r = rectOf(e)
     const [x, y] = [num(r.x - origin.x), num(r.y - origin.y)]
+    // Turned round its middle as Excalidraw turns it (a text is drawn upright).
+    const angle = turnOf(e)
+    const middle = { x: r.x + r.width / 2, y: r.y + r.height / 2 }
+    const turn = (points: Point[]) => points.map((p) => turned(p, middle, angle))
     switch (e.type) {
       case 'rectangle':
       case 'stickynote':
       case 'embeddable':
       case 'iframe':
-        parts.push({ type: 'path', d: `M${x} ${y} L${num(x + r.width)} ${y} L${num(x + r.width)} ${num(y + r.height)} L${x} ${num(y + r.height)} Z`, ...paintOf(e, true) })
+        parts.push({ type: 'path', d: pathThrough(turn(cornersOf(r)), origin, true), ...paintOf(e, true) })
         break
       case 'diamond': {
-        const [cx, cy] = [num(x + r.width / 2), num(y + r.height / 2)]
-        parts.push({ type: 'path', d: `M${cx} ${y} L${num(x + r.width)} ${cy} L${cx} ${num(y + r.height)} L${x} ${cy} Z`, ...paintOf(e, true) })
+        const sides = [
+          { x: middle.x, y: r.y },
+          { x: r.x + r.width, y: middle.y },
+          { x: middle.x, y: r.y + r.height },
+          { x: r.x, y: middle.y },
+        ]
+        parts.push({ type: 'path', d: pathThrough(turn(sides), origin, true), ...paintOf(e, true) })
         break
       }
-      case 'ellipse':
-        parts.push({ type: 'ellipse', cx: num(x + r.width / 2), cy: num(y + r.height / 2), rx: num(r.width / 2), ry: num(r.height / 2), ...paintOf(e, true) })
+      case 'ellipse': {
+        const [rx, ry] = [num(r.width / 2), num(r.height / 2)]
+        if (angle === 0) {
+          parts.push({ type: 'ellipse', cx: num(x + r.width / 2), cy: num(y + r.height / 2), rx, ry, ...paintOf(e, true) })
+          break
+        }
+        // Turned: two arcs from one end of its long axis to the other and back.
+        const [from, to] = turn([
+          { x: r.x + r.width, y: middle.y },
+          { x: r.x, y: middle.y },
+        ]).map((p) => `${num(p.x - origin.x)} ${num(p.y - origin.y)}`)
+        const arc = `A${rx} ${ry} ${num((angle * 180) / Math.PI)} 1 1`
+        parts.push({ type: 'path', d: `M${from} ${arc} ${to} ${arc} ${from} Z`, ...paintOf(e, true) })
         break
+      }
       case 'line':
       case 'arrow':
       case 'freedraw': {
@@ -452,14 +536,21 @@ function drawingOf(given: readonly ExcalidrawElement[], files: ExcalidrawFiles =
   // The texts bound to a shape or an arrow are their labels, as they read.
   const labelTexts = new Map<string, { at: { x: number; y: number }; lines: string[] }[]>()
   const label = (id: string, e: ExcalidrawElement, lines: string[]) => labelTexts.set(id, [...(labelTexts.get(id) ?? []), { at: { x: e.x, y: e.y }, lines }])
-  const labelOf = (id: string) => readingOrder(labelTexts.get(id) ?? [])
+  // A label's lines keep the gaps between its paragraphs for a description; its name and a
+  // line's label read without them.
+  const writtenLabelOf = (id: string) => readingOrder(labelTexts.get(id) ?? [])
+  const labelOf = (id: string) => writtenLabelOf(id).filter((line) => line !== '')
   for (const e of loose) {
     if (e.type !== 'text' || typeof e.containerId !== 'string' || !byId.has(e.containerId)) continue
-    label(e.containerId, e, linesOf(e.originalText ?? e.text))
+    label(e.containerId, e, writtenOf(e.originalText ?? e.text))
   }
   const bound = new Set(loose.flatMap((e) => (LINES.has(e.type) ? [e.startBinding?.elementId, e.endBinding?.elementId] : [])).filter((id) => id !== undefined))
   const withFile = (e: ExcalidrawElement) => e.type === 'image' && partsOf([e], e, files).length > 0
-  const shapes = loose.filter((e) => SHAPES.has(e.type) || (ONLY_CONNECTED.has(e.type) && !withFile(e) && bound.has(e.id))).map((e) => ({ id: e.id, e, rect: rectOf(e) }))
+  const found = loose.filter((e) => SHAPES.has(e.type) || (ONLY_CONNECTED.has(e.type) && !withFile(e) && bound.has(e.id))).map((e) => ({ id: e.id, e, rect: rectOf(e) }))
+  // A stack of rectangles, as a shadow or a pile of one thing is drawn, is one box of our stacked
+  // shape, round them all; one bound to any of them joins it.
+  const { stackOf, stacked } = stacksOf(found, (id) => labelTexts.has(id))
+  const shapes = found.filter((s) => !stackOf.has(s.id) || stacked.has(s.id)).map((s) => (stacked.has(s.id) ? { ...s, rect: stacked.get(s.id)! } : s))
   // Each figure, free drawing and image of its own a card kept as drawn.
   const figureCards: (Card & { grouped: boolean; texts: ExcalidrawElement[] })[] = [
     ...[...figures].map(([group, held]) => {
@@ -514,8 +605,11 @@ function drawingOf(given: readonly ExcalidrawElement[], files: ExcalidrawFiles =
     const said = linesOf(e.originalText ?? e.text)
     if (e.type !== 'text' || (typeof e.containerId === 'string' && byId.has(e.containerId)) || said.length === 0 || onFigure.has(e.id)) continue
     const rect = rectOf(e)
-    const shape = smallestHolding(shapeGrid, rect)
-    if (shape && !(holders.has(shape.id) && labelTexts.has(shape.id))) label(shape.id, e, said)
+    const inked = inkedRect(rect, e.originalText ?? e.text ?? '')
+    // Drawn text often runs a little past its box's edge: what is held but for its rim is held.
+    const rim = Math.min(24, Math.min(inked.width, inked.height) / 10)
+    const shape = smallestHolding(shapeGrid, inked) ?? smallestHolding(shapeGrid, { x: inked.x + rim, y: inked.y + rim, width: inked.width - 2 * rim, height: inked.height - 2 * rim })
+    if (shape && !(holders.has(shape.id) && labelTexts.has(shape.id))) label(shape.id, e, writtenOf(e.originalText ?? e.text))
     else freeTexts.push({ id: e.id, e, rect })
   }
   const boxes: Card[] = [...shapes.filter((s) => !holders.has(s.id)), ...freeTexts, ...figureCards]
@@ -538,7 +632,7 @@ function drawingOf(given: readonly ExcalidrawElement[], files: ExcalidrawFiles =
   const endAt = (binding: ExcalidrawElement['startBinding'], at: { x: number; y: number }): string | undefined => {
     const said = binding?.elementId
     if (said !== undefined) {
-      const card = ids.has(said) ? said : figureOf.get(said)
+      const card = ids.has(said) ? said : (figureOf.get(said) ?? stackOf.get(said))
       if (card !== undefined && ids.has(card)) return ids.get(card)
       // Bound to a text that is a shape's label: to the shape.
       const text = byId.get(said)
@@ -582,17 +676,20 @@ function drawingOf(given: readonly ExcalidrawElement[], files: ExcalidrawFiles =
 
   const layout: Record<string, DrawnBox> = {}
   const elements: DiagramElement[] = boxes.map(({ id, e, rect, drawn }) => {
-    const said = drawn ? drawn.said : e.type === 'text' ? linesOf(e.originalText ?? e.text) : labelOf(id)
+    const written = drawn ? drawn.said : e.type === 'text' ? writtenOf(e.originalText ?? e.text) : writtenLabelOf(id)
+    const said = written.filter((line) => line !== '')
     const kind = drawn ? (byId.get(id)?.type ?? 'figure') : e.type
     const fallback = drawn ? (DRAWN_NAME[kind] ?? 'Drawing') : (e.type === 'image' || ONLY_CONNECTED.has(e.type)) && e.link ? e.link : (UNNAMED[e.type] ?? 'Box')
     // The name is the first line that says something; a sign before it (an emoji) is no part of it.
     const named = said.findIndex((line) => SAYS.test(line))
     const from = named < 0 ? said : said.slice(named)
     // Figures kept as drawn are named by all their caption says ("File Writer" over two lines).
-    const [name = fallback, ...rest] = drawn && from.length > 0 ? [from.join(' ')] : from
+    const [name = fallback] = drawn && from.length > 0 ? [from.join(' ')] : from
+    // What follows the name is its description, with the gaps between its paragraphs.
+    const rest = drawn || said.length === 0 ? [] : trimGaps(written.slice(written.indexOf(said[Math.max(named, 0)]!) + 1))
     // A sticky note shows its text alone, all of it (J69).
     const note = e.type === 'stickynote'
-    const shape = drawn ? undefined : e.type === 'text' ? 'text' : SHAPES.get(e.type)
+    const shape = drawn ? undefined : e.type === 'text' ? 'text' : stacked.has(id) ? 'processes' : SHAPES.get(e.type)
     const fill = drawn || e.type === 'text' ? undefined : nearestFillColour(e.backgroundColor ?? '')
     const made = ids.get(id)!
     layout[made] = { ...rect }
@@ -600,7 +697,7 @@ function drawingOf(given: readonly ExcalidrawElement[], files: ExcalidrawFiles =
       id: made,
       kind: 'box',
       name,
-      ...(note ? said.length > 0 && { description: said.join('\n') } : rest.length > 0 && { description: rest.join('\n') }),
+      ...(note ? said.length > 0 && { description: markdownOfPlainText(trimGaps(written).join('\n')), drawnText: true as const } : rest.length > 0 && { description: markdownOfPlainText(rest.join('\n')), drawnText: true as const }),
       ...(shape !== undefined && { shape }),
       ...(fill !== undefined && { fill }),
       ...(drawn && { svg: { width: num(rect.width), height: num(rect.height), parts: drawn.parts } satisfies SvgDrawing }),
@@ -682,6 +779,53 @@ function drawingOf(given: readonly ExcalidrawElement[], files: ExcalidrawFiles =
     },
     left,
   }
+}
+
+/** How far apart the rectangles of a stack lie at most: a shadow's offset, a quarter of their size. */
+const STACK_STEP = 30
+/** How much the sizes of a stack's rectangles may differ. */
+const STACK_SLACK = 4
+
+/**
+ * The stacks among shapes: rectangles of one size, each a little down and right (or up and left)
+ * of the next, as a shadow or a pile of one thing is drawn. Of each, the one with a text of its
+ * own (`labelled`), else the one drawn last, stands for all, round all of them: `stacked` by its
+ * id, its rectangle; `stackOf` each of the stack's, the one that stands for it. A pile of two with
+ * texts of their own is two things, no stack.
+ */
+function stacksOf(shapes: readonly Card[], labelled: (id: string) => boolean): { stackOf: Map<string, string>; stacked: Map<string, Rect> } {
+  const rectangles = shapes.filter((s) => s.e.type === 'rectangle')
+  const grid = new Grid(rectangles, STACK_STEP)
+  const up = new Map<string, string>()
+  const top = (id: string): string => {
+    let at = id
+    while (up.has(at)) at = up.get(at)!
+    return at
+  }
+  for (const a of rectangles) {
+    for (const b of grid.over(a.rect)) {
+      if (b.id === a.id) continue
+      const [dx, dy] = [b.rect.x - a.rect.x, b.rect.y - a.rect.y]
+      const step = (d: number, size: number) => Math.abs(d) > 0 && Math.abs(d) <= Math.min(STACK_STEP, size / 4)
+      if (Math.abs(a.rect.width - b.rect.width) > STACK_SLACK || Math.abs(a.rect.height - b.rect.height) > STACK_SLACK) continue
+      if (!step(dx, a.rect.width) || !step(dy, a.rect.height) || Math.sign(dx) !== Math.sign(dy)) continue
+      const [ta, tb] = [top(a.id), top(b.id)]
+      if (ta !== tb) up.set(ta, tb)
+    }
+  }
+  const piles = new Map<string, Card[]>()
+  const below = new Set(up.values())
+  for (const r of rectangles) if (up.has(r.id) || below.has(r.id)) piles.set(top(r.id), [...(piles.get(top(r.id)) ?? []), r])
+  const stackOf = new Map<string, string>()
+  const stacked = new Map<string, Rect>()
+  for (const pile of piles.values()) {
+    const said = pile.filter((r) => labelled(r.id))
+    if (pile.length < 2 || said.length > 1) continue
+    const head = said[0] ?? pile.at(-1)!
+    for (const r of pile) stackOf.set(r.id, head.id)
+    stacked.set(head.id, around(pile.map((r) => r.rect)))
+  }
+  return { stackOf, stacked }
 }
 
 /** Reads a drawing or a copy for the import, with what it leaves out; throws `DiagramFormatError` with what is wrong in words. */

@@ -250,6 +250,8 @@ export type WorkspaceEvent =
       places?: Record<string, Point & Partial<Size>>
       /** Where the elements inside others go, each on the view inside the box it stands in (SysML 2/10); where there is room without. */
       inside?: Record<string, Point & Partial<Size>>
+      /** The places are a drawing's (J180, J182, J67): each card where it is wanted, on another too; none moved. */
+      asDrawn?: true
     }
   /** A rule set of hints (J87) was switched on or off for the workspace, by its id ("c4"). */
   | { type: 'hintsSwitched'; ruleSet: string; on: boolean }
@@ -550,7 +552,7 @@ function applied(ws: Workspace, event: WorkspaceEvent): Workspace {
       // the view (#42), a timing diagram likewise; its participants the boxes of their names. The
       // interactions a diagram names (an overview's nodes) come as sequence diagrams of their own.
       if (event.diagram?.interaction) return onView(ws, event.view, (w) => importInteractionAnywhere(w, event.view, event.diagram))
-      return onView(ws, event.view, (w) => importNamedInteractions(w, importDiagram(w, event.view, event.diagram, event.places, event.inside), event.view, event.diagram))
+      return onView(ws, event.view, (w) => importNamedInteractions(w, importDiagram(w, event.view, event.diagram, event.places, event.inside, event.asDrawn === true), event.view, event.diagram))
     case 'cardsLeftOff':
       return onView(ws, event.view, (w) => leaveOff(w, event.view, event.objects))
     case 'cardShownAgain':

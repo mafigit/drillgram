@@ -3809,6 +3809,12 @@ export function importDiagram(
   places: Readonly<Record<string, Point & Partial<Size>>> = {},
   /** Where the elements inside others go, by the file's ids, each on the view inside the box it stands in (SysML 2/10). */
   insidePlaces: Readonly<Record<string, Point & Partial<Size>>> = {},
+  /**
+   * The places are a drawing's (Excalidraw, draw.io, Miro: J180, J182, J67): each card lies where
+   * it is wanted, on another card too (a text over a box's edge, a box as another's shadow), and
+   * none is moved to be clear of the others. Without, only what is kept as drawn (J181) is.
+   */
+  asDrawn = false,
 ): Workspace {
   const view = findView(ws, viewId)
   if (!view) return ws
@@ -3875,6 +3881,8 @@ export function importDiagram(
       ...(tidySysmlElement(element.sysml) && { sysml: sourced(tidySysmlElement(element.sysml)) }),
       // Kept as drawn (J181): its figures, until it is converted to a shape of ours.
       ...(element.svg !== undefined && { svg: element.svg }),
+      // Its text a drawing's (J180): far out, shown small as the drawing shows it.
+      ...(element.drawnText === true && { drawnText: true }),
     })
   }
   let next = ws.model.connections.length + 1
@@ -3941,7 +3949,7 @@ export function importDiagram(
         .map((object) => {
           const given = wanted(object.id)
           const size = ownSize(object) ?? (given && isSize({ width: given.width, height: given.height }) ? { width: given.width!, height: given.height! } : undefined)
-          return { id: object.id, at: point(object.id), size, ...(object.svg !== undefined && { asDrawn: true }) }
+          return { id: object.id, at: point(object.id), size, ...((asDrawn || object.svg !== undefined) && { asDrawn: true }) }
         }),
     )
     // A note stuck on a card lies where it is wanted, on anything; else over the card's top right corner.
@@ -4307,6 +4315,9 @@ export function validateWorkspace(ws: Workspace): void {
     }
     if (object.fill !== undefined && !isFillColour(object.fill)) {
       throw new DiagramFormatError(`Object ${object.id} has an unknown fill: ${String(object.fill)}`)
+    }
+    if (object.drawnText !== undefined && object.drawnText !== true) {
+      throw new DiagramFormatError(`Object ${object.id} says whether its text is a drawing's with no true: ${String(object.drawnText)}`)
     }
     if (object.svg !== undefined) {
       const problem = svgDrawingProblem(object.svg)

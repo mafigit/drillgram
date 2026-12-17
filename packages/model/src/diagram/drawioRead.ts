@@ -8,6 +8,7 @@ import type { SvgDrawing, SvgPaint, SvgPart } from './svgDrawing'
 import { boundsOfPoints, drawnColour, drawnRect, headAt, leastRect, num, pathRound, pathThrough } from './drawnParts'
 import type { Point, Rect } from './drawnParts'
 import type { DrawioLeft, DrawioRead } from './drawio'
+import { markdownOfPlainText } from './plainText'
 
 // A draw.io diagram (J182), read as boxes where and as it is drawn. The format is mxGraph's model
 // in XML (github.com/jgraph/drawio, jgraph.github.io/mxgraph, "mxCodec"): a file `<mxfile>` holds
@@ -423,7 +424,7 @@ export function readDrawio(text: string): DrawioRead {
     if (what.as === 'box') {
       const [name = UNNAMED[what.kind] ?? 'Box', ...rest] = lines
       const fill = what.shape === 'text' ? undefined : fillOf(cell.style.values.get('fillColor'))
-      add(cell, { kind: what.kind, name, ...(rest.length > 0 && { description: rest.join('\n') }), ...(what.shape !== undefined && { shape: what.shape }), ...(fill !== undefined && { fill }) }, rect)
+      add(cell, { kind: what.kind, name, ...(rest.length > 0 && { description: markdownOfPlainText(rest.join('\n')), drawnText: true as const }), ...(what.shape !== undefined && { shape: what.shape }), ...(fill !== undefined && { fill }) }, rect)
       continue
     }
     // Kept as drawn (J181): where it lies, never less than can be pressed.

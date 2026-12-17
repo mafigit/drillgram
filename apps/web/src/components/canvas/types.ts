@@ -56,6 +56,8 @@ export type ObjectNode = Node<
     linkedFrom?: string
     /** Kept as drawn (J181): its figures, which the card shows, marked, with the button that converts it. */
     svg?: SvgDrawing
+    /** Its text was written in a drawing (J180): far out, it shows small, as the drawing does, and never waits. */
+    drawnText?: true
   },
   'object'
 >

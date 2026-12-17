@@ -552,14 +552,18 @@ onBeforeUnmount(() => footWatch?.disconnect())
 // parts. Where it does not, it waits, never cut short: the bar over the selected card says it
 // (J98). Waiting it is still laid out at the card's width, out of its flow and unseen (main.css
 // `.card-text.is-unfit`), so that what it needs is measured as the zoom and the card change.
+// Text written in a drawing (J180) is none of that: it shows as the drawing shows it, small far
+// out, as a sticky note's does.
 const textBox = useTemplateRef<HTMLElement>('textBox')
-const textFont = computed(() => (far.value && !isNote.value ? farInsideFont(transform.value[2]) : undefined))
+const textOfDrawing = computed(() => props.data.drawnText === true)
+const readAtSize = computed(() => far.value && !isNote.value && !textOfDrawing.value)
+const textFont = computed(() => (readAtSize.value ? farInsideFont(transform.value[2]) : undefined))
 const textFits = ref(true)
 function measureTextFit() {
   const text = textBox.value
   const at = body.value
   let fits = true
-  if (far.value && !isNote.value && text && at) {
+  if (readAtSize.value && text && at) {
     if (textFont.value === undefined) fits = false
     else {
       const gap = parseFloat(getComputedStyle(at).rowGap) || 0
@@ -580,7 +584,7 @@ function measureTextFit() {
 }
 let textWatch: ResizeObserver | undefined
 watch(
-  [far, body, textBox],
+  [readAtSize, body, textBox],
   ([isFar, at, text]) => {
     textWatch?.disconnect()
     textWatch = undefined
@@ -711,6 +715,7 @@ function commitText() {
       'takes-drop': takesDrop,
       'is-tapped': tapped,
       'is-drawn': drawing !== undefined,
+      'has-drawn-text': textOfDrawing,
     }"
     :data-takes-note="takesNote || undefined"
     :data-fill="fill"

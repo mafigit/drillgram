@@ -413,6 +413,12 @@ export interface DiagramElement {
    * which drops them. Only Drillgram's own files keep them; the other formats leave them out.
    */
   svg?: SvgDrawing
+  /**
+   * Its text was written in a drawing (an import of Excalidraw, draw.io or Miro, J180): far out,
+   * its card shows its description small, as the drawing does, where text of ours waits for the
+   * room to be read (J98). Only Drillgram's own files keep it; the other formats leave it out.
+   */
+  drawnText?: true
 }
 
 export interface Relationship {
@@ -658,6 +664,9 @@ export function validateDiagram(diagram: Diagram): void {
   for (const element of diagram.elements) {
     if (element.fill === undefined) continue
     if (!isFillColour(element.fill)) throw new DiagramFormatError(`Element ${element.id} has an unknown fill: ${String(element.fill)}`)
+  }
+  for (const element of diagram.elements) {
+    if (element.drawnText !== undefined && element.drawnText !== true) throw new DiagramFormatError(`Element ${element.id} says whether its text is a drawing's with no true: ${String(element.drawnText)}`)
   }
   for (const element of diagram.elements) {
     if (element.svg === undefined) continue

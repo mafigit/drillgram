@@ -447,8 +447,9 @@ the bearer token of a tab that shares, and nothing else. See `architecture.md` (
 `.github/workflows/ci.yml` only checks out and calls `bin/ci-check`, on every push to `main` and
 every pull request. It runs on GitHub Actions and on any server that runs the same workflows.
 The parts of the check run side by side, a job each (`unit`, `chromium`, `webkit`, `tablet`,
-`browser-only`; the journeys of `webkit` and `tablet`, the slowest, as two jobs each, a half
-of them in each: `bin/ci-check tablet 1/2`). One after the other the parts took 17 to 20
+`browser-only`; the journeys of `webkit` and `tablet`, the slowest, as three jobs each, a third
+of them in each: `bin/ci-check tablet 1/3`; as two, their halves had grown to 20 to 29 minutes
+by 2026-12-17, and one was cut off). One after the other the parts took 17 to 20
 minutes on a runner of GitHub (2026-11-26). Each job builds the check's image in one step
 (`bin/ci-check image`) and runs its part in the next (`bin/ci-check <part>`), so a run says
 how long each took and which failed. A journeys' job starts only the server its browser

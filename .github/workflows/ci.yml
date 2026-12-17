@@ -31,18 +31,23 @@ jobs:
       fail-fast: false
       matrix:
         # The parts of bin/ci-check: what is no journey, and the journeys of each browser. The
-        # two slowest (4 and 7 minutes on a runner, 2026-11-26) are two jobs each.
+        # two slowest are three jobs each: as two, their halves took 20 to 29 minutes on a runner
+        # by 2026-12-17, and one cut off at 30 minutes when journeys were added.
         include:
           - part: unit
           - part: chromium
           - part: webkit
-            shard: 1/2
+            shard: 1/3
           - part: webkit
-            shard: 2/2
+            shard: 2/3
+          - part: webkit
+            shard: 3/3
           - part: tablet
-            shard: 1/2
+            shard: 1/3
           - part: tablet
-            shard: 2/2
+            shard: 2/3
+          - part: tablet
+            shard: 3/3
           - part: browser-only
     env:
       # The image a job builds in one step and checks with in the next: one of its own, also

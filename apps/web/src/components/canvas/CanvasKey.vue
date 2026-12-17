@@ -11,7 +11,7 @@ import { boxShape } from './shapes'
 import { activityKeyParts } from './activityNodes'
 import { interactionNodeKeyParts } from './interactionNodes'
 import { structureKeyParts } from './componentNodes'
-import { iconUrl } from '../../composables/useTechIcons'
+import { useIconPictures } from '../../composables/useIconPictures'
 import type { KeyEntry, KeySign, UmlKeyRelationship } from '../../export/key'
 import { sysmlKeyParts } from '../../export/key'
 import { LIFELINE_DASHES } from '../../export/svg'
@@ -73,6 +73,7 @@ const UML_LOOK: Record<UmlKeyRelationship, { dashed?: boolean; start?: 'hollow-d
 }
 
 /** How wide the column of the signs is: a line's sample is longer than a square sign (J179), and the words of every entry start in one place. */
+const pictures = useIconPictures()
 const signRoom = computed(() => (props.entries.some((entry) => entry.sign.type === 'line') ? '2rem' : '1.25rem'))
 /** A shape's outline, small, as the card draws it. */
 const outline = (sign: KeySign & { type: 'shape' }) => boxShape(sign.shape, 20, 16)
@@ -346,7 +347,8 @@ function cancel() {
               <path v-for="(line, i) in outline(entry.sign).lines" :key="i" :d="line" fill="none" stroke="currentColor" stroke-width="1.2" />
               <path v-for="(dot, i) in outline(entry.sign).filled ?? []" :key="`dot-${i}`" :d="dot" fill="currentColor" stroke="none" />
             </svg>
-            <img v-else-if="entry.sign.type === 'icon'" :src="iconUrl(entry.sign.name)" :alt="entry.sign.title" class="size-4.5 object-contain" />
+            <img v-else-if="entry.sign.type === 'icon' && pictures.url(entry.sign.name)" :src="pictures.url(entry.sign.name)" :alt="entry.sign.title" class="size-4.5 object-contain" />
+            <span v-else-if="entry.sign.type === 'icon'" role="img" :aria-label="entry.sign.title" class="card-icon-placeholder size-4.5" />
             <span v-else-if="entry.sign.type === 'instances'" class="font-mono text-[10px] font-semibold">x{{ entry.sign.count }}</span>
             <!-- A perspective (J12): its name, each tag's badge, and the cards that fade for having none. -->
             <span v-else-if="entry.sign.type === 'linked'" class="text-[10px] italic">from</span>

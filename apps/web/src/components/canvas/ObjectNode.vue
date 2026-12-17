@@ -21,7 +21,8 @@ import type { FillColour } from '@drillgram/model'
 import { vFocus } from '@/lib/focus'
 import MarkdownField from '../MarkdownField.vue'
 import { renderMarkdown } from '@/lib/markdown'
-import { iconUrl, useTechIcons } from '../../composables/useTechIcons'
+import { useTechIcons } from '../../composables/useTechIcons'
+import { useIconPictures } from '../../composables/useIconPictures'
 import { codeBadge, isAbstractCode } from './codeLanguages'
 import { KEY_SIGN } from './columns'
 import { cardFits } from './cardRoom'
@@ -111,6 +112,16 @@ const takesDrop = computed(() => connection.value.inProgress && (connection.valu
 // The icons say what the object is made with or runs on, each a little over the one before. The
 // library gives their names; it is only asked for when a card has icons.
 const library = computed(() => (props.data.icons.length > 0 ? useTechIcons().value : undefined))
+const pictures = useIconPictures()
+/**
+ * Where an icon's picture is; none for one the workspace does not hold (a custom icon whose set
+ * was removed, #104) or the app does not have: the card shows a placeholder with its name.
+ */
+function pictureOf(icon: string): string | undefined {
+  if (!icon.includes(':') && library.value && library.value.size > 0 && !library.value.has(icon)) return undefined
+  return pictures.url(icon)
+}
+const iconTitle = (icon: string) => library.value?.get(icon)?.title ?? icon
 
 /** A box with the shape `icon` is its icon, large, over its name (J76): not beside the name. */
 const isIconNode = computed(() => props.data.shape === 'icon')
@@ -859,12 +870,20 @@ function commitText() {
     <!-- An icon node: its icon large over the name, as it is; a dashed square until it has one. -->
     <div v-if="iconNode" class="card-icon-node pointer-events-none absolute left-1/2 -translate-x-1/2" :style="iconNode">
       <img
-        v-if="data.icons[0]"
-        :src="iconUrl(data.icons[0])"
-        :alt="library?.get(data.icons[0])?.title ?? data.icons[0]"
-        :title="library?.get(data.icons[0])?.title ?? data.icons[0]"
+        v-if="data.icons[0] && pictureOf(data.icons[0])"
+        :src="pictureOf(data.icons[0])"
+        :alt="iconTitle(data.icons[0])"
+        :title="iconTitle(data.icons[0])"
         class="card-icon-large pointer-events-auto size-full"
         draggable="false"
+      />
+      <span
+        v-else-if="data.icons[0]"
+        data-testid="icon-missing"
+        role="img"
+        :aria-label="data.icons[0]"
+        :title="`${data.icons[0]}: not in this workspace any more`"
+        class="card-icon-placeholder pointer-events-auto block size-full"
       />
       <span v-else data-testid="icon-placeholder" class="card-icon-placeholder block size-full" title="No icon yet: press Icons to give it one" />
     </div>
@@ -888,15 +907,17 @@ function commitText() {
         <span v-if="badge" data-testid="code-badge" class="code-badge" aria-hidden="true">{{ badge }}</span>
         <!-- On a class box the icons stand in the row, after the badge; else left of the name, over the row's padding. -->
         <div v-if="!isIconNode" class="card-icons flex items-center" :class="isCode ? 'flex-none' : 'absolute top-1/2 left-0 -translate-y-1/2'">
-          <img
-            v-for="icon in data.icons"
-            :key="icon"
-            :src="iconUrl(icon)"
-            :alt="library?.get(icon)?.title ?? icon"
-            :title="library?.get(icon)?.title ?? icon"
-            class="card-icon"
-            draggable="false"
-          />
+          <template v-for="icon in data.icons" :key="icon">
+            <img v-if="pictureOf(icon)" :src="pictureOf(icon)" :alt="iconTitle(icon)" :title="iconTitle(icon)" class="card-icon" draggable="false" />
+            <span
+              v-else
+              data-testid="icon-missing"
+              role="img"
+              :aria-label="icon"
+              :title="`${icon}: not in this workspace any more`"
+              class="card-icon card-icon-placeholder pointer-events-auto"
+            />
+          </template>
         </div>
         <input
           v-if="newName !== undefined"

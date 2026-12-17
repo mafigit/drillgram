@@ -8,7 +8,7 @@ import type { MemberRole } from '../collab/mesh'
 import { hostSharing, joinSharing } from '../collab/sharing'
 import type { HostSharing, Sharing } from '../collab/sharing'
 import { api, ApiError, browserOnly } from '../lib/api'
-import type { WorkspaceInfo } from '../lib/api'
+import type { SpaceRef, WorkspaceInfo } from '../lib/api'
 import { storedOutbox } from '../lib/outbox'
 import { WorkspaceLog, vouched } from '../lib/workspaceLog'
 import type { LogServer, Outbox, Problem, SentEntry } from '../lib/workspaceLog'
@@ -59,6 +59,8 @@ export interface WorkspaceStore {
    * changes nothing, an owner also empties it. None without a server: the browser's own.
    */
   role?: MemberRole
+  /** With a server, the space the workspace is in when it was opened: its library of icon sets is offered (#104). */
+  space?: SpaceRef | null
   /** The workspace's name, where the store knows it (the viewer). */
   name?: string
 }
@@ -117,7 +119,7 @@ async function openLiveStore(workspaceId: string, onProblem: (problem: Problem) 
     onKept: (head, entries) => opened.log.received(head, entries.map(vouched)),
     onRole,
   })
-  return { ...storeOf(opened, live), role: info.role }
+  return { ...storeOf(opened, live), role: info.role, space: info.space ?? null }
 }
 
 /** Without a server: the browser keeps the workspace, and shares it under a link (J19). */

@@ -61,12 +61,13 @@ export function tidyIconSetDetails(details: IconSetDetails): IconSetDetails {
 }
 
 const sameDetails = (a: IconSetDetails, b: IconSetDetails) => a.prefix === b.prefix && a.name === b.name && a.licence === b.licence && a.author === b.author
-const said = (set: IconSetDetails) => [set.name, set.licence || 'no licence said', ...(set.author ? [`by ${set.author}`] : [])].join(', ')
+/** A set in words, for a refusal: "Acme symbols, Own work, by Acme Ltd". */
+export const iconSetInWords = (set: IconSetDetails): string => [set.name, set.licence || 'no licence said', ...(set.author ? [`by ${set.author}`] : [])].join(', ')
 const sizeOf = (icons: Record<string, string>) => Object.values(icons).reduce((sum, svg) => sum + svg.length, 0)
 const heldSize = (ws: Workspace) => (ws.iconSets ?? []).reduce((sum, set) => sum + sizeOf(set.icons), 0)
 
 /** Why a set's details cannot stand, in a sentence; none when they can. */
-function detailsProblem(details: unknown): string | undefined {
+export function iconSetDetailsProblem(details: unknown): string | undefined {
   if (typeof details !== 'object' || details === null) return 'The icon set is not said in full.'
   const { prefix, name, licence, author } = details as Record<string, unknown>
   if (typeof prefix !== 'string' || typeof name !== 'string' || typeof licence !== 'string' || (author !== undefined && typeof author !== 'string')) {
@@ -79,21 +80,28 @@ function detailsProblem(details: unknown): string | undefined {
   return undefined
 }
 
+/** Why an icon cannot stand in a set, in a sentence: its name, or its picture not in the narrow form. */
+export function iconProblem(prefix: string, name: string, svg: unknown): string | undefined {
+  if (!ICON_PART.test(name) || name.length > MAX_NAME) return `"${name}" is no name of an icon: lower-case letters, digits and hyphens.`
+  if (!isSanitisedSvg(svg)) return `The icon ${prefix}:${name} is no cleaned SVG.`
+  return undefined
+}
+
 /**
  * Why these icons cannot come into the workspace, in a sentence for an error card; none when
  * they can. The reducer asks the same, so an event made by hand does not get past it.
  */
 export function iconsImportProblem(ws: Workspace, details: IconSetDetails, icons: Record<string, string>): string | undefined {
-  const problem = detailsProblem(details)
+  const problem = iconSetDetailsProblem(details)
   if (problem) return problem
   if (typeof icons !== 'object' || icons === null || Array.isArray(icons)) return 'The icons are not said in full.'
   const set = tidyIconSetDetails(details)
   for (const [name, svg] of Object.entries(icons)) {
-    if (!ICON_PART.test(name) || name.length > MAX_NAME) return `"${name}" is no name of an icon: lower-case letters, digits and hyphens.`
-    if (!isSanitisedSvg(svg)) return `The icon ${set.prefix}:${name} is no cleaned SVG.`
+    const problem = iconProblem(set.prefix, name, svg)
+    if (problem) return problem
   }
   const held = ws.iconSets?.find((candidate) => candidate.prefix === set.prefix)
-  if (held && !sameDetails(held, set)) return `The workspace holds another set with the prefix "${set.prefix}": ${said(held)}.`
+  if (held && !sameDetails(held, set)) return `The workspace holds another set with the prefix "${set.prefix}": ${iconSetInWords(held)}.`
   for (const [name, svg] of Object.entries(icons)) {
     if (held && Object.hasOwn(held.icons, name) && held.icons[name] !== svg) return `The workspace holds another picture under the name ${set.prefix}:${name}.`
   }
@@ -132,7 +140,7 @@ export function validateIconSets(ws: Workspace): void {
   const prefixes = new Set<string>()
   let size = 0
   for (const set of sets as unknown[]) {
-    const problem = detailsProblem(set)
+    const problem = iconSetDetailsProblem(set)
     if (problem) throw new DiagramFormatError(problem)
     const { prefix, icons } = set as CustomIconSet
     if (prefixes.has(prefix)) throw new DiagramFormatError(`Two icon sets have the prefix "${prefix}"`)

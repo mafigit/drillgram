@@ -255,6 +255,9 @@ import { useHints } from '../composables/useHints'
 import { useBreadcrumbRoom } from '../composables/useBreadcrumbRoom'
 import { elementKey, holdHints } from '../lib/holdHints'
 import IconPicker from './IconPicker.vue'
+import { provideIconPictures } from '../composables/useIconPictures'
+import { useIconCatalogue } from '../composables/useIconCatalogue'
+import { iconPick } from '../lib/iconPick'
 import ObjectSearch from './ObjectSearch.vue'
 import ShapePicker from './ShapePicker.vue'
 import ShareMenu from './ShareMenu.vue'
@@ -381,7 +384,7 @@ import { TOUR_BOX, TOUR_WORKSPACE } from '../tour/steps'
 import type { TourPlace, TourScene } from '../tour/steps'
 // The tutorials (Tutorial 2/11): the lesson beside the canvas and the catalogue.
 import type { Nav } from '@drillgram/model'
-import { deletedText } from '@drillgram/model'
+import { customIcon, deletedText, iconSetInWords } from '@drillgram/model'
 import type { History } from '@drillgram/model'
 import LessonPanel from './tutorial/LessonPanel.vue'
 import { keepPreview, previewOfWorkspace } from '../lib/previews'
@@ -1829,6 +1832,21 @@ const iconsOf = ref<{ id: string; at: Point }>()
 const iconsAttached = computed(
   () => workspace.value.model.objects.find((object) => object.id === iconsOf.value?.id)?.icons ?? [],
 )
+// Custom icons (#104): the cards show the workspace's own pictures; the picker offers the sets of
+// the workspace and of its libraries, and a picked icon of a library comes into the workspace.
+provideIconPictures(workspace)
+const iconCatalogue = useIconCatalogue(workspace, store.space)
+function pickIcons(icons: string[]): void {
+  const object = iconsOf.value?.id
+  if (!object) return
+  const name = icons.find((icon) => icon.includes(':') && !customIcon(workspace.value, icon))
+  const prefix = name?.split(':')[0]
+  const svg = name && iconCatalogue.svg(name)
+  const details = prefix && iconCatalogue.details(prefix)
+  const change = iconPick(workspace.value, object, icons, svg && details ? { svg, details } : undefined)
+  if ('problem' in change) showError(change.problem)
+  else dispatch(change)
+}
 const iconsStyle = computed(() => {
   const at = iconsOf.value?.at
   if (!at) return undefined
@@ -5961,6 +5979,10 @@ function exportScene(): Scene {
     cards: nodes.value.map((node) => ({ ...box(node.id), ...node.data, ...(perspectiveFaded.value.has(node.id) && { faded: true }) })),
     // What the view leaves off (J94).
     ...(leftOff.value.length > 0 && { leftOff: leftOff.value.map((each) => each.name) }),
+    // The workspace's own icons (#104), with whose they are.
+    ...(workspace.value.iconSets?.length && {
+      customIcons: Object.fromEntries(workspace.value.iconSets.flatMap((set) => Object.entries(set.icons).map(([name, svg]) => [`${set.prefix}:${name}`, { svg, credit: iconSetInWords(set) }]))),
+    }),
     connectors,
     tethers: tethers.value.map(({ from, to }) => ({ from, to })),
     ...(told && { lifelines: told.lifelines.map(({ x, top, bottom }) => ({ x, top, bottom })) }),
@@ -7585,7 +7607,10 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           <div class="float-panel bg-popover text-popover-foreground absolute rounded-2xl border shadow-xl" :style="iconsStyle">
             <IconPicker
               :attached="iconsAttached"
-              @change="(icons: string[]) => iconsOf && dispatch({ type: 'objectIconsSet', object: iconsOf.id, icons })"
+              :catalogue="iconCatalogue"
+              :can-change="!frozen"
+              @change="pickIcons"
+              @remove-from-workspace="(prefix: string) => dispatch({ type: 'iconSetRemoved', prefix })"
               @close="iconsOf = undefined"
             />
           </div>

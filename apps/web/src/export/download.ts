@@ -2,6 +2,7 @@ import geistLatin from '@fontsource-variable/geist/files/geist-latin-wght-normal
 import { DiagramFormatError, d2Format, mermaidActivityFormat, mermaidClassFormat, mermaidCommunicationFormat, mermaidFormat, mermaidSequenceFormat, mermaidStateFormat, plantumlFormat, sequenceAsD2, sequenceAsMermaid, sequenceDiagramAsD2, sysmlFormat, writableAsMermaid, workspaceAsMarkdown, writeDiagramFile, xmiFormat } from '@drillgram/model'
 import type { Diagram, DiagramFile, FlowSequence } from '@drillgram/model'
 import { iconUrl } from '../composables/useTechIcons'
+import { svgDataUrl } from '../composables/useIconPictures'
 import { diagramSvg } from './svg'
 import { writeSysmlInBackground } from '../lib/sysmlImport'
 import type { Scene } from './svg'
@@ -49,7 +50,8 @@ async function iconPictures(scene: Scene): Promise<Map<string, string>> {
   const names = [...new Set([...scene.cards.flatMap((card) => card.icons), ...(scene.groups ?? []).flatMap((group) => group.style?.icon ?? [])])]
   const pictures = await Promise.all(
     names.map((name) =>
-      fetchAsDataUrl(iconUrl(name), 'image/svg+xml').catch((error: unknown) => {
+      // A custom icon (#104) is the workspace's own sanitised picture; one it does not hold is left out.
+      (name.includes(':') ? Promise.resolve(scene.customIcons?.[name] && svgDataUrl(scene.customIcons[name].svg)) : fetchAsDataUrl(iconUrl(name), 'image/svg+xml')).catch((error: unknown) => {
         console.warn(`The icon ${name} is left out of the export:`, error)
         return undefined
       }),

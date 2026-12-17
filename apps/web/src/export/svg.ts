@@ -143,6 +143,11 @@ export interface Scene {
   key: DiagramKey
   /** What the entries of the key mean, by their IDs (J92): the workspace's words. */
   meanings?: Readonly<Record<string, string>>
+  /**
+   * The workspace's custom icons (#104), by their whole names: the sanitised picture, and its set,
+   * licence and author in words, which the file names in its `<metadata>` for each one it draws.
+   */
+  customIcons?: Readonly<Record<string, { svg: string; credit: string }>>
 }
 
 export interface SvgOptions {
@@ -152,6 +157,13 @@ export interface SvgOptions {
   font?: string
   /** The pictures of the icons, as `data:` URLs, by name. An icon without one is left out. */
   icons?: ReadonlyMap<string, string>
+}
+
+/** Whose the custom icons of the drawing are, and under what licence (#104): one line each. */
+function customIconCredits(scene: Scene, options: SvgOptions): string {
+  const drawn = [...(options.icons?.keys() ?? [])].filter((name) => scene.customIcons?.[name]).sort()
+  if (drawn.length === 0) return ''
+  return `<metadata>${drawn.map((name) => escapeXml(`${name}: ${scene.customIcons![name]!.credit}`)).join('\n')}</metadata>`
 }
 
 export const SANS = "'Geist Variable', Geist, ui-sans-serif, system-ui, sans-serif"
@@ -1426,6 +1438,7 @@ export function diagramSvg(scene: Scene, options: SvgOptions): string {
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img">`,
     `<title>${escapeXml(scene.title)}</title>`,
+    customIconCredits(scene, options),
     `<defs>${font}${arrow('arrow', COLOURS['muted-foreground'])}${scene.connectors.some((c) => c.toFrame) ? openArrow('arrow-to-frame', COLOURS.foreground) : ''}${LINE_COLOURS.filter((colour) => scene.connectors.some((c) => !c.toFrame && c.colour === colour)).map((colour) => arrow(`arrow-${colour}`, LINE_COLOUR_HEX[colour])).join('')}</defs>`,
     `<rect width="${width}" height="${height}" fill="${COLOURS.canvas}"/>`,
     text({ x: MARGIN, y: MARGIN + TITLE_HEIGHT / 2, text: scene.title, font: FONT.title, size: 16, weight: 600, fill: COLOURS.foreground, anchor: 'start' }),

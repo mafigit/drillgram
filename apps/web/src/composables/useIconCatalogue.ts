@@ -27,6 +27,8 @@ export interface IconCatalogue {
   url(name: string): string | undefined
   /** Fetches the pictures of these custom icons from their libraries, those the workspace does not hold. */
   want(names: readonly string[]): void
+  /** The picture of one custom icon, fetched from its library when the workspace does not hold it (an agent's pick, J7). */
+  picture(name: string): Promise<string | undefined>
   /** The details of a set by prefix. */
   details(prefix: string): IconSetDetails | undefined
   /** Where an import goes: the space's library for its owners and editors, else this browser's. */
@@ -102,6 +104,21 @@ export function useIconCatalogue(workspace: ComputedRef<Workspace>, space: Space
     }
   }
 
+  async function picture(name: string): Promise<string | undefined> {
+    const known = svg(name)
+    const parts = splitIconName(name)
+    if (known !== undefined || !parts) return known
+    const set = sets.value.find((one) => one.prefix === parts.prefix)
+    if (!set?.names.includes(parts.name)) return undefined
+    const library = set.places.includes('space') && inSpace ? inSpace : browser
+    const found = (await library.pictures(parts.prefix, [parts.name]))[parts.name]
+    if (found !== undefined) {
+      fetched.value.set(name, found)
+      triggerRef(fetched)
+    }
+    return found
+  }
+
   function details(prefix: string): IconSetDetails | undefined {
     const set = sets.value.find((one) => one.prefix === prefix)
     return set && { prefix: set.prefix, name: set.name, licence: set.licence, ...(set.author && { author: set.author }) }
@@ -117,6 +134,7 @@ export function useIconCatalogue(workspace: ComputedRef<Workspace>, space: Space
       return picture && svgUrl(picture)
     },
     want,
+    picture,
     details,
     target,
     mayEditSpace,

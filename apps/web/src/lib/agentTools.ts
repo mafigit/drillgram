@@ -10,7 +10,9 @@ import {
   GROUP_STYLES,
   LINE_COLOURS,
   LINE_STYLES,
+  ICON_PART,
   MAX_ICONS,
+  MAX_ICONS_EVENT,
   MAX_INSTANCES,
   MAX_KEY_MEANING,
   PARAMETER_DIRECTIONS,
@@ -384,10 +386,25 @@ export const agentTools = {
   move_boxes: tool('Move visible boxes to canvas coordinates in pixels. The move is refused if the requested positions do not fit.',
     z.object({ moves: z.array(z.object({ box_id: id, x: coordinate, y: coordinate })).min(1).max(100)
       .refine((moves) => new Set(moves.map(({ box_id }) => box_id)).size === moves.length, 'Use each box ID once.') })),
-  search_icons: tool('Search the editor icon library by name or title. Use returned names in set_box_icons.',
+  search_icons: tool('Search the icons by name or title: the app\'s own, the workspace\'s custom icons and the custom sets of the user\'s '
+    + 'libraries (this browser\'s, the space\'s). Each says where it is (app, workspace, browser or space) and a custom one its set, licence '
+    + 'and author. Use returned names in set_box_icons.',
     z.object({ query: name, limit: z.number().int().min(1).max(50).default(20) }), 'read'),
-  set_box_icons: tool('Set the icon on a box using a name from search_icons. An empty list clears it.',
-    z.object({ box_id: id, icons: z.array(z.string().regex(/^[a-z0-9][a-z0-9-]*$/).max(200)).max(MAX_ICONS) })),
+  set_box_icons: tool('Set the icon on a box using a name from search_icons. An empty list clears it. A custom icon (prefix:name) '
+    + 'of a library comes into the workspace with it, in the same change.',
+    z.object({ box_id: id, icons: z.array(z.string().regex(/^(?:[a-z0-9][a-z0-9-]*:)?[a-z0-9][a-z0-9-]*$/).max(200)).max(MAX_ICONS) })),
+  import_icons: tool('Bring custom icons straight into the workspace as one set: SVG texts by name, or one set in Iconify\'s JSON form. '
+    + 'They are cleaned: scripts, event handlers and anything loaded from elsewhere are left out. Give the set\'s prefix, name, licence '
+    + 'and author (an Iconify set may say them itself). At most 256 KB a call. Name its icons prefix:name in set_box_icons.',
+    z.object({
+      set: z.object({ prefix: z.string().regex(ICON_PART).max(40), name: z.string().trim().min(1).max(120), licence: z.string().trim().min(1).max(120), author: z.string().trim().max(120).optional() }).optional(),
+      icons: z.array(z.object({ name: z.string().regex(ICON_PART).max(200), svg: z.string().min(1) })).min(1).max(1000).optional(),
+      iconify: z.string().min(1).optional(),
+    })
+      .refine((args) => (args.icons === undefined) !== (args.iconify === undefined), 'Give icons or iconify, one of them.')
+      .refine((args) => (args.icons ?? []).reduce((sum, icon) => sum + icon.svg.length, args.iconify?.length ?? 0) <= MAX_ICONS_EVENT, 'Send at most 256 KB of icons a call.')
+      .refine((args) => new Set((args.icons ?? []).map((icon) => icon.name)).size === (args.icons ?? []).length, 'Use each name once.'),
+    'add'),
   add_relationship: tool('Connect two boxes shown on the current view. The relationship goes from the first box to the second; '
     + 'from a box to itself it loops back to it (a self-transition). With uml it is a UML relationship, drawn with UML\'s ends; with sysml a SysML v2 one, drawn with its ends.',
     z.object({ from: id, to: id, label: short.optional(), technology: short.optional(), uml: umlRelationship.optional(), sysml: sysmlRelationship.optional() }), 'add'),

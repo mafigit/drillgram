@@ -1189,6 +1189,7 @@ async function onAgentTool(tool: AgentTool, signal: AbortSignal) {
 function agentEditorOf(): AgentEditor {
   return {
     store: agentStore,
+    icons: iconCatalogue,
     workspace: () => workspace.value,
     view: () => view.value,
     async navigate(id) {

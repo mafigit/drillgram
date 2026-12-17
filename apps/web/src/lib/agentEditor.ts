@@ -69,16 +69,19 @@ import {
   canMoveSysmlView,
   sysmlViewMetaclassProblem,
   sysmlRequirements,
+  iconsImportProblem,
 } from '@drillgram/model'
 // OCL's parser and evaluator (J72: not before a workspace opens): the agent's tools are loaded
 // when an agent connects, and with them OCL, in place for `check_diagram` too.
 import { checkConstraints, parseOcl } from '@drillgram/model/ocl'
-import type { Decision, Diagram, DiagramFile, Interaction, DiagramLayout, GatheredSource, ElementKind, ModelObject, ObjectDetails, Point, SysmlConnection, SysmlElement, SysmlView, SysmlViewChange, UmlAttribute, StateChange, TimeConstraint, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
+import type { Decision, Diagram, IconSetDetails, DiagramFile, Interaction, DiagramLayout, GatheredSource, ElementKind, ModelObject, ObjectDetails, Point, SysmlConnection, SysmlElement, SysmlView, SysmlViewChange, UmlAttribute, StateChange, TimeConstraint, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
 import type { SysmlFile } from '@drillgram/model/sysml-text'
 
 /** The hints of a profile (UML 15/15), which apply_stereotype returns for the box. */
 const PROFILE_HINTS: readonly string[] = ['uml.stereotype-metaclass', 'uml.tagged-value', 'uml.profile-applied']
 import type { WorkspaceStore } from '../composables/useWorkspaceStore'
+import type { IconCatalogue } from '../composables/useIconCatalogue'
+import { iconPick } from './iconPick'
 import { GROUP_STYLE } from '../components/canvas/groupStyles'
 import { fileName, isTextFormat, pngOfSvg, svgOf, textOf, toBase64 } from '../export/download'
 import { editSysmlViewInBackground, writeSysmlInBackground } from './sysmlImport'
@@ -129,6 +132,8 @@ export interface AgentEditor {
   readLandscapes: (chosen: { workspace: string; name: string }[]) => Promise<{ sources: GatheredSource[]; unread: string[] }>
   /** The lesson of a tutorial beside the canvas and the open workspace's id (Tutorial 3/11): what the tutorial tools work on. */
   tutorials?: Pick<TutorialTab, 'lesson' | 'workspace'>
+  /** The custom icon sets of the workspace and its libraries (#104): what search_icons finds and set_box_icons brings in. */
+  icons?: Pick<IconCatalogue, 'sets' | 'refresh' | 'picture' | 'details'>
 }
 
 export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal: AbortSignal): Promise<Record<string, unknown>> {
@@ -669,21 +674,63 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
     case 'search_icons': {
       const { default: icons } = await import('virtual:tech-icons')
       const query = tool.args.query.toLowerCase()
+      // The custom icons (#104): the workspace's, then its libraries', each where it can be had.
+      await editor.icons?.refresh()
+      const custom = (editor.icons?.sets.value ?? []).flatMap((set) =>
+        set.names.map((name) => ({
+          name: `${set.prefix}:${name}`,
+          title: name,
+          where: set.held.includes(name) ? 'workspace' : set.places.find((place) => place !== 'workspace')!,
+          set: set.name,
+          licence: set.licence,
+          ...(set.author && { author: set.author }),
+        })),
+      )
+      const found = [...custom, ...icons.map((icon) => ({ ...icon, where: 'app' }))]
       return {
-        icons: icons.filter((icon) => icon.name.includes(query) || icon.title.toLowerCase().includes(query)).slice(0, tool.args.limit),
+        icons: found.filter((icon) => icon.name.includes(query) || icon.title.toLowerCase().includes(query)).slice(0, tool.args.limit),
       }
     }
     case 'set_box_icons': {
       const { box_id: id, icons } = tool.args
       box(id)
-      if (icons.length) {
+      const unknown = () => new Error('Unknown icon. Use search_icons to find its name.')
+      const builtIn = icons.filter((name) => !name.includes(':'))
+      if (builtIn.length) {
         const { default: library } = await import('virtual:tech-icons')
-        if (icons.some((name) => !library.some((icon) => icon.name === name))) {
-          throw new Error('Unknown icon. Use search_icons to find its name.')
-        }
-        if (editor.workspace() !== workspace) throw new Error('The diagram changed. Try again.')
+        if (builtIn.some((name) => !library.some((icon) => icon.name === name))) throw unknown()
       }
-      return commit({ type: 'objectIconsSet', object: id, icons })
+      // A custom icon the workspace does not hold comes in from its library in the same change.
+      const brought = icons.find((name) => name.includes(':') && !editor.workspace().iconSets?.some((set) => name.startsWith(`${set.prefix}:`) && Object.hasOwn(set.icons, name.slice(set.prefix.length + 1))))
+      let from: { svg: string; details: IconSetDetails } | undefined
+      if (brought) {
+        if (!editor.icons) throw unknown()
+        await editor.icons.refresh()
+        const svg = await editor.icons.picture(brought)
+        const details = editor.icons.details(brought.slice(0, brought.indexOf(':')))
+        if (svg === undefined || !details) throw unknown()
+        from = { svg, details }
+      }
+      if (editor.workspace() !== workspace) throw new Error('The diagram changed. Try again.')
+      const change = iconPick(workspace, id, icons, from)
+      if ('problem' in change) throw new Error(change.problem)
+      return commit(change)
+    }
+    case 'import_icons': {
+      const { set, icons, iconify } = tool.args
+      const { readIconsInBackground } = await import('./iconFiles')
+      const read = await readIconsInBackground(iconify !== undefined ? [{ name: 'set.json', text: iconify }] : icons!.map((icon) => ({ name: `${icon.name}.svg`, text: icon.svg })))
+      if ('refused' in read) throw new Error(read.refused)
+      const details = read.details || set ? { ...read.details, ...set } : undefined
+      if (!details?.prefix || !details.name || !details.licence) throw new Error('Name the set: give set with its prefix, name and licence.')
+      const names = Object.keys(read.icons).sort()
+      const skipped = read.skipped.map(({ name, reason }) => `${name}: ${reason}`)
+      if (names.length === 0) throw new Error(`No icon could be cleaned. ${skipped.join(' ')}`)
+      if (editor.workspace() !== workspace) throw new Error('The diagram changed. Try again.')
+      const event = { type: 'iconsImported', set: { prefix: details.prefix, name: details.name, licence: details.licence, ...(details.author && { author: details.author }) }, icons: read.icons } as const
+      const problem = iconsImportProblem(workspace, event.set, event.icons)
+      if (problem) throw new Error(problem)
+      return commit(event, () => ({ icons: names.map((name) => `${details.prefix}:${name}`), ...(skipped.length > 0 && { skipped }) }))
     }
     case 'add_relationship': {
       const { from, to, label, technology, uml, sysml } = tool.args

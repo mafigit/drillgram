@@ -140,14 +140,18 @@ test('J181 What cannot come says so on a card', async ({ page, editor, consoleEr
   await importing.getByRole('button', { name: 'Import', exact: true }).click()
   await expect(importing).toHaveCount(0)
 
-  // Another set under a prefix the library holds: an error card, top right.
+  // Another set under a prefix the library holds: said at the fields, as what was typed is wrong.
   await editor.iconPicker.getByRole('button', { name: 'Import icons…' }).click()
   await importing.getByLabel('SVG files or an Iconify set').setInputFiles([{ name: 'shipping.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(SHIPPING) }])
   await importing.getByLabel('Name of the set').fill('Others')
   await importing.getByLabel('Prefix').fill('ours')
   await importing.getByLabel('Licence').selectOption('MIT')
+  await expect(importing.getByText('The library holds another set with the prefix "ours": Ours, Own work.')).toBeVisible()
+  await expect(importing.getByRole('button', { name: 'Import', exact: true })).toBeDisabled()
+  // Under a prefix of its own, it comes in.
+  await importing.getByLabel('Prefix').fill('others')
   await importing.getByRole('button', { name: 'Import', exact: true }).click()
-  await expect(editor.errors.filter({ hasText: 'The library holds another set with the prefix "ours": Ours, Own work.' })).toBeVisible()
-  await expect(importing).toBeVisible()
+  await expect(importing).toHaveCount(0)
+  await expect(editor.iconPicker.getByTestId('icon-set-details')).toHaveText('Others · MIT')
   expect(consoleErrors).toEqual([])
 })

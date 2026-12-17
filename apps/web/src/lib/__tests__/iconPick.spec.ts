@@ -36,7 +36,11 @@ describe('iconPick', () => {
 
   it('says why an icon cannot come', () => {
     const held = applyEvent(shop(), { type: 'iconsImported', set: ACME, icons: { billing: svg('M0 0h1') } })
-    expect(iconPick(held, 'Billing', ['acme:billing'], { details: ACME, svg: svg('M5 5h1') })).toEqual({ problem: 'The workspace holds another picture under the name acme:billing.' })
+    // A name the workspace holds is its own picture: the picker shows that one, never a library's.
+    expect(iconPick(held, 'Billing', ['acme:billing'], { details: ACME, svg: svg('M5 5h1') })).toEqual({ type: 'objectIconsSet', object: 'Billing', icons: ['acme:billing'] })
+    expect(iconPick(held, 'Billing', ['acme:shipping'], { details: { ...ACME, licence: 'MIT' }, svg: svg('M5 5h1') })).toEqual({
+      problem: 'The workspace holds another set with the prefix "acme": Acme symbols, Own work.',
+    })
     expect(iconPick(shop(), 'Billing', ['acme:billing'])).toEqual({ problem: 'The picture of acme:billing is not here yet. Try again in a moment.' })
   })
 })

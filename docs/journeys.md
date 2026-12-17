@@ -6086,7 +6086,7 @@ Test: `apps/web/e2e/j181-icons-of-your-own.spec.ts`; also in `browser-only`
 6. Export the diagram as SVG.
 7. Open the icons of "Billing", choose "Acme symbols" and press "Remove from the workspace". Undo.
 8. In another workspace, import a file that is no SVG; then a set under the prefix "aws"; then
-   one under a prefix the library holds for another set.
+   one under a prefix the library holds for another set, and under a prefix of its own.
 
 Expected: the files are read and cleaned off the page's thread: "2 icons are ready: billing,
 shipping." and, left out, "readme.svg: This is no SVG."; the dialog says the icons are cleaned
@@ -6101,8 +6101,10 @@ what he picks Ada sees. The export draws the icon as a picture of its own and na
 licence and author in its `<metadata>`, and holds no script. Removed from the workspace, the
 set goes, for Ben too: each card that carried one of its icons shows a dashed placeholder that
 says the icon's name. Undo brings it back. A file that is no SVG leaves nothing to import; the
-prefix of one of the app's sets is refused at its field; another set under a prefix the library
-holds is said on an error card, and the dialog stays open.
+prefix of one of the app's sets is refused at its field, and so is the prefix the library holds
+for another set ("The library holds another set with the prefix "ours": Ours, Own work."),
+which comes in under a prefix of its own. A refusal that only the press finds (the server's,
+after somebody else's import) is said on an error card.
 
 ## J182 A space's icons
 

@@ -87,6 +87,17 @@ copied.
 5. **Upgrading `@thesvg/static`** means running the script with the manifest of the same version
    and reading the diff of the allow-list: a licence may have changed.
 
+## Icons of your own (#104)
+
+Besides these, a user can import icon sets of their own (J181, J182): SVG files or an Iconify
+JSON set. They are not the app's: they live in the user's library (the browser's, or a space's
+on the server) and in the workspaces they are picked into, never in the build, and the rules
+above do not cover them. Whoever imports a set names its licence and author; the import says
+that the icons are cleaned (whatever could run or load from elsewhere is left out), which a
+licence that allows no changes, such as CC BY-ND, does not allow passing on. An exported SVG
+names each custom icon's set, licence and author in its `<metadata>`. The prefixes of the app's
+own sets (`brands`, `community`, `aws`, `azure`, `gcp`, `k8s`, `cloudflare`) cannot be taken.
+
 ## Not checked by us
 
 - That AWS publishes its icons under CC BY-ND 2.0 is theSVG's statement. AWS's own page says

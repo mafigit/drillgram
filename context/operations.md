@@ -234,6 +234,8 @@ The tools let it:
 
 - Open a view or drill into a box. Add, copy, rename and delete custom views.
 - Add, edit, duplicate, place, move and delete boxes. Edit table columns and choose icons.
+- Import icons of its own straight into the workspace (`import_icons`: SVG texts or an Iconify
+  set, cleaned, 256 KB a call), find them and the libraries' (`search_icons`) and put them on boxes.
 - Add, label, color and delete relationships. Create, edit and remove group frames.
 - Arrange the diagram or specific boxes. Load an example of the catalogue (J90) into an empty workspace.
 - Import Mermaid C4, Mermaid flowcharts and D2. Export Mermaid, D2, SVG and PNG.
@@ -488,6 +490,11 @@ what no build used for 6 hours after every check and prints `docker system df`.
 - The server refuses a request that changes something when the page's origin is not its own.
   Behind a proxy that gives it another host, set `DRILLGRAM_PUBLIC_URL`, or let the proxy pass
   the host on (`X-Forwarded-Host`).
+- A build from before custom icon sets (#104, 2026-12-17) does not read a workspace that holds
+  any: its change log has the events `iconsImported` and `iconSetRemoved`, and its boxes icon
+  names `prefix:name`. Rolling the server back past it leaves such workspaces unreadable to the
+  older web app until it is upgraded again; a workspace file of them is refused by an older
+  import and viewer.
 
 ## What is not in the repository
 

@@ -19,6 +19,10 @@ you sign in, and your diagrams are kept there, in as many workspaces as you like
   with the breadcrumb. A connection of a part also shows one level up.
 - **Shapes**: C4's Person, Software System, Container, Component, Infrastructure Node and Code, a plain box, 46
   flowchart outlines and tables.
+- **Icons of your own**: import SVG files or an Iconify set as a set of icons, into your
+  browser's library or, with a server, a space's for all its workspaces. A picked icon goes into
+  the workspace, cleaned of anything that could run, and an exported SVG names its set, licence
+  and author.
 - **Layout**: connectors run around the cards, a dragged card snaps to a free place, and
   "Arrange" lays out the whole diagram; "Arrange for short lines" in the menu "More" makes it keep the
   lines short rather than put cards in levels and rows.

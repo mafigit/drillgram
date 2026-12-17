@@ -528,3 +528,60 @@ describe('the shapes of Miro', () => {
     expect(items).toMatchObject([{ id: '0', type: 'frame', data: { title: 'Billing' } }])
   })
 })
+
+describe('what a board holds that we have no shape for, kept as drawn (J181)', () => {
+  const at = (x: number, y: number) => ({ x, y, origin: 'center', relativeTo: 'canvas_center' })
+  const placed = (id: string, type: string, data: MiroItem['data'], x: number, y: number, fillColor?: string): MiroItem => ({
+    id,
+    type,
+    data,
+    position: at(x, y),
+    geometry: { width: 80, height: 60 },
+    ...(fillColor !== undefined && { style: { fillColor } }),
+  })
+  const board = miroDiagram(
+    [
+      placed('1', 'shape', { content: '<p>Resize</p>', shape: 'aws-lambda' }, 40, 30, '#ff9900'),
+      placed('2', 'image', { title: 'screenshot.png' }, 240, 30),
+      placed('3', 'embed', {}, 440, 30),
+      placed('4', 'shape', { content: 'Plain', shape: 'round_rectangle' }, 40, 230),
+      placed('5', 'shape', { content: 'Orders DB', shape: 'can' }, 240, 230),
+      { id: '6', type: 'shape', data: { content: 'Nowhere', shape: 'aws-lambda' } },
+      { id: '7', type: 'image', data: { title: 'unplaced.png' } },
+      placed('8', 'sticky_note', { content: 'On it' }, 40, 30),
+    ],
+    [{ id: '9', startItem: { id: '4' }, endItem: { id: '2' } }],
+  )
+  const named = (name: string) => board.elements.find((element) => element.name === name)
+
+  it('keeps a shape of a library we have no shape for as drawn: its outline in its fill, its text, where it lies', () => {
+    validateDiagram(board)
+    expect(named('Resize')!.svg).toEqual({
+      width: 80,
+      height: 60,
+      parts: [expect.objectContaining({ type: 'path', fill: '#ff9900' }), expect.objectContaining({ type: 'text', text: 'Resize' })],
+    })
+    expect(board.layout!.boxes[named('Resize')!.id]).toEqual({ x: 0, y: 0, width: 80, height: 60 })
+    expect(named('Resize')!.shape).toBeUndefined()
+  })
+
+  it('keeps an image or an embed that lies on the board as drawn, joined or not: an outline, never asked for', () => {
+    expect(named('screenshot.png')!.svg!.parts.map((part) => part.type)).toEqual(['path', 'text'])
+    expect(named('Embed')!.svg!.parts.map((part) => part.type)).toEqual(['path'])
+    expect(board.relationships).toEqual([{ from: named('Plain')!.id, to: named('screenshot.png')!.id }])
+  })
+
+  it('draws what it has a shape for as ours, and what lies nowhere as before', () => {
+    for (const name of ['Plain', 'Orders DB', 'Nowhere', 'On it']) expect(named(name)!.svg).toBeUndefined()
+    expect(named('Orders DB')!.shape).toBe('cylinder')
+    expect(named('unplaced.png')).toBeUndefined()
+  })
+
+  it('sticks no note on what is kept as drawn', () => {
+    expect(named('On it')!.attachedTo).toBeUndefined()
+  })
+
+  it('comes onto a workspace that stays valid', () => {
+    validateWorkspace(importDiagram(emptyWorkspace(), ROOT_VIEW_ID, board, board.layout!.boxes))
+  })
+})

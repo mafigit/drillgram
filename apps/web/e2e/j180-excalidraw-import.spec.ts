@@ -39,7 +39,7 @@ const text = (id: string, said: string, x: number, y: number, containerId: strin
 /**
  * A made-up drawing: a frame "Checkout" round a blue box "Cart" and an ellipse "Pay", a dashed red
  * arrow "Goes to" from one to the other; a diamond "Paid?" under "Pay" that an arrow reaches
- * without being bound to it; a text "Notes" on its own; a scribble, which is no box.
+ * without being bound to it; a text "Notes" on its own; a scribble, kept as drawn (J181).
  */
 const SCENE = {
   type: 'excalidraw',
@@ -121,12 +121,13 @@ test('J180 An Excalidraw drawing comes in as it was drawn', async ({ editor, pag
   const busy = await editor.recordAttribute(dialog.getByRole('button', { name: 'Import diagram' }), 'aria-busy')
   await dialog.getByRole('button', { name: 'Import diagram' }).click()
   // What came, and what the import left out.
-  await closeReport(page, '5 boxes, 2 connections and 1 frame came in, each where the drawing has it. Left out: 1 free drawing.')
+  await closeReport(page, '6 boxes, 2 connections and 1 frame came in, each where the drawing has it. 1 box is kept as drawn, marked red until it is converted to a Drillgram shape. Nothing was left out.')
   expect(await busy()).toEqual(['true', 'false'])
 
-  // Every shape and text is a box on the open diagram, beside what was there; the scribble and
-  // what was deleted in the drawing do not come.
+  // Every shape and text is a box on the open diagram, beside what was there; the scribble one kept
+  // as drawn (J181); what was deleted in the drawing does not come.
   for (const name of ['Cart', 'Pay', 'Paid?', 'Notes', 'Ask legal', 'Already here']) await expect(editor.element(name)).toBeVisible()
+  await expect(editor.element('Drawing').getByTestId('card-drawing')).toBeVisible()
   await expect(editor.element('Checkout')).toHaveCount(0)
 
   // Each keeps its look: its outline and its colour.
@@ -205,7 +206,7 @@ test('J180 An Excalidraw drawing pasted where another format was chosen is read 
   await editor.openImport('Mermaid')
   await page.keyboard.insertText(JSON.stringify(SCENE))
   await page.getByRole('button', { name: 'Import diagram' }).click()
-  await closeReport(page, 'Left out: 1 free drawing.')
+  await closeReport(page, '1 box is kept as drawn')
   await expect(editor.element('Cart')).toBeVisible()
   await expect(editor.group('Checkout')).toBeVisible()
   expect(consoleErrors).toEqual([])

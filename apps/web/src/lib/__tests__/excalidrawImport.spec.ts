@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { readExcalidraw } from '@drillgram/model'
-import { excalidrawThrough } from '../excalidrawImport'
+import type { DrawioRead } from '@drillgram/model'
+import { readDrawio } from '@drillgram/model/drawio'
+import { excalidrawThrough, readerThrough } from '../excalidrawImport'
 
 /** A worker in the page, as `workers/excalidraw.worker.ts` answers, a moment later. */
-function fakeWorker() {
+function fakeWorker(reader: (text: string) => unknown = readExcalidraw) {
   const listeners: Record<string, ((event: unknown) => void)[]> = {}
   return {
     addEventListener: (type: string, listener: (event: unknown) => void) => (listeners[type] ??= []).push(listener),
@@ -11,7 +13,7 @@ function fakeWorker() {
       setTimeout(() => {
         let data: unknown
         try {
-          data = { id, read: readExcalidraw(text) }
+          data = { id, read: reader(text) }
         } catch (error) {
           data = { id, error: (error as Error).message }
         }
@@ -44,5 +46,12 @@ describe('excalidrawThrough', () => {
     const asked = read(drawing('Lost'))
     worker.fail()
     await expect(asked).rejects.toThrow('Drillgram could not read the drawing. Try again.')
+  })
+
+  it('asks another reader of a drawing so: draw.io\'s (J182)', async () => {
+    const read = readerThrough<DrawioRead>(fakeWorker(readDrawio) as unknown as Worker)
+    const model = '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="a" value="Alone" vertex="1" parent="1"><mxGeometry width="80" height="40" as="geometry"/></mxCell></root></mxGraphModel>'
+    expect((await read(model)).diagram.elements[0]!.name).toBe('Alone')
+    await expect(read('<mxfile/>')).rejects.toThrow(/no draw.io diagram/)
   })
 })

@@ -268,7 +268,10 @@ in the Cloudflare build: the relay is the server, or the Worker.
     with "api" and "db", then compare "shop" with a file that has a newer "api" and a "mailer";
     import a file that is no Compose file. Import an Excalidraw drawing (J180) of a green
     rectangle "Sketched API" with a dotted arrow to an ellipse with "Sketched DB" laid over it;
-    import JSON that is no drawing.
+    import JSON that is no drawing. Import a drawing of two ellipses and the text "Sketched
+    queue" that Excalidraw groups (J181), read the diagram, and change "Sketched queue" to a
+    box of the shape `queue`. Import a draw.io diagram (J182) of a green rounded rectangle
+    "Drawn API" with a dashed edge "Stores in" to a cylinder "Drawn DB"; import `<mxfile/>`.
 22. Through MCP, add the software system "Shop" with the containers "API" and "DB", connected
     ("Reads from", SQL). Add the decision "Use PostgreSQL" about "DB" and the connection, with
     its context, decision and consequences; accept it; link "API" to it and unlink it again.
@@ -446,7 +449,10 @@ workspace that is not there is an error, and the card says where its box came fr
 `read_workspace` lists the sources, and each gathered box its links. An update with nothing new
 changes nothing. `import_diagram` reads Docker Compose (J100), and `compare_with_compose` returns
 what differs between a box and a file, as the panel lists it; a file that is no Compose file is an
-error. An agent's decisions (J101) are a person's: numbered
+error. Figures of an Excalidraw drawing that are no shape of ours come in as a box kept as drawn
+(J181): the diagram read gives its drawing (`svg`), and `change_box_kind` makes it a box of ours,
+without it. A draw.io diagram (`import_diagram`, format `drawio`, J182) comes in as drawn and is
+answered with what came and what was left out; a file that is no draw.io diagram is an error. An agent's decisions (J101) are a person's: numbered
 1, 2 (ADR-001, ADR-002) in the order they are added, dated the day they are added, proposed until
 their status is set; the boxes and relationships they are about are listed by their IDs, and the
 card of "DB" says "2 decisions". Superseding sets the first decision's status to "superseded"
@@ -2221,6 +2227,8 @@ The token is used for the one import and not kept.
    Miro". Open "Frame".
 4. Again, "Or read a whole board, with an access token": paste the board's link and the token,
    press "Import from Miro". Open "Checkout". Go back and undo.
+5. Copy a rounded box "Plain", an icon "Resize" of Miro's AWS library and a screenshot beside
+   them; paste and import. Convert "Resize" to a "Box (Basic)".
 
 Also: paste what is no copy from Miro; open a file that is no PDF; a token Miro refuses; a link
 that is no board's.
@@ -2240,8 +2248,13 @@ box with what stands in it inside, and so is a shape drawn round other items (fr
 token: what it wholly covers is inside it, sticky notes alone stay stuck on it); a sticky note, a shape, a text and a card are boxes named
 by their first line, the rest of their text is the description; a shape keeps its outline
 where we have it (a can is a cylinder, a rhombus a diamond); a connector is a connection with
-its captions as the label and its colour. Images, documents and embeds come only where a
-connector ends at them, named by their title; a connector with a loose end does not come. One
+its captions as the label and its colour. What has no shape of ours comes in kept as drawn
+(J181) where the paste or the token says where it lies: a shape of a library we have none for
+("Resize") an outline of its size in its fill with its text, an image, a document or an embed an
+outline named by its title (its picture is never asked for); each red with "Convert to Drillgram
+shape", "Plain" not. Without a place (a PDF) such a shape is a plain box, and an image, a
+document or an embed comes only where a connector ends at it. A connector with a loose end does
+not come. One
 undo takes it back. What is no copy from Miro, a file that is no PDF, a refused token or a link that is no board is
 said at the field, and nothing comes in.
 
@@ -5675,7 +5688,7 @@ Test: `apps/web/e2e/j162-imports-examples-and-courses-in-the-editor.spec.ts`
    jump to "A diagram of your own".
 
 Expected: the imports come in three groups: "Text" (Mermaid, D2, Docker Compose), "Examples and
-workspaces" (Examples first) and "From other tools" (Miro, Excalidraw, XMI, SysML v2). Each example in the
+workspaces" (Examples first) and "From other tools" (Miro, Excalidraw, draw.io, XMI, SysML v2). Each example in the
 catalogue shows a picture of its diagram. The workspace menu has neither "Learn" nor "Courses";
 More's "Courses" opens the dialog "Courses"; the About card's lists are bulleted. The sort quiz says how to sort: "Drag
 each card onto its group, or click a card and then its group" ("tap" on a touch screen). The
@@ -5976,9 +5989,10 @@ Test: `apps/web/e2e/j180-excalidraw-import.spec.ts`
 
 Expected: the drawing is read off the page's thread; meanwhile "Import diagram" spins and says
 it is busy. It comes in as it is drawn, as one change beside what is there, and a dialog
-"Imported from Excalidraw" says what came and what was left out ("5 boxes, 2 connections and 1
-frame came in, each where the drawing has it. Left out: 1 free drawing."). "Cart", "Pay",
-"Paid?", "Notes" and "Ask legal" are boxes; the scribble and the deleted rectangle are not. "Pay"
+"Imported from Excalidraw" says what came and what was left out ("6 boxes, 2 connections and 1
+frame came in, each where the drawing has it. 1 box is kept as drawn, marked red until it is
+converted to a Drillgram shape. Nothing was left out."). "Cart", "Pay", "Paid?", "Notes" and "Ask
+legal" are boxes, the scribble a box kept as drawn (J181); the deleted rectangle is none. "Pay"
 is an ellipse, "Paid?" a diamond, "Notes" a text, "Ask legal" a sticky note of red paper (the
 nearest of ours to its pink); "Cart" is filled blue, and "Pay", filled with nothing, has no colour.
 "Checkout" is a frame round "Cart" and "Pay" (no box). "Goes to" is a connection, red and dashed;
@@ -5990,3 +6004,67 @@ no drawing is said at the field and the dialog stays open; the copy and the pack
 Obsidian come in as a drawing does. A drawing pasted where another format was chosen is read as
 Excalidraw. An agent imports one with `import_diagram`, format `excalidraw`, and is answered with
 the same words (J7). A drawing of 20,000 elements is read in about a tenth of a second.
+
+## J181 Figures of a drawing that are no shape of ours come in drawn, to convert
+
+Test: `apps/web/e2e/j181-excalidraw-drawings.spec.ts`
+
+1. Open the app. Press "File", "Import", then "Excalidraw", and open a `.excalidraw` file: a
+   rectangle "API" with an arrow bound to a database drawn of its own figures, which Excalidraw
+   groups (two ellipses and two lines, the text "Orders DB" in them); a scribble; an image (an
+   SVG file of the drawing); the text "Notes" underlined by a line that joins nothing. Press
+   "Import diagram", then "Close".
+2. Press "Convert to Drillgram shape" on "Orders DB" and pick "Database (Basic)". Open the
+   history.
+3. Undo, redo, reload.
+4. Import the drawing again; press "Convert to Drillgram shape" on the scribble ("Drawing") and
+   pick "Box (Basic)".
+
+Expected: what a drawing has no shape of ours for comes in as it was drawn, rather than being left
+out: the figures Excalidraw groups as one (a database of ellipses and lines, a load balancer, a
+stick figure) are one box, named by the text among them; a free drawing ("Drawing"), an image
+("Image") and a line or arrow that joins no two shapes ("Line", "Arrow", or its label) are a box
+each. Such a box is a card that shows the figures as pure SVG (paths, ellipses, texts, the image),
+where and as large as the drawing has them, outlined red and dashed, with the button "Convert to
+Drillgram shape". The report says so: "6 boxes and 1 connection came in, each where the drawing
+has it. 4 boxes are kept as drawn, marked red until they are converted to Drillgram shapes.
+Nothing was left out." An arrow bound to one figure of a group joins its box ("API to Orders DB").
+The line under "Notes" stays under it; a drawn card is no reason to spread the cards. "Convert to
+Drillgram shape" opens the list of "Change kind…" (J122), titled "Convert "Orders DB" to a
+Drillgram shape", where nothing is marked as what it is now (a plain box can be picked too).
+Picked, the card is that shape, with its name, place and lines, and red no more; the history says
+"Changed "Orders DB" from a drawing to a cylinder". One undo takes it back to the drawing. Kept
+over a reload. An agent reads the drawing of such a box (`svg`) and converts it with
+`change_box_kind` (J7).
+
+## J182 Import a draw.io diagram
+
+Test: `apps/web/e2e/j182-drawio-import.spec.ts`
+
+1. Open the app and add a software system "Already here". Press "File", "Import", then
+   "draw.io".
+2. Open a `.drawio` file of two pages. The first: a swimlane "Backend" round a blue rounded
+   rectangle "Web App" (its label HTML, "Web <b>App</b>") and a cylinder "Orders DB", a dashed
+   edge "Reads from" between them; an AWS icon "Resize" of a library we have no shape for, with an
+   edge from it that ends nowhere; an image draw.io holds; a text "Notes". The second, "Other",
+   a box "Elsewhere". Press "Import diagram", then "Close".
+3. Undo.
+4. Again, type `<mxfile><nothing/></mxfile>` and press "Import diagram"; then paste the same
+   file with its pages packed (draw.io's "Compressed"), and import it.
+5. Choose "Mermaid" in the import menu and paste the whole file.
+
+Expected: the diagram is read off the page's thread; meanwhile "Import diagram" spins and says it
+is busy. Its first page comes in as it is drawn, as one change beside what is there, and a dialog
+"Imported from draw.io" says what came and what was left out: "6 boxes, 1 connection and 1 frame
+came in, each where the diagram has it. 3 boxes are kept as drawn, marked red until they are
+converted to Drillgram shapes. Left out: 1 other page ("Other")." Shapes we have are ours, with
+their outline, nearest fill and place: "Web App" a box filled blue, "Orders DB" a cylinder,
+"Notes" a text; "Backend" a frame round them; "Reads from" a dashed connection from "Web App" to
+"Orders DB", which stand side by side, level. What we have no shape for comes in kept as drawn
+(J181), red with "Convert to Drillgram shape": "Resize" (an outline of its size and colours with
+its label: the icon's figure is draw.io's, not the file's), the image ("Image", as the file holds
+it; an image draw.io only links to is never asked for) and the edge that ends nowhere ("Arrow").
+"Elsewhere" does not come. One undo takes it all back. What is no draw.io diagram is said at the
+field and the dialog stays open; a packed file comes in as a plain one. A file pasted where
+another format was chosen is read as draw.io. An agent imports one with `import_diagram`, format
+`drawio`, and is answered with the same words (J7).

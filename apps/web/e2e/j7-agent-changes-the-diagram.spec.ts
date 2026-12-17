@@ -2121,6 +2121,43 @@ test('J7 An agent gathers a landscape from another workspace, imports Docker Com
     await expect(editor.element('Sketched DB').getByTestId('card-shape')).toHaveAttribute('data-shape', 'circle')
     await expect(editor.line('Sketched API to Sketched DB')).toHaveAttribute('data-line', 'dotted')
     expect((await client.callTool({ name: 'import_diagram', arguments: { format: 'excalidraw', text: '{"elements": 1}' } })).isError).toBe(true)
+    // Figures Excalidraw groups, which are no shape of ours (J181), come in as one box kept as
+    // drawn: read_diagram gives its drawing (svg), and change_box_kind makes it one of ours.
+    const figures = {
+      type: 'excalidraw',
+      version: 2,
+      elements: [
+        { id: 'q1', type: 'ellipse', x: 600, y: 0, width: 60, height: 20, groupIds: ['queue'] },
+        { id: 'q2', type: 'ellipse', x: 600, y: 60, width: 60, height: 20, groupIds: ['queue'] },
+        { id: 'q-t', type: 'text', x: 605, y: 30, width: 50, height: 25, text: 'Sketched queue', groupIds: ['queue'] },
+      ],
+    }
+    expect(await call('import_diagram', { format: 'excalidraw', text: JSON.stringify(figures) })).toMatchObject({
+      report: '1 box came in, each where the drawing has it. 1 box is kept as drawn, marked red until it is converted to a Drillgram shape. Nothing was left out.',
+    })
+    type Box = { id: string; name: string; svg?: unknown }
+    const boxNamed = async (name: string) => ((await call('read_diagram')).boxes as Box[]).find((one) => one.name === name)!
+    const queued = await boxNamed('Sketched queue')
+    expect(queued).toMatchObject({ kind: 'box', svg: { parts: expect.arrayContaining([expect.objectContaining({ type: 'ellipse' })]) } })
+    await expect(editor.element('Sketched queue').getByTestId('card-drawing')).toBeVisible()
+    expect(await call('change_box_kind', { box_id: queued.id, kind: 'box', shape: 'queue' })).toMatchObject({ id: queued.id, shape: 'queue', dropped: [] })
+    await expect(editor.element('Sketched queue').getByTestId('card-shape')).toHaveAttribute('data-shape', 'queue')
+    expect((await boxNamed('Sketched queue')).svg).toBeUndefined()
+    // A draw.io diagram (J182): its shapes ours where we have them, its edges connections.
+    const drawio = [
+      '<mxfile><diagram name="Page-1"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>',
+      '<mxCell id="a" value="Drawn API" style="rounded=1;fillColor=#d5e8d4;" vertex="1" parent="1"><mxGeometry x="900" y="0" width="160" height="80" as="geometry"/></mxCell>',
+      '<mxCell id="b" value="Drawn DB" style="shape=cylinder3;" vertex="1" parent="1"><mxGeometry x="900" y="200" width="120" height="100" as="geometry"/></mxCell>',
+      '<mxCell id="r" value="Stores in" style="dashed=1;" edge="1" parent="1" source="a" target="b"><mxGeometry relative="1" as="geometry"/></mxCell>',
+      '</root></mxGraphModel></diagram></mxfile>',
+    ].join('')
+    expect(await call('import_diagram', { format: 'drawio', text: drawio })).toMatchObject({
+      report: '2 boxes and 1 connection came in, each where the diagram has it. Nothing was left out.',
+    })
+    await expect(editor.element('Drawn API').locator('[data-fill="green"]')).toHaveCount(1)
+    await expect(editor.element('Drawn DB').getByTestId('card-shape')).toHaveAttribute('data-shape', 'cylinder')
+    await expect(editor.line('Drawn API to Drawn DB: Stores in')).toHaveAttribute('data-line', 'dashed')
+    expect((await client.callTool({ name: 'import_diagram', arguments: { format: 'drawio', text: '<mxfile/>' } })).isError).toBe(true)
     expect(consoleErrors).toEqual([])
   } finally {
     await client.close()

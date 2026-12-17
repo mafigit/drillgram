@@ -1939,6 +1939,20 @@ export class DiagramEditor {
     await this.kindDialog(name).getByRole('option', { name: to, exact: true }).click()
   }
 
+  /** The list "Convert to Drillgram shape" of a card kept as drawn (J181) opens, once it is open. */
+  convertDialog(name: string): Locator {
+    return this.page.getByRole('dialog', { name: `Convert "${name}" to a Drillgram shape` })
+  }
+
+  /**
+   * Convert a card kept as drawn (J181) to a shape of ours: its button "Convert to Drillgram shape",
+   * then the kind picked by its name and library in the list ("Database (Basic)").
+   */
+  async convertDrawing(name: string, to: string): Promise<void> {
+    await this.element(name).getByRole('button', { name: 'Convert to Drillgram shape' }).click()
+    await this.convertDialog(name).getByRole('option', { name: to, exact: true }).click()
+  }
+
   /** Open the whole model as a graph (J98), from the controls of the canvas; the dialog. */
   async openModelGraph(): Promise<Locator> {
     await this.modelView('Model graph')
@@ -2355,7 +2369,7 @@ export class DiagramEditor {
    * Open the import dialog of a format from the menu "Import": the cursor is in its text area and
    * stays there, so what is pasted or typed at once goes in. Gives back the text area.
    */
-  async openImport(format: 'Mermaid' | 'D2' | 'Docker Compose' | 'XMI' | 'SysML v2' | 'Excalidraw'): Promise<Locator> {
+  async openImport(format: 'Mermaid' | 'D2' | 'Docker Compose' | 'XMI' | 'SysML v2' | 'Excalidraw' | 'draw.io'): Promise<Locator> {
     await this.fileMenu(['Import', format])
     const field = this.page.getByRole('dialog', { name: `Import ${format}` }).getByRole('textbox', { name: format, exact: true })
     await this.expectCursorStaysIn(field)

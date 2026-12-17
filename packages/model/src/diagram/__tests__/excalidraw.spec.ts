@@ -137,9 +137,10 @@ describe('excalidrawDiagram', () => {
     expect(round.relationships).toEqual([{ from: id('Rates'), to: id('Bank') }])
   })
 
-  it('names a shape without a label by its outline, and leaves out an arrow with a loose end', () => {
+  it('names a shape without a label by its outline, and keeps an arrow with a loose end as drawn (J181)', () => {
     const bare = excalidrawDiagram([shape('a', 'ellipse', 0, 0), shape('b', 'diamond', 400, 0), arrow('r', 160, 40, [[0, 0], [100, 0]], { startBinding: { elementId: 'a' } })])
-    expect(bare.elements.map((element) => element.name)).toEqual(['Ellipse', 'Diamond'])
+    expect(bare.elements.map((element) => element.name)).toEqual(['Ellipse', 'Diamond', 'Arrow'])
+    expect(bare.elements[2]!.svg).toBeDefined()
     expect(bare.relationships).toEqual([])
   })
 
@@ -163,13 +164,16 @@ describe('excalidrawDiagram', () => {
       containerId: fc.option(fc.constantFrom('a', 'b', 'c', 'd')),
       frameId: fc.option(fc.constantFrom('e', 'f', 'g')),
       backgroundColor: fc.constantFrom('transparent', '#a5d8ff', '#ffffff', '#e9ecef', 'nonsense'),
+      strokeColor: fc.constantFrom('#1e1e1e', '#e03131', 'transparent', 'url(x)', '"/><script>'),
+      groupIds: fc.array(fc.constantFrom('g1', 'g2', 'g3'), { maxLength: 2 }),
+      fileId: fc.option(fc.constantFrom('f1', 'f2')),
       points: fc.array(fc.tuple(fc.integer({ min: -400, max: 400 }), fc.integer({ min: -400, max: 400 })), { maxLength: 3 }),
       startBinding: fc.option(fc.record({ elementId: fc.constantFrom('a', 'b', 'c', 'h') })),
       endBinding: fc.option(fc.record({ elementId: fc.constantFrom('a', 'b', 'c', 'h') })),
     })
     fc.assert(
       fc.property(fc.array(element, { maxLength: 12 }), (elements) => {
-        const made = excalidrawDiagram(elements as ExcalidrawElement[])
+        const made = excalidrawDiagram(elements as ExcalidrawElement[], FILES)
         validateDiagram(made)
         const ws = importDiagram(emptyWorkspace(), ROOT_VIEW_ID, made, made.layout!.boxes)
         validateWorkspace(ws)
@@ -242,6 +246,140 @@ describe('sticky notes', () => {
   })
 })
 
+/** The files of a drawing: an image of its own, and one that is no image. */
+const FILES = { f1: { mimeType: 'image/png', dataURL: 'data:image/png;base64,iVBORw0KGgo=' }, f2: { mimeType: 'text/html', dataURL: 'javascript:alert(1)' } }
+
+describe('figures kept as drawn (J181)', () => {
+  // A database drawn of its own figures, grouped as Excalidraw groups them: two ellipses, two
+  // lines and its name; an arrow from a box to the lower ellipse.
+  const database: ExcalidrawElement[] = [
+    shape('api', 'rectangle', 0, 0, 200, 80),
+    text('api-text', 'API', 80, 28, 'api'),
+    shape('top', 'ellipse', 400, 0, 140, 36, { groupIds: ['inner', 'db'] }),
+    shape('bottom', 'ellipse', 400, 104, 140, 36, { groupIds: ['inner', 'db'], backgroundColor: '#a5d8ff' }),
+    shape('left', 'line', 400, 18, 0, 104, { points: [[0, 0], [0, 104]], groupIds: ['db'] }),
+    shape('right', 'line', 540, 18, 0, 104, { points: [[0, 0], [0, 104]], groupIds: ['db'], strokeColor: '#e03131', strokeStyle: 'dashed' }),
+    text('name', 'Orders DB', 425, 58, null, { groupIds: ['db'], fontSize: 20 }),
+    arrow('reads', 202, 40, [[0, 0], [196, 80]], { startBinding: { elementId: 'api' }, endBinding: { elementId: 'bottom' } }),
+  ]
+  const read = readExcalidraw(scene(database))
+  const db = read.diagram.elements.find((element) => element.name === 'Orders DB')!
+
+  it('makes one box of the figures a group holds, named by its text, kept as drawn', () => {
+    validateDiagram(read.diagram)
+    expect(read.diagram.elements.map((element) => element.name)).toEqual(['API', 'Orders DB'])
+    expect(db.kind).toBe('box')
+    expect(db.shape).toBeUndefined()
+    expect(read.diagram.elements[0]!.svg).toBeUndefined()
+    // Where the figures lie, with room for their lines.
+    const at = read.diagram.layout!.boxes[db.id]!
+    expect(at.x).toBeLessThanOrEqual(399)
+    expect(at.y).toBeLessThanOrEqual(-1)
+    expect(at.x + at.width).toBeGreaterThanOrEqual(541)
+    expect(at.y + at.height).toBeGreaterThanOrEqual(141)
+    expect(db.svg).toMatchObject({ width: at.width, height: at.height })
+  })
+
+  it('draws each figure in the box, in its own colours, black as the theme\'s text', () => {
+    const at = read.diagram.layout!.boxes[db.id]!
+    const parts = db.svg!.parts
+    expect(parts.map((part) => part.type)).toEqual(['ellipse', 'ellipse', 'path', 'path', 'text'])
+    expect(parts[0]).toMatchObject({ type: 'ellipse', cx: 470 - at.x, cy: 18 - at.y, rx: 70, ry: 18, stroke: 'currentColor' })
+    expect(parts[0]).not.toHaveProperty('fill')
+    expect(parts[1]).toMatchObject({ fill: '#a5d8ff' })
+    expect(parts[3]).toMatchObject({ type: 'path', d: `M${540 - at.x} ${18 - at.y} L${540 - at.x} ${122 - at.y}`, stroke: '#e03131', dash: 'dashed' })
+    expect(parts[4]).toMatchObject({ type: 'text', text: 'Orders DB', x: 425 - at.x, y: 58 - at.y, size: 20, colour: 'currentColor' })
+  })
+
+  it('joins an arrow bound to any of its figures to the box, and makes no line of the lines it holds', () => {
+    expect(read.diagram.relationships).toEqual([{ from: 'x_api', to: db.id }])
+    expect(read.left).toEqual({})
+    expect(excalidrawReportText(read)).toBe(
+      '2 boxes and 1 connection came in, each where the drawing has it. 1 box is kept as drawn, marked red until it is converted to a Drillgram shape. Nothing was left out.',
+    )
+  })
+
+  it('takes a text that lies on the figures, unbound, into the drawing and names the box by it', () => {
+    const kafka = excalidrawDiagram([
+      shape('a', 'ellipse', 0, 0, 100, 20, { groupIds: ['log'] }),
+      shape('b', 'rectangle', 5, 5, 90, 10, { groupIds: ['log'] }),
+      text('t', 'Kafka', 10, 2),
+    ])
+    expect(kafka.elements.map((element) => element.name)).toEqual(['Kafka'])
+    // A caption over two lines names it whole.
+    const writer = excalidrawDiagram([shape('a', 'ellipse', 0, 0, 40, 40, { groupIds: ['w'] }), shape('b', 'line', 20, 40, 0, 40, { points: [[0, 0], [0, 40]], groupIds: ['w'] }), text('t', 'File\nWriter', 0, -60, null, { groupIds: ['w'] })])
+    expect(writer.elements.map((element) => [element.name, element.description])).toEqual([['File Writer', undefined]])
+    expect(kafka.elements[0]!.svg!.parts.map((part) => part.type)).toEqual(['ellipse', 'path', 'text'])
+  })
+
+  it('reads a group of one shape and its text as that shape, as any shape', () => {
+    const plain = excalidrawDiagram([shape('a', 'rectangle', 0, 0, 160, 80, { groupIds: ['g'] }), text('t', 'Cart', 20, 20, null, { groupIds: ['g'] })])
+    expect(plain.elements).toEqual([expect.objectContaining({ name: 'Cart' })])
+    expect(plain.elements[0]!.svg).toBeUndefined()
+  })
+
+  it('reads a group of named shapes, a part of a drawing grouped, as its shapes, and their arrows as connections', () => {
+    const part = excalidrawDiagram([
+      shape('a', 'rectangle', 0, 0, 160, 80, { groupIds: ['section'] }),
+      text('a-t', 'Orders', 20, 20, 'a', { groupIds: ['section'] }),
+      shape('b', 'rectangle', 400, 0, 160, 80, { groupIds: ['section'] }),
+      text('b-t', 'Payments', 420, 20, 'b', { groupIds: ['section'] }),
+      arrow('ab', 160, 40, [[0, 0], [240, 0]], { startBinding: { elementId: 'a' }, endBinding: { elementId: 'b' }, groupIds: ['section'] }),
+    ])
+    expect(part.elements.map((element) => [element.name, element.svg === undefined])).toEqual([['Orders', true], ['Payments', true]])
+    expect(part.relationships).toEqual([{ from: 'x_a', to: 'x_b' }])
+  })
+
+  it('keeps a free drawing, an image and a loose line or arrow as drawn, each a box', () => {
+    const kept = readExcalidraw(
+      JSON.stringify({
+        type: 'excalidraw',
+        elements: [
+          shape('scribble', 'freedraw', 0, 0, 40, 20, { points: [[0, 0], [20, 20], [40, 0]] }),
+          shape('picture', 'image', 200, 0, 40, 40, { fileId: 'f1' }),
+          shape('evil', 'image', 300, 0, 40, 40, { fileId: 'f2' }),
+          text('notes', 'Notes', 400, 0),
+          shape('underline', 'line', 400, 30, 60, 0, { points: [[0, 0], [60, 0]] }),
+          arrow('says', 600, 0, [[0, 0], [80, 0]]),
+          text('says-text', 'Flows', 620, -20, 'says'),
+          arrow('dot', 800, 0, [[0, 0], [0, 0]]),
+        ],
+        files: FILES,
+      }),
+    )
+    validateDiagram(kept.diagram)
+    const named = (name: string) => kept.diagram.elements.find((element) => element.name === name)
+    expect(kept.diagram.elements.map((element) => element.name)).toEqual(['Notes', 'Drawing', 'Image', 'Line', 'Flows'])
+    expect(named('Drawing')!.svg!.parts).toEqual([expect.objectContaining({ type: 'path', d: expect.stringMatching(/^M\S+ \S+ L\S+ \S+ L\S+ \S+$/) })])
+    expect(named('Image')!.svg!.parts).toEqual([expect.objectContaining({ type: 'image', href: FILES.f1.dataURL, width: 40, height: 40 })])
+    expect(named('Notes')!.svg).toBeUndefined()
+    // An arrow keeps its head, and its label as a text in it.
+    expect(named('Flows')!.svg!.parts.map((part) => part.type)).toEqual(['path', 'path', 'text'])
+    // A file that is no image, and an arrow of no length, draw nothing.
+    expect(kept.left).toEqual({ image: 1, arrow: 1 })
+    // A drawn line takes the room it needs to be seen and pressed, and lies where it was drawn.
+    const line = kept.diagram.layout!.boxes[named('Line')!.id]!
+    expect(line.height).toBeGreaterThanOrEqual(8)
+    expect(line.y).toBeLessThan(30)
+    expect(line.y + line.height).toBeGreaterThan(30)
+  })
+
+  it('names a box by its first text with a letter or a digit, as the texts read from top to bottom', () => {
+    const notes = excalidrawDiagram([
+      shape('card', 'rectangle', 0, 0, 400, 300),
+      text('body', '1. Upload files\n2. Share them', 20, 80),
+      text('sparkle', '✨', 20, 10),
+      text('title', 'Functional Requirements', 60, 10),
+    ])
+    expect(notes.elements).toEqual([expect.objectContaining({ name: 'Functional Requirements', description: '1. Upload files\n2. Share them' })])
+  })
+
+  it('draws the same wherever it lies on the plane', () => {
+    const moved = readExcalidraw(scene(database.map((e) => ({ ...e, x: e.x + 1234, y: e.y - 567 }))))
+    expect(moved.diagram.elements.find((element) => element.name === 'Orders DB')!.svg).toEqual(db.svg)
+  })
+})
+
 describe('readExcalidraw', () => {
   it('says what it left out', () => {
     const read = readExcalidraw(
@@ -257,10 +395,12 @@ describe('readExcalidraw', () => {
         shape('future', 'hexagram', 0, 900, 10, 10),
       ]),
     )
-    expect(read.diagram.elements).toHaveLength(2)
-    expect(read.left).toEqual({ freedraw: 2, image: 1, arrow: 1, frame: 1, other: 1 })
+    // The loose arrow is kept as drawn (J181); the scribbles without a point and the image
+    // without its file draw nothing.
+    expect(read.diagram.elements).toHaveLength(3)
+    expect(read.left).toEqual({ freedraw: 2, image: 1, frame: 1, other: 1 })
     expect(excalidrawReportText(read)).toBe(
-      '2 boxes and 1 connection came in, each where the drawing has it. Left out: 2 free drawings, 1 image, 1 arrow or line that joins no two shapes, 1 empty frame and 1 element of a kind Drillgram does not read.',
+      '3 boxes and 1 connection came in, each where the drawing has it. 1 box is kept as drawn, marked red until it is converted to a Drillgram shape. Left out: 2 free drawings, 1 image, 1 empty frame and 1 element of a kind Drillgram does not read.',
     )
   })
 
@@ -314,7 +454,7 @@ describe('a large drawing', () => {
     )
   })
 
-  it('reads 20,000 elements in well under a second', () => {
+  it('reads 27,500 elements, figures kept as drawn among them, in well under a second', () => {
     const elements: ExcalidrawElement[] = []
     for (let i = 0; i < 6000; i++) {
       const [x, y] = [(i % 80) * 260, Math.floor(i / 80) * 180]
@@ -322,11 +462,23 @@ describe('a large drawing', () => {
       if (i % 80) elements.push(arrow(`a${i}`, x - 80, y + 45, [[0, 0], [80, 0]], { startBinding: { elementId: `b${i - 1}` }, endBinding: { elementId: `b${i}` } }))
     }
     for (let i = 0; i < 700; i++) elements.push(shape(`g${i}`, 'rectangle', (i % 27) * 780 - 20, Math.floor(i / 27) * 540 - 20, 780, 540))
+    // Figures kept as drawn (J181): a database of two ellipses and a line, grouped, with its name; a scribble.
+    for (let i = 0; i < 1500; i++) {
+      const [x, y] = [(i % 80) * 260, 20_000 + Math.floor(i / 80) * 180]
+      elements.push(
+        shape(`d${i}a`, 'ellipse', x, y, 100, 20, { groupIds: [`db${i}`] }),
+        shape(`d${i}b`, 'ellipse', x, y + 60, 100, 20, { groupIds: [`db${i}`] }),
+        shape(`d${i}c`, 'line', x, y + 10, 0, 60, { points: [[0, 0], [0, 60]], groupIds: [`db${i}`] }),
+        text(`d${i}t`, `Store ${i}`, x + 10, y + 30, null, { groupIds: [`db${i}`] }),
+        shape(`s${i}`, 'freedraw', x + 150, y, 40, 40, { points: [[0, 0], [40, 40]] }),
+      )
+    }
     const started = performance.now()
     const made = excalidrawDiagram(elements)
     expect(performance.now() - started).toBeLessThan(1500)
     expect(made.elements.filter((element) => element.name.startsWith('Service '))).toHaveLength(6000)
     expect(made.relationships).toHaveLength(6000 - 75)
+    expect(made.elements.filter((element) => element.svg !== undefined)).toHaveLength(3000)
   })
 })
 

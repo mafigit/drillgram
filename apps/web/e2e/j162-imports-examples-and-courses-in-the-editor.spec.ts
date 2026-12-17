@@ -13,7 +13,7 @@ test('J162 Import groups its entries, the examples show their diagrams, and the 
   const imports = page.getByRole('menu').last()
   await expect(imports.getByRole('group', { name: 'Text' }).getByRole('menuitem')).toHaveText([/^Mermaid/, /^D2/, /^Docker Compose/])
   await expect(imports.getByRole('group', { name: 'Examples and workspaces' }).getByRole('menuitem').first()).toContainText('Examples')
-  await expect(imports.getByRole('group', { name: 'From other tools' }).getByRole('menuitem')).toHaveText([/^Miro/, /^Excalidraw/, /^XMI/, /^SysML v2/])
+  await expect(imports.getByRole('group', { name: 'From other tools' }).getByRole('menuitem')).toHaveText([/^Miro/, /^Excalidraw/, /^draw.io/, /^XMI/, /^SysML v2/])
   await page.keyboard.press('Escape')
   await expect(page.getByRole('menu')).toHaveCount(0)
 

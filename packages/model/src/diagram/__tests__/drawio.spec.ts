@@ -1,0 +1,208 @@
+/// <reference types="node" />
+import { deflateRawSync } from 'node:zlib'
+import { describe, it, expect } from 'vitest'
+import fc from 'fast-check'
+import { drawioReportText, isDrawioText } from '../drawio'
+import { readDrawio } from '../drawioRead'
+import { validateDiagram } from '../model'
+import { ROOT_VIEW_ID, emptyWorkspace, importDiagram, validateWorkspace } from '../workspace'
+
+// A draw.io diagram (J182), read as boxes where and as it is drawn: draw.io's file format is
+// mxGraph's model in XML (github.com/jgraph/drawio, "mxfile"; jgraph.github.io/mxgraph). What we
+// have a shape for is ours; what we have none for is kept as drawn (J181).
+
+const cells = (...xml: string[]) => `<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>${xml.join('')}</root></mxGraphModel>`
+const file = (...pages: [string, string][]) => `<mxfile host="app.diagrams.net">${pages.map(([name, page]) => `<diagram id="${name}" name="${name}">${page}</diagram>`).join('')}</mxfile>`
+const vertex = (id: string, value: string, style: string, x: number, y: number, width = 120, height = 60, parent = '1') =>
+  `<mxCell id="${id}" value="${value}" style="${style}" vertex="1" parent="${parent}"><mxGeometry x="${x}" y="${y}" width="${width}" height="${height}" as="geometry"/></mxCell>`
+const edge = (id: string, value: string, style: string, source?: string, target?: string, points = '') =>
+  `<mxCell id="${id}" value="${value}" style="${style}" edge="1" parent="1"${source ? ` source="${source}"` : ''}${target ? ` target="${target}"` : ''}><mxGeometry relative="1" as="geometry">${points}</mxGeometry></mxCell>`
+
+describe('isDrawioText', () => {
+  it('knows a file of draw.io and a model of its, with or without the XML declaration', () => {
+    expect(isDrawioText('<mxfile host="x"><diagram/></mxfile>')).toBe(true)
+    expect(isDrawioText('<?xml version="1.0" encoding="UTF-8"?>\n<mxfile>')).toBe(true)
+    expect(isDrawioText('  <mxGraphModel><root/></mxGraphModel>')).toBe(true)
+  })
+
+  it('takes no other text for one', () => {
+    expect(isDrawioText('<?xml version="1.0"?><xmi:XMI/>')).toBe(false)
+    expect(isDrawioText('{"type":"excalidraw"}')).toBe(false)
+    expect(isDrawioText('flowchart TD')).toBe(false)
+  })
+})
+
+describe('readDrawio', () => {
+  const page = cells(
+    vertex('lane', 'Backend', 'swimlane;html=1;strokeColor=#82b366;', 40, 40, 520, 220),
+    vertex('web', 'Web &lt;b&gt;App&lt;/b&gt;&lt;br&gt;Serves pages', 'rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;', 20, 60, 160, 80, 'lane'),
+    vertex('db', 'Orders DB', 'shape=cylinder3;whiteSpace=wrap;', 340, 50, 120, 100, 'lane'),
+    edge('reads', 'Reads from', 'dashed=1;strokeColor=#b85450;', 'web', 'db'),
+    vertex('ok', 'Paid?', 'rhombus;', 600, 40),
+    vertex('round', 'Start', 'ellipse;', 600, 200),
+    edge('backwards', '', 'endArrow=none;startArrow=classic;', 'ok', 'round'),
+    vertex('notes', 'Notes', 'text;html=1;', 40, 320, 80, 30),
+    vertex('who', 'Customer', 'shape=umlActor;verticalLabelPosition=bottom;', 800, 40, 30, 60),
+    `<object label="Billing" id="wrapped" owner="me"><mxCell style="rounded=0;" vertex="1" parent="1"><mxGeometry x="800" y="200" width="120" height="60" as="geometry"/></mxCell></object>`,
+    edge('labelled', '', '', 'web', 'wrapped'),
+    vertex('lbl', 'Bills', 'edgeLabel;html=1;', 0, 0, 0, 0, 'labelled').replace('vertex="1"', 'vertex="1" connectable="0"'),
+  )
+  const read = readDrawio(file(['Page-1', page]))
+  const named = (name: string) => read.diagram.elements.find((element) => element.name === name)!
+
+  it('makes a box of each shape we have, with its outline, its fill and its text without HTML', () => {
+    validateDiagram(read.diagram)
+    expect(named('Web App')).toMatchObject({ kind: 'box', description: 'Serves pages', fill: 'blue' })
+    expect(named('Web App').shape).toBeUndefined()
+    expect(named('Orders DB')).toMatchObject({ shape: 'cylinder' })
+    expect(named('Paid?')).toMatchObject({ shape: 'diamond' })
+    expect(named('Start')).toMatchObject({ shape: 'circle' })
+    expect(named('Notes')).toMatchObject({ shape: 'text' })
+    expect(named('Customer')).toMatchObject({ kind: 'person' })
+    expect(named('Billing').kind).toBe('box')
+    for (const element of read.diagram.elements) expect(element.svg).toBeUndefined()
+  })
+
+  it('keeps where each lies, a shape in a container from the container\'s corner', () => {
+    expect(read.diagram.layout!.boxes[named('Web App').id]).toEqual({ x: 60, y: 100, width: 160, height: 80 })
+    expect(read.diagram.layout!.boxes[named('Paid?').id]).toEqual({ x: 600, y: 40, width: 120, height: 60 })
+  })
+
+  it('makes a frame of a container, round what it holds, its colour kept', () => {
+    expect(read.diagram.frames).toEqual([expect.objectContaining({ name: 'Backend', colour: 'green', members: [named('Web App').id, named('Orders DB').id] })])
+  })
+
+  it('makes a connection of each edge between shapes: its label, a label of its own, colour, dashes, way round', () => {
+    expect(read.diagram.relationships).toEqual(
+      expect.arrayContaining([
+        { from: named('Web App').id, to: named('Orders DB').id, label: 'Reads from', colour: 'red', line: 'dashed' },
+        { from: named('Start').id, to: named('Paid?').id },
+        { from: named('Web App').id, to: named('Billing').id, label: 'Bills' },
+      ]),
+    )
+    expect(read.diagram.relationships).toHaveLength(3)
+  })
+
+  it('takes the fills of draw.io\'s own palette as ours, pale as they are', () => {
+    const palette: [string, string][] = [
+      ['#dae8fc', 'blue'],
+      ['#d5e8d4', 'green'],
+      ['#ffe6cc', 'orange'],
+      ['#fff2cc', 'yellow'],
+      ['#f8cecc', 'red'],
+      ['#e1d5e7', 'purple'],
+      ['#f5f5f5', 'grey'],
+    ]
+    const painted = readDrawio(cells(...palette.map(([fill], at) => vertex(`p${at}`, fill, `fillColor=${fill.toUpperCase()};`, at * 200, 0))))
+    expect(painted.diagram.elements.map((element) => [element.name, element.fill])).toEqual(palette)
+  })
+
+  it('comes onto a workspace as one change that keeps it valid', () => {
+    const ws = importDiagram(emptyWorkspace(), ROOT_VIEW_ID, read.diagram, read.diagram.layout!.boxes)
+    validateWorkspace(ws)
+  })
+})
+
+describe('what draw.io draws and we have no shape for (J181)', () => {
+  const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+  const read = readDrawio(
+    file([
+      'Page-1',
+      cells(
+        vertex('fn', 'Resize', 'fillColor=#ED7100;strokeColor=#ffffff;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.lambda;', 100, 100, 78, 78),
+        edge('loose', '', 'endArrow=classic;', 'fn', undefined, '<mxPoint x="300" y="260" as="targetPoint"/>'),
+        vertex('pic', '', `shape=image;image=data:image/png,${PNG};`, 400, 100, 40, 40),
+        vertex('far', '', 'shape=image;image=https://example.com/logo.png;', 500, 100, 40, 40),
+        edge('free', 'Later', 'dashed=1;', undefined, undefined, '<mxPoint x="0" y="400" as="sourcePoint"/><mxPoint x="200" y="400" as="targetPoint"/><Array as="points"><mxPoint x="100" y="450"/></Array>'),
+      ),
+    ]),
+  )
+  const named = (name: string) => read.diagram.elements.find((element) => element.name === name)!
+
+  it('keeps a shape of a library we have not as drawn: its outline in its colours, its label', () => {
+    validateDiagram(read.diagram)
+    const resize = named('Resize')
+    expect(resize.svg!.parts).toEqual([
+      expect.objectContaining({ type: 'path', fill: '#ED7100', stroke: '#ffffff' }),
+      expect.objectContaining({ type: 'text', text: 'Resize' }),
+    ])
+    expect(read.diagram.layout!.boxes[resize.id]).toMatchObject({ x: 100, y: 100, width: 78, height: 78 })
+  })
+
+  it('keeps an image it holds as drawn, as a data address of its own; one it only links to is an outline, never asked for', () => {
+    expect(named('Image').svg!.parts).toEqual([expect.objectContaining({ type: 'image', href: `data:image/png;base64,${PNG}` })])
+    const far = read.diagram.elements.filter((element) => element.name === 'Image')[1]!
+    expect(JSON.stringify(far.svg)).not.toContain('example.com')
+    expect(far.svg!.parts.map((part) => part.type)).toEqual(['path'])
+  })
+
+  it('keeps an edge that joins no two shapes as drawn, through its points, with its head and label', () => {
+    const loose = named('Arrow')
+    expect(loose.svg!.parts.map((part) => part.type)).toEqual(['path', 'path'])
+    const later = named('Later')
+    expect(later.svg!.parts).toEqual([expect.objectContaining({ type: 'path', dash: 'dashed', d: expect.stringMatching(/^M\S+ \S+ L\S+ \S+ L\S+ \S+$/) }), expect.objectContaining({ type: 'path' }), expect.objectContaining({ type: 'text', text: 'Later' })])
+    expect(read.diagram.relationships).toEqual([])
+    expect(drawioReportText(read)).toBe('5 boxes came in, each where the diagram has it. 5 boxes are kept as drawn, marked red until they are converted to Drillgram shapes. Nothing was left out.')
+  })
+})
+
+describe('a file of draw.io', () => {
+  const page = cells(vertex('a', 'Alone', 'rounded=0;', 0, 0))
+
+  it('reads its pages packed as draw.io packs them, and the first page alone, the others named as left out', () => {
+    const packed = deflateRawSync(Buffer.from(encodeURIComponent(page))).toString('base64')
+    const read = readDrawio(`<mxfile compressed="true"><diagram name="First">${packed}</diagram><diagram name="Second">${packed}</diagram><diagram name="Third">${packed}</diagram></mxfile>`)
+    expect(read.diagram.elements.map((element) => element.name)).toEqual(['Alone'])
+    expect(read.left).toEqual({ pages: ['Second', 'Third'] })
+    expect(drawioReportText(read)).toBe('1 box came in, each where the diagram has it. Left out: 2 other pages ("Second" and "Third").')
+  })
+
+  it('reads a model given alone, as draw.io copies it', () => {
+    expect(readDrawio(page).diagram.elements.map((element) => element.name)).toEqual(['Alone'])
+  })
+
+  it('says in words what is no draw.io diagram, or has nothing to take', () => {
+    expect(() => readDrawio('not xml at all')).toThrow(/no draw.io diagram/)
+    expect(() => readDrawio('<mxfile><nothing/></mxfile>')).toThrow(/no draw.io diagram/)
+    expect(() => readDrawio('<mxfile><diagram name="x">@@not packed@@</diagram></mxfile>')).toThrow(/cannot be unpacked/)
+    expect(() => readDrawio(file(['Empty', cells()]))).toThrow(/nothing Drillgram takes/)
+  })
+
+  it('gives a valid diagram for any cells', () => {
+    const styles = ['', 'rounded=1;', 'ellipse;', 'rhombus;', 'text;', 'swimlane;', 'group;', 'shape=cylinder3;', 'shape=mxgraph.aws4.lambda;', 'shape=image;image=data:image/png,AAAA;', 'fillColor=nonsense;', 'strokeColor=url(x);']
+    const cell = fc.record({
+      id: fc.constantFrom('a', 'b', 'c', 'd', 'e', 'f'),
+      kind: fc.constantFrom('vertex', 'edge'),
+      value: fc.string({ maxLength: 8 }).map((value) => value.replace(/[<>&"]/g, '')),
+      style: fc.constantFrom(...styles),
+      parent: fc.constantFrom('1', 'a', 'b', 'f'),
+      source: fc.option(fc.constantFrom('a', 'b', 'c', 'z')),
+      target: fc.option(fc.constantFrom('a', 'b', 'c', 'z')),
+      x: fc.integer({ min: -500, max: 500 }),
+      y: fc.integer({ min: -500, max: 500 }),
+      width: fc.integer({ min: 0, max: 400 }),
+      height: fc.integer({ min: 0, max: 400 }),
+    })
+    fc.assert(
+      fc.property(fc.array(cell, { maxLength: 10 }), (list) => {
+        const xml = cells(
+          ...list.map((c) =>
+            c.kind === 'vertex'
+              ? vertex(c.id, c.value, c.style, c.x, c.y, c.width, c.height, c.parent)
+              : edge(c.id, c.value, c.style, c.source ?? undefined, c.target ?? undefined, `<mxPoint x="${c.x}" y="${c.y}" as="sourcePoint"/><mxPoint x="${c.y}" y="${c.x}" as="targetPoint"/>`),
+          ),
+        )
+        let read
+        try {
+          read = readDrawio(xml)
+        } catch (error) {
+          expect(String(error)).toMatch(/nothing Drillgram takes/)
+          return
+        }
+        validateDiagram(read.diagram)
+        validateWorkspace(importDiagram(emptyWorkspace(), ROOT_VIEW_ID, read.diagram, read.diagram.layout!.boxes))
+      }),
+      { numRuns: 200 },
+    )
+  })
+})

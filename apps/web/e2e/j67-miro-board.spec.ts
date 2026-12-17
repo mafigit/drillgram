@@ -160,6 +160,63 @@ test('J67 Items copied on a Miro board keep where they stand and their colour', 
   expect(consoleErrors).toEqual([])
 })
 
+/** A rounded box "Plain", an icon of AWS's library "Resize" and a screenshot beside it, copied. */
+const NO_SHAPE_OF_OURS = {
+  boardId: 'uXjVMadeUp0=',
+  data: {
+    objects: [
+      copiedShape(0, 'Plain', 0, 0, 200, 100),
+      {
+        id: 1,
+        type: 14,
+        widgetData: {
+          type: 'stencil',
+          json: {
+            _position: { offsetPx: { x: 300, y: 0 }, schema: 'canvasOffsetPx' },
+            scale: { scale: 1 },
+            size: { width: 80, height: 80 },
+            _parent: null,
+            'ns:diagrammingNotation': { element: 'aws-lambda' },
+            schema: { id: 'aws-lambda', data: { texts: { name: { text: 'Resize' } } } },
+          },
+        },
+      },
+      {
+        id: 2,
+        type: 14,
+        widgetData: { type: 'image', json: { _position: { offsetPx: { x: 500, y: 0 }, schema: 'canvasOffsetPx' }, scale: { scale: 1 }, size: { width: 120, height: 80 }, _parent: null, title: 'screenshot.png' } },
+      },
+    ],
+  },
+  version: 2,
+  host: 'miro.com',
+}
+
+test('J67 What a copy holds that Drillgram has no shape for comes in kept as drawn (J181)', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.openMiroImport()
+  await paste(page, clipboardOf(NO_SHAPE_OF_OURS), 'Plain\nResize')
+  await page.getByRole('button', { name: 'Import from Miro' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  // The icon of a library we have no shape for and the image: red, each with its button, where they lie.
+  for (const name of ['Resize', 'screenshot.png']) {
+    await expect(editor.element(name)).toHaveAttribute('data-drawn', 'true')
+    await expect(editor.element(name).getByRole('button', { name: 'Convert to Drillgram shape' })).toBeVisible()
+  }
+  await expect(editor.element('Resize').getByTestId('card-drawing').locator('text')).toHaveText('Resize')
+  await expect(editor.element('Plain')).not.toHaveAttribute('data-drawn', 'true')
+  const [plain, resize, image] = await Promise.all(['Plain', 'Resize', 'screenshot.png'].map(async (name) => (await editor.element(name).boundingBox())!))
+  expect(resize.x).toBeGreaterThan(plain.x + plain.width)
+  expect(image.x).toBeGreaterThan(resize.x + resize.width)
+  expect(Math.abs(resize.y + resize.height / 2 - (plain.y + plain.height / 2))).toBeLessThan(4)
+
+  // Converted, it is ours.
+  await editor.convertDrawing('Resize', 'Box (Basic)')
+  await expect(editor.element('Resize')).not.toHaveAttribute('data-drawn', 'true')
+  expect(consoleErrors).toEqual([])
+})
+
 test('J67 A board exported as a vector PDF comes in', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   await editor.openMiroImport()

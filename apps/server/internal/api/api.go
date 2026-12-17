@@ -112,6 +112,10 @@ func New(ctx context.Context, cfg config.Config, db *store.Store) (*fiber.App, e
 	api.Post("/spaces/:id/members", signedIn, s.addSpaceMember)
 	api.Put("/spaces/:id/members/:user", signedIn, s.setSpaceMemberRole)
 	api.Delete("/spaces/:id/members/:user", signedIn, s.removeSpaceMember)
+	api.Get("/spaces/:id/icons", signedIn, s.listIconSets)
+	api.Get("/spaces/:id/icons/:prefix", signedIn, s.getIcons)
+	api.Put("/spaces/:id/icons/:prefix", signedIn, s.addIcons)
+	api.Delete("/spaces/:id/icons/:prefix", signedIn, s.removeIconSet)
 
 	api.Get("/agent/socket", signedIn, s.agentSocket)
 	api.Get("/agent/help", s.agentHelp)

@@ -1,6 +1,7 @@
 import { deflateRawSync } from 'node:zlib'
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
+import { madeUpDrawioPng, madeUpPng } from './support/madeUpDrawioPng.ts'
 
 // J182 Import a draw.io diagram: docs/journeys.md#j182-import-a-drawio-diagram
 
@@ -98,6 +99,24 @@ test('J182 A packed draw.io file comes in as a plain one; what is no draw.io dia
   await field.fill(PACKED)
   await page.getByRole('button', { name: 'Import diagram' }).click()
   await closeReport(page, REPORT)
+  await expect(editor.element('Web App')).toBeVisible()
+  await expect(editor.element('Resize').getByTestId('card-drawing')).toBeVisible()
+  expect(consoleErrors).toEqual([])
+})
+
+test('J182 A .drawio.png brings the diagram it carries; a PNG without one is said at the field', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.openImport('draw.io')
+  const dialog = page.getByRole('dialog', { name: 'Import draw.io' })
+  // A picture that carries no diagram: said where the file was given, nothing comes in.
+  await dialog.getByLabel('Open a file').setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: Buffer.from(madeUpPng()) })
+  await expect(dialog.getByRole('alert')).toContainText('This PNG holds no draw.io diagram')
+  // The one draw.io exported with "Include a copy of my diagram": read as the file itself is.
+  await dialog.getByLabel('Open a file').setInputFiles({ name: 'shop.drawio.png', mimeType: 'image/png', buffer: Buffer.from(madeUpDrawioPng(FILE)) })
+  const busy = await editor.recordAttribute(dialog.getByRole('button', { name: 'Import diagram' }), 'aria-busy')
+  await dialog.getByRole('button', { name: 'Import diagram' }).click()
+  await closeReport(page, REPORT)
+  expect(await busy()).toEqual(['true', 'false'])
   await expect(editor.element('Web App')).toBeVisible()
   await expect(editor.element('Resize').getByTestId('card-drawing')).toBeVisible()
   expect(consoleErrors).toEqual([])

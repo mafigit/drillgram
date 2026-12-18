@@ -319,12 +319,21 @@ type What =
   | { as: 'drawn'; was: 'image' | 'stencil'; image?: string; round: boolean }
   | { as: 'nothing' }
 
-function whatIs(cell: Cell, parent: Cell | undefined, holds: boolean, lines: string[]): What {
+/** Whether a vertex is a container (`swimlane`, `container=1`): a frame round what it holds, a box where it holds nothing. */
+function isContainer(cell: Cell, holds: boolean): boolean {
+  const { named, values } = cell.style
+  if (named.has('group') || (holds && cell.value === '' && named.size === 0 && values.size === 0)) return false
+  return values.get('shape') === 'swimlane' || named.has('swimlane') || values.get('container') === '1'
+}
+
+function whatIs(cell: Cell, parent: Cell | undefined, holds: boolean, lines: string[], frame: boolean): What {
   const { named, values } = cell.style
   if (parent?.edge) return { as: 'label' }
   const shape = values.get('shape') ?? [...named].find((name) => SHAPES.has(name) || PEOPLE.has(name) || name === 'image' || name === 'swimlane')
   if (named.has('group') || (holds && cell.value === '' && named.size === 0 && values.size === 0)) return { as: 'group' }
-  if (shape === 'swimlane' || named.has('swimlane') || values.get('container') === '1') return { as: 'frame' }
+  if (frame) return { as: 'frame' }
+  // A lane that holds nothing: a box as large.
+  if (shape === 'swimlane' || named.has('swimlane')) return { as: 'box', kind: 'box' }
   if (shape === 'image' || (named.has('image') && values.has('image'))) return { as: 'drawn', was: 'image', ...(imageOf(cell.style) !== undefined && { image: imageOf(cell.style)! }), round: false }
   if (shape !== undefined && PEOPLE.has(shape)) return { as: 'box', kind: 'person' }
   if (shape === 'text' || named.has('text') || named.has('edgeLabel')) return lines.length > 0 ? { as: 'box', kind: 'box', shape: 'text' } : { as: 'nothing' }
@@ -334,6 +343,14 @@ function whatIs(cell: Cell, parent: Cell | undefined, holds: boolean, lines: str
   }
   return { as: 'drawn', was: 'stencil', round: values.get('perimeter') === 'ellipsePerimeter' }
 }
+
+/** Whether `outer` holds `inner` whole, give or take a pixel, and is larger. */
+const holdsRect = (outer: Rect, inner: Rect) =>
+  outer.x - 1 <= inner.x &&
+  outer.y - 1 <= inner.y &&
+  outer.x + outer.width + 1 >= inner.x + inner.width &&
+  outer.y + outer.height + 1 >= inner.y + inner.height &&
+  outer.width * outer.height > inner.width * inner.height
 
 /** Reads a file of draw.io or a model copied from it for the import, with what it leaves out; throws `DiagramFormatError` with what is wrong in words. */
 export function readDrawio(text: string): DrawioRead {
@@ -377,13 +394,32 @@ export function readDrawio(text: string): DrawioRead {
   }
   const labelLines = (cell: Cell) => linesOf(plainText(cell.value, cell.style.values.get('html') === '1'))
 
+  const holding = (cell: Cell) => (childrenOf.get(cell.id) ?? []).some((child) => child.vertex || child.edge)
+  const visible = cells.filter((cell) => cell.vertex && !isHidden(cell) && !parentOf.get(cell.id)?.edge)
+  // A container with nothing of its own in it holds what lies in it beside it (an AWS template's
+  // groups): the smallest such container round a shape of the same parent holds it.
+  const empty = visible.filter((cell) => !holding(cell) && isContainer(cell, false))
+  const heldBy = new Map<string, Cell>()
+  if (empty.length > 0) {
+    for (const cell of visible) {
+      let best: Cell | undefined
+      for (const container of empty) {
+        if (container === cell || parentOf.get(container.id) !== parentOf.get(cell.id) || !holdsRect(rectOf(container), rectOf(cell))) continue
+        if (!best || rectOf(container).width * rectOf(container).height < rectOf(best).width * rectOf(best).height) best = container
+      }
+      if (best) heldBy.set(cell.id, best)
+    }
+  }
+  const holdsAny = new Set([...heldBy.values()].map((cell) => cell.id))
+
   // Each vertex as what it is; the labels each edge has of its own.
   const whats = new Map<string, What>()
   const edgeLabels = new Map<string, string[]>()
   for (const cell of cells) {
     if (!cell.vertex || isHidden(cell)) continue
     const parent = parentOf.get(cell.id)
-    const what = whatIs(cell, parent, (childrenOf.get(cell.id) ?? []).some((child) => child.vertex || child.edge), labelLines(cell))
+    const holds = holding(cell)
+    const what = whatIs(cell, parent, holds, labelLines(cell), isContainer(cell, holds) && (holds || holdsAny.has(cell.id)))
     whats.set(cell.id, what)
     if (what.as === 'label') edgeLabels.set(parent!.id, [...(edgeLabels.get(parent!.id) ?? []), ...labelLines(cell)])
   }
@@ -400,9 +436,15 @@ export function readDrawio(text: string): DrawioRead {
   const elements: DiagramElement[] = []
   const frameIds = new Map<string, string>()
   for (const cell of cells) if (whats.get(cell.id)?.as === 'frame') frameIds.set(cell.id, idFor(cell.id))
-  // The frame a cell stands in: the nearest container round it.
+  // The frame a cell stands in: the nearest container round it, by what holds it or where it lies.
   const frameOf = (cell: Cell): string | undefined => {
-    for (let up = parentOf.get(cell.id); up; up = parentOf.get(up.id)) if (frameIds.has(up.id)) return frameIds.get(up.id)
+    for (let at: Cell | undefined = cell; at; ) {
+      const lies = heldBy.get(at.id)
+      if (lies && frameIds.has(lies.id)) return frameIds.get(lies.id)
+      const up = parentOf.get(at.id)
+      if (up && frameIds.has(up.id)) return frameIds.get(up.id)
+      at = up
+    }
     return undefined
   }
   const membersOf = new Map<string, string[]>()
@@ -448,7 +490,9 @@ export function readDrawio(text: string): DrawioRead {
     const { values } = cell.style
     const ends = { start: values.get('startArrow') ?? 'none', end: values.get('endArrow') ?? 'classic' }
     let [from, to] = [cell.source !== undefined ? ids.get(cell.source) : undefined, cell.target !== undefined ? ids.get(cell.target) : undefined]
-    if (from !== undefined && to !== undefined && from !== to) {
+    if (from === undefined || to === undefined) {
+      if ([cell.source, cell.target].some((end) => end !== undefined && frameIds.has(end))) left.toFrame = (left.toFrame ?? 0) + 1
+    } else if (from !== to) {
       // An edge that points back only goes from its end to its start.
       if (ends.end === 'none' && ends.start !== 'none') [from, to] = [to, from]
       const colour = nearestLineColour(values.get('strokeColor') ?? '')

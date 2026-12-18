@@ -16,6 +16,8 @@ export interface DrawioLeft {
   arrow?: number
   /** Containers round nothing that comes in. */
   frame?: number
+  /** Edges to a container that is a frame, kept as drawn: a frame takes no connection. */
+  toFrame?: number
 }
 
 /** A diagram of draw.io read for the import: the diagram of its first page, and what it left out. */
@@ -48,6 +50,7 @@ export function drawioReportText(read: DrawioRead): string {
     ...(left.pages?.length ? [`${counted(left.pages.length, 'other page', 'other pages')} (${listed(left.pages.map((name) => `"${name}"`))})`] : []),
     ...(left.arrow ? [counted(left.arrow, 'edge that joins nothing', 'edges that join nothing')] : []),
     ...(left.frame ? [counted(left.frame, 'empty container', 'empty containers')] : []),
+    ...(left.toFrame ? [`${counted(left.toFrame, 'edge to a container', 'edges to a container')} (kept as drawn: a frame takes no connection)`] : []),
   ]
   const kept = keptAsDrawnText(diagram.elements.filter((element) => element.svg !== undefined).length)
   return `${came} came in, each where the diagram has it. ${kept}${out.length > 0 ? `Left out: ${listed(out)}.` : 'Nothing was left out.'}`

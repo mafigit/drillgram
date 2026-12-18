@@ -26,10 +26,11 @@ import type { Interaction, InteractionFragment, InteractionOperand, InteractionO
 // table with its columns, `class` as a UML class, `style.fill` as the fill, a connection's
 // `style.stroke` and `style.stroke-dash` as its colour and its dashes, D2's `classes`, globs (`*`,
 // `**`, `(* -> *)[*]`, with filters on settings), `vars` and `${…}`, block strings as text boxes,
-// a text near the top as the title, and a `sequence_diagram` as an interaction when it is the
-// whole file (its actors the lifelines, a group named by an operator a combined fragment, a note
-// `ref …` a ref), else as boxes and connections. Only the root board is read: layers, scenarios
-// and steps are named. A box's border colour is left out: Drillgram has none, and a fill made from
+// a text near the top as the title, and a sequence diagram (`shape: sequence_diagram`, D2's newer
+// `sequence-diagram`, or `layout: sequence`) as an interaction when it is the whole file (its
+// actors the lifelines, a group named by an operator a combined fragment, a note `ref …` a ref),
+// else as boxes and connections. Only the root board is read: layers, scenarios and steps are
+// named. Other layouts, grids and ELK's layer constraints are counted. A box's border colour is left out: Drillgram has none, and a fill made from
 // it would paint a card the file leaves white.
 //
 // Choices where D2's tour leaves room: keywords are D2's in lower case (`Shape` is a box, `shape`
@@ -475,8 +476,8 @@ interface Vars {
 
 /** The keys D2 reserves on a box or a connection: the rest of a path from one of them on is a setting. */
 const KEYWORDS = new Set([
-  'shape', 'label', 'icon', 'tooltip', 'link', 'near', 'width', 'height', 'top', 'left', 'style', 'class', 'direction', 'constraint',
-  'grid-rows', 'grid-columns', 'grid-gap', 'vertical-gap', 'horizontal-gap', 'source-arrowhead', 'target-arrowhead',
+  'shape', 'label', 'icon', 'tooltip', 'link', 'near', 'width', 'height', 'top', 'left', 'style', 'class', 'direction', 'constraint', 'layout',
+  'elk-layer-constraint', 'grid-map', 'grid-rows', 'grid-columns', 'grid-gap', 'vertical-gap', 'horizontal-gap', 'source-arrowhead', 'target-arrowhead',
 ])
 /** The keys of a board that hold no box. */
 const BOARDS = ['layers', 'scenarios', 'steps'] as const
@@ -911,6 +912,13 @@ const KEY_ORDER: ColumnKey[] = ['primary', 'foreign', 'unique']
 const OPERATOR = new RegExp(`^(${INTERACTION_OPERATORS.filter((o) => o !== 'ref').join('|')})\\b\\s*(.*)$`, 'is')
 
 const shapeOf = (obj: Obj) => obj.fields.get('shape')?.text.trim().toLowerCase()
+/** Whether a box is a sequence diagram: by its shape, in either spelling, or by its layout. */
+const isSequence = (obj: Obj) => {
+  const shape = shapeOf(obj)
+  return shape === 'sequence_diagram' || shape === 'sequence-diagram' || obj.fields.get('layout')?.text.trim().toLowerCase() === 'sequence'
+}
+/** The settings that make a sequence diagram one, taken when it is read as one. */
+const SEQUENCE_SETTINGS = ['shape', 'layout']
 const yes = (said: Said | undefined) => said !== undefined && !['false', '0', ''].includes(said.text.trim().toLowerCase())
 const oneLine = (text: string) => text.replace(/\s*[\r\n]+\s*/g, ' ').trim()
 const withoutBrackets = (text: string) => text.trim().replace(/^\[([\s\S]*)\]$/, '$1').trim()
@@ -934,6 +942,8 @@ function named(said: Said | undefined, key: string): { name: string; description
 class Left {
   direction?: string
   directions = 0
+  layout?: string
+  layouts: string[] = []
   icons = 0
   tooltips = 0
   links = 0
@@ -978,7 +988,15 @@ class Left {
       else if (key === 'direction') {
         if (what === 'board') this.direction = said.text.trim()
         else tally('directions')
-      } else if (key.startsWith('grid-') || key === 'vertical-gap' || key === 'horizontal-gap') tally('grids')
+      } else if (key === 'layout') {
+        const layout = said.text.trim()
+        if (layout.toLowerCase() === 'grid') tally('grids')
+        else if (what === 'board') this.layout = layout
+        else this.layouts.push(layout)
+      } else if (key.startsWith('layout.')) {
+        // How the layout is set up (a grid's columns): counted with it.
+      } else if (key === 'elk-layer-constraint') tally('positions')
+      else if (key.startsWith('grid-') || key === 'vertical-gap' || key === 'horizontal-gap') tally('grids')
       else if (key.startsWith('source-arrowhead')) tally('arrowheads', 'source')
       else if (key.startsWith('target-arrowhead')) tally('arrowheads', 'target')
       else if (key === 'style.stroke' && what === 'box') tally('borders')
@@ -1006,6 +1024,8 @@ class Left {
       ...listedCount(board.imports, 'import', 'imports'),
       ...(this.direction !== undefined ? [`the direction ${JSON.stringify(this.direction)}`] : []),
       ...count(this.directions, 'direction of a container', 'directions of containers'),
+      ...(this.layout !== undefined ? [`the layout ${JSON.stringify(this.layout)}`] : []),
+      ...listedCount(this.layouts, 'layout of a container', 'layouts of containers'),
       ...(board.settings.length > 0 ? [`the D2 settings (${names(board.settings)})`] : []),
       ...count(this.icons, 'icon', 'icons'),
       ...count(this.tooltips, 'tooltip', 'tooltips'),
@@ -1127,8 +1147,9 @@ class Builder {
       columns = [...obj.children.values()].sort((a, b) => a.seq - b.seq).map((column) => this.column(column))
     } else if (shape === 'class') {
       uml = this.umlClass(obj)
-    } else if (shape === 'sequence_diagram') {
+    } else if (isSequence(obj)) {
       // Read as a box with its actors in it (the caller says so).
+      for (const setting of SEQUENCE_SETTINGS) used.add(setting)
     } else if (shape !== undefined) {
       const found = SHAPES[shape]
       if (found === undefined) this.left.shapes.push(shape)
@@ -1241,7 +1262,7 @@ class Builder {
     const edges = this.board.edges.filter((edge) => !edge.deleted && !edge.from.deleted && !edge.to.deleted)
     // A sequence diagram that is the whole file: an interaction.
     const only = [...root.children.values()]
-    const whole = shapeOf(root) === 'sequence_diagram' ? root : only.length === 1 && shapeOf(only[0]!) === 'sequence_diagram' && edges.every((edge) => edge.scope !== root) ? only[0] : undefined
+    const whole = isSequence(root) ? root : only.length === 1 && isSequence(only[0]!) && edges.every((edge) => edge.scope !== root) ? only[0] : undefined
     if (whole) {
       const diagram = this.interaction(whole, edges)
       if (diagram) return diagram
@@ -1263,11 +1284,11 @@ class Builder {
         const shape = shapeOf(child)
         if (shape === 'sql_table' || shape === 'class') {
           for (const part of allObjects(child)) boxOf.set(part, child)
-        } else if (shape === 'sequence_diagram') this.sequenceBoxes(child, edges, boxes, boxOf, sequences)
+        } else if (isSequence(child)) this.sequenceBoxes(child, edges, boxes, boxOf, sequences)
         else visit(child, child)
       }
     }
-    if (shapeOf(root) === 'sequence_diagram') this.sequenceBoxes(root, edges, boxes, boxOf, sequences)
+    if (isSequence(root)) this.sequenceBoxes(root, edges, boxes, boxOf, sequences)
     else visit(root, undefined)
     const boxFor = (obj: Obj): Obj | undefined => {
       for (let at: Obj | undefined = obj; at && at !== root; at = at.parent) {
@@ -1301,7 +1322,7 @@ class Builder {
       this.left.groups += sequence.groups.size
       for (const group of sequence.groups) this.left.account(group, 'box', new Set())
     }
-    this.left.account(root, 'board', new Set(shapeOf(root) === 'sequence_diagram' ? ['shape'] : []))
+    this.left.account(root, 'board', new Set(isSequence(root) ? SEQUENCE_SETTINGS : []))
     if (title) this.left.account(title, 'box', new Set(['shape', 'near']))
     const notation = elements.length > 0 && elements.every((element) => element.uml?.metaclass === 'Class') ? 'umlClass' : undefined
     return {
@@ -1445,8 +1466,8 @@ class Builder {
     }
     if (sequence !== this.board.root) {
       this.left.account(this.board.root, 'board', used)
-      this.left.account(sequence, 'box', new Set(['shape']))
-    } else this.left.account(sequence, 'board', new Set(['shape']))
+      this.left.account(sequence, 'box', new Set(SEQUENCE_SETTINGS))
+    } else this.left.account(sequence, 'board', new Set(SEQUENCE_SETTINGS))
     const label = sequence !== this.board.root ? sequence.fields.get('label') : undefined
     const interaction: Interaction = { lifelines: elements.map((element) => ({ object: element.id })), fragments }
     return {

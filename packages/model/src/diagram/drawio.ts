@@ -20,6 +20,14 @@ export interface DrawioLeft {
   toFrame?: number
   /** Pictures given by their address (draw.io's libraries, the web): the import fetches nothing. */
   linked?: number
+  /** Edges with no arrowhead at either end, drawn with one. */
+  open?: number
+  /** The looks of boxes Drillgram has no place for: outline colours, dashed outlines, text colours, rotations, gradients. */
+  outline?: number
+  dashedOutline?: number
+  textColour?: number
+  rotated?: number
+  gradient?: number
 }
 
 /** A diagram of draw.io read for the import: the diagram of its first page, and what it left out. */
@@ -52,6 +60,12 @@ export function drawioReportText(read: DrawioRead): string {
     ...(left.pages?.length ? [`${counted(left.pages.length, 'other page', 'other pages')} (${listed(left.pages.map((name) => `"${name}"`))})`] : []),
     ...(left.arrow ? [counted(left.arrow, 'edge that joins nothing', 'edges that join nothing')] : []),
     ...(left.frame ? [counted(left.frame, 'empty container', 'empty containers')] : []),
+    ...(left.open ? [`${counted(left.open, 'line without an arrowhead', 'lines without an arrowhead')}, drawn with one`] : []),
+    ...(left.outline ? [counted(left.outline, 'outline colour', 'outline colours')] : []),
+    ...(left.dashedOutline ? [counted(left.dashedOutline, 'dashed outline', 'dashed outlines')] : []),
+    ...(left.textColour ? [counted(left.textColour, 'text colour', 'text colours')] : []),
+    ...(left.rotated ? [counted(left.rotated, 'rotated shape', 'rotated shapes')] : []),
+    ...(left.gradient ? [counted(left.gradient, 'gradient', 'gradients')] : []),
     ...(left.linked ? [counted(left.linked, 'picture given by address', 'pictures given by address')] : []),
     ...(left.toFrame ? [`${counted(left.toFrame, 'edge to a container', 'edges to a container')} (kept as drawn: a frame takes no connection)`] : []),
   ]

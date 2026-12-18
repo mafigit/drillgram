@@ -25,7 +25,7 @@ import type { DrawioLeft, DrawioRead } from './drawio'
 // (`swimlane`, `container=1`) is a frame round what it holds; a group draws nothing. What we have no
 // shape for comes in as drawn (J181): a stencil of a library (AWS, Azure, Cisco, ...) its outline in
 // its colours with its label, an image its picture where the file holds it, an edge that joins no
-// two shapes its line. Only the first page is read; the others are named as left out.
+// two shapes its line. Only the first page that has something is read; the others are named as left out.
 
 const NO_DIAGRAM = 'This is no draw.io diagram. Open a .drawio file, or copy shapes in draw.io and paste them here.'
 const UNPACK = 'This packed draw.io page cannot be unpacked. Open it in draw.io and save it again, or turn "Compressed" off in its File > Properties.'
@@ -202,19 +202,19 @@ function modelOfPage(page: XmiElement): XmiElement | undefined {
   return model
 }
 
-/** The first page's model of a file, or a model given alone, and the names of the other pages. */
-function firstPage(text: string): { model?: XmiElement; others: string[] } {
+/** The pages of a file by their names, each read only when asked for; a model given alone, its one page. */
+function pagesOf(text: string): { name: string; model: () => XmiElement | undefined }[] {
   let root: XmiElement
   try {
     root = parseXml(text.trim())
   } catch {
     throw new DiagramFormatError(NO_DIAGRAM)
   }
-  if (root.local === 'mxGraphModel') return { model: root, others: [] }
+  if (root.local === 'mxGraphModel') return [{ name: '', model: () => root }]
   if (root.local !== 'mxfile') throw new DiagramFormatError(NO_DIAGRAM)
   const pages = root.children.filter((child) => child.local === 'diagram')
   if (pages.length === 0) throw new DiagramFormatError(NO_DIAGRAM)
-  return { model: modelOfPage(pages[0]!), others: pages.slice(1).map((page, at) => page.attributes.name || `Page-${at + 2}`) }
+  return pages.map((page, at) => ({ name: page.attributes.name || `Page-${at + 1}`, model: () => modelOfPage(page) }))
 }
 
 /** The cells of a model, in the order written; an id is the first cell's that has it. */
@@ -283,7 +283,7 @@ function paintOf(style: Style, filled: boolean): SvgPaint {
     ...(said.stroke !== undefined && { stroke: said.stroke }),
     ...(Number.isFinite(width) && width >= 0 && style.values.has('strokeWidth') && { strokeWidth: width }),
     ...(said.fill !== undefined && { fill: said.fill }),
-    ...(style.values.get('dashed') === '1' && { dash: 'dashed' as const }),
+    ...(dashOf(style) !== undefined && { dash: dashOf(style)! }),
     ...(Number.isFinite(opacity) && opacity >= 0 && opacity < 100 && style.values.has('opacity') && { opacity: num(opacity / 100) }),
   }
 }
@@ -440,7 +440,34 @@ function stackElement(lines: string[], style: Style, rows: string[][]): Omit<Dia
 
 /** Reads a file of draw.io or a model copied from it for the import, with what it leaves out; throws `DiagramFormatError` with what is wrong in words. */
 export function readDrawio(text: string): DrawioRead {
-  const { model, others } = firstPage(text)
+  // The first page that has something; a cover page before it, say, is named with the others.
+  const pages = pagesOf(text)
+  for (const [at, page] of pages.entries()) {
+    const read = readPage(page.model())
+    if (!read) continue
+    const others = pages.filter((_, other) => other !== at).map((other) => other.name)
+    return others.length > 0 ? { ...read, left: { pages: others, ...read.left } } : read
+  }
+  throw new DiagramFormatError(NOTHING)
+}
+
+/** How a line is dashed: draw.io's dash pattern is in line widths, unless the style fixes it in pixels (`fixDash`); a dash no longer than about one and a half widths is a dot, as for Miro. */
+function dashOf(style: Style): 'dashed' | 'dotted' | undefined {
+  if (style.values.get('dashed') !== '1') return undefined
+  const first = Number((style.values.get('dashPattern') ?? '').trim().split(/[\s,]+/)[0])
+  if (!Number.isFinite(first) || first <= 0) return 'dashed'
+  const width = Math.max(numberOf(style.values.get('strokeWidth')) || 1, 1)
+  return (style.values.get('fixDash') === '1' ? first : first * width) <= width * 1.5 ? 'dotted' : 'dashed'
+}
+
+/** A colour of a style that is not draw.io's own black or none. */
+function colourSaid(style: Style, key: string): boolean {
+  const said = style.values.get(key)?.trim().toLowerCase()
+  return said !== undefined && said !== '' && !['none', 'default', 'inherit', '#000000', '#000', 'black'].includes(said)
+}
+
+/** The page of a model read, with what it leaves out; nothing where it has nothing Drillgram takes. */
+function readPage(model: XmiElement | undefined): DrawioRead | undefined {
   const cells = cellsOf(model)
   const byId = new Map(cells.map((cell) => [cell.id, cell]))
   const parentOf = parentsOf(byId)
@@ -600,6 +627,16 @@ export function readDrawio(text: string): DrawioRead {
     // A picture given by its address is never asked for: the import fetches nothing.
     const picture = cell.style.values.get('image')
     if (picture !== undefined && picture !== '' && !picture.startsWith('data:')) left.linked = (left.linked ?? 0) + 1
+    if (what.as === 'box' || what.as === 'stack') {
+      // The looks of a box Drillgram has no place for, counted.
+      const v = cell.style.values
+      const count = (key: 'outline' | 'dashedOutline' | 'textColour' | 'rotated' | 'gradient', yes: boolean) => yes && (left[key] = (left[key] ?? 0) + 1)
+      count('outline', what.as === 'stack' || what.shape !== 'text' ? colourSaid(cell.style, 'strokeColor') : false)
+      count('dashedOutline', v.get('dashed') === '1')
+      count('textColour', colourSaid(cell.style, 'fontColor'))
+      count('rotated', numberOf(v.get('rotation')) % 360 !== 0)
+      count('gradient', colourSaid(cell.style, 'gradientColor'))
+    }
     if (what.as === 'stack') {
       const visibleCells = (row: Cell) => (childrenOf.get(row.id) ?? []).filter((one) => one.vertex && !isHidden(one))
       add(cell, stackElement(lines, cell.style, what.rows.flatMap((row) => rowLines(row, visibleCells(row), labelLines))), rect)
@@ -639,7 +676,10 @@ export function readDrawio(text: string): DrawioRead {
       // An edge that points back only goes from its end to its start.
       if (ends.end === 'none' && ends.start !== 'none') [from, to] = [to, from]
       const colour = nearestLineColour(values.get('strokeColor') ?? '')
-      relationships.push({ from, to, ...(said !== '' && { label: said }), ...(colour !== undefined && { colour }), ...(values.get('dashed') === '1' && { line: 'dashed' as const }) })
+      const line = dashOf(cell.style)
+      // A connection has an arrowhead: one without is said.
+      if (ends.end === 'none' && ends.start === 'none') left.open = (left.open ?? 0) + 1
+      relationships.push({ from, to, ...(said !== '' && { label: said }), ...(colour !== undefined && { colour }), ...(line !== undefined && { line }) })
       continue
     }
     // Where it runs: from its source's middle or its own start, through its points, to its target's middle or its own end.
@@ -707,10 +747,9 @@ export function readDrawio(text: string): DrawioRead {
     else frame.parent = up
   }
   for (const frame of frames) if (!used(frame)) delete layout[frame.id]
+  for (const cell of cells) if (frameIds.has(cell.id) && used(byFrame.get(frameIds.get(cell.id)!)!) && cell.style.values.get('dashed') === '1') left.dashedOutline = (left.dashedOutline ?? 0) + 1
   if (frames.length > kept.length) left.frame = frames.length - kept.length
-  if (others.length > 0) left.pages = others
-
-  if (elements.length === 0) throw new DiagramFormatError(NOTHING)
+  if (elements.length === 0) return undefined
   // A page of classes alone is a class diagram: its export writes it so.
   const classes = elements.every((element) => isClassifier(element.uml?.metaclass))
   return {

@@ -467,9 +467,11 @@ describe('lines, pages and looks of draw.io', () => {
         vertex('alarm', 'Alarm', 'rounded=0;strokeColor=#FF0000;dashed=1;fontColor=#0000FF;rotation=45;gradientColor=#ffffff;', 0, 0),
         vertex('calm', 'Calm', 'rounded=0;strokeColor=#000000;fontColor=default;rotation=0;gradientColor=none;', 200, 0),
         vertex('tag', 'Tag', 'text;strokeColor=none;fontColor=#6c8ebf;', 400, 0),
+        vertex('zone', 'Zone', 'swimlane;dashed=1;', 0, 200, 300, 200),
+        vertex('inner', 'Inner', 'rounded=0;', 20, 40, 120, 60, 'zone'),
       ),
     )
-    expect(read.left).toEqual({ outline: 1, dashedOutline: 1, textColour: 2, rotated: 1, gradient: 1 })
-    expect(drawioReportText(read)).toContain('Left out: 1 outline colour, 1 dashed outline, 2 text colours, 1 rotated shape and 1 gradient.')
+    expect(read.left).toEqual({ outline: 1, dashedOutline: 2, textColour: 2, rotated: 1, gradient: 1 })
+    expect(drawioReportText(read)).toContain('Left out: 1 outline colour, 2 dashed outlines, 2 text colours, 1 rotated shape and 1 gradient.')
   })
 })

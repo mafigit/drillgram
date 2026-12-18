@@ -321,7 +321,7 @@ describe('a Miro PDF as Miro exports it, drawn by Chrome (Skia/PDF)', () => {
   }
   /** An open arrowhead, a V stroked, its tip at `tip`, pointing along `[dx, dy]` (a unit step). */
   const vHead = ([x, y]: [number, number], [dx, dy]: [number, number], stroke = '#595959'): DrawnPath => ({
-    pieces: [{ points: [[x - 5 * dx - 3 * dy, y - 5 * dy - 3 * dx], [x, y], [x - 5 * dx + 3 * dy, y - 5 * dy + 3 * dx]].map(([px, py]) => ({ x: px!, y: py! })), closed: false, curved: false }],
+    pieces: [{ points: [[x - 5 * dx + 3 * dy, y - 5 * dy - 3 * dx], [x, y], [x - 5 * dx - 3 * dy, y - 5 * dy + 3 * dx]].map(([px, py]) => ({ x: px!, y: py! })), closed: false, curved: false }],
     stroke,
     lineWidth: 0.5,
   })
@@ -358,6 +358,31 @@ describe('a Miro PDF as Miro exports it, drawn by Chrome (Skia/PDF)', () => {
     const diagram = miroPdfDiagram(board([note(400, 300), branch], [text('Root', 150, 96), text('Leaf', 245, 296)]))
     expect(diagram.elements.filter((element) => element.shape !== undefined && element.shape !== 'text')).toEqual([])
     expect(diagram.elements.find((element) => element.name === 'Line')?.svg).toBeDefined()
+  })
+
+  it('joins texts of their own as a connection: a branch of a mind map, a connector from a text', () => {
+    const branch: DrawnPath = {
+      pieces: [{ points: Array.from({ length: 9 }, (_, i) => ({ x: 158 + 140 * (i / 8), y: 104 + 96 * (0.5 - 0.5 * Math.cos((i / 8) * Math.PI)) })), closed: false, curved: true }],
+      stroke: '#7a28ff',
+    }
+    const diagram = miroPdfDiagram(
+      board(
+        [note(400, 300), branch, skiaDashes([309, 210], [398, 316], 3, 2, 0.5), vHead([305, 206], [-Math.SQRT1_2, -Math.SQRT1_2])],
+        [text('Root', 140, 96), text('Leaf', 300, 196), text('Note', 410, 320)],
+      ),
+    )
+    const id = (name: string) => diagram.elements.find((element) => element.name === name)!.id
+    expect(diagram.elements.filter((element) => element.svg !== undefined)).toEqual([])
+    expect(diagram.relationships).toEqual([
+      { from: id('Root'), to: id('Leaf'), colour: nearestLineColour('#7a28ff') },
+      { from: id('Note'), to: id('Leaf'), colour: nearestLineColour('#595959'), line: 'dashed' },
+    ])
+  })
+
+  it('joins no text that stands far from the end of a line', () => {
+    const diagram = miroPdfDiagram(board([note(100, 100), line([160, 130], [260, 130])], [text('Far', 300, 126)]))
+    expect(diagram.relationships).toEqual([])
+    expect(diagram.elements.map((element) => element.name)).toEqual(['Shape', 'Far', 'Line'])
   })
 
   /** A rectangle with corners round by `r`, as points along it. */

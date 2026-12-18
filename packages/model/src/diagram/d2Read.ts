@@ -29,7 +29,8 @@ import type { Interaction, InteractionFragment, InteractionOperand, InteractionO
 // `style.stroke` and `style.stroke-dash` as its colour and its dashes, D2's `classes`, globs (`*`,
 // `**`, `***`, `(* -> *)[*]`, with filters on settings; as in D2 they reach what is made later
 // while the block they are in is read, and `**` at the end of a connection only boxes with no
-// boxes inside), `vars` and `${…}`, block strings as text boxes,
+// boxes inside), `vars` and `${…}` (a map alone as a value is
+// a spread of it; in a block string a `${…}` that names no variable stays), block strings as text boxes,
 // a text near the top as the title, and a sequence diagram (`shape: sequence_diagram`, D2's newer
 // `sequence-diagram`, or `layout: sequence`) as an interaction when it is the whole file (its
 // actors the lifelines, a group named by an operator a combined fragment, a note `ref …` a ref),
@@ -592,17 +593,37 @@ class Board {
     return undefined
   }
 
-  private substitute(text: string, vars: Vars, line: number): string {
-    return text.replace(/\$\{([^{}]*)\}/g, (_, name: string) => {
+  private lookupMap(vars: Vars | undefined, name: string): Statement[] | undefined {
+    for (let at = vars; at; at = at.parent) {
+      const map = at.maps.get(name)
+      if (map) return map
+    }
+    return undefined
+  }
+
+  /** A text with its vars put in; in a block string a `${…}` that names none, or is escaped, stays as written. */
+  private substitute(text: string, vars: Vars, line: number, block = false): string {
+    return text.replace(/(\\?)\$\{([^{}]*)\}/g, (said, escaped: string, name: string) => {
+      if (block && escaped) return said
       const value = this.lookup(vars, name.trim())
-      if (value === undefined) throw new DiagramFormatError(`No variable ${name.trim()} is declared in vars`, line)
-      return value
+      if (value !== undefined) return `${escaped}${value}`
+      if (block) return said
+      if (this.lookupMap(vars, name.trim())) throw new DiagramFormatError(`The variable ${name.trim()} is a map: it stands alone as a value, not in a text`, line)
+      throw new DiagramFormatError(`No variable ${name.trim()} is declared in vars`, line)
     })
+  }
+
+  /** The map of a variable given alone as a value, `jar: ${pot}`: read as a spread of it. */
+  private spreadOf(value: Value | undefined, vars: Vars): Statement[] | undefined {
+    if (value?.type !== 'text' || !value.vars) return undefined
+    const name = /^\$\{([^{}]*)\}$/.exec(value.text.trim())?.[1]?.trim()
+    if (name === undefined || this.lookup(vars, name) !== undefined) return undefined
+    return this.lookupMap(vars, name)
   }
 
   private said(value: Value, vars: Vars, line: number): Said {
     if (value.type === 'text') return { text: value.vars ? this.substitute(value.text, vars, line) : value.text, line }
-    if (value.type === 'block') return { text: dedent(value.text), tag: value.tag, line }
+    if (value.type === 'block') return { text: this.substitute(dedent(value.text), vars, line, true), tag: value.tag, line }
     if (value.type === 'array') {
       const list = value.items.map((item) => this.said(item, vars, line).text)
       return { text: list.join('; '), list, line }
@@ -617,8 +638,7 @@ class Board {
         if (what.value.type === 'import') this.imports.push(what.value.path)
         else if (what.value.type === 'spread') {
           const spread = what.value.name
-          let found: Statement[] | undefined
-          for (let at: Vars | undefined = vars; at && !found; at = at.parent) found = at.maps.get(spread)
+          const found = this.lookupMap(vars, spread)
           if (!found) throw new DiagramFormatError(`No map ${spread} is declared in vars`, line)
           this.map(found, scope, vars)
         }
@@ -664,7 +684,9 @@ class Board {
     if (keyword < 0) {
       if (value?.type === 'null') return this.remove(scope, keys, line)
       const obj = this.resolve(scope, keys, true, line)!
-      if (value) this.setting(obj, ['label'], value, undefined, vars, line)
+      const spread = this.spreadOf(value, vars)
+      if (spread) this.map(spread, obj, vars)
+      else if (value) this.setting(obj, ['label'], value, undefined, vars, line)
       if (map) this.map(map, obj, vars)
       return
     }
@@ -679,6 +701,8 @@ class Board {
       for (const key of [...target.fields.keys()]) if (key === name || key.startsWith(`${name}.`)) target.fields.delete(key)
       return
     }
+    const spread = this.spreadOf(value, vars)
+    if (spread) return this.setting(target, path, undefined, [...spread, ...(map ?? [])], vars, line)
     if (value?.type === 'import') this.imports.push(value.path)
     else if (value?.type === 'spread') throw new DiagramFormatError('A spread stands alone, not as a value', line)
     else if (value?.type === 'suspend') throw new DiagramFormatError('suspend and unsuspend are said of a box or of a connection referred to, not of a setting', line)
@@ -774,8 +798,9 @@ class Board {
     }
     if (rest.length > 0) return this.setting(edge, rest, value, map, vars, line)
     if (value?.type === 'suspend') throw new DiagramFormatError('A connection is suspended where it is referred to: (a -> b)[0]: suspend', line)
-    if (value) this.setting(edge, ['label'], value, undefined, vars, line)
-    for (const one of map ?? []) {
+    const spread = this.spreadOf(value, vars)
+    if (value && !spread) this.setting(edge, ['label'], value, undefined, vars, line)
+    for (const one of [...(spread ?? []), ...(map ?? [])]) {
       if (one.what.kind === 'filter') continue
       if (one.what.kind !== 'key' || !isKeyword(one.what.path[0]!)) throw new DiagramFormatError('A connection holds settings only, no boxes', one.line)
       this.setting(edge, one.what.path.map((s) => s.text.toLowerCase()), one.value, one.map, vars, one.line)
@@ -861,8 +886,9 @@ class Board {
       this.setting(target, rest, value, statements, vars, line)
       return target.fields
     }
-    if (value && value.type !== 'null') this.setting(target, ['label'], value, undefined, vars, line)
-    for (const one of statements) {
+    const spread = this.spreadOf(value, vars)
+    if (value && !spread && value.type !== 'null') this.setting(target, ['label'], value, undefined, vars, line)
+    for (const one of [...(spread ?? []), ...statements]) {
       if (one.what.kind !== 'key' || !isKeyword(one.what.path[0]!)) continue
       this.setting(target, one.what.path.map((s) => s.text.toLowerCase()), one.value, one.map, vars, one.line)
     }

@@ -27,7 +27,8 @@ import type { Interaction, InteractionFragment, InteractionOperand, InteractionO
 // names now, `sql-table`, `stored-data`, and by the older ones with `_`), a `sql-table` as a
 // table with its columns (`primary-key` or `primary_key` its key), `class` as a UML class, `style.fill` as the fill, a connection's
 // `style.stroke` and `style.stroke-dash` as its colour and its dashes, D2's `classes`, globs (`*`,
-// `**`, `***`, `(* -> *)[*]`, with filters on settings, on `leaf` and on a connection's ends, `src` and `dst`; as in D2 they reach what is made later
+// `**`, `***`, `(* -> *)[*]`, with filters on settings, `leaf`, `level`, `connected` and a connection's ends,
+// `src` and `dst`; as in D2 they reach what is made later
 // while the block they are in is read, and `**` at the end of a connection only boxes with no
 // boxes inside), `vars` and `${…}` (a map alone as a value is
 // a spread of it; in a block string a `${…}` that names no variable stays), block strings as text boxes,
@@ -875,7 +876,7 @@ class Board {
   private passes(target: Target, filters: readonly Filter[], vars: Vars, scope: Obj): boolean {
     return filters.every((filter) => {
       const said = this.said(filter.value ?? { type: 'text', text: 'true', vars: false }, vars, filter.line)
-      return filterHolds(target, filter.path.map((s) => s.text.toLowerCase()).join('.'), said, scope) !== filter.not
+      return filterHolds(target, filter.path.map((s) => s.text.toLowerCase()).join('.'), said, scope, this.edges) !== filter.not
     })
   }
 
@@ -1035,18 +1036,27 @@ function matchesEnd(scope: Obj, end: Obj, pattern: Path): boolean {
   return matchesKeys(pattern, keys)
 }
 
-/** The filters of D2 that are no keywords: a box without boxes, a connection's ends. */
-const FILTERS = new Set(['leaf', 'src', 'dst'])
+/** The filters of D2 that are no keywords: a box without boxes, its depth, whether a connection names it, a connection's ends. */
+const FILTERS = new Set(['leaf', 'level', 'connected', 'src', 'dst'])
 
 /** Whether a filter of a glob holds for a box or a connection: a setting said so (one of a list, as of classes), or a box without boxes (`leaf`). */
-function filterHolds(target: Target, key: string, said: Said, scope: Obj): boolean {
+function filterHolds(target: Target, key: string, said: Said, scope: Obj, edges: readonly Edge[]): boolean {
   const wanted = (said.list ?? [said.text]).map((one) => one.trim().toLowerCase())
-  if (key === 'leaf' && 'children' in target) return wanted.includes(String((target as Obj).children.size === 0))
+  const obj = 'children' in target ? (target as Obj) : undefined
+  if (key === 'leaf' && obj) return wanted.includes(String(obj.children.size === 0))
+  if (key === 'level' && obj) {
+    let level = 0
+    for (let at = obj.parent; at?.parent; at = at.parent) level++
+    return wanted.includes(String(level))
+  }
+  if (key === 'connected' && obj) return wanted.includes(String(edges.some((edge) => edge.from === obj || edge.to === obj)))
+  // A box without a label is filtered by its key, as D2 names it.
+  if (key === 'label' && obj && !obj.fields.has('label')) return wanted.includes(obj.lower)
   // A connection's end: the box at a path from the glob's container, or what the box says.
   const [head, ...rest] = key.split('.')
   if ((head === 'src' || head === 'dst') && 'from' in target) {
     const end = head === 'src' ? (target as Edge).from : (target as Edge).to
-    if (rest.length > 0) return filterHolds(end, rest.join('.'), said, scope)
+    if (rest.length > 0) return filterHolds(end, rest.join('.'), said, scope, edges)
     const keys: string[] = []
     for (let at: Obj | undefined = end; at && at !== scope; at = at.parent) keys.unshift(at.lower)
     return wanted.some((one) => one.split('.').map((part) => part.trim()).join('.') === keys.join('.'))

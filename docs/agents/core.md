@@ -18,6 +18,9 @@ follows it. The app does not use the core yet.
 - Sameness counts: where the reference returns the workspace it was given (the event changed
   nothing), the core says `{ "same": true }`, and only then.
 - An event the reference refuses (it throws) the core answers with `{ "odd": … }`.
+- What the core does not take yet it says so, `{ "unported": … }`, and the checks count it
+  instead of comparing: a kind that is not ported, and a case of a ported kind that meets what is
+  not (see the gate below).
 
 ## The checks (`pnpm --filter @drillgram/core test`)
 
@@ -28,8 +31,12 @@ follows it. The app does not use the core yet.
 3. `js/__tests__/differential.spec.ts`: every workspace of the corpus reads into the core's types
    and writes back as it was; every case of a ported kind gives the same workspace in both.
 4. `js/__tests__/property.spec.ts`: seeded random logs of the ported events, mostly of one family,
-   with awkward text (blanks, odd spaces, astral characters, text over the limits), step by step
-   in both. This finds what the model's tests never do (a tag made where one was removed).
+   with awkward text (blanks, odd spaces, astral characters, text over the limits), boundary
+   values and places on and off the grid, step by step in both. This finds what the model's
+   tests never do (a tag made where one was removed). A log ends where the core says "not
+   ported"; every ported kind must still be compared at least 100 times, or the test fails.
+   `js/__tests__/crafted.ts` adds cases by hand for what neither reaches (a note exactly as far
+   from free room above as below), played as cases of the corpus.
 5. `js/__tests__/ratchet.spec.ts`: `notPorted.json` is exactly the kinds of `EVENT_KINDS` the
    core does not port. Port a kind: take it out of the list. A new event kind in the model: add
    it to `js/eventKinds.ts` (the typecheck says so) and to the list.
@@ -39,6 +46,16 @@ follows it. The app does not use the core yet.
 
 A check without teeth is no check: when you port a family, break the port on purpose (an id off
 by one, a trim left out), see a check fail, put it back.
+
+## The gate: a family before all it touches
+
+A family can be ported before what it runs into. The box family (`src/boxes.rs`, `workspace.ts`)
+takes only a workspace without UML, SysML, interactions, views inside a box or frames of groups
+(`plain` in `src/events.rs`), and an event that brings none of those. For such a workspace the
+rest of `applyEvent`'s chain after a change (`keptClearOfFrames`, `keptPorts`, `keptNestedParts`,
+the SysML and interaction keepers) leaves it as it is, so the chain is ported as far as it does
+something. Everything else answers "not ported". A family that takes on more widens the gate,
+and its cases move from "not ported yet" to "compared" in the count the differential prints.
 
 ## Porting a family of events
 
@@ -52,6 +69,8 @@ by one, a trim left out), see a check fail, put it back.
   `serde_json::Value`, in their order; a family types its part when it is ported.
 - Add its kinds to `PORTED` in `src/events.rs` and its events to `familiesOf` in the property
   test, and take them out of `notPorted.json`.
+- Where JavaScript compares or adds values of the wrong type by coercion (a move to `{ x: "40" }`),
+  answer "not ported", not a guess; where it throws (`null.x`), "odd".
 
 ## Build
 

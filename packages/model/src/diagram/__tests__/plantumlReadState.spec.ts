@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import fc from 'fast-check'
 import { readPlantUml } from '../plantumlRead'
 import { plantumlFormat } from '../plantuml'
 import type { Diagram } from '../model'
@@ -171,5 +172,59 @@ describe('a state machine the PlantUML export wrote, read back', () => {
     expect(boxesOf(diagram)).toEqual(['Idle State', 'Busy State', 'Working State in Busy', 'Initial Pseudostate initial', 'Final FinalState'])
     expect(named(diagram, 'Working').region).toBeUndefined()
     expect(linesOf(diagram)).toEqual(['Initial -> Idle Transition', 'Idle -> Busy Transition : tick [ready] / count()', 'Busy -> Final Transition : stop'])
+  })
+})
+
+/** Each transition as `From -> To`, an end inside a composite as `Name in Composite`. */
+function transitionsOf(diagram: Diagram): string[] {
+  const byId = new Map(diagram.elements.map((element) => [element.id, element]))
+  const end = (id: string) => {
+    const element = byId.get(id)!
+    return element.inside !== undefined ? `${element.name} in ${byId.get(element.inside)!.name}` : element.name
+  }
+  return diagram.relationships.map((r) => `${end(r.from)} -> ${end(r.to)}`)
+}
+
+describe('states of one name in two composite states', () => {
+  it('reads a state named by its composite as a state of that composite, and a bare name first in the composite it is written in', () => {
+    const { diagram, left } = readPlantUml(`@startuml
+state Kettle {
+  state Kettle.Cold
+  Cold --> Warm
+}
+state Oven {
+  state Oven.Cold
+  Cold --> Warm
+}
+Kettle.Cold --> Oven.Cold
+@enduml
+`)
+    expect(boxesOf(diagram)).toEqual(['Kettle State', 'Cold State in Kettle', 'Warm State in Kettle', 'Oven State', 'Cold State in Oven'])
+    expect(transitionsOf(diagram)).toEqual(['Cold in Kettle -> Warm in Kettle', 'Cold in Oven -> Warm in Kettle', 'Cold in Kettle -> Cold in Oven'])
+    expect(left).toEqual([])
+  })
+
+  it('reads a bare name in a composite as the state of that composite before one outside it', () => {
+    const { diagram } = readPlantUml('@startuml\nstate Cold\nstate Oven {\n  state Oven.Cold\n  Cold --> Hot\n}\nCold --> Oven\n@enduml\n')
+    expect(transitionsOf(diagram)).toEqual(['Cold in Oven -> Hot in Oven', 'Cold -> Oven'])
+  })
+
+  it('reads a bare name declared again in another composite as the state already made, as PlantUML does', () => {
+    const { diagram } = readPlantUml('@startuml\nstate Kettle {\n  state Cold\n}\nstate Oven {\n  state Cold\n}\nCold --> Cold\n@enduml\n')
+    expect(boxesOf(diagram)).toEqual(['Kettle State', 'Cold State in Kettle', 'Oven State'])
+    expect(transitionsOf(diagram)).toEqual(['Cold in Kettle -> Cold in Kettle'])
+  })
+
+  it('gives each composite a state of its own for the one name, and its initial state the way to it', () => {
+    const word = fc.stringMatching(/^[A-Z][a-z]{1,6}$/)
+    fc.assert(
+      fc.property(fc.uniqueArray(word, { minLength: 1, maxLength: 5 }), word, (composites, name) => {
+        fc.pre(!composites.includes(name))
+        const text = composites.map((composite) => `state ${composite} {\n  state ${composite}.${name}\n  [*] --> ${name}\n}`).join('\n')
+        const { diagram } = readPlantUml(`@startuml\n${text}\n@enduml\n`)
+        expect(transitionsOf(diagram)).toEqual(composites.map((composite) => `Initial in ${composite} -> ${name} in ${composite}`))
+        expect(diagram.elements.filter((element) => element.name === name)).toHaveLength(composites.length)
+      }),
+    )
   })
 })

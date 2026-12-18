@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import fc from 'fast-check'
 import { readPlantUml } from '../plantumlRead'
 import { plantumlFormat } from '../plantuml'
 import type { Diagram, DiagramElement, Relationship, UmlConnection } from '../../index'
@@ -316,5 +317,60 @@ describe('more of what PlantUML writes in an activity', () => {
   it('reads a step over lines whose first line ends in a sign a step may end in', () => {
     const { diagram } = readPlantUml('@startuml\nstart\n:Read the <b>price</b>\nfrom the label;\n:Fetch https://example.org/\nthen compare;\n:Pack|\nstop\n@enduml\n')
     expect(boxesOf(diagram)).toEqual(['Start InitialNode', 'Read the price from the label Action', 'Fetch https://example.org/ then compare Action', 'Pack Action', 'Stop ActivityFinalNode'])
+  })
+})
+
+describe('a goto and its label in an activity', () => {
+  it('reads a goto as a flow to the step after its label, back up the activity', () => {
+    const { diagram, left } = readPlantUml('@startuml\nstart\nlabel again\n:Knead;\n:Taste;\ngoto again\n@enduml\n')
+    expect(flowsOf(diagram)).toEqual(['Start -> Knead', 'Knead -> Taste', 'Taste -> Knead'])
+    expect(left).toEqual([])
+  })
+
+  it('reads a goto to a label further down, and one into another branch; the flow ends at the goto', () => {
+    const ahead = readPlantUml('@startuml\nstart\n:Weigh;\ngoto oven\n:Rest;\nlabel oven\n:Bake;\nstop\n@enduml\n').diagram
+    expect(flowsOf(ahead)).toEqual(['Start -> Weigh', 'Rest -> Bake', 'Bake -> Stop', 'Weigh -> Bake'])
+    const across = readPlantUml('@startuml\nstart\nif (Fresh?) then (yes)\n  label serve\n  :Serve;\nelse (no)\n  :Toast;\n  goto serve\nendif\nstop\n@enduml\n').diagram
+    expect(flowsOf(across)).toEqual(['Start -> Fresh?', 'Fresh? -> Serve [yes]', 'Fresh? -> Toast [no]', 'Serve -> Stop', 'Toast -> Serve'])
+  })
+
+  it('reads labels one after the other, and a label that only says go on to another', () => {
+    const { diagram } = readPlantUml('@startuml\nstart\nlabel first\nlabel second\n:Knead;\n:Shape;\nlabel here\ngoto first\n:Proof;\ngoto here\n@enduml\n')
+    expect(flowsOf(diagram)).toEqual(['Start -> Knead', 'Knead -> Shape', 'Shape -> Knead', 'Proof -> Knead'])
+  })
+
+  it('counts a goto to a label that is never set, or set where no step follows it', () => {
+    const { diagram, left } = readPlantUml('@startuml\nstart\n:Knead;\ngoto nowhere\n:Proof;\nlabel last\ngoto last\n@enduml\n')
+    expect(flowsOf(diagram)).toEqual(['Start -> Knead'])
+    expect(left).toEqual(['2 gotos to no step'])
+  })
+})
+
+describe('an activity written as a list', () => {
+  it('reads each line after a dash as an action, one after the other, as PlantUML draws it', () => {
+    const { diagram, left } = readPlantUml('@startuml\n- Open the shop\n-Sell bread\n- Count the till;\n@enduml\n')
+    expect(boxesOf(diagram)).toEqual(['Open the shop Action', 'Sell bread Action', 'Count the till; Action'])
+    expect(flowsOf(diagram)).toEqual(['Open the shop -> Sell bread', 'Sell bread -> Count the till;'])
+    expect(left).toEqual([])
+  })
+
+  it('reads list actions among the other statements, and a list by stars with its levels', () => {
+    const mixed = readPlantUml('@startuml\nstart\n- Weigh\n:Knead|\n- Bake\nstop\n@enduml\n').diagram
+    expect(flowsOf(mixed)).toEqual(['Start -> Weigh', 'Weigh -> Knead', 'Knead -> Bake', 'Bake -> Stop'])
+    const stars = readPlantUml('@startuml\n* Fetch flour\n** Pick a sack\n** Pay\n* Bake\n@enduml\n')
+    expect(flowsOf(stars.diagram)).toEqual(['Fetch flour -> Pick a sack', 'Pick a sack -> Pay', 'Pay -> Bake'])
+    expect(stars.left).toEqual(['2 levels of actions in a list'])
+  })
+
+  it('reads any list of actions as that many actions in a row', () => {
+    const word = fc.array(fc.stringMatching(/^[A-Za-z]{1,6}$/), { minLength: 1, maxLength: 3 }).map((words) => words.join(' '))
+    fc.assert(
+      fc.property(fc.array(word, { minLength: 1, maxLength: 8 }), fc.boolean(), (names, stars) => {
+        const { diagram, left } = readPlantUml(`@startuml\n${names.map((name) => `${stars ? '*' : '-'} ${name}`).join('\n')}\n@enduml\n`)
+        expect(diagram.elements.map((element) => [element.name, element.uml?.metaclass])).toEqual(names.map((name) => [name, 'Action']))
+        expect(flowsOf(diagram)).toEqual(names.slice(1).map((name, i) => `${names[i]} -> ${name}`))
+        expect(left).toEqual([])
+      }),
+    )
   })
 })

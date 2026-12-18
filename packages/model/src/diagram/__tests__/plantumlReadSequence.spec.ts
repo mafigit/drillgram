@@ -273,3 +273,19 @@ describe('more of what PlantUML writes in a sequence diagram', () => {
     expect(left).toEqual(['1 preprocessor line', '1 message sent with the one before, drawn after it', '1 slanted message, drawn straight'])
   })
 })
+
+describe('a return with no activation open', () => {
+  it('turns back the last message, a reply too, as PlantUML does', () => {
+    const { diagram } = readPlantUml('@startuml\nWaiter -> Cook : order\nactivate Cook\nreturn plate\nreturn thanks\n@enduml\n')
+    expect(diagram.interaction!.fragments).toEqual([
+      { id: 'm1', kind: 'sync', from: 'Waiter', to: 'Cook', text: 'order' },
+      { id: 'm2', kind: 'reply', from: 'Cook', to: 'Waiter', text: 'plate' },
+      { id: 'm3', kind: 'reply', from: 'Waiter', to: 'Cook', text: 'thanks' },
+    ])
+  })
+
+  it('refuses a return with no message before it, in the words PlantUML says it in', () => {
+    expect(() => readPlantUml('@startuml\nparticipant Waiter\nreturn served\n@enduml\n')).toThrow(expect.objectContaining({ line: 3, message: 'Nowhere to return to: this return has no message before it' }))
+    expect(() => readPlantUml('@startuml\nreturn served\n@enduml\n')).toThrow(expect.objectContaining({ line: 2, message: 'Nowhere to return to: this return has no message before it' }))
+  })
+})

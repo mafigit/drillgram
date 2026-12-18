@@ -35,7 +35,8 @@ import type { Interaction, InteractionFragment, InteractionOperand, InteractionO
 // `sequence-diagram`, or `layout: sequence`) as an interaction when it is the whole file (its
 // actors the lifelines, a group named by an operator a combined fragment, a note `ref …` a ref),
 // else as boxes and connections. Only the root board is read: layers, scenarios and steps are
-// named. Other layouts, grids, ELK's layer constraints and annotations are counted. A box's border colour is left out: Drillgram has none, and a fill made from
+// named. Other layouts, grids, ELK's layer constraints and annotations are counted. `layout` is
+// the keyword where it names one of D2's layouts, else a box, as in D2 before it was a keyword. A box's border colour is left out: Drillgram has none, and a fill made from
 // it would paint a card the file leaves white.
 //
 // Choices where D2's tour leaves room: keywords are read in any case, as D2's compiler does (our
@@ -507,7 +508,14 @@ const isKeyword = (segment: Segment) => !segment.quoted && KEYWORDS.has(segment.
 const isGlob = (segment: Segment) => !segment.quoted && segment.text.includes('*')
 /** `**`, any depth, and `***`, any depth of any board: of boards only the root is read. */
 const isDeep = (segment: Segment) => !segment.quoted && (segment.text === '**' || segment.text === '***')
-const keywordAt = (path: Path) => path.findIndex(isKeyword)
+/** D2's layouts: `layout` is the keyword where it names one, else a box, as it was before D2 made it a keyword. */
+const LAYOUTS = new Set(['auto', 'hierarchical', 'orthogonal', 'grid', 'cycle', 'sequence'])
+const isLayoutName = (segment: Segment) => !segment.quoted && segment.text.toLowerCase() === 'layout'
+/** Where the settings of a statement's path start: at its first keyword, `layout` only when it is last and names a layout. */
+function settingAt(path: Path, value: Value | undefined): number {
+  const layout = value?.type === 'text' && LAYOUTS.has(value.text.trim().toLowerCase())
+  return path.findIndex((segment, i) => isKeyword(segment) && (!isLayoutName(segment) || (i === path.length - 1 && layout)))
+}
 
 interface Glob {
   scope: Obj
@@ -676,7 +684,7 @@ class Board {
       else for (const one of map ?? []) if (one.what.kind === 'key') this.boards[board].push(one.what.path[0]!.text)
       return
     }
-    const keyword = keywordAt(path)
+    const keyword = settingAt(path, value)
     const keys = keyword < 0 ? path : path.slice(0, keyword)
     if (value?.type === 'suspend' && keyword < 0) return this.suspend(scope, statement, keys, value.on, vars)
     if (keys.some(isGlob)) {
@@ -725,7 +733,7 @@ class Board {
         at = at.parent
         continue
       }
-      if (isKeyword(segment)) throw new DiagramFormatError(`"${segment.text}" is a setting of D2, not a box`, line)
+      if (isKeyword(segment) && !isLayoutName(segment)) throw new DiagramFormatError(`"${segment.text}" is a setting of D2, not a box`, line)
       const lower = segment.text.toLowerCase()
       let child = at.children.get(lower)
       if (!child) {
@@ -925,7 +933,7 @@ class Board {
       )
       const { what } = statement
       const path = what.kind === 'ref' ? what.rest : (what as { path: Path }).path
-      const keyword = what.kind === 'ref' ? 0 : keywordAt(path)
+      const keyword = what.kind === 'ref' ? 0 : settingAt(path, statement.value)
       const rest = keyword < 0 ? [] : path.slice(keyword).map((s) => s.text.toLowerCase())
       if (!supported) {
         this.globsNotApplied++

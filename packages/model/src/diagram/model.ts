@@ -8,6 +8,7 @@ import type { CommunicationOutline } from '../uml/communicationText'
 import { sysmlConnectionProblem, sysmlElementProblem, sysmlSourceProblem } from '../sysml/model'
 import { sysmlDiagramViewsProblem } from '../sysml/viewData'
 import { svgDrawingProblem } from './svgDrawing'
+import { colourAsHex } from './cssColours'
 import type { SvgDrawing } from './svgDrawing'
 import type { SysmlDiagramView } from '../sysml/viewData'
 import type { SysmlConnection, SysmlElement, SysmlSource } from '../sysml/model'
@@ -248,12 +249,12 @@ const hueApart = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.
 
 /**
  * The colour of ours nearest to one a file gives: one of our names, or a value (`#rgb`,
- * `#rrggbb`), by its hue. A grey, black or white, or what is no colour, is none.
+ * `#rrggbb`, a name of CSS, `rgb()`), by its hue. A grey, black or white, or what is no colour, is none.
  */
 export function nearestLineColour(colour: string): LineColour | undefined {
   const said = colour.trim().toLowerCase()
   if (isLineColour(said)) return said
-  const found = hueOf(said)
+  const found = hueOf(colourAsHex(said))
   if (!found || found.strength < 0.25) return undefined
   return [...LINE_COLOURS].sort((a, b) => hueApart(hueOf(LINE_COLOUR_HEX[a])!.hue, found.hue) - hueApart(hueOf(LINE_COLOUR_HEX[b])!.hue, found.hue))[0]
 }
@@ -280,15 +281,15 @@ export const FILL_COLOUR_HEX: Record<FillColour, string> = {
 }
 
 /**
- * The paper of ours nearest to a fill a file gives (`#rgb`, `#rrggbb`, with an alpha or not, or
- * one of our names), by its hue: what a drawing tool fills a shape with (Excalidraw, Miro). White,
+ * The paper of ours nearest to a fill a file gives (`#rgb`, `#rrggbb`, with an alpha or not, a
+ * name of CSS, `rgb()`, or one of our names), by its hue: what a drawing tool fills a shape with (Excalidraw, Miro). White,
  * a colour that is not there (`transparent`, an alpha of 0) or what is no colour is none; a grey
  * or black is grey.
  */
 export function nearestFillColour(colour: string): FillColour | undefined {
   const said = colour.trim().toLowerCase()
   if (isFillColour(said)) return said
-  const found = hueOf(said)
+  const found = hueOf(colourAsHex(said))
   if (!found) return undefined
   if (found.strength < 0.12) return found.light > 0.96 ? undefined : 'grey'
   const hued = FILL_COLOURS.filter((name) => name !== 'grey')

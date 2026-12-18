@@ -72,3 +72,43 @@ describe('an arrow of an activity', () => {
     expect(left).toEqual(['1 arrow label with no step after it'])
   })
 })
+
+describe('what a line means', () => {
+  it('reads a title written with a colon as the title', () => {
+    const { diagram } = readPlantUml('@startuml\ntitle: The orchard\nclass Crate\n@enduml\n')
+    expect(diagram.title).toBe('The orchard')
+    expect(boxesOf(diagram)).toEqual(['Crate Class'])
+  })
+
+  it('reads a line between plain boxes the way its arrow points, and says which lines had no arrow head', () => {
+    const { diagram, left } = readPlantUml('@startuml\nrectangle Shop\nrectangle Till\nrectangle Shelf\nShop <-- Till : pays\nShop -- Shelf\nShop --> Till\n@enduml\n')
+    expect(linesOf(diagram)).toEqual(['Till -> Shop - : pays', 'Shop -> Shelf -', 'Shop -> Till -'])
+    expect(left).toEqual(['1 line without an arrow head, drawn with one'])
+  })
+
+  it('splits the attributes of an entity from their marks and stereotypes, and counts those', () => {
+    const { diagram, left } = readPlantUml(`@startuml
+entity Crate {
+  * id : number <<generated>>
+  --
+  * orchard_id : number <<FK>>
+  label : text
+}
+class Ladder {
+  «id» code : String
+  <<key>> rungs : int
+}
+@enduml
+`)
+    expect(named(diagram, 'Crate').uml!.attributes).toEqual([
+      { name: 'id', type: 'number' },
+      { name: 'orchard_id', type: 'number' },
+      { name: 'label', type: 'text' },
+    ])
+    expect(named(diagram, 'Ladder').uml!.attributes).toEqual([
+      { name: 'code', type: 'String' },
+      { name: 'rungs', type: 'int' },
+    ])
+    expect(left).toEqual(['2 marks of mandatory attributes', '4 stereotypes of members'])
+  })
+})

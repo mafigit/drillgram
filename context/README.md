@@ -1152,7 +1152,9 @@ Project started 2026-11-03.
   underline stays under it. Tried on a public system-design drawing of 162 elements (a file
   store: 73 boxes and 37 connections with three lines doubled before, 41 and 20 after, 21 of the
   boxes drawn). Left out still: elements of a kind not read, empty frames, an image without its
-  file, a line of no length. Not drawn yet: the rotation of an element, Excalidraw's
+  file, a line of no length; since 2026-12-18 also outline and text colours, dashed outlines,
+  rotations and arrows to a frame, counted. A frame no element names in its `frameId` holds what
+  lies inside it; lines before a label's name with no letter or digit go to its description. Not drawn yet: the rotation of an element, Excalidraw's
   hand-drawn roughness and its fonts; the app's SVG export draws a drawn box as a plain one.
 - draw.io diagrams (J182, 2026-12-17): "Import", then "draw.io" (beside Excalidraw under "From
   other tools"), or one pasted where another format was chosen, MCP `import_diagram` format
@@ -1169,8 +1171,21 @@ Project started 2026-11-03.
   as drawn (J181): a stencil of a library we have no shape for (AWS, Azure, Cisco: a plain outline
   in its colours with its label, never draw.io's own stencil, per the decision on its libraries
   above), an image (its `data:` picture only; one it links to is an outline and never fetched),
-  an edge that joins no two boxes. Left out: hidden cells, edges with nothing to draw, empty
-  containers.
+  an edge that joins no two boxes. Left out: hidden cells, edges with nothing to draw.
+  Since 2026-12-18, after a probe of every file of jgraph/drawio-diagrams and
+  SAP/architecture-center: a container holding nothing is a box of its shape (org-chart nodes,
+  lifelines; an empty lane a plain box, as a view's frame is built round cards); a container
+  without children holds the shapes of its parent that lie inside it, the smallest one wins; a
+  UML class or ER table drawn as a stack of rows (`stackLayout`, `tableLayout`) is one box, a
+  class with its attributes and operations or a table with its columns and keys, and an edge to
+  a row ends on it; an edge to a frame is kept as drawn and counted. Labels: our own table of
+  HTML's named characters (`diagram/htmlEntities.ts`, no DOM in a worker), `<br>` with
+  attributes and block tags as breaks, placeholders (`%name%`) from the cell's data, its
+  parents' and the file's, a group's label a text where draw.io puts it. The first page that has
+  something is read; a `.drawio.svg` from its `content` attribute (a `.drawio.png` is not: the
+  menu reads files as text). A dash no longer than 1.5 line widths is dotted. Counted: pictures
+  given by address, lines without an arrowhead, outline and text colours, dashed outlines,
+  rotations, gradients.
 - Kept as drawn from Miro (J67, J181, 2026-12-17): where a paste or the token says where an
   item lies, a shape or stencil whose name we have no shape for (not a plain rectangle) and an
   image, document, embed or link preview, joined or not, come in as an outline of their size in

@@ -364,14 +364,14 @@ describe('figures kept as drawn (J181)', () => {
     expect(line.y + line.height).toBeGreaterThan(30)
   })
 
-  it('names a box by its first text with a letter or a digit, as the texts read from top to bottom', () => {
+  it('names a box by its first text with a letter or a digit, as the texts read from top to bottom, a sign before it in its description', () => {
     const notes = excalidrawDiagram([
       shape('card', 'rectangle', 0, 0, 400, 300),
       text('body', '1. Upload files\n2. Share them', 20, 80),
       text('sparkle', '✨', 20, 10),
       text('title', 'Functional Requirements', 60, 10),
     ])
-    expect(notes.elements).toEqual([expect.objectContaining({ name: 'Functional Requirements', description: '1. Upload files\n2. Share them' })])
+    expect(notes.elements).toEqual([expect.objectContaining({ name: 'Functional Requirements', description: '✨\n1. Upload files\n2. Share them' })])
   })
 
   it('draws the same wherever it lies on the plane', () => {
@@ -505,5 +505,73 @@ describe('nearestFillColour', () => {
     expect(nearestFillColour('#a5d8ff00')).toBeUndefined()
     expect(nearestFillColour('#000')).toBe('grey')
     expect(nearestFillColour('teal')).toBe('teal')
+  })
+})
+
+describe('what a label says beside its name', () => {
+  it('keeps the lines before its name that hold no letter or digit, in its description', () => {
+    const read = readExcalidraw(
+      scene([
+        shape('r', 'rectangle', 0, 0, 200, 100),
+        text('t', '{\n  speed: high\n}', 10, 10, 'r'),
+        text('t2', '→\nnext step', 300, 0),
+      ]),
+    )
+    expect(read.diagram.elements.map((element) => [element.name, element.description])).toEqual([
+      ['speed: high', '{\n}'],
+      ['next step', '→'],
+    ])
+  })
+})
+
+describe('frames of Excalidraw by where things lie', () => {
+  it('holds what lies in a frame that nothing says it holds', () => {
+    const read = readExcalidraw(
+      scene([
+        shape('f', 'frame', 0, 0, 400, 300, { name: 'Services' }),
+        shape('r', 'rectangle', 40, 40, 120, 60),
+        shape('g', 'frame', 600, 0, 400, 300, { name: 'Said' }),
+        shape('in', 'rectangle', 640, 40, 120, 60, { frameId: 'g' }),
+        shape('over', 'rectangle', 800, 200, 120, 60),
+      ]),
+    )
+    validateDiagram(read.diagram)
+    const id = (at: number) => read.diagram.elements[at]!.id
+    expect(read.diagram.frames).toEqual([expect.objectContaining({ name: 'Services', members: [id(0)] }), expect.objectContaining({ name: 'Said', members: [id(1)] })])
+    expect(read.left).toEqual({})
+  })
+})
+
+describe('looks of Excalidraw that Drillgram has no place for', () => {
+  it('counts outline colours, dashed outlines, rotations and text colours; Excalidraw\'s own black is none', () => {
+    const read = readExcalidraw(
+      scene([
+        shape('loud', 'rectangle', 0, 0, 160, 80, { strokeColor: '#e03131', strokeStyle: 'dashed', angle: 0.4 } as Partial<ExcalidrawElement>),
+        text('loud-text', 'Alarm', 20, 20, 'loud', { strokeColor: '#1971c2' }),
+        shape('calm', 'ellipse', 300, 0, 160, 80, { angle: 0 } as Partial<ExcalidrawElement>),
+        text('calm-text', 'Quiet', 320, 20, 'calm'),
+        text('aside', 'Aside', 600, 0, null, { strokeColor: '#2f9e44' }),
+      ]),
+    )
+    expect(read.left).toEqual({ outline: 1, dashedOutline: 1, rotated: 1, textColour: 2 })
+    expect(excalidrawReportText(read)).toContain('Left out: 1 outline colour, 1 dashed outline, 2 text colours and 1 rotated shape.')
+  })
+
+  it('counts an arrow bound to a shape that became a frame, kept as drawn', () => {
+    const read = readExcalidraw(
+      scene([
+        shape('net', 'rectangle', 0, 0, 400, 300),
+        text('net-text', 'Private net', 10, 10),
+        shape('svc', 'rectangle', 20, 120, 120, 60),
+        text('svc-text', 'Billing', 40, 140, 'svc'),
+        shape('user', 'rectangle', 600, 100, 120, 60),
+        text('user-text', 'Visitor', 620, 120, 'user'),
+        arrow('a', 598, 130, [[0, 0], [-198, 0]], { startBinding: { elementId: 'user' }, endBinding: { elementId: 'net' } }),
+      ]),
+    )
+    expect(read.diagram.frames).toEqual([expect.objectContaining({ name: 'Private net' })])
+    expect(read.diagram.relationships).toEqual([])
+    expect(read.left).toEqual({ toFrame: 1 })
+    expect(excalidrawReportText(read)).toContain('Left out: 1 arrow to a frame (kept as drawn: a frame takes no connection).')
   })
 })

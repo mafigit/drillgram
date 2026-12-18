@@ -333,3 +333,43 @@ cls: {
     expect(read.left).toEqual([])
   })
 })
+
+describe('readD2: vars', () => {
+  it('reads a map variable given as the value of a box as a spread into it', () => {
+    const read = readD2(`vars: {
+  pot: {shape: circle; lid}
+  vase: {label: Tall vase; shape: hexagon}
+}
+jar: \${pot}
+urn: \${pot} {style.fill: red}
+amphora: \${vase}
+`)
+    expect(read.diagram.elements.map((e) => [e.id, e.name, e.shape, e.fill, e.inside])).toEqual([
+      ['jar', 'jar', 'circle', undefined, undefined],
+      ['lid', 'lid', undefined, undefined, 'jar'],
+      ['urn', 'urn', 'circle', 'red', undefined],
+      ['lid_2', 'lid', undefined, undefined, 'urn'],
+      ['amphora', 'Tall vase', 'hexagon', undefined, undefined],
+    ])
+    expect(read.left).toEqual([])
+  })
+
+  it('puts the vars declared into block strings and leaves any other ${…} as written', () => {
+    const read = readD2(`vars: {who: Potter}
+note: |md
+  # By \${who}
+|
+code: |js
+  \`\${count} pots\` by \${who}
+|
+`)
+    expect(read.diagram.elements.map((e) => [e.id, e.name])).toEqual([
+      ['note', '# By Potter'],
+      ['code', '`${count} pots` by Potter'],
+    ])
+  })
+
+  it('says that a map variable stands alone, not inside a text', () => {
+    expect(() => readD2('vars: {pot: {shape: circle}}\njar: Jar ${pot}\n')).toThrow(/pot/)
+  })
+})

@@ -600,7 +600,7 @@ export const agentTools = {
     + 'person) a box named by its label (HTML taken off, its entities and placeholders read; later lines its description) with its nearest paper colour, where it lies and as large; a swimlane '
     + 'or container a frame round what it holds (as children or where they lie), one holding nothing a box of its shape; a UML class or ER table drawn as a stack '
     + 'of rows one box with its members or columns; an edge between shapes a connection with its label, nearest colour and dashes; a shape of a '
-    + 'library we have none for (AWS, Azure, ...), an image and an edge joining no two shapes kept as drawn; report names the other pages, left out. A Miro board likewise keeps its places (the Import menu only). '
+    + 'library we have none for (AWS, Azure, ...), an image and an edge joining no two shapes kept as drawn; report names the other pages, left out. A .drawio.png (the diagram in the picture) is for the Import menu only: this tool takes text. A Miro board likewise keeps its places (the Import menu only). '
     + 'mermaid: true to what it says: a flowchart node\'s shape and fill (style, classDef, class, :::), dotted (-.->) and dashed (linkStyle stroke-dasharray) arrows with their colour, the front matter\'s title, labels without their HTML, Markdown and entity codes; a class diagram\'s namespace a frame '
     + 'round its classes and a note on its own a sticky note; a state diagram\'s note a sticky note on its state; fills as their style or class gives them. report says what came and, counted, '
     + 'what was left out (directions, thick arrows, ends other than one arrowhead, styles of outlines and text, icons, click actions, notes of a sequence diagram, ...). '

@@ -5,6 +5,7 @@ import type { MenuEntry } from '../lib/menuEntry'
 import { composeFormat, d2Format, drawioFormat, excalidrawFormat, isDrawioText, isExcalidrawText, isPlantUmlText, mermaidFormat, miroPastedDiagram, miroPdfRead, readMiroBoard, textReportText, xmiFormat } from '@drillgram/model'
 import { isSysmlText, loadD2Reader, readDiagramText } from '../lib/pastedKind'
 import { loadXmiReader } from '../lib/lazyModel'
+import { drawioFileText } from '../lib/drawioImport'
 import type { Diagram, TextRead } from '@drillgram/model'
 import type { SysmlFile } from '@drillgram/model/sysml-text'
 import { chosenSysmlFiles } from '../lib/sysmlImport'
@@ -87,13 +88,13 @@ const FORMATS: { format: { id: string; name: string }; hint: string; accept: str
     icon: PenToolIcon,
     example: '{\n  "type": "excalidraw",\n  "elements": [ … ]\n}',
   },
-  // J182: a .drawio file, a .drawio.svg (the picture holds the file) or shapes copied in draw.io;
-  // its first page that has something comes in as it is drawn, what has no shape of ours kept as
-  // drawn (J181). A .drawio.png holds it too, but the file is read as text here: not offered.
+  // J182: a .drawio file, a .drawio.svg or a .drawio.png (the picture holds the file) or shapes
+  // copied in draw.io; its first page that has something comes in as it is drawn, what has no shape
+  // of ours kept as drawn (J181). A PNG is read as bytes (`openFile`).
   {
     format: drawioFormat,
     hint: 'A diagram, or copied shapes',
-    accept: '.drawio,.dio,.svg,.xml,.txt',
+    accept: '.drawio,.dio,.svg,.png,.xml,.txt',
     icon: NetworkIcon,
     example: '<mxfile>\n  <diagram name="Page-1">…</diagram>\n</mxfile>',
   },
@@ -153,7 +154,18 @@ function start(item: (typeof FORMATS)[number]) {
 
 async function openFile(event: Event) {
   const file = (event.target as HTMLInputElement).files?.[0]
-  if (file) text.value = await file.text()
+  if (!file) return
+  problem.value = undefined
+  if (chosen.value?.format.id !== drawioFormat.id) {
+    text.value = await file.text()
+    return
+  }
+  // draw.io (J182): a .drawio.png is read as bytes, the diagram it carries goes into the field.
+  try {
+    text.value = await drawioFileText(file)
+  } catch (error) {
+    problem.value = error instanceof Error ? error.message : String(error)
+  }
 }
 
 /**

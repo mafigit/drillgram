@@ -35,6 +35,10 @@ import { constraintName } from './constraint'
 //   overview (#42), each interaction it calls read whole (`Diagram.referred`).
 //   The layout is UMLDI's when the file has it, else Enterprise Architect's; else the editor
 //   arranges what comes in (xmiReadLayout.ts).
+// - **A file that is a profile** (a `uml:Profile` at its root: OMG's SysML.xmi, Eclipse's
+//   Standard profile) is its model: the profile a box, its packages and stereotypes in it, each
+//   metaclass its extensions reach a box, each extension a line; what else it holds is counted, as
+//   of a profile in a model, whose stereotypes are read where they are applied.
 // - An interaction (a sequence diagram) is read when asked (`interaction: true`): into an open
 //   sequence diagram, its lifelines as boxes (xmiReadInteraction.ts); and from a file that holds
 //   nothing else, which then becomes a sequence diagram of its own wherever it is imported (#42),

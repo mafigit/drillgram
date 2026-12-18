@@ -95,6 +95,9 @@ export function readOwnLayout(tree: XmiTree): XmiPlaces {
 //   the extension's `elements` (`BackColor`, `BorderColor`, `FontColor`, `BorderWidth`) and the
 //   connector's in its `connectors` (`appearance`, `linecolor`, `linewidth`) count. A colour is a
 //   decimal number with red in its lowest byte, blue in its third; -1 is EA's default, none.
+//   Real exports checked (2026-12-18, 26 files of public repositories): `BCol`, `LCol`, `BackColor`,
+//   a connector's `linecolor` and a link's `Color` (`Mode=3;EOID=…;SOID=…;Color=255;LWidth=0;…`)
+//   are written so, and read as they say.
 // - UML's diagram interchange (UML 2.5.1, Annex B): a `UMLStyle` says a font's name and size,
 //   nothing of colours. MagicDraw's own looks in its extension are not read: what it writes there is
 //   not documented.

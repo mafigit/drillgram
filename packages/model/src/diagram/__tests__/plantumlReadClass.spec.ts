@@ -276,3 +276,45 @@ describe('a class diagram the PlantUML export wrote, read back', () => {
     expect(linesOf(diagram)).toEqual(['Billing -> Util PackageImport', 'Billing -> Util PackageMerge : merges'])
   })
 })
+
+describe('more of what PlantUML writes in a class diagram', () => {
+  it("reads a line's style after its end, also in a state and a deployment diagram", () => {
+    const classes = readPlantUml('@startuml\nclass Crate\nclass Shelf\nCrate --> Shelf #red;line.dashed : stands on\n@enduml\n').diagram
+    expect(classes.relationships[0]).toMatchObject({ label: 'stands on', colour: 'red', line: 'dashed', uml: { metaclass: 'Association' } })
+    const states = readPlantUml('@startuml\nstate Open\nstate Closed\nOpen --> Closed #red : evening\n@enduml\n').diagram
+    expect(states.relationships[0]).toMatchObject({ label: 'evening', colour: 'red' })
+    const nodes = readPlantUml('@startuml\nnode Bakery\nnode Mill\nBakery --> Mill #blue;line.dotted : orders\n@enduml\n').diagram
+    expect(nodes.relationships[0]).toMatchObject({ label: 'orders', colour: 'blue', line: 'dotted' })
+  })
+
+  it('reads a bold line of equals signs and a dotted line of tildes', () => {
+    const bold = readPlantUml('@startuml\nclass Crate\nclass Shelf\nCrate ==> Shelf\nCrate =right=> Shelf\n@enduml\n')
+    expect(linesOf(bold.diagram)).toEqual(['Crate -> Shelf Association', 'Crate -> Shelf Association'])
+    expect(bold.left).toEqual(['2 bold lines'])
+    const tilde = readPlantUml('@startuml\nnode Bakery\nnode Mill\nBakery ~~ Mill : radio\n@enduml\n').diagram
+    expect(tilde.relationships[0]).toMatchObject({ label: 'radio', line: 'dotted', uml: { metaclass: 'CommunicationPath' } })
+  })
+
+  it('reads an association class, a qualifier and a diamond, each with what it leaves out', () => {
+    const { diagram, left } = readPlantUml(`@startuml
+class Buyer
+class Apple
+(Buyer, Apple) .. Purchase
+Orchard [row] -- Tree
+<> sale
+Buyer -- sale
+@enduml
+`)
+    expect(linesOf(diagram)).toEqual(['Buyer -> Apple Association', 'Orchard -> Tree Association', 'Buyer -> sale Association'])
+    expect(boxesOf(diagram)).toEqual(['Buyer Class', 'Apple Class', 'Purchase Class', 'Orchard Class', 'Tree Class', 'sale box'])
+    expect(named(diagram, 'sale').shape).toBe('diamond')
+    expect(left).toEqual(['1 association class, drawn as a class beside its association', '1 qualifier of an association end'])
+  })
+
+  it('reads an enumeration and a class with their members on one line, and a link to a web page', () => {
+    const { diagram, left } = readPlantUml('@startuml\nenum Size { SMALL, MEDIUM, LARGE }\nclass Crate [[https://example.org/crate]] { +weight : int }\n@enduml\n')
+    expect(named(diagram, 'Size').uml).toEqual({ metaclass: 'Enumeration', literals: ['SMALL', 'MEDIUM', 'LARGE'] })
+    expect(named(diagram, 'Crate').uml).toEqual({ metaclass: 'Class', attributes: [{ name: 'weight', type: 'int', visibility: 'public' }] })
+    expect(left).toEqual(['1 link to a web page'])
+  })
+})

@@ -231,7 +231,7 @@ export const LINE_COLOUR_HEX: Record<LineColour, string> = {
  * or `#rrggbb`, with an alpha after it or not (`#rgba`, `#rrggbbaa`); none for a colour that is
  * not there (an alpha of 0).
  */
-function hueOf(hex: string): { hue: number; strength: number; light: number } | undefined {
+function hueOf(hex: string): { hue: number; strength: number; light: number; tint: boolean } | undefined {
   const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])([0-9a-f])?$/i.exec(hex)
   const long = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})?$/i.exec(hex)
   const parts = short ? short.slice(1).map((c) => (c === undefined ? c : c + c)) : long?.slice(1)
@@ -240,9 +240,13 @@ function hueOf(hex: string): { hue: number; strength: number; light: number } | 
   const [r, g, b] = parts.slice(0, 3).map((part) => parseInt(part!, 16) / 255) as [number, number, number]
   const [max, min] = [Math.max(r, g, b), Math.min(r, g, b)]
   const light = (max + min) / 2
-  if (max === min) return { hue: 0, strength: 0, light }
+  if (max === min) return { hue: 0, strength: 0, light, tint: false }
   const hue = max === r ? ((g - b) / (max - min)) % 6 : max === g ? (b - r) / (max - min) + 2 : (r - g) / (max - min) + 4
-  return { hue: (hue * 60 + 360) % 360, strength: max === 0 ? 0 : (max - min) / max, light }
+  // A light colour is a tint of its hue where its saturation (HSL's, which mixing with white keeps)
+  // is high and its hue can be seen at all: sky-100 is pale blue, slate-200 a grey.
+  const saturation = (max - min) / (1 - Math.abs(2 * light - 1))
+  const tint = saturation >= 0.5 && max - min >= 0.04
+  return { hue: (hue * 60 + 360) % 360, strength: max === 0 ? 0 : (max - min) / max, light, tint }
 }
 
 const hueApart = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b))
@@ -284,14 +288,14 @@ export const FILL_COLOUR_HEX: Record<FillColour, string> = {
  * The paper of ours nearest to a fill a file gives (`#rgb`, `#rrggbb`, with an alpha or not, a
  * name of CSS, `rgb()`, or one of our names), by its hue: what a drawing tool fills a shape with (Excalidraw, Miro). White,
  * a colour that is not there (`transparent`, an alpha of 0) or what is no colour is none; a grey
- * or black is grey.
+ * or black is grey; a pale tint (sky-100, honeydew) the colour it is a tint of.
  */
 export function nearestFillColour(colour: string): FillColour | undefined {
   const said = colour.trim().toLowerCase()
   if (isFillColour(said)) return said
   const found = hueOf(colourAsHex(said))
   if (!found) return undefined
-  if (found.strength < 0.12) return found.light > 0.96 ? undefined : 'grey'
+  if (found.strength < 0.12 && !found.tint) return found.light > 0.96 ? undefined : 'grey'
   const hued = FILL_COLOURS.filter((name) => name !== 'grey')
   return [...hued].sort((a, b) => hueApart(hueOf(FILL_COLOUR_HEX[a])!.hue, found.hue) - hueApart(hueOf(FILL_COLOUR_HEX[b])!.hue, found.hue))[0]
 }

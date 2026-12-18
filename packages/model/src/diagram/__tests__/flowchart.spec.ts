@@ -56,10 +56,10 @@ describe('flowchartFormat.parse', () => {
   })
 
   it('makes a box of every node, named by its label, whatever its shape', () => {
-    // Filled as its class says, the nearest of ours: a blue so pale it is near grey is grey.
-    expect(element('px')).toEqual({ id: 'px', kind: 'box', name: 'proxy', fill: 'grey', inside: 'shop' })
+    // Filled as its class says, the nearest of ours: a pale blue (#e0f2fe, #dbeafe) is blue.
+    expect(element('px')).toEqual({ id: 'px', kind: 'box', name: 'proxy', fill: 'blue', inside: 'shop' })
     expect(element('orddb')).toEqual({ id: 'orddb', kind: 'box', name: 'orders DB', shape: 'cylinder', fill: 'blue', inside: 'shop' })
-    expect(element('mail')).toEqual({ id: 'mail', kind: 'box', name: 'mailer', fill: 'grey', inside: 'mailing' })
+    expect(element('mail')).toEqual({ id: 'mail', kind: 'box', name: 'mailer', fill: 'blue', inside: 'mailing' })
   })
 
   it('makes a box of every subgraph with a name, and puts what is in it inside', () => {

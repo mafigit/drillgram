@@ -502,7 +502,8 @@ interface Glob {
 class Board {
   readonly root: Obj = { key: '', lower: '', children: new Map(), fields: new Map(), seq: 0 }
   readonly edges: Edge[] = []
-  readonly classes = new Map<string, { statements: Statement[]; value?: Value; vars: Vars }>()
+  /** Each class by its name: what each statement of it gives, in order; `rest` the setting it is about. */
+  readonly classes = new Map<string, { statements: readonly Statement[]; value?: Value; vars: Vars; rest: string[]; line: number }[]>()
   readonly globs: Glob[] = []
   readonly imports: string[] = []
   readonly boards: Record<(typeof BOARDS)[number], string[]> = { layers: [], scenarios: [], steps: [] }
@@ -513,8 +514,9 @@ class Board {
   run(statements: Statement[]): void {
     this.map(statements, this.root, { values: new Map(), maps: new Map() })
     this.dropSuspended()
-    this.applyClasses()
-    this.applyGlobs()
+    // Globs first, as they may give a class; a class's settings still go over theirs.
+    const fromGlobs = this.applyGlobs()
+    this.applyClasses(fromGlobs)
   }
 
   private next(): number {
@@ -603,10 +605,16 @@ class Board {
     const path = what.path
     const head = path[0]!
     const word = head.quoted ? '' : head.text.toLowerCase()
-    // `classes: { name: {…} }` or `classes.name: {…}`.
+    // `classes: { name: {…} }`, `classes.name: {…}`, `classes.name.style.fill: red`: the class is
+    // the first key, the rest a setting of it.
     if (word === 'classes') {
       const named = path.length === 1 ? (map ?? []).flatMap((one) => (one.what.kind === 'key' ? [{ ...one, path: one.what.path }] : [])) : [{ ...statement, path: path.slice(1) }]
-      for (const one of named) this.classes.set(one.path.map((s) => s.text.toLowerCase()).join('.'), { statements: one.map ?? [], ...(one.value && { value: one.value }), vars })
+      for (const one of named) {
+        const name = one.path[0]!.text.toLowerCase()
+        const parts = this.classes.get(name) ?? []
+        parts.push({ statements: one.map ?? [], ...(one.value && { value: one.value }), vars, rest: one.path.slice(1).map((s) => s.text.toLowerCase()), line: one.line })
+        this.classes.set(name, parts)
+      }
       return
     }
     const board = BOARDS.find((name) => name === word)
@@ -814,24 +822,25 @@ class Board {
     return target.fields
   }
 
-  /** D2's classes: their settings under a box's own, a later class over an earlier one. */
-  private applyClasses(): void {
+  /** D2's classes: their settings under a box's own and over what globs gave, a later class over an earlier one. */
+  private applyClasses(fromGlobs: ReadonlyMap<Target, ReadonlySet<string>>): void {
     for (const target of [...allObjects(this.root), ...this.edges]) {
       const said = target.fields.get('class')
       if (!said) continue
       const names = said.list ?? [said.text]
       const fromClasses = new Map<string, Said>()
       for (const name of names) {
-        const found = this.classes.get(name.trim().toLowerCase())
-        if (!found) continue
-        for (const [key, value] of this.given(found.statements, found.value, found.vars, said.line)) fromClasses.set(key, value)
+        for (const part of this.classes.get(name.trim().toLowerCase()) ?? []) {
+          for (const [key, value] of this.given(part.statements, part.value, part.vars, part.line, part.rest)) fromClasses.set(key, value)
+        }
       }
-      for (const [key, value] of fromClasses) if (!target.fields.has(key)) target.fields.set(key, value)
+      const globs = fromGlobs.get(target)
+      for (const [key, value] of fromClasses) if (!target.fields.has(key) || globs?.has(key)) target.fields.set(key, value)
     }
   }
 
-  /** Globs: their settings under what a box or a connection says itself and its classes give, a later glob over an earlier one. */
-  private applyGlobs(): void {
+  /** Globs: their settings under what a box or a connection says itself, a later glob over an earlier one; the keys each gave. */
+  private applyGlobs(): Map<Target, Set<string>> {
     const given = new Map<Target, Map<string, Said>>()
     for (const { scope, statement, vars } of this.globs) {
       const filters = filtersOf(statement)
@@ -861,7 +870,17 @@ class Board {
         given.set(target, fields)
       }
     }
-    for (const [target, fields] of given) for (const [key, value] of fields) if (!target.fields.has(key)) target.fields.set(key, value)
+    const gave = new Map<Target, Set<string>>()
+    for (const [target, fields] of given) {
+      const keys = new Set<string>()
+      for (const [key, value] of fields) {
+        if (target.fields.has(key)) continue
+        target.fields.set(key, value)
+        keys.add(key)
+      }
+      gave.set(target, keys)
+    }
+    return gave
   }
 
   private matchScope(scope: Obj, path: Path, line: number): Obj[] {

@@ -1,0 +1,41 @@
+import type { Diagram } from './model'
+import { keptAsDrawnText } from './svgDrawing'
+
+// What an import of a text (Mermaid, D2, PlantUML) brought and what it left out, in words, as the
+// imports of a drawing say it (J180, J182): the dialog "Imported from …" and the answer of the MCP
+// tool `import_diagram` show the same words. A reader keeps what the file says where Drillgram has
+// a place for it (a shape, a fill, a line's colour and dashes, a note) and lists the rest here,
+// each counted, never dropping it without a word.
+
+/** A text read for the import: the diagram, and what the reader left out, each said in words ("2 click actions"). */
+export interface TextRead {
+  diagram: Diagram
+  left: readonly (string | undefined)[]
+}
+
+/** A number of things, in words: "1 note", "3 notes". */
+export const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+
+/** Things as a list in words: "a", "a and b", "a, b and c". */
+export const listed = (parts: readonly string[]) => (parts.length < 2 ? (parts[0] ?? '') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`)
+
+/** What a reader left out, counted; nothing when there is none of it. */
+export const leftOutCounted = (n: number, one: string, many: string): string | undefined => (n > 0 ? counted(n, one, many) : undefined)
+
+/** The boxes, connections and frames of a diagram, in words: "3 boxes, 2 connections and 1 frame". */
+export function cameText(diagram: Diagram): string {
+  return listed([
+    counted(diagram.elements.length, 'box', 'boxes'),
+    ...(diagram.relationships.length > 0 ? [counted(diagram.relationships.length, 'connection', 'connections')] : []),
+    ...((diagram.frames?.length ?? 0) > 0 ? [counted(diagram.frames!.length, 'frame', 'frames')] : []),
+  ])
+}
+
+/** What an import of a text brought and what it left out, in words. */
+export function textReportText(read: TextRead): string {
+  const { diagram } = read
+  const left = read.left.filter((said): said is string => said !== undefined && said !== '')
+  const where = diagram.layout ? 'each where the file has it' : 'laid out by Drillgram'
+  const kept = keptAsDrawnText(diagram.elements.filter((element) => element.svg !== undefined).length)
+  return `${cameText(diagram)} came in, ${where}. ${kept}${left.length > 0 ? `Left out: ${listed(left)}.` : 'Nothing was left out.'}`
+}

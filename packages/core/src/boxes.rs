@@ -1675,6 +1675,373 @@ pub fn resize_card<'a>(
     Ok(Cow::Owned(with_view(ws, with_size(moved, id, size))))
 }
 
+// ---------------------------------------------------------------------------------------------
+// Added views, flows and connections.
+
+/// The number of `prefix<digits>` (`view-3`, `s2`) as `Number(/^prefix(\d+)$/.exec(id)?.[1] ?? 0)`;
+/// a number too large to count exactly is not ported.
+fn numbered(id: &str, prefix: &str) -> Applied<f64> {
+    let Some(digits) = id.strip_prefix(prefix) else {
+        return Ok(0.0);
+    };
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return Ok(0.0);
+    }
+    let n: f64 = digits.parse().unwrap_or(f64::INFINITY);
+    if n >= 1e15 {
+        return Err(unported("an id numbered past what counts exactly"));
+    }
+    Ok(n)
+}
+
+fn next_number(ids: impl Iterator<Item = Applied<f64>>) -> Applied<String> {
+    let mut highest = 0.0_f64;
+    for n in ids {
+        highest = highest.max(n?);
+    }
+    Ok(format!("{}", highest as u64 + 1))
+}
+
+/// `addView`: one more view of the box a view is about, empty or a copy of it.
+pub fn add_view<'a>(
+    ws: &'a Workspace,
+    like_id: &str,
+    name: &str,
+    copy: bool,
+) -> Applied<Cow<'a, Workspace>> {
+    let Some(like) = find_view(ws, like_id) else {
+        return Ok(Cow::Borrowed(ws));
+    };
+    let trimmed = trim(name);
+    if trimmed.is_empty() {
+        return Ok(Cow::Borrowed(ws));
+    }
+    if like.scope.is_some() {
+        return Err(unported("a view inside a box"));
+    }
+    let id = format!(
+        "view-{}",
+        next_number(ws.views.iter().map(|v| numbered(&v.id, "view-")))?
+    );
+    let mut view = View::new(&id);
+    view.name = Some(trimmed.to_string());
+    if copy {
+        view.positions = like.positions.clone();
+        view.connections = like.connections.clone();
+        view.sizes = like.sizes.clone();
+        view.groups = like.groups.clone();
+        view.attached = like.attached.clone();
+        view.notation = like.notation.clone();
+    }
+    let mut out = ws.clone();
+    out.views.push(view);
+    Ok(Cow::Owned(out))
+}
+
+/// `addFlow`: an added view that is a flow, with no steps.
+pub fn add_flow<'a>(ws: &'a Workspace, like_id: &str, name: &str) -> Applied<Cow<'a, Workspace>> {
+    let Cow::Owned(mut added) = add_view(ws, like_id, name, false)? else {
+        return Ok(Cow::Borrowed(ws));
+    };
+    if let Some(made) = added.views.last_mut() {
+        made.flow = Some(crate::model::Flow {
+            steps: Vec::new(),
+            style: None,
+        });
+    }
+    Ok(Cow::Owned(added))
+}
+
+/// `withStepDetails`: a step with a text and details, tidied.
+fn with_step_details(
+    step: &FlowStep,
+    text: &str,
+    technology: Option<&Value>,
+    reverse: Option<&Value>,
+) -> Applied<FlowStep> {
+    let technology = match technology {
+        None => step.technology.clone(),
+        said => trimmed_said(said)?,
+    };
+    let reverse = match reverse {
+        None => step.reverse == Some(true),
+        said => crate::event::truthy(said),
+    };
+    Ok(FlowStep {
+        id: step.id.clone(),
+        connection: step.connection.clone(),
+        text: trim(text).to_string(),
+        technology: some_text(technology),
+        reverse: reverse.then_some(true),
+    })
+}
+
+fn with_steps(ws: &Workspace, view: &View, steps: Vec<FlowStep>) -> Workspace {
+    let mut changed = view.clone();
+    if let Some(flow) = changed.flow.as_mut() {
+        flow.steps = steps;
+    }
+    with_view(ws, changed)
+}
+
+/// `setFlowStyle`: collaboration or sequence.
+pub fn set_flow_style<'a>(
+    ws: &'a Workspace,
+    view_id: &str,
+    style: Option<&Value>,
+) -> Cow<'a, Workspace> {
+    let Some(view) = find_view(ws, view_id) else {
+        return Cow::Borrowed(ws);
+    };
+    let Some(flow) = &view.flow else {
+        return Cow::Borrowed(ws);
+    };
+    let Some(style) = style
+        .and_then(Value::as_str)
+        .filter(|s| *s == "collaboration" || *s == "sequence")
+    else {
+        return Cow::Borrowed(ws);
+    };
+    if flow.style.as_deref().unwrap_or("collaboration") == style {
+        return Cow::Borrowed(ws);
+    }
+    let mut changed = view.clone();
+    if let Some(flow) = changed.flow.as_mut() {
+        flow.style = (style == "sequence").then(|| style.to_string());
+    }
+    Cow::Owned(with_view(ws, changed))
+}
+
+/// The place in the order a step is put at: `Math.floor` of a finite number, between the bounds.
+fn step_place(position: Option<&Value>, len: usize, last: usize) -> Option<usize> {
+    let n = position.and_then(Value::as_f64).filter(|n| n.is_finite())?;
+    Some(n.floor().max(0.0).min(last as f64) as usize).map(|at| at.min(len))
+}
+
+/// `addFlowStep`: a step along a connection whose ends can both stand on the flow; its ends come onto it.
+#[allow(clippy::too_many_arguments)]
+pub fn add_flow_step<'a>(
+    ws: &'a Workspace,
+    view_id: &str,
+    connection: &str,
+    text: &str,
+    technology: Option<&Value>,
+    reverse: Option<&Value>,
+    position: Option<&Value>,
+) -> Applied<Cow<'a, Workspace>> {
+    let Some(view) = of_no_box(ws, view_id)? else {
+        return Ok(Cow::Borrowed(ws));
+    };
+    let Some(flow) = &view.flow else {
+        return Ok(Cow::Borrowed(ws));
+    };
+    let steppable = ws.model.connections.iter().any(|c| {
+        c.id == connection && object(ws, &c.from).is_some() && object(ws, &c.to).is_some()
+    });
+    if trim(text).is_empty() || !steppable {
+        return Ok(Cow::Borrowed(ws));
+    }
+    let id = format!(
+        "s{}",
+        next_number(flow.steps.iter().map(|s| numbered(&s.id, "s")))?
+    );
+    let bare = FlowStep {
+        id,
+        connection: connection.to_string(),
+        text: text.to_string(),
+        technology: None,
+        reverse: None,
+    };
+    let step = with_step_details(&bare, text, technology, reverse)?;
+    let (from, to) = step_ends(ws, &step).expect("a steppable connection is there");
+    let mut placed = Cow::Borrowed(ws);
+    for end in [from, to] {
+        let on = find_view(&placed, view_id).is_some_and(|v| is_placed(v, &end));
+        if !on && let Cow::Owned(next) = place_object(&placed, view_id, &end, PointArg::None)? {
+            placed = Cow::Owned(next);
+        }
+    }
+    let steps = &flow.steps;
+    let at = step_place(position, steps.len(), steps.len()).unwrap_or(steps.len());
+    let mut next: Vec<FlowStep> = steps[..at].to_vec();
+    next.push(step);
+    next.extend_from_slice(&steps[at..]);
+    let now = find_view(&placed, view_id)
+        .expect("the flow is there")
+        .clone();
+    Ok(Cow::Owned(with_steps(&placed, &now, next)))
+}
+
+/// `editFlowStep`: a step's text, technology or way round.
+pub fn edit_flow_step<'a>(
+    ws: &'a Workspace,
+    view_id: &str,
+    step_id: &str,
+    text: &str,
+    technology: Option<&Value>,
+    reverse: Option<&Value>,
+) -> Applied<Cow<'a, Workspace>> {
+    let Some(view) = find_view(ws, view_id) else {
+        return Ok(Cow::Borrowed(ws));
+    };
+    let Some(flow) = &view.flow else {
+        return Ok(Cow::Borrowed(ws));
+    };
+    let Some(old) = flow.steps.iter().find(|s| s.id == step_id) else {
+        return Ok(Cow::Borrowed(ws));
+    };
+    if trim(text).is_empty() {
+        return Ok(Cow::Borrowed(ws));
+    }
+    let changed = with_step_details(old, text, technology, reverse)?;
+    if changed.text == old.text
+        && changed.technology == old.technology
+        && changed.reverse == old.reverse
+    {
+        return Ok(Cow::Borrowed(ws));
+    }
+    let steps = flow
+        .steps
+        .iter()
+        .map(|s| {
+            if s.id == step_id {
+                changed.clone()
+            } else {
+                s.clone()
+            }
+        })
+        .collect();
+    Ok(Cow::Owned(with_steps(ws, view, steps)))
+}
+
+/// `moveFlowStep`: a step at another place in the order.
+pub fn move_flow_step<'a>(
+    ws: &'a Workspace,
+    view_id: &str,
+    step_id: &str,
+    position: Option<&Value>,
+) -> Cow<'a, Workspace> {
+    let Some(view) = find_view(ws, view_id) else {
+        return Cow::Borrowed(ws);
+    };
+    let steps = view
+        .flow
+        .as_ref()
+        .map(|f| f.steps.as_slice())
+        .unwrap_or_default();
+    let Some(from) = steps.iter().position(|s| s.id == step_id) else {
+        return Cow::Borrowed(ws);
+    };
+    let Some(to) = step_place(position, steps.len(), steps.len() - 1) else {
+        return Cow::Borrowed(ws);
+    };
+    if to == from {
+        return Cow::Borrowed(ws);
+    }
+    let mut rest: Vec<FlowStep> = steps.to_vec();
+    let moved = rest.remove(from);
+    rest.insert(to, moved);
+    Cow::Owned(with_steps(ws, view, rest))
+}
+
+/// `removeFlowStep`: a step, and its cards no other step of the flow goes through.
+pub fn remove_flow_step<'a>(
+    ws: &'a Workspace,
+    view_id: &str,
+    step_id: &str,
+) -> Applied<Cow<'a, Workspace>> {
+    let Some(view) = find_view(ws, view_id) else {
+        return Ok(Cow::Borrowed(ws));
+    };
+    let steps = view
+        .flow
+        .as_ref()
+        .map(|f| f.steps.as_slice())
+        .unwrap_or_default();
+    let Some(step) = steps.iter().find(|s| s.id == step_id) else {
+        return Ok(Cow::Borrowed(ws));
+    };
+    // `stepOnlyEnds`: its ends that no other step goes through.
+    let alone: Vec<String> = match step_ends(ws, step) {
+        None => Vec::new(),
+        Some((from, to)) => {
+            let others: HashSet<String> = steps
+                .iter()
+                .filter(|s| s.id != step.id)
+                .filter_map(|s| step_ends(ws, s))
+                .flat_map(|(a, b)| [a, b])
+                .collect();
+            unique(&[from, to])
+                .into_iter()
+                .filter(|id| !others.contains(id))
+                .collect()
+        }
+    };
+    let left: Vec<FlowStep> = steps.iter().filter(|s| s.id != step_id).cloned().collect();
+    let without = with_steps(ws, view, left);
+    // `takeCardsOff`.
+    let now = find_view(&without, view_id).expect("the flow is there");
+    let gone: HashSet<String> = alone.into_iter().filter(|id| is_placed(now, id)).collect();
+    if gone.is_empty() {
+        return Ok(Cow::Owned(without));
+    }
+    let kept: HashSet<String> = without
+        .model
+        .connections
+        .iter()
+        .filter(|c| !gone.contains(&c.from) && !gone.contains(&c.to))
+        .map(|c| c.id.clone())
+        .collect();
+    let off = without_cards(now, &gone, &kept);
+    Ok(Cow::Owned(
+        kept_attached(Cow::Owned(with_view(&without, off))).into_owned(),
+    ))
+}
+
+/// `connect`: a connection between two cards of a view, drawn on it.
+pub fn connect<'a>(
+    ws: &'a Workspace,
+    view_id: &str,
+    from: &str,
+    to: &str,
+    label: Option<&Value>,
+) -> Applied<Cow<'a, Workspace>> {
+    let Some(view) = of_no_box(ws, view_id)? else {
+        return Ok(Cow::Borrowed(ws));
+    };
+    if view.flow.is_some()
+        || view.interaction.is_some()
+        || !is_placed(view, from)
+        || !is_placed(view, to)
+    {
+        return Ok(Cow::Borrowed(ws));
+    }
+    let taken: HashSet<&str> = ws.model.connections.iter().map(|c| c.id.as_str()).collect();
+    let mut n = taken.len() + 1;
+    while taken.contains(format!("c{n}").as_str()) {
+        n += 1;
+    }
+    let connection = Connection {
+        id: format!("c{n}"),
+        from: from.to_string(),
+        to: to.to_string(),
+        label: some_text(trimmed_maybe(label)?),
+        technology: None,
+        colour: None,
+        line: None,
+        uml: None,
+        sysml: None,
+        constraints: None,
+        messages: None,
+        sources: None,
+    };
+    let mut drawn = view.clone();
+    drawn.connections.push(connection.id.clone());
+    let mut out = with_view(ws, drawn);
+    out.model.connections.push(connection);
+    Ok(Cow::Owned(out))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

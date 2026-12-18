@@ -53,6 +53,14 @@ pub const PORTED: &[&str] = &[
     "viewRemoved",
     "cardsLeftOff",
     "cardShownAgain",
+    "connected",
+    "viewAdded",
+    "flowAdded",
+    "flowStepAdded",
+    "flowStepEdited",
+    "flowStepMoved",
+    "flowStepRemoved",
+    "flowStyleSet",
 ];
 
 /// The workspace after an event.
@@ -286,6 +294,67 @@ fn applied<'a>(ws: &'a Workspace, event: &Value, kind: &str) -> Applied<Cow<'a, 
             let (view, object) = (text("view")?, text("object")?);
             on_view(ws, view, |w| boxes::show_again(w, view, object))?
         }
+        "connected" => {
+            let (view, from, to) = (text("view")?, text("from")?, text("to")?);
+            on_view(ws, view, |w| {
+                let drawn = boxes::connect(w, view, from, to, get("label"))?;
+                let Cow::Owned(made) = drawn else {
+                    return Ok(drawn);
+                };
+                let Some(technology) = get("technology") else {
+                    return Ok(Cow::Owned(made));
+                };
+                // `setConnectionLabel(drawn, id, event.label ?? '', event.technology)`.
+                let id = made
+                    .model
+                    .connections
+                    .last()
+                    .map(|c| c.id.clone())
+                    .unwrap_or_default();
+                let empty = Value::String(String::new());
+                let label = get("label").filter(|l| !l.is_null()).unwrap_or(&empty);
+                Ok(
+                    match boxes::set_connection_label(&made, &id, Some(label), Some(technology))? {
+                        Cow::Borrowed(_) => Cow::Owned(made),
+                        Cow::Owned(labelled) => Cow::Owned(labelled),
+                    },
+                )
+            })?
+        }
+        "viewAdded" => {
+            let (view, name) = (text("view")?, text("name")?);
+            let copy = event::truthy(get("copy"));
+            on_view(ws, view, |w| boxes::add_view(w, view, name, copy))?
+        }
+        "flowAdded" => {
+            let (view, name) = (text("view")?, text("name")?);
+            on_view(ws, view, |w| boxes::add_flow(w, view, name))?
+        }
+        "flowStepAdded" => {
+            let (view, connection, words) = (text("view")?, text("connection")?, text("text")?);
+            on_view(ws, view, |w| {
+                boxes::add_flow_step(
+                    w,
+                    view,
+                    connection,
+                    words,
+                    get("technology"),
+                    get("reverse"),
+                    get("position"),
+                )
+            })?
+        }
+        "flowStepEdited" => boxes::edit_flow_step(
+            ws,
+            text("view")?,
+            text("step")?,
+            text("text")?,
+            get("technology"),
+            get("reverse"),
+        )?,
+        "flowStepMoved" => boxes::move_flow_step(ws, text("view")?, text("step")?, get("position")),
+        "flowStepRemoved" => boxes::remove_flow_step(ws, text("view")?, text("step")?)?,
+        "flowStyleSet" => boxes::set_flow_style(ws, text("view")?, get("style")),
         other => return Err(NotApplied::Unported(other.to_string())),
     })
 }

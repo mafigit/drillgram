@@ -18,8 +18,16 @@ export interface TextRead {
 /** A number of things, in words: "1 note", "3 notes". */
 export const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
-/** Things as a list in words: "a", "a and b", "a, b and c". */
-export const listed = (parts: readonly string[]) => (parts.length < 2 ? (parts[0] ?? '') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`)
+/**
+ * Things as a list in words: "a", "a and b", "a, b and c". When one of them holds a comma ("1 thick
+ * arrow, drawn plain") they are separated by semicolons, the last by "; and", so that each reads
+ * as one: "1 thick arrow, drawn plain; 2 icons; and 1 note".
+ */
+export const listed = (parts: readonly string[]) => {
+  if (parts.length < 2) return parts[0] ?? ''
+  const commas = parts.some((part) => part.includes(','))
+  return `${parts.slice(0, -1).join(commas ? '; ' : ', ')}${commas ? ';' : ''} and ${parts.at(-1)}`
+}
 
 /** What a reader left out, counted; nothing when there is none of it. */
 export const leftOutCounted = (n: number, one: string, many: string): string | undefined => (n > 0 ? counted(n, one, many) : undefined)

@@ -195,13 +195,41 @@ function umlOf(element: XmiElement, metaclass: string, tree: XmiTree, boxes: Rea
   }) as UmlElement
 }
 
+/**
+ * The stereotypes applied at the root of a file by the elements they apply to (`base_…`), in the
+ * file's order, and the stereotypes of its profiles by the profile's URI and their names: found
+ * once a file, not once a box.
+ */
+const APPLIED = new WeakMap<XmiTree, { on: Map<string, XmiElement[]>; stereotypes: Map<string, Map<string, XmiElement>> }>()
+function appliedIn(tree: XmiTree) {
+  let found = APPLIED.get(tree)
+  if (found) return found
+  const on = new Map<string, XmiElement[]>()
+  for (const application of tree.applications) {
+    const bases = new Set(Object.entries(application.attributes).flatMap(([name, value]) => (name.startsWith('base_') ? [value] : [])))
+    for (const base of bases) on.set(base, [...(on.get(base) ?? []), application])
+  }
+  const stereotypes = new Map<string, Map<string, XmiElement>>()
+  for (const profile of tree.root.children) {
+    const uri = profile.attributes.URI
+    if (!isUmlNamespace(profile.ns) || profile.local !== 'Profile' || uri === undefined || stereotypes.has(uri)) continue
+    const named = new Map<string, XmiElement>()
+    for (const one of xmiWalk(profile)) if (xmiTypeOf(one) === 'Stereotype' && one.attributes.name !== undefined && !named.has(one.attributes.name)) named.set(one.attributes.name, one)
+    stereotypes.set(uri, named)
+  }
+  found = { on, stereotypes }
+  APPLIED.set(tree, found)
+  return found
+}
+
 /** The stereotypes applied to an element at the root of the file, in their order, with their tagged values. */
 function stereotypesOf(id: string, tree: XmiTree): { names: string[]; tagged: Record<string, Record<string, string>>; c4?: XmiElement } {
   const names: string[] = []
   // By a map: a stereotype may have any name, `__proto__` too.
   const tagged = new Map<string, Record<string, string>>()
   let c4: XmiElement | undefined
-  const on = tree.applications.filter((one) => Object.entries(one.attributes).some(([name, value]) => name.startsWith('base_') && value === id))
+  const applied = appliedIn(tree)
+  const on = applied.on.get(id) ?? []
   // Drillgram's are numbered (`Order.stereotype.2`): in that order.
   const at = (one: XmiElement) => Number(/\.stereotype\.(\d+)$/.exec(one.id ?? '')?.[1] ?? 0)
   for (const application of [...on].sort((a, b) => at(a) - at(b))) {
@@ -210,8 +238,7 @@ function stereotypesOf(id: string, tree: XmiTree): { names: string[]; tagged: Re
       continue
     }
     // The name as given, when the file made it an XML name: the stereotype's in its profile says it.
-    const profile = [...tree.root.children].find((one) => isUmlNamespace(one.ns) && one.local === 'Profile' && one.attributes.URI === application.ns)
-    const stereotype = profile && [...xmiWalk(profile)].find((one) => xmiTypeOf(one) === 'Stereotype' && one.attributes.name === application.local)
+    const stereotype = applied.stereotypes.get(application.ns)?.get(application.local)
     const name = (stereotype && kept(stereotype)?.attributes.name) ?? application.local
     names.push(name)
     const values = {

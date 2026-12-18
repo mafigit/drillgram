@@ -6,6 +6,7 @@
 //! is switched off: `js/__tests__/differential.spec.ts` applies the same events to the same
 //! workspaces in both and compares the workspaces they give.
 
+pub mod boxes;
 pub mod decisions;
 pub mod event;
 pub mod events;

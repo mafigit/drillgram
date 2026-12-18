@@ -6,6 +6,7 @@ use std::borrow::Cow;
 
 use serde_json::Value;
 
+use crate::boxes::{self, point_arg, size_arg};
 use crate::event::{self, Applied, NotApplied};
 use crate::model::Workspace;
 use crate::{decisions, hints, icons, key, tags};
@@ -31,6 +32,27 @@ pub const PORTED: &[&str] = &[
     "iconsImported",
     "iconSetRemoved",
     "changesApplied",
+    // Boxes, connections and cards, on views of no box and without UML or SysML (`plain`).
+    "objectAdded",
+    "objectPlaced",
+    "objectsMoved",
+    "noteAttached",
+    "noteDetached",
+    "objectFilled",
+    "cardResized",
+    "objectRenamed",
+    "objectEdited",
+    "objectIconsSet",
+    "objectsRemoved",
+    "cardsRemoved",
+    "connectionLabelled",
+    "connectionColoured",
+    "connectionLined",
+    "connectionsRemoved",
+    "viewRenamed",
+    "viewRemoved",
+    "cardsLeftOff",
+    "cardShownAgain",
 ];
 
 /// The workspace after an event.
@@ -92,6 +114,178 @@ pub fn apply_event<'a>(ws: &'a Workspace, event: &Value) -> Applied<Cow<'a, Work
         "iconSetRemoved" => icons::remove_icon_set(ws, text("prefix")?),
         // Each event of these goes through all that follows itself, as it would alone.
         "changesApplied" => applied_together(ws, event.get("events"))?,
+        other if PORTED.contains(&other) => after_change(ws, event, other)?,
+        other => return Err(NotApplied::Unported(other.to_string())),
+    })
+}
+
+/// Whether a workspace holds only what the ported part of the reducer knows: no UML, no SysML,
+/// no interactions, and no view inside a box or with frames of groups, which `keptClearOfFrames`
+/// would look at. The rest of the chain after a change (`keptSysmlSources`,
+/// `keptInheritedFeatures`, `keptInteractionsAfter`, `keptPorts`, `keptNestedParts`) leaves such
+/// a workspace as it is.
+fn plain(ws: &Workspace) -> bool {
+    ws.interactions.is_none()
+        && ws.sysml_sources.is_none()
+        && ws
+            .model
+            .objects
+            .iter()
+            .all(|o| o.uml.is_none() && o.sysml.is_none())
+        && ws.model.connections.iter().all(|c| {
+            c.uml.is_none() && c.sysml.is_none() && c.messages.is_none() && c.constraints.is_none()
+        })
+        && ws.views.iter().all(|v| {
+            v.interaction.is_none()
+                && v.sysml.is_none()
+                && v.notation.is_none()
+                && v.scope.is_none()
+                && v.groups.as_ref().is_none_or(Vec::is_empty)
+        })
+}
+
+/// Whether an event brings UML, SysML or a notation with it, which `plain` keeps out.
+fn brings_more(event: &Value) -> bool {
+    const MORE: &[&str] = &["uml", "sysml", "notation", "interaction", "expose"];
+    let has = |v: Option<&Value>| {
+        v.and_then(Value::as_object)
+            .is_some_and(|m| MORE.iter().any(|k| m.contains_key(*k)))
+    };
+    has(Some(event)) || has(event.get("details"))
+}
+
+/// A change made by the model's functions, then what every such change keeps (`applyEvent`'s chain).
+fn after_change<'a>(ws: &'a Workspace, event: &Value, kind: &str) -> Applied<Cow<'a, Workspace>> {
+    if !plain(ws) || brings_more(event) {
+        return Err(NotApplied::Unported(format!(
+            "{kind} with UML, SysML or boxes opened"
+        )));
+    }
+    let after = applied(ws, event, kind)?;
+    if matches!(after, Cow::Borrowed(_)) {
+        return Ok(Cow::Borrowed(ws));
+    }
+    let kept = tags::kept_tags(
+        ws,
+        decisions::kept_decisions(
+            ws,
+            icons::kept_icon_sets(ws, key::kept_key(ws, hints::kept_hint_settings(ws, after))),
+        ),
+    );
+    let kept = boxes::kept_left_off(kept);
+    // `keptClearOfFrames` looks at views inside a box and at frames: none came in by the change.
+    if !plain(&kept) {
+        return Err(NotApplied::Unported(format!("{kind} that opened a box")));
+    }
+    Ok(Cow::Owned(kept.into_owned()))
+}
+
+/// A change on a view, after it was opened (`onView`): when the change itself does nothing, the
+/// workspace as it was, not as opening it made it.
+fn on_view<'a>(
+    ws: &'a Workspace,
+    view: &str,
+    edit: impl for<'b> FnOnce(&'b Workspace) -> Applied<Cow<'b, Workspace>>,
+) -> Applied<Cow<'a, Workspace>> {
+    let opened = boxes::open_view(ws, view)?;
+    match edit(&opened)? {
+        Cow::Borrowed(_) => Ok(Cow::Borrowed(ws)),
+        Cow::Owned(edited) => Ok(Cow::Owned(edited)),
+    }
+}
+
+/// The change itself, as `applied` in events.ts makes it.
+fn applied<'a>(ws: &'a Workspace, event: &Value, kind: &str) -> Applied<Cow<'a, Workspace>> {
+    let text = |field: &str| event::text(event, field);
+    let get = |field: &str| event.get(field);
+    Ok(match kind {
+        "objectAdded" => {
+            let view = text("view")?;
+            on_view(ws, view, |w| {
+                boxes::add_object(
+                    w,
+                    view,
+                    get("kind"),
+                    get("name"),
+                    get("details"),
+                    point_arg(get("at")),
+                    size_arg(get("size")),
+                )
+            })?
+        }
+        "objectPlaced" => {
+            let (view, object) = (text("view")?, text("object")?);
+            on_view(ws, view, |w| {
+                boxes::place_object(w, view, object, point_arg(get("at")))
+            })?
+        }
+        "objectsMoved" => {
+            let view = text("view")?;
+            on_view(ws, view, |w| boxes::move_objects(w, view, get("moves")))?
+        }
+        "noteAttached" => {
+            let (view, note, object) = (text("view")?, text("note")?, text("object")?);
+            on_view(ws, view, |w| {
+                boxes::attach_note(w, view, note, object, point_arg(get("to")))
+            })?
+        }
+        "noteDetached" => {
+            let (view, note) = (text("view")?, text("note")?);
+            on_view(ws, view, |w| boxes::detach_note(w, view, note, get("to")))?
+        }
+        "objectFilled" => boxes::fill_object(ws, text("object")?, get("colour")),
+        "cardResized" => {
+            let (view, object) = (text("view")?, text("object")?);
+            on_view(ws, view, |w| {
+                boxes::resize_card(w, view, object, get("size"), point_arg(get("to")))
+            })?
+        }
+        "objectEdited" => {
+            let object = text("object")?;
+            let edited = boxes::edit_object(ws, object, get("name"), get("details"))?;
+            let card = get("card");
+            if !event::truthy(card) {
+                edited
+            } else {
+                let card = card.unwrap_or(&Value::Null);
+                let view = card
+                    .get("view")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| NotApplied::Odd("the card's view is no text".into()))?;
+                let (size, to) = (card.get("size"), point_arg(card.get("to")));
+                match on_view(&edited, view, |w| {
+                    boxes::resize_card(w, view, object, size, to)
+                })? {
+                    Cow::Borrowed(_) => edited,
+                    Cow::Owned(resized) => Cow::Owned(resized),
+                }
+            }
+        }
+        "objectIconsSet" => boxes::set_object_icons(ws, text("object")?, get("icons")),
+        "objectRenamed" => boxes::rename_object(ws, text("object")?, text("name")?),
+        "objectsRemoved" => boxes::remove_objects(ws, &boxes::ids(get("objects"))?),
+        "cardsRemoved" => {
+            let (view, objects) = (text("view")?, boxes::ids(get("objects"))?);
+            on_view(ws, view, |w| boxes::remove_cards(w, view, &objects))?
+        }
+        "connectionLabelled" => {
+            boxes::set_connection_label(ws, text("connection")?, get("label"), get("technology"))?
+        }
+        "connectionColoured" => {
+            boxes::set_connection_look(ws, text("connection")?, get("colour"), false)
+        }
+        "connectionLined" => boxes::set_connection_look(ws, text("connection")?, get("line"), true),
+        "connectionsRemoved" => boxes::remove_connections(ws, &boxes::ids(get("connections"))?),
+        "viewRenamed" => boxes::rename_view(ws, text("view")?, text("name")?),
+        "viewRemoved" => boxes::remove_view(ws, text("view")?),
+        "cardsLeftOff" => {
+            let (view, objects) = (text("view")?, boxes::ids(get("objects"))?);
+            on_view(ws, view, |w| boxes::leave_off(w, view, &objects))?
+        }
+        "cardShownAgain" => {
+            let (view, object) = (text("view")?, text("object")?);
+            on_view(ws, view, |w| boxes::show_again(w, view, object))?
+        }
         other => return Err(NotApplied::Unported(other.to_string())),
     })
 }

@@ -1,0 +1,1697 @@
+//! Boxes, connections and the cards of views: `packages/model/src/diagram/workspace.ts`.
+//!
+//! Ported so far for views of no box (the Overview and the views added beside it): a view inside
+//! a box (`scope`), its neighbours, deployments, frames of groups and the boundary around an opened
+//! box are not, and a change that meets one answers `NotApplied::Unported`. UML and SysML data are
+//! kept out before this module is asked (`plain` in events.rs), so ports, pins, nested parts and
+//! the sizes UML gives a card never come up here.
+
+use std::borrow::Cow;
+use std::collections::HashSet;
+
+use serde_json::{Map, Value};
+
+use crate::event::{Applied, NotApplied};
+use crate::icons::is_icon_part;
+use crate::js::{length, trim};
+use crate::model::{
+    Connection, FlowStep, ModelObject, Point, Record, Size, TableColumn, View, ViewGroup, Workspace,
+};
+
+pub const CARD: Size = Size {
+    width: 220.0,
+    height: 120.0,
+};
+pub const CARD_GAP: f64 = 20.0;
+pub const STICKY_NOTE: Size = Size {
+    width: 160.0,
+    height: 160.0,
+};
+const COLUMNS: usize = 4;
+const NOTE_REACH: i32 = 20;
+const MAX_ICONS: usize = 1;
+const MAX_ICON_NAME: usize = 80;
+const MAX_INSTANCES: usize = 20;
+
+pub const ELEMENT_KINDS: &[&str] = &[
+    "box",
+    "person",
+    "softwareSystem",
+    "container",
+    "component",
+    "code",
+    "infrastructureNode",
+    "deploymentNode",
+];
+const LINE_COLOURS: &[&str] = &[
+    "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink",
+];
+const LINE_STYLES: &[&str] = &["dashed", "dotted"];
+const FILL_COLOURS: &[&str] = &[
+    "yellow", "orange", "red", "pink", "purple", "blue", "teal", "green", "grey",
+];
+const COLUMN_KEYS: &[&str] = &["primary", "foreign", "unique"];
+const BOX_SHAPES: &[&str] = &[
+    "cylinder",
+    "queue",
+    "document",
+    "hexagon",
+    "diamond",
+    "circle",
+    "stadium",
+    "parallelogram",
+    "cloud",
+    "subroutine",
+    "page",
+    "folder",
+    "step",
+    "callout",
+    "storedData",
+    "text",
+    "leanLeft",
+    "trapezoid",
+    "invTrapezoid",
+    "odd",
+    "doubleCircle",
+    "card",
+    "delay",
+    "disk",
+    "display",
+    "divided",
+    "triangle",
+    "flippedTriangle",
+    "internalStorage",
+    "linedDocument",
+    "linedProcess",
+    "loopLimit",
+    "manualInput",
+    "documents",
+    "processes",
+    "paperTape",
+    "taggedDocument",
+    "taggedProcess",
+    "brace",
+    "braceRight",
+    "braces",
+    "bang",
+    "browser",
+    "bucket",
+    "console",
+    "dataStore",
+    "star",
+    "pentagon",
+    "octagon",
+    "cross",
+    "arrowRight",
+    "arrowLeft",
+    "arrowBoth",
+    "tag",
+    "circlePlus",
+    "circleCross",
+    "filledCircle",
+    "offPage",
+    "hourglass",
+    "bolt",
+    "magneticTape",
+    "bracket",
+    "speechBubble",
+    "table",
+    "stickyNote",
+    "router",
+    "switch",
+    "firewall",
+    "server",
+    "loadBalancer",
+    "networkStorage",
+    "accessPoint",
+    "antenna",
+    "workstation",
+    "laptop",
+    "mobile",
+    "printer",
+    "icon",
+    "finalState",
+    "bar",
+    "shallowHistory",
+    "deepHistory",
+    "entryPoint",
+    "exitPoint",
+    "terminate",
+    "cube",
+    "device",
+];
+
+fn among(list: &[&str], value: Option<&Value>) -> bool {
+    value
+        .and_then(Value::as_str)
+        .is_some_and(|text| list.contains(&text))
+}
+
+fn unported(what: &str) -> NotApplied {
+    NotApplied::Unported(what.to_string())
+}
+
+// ---------------------------------------------------------------------------------------------
+// What an event says, read as the TypeScript code reads it.
+
+/// A place an event gives (`at`, `to`): left out or falsy, a place, or something that is none.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PointArg {
+    /// Left out, `null`, or another falsy value: `!to` holds.
+    None,
+    /// An object with finite `x` and `y`.
+    At(Point),
+    /// Truthy but no place: `Number.isFinite(to.x)` fails.
+    Bad,
+}
+
+pub fn point_arg(value: Option<&Value>) -> PointArg {
+    if !crate::event::truthy(value) {
+        return PointArg::None;
+    }
+    let finite = |key: &str| {
+        value
+            .and_then(|v| v.get(key))
+            .and_then(Value::as_f64)
+            .filter(|n| n.is_finite())
+    };
+    match (finite("x"), finite("y")) {
+        (Some(x), Some(y)) => PointArg::At(Point { x, y }),
+        _ => PointArg::Bad,
+    }
+}
+
+/// `isSize`: an object with finite `width` and `height` above zero.
+pub fn size_arg(value: Option<&Value>) -> Option<Size> {
+    let get = |key: &str| {
+        value
+            .and_then(|v| v.get(key))
+            .and_then(Value::as_f64)
+            .filter(|n| n.is_finite() && *n > 0.0)
+    };
+    Some(Size {
+        width: get("width")?,
+        height: get("height")?,
+    })
+}
+
+/// The fields of `details` as `details.x` reads them: `null` throws, anything but an object has none.
+fn details_of(value: Option<&Value>) -> Applied<Option<&Map<String, Value>>> {
+    match value {
+        Some(Value::Null) => Err(NotApplied::Odd("details is null".into())),
+        Some(Value::Object(map)) => Ok(Some(map)),
+        _ => Ok(None),
+    }
+}
+
+fn field<'v>(details: Option<&'v Map<String, Value>>, key: &str) -> Option<&'v Value> {
+    details.and_then(|d| d.get(key))
+}
+
+/// `value?.trim()`: none for `undefined` and `null`; text trimmed; anything else throws.
+fn trimmed_maybe(value: Option<&Value>) -> Applied<Option<String>> {
+    match value {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(text)) => Ok(Some(trim(text).to_string())),
+        Some(_) => Err(NotApplied::Odd("trim of what is no text".into())),
+    }
+}
+
+/// `value.trim()` where only `undefined` is spared: `null` and the rest throw.
+fn trimmed_said(value: Option<&Value>) -> Applied<Option<String>> {
+    match value {
+        None => Ok(None),
+        Some(Value::String(text)) => Ok(Some(trim(text).to_string())),
+        Some(_) => Err(NotApplied::Odd("trim of what is no text".into())),
+    }
+}
+
+fn some_text(text: Option<String>) -> Option<String> {
+    text.filter(|t| !t.is_empty())
+}
+
+/// A list of ids an event gives; anything but a list of texts is odd.
+pub fn ids(value: Option<&Value>) -> Applied<Vec<String>> {
+    let Some(Value::Array(items)) = value else {
+        return Err(NotApplied::Odd("no list of ids".into()));
+    };
+    items
+        .iter()
+        .map(|item| {
+            item.as_str()
+                .map(str::to_string)
+                .ok_or_else(|| NotApplied::Odd("an id that is no text".into()))
+        })
+        .collect()
+}
+
+fn unique(ids: &[String]) -> Vec<String> {
+    let mut seen = HashSet::new();
+    ids.iter()
+        .filter(|id| seen.insert(id.as_str()))
+        .cloned()
+        .collect()
+}
+
+// ---------------------------------------------------------------------------------------------
+// Views and cards.
+
+pub fn find_view<'w>(ws: &'w Workspace, id: &str) -> Option<&'w View> {
+    ws.views.iter().find(|v| v.id == id)
+}
+
+fn view_index(ws: &Workspace, id: &str) -> Option<usize> {
+    ws.views.iter().position(|v| v.id == id)
+}
+
+fn object<'w>(ws: &'w Workspace, id: &str) -> Option<&'w ModelObject> {
+    ws.model.objects.iter().find(|o| o.id == id)
+}
+
+pub fn is_placed(view: &View, id: &str) -> bool {
+    view.positions.contains_key(id)
+}
+
+fn is_attached(view: &View, id: &str) -> bool {
+    view.attached.as_ref().is_some_and(|a| a.contains_key(id))
+}
+
+pub fn card_size(view: &View, id: &str) -> Size {
+    view.sizes
+        .as_ref()
+        .and_then(|s| s.get(id))
+        .copied()
+        .unwrap_or(CARD)
+}
+
+/// Whether two cards neither overlap nor come closer than `CARD_GAP`.
+pub fn apart(a: Point, a_size: Size, b: Point, b_size: Size) -> bool {
+    a.x >= b.x + b_size.width + CARD_GAP
+        || a.x + a_size.width + CARD_GAP <= b.x
+        || a.y >= b.y + b_size.height + CARD_GAP
+        || a.y + a_size.height + CARD_GAP <= b.y
+}
+
+fn is_free_of(view: &View, at: Point, size: Size, except: &[&str]) -> bool {
+    view.positions.iter().all(|(id, other)| {
+        except.contains(&id.as_str())
+            || is_attached(view, id)
+            || apart(at, size, *other, card_size(view, id))
+    })
+}
+
+fn is_free(view: &View, at: Point, except: Option<&str>, of_size: Option<Size>) -> bool {
+    if let Some(id) = except
+        && is_attached(view, id)
+    {
+        return true;
+    }
+    let size = of_size.unwrap_or_else(|| except.map_or(CARD, |id| card_size(view, id)));
+    is_free_of(view, at, size, except.as_slice())
+}
+
+fn grid_slot(index: usize) -> Point {
+    Point {
+        x: 40.0 + ((index % COLUMNS) * 320) as f64,
+        y: 40.0 + ((index / COLUMNS) * 180) as f64,
+    }
+}
+
+/// The frames of a view's groups: not ported, so a view with any is not taken.
+fn no_frames(view: &View) -> Applied<()> {
+    if view.groups.as_ref().is_some_and(|g| !g.is_empty()) {
+        return Err(unported("frames of groups"));
+    }
+    Ok(())
+}
+
+/// The first of the wanted places, from `start` on, that is free on the view.
+fn first_free(
+    view: &View,
+    wanted: impl Fn(usize) -> Point,
+    start: usize,
+    size: Option<Size>,
+) -> Applied<Point> {
+    no_frames(view)?;
+    let mut index = start;
+    loop {
+        let at = wanted(index);
+        if is_free(view, at, None, size) {
+            return Ok(at);
+        }
+        index += 1;
+    }
+}
+
+/// The place a new card is wanted at, if it is a place and free.
+fn wanted_place(view: &View, at: PointArg, size: Option<Size>) -> Option<Point> {
+    match at {
+        PointArg::At(p) if is_free(view, p, None, size) => Some(p),
+        _ => None,
+    }
+}
+
+/// A view with the size of one card set: kept only when it is not `CARD`.
+fn with_size(mut view: View, id: &str, size: Size) -> View {
+    let mut sizes = view.sizes.take().unwrap_or_default();
+    if size == CARD {
+        sizes.shift_remove(id);
+    } else {
+        sizes.insert(id.to_string(), size);
+    }
+    view.sizes = (!sizes.is_empty()).then_some(sizes);
+    view
+}
+
+/// Put an object on a view: where given, else on the first free slot of the grid.
+fn place(view: &View, id: &str, at: Option<Point>, size: Option<Size>) -> Applied<View> {
+    let free = match at {
+        Some(p) => p,
+        None => first_free(view, grid_slot, view.positions.len(), size)?,
+    };
+    let mut placed = view.clone();
+    placed.positions.insert(id.to_string(), free);
+    Ok(match size {
+        Some(size) => with_size(placed, id, size),
+        None => placed,
+    })
+}
+
+fn replace_view(ws: &mut Workspace, view: View) {
+    if let Some(slot) = ws.views.iter_mut().find(|v| v.id == view.id) {
+        *slot = view;
+    }
+}
+
+/// An object and the objects it lives inside, nearest first.
+fn ancestors<'w>(ws: &'w Workspace, id: Option<&str>) -> Vec<&'w ModelObject> {
+    let mut chain: Vec<&ModelObject> = Vec::new();
+    let mut at = id;
+    while let Some(id) = at {
+        let Some(found) = object(ws, id) else { break };
+        // A loop is refused by `validateWorkspace`; here it only ends the walk.
+        if chain.iter().any(|o| o.id == found.id) {
+            break;
+        }
+        chain.push(found);
+        at = found.parent.as_deref();
+    }
+    chain
+}
+
+/// `uniqueId`: the name without what is no letter, digit or `_`, numbered when taken.
+fn unique_id(name: &str, taken: &HashSet<&str>) -> String {
+    let mut base: String = name
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+        .collect();
+    if base.is_empty() {
+        base = "element".into();
+    }
+    if base.starts_with(|c: char| c.is_ascii_digit()) {
+        base = format!("_{base}");
+    }
+    let mut id = base.clone();
+    let mut n = 2;
+    while taken.contains(id.as_str()) || id == "__proto__" {
+        id = format!("{base}{n}");
+        n += 1;
+    }
+    id
+}
+
+fn is_sticky_note(object: Option<&ModelObject>) -> bool {
+    object.is_some_and(|o| o.shape.as_deref() == Some("stickyNote"))
+}
+
+fn is_infrastructure_node(object: Option<&ModelObject>) -> bool {
+    object.is_some_and(|o| o.kind == "infrastructureNode")
+}
+
+fn is_deployment_node(object: Option<&ModelObject>) -> bool {
+    object.is_some_and(|o| o.kind == "deploymentNode")
+}
+
+/// `ownSize`: a sticky note's; UML and SysML sizes do not come up (see the module).
+fn own_size(shape: Option<&str>) -> Option<Size> {
+    (shape == Some("stickyNote")).then_some(STICKY_NOTE)
+}
+
+fn has_technology(kind: &str) -> bool {
+    matches!(
+        kind,
+        "container" | "component" | "code" | "infrastructureNode" | "deploymentNode"
+    )
+}
+
+fn can_be_external(kind: &str) -> bool {
+    kind == "person" || kind == "softwareSystem"
+}
+
+fn can_have_shape(kind: &str) -> bool {
+    kind != "person" && kind != "code"
+}
+
+/// `tidyInstances`.
+fn tidy_instances(value: Option<&Value>) -> Option<String> {
+    let text = trim(value?.as_str()?);
+    (!text.is_empty() && length(text) <= MAX_INSTANCES && !text.contains(['\r', '\n', '[', ']']))
+        .then(|| text.to_string())
+}
+
+/// `tidyColumns`: `null` or `undefined` for none; a list; each row as its form has it.
+fn tidy_columns(value: Option<&Value>) -> Applied<Vec<TableColumn>> {
+    let rows = match value {
+        None | Some(Value::Null) => return Ok(Vec::new()),
+        Some(Value::Array(rows)) => rows,
+        Some(_) => return Err(NotApplied::Odd("columns are no list".into())),
+    };
+    let mut out = Vec::new();
+    for row in rows {
+        if row.is_null() {
+            return Err(NotApplied::Odd("a column is null".into()));
+        }
+        let name = row
+            .get("name")
+            .and_then(Value::as_str)
+            .map(trim)
+            .unwrap_or("");
+        if name.is_empty() {
+            continue;
+        }
+        let column_type = row
+            .get("type")
+            .and_then(Value::as_str)
+            .map(trim)
+            .unwrap_or("");
+        let key = row
+            .get("key")
+            .and_then(Value::as_str)
+            .filter(|k| COLUMN_KEYS.contains(k));
+        out.push(TableColumn {
+            name: name.to_string(),
+            column_type: (!column_type.is_empty()).then(|| column_type.to_string()),
+            key: key.map(str::to_string),
+        });
+    }
+    Ok(out)
+}
+
+/// `isIconName`.
+fn is_icon_name(name: &str) -> bool {
+    let parts: Vec<&str> = name.split(':').collect();
+    parts.len() <= 2
+        && parts
+            .iter()
+            .all(|part| is_icon_part(part) && part.len() <= MAX_ICON_NAME)
+}
+
+/// `mayCarryIcon`: any of the app's icons, or a custom one the workspace holds.
+fn may_carry_icon(ws: &Workspace, name: &str) -> bool {
+    if !is_icon_name(name) {
+        return false;
+    }
+    let Some(colon) = name.find(':') else {
+        return true;
+    };
+    let (prefix, icon) = (&name[..colon], &name[colon + 1..]);
+    ws.icon_sets
+        .as_ref()
+        .and_then(|sets| sets.iter().find(|set| set.prefix == prefix))
+        .is_some_and(|set| set.icons.contains_key(icon))
+}
+
+/// `validIcons`: a list of icon names, each once, at most `MAX_ICONS`, each one it may carry.
+fn valid_icons(ws: &Workspace, icons: Option<&Value>) -> Option<Vec<String>> {
+    let Some(Value::Array(items)) = icons else {
+        return None;
+    };
+    let names: Vec<&str> = items.iter().map(Value::as_str).collect::<Option<_>>()?;
+    let distinct: HashSet<&str> = names.iter().copied().collect();
+    (names.len() <= MAX_ICONS
+        && distinct.len() == names.len()
+        && names.iter().all(|name| may_carry_icon(ws, name)))
+    .then(|| names.iter().map(|n| n.to_string()).collect())
+}
+
+// ---------------------------------------------------------------------------------------------
+// What stays true after a change.
+
+fn notes_on(view: &View, id: &str) -> Vec<String> {
+    view.attached
+        .iter()
+        .flatten()
+        .filter(|(_, on)| on.as_str() == id)
+        .map(|(note, _)| note.clone())
+        .collect()
+}
+
+/// The free place nearest to a wanted one, on a grid of `CARD_GAP` around it.
+fn nearest_free(view: &View, id: &str, wanted: Point) -> Option<Point> {
+    let size = card_size(view, id);
+    let fits = |at: Point| is_free_of(view, at, size, &[id]);
+    if fits(wanted) {
+        return Some(wanted);
+    }
+    for ring in 1..=NOTE_REACH {
+        let mut around: Vec<Point> = Vec::new();
+        for dy in -ring..=ring {
+            for dx in -ring..=ring {
+                if dx.abs().max(dy.abs()) == ring {
+                    around.push(Point {
+                        x: wanted.x + f64::from(dx) * CARD_GAP,
+                        y: wanted.y + f64::from(dy) * CARD_GAP,
+                    });
+                }
+            }
+        }
+        let distance = |at: &Point| (at.x - wanted.x).powi(2) + (at.y - wanted.y).powi(2);
+        let mut free: Vec<Point> = around.into_iter().filter(|at| fits(*at)).collect();
+        free.sort_by(|a, b| {
+            (distance(a) - distance(b))
+                .partial_cmp(&0.0)
+                .unwrap()
+                .then((a.y - b.y).partial_cmp(&0.0).unwrap())
+                .then((a.x - b.x).partial_cmp(&0.0).unwrap())
+        });
+        if let Some(found) = free.first() {
+            return Some(*found);
+        }
+    }
+    None
+}
+
+fn with_attached(mut view: View, attached: Record<String>) -> View {
+    view.attached = (!attached.is_empty()).then_some(attached);
+    view
+}
+
+/// Whether a card may be stuck on another: a sticky note on a card that is none.
+fn sticks_on(card: Option<&ModelObject>, on: Option<&ModelObject>) -> bool {
+    match (card, on) {
+        (Some(card), Some(on)) if card.id != on.id => {
+            is_sticky_note(Some(card)) && !is_sticky_note(Some(on))
+        }
+        _ => false,
+    }
+}
+
+/// Every view without the notes stuck where they may no longer be (`keptAttached`).
+fn kept_attached(ws: Cow<'_, Workspace>) -> Cow<'_, Workspace> {
+    let mut views: Vec<Option<View>> = Vec::new();
+    let mut changed = false;
+    for view in &ws.views {
+        let Some(attached) = &view.attached else {
+            views.push(None);
+            continue;
+        };
+        let kept: Record<String> = attached
+            .iter()
+            .filter(|(note, on)| {
+                is_placed(view, note)
+                    && is_placed(view, on)
+                    && sticks_on(object(&ws, note), object(&ws, on))
+            })
+            .map(|(n, o)| (n.clone(), o.clone()))
+            .collect();
+        if kept.len() == attached.len() {
+            views.push(None);
+            continue;
+        }
+        changed = true;
+        let mut loose = with_attached(view.clone(), kept);
+        for note in attached.keys() {
+            if is_attached(&loose, note) || !is_placed(&loose, note) {
+                continue;
+            }
+            let at = loose.positions[note.as_str()];
+            let free = nearest_free(&loose, note, at).unwrap_or(at);
+            loose.positions.insert(note.clone(), free);
+        }
+        views.push(Some(loose));
+    }
+    if !changed {
+        return ws;
+    }
+    let mut out = ws.into_owned();
+    for (slot, view) in out.views.iter_mut().zip(views) {
+        if let Some(view) = view {
+            *slot = view;
+        }
+    }
+    Cow::Owned(out)
+}
+
+fn step_ends(ws: &Workspace, step: &FlowStep) -> Option<(String, String)> {
+    let c = ws
+        .model
+        .connections
+        .iter()
+        .find(|c| c.id == step.connection)?;
+    Some(if step.reverse == Some(true) {
+        (c.to.clone(), c.from.clone())
+    } else {
+        (c.from.clone(), c.to.clone())
+    })
+}
+
+/// Every flow without the steps whose ends are gone from it (`keptSteps`).
+fn kept_steps(ws: Cow<'_, Workspace>) -> Cow<'_, Workspace> {
+    let mut kept_all: Vec<Option<Vec<FlowStep>>> = Vec::new();
+    for view in &ws.views {
+        let Some(flow) = &view.flow else {
+            kept_all.push(None);
+            continue;
+        };
+        let kept: Vec<FlowStep> = flow
+            .steps
+            .iter()
+            .filter(|step| {
+                step_ends(&ws, step)
+                    .is_some_and(|(from, to)| is_placed(view, &from) && is_placed(view, &to))
+            })
+            .cloned()
+            .collect();
+        kept_all.push((kept.len() != flow.steps.len()).then_some(kept));
+    }
+    if kept_all.iter().all(Option::is_none) {
+        return ws;
+    }
+    let mut out = ws.into_owned();
+    for (view, kept) in out.views.iter_mut().zip(kept_all) {
+        if let (Some(kept), Some(flow)) = (kept, view.flow.as_mut()) {
+            flow.steps = kept;
+        }
+    }
+    Cow::Owned(out)
+}
+
+/// Groups without those that hold neither a card nor a frame.
+fn pruned(groups: Vec<ViewGroup>) -> Vec<ViewGroup> {
+    let mut left = groups;
+    loop {
+        let empty: HashSet<String> = left
+            .iter()
+            .filter(|g| {
+                g.members.is_empty() && !left.iter().any(|o| o.parent.as_deref() == Some(&g.id))
+            })
+            .map(|g| g.id.clone())
+            .collect();
+        if empty.is_empty() {
+            return left;
+        }
+        left.retain(|g| !empty.contains(&g.id));
+    }
+}
+
+/// A view without some cards: their places, sizes and places in frames, with the connections of `kept` only.
+fn without_cards(view: &View, gone: &HashSet<String>, kept: &HashSet<String>) -> View {
+    let keep = |list: &Option<Vec<String>>| {
+        let left: Vec<String> = list
+            .iter()
+            .flatten()
+            .filter(|id| !gone.contains(*id))
+            .cloned()
+            .collect();
+        (!left.is_empty()).then_some(left)
+    };
+    let mut out = view.clone();
+    out.positions.retain(|id, _| !gone.contains(id));
+    out.connections.retain(|id| kept.contains(id));
+    out.sizes = view.sizes.as_ref().and_then(|sizes| {
+        let left: Record<Size> = sizes
+            .iter()
+            .filter(|(id, _)| !gone.contains(*id))
+            .map(|(id, s)| (id.clone(), *s))
+            .collect();
+        (!left.is_empty()).then_some(left)
+    });
+    out.deployed = keep(&view.deployed);
+    out.around = keep(&view.around);
+    out.left_off = keep(&view.left_off);
+    let groups: Vec<ViewGroup> = view
+        .groups
+        .iter()
+        .flatten()
+        .map(|g| ViewGroup {
+            members: g
+                .members
+                .iter()
+                .filter(|id| !gone.contains(*id))
+                .cloned()
+                .collect(),
+            ..g.clone()
+        })
+        .collect();
+    let groups = pruned(groups);
+    out.groups = (!groups.is_empty()).then_some(groups);
+    out
+}
+
+/// The workspace without what views say they leave off but show after all, or what is gone (`keptLeftOff`).
+pub fn kept_left_off(ws: Cow<'_, Workspace>) -> Cow<'_, Workspace> {
+    let known: HashSet<&str> = ws.model.objects.iter().map(|o| o.id.as_str()).collect();
+    let mut next: Vec<Option<Option<Vec<String>>>> = Vec::new();
+    for view in &ws.views {
+        let Some(left_off) = &view.left_off else {
+            next.push(None);
+            continue;
+        };
+        let kept: Vec<String> = left_off
+            .iter()
+            .filter(|id| known.contains(id.as_str()) && !is_placed(view, id))
+            .cloned()
+            .collect();
+        if kept.len() == left_off.len() && view.flow.is_none() {
+            next.push(None);
+            continue;
+        }
+        next.push(Some(
+            (!kept.is_empty() && view.flow.is_none()).then_some(kept),
+        ));
+    }
+    if next.iter().all(Option::is_none) {
+        return ws;
+    }
+    let mut out = ws.into_owned();
+    for (view, left_off) in out.views.iter_mut().zip(next) {
+        if let Some(left_off) = left_off {
+            view.left_off = left_off;
+        }
+    }
+    Cow::Owned(out)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Opening a view.
+
+/// A view brought up to date with the model (`syncView`), for a view of no box.
+pub fn sync_view<'a>(ws: &'a Workspace, view_id: &str) -> Applied<Cow<'a, Workspace>> {
+    let Some(view) = find_view(ws, view_id) else {
+        return Ok(Cow::Borrowed(ws));
+    };
+    if view.flow.is_some() || view.interaction.is_some() {
+        return Ok(Cow::Borrowed(ws));
+    }
+    let mut synced = Cow::Borrowed(view);
+    if view.context.is_some() {
+        return Err(unported("a System Context view"));
+    } else if view.name.is_some() {
+        // Nothing is put there.
+    } else if view.scope.is_none() {
+        for o in &ws.model.objects {
+            let left_off = synced.left_off.as_ref().is_some_and(|l| l.contains(&o.id));
+            if o.parent.is_none()
+                && !is_infrastructure_node(Some(o))
+                && !is_deployment_node(Some(o))
+                && !is_placed(&synced, &o.id)
+                && !left_off
+            {
+                synced = Cow::Owned(place(&synced, &o.id, None, None)?);
+            }
+        }
+    } else {
+        return Err(unported("a view inside a box"));
+    }
+    let shown: HashSet<&str> = synced.connections.iter().map(String::as_str).collect();
+    let missing: Vec<String> = ws
+        .model
+        .connections
+        .iter()
+        .filter(|c| {
+            !shown.contains(c.id.as_str())
+                && is_placed(&synced, &c.from)
+                && is_placed(&synced, &c.to)
+        })
+        .map(|c| c.id.clone())
+        .collect();
+    if matches!(synced, Cow::Borrowed(_)) && missing.is_empty() {
+        return Ok(Cow::Borrowed(ws));
+    }
+    let mut view = synced.into_owned();
+    view.connections.extend(missing);
+    let mut out = ws.clone();
+    replace_view(&mut out, view);
+    Ok(Cow::Owned(out))
+}
+
+/// A view as it is when it is opened (`openView`): one that is there, brought up to date.
+pub fn open_view<'a>(ws: &'a Workspace, view_id: &str) -> Applied<Cow<'a, Workspace>> {
+    if find_view(ws, view_id).is_some() {
+        return sync_view(ws, view_id);
+    }
+    // `/^inside-(.*)$/`: `.` takes no line terminator.
+    let Some(object_id) = view_id
+        .strip_prefix("inside-")
+        .filter(|rest| !rest.contains(['\n', '\r', '\u{2028}', '\u{2029}']))
+    else {
+        return Ok(Cow::Borrowed(ws));
+    };
+    // Unknown boxes make no view: then nothing is opened.
+    if ancestors(ws, Some(object_id)).is_empty() {
+        return Ok(Cow::Borrowed(ws));
+    }
+    Err(unported("opening a box"))
+}
+
+// ---------------------------------------------------------------------------------------------
+// Changes of the model.
+
+fn with_object(ws: &Workspace, index: usize, changed: ModelObject) -> Workspace {
+    let mut out = ws.clone();
+    out.model.objects[index] = changed;
+    out
+}
+
+fn with_connection(ws: &Workspace, index: usize, changed: Connection) -> Workspace {
+    let mut out = ws.clone();
+    out.model.connections[index] = changed;
+    out
+}
+
+fn object_index(ws: &Workspace, id: &str) -> Option<usize> {
+    ws.model.objects.iter().position(|o| o.id == id)
+}
+
+fn connection_index(ws: &Workspace, id: &str) -> Option<usize> {
+    ws.model.connections.iter().position(|c| c.id == id)
+}
+
+/// `fillObject`.
+pub fn fill_object<'a>(ws: &'a Workspace, id: &str, colour: Option<&Value>) -> Cow<'a, Workspace> {
+    let Some(index) = object_index(ws, id) else {
+        return Cow::Borrowed(ws);
+    };
+    if colour.is_some() && !among(FILL_COLOURS, colour) {
+        return Cow::Borrowed(ws);
+    }
+    let object = &ws.model.objects[index];
+    let colour = colour.and_then(Value::as_str);
+    let wanted = if colour == Some("yellow") && is_sticky_note(Some(object)) {
+        None
+    } else {
+        colour
+    };
+    if object.fill.as_deref() == wanted {
+        return Cow::Borrowed(ws);
+    }
+    let mut changed = object.clone();
+    changed.fill = wanted.map(str::to_string);
+    Cow::Owned(with_object(ws, index, changed))
+}
+
+/// `renameObject`.
+pub fn rename_object<'a>(ws: &'a Workspace, id: &str, name: &str) -> Cow<'a, Workspace> {
+    let trimmed = trim(name);
+    let Some(index) = object_index(ws, id) else {
+        return Cow::Borrowed(ws);
+    };
+    let object = &ws.model.objects[index];
+    if trimmed.is_empty() || trimmed == object.name || object.sources.is_some() {
+        return Cow::Borrowed(ws);
+    }
+    let mut changed = object.clone();
+    changed.name = trimmed.to_string();
+    Cow::Owned(with_object(ws, index, changed))
+}
+
+/// `editObject`: its name and details in one go.
+pub fn edit_object<'a>(
+    ws: &'a Workspace,
+    id: &str,
+    name: Option<&Value>,
+    details: Option<&Value>,
+) -> Applied<Cow<'a, Workspace>> {
+    let index = object_index(ws, id);
+    if let Some(index) = index
+        && let Some(sources) = &ws.model.objects[index].sources
+    {
+        // A gathered box says its name, description and external as its sources do.
+        let free: Option<Map<String, Value>> = details_of(details)?.map(|d| {
+            d.iter()
+                .filter(|(k, _)| !matches!(k.as_str(), "description" | "external" | "technology"))
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect()
+        });
+        let free = free.map(Value::Object);
+        let mut bare = ws.clone();
+        bare.model.objects[index].sources = None;
+        let own_name = Value::String(bare.model.objects[index].name.clone());
+        let edited = edit_object(
+            &bare,
+            id,
+            Some(&own_name),
+            Some(free.as_ref().unwrap_or(&Value::Object(Map::new()))),
+        )?;
+        let Cow::Owned(mut edited) = edited else {
+            return Ok(Cow::Borrowed(ws));
+        };
+        for o in &mut edited.model.objects {
+            if o.id == id {
+                o.sources = Some(sources.clone());
+            }
+        }
+        return Ok(Cow::Owned(edited));
+    }
+    let name = match name {
+        Some(Value::String(n)) => n,
+        _ => return Err(NotApplied::Odd("name is no text".into())),
+    };
+    let trimmed = trim(name);
+    let Some(index) = index else {
+        return Ok(Cow::Borrowed(ws));
+    };
+    if trimmed.is_empty() {
+        return Ok(Cow::Borrowed(ws));
+    }
+    let details = details_of(details)?;
+    let object = &ws.model.objects[index];
+    let kind = object.kind.as_str();
+    let description = match field(details, "description") {
+        None => object.description.clone(),
+        said => trimmed_said(said)?,
+    };
+    let technology = match field(details, "technology") {
+        None => object.technology.clone(),
+        _ if !has_technology(kind) => object.technology.clone(),
+        said => trimmed_said(said)?,
+    };
+    let external_said = field(details, "external");
+    let external = if external_said.is_none() || !can_be_external(kind) {
+        object.external == Some(true)
+    } else {
+        external_said == Some(&Value::Bool(true))
+    };
+    let instances = if kind != "deploymentNode" {
+        None
+    } else {
+        match field(details, "instances") {
+            None => object.instances.clone(),
+            said => tidy_instances(said),
+        }
+    };
+    let shape_said = field(details, "shape");
+    let shape = if shape_said.and_then(Value::as_str) == Some("") {
+        None
+    } else if among(BOX_SHAPES, shape_said) && can_have_shape(kind) {
+        shape_said.and_then(Value::as_str).map(str::to_string)
+    } else {
+        object.shape.clone()
+    };
+    let columns = if shape.as_deref() != Some("table") {
+        Vec::new()
+    } else {
+        match field(details, "columns") {
+            None => object.columns.clone().unwrap_or_default(),
+            said => tidy_columns(said)?,
+        }
+    };
+    let fill = match &object.fill {
+        Some(fill) => Some(fill.clone()),
+        None if is_sticky_note(Some(object)) && shape.as_deref() != Some("stickyNote") => {
+            Some("yellow".to_string())
+        }
+        None => None,
+    };
+    let mut changed = object.clone();
+    changed.name = trimmed.to_string();
+    changed.description = some_text(description);
+    changed.technology = some_text(technology);
+    changed.instances = instances;
+    changed.external = external.then_some(true);
+    changed.shape = shape;
+    changed.columns = (!columns.is_empty()).then_some(columns);
+    changed.fill = fill;
+    let same = changed.fill == object.fill
+        && changed.columns.clone().unwrap_or_default()
+            == object.columns.clone().unwrap_or_default()
+        && changed.shape == object.shape
+        && changed.name == object.name
+        && changed.description == object.description
+        && changed.technology == object.technology
+        && changed.instances == object.instances
+        && (changed.external == Some(true)) == (object.external == Some(true));
+    if same {
+        return Ok(Cow::Borrowed(ws));
+    }
+    Ok(Cow::Owned(
+        kept_attached(Cow::Owned(with_object(ws, index, changed))).into_owned(),
+    ))
+}
+
+/// `setObjectIcons`.
+pub fn set_object_icons<'a>(
+    ws: &'a Workspace,
+    id: &str,
+    icons: Option<&Value>,
+) -> Cow<'a, Workspace> {
+    let Some(index) = object_index(ws, id) else {
+        return Cow::Borrowed(ws);
+    };
+    let object = &ws.model.objects[index];
+    if is_sticky_note(Some(object)) {
+        return Cow::Borrowed(ws);
+    }
+    let Some(icons) = valid_icons(ws, icons) else {
+        return Cow::Borrowed(ws);
+    };
+    if object.icons.clone().unwrap_or_default() == icons {
+        return Cow::Borrowed(ws);
+    }
+    let mut changed = object.clone();
+    changed.icons = (!icons.is_empty()).then_some(icons);
+    Cow::Owned(with_object(ws, index, changed))
+}
+
+/// `setConnectionLabel`: `technology` left out keeps the one it has.
+pub fn set_connection_label<'a>(
+    ws: &'a Workspace,
+    id: &str,
+    label: Option<&Value>,
+    technology: Option<&Value>,
+) -> Applied<Cow<'a, Workspace>> {
+    let Some(index) = connection_index(ws, id) else {
+        return Ok(Cow::Borrowed(ws));
+    };
+    let old = &ws.model.connections[index];
+    let mut changed = old.clone();
+    changed.label = some_text(trimmed_maybe(label)?);
+    if technology.is_some() {
+        changed.technology = some_text(trimmed_said(technology)?);
+    }
+    if changed.label == old.label && changed.technology == old.technology {
+        return Ok(Cow::Borrowed(ws));
+    }
+    Ok(Cow::Owned(with_connection(ws, index, changed)))
+}
+
+/// `setConnectionColour` and `setConnectionLine`: one of a list, or none.
+pub fn set_connection_look<'a>(
+    ws: &'a Workspace,
+    id: &str,
+    value: Option<&Value>,
+    line: bool,
+) -> Cow<'a, Workspace> {
+    let Some(index) = connection_index(ws, id) else {
+        return Cow::Borrowed(ws);
+    };
+    let old = &ws.model.connections[index];
+    let had = if line { &old.line } else { &old.colour };
+    let wanted = value.and_then(Value::as_str);
+    if value.is_none() && had.is_none()
+        || value.is_some() && had.as_deref() == wanted && wanted.is_some()
+    {
+        return Cow::Borrowed(ws);
+    }
+    if value.is_some() && !among(if line { LINE_STYLES } else { LINE_COLOURS }, value) {
+        return Cow::Borrowed(ws);
+    }
+    let mut changed = old.clone();
+    let slot = if line {
+        &mut changed.line
+    } else {
+        &mut changed.colour
+    };
+    *slot = wanted.map(str::to_string);
+    Cow::Owned(with_connection(ws, index, changed))
+}
+
+/// `renameView`: an added view only.
+pub fn rename_view<'a>(ws: &'a Workspace, id: &str, name: &str) -> Cow<'a, Workspace> {
+    let Some(index) = view_index(ws, id) else {
+        return Cow::Borrowed(ws);
+    };
+    let view = &ws.views[index];
+    let trimmed = trim(name);
+    if view.name.is_none()
+        || view.context.is_some()
+        || trimmed.is_empty()
+        || view.name.as_deref() == Some(trimmed)
+    {
+        return Cow::Borrowed(ws);
+    }
+    let mut out = ws.clone();
+    out.views[index].name = Some(trimmed.to_string());
+    Cow::Owned(out)
+}
+
+/// `removeView`: an added view only.
+pub fn remove_view<'a>(ws: &'a Workspace, id: &str) -> Cow<'a, Workspace> {
+    match view_index(ws, id) {
+        Some(index) if ws.views[index].name.is_some() => {
+            let mut out = ws.clone();
+            out.views.remove(index);
+            Cow::Owned(out)
+        }
+        _ => Cow::Borrowed(ws),
+    }
+}
+
+/// `removeConnections`: from the model and every view.
+pub fn remove_connections<'a>(ws: &'a Workspace, ids: &[String]) -> Cow<'a, Workspace> {
+    let gone: HashSet<String> = ws
+        .model
+        .connections
+        .iter()
+        .filter(|c| ids.contains(&c.id))
+        .map(|c| c.id.clone())
+        .collect();
+    if gone.is_empty() {
+        return Cow::Borrowed(ws);
+    }
+    let mut out = ws.clone();
+    out.model.connections.retain(|c| !gone.contains(&c.id));
+    for view in &mut out.views {
+        view.connections.retain(|id| !gone.contains(id));
+    }
+    Cow::Owned(kept_steps(Cow::Owned(out)).into_owned())
+}
+
+/// `removeObjects`: with what is inside them, their connections and the views about them.
+pub fn remove_objects<'a>(ws: &'a Workspace, ids: &[String]) -> Cow<'a, Workspace> {
+    let gone: HashSet<String> = ws
+        .model
+        .objects
+        .iter()
+        .filter(|o| {
+            ancestors(ws, Some(&o.id))
+                .iter()
+                .any(|a| ids.contains(&a.id))
+        })
+        .map(|o| o.id.clone())
+        .collect();
+    if gone.is_empty() {
+        return Cow::Borrowed(ws);
+    }
+    let connections: Vec<Connection> = ws
+        .model
+        .connections
+        .iter()
+        .filter(|c| !gone.contains(&c.from) && !gone.contains(&c.to))
+        .cloned()
+        .collect();
+    let kept: HashSet<String> = connections.iter().map(|c| c.id.clone()).collect();
+    let views: Vec<View> = ws
+        .views
+        .iter()
+        .filter(|v| {
+            v.scope.as_ref().is_none_or(|s| !gone.contains(s))
+                && v.context.as_ref().is_none_or(|c| !gone.contains(c))
+        })
+        .map(|v| without_cards(v, &gone, &kept))
+        .collect();
+    let mut out = ws.clone();
+    out.model.objects.retain(|o| !gone.contains(&o.id));
+    out.model.connections = connections;
+    out.views = views;
+    Cow::Owned(kept_steps(kept_attached(Cow::Owned(out))).into_owned())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Changes of a view (each after `openView`, see `on_view` in events.rs).
+
+/// The view a change is made on, or none; a view inside a box is not ported.
+fn of_no_box<'w>(ws: &'w Workspace, id: &str) -> Applied<Option<&'w View>> {
+    match find_view(ws, id) {
+        Some(view) if view.scope.is_some() => Err(unported("a view inside a box")),
+        found => Ok(found),
+    }
+}
+
+fn with_view(ws: &Workspace, view: View) -> Workspace {
+    let mut out = ws.clone();
+    replace_view(&mut out, view);
+    out
+}
+
+/// `addObject` on a view of no box.
+#[allow(clippy::too_many_arguments)]
+pub fn add_object<'a>(
+    ws: &'a Workspace,
+    view_id: &str,
+    kind: Option<&Value>,
+    name: Option<&Value>,
+    details: Option<&Value>,
+    at: PointArg,
+    size: Option<Size>,
+) -> Applied<Cow<'a, Workspace>> {
+    let view = find_view(ws, view_id);
+    let name = match name {
+        Some(Value::String(n)) => trim(n),
+        _ => return Err(NotApplied::Odd("name is no text".into())),
+    };
+    let Some(view) = view else {
+        return Ok(Cow::Borrowed(ws));
+    };
+    if name.is_empty() || !among(ELEMENT_KINDS, kind) {
+        return Ok(Cow::Borrowed(ws));
+    }
+    if view.scope.is_some() {
+        return Err(unported("a view inside a box"));
+    }
+    let kind = kind.and_then(Value::as_str).unwrap_or_default();
+    let details = match details {
+        None => None,
+        given => details_of(given)?,
+    };
+    let taken: HashSet<&str> = ws.model.objects.iter().map(|o| o.id.as_str()).collect();
+    let id = unique_id(name, &taken);
+    let description = trimmed_maybe(field(details, "description"))?;
+    let technology = if has_technology(kind) {
+        trimmed_maybe(field(details, "technology"))?
+    } else {
+        None
+    };
+    let instances = (kind == "deploymentNode")
+        .then(|| tidy_instances(field(details, "instances")))
+        .flatten();
+    let shape_said = field(details, "shape");
+    let shape = (among(BOX_SHAPES, shape_said) && can_have_shape(kind)).then(|| {
+        shape_said
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string()
+    });
+    let room = size.or_else(|| own_size(shape.as_deref()));
+    let columns = if shape.as_deref() == Some("table") {
+        tidy_columns(field(details, "columns"))?
+    } else {
+        Vec::new()
+    };
+    let icons = if shape.as_deref() != Some("stickyNote") {
+        valid_icons(ws, field(details, "icons")).unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let object = ModelObject {
+        id: id.clone(),
+        kind: kind.to_string(),
+        name: name.to_string(),
+        description: some_text(description),
+        technology: some_text(technology),
+        external: (can_be_external(kind) && field(details, "external") == Some(&Value::Bool(true)))
+            .then_some(true),
+        shape,
+        columns: (!columns.is_empty()).then_some(columns),
+        inside: None,
+        region: None,
+        fill: None,
+        icons: (!icons.is_empty()).then_some(icons),
+        instances,
+        uml: None,
+        sysml: None,
+        view_enclosing: None,
+        svg: None,
+        drawn_text: None,
+        parent: None,
+        tags: None,
+        sources: None,
+    };
+    let position = match wanted_place(view, at, room) {
+        Some(p) => p,
+        None => first_free(view, grid_slot, view.positions.len(), room)?,
+    };
+    let placed = place(view, &id, Some(position), room)?;
+    let mut out = with_view(ws, placed);
+    out.model.objects.push(object);
+    Ok(Cow::Owned(out))
+}
+
+/// `placeObject` on a view of no box: an object of the model that is not on it yet.
+pub fn place_object<'a>(
+    ws: &'a Workspace,
+    view_id: &str,
+    id: &str,
+    at: PointArg,
+) -> Applied<Cow<'a, Workspace>> {
+    let Some(view) = of_no_box(ws, view_id)? else {
+        return Ok(Cow::Borrowed(ws));
+    };
+    let Some(found) = object(ws, id) else {
+        return Ok(Cow::Borrowed(ws));
+    };
+    if is_placed(view, id) {
+        return Ok(Cow::Borrowed(ws));
+    }
+    let size = own_size(found.shape.as_deref());
+    let spot = match wanted_place(view, at, size) {
+        Some(p) => p,
+        None => first_free(view, grid_slot, view.positions.len(), size)?,
+    };
+    let placed = place(view, id, Some(spot), size)?;
+    Ok(Cow::Owned(with_view(ws, placed)))
+}
+
+/// `moveObjects`: one drag; a note moved itself does not also go along with its card.
+pub fn move_objects<'a>(
+    ws: &'a Workspace,
+    view_id: &str,
+    moves: Option<&Value>,
+) -> Applied<Cow<'a, Workspace>> {
+    let Some(Value::Array(moves)) = moves else {
+        return Err(NotApplied::Odd("moves are no list".into()));
+    };
+    let mut alone: Vec<&str> = Vec::new();
+    for m in moves {
+        match m.get("object") {
+            Some(Value::String(id)) => alone.push(id),
+            _ if m.is_null() => return Err(NotApplied::Odd("a move is null".into())),
+            _ => return Err(NotApplied::Odd("a move's object is no text".into())),
+        }
+    }
+    let mut moved = Cow::Borrowed(ws);
+    for (m, id) in moves.iter().zip(&alone) {
+        let next = move_object(&moved, view_id, id, m.get("to"), &alone)?;
+        if let Cow::Owned(next) = next {
+            moved = Cow::Owned(next);
+        }
+    }
+    Ok(moved)
+}
+
+fn move_object<'a>(
+    ws: &'a Workspace,
+    view_id: &str,
+    id: &str,
+    to: Option<&Value>,
+    alone: &[&str],
+) -> Applied<Cow<'a, Workspace>> {
+    let Some(view) = of_no_box(ws, view_id)? else {
+        return Ok(Cow::Borrowed(ws));
+    };
+    let Some(&old) = view.positions.get(id) else {
+        return Ok(Cow::Borrowed(ws));
+    };
+    // `old.x === to.x` throws for none; what is some other value JavaScript compares by coercion.
+    let position = match (to, point_arg(to)) {
+        (None | Some(Value::Null), _) => return Err(NotApplied::Odd("a move to no place".into())),
+        (_, PointArg::At(position)) => position,
+        _ => return Err(unported("a move to what is no place")),
+    };
+    if old.x == position.x && old.y == position.y {
+        return Ok(Cow::Borrowed(ws));
+    }
+    let notes: Vec<String> = notes_on(view, id)
+        .into_iter()
+        .filter(|n| !alone.contains(&n.as_str()))
+        .collect();
+    let stuck = is_attached(view, id);
+    if !stuck && !is_free_of(view, position, card_size(view, id), &[id]) {
+        return Ok(Cow::Borrowed(ws));
+    }
+    let mut next = view.clone();
+    next.positions.insert(id.to_string(), position);
+    for note in notes {
+        let was = next.positions[note.as_str()];
+        next.positions.insert(
+            note,
+            Point {
+                x: was.x + position.x - old.x,
+                y: was.y + position.y - old.y,
+            },
+        );
+    }
+    Ok(Cow::Owned(with_view(ws, next)))
+}
+
+/// `notePlaced`: the view with a note put at a place (when it must be free, if it is); none when it cannot go there.
+fn note_placed<'v>(
+    view: &'v View,
+    note: &str,
+    to: PointArg,
+    free: bool,
+) -> Applied<Option<Cow<'v, View>>> {
+    let at = match to {
+        PointArg::None => return Ok(Some(Cow::Borrowed(view))),
+        PointArg::Bad => return Ok(None),
+        PointArg::At(at) => at,
+    };
+    if free && !is_free(view, at, Some(note), None) {
+        return Ok(None);
+    }
+    let Some(old) = view.positions.get(note) else {
+        return Err(NotApplied::Odd("a note that is not on the view".into()));
+    };
+    if old.x == at.x && old.y == at.y {
+        return Ok(Some(Cow::Borrowed(view)));
+    }
+    let mut out = view.clone();
+    out.positions.insert(note.to_string(), at);
+    Ok(Some(Cow::Owned(out)))
+}
+
+/// `attachNote`: a sticky note stuck on another card of a view.
+pub fn attach_note<'a>(
+    ws: &'a Workspace,
+    view_id: &str,
+    note: &str,
+    on: &str,
+    to: PointArg,
+) -> Applied<Cow<'a, Workspace>> {
+    let Some(view) = of_no_box(ws, view_id)? else {
+        return Ok(Cow::Borrowed(ws));
+    };
+    if note == on || !is_placed(view, note) || !is_placed(view, on) {
+        return Ok(Cow::Borrowed(ws));
+    }
+    if !is_sticky_note(object(ws, note)) || is_sticky_note(object(ws, on)) {
+        return Ok(Cow::Borrowed(ws));
+    }
+    let Some(placed) = note_placed(view, note, to, false)? else {
+        return Ok(Cow::Borrowed(ws));
+    };
+    let already = view
+        .attached
+        .as_ref()
+        .and_then(|a| a.get(note))
+        .map(String::as_str)
+        == Some(on);
+    if matches!(placed, Cow::Borrowed(_)) && already {
+        return Ok(Cow::Borrowed(ws));
+    }
+    let placed = placed.into_owned();
+    let mut attached = placed.attached.clone().unwrap_or_default();
+    attached.insert(note.to_string(), on.to_string());
+    Ok(Cow::Owned(with_view(ws, with_attached(placed, attached))))
+}
+
+/// `detachNote`: a sticky note taken off its card, at `to` or where it lies, clear of other cards.
+pub fn detach_note<'a>(
+    ws: &'a Workspace,
+    view_id: &str,
+    note: &str,
+    to: Option<&Value>,
+) -> Applied<Cow<'a, Workspace>> {
+    let Some(view) = of_no_box(ws, view_id)? else {
+        return Ok(Cow::Borrowed(ws));
+    };
+    let Some(attached) = view.attached.as_ref().filter(|a| a.contains_key(note)) else {
+        return Ok(Cow::Borrowed(ws));
+    };
+    let mut rest = attached.clone();
+    rest.shift_remove(note);
+    let loose = with_attached(view.clone(), rest);
+    let Some(&at) = view.positions.get(note) else {
+        return Err(NotApplied::Odd(
+            "a stuck note that is not on the view".into(),
+        ));
+    };
+    // `to ?? nearest ?? at`: only `null` and a left-out `to` fall back; `to !== undefined` asks a free place.
+    let target = match to {
+        None | Some(Value::Null) => PointArg::At(nearest_free(&loose, note, at).unwrap_or(at)),
+        given => point_arg(given),
+    };
+    let Some(placed) = note_placed(&loose, note, target, to.is_some())? else {
+        return Ok(Cow::Borrowed(ws));
+    };
+    let placed = placed.into_owned();
+    Ok(Cow::Owned(with_view(ws, placed)))
+}
+
+/// `canLeaveOff` on a view of no box.
+fn can_leave_off(ws: &Workspace, view: &View, id: &str) -> Applied<bool> {
+    let Some(found) = object(ws, id) else {
+        return Ok(false);
+    };
+    if view.flow.is_some() || view.interaction.is_some() || !is_placed(view, id) {
+        return Ok(false);
+    }
+    if let Some(context) = &view.context {
+        return Ok(id != context);
+    }
+    if view.scope.is_some() {
+        return Err(unported("a view inside a box"));
+    }
+    Ok(view.name.is_none()
+        && found.parent.is_none()
+        && !is_infrastructure_node(Some(found))
+        && !is_deployment_node(Some(found)))
+}
+
+/// `leaveOff`: cards left off a view, which writes them down so as not to bring them back.
+pub fn leave_off<'a>(
+    ws: &'a Workspace,
+    view_id: &str,
+    ids: &[String],
+) -> Applied<Cow<'a, Workspace>> {
+    let Some(view) = find_view(ws, view_id) else {
+        return Ok(Cow::Borrowed(ws));
+    };
+    let mut off = Vec::new();
+    for id in unique(ids) {
+        if can_leave_off(ws, view, &id)? {
+            off.push(id);
+        }
+    }
+    if off.is_empty() {
+        return Ok(Cow::Borrowed(ws));
+    }
+    let gone: HashSet<String> = off.iter().cloned().collect();
+    let kept: HashSet<String> = ws
+        .model
+        .connections
+        .iter()
+        .filter(|c| !gone.contains(&c.from) && !gone.contains(&c.to))
+        .map(|c| c.id.clone())
+        .collect();
+    let mut left = without_cards(view, &gone, &kept);
+    let mut left_off = view.left_off.clone().unwrap_or_default();
+    left_off.extend(off);
+    left.left_off = Some(left_off);
+    Ok(Cow::Owned(
+        kept_attached(Cow::Owned(with_view(ws, left))).into_owned(),
+    ))
+}
+
+/// `showAgain`: a card left off a view shown there again.
+pub fn show_again<'a>(ws: &'a Workspace, view_id: &str, id: &str) -> Applied<Cow<'a, Workspace>> {
+    let Some(view) = find_view(ws, view_id) else {
+        return Ok(Cow::Borrowed(ws));
+    };
+    let Some(old) = view.left_off.as_ref().filter(|l| l.iter().any(|x| x == id)) else {
+        return Ok(Cow::Borrowed(ws));
+    };
+    let left_off: Vec<String> = old.iter().filter(|x| *x != id).cloned().collect();
+    let mut changed = view.clone();
+    changed.left_off = (!left_off.is_empty()).then_some(left_off);
+    let fresh = with_view(ws, changed);
+    let back = sync_view(&fresh, view_id)?.into_owned();
+    match find_view(&back, view_id) {
+        Some(now) if !is_placed(now, id) => {
+            let placed = place_object(&back, view_id, id, PointArg::None)?.into_owned();
+            Ok(Cow::Owned(placed))
+        }
+        _ => Ok(Cow::Owned(back)),
+    }
+}
+
+/// `removeCards`, "Delete" on cards of a view of no box.
+pub fn remove_cards<'a>(
+    ws: &'a Workspace,
+    view_id: &str,
+    ids: &[String],
+) -> Applied<Cow<'a, Workspace>> {
+    let Some(view) = of_no_box(ws, view_id)? else {
+        return Ok(Cow::Borrowed(ws));
+    };
+    let index = view_index(ws, view_id).unwrap_or_default();
+    let cards: Vec<String> = unique(ids)
+        .into_iter()
+        .filter(|id| is_placed(view, id))
+        .collect();
+    let deleted: Vec<String> = cards
+        .iter()
+        .filter(|id| {
+            let found = object(ws, id);
+            if is_infrastructure_node(found) {
+                !ws.views
+                    .iter()
+                    .enumerate()
+                    .any(|(i, v)| i != index && is_placed(v, id))
+            } else {
+                // `objectOf(id)?.parent === view.scope`: an unknown card counts as standing in no box.
+                found.and_then(|o| o.parent.as_ref()).is_none() && view.name.is_none()
+            }
+        })
+        .cloned()
+        .collect();
+    let pruned = remove_objects(ws, &deleted);
+    let Some(left) = find_view(&pruned, view_id) else {
+        return Ok(pruned);
+    };
+    let off: HashSet<String> = cards
+        .iter()
+        .filter(|id| is_placed(left, id))
+        .cloned()
+        .collect();
+    if off.is_empty() {
+        return Ok(pruned);
+    }
+    let kept: HashSet<String> = pruned
+        .model
+        .connections
+        .iter()
+        .filter(|c| !off.contains(&c.from) && !off.contains(&c.to))
+        .map(|c| c.id.clone())
+        .collect();
+    let left = without_cards(left, &off, &kept);
+    let out = with_view(&pruned, left);
+    Ok(Cow::Owned(
+        kept_steps(kept_attached(Cow::Owned(out))).into_owned(),
+    ))
+}
+
+/// `resizeCard`: another size for one card, and another place with it; refused where it would not be free.
+pub fn resize_card<'a>(
+    ws: &'a Workspace,
+    view_id: &str,
+    id: &str,
+    size: Option<&Value>,
+    to: PointArg,
+) -> Applied<Cow<'a, Workspace>> {
+    let Some(view) = of_no_box(ws, view_id)? else {
+        return Ok(Cow::Borrowed(ws));
+    };
+    let Some(&old) = view.positions.get(id) else {
+        return Ok(Cow::Borrowed(ws));
+    };
+    let Some(size) = size_arg(size) else {
+        return Ok(Cow::Borrowed(ws));
+    };
+    let position = match to {
+        PointArg::At(p) => p,
+        _ => old,
+    };
+    let before = card_size(view, id);
+    let same = before.width == size.width
+        && before.height == size.height
+        && old.x == position.x
+        && old.y == position.y;
+    if same || !is_free(view, position, Some(id), Some(size)) {
+        return Ok(Cow::Borrowed(ws));
+    }
+    let mut moved = view.clone();
+    moved.positions.insert(id.to_string(), position);
+    Ok(Cow::Owned(with_view(ws, with_size(moved, id, size))))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn makes_ids_as_the_model_does() {
+        let taken: HashSet<&str> = ["Shop", "Shop2"].into_iter().collect();
+        assert_eq!(unique_id("Shop", &taken), "Shop3");
+        assert_eq!(unique_id("9 lives", &HashSet::new()), "_9lives");
+        assert_eq!(unique_id("Ärger", &HashSet::new()), "rger");
+        assert_eq!(unique_id("!!", &HashSet::new()), "element");
+        assert_eq!(unique_id("__proto__", &HashSet::new()), "__proto__2");
+    }
+
+    #[test]
+    fn fills_the_grid_row_by_row() {
+        assert_eq!(grid_slot(0), Point { x: 40.0, y: 40.0 });
+        assert_eq!(grid_slot(5), Point { x: 360.0, y: 220.0 });
+    }
+}

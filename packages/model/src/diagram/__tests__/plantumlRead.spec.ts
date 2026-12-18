@@ -289,3 +289,27 @@ SHELF(Board)
     expect(left).toEqual(['2 tags', '1 hide or show command'])
   })
 })
+
+describe('the words of a refusal and of the report', () => {
+  it('names the kind that read furthest with its article, and no kind where all stopped on one line', () => {
+    expect(refusal('@startuml\nstart\n:Knead;\nthis is ! no step\n@enduml\n').message).toBe('Cannot read this line of an activity diagram: this is ! no step')
+    expect(refusal('@startuml\nthis is ! no PlantUML\n@enduml\n')).toEqual({ message: 'Cannot read this line of a PlantUML diagram: this is ! no PlantUML', line: 2 })
+  })
+
+  it('says a text without @startuml has none', () => {
+    expect(refusal('classDiagram\n  class A\n')).toEqual({ message: 'Not a PlantUML diagram: it has no @startuml, the line a PlantUML diagram starts with', line: 1 })
+  })
+
+  it("refuses the macros of PlantUML's standard library in words, and keeps C4's own words for C4", () => {
+    const archimate = refusal('@startuml\n!include <archimate/Archimate>\nLAYOUT_LEFT_RIGHT()\nBusiness_Actor(baker, "Baker")\n@enduml\n')
+    expect(archimate).toEqual({ message: "PlantUML's standard library macros (Archimate, AWS, …) are not read: LAYOUT_LEFT_RIGHT()", line: 3 })
+    expect(refusal('@startuml\n!include <awslib/AWSCommon>\nSimpleStorageService(bucket, "Bucket", "files")\n@enduml\n').message).toMatch(/^PlantUML's standard library macros/)
+    expect(refusal('@startuml\nLAYOUT_WITH_LEGEND()\n@enduml\n').message).toMatch(/^C4-PlantUML is not read yet/)
+  })
+
+  it('counts only what is left out or changed: no message without text, the head a message both ways loses, the member a line was drawn to', () => {
+    expect(readPlantUml('@startuml\nBaker -> Till\n@enduml\n').left).toEqual([])
+    expect(readPlantUml('@startuml\nBaker <-> Till : talk\n@enduml\n').left).toEqual(['1 arrow head at the sender of a message both ways'])
+    expect(readPlantUml('@startuml\nclass Loaf {\n  weight : int\n}\nLoaf::weight --> Scale\n@enduml\n').left).toEqual(['1 member a line was drawn to, the line drawn to its class'])
+  })
+})

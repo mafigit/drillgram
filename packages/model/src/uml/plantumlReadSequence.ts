@@ -44,9 +44,13 @@ const PARTICIPANTS: Record<string, { kind: ElementKind; shape?: BoxShape; stereo
 const DECLARATION = /^(create\s+)?(participant|actor|boundary|control|entity|database|collections|queue)\s+(.*)$/i
 
 const NAME = String.raw`"[^"]+"|[\p{L}\p{N}_.$]+`
-/** A message: its ends (`[` and `]`, `?` outside), its arrow, the marks of activation after it, its text. */
+/**
+ * A message: its ends (`[` and `]`, `?` outside; none written, outside too), its arrow (its style in
+ * brackets may stand first, `<[#blue]-`), a slant (`->(10)`), the receiver's alias given on the line,
+ * the marks of activation after it, its text.
+ */
 const MESSAGE = new RegExp(
-  String.raw`^(?<from>${NAME}|\[|\?)?\s*(?<left>(?:(?<![\p{L}\p{N}_])[xo])?(?:<<|<|\/\/|\\\\|\/|\\)?)(?<body>-+(?:\[[^\]]*\])?-*)(?<right>(?:>>|>|\/\/|\\\\|\/|\\)?(?:[xo](?![\p{L}\p{N}_]))?)\s*(?<to>${NAME}|\]|\?)?\s*(?<marks>(?:\s*(?:\+\+|--|\*\*|!!))*)\s*(?<colour>#\S+)?\s*(?::\s*(?<said>.*))?$`,
+  String.raw`^(?<from>${NAME}|\[|\?)?\s*(?<left>(?:(?<![\p{L}\p{N}_])[xo])?(?:<<|<|\/\/|\\\\|\/|\\)?)(?<body>-*\[[^\]]*\]-+|-+(?:\[[^\]]*\])?-*)(?<right>(?:>>|>|\/\/|\\\\|\/|\\)?(?:[xo](?![\p{L}\p{N}_]))?)(?:\((?<slant>\d+)\))?\s*(?<to>${NAME}|\]|\?)?(?:\s+as\s+(?<alias>${NAME}))?\s*(?<marks>(?:\s*(?:\+\+|--|\*\*|!!))*)\s*(?<colour>#\S+)?\s*(?::\s*(?<said>.*))?$`,
   'u',
 )
 
@@ -95,6 +99,15 @@ export function readSequenceDiagram(source: PumlText): { diagram: Diagram; left:
     const known = board.find(name) as SequenceElement | undefined
     if (known) return known
     const made = board.add([name], { kind: 'box', name }, line) as SequenceElement
+    lifelines.push(made)
+    return made
+  }
+
+  /** A lifeline named and given its alias on a message's line, found by that alias. */
+  const aliased = (shown: string, code: string, line: number): SequenceElement => {
+    const known = board.code(code) as SequenceElement | undefined
+    if (known) return known
+    const made = board.add([code], { kind: 'box', name: shown }, line, { shown: [shown] }) as SequenceElement
     lifelines.push(made)
     return made
   }
@@ -170,7 +183,7 @@ export function readSequenceDiagram(source: PumlText): { diagram: Diagram; left:
 
   for (let at = 0; at < lines.length; at++) {
     const line = lines[at]!
-    const { text } = line
+    let { text } = line
     const noted = readNote(lines, at)
     if (noted) {
       at = noted.next - 1
@@ -183,9 +196,15 @@ export function readSequenceDiagram(source: PumlText): { diagram: Diagram; left:
       })
       continue
     }
+    // A message sent at once with the one before (`& Till -> Bank`, teoz's way) is drawn after it.
+    const parallel = /^&\s*/.exec(text)
+    if (parallel) {
+      left.count('message sent with the one before, drawn after it', 'messages sent with the one before, drawn after them', line.line)
+      text = text.slice(parallel[0].length)
+    }
     // A line that reads as a message is one, though its sender is named like a keyword (`Queue -> Till`).
     const message = MESSAGE.exec(text)?.groups
-    const isMessage = message !== undefined && message.from !== undefined && message.to !== undefined
+    const isMessage = message !== undefined && (message.from !== undefined || message.to !== undefined)
     const declared = isMessage ? null : DECLARATION.exec(text)
     if (declared) {
       const made = declare(declared[2]!, declared[3]!, line, at)
@@ -216,7 +235,7 @@ export function readSequenceDiagram(source: PumlText): { diagram: Diagram; left:
       left.count('participant box', 'participant boxes', line.line)
       continue
     }
-    if (/^end\s+box$/i.test(text)) continue
+    if (/^end\s*box$/i.test(text)) continue
     const auto = /^autoactivate\s+(on|off)$/i.exec(text)
     if (auto) {
       autoactivate = auto[1]!.toLowerCase() === 'on'
@@ -285,6 +304,11 @@ export function readSequenceDiagram(source: PumlText): { diagram: Diagram; left:
     const otherwise = /^else\b\s*(.*)$/i.exec(text)
     if (otherwise) {
       const block = open.at(-1)
+      // A group is no fragment of UML's: its branches are read on, the else left out with it.
+      if (block?.operator === 'group') {
+        left.count('branch of a group', 'branches of groups', line.line)
+        continue
+      }
       if (!block?.fragment) cannotRead(WHAT, line)
       const guard = otherwise[1]!.trim().replace(/^\[(.*)\]$/, '$1').trim()
       const operand = { ...(guard !== '' && { guard }), fragments: [] as InteractionFragment[] }
@@ -292,12 +316,13 @@ export function readSequenceDiagram(source: PumlText): { diagram: Diagram; left:
       block!.into = operand.fragments
       continue
     }
-    if (/^end$/i.test(text)) {
+    if (/^end(?:\s*group)?$/i.test(text)) {
       if (!open.pop()) cannotRead(WHAT, line)
       continue
     }
     if (isMessage) {
-      const { from, to, left: start, body, right: end, marks = '', colour, said } = message!
+      const { from = '[', to = ']', left: start, body, right: end, slant, alias, marks = '', colour, said } = message!
+      if (slant !== undefined) left.count('slanted message, drawn straight', 'slanted messages, drawn straight', line.line)
       const dashes = body!.replace(/\[[^\]]*\]/, '')
       if (/\[[^\]]*#/.test(body!) || colour) left.count('message colour', 'message colours', line.line)
       const head = (mark: string) => mark.replace(/[xo]/g, '')
@@ -309,14 +334,16 @@ export function readSequenceDiagram(source: PumlText): { diagram: Diagram; left:
       const outside = (end: string) => end === '[' || end === ']' || end === '?'
       if (outside(sender) || outside(receiver)) {
         if (!outside(sender)) lifeline(readName(sender)!.name, line.line)
-        if (!outside(receiver)) lifeline(readName(receiver)!.name, line.line)
+        if (!outside(receiver)) (alias !== undefined ? aliased(readName(receiver)!.name, readName(alias)!.name, line.line) : lifeline(readName(receiver)!.name, line.line))
         if (outside(sender) && outside(receiver)) cannotRead(WHAT, line)
         if (outside(sender)) left.count('message from outside', 'messages from outside', line.line)
         else left.count('message to outside', 'messages to outside', line.line)
         continue
       }
-      const a = lifeline(readName(sender)!.name, line.line).id
-      const b = lifeline(readName(receiver)!.name, line.line).id
+      // The receiver may be named and given its alias on the line: `-> "Cash register" as Till`.
+      const named = (end: string) => (alias !== undefined && end === to ? aliased(readName(end)!.name, readName(alias)!.name, line.line) : lifeline(readName(end)!.name, line.line))
+      const a = named(sender).id
+      const b = named(receiver).id
       const arrow = reversed ? before : after
       let kind: MessageKind = dashes.length >= 2 ? 'reply' : /^(<<|>>|\/\/|\\\\)$/.test(arrow) ? 'async' : 'sync'
       if (/\*\*/.test(marks)) kind = 'create'

@@ -450,6 +450,17 @@ export function plantumlLines(text: string): PumlText {
         said = (said.slice(0, tags.index) + said.slice(tags.index + tags[0].length)).trim()
       }
     }
+    // A link to a web page (`[[https://… the help]]`) is no part of a drawing: its label stays in a text.
+    const links = said.match(/\[\[[^\]]*\]\]/g)?.length ?? 0
+    if (links > 0) {
+      left.count('link to a web page', 'links to web pages', number, links)
+      said = said
+        .replace(/\s*\[\[([^\]]*)\]\]/g, (_, inside: string) => {
+          const label = inside.replace(/\{[^}]*\}/g, ' ').trim().split(/\s+/).slice(1).join(' ')
+          return label === '' ? '' : ` ${label}`
+        })
+        .trim()
+    }
     const sprites = said.match(SPRITE_IN_TEXT)?.length ?? 0
     if (sprites > 0) left.count('sprite or icon in a text', 'sprites and icons in texts', number, sprites)
     lines.push({ text: said, line: number })

@@ -38,7 +38,7 @@ describe('pale fills', () => {
     expect(nearestFillColour('#e0f2fe')).toBe('blue')
     expect(nearestFillColour('#eff6ff')).toBe('blue')
     expect(nearestFillColour('honeydew')).toBe('green')
-    expect(nearestFillColour('lavender')).toBe('purple')
+    expect(nearestFillColour('lavenderblush')).toBe('pink')
     expect(nearestFillColour('beige')).toBe('yellow')
     expect(nearestFillColour('#e2e8f0')).toBe('grey')
     expect(nearestFillColour('#e9ecef')).toBe('grey')

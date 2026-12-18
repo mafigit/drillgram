@@ -1218,7 +1218,8 @@ Project started 2026-11-03.
   (`readDiagramText` in `lib/pastedKind.ts` picks the reader and names the language read). A
   Docker Compose file says nothing. Colours a file names (CSS names, `rgb()`) are read through
   `colourAsHex` (`diagram/cssColours.ts`) by `nearestFillColour` and `nearestLineColour`; a fill
-  so pale its hue is under 12 % is grey, as for a drawing.
+  of little strength is grey, as for a drawing, unless it is a pale tint (HSL saturation at
+  least 0.5, `max - min` at least 0.04): sky-100 is blue, slate-200 grey, near-white none.
   - Mermaid flowchart (`readFlowchart`): fills from `style`, classes and `classDef default`;
     `-.->` dotted, a `linkStyle` with `stroke-dasharray` dashed; the front matter's title
     (`mermaidFrontMatter.ts`). Subgraphs stay boxes with their nodes inside (J15). Left out,

@@ -52,10 +52,13 @@ function treeOf(text: string): XmiTree {
   if (text.trim() === '') throw new DiagramFormatError('This file is empty: XMI of a UML model was expected.')
   const root = parseXml(text)
   const top = isXmiNamespace(root.ns) && root.local === 'XMI' ? root.children : [root]
-  const model = top.find((one) => isUmlNamespace(one.ns) && (one.local === 'Model' || one.local === 'Package'))
-  // XMI 1.x (UML 1.x: StarUML's and older MagicDraw's files) says its version as `xmi.version`, at a root of no namespace.
-  const old = root.attributes['xmi.version']
-  if (!model && root.local === 'XMI' && old !== undefined) throw new DiagramFormatError(`This is XMI ${old}, of UML 1.x, which Drillgram does not read: export the model as XMI 2.1 or later.`)
+  // A model or a package; else a profile, which is then the model (OMG's SysML.xmi, Eclipse's profiles).
+  const umlRoot = (locals: string[]) => top.find((one) => isUmlNamespace(one.ns) && locals.includes(one.local))
+  const model = umlRoot(['Model', 'Package']) ?? umlRoot(['Profile'])
+  // XMI 1.x (UML 1.x: StarUML's and older MagicDraw's files) says its version as `xmi.version`, at
+  // a root of no namespace, or in a root of its own (an ArgoUML project, `<uml><argo/><XMI/></uml>`).
+  const xmi1 = [root, ...root.children].find((one) => one.local === 'XMI' && one.ns === '' && one.attributes['xmi.version'] !== undefined)
+  if (!model && xmi1) throw new DiagramFormatError(`This is XMI ${xmi1.attributes['xmi.version']}, of UML 1.x, which Drillgram does not read: export the model as XMI 2.1 or later.`)
   if (!model) throw new DiagramFormatError('This file has no UML model: XMI with a uml:Model in it was expected.')
   const byId = new Map<string, XmiElement>()
   for (const element of xmiWalk(root)) if (element.id !== undefined && !byId.has(element.id)) byId.set(element.id, element)
@@ -177,7 +180,7 @@ function umlOf(element: XmiElement, metaclass: string, tree: XmiTree, boxes: Rea
     kind: (keep.kind ?? (metaclass === 'Pseudostate' ? (element.attributes.kind ?? 'initial') : undefined)) as UmlElement['kind'],
     visibility: element.attributes.visibility as UmlElement['visibility'],
     isAbstract: element.attributes.isAbstract === 'true' || keep.isAbstract === 'true' ? (true as const) : undefined,
-    attributes: nonEmpty(own('ownedAttribute').filter((one) => one.attributes.association === undefined && xmiTypeOf(one) !== 'Port').map((one) => attribute(one, tree))),
+    attributes: nonEmpty(own('ownedAttribute').filter((one) => xmiRef(one, 'association') === undefined && xmiTypeOf(one) !== 'Port').map((one) => attribute(one, tree))),
     operations: nonEmpty(own('ownedOperation').map((one) => operation(one, tree))),
     literals: nonEmpty(literals),
     classifier: keep.classifier ?? (metaclass === 'InstanceSpecification' ? referredName(element, 'classifier', tree) : undefined),
@@ -516,6 +519,7 @@ const RELATIONSHIP_METACLASSES: Record<string, string> = {
   Deployment: 'Deployment',
   PackageImport: 'PackageImport',
   PackageMerge: 'PackageMerge',
+  Extension: 'Extension',
 }
 
 /** The properties whose elements are model elements of their own: an unknown one among them is reported. */
@@ -586,7 +590,7 @@ function messageEndpoints(tree: XmiTree): Set<string> {
 
 /** Whether an attribute of a box is a part of it: composite, of no association, in a box that has parts. */
 const isPart = (element: XmiElement, owner: string | undefined) =>
-  xmiTypeOf(element) === 'Property' && element.attributes.aggregation === 'composite' && element.attributes.association === undefined && ['Class', 'Component', 'Node', 'ExecutionEnvironment'].includes(owner ?? '')
+  xmiTypeOf(element) === 'Property' && element.attributes.aggregation === 'composite' && xmiRef(element, 'association') === undefined && ['Class', 'Component', 'Node', 'ExecutionEnvironment'].includes(owner ?? '')
 
 function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRead {
   const notes = new XmiNotes()
@@ -656,6 +660,9 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
     return undefined
   }
   const stereotyped = (id: string) => stereotypesOf(id, tree)
+  // A file that is a profile (UML 15/15): the profile is a box, its packages and stereotypes stand in
+  // it; what else it holds is counted, as of a profile in a model. Its extensions are lines below.
+  const profileRoot = xmiTypeOf(tree.model) === 'Profile'
   const endpoints = messageEndpoints(tree)
   const later: (() => void)[] = []
   // An interaction overview (UML 2.5.1, 17.10; #42): a call behavior action of an interaction is
@@ -720,7 +727,13 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
     if (type === 'Property' && node.local === 'ownedAttribute' && isPart(node, aroundMetaclass)) metaclass = 'Property'
     const call = callOf(node)
     if (call) metaclass = call.metaclass
-    if (metaclass !== undefined && node !== tree.model) {
+    if (profileRoot && node === tree.model) metaclass = 'Profile'
+    else if (profileRoot && type === 'Stereotype') metaclass = 'Stereotype'
+    else if (profileRoot && metaclass !== undefined && metaclass !== 'Package' && MODEL_PROPERTIES.includes(node.local)) {
+      notes.add(type!, 'skipped: in a profile')
+      return
+    }
+    if (metaclass !== undefined && (node !== tree.model || profileRoot)) {
       const id = newId(node, `${type}${elements.length + 1}`)
       const port = metaclass === 'Port'
       const vertex = isStateVertex(metaclass)
@@ -814,7 +827,8 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
       notes.add(type, 'skipped: not supported')
       return
     }
-    if (type === 'Stereotype') return
+    // A stereotype is read where it is applied, unless it is a box of a profile read as the model.
+    if (type === 'Stereotype' && !boxOf.has(node)) return
     for (const child of node.children) visit(child)
   }
   visit(tree.model)
@@ -864,6 +878,17 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
     const box: DiagramElement = defined({ id: idOf(`${through}.${role}`), kind: 'box' as const, name: port.attributes.name ?? '', description: describe(port), attachedTo: part.id, uml })
     portsOfParts.set(key, box)
     elements.push(box)
+    return box
+  }
+  // The metaclasses a profile read as the model extends: a box each, in the profile, made once.
+  const metaclassBoxes = new Map<string, DiagramElement>()
+  const metaclassBox = (name: string) => {
+    let box = metaclassBoxes.get(name)
+    if (!box) {
+      box = { id: idOf.fresh(`metaclass.${name}`), kind: 'box', name, inside: boxOf.get(tree.model)!.id, uml: { metaclass: 'Metaclass' } }
+      metaclassBoxes.set(name, box)
+      elements.push(box)
+    }
     return box
   }
   const relationships: Relationship[] = []
@@ -919,6 +944,15 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
       case 'PackageMerge':
         ;[from, to] = [ownerOf(node), endBox(xmiRef(node, 'mergedPackage'))]
         break
+      case 'Extension': {
+        // A profile's in a model is read where its stereotypes are applied, as before.
+        if (!profileRoot) continue
+        // From the stereotype that owns the end `base_<Metaclass>` to the metaclass it is typed by.
+        const base = memberEnds(node, tree).find((end) => end.parent !== node)
+        const metaclass = base && (referredName(base, 'type', tree) ?? base.attributes.name?.replace(/^base_/, ''))
+        ;[from, to] = [base && ownerOf(base), metaclass ? metaclassBox(metaclass) : undefined]
+        break
+      }
       case 'InstanceSpecification':
         ;[from, to] = xmiChildren(node, 'slot').map((slot) => endBox(xmiRef(slot.children.find((child) => child.local === 'value') ?? slot, 'instance')))
         break

@@ -1303,6 +1303,18 @@ Project started 2026-11-03.
     `!include` or macros), the old activity syntax, diagrams that are no UML (`@startmindmap`).
     Text starting `@startuml` is read as PlantUML whatever format was chosen (`isPlantUmlText`);
     `readDiagramText` refuses it so nothing reads it as another language.
+    Since a probe of 872 real inputs (GitHub projects, real-world-plantuml.com, plantuml.com):
+    elements are known by alias or declared name, by shown name only when that name is unique;
+    class names are scoped by package; nothing is nested in itself (kept where it stood first,
+    counted). Creole and HTML markup is taken out of every text in one helper (`plainText` in
+    `uml/plantumlReadParts.ts`); sprites, icons and web links counted. The preprocessor expands
+    macros with arguments and `!procedure`s (up to 20,000 called lines), joins lines ending in
+    `\`, skips `<style>` blocks, `$tags` and text before `@startuml`; further `@startuml`
+    diagrams of a file are counted. Arrows are read before declarations, so a thing named like a
+    keyword is joined. The report counts only what is left out or drawn differently. Refused
+    too: the standard library's other macros (Archimate, AWS), in their own words; where every
+    kind stops on one line the error names none. Not read yet: activity `label`/`goto`, `-
+    Action` lists, a state declared in two composites (merged).
 - Large imports (2026-12-16): what lies in what, and what an arrow's end is near, is found by
   cells of the plane (`Grid` in `excalidraw.ts`), the cards an import places are placed in one
   pass (`placeEach`, `PlacedCards` in `workspace.ts`), the spread of a file's places is checked

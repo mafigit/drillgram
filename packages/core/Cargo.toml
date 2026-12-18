@@ -1,0 +1,24 @@
+[package]
+name = "drillgram-core"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "Drillgram's core: the workspace, its changes and what a view shows, for the web and every native client"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+indexmap = { version = "2", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+# preserve_order: a JSON object keeps the order of its keys, as a JavaScript object does.
+# float_roundtrip: a number is read back exactly as it was written.
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

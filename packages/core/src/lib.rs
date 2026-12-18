@@ -1,0 +1,18 @@
+//! Drillgram's core: the workspace, its changes and, later, what a view shows and a person's
+//! session, for the web (as WebAssembly) and for every native client (as a library). Only the
+//! presentation is a client's own; everything that decides anything is here, once.
+//!
+//! Ported from the TypeScript code (`packages/model`), which stays the reference until its layer
+//! is switched off: `js/__tests__/differential.spec.ts` applies the same events to the same
+//! workspaces in both and compares the workspaces they give.
+
+pub mod decisions;
+pub mod event;
+pub mod events;
+pub mod hints;
+pub mod icons;
+pub mod js;
+pub mod key;
+pub mod model;
+pub mod tags;
+pub mod wasm;

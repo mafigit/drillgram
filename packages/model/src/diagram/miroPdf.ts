@@ -77,6 +77,11 @@ interface Line {
   heads: DrawnPath[]
   from?: Region
   to?: Region
+  /** Its ends, at `from` and at `to`. */
+  ends: [Point, Point]
+  /** The texts of their own (their blocks, by number) it goes from and to, where no box is at that end. */
+  fromText?: number
+  toText?: number
   captions: DrawnText[]
   /** Whether it is a brace or a bracket beside a comment, a box of its own. */
   comment?: boolean
@@ -683,7 +688,10 @@ function readPage(drawing: Drawing): { diagram: Diagram; left: PageLeft } {
     const around = (!from || !to || from === to) && !atStart && !atEnd ? smallestAround(points) : undefined
     const on = around && [start, end].some((p) => distanceToOutline(p, around.points, true) <= slack) ? around : undefined
     if (on) for (const piece of path.pieces) on.marks.push({ points: piece.points, closed: piece.closed, filled: false, paint: paintOf(path) })
-    else lines.push({ points, path, heads: [...new Set([atStart, atEnd])].flatMap((head) => (head ? [head.path] : [])), from, to, captions: [] })
+    else {
+      const heads = [...new Set([atStart, atEnd])].flatMap((head) => (head ? [head.path] : []))
+      lines.push({ points, path, heads, from, to, ends: atStart && !atEnd ? [end, start] : [start, end], captions: [] })
+    }
   }
 
   // A tall line on its own is a brace or a bracket beside a comment: a box of its own, which
@@ -726,17 +734,6 @@ function readPage(drawing: Drawing): { diagram: Diagram; left: PageLeft } {
   const textHolders = [...boxes].sort((a, b) => areaOf(a.box) - areaOf(b.box))
   const joins = (line: Line) => line.from !== undefined && line.to !== undefined && line.from !== line.to
 
-  // A line that joins no two boxes is kept as drawn, with its arrowheads.
-  for (const line of lines) {
-    if (joins(line) || line.comment) continue
-    loose.push({
-      pieces: line.path.pieces,
-      paint: paintOf(line.path),
-      with: line.heads.map((head) => ({ pieces: head.pieces, paint: paintOf(head) })),
-      name: line.heads.length > 0 ? 'Arrow' : 'Line',
-    })
-  }
-
   // Each text to the box it stands in; a text along a line is its caption; a text in no box
   // and on no line is a box of its own, as a text item of Miro.
   const lone: DrawnText[] = []
@@ -748,6 +745,44 @@ function readPage(drawing: Drawing): { diagram: Diagram; left: PageLeft } {
     else if (line) line.captions.push(text)
     else if (around) around.texts.push(text)
     else lone.push(text)
+  }
+
+  // A line to a text of its own, as Miro joins its text items (a branch of a mind map, a
+  // connector), goes to that text where no box is nearer its end. Miro joins a text at its frame,
+  // round its words: the nearest text, at most about a line and a half of it away (1.6 lines).
+  const blocks = blocksOf(lone)
+  const blockAt = blocks.map((block) => (linesOf(block).length > 0 ? { box: boxOf(block.flatMap((t) => [{ x: t.x, y: t.y }, { x: t.x + t.width, y: t.y + t.height }])), height: Math.max(...block.map((t) => t.height)) } : undefined))
+  /** The nearest text to a point, if one is near enough and nearer than the outline of `region`. */
+  const textNear = (p: Point, region: Region | undefined): number | undefined => {
+    let [found, best] = [undefined as number | undefined, region ? distanceToOutline(p, region.points, true) : Infinity]
+    blockAt.forEach((block, i) => {
+      if (!block) return
+      const d = Math.hypot(Math.max(block.box.left - p.x, 0, p.x - block.box.right), Math.max(block.box.top - p.y, 0, p.y - block.box.bottom))
+      if (d <= block.height * 1.6 && d < best) [found, best] = [i, d]
+    })
+    return found
+  }
+  for (const line of lines) {
+    if (joins(line) || line.comment) continue
+    line.fromText = textNear(line.ends[0], line.from)
+    line.toText = textNear(line.ends[1], line.to)
+    if (line.fromText !== undefined) line.from = undefined
+    if (line.toText !== undefined) line.to = undefined
+  }
+  const linked = (line: Line) => {
+    const [a, b] = [line.from ?? line.fromText, line.to ?? line.toText]
+    return !line.comment && a !== undefined && b !== undefined && a !== b
+  }
+
+  // A line that joins no two boxes is kept as drawn, with its arrowheads.
+  for (const line of lines) {
+    if (linked(line) || line.comment) continue
+    loose.push({
+      pieces: line.path.pieces,
+      paint: paintOf(line.path),
+      with: line.heads.map((head) => ({ pieces: head.pieces, paint: paintOf(head) })),
+      name: line.heads.length > 0 ? 'Arrow' : 'Line',
+    })
   }
 
   // What each box is: a shape of ours, a plain box, or (an outline none of ours matches, holding
@@ -804,7 +839,7 @@ function readPage(drawing: Drawing): { diagram: Diagram; left: PageLeft } {
     })
     layout[id] = rectOf(region.box)
   }
-  blocksOf(lone).forEach((block, i) => {
+  blocks.forEach((block, i) => {
     const [name, ...rest] = linesOf(block)
     if (name === undefined) return
     const id = `t${i + 1}`
@@ -824,12 +859,13 @@ function readPage(drawing: Drawing): { diagram: Diagram; left: PageLeft } {
     elements.push({ id, kind: 'box', name: figure.name, ...(holder && { inside: ids.get(holder)! }), svg: { width: num(card.width), height: num(card.height), parts } })
     layout[id] = card
   })
+  const idOf = (region: Region | undefined, text: number | undefined) => (region ? ids.get(region)! : `t${text! + 1}`)
   const relationships: Relationship[] = lines.flatMap((line) => {
-    if (!joins(line)) return []
+    if (!linked(line)) return []
     const label = linesOf(line.captions).join(' ')
     const colour = line.path.stroke ? nearestLineColour(line.path.stroke) : undefined
     const style = lineStyleOf(paintOf(line.path))
-    return [{ from: ids.get(line.from!)!, to: ids.get(line.to!)!, ...(label !== '' && { label }), ...(colour !== undefined && { colour }), ...(style !== undefined && { line: style }) }]
+    return [{ from: idOf(line.from, line.fromText), to: idOf(line.to, line.toText), ...(label !== '' && { label }), ...(colour !== undefined && { colour }), ...(style !== undefined && { line: style }) }]
   })
   return { diagram: { level: 'context', elements, relationships, layout: { boxes: layout, lines: [] } }, left }
 }

@@ -591,17 +591,23 @@ const PIECES = [
   'shape: ', 'sql_table', 'class', 'sequence_diagram', 'person', 'circle', 'style.fill: ', 'style.stroke: ', 'red', '"#abc"', 'null', 'label: ',
   'vars: {x: 1}', '${x}', '${y}', '|md ', '|', '"""', '#', 'classes: {k: {shape: oval}}', 'class: k', 'layers: {l: {a}}', '...@f', '@g',
   'near: top-center', 'text', 'constraint: primary_key', '+f(): int', 'icon: i', '&shape: circle', '[a; b]', 'direction: up',
+  'layout: ', 'sequence', 'grid', 'sql-table', 'sequence-diagram', 'suspend', 'unsuspend', 'annotation: ', '***', '\\', '\\n', '\\#', 'Style.Fill: ',
+  'classes.k.style.fill: red', 'vars: {m: {shape: circle}}', '${m}', 'NULL',
 ]
 
 /** Statements of D2, nested: files that read, most of them, and reach every part of the reader. */
-const KEYS = ['a', 'b', 'c', 'Box One', '"q.k"', 'a.b', '_.x', '*', '**', 'users.id', 's.alice', 'T']
-const VALUES = ['', ': Label', ': null', ': "two\\nlines"', ': |md\n  # Text\n|', ': ${v}', ': [a; b]', ': @f', ': 1', ': loop [again]', ': ref Pay', ': «create» new']
+const KEYS = ['a', 'b', 'c', 'Box One', '"q.k"', 'a.b', '_.x', '*', '**', '***', 'users.id', 's.alice', 'T', 'k\\.e\\#y']
+const VALUES = ['', ': Label', ': null', ': "two\\nlines"', ': |md\n  # Text\n|', ': ${v}', ': [a; b]', ': @f', ': 1', ': loop [again]', ': ref Pay', ': «create» new', ': one\\ntwo', ': ${m}', ': |md\n  ## *Head* ${v}\n|']
 const SETTINGS = [
   'shape: sql_table', 'shape: class', 'shape: sequence_diagram', 'shape: person', 'shape: image', 'shape: text', 'shape: rectangle', 'style.fill: pink', 'style.fill: B4',
   'style.stroke: "#e53935"', 'style.stroke-dash: 3', 'near: top-center', 'icon: x', 'class: k', 'constraint: [primary_key; x]', 'label: alt',
   'direction: right', 'style.3d: true', 'width: 3', '+m(a int): T', '-f: int', '(a -> b)[0].style.stroke: red', '(* -> *)[*].style.stroke: blue',
   'vars: {v: 1}', 'classes: {k: {shape: oval; style.fill: blue}}', 'layers: {l: {a}}', '*: {&shape: person; style.fill: red}', 'a.style: null',
+  'layout: sequence', 'shape: sequence-diagram', 'shape: sql-table', 'constraint: primary-key', 'layout: grid {columns: 2}', 'elk-layer-constraint: first',
+  'annotation: hot', 'vars: {m: {shape: circle; lid}}', 'classes.k.style.fill: green', '*.class: k', '* -> a', '** -> b', 'a.SHAPE: Circle',
 ]
+/** Settings that suspend: kept out of `statements`, whose files must show all they make. */
+const SUSPENDING = ['**: suspend', '*: unsuspend', '(** -> **)[*]: suspend', '(* -> *)[*]: unsuspend', 'a: suspend', '(a -> b)[0]: unsuspend']
 const statements = fc.letrec<{ block: string; statement: string }>((tie) => ({
   statement: fc.oneof(
     { depthSize: 'small', withCrossShrink: true },
@@ -615,7 +621,8 @@ const statements = fc.letrec<{ block: string; statement: string }>((tie) => ({
 
 describe('readD2: properties', () => {
   it('throws nothing but DiagramFormatError on a line of the text, and every diagram it reads is valid', () => {
-    const texts = fc.oneof(fc.string({ maxLength: 120 }), fc.array(fc.constantFrom(...PIECES), { maxLength: 40 }).map((pieces) => pieces.join('')), statements)
+    const suspending = fc.tuple(statements, fc.array(fc.constantFrom(...SUSPENDING), { maxLength: 4 }), statements).map(([before, said, after]) => [before, ...said, after].join('\n'))
+    const texts = fc.oneof(fc.string({ maxLength: 120 }), fc.array(fc.constantFrom(...PIECES), { maxLength: 40 }).map((pieces) => pieces.join('')), statements, suspending)
     fc.assert(
       fc.property(texts, (text) => {
         let read
@@ -632,6 +639,23 @@ describe('readD2: properties', () => {
         expect(read.left.every((said) => typeof said === 'string' && said !== '')).toBe(true)
       }),
       { numRuns: 600 },
+    )
+  })
+
+  it('reads a file as before when everything in it is suspended and then unsuspended', () => {
+    const ARROWS = ['->', '<->', '--']
+    const tail = ['**: suspend', ...ARROWS.map((arrow) => `(** ${arrow} **)[*]: suspend`), '**: unsuspend', ...ARROWS.map((arrow) => `(** ${arrow} **)[*]: unsuspend`)].join('\n')
+    fc.assert(
+      fc.property(statements, (text) => {
+        let read
+        try {
+          read = readD2(text)
+        } catch {
+          return
+        }
+        expect(readD2(`${text}\n${tail}\n`)).toEqual(read)
+      }),
+      { numRuns: 300 },
     )
   })
 })

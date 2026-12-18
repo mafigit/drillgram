@@ -19,7 +19,7 @@ import type { Interaction, InteractionFragment, InteractionOperand, InteractionO
 // that our own round trip stays exact; one edited by hand until that reader refuses it is read as
 // D2 in general.
 //
-// Read: keys and labels, quoted keys, dotted paths and maps (a key with keys inside it is a box
+// Read: keys and labels, quoted keys, escapes in text without quotes, dotted paths and maps (a key with keys inside it is a box
 // with boxes `inside`, as a flowchart's subgraph is), connections (`->`, `<-`, `<->`, `--`, chains,
 // labels, between nested keys, to a container: to that box), references to connections
 // (`(a -> b)[0]`), `null`, `suspend` and `unsuspend` (what stays suspended is not shown, as in D2;
@@ -76,6 +76,8 @@ interface Statement {
 
 const isSpace = (c: string | undefined) => c === ' ' || c === '\t' || c === '\r' || c === '\f' || c === '\v' || c === ' ' || c === '﻿'
 const ESCAPES: Record<string, string> = { n: '\n', t: '\t' }
+/** Text without quotes, its escapes decoded as D2 does: `\n` a new line, `\t` a tab, any other character itself. */
+const unescaped = (text: string) => text.replace(/\\([^\n])/g, (_, c: string) => ESCAPES[c] ?? c)
 
 // Reading the text into statements.
 
@@ -247,6 +249,10 @@ class Reader {
     const start = this.at
     while (this.at < this.text.length) {
       const ch = this.text[this.at]!
+      if (ch === '\\' && this.text[this.at + 1] !== undefined && this.text[this.at + 1] !== '\n') {
+        this.at += 2
+        continue
+      }
       if (ch === '.' || ch === ':' || ch === ';' || ch === '{' || ch === '}' || ch === '\n') break
       if (inReference && ch === ')') break
       if (ch === '#' && (this.at === start || isSpace(this.text[this.at - 1]))) break
@@ -258,7 +264,7 @@ class Reader {
       this.at = start
       return undefined
     }
-    return { text, quoted: false }
+    return { text: unescaped(text), quoted: false }
   }
 
   private arrow(): Arrow | undefined {
@@ -328,11 +334,15 @@ class Reader {
           continue
         }
       }
+      if (c === '\\' && this.text[this.at + 1] !== undefined && this.text[this.at + 1] !== '\n') {
+        this.at += 2
+        continue
+      }
       if (c === '\n' || c === ';' || c === '{' || c === '}') break
       if (c === '#' && this.at > start && isSpace(this.text[this.at - 1])) break
       this.at++
     }
-    return this.text.slice(start, this.at).trim()
+    return unescaped(this.text.slice(start, this.at).trim())
   }
 
   /** The path of an import: `@people.d2`, `@shared/styles`. */
@@ -383,7 +393,7 @@ class Reader {
       const start = this.at
       for (let c = this.c(); c !== undefined && !';,]\n'.includes(c); c = this.c()) this.at++
       const text = this.text.slice(start, this.at).trim()
-      if (text !== '') items.push({ type: 'text', text, vars: true })
+      if (text !== '') items.push({ type: 'text', text: unescaped(text), vars: true })
     }
   }
 

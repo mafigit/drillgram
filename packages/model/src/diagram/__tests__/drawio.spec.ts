@@ -206,3 +206,74 @@ describe('a file of draw.io', () => {
     )
   })
 })
+
+describe('containers of draw.io', () => {
+  it('reads a container that holds nothing as a box of its shape, and its edges as connections', () => {
+    const read = readDrawio(
+      cells(
+        vertex('hq', 'Main office', 'rounded=1;whiteSpace=wrap;html=1;container=1;fillColor=#d5e8d4;', 0, 0),
+        vertex('shop', 'Corner shop', 'ellipse;container=1;', 0, 140),
+        vertex('life', 'Teller', 'shape=umlLifeline;perimeter=lifelinePerimeter;container=1;', 300, 0, 100, 300),
+        edge('reports', 'Reports to', 'endArrow=classic;', 'shop', 'hq'),
+        edge('asks', '', 'endArrow=classic;', 'shop', 'life'),
+      ),
+    )
+    validateDiagram(read.diagram)
+    const named = (name: string) => read.diagram.elements.find((element) => element.name === name)!
+    expect(named('Main office')).toMatchObject({ kind: 'box', fill: 'green' })
+    expect(named('Corner shop')).toMatchObject({ shape: 'circle' })
+    expect(named('Teller').svg).toBeDefined()
+    expect(read.diagram.layout!.boxes[named('Teller').id]).toMatchObject({ x: 300, y: 0, width: 100, height: 300 })
+    expect(read.diagram.relationships).toEqual([
+      { from: named('Corner shop').id, to: named('Main office').id, label: 'Reports to' },
+      { from: named('Corner shop').id, to: named('Teller').id },
+    ])
+    expect(read.diagram.frames).toBeUndefined()
+    expect(read.left).toEqual({})
+  })
+
+  it('reads a lane that holds nothing as a box, so that a page of lanes alone comes in', () => {
+    const read = readDrawio(cells(vertex('plan', 'Planned', 'swimlane;', 0, 0, 200, 400), vertex('done', 'Finished', 'swimlane;', 200, 0, 200, 400)))
+    expect(read.diagram.elements.map((element) => [element.name, element.kind])).toEqual([
+      ['Planned', 'box'],
+      ['Finished', 'box'],
+    ])
+    expect(read.diagram.layout!.boxes[read.diagram.elements[1]!.id]).toEqual({ x: 200, y: 0, width: 200, height: 400 })
+  })
+
+  it('makes a frame of a container that holds shapes only where they lie, the smallest round each', () => {
+    const read = readDrawio(
+      cells(
+        vertex('region', 'West region', 'container=1;rounded=0;fillColor=none;', 0, 0, 600, 400),
+        vertex('zone', 'Zone a', 'swimlane;', 20, 40, 300, 300),
+        vertex('queue', 'Jobs', 'rounded=0;', 40, 100),
+        vertex('cache', 'Cache', 'rounded=0;', 400, 100),
+        vertex('away', 'Elsewhere', 'rounded=0;', 800, 100),
+        edge('feeds', '', '', 'queue', 'cache'),
+      ),
+    )
+    validateDiagram(read.diagram)
+    const id = (name: string) => read.diagram.elements.find((element) => element.name === name)!.id
+    const frame = (name: string) => read.diagram.frames!.find((one) => one.name === name)!
+    expect(frame('West region').members).toEqual([id('Cache')])
+    expect(frame('Zone a')).toMatchObject({ parent: frame('West region').id, members: [id('Jobs')] })
+    expect(read.diagram.frames).toHaveLength(2)
+    expect(read.diagram.relationships).toEqual([{ from: id('Jobs'), to: id('Cache') }])
+    expect(read.left).toEqual({})
+  })
+
+  it('counts an edge to a container that holds shapes, kept as drawn: a frame takes no connection', () => {
+    const read = readDrawio(
+      cells(
+        vertex('lane', 'Backend', 'swimlane;', 0, 0, 400, 300),
+        vertex('api', 'Api', 'rounded=0;', 20, 60, 120, 60, 'lane'),
+        vertex('user', 'Visitor', 'rounded=0;', 600, 100),
+        edge('uses', '', '', 'user', 'lane'),
+      ),
+    )
+    expect(read.diagram.relationships).toEqual([])
+    expect(read.diagram.elements.find((element) => element.name === 'Arrow')?.svg).toBeDefined()
+    expect(read.left).toEqual({ toFrame: 1 })
+    expect(drawioReportText(read)).toContain('Left out: 1 edge to a container (kept as drawn: a frame takes no connection).')
+  })
+})

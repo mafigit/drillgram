@@ -86,9 +86,9 @@ describe('a state diagram read as Mermaid reads it', () => {
     expect(readMermaidState('%%{\n  init: { "theme": "dark" }\n}%%\nstateDiagram-v2\n  Idle --> Busy').left).toEqual(["1 setting of Mermaid's"])
   })
 
-  it('reads names, descriptions, labels and notes without their markup', () => {
+  it('reads names, descriptions, labels and notes without their markup, a line break in a transition as a space', () => {
     const text = read('  Idle --> Busy : start<br/>now', '  Idle: <b>waits</b> #quot;long#quot;', '  state "**Hot** kiln" as Hot', '  note left of Busy : a <i>short</i> one')
-    expect(text.diagram.relationships.map((r) => [r.label, r.uml])).toEqual([['start\nnow', { metaclass: 'Transition', trigger: 'start\nnow' }]])
+    expect(text.diagram.relationships.map((r) => [r.label, r.uml])).toEqual([['start now', { metaclass: 'Transition', trigger: 'start now' }]])
     expect(text.diagram.elements.map((e) => [e.name, e.description])).toEqual([['Idle', 'waits "long"'], ['Busy', undefined], ['Hot kiln', undefined], ['a short one', undefined]])
   })
 

@@ -3,6 +3,7 @@ import { DiagramFormatError, ELEMENT_ID, nearestFillColour, validateDiagram } fr
 import type { Diagram, DiagramElement, Relationship } from '../diagram/model'
 import { leftOutCounted } from '../diagram/importReport'
 import type { TextRead } from '../diagram/importReport'
+import { mermaidFirstStatement, mermaidLabel, withoutDirectives } from '../diagram/mermaidText'
 import { parseTransitionLabel, vertexShape } from './state'
 import type { PseudostateKind } from './state'
 import { isEnd, isStart, stateTree } from './stateTree'
@@ -24,21 +25,24 @@ import type { StateNode, StateRegion } from './stateTree'
 // what it says, as a drawing (J180): a note is a sticky note stuck on its state, a state filled as
 // its `style` or its classes (`classDef`, `class`, `:::`) give it, the nearest of ours. What only
 // says how Mermaid draws it is left out and said, counted (`TextRead.left`): a direction other than
-// top to bottom, styles of outlines and text, the accessible title and description.
-
-/** The first line that says something, after a front matter: not empty, no comment, no Markdown fence. */
-function firstStatement(text: string): string {
-  const lines = text.split('\n').map((line) => line.trim()).filter((line) => line !== '' && !line.startsWith('%%') && !line.startsWith('```'))
-  if (lines[0] === '---') {
-    const end = lines.indexOf('---', 1)
-    return end < 0 ? '' : (lines[end + 1] ?? '')
-  }
-  return lines[0] ?? ''
-}
+// top to bottom, styles of outlines and text, click actions, the accessible title and description,
+// Mermaid's settings (a directive `%%{init: …}%%`, a front matter's `config`). A state's id may
+// start with a digit or hold a dash: it gets an id of ours made from it, its name stays. Names,
+// descriptions, labels and notes are read without their markup (`mermaidLabel`).
 
 /** Whether a text is a Mermaid state diagram: it starts with `stateDiagram` (or `stateDiagram-v2`). */
 export function isStateDiagram(text: string): boolean {
-  return /^stateDiagram(-v2)?(\s|$)/.test(firstStatement(text))
+  return /^stateDiagram(-v2)?(\s|$)/.test(mermaidFirstStatement(text))
+}
+
+/** A line without the comment (`%%`) at its end; `%%` in quotes is text. */
+function withoutComment(line: string): string {
+  let quoted = false
+  for (let at = 0; at < line.length - 1; at++) {
+    if (line[at] === '"') quoted = !quoted
+    else if (!quoted && line[at] === '%' && line[at + 1] === '%' && (at === 0 || /\s/.test(line[at - 1]!))) return line.slice(0, at)
+  }
+  return line
 }
 
 // Writing.
@@ -94,7 +98,7 @@ interface Block {
 }
 
 const ID = String.raw`[^\s"{}<>:]+?`
-const STATE = new RegExp(String.raw`^state\s+(?:"([^"]*)"\s+as\s+)?(${ID})\s*(?:<<\s*(\w+)\s*>>)?\s*(\{)?$`)
+const STATE = new RegExp(String.raw`^state\s+(?:"([^"]*)"\s+as\s+)?(${ID})\s*(?:<<\s*(\w+)\s*>>|\[\[\s*(\w+)\s*\]\])?\s*(?:(\{)|:\s*(.*))?$`)
 const TRANSITION = new RegExp(String.raw`^(\[\*\]|${ID})(?::::([\w-]+))?\s*-->\s*(\[\*\]|${ID})(?::::([\w-]+))?(?:\s*:\s*(.*))?$`)
 const DESCRIPTION = new RegExp(String.raw`^(${ID})\s*:\s*(.*)$`)
 const BARE = new RegExp(String.raw`^(${ID})(?::::([\w-]+))?$`)
@@ -113,7 +117,8 @@ function properties(said: string): Map<string, string> {
 }
 
 /** Reads a Mermaid state diagram for the import, with what it leaves out; throws `DiagramFormatError` with a 1-based `line`. */
-export function readMermaidState(text: string): TextRead {
+export function readMermaidState(source: string): TextRead {
+  const { body: text, directives } = withoutDirectives(source)
   const elements = new Map<string, DiagramElement & { at?: number }>()
   const relationships: Relationship[] = []
   /** How many regions each composite state has. */
@@ -132,7 +137,9 @@ export function readMermaidState(text: string): TextRead {
   const classFills = new Map<string, string>()
   const classesOf = new Map<string, string[]>()
   const ownFill = new Map<string, string>()
-  const left = { direction: undefined as string | undefined, styles: 0, accessible: new Set<'title' | 'description'>(), settings: false }
+  const left = { direction: undefined as string | undefined, styles: 0, clicks: 0, accessible: new Set<'title' | 'description'>(), settings: false }
+  /** A composite state declared without its brace: the next line may open it. */
+  let pending: string | undefined
   let inDescription = false
   const styled = (said: Map<string, string>) => {
     if ([...said.keys()].some((key) => key !== 'fill')) left.styles++
@@ -145,7 +152,6 @@ export function readMermaidState(text: string): TextRead {
   const state = (id: string, line: number): DiagramElement & { at?: number } => {
     let found = elements.get(id)
     if (!found) {
-      if (!ELEMENT_ID.test(id)) throw new DiagramFormatError(`A state needs a name of letters, digits and _: ${id}`, line)
       const { holder, region } = here()
       found = { id, kind: 'box', name: id, ...(holder !== undefined && { inside: holder, at: region }), uml: { metaclass: 'State' } }
       elements.set(id, found)
@@ -175,7 +181,7 @@ export function readMermaidState(text: string): TextRead {
 
   text.split('\n').forEach((raw, index) => {
     const line = index + 1
-    const content = raw.trim()
+    const content = (inNote ? raw : withoutComment(raw)).trim()
     if (content.startsWith('```')) return
     if (!started && frontMatter !== 'after' && content === '---') {
       frontMatter = frontMatter === 'before' ? 'inside' : 'after'
@@ -197,11 +203,17 @@ export function readMermaidState(text: string): TextRead {
       started = true
       return
     }
+    if (content === '{' && pending !== undefined) {
+      blocks.push({ holder: pending, region: 0 })
+      pending = undefined
+      return
+    }
+    pending = undefined
     if (inNote) {
       if (/^end\s+note$/.test(content)) {
         notes.push({ ...inNote, line })
         inNote = undefined
-      } else inNote.lines.push(content)
+      } else inNote.lines.push(...mermaidLabel(content).split('\n').map((said) => said.trim()))
       return
     }
     const note = NOTE.exec(content)
@@ -209,10 +221,14 @@ export function readMermaidState(text: string): TextRead {
       // On a state in this block: its id, the state made if it is not yet.
       const on = state(note[1]!, line).id
       if (note[2] === undefined) inNote = { on, lines: [] }
-      else notes.push({ on, lines: [note[2].trim()], line })
+      else notes.push({ on, lines: mermaidLabel(note[2]).split('\n').map((said) => said.trim()), line })
       return
     }
     if (NOTHING.test(content)) return
+    if (/^click\s/.test(content)) {
+      left.clicks++
+      return
+    }
     const direction = /^direction\s+(\w+)$/.exec(content)
     if (direction) {
       const way = direction[1]!.toUpperCase()
@@ -263,21 +279,25 @@ export function readMermaidState(text: string): TextRead {
     }
     const declared = STATE.exec(content)
     if (declared) {
-      const [, name, id = '', stereotype, opens] = declared
+      const [, name, id = '', stereotype, bracketed, opens, description] = declared
       const read = state(id, line)
-      if (name?.trim()) read.name = name.trim()
-      const kind = stereotype?.toLowerCase()
+      if (name?.trim()) read.name = mermaidLabel(name).trim() || read.name
+      const words = mermaidLabel(description ?? '').trim()
+      if (words) read.description = read.description === undefined ? words : `${read.description}\n${words}`
+      const kind = (stereotype ?? bracketed)?.toLowerCase()
       if (kind === 'choice' || kind === 'fork' || kind === 'join') {
         read.uml = { metaclass: 'Pseudostate', kind }
         read.shape = vertexShape(read.uml)!
       }
       if (opens) blocks.push({ holder: read.id, region: 0 })
+      else if (description === undefined && kind === undefined) pending = read.id
       return
     }
     const transition = TRANSITION.exec(content)
     if (transition) {
       const [, from = '', fromClass, to = '', toClass, said] = transition
-      const label = said?.trim()
+      // A transition's label is one line: its trigger, guard and effect are each said on one.
+      const label = said === undefined ? undefined : mermaidLabel(said).replace(/\s*\n\s*/g, ' ').trim()
       classed(from, fromClass)
       classed(to, toClass)
       relationships.push({
@@ -291,7 +311,7 @@ export function readMermaidState(text: string): TextRead {
     const described = DESCRIPTION.exec(content)
     if (described) {
       const read = state(described[1]!, line)
-      const words = described[2]!.trim()
+      const words = mermaidLabel(described[2]!).trim()
       if (words) read.description = read.description === undefined ? words : `${read.description}\n${words}`
       return
     }
@@ -330,14 +350,32 @@ export function readMermaidState(text: string): TextRead {
       ...(inside !== undefined && { inside, at }),
     })
   }
+  // Ids of ours: a state's id that is one keeps it, any other gets one made from it, none taken twice.
+  const ids = new Map<string, string>()
+  const claimed = new Set([...elements.keys()].filter((id) => ELEMENT_ID.test(id)).map((id) => id.toLowerCase()))
+  for (const id of elements.keys()) {
+    if (ELEMENT_ID.test(id)) {
+      ids.set(id, id)
+      continue
+    }
+    let base = id.replace(/[^A-Za-z0-9_]/g, '_')
+    if (!ELEMENT_ID.test(base)) base = `s_${base}`
+    let made = base
+    for (let n = 2; claimed.has(made.toLowerCase()); n++) made = `${base}_${n}`
+    claimed.add(made.toLowerCase())
+    ids.set(id, made)
+  }
+  const idOf = (id: string) => ids.get(id) ?? id
   // A composite state split by `--` has regions; one that is not has one, which is no frame.
-  const all = [...elements.values()].map(({ at, ...element }) => {
+  const all = [...elements.values()].map(({ at, ...given }) => {
+    const element = { ...given, id: idOf(given.id), ...(given.inside !== undefined && { inside: idOf(given.inside) }), ...(given.attachedTo !== undefined && { attachedTo: idOf(given.attachedTo) }) }
     const split = element.inside !== undefined && (regionCount.get(element.inside) ?? 1) > 1
-    const fill = element.uml?.metaclass === 'State' ? fillOf(element.id) : undefined
+    const fill = element.uml?.metaclass === 'State' ? fillOf(given.id) : undefined
     const filled = fill !== undefined ? { ...element, fill } : element
     return split ? { ...filled, region: `Region ${(at ?? 0) + 1}` } : filled
   })
-  const diagram: Diagram = { level: 'context', ...(title !== undefined && { title }), elements: all, relationships, notation: 'umlState' }
+  const transitions = relationships.map((relationship) => ({ ...relationship, from: idOf(relationship.from), to: idOf(relationship.to) }))
+  const diagram: Diagram = { level: 'context', ...(title !== undefined && { title }), elements: all, relationships: transitions, notation: 'umlState' }
   validateDiagram(diagram)
   const accessible = left.accessible.size === 2 ? 'the accessible title and description' : left.accessible.has('title') ? 'the accessible title' : left.accessible.has('description') ? 'the accessible description' : undefined
   return {
@@ -345,7 +383,9 @@ export function readMermaidState(text: string): TextRead {
     left: [
       left.direction !== undefined ? `the direction "${left.direction}"` : undefined,
       leftOutCounted(left.styles, 'style of outlines or text', 'styles of outlines or text'),
+      leftOutCounted(left.clicks, 'click action', 'click actions'),
       accessible,
+      leftOutCounted(directives, "setting of Mermaid's", "settings of Mermaid's"),
       left.settings ? 'the settings of its front matter' : undefined,
     ].filter((said): said is string => said !== undefined),
   }

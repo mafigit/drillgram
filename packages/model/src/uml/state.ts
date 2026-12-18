@@ -71,9 +71,12 @@ export function transitionLabel(parts: TransitionParts & { metaclass?: string })
   return said === '' ? undefined : said
 }
 
-/** The parts of a transition from what UML writes on its line, each trimmed; the absent ones left out. */
+/**
+ * The parts of a transition from what UML writes on its line, each trimmed; the absent ones left
+ * out. The slash of a line break (`<br/>`) is none that starts the effect.
+ */
 export function parseTransitionLabel(text: string): TransitionParts {
-  const found = /^([^[/]*?)\s*(?:\[([^\]]*)\])?\s*(?:\/(.*))?$/s.exec(text.trim())
+  const found = /^((?:[^[/<]|<br\s*\/>|<)*?)\s*(?:\[([^\]]*)\])?\s*(?:\/(.*))?$/is.exec(text.trim())
   if (!found) return { trigger: text.trim() }
   const [, trigger, guard, effect] = found.map((part) => part?.trim())
   return { ...(trigger && { trigger }), ...(guard && { guard }), ...(effect && { effect }) }

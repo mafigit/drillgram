@@ -102,7 +102,7 @@ a.b.c -> d
       'c->d',
     ])
     expect(read.diagram.relationships[4]!.label).toBe('copies nightly')
-    expect(read.left).toEqual(['the arrow back of 1 connection both ways', '1 connection without arrows'])
+    expect(read.left).toEqual(['the back arrow of 1 two-way connection', '1 connection without arrows'])
   })
 
   it('keys are the same in upper and lower case; ids are made unique', () => {

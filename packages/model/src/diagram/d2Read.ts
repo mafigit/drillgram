@@ -535,7 +535,9 @@ class Board {
   readonly imports: string[] = []
   readonly boards: Record<(typeof BOARDS)[number], string[]> = { layers: [], scenarios: [], steps: [] }
   readonly settings: string[] = []
+  /** Globs with filters not read: how many, and the settings they would give. */
   globsNotApplied = 0
+  readonly globSettingsNotApplied: string[] = []
   private seq = 1
   private readonly lazy: LazyEdges[] = []
 
@@ -921,22 +923,19 @@ class Board {
       const supported = filters.every(
         (filter) => (isKeyword(filter.path[0]!) || (!filter.path[0]!.quoted && filter.path[0]!.text.toLowerCase() === 'leaf')) && (filter.value === undefined || filter.value.type === 'text' || filter.value.type === 'array'),
       )
+      const { what } = statement
+      const path = what.kind === 'ref' ? what.rest : (what as { path: Path }).path
+      const keyword = what.kind === 'ref' ? 0 : keywordAt(path)
+      const rest = keyword < 0 ? [] : path.slice(keyword).map((s) => s.text.toLowerCase())
       if (!supported) {
         this.globsNotApplied++
+        this.globSettingsNotApplied.push(...this.given(statement.map ?? [], statement.value, vars, statement.line, rest).keys())
         continue
       }
-      const { what } = statement
-      let targets: Target[]
-      let rest: string[]
-      if (what.kind === 'ref') {
-        targets = this.matchEdges(scope, what, statement.line).filter((edge) => edge.seq < (glob.until ?? Infinity))
-        rest = what.rest.map((s) => s.text.toLowerCase())
-      } else {
-        const path = (what as { path: Path }).path
-        const keyword = keywordAt(path)
-        targets = matchGlob(scope, keyword < 0 ? path : path.slice(0, keyword)).filter((obj) => obj.seq < (glob.until ?? Infinity))
-        rest = keyword < 0 ? [] : path.slice(keyword).map((s) => s.text.toLowerCase())
-      }
+      const targets: Target[] =
+        what.kind === 'ref'
+          ? this.matchEdges(scope, what, statement.line).filter((edge) => edge.seq < (glob.until ?? Infinity))
+          : matchGlob(scope, keyword < 0 ? path : path.slice(0, keyword)).filter((obj) => obj.seq < (glob.until ?? Infinity))
       for (const target of targets) {
         if (!this.passes(target, filters, vars)) continue
         const fields = given.get(target) ?? new Map<string, Said>()
@@ -1084,6 +1083,8 @@ const isSequence = (obj: Obj) => {
   const shape = shapeOf(obj)
   return shape === 'sequence_diagram' || shape === 'sequence-diagram' || obj.fields.get('layout')?.text.trim().toLowerCase() === 'sequence'
 }
+/** A note's shape is part of the note counted. */
+const NOTE_SETTINGS: ReadonlySet<string> = new Set(['shape'])
 /** The settings that make a sequence diagram one, taken when it is read as one. */
 const SEQUENCE_SETTINGS = ['shape', 'layout']
 const yes = (said: Said | undefined) => said !== undefined && !['false', '0', ''].includes(said.text.trim().toLowerCase())
@@ -1245,7 +1246,7 @@ class Left {
       ...count(this.opacities, 'opacity', 'opacities'),
       ...listedCount(this.styles, 'other style', 'other styles'),
       ...count(this.arrowheads, 'arrowhead', 'arrowheads'),
-      ...(this.bothWays > 0 ? [`the ${this.bothWays === 1 ? 'arrow' : 'arrows'} back of ${counted(this.bothWays, 'connection', 'connections')} both ways`] : []),
+      ...(this.bothWays > 0 ? [`the back ${this.bothWays === 1 ? 'arrow' : 'arrows'} of ${counted(this.bothWays, 'two-way connection', 'two-way connections')}`] : []),
       ...count(this.noArrows, 'connection without arrows', 'connections without arrows'),
       ...(this.columnEnds > 0 ? [`the columns at the ends of ${counted(this.columnEnds, 'connection', 'connections')}`] : []),
       ...listedCount(this.constraints, 'column constraint', 'column constraints'),
@@ -1253,7 +1254,11 @@ class Left {
       ...count(this.notes, 'note', 'notes'),
       ...count(this.groups, 'group of messages', 'groups of messages'),
       ...(this.sequences > 0 ? [`the order of the messages of ${counted(this.sequences, 'sequence diagram', 'sequence diagrams')}`] : []),
-      ...count(board.globsNotApplied, 'glob not applied', 'globs not applied'),
+      ...(board.globsNotApplied > 0
+        ? [
+            `${counted(board.globsNotApplied, 'glob with a filter Drillgram does not read', 'globs with filters Drillgram does not read')}${board.globSettingsNotApplied.length > 0 ? ` (setting ${names(board.globSettingsNotApplied)})` : ''}`,
+          ]
+        : []),
       ...listedCount(this.settings, 'other setting', 'other settings'),
     ]
   }
@@ -1567,7 +1572,7 @@ class Builder {
       this.groupBoxes.add(group)
     }
     for (const group of read.groups) if (inside && !reached.has(group)) boxOf.set(group, sequence)
-    for (const note of read.notes) this.left.account(note, 'box', new Set())
+    for (const note of read.notes) this.left.account(note, 'box', NOTE_SETTINGS)
     for (const [key, actor] of read.actorOf) {
       if (key !== actor) this.left.account(key, 'box', new Set())
       for (const below of allObjects(key)) if (!read.notes.includes(below)) this.left.account(below, 'box', new Set())
@@ -1627,7 +1632,7 @@ class Builder {
           found.push({
             seq: note.seq,
             make: () => {
-              this.left.account(note, 'box', new Set())
+              this.left.account(note, 'box', NOTE_SETTINGS)
               return [{ id: fragmentId(note), operator: 'ref', operands: [], text: ref[1]!.trim(), covers: [this.idOf(read.actorOf.get(child)!)] }]
             },
           })
@@ -1675,7 +1680,7 @@ class Builder {
     }
     number(fragments)
     this.left.notes += notesLeft.length
-    for (const note of notesLeft) this.left.account(note, 'box', new Set())
+    for (const note of notesLeft) this.left.account(note, 'box', NOTE_SETTINGS)
     this.left.groups += groupsLeft.length
     const elements = read.actors.map((actor) => this.element(actor, undefined))
     // Spans on the actors draw what the messages say: nothing more to count than their settings.

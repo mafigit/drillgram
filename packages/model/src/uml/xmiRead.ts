@@ -53,6 +53,9 @@ function treeOf(text: string): XmiTree {
   const root = parseXml(text)
   const top = isXmiNamespace(root.ns) && root.local === 'XMI' ? root.children : [root]
   const model = top.find((one) => isUmlNamespace(one.ns) && (one.local === 'Model' || one.local === 'Package'))
+  // XMI 1.x (UML 1.x: StarUML's and older MagicDraw's files) says its version as `xmi.version`, at a root of no namespace.
+  const old = root.attributes['xmi.version']
+  if (!model && root.local === 'XMI' && old !== undefined) throw new DiagramFormatError(`This is XMI ${old}, of UML 1.x, which Drillgram does not read: export the model as XMI 2.1 or later.`)
   if (!model) throw new DiagramFormatError('This file has no UML model: XMI with a uml:Model in it was expected.')
   const byId = new Map<string, XmiElement>()
   for (const element of xmiWalk(root)) if (element.id !== undefined && !byId.has(element.id)) byId.set(element.id, element)
@@ -617,10 +620,15 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
   }
   // OCL constraints (J113, #42): which are in OCL, their text, what they constrain.
   const onRelationships: { relationship: string; constraint: string }[] = []
-  const isOcl = (node: XmiElement) => {
+  /** The language a constraint's specification names; none when it names none, or an empty one. */
+  const languageOf = (node: XmiElement) => {
     const said = node.children.find((child) => child.local === 'specification')
     const language = said && (said.children.find((child) => child.local === 'language')?.text ?? said.attributes.language)
-    return language === undefined || /^ocl$/i.test(language.trim())
+    return language === undefined || language.trim() === '' ? undefined : language.trim()
+  }
+  const isOcl = (node: XmiElement) => {
+    const language = languageOf(node)
+    return language === undefined || /^ocl$/i.test(language)
   }
   /** A constraint's OCL: its body when that says its clauses, else the body as a clause of that kind and its name. */
   const oclOf = (node: XmiElement, kind: string) => {
@@ -726,7 +734,7 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
         elements.push(defined({ id, kind: 'box' as const, name: name ?? constraintName(specification), shape: 'stickyNote' as const, attachedTo: on.id, inside: on.inside, uml: { metaclass: 'Constraint' as const, specification } }))
         return
       }
-      const language = said && (said.children.find((child) => child.local === 'language')?.text ?? said.attributes.language)
+      const language = languageOf(node)
       elements.push(defined({ id, kind: 'box' as const, name: name ? `${name}: {${body}}` : `{${body}}`, shape: 'stickyNote' as const, attachedTo: on.id, inside: on.inside }))
       notes.add('constraint', `read as a note: not OCL but ${language}`)
       return

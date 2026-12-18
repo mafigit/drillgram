@@ -34,9 +34,11 @@ export function xmlDecode(text: string): string {
   // Most values hold no reference: the import reads every attribute (#43).
   if (!text.includes('&')) return text
   return text.replace(/&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z]+);/g, (whole, name: string) => {
-    if (name.startsWith('#x')) return String.fromCodePoint(parseInt(name.slice(2), 16))
-    if (name.startsWith('#')) return String.fromCodePoint(parseInt(name.slice(1), 10))
-    return ENTITIES[name] ?? whole
+    if (!name.startsWith('#')) return ENTITIES[name] ?? whole
+    const code = name.startsWith('#x') ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10)
+    // Unicode ends at U+10FFFF: a number past it is no character, and the file no XML.
+    if (code > 0x10ffff) throw new DiagramFormatError(`This is no XML: ${whole} refers to no character.`)
+    return String.fromCodePoint(code)
   })
 }
 

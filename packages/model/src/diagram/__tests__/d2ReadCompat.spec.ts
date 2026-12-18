@@ -1,0 +1,90 @@
+import { describe, it, expect } from 'vitest'
+import { readD2 } from '../d2Read'
+import type { Diagram, DiagramElement } from '../model'
+import type { Interaction } from '../../uml/interaction'
+
+// D2 as its own compiler reads it, in the forms d2lang.com's pages and real projects write: the
+// newer keywords and spellings, suspended views, classes and globs in all their places, escapes.
+// Each case was checked against D2's compiler (v0.11 and master); names are made up.
+
+const ends = (diagram: Diagram) => diagram.relationships.map((r) => `${r.from}->${r.to}`)
+const placed = (diagram: Diagram) => diagram.elements.map((e) => [e.id, e.inside])
+
+describe('readD2: layouts and the newer keywords', () => {
+  it('reads `layout: sequence` as a sequence diagram', () => {
+    const read = readD2(`layout: sequence
+glazer -> kiln: load
+kiln -> glazer: fired {style.stroke-dash: 3}
+`)
+    expect(read.diagram.notation).toBe('umlSequence')
+    expect(read.diagram.elements).toEqual<DiagramElement[]>([
+      { id: 'glazer', kind: 'box', name: 'glazer' },
+      { id: 'kiln', kind: 'box', name: 'kiln' },
+    ])
+    expect(read.diagram.interaction).toEqual<Interaction>({
+      lifelines: [{ object: 'glazer' }, { object: 'kiln' }],
+      fragments: [
+        { id: 'm1', kind: 'sync', from: 'glazer', to: 'kiln', text: 'load' },
+        { id: 'm2', kind: 'reply', from: 'kiln', to: 'glazer', text: 'fired' },
+      ],
+    })
+    expect(read.left).toEqual([])
+  })
+
+  it('reads a container of `layout: sequence` or `shape: sequence-diagram` as a sequence diagram', () => {
+    const whole = readD2(`studio: Firing day {
+  layout: sequence
+  glazer -> kiln: load
+}
+`)
+    expect(whole.diagram.notation).toBe('umlSequence')
+    expect(whole.diagram.title).toBe('Firing day')
+    expect(whole.left).toEqual([])
+    const among = readD2(`talk: {
+  shape: sequence-diagram
+  glazer -> kiln: load
+}
+shop
+talk -> shop
+`)
+    expect(placed(among.diagram)).toEqual([
+      ['talk', undefined],
+      ['glazer', 'talk'],
+      ['kiln', 'talk'],
+      ['shop', undefined],
+    ])
+    expect(among.left).toEqual(['the order of the messages of 1 sequence diagram'])
+  })
+
+  it('counts other layouts, grids by layout or map, and ELK layer constraints, and makes no box of them', () => {
+    const read = readD2(`layout: cycle
+yard: {
+  layout: grid {columns: 2}
+  a; b; c
+}
+kiln: {elk-layer-constraint: first}
+rack: {
+  grid-map: |
+    upper lower
+  |
+  upper; lower
+}
+shed: {layout: orthogonal; tool}
+kiln -> yard.a
+`)
+    expect(placed(read.diagram)).toEqual([
+      ['yard', undefined],
+      ['a', 'yard'],
+      ['b', 'yard'],
+      ['c', 'yard'],
+      ['kiln', undefined],
+      ['rack', undefined],
+      ['upper', 'rack'],
+      ['lower', 'rack'],
+      ['shed', undefined],
+      ['tool', 'shed'],
+    ])
+    expect(ends(read.diagram)).toEqual(['kiln->a'])
+    expect(read.left).toEqual(['the layout "cycle"', '1 layout of a container ("orthogonal")', '1 position', '2 grids'])
+  })
+})

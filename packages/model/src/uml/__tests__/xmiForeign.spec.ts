@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
+import { DiagramFormatError } from '../../index'
 import { readXmiDiagram, xmiReportText } from '../../xmiReadEntry'
 
 // Other tools' XMI read true to what it says (#37): what a file says is kept where Drillgram has a
@@ -337,5 +338,35 @@ describe('XMI of other tools: what stands where Drillgram reads no box', () => {
     ])
     expect(lines(read)).toEqual([['fillCan', 'pour', 'ControlFlow', undefined]])
     expect(notes(read)).toEqual([[1, 'StructuredActivityNode', 'read as its nodes: Drillgram has no structured node']])
+  })
+})
+
+describe('XMI of other tools: what a file says, said plainly', () => {
+  const ruled = (language: string) =>
+    xmi21(`<packagedElement xmi:type="uml:Class" xmi:id="lamp" name="Lamp">
+    <ownedAttribute xmi:type="uml:Property" xmi:id="watts" name="watts"/>
+    <ownedRule xmi:type="uml:Constraint" xmi:id="bright" name="bright"><specification xmi:type="uml:OpaqueExpression" xmi:id="s1"${language}><body>watts &gt; 0</body></specification></ownedRule>
+  </packagedElement>`)
+
+  it('reads a constraint whose language is empty as one in no language said: OCL', () => {
+    const read = readXmiDiagram(ruled(' language=""'))
+    expect(read.diagram.elements[1]).toMatchObject({ name: 'bright', attachedTo: 'lamp', uml: { metaclass: 'Constraint', specification: 'inv bright: watts > 0' } })
+    expect(read.report.notes).toEqual([])
+  })
+
+  it('names the language of a constraint read as a note', () => {
+    const read = readXmiDiagram(ruled(' language="Java"'))
+    expect(xmiReportText(read.report)).toBe('2 elements and 0 relationships read. 1 constraint read as a note: not OCL but Java.')
+  })
+
+  it('refuses a reference to no character as no XML, as any other mistake of XML', () => {
+    const text = eclipse('<packagedElement xmi:type="uml:Class" xmi:id="pump" name="Pump &#99999999;"/>')
+    expect(() => readXmiDiagram(text)).toThrow(DiagramFormatError)
+    expect(() => readXmiDiagram(text)).toThrow('This is no XML: &#99999999; refers to no character.')
+  })
+
+  it('says plainly that XMI 1.x, of UML 1.x, is not read', () => {
+    const old = '<?xml version="1.0"?><XMI xmi.version="1.2" xmlns:UML="org.omg.xmi.namespace.UML"><XMI.content><UML:Model xmi.id="m" name="Yard"><UML:Namespace.ownedElement><UML:Class xmi.id="c" name="Hose"/></UML:Namespace.ownedElement></UML:Model></XMI.content></XMI>'
+    expect(() => readXmiDiagram(old)).toThrow('This is XMI 1.2, of UML 1.x, which Drillgram does not read: export the model as XMI 2.1 or later.')
   })
 })

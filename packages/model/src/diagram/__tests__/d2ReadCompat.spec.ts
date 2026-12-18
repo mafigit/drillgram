@@ -90,6 +90,32 @@ kiln -> yard.a
   })
 })
 
+describe('readD2: a box named layout', () => {
+  // D2 v0.11 reads layout as a name; its master refuses that. A layout keyword names a layout.
+  it('reads layout as a box where it names none of D2\'s layouts, as D2 v0.11 does', () => {
+    const read = readD2(`studio: {
+  layout: {
+    label: "Layout engine"
+  }
+  wheel
+}
+studio.wheel -> studio.layout: shapes
+studio.layout -> kiln
+yard: {layout: Plan of the yard}
+`)
+    expect(read.diagram.elements.map((e) => [e.id, e.name, e.inside])).toEqual([
+      ['studio', 'studio', undefined],
+      ['layout', 'Layout engine', 'studio'],
+      ['wheel', 'wheel', 'studio'],
+      ['kiln', 'kiln', undefined],
+      ['yard', 'yard', undefined],
+      ['layout_2', 'Plan of the yard', 'yard'],
+    ])
+    expect(ends(read.diagram)).toEqual(['wheel->layout', 'layout->kiln'])
+    expect(read.left).toEqual([])
+  })
+})
+
 describe('readD2: annotations', () => {
   it('counts annotations on boxes and on connections, and makes no box of them', () => {
     const read = readD2(`kiln.annotation: runs hot

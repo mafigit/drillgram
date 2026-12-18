@@ -56,13 +56,14 @@ describe('flowchartFormat.parse', () => {
   })
 
   it('makes a box of every node, named by its label, whatever its shape', () => {
-    expect(element('px')).toEqual({ id: 'px', kind: 'box', name: 'proxy', inside: 'shop' })
-    expect(element('orddb')).toEqual({ id: 'orddb', kind: 'box', name: 'orders DB', shape: 'cylinder', inside: 'shop' })
-    expect(element('mail')).toEqual({ id: 'mail', kind: 'box', name: 'mailer', inside: 'mailing' })
+    // Filled as its class says, the nearest of ours: a blue so pale it is near grey is grey.
+    expect(element('px')).toEqual({ id: 'px', kind: 'box', name: 'proxy', fill: 'grey', inside: 'shop' })
+    expect(element('orddb')).toEqual({ id: 'orddb', kind: 'box', name: 'orders DB', shape: 'cylinder', fill: 'blue', inside: 'shop' })
+    expect(element('mail')).toEqual({ id: 'mail', kind: 'box', name: 'mailer', fill: 'grey', inside: 'mailing' })
   })
 
   it('makes a box of every subgraph with a name, and puts what is in it inside', () => {
-    expect(element('shop')).toEqual({ id: 'shop', kind: 'box', name: 'Shop platform' })
+    expect(element('shop')).toEqual({ id: 'shop', kind: 'box', name: 'Shop platform', fill: 'grey' })
     expect(element('planned')).toEqual({ id: 'planned', kind: 'box', name: 'Search (planned)', inside: 'shop' })
     expect(element('idx')?.inside).toBe('planned')
     expect(diagram.elements.filter((e) => e.inside === undefined).map((e) => e.id)).toEqual(['shop', 'mailing'])
@@ -75,13 +76,14 @@ describe('flowchartFormat.parse', () => {
 
   it('reads the arrows as connections, each once, and leaves out the links that only lay out', () => {
     expect(diagram.relationships).toEqual([
-      // Drawn twice, once in green: one connection, in green.
-      { from: 'ord', to: 'pay', colour: 'green' },
+      // Drawn twice, once green and dashed: two connections, as two lines are drawn.
+      { from: 'ord', to: 'pay', colour: 'green', line: 'dashed' },
       { from: 'ord', to: 'orddb' },
       { from: 'idx', to: 'sdb' },
       { from: 'idx', to: 'ord' },
       { from: 'mail', to: 'ord' },
-      { from: 'pay', to: 'mail' },
+      { from: 'ord', to: 'pay' },
+      { from: 'pay', to: 'mail', line: 'dotted' },
     ])
   })
 
@@ -96,7 +98,7 @@ describe('flowchartFormat.parse', () => {
       { from: 'd', to: 'e' },
       { from: 'f', to: 'a' },
       { from: 'g', to: 'a' },
-      { from: 'a', to: 'e', label: 'in the night' },
+      { from: 'a', to: 'e', label: 'in the night', line: 'dotted' },
     ])
   })
 
@@ -190,12 +192,12 @@ describe('flowchartFormat.parse', () => {
     )
     validateDiagram(read)
     expect(read.relationships).toEqual([
-      { from: 'a', to: 'b', colour: 'green' },
+      { from: 'a', to: 'b', colour: 'green', line: 'dashed' },
       { from: 'a', to: 'c', label: 'mq', colour: 'orange' },
       // The link that is not drawn counts as one all the same: 3 and 4 are these two.
       { from: 'b', to: 'd', colour: 'blue' },
       { from: 'c', to: 'd', colour: 'blue' },
-      { from: 'd', to: 'a' },
+      { from: 'd', to: 'a', line: 'dotted' },
     ])
   })
 
@@ -283,7 +285,7 @@ describe('importing a flowchart', () => {
     expect(Object.keys(findViewInside(ws, 'Searchplanned')!.positions)).toHaveLength(2)
     // What is connected on that level is drawn there.
     const drawn = ws.model.connections.filter((c) => inside.connections.includes(c.id)).map((c) => `${c.from} ${c.to}`)
-    expect(drawn).toEqual(['orders payments', 'orders ordersDB'])
+    expect(drawn).toEqual(['orders payments', 'orders ordersDB', 'orders payments'])
   })
 
   it('shows on the diagram above that two boxes are connected by what is inside them', () => {

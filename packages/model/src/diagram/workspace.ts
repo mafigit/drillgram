@@ -4762,7 +4762,8 @@ function uniqueId(name: string, taken: Set<string>): string {
   let base = name.replace(/[^A-Za-z0-9_]/g, '') || 'element'
   if (/^[0-9]/.test(base)) base = `_${base}`
   let id = base
-  for (let n = 2; taken.has(id); n++) id = `${base}${n}`
+  // An id is a key of the views' records, and `__proto__` is no key of a plain object.
+  for (let n = 2; taken.has(id) || id === '__proto__'; n++) id = `${base}${n}`
   return id
 }
 

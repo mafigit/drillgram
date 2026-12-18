@@ -1246,6 +1246,18 @@ Project started 2026-11-03.
     colours, line widths, UMLDI's fonts and comments on no diagram are counted in the report.
     MagicDraw's own looks are not read (undocumented). EA's link `Color` is known from a forum
     post only.
+    Since a probe of real files (Eclipse UML2 and Papyrus, EA, Visual Paradigm, StarUML, fUML's
+    copy of OMG's UML.xmi): a child without `xmi:type` takes its property's metaclass
+    (`PROPERTY_TYPES` in `xmiDom.ts`); EA's and Visual Paradigm's messages are found through
+    `sendEvent`/`receiveEvent`, whatever the occurrence is called, and the report says how many
+    messages came; UML 2.0's `ownedMember`, `structuredNode` and `ownedReception` are read; EA's
+    `<provided>`/`<required>` fill the component's interfaces; an id given twice is made unique and
+    counted; boxes inside a package come in where the file draws them (`XmiRead.inside`,
+    `placesInside` in `lib/drawnPlaces.ts`, shared with draw.io). Counted: a profile's contents
+    besides stereotypes, receptions, structured nodes, EA's found and lost message ends. XMI 1.x
+    is refused in plain words. Reading time grows with the file, not its square (4,000 classes
+    and 8,000 relationships: 11 s to 0.2 s). Still refused: a file whose root is a `uml:Profile`,
+    and OMG's own UML.xmi and SysML.xmi ("char '&' is not expected", not looked into).
   - PlantUML (J187, `readPlantUml`, entry `@drillgram/model/plantuml`, read in
     `workers/plantuml.worker.ts` through `lib/plantumlImport.ts`): UML of any tool, the kind told
     as PlantUML tells it, by trying each in its order and taking the first that reads every line

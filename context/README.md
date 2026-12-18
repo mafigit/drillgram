@@ -1175,8 +1175,52 @@ Project started 2026-11-03.
   item lies, a shape or stencil whose name we have no shape for (not a plain rectangle) and an
   image, document, embed or link preview, joined or not, come in as an outline of their size in
   their fill with their text (Miro gives no figure of theirs; an image's address is never
-  fetched). Such a box holds nothing and takes no sticky note. The PDF way has no places: as
-  before.
+  fetched). Such a box holds nothing and takes no sticky note.
+- Imports true to their input (J185, 2026-12-18): every import keeps what its file says where
+  Drillgram has a place for it, and says, counted, what it does not keep: never dropped without a
+  word. A text's reader gives a `TextRead` (`diagram/importReport.ts`: the diagram and `left`, each
+  thing left out in words, "2 click actions"); `textReportText` makes the report "3 boxes and 2
+  connections came in, laid out by Drillgram. Left out: …", which the dialog "Imported from …"
+  (`ImportMenu.vue`, as for a drawing) and the answer of `import_diagram` give alike
+  (`readDiagramText` in `lib/pastedKind.ts` picks the reader and names the language read). A
+  Docker Compose file says nothing. Colours a file names (CSS names, `rgb()`) are read through
+  `colourAsHex` (`diagram/cssColours.ts`) by `nearestFillColour` and `nearestLineColour`; a fill
+  so pale its hue is under 12 % is grey, as for a drawing.
+  - Mermaid flowchart (`readFlowchart`): fills from `style`, classes and `classDef default`;
+    `-.->` dotted, a `linkStyle` with `stroke-dasharray` dashed; the front matter's title
+    (`mermaidFrontMatter.ts`). Subgraphs stay boxes with their nodes inside (J15). Left out,
+    counted: other directions, thick arrows, ends other than one arrowhead, arrows to the node
+    they leave or drawn again (a dashed or coloured second one is a second connection), links and
+    subgraphs that only lay out, styles of outlines and text, icons, pictures, animations and
+    curves, click actions, the accessible title and description, front matter settings.
+  - Mermaid class diagram (`readMermaidClass`): a namespace is a frame of the view round its
+    classes, a note on its own a sticky note (`note for X` stays X's description, as the export
+    writes it), fills from `style`, `classDef`, `cssClass`, `:::`. State diagram
+    (`readMermaidState`): a note is a sticky note stuck on its state, in its state and region;
+    fills as for classes. Sequence diagram (`readMermaidSequence`): notes, boxes, `rect`,
+    `autonumber`, activations of its own and menus are counted, Drillgram's interaction has no
+    place for them.
+  - Mermaid C4 (`readMermaidC4`, `diagram/mermaidC4Read.ts`): as anyone writes it, every element
+    macro (Db a cylinder, Queue a queue, `_Ext`), named arguments, every `Rel` variant (`Rel_Back`
+    reversed, `RelIndex` numbered in its label), `C4Dynamic` read as the diagram of its parts. The
+    first System_ or Container_Boundary standing on the diagram itself, holding no other boundary
+    or one such (J96), is the boundary; every other boundary a frame of the view. Styles and tags
+    give fills, the octagon, line colours and dashes. `mermaidFormat.parse` stays the strict reader
+    of the export's round trip; what the export writes reads the same through both. A deployment
+    diagram's boundaries are counted, as `importDeployment` draws no frames.
+  - Miro PDF (`miroPdfRead`): each box where the page draws it and as large (`Diagram.layout`, the
+    pages one under the other), a shape of ours with its fill, a connection with its colour and
+    dashes (`DrawnPath.dash`, read by `lib/pdfDrawing.ts`; a dash no longer than 1.5 line widths is
+    dotted). Kept as drawn (J181): an outline none of ours matches, a line joining no two boxes, a
+    scribble on a plain box, a small figure in no box, each in the frame it lies in. Counted: lines
+    of no length, outlines of frames we have no shape for. Not checked on a real export yet.
+  - XMI of another tool (`readXmiLooks` in `uml/xmiReadLayout.ts`): Enterprise Architect's fills
+    (`BCol` on the diagram, else the element's `BackColor`; a decimal number, red lowest, -1 its
+    default) and line colours (the link's `Color`, else the connector's `linecolor`); a comment a
+    diagram shows (EA, UMLDI) is a sticky note there, stuck on what it annotates. Border and text
+    colours, line widths, UMLDI's fonts and comments on no diagram are counted in the report.
+    MagicDraw's own looks are not read (undocumented). EA's link `Color` is known from a forum
+    post only.
 - Large imports (2026-12-16): what lies in what, and what an arrow's end is near, is found by
   cells of the plane (`Grid` in `excalidraw.ts`), the cards an import places are placed in one
   pass (`placeEach`, `PlacedCards` in `workspace.ts`), the spread of a file's places is checked

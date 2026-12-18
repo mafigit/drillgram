@@ -893,9 +893,9 @@ A Mermaid flowchart (`flowchart` or `graph`) is read, whichever format was chose
 a box named by its label, every subgraph a box with its nodes inside (a subgraph inside a
 subgraph too), every arrow a connection with its text. The outermost boxes come onto the open
 diagram; the diagram above shows a line where two boxes are connected by what is inside them.
-A node's shape is kept (J53). The import lays the boxes out with the lines the diagram will draw:
+A node's shape is kept (J53), and since J185 its fill and its arrows' dots and dashes. The import lays the boxes out with the lines the diagram will draw:
 one per pair of boxes and way round, with its text or how many it stands for, so two boxes side
-by side have the room for that text between them (fifth test). What else says how the flowchart looks is left out: classes, styles, directions,
+by side have the room for that text between them (fifth test). What else says how the flowchart looks is left out and said in the report (J185): directions,
 links that are not drawn (`~~~`) and subgraphs without a name, whose nodes stand in the box
 around them. One undo takes the import back. The unreadable
 file is refused with its line number ("Line 3") and nothing is added.
@@ -2248,7 +2248,9 @@ from a paste or a token; from a PDF by its outline and what is drawn on it (the 
 subroutine, the rim of a database), all but the Callouts bracket, which the PDF leaves out. The
 board comes onto the open diagram as one change: from a paste or a token each card where it
 stands on the board and as large (larger only where its text needs it), a shape with its fill as
-the nearest of our colours; from a PDF laid out by the layout engine. A frame is a
+the nearest of our colours; from a PDF each box where the page draws it, its fill the nearest of
+ours, a connection with its colour and dashes, and a dialog "Imported from Miro" says what came
+and what was left out (J185). A frame is a
 box with what stands in it inside, and so is a shape drawn round other items (from a paste or a
 token: what it wholly covers is inside it, sticky notes alone stay stuck on it); a sticky note, a shape, a text and a card are boxes named
 by their first line, the rest of their text is the description; a shape keeps its outline
@@ -2257,9 +2259,10 @@ its captions as the label and its colour. What has no shape of ours comes in kep
 (J181) where the paste or the token says where it lies: a shape of a library we have none for
 ("Resize") an outline of its size in its fill with its text, an image, a document or an embed an
 outline named by its title (its picture is never asked for); each red with "Convert to Drillgram
-shape", "Plain" not. Without a place (a PDF) such a shape is a plain box, and an image, a
-document or an embed comes only where a connector ends at it. A connector with a loose end does
-not come. One
+shape", "Plain" not. From a PDF an outline none of ours matches, a line joining no two boxes and
+a scribble come in kept as drawn too; from a paste or a token without a place such a shape is a
+plain box, and an image, a document or an embed comes only where a connector ends at it. A
+connector with a loose end does not come. One
 undo takes it back. What is no copy from Miro, a file that is no PDF, a refused token or a link that is no board is
 said at the field, and nothing comes in.
 
@@ -6131,3 +6134,35 @@ the workspace", but "Remove from the space" for its owners and editors. Ben find
 workspace: it is the space's. His pick copies the icon into the workspace and both see it on
 "Payments". Out of the space, the workspace keeps the icon, drawn as before; the space's library
 is not offered any more, so "Demo Icons" holds only the icon the workspace has.
+
+## J185 A Mermaid diagram comes in as it is written
+
+Test: `apps/web/e2e/j185-mermaid-as-written.spec.ts`
+
+1. Open the app. Press "File", "Import", then "Mermaid", and paste a flowchart with a front
+   matter titled "Checkout", laid out left to right: "Cart" filled light green by its `style`,
+   "Pay" a stadium filled light red by its class (`classDef warn`, `:::warn`), "Mail" a cylinder;
+   "Cart" to "Pay" with the text "pays", "Pay" to "Mail" dotted (`-.->`), "Cart" to "Mail" dashed
+   and blue by its `linkStyle`; a `click` on "Cart". Press "Import diagram", then "Close". Undo.
+2. Import a class diagram: a namespace "Ordering" round "Basket" and "Item", "Basket" made of
+   "Item", a note "Prices include VAT" on its own. Then a state diagram: "Shut" to "Ajar" on
+   "push", a note "Beeps after a minute" right of "Ajar".
+
+Expected: what the text says comes in where Drillgram has a place for it, as a drawing does (J180):
+"Cart" filled green and "Pay" red (the nearest of our colours), "Pay" a stadium, "Mail" a cylinder
+without a fill; "pays" on its line; "Pay" to "Mail" dotted; "Cart" to "Mail" dashed and blue. A
+dialog "Imported from Mermaid" says what came and what was left out: "3 boxes and 3 connections
+came in, laid out by Drillgram. Left out: the direction "LR" and 1 click action." One undo takes it
+back. The namespace is a frame round its two classes and the note on its own a sticky note ("3
+boxes, 1 connection and 1 frame came in, laid out by Drillgram. Nothing was left out."); the
+state's note is a sticky note stuck on "Ajar". What has no place in Drillgram is never dropped
+without a word: a direction other than top to bottom, thick arrows, ends other than one arrowhead,
+an arrow to the node it leaves or drawn twice, links and subgraphs that only lay out, styles of
+outlines and text, icons, pictures, animations, click actions and links, a sequence diagram's
+notes, boxes, highlighted stretches, numbers, activations of its own and menus, the accessible
+title and description, a front matter's settings; Mermaid C4 as anyone writes it (every element
+and relationship macro, named arguments, styles and tags as fills, colours and dashes, more than
+one boundary as frames) says, counted, all it read but did not keep. A text the D2 import reads
+says the same, "Imported from D2"; a Docker Compose file brings its services and says nothing.
+An agent's `import_diagram` answers with the same words (J7).
+

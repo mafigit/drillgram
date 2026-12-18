@@ -1,0 +1,117 @@
+import { describe, expect, it } from 'vitest'
+import fc from 'fast-check'
+import { readXmiDiagram, xmiReportText } from '../../xmiReadEntry'
+
+// Other tools' XMI read true to what it says (#37): what a file says is kept where Drillgram has a
+// place for it, and the rest is counted in the report; nothing is dropped without a word. The files
+// here are made up, written as each tool writes its own.
+
+const ECLIPSE = 'xmi:version="20131001" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmlns:uml="http://www.eclipse.org/uml2/5.0.0/UML"'
+
+/** A model as Eclipse UML2 and Papyrus write it: the model at the root. */
+const eclipse = (body: string) => `<?xml version="1.0" encoding="UTF-8"?>\n<uml:Model ${ECLIPSE} xmi:id="garden" name="Garden">\n${body}\n</uml:Model>\n`
+
+/** A model in XMI 2.1, with the tool's name when given. */
+const xmi21 = (body: string, exporter?: string, after = '') =>
+  `<?xml version="1.0"?>\n<xmi:XMI xmi:version="2.1" xmlns:uml="http://schema.omg.org/spec/UML/2.1" xmlns:xmi="http://schema.omg.org/spec/XMI/2.1">\n${
+    exporter === undefined ? '' : `<xmi:Documentation exporter="${exporter}" exporterVersion="1.0"/>\n`
+  }<uml:Model xmi:type="uml:Model" xmi:id="model" name="Garden">\n${body}\n</uml:Model>\n${after}</xmi:XMI>\n`
+
+const lines = (read: ReturnType<typeof readXmiDiagram>) => read.diagram.relationships.map((one) => [one.from, one.to, one.uml?.metaclass, one.label])
+
+describe('XMI of other tools: children whose property says their metaclass', () => {
+  // Eclipse UML2 and Papyrus leave out `xmi:type` where the property's own type is the element's
+  // (UML 2.5.1's metamodel): a generalization, a transition, a connector, a region.
+  const UNTYPED = eclipse(`
+  <packagedElement xmi:type="uml:Class" xmi:id="tool" name="Tool"/>
+  <packagedElement xmi:type="uml:Class" xmi:id="spade" name="Spade">
+    <ownedAttribute xmi:id="length" name="length"/>
+    <generalization xmi:id="g1" general="tool"/>
+    <interfaceRealization xmi:id="r1" client="spade" supplier="digs" contract="digs"/>
+  </packagedElement>
+  <packagedElement xmi:type="uml:Interface" xmi:id="digs" name="Digs"/>
+  <packagedElement xmi:type="uml:UseCase" xmi:id="plant" name="Plant">
+    <include xmi:id="i1" addition="water"/>
+    <extend xmi:id="e1" extendedCase="weed"/>
+  </packagedElement>
+  <packagedElement xmi:type="uml:UseCase" xmi:id="water" name="Water"/>
+  <packagedElement xmi:type="uml:UseCase" xmi:id="weed" name="Weed"/>
+  <packagedElement xmi:type="uml:Package" xmi:id="beds" name="Beds">
+    <packageImport xmi:id="pi1" importedPackage="paths"/>
+  </packagedElement>
+  <packagedElement xmi:type="uml:Package" xmi:id="paths" name="Paths"/>
+  <packagedElement xmi:type="uml:Node" xmi:id="shed" name="Shed">
+    <deployment xmi:id="d1" client="shed" supplier="planner" deployedArtifact="planner"/>
+  </packagedElement>
+  <packagedElement xmi:type="uml:Artifact" xmi:id="planner" name="planner.jar"/>
+  <packagedElement xmi:type="uml:Component" xmi:id="hub" name="Hub">
+    <ownedAttribute xmi:type="uml:Port" xmi:id="inlet" name="inlet"/>
+    <ownedAttribute xmi:type="uml:Port" xmi:id="outlet" name="outlet"/>
+    <ownedConnector xmi:id="k1" name="through"><end xmi:id="k1a" role="inlet"/><end xmi:id="k1b" role="outlet"/></ownedConnector>
+  </packagedElement>
+  <packagedElement xmi:type="uml:StateMachine" xmi:id="sm" name="Sprinkler">
+    <region xmi:id="top" name="main">
+      <subvertex xmi:id="start" kind="initial"/>
+      <subvertex xmi:id="idle" name="Idle"/>
+      <subvertex xmi:type="uml:State" xmi:id="running" name="Running">
+        <region xmi:id="inner" name="Valves">
+          <subvertex xmi:type="uml:State" xmi:id="open" name="Open"/>
+        </region>
+      </subvertex>
+      <transition xmi:id="t1" source="start" target="idle"/>
+      <transition xmi:id="t2" name="go" source="idle" target="running"/>
+    </region>
+  </packagedElement>`)
+
+  it('reads each relationship whose metaclass only its property says', () => {
+    const read = readXmiDiagram(UNTYPED)
+    expect(lines(read)).toEqual([
+      ['spade', 'tool', 'Generalization', undefined],
+      ['spade', 'digs', 'Realization', undefined],
+      ['plant', 'water', 'Include', undefined],
+      ['plant', 'weed', 'Extend', undefined],
+      ['beds', 'paths', 'PackageImport', undefined],
+      ['planner', 'shed', 'Deployment', undefined],
+      ['inlet', 'outlet', 'Connector', 'through'],
+      ['start', 'idle', 'Transition', undefined],
+      ['idle', 'running', 'Transition', 'go'],
+    ])
+    expect(read.report.relationships).toBe(9)
+    expect(read.report.notes).toEqual([])
+  })
+
+  it("reads a vertex of no metaclass by its kind, an attribute as a property, a state's region by its name", () => {
+    const { diagram } = readXmiDiagram(UNTYPED)
+    const byId = new Map(diagram.elements.map((one) => [one.id, one]))
+    expect(byId.get('start')?.uml).toEqual({ metaclass: 'Pseudostate', kind: 'initial' })
+    expect(byId.get('idle')?.uml).toEqual({ metaclass: 'State' })
+    expect(byId.get('spade')?.uml?.attributes).toEqual([{ name: 'length' }])
+    expect(byId.get('open')).toMatchObject({ inside: 'running', region: 'Valves' })
+  })
+
+  it('reads a file alike with and without the metaclasses its properties say (property)', () => {
+    // Any classes with any generalizations, written once with every `xmi:type` and once without
+    // those UML's metamodel gives by the property.
+    const model = fc.integer({ min: 1, max: 8 }).chain((size) =>
+      fc.record({
+        size: fc.constant(size),
+        general: fc.array(fc.tuple(fc.nat(size - 1), fc.nat(size - 1)), { maxLength: 12 }),
+        attributes: fc.array(fc.nat(size - 1), { maxLength: 6 }),
+      }),
+    )
+    fc.assert(
+      fc.property(model, fc.boolean(), ({ size, general, attributes }, eclipseFile) => {
+        const write = (typed: boolean) => {
+          const type = (metaclass: string) => (typed ? ` xmi:type="uml:${metaclass}"` : '')
+          const classes = Array.from({ length: size }, (_, n) => {
+            const own = attributes.flatMap((at, k) => (at === n ? [`<ownedAttribute${type('Property')} xmi:id="a${k}" name="field${k}"/>`] : []))
+            const generalizations = general.flatMap(([from, to], k) => (from === n ? [`<generalization${type('Generalization')} xmi:id="g${k}" general="c${to}"/>`] : []))
+            return `<packagedElement xmi:type="uml:Class" xmi:id="c${n}" name="Thing${n}">${[...own, ...generalizations].join('')}</packagedElement>`
+          }).join('\n')
+          return eclipseFile ? eclipse(classes) : xmi21(classes)
+        }
+        expect(readXmiDiagram(write(false))).toEqual(readXmiDiagram(write(true)))
+      }),
+    )
+  })
+})

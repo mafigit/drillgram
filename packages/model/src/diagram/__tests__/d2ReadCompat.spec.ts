@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { readD2 } from '../d2Read'
+import { DiagramFormatError } from '../model'
 import type { Diagram, DiagramElement } from '../model'
 import { tidyUmlElement } from '../../uml/model'
 import type { Interaction } from '../../uml/interaction'
@@ -445,6 +446,76 @@ hub
     expect(ends(global.diagram)).toEqual(['pot->hub'])
     expect(global.diagram.elements.map((e) => e.fill)).toEqual(['red', 'red', 'red', 'red'])
     expect(global.left).toEqual([])
+  })
+})
+
+// D2 master's connections with a connection at an end, `(a -> b)[0] -> c`, as its compiler reads
+// them (master 272597b): the connection named is found once the whole board is read, a glob never
+// names one, and the end after it is a box. Drillgram has no connection to a connection: it counts
+// each, and keeps the box at its other end, which D2 makes.
+describe('readD2: connections to connections', () => {
+  const refusal = (text: string) => {
+    try {
+      readD2(text)
+    } catch (error) {
+      expect(error).toBeInstanceOf(DiagramFormatError)
+      return { line: (error as DiagramFormatError).line, message: (error as Error).message }
+    }
+    throw new Error('expected a refusal')
+  }
+
+  it('counts each connection to a connection, from one, both ways and in a container, and keeps the boxes at their other ends', () => {
+    const read = readD2(`oven -> shelf: cools
+timer -> (oven -> shelf)[0]: rings
+(oven -> shelf)[0] -> crate: packs
+(oven -> shelf)[0] <- clerk
+basket.(dough -> tin)[0] -- (oven -> shelf)[0]: {label: then; style.stroke-dash: 3}
+basket: {dough -> tin}
+`)
+    expect(placed(read.diagram)).toEqual([
+      ['oven', undefined],
+      ['shelf', undefined],
+      ['timer', undefined],
+      ['crate', undefined],
+      ['clerk', undefined],
+      ['basket', undefined],
+      ['dough', 'basket'],
+      ['tin', 'basket'],
+    ])
+    expect(read.diagram.relationships).toEqual([{ from: 'oven', to: 'shelf', label: 'cools' }, { from: 'dough', to: 'tin' }])
+    expect(read.left).toEqual(['4 connections to connections'])
+  })
+
+  it('reads a chain through a connection, and one named, restyled, taken away or suspended as D2 does', () => {
+    const read = readD2(`flour -> bowl
+scale -> (flour -> bowl)[0] -> jar: weighs
+((flour -> bowl)[0] -> jar)[0].style.stroke: red
+(scale -> (flour -> bowl)[0])[0]: null
+spoon -> (flour -> bowl)[0]
+spoon: null
+(flour -> bowl)[0] -> sieve: {style.opacity: 0.5}
+((flour -> bowl)[0] -> sieve)[0]: suspend
+`)
+    expect(placed(read.diagram).map(([id]) => id)).toEqual(['flour', 'bowl', 'scale', 'jar', 'sieve'])
+    expect(read.diagram.relationships).toEqual([{ from: 'flour', to: 'bowl' }])
+    expect(read.left).toEqual(['1 connection to a connection'])
+  })
+
+  it('refuses what D2 refuses: a connection named that is not there once all is read, the same at both ends, a glob, a label or arrowhead as an end', () => {
+    expect(refusal('kettle -> cup\nspoon -> (kettle -> cup)[1]\n')).toEqual({ line: 2, message: 'No connection (kettle -> cup)[1] to refer to' })
+    expect(refusal('kettle -> cup\nspoon -> (kettle -> cup)[0]\n(kettle -> cup)[0]: null\n')).toEqual({ line: 2, message: 'No connection (kettle -> cup)[0] to refer to' })
+    expect(refusal('kettle -> cup\n((kettle -> cup)[0] -> spoon)[0].style.stroke: red\n').line).toBe(2)
+    expect(refusal('kettle -> cup\n(kettle -> cup)[0] -> (cup <- kettle)[0]\n').line).toBe(2)
+    expect(refusal('kettle -> cup\n* -> (kettle -> cup)[0]\n').line).toBe(2)
+    expect(refusal('kettle -> cup\nspoon -> (kettle -> cup)[*]\n').line).toBe(2)
+    expect(refusal('kettle -> cup\n(kettle -> cup)[0].label -> spoon\n').line).toBe(2)
+    expect(refusal('kettle -> cup\n(kettle -> cup)[0].target-arrowhead -> spoon\n').line).toBe(2)
+  })
+
+  it('reads a connection named before it is made, as D2 finds it once the whole board is read', () => {
+    const read = readD2('spoon -> (kettle -> cup)[0]\nkettle -> cup\n')
+    expect(placed(read.diagram).map(([id]) => id)).toEqual(['spoon', 'kettle', 'cup'])
+    expect(read.left).toEqual(['1 connection to a connection'])
   })
 })
 

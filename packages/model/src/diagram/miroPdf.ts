@@ -238,6 +238,36 @@ function nearestOutline(found: Point[]): BoxShape | 'plain' | undefined {
   return best[0]
 }
 
+/**
+ * Whether an outline is a rectangle round at its corners (`plain`), and round all along its short
+ * ends (`stadium`): every point on the outline of its box with corners round by one radius.
+ */
+function roundedOf(outline: Point[], box: Box): 'plain' | 'stadium' | undefined {
+  const [w, h] = [widthOf(box), heightOf(box)]
+  const short = Math.min(w, h)
+  if (short <= 0 || outline.length < 8) return undefined
+  // The points and the middles of the runs between them: a corner cut off is no round one.
+  const points = outline.flatMap((p, i) => {
+    const q = outline[(i + 1) % outline.length]!
+    return [p, { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }]
+  })
+  /** How far a point is from the outline of the box with corners round by `r`. */
+  const off = (p: Point, r: number) => {
+    const cx = Math.min(Math.max(p.x, box.left + r), box.right - r)
+    const cy = Math.min(Math.max(p.y, box.top + r), box.bottom - r)
+    const d = Math.hypot(p.x - cx, p.y - cy)
+    return d > 0 ? Math.abs(d - r) : Math.min(p.x - box.left, box.right - p.x, p.y - box.top, box.bottom - p.y)
+  }
+  let best = { worst: Infinity, r: 0 }
+  for (let i = 0; i <= 20; i++) {
+    const r = (short / 2) * (i / 20)
+    const worst = points.reduce((most, p) => Math.max(most, off(p, r)), 0)
+    if (worst < best.worst) best = { worst, r }
+  }
+  if (best.worst > short * 0.03) return undefined
+  return best.r >= short * 0.45 && Math.abs(w - h) > short * 0.1 ? 'stadium' : 'plain'
+}
+
 /** How many bumps an outline has: the times its distance from the middle peaks. */
 function bumps(outline: Point[]): number {
   const reach = outline.map((p) => Math.hypot(p.x - 0.5, p.y - 0.5))
@@ -284,8 +314,9 @@ function outlineOf(region: Region): BoxShape | 'plain' | 'none' {
     const flat = lines.filter((m) => heightOf(m.box) < 0.1)
     const tall = lines.filter((m) => widthOf(m.box) < 0.1)
     if (flat.some((m) => m.box.top > 0.9)) return 'magneticTape'
-    if (flat.length > 0 && tall.length > 0) return 'circlePlus'
-    if (lines.length > 0) return 'circleCross'
+    // A plus or a cross goes from side to side.
+    if (flat.some((m) => widthOf(m.box) > 0.6) && tall.some((m) => heightOf(m.box) > 0.6)) return 'circlePlus'
+    if (lines.some((m) => widthOf(m.box) > 0.5 && heightOf(m.box) > 0.5)) return 'circleCross'
     return 'circle'
   }
   // What is drawn on it: a rim (curved, across the top), bars and heads (straight), the pages
@@ -300,8 +331,11 @@ function outlineOf(region: Region): BoxShape | 'plain' | 'none' {
   }
   if (lines.some((m) => !straight(m.points) && upright(m) && m.box.left > 0.7)) return 'queue'
 
+  // A rectangle round at its corners, however round: a box; round all along its ends, a pill.
+  const rounded = region.curved ? roundedOf(region.points, box) : undefined
+  if (rounded === 'stadium' && region.marks.length === 0) return 'stadium'
   const corners = cornersOf(outline)
-  const found = nearestOutline(corners)
+  const found = rounded === 'plain' ? 'plain' : nearestOutline(corners)
   if (found !== undefined && found !== 'plain') return found
 
   // A box with a narrow tail below it: a callout.
@@ -413,11 +447,16 @@ function blocksOf(texts: DrawnText[]): DrawnText[][] {
   return blocks
 }
 
-/** Dashed or dotted, as a dash pattern of the PDF says: a dot where a dash is no longer than the line is wide. */
+/**
+ * Dashed or dotted, as a dash pattern of the PDF says: a dot where a dash is no longer than 1.5
+ * line widths, by the line's own width (a board exported small draws lines far thinner than a
+ * point); a line of no width given is drawn one point wide.
+ */
 function lineStyleOf(paint: Paint): LineStyle | undefined {
   const dash = paint.dash ?? []
   if (!dash.some((length) => length > 0)) return undefined
-  return dash[0]! <= Math.max(paint.lineWidth ?? 1, 1) * 1.5 ? 'dotted' : 'dashed'
+  const width = paint.lineWidth !== undefined && paint.lineWidth > 0 ? paint.lineWidth : 1
+  return dash[0]! <= width * 1.5 ? 'dotted' : 'dashed'
 }
 
 /** How a figure kept as drawn is painted: in its own colours, black as the theme's text. */
@@ -460,12 +499,50 @@ interface PageLeft {
   frameOutline: number
 }
 
+const farthest = (points: Point[], from: Point) => points.reduce((best, p) => (Math.hypot(p.x - from.x, p.y - from.y) > Math.hypot(best.x - from.x, best.y - from.y) ? p : best), points[0]!)
+
+/**
+ * A line drawn dashed as Chrome's PDF (Skia) draws it in Miro's export: a fill of its dashes, each
+ * a small closed piece, one after the other along the line, as like each other as dashes are. Read
+ * back as the line it is, stroked in the fill's colour, as wide as a dash and dashed as they are;
+ * a ring of them round a shape as its outline. Any other path as it is.
+ */
+function dashesAsLine(path: DrawnPath): DrawnPath {
+  const { pieces } = path
+  if (path.fill === undefined || path.stroke !== undefined || pieces.length < 3 || !pieces.every((piece) => piece.closed && piece.points.length >= 3)) return path
+  const centres = pieces.map((piece) => centre(boxOf(piece.points)))
+  // Each dash measured along the line where it lies (from the dash before it to the one after) and across it.
+  const dashes = pieces.map(({ points }, i) => {
+    const [before, after] = [centres[Math.max(0, i - 1)]!, centres[Math.min(centres.length - 1, i + 1)]!]
+    const way = Math.hypot(after.x - before.x, after.y - before.y) || 1
+    const [ux, uy] = [(after.x - before.x) / way, (after.y - before.y) / way]
+    const along = points.map((p) => p.x * ux + p.y * uy)
+    const across = points.map((p) => p.y * ux - p.x * uy)
+    return { points, length: Math.max(...along) - Math.min(...along), width: Math.max(...across) - Math.min(...across), at: centres[i]! }
+  })
+  const whole = boxOf(pieces.flatMap((piece) => piece.points))
+  const span = Math.hypot(widthOf(whole), heightOf(whole))
+  const dash = median(dashes.map((d) => d.length))
+  const steps = dashes.slice(1).map((d, i) => Math.hypot(d.at.x - dashes[i]!.at.x, d.at.y - dashes[i]!.at.y))
+  const step = median(steps)
+  const alike = dashes.every((d) => d.length <= dash * 3 && d.length <= span * 0.2)
+  const chained = step > 0 && step <= dash * 4 && steps.every((s) => s <= step * 2.5)
+  if (!alike || !chained || dash <= 0) return path
+  const [first, last] = [dashes[0]!, dashes.at(-1)!]
+  const ring = pieces.length >= 8 && Math.hypot(first.at.x - last.at.x, first.at.y - last.at.y) <= step * 2.5
+  const points = ring
+    ? dashes.map((d) => d.at)
+    : [farthest(first.points, dashes[1]!.at), ...dashes.map((d) => d.at), farthest(last.points, dashes.at(-2)!.at)]
+  const lineWidth = median(dashes.map((d) => d.width))
+  return { pieces: [{ points, closed: ring, curved: pieces.some((piece) => piece.curved) }], stroke: path.fill, lineWidth, dash: [dash, Math.max(0, step - dash)] }
+}
+
 /** The boxes and connections a page of a Miro board's vector PDF shows, where it shows them, and what it left out. */
 function readPage(drawing: Drawing): { diagram: Diagram; left: PageLeft } {
   const left: PageLeft = { noLength: 0, frameOutline: 0 }
   const page = drawing.width * drawing.height
-  // A path filled is a closed shape, as the PDF fills it: each piece closed.
-  const painted = drawing.paths.filter((path) => path.pieces.length > 0 && (path.fill || path.stroke))
+  // A path filled is a closed shape, as the PDF fills it: each piece closed. A fill of dashes is a line.
+  const painted = drawing.paths.map(dashesAsLine).filter((path) => path.pieces.length > 0 && (path.fill || path.stroke))
   const closedPaths = painted.filter((path) => path.pieces.every((piece) => piece.closed) || !path.stroke)
   const openPaths = painted.filter((path) => !closedPaths.includes(path) && path.pieces.some((piece) => !piece.closed && piece.points.length > 1))
   // What is drawn behind everything: the board's ground.
@@ -480,7 +557,19 @@ function readPage(drawing: Drawing): { diagram: Diagram; left: PageLeft } {
     const box = boxOf(allPoints(path))
     return Math.max(widthOf(box), heightOf(box)) < size * 0.35 && ends.some((pair) => pair.some((p) => holdsPoint(box, p, slack)))
   }
-  const arrowheads = shapes.filter(isArrowhead).map((path) => ({ box: boxOf(allPoints(path)), path }))
+  // An arrowhead drawn open, a V stroked: small, at the end of a longer line.
+  const spanOf = (path: DrawnPath) => {
+    const box = boxOf(allPoints(path))
+    return Math.max(widthOf(box), heightOf(box))
+  }
+  const openHeads = new Set(
+    openPaths.filter((path) => {
+      const box = boxOf(allPoints(path))
+      const span = spanOf(path)
+      return span > 0 && span < size * 0.35 && openPaths.some((other, i) => other !== path && spanOf(other) > span * 2 && ends[i]!.some((p) => holdsPoint(box, p, slack)))
+    }),
+  )
+  const arrowheads = [...shapes.filter(isArrowhead), ...openHeads].map((path) => ({ box: boxOf(allPoints(path)), path }))
 
   // A shape is often drawn twice, filled and then its outline: one region.
   const regions: Region[] = []
@@ -564,6 +653,7 @@ function readPage(drawing: Drawing): { diagram: Diagram; left: PageLeft } {
   }
   const lines: Line[] = []
   for (const path of openPaths) {
+    if (openHeads.has(path)) continue
     const points = allPoints(path)
     const bounds = boxOf(points)
     if (widthOf(bounds) === 0 && heightOf(bounds) === 0) {
@@ -589,8 +679,9 @@ function readPage(drawing: Drawing): { diagram: Diagram; left: PageLeft } {
     if (atStart) start = tip(atStart.box, end)
     let [from, to] = [nearest(start), nearest(end)]
     if (atStart && !atEnd) [from, to] = [to, from]
-    // A line that joins no two boxes, inside one, is drawn on it: a bar, a rim.
-    const on = (!from || !to || from === to) && !atStart && !atEnd ? smallestAround(points) : undefined
+    // A line that joins no two boxes, inside one and reaching its outline, is drawn on it: a bar, a rim.
+    const around = (!from || !to || from === to) && !atStart && !atEnd ? smallestAround(points) : undefined
+    const on = around && [start, end].some((p) => distanceToOutline(p, around.points, true) <= slack) ? around : undefined
     if (on) for (const piece of path.pieces) on.marks.push({ points: piece.points, closed: piece.closed, filled: false, paint: paintOf(path) })
     else lines.push({ points, path, heads: [...new Set([atStart, atEnd])].flatMap((head) => (head ? [head.path] : [])), from, to, captions: [] })
   }
@@ -603,6 +694,10 @@ function readPage(drawing: Drawing): { diagram: Diagram; left: PageLeft } {
     const b = boxOf(line.points)
     if (heightOf(b) < 2 * widthOf(b) || heightOf(b) < size * 0.3) continue
     const at = normalised(line.points, b)
+    // A brace or a bracket ends at its top and its bottom, on the side it opens to; a curve from
+    // one side to the other (a branch of a mind map) is none.
+    const [first, last] = [at[0]!, at.at(-1)!]
+    if (Math.abs(first.x - last.x) > 0.5 || Math.min(first.y, last.y) > 0.15 || Math.max(first.y, last.y) < 0.85) continue
     const mean = (xs: number[]) => (xs.length > 0 ? xs.reduce((a, x) => a + x, 0) / xs.length : 0.5)
     // Where it is at its middle (a brace's point), and halfway up and down (its spine).
     const middle = at.filter((p) => Math.abs(p.y - 0.5) < 0.08).map((p) => p.x)

@@ -8,6 +8,7 @@ import { readDescriptionDiagram } from '../uml/plantumlReadDescription'
 import { readStateDiagram } from '../uml/plantumlReadState'
 import { readSequenceDiagram } from '../uml/plantumlReadSequence'
 import { readTimingDiagram } from '../uml/plantumlReadTiming'
+import { readActivityDiagram } from '../uml/plantumlReadActivity'
 
 export { isPlantUmlText } from './plantuml'
 export type { TextRead } from './importReport'
@@ -34,7 +35,7 @@ export type { TextRead } from './importReport'
 type KindReader = (source: PumlText) => { diagram: Diagram; left: Tally }
 
 /** The kinds, in the order PlantUML tries them. */
-const READERS: KindReader[] = [readSequenceDiagram, readClassDiagram, readStateDiagram, readDescriptionDiagram, readTimingDiagram]
+const READERS: KindReader[] = [readSequenceDiagram, readClassDiagram, readStateDiagram, readDescriptionDiagram, readActivityDiagram, readTimingDiagram]
 
 /** Reads a PlantUML diagram for the import, with what it left out; throws `DiagramFormatError` with a 1-based `line`. */
 export function readPlantUml(text: string): TextRead {
@@ -53,7 +54,12 @@ export function readPlantUml(text: string): TextRead {
       continue
     }
     const diagram: Diagram = { ...result.diagram, ...(source.title !== undefined && { title: source.title }) }
-    validateDiagram(diagram)
+    // What a reader makes is valid: a diagram that is not is a fault of the reader, not of the file.
+    try {
+      validateDiagram(diagram)
+    } catch (error) {
+      throw new Error(`The PlantUML reader made a diagram that is not valid: ${(error as Error).message}`)
+    }
     result.left.add(source.left)
     return { diagram, left: result.left.words() }
   }

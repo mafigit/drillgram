@@ -217,14 +217,15 @@ export function readDescriptionDiagram(source: PumlText): { diagram: Diagram; le
       if (!open.pop()) throw new DiagramFormatError('Unexpected }', line.line)
       continue
     }
-    const declared = DECLARATION.exec(text)
-    if (declared) {
-      at = declare(declared[1]!, declared[2]!, line, at)
-      continue
-    }
+    // A line is read before the keywords: a thing may be named like one (`Stack --> [Till]`).
     const read = readLink(text)
     if (read) {
       links.push({ read, from: ensure(read.from, line.line), to: ensure(read.to, line.line), line: line.line })
+      continue
+    }
+    const declared = DECLARATION.exec(text)
+    if (declared) {
+      at = declare(declared[1]!, declared[2]!, line, at)
       continue
     }
     const bracketed = BRACKETED.exec(text)

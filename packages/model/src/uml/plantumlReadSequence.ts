@@ -183,7 +183,10 @@ export function readSequenceDiagram(source: PumlText): { diagram: Diagram; left:
       })
       continue
     }
-    const declared = DECLARATION.exec(text)
+    // A line that reads as a message is one, though its sender is named like a keyword (`Queue -> Till`).
+    const message = MESSAGE.exec(text)?.groups
+    const isMessage = message !== undefined && message.from !== undefined && message.to !== undefined
+    const declared = isMessage ? null : DECLARATION.exec(text)
     if (declared) {
       const made = declare(declared[2]!, declared[3]!, line, at)
       at = made.next
@@ -293,9 +296,8 @@ export function readSequenceDiagram(source: PumlText): { diagram: Diagram; left:
       if (!open.pop()) cannotRead(WHAT, line)
       continue
     }
-    const message = MESSAGE.exec(text)?.groups
-    if (message && message.from !== undefined && message.to !== undefined) {
-      const { from, to, left: start, body, right: end, marks = '', colour, said } = message
+    if (isMessage) {
+      const { from, to, left: start, body, right: end, marks = '', colour, said } = message!
       const dashes = body!.replace(/\[[^\]]*\]/, '')
       if (/\[[^\]]*#/.test(body!) || colour) left.count('message colour', 'message colours', line.line)
       const head = (mark: string) => mark.replace(/[xo]/g, '')

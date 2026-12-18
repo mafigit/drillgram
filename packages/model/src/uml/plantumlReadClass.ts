@@ -484,6 +484,12 @@ export function readClassDiagram(source: PumlText): { diagram: Diagram; left: Ta
       open.push({ what: 'json', line, braces: 1 })
       continue
     }
+    // A line is read before the keywords: a class may be named like one (`Object <|-- Crate`).
+    const read = readLink(text)
+    if (read) {
+      link(read, line)
+      continue
+    }
     const object = /^(object|map)\s+(.*)$/i.exec(text)
     if (object) {
       declareObject(object[1]!, object[2]!, line)
@@ -492,11 +498,6 @@ export function readClassDiagram(source: PumlText): { diagram: Diagram; left: Ta
     const declared = DECLARATION.exec(text)
     if (declared) {
       declare(declared[1]!, declared[2]!, line)
-      continue
-    }
-    const read = readLink(text)
-    if (read) {
-      link(read, line)
       continue
     }
     const outside = /^("[^"]+"|[\p{L}\p{N}_.$]+)\s*:\s*(.+)$/u.exec(text)

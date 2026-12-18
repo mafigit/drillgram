@@ -179,12 +179,13 @@ export function readStateDiagram(source: PumlText): { diagram: Diagram; left: Ta
       regions.set(block!.element.id, Math.max(regions.get(block!.element.id) ?? 1, block!.region))
       continue
     }
-    const declared = /^state\s+(.*)$/i.exec(text)
+    // A line is read before the keyword: a state may be named like it (`State --> Open`).
+    const read = readLink(text)
+    const declared = read ? null : /^state\s+(.*)$/i.exec(text)
     if (declared) {
       declare(declared[1]!, line)
       continue
     }
-    const read = readLink(text)
     if (read) {
       if (read.style.hidden) {
         left.count('hidden link', 'hidden links', line.line)

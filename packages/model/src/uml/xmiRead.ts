@@ -503,9 +503,10 @@ function flavourOf(tree: XmiTree): string {
   return `XMI ${version === '20131001' ? '2.5' : version}`
 }
 
-/** A message on a gate that binds to no message on the other side (#45): skipped, and said so. */
-function gateNotes(notes: XmiNotes, skipped: number) {
-  for (let n = 0; n < skipped; n++) notes.add('message', 'skipped: on a gate that binds to no message')
+/** A message on a gate that binds to no message on the other side (#45), and one with an end on no lifeline: skipped, and said so. */
+function gateNotes(notes: XmiNotes, read: { skipped: number; lost: number }) {
+  for (let n = 0; n < read.skipped; n++) notes.add('message', 'skipped: on a gate that binds to no message')
+  for (let n = 0; n < read.lost; n++) notes.add('message', 'skipped: an end of it is on no lifeline')
 }
 
 /** Whether an attribute of a box is a part of it: composite, of no association, in a box that has parts. */
@@ -539,12 +540,14 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
     for (const _other of found.filter((one) => one !== main && !named.includes(one))) notes.add('interaction', 'skipped: one is read at a time')
     const read = readXmiInteraction(main, tree, { own: false, idOf })
     const referred: Record<string, ReferredInteraction> = {}
+    let messages = read.messages
     for (const one of named) {
       const whole = readXmiInteraction(one, tree, { own: false, idOf })
       referred[idOf(one.id!)] = { name: one.attributes.name ?? '', boxes: whole.boxes, interaction: whole.interaction }
-      gateNotes(notes, whole.skipped)
+      messages += whole.messages
+      gateNotes(notes, whole)
     }
-    gateNotes(notes, read.skipped)
+    gateNotes(notes, read)
     const diagram: Diagram = defined({
       level: 'context' as const,
       title: main.attributes.name,
@@ -555,7 +558,7 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
       referred: Object.keys(referred).length > 0 ? referred : undefined,
     })
     validated(diagram)
-    return { diagram, places: {}, report: { flavour: flavourOf(tree), elements: read.elements.length, relationships: 0, layout: 'none', notes: notes.list } }
+    return { diagram, places: {}, report: { flavour: flavourOf(tree), elements: read.elements.length, relationships: 0, messages, layout: 'none', notes: notes.list } }
   }
 
   // The boxes: every element of a metaclass Drillgram has, in the box around it.
@@ -868,7 +871,7 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
   for (const interaction of called) {
     const read = readXmiInteraction(interaction, tree, { own: false, idOf })
     referred[idOf(interaction.id!)] = { name: interaction.attributes.name ?? '', boxes: read.boxes, interaction: read.interaction }
-    gateNotes(notes, read.skipped)
+    gateNotes(notes, read)
   }
   const diagram: Diagram = defined({
     level: 'context' as const,

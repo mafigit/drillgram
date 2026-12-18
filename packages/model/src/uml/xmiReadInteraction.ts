@@ -46,8 +46,28 @@ const kept = (element: XmiElement) => extension(element)?.attributes ?? {}
 
 const isKind = (kind: string | undefined): kind is ElementKind => (ELEMENT_KINDS as readonly string[]).includes(kind ?? '')
 
-/** Whether an element is an occurrence on a lifeline at a message's end, not a gate. */
-const isOccurrence = (element: XmiElement | undefined) => ['MessageOccurrenceSpecification', 'DestructionOccurrenceSpecification'].includes((element && xmiTypeOf(element)) ?? '')
+/**
+ * Whether an element is an occurrence on a lifeline at a message's end, not a gate: whatever a tool
+ * calls it (UML's MessageOccurrenceSpecification; Enterprise Architect writes a plain
+ * OccurrenceSpecification, Visual Paradigm an EventOccurrence), it is a fragment on a lifeline.
+ */
+const isOccurrence = (element: XmiElement | undefined) => element !== undefined && element.local === 'fragment' && xmiTypeOf(element) !== 'Gate'
+
+/**
+ * The messages of an interaction by the occurrences at their ends: by the occurrence's `message`
+ * when it names one (UML's), else by the message's `sendEvent` and `receiveEvent` (Enterprise
+ * Architect's and Visual Paradigm's occurrences name no message).
+ */
+function messagesByEnd(messages: ReadonlyMap<string, XmiElement>): (fragment: XmiElement) => XmiElement | undefined {
+  const byEnd = new Map<string, XmiElement>()
+  for (const message of messages.values()) {
+    for (const end of ['sendEvent', 'receiveEvent']) {
+      const id = xmiRef(message, end)
+      if (id !== undefined && !byEnd.has(id)) byEnd.set(id, message)
+    }
+  }
+  return (fragment) => messages.get(xmiRef(fragment, 'message') ?? '') ?? byEnd.get(fragment.id ?? '')
+}
 
 /** The end of a message that stands among the fragments: its sending occurrence, else (sent from a gate) its receiving one (#45). */
 export function firstOccurrence(message: XmiElement, tree: XmiTree): string | undefined {
@@ -104,7 +124,7 @@ export function readXmiInteraction(
   node: XmiElement,
   tree: XmiTree,
   options: { own: boolean; idOf?: (id: string) => string; prefix?: string },
-): { interaction: Interaction; elements: DiagramElement[]; boxes: ReferredInteraction['boxes']; skipped: number } {
+): { interaction: Interaction; elements: DiagramElement[]; boxes: ReferredInteraction['boxes']; skipped: number; lost: number; messages: number } {
   const lifelineIds = xmiChildren(node, 'lifeline')
   const ownPrefix = `${options.prefix ?? XMI_INTERACTION_ID}-`
   const boxOf = new Map<string, string>()
@@ -126,9 +146,10 @@ export function readXmiInteraction(
     }
   }
   const messages = new Map(xmiChildren(node, 'message').map((message) => [message.id ?? '', message]))
+  const messageOf = messagesByEnd(messages)
   const covering = (element: XmiElement | undefined) => boxOf.get(xmiRef(element ?? node, 'covered') ?? '')
   const ownId = (element: XmiElement) => kept(element).id ?? (element.id ?? '').slice(ownPrefix.length)
-  const timing = timesOf(node, tree, messages, options.own)
+  const timing = timesOf(node, tree, messageOf, options.own)
 
   // The lifelines a message on a gate reaches that are not this interaction's (#45), added after its own.
   const added: string[] = []
@@ -148,6 +169,9 @@ export function readXmiInteraction(
     return box
   }
   let skipped = 0
+  // The messages none of whose ends is an occurrence on a lifeline of the interaction.
+  let lost = 0
+  const gateOf = (message: XmiElement) => [xmiRef(message, 'sendEvent'), xmiRef(message, 'receiveEvent')].some((id) => xmiTypeOf(tree.byId.get(id ?? '') ?? message) === 'Gate')
   // The uses' ids a message on an actual gate names, given when the use is read, which may be after it.
   const useIds = new Map<string, string>()
 
@@ -184,12 +208,13 @@ export function readXmiInteraction(
   const fragments = (owner: XmiElement): InteractionFragment[] =>
     xmiChildren(owner, 'fragment').flatMap((fragment): InteractionFragment[] => {
       const type = xmiTypeOf(fragment)
-      if (type === 'MessageOccurrenceSpecification' || type === 'DestructionOccurrenceSpecification') {
-        const id = xmiRef(fragment, 'message') ?? ''
-        const said = messages.get(id)
+      const said = messageOf(fragment)
+      if (said || type === 'MessageOccurrenceSpecification' || type === 'DestructionOccurrenceSpecification') {
+        const id = said?.id ?? ''
         if (!said || emitted.has(id) || firstOccurrence(said, tree) !== fragment.id) return []
         emitted.add(id)
         const read = message(said)
+        if (!read && !gateOf(said)) lost++
         return read ? [read] : []
       }
       const covers = xmiRefs(fragment, 'covered').map((id) => boxOf.get(id)).filter((id): id is string => id !== undefined)
@@ -260,6 +285,7 @@ export function readXmiInteraction(
   const timeConstraints = keptConstraints.length > 0 ? keptConstraints : constraints
 
   const walked = fragments(node)
+  for (const [id, one] of messages) if (!emitted.has(id) && !gateOf(one)) lost++
   const lifelines = [
     ...lifelineIds.map((one): Lifeline => {
       const timeline = options.own && kept(one).timeline === 'value' ? ('value' as const) : undefined
@@ -278,6 +304,8 @@ export function readXmiInteraction(
     })
   return {
     skipped,
+    lost,
+    messages: countMessages(walked),
     interaction: defined({
       lifelines,
       fragments: named(walked),
@@ -302,7 +330,7 @@ interface ConstraintRead {
  * order of its fragments; its state invariants in order; the times of the messages that have one
  * of their own; its other time and duration constraints.
  */
-function timesOf(node: XmiElement, tree: XmiTree, messages: ReadonlyMap<string, XmiElement>, own: boolean) {
+function timesOf(node: XmiElement, tree: XmiTree, messageOf: (fragment: XmiElement) => XmiElement | undefined, own: boolean) {
   const fixed = new Map<string, number>()
   const constraints: ConstraintRead[] = []
   for (const rule of xmiChildren(node, 'ownedRule')) {
@@ -338,8 +366,8 @@ function timesOf(node: XmiElement, tree: XmiTree, messages: ReadonlyMap<string, 
         for (const operand of xmiChildren(fragment, 'operand')) walk(operand)
         continue
       }
-      if (type === 'MessageOccurrenceSpecification' || type === 'DestructionOccurrenceSpecification') {
-        const message = messages.get(xmiRef(fragment, 'message') ?? '')
+      const message = messageOf(fragment)
+      if (message || type === 'MessageOccurrenceSpecification' || type === 'DestructionOccurrenceSpecification') {
         if (message && firstOccurrence(message, tree) === id) {
           row++
           const given = fixed.get(id)
@@ -382,4 +410,9 @@ function timeOf(said: string | undefined): number | undefined {
   if (said === undefined || said.trim() === '') return undefined
   const time = Number(said)
   return Number.isFinite(time) ? time : undefined
+}
+
+/** How many messages fragments hold, those in combined fragments too. */
+function countMessages(fragments: readonly InteractionFragment[]): number {
+  return fragments.reduce((sum, one) => sum + (isMessage(one) ? 1 : one.operands.reduce((inner, operand) => inner + countMessages(operand.fragments), 0)), 0)
 }

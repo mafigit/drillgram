@@ -26,6 +26,8 @@ export interface XmiReport {
   /** How many boxes and relationships were read. */
   elements: number
   relationships: number
+  /** How many messages were read, of an interaction read for a sequence diagram (with those of the interactions its refs refer to). */
+  messages?: number
   /** Where the places came from: UML's diagram interchange, the tool's own diagrams, or none (the editor arranges). */
   layout: 'umldi' | 'tool' | 'none'
   notes: XmiNote[]
@@ -41,7 +43,8 @@ export interface XmiRead {
 export function xmiReportText(report: XmiReport): string {
   const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
   const head = `${plural(report.elements, 'element')} and ${plural(report.relationships, 'relationship')} read${report.layout === 'none' ? '' : ', laid out as in the file'}.`
-  return [head, ...report.notes.map((note) => `${plural(note.count, note.what)} ${note.how}.`)].join(' ')
+  const messages = report.messages === undefined ? [] : [`${plural(report.messages, 'message')} read.`]
+  return [head, ...messages, ...report.notes.map((note) => `${plural(note.count, note.what)} ${note.how}.`)].join(' ')
 }
 
 /** A tally of what was read otherwise or skipped, in the order first met. */

@@ -1250,8 +1250,12 @@ Project started 2026-11-03.
     paste tells a text's kind after its fence, front matter and directives (`mermaidKind`); kinds
     not read yet (pie, journey, gitGraph, …) are refused in words, an empty text as empty. The
     report separates what was left out with semicolons when an item holds a comma (`listed`).
-    Left as is: `;` in state diagrams, `%%` after a class statement, sequence central
-    connections, a quoted sequence alias, `\"` in C4 strings.
+    A state diagram's statements may be split by `;` (`mermaidStatements`: not in quotes or an
+    entity code; a style, class, click and direction run to their line's end); a class diagram
+    may have a `%%` comment after a statement; a sequence diagram's central connections
+    (`A()->>B`) read as plain messages, each `()` counted, and an alias in quotes is the name
+    without them. In Mermaid C4, `\"` in a quoted text is a quote; the export writes a trailing
+    `\` as `#92;` so its round trip holds.
   - Mermaid C4 (`readMermaidC4`, `diagram/mermaidC4Read.ts`): as anyone writes it, every element
     macro (Db a cylinder, Queue a queue, `_Ext`), named arguments, every `Rel` variant (`Rel_Back`
     reversed, `RelIndex` numbered in its label), `C4Dynamic` read as the diagram of its parts. The

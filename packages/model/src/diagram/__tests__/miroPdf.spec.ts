@@ -379,6 +379,15 @@ describe('a Miro PDF as Miro exports it, drawn by Chrome (Skia/PDF)', () => {
     ])
   })
 
+  it('joins a text as Miro does, at its frame: up to a line and a half from its words, and before a box farther off', () => {
+    const diagram = miroPdfDiagram(board([note(100, 100), line([160, 130], [167, 130]), line([186, 130], [300, 140])], [text('Yes', 168, 126), text('Later', 300, 151.5)]))
+    const id = (name: string) => diagram.elements.find((element) => element.name === name)!.id
+    expect(diagram.relationships).toEqual([
+      { from: 'p1', to: id('Yes') },
+      { from: id('Yes'), to: id('Later') },
+    ])
+  })
+
   it('joins no text that stands far from the end of a line', () => {
     const diagram = miroPdfDiagram(board([note(100, 100), line([160, 130], [260, 130])], [text('Far', 300, 126)]))
     expect(diagram.relationships).toEqual([])

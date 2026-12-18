@@ -452,3 +452,30 @@ a -> odd: poke
     expect(read.left).toEqual(['1 group of messages', 'the order of the messages of 1 sequence diagram'])
   })
 })
+
+describe('readD2: the words of the report', () => {
+  it('counts a note with a shape once, as a note', () => {
+    const whole = readD2(`shape: sequence_diagram
+shop -> bank: pay
+shop.note: {shape: page; label: Sends a receipt}
+`)
+    expect(whole.left).toEqual(['1 note'])
+    const among = readD2(`x: {shape: sequence_diagram; shop -> bank: pay; shop.note: {shape: page; label: Sends a receipt}}
+y
+`)
+    expect(among.left).toEqual(['1 note', 'the order of the messages of 1 sequence diagram'])
+  })
+
+  it('says the back arrows of two-way connections plainly', () => {
+    expect(readD2('a <-> b\n').left).toEqual(['the back arrow of 1 two-way connection'])
+    expect(readD2('a <-> b\nc <-> d\n').left).toEqual(['the back arrows of 2 two-way connections'])
+  })
+
+  it('says what a glob it does not apply would set', () => {
+    const read = readD2(`a -> b
+*: {&connected: true; style.fill: red}
+(* -> *)[*]: {&src: a; style.stroke: red}
+`)
+    expect(read.left).toEqual(['2 globs with filters Drillgram does not read (setting "style.fill", "style.stroke")'])
+  })
+})

@@ -553,10 +553,22 @@ describe('Mermaid C4 read as Mermaid reads it', () => {
     expect(read.left).toEqual(["1 setting of Mermaid's"])
   })
 
-  it('reads names, descriptions, technologies and labels without their markup', () => {
-    const read = readMermaidC4('C4Container\n  title The <b>kitchen</b>\n  Container(oven, "Hot<br/>oven", "Gas #amp; coal", "Bakes **bread**")\n  Person(cook, "Cook")\n  Rel(cook, oven, "Lights <i>it</i>")')
-    expect(read.diagram.title).toBe('The kitchen')
-    expect(read.diagram.elements.map((e) => [e.name, e.technology, e.description])).toEqual([['Hot\noven', 'Gas & coal', 'Bakes bread'], ['Cook', undefined, undefined]])
-    expect(read.diagram.relationships[0]!.label).toBe('Lights it')
+  it('reads names, descriptions, technologies and labels as Mermaid draws them: a <br> a new line, entity codes as their characters', () => {
+    const read = readMermaidC4('C4Container\n  title The #quot;kitchen#quot;\n  Container(oven, "Hot<br/>oven", "Gas #amp; coal", "Bakes **bread**")\n  Person(cook, "Cook")\n  Rel(cook, oven, "Lights <i>it</i>")')
+    expect(read.diagram.title).toBe('The "kitchen"')
+    expect(read.diagram.elements.map((e) => [e.name, e.technology, e.description])).toEqual([['Hot\noven', 'Gas & coal', 'Bakes **bread**'], ['Cook', undefined, undefined]])
+    expect(read.diagram.relationships[0]!.label).toBe('Lights <i>it</i>')
+  })
+
+  it('reads back what the export writes of a text that looks like markup, as it was', () => {
+    const diagram: Diagram = {
+      level: 'context',
+      title: 'C#35; %% <br> and &amp;',
+      elements: [{ id: 'a', kind: 'softwareSystem', name: 'R&amp;D <br/> #quot;x#quot;', description: '**bold** <b>b</b> #1;' }],
+      relationships: [{ from: 'a', to: 'a', label: '*!* &#35;' }],
+    }
+    const text = mermaidFormat.serialize(diagram)
+    expect(mermaidFormat.parse(text)).toEqual(diagram)
+    expect(readMermaidC4(text)).toEqual({ diagram, left: [] })
   })
 })

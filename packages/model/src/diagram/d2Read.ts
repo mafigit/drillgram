@@ -38,7 +38,9 @@ import type { Interaction, InteractionFragment, InteractionOperand, InteractionO
 // `sequence-diagram`, or `layout: sequence`) as an interaction when it is the whole file (its
 // actors the lifelines, a group named by an operator a combined fragment, a note `ref …` a ref),
 // else as boxes and connections. Only the root board is read: layers, scenarios and steps are
-// named. Other layouts, grids, ELK's layer constraints and annotations are counted. A box's border
+// named. Other layouts, grids, ELK's layer constraints and annotations are counted, and so is a
+// connection with a connection at an end (D2 master's `(a -> b)[0] -> c`, its label and settings
+// with it), which Drillgram does not have; the box at its other end is kept. A box's border
 // colour is left out: Drillgram has none, and a fill made from it would paint a card the file
 // leaves white.
 //
@@ -67,10 +69,22 @@ type Value =
   | { type: 'spread'; name: string }
   | { type: 'suspend'; on: boolean }
 
+/** A connection named by its boxes and its place among the connections between them, `(a -> b)[0]` (`[*]` all of them), in the container `scope`. */
+interface Named {
+  scope: Path
+  from: Path
+  to: Path
+  arrow: Arrow
+  index: number | '*'
+}
+/** An end of a connection: the path of a box, or (D2 master) one connection, `(a -> b)[0]`. */
+type End = Path | (Named & { index: number })
+const isPath = (end: End): end is Path => Array.isArray(end)
+
 type What =
   | { kind: 'key'; path: Path }
-  | { kind: 'edges'; ends: Path[]; arrows: Arrow[] }
-  | { kind: 'ref'; scope: Path; from: Path; to: Path; arrow: Arrow; index: number | '*'; rest: Path }
+  | { kind: 'edges'; ends: End[]; arrows: Arrow[] }
+  | { kind: 'ref'; scope: Path; from: End; to: End; arrow: Arrow; index: number | '*'; rest: Path }
   | { kind: 'spread'; value: Value }
   | { kind: 'filter'; not: boolean; path: Path }
 
@@ -180,21 +194,47 @@ class Reader {
       return this.finish(line, { kind: 'filter', not, path: path.segments })
     }
     const first = this.path(false)
-    if (this.c() === '(' && (first.segments.length === 0 || first.dangling)) return this.finish(line, this.reference(first.segments))
-    if (first.dangling) this.fail('Expected a key after .')
-    if (first.segments.length === 0) this.fail(`Unexpected ${JSON.stringify(this.c())}`)
-    const ends = [first.segments]
+    let start: End = first.segments
+    if (this.c() === '(' && (first.segments.length === 0 || first.dangling)) {
+      const at = this.at
+      const reference = this.reference(first.segments, true)
+      this.spaces()
+      // A connection referred to, or (D2 master) the first end of a connection.
+      if (reference.rest.length > 0 || !this.arrowAt(this.at)) return this.finish(line, reference)
+      start = this.oneConnection(reference, at)
+    } else {
+      if (first.dangling) this.fail('Expected a key after .')
+      if (first.segments.length === 0) this.fail(`Unexpected ${JSON.stringify(this.c())}`)
+    }
+    const ends = [start]
     const arrows: Arrow[] = []
     for (;;) {
       this.spaces()
       const arrow = this.arrow()
       if (!arrow) break
       arrows.push(arrow)
-      const next = this.path(false)
-      if (next.segments.length === 0 || next.dangling) this.fail('A connection needs a box at its end')
-      ends.push(next.segments)
+      ends.push(this.endpoint(false, 'A connection needs a box at its end'))
     }
     return this.finish(line, arrows.length > 0 ? { kind: 'edges', ends, arrows } : { kind: 'key', path: first.segments })
+  }
+
+  /** An end of a connection: the path of a box, or one connection, `(a -> b)[0]`, after the path of its container. */
+  private endpoint(inReference: boolean, missing: string): End {
+    const path = this.path(inReference)
+    if (this.c() === '(' && (path.segments.length === 0 || path.dangling)) {
+      const at = this.at
+      return this.oneConnection(this.reference(path.segments, false), at)
+    }
+    if (path.segments.length === 0 || path.dangling) this.fail(missing)
+    return path.segments
+  }
+
+  /** A connection referred to as the end of another: by its boxes, one of them, as D2 master names it. */
+  private oneConnection(reference: Extract<What, { kind: 'ref' }>, at: number): End {
+    const { scope, from, to, arrow, index } = reference
+    if (!isPath(from) || !isPath(to)) this.fail('A connection at the end of another is named by its boxes: (a -> b)[0]', at)
+    if (index === '*') this.fail('A connection at the end of another is one connection: (a -> b)[0], not [*]', at)
+    return { scope, from, to, arrow, index }
   }
 
   /** What follows a key: `: value`, `{ map }`, both or neither, then the end of the statement. */
@@ -418,16 +458,23 @@ class Reader {
     return { type: 'spread', name: found[1]!.trim() }
   }
 
-  /** A connection referred to: `(a -> b)[0]`, the keys after it, in the container `scope`. */
-  private reference(scope: Path): What {
+  /**
+   * A connection referred to: `(a -> b)[0]` in the container `scope`, and in a statement of its own
+   * (`whole`) the keys after it; there an end may be a connection, `((a -> b)[0] -> c)[0]`.
+   */
+  private reference(scope: Path, whole: boolean): Extract<What, { kind: 'ref' }> {
     this.at++
-    const from = this.path(true)
-    if (from.segments.length === 0 || from.dangling) this.fail('Expected a box in the connection referred to')
+    const end = (): End => {
+      if (whole) return this.endpoint(true, 'Expected a box in the connection referred to')
+      const path = this.path(true)
+      if (path.segments.length === 0 || path.dangling) this.fail('Expected a box in the connection referred to')
+      return path.segments
+    }
+    const from = end()
     this.spaces()
     const arrow = this.arrow()
     if (!arrow) this.fail('Expected an arrow in the connection referred to')
-    const to = this.path(true)
-    if (to.segments.length === 0 || to.dangling) this.fail('Expected a box in the connection referred to')
+    const to = end()
     this.spaces()
     if (this.c() !== ')') this.fail('Expected ) after the connection referred to')
     this.at++
@@ -451,13 +498,13 @@ class Reader {
     if (this.c() !== ']') this.fail('Expected ] after the index of a connection')
     this.at++
     let rest: Path = []
-    if (this.c() === '.') {
+    if (whole && this.c() === '.') {
       this.at++
       const path = this.path(false)
       if (path.segments.length === 0 || path.dangling) this.fail('Expected a key after .')
       rest = path.segments
     }
-    return { kind: 'ref', scope, from: from.segments, to: to.segments, arrow, index, rest }
+    return { kind: 'ref', scope, from, to, arrow, index, rest }
   }
 }
 
@@ -494,6 +541,23 @@ interface Edge {
 }
 
 type Target = { fields: Map<string, Said> }
+
+/**
+ * A connection with a connection at an end, D2 master's `(a -> b)[0] -> c`. Drillgram has no such
+ * connection: it is counted, its label and settings with it, and the box at its other end is kept.
+ */
+interface Branch {
+  from: BranchEnd
+  to: BranchEnd
+  arrow: '->' | '<->' | '--'
+  fields: Map<string, Said>
+  line: number
+  deleted?: boolean
+  suspended?: boolean
+}
+/** An end of it: a box, or the connection named, which D2 looks for once the whole board is read. */
+type BranchEnd = Obj | { scope: Obj; named: Named & { index: number } }
+const isObj = (end: BranchEnd): end is Obj => 'children' in end
 
 interface Vars {
   parent?: Vars
@@ -542,6 +606,8 @@ interface LazyEdges {
 class Board {
   readonly root: Obj = { key: '', lower: '', children: new Map(), fields: new Map(), seq: 0 }
   readonly edges: Edge[] = []
+  /** The connections to connections: once the board is read, those that are still there. */
+  readonly branches: Branch[] = []
   /** Each class by its name: what each statement of it gives, in order; `rest` the setting it is about. */
   readonly classes = new Map<string, { statements: readonly Statement[]; value?: Value; vars: Vars; rest: string[]; line: number }[]>()
   readonly globs: Glob[] = []
@@ -557,6 +623,7 @@ class Board {
   run(statements: Statement[]): void {
     this.map(statements, this.root, { values: new Map(), maps: new Map() })
     this.dropSuspended()
+    this.settleBranches()
     // Globs first, as they may give a class; a class's settings still go over theirs.
     const fromGlobs = this.applyGlobs()
     this.applyClasses(fromGlobs)
@@ -782,7 +849,9 @@ class Board {
     return matchGlob(scope, path).filter((obj) => !deep || obj.children.size === 0)
   }
 
-  private connect(paths: Path[], arrows: Arrow[], scope: Obj, statement: Statement, vars: Vars): void {
+  private connect(given: End[], arrows: Arrow[], scope: Obj, statement: Statement, vars: Vars): void {
+    if (!given.every(isPath)) return this.branch(given, arrows, scope, statement, vars)
+    const paths = given as Path[]
     const ends = paths.map((path) => this.ends(scope, path, statement.line))
     const glob = paths.some((path) => path.some(isGlob))
     arrows.forEach((arrow, i) => {
@@ -799,6 +868,40 @@ class Board {
     this.onEdge(edge, statement, vars)
   }
 
+  /** A chain with a connection at an end: between two boxes a connection, at a connection a branch of D2 master. */
+  private branch(given: End[], arrows: Arrow[], scope: Obj, statement: Statement, vars: Vars): void {
+    const { line } = statement
+    if (given.some((end) => isPath(end) && end.some(isGlob))) throw new DiagramFormatError('A connection to a connection names its boxes, without globs', line)
+    const ends = given.map((end): BranchEnd => (isPath(end) ? this.resolve(scope, end, true, line)! : { scope, named: end }))
+    arrows.forEach((arrow, i) => {
+      const [a, b] = [ends[i]!, ends[i + 1]!]
+      if (isObj(a) && isObj(b)) return this.join(a, b, arrow, false, scope, statement, vars)
+      const [from, to] = arrow === '<-' ? [b, a] : [a, b]
+      const branch: Branch = { from, to, arrow: arrow === '<-' ? '->' : arrow, fields: new Map(), line }
+      this.branches.push(branch)
+      this.onEdge(branch, statement, vars)
+    })
+  }
+
+  /** The connections to connections still there once the board is read, each connection named found as D2 does then. */
+  private settleBranches(): void {
+    const live = this.branches.filter((branch) => !branch.deleted && !branch.suspended && [branch.from, branch.to].every((end) => !isObj(end) || !end.deleted))
+    for (const branch of live) {
+      const [from, to] = [branch.from, branch.to].map((end) => (isObj(end) ? end : this.referred(end.named, end.scope, branch.line)[0]!))
+      if (from === to) throw new DiagramFormatError('A connection to a connection joins two different connections', branch.line)
+    }
+    this.branches.splice(0, this.branches.length, ...live)
+  }
+
+  /** The connections to connections between two ends, as a reference names them. */
+  private branchesBetween(a: BranchEnd, b: BranchEnd, arrow: Arrow): Branch[] {
+    const [from, to] = arrow === '<-' ? [b, a] : [a, b]
+    const kind = arrow === '<-' ? '->' : arrow
+    return this.branches.filter(
+      (branch) => !branch.deleted && branch.arrow === kind && ((sameEnd(branch.from, from) && sameEnd(branch.to, to)) || (kind !== '->' && sameEnd(branch.from, to) && sameEnd(branch.to, from))),
+    )
+  }
+
   /** A box just made, connected by the globs of connections whose blocks are being read, as D2 does. */
   private connectLazily(made: Obj): void {
     for (const { scope, paths, arrows, statement, vars } of [...this.lazy]) {
@@ -812,7 +915,7 @@ class Board {
   }
 
   /** What a statement says of a connection: its label, its settings. */
-  private onEdge(edge: Edge, statement: Pick<Statement, 'value' | 'map' | 'line'>, vars: Vars, rest: string[] = []): void {
+  private onEdge(edge: Target & { deleted?: boolean }, statement: Pick<Statement, 'value' | 'map' | 'line'>, vars: Vars, rest: string[] = []): void {
     const { value, map, line } = statement
     if (rest.length === 0 && value?.type === 'null') {
       edge.deleted = true
@@ -829,9 +932,11 @@ class Board {
     }
   }
 
-  private refer(what: Extract<What, { kind: 'ref' }>, scope: Obj, statement: Statement, vars: Vars): void {
-    if (what.rest.length > 0 && !isKeyword(what.rest[0]!)) throw new DiagramFormatError('A connection holds settings only, no boxes', statement.line)
-    if (statement.value?.type === 'suspend' && what.rest.length === 0) {
+  private refer(said: Extract<What, { kind: 'ref' }>, scope: Obj, statement: Statement, vars: Vars): void {
+    if (said.rest.length > 0 && !isKeyword(said.rest[0]!)) throw new DiagramFormatError('A connection holds settings only, no boxes', statement.line)
+    const what = plainReference(said)
+    if (!what) return this.referBranch(said, scope, statement, vars)
+    if (statement.value?.type === 'suspend' && said.rest.length === 0) {
       const on = statement.value.on
       const named = [...what.scope, ...what.from, ...what.to].some(isGlob) ? this.matchEdges(scope, what, statement.line) : this.referred(what, scope, statement.line)
       const found = named.filter((edge) => this.passes(edge, filtersOf(statement), vars, scope))
@@ -847,11 +952,31 @@ class Board {
       this.globs.push({ scope, statement, vars })
       return
     }
-    for (const edge of this.referred(what, scope, statement.line)) this.onEdge(edge, statement, vars, what.rest.map((s) => s.text.toLowerCase()))
+    for (const edge of this.referred(what, scope, statement.line)) this.onEdge(edge, statement, vars, said.rest.map((s) => s.text.toLowerCase()))
+  }
+
+  /** A connection to a connection referred to, `((a -> b)[0] -> c)[0]`: what is said of it goes with it. */
+  private referBranch(what: Extract<What, { kind: 'ref' }>, scope: Obj, statement: Statement, vars: Vars): void {
+    const { value, map, line } = statement
+    if ([what.scope, what.from, what.to].some((end) => isPath(end) && end.some(isGlob))) throw new DiagramFormatError('A connection to a connection names its boxes, without globs', line)
+    const at = this.resolve(scope, what.scope, false, line)
+    const [from, to] = [what.from, what.to].map((end) => (at && isPath(end) ? this.resolve(at, end, false, line) : at && { scope: at, named: end as Named & { index: number } }))
+    const found = from && to ? this.branchesBetween(from, to, what.arrow) : []
+    const chosen = what.index === '*' ? found : found[what.index] ? [found[what.index]!] : []
+    if (what.index !== '*' && chosen.length === 0) throw new DiagramFormatError(`No connection (${endText(what.from)} ${what.arrow} ${endText(what.to)})[${what.index}] to refer to`, line)
+    const rest = what.rest.map((s) => s.text.toLowerCase())
+    for (const branch of chosen) {
+      if (value?.type !== 'suspend' || rest.length > 0) {
+        this.onEdge(branch, statement, vars, rest)
+        continue
+      }
+      branch.suspended = value.on
+      if (map) this.onEdge(branch, { map, line }, vars)
+    }
   }
 
   /** The connections a reference without globs names. */
-  private referred(what: Extract<What, { kind: 'ref' }>, scope: Obj, line: number): Edge[] {
+  private referred(what: Named, scope: Obj, line: number): Edge[] {
     const at = this.resolve(scope, what.scope, false, line)
     const from = at && this.resolve(at, what.from, false, line)
     const to = at && this.resolve(at, what.to, false, line)
@@ -864,7 +989,7 @@ class Board {
   }
 
   /** The connections a reference with globs names, as they are now. */
-  private matchEdges(scope: Obj, what: Extract<What, { kind: 'ref' }>, line: number): Edge[] {
+  private matchEdges(scope: Obj, what: Named, line: number): Edge[] {
     return this.matchScope(scope, what.scope, line).flatMap((container) => {
       const found = this.edges.filter((edge) => !edge.deleted && matchesEnd(container, edge.from, what.from) && matchesEnd(container, edge.to, what.to) && edge.arrow === (what.arrow === '<-' ? '->' : what.arrow))
       return what.index === '*' ? found : found[what.index] ? [found[what.index]!] : []
@@ -962,7 +1087,7 @@ class Board {
       }
       const targets: Target[] =
         what.kind === 'ref'
-          ? this.matchEdges(scope, what, statement.line).filter((edge) => edge.seq < (glob.until ?? Infinity))
+          ? this.matchEdges(scope, plainReference(what)!, statement.line).filter((edge) => edge.seq < (glob.until ?? Infinity))
           : matchGlob(scope, keyword < 0 ? path : path.slice(0, keyword)).filter((obj) => obj.seq < (glob.until ?? Infinity))
       for (const target of targets) {
         if (!this.passes(target, filters, vars, scope, given)) continue
@@ -988,6 +1113,41 @@ class Board {
     if (path.length === 0) return [scope]
     return path.some(isGlob) ? matchGlob(scope, path) : [this.resolve(scope, path, false, line)].filter((o): o is Obj => o !== undefined)
   }
+}
+
+/** A reference to a connection between boxes, not one with a connection at an end. */
+function plainReference(what: Extract<What, { kind: 'ref' }>): Named | undefined {
+  const { scope, from, to, arrow, index } = what
+  return isPath(from) && isPath(to) ? { scope, from, to, arrow, index } : undefined
+}
+
+/** An end of a connection as written, for a message. */
+function endText(end: End): string {
+  if (isPath(end)) return end.map((s) => s.text).join('.')
+  const scope = end.scope.length > 0 ? `${endText(end.scope)}.` : ''
+  return `${scope}(${endText(end.from)} ${end.arrow} ${endText(end.to)})[${end.index}]`
+}
+
+/** Where a path from a container leads, as the keys from the top: a box not made yet has its place too. */
+function placeOf(scope: Obj, path: Path): string {
+  const keys: string[] = []
+  for (let at: Obj | undefined = scope; at?.parent; at = at.parent) keys.unshift(at.lower)
+  for (const segment of path) {
+    if (!segment.quoted && segment.text === '_') keys.pop()
+    else keys.push(segment.text.toLowerCase())
+  }
+  return JSON.stringify(keys)
+}
+
+/** Whether two ends of connections to connections are the same: the same box, or the same connection named. */
+function sameEnd(a: BranchEnd, b: BranchEnd): boolean {
+  if (isObj(a) || isObj(b)) return a === b
+  const ends = ({ scope, named }: { scope: Obj; named: Named }) => {
+    const [from, to] = [named.from, named.to].map((path) => placeOf(scope, [...named.scope, ...path]))
+    return named.arrow === '<-' ? { kind: '->', from: to!, to: from! } : { kind: named.arrow, from: from!, to: to! }
+  }
+  const [x, y] = [ends(a), ends(b)]
+  return a.named.index === b.named.index && x.kind === y.kind && ((x.from === y.from && x.to === y.to) || (x.kind !== '->' && x.from === y.to && x.to === y.from))
 }
 
 interface Filter {
@@ -1321,6 +1481,7 @@ class Left {
       ...count(this.arrowheads, 'arrowhead', 'arrowheads'),
       ...(this.bothWays > 0 ? [`the back ${this.bothWays === 1 ? 'arrow' : 'arrows'} of ${counted(this.bothWays, 'two-way connection', 'two-way connections')}`] : []),
       ...count(this.noArrows, 'connection without arrows', 'connections without arrows'),
+      ...count(board.branches.length, 'connection to a connection', 'connections to connections'),
       ...(this.columnEnds > 0 ? [`the columns at the ends of ${counted(this.columnEnds, 'connection', 'connections')}`] : []),
       ...listedCount(this.constraints, 'column constraint', 'column constraints'),
       ...count(this.namelessMembers, 'class member without a name', 'class members without a name'),

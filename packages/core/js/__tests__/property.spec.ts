@@ -57,7 +57,9 @@ const plainStarts: Workspace[] = (() => {
   // The richest, and every one with a note stuck on a card: those few would not be among them.
   const all = [...seen.values()]
   const stuck = all.filter((ws) => ws.views.some((v) => Object.keys(v.attached ?? {}).length > 0))
-  return [...all.sort((a, b) => richness(b) - richness(a)).slice(0, 30), ...stuck.slice(0, 30)]
+  // And those with a flow that has steps, which are few.
+  const flowing = all.filter((ws) => ws.views.some((v) => (v.flow?.steps.length ?? 0) > 0))
+  return [...all.sort((a, b) => richness(b) - richness(a)).slice(0, 30), ...stuck.slice(0, 30), ...flowing.slice(0, 30)]
 })()
 
 const awkward = fc.oneof(
@@ -258,8 +260,12 @@ function boxesOf(ws: Workspace): fc.Arbitrary<object>[] {
   // The notes, stuck or loose, so that detaching and moving them comes up often.
   const notes = [...ws.model.objects.filter((o) => o.shape === 'stickyNote').map((o) => o.id), ...ws.views.flatMap((v) => Object.keys(v.attached ?? {})), 'Note']
   const note = fc.oneof({ arbitrary: fc.constantFrom(...notes), weight: 3 }, { arbitrary: object, weight: 1 })
-  const connection = pick(['missing', ...ws.model.connections.map((c) => c.id)])
-  const view = pick([...ws.views.map((v) => v.id), 'landscape', 'view-1', 'inside-a'])
+  const connection = pick(['missing', 'c1', 'c2', 'c3', ...ws.model.connections.map((c) => c.id)])
+  const step = pick(['s1', 's2', 's3', ...ws.views.flatMap((v) => v.flow?.steps.map((s) => s.id) ?? [])])
+  const position = maybe(fc.oneof(fc.integer({ min: -2, max: 5 }), fc.constantFrom<unknown>(1.5, '1', null)))
+  const view = pick([...ws.views.map((v) => v.id), 'landscape', 'view-1', 'view-2', 'inside-a'])
+  // The flows of the start and the views a log adds (a flow among them, once `flowAdded` made it).
+  const flowView = pick([...ws.views.filter((v) => v.flow).map((v) => v.id), 'view-1', 'view-2'])
   const objects = fc.array(object, { maxLength: 3 })
   const name = fc.oneof(fc.constantFrom('a', 'b', 'Note', 'Table', ' a ', ''), awkward)
   const text = fc.oneof(fc.constantFrom('', ' ', 'HTTPS', ' Go '), awkward)
@@ -386,6 +392,24 @@ function boxesOf(ws: Workspace): fc.Arbitrary<object>[] {
     fc.record({ type: fc.constant('viewRemoved'), view }),
     fc.record({ type: fc.constant('cardsLeftOff'), view, objects }),
     fc.record({ type: fc.constant('cardShownAgain'), view, object }),
+    fc.record({ type: fc.constant('connected'), view, from: object, to: object, label: maybe(text), technology: maybe(text) }).map(strip),
+    fc.record({ type: fc.constant('viewAdded'), view, name, copy: fc.constantFrom<unknown>(true, false, 1) }),
+    fc.record({ type: fc.constant('flowAdded'), view, name }),
+    fc
+      .record({
+        type: fc.constant('flowStepAdded'),
+        view: flowView,
+        connection,
+        text,
+        technology: maybe(text),
+        reverse: maybe(fc.constantFrom<unknown>(true, false, 'yes')),
+        position,
+      })
+      .map(strip),
+    fc.record({ type: fc.constant('flowStepEdited'), view: flowView, step, text, technology: maybe(text), reverse: maybe(fc.constantFrom<unknown>(true, false)) }).map(strip),
+    fc.record({ type: fc.constant('flowStepMoved'), view: flowView, step, position: fc.oneof(fc.integer({ min: -2, max: 5 }), fc.constantFrom<unknown>(1.5, Infinity)) }),
+    fc.record({ type: fc.constant('flowStepRemoved'), view: flowView, step }),
+    fc.record({ type: fc.constant('flowStyleSet'), view: flowView, style: fc.constantFrom('sequence', 'collaboration', 'bogus') }),
   ]
 }
 
@@ -449,5 +473,6 @@ describe('the core against the reference, on random logs', () => {
     // Each ported kind was played, not only ended on: the boxes' too.
     const rare = [...ported].filter((kind) => kind !== 'changesApplied' && (compared[kind] ?? 0) < 100)
     expect(rare).toEqual([])
-  })
+    // 5,000 logs of up to 16 steps take about 90 s on a quick machine; a slow one gets ten minutes.
+  }, 600_000)
 })

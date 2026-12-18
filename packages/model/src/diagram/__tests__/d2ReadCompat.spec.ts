@@ -188,6 +188,27 @@ f
     expect(read.diagram.relationships).toEqual([])
   })
 
+  it('unsuspends by a filter on a class among the classes a box has', () => {
+    const read = readD2(`kiln: {class: [hot; shared]}
+shelf: {class: cold}
+shop: {class: [shared]}
+kiln -> shop: stock
+kiln -> shelf
+**: suspend
+**: unsuspend {
+  &class: shared
+}
+yard: {class: [hot; tidy]}
+*: {&class: tidy; style.fill: red}
+`)
+    expect(read.diagram.elements.map((e) => [e.id, e.fill])).toEqual([
+      ['kiln', undefined],
+      ['shop', undefined],
+      ['yard', 'red'],
+    ])
+    expect(ends(read.diagram)).toEqual(['kiln->shop'])
+  })
+
   it('refuses suspend as a setting or on a connection made in the same statement, as D2 does', () => {
     expect(() => readD2('a.label: suspend\n')).toThrow(/suspend/)
     expect(() => readD2('a -> b: unsuspend\n')).toThrow(/suspend/)

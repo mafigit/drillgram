@@ -88,3 +88,23 @@ kiln -> yard.a
     expect(read.left).toEqual(['the layout "cycle"', '1 layout of a container ("orthogonal")', '1 position', '2 grids'])
   })
 })
+
+describe('readD2: annotations', () => {
+  it('counts annotations on boxes and on connections, and makes no box of them', () => {
+    const read = readD2(`kiln.annotation: runs hot
+shelf: {annotation: full {shape: circle}}
+kiln -> shelf: carry {annotation: slow}
+(kiln -> shelf)[0].annotation: slower
+kiln -> shelf: {annotation: second {near: center-left; shape: cross}}
+`)
+    expect(placed(read.diagram)).toEqual([
+      ['kiln', undefined],
+      ['shelf', undefined],
+    ])
+    expect(read.diagram.relationships).toEqual([
+      { from: 'kiln', to: 'shelf', label: 'carry' },
+      { from: 'kiln', to: 'shelf' },
+    ])
+    expect(read.left).toEqual(['4 annotations'])
+  })
+})

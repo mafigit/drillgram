@@ -1,5 +1,7 @@
 import type { Diagram } from './model'
 import { keptAsDrawnText } from './svgDrawing'
+import { isMessage } from '../uml/interaction'
+import type { InteractionFragment } from '../uml/interaction'
 
 // What an import of a text (Mermaid, D2, PlantUML) brought and what it left out, in words, as the
 // imports of a drawing say it (J180, J182): the dialog "Imported from …" and the answer of the MCP
@@ -22,11 +24,17 @@ export const listed = (parts: readonly string[]) => (parts.length < 2 ? (parts[0
 /** What a reader left out, counted; nothing when there is none of it. */
 export const leftOutCounted = (n: number, one: string, many: string): string | undefined => (n > 0 ? counted(n, one, many) : undefined)
 
-/** The boxes, connections and frames of a diagram, in words: "3 boxes, 2 connections and 1 frame". */
+/** The messages among fragments, those in their operands too. */
+const messagesIn = (fragments: readonly InteractionFragment[]): number =>
+  fragments.reduce((sum, fragment) => sum + (isMessage(fragment) ? 1 : 'operands' in fragment ? fragment.operands.reduce((inner, operand) => inner + messagesIn(operand.fragments), 0) : 0), 0)
+
+/** The boxes, connections, messages and frames of a diagram, in words: "3 boxes, 2 connections and 1 frame". */
 export function cameText(diagram: Diagram): string {
+  const messages = diagram.interaction ? messagesIn(diagram.interaction.fragments) : 0
   return listed([
     counted(diagram.elements.length, 'box', 'boxes'),
     ...(diagram.relationships.length > 0 ? [counted(diagram.relationships.length, 'connection', 'connections')] : []),
+    ...(messages > 0 ? [counted(messages, 'message', 'messages')] : []),
     ...((diagram.frames?.length ?? 0) > 0 ? [counted(diagram.frames!.length, 'frame', 'frames')] : []),
   ])
 }

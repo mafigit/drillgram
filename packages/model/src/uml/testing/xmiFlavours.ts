@@ -507,3 +507,109 @@ export const CAMEO_GATE_XMI = `<?xml version="1.0" encoding="UTF-8"?>
   </uml:Model>
 </xmi:XMI>
 `
+
+/**
+ * Enterprise Architect, XMI 2.1, with the looks of its diagram (made up from what Sparx's user guide
+ * says of a diagram object's style, `BCol=n;BFol=n;LCol=n;LWth=n;`, a colour a decimal number with
+ * red in its lowest byte and -1 the default, and from what an export of EA writes: an element's own
+ * appearance, `BackColor=…;BorderColor=…;FontColor=…`, a connector's `appearance` with its
+ * `linecolor` and `linewidth`, a link on a diagram an element of it whose style says its `Color` and
+ * `LWidth`). Customer is green on the diagram (and orange of its own, which the diagram overrides),
+ * its border red and its text blue; Order orange of its own; Party as EA draws it. The association
+ * is red and two wide on the diagram, the generalization blue of its own. Two notes are on the
+ * diagram, one linked to Order; Customer's own comment is not.
+ */
+export const EA_STYLED_XMI = `<?xml version="1.0" encoding="windows-1252"?>
+<xmi:XMI xmi:version="2.1" xmlns:uml="http://schema.omg.org/spec/UML/2.1" xmlns:xmi="http://schema.omg.org/spec/XMI/2.1">
+  <xmi:Documentation exporter="Enterprise Architect" exporterVersion="6.5"/>
+  <uml:Model xmi:type="uml:Model" name="EA_Model" visibility="public">
+    <packagedElement xmi:type="uml:Package" xmi:id="EAPK_SHOP" name="Shop" visibility="public">
+      <packagedElement xmi:type="uml:Class" xmi:id="EAID_CUSTOMER" name="Customer" visibility="public">
+        <ownedComment xmi:type="uml:Comment" xmi:id="EAID_OWN" body="Buys things">
+          <annotatedElement xmi:idref="EAID_CUSTOMER"/>
+        </ownedComment>
+        <generalization xmi:type="uml:Generalization" xmi:id="EAID_GENERAL" general="EAID_PARTY"/>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Class" xmi:id="EAID_ORDER" name="Order" visibility="public"/>
+      <packagedElement xmi:type="uml:Class" xmi:id="EAID_PARTY" name="Party" visibility="public"/>
+      <packagedElement xmi:type="uml:Association" xmi:id="EAID_PLACES" name="places" visibility="public">
+        <memberEnd xmi:idref="EAID_dst_PLACES"/>
+        <memberEnd xmi:idref="EAID_src_PLACES"/>
+        <ownedEnd xmi:type="uml:Property" xmi:id="EAID_src_PLACES" association="EAID_PLACES"><type xmi:idref="EAID_CUSTOMER"/></ownedEnd>
+        <ownedEnd xmi:type="uml:Property" xmi:id="EAID_dst_PLACES" association="EAID_PLACES"><type xmi:idref="EAID_ORDER"/></ownedEnd>
+      </packagedElement>
+      <ownedComment xmi:type="uml:Comment" xmi:id="EAID_FREE" body="Prices in EUR"/>
+      <ownedComment xmi:type="uml:Comment" xmi:id="EAID_PAID" body="Paid first">
+        <annotatedElement xmi:idref="EAID_ORDER"/>
+      </ownedComment>
+    </packagedElement>
+  </uml:Model>
+  <xmi:Extension extender="Enterprise Architect" extenderID="6.5">
+    <elements>
+      <element xmi:idref="EAID_CUSTOMER" xmi:type="uml:Class" name="Customer" scope="public">
+        <style appearance="BackColor=10079487;BorderColor=-1;BorderWidth=-1;FontColor=-1;VSwimLanes=1;HSwimLanes=1;BorderStyle=0;"/>
+      </element>
+      <element xmi:idref="EAID_ORDER" xmi:type="uml:Class" name="Order" scope="public">
+        <style appearance="BackColor=10079487;BorderColor=-1;BorderWidth=-1;FontColor=-1;VSwimLanes=1;HSwimLanes=1;BorderStyle=0;"/>
+      </element>
+      <element xmi:idref="EAID_PARTY" xmi:type="uml:Class" name="Party" scope="public">
+        <style appearance="BackColor=-1;BorderColor=-1;BorderWidth=-1;FontColor=-1;VSwimLanes=1;HSwimLanes=1;BorderStyle=0;"/>
+      </element>
+    </elements>
+    <connectors>
+      <connector xmi:idref="EAID_PLACES">
+        <appearance linemode="3" linecolor="-1" linewidth="0" seqno="0" headStyle="0" lineStyle="0"/>
+      </connector>
+      <connector xmi:idref="EAID_GENERAL">
+        <appearance linemode="3" linecolor="16711680" linewidth="0" seqno="0" headStyle="0" lineStyle="0"/>
+      </connector>
+    </connectors>
+    <diagrams>
+      <diagram xmi:id="EAID_DIAGRAM_SHOP">
+        <model package="EAPK_SHOP" localID="1" owner="EAPK_SHOP"/>
+        <properties name="Shop" type="Logical"/>
+        <elements>
+          <element geometry="Left=100;Top=80;Right=210;Bottom=150;" subject="EAID_CUSTOMER" seqno="1" style="DUID=1A2B3C4D;BCol=13434828;BFol=16711680;LCol=255;LWth=1;"/>
+          <element geometry="Left=360;Top=80;Right=470;Bottom=150;" subject="EAID_ORDER" seqno="2" style="DUID=2B3C4D5E;"/>
+          <element geometry="Left=100;Top=260;Right=210;Bottom=330;" subject="EAID_PARTY" seqno="3" style="DUID=3C4D5E6F;BCol=-1;BFol=-1;LCol=-1;LWth=-1;"/>
+          <element geometry="Left=360;Top=260;Right=470;Bottom=300;" subject="EAID_FREE" seqno="4" style="DUID=4D5E6F70;"/>
+          <element geometry="Left=520;Top=80;Right=630;Bottom=120;" subject="EAID_PAID" seqno="5" style="DUID=5E6F7081;"/>
+          <element geometry="SX=0;SY=0;EX=0;EY=0;Path=;" subject="EAID_PLACES" style="Mode=3;EOID=2B3C4D5E;SOID=1A2B3C4D;Color=255;LWidth=2;Hidden=0;"/>
+          <element geometry="SX=0;SY=0;EX=0;EY=0;Path=;" subject="EAID_GENERAL" style=";Hidden=0;"/>
+        </elements>
+      </diagram>
+    </diagrams>
+  </xmi:Extension>
+</xmi:XMI>
+`
+
+/**
+ * MagicDraw / Cameo, XMI 2.5.1 with UMLDI, a comment on the diagram: a class, a comment of the model
+ * that annotates it, each shown by a shape, the class's shape with a style of UMLDI (UML 2.5.1,
+ * Annex B: a `UMLStyle` says a font's name and size, nothing more), and a comment no shape shows.
+ */
+export const CAMEO_NOTED_XMI = `<?xml version="1.0" encoding="UTF-8"?>
+<xmi:XMI xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmlns:uml="http://www.omg.org/spec/UML/20131001" xmlns:umldi="http://www.omg.org/spec/UML/20131001/UMLDI" xmlns:dc="http://www.omg.org/spec/DD/20131001/DC">
+  <xmi:Documentation>
+    <xmi:exporter>MagicDraw Clean XMI Exporter</xmi:exporter>
+  </xmi:Documentation>
+  <uml:Model xmi:type="uml:Model" xmi:id="_model" name="Orders">
+    <ownedComment xmi:type="uml:Comment" xmi:id="_note" body="Checked daily" annotatedElement="_order"/>
+    <ownedComment xmi:type="uml:Comment" xmi:id="_hidden" body="Not on the diagram"/>
+    <packagedElement xmi:type="uml:Class" xmi:id="_order" name="Order"/>
+    <packagedElement xmi:type="uml:Class" xmi:id="_line" name="Line"/>
+  </uml:Model>
+  <umldi:UMLClassDiagram xmi:id="_structure" name="Structure" modelElement="_model">
+    <ownedElement xmi:type="umldi:UMLShape" xmi:id="_orderShape" modelElement="_order">
+      <bounds xmi:type="dc:Bounds" x="40" y="60" width="160" height="80"/>
+      <localStyle xmi:type="umldi:UMLStyle" xmi:id="_orderStyle" fontName="Arial" fontSize="14"/>
+    </ownedElement>
+    <ownedElement xmi:type="umldi:UMLShape" xmi:id="_lineShape" modelElement="_line">
+      <bounds xmi:type="dc:Bounds" x="300" y="60" width="160" height="80"/>
+    </ownedElement>
+    <ownedElement xmi:type="umldi:UMLShape" xmi:id="_noteShape" modelElement="_note">
+      <bounds xmi:type="dc:Bounds" x="40" y="200" width="120" height="50"/>
+    </ownedElement>
+  </umldi:UMLClassDiagram>
+</xmi:XMI>
+`

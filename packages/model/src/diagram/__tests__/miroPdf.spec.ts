@@ -332,6 +332,13 @@ describe('a Miro PDF as Miro exports it, drawn by Chrome (Skia/PDF)', () => {
     expect(diagram.relationships).toEqual([{ from: 'p1', to: 'p2', colour: nearestLineColour('#595959'), line: 'dashed' }])
   })
 
+  it('reads the dashes of a thin line by its own width: a board exported small draws lines far thinner than a point', () => {
+    const diagram = miroPdfDiagram(board([note(100, 100), note(300, 100), skiaDashes([160, 130], [300, 130], 0.32, 0.38, 0.07)]))
+    expect(diagram.relationships).toEqual([{ from: 'p1', to: 'p2', colour: nearestLineColour('#595959'), line: 'dashed' }])
+    const dotted = { ...line([130, 160], [130, 300]), dash: [0.1, 0.3], lineWidth: 0.07 }
+    expect(miroPdfDiagram(board([note(100, 100), note(100, 300), dotted])).relationships).toEqual([{ from: 'p1', to: 'p2', colour: nearestLineColour('#333333'), line: 'dotted' }])
+  })
+
   it('reads dots filled as their pieces as a dotted connection', () => {
     const diagram = miroPdfDiagram(board([note(100, 100), note(100, 300), skiaDashes([130, 160], [130, 300], 0.5, 1.5, 0.5, '#e6280f')]))
     expect(diagram.relationships).toEqual([{ from: 'p1', to: 'p2', colour: nearestLineColour('#e6280f'), line: 'dotted' }])

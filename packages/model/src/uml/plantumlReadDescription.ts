@@ -257,6 +257,19 @@ export function readDescriptionDiagram(source: PumlText): { diagram: Diagram; le
     const tidy = uml && tidyUmlConnection(uml)
     board.relationships.push({ from: from.id, to: to.id, ...more, ...(tidy && { uml: tidy }), at: line })
   }
+  /**
+   * A line that is no UML line, from its tail to its arrow. Drillgram draws such a line with an
+   * arrow at its end: one with none, or with one at each end, is said; so is a mark it does not draw.
+   */
+  const plain = (read: ReadLink, from: DescriptionElement, to: DescriptionElement, line: number, more: Partial<Relationship>) => {
+    const [back, ahead] = [/^(<|<<)$/.test(read.head), /^(>|>>)$/.test(read.tail)]
+    if (!back && !ahead) left.count('line without an arrow head, drawn with one', 'lines without arrow heads, drawn with one', line)
+    if (back && ahead) left.count('line with arrow heads at both ends, drawn with one', 'lines with arrow heads at both ends, drawn with one', line)
+    const marks = [read.head, read.tail].filter((mark) => mark !== '' && !/^(<|<<|>|>>)$/.test(mark)).length
+    if (marks > 0) left.count('line end Drillgram does not draw', 'line ends Drillgram does not draw', line, marks)
+    const [a, b] = back && !ahead ? [to, from] : [from, to]
+    relate(a, b, undefined, line, more)
+  }
   const offers = (element: DescriptionElement) => ['Class', 'Component', 'Port'].includes(element.uml?.metaclass ?? '')
   const isInterface = (element: DescriptionElement) => element.uml?.metaclass === 'Interface'
   const isNode = (element: DescriptionElement) => element.uml?.metaclass === 'Node' || element.uml?.metaclass === 'ExecutionEnvironment'
@@ -323,11 +336,11 @@ export function readDescriptionDiagram(source: PumlText): { diagram: Diagram; le
     const arrow = /^(<|<<)$/.test(read.head) || /^(>|>>)$/.test(read.tail)
     if (read.dotted) {
       if (arrow) relate(source, target, { metaclass: 'Dependency' }, line, { ...labelled, ...(style && style !== 'dashed' && { line: style }) })
-      else relate(from, to, undefined, line, { ...labelled, line: style ?? 'dashed' })
+      else plain(read, from, to, line, { ...labelled, line: style ?? 'dashed' })
       continue
     }
     if (!from.uml || !to.uml || from.uml.metaclass === 'Package' || to.uml.metaclass === 'Package') {
-      relate(from, to, undefined, line, styled)
+      plain(read, from, to, line, styled)
       continue
     }
     const ends = (fromEnd: UmlEnd, toEnd: UmlEnd) => ({ ...(Object.keys(fromEnd).length > 0 && { source: fromEnd }), ...(Object.keys(toEnd).length > 0 && { target: toEnd }) })

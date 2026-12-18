@@ -99,6 +99,20 @@ function featuresOf(metaclass: UmlMetaclass, members: readonly Member[], left: T
       forced = which.toLowerCase() as 'field' | 'method'
       return ''
     })
+    if (metaclass !== 'InstanceSpecification') {
+      // An entity's `* id` marks an attribute that must have a value; a stereotype before or after a
+      // member (`<<FK>>`, `«id»`) has no place in UML's data of a feature. Both are counted.
+      const mandatory = /^\*\s*(?=[^\s*])/.exec(text)
+      if (mandatory) {
+        text = text.slice(mandatory[0].length)
+        left.count('mark of a mandatory attribute', 'marks of mandatory attributes', member.line)
+      }
+      const stereotype = /^(?:<<[^<>]*>>|«[^«»]*»)\s*|\s*(?:<<[^<>]*>>|«[^«»]*»)$/
+      for (let found = stereotype.exec(text); found && found[0].trim() !== text.trim(); found = stereotype.exec(text)) {
+        text = (text.slice(0, found.index) + text.slice(found.index + found[0].length)).trim()
+        left.count('stereotype of a member', 'stereotypes of members', member.line)
+      }
+    }
     // `+{abstract} name()`: the mark goes before the sign, where UML's text has it.
     text = text.replace(/^([+\-#~])\s*(\{(?:static|abstract|classifier)\})\s*/i, '$2 $1').trim()
     if (metaclass === 'InstanceSpecification') {
@@ -394,6 +408,7 @@ export function readClassDiagram(source: PumlText): { diagram: Diagram; left: Ta
         return
       }
       if (read.head === '' && read.tail === '') {
+        left.count('line without an arrow head, drawn with one', 'lines without arrow heads, drawn with one', line.line)
         relate(from, to, undefined, line.line, { ...labelled, line: style ?? 'dashed' })
         return
       }

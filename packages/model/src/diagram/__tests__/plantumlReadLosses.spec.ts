@@ -84,6 +84,9 @@ describe('what a line means', () => {
     const { diagram, left } = readPlantUml('@startuml\nrectangle Shop\nrectangle Till\nrectangle Shelf\nShop <-- Till : pays\nShop -- Shelf\nShop --> Till\n@enduml\n')
     expect(linesOf(diagram)).toEqual(['Till -> Shop - : pays', 'Shop -> Shelf -', 'Shop -> Till -'])
     expect(left).toEqual(['1 line without an arrow head, drawn with one'])
+    const classes = readPlantUml('@startuml\nclass Crate\nclass Shelf\nCrate .. Shelf\n@enduml\n')
+    expect(linesOf(classes.diagram)).toEqual(['Crate -> Shelf -'])
+    expect(classes.left).toEqual(['1 line without an arrow head, drawn with one'])
   })
 
   it('splits the attributes of an entity from their marks and stereotypes, and counts those', () => {

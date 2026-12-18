@@ -287,9 +287,9 @@ export function plantumlLines(text: string): PumlText {
     said = substitute(said)
     if (C4_MACRO.test(said)) refuseC4(number)
 
-    const titled = /^title(?:\s+(.*))?$/i.exec(said)
+    const titled = /^title(?:\s*:\s*(.*)|\s+(.*))?$/i.exec(said)
     if (titled) {
-      const words = titled[1]?.trim() ?? ''
+      const words = (titled[1] ?? titled[2])?.trim() ?? ''
       if (words === '') {
         titleLines = []
         titleLine = number

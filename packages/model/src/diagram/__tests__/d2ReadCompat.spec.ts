@@ -90,6 +90,39 @@ kiln -> yard.a
   })
 })
 
+describe('readD2: grid maps', () => {
+  it('makes a box of each name in a grid map, where the map is written', () => {
+    const read = readD2(`studio: {
+  grid-map: |
+    wheel  wheel  kiln
+    glaze  _      "drying rack"
+  |
+  kiln: Kiln {shape: oval}
+  glaze -> kiln
+}
+shop: {
+  layout: grid {
+    map: |
+      till shelf
+    |
+  }
+}
+`)
+    expect(read.diagram.elements.map((e) => [e.id, e.name, e.shape, e.inside])).toEqual([
+      ['studio', 'studio', undefined, undefined],
+      ['wheel', 'wheel', undefined, 'studio'],
+      ['kiln', 'Kiln', 'stadium', 'studio'],
+      ['glaze', 'glaze', undefined, 'studio'],
+      ['drying_rack', 'drying rack', undefined, 'studio'],
+      ['shop', 'shop', undefined, undefined],
+      ['till', 'till', undefined, 'shop'],
+      ['shelf', 'shelf', undefined, 'shop'],
+    ])
+    expect(ends(read.diagram)).toEqual(['glaze->kiln'])
+    expect(read.left).toEqual(['2 grids'])
+  })
+})
+
 describe('readD2: a box named layout', () => {
   // D2 v0.11 reads layout as a name; its master refuses that. A layout keyword names a layout.
   it('reads layout as a box where it names none of D2\'s layouts, as D2 v0.11 does', () => {

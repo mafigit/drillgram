@@ -91,6 +91,24 @@ describe('a sequence diagram read as Mermaid reads it', () => {
     expect(lifelines(read('  Cook->>Waiter: x', '  participant Waiter as Head waiter'))).toEqual([['Cook', 'Cook'], ['Waiter', 'Head waiter']])
   })
 
+  it('reads a central connection as a plain message and counts the mark', () => {
+    const one = read('  Baker()->>Courier: loaves')
+    expect(messages(one)).toEqual([['sync', 'Baker', 'Courier', 'loaves']])
+    expect(one.left).toEqual(['1 central connection, drawn as a plain message'])
+    const more = read('  Baker->>()Courier: rolls', '  Courier()-)()Baker: paid', '  Baker -->> () Courier: thanks')
+    expect(messages(more)).toEqual([
+      ['sync', 'Baker', 'Courier', 'rolls'],
+      ['async', 'Courier', 'Baker', 'paid'],
+      ['reply', 'Baker', 'Courier', 'thanks'],
+    ])
+    expect(lifelines(more)).toEqual([['Baker', 'Baker'], ['Courier', 'Courier']])
+    expect(more.left).toEqual(['4 central connections, drawn as plain messages'])
+  })
+
+  it('names a participant by an alias in quotes, without them', () => {
+    expect(lifelines(read('  participant B as "Night baker"', '  actor C as "The courier"', '  B->>C: crates'))).toEqual([['B', 'Night baker'], ['C', 'The courier']])
+  })
+
   it('reads statements split by semicolons, an entity code no end of one', () => {
     expect(messages(read('  Cook->>Waiter: one; Waiter->>Cook: two', '  Cook->>Waiter: a#59; b'))).toEqual([
       ['sync', 'Cook', 'Waiter', 'one'],

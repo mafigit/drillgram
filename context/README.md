@@ -1287,8 +1287,11 @@ Project started 2026-11-03.
     boxes with nothing inside; `***` is read as `**`. Grid-map names are boxes; a class can be
     built over a dotted path or given by a glob; a map variable alone as a value is a spread;
     vars go into block strings; escapes in unquoted text are decoded; a markdown box is named by
-    its first heading. Counted: annotations, other layouts, ELK layer constraints. Still refused:
-    connections ending on connections (7 of the 509).
+    its first heading. Counted: annotations, other layouts, ELK layer constraints. D2 master's
+    connections whose end is a connection (`(a -> b)[0] -> c`) are read and counted
+    ("connections to connections"), as Drillgram has none; the box at the other end is kept, and,
+    as in D2, the connection named is found once the whole board is read. A label or arrowhead as
+    an end is refused, as D2 refuses it. All 509 files of the probe now read.
   - Miro PDF (`miroPdfRead`): each box where the page draws it and as large (`Diagram.layout`, the
     pages one under the other), a shape of ours with its fill, a connection with its colour and
     dashes (`DrawnPath.dash`, read by `lib/pdfDrawing.ts`; a dash no longer than 1.5 line widths is

@@ -119,3 +119,85 @@ describe('a flowchart read as it is written', () => {
     )
   })
 })
+
+describe('a flowchart read as Mermaid reads it', () => {
+  const names = (text: string) => readFlowchart(text).diagram.elements.map((e) => e.name)
+  const lines = (text: string) => readFlowchart(text).diagram.relationships.map((r) => [r.from, r.to, r.label, r.line])
+
+  it('ends an id at an arrow written without spaces, though an id may hold a dash', () => {
+    expect(lines('flowchart TD\n  Kiln-->Mold')).toEqual([['Kiln', 'Mold', undefined, undefined]])
+    expect(lines('flowchart TD\n  Kiln---Mold\n  Mold-.->Cast\n  Cast-- cools -->Pile')).toEqual([
+      ['Kiln', 'Mold', undefined, undefined],
+      ['Mold', 'Cast', undefined, 'dotted'],
+      ['Cast', 'Pile', 'cools', undefined],
+    ])
+    expect(names('flowchart TD\n  Kiln-->Mold[Clay mold]')).toEqual(['Kiln', 'Clay mold'])
+    expect(names('flowchart TD\n  hot-kiln --> cold-mold')).toEqual(['hot-kiln', 'cold-mold'])
+  })
+
+  it('reads a chain alike with spaces round its arrows or without', () => {
+    const id = fc.constantFrom('Kiln', 'Mold', 'hot-kiln', 'a.b', 'Käse', 'n1')
+    const arrow = fc.constantFrom('-->', '---', '-.->', '==>', '--o', '<-->', '-- cools -->', '-->|cools|')
+    fc.assert(
+      fc.property(id, fc.array(fc.tuple(arrow, id), { minLength: 1, maxLength: 4 }), (first, rest) => {
+        const spaced = [first, ...rest.flatMap(([a, b]) => [a, b])].join(' ')
+        const tight = first + rest.map(([a, b]) => a + b).join('')
+        expect(readFlowchart(`flowchart TD\n  ${tight}`)).toEqual(readFlowchart(`flowchart TD\n  ${spaced}`))
+      }),
+      { numRuns: 200 },
+    )
+  })
+
+  it('puts a node in the first subgraph that closes and mentions it, not where it is first mentioned', () => {
+    const inside = (text: string) => Object.fromEntries(readFlowchart(text).diagram.elements.map((e) => [e.name, e.inside]))
+    expect(inside('flowchart TD\n  Kiln --> Mold\n  subgraph Shop\n    Press --> Mold\n  end')).toEqual({ Kiln: undefined, Mold: 'Shop', Shop: undefined, Press: 'Shop' })
+    expect(inside('flowchart TD\n  subgraph Hall\n    Kiln --> Mold\n    subgraph Bench\n      Mold --> Cast\n    end\n  end')).toEqual({ Hall: undefined, Kiln: 'Hall', Mold: 'Bench', Bench: 'Hall', Cast: 'Bench' })
+  })
+
+  it('reads statements split by semicolons, on the header line too', () => {
+    expect(lines('graph TD; Kiln --> Mold; Mold --> Cast;')).toEqual([['Kiln', 'Mold', undefined, undefined], ['Mold', 'Cast', undefined, undefined]])
+    expect(lines('flowchart TD\n  Kiln --> Mold; Mold --> Cast\n  Cast --> Pile;')).toHaveLength(3)
+    expect(names('flowchart TD\n  Kiln["a; b"] --> Mold')).toEqual(['a; b', 'Mold'])
+  })
+
+  it('reads a label, a chain and a @{ } block that go on over several lines', () => {
+    expect(names('flowchart TD\n  Kiln["first line\n  second line"] --> Mold')).toEqual(['first line\nsecond line', 'Mold'])
+    expect(names('flowchart TD\n  Kiln["`**Hot**\n  kiln`"] --> Mold')).toEqual(['Hot\nkiln', 'Mold'])
+    expect(lines('flowchart TD\n  Kiln --> Mold\n  --> Cast')).toEqual([['Kiln', 'Mold', undefined, undefined], ['Mold', 'Cast', undefined, undefined]])
+    const read = readFlowchart('flowchart TD\n  Kiln@{\n    shape: cyl\n    label: "Hot kiln"\n  }\n  Kiln --> Mold')
+    expect(read.diagram.elements.map((e) => [e.name, e.shape])).toEqual([['Hot kiln', 'cylinder'], ['Mold', undefined]])
+  })
+
+  it('reads %% inside a quoted label as text, after it a comment', () => {
+    expect(names('flowchart TD\n  Kiln["50%% off"] --> Mold %% why')).toEqual(['50%% off', 'Mold'])
+  })
+
+  it('reads ids of any letters, and the header flowchart-elk', () => {
+    expect(names('flowchart TD\n  Käse --> Brötchen')).toEqual(['Käse', 'Brötchen'])
+    const read = readFlowchart('flowchart-elk TD\n  Kiln --> Mold')
+    expect(names('flowchart-elk TD\n  Kiln --> Mold')).toEqual(['Kiln', 'Mold'])
+    expect(read.left).toEqual(['the layout ELK'])
+  })
+
+  it('counts a setting of Mermaid in a directive, on one line or over several', () => {
+    expect(readFlowchart('%%{init: {"theme": "forest"}}%%\nflowchart TD\n  Kiln --> Mold').left).toEqual(["1 setting of Mermaid's"])
+    const read = readFlowchart('%%{\n  init: { "theme": "dark" }\n}%%\nflowchart TD\n  Kiln --> Mold')
+    expect(read.left).toEqual(["1 setting of Mermaid's"])
+    expect(read.diagram.elements).toHaveLength(2)
+  })
+
+  it('counts the curve a linkStyle gives, and an icon in a label, taken out of it', () => {
+    expect(readFlowchart('flowchart TD\n  Kiln --> Mold\n  linkStyle 0 interpolate basis').left).toEqual(['1 curve of an arrow'])
+    const read = readFlowchart('flowchart TD\n  Kiln[fa:fa-fire Hot kiln] --> Mold')
+    expect(read.diagram.elements[0]!.name).toBe('Hot kiln')
+    expect(read.left).toEqual(['1 icon'])
+  })
+
+  it('reads labels without their markup: HTML, Markdown and entity codes', () => {
+    expect(names('flowchart TD\n  Kiln["<b>Hot</b> kiln<br/>and <i>big</i>"] --> Mold')).toEqual(['Hot kiln\nand big', 'Mold'])
+    expect(names('flowchart TD\n  Kiln["`**Hot** _kiln_`"] --> Mold')).toEqual(['Hot kiln', 'Mold'])
+    expect(names('flowchart TD\n  Kiln["say #quot;hi#quot; #9829; #amp;"] --> Mold')).toEqual(['say "hi" ♥ &', 'Mold'])
+    expect(lines('flowchart TD\n  Kiln -->|"`**fast**`"| Mold\n  Mold -- "a<br>b" --> Cast').map((line) => line[2])).toEqual(['fast', 'a\nb'])
+    expect(names("flowchart TD\n  Kiln@{ shape: cyl, label: 'Hot kiln' }")).toEqual(['Hot kiln'])
+  })
+})

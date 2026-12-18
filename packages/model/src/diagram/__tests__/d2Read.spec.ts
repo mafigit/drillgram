@@ -593,9 +593,29 @@ const PIECES = [
   'near: top-center', 'text', 'constraint: primary_key', '+f(): int', 'icon: i', '&shape: circle', '[a; b]', 'direction: up',
 ]
 
+/** Statements of D2, nested: files that read, most of them, and reach every part of the reader. */
+const KEYS = ['a', 'b', 'c', 'Box One', '"q.k"', 'a.b', '_.x', '*', '**', 'users.id', 's.alice', 'T']
+const VALUES = ['', ': Label', ': null', ': "two\\nlines"', ': |md\n  # Text\n|', ': ${v}', ': [a; b]', ': @f', ': 1', ': loop [again]', ': ref Pay', ': «create» new']
+const SETTINGS = [
+  'shape: sql_table', 'shape: class', 'shape: sequence_diagram', 'shape: person', 'shape: image', 'shape: text', 'shape: rectangle', 'style.fill: pink', 'style.fill: B4',
+  'style.stroke: "#e53935"', 'style.stroke-dash: 3', 'near: top-center', 'icon: x', 'class: k', 'constraint: [primary_key; x]', 'label: alt',
+  'direction: right', 'style.3d: true', 'width: 3', '+m(a int): T', '-f: int', '(a -> b)[0].style.stroke: red', '(* -> *)[*].style.stroke: blue',
+  'vars: {v: 1}', 'classes: {k: {shape: oval; style.fill: blue}}', 'layers: {l: {a}}', '*: {&shape: person; style.fill: red}', 'a.style: null',
+]
+const statements = fc.letrec<{ block: string; statement: string }>((tie) => ({
+  statement: fc.oneof(
+    { depthSize: 'small', withCrossShrink: true },
+    fc.tuple(fc.constantFrom(...KEYS), fc.constantFrom(...VALUES)).map(([key, value]) => `${key}${value}`),
+    fc.tuple(fc.constantFrom(...KEYS), fc.constantFrom(' -> ', ' <- ', ' <-> ', ' -- '), fc.constantFrom(...KEYS), fc.constantFrom(...VALUES)).map((parts) => parts.join('')),
+    fc.constantFrom(...SETTINGS),
+    fc.tuple(fc.constantFrom(...KEYS), tie('block')).map(([key, block]) => `${key}: {\n${block}\n}`),
+  ),
+  block: fc.array(tie('statement'), { maxLength: 6 }).map((lines) => lines.join('\n')),
+})).block
+
 describe('readD2: properties', () => {
-  it('throws nothing but DiagramFormatError, and every diagram it reads is valid', () => {
-    const texts = fc.oneof(fc.string({ maxLength: 120 }), fc.array(fc.constantFrom(...PIECES), { maxLength: 40 }).map((pieces) => pieces.join('')))
+  it('throws nothing but DiagramFormatError on a line of the text, and every diagram it reads is valid', () => {
+    const texts = fc.oneof(fc.string({ maxLength: 120 }), fc.array(fc.constantFrom(...PIECES), { maxLength: 40 }).map((pieces) => pieces.join('')), statements)
     fc.assert(
       fc.property(texts, (text) => {
         let read
@@ -603,13 +623,15 @@ describe('readD2: properties', () => {
           read = readD2(text)
         } catch (error) {
           if (!(error instanceof DiagramFormatError)) throw error
-          if (error.line !== undefined) expect(error.line).toBeGreaterThanOrEqual(1)
+          // Where the text does not read: a line of it. A diagram the reader made wrong fails its check without one.
+          expect(error.line, error.message).toBeGreaterThanOrEqual(1)
+          expect(error.line).toBeLessThanOrEqual(text.split('\n').length)
           return
         }
         validateDiagram(read.diagram)
         expect(read.left.every((said) => typeof said === 'string' && said !== '')).toBe(true)
       }),
-      { numRuns: 400 },
+      { numRuns: 600 },
     )
   })
 })

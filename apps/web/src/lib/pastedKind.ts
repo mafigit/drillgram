@@ -1,5 +1,5 @@
-import { composeFormat, d2Format, DiagramFormatError, isDrawioText, flowchartFormat, isExcalidrawText, isClassDiagram, isCommunicationFlowchart, isFlowchart, mermaidCommunicationFormat, isSequenceDiagram, isStateDiagram, mermaidClassFormat, mermaidFormat, mermaidSequenceFormat, mermaidStateFormat, xmiFormat } from '@drillgram/model'
-import type { Diagram } from '@drillgram/model'
+import { composeFormat, d2Format, DiagramFormatError, isDrawioText, isExcalidrawText, isClassDiagram, isCommunicationFlowchart, isFlowchart, mermaidCommunicationFormat, isSequenceDiagram, isStateDiagram, mermaidFormat, readFlowchart, readMermaidClass, readMermaidSequence, readMermaidState, xmiFormat } from '@drillgram/model'
+import type { Diagram, TextRead } from '@drillgram/model'
 
 // What a text pasted into the import is, when it is not what the chosen format reads: said in
 // words, instead of the parser's complaint about its first line.
@@ -50,6 +50,15 @@ export function isSysmlText(text: string): boolean {
 
 /** Read the same text and Markdown fences from the import dialog and MCP. */
 export function parseDiagramText(format: string, source: string): Diagram {
+  return readDiagramText(format, source).read.diagram
+}
+
+/**
+ * A text of the import read, with what its reader left out (`TextRead.left`, said in the report
+ * "Imported from …" and the agent's answer alike, J185), and the language it was read as, which
+ * may be another than the one chosen: a Mermaid flowchart is read whatever was chosen.
+ */
+export function readDiagramText(format: string, source: string): { read: TextRead; from: string } {
   // SysML v2 text is read by its own import, off the main thread (J141).
   if (format !== 'xmi' && isSysmlText(source)) throw new Error('This is SysML v2 text: import it as SysML v2.')
   // A draw.io diagram (J182) is read by its own import, off the main thread.
@@ -59,19 +68,21 @@ export function parseDiagramText(format: string, source: string): Diagram {
   const problem = format === 'compose' || format === 'xmi' ? undefined : notWhatWasChosen(format, source)
   if (problem) throw new Error(problem)
   const unfenced = /```mermaid\s*\n([\s\S]*?)```/.exec(source)?.[1] ?? source
+  /** What a reader that says nothing of what it leaves out read: it reads all it is given. */
+  const whole = (diagram: Diagram): TextRead => ({ diagram, left: [] })
   try {
     // A Docker Compose file (J100): YAML, read as it is.
-    if (format === 'compose') return composeFormat.parse(source)
+    if (format === 'compose') return { read: whole(composeFormat.parse(source)), from: 'Docker Compose' }
     // XMI (J114), without its report or layout: the editor reads those with bringXmi.
-    if (format === 'xmi') return xmiFormat.parse(source)
+    if (format === 'xmi') return { read: whole(xmiFormat.parse(source)), from: 'XMI' }
     // A communication diagram as the export writes it (#44): its interaction, else boxes and lines.
-    if (isCommunicationFlowchart(unfenced)) return mermaidCommunicationFormat.parse(unfenced)
-    if (isFlowchart(source)) return flowchartFormat.parse(unfenced)
-    if (isClassDiagram(source)) return mermaidClassFormat.parse(unfenced)
+    if (isCommunicationFlowchart(unfenced)) return { read: whole(mermaidCommunicationFormat.parse(unfenced)), from: 'Mermaid' }
+    if (isFlowchart(source)) return { read: readFlowchart(unfenced), from: 'Mermaid' }
+    if (isClassDiagram(source)) return { read: readMermaidClass(unfenced), from: 'Mermaid' }
     // A sequence diagram (J107): into the sequence diagram that is open.
-    if (isSequenceDiagram(source)) return mermaidSequenceFormat.parse(unfenced)
-    if (isStateDiagram(source)) return mermaidStateFormat.parse(unfenced)
-    return format === 'mermaid' ? mermaidFormat.parse(unfenced) : d2Format.parse(source)
+    if (isSequenceDiagram(source)) return { read: readMermaidSequence(unfenced), from: 'Mermaid' }
+    if (isStateDiagram(source)) return { read: readMermaidState(unfenced), from: 'Mermaid' }
+    return format === 'mermaid' ? { read: whole(mermaidFormat.parse(unfenced)), from: 'Mermaid' } : { read: whole(d2Format.parse(source)), from: 'D2' }
   } catch (error) {
     if (error instanceof DiagramFormatError && error.line !== undefined) {
       throw new Error(`Line ${error.line}: ${error.message}`)

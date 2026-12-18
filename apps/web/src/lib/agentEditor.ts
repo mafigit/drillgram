@@ -1,6 +1,7 @@
 import {
   exampleNamed,
   isDrawioText,
+  textReportText,
   isExcalidrawText,
   whyRefNamesNone,
   cardSize,
@@ -89,7 +90,7 @@ import type { Scene } from '../export/svg'
 import { keyList } from '../export/key'
 import type { DiagramKey } from '../export/key'
 import type { AgentTool } from './agentProtocol'
-import { parseDiagramText } from './pastedKind'
+import { readDiagramText } from './pastedKind'
 import { runTutorialTool } from './agentTutorials'
 import type { TutorialTab } from './agentTutorials'
 
@@ -1145,8 +1146,10 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         const report = await editor.importExcalidraw(tool.args.text, signal)
         return { view_id: shown(), report }
       }
-      await editor.importDiagram(parseDiagramText(tool.args.format, tool.args.text), signal)
-      return { view_id: shown() }
+      // A text (J185) says what came and what was left out; a Compose file brings its services.
+      const { read } = readDiagramText(tool.args.format, tool.args.text)
+      await editor.importDiagram(read.diagram, signal)
+      return tool.args.format === 'compose' ? { view_id: shown() } : { view_id: shown(), report: textReportText(read) }
     }
     case 'import_sysml': {
       const { boxes, kept } = await editor.importSysml(tool.args.files ?? tool.args.text!, signal)

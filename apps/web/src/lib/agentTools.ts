@@ -599,7 +599,10 @@ export const agentTools = {
     + 'comes in as drawn: each shape we have a shape for (rectangle, ellipse, rhombus, cylinder, cloud, document, flowchart shapes, ...; umlActor a '
     + 'person) a box named by its label (HTML taken off; later lines its description) with its nearest paper colour, where it lies and as large; a swimlane '
     + 'or container a frame round what it holds; an edge between shapes a connection with its label, nearest colour and dashes; a shape of a '
-    + 'library we have none for (AWS, Azure, ...), an image and an edge joining no two shapes kept as drawn; report names the other pages, left out. A Miro board likewise keeps its places (the Import menu only). A sequence diagram (Mermaid\'s sequenceDiagram, or XMI of an '
+    + 'library we have none for (AWS, Azure, ...), an image and an edge joining no two shapes kept as drawn; report names the other pages, left out. A Miro board likewise keeps its places (the Import menu only). '
+    + 'mermaid: true to what it says: a flowchart node\'s shape and fill (style, classDef, class, :::), dotted (-.->) and dashed (linkStyle stroke-dasharray) arrows with their colour, the front matter\'s title; a class diagram\'s namespace a frame '
+    + 'round its classes and a note on its own a sticky note; a state diagram\'s note a sticky note on its state; fills as their style or class gives them. report says what came and, counted, '
+    + 'what was left out (directions, thick arrows, ends other than one arrowhead, styles of outlines and text, icons, click actions, notes of a sequence diagram, ...). A sequence diagram (Mermaid\'s sequenceDiagram, or XMI of an '
     + 'interaction and nothing else) imported on a view that is no sequence diagram becomes a sequence diagram of its own beside it, named after '
     + 'its title, which opens: view_id is that view. Its participants are the boxes of their names. A communication diagram as Drillgram\'s D2 or '
     + 'Mermaid export writes it is its interaction again (messages with their kinds, operations and fragments): into an open communication diagram, '
@@ -607,7 +610,7 @@ export const agentTools = {
     + 'names the interaction of the workspace whose name its text gives (its arguments left aside), when exactly one other than its own has it; '
     + 'else none, and read_diagram says why (no_interaction). A message of XMI on a gate (UML\'s, of a ref or of its interaction) keeps it: '
     + 'read_diagram gives the message its gate (end, name, ref_id: the ref, none for the interaction\'s own) and the ref its gates (name, '
-    + 'direction in or out, message_id); its end there is the lifeline it reaches through the gate. Answers with report (xmi, excalidraw, drawio): what was read and what was skipped.',
+    + 'direction in or out, message_id); its end there is the lifeline it reaches through the gate. Answers with report (all but compose): what was read and what was skipped.',
     z.object({ format: z.enum(['mermaid', 'd2', 'compose', 'xmi', 'excalidraw', 'drawio']), text: z.string().min(1).max(2_000_000) }), 'add'),
   import_sysml: tool('Import SysML v2 text (a .sysml file, based on OMG SysML 2.0) into the visible diagram as one undoable edit. Each package becomes '
     + 'a box (a folder) with what is in it inside, each part, port, attribute and item definition or usage a box with sysml data, nested in its owner '

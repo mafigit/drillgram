@@ -2,10 +2,10 @@
 import { computed, nextTick, ref } from 'vue'
 import { CombineIcon, ContainerIcon, ExternalLinkIcon, FileCodeIcon, FolderUpIcon, LibraryBigIcon, FileTextIcon, FileUpIcon, LoaderCircleIcon, NetworkIcon, PenToolIcon, StickyNoteIcon } from '@lucide/vue'
 import type { MenuEntry } from '../lib/menuEntry'
-import { composeFormat, d2Format, drawioFormat, excalidrawFormat, isDrawioText, isExcalidrawText, mermaidFormat, miroPastedDiagram, miroPdfPagesDiagram, readMiroBoard, xmiFormat } from '@drillgram/model'
-import { isSysmlText, parseDiagramText } from '../lib/pastedKind'
+import { composeFormat, d2Format, drawioFormat, excalidrawFormat, isDrawioText, isExcalidrawText, mermaidFormat, miroPastedDiagram, miroPdfPagesDiagram, readMiroBoard, textReportText, xmiFormat } from '@drillgram/model'
+import { isSysmlText, readDiagramText } from '../lib/pastedKind'
 import { loadXmiReader } from '../lib/lazyModel'
-import type { Diagram } from '@drillgram/model'
+import type { Diagram, TextRead } from '@drillgram/model'
 import type { SysmlFile } from '@drillgram/model/sysml-text'
 import { chosenSysmlFiles } from '../lib/sysmlImport'
 import { Button } from '@/components/ui/button'
@@ -338,18 +338,25 @@ async function bring() {
     }
     return
   }
-  let diagram: Diagram
+  let read: { read: TextRead; from: string }
   try {
     // XMI read here, not in the editor's worker: its reader comes when it is needed (J72).
     if (item.format.id === xmiFormat.id) await loadXmiReader()
-    diagram = parseDiagramText(item.format.id, text.value)
+    read = readDiagramText(item.format.id, text.value)
   } catch (error) {
     problem.value = error instanceof Error ? error.message : String(error)
     return
   }
   working.value = true
   try {
-    await props.bring(diagram)
+    await props.bring(read.read.diagram)
+    // A text of another tool says what came and what was left out, as a drawing does (J185); a
+    // Compose file brings its services and says nothing.
+    if (item.format.id !== composeFormat.id) {
+      working.value = false
+      await nextTick()
+      report.value = { from: read.from, text: textReportText(read.read) }
+    }
     chosen.value = undefined
   } catch (error) {
     problem.value = error instanceof Error ? error.message : String(error)
@@ -432,7 +439,7 @@ async function bring() {
     </DialogContent>
   </Dialog>
 
-  <!-- What an import of XMI (J114) or a drawing (J180) read and left out: the boxes are on the diagram behind it. -->
+  <!-- What an import of XMI (J114), a drawing (J180) or a text (J185) read and left out: the boxes are on the diagram behind it. -->
   <Dialog :open="report !== undefined" @update:open="(open: boolean) => !open && (report = undefined)">
     <DialogContent v-if="report !== undefined" class="sm:max-w-md" :show-close-button="false">
       <DialogHeader>

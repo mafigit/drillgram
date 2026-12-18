@@ -23,15 +23,19 @@ function npmPackages(): Package[] {
 }
 
 /**
- * Every crate of the layout engine, the engine among them, as `cargo metadata` lists them. The
- * check's image has no cargo: there the list was written while the engine was built
- * (apps/web/e2e/Dockerfile), and DRILLGRAM_CRATES says where.
+ * Every crate of the layout engine and of the core, each among them, as `cargo metadata` lists
+ * them; a crate both use counts once. The check's image has no cargo: there the lists were
+ * written while the two were built (apps/web/e2e/Dockerfile), and DRILLGRAM_CRATES and
+ * DRILLGRAM_CORE_CRATES say where.
  */
 function crates(): Package[] {
-  const given = process.env.DRILLGRAM_CRATES
-  const text = given && existsSync(given) ? readFileSync(given, 'utf8') : run('cargo', ['metadata', '--format-version', '1', '--locked', '--manifest-path', 'packages/layout/Cargo.toml'])
-  const listed = JSON.parse(text) as { packages: { name: string; version: string; license?: string | null }[] }
-  return listed.packages.map((found) => ({ name: found.name, version: found.version, licence: found.license ?? undefined, from: 'crates' as const }))
+  const listOf = (given: string | undefined, manifest: string) => {
+    const text = given && existsSync(given) ? readFileSync(given, 'utf8') : run('cargo', ['metadata', '--format-version', '1', '--locked', '--manifest-path', manifest])
+    return (JSON.parse(text) as { packages: { name: string; version: string; license?: string | null }[] }).packages
+  }
+  const found = [...listOf(process.env.DRILLGRAM_CRATES, 'packages/layout/Cargo.toml'), ...listOf(process.env.DRILLGRAM_CORE_CRATES, 'packages/core/Cargo.toml')]
+  const once = new Map(found.map((crate) => [`${crate.name}@${crate.version}`, crate]))
+  return [...once.values()].map((crate) => ({ name: crate.name, version: crate.version, licence: crate.license ?? undefined, from: 'crates' as const }))
 }
 
 /** The version of go-licenses that lists the modules; apps/web/e2e/Dockerfile runs the same. */

@@ -8,5 +8,7 @@ playwright-report
 .git
 **/target
 packages/layout/pkg
+packages/core/pkg
+packages/core/corpus/out
 context/private
 **/.env

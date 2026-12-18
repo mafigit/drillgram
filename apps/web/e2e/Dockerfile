@@ -15,6 +15,17 @@ RUN cargo test --locked && cargo build --release --locked --target wasm32-unknow
 # checks run in has no cargo.
 RUN cargo metadata --format-version 1 --locked --offline > /crates.json
 
+# The core (packages/core, Apache-2.0): its Rust tests and WebAssembly, and its crates for the
+# licence gate, as the engine's above. Its check against the model (`pnpm test`) runs later, in
+# the check's image, on this build.
+FROM rust:1.99.1-slim AS core
+RUN rustup target add wasm32-unknown-unknown
+WORKDIR /src/packages/core
+COPY packages/core/Cargo.toml packages/core/Cargo.lock packages/core/rust-toolchain.toml ./
+COPY packages/core/src src
+RUN cargo test --locked && cargo build --release --locked --target wasm32-unknown-unknown
+RUN cargo metadata --format-version 1 --locked --offline > /core-crates.json
+
 # The server: its format, `go vet` and its tests against a PostgreSQL of its own, then the
 # program and the list of its modules with their licences, for the licence gate. Go matches
 # mise.toml, PostgreSQL the image in bin/with-postgres.
@@ -44,14 +55,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends postgresql-comm
   && apt-get install -y --no-install-recommends postgresql-17 \
   && rm -rf /var/lib/apt/lists/*
 
-# The engine is built: bin/engine only checks that it is there.
-ENV CI=1 TIDY_LAYOUT_PREBUILT=1
+# The engine and the core are built: their bin/build only checks that they are there.
+ENV CI=1 TIDY_LAYOUT_PREBUILT=1 DRILLGRAM_CORE_PREBUILT=1
 WORKDIR /src
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/web/package.json apps/web/
 COPY packages/model/package.json packages/model/
 COPY packages/layout/package.json packages/layout/
+COPY packages/core/package.json packages/core/
 COPY deploy/licences/package.json deploy/licences/
 COPY deploy/overlap-check/package.json deploy/overlap-check/
 COPY deploy/release/package.json deploy/release/
@@ -63,7 +75,9 @@ RUN npm install -g "$(node -p 'require("./package.json").packageManager')" \
 COPY . .
 COPY --from=engine /src/packages/layout/target/wasm32-unknown-unknown/release/tidy_layout.wasm packages/layout/pkg/
 COPY --from=engine /crates.json /crates.json
-ENV DRILLGRAM_CRATES=/crates.json
+COPY --from=core /src/packages/core/target/wasm32-unknown-unknown/release/drillgram_core.wasm packages/core/pkg/
+COPY --from=core /core-crates.json /core-crates.json
+ENV DRILLGRAM_CRATES=/crates.json DRILLGRAM_CORE_CRATES=/core-crates.json
 COPY --from=server /go-modules.tsv /go-modules.tsv
 ENV DRILLGRAM_GO_MODULES=/go-modules.tsv
 # The server is built: e2e/serve starts this one.

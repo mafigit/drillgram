@@ -7,6 +7,8 @@
 **/.wrangler
 **/coverage
 **/target
+packages/core/pkg
+packages/core/corpus/out
 test-results
 playwright-report
 .env

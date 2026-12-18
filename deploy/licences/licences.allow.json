@@ -1,6 +1,6 @@
 {
   "about": "The licences a package the app is built with may be under (SPDX ids), and the packages let through under another, each with the reason. Checked by `pnpm licences` (deploy/licences), in bin/ci-check. See docs/agents/licences.md.",
-  "licences": ["MIT", "MIT-0", "ISC", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "0BSD", "BlueOak-1.0.0", "CC0-1.0", "Unlicense", "Unicode-3.0", "PSF-2.0"],
+  "licences": ["MIT", "MIT-0", "ISC", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "0BSD", "BlueOak-1.0.0", "CC0-1.0", "Unlicense", "Unicode-3.0", "PSF-2.0", "Zlib"],
   "exceptions": [
     {
       "package": "tidy-layout",

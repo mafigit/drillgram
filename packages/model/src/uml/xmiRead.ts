@@ -474,21 +474,30 @@ const RELATIONSHIP_METACLASSES: Record<string, string> = {
 /** The properties whose elements are model elements of their own: an unknown one among them is reported. */
 const MODEL_PROPERTIES = ['packagedElement', 'nestedClassifier', 'ownedBehavior', 'node', 'edge', 'subvertex', 'ownedConnector']
 
-/** An id of the file as a box's id: what an id may not have becomes `_`, one each. */
-function idsFor(): (id: string) => string {
+/**
+ * An id of the file as a box's id: what an id may not have becomes `_`, one each; the same id of the
+ * file gives the same. `fresh` gives an id no other has, for an element whose id of the file an
+ * element before had too (or that has none).
+ */
+function idsFor(): ((id: string) => string) & { fresh: (id: string) => string } {
   const given = new Map<string, string>()
   const taken = new Set<string>()
-  return (id) => {
-    const found = given.get(id)
-    if (found) return found
+  const make = (id: string) => {
     let base = id.replace(/[^A-Za-z0-9_]/g, '_')
     if (!/^[A-Za-z_]/.test(base)) base = `_${base}`
     let made = base
     for (let n = 2; taken.has(made); n++) made = `${base}_${n}`
     taken.add(made)
+    return made
+  }
+  const of = (id: string) => {
+    const found = given.get(id)
+    if (found) return found
+    const made = make(id)
     given.set(id, made)
     return made
   }
+  return Object.assign(of, { fresh: make })
 }
 
 /** Who wrote the file, as far as it says. */
@@ -522,6 +531,17 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
   const describedBy = (node: XmiElement) => xmiChildren(node, 'ownedComment').find((comment) => !shownComment(comment))
   const describe = (node: XmiElement) => valueText(describedBy(node), tree)
   const idOf = idsFor()
+  // The ids of the file elements were made for: one given again (UML says once) is made unique, and counted.
+  const made = new Set<string>()
+  const newId = (node: XmiElement, otherwise: string) => {
+    if (node.id === undefined) return idOf.fresh(otherwise)
+    if (!made.has(node.id)) {
+      made.add(node.id)
+      return idOf(node.id)
+    }
+    notes.add('duplicate id', 'made unique: the file gives one id to more than one element')
+    return idOf.fresh(node.id)
+  }
   if (interaction) {
     const found = [...xmiWalk(tree.model)].filter((one) => xmiTypeOf(one) === 'Interaction')
     if (found.length === 0) throw new DiagramFormatError('This file has no interaction to bring into the sequence diagram.')
@@ -623,7 +643,7 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
     const call = callOf(node)
     if (call) metaclass = call.metaclass
     if (metaclass !== undefined && node !== tree.model) {
-      const id = idOf(node.id ?? `${type}${elements.length + 1}`)
+      const id = newId(node, `${type}${elements.length + 1}`)
       const port = metaclass === 'Port'
       const vertex = isStateVertex(metaclass)
       // A vertex in a state's region stands in that state, in its region.
@@ -653,14 +673,14 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
     } else if (type === 'Constraint' && constrainedRelationship(node) !== undefined && isOcl(node)) {
       // A constraint of a relationship (#42): a constraint on it, its body an invariant of its name.
       const specification = oclOf(node, 'inv')
-      const id = idOf(node.id ?? `constraint${elements.length + 1}`)
+      const id = newId(node, `constraint${elements.length + 1}`)
       elements.push(defined({ id, kind: 'box' as const, name: node.attributes.name ?? constraintName(specification), shape: 'stickyNote' as const, uml: { metaclass: 'Constraint' as const, specification } }))
       onRelationships.push({ relationship: constrainedRelationship(node)!, constraint: id })
       return
     } else if (type === 'Comment' && shownComment(node)) {
       // A comment a diagram shows (a note of EA, a comment of UMLDI): a note there, stuck on the
       // first box it annotates, else in the box around it.
-      const id = idOf(node.id!)
+      const id = newId(node, `comment${elements.length + 1}`)
       const note: DiagramElement = defined({ id, kind: 'box' as const, name: valueText(node, tree) ?? '', shape: 'stickyNote' as const, inside: around ? boxOf.get(around)!.id : undefined })
       later.push(() => {
         const on = xmiRefs(node, 'annotatedElement').map((ref) => tree.byId.get(ref)).map((one) => one && boxOf.get(one)).find((one) => one !== undefined)
@@ -685,7 +705,7 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
       const said = node.children.find((child) => child.local === 'specification')
       const body = valueText(said, tree) ?? ''
       const name = node.attributes.name
-      const id = idOf(node.id ?? `constraint${elements.length + 1}`)
+      const id = newId(node, `constraint${elements.length + 1}`)
       if (isOcl(node)) {
         const owner = node.parent!
         const ofOperation = xmiTypeOf(owner) === 'Operation'
@@ -724,7 +744,9 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
   }
 
   // The relationships between two boxes.
-  const boxById = new Map([...boxOf].map(([node, box]) => [node.id ?? '', box]))
+  // An id the file gives more than one element refers to the first, as `tree.byId` has it.
+  const boxById = new Map<string, DiagramElement>()
+  for (const [node, box] of boxOf) if (!boxById.has(node.id ?? '')) boxById.set(node.id ?? '', box)
   const endBox = (id: string | undefined): DiagramElement | undefined => {
     if (id === undefined) return undefined
     const found = boxById.get(id)

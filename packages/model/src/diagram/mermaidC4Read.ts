@@ -14,6 +14,7 @@ import type { Boundary, BoxShape, Diagram, DiagramElement, DiagramFrame, Element
 // lines. Names, descriptions, technologies, labels and the title are read as Mermaid's C4 renderer
 // draws them (`mermaidC4Text`): a `<br>` is a new line, `#quot;` a quote; Markdown and other tags it
 // draws as written, and so they stay. What the export writes it escapes so (`mermaidC4Escaped`).
+// A `\"` in a text in quotes is a quote, as on Mermaid's develop branch.
 
 /** The arguments that are texts to read, without their markup. */
 const TEXTS: Params = ['label', 'descr', 'techn', 'type']
@@ -107,10 +108,11 @@ function splitArguments(text: string, line: number): Argument[] {
     if (named) rest = rest.slice(named[0].length)
     let value: string
     if (rest.startsWith('"')) {
-      const end = rest.indexOf('"', 1)
-      if (end < 0) throw new DiagramFormatError('Unterminated string', line)
-      value = rest.slice(1, end)
-      rest = rest.slice(end + 1).trimStart()
+      // A `\"` is a quote in the text, as on Mermaid's develop branch.
+      const quoted = /^"((?:[^"\\]|\\(?!")|\\")*)"/.exec(rest)
+      if (!quoted) throw new DiagramFormatError('Unterminated string', line)
+      value = quoted[1]!.replace(/\\"/g, '"')
+      rest = rest.slice(quoted[0].length).trimStart()
     } else {
       const comma = rest.indexOf(',')
       value = (comma < 0 ? rest : rest.slice(0, comma)).trim()
@@ -306,7 +308,7 @@ export function readMermaidC4(source: string): TextRead {
   for (; index < lines.length; index++) {
     const line = index + 1
     // A comment may follow a statement; a title and the accessible texts take their whole line.
-    const content = (describing || /^\s*(?:title|acc)/.test(lines[index]!) ? lines[index]! : withoutComment(lines[index]!)).trim()
+    const content = (describing || /^\s*(?:title|acc)/.test(lines[index]!) ? lines[index]! : withoutComment(lines[index]!, true)).trim()
     if (describing) {
       if (content.includes('}')) describing = false
       continue

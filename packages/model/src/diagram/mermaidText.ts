@@ -30,11 +30,15 @@ export function mermaidKind(text: string): string {
   return mermaidFirstStatement(text).split(/[\s;]/)[0] ?? ''
 }
 
-/** A line without the comment (`%%`) at its end, after a space; `%%` in double quotes is text. */
-export function withoutComment(line: string): string {
+/**
+ * A line without the comment (`%%`) at its end, after a space; `%%` in double quotes is text.
+ * With `escapes`, a `\"` in double quotes is a quote that does not end them (Mermaid's C4).
+ */
+export function withoutComment(line: string, escapes = false): string {
   let quoted = false
   for (let at = 0; at < line.length - 1; at++) {
-    if (line[at] === '"') quoted = !quoted
+    if (escapes && quoted && line[at] === '\\' && line[at + 1] === '"') at++
+    else if (line[at] === '"') quoted = !quoted
     else if (!quoted && line[at] === '%' && line[at + 1] === '%' && (at === 0 || /\s/.test(line[at - 1]!))) return line.slice(0, at)
   }
   return line
@@ -132,8 +136,12 @@ export function mermaidC4Text(text: string): string {
 
 /**
  * A text written so that Mermaid, and `mermaidC4Text`, read it back as it is: a `#` or `&` that
- * would start a character's code (`#35;`) written as its own code, and so the `<` of a `<br>`.
+ * would start a character's code (`#35;`) written as its own code, and so the `<` of a `<br>` and
+ * a `\` at the end, which before the closing quote would read as an escaped quote (`\"`).
  */
 export function mermaidC4Escaped(text: string): string {
-  return text.replace(/[#&](?=#?(?:\d+|x[0-9a-f]+|[a-z]+);)/gi, (sign) => (sign === '#' ? '#35;' : '#38;')).replace(/<(?=br\s*\/?>)/gi, '#60;')
+  return text
+    .replace(/[#&](?=#?(?:\d+|x[0-9a-f]+|[a-z]+);)/gi, (sign) => (sign === '#' ? '#35;' : '#38;'))
+    .replace(/<(?=br\s*\/?>)/gi, '#60;')
+    .replace(/\\$/, '#92;')
 }

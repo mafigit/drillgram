@@ -30,7 +30,7 @@ import type { Interaction, InteractionFragment, InteractionOperand, InteractionO
 // `sequence-diagram`, or `layout: sequence`) as an interaction when it is the whole file (its
 // actors the lifelines, a group named by an operator a combined fragment, a note `ref …` a ref),
 // else as boxes and connections. Only the root board is read: layers, scenarios and steps are
-// named. Other layouts, grids and ELK's layer constraints are counted. A box's border colour is left out: Drillgram has none, and a fill made from
+// named. Other layouts, grids, ELK's layer constraints and annotations are counted. A box's border colour is left out: Drillgram has none, and a fill made from
 // it would paint a card the file leaves white.
 //
 // Choices where D2's tour leaves room: keywords are D2's in lower case (`Shape` is a box, `shape`
@@ -476,7 +476,7 @@ interface Vars {
 
 /** The keys D2 reserves on a box or a connection: the rest of a path from one of them on is a setting. */
 const KEYWORDS = new Set([
-  'shape', 'label', 'icon', 'tooltip', 'link', 'near', 'width', 'height', 'top', 'left', 'style', 'class', 'direction', 'constraint', 'layout',
+  'shape', 'label', 'icon', 'tooltip', 'annotation', 'link', 'near', 'width', 'height', 'top', 'left', 'style', 'class', 'direction', 'constraint', 'layout',
   'elk-layer-constraint', 'grid-map', 'grid-rows', 'grid-columns', 'grid-gap', 'vertical-gap', 'horizontal-gap', 'source-arrowhead', 'target-arrowhead',
 ])
 /** The keys of a board that hold no box. */
@@ -946,6 +946,7 @@ class Left {
   layouts: string[] = []
   icons = 0
   tooltips = 0
+  annotations = 0
   links = 0
   positions = 0
   labelPositions = 0
@@ -972,7 +973,7 @@ class Left {
   /** The settings of a box, a connection or the board that no part of ours took, each counted where it belongs. */
   account(target: Target, what: 'box' | 'edge' | 'board', used: ReadonlySet<string>): void {
     const once = new Set<string>()
-    const tally = (kind: 'icons' | 'tooltips' | 'links' | 'positions' | 'labelPositions' | 'sizes' | 'grids' | 'borders' | 'animations' | 'solid' | 'several' | 'opacities' | 'arrowheads' | 'directions', key: string = kind) => {
+    const tally = (kind: 'icons' | 'tooltips' | 'annotations' | 'links' | 'positions' | 'labelPositions' | 'sizes' | 'grids' | 'borders' | 'animations' | 'solid' | 'several' | 'opacities' | 'arrowheads' | 'directions', key: string = kind) => {
       if (once.has(key)) return
       once.add(key)
       this[kind]++
@@ -981,6 +982,7 @@ class Left {
       if (used.has(key) || key === 'label' || key === 'class') continue
       if (key === 'icon' || (key.startsWith('icon.') && key !== 'icon.near')) tally('icons')
       else if (key === 'tooltip' || key.startsWith('tooltip.')) tally('tooltips')
+      else if (key === 'annotation' || key.startsWith('annotation.')) tally('annotations')
       else if (key === 'link' || key.startsWith('link.')) tally('links')
       else if (key === 'near' || key === 'top' || key === 'left') tally('positions')
       else if (key === 'label.near' || key === 'icon.near') tally('labelPositions')
@@ -1029,6 +1031,7 @@ class Left {
       ...(board.settings.length > 0 ? [`the D2 settings (${names(board.settings)})`] : []),
       ...count(this.icons, 'icon', 'icons'),
       ...count(this.tooltips, 'tooltip', 'tooltips'),
+      ...count(this.annotations, 'annotation', 'annotations'),
       ...count(this.links, 'link', 'links'),
       ...count(this.positions, 'position', 'positions'),
       ...count(this.labelPositions, 'position of a label', 'positions of labels'),

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
 import { miroPdfDiagram, miroPdfPagesDiagram, miroPdfRead } from '../miroPdf'
 import type { Drawing, DrawnPath, DrawnText } from '../drawing'
-import { validateDiagram } from '../model'
+import { nearestLineColour, validateDiagram } from '../model'
 import { textReportText } from '../importReport'
 import { svgDrawingProblem } from '../svgDrawing'
 import { drawnRect } from '../drawnParts'
@@ -296,5 +296,81 @@ describe('a Miro PDF true to what it draws (J181)', () => {
         }
       }),
     )
+  })
+})
+
+describe('a Miro PDF as Miro exports it, drawn by Chrome (Skia/PDF)', () => {
+  // What real exports of Miro boards draw (HeadlessChrome, Skia/PDF; looked at 2026-12-18): a
+  // dashed connector as a fill of its dashes, each a small closed piece; an arrowhead as an open
+  // V, stroked; a mind map's branches as curves from text to text; a round rectangle and a pill
+  // as a curved outline; the branches of a mind map drawn over a large ellipse. Made up here.
+  const note = (x: number, y: number) => rect(x, y, 60, 60, { fill: '#fff79e' })
+  /** A line from `from` to `to` dashed as Skia fills it: each dash a closed piece `width` wide, `on` long, `off` apart. */
+  function skiaDashes(from: [number, number], to: [number, number], on: number, off: number, width: number, fill = '#595959'): DrawnPath {
+    const [dx, dy] = [to[0] - from[0], to[1] - from[1]]
+    const length = Math.hypot(dx, dy)
+    const [ux, uy] = [dx / length, dy / length]
+    const [nx, ny] = [(-uy * width) / 2, (ux * width) / 2]
+    const pieces: DrawnPath['pieces'] = []
+    for (let at = 0; at + on <= length + 1e-9; at += on + off) {
+      const [ax, ay, bx, by] = [from[0] + ux * at, from[1] + uy * at, from[0] + ux * (at + on), from[1] + uy * (at + on)]
+      const corners = [{ x: ax + nx, y: ay + ny }, { x: bx + nx, y: by + ny }, { x: bx - nx, y: by - ny }, { x: ax - nx, y: ay - ny }]
+      pieces.push({ points: [...corners, corners[0]!], closed: true, curved: false })
+    }
+    return { pieces, fill }
+  }
+  /** An open arrowhead, a V stroked, its tip at `tip`, pointing along `[dx, dy]` (a unit step). */
+  const vHead = ([x, y]: [number, number], [dx, dy]: [number, number], stroke = '#595959'): DrawnPath => ({
+    pieces: [{ points: [[x - 5 * dx - 3 * dy, y - 5 * dy - 3 * dx], [x, y], [x - 5 * dx + 3 * dy, y - 5 * dy + 3 * dx]].map(([px, py]) => ({ x: px!, y: py! })), closed: false, curved: false }],
+    stroke,
+    lineWidth: 0.5,
+  })
+
+  it('reads a dashed connector filled as its dashes as one connection, dashed, in its colour, towards its open arrowhead', () => {
+    const diagram = miroPdfDiagram(board([note(100, 100), note(300, 100), skiaDashes([160, 130], [299, 130], 4, 2, 0.5), vHead([300, 130], [1, 0])], [text('A', 120, 125), text('B', 320, 125)]))
+    expect(diagram.elements.map((element) => element.name)).toEqual(['A', 'B'])
+    expect(diagram.relationships).toEqual([{ from: 'p1', to: 'p2', colour: nearestLineColour('#595959'), line: 'dashed' }])
+  })
+
+  it('reads dots filled as their pieces as a dotted connection', () => {
+    const diagram = miroPdfDiagram(board([note(100, 100), note(100, 300), skiaDashes([130, 160], [130, 300], 0.5, 1.5, 0.5, '#e6280f')]))
+    expect(diagram.relationships).toEqual([{ from: 'p1', to: 'p2', colour: nearestLineColour('#e6280f'), line: 'dotted' }])
+  })
+
+  it('takes an open V at the end of a line for its arrowhead', () => {
+    const diagram = miroPdfDiagram(board([note(100, 100), note(300, 100), line([300, 130], [161, 130]), vHead([160, 130], [-1, 0], '#333333')]))
+    expect(diagram.relationships).toEqual([{ from: 'p2', to: 'p1' }])
+    expect(diagram.elements.filter((element) => element.svg !== undefined)).toEqual([])
+  })
+
+  it('takes no branch of a mind map for a brace or a bracket: a tall curve from one side to the other is a line', () => {
+    const branch: DrawnPath = {
+      pieces: [{ points: Array.from({ length: 17 }, (_, i) => ({ x: 200 + 40 * (0.5 - 0.5 * Math.cos((i / 16) * Math.PI)), y: 100 + (200 * i) / 16 })), closed: false, curved: true }],
+      stroke: '#7a28ff',
+    }
+    const diagram = miroPdfDiagram(board([note(400, 300), branch], [text('Root', 150, 96), text('Leaf', 245, 296)]))
+    expect(diagram.elements.filter((element) => element.shape !== undefined && element.shape !== 'text')).toEqual([])
+    expect(diagram.elements.find((element) => element.name === 'Line')?.svg).toBeDefined()
+  })
+
+  /** A rectangle with corners round by `r`, as points along it. */
+  const roundRect = (x: number, y: number, w: number, h: number, r: number, paint: Partial<DrawnPath> = { stroke: '#aba3ff' }): DrawnPath => {
+    const arc = (cx: number, cy: number, from: number) => Array.from({ length: 9 }, (_, i) => ({ x: cx + r * Math.cos(from + (i / 8) * (Math.PI / 2)), y: cy + r * Math.sin(from + (i / 8) * (Math.PI / 2)) }))
+    const points = [...arc(x + w - r, y + r, -Math.PI / 2), ...arc(x + w - r, y + h - r, 0), ...arc(x + r, y + h - r, Math.PI / 2), ...arc(x + r, y + r, Math.PI)]
+    return { pieces: [{ points, closed: true, curved: true }], ...paint }
+  }
+
+  it('reads a pill as a stadium, and a rectangle round at its corners, however round, as a box', () => {
+    const shapes = (path: DrawnPath) => miroPdfDiagram(board([path], [text('Root', 260, 230, 3)])).elements.filter((element) => element.shape !== 'text').map((element) => [element.name, element.shape, element.svg === undefined])
+    expect(shapes(roundRect(200, 200, 172, 68, 34))).toEqual([['Root', 'stadium', true]])
+    expect(shapes(roundRect(200, 200, 176, 75, 28))).toEqual([['Root', undefined, true]])
+    expect(shapes(roundRect(200, 200, 176, 75, 6))).toEqual([['Root', undefined, true]])
+  })
+
+  it('keeps an ellipse a circle when lines are drawn in it that do not reach its outline, and keeps them as drawn', () => {
+    const ellipse: DrawnPath = { pieces: [{ points: Array.from({ length: 64 }, (_, i) => ({ x: 300 + 200 * Math.cos((i / 64) * 2 * Math.PI), y: 200 + 80 * Math.sin((i / 64) * 2 * Math.PI) })), closed: true, curved: true }], fill: '#fff6b6' }
+    const diagram = miroPdfDiagram(board([ellipse, line([250, 190], [300, 190], '#08c6ff'), line([300, 190], [340, 170], '#08c6ff'), line([300, 190], [340, 230], '#08c6ff'), note(20, 20)], [text('Methods', 270, 140)]))
+    expect(diagram.elements.find((element) => element.name.startsWith('Methods'))).toMatchObject({ shape: 'circle', fill: 'yellow' })
+    expect(diagram.elements.filter((element) => element.name === 'Line')).toHaveLength(3)
   })
 })

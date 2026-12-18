@@ -8,10 +8,16 @@ test('J162 Import groups its entries, the examples show their diagrams, and the 
   await editor.open()
 
   // Import's entries come in groups, each with its name; XMI and SysML v2 stay last (J117). A drawing
-  // of Excalidraw comes from another tool, as a Miro board does (J180).
+  // of Excalidraw comes from another tool, as a Miro board does (J180). PlantUML is a text, after D2
+  // (J187); Mermaid and D2 say they read more than our own export (J185, J186).
   await editor.fileMenu(['Import'])
   const imports = page.getByRole('menu').last()
-  await expect(imports.getByRole('group', { name: 'Text' }).getByRole('menuitem')).toHaveText([/^Mermaid/, /^D2/, /^Docker Compose/])
+  await expect(imports.getByRole('group', { name: 'Text' }).getByRole('menuitem')).toHaveText([
+    'MermaidC4, flowchart, class, state, sequence',
+    'D2Written by any tool',
+    /^PlantUML/,
+    /^Docker Compose/,
+  ])
   await expect(imports.getByRole('group', { name: 'Examples and workspaces' }).getByRole('menuitem').first()).toContainText('Examples')
   await expect(imports.getByRole('group', { name: 'From other tools' }).getByRole('menuitem')).toHaveText([/^Miro/, /^Excalidraw/, /^draw.io/, /^XMI/, /^SysML v2/])
   await page.keyboard.press('Escape')

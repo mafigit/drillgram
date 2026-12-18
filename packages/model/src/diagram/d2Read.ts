@@ -38,8 +38,8 @@ import type { Interaction, InteractionFragment, InteractionOperand, InteractionO
 // named. Other layouts, grids, ELK's layer constraints and annotations are counted. A box's border colour is left out: Drillgram has none, and a fill made from
 // it would paint a card the file leaves white.
 //
-// Choices where D2's tour leaves room: keywords are D2's in lower case (`Shape` is a box, `shape`
-// the setting); what a box says itself goes over what its classes give, and they over its globs;
+// Choices where D2's tour leaves room: keywords are read in any case, as D2's compiler does (our
+// own export quotes every key); what a box says itself goes over what its classes give, and they over its globs;
 // a dash of up to 2 is dotted, more dashed; a message without a label says "message"; a box's
 // name is the first line of its label, the rest its description.
 
@@ -316,8 +316,8 @@ class Reader {
     }
     if (c === undefined || c === '\n' || c === ';' || c === '}' || c === '#') return undefined
     const text = this.unquoted()
-    if (text === 'null') return { type: 'null' }
     const word = text.toLowerCase()
+    if (word === 'null') return { type: 'null' }
     if (word === 'suspend' || word === 'unsuspend') return { type: 'suspend', on: word === 'suspend' }
     return { type: 'text', text, vars: true }
   }
@@ -503,7 +503,7 @@ const KEYWORDS = new Set([
 /** The keys of a board that hold no box. */
 const BOARDS = ['layers', 'scenarios', 'steps'] as const
 
-const isKeyword = (segment: Segment) => !segment.quoted && KEYWORDS.has(segment.text)
+const isKeyword = (segment: Segment) => !segment.quoted && KEYWORDS.has(segment.text.toLowerCase())
 const isGlob = (segment: Segment) => !segment.quoted && segment.text.includes('*')
 /** `**`, any depth, and `***`, any depth of any board: of boards only the root is read. */
 const isDeep = (segment: Segment) => !segment.quoted && (segment.text === '**' || segment.text === '***')
@@ -1096,13 +1096,44 @@ const isColour = (text: string) => {
   return said === 'transparent' || said === 'none' || isFillColour(said) || isLineColour(said) || /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/.test(colourAsHex(said))
 }
 
-/** A box's name and description from its label: its first line that says something, then the rest. */
+/**
+ * A box's name and description from its label: its first line that says something, then the rest;
+ * of markdown its first heading, else its first line, without the markup. An empty label is an
+ * empty name, as D2 draws it; a box without a label is named by its key.
+ */
 function named(said: Said | undefined, key: string): { name: string; description?: string } {
-  const lines = (said?.text ?? key).split('\n')
+  if (said === undefined) return { name: key.trim() || 'Box' }
+  const lines = said.text.split('\n')
   const first = lines.findIndex((line) => line.trim() !== '')
-  if (first < 0) return { name: key.trim() || 'Box' }
-  const description = lines.slice(first + 1).join('\n').trim()
-  return { name: lines[first]!.trim(), ...(description !== '' && { description }) }
+  if (first < 0) return { name: '' }
+  const markdown = said.tag !== undefined && MARKDOWN.has(said.tag.toLowerCase())
+  const heading = markdown ? lines.findIndex((line) => HEADING.test(line)) : -1
+  const at = heading >= 0 ? heading : first
+  const description = lines
+    .filter((_, i) => i !== at)
+    .join('\n')
+    .trim()
+  const name = markdown ? plainMarkdown(lines[at]!) : lines[at]!.trim()
+  return { name, ...(description !== '' && { description }) }
+}
+
+const MARKDOWN = new Set(['md', 'markdown'])
+const HEADING = /^ {0,3}#{1,6}(\s|$)/
+
+/** A line of markdown as plain text: no heading marks, emphasis, code ticks, links or tags. */
+function plainMarkdown(line: string): string {
+  return line
+    .replace(/^ {0,3}#{1,6}(\s+|$)/, '')
+    .replace(/\s+#+\s*$/, '')
+    .replace(/^\s*(>\s*)+/, '')
+    .replace(/^\s*([-*+]|\d+[.)])\s+/, '')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/<[^>]+>/g, '')
+    .replace(/(\*\*|__|~~)(.+?)\1/g, '$2')
+    .replace(/(^|[^\w*])\*(?!\s)(.+?)\*(?![\w*])/g, '$1$2')
+    .replace(/(^|\W)_(?!\s)(.+?)_(?!\w)/g, '$1$2')
+    .replace(/`+([^`]*)`+/g, '$1')
+    .trim()
 }
 
 /** What is left out, as it is counted while the board is read. */
@@ -1132,6 +1163,7 @@ class Left {
   noArrows = 0
   columnEnds = 0
   constraints: string[] = []
+  namelessMembers = 0
   notes = 0
   groups = 0
   sequences = 0
@@ -1217,6 +1249,7 @@ class Left {
       ...count(this.noArrows, 'connection without arrows', 'connections without arrows'),
       ...(this.columnEnds > 0 ? [`the columns at the ends of ${counted(this.columnEnds, 'connection', 'connections')}`] : []),
       ...listedCount(this.constraints, 'column constraint', 'column constraints'),
+      ...count(this.namelessMembers, 'class member without a name', 'class members without a name'),
       ...count(this.notes, 'note', 'notes'),
       ...count(this.groups, 'group of messages', 'groups of messages'),
       ...(this.sequences > 0 ? [`the order of the messages of ${counted(this.sequences, 'sequence diagram', 'sequence diagrams')}`] : []),
@@ -1286,6 +1319,8 @@ function actorFor(sequence: Sequence, end: Obj): Obj | undefined {
 
 class Builder {
   readonly left = new Left()
+  /** The groups of sequence diagrams read as boxes, as messages run to them. */
+  private readonly groupBoxes = new Set<Obj>()
   private readonly ids = new Map<Obj, string>()
   private readonly taken = new Set<string>()
 
@@ -1368,6 +1403,10 @@ class Builder {
     const operations: UmlOperation[] = []
     for (const field of [...obj.children.values()].sort((a, b) => a.seq - b.seq)) {
       const key = field.key.trim()
+      if (key === '') {
+        this.left.namelessMembers++
+        continue
+      }
       const type = field.fields.get('label')?.text.trim() ?? ''
       if (isOperationText(key)) {
         // D2 writes a parameter as Go does, its type after its name: `scale(factor float)`.
@@ -1490,7 +1529,7 @@ class Builder {
       this.left.sequences++
       this.left.notes += sequence.notes.length
       this.left.groups += sequence.groups.size
-      for (const group of sequence.groups) this.left.account(group, 'box', new Set())
+      for (const group of sequence.groups) if (!this.groupBoxes.has(group)) this.left.account(group, 'box', new Set())
     }
     this.left.account(root, 'board', new Set(isSequence(root) ? SEQUENCE_SETTINGS : []))
     if (title) this.left.account(title, 'box', new Set(['shape', 'near']))
@@ -1517,7 +1556,17 @@ class Builder {
       boxOf.set(key, actor)
       for (const below of allObjects(key)) boxOf.set(below, actor)
     }
-    for (const group of read.groups) if (inside) boxOf.set(group, sequence)
+    // A group a message runs to is a box, inside the nearest box around it, so that the message lands.
+    const reached = new Set([...read.groups].filter((group) => read.messages.some((edge) => edge.from === group || edge.to === group)))
+    for (const group of [...reached].sort((a, b) => a.seq - b.seq)) {
+      let around: Obj | undefined = group.parent
+      while (around && around !== sequence && !reached.has(around)) around = around.parent
+      const box = around === sequence ? inside : around
+      boxes.push({ obj: group, ...(box && { inside: box }) })
+      boxOf.set(group, group)
+      this.groupBoxes.add(group)
+    }
+    for (const group of read.groups) if (inside && !reached.has(group)) boxOf.set(group, sequence)
     for (const note of read.notes) this.left.account(note, 'box', new Set())
     for (const [key, actor] of read.actorOf) {
       if (key !== actor) this.left.account(key, 'box', new Set())

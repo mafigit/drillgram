@@ -244,7 +244,7 @@ orders.user_id -> users.id
   })
 
   it('reads a class with its fields and methods as a UML class', () => {
-    const read = readD2(`Shape: {
+    const read = readD2(`Figure: {
   shape: class
   -num: int
   "#origin": Point
@@ -255,16 +255,16 @@ Circle: {
   shape: class
   radius: float
 }
-Circle -> Shape: is a {
+Circle -> Figure: is a {
   target-arrowhead: {shape: triangle; style.filled: false}
 }
 `)
     expect(read.diagram.notation).toBe('umlClass')
     expect(read.diagram.elements).toEqual<DiagramElement[]>([
       {
-        id: 'Shape',
+        id: 'Figure',
         kind: 'box',
-        name: 'Shape',
+        name: 'Figure',
         uml: tidyUmlElement({
           metaclass: 'Class',
           attributes: [
@@ -279,7 +279,7 @@ Circle -> Shape: is a {
       },
       { id: 'Circle', kind: 'box', name: 'Circle', uml: tidyUmlElement({ metaclass: 'Class', attributes: [{ name: 'radius', type: 'float' }] })! },
     ])
-    expect(read.diagram.relationships).toEqual([{ from: 'Circle', to: 'Shape', label: 'is a' }])
+    expect(read.diagram.relationships).toEqual([{ from: 'Circle', to: 'Figure', label: 'is a' }])
     expect(read.left).toEqual(['1 arrowhead'])
   })
 })
@@ -357,7 +357,7 @@ gateway -> fraud: checks
 `)
     expect(read.diagram.title).toBe('Payments overview')
     expect(read.diagram.elements).toEqual<DiagramElement[]>([
-      { id: 'notes', kind: 'box', name: '# How payments flow', description: 'Every payment is **checked** twice.', shape: 'text' },
+      { id: 'notes', kind: 'box', name: 'How payments flow', description: 'Every payment is **checked** twice.', shape: 'text' },
       { id: 'snippet', kind: 'box', name: 'fmt.Println("a | b")', shape: 'text' },
       { id: 'gateway', kind: 'box', name: 'Payments gateway', fill: 'red' },
       { id: 'fraud', kind: 'box', name: 'Fraud ${not a var}' },

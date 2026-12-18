@@ -364,7 +364,7 @@ code: |js
 |
 `)
     expect(read.diagram.elements.map((e) => [e.id, e.name])).toEqual([
-      ['note', '# By Potter'],
+      ['note', 'By Potter'],
       ['code', '`${count} pots` by Potter'],
     ])
   })

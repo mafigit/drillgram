@@ -206,6 +206,7 @@ oven1 -> shed
 })
 
 describe('readD2: globs on connections', () => {
+  // In the order they are made: D2's compiler lists q -> r last, an order that means nothing.
   it('connects the boxes made after a glob of connections, as they are made', () => {
     const read = readD2(`hub
 (* -> hub)[*]: feeds
@@ -218,8 +219,8 @@ spoke2
       { from: 'spoke1', to: 'hub', label: 'feeds' },
       { from: 'q', to: 'hub', label: 'feeds' },
       { from: 'r', to: 'hub', label: 'feeds' },
-      { from: 'spoke2', to: 'hub', label: 'feeds' },
       { from: 'q', to: 'r' },
+      { from: 'spoke2', to: 'hub', label: 'feeds' },
     ])
   })
 

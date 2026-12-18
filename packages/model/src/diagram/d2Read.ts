@@ -26,7 +26,9 @@ import type { Interaction, InteractionFragment, InteractionOperand, InteractionO
 // a glob suspends what it finds then), `_` for the container around, D2's shapes as ours, `sql_table` as a
 // table with its columns, `class` as a UML class, `style.fill` as the fill, a connection's
 // `style.stroke` and `style.stroke-dash` as its colour and its dashes, D2's `classes`, globs (`*`,
-// `**`, `(* -> *)[*]`, with filters on settings), `vars` and `${…}`, block strings as text boxes,
+// `**`, `***`, `(* -> *)[*]`, with filters on settings; as in D2 they reach what is made later
+// while the block they are in is read, and `**` at the end of a connection only boxes with no
+// boxes inside), `vars` and `${…}`, block strings as text boxes,
 // a text near the top as the title, and a sequence diagram (`shape: sequence_diagram`, D2's newer
 // `sequence-diagram`, or `layout: sequence`) as an interaction when it is the whole file (its
 // actors the lifelines, a group named by an operator a combined fragment, a note `ref …` a ref),
@@ -491,10 +493,23 @@ const BOARDS = ['layers', 'scenarios', 'steps'] as const
 
 const isKeyword = (segment: Segment) => !segment.quoted && KEYWORDS.has(segment.text)
 const isGlob = (segment: Segment) => !segment.quoted && segment.text.includes('*')
+/** `**`, any depth, and `***`, any depth of any board: of boards only the root is read. */
+const isDeep = (segment: Segment) => !segment.quoted && (segment.text === '**' || segment.text === '***')
 const keywordAt = (path: Path) => path.findIndex(isKeyword)
 
 interface Glob {
   scope: Obj
+  statement: Statement
+  vars: Vars
+  /** What is made from here on is past the block the glob is written in, which it no longer reaches. */
+  until?: number
+}
+
+/** A glob of connections while its block is read: it connects the boxes made meanwhile. */
+interface LazyEdges {
+  scope: Obj
+  paths: Path[]
+  arrows: Arrow[]
   statement: Statement
   vars: Vars
 }
@@ -510,6 +525,7 @@ class Board {
   readonly settings: string[] = []
   globsNotApplied = 0
   private seq = 1
+  private readonly lazy: LazyEdges[] = []
 
   run(statements: Statement[]): void {
     this.map(statements, this.root, { values: new Map(), maps: new Map() })
@@ -531,7 +547,11 @@ class Board {
       if (path.length === 0) this.defineVars(statement.map ?? [], '', vars)
       else this.defineVars([{ ...statement, what: { kind: 'key', path } }], '', vars)
     }
+    const [globs, lazy] = [this.globs.length, this.lazy.length]
     for (const statement of statements) if (!declared.includes(statement)) this.statement(statement, scope, vars)
+    // The block is read: its globs reach nothing made later.
+    this.lazy.length = lazy
+    for (const glob of this.globs.slice(globs)) glob.until ??= this.seq
   }
 
   private defineVars(statements: readonly Statement[], prefix: string, vars: Vars): void {
@@ -675,6 +695,7 @@ class Board {
         if (!make) return undefined
         child = { key: segment.text, lower, parent: at, children: new Map(), fields: new Map(), seq: this.next() }
         at.children.set(lower, child)
+        if (this.lazy.length > 0) this.connectLazily(child)
       }
       at = child
     }
@@ -697,25 +718,40 @@ class Board {
     gone(obj)
   }
 
-  /** The boxes at the ends of a connection: each of them for a glob. */
-  private ends(scope: Obj, path: Path, line: number): Obj[] {
-    return path.some(isGlob) ? matchGlob(scope, path) : [this.resolve(scope, path, true, line)!]
+  /** The boxes at the ends of a connection: each of them for a glob, and for one with `**` each without boxes inside. */
+  private ends(scope: Obj, path: Path, line: number, make = true): Obj[] {
+    if (!path.some(isGlob)) return [this.resolve(scope, path, make, line)].filter((obj): obj is Obj => obj !== undefined)
+    const deep = path.some(isDeep)
+    return matchGlob(scope, path).filter((obj) => !deep || obj.children.size === 0)
   }
 
   private connect(paths: Path[], arrows: Arrow[], scope: Obj, statement: Statement, vars: Vars): void {
     const ends = paths.map((path) => this.ends(scope, path, statement.line))
     const glob = paths.some((path) => path.some(isGlob))
     arrows.forEach((arrow, i) => {
-      for (const a of ends[i]!) {
-        for (const b of ends[i + 1]!) {
-          if (glob && a === b) continue
-          const [from, to] = arrow === '<-' ? [b, a] : [a, b]
-          const edge: Edge = { scope, from, to, arrow: arrow === '<-' ? '->' : arrow, fields: new Map(), seq: this.next() }
-          this.edges.push(edge)
-          this.onEdge(edge, statement, vars)
-        }
-      }
+      for (const a of ends[i]!) for (const b of ends[i + 1]!) this.join(a, b, arrow, glob, scope, statement, vars)
     })
+    if (glob) this.lazy.push({ scope, paths, arrows, statement, vars })
+  }
+
+  private join(a: Obj, b: Obj, arrow: Arrow, glob: boolean, scope: Obj, statement: Statement, vars: Vars): void {
+    if (glob && a === b) return
+    const [from, to] = arrow === '<-' ? [b, a] : [a, b]
+    const edge: Edge = { scope, from, to, arrow: arrow === '<-' ? '->' : arrow, fields: new Map(), seq: this.next() }
+    this.edges.push(edge)
+    this.onEdge(edge, statement, vars)
+  }
+
+  /** A box just made, connected by the globs of connections whose blocks are being read, as D2 does. */
+  private connectLazily(made: Obj): void {
+    for (const { scope, paths, arrows, statement, vars } of [...this.lazy]) {
+      const fits = (path: Path) => path.some(isGlob) && matchesEnd(scope, made, path)
+      arrows.forEach((arrow, i) => {
+        const [here, there] = [paths[i]!, paths[i + 1]!]
+        if (fits(here)) for (const b of this.ends(scope, there, statement.line, false)) this.join(made, b, arrow, true, scope, statement, vars)
+        if (fits(there)) for (const a of this.ends(scope, here, statement.line, false)) this.join(a, made, arrow, true, scope, statement, vars)
+      })
+    }
   }
 
   /** What a statement says of a connection: its label, its settings. */
@@ -842,7 +878,8 @@ class Board {
   /** Globs: their settings under what a box or a connection says itself, a later glob over an earlier one; the keys each gave. */
   private applyGlobs(): Map<Target, Set<string>> {
     const given = new Map<Target, Map<string, Said>>()
-    for (const { scope, statement, vars } of this.globs) {
+    for (const glob of this.globs) {
+      const { scope, statement, vars } = glob
       const filters = filtersOf(statement)
       const supported = filters.every(
         (filter) => (isKeyword(filter.path[0]!) || (!filter.path[0]!.quoted && filter.path[0]!.text.toLowerCase() === 'leaf')) && (filter.value === undefined || filter.value.type === 'text' || filter.value.type === 'array'),
@@ -855,12 +892,12 @@ class Board {
       let targets: Target[]
       let rest: string[]
       if (what.kind === 'ref') {
-        targets = this.matchEdges(scope, what, statement.line)
+        targets = this.matchEdges(scope, what, statement.line).filter((edge) => edge.seq < (glob.until ?? Infinity))
         rest = what.rest.map((s) => s.text.toLowerCase())
       } else {
         const path = (what as { path: Path }).path
         const keyword = keywordAt(path)
-        targets = matchGlob(scope, keyword < 0 ? path : path.slice(0, keyword))
+        targets = matchGlob(scope, keyword < 0 ? path : path.slice(0, keyword)).filter((obj) => obj.seq < (glob.until ?? Infinity))
         rest = keyword < 0 ? [] : path.slice(keyword).map((s) => s.text.toLowerCase())
       }
       for (const target of targets) {
@@ -915,11 +952,11 @@ function allObjects(root: Obj): Obj[] {
 
 const globPattern = (text: string) => new RegExp(`^${text.split('*').map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`, 'i')
 
-/** Whether keys, the way down from a container, match a glob's segments: `*` one key, `**` one or more. */
+/** Whether keys, the way down from a container, match a glob's segments: `*` one key, `**` and `***` one or more. */
 function matchesKeys(pattern: Path, keys: readonly string[]): boolean {
   if (pattern.length === 0) return keys.length === 0
   const [head, ...rest] = pattern as [Segment, ...Segment[]]
-  if (!head.quoted && head.text === '**') {
+  if (isDeep(head)) {
     for (let take = 1; take <= keys.length; take++) if (matchesKeys(rest, keys.slice(take))) return true
     return false
   }

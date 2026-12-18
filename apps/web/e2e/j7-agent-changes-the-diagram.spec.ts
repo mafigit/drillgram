@@ -2169,6 +2169,13 @@ test('J7 An agent gathers a landscape from another workspace, imports Docker Com
     await expect(editor.element('Drawn DB').getByTestId('card-shape')).toHaveAttribute('data-shape', 'cylinder')
     await expect(editor.line('Drawn API to Drawn DB: Stores in')).toHaveAttribute('data-line', 'dashed')
     expect((await client.callTool({ name: 'import_diagram', arguments: { format: 'drawio', text: '<mxfile/>' } })).isError).toBe(true)
+    // A Mermaid flowchart (J185): as it is written, what it leaves out said in the same words.
+    const told = 'flowchart TD\n  told[Told API] -.-> kept[(Told DB)]\n  style told fill:#bbf7d0\n  click told "https://example.org/told"'
+    expect(await call('import_diagram', { format: 'mermaid', text: told })).toMatchObject({
+      report: '2 boxes and 1 connection came in, laid out by Drillgram. Left out: 1 click action.',
+    })
+    await expect(editor.element('Told API').locator('[data-fill="green"]')).toHaveCount(1)
+    await expect(editor.line('Told API to Told DB')).toHaveAttribute('data-line', 'dotted')
     expect(consoleErrors).toEqual([])
   } finally {
     await client.close()

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isSysmlText, notWhatWasChosen, parseDiagramText } from '../pastedKind'
+import { isSysmlText, notWhatWasChosen, parseDiagramText, readDiagramText } from '../pastedKind'
 
 describe('a pasted text that is not what was chosen', () => {
   it('is said to be the Mermaid diagram it is, whatever format was chosen', () => {
@@ -94,5 +94,33 @@ describe('SysML v2 text pasted (J141)', () => {
 
   it('is refused where it cannot be read as SysML v2, saying so', () => {
     expect(() => parseDiagramText('mermaid', 'package Vehicles {\n  part def Car;\n}')).toThrow('This is SysML v2 text: import it as SysML v2.')
+  })
+})
+
+describe('readDiagramText: a text read with what its reader left out, and what it was read as', () => {
+  it('reads a Mermaid flowchart with what it leaves out, whichever text format was chosen', () => {
+    for (const format of ['mermaid', 'd2']) {
+      const { read, from } = readDiagramText(format, 'flowchart LR\n  a -.-> b\n  click a cb')
+      expect(from).toBe('Mermaid')
+      expect(read.diagram.relationships).toEqual([{ from: 'a', to: 'b', line: 'dotted' }])
+      expect(read.left).toEqual(['the direction "LR"', '1 click action'])
+    }
+  })
+
+  it('reads Mermaid class, state and sequence diagrams with what they leave out', () => {
+    expect(readDiagramText('mermaid', 'classDiagram\n  direction LR\n  class A').read.left).toEqual(['the direction "LR"'])
+    expect(readDiagramText('mermaid', 'stateDiagram-v2\n  direction LR\n  [*] --> A').read.left).toEqual(['the direction "LR"'])
+    expect(readDiagramText('mermaid', 'sequenceDiagram\n  autonumber\n  A->>B: hi').read.left).toEqual(['the numbers of the messages (autonumber)'])
+  })
+
+  it('reads D2 and Mermaid C4 as D2 and Mermaid, and Docker Compose as Docker Compose', () => {
+    expect(readDiagramText('d2', 'vars: {\n  c4-level: context\n}\n"customer": "Customer\\n[Person]" {\n}').from).toBe('D2')
+    expect(readDiagramText('mermaid', 'C4Context\n  Person(c, "Customer")').from).toBe('Mermaid')
+    expect(readDiagramText('compose', 'services:\n  api:\n    image: acme/api').from).toBe('Docker Compose')
+  })
+
+  it('gives the same diagram as parseDiagramText', () => {
+    const text = 'flowchart TD\n  a[Shop] --> b[(DB)]\n  style a fill:#fde68a'
+    expect(parseDiagramText('mermaid', text)).toEqual(readDiagramText('mermaid', text).read.diagram)
   })
 })

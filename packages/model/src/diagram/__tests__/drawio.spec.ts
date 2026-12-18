@@ -142,7 +142,7 @@ describe('what draw.io draws and we have no shape for (J181)', () => {
     const later = named('Later')
     expect(later.svg!.parts).toEqual([expect.objectContaining({ type: 'path', dash: 'dashed', d: expect.stringMatching(/^M\S+ \S+ L\S+ \S+ L\S+ \S+$/) }), expect.objectContaining({ type: 'path' }), expect.objectContaining({ type: 'text', text: 'Later' })])
     expect(read.diagram.relationships).toEqual([])
-    expect(drawioReportText(read)).toBe('5 boxes came in, each where the diagram has it. 5 boxes are kept as drawn, marked red until they are converted to Drillgram shapes. Nothing was left out.')
+    expect(drawioReportText(read)).toBe('5 boxes came in, each where the diagram has it. 5 boxes are kept as drawn, marked red until they are converted to Drillgram shapes. Left out: 1 picture given by address.')
   })
 })
 
@@ -361,5 +361,22 @@ describe('classes and tables of draw.io, drawn as a stack of rows', () => {
     expect(read.diagram.notation).toBeUndefined()
     const classes = readDrawio(cells(vertex('k', 'Pen', STACK, 0, 0, 160, 52), row('k1', '+ ink: int', 'k', 26)))
     expect(classes.diagram.notation).toBe('umlClass')
+  })
+})
+
+describe('pictures of draw.io given by address', () => {
+  it('fetches none and counts each, keeping its shape and label', () => {
+    const read = readDrawio(
+      cells(
+        vertex('tower', 'Mail host', 'shape=image;verticalLabelPosition=bottom;image=img/lib/clip_art/computers/Tower_128x128.png;', 0, 0, 80, 80),
+        vertex('site', 'Web', 'shape=image;image=https://example.org/web.png;', 200, 0, 80, 80),
+        vertex('badge', 'Team', 'label;image=img/clipart/Gear_128x128.png;', 400, 0, 140, 60),
+        vertex('plain', 'Plain', 'rounded=0;', 600, 0),
+      ),
+    )
+    expect(JSON.stringify(read.diagram)).not.toMatch(/img\/lib|example\.org|Gear_/)
+    expect(read.diagram.elements.map((element) => element.name)).toEqual(['Mail host', 'Web', 'Team', 'Plain'])
+    expect(read.left).toEqual({ linked: 3 })
+    expect(drawioReportText(read)).toContain('Left out: 3 pictures given by address.')
   })
 })

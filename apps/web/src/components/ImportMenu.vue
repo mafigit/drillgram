@@ -3,7 +3,7 @@ import { computed, nextTick, ref } from 'vue'
 import { CombineIcon, ContainerIcon, ExternalLinkIcon, FileCodeIcon, FolderUpIcon, LibraryBigIcon, FileTextIcon, FileUpIcon, LoaderCircleIcon, NetworkIcon, PenToolIcon, StickyNoteIcon } from '@lucide/vue'
 import type { MenuEntry } from '../lib/menuEntry'
 import { composeFormat, d2Format, drawioFormat, excalidrawFormat, isDrawioText, isExcalidrawText, mermaidFormat, miroPastedDiagram, miroPdfRead, readMiroBoard, textReportText, xmiFormat } from '@drillgram/model'
-import { isSysmlText, readDiagramText } from '../lib/pastedKind'
+import { isSysmlText, loadD2Reader, readDiagramText } from '../lib/pastedKind'
 import { loadXmiReader } from '../lib/lazyModel'
 import type { Diagram, TextRead } from '@drillgram/model'
 import type { SysmlFile } from '@drillgram/model/sysml-text'
@@ -350,6 +350,8 @@ async function bring() {
   try {
     // XMI read here, not in the editor's worker: its reader comes when it is needed (J72).
     if (item.format.id === xmiFormat.id) await loadXmiReader()
+    // D2 written anywhere (J185): its reader comes when it is needed, as XMI's.
+    if (item.format.id === d2Format.id) await loadD2Reader()
     read = readDiagramText(item.format.id, text.value)
   } catch (error) {
     problem.value = error instanceof Error ? error.message : String(error)

@@ -48,6 +48,14 @@ export function isSysmlText(text: string): boolean {
   return SYSML_START.test(start) && /[;{]/.test(start)
 }
 
+/** The reader of D2 written anywhere (J185, `@drillgram/model/d2-read`), once loaded: it is large and comes when it is needed. */
+let d2Reader: typeof import('@drillgram/model/d2-read') | undefined
+
+/** Load the reader of D2 written anywhere, in place for `readDiagramText`; until then D2 is read as the export writes it. */
+export async function loadD2Reader(): Promise<void> {
+  d2Reader ??= await import('@drillgram/model/d2-read')
+}
+
 /** Read the same text and Markdown fences from the import dialog and MCP. */
 export function parseDiagramText(format: string, source: string): Diagram {
   return readDiagramText(format, source).read.diagram
@@ -83,7 +91,7 @@ export function readDiagramText(format: string, source: string): { read: TextRea
     if (isSequenceDiagram(source)) return { read: readMermaidSequence(unfenced), from: 'Mermaid' }
     if (isStateDiagram(source)) return { read: readMermaidState(unfenced), from: 'Mermaid' }
     // Mermaid C4 as anyone writes it (J185): what the export writes reads as the export's reader reads it.
-    return format === 'mermaid' ? { read: readMermaidC4(unfenced), from: 'Mermaid' } : { read: whole(d2Format.parse(source)), from: 'D2' }
+    return format === 'mermaid' ? { read: readMermaidC4(unfenced), from: 'Mermaid' } : { read: d2Reader ? d2Reader.readD2(source) : whole(d2Format.parse(source)), from: 'D2' }
   } catch (error) {
     if (error instanceof DiagramFormatError && error.line !== undefined) {
       throw new Error(`Line ${error.line}: ${error.message}`)

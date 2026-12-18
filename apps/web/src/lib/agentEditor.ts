@@ -90,7 +90,7 @@ import type { Scene } from '../export/svg'
 import { keyList } from '../export/key'
 import type { DiagramKey } from '../export/key'
 import type { AgentTool } from './agentProtocol'
-import { readDiagramText } from './pastedKind'
+import { loadD2Reader, readDiagramText } from './pastedKind'
 import { runTutorialTool } from './agentTutorials'
 import type { TutorialTab } from './agentTutorials'
 
@@ -1147,6 +1147,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         return { view_id: shown(), report }
       }
       // A text (J185) says what came and what was left out; a Compose file brings its services.
+      if (tool.args.format === 'd2') await loadD2Reader()
       const { read } = readDiagramText(tool.args.format, tool.args.text)
       await editor.importDiagram(read.diagram, signal)
       return tool.args.format === 'compose' ? { view_id: shown() } : { view_id: shown(), report: textReportText(read) }

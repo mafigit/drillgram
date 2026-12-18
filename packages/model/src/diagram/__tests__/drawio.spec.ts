@@ -380,3 +380,50 @@ describe('pictures of draw.io given by address', () => {
     expect(drawioReportText(read)).toContain('Left out: 3 pictures given by address.')
   })
 })
+
+describe('labels of draw.io', () => {
+  const nameAndText = (read: ReturnType<typeof readDrawio>) => read.diagram.elements.map((element) => [element.name, element.description])
+
+  it('reads an HTML label as plain text: each break and block a new line, every named character of HTML decoded', () => {
+    const read = readDrawio(
+      cells(
+        vertex('t', 'Order 9&lt;br style=&quot;font-size: 14px;&quot;&gt;&lt;i&gt;pending&lt;/i&gt;', 'rounded=0;html=1;', 0, 0),
+        vertex('u', '&amp;laquo;interface&amp;raquo;&lt;br/&gt;Gr&amp;ouml;&amp;szlig;e &amp;ndash; Ma&amp;szlig;', 'rounded=0;html=1;', 200, 0),
+        vertex('v', '&lt;div&gt;Wait&amp;hellip;&lt;/div&gt;&lt;p&gt;then &amp;mdash; go&lt;/p&gt;&lt;ul&gt;&lt;li&gt;&amp;euro; 5 &amp;times; 2&lt;/li&gt;&lt;li&gt;&amp;Omega; &amp;rarr; &amp;bogus;&lt;/li&gt;&lt;/ul&gt;', 'rounded=0;html=1;', 400, 0),
+        vertex('w', 'Plain &amp;ndash; as written', 'rounded=0;', 600, 0),
+      ),
+    )
+    expect(nameAndText(read)).toEqual([
+      ['Order 9', 'pending'],
+      ['«interface»', 'Größe – Maß'],
+      ['Wait…', 'then — go\n€ 5 × 2\nΩ → &bogus;'],
+      ['Plain &ndash; as written', undefined],
+    ])
+  })
+
+  it('keeps the label of a group, as a text where draw.io writes it', () => {
+    const read = readDrawio(
+      cells(
+        vertex('cool', 'Cooling unit', 'group;verticalLabelPosition=bottom;', 100, 50, 100, 60).replace('vertex="1"', 'vertex="1" connectable="0"'),
+        vertex('fan', '', 'ellipse;', 0, 0, 40, 40, 'cool'),
+        vertex('coil', '', 'rounded=0;', 50, 0, 40, 40, 'cool'),
+      ),
+    )
+    validateDiagram(read.diagram)
+    const label = read.diagram.elements.find((element) => element.name === 'Cooling unit')!
+    expect(label).toMatchObject({ kind: 'box', shape: 'text' })
+    expect(read.diagram.layout!.boxes[label.id]).toMatchObject({ x: 100, y: 110, width: 100 })
+    expect(read.diagram.elements).toHaveLength(3)
+  })
+
+  it('fills in placeholders from the shape\'s own data, then its parents\', then the file\'s, as draw.io does', () => {
+    const read = readDrawio(
+      cells(
+        '<object id="g" label="" floor="3" room="unused"><mxCell style="group;" vertex="1" parent="1"><mxGeometry x="0" y="0" width="300" height="100" as="geometry"/></mxCell></object>',
+        '<object id="o" label="Desk %room% on %floor% of %site% %nowhere%" placeholders="1" room="B12"><mxCell style="rounded=0;" vertex="1" parent="g"><mxGeometry x="0" y="0" width="120" height="60" as="geometry"/></mxCell></object>',
+        '<object id="q" label="Desk %room%" room="C1"><mxCell style="rounded=0;" vertex="1" parent="1"><mxGeometry x="400" y="0" width="120" height="60" as="geometry"/></mxCell></object>',
+      ).replace('<mxCell id="0"/>', '<object id="0" label="" site="North yard"><mxCell/></object>'),
+    )
+    expect(read.diagram.elements.map((element) => element.name)).toEqual(['Desk B12 on 3 of North yard %nowhere%', 'Desk %room%'])
+  })
+})

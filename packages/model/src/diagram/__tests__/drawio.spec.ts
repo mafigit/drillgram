@@ -356,4 +356,10 @@ describe('classes and tables of draw.io, drawn as a stack of rows', () => {
     expect(read.diagram.frames).toBeUndefined()
     expect(read.left).toEqual({})
   })
+
+  it('makes a page of classes alone a class diagram', () => {
+    expect(read.diagram.notation).toBeUndefined()
+    const classes = readDrawio(cells(vertex('k', 'Pen', STACK, 0, 0, 160, 52), row('k1', '+ ink: int', 'k', 26)))
+    expect(classes.diagram.notation).toBe('umlClass')
+  })
 })

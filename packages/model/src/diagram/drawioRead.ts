@@ -1,5 +1,8 @@
 import { DiagramFormatError, nearestFillColour, nearestLineColour } from './model'
-import type { BoxShape, Diagram, DiagramElement, DiagramFrame, DrawnBox, ElementKind, FillColour, Relationship } from './model'
+import type { BoxShape, ColumnKey, Diagram, DiagramElement, DiagramFrame, DrawnBox, ElementKind, FillColour, Relationship, TableColumn } from './model'
+import { isOperationText, parseAttribute, parseOperation } from '../uml/members'
+import { isClassifier, tidyUmlElement } from '../uml/model'
+import type { UmlAttribute, UmlElement, UmlMetaclass, UmlOperation } from '../uml/model'
 import { parseXml } from '../uml/xmiDom'
 import type { XmiElement } from '../uml/xmiDom'
 import { inflateRaw } from './inflate'
@@ -313,6 +316,8 @@ function imageOf(style: Style): string | undefined {
 /** What a vertex is: a frame round others, a group of them, a box of ours, one kept as drawn, or a label of an edge. */
 type What =
   | { as: 'frame' }
+  | { as: 'stack'; rows: Cell[] }
+  | { as: 'row' }
   | { as: 'group' }
   | { as: 'label' }
   | { as: 'box'; kind: ElementKind; shape?: BoxShape }
@@ -351,6 +356,81 @@ const holdsRect = (outer: Rect, inner: Rect) =>
   outer.x + outer.width + 1 >= inner.x + inner.width &&
   outer.y + outer.height + 1 >= inner.y + inner.height &&
   outer.width * outer.height > inner.width * inner.height
+
+/** A key of a column as an ER table of draw.io marks it in a cell of its own: `PK`, `FK`, `PK,FK`. */
+const KEY_MARK = /^(?:PK|FK|UK|PK\s*,\s*FK|FK\s*,\s*PK)$/i
+const KEYS: Record<string, ColumnKey> = { PK: 'primary', FK: 'foreign', UK: 'unique' }
+/** A classifier as the keyword over its name says: «interface». */
+const STEREOTYPE_METACLASS: Record<string, UmlMetaclass> = { interface: 'Interface', enumeration: 'Enumeration', enum: 'Enumeration', datatype: 'DataType' }
+
+/** The texts of a row of a stack: its cells', left to right, joined; its own lines where it has no cells. */
+function rowLines(row: Cell, cellsOfRow: readonly Cell[], lines: (cell: Cell) => string[]): string[][] {
+  if (cellsOfRow.length === 0) return lines(row).map((line) => [line])
+  const sorted = [...cellsOfRow].sort((a, b) => numberOf(a.geometry?.attributes.x) - numberOf(b.geometry?.attributes.x))
+  return [sorted.map((cell) => lines(cell).join(' '))]
+}
+
+/** A row of an ER table as a column: its key where a cell marks one, its name, then its type. */
+function columnOf(texts: readonly string[]): TableColumn | undefined {
+  const keyed = texts.find((text) => KEY_MARK.test(text.trim()))
+  let rest = texts.filter((text) => text !== keyed && text.trim() !== '')
+  if (rest.length === 1) {
+    // One text for both: `id: int`, `id int`.
+    const split = /^(\S+?)\s*(?::\s*|\s+)(.+)$/.exec(rest[0]!.trim())
+    if (split) rest = [split[1]!, split[2]!]
+  }
+  const [name, ...type] = rest
+  if (name === undefined) return undefined
+  const marks = keyed === undefined ? [] : keyed.toUpperCase().split(',').map((mark) => KEYS[mark.trim()])
+  const key = (['primary', 'foreign', 'unique'] as const).find((one) => marks.includes(one))
+  return { name: name.trim(), ...(type.length > 0 && { type: type.join(' ').trim() }), ...(key !== undefined && { key }) }
+}
+
+/** A stack of rows as a box of ours: a UML class (its rows members), an ER table (its rows columns), else its rows a description. */
+function stackElement(lines: string[], style: Style, rows: string[][]): Omit<DiagramElement, 'id'> {
+  const stereotypes: string[] = []
+  const named: string[] = []
+  for (const line of lines) {
+    const keyword = /^(?:«|<<)\s*(.+?)\s*(?:»|>>)$/.exec(line)
+    if (keyword && named.length === 0) stereotypes.push(keyword[1]!)
+    else named.push(line)
+  }
+  const name = named[0] ?? 'Box'
+  const fill = fillOf(style.values.get('fillColor'))
+  const box = { kind: 'box' as const, name, ...(fill !== undefined && { fill }) }
+  const said = rows.map((row) => row.filter((text) => text !== '').join(' ')).filter((text) => text !== '')
+  const table = style.values.get('shape') === 'table' || style.values.get('childLayout') === 'tableLayout' || rows.some((row) => row.some((text) => KEY_MARK.test(text.trim())))
+  if (table) {
+    const columns = rows.flatMap((row) => columnOf(row) ?? [])
+    return { ...box, shape: 'table', ...(columns.length > 0 && { columns }) }
+  }
+  const metaclass = stereotypes.map((one) => STEREOTYPE_METACLASS[one.toLowerCase()]).find((one) => one !== undefined) ?? 'Class'
+  const attributes: UmlAttribute[] = []
+  const operations: UmlOperation[] = []
+  const literals: string[] = []
+  const members = said.every((text) => {
+    if (isOperationText(text)) {
+      const operation = parseOperation(text)
+      if (operation) operations.push(operation)
+      return operation !== undefined
+    }
+    if (metaclass === 'Enumeration' && /^[\p{L}_$][\p{L}\p{N}_$]*$/u.test(text)) return literals.push(text) > 0
+    const attribute = parseAttribute(text)
+    if (attribute) attributes.push(attribute)
+    return attribute !== undefined
+  })
+  if (!members || (said.length === 0 && stereotypes.length === 0)) return { ...box, ...(said.length > 0 && { description: said.join('\n') }) }
+  const fontStyle = numberOf(style.values.get('fontStyle'))
+  const uml: UmlElement | undefined = tidyUmlElement({
+    metaclass,
+    ...((fontStyle & 2) !== 0 && { isAbstract: true }),
+    stereotypes: stereotypes.filter((one) => STEREOTYPE_METACLASS[one.toLowerCase()] === undefined),
+    attributes,
+    operations,
+    literals,
+  })
+  return { ...box, ...(uml !== undefined && { uml }) }
+}
 
 /** Reads a file of draw.io or a model copied from it for the import, with what it leaves out; throws `DiagramFormatError` with what is wrong in words. */
 export function readDrawio(text: string): DrawioRead {
@@ -411,12 +491,33 @@ export function readDrawio(text: string): DrawioRead {
     }
   }
   const holdsAny = new Set([...heldBy.values()].map((cell) => cell.id))
+  // A class or a table drawn as a stack of rows (draw.io lays them out in a `stackLayout`, an ER
+  // table in a `tableLayout`): rows of text, lines between them, a table's rows of cells.
+  const rowsOf = (cell: Cell): Cell[] | undefined => {
+    const layout = cell.style.values.get('childLayout')
+    if (layout !== 'stackLayout' && layout !== 'tableLayout') return undefined
+    const rows = (childrenOf.get(cell.id) ?? []).filter((child) => child.vertex && !isHidden(child))
+    const leaf = (one: Cell) => !(childrenOf.get(one.id) ?? []).some((child) => child.vertex)
+    const ofCells = (one: Cell) => ['tableRow', 'partialRectangle'].includes(one.style.values.get('shape') ?? '') && (childrenOf.get(one.id) ?? []).every((child) => !child.vertex || leaf(child))
+    return rows.length > 0 && rows.every((row) => !isContainer(row, false) && (leaf(row) || ofCells(row))) ? rows : undefined
+  }
+  const rowOf = new Map<string, Cell>()
 
   // Each vertex as what it is; the labels each edge has of its own.
   const whats = new Map<string, What>()
   const edgeLabels = new Map<string, string[]>()
   for (const cell of cells) {
-    if (!cell.vertex || isHidden(cell)) continue
+    if (!cell.vertex || isHidden(cell) || rowOf.has(cell.id)) continue
+    const rows = !parentOf.get(cell.id)?.edge ? rowsOf(cell) : undefined
+    if (rows) {
+      whats.set(cell.id, { as: 'stack', rows })
+      for (const row of rows) for (const one of [row, ...(childrenOf.get(row.id) ?? [])]) rowOf.set(one.id, cell)
+      continue
+    }
+  }
+  for (const [id] of rowOf) whats.set(id, { as: 'row' })
+  for (const cell of cells) {
+    if (!cell.vertex || isHidden(cell) || whats.has(cell.id)) continue
     const parent = parentOf.get(cell.id)
     const holds = holding(cell)
     const what = whatIs(cell, parent, holds, labelLines(cell), isContainer(cell, holds) && (holds || holdsAny.has(cell.id)))
@@ -459,9 +560,15 @@ export function readDrawio(text: string): DrawioRead {
 
   for (const cell of cells) {
     const what = whats.get(cell.id)
-    if (what === undefined || (what.as !== 'box' && what.as !== 'drawn')) continue
+    if (what === undefined || (what.as !== 'box' && what.as !== 'drawn' && what.as !== 'stack')) continue
     const lines = labelLines(cell)
     const rect = rectOf(cell)
+    if (what.as === 'stack') {
+      const visibleCells = (row: Cell) => (childrenOf.get(row.id) ?? []).filter((one) => one.vertex && !isHidden(one))
+      add(cell, stackElement(lines, cell.style, what.rows.flatMap((row) => rowLines(row, visibleCells(row), labelLines))), rect)
+      for (const row of what.rows) for (const one of [row, ...(childrenOf.get(row.id) ?? [])]) ids.set(one.id, ids.get(cell.id)!)
+      continue
+    }
     if (what.as === 'box') {
       const [name = UNNAMED[what.kind] ?? 'Box', ...rest] = lines
       const fill = what.shape === 'text' ? undefined : fillOf(cell.style.values.get('fillColor'))
@@ -568,8 +675,10 @@ export function readDrawio(text: string): DrawioRead {
   if (others.length > 0) left.pages = others
 
   if (elements.length === 0) throw new DiagramFormatError(NOTHING)
+  // A page of classes alone is a class diagram: its export writes it so.
+  const classes = elements.every((element) => isClassifier(element.uml?.metaclass))
   return {
-    diagram: { level: 'context', elements, relationships, ...(kept.length > 0 && { frames: kept }), layout: { boxes: layout, lines: [] } },
+    diagram: { level: 'context', elements, relationships, ...(kept.length > 0 && { frames: kept }), ...(classes && { notation: 'umlClass' as const }), layout: { boxes: layout, lines: [] } },
     left,
   }
 }

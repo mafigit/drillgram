@@ -375,7 +375,7 @@ describe('XMI of other tools: a large model', () => {
   it('reads 4,000 classes and 8,000 relationships in time that grows with the file, not its square', () => {
     // Each class a generalization of the one before and a dependency on the first: within vitest's
     // 5 s on CI only when nothing walks the whole model for each relationship.
-    const size = 4000
+    const size = 6000
     const classes = Array.from({ length: size }, (_, n) => {
       const general = n === 0 ? '' : `<generalization xmi:type="uml:Generalization" xmi:id="g${n}" general="c${n - 1}"/>`
       return `<packagedElement xmi:type="uml:Class" xmi:id="c${n}" name="Plant${n}"><ownedAttribute xmi:type="uml:Property" xmi:id="a${n}" name="height"/>${general}</packagedElement>`
@@ -383,5 +383,14 @@ describe('XMI of other tools: a large model', () => {
     const uses = Array.from({ length: size - 1 }, (_, n) => `<packagedElement xmi:type="uml:Dependency" xmi:id="d${n}" client="c${n + 1}" supplier="c0"/>`)
     const read = readXmiDiagram(xmi21([...classes, ...uses].join('\n')))
     expect(read.report).toMatchObject({ elements: size, relationships: 2 * (size - 1) })
+  })
+
+  it('reads 6,000 classes, each with a stereotype applied, in time that grows with the file', () => {
+    // Within vitest's 5 s on CI only when nothing looks through every application for each box.
+    const size = 6000
+    const classes = Array.from({ length: size }, (_, n) => `<packagedElement xmi:type="uml:Class" xmi:id="c${n}" name="Plant${n}"/>`).join('\n')
+    const applied = Array.from({ length: size }, (_, n) => `<thecustomprofile:perennial xmlns:thecustomprofile="http://example.org/garden" xmi:id="s${n}" base_Class="c${n}"/>`).join('\n')
+    const read = readXmiDiagram(xmi21(classes, undefined, applied))
+    expect(read.diagram.elements.at(-1)?.uml?.stereotypes).toEqual(['perennial'])
   })
 })

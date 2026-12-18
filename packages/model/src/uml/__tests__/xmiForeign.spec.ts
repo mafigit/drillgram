@@ -276,3 +276,66 @@ describe("XMI of other tools: Enterprise Architect's provided and required inter
     expect(read.report.notes).toEqual([])
   })
 })
+
+describe('XMI of other tools: what stands where Drillgram reads no box', () => {
+  const notes = (read: ReturnType<typeof readXmiDiagram>) => read.report.notes.map((note) => [note.count, note.what, note.how])
+
+  it("counts what a profile holds besides its stereotypes, which are read where they are applied", () => {
+    const read = readXmiDiagram(
+      xmi21(`<packagedElement xmi:type="uml:Profile" xmi:id="sensing" name="Sensing">
+    <packagedElement xmi:type="uml:Class" xmi:id="reading" name="Reading"/>
+    <packagedElement xmi:type="uml:Enumeration" xmi:id="unit" name="Unit"/>
+    <packagedElement xmi:type="uml:Class" xmi:id="sample" name="Sample"/>
+    <packagedElement xmi:type="uml:Stereotype" xmi:id="probe" name="probe"/>
+  </packagedElement>
+  <packagedElement xmi:type="uml:Class" xmi:id="gauge" name="Gauge"/>`),
+    )
+    expect(read.diagram.elements.map((one) => one.name)).toEqual(['Gauge'])
+    expect(notes(read)).toEqual([
+      [2, 'Class', 'skipped: in a profile'],
+      [1, 'Enumeration', 'skipped: in a profile'],
+    ])
+  })
+
+  it("reads UML 2.0's owned members as packaged elements, and counts those of no metaclass Drillgram has", () => {
+    const read = readXmiDiagram(
+      xmi21(
+        `<ownedMember xmi:type="uml:Class" xmi:id="pot" name="Pot">
+    <ownedReception xmi:type="uml:Reception" xmi:id="fill" name="fill"/>
+  </ownedMember>
+  <ownedMember xmi:type="uml:AssociationClass" xmi:id="planting" name="Planting"/>
+  <ownedMember xmi:type="uml:Package" xmi:id="greenhouse" name="Greenhouse">
+    <ownedMember xmi:type="uml:Class" xmi:id="tray" name="Tray"/>
+  </ownedMember>`,
+        'Visual Paradigm',
+      ),
+    )
+    expect(read.diagram.elements.map((one) => [one.name, one.inside])).toEqual([
+      ['Pot', undefined],
+      ['Greenhouse', undefined],
+      ['Tray', 'greenhouse'],
+    ])
+    expect(notes(read)).toEqual([
+      [1, 'Reception', 'skipped: not supported'],
+      [1, 'AssociationClass', 'skipped: not supported'],
+    ])
+  })
+
+  it("reads the nodes and edges of an activity's structured node, and counts the structured node", () => {
+    const read = readXmiDiagram(
+      eclipse(`<packagedElement xmi:type="uml:Activity" xmi:id="watering" name="Watering">
+    <structuredNode xmi:type="uml:StructuredActivityNode" xmi:id="round" name="Round">
+      <node xmi:type="uml:OpaqueAction" xmi:id="fillCan" name="Fill can"/>
+      <node xmi:type="uml:OpaqueAction" xmi:id="pour" name="Pour"/>
+      <edge xmi:type="uml:ControlFlow" xmi:id="next" source="fillCan" target="pour"/>
+    </structuredNode>
+  </packagedElement>`),
+    )
+    expect(read.diagram.elements.map((one) => [one.name, one.uml?.metaclass])).toEqual([
+      ['Fill can', 'Action'],
+      ['Pour', 'Action'],
+    ])
+    expect(lines(read)).toEqual([['fillCan', 'pour', 'ControlFlow', undefined]])
+    expect(notes(read)).toEqual([[1, 'StructuredActivityNode', 'read as its nodes: Drillgram has no structured node']])
+  })
+})

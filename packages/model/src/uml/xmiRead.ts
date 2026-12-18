@@ -1,5 +1,5 @@
 import type { Boundary, Diagram, DiagramElement, DiagramFrame, ElementKind, ReferredInteraction, Relationship } from '../diagram/model'
-import { DiagramFormatError, isGroupStyle, validateDiagram } from '../diagram/model'
+import { DiagramFormatError, isGroupStyle, nearestFillColour, nearestLineColour, validateDiagram } from '../diagram/model'
 import { C4_PROFILE_URI, C4_STEREOTYPES } from '../diagram/xmi'
 import { isViewNotation, tidyUmlConnection, tidyUmlElement } from './model'
 import type { UmlAttribute, UmlConnection, UmlElement, UmlEnd, UmlOperation, UmlParameter, ViewNotation } from './model'
@@ -8,7 +8,7 @@ import { isStateVertex } from './state'
 import { isActivityNode } from './activity'
 import { isUmlNamespace, isXmiNamespace, parseXml, xmiChildren, xmiHref, xmiRef, xmiRefs, xmiTypeOf, xmiWalk } from './xmiDom'
 import type { XmiElement } from './xmiDom'
-import { readOwnLayout, readXmiLayout } from './xmiReadLayout'
+import { readOwnLayout, readXmiLayout, readXmiLooks } from './xmiReadLayout'
 import { readXmiInteraction } from './xmiReadInteraction'
 import { XMI_INTERACTION_ID, referredInteraction } from './xmiInteraction'
 import { isInteractionNode } from './interactionOverview'
@@ -515,6 +515,11 @@ const isPart = (element: XmiElement, owner: string | undefined) =>
 function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRead {
   const notes = new XmiNotes()
   const layout = readXmiLayout(tree)
+  const looks = readXmiLooks(tree)
+  // A comment a diagram shows is a note of its own (a box's other comment is its description, the first).
+  const shownComment = (node: XmiElement | undefined) => node !== undefined && xmiTypeOf(node) === 'Comment' && node.id !== undefined && looks.shown.has(node.id)
+  const describedBy = (node: XmiElement) => xmiChildren(node, 'ownedComment').find((comment) => !shownComment(comment))
+  const describe = (node: XmiElement) => valueText(describedBy(node), tree)
   const idOf = idsFor()
   if (interaction) {
     const found = [...xmiWalk(tree.model)].filter((one) => xmiTypeOf(one) === 'Interaction')
@@ -627,7 +632,7 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
         id,
         kind: 'box' as const,
         name: node.attributes.name ?? '',
-        description: descriptionOf(node, tree),
+        description: describe(node),
         inside: !port && around ? boxOf.get(around)!.id : undefined,
         region,
         attachedTo: port && around ? boxOf.get(around)!.id : undefined,
@@ -648,6 +653,25 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
       const id = idOf(node.id ?? `constraint${elements.length + 1}`)
       elements.push(defined({ id, kind: 'box' as const, name: node.attributes.name ?? constraintName(specification), shape: 'stickyNote' as const, uml: { metaclass: 'Constraint' as const, specification } }))
       onRelationships.push({ relationship: constrainedRelationship(node)!, constraint: id })
+      return
+    } else if (type === 'Comment' && shownComment(node)) {
+      // A comment a diagram shows (a note of EA, a comment of UMLDI): a note there, stuck on the
+      // first box it annotates, else in the box around it.
+      const id = idOf(node.id!)
+      const note: DiagramElement = defined({ id, kind: 'box' as const, name: valueText(node, tree) ?? '', shape: 'stickyNote' as const, inside: around ? boxOf.get(around)!.id : undefined })
+      later.push(() => {
+        const on = xmiRefs(node, 'annotatedElement').map((ref) => tree.byId.get(ref)).map((one) => one && boxOf.get(one)).find((one) => one !== undefined)
+        if (!on) return
+        note.attachedTo = on.id
+        if (on.inside === undefined) delete note.inside
+        else note.inside = on.inside
+      })
+      boxOf.set(node, note)
+      elements.push(note)
+      return
+    } else if (type === 'Comment') {
+      const owner = node.local === 'ownedComment' ? node.parent : undefined
+      if (!(owner && boxOf.has(owner) && describedBy(owner) === node)) notes.add('comment', owner && boxOf.has(owner) ? 'skipped: a box keeps one comment, as its description' : 'skipped: on no diagram and of no box')
       return
     } else if (type === 'Constraint' && node.local === 'ownedRule' && around && !RELATIONSHIP_METACLASSES[xmiTypeOf(node.parent!) ?? '']) {
       // A constraint of a box: in OCL (UML 10/15, J113) a constraint stuck on it, its body an
@@ -723,12 +747,13 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
     if (made) return made
     const { names, tagged } = stereotyped(port.id ?? '')
     const uml = tidyUmlElement({ ...umlOf(port, 'Port', tree, new Set(boxOf.keys()), {}, []), stereotypes: names, taggedValues: tagged })
-    const box: DiagramElement = defined({ id: idOf(`${through}.${role}`), kind: 'box' as const, name: port.attributes.name ?? '', description: descriptionOf(port, tree), attachedTo: part.id, uml })
+    const box: DiagramElement = defined({ id: idOf(`${through}.${role}`), kind: 'box' as const, name: port.attributes.name ?? '', description: describe(port), attachedTo: part.id, uml })
     portsOfParts.set(key, box)
     elements.push(box)
     return box
   }
   const relationships: Relationship[] = []
+  const lineOf = new Map<XmiElement, Relationship>()
   for (const node of xmiWalk(tree.model)) {
     const type = xmiTypeOf(node)
     const link = type === 'InstanceSpecification' && tree.byId.get(xmiRef(node, 'classifier') ?? '')?.type === 'Association'
@@ -792,8 +817,31 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
     }
     const uml = tidyUmlConnection(connectionOf(node, tree, metaclass, false))
     const constraints = onRelationships.filter((one) => one.relationship === node.id).map((one) => one.constraint)
-    relationships.push(defined({ from: from.id, to: to.id, label: NAMELESS.includes(type!) ? undefined : node.attributes.name, uml, constraints: nonEmpty(constraints) }) as Relationship)
+    const relationship = defined({ from: from.id, to: to.id, label: NAMELESS.includes(type!) ? undefined : node.attributes.name, uml, constraints: nonEmpty(constraints) }) as Relationship
+    lineOf.set(node, relationship)
+    relationships.push(relationship)
   }
+
+  // The looks of the file's diagrams (EA's colours): a box's fill and a line's colour, the nearest
+  // of ours; what Drillgram has no place for is counted.
+  const read = new Set(elements)
+  for (const [node, box] of boxOf) {
+    const look = node.id === undefined ? undefined : looks.boxes.get(node.id)
+    if (!look || !read.has(box)) continue
+    const fill = look.fill === undefined ? undefined : nearestFillColour(look.fill)
+    if (fill !== undefined) box.fill = fill
+    if (look.border !== undefined) notes.add('border colour', 'left out: a box has no colour of its own for its border in Drillgram')
+    if (look.text !== undefined) notes.add('text colour', 'left out: a box has no colour of its own for its text in Drillgram')
+    if (look.width !== undefined && look.width > 1) notes.add('line width', 'left out: Drillgram draws every line as wide')
+  }
+  for (const [node, relationship] of lineOf) {
+    const look = node.id === undefined ? undefined : looks.lines.get(node.id)
+    if (!look) continue
+    const colour = look.colour === undefined ? undefined : nearestLineColour(look.colour)
+    if (colour !== undefined) relationship.colour = colour
+    if (look.width !== undefined && look.width > 1) notes.add('line width', 'left out: Drillgram draws every line as wide')
+  }
+  for (let n = 0; n < looks.fonts; n++) notes.add('font', 'of a UML style left out: Drillgram draws every text in its own font')
 
   // The partitions and interruptible regions of activities: frames.
   const frames: DiagramFrame[] = []

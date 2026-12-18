@@ -323,6 +323,21 @@ oven1 -> shed
 })
 
 describe('readD2: globs on connections', () => {
+  it('filters by a key that is no setting, as the label of the box of that key, and by a block string', () => {
+    const read = readD2(`c: {tier: gold}
+d: {tier: {label: silver}}
+*: {&tier: gold; style.fill: red}
+*: {&style.fill: |md red|; shape: hexagon}
+`)
+    expect(read.diagram.elements.map((e) => [e.id, e.name, e.shape, e.fill])).toEqual([
+      ['c', 'c', 'hexagon', 'red'],
+      ['tier', 'gold', undefined, undefined],
+      ['d', 'd', undefined, undefined],
+      ['tier_2', 'silver', undefined, undefined],
+    ])
+    expect(read.left).toEqual([])
+  })
+
   it('filters connections by their ends: by the box, or by what the box says', () => {
     const read = readD2(`a: {shape: circle; style.fill: blue}
 b: {style.fill: red}

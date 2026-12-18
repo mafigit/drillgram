@@ -115,3 +115,59 @@ describe('XMI of other tools: children whose property says their metaclass', () 
     )
   })
 })
+
+describe("XMI of other tools: a sequence diagram's messages, whatever their occurrences are called", () => {
+  /** An interaction of two lifelines whose occurrences are of the metaclass given, without a reference back to their message. */
+  const ordering = (occurrence: string, exporter = 'Enterprise Architect') =>
+    xmi21(
+      `<packagedElement xmi:type="uml:Collaboration" xmi:id="team" name="Team">
+    <ownedBehavior xmi:type="uml:Interaction" xmi:id="sowing" name="Sowing">
+      <lifeline xmi:type="uml:Lifeline" xmi:id="gardener" name="Gardener"/>
+      <lifeline xmi:type="uml:Lifeline" xmi:id="seedbox" name="Seedbox"/>
+      <fragment xmi:type="uml:${occurrence}" xmi:id="o1" covered="gardener"/>
+      <fragment xmi:type="uml:${occurrence}" xmi:id="o2" covered="seedbox"/>
+      <fragment xmi:type="uml:CombinedFragment" xmi:id="cf" interactionOperator="opt" covered="gardener seedbox">
+        <operand xmi:type="uml:InteractionOperand" xmi:id="op">
+          <fragment xmi:type="uml:${occurrence}" xmi:id="o3" covered="seedbox"/>
+          <fragment xmi:type="uml:${occurrence}" xmi:id="o4" covered="gardener"/>
+        </operand>
+      </fragment>
+      <message xmi:type="uml:Message" xmi:id="m1" name="takeSeeds" messageSort="synchCall" sendEvent="o1" receiveEvent="o2"/>
+      <message xmi:type="uml:Message" xmi:id="m2" name="seeds" messageSort="reply" sendEvent="o3" receiveEvent="o4"/>
+    </ownedBehavior>
+  </packagedElement>`,
+      exporter,
+    )
+
+  it("reads Enterprise Architect's messages, whose ends are occurrence specifications that do not name them", () => {
+    const { diagram } = readXmiDiagram(ordering('OccurrenceSpecification'), { interaction: true })
+    expect(diagram.interaction?.fragments).toEqual([
+      { id: 'm1', kind: 'sync', from: 'gardener', to: 'seedbox', text: 'takeSeeds' },
+      { id: 'f1', operator: 'opt', covers: ['gardener', 'seedbox'], operands: [{ fragments: [{ id: 'm2', kind: 'reply', from: 'seedbox', to: 'gardener', text: 'seeds' }] }] },
+    ])
+  })
+
+  it("reads Visual Paradigm's messages, whose ends are event occurrences", () => {
+    const { diagram } = readXmiDiagram(ordering('EventOccurrence', 'Visual Paradigm'), { interaction: true })
+    expect(diagram.interaction?.fragments.map((one) => one.id)).toEqual(['m1', 'f1'])
+  })
+
+  it('reads the file of an interaction alone as a sequence diagram with its messages, without being asked', () => {
+    const { diagram } = readXmiDiagram(ordering('OccurrenceSpecification'))
+    expect(diagram.notation).toBe('umlSequence')
+    expect(diagram.interaction?.fragments).toHaveLength(2)
+  })
+
+  it('says how many messages it read, those in fragments too', () => {
+    const { report } = readXmiDiagram(ordering('OccurrenceSpecification'), { interaction: true })
+    expect(report).toMatchObject({ elements: 2, relationships: 0, messages: 2 })
+    expect(xmiReportText(report)).toBe('2 elements and 0 relationships read. 2 messages read.')
+  })
+
+  it('says so of a message whose ends stand on no lifeline', () => {
+    const lost = ordering('OccurrenceSpecification').replace('<fragment xmi:type="uml:OccurrenceSpecification" xmi:id="o1" covered="gardener"/>', '')
+    const { diagram, report } = readXmiDiagram(lost, { interaction: true })
+    expect(diagram.interaction?.fragments.map((one) => one.id)).toEqual(['f1'])
+    expect(xmiReportText(report)).toBe('2 elements and 0 relationships read. 1 message read. 1 message skipped: an end of it is on no lifeline.')
+  })
+})

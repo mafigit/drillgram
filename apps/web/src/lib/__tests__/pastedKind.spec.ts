@@ -135,6 +135,12 @@ describe('readDiagramText: a text read with what its reader left out, and what i
     expect(read.left).toEqual(['the direction "right"', '1 tooltip'])
   })
 
+  it('sends PlantUML to its own import, whatever format was named (J187)', () => {
+    for (const format of ['mermaid', 'd2', 'plantuml'] as const) {
+      expect(() => readDiagramText(format, '@startuml\nclass Order\n@enduml')).toThrow('This is PlantUML: import it as PlantUML.')
+    }
+  })
+
   it('gives the same diagram as parseDiagramText', () => {
     const text = 'flowchart TD\n  a[Shop] --> b[(DB)]\n  style a fill:#fde68a'
     expect(parseDiagramText('mermaid', text)).toEqual(readDiagramText('mermaid', text).read.diagram)

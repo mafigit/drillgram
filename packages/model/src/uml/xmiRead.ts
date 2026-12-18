@@ -345,6 +345,17 @@ function readOwn(tree: XmiTree): XmiRead {
   return { diagram, places, report: { flavour: 'Drillgram', elements: elements.length, relationships: relationships.length, layout, notes: [] } }
 }
 
+/** The edges that interrupt a region of an activity, by their ids: found once a file, not once a relationship. */
+const INTERRUPTING = new WeakMap<XmiTree, Set<string>>()
+function interruptingEdges(tree: XmiTree): Set<string> {
+  let found = INTERRUPTING.get(tree)
+  if (!found) {
+    found = new Set([...xmiWalk(tree.model)].flatMap((one) => (xmiTypeOf(one) === 'InterruptibleActivityRegion' ? xmiRefs(one, 'interruptingEdge') : [])))
+    INTERRUPTING.set(tree, found)
+  }
+  return found
+}
+
 /** A connection's UML data, from its element; what Drillgram kept, when it is its own file. */
 function connectionOf(node: XmiElement, tree: XmiTree, metaclass: string, own: boolean): UmlConnection {
   const keep = (own && kept(node)?.attributes) || {}
@@ -369,7 +380,7 @@ function connectionOf(node: XmiElement, tree: XmiTree, metaclass: string, own: b
       ? valueText(tree.byId.get(xmiRef(node, 'guard') ?? '')?.children.find((child) => child.local === 'specification'), tree)
       : valueText(node.children.find((child) => child.local === 'guard'), tree)
   const trigger = xmiChildren(node, 'trigger')[0]
-  const interrupted = [...xmiWalk(tree.model)].some((one) => xmiTypeOf(one) === 'InterruptibleActivityRegion' && xmiRefs(one, 'interruptingEdge').includes(id))
+  const interrupted = interruptingEdges(tree).has(id)
   const location = tree.byId.get(xmiRef(node, 'extensionLocation') ?? '')
   const association = type === 'InstanceSpecification' ? tree.byId.get(xmiRef(node, 'classifier') ?? '') : undefined
   return defined({
@@ -682,7 +693,7 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
       // Its UML data once every box is known: a part is no attribute of the box it stands in.
       const known = metaclass
       later.push(() => {
-        const uml = umlOf(node, known, tree, new Set(boxOf.keys()), {}, [])
+        const uml = umlOf(node, known, tree, boxNodes, {}, [])
         const tidy = tidyUmlElement({ ...uml, ...(junction && { kind: 'choice' }), ...(call && { interaction: call.interaction }), stereotypes: [...(type === 'Device' ? ['device'] : []), ...names], taggedValues: tagged })
         if (tidy) box.uml = tidy
       })
@@ -759,6 +770,8 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
     for (const child of node.children) visit(child)
   }
   visit(tree.model)
+  // Every box is known now: once, not once a box.
+  const boxNodes: ReadonlySet<XmiElement> = new Set(boxOf.keys())
   for (const fill of later) fill()
 
   // A package around all is unwrapped: its parts stand on the diagram itself.

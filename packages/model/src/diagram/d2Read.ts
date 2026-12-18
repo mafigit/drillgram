@@ -22,7 +22,8 @@ import type { Interaction, InteractionFragment, InteractionOperand, InteractionO
 // Read: keys and labels, quoted keys, dotted paths and maps (a key with keys inside it is a box
 // with boxes `inside`, as a flowchart's subgraph is), connections (`->`, `<-`, `<->`, `--`, chains,
 // labels, between nested keys, to a container: to that box), references to connections
-// (`(a -> b)[0]`), `null`, `_` for the container around, D2's shapes as ours, `sql_table` as a
+// (`(a -> b)[0]`), `null`, `suspend` and `unsuspend` (what stays suspended is not shown, as in D2;
+// a glob suspends what it finds then), `_` for the container around, D2's shapes as ours, `sql_table` as a
 // table with its columns, `class` as a UML class, `style.fill` as the fill, a connection's
 // `style.stroke` and `style.stroke-dash` as its colour and its dashes, D2's `classes`, globs (`*`,
 // `**`, `(* -> *)[*]`, with filters on settings), `vars` and `${…}`, block strings as text boxes,
@@ -54,6 +55,7 @@ type Value =
   | { type: 'array'; items: Value[] }
   | { type: 'import'; path: string }
   | { type: 'spread'; name: string }
+  | { type: 'suspend'; on: boolean }
 
 type What =
   | { kind: 'key'; path: Path }
@@ -304,7 +306,10 @@ class Reader {
     }
     if (c === undefined || c === '\n' || c === ';' || c === '}' || c === '#') return undefined
     const text = this.unquoted()
-    return text === 'null' ? { type: 'null' } : { type: 'text', text, vars: true }
+    if (text === 'null') return { type: 'null' }
+    const word = text.toLowerCase()
+    if (word === 'suspend' || word === 'unsuspend') return { type: 'suspend', on: word === 'suspend' }
+    return { type: 'text', text, vars: true }
   }
 
   /** A value without quotes, to the end of its statement, a `${…}` in it whole. */
@@ -454,6 +459,7 @@ interface Obj {
   fields: Map<string, Said>
   seq: number
   deleted?: boolean
+  suspended?: boolean
 }
 
 interface Edge {
@@ -464,6 +470,7 @@ interface Edge {
   fields: Map<string, Said>
   seq: number
   deleted?: boolean
+  suspended?: boolean
 }
 
 type Target = { fields: Map<string, Said> }
@@ -505,6 +512,7 @@ class Board {
 
   run(statements: Statement[]): void {
     this.map(statements, this.root, { values: new Map(), maps: new Map() })
+    this.dropSuspended()
     this.applyClasses()
     this.applyGlobs()
   }
@@ -537,7 +545,7 @@ class Board {
         vars.maps.set(name, statement.map)
         this.defineVars(statement.map, `${name}.`, vars)
       }
-      if (statement.value && statement.value.type !== 'null' && statement.value.type !== 'import' && statement.value.type !== 'spread') {
+      if (statement.value && (statement.value.type === 'text' || statement.value.type === 'block' || statement.value.type === 'array')) {
         vars.values.set(name, this.said(statement.value, vars, statement.line).text)
       }
     }
@@ -609,6 +617,7 @@ class Board {
     }
     const keyword = keywordAt(path)
     const keys = keyword < 0 ? path : path.slice(0, keyword)
+    if (value?.type === 'suspend' && keyword < 0) return this.suspend(scope, statement, keys, value.on, vars)
     if (keys.some(isGlob)) {
       this.globs.push({ scope, statement, vars })
       return
@@ -633,6 +642,7 @@ class Board {
     }
     if (value?.type === 'import') this.imports.push(value.path)
     else if (value?.type === 'spread') throw new DiagramFormatError('A spread stands alone, not as a value', line)
+    else if (value?.type === 'suspend') throw new DiagramFormatError('suspend and unsuspend are said of a box or of a connection referred to, not of a setting', line)
     else if (value) target.fields.set(name, this.said(value, vars, line))
     for (const one of map ?? []) {
       if (one.what.kind === 'filter') continue
@@ -665,7 +675,12 @@ class Board {
 
   private remove(scope: Obj, path: Path, line: number): void {
     const obj = this.resolve(scope, path, false, line)
-    if (!obj || !obj.parent) return
+    if (obj) this.drop(obj)
+  }
+
+  /** A box taken away, with all inside it. */
+  private drop(obj: Obj): void {
+    if (!obj.parent) return
     obj.parent.children.delete(obj.lower)
     const gone = (o: Obj) => {
       o.deleted = true
@@ -703,6 +718,7 @@ class Board {
       return
     }
     if (rest.length > 0) return this.setting(edge, rest, value, map, vars, line)
+    if (value?.type === 'suspend') throw new DiagramFormatError('A connection is suspended where it is referred to: (a -> b)[0]: suspend', line)
     if (value) this.setting(edge, ['label'], value, undefined, vars, line)
     for (const one of map ?? []) {
       if (one.what.kind === 'filter') continue
@@ -713,19 +729,68 @@ class Board {
 
   private refer(what: Extract<What, { kind: 'ref' }>, scope: Obj, statement: Statement, vars: Vars): void {
     if (what.rest.length > 0 && !isKeyword(what.rest[0]!)) throw new DiagramFormatError('A connection holds settings only, no boxes', statement.line)
+    if (statement.value?.type === 'suspend' && what.rest.length === 0) {
+      const on = statement.value.on
+      const found = [...what.scope, ...what.from, ...what.to].some(isGlob) ? this.matchEdges(scope, what, statement.line) : this.referred(what, scope, statement.line)
+      for (const edge of found) {
+        edge.suspended = on
+        // An edge brought back brings back its ends and what they are in.
+        if (!on) for (const end of [edge.from, edge.to]) for (let at: Obj | undefined = end; at?.parent; at = at.parent) at.suspended = false
+      }
+      if (statement.map) for (const edge of found) this.onEdge(edge, { map: statement.map, line: statement.line }, vars)
+      return
+    }
     if ([...what.scope, ...what.from, ...what.to].some(isGlob)) {
       this.globs.push({ scope, statement, vars })
       return
     }
-    const at = this.resolve(scope, what.scope, false, statement.line)
-    const from = at && this.resolve(at, what.from, false, statement.line)
-    const to = at && this.resolve(at, what.to, false, statement.line)
+    for (const edge of this.referred(what, scope, statement.line)) this.onEdge(edge, statement, vars, what.rest.map((s) => s.text.toLowerCase()))
+  }
+
+  /** The connections a reference without globs names. */
+  private referred(what: Extract<What, { kind: 'ref' }>, scope: Obj, line: number): Edge[] {
+    const at = this.resolve(scope, what.scope, false, line)
+    const from = at && this.resolve(at, what.from, false, line)
+    const to = at && this.resolve(at, what.to, false, line)
     const said = `(${[what.from, what.to].map((p) => p.map((s) => s.text).join('.')).join(` ${what.arrow} `)})[${what.index}]`
-    if (!from || !to) throw new DiagramFormatError(`No connection ${said} to refer to`, statement.line)
+    if (!from || !to) throw new DiagramFormatError(`No connection ${said} to refer to`, line)
     const found = this.edgesBetween(from, to, what.arrow)
     const chosen = what.index === '*' ? found : found[what.index] ? [found[what.index]!] : []
-    if (what.index !== '*' && chosen.length === 0) throw new DiagramFormatError(`No connection ${said} to refer to`, statement.line)
-    for (const edge of chosen) this.onEdge(edge, statement, vars, what.rest.map((s) => s.text.toLowerCase()))
+    if (what.index !== '*' && chosen.length === 0) throw new DiagramFormatError(`No connection ${said} to refer to`, line)
+    return chosen
+  }
+
+  /** The connections a reference with globs names, as they are now. */
+  private matchEdges(scope: Obj, what: Extract<What, { kind: 'ref' }>, line: number): Edge[] {
+    return this.matchScope(scope, what.scope, line).flatMap((container) => {
+      const found = this.edges.filter((edge) => !edge.deleted && matchesEnd(container, edge.from, what.from) && matchesEnd(container, edge.to, what.to) && edge.arrow === (what.arrow === '<-' ? '->' : what.arrow))
+      return what.index === '*' ? found : found[what.index] ? [found[what.index]!] : []
+    })
+  }
+
+  /** `suspend` or `unsuspend` said of boxes: of those a glob finds now, not of boxes made later. */
+  private suspend(scope: Obj, statement: Statement, keys: Path, on: boolean, vars: Vars): void {
+    const { map, line } = statement
+    const glob = keys.some(isGlob)
+    const found = glob ? matchGlob(scope, keys).filter((obj) => this.passes(obj, filtersOf(statement), vars)) : [this.resolve(scope, keys, true, line)!]
+    for (const obj of found) obj.suspended = on
+    if (!map) return
+    if (glob) this.globs.push({ scope, statement: { line, what: statement.what, map }, vars })
+    else this.map(map, found[0]!, vars)
+  }
+
+  /** Whether a box or a connection passes a glob's filters, by what it says now. */
+  private passes(target: Target, filters: readonly Filter[], vars: Vars): boolean {
+    return filters.every((filter) => {
+      const said = this.said(filter.value ?? { type: 'text', text: 'true', vars: false }, vars, filter.line)
+      return filterHolds(target, filter.path.map((s) => s.text.toLowerCase()).join('.'), said) !== filter.not
+    })
+  }
+
+  /** What `suspend` left suspended, taken away: a box with all inside it, a connection. */
+  private dropSuspended(): void {
+    for (const obj of allObjects(this.root)) if (obj.suspended && !obj.deleted) this.drop(obj)
+    for (const edge of this.edges) if (edge.suspended) edge.deleted = true
   }
 
   private edgesBetween(a: Obj, b: Obj, arrow: Arrow): Edge[] {
@@ -769,7 +834,7 @@ class Board {
   private applyGlobs(): void {
     const given = new Map<Target, Map<string, Said>>()
     for (const { scope, statement, vars } of this.globs) {
-      const filters = (statement.map ?? []).flatMap((one) => (one.what.kind === 'filter' ? [{ ...one.what, value: one.value, line: one.line }] : []))
+      const filters = filtersOf(statement)
       const supported = filters.every(
         (filter) => (isKeyword(filter.path[0]!) || (!filter.path[0]!.quoted && filter.path[0]!.text.toLowerCase() === 'leaf')) && (filter.value === undefined || filter.value.type === 'text' || filter.value.type === 'array'),
       )
@@ -781,11 +846,7 @@ class Board {
       let targets: Target[]
       let rest: string[]
       if (what.kind === 'ref') {
-        const at = this.matchScope(scope, what.scope, statement.line)
-        targets = at.flatMap((container) => {
-          const found = this.edges.filter((edge) => !edge.deleted && matchesEnd(container, edge.from, what.from) && matchesEnd(container, edge.to, what.to) && edge.arrow === (what.arrow === '<-' ? '->' : what.arrow))
-          return what.index === '*' ? found : found[what.index] ? [found[what.index]!] : []
-        })
+        targets = this.matchEdges(scope, what, statement.line)
         rest = what.rest.map((s) => s.text.toLowerCase())
       } else {
         const path = (what as { path: Path }).path
@@ -794,11 +855,7 @@ class Board {
         rest = keyword < 0 ? [] : path.slice(keyword).map((s) => s.text.toLowerCase())
       }
       for (const target of targets) {
-        const passes = filters.every((filter) => {
-          const said = this.said(filter.value ?? { type: 'text', text: 'true', vars: false }, vars, filter.line)
-          return filterHolds(target, filter.path.map((s) => s.text.toLowerCase()).join('.'), said) !== filter.not
-        })
-        if (!passes) continue
+        if (!this.passes(target, filters, vars)) continue
         const fields = given.get(target) ?? new Map<string, Said>()
         for (const [key, value] of this.given(statement.map ?? [], statement.value, vars, statement.line, rest)) fields.set(key, value)
         given.set(target, fields)
@@ -812,6 +869,17 @@ class Board {
     return path.some(isGlob) ? matchGlob(scope, path) : [this.resolve(scope, path, false, line)].filter((o): o is Obj => o !== undefined)
   }
 }
+
+interface Filter {
+  not: boolean
+  path: Path
+  value?: Value
+  line: number
+}
+
+/** The filters of a glob's statement: `&shape: person`, `!&label: x`. */
+const filtersOf = (statement: Statement): Filter[] =>
+  (statement.map ?? []).flatMap((one) => (one.what.kind === 'filter' ? [{ not: one.what.not, path: one.what.path, ...(one.value && { value: one.value }), line: one.line }] : []))
 
 /** Every box made, in the order made: a container before what is in it. */
 function allObjects(root: Obj): Obj[] {

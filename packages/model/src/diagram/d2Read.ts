@@ -28,7 +28,7 @@ import type { Interaction, InteractionFragment, InteractionOperand, InteractionO
 // table with its columns (`primary-key` or `primary_key` its key), `class` as a UML class, `style.fill` as the fill, a connection's
 // `style.stroke` and `style.stroke-dash` as its colour and its dashes, D2's `classes`, globs (`*`,
 // `**`, `***`, `(* -> *)[*]`, with filters on settings, `leaf`, `level`, `connected` and a connection's ends,
-// `src` and `dst`; as in D2 they reach what is made later
+// `src` and `dst`, and on a key that is no setting, the label of the box of that key; as in D2 they reach what is made later
 // while the block they are in is read, and `**` at the end of a connection only boxes with no
 // boxes inside), `vars` and `${…}` (a map alone as a value is
 // a spread of it; in a block string a `${…}` that names no variable stays), block strings as text boxes,
@@ -873,10 +873,17 @@ class Board {
   }
 
   /** Whether a box or a connection passes a glob's filters, by what it says now. */
-  private passes(target: Target, filters: readonly Filter[], vars: Vars, scope: Obj): boolean {
+  /** `given`: what earlier globs gave, which a filter sees under what each says itself. */
+  private passes(target: Target, filters: readonly Filter[], vars: Vars, scope: Obj, given?: ReadonlyMap<Target, ReadonlyMap<string, Said>>): boolean {
+    const field: FieldOf = (one, key) => one.fields.get(key) ?? given?.get(one)?.get(key)
     return filters.every((filter) => {
       const said = this.said(filter.value ?? { type: 'text', text: 'true', vars: false }, vars, filter.line)
-      return filterHolds(target, filter.path.map((s) => s.text.toLowerCase()).join('.'), said, scope, this.edges) !== filter.not
+      const setting = isKeyword(filter.path[0]!) || (!filter.path[0]!.quoted && FILTERS.has(filter.path[0]!.text.toLowerCase()))
+      // A key that is no setting names a box inside: the filter is about its label.
+      const key = setting ? filter.path.map((s) => s.text.toLowerCase()).join('.') : undefined
+      if (key !== undefined) return filterHolds(target, key, said, { scope, edges: this.edges, field }) !== filter.not
+      const inside = 'children' in target ? this.resolve(target as Obj, filter.path, false, filter.line) : undefined
+      return (inside !== undefined && filterHolds(inside, 'label', said, { scope, edges: this.edges, field })) !== filter.not
     })
   }
 
@@ -932,7 +939,7 @@ class Board {
       const { scope, statement, vars } = glob
       const filters = filtersOf(statement)
       const supported = filters.every(
-        (filter) => (isKeyword(filter.path[0]!) || (!filter.path[0]!.quoted && FILTERS.has(filter.path[0]!.text.toLowerCase()))) && (filter.value === undefined || filter.value.type === 'text' || filter.value.type === 'array'),
+        (filter) => filter.value === undefined || filter.value.type === 'text' || filter.value.type === 'array' || filter.value.type === 'block',
       )
       const { what } = statement
       const path = what.kind === 'ref' ? what.rest : (what as { path: Path }).path
@@ -948,7 +955,7 @@ class Board {
           ? this.matchEdges(scope, what, statement.line).filter((edge) => edge.seq < (glob.until ?? Infinity))
           : matchGlob(scope, keyword < 0 ? path : path.slice(0, keyword)).filter((obj) => obj.seq < (glob.until ?? Infinity))
       for (const target of targets) {
-        if (!this.passes(target, filters, vars, scope)) continue
+        if (!this.passes(target, filters, vars, scope, given)) continue
         const fields = given.get(target) ?? new Map<string, Said>()
         for (const [key, value] of this.given(statement.map ?? [], statement.value, vars, statement.line, rest)) fields.set(key, value)
         given.set(target, fields)
@@ -1040,7 +1047,17 @@ function matchesEnd(scope: Obj, end: Obj, pattern: Path): boolean {
 const FILTERS = new Set(['leaf', 'level', 'connected', 'src', 'dst'])
 
 /** Whether a filter of a glob holds for a box or a connection: a setting said so (one of a list, as of classes), or a box without boxes (`leaf`). */
-function filterHolds(target: Target, key: string, said: Said, scope: Obj, edges: readonly Edge[]): boolean {
+type FieldOf = (target: Target, key: string) => Said | undefined
+
+/** What a filter is read against: the glob's container, every connection, a setting as it stands. */
+interface FilterContext {
+  scope: Obj
+  edges: readonly Edge[]
+  field: FieldOf
+}
+
+function filterHolds(target: Target, key: string, said: Said, context: FilterContext): boolean {
+  const { scope, edges, field } = context
   const wanted = (said.list ?? [said.text]).map((one) => one.trim().toLowerCase())
   const obj = 'children' in target ? (target as Obj) : undefined
   if (key === 'leaf' && obj) return wanted.includes(String(obj.children.size === 0))
@@ -1051,17 +1068,17 @@ function filterHolds(target: Target, key: string, said: Said, scope: Obj, edges:
   }
   if (key === 'connected' && obj) return wanted.includes(String(edges.some((edge) => edge.from === obj || edge.to === obj)))
   // A box without a label is filtered by its key, as D2 names it.
-  if (key === 'label' && obj && !obj.fields.has('label')) return wanted.includes(obj.lower)
+  if (key === 'label' && obj && field(obj, 'label') === undefined) return wanted.includes(obj.lower)
   // A connection's end: the box at a path from the glob's container, or what the box says.
   const [head, ...rest] = key.split('.')
   if ((head === 'src' || head === 'dst') && 'from' in target) {
     const end = head === 'src' ? (target as Edge).from : (target as Edge).to
-    if (rest.length > 0) return filterHolds(end, rest.join('.'), said, scope, edges)
+    if (rest.length > 0) return filterHolds(end, rest.join('.'), said, context)
     const keys: string[] = []
     for (let at: Obj | undefined = end; at && at !== scope; at = at.parent) keys.unshift(at.lower)
     return wanted.some((one) => one.split('.').map((part) => part.trim()).join('.') === keys.join('.'))
   }
-  const has = target.fields.get(key)
+  const has = field(target, key)
   return has !== undefined && (has.list ?? [has.text]).some((one) => wanted.includes(one.trim().toLowerCase()))
 }
 

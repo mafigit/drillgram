@@ -1,6 +1,8 @@
 import type { DiagramFormat } from '../diagram/format'
-import { DiagramFormatError, ELEMENT_ID, validateDiagram } from '../diagram/model'
-import type { Diagram, DiagramElement, Relationship } from '../diagram/model'
+import { DiagramFormatError, ELEMENT_ID, nearestFillColour, validateDiagram } from '../diagram/model'
+import type { Diagram, DiagramElement, DiagramFrame, Relationship } from '../diagram/model'
+import { counted, leftOutCounted } from '../diagram/importReport'
+import type { TextRead } from '../diagram/importReport'
 import { isOperationText, parseAttribute, parseOperation, quotedName } from './members'
 import { CLASSIFIER_KEYWORD, VISIBILITY_SIGN, tidyUmlElement } from './model'
 import type { UmlAttribute, UmlClassifier, UmlConnection, UmlElement, UmlEnd, UmlOperation, UmlParameter } from './model'
@@ -21,8 +23,12 @@ import type { UmlAttribute, UmlClassifier, UmlConnection, UmlElement, UmlEnd, Um
 // the modifiers `{readOnly}` and `{query}` (a brace ends a class there),
 // a navigable end that also has a diamond, a classifier's visibility, colours and line styles,
 // and the frame of the box the view is inside (the classes in it are written, without it).
-// The import also leaves out what only says how the diagram looks (`direction`, `style`,
-// `classDef`, `cssClass`, `click`, `link`, `callback`) and the frames of namespaces.
+// The import reads it true to what it says, as a drawing (J180): a namespace is a frame of the view
+// round its classes, a note on its own a sticky note, a class filled as its `style`, its classes
+// (`classDef`, `cssClass`, `:::`) give it, the nearest of ours. What only says how Mermaid draws
+// it is left out and said, counted (`TextRead.left`): a direction other than top to bottom,
+// styles of outlines and text, click actions and links (`click`, `link`, `callback`), the
+// accessible title and description, the settings of a front matter.
 
 /** The first line that says something, after a front matter (`---` … `---`): not empty, no comment, no Markdown fence. */
 function firstStatement(text: string): string {
@@ -164,7 +170,7 @@ interface Read {
 
 const ID = '[A-Za-z_][A-Za-z0-9_]*'
 /** `class Id`, `class Id~T~`, `class Id["Label"]`, `class Id:::css`, with `{` after it to open its body. */
-const CLASS = new RegExp(`^class\\s+(${ID})(~[^~]*~)?(?:\\s*\\["([^"]*)"\\])?(?::::[\\w-]+)?\\s*(\\{)?\\s*(\\})?$`)
+const CLASS = new RegExp(`^class\\s+(${ID})(~[^~]*~)?(?:\\s*\\["([^"]*)"\\])?(?::::([\\w-]+))?\\s*(\\{)?\\s*(\\})?$`)
 /** `<<interface>> Id`, an annotation outside the class. */
 const ANNOTATED = new RegExp(`^<<\\s*([^>]+?)\\s*>>\\s*(${ID})$`)
 /** `Id : +member`, a member outside the class. */
@@ -179,8 +185,15 @@ const NOTE = new RegExp(`^note\\s+for\\s+(${ID})\\s+"(.*)"$`)
 const RELATION = new RegExp(
   `^(${ID})(~[^~]*~)?\\s*(?:"([^"]*)"\\s*)?(<\\||\\*|o(?=[-.])|<)?(--|\\.\\.)(\\|>|\\*|o(?=\\s)|>)?\\s*(?:"([^"]*)"\\s*)?(${ID})(~[^~]*~)?\\s*(?::\\s*(.*))?$`,
 )
-/** Lines that say how the diagram looks, not what is in it. */
-const LOOKS = /^(direction|style|classDef|cssClass|click|link|callback|accTitle|accDescr)\b/
+/** A style's properties, by name: `fill:#f9f,stroke:#333`. */
+function properties(said: string): Map<string, string> {
+  const found = new Map<string, string>()
+  for (const part of said.split(/[,;](?![^(]*\))/)) {
+    const at = part.indexOf(':')
+    if (at > 0) found.set(part.slice(0, at).trim().toLowerCase(), part.slice(at + 1).trim())
+  }
+  return found
+}
 
 const METACLASS_OF: Record<string, UmlClassifier> = {
   interface: 'Interface',
@@ -244,9 +257,25 @@ function relationshipOf(match: RegExpExecArray): Relationship {
   return { from, to, ...(label && { label }), ...(technology && { technology }), uml }
 }
 
-function parse(text: string): Diagram {
+/** Reads a Mermaid class diagram for the import, with what it leaves out; throws `DiagramFormatError` with a 1-based `line`. */
+export function readMermaidClass(text: string): TextRead {
   const lines = text.split('\n')
   const classes = new Map<string, Read>()
+  /** The namespaces, each a frame round the classes made in it; the ones the lines are in, the innermost last. */
+  const frames: DiagramFrame[] = []
+  const inFrames: DiagramFrame[] = []
+  /** The notes on their own, as sticky notes, in their order. */
+  const notes: DiagramElement[] = []
+  /** The fills of the classes, by their names; and of each class, its classes and its own. */
+  const classFills = new Map<string, string>()
+  const cssOf = new Map<string, string[]>()
+  const ownFill = new Map<string, string>()
+  const left = { direction: undefined as string | undefined, styles: 0, clicks: 0, accessible: new Set<'title' | 'description'>(), settings: false }
+  let inDescription = false
+  const styled = (said: Map<string, string>) => {
+    if ([...said.keys()].some((key) => key !== 'fill')) left.styles++
+  }
+  const givenCss = (id: string, name: string) => cssOf.set(id, [...(cssOf.get(id) ?? []), name])
   const relationships: Relationship[] = []
   let title: string | undefined
   let started = false
@@ -261,6 +290,7 @@ function parse(text: string): Diagram {
     if (!found) {
       found = { id, name: id, annotations: [], members: [] }
       classes.set(id, found)
+      inFrames.at(-1)?.members.push(id)
     }
     if (generic && found.name === id) found.name = `${id}<${generic.slice(1, -1)}>`
     return found
@@ -277,6 +307,11 @@ function parse(text: string): Diagram {
     if (frontMatter === 'inside') {
       const said = /^title\s*:\s*(.*)$/.exec(content)
       if (said?.[1]?.trim()) title = said[1].trim().replace(/^"(.*)"$/, '$1')
+      else if (content !== '' && !content.startsWith('#')) left.settings = true
+      return
+    }
+    if (inDescription) {
+      if (content.endsWith('}')) inDescription = false
       return
     }
     if (content === '' || content.startsWith('%%')) return
@@ -300,13 +335,53 @@ function parse(text: string): Diagram {
     if (content === '}') {
       if (namespaces === 0) throw new DiagramFormatError('Unexpected }', line)
       namespaces--
+      inFrames.pop()
       return
     }
-    if (/^namespace\s+\S+\s*\{$/.test(content)) {
+    const namespace = /^namespace\s+(\S+)\s*\{$/.exec(content)
+    if (namespace) {
       namespaces++
+      const parent = inFrames.at(-1)
+      const frame: DiagramFrame = { id: `namespace${frames.length + 1}`, name: namespace[1]!, ...(parent && { parent: parent.id }), members: [] }
+      frames.push(frame)
+      inFrames.push(frame)
       return
     }
-    if (LOOKS.test(content)) return
+    const direction = /^direction\s+(\w+)$/.exec(content)
+    if (direction) {
+      const way = direction[1]!.toUpperCase()
+      if (way !== 'TB' && way !== 'TD') left.direction = way
+      return
+    }
+    const classDef = /^classDef\s+([\w,-]+)\s+(.*)$/.exec(content)
+    if (classDef) {
+      const said = properties(classDef[2]!)
+      for (const name of classDef[1]!.split(',')) if (said.has('fill')) classFills.set(name.trim(), said.get('fill')!)
+      styled(said)
+      return
+    }
+    const css = /^cssClass\s+"([^"]*)"\s+([\w-]+)$/.exec(content)
+    if (css) {
+      for (const id of css[1]!.split(',')) if (id.trim()) givenCss(classNamed(id.trim()).id, css[2]!)
+      return
+    }
+    const style = /^style\s+(\S+)\s+(.*)$/.exec(content)
+    if (style) {
+      const said = properties(style[2]!)
+      if (said.has('fill')) ownFill.set(classNamed(style[1]!).id, said.get('fill')!)
+      styled(said)
+      return
+    }
+    if (/^(click|link|callback)\s/.test(content)) {
+      left.clicks++
+      return
+    }
+    const accessible = /^acc(Title|Descr)\s*(\{)?/.exec(content)
+    if (accessible) {
+      left.accessible.add(accessible[1] === 'Title' ? 'title' : 'description')
+      if (accessible[2] && !content.endsWith('}')) inDescription = true
+      return
+    }
     const titled = /^title\s+(.+)$/.exec(content)
     if (titled) {
       title = titled[1]!.trim()
@@ -315,9 +390,10 @@ function parse(text: string): Diagram {
 
     const declared = CLASS.exec(content)
     if (declared) {
-      const [, id = '', generic, label, opens, closes] = declared
+      const [, id = '', generic, label, css, opens, closes] = declared
       const read = classNamed(id, generic)
       if (label?.trim()) read.name = label.trim()
+      if (css) givenCss(id, css)
       if (opens && !closes) open = read
       return
     }
@@ -332,7 +408,13 @@ function parse(text: string): Diagram {
       if (said) classNamed(note[1]!).description = said
       return
     }
-    if (/^note\s/.test(content)) return
+    // A note on its own: a sticky note, as Mermaid draws it.
+    const loose = /^note\s+"(.*)"$/.exec(content)
+    if (loose) {
+      const said = loose[1]!.replace(/\\n|<br\s*\/?>/g, '\n').trim()
+      if (said) notes.push({ id: `note${notes.length + 1}`, kind: 'box', name: said, shape: 'stickyNote' })
+      return
+    }
     const relation = RELATION.exec(content)
     if (relation) {
       classNamed(relation[1]!, relation[2])
@@ -353,19 +435,49 @@ function parse(text: string): Diagram {
 
   if (!started) throw new DiagramFormatError('Expected classDiagram')
   if (open) throw new DiagramFormatError(`The class ${(open as Read).id} is not closed`)
+  /** A class's fill: its style's, else its last class's that has one, else the class `default`'s. */
+  const fillOf = (id: string) => {
+    const said = ownFill.get(id) ?? [...(cssOf.get(id) ?? [])].reverse().map((name) => classFills.get(name)).find((fill) => fill !== undefined) ?? classFills.get('default')
+    return said === undefined ? undefined : nearestFillColour(said)
+  }
   const elements: DiagramElement[] = [...classes.values()].map((read) => {
     if (!ELEMENT_ID.test(read.id)) throw new DiagramFormatError(`Invalid class id: ${JSON.stringify(read.id)}`)
+    const fill = fillOf(read.id)
     return {
       id: read.id,
       kind: 'box' as const,
       name: read.name,
       ...(read.description !== undefined && { description: read.description }),
+      ...(fill !== undefined && { fill }),
       uml: umlOf(read),
     }
   })
-  const diagram: Diagram = { level: 'context', ...(title !== undefined && { title }), elements, relationships, notation: 'umlClass' }
+  // A note's id is none of a class's.
+  const taken = new Set(elements.map((element) => element.id.toLowerCase()))
+  for (const note of notes) {
+    let id = note.id
+    for (let n = 2; taken.has(id.toLowerCase()); n++) id = `${note.id}_${n}`
+    taken.add(id.toLowerCase())
+    elements.push({ ...note, id })
+  }
+  const kept = frames.filter((frame) => frame.members.length > 0 || frames.some((other) => other.parent === frame.id))
+  const diagram: Diagram = { level: 'context', ...(title !== undefined && { title }), elements, relationships, notation: 'umlClass', ...(kept.length > 0 && { frames: kept }) }
   validateDiagram(diagram)
-  return diagram
+  const accessible = left.accessible.size === 2 ? 'the accessible title and description' : left.accessible.has('title') ? 'the accessible title' : left.accessible.has('description') ? 'the accessible description' : undefined
+  return {
+    diagram,
+    left: [
+      left.direction !== undefined ? `the direction "${left.direction}"` : undefined,
+      leftOutCounted(left.styles, 'style of outlines or text', 'styles of outlines or text'),
+      left.clicks > 0 ? counted(left.clicks, 'click action or link', 'click actions and links') : undefined,
+      accessible,
+      left.settings ? 'the settings of its front matter' : undefined,
+    ].filter((said): said is string => said !== undefined),
+  }
+}
+
+function parse(text: string): Diagram {
+  return readMermaidClass(text).diagram
 }
 
 /** Mermaid's class diagram, read and written. Not in `diagramFormats`: the Mermaid of a view with the notation "UML class diagram". */

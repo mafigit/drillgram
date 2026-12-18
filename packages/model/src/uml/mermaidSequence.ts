@@ -1,3 +1,5 @@
+import { counted, leftOutCounted } from '../diagram/importReport'
+import type { TextRead } from '../diagram/importReport'
 import type { DiagramFormat } from '../diagram/format'
 import { DiagramFormatError, ELEMENT_ID, validateDiagram } from '../diagram/model'
 import type { Diagram, DiagramElement } from '../diagram/model'
@@ -17,7 +19,10 @@ import type { CombinedFragment, Interaction, InteractionFragment, InteractionOpe
 // word; a `ref` as a note over the lifelines it covers, `ref` and its name. Activations follow
 // from the messages and are not written; nor is the operation a message names, nor the
 // connection it goes along. Read: the same, and Mermaid's other arrows, `+`/`-`, `activate`,
-// boxes, `rect` and other notes are taken and left (what they say is not kept).
+// boxes, `rect` and other notes are taken and left: what they say is not kept, and the import's
+// report says so, counted (`TextRead.left`), with activations of its own (Drillgram draws them as
+// the messages give them), `autonumber`, menus of participants (`link`, `links`, `properties`,
+// `details`), the accessible title and description and the settings of a front matter.
 
 /** The words that open a block, and the word that starts each further operand of it. */
 const BLOCKS: Record<Exclude<InteractionOperator, 'ref'>, string | undefined> = {
@@ -120,9 +125,12 @@ function plainText(text: string): string {
   return text.replace(/#(\d+);/g, (_, code: string) => String.fromCharCode(Number(code))).trim()
 }
 
-function parse(source: string): Diagram {
+/** Reads a Mermaid sequence diagram for the import, with what it leaves out; throws `DiagramFormatError` with a 1-based `line`. */
+export function readMermaidSequence(source: string): TextRead {
   const lines = source.split(/\r?\n/)
   let title: string | undefined
+  const left = { notes: 0, boxes: 0, rects: 0, autonumber: false, activations: 0, menus: 0, accessible: new Set<'title' | 'description'>(), settings: false }
+  let inDescription = false
   let at = 0
   const fail = (message: string, line: number): never => {
     throw new DiagramFormatError(message, line + 1)
@@ -133,6 +141,7 @@ function parse(source: string): Diagram {
     for (at++; at < lines.length && lines[at]!.trim() !== '---'; at++) {
       const said = /^title:\s*(.*)$/.exec(lines[at]!.trim())?.[1]
       if (said !== undefined) title = said.startsWith('"') ? (JSON.parse(said) as string) : said
+      else if (lines[at]!.trim() !== '' && !lines[at]!.trim().startsWith('#')) left.settings = true
     }
     at++
   }
@@ -168,13 +177,34 @@ function parse(source: string): Diagram {
   for (at++; at < lines.length; at++) {
     const line = lines[at]!.trim()
     if (line === '' || line.startsWith('%%')) continue
+    if (inDescription) {
+      if (line.endsWith('}')) inDescription = false
+      continue
+    }
+    const accessible = /^acc(Title|Descr)\s*(\{)?/.exec(line)
+    if (accessible) {
+      left.accessible.add(accessible[1] === 'Title' ? 'title' : 'description')
+      if (accessible[2] && !line.endsWith('}')) inDescription = true
+      continue
+    }
     const [word = '', ...rest] = line.split(/\s+/)
     const tail = line.slice(word.length).trim()
     if (word === 'title') {
       title = tail
       continue
     }
-    if (word === 'autonumber' || word === 'activate' || word === 'deactivate' || word === 'link' || word === 'links' || word === 'properties' || word === 'details') continue
+    if (word === 'autonumber') {
+      left.autonumber = true
+      continue
+    }
+    if (word === 'activate' || word === 'deactivate') {
+      left.activations++
+      continue
+    }
+    if (word === 'link' || word === 'links' || word === 'properties' || word === 'details') {
+      left.menus++
+      continue
+    }
     if (word === 'participant' || word === 'actor' || (word === 'create' && (rest[0] === 'participant' || rest[0] === 'actor'))) {
       const declared = word === 'create' ? line.slice('create'.length).trim() : line
       const match = /^(participant|actor)\s+(\S+)(?:\s+as\s+(.+))?$/.exec(declared)
@@ -188,6 +218,8 @@ function parse(source: string): Diagram {
       continue
     }
     if (word === 'box' || word === 'rect') {
+      if (word === 'box') left.boxes++
+      else left.rects++
       open.push({ line: at })
       continue
     }
@@ -213,7 +245,7 @@ function parse(source: string): Diagram {
       if (ref) {
         const covers = ref[1]!.split(',').map((one) => participant(one.trim()))
         into().push({ id: `f${++fragments}`, operator: 'ref', operands: [], text: plainText(ref[2]!), covers: [...new Set(covers)] })
-      }
+      } else left.notes++
       continue
     }
     const colon = line.indexOf(':')
@@ -221,9 +253,12 @@ function parse(source: string): Diagram {
     const arrow = ARROWS.find(([sign]) => head.includes(sign))
     if (!arrow) fail(`Cannot read this line of a sequence diagram: ${line}`, at)
     const [sign, kind] = arrow!
-    const [left, right] = [head.slice(0, head.indexOf(sign)).trim(), head.slice(head.indexOf(sign) + sign.length).trim().replace(/^[+-]/, '')]
-    if (!left || !right) fail(`A message without its two ends: ${line}`, at)
-    const from = participant(left)
+    const [sender, after] = [head.slice(0, head.indexOf(sign)).trim(), head.slice(head.indexOf(sign) + sign.length).trim()]
+    // `+` and `-` before the receiver activate and deactivate: drawn as the messages give them.
+    if (/^[+-]/.test(after)) left.activations++
+    const right = after.replace(/^[+-]/, '')
+    if (!sender || !right) fail(`A message without its two ends: ${line}`, at)
+    const from = participant(sender)
     const to = participant(right)
     const text = colon === -1 ? '' : plainText(line.slice(colon + 1))
     const read: MessageKind = creating === to ? 'create' : destroying === to ? 'destroy' : kind
@@ -236,7 +271,24 @@ function parse(source: string): Diagram {
   const interaction: Interaction = { lifelines: elements.map((element) => ({ object: element.id })), fragments: root }
   const diagram: Diagram = { level: 'context', ...(title !== undefined && { title }), elements, relationships: [], notation: 'umlSequence', interaction }
   validateDiagram(diagram)
-  return diagram
+  const accessible = left.accessible.size === 2 ? 'the accessible title and description' : left.accessible.has('title') ? 'the accessible title' : left.accessible.has('description') ? 'the accessible description' : undefined
+  return {
+    diagram,
+    left: [
+      leftOutCounted(left.notes, 'note', 'notes'),
+      leftOutCounted(left.boxes, 'box round participants', 'boxes round participants'),
+      leftOutCounted(left.rects, 'highlighted stretch (rect)', 'highlighted stretches (rect)'),
+      left.autonumber ? 'the numbers of the messages (autonumber)' : undefined,
+      left.activations > 0 ? `${counted(left.activations, 'activation', 'activations')}, drawn as the messages give them` : undefined,
+      leftOutCounted(left.menus, 'menu of a participant', 'menus of participants'),
+      accessible,
+      left.settings ? 'the settings of its front matter' : undefined,
+    ].filter((said): said is string => said !== undefined),
+  }
+}
+
+function parse(source: string): Diagram {
+  return readMermaidSequence(source).diagram
 }
 
 /** Mermaid's `sequenceDiagram`, both ways: chosen by the view's notation, not in `diagramFormats`. */

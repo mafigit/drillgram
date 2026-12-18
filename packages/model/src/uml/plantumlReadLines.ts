@@ -120,10 +120,12 @@ const ONE_LINERS: [RegExp, (match: RegExpExecArray, at: number, left: Tally) => 
 ]
 
 /** Blocks that only say how a diagram looks, with the word that opens them, the line that ends them and their words. */
-const BLOCKS: { open: RegExp; end: RegExp; one: string; many: string }[] = [
-  { open: /^(?:(?:top|bottom)\s+)?(?:(?:left|right|center)\s+)?legend\b(?!.*\bendlegend\b)/i, end: /^end\s?legend$/i, one: 'legend', many: 'legends' },
-  { open: /^(?:(?:left|right|center)\s+)?header$/i, end: /^end\s?header$/i, one: 'header', many: 'headers' },
-  { open: /^(?:(?:left|right|center)\s+)?footer$/i, end: /^end\s?footer$/i, one: 'footer', many: 'footers' },
+const BLOCKS: { open: RegExp; end: RegExp; one: string; many: string; closer: string; oneLine?: true }[] = [
+  { open: /^(?:(?:top|bottom)\s+)?(?:(?:left|right|center)\s+)?legend\b(?!.*\bendlegend\b)/i, end: /^end\s?legend$/i, one: 'legend', many: 'legends', closer: 'endlegend' },
+  { open: /^(?:(?:left|right|center)\s+)?header$/i, end: /^end\s?header$/i, one: 'header', many: 'headers', closer: 'endheader' },
+  { open: /^(?:(?:left|right|center)\s+)?footer$/i, end: /^end\s?footer$/i, one: 'footer', many: 'footers', closer: 'endfooter' },
+  // A style sheet (plantuml.com/style-evolution), which may close on its own line or the same.
+  { open: /^<style\b[^>]*>/i, end: /<\/style>\s*$/i, one: 'style', many: 'styles', closer: '</style>', oneLine: true },
 ]
 
 /** A value of the preprocessor as written: in quotes or not. */
@@ -131,41 +133,120 @@ const unquoted = (value: string) => value.trim().replace(/^"(.*)"$/, '$1').repla
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
+/** A procedure of the preprocessor (`!procedure $shelf($n)`) or a macro with arguments (`!define TABLE(n) …`): what a call of it says. */
+interface Callable {
+  /** Its parameters, each with the value it has when a call gives none. */
+  parameters: { name: string; fallback?: string }[]
+  body: string[]
+  /** A macro's parameters are words (`n`), a procedure's variables (`$n`). */
+  macro: boolean
+  line: number
+  called: boolean
+}
+
+/** The parts of a list between commas, not those in quotes or brackets: `"a, b", c` is two. */
+function argumentsOf(said: string): string[] {
+  if (said.trim() === '') return []
+  const parts: string[] = []
+  let depth = 0
+  let quote: string | undefined
+  let part = ''
+  for (const c of said) {
+    if (quote) {
+      if (c === quote) quote = undefined
+    } else if (c === '"' || c === "'") quote = c
+    else if (c === '(' || c === '[' || c === '{') depth++
+    else if (c === ')' || c === ']' || c === '}') depth--
+    else if (c === ',' && depth === 0) {
+      parts.push(part.trim())
+      part = ''
+      continue
+    }
+    part += c
+  }
+  return [...parts, part.trim()]
+}
+
+/** The lines a call of a procedure or a macro says, its arguments put in for its parameters. */
+function expand(callable: Callable, given: string[]): string[] {
+  const values = new Map(callable.parameters.map(({ name, fallback }, at) => [name, unquoted(given[at] ?? fallback ?? '')]))
+  // The longest names first, so that `$name` is not taken for `$n` followed by `ame`.
+  const names = [...values.keys()].sort((a, b) => b.length - a.length)
+  return callable.body.map((line) =>
+    names.reduce((said, name) => said.replace(new RegExp(callable.macro ? `\\b${escapeRegExp(name)}\\b` : `${escapeRegExp(name)}\\b`, 'g'), () => values.get(name)!), line),
+  )
+}
+
+/** How many lines calls may give in all: a procedure that calls itself without end is refused, not followed. */
+const MOST_CALLED_LINES = 20_000
+
 /**
  * The lines of a PlantUML text between `@startuml` and `@enduml`, ready for a reader of its kind.
  * Refuses a text that is none, another kind of PlantUML diagram than its UML ones and
- * C4-PlantUML, in words.
+ * C4-PlantUML, in words. What stands before `@startuml` is not read, as PlantUML reads it not.
  */
 export function plantumlLines(text: string): PumlText {
   const raw = text.split(/\r?\n/)
-  const first = firstStatement(raw)
-  const kind = first < 0 ? undefined : startOf(raw[first]!)
-  if (kind === undefined) throw new DiagramFormatError('Not a PlantUML diagram: it starts with @startuml', first < 0 ? 1 : first + 1)
+  const first = raw.findIndex((line) => startOf(line) !== undefined)
+  if (first < 0) throw new DiagramFormatError('Not a PlantUML diagram: it starts with @startuml', Math.max(1, firstStatement(raw) + 1))
+  const kind = startOf(raw[first]!)!
   if (kind !== 'uml') throw new DiagramFormatError(`PlantUML's "${kind}" diagrams are not read: Drillgram reads its UML diagrams, which start with @startuml`, first + 1)
 
   const left = new Tally()
   const lines: PumlLine[] = []
   const defines = new Map<string, string>()
   const variables = new Map<string, string>()
+  const callables = new Map<string, Callable>()
   /** The conditions of the preprocessor around the line: whether each branch is read. */
   const conditions: { reading: boolean; taken: boolean }[] = []
   let title: string | undefined
   let inComment = false
   /** A block being skipped: what ends it, and what it was, counted at its start. */
   let skipping: { end: RegExp; braces?: number; what: string; line: number } | undefined
+  /** A procedure whose body is being read, up to its end. */
+  let defining: { end: RegExp; callable: Callable; what: string } | undefined
   let titleLines: string[] | undefined
   let titleLine = 0
+  /** The lines a call of a procedure or a macro gave, read before the next line of the file. */
+  const called: PumlLine[] = []
+  let calledLines = 0
 
   const substitute = (line: string): string => {
     let said = line
-    for (const [name, value] of variables) said = said.replace(new RegExp(`${escapeRegExp(name)}\\b`, 'g'), value)
-    for (const [name, value] of defines) said = said.replace(new RegExp(`\\b${escapeRegExp(name)}\\b`, 'g'), value)
+    for (const [name, value] of variables) said = said.replace(new RegExp(`${escapeRegExp(name)}\\b(?!\\s*\\()`, 'g'), () => value)
+    for (const [name, value] of defines) said = said.replace(new RegExp(`\\b${escapeRegExp(name)}\\b`, 'g'), () => value)
     return said
   }
 
-  for (let at = first + 1; at < raw.length; at++) {
-    const number = at + 1
-    let said = raw[at]!
+  /** A procedure or a macro with parameters defined: `$shelf($n, $kind="wood")`, `TABLE(n)`. */
+  const define = (head: string, body: string[], macro: boolean, line: number): Callable | undefined => {
+    const signature = /^(\$?[A-Za-z_]\w*)\s*\((.*)\)$/.exec(head.trim())
+    if (!signature) return undefined
+    const parameters = argumentsOf(signature[2]!).map((one) => {
+      const [name, fallback] = one.split(/\s*=\s*(.*)/s)
+      return { name: name!.trim(), ...(fallback !== undefined && { fallback }) }
+    })
+    const callable: Callable = { parameters, body, macro, line, called: false }
+    callables.set(signature[1]!, callable)
+    return callable
+  }
+
+  let at = first
+  for (;;) {
+    let said: string
+    let number: number
+    const next = called.shift()
+    if (next) {
+      said = next.text
+      number = next.line
+    } else {
+      at++
+      if (at >= raw.length) break
+      said = raw[at]!
+      number = at + 1
+      // A backslash at the end of a line joins it with the next.
+      while (/\\\s*$/.test(said) && at + 1 < raw.length) said = said.replace(/\\\s*$/, '') + raw[++at]!.trim()
+    }
     // Block comments, which may stand inside a line or run over several.
     let kept = ''
     let rest = said
@@ -198,6 +279,11 @@ export function plantumlLines(text: string): PumlText {
       break
     }
 
+    if (defining) {
+      if (defining.end.test(said)) defining = undefined
+      else defining.callable.body.push(said)
+      continue
+    }
     if (skipping) {
       if (skipping.braces !== undefined) {
         skipping.braces += (said.match(/\{/g) ?? []).length - (said.match(/\}/g) ?? []).length
@@ -223,7 +309,7 @@ export function plantumlLines(text: string): PumlText {
         let holds = true
         if (word === 'if') left.count('preprocessor condition', 'preprocessor conditions', number)
         else {
-          const known = defines.has(after) || variables.has(after)
+          const known = defines.has(after) || variables.has(after) || callables.has(after)
           holds = word === 'ifdef' ? known : !known
         }
         conditions.push({ reading: outer && holds, taken: holds })
@@ -249,8 +335,14 @@ export function plantumlLines(text: string): PumlText {
       continue
     }
     if (directive) {
-      const word = directive[1]!.toLowerCase()
-      const after = directive[2]!.trim()
+      let word = directive[1]!.toLowerCase()
+      let after = directive[2]!.trim()
+      // `!unquoted procedure`, `!final function`: what follows the word says what it is.
+      const marked = /^(?:(?:unquoted|final)\s+)*(procedure|function)\b\s*(.*)$/i.exec(word === 'unquoted' || word === 'final' ? after : '')
+      if (marked) {
+        word = marked[1]!.toLowerCase()
+        after = marked[2]!.trim()
+      }
       if (word.startsWith('include') || word === 'import') {
         if (C4_INCLUDE.test(after)) refuseC4(number)
         left.count('include', 'includes', number)
@@ -259,7 +351,10 @@ export function plantumlLines(text: string): PumlText {
       if (word === 'define') {
         const simple = /^([A-Za-z_]\w*)(?:\s+(.*))?$/.exec(after)
         if (simple) defines.set(simple[1]!, simple[2]?.trim() ?? '')
-        else left.count('preprocessor macro', 'preprocessor macros', number)
+        else {
+          const call = /^([A-Za-z_]\w*\s*\([^)]*\))\s*(.*)$/.exec(after)
+          if (!call || !define(call[1]!, [call[2]!], true, number)) left.count('preprocessor macro', 'preprocessor macros', number)
+        }
         continue
       }
       if (word === 'definelong') {
@@ -271,9 +366,20 @@ export function plantumlLines(text: string): PumlText {
         defines.delete(after)
         continue
       }
-      if (word === 'procedure' || word === 'function' || word === 'unquoted' || word === 'final') {
+      if (word === 'procedure' || word === 'function') {
+        // A function on one line (`!function $twice($a) !return $a + $a`) has nothing more to read.
+        if (/!return\b/i.test(after)) {
+          left.count('preprocessor procedure', 'preprocessor procedures', number)
+          continue
+        }
+        const end = /^!\s*end\s?(procedure|function)\b/i
+        const callable = word === 'procedure' ? define(after, [], false, number) : undefined
+        if (callable) {
+          defining = { end, callable, what: 'This procedure is not closed with !endprocedure' }
+          continue
+        }
         left.count('preprocessor procedure', 'preprocessor procedures', number)
-        skipping = { end: /^!\s*end\s?(procedure|function)\b/i, what: 'This procedure is not closed with !endprocedure', line: number }
+        skipping = { end, what: 'This procedure is not closed with !endprocedure', line: number }
         continue
       }
       if (word === 'theme') {
@@ -285,6 +391,17 @@ export function plantumlLines(text: string): PumlText {
     }
 
     said = substitute(said)
+    // A call of a procedure or a macro of the file: the lines it says, read in its place.
+    const call = /^(\$?[A-Za-z_]\w*)\s*\((.*)\)$/.exec(said)
+    const callable = call ? callables.get(call[1]!) : undefined
+    if (callable) {
+      callable.called = true
+      const given = expand(callable, argumentsOf(call![2]!))
+      calledLines += given.length
+      if (calledLines > MOST_CALLED_LINES) throw new DiagramFormatError(`The procedure ${call![1]} calls itself without end`, number)
+      called.unshift(...given.map((text) => ({ text, line: number })))
+      continue
+    }
     if (C4_MACRO.test(said)) refuseC4(number)
 
     const titled = /^title(?:\s*:\s*(.*)|\s+(.*))?$/i.exec(said)
@@ -310,7 +427,7 @@ export function plantumlLines(text: string): PumlText {
     const block = BLOCKS.find(({ open }) => open.test(said))
     if (block) {
       left.count(block.one, block.many, number)
-      skipping = { end: block.end, what: `This ${block.one} is not closed with end${block.one}`, line: number }
+      if (!(block.oneLine && block.end.test(said))) skipping = { end: block.end, what: `This ${block.one} is not closed with ${block.closer}`, line: number }
       continue
     }
     if (/^(?:(?:left|right|center)\s+)?(header|footer)\s+\S/i.test(said)) {
@@ -323,14 +440,31 @@ export function plantumlLines(text: string): PumlText {
       one[1](one[0].exec(said)!, number, left)
       continue
     }
+    // Tags after a declaration (`class Loaf $bread`) only say what `hide $bread` and the like work on.
+    // What stays is a keyword and a name at least, and no line missing its end (`A --> $B`).
+    if (!said.includes(':')) {
+      const tags = /(?:\s+\$[A-Za-z_]\w*)+(?=\s*\{?\s*$)/.exec(said)
+      const kept = tags ? said.slice(0, tags.index).trim() : ''
+      if (tags && /^\S+\s+\S/.test(kept) && !/[-.>]$/.test(kept)) {
+        left.count('tag', 'tags', number, tags[0].trim().split(/\s+/).length)
+        said = (said.slice(0, tags.index) + said.slice(tags.index + tags[0].length)).trim()
+      }
+    }
     const sprites = said.match(SPRITE_IN_TEXT)?.length ?? 0
     if (sprites > 0) left.count('sprite or icon in a text', 'sprites and icons in texts', number, sprites)
     lines.push({ text: said, line: number })
   }
   if (inComment) throw new DiagramFormatError("A comment is not closed with '/", raw.length)
+  if (defining) throw new DiagramFormatError(defining.what, defining.callable.line)
   if (skipping) throw new DiagramFormatError(skipping.what, skipping.line)
   if (titleLines) throw new DiagramFormatError('This title is not closed with end title', titleLine)
   const open = conditions.length > 0
   if (open) throw new DiagramFormatError('A condition of the preprocessor is not closed with !endif', raw.length)
+  // What the file defines but never calls is left out, as it draws nothing.
+  for (const callable of callables.values()) {
+    if (callable.called) continue
+    if (callable.macro) left.count('preprocessor macro', 'preprocessor macros', callable.line)
+    else left.count('preprocessor procedure', 'preprocessor procedures', callable.line)
+  }
   return { lines, ...(title !== undefined && title !== '' && { title }), left, start: first + 1 }
 }

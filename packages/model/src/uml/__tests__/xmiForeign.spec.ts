@@ -217,3 +217,39 @@ describe('XMI of other tools: where the boxes inside a package stood', () => {
     expect(xmiReportText(read.report)).toBe('6 elements and 0 relationships read, laid out as in the file.')
   })
 })
+
+describe('XMI of other tools: an id given twice', () => {
+  it('reads both elements, the second with an id of its own, and counts it', () => {
+    const twice = xmi21(`<packagedElement xmi:type="uml:Class" xmi:id="lamp" name="Lamp">
+    <ownedRule xmi:type="uml:Constraint" xmi:id="rule" name="lit"><specification xmi:type="uml:OpaqueExpression" xmi:id="s1"><language>OCL</language><body>true</body></specification></ownedRule>
+  </packagedElement>
+  <packagedElement xmi:type="uml:Class" xmi:id="switch" name="Switch">
+    <ownedRule xmi:type="uml:Constraint" xmi:id="rule" name="on"><specification xmi:type="uml:OpaqueExpression" xmi:id="s2"><language>OCL</language><body>true</body></specification></ownedRule>
+  </packagedElement>`)
+    const read = readXmiDiagram(twice)
+    expect(read.diagram.elements.map((one) => [one.id, one.name, one.attachedTo])).toEqual([
+      ['lamp', 'Lamp', undefined],
+      ['rule', 'lit', 'lamp'],
+      ['switch', 'Switch', undefined],
+      ['rule_2', 'on', 'switch'],
+    ])
+    expect(xmiReportText(read.report)).toBe('4 elements and 0 relationships read. 1 duplicate id made unique: the file gives one id to more than one element.')
+  })
+
+  it('reads any file whose elements share ids, each a box of its own, a line to the first of an id (property)', () => {
+    const ids = fc.array(fc.constantFrom('a', 'b', 'c', 'rule'), { minLength: 1, maxLength: 10 })
+    fc.assert(
+      fc.property(ids, fc.nat(9), (given, target) => {
+        const to = given[target % given.length]!
+        const classes = given.map((id, n) => `<packagedElement xmi:type="uml:Class" xmi:id="${id}" name="Thing${n}"/>`).join('\n')
+        const read = readXmiDiagram(xmi21(`${classes}\n<packagedElement xmi:type="uml:Dependency" xmi:id="uses" client="${given[0]}" supplier="${to}"/>`))
+        expect(read.diagram.elements.map((one) => one.name)).toEqual(given.map((_, n) => `Thing${n}`))
+        expect(new Set(read.diagram.elements.map((one) => one.id)).size).toBe(given.length)
+        const first = read.diagram.elements[given.indexOf(to)]!.id
+        expect(read.diagram.relationships.map((one) => [one.from, one.to])).toEqual([[read.diagram.elements[0]!.id, first]])
+        const twice = given.length - new Set(given).size
+        expect(read.report.notes.find((note) => note.what === 'duplicate id')?.count ?? 0).toBe(twice)
+      }),
+    )
+  })
+})

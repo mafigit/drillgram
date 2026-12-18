@@ -190,11 +190,7 @@ export function readTimingDiagram(source: PumlText): { diagram: Diagram; left: T
       const [from, to] = back ? [named(second!, line), named(first!, line)] : [named(first!, line), named(second!, line)]
       const sentAt = (back ? secondAt : firstAt) ?? firstAt ?? secondAt
       if (firstAt !== undefined && secondAt !== undefined && firstAt !== secondAt) left.count('message that takes time, drawn at its start', 'messages that take time, drawn at their start', line.line)
-      let words = said?.replace(/\\n/g, '\n').trim() ?? ''
-      if (words === '') {
-        words = 'message'
-        left.count('message without text, called "message"', 'messages without text, called "message"', line.line)
-      }
+      const words = said?.replace(/\\n/g, '\n').trim() || 'message'
       messages.push({ id: `m${messages.length + 1}`, kind: arrow!.includes('--') ? 'reply' : 'sync', from: from.id, to: to.id, text: words, at: sentAt !== undefined ? time(sentAt, line) : now })
       continue
     }

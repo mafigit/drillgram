@@ -421,7 +421,19 @@ export class Board {
   }
 }
 
+/** A refusal of a line a reader of one kind cannot read: the line's text kept, so that a tie of kinds can be said without naming one. */
+export class UnreadLine extends DiagramFormatError {
+  constructor(
+    what: string,
+    /** The line as it was read. */
+    readonly said: string,
+    line: number,
+  ) {
+    super(`Cannot read this line of ${/^[aeiou]/i.test(what) ? 'an' : 'a'} ${what}: ${said}`, line)
+  }
+}
+
 /** A refusal of a line a reader cannot read, in words, with the line. */
 export function cannotRead(what: string, line: { text: string; line: number }): never {
-  throw new DiagramFormatError(`Cannot read this line of a ${what}: ${line.text}`, line.line)
+  throw new UnreadLine(what, line.text, line.line)
 }

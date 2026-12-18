@@ -354,7 +354,7 @@ export function readClassDiagram(source: PumlText): { diagram: Diagram; left: Ta
       left.count('hidden link', 'hidden links', line.line)
       return
     }
-    if (toMember) left.count('link to a member, drawn to its class', 'links to members, drawn to their classes', line.line)
+    if (toMember) left.count('member a line was drawn to, the line drawn to its class', 'members lines were drawn to, the lines drawn to their classes', line.line)
     // A lollipop: the interface at the ball, provided by the class at the other end.
     const ball = (mark: string) => mark === '()' || mark === '0'
     if (ball(read.tail) || ball(read.head)) {

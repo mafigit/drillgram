@@ -144,7 +144,6 @@ describe('a PlantUML sequence diagram read', () => {
       '1 line end Drillgram does not draw',
       '1 message from outside',
       '1 message to outside',
-      '1 message without text, called "message"',
     ])
   })
 

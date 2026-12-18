@@ -9,7 +9,7 @@ import { readStateDiagram } from '../uml/plantumlReadState'
 import { readSequenceDiagram } from '../uml/plantumlReadSequence'
 import { readTimingDiagram } from '../uml/plantumlReadTiming'
 import { readActivityDiagram } from '../uml/plantumlReadActivity'
-import { plainDiagram } from '../uml/plantumlReadParts'
+import { plainDiagram, UnreadLine } from '../uml/plantumlReadParts'
 
 export { isPlantUmlText } from './plantuml'
 export type { TextRead } from './importReport'
@@ -30,7 +30,8 @@ export type { TextRead } from './importReport'
 //
 // Refused in words: what is no PlantUML, its diagrams other than UML's (`@startmindmap`), C4-PlantUML
 // (its `!include` of C4 and its macros: import such a diagram as Mermaid C4 or D2) and the old
-// activity syntax (`(*) --> "First"`).
+// activity syntax (`(*) --> "First"`), the macros of the rest of PlantUML's standard library
+// (Archimate, AWS). Where all kinds stop on one line the refusal names none of them.
 
 /** A reader of one kind of diagram: its diagram and what it left out, or a `DiagramFormatError` with a line. */
 type KindReader = (source: PumlText) => { diagram: Diagram; left: Tally }
@@ -45,13 +46,17 @@ export function readPlantUml(text: string): TextRead {
   const old = source.lines.find((line) => /\(\*(top)?\)/.test(line.text))
   if (old) throw new DiagramFormatError("PlantUML's old activity syntax ((*) and -->) is not read: write the activity in its new syntax (start, :action;, stop)", old.line)
   let furthest: DiagramFormatError | undefined
+  let tied = false
   for (const read of READERS) {
     let result: { diagram: Diagram; left: Tally }
     try {
       result = read(source)
     } catch (error) {
       if (!(error instanceof DiagramFormatError)) throw error
-      if (!furthest || (error.line ?? 0) > (furthest.line ?? 0)) furthest = error
+      if (!furthest || (error.line ?? 0) > (furthest.line ?? 0)) {
+        furthest = error
+        tied = false
+      } else if (error.line === furthest.line && error instanceof UnreadLine && furthest instanceof UnreadLine) tied = true
       continue
     }
     const diagram: Diagram = plainDiagram({ ...result.diagram, ...(source.title !== undefined && { title: source.title }) })
@@ -64,5 +69,13 @@ export function readPlantUml(text: string): TextRead {
     result.left.add(source.left)
     return { diagram, left: result.left.words() }
   }
-  throw furthest ?? new DiagramFormatError('This PlantUML diagram has nothing in it to read', source.start)
+  if (!furthest) throw new DiagramFormatError('This PlantUML diagram has nothing in it to read', source.start)
+  // A file with a part of the standard library: the first of its macros a reader stopped at or before.
+  if (source.library) {
+    const macro = source.lines.find((line) => line.line <= (furthest!.line ?? 0) && /^[A-Za-z_]\w*\s*\(.*\)$/.test(line.text))
+    if (macro) throw new DiagramFormatError(`PlantUML's standard library macros (Archimate, AWS, …) are not read: ${macro.text}`, macro.line)
+  }
+  // Kinds that all stopped on one line: none of them is the kind of the diagram more than another.
+  if (tied && furthest instanceof UnreadLine) throw new DiagramFormatError(`Cannot read this line of a PlantUML diagram: ${furthest.said}`, furthest.line)
+  throw furthest
 }

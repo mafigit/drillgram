@@ -164,11 +164,8 @@ export function readSequenceDiagram(source: PumlText): { diagram: Diagram; left:
   }
 
   const send = (kind: MessageKind, from: string, to: string, said: string | undefined, line: number) => {
-    let text = said?.replace(/\\n/g, '\n').trim() ?? ''
-    if (text === '') {
-      text = 'message'
-      left.count('message without text, called "message"', 'messages without text, called "message"', line)
-    }
+    // A message has words in Drillgram: one without is called "message", which is no loss to say.
+    const text = said?.replace(/\\n/g, '\n').trim() || 'message'
     if (creating.has(to)) {
       creating.delete(to)
       kind = 'create'
@@ -329,7 +326,7 @@ export function readSequenceDiagram(source: PumlText): { diagram: Diagram; left:
       const [before, after] = [head(start!), head(end!)]
       if (/[xo]/.test(start!) || /[xo]/.test(end!)) left.count('line end Drillgram does not draw', 'line ends Drillgram does not draw', line.line)
       const reversed = before !== '' && after === ''
-      if (before !== '' && after !== '') left.count('message both ways, read from left to right', 'messages both ways, read from left to right', line.line)
+      if (before !== '' && after !== '') left.count('arrow head at the sender of a message both ways', 'arrow heads at the senders of messages both ways', line.line)
       const [sender, receiver] = reversed ? [to!, from!] : [from!, to!]
       const outside = (end: string) => end === '[' || end === ']' || end === '?'
       if (outside(sender) || outside(receiver)) {

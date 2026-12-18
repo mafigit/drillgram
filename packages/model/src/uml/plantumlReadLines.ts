@@ -61,6 +61,8 @@ export interface PumlText {
   left: Tally
   /** The line of `@startuml`, for an error about the whole diagram. */
   start: number
+  /** Whether the file includes a part of PlantUML's standard library other than C4 (`!include <archimate/Archimate>`), whose macros no reader reads. */
+  library?: boolean
 }
 
 /** The kind of diagram a `@start…` line opens, in lower case: `uml`, `mindmap`; none for another line. */
@@ -188,11 +190,12 @@ const MOST_CALLED_LINES = 20_000
 export function plantumlLines(text: string): PumlText {
   const raw = text.split(/\r?\n/)
   const first = raw.findIndex((line) => startOf(line) !== undefined)
-  if (first < 0) throw new DiagramFormatError('Not a PlantUML diagram: it starts with @startuml', Math.max(1, firstStatement(raw) + 1))
+  if (first < 0) throw new DiagramFormatError('Not a PlantUML diagram: it has no @startuml, the line a PlantUML diagram starts with', Math.max(1, firstStatement(raw) + 1))
   const kind = startOf(raw[first]!)!
   if (kind !== 'uml') throw new DiagramFormatError(`PlantUML's "${kind}" diagrams are not read: Drillgram reads its UML diagrams, which start with @startuml`, first + 1)
 
   const left = new Tally()
+  let library = false
   const lines: PumlLine[] = []
   const defines = new Map<string, string>()
   const variables = new Map<string, string>()
@@ -345,6 +348,7 @@ export function plantumlLines(text: string): PumlText {
       }
       if (word.startsWith('include') || word === 'import') {
         if (C4_INCLUDE.test(after)) refuseC4(number)
+        if (/^<[^>]+>/.test(after)) library = true
         left.count('include', 'includes', number)
         continue
       }
@@ -402,7 +406,8 @@ export function plantumlLines(text: string): PumlText {
       called.unshift(...given.map((text) => ({ text, line: number })))
       continue
     }
-    if (C4_MACRO.test(said)) refuseC4(number)
+    // Archimate and other parts of the standard library share macro names with C4 (`LAYOUT_LEFT_RIGHT()`).
+    if (!library && C4_MACRO.test(said)) refuseC4(number)
 
     const titled = /^title(?:\s*:\s*(.*)|\s+(.*))?$/i.exec(said)
     if (titled) {
@@ -477,5 +482,5 @@ export function plantumlLines(text: string): PumlText {
     if (callable.macro) left.count('preprocessor macro', 'preprocessor macros', callable.line)
     else left.count('preprocessor procedure', 'preprocessor procedures', callable.line)
   }
-  return { lines, ...(title !== undefined && title !== '' && { title }), left, start: first + 1 }
+  return { lines, ...(title !== undefined && title !== '' && { title }), left, start: first + 1, ...(library && { library }) }
 }

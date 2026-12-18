@@ -124,7 +124,7 @@ class Billing$suffix
   })
 
   it('refuses what is no PlantUML, and an empty diagram, in words', () => {
-    expect(refusal('classDiagram\n  class A\n')).toEqual({ message: 'Not a PlantUML diagram: it starts with @startuml', line: 1 })
+    expect(refusal('classDiagram\n  class A\n')).toEqual({ message: 'Not a PlantUML diagram: it has no @startuml, the line a PlantUML diagram starts with', line: 1 })
     expect(refusal('@startuml\n\' nothing\n@enduml\n').message).toBe('This PlantUML diagram has nothing in it to read')
   })
 

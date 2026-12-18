@@ -155,7 +155,7 @@ class net.shop.Cart
     expect(linesOf(diagram)).toEqual(['Customer -> Order Association : places', 'Order -> Customer Association', 'Customer -> Order Association'])
     expect(diagram.elements.some((element) => element.name === 'Payable')).toBe(false)
     expect(boxesOf(diagram).slice(-3)).toEqual(['net Package', 'shop Package in net', 'Cart Class in shop'])
-    expect(left).toEqual(['1 link to a member, drawn to its class'])
+    expect(left).toEqual(['1 member a line was drawn to, the line drawn to its class'])
   })
 
   it('reads the keyword of a line as UML has it: an import, an access, a merge, an include', () => {

@@ -38,7 +38,7 @@ alt cart is valid
 else stock is short
   Orders -> Workers : reorder
   loop 3 times
-    Workers -\\ Billing : poll
+    Workers -\\\\ Billing : poll
   end
 end
 Api <-- Orders : done

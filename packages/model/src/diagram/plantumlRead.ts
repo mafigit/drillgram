@@ -6,6 +6,8 @@ import type { PumlText, Tally } from '../uml/plantumlReadLines'
 import { readClassDiagram } from '../uml/plantumlReadClass'
 import { readDescriptionDiagram } from '../uml/plantumlReadDescription'
 import { readStateDiagram } from '../uml/plantumlReadState'
+import { readSequenceDiagram } from '../uml/plantumlReadSequence'
+import { readTimingDiagram } from '../uml/plantumlReadTiming'
 
 export { isPlantUmlText } from './plantuml'
 export type { TextRead } from './importReport'
@@ -32,7 +34,7 @@ export type { TextRead } from './importReport'
 type KindReader = (source: PumlText) => { diagram: Diagram; left: Tally }
 
 /** The kinds, in the order PlantUML tries them. */
-const READERS: KindReader[] = [readClassDiagram, readStateDiagram, readDescriptionDiagram]
+const READERS: KindReader[] = [readSequenceDiagram, readClassDiagram, readStateDiagram, readDescriptionDiagram, readTimingDiagram]
 
 /** Reads a PlantUML diagram for the import, with what it left out; throws `DiagramFormatError` with a 1-based `line`. */
 export function readPlantUml(text: string): TextRead {

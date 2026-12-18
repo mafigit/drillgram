@@ -539,3 +539,24 @@ describe('readMermaidC4 properties', () => {
     )
   })
 })
+
+describe('Mermaid C4 read as Mermaid reads it', () => {
+  it('reads a comment after a statement as none of it, %% in quotes as text', () => {
+    const read = readMermaidC4('C4Context\n  Person(cook, "Cook") %% the one who cooks\n  System(shop, "50%% off") %% a shop')
+    expect(read.diagram.elements.map((e) => e.name)).toEqual(['Cook', '50%% off'])
+    expect(read.left).toEqual([])
+  })
+
+  it("counts a directive over several lines as a setting of Mermaid's", () => {
+    const read = readMermaidC4('%%{\n  init: { "theme": "dark" }\n}%%\nC4Context\n  Person(cook, "Cook")')
+    expect(read.diagram.elements).toHaveLength(1)
+    expect(read.left).toEqual(["1 setting of Mermaid's"])
+  })
+
+  it('reads names, descriptions, technologies and labels without their markup', () => {
+    const read = readMermaidC4('C4Container\n  title The <b>kitchen</b>\n  Container(oven, "Hot<br/>oven", "Gas #amp; coal", "Bakes **bread**")\n  Person(cook, "Cook")\n  Rel(cook, oven, "Lights <i>it</i>")')
+    expect(read.diagram.title).toBe('The kitchen')
+    expect(read.diagram.elements.map((e) => [e.name, e.technology, e.description])).toEqual([['Hot\noven', 'Gas & coal', 'Bakes bread'], ['Cook', undefined, undefined]])
+    expect(read.diagram.relationships[0]!.label).toBe('Lights it')
+  })
+})

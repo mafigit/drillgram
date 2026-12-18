@@ -427,3 +427,49 @@ describe('labels of draw.io', () => {
     expect(read.diagram.elements.map((element) => element.name)).toEqual(['Desk B12 on 3 of North yard %nowhere%', 'Desk %room%'])
   })
 })
+
+describe('lines, pages and looks of draw.io', () => {
+  const two = (...more: string[]) => cells(vertex('a', 'Left', 'rounded=0;', 0, 0), vertex('b', 'Right', 'rounded=0;', 300, 0), ...more)
+
+  // draw.io draws a dash pattern in line widths, unless the style fixes it (`fixDash=1`) in pixels.
+  it('reads a dash no longer than about one and a half line widths as dotted, as for Miro', () => {
+    const read = readDrawio(
+      two(
+        edge('dots', '', 'dashed=1;dashPattern=1 4;', 'a', 'b'),
+        edge('wide', '', 'dashed=1;dashPattern=4 4;strokeWidth=3;fixDash=1;', 'b', 'a'),
+        edge('dashes', '', 'dashed=1;dashPattern=8 8;', 'a', 'b'),
+        edge('plain', '', 'dashed=1;strokeWidth=3;', 'b', 'a'),
+        edge('fixed', '', 'dashed=1;dashPattern=4 4;fixDash=1;', 'a', 'b'),
+        edge('loose', '', 'dashed=1;dashPattern=1 3;', undefined, undefined, '<mxPoint x="0" y="200" as="sourcePoint"/><mxPoint x="200" y="200" as="targetPoint"/>'),
+      ),
+    )
+    expect(read.diagram.relationships.map((relationship) => relationship.line)).toEqual(['dotted', 'dotted', 'dashed', 'dashed', 'dashed'])
+    expect(read.diagram.elements.find((element) => element.name === 'Arrow')!.svg!.parts[0]).toMatchObject({ dash: 'dotted' })
+  })
+
+  it('counts an edge with no arrowhead, drawn with one', () => {
+    const read = readDrawio(two(edge('bare', '', 'endArrow=none;', 'a', 'b'), edge('both', '', 'endArrow=none;startArrow=none;', 'b', 'a'), edge('back', '', 'endArrow=none;startArrow=block;', 'a', 'b')))
+    expect(read.diagram.relationships).toHaveLength(3)
+    expect(read.left).toEqual({ open: 2 })
+    expect(drawioReportText(read)).toContain('Left out: 2 lines without an arrowhead, drawn with one.')
+  })
+
+  it('reads the first page that has something, naming the others', () => {
+    const read = readDrawio(file(['Cover', cells()], ['Network', two()], ['Notes', two()]))
+    expect(read.diagram.elements.map((element) => element.name)).toEqual(['Left', 'Right'])
+    expect(read.left).toEqual({ pages: ['Cover', 'Notes'] })
+    expect(() => readDrawio(file(['Cover', cells()], ['Back', cells()]))).toThrow(/nothing Drillgram takes/)
+  })
+
+  it('counts the looks of a box it has no place for: outline colour, dashed outline, text colour, rotation, gradient', () => {
+    const read = readDrawio(
+      cells(
+        vertex('alarm', 'Alarm', 'rounded=0;strokeColor=#FF0000;dashed=1;fontColor=#0000FF;rotation=45;gradientColor=#ffffff;', 0, 0),
+        vertex('calm', 'Calm', 'rounded=0;strokeColor=#000000;fontColor=default;rotation=0;gradientColor=none;', 200, 0),
+        vertex('tag', 'Tag', 'text;strokeColor=none;fontColor=#6c8ebf;', 400, 0),
+      ),
+    )
+    expect(read.left).toEqual({ outline: 1, dashedOutline: 1, textColour: 2, rotated: 1, gradient: 1 })
+    expect(drawioReportText(read)).toContain('Left out: 1 outline colour, 1 dashed outline, 2 text colours, 1 rotated shape and 1 gradient.')
+  })
+})

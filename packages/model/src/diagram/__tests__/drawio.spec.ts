@@ -169,7 +169,7 @@ describe('a file of draw.io', () => {
   })
 
   it('gives a valid diagram for any cells', () => {
-    const styles = ['', 'rounded=1;', 'ellipse;', 'rhombus;', 'text;', 'swimlane;', 'group;', 'shape=cylinder3;', 'shape=mxgraph.aws4.lambda;', 'shape=image;image=data:image/png,AAAA;', 'fillColor=nonsense;', 'strokeColor=url(x);']
+    const styles = ['', 'rounded=1;', 'ellipse;', 'rhombus;', 'text;', 'swimlane;', 'group;', 'shape=cylinder3;', 'shape=mxgraph.aws4.lambda;', 'shape=image;image=data:image/png,AAAA;', 'fillColor=nonsense;', 'strokeColor=url(x);', 'container=1;', 'swimlane;childLayout=stackLayout;', 'shape=table;childLayout=tableLayout;', 'shape=tableRow;', 'line;', 'shape=image;image=img/lib/x.png;', 'dashed=1;dashPattern=1 4;endArrow=none;', 'html=1;rotation=30;fontColor=#ff0000;']
     const cell = fc.record({
       id: fc.constantFrom('a', 'b', 'c', 'd', 'e', 'f'),
       kind: fc.constantFrom('vertex', 'edge'),

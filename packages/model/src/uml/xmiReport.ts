@@ -35,7 +35,13 @@ export interface XmiReport {
 
 export interface XmiRead {
   diagram: Diagram
+  /** Where the boxes on the diagram stood. */
   places: XmiPlaces
+  /**
+   * Where the boxes inside another box (a package's classes) stood, as the file has them: on the
+   * diagram of that box, or wherever the first diagram that shows them drew them. Another tool's file only.
+   */
+  inside?: XmiPlaces
   report: XmiReport
 }
 

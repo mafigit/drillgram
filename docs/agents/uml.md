@@ -462,8 +462,10 @@ boxes and a report (`XmiReport`, in words `xmiReportText`); `xmiFormat.parse` gi
   `DiagramEditor.vue`, the event's `places` with `width` and `height`, `View.sizes`), never smaller
   than its text needs, as a card resized by hand (J68); a card that has a size of its own (a port,
   a sticky note, a pseudostate, a control node: `ownSize`) keeps it. A frame is as large as what
-  it holds, and a box inside another comes onto that box's view, arranged: neither takes a size from
-  the file;
+  it holds. In another tool's file a box inside another (a package's class) comes onto that box's
+  view where the file draws it, as they stand to each other there and as large as the file says,
+  its text fitting (`XmiRead.inside`, `placesInside` in `apps/web` `lib/drawnPlaces.ts`); one the
+  file does not place goes where there is room;
   a file without layout is arranged by the layout engine. The file is read in a worker (`apps/web`
   `workers/xmi.worker.ts`), as "Arrange" runs. The reader is `@drillgram/model/xmi-read`
   (`xmiReadEntry.ts`), apart from the model's index (J72): importing it puts it in place for

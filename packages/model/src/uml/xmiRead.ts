@@ -858,11 +858,14 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
     if (isGroupStyle(style)) frames.push(defined({ id: idOf(node.id ?? `frame${frames.length + 1}`), name: node.attributes.name ?? '', style, parent, members }))
   }
 
+  // Those on the diagram, and those inside another box (the editor puts each on the view inside its box).
   const places: XmiPlaces = {}
+  const inside: XmiPlaces = {}
   for (const [id, at] of Object.entries(layout.places)) {
     const box = boxById.get(id)
-    if (box && box.inside === undefined) places[box.id] = at
+    if (box) (box.inside === undefined ? places : inside)[box.id] = at
   }
+  const laidOut = Object.keys(places).length + Object.keys(inside).length > 0
   // A file of an interaction and nothing else is that interaction, wherever it is imported (#42):
   // the editor brings it into a sequence diagram of its own, a timing diagram when it is one.
   if (elements.length === 0 && relationships.length === 0 && [...xmiWalk(tree.model)].some((one) => xmiTypeOf(one) === 'Interaction')) return readForeign(tree, true, true)
@@ -886,7 +889,8 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
   return {
     diagram,
     places,
-    report: { flavour: flavourOf(tree), elements: elements.length, relationships: relationships.length, layout: Object.keys(places).length === 0 ? 'none' : layout.kind, notes: notes.list },
+    ...(Object.keys(inside).length > 0 && { inside }),
+    report: { flavour: flavourOf(tree), elements: elements.length, relationships: relationships.length, layout: laidOut ? layout.kind : 'none', notes: notes.list },
   }
 }
 

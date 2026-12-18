@@ -355,7 +355,7 @@ import type { Reach } from '../lib/arrangeNested'
 import { readXmiInBackground } from '../lib/xmiImport'
 import { editSysmlViewInBackground, readSysmlFilesInBackground, readSysmlInBackground } from '../lib/sysmlImport'
 import type { SysmlFile } from '@drillgram/model/sysml-text'
-import { drawnPlaces } from '../lib/drawnPlaces'
+import { drawnPlaces, placesInside } from '../lib/drawnPlaces'
 import { laidOut } from '../lib/laidOut'
 import { readExcalidrawInBackground } from '../lib/excalidrawImport'
 import { readPlantUmlInBackground } from '../lib/plantumlImport'
@@ -3976,7 +3976,11 @@ async function sizedByFile(
 async function bringXmi(text: string, signal?: AbortSignal): Promise<string> {
   const read = await readXmiInBackground(text, interactionView.value)
   signal?.throwIfAborted()
-  await bringDiagram(read.diagram, signal, read.places)
+  // What stands in a package goes on the view inside it, where the file draws it there, as large as
+  // its text needs at least.
+  const inside = await sizedByFile(read.diagram.elements, placesInside(read.diagram.elements, read.inside ?? {}))
+  signal?.throwIfAborted()
+  await bringDiagram(read.diagram, signal, read.places, inside.places)
   return xmiReportText(read.report)
 }
 

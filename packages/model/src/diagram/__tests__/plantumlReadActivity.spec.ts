@@ -286,3 +286,35 @@ describe('a long activity', () => {
     expect(diagram.elements.slice(1, 4).map((element) => element.id)).toEqual(['Stack_a_crate', 'Stack_a_crate_2', 'Stack_a_crate_3'])
   })
 })
+
+describe('more of what PlantUML writes in an activity', () => {
+  it('reads start; and stop; with their semicolons', () => {
+    const { diagram } = readPlantUml('@startuml\nstart;\n:Knead;\nstop;\n@enduml\n')
+    expect(flowsOf(diagram)).toEqual(['Start -> Knead', 'Knead -> Stop'])
+  })
+
+  it('reads a partition whose colour comes before its name, and a lane with an alias', () => {
+    const partition = readPlantUml('@startuml\nstart\npartition #lightgreen "Morning work" {\n  :Knead;\n}\nstop\n@enduml\n').diagram
+    expect(framesOf(partition)).toEqual(['Morning work: Knead'])
+    expect(partition.frames![0]!.colour).toBe('green')
+    const lanes = readPlantUml('@startuml\n|#palegreen|b| Baker\n|s| Seller\n|b|\nstart\n:Knead;\n|s|\n:Sell;\nstop\n@enduml\n').diagram
+    expect(framesOf(lanes)).toEqual(['Baker: Start, Knead', 'Seller: Sell, Stop'])
+  })
+
+  it('reads an elseif with the guard of the branch before it, and one without then', () => {
+    const labelled = readPlantUml('@startuml\nstart\nif (dough?) then (yes)\n  :Knead;\n(no) elseif (flour?) then (yes)\n  :Mix;\nelse (no)\n  :Buy;\nendif\nstop\n@enduml\n').diagram
+    expect(flowsOf(labelled)).toContain('dough? -> flour? [no]')
+    const bare = readPlantUml('@startuml\nstart\nif (dough?) then (yes)\n  :Knead;\nelseif (flour?)\n  :Mix;\nendif\nstop\n@enduml\n').diagram
+    expect(flowsOf(bare)).toContain('flour? -> Mix')
+  })
+
+  it('reads a backward step in a while loop', () => {
+    const { diagram } = readPlantUml('@startuml\nwhile (orders?) is (yes)\n  :Bake;\n  backward:Clean the tray;\nendwhile (no)\n@enduml\n')
+    expect(flowsOf(diagram)).toEqual(['orders? -> Bake [yes]', 'Bake -> Clean the tray', 'Clean the tray -> orders?'])
+  })
+
+  it('reads a step over lines whose first line ends in a sign a step may end in', () => {
+    const { diagram } = readPlantUml('@startuml\nstart\n:Read the <b>price</b>\nfrom the label;\n:Fetch https://example.org/\nthen compare;\n:Pack|\nstop\n@enduml\n')
+    expect(boxesOf(diagram)).toEqual(['Start InitialNode', 'Read the price from the label Action', 'Fetch https://example.org/ then compare Action', 'Pack Action', 'Stop ActivityFinalNode'])
+  })
+})

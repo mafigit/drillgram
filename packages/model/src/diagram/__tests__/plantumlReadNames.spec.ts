@@ -115,3 +115,35 @@ BAKER -> STORE : weigh
     expect(left).toEqual(['1 participant box'])
   })
 })
+
+describe('names that are keywords', () => {
+  it('reads a message from a participant named like a keyword', () => {
+    const queue = readPlantUml('@startuml\nQueue -> Till : pay\nEntity -> Till : pay\n@enduml\n').diagram
+    expect(queue.notation).toBe('umlSequence')
+    expect(boxesOf(queue)).toEqual(['Queue box', 'Till box', 'Entity box'])
+
+    const participant = readPlantUml('@startuml\nparticipant Participant\nparticipant Till\nParticipant -> Till : pay\n@enduml\n').diagram
+    expect(boxesOf(participant)).toEqual(['Participant box', 'Till box'])
+    expect(participant.interaction!.fragments).toHaveLength(1)
+  })
+
+  it('reads a line from a class named like a keyword', () => {
+    const named = readPlantUml('@startuml\nObject <|-- Crate\nMap <|.. Shelf\n@enduml\n').diagram
+    expect(named.notation).toBe('umlClass')
+    expect(linesOf(named)).toEqual(['Crate -> Object Generalization', 'Shelf -> Map Realization'])
+
+    const entity = readPlantUml('@startuml\nEntity "1" *-- "*" Crate\n@enduml\n').diagram
+    expect(linesOf(entity)).toEqual(['Entity -> Crate Association'])
+    expect(entity.relationships[0]!.uml).toMatchObject({ source: { multiplicity: '1', aggregation: 'composite' }, target: { multiplicity: '*' } })
+
+    const generic = readPlantUml('@startuml\nclass Map<K, List<V>>\nMap --> Thing\n@enduml\n').diagram
+    expect(linesOf(generic)).toEqual(['Map<K, List<V>> -> Thing Association'])
+  })
+
+  it('reads a line from a component and a state named like a keyword', () => {
+    const stack = readPlantUml('@startuml\n[Till] --> [Drawer]\nStack --> [Till]\n@enduml\n').diagram
+    expect(linesOf(stack)).toEqual(['Till -> Drawer Association', 'Stack -> Till Association'])
+    const state = readPlantUml('@startuml\nstate Open\nState --> Open\n@enduml\n').diagram
+    expect(linesOf(state)).toEqual(['State -> Open Transition'])
+  })
+})

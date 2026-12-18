@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readD2 } from '../d2Read'
 import type { Diagram, DiagramElement } from '../model'
+import { tidyUmlElement } from '../../uml/model'
 import type { Interaction } from '../../uml/interaction'
 
 // D2 as its own compiler reads it, in the forms d2lang.com's pages and real projects write: the
@@ -284,5 +285,51 @@ potters.studio -> studios.id
     ])
     expect(read.diagram.relationships).toEqual([{ from: 'potters', to: 'studios' }])
     expect(read.left).toEqual(['the columns at the ends of 1 connection', '1 column constraint ("unique")'])
+  })
+})
+
+describe('readD2: escapes in text without quotes', () => {
+  it('decodes escapes in values and keys without quotes as D2 does', () => {
+    const read = readD2(`kiln: Kiln\\nHot side
+quote: Say \\"hi\\"
+slash: back\\\\slash
+hash: Room \\#4
+tab: a\\tb
+other: a\\qb
+semi: one\\; two
+brace: x\\{y\\}
+dot\\.ted: k
+key\\#1: v
+spaced key\\nline: w
+cls: {
+  shape: class
+  \\#secret: int
+  +open: int
+}
+`)
+    expect(read.diagram.elements.map((e) => [e.id, e.name, e.description])).toEqual([
+      ['kiln', 'Kiln', 'Hot side'],
+      ['quote', 'Say "hi"', undefined],
+      ['slash', 'back\\slash', undefined],
+      ['hash', 'Room #4', undefined],
+      ['tab', 'a\tb', undefined],
+      ['other', 'aqb', undefined],
+      ['semi', 'one; two', undefined],
+      ['brace', 'x{y}', undefined],
+      ['dot_ted', 'k', undefined],
+      ['key_1', 'v', undefined],
+      ['spaced_key_line', 'w', undefined],
+      ['cls', 'cls', undefined],
+    ])
+    expect(read.diagram.elements.at(-1)!.uml).toEqual(
+      tidyUmlElement({
+        metaclass: 'Class',
+        attributes: [
+          { name: 'secret', type: 'int', visibility: 'protected' },
+          { name: 'open', type: 'int', visibility: 'public' },
+        ],
+      }),
+    )
+    expect(read.left).toEqual([])
   })
 })

@@ -60,6 +60,23 @@ describe('a state diagram read as Mermaid reads it', () => {
     expect(read('  [*] --> Idle', '  Idle --> Busy %% starts work').diagram.relationships.map((r) => [r.to, r.label])).toEqual([['Idle', undefined], ['Busy', undefined]])
   })
 
+  it('reads statements split by semicolons, one in quotes or an entity code no end of one', () => {
+    const text = read('  [*] --> Asleep; Asleep --> Awake : alarm; Awake --> [*]', '  state "Up; dressed" as Dressed; Awake --> Dressed', '  Awake : coffee#59; tea')
+    expect(text.diagram.relationships.map((r) => [r.from, r.to, r.label])).toEqual([
+      ['initial_1', 'Asleep', undefined],
+      ['Asleep', 'Awake', 'alarm'],
+      ['Awake', 'final_2', undefined],
+      ['Awake', 'Dressed', undefined],
+    ])
+    expect(states(text).filter(([, , kind]) => kind === undefined)).toEqual([['Asleep', undefined, undefined], ['Awake', 'coffee; tea', undefined], ['Final', undefined, undefined], ['Up; dressed', undefined, undefined]])
+  })
+
+  it('reads a style, a class and a classDef to the end of their line, semicolons and all', () => {
+    const text = read('  classDef sunny fill:#fde68a;color:black', '  Asleep --> Awake', '  class Awake sunny', '  style Asleep fill:#bfdbfe;stroke:#333;')
+    expect(text.diagram.elements.map((e) => [e.name, e.fill])).toEqual([['Asleep', expect.any(String)], ['Awake', expect.any(String)]])
+    expect(text.left).toEqual(['2 styles of outlines or text'])
+  })
+
   it('reads a description on the line that declares the state', () => {
     expect(states(read('  state "Waiting a while" as Idle: nothing to do', '  state Busy: working'))).toEqual([['Waiting a while', 'nothing to do', undefined], ['Busy', 'working', undefined]])
   })

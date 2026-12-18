@@ -222,3 +222,51 @@ describe('use case, component and deployment diagrams the PlantUML export wrote,
     expect(linesOf(diagram)).toEqual(['shop.jar -> Order Manifestation', 'shop.jar -> JVM Deployment', 'Server -> Database CommunicationPath : JDBC', 'Customer -> Order - : places', 'ann -> order1 - : places'])
   })
 })
+
+describe('more of what PlantUML writes in a use case, component or deployment diagram', () => {
+  it('reads a cloud and a rectangle with no name around what they hold', () => {
+    const { diagram, left } = readPlantUml('@startuml\ncloud {\n  node Oven\n}\nrectangle {\n  node Mixer\n}\n@enduml\n')
+    expect(boxesOf(diagram)).toEqual(['cloud box', 'Oven Node in cloud', 'rectangle box', 'Mixer Node in rectangle'])
+    expect(left).toEqual(['2 boxes without a name, named by their keyword'])
+  })
+
+  it('reads an interface written as a lollipop at an end of a line', () => {
+    const { diagram } = readPlantUml('@startuml\n() "Payments" --> [Till]\n[Till] ..> () Audit : use\n@enduml\n')
+    expect(boxesOf(diagram)).toEqual(['Payments Interface', 'Till Component', 'Audit Interface'])
+    expect(linesOf(diagram)).toEqual(['Payments -> Till Association', 'Till -> Audit Dependency : use'])
+  })
+
+  it('reads a name declared with its alias alone, and one given a stereotype alone', () => {
+    const { diagram, left } = readPlantUml('@startuml\n"Bakery owner" as Owner\n"Bake bread" as (Bake)\nBaker << Human >>\nOwner --> (Bake)\nBaker --> (Bake)\n@enduml\n')
+    expect(boxesOf(diagram)).toEqual(['Bakery owner Actor', 'Bake bread UseCase', 'Baker Actor'])
+    expect(named(diagram, 'Baker').uml).toEqual({ metaclass: 'Actor', stereotypes: ['Human'] })
+    expect(linesOf(diagram)).toEqual(['Bakery owner -> Bake bread Association', 'Baker -> Bake bread Association'])
+    expect(left).toEqual([])
+  })
+
+  it('reads a class among nodes, with its members, where mixing is allowed', () => {
+    const { diagram } = readPlantUml('@startuml\nallowmixing\nnode Bakery\nclass Loaf {\n  +weight : int\n  bake() : void\n}\nBakery --> Loaf\n@enduml\n')
+    expect(boxesOf(diagram)).toEqual(['Bakery Node', 'Loaf Class'])
+    expect(named(diagram, 'Loaf').uml).toEqual({ metaclass: 'Class', attributes: [{ name: 'weight', type: 'int', visibility: 'public' }], operations: [{ name: 'bake', returnType: 'void' }] })
+  })
+
+  it('reads a name in quotes that runs over two lines', () => {
+    const { diagram } = readPlantUml('@startuml\nusecase UC1 as "Bake the\nbread at night"\n:Baker: --> UC1\n@enduml\n')
+    expect(boxesOf(diagram)).toEqual(['Bake the bread at night UseCase', 'Baker Actor'])
+  })
+
+  it('reads a business actor and a business use case as plain ones, and says so', () => {
+    const { diagram, left } = readPlantUml('@startuml\n:Baker:/\n(Bake)/\nactor/ Miller\nBaker --> (Bake)\n@enduml\n')
+    expect(boxesOf(diagram)).toEqual(['Baker Actor', 'Bake UseCase', 'Miller Actor'])
+    expect(left).toEqual(['3 business actors and use cases, drawn as plain ones'])
+  })
+})
+
+describe('a state diagram in a frame', () => {
+  it('reads a frame around states as a box that holds them', () => {
+    const { diagram } = readPlantUml('@startuml\nframe Bakery {\n  state Open\n}\nstate Closed\nOpen --> Closed\n@enduml\n')
+    expect(diagram.notation).toBe('umlState')
+    expect(boxesOf(diagram)).toEqual(['Bakery box', 'Open State in Bakery', 'Closed State'])
+    expect(linesOf(diagram)).toEqual(['Open -> Closed Transition'])
+  })
+})

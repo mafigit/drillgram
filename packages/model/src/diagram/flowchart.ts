@@ -14,7 +14,8 @@ import { mermaidFirstStatement, mermaidLabel, withoutDirectives } from './mermai
 // the title of its front matter. What has no place in Drillgram is said, counted, in the import's
 // report (`TextRead.left`): a direction other than top to bottom, thick arrows, ends other than one
 // arrowhead, arrows to the node they leave, arrows drawn twice, links and subgraphs that only lay
-// out (`~~~`, a subgraph without a name), styles of outlines and text, icons and pictures,
+// out (`~~~`, a subgraph without a name), styles of outlines and text, shapes named in `@{ }` that
+// Drillgram has no place for, icons and pictures,
 // animations and curves of arrows, click actions, the accessible title and description, the
 // layout ELK, Mermaid's settings (a directive `%%{init: …}%%`, a front matter's `config`).
 //
@@ -299,6 +300,7 @@ export function readFlowchart(source: string): TextRead {
   const left = {
     direction: undefined as string | undefined,
     elk: false,
+    shapes: 0,
     subgraphDirections: 0,
     styles: 0,
     icons: 0,
@@ -373,6 +375,7 @@ export function readFlowchart(source: string): TextRead {
       const keys = said(named.inner)
       const node = mention(id, keys.get('label'))
       const shape = BY_NAME.get((keys.get('shape') ?? '').toLowerCase())
+      if (keys.has('shape') && shape === undefined) left.shapes++
       if (shape === 'person') node.person = true
       else if (shape !== undefined && shape !== 'plain') node.shape = shape
       if (keys.has('icon')) left.icons++
@@ -630,6 +633,7 @@ export function readFlowchart(source: string): TextRead {
       leftOutCounted(ends.hidden, 'link that only lays out', 'links that only lay out'),
       leftOutCounted(unseen, 'subgraph without a name, which only lays out', 'subgraphs without a name, which only lay out'),
       leftOutCounted(left.styles, 'style of outlines or text', 'styles of outlines or text'),
+      leftOutCounted(left.shapes, 'shape it has no place for', 'shapes it has no place for'),
       leftOutCounted(left.icons, 'icon', 'icons'),
       leftOutCounted(left.pictures, 'picture', 'pictures'),
       leftOutCounted(left.animations, 'animation of an arrow', 'animations of arrows'),

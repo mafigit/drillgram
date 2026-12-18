@@ -1,0 +1,62 @@
+# The core in Rust
+
+`packages/core` (`@drillgram/core`, Apache-2.0) is the start of one core for every client: the
+workspace and its change log in Rust, compiled to WebAssembly for the web app and later to native
+code for apps on other platforms. The aim: only the presentation is native to a client. What
+two clients could do differently is the core's: the model, the reducer, history, what a view
+shows, routes, the size of text and cards, the session and its commands. A client draws, measures
+text, takes input and talks to its platform.
+
+Until a layer is switched over, `packages/model` (TypeScript) is the reference and the core
+follows it. The app does not use the core yet.
+
+## The rule: the reference decides
+
+- The core gives what `applyEvent` gives, on every case, also where the reference looks odd. A
+  difference is a bug of the core; a bug of the reference is fixed there first, with its test,
+  and then in the core.
+- Sameness counts: where the reference returns the workspace it was given (the event changed
+  nothing), the core says `{ "same": true }`, and only then.
+- An event the reference refuses (it throws) the core answers with `{ "odd": … }`.
+
+## The checks (`pnpm --filter @drillgram/core test`)
+
+1. `cargo test`: the Rust tests, in `src/`.
+2. `pnpm corpus:record`: runs the model's own tests with `applyEvent` wrapped and writes every
+   (workspace, event) it saw to `corpus/out/` (about 24,000 cases, 170 MB, ten seconds). Not
+   committed: it is recorded on every run, so it follows the model's tests.
+3. `js/__tests__/differential.spec.ts`: every workspace of the corpus reads into the core's types
+   and writes back as it was; every case of a ported kind gives the same workspace in both.
+4. `js/__tests__/property.spec.ts`: seeded random logs of the ported events, mostly of one family,
+   with awkward text (blanks, odd spaces, astral characters, text over the limits), step by step
+   in both. This finds what the model's tests never do (a tag made where one was removed).
+5. `js/__tests__/ratchet.spec.ts`: `notPorted.json` is exactly the kinds of `EVENT_KINDS` the
+   core does not port. Port a kind: take it out of the list. A new event kind in the model: add
+   it to `js/eventKinds.ts` (the typecheck says so) and to the list.
+
+"The same" is `js/canonical.ts`: keys sorted, except in records whose order the model keeps
+(positions, sizes, …: `RECORDS`), where the order is compared too.
+
+A check without teeth is no check: when you port a family, break the port on purpose (an id off
+by one, a trim left out), see a check fail, put it back.
+
+## Porting a family of events
+
+- Read the reference in `packages/model` and what `applyEvent` does around it (the `kept…` chain
+  after most events). Port it into a module of its own, by the reference's names.
+- Write it as JavaScript computes, not as Rust would: `js.rs` holds JavaScript's `trim` (its set
+  of spaces), lengths and slices in UTF-16 units, `toLowerCase`, and the like. No regex crate: a
+  pattern of the model is written out by hand.
+- Return `Cow::Borrowed` exactly where the reference returns the workspace unchanged.
+- Parts of the workspace the core does not type yet (UML, SysML, interactions, …) stay
+  `serde_json::Value`, in their order; a family types its part when it is ported.
+- Add its kinds to `PORTED` in `src/events.rs` and its events to `familiesOf` in the property
+  test, and take them out of `notPorted.json`.
+
+## Build
+
+`bin/build` (`pnpm --filter @drillgram/core build:core`) compiles `pkg/drillgram_core.wasm`;
+`bin/build test` runs the Rust tests first. Rust as in `mise.toml`. The crossing is the engine's:
+text in, text out (`src/wasm.rs`, `js/index.ts`), no generated glue. In the check's image the
+core is built in a stage of its own and `DRILLGRAM_CORE_PREBUILT=1` only checks it is there;
+the crates' licences come from `DRILLGRAM_CORE_CRATES` ([licences.md](licences.md)).

@@ -1,7 +1,8 @@
 # Stack and layout
 
 - **Stack:** Vue 3, Vite, TypeScript, Vitest, Playwright, pnpm workspace, Node
-  `^22.22.2 || >=24.15.0`. vite-plugin-pwa with a Workbox service worker; Capacitor comes later.
+  `^22.22.2 || >=24.15.0`. vite-plugin-pwa with a Workbox service worker. Apps for other platforms come later, native
+  to each, on the core in Rust ([core.md](core.md)).
 - **Server:** Go with Fiber 3 and PostgreSQL 17 (`pgx`), in `apps/server`, a Go module of its
   own (owner's call, 2026-11-26). Rules: [server.md](server.md).
 - **UI:** Tailwind CSS 4 (`@tailwindcss/vite`) with shadcn-vue components on Reka UI, icons from
@@ -31,6 +32,9 @@
   TALA under MPL-2.0. Rules: [layout-engine.md](layout-engine.md).
   "Arrange" runs in a web worker (`apps/web/src/workers/arrange.worker.ts`), so the page stays
   live; the quick calls (`snap`, `route`) stay on the main thread.
+- **Core:** `packages/core` (`@drillgram/core`), the workspace and its change log in Rust,
+  compiled to WebAssembly, checked against `packages/model`; not used by the app yet. Rules:
+  [core.md](core.md).
 - **Layout:** `apps/web` (`@drillgram/web`, the Vue app), `packages/model` (`@drillgram/model`, shared domain
   types; `src/issues/` holds the provider-neutral issue model and `IssueProvider` interface;
   `src/diagram/` holds the editor's `Workspace` (model plus views), the format-neutral C4 `Diagram`

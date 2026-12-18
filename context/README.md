@@ -1931,6 +1931,9 @@ Project started 2026-11-03.
   `src/issues/` the `IssueProvider` interface, a contract test and the three tracker adapters.
 - **`apps/server`**: the server, Go with Fiber and PostgreSQL; Go tests through HTTP on a real
   database (`bin/with-postgres`).
+- **`packages/core`** (`@drillgram/core`): the core in Rust, compiled to WebAssembly; the
+  workspace and the ported families of events, checked against `packages/model`, not used by the
+  app yet ([core](../docs/agents/core.md)).
 - **`deploy/licences`** (`@drillgram/licences`): the licence gate and the check of every file's licence.
 - **`deploy/overlap-check`** (`@drillgram/overlap-check`): `bin/overlap-check`, the check of course text against reference texts ([tutorials](../docs/agents/tutorials.md)).
 - **`bin/ci-check`**: the full check, locally and in CI.

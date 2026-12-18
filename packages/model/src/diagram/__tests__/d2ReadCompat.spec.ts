@@ -204,3 +204,52 @@ oven1 -> shed
     expect(read.left).toEqual([])
   })
 })
+
+describe('readD2: globs on connections', () => {
+  it('connects the boxes made after a glob of connections, as they are made', () => {
+    const read = readD2(`hub
+(* -> hub)[*]: feeds
+* -> hub
+spoke1
+q -> r
+spoke2
+`)
+    expect(read.diagram.relationships).toEqual([
+      { from: 'spoke1', to: 'hub', label: 'feeds' },
+      { from: 'q', to: 'hub', label: 'feeds' },
+      { from: 'r', to: 'hub', label: 'feeds' },
+      { from: 'spoke2', to: 'hub', label: 'feeds' },
+      { from: 'q', to: 'r' },
+    ])
+  })
+
+  it('applies a glob to the boxes made later only while the block it is written in is read', () => {
+    const read = readD2(`yard: {kiln; * -> out; *.style.fill: red}
+yard: {late}
+`)
+    expect(read.diagram.elements.map((e) => [e.id, e.fill])).toEqual([
+      ['yard', undefined],
+      ['kiln', 'red'],
+      ['out', 'red'],
+      ['late', undefined],
+    ])
+    expect(ends(read.diagram)).toEqual(['kiln->out'])
+  })
+
+  it('reaches with ** in a connection only boxes with no boxes inside, and reads *** as **', () => {
+    const read = readD2(`yard: {kiln: {pot}; shelf}
+hub
+** -> hub
+**.kiln -> hub
+`)
+    expect(ends(read.diagram)).toEqual(['pot->hub', 'shelf->hub'])
+    const global = readD2(`yard: {kiln: {pot}}
+hub
+*** -> hub
+***.style.fill: red
+`)
+    expect(ends(global.diagram)).toEqual(['pot->hub'])
+    expect(global.diagram.elements.map((e) => e.fill)).toEqual(['red', 'red', 'red', 'red'])
+    expect(global.left).toEqual([])
+  })
+})

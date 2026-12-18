@@ -193,6 +193,12 @@ describe('a flowchart read as Mermaid reads it', () => {
     expect(read.left).toEqual(['1 icon'])
   })
 
+  it('counts a shape named in @{ } that Drillgram has no place for', () => {
+    const read = readFlowchart('flowchart TD\n  Kiln@{ shape: blob }\n  Mold@{ shape: cyl }')
+    expect(read.diagram.elements.map((e) => [e.name, e.shape])).toEqual([['Kiln', undefined], ['Mold', 'cylinder']])
+    expect(read.left).toEqual(['1 shape it has no place for'])
+  })
+
   it('reads labels without their markup: HTML, Markdown and entity codes', () => {
     expect(names('flowchart TD\n  Kiln["<b>Hot</b> kiln<br/>and <i>big</i>"] --> Mold')).toEqual(['Hot kiln\nand big', 'Mold'])
     expect(names('flowchart TD\n  Kiln["`**Hot** _kiln_`"] --> Mold')).toEqual(['Hot kiln', 'Mold'])

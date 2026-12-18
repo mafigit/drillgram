@@ -277,3 +277,83 @@ describe('containers of draw.io', () => {
     expect(drawioReportText(read)).toContain('Left out: 1 edge to a container (kept as drawn: a frame takes no connection).')
   })
 })
+
+describe('classes and tables of draw.io, drawn as a stack of rows', () => {
+  const row = (id: string, value: string, parent: string, y: number) => vertex(id, value, 'text;strokeColor=none;fillColor=none;align=left;html=1;', 0, y, 160, 26, parent)
+  const STACK = 'swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=26;html=1;'
+  const read = readDrawio(
+    cells(
+      vertex('wallet', 'Wallet', `${STACK}fillColor=#dae8fc;`, 0, 0, 160, 104),
+      row('w1', '+ owner: String', 'wallet', 26),
+      row('w2', '- coins: int&lt;br&gt;# open: boolean', 'wallet', 52),
+      vertex('w3', '', 'line;strokeWidth=1;fillColor=none;', 0, 78, 160, 8, 'wallet'),
+      row('w4', '+ pay(amount: int): boolean', 'wallet', 86),
+      vertex('payer', '«interface»&lt;br&gt;Payer', STACK, 300, 0, 160, 52),
+      row('p1', '+ pay(amount: int): boolean', 'payer', 26),
+      vertex('chores', 'Chores', `${STACK}fontStyle=0;`, 600, 0, 160, 78),
+      row('c1', 'Water the plants', 'chores', 26),
+      row('c2', 'Feed the cat', 'chores', 52),
+      vertex('buyer', 'Buyer', 'shape=table;startSize=30;container=1;collapsible=1;childLayout=tableLayout;fontStyle=1;', 0, 300, 180, 120),
+      vertex('r1', '', 'shape=tableRow;horizontal=0;startSize=0;fillColor=none;collapsible=0;', 0, 30, 180, 30, 'buyer'),
+      vertex('r1k', 'PK', 'shape=partialRectangle;connectable=0;fillColor=none;', 0, 0, 30, 30, 'r1'),
+      vertex('r1n', 'buyer_id', 'shape=partialRectangle;connectable=0;fillColor=none;', 30, 0, 90, 30, 'r1'),
+      vertex('r1t', 'uuid', 'shape=partialRectangle;connectable=0;fillColor=none;', 120, 0, 60, 30, 'r1'),
+      vertex('r2', '', 'shape=tableRow;horizontal=0;startSize=0;fillColor=none;collapsible=0;', 0, 60, 180, 30, 'buyer'),
+      vertex('r2k', '', 'shape=partialRectangle;connectable=0;fillColor=none;', 0, 0, 30, 30, 'r2'),
+      vertex('r2n', 'email', 'shape=partialRectangle;connectable=0;fillColor=none;', 30, 0, 90, 30, 'r2'),
+      vertex('r2t', 'varchar(80)', 'shape=partialRectangle;connectable=0;fillColor=none;', 120, 0, 60, 30, 'r2'),
+      vertex('r3', '', 'shape=tableRow;horizontal=0;startSize=0;fillColor=none;collapsible=0;', 0, 90, 180, 30, 'buyer'),
+      vertex('r3k', 'FK', 'shape=partialRectangle;connectable=0;fillColor=none;', 0, 0, 30, 30, 'r3'),
+      vertex('r3n', 'wallet_id', 'shape=partialRectangle;connectable=0;fillColor=none;', 30, 0, 90, 30, 'r3'),
+      edge('realises', '', 'endArrow=block;dashed=1;endFill=0;', 'wallet', 'payer'),
+      edge('keyed', '', 'endArrow=ERmandOne;', 'r3', 'w1'),
+    ),
+  )
+  const named = (name: string) => read.diagram.elements.find((element) => element.name === name)!
+
+  it('reads a UML class as one box, its rows its attributes and operations', () => {
+    validateDiagram(read.diagram)
+    expect(named('Wallet')).toMatchObject({
+      kind: 'box',
+      fill: 'blue',
+      uml: {
+        metaclass: 'Class',
+        attributes: [
+          { name: 'owner', type: 'String', visibility: 'public' },
+          { name: 'coins', type: 'int', visibility: 'private' },
+          { name: 'open', type: 'boolean', visibility: 'protected' },
+        ],
+        operations: [{ name: 'pay', parameters: [{ name: 'amount', type: 'int' }], returnType: 'boolean', visibility: 'public' }],
+      },
+    })
+    expect(named('Payer').uml).toMatchObject({ metaclass: 'Interface', operations: [{ name: 'pay' }] })
+    expect(read.diagram.layout!.boxes[named('Wallet').id]).toEqual({ x: 0, y: 0, width: 160, height: 104 })
+  })
+
+  it('reads a table of an ER diagram as a table with its columns and keys', () => {
+    expect(named('Buyer')).toMatchObject({
+      kind: 'box',
+      shape: 'table',
+      columns: [
+        { name: 'buyer_id', type: 'uuid', key: 'primary' },
+        { name: 'email', type: 'varchar(80)' },
+        { name: 'wallet_id', key: 'foreign' },
+      ],
+    })
+  })
+
+  it('reads a stack of rows that are no members as a box, the rows its description', () => {
+    expect(named('Chores')).toMatchObject({ kind: 'box', description: 'Water the plants\nFeed the cat' })
+    expect(named('Chores').uml).toBeUndefined()
+  })
+
+  it('reads its edges as connections, one that ends on a row ending on its box; no rows and no frames come in', () => {
+    expect(read.diagram.relationships).toEqual([
+      { from: named('Wallet').id, to: named('Payer').id, line: 'dashed' },
+      { from: named('Buyer').id, to: named('Wallet').id },
+    ])
+    expect(read.diagram.elements.map((element) => element.name)).toEqual(['Wallet', 'Payer', 'Chores', 'Buyer'])
+    expect(read.diagram.frames).toBeUndefined()
+    expect(read.left).toEqual({})
+  })
+})

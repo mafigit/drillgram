@@ -1200,8 +1200,10 @@ Project started 2026-11-03.
   HTML's named characters (`diagram/htmlEntities.ts`, no DOM in a worker), `<br>` with
   attributes and block tags as breaks, placeholders (`%name%`) from the cell's data, its
   parents' and the file's, a group's label a text where draw.io puts it. The first page that has
-  something is read; a `.drawio.svg` from its `content` attribute (a `.drawio.png` is not: the
-  menu reads files as text). A dash no longer than 1.5 line widths is dotted. Counted: pictures
+  something is read; a `.drawio.svg` from its `content` attribute; a `.drawio.png` from its bytes
+  (`drawioOfPng` in `diagram/drawioPng.ts`: `tEXt mxfile`, or `zTXt mxGraphModel` packed; told
+  a PNG by its first bytes in `drawioFileText`), its diagram to the draw.io worker, a PNG without
+  one refused at the field; the agent's `import_diagram` takes text only. A dash no longer than 1.5 line widths is dotted. Counted: pictures
   given by address, lines without an arrowhead, outline and text colours, dashed outlines,
   rotations, gradients.
 - Kept as drawn from Miro (J67, J181, 2026-12-17): where a paste or the token says where an
@@ -1292,12 +1294,17 @@ Project started 2026-11-03.
     ("connections to connections"), as Drillgram has none; the box at the other end is kept, and,
     as in D2, the connection named is found once the whole board is read. A label or arrowhead as
     an end is refused, as D2 refuses it. All 509 files of the probe now read.
+  - Miro PDF, since three real exports were tried (2026-12-18; drawn by Chrome, Skia/PDF): a fill
+    of dashes is one dashed line, an open V an arrowhead, a dash judged by its line's own width;
+    text items are ends of lines, so mind maps and text connectors come in as connections (one
+    export: 0 connections before, 125 after). Still kept as drawn: lines between texts inside a
+    box (they are its description). Fills are read without their transparency.
   - Miro PDF (`miroPdfRead`): each box where the page draws it and as large (`Diagram.layout`, the
     pages one under the other), a shape of ours with its fill, a connection with its colour and
     dashes (`DrawnPath.dash`, read by `lib/pdfDrawing.ts`; a dash no longer than 1.5 line widths is
     dotted). Kept as drawn (J181): an outline none of ours matches, a line joining no two boxes, a
     scribble on a plain box, a small figure in no box, each in the frame it lies in. Counted: lines
-    of no length, outlines of frames we have no shape for. Not checked on a real export yet.
+    of no length, outlines of frames we have no shape for. Checked on real exports since: see above.
   - XMI of another tool (`readXmiLooks` in `uml/xmiReadLayout.ts`): Enterprise Architect's fills
     (`BCol` on the diagram, else the element's `BackColor`; a decimal number, red lowest, -1 its
     default) and line colours (the link's `Color`, else the connector's `linecolor`); a comment a

@@ -6090,9 +6090,10 @@ their outline, nearest fill and place: "Web App" a box filled blue, "Orders DB" 
 its label: the icon's figure is draw.io's, not the file's), the image ("Image", as the file holds
 it; an image draw.io only links to is never asked for) and the edge that ends nowhere ("Arrow").
 "Elsewhere" does not come. One undo takes it all back. What is no draw.io diagram is said at the
-field and the dialog stays open; a packed file comes in as a plain one. A file pasted where
-another format was chosen is read as draw.io. An agent imports one with `import_diagram`, format
-`drawio`, and is answered with the same words (J7).
+field and the dialog stays open; a packed file comes in as a plain one. A `.drawio.png` (exported
+with "Include a copy of my diagram") comes in as the file it carries; a PNG that holds no diagram
+is said at the field. A file pasted where another format was chosen is read as draw.io. An agent
+imports one with `import_diagram`, format `drawio`, and is answered with the same words (J7).
 
 ## J183 Icons of your own
 

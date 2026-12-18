@@ -298,6 +298,15 @@ describe('XMI of other tools: what stands where Drillgram reads no box', () => {
     ])
   })
 
+  it('counts an extension that stands in no profile', () => {
+    const read = readXmiDiagram(
+      xmi21(`<packagedElement xmi:type="uml:Class" xmi:id="hose" name="Hose"/>
+  <packagedElement xmi:type="uml:Extension" xmi:id="stray" name="E_stray" memberEnd="stray.end hose.base"/>`),
+    )
+    expect(read.diagram.elements.map((one) => one.name)).toEqual(['Hose'])
+    expect(notes(read)).toEqual([[1, 'Extension', 'skipped: not supported']])
+  })
+
   it("reads UML 2.0's owned members as packaged elements, and counts those of no metaclass Drillgram has", () => {
     const read = readXmiDiagram(
       xmi21(
@@ -352,6 +361,15 @@ describe('XMI of other tools: what a file says, said plainly', () => {
     const read = readXmiDiagram(ruled(' language=""'))
     expect(read.diagram.elements[1]).toMatchObject({ name: 'bright', attachedTo: 'lamp', uml: { metaclass: 'Constraint', specification: 'inv bright: watts > 0' } })
     expect(read.report.notes).toEqual([])
+  })
+
+  it('reads a constraint whose language is OCL with its version (OMG writes "OCL2.0") as OCL', () => {
+    for (const language of ['OCL2.0', 'OCL 2.4', 'ocl']) {
+      const read = readXmiDiagram(ruled(` language="${language}"`))
+      expect(read.diagram.elements[1]).toMatchObject({ uml: { metaclass: 'Constraint', specification: 'inv bright: watts > 0' } })
+      expect(read.report.notes).toEqual([])
+    }
+    expect(xmiReportText(readXmiDiagram(ruled(' language="OCLX"')).report)).toContain('not OCL but OCLX')
   })
 
   it('names the language of a constraint read as a note', () => {

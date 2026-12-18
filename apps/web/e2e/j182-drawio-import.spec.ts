@@ -34,7 +34,7 @@ const pack = (xml: string) => deflateRawSync(Buffer.from(encodeURIComponent(xml)
 const PACKED = `<mxfile host="app.diagrams.net" compressed="true"><diagram id="p1" name="Page-1">${pack(PAGE)}</diagram><diagram id="p2" name="Other">${pack(OTHER)}</diagram></mxfile>`
 
 const REPORT =
-  '6 boxes, 1 connection and 1 frame came in, each where the diagram has it. 3 boxes are kept as drawn, marked red until they are converted to Drillgram shapes. Left out: 1 other page ("Other").'
+  '6 boxes, 1 connection and 1 frame came in, each where the diagram has it. 3 boxes are kept as drawn, marked red until they are converted to Drillgram shapes. Left out: 1 other page ("Other") and 1 outline colour.'
 
 async function closeReport(page: Page, says: string) {
   const report = page.getByRole('dialog', { name: 'Imported from draw.io' })

@@ -35,6 +35,21 @@ describe('what a text import brought and left out, in words', () => {
     )
   })
 
+  it('counts the messages of a sequence diagram, those in its fragments too', () => {
+    const sequence: Diagram = {
+      ...diagram(2, 0),
+      notation: 'umlSequence',
+      interaction: {
+        lifelines: [{ object: 'b0' }, { object: 'b1' }],
+        fragments: [
+          { id: 'm1', kind: 'sync', from: 'b0', to: 'b1', text: 'hello' },
+          { id: 'f1', operator: 'opt', operands: [{ fragments: [{ id: 'm2', kind: 'reply', from: 'b1', to: 'b0', text: 'hi' }] }] },
+        ],
+      },
+    }
+    expect(textReportText({ diagram: sequence, left: [] })).toBe('2 boxes and 2 messages came in, laid out by Drillgram. Nothing was left out.')
+  })
+
   it('counts nothing that is not there', () => {
     expect(leftOutCounted(0, 'note', 'notes')).toBeUndefined()
     expect(textReportText({ diagram: diagram(1, 0), left: [leftOutCounted(0, 'note', 'notes')] })).toBe('1 box came in, laid out by Drillgram. Nothing was left out.')

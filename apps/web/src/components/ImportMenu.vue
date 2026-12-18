@@ -50,14 +50,14 @@ const DRAWN = new Set<string>([excalidrawFormat.id, drawioFormat.id])
 const FORMATS: { format: { id: string; name: string }; hint: string; accept: string; icon: typeof FileCodeIcon; example: string }[] = [
   {
     format: mermaidFormat,
-    hint: 'A C4, flowchart or class diagram',
+    hint: 'C4, flowchart, class, state, sequence',
     accept: '.mmd,.mermaid,.md,.txt',
     icon: FileCodeIcon,
     example: 'C4Context\n  Person(customer, "Customer")\n  System(shop, "Online Shop")\n  Rel(customer, shop, "Places orders in")',
   },
   {
     format: d2Format,
-    hint: 'As the D2 export writes it',
+    hint: 'Written by any tool',
     accept: '.d2,.txt',
     icon: FileTextIcon,
     example: 'vars: {\n  c4-level: context\n}\n"customer": "Customer\\n[Person]" {\n}',

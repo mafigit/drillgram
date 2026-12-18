@@ -192,6 +192,7 @@ import {
   stereotypesAvailable,
   xmiReportText,
   excalidrawReportText,
+  textReportText,
   drawioReportText,
   ownSize,
   sysmlDiagramOfView,
@@ -357,6 +358,7 @@ import type { SysmlFile } from '@drillgram/model/sysml-text'
 import { drawnPlaces } from '../lib/drawnPlaces'
 import { laidOut } from '../lib/laidOut'
 import { readExcalidrawInBackground } from '../lib/excalidrawImport'
+import { readPlantUmlInBackground } from '../lib/plantumlImport'
 import { readDrawioInBackground } from '../lib/drawioImport'
 import { sysmlPlaces } from '../lib/sysmlPlaces'
 import { sysmlViewPlaces } from '../lib/sysmlViewPlaces'
@@ -1211,6 +1213,7 @@ function agentEditorOf(): AgentEditor {
     importDiagram: asAgent(bringDiagram),
     importXmi: asAgent(bringXmi),
     importExcalidraw: asAgent(bringExcalidraw),
+    importPlantUml: asAgent(bringPlantUml),
     importDrawio: asAgent(bringDrawio),
     importSysml: asAgent(bringSysml),
     exportScene,
@@ -3978,6 +3981,17 @@ async function bringXmi(text: string, signal?: AbortSignal): Promise<string> {
 }
 
 /**
+ * Import PlantUML (J187): read off the main thread, brought as any diagram (a sequence diagram as one
+ * of its own), laid out by the engine. Says in words what came and what was left out.
+ */
+async function bringPlantUml(text: string, signal?: AbortSignal): Promise<string> {
+  const read = await readPlantUmlInBackground(text)
+  signal?.throwIfAborted()
+  await bringDiagram(read.diagram, signal)
+  return textReportText(read)
+}
+
+/**
  * Import an Excalidraw drawing (J180): read off the main thread, brought as any diagram at the
  * drawing's places. Says in words what came and what was left out.
  */
@@ -6544,6 +6558,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           :bring="bringDiagram"
           :bring-xmi="bringXmi"
           :bring-excalidraw="bringExcalidraw"
+          :bring-plant-uml="bringPlantUml"
           :bring-drawio="bringDrawio"
           :bring-sysml="importSysml"
           :gather="viewId === ROOT_VIEW_ID && !guest"

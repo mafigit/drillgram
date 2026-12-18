@@ -6188,3 +6188,33 @@ without a word. `sql_table` is a table with its columns, `class` a UML class, a 
 `sequence_diagram` a sequence diagram. The reader comes when it is first needed. An agent's
 `import_diagram`, format `d2`, answers with the same words (J7).
 
+## J187 Import PlantUML
+
+Test: `apps/web/e2e/j187-plantuml-import.spec.ts`
+
+1. Open the app and add a software system "Already here". Press "File", "Import", then
+   "PlantUML", and open a file `shop.puml`: a class diagram titled "Shop", "Order" filled light
+   blue with "+total : Money" and "+place()", "Order" realizing the interface "Payable", made of
+   "Line", and an arrow "belongs to" to "Customer" written `-[#red,dashed]->`; a note "Checked
+   nightly" right of "Order" and a `skinparam`. Press "Import diagram", then "Close". Undo.
+2. Import PlantUML again and paste C4-PlantUML (`!include <C4/C4_Context>`, `Person(...)`). Press
+   "Import diagram".
+3. Paste instead a sequence diagram: "Alice" says "hello" to "Bob", "Bob" answers "hi". Press
+   "Import diagram", then "Close".
+4. Import "Mermaid" and paste the class diagram of step 1. Press "Import diagram".
+
+Expected: PlantUML of any tool is read, each of its UML diagrams in the notation of its kind,
+which PlantUML tells by what the text says (class and object, use case, component and deployment,
+state, activity in its new syntax, sequence, timing, interaction overview). The file is read off
+the page's thread: "Import diagram" says it is busy until the diagram is in. "Order" is filled
+blue with its attribute "+total: Money", "Checked nightly" a sticky note, "belongs to" red and
+dashed; "Already here" stays. A dialog "Imported from PlantUML" says "5 boxes and 3 connections
+came in, laid out by Drillgram. Left out: 1 skinparam." One undo takes it all back. C4-PlantUML is
+refused in words ("C4-PlantUML is not read yet: import the diagram as Mermaid C4 or as D2
+instead") and the text stays in the field; so is the old activity syntax and any diagram that is
+no UML (`@startmindmap`). The sequence diagram is one of its own, which opens, with the messages
+"hello" and "hi": "2 boxes and 2 messages came in, laid out by Drillgram. Nothing was left out."
+PlantUML pasted under another format is read as PlantUML. What has no place in Drillgram
+(skinparams, styles of outlines and text, hidden links, ends Drillgram does not draw, ...) is
+counted in the report, never dropped without a word. An agent's `import_diagram`, format
+`plantuml`, answers with the same words (J7).

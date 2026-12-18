@@ -606,7 +606,10 @@ export const agentTools = {
     + 'd2: D2 written anywhere (Drillgram\'s own export comes back exactly): a key a box, one with keys inside a box with those inside, its shape ours where we have it '
     + '(person, cylinder, queue, hexagon, sql_table a table with its columns, class a UML class), style.fill its nearest paper, a connection with its label, '
     + 'style.stroke its nearest colour, style.stroke-dash dashed or dotted; vars, classes and globs applied; a whole sequence_diagram an interaction. Only the '
-    + 'root board: report counts layers, imports, icons, tooltips, links, positions and other styles left out. A sequence diagram (Mermaid\'s sequenceDiagram, or XMI of an '
+    + 'root board: report counts layers, imports, icons, tooltips, links, positions and other styles left out. plantuml: UML of any tool between @startuml '
+    + 'and @enduml, its kind told by what it says (class, object, component, deployment, use case, state, activity, sequence, timing, interaction overview), '
+    + 'read off the main thread: shapes, #colour fills (nearest), dashed, dotted and coloured lines, notes as sticky notes, a package a box holding what is in it, an activity\'s lanes and partitions frames; '
+    + 'C4-PlantUML (!include of C4_*) is refused in words. Text that starts with @startuml is read so whatever format is named. A sequence diagram (Mermaid\'s sequenceDiagram, or XMI of an '
     + 'interaction and nothing else) imported on a view that is no sequence diagram becomes a sequence diagram of its own beside it, named after '
     + 'its title, which opens: view_id is that view. Its participants are the boxes of their names. A communication diagram as Drillgram\'s D2 or '
     + 'Mermaid export writes it is its interaction again (messages with their kinds, operations and fragments): into an open communication diagram, '
@@ -615,7 +618,7 @@ export const agentTools = {
     + 'else none, and read_diagram says why (no_interaction). A message of XMI on a gate (UML\'s, of a ref or of its interaction) keeps it: '
     + 'read_diagram gives the message its gate (end, name, ref_id: the ref, none for the interaction\'s own) and the ref its gates (name, '
     + 'direction in or out, message_id); its end there is the lifeline it reaches through the gate. Answers with report (all but compose): what was read and what was skipped.',
-    z.object({ format: z.enum(['mermaid', 'd2', 'compose', 'xmi', 'excalidraw', 'drawio']), text: z.string().min(1).max(2_000_000) }), 'add'),
+    z.object({ format: z.enum(['mermaid', 'd2', 'compose', 'xmi', 'excalidraw', 'drawio', 'plantuml']), text: z.string().min(1).max(2_000_000) }), 'add'),
   import_sysml: tool('Import SysML v2 text (a .sysml file, based on OMG SysML 2.0) into the visible diagram as one undoable edit. Each package becomes '
     + 'a box (a folder) with what is in it inside, each part, port, attribute and item definition or usage a box with sysml data, nested in its owner '
     + '(a port on its owner\'s border; an attribute a row of its owner\'s compartment where a row says it); specializations, subsettings, '

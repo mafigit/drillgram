@@ -2,7 +2,7 @@
 import { computed, nextTick, ref } from 'vue'
 import { CombineIcon, ContainerIcon, ExternalLinkIcon, FileCodeIcon, FolderUpIcon, LibraryBigIcon, FileTextIcon, FileUpIcon, LoaderCircleIcon, NetworkIcon, PenToolIcon, StickyNoteIcon } from '@lucide/vue'
 import type { MenuEntry } from '../lib/menuEntry'
-import { composeFormat, d2Format, drawioFormat, excalidrawFormat, isDrawioText, isExcalidrawText, mermaidFormat, miroPastedDiagram, miroPdfRead, readMiroBoard, textReportText, xmiFormat } from '@drillgram/model'
+import { composeFormat, d2Format, drawioFormat, excalidrawFormat, isDrawioText, isExcalidrawText, isPlantUmlText, mermaidFormat, miroPastedDiagram, miroPdfRead, readMiroBoard, textReportText, xmiFormat } from '@drillgram/model'
 import { isSysmlText, loadD2Reader, readDiagramText } from '../lib/pastedKind'
 import { loadXmiReader } from '../lib/lazyModel'
 import type { Diagram, TextRead } from '@drillgram/model'
@@ -25,6 +25,8 @@ const props = defineProps<{
   bringXmi?: (text: string) => Promise<string>
   /** Read an Excalidraw drawing off the main thread and put it on the open one (J180); answers with what came and was left out, in words. */
   bringExcalidraw?: (text: string) => Promise<string>
+  /** Read PlantUML off the main thread and put it on the open one (J187); answers with what came and was left out, in words. */
+  bringPlantUml?: (text: string) => Promise<string>
   /** Read a draw.io diagram off the main thread and put it on the open one (J182); answers with what came and was left out, in words. */
   bringDrawio?: (text: string) => Promise<string>
   /** Read SysML v2 text, or a folder's files as one model (J150), and put it on the open one (J141), off the main thread; throws with its line and column (and file) where it does not read. */
@@ -36,6 +38,8 @@ const props = defineProps<{
 /** The catalogue of examples (J90), or the dialog that gathers a landscape (J99), was asked for: the editor opens it. */
 const emit = defineEmits<{ examples: []; gather: [] }>()
 
+/** PlantUML (J187): read by its own import, off the main thread; the export writes it too (plantumlFormat). */
+const PLANTUML_FORMAT = { id: 'plantuml', name: 'PlantUML' }
 /** SysML v2 (J141): read by the import alone; its writer (SysML 3/10) is still to come. */
 const SYSML_FORMAT = { id: 'sysml', name: 'SysML v2' }
 /** The languages chosen on purpose, last in the menu: UML's XMI, SysML v2 (J117). */
@@ -57,6 +61,14 @@ const FORMATS: { format: { id: string; name: string }; hint: string; accept: str
     accept: '.d2,.txt',
     icon: FileTextIcon,
     example: 'vars: {\n  c4-level: context\n}\n"customer": "Customer\\n[Person]" {\n}',
+  },
+  // J187: UML of any tool, its kind told by what reads (class, sequence, state, activity, ...).
+  {
+    format: PLANTUML_FORMAT,
+    hint: 'UML: class, sequence, state, activity',
+    accept: '.puml,.plantuml,.pu,.iuml,.wsd,.txt',
+    icon: FileCodeIcon,
+    example: '@startuml\nclass Order {\n  +total : Money\n}\nOrder *-- LineItem\n@enduml',
   },
   // J100: its services become containers of the open software system, or of a new one.
   {
@@ -296,6 +308,22 @@ async function bring() {
           ? 'This does not read as SysML v2: a model starts with a package or a definition, as "package Robots {" or "part def Arm;" do. Nothing was imported.'
           : `${said} Nothing was imported: mend the ${files ? 'file' : 'text'} and import it again.`
       if (!files) await caretAt(said)
+    } finally {
+      working.value = false
+    }
+    return
+  }
+  // PlantUML (J187), chosen or pasted where another format was: read off the main thread.
+  if (props.bringPlantUml && (item.format.id === PLANTUML_FORMAT.id || (item.format.id !== xmiFormat.id && isPlantUmlText(text.value)))) {
+    working.value = true
+    try {
+      const said = await props.bringPlantUml(text.value)
+      working.value = false
+      await nextTick()
+      report.value = { from: PLANTUML_FORMAT.name, text: said }
+      chosen.value = undefined
+    } catch (error) {
+      problem.value = error instanceof Error ? error.message : String(error)
     } finally {
       working.value = false
     }

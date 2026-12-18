@@ -1,4 +1,4 @@
-import { composeFormat, d2Format, DiagramFormatError, isDrawioText, isExcalidrawText, isClassDiagram, isCommunicationFlowchart, isFlowchart, mermaidCommunicationFormat, isSequenceDiagram, isStateDiagram, readFlowchart, readMermaidC4, readMermaidClass, readMermaidSequence, readMermaidState, xmiFormat } from '@drillgram/model'
+import { composeFormat, d2Format, DiagramFormatError, isDrawioText, isPlantUmlText, isExcalidrawText, isClassDiagram, isCommunicationFlowchart, isFlowchart, mermaidCommunicationFormat, isSequenceDiagram, isStateDiagram, readFlowchart, readMermaidC4, readMermaidClass, readMermaidSequence, readMermaidState, xmiFormat } from '@drillgram/model'
 import type { Diagram, TextRead } from '@drillgram/model'
 
 // What a text pasted into the import is, when it is not what the chosen format reads: said in
@@ -69,6 +69,8 @@ export function parseDiagramText(format: string, source: string): Diagram {
 export function readDiagramText(format: string, source: string): { read: TextRead; from: string } {
   // SysML v2 text is read by its own import, off the main thread (J141).
   if (format !== 'xmi' && isSysmlText(source)) throw new Error('This is SysML v2 text: import it as SysML v2.')
+  // PlantUML (J187) is read by its own import, off the main thread.
+  if (format === 'plantuml' || (format !== 'xmi' && isPlantUmlText(source))) throw new Error('This is PlantUML: import it as PlantUML.')
   // A draw.io diagram (J182) is read by its own import, off the main thread.
   if (format === 'drawio' || isDrawioText(source)) throw new Error('This is a draw.io diagram: import it as draw.io.')
   // An Excalidraw drawing (J180) is read by its own import, off the main thread.

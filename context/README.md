@@ -1231,6 +1231,18 @@ Project started 2026-11-03.
     colours, line widths, UMLDI's fonts and comments on no diagram are counted in the report.
     MagicDraw's own looks are not read (undocumented). EA's link `Color` is known from a forum
     post only.
+  - PlantUML (J187, `readPlantUml`, entry `@drillgram/model/plantuml`, read in
+    `workers/plantuml.worker.ts` through `lib/plantumlImport.ts`): UML of any tool, the kind told
+    as PlantUML tells it, by trying each in its order and taking the first that reads every line
+    (sequence, class with objects and packages, state, use case/component/deployment, activity in
+    its new syntax, timing); one reader per kind in `uml/plantumlRead<Kind>.ts`, what they share in
+    `uml/plantumlReadLines.ts` (comments, the preprocessor, skinparams and styles, counted).
+    `#colour` fills (nearest), coloured, dashed and dotted lines, notes as sticky notes, packages
+    as boxes holding what is in them, an activity's lanes and partitions as frames. A sequence
+    diagram is an interaction of its own, as for Mermaid. Refused in words: C4-PlantUML (its
+    `!include` or macros), the old activity syntax, diagrams that are no UML (`@startmindmap`).
+    Text starting `@startuml` is read as PlantUML whatever format was chosen (`isPlantUmlText`);
+    `readDiagramText` refuses it so nothing reads it as another language.
 - Large imports (2026-12-16): what lies in what, and what an arrow's end is near, is found by
   cells of the plane (`Grid` in `excalidraw.ts`), the cards an import places are placed in one
   pass (`placeEach`, `PlacedCards` in `workspace.ts`), the spread of a file's places is checked

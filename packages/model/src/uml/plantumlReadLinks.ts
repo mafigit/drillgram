@@ -1,5 +1,6 @@
 import { linkStyleOf } from './plantumlReadParts'
 import type { LinkStyle } from './plantumlReadParts'
+import type { UmlConnection, UmlConnectionMetaclass } from './model'
 
 // A line between two things as PlantUML writes it in its class, use case, component, deployment
 // and state diagrams (plantuml.com/class-diagram, "Relations between classes"): the two ends, what
@@ -59,4 +60,27 @@ export function linkReader(end: string): (text: string) => ReadLink | undefined 
       ...(said !== undefined && { said }),
     }
   }
+}
+
+/** The keyword of a line and the metaclass it says (UML's `CONNECTION_KEYWORD`, and what tools write). */
+export const LINE_KEYWORD: Record<string, Partial<UmlConnection> & { metaclass: UmlConnectionMetaclass }> = {
+  include: { metaclass: 'Include' },
+  extend: { metaclass: 'Extend' },
+  extends: { metaclass: 'Extend' },
+  import: { metaclass: 'PackageImport' },
+  access: { metaclass: 'PackageImport', visibility: 'private' },
+  merge: { metaclass: 'PackageMerge' },
+  manifest: { metaclass: 'Manifestation' },
+  deploy: { metaclass: 'Deployment' },
+  apply: { metaclass: 'ProfileApplication' },
+  delegate: { metaclass: 'Connector', kind: 'delegation' },
+}
+
+/** What a mark at the end of an entity relation says of how many: `||` one, `}o` none or more. */
+export const ENTITY_MARKS: Record<string, string> = { '||': '1', '|o': '0..1', 'o|': '0..1', '}|': '1..*', '|{': '1..*', '}o': '0..*', 'o{': '0..*' }
+
+/** A label with an unknown keyword kept in it, as written: `<<use>> later`. */
+export function labelWithKeyword(keyword: string | undefined, label: string | undefined): string | undefined {
+  const said = [keyword !== undefined ? `<<${keyword}>>` : undefined, label].filter(Boolean).join(' ')
+  return said === '' ? undefined : said
 }

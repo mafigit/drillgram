@@ -2,14 +2,14 @@ import { DiagramFormatError } from '../diagram/model'
 import type { Diagram, Relationship } from '../diagram/model'
 import { isOperationText, parseAttribute, parseOperation } from './members'
 import { CLASSIFIER_KEYWORD, isClassifier, tidyUmlConnection, tidyUmlElement } from './model'
-import type { UmlAttribute, UmlConnection, UmlConnectionMetaclass, UmlElement, UmlEnd, UmlMetaclass, UmlOperation } from './model'
+import type { UmlAttribute, UmlConnection, UmlElement, UmlEnd, UmlMetaclass, UmlOperation } from './model'
 import { parseSlot } from './instance'
 import type { UmlSlot } from './instance'
 import { constraintName } from './constraint'
 import type { PumlLine, PumlText, Tally } from './plantumlReadLines'
 import { Board, cannotRead, endOf, fillOf, labelOf, readName, readTail } from './plantumlReadParts'
 import type { ReadElement } from './plantumlReadParts'
-import { CLASS_END, linkReader } from './plantumlReadLinks'
+import { CLASS_END, ENTITY_MARKS, LINE_KEYWORD, labelWithKeyword, linkReader } from './plantumlReadLinks'
 import type { ReadLink } from './plantumlReadLinks'
 import { readNote } from './plantumlReadNotes'
 
@@ -72,23 +72,6 @@ const PACKAGE_STYLE: Record<string, 'folder' | 'cube' | 'cloud' | 'cylinder' | u
   cloud: 'cloud',
   database: 'cylinder',
 }
-
-/** The keyword of a line and the metaclass it says (UML's `CONNECTION_KEYWORD`, and what tools write). */
-const LINE_KEYWORD: Record<string, Partial<UmlConnection> & { metaclass: UmlConnectionMetaclass }> = {
-  include: { metaclass: 'Include' },
-  extend: { metaclass: 'Extend' },
-  extends: { metaclass: 'Extend' },
-  import: { metaclass: 'PackageImport' },
-  access: { metaclass: 'PackageImport', visibility: 'private' },
-  merge: { metaclass: 'PackageMerge' },
-  manifest: { metaclass: 'Manifestation' },
-  deploy: { metaclass: 'Deployment' },
-  apply: { metaclass: 'ProfileApplication' },
-  delegate: { metaclass: 'Connector', kind: 'delegation' },
-}
-
-/** What a mark at the end of an entity relation says of how many: `||` one, `}o` none or more. */
-const ENTITY_MARKS: Record<string, string> = { '||': '1', '|o': '0..1', 'o|': '0..1', '}|': '1..*', '|{': '1..*', '}o': '0..*', 'o{': '0..*' }
 
 /** A member of a classifier as written, with where it stands. */
 interface Member {
@@ -508,10 +491,4 @@ export function readClassDiagram(source: PumlText): { diagram: Diagram; left: Ta
         ? 'umlPackage'
         : 'umlClass'
   return { diagram: { level: 'context', elements, relationships: lines_, notation }, left }
-}
-
-/** A label with an unknown keyword kept in it, as written: `<<use>> later`. */
-function labelWithKeyword(keyword: string | undefined, label: string | undefined): string | undefined {
-  const said = [keyword !== undefined ? `<<${keyword}>>` : undefined, label].filter(Boolean).join(' ')
-  return said === '' ? undefined : said
 }

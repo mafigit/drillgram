@@ -102,7 +102,7 @@ export function readTail(text: string): DeclarationTail {
       continue
     }
     if (rest.startsWith('#')) {
-      const colour = /^#[^\s{[]*/.exec(rest)![0]
+      const colour = /^#(?:#\[[^\]]*\])?[^\s{[]*/.exec(rest)![0]
       tail.colour = tail.colour === undefined ? colour : `${tail.colour};${colour}`
       rest = rest.slice(colour.length).trim()
       continue

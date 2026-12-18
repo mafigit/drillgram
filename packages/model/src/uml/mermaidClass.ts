@@ -3,7 +3,7 @@ import { DiagramFormatError, ELEMENT_ID, nearestFillColour, validateDiagram } fr
 import type { Diagram, DiagramElement, DiagramFrame, Relationship } from '../diagram/model'
 import { counted, leftOutCounted } from '../diagram/importReport'
 import type { TextRead } from '../diagram/importReport'
-import { mermaidFirstStatement, mermaidLabel, withoutDirectives } from '../diagram/mermaidText'
+import { mermaidFirstStatement, mermaidLabel, withoutComment, withoutDirectives } from '../diagram/mermaidText'
 import { isOperationText, parseAttribute, parseOperation, quotedName } from './members'
 import { CLASSIFIER_KEYWORD, VISIBILITY_SIGN, tidyUmlElement } from './model'
 import type { UmlAttribute, UmlClassifier, UmlConnection, UmlElement, UmlEnd, UmlOperation, UmlParameter } from './model'
@@ -34,6 +34,7 @@ import type { UmlAttribute, UmlClassifier, UmlConnection, UmlElement, UmlEnd, Um
 // an inheritance or dependency arrow (`<|--|>`). A class may be named in backticks
 // (`` `Tea Kettle` ``), with a dash or in any letters: it gets an id of ours made from its name.
 // Labels and notes are read without their markup (`mermaidLabel`); every note for a class is kept.
+// A comment (`%%`) may follow a statement; `%%` in double quotes is text.
 
 /** Whether a text is a Mermaid class diagram: it starts with `classDiagram` (or `classDiagram-v2`). */
 export function isClassDiagram(text: string): boolean {
@@ -327,7 +328,7 @@ export function readMermaidClass(text: string): TextRead {
 
   lines.forEach((raw, index) => {
     const line = index + 1
-    const content = raw.trim()
+    const content = withoutComment(raw).trim()
     if (content.startsWith('```')) return
     if (!started && frontMatter !== 'after' && content === '---') {
       frontMatter = frontMatter === 'before' ? 'inside' : 'after'

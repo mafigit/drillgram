@@ -1033,12 +1033,12 @@ function matchesEnd(scope: Obj, end: Obj, pattern: Path): boolean {
   return matchesKeys(pattern, keys)
 }
 
-/** Whether a filter of a glob holds for a box or a connection: a setting said so, or a box without boxes (`leaf`). */
+/** Whether a filter of a glob holds for a box or a connection: a setting said so (one of a list, as of classes), or a box without boxes (`leaf`). */
 function filterHolds(target: Target, key: string, said: Said): boolean {
   const wanted = (said.list ?? [said.text]).map((one) => one.trim().toLowerCase())
   if (key === 'leaf' && 'children' in target) return wanted.includes(String((target as Obj).children.size === 0))
   const has = target.fields.get(key)
-  return has !== undefined && wanted.includes(has.text.trim().toLowerCase())
+  return has !== undefined && (has.list ?? [has.text]).some((one) => wanted.includes(one.trim().toLowerCase()))
 }
 
 /** A block string's text: its lines without the indentation they share, without empty lines around. */

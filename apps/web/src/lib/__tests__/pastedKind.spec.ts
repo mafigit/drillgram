@@ -146,3 +146,60 @@ describe('readDiagramText: a text read with what its reader left out, and what i
     expect(parseDiagramText('mermaid', text)).toEqual(readDiagramText('mermaid', text).read.diagram)
   })
 })
+
+describe('the kind of a Mermaid text, told as Mermaid tells it', () => {
+  it('says "an" before a kind that starts with a vowel, and names every C4 diagram it reads', () => {
+    expect(notWhatWasChosen('mermaid', 'erDiagram\n  Kiln ||--o{ Mold : fills')).toBe(
+      'This is a Mermaid entity relationship diagram. The import reads Mermaid flowcharts, class diagrams, sequence diagrams, state diagrams and C4 diagrams (C4Context, C4Container, C4Component, C4Dynamic, C4Deployment) and D2; an entity relationship diagram is not read yet.',
+    )
+    expect(notWhatWasChosen('mermaid', 'architecture-beta\n  service kiln(server)[Kiln]')).toMatch(/; an architecture diagram is not read yet\.$/)
+  })
+
+  it('tells the kind after a front matter and after directives, on one line or over several', () => {
+    expect(notWhatWasChosen('mermaid', '---\ntitle: Shop\n---\nerDiagram\n  Kiln ||--o{ Mold : fills')).toMatch(/^This is a Mermaid entity relationship diagram\./)
+    expect(notWhatWasChosen('mermaid', '%%{init: {"theme":"dark"}}%%\nerDiagram\n  Kiln ||--o{ Mold : fills')).toMatch(/^This is a Mermaid entity relationship diagram\./)
+    expect(notWhatWasChosen('mermaid', '%%{\n  init: { "theme": "dark" }\n}%%\ngantt\n  title Firing')).toMatch(/^This is a Mermaid Gantt chart\./)
+  })
+
+  it('reads a flowchart, a class, a sequence and a state diagram after a directive over several lines', () => {
+    const directive = '%%{\n  init: { "theme": "dark" }\n}%%\n'
+    for (const format of ['mermaid', 'd2']) {
+      expect(readDiagramText(format, `${directive}flowchart TD\n  Kiln --> Mold`).read.diagram.relationships).toHaveLength(1)
+      expect(readDiagramText(format, `${directive}classDiagram\n  Kiln --> Mold`).read.diagram.notation).toBe('umlClass')
+      expect(readDiagramText(format, `${directive}sequenceDiagram\n  Kiln->>Mold: fire`).read.diagram.notation).toBe('umlSequence')
+      expect(readDiagramText(format, `${directive}stateDiagram-v2\n  Kiln --> Mold`).read.diagram.notation).toBe('umlState')
+      expect(readDiagramText(format, `${directive}flowchart TD\n  Kiln --> Mold`).read.left).toEqual(["1 setting of Mermaid's"])
+    }
+    expect(readDiagramText('mermaid', 'flowchart-elk TD\n  Kiln --> Mold').read.diagram.relationships).toHaveLength(1)
+  })
+
+  it('says of every kind of Mermaid diagram it does not read that it is not read yet', () => {
+    const kinds: [string, string][] = [
+      ['pie title Kilns', 'a pie chart'],
+      ['journey', 'a user journey'],
+      ['gitGraph', 'a Git graph'],
+      ['timeline', 'a timeline'],
+      ['quadrantChart', 'a quadrant chart'],
+      ['sankey-beta', 'a Sankey diagram'],
+      ['xychart-beta', 'an XY chart'],
+      ['block-beta', 'a block diagram'],
+      ['packet-beta', 'a packet diagram'],
+      ['kanban', 'a Kanban board'],
+      ['zenuml', 'a ZenUML diagram'],
+      ['radar-beta', 'a radar chart'],
+      ['treemap-beta', 'a treemap'],
+      ['requirementDiagram', 'a requirement diagram'],
+    ]
+    for (const [first, kind] of kinds) {
+      expect(() => readDiagramText('mermaid', `${first}\n  something`), first).toThrow(`${kind} is not read yet.`)
+    }
+  })
+
+  it('says an empty text is empty', () => {
+    for (const format of ['mermaid', 'd2']) {
+      for (const text of ['', '  \n\n', '```mermaid\n```']) {
+        expect(() => readDiagramText(format, text), JSON.stringify(text)).toThrow('The text is empty: there is nothing to import.')
+      }
+    }
+  })
+})

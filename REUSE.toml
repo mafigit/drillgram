@@ -18,6 +18,7 @@ path = [
   "context/**",
   "deploy/**",
   "docs/**",
+  "packages/core/**",
   "packages/model/**",
   "packages/viewer/**",
   "apps/server/**",

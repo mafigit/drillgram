@@ -1,0 +1,11 @@
+// Runs the model's own tests with the recorder (record.setup.ts) in place: `pnpm corpus:record`.
+import { fileURLToPath } from 'node:url'
+import { defineConfig } from 'vitest/config'
+
+export default defineConfig({
+  test: {
+    root: fileURLToPath(new URL('../../model', import.meta.url)),
+    include: ['src/**/__tests__/**/*.spec.ts'],
+    setupFiles: [fileURLToPath(new URL('./record.setup.ts', import.meta.url))],
+  },
+})

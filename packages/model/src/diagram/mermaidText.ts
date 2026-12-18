@@ -40,6 +40,24 @@ export function withoutComment(line: string): string {
   return line
 }
 
+/**
+ * The statements of one line: `;` ends a statement as a new line does, but not in double quotes
+ * or an entity code (`#59;`), as the flowchart's reader splits them.
+ */
+export function mermaidStatements(line: string): string[] {
+  const found: string[] = []
+  let quoted = false
+  let start = 0
+  for (let at = 0; at < line.length; at++) {
+    if (line[at] === '"') quoted = !quoted
+    else if (line[at] === ';' && !quoted && !/#\w+$/.test(line.slice(start, at))) {
+      found.push(line.slice(start, at))
+      start = at + 1
+    }
+  }
+  return [...found, line.slice(start)]
+}
+
 /** HTML's and Mermaid's names of characters that a label may hold by name (`#quot;`, `&amp;`). */
 const NAMED: Record<string, string> = {
   quot: '"',

@@ -3,7 +3,7 @@ import { DiagramFormatError, ELEMENT_ID, nearestFillColour, validateDiagram } fr
 import type { Diagram, DiagramElement, Relationship } from '../diagram/model'
 import { leftOutCounted } from '../diagram/importReport'
 import type { TextRead } from '../diagram/importReport'
-import { mermaidFirstStatement, mermaidLabel, withoutComment, withoutDirectives } from '../diagram/mermaidText'
+import { mermaidFirstStatement, mermaidLabel, mermaidStatements, withoutComment, withoutDirectives } from '../diagram/mermaidText'
 import { parseTransitionLabel, vertexShape } from './state'
 import type { PseudostateKind } from './state'
 import { isEnd, isStart, stateTree } from './stateTree'
@@ -28,7 +28,9 @@ import type { StateNode, StateRegion } from './stateTree'
 // top to bottom, styles of outlines and text, click actions, the accessible title and description,
 // Mermaid's settings (a directive `%%{init: …}%%`, a front matter's `config`). A state's id may
 // start with a digit or hold a dash: it gets an id of ours made from it, its name stays. Names,
-// descriptions, labels and notes are read without their markup (`mermaidLabel`).
+// descriptions, labels and notes are read without their markup (`mermaidLabel`). A `;` ends a
+// statement as a new line does (`mermaidStatements`), but a style, a class, a click, a direction and
+// the accessible title and description go on to the end of their line.
 
 /** Whether a text is a Mermaid state diagram: it starts with `stateDiagram` (or `stateDiagram-v2`). */
 export function isStateDiagram(text: string): boolean {
@@ -93,6 +95,8 @@ const TRANSITION = new RegExp(String.raw`^(\[\*\]|${ID})(?::::([\w-]+))?\s*-->\s
 const DESCRIPTION = new RegExp(String.raw`^(${ID})\s*:\s*(.*)$`)
 const BARE = new RegExp(String.raw`^(${ID})(?::::([\w-]+))?$`)
 const NOTE = /^note\s+(?:left|right)\s+of\s+(\S+)(?:\s*:(.*))?$/
+/** Statements that go on to the end of their line: what they say may hold a `;`. */
+const LINE_STATEMENT = /^(?:classDef|class|style|click|direction|accTitle|accDescr)\b/
 /** Lines PlantUML's state diagrams have, which Mermaid reads and draws nothing for. */
 const NOTHING = /^(hide|scale)\b/
 
@@ -169,43 +173,14 @@ export function readMermaidState(source: string): TextRead {
     return id
   }
 
-  text.split('\n').forEach((raw, index) => {
-    const line = index + 1
-    const content = (inNote ? raw : withoutComment(raw)).trim()
-    if (content.startsWith('```')) return
-    if (!started && frontMatter !== 'after' && content === '---') {
-      frontMatter = frontMatter === 'before' ? 'inside' : 'after'
-      return
-    }
-    if (frontMatter === 'inside') {
-      const said = /^title\s*:\s*(.*)$/.exec(content)
-      if (said?.[1]?.trim()) title = said[1].trim().replace(/^"(.*)"$/, '$1')
-      else if (content !== '' && !content.startsWith('#')) left.settings = true
-      return
-    }
-    if (content === '' || content.startsWith('%%')) return
-    if (inDescription) {
-      if (content.endsWith('}')) inDescription = false
-      return
-    }
-    if (!started) {
-      if (!/^stateDiagram(-v2)?$/.test(content)) throw new DiagramFormatError(`Expected stateDiagram-v2, got: ${content}`, line)
-      started = true
-      return
-    }
+  /** A statement of a line, after the header: `content` trimmed, without its comment. */
+  const statement = (content: string, line: number): void => {
     if (content === '{' && pending !== undefined) {
       blocks.push({ holder: pending, region: 0 })
       pending = undefined
       return
     }
     pending = undefined
-    if (inNote) {
-      if (/^end\s+note$/.test(content)) {
-        notes.push({ ...inNote, line })
-        inNote = undefined
-      } else inNote.lines.push(...mermaidLabel(content).split('\n').map((said) => said.trim()))
-      return
-    }
     const note = NOTE.exec(content)
     if (note) {
       // On a state in this block: its id, the state made if it is not yet.
@@ -312,6 +287,44 @@ export function readMermaidState(source: string): TextRead {
       return
     }
     throw new DiagramFormatError(`Cannot read this line of a state diagram: ${content}`, line)
+  }
+
+  text.split('\n').forEach((raw, index) => {
+    const line = index + 1
+    const content = (inNote ? raw : withoutComment(raw)).trim()
+    if (content.startsWith('```')) return
+    if (!started && frontMatter !== 'after' && content === '---') {
+      frontMatter = frontMatter === 'before' ? 'inside' : 'after'
+      return
+    }
+    if (frontMatter === 'inside') {
+      const said = /^title\s*:\s*(.*)$/.exec(content)
+      if (said?.[1]?.trim()) title = said[1].trim().replace(/^"(.*)"$/, '$1')
+      else if (content !== '' && !content.startsWith('#')) left.settings = true
+      return
+    }
+    if (content === '' || content.startsWith('%%')) return
+    if (inDescription) {
+      if (content.endsWith('}')) inDescription = false
+      return
+    }
+    if (!started) {
+      if (!/^stateDiagram(-v2)?$/.test(content)) throw new DiagramFormatError(`Expected stateDiagram-v2, got: ${content}`, line)
+      started = true
+      return
+    }
+    if (inNote) {
+      if (/^end\s+note$/.test(content)) {
+        notes.push({ ...inNote, line })
+        inNote = undefined
+      } else inNote.lines.push(...mermaidLabel(content).split('\n').map((said) => said.trim()))
+      return
+    }
+    // `;` ends a statement as a new line does; a statement of a line goes on to its end.
+    for (const piece of LINE_STATEMENT.test(content) ? [content] : mermaidStatements(content)) {
+      const said = piece.trim()
+      if (said !== '') statement(said, line)
+    }
   })
   if (!started) throw new DiagramFormatError('Expected stateDiagram-v2')
   if (blocks.length > 1) throw new DiagramFormatError(`The state ${here().holder} is not closed with }`)

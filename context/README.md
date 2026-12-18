@@ -1315,8 +1315,15 @@ Project started 2026-11-03.
     `placesInside` in `lib/drawnPlaces.ts`, shared with draw.io). Counted: a profile's contents
     besides stereotypes, receptions, structured nodes, EA's found and lost message ends. XMI 1.x
     is refused in plain words. Reading time grows with the file, not its square (4,000 classes
-    and 8,000 relationships: 11 s to 0.2 s). Still refused: a file whose root is a `uml:Profile`,
-    and OMG's own UML.xmi and SysML.xmi ("char '&' is not expected", not looked into).
+    and 8,000 relationships: 11 s to 0.2 s). A file that is a `uml:Profile` (OMG's SysML.xmi,
+    Eclipse's profiles) is read as its model: a Profile box with its packages and stereotypes, a
+    Metaclass box for each metaclass extended, an Extension line each; the rest counted. XMI 1.x
+    inside a project file (ArgoUML) is named as XMI 1.x. `parseXml` reads the entities a file
+    declares in its DOCTYPE and refuses self-reference, markup, outside entities and more than
+    10M characters (a billion laughs); a web page given in place of the file is said to be one
+    (the "char '&'" of OMG's files was omg.org's challenge page, not the file). OCL named with its
+    version (`OCL2.0`) is OCL. EA's `BCol`, `LCol`, `BackColor`, `linecolor` and link `Color`
+    (decimal BGR, -1 its default) were checked against 26 real exports.
   - PlantUML (J187, `readPlantUml`, entry `@drillgram/model/plantuml`, read in
     `workers/plantuml.worker.ts` through `lib/plantumlImport.ts`): UML of any tool, the kind told
     as PlantUML tells it, by trying each in its order and taking the first that reads every line

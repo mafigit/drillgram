@@ -64,6 +64,8 @@ describe('a transition', () => {
     expect(parseTransitionLabel('after(5 s)')).toEqual({ trigger: 'after(5 s)' })
     expect(parseTransitionLabel('[ready && armed]')).toEqual({ guard: 'ready && armed' })
     expect(parseTransitionLabel(' / save() ')).toEqual({ effect: 'save()' })
+    expect(parseTransitionLabel('start<br/>now')).toEqual({ trigger: 'start<br/>now' })
+    expect(parseTransitionLabel('tick<br />on [ready] / count()<br/>twice')).toEqual({ trigger: 'tick<br />on', guard: 'ready', effect: 'count()<br/>twice' })
     expect(parseTransitionLabel('stop/save()')).toEqual({ trigger: 'stop', effect: 'save()' })
     expect(parseTransitionLabel('')).toEqual({})
   })

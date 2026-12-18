@@ -568,6 +568,22 @@ function gateNotes(notes: XmiNotes, read: { skipped: number; lost: number }) {
   for (let n = 0; n < read.lost; n++) notes.add('message', 'skipped: an end of it is on no lifeline')
 }
 
+/**
+ * The ends of found and lost messages Enterprise Architect draws (its MessageEndpoint): a class of
+ * no features in the model, which only its extension says is no class. By their ids.
+ */
+function messageEndpoints(tree: XmiTree): Set<string> {
+  const ids = new Set<string>()
+  for (const extension of tree.root.children) {
+    if (!isXmiNamespace(extension.ns) || extension.local !== 'Extension' || !/Enterprise Architect/i.test(extension.attributes.extender ?? '')) continue
+    for (const elements of extension.children) {
+      if (elements.local !== 'elements') continue
+      for (const one of elements.children) if (one.local === 'element' && one.type === 'MessageEndpoint' && one.idref !== undefined) ids.add(one.idref)
+    }
+  }
+  return ids
+}
+
 /** Whether an attribute of a box is a part of it: composite, of no association, in a box that has parts. */
 const isPart = (element: XmiElement, owner: string | undefined) =>
   xmiTypeOf(element) === 'Property' && element.attributes.aggregation === 'composite' && element.attributes.association === undefined && ['Class', 'Component', 'Node', 'ExecutionEnvironment'].includes(owner ?? '')
@@ -640,6 +656,7 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
     return undefined
   }
   const stereotyped = (id: string) => stereotypesOf(id, tree)
+  const endpoints = messageEndpoints(tree)
   const later: (() => void)[] = []
   // An interaction overview (UML 2.5.1, 17.10; #42): a call behavior action of an interaction is
   // its node, an inline interaction when its activity owns the interaction, else an interaction use.
@@ -688,6 +705,10 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
   const visit = (node: XmiElement) => {
     // What is XMI's, and a reference to an element of another file (`href`), is no element of the model.
     if (isXmiNamespace(node.ns) || node.attributes.href !== undefined) return
+    if (node.id !== undefined && endpoints.has(node.id)) {
+      notes.add('found or lost message end', 'skipped: no element of the model, but where Enterprise Architect draws a message from or to')
+      return
+    }
     // A component's provided and required interfaces (Enterprise Architect's) are its own: read with it.
     if ((node.local === 'provided' || node.local === 'required') && node.ns === '') return
     const type = xmiTypeOf(node)

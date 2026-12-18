@@ -327,9 +327,14 @@ describe('a goto and its label in an activity', () => {
     expect(left).toEqual([])
   })
 
-  it('reads a goto to a label further down, and one into another branch; the flow ends at the goto', () => {
-    const ahead = readPlantUml('@startuml\nstart\n:Weigh;\ngoto oven\n:Rest;\nlabel oven\n:Bake;\nstop\n@enduml\n').diagram
-    expect(flowsOf(ahead)).toEqual(['Start -> Weigh', 'Rest -> Bake', 'Bake -> Stop', 'Weigh -> Bake'])
+  it('draws a goto to a label further down as PlantUML does: the flow goes on, the goto counted', () => {
+    // PlantUML jumps only back to a label set above the goto; one further down draws nothing.
+    const { diagram, left } = readPlantUml('@startuml\nstart\n:Weigh;\ngoto oven\n:Rest;\nlabel oven\n:Bake;\nstop\n@enduml\n')
+    expect(flowsOf(diagram)).toEqual(['Start -> Weigh', 'Weigh -> Rest', 'Rest -> Bake', 'Bake -> Stop'])
+    expect(left).toEqual(['1 goto to no label above it, drawn as PlantUML draws it: the flow goes on'])
+  })
+
+  it('reads a goto into another branch, to a label above it; the flow ends at the goto', () => {
     const across = readPlantUml('@startuml\nstart\nif (Fresh?) then (yes)\n  label serve\n  :Serve;\nelse (no)\n  :Toast;\n  goto serve\nendif\nstop\n@enduml\n').diagram
     expect(flowsOf(across)).toEqual(['Start -> Fresh?', 'Fresh? -> Serve [yes]', 'Fresh? -> Toast [no]', 'Serve -> Stop', 'Toast -> Serve'])
   })
@@ -339,10 +344,10 @@ describe('a goto and its label in an activity', () => {
     expect(flowsOf(diagram)).toEqual(['Start -> Knead', 'Knead -> Shape', 'Shape -> Knead', 'Proof -> Knead'])
   })
 
-  it('counts a goto to a label that is never set, or set where no step follows it', () => {
+  it('counts a goto to a label that is never set, the flow going on as PlantUML draws it, or set where no step follows it', () => {
     const { diagram, left } = readPlantUml('@startuml\nstart\n:Knead;\ngoto nowhere\n:Proof;\nlabel last\ngoto last\n@enduml\n')
-    expect(flowsOf(diagram)).toEqual(['Start -> Knead'])
-    expect(left).toEqual(['2 gotos to no step'])
+    expect(flowsOf(diagram)).toEqual(['Start -> Knead', 'Knead -> Proof'])
+    expect(left).toEqual(['1 goto to no label above it, drawn as PlantUML draws it: the flow goes on', '1 goto to no step'])
   })
 })
 

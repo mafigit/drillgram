@@ -802,7 +802,7 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
       if (!called.has(node)) notes.add('interaction', 'skipped: open a sequence diagram to import it')
       return
     } else if (type !== undefined && STRUCTURED_NODES.includes(type)) {
-      notes.add(type, 'read as its nodes: Drillgram has no structured node')
+      notes.add(type, 'read through: Drillgram has no structured node, the nodes in it are read')
     } else if (type === 'Profile') {
       // A profile's stereotypes are read where they are applied; what else it holds is counted.
       for (const one of xmiWalk(node)) {
@@ -880,7 +880,7 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
       case 'CommunicationPath': {
         const ends = memberEnds(node, tree)
         if (ends.length > 2) {
-          notes.add('association of more than two ends', 'skipped')
+          notes.add('association', 'skipped: of more than two ends')
           continue
         }
         ;[from, to] = ends.map((end) => endBox(xmiRef(end, 'type')))

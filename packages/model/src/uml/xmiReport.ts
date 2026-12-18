@@ -47,10 +47,17 @@ export interface XmiRead {
 
 /** The report in words, for a person and an agent: "12 elements and 9 relationships read. 3 InformationFlows skipped: …". */
 export function xmiReportText(report: XmiReport): string {
-  const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
+  const plural = (n: number, one: string) => `${n} ${n === 1 ? one : pluralOf(one)}`
   const head = `${plural(report.elements, 'element')} and ${plural(report.relationships, 'relationship')} read${report.layout === 'none' ? '' : ', laid out as in the file'}.`
   const messages = report.messages === undefined ? [] : [`${plural(report.messages, 'message')} read.`]
   return [head, ...messages, ...report.notes.map((note) => `${plural(note.count, note.what)} ${note.how}.`)].join(' ')
+}
+
+/** A word's plural as English makes it: `Classes`, `Dependencies`, `Gateways`, `ends`. */
+function pluralOf(word: string): string {
+  if (/[^aeiouAEIOU]y$/.test(word)) return `${word.slice(0, -1)}ies`
+  if (/(s|x|z|ch|sh)$/.test(word)) return `${word}es`
+  return `${word}s`
 }
 
 /** A tally of what was read otherwise or skipped, in the order first met. */

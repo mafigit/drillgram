@@ -373,3 +373,82 @@ code: |js
     expect(() => readD2('vars: {pot: {shape: circle}}\njar: Jar ${pot}\n')).toThrow(/pot/)
   })
 })
+
+describe('readD2: smaller losses', () => {
+  it('reads keywords and null in any case, as D2 does', () => {
+    const read = readD2(`a.Style.Fill: red
+b.SHAPE: circle
+c
+c: NULL
+d.Label: Dee
+e: {Shape: Hexagon}
+`)
+    expect(read.diagram.elements).toEqual<DiagramElement[]>([
+      { id: 'a', kind: 'box', name: 'a', fill: 'red' },
+      { id: 'b', kind: 'box', name: 'b', shape: 'circle' },
+      { id: 'd', kind: 'box', name: 'Dee' },
+      { id: 'e', kind: 'box', name: 'e', shape: 'hexagon' },
+    ])
+    expect(read.left).toEqual([])
+  })
+
+  it('names a box of markdown by its first heading, or its first line, without the markup', () => {
+    const read = readD2(`intro: |md
+  ## Fraud **Detection**
+  Every payment is checked twice.
+|
+plain: |md
+  A [linked](https://example.org) _word_ in \`code\`
+  second line
+|
+lead: |md
+  Some words first
+  # The heading
+|
+`)
+    expect(read.diagram.elements.map((e) => [e.id, e.name, e.description])).toEqual([
+      ['intro', 'Fraud Detection', 'Every payment is checked twice.'],
+      ['plain', 'A linked word in code', 'second line'],
+      ['lead', 'The heading', 'Some words first'],
+    ])
+  })
+
+  it('keeps an empty label empty, and counts a class member without a name', () => {
+    const read = readD2(`x: ""
+y: {label: ""}
+Figure: {
+  shape: class
+  -num: int
+  "": int
+}
+`)
+    expect(read.diagram.elements.map((e) => [e.id, e.name])).toEqual([
+      ['x', ''],
+      ['y', ''],
+      ['Figure', 'Figure'],
+    ])
+    expect(read.diagram.elements[2]!.uml).toEqual(tidyUmlElement({ metaclass: 'Class', attributes: [{ name: 'num', type: 'int', visibility: 'private' }] }))
+    expect(read.left).toEqual(['1 class member without a name'])
+  })
+
+  it('lands a message to a group of a sequence diagram on a box of that group', () => {
+    const read = readD2(`shape: sequence_diagram
+a -> b: hi
+odd: {
+  a -> b: again
+}
+a -> odd: poke
+`)
+    expect(read.diagram.elements.map((e) => [e.id, e.name])).toEqual([
+      ['a', 'a'],
+      ['b', 'b'],
+      ['odd', 'odd'],
+    ])
+    expect(read.diagram.relationships).toEqual([
+      { from: 'a', to: 'b', label: 'hi' },
+      { from: 'a', to: 'b', label: 'again' },
+      { from: 'a', to: 'odd', label: 'poke' },
+    ])
+    expect(read.left).toEqual(['1 group of messages', 'the order of the messages of 1 sequence diagram'])
+  })
+})

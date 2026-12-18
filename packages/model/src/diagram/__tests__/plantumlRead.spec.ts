@@ -198,3 +198,38 @@ describe('reading any text', () => {
     expect(linesOf(readPlantUml(text).diagram)).toEqual(linesOf(readPlantUml(text).diagram))
   })
 })
+
+describe('markup in texts', () => {
+  it('takes the Creole and HTML markup out of names, messages and notes, and a \\n makes a new line', () => {
+    const { diagram } = readPlantUml(`@startuml
+participant "The **old** Till" as Till
+Baker -> Till : <b>pay</b> now //please//
+Till --> Baker : ""receipt""\\n<color:green>thanks</color>
+note right of Till : <size:14>busy</size> __today__
+@enduml
+`)
+    expect(diagram.elements.map((element) => element.name)).toEqual(['The old Till', 'Baker', 'busy today'])
+    expect(diagram.interaction!.fragments.map((message) => ('text' in message ? message.text : ''))).toEqual(['pay now please', 'receipt\nthanks'])
+  })
+
+  it('takes the markup out of the labels of lines, of activity steps and of transitions', () => {
+    const classes = readPlantUml('@startuml\nclass "**Crate**" as C\nclass Shelf\nC --> Shelf : <i>stands on</i>\n@enduml\n').diagram
+    expect(linesOf(classes)).toEqual(['Crate -> Shelf Association : stands on'])
+    const activity = readPlantUml('@startuml\nstart\n:Bake **fresh** <i>bread</i>;\nstop\n@enduml\n').diagram
+    expect(boxesOf(activity)).toEqual(['Start InitialNode', 'Bake fresh bread Action', 'Stop ActivityFinalNode'])
+    const states = readPlantUml('@startuml\nstate "**Open**" as Open : <b>sells</b>\n[*] --> Open : //morning//\n@enduml\n').diagram
+    expect(states.elements[0]).toMatchObject({ name: 'Open', description: 'sells' })
+    expect(states.relationships[0]).toMatchObject({ label: 'morning', uml: { metaclass: 'Transition', trigger: 'morning' } })
+  })
+
+  it('keeps a web address and a slash between words as they are', () => {
+    const { diagram } = readPlantUml('@startuml\nA -> B : see https://example.org/a//b and in/out\n@enduml\n')
+    expect(diagram.interaction!.fragments[0]).toMatchObject({ text: 'see https://example.org/a//b and in/out' })
+  })
+
+  it('takes sprites and icons out of texts and counts them', () => {
+    const { diagram, left } = readPlantUml('@startuml\nrectangle "Shop" <<$shopIcon>> as S\nrectangle "<$cart> Till <&star>" as T\n@enduml\n')
+    expect(diagram.elements.map((element) => element.name)).toEqual(['Shop', 'Till'])
+    expect(left).toEqual(['3 sprites and icons in texts'])
+  })
+})

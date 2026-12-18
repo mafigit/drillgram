@@ -72,10 +72,11 @@ export function readStateDiagram(source: PumlText): { diagram: Diagram; left: Ta
     return block ? { inside: block.element.id, region_: block.region } : {}
   }
 
-  const state = (name: string, shown: string, line: number, refs: string[] = [name]): StateElement => {
-    const known = refs.map((ref) => board.find(ref)).find(Boolean) as StateElement | undefined
+  /** The state of a code, made where it is new; a declaration finds it by its code only, a line by the name it shows too. */
+  const state = (code: string, shown: string, line: number, declared = false): StateElement => {
+    const known = (declared ? board.code(code) : board.find(code)) as StateElement | undefined
     if (known) return known
-    const element = board.add(refs, { kind: 'box', name: shown, uml: { metaclass: 'State' } }, line) as StateElement
+    const element = board.add([code], { kind: 'box', name: shown, uml: { metaclass: 'State' } }, line, { shown: [shown] }) as StateElement
     return Object.assign(element, placed())
   }
 
@@ -120,7 +121,8 @@ export function readStateDiagram(source: PumlText): { diagram: Diagram; left: Ta
     if (tail.rest !== '' || tail.open === '[') cannotRead(WHAT, line)
     const alias = tail.alias
     const [shown, other] = alias ? (alias.form === 'quoted' && name!.form !== 'quoted' ? [alias.name, name!.name] : [name!.name, alias.name]) : [name!.name, undefined]
-    const element = state(other ?? shown, shown, line.line, other !== undefined ? [other, shown] : [shown])
+    const element = state(other ?? shown, shown, line.line, true)
+    if (element.name !== shown) board.show(shown, element)
     element.name = shown
     const stereotypes: string[] = []
     for (const stereotype of tail.stereotypes) {

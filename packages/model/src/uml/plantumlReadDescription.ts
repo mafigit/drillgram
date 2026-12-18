@@ -125,10 +125,11 @@ export function readDescriptionDiagram(source: PumlText): { diagram: Diagram; le
     return made({}, { pending: true })
   }
 
+  /** What a declaration shows, and the code the file refers to it by. */
   const namesOf = (name: { name: string; form: string }, alias: { name: string; form: string } | undefined) => {
-    if (!alias) return { shown: name.name, refs: [name.name] }
-    const [shown, other] = alias.form === 'quoted' && name.form !== 'quoted' ? [alias.name, name.name] : [name.name, alias.name]
-    return { shown, refs: [other, shown] }
+    if (!alias) return { shown: name.name, code: name.name }
+    const [shown, code] = alias.form === 'quoted' && name.form !== 'quoted' ? [alias.name, name.name] : [name.name, alias.name]
+    return { shown, code }
   }
 
   const declare = (keyword: string, rest: string, line: PumlLine, at: number): number => {
@@ -137,7 +138,7 @@ export function readDescriptionDiagram(source: PumlText): { diagram: Diagram; le
     if (!name) cannotRead(WHAT, line)
     const tail = readTail(name!.rest)
     if (tail.rest !== '' || tail.said !== undefined) cannotRead(WHAT, line)
-    const { shown, refs } = namesOf(name!, tail.alias)
+    const { shown, code } = namesOf(name!, tail.alias)
     const around = holder()
     let metaclass = said.metaclass
     const stereotypes = said.stereotype ? [said.stereotype] : []
@@ -153,14 +154,17 @@ export function readDescriptionDiagram(source: PumlText): { diagram: Diagram; le
     const typed = metaclass === 'Port' || metaclass === 'Property' ? typedOf(shown) : { name: shown }
     const port = metaclass === 'Port' && around !== undefined
     const inside = port ? around.inside : around?.id
-    let element = refs.map((ref) => board.find(ref)).find(Boolean) as DescriptionElement | undefined
-    if (!element) element = board.add(refs, { kind: 'box', name: typed.name }, line.line) as DescriptionElement
-    else for (const ref of refs) board.alias(ref, element)
+    // What a block around it is called is the block's: a thing of that name inside it is another thing.
+    let element = board.code(code) as DescriptionElement | undefined
+    if (element && open.some((block) => block.element === element)) element = undefined
+    if (!element) element = board.add([code], { kind: 'box', name: typed.name }, line.line, { shown: [shown, typed.name] }) as DescriptionElement
+    else if (element.name !== typed.name) board.show(typed.name, element)
     delete element.pending
     element.name = typed.name
     element.kind = said.kind ?? 'box'
     if (said.shape) element.shape = said.shape
-    if (inside !== undefined) element.inside = inside
+    else delete element.shape
+    if (inside !== undefined) board.place(element, inside, line.line)
     if (port) element.attachedTo = around.id
     if (metaclass !== undefined) {
       element.uml = {

@@ -90,9 +90,9 @@ export function readTimingDiagram(source: PumlText): { diagram: Diagram; left: T
         clocks.add(other ?? shown)
         continue
       }
-      const refs = other !== undefined ? [other, shown] : [shown]
-      if (refs.some((ref) => board.find(ref))) throw new DiagramFormatError(`This lifeline is declared twice: ${shown}`, line.line)
-      const element = board.add(refs, { kind: 'box', name: shown }, line.line) as TimingElement
+      const code = other ?? shown
+      if (board.code(code)) throw new DiagramFormatError(`This lifeline is declared twice: ${shown}`, line.line)
+      const element = board.add([code], { kind: 'box', name: shown }, line.line, { shown: [shown] }) as TimingElement
       if (keyword === 'concise') element.timeline = 'value'
       const { fill, styled } = fillOf(tail.colour)
       if (fill) element.fill = fill

@@ -135,34 +135,58 @@ export function readClassDiagram(source: PumlText): { diagram: Diagram; left: Ta
 
   const holder = (): ClassElement | undefined => [...open].reverse().find((block) => block.what === 'package')?.element
 
+  // A package holds the names of what is declared in it: two classes of one name in two packages
+  // are two. A code is kept by the package it was declared in; a name is looked for in the package
+  // of the line, then in each around it, then at the top, then as the one box anywhere of that name.
+
+  /** A code as a package keeps it: the name itself at the top. */
+  const key = (scope: string | undefined, name: string) => (scope === undefined ? name : `${scope}\u0000${name}`)
+
+  /** The box a name of a line stands for, from the package the line stands in. */
+  const lookup = (name: string): ClassElement | undefined => {
+    for (let scope = holder(); scope; scope = scope.inside !== undefined ? board.byIdOf(scope.inside) : undefined) {
+      const found = board.code(key(scope.id, name))
+      if (found) return found
+    }
+    return board.find(name)
+  }
+
   /** A package for each part of a dotted name before its last, nested; the box they hold, by the last part. */
   const packagesOf = (name: string, line: number): { name: string; inside?: string } => {
+    const here = holder()?.id
     const parts = separator !== undefined && separator !== '' ? name.split(separator) : [name]
-    if (parts.length < 2 || parts.some((part) => part === '')) return { name, ...(holder() && { inside: holder()!.id }) }
-    let inside = holder()?.id
+    if (parts.length < 2 || parts.some((part) => part === '')) return { name, ...(here !== undefined && { inside: here }) }
+    let inside = here
     let path = ''
     for (const part of parts.slice(0, -1)) {
       path = path === '' ? part : `${path}${separator}${part}`
-      const known = board.find(path)
-      inside = (known ?? board.add([path], { kind: 'box', name: part, shape: 'folder', uml: { metaclass: 'Package' }, ...(inside !== undefined && { inside }) }, line)).id
+      const known = board.code(key(inside, part)) ?? board.code(key(here, path))
+      inside = (
+        known ??
+        board.add([key(inside, part), key(here, path)], { kind: 'box', name: part, shape: 'folder', uml: { metaclass: 'Package' }, ...(inside !== undefined && { inside }) }, line, { idFrom: path, shown: [path] })
+      ).id
     }
     return { name: parts.at(-1)!, ...(inside !== undefined && { inside }) }
   }
 
   /** The box a name stands for, made as a class where it is new (as PlantUML makes one). */
   const ensure = (name: string, line: number): ClassElement => {
-    const known = board.find(name)
+    const known = lookup(name)
     if (known) return known
     const placed = packagesOf(name, line)
-    const made = board.add([name, ...(placed.name !== name ? [placed.name] : [])], { kind: 'box', name: placed.name, ...(placed.inside !== undefined && { inside: placed.inside }), uml: { metaclass: 'Class' } }, line)
-    return made
+    return board.add(
+      [key(holder()?.id, name), key(placed.inside, placed.name)],
+      { kind: 'box', name: placed.name, ...(placed.inside !== undefined && { inside: placed.inside }), uml: { metaclass: 'Class' } },
+      line,
+      { idFrom: name, shown: [name, placed.name] },
+    )
   }
 
-  /** The names a declaration gives: what is shown, and the names the file refers to it by (the first its id). */
+  /** The names a declaration gives: what is shown, and the code the file refers to it by (its id is made of). */
   const namesOf = (name: { name: string; form: string }, alias: { name: string; form: string } | undefined) => {
-    if (!alias) return { shown: name.name, refs: [name.name] }
-    const [shown, other] = alias.form === 'quoted' && name.form !== 'quoted' ? [alias.name, name.name] : [name.name, alias.name]
-    return { shown, refs: [other, shown] }
+    if (!alias) return { shown: name.name, code: name.name }
+    const [shown, code] = alias.form === 'quoted' && name.form !== 'quoted' ? [alias.name, name.name] : [name.name, alias.name]
+    return { shown, code }
   }
 
   const declare = (keyword: string, rest: string, line: PumlLine) => {
@@ -171,17 +195,25 @@ export function readClassDiagram(source: PumlText): { diagram: Diagram; left: Ta
     if (!name) cannotRead('class diagram', line)
     const tail = readTail(name!.rest)
     if (tail.rest !== '' || tail.open === '[') cannotRead('class diagram', line)
-    const named = namesOf(name!, tail.alias)
-    const { shown } = named
+    const { shown, code } = namesOf(name!, tail.alias)
     // A generic class is referred to by its name without its parameters too: `Loanable<T>`, `Loanable`.
-    const refs = [...named.refs, ...named.refs.filter((ref) => /^[^<]+<.*>$/.test(ref)).map((ref) => ref.replace(/<.*$/, ''))]
-    let element = refs.map((ref) => board.find(ref)).find(Boolean) as ClassElement | undefined
+    const codes = [code, ...(/^[^<]+<.*>$/.test(code) ? [code.replace(/<.*$/, '')] : [])]
+    const here = holder()?.id
+    let element = codes.map((one) => board.code(key(here, one))).find(Boolean) as ClassElement | undefined
     if (!element) {
-      const placed = name!.form === 'plain' && !tail.alias ? packagesOf(shown, line.line) : { name: shown, ...(holder() && { inside: holder()!.id }) }
-      element = board.add([...refs, ...(placed.name !== shown ? [placed.name] : [])], { kind: 'box', name: placed.name, ...(placed.inside !== undefined && { inside: placed.inside }) }, line.line)
+      const placed = name!.form === 'plain' && !tail.alias ? packagesOf(shown, line.line) : { name: shown, ...(here !== undefined && { inside: here }) }
+      element = board.add(
+        [...codes.map((one) => key(here, one)), ...(placed.name !== shown ? [key(placed.inside, placed.name)] : [])],
+        { kind: 'box', name: placed.name, ...(placed.inside !== undefined && { inside: placed.inside }) },
+        line.line,
+        { idFrom: code, shown: [shown, placed.name, ...codes] },
+      )
     } else {
-      for (const ref of refs) board.alias(ref, element)
-      if (tail.alias) element.name = shown
+      for (const one of codes) board.alias(key(here, one), element)
+      if (tail.alias) {
+        element.name = shown
+        board.show(shown, element)
+      }
     }
     if (said.shape) {
       element.shape = said.shape
@@ -218,11 +250,13 @@ export function readClassDiagram(source: PumlText): { diagram: Diagram; left: Ta
     if (!name) cannotRead('object diagram', line)
     const tail = readTail(name!.rest)
     if (tail.rest !== '' || tail.open === '[') cannotRead('object diagram', line)
-    const { shown, refs } = namesOf(name!, tail.alias)
+    const { shown, code } = namesOf(name!, tail.alias)
     const titled = /^(.*?)\s*:\s*(.+)$/.exec(shown)
     const own = titled ? titled[1]!.trim() || shown : shown
-    let element = refs.map((ref) => board.find(ref)).find(Boolean) as ClassElement | undefined
-    if (!element) element = board.add(tail.alias ? refs : [own, ...refs], { kind: 'box', name: own, ...(holder() && { inside: holder()!.id }) }, line.line)
+    const here = holder()?.id
+    const codes = tail.alias ? [code] : [own, code]
+    let element = codes.map((one) => board.code(key(here, one))).find(Boolean) as ClassElement | undefined
+    if (!element) element = board.add(codes.map((one) => key(here, one)), { kind: 'box', name: own, ...(here !== undefined && { inside: here }) }, line.line, { idFrom: codes[0], shown: [own, ...codes] })
     else element.name = own
     element.uml = { metaclass: 'InstanceSpecification', ...(titled && { classifier: titled[2]!.trim() }), ...(tail.stereotypes.length > 0 && { stereotypes: tail.stereotypes }) }
     const { fill, styled } = fillOf(tail.colour)
@@ -236,7 +270,7 @@ export function readClassDiagram(source: PumlText): { diagram: Diagram; left: Ta
     if (!name) cannotRead('class diagram', line)
     const tail = readTail(name!.rest)
     if (tail.rest !== '' || tail.open === '[') cannotRead('class diagram', line)
-    const { shown, refs } = namesOf(name!, tail.alias)
+    const { shown, code } = namesOf(name!, tail.alias)
     let shape: 'folder' | 'cube' | 'cloud' | 'cylinder' = 'folder'
     const stereotypes: string[] = []
     for (const stereotype of tail.stereotypes) {
@@ -244,9 +278,18 @@ export function readClassDiagram(source: PumlText): { diagram: Diagram; left: Ta
       if (style) shape = style
       else stereotypes.push(stereotype)
     }
-    const placed = name!.form === 'plain' && !tail.alias ? packagesOf(shown, line.line) : { name: shown, ...(holder() && { inside: holder()!.id }) }
-    const element = (refs.map((ref) => board.find(ref)).find(Boolean) as ClassElement | undefined) ??
-      board.add([...refs, ...(placed.name !== shown ? [placed.name] : [])], { kind: 'box', name: placed.name, ...(placed.inside !== undefined && { inside: placed.inside }) }, line.line)
+    const here = holder()?.id
+    const known = board.code(key(here, code)) as ClassElement | undefined
+    const placed = known ? { name: known.name } : name!.form === 'plain' && !tail.alias ? packagesOf(shown, line.line) : { name: shown, ...(here !== undefined && { inside: here }) }
+    const element =
+      known ??
+      (placed.name !== shown ? (board.code(key(placed.inside, placed.name)) as ClassElement | undefined) : undefined) ??
+      board.add(
+        [key(here, code), ...(placed.name !== shown ? [key(placed.inside, placed.name)] : [])],
+        { kind: 'box', name: placed.name, ...(placed.inside !== undefined && { inside: placed.inside }) },
+        line.line,
+        { idFrom: code, shown: [shown, placed.name, code] },
+      )
     element.shape = shape
     element.uml = { metaclass: 'Package', ...(stereotypes.length > 0 && { stereotypes }) }
     const { fill, styled } = fillOf(tail.colour)
@@ -272,7 +315,7 @@ export function readClassDiagram(source: PumlText): { diagram: Diagram; left: Ta
     let toMember = false
     const endName = (name: string) => {
       const member = /^(.*?)::[^:]+$/.exec(name)
-      if (member && board.find(name) === undefined) {
+      if (member && lookup(name) === undefined) {
         toMember = true
         return member[1]!.replace(/^"(.*)"$/, '$1')
       }
@@ -286,7 +329,7 @@ export function readClassDiagram(source: PumlText): { diagram: Diagram; left: Ta
       const [provider, contract] = ball(read.tail) ? [fromName, toName] : [toName, fromName]
       const owner = ensure(provider, line.line)
       if (owner.uml?.metaclass === 'Class' || owner.uml?.metaclass === 'Component') {
-        owner.read = { ...owner.read, provided: [...(owner.read?.provided ?? []), board.find(contract)?.name ?? contract] }
+        owner.read = { ...owner.read, provided: [...(owner.read?.provided ?? []), lookup(contract)?.name ?? contract] }
         return
       }
     }

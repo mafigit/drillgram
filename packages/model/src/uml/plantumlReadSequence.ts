@@ -87,6 +87,7 @@ export function readSequenceDiagram(source: PumlText): { diagram: Diagram; left:
   let fragments = 0
   let last: Message | undefined
   const creating = new Set<string>()
+  const declaredBefore = new Set<SequenceElement>()
   const active: { lifeline: string; caller?: string }[] = []
   let autoactivate = false
 
@@ -98,7 +99,7 @@ export function readSequenceDiagram(source: PumlText): { diagram: Diagram; left:
     return made
   }
 
-  const declare = (keyword: string, rest: string, line: PumlLine, at: number): number => {
+  const declare = (keyword: string, rest: string, line: PumlLine, at: number): { next: number; element: SequenceElement } => {
     const said = PARTICIPANTS[keyword.toLowerCase()]!
     let order: number | undefined
     const text = rest.replace(/\s+order\s+(-?\d+)\b/i, (_, n: string) => {
@@ -111,20 +112,26 @@ export function readSequenceDiagram(source: PumlText): { diagram: Diagram; left:
     if (tail.rest !== '' || tail.open === '{' || tail.open === '{}' || tail.said !== undefined) cannotRead(WHAT, line)
     const alias = tail.alias
     const [shown, other] = alias ? (alias.form === 'quoted' && name!.form !== 'quoted' ? [alias.name, name!.name] : [name!.name, alias.name]) : [name!.name, undefined]
-    const refs = other !== undefined ? [other, shown] : [shown]
-    let element = refs.map((ref) => board.find(ref)).find(Boolean) as SequenceElement | undefined
+    const code = other ?? shown
+    let element = board.code(code) as SequenceElement | undefined
     if (!element) {
-      element = board.add(refs, { kind: said.kind, name: shown }, line.line) as SequenceElement
+      element = board.add([code], { kind: said.kind, name: shown }, line.line, { shown: [shown] }) as SequenceElement
       lifelines.push(element)
-    } else for (const ref of refs) board.alias(ref, element)
-    element.name = shown
-    element.kind = said.kind
-    if (said.shape) element.shape = said.shape
+    }
+    // Declared again (in a box, say), a participant stays what it was declared as first.
+    const again = declaredBefore.has(element)
+    declaredBefore.add(element)
+    if (!again) {
+      if (element.name !== shown) board.show(shown, element)
+      element.name = shown
+      element.kind = said.kind
+      if (said.shape) element.shape = said.shape
+      const stereotypes = [...(said.stereotype ? [said.stereotype] : []), ...tail.stereotypes]
+      if (stereotypes.length > 0) element.uml = { metaclass: said.kind === 'person' ? 'Actor' : 'Class', stereotypes }
+    }
     if (order !== undefined) element.order = order
-    const stereotypes = [...(said.stereotype ? [said.stereotype] : []), ...tail.stereotypes]
-    if (stereotypes.length > 0) element.uml = { metaclass: said.kind === 'person' ? 'Actor' : 'Class', stereotypes }
     const { fill, styled } = fillOf(tail.colour)
-    if (fill) element.fill = fill
+    if (fill && (!again || element.fill === undefined)) element.fill = fill
     if (styled) left.count('box outline or text style', 'box outline and text styles', line.line)
     if (tail.spots > 0) left.count('stereotype spot', 'stereotype spots', line.line, tail.spots)
     if (tail.open === '[') {
@@ -133,14 +140,14 @@ export function readSequenceDiagram(source: PumlText): { diagram: Diagram; left:
       for (let next = at + 1; next < lines.length; next++) {
         if (lines[next]!.text === ']') {
           const description = body.join('\n').trim()
-          if (description !== '') element.description = description
-          return next
+          if (description !== '') element!.description = description
+          return { next, element: element! }
         }
         body.push(lines[next]!.text)
       }
       throw new DiagramFormatError(`The text of ${shown} is not closed with ]`, line.line)
     }
-    return at
+    return { next: at, element }
   }
 
   const send = (kind: MessageKind, from: string, to: string, said: string | undefined, line: number) => {
@@ -178,8 +185,9 @@ export function readSequenceDiagram(source: PumlText): { diagram: Diagram; left:
     }
     const declared = DECLARATION.exec(text)
     if (declared) {
-      at = declare(declared[2]!, declared[3]!, line, at)
-      if (declared[1]) creating.add((board.elements.at(-1) as SequenceElement).id)
+      const made = declare(declared[2]!, declared[3]!, line, at)
+      at = made.next
+      if (declared[1]) creating.add(made.element.id)
       continue
     }
     const create = /^create\s+(.+)$/i.exec(text)

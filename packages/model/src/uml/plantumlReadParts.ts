@@ -217,12 +217,19 @@ export type ReadElement = DiagramElement & { line: number }
 /**
  * The boxes and lines of one diagram as they are read: each box by the names the file gives it,
  * with an id of ours, and what was left out.
+ *
+ * A box is known by its code: the alias the file gives it, else the name it was declared or first
+ * used by. That is what the file refers to it by; the name it shows only says how it is drawn, and
+ * two boxes may show the same. A shown name finds a box only where no code is that name and that
+ * box alone shows it.
  */
 export class Board {
   readonly elements: ReadElement[] = []
   readonly relationships: (Relationship & { at?: number })[] = []
   readonly left = new Tally()
-  private readonly byName = new Map<string, ReadElement>()
+  private readonly byCode = new Map<string, ReadElement>()
+  private readonly byShown = new Map<string, ReadElement[]>()
+  private readonly byId = new Map<string, ReadElement>()
   private readonly taken = new Set<string>()
   private notes = 0
 
@@ -237,22 +244,66 @@ export class Board {
     return id
   }
 
-  /** The box a name of the file stands for; none before it is made. */
+  /** The box a name of the file stands for: the one of that code, else the one box that shows that name; none before it is made. */
   find(name: string): ReadElement | undefined {
-    return this.byName.get(name)
+    return this.byCode.get(name) ?? this.shownBy(name)
   }
 
-  /** A new box, known by the names given (its alias first, which its id is made of). */
-  add(names: readonly string[], element: Omit<DiagramElement, 'id'>, line: number): ReadElement {
-    const made = { id: this.idFor(names[0] ?? element.name), ...element, line } as ReadElement
+  /** The box of a code only, as a declaration finds what it declares again. */
+  code(name: string): ReadElement | undefined {
+    return this.byCode.get(name)
+  }
+
+  /** The one box that shows a name; none when no box or more than one shows it. */
+  shownBy(name: string): ReadElement | undefined {
+    const all = this.byShown.get(name)
+    return all?.length === 1 ? all[0] : undefined
+  }
+
+  /** The box of an id of ours. */
+  byIdOf(id: string): ReadElement | undefined {
+    return this.byId.get(id)
+  }
+
+  /**
+   * A new box, known by its codes (the first its id is made of, unless `idFrom` says another) and
+   * by the names it shows.
+   */
+  add(codes: readonly string[], element: Omit<DiagramElement, 'id'>, line: number, options: { shown?: readonly string[]; idFrom?: string } = {}): ReadElement {
+    const made = { id: this.idFor(options.idFrom ?? codes[0] ?? element.name), ...element, line } as ReadElement
     this.elements.push(made)
-    for (const name of names) if (!this.byName.has(name)) this.byName.set(name, made)
+    this.byId.set(made.id, made)
+    for (const code of codes) this.alias(code, made)
+    for (const name of options.shown ?? []) this.show(name, made)
     return made
   }
 
-  /** One more name the file knows a box by. */
+  /** One more code the file knows a box by. */
   alias(name: string, element: ReadElement): void {
-    if (!this.byName.has(name)) this.byName.set(name, element)
+    if (!this.byCode.has(name)) this.byCode.set(name, element)
+  }
+
+  /** One more name a box shows. */
+  show(name: string, element: ReadElement): void {
+    const all = this.byShown.get(name)
+    if (!all) this.byShown.set(name, [element])
+    else if (!all.includes(element)) all.push(element)
+  }
+
+  /**
+   * Puts a box inside another, unless that would put it inside itself or inside a box it holds:
+   * then it stays where it stood first, and that is said.
+   */
+  place(element: ReadElement, inside: string | undefined, line: number): boolean {
+    if (inside === undefined || element.inside === inside) return true
+    for (let at: string | undefined = inside; at !== undefined; at = this.byId.get(at)?.inside) {
+      if (at === element.id) {
+        this.left.count('box inside a box it holds, kept where it stood first', 'boxes inside boxes they hold, kept where they stood first', line)
+        return false
+      }
+    }
+    element.inside = inside
+    return true
   }
 
   /** A sticky note with a text, its name the text's first line; the alias the file gives it, if any. */
@@ -279,7 +330,8 @@ export class Board {
       line,
     }
     this.elements.push(made)
-    if (options.alias !== undefined) this.byName.set(options.alias, made)
+    this.byId.set(made.id, made)
+    if (options.alias !== undefined) this.byCode.set(options.alias, made)
     return made
   }
 

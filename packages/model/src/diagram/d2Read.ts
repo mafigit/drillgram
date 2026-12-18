@@ -23,8 +23,9 @@ import type { Interaction, InteractionFragment, InteractionOperand, InteractionO
 // with boxes `inside`, as a flowchart's subgraph is), connections (`->`, `<-`, `<->`, `--`, chains,
 // labels, between nested keys, to a container: to that box), references to connections
 // (`(a -> b)[0]`), `null`, `suspend` and `unsuspend` (what stays suspended is not shown, as in D2;
-// a glob suspends what it finds then), `_` for the container around, D2's shapes as ours, `sql_table` as a
-// table with its columns, `class` as a UML class, `style.fill` as the fill, a connection's
+// a glob suspends what it finds then), `_` for the container around, D2's shapes as ours (by D2's
+// names now, `sql-table`, `stored-data`, and by the older ones with `_`), a `sql-table` as a
+// table with its columns (`primary-key` or `primary_key` its key), `class` as a UML class, `style.fill` as the fill, a connection's
 // `style.stroke` and `style.stroke-dash` as its colour and its dashes, D2's `classes`, globs (`*`,
 // `**`, `***`, `(* -> *)[*]`, with filters on settings; as in D2 they reach what is made later
 // while the block they are in is read, and `**` at the end of a connection only boxes with no
@@ -1020,7 +1021,7 @@ const SHAPES: Record<string, BoxShape | 'plain' | 'person'> = {
   package: 'folder',
   step: 'step',
   callout: 'callout',
-  stored_data: 'storedData',
+  'stored-data': 'storedData',
   person: 'person',
   'c4-person': 'person',
   diamond: 'diamond',
@@ -1031,11 +1032,17 @@ const SHAPES: Record<string, BoxShape | 'plain' | 'person'> = {
   text: 'text',
   code: 'text',
 }
-const COLUMN_KEYS: Record<string, ColumnKey> = { primary_key: 'primary', foreign_key: 'foreign', unique: 'unique' }
+const COLUMN_KEYS: Record<string, ColumnKey> = { 'primary-key': 'primary', primary_key: 'primary', 'foreign-key': 'foreign', foreign_key: 'foreign', unique: 'unique' }
+/** D2's older spellings of shapes, with an underscore. */
+const UNDERSCORED: Record<string, string> = { sql_table: 'sql-table', stored_data: 'stored-data' }
 const KEY_ORDER: ColumnKey[] = ['primary', 'foreign', 'unique']
 const OPERATOR = new RegExp(`^(${INTERACTION_OPERATORS.filter((o) => o !== 'ref').join('|')})\\b\\s*(.*)$`, 'is')
 
-const shapeOf = (obj: Obj) => obj.fields.get('shape')?.text.trim().toLowerCase()
+/** A box's shape as D2 names it now: in lower case, `sql-table` for `sql_table`. */
+const shapeOf = (obj: Obj) => {
+  const said = obj.fields.get('shape')?.text.trim().toLowerCase()
+  return said === undefined ? undefined : (UNDERSCORED[said] ?? said)
+}
 /** Whether a box is a sequence diagram: by its shape, in either spelling, or by its layout. */
 const isSequence = (obj: Obj) => {
   const shape = shapeOf(obj)
@@ -1269,7 +1276,7 @@ class Builder {
     let ours: BoxShape | 'person' | undefined
     let columns: TableColumn[] | undefined
     let uml: UmlElement | undefined
-    if (shape === 'sql_table') {
+    if (shape === 'sql-table') {
       ours = 'table'
       columns = [...obj.children.values()].sort((a, b) => a.seq - b.seq).map((column) => this.column(column))
     } else if (shape === 'class') {
@@ -1409,7 +1416,7 @@ class Builder {
         boxes.push({ obj: child, ...(inside && { inside }) })
         boxOf.set(child, child)
         const shape = shapeOf(child)
-        if (shape === 'sql_table' || shape === 'class') {
+        if (shape === 'sql-table' || shape === 'class') {
           for (const part of allObjects(child)) boxOf.set(part, child)
         } else if (isSequence(child)) this.sequenceBoxes(child, edges, boxes, boxOf, sequences)
         else visit(child, child)
@@ -1439,7 +1446,7 @@ class Builder {
     for (const edge of edges) {
       const [from, to] = [boxFor(edge.from), boxFor(edge.to)]
       if (!from || !to || from === title || to === title) continue
-      const atColumn = (end: Obj) => boxFor(end) !== end && shapeOf(boxFor(end)!) === 'sql_table'
+      const atColumn = (end: Obj) => boxFor(end) !== end && shapeOf(boxFor(end)!) === 'sql-table'
       if (atColumn(edge.from) || atColumn(edge.to)) this.left.columnEnds++
       relationships.push(this.relationship(edge, this.idOf(from), this.idOf(to)))
     }

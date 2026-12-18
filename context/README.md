@@ -1353,9 +1353,9 @@ Project started 2026-11-03.
     diagrams of a file are counted. Arrows are read before declarations, so a thing named like a
     keyword is joined. The report counts only what is left out or drawn differently. Refused
     too: the standard library's other macros (Archimate, AWS), in their own words; where every
-    kind stops on one line the error names none. Activity: `label`/`goto` are control flows to the
-    step after the label (a forward goto too, though PlantUML draws the plain flow on; a goto to
-    no step counted); `- Action` and `* Action` lines are actions in a row, a `*` list's deeper
+    kind stops on one line the error names none. Activity: a `goto` back to a `label` set above it is
+    a control flow to the step after the label; one to a label further down or never set draws
+    nothing, as in PlantUML's picture: the flow goes on, the goto counted (a goto to no step too); `- Action` and `* Action` lines are actions in a row, a `*` list's deeper
     levels counted. State: composites scope names as PlantUML does (`Oven.Cold` is Oven's own; a
     bare name resolves in its own composite first; declared again elsewhere it is the state
     already made). Sequence: `return` with no activation open turns back the last message; with

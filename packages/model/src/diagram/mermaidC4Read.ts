@@ -2,13 +2,20 @@ import type { C4Level } from '../index'
 import { colourAsHex } from './cssColours'
 import { leftOutCounted } from './importReport'
 import type { TextRead } from './importReport'
+import { mermaidLabel, withoutComment, withoutDirectives } from './mermaidText'
 import { canHaveShape, DiagramFormatError, ELEMENT_ID, nearestFillColour, nearestLineColour, tidyInstances, validateDiagram } from './model'
 import type { Boundary, BoxShape, Diagram, DiagramElement, DiagramFrame, ElementKind, LineStyle, Relationship } from './model'
 
 // Mermaid's C4 diagrams as anyone writes them (mermaid.js.org/syntax/c4.html), read true to the
 // input as the drawings' imports are: what the text says is kept wherever Drillgram has a place for
 // it, the rest is said in words, counted (`TextRead.left`). `mermaidFormat.parse` stays the strict
-// reader of what the export writes; a text the export wrote reads here as it reads there.
+// reader of what the export writes; a text the export wrote reads here as it reads there. A
+// comment may follow a statement (`%%`); a directive (`%%{init: …}%%`) may go on over several
+// lines. Names, descriptions, technologies, labels and the title are read without their markup
+// (`mermaidLabel`).
+
+/** The arguments that are texts to read, without their markup. */
+const TEXTS: Params = ['label', 'descr', 'techn', 'type']
 
 const HEADERS: Record<string, C4Level | 'dynamic'> = {
   C4Context: 'context',
@@ -130,6 +137,7 @@ function bind(macro: string, args: Argument[], params: Params, min: number, line
   if (params.slice(0, min).some((name) => bound[name] === undefined)) {
     throw new DiagramFormatError(`${macro} needs ${params.slice(0, min).join(', ')}`, line)
   }
+  for (const name of TEXTS) if (bound[name] !== undefined) bound[name] = mermaidLabel(bound[name]!).trim() || bound[name]
   return bound
 }
 
@@ -223,7 +231,8 @@ type Counter = (typeof LEFT)[number][0]
  * a frame of the view. What has no place in Drillgram is counted in `left`. Throws a
  * `DiagramFormatError` with the line where the text does not read.
  */
-export function readMermaidC4(text: string): TextRead {
+export function readMermaidC4(source: string): TextRead {
+  const { body: text, directives } = withoutDirectives(source)
   const lines = text.split('\n')
   const counts = new Map<Counter, number>()
   const count = (what: Counter, n = 1) => counts.set(what, (counts.get(what) ?? 0) + n)
@@ -234,7 +243,7 @@ export function readMermaidC4(text: string): TextRead {
   let legend = false
   let accessibleTitle = false
   let accessibleDescription = false
-  let settings = 0
+  let settings = directives
   const unknown: string[] = []
 
   const elements: ReadElement[] = []
@@ -295,13 +304,9 @@ export function readMermaidC4(text: string): TextRead {
 
   for (; index < lines.length; index++) {
     const line = index + 1
-    const content = lines[index]!.trim()
+    const content = (describing ? lines[index]! : withoutComment(lines[index]!)).trim()
     if (describing) {
       if (content.includes('}')) describing = false
-      continue
-    }
-    if (content.startsWith('%%{')) {
-      settings++
       continue
     }
     if (content === '' || content.startsWith('%%')) continue
@@ -327,7 +332,7 @@ export function readMermaidC4(text: string): TextRead {
 
     const titled = /^title(?:\s+(.*))?$/.exec(content)
     if (titled) {
-      const value = titled[1]?.trim()
+      const value = mermaidLabel(titled[1] ?? '').trim()
       if (value) {
         if (title === undefined) title = value
         else moreTitles++

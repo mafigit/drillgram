@@ -30,6 +30,16 @@ export function mermaidKind(text: string): string {
   return mermaidFirstStatement(text).split(/[\s;]/)[0] ?? ''
 }
 
+/** A line without the comment (`%%`) at its end, after a space; `%%` in double quotes is text. */
+export function withoutComment(line: string): string {
+  let quoted = false
+  for (let at = 0; at < line.length - 1; at++) {
+    if (line[at] === '"') quoted = !quoted
+    else if (!quoted && line[at] === '%' && line[at + 1] === '%' && (at === 0 || /\s/.test(line[at - 1]!))) return line.slice(0, at)
+  }
+  return line
+}
+
 /** HTML's and Mermaid's names of characters that a label may hold by name (`#quot;`, `&amp;`). */
 const NAMED: Record<string, string> = {
   quot: '"',

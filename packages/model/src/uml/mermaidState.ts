@@ -3,7 +3,7 @@ import { DiagramFormatError, ELEMENT_ID, nearestFillColour, validateDiagram } fr
 import type { Diagram, DiagramElement, Relationship } from '../diagram/model'
 import { leftOutCounted } from '../diagram/importReport'
 import type { TextRead } from '../diagram/importReport'
-import { mermaidFirstStatement, mermaidLabel, withoutDirectives } from '../diagram/mermaidText'
+import { mermaidFirstStatement, mermaidLabel, withoutComment, withoutDirectives } from '../diagram/mermaidText'
 import { parseTransitionLabel, vertexShape } from './state'
 import type { PseudostateKind } from './state'
 import { isEnd, isStart, stateTree } from './stateTree'
@@ -33,16 +33,6 @@ import type { StateNode, StateRegion } from './stateTree'
 /** Whether a text is a Mermaid state diagram: it starts with `stateDiagram` (or `stateDiagram-v2`). */
 export function isStateDiagram(text: string): boolean {
   return /^stateDiagram(-v2)?(\s|$)/.test(mermaidFirstStatement(text))
-}
-
-/** A line without the comment (`%%`) at its end; `%%` in quotes is text. */
-function withoutComment(line: string): string {
-  let quoted = false
-  for (let at = 0; at < line.length - 1; at++) {
-    if (line[at] === '"') quoted = !quoted
-    else if (!quoted && line[at] === '%' && line[at + 1] === '%' && (at === 0 || /\s/.test(line[at - 1]!))) return line.slice(0, at)
-  }
-  return line
 }
 
 // Writing.

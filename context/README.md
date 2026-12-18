@@ -1167,9 +1167,13 @@ Project started 2026-11-03.
   underline stays under it. Tried on a public system-design drawing of 162 elements (a file
   store: 73 boxes and 37 connections with three lines doubled before, 41 and 20 after, 21 of the
   boxes drawn; since the stacks and kept places, 34 and 19, 22 drawn, laid out as the drawing
-  is, each notes panel with all its text). Left out still: elements of a kind not read, empty frames, an image without its
-  file, a line of no length. Not drawn yet: Excalidraw's hand-drawn roughness, its fonts and a
-  text's alignment (ours is centred); the app's SVG export draws a drawn box as a plain one.
+  is, each notes panel with all its text). Left out still: elements of a kind not read, empty
+  frames, an image without its file, a line of no length; since 2026-12-18 also outline and text
+  colours, dashed outlines, a card's or frame's rotation (a figure kept as drawn is drawn turned)
+  and arrows to a frame, counted. A frame no element names in its `frameId` holds what lies inside
+  it; lines before a label's name with no letter or digit go to its description, before the rest.
+  Not drawn yet: Excalidraw's hand-drawn roughness, its fonts and a text's alignment (ours is
+  centred); the app's SVG export draws a drawn box as a plain one.
 - draw.io diagrams (J182, 2026-12-17): "Import", then "draw.io" (beside Excalidraw under "From
   other tools"), or one pasted where another format was chosen, MCP `import_diagram` format
   `drawio`. Reads a `.drawio` file (`<mxfile>`, its pages written out or packed: base64 of raw
@@ -1185,14 +1189,150 @@ Project started 2026-11-03.
   as drawn (J181): a stencil of a library we have no shape for (AWS, Azure, Cisco: a plain outline
   in its colours with its label, never draw.io's own stencil, per the decision on its libraries
   above), an image (its `data:` picture only; one it links to is an outline and never fetched),
-  an edge that joins no two boxes. Left out: hidden cells, edges with nothing to draw, empty
-  containers.
+  an edge that joins no two boxes. Left out: hidden cells, edges with nothing to draw.
+  Since 2026-12-18, after a probe of every file of jgraph/drawio-diagrams and
+  SAP/architecture-center: a container holding nothing is a box of its shape (org-chart nodes,
+  lifelines; an empty lane a plain box, as a view's frame is built round cards); a container
+  without children holds the shapes of its parent that lie inside it, the smallest one wins; a
+  UML class or ER table drawn as a stack of rows (`stackLayout`, `tableLayout`) is one box, a
+  class with its attributes and operations or a table with its columns and keys, and an edge to
+  a row ends on it; an edge to a frame is kept as drawn and counted. Labels: our own table of
+  HTML's named characters (`diagram/htmlEntities.ts`, no DOM in a worker), `<br>` with
+  attributes and block tags as breaks, placeholders (`%name%`) from the cell's data, its
+  parents' and the file's, a group's label a text where draw.io puts it. The first page that has
+  something is read; a `.drawio.svg` from its `content` attribute (a `.drawio.png` is not: the
+  menu reads files as text). A dash no longer than 1.5 line widths is dotted. Counted: pictures
+  given by address, lines without an arrowhead, outline and text colours, dashed outlines,
+  rotations, gradients.
 - Kept as drawn from Miro (J67, J181, 2026-12-17): where a paste or the token says where an
   item lies, a shape or stencil whose name we have no shape for (not a plain rectangle) and an
   image, document, embed or link preview, joined or not, come in as an outline of their size in
   their fill with their text (Miro gives no figure of theirs; an image's address is never
-  fetched). Such a box holds nothing and takes no sticky note. The PDF way has no places: as
-  before.
+  fetched). Such a box holds nothing and takes no sticky note.
+- Imports true to their input (J185, 2026-12-18): every import keeps what its file says where
+  Drillgram has a place for it, and says, counted, what it does not keep: never dropped without a
+  word. A text's reader gives a `TextRead` (`diagram/importReport.ts`: the diagram and `left`, each
+  thing left out in words, "2 click actions"); `textReportText` makes the report "3 boxes and 2
+  connections came in, laid out by Drillgram. Left out: …", which the dialog "Imported from …"
+  (`ImportMenu.vue`, as for a drawing) and the answer of `import_diagram` give alike
+  (`readDiagramText` in `lib/pastedKind.ts` picks the reader and names the language read). A
+  Docker Compose file says nothing. Colours a file names (CSS names, `rgb()`) are read through
+  `colourAsHex` (`diagram/cssColours.ts`) by `nearestFillColour` and `nearestLineColour`; a fill
+  so pale its hue is under 12 % is grey, as for a drawing.
+  - Mermaid flowchart (`readFlowchart`): fills from `style`, classes and `classDef default`;
+    `-.->` dotted, a `linkStyle` with `stroke-dasharray` dashed; the front matter's title
+    (`mermaidFrontMatter.ts`). Subgraphs stay boxes with their nodes inside (J15). Left out,
+    counted: other directions, thick arrows, ends other than one arrowhead, arrows to the node
+    they leave or drawn again (a dashed or coloured second one is a second connection), links and
+    subgraphs that only lay out, styles of outlines and text, icons, pictures, animations and
+    curves, click actions, the accessible title and description, front matter settings.
+  - Mermaid class diagram (`readMermaidClass`): a namespace is a frame of the view round its
+    classes, a note on its own a sticky note (`note for X` stays X's description, as the export
+    writes it), fills from `style`, `classDef`, `cssClass`, `:::`. State diagram
+    (`readMermaidState`): a note is a sticky note stuck on its state, in its state and region;
+    fills as for classes. Sequence diagram (`readMermaidSequence`): notes, boxes, `rect`,
+    `autonumber`, activations of its own and menus are counted, Drillgram's interaction has no
+    place for them.
+  - Since a probe of some 2,000 real Mermaid texts (mermaid's docs and e2e files, projects'
+    architecture docs), Mermaid is read as Mermaid reads it (`diagram/mermaidText.ts`, shared by
+    its readers): directives `%%{…}%%` on one line or several are taken out and counted ("1
+    setting of Mermaid's"); a label loses its HTML tags, Markdown and entity codes (`#quot;`,
+    `#9829;`), a `<br>` is a new line (a space in a transition's label, which holds no line
+    break). Flowchart: `;` ends a statement; quoted labels, `@{…}` and chains may span lines; an
+    arrow ends an id (`a-b-->c`); a node stands in the first subgraph that closes and mentions it
+    (Mermaid's `makeUniq`); `flowchart-elk`, curves of `linkStyle … interpolate`, Font Awesome
+    icons and unknown `@{ shape }` names are counted. Class: names in backticks, with dashes or
+    any letters; lollipops and the other end of a two-headed arrow are counted; every note kept.
+    State: ids with digits or dashes, `[[choice]]`, a description on a `state` line, a brace on the
+    next line; clicks counted. Sequence: `<<->>`, crosses, open and dotted asynchronous arrows
+    counted; participant types give our shapes (database, queue, collections) or are counted. The
+    paste tells a text's kind after its fence, front matter and directives (`mermaidKind`); kinds
+    not read yet (pie, journey, gitGraph, …) are refused in words, an empty text as empty. The
+    report separates what was left out with semicolons when an item holds a comma (`listed`).
+    Left as is: `;` in state diagrams, `%%` after a class statement, sequence central
+    connections, a quoted sequence alias, `\"` in C4 strings.
+  - Mermaid C4 (`readMermaidC4`, `diagram/mermaidC4Read.ts`): as anyone writes it, every element
+    macro (Db a cylinder, Queue a queue, `_Ext`), named arguments, every `Rel` variant (`Rel_Back`
+    reversed, `RelIndex` numbered in its label), `C4Dynamic` read as the diagram of its parts. The
+    first System_ or Container_Boundary standing on the diagram itself, holding no other boundary
+    or one such (J96), is the boundary; every other boundary a frame of the view. Styles and tags
+    give fills, the octagon, line colours and dashes. It decodes only what Mermaid's C4 renderer
+    does (`<br>`, entity codes; Markdown and tags stay), and the C4 export escapes a `#` or `&`
+    that would start an entity code and the `<` of a `<br>`, so what it writes reads back as it
+    was. `mermaidFormat.parse` stays the strict reader
+    of the export's round trip; what the export writes reads the same through both. A deployment
+    diagram's boundaries are counted, as `importDeployment` draws no frames.
+  - D2 (`readD2`, entry `@drillgram/model/d2-read`, loaded at the first import of D2 by
+    `loadD2Reader` in `lib/pastedKind.ts`, as it is some 64 KB): a file whose `vars` say the C4
+    level (our export) goes through `d2Format.parse` and comes back exactly; anything else, or one
+    of ours edited by hand, through our own parser of D2's language (`diagram/d2Read.ts`, no
+    dependency): keys, maps, paths, connections and references to them, `null`, `vars`, D2's
+    classes, globs and block strings. Nested keys are boxes `inside` their container; D2's shapes
+    map to ours, `sql_table` a table with columns, `class` a UML class; fills, line colours and
+    dashes (1–2 dotted, 3 or more dashed) are kept, a border colour never becomes a fill. A
+    `sequence_diagram` that is the whole file is an interaction, elsewhere boxes and connections.
+    Only the root board is read; the rest is counted.
+    Since a probe of 509 real files checked against D2's compiler (v0.11.0 and master 272597b):
+    master's syntax too: `layout` (`sequence` a sequence diagram, others counted; a box where it
+    names no layout, as in v0.11), `shape: sequence-diagram`, the hyphenated `sql-table`,
+    `stored-data`, `primary-key`, `foreign-key`, keywords in any case. Views made with `suspend`
+    and `unsuspend` (d2lang.com's C4 pages) show what D2 shows; glob filters read `src`, `dst`,
+    `level`, `connected`, `leaf`, a class among a box's classes and plain keys. A glob reaches
+    later boxes only while its block is read, as in D2; `**` at a connection's end reaches only
+    boxes with nothing inside; `***` is read as `**`. Grid-map names are boxes; a class can be
+    built over a dotted path or given by a glob; a map variable alone as a value is a spread;
+    vars go into block strings; escapes in unquoted text are decoded; a markdown box is named by
+    its first heading. Counted: annotations, other layouts, ELK layer constraints. Still refused:
+    connections ending on connections (7 of the 509).
+  - Miro PDF (`miroPdfRead`): each box where the page draws it and as large (`Diagram.layout`, the
+    pages one under the other), a shape of ours with its fill, a connection with its colour and
+    dashes (`DrawnPath.dash`, read by `lib/pdfDrawing.ts`; a dash no longer than 1.5 line widths is
+    dotted). Kept as drawn (J181): an outline none of ours matches, a line joining no two boxes, a
+    scribble on a plain box, a small figure in no box, each in the frame it lies in. Counted: lines
+    of no length, outlines of frames we have no shape for. Not checked on a real export yet.
+  - XMI of another tool (`readXmiLooks` in `uml/xmiReadLayout.ts`): Enterprise Architect's fills
+    (`BCol` on the diagram, else the element's `BackColor`; a decimal number, red lowest, -1 its
+    default) and line colours (the link's `Color`, else the connector's `linecolor`); a comment a
+    diagram shows (EA, UMLDI) is a sticky note there, stuck on what it annotates. Border and text
+    colours, line widths, UMLDI's fonts and comments on no diagram are counted in the report.
+    MagicDraw's own looks are not read (undocumented). EA's link `Color` is known from a forum
+    post only.
+    Since a probe of real files (Eclipse UML2 and Papyrus, EA, Visual Paradigm, StarUML, fUML's
+    copy of OMG's UML.xmi): a child without `xmi:type` takes its property's metaclass
+    (`PROPERTY_TYPES` in `xmiDom.ts`); EA's and Visual Paradigm's messages are found through
+    `sendEvent`/`receiveEvent`, whatever the occurrence is called, and the report says how many
+    messages came; UML 2.0's `ownedMember`, `structuredNode` and `ownedReception` are read; EA's
+    `<provided>`/`<required>` fill the component's interfaces; an id given twice is made unique and
+    counted; boxes inside a package come in where the file draws them (`XmiRead.inside`,
+    `placesInside` in `lib/drawnPlaces.ts`, shared with draw.io). Counted: a profile's contents
+    besides stereotypes, receptions, structured nodes, EA's found and lost message ends. XMI 1.x
+    is refused in plain words. Reading time grows with the file, not its square (4,000 classes
+    and 8,000 relationships: 11 s to 0.2 s). Still refused: a file whose root is a `uml:Profile`,
+    and OMG's own UML.xmi and SysML.xmi ("char '&' is not expected", not looked into).
+  - PlantUML (J187, `readPlantUml`, entry `@drillgram/model/plantuml`, read in
+    `workers/plantuml.worker.ts` through `lib/plantumlImport.ts`): UML of any tool, the kind told
+    as PlantUML tells it, by trying each in its order and taking the first that reads every line
+    (sequence, class with objects and packages, state, use case/component/deployment, activity in
+    its new syntax, timing); one reader per kind in `uml/plantumlRead<Kind>.ts`, what they share in
+    `uml/plantumlReadLines.ts` (comments, the preprocessor, skinparams and styles, counted).
+    `#colour` fills (nearest), coloured, dashed and dotted lines, notes as sticky notes, packages
+    as boxes holding what is in them, an activity's lanes and partitions as frames. A sequence
+    diagram is an interaction of its own, as for Mermaid. Refused in words: C4-PlantUML (its
+    `!include` or macros), the old activity syntax, diagrams that are no UML (`@startmindmap`).
+    Text starting `@startuml` is read as PlantUML whatever format was chosen (`isPlantUmlText`);
+    `readDiagramText` refuses it so nothing reads it as another language.
+    Since a probe of 872 real inputs (GitHub projects, real-world-plantuml.com, plantuml.com):
+    elements are known by alias or declared name, by shown name only when that name is unique;
+    class names are scoped by package; nothing is nested in itself (kept where it stood first,
+    counted). Creole and HTML markup is taken out of every text in one helper (`plainText` in
+    `uml/plantumlReadParts.ts`); sprites, icons and web links counted. The preprocessor expands
+    macros with arguments and `!procedure`s (up to 20,000 called lines), joins lines ending in
+    `\`, skips `<style>` blocks, `$tags` and text before `@startuml`; further `@startuml`
+    diagrams of a file are counted. Arrows are read before declarations, so a thing named like a
+    keyword is joined. The report counts only what is left out or drawn differently. Refused
+    too: the standard library's other macros (Archimate, AWS), in their own words; where every
+    kind stops on one line the error names none. Not read yet: activity `label`/`goto`, `-
+    Action` lists, a state declared in two composites (merged).
 - Large imports (2026-12-16): what lies in what, and what an arrow's end is near, is found by
   cells of the plane (`Grid` in `excalidraw.ts`), the cards an import places are placed in one
   pass (`placeEach`, `PlacedCards` in `workspace.ts`), the spread of a file's places is checked

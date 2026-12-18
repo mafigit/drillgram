@@ -1,6 +1,8 @@
 import {
   exampleNamed,
   isDrawioText,
+  isPlantUmlText,
+  textReportText,
   isExcalidrawText,
   whyRefNamesNone,
   cardSize,
@@ -89,7 +91,7 @@ import type { Scene } from '../export/svg'
 import { keyList } from '../export/key'
 import type { DiagramKey } from '../export/key'
 import type { AgentTool } from './agentProtocol'
-import { parseDiagramText } from './pastedKind'
+import { loadD2Reader, readDiagramText } from './pastedKind'
 import { runTutorialTool } from './agentTutorials'
 import type { TutorialTab } from './agentTutorials'
 
@@ -114,6 +116,8 @@ export interface AgentEditor {
   importXmi: (text: string, signal: AbortSignal) => Promise<string>
   /** Read an Excalidraw drawing off the main thread and bring it in as drawn (J180); answers with what came and was left out. */
   importExcalidraw: (text: string, signal: AbortSignal) => Promise<string>
+  /** Read PlantUML off the main thread and bring it (J187); answers with what came and what was left out, in words. */
+  importPlantUml: (text: string, signal: AbortSignal) => Promise<string>
   /** Read a draw.io diagram off the main thread and bring its first page in as drawn (J182); answers with what came and was left out. */
   importDrawio: (text: string, signal: AbortSignal) => Promise<string>
   /** Import SysML v2 text (J141), or a folder's files as one model (J150): read off the main thread, brought onto the visible diagram; the boxes made, and how many members were kept as text. Throws with the line and column (and file) where it does not read. */
@@ -1140,13 +1144,21 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         const report = await editor.importDrawio(tool.args.text, signal)
         return { view_id: shown(), report }
       }
+      // PlantUML (J187), named so or given as another format, says what it left out.
+      if (tool.args.format === 'plantuml' || isPlantUmlText(tool.args.text)) {
+        const report = await editor.importPlantUml(tool.args.text, signal)
+        return { view_id: shown(), report }
+      }
       // An Excalidraw drawing (J180), named so or given as another format, says what it left out.
       if (tool.args.format === 'excalidraw' || isExcalidrawText(tool.args.text)) {
         const report = await editor.importExcalidraw(tool.args.text, signal)
         return { view_id: shown(), report }
       }
-      await editor.importDiagram(parseDiagramText(tool.args.format, tool.args.text), signal)
-      return { view_id: shown() }
+      // A text (J185) says what came and what was left out; a Compose file brings its services.
+      if (tool.args.format === 'd2') await loadD2Reader()
+      const { read } = readDiagramText(tool.args.format, tool.args.text)
+      await editor.importDiagram(read.diagram, signal)
+      return tool.args.format === 'compose' ? { view_id: shown() } : { view_id: shown(), report: textReportText(read) }
     }
     case 'import_sysml': {
       const { boxes, kept } = await editor.importSysml(tool.args.files ?? tool.args.text!, signal)

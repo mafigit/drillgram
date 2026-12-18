@@ -116,6 +116,8 @@ describe('Mermaid class diagrams', () => {
     expect(diagram.notation).toBe('umlClass')
     expect(diagram.elements.map((element) => [element.id, element.name])).toEqual([
       ['Animal', 'Animal'], ['Duck', 'Duck'], ['Zebra', 'Zebra'], ['Swimmer', 'Swimmer'], ['Egg', 'Egg'], ['Herd', 'Herd'], ['classA', 'classA'], ['classB', 'classB'], ['Square', 'Square<Shape>'],
+      // The note on its own: a sticky note, as Mermaid draws it.
+      ['note1', 'From Duck till Zebra'],
     ])
     const element = (id: string) => diagram.elements.find((e) => e.id === id)!
     expect(element('Animal').uml).toEqual({
@@ -124,6 +126,10 @@ describe('Mermaid class diagrams', () => {
       operations: [{ name: 'isMammal', returnType: 'bool', visibility: 'public' }, { name: 'mate', visibility: 'public' }],
     })
     expect(element('Duck').description).toBe('can fly\ncan swim')
+    // Its fill, the nearest of ours; the namespace a frame round its class.
+    expect(element('Duck').fill).toBe('pink')
+    expect(element('note1').shape).toBe('stickyNote')
+    expect(diagram.frames).toEqual([{ id: 'namespace1', name: 'Shapes', members: ['Square'] }])
     expect(element('Zebra').uml?.operations).toEqual([{ name: 'run', visibility: 'public', isStatic: true }])
     expect(element('Swimmer').uml?.metaclass).toBe('Interface')
     expect(diagram.relationships).toEqual([
@@ -160,7 +166,7 @@ describe('Mermaid class diagrams', () => {
     expect(() => mermaidClassFormat.parse('')).toThrow(DiagramFormatError)
     expect(() => mermaidClassFormat.parse('flowchart LR')).toThrow(DiagramFormatError)
     try {
-      mermaidClassFormat.parse('classDiagram\n  A <|-- B\n  bar ()-- foo')
+      mermaidClassFormat.parse('classDiagram\n  A <|-- B\n  bar ?? foo')
       expect.unreachable()
     } catch (error) {
       expect(error).toBeInstanceOf(DiagramFormatError)

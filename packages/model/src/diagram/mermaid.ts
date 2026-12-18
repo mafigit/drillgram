@@ -4,6 +4,7 @@ import { refuseTimingDiagram } from '../uml/timing'
 import { DiagramFormatError, ELEMENT_ID, tidyInstances, validateDiagram } from './model'
 import type { Boundary, Diagram, DiagramElement, ElementKind, Relationship } from './model'
 import { sysmlNamed } from '../sysml/plain'
+import { mermaidC4Escaped, mermaidC4Text } from './mermaidText'
 
 const HEADERS: Partial<Record<C4Level, string>> = {
   context: 'C4Context',
@@ -72,7 +73,7 @@ function checkText(value: string | undefined, what: string): void {
 function call(macro: string, head: string[], optional: (string | undefined)[]): string {
   let last = optional.length
   while (last > 0 && optional[last - 1] === undefined) last--
-  const args = [...head, ...optional.slice(0, last).map((value) => `"${value ?? ''}"`)]
+  const args = [...head, ...optional.slice(0, last).map((value) => `"${mermaidC4Escaped(value ?? '')}"`)]
   return `${macro}(${args.join(', ')})`
 }
 
@@ -89,13 +90,13 @@ function serializeElement(element: DiagramElement): string {
   const optional = HAS_TECHNOLOGY.has(element.kind)
     ? [element.technology, element.description]
     : [element.description]
-  return call(macro, [element.id, `"${element.name}"`], optional)
+  return call(macro, [element.id, `"${mermaidC4Escaped(element.name)}"`], optional)
 }
 
 function serializeRelationship(relationship: Relationship): string {
   return call(
     'Rel',
-    [relationship.from, relationship.to, `"${relationship.label ?? ''}"`],
+    [relationship.from, relationship.to, `"${mermaidC4Escaped(relationship.label ?? '')}"`],
     [relationship.technology],
   )
 }
@@ -126,13 +127,13 @@ function serializeDeployment(diagram: Diagram, header: string): string {
     const description = nodeDescription(element)
     checkText(description, `the description of ${element.id}`)
     return [
-      `${indent}${call(NODE_MACRO, [element.id, `"${element.name}"`], [element.technology, description])} {`,
+      `${indent}${call(NODE_MACRO, [element.id, `"${mermaidC4Escaped(element.name)}"`], [element.technology, description])} {`,
       ...diagram.elements.filter((e) => e.inside === element.id).flatMap((e) => write(e, `${indent}  `)),
       `${indent}}`,
     ]
   }
   const lines = [
-    ...(diagram.title !== undefined ? [`title ${diagram.title}`] : []),
+    ...(diagram.title !== undefined ? [`title ${mermaidC4Escaped(diagram.title)}`] : []),
     ...diagram.elements.filter((e) => e.inside === undefined).flatMap((e) => write(e, '')),
     ...diagram.relationships.map(serializeRelationship),
   ]
@@ -182,7 +183,7 @@ function serialize(diagram: Diagram): string {
   }
   const members = new Set(boundary?.members)
   const around = new Set(enclosing?.members)
-  const block = (b: Boundary, inside: string[]) => [`${BOUNDARY_MACROS[b.kind]}(${b.id}, "${b.name}") {`, ...inside.map((line) => `  ${line}`), '}']
+  const block = (b: Boundary, inside: string[]) => [`${BOUNDARY_MACROS[b.kind]}(${b.id}, "${mermaidC4Escaped(b.name)}") {`, ...inside.map((line) => `  ${line}`), '}']
   const boundaryBlock = () => block(boundary!, diagram.elements.filter((e) => members.has(e.id)).map(serializeElement))
   // The boundary around (J96) holds its members and the boundary: Mermaid nests them.
   const outerBlock = () => block(enclosing!, [...diagram.elements.filter((e) => around.has(e.id)).map(serializeElement), ...boundaryBlock()])
@@ -195,7 +196,7 @@ function serialize(diagram: Diagram): string {
   })
   if (boundary && first === undefined) elements.push(...(enclosing ? outerBlock() : boundaryBlock()))
   const lines = [
-    ...(diagram.title !== undefined ? [`title ${diagram.title}`] : []),
+    ...(diagram.title !== undefined ? [`title ${mermaidC4Escaped(diagram.title)}`] : []),
     ...elements,
     ...diagram.relationships.map(serializeRelationship),
   ]
@@ -289,7 +290,8 @@ function parseArguments(text: string, line: number): (string | undefined)[] {
         throw new DiagramFormatError(`Named arguments are not supported: ${value}`, line)
       }
     }
-    args.push(value === '' ? undefined : value)
+    // As Mermaid draws it: `<br>` a new line, `#quot;` a quote (the export escapes what would read so).
+    args.push(value === '' ? undefined : mermaidC4Text(value))
     if (rest === '') return args
     if (!rest.startsWith(',')) throw new DiagramFormatError('Expected a comma', line)
     rest = rest.slice(1)
@@ -355,7 +357,7 @@ function parse(text: string): Diagram {
     const titleMatch = /^title(?:\s+(.*))?$/.exec(content)
     if (titleMatch) {
       if (title !== undefined) throw new DiagramFormatError('Duplicate title', line)
-      const value = titleMatch[1]?.trim()
+      const value = mermaidC4Text(titleMatch[1] ?? '').trim()
       if (!value) throw new DiagramFormatError('Empty title', line)
       title = value
       return

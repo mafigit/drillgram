@@ -91,7 +91,8 @@ test('J15 A long text scrolls in its box: the button to import it stays on scree
   expect((await box.boundingBox())!.height).toBeLessThan(page.viewportSize()!.height * 0.7)
 
   await button.click()
-  await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 15_000 })
+  // It says what came in (J185), once it is in.
+  await editor.closeImportReport('D2', 15_000)
   await expect(editor.element('System 29')).toHaveCount(1)
 })
 
@@ -100,8 +101,8 @@ test('J15 A text that is another kind of diagram is read as that', async ({ edit
   await (await editor.openImport('D2')).fill('sequenceDiagram\n    Customer->>Shop: Orders\n')
   await page.getByRole('button', { name: 'Import diagram' }).click()
   // Since J107 a Mermaid sequence diagram is read, and since #42 from any view: a sequence
-  // diagram of its own, not a complaint about its first line.
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  // diagram of its own, not a complaint about its first line, and the report says it was read as Mermaid (J185).
+  await editor.closeImportReport('Mermaid')
   await expect(page.getByRole('tab', { name: 'Sequence diagram', exact: true })).toHaveAttribute('aria-selected', 'true')
   await expect(editor.interactionMessages).toHaveText(['Orders'])
 })

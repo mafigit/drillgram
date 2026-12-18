@@ -6,9 +6,31 @@ import { drawingOfPage } from '../pdfDrawing'
 import type { PdfOps, PdfPage } from '../pdfDrawing'
 import { madeUpBoardPdf } from '../../../e2e/support/madeUpBoardPdf'
 
-async function drawing() {
-  const document = await pdfjs.getDocument({ data: madeUpBoardPdf(), verbosity: 0 }).promise
+async function drawing(data = madeUpBoardPdf()) {
+  const document = await pdfjs.getDocument({ data, verbosity: 0 }).promise
   return drawingOfPage((await document.getPage(1)) as unknown as PdfPage, pdfjs.OPS as unknown as PdfOps)
+}
+
+/** A page of 600 by 400 points that draws `content`, with a graphics state `/Dashed` that dashes the line, 4 on and 2 off. */
+function pagePdf(content: string): Uint8Array {
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 400] /Contents 4 0 R /Resources << /ExtGState << /Dashed 5 0 R >> >> >>',
+    `<< /Length ${content.length} >>\nstream${content}endstream`,
+    '<< /Type /ExtGState /D [[4 2] 0] >>',
+  ]
+  let file = '%PDF-1.4\n'
+  const offsets: number[] = []
+  objects.forEach((object, i) => {
+    offsets.push(file.length)
+    file += `${i + 1} 0 obj\n${object}\nendobj\n`
+  })
+  const xref = file.length
+  file += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`
+  for (const offset of offsets) file += `${String(offset).padStart(10, '0')} 00000 n \n`
+  file += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
+  return new TextEncoder().encode(file)
 }
 
 describe('drawingOfPage', () => {
@@ -45,4 +67,18 @@ describe('drawingOfPage', () => {
     )
     expect(diagram.relationships).toHaveLength(2)
   })
+
+  it('gives the dashes a line is drawn with, in points on the page, and none for a solid one', async () => {
+    const page = await drawing(
+      pagePdf(`
+0 0 0 RG 1 w 10 10 m 100 10 l S
+[6 3] 0 d 10 50 m 100 50 l S
+2 0 0 2 0 0 cm [1 2] 0 d 10 50 m 50 50 l S
+[] 0 d 10 70 m 50 70 l S
+1 0 0 1 0 0 cm /Dashed gs 10 90 m 50 90 l S
+`),
+    )
+    expect(page.paths.map((path) => path.dash)).toEqual([undefined, [6, 3], [2, 4], undefined, [8, 4]])
+  })
 })
+

@@ -1,5 +1,5 @@
 import type { Boundary, Diagram, DiagramElement, DiagramFrame, ElementKind, ReferredInteraction, Relationship } from '../diagram/model'
-import { DiagramFormatError, isGroupStyle, validateDiagram } from '../diagram/model'
+import { DiagramFormatError, isGroupStyle, nearestFillColour, nearestLineColour, validateDiagram } from '../diagram/model'
 import { C4_PROFILE_URI, C4_STEREOTYPES } from '../diagram/xmi'
 import { isViewNotation, tidyUmlConnection, tidyUmlElement } from './model'
 import type { UmlAttribute, UmlConnection, UmlElement, UmlEnd, UmlOperation, UmlParameter, ViewNotation } from './model'
@@ -8,7 +8,7 @@ import { isStateVertex } from './state'
 import { isActivityNode } from './activity'
 import { isUmlNamespace, isXmiNamespace, parseXml, xmiChildren, xmiHref, xmiRef, xmiRefs, xmiTypeOf, xmiWalk } from './xmiDom'
 import type { XmiElement } from './xmiDom'
-import { readOwnLayout, readXmiLayout } from './xmiReadLayout'
+import { readOwnLayout, readXmiLayout, readXmiLooks } from './xmiReadLayout'
 import { readXmiInteraction } from './xmiReadInteraction'
 import { XMI_INTERACTION_ID, referredInteraction } from './xmiInteraction'
 import { isInteractionNode } from './interactionOverview'
@@ -53,6 +53,9 @@ function treeOf(text: string): XmiTree {
   const root = parseXml(text)
   const top = isXmiNamespace(root.ns) && root.local === 'XMI' ? root.children : [root]
   const model = top.find((one) => isUmlNamespace(one.ns) && (one.local === 'Model' || one.local === 'Package'))
+  // XMI 1.x (UML 1.x: StarUML's and older MagicDraw's files) says its version as `xmi.version`, at a root of no namespace.
+  const old = root.attributes['xmi.version']
+  if (!model && root.local === 'XMI' && old !== undefined) throw new DiagramFormatError(`This is XMI ${old}, of UML 1.x, which Drillgram does not read: export the model as XMI 2.1 or later.`)
   if (!model) throw new DiagramFormatError('This file has no UML model: XMI with a uml:Model in it was expected.')
   const byId = new Map<string, XmiElement>()
   for (const element of xmiWalk(root)) if (element.id !== undefined && !byId.has(element.id)) byId.set(element.id, element)
@@ -154,7 +157,13 @@ const nonEmpty = <T>(list: T[]) => (list.length > 0 ? list : undefined)
 function umlOf(element: XmiElement, metaclass: string, tree: XmiTree, boxes: ReadonlySet<XmiElement>, keep: Record<string, string>, parts: XmiElement[]): UmlElement {
   const own = (name: string) => xmiChildren(element, name).filter((child) => !boxes.has(child))
   const literals = [...own('ownedLiteral').map((one) => one.attributes.name ?? ''), ...parts.filter((part) => part.local === 'literal').map((part) => part.attributes.name ?? '')]
-  const interfaces = (way: string) => nonEmpty(parts.filter((part) => part.local === 'interface' && part.attributes.way === way).map((part) => part.attributes.name ?? ''))
+  // Drillgram's kept in its extension; Enterprise Architect's its component's `provided` and `required`, each by its name or the interface it refers to.
+  const listed = (way: string) =>
+    xmiChildren(element, way).flatMap((one) => {
+      const name = one.attributes.name ?? tree.byId.get(one.idref ?? '')?.attributes.name
+      return name === undefined || name === '' ? [] : [name]
+    })
+  const interfaces = (way: string) => nonEmpty([...listed(way), ...parts.filter((part) => part.local === 'interface' && part.attributes.way === way).map((part) => part.attributes.name ?? '')])
   const slots = [
     ...own('slot').map((slot) => defined({ feature: tree.byId.get(xmiRef(slot, 'definingFeature') ?? '')?.attributes.name ?? '', value: valueText(slot.children.find((child) => child.local === 'value'), tree) })),
     ...parts.filter((part) => part.local === 'slot').map((part) => defined({ feature: part.attributes.feature ?? '', value: part.attributes.value })),
@@ -186,13 +195,41 @@ function umlOf(element: XmiElement, metaclass: string, tree: XmiTree, boxes: Rea
   }) as UmlElement
 }
 
+/**
+ * The stereotypes applied at the root of a file by the elements they apply to (`base_…`), in the
+ * file's order, and the stereotypes of its profiles by the profile's URI and their names: found
+ * once a file, not once a box.
+ */
+const APPLIED = new WeakMap<XmiTree, { on: Map<string, XmiElement[]>; stereotypes: Map<string, Map<string, XmiElement>> }>()
+function appliedIn(tree: XmiTree) {
+  let found = APPLIED.get(tree)
+  if (found) return found
+  const on = new Map<string, XmiElement[]>()
+  for (const application of tree.applications) {
+    const bases = new Set(Object.entries(application.attributes).flatMap(([name, value]) => (name.startsWith('base_') ? [value] : [])))
+    for (const base of bases) on.set(base, [...(on.get(base) ?? []), application])
+  }
+  const stereotypes = new Map<string, Map<string, XmiElement>>()
+  for (const profile of tree.root.children) {
+    const uri = profile.attributes.URI
+    if (!isUmlNamespace(profile.ns) || profile.local !== 'Profile' || uri === undefined || stereotypes.has(uri)) continue
+    const named = new Map<string, XmiElement>()
+    for (const one of xmiWalk(profile)) if (xmiTypeOf(one) === 'Stereotype' && one.attributes.name !== undefined && !named.has(one.attributes.name)) named.set(one.attributes.name, one)
+    stereotypes.set(uri, named)
+  }
+  found = { on, stereotypes }
+  APPLIED.set(tree, found)
+  return found
+}
+
 /** The stereotypes applied to an element at the root of the file, in their order, with their tagged values. */
 function stereotypesOf(id: string, tree: XmiTree): { names: string[]; tagged: Record<string, Record<string, string>>; c4?: XmiElement } {
   const names: string[] = []
   // By a map: a stereotype may have any name, `__proto__` too.
   const tagged = new Map<string, Record<string, string>>()
   let c4: XmiElement | undefined
-  const on = tree.applications.filter((one) => Object.entries(one.attributes).some(([name, value]) => name.startsWith('base_') && value === id))
+  const applied = appliedIn(tree)
+  const on = applied.on.get(id) ?? []
   // Drillgram's are numbered (`Order.stereotype.2`): in that order.
   const at = (one: XmiElement) => Number(/\.stereotype\.(\d+)$/.exec(one.id ?? '')?.[1] ?? 0)
   for (const application of [...on].sort((a, b) => at(a) - at(b))) {
@@ -201,8 +238,7 @@ function stereotypesOf(id: string, tree: XmiTree): { names: string[]; tagged: Re
       continue
     }
     // The name as given, when the file made it an XML name: the stereotype's in its profile says it.
-    const profile = [...tree.root.children].find((one) => isUmlNamespace(one.ns) && one.local === 'Profile' && one.attributes.URI === application.ns)
-    const stereotype = profile && [...xmiWalk(profile)].find((one) => xmiTypeOf(one) === 'Stereotype' && one.attributes.name === application.local)
+    const stereotype = applied.stereotypes.get(application.ns)?.get(application.local)
     const name = (stereotype && kept(stereotype)?.attributes.name) ?? application.local
     names.push(name)
     const values = {
@@ -336,6 +372,17 @@ function readOwn(tree: XmiTree): XmiRead {
   return { diagram, places, report: { flavour: 'Drillgram', elements: elements.length, relationships: relationships.length, layout, notes: [] } }
 }
 
+/** The edges that interrupt a region of an activity, by their ids: found once a file, not once a relationship. */
+const INTERRUPTING = new WeakMap<XmiTree, Set<string>>()
+function interruptingEdges(tree: XmiTree): Set<string> {
+  let found = INTERRUPTING.get(tree)
+  if (!found) {
+    found = new Set([...xmiWalk(tree.model)].flatMap((one) => (xmiTypeOf(one) === 'InterruptibleActivityRegion' ? xmiRefs(one, 'interruptingEdge') : [])))
+    INTERRUPTING.set(tree, found)
+  }
+  return found
+}
+
 /** A connection's UML data, from its element; what Drillgram kept, when it is its own file. */
 function connectionOf(node: XmiElement, tree: XmiTree, metaclass: string, own: boolean): UmlConnection {
   const keep = (own && kept(node)?.attributes) || {}
@@ -360,7 +407,7 @@ function connectionOf(node: XmiElement, tree: XmiTree, metaclass: string, own: b
       ? valueText(tree.byId.get(xmiRef(node, 'guard') ?? '')?.children.find((child) => child.local === 'specification'), tree)
       : valueText(node.children.find((child) => child.local === 'guard'), tree)
   const trigger = xmiChildren(node, 'trigger')[0]
-  const interrupted = [...xmiWalk(tree.model)].some((one) => xmiTypeOf(one) === 'InterruptibleActivityRegion' && xmiRefs(one, 'interruptingEdge').includes(id))
+  const interrupted = interruptingEdges(tree).has(id)
   const location = tree.byId.get(xmiRef(node, 'extensionLocation') ?? '')
   const association = type === 'InstanceSpecification' ? tree.byId.get(xmiRef(node, 'classifier') ?? '') : undefined
   return defined({
@@ -472,23 +519,35 @@ const RELATIONSHIP_METACLASSES: Record<string, string> = {
 }
 
 /** The properties whose elements are model elements of their own: an unknown one among them is reported. */
-const MODEL_PROPERTIES = ['packagedElement', 'nestedClassifier', 'ownedBehavior', 'node', 'edge', 'subvertex', 'ownedConnector']
+const MODEL_PROPERTIES = ['packagedElement', 'ownedMember', 'nestedClassifier', 'ownedBehavior', 'node', 'structuredNode', 'edge', 'subvertex', 'ownedConnector', 'ownedReception']
 
-/** An id of the file as a box's id: what an id may not have becomes `_`, one each. */
-function idsFor(): (id: string) => string {
+/** An activity's nodes that hold nodes (UML 2.5.1, 16.11): Drillgram reads what they hold, not themselves. */
+const STRUCTURED_NODES = ['StructuredActivityNode', 'LoopNode', 'ConditionalNode', 'SequenceNode', 'ExpansionRegion']
+
+/**
+ * An id of the file as a box's id: what an id may not have becomes `_`, one each; the same id of the
+ * file gives the same. `fresh` gives an id no other has, for an element whose id of the file an
+ * element before had too (or that has none).
+ */
+function idsFor(): ((id: string) => string) & { fresh: (id: string) => string } {
   const given = new Map<string, string>()
   const taken = new Set<string>()
-  return (id) => {
-    const found = given.get(id)
-    if (found) return found
+  const make = (id: string) => {
     let base = id.replace(/[^A-Za-z0-9_]/g, '_')
     if (!/^[A-Za-z_]/.test(base)) base = `_${base}`
     let made = base
     for (let n = 2; taken.has(made); n++) made = `${base}_${n}`
     taken.add(made)
+    return made
+  }
+  const of = (id: string) => {
+    const found = given.get(id)
+    if (found) return found
+    const made = make(id)
     given.set(id, made)
     return made
   }
+  return Object.assign(of, { fresh: make })
 }
 
 /** Who wrote the file, as far as it says. */
@@ -503,9 +562,26 @@ function flavourOf(tree: XmiTree): string {
   return `XMI ${version === '20131001' ? '2.5' : version}`
 }
 
-/** A message on a gate that binds to no message on the other side (#45): skipped, and said so. */
-function gateNotes(notes: XmiNotes, skipped: number) {
-  for (let n = 0; n < skipped; n++) notes.add('message', 'skipped: on a gate that binds to no message')
+/** A message on a gate that binds to no message on the other side (#45), and one with an end on no lifeline: skipped, and said so. */
+function gateNotes(notes: XmiNotes, read: { skipped: number; lost: number }) {
+  for (let n = 0; n < read.skipped; n++) notes.add('message', 'skipped: on a gate that binds to no message')
+  for (let n = 0; n < read.lost; n++) notes.add('message', 'skipped: an end of it is on no lifeline')
+}
+
+/**
+ * The ends of found and lost messages Enterprise Architect draws (its MessageEndpoint): a class of
+ * no features in the model, which only its extension says is no class. By their ids.
+ */
+function messageEndpoints(tree: XmiTree): Set<string> {
+  const ids = new Set<string>()
+  for (const extension of tree.root.children) {
+    if (!isXmiNamespace(extension.ns) || extension.local !== 'Extension' || !/Enterprise Architect/i.test(extension.attributes.extender ?? '')) continue
+    for (const elements of extension.children) {
+      if (elements.local !== 'elements') continue
+      for (const one of elements.children) if (one.local === 'element' && one.type === 'MessageEndpoint' && one.idref !== undefined) ids.add(one.idref)
+    }
+  }
+  return ids
 }
 
 /** Whether an attribute of a box is a part of it: composite, of no association, in a box that has parts. */
@@ -515,7 +591,23 @@ const isPart = (element: XmiElement, owner: string | undefined) =>
 function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRead {
   const notes = new XmiNotes()
   const layout = readXmiLayout(tree)
+  const looks = readXmiLooks(tree)
+  // A comment a diagram shows is a note of its own (a box's other comment is its description, the first).
+  const shownComment = (node: XmiElement | undefined) => node !== undefined && xmiTypeOf(node) === 'Comment' && node.id !== undefined && looks.shown.has(node.id)
+  const describedBy = (node: XmiElement) => xmiChildren(node, 'ownedComment').find((comment) => !shownComment(comment))
+  const describe = (node: XmiElement) => valueText(describedBy(node), tree)
   const idOf = idsFor()
+  // The ids of the file elements were made for: one given again (UML says once) is made unique, and counted.
+  const made = new Set<string>()
+  const newId = (node: XmiElement, otherwise: string) => {
+    if (node.id === undefined) return idOf.fresh(otherwise)
+    if (!made.has(node.id)) {
+      made.add(node.id)
+      return idOf(node.id)
+    }
+    notes.add('duplicate id', 'made unique: the file gives one id to more than one element')
+    return idOf.fresh(node.id)
+  }
   if (interaction) {
     const found = [...xmiWalk(tree.model)].filter((one) => xmiTypeOf(one) === 'Interaction')
     if (found.length === 0) throw new DiagramFormatError('This file has no interaction to bring into the sequence diagram.')
@@ -534,12 +626,14 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
     for (const _other of found.filter((one) => one !== main && !named.includes(one))) notes.add('interaction', 'skipped: one is read at a time')
     const read = readXmiInteraction(main, tree, { own: false, idOf })
     const referred: Record<string, ReferredInteraction> = {}
+    let messages = read.messages
     for (const one of named) {
       const whole = readXmiInteraction(one, tree, { own: false, idOf })
       referred[idOf(one.id!)] = { name: one.attributes.name ?? '', boxes: whole.boxes, interaction: whole.interaction }
-      gateNotes(notes, whole.skipped)
+      messages += whole.messages
+      gateNotes(notes, whole)
     }
-    gateNotes(notes, read.skipped)
+    gateNotes(notes, read)
     const diagram: Diagram = defined({
       level: 'context' as const,
       title: main.attributes.name,
@@ -550,7 +644,7 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
       referred: Object.keys(referred).length > 0 ? referred : undefined,
     })
     validated(diagram)
-    return { diagram, places: {}, report: { flavour: flavourOf(tree), elements: read.elements.length, relationships: 0, layout: 'none', notes: notes.list } }
+    return { diagram, places: {}, report: { flavour: flavourOf(tree), elements: read.elements.length, relationships: 0, messages, layout: 'none', notes: notes.list } }
   }
 
   // The boxes: every element of a metaclass Drillgram has, in the box around it.
@@ -562,6 +656,7 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
     return undefined
   }
   const stereotyped = (id: string) => stereotypesOf(id, tree)
+  const endpoints = messageEndpoints(tree)
   const later: (() => void)[] = []
   // An interaction overview (UML 2.5.1, 17.10; #42): a call behavior action of an interaction is
   // its node, an inline interaction when its activity owns the interaction, else an interaction use.
@@ -580,10 +675,15 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
   }
   // OCL constraints (J113, #42): which are in OCL, their text, what they constrain.
   const onRelationships: { relationship: string; constraint: string }[] = []
-  const isOcl = (node: XmiElement) => {
+  /** The language a constraint's specification names; none when it names none, or an empty one. */
+  const languageOf = (node: XmiElement) => {
     const said = node.children.find((child) => child.local === 'specification')
     const language = said && (said.children.find((child) => child.local === 'language')?.text ?? said.attributes.language)
-    return language === undefined || /^ocl$/i.test(language.trim())
+    return language === undefined || language.trim() === '' ? undefined : language.trim()
+  }
+  const isOcl = (node: XmiElement) => {
+    const language = languageOf(node)
+    return language === undefined || /^ocl$/i.test(language)
   }
   /** A constraint's OCL: its body when that says its clauses, else the body as a clause of that kind and its name. */
   const oclOf = (node: XmiElement, kind: string) => {
@@ -605,6 +705,12 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
   const visit = (node: XmiElement) => {
     // What is XMI's, and a reference to an element of another file (`href`), is no element of the model.
     if (isXmiNamespace(node.ns) || node.attributes.href !== undefined) return
+    if (node.id !== undefined && endpoints.has(node.id)) {
+      notes.add('found or lost message end', 'skipped: no element of the model, but where Enterprise Architect draws a message from or to')
+      return
+    }
+    // A component's provided and required interfaces (Enterprise Architect's) are its own: read with it.
+    if ((node.local === 'provided' || node.local === 'required') && node.ns === '') return
     const type = xmiTypeOf(node)
     const around = aroundOf(node)
     const aroundMetaclass = around && metaclassOf.get(around)
@@ -615,7 +721,7 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
     const call = callOf(node)
     if (call) metaclass = call.metaclass
     if (metaclass !== undefined && node !== tree.model) {
-      const id = idOf(node.id ?? `${type}${elements.length + 1}`)
+      const id = newId(node, `${type}${elements.length + 1}`)
       const port = metaclass === 'Port'
       const vertex = isStateVertex(metaclass)
       // A vertex in a state's region stands in that state, in its region.
@@ -627,7 +733,7 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
         id,
         kind: 'box' as const,
         name: node.attributes.name ?? '',
-        description: descriptionOf(node, tree),
+        description: describe(node),
         inside: !port && around ? boxOf.get(around)!.id : undefined,
         region,
         attachedTo: port && around ? boxOf.get(around)!.id : undefined,
@@ -635,7 +741,7 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
       // Its UML data once every box is known: a part is no attribute of the box it stands in.
       const known = metaclass
       later.push(() => {
-        const uml = umlOf(node, known, tree, new Set(boxOf.keys()), {}, [])
+        const uml = umlOf(node, known, tree, boxNodes, {}, [])
         const tidy = tidyUmlElement({ ...uml, ...(junction && { kind: 'choice' }), ...(call && { interaction: call.interaction }), stereotypes: [...(type === 'Device' ? ['device'] : []), ...names], taggedValues: tagged })
         if (tidy) box.uml = tidy
       })
@@ -645,9 +751,28 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
     } else if (type === 'Constraint' && constrainedRelationship(node) !== undefined && isOcl(node)) {
       // A constraint of a relationship (#42): a constraint on it, its body an invariant of its name.
       const specification = oclOf(node, 'inv')
-      const id = idOf(node.id ?? `constraint${elements.length + 1}`)
+      const id = newId(node, `constraint${elements.length + 1}`)
       elements.push(defined({ id, kind: 'box' as const, name: node.attributes.name ?? constraintName(specification), shape: 'stickyNote' as const, uml: { metaclass: 'Constraint' as const, specification } }))
       onRelationships.push({ relationship: constrainedRelationship(node)!, constraint: id })
+      return
+    } else if (type === 'Comment' && shownComment(node)) {
+      // A comment a diagram shows (a note of EA, a comment of UMLDI): a note there, stuck on the
+      // first box it annotates, else in the box around it.
+      const id = newId(node, `comment${elements.length + 1}`)
+      const note: DiagramElement = defined({ id, kind: 'box' as const, name: valueText(node, tree) ?? '', shape: 'stickyNote' as const, inside: around ? boxOf.get(around)!.id : undefined })
+      later.push(() => {
+        const on = xmiRefs(node, 'annotatedElement').map((ref) => tree.byId.get(ref)).map((one) => one && boxOf.get(one)).find((one) => one !== undefined)
+        if (!on) return
+        note.attachedTo = on.id
+        if (on.inside === undefined) delete note.inside
+        else note.inside = on.inside
+      })
+      boxOf.set(node, note)
+      elements.push(note)
+      return
+    } else if (type === 'Comment') {
+      const owner = node.local === 'ownedComment' ? node.parent : undefined
+      if (!(owner && boxOf.has(owner) && describedBy(owner) === node)) notes.add('comment', owner && boxOf.has(owner) ? 'skipped: a box keeps one comment, as its description' : 'skipped: on no diagram and of no box')
       return
     } else if (type === 'Constraint' && node.local === 'ownedRule' && around && !RELATIONSHIP_METACLASSES[xmiTypeOf(node.parent!) ?? '']) {
       // A constraint of a box: in OCL (UML 10/15, J113) a constraint stuck on it, its body an
@@ -658,7 +783,7 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
       const said = node.children.find((child) => child.local === 'specification')
       const body = valueText(said, tree) ?? ''
       const name = node.attributes.name
-      const id = idOf(node.id ?? `constraint${elements.length + 1}`)
+      const id = newId(node, `constraint${elements.length + 1}`)
       if (isOcl(node)) {
         const owner = node.parent!
         const ofOperation = xmiTypeOf(owner) === 'Operation'
@@ -668,7 +793,7 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
         elements.push(defined({ id, kind: 'box' as const, name: name ?? constraintName(specification), shape: 'stickyNote' as const, attachedTo: on.id, inside: on.inside, uml: { metaclass: 'Constraint' as const, specification } }))
         return
       }
-      const language = said && (said.children.find((child) => child.local === 'language')?.text ?? said.attributes.language)
+      const language = languageOf(node)
       elements.push(defined({ id, kind: 'box' as const, name: name ? `${name}: {${body}}` : `{${body}}`, shape: 'stickyNote' as const, attachedTo: on.id, inside: on.inside }))
       notes.add('constraint', `read as a note: not OCL but ${language}`)
       return
@@ -676,14 +801,25 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
       // One a node of an overview calls is read whole below (#42).
       if (!called.has(node)) notes.add('interaction', 'skipped: open a sequence diagram to import it')
       return
+    } else if (type !== undefined && STRUCTURED_NODES.includes(type)) {
+      notes.add(type, 'read through: Drillgram has no structured node, the nodes in it are read')
+    } else if (type === 'Profile') {
+      // A profile's stereotypes are read where they are applied; what else it holds is counted.
+      for (const one of xmiWalk(node)) {
+        const held = one === node ? undefined : xmiTypeOf(one)
+        if (held !== undefined && MODEL_PROPERTIES.includes(one.local) && (BOX_METACLASSES[held] !== undefined || /Action$/.test(held))) notes.add(held, 'skipped: in a profile')
+      }
+      return
     } else if (type !== undefined && MODEL_PROPERTIES.includes(node.local) && !RELATIONSHIP_METACLASSES[type] && !CONTAINERS.includes(type) && !SERVING.test(type) && !(type === 'InstanceSpecification')) {
       notes.add(type, 'skipped: not supported')
       return
     }
-    if (type === 'Profile' || type === 'Stereotype') return
+    if (type === 'Stereotype') return
     for (const child of node.children) visit(child)
   }
   visit(tree.model)
+  // Every box is known now: once, not once a box.
+  const boxNodes: ReadonlySet<XmiElement> = new Set(boxOf.keys())
   for (const fill of later) fill()
 
   // A package around all is unwrapped: its parts stand on the diagram itself.
@@ -697,7 +833,9 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
   }
 
   // The relationships between two boxes.
-  const boxById = new Map([...boxOf].map(([node, box]) => [node.id ?? '', box]))
+  // An id the file gives more than one element refers to the first, as `tree.byId` has it.
+  const boxById = new Map<string, DiagramElement>()
+  for (const [node, box] of boxOf) if (!boxById.has(node.id ?? '')) boxById.set(node.id ?? '', box)
   const endBox = (id: string | undefined): DiagramElement | undefined => {
     if (id === undefined) return undefined
     const found = boxById.get(id)
@@ -723,12 +861,13 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
     if (made) return made
     const { names, tagged } = stereotyped(port.id ?? '')
     const uml = tidyUmlElement({ ...umlOf(port, 'Port', tree, new Set(boxOf.keys()), {}, []), stereotypes: names, taggedValues: tagged })
-    const box: DiagramElement = defined({ id: idOf(`${through}.${role}`), kind: 'box' as const, name: port.attributes.name ?? '', description: descriptionOf(port, tree), attachedTo: part.id, uml })
+    const box: DiagramElement = defined({ id: idOf(`${through}.${role}`), kind: 'box' as const, name: port.attributes.name ?? '', description: describe(port), attachedTo: part.id, uml })
     portsOfParts.set(key, box)
     elements.push(box)
     return box
   }
   const relationships: Relationship[] = []
+  const lineOf = new Map<XmiElement, Relationship>()
   for (const node of xmiWalk(tree.model)) {
     const type = xmiTypeOf(node)
     const link = type === 'InstanceSpecification' && tree.byId.get(xmiRef(node, 'classifier') ?? '')?.type === 'Association'
@@ -741,7 +880,7 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
       case 'CommunicationPath': {
         const ends = memberEnds(node, tree)
         if (ends.length > 2) {
-          notes.add('association of more than two ends', 'skipped')
+          notes.add('association', 'skipped: of more than two ends')
           continue
         }
         ;[from, to] = ends.map((end) => endBox(xmiRef(end, 'type')))
@@ -786,14 +925,41 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
       default:
         ;[from, to] = [ownerOf(node) ?? endBox(xmiRef(node, 'client')), endBox(xmiRef(node, 'supplier'))]
     }
+    // Enterprise Architect draws a provided or required interface of a component (read as its
+    // `provided` and `required`) as a realization or a usage of it.
+    const interfaceOf = tree.byId.get(xmiRef(node, 'supplier') ?? '')
+    if (!to && interfaceOf && ['provided', 'required'].includes(interfaceOf.local) && interfaceOf.parent && boxOf.has(interfaceOf.parent)) continue
     if (!from || !to) {
       notes.add(type!, 'skipped: an end is no element read')
       continue
     }
     const uml = tidyUmlConnection(connectionOf(node, tree, metaclass, false))
     const constraints = onRelationships.filter((one) => one.relationship === node.id).map((one) => one.constraint)
-    relationships.push(defined({ from: from.id, to: to.id, label: NAMELESS.includes(type!) ? undefined : node.attributes.name, uml, constraints: nonEmpty(constraints) }) as Relationship)
+    const relationship = defined({ from: from.id, to: to.id, label: NAMELESS.includes(type!) ? undefined : node.attributes.name, uml, constraints: nonEmpty(constraints) }) as Relationship
+    lineOf.set(node, relationship)
+    relationships.push(relationship)
   }
+
+  // The looks of the file's diagrams (EA's colours): a box's fill and a line's colour, the nearest
+  // of ours; what Drillgram has no place for is counted.
+  const read = new Set(elements)
+  for (const [node, box] of boxOf) {
+    const look = node.id === undefined ? undefined : looks.boxes.get(node.id)
+    if (!look || !read.has(box)) continue
+    const fill = look.fill === undefined ? undefined : nearestFillColour(look.fill)
+    if (fill !== undefined) box.fill = fill
+    if (look.border !== undefined) notes.add('border colour', 'left out: a box has no colour of its own for its border in Drillgram')
+    if (look.text !== undefined) notes.add('text colour', 'left out: a box has no colour of its own for its text in Drillgram')
+    if (look.width !== undefined && look.width > 1) notes.add('line width', 'left out: Drillgram draws every line as wide')
+  }
+  for (const [node, relationship] of lineOf) {
+    const look = node.id === undefined ? undefined : looks.lines.get(node.id)
+    if (!look) continue
+    const colour = look.colour === undefined ? undefined : nearestLineColour(look.colour)
+    if (colour !== undefined) relationship.colour = colour
+    if (look.width !== undefined && look.width > 1) notes.add('line width', 'left out: Drillgram draws every line as wide')
+  }
+  for (let n = 0; n < looks.fonts; n++) notes.add('font', 'of a UML style left out: Drillgram draws every text in its own font')
 
   // The partitions and interruptible regions of activities: frames.
   const frames: DiagramFrame[] = []
@@ -807,11 +973,14 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
     if (isGroupStyle(style)) frames.push(defined({ id: idOf(node.id ?? `frame${frames.length + 1}`), name: node.attributes.name ?? '', style, parent, members }))
   }
 
+  // Those on the diagram, and those inside another box (the editor puts each on the view inside its box).
   const places: XmiPlaces = {}
+  const inside: XmiPlaces = {}
   for (const [id, at] of Object.entries(layout.places)) {
     const box = boxById.get(id)
-    if (box && box.inside === undefined) places[box.id] = at
+    if (box) (box.inside === undefined ? places : inside)[box.id] = at
   }
+  const laidOut = Object.keys(places).length + Object.keys(inside).length > 0
   // A file of an interaction and nothing else is that interaction, wherever it is imported (#42):
   // the editor brings it into a sequence diagram of its own, a timing diagram when it is one.
   if (elements.length === 0 && relationships.length === 0 && [...xmiWalk(tree.model)].some((one) => xmiTypeOf(one) === 'Interaction')) return readForeign(tree, true, true)
@@ -820,7 +989,7 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
   for (const interaction of called) {
     const read = readXmiInteraction(interaction, tree, { own: false, idOf })
     referred[idOf(interaction.id!)] = { name: interaction.attributes.name ?? '', boxes: read.boxes, interaction: read.interaction }
-    gateNotes(notes, read.skipped)
+    gateNotes(notes, read)
   }
   const diagram: Diagram = defined({
     level: 'context' as const,
@@ -835,7 +1004,8 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
   return {
     diagram,
     places,
-    report: { flavour: flavourOf(tree), elements: elements.length, relationships: relationships.length, layout: Object.keys(places).length === 0 ? 'none' : layout.kind, notes: notes.list },
+    ...(Object.keys(inside).length > 0 && { inside }),
+    report: { flavour: flavourOf(tree), elements: elements.length, relationships: relationships.length, layout: laidOut ? layout.kind : 'none', notes: notes.list },
   }
 }
 

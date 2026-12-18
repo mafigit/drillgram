@@ -439,18 +439,30 @@ boxes and a report (`XmiReport`, in words `xmiReportText`); `xmiFormat.parse` gi
   box of the port's name stuck on the part, made once for each part and port, so the line runs
   between the ports on the right parts' borders; the type's own port stays on the type.
   Types and references as attributes, `xmi:idref` children or `href`s; Enterprise Architect's own
-  types (`EAJava_String`) by their name; an unlimited bound `-1` is `*`.
+  types (`EAJava_String`) by their name; an unlimited bound `-1` is `*`. An element without
+  `xmi:type` (Eclipse UML2 and Papyrus leave it out where the property's type is the element's) is
+  the metaclass its property holds in UML's metamodel (`PROPERTY_TYPES` in `xmiDom.ts`: a
+  `generalization`, a `transition`, a `region`; a `subvertex` a pseudostate when it says its kind,
+  else a state). UML 2.0's `ownedMember` (Visual Paradigm) is read as a packaged element. Enterprise
+  Architect's `provided` and `required` of a component are its provided and required interfaces,
+  the realization or usage it draws to one no line. An id the file gives twice: the second element
+  gets one of its own, a reference goes to the first, and the report counts it. XMI 1.x is refused
+  in plain words. Reading grows with the file: what is looked up for each box or line (the
+  interrupting edges, the stereotypes applied) is indexed once a file.
 - **A constraint of a box** (`ownedRule`) in OCL, or in no language said, is a constraint (J113)
   stuck on it: its body, an invariant of its name (`inv positive: watts > 0`) unless it says its
   clauses itself. A rule of an operation (#42) is its precondition, postcondition or body, as the
   operation names it, under the operation's context (`context Account::withdraw(amount :
   Integer) : Integer` then `pre enough: amount <= balance`), stuck on its class. A constraint of a
   relationship (one that names it, or an association's rule) is a constraint on that
-  relationship. A transition's guard stays its guard. **Read otherwise, and said:** a constraint in another language as a note stuck
-  on it, a junction as a choice, a device as a node «device». **Skipped, and
+  relationship. A transition's guard stays its guard. An empty language is none said. **Read otherwise, and said:** a constraint in another language as a note stuck
+  on it, a junction as a choice, a device as a node «device», a structured activity node as the
+  nodes in it. **Skipped, and
   said:** an element of a metaclass Drillgram has not ("1 InformationFlow skipped: not supported"),
-  a relationship whose end is no box read, an association of more than two ends, an interaction
-  outside a sequence diagram (but those an overview calls, below).
+  a reception, what a profile holds besides its stereotypes (read where they are applied), the
+  class Enterprise Architect writes for the end of a found or lost message (its extension's
+  `MessageEndpoint`), a relationship whose end is no box read, an association of more than two
+  ends, an interaction outside a sequence diagram (but those an overview calls, below).
 - **Layout:** UMLDI's shapes (`umldi:UMLShape`, `dc:Bounds`) when the file has them, else
   Enterprise Architect's diagram geometry (`xmiReadLayout.ts`): the first diagram that shows a box
   places it, of any kind (a timing diagram and an interaction overview too, #42), with its size
@@ -462,8 +474,10 @@ boxes and a report (`XmiReport`, in words `xmiReportText`); `xmiFormat.parse` gi
   `DiagramEditor.vue`, the event's `places` with `width` and `height`, `View.sizes`), never smaller
   than its text needs, as a card resized by hand (J68); a card that has a size of its own (a port,
   a sticky note, a pseudostate, a control node: `ownSize`) keeps it. A frame is as large as what
-  it holds, and a box inside another comes onto that box's view, arranged: neither takes a size from
-  the file;
+  it holds. In another tool's file a box inside another (a package's class) comes onto that box's
+  view where the file draws it, as they stand to each other there and as large as the file says,
+  its text fitting (`XmiRead.inside`, `placesInside` in `apps/web` `lib/drawnPlaces.ts`); one the
+  file does not place goes where there is room;
   a file without layout is arranged by the layout engine. The file is read in a worker (`apps/web`
   `workers/xmi.worker.ts`), as "Arrange" runs. The reader is `@drillgram/model/xmi-read`
   (`xmiReadEntry.ts`), apart from the model's index (J72): importing it puts it in place for
@@ -478,7 +492,10 @@ boxes and a report (`XmiReport`, in words `xmiReportText`); `xmiFormat.parse` gi
   and without being asked from a file that holds nothing else, #42, which then comes in as a
   sequence diagram of its own, or a timing diagram, below): the file's first that no interaction
   use of the file refers to, its lifelines boxes of their names, its messages in the order of their
-  sending occurrences, its combined fragments and interaction uses. An interaction use is a `ref`
+  sending occurrences (found through each message's `sendEvent` and `receiveEvent`, whatever the
+  tool calls the occurrence: Enterprise Architect's `OccurrenceSpecification`, Visual Paradigm's
+  `EventOccurrence`; one with an end on no lifeline skipped and said), its combined fragments and
+  interaction uses; the report says how many messages it read. An interaction use is a `ref`
   that names the interaction it refers to (#43): that one and those its refs refer to in turn are
   read whole (`Diagram.referred`) and come in as sequence diagrams of their own beside the view,
   as an overview's do (`importNamedInteractions`, from `importInteractionAnywhere`); the refs

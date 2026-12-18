@@ -53,6 +53,14 @@ describe('landscapeOf', () => {
 })
 
 describe('gatherSources', () => {
+  it('gives a system named __proto__ an id it can stand under', () => {
+    // An id is a key of a view's positions, and `__proto__` is no key of a plain object.
+    const team = addObject(emptyWorkspace(), ROOT_VIEW_ID, 'softwareSystem', '__proto__')
+    const ws = gatherSources(emptyWorkspace(), [landscapeOf(team, 'ws-p', 'Odd team')])
+    expect(idOf(ws, '__proto__')).not.toBe('__proto__')
+    expect(() => validateWorkspace(ws)).not.toThrow()
+  })
+
   it('brings each source in as linked boxes on the Overview, and the same box of two sources is one', () => {
     const ws = gatherSources(emptyWorkspace(), [A(), B()])
     expect(() => validateWorkspace(ws)).not.toThrow()

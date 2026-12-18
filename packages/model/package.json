@@ -11,7 +11,9 @@
     "./xmi-read": "./src/xmiReadEntry.ts",
     "./excalidraw": "./src/diagram/excalidraw.ts",
     "./tutorial-integrity": "./src/tutorial/integrity.ts",
-    "./drawio": "./src/diagram/drawioRead.ts"
+    "./drawio": "./src/diagram/drawioRead.ts",
+    "./d2-read": "./src/diagram/d2Read.ts",
+    "./plantuml": "./src/diagram/plantumlRead.ts"
   },
   "types": "./src/index.ts",
   "scripts": {

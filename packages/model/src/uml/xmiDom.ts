@@ -34,9 +34,11 @@ export function xmlDecode(text: string): string {
   // Most values hold no reference: the import reads every attribute (#43).
   if (!text.includes('&')) return text
   return text.replace(/&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z]+);/g, (whole, name: string) => {
-    if (name.startsWith('#x')) return String.fromCodePoint(parseInt(name.slice(2), 16))
-    if (name.startsWith('#')) return String.fromCodePoint(parseInt(name.slice(1), 10))
-    return ENTITIES[name] ?? whole
+    if (!name.startsWith('#')) return ENTITIES[name] ?? whole
+    const code = name.startsWith('#x') ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10)
+    // Unicode ends at U+10FFFF: a number past it is no character, and the file no XML.
+    if (code > 0x10ffff) throw new DiagramFormatError(`This is no XML: ${whole} refers to no character.`)
+    return String.fromCodePoint(code)
   })
 }
 
@@ -116,8 +118,65 @@ export function* xmiWalk(element: XmiElement): Generator<XmiElement> {
   }
 }
 
-/** The metaclass of an element of the model: its `xmi:type`, or its tag when that is UML's (`uml:Model`). */
-export const xmiTypeOf = (element: XmiElement): string | undefined => element.type ?? (isUmlNamespace(element.ns) ? element.local : undefined)
+/**
+ * The metaclass a property of UML 2.5.1's metamodel holds when that is concrete: XMI leaves out
+ * `xmi:type` where it is the property's own type, and Eclipse UML2 and Papyrus do so (a
+ * `generalization`, a `transition`, a `region`). A `subvertex` (a Vertex, abstract) is a pseudostate
+ * when it says its kind, else a state.
+ */
+const PROPERTY_TYPES: Record<string, string> = {
+  generalization: 'Generalization',
+  interfaceRealization: 'InterfaceRealization',
+  substitution: 'Substitution',
+  include: 'Include',
+  extend: 'Extend',
+  extensionPoint: 'ExtensionPoint',
+  transition: 'Transition',
+  region: 'Region',
+  connectionPoint: 'Pseudostate',
+  trigger: 'Trigger',
+  ownedConnector: 'Connector',
+  end: 'ConnectorEnd',
+  deployment: 'Deployment',
+  manifestation: 'Manifestation',
+  nestedNode: 'Node',
+  packageImport: 'PackageImport',
+  packageMerge: 'PackageMerge',
+  elementImport: 'ElementImport',
+  profileApplication: 'ProfileApplication',
+  ownedAttribute: 'Property',
+  ownedEnd: 'Property',
+  ownedOperation: 'Operation',
+  ownedParameter: 'Parameter',
+  ownedLiteral: 'EnumerationLiteral',
+  ownedReception: 'Reception',
+  ownedComment: 'Comment',
+  ownedRule: 'Constraint',
+  ownedUseCase: 'UseCase',
+  ownedStereotype: 'Stereotype',
+  slot: 'Slot',
+  lifeline: 'Lifeline',
+  message: 'Message',
+  operand: 'InteractionOperand',
+  formalGate: 'Gate',
+  actualGate: 'Gate',
+  cfragmentGate: 'Gate',
+  partition: 'ActivityPartition',
+  subpartition: 'ActivityPartition',
+}
+
+/**
+ * The metaclass of an element of the model: its `xmi:type`, or its tag when that is UML's
+ * (`uml:Model`), or what its property holds (`PROPERTY_TYPES`) when it is an element of its own,
+ * no reference (`xmi:idref`, `href`).
+ */
+export const xmiTypeOf = (element: XmiElement): string | undefined => {
+  if (element.type !== undefined) return element.type
+  if (element.ns !== '') return isUmlNamespace(element.ns) ? element.local : undefined
+  if (element.parent === undefined || element.idref !== undefined || element.attributes.href !== undefined) return undefined
+  if (element.local === 'subvertex') return element.attributes.kind === undefined ? 'State' : 'Pseudostate'
+  return Object.hasOwn(PROPERTY_TYPES, element.local) ? PROPERTY_TYPES[element.local] : undefined
+}
 
 /** The ids a property refers to: in its attribute, or in children of its name (`xmi:idref`). */
 export function xmiRefs(element: XmiElement, property: string): string[] {

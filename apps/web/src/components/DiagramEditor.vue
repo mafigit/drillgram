@@ -192,6 +192,7 @@ import {
   stereotypesAvailable,
   xmiReportText,
   excalidrawReportText,
+  textReportText,
   drawioReportText,
   ownSize,
   sysmlDiagramOfView,
@@ -354,9 +355,10 @@ import type { Reach } from '../lib/arrangeNested'
 import { readXmiInBackground } from '../lib/xmiImport'
 import { editSysmlViewInBackground, readSysmlFilesInBackground, readSysmlInBackground } from '../lib/sysmlImport'
 import type { SysmlFile } from '@drillgram/model/sysml-text'
-import { drawnPlaces } from '../lib/drawnPlaces'
+import { drawnPlaces, placesInside } from '../lib/drawnPlaces'
 import { laidOut } from '../lib/laidOut'
 import { readExcalidrawInBackground } from '../lib/excalidrawImport'
+import { readPlantUmlInBackground } from '../lib/plantumlImport'
 import { readDrawioInBackground } from '../lib/drawioImport'
 import { sysmlPlaces } from '../lib/sysmlPlaces'
 import { sysmlViewPlaces } from '../lib/sysmlViewPlaces'
@@ -1211,6 +1213,7 @@ function agentEditorOf(): AgentEditor {
     importDiagram: asAgent(bringDiagram),
     importXmi: asAgent(bringXmi),
     importExcalidraw: asAgent(bringExcalidraw),
+    importPlantUml: asAgent(bringPlantUml),
     importDrawio: asAgent(bringDrawio),
     importSysml: asAgent(bringSysml),
     exportScene,
@@ -3986,8 +3989,23 @@ async function sizedByFile(
 async function bringXmi(text: string, signal?: AbortSignal): Promise<string> {
   const read = await readXmiInBackground(text, interactionView.value)
   signal?.throwIfAborted()
-  await bringDiagram(read.diagram, signal, read.places)
+  // What stands in a package goes on the view inside it, where the file draws it there, as large as
+  // its text needs at least.
+  const inside = await sizedByFile(read.diagram.elements, placesInside(read.diagram.elements, read.inside ?? {}))
+  signal?.throwIfAborted()
+  await bringDiagram(read.diagram, signal, read.places, inside.places)
   return xmiReportText(read.report)
+}
+
+/**
+ * Import PlantUML (J187): read off the main thread, brought as any diagram (a sequence diagram as one
+ * of its own), laid out by the engine. Says in words what came and what was left out.
+ */
+async function bringPlantUml(text: string, signal?: AbortSignal): Promise<string> {
+  const read = await readPlantUmlInBackground(text)
+  signal?.throwIfAborted()
+  await bringDiagram(read.diagram, signal)
+  return textReportText(read)
 }
 
 /**
@@ -6557,6 +6575,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           :bring="bringDiagram"
           :bring-xmi="bringXmi"
           :bring-excalidraw="bringExcalidraw"
+          :bring-plant-uml="bringPlantUml"
           :bring-drawio="bringDrawio"
           :bring-sysml="importSysml"
           :gather="viewId === ROOT_VIEW_ID && !guest"

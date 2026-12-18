@@ -2,10 +2,10 @@
 import { computed, nextTick, ref } from 'vue'
 import { CombineIcon, ContainerIcon, ExternalLinkIcon, FileCodeIcon, FolderUpIcon, LibraryBigIcon, FileTextIcon, FileUpIcon, LoaderCircleIcon, NetworkIcon, PenToolIcon, StickyNoteIcon } from '@lucide/vue'
 import type { MenuEntry } from '../lib/menuEntry'
-import { composeFormat, d2Format, drawioFormat, excalidrawFormat, isDrawioText, isExcalidrawText, mermaidFormat, miroPastedDiagram, miroPdfPagesDiagram, readMiroBoard, xmiFormat } from '@drillgram/model'
-import { isSysmlText, parseDiagramText } from '../lib/pastedKind'
+import { composeFormat, d2Format, drawioFormat, excalidrawFormat, isDrawioText, isExcalidrawText, isPlantUmlText, mermaidFormat, miroPastedDiagram, miroPdfRead, readMiroBoard, textReportText, xmiFormat } from '@drillgram/model'
+import { isSysmlText, loadD2Reader, readDiagramText } from '../lib/pastedKind'
 import { loadXmiReader } from '../lib/lazyModel'
-import type { Diagram } from '@drillgram/model'
+import type { Diagram, TextRead } from '@drillgram/model'
 import type { SysmlFile } from '@drillgram/model/sysml-text'
 import { chosenSysmlFiles } from '../lib/sysmlImport'
 import { Button } from '@/components/ui/button'
@@ -25,6 +25,8 @@ const props = defineProps<{
   bringXmi?: (text: string) => Promise<string>
   /** Read an Excalidraw drawing off the main thread and put it on the open one (J180); answers with what came and was left out, in words. */
   bringExcalidraw?: (text: string) => Promise<string>
+  /** Read PlantUML off the main thread and put it on the open one (J187); answers with what came and was left out, in words. */
+  bringPlantUml?: (text: string) => Promise<string>
   /** Read a draw.io diagram off the main thread and put it on the open one (J182); answers with what came and was left out, in words. */
   bringDrawio?: (text: string) => Promise<string>
   /** Read SysML v2 text, or a folder's files as one model (J150), and put it on the open one (J141), off the main thread; throws with its line and column (and file) where it does not read. */
@@ -36,6 +38,8 @@ const props = defineProps<{
 /** The catalogue of examples (J90), or the dialog that gathers a landscape (J99), was asked for: the editor opens it. */
 const emit = defineEmits<{ examples: []; gather: [] }>()
 
+/** PlantUML (J187): read by its own import, off the main thread; the export writes it too (plantumlFormat). */
+const PLANTUML_FORMAT = { id: 'plantuml', name: 'PlantUML' }
 /** SysML v2 (J141): read by the import alone; its writer (SysML 3/10) is still to come. */
 const SYSML_FORMAT = { id: 'sysml', name: 'SysML v2' }
 /** The languages chosen on purpose, last in the menu: UML's XMI, SysML v2 (J117). */
@@ -46,17 +50,25 @@ const DRAWN = new Set<string>([excalidrawFormat.id, drawioFormat.id])
 const FORMATS: { format: { id: string; name: string }; hint: string; accept: string; icon: typeof FileCodeIcon; example: string }[] = [
   {
     format: mermaidFormat,
-    hint: 'A C4, flowchart or class diagram',
+    hint: 'C4, flowchart, class, state, sequence',
     accept: '.mmd,.mermaid,.md,.txt',
     icon: FileCodeIcon,
     example: 'C4Context\n  Person(customer, "Customer")\n  System(shop, "Online Shop")\n  Rel(customer, shop, "Places orders in")',
   },
   {
     format: d2Format,
-    hint: 'As the D2 export writes it',
+    hint: 'Written by any tool',
     accept: '.d2,.txt',
     icon: FileTextIcon,
     example: 'vars: {\n  c4-level: context\n}\n"customer": "Customer\\n[Person]" {\n}',
+  },
+  // J187: UML of any tool, its kind told by what reads (class, sequence, state, activity, ...).
+  {
+    format: PLANTUML_FORMAT,
+    hint: 'UML: class, sequence, state, activity',
+    accept: '.puml,.plantuml,.pu,.iuml,.wsd,.txt',
+    icon: FileCodeIcon,
+    example: '@startuml\nclass Order {\n  +total : Money\n}\nOrder *-- LineItem\n@enduml',
   },
   // J100: its services become containers of the open software system, or of a new one.
   {
@@ -75,12 +87,13 @@ const FORMATS: { format: { id: string; name: string }; hint: string; accept: str
     icon: PenToolIcon,
     example: '{\n  "type": "excalidraw",\n  "elements": [ … ]\n}',
   },
-  // J182: a .drawio file or shapes copied in draw.io; its first page comes in as it is drawn, what
-  // has no shape of ours kept as drawn (J181).
+  // J182: a .drawio file, a .drawio.svg (the picture holds the file) or shapes copied in draw.io;
+  // its first page that has something comes in as it is drawn, what has no shape of ours kept as
+  // drawn (J181). A .drawio.png holds it too, but the file is read as text here: not offered.
   {
     format: drawioFormat,
     hint: 'A diagram, or copied shapes',
-    accept: '.drawio,.dio,.xml,.txt',
+    accept: '.drawio,.dio,.svg,.xml,.txt',
     icon: NetworkIcon,
     example: '<mxfile>\n  <diagram name="Page-1">…</diagram>\n</mxfile>',
   },
@@ -178,7 +191,8 @@ async function openSysmlFiles(event: Event, folder: boolean) {
 // board read by the browser through Miro's REST API with the user's token. The token is used for
 // this import only: it is kept nowhere, not even in this dialog once it closes.
 const miro = ref(false)
-const pasted = ref<{ diagram: Diagram; summary: string }>()
+/** What was pasted or opened, to bring: a PDF's with what its reading left out, said once it is in (J185). */
+const pasted = ref<{ diagram: Diagram; summary: string; read?: TextRead }>()
 const board = ref('')
 const token = ref('')
 const byLink = ref(false)
@@ -222,9 +236,10 @@ async function openPdf(event: Event) {
   reading.value = true
   try {
     const { readPdfDrawings } = await import('../lib/pdfDrawing')
-    const diagram = miroPdfPagesDiagram(await readPdfDrawings(await file.arrayBuffer()))
+    const read = miroPdfRead(await readPdfDrawings(await file.arrayBuffer()))
+    const { diagram } = read
     if (diagram.elements.length === 0) throw new Error('Drillgram found no boxes in this PDF. Export the board from Miro as a vector PDF.')
-    pasted.value = { diagram, summary: summary(diagram, file.name) }
+    pasted.value = { diagram, summary: summary(diagram, file.name), read }
   } catch (error) {
     problem.value =
       error instanceof Error && error.name !== 'InvalidPDFException' ? error.message : 'This file is no PDF Drillgram can read. Export the board from Miro as a vector PDF.'
@@ -240,7 +255,13 @@ async function bringBoard() {
   problem.value = undefined
   working.value = true
   try {
+    const read = pasted.value?.read
     await props.bring(pasted.value?.diagram ?? (await readMiroBoard(board.value, token.value)))
+    if (read) {
+      working.value = false
+      await nextTick()
+      report.value = { from: 'Miro', text: textReportText(read) }
+    }
     miro.value = false
     token.value = ''
   } catch (error) {
@@ -293,6 +314,22 @@ async function bring() {
     }
     return
   }
+  // PlantUML (J187), chosen or pasted where another format was: read off the main thread.
+  if (props.bringPlantUml && (item.format.id === PLANTUML_FORMAT.id || (item.format.id !== xmiFormat.id && isPlantUmlText(text.value)))) {
+    working.value = true
+    try {
+      const said = await props.bringPlantUml(text.value)
+      working.value = false
+      await nextTick()
+      report.value = { from: PLANTUML_FORMAT.name, text: said }
+      chosen.value = undefined
+    } catch (error) {
+      problem.value = error instanceof Error ? error.message : String(error)
+    } finally {
+      working.value = false
+    }
+    return
+  }
   // A draw.io diagram (J182), chosen or pasted where another format was: read off the main thread.
   if (props.bringDrawio && (item.format.id === drawioFormat.id || isDrawioText(text.value))) {
     working.value = true
@@ -338,18 +375,27 @@ async function bring() {
     }
     return
   }
-  let diagram: Diagram
+  let read: { read: TextRead; from: string }
   try {
     // XMI read here, not in the editor's worker: its reader comes when it is needed (J72).
     if (item.format.id === xmiFormat.id) await loadXmiReader()
-    diagram = parseDiagramText(item.format.id, text.value)
+    // D2 written anywhere (J185): its reader comes when it is needed, as XMI's.
+    if (item.format.id === d2Format.id) await loadD2Reader()
+    read = readDiagramText(item.format.id, text.value)
   } catch (error) {
     problem.value = error instanceof Error ? error.message : String(error)
     return
   }
   working.value = true
   try {
-    await props.bring(diagram)
+    await props.bring(read.read.diagram)
+    // A text of another tool says what came and what was left out, as a drawing does (J185); a
+    // Compose file brings its services and says nothing.
+    if (item.format.id !== composeFormat.id) {
+      working.value = false
+      await nextTick()
+      report.value = { from: read.from, text: textReportText(read.read) }
+    }
     chosen.value = undefined
   } catch (error) {
     problem.value = error instanceof Error ? error.message : String(error)
@@ -432,7 +478,7 @@ async function bring() {
     </DialogContent>
   </Dialog>
 
-  <!-- What an import of XMI (J114) or a drawing (J180) read and left out: the boxes are on the diagram behind it. -->
+  <!-- What an import of XMI (J114), a drawing (J180) or a text (J185) read and left out: the boxes are on the diagram behind it. -->
   <Dialog :open="report !== undefined" @update:open="(open: boolean) => !open && (report = undefined)">
     <DialogContent v-if="report !== undefined" class="sm:max-w-md" :show-close-button="false">
       <DialogHeader>

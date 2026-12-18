@@ -26,6 +26,8 @@ export interface XmiReport {
   /** How many boxes and relationships were read. */
   elements: number
   relationships: number
+  /** How many messages were read, of an interaction read for a sequence diagram (with those of the interactions its refs refer to). */
+  messages?: number
   /** Where the places came from: UML's diagram interchange, the tool's own diagrams, or none (the editor arranges). */
   layout: 'umldi' | 'tool' | 'none'
   notes: XmiNote[]
@@ -33,15 +35,29 @@ export interface XmiReport {
 
 export interface XmiRead {
   diagram: Diagram
+  /** Where the boxes on the diagram stood. */
   places: XmiPlaces
+  /**
+   * Where the boxes inside another box (a package's classes) stood, as the file has them: on the
+   * diagram of that box, or wherever the first diagram that shows them drew them. Another tool's file only.
+   */
+  inside?: XmiPlaces
   report: XmiReport
 }
 
 /** The report in words, for a person and an agent: "12 elements and 9 relationships read. 3 InformationFlows skipped: …". */
 export function xmiReportText(report: XmiReport): string {
-  const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
+  const plural = (n: number, one: string) => `${n} ${n === 1 ? one : pluralOf(one)}`
   const head = `${plural(report.elements, 'element')} and ${plural(report.relationships, 'relationship')} read${report.layout === 'none' ? '' : ', laid out as in the file'}.`
-  return [head, ...report.notes.map((note) => `${plural(note.count, note.what)} ${note.how}.`)].join(' ')
+  const messages = report.messages === undefined ? [] : [`${plural(report.messages, 'message')} read.`]
+  return [head, ...messages, ...report.notes.map((note) => `${plural(note.count, note.what)} ${note.how}.`)].join(' ')
+}
+
+/** A word's plural as English makes it: `Classes`, `Dependencies`, `Gateways`, `ends`. */
+function pluralOf(word: string): string {
+  if (/[^aeiouAEIOU]y$/.test(word)) return `${word.slice(0, -1)}ies`
+  if (/(s|x|z|ch|sh)$/.test(word)) return `${word}es`
+  return `${word}s`
 }
 
 /** A tally of what was read otherwise or skipped, in the order first met. */

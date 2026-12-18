@@ -1,7 +1,12 @@
-import { nearestLineColour } from './model'
-import type { BoxShape, Diagram, DiagramElement, Relationship } from './model'
+import { nearestFillColour, nearestLineColour } from './model'
+import type { BoxShape, Diagram, DiagramElement, DrawnBox, LineStyle, Relationship } from './model'
 import type { Drawing, DrawnPath, DrawnText } from './drawing'
 import type { Point } from './workspace'
+import { boundsOfPoints, drawnColour, drawnRect, num, pathThrough } from './drawnParts'
+import type { Rect } from './drawnParts'
+import { leftOutCounted } from './importReport'
+import type { TextRead } from './importReport'
+import type { SvgDrawing, SvgPaint, SvgPart } from './svgDrawing'
 
 // A Miro board exported as a vector PDF (Board, Export, "Export as image", "Vector PDF"), read
 // back into boxes, as Confluence's whiteboards import one. The PDF is only a drawing, so this is
@@ -10,6 +15,28 @@ import type { Point } from './workspace'
 // and a text belongs to the box it stands in, or to the line it runs along as its caption. Miro
 // leaves the titles of frames out of the PDF: a frame is called "Frame". Found on exports of
 // boards made for it (2026-11-26).
+//
+// True to what it draws (J181, as an Excalidraw drawing): each box where the page has it and as
+// large (`Diagram.layout`), a shape of ours with its fill as the nearest paper, a connection with
+// its colour and dashes. What has no shape of ours comes in kept as drawn, its figures in its own
+// colours: an outline none of ours matches, with its text; a line that joins no two boxes, with its
+// arrowheads; a scribble on a plain box; a small figure in no box. What it cannot keep is counted
+// in the report (`miroPdfRead`).
+
+/** How a path is painted, as the PDF says: what a figure kept as drawn is drawn in. */
+interface Paint {
+  fill?: string
+  stroke?: string
+  lineWidth?: number
+  dash?: number[]
+}
+
+const paintOf = (path: DrawnPath): Paint => ({
+  ...(path.fill !== undefined && { fill: path.fill }),
+  ...(path.stroke !== undefined && { stroke: path.stroke }),
+  ...(path.lineWidth !== undefined && { lineWidth: path.lineWidth }),
+  ...(path.dash !== undefined && { dash: path.dash }),
+})
 
 interface Box {
   left: number
@@ -21,9 +48,13 @@ interface Box {
 interface Region {
   box: Box
   points: Point[]
+  /** Its pieces as drawn, for a region kept as drawn. */
+  pieces: DrawnPath['pieces']
   curved: boolean
   fill?: string
   stroke?: string
+  lineWidth?: number
+  dash?: number[]
   parent?: Region
   texts: DrawnText[]
   /** Whether it is a band of another (the head of a container): not a box of its own. */
@@ -36,14 +67,28 @@ interface Mark {
   points: Point[]
   closed: boolean
   filled: boolean
+  paint: Paint
 }
 
 interface Line {
   points: Point[]
-  stroke?: string
+  path: DrawnPath
+  /** The arrowheads at its ends. */
+  heads: DrawnPath[]
   from?: Region
   to?: Region
   captions: DrawnText[]
+  /** Whether it is a brace or a bracket beside a comment, a box of its own. */
+  comment?: boolean
+}
+
+/** Figures drawn on their own, kept as drawn: a loose line, a scribble, a small figure. */
+interface Loose {
+  pieces: { points: Point[]; closed: boolean }[]
+  paint: Paint
+  /** More figures drawn with it: the heads of an arrow. */
+  with: { pieces: { points: Point[]; closed: boolean }[]; paint: Paint }[]
+  name: 'Line' | 'Arrow' | 'Drawing'
 }
 
 const boxOf = (points: Point[]): Box => ({
@@ -219,10 +264,13 @@ function darkness(hex: string | undefined): number {
   return 1 - (0.3 * parseInt(found[1]!, 16) + 0.59 * parseInt(found[2]!, 16) + 0.11 * parseInt(found[3]!, 16)) / 255
 }
 
-/** The outline a region has, where it is one of ours, from its corners and what is drawn on it. */
-function outlineOf(region: Region): BoxShape | undefined {
+/**
+ * The outline a region has, where it is one of ours, from its corners and what is drawn on it:
+ * `plain` a box (a rectangle, round at its corners or not), `none` an outline none of ours matches.
+ */
+function outlineOf(region: Region): BoxShape | 'plain' | 'none' {
   const { box } = region
-  if (widthOf(box) <= 0 || heightOf(box) <= 0) return undefined
+  if (widthOf(box) <= 0 || heightOf(box) <= 0) return 'none'
   const outline = normalised(region.points, box)
   const marks = region.marks.map((mark) => ({ ...mark, points: normalised(mark.points, box) }))
   const lines = marks.filter((mark) => !mark.closed).map((mark) => ({ ...mark, box: boxOf(mark.points) }))
@@ -315,7 +363,7 @@ function outlineOf(region: Region): BoxShape | undefined {
       if (!tl && !bl && !tr && !br && near(outline, 0, 0.5, 0.05) && outline.some((p) => Math.abs(p.y - 0.5) < 0.1 && p.x > 0.97)) return 'display'
     }
   }
-  if (found === 'plain') return undefined
+  if (found === 'plain') return 'plain'
 
   // Four corners, two on the top edge and two on the bottom: slanted or narrowing.
   const top = corners.filter((c) => c.y < 0.1).map((c) => c.x)
@@ -325,7 +373,7 @@ function outlineOf(region: Region): BoxShape | undefined {
     if (Math.abs(t - b) < 0.15) return Math.min(...top) > Math.min(...bottom) ? 'parallelogram' : 'leanLeft'
     return t < b ? 'trapezoid' : 'invTrapezoid'
   }
-  return undefined
+  return 'none'
 }
 
 /** The lines of texts that stand together, top to bottom, each line left to right. */
@@ -365,11 +413,61 @@ function blocksOf(texts: DrawnText[]): DrawnText[][] {
   return blocks
 }
 
-/** The boxes and connections a page of a Miro board's vector PDF shows. */
-export function miroPdfDiagram(drawing: Drawing): Diagram {
+/** Dashed or dotted, as a dash pattern of the PDF says: a dot where a dash is no longer than the line is wide. */
+function lineStyleOf(paint: Paint): LineStyle | undefined {
+  const dash = paint.dash ?? []
+  if (!dash.some((length) => length > 0)) return undefined
+  return dash[0]! <= Math.max(paint.lineWidth ?? 1, 1) * 1.5 ? 'dotted' : 'dashed'
+}
+
+/** How a figure kept as drawn is painted: in its own colours, black as the theme's text. */
+function svgPaintOf(paint: Paint): SvgPaint {
+  const [stroke, fill] = [drawnColour(paint.stroke), drawnColour(paint.fill)]
+  const width = paint.lineWidth
+  const dash = lineStyleOf(paint)
+  return {
+    ...(stroke !== undefined && { stroke }),
+    ...(stroke !== undefined && width !== undefined && Number.isFinite(width) && width >= 0 && { strokeWidth: num(width) }),
+    ...(fill !== undefined && { fill }),
+    ...(stroke !== undefined && dash !== undefined && { dash }),
+  }
+}
+
+/** The path through pieces, from `origin`; closed where `closed` or the piece is. */
+const piecesPath = (pieces: readonly { points: Point[]; closed: boolean }[], origin: Point, closed = false) =>
+  pieces
+    .filter((piece) => piece.points.length > 0)
+    .map((piece) => pathThrough(piece.points, origin, closed || piece.closed))
+    .join(' ')
+
+/** A text of the page as a text of a card kept as drawn, from `origin`. */
+const textPart = (text: DrawnText, origin: Point): SvgPart => ({
+  type: 'text',
+  x: num(text.x - origin.x),
+  y: num(text.y - origin.y),
+  text: text.text,
+  size: Math.max(1, num(text.height)),
+  width: Math.max(0, num(text.width)),
+})
+
+const rectOf = (b: Box): Rect => ({ x: b.left, y: b.top, width: widthOf(b), height: heightOf(b) })
+
+/** What a page held that the import leaves out, counted. */
+interface PageLeft {
+  /** Lines that run nowhere: all their points at one place. */
+  noLength: number
+  /** Outlines of boxes that hold others that are no shape of ours: they come in as plain frames. */
+  frameOutline: number
+}
+
+/** The boxes and connections a page of a Miro board's vector PDF shows, where it shows them, and what it left out. */
+function readPage(drawing: Drawing): { diagram: Diagram; left: PageLeft } {
+  const left: PageLeft = { noLength: 0, frameOutline: 0 }
   const page = drawing.width * drawing.height
-  const closedPaths = drawing.paths.filter((path) => path.pieces.length > 0 && path.pieces.every((piece) => piece.closed) && (path.fill || path.stroke))
-  const openPaths = drawing.paths.filter((path) => path.stroke && path.pieces.some((piece) => !piece.closed && piece.points.length > 1))
+  // A path filled is a closed shape, as the PDF fills it: each piece closed.
+  const painted = drawing.paths.filter((path) => path.pieces.length > 0 && (path.fill || path.stroke))
+  const closedPaths = painted.filter((path) => path.pieces.every((piece) => piece.closed) || !path.stroke)
+  const openPaths = painted.filter((path) => !closedPaths.includes(path) && path.pieces.some((piece) => !piece.closed && piece.points.length > 1))
   // What is drawn behind everything: the board's ground.
   const shapes = closedPaths.filter((path) => areaOf(boxOf(allPoints(path))) < page * 0.9)
   const size = median(shapes.map((path) => Math.max(widthOf(boxOf(allPoints(path))), heightOf(boxOf(allPoints(path))))))
@@ -382,7 +480,7 @@ export function miroPdfDiagram(drawing: Drawing): Diagram {
     const box = boxOf(allPoints(path))
     return Math.max(widthOf(box), heightOf(box)) < size * 0.35 && ends.some((pair) => pair.some((p) => holdsPoint(box, p, slack)))
   }
-  const arrowheads = shapes.filter(isArrowhead).map((path) => boxOf(allPoints(path)))
+  const arrowheads = shapes.filter(isArrowhead).map((path) => ({ box: boxOf(allPoints(path)), path }))
 
   // A shape is often drawn twice, filled and then its outline: one region.
   const regions: Region[] = []
@@ -393,7 +491,7 @@ export function miroPdfDiagram(drawing: Drawing): Diagram {
     const points = allPoints(path)
     const box = boxOf(points)
     if (Math.min(widthOf(box), heightOf(box)) < size * 0.2) {
-      small.push({ points, closed: true, filled: path.fill !== undefined && path.stroke === undefined })
+      small.push({ points, closed: true, filled: path.fill !== undefined && path.stroke === undefined, paint: paintOf(path) })
       continue
     }
     // The fill and the outline of one shape have the same box; a ring just inside is another.
@@ -402,9 +500,11 @@ export function miroPdfDiagram(drawing: Drawing): Diagram {
     if (same) {
       same.fill ??= path.fill
       same.stroke ??= path.stroke
+      same.lineWidth ??= path.lineWidth
+      same.dash ??= path.dash
       continue
     }
-    regions.push({ box, points, curved: path.pieces.some((piece) => piece.curved), fill: path.fill, stroke: path.stroke, texts: [], marks: [] })
+    regions.push({ box, points, pieces: path.pieces, curved: path.pieces.some((piece) => piece.curved), ...paintOf(path), texts: [], marks: [] })
   }
   // Inside: the smallest region around it. A band across the whole width at the top or the
   // bottom of its region (the head of a container) is part of that region.
@@ -433,7 +533,7 @@ export function miroPdfDiagram(drawing: Drawing): Diagram {
     // A ring just inside it, or a dot in its middle (a stop).
     if (margins.every((m) => m < Math.min(widthOf(p.box), heightOf(p.box)) * 0.2) || (concentric && areaOf(region.box) < areaOf(p.box) * 0.3)) {
       region.band = true
-      p.marks.push({ points: region.points, closed: true, filled: false })
+      p.marks.push({ points: region.points, closed: true, filled: false, paint: { ...(region.fill !== undefined && { fill: region.fill }), ...(region.stroke !== undefined && { stroke: region.stroke }), ...(region.lineWidth !== undefined && { lineWidth: region.lineWidth }) } })
     }
   }
   const real = (region: Region | undefined): Region | undefined => (region?.band ? real(region.parent) : region)
@@ -443,7 +543,13 @@ export function miroPdfDiagram(drawing: Drawing): Diagram {
     const b = boxOf(points)
     return [...boxes].sort((x, y) => areaOf(x.box) - areaOf(y.box)).find((region) => holds(region.box, b, slack))
   }
-  for (const mark of small) smallestAround(mark.points)?.marks.push(mark)
+  /** Figures drawn on their own, kept as drawn. */
+  const loose: Loose[] = []
+  for (const mark of small) {
+    const on = smallestAround(mark.points)
+    if (on) on.marks.push(mark)
+    else loose.push({ pieces: [{ points: mark.points, closed: true }], paint: mark.paint, with: [], name: 'Drawing' })
+  }
   const hasParts = (region: Region) => boxes.some((other) => other.parent === region)
 
   // Lines between two boxes. The end with an arrowhead is where it goes.
@@ -459,8 +565,13 @@ export function miroPdfDiagram(drawing: Drawing): Diagram {
   const lines: Line[] = []
   for (const path of openPaths) {
     const points = allPoints(path)
+    const bounds = boxOf(points)
+    if (widthOf(bounds) === 0 && heightOf(bounds) === 0) {
+      left.noLength++
+      continue
+    }
     let [start, end] = [points[0]!, points.at(-1)!]
-    const arrowAt = (p: Point) => arrowheads.find((box) => holdsPoint(box, p, slack))
+    const arrowAt = (p: Point) => arrowheads.find((head) => holdsPoint(head.box, p, slack))
     const [atStart, atEnd] = [arrowAt(start), arrowAt(end)]
     // The tip of an arrowhead is the corner farthest from the line's other end.
     const tip = (box: Box, other: Point): Point =>
@@ -474,14 +585,14 @@ export function miroPdfDiagram(drawing: Drawing): Diagram {
         { x: box.left, y: (box.top + box.bottom) / 2 },
         { x: box.right, y: (box.top + box.bottom) / 2 },
       ].sort((a, b) => Math.hypot(b.x - other.x, b.y - other.y) - Math.hypot(a.x - other.x, a.y - other.y))[0]!
-    if (atEnd) end = tip(atEnd, start)
-    if (atStart) start = tip(atStart, end)
+    if (atEnd) end = tip(atEnd.box, start)
+    if (atStart) start = tip(atStart.box, end)
     let [from, to] = [nearest(start), nearest(end)]
     if (atStart && !atEnd) [from, to] = [to, from]
     // A line that joins no two boxes, inside one, is drawn on it: a bar, a rim.
     const on = (!from || !to || from === to) && !atStart && !atEnd ? smallestAround(points) : undefined
-    if (on) for (const piece of path.pieces) on.marks.push({ points: piece.points, closed: piece.closed, filled: false })
-    else lines.push({ points, stroke: path.stroke, from, to, captions: [] })
+    if (on) for (const piece of path.pieces) on.marks.push({ points: piece.points, closed: piece.closed, filled: false, paint: paintOf(path) })
+    else lines.push({ points, path, heads: [...new Set([atStart, atEnd])].flatMap((head) => (head ? [head.path] : [])), from, to, captions: [] })
   }
 
   // A tall line on its own is a brace or a bracket beside a comment: a box of its own, which
@@ -501,14 +612,15 @@ export function miroPdfDiagram(drawing: Drawing): Diagram {
     const opens = shape === 'braceRight' ? -1 : 1
     const box = opens === 1 ? { ...b, right: b.right + heightOf(b) } : { ...b, left: b.left - heightOf(b) }
     line.from = line.to = undefined
-    comments.push({ box, points: [], curved: false, texts: [], marks: [], shape, opens })
+    line.comment = true
+    comments.push({ box, points: [], pieces: [], curved: false, texts: [], marks: [], shape, opens })
   }
-  for (const left of comments.filter((c) => c.shape === 'brace')) {
-    const right = comments.find((c) => c.shape === 'braceRight' && c.box.left > left.box.left && Math.abs(c.box.top - left.box.top) < slack * 3 && Math.abs(c.box.bottom - left.box.bottom) < slack * 3)
+  for (const opening of comments.filter((c) => c.shape === 'brace')) {
+    const right = comments.find((c) => c.shape === 'braceRight' && c.box.left > opening.box.left && Math.abs(c.box.top - opening.box.top) < slack * 3 && Math.abs(c.box.bottom - opening.box.bottom) < slack * 3)
     if (!right) continue
     comments.splice(comments.indexOf(right), 1)
-    left.box = { ...left.box, right: right.box.right }
-    left.shape = 'braces'
+    opening.box = { ...opening.box, right: right.box.right }
+    opening.shape = 'braces'
   }
   for (const comment of comments) {
     const { left, top, right, bottom } = comment.box
@@ -517,58 +629,162 @@ export function miroPdfDiagram(drawing: Drawing): Diagram {
   }
   const commentShape = new Map<Region, BoxShape>(comments.map((c) => [c, c.shape]))
   const textHolders = [...boxes].sort((a, b) => areaOf(a.box) - areaOf(b.box))
+  const joins = (line: Line) => line.from !== undefined && line.to !== undefined && line.from !== line.to
+
+  // A line that joins no two boxes is kept as drawn, with its arrowheads.
+  for (const line of lines) {
+    if (joins(line) || line.comment) continue
+    loose.push({
+      pieces: line.path.pieces,
+      paint: paintOf(line.path),
+      with: line.heads.map((head) => ({ pieces: head.pieces, paint: paintOf(head) })),
+      name: line.heads.length > 0 ? 'Arrow' : 'Line',
+    })
+  }
 
   // Each text to the box it stands in; a text along a line is its caption; a text in no box
   // and on no line is a box of its own, as a text item of Miro.
-  const loose: DrawnText[] = []
+  const lone: DrawnText[] = []
   for (const text of drawing.texts) {
     const mid = centre(textBox(text))
     const around = textHolders.find((region) => holdsPoint(region.box, mid))
-    const line = lines.find((l) => l.from && l.to && distanceToOutline(mid, l.points, false) < text.height + slack)
+    const line = lines.find((l) => joins(l) && distanceToOutline(mid, l.points, false) < text.height + slack)
     if (around && !hasParts(around)) around.texts.push(text)
     else if (line) line.captions.push(text)
     else if (around) around.texts.push(text)
-    else loose.push(text)
+    else lone.push(text)
+  }
+
+  // What each box is: a shape of ours, a plain box, or (an outline none of ours matches, holding
+  // nothing) kept as drawn. What is drawn on a plain box draws nothing of ours: it is kept as drawn
+  // over it.
+  const shapeOf = new Map<Region, BoxShape | 'plain' | 'none'>()
+  for (const region of boxes) {
+    let shape = commentShape.get(region) ?? outlineOf(region)
+    if (shape === 'none' && hasParts(region)) {
+      left.frameOutline++
+      shape = 'plain'
+    }
+    shapeOf.set(region, shape)
+    // A band across its whole width at its top or bottom is its head, part of it.
+    const band = (mark: Mark) => {
+      const b = boxOf(mark.points)
+      return mark.closed && Math.abs(b.left - region.box.left) < slack && Math.abs(b.right - region.box.right) < slack && (Math.abs(b.top - region.box.top) < slack || Math.abs(b.bottom - region.box.bottom) < slack)
+    }
+    if (shape === 'plain')
+      for (const mark of region.marks.filter((mark) => !band(mark))) loose.push({ pieces: [{ points: mark.points, closed: mark.closed }], paint: mark.paint, with: [], name: mark.closed ? 'Drawing' : 'Line' })
   }
 
   const elements: DiagramElement[] = []
+  const layout: Record<string, DrawnBox> = {}
   const ids = new Map<Region, string>()
   const ordered = [...boxes].sort((a, b) => a.box.top - b.box.top || a.box.left - b.box.left)
   ordered.forEach((region, i) => ids.set(region, `p${i + 1}`))
   for (const region of ordered) {
+    const id = ids.get(region)!
+    const shape = shapeOf.get(region)!
+    const inside = region.parent && { inside: ids.get(region.parent)! }
+    if (shape === 'none') {
+      // Kept as drawn (J181): its outline in its colours, what is drawn on it, its text.
+      const card = drawnRect(rectOf(region.box))
+      const parts: SvgPart[] = [
+        { type: 'path', d: piecesPath(region.pieces, card, true), ...svgPaintOf(region) },
+        ...region.marks.map((mark): SvgPart => ({ type: 'path', d: piecesPath([mark], card), ...svgPaintOf(mark.paint) })),
+        ...[...region.texts].sort((a, b) => a.y - b.y || a.x - b.x).map((text) => textPart(text, card)),
+      ]
+      elements.push({ id, kind: 'box', name: linesOf(region.texts).join(' ') || 'Shape', ...inside, svg: { width: num(card.width), height: num(card.height), parts } satisfies SvgDrawing })
+      layout[id] = card
+      continue
+    }
     const [name, ...rest] = linesOf(region.texts)
-    const shape = commentShape.get(region) ?? outlineOf(region)
+    const fill = shape === 'filledCircle' || region.fill === undefined ? undefined : nearestFillColour(region.fill)
     elements.push({
-      id: ids.get(region)!,
+      id,
       kind: 'box',
       name: name ?? (hasParts(region) ? 'Frame' : 'Shape'),
       ...(rest.length > 0 && { description: rest.join('\n') }),
-      ...(shape !== undefined && { shape }),
-      ...(region.parent && { inside: ids.get(region.parent)! }),
+      ...(shape !== 'plain' && { shape }),
+      ...inside,
+      ...(fill !== undefined && { fill }),
     })
+    layout[id] = rectOf(region.box)
   }
-  blocksOf(loose).forEach((block, i) => {
+  blocksOf(lone).forEach((block, i) => {
     const [name, ...rest] = linesOf(block)
     if (name === undefined) return
-    elements.push({ id: `t${i + 1}`, kind: 'box', name, shape: 'text', ...(rest.length > 0 && { description: rest.join('\n') }) })
+    const id = `t${i + 1}`
+    elements.push({ id, kind: 'box', name, shape: 'text', ...(rest.length > 0 && { description: rest.join('\n') }) })
+    layout[id] = rectOf(boxOf(block.flatMap((text) => [{ x: text.x, y: text.y }, { x: text.x + text.width, y: text.y + text.height }])))
+  })
+  // Figures on their own, kept as drawn (J181), in the frame they lie in.
+  const frames = textHolders.filter((region) => hasParts(region) && shapeOf.get(region) !== 'none')
+  loose.forEach((figure, i) => {
+    const all = [figure, ...figure.with].flatMap((one) => one.pieces.flatMap((piece) => piece.points))
+    if (all.length === 0) return
+    const bounds = boundsOfPoints(all)
+    const card = drawnRect(bounds)
+    const holder = frames.find((region) => holds(region.box, boxOf(all), slack))
+    const parts = [figure, ...figure.with].map((one): SvgPart => ({ type: 'path', d: piecesPath(one.pieces, card), ...svgPaintOf(one.paint) }))
+    const id = `d${i + 1}`
+    elements.push({ id, kind: 'box', name: figure.name, ...(holder && { inside: ids.get(holder)! }), svg: { width: num(card.width), height: num(card.height), parts } })
+    layout[id] = card
   })
   const relationships: Relationship[] = lines.flatMap((line) => {
-    if (!line.from || !line.to || line.from === line.to) return []
+    if (!joins(line)) return []
     const label = linesOf(line.captions).join(' ')
-    const colour = line.stroke ? nearestLineColour(line.stroke) : undefined
-    return [{ from: ids.get(line.from)!, to: ids.get(line.to)!, ...(label !== '' && { label }), ...(colour !== undefined && { colour }) }]
+    const colour = line.path.stroke ? nearestLineColour(line.path.stroke) : undefined
+    const style = lineStyleOf(paintOf(line.path))
+    return [{ from: ids.get(line.from!)!, to: ids.get(line.to!)!, ...(label !== '' && { label }), ...(colour !== undefined && { colour }), ...(style !== undefined && { line: style }) }]
   })
-  return { level: 'context', elements, relationships }
+  return { diagram: { level: 'context', elements, relationships, layout: { boxes: layout, lines: [] } }, left }
 }
 
-/** Every page of the PDF, one after the other: Miro puts a board on one, a long one on more. */
-export function miroPdfPagesDiagram(pages: readonly Drawing[]): Diagram {
-  const diagrams = pages.map(miroPdfDiagram)
-  if (diagrams.length === 1) return diagrams[0]!
+/** The boxes and connections a page of a Miro board's vector PDF shows, each where the page has it. */
+export function miroPdfDiagram(drawing: Drawing): Diagram {
+  return readPage(drawing).diagram
+}
+
+/** The room between two pages, one under the other. */
+const PAGE_GAP = 40
+
+/**
+ * Every page of the PDF, one under the other (Miro puts a board on one, a long one on more), for
+ * the import: the diagram, and what it left out, in words.
+ */
+export function miroPdfRead(pages: readonly Drawing[]): TextRead {
+  const reads = pages.map(readPage)
+  const left = [
+    leftOutCounted(
+      reads.reduce((sum, read) => sum + read.left.frameOutline, 0),
+      'outline of a frame Drillgram has no shape for',
+      'outlines of frames Drillgram has no shape for',
+    ),
+    leftOutCounted(
+      reads.reduce((sum, read) => sum + read.left.noLength, 0),
+      'line of no length',
+      'lines of no length',
+    ),
+  ]
+  if (reads.length === 1) return { diagram: reads[0]!.diagram, left }
   const on = (n: number, id: string) => `page${n + 1}_${id}`
+  const boxes: Record<string, DrawnBox> = {}
+  let top = 0
+  reads.forEach(({ diagram }, n) => {
+    for (const [id, box] of Object.entries(diagram.layout?.boxes ?? {})) boxes[on(n, id)] = { ...box, y: box.y + top }
+    top += pages[n]!.height + PAGE_GAP
+  })
   return {
-    level: 'context',
-    elements: diagrams.flatMap((d, n) => d.elements.map((e) => ({ ...e, id: on(n, e.id), ...(e.inside !== undefined && { inside: on(n, e.inside) }) }))),
-    relationships: diagrams.flatMap((d, n) => d.relationships.map((r) => ({ ...r, from: on(n, r.from), to: on(n, r.to) }))),
+    diagram: {
+      level: 'context',
+      elements: reads.flatMap(({ diagram }, n) => diagram.elements.map((e) => ({ ...e, id: on(n, e.id), ...(e.inside !== undefined && { inside: on(n, e.inside) }) }))),
+      relationships: reads.flatMap(({ diagram }, n) => diagram.relationships.map((r) => ({ ...r, from: on(n, r.from), to: on(n, r.to) }))),
+      layout: { boxes, lines: [] },
+    },
+    left,
   }
+}
+
+/** Every page of the PDF, one under the other: Miro puts a board on one, a long one on more. */
+export function miroPdfPagesDiagram(pages: readonly Drawing[]): Diagram {
+  return miroPdfRead(pages).diagram
 }

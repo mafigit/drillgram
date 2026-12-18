@@ -2169,6 +2169,30 @@ test('J7 An agent gathers a landscape from another workspace, imports Docker Com
     await expect(editor.element('Drawn DB').getByTestId('card-shape')).toHaveAttribute('data-shape', 'cylinder')
     await expect(editor.line('Drawn API to Drawn DB: Stores in')).toHaveAttribute('data-line', 'dashed')
     expect((await client.callTool({ name: 'import_diagram', arguments: { format: 'drawio', text: '<mxfile/>' } })).isError).toBe(true)
+    // A Mermaid flowchart (J185): as it is written, what it leaves out said in the same words.
+    const told = 'flowchart TD\n  told[Told API] -.-> kept[(Told DB)]\n  style told fill:#bbf7d0\n  click told "https://example.org/told"'
+    expect(await call('import_diagram', { format: 'mermaid', text: told })).toMatchObject({
+      report: '2 boxes and 1 connection came in, laid out by Drillgram. Left out: 1 click action.',
+    })
+    await expect(editor.element('Told API').locator('[data-fill="green"]')).toHaveCount(1)
+    await expect(editor.line('Told API to Told DB')).toHaveAttribute('data-line', 'dotted')
+    // D2 written anywhere (J186): its shapes and fills, what it leaves out said.
+    expect(await call('import_diagram', { format: 'd2', text: 'said: Said API {style.fill: "#bbf7d0"}\nsaid.tooltip: Answers\nsaid -> store\nstore: Said DB {shape: cylinder}' })).toMatchObject({
+      report: '2 boxes and 1 connection came in, laid out by Drillgram. Left out: 1 tooltip.',
+    })
+    await expect(editor.element('Said API').locator('[data-fill="green"]')).toHaveCount(1)
+    await expect(editor.element('Said DB').getByTestId('card-shape')).toHaveAttribute('data-shape', 'cylinder')
+    // PlantUML (J187), read off the main thread: its shapes and fills, what it leaves out said; C4-PlantUML refused.
+    const puml = '@startuml\n[Puml API] as api #bbf7d0\ndatabase "Puml DB" as db\napi ..> db : stores\nskinparam shadowing false\n@enduml'
+    expect(await call('import_diagram', { format: 'plantuml', text: puml })).toMatchObject({
+      report: '2 boxes and 1 connection came in, laid out by Drillgram. Left out: 1 skinparam.',
+    })
+    await expect(editor.element('Puml API').locator('[data-fill="green"]')).toHaveCount(1)
+    await expect(editor.element('Puml DB').getByTestId('card-shape')).toHaveAttribute('data-shape', 'cylinder')
+    const c4 = '@startuml\n!include <C4/C4_Container>\nPerson(user, "User")\n@enduml'
+    const refused = await client.callTool({ name: 'import_diagram', arguments: { format: 'plantuml', text: c4 } })
+    expect(refused.isError).toBe(true)
+    expect(JSON.stringify(refused.content)).toContain('C4-PlantUML is not read yet')
     expect(consoleErrors).toEqual([])
   } finally {
     await client.close()

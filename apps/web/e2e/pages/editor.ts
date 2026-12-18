@@ -2363,14 +2363,32 @@ export class DiagramEditor {
     await this.openImport(format)
     await this.page.keyboard.insertText(text)
     await this.page.getByRole('button', { name: 'Import diagram' }).click()
+    // A text or a drawing of another tool says what came and what was left out (J180, J185): closed
+    // here, as a journey about something else reads it no further. The report opens as the import's
+    // dialog closes; a Compose file, or SysML v2 pasted here (J141), says nothing in one.
+    await expect(this.page.getByRole('dialog', { name: `Import ${format}` })).toHaveCount(0)
+    if ((await this.page.getByRole('dialog', { name: /^Imported from / }).count()) > 0) await this.closeImportReport()
     await expect(this.page.getByRole('dialog')).toHaveCount(0)
+  }
+
+  /**
+   * Close the report an import of a text or a drawing gives once it is in ("Imported from
+   * Mermaid", J185), of the language it was read as when one is given. Gives back what it says.
+   */
+  async closeImportReport(from?: string, timeout?: number): Promise<string> {
+    const report = this.page.getByRole('dialog', { name: from === undefined ? /^Imported from / : `Imported from ${from}` })
+    await expect(report).toBeVisible(timeout === undefined ? {} : { timeout })
+    const said = (await report.getByRole('paragraph').first().textContent()) ?? ''
+    await report.getByRole('button', { name: 'Close' }).click()
+    await expect(this.page.getByRole('dialog')).toHaveCount(0)
+    return said
   }
 
   /**
    * Open the import dialog of a format from the menu "Import": the cursor is in its text area and
    * stays there, so what is pasted or typed at once goes in. Gives back the text area.
    */
-  async openImport(format: 'Mermaid' | 'D2' | 'Docker Compose' | 'XMI' | 'SysML v2' | 'Excalidraw' | 'draw.io'): Promise<Locator> {
+  async openImport(format: 'Mermaid' | 'D2' | 'PlantUML' | 'Docker Compose' | 'XMI' | 'SysML v2' | 'Excalidraw' | 'draw.io'): Promise<Locator> {
     await this.fileMenu(['Import', format])
     const field = this.page.getByRole('dialog', { name: `Import ${format}` }).getByRole('textbox', { name: format, exact: true })
     await this.expectCursorStaysIn(field)

@@ -16,6 +16,18 @@ export interface DrawioLeft {
   arrow?: number
   /** Containers round nothing that comes in. */
   frame?: number
+  /** Edges to a container that is a frame, kept as drawn: a frame takes no connection. */
+  toFrame?: number
+  /** Pictures given by their address (draw.io's libraries, the web): the import fetches nothing. */
+  linked?: number
+  /** Edges with no arrowhead at either end, drawn with one. */
+  open?: number
+  /** The looks of boxes Drillgram has no place for: outline colours, dashed outlines, text colours, rotations, gradients. */
+  outline?: number
+  dashedOutline?: number
+  textColour?: number
+  rotated?: number
+  gradient?: number
 }
 
 /** A diagram of draw.io read for the import: the diagram of its first page, and what it left out. */
@@ -24,13 +36,19 @@ export interface DrawioRead {
   left: DrawioLeft
 }
 
-/** Whether a text is a file of draw.io (`<mxfile>`) or a model of its (`<mxGraphModel>`, as draw.io copies one), by its first element. */
+/**
+ * Whether a text is a file of draw.io (`<mxfile>`), a model of its (`<mxGraphModel>`, as draw.io
+ * copies one) or a picture of its that holds its file (`.drawio.svg`: `<svg content="&lt;mxfile …">`),
+ * by its first element.
+ */
 export function isDrawioText(text: string): boolean {
   const start = text
     .trimStart()
     .replace(/^<\?xml[^>]*\?>\s*/, '')
-    .replace(/^(?:<!--[\s\S]*?-->\s*)*/, '')
-  return /^<(?:mxfile|mxGraphModel)[\s>/]/.test(start)
+    .replace(/^(?:(?:<!--[\s\S]*?-->|<!DOCTYPE[^>[]*(?:\[[\s\S]*?\])?\s*>)\s*)*/i, '')
+  if (/^<(?:mxfile|mxGraphModel)[\s>/]/.test(start)) return true
+  const svg = /^<svg\b[^>]*>/.exec(start)
+  return svg !== null && /\scontent\s*=\s*(["'])\s*&lt;mxfile[\s&/]/.test(svg[0])
 }
 
 const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
@@ -48,6 +66,14 @@ export function drawioReportText(read: DrawioRead): string {
     ...(left.pages?.length ? [`${counted(left.pages.length, 'other page', 'other pages')} (${listed(left.pages.map((name) => `"${name}"`))})`] : []),
     ...(left.arrow ? [counted(left.arrow, 'edge that joins nothing', 'edges that join nothing')] : []),
     ...(left.frame ? [counted(left.frame, 'empty container', 'empty containers')] : []),
+    ...(left.open ? [`${counted(left.open, 'line without an arrowhead', 'lines without an arrowhead')}, drawn with one`] : []),
+    ...(left.outline ? [counted(left.outline, 'outline colour', 'outline colours')] : []),
+    ...(left.dashedOutline ? [counted(left.dashedOutline, 'dashed outline', 'dashed outlines')] : []),
+    ...(left.textColour ? [counted(left.textColour, 'text colour', 'text colours')] : []),
+    ...(left.rotated ? [counted(left.rotated, 'rotated shape', 'rotated shapes')] : []),
+    ...(left.gradient ? [counted(left.gradient, 'gradient', 'gradients')] : []),
+    ...(left.linked ? [counted(left.linked, 'picture given by address', 'pictures given by address')] : []),
+    ...(left.toFrame ? [`${counted(left.toFrame, 'edge to a container', 'edges to a container')} (kept as drawn: a frame takes no connection)`] : []),
   ]
   const kept = keptAsDrawnText(diagram.elements.filter((element) => element.svg !== undefined).length)
   return `${came} came in, each where the diagram has it. ${kept}${out.length > 0 ? `Left out: ${listed(out)}.` : 'Nothing was left out.'}`

@@ -14,18 +14,30 @@ const START = { x: 40, y: 40 }
 export function drawnPlaces(diagram: Diagram): { given: Record<string, Place>; inside: Record<string, Place> } {
   const boxes = diagram.layout?.boxes ?? {}
   const given: Record<string, Place> = {}
-  const inside: Record<string, Place> = {}
-  const holders = new Map<string, string[]>()
   for (const element of diagram.elements) {
     const box = boxes[element.id]
-    if (!box) continue
-    if (element.inside === undefined) given[element.id] = { ...box }
-    else holders.set(element.inside, [...(holders.get(element.inside) ?? []), element.id])
+    if (box && element.inside === undefined) given[element.id] = { ...box }
+  }
+  return { given, inside: placesInside(diagram.elements, boxes) }
+}
+
+/**
+ * Where the boxes inside others go, from where a file places them (a drawing; XMI's boxes in a
+ * package, J114): on the view inside the box each stands in, as they stand to each other in the
+ * file, the first from the start of that view. A box on the diagram, or one the file does not
+ * place, gets none.
+ */
+export function placesInside(elements: Diagram['elements'], boxes: Readonly<Record<string, Place>>): Record<string, Place> {
+  const inside: Record<string, Place> = {}
+  const holders = new Map<string, string[]>()
+  for (const element of elements) {
+    if (element.inside === undefined || !Object.hasOwn(boxes, element.id)) continue
+    holders.set(element.inside, [...(holders.get(element.inside) ?? []), element.id])
   }
   for (const ids of holders.values()) {
     const left = Math.min(...ids.map((id) => boxes[id]!.x))
     const top = Math.min(...ids.map((id) => boxes[id]!.y))
     for (const id of ids) inside[id] = { ...boxes[id]!, x: boxes[id]!.x - left + START.x, y: boxes[id]!.y - top + START.y }
   }
-  return { given, inside }
+  return inside
 }

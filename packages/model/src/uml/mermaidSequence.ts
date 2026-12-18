@@ -244,7 +244,8 @@ export function readMermaidSequence(source: string): TextRead {
       const given = type === undefined ? undefined : PARTICIPANT_TYPES[type]
       if (type !== undefined && given === undefined) types.push(type)
       const configAlias = config === undefined ? undefined : /["']?alias["']?\s*:\s*"([^"]*)"/.exec(config)?.[1]
-      const name = alias ?? configAlias
+      // An alias in quotes (`as "Head cook"`, as on Mermaid's develop branch) is the name without them.
+      const name = alias === undefined ? configAlias : alias.trim().replace(/^"(.*)"$/, '$1')
       const look = keyword === 'actor' ? 'person' : given === 'plain' ? undefined : given
       const id = participant(raw.trim(), name ? plainText(name) : undefined, look)
       if (word === 'create') creating = id

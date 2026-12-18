@@ -123,6 +123,8 @@ export interface DeclarationTail {
   implements: string[]
   /** What stands after a colon: a state's description. */
   said?: string
+  /** What a block opened and closed on the same line holds: `{ SMALL, MEDIUM }`. */
+  inline?: string
   /** A stereotype's spot (`<< (S,#FF7700) Singleton >>`) was there. */
   spots: number
   /** What it could not read, for the reader to refuse. */
@@ -184,8 +186,10 @@ export function readTail(text: string): DeclarationTail {
       rest = ''
       continue
     }
-    if (/^\{\s*\}$/.test(rest)) {
+    const closed = /^\{(.*)\}$/.exec(rest)
+    if (closed) {
       tail.open = '{}'
+      if (closed[1]!.trim() !== '') tail.inline = closed[1]!.trim()
       rest = ''
       continue
     }
@@ -241,11 +245,12 @@ export function linkStyleOf(said: string | undefined): LinkStyle {
   const style: LinkStyle = {}
   for (const part of (said ?? '').split(/[,;]/).map((one) => one.trim().toLowerCase())) {
     if (part === '') continue
-    if (part.startsWith('#')) style.colour ??= nearestLineColour(colourValue(part))
+    if (part.startsWith('#') && !/^#?(line|text)[:.]/.test(part)) style.colour ??= nearestLineColour(colourValue(part))
+    else if (/^#?line:/.test(part)) style.colour ??= nearestLineColour(colourValue(part.replace(/^#?line:/, '')))
     else if (part === 'hidden') style.hidden = true
-    else if (part === 'dashed' || part === 'line.dashed') style.line = 'dashed'
-    else if (part === 'dotted' || part === 'line.dotted') style.line = 'dotted'
-    else if (part === 'bold' || part === 'line.bold' || /^thickness\s*=\s*([2-9]|\d{2,})/.test(part)) style.bold = true
+    else if (/^#?(line\.)?dashed$/.test(part)) style.line = 'dashed'
+    else if (/^#?(line\.)?dotted$/.test(part)) style.line = 'dotted'
+    else if (/^#?(line\.)?bold$/.test(part) || /^thickness\s*=\s*([2-9]|\d{2,})/.test(part)) style.bold = true
   }
   return style
 }

@@ -260,6 +260,8 @@ export function readClassDiagram(source: PumlText): { diagram: Diagram; left: Ta
     for (const general of tail.extends) relate(element, ensure(general, line.line), { metaclass: 'Generalization' }, line.line)
     for (const contract of tail.implements) relate(element, ensure(contract, line.line), { metaclass: 'Realization' }, line.line)
     if (tail.open === '{') open.push({ what: 'body', element, line })
+    // A body on the line of its declaration: an enumeration's literals between commas, else members between semicolons.
+    if (tail.inline !== undefined) for (const part of tail.inline.split(element.uml?.metaclass === 'Enumeration' ? /\s*,\s*/ : /\s*;\s*/)) if (part !== '') member(element, part, line, false)
   }
 
   const relate = (from: ClassElement, to: ClassElement, uml: UmlConnection | undefined, line: number, more: Partial<Relationship> = {}) => {
@@ -285,6 +287,10 @@ export function readClassDiagram(source: PumlText): { diagram: Diagram; left: Ta
     if (fill) element.fill = fill
     if (styled) left.count('box outline or text style', 'box outline and text styles', line.line)
     if (tail.open === '{') open.push({ what: 'body', element: Object.assign(element, { mapped: keyword.toLowerCase() === 'map' }), line })
+    if (tail.inline !== undefined) {
+      Object.assign(element, { mapped: keyword.toLowerCase() === 'map' })
+      for (const part of tail.inline.split(/\s*;\s*/)) if (part !== '') member(element, part, line, false)
+    }
   }
 
   const declarePackage = (rest: string, line: PumlLine) => {
@@ -292,6 +298,7 @@ export function readClassDiagram(source: PumlText): { diagram: Diagram; left: Ta
     if (!name) cannotRead('class diagram', line)
     const tail = readTail(name!.rest)
     if (tail.rest !== '' || tail.open === '[') cannotRead('class diagram', line)
+    if (tail.inline !== undefined) cannotRead('class diagram', line)
     const { shown, code } = namesOf(name!, tail.alias)
     let shape: 'folder' | 'cube' | 'cloud' | 'cylinder' = 'folder'
     const stereotypes: string[] = []
@@ -372,6 +379,7 @@ export function readClassDiagram(source: PumlText): { diagram: Diagram; left: Ta
     const { keyword, label, technology } = labelOf(read.said)
     const { colour, line: style, bold } = read.style
     if (bold) left.count('bold line', 'bold lines', line.line)
+    if (read.qualifiers > 0) left.count('qualifier of an association end', 'qualifiers of association ends', line.line, read.qualifiers)
     const more: Partial<Relationship> = { ...(technology && { technology }), ...(colour && { colour }) }
     const triangle = read.head === '<|' || read.head === '^' || read.tail === '|>' || read.tail === '^'
     if (triangle) {
@@ -502,6 +510,22 @@ export function readClassDiagram(source: PumlText): { diagram: Diagram; left: Ta
     const pkg = /^(package|namespace)\s+(.*)$/i.exec(text)
     if (pkg) {
       declarePackage(pkg[2]!, line)
+      continue
+    }
+    // An association class: `(Buyer, Apple) .. Purchase`, or the other way round.
+    const end = String.raw`("[^"]+"|[\p{L}\p{N}_.$]+)`
+    const pair = new RegExp(String.raw`^\(\s*${end}\s*,\s*${end}\s*\)\s*[-.]+\s*${end}$|^${end}\s*[-.]+\s*\(\s*${end}\s*,\s*${end}\s*\)$`, 'u').exec(text)
+    if (pair) {
+      const [a, b, c] = pair[1] !== undefined ? [pair[1], pair[2]!, pair[3]!] : [pair[5]!, pair[6]!, pair[4]!]
+      const unquote = (name: string) => name.replace(/^"(.*)"$/, '$1')
+      relate(ensure(unquote(a), line.line), ensure(unquote(b), line.line), { metaclass: 'Association' }, line.line)
+      ensure(unquote(c), line.line)
+      left.count('association class, drawn as a class beside its association', 'association classes, drawn as classes beside their associations', line.line)
+      continue
+    }
+    const diamond = /^<>\s+(.*)$/.exec(text)
+    if (diamond) {
+      declare('diamond', diamond[1]!, line)
       continue
     }
     const json = /^json\s+.*\{$/i.exec(text)

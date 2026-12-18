@@ -118,7 +118,7 @@ export function readStateDiagram(source: PumlText): { diagram: Diagram; left: Ta
     const name = readName(rest)
     if (!name) cannotRead(WHAT, line)
     const tail = readTail(name!.rest)
-    if (tail.rest !== '' || tail.open === '[') cannotRead(WHAT, line)
+    if (tail.rest !== '' || tail.open === '[' || tail.inline !== undefined) cannotRead(WHAT, line)
     const alias = tail.alias
     const [shown, other] = alias ? (alias.form === 'quoted' && name!.form !== 'quoted' ? [alias.name, name!.name] : [name!.name, alias.name]) : [name!.name, undefined]
     const element = state(other ?? shown, shown, line.line, true)
@@ -196,6 +196,7 @@ export function readStateDiagram(source: PumlText): { diagram: Diagram; left: Ta
         continue
       }
       if (read.style.bold) left.count('bold line', 'bold lines', line.line)
+      if (read.qualifiers > 0) cannotRead(WHAT, line)
       if (read.middle !== '' || !/^(|<)$/.test(read.head) || !/^(|>)$/.test(read.tail) || (read.head !== '' && read.tail !== '')) cannotRead(WHAT, line)
       const back = read.head === '<'
       const from = end(back ? read.to : read.from, true, line.line)

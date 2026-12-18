@@ -137,7 +137,7 @@ export function readDescriptionDiagram(source: PumlText): { diagram: Diagram; le
     const name = readName(rest)
     if (!name) cannotRead(WHAT, line)
     const tail = readTail(name!.rest)
-    if (tail.rest !== '' || tail.said !== undefined) cannotRead(WHAT, line)
+    if (tail.rest !== '' || tail.said !== undefined || tail.inline !== undefined) cannotRead(WHAT, line)
     const { shown, code } = namesOf(name!, tail.alias)
     const around = holder()
     let metaclass = said.metaclass
@@ -292,6 +292,7 @@ export function readDescriptionDiagram(source: PumlText): { diagram: Diagram; le
     const { keyword, label, technology } = labelOf(read.said)
     const { colour, line: style, bold } = read.style
     if (bold) left.count('bold line', 'bold lines', line)
+    if (read.qualifiers > 0) left.count('qualifier of an association end', 'qualifiers of association ends', line, read.qualifiers)
     const more: Partial<Relationship> = { ...(technology && { technology }), ...(colour && { colour }) }
     const words = labelWithKeyword(keyword, label)
     const labelled = { ...more, ...(words && { label: words }) }

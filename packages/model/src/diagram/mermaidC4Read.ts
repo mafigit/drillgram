@@ -2,7 +2,7 @@ import type { C4Level } from '../index'
 import { colourAsHex } from './cssColours'
 import { leftOutCounted } from './importReport'
 import type { TextRead } from './importReport'
-import { mermaidLabel, withoutComment, withoutDirectives } from './mermaidText'
+import { mermaidC4Text, withoutComment, withoutDirectives } from './mermaidText'
 import { canHaveShape, DiagramFormatError, ELEMENT_ID, nearestFillColour, nearestLineColour, tidyInstances, validateDiagram } from './model'
 import type { Boundary, BoxShape, Diagram, DiagramElement, DiagramFrame, ElementKind, LineStyle, Relationship } from './model'
 
@@ -11,8 +11,9 @@ import type { Boundary, BoxShape, Diagram, DiagramElement, DiagramFrame, Element
 // it, the rest is said in words, counted (`TextRead.left`). `mermaidFormat.parse` stays the strict
 // reader of what the export writes; a text the export wrote reads here as it reads there. A
 // comment may follow a statement (`%%`); a directive (`%%{init: …}%%`) may go on over several
-// lines. Names, descriptions, technologies, labels and the title are read without their markup
-// (`mermaidLabel`).
+// lines. Names, descriptions, technologies, labels and the title are read as Mermaid's C4 renderer
+// draws them (`mermaidC4Text`): a `<br>` is a new line, `#quot;` a quote; Markdown and other tags it
+// draws as written, and so they stay. What the export writes it escapes so (`mermaidC4Escaped`).
 
 /** The arguments that are texts to read, without their markup. */
 const TEXTS: Params = ['label', 'descr', 'techn', 'type']
@@ -137,7 +138,7 @@ function bind(macro: string, args: Argument[], params: Params, min: number, line
   if (params.slice(0, min).some((name) => bound[name] === undefined)) {
     throw new DiagramFormatError(`${macro} needs ${params.slice(0, min).join(', ')}`, line)
   }
-  for (const name of TEXTS) if (bound[name] !== undefined) bound[name] = mermaidLabel(bound[name]!).trim() || bound[name]
+  for (const name of TEXTS) if (bound[name] !== undefined) bound[name] = mermaidC4Text(bound[name]!)
   return bound
 }
 
@@ -304,7 +305,8 @@ export function readMermaidC4(source: string): TextRead {
 
   for (; index < lines.length; index++) {
     const line = index + 1
-    const content = (describing ? lines[index]! : withoutComment(lines[index]!)).trim()
+    // A comment may follow a statement; a title and the accessible texts take their whole line.
+    const content = (describing || /^\s*(?:title|acc)/.test(lines[index]!) ? lines[index]! : withoutComment(lines[index]!)).trim()
     if (describing) {
       if (content.includes('}')) describing = false
       continue
@@ -332,7 +334,7 @@ export function readMermaidC4(source: string): TextRead {
 
     const titled = /^title(?:\s+(.*))?$/.exec(content)
     if (titled) {
-      const value = mermaidLabel(titled[1] ?? '').trim()
+      const value = mermaidC4Text(titled[1] ?? '').trim()
       if (value) {
         if (title === undefined) title = value
         else moreTitles++

@@ -88,11 +88,34 @@ function withoutMarkdown(text: string): string {
     .replace(/(?<![\p{L}\p{N}_])_(?![\s_])([^_\n]*?[^\s_])?_(?![\p{L}\p{N}_])/gu, (found, inner: string | undefined) => inner ?? found)
 }
 
+/** A character by code or name, as Mermaid (`#quot;`, `#9829;`) and HTML (`&amp;`, `&#35;`) write it. */
+const ENTITY = /[#&](#?)(\d+|x[0-9a-f]+|[a-z]+);/gi
+
+/** Characters by code or name as themselves; `&35;` is no code of HTML's and stays. */
+function withoutEntities(text: string): string {
+  return text.replace(ENTITY, (said, hash: string, code: string) => (said.startsWith('&') && hash === '' && /^\d|^x[0-9a-f]+$/i.test(code) ? said : character(said, code)))
+}
+
 /**
  * A label of a Mermaid diagram as plain text: a `<br>` a new line, other HTML tags and Markdown's
  * marks taken out, characters by code or name (`#quot;`, `#9829;`, `&amp;`) as themselves.
  */
 export function mermaidLabel(text: string): string {
-  const plain = withoutMarkdown(text.replace(/<br\s*\/?>/gi, '\n').replace(TAGS, ''))
-  return plain.replace(/[#&](#?)(\d+|x[0-9a-f]+|[a-z]+);/gi, (said, hash: string, code: string) => (said.startsWith('&') && hash === '' && /^\d|^x[0-9a-f]+$/i.test(code) ? said : character(said, code)))
+  return withoutEntities(withoutMarkdown(text.replace(/<br\s*\/?>/gi, '\n').replace(TAGS, '')))
+}
+
+/**
+ * A text of a Mermaid C4 diagram as its renderer draws it: a `<br>` a new line, characters by code
+ * or name as themselves. Other HTML tags and Markdown it draws as they are written, and so they stay.
+ */
+export function mermaidC4Text(text: string): string {
+  return withoutEntities(text.replace(/<br\s*\/?>/gi, '\n'))
+}
+
+/**
+ * A text written so that Mermaid, and `mermaidC4Text`, read it back as it is: a `#` or `&` that
+ * would start a character's code (`#35;`) written as its own code, and so the `<` of a `<br>`.
+ */
+export function mermaidC4Escaped(text: string): string {
+  return text.replace(/[#&](?=#?(?:\d+|x[0-9a-f]+|[a-z]+);)/gi, (sign) => (sign === '#' ? '#35;' : '#38;')).replace(/<(?=br\s*\/?>)/gi, '#60;')
 }

@@ -209,6 +209,47 @@ yard: {class: [hot; tidy]}
     expect(ends(read.diagram)).toEqual(['kiln->shop'])
   })
 
+  it('unsuspends the connections a filter on their ends or label names, and their ends', () => {
+    const read = readD2(`shops: {
+  mill
+  forge
+  kiln
+  mill -> kiln: rivals
+}
+crafters: {
+  ada
+  bo
+}
+crafters -> shops: visit
+crafters.ada -> shops.mill: buys
+crafters.ada -> shops.forge: avoids
+crafters.bo -> shops.kiln: buys
+crafters.bo -> shops.mill: buys
+**: suspend
+(** -> **)[*]: suspend
+(** -> **)[*]: unsuspend {
+  &dst: shops.kiln
+}
+(** -> **)[*]: unsuspend {
+  &label: avoids
+}
+`)
+    expect(placed(read.diagram)).toEqual([
+      ['shops', undefined],
+      ['mill', 'shops'],
+      ['forge', 'shops'],
+      ['kiln', 'shops'],
+      ['crafters', undefined],
+      ['ada', 'crafters'],
+      ['bo', 'crafters'],
+    ])
+    expect(read.diagram.relationships).toEqual([
+      { from: 'mill', to: 'kiln', label: 'rivals' },
+      { from: 'ada', to: 'forge', label: 'avoids' },
+      { from: 'bo', to: 'kiln', label: 'buys' },
+    ])
+  })
+
   it('refuses suspend as a setting or on a connection made in the same statement, as D2 does', () => {
     expect(() => readD2('a.label: suspend\n')).toThrow(/suspend/)
     expect(() => readD2('a -> b: unsuspend\n')).toThrow(/suspend/)
@@ -254,6 +295,34 @@ oven1 -> shed
 })
 
 describe('readD2: globs on connections', () => {
+  it('filters connections by their ends: by the box, or by what the box says', () => {
+    const read = readD2(`a: {shape: circle; style.fill: blue}
+b: {style.fill: red}
+c: {shape: diamond; style.fill: green}
+(* -> *)[*]: {
+  &src.style.fill: blue
+  style.stroke-dash: 3
+}
+(* -> *)[*]: {
+  &dst.shape: diamond
+  style.stroke: red
+}
+(* -> *)[*]: {
+  &src: b
+  label: from b
+}
+a -> b
+b -> c
+a -> c
+`)
+    expect(read.diagram.relationships).toEqual([
+      { from: 'a', to: 'b', line: 'dashed' },
+      { from: 'b', to: 'c', label: 'from b', colour: 'red' },
+      { from: 'a', to: 'c', colour: 'red', line: 'dashed' },
+    ])
+    expect(read.left).toEqual([])
+  })
+
   // In the order they are made: D2's compiler lists q -> r last, an order that means nothing.
   it('connects the boxes made after a glob of connections, as they are made', () => {
     const read = readD2(`hub

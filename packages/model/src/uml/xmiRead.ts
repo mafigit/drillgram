@@ -154,7 +154,13 @@ const nonEmpty = <T>(list: T[]) => (list.length > 0 ? list : undefined)
 function umlOf(element: XmiElement, metaclass: string, tree: XmiTree, boxes: ReadonlySet<XmiElement>, keep: Record<string, string>, parts: XmiElement[]): UmlElement {
   const own = (name: string) => xmiChildren(element, name).filter((child) => !boxes.has(child))
   const literals = [...own('ownedLiteral').map((one) => one.attributes.name ?? ''), ...parts.filter((part) => part.local === 'literal').map((part) => part.attributes.name ?? '')]
-  const interfaces = (way: string) => nonEmpty(parts.filter((part) => part.local === 'interface' && part.attributes.way === way).map((part) => part.attributes.name ?? ''))
+  // Drillgram's kept in its extension; Enterprise Architect's its component's `provided` and `required`, each by its name or the interface it refers to.
+  const listed = (way: string) =>
+    xmiChildren(element, way).flatMap((one) => {
+      const name = one.attributes.name ?? tree.byId.get(one.idref ?? '')?.attributes.name
+      return name === undefined || name === '' ? [] : [name]
+    })
+  const interfaces = (way: string) => nonEmpty([...listed(way), ...parts.filter((part) => part.local === 'interface' && part.attributes.way === way).map((part) => part.attributes.name ?? '')])
   const slots = [
     ...own('slot').map((slot) => defined({ feature: tree.byId.get(xmiRef(slot, 'definingFeature') ?? '')?.attributes.name ?? '', value: valueText(slot.children.find((child) => child.local === 'value'), tree) })),
     ...parts.filter((part) => part.local === 'slot').map((part) => defined({ feature: part.attributes.feature ?? '', value: part.attributes.value })),
@@ -633,6 +639,8 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
   const visit = (node: XmiElement) => {
     // What is XMI's, and a reference to an element of another file (`href`), is no element of the model.
     if (isXmiNamespace(node.ns) || node.attributes.href !== undefined) return
+    // A component's provided and required interfaces (Enterprise Architect's) are its own: read with it.
+    if ((node.local === 'provided' || node.local === 'required') && node.ns === '') return
     const type = xmiTypeOf(node)
     const around = aroundOf(node)
     const aroundMetaclass = around && metaclassOf.get(around)
@@ -836,6 +844,10 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
       default:
         ;[from, to] = [ownerOf(node) ?? endBox(xmiRef(node, 'client')), endBox(xmiRef(node, 'supplier'))]
     }
+    // Enterprise Architect draws a provided or required interface of a component (read as its
+    // `provided` and `required`) as a realization or a usage of it.
+    const interfaceOf = tree.byId.get(xmiRef(node, 'supplier') ?? '')
+    if (!to && interfaceOf && ['provided', 'required'].includes(interfaceOf.local) && interfaceOf.parent && boxOf.has(interfaceOf.parent)) continue
     if (!from || !to) {
       notes.add(type!, 'skipped: an end is no element read')
       continue

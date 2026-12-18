@@ -3,6 +3,7 @@ import { DiagramFormatError, ELEMENT_ID, nearestFillColour, validateDiagram } fr
 import type { Diagram, DiagramElement, DiagramFrame, Relationship } from '../diagram/model'
 import { counted, leftOutCounted } from '../diagram/importReport'
 import type { TextRead } from '../diagram/importReport'
+import { mermaidFirstStatement, mermaidLabel, withoutDirectives } from '../diagram/mermaidText'
 import { isOperationText, parseAttribute, parseOperation, quotedName } from './members'
 import { CLASSIFIER_KEYWORD, VISIBILITY_SIGN, tidyUmlElement } from './model'
 import type { UmlAttribute, UmlClassifier, UmlConnection, UmlElement, UmlEnd, UmlOperation, UmlParameter } from './model'
@@ -28,21 +29,15 @@ import type { UmlAttribute, UmlClassifier, UmlConnection, UmlElement, UmlEnd, Um
 // (`classDef`, `cssClass`, `:::`) give it, the nearest of ours. What only says how Mermaid draws
 // it is left out and said, counted (`TextRead.left`): a direction other than top to bottom,
 // styles of outlines and text, click actions and links (`click`, `link`, `callback`), the
-// accessible title and description, the settings of a front matter.
-
-/** The first line that says something, after a front matter (`---` … `---`): not empty, no comment, no Markdown fence. */
-function firstStatement(text: string): string {
-  const lines = text.split('\n').map((line) => line.trim()).filter((line) => line !== '' && !line.startsWith('%%') && !line.startsWith('```'))
-  if (lines[0] === '---') {
-    const end = lines.indexOf('---', 1)
-    return end < 0 ? '' : (lines[end + 1] ?? '')
-  }
-  return lines[0] ?? ''
-}
+// accessible title and description, the settings of a front matter and of a directive
+// (`%%{init: …}%%`), the lollipop of an interface (a plain line here), a mark at the other end of
+// an inheritance or dependency arrow (`<|--|>`). A class may be named in backticks
+// (`` `Tea Kettle` ``), with a dash or in any letters: it gets an id of ours made from its name.
+// Labels and notes are read without their markup (`mermaidLabel`); every note for a class is kept.
 
 /** Whether a text is a Mermaid class diagram: it starts with `classDiagram` (or `classDiagram-v2`). */
 export function isClassDiagram(text: string): boolean {
-  return /^classDiagram(-v2)?(\s|$)/.test(firstStatement(text))
+  return /^classDiagram(-v2)?(\s|$)/.test(mermaidFirstStatement(text))
 }
 
 // Writing.
@@ -161,6 +156,7 @@ function serialize(diagram: Diagram): string {
 
 /** What the text says of a class, as it is read. */
 interface Read {
+  /** Its name in the file, without backticks; its id of ours is made from it. */
   id: string
   name: string
   annotations: string[]
@@ -168,22 +164,33 @@ interface Read {
   description?: string
 }
 
-const ID = '[A-Za-z_][A-Za-z0-9_]*'
-/** `class Id`, `class Id~T~`, `class Id["Label"]`, `class Id:::css`, with `{` after it to open its body. */
-const CLASS = new RegExp(`^class\\s+(${ID})(~[^~]*~)?(?:\\s*\\["([^"]*)"\\])?(?::::([\\w-]+))?\\s*(\\{)?\\s*(\\})?$`)
+/** A class's name: in backticks any text, else letters, digits, `_` and a dash that starts no line (`--`, `-.`). */
+const ID = '(?:`[^`]+`|[\\p{L}\\p{N}_](?:[\\p{L}\\p{N}_]|-(?![-.]))*)'
+/** `class Id`, `class Id~T~`, `class Id["Label"]`, `class Id:::css`, `class Id <<interface>>`, with `{` after it to open its body. */
+const CLASS = new RegExp(`^class\\s+(${ID})(~[^~]*~)?(?:\\s*\\["([^"]*)"\\])?(?:\\s*<<\\s*([^>]+?)\\s*>>)?(?::::([\\w-]+))?(?:\\s*<<\\s*([^>]+?)\\s*>>)?\\s*(\\{)?\\s*(\\})?$`, 'u')
 /** `<<interface>> Id`, an annotation outside the class. */
-const ANNOTATED = new RegExp(`^<<\\s*([^>]+?)\\s*>>\\s*(${ID})$`)
+const ANNOTATED = new RegExp(`^<<\\s*([^>]+?)\\s*>>\\s*(${ID})$`, 'u')
 /** `Id : +member`, a member outside the class. */
-const MEMBER = new RegExp(`^(${ID})\\s*:\\s*(.+)$`)
-/** `note for Id "text"`. */
-const NOTE = new RegExp(`^note\\s+for\\s+(${ID})\\s+"(.*)"$`)
+const MEMBER = new RegExp(`^(${ID})\\s*:\\s*(.+)$`, 'u')
+/** `note for Id "text"`, the text perhaps over several lines. */
+const NOTE = new RegExp(`^note\\s+for\\s+(${ID})\\s+"([\\s\\S]*)"$`, 'u')
+/** A name as the file writes it, without its backticks. */
+const unquoted = (name: string) => (name.startsWith('`') ? name.slice(1, -1) : name)
+/** A note's text: `\\n` and `<br>` new lines, each line trimmed, without its markup. */
+const noteText = (said: string) =>
+  mermaidLabel(said.replace(/\\n/g, '\n'))
+    .split('\n')
+    .map((line) => line.trim())
+    .join('\n')
+    .trim()
 /**
  * A relationship: `A "1" *-- "many" B : label`. What stands at each end of the line (`<|`, `*`,
  * `o`, `<`; `|>`, `*`, `o`, `>`), the line (`--` solid, `..` dashed), the texts in quotes at the
  * ends, the label after the colon.
  */
 const RELATION = new RegExp(
-  `^(${ID})(~[^~]*~)?\\s*(?:"([^"]*)"\\s*)?(<\\||\\*|o(?=[-.])|<)?(--|\\.\\.)(\\|>|\\*|o(?=\\s)|>)?\\s*(?:"([^"]*)"\\s*)?(${ID})(~[^~]*~)?\\s*(?::\\s*(.*))?$`,
+  `^(${ID})(~[^~]*~)?\\s*(?:"([^"]*)"\\s*)?(<\\||\\*|o(?=[-.])|<|\\(\\))?(--|\\.\\.)(\\|>|\\*|o(?=\\s)|>|\\(\\))?\\s*(?:"([^"]*)"\\s*)?(${ID})(~[^~]*~)?\\s*(?::\\s*(.*))?$`,
+  'u',
 )
 /** A style's properties, by name: `fill:#f9f,stroke:#333`. */
 function properties(said: string): Map<string, string> {
@@ -218,7 +225,7 @@ function umlOf(read: Read): UmlElement {
   for (const { text } of read.members) {
     if (isOperationText(text)) {
       operations.push(parseOperation(text, { mermaid: true }) ?? { name: text })
-    } else if (metaclass === 'Enumeration' && new RegExp(`^${ID}$`).test(text)) {
+    } else if (metaclass === 'Enumeration' && new RegExp(`^${ID}$`, 'u').test(text)) {
       literals.push(text)
     } else {
       attributes.push(parseAttribute(text, { mermaid: true }) ?? { name: text })
@@ -227,9 +234,15 @@ function umlOf(read: Read): UmlElement {
   return tidyUmlElement({ metaclass, isAbstract, stereotypes, attributes, operations, literals })!
 }
 
-/** What a relationship line says, made into one of ours: its ends in its direction. */
-function relationshipOf(match: RegExpExecArray): Relationship {
-  const [, a = '', , cardinalityA, markA, line, markB, cardinalityB, b = '', , said] = match
+/**
+ * What a relationship line says, made into one of ours: its ends in its direction, by the classes'
+ * names in the file; and what it leaves out: a lollipop (`()--`), drawn as a plain line, and a mark
+ * at the other end of an inheritance or dependency arrow, which has a head at one end only.
+ */
+function relationshipOf(match: RegExpExecArray): { relationship: Relationship; lollipops: number; otherMarks: number } {
+  const [, a = '', , cardinalityA, givenA, line, givenB, cardinalityB, b = '', , said] = match
+  const lollipops = Number(givenA === '()') + Number(givenB === '()')
+  const [markA, markB] = [givenA === '()' ? undefined : givenA, givenB === '()' ? undefined : givenB]
   const dashed = line === '..'
   const triangle = markA === '<|' || markB === '|>'
   // The general end, and what a dependency depends on, is the target: drawn on the left, the two swap.
@@ -238,6 +251,9 @@ function relationshipOf(match: RegExpExecArray): Relationship {
   const [fromMark, toMark] = swap ? [markB, markA] : [markA, markB]
   const [fromCardinality, toCardinality] = swap ? [cardinalityB, cardinalityA] : [cardinalityA, cardinalityB]
   const metaclass = triangle ? (dashed ? 'Realization' : 'Generalization') : dashed ? 'Dependency' : 'Association'
+  // The end whose mark an inheritance or a dependency keeps: the other end's mark has no place.
+  const keeps = triangle ? (markA === '<|' ? 'a' : 'b') : markB === '>' ? 'b' : swap ? 'a' : undefined
+  const otherMarks = metaclass === 'Association' ? 0 : Number(markA !== undefined && keeps !== 'a') + Number(markB !== undefined && keeps !== 'b')
   const end = (mark: string | undefined, cardinality: string | undefined): UmlEnd | undefined => {
     const made: UmlEnd = {
       ...(cardinality?.trim() && { multiplicity: cardinality.trim() }),
@@ -252,14 +268,26 @@ function relationshipOf(match: RegExpExecArray): Relationship {
   const uml: UmlConnection = { metaclass, ...(source && { source }), ...(target && { target }) }
   const text = said?.trim() ?? ''
   const bracket = /^(.*?)\s*\[([^\]]*)\]$/.exec(text)
-  const label = (bracket ? bracket[1]! : text).trim()
+  const label = mermaidLabel(bracket ? bracket[1]! : text).trim()
   const technology = bracket?.[2]?.trim()
-  return { from, to, ...(label && { label }), ...(technology && { technology }), uml }
+  return { relationship: { from: unquoted(from), to: unquoted(to), ...(label && { label }), ...(technology && { technology }), uml }, lollipops, otherMarks }
 }
 
 /** Reads a Mermaid class diagram for the import, with what it leaves out; throws `DiagramFormatError` with a 1-based `line`. */
 export function readMermaidClass(text: string): TextRead {
-  const lines = text.split('\n')
+  const { body, directives } = withoutDirectives(text)
+  const lines = body.split('\n')
+  // A note whose quotes are not closed on its line goes on over the next ones, until they are.
+  const quotes = (line: string) => (line.match(/"/g)?.length ?? 0) % 2 === 1
+  for (let at = 0; at < lines.length; at++) {
+    if (!/^\s*note\b/.test(lines[at]!) || !quotes(lines[at]!)) continue
+    let end = at + 1
+    while (end < lines.length && !quotes(lines[end]!)) end++
+    if (end === lines.length) continue
+    lines[at] = lines.slice(at, end + 1).join('\n')
+    lines.fill('', at + 1, end + 1)
+    at = end
+  }
   const classes = new Map<string, Read>()
   /** The namespaces, each a frame round the classes made in it; the ones the lines are in, the innermost last. */
   const frames: DiagramFrame[] = []
@@ -270,7 +298,7 @@ export function readMermaidClass(text: string): TextRead {
   const classFills = new Map<string, string>()
   const cssOf = new Map<string, string[]>()
   const ownFill = new Map<string, string>()
-  const left = { direction: undefined as string | undefined, styles: 0, clicks: 0, accessible: new Set<'title' | 'description'>(), settings: false }
+  const left = { direction: undefined as string | undefined, styles: 0, clicks: 0, lollipops: 0, otherMarks: 0, accessible: new Set<'title' | 'description'>(), settings: false }
   let inDescription = false
   const styled = (said: Map<string, string>) => {
     if ([...said.keys()].some((key) => key !== 'fill')) left.styles++
@@ -285,7 +313,8 @@ export function readMermaidClass(text: string): TextRead {
   /** How many namespaces the lines are in. */
   let namespaces = 0
 
-  const classNamed = (id: string, generic?: string): Read => {
+  const classNamed = (written: string, generic?: string): Read => {
+    const id = unquoted(written)
     let found = classes.get(id)
     if (!found) {
       found = { id, name: id, annotations: [], members: [] }
@@ -338,11 +367,12 @@ export function readMermaidClass(text: string): TextRead {
       inFrames.pop()
       return
     }
-    const namespace = /^namespace\s+(\S+)\s*\{$/.exec(content)
+    const namespace = /^namespace\s+([^\s[{]+)(?:\s*\["([^"]*)"\])?\s*\{$/.exec(content)
     if (namespace) {
       namespaces++
       const parent = inFrames.at(-1)
-      const frame: DiagramFrame = { id: `namespace${frames.length + 1}`, name: namespace[1]!, ...(parent && { parent: parent.id }), members: [] }
+      const name = mermaidLabel(namespace[2] ?? '').trim() || unquoted(namespace[1]!)
+      const frame: DiagramFrame = { id: `namespace${frames.length + 1}`, name, ...(parent && { parent: parent.id }), members: [] }
       frames.push(frame)
       inFrames.push(frame)
       return
@@ -390,10 +420,12 @@ export function readMermaidClass(text: string): TextRead {
 
     const declared = CLASS.exec(content)
     if (declared) {
-      const [, id = '', generic, label, css, opens, closes] = declared
-      const read = classNamed(id, generic)
-      if (label?.trim()) read.name = label.trim()
-      if (css) givenCss(id, css)
+      const [, written = '', generic, label, annotation, css, after, opens, closes] = declared
+      const read = classNamed(written, generic)
+      if (label?.trim()) read.name = mermaidLabel(label).trim() || read.name
+      if (annotation) read.annotations.push(annotation)
+      if (after) read.annotations.push(after)
+      if (css) givenCss(read.id, css)
       if (opens && !closes) open = read
       return
     }
@@ -404,14 +436,15 @@ export function readMermaidClass(text: string): TextRead {
     }
     const note = NOTE.exec(content)
     if (note) {
-      const said = note[2]!.replace(/\\n|<br\s*\/?>/g, '\n').trim()
-      if (said) classNamed(note[1]!).description = said
+      const said = noteText(note[2]!)
+      const read = classNamed(note[1]!)
+      if (said) read.description = read.description === undefined ? said : `${read.description}\n${said}`
       return
     }
     // A note on its own: a sticky note, as Mermaid draws it.
-    const loose = /^note\s+"(.*)"$/.exec(content)
+    const loose = /^note\s+"([\s\S]*)"$/.exec(content)
     if (loose) {
-      const said = loose[1]!.replace(/\\n|<br\s*\/?>/g, '\n').trim()
+      const said = noteText(loose[1]!)
       if (said) notes.push({ id: `note${notes.length + 1}`, kind: 'box', name: said, shape: 'stickyNote' })
       return
     }
@@ -419,7 +452,10 @@ export function readMermaidClass(text: string): TextRead {
     if (relation) {
       classNamed(relation[1]!, relation[2])
       classNamed(relation[8]!, relation[9])
-      relationships.push(relationshipOf(relation))
+      const { relationship, lollipops, otherMarks } = relationshipOf(relation)
+      relationships.push(relationship)
+      left.lollipops += lollipops
+      left.otherMarks += otherMarks
       return
     }
     const member = MEMBER.exec(content)
@@ -435,16 +471,31 @@ export function readMermaidClass(text: string): TextRead {
 
   if (!started) throw new DiagramFormatError('Expected classDiagram')
   if (open) throw new DiagramFormatError(`The class ${(open as Read).id} is not closed`)
+  // Ids of ours: a name that is one keeps it, any other gets one made from it, none claimed twice.
+  const ids = new Map<string, string>()
+  const claimed = new Set([...classes.keys()].filter((name) => ELEMENT_ID.test(name)).map((name) => name.toLowerCase()))
+  for (const name of classes.keys()) {
+    if (ELEMENT_ID.test(name)) {
+      ids.set(name, name)
+      continue
+    }
+    let base = name.replace(/[^A-Za-z0-9_]/g, '_')
+    if (!ELEMENT_ID.test(base)) base = `c_${base}`
+    let id = base
+    for (let n = 2; claimed.has(id.toLowerCase()); n++) id = `${base}_${n}`
+    claimed.add(id.toLowerCase())
+    ids.set(name, id)
+  }
+  const idOf = (name: string) => ids.get(name)!
   /** A class's fill: its style's, else its last class's that has one, else the class `default`'s. */
   const fillOf = (id: string) => {
     const said = ownFill.get(id) ?? [...(cssOf.get(id) ?? [])].reverse().map((name) => classFills.get(name)).find((fill) => fill !== undefined) ?? classFills.get('default')
     return said === undefined ? undefined : nearestFillColour(said)
   }
   const elements: DiagramElement[] = [...classes.values()].map((read) => {
-    if (!ELEMENT_ID.test(read.id)) throw new DiagramFormatError(`Invalid class id: ${JSON.stringify(read.id)}`)
     const fill = fillOf(read.id)
     return {
-      id: read.id,
+      id: idOf(read.id),
       kind: 'box' as const,
       name: read.name,
       ...(read.description !== undefined && { description: read.description }),
@@ -460,8 +511,11 @@ export function readMermaidClass(text: string): TextRead {
     taken.add(id.toLowerCase())
     elements.push({ ...note, id })
   }
-  const kept = frames.filter((frame) => frame.members.length > 0 || frames.some((other) => other.parent === frame.id))
-  const diagram: Diagram = { level: 'context', ...(title !== undefined && { title }), elements, relationships, notation: 'umlClass', ...(kept.length > 0 && { frames: kept }) }
+  const kept = frames
+    .filter((frame) => frame.members.length > 0 || frames.some((other) => other.parent === frame.id))
+    .map((frame) => ({ ...frame, members: frame.members.map(idOf) }))
+  const connections = relationships.map((relationship) => ({ ...relationship, from: idOf(relationship.from), to: idOf(relationship.to) }))
+  const diagram: Diagram = { level: 'context', ...(title !== undefined && { title }), elements, relationships: connections, notation: 'umlClass', ...(kept.length > 0 && { frames: kept }) }
   validateDiagram(diagram)
   const accessible = left.accessible.size === 2 ? 'the accessible title and description' : left.accessible.has('title') ? 'the accessible title' : left.accessible.has('description') ? 'the accessible description' : undefined
   return {
@@ -470,7 +524,10 @@ export function readMermaidClass(text: string): TextRead {
       left.direction !== undefined ? `the direction "${left.direction}"` : undefined,
       leftOutCounted(left.styles, 'style of outlines or text', 'styles of outlines or text'),
       left.clicks > 0 ? counted(left.clicks, 'click action or link', 'click actions and links') : undefined,
+      left.lollipops > 0 ? `${counted(left.lollipops, 'lollipop interface', 'lollipop interfaces')}, drawn as ${left.lollipops === 1 ? 'a plain line' : 'plain lines'}` : undefined,
+      leftOutCounted(left.otherMarks, 'mark at the other end of an inheritance or dependency arrow', 'marks at the other ends of inheritance or dependency arrows'),
       accessible,
+      leftOutCounted(directives, "setting of Mermaid's", "settings of Mermaid's"),
       left.settings ? 'the settings of its front matter' : undefined,
     ].filter((said): said is string => said !== undefined),
   }

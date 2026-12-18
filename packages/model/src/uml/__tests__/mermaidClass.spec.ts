@@ -166,7 +166,7 @@ describe('Mermaid class diagrams', () => {
     expect(() => mermaidClassFormat.parse('')).toThrow(DiagramFormatError)
     expect(() => mermaidClassFormat.parse('flowchart LR')).toThrow(DiagramFormatError)
     try {
-      mermaidClassFormat.parse('classDiagram\n  A <|-- B\n  bar ()-- foo')
+      mermaidClassFormat.parse('classDiagram\n  A <|-- B\n  bar ?? foo')
       expect.unreachable()
     } catch (error) {
       expect(error).toBeInstanceOf(DiagramFormatError)

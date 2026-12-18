@@ -75,8 +75,27 @@ function readQuoted(text: string): { name: string; rest: string } | undefined {
   return undefined
 }
 
-/** Mermaid's type parameters, `List~Item~`, as UML writes them: `List<Item>`. */
-const generics = (text: string) => text.replace(/~([^~]*)~/g, '<$1>')
+/**
+ * Mermaid's type parameters, `List~Item~`, as UML writes them: `List<Item>`; nested
+ * (`List~List~int~~`) and more than one (`Map~string, int~`) too. A `~` after a name opens a list
+ * of parameters; one that opens none and stands in a list closes it.
+ */
+function generics(text: string): string {
+  let depth = 0
+  let said = ''
+  for (let at = 0; at < text.length; at++) {
+    const c = text[at]!
+    if (c !== '~') said += c
+    else if (depth > 0 && !/[\p{L}\p{N}_]/u.test(text[at + 1] ?? '')) {
+      said += '>'
+      depth--
+    } else if (/[\p{L}\p{N}_]/u.test(text[at - 1] ?? '')) {
+      said += '<'
+      depth++
+    } else said += c
+  }
+  return said
+}
 
 interface Marks {
   isStatic?: true
@@ -123,7 +142,7 @@ function visibilityOf(text: string): { visibility?: UmlVisibility; rest: string 
  * `items: Item [1..*] = none`. Mermaid's type first (`Item items`) when `mermaid`.
  */
 function typed(text: string, syntax: MemberSyntax): { name: string; type?: string; multiplicity?: string; defaultValue?: string } | undefined {
-  let rest = text.trim()
+  let rest = syntax.mermaid ? generics(text.trim()) : text.trim()
   // A name in quotes stands first, its type after it: what follows is read as after any name.
   const quoted = readQuoted(rest)
   if (quoted) {
@@ -150,10 +169,11 @@ function typed(text: string, syntax: MemberSyntax): { name: string; type?: strin
     name = rest.slice(0, colon).trim()
     type = rest.slice(colon + 1).trim() || undefined
   } else if (syntax.mermaid) {
-    const pair = /^(\S+)\s+(\S+)$/.exec(rest)
-    if (pair) [, type, name] = pair as unknown as [string, string, string]
+    // The type first, the name after the last space outside its brackets: `Map<string, int> counts`.
+    const space = rest.search(/\s\S+$/)
+    const typeFirst = space > 0 ? rest.slice(0, space).trim() : ''
+    if (typeFirst !== '' && splitOutside(typeFirst, ' ').length === 1) [type, name] = [typeFirst, rest.slice(space).trim()]
   }
-  if (type && syntax.mermaid) type = generics(type)
   if (name === '' || /[()\s:]/.test(name)) return undefined
   return { name, type, multiplicity, defaultValue }
 }
@@ -196,7 +216,7 @@ export function parseOperation(line: string, syntax: MemberSyntax = {}): UmlOper
   const name = quoted ? (afterSign.slice(0, open) === '_' ? quoted.name : '') : afterSign.slice(0, open).trim()
   if (name === '' || (!quoted && /[\s:]/.test(name))) return undefined
   const inside = afterSign.slice(open + 1, close).trim()
-  const parameters = inside === '' ? [] : splitOutside(inside, ',').map((part) => parseParameter(part, syntax))
+  const parameters = inside === '' ? [] : splitOutside(syntax.mermaid ? generics(inside) : inside, ',').map((part) => parseParameter(part, syntax))
   if (parameters.some((parameter) => parameter === undefined)) return undefined
   let after = afterSign.slice(close + 1).trim()
   // Mermaid writes static and abstract right after the bracket too: `deposit()$ int`.

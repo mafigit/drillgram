@@ -1,5 +1,5 @@
 import { DiagramFormatError } from '../diagram/model'
-import type { Diagram, DiagramElement, Relationship } from '../diagram/model'
+import type { BoxShape, Diagram, DiagramElement, Relationship } from '../diagram/model'
 import { tidyUmlConnection, tidyUmlElement } from './model'
 import type { UmlElement } from './model'
 import { parseTransitionLabel, vertexShape } from './state'
@@ -41,6 +41,9 @@ const PSEUDOSTATE: Record<string, PseudostateKind | 'final'> = {
   terminate: 'terminate',
 }
 
+/** The outline of a box around states, by its keyword. */
+const GROUP_SHAPE: Record<string, BoxShape | undefined> = { package: 'folder', folder: 'folder', node: 'cube', cloud: 'cloud', database: 'cylinder' }
+
 /** The ends a transition joins: `[*]`, a history (`[H]`, `Busy[H*]`), a name in quotes or of its own. */
 const END = String.raw`\[\*\]|\[H\*?\]|"[^"]+"|[\p{L}\p{N}_.$]+(?:\[H\*?\])?`
 
@@ -66,6 +69,8 @@ export function readStateDiagram(source: PumlText): { diagram: Diagram; left: Ta
   /** The initial and final pseudostates of each region, and each composite's histories. */
   const made = new Map<string, StateElement>()
 
+  /** Whether the text says a state or a pseudostate: only then is a frame around them one of a state diagram. */
+  const statesSaid = lines.some(({ text }) => /^state\s/i.test(text) || text.includes('[*]'))
   const here = () => open.at(-1)
   const placed = () => {
     const block = here()
@@ -178,6 +183,23 @@ export function readStateDiagram(source: PumlText): { diagram: Diagram; left: Ta
       if (!block) cannotRead(WHAT, line)
       block!.region++
       regions.set(block!.element.id, Math.max(regions.get(block!.element.id) ?? 1, block!.region))
+      continue
+    }
+    // A frame, a package or the like around states: a box that holds them, no state.
+    const group = statesSaid ? /^(frame|rectangle|card|package|folder|node|cloud|database)\s+(.*?)\s*\{$/i.exec(text) : null
+    if (group) {
+      const name = readName(group[2]!)
+      const tail = name && readTail(name.rest)
+      if (!name || !tail || tail.rest !== '' || tail.open !== undefined) cannotRead(WHAT, line)
+      const alias = tail!.alias
+      const [shown, code] = alias ? (alias.form === 'quoted' && name!.form !== 'quoted' ? [alias.name, name!.name] : [name!.name, alias.name]) : [name!.name, name!.name]
+      const shape = GROUP_SHAPE[group[1]!.toLowerCase()]
+      const element = board.add([code], { kind: 'box', name: shown, ...(shape && { shape }) }, line.line, { shown: [shown] }) as StateElement
+      Object.assign(element, placed())
+      const { fill } = fillOf(tail!.colour)
+      if (fill) element.fill = fill
+      if (tail!.stereotypes.length > 0) left.count('stereotype of a box that is no UML element', 'stereotypes of boxes that are no UML element', line.line, tail!.stereotypes.length)
+      open.push({ element, line, region: 1 })
       continue
     }
     // A line is read before the keyword: a state may be named like it (`State --> Open`).

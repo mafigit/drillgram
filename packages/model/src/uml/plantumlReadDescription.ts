@@ -1,6 +1,7 @@
 import { DiagramFormatError } from '../diagram/model'
 import type { BoxShape, Diagram, DiagramElement, ElementKind, Relationship } from '../diagram/model'
 import { CLASSIFIER_KEYWORD, tidyMultiplicity, tidyUmlConnection, tidyUmlElement } from './model'
+import { isOperationText, parseAttribute, parseOperation } from './members'
 import type { UmlConnection, UmlElement, UmlEnd, UmlMetaclass } from './model'
 import type { PumlLine, PumlText, Tally } from './plantumlReadLines'
 import { Board, cannotRead, endOf, fillOf, labelOf, readName, readTail } from './plantumlReadParts'
@@ -53,6 +54,10 @@ const KEYWORDS: Record<string, { kind?: ElementKind; shape?: BoxShape; metaclass
   node: { kind: 'deploymentNode', shape: 'cube', metaclass: 'Node' },
   artifact: { metaclass: 'Artifact' },
   package: { shape: 'folder', metaclass: 'Package' },
+  // A class among the boxes, where the diagram allows mixing (`allowmixing`).
+  class: { metaclass: 'Class' },
+  'abstract class': { metaclass: 'Class' },
+  enum: { metaclass: 'Enumeration' },
   boundary: { metaclass: 'Class', stereotype: 'boundary' },
   control: { metaclass: 'Class', stereotype: 'control' },
   entity: { metaclass: 'Class', stereotype: 'entity' },
@@ -80,8 +85,8 @@ const DECLARATION = new RegExp(`^(${Object.keys(KEYWORDS).sort((a, b) => b.lengt
 /** A declaration by its brackets alone: `[Web]`, `(Pay)`, `:User:`, `() IOrders`. */
 const BRACKETED = /^(\[[^\]]+\]|\((?!\))[^()]+\)|:[^:\s][^:]*:|\(\)\s*.+)(.*)$/
 
-/** The ends a line joins: a name in quotes, in the brackets of a component, a use case or an actor, or a name of its own. */
-const END = String.raw`"[^"]+"|\[[^\]]+\]|\((?!\))[^()]+\)|:[^:\s][^:]*:|[\p{L}\p{N}_.$][\p{L}\p{N}_.$]*`
+/** The ends a line joins: a lollipop (`() Audit`), a name in quotes, in the brackets of a component, a use case or an actor, or a name of its own. */
+const END = String.raw`\(\)\s*(?:"[^"]+"|[\p{L}\p{N}_.$]+)|"[^"]+"|\[[^\]]+\]|\((?!\))[^()]+\)|:[^:\s][^:]*:|[\p{L}\p{N}_.$][\p{L}\p{N}_.$]*`
 
 /** A name with its type and multiplicity, as a part or a port says them: `engine : Engine [2]`. */
 function typedOf(name: string): { name: string; type?: string; multiplicity?: string } {
@@ -96,6 +101,8 @@ type DescriptionElement = ReadElement & {
   lollipop?: true
   /** Made by a line before any declaration: what it is is said at the end. */
   pending?: true
+  /** The stereotypes a name was given alone (`Baker << Human >>`) before it is known what it is. */
+  given?: string[]
   provided?: string[]
   required?: string[]
 }
@@ -109,9 +116,19 @@ export function readDescriptionDiagram(source: PumlText): { diagram: Diagram; le
   const open: { element: DescriptionElement; line: PumlLine }[] = []
   const links: { read: ReadLink; from: DescriptionElement; to: DescriptionElement; line: number }[] = []
   const holder = (): DescriptionElement | undefined => open.at(-1)?.element
+  let unnamedBoxes = 0
 
   /** The box a name of a line's end stands for, made as its brackets say where it is new. */
   const ensure = (written: string, line: number): DescriptionElement => {
+    // An interface written as a lollipop at the end of a line: `() "Payments" --> [Till]`.
+    const lollipop = /^\(\)\s*(.*)$/.exec(written)
+    if (lollipop) {
+      const named = lollipop[1]!.replace(/^"(.*)"$/, '$1')
+      const known = board.find(named) as DescriptionElement | undefined
+      if (known) return known
+      const inside = holder()?.id
+      return Object.assign(board.add([named], { kind: 'box', name: named, uml: { metaclass: 'Interface' }, ...(inside !== undefined && { inside }) }, line), { lollipop: true as const }) as DescriptionElement
+    }
     const name = readName(written)
     const said = name && name.rest.trim() === '' ? name : { name: written, form: 'plain' as const }
     const known = board.find(said.name) as DescriptionElement | undefined
@@ -132,10 +149,18 @@ export function readDescriptionDiagram(source: PumlText): { diagram: Diagram; le
     return { shown, code }
   }
 
+  const business = (line: number) => left.count('business actor or use case, drawn as a plain one', 'business actors and use cases, drawn as plain ones', line)
+
   const declare = (keyword: string, rest: string, line: PumlLine, at: number): number => {
-    const said = keyword === '()' ? { metaclass: 'Interface' as const } : KEYWORDS[keyword.toLowerCase()]!
+    const said = keyword === '()' ? { metaclass: 'Interface' as const } : KEYWORDS[keyword.toLowerCase().replace(/\s+/g, ' ')]!
+    if (keyword.endsWith('/')) business(line.line)
     const name = readName(rest)
     if (!name) cannotRead(WHAT, line)
+    // A business actor or use case (`:Clerk:/`, `(Restock)/`) is drawn as a plain one.
+    if (name!.rest.startsWith('/') && name!.form !== 'plain' && name!.form !== 'quoted') {
+      name!.rest = name!.rest.slice(1)
+      business(line.line)
+    }
     const tail = readTail(name!.rest)
     if (tail.rest !== '' || tail.said !== undefined || tail.inline !== undefined) cannotRead(WHAT, line)
     const { shown, code } = namesOf(name!, tail.alias)
@@ -167,6 +192,9 @@ export function readDescriptionDiagram(source: PumlText): { diagram: Diagram; le
     if (inside !== undefined) board.place(element, inside, line.line)
     if (port) element.attachedTo = around.id
     if (metaclass !== undefined) {
+      const given = element.given ?? []
+      delete element.given
+      if (given.length > 0) stereotypes.push(...given.filter((one) => !stereotypes.includes(one)))
       element.uml = {
         metaclass,
         ...(stereotypes.length > 0 && { stereotypes }),
@@ -179,6 +207,7 @@ export function readDescriptionDiagram(source: PumlText): { diagram: Diagram; le
     if (fill) element.fill = fill
     if (styled) left.count('box outline or text style', 'box outline and text styles', line.line)
     if (tail.spots > 0) left.count('stereotype spot', 'stereotype spots', line.line, tail.spots)
+    if (tail.open === '{' && (metaclass === 'Class' || metaclass === 'Enumeration')) return members(element, at, line)
     if (tail.open === '{') open.push({ element, line })
     if (tail.open === '[') {
       // A description over lines, up to the `]` that closes it.
@@ -196,8 +225,60 @@ export function readDescriptionDiagram(source: PumlText): { diagram: Diagram; le
     return at
   }
 
+  /** A class's members in its braces, up to the `}` that closes them; the index of that line. */
+  const members = (element: DescriptionElement, at: number, line: PumlLine): number => {
+    const uml = element.uml!
+    for (let next = at + 1; next < lines.length; next++) {
+      const said = lines[next]!.text
+      if (said === '}') return next
+      if (/^(--|\.\.|==|__)/.test(said)) continue
+      if (uml.metaclass === 'Enumeration') uml.literals = [...(uml.literals ?? []), said.replace(/\s*[,;]$/, '')]
+      else if (isOperationText(said)) uml.operations = [...(uml.operations ?? []), parseOperation(said) ?? parseOperation(said, { mermaid: true }) ?? { name: said }]
+      else uml.attributes = [...(uml.attributes ?? []), parseAttribute(said) ?? parseAttribute(said, { mermaid: true }) ?? { name: said }]
+    }
+    throw new DiagramFormatError(`The body of ${element.name} is not closed with }`, line.line)
+  }
+
+  /** A name declared without a keyword: by its alias alone (`"Bakery owner" as Owner`) or given a stereotype (`Baker << Human >>`). */
+  const declareBare = (text: string, line: PumlLine, at: number): number => {
+    const name = readName(text)
+    if (!name) cannotRead(WHAT, line)
+    const tail = readTail(name!.rest)
+    if (tail.rest !== '' || tail.said !== undefined || tail.inline !== undefined || tail.open !== undefined) cannotRead(WHAT, line)
+    // Brackets on the name or its alias say what it is: `"Bake bread" as (Bake)` is a use case.
+    const bracketed = [tail.alias?.form, name!.form].find((form) => form === 'component' || form === 'usecase' || form === 'actor')
+    if (bracketed) return declare(bracketed, text, line, at)
+    const { shown, code } = namesOf(name!, tail.alias)
+    let element = board.code(code) as DescriptionElement | undefined
+    if (!element) {
+      const inside = holder()?.id
+      element = Object.assign(board.add([code], { kind: 'box', name: shown, ...(inside !== undefined && { inside }) }, line.line, { shown: [shown] }), { pending: true as const }) as DescriptionElement
+    } else if (tail.alias) {
+      element.name = shown
+      board.show(shown, element)
+    }
+    if (tail.stereotypes.length > 0) {
+      if (element.uml) element.uml = { ...element.uml, stereotypes: [...(element.uml.stereotypes ?? []), ...tail.stereotypes] }
+      else element.given = [...(element.given ?? []), ...tail.stereotypes]
+    }
+    const { fill, styled } = fillOf(tail.colour)
+    if (fill) element.fill = fill
+    if (styled) left.count('box outline or text style', 'box outline and text styles', line.line)
+    return at
+  }
+
   for (let at = 0; at < lines.length; at++) {
-    const line = lines[at]!
+    let line = lines[at]!
+    // A name in quotes may run over lines: `usecase UC1 as "Bake the` and `bread at night"`.
+    if (DECLARATION.test(line.text) && (line.text.match(/"/g) ?? []).length % 2 === 1) {
+      let joined = line.text
+      let next = at + 1
+      for (; next < lines.length && (joined.match(/"/g) ?? []).length % 2 === 1; next++) joined = `${joined} ${lines[next]!.text}`
+      if ((joined.match(/"/g) ?? []).length % 2 === 0) {
+        line = { text: joined, line: line.line }
+        at = next - 1
+      }
+    }
     const { text } = line
     const noted = readNote(lines, at)
     if (noted) {
@@ -223,6 +304,13 @@ export function readDescriptionDiagram(source: PumlText): { diagram: Diagram; le
       links.push({ read, from: ensure(read.from, line.line), to: ensure(read.to, line.line), line: line.line })
       continue
     }
+    // A box with no name (`cloud {`) is named by its keyword.
+    const unnamed = /^([a-z]+)\s*\{$/i.exec(text)
+    if (unnamed && KEYWORDS[unnamed[1]!.toLowerCase()] !== undefined) {
+      left.count('box without a name, named by its keyword', 'boxes without a name, named by their keyword', line.line)
+      at = declare(unnamed[1]!, `"${unnamed[1]!.toLowerCase()}" as $unnamed${++unnamedBoxes} {`, line, at)
+      continue
+    }
     const declared = DECLARATION.exec(text)
     if (declared) {
       at = declare(declared[1]!, declared[2]!, line, at)
@@ -237,6 +325,10 @@ export function readDescriptionDiagram(source: PumlText): { diagram: Diagram; le
       }
       continue
     }
+    if (/^("[^"]+"|[\p{L}\p{N}_.$]+)\s*(?:as\s|<<|#)/u.test(text)) {
+      at = declareBare(text, line, at)
+      continue
+    }
     cannotRead(WHAT, line)
   }
   const unclosed = open[0]
@@ -249,8 +341,11 @@ export function readDescriptionDiagram(source: PumlText): { diagram: Diagram; le
   const components = has('Component', 'Port', 'Interface')
   for (const element of elements.filter((one) => one.pending)) {
     delete element.pending
-    if (useCases) Object.assign(element, { kind: 'person', uml: { metaclass: 'Actor' } })
-    else if (components) Object.assign(element, { uml: { metaclass: 'Interface' }, lollipop: true })
+    const stereotypes = element.given
+    delete element.given
+    if (useCases) Object.assign(element, { kind: 'person', uml: { metaclass: 'Actor', ...(stereotypes && { stereotypes }) } })
+    else if (components) Object.assign(element, { uml: { metaclass: 'Interface', ...(stereotypes && { stereotypes }) }, lollipop: true })
+    else if (stereotypes) left.count('stereotype of a box that is no UML element', 'stereotypes of boxes that are no UML element', element.line, stereotypes.length)
   }
 
   const relate = (from: DescriptionElement, to: DescriptionElement, uml: UmlConnection | undefined, line: number, more: Partial<Relationship> = {}) => {
@@ -370,7 +465,7 @@ export function readDescriptionDiagram(source: PumlText): { diagram: Diagram; le
   const used = new Set([...board.relationships.flatMap((relationship) => [relationship.from, relationship.to]), ...elements.flatMap((element) => [element.attachedTo, element.inside])])
   const kept = elements.filter((element) => !(element.lollipop && offered.has(element.id) && !used.has(element.id)))
   const boxes: DiagramElement[] = kept.map((element) => {
-    const { line: _, lollipop: _l, pending: _p, provided, required, ...rest } = element
+    const { line: _, lollipop: _l, pending: _p, given: _g, provided, required, ...rest } = element
     if (!rest.uml) return rest
     const uml = tidyUmlElement({ ...rest.uml, ...(provided && { provided }), ...(required && { required }) } as UmlElement)
     return { ...rest, ...(uml && { uml }) }

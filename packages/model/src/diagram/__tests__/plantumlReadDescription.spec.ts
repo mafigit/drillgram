@@ -67,7 +67,7 @@ note right of C : Pays online
   })
 
   it('lists what it leaves out', () => {
-    expect(left).toEqual(['the direction "left to right"', '1 skinparam'])
+    expect(left).toEqual(['the direction "left to right"', '1 skinparam', '1 business actor or use case, drawn as a plain one'])
   })
 })
 

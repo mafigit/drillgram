@@ -108,3 +108,61 @@ kiln -> shelf: {annotation: second {near: center-left; shape: cross}}
     expect(read.left).toEqual(['4 annotations'])
   })
 })
+
+describe('readD2: suspend and unsuspend', () => {
+  it('shows a view as D2 does: what is suspended is not shown unless unsuspended', () => {
+    const read = readD2(`potter: Potter {shape: person}
+studio: {
+  wheel
+  kiln
+  wheel -> kiln: carry
+}
+shop: {
+  till
+  shelf
+}
+potter -> studio.wheel: throws
+studio.kiln -> shop.shelf: stock
+potter -> shop: sells
+**: suspend
+(** -> **)[*]: suspend
+*: unsuspend
+(* -> *)[*]: unsuspend
+(studio.kiln -> shop.shelf)[0]: unsuspend
+late
+`)
+    expect(placed(read.diagram)).toEqual([
+      ['potter', undefined],
+      ['studio', undefined],
+      ['kiln', 'studio'],
+      ['shop', undefined],
+      ['shelf', 'shop'],
+      ['late', undefined],
+    ])
+    expect(read.diagram.relationships).toEqual([
+      { from: 'kiln', to: 'shelf', label: 'stock' },
+      { from: 'potter', to: 'shop', label: 'sells' },
+    ])
+    expect(read.left).toEqual([])
+  })
+
+  it('takes the last word on a box, suspends only what a glob finds then, and drops the connections of a suspended box', () => {
+    const read = readD2(`a -> b
+b: suspend
+c: suspend
+c: unsuspend
+d: unsuspend
+d: SUSPEND
+e
+*: suspend
+f
+`)
+    expect(placed(read.diagram)).toEqual([['f', undefined]])
+    expect(read.diagram.relationships).toEqual([])
+  })
+
+  it('refuses suspend as a setting or on a connection made in the same statement, as D2 does', () => {
+    expect(() => readD2('a.label: suspend\n')).toThrow(/suspend/)
+    expect(() => readD2('a -> b: unsuspend\n')).toThrow(/suspend/)
+  })
+})

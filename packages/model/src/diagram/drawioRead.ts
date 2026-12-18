@@ -548,6 +548,7 @@ export function readDrawio(text: string): DrawioRead {
     }
     return undefined
   }
+  const left: DrawioLeft = {}
   const membersOf = new Map<string, string[]>()
   const add = (cell: Cell, element: Omit<DiagramElement, 'id'>, rect: Rect) => {
     const id = idFor(cell.id)
@@ -563,6 +564,9 @@ export function readDrawio(text: string): DrawioRead {
     if (what === undefined || (what.as !== 'box' && what.as !== 'drawn' && what.as !== 'stack')) continue
     const lines = labelLines(cell)
     const rect = rectOf(cell)
+    // A picture given by its address is never asked for: the import fetches nothing.
+    const picture = cell.style.values.get('image')
+    if (picture !== undefined && picture !== '' && !picture.startsWith('data:')) left.linked = (left.linked ?? 0) + 1
     if (what.as === 'stack') {
       const visibleCells = (row: Cell) => (childrenOf.get(row.id) ?? []).filter((one) => one.vertex && !isHidden(one))
       add(cell, stackElement(lines, cell.style, what.rows.flatMap((row) => rowLines(row, visibleCells(row), labelLines))), rect)
@@ -590,7 +594,6 @@ export function readDrawio(text: string): DrawioRead {
 
   // The edges: between two cards a connection, else kept as drawn through its points.
   const relationships: Relationship[] = []
-  const left: DrawioLeft = {}
   for (const cell of cells) {
     if (!cell.edge || isHidden(cell)) continue
     const said = [...labelLines(cell), ...(edgeLabels.get(cell.id) ?? [])].join(' ')

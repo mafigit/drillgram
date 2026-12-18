@@ -31,20 +31,24 @@ const starts: Workspace[] = (() => {
   return [...seen.values()].sort((a, b) => richness(b) - richness(a)).slice(0, 40)
 })()
 
-/** Whether the core's box family takes a workspace: no UML, SysML, interactions, opened box or frame (`plain` in events.rs). */
+/** Whether the core's box family takes a workspace: no UML, SysML, interactions or opened box (`plain` in events.rs). */
 const plain = (ws: Workspace) =>
   !ws.interactions &&
   !ws.sysmlSources &&
   ws.model.objects.every((o) => !o.uml && !o.sysml) &&
   ws.model.connections.every((c) => !c.uml && !c.sysml && !c.messages && !c.constraints) &&
-  ws.views.every((v) => !v.interaction && !v.sysml && !v.notation && v.scope === undefined && !v.groups?.length)
+  ws.views.every((v) => !v.interaction && !v.sysml && !v.notation && v.scope === undefined)
+
+/** How many frames a workspace's views have. */
+const frames = (ws: Workspace) => ws.views.reduce((n, v) => n + (v.groups?.length ?? 0), 0)
 
 // The plain workspaces of the corpus with the most cards, notes, views and flows, for the boxes.
 const plainStarts: Workspace[] = (() => {
   const seen = new Map<string, Workspace>()
   for (const { line } of corpusCases()) {
     const { workspace } = JSON.parse(line) as { workspace: Workspace }
-    if (!plain(workspace)) continue
+    // Not the few of a thousand cards: a frame over hundreds of them takes the reference long.
+    if (!plain(workspace) || workspace.model.objects.length > 300) continue
     const text = JSON.stringify(workspace)
     if (!seen.has(text)) seen.set(text, workspace)
   }
@@ -59,8 +63,28 @@ const plainStarts: Workspace[] = (() => {
   const stuck = all.filter((ws) => ws.views.some((v) => Object.keys(v.attached ?? {}).length > 0))
   // And those with a flow that has steps, which are few.
   const flowing = all.filter((ws) => ws.views.some((v) => (v.flow?.steps.length ?? 0) > 0))
-  return [...all.sort((a, b) => richness(b) - richness(a)).slice(0, 30), ...stuck.slice(0, 30), ...flowing.slice(0, 30)]
+  // And those with frames, the more frames the better.
+  const framed = all.filter((ws) => ws.views.some((v) => (v.groups?.length ?? 0) > 0)).sort((a, b) => frames(b) - frames(a))
+  const richest = all.sort((a, b) => richness(b) - richness(a))
+  return [...richest.slice(0, 30), ...stuck.slice(0, 30), ...flowing.slice(0, 30), ...framed.slice(0, 30), ...richest.flatMap(framedBy).slice(0, 30)]
 })()
+
+/**
+ * A start with frames the model made, which the corpus has few of: one around the first and third
+ * card of a view (the second, between them, goes out of it), one around the fourth and fifth, and
+ * that one put in the first (J79). None for a view of fewer than five cards.
+ */
+function framedBy(ws: Workspace): Workspace[] {
+  const view = ws.views.find((v) => !v.flow && Object.keys(v.positions).length >= 5)
+  if (!view) return []
+  const [a, , c, d, e] = Object.keys(view.positions)
+  let framed = applyEvent(ws, { type: 'cardsGrouped', view: view.id, objects: [a!, c!], name: 'Region' })
+  framed = applyEvent(framed, { type: 'cardsGrouped', view: view.id, objects: [d!, e!], name: 'Zone' })
+  const groups = framed.views.find((v) => v.id === view.id)?.groups ?? []
+  const [region, zone] = [groups.find((g) => g.name === 'Region'), groups.find((g) => g.name === 'Zone')]
+  if (!region || !zone) return []
+  return [applyEvent(framed, { type: 'groupEdited', view: view.id, group: zone.id, name: 'Zone', what: '', parent: region.id })]
+}
 
 const awkward = fc.oneof(
   fc.constantFrom('', ' ', '\t', ' ', '﻿', '\u0085', ' ', '  a  b  ', 'Ä', 'ß', 'İ', '😀', 'a😀b', 'x'.repeat(301), '😀'.repeat(160)),
@@ -267,6 +291,12 @@ function boxesOf(ws: Workspace): fc.Arbitrary<object>[] {
   // The flows of the start and the views a log adds (a flow among them, once `flowAdded` made it).
   const flowView = pick([...ws.views.filter((v) => v.flow).map((v) => v.id), 'view-1', 'view-2'])
   const objects = fc.array(object, { maxLength: 3 })
+  // The middle between two cards of a view: inside the frame around both, where a card moved
+  // there stays (it was taken there) and a card put there by the model goes out.
+  const between = ws.views.flatMap((v) => {
+    const at = Object.values(v.positions).slice(0, 12)
+    return at.flatMap((a, i) => at.slice(i + 1).map((b) => ({ x: Math.round((a.x + b.x) / 40) * 20, y: Math.round((a.y + b.y) / 40) * 20 })))
+  })
   const name = fc.oneof(fc.constantFrom('a', 'b', 'Note', 'Table', ' a ', ''), awkward)
   const text = fc.oneof(fc.constantFrom('', ' ', 'HTTPS', ' Go '), awkward)
   const shape = fc.constantFrom('stickyNote', 'table', 'cylinder', '', 'bogus', 'finalState')
@@ -317,7 +347,7 @@ function boxesOf(ws: Workspace): fc.Arbitrary<object>[] {
     fc.record({
       type: fc.constant('objectsMoved'),
       view,
-      moves: fc.array(fc.record({ object, to: place }), {
+      moves: fc.array(fc.record({ object, to: between.length ? fc.oneof({ arbitrary: place, weight: 2 }, { arbitrary: fc.constantFrom(...between), weight: 1 }) : place }), {
         minLength: 1,
         maxLength: 3,
       }),
@@ -410,6 +440,42 @@ function boxesOf(ws: Workspace): fc.Arbitrary<object>[] {
     fc.record({ type: fc.constant('flowStepMoved'), view: flowView, step, position: fc.oneof(fc.integer({ min: -2, max: 5 }), fc.constantFrom<unknown>(1.5, Infinity)) }),
     fc.record({ type: fc.constant('flowStepRemoved'), view: flowView, step }),
     fc.record({ type: fc.constant('flowStyleSet'), view: flowView, style: fc.constantFrom('sequence', 'collaboration', 'bogus') }),
+    ...framesOf(ws, view, object),
+  ]
+}
+
+/** The events of frames (J52, J79), aimed at the frames of `ws` and those a log makes (`g1`, `g2`). */
+function framesOf(ws: Workspace, view: fc.Arbitrary<string>, object: fc.Arbitrary<string>): fc.Arbitrary<object>[] {
+  const known = ws.views.flatMap((v) => (v.groups ?? []).flatMap((g) => [g.id, g.name]))
+  const group = fc.oneof({ arbitrary: fc.constantFrom(...known, 'g1', 'g2', 'g3'), weight: 4 }, { arbitrary: awkward, weight: 1 })
+  // Cards of the start's views, several at once, so frames hold more than one and come over others.
+  const cards = [...new Set(ws.views.flatMap((v) => Object.keys(v.positions)))]
+  const card = cards.length ? fc.oneof({ arbitrary: fc.constantFrom(...cards), weight: 4 }, { arbitrary: object, weight: 1 }) : object
+  // The cards of a frame of the start, with one more now and then: grouped again, they join it
+  // twice over or wrap it whole in a new frame (J79).
+  const members = ws.views.flatMap((v) => (v.groups ?? []).map((g) => g.members))
+  const framed = members.length
+    ? fc.tuple(fc.constantFrom(...members), fc.array(card, { maxLength: 1 })).map(([some, more]) => [...some, ...more])
+    : fc.array(card, { minLength: 1, maxLength: 4 })
+  const objects = fc.oneof(
+    { arbitrary: fc.array(card, { minLength: 1, maxLength: 4 }), weight: 5 },
+    { arbitrary: framed, weight: 4 },
+    { arbitrary: fc.constantFrom<unknown>(undefined, null, [], 'ab', [1]), weight: 1 },
+  )
+  const name = fc.oneof(fc.constantFrom('VPC', 'Region', ' VPC ', ''), group, awkward)
+  const what = maybe(fc.constantFrom<unknown>('Subnet', ' ', '', null, 3))
+  const style = maybe(fc.constantFrom<unknown>('awsVpc', 'k8sCluster', '', 'bogus', null))
+  const colour = maybe(fc.constantFrom<unknown>('red', 'teal', '', 'grey', null))
+  const opacity = maybe(fc.oneof(fc.integer({ min: -20, max: 130 }), fc.constantFrom<unknown>(49.5, -0.4, 0.5, Infinity, '50', null)))
+  const parent = maybe(fc.oneof({ arbitrary: group, weight: 4 }, { arbitrary: fc.constantFrom<unknown>('', null), weight: 1 }))
+  return [
+    fc.record({ type: fc.constant('cardsGrouped'), view, objects, name, what, style, colour, opacity }).map(strip),
+    fc.record({ type: fc.constant('cardsGrouped'), view, objects, name: fc.constantFrom('VPC', 'Region', 'Cloud') }),
+    fc.record({ type: fc.constant('cardsUngrouped'), view, objects }).map(strip),
+    fc.record({ type: fc.constant('groupEdited'), view, group, name, what: fc.oneof(fc.constantFrom<unknown>('Subnet', '', ' x '), what), style, parent, colour, opacity }).map(strip),
+    fc.record({ type: fc.constant('groupRemoved'), view, group }),
+    // A frame put in another, then taken away: its cards are the outer frame's.
+    fc.record({ type: fc.constant('groupEdited'), view, group, name: fc.constantFrom('VPC', 'Region'), what: fc.constant(''), parent: group }),
   ]
 }
 

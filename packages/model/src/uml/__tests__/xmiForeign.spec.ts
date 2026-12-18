@@ -337,7 +337,7 @@ describe('XMI of other tools: what stands where Drillgram reads no box', () => {
       ['Pour', 'Action'],
     ])
     expect(lines(read)).toEqual([['fillCan', 'pour', 'ControlFlow', undefined]])
-    expect(notes(read)).toEqual([[1, 'StructuredActivityNode', 'read as its nodes: Drillgram has no structured node']])
+    expect(notes(read)).toEqual([[1, 'StructuredActivityNode', 'read through: Drillgram has no structured node, the nodes in it are read']])
   })
 })
 
@@ -417,5 +417,26 @@ describe("XMI of other tools: Enterprise Architect's ends of found and lost mess
       ['EAID_blank', ''],
     ])
     expect(xmiReportText(read.report)).toBe('2 elements and 0 relationships read. 2 found or lost message ends skipped: no element of the model, but where Enterprise Architect draws a message from or to.')
+  })
+})
+
+describe('XMI of other tools: the report in words', () => {
+  it('says the plural of what it counts as English does', () => {
+    const report = { flavour: 'XMI 2.1', elements: 1, relationships: 0, layout: 'none' as const }
+    const said = (what: string) => xmiReportText({ ...report, notes: [{ count: 2, what, how: 'skipped: not supported' }] }).split('. ')[1]
+    expect(said('Class')).toBe('2 Classes skipped: not supported.')
+    expect(said('Dependency')).toBe('2 Dependencies skipped: not supported.')
+    expect(said('Activity')).toBe('2 Activities skipped: not supported.')
+    expect(said('InformationFlow')).toBe('2 InformationFlows skipped: not supported.')
+    expect(said('Gateway')).toBe('2 Gateways skipped: not supported.')
+    expect(said('found or lost message end')).toBe('2 found or lost message ends skipped: not supported.')
+  })
+
+  it('says how many associations of more than two ends it skipped, in the plural too', () => {
+    const ends = (n: number) => `<ownedEnd xmi:type="uml:Property" xmi:id="e${n}" type="c${n}"/>`
+    const classes = [0, 1, 2].map((n) => `<packagedElement xmi:type="uml:Class" xmi:id="c${n}" name="Bed${n}"/>`).join('')
+    const three = (id: string) => `<packagedElement xmi:type="uml:Association" xmi:id="${id}" memberEnd="${id}e0 ${id}e1 ${id}e2">${[0, 1, 2].map((n) => ends(n).replace(`xmi:id="e${n}"`, `xmi:id="${id}e${n}"`)).join('')}</packagedElement>`
+    const read = readXmiDiagram(xmi21(classes + three('x') + three('y')))
+    expect(xmiReportText(read.report)).toBe('3 elements and 0 relationships read. 2 associations skipped: of more than two ends.')
   })
 })

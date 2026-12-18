@@ -369,6 +369,190 @@ describe('XMI of other tools: what a file says, said plainly', () => {
     const old = '<?xml version="1.0"?><XMI xmi.version="1.2" xmlns:UML="org.omg.xmi.namespace.UML"><XMI.content><UML:Model xmi.id="m" name="Yard"><UML:Namespace.ownedElement><UML:Class xmi.id="c" name="Hose"/></UML:Namespace.ownedElement></UML:Model></XMI.content></XMI>'
     expect(() => readXmiDiagram(old)).toThrow('This is XMI 1.2, of UML 1.x, which Drillgram does not read: export the model as XMI 2.1 or later.')
   })
+
+  it('says so too of XMI 1.x inside a file of its own, as an ArgoUML project holds it', () => {
+    const project = `<?xml version="1.0" encoding="UTF-8"?>
+<uml version="6">
+  <argo version="6"><documentation><version>0.30</version></documentation></argo>
+  <XMI xmi.version="1.2" xmlns:UML="org.omg.xmi.namespace.UML"><XMI.content><UML:Model xmi.id="m" name="Yard"/></XMI.content></XMI>
+  <pgml description="a diagram"/>
+</uml>
+`
+    expect(() => readXmiDiagram(project)).toThrow('This is XMI 1.2, of UML 1.x, which Drillgram does not read: export the model as XMI 2.1 or later.')
+  })
+})
+
+describe('XMI of other tools: a file that is a profile', () => {
+  const notes = (read: ReturnType<typeof readXmiDiagram>) => read.report.notes.map((note) => [note.count, note.what, note.how])
+  const boxes = (read: ReturnType<typeof readXmiDiagram>) => read.diagram.elements.map((one) => [one.id, one.name, one.inside, one.uml])
+
+  // A profile at the root of its file, as OMG writes its own (a profile and nothing else, the
+  // metaclasses UML's by `href`, the association of a stereotype's `base_` nested): the profile is
+  // the model. It is a box, its packages and stereotypes stand in it, each metaclass a stereotype
+  // extends is a box once, and each extension a line to it; what else it holds is counted, as of a
+  // profile in a model.
+  const OMG_PROFILE = `<?xml version="1.0" encoding="UTF-8"?>
+<xmi:XMI xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmlns:uml="http://www.omg.org/spec/UML/20161101">
+  <uml:Profile xmi:id="Kitchen" URI="http://example.org/Kitchen" name="Kitchen">
+    <metamodelReference xmi:id="Kitchen.importUml" xmi:type="uml:PackageImport">
+      <importedPackage href="http://www.omg.org/spec/UML/20161101/UML.xmi#_0"/>
+    </metamodelReference>
+    <packagedElement xmi:id="Kitchen.Appliances" xmi:type="uml:Package" name="Appliances">
+      <packagedElement xmi:id="Kitchen.Oven" xmi:type="uml:Stereotype" name="Oven">
+        <ownedAttribute xmi:id="Kitchen.Oven.base_Class" xmi:type="uml:Property" name="base_Class">
+          <association xmi:idref="Kitchen.E_Oven_Class"/>
+          <type href="http://www.omg.org/spec/UML/20161101/UML.xmi#Class"/>
+        </ownedAttribute>
+        <ownedAttribute xmi:id="Kitchen.Oven.base_Component" xmi:type="uml:Property" name="base_Component">
+          <association xmi:idref="Kitchen.E_Oven_Component"/>
+          <type href="http://www.omg.org/spec/UML/20161101/UML.xmi#Component"/>
+        </ownedAttribute>
+        <ownedAttribute xmi:id="Kitchen.Oven.maxHeat" xmi:type="uml:Property" name="maxHeat">
+          <type href="http://www.omg.org/spec/UML/20161101/PrimitiveTypes.xmi#Integer"/>
+        </ownedAttribute>
+        <ownedComment xmi:id="Kitchen.Oven.note" xmi:type="uml:Comment" body="Something that bakes."/>
+      </packagedElement>
+      <packagedElement xmi:id="Kitchen.E_Oven_Class" xmi:type="uml:Extension" name="E_Oven_Class">
+        <memberEnd xmi:idref="Kitchen.E_Oven_Class.extension_Oven"/>
+        <memberEnd xmi:idref="Kitchen.Oven.base_Class"/>
+        <ownedEnd xmi:id="Kitchen.E_Oven_Class.extension_Oven" xmi:type="uml:ExtensionEnd" name="extension_Oven" aggregation="composite">
+          <type xmi:idref="Kitchen.Oven"/>
+        </ownedEnd>
+      </packagedElement>
+      <packagedElement xmi:id="Kitchen.E_Oven_Component" xmi:type="uml:Extension" name="E_Oven_Component">
+        <memberEnd xmi:idref="Kitchen.E_Oven_Component.extension_Oven"/>
+        <memberEnd xmi:idref="Kitchen.Oven.base_Component"/>
+        <ownedEnd xmi:id="Kitchen.E_Oven_Component.extension_Oven" xmi:type="uml:ExtensionEnd" name="extension_Oven" aggregation="composite">
+          <type xmi:idref="Kitchen.Oven"/>
+        </ownedEnd>
+      </packagedElement>
+      <packagedElement xmi:id="Kitchen.Grill" xmi:type="uml:Stereotype" name="Grill">
+        <generalization xmi:id="Kitchen.Grill.general" xmi:type="uml:Generalization">
+          <general xmi:idref="Kitchen.Oven"/>
+        </generalization>
+      </packagedElement>
+    </packagedElement>
+    <packagedElement xmi:id="Kitchen.Kettle" xmi:type="uml:Stereotype" name="Kettle">
+      <ownedAttribute xmi:id="Kitchen.Kettle.base_Class" xmi:type="uml:Property" name="base_Class">
+        <association xmi:idref="Kitchen.E_Kettle_Class"/>
+        <type href="http://www.omg.org/spec/UML/20161101/UML.xmi#Class"/>
+      </ownedAttribute>
+    </packagedElement>
+    <packagedElement xmi:id="Kitchen.E_Kettle_Class" xmi:type="uml:Extension" name="E_Kettle_Class">
+      <memberEnd xmi:idref="Kitchen.E_Kettle_Class.extension_Kettle"/>
+      <memberEnd xmi:idref="Kitchen.Kettle.base_Class"/>
+      <ownedEnd xmi:id="Kitchen.E_Kettle_Class.extension_Kettle" xmi:type="uml:ExtensionEnd" name="extension_Kettle" aggregation="composite">
+        <type xmi:idref="Kitchen.Kettle"/>
+      </ownedEnd>
+    </packagedElement>
+    <packagedElement xmi:id="Kitchen.HeatKind" xmi:type="uml:Enumeration" name="HeatKind">
+      <ownedLiteral xmi:id="Kitchen.HeatKind.gas" xmi:type="uml:EnumerationLiteral" name="gas"/>
+    </packagedElement>
+    <packagedElement xmi:id="Kitchen.Recipe" xmi:type="uml:Class" name="Recipe"/>
+  </uml:Profile>
+</xmi:XMI>
+`
+
+  it('reads the profile, its packages and stereotypes, the metaclasses they extend and the extensions', () => {
+    const read = readXmiDiagram(OMG_PROFILE)
+    expect(read.diagram.title).toBe('Kitchen')
+    expect(boxes(read)).toEqual([
+      ['Kitchen', 'Kitchen', undefined, { metaclass: 'Profile' }],
+      ['Kitchen_Appliances', 'Appliances', 'Kitchen', { metaclass: 'Package' }],
+      ['Kitchen_Oven', 'Oven', 'Kitchen_Appliances', { metaclass: 'Stereotype', attributes: [{ name: 'maxHeat', type: 'Integer' }] }],
+      ['Kitchen_Grill', 'Grill', 'Kitchen_Appliances', { metaclass: 'Stereotype' }],
+      ['Kitchen_Kettle', 'Kettle', 'Kitchen', { metaclass: 'Stereotype' }],
+      ['metaclass_Class', 'Class', 'Kitchen', { metaclass: 'Metaclass' }],
+      ['metaclass_Component', 'Component', 'Kitchen', { metaclass: 'Metaclass' }],
+    ])
+    expect(read.diagram.elements.find((one) => one.id === 'Kitchen_Oven')?.description).toBe('Something that bakes.')
+    expect(lines(read)).toEqual([
+      ['Kitchen_Oven', 'metaclass_Class', 'Extension', undefined],
+      ['Kitchen_Oven', 'metaclass_Component', 'Extension', undefined],
+      ['Kitchen_Grill', 'Kitchen_Oven', 'Generalization', undefined],
+      ['Kitchen_Kettle', 'metaclass_Class', 'Extension', undefined],
+    ])
+    expect(notes(read)).toEqual([
+      [1, 'Enumeration', 'skipped: in a profile'],
+      [1, 'Class', 'skipped: in a profile'],
+    ])
+  })
+
+  // As Eclipse UML2 writes a profile (its Standard profile): the profile at the root, the
+  // metaclasses imported, an extension's ends named in attributes, Ecore's annotations beside.
+  it('reads a profile as Eclipse UML2 writes it', () => {
+    const read = readXmiDiagram(`<?xml version="1.0" encoding="UTF-8"?>
+<uml:Profile ${ECLIPSE} xmlns:ecore="http://www.eclipse.org/emf/2002/Ecore" xmi:id="_0" name="Garden" URI="http://example.org/Garden" metamodelReference="_import">
+  <eAnnotations xmi:id="_note" source="http://www.eclipse.org/uml2/2.0.0/UML">
+    <contents xmi:type="ecore:EPackage" xmi:id="_ecore" name="Garden"><eClassifiers xmi:type="ecore:EClass" xmi:id="_seedClass" name="Seed"/></contents>
+  </eAnnotations>
+  <elementImport xmi:id="_importClass" alias="Class"><importedElement xmi:type="uml:Class" href="pathmap://UML_METAMODELS/UML.metamodel.uml#Class"/></elementImport>
+  <packageImport xmi:id="_import"><importedPackage xmi:type="uml:Model" href="pathmap://UML_METAMODELS/UML.metamodel.uml#_0"/></packageImport>
+  <packagedElement xmi:type="uml:Extension" xmi:id="Class_Seed" name="Class_Seed" memberEnd="Class_Seed-extension_Seed Seed-base_Class">
+    <ownedEnd xmi:type="uml:ExtensionEnd" xmi:id="Class_Seed-extension_Seed" name="extension_Seed" type="Seed" aggregation="composite" association="Class_Seed"/>
+  </packagedElement>
+  <packagedElement xmi:type="uml:Stereotype" xmi:id="Seed" name="Seed">
+    <ownedAttribute xmi:id="Seed-base_Class" name="base_Class" association="Class_Seed">
+      <type xmi:type="uml:Class" href="pathmap://UML_METAMODELS/UML.metamodel.uml#Class"/>
+    </ownedAttribute>
+    <ownedAttribute xmi:id="Seed-depth" name="depth"><type xmi:type="uml:PrimitiveType" href="pathmap://UML_LIBRARIES/UMLPrimitiveTypes.library.uml#Real"/></ownedAttribute>
+  </packagedElement>
+</uml:Profile>
+`)
+    expect(read.report.flavour).toBe('Eclipse UML2 (Papyrus)')
+    expect(boxes(read)).toEqual([
+      ['_0', 'Garden', undefined, { metaclass: 'Profile' }],
+      ['Seed', 'Seed', '_0', { metaclass: 'Stereotype', attributes: [{ name: 'depth', type: 'Real' }] }],
+      ['metaclass_Class', 'Class', '_0', { metaclass: 'Metaclass' }],
+    ])
+    expect(lines(read)).toEqual([['Seed', 'metaclass_Class', 'Extension', undefined]])
+    expect(notes(read)).toEqual([])
+  })
+
+  it('reads a profile in a model as before: its stereotypes where they are applied, what else it holds counted', () => {
+    const inModel = OMG_PROFILE.replace('<uml:Profile xmi:id="Kitchen" URI="http://example.org/Kitchen" name="Kitchen">', '<uml:Model xmi:id="Home" name="Home"><packagedElement xmi:type="uml:Profile" xmi:id="Kitchen" URI="http://example.org/Kitchen" name="Kitchen">').replace('</uml:Profile>', '</packagedElement><packagedElement xmi:type="uml:Class" xmi:id="Stove" name="Stove"/></uml:Model>')
+    const read = readXmiDiagram(inModel)
+    expect(read.diagram.elements.map((one) => one.name)).toEqual(['Stove'])
+    expect(read.diagram.relationships).toEqual([])
+    expect(notes(read)).toEqual([
+      [1, 'Package', 'skipped: in a profile'],
+      [1, 'Enumeration', 'skipped: in a profile'],
+      [1, 'Class', 'skipped: in a profile'],
+      [1, 'Generalization', 'skipped: an end is no element read'],
+    ])
+  })
+})
+
+describe('XMI of other tools: an attribute that is the end of an association', () => {
+  it('is no attribute or part of its class, whether it names its association in an attribute or in an element', () => {
+    const read = readXmiDiagram(`<?xml version="1.0"?>
+<xmi:XMI xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmlns:uml="http://www.omg.org/spec/UML/20161101">
+  <uml:Package xmi:id="Shop" name="Shop">
+    <packagedElement xmi:id="Basket" xmi:type="uml:Class" name="Basket">
+      <ownedAttribute xmi:id="Basket.items" xmi:type="uml:Property" name="items" aggregation="composite"><association xmi:idref="A_items"/><type xmi:idref="Item"/></ownedAttribute>
+      <ownedAttribute xmi:id="Basket.owner" xmi:type="uml:Property" name="owner" association="A_owner" type="Buyer"/>
+      <ownedAttribute xmi:id="Basket.total" xmi:type="uml:Property" name="total"/>
+    </packagedElement>
+    <packagedElement xmi:id="Item" xmi:type="uml:Class" name="Item"/>
+    <packagedElement xmi:id="Buyer" xmi:type="uml:Class" name="Buyer"/>
+    <packagedElement xmi:id="A_items" xmi:type="uml:Association" name="A_items" memberEnd="Basket.items A_items.basket">
+      <ownedEnd xmi:id="A_items.basket" xmi:type="uml:Property" name="basket" type="Basket" association="A_items"/>
+    </packagedElement>
+    <packagedElement xmi:id="A_owner" xmi:type="uml:Association" name="A_owner" memberEnd="Basket.owner A_owner.basket">
+      <ownedEnd xmi:id="A_owner.basket" xmi:type="uml:Property" name="basket" type="Basket" association="A_owner"/>
+    </packagedElement>
+  </uml:Package>
+</xmi:XMI>
+`)
+    // Nor a part of it, composite as it is.
+    expect(read.diagram.elements.map((one) => one.name)).toEqual(['Basket', 'Item', 'Buyer'])
+    expect(read.diagram.elements.find((one) => one.name === 'Basket')?.uml?.attributes).toEqual([{ name: 'total' }])
+    // Each a line, from the type of its first member end.
+    expect(lines(read).map(([from, to, metaclass]) => [from, to, metaclass])).toEqual([
+      ['Item', 'Basket', 'Association'],
+      ['Buyer', 'Basket', 'Association'],
+    ])
+  })
 })
 
 describe('XMI of other tools: a large model', () => {

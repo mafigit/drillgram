@@ -253,3 +253,26 @@ describe('XMI of other tools: an id given twice', () => {
     )
   })
 })
+
+describe("XMI of other tools: Enterprise Architect's provided and required interfaces", () => {
+  it("reads a component's provided and required interfaces, and the realization that draws one, without a word of it", () => {
+    const lollipops = xmi21(
+      `<packagedElement xmi:type="uml:Component" xmi:id="pump" name="Pump">
+    <provided xmi:id="flowApi" name="Flow API"/>
+    <required xmi:id="powerIn" name="Power"/>
+    <required xmi:idref="sensor"/>
+  </packagedElement>
+  <packagedElement xmi:type="uml:Interface" xmi:id="sensor" name="Sensor"/>
+  <packagedElement xmi:type="uml:Realization" xmi:id="lolly" client="pump" supplier="flowApi"/>
+  <packagedElement xmi:type="uml:Usage" xmi:id="cup" client="pump" supplier="powerIn"/>`,
+      'Enterprise Architect',
+    )
+    const read = readXmiDiagram(lollipops)
+    expect(read.diagram.elements.map((one) => [one.id, one.uml])).toEqual([
+      ['pump', { metaclass: 'Component', provided: ['Flow API'], required: ['Power', 'Sensor'] }],
+      ['sensor', { metaclass: 'Interface' }],
+    ])
+    expect(read.diagram.relationships).toEqual([])
+    expect(read.report.notes).toEqual([])
+  })
+})

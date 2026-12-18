@@ -1215,12 +1215,33 @@ Project started 2026-11-03.
     fills as for classes. Sequence diagram (`readMermaidSequence`): notes, boxes, `rect`,
     `autonumber`, activations of its own and menus are counted, Drillgram's interaction has no
     place for them.
+  - Since a probe of some 2,000 real Mermaid texts (mermaid's docs and e2e files, projects'
+    architecture docs), Mermaid is read as Mermaid reads it (`diagram/mermaidText.ts`, shared by
+    its readers): directives `%%{…}%%` on one line or several are taken out and counted ("1
+    setting of Mermaid's"); a label loses its HTML tags, Markdown and entity codes (`#quot;`,
+    `#9829;`), a `<br>` is a new line (a space in a transition's label, which holds no line
+    break). Flowchart: `;` ends a statement; quoted labels, `@{…}` and chains may span lines; an
+    arrow ends an id (`a-b-->c`); a node stands in the first subgraph that closes and mentions it
+    (Mermaid's `makeUniq`); `flowchart-elk`, curves of `linkStyle … interpolate`, Font Awesome
+    icons and unknown `@{ shape }` names are counted. Class: names in backticks, with dashes or
+    any letters; lollipops and the other end of a two-headed arrow are counted; every note kept.
+    State: ids with digits or dashes, `[[choice]]`, a description on a `state` line, a brace on the
+    next line; clicks counted. Sequence: `<<->>`, crosses, open and dotted asynchronous arrows
+    counted; participant types give our shapes (database, queue, collections) or are counted. The
+    paste tells a text's kind after its fence, front matter and directives (`mermaidKind`); kinds
+    not read yet (pie, journey, gitGraph, …) are refused in words, an empty text as empty. The
+    report separates what was left out with semicolons when an item holds a comma (`listed`).
+    Left as is: `;` in state diagrams, `%%` after a class statement, sequence central
+    connections, a quoted sequence alias, `\"` in C4 strings.
   - Mermaid C4 (`readMermaidC4`, `diagram/mermaidC4Read.ts`): as anyone writes it, every element
     macro (Db a cylinder, Queue a queue, `_Ext`), named arguments, every `Rel` variant (`Rel_Back`
     reversed, `RelIndex` numbered in its label), `C4Dynamic` read as the diagram of its parts. The
     first System_ or Container_Boundary standing on the diagram itself, holding no other boundary
     or one such (J96), is the boundary; every other boundary a frame of the view. Styles and tags
-    give fills, the octagon, line colours and dashes. `mermaidFormat.parse` stays the strict reader
+    give fills, the octagon, line colours and dashes. It decodes only what Mermaid's C4 renderer
+    does (`<br>`, entity codes; Markdown and tags stay), and the C4 export escapes a `#` or `&`
+    that would start an entity code and the `<` of a `<br>`, so what it writes reads back as it
+    was. `mermaidFormat.parse` stays the strict reader
     of the export's round trip; what the export writes reads the same through both. A deployment
     diagram's boundaries are counted, as `importDeployment` draws no frames.
   - D2 (`readD2`, entry `@drillgram/model/d2-read`, loaded at the first import of D2 by

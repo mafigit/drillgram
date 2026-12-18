@@ -254,3 +254,35 @@ hub
     expect(global.left).toEqual([])
   })
 })
+
+describe('readD2: the hyphenated names of shapes and constraints', () => {
+  it('reads sql-table, stored-data, primary-key and foreign-key, in any case, and lands a connection between columns on the tables', () => {
+    const read = readD2(`potters: {
+  shape: sql-table
+  id: int {constraint: primary-key}
+  studio: int {constraint: [foreign-key; unique]}
+}
+studios: {shape: SQL_Table; id: int {constraint: primary_key}}
+archive: {shape: stored-data}
+ledger: {shape: Stored_Data}
+potters.studio -> studios.id
+`)
+    expect(read.diagram.elements).toEqual<DiagramElement[]>([
+      {
+        id: 'potters',
+        kind: 'box',
+        name: 'potters',
+        shape: 'table',
+        columns: [
+          { name: 'id', type: 'int', key: 'primary' },
+          { name: 'studio', type: 'int', key: 'foreign' },
+        ],
+      },
+      { id: 'studios', kind: 'box', name: 'studios', shape: 'table', columns: [{ name: 'id', type: 'int', key: 'primary' }] },
+      { id: 'archive', kind: 'box', name: 'archive', shape: 'storedData' },
+      { id: 'ledger', kind: 'box', name: 'ledger', shape: 'storedData' },
+    ])
+    expect(read.diagram.relationships).toEqual([{ from: 'potters', to: 'studios' }])
+    expect(read.left).toEqual(['the columns at the ends of 1 connection', '1 column constraint ("unique")'])
+  })
+})

@@ -20,6 +20,8 @@ export interface DrawnPath {
   /** `#rrggbb`, where the path is stroked. */
   stroke?: string
   lineWidth?: number
+  /** Where the path is stroked dashed: the lengths on and off of its dashes, in points; none for a solid line. */
+  dash?: number[]
 }
 
 export interface DrawnText {

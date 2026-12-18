@@ -3,7 +3,7 @@ import type { Drawing, DrawnPath, DrawnText, Point } from '@drillgram/model'
 // A page of a vector PDF as a `Drawing`: its paths, each with the colours it is painted in, and
 // its texts, in points from the top-left corner. Read from pdf.js's list of drawing operations,
 // following the transforms as a renderer does. Only what is needed to find boxes, lines and
-// their words: no clips, no images, no patterns.
+// their words: their colours, widths and dashes; no clips, no images, no patterns.
 
 type Matrix = [number, number, number, number, number, number]
 
@@ -35,6 +35,12 @@ function along(control: Point[], steps = 8): Point[] {
   })
 }
 
+/** The lengths of a dash pattern, on and off, as given: none for a solid line, or one of no length. */
+function dashOf(said: unknown): number[] {
+  const lengths = Array.isArray(said) || ArrayBuffer.isView(said) ? Array.from(said as ArrayLike<unknown>, Number) : []
+  return lengths.every((length) => Number.isFinite(length) && length >= 0) && lengths.some((length) => length > 0) ? lengths : []
+}
+
 /** pdf.js's codes for the pieces of a path (`DrawOPS`). */
 const MOVE = 0
 const LINE = 1
@@ -47,7 +53,7 @@ export async function drawingOfPage(page: PdfPage, OPS: PdfOps): Promise<Drawing
   const base = viewport.transform as Matrix
   const { fnArray, argsArray } = await page.getOperatorList()
   const paths: DrawnPath[] = []
-  let state = { ctm: base, fill: '#000000', stroke: '#000000', lineWidth: 1 }
+  let state = { ctm: base, fill: '#000000', stroke: '#000000', lineWidth: 1, dash: [] as number[] }
   const saved: (typeof state)[] = []
   for (let i = 0; i < fnArray.length; i++) {
     const fn = fnArray[i]
@@ -67,6 +73,14 @@ export async function drawingOfPage(page: PdfPage, OPS: PdfOps): Promise<Drawing
       state.stroke = args[0]
     } else if (fn === OPS.setLineWidth) {
       state.lineWidth = Number(args[0])
+    } else if (fn === OPS.setDash) {
+      state.dash = dashOf(args[0])
+    } else if (fn === OPS.setGState) {
+      // A graphics state of the page's resources (`gs`): its dashes (`D`, the array and the phase).
+      for (const [key, value] of (Array.isArray(args[0]) ? args[0] : []) as [unknown, unknown][]) {
+        if (key === 'D' && Array.isArray(value)) state.dash = dashOf(value[0])
+        if (key === 'LW') state.lineWidth = Number(value)
+      }
     } else if (fn === OPS.constructPath) {
       const paint = args[0] as number
       const data = (args[1] as ArrayLike<number>[] | undefined)?.[0]
@@ -106,6 +120,7 @@ export async function drawingOfPage(page: PdfPage, OPS: PdfOps): Promise<Drawing
           pieces,
           ...(fills && { fill: state.fill }),
           ...(strokes && { stroke: state.stroke, lineWidth: state.lineWidth * scale }),
+          ...(strokes && state.dash.length > 0 && { dash: state.dash.map((length) => length * scale) }),
         })
       }
     }

@@ -36,7 +36,8 @@ import type { Interaction, InteractionFragment, InteractionOperand, InteractionO
 // `sequence-diagram`, or `layout: sequence`) as an interaction when it is the whole file (its
 // actors the lifelines, a group named by an operator a combined fragment, a note `ref …` a ref),
 // else as boxes and connections. Only the root board is read: layers, scenarios and steps are
-// named. Other layouts, grids, ELK's layer constraints and annotations are counted. `layout` is
+// named. Other layouts, grids, ELK's layer constraints and annotations are counted; the
+// names in a grid map (`grid-map`, `layout: grid {map: …}`) are boxes. `layout` is
 // the keyword where it names one of D2's layouts, else a box, as in D2 before it was a keyword. A box's border colour is left out: Drillgram has none, and a fill made from
 // it would paint a card the file leaves white.
 //
@@ -717,7 +718,14 @@ class Board {
     if (value?.type === 'import') this.imports.push(value.path)
     else if (value?.type === 'spread') throw new DiagramFormatError('A spread stands alone, not as a value', line)
     else if (value?.type === 'suspend') throw new DiagramFormatError('suspend and unsuspend are said of a box or of a connection referred to, not of a setting', line)
-    else if (value) target.fields.set(name, this.said(value, vars, line))
+    else if (value) {
+      const said = this.said(value, vars, line)
+      target.fields.set(name, said)
+      // A grid map names the boxes in it: each is made where the map is written, as D2 does.
+      if ((name === 'grid-map' || name === 'layout.map') && value.type === 'block' && 'children' in target) {
+        for (const cell of gridCells(said.text)) this.resolve(target as Obj, [cell], true, line)
+      }
+    }
     for (const one of map ?? []) {
       if (one.what.kind === 'filter') continue
       if (one.what.kind !== 'key') throw new DiagramFormatError(`Expected a setting of ${name}`, one.line)
@@ -1080,6 +1088,20 @@ function filterHolds(target: Target, key: string, said: Said, context: FilterCon
   }
   const has = field(target, key)
   return has !== undefined && (has.list ?? [has.text]).some((one) => wanted.includes(one.trim().toLowerCase()))
+}
+
+/** The names in a grid map, each once, in the order first written: cells apart by spaces, `_` an empty one, a name in quotes as said. */
+function gridCells(text: string): Segment[] {
+  const cells: Segment[] = []
+  const seen = new Set<string>()
+  for (const [, double, single, bare] of text.matchAll(/"((?:[^"\\]|\\.)*)"|'((?:[^']|'')*)'|(\S+)/g)) {
+    const cell: Segment =
+      double !== undefined ? { text: double.replace(/\\(.)/g, (_, c: string) => ESCAPES[c] ?? c), quoted: true } : single !== undefined ? { text: single.replace(/''/g, "'"), quoted: true } : { text: bare!, quoted: false }
+    if ((!cell.quoted && cell.text === '_') || cell.text.trim() === '' || seen.has(cell.text.toLowerCase())) continue
+    seen.add(cell.text.toLowerCase())
+    cells.push(cell)
+  }
+  return cells
 }
 
 /** A block string's text: its lines without the indentation they share, without empty lines around. */

@@ -231,6 +231,8 @@ export class Board {
   private readonly byShown = new Map<string, ReadElement[]>()
   private readonly byId = new Map<string, ReadElement>()
   private readonly taken = new Set<string>()
+  /** The next suffix to try for each base of an id. */
+  private readonly suffixes = new Map<string, number>()
   private notes = 0
 
   /** An id of ours for a name of the file: the name itself where it is one and free, else one made from it. */
@@ -238,8 +240,11 @@ export class Board {
     let base = name.replace(/<.*$/, '').replace(/[^A-Za-z0-9_]+/g, '_').replace(/^_+|_+$/g, '')
     if (base === '') base = 'box'
     if (!ELEMENT_ID.test(base)) base = `_${base}`
+    // Each base counts on from the suffix it gave last, so many boxes of one name take no longer each.
     let id = base
-    for (let n = 2; this.taken.has(id.toLowerCase()); n++) id = `${base}_${n}`
+    let n = this.suffixes.get(base.toLowerCase()) ?? 2
+    while (this.taken.has(id.toLowerCase())) id = `${base}_${n++}`
+    this.suffixes.set(base.toLowerCase(), n)
     this.taken.add(id.toLowerCase())
     return id
   }

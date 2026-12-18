@@ -171,3 +171,49 @@ describe("XMI of other tools: a sequence diagram's messages, whatever their occu
     expect(xmiReportText(report)).toBe('2 elements and 0 relationships read. 1 message read. 1 message skipped: an end of it is on no lifeline.')
   })
 })
+
+describe('XMI of other tools: where the boxes inside a package stood', () => {
+  // Enterprise Architect draws a package's classes on the package's own diagram.
+  const NESTED = xmi21(
+    `<packagedElement xmi:type="uml:Package" xmi:id="beds" name="Beds">
+    <packagedElement xmi:type="uml:Class" xmi:id="rose" name="Rose"/>
+    <packagedElement xmi:type="uml:Class" xmi:id="tulip" name="Tulip"/>
+    <packagedElement xmi:type="uml:Class" xmi:id="weed" name="Weed"/>
+  </packagedElement>
+  <packagedElement xmi:type="uml:Package" xmi:id="sheds" name="Sheds">
+    <packagedElement xmi:type="uml:Class" xmi:id="rake" name="Rake"/>
+  </packagedElement>`,
+    'Enterprise Architect',
+    `<xmi:Extension extender="Enterprise Architect" extenderID="6.5"><diagrams>
+<diagram xmi:id="top"><model package="model"/><elements>
+<element geometry="Left=20;Top=30;Right=220;Bottom=230;" subject="sheds" seqno="1"/>
+</elements></diagram>
+<diagram xmi:id="inBeds"><model package="beds"/><elements>
+<element geometry="Left=100;Top=100;Right=210;Bottom=170;" subject="rose" seqno="1"/>
+<element geometry="Left=400;Top=100;Right=510;Bottom=170;" subject="tulip" seqno="2"/>
+</elements></diagram></diagrams></xmi:Extension>
+`,
+  )
+
+  it('gives the places of boxes inside another as the file has them, apart from those on the diagram', () => {
+    const read = readXmiDiagram(NESTED)
+    expect(read.diagram.elements.map((one) => [one.id, one.inside])).toEqual([
+      ['beds', undefined],
+      ['rose', 'beds'],
+      ['tulip', 'beds'],
+      ['weed', 'beds'],
+      ['sheds', undefined],
+      ['rake', 'sheds'],
+    ])
+    expect(read.places).toEqual({ sheds: { x: 20, y: 30, width: 200, height: 200 } })
+    expect(read.inside).toEqual({ rose: { x: 100, y: 100, width: 110, height: 70 }, tulip: { x: 400, y: 100, width: 110, height: 70 } })
+    expect(read.report.layout).toBe('tool')
+  })
+
+  it('says it is laid out as in the file when only boxes inside another have places', () => {
+    const read = readXmiDiagram(NESTED.replace(/<diagram xmi:id="top">.*?<\/diagram>/s, ''))
+    expect(read.places).toEqual({})
+    expect(Object.keys(read.inside ?? {})).toEqual(['rose', 'tulip'])
+    expect(xmiReportText(read.report)).toBe('6 elements and 0 relationships read, laid out as in the file.')
+  })
+})

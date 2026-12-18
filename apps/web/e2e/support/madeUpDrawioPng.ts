@@ -31,7 +31,7 @@ function chunk(type: string, data: Uint8Array): Uint8Array {
 const PIXEL = Uint8Array.of(0x78, 0x01, 0x01, 0x02, 0x00, 0xfd, 0xff, 0x00, 0x80, 0x00, 0x82, 0x00, 0x81)
 
 /** A PNG of one grey pixel with the text chunks given (keyword and text) before its picture. */
-export function madeUpPng(texts: [keyword: string, text: string][] = []): Uint8Array {
+export function madeUpPng(texts: [keyword: string, text: string][] = []): Uint8Array<ArrayBuffer> {
   const header = new Uint8Array(13)
   new DataView(header.buffer).setUint32(0, 1)
   new DataView(header.buffer).setUint32(4, 1)

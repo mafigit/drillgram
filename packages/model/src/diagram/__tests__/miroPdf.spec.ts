@@ -394,6 +394,28 @@ describe('a Miro PDF as Miro exports it, drawn by Chrome (Skia/PDF)', () => {
     expect(diagram.elements.map((element) => element.name)).toEqual(['Shape', 'Far', 'Line'])
   })
 
+  it('gives a diagram the model takes for any dashes, lines and texts', () => {
+    const at = fc.tuple(fc.integer({ min: 0, max: 600 }), fc.integer({ min: 0, max: 400 }))
+    const dashes = fc.record({ from: at, to: at, on: fc.double({ min: 0.3, max: 6, noNaN: true }), off: fc.double({ min: 0.3, max: 6, noNaN: true }), width: fc.double({ min: 0.01, max: 2, noNaN: true }) })
+    const words = fc.record({ words: fc.string({ minLength: 1, maxLength: 12 }), at, height: fc.double({ min: 1, max: 12, noNaN: true }) })
+    fc.assert(
+      fc.property(fc.array(dashes, { maxLength: 4 }), fc.array(fc.tuple(at, at), { maxLength: 4 }), fc.array(at, { maxLength: 3 }), fc.array(words, { maxLength: 6 }), (dashed, lines, notes, texts) => {
+        const paths = [
+          ...dashed.filter((d) => d.from[0] !== d.to[0] || d.from[1] !== d.to[1]).map((d) => skiaDashes(d.from, d.to, d.on, d.off, d.width)),
+          ...lines.map(([from, to]) => line(from, to)),
+          ...notes.map(([x, y]) => note(x, y)),
+        ]
+        const { diagram } = miroPdfRead([board(paths, texts.map((t) => text(t.words, t.at[0], t.at[1], t.height)))])
+        validateDiagram(diagram)
+        for (const element of diagram.elements) {
+          expect(diagram.layout?.boxes[element.id]).toBeDefined()
+          if (element.svg) expect(svgDrawingProblem(element.svg)).toBeUndefined()
+        }
+      }),
+      { numRuns: 100 },
+    )
+  })
+
   /** A rectangle with corners round by `r`, as points along it. */
   const roundRect = (x: number, y: number, w: number, h: number, r: number, paint: Partial<DrawnPath> = { stroke: '#aba3ff' }): DrawnPath => {
     const arc = (cx: number, cy: number, from: number) => Array.from({ length: 9 }, (_, i) => ({ x: cx + r * Math.cos(from + (i / 8) * (Math.PI / 2)), y: cy + r * Math.sin(from + (i / 8) * (Math.PI / 2)) }))

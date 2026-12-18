@@ -13,3 +13,5 @@ context/private/
 .env
 # The engine binary Impeccable may put beside its launcher.
 .*/skills/impeccable/scripts/bin/
+# Codex's hooks of this machine: its own, no file of the repository.
+.codex/hooks.json

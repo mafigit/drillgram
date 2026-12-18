@@ -13,3 +13,4 @@ playwright-report
 # The layout engine: a submodule, a repository of its own (MPL-2.0, see NOTICE).
 packages/layout
 context/private
+.codex/hooks.json

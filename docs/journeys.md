@@ -6166,3 +6166,25 @@ one boundary as frames) says, counted, all it read but did not keep. A text the 
 says the same, "Imported from D2"; a Docker Compose file brings its services and says nothing.
 An agent's `import_diagram` answers with the same words (J7).
 
+## J186 D2 written anywhere comes in as it is written
+
+Test: `apps/web/e2e/j186-d2-from-anywhere.spec.ts`
+
+1. Open the app. Press "File", "Import", then "D2", and paste D2 as its own examples write it:
+   `direction: right`, a title as a text near the top, "Customers" a person, a container "Shop"
+   round "Web App" (filled light blue) and "Orders" (a cylinder), "Web App" to "Orders" reading,
+   its stroke red and dashed, "Customers" to "Web App" browsing, a tooltip on "Customers". Press
+   "Import diagram", then "Close".
+2. Open "Shop".
+
+Expected: D2 of any tool is read, not only what Drillgram's export writes (which still comes back
+exactly): "Customers" is a person, "Shop" a box with "Web App" and "Orders" inside, its line from
+"Customers" shown one level up ("browses"); the title is the diagram's, no box. Inside "Shop",
+"Web App" is filled blue, "Orders" a cylinder, "reads" red and dashed. A dialog "Imported from D2"
+says "4 boxes and 2 connections came in, laid out by Drillgram. Left out: the direction "right" and
+1 tooltip." Only the root board is read; layers, scenarios and steps, imports, icons, tooltips,
+links, positions, sizes, other styles and arrowheads are counted in the report, never dropped
+without a word. `sql_table` is a table with its columns, `class` a UML class, a whole
+`sequence_diagram` a sequence diagram. The reader comes when it is first needed. An agent's
+`import_diagram`, format `d2`, answers with the same words (J7).
+

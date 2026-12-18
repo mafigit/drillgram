@@ -1208,6 +1208,16 @@ Project started 2026-11-03.
     give fills, the octagon, line colours and dashes. `mermaidFormat.parse` stays the strict reader
     of the export's round trip; what the export writes reads the same through both. A deployment
     diagram's boundaries are counted, as `importDeployment` draws no frames.
+  - D2 (`readD2`, entry `@drillgram/model/d2-read`, loaded at the first import of D2 by
+    `loadD2Reader` in `lib/pastedKind.ts`, as it is some 64 KB): a file whose `vars` say the C4
+    level (our export) goes through `d2Format.parse` and comes back exactly; anything else, or one
+    of ours edited by hand, through our own parser of D2's language (`diagram/d2Read.ts`, no
+    dependency): keys, maps, paths, connections and references to them, `null`, `vars`, D2's
+    classes, globs and block strings. Nested keys are boxes `inside` their container; D2's shapes
+    map to ours, `sql_table` a table with columns, `class` a UML class; fills, line colours and
+    dashes (1–2 dotted, 3 or more dashed) are kept, a border colour never becomes a fill. A
+    `sequence_diagram` that is the whole file is an interaction, elsewhere boxes and connections.
+    Only the root board is read; the rest is counted.
   - Miro PDF (`miroPdfRead`): each box where the page draws it and as large (`Diagram.layout`, the
     pages one under the other), a shape of ours with its fill, a connection with its colour and
     dashes (`DrawnPath.dash`, read by `lib/pdfDrawing.ts`; a dash no longer than 1.5 line widths is

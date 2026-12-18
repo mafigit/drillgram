@@ -20,15 +20,17 @@ import { readNote } from './plantumlReadNotes'
 //   merge`: a merge), `split` the flows apart without a node.
 // - `-> text;` the label of the next flow, `[guard]` its guard, `-[dashed]->` an object flow, its
 //   colour kept.
-// - `label` and `goto` (experimental in PlantUML): a goto a flow to the step after its label, and
-//   the end of the flow it stands in; a label right before a goto says go on where that goto goes.
+// - `label` and `goto` (experimental in PlantUML): a goto back to a label set above it a flow to
+//   the step after that label, and the end of the flow it stands in; a label right before a goto
+//   says go on where that goto goes. A goto to a label further down, or never set, draws nothing
+//   in PlantUML: the flow goes on, and the goto is counted.
 // - An action list, `- Bake` or `* Bake` on a line of its own: an action, as PlantUML draws it.
 // - Lanes (`|Sales|`) and partitions (`partition Name { … }`) as frames of partitions.
 // - A note as a sticky note, stuck on the step before it.
 //
 // Left out and said: the shapes of steps (`:text|`, `:text>`), detaches, hidden and bold arrows,
 // groups, connectors (`(A)`, drawn as the flow they stand for), the specifications of joins, the
-// levels of an action list (`** Pay`), a goto to no step.
+// levels of an action list (`** Pay`), a goto to no step, a goto to no label above it.
 
 const WHAT = 'activity diagram'
 
@@ -112,6 +114,8 @@ export function readActivityDiagram(source: PumlText): { diagram: Diagram; left:
 
   /** The nodes the flow goes on to from each label. */
   const labelled = new Map<string, string[]>()
+  /** The labels set so far: a goto jumps only back to one of them. */
+  const labelsSet = new Set<string>()
   /** Each goto: the tails it ends, the label it goes to. */
   const gotos: { name: string; from: Tail[]; line: number }[] = []
   /** Tails that are flows, not labels. */
@@ -244,11 +248,22 @@ export function readActivityDiagram(source: PumlText): { diagram: Diagram; left:
     }
     const marked = /^label\s+(\S.*?)\s*;?$/i.exec(text)
     if (marked) {
+      labelsSet.add(marked[1]!)
       tails = [...tails, { from: '', mark: marked[1]! }]
       continue
     }
     const jump = /^goto\s+(\S.*?)\s*;?$/i.exec(text)
     if (jump) {
+      // PlantUML jumps only back to a label set above; a goto to any other draws nothing, the
+      // flow going on to the next line.
+      if (!labelsSet.has(jump[1]!)) {
+        left.count(
+          'goto to no label above it, drawn as PlantUML draws it: the flow goes on',
+          'gotos to no label above them, drawn as PlantUML draws them: the flow goes on',
+          line.line,
+        )
+        continue
+      }
       gotos.push({ name: jump[1]!, from: tails, line: line.line })
       tails = []
       continue

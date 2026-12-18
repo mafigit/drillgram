@@ -3,147 +3,136 @@
 // (blanks, odd spaces, astral characters, long text), on workspaces taken from the corpus. After
 // every step both must hold the same workspace and say alike whether the step changed anything.
 // A new ported family adds its events to `eventOf` below.
-import { readFile } from "node:fs/promises";
-import { applyEvent } from "@drillgram/model";
-import type { Workspace, WorkspaceEvent } from "@drillgram/model";
-import fc from "fast-check";
-import { beforeAll, describe, expect, it } from "vitest";
-import { canonical, firstDifference } from "../canonical";
-import { loadCore } from "../index";
-import type { Core } from "../index";
-import { corpusCases } from "./corpus";
+import { readFile } from 'node:fs/promises'
+import { applyEvent } from '@drillgram/model'
+import type { Workspace, WorkspaceEvent } from '@drillgram/model'
+import fc from 'fast-check'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { canonical, firstDifference } from '../canonical'
+import { loadCore } from '../index'
+import type { Core } from '../index'
+import { corpusCases } from './corpus'
 
-let core: Core;
+let core: Core
 beforeAll(async () => {
-  core = await loadCore(
-    await readFile(new URL("../../pkg/drillgram_core.wasm", import.meta.url)),
-  );
-});
+  core = await loadCore(await readFile(new URL('../../pkg/drillgram_core.wasm', import.meta.url)))
+})
 
 // Some workspaces of the corpus to start from: the empty one and those with the most objects,
 // tags and decisions, so ids that exist come up as often as ids that do not.
 const starts: Workspace[] = (() => {
-  const seen = new Map<string, Workspace>();
+  const seen = new Map<string, Workspace>()
   for (const { line } of corpusCases()) {
-    const { workspace } = JSON.parse(line) as { workspace: Workspace };
-    const text = JSON.stringify(workspace);
-    if (!seen.has(text)) seen.set(text, workspace);
+    const { workspace } = JSON.parse(line) as { workspace: Workspace }
+    const text = JSON.stringify(workspace)
+    if (!seen.has(text)) seen.set(text, workspace)
+  }
+  const richness = (ws: Workspace) => ws.model.objects.length + 5 * (ws.tags ?? []).flatMap((g) => g.tags).length + 5 * (ws.decisions?.length ?? 0) + (ws.iconSets?.length ?? 0)
+  return [...seen.values()].sort((a, b) => richness(b) - richness(a)).slice(0, 40)
+})()
+
+/** Whether the core's box family takes a workspace: no UML, SysML, interactions, opened box or frame (`plain` in events.rs). */
+const plain = (ws: Workspace) =>
+  !ws.interactions &&
+  !ws.sysmlSources &&
+  ws.model.objects.every((o) => !o.uml && !o.sysml) &&
+  ws.model.connections.every((c) => !c.uml && !c.sysml && !c.messages && !c.constraints) &&
+  ws.views.every((v) => !v.interaction && !v.sysml && !v.notation && v.scope === undefined && !v.groups?.length)
+
+// The plain workspaces of the corpus with the most cards, notes, views and flows, for the boxes.
+const plainStarts: Workspace[] = (() => {
+  const seen = new Map<string, Workspace>()
+  for (const { line } of corpusCases()) {
+    const { workspace } = JSON.parse(line) as { workspace: Workspace }
+    if (!plain(workspace)) continue
+    const text = JSON.stringify(workspace)
+    if (!seen.has(text)) seen.set(text, workspace)
   }
   const richness = (ws: Workspace) =>
     ws.model.objects.length +
-    5 * (ws.tags ?? []).flatMap((g) => g.tags).length +
-    5 * (ws.decisions?.length ?? 0) +
-    (ws.iconSets?.length ?? 0);
-  return [...seen.values()]
-    .sort((a, b) => richness(b) - richness(a))
-    .slice(0, 40);
-})();
+    ws.model.connections.length +
+    3 * ws.views.length +
+    5 * ws.model.objects.filter((o) => o.shape === 'stickyNote').length +
+    5 * ws.views.filter((v) => v.flow || v.attached || v.leftOff).length
+  // The richest, and every one with a note stuck on a card: those few would not be among them.
+  const all = [...seen.values()]
+  const stuck = all.filter((ws) => ws.views.some((v) => Object.keys(v.attached ?? {}).length > 0))
+  return [...all.sort((a, b) => richness(b) - richness(a)).slice(0, 30), ...stuck.slice(0, 30)]
+})()
 
 const awkward = fc.oneof(
-  fc.constantFrom(
-    "",
-    " ",
-    "\t",
-    " ",
-    "﻿",
-    "\u0085",
-    " ",
-    "  a  b  ",
-    "Ä",
-    "ß",
-    "İ",
-    "😀",
-    "a😀b",
-    "x".repeat(301),
-    "😀".repeat(160),
-  ),
+  fc.constantFrom('', ' ', '\t', ' ', '﻿', '\u0085', ' ', '  a  b  ', 'Ä', 'ß', 'İ', '😀', 'a😀b', 'x'.repeat(301), '😀'.repeat(160)),
   fc.string({ maxLength: 12 }),
-  fc.string({ unit: "grapheme", maxLength: 6 }),
-);
-const day = fc.oneof(
-  fc.constantFrom("2026-12-18", "2026-02-30", "2026-1-1", "", " 2026-12-18"),
-  awkward,
-);
-const status = fc.constantFrom(
-  "proposed",
-  "accepted",
-  "deprecated",
-  "superseded",
-  "Accepted",
-  "",
-);
-const maybe = <T>(arb: fc.Arbitrary<T>) => fc.option(arb, { nil: undefined });
-const strip = <T extends object>(event: T): T =>
-  Object.fromEntries(
-    Object.entries(event).filter(([, v]) => v !== undefined),
-  ) as T;
+  fc.string({ unit: 'grapheme', maxLength: 6 }),
+)
+const day = fc.oneof(fc.constantFrom('2026-12-18', '2026-02-30', '2026-1-1', '', ' 2026-12-18'), awkward)
+const status = fc.constantFrom('proposed', 'accepted', 'deprecated', 'superseded', 'Accepted', '')
+const maybe = <T>(arb: fc.Arbitrary<T>) => fc.option(arb, { nil: undefined })
+const strip = <T extends object>(event: T): T => Object.fromEntries(Object.entries(event).filter(([, v]) => v !== undefined)) as T
 
 /**
  * Events of the ported families by family, aimed at what is in `ws` most of the time. Ids are
  * those of the start: a decision's number or a tag's id made in the log is guessed (`t1`, 1, …).
  */
 function familiesOf(ws: Workspace): fc.Arbitrary<object>[][] {
-  const pick = (known: string[]) =>
-    known.length
-      ? fc.oneof(
-          { arbitrary: fc.constantFrom(...known), weight: 3 },
-          { arbitrary: awkward, weight: 1 },
-        )
-      : awkward;
-  const object = pick(ws.model.objects.slice(0, 3).map((o) => o.id));
+  const pick = (known: string[]) => (known.length ? fc.oneof({ arbitrary: fc.constantFrom(...known), weight: 3 }, { arbitrary: awkward, weight: 1 }) : awkward)
+  const object = pick(ws.model.objects.slice(0, 3).map((o) => o.id))
   // Tags live in groups; ids the log itself makes (t1, g2, …) come up too, so a tag can be
   // removed and another made in its place within one log.
-  const groups = ws.tags ?? [];
-  const tag = pick([
-    ...groups.flatMap((g) => g.tags.flatMap((t) => [t.id, t.name])),
-    "t1",
-    "t2",
-    "t3",
-    "t4",
-  ]);
-  const group = pick([
-    ...groups.flatMap((g) => [g.id, g.name]),
-    "g1",
-    "g2",
-    "g3",
-  ]);
-  const known = (ws.decisions ?? []).map((d) => d.number);
-  const number = known.length
-    ? fc.oneof(
-        fc.constantFrom(...known),
-        fc.integer({ min: -1, max: 9 }),
-        fc.double(),
-      )
-    : fc.integer({ min: -1, max: 9 });
-  const ids = fc.array(
-    pick([
-      ...ws.model.objects.map((o) => o.id),
-      ...ws.model.connections.map((c) => c.id),
-    ]),
-    { maxLength: 3 },
-  );
+  const groups = ws.tags ?? []
+  const tag = pick([...groups.flatMap((g) => g.tags.flatMap((t) => [t.id, t.name])), 't1', 't2', 't3', 't4'])
+  const group = pick([...groups.flatMap((g) => [g.id, g.name]), 'g1', 'g2', 'g3'])
+  const known = (ws.decisions ?? []).map((d) => d.number)
+  const number = known.length ? fc.oneof(fc.constantFrom(...known), fc.integer({ min: -1, max: 9 }), fc.double()) : fc.integer({ min: -1, max: 9 })
+  const ids = fc.array(pick([...ws.model.objects.map((o) => o.id), ...ws.model.connections.map((c) => c.id)]), { maxLength: 3 })
   // A few plain names, so that tagging makes tags and groups often enough to remove them again.
-  const names = fc.constantFrom("a", "b", "c", "A", " b ");
-  const groupNames = fc.constantFrom("a", "b", " A");
-  const ruleSet = fc.oneof(
-    fc.constantFrom("c4", "uml", "sysml", "layout"),
-    awkward,
-  );
-  const entry = fc.oneof(
-    fc.constantFrom("person", "container", "database", "tag:x"),
-    awkward,
-  );
+  const names = fc.constantFrom('a', 'b', 'c', 'A', ' b ')
+  const groupNames = fc.constantFrom('a', 'b', ' A')
+  const ruleSet = fc.oneof(fc.constantFrom('c4', 'uml', 'sysml', 'layout'), awkward)
+  const entry = fc.oneof(fc.constantFrom('person', 'container', 'database', 'tag:x'), awkward)
+  const svg = fc.constantFrom(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#123456"/></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+    '',
+  )
+  const prefix = fc.constantFrom('acme', 'acme', 'Acme', 'a-b', '')
   return [
+    boxesOf(ws),
     [
       fc.record({
-        type: fc.constant("hintsSwitched"),
+        type: fc.constant('iconsImported'),
+        set: fc
+          .record({
+            prefix,
+            name: fc.constantFrom('Acme', ' ', 'Acme symbols'),
+            licence: fc.constantFrom('MIT', '', ' Own work '),
+            author: maybe(fc.constantFrom('Acme Ltd', ' ')),
+          })
+          .map(strip),
+        icons: fc.dictionary(fc.constantFrom('x', 'y', 'Bad', ''), svg, {
+          maxKeys: 3,
+        }),
+      }),
+      fc.record({ type: fc.constant('iconSetRemoved'), prefix }),
+      fc.record({
+        type: fc.constant('objectIconsSet'),
+        object: pick(ws.model.objects.slice(0, 3).map((o) => o.id)),
+        icons: fc.array(fc.constantFrom('acme:x', 'acme:y', 'postgresql'), {
+          maxLength: 1,
+        }),
+      }),
+    ],
+    [
+      fc.record({
+        type: fc.constant('hintsSwitched'),
         ruleSet,
         on: fc.boolean(),
       }),
-      fc.record({ type: fc.constant("hintIgnored"), hint: awkward }),
+      fc.record({ type: fc.constant('hintIgnored'), hint: awkward }),
       fc
         .record({
-          type: fc.constant("keyMeaningSet"),
+          type: fc.constant('keyMeaningSet'),
           entry,
           label: awkward,
           meaning: maybe(awkward),
@@ -152,27 +141,21 @@ function familiesOf(ws: Workspace): fc.Arbitrary<object>[][] {
     ],
     [
       fc.record({
-        type: fc.constant("objectTagged"),
+        type: fc.constant('objectTagged'),
         object,
-        group: fc.oneof(
-          { arbitrary: groupNames, weight: 3 },
-          { arbitrary: group, weight: 1 },
-        ),
-        tag: fc.oneof(
-          { arbitrary: names, weight: 3 },
-          { arbitrary: tag, weight: 1 },
-        ),
+        group: fc.oneof({ arbitrary: groupNames, weight: 3 }, { arbitrary: group, weight: 1 }),
+        tag: fc.oneof({ arbitrary: names, weight: 3 }, { arbitrary: tag, weight: 1 }),
       }),
-      fc.record({ type: fc.constant("objectUntagged"), object, tag }),
-      fc.record({ type: fc.constant("tagRenamed"), tag, name: awkward }),
-      fc.record({ type: fc.constant("tagRemoved"), tag }),
-      fc.record({ type: fc.constant("tagGroupRenamed"), group, name: awkward }),
-      fc.record({ type: fc.constant("tagGroupRemoved"), group }),
+      fc.record({ type: fc.constant('objectUntagged'), object, tag }),
+      fc.record({ type: fc.constant('tagRenamed'), tag, name: awkward }),
+      fc.record({ type: fc.constant('tagRemoved'), tag }),
+      fc.record({ type: fc.constant('tagGroupRenamed'), group, name: awkward }),
+      fc.record({ type: fc.constant('tagGroupRemoved'), group }),
     ],
     [
       fc
         .record({
-          type: fc.constant("decisionAdded"),
+          type: fc.constant('decisionAdded'),
           title: awkward,
           date: day,
           status: maybe(status),
@@ -185,7 +168,7 @@ function familiesOf(ws: Workspace): fc.Arbitrary<object>[][] {
         .map(strip),
       fc
         .record({
-          type: fc.constant("decisionEdited"),
+          type: fc.constant('decisionEdited'),
           number,
           title: maybe(awkward),
           date: maybe(day),
@@ -196,7 +179,7 @@ function familiesOf(ws: Workspace): fc.Arbitrary<object>[][] {
         .map(strip),
       fc
         .record({
-          type: fc.constant("decisionStatusSet"),
+          type: fc.constant('decisionStatusSet'),
           number,
           status,
           by: maybe(number),
@@ -204,7 +187,7 @@ function familiesOf(ws: Workspace): fc.Arbitrary<object>[][] {
         .map(strip),
       fc
         .record({
-          type: fc.constant("decisionLinked"),
+          type: fc.constant('decisionLinked'),
           number,
           boxes: maybe(ids),
           connections: maybe(ids),
@@ -212,81 +195,259 @@ function familiesOf(ws: Workspace): fc.Arbitrary<object>[][] {
         .map(strip),
       fc
         .record({
-          type: fc.constant("decisionUnlinked"),
+          type: fc.constant('decisionUnlinked'),
           number,
           boxes: maybe(ids),
           connections: maybe(ids),
         })
         .map(strip),
-      fc.record({ type: fc.constant("decisionRemoved"), number }),
+      fc.record({ type: fc.constant('decisionRemoved'), number }),
     ],
-  ];
+  ]
+}
+
+/** Places as events give them: the grid's slots and near them, and what is no place. */
+const place = fc.oneof(
+  {
+    arbitrary: fc.record({
+      x: fc.integer({ min: 0, max: 4 }).map((i) => 40 + i * 320),
+      y: fc.integer({ min: 0, max: 3 }).map((j) => 40 + j * 180),
+    }),
+    weight: 3,
+  },
+  {
+    arbitrary: fc.record({
+      x: fc.integer({ min: -10, max: 70 }).map((i) => i * 20),
+      y: fc.integer({ min: -10, max: 40 }).map((j) => j * 20),
+    }),
+    weight: 3,
+  },
+  {
+    arbitrary: fc.record({
+      x: fc.double({ min: -2000, max: 2000, noNaN: true }),
+      y: fc.double({ min: -2000, max: 2000, noNaN: true }),
+    }),
+    weight: 1,
+  },
+  {
+    arbitrary: fc.constantFrom<unknown>(null, 0, {}, { x: '40', y: 40 }, { x: 40 }),
+    weight: 1,
+  },
+)
+const size = fc.oneof(
+  fc.record({
+    width: fc.integer({ min: 40, max: 500 }),
+    height: fc.integer({ min: 20, max: 400 }),
+  }),
+  fc.constantFrom<unknown>(
+    { width: 220, height: 120 },
+    { width: 220, height: 200 },
+    { width: 300, height: 120 },
+    { width: 0, height: 120 },
+    { width: -5, height: 10 },
+    null,
+    'big',
+  ),
+)
+
+/** The events of boxes, connections and cards, aimed at `ws` and at what a log makes in it (`a`, `a2`, `Note`). */
+function boxesOf(ws: Workspace): fc.Arbitrary<object>[] {
+  const pick = (known: string[]) => fc.oneof({ arbitrary: fc.constantFrom(...known), weight: 4 }, { arbitrary: awkward, weight: 1 })
+  const made = ['a', 'a2', 'b', 'Note', 'Note2', 'Table']
+  const object = pick([...ws.model.objects.map((o) => o.id), ...made])
+  // The notes, stuck or loose, so that detaching and moving them comes up often.
+  const notes = [...ws.model.objects.filter((o) => o.shape === 'stickyNote').map((o) => o.id), ...ws.views.flatMap((v) => Object.keys(v.attached ?? {})), 'Note']
+  const note = fc.oneof({ arbitrary: fc.constantFrom(...notes), weight: 3 }, { arbitrary: object, weight: 1 })
+  const connection = pick(['missing', ...ws.model.connections.map((c) => c.id)])
+  const view = pick([...ws.views.map((v) => v.id), 'landscape', 'view-1', 'inside-a'])
+  const objects = fc.array(object, { maxLength: 3 })
+  const name = fc.oneof(fc.constantFrom('a', 'b', 'Note', 'Table', ' a ', ''), awkward)
+  const text = fc.oneof(fc.constantFrom('', ' ', 'HTTPS', ' Go '), awkward)
+  const shape = fc.constantFrom('stickyNote', 'table', 'cylinder', '', 'bogus', 'finalState')
+  const columns = fc.array(
+    fc
+      .record({
+        name: fc.constantFrom('id', ' ', '', 'name'),
+        type: maybe(fc.constantFrom('int', ' ')),
+        key: maybe(fc.constantFrom('primary', 'bogus')),
+      })
+      .map(strip),
+    { maxLength: 3 },
+  )
+  const icons = fc.array(fc.constantFrom('postgresql', 'aws-lambda', 'acme:x', 'Bad', ''), { maxLength: 2 })
+  const details = fc
+    .record({
+      description: maybe(text),
+      technology: maybe(text),
+      external: maybe(fc.constantFrom<unknown>(true, false, 'yes')),
+      shape: maybe(shape),
+      columns: maybe(columns),
+      icons: maybe(icons),
+      instances: maybe(fc.constantFrom('1..3', '3', ' 3 ', '', ' ', '[2]', 'a\nb', 'x'.repeat(20), 'x'.repeat(21))),
+    })
+    .map(strip)
+  const kind = fc.constantFrom('box', 'person', 'softwareSystem', 'container', 'component', 'code', 'infrastructureNode', 'deploymentNode', 'bogus')
+  const fill = maybe(fc.constantFrom('yellow', 'blue', 'grey', 'bogus'))
+  return [
+    fc
+      .record({
+        type: fc.constant('objectAdded'),
+        view,
+        kind,
+        name,
+        details: maybe(details),
+        at: maybe(place),
+        size: maybe(size),
+      })
+      .map(strip),
+    fc
+      .record({
+        type: fc.constant('objectPlaced'),
+        view,
+        object,
+        at: maybe(place),
+      })
+      .map(strip),
+    fc.record({
+      type: fc.constant('objectsMoved'),
+      view,
+      moves: fc.array(fc.record({ object, to: place }), {
+        minLength: 1,
+        maxLength: 3,
+      }),
+    }),
+    fc
+      .record({
+        type: fc.constant('noteAttached'),
+        view,
+        note,
+        object,
+        to: maybe(place),
+      })
+      .map(strip),
+    fc
+      .record({
+        type: fc.constant('noteDetached'),
+        view,
+        note,
+        to: maybe(place),
+      })
+      .map(strip),
+    fc.record({ type: fc.constant('objectFilled'), object, colour: fill }).map(strip),
+    fc
+      .record({
+        type: fc.constant('cardResized'),
+        view,
+        object,
+        size,
+        to: maybe(place),
+      })
+      .map(strip),
+    fc.record({ type: fc.constant('objectRenamed'), object, name }),
+    fc
+      .record({
+        type: fc.constant('objectEdited'),
+        object,
+        name,
+        details,
+        card: maybe(fc.record({ view, size, to: maybe(place) }).map(strip)),
+      })
+      .map(strip),
+    fc.record({ type: fc.constant('objectIconsSet'), object, icons }),
+    fc.record({ type: fc.constant('objectsRemoved'), objects }),
+    fc.record({ type: fc.constant('cardsRemoved'), view, objects }),
+    fc
+      .record({
+        type: fc.constant('connectionLabelled'),
+        connection,
+        label: text,
+        technology: maybe(text),
+      })
+      .map(strip),
+    fc
+      .record({
+        type: fc.constant('connectionColoured'),
+        connection,
+        colour: maybe(fc.constantFrom('red', 'pink', 'grey')),
+      })
+      .map(strip),
+    fc
+      .record({
+        type: fc.constant('connectionLined'),
+        connection,
+        line: maybe(fc.constantFrom('dashed', 'dotted', 'solid')),
+      })
+      .map(strip),
+    fc.record({
+      type: fc.constant('connectionsRemoved'),
+      connections: fc.array(connection, { maxLength: 2 }),
+    }),
+    fc.record({ type: fc.constant('viewRenamed'), view, name }),
+    fc.record({ type: fc.constant('viewRemoved'), view }),
+    fc.record({ type: fc.constant('cardsLeftOff'), view, objects }),
+    fc.record({ type: fc.constant('cardShownAgain'), view, object }),
+  ]
 }
 
 /**
  * A start and a log of up to 16 events: mostly of one family, so its events meet each other
  * (make a tag, remove it, make another), now and then of any family.
  */
-const logs = fc
-  .tuple(fc.constantFrom(...starts), fc.nat())
-  .chain(([start, n]) => {
-    const families = familiesOf(start);
-    const family = families[n % families.length]!;
-    const event = fc.oneof(
-      { arbitrary: fc.oneof(...family), weight: 4 },
-      { arbitrary: fc.oneof(...families.flat()), weight: 1 },
-    ) as fc.Arbitrary<WorkspaceEvent>;
-    return fc.tuple(
-      fc.constant(start),
-      fc.array(event, { minLength: 1, maxLength: 16 }),
-    );
-  });
+const logs = fc.tuple(fc.constantFrom(...starts), fc.constantFrom(...plainStarts), fc.nat()).chain(([rich, plainOne, n]) => {
+  // The boxes (family 0) come up in three logs of seven, from a plain workspace, which the
+  // core takes; the other families in one of seven each, from the richest workspaces.
+  const pickFamily = n % 7 < 3 ? 0 : (n % 7) - 2
+  const start = pickFamily === 0 ? plainOne : rich
+  const families = familiesOf(start)
+  const family = families[pickFamily]!
+  const event = fc.oneof({ arbitrary: fc.oneof(...family), weight: 4 }, { arbitrary: fc.oneof(...families.flat()), weight: 1 }) as fc.Arbitrary<WorkspaceEvent>
+  return fc.tuple(fc.constant(start), fc.array(event, { minLength: 1, maxLength: 16 }))
+})
 
-describe("the core against the reference, on random logs", () => {
-  it("has workspaces to start from", () => {
-    expect(starts.length).toBeGreaterThan(10);
-  });
+describe('the core against the reference, on random logs', () => {
+  it('has workspaces to start from', () => {
+    expect(starts.length).toBeGreaterThan(10)
+    expect(plainStarts.length).toBeGreaterThan(10)
+  })
 
-  it("plays every random log of the ported events as the reference does", () => {
-    const ported = new Set(core.ported());
+  it('plays every random log of the ported events as the reference does', () => {
+    const ported = new Set(core.ported())
+    const compared: Record<string, number> = {}
     fc.assert(
       fc.property(logs, ([start, log]) => {
-        let reference = start;
-        let ours = start;
+        let reference = start
+        let ours = start
         for (const event of log) {
-          if (!ported.has(event.type)) continue;
-          const answer = core.apply(JSON.stringify({ workspace: ours, event }));
-          let after: Workspace;
+          if (!ported.has(event.type)) continue
+          const answer = core.apply(JSON.stringify({ workspace: ours, event }))
+          let after: Workspace
           try {
-            after = applyEvent(reference, event);
+            after = applyEvent(reference, event)
           } catch (refused) {
-            // The reference refuses what is not well formed; the core must refuse it too.
-            if ("odd" in answer) continue;
-            throw new Error(
-              `${JSON.stringify(event)}: the reference refused it (${String(refused)}), the core said ${JSON.stringify(answer).slice(0, 200)}`,
-            );
+            // The reference refuses what is not well formed; the core must refuse it too, or not take it yet.
+            if ('odd' in answer || 'unported' in answer) continue
+            throw new Error(`${JSON.stringify(event)}: the reference refused it (${String(refused)}), the core said ${JSON.stringify(answer).slice(0, 200)}`)
           }
-          if ("odd" in answer || "unported" in answer || "error" in answer) {
-            throw new Error(
-              `${event.type}: the core said ${JSON.stringify(answer)} for ${JSON.stringify(event)}`,
-            );
+          // What the core does not take yet (a box opened, UML) ends the log: the two part there.
+          if ('unported' in answer) return
+          if ('odd' in answer || 'error' in answer) {
+            throw new Error(`${event.type}: the core said ${JSON.stringify(answer)} for ${JSON.stringify(event)}`)
           }
-          if ((after === reference) !== "same" in answer) {
-            throw new Error(
-              `${JSON.stringify(event)}: the reference ${after === reference ? "changed nothing" : "changed it"}, the core did not agree`,
-            );
+          if ((after === reference) !== 'same' in answer) {
+            throw new Error(`${JSON.stringify(event)}: the reference ${after === reference ? 'changed nothing' : 'changed it'}, the core did not agree`)
           }
-          if ("workspace" in answer) {
-            if (canonical(answer.workspace) !== canonical(after))
-              throw new Error(
-                `${JSON.stringify(event)}: ${firstDifference(after, answer.workspace)}`,
-              );
-            ours = answer.workspace as Workspace;
+          if ('workspace' in answer) {
+            if (canonical(answer.workspace) !== canonical(after)) throw new Error(`${JSON.stringify(event)}: ${firstDifference(after, answer.workspace)}`)
+            ours = answer.workspace as Workspace
           }
-          reference = after;
+          compared[event.type] = (compared[event.type] ?? 0) + 1
+          reference = after
         }
       }),
       { seed: 20261218, numRuns: 5_000 },
-    );
-  });
-});
+    )
+    // Each ported kind was played, not only ended on: the boxes' too.
+    const rare = [...ported].filter((kind) => kind !== 'changesApplied' && (compared[kind] ?? 0) < 100)
+    expect(rare).toEqual([])
+  })
+})

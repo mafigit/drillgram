@@ -10,13 +10,26 @@ import { canonical, firstDifference } from '../canonical'
 import { loadCore } from '../index'
 import type { Core } from '../index'
 import { corpusCases } from './corpus'
+import { CRAFTED } from './crafted'
 
 let core: Core
 beforeAll(async () => {
   core = await loadCore(await readFile(new URL('../../pkg/drillgram_core.wasm', import.meta.url)))
 })
 
-const cases = corpusCases().map(({ file, line }) => ({ file, line, ...(JSON.parse(line) as { workspace: Workspace; event: WorkspaceEvent }) }))
+const cases = [
+  ...corpusCases().map(({ file, line }) => ({
+    file,
+    line,
+    ...(JSON.parse(line) as { workspace: Workspace; event: WorkspaceEvent }),
+  })),
+  ...CRAFTED.map(({ why, workspace, event }) => ({
+    file: `crafted: ${why}`,
+    line: JSON.stringify({ workspace, event }),
+    workspace,
+    event,
+  })),
+]
 
 describe('the core against the reference, on the corpus', () => {
   it('has a corpus to check against', () => {

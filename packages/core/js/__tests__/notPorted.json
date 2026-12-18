@@ -1,6 +1,4 @@
 [
-  "cardsGrouped",
-  "cardsUngrouped",
   "checkpointLoaded",
   "connectionTyped",
   "constraintAdded",
@@ -11,8 +9,6 @@
   "fragmentAdded",
   "fragmentEdited",
   "fragmentRemoved",
-  "groupEdited",
-  "groupRemoved",
   "interactionAdded",
   "interactionOpened",
   "lifelineMoved",

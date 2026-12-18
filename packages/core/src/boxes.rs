@@ -12,6 +12,7 @@ use std::collections::HashSet;
 use serde_json::{Map, Value};
 
 use crate::event::{Applied, NotApplied};
+use crate::frames;
 use crate::icons::is_icon_part;
 use crate::js::{length, trim};
 use crate::model::{
@@ -43,7 +44,7 @@ pub const ELEMENT_KINDS: &[&str] = &[
     "infrastructureNode",
     "deploymentNode",
 ];
-const LINE_COLOURS: &[&str] = &[
+pub(crate) const LINE_COLOURS: &[&str] = &[
     "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink",
 ];
 const LINE_STYLES: &[&str] = &["dashed", "dotted"];
@@ -141,13 +142,13 @@ const BOX_SHAPES: &[&str] = &[
     "device",
 ];
 
-fn among(list: &[&str], value: Option<&Value>) -> bool {
+pub(crate) fn among(list: &[&str], value: Option<&Value>) -> bool {
     value
         .and_then(Value::as_str)
         .is_some_and(|text| list.contains(&text))
 }
 
-fn unported(what: &str) -> NotApplied {
+pub(crate) fn unported(what: &str) -> NotApplied {
     NotApplied::Unported(what.to_string())
 }
 
@@ -209,7 +210,7 @@ fn field<'v>(details: Option<&'v Map<String, Value>>, key: &str) -> Option<&'v V
 }
 
 /// `value?.trim()`: none for `undefined` and `null`; text trimmed; anything else throws.
-fn trimmed_maybe(value: Option<&Value>) -> Applied<Option<String>> {
+pub(crate) fn trimmed_maybe(value: Option<&Value>) -> Applied<Option<String>> {
     match value {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(text)) => Ok(Some(trim(text).to_string())),
@@ -240,7 +241,8 @@ pub fn ids(value: Option<&Value>) -> Applied<Vec<String>> {
         .map(|item| {
             item.as_str()
                 .map(str::to_string)
-                .ok_or_else(|| NotApplied::Odd("an id that is no text".into()))
+                // JavaScript would look such an id up as the text it makes of it.
+                .ok_or_else(|| unported("an id that is no text"))
         })
         .collect()
 }
@@ -264,7 +266,7 @@ fn view_index(ws: &Workspace, id: &str) -> Option<usize> {
     ws.views.iter().position(|v| v.id == id)
 }
 
-fn object<'w>(ws: &'w Workspace, id: &str) -> Option<&'w ModelObject> {
+pub(crate) fn object<'w>(ws: &'w Workspace, id: &str) -> Option<&'w ModelObject> {
     ws.model.objects.iter().find(|o| o.id == id)
 }
 
@@ -272,7 +274,7 @@ pub fn is_placed(view: &View, id: &str) -> bool {
     view.positions.contains_key(id)
 }
 
-fn is_attached(view: &View, id: &str) -> bool {
+pub(crate) fn is_attached(view: &View, id: &str) -> bool {
     view.attached.as_ref().is_some_and(|a| a.contains_key(id))
 }
 
@@ -292,11 +294,12 @@ pub fn apart(a: Point, a_size: Size, b: Point, b_size: Size) -> bool {
         || a.y + a_size.height + CARD_GAP <= b.y
 }
 
-fn is_free_of(view: &View, at: Point, size: Size, except: &[&str]) -> bool {
+pub(crate) fn is_free_of(view: &View, at: Point, size: Size, except: &[&str]) -> bool {
     view.positions.iter().all(|(id, other)| {
-        except.contains(&id.as_str())
+        // The cheap test first: most cards are far away.
+        apart(at, size, *other, card_size(view, id))
+            || except.contains(&id.as_str())
             || is_attached(view, id)
-            || apart(at, size, *other, card_size(view, id))
     })
 }
 
@@ -317,14 +320,6 @@ fn grid_slot(index: usize) -> Point {
     }
 }
 
-/// The frames of a view's groups: not ported, so a view with any is not taken.
-fn no_frames(view: &View) -> Applied<()> {
-    if view.groups.as_ref().is_some_and(|g| !g.is_empty()) {
-        return Err(unported("frames of groups"));
-    }
-    Ok(())
-}
-
 /// The first of the wanted places, from `start` on, that is free on the view.
 fn first_free(
     view: &View,
@@ -332,11 +327,17 @@ fn first_free(
     start: usize,
     size: Option<Size>,
 ) -> Applied<Point> {
-    no_frames(view)?;
+    // Clear of its cards and of the frames of its groups (J79), sticky notes counted.
+    let frames = frames::frames_to_keep_clear(view);
+    let card = size.unwrap_or(CARD);
     let mut index = start;
     loop {
         let at = wanted(index);
-        if is_free(view, at, None, size) {
+        if is_free(view, at, None, size)
+            && frames
+                .iter()
+                .all(|frame| apart(at, card, frame.at(), frame.size()))
+        {
             return Ok(at);
         }
         index += 1;
@@ -377,14 +378,14 @@ fn place(view: &View, id: &str, at: Option<Point>, size: Option<Size>) -> Applie
     })
 }
 
-fn replace_view(ws: &mut Workspace, view: View) {
+pub(crate) fn replace_view(ws: &mut Workspace, view: View) {
     if let Some(slot) = ws.views.iter_mut().find(|v| v.id == view.id) {
         *slot = view;
     }
 }
 
 /// An object and the objects it lives inside, nearest first.
-fn ancestors<'w>(ws: &'w Workspace, id: Option<&str>) -> Vec<&'w ModelObject> {
+pub(crate) fn ancestors<'w>(ws: &'w Workspace, id: Option<&str>) -> Vec<&'w ModelObject> {
     let mut chain: Vec<&ModelObject> = Vec::new();
     let mut at = id;
     while let Some(id) = at {
@@ -420,7 +421,7 @@ fn unique_id(name: &str, taken: &HashSet<&str>) -> String {
     id
 }
 
-fn is_sticky_note(object: Option<&ModelObject>) -> bool {
+pub(crate) fn is_sticky_note(object: Option<&ModelObject>) -> bool {
     object.is_some_and(|o| o.shape.as_deref() == Some("stickyNote"))
 }
 
@@ -686,24 +687,6 @@ fn kept_steps(ws: Cow<'_, Workspace>) -> Cow<'_, Workspace> {
     Cow::Owned(out)
 }
 
-/// Groups without those that hold neither a card nor a frame.
-fn pruned(groups: Vec<ViewGroup>) -> Vec<ViewGroup> {
-    let mut left = groups;
-    loop {
-        let empty: HashSet<String> = left
-            .iter()
-            .filter(|g| {
-                g.members.is_empty() && !left.iter().any(|o| o.parent.as_deref() == Some(&g.id))
-            })
-            .map(|g| g.id.clone())
-            .collect();
-        if empty.is_empty() {
-            return left;
-        }
-        left.retain(|g| !empty.contains(&g.id));
-    }
-}
-
 /// A view without some cards: their places, sizes and places in frames, with the connections of `kept` only.
 fn without_cards(view: &View, gone: &HashSet<String>, kept: &HashSet<String>) -> View {
     let keep = |list: &Option<Vec<String>>| {
@@ -743,7 +726,7 @@ fn without_cards(view: &View, gone: &HashSet<String>, kept: &HashSet<String>) ->
             ..g.clone()
         })
         .collect();
-    let groups = pruned(groups);
+    let groups = frames::pruned(groups);
     out.groups = (!groups.is_empty()).then_some(groups);
     out
 }

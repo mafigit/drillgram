@@ -36,7 +36,10 @@ follows it. The app does not use the core yet.
    tests never do (a tag made where one was removed). A log ends where the core says "not
    ported"; every ported kind must still be compared at least 100 times, or the test fails.
    `js/__tests__/crafted.ts` adds cases by hand for what neither reaches (a note exactly as far
-   from free room above as below), played as cases of the corpus.
+   from free room above as below), played as cases of the corpus. Where the corpus has too few
+   starts of a kind, the test makes them with the model's own events (`framedBy`: frames, one
+   inside another). Workspaces of more than 300 boxes are no start: a frame over hundreds of
+   cards takes the reference a tenth of a second per step.
 5. `js/__tests__/ratchet.spec.ts`: `notPorted.json` is exactly the kinds of `EVENT_KINDS` the
    core does not port. Port a kind: take it out of the list. A new event kind in the model: add
    it to `js/eventKinds.ts` (the typecheck says so) and to the list.
@@ -50,11 +53,11 @@ by one, a trim left out), see a check fail, put it back.
 ## The gate: a family before all it touches
 
 A family can be ported before what it runs into. The box family (`src/boxes.rs`, `workspace.ts`)
-takes only a workspace without UML, SysML, interactions, views inside a box or frames of groups
-(`plain` in `src/events.rs`), and an event that brings none of those. For such a workspace the
-rest of `applyEvent`'s chain after a change (`keptClearOfFrames`, `keptPorts`, `keptNestedParts`,
-the SysML and interaction keepers) leaves it as it is, so the chain is ported as far as it does
-something. Everything else answers "not ported". A family that takes on more widens the gate,
+and the frames of groups (`src/frames.rs`) take only a workspace without UML, SysML,
+interactions or views inside a box (`plain` in `src/events.rs`), and an event that brings none
+of those. For such a workspace the rest of `applyEvent`'s chain after a change (`keptPorts`,
+`keptNestedParts`, the SysML and interaction keepers, the frame of an opened box in
+`keptClearOfFrames`) leaves it as it is, so the chain is ported as far as it does something. Everything else answers "not ported". A family that takes on more widens the gate,
 and its cases move from "not ported yet" to "compared" in the count the differential prints.
 
 ## Porting a family of events

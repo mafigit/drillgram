@@ -10,6 +10,7 @@ pub mod boxes;
 pub mod decisions;
 pub mod event;
 pub mod events;
+pub mod frames;
 pub mod hints;
 pub mod icons;
 pub mod js;

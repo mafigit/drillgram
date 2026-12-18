@@ -68,6 +68,37 @@ pub fn same_name(a: &str, b: &str) -> bool {
     lower(trim(a)) == lower(trim(b))
 }
 
+/// `Math.round(n)`: halves go up, towards positive infinity.
+pub fn round(n: f64) -> f64 {
+    let floor = n.floor();
+    if n - floor >= 0.5 { floor + 1.0 } else { floor }
+}
+
+/// `Math.hypot(a, b)` as V8 computes it: scaled by the larger, summed with compensation, so that
+/// distances compare as they do in the reference.
+pub fn hypot(a: f64, b: f64) -> f64 {
+    let (a, b) = (a.abs(), b.abs());
+    if a == f64::INFINITY || b == f64::INFINITY {
+        return f64::INFINITY;
+    }
+    if a.is_nan() || b.is_nan() {
+        return f64::NAN;
+    }
+    let max = a.max(b);
+    if max == 0.0 {
+        return 0.0;
+    }
+    let mut sum = 0.0_f64;
+    let mut compensation = 0.0_f64;
+    for n in [a / max, b / max] {
+        let summand = n * n - compensation;
+        let preliminary = sum + summand;
+        compensation = (preliminary - sum) - summand;
+        sum = preliminary;
+    }
+    sum.sqrt() * max
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

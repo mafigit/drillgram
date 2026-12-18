@@ -9,7 +9,7 @@ use serde_json::Value;
 use crate::boxes::{self, point_arg, size_arg};
 use crate::event::{self, Applied, NotApplied};
 use crate::model::Workspace;
-use crate::{decisions, hints, icons, key, tags};
+use crate::{decisions, frames, hints, icons, key, tags};
 
 /// The kinds of event the core applies as the reference does. The rest is listed by the ratchet
 /// (`packages/core/js/__tests__/notPorted.json`), which may only shrink.
@@ -61,6 +61,11 @@ pub const PORTED: &[&str] = &[
     "flowStepMoved",
     "flowStepRemoved",
     "flowStyleSet",
+    // Frames of groups, on views of no box.
+    "cardsGrouped",
+    "cardsUngrouped",
+    "groupEdited",
+    "groupRemoved",
 ];
 
 /// The workspace after an event.
@@ -128,8 +133,8 @@ pub fn apply_event<'a>(ws: &'a Workspace, event: &Value) -> Applied<Cow<'a, Work
 }
 
 /// Whether a workspace holds only what the ported part of the reducer knows: no UML, no SysML,
-/// no interactions, and no view inside a box or with frames of groups, which `keptClearOfFrames`
-/// would look at. The rest of the chain after a change (`keptSysmlSources`,
+/// no interactions, and no view inside a box, whose frame `keptClearOfFrames` would look at
+/// (frames of groups it keeps clear, `frames.rs`). The rest of the chain after a change (`keptSysmlSources`,
 /// `keptInheritedFeatures`, `keptInteractionsAfter`, `keptPorts`, `keptNestedParts`) leaves such
 /// a workspace as it is.
 fn plain(ws: &Workspace) -> bool {
@@ -148,7 +153,6 @@ fn plain(ws: &Workspace) -> bool {
                 && v.sysml.is_none()
                 && v.notation.is_none()
                 && v.scope.is_none()
-                && v.groups.as_ref().is_none_or(Vec::is_empty)
         })
 }
 
@@ -180,8 +184,8 @@ fn after_change<'a>(ws: &'a Workspace, event: &Value, kind: &str) -> Applied<Cow
             icons::kept_icon_sets(ws, key::kept_key(ws, hints::kept_hint_settings(ws, after))),
         ),
     );
-    let kept = boxes::kept_left_off(kept);
-    // `keptClearOfFrames` looks at views inside a box and at frames: none came in by the change.
+    let kept = frames::kept_clear_of_frames(ws, boxes::kept_left_off(kept))?;
+    // A change that opened a box brings what the frames of opened boxes are kept clear of.
     if !plain(&kept) {
         return Err(NotApplied::Unported(format!("{kind} that opened a box")));
     }
@@ -355,6 +359,45 @@ fn applied<'a>(ws: &'a Workspace, event: &Value, kind: &str) -> Applied<Cow<'a, 
         "flowStepMoved" => boxes::move_flow_step(ws, text("view")?, text("step")?, get("position")),
         "flowStepRemoved" => boxes::remove_flow_step(ws, text("view")?, text("step")?)?,
         "flowStyleSet" => boxes::set_flow_style(ws, text("view")?, get("style")),
+        "cardsGrouped" => {
+            let (view, name) = (text("view")?, text("name")?);
+            on_view(ws, view, |w| {
+                frames::group_cards(
+                    w,
+                    view,
+                    get("objects"),
+                    name,
+                    get("what"),
+                    get("style"),
+                    get("colour"),
+                    get("opacity"),
+                )
+            })?
+        }
+        "cardsUngrouped" => {
+            let view = text("view")?;
+            on_view(ws, view, |w| frames::ungroup_cards(w, view, get("objects")))?
+        }
+        "groupEdited" => {
+            let (view, group, name) = (text("view")?, text("group")?, text("name")?);
+            on_view(ws, view, |w| {
+                frames::edit_group(
+                    w,
+                    view,
+                    group,
+                    name,
+                    get("what"),
+                    get("style"),
+                    get("parent"),
+                    get("colour"),
+                    get("opacity"),
+                )
+            })?
+        }
+        "groupRemoved" => {
+            let (view, group) = (text("view")?, text("group")?);
+            on_view(ws, view, |w| Ok(frames::remove_group(w, view, group)))?
+        }
         other => return Err(NotApplied::Unported(other.to_string())),
     })
 }

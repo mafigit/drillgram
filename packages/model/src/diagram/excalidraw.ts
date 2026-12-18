@@ -57,6 +57,8 @@ export interface ExcalidrawElement {
   /** A text's. */
   fontSize?: number
   textAlign?: string
+  /** How far it is turned, in radians. */
+  angle?: number
 }
 
 /** The files of a drawing (`files`): its images, by their id. */
@@ -287,6 +289,13 @@ export interface ExcalidrawLeft {
   frame?: number
   /** Elements of a kind not read (one Excalidraw added later). */
   other?: number
+  /** The looks of shapes and texts Drillgram has no place for: outline colours, dashed outlines, text colours, turns. */
+  outline?: number
+  dashedOutline?: number
+  textColour?: number
+  rotated?: number
+  /** Arrows bound to a shape that became a frame, kept as drawn: a frame takes no connection. */
+  toFrame?: number
 }
 
 /** A drawing read for the import: the diagram, and what it left out. */
@@ -550,6 +559,7 @@ function drawingOf(given: readonly ExcalidrawElement[], files: ExcalidrawFiles =
   }
   const relationships: Relationship[] = []
   const unjoined: ExcalidrawElement[] = []
+  let toFrame = 0
   for (const e of loose) {
     if (!LINES.has(e.type)) continue
     const points = pointsOf(e)
@@ -559,6 +569,8 @@ function drawingOf(given: readonly ExcalidrawElement[], files: ExcalidrawFiles =
     }
     let [from, to] = [endAt(e.startBinding, points[0]!), endAt(e.endBinding, points.at(-1)!)]
     if (from === undefined || to === undefined || from === to) {
+      // Bound to a frame, which takes no connection: kept as drawn, and said.
+      if ([e.startBinding?.elementId, e.endBinding?.elementId].some((id) => id !== undefined && frameIds.has(id))) toFrame++
       unjoined.push(e)
       continue
     }
@@ -585,11 +597,14 @@ function drawingOf(given: readonly ExcalidrawElement[], files: ExcalidrawFiles =
     const said = drawn ? drawn.said : e.type === 'text' ? linesOf(e.originalText ?? e.text) : labelOf(id)
     const kind = drawn ? (byId.get(id)?.type ?? 'figure') : e.type
     const fallback = drawn ? (DRAWN_NAME[kind] ?? 'Drawing') : (e.type === 'image' || ONLY_CONNECTED.has(e.type)) && e.link ? e.link : (UNNAMED[e.type] ?? 'Box')
-    // The name is the first line that says something; a sign before it (an emoji) is no part of it.
+    // The name is the first line that says something; a sign before it (an emoji, a brace) is no
+    // part of it, but is kept in the description, before the rest.
     const named = said.findIndex((line) => SAYS.test(line))
     const from = named < 0 ? said : said.slice(named)
+    const before = named < 0 ? [] : said.slice(0, named)
     // Figures kept as drawn are named by all their caption says ("File Writer" over two lines).
-    const [name = fallback, ...rest] = drawn && from.length > 0 ? [from.join(' ')] : from
+    const [name = fallback, ...after] = drawn && from.length > 0 ? [from.join(' ')] : from
+    const rest = drawn ? after : [...before, ...after]
     // A sticky note shows its text alone, all of it (J69).
     const note = e.type === 'stickynote'
     const shape = drawn ? undefined : e.type === 'text' ? 'text' : SHAPES.get(e.type)
@@ -625,11 +640,20 @@ function drawingOf(given: readonly ExcalidrawElement[], files: ExcalidrawFiles =
   // Each card and frame in the frame that holds it: the smallest shape drawn round it, else the
   // frame of Excalidraw it says it stands in (a figure grouped as one: the one its first element does).
   const frameGrid = new Grid(frameShapes, 1)
+  // A frame of Excalidraw that no element says it stands in holds what lies in it (a drawing whose
+  // elements were put in before frames had their own).
+  const said = new Set(all.flatMap((e) => (typeof e.frameId === 'string' ? [e.frameId] : [])))
+  const unsaidGrid = new Grid(
+    excalidrawFrames.filter((frame) => !said.has(frame.id)),
+    1,
+  )
   const frameOf = (one: Card): string | undefined => {
     const around = smallestHolding(frameGrid, one.rect, one.id)
     if (around) return frameIds.get(around.id)
     const own = one.id.startsWith('group:') ? figures.get(one.id.slice('group:'.length))?.[0]?.frameId : one.e.frameId
-    return typeof own === 'string' && frameIds.has(own) && own !== one.id ? frameIds.get(own) : undefined
+    if (typeof own === 'string' && frameIds.has(own) && own !== one.id) return frameIds.get(own)
+    const lies = smallestHolding(unsaidGrid, one.rect, one.id)
+    return lies && frameIds.get(lies.id)
   }
   // Each box's frame, worked out once.
   const membersOf = new Map<string, string[]>()
@@ -671,7 +695,20 @@ function drawingOf(given: readonly ExcalidrawElement[], files: ExcalidrawFiles =
     frame: frames.length - kept.length,
     other: count((e) => !KNOWN.has(e.type)),
   }
-  const left = Object.fromEntries(Object.entries(counts).filter(([, n]) => n > 0)) as ExcalidrawLeft
+  // The looks of a shape or a text Drillgram has no place for: its outline's colour and dashes, how
+  // far it is turned, a text's colour. Excalidraw's own black is no colour of its own.
+  const coloured = (said: string | undefined) => said !== undefined && !['', '#1e1e1e', '#000000', '#000', 'black', 'transparent'].includes(said.trim().toLowerCase())
+  const shown = new Set([...boxes.filter((box) => !box.drawn).map((box) => box.id), ...frameShapes.map((frame) => frame.id)])
+  const looked = loose.filter((e) => shown.has(e.id) || (e.type === 'text' && typeof e.containerId === 'string' && shown.has(e.containerId)))
+  const outlined = (e: ExcalidrawElement) => SHAPES.has(e.type) && e.type !== 'stickynote'
+  const looks: ExcalidrawLeft = {
+    outline: looked.filter((e) => outlined(e) && !holders.has(e.id) && coloured(e.strokeColor)).length,
+    dashedOutline: looked.filter((e) => outlined(e) && (e.strokeStyle === 'dashed' || e.strokeStyle === 'dotted')).length,
+    textColour: looked.filter((e) => e.type === 'text' && coloured(e.strokeColor)).length,
+    rotated: looked.filter((e) => isNumber(e.angle) && Math.abs(e.angle % (2 * Math.PI)) > 1e-6).length,
+    toFrame,
+  }
+  const left = Object.fromEntries(Object.entries({ ...counts, ...looks }).filter(([, n]) => n! > 0)) as ExcalidrawLeft
   return {
     diagram: {
       level: 'context',
@@ -712,6 +749,11 @@ export function excalidrawReportText(read: ExcalidrawRead): string {
     ['arrow', 'arrow or line that joins no two shapes', 'arrows or lines that join no two shapes'],
     ['frame', 'empty frame', 'empty frames'],
     ['other', 'element of a kind Drillgram does not read', 'elements of a kind Drillgram does not read'],
+    ['outline', 'outline colour', 'outline colours'],
+    ['dashedOutline', 'dashed outline', 'dashed outlines'],
+    ['textColour', 'text colour', 'text colours'],
+    ['rotated', 'rotated shape', 'rotated shapes'],
+    ['toFrame', 'arrow to a frame (kept as drawn: a frame takes no connection)', 'arrows to a frame (kept as drawn: a frame takes no connection)'],
   ]
   const out = words.flatMap(([key, one, many]) => (left[key] ? [counted(left[key]!, one, many)] : []))
   // Kept as drawn (J181): marked, to be converted.

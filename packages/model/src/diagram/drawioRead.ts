@@ -6,6 +6,7 @@ import type { UmlAttribute, UmlElement, UmlMetaclass, UmlOperation } from '../um
 import { parseXml } from '../uml/xmiDom'
 import type { XmiElement } from '../uml/xmiDom'
 import { inflateRaw } from './inflate'
+import { HTML_ENTITIES } from './htmlEntities'
 import { svgDrawingProblem } from './svgDrawing'
 import type { SvgDrawing, SvgPaint, SvgPart } from './svgDrawing'
 import { boundsOfPoints, drawnColour, drawnRect, headAt, leastRect, num, pathRound, pathThrough } from './drawnParts'
@@ -145,6 +146,10 @@ interface Cell {
   target?: string
   hidden: boolean
   geometry?: XmiElement
+  /** A wrapper's data (`<object room="B12">`): what its placeholders and those of the cells in it are filled from. */
+  data?: Readonly<Record<string, string>>
+  /** Whether its label's placeholders (`%room%`) are filled in (`placeholders="1"`). */
+  placeholders: boolean
 }
 
 const numberOf = (value: string | undefined) => {
@@ -153,19 +158,18 @@ const numberOf = (value: string | undefined) => {
 }
 const pointOf = (element: XmiElement): Point => ({ x: numberOf(element.attributes.x), y: numberOf(element.attributes.y) })
 
-const HTML_ENTITIES: Record<string, string> = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
-
-/** A label as plain text: an HTML label (`html=1`) without its tags, its breaks new lines. */
+/** A label as plain text: an HTML label (`html=1`) without its tags, its breaks and blocks new lines, its named characters decoded. */
 function plainText(value: string, html: boolean): string {
   if (!html) return value
   return value
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/?(?:div|p|li|ul|ol|h[1-6]|tr)\b[^>]*>/gi, '\n')
+    .replace(/<br\b[^>]*>/gi, '\n')
+    .replace(/<\/?(?:div|p|li|ul|ol|dl|dt|dd|h[1-6]|tr|table|blockquote|pre|hr|section|article|header|footer)\b[^>]*>/gi, '\n')
+    .replace(/<\/(?:td|th)\s*>/gi, ' ')
     .replace(/<[^>]*>/g, '')
-    .replace(/&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z]+);/g, (whole, name: string) => {
-      const code = name.startsWith('#x') ? parseInt(name.slice(2), 16) : name.startsWith('#') ? parseInt(name.slice(1), 10) : undefined
+    .replace(/&(#[xX][0-9a-fA-F]+|#\d+|[a-zA-Z][a-zA-Z0-9]*);/g, (whole, name: string) => {
+      const code = /^#x/i.test(name) ? parseInt(name.slice(2), 16) : name.startsWith('#') ? parseInt(name.slice(1), 10) : undefined
       if (code !== undefined) return code <= 0x10ffff ? String.fromCodePoint(code) : whole
-      return HTML_ENTITIES[name] ?? whole
+      return HTML_ENTITIES.get(name) ?? whole
     })
 }
 
@@ -237,6 +241,8 @@ function cellsOf(model: XmiElement | undefined): Cell[] {
       ...(a.target !== undefined && { target: a.target }),
       hidden: a.visible === '0',
       geometry: cell.children.find((inner) => inner.local === 'mxGeometry'),
+      ...(wrapped && { data: child.attributes }),
+      placeholders: wrapped && child.attributes.placeholders === '1',
     })
   }
   return cells
@@ -472,7 +478,21 @@ export function readDrawio(text: string): DrawioRead {
     const up = parentOf.get(cell.id)
     return up?.vertex ? rectOf(up) : { x: 0, y: 0 }
   }
-  const labelLines = (cell: Cell) => linesOf(plainText(cell.value, cell.style.values.get('html') === '1'))
+  // A label with placeholders (`%room%`) filled in, as draw.io fills them: from the cell's own
+  // data, then its parents', up to the file's (the root cell's); one found nowhere stays as written.
+  const valueOf = (cell: Cell): string => {
+    if (!cell.placeholders) return cell.value
+    const html = cell.style.values.get('html') === '1'
+    return cell.value.replace(/%([^%\s]+)%/g, (whole, name: string) => {
+      if (name === 'label' || name === 'placeholders' || name === 'id') return whole
+      for (let at: Cell | undefined = cell; at; at = parentOf.get(at.id)) {
+        const said = at.data?.[name]
+        if (said !== undefined) return html ? said.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') : said
+      }
+      return whole
+    })
+  }
+  const labelLines = (cell: Cell) => linesOf(plainText(valueOf(cell), cell.style.values.get('html') === '1'))
 
   const holding = (cell: Cell) => (childrenOf.get(cell.id) ?? []).some((child) => child.vertex || child.edge)
   const visible = cells.filter((cell) => cell.vertex && !isHidden(cell) && !parentOf.get(cell.id)?.edge)
@@ -561,6 +581,19 @@ export function readDrawio(text: string): DrawioRead {
 
   for (const cell of cells) {
     const what = whats.get(cell.id)
+    if (what?.as === 'group') {
+      // A group draws nothing but its label: a text where draw.io writes it.
+      const [name, ...rest] = labelLines(cell)
+      if (name === undefined) continue
+      const round = rectOf(cell)
+      const height = 20 * (rest.length + 1)
+      const place = cell.style.values.get('verticalLabelPosition')
+      const align = cell.style.values.get('verticalAlign')
+      const y =
+        place === 'bottom' ? round.y + round.height : place === 'top' ? round.y - height : align === 'top' ? round.y : align === 'bottom' ? round.y + round.height - height : round.y + (round.height - height) / 2
+      add(cell, { kind: 'box', name, ...(rest.length > 0 && { description: rest.join('\n') }), shape: 'text' }, { x: round.x, y, width: round.width, height })
+      continue
+    }
     if (what === undefined || (what.as !== 'box' && what.as !== 'drawn' && what.as !== 'stack')) continue
     const lines = labelLines(cell)
     const rect = rectOf(cell)

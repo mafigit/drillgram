@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
-import { miroPdfDiagram, miroPdfPagesDiagram } from '../miroPdf'
+import { miroPdfDiagram, miroPdfPagesDiagram, miroPdfRead } from '../miroPdf'
 import type { Drawing, DrawnPath, DrawnText } from '../drawing'
 import { validateDiagram } from '../model'
+import { textReportText } from '../importReport'
+import { svgDrawingProblem } from '../svgDrawing'
+import { drawnRect } from '../drawnParts'
 import { emptyWorkspace, importDiagram, ROOT_VIEW_ID, validateWorkspace } from '../workspace'
 
 const rect = (x: number, y: number, w: number, h: number, paint: Partial<DrawnPath>): DrawnPath => ({
@@ -35,8 +38,8 @@ describe('miroPdfDiagram', () => {
       ),
     )
     expect(diagram.elements).toEqual([
-      { id: 'p1', kind: 'box', name: 'Payments' },
-      { id: 'p2', kind: 'box', name: 'Ledger', inside: 'p1' },
+      { id: 'p1', kind: 'box', name: 'Payments', fill: 'blue' },
+      { id: 'p2', kind: 'box', name: 'Ledger', inside: 'p1', fill: 'yellow' },
     ])
   })
 
@@ -160,5 +163,138 @@ describe('the outlines of Miro, in its vector PDF', () => {
     expect(shapeOf(brace(0.08, -1))).toEqual(['braceRight'])
     expect(shapeOf(bracket)).toEqual(['bracket'])
     expect(shapeOf(brace(0, 1), brace(1, -1))).toEqual(['braces'])
+  })
+})
+
+describe('a Miro PDF true to what it draws (J181)', () => {
+  /** An outline we have no shape for: an L. */
+  const ell = (x: number, y: number, paint: Partial<DrawnPath> = { stroke: '#e6280f', fill: '#a0c4fb' }) =>
+    polygon([[x, y], [x + 40, y], [x + 40, y + 60], [x + 100, y + 60], [x + 100, y + 100], [x, y + 100]], paint)
+
+  it('keeps the fill of a shape of ours as the nearest paper, white as none', () => {
+    const diagram = miroPdfDiagram(board([rect(100, 100, 60, 60, { fill: '#fff79e' }), rect(300, 100, 60, 60, { fill: '#ffffff', stroke: '#1a1a1a' }), polygon([[430, 100], [460, 130], [430, 160], [400, 130]], { fill: '#f8cecc' })]))
+    expect(diagram.elements.map((element) => [element.shape, element.fill])).toEqual([[undefined, 'yellow'], [undefined, undefined], ['diamond', 'red']])
+  })
+
+  it('keeps an outline it has no shape for as drawn: its path in its colours and its text, where it lies and as large', () => {
+    const diagram = miroPdfDiagram(board([ell(100, 100)], [text('Gateway', 105, 170)]))
+    const [box] = diagram.elements
+    expect(box).toMatchObject({ kind: 'box', name: 'Gateway' })
+    expect(box!.shape).toBeUndefined()
+    expect(box!.fill).toBeUndefined()
+    const card = drawnRect({ x: 100, y: 100, width: 100, height: 100 })
+    expect(diagram.layout!.boxes[box!.id]).toEqual(card)
+    expect(box!.svg).toMatchObject({ width: card.width, height: card.height })
+    expect(svgDrawingProblem(box!.svg)).toBeUndefined()
+    const [outline, words] = box!.svg!.parts
+    expect(outline).toEqual({ type: 'path', d: 'M4 4 L44 4 L44 64 L104 64 L104 104 L4 104 Z', fill: '#a0c4fb', stroke: '#e6280f' })
+    expect(words).toMatchObject({ type: 'text', text: 'Gateway', x: 9, y: 74, size: 8 })
+  })
+
+  it('draws black as the theme\'s text, in a figure kept as drawn', () => {
+    const [box] = miroPdfDiagram(board([ell(100, 100, { stroke: '#000000' })])).elements
+    expect(box!.name).toBe('Shape')
+    expect(box!.svg!.parts[0]).toMatchObject({ stroke: 'currentColor' })
+  })
+
+  it('places every box where the page has it', () => {
+    const diagram = miroPdfDiagram(board([rect(100, 100, 60, 60, { fill: '#fff79e' }), polygon([[330, 20], [360, 50], [330, 80], [300, 50]])], [text('Open questions', 300, 300)]))
+    const [note, decide, words] = [diagram.elements.find((e) => e.fill === 'yellow'), diagram.elements.find((e) => e.shape === 'diamond'), diagram.elements.find((e) => e.shape === 'text')]
+    expect(diagram.layout!.boxes[note!.id]).toEqual({ x: 100, y: 100, width: 60, height: 60 })
+    expect(diagram.layout!.boxes[decide!.id]).toEqual({ x: 300, y: 20, width: 60, height: 60 })
+    expect(diagram.layout!.boxes[words!.id]).toEqual({ x: 300, y: 300, width: 56, height: 8 })
+    expect(diagram.layout!.lines).toEqual([])
+  })
+
+  it('keeps a line that joins no two boxes as drawn, an arrow with its head', () => {
+    const head = polygon([[254, 127], [260, 130], [254, 133]], { fill: '#333333' })
+    const diagram = miroPdfDiagram(board([rect(100, 100, 60, 60, { fill: '#fff79e' }), line([160, 130], [254, 130]), head, line([300, 300], [400, 350], '#e6280f')]))
+    const drawn = diagram.elements.filter((element) => element.svg !== undefined)
+    expect(drawn.map((element) => element.name)).toEqual(['Arrow', 'Line'])
+    expect(drawn[0]!.svg!.parts).toEqual([
+      expect.objectContaining({ type: 'path', d: 'M4 7 L98 7', stroke: '#333333' }),
+      expect.objectContaining({ type: 'path', d: 'M98 4 L104 7 L98 10 Z', fill: '#333333' }),
+    ])
+    expect(diagram.layout!.boxes[drawn[0]!.id]).toEqual(drawnRect({ x: 160, y: 127, width: 100, height: 6 }))
+    expect(drawn[1]!.svg!.parts).toEqual([expect.objectContaining({ type: 'path', d: 'M4 4 L104 54', stroke: '#e6280f' })])
+    expect(diagram.relationships).toEqual([])
+  })
+
+  it('keeps a scribble on a plain box as drawn beside the box, which stays ours', () => {
+    const scribble: DrawnPath = { pieces: [{ points: [{ x: 110, y: 110 }, { x: 115, y: 125 }, { x: 120, y: 112 }, { x: 125, y: 128 }], closed: false, curved: true }], stroke: '#2d9bf0', lineWidth: 2 }
+    const diagram = miroPdfDiagram(board([rect(100, 100, 60, 60, { fill: '#fff79e' }), scribble], [text('Idea', 105, 103)]))
+    expect(diagram.elements.map((element) => [element.name, element.svg === undefined, element.fill])).toEqual([['Idea', true, 'yellow'], ['Line', false, undefined]])
+    expect(diagram.elements[1]!.svg!.parts).toEqual([expect.objectContaining({ type: 'path', stroke: '#2d9bf0', strokeWidth: 2 })])
+  })
+
+  it('keeps a small figure that stands in no box as drawn', () => {
+    const dot = polygon([[400, 300], [404, 300], [404, 304], [400, 304]], { fill: '#e6280f' })
+    const diagram = miroPdfDiagram(board([rect(100, 100, 60, 60, { fill: '#fff79e' }), dot]))
+    const drawn = diagram.elements.find((element) => element.svg !== undefined)
+    expect(drawn).toMatchObject({ name: 'Drawing' })
+    expect(drawn!.svg!.parts).toEqual([expect.objectContaining({ type: 'path', fill: '#e6280f' })])
+  })
+
+  it('keeps what is drawn in a frame on the view inside it', () => {
+    const diagram = miroPdfDiagram(board([rect(100, 100, 300, 200, { fill: '#ffffff', stroke: '#1a1a1a' }), rect(120, 120, 60, 60, { fill: '#fff79e' }), rect(220, 120, 60, 60, { fill: '#fff79e' }), line([200, 250], [300, 270])]))
+    const frame = diagram.elements.find((element) => element.name === 'Frame')!
+    expect(diagram.elements.find((element) => element.name === 'Line')).toMatchObject({ inside: frame.id })
+  })
+
+  it('gives a connection the dashes of its line', () => {
+    const dashed = { ...line([160, 130], [300, 130]), dash: [6, 3], lineWidth: 1 }
+    const dotted = { ...line([130, 160], [130, 300]), dash: [1, 2], lineWidth: 1 }
+    const solid = { ...line([160, 330], [300, 330]), dash: [] }
+    const boxes = [rect(100, 100, 60, 60, { fill: '#fff79e' }), rect(300, 100, 60, 60, { fill: '#fff79e' }), rect(100, 300, 60, 60, { fill: '#fff79e' }), rect(300, 300, 60, 60, { fill: '#fff79e' })]
+    const diagram = miroPdfDiagram(board([...boxes, dashed, dotted, solid]))
+    expect(diagram.relationships.map((r) => r.line)).toEqual(['dashed', 'dotted', undefined])
+  })
+
+  it('says what came, kept as drawn, and what it left out', () => {
+    const dot: DrawnPath = { pieces: [{ points: [{ x: 500, y: 300 }, { x: 500, y: 300 }], closed: false, curved: false }], stroke: '#333333' }
+    const read = miroPdfRead([board([rect(100, 100, 60, 60, { fill: '#fff79e' }), rect(300, 100, 60, 60, { fill: '#fff79e' }), line([160, 130], [300, 130]), ell(100, 250), dot])])
+    expect(textReportText(read)).toBe(
+      '3 boxes and 1 connection came in, each where the file has it. 1 box is kept as drawn, marked red until it is converted to a Drillgram shape. Left out: 1 line of no length.',
+    )
+    expect(miroPdfRead([board([rect(100, 100, 60, 60, { fill: '#fff79e' })])]).left.filter(Boolean)).toEqual([])
+  })
+
+  it('counts the outline of a frame it has no shape for, drawn as a plain frame', () => {
+    const read = miroPdfRead([board([polygon([[50, 50], [250, 50], [250, 200], [450, 200], [450, 350], [50, 350]], { fill: '#ffffff', stroke: '#1a1a1a' }), ...[[80, 80], [160, 80], [80, 250]].map(([x, y]) => rect(x!, y!, 60, 60, { fill: '#fff79e' }))])])
+    expect(read.diagram.elements.map((element) => [element.name, element.svg === undefined])).toEqual([['Frame', true], ['Shape', true], ['Shape', true], ['Shape', true]])
+    expect(textReportText(read)).toContain('Left out: 1 outline of a frame Drillgram has no shape for.')
+  })
+
+  it('places the pages one under the other', () => {
+    const page = board([rect(100, 100, 60, 60, { fill: '#fff79e' })])
+    const read = miroPdfRead([page, page])
+    expect(read.diagram.layout!.boxes).toEqual({ page1_p1: { x: 100, y: 100, width: 60, height: 60 }, page2_p1: { x: 100, y: 540, width: 60, height: 60 } })
+    expect(miroPdfRead([page]).diagram).toEqual(miroPdfDiagram(page))
+    expect(miroPdfPagesDiagram([page, page])).toEqual(read.diagram)
+  })
+
+  it('keeps every figure as one the card may draw, and places every box, for any drawing', () => {
+    const point = fc.record({ x: fc.double({ min: 0, max: 600, noNaN: true }), y: fc.double({ min: 0, max: 400, noNaN: true }) })
+    const path = fc.record(
+      {
+        pieces: fc.array(fc.record({ points: fc.array(point, { minLength: 1, maxLength: 8 }), closed: fc.boolean(), curved: fc.boolean() }), { minLength: 1, maxLength: 2 }),
+        fill: fc.constantFrom('#ffffff', '#fff79e', '#333333', '#000000'),
+        stroke: fc.constantFrom('#1a1a1a', '#e6280f'),
+        lineWidth: fc.double({ min: 0, max: 4, noNaN: true }),
+        dash: fc.array(fc.double({ min: 0, max: 8, noNaN: true }), { maxLength: 3 }),
+      },
+      { requiredKeys: ['pieces'] },
+    )
+    const words = fc.record({ text: fc.string(), x: fc.double({ min: 0, max: 600, noNaN: true }), y: fc.double({ min: 0, max: 400, noNaN: true }), width: fc.double({ min: 0, max: 80, noNaN: true }), height: fc.double({ min: 1, max: 12, noNaN: true }) })
+    fc.assert(
+      fc.property(fc.array(path, { maxLength: 15 }), fc.array(words, { maxLength: 10 }), (paths, texts) => {
+        const { diagram } = miroPdfRead([{ width: 600, height: 400, paths, texts }])
+        validateDiagram(diagram)
+        for (const element of diagram.elements) {
+          expect(diagram.layout?.boxes[element.id]).toBeDefined()
+          if (element.svg) expect(svgDrawingProblem(element.svg)).toBeUndefined()
+        }
+      }),
+    )
   })
 })

@@ -156,8 +156,8 @@ describe('readMermaidC4', () => {
         '  Rel(clerk, ledger, "Books in")',
         '  Rel(ledger, forecast, "Feeds", $tags="async")',
         '  Rel(ledger, inbox, "Copies to", $tags="audit")',
-        '  UpdateElementStyle(inbox, $bgColor="lightgreen", $shadowing="true")',
-        '  UpdateElementStyle(clerk, $bgColor="Yellow", $shape="RoundedBoxShape()")',
+        '  UpdateElementStyle(inbox, $bgColor="lightgreen", $shadowing="true", $shape="RoundedBoxShape()")',
+        '  UpdateElementStyle(clerk, $bgColor="Yellow", $shape="EightSidedShape()")',
         '  UpdateRelStyle(clerk, ledger, $lineColor="#1d4ed8", $textColor="blue")',
       ),
     )
@@ -177,7 +177,7 @@ describe('readMermaidC4', () => {
       '1 border colour',
       '3 font colours',
       '1 shadow',
-      '1 shape it has no place for',
+      '2 shapes it has no place for',
       '1 tag with no style',
     ])
   })
@@ -223,8 +223,10 @@ describe('readMermaidC4', () => {
       lines(
         'C4Deployment',
         '  title Deployment of the Harbour Library',
-        '  Deployment_Node(phone, "Reader\'s phone", "Android or iOS"){',
-        '    Container(app, "Library App", "Flutter")',
+        '  Boundary(homes, "Homes") {',
+        '    Deployment_Node(phone, "Reader\'s phone", "Android or iOS"){',
+        '      Container(app, "Library App", "Flutter")',
+        '    }',
         '  }',
         '  Deployment_Node(dc, "Town data centre", "Racks"){',
         '    Node(vm, "lend-vm", "Debian", "Runs the API [x3]"){',
@@ -248,7 +250,9 @@ describe('readMermaidC4', () => {
       { id: 'db', kind: 'container', name: 'Loan Store', technology: 'PostgreSQL', shape: 'cylinder', inside: 'dbvm' },
     ])
     expect(read.diagram.level).toBe('deployment')
-    expect(read.left).toEqual(['1 direction of a relationship'])
+    // The import draws no frame on a deployment diagram: its nodes are what frames it.
+    expect(read.diagram.frames).toBeUndefined()
+    expect(read.left).toEqual(['1 direction of a relationship', '1 boundary in a deployment diagram'])
   })
 
   it('keeps a system boundary around a container boundary as the boundary around (J96)', () => {
@@ -399,29 +403,64 @@ describe('readMermaidC4', () => {
   })
 })
 
-// Mermaid C4 text made of the statements the reader knows and some it does not, with ids from a
-// few names, so that some refer to each other and some to nothing.
-const ID = fc.constantFrom('a', 'b', 'c', 'd', '1x', '')
-const VALUE = fc.oneof(
-  fc.constantFrom('"Shelf"', '"a, b"', '""', 'Shelf', '"#ff0000"', 'red', '"DashedLine()"', 'EightSidedShape()', '"', '"open'),
-  fc.string({ maxLength: 6 }),
+// Mermaid C4 text made mostly of statements the reader knows, well formed, nested in boundaries
+// and nodes, with ids from a few names, so that some refer to each other and some to nothing; and
+// now and then one that does not read.
+const ID = fc.constantFrom('a', 'b', 'c', 'd')
+const NAME_VALUE = fc.constantFrom('"Shelf"', '"a, b"', 'Shelf', '"Runs [x3]"', '"Ünïcødé 店"')
+const TEXT_VALUE = fc.oneof(fc.constantFrom('"Shelf"', '"a, b"', '""', 'Shelf', '"Runs [x3]"'), fc.string({ maxLength: 6 }).map((said) => `"${said.replace(/["\n]/g, '')}"`))
+const COLOUR = fc.constantFrom('"#ff0000"', 'red', '"lightblue"', '"rgb(0, 128, 0)"', '"white"', '"#888"', '"nonsense"')
+const NAMED = fc.oneof(
+  fc.tuple(fc.constantFrom('$tags', '$link', '$sprite', '$descr', '$techn', '$type', '$foo', '$legendText', '$shadowing', '$offsetX'), TEXT_VALUE),
+  fc.tuple(fc.constantFrom('$tags'), fc.constantFrom('"v1"', '"v1+v2"', 'v2')),
+  fc.tuple(fc.constantFrom('$bgColor', '$borderColor', '$fontColor', '$lineColor', '$textColor'), COLOUR),
+  fc.tuple(fc.constantFrom('$shape', '$lineStyle'), fc.constantFrom('"EightSidedShape()"', 'RoundedBoxShape()', '"DashedLine()"', 'DottedLine()', '"BoldLine()"', '"Wavy"')),
+).map(([name, value]) => `${name}=${value}`)
+const EXTRA = fc.array(fc.oneof(TEXT_VALUE, NAMED), { maxLength: 4 })
+const call = (macro: string, head: string[], extra: string[]) => `${macro}(${[...head, ...extra].join(', ')})`
+const ELEMENT = fc.tuple(
+  fc.constantFrom('Person', 'Person_Ext', 'System', 'SystemDb', 'SystemQueue_Ext', 'Container', 'ContainerDb', 'ContainerQueue', 'Component', 'ComponentDb_Ext'),
+  ID,
+  NAME_VALUE,
+  EXTRA,
+).map(([macro, id, name, extra]) => call(macro, [id, name], extra))
+const RELATIONSHIP = fc.oneof(
+  fc.tuple(fc.constantFrom('Rel', 'BiRel', 'Rel_Back', 'Rel_U', 'Rel_Down', 'BiRel_L', 'Rel_Back_Neighbor'), ID, ID, EXTRA).map(([macro, from, to, extra]) => call(macro, [from, to], extra)),
+  fc.tuple(fc.nat(9), ID, ID, EXTRA).map(([step, from, to, extra]) => call('RelIndex', [String(step), from, to], extra)),
 )
-const NAMED = fc.tuple(fc.constantFrom('$tags', '$link', '$sprite', '$descr', '$techn', '$bgColor', '$lineColor', '$lineStyle', '$shape', '$fontColor', '$offsetX', '$foo'), VALUE).map(([name, value]) => `${name}=${value}`)
-const ARGS = fc.array(fc.oneof(ID, VALUE, NAMED), { maxLength: 6 }).map((args) => args.join(', '))
-const MACRO = fc.constantFrom(
-  'Person', 'Person_Ext', 'System', 'SystemDb', 'SystemQueue_Ext', 'Container', 'ContainerDb', 'ContainerQueue', 'Component', 'ComponentDb_Ext',
-  'Rel', 'BiRel', 'Rel_Back', 'Rel_U', 'Rel_Down', 'RelIndex', 'UpdateElementStyle', 'UpdateRelStyle', 'AddElementTag', 'AddRelTag',
-  'UpdateLayoutConfig', 'Lay_D', 'SHOW_LEGEND', 'Deployment_Node', 'Node_L', 'Frobnicate',
+const STYLE = fc.oneof(
+  fc.tuple(fc.constantFrom('UpdateElementStyle', 'AddElementTag'), fc.constantFrom('a', 'b', 'g', 'h', 'v1', 'v2', 'nobody'), fc.array(NAMED, { maxLength: 4 })).map(([macro, target, extra]) => call(macro, [target], extra)),
+  fc.tuple(ID, ID, fc.array(NAMED, { maxLength: 3 })).map(([from, to, extra]) => call('UpdateRelStyle', [from, to], extra)),
+  fc.tuple(fc.constantFrom('v1', 'v2', '"v1"'), fc.array(NAMED, { maxLength: 3 })).map(([tag, extra]) => call('AddRelTag', [tag], extra)),
+  fc.constantFrom('UpdateLayoutConfig($c4ShapeInRow="2")', 'Lay_D(a, b)', 'SHOW_LEGEND()', 'LAYOUT_LEFT_RIGHT', 'title Shelf', 'title', '%% note', '%%{init: {}}%%', 'accTitle: x', 'accDescr: y'),
 )
-const BOUNDARY = fc.constantFrom('System_Boundary', 'Container_Boundary', 'Enterprise_Boundary', 'Boundary', 'Deployment_Node', 'Node')
-const STATEMENT = fc.oneof(
-  { weight: 6, arbitrary: fc.tuple(MACRO, ARGS).map(([macro, args]) => `${macro}(${args})`) },
-  { weight: 2, arbitrary: fc.tuple(BOUNDARY, ARGS).map(([macro, args]) => `${macro}(${args}) {`) },
-  { weight: 2, arbitrary: fc.constant('}') },
-  { weight: 1, arbitrary: fc.constantFrom('title Shelf', 'title', '%% note', '', 'accTitle: x', '{', 'Rel(a, b') },
-)
-const TEXT = fc.tuple(fc.constantFrom('C4Context', 'C4Container', 'C4Component', 'C4Dynamic', 'C4Deployment', 'graph TD'), fc.array(STATEMENT, { maxLength: 14 }))
-  .map(([header, statements]) => [header, ...statements].join('\n'))
+const NOISE = fc.constantFrom('}', '{', 'Rel(a, b', 'Person(a, "open)', 'Frobnicate(a)', 'Person(1x, "A")', 'Person(a)', 'Container(a, "A") {', 'graph TD')
+const BOX = fc.tuple(fc.constantFrom('System_Boundary', 'Container_Boundary', 'Enterprise_Boundary', 'Boundary', 'Deployment_Node', 'Node_R'), fc.constantFrom('g', 'h', 'k', 'a'), NAME_VALUE, fc.array(NAMED, { maxLength: 2 }), fc.boolean())
+type Lines = string[]
+const { body: BODY } = fc.letrec<{ body: Lines; item: Lines }>((tie) => ({
+  body: fc.array(tie('item'), { maxLength: 6 }).map((items) => items.flat()),
+  item: fc.oneof(
+    { depthSize: 'small', withCrossShrink: true },
+    { weight: 8, arbitrary: ELEMENT.map((line) => [line]) },
+    { weight: 6, arbitrary: RELATIONSHIP.map((line) => [line]) },
+    { weight: 3, arbitrary: STYLE.map((line) => [line]) },
+    { weight: 3, arbitrary: fc.tuple(BOX, tie('body')).map(([[macro, id, name, extra, ownLine], inside]) => [`${call(macro, [id, name], extra)}${ownLine ? '\n{' : ' {'}`, ...inside, '}']) },
+    { weight: 1, arbitrary: NOISE.map((line) => [line]) },
+  ),
+}))
+/** Each id declared once at most: a second declaration of `a` declares `a2` (the examples cover a duplicate). */
+function declaredOnce(lines: Lines): Lines {
+  const seen = new Map<string, number>()
+  return lines.map((line) => {
+    const declared = /^((?:Person|System|Container|Component|Deployment_Node|Node|Boundary|\w+_Boundary)\w*\()([a-z])\b/.exec(line)
+    if (!declared || declared[1]!.startsWith('Update')) return line
+    const id = declared[2]!
+    const times = (seen.get(id) ?? 0) + 1
+    seen.set(id, times)
+    return times === 1 ? line : `${declared[1]}${id}${times}${line.slice(declared[0].length)}`
+  })
+}
+const TEXT = fc.tuple(fc.constantFrom('C4Context', 'C4Container', 'C4Component', 'C4Dynamic', 'C4Deployment'), BODY).map(([header, body]) => [header, ...declaredOnce(body)].join('\n'))
 
 const KINDS: ElementKind[] = ['box', 'person', 'softwareSystem', 'container', 'component', 'code', 'infrastructureNode']
 const NAME = fc.string({ minLength: 1, maxLength: 8 })

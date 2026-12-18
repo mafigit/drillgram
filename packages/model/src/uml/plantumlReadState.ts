@@ -188,6 +188,9 @@ export function readStateDiagram(source: PumlText): { diagram: Diagram; left: Ta
     }
     if (read) {
       if (read.style.hidden) {
+        // A hidden line only helps the layout; the states it joins are made all the same.
+        end(read.head === '<' ? read.to : read.from, true, line.line)
+        end(read.head === '<' ? read.from : read.to, false, line.line)
         left.count('hidden link', 'hidden links', line.line)
         continue
       }

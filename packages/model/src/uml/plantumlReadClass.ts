@@ -1,6 +1,6 @@
 import { DiagramFormatError } from '../diagram/model'
 import type { Diagram, Relationship } from '../diagram/model'
-import { isOperationText, parseAttribute, parseOperation } from './members'
+import { isOperationText, modifiersLeftOut, parseAttribute, parseOperation } from './members'
 import { CLASSIFIER_KEYWORD, isClassifier, tidyUmlConnection, tidyUmlElement } from './model'
 import type { UmlAttribute, UmlConnection, UmlElement, UmlEnd, UmlMetaclass, UmlOperation } from './model'
 import { parseSlot } from './instance'
@@ -82,8 +82,12 @@ interface Member {
 
 type ClassElement = ReadElement & { members?: Member[]; read?: Partial<UmlElement> }
 
-/** The members of a classifier, read UML's way first, then Java's. */
-function featuresOf(metaclass: UmlMetaclass, members: readonly Member[]): Pick<UmlElement, 'attributes' | 'operations' | 'literals' | 'slots'> {
+/** The members of a classifier, read UML's way first, then Java's; the modifiers UML data has no place for counted. */
+function featuresOf(metaclass: UmlMetaclass, members: readonly Member[], left: Tally): Pick<UmlElement, 'attributes' | 'operations' | 'literals' | 'slots'> {
+  const modifiers = (text: string, feature: 'attribute' | 'operation', line: number) => {
+    const out = modifiersLeftOut(text, feature).length
+    if (out > 0) left.count('modifier of a member', 'modifiers of members', line, out)
+  }
   const attributes: UmlAttribute[] = []
   const operations: UmlOperation[] = []
   const literals: string[] = []
@@ -107,9 +111,13 @@ function featuresOf(metaclass: UmlMetaclass, members: readonly Member[]): Pick<U
       continue
     }
     if (forced === 'method' || (forced !== 'field' && isOperationText(text))) {
-      operations.push(parseOperation(text) ?? javaOperation(text) ?? parseOperation(text, { mermaid: true }) ?? { name: text })
+      const operation = parseOperation(text) ?? javaOperation(text) ?? parseOperation(text, { mermaid: true })
+      if (operation) modifiers(text, 'operation', member.line)
+      operations.push(operation ?? { name: text })
     } else {
-      attributes.push(parseAttribute(text) ?? parseAttribute(text, { mermaid: true }) ?? { name: text })
+      const attribute = parseAttribute(text) ?? parseAttribute(text, { mermaid: true })
+      if (attribute) modifiers(text, 'attribute', member.line)
+      attributes.push(attribute ?? { name: text })
     }
   }
   return { attributes, operations, literals, slots }
@@ -308,10 +316,6 @@ export function readClassDiagram(source: PumlText): { diagram: Diagram; left: Ta
 
   /** A line: what it is in UML by its ends and keyword, or the note it ties. */
   const link = (read: ReadLink, line: PumlLine) => {
-    if (read.style.hidden) {
-      left.count('hidden link', 'hidden links', line.line)
-      return
-    }
     let toMember = false
     const endName = (name: string) => {
       const member = /^(.*?)::[^:]+$/.exec(name)
@@ -322,6 +326,13 @@ export function readClassDiagram(source: PumlText): { diagram: Diagram; left: Ta
       return name.replace(/^"(.*)"$/, '$1')
     }
     const [fromName, toName] = [endName(read.from), endName(read.to)]
+    if (read.style.hidden) {
+      // A hidden line only helps the layout; the boxes it joins are made all the same.
+      ensure(fromName, line.line)
+      ensure(toName, line.line)
+      left.count('hidden link', 'hidden links', line.line)
+      return
+    }
     if (toMember) left.count('link to a member, drawn to its class', 'links to members, drawn to their classes', line.line)
     // A lollipop: the interface at the ball, provided by the class at the other end.
     const ball = (mark: string) => mark === '()' || mark === '0'
@@ -520,7 +531,7 @@ export function readClassDiagram(source: PumlText): { diagram: Diagram; left: Ta
   const elements = board.boxes().map((element) => {
     const { members, read, mapped: _, ...rest } = element as ClassElement & { mapped?: boolean }
     if (!rest.uml) return rest
-    const features = members && members.length > 0 ? featuresOf(rest.uml.metaclass, members) : {}
+    const features = members && members.length > 0 ? featuresOf(rest.uml.metaclass, members, left) : {}
     const uml = tidyUmlElement({ ...rest.uml, ...features, ...read })
     return { ...rest, ...(uml && { uml }) }
   })

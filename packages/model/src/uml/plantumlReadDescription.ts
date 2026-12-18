@@ -261,6 +261,8 @@ export function readDescriptionDiagram(source: PumlText): { diagram: Diagram; le
   const isInterface = (element: DescriptionElement) => element.uml?.metaclass === 'Interface'
   const isNode = (element: DescriptionElement) => element.uml?.metaclass === 'Node' || element.uml?.metaclass === 'ExecutionEnvironment'
   const isPart = (element: DescriptionElement) => element.uml?.metaclass === 'Port' || element.uml?.metaclass === 'Property'
+  /** The interfaces named on what provides or requires them. */
+  const offered = new Set<string>()
 
   for (const { read, from, to, line } of links) {
     if (read.style.hidden) {
@@ -292,6 +294,7 @@ export function readDescriptionDiagram(source: PumlText): { diagram: Diagram; le
       if (offers(owner) && (socket || plain || (arrow && contract.lollipop))) {
         const which = plain ? 'provided' : 'required'
         owner[which] = [...(owner[which] ?? []), contract.name]
+        offered.add(contract.id)
         continue
       }
     }
@@ -348,9 +351,10 @@ export function readDescriptionDiagram(source: PumlText): { diagram: Diagram; le
     relate(from, to, { metaclass: 'Association', ...ends(marks(read.head, read.fromEnd), marks(read.tail, read.toEnd)) }, line, styled)
   }
 
-  // A lollipop that is only a lollipop is no box: the interface is named on what provides or requires it.
+  // A lollipop that is only a lollipop is no box: the interface is named on what provides or requires
+  // it. One named on nothing and joined to nothing stays a box, or it would be lost.
   const used = new Set([...board.relationships.flatMap((relationship) => [relationship.from, relationship.to]), ...elements.flatMap((element) => [element.attachedTo, element.inside])])
-  const kept = elements.filter((element) => !(element.lollipop && !used.has(element.id)))
+  const kept = elements.filter((element) => !(element.lollipop && offered.has(element.id) && !used.has(element.id)))
   const boxes: DiagramElement[] = kept.map((element) => {
     const { line: _, lollipop: _l, pending: _p, provided, required, ...rest } = element
     if (!rest.uml) return rest

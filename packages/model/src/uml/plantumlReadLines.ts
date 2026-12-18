@@ -188,7 +188,12 @@ export function plantumlLines(text: string): PumlText {
     }
     said = kept.trim()
     if (said === '' || said.startsWith("'") || said.startsWith('```')) continue
-    if (/^@end[a-z_]*\b/i.test(said)) break
+    if (/^@end[a-z_]*\b/i.test(said)) {
+      // PlantUML draws each diagram of a file on its own; the import reads the first.
+      const further = raw.slice(at + 1).filter((rest) => startOf(rest) !== undefined).length
+      if (further > 0) left.count('further diagram in the file, not read', 'further diagrams in the file, not read', number, further)
+      break
+    }
 
     if (skipping) {
       if (skipping.braces !== undefined) {

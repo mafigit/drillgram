@@ -178,6 +178,15 @@ function typed(text: string, syntax: MemberSyntax): { name: string; type?: strin
   return { name, type, multiplicity, defaultValue }
 }
 
+/**
+ * The modifiers in braces after a feature that UML data has no place for: all but `readOnly` of an
+ * attribute and `query` of an operation (`{ordered}`, `{id}`), for a reader to say it left them out.
+ */
+export function modifiersLeftOut(line: string, feature: 'attribute' | 'operation', syntax: MemberSyntax = {}): string[] {
+  const kept = feature === 'attribute' ? /^readOnly$/i : /^query$/i
+  return marksOf(line, syntax).marks.modifiers.filter((modifier) => !kept.test(modifier))
+}
+
 /** An attribute written as UML text; `undefined` when it is none (no name, or an operation). */
 export function parseAttribute(line: string, syntax: MemberSyntax = {}): UmlAttribute | undefined {
   const { rest, marks } = marksOf(line, syntax)

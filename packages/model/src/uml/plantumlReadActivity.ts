@@ -93,6 +93,8 @@ export function readActivityDiagram(source: PumlText): { diagram: Diagram; left:
   let lane: DiagramFrame | undefined
   let last: ReadElement | undefined
   let interactions = 0
+  /** The line of the last arrow, which a label of it is counted at. */
+  let arrowLine = 0
 
   const frameHere = () => ([...open].reverse().find((block) => block.kind === 'partition') as { frame: DiagramFrame } | undefined)?.frame ?? lane
 
@@ -217,6 +219,7 @@ export function readActivityDiagram(source: PumlText): { diagram: Diagram; left:
       const said = /^\[([^\]]*)\]\s*(.*)$/.exec(arrow[2]!)
       const guard = said ? guardOf(said[1]) : undefined
       const label = (said ? said[2]! : arrow[2]!).trim()
+      arrowLine = line.line
       tails = tails.map((tail) => ({
         ...tail,
         ...(guard !== undefined && { guard }),
@@ -429,6 +432,7 @@ export function readActivityDiagram(source: PumlText): { diagram: Diagram; left:
   }
   const unclosed = open[0]
   if (unclosed) throw new DiagramFormatError(`This ${unclosed.kind} is not closed with ${CLOSER[unclosed.kind]}`, unclosed.line.line)
+  if (tails.some((tail) => tail.label !== undefined)) left.count('arrow label with no step after it', 'arrow labels with no step after them', arrowLine)
   if (board.elements.length === 0) throw new DiagramFormatError('This is no activity: it has no step', source.start)
 
   const elements = board.elements.map(({ line: _, ...element }) => {

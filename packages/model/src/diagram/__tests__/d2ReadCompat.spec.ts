@@ -250,6 +250,34 @@ crafters.bo -> shops.mill: buys
     ])
   })
 
+  it('filters by level, by being connected, and by the key of a box without a label', () => {
+    const read = readD2(`potter -> studio: works in
+studio: {
+  wheel -> kiln: feeds
+  shelf
+}
+market
+**: suspend
+(** -> **)[*]: suspend
+**: unsuspend {
+  &level: 0
+}
+(** -> **)[*]: unsuspend {
+  &src.level: 0
+  &dst.level: 0
+}
+*: {&connected: true; style.fill: red}
+*: {&label: market; shape: circle}
+`)
+    expect(read.diagram.elements).toEqual<DiagramElement[]>([
+      { id: 'potter', kind: 'box', name: 'potter', fill: 'red' },
+      { id: 'studio', kind: 'box', name: 'studio', fill: 'red' },
+      { id: 'market', kind: 'box', name: 'market', shape: 'circle' },
+    ])
+    expect(read.diagram.relationships).toEqual([{ from: 'potter', to: 'studio', label: 'works in' }])
+    expect(read.left).toEqual([])
+  })
+
   it('refuses suspend as a setting or on a connection made in the same statement, as D2 does', () => {
     expect(() => readD2('a.label: suspend\n')).toThrow(/suspend/)
     expect(() => readD2('a -> b: unsuspend\n')).toThrow(/suspend/)

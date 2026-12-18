@@ -588,6 +588,11 @@ function messageEndpoints(tree: XmiTree): Set<string> {
   return ids
 }
 
+/** The elements around one, the nearest first. */
+function* ancestors(element: XmiElement): Generator<XmiElement> {
+  for (let at = element.parent; at; at = at.parent) yield at
+}
+
 /** Whether an attribute of a box is a part of it: composite, of no association, in a box that has parts. */
 const isPart = (element: XmiElement, owner: string | undefined) =>
   xmiTypeOf(element) === 'Property' && element.attributes.aggregation === 'composite' && xmiRef(element, 'association') === undefined && ['Class', 'Component', 'Node', 'ExecutionEnvironment'].includes(owner ?? '')
@@ -690,7 +695,8 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
   }
   const isOcl = (node: XmiElement) => {
     const language = languageOf(node)
-    return language === undefined || /^ocl$/i.test(language)
+    // OCL, or OCL with its version (OMG's SysML.xmi says "OCL2.0").
+    return language === undefined || /^ocl\s*(\d+(\.\d+)*)?$/i.test(language)
   }
   /** A constraint's OCL: its body when that says its clauses, else the body as a clause of that kind and its name. */
   const oclOf = (node: XmiElement, kind: string) => {
@@ -945,8 +951,11 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
         ;[from, to] = [ownerOf(node), endBox(xmiRef(node, 'mergedPackage'))]
         break
       case 'Extension': {
-        // A profile's in a model is read where its stereotypes are applied, as before.
-        if (!profileRoot) continue
+        // A profile's in a model is read where its stereotypes are applied, as before; one in no profile is counted.
+        if (!profileRoot) {
+          if (![...ancestors(node)].some((one) => xmiTypeOf(one) === 'Profile')) notes.add(type, 'skipped: not supported')
+          continue
+        }
         // From the stereotype that owns the end `base_<Metaclass>` to the metaclass it is typed by.
         const base = memberEnds(node, tree).find((end) => end.parent !== node)
         const metaclass = base && (referredName(base, 'type', tree) ?? base.attributes.name?.replace(/^base_/, ''))

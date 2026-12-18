@@ -309,8 +309,9 @@ export function readMermaidC4(text: string): TextRead {
     if (header === undefined) {
       header = HEADERS[content]
       if (header === undefined) {
+        // The import reads the other Mermaid types before this one (pastedKind.ts): name them too.
         throw new DiagramFormatError(
-          `A Mermaid C4 diagram starts with its type, such as C4Context, C4Container, C4Component, C4Dynamic or C4Deployment. This one starts with "${content}".`,
+          `A Mermaid diagram starts with its type, such as C4Container, flowchart TD, classDiagram, sequenceDiagram or stateDiagram-v2. This one starts with "${content}".`,
           line,
         )
       }

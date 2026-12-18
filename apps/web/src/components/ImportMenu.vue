@@ -2,7 +2,7 @@
 import { computed, nextTick, ref } from 'vue'
 import { CombineIcon, ContainerIcon, ExternalLinkIcon, FileCodeIcon, FolderUpIcon, LibraryBigIcon, FileTextIcon, FileUpIcon, LoaderCircleIcon, NetworkIcon, PenToolIcon, StickyNoteIcon } from '@lucide/vue'
 import type { MenuEntry } from '../lib/menuEntry'
-import { composeFormat, d2Format, drawioFormat, excalidrawFormat, isDrawioText, isExcalidrawText, mermaidFormat, miroPastedDiagram, miroPdfPagesDiagram, readMiroBoard, textReportText, xmiFormat } from '@drillgram/model'
+import { composeFormat, d2Format, drawioFormat, excalidrawFormat, isDrawioText, isExcalidrawText, mermaidFormat, miroPastedDiagram, miroPdfRead, readMiroBoard, textReportText, xmiFormat } from '@drillgram/model'
 import { isSysmlText, readDiagramText } from '../lib/pastedKind'
 import { loadXmiReader } from '../lib/lazyModel'
 import type { Diagram, TextRead } from '@drillgram/model'
@@ -178,7 +178,8 @@ async function openSysmlFiles(event: Event, folder: boolean) {
 // board read by the browser through Miro's REST API with the user's token. The token is used for
 // this import only: it is kept nowhere, not even in this dialog once it closes.
 const miro = ref(false)
-const pasted = ref<{ diagram: Diagram; summary: string }>()
+/** What was pasted or opened, to bring: a PDF's with what its reading left out, said once it is in (J185). */
+const pasted = ref<{ diagram: Diagram; summary: string; read?: TextRead }>()
 const board = ref('')
 const token = ref('')
 const byLink = ref(false)
@@ -222,9 +223,10 @@ async function openPdf(event: Event) {
   reading.value = true
   try {
     const { readPdfDrawings } = await import('../lib/pdfDrawing')
-    const diagram = miroPdfPagesDiagram(await readPdfDrawings(await file.arrayBuffer()))
+    const read = miroPdfRead(await readPdfDrawings(await file.arrayBuffer()))
+    const { diagram } = read
     if (diagram.elements.length === 0) throw new Error('Drillgram found no boxes in this PDF. Export the board from Miro as a vector PDF.')
-    pasted.value = { diagram, summary: summary(diagram, file.name) }
+    pasted.value = { diagram, summary: summary(diagram, file.name), read }
   } catch (error) {
     problem.value =
       error instanceof Error && error.name !== 'InvalidPDFException' ? error.message : 'This file is no PDF Drillgram can read. Export the board from Miro as a vector PDF.'
@@ -240,7 +242,13 @@ async function bringBoard() {
   problem.value = undefined
   working.value = true
   try {
+    const read = pasted.value?.read
     await props.bring(pasted.value?.diagram ?? (await readMiroBoard(board.value, token.value)))
+    if (read) {
+      working.value = false
+      await nextTick()
+      report.value = { from: 'Miro', text: textReportText(read) }
+    }
     miro.value = false
     token.value = ''
   } catch (error) {

@@ -1,4 +1,4 @@
-import { composeFormat, d2Format, DiagramFormatError, isDrawioText, isExcalidrawText, isClassDiagram, isCommunicationFlowchart, isFlowchart, mermaidCommunicationFormat, isSequenceDiagram, isStateDiagram, mermaidFormat, readFlowchart, readMermaidClass, readMermaidSequence, readMermaidState, xmiFormat } from '@drillgram/model'
+import { composeFormat, d2Format, DiagramFormatError, isDrawioText, isExcalidrawText, isClassDiagram, isCommunicationFlowchart, isFlowchart, mermaidCommunicationFormat, isSequenceDiagram, isStateDiagram, readFlowchart, readMermaidC4, readMermaidClass, readMermaidSequence, readMermaidState, xmiFormat } from '@drillgram/model'
 import type { Diagram, TextRead } from '@drillgram/model'
 
 // What a text pasted into the import is, when it is not what the chosen format reads: said in
@@ -82,7 +82,8 @@ export function readDiagramText(format: string, source: string): { read: TextRea
     // A sequence diagram (J107): into the sequence diagram that is open.
     if (isSequenceDiagram(source)) return { read: readMermaidSequence(unfenced), from: 'Mermaid' }
     if (isStateDiagram(source)) return { read: readMermaidState(unfenced), from: 'Mermaid' }
-    return format === 'mermaid' ? { read: whole(mermaidFormat.parse(unfenced)), from: 'Mermaid' } : { read: whole(d2Format.parse(source)), from: 'D2' }
+    // Mermaid C4 as anyone writes it (J185): what the export writes reads as the export's reader reads it.
+    return format === 'mermaid' ? { read: readMermaidC4(unfenced), from: 'Mermaid' } : { read: whole(d2Format.parse(source)), from: 'D2' }
   } catch (error) {
     if (error instanceof DiagramFormatError && error.line !== undefined) {
       throw new Error(`Line ${error.line}: ${error.message}`)

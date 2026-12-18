@@ -233,3 +233,44 @@ describe('a sequence diagram the PlantUML export wrote, read back', () => {
     })
   })
 })
+
+describe('more of what PlantUML writes in a sequence diagram', () => {
+  const texts = (diagram: Diagram): string[] =>
+    diagram.interaction!.fragments.flatMap((fragment) => ('kind' in fragment ? [`${nameOf(diagram, fragment.from)} -> ${nameOf(diagram, fragment.to)} : ${fragment.text}`] : []))
+  const nameOf = (diagram: Diagram, id: string) => diagram.elements.find((element) => element.id === id)!.name
+
+  it('closes a box with endbox and a group with end group, and reads an else in a group', () => {
+    const boxed = readPlantUml('@startuml\nparticipant Baker\nbox Bakery\nparticipant Till\nendbox\nBaker -> Till : pay\n@enduml\n')
+    expect(texts(boxed.diagram)).toEqual(['Baker -> Till : pay'])
+    const grouped = readPlantUml('@startuml\nBaker -> Till : pay\ngroup Payment\nTill -> Bank : charge\nelse Cash\nTill -> Till : count\nend group\n@enduml\n')
+    expect(texts(grouped.diagram)).toEqual(['Baker -> Till : pay', 'Till -> Bank : charge', 'Till -> Till : count'])
+    expect(grouped.left).toEqual(['1 group', '1 branch of a group'])
+  })
+
+  it('reads a coloured arrow that points back, and a receiver named with its alias on the line', () => {
+    const back = readPlantUml('@startuml\nBaker <[#blue]- Till : receipt\n@enduml\n')
+    expect(texts(back.diagram)).toEqual(['Till -> Baker : receipt'])
+    expect(back.left).toEqual(['1 message colour'])
+    const aliased = readPlantUml('@startuml\n"Baker" -> "Cash\\nregister" as Till : pay\nTill -> Baker : receipt\n@enduml\n')
+    expect(aliased.diagram.elements.map((element) => element.name)).toEqual(['Baker', 'Cash register'])
+    expect(texts(aliased.diagram)).toEqual(['Baker -> Cash register : pay', 'Cash register -> Baker : receipt'])
+  })
+
+  it('reads a message with no sender or no receiver as one from or to outside', () => {
+    const { diagram, left } = readPlantUml('@startuml\n-> Till : wake\nTill -> Bank : charge\nBank ->\n@enduml\n')
+    expect(texts(diagram)).toEqual(['Till -> Bank : charge'])
+    expect(left).toEqual(['1 message from outside', '1 message to outside'])
+  })
+
+  it('takes a link to a web page off a participant and counts it, and keeps the label of one in a text', () => {
+    const { diagram, left } = readPlantUml('@startuml\nparticipant Till [[https://example.org/till]]\nBaker -> Till : see [[https://example.org/help the help]]\n@enduml\n')
+    expect(texts(diagram)).toEqual(['Baker -> Till : see the help'])
+    expect(left).toEqual(['2 links to web pages'])
+  })
+
+  it('reads a message sent with the one before, and a slanted one, as drawn after it and straight', () => {
+    const { diagram, left } = readPlantUml('@startuml\n!pragma teoz true\nBaker -> Till : pay\n& Till -> Bank : charge\nBank ->(10) Till : done\n@enduml\n')
+    expect(texts(diagram)).toEqual(['Baker -> Till : pay', 'Till -> Bank : charge', 'Bank -> Till : done'])
+    expect(left).toEqual(['1 preprocessor line', '1 message sent with the one before, drawn after it', '1 slanted message, drawn straight'])
+  })
+})

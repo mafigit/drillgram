@@ -23,6 +23,8 @@ RUN rustup target add wasm32-unknown-unknown
 WORKDIR /src/packages/core
 COPY packages/core/Cargo.toml packages/core/Cargo.lock packages/core/rust-toolchain.toml ./
 COPY packages/core/src src
+# The cases the server's check of icons shares, which the core's must answer alike.
+COPY apps/server/internal/icons/testdata/svg.json /src/apps/server/internal/icons/testdata/
 RUN cargo test --locked && cargo build --release --locked --target wasm32-unknown-unknown
 RUN cargo metadata --format-version 1 --locked --offline > /core-crates.json
 

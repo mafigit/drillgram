@@ -2176,6 +2176,12 @@ test('J7 An agent gathers a landscape from another workspace, imports Docker Com
     })
     await expect(editor.element('Told API').locator('[data-fill="green"]')).toHaveCount(1)
     await expect(editor.line('Told API to Told DB')).toHaveAttribute('data-line', 'dotted')
+    // D2 written anywhere (J186): its shapes and fills, what it leaves out said.
+    expect(await call('import_diagram', { format: 'd2', text: 'said: Said API {style.fill: "#bbf7d0"}\nsaid.tooltip: Answers\nsaid -> store\nstore: Said DB {shape: cylinder}' })).toMatchObject({
+      report: '2 boxes and 1 connection came in, laid out by Drillgram. Left out: 1 tooltip.',
+    })
+    await expect(editor.element('Said API').locator('[data-fill="green"]')).toHaveCount(1)
+    await expect(editor.element('Said DB').getByTestId('card-shape')).toHaveAttribute('data-shape', 'cylinder')
     expect(consoleErrors).toEqual([])
   } finally {
     await client.close()

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isSysmlText, notWhatWasChosen, parseDiagramText, readDiagramText } from '../pastedKind'
+import { isSysmlText, loadD2Reader, notWhatWasChosen, parseDiagramText, readDiagramText } from '../pastedKind'
 
 describe('a pasted text that is not what was chosen', () => {
   it('is said to be the Mermaid diagram it is, whatever format was chosen', () => {
@@ -124,6 +124,15 @@ describe('readDiagramText: a text read with what its reader left out, and what i
     expect(from).toBe('Mermaid')
     expect(read.diagram.elements.map((e) => [e.name, e.shape, e.fill])).toEqual([['Orders', 'cylinder', 'green'], ['Copies', 'queue', undefined]])
     expect(read.left).toEqual(['1 direction of a relationship'])
+  })
+
+  it('reads D2 written anywhere once its reader is loaded, with what it leaves out', async () => {
+    await loadD2Reader()
+    const { read, from } = readDiagramText('d2', 'direction: right\nweb: Web App {style.fill: lightblue}\ndb: Orders {shape: cylinder}\nweb -> db: reads {style.stroke-dash: 4}\nweb.tooltip: Serves pages')
+    expect(from).toBe('D2')
+    expect(read.diagram.elements.map((e) => [e.name, e.shape, e.fill])).toEqual([['Web App', undefined, 'blue'], ['Orders', 'cylinder', undefined]])
+    expect(read.diagram.relationships).toEqual([{ from: 'web', to: 'db', label: 'reads', line: 'dashed' }])
+    expect(read.left).toEqual(['the direction "right"', '1 tooltip'])
   })
 
   it('gives the same diagram as parseDiagramText', () => {

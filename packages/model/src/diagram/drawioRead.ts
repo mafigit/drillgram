@@ -211,6 +211,8 @@ function pagesOf(text: string): { name: string; model: () => XmiElement | undefi
     throw new DiagramFormatError(NO_DIAGRAM)
   }
   if (root.local === 'mxGraphModel') return [{ name: '', model: () => root }]
+  // A picture of draw.io (`.drawio.svg`) holds its file in its `content`.
+  if (root.local === 'svg' && root.attributes.content !== undefined && /^\s*<mxfile[\s>/]/.test(root.attributes.content)) return pagesOf(root.attributes.content)
   if (root.local !== 'mxfile') throw new DiagramFormatError(NO_DIAGRAM)
   const pages = root.children.filter((child) => child.local === 'diagram')
   if (pages.length === 0) throw new DiagramFormatError(NO_DIAGRAM)

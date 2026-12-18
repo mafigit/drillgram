@@ -36,13 +36,19 @@ export interface DrawioRead {
   left: DrawioLeft
 }
 
-/** Whether a text is a file of draw.io (`<mxfile>`) or a model of its (`<mxGraphModel>`, as draw.io copies one), by its first element. */
+/**
+ * Whether a text is a file of draw.io (`<mxfile>`), a model of its (`<mxGraphModel>`, as draw.io
+ * copies one) or a picture of its that holds its file (`.drawio.svg`: `<svg content="&lt;mxfile …">`),
+ * by its first element.
+ */
 export function isDrawioText(text: string): boolean {
   const start = text
     .trimStart()
     .replace(/^<\?xml[^>]*\?>\s*/, '')
-    .replace(/^(?:<!--[\s\S]*?-->\s*)*/, '')
-  return /^<(?:mxfile|mxGraphModel)[\s>/]/.test(start)
+    .replace(/^(?:(?:<!--[\s\S]*?-->|<!DOCTYPE[^>[]*(?:\[[\s\S]*?\])?\s*>)\s*)*/i, '')
+  if (/^<(?:mxfile|mxGraphModel)[\s>/]/.test(start)) return true
+  const svg = /^<svg\b[^>]*>/.exec(start)
+  return svg !== null && /\scontent\s*=\s*(["'])\s*&lt;mxfile[\s&/]/.test(svg[0])
 }
 
 const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`

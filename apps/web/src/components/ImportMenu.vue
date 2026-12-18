@@ -87,12 +87,13 @@ const FORMATS: { format: { id: string; name: string }; hint: string; accept: str
     icon: PenToolIcon,
     example: '{\n  "type": "excalidraw",\n  "elements": [ … ]\n}',
   },
-  // J182: a .drawio file or shapes copied in draw.io; its first page comes in as it is drawn, what
-  // has no shape of ours kept as drawn (J181).
+  // J182: a .drawio file, a .drawio.svg (the picture holds the file) or shapes copied in draw.io;
+  // its first page that has something comes in as it is drawn, what has no shape of ours kept as
+  // drawn (J181). A .drawio.png holds it too, but the file is read as text here: not offered.
   {
     format: drawioFormat,
     hint: 'A diagram, or copied shapes',
-    accept: '.drawio,.dio,.xml,.txt',
+    accept: '.drawio,.dio,.svg,.xml,.txt',
     icon: NetworkIcon,
     example: '<mxfile>\n  <diagram name="Page-1">…</diagram>\n</mxfile>',
   },

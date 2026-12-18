@@ -16,7 +16,7 @@ import { readNote } from './plantumlReadNotes'
 // - A message by its arrow: `->` a synchronous call, `->>` and the open half arrows (`-\\`, `-//`)
 //   an asynchronous message, a dashed one (`-->`) a reply; `<-` from right to left. A create after
 //   `create` or with `**`, a destroy with `!!` or before `destroy`. `return` the reply to the call
-//   the last activation began with.
+//   the last activation began with, with none open the last message turned back.
 // - `alt`, `opt`, `loop`, `par`, `break`, `critical` with their `else` combined fragments, the text
 //   after each word its guard; `ref over` a ref over its lifelines. A `group` is no fragment of UML's:
 //   what it holds is read, the group is left out.
@@ -201,7 +201,8 @@ export function readSequenceDiagram(source: PumlText): { diagram: Diagram; left:
     }
     // A line that reads as a message is one, though its sender is named like a keyword (`Queue -> Till`).
     const message = MESSAGE.exec(text)?.groups
-    const isMessage = message !== undefined && (message.from !== undefined || message.to !== undefined)
+    // An arrow with a head at neither end is none of a sequence diagram's (`- Open`, `A - B`), as PlantUML has it.
+    const isMessage = message !== undefined && (message.from !== undefined || message.to !== undefined) && (message.left !== '' || message.right !== '')
     const declared = isMessage ? null : DECLARATION.exec(text)
     if (declared) {
       const made = declare(declared[2]!, declared[3]!, line, at)
@@ -258,8 +259,9 @@ export function readSequenceDiagram(source: PumlText): { diagram: Diagram; left:
     const back = /^return\b\s*(.*)$/i.exec(text)
     if (back) {
       const top = active.pop()
-      const call = top?.caller !== undefined ? { from: top.lifeline, to: top.caller } : last && last.kind !== 'reply' ? { from: last.to, to: last.from } : undefined
-      if (!call) cannotRead(WHAT, line)
+      // With no activation open, the last message turned back, a reply too, as PlantUML draws it.
+      const call = top?.caller !== undefined ? { from: top.lifeline, to: top.caller } : last ? { from: last.to, to: last.from } : undefined
+      if (!call) throw new DiagramFormatError('Nowhere to return to: this return has no message before it', line.line)
       send('reply', call!.from, call!.to, back[1], line.line)
       continue
     }

@@ -16,6 +16,10 @@ import { readNote } from './plantumlReadNotes'
 //   (`state Idle : Waits`, `Idle : Waits`) its description, line by line.
 // - A composite state's braces hold its states; `--` and `||` split it into regions, named
 //   "Region 1", "Region 2" as PlantUML names none.
+// - A composite state holds the names of its states, as PlantUML has them: `Oven.Cold` is the state
+//   Cold of Oven, and two composites may each have a Cold so. A bare name is looked for in the
+//   composite it is written in, then in each around it, then at the top, then as any state of that
+//   name (PlantUML's `state Cold` in a second composite is the Cold already made); else it is new.
 // - `[*]` an initial pseudostate where a line starts, a final state where one ends, one of each in
 //   each region; `[H]` and `[H*]` a shallow and a deep history of the state they stand in, `Busy[H]`
 //   of that state. A state's stereotype says a pseudostate: `<<choice>>`, `<<fork>>`, `<<join>>`,
@@ -77,12 +81,45 @@ export function readStateDiagram(source: PumlText): { diagram: Diagram; left: Ta
     return block ? { inside: block.element.id, region_: block.region } : {}
   }
 
-  /** The state of a code, made where it is new; a declaration finds it by its code only, a line by the name it shows too. */
+  /** A code as a composite keeps it: the name itself at the top. */
+  const key = (scope: string | undefined, name: string) => (scope === undefined ? name : `${scope}\u0000${name}`)
+  /** The first state made of each name, wherever it stands: PlantUML's state of that name for a bare name found nowhere nearer. */
+  const first = new Map<string, StateElement>()
+  const holderOf = (element: StateElement) => (element.inside !== undefined ? (board.byIdOf(element.inside) as StateElement | undefined) : undefined)
+
+  /** A name with the composite it is qualified by (`Oven.Cold`), when that composite is known. */
+  const qualified = (code: string, declared: boolean): { scope: StateElement; name: string } | undefined => {
+    const dot = code.lastIndexOf('.')
+    if (dot <= 0 || dot === code.length - 1) return undefined
+    const scope = find(code.slice(0, dot), declared)
+    return scope ? { scope, name: code.slice(dot + 1) } : undefined
+  }
+
+  /** The state a code stands for, if it is made; a declaration finds it by its code only, a line by the name it shows too. */
+  const find = (code: string, declared: boolean): StateElement | undefined => {
+    const of = qualified(code, declared)
+    if (of) return board.code(key(of.scope.id, of.name)) as StateElement | undefined
+    for (let scope = here()?.element; scope; scope = holderOf(scope)) {
+      const found = board.code(key(scope.id, code)) as StateElement | undefined
+      if (found) return found
+    }
+    return (board.code(code) ?? first.get(code) ?? (declared ? undefined : board.shownBy(code))) as StateElement | undefined
+  }
+
+  /** What a state shows: the name written, without the composite that qualifies it. */
+  const display = (code: string, shown: string) => (shown === code ? (qualified(code, true)?.name ?? shown) : shown)
+
+  /** The state of a code, made where it is new, in the composite that qualifies it or else the one it is written in. */
   const state = (code: string, shown: string, line: number, declared = false): StateElement => {
-    const known = (declared ? board.code(code) : board.find(code)) as StateElement | undefined
+    const known = find(code, declared)
     if (known) return known
-    const element = board.add([code], { kind: 'box', name: shown, uml: { metaclass: 'State' } }, line, { shown: [shown] }) as StateElement
-    return Object.assign(element, placed())
+    const of = qualified(code, declared)
+    const name = of?.name ?? code
+    const where = of && of.scope !== here()?.element ? { inside: of.scope.id, region_: 1 } : placed()
+    const showing = of && shown === code ? name : shown
+    const element = board.add([key(where.inside, name)], { kind: 'box', name: showing, uml: { metaclass: 'State' } }, line, { shown: [showing], idFrom: code }) as StateElement
+    if (!first.has(name)) first.set(name, element)
+    return Object.assign(element, where)
   }
 
   /** A pseudostate made by the file's marks (`[*]`, `[H]`), one of each where it stands. */
@@ -127,8 +164,9 @@ export function readStateDiagram(source: PumlText): { diagram: Diagram; left: Ta
     const alias = tail.alias
     const [shown, other] = alias ? (alias.form === 'quoted' && name!.form !== 'quoted' ? [alias.name, name!.name] : [name!.name, alias.name]) : [name!.name, undefined]
     const element = state(other ?? shown, shown, line.line, true)
-    if (element.name !== shown) board.show(shown, element)
-    element.name = shown
+    const showing = display(other ?? shown, shown)
+    if (element.name !== showing) board.show(showing, element)
+    element.name = showing
     const stereotypes: string[] = []
     for (const stereotype of tail.stereotypes) {
       const kind = PSEUDOSTATE[stereotype.toLowerCase()]

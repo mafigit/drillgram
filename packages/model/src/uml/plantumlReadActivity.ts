@@ -20,17 +20,23 @@ import { readNote } from './plantumlReadNotes'
 //   merge`: a merge), `split` the flows apart without a node.
 // - `-> text;` the label of the next flow, `[guard]` its guard, `-[dashed]->` an object flow, its
 //   colour kept.
+// - `label` and `goto` (experimental in PlantUML): a goto a flow to the step after its label, and
+//   the end of the flow it stands in; a label right before a goto says go on where that goto goes.
+// - An action list, `- Bake` or `* Bake` on a line of its own: an action, as PlantUML draws it.
 // - Lanes (`|Sales|`) and partitions (`partition Name { … }`) as frames of partitions.
 // - A note as a sticky note, stuck on the step before it.
 //
 // Left out and said: the shapes of steps (`:text|`, `:text>`), detaches, hidden and bold arrows,
-// groups, connectors (`(A)`, drawn as the flow they stand for), the specifications of joins.
+// groups, connectors (`(A)`, drawn as the flow they stand for), the specifications of joins, the
+// levels of an action list (`** Pay`), a goto to no step.
 
 const WHAT = 'activity diagram'
 
 /** A flow that has begun and goes to the next node: from where, with what its arrow says. */
 interface Tail {
   from: string
+  /** A label set here: where the flow goes on from it is where a goto to it goes. */
+  mark?: string
   guard?: string
   label?: string
   object?: true
@@ -67,7 +73,7 @@ const STEP_END = /([;|<>/\\\]}])\s*(?:<<\s*([^>]*?)\s*>>)?\s*$/
  * A line that starts a statement of an activity, not more of a step's text: a step that seems to
  * end in a sign of a shape (`:Read the <b>price</b>`) goes on where the next line starts none.
  */
-const STATEMENT = /^(?:[:#|}(]|-+(?:\[[^\]]*\])?-*>|(?:start|stop|end|kill|detach|if|else|elseif|endif|while|endwhile|repeat|backward|fork|split|switch|case|endswitch|break|partition|group|package|rectangle|card|note|floating|label|goto)\b)/i
+const STATEMENT = /^(?:[:#|}(*-]|(?:start|stop|end|kill|detach|if|else|elseif|endif|while|endwhile|repeat|backward|fork|split|switch|case|endswitch|break|partition|group|package|rectangle|card|note|floating|label|goto)\b)/i
 
 /** A branch's text in parentheses, read as its guard: `(yes)`, `([paid])`. */
 const guardOf = (said: string | undefined): string | undefined => {
@@ -104,9 +110,21 @@ export function readActivityDiagram(source: PumlText): { diagram: Diagram; left:
 
   const frameHere = () => ([...open].reverse().find((block) => block.kind === 'partition') as { frame: DiagramFrame } | undefined)?.frame ?? lane
 
+  /** The nodes the flow goes on to from each label. */
+  const labelled = new Map<string, string[]>()
+  /** Each goto: the tails it ends, the label it goes to. */
+  const gotos: { name: string; from: Tail[]; line: number }[] = []
+  /** Tails that are flows, not labels. */
+  const real = (all: Tail[]) => all.filter((tail) => tail.mark === undefined)
+
   /** Flows from each tail to a node. */
   const flowTo = (to: string, from: Tail[] = tails) => {
     for (const tail of from) {
+      if (tail.mark !== undefined) {
+        const targets = labelled.get(tail.mark) ?? []
+        if (!targets.includes(to)) labelled.set(tail.mark, [...targets, to])
+        continue
+      }
       const uml = tidyUmlConnection({ metaclass: tail.object ? 'ObjectFlow' : 'ControlFlow', ...(tail.guard !== undefined && { guard: tail.guard }) })
       board.relationships.push({
         from: tail.from,
@@ -134,7 +152,7 @@ export function readActivityDiagram(source: PumlText): { diagram: Diagram; left:
 
   /** The tails of every branch and of the one being read, met again where `meet` says. */
   const meet = (all: Tail[], metaclass: 'MergeNode' | 'JoinNode', line: number) => {
-    if (all.length >= 2) {
+    if (real(all).length >= 2) {
       tails = all
       node(metaclass === 'MergeNode' ? 'Merge' : 'Join', { metaclass }, line)
     } else tails = all
@@ -216,6 +234,23 @@ export function readActivityDiagram(source: PumlText): { diagram: Diagram; left:
     }
     if (/^(#[^:]*)?:/.test(text)) {
       at = step(at, text, true).next
+      continue
+    }
+    const listed = /^(?:-|(\*+))\s*(.*?)\s*$/.exec(text)
+    if (listed && listed[2] !== '' && !/^-+(?:\[[^\]]*\])?-*>/.test(text)) {
+      if ((listed[1]?.length ?? 1) > 1) left.count('level of an action in a list', 'levels of actions in a list', line.line)
+      node(listed[2]!, { metaclass: 'Action' }, line.line)
+      continue
+    }
+    const marked = /^label\s+(\S.*?)\s*;?$/i.exec(text)
+    if (marked) {
+      tails = [...tails, { from: '', mark: marked[1]! }]
+      continue
+    }
+    const jump = /^goto\s+(\S.*?)\s*;?$/i.exec(text)
+    if (jump) {
+      gotos.push({ name: jump[1]!, from: tails, line: line.line })
+      tails = []
       continue
     }
     const arrow = /^-+(?:\[([^\]]*)\])?-*>\s*(.*?)\s*;?$/.exec(text)
@@ -452,6 +487,22 @@ export function readActivityDiagram(source: PumlText): { diagram: Diagram; left:
   }
   const unclosed = open[0]
   if (unclosed) throw new DiagramFormatError(`This ${unclosed.kind} is not closed with ${CLOSER[unclosed.kind]}`, unclosed.line.line)
+  // A label right before a goto goes on where that goto goes; a goto goes to where its label goes on.
+  const via = new Map<string, string>()
+  for (const jump of gotos) for (const tail of jump.from) if (tail.mark !== undefined && !via.has(tail.mark)) via.set(tail.mark, jump.name)
+  const targetsOf = (name: string, seen = new Set<string>()): string[] => {
+    if (seen.has(name)) return []
+    seen.add(name)
+    const found = labelled.get(name)
+    if (found) return found
+    const next = via.get(name)
+    return next === undefined ? [] : targetsOf(next, seen)
+  }
+  for (const jump of gotos) {
+    const targets = targetsOf(jump.name)
+    if (targets.length === 0) left.count('goto to no step', 'gotos to no step', jump.line)
+    for (const target of targets) flowTo(target, real(jump.from))
+  }
   if (tails.some((tail) => tail.label !== undefined)) left.count('arrow label with no step after it', 'arrow labels with no step after them', arrowLine)
   if (board.elements.length === 0) throw new DiagramFormatError('This is no activity: it has no step', source.start)
 

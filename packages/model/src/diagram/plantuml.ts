@@ -17,9 +17,10 @@ import { plantumlPackageDiagram } from '../uml/plantumlPackage'
 import { plantumlObjectDiagram } from '../uml/plantumlObject'
 import { plantumlInteractionOverviewDiagram } from '../uml/plantumlInteractionOverview'
 import { plantumlTimingDiagram } from '../uml/plantumlTiming'
+import { firstStatement, startOf } from '../uml/plantumlReadLines'
 
-// PlantUML (plantuml.com), written only: a view drawn in a UML notation is written in that
-// notation's PlantUML. Each notation has its writer, which gives the lines between `@startuml`
+// PlantUML (plantuml.com): a view drawn in a UML notation is written in that notation's PlantUML
+// here, and the import reads PlantUML of any source (`plantumlRead.ts`). Each notation has its writer, which gives the lines between `@startuml`
 // (with the diagram's title) and `@enduml`; the class diagram is the first.
 //
 // A new UML diagram (UML 3/15 and on) adds its notation to `VIEW_NOTATIONS` (uml/model.ts) and its
@@ -81,4 +82,15 @@ export const plantumlFormat: DiagramWriter = {
   name: 'PlantUML',
   fileExtension: 'puml',
   serialize,
+}
+
+/**
+ * Whether a text is PlantUML: its first line that says something, after blank lines, comments and
+ * a Markdown fence, opens a diagram (`@startuml`, or another of PlantUML's, which the import
+ * refuses in words). The reader itself (`plantumlRead.ts`) runs in a worker of its own.
+ */
+export function isPlantUmlText(text: string): boolean {
+  const lines = text.split(/\r?\n/)
+  const first = firstStatement(lines)
+  return first >= 0 && startOf(lines[first]!) !== undefined
 }

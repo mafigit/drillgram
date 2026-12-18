@@ -547,6 +547,23 @@ describe('Mermaid C4 read as Mermaid reads it', () => {
     expect(read.left).toEqual([])
   })
 
+  it('reads a double quote escaped in a text, as on Mermaid\'s develop branch, %% after it as text', () => {
+    const read = readMermaidC4(String.raw`C4Context
+  Person(miller, "The \"old\" miller", "Grinds \"rye\" %% at dawn") %% the first
+  System(mill, "Mill")
+  Rel(miller, mill, "Turns \"it\"")`)
+    expect(read.diagram.elements.map((e) => [e.name, e.description])).toEqual([['The "old" miller', 'Grinds "rye" %% at dawn'], ['Mill', undefined]])
+    expect(read.diagram.relationships[0]!.label).toBe('Turns "it"')
+    expect(read.left).toEqual([])
+  })
+
+  it('reads back what the export writes of a text that ends in a backslash, as it was', () => {
+    const diagram: Diagram = { level: 'context', title: 'Path C:\\', elements: [{ id: 'a', kind: 'softwareSystem', name: 'Share \\', description: 'D:\\' }], relationships: [{ from: 'a', to: 'a', label: 'to \\', technology: '\\' }] }
+    const text = mermaidFormat.serialize(diagram)
+    expect(mermaidFormat.parse(text)).toEqual(diagram)
+    expect(readMermaidC4(text)).toEqual({ diagram, left: [] })
+  })
+
   it("counts a directive over several lines as a setting of Mermaid's", () => {
     const read = readMermaidC4('%%{\n  init: { "theme": "dark" }\n}%%\nC4Context\n  Person(cook, "Cook")')
     expect(read.diagram.elements).toHaveLength(1)

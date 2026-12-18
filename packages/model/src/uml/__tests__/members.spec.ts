@@ -153,3 +153,16 @@ describe('a name that does not read back plain', () => {
     expect(isOperationText('"a(b)"(): T')).toBe(true)
   })
 })
+
+describe("Mermaid's type parameters", () => {
+  it('reads them nested and with more than one', () => {
+    expect(parseAttribute('+List~List~int~~ rows', { mermaid: true })).toEqual({ name: 'rows', type: 'List<List<int>>', visibility: 'public' })
+    expect(parseAttribute('+Map~string, int~ counts', { mermaid: true })).toEqual({ name: 'counts', type: 'Map<string, int>', visibility: 'public' })
+    expect(parseOperation('+lookup(Map~string, List~int~~ table) List~int~', { mermaid: true })).toEqual({
+      name: 'lookup',
+      parameters: [{ name: 'table', type: 'Map<string, List<int>>' }],
+      returnType: 'List<int>',
+      visibility: 'public',
+    })
+  })
+})

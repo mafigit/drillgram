@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import fc from 'fast-check'
 import { mermaidClassFormat, readMermaidClass } from '../mermaidClass'
 import { validateDiagram } from '../../diagram/model'
 
@@ -70,5 +71,71 @@ describe('a Mermaid class diagram read as it is written', () => {
       relationships: [{ from: 'A', to: 'B', uml: { metaclass: 'Realization' } }],
     })
     expect(readMermaidClass(written).left).toEqual([])
+  })
+})
+
+describe('a class diagram read as Mermaid reads it', () => {
+  const read = (...lines: string[]) => readMermaidClass(['classDiagram', ...lines].join('\n'))
+  const element = (text: ReturnType<typeof read>, name: string) => text.diagram.elements.find((e) => e.name === name)
+
+  it('keeps every note for a class, one after the other', () => {
+    expect(element(read('  class Kettle', '  note for Kettle "boils water"', '  note for Kettle "needs a plug"'), 'Kettle')?.description).toBe('boils water\nneeds a plug')
+  })
+
+  it('keeps one end of an arrow marked at both and says the other is left out', () => {
+    const both = read('  Kettle <|--|> Pot', '  Pot ..> Lid', '  Lid <..> Spoon')
+    expect(both.diagram.relationships.map((r) => [r.from, r.to, r.uml?.metaclass])).toEqual([
+      ['Pot', 'Kettle', 'Generalization'],
+      ['Pot', 'Lid', 'Dependency'],
+      ['Lid', 'Spoon', 'Dependency'],
+    ])
+    expect(both.left).toEqual(['2 marks at the other ends of inheritance or dependency arrows'])
+  })
+
+  it("counts a setting of Mermaid's in a directive, on one line or over several", () => {
+    expect(readMermaidClass('%%{init: {"theme": "forest"}}%%\nclassDiagram\n  class Kettle').left).toEqual(["1 setting of Mermaid's"])
+    expect(readMermaidClass('%%{\n  init: { "theme": "dark" }\n}%%\nclassDiagram\n  Kettle --> Cup').left).toEqual(["1 setting of Mermaid's"])
+  })
+
+  it('reads names in backticks, with a dash or of any letters, each with an id of ours', () => {
+    const named = read('  class `Tea Kettle`', '  `Tea Kettle` --> Cup', '  class Kettle-Pot', '  class Teekanne {', '    +füllen()', '  }', '  class 茶碗', '  Kettle-Pot-->茶碗')
+    validateDiagram(named.diagram)
+    expect(named.diagram.elements.map((e) => e.name)).toEqual(['Tea Kettle', 'Cup', 'Kettle-Pot', 'Teekanne', '茶碗'])
+    const id = (name: string) => element(named, name)!.id
+    expect(named.diagram.relationships.map((r) => [r.from, r.to])).toEqual([[id('Tea Kettle'), id('Cup')], [id('Kettle-Pot'), id('茶碗')]])
+    expect(element(named, 'Teekanne')!.uml?.operations).toEqual([{ name: 'füllen', visibility: 'public' }])
+  })
+
+  it('reads a lollipop as a plain line and says so', () => {
+    const lollipops = read('  Kettle ()-- Heater', '  Cup --() Saucer')
+    expect(lollipops.diagram.relationships.map((r) => [r.from, r.to, r.uml?.metaclass])).toEqual([
+      ['Kettle', 'Heater', 'Association'],
+      ['Cup', 'Saucer', 'Association'],
+    ])
+    expect(lollipops.left).toEqual(['2 lollipop interfaces, drawn as plain lines'])
+  })
+
+  it('reads an annotation after the class, a namespace with a label and a note on its own over several lines', () => {
+    expect(element(read('  class Kettle <<interface>>'), 'Kettle')?.uml?.metaclass).toBe('Interface')
+    expect(read('  namespace Kitchen["The kitchen"] {', '    class Kettle', '  }').diagram.frames?.map((f) => f.name)).toEqual(['The kitchen'])
+    expect(read('  class Kettle', '  note "first line', '  second line"').diagram.elements.map((e) => [e.name, e.shape])).toEqual([['Kettle', undefined], ['first line\nsecond line', 'stickyNote']])
+  })
+
+  it('reads names, labels and notes without their markup', () => {
+    const marked = read('  class Kettle["**Hot** kettle<br>red"]', '  Kettle --> Cup : <b>pours</b>', '  note for Cup "a #quot;cup#quot; #9829;"')
+    expect(marked.diagram.elements.map((e) => [e.name, e.description])).toEqual([['Hot kettle\nred', undefined], ['Cup', 'a "cup" ♥']])
+    expect(marked.diagram.relationships[0]!.label).toBe('pours')
+  })
+
+  it('reads a class of any name in backticks into a valid diagram, by that name', () => {
+    const name = fc.string({ minLength: 1, maxLength: 10, unit: fc.constantFrom('a', 'Z', '1', '_', ' ', '-', 'ä', '茶', ':', '<', '>', '~', '(', ')', '.', '"', '{') }).filter((said) => said.trim() === said && said !== 'Other')
+    fc.assert(
+      fc.property(name, (said) => {
+        const text = readMermaidClass(`classDiagram\n  class \`${said}\`\n  \`${said}\` --> Other`)
+        validateDiagram(text.diagram)
+        expect(text.diagram.elements.map((e) => e.name)).toEqual([said, 'Other'])
+        expect(text.diagram.relationships).toHaveLength(1)
+      }),
+    )
   })
 })

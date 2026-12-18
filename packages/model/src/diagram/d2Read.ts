@@ -19,32 +19,35 @@ import type { Interaction, InteractionFragment, InteractionOperand, InteractionO
 // that our own round trip stays exact; one edited by hand until that reader refuses it is read as
 // D2 in general.
 //
-// Read: keys and labels, quoted keys, escapes in text without quotes, dotted paths and maps (a key with keys inside it is a box
-// with boxes `inside`, as a flowchart's subgraph is), connections (`->`, `<-`, `<->`, `--`, chains,
-// labels, between nested keys, to a container: to that box), references to connections
-// (`(a -> b)[0]`), `null`, `suspend` and `unsuspend` (what stays suspended is not shown, as in D2;
-// a glob suspends what it finds then), `_` for the container around, D2's shapes as ours (by D2's
-// names now, `sql-table`, `stored-data`, and by the older ones with `_`), a `sql-table` as a
-// table with its columns (`primary-key` or `primary_key` its key), `class` as a UML class, `style.fill` as the fill, a connection's
-// `style.stroke` and `style.stroke-dash` as its colour and its dashes, D2's `classes`, globs (`*`,
-// `**`, `***`, `(* -> *)[*]`, with filters on settings, `leaf`, `level`, `connected` and a connection's ends,
-// `src` and `dst`, and on a key that is no setting, the label of the box of that key; as in D2 they reach what is made later
-// while the block they are in is read, and `**` at the end of a connection only boxes with no
-// boxes inside), `vars` and `${…}` (a map alone as a value is
-// a spread of it; in a block string a `${…}` that names no variable stays), block strings as text boxes,
-// a text near the top as the title, and a sequence diagram (`shape: sequence_diagram`, D2's newer
+// Read: keys and labels, quoted keys, escapes in text without quotes, dotted paths and maps (a
+// key with keys inside it is a box with boxes `inside`, as a flowchart's subgraph is), connections
+// (`->`, `<-`, `<->`, `--`, chains, labels, between nested keys, to a container: to that box),
+// references to connections (`(a -> b)[0]`), `null`, `suspend` and `unsuspend` (what stays
+// suspended is not shown, as in D2; a glob suspends what it finds then), `_` for the container
+// around, D2's shapes as ours (by their names now, `sql-table`, `stored-data`, and the older ones
+// with `_`), a `sql-table` as a table with its columns (`primary-key` or `primary_key` its key),
+// `class` as a UML class, `style.fill` as the fill, a connection's `style.stroke` and
+// `style.stroke-dash` as its colour and its dashes, D2's `classes`, globs (`*`, `**`, `***`,
+// `(* -> *)[*]`; as in D2 they reach what is made later while the block they are in is read, and
+// `**` at the end of a connection only boxes with no boxes inside), their filters (on settings,
+// `leaf`, `level`, `connected`, a connection's ends `src` and `dst`, and on a key that is no
+// setting, the label of the box of that key), `vars` and `${…}` (a map alone as a value is a
+// spread of it; in a block string a `${…}` that names no variable stays), block strings as text
+// boxes, the names in a grid map (`grid-map`, `layout: grid {map: …}`) as boxes, a text near the
+// top as the title, and a sequence diagram (`shape: sequence_diagram`, D2's newer
 // `sequence-diagram`, or `layout: sequence`) as an interaction when it is the whole file (its
 // actors the lifelines, a group named by an operator a combined fragment, a note `ref …` a ref),
 // else as boxes and connections. Only the root board is read: layers, scenarios and steps are
-// named. Other layouts, grids, ELK's layer constraints and annotations are counted; the
-// names in a grid map (`grid-map`, `layout: grid {map: …}`) are boxes. `layout` is
-// the keyword where it names one of D2's layouts, else a box, as in D2 before it was a keyword. A box's border colour is left out: Drillgram has none, and a fill made from
-// it would paint a card the file leaves white.
+// named. Other layouts, grids, ELK's layer constraints and annotations are counted. A box's border
+// colour is left out: Drillgram has none, and a fill made from it would paint a card the file
+// leaves white.
 //
 // Choices where D2's tour leaves room: keywords are read in any case, as D2's compiler does (our
-// own export quotes every key); what a box says itself goes over what its classes give, and they over its globs;
-// a dash of up to 2 is dotted, more dashed; a message without a label says "message"; a box's
-// name is the first line of its label, the rest its description.
+// own export quotes every key); `layout` is the keyword where it names one of D2's layouts, else a
+// box, as before D2 made it a keyword; what a box says itself goes over what its classes give, and
+// they over its globs; a dash of up to 2 is dotted, more dashed; a message without a label says
+// "message"; a box's name is the first line of its label (of markdown its first heading, without
+// the markup), the rest its description, and an empty label an empty name.
 
 /** A key of a path, as written: quoted keys are never keywords nor globs. */
 interface Segment {
@@ -830,9 +833,8 @@ class Board {
     if (what.rest.length > 0 && !isKeyword(what.rest[0]!)) throw new DiagramFormatError('A connection holds settings only, no boxes', statement.line)
     if (statement.value?.type === 'suspend' && what.rest.length === 0) {
       const on = statement.value.on
-      const found = ([...what.scope, ...what.from, ...what.to].some(isGlob) ? this.matchEdges(scope, what, statement.line) : this.referred(what, scope, statement.line)).filter((edge) =>
-        this.passes(edge, filtersOf(statement), vars, scope),
-      )
+      const named = [...what.scope, ...what.from, ...what.to].some(isGlob) ? this.matchEdges(scope, what, statement.line) : this.referred(what, scope, statement.line)
+      const found = named.filter((edge) => this.passes(edge, filtersOf(statement), vars, scope))
       for (const edge of found) {
         edge.suspended = on
         // An edge brought back brings back its ends and what they are in.

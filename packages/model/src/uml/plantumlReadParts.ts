@@ -1,8 +1,9 @@
 import { DiagramFormatError, ELEMENT_ID, nearestFillColour, nearestLineColour } from '../diagram/model'
-import type { DiagramElement, FillColour, LineColour, LineStyle, Relationship } from '../diagram/model'
+import type { Diagram, DiagramElement, FillColour, LineColour, LineStyle, Relationship } from '../diagram/model'
+import type { InteractionFragment } from './interaction'
 import { tidyMultiplicity } from './model'
 import type { UmlEnd } from './model'
-import { Tally } from './plantumlReadLines'
+import { SPRITE_IN_TEXT, Tally } from './plantumlReadLines'
 
 // What the readers of PlantUML's kinds of diagram (plantumlRead<Kind>.ts) read alike: the names
 // of things and the ids of ours they get, what follows a name in a declaration (an alias, the
@@ -45,6 +46,69 @@ export function readName(text: string): ReadName | undefined {
     rest = rest.slice(generic[0].length)
   }
   return { name, form: 'plain', rest }
+}
+
+/** HTML's tags as PlantUML draws them: `<b>`, `</i>`, `<color:red>`, `<size:14>`, `<font color=red>`. */
+const TAG = /<\/?(?:b|i|u|s|w|strike|del|plain|sup|sub|code|wave|font|color|size|back|strong|em|tt)(?:[\s:=#][^<>]*)?>/gi
+
+/** Creole's marks around a text: bold, italic (not a web address's `//`), monospace, underline, wave. */
+const CREOLE = [
+  /\*\*(?=\S)(.+?)(?<=\S)\*\*/g,
+  /(?<![:/])\/\/(?=[^\s/])(.+?)(?<=[^\s:/])\/\//g,
+  /""(.+?)""/g,
+  /__(?=\S)(.+?)(?<=\S)__/g,
+  /~~(?=\S)(.+?)(?<=\S)~~/g,
+]
+
+/**
+ * A text of the file as it reads, without the markup PlantUML draws it with (Creole's `**bold**`,
+ * `//italic//`, `""mono""`, HTML's `<b>`, `<color:red>`) and without sprites and icons, which the
+ * reading of the lines counts. A `\n` it writes is a new line where the text may have lines
+ * (`lines`), else a space.
+ */
+export function plainText(text: string, lines = false): string {
+  let said = text.replace(SPRITE_IN_TEXT, ' ').replace(TAG, '')
+  for (const pair of CREOLE) said = said.replace(pair, '$1')
+  said = said.replace(/\\n/g, lines ? '\n' : ' ')
+  return lines
+    ? said
+        .split('\n')
+        .map((part) => part.replace(/[ \t]+/g, ' ').trim())
+        .join('\n')
+        .trim()
+    : said.replace(/\s+/g, ' ').trim()
+}
+
+/** The texts of a diagram as they read (`plainText`): a text that would be empty without its markup is kept as written. */
+export function plainDiagram(diagram: Diagram): Diagram {
+  const name = (text: string) => plainText(text) || text
+  const lines = (text: string) => plainText(text, true) || text
+  const fragment = (one: InteractionFragment): InteractionFragment =>
+    'kind' in one
+      ? { ...one, text: lines(one.text) }
+      : {
+          ...one,
+          ...(one.text !== undefined && { text: lines(one.text) }),
+          operands: one.operands.map((operand) => ({ ...operand, ...(operand.guard !== undefined && { guard: name(operand.guard) }), fragments: operand.fragments.map(fragment) })),
+        }
+  return {
+    ...diagram,
+    elements: diagram.elements.map((element) => ({ ...element, name: name(element.name), ...(element.description !== undefined && { description: lines(element.description) }) })),
+    relationships: diagram.relationships.map((relationship) => ({
+      ...relationship,
+      ...(relationship.label !== undefined && { label: name(relationship.label) }),
+      ...(relationship.uml?.guard !== undefined && { uml: { ...relationship.uml, guard: name(relationship.uml.guard) } }),
+    })),
+    ...(diagram.frames && { frames: diagram.frames.map((frame) => ({ ...frame, name: name(frame.name) })) }),
+    ...(diagram.interaction && {
+      interaction: {
+        ...diagram.interaction,
+        fragments: diagram.interaction.fragments.map(fragment),
+        ...(diagram.interaction.stateChanges && { stateChanges: diagram.interaction.stateChanges.map((change) => ({ ...change, state: name(change.state) })) }),
+        ...(diagram.interaction.timeConstraints && { timeConstraints: diagram.interaction.timeConstraints.map((constraint) => ({ ...constraint, text: lines(constraint.text) })) }),
+      },
+    }),
+  }
 }
 
 /** What follows a name in a declaration. */
@@ -96,7 +160,8 @@ export function readTail(text: string): DeclarationTail {
     }
     const stereotype = readStereotype(rest)
     if (stereotype) {
-      tail.stereotypes.push(...stereotype.names)
+      // A sprite in a stereotype (`<<$cart>>`) is drawn, not applied: the reading of the lines counts it.
+      tail.stereotypes.push(...stereotype.names.filter((name) => !name.startsWith('$')))
       if (stereotype.spot) tail.spots++
       rest = stereotype.rest.trim()
       continue

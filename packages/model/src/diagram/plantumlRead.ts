@@ -9,6 +9,7 @@ import { readStateDiagram } from '../uml/plantumlReadState'
 import { readSequenceDiagram } from '../uml/plantumlReadSequence'
 import { readTimingDiagram } from '../uml/plantumlReadTiming'
 import { readActivityDiagram } from '../uml/plantumlReadActivity'
+import { plainDiagram } from '../uml/plantumlReadParts'
 
 export { isPlantUmlText } from './plantuml'
 export type { TextRead } from './importReport'
@@ -53,7 +54,7 @@ export function readPlantUml(text: string): TextRead {
       if (!furthest || (error.line ?? 0) > (furthest.line ?? 0)) furthest = error
       continue
     }
-    const diagram: Diagram = { ...result.diagram, ...(source.title !== undefined && { title: source.title }) }
+    const diagram: Diagram = plainDiagram({ ...result.diagram, ...(source.title !== undefined && { title: source.title }) })
     // What a reader makes is valid: a diagram that is not is a fault of the reader, not of the file.
     try {
       validateDiagram(diagram)

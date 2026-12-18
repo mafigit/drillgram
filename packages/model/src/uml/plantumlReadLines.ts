@@ -9,6 +9,9 @@ import { leftOutCounted } from '../diagram/importReport'
 // counted in a `Tally`, which says them in words for the report (`TextRead.left`). The title is
 // kept. Written from PlantUML's language reference, read as documentation only.
 
+/** A sprite, a picture or an icon in a text: `<$cart>`, `<$cart{scale=2}>`, `<img:x.png>`, `<&star>`, a stereotype `<<$cart>>`. */
+export const SPRITE_IN_TEXT = /<\$[\w.]+(?:\{[^}]*\})?>|<<\s*\$[\w.]+\s*>>|<img\b[^>]*>|<&[\w-]+(?:\{[^}]*\})?>/gi
+
 /** A line of a PlantUML diagram as a reader takes it: trimmed, with its number in the file (from 1). */
 export interface PumlLine {
   text: string
@@ -320,6 +323,8 @@ export function plantumlLines(text: string): PumlText {
       one[1](one[0].exec(said)!, number, left)
       continue
     }
+    const sprites = said.match(SPRITE_IN_TEXT)?.length ?? 0
+    if (sprites > 0) left.count('sprite or icon in a text', 'sprites and icons in texts', number, sprites)
     lines.push({ text: said, line: number })
   }
   if (inComment) throw new DiagramFormatError("A comment is not closed with '/", raw.length)

@@ -5,7 +5,7 @@ import type { UmlElement } from './model'
 import { parseTransitionLabel, vertexShape } from './state'
 import type { PseudostateKind } from './state'
 import type { PumlLine, PumlText, Tally } from './plantumlReadLines'
-import { Board, cannotRead, fillOf, readName, readTail } from './plantumlReadParts'
+import { Board, cannotRead, fillOf, plainText, readName, readTail } from './plantumlReadParts'
 import type { ReadElement } from './plantumlReadParts'
 import { linkReader } from './plantumlReadLinks'
 import { readNote } from './plantumlReadNotes'
@@ -146,7 +146,8 @@ export function readStateDiagram(source: PumlText): { diagram: Diagram; left: Ta
   }
 
   const transition = (from: StateElement, to: StateElement, said: string | undefined, line: number, more: Partial<Relationship>) => {
-    const label = said?.replace(/\\n/g, ' ').trim()
+    // The markup comes off first: `//morning//` is a trigger in italics, no effect after a slash.
+    const label = said !== undefined ? plainText(said) || said.trim() : undefined
     const uml = tidyUmlConnection({ metaclass: 'Transition', ...(label ? parseTransitionLabel(label) : {}) })
     board.relationships.push({ from: from.id, to: to.id, ...(label && { label }), ...more, ...(uml && { uml }), at: line })
   }

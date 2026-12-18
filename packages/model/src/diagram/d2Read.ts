@@ -27,7 +27,7 @@ import type { Interaction, InteractionFragment, InteractionOperand, InteractionO
 // names now, `sql-table`, `stored-data`, and by the older ones with `_`), a `sql-table` as a
 // table with its columns (`primary-key` or `primary_key` its key), `class` as a UML class, `style.fill` as the fill, a connection's
 // `style.stroke` and `style.stroke-dash` as its colour and its dashes, D2's `classes`, globs (`*`,
-// `**`, `***`, `(* -> *)[*]`, with filters on settings; as in D2 they reach what is made later
+// `**`, `***`, `(* -> *)[*]`, with filters on settings, on `leaf` and on a connection's ends, `src` and `dst`; as in D2 they reach what is made later
 // while the block they are in is read, and `**` at the end of a connection only boxes with no
 // boxes inside), `vars` and `${…}` (a map alone as a value is
 // a spread of it; in a block string a `${…}` that names no variable stays), block strings as text boxes,
@@ -821,7 +821,9 @@ class Board {
     if (what.rest.length > 0 && !isKeyword(what.rest[0]!)) throw new DiagramFormatError('A connection holds settings only, no boxes', statement.line)
     if (statement.value?.type === 'suspend' && what.rest.length === 0) {
       const on = statement.value.on
-      const found = [...what.scope, ...what.from, ...what.to].some(isGlob) ? this.matchEdges(scope, what, statement.line) : this.referred(what, scope, statement.line)
+      const found = ([...what.scope, ...what.from, ...what.to].some(isGlob) ? this.matchEdges(scope, what, statement.line) : this.referred(what, scope, statement.line)).filter((edge) =>
+        this.passes(edge, filtersOf(statement), vars, scope),
+      )
       for (const edge of found) {
         edge.suspended = on
         // An edge brought back brings back its ends and what they are in.
@@ -862,7 +864,7 @@ class Board {
   private suspend(scope: Obj, statement: Statement, keys: Path, on: boolean, vars: Vars): void {
     const { map, line } = statement
     const glob = keys.some(isGlob)
-    const found = glob ? matchGlob(scope, keys).filter((obj) => this.passes(obj, filtersOf(statement), vars)) : [this.resolve(scope, keys, true, line)!]
+    const found = glob ? matchGlob(scope, keys).filter((obj) => this.passes(obj, filtersOf(statement), vars, scope)) : [this.resolve(scope, keys, true, line)!]
     for (const obj of found) obj.suspended = on
     if (!map) return
     if (glob) this.globs.push({ scope, statement: { line, what: statement.what, map }, vars })
@@ -870,10 +872,10 @@ class Board {
   }
 
   /** Whether a box or a connection passes a glob's filters, by what it says now. */
-  private passes(target: Target, filters: readonly Filter[], vars: Vars): boolean {
+  private passes(target: Target, filters: readonly Filter[], vars: Vars, scope: Obj): boolean {
     return filters.every((filter) => {
       const said = this.said(filter.value ?? { type: 'text', text: 'true', vars: false }, vars, filter.line)
-      return filterHolds(target, filter.path.map((s) => s.text.toLowerCase()).join('.'), said) !== filter.not
+      return filterHolds(target, filter.path.map((s) => s.text.toLowerCase()).join('.'), said, scope) !== filter.not
     })
   }
 
@@ -929,7 +931,7 @@ class Board {
       const { scope, statement, vars } = glob
       const filters = filtersOf(statement)
       const supported = filters.every(
-        (filter) => (isKeyword(filter.path[0]!) || (!filter.path[0]!.quoted && filter.path[0]!.text.toLowerCase() === 'leaf')) && (filter.value === undefined || filter.value.type === 'text' || filter.value.type === 'array'),
+        (filter) => (isKeyword(filter.path[0]!) || (!filter.path[0]!.quoted && FILTERS.has(filter.path[0]!.text.toLowerCase()))) && (filter.value === undefined || filter.value.type === 'text' || filter.value.type === 'array'),
       )
       const { what } = statement
       const path = what.kind === 'ref' ? what.rest : (what as { path: Path }).path
@@ -945,7 +947,7 @@ class Board {
           ? this.matchEdges(scope, what, statement.line).filter((edge) => edge.seq < (glob.until ?? Infinity))
           : matchGlob(scope, keyword < 0 ? path : path.slice(0, keyword)).filter((obj) => obj.seq < (glob.until ?? Infinity))
       for (const target of targets) {
-        if (!this.passes(target, filters, vars)) continue
+        if (!this.passes(target, filters, vars, scope)) continue
         const fields = given.get(target) ?? new Map<string, Said>()
         for (const [key, value] of this.given(statement.map ?? [], statement.value, vars, statement.line, rest)) fields.set(key, value)
         given.set(target, fields)
@@ -1033,10 +1035,22 @@ function matchesEnd(scope: Obj, end: Obj, pattern: Path): boolean {
   return matchesKeys(pattern, keys)
 }
 
+/** The filters of D2 that are no keywords: a box without boxes, a connection's ends. */
+const FILTERS = new Set(['leaf', 'src', 'dst'])
+
 /** Whether a filter of a glob holds for a box or a connection: a setting said so (one of a list, as of classes), or a box without boxes (`leaf`). */
-function filterHolds(target: Target, key: string, said: Said): boolean {
+function filterHolds(target: Target, key: string, said: Said, scope: Obj): boolean {
   const wanted = (said.list ?? [said.text]).map((one) => one.trim().toLowerCase())
   if (key === 'leaf' && 'children' in target) return wanted.includes(String((target as Obj).children.size === 0))
+  // A connection's end: the box at a path from the glob's container, or what the box says.
+  const [head, ...rest] = key.split('.')
+  if ((head === 'src' || head === 'dst') && 'from' in target) {
+    const end = head === 'src' ? (target as Edge).from : (target as Edge).to
+    if (rest.length > 0) return filterHolds(end, rest.join('.'), said, scope)
+    const keys: string[] = []
+    for (let at: Obj | undefined = end; at && at !== scope; at = at.parent) keys.unshift(at.lower)
+    return wanted.some((one) => one.split('.').map((part) => part.trim()).join('.') === keys.join('.'))
+  }
   const has = target.fields.get(key)
   return has !== undefined && (has.list ?? [has.text]).some((one) => wanted.includes(one.trim().toLowerCase()))
 }

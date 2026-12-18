@@ -590,8 +590,8 @@ y
   it('says what a glob it does not apply would set', () => {
     const read = readD2(`a -> b
 *: {&connected: true; style.fill: red}
-(* -> *)[*]: {&src: a; style.stroke: red}
+*: {&level: 1; shape: circle}
 `)
-    expect(read.left).toEqual(['2 globs with filters Drillgram does not read (setting "style.fill", "style.stroke")'])
+    expect(read.left).toEqual(['2 globs with filters Drillgram does not read (setting "style.fill", "shape")'])
   })
 })

@@ -475,3 +475,21 @@ describe('lines, pages and looks of draw.io', () => {
     expect(drawioReportText(read)).toContain('Left out: 1 outline colour, 2 dashed outlines, 2 text colours, 1 rotated shape and 1 gradient.')
   })
 })
+
+describe('a picture of draw.io that holds its diagram (.drawio.svg)', () => {
+  const escaped = (xml: string) => xml.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  const inner = file(['Sketch', cells(vertex('a', 'Kiosk', 'rounded=0;', 0, 0))], ['Later', cells(vertex('b', 'Till', 'rounded=0;', 0, 0))])
+  const svg = `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">\n<svg xmlns="http://www.w3.org/2000/svg" width="121px" height="61px" content="${escaped(inner)}"><defs/><g><rect x="0" y="0" width="120" height="60"/></g></svg>`
+
+  it('is known for one by the diagram it holds; a picture without one is not', () => {
+    expect(isDrawioText(svg)).toBe(true)
+    expect(isDrawioText('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect/></svg>')).toBe(false)
+  })
+
+  it('reads the diagram it holds as a file of draw.io', () => {
+    const read = readDrawio(svg)
+    expect(read.diagram.elements.map((element) => element.name)).toEqual(['Kiosk'])
+    expect(read.left).toEqual({ pages: ['Later'] })
+    expect(() => readDrawio('<svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>')).toThrow(/no draw.io diagram/)
+  })
+})

@@ -104,7 +104,7 @@ describe('flowchartFormat.parse', () => {
 
   it('reads labels in quotes, with brackets and line breaks in them, and every usual shape', () => {
     const read = flowchartFormat.parse('flowchart LR\n  a["Shop (new)<br/>v2"]\n  b([Start])\n  c[[Sub]]\n  d((Dot))\n  e{{Hex}}\n  f[/In/]\n  g>Flag]\n  h(((Twice)))')
-    expect(read.elements.map((e) => e.name)).toEqual(['Shop (new) v2', 'Start', 'Sub', 'Dot', 'Hex', 'In', 'Flag', 'Twice'])
+    expect(read.elements.map((e) => e.name)).toEqual(['Shop (new)\nv2', 'Start', 'Sub', 'Dot', 'Hex', 'In', 'Flag', 'Twice'])
     // The shape it draws the node in is kept where there is one of ours.
     expect(read.elements.map((e) => e.shape)).toEqual([undefined, 'stadium', 'subroutine', 'circle', 'hexagon', 'parallelogram', 'odd', 'doubleCircle'])
   })

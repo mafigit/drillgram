@@ -27,7 +27,8 @@ import type { CombinedFragment, Interaction, InteractionFragment, InteractionOpe
 // directive (`%%{init: …}%%`). Read as Mermaid reads it: `;` ends a statement as a new line does; a
 // participant's name may hold spaces and dashes; an arrow may have a head at both ends (`<<->>`,
 // read as one message, the second head said); a cross, an open end and a dotted asynchronous arrow
-// are read as the nearest kind and said; a later declaration names the participant; its type
+// are read as the nearest kind and said, so is a central connection (`A()->>B`, `A->>()B`, as on
+// Mermaid's develop branch), as a plain message; a later declaration names the participant; its type
 // (`@{ "type": "database" }`) gives it our shape where we have one and is said where not; a
 // destroy of a lifeline that sends its next message is said. Texts lose their markup (`mermaidLabel`).
 
@@ -143,7 +144,7 @@ export function readMermaidSequence(source: string): TextRead {
   const { body, directives } = withoutDirectives(source)
   const lines = body.split(/\r?\n/)
   let title: string | undefined
-  const left = { notes: 0, boxes: 0, rects: 0, autonumber: false, activations: 0, menus: 0, accessible: new Set<'title' | 'description'>(), settings: false }
+  const left = { notes: 0, boxes: 0, rects: 0, autonumber: false, activations: 0, menus: 0, central: 0, accessible: new Set<'title' | 'description'>(), settings: false }
   const arrows: Record<ArrowLoss, number> = { both: 0, cross: 0, open: 0, dottedAsync: 0 }
   let destroyedSending = 0
   const types: string[] = []
@@ -289,7 +290,16 @@ export function readMermaidSequence(source: string): TextRead {
     const arrow = arrowIn(head)
     if (!arrow) fail(`Cannot read this line of a sequence diagram: ${line}`, at)
     const { sign, kind, loss } = arrow!
-    const [sender, after] = [head.slice(0, arrow!.at).trim(), head.slice(arrow!.at + sign.length).trim()]
+    let [sender, after] = [head.slice(0, arrow!.at).trim(), head.slice(arrow!.at + sign.length).trim()]
+    // `()` beside the arrow, a central connection: the message is drawn as a plain one.
+    if (sender.endsWith('()')) {
+      left.central++
+      sender = sender.slice(0, -2).trim()
+    }
+    if (after.startsWith('()')) {
+      left.central++
+      after = after.slice(2).trim()
+    }
     // `+` and `-` before the receiver activate and deactivate: drawn as the messages give them.
     if (/^[+-]/.test(after)) left.activations++
     const right = after.replace(/^[+-]/, '')
@@ -326,6 +336,7 @@ export function readMermaidSequence(source: string): TextRead {
       arrows.cross > 0 ? `${counted(arrows.cross, 'message ending in a cross', 'messages ending in a cross')}, drawn with an arrowhead` : undefined,
       arrows.dottedAsync > 0 ? `${counted(arrows.dottedAsync, 'dotted asynchronous message', 'dotted asynchronous messages')}, read as ${arrows.dottedAsync === 1 ? 'a reply' : 'replies'}` : undefined,
       arrows.open > 0 ? `${counted(arrows.open, 'message without an arrowhead', 'messages without an arrowhead')}, drawn with one` : undefined,
+      left.central > 0 ? `${counted(left.central, 'central connection', 'central connections')}, drawn as ${left.central === 1 ? 'a plain message' : 'plain messages'}` : undefined,
       destroyedSending > 0 ? `${counted(destroyedSending, 'lifeline', 'lifelines')} destroyed as ${destroyedSending === 1 ? 'it sends' : 'they send'}` : undefined,
       types.length > 0 ? `${counted(types.length, 'type of participant it has no place for', 'types of participants it has no place for')} (${[...new Set(types)].join(', ')})` : undefined,
       accessible,

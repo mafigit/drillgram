@@ -233,3 +233,59 @@ note right of Till : <size:14>busy</size> __today__
     expect(left).toEqual(['3 sprites and icons in texts'])
   })
 })
+
+describe('what PlantUML reads around and between the lines', () => {
+  it('skips a style block and counts it', () => {
+    const { diagram, left } = readPlantUml('@startuml\n<style>\ncomponentDiagram {\n  BackGroundColor palegreen\n}\n</style>\ncomponent Oven\n@enduml\n')
+    expect(boxesOf(diagram)).toEqual(['Oven Component'])
+    expect(left).toEqual(['1 style'])
+  })
+
+  it('reads past text before @startuml, as PlantUML does', () => {
+    const { diagram } = readPlantUml('Notes on the bakery, drawn below.\nAsk the baker.\n@startuml\nclass Loaf\n@enduml\n')
+    expect(boxesOf(diagram)).toEqual(['Loaf Class'])
+  })
+
+  it('joins a line that ends in a backslash with the next', () => {
+    const { diagram } = readPlantUml('@startuml\nBaker -> Till : first part \\\nsecond part\n@enduml\n')
+    expect(diagram.interaction!.fragments[0]).toMatchObject({ text: 'first part second part' })
+  })
+
+  it('reads past a function on one line, and counts it', () => {
+    const { diagram, left } = readPlantUml('@startuml\n!function $twice($a) !return $a + $a\nclass Loaf\n@enduml\n')
+    expect(boxesOf(diagram)).toEqual(['Loaf Class'])
+    expect(left).toEqual(['1 preprocessor procedure'])
+  })
+
+  it('calls a macro with arguments and a procedure of the same file', () => {
+    const { diagram, left } = readPlantUml(`@startuml
+!define TABLE(n) class n << (T,#FFAAAA) >>
+!procedure $shelf($n, $kind="wood")
+class $n <<$kind>>
+!endprocedure
+!unquoted procedure SHELF($n)
+class $n
+!endprocedure
+TABLE(Loaf)
+$shelf(Rack)
+$shelf("Tray", "steel")
+SHELF(Board)
+@enduml
+`)
+    expect(boxesOf(diagram)).toEqual(['Loaf Class', 'Rack Class', 'Tray Class', 'Board Class'])
+    expect(diagram.elements[1]!.uml).toMatchObject({ stereotypes: ['wood'] })
+    expect(diagram.elements[2]!.uml).toMatchObject({ stereotypes: ['steel'] })
+    expect(left).toEqual(['1 stereotype spot'])
+  })
+
+  it('refuses a procedure that calls itself without end, in words', () => {
+    expect(refusal('@startuml\n!procedure $again()\n$again()\n!endprocedure\n$again()\n@enduml\n').message).toMatch(/calls itself|without end/)
+  })
+
+  it('takes the tags off a declaration and counts them', () => {
+    const { diagram, left } = readPlantUml('@startuml\nclass Loaf $bread $fresh\nclass Tray\nremove $fresh\nLoaf -> Tray : costs $two\n@enduml\n')
+    expect(boxesOf(diagram)).toEqual(['Loaf Class', 'Tray Class'])
+    expect(linesOf(diagram)).toEqual(['Loaf -> Tray Association : costs $two'])
+    expect(left).toEqual(['2 tags', '1 hide or show command'])
+  })
+})

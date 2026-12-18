@@ -1,0 +1,200 @@
+import { describe, expect, it } from 'vitest'
+import fc from 'fast-check'
+import { isPlantUmlText, readPlantUml } from '../plantumlRead'
+import { isPlantUmlText as fromIndex } from '../../index'
+import { DiagramFormatError, validateDiagram } from '../model'
+import { boxesOf, linesOf } from './plantumlReadSummary'
+
+// Reading PlantUML (plantuml.com) for the import, true to its input: what every PlantUML diagram
+// has alike, whatever its kind: `@startuml`, comments, the preprocessor, a title, and the lines
+// that only say how it looks, each said in `left`.
+
+/** What a read refuses with: its message and its line. */
+function refusal(text: string): { message: string; line?: number } {
+  try {
+    readPlantUml(text)
+  } catch (error) {
+    expect(error).toBeInstanceOf(DiagramFormatError)
+    return { message: (error as DiagramFormatError).message, line: (error as DiagramFormatError).line }
+  }
+  throw new Error('expected a refusal')
+}
+
+describe('telling a PlantUML text', () => {
+  it('tells one by its @startuml, after blank lines and comments, also in a Markdown fence', () => {
+    expect(isPlantUmlText('@startuml\nclass A\n@enduml\n')).toBe(true)
+    expect(isPlantUmlText("\n\n' made by hand\n/' a block\n comment '/\n  @startuml diagram1\nA -> B\n@enduml")).toBe(true)
+    expect(isPlantUmlText('```plantuml\n@startuml\nclass A\n@enduml\n```\n')).toBe(true)
+    expect(isPlantUmlText('@startmindmap\n* root\n@endmindmap')).toBe(true)
+    expect(fromIndex('@startuml\n@enduml')).toBe(true)
+  })
+
+  it('tells no other text for one', () => {
+    expect(isPlantUmlText('classDiagram\n  class A')).toBe(false)
+    expect(isPlantUmlText('a -> b')).toBe(false)
+    expect(isPlantUmlText('<mxfile></mxfile>')).toBe(false)
+    expect(isPlantUmlText('')).toBe(false)
+  })
+})
+
+describe('what every PlantUML diagram has', () => {
+  it('reads the title, on one line or over several', () => {
+    expect(readPlantUml('@startuml\ntitle Orders and payments\nclass Order\n@enduml\n').diagram.title).toBe('Orders and payments')
+    expect(readPlantUml('@startuml\ntitle\n Orders\n and payments\nend title\nclass Order\n@enduml\n').diagram.title).toBe('Orders and payments')
+  })
+
+  it('reads past comments, a fence and what stands after @enduml', () => {
+    const read = readPlantUml("```plantuml\n@startuml\n' a comment\nclass Order /' inline '/\n/' a block\nclass Hidden\n'/\n@enduml\n```\n")
+    expect(boxesOf(read.diagram)).toEqual(['Order Class'])
+    expect(read.left).toEqual([])
+  })
+
+  it('lists, each counted, the lines that only say how the diagram looks, in the order they come', () => {
+    const read = readPlantUml(`@startuml
+!theme cerulean
+skinparam monochrome true
+skinparam class {
+  BackgroundColor White
+  BorderColor Black
+}
+left to right direction
+hide empty members
+show Order methods
+scale 2
+header Draft
+footer
+  Page 1
+endfooter
+caption Figure 1
+legend right
+  A legend
+endlegend
+sprite $bell [4x4/16] {
+  0000
+}
+class Order
+@enduml
+`)
+    expect(boxesOf(read.diagram)).toEqual(['Order Class'])
+    expect(read.left).toEqual([
+      'the theme "cerulean"',
+      '2 skinparams',
+      'the direction "left to right"',
+      '2 hide and show commands',
+      'the scale',
+      '1 header',
+      '1 footer',
+      '1 caption',
+      '1 legend',
+      '1 sprite',
+    ])
+  })
+
+  it('expands simple definitions and variables of the preprocessor, and lists what it does not run', () => {
+    const read = readPlantUml(`@startuml
+!define ENTITY class
+!$suffix = "Service"
+!define TABLE(name) class name
+!include common.puml
+!procedure $box($name)
+  class $name
+!endprocedure
+!pragma layout smetana
+ENTITY Order
+class Billing$suffix
+@enduml
+`)
+    expect(boxesOf(read.diagram)).toEqual(['Order Class', 'BillingService Class'])
+    expect(read.left).toEqual(['1 preprocessor macro', '1 include', '1 preprocessor procedure', '1 preprocessor line'])
+  })
+
+  it('refuses C4-PlantUML in words, by its include and by its macros', () => {
+    const included = refusal('@startuml\n!include <C4/C4_Container>\nPerson(user, "User")\n@enduml\n')
+    expect(included.message).toMatch(/^C4-PlantUML is not read yet: import the diagram as Mermaid C4 or as D2 instead/)
+    expect(included.line).toBe(2)
+    const url = refusal('@startuml\n!includeurl https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Context.puml\n@enduml\n')
+    expect(url.message).toMatch(/^C4-PlantUML is not read yet/)
+    const macros = refusal('@startuml\nSystem(shop, "Shop")\nRel(user, shop, "Uses")\n@enduml\n')
+    expect(macros.message).toMatch(/^C4-PlantUML is not read yet/)
+    expect(macros.line).toBe(2)
+  })
+
+  it('refuses another diagram of PlantUML than its UML ones, in words', () => {
+    expect(refusal('@startmindmap\n* Root\n** Leaf\n@endmindmap\n').message).toBe('PlantUML\'s "mindmap" diagrams are not read: Drillgram reads its UML diagrams, which start with @startuml')
+  })
+
+  it('refuses what is no PlantUML, and an empty diagram, in words', () => {
+    expect(refusal('classDiagram\n  class A\n')).toEqual({ message: 'Not a PlantUML diagram: it starts with @startuml', line: 1 })
+    expect(refusal('@startuml\n\' nothing\n@enduml\n').message).toBe('This PlantUML diagram has nothing in it to read')
+  })
+
+  it('refuses the old activity syntax in words', () => {
+    const old = refusal('@startuml\n(*) --> "First"\n"First" --> (*)\n@enduml\n')
+    expect(old.message).toBe("PlantUML's old activity syntax ((*) and -->) is not read: write the activity in its new syntax (start, :action;, stop)")
+    expect(old.line).toBe(2)
+  })
+
+  it('says on which line of the file it could not read', () => {
+    const wrong = refusal('\n@startuml\nclass Order\nclass Line {\n  +qty: int\n}\nOrder *-- Line\nthis is ! no PlantUML\n@enduml\n')
+    expect(wrong.line).toBe(8)
+    expect(wrong.message).toContain('this is ! no PlantUML')
+  })
+
+  it('says where a block is not closed', () => {
+    const open = refusal('@startuml\nclass Order\npackage Sales {\n  class Line\n@enduml\n')
+    expect(open.line).toBe(3)
+    expect(open.message).toMatch(/not closed/)
+  })
+})
+
+/** Fragments of PlantUML of every kind, to make texts of: each read or refused in words. */
+const FRAGMENTS = [
+  'class A', 'class "B c" as B #pink {', '}', '+name : String', 'A <|-- B', 'A "1" *-- "many" C : has >', 'interface I', 'I <|.. A',
+  'enum E {', 'X', 'package P {', 'namespace n {', 'object o', 'o : x = 1', 'map m {', 'k => v', 'note left of A : hi', 'note "n" as N', 'N .. A',
+  'note on link : {inv: true}', 'actor U', 'U --> (Buy)', '(Buy) .> (Pay) : include', 'usecase X', 'rectangle R {', '[Web] --> [Api]', 'component C',
+  '() I2', 'C -- I2', 'node N1', 'artifact a.jar', 'database D', 'cloud K', 'A -[#red,dashed]-> B', 'A -[hidden]- B', 'participant P1', 'P1 -> P2 : hi',
+  'P2 --> P1', 'alt ok', 'else no', 'end', 'loop', 'activate P1', 'return x', '== x ==', '...', 'state S1', 'state S2 {', '[*] --> S1', 'S1 --> [*]',
+  '--', 'state F <<fork>>', 'start', ':act;', 'stop', 'if (q) then (y)', 'else (n)', 'endif', 'fork', 'fork again', 'end fork', '|Lane|', 'while (w)',
+  'endwhile', 'repeat', 'repeat while (r)', 'robust "R" as r', '@0', 'r is Up', '@5', 'title T', 'skinparam x y', 'hide circle', '!define Q class',
+  'A -> B', 'A --> B : x', 'end note', 'note right', '{', ']', ')', ':', '"', '@enduml', '[*]', 'A ..> B', 'A --o B', 'A }o--|| B',
+]
+
+describe('reading any text', () => {
+  it('never fails but with a DiagramFormatError, and every diagram it reads is valid', () => {
+    const line = fc.oneof(fc.constantFrom(...FRAGMENTS), fc.string({ maxLength: 14 }))
+    fc.assert(
+      fc.property(fc.array(line, { maxLength: 14 }), (lines) => {
+        const text = ['@startuml', ...lines, '@enduml'].join('\n')
+        let read
+        try {
+          read = readPlantUml(text)
+        } catch (error) {
+          expect(error).toBeInstanceOf(DiagramFormatError)
+          return
+        }
+        expect(() => validateDiagram(read.diagram)).not.toThrow()
+        for (const said of read.left) if (said !== undefined) expect(said.trim()).not.toBe('')
+      }),
+      { numRuns: 300 },
+    )
+  })
+
+  it('never fails but with a DiagramFormatError on text of no form at all', () => {
+    fc.assert(
+      fc.property(fc.string({ maxLength: 200 }), (body) => {
+        try {
+          const read = readPlantUml(`@startuml\n${body}\n@enduml`)
+          expect(() => validateDiagram(read.diagram)).not.toThrow()
+        } catch (error) {
+          expect(error).toBeInstanceOf(DiagramFormatError)
+        }
+      }),
+      { numRuns: 300 },
+    )
+  })
+
+  it('reads the same text the same way each time', () => {
+    const text = '@startuml\nclass A\nA <|-- B\n@enduml\n'
+    expect(linesOf(readPlantUml(text).diagram)).toEqual(linesOf(readPlantUml(text).diagram))
+  })
+})

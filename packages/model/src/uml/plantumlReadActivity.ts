@@ -41,7 +41,7 @@ interface Tail {
 type Block =
   | { kind: 'if'; line: PumlLine; decision: string; branches: Tail[]; otherwise: boolean }
   | { kind: 'switch'; line: PumlLine; decision: string; branches: Tail[]; started: boolean }
-  | { kind: 'while'; line: PumlLine; decision: string; breaks: Tail[] }
+  | { kind: 'while'; line: PumlLine; decision: string; backward?: string; breaks: Tail[] }
   | { kind: 'repeat'; line: PumlLine; merge: string; backward?: string; breaks: Tail[] }
   | { kind: 'fork'; line: PumlLine; fork: string; branches: Tail[] }
   | { kind: 'split'; line: PumlLine; entry: Tail[]; branches: Tail[] }
@@ -62,6 +62,12 @@ const CLOSER: Record<Block['kind'], string> = {
 
 /** The end of a step: `;`, or one of the shapes PlantUML draws a step in, and its stereotype. */
 const STEP_END = /([;|<>/\\\]}])\s*(?:<<\s*([^>]*?)\s*>>)?\s*$/
+
+/**
+ * A line that starts a statement of an activity, not more of a step's text: a step that seems to
+ * end in a sign of a shape (`:Read the <b>price</b>`) goes on where the next line starts none.
+ */
+const STATEMENT = /^(?:[:#|}(]|-+(?:\[[^\]]*\])?-*>|(?:start|stop|end|kill|detach|if|else|elseif|endif|while|endwhile|repeat|backward|fork|split|switch|case|endswitch|break|partition|group|package|rectangle|card|note|floating|label|goto)\b)/i
 
 /** A branch's text in parentheses, read as its guard: `(yes)`, `([paid])`. */
 const guardOf = (said: string | undefined): string | undefined => {
@@ -143,13 +149,19 @@ export function readActivityDiagram(source: PumlText): { diagram: Diagram; left:
     let text = colour ? start.slice(colour[1]!.length + 1) : start.slice(1)
     const parts: string[] = []
     let next = at
-    let end = STEP_END.exec(text)
+    /** Where the step's text ends on a line: at its `;`, or at a sign of a shape where the next line starts a statement. */
+    const endOf = (said: string, at: number) => {
+      const found = STEP_END.exec(said)
+      if (!found || found[1] === ';' || at + 1 >= lines.length || STATEMENT.test(lines[at + 1]!.text)) return found
+      return null
+    }
+    let end = endOf(text, next)
     while (!end) {
       parts.push(text)
       next++
       if (next >= lines.length) throw new DiagramFormatError('This step is not closed with ;', line.line)
       text = lines[next]!.text
-      end = STEP_END.exec(text)
+      end = endOf(text, next)
     }
     parts.push(text.slice(0, end.index))
     if (end[1] !== ';') left.count('shape of a step', 'shapes of steps', line.line)
@@ -186,18 +198,18 @@ export function readActivityDiagram(source: PumlText): { diagram: Diagram; left:
       board.note(note.text, note.line, { ...(note.colour && { colour: note.colour }), ...(!note.floating && last && { attachedTo: last.id }) })
       continue
     }
-    if (/^start$/i.test(text)) {
+    if (/^start;?$/i.test(text)) {
       tails = []
       node('Start', { metaclass: 'InitialNode' }, line.line)
       continue
     }
-    if (/^(stop|end|kill)$/i.test(text)) {
-      const word = text.toLowerCase()
+    if (/^(stop|end|kill);?$/i.test(text)) {
+      const word = text.toLowerCase().replace(/;$/, '')
       node(word === 'stop' ? 'Stop' : word === 'end' ? 'End' : 'Kill', { metaclass: word === 'stop' ? 'ActivityFinalNode' : 'FlowFinalNode' }, line.line)
       tails = []
       continue
     }
-    if (/^detach$/i.test(text)) {
+    if (/^detach;?$/i.test(text)) {
       left.count('detach', 'detaches', line.line)
       tails = []
       continue
@@ -238,15 +250,17 @@ export function readActivityDiagram(source: PumlText): { diagram: Diagram; left:
       open.push({ kind: 'if', line, decision: made.id, branches: [], otherwise: false })
       continue
     }
-    const elseif = /^else\s*if\s*\((.*?)\)\s*(?:(?:is|equals)\s*\((.*?)\)\s*)?then\s*(?:\((.*)\))?$/i.exec(text)
+    // `(no) elseif (flour?) then (yes)`: the text before it is the guard of the way to the next decision; `then` may be left out.
+    const elseif = /^(?:\((.*?)\)\s*)?else\s*if\s*\((.*?)\)\s*(?:(?:is|equals)\s*\((.*?)\)\s*)?(?:then\s*(?:\((.*)\))?)?$/i.exec(text)
     if (elseif) {
       if (block?.kind !== 'if' || block.otherwise) cannotRead(WHAT, line)
       const branch = block as Extract<Block, { kind: 'if' }>
       branch.branches.push(...tails)
-      tails = [{ from: branch.decision }]
-      const made = node(elseif[1]!.trim() || 'Decision', { metaclass: 'DecisionNode' }, line.line)
+      const before = guardOf(elseif[1])
+      tails = [{ from: branch.decision, ...(before !== undefined && { guard: before }) }]
+      const made = node(elseif[2]!.trim() || 'Decision', { metaclass: 'DecisionNode' }, line.line)
       branch.decision = made.id
-      const guard = guardOf(elseif[3] ?? elseif[2])
+      const guard = guardOf(elseif[4] ?? elseif[3])
       tails = [{ from: made.id, ...(guard !== undefined && { guard }) }]
       continue
     }
@@ -303,7 +317,11 @@ export function readActivityDiagram(source: PumlText): { diagram: Diagram; left:
       if (block?.kind !== 'while') cannotRead(WHAT, line)
       const looped = block as Extract<Block, { kind: 'while' }>
       open.pop()
-      flowTo(looped.decision)
+      // A backward step stands on the way back to the decision.
+      if (looped.backward) {
+        flowTo(looped.backward)
+        flowTo(looped.decision, [{ from: looped.backward }])
+      } else flowTo(looped.decision)
       const guard = guardOf(endwhile[1])
       tails = [{ from: looped.decision, ...(guard !== undefined && { guard }) }, ...looped.breaks]
       continue
@@ -317,10 +335,10 @@ export function readActivityDiagram(source: PumlText): { diagram: Diagram; left:
     }
     const backward = /^backward\s*(:.*)$/i.exec(text)
     if (backward) {
-      if (block?.kind !== 'repeat') cannotRead(WHAT, line)
+      if (block?.kind !== 'repeat' && block?.kind !== 'while') cannotRead(WHAT, line)
       const kept = last
       const made = step(at, backward[1]!, false)
-      ;(block as Extract<Block, { kind: 'repeat' }>).backward = made.element.id
+      ;(block as Extract<Block, { kind: 'repeat' | 'while' }>).backward = made.element.id
       last = kept
       at = made.next
       continue
@@ -385,24 +403,26 @@ export function readActivityDiagram(source: PumlText): { diagram: Diagram; left:
       tails = [...(block as Extract<Block, { kind: 'split' }>).branches, ...tails]
       continue
     }
-    const swimlane = /^\|(?:(#[^|]*)\|)?([^|]+)\|$/.exec(text)
+    // A lane by its name, or by an alias with its name after it: `|#palegreen|b| Baker`, then `|b|`.
+    const swimlane = /^\|(?:(#[^|]*)\|)?([^|]+)\|\s*(.*)$/.exec(text)
     if (swimlane) {
-      const name = swimlane[2]!.trim()
-      let frame = lanes.get(name)
+      const key = swimlane[2]!.trim()
+      const name = swimlane[3]!.trim() || key
+      let frame = lanes.get(key)
       if (!frame) {
         const colour = frameColour(swimlane[1])
         frame = { id: board.idFor(name), name, style: 'umlPartition', ...(colour && { colour }), members: [] }
-        lanes.set(name, frame)
+        lanes.set(key, frame)
         frames.push(frame)
       }
       lane = frame
       continue
     }
-    const partition = /^partition\s+("[^"]+"|[^{#]+?)\s*(#\S+)?\s*\{$/i.exec(text)
+    const partition = /^partition\s+(#\S+\s+)?("[^"]+"|[^{#]+?)\s*(#\S+)?\s*\{$/i.exec(text)
     if (partition) {
-      const name = partition[1]!.replace(/^"(.*)"$/, '$1').trim()
+      const name = partition[2]!.replace(/^"(.*)"$/, '$1').trim()
       const parent = frameHere()
-      const colour = frameColour(partition[2])
+      const colour = frameColour((partition[1] ?? partition[3])?.trim())
       const frame: DiagramFrame = { id: board.idFor(name), name, style: 'umlPartition', ...(colour && { colour }), ...(parent && { parent: parent.id }), members: [] }
       frames.push(frame)
       open.push({ kind: 'partition', line, frame })

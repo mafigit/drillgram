@@ -227,7 +227,8 @@ test('J67 A board exported as a vector PDF comes in', async ({ editor, page, con
   await pdf.setInputFiles({ name: 'board.pdf', mimeType: 'application/pdf', buffer: Buffer.from(madeUpBoardPdf()) })
   await expect(page.getByRole('textbox', { name: 'Miro items' })).toHaveValue('6 boxes and 2 connections from board.pdf')
   await page.getByRole('button', { name: 'Import from Miro' }).click()
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  // The PDF says where each box is: it comes in so, and says what came and what was left out (J185).
+  expect(await editor.closeImportReport('Miro')).toMatch(/^6 boxes and 2 connections came in, each where the file has it\. /)
 
   // Miro leaves the frame's title out of the PDF.
   await expect(editor.element('Frame')).toBeVisible()

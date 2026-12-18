@@ -119,6 +119,13 @@ describe('readDiagramText: a text read with what its reader left out, and what i
     expect(readDiagramText('compose', 'services:\n  api:\n    image: acme/api').from).toBe('Docker Compose')
   })
 
+  it('reads Mermaid C4 as anyone writes it, with what it leaves out', () => {
+    const { read, from } = readDiagramText('mermaid', 'C4Container\n  ContainerDb(db, "Orders")\n  UpdateElementStyle(db, $bgColor="lightgreen")\n  Rel_D(db, db2, "copies")\n  ContainerQueue(db2, "Copies")')
+    expect(from).toBe('Mermaid')
+    expect(read.diagram.elements.map((e) => [e.name, e.shape, e.fill])).toEqual([['Orders', 'cylinder', 'green'], ['Copies', 'queue', undefined]])
+    expect(read.left).toEqual(['1 direction of a relationship'])
+  })
+
   it('gives the same diagram as parseDiagramText', () => {
     const text = 'flowchart TD\n  a[Shop] --> b[(DB)]\n  style a fill:#fde68a'
     expect(parseDiagramText('mermaid', text)).toEqual(readDiagramText('mermaid', text).read.diagram)

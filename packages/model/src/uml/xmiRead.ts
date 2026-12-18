@@ -478,7 +478,10 @@ const RELATIONSHIP_METACLASSES: Record<string, string> = {
 }
 
 /** The properties whose elements are model elements of their own: an unknown one among them is reported. */
-const MODEL_PROPERTIES = ['packagedElement', 'nestedClassifier', 'ownedBehavior', 'node', 'edge', 'subvertex', 'ownedConnector']
+const MODEL_PROPERTIES = ['packagedElement', 'ownedMember', 'nestedClassifier', 'ownedBehavior', 'node', 'structuredNode', 'edge', 'subvertex', 'ownedConnector', 'ownedReception']
+
+/** An activity's nodes that hold nodes (UML 2.5.1, 16.11): Drillgram reads what they hold, not themselves. */
+const STRUCTURED_NODES = ['StructuredActivityNode', 'LoopNode', 'ConditionalNode', 'SequenceNode', 'ExpansionRegion']
 
 /**
  * An id of the file as a box's id: what an id may not have becomes `_`, one each; the same id of the
@@ -731,11 +734,20 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
       // One a node of an overview calls is read whole below (#42).
       if (!called.has(node)) notes.add('interaction', 'skipped: open a sequence diagram to import it')
       return
+    } else if (type !== undefined && STRUCTURED_NODES.includes(type)) {
+      notes.add(type, 'read as its nodes: Drillgram has no structured node')
+    } else if (type === 'Profile') {
+      // A profile's stereotypes are read where they are applied; what else it holds is counted.
+      for (const one of xmiWalk(node)) {
+        const held = one === node ? undefined : xmiTypeOf(one)
+        if (held !== undefined && MODEL_PROPERTIES.includes(one.local) && (BOX_METACLASSES[held] !== undefined || /Action$/.test(held))) notes.add(held, 'skipped: in a profile')
+      }
+      return
     } else if (type !== undefined && MODEL_PROPERTIES.includes(node.local) && !RELATIONSHIP_METACLASSES[type] && !CONTAINERS.includes(type) && !SERVING.test(type) && !(type === 'InstanceSpecification')) {
       notes.add(type, 'skipped: not supported')
       return
     }
-    if (type === 'Profile' || type === 'Stereotype') return
+    if (type === 'Stereotype') return
     for (const child of node.children) visit(child)
   }
   visit(tree.model)

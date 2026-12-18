@@ -14,7 +14,9 @@ import type { SvgDrawing, SvgPaint, SvgPart } from './svgDrawing'
 // another stands in it, an open line between two boxes is a connection (towards its arrowhead),
 // and a text belongs to the box it stands in, or to the line it runs along as its caption. Miro
 // leaves the titles of frames out of the PDF: a frame is called "Frame". Found on exports of
-// boards made for it (2026-11-26).
+// boards made for it (2026-11-26). Real exports (2026-12-18) are drawn by Chrome (Skia/PDF): a
+// dashed line as a fill of its dashes, an arrowhead as an open V, a text item of its own joined by
+// lines (a mind map, connectors) as a text a line or so from their ends, read so here.
 //
 // True to what it draws (J181, as an Excalidraw drawing): each box where the page has it and as
 // large (`Diagram.layout`), a shape of ours with its fill as the nearest paper, a connection with

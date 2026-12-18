@@ -106,6 +106,14 @@ describe('a class diagram read as Mermaid reads it', () => {
     expect(element(named, 'Teekanne')!.uml?.operations).toEqual([{ name: 'füllen', visibility: 'public' }])
   })
 
+  it('reads a comment after a statement as none of it, %% in quotes as text', () => {
+    const text = read('  class Teapot %% the blue one', '  class Saucer["half %% full"]', '  class Teapot {', '    +pour() %% slowly', '  }', '  Teapot --> Saucer : drips %% always', '  note for Saucer "chipped" %% a little')
+    expect(text.diagram.elements.map((e) => [e.name, e.description])).toEqual([['Teapot', undefined], ['half %% full', 'chipped']])
+    expect(element(text, 'Teapot')!.uml?.operations).toEqual([{ name: 'pour', visibility: 'public' }])
+    expect(text.diagram.relationships.map((r) => r.label)).toEqual(['drips'])
+    expect(text.left).toEqual([])
+  })
+
   it('reads a lollipop as a plain line and says so', () => {
     const lollipops = read('  Kettle ()-- Heater', '  Cup --() Saucer')
     expect(lollipops.diagram.relationships.map((r) => [r.from, r.to, r.uml?.metaclass])).toEqual([

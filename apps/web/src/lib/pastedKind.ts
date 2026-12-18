@@ -1,15 +1,29 @@
-import { composeFormat, d2Format, DiagramFormatError, isDrawioText, isPlantUmlText, isExcalidrawText, isClassDiagram, isCommunicationFlowchart, isFlowchart, mermaidCommunicationFormat, isSequenceDiagram, isStateDiagram, readFlowchart, readMermaidC4, readMermaidClass, readMermaidSequence, readMermaidState, xmiFormat } from '@drillgram/model'
+import { composeFormat, d2Format, DiagramFormatError, isDrawioText, isPlantUmlText, isExcalidrawText, isClassDiagram, isCommunicationFlowchart, isFlowchart, mermaidCommunicationFormat, mermaidKind, isSequenceDiagram, isStateDiagram, readFlowchart, readMermaidC4, readMermaidClass, readMermaidSequence, readMermaidState, xmiFormat } from '@drillgram/model'
 import type { Diagram, TextRead } from '@drillgram/model'
 
 // What a text pasted into the import is, when it is not what the chosen format reads: said in
 // words, instead of the parser's complaint about its first line.
 
-/** Mermaid diagram kinds the import does not read, by the word a diagram of that kind starts with. */
-const MERMAID_KINDS: Record<string, string> = {
-  erDiagram: 'entity relationship diagram',
-  gantt: 'Gantt chart',
-  mindmap: 'mind map',
-  'architecture-beta': 'architecture diagram',
+/** Mermaid diagram kinds the import does not read, by the word a diagram of that kind starts with: what it is, with its article. */
+const MERMAID_KINDS: Record<string, [article: 'a' | 'an', kind: string]> = {
+  erDiagram: ['an', 'entity relationship diagram'],
+  gantt: ['a', 'Gantt chart'],
+  mindmap: ['a', 'mind map'],
+  'architecture-beta': ['an', 'architecture diagram'],
+  pie: ['a', 'pie chart'],
+  journey: ['a', 'user journey'],
+  gitGraph: ['a', 'Git graph'],
+  timeline: ['a', 'timeline'],
+  quadrantChart: ['a', 'quadrant chart'],
+  'sankey-beta': ['a', 'Sankey diagram'],
+  'xychart-beta': ['an', 'XY chart'],
+  'block-beta': ['a', 'block diagram'],
+  'packet-beta': ['a', 'packet diagram'],
+  kanban: ['a', 'Kanban board'],
+  zenuml: ['a', 'ZenUML diagram'],
+  'radar-beta': ['a', 'radar chart'],
+  'treemap-beta': ['a', 'treemap'],
+  requirementDiagram: ['a', 'requirement diagram'],
 }
 
 /**
@@ -18,12 +32,12 @@ const MERMAID_KINDS: Record<string, string> = {
  * a class diagram, a sequence diagram and a state diagram are read whatever was chosen: components/ImportMenu.vue.) `undefined` when the parser should try.
  */
 export function notWhatWasChosen(format: string, text: string): string | undefined {
-  // The first line that says something: not empty, not a comment, not a Markdown fence.
-  const first = text.split('\n').map((line) => line.trim()).find((line) => line !== '' && !line.startsWith('%%') && !line.startsWith('```'))
-  const word = first?.split(/[\s;]/)[0] ?? ''
-  const kind = MERMAID_KINDS[word]
-  if (kind) {
-    return `This is a Mermaid ${kind}. The import reads Mermaid flowcharts, class diagrams, sequence diagrams, state diagrams and C4 diagrams (C4Context, C4Container, C4Component) and D2 as the export writes it; a ${kind} is not read yet.`
+  // The word of its first statement, after a Markdown fence, a front matter, directives and comments.
+  const word = mermaidKind(text)
+  const known = MERMAID_KINDS[word]
+  if (known) {
+    const [article, kind] = known
+    return `This is a Mermaid ${kind}. The import reads Mermaid flowcharts, class diagrams, sequence diagrams, state diagrams and C4 diagrams (C4Context, C4Container, C4Component, C4Dynamic, C4Deployment) and D2; ${article} ${kind} is not read yet.`
   }
   if (format === 'd2' && /^C4(Context|Container|Component|Dynamic|Deployment)$/.test(word)) {
     return 'This is a Mermaid C4 diagram, not D2: choose "Mermaid" in the import menu.'
@@ -67,6 +81,8 @@ export function parseDiagramText(format: string, source: string): Diagram {
  * may be another than the one chosen: a Mermaid flowchart is read whatever was chosen.
  */
 export function readDiagramText(format: string, source: string): { read: TextRead; from: string } {
+  // Nothing but space, or an empty Markdown fence: said so, rather than what its first line lacks.
+  if (source.replace(/```[^\n]*/g, '').trim() === '') throw new Error('The text is empty: there is nothing to import.')
   // SysML v2 text is read by its own import, off the main thread (J141).
   if (format !== 'xmi' && isSysmlText(source)) throw new Error('This is SysML v2 text: import it as SysML v2.')
   // PlantUML (J187) is read by its own import, off the main thread.

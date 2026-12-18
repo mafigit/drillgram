@@ -29,12 +29,15 @@ export const isUmlNamespace = (ns: string) => (/\/UML(\/|$)/.test(ns) || /eclips
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
 
-/** A text with XML's references read: the five entities and characters by number. */
-export function xmlDecode(text: string): string {
+/** The text of an entity a file declares, by its name; none for one it does not. */
+export type XmlEntities = (name: string) => string | undefined
+
+/** A text with XML's references read: the five entities, characters by number, and the file's own entities. */
+export function xmlDecode(text: string, entities?: XmlEntities): string {
   // Most values hold no reference: the import reads every attribute (#43).
   if (!text.includes('&')) return text
-  return text.replace(/&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z]+);/g, (whole, name: string) => {
-    if (!name.startsWith('#')) return ENTITIES[name] ?? whole
+  return text.replace(/&(#x[0-9a-fA-F]+|#\d+|[A-Za-z_:][\w.:-]*);/g, (whole, name: string) => {
+    if (!name.startsWith('#')) return ENTITIES[name] ?? entities?.(name) ?? whole
     const code = name.startsWith('#x') ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10)
     // Unicode ends at U+10FFFF: a number past it is no character, and the file no XML.
     if (code > 0x10ffff) throw new DiagramFormatError(`This is no XML: ${whole} refers to no character.`)
@@ -42,16 +45,103 @@ export function xmlDecode(text: string): string {
   })
 }
 
+/** The most characters a file's entities may make, all their uses together: a billion laughs stops here. */
+const ENTITY_TEXT_LIMIT = 10_000_000
+
+/** A file's DOCTYPE: where it stands, and the general entities its internal subset declares (the first of a name counts). */
+interface Doctype {
+  from: number
+  to: number
+  entities: Map<string, { text: string } | { outside: string }>
+}
+
+/** The end of a quoted literal that starts at `at`, after its closing quote. */
+const afterQuote = (text: string, at: number) => {
+  const end = text.indexOf(text[at]!, at + 1)
+  return end < 0 ? text.length : end + 1
+}
+
+/** The DOCTYPE of a file, when it has one before its root element. */
+function doctypeOf(text: string): Doctype | undefined {
+  // After the XML declaration, comments and processing instructions, if any.
+  const from = /^\uFEFF?\s*(?:(?:<\?[\s\S]*?\?>|<!--[\s\S]*?-->)\s*)*/.exec(text)![0].length
+  if (!text.startsWith('<!DOCTYPE', from)) return undefined
+  let at = from + 9
+  let subset: string | undefined
+  while (at < text.length && text[at] !== '>') {
+    const c = text[at]!
+    if (c === '"' || c === "'") at = afterQuote(text, at)
+    else if (c === '[') {
+      // The internal subset: up to its `]`, past its literals, comments and processing instructions.
+      const start = ++at
+      while (at < text.length && text[at] !== ']') {
+        if (text[at] === '"' || text[at] === "'") at = afterQuote(text, at)
+        else if (text.startsWith('<!--', at)) at = text.indexOf('-->', at) < 0 ? text.length : text.indexOf('-->', at) + 3
+        else if (text.startsWith('<?', at)) at = text.indexOf('?>', at) < 0 ? text.length : text.indexOf('?>', at) + 2
+        else at++
+      }
+      subset = text.slice(start, at)
+      at++
+    } else at++
+  }
+  const entities: Doctype['entities'] = new Map()
+  const literal = `(?:"([^"]*)"|'([^']*)')`
+  const declaration = new RegExp(`<!ENTITY\\s+(%\\s+)?([^\\s%"'>]+)\\s+(?:${literal}|(?:SYSTEM|PUBLIC\\s+(?:"[^"]*"|'[^']*'))\\s+${literal})[^>]*>`, 'g')
+  for (const found of (subset ?? '').replace(/<!--[\s\S]*?-->/g, '').matchAll(declaration)) {
+    const [, parameter, name, double, single, outsideDouble, outsideSingle] = found
+    if (parameter !== undefined || entities.has(name!)) continue
+    const text = double ?? single
+    entities.set(name!, text !== undefined ? { text } : { outside: outsideDouble ?? outsideSingle ?? '' })
+  }
+  return { from, to: Math.min(at + 1, text.length), entities }
+}
+
+/**
+ * The file's own entities, read as XML reads them: the replacement text of one its characters by
+ * number read, then its references wherever it is used. One that refers to itself is no XML; one
+ * outside the file, one that holds markup, and more text than `ENTITY_TEXT_LIMIT` all together
+ * Drillgram does not read.
+ */
+function entityReader(declared: Doctype['entities']): XmlEntities {
+  const read = new Map<string, string>()
+  const reading = new Set<string>()
+  let made = 0
+  const count = (text: string) => {
+    made += text.length
+    if (made > ENTITY_TEXT_LIMIT) throw new DiagramFormatError(`This is XML Drillgram does not read: its entities make more than ${ENTITY_TEXT_LIMIT.toLocaleString('en')} characters.`)
+    return text
+  }
+  const entity = (name: string): string | undefined => {
+    const done = read.get(name)
+    if (done !== undefined) return count(done)
+    const said = declared.get(name)
+    if (said === undefined) return undefined
+    if ('outside' in said) throw new DiagramFormatError(`This is XML Drillgram does not read: the entity ${name} is outside the file (${said.outside}), and it is not fetched.`)
+    if (reading.has(name)) throw new DiagramFormatError(`This is no XML: the entity ${name} refers to itself.`)
+    const replacement = said.text.replace(/&#(x[0-9a-fA-F]+|\d+);/g, (whole) => xmlDecode(whole))
+    if (replacement.includes('<')) throw new DiagramFormatError(`This is XML Drillgram does not read: the entity ${name} holds markup.`)
+    reading.add(name)
+    const text = xmlDecode(replacement, entity)
+    reading.delete(name)
+    read.set(name, text)
+    return count(text)
+  }
+  return entity
+}
+
+/** How a web page starts (a site's page given in place of the file): no XML of a diagram. */
+const WEB_PAGE = /^\uFEFF?\s*(?:<\?xml[^>]*\?>\s*)?(?:<!--[\s\S]*?-->\s*)*<(?:!DOCTYPE\s+html\b|html[\s>])/i
+
 type Raw = Record<string, unknown>
 
 /** Whether each namespace of one file is XMI's, asked once a namespace: every element's `xmi:id` asks. */
 type XmiNamespaces = Map<string, boolean>
 
-function build(raw: Raw, scope: Record<string, string>, xmi: XmiNamespaces, parent?: XmiElement): XmiElement | undefined {
+function build(raw: Raw, scope: Record<string, string>, xmi: XmiNamespaces, entities: XmlEntities | undefined, parent?: XmiElement): XmiElement | undefined {
   const tag = Object.keys(raw).find((key) => key !== ':@')
   if (tag === undefined || tag.startsWith('#') || tag.startsWith('?')) return undefined
   const attributes: Record<string, string> = {}
-  for (const [name, value] of Object.entries((raw[':@'] as Record<string, unknown> | undefined) ?? {})) attributes[name] = xmlDecode(String(value))
+  for (const [name, value] of Object.entries((raw[':@'] as Record<string, unknown> | undefined) ?? {})) attributes[name] = xmlDecode(String(value), entities)
   // The namespaces in scope: the parent's, unless this element declares one of its own.
   let names = scope
   for (const [name, value] of Object.entries(attributes)) {
@@ -75,9 +165,9 @@ function build(raw: Raw, scope: Record<string, string>, xmi: XmiNamespaces, pare
     if (what === 'idref') element.idref = value
   }
   for (const child of (raw[tag] as Raw[]) ?? []) {
-    if ('#text' in child) element.text += xmlDecode(String(child['#text']))
+    if ('#text' in child) element.text += xmlDecode(String(child['#text']), entities)
     else {
-      const built = build(child, names, xmi, element)
+      const built = build(child, names, xmi, entities, element)
       if (built) element.children.push(built)
     }
   }
@@ -85,7 +175,13 @@ function build(raw: Raw, scope: Record<string, string>, xmi: XmiNamespaces, pare
 }
 
 /** Reads XML into its tree; throws `DiagramFormatError` with the line when it is no well-formed XML. */
-export function parseXml(text: string): XmiElement {
+export function parseXml(given: string): XmiElement {
+  if (WEB_PAGE.test(given)) throw new DiagramFormatError('This is a web page (HTML), not the file: a site may have shown a page in place of it. Download the file itself.')
+  // The DOCTYPE is read here, not by the parser: it reads no entity of the file's, and refuses some
+  // a file may declare. It goes, its lines kept, so that a mistake is still said at its line.
+  const doctype = doctypeOf(given)
+  const text = doctype ? given.slice(0, doctype.from) + given.slice(doctype.from, doctype.to).replace(/[^\n]/g, '') + given.slice(doctype.to) : given
+  const entities = doctype && doctype.entities.size > 0 ? entityReader(doctype.entities) : undefined
   const checked = XMLValidator.validate(text)
   if (checked !== true) throw new DiagramFormatError(`This is no XML: ${checked.err.msg}`, checked.err.line)
   const parser = new XMLParser({
@@ -102,7 +198,7 @@ export function parseXml(text: string): XmiElement {
     // No callback reads where a tag is: without it the parser does not write that path out for each tag and attribute.
     jPath: false,
   })
-  const roots = (parser.parse(text) as Raw[]).map((raw) => build(raw, {}, new Map())).filter((element): element is XmiElement => element !== undefined)
+  const roots = (parser.parse(text) as Raw[]).map((raw) => build(raw, {}, new Map(), entities)).filter((element): element is XmiElement => element !== undefined)
   if (roots.length !== 1) throw new DiagramFormatError('This is no XML: not one root element')
   return roots[0]!
 }

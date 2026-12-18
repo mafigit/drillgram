@@ -6065,7 +6065,7 @@ Expected: the diagram is read off the page's thread; meanwhile "Import diagram" 
 is busy. Its first page comes in as it is drawn, as one change beside what is there, and a dialog
 "Imported from draw.io" says what came and what was left out: "6 boxes, 1 connection and 1 frame
 came in, each where the diagram has it. 3 boxes are kept as drawn, marked red until they are
-converted to Drillgram shapes. Left out: 1 other page ("Other")." Shapes we have are ours, with
+converted to Drillgram shapes. Left out: 1 other page ("Other") and 1 outline colour." Shapes we have are ours, with
 their outline, nearest fill and place: "Web App" a box filled blue, "Orders DB" a cylinder,
 "Notes" a text; "Backend" a frame round them; "Reads from" a dashed connection from "Web App" to
 "Orders DB", which stand side by side, level. What we have no shape for comes in kept as drawn

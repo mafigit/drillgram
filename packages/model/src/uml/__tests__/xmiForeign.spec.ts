@@ -394,3 +394,28 @@ describe('XMI of other tools: a large model', () => {
     expect(read.diagram.elements.at(-1)?.uml?.stereotypes).toEqual(['perennial'])
   })
 })
+
+describe("XMI of other tools: Enterprise Architect's ends of found and lost messages", () => {
+  it('makes no box of the class Enterprise Architect writes for the end of a found or lost message, and counts it', () => {
+    const read = readXmiDiagram(
+      xmi21(
+        `<packagedElement xmi:type="uml:Class" xmi:id="EAID_gardener" name="Gardener"/>
+  <packagedElement xmi:type="uml:Class" xmi:id="EAID_from" visibility="public"/>
+  <packagedElement xmi:type="uml:Class" xmi:id="EAID_to" name="Gate1" visibility="public"/>
+  <packagedElement xmi:type="uml:Class" xmi:id="EAID_blank" visibility="public"/>`,
+        'Enterprise Architect',
+        `<xmi:Extension extender="Enterprise Architect" extenderID="6.5"><elements>
+<element xmi:idref="EAID_gardener" xmi:type="uml:Class" name="Gardener" scope="public"/>
+<element xmi:idref="EAID_from" xmi:type="uml:MessageEndpoint" scope="public"><properties sType="MessageEndpoint"/></element>
+<element xmi:idref="EAID_to" xmi:type="uml:MessageEndpoint" name="Gate1" scope="public"/>
+</elements></xmi:Extension>
+`,
+      ),
+    )
+    expect(read.diagram.elements.map((one) => [one.id, one.name])).toEqual([
+      ['EAID_gardener', 'Gardener'],
+      ['EAID_blank', ''],
+    ])
+    expect(xmiReportText(read.report)).toBe('2 elements and 0 relationships read. 2 found or lost message ends skipped: no element of the model, but where Enterprise Architect draws a message from or to.')
+  })
+})

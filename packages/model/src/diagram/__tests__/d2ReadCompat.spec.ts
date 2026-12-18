@@ -166,3 +166,41 @@ f
     expect(() => readD2('a -> b: unsuspend\n')).toThrow(/suspend/)
   })
 })
+
+describe('readD2: classes in all their places', () => {
+  it('reads a class named by the first key of a dotted path, and one built up by several statements', () => {
+    const read = readD2(`classes.hot.style: {fill: red}
+classes.hot.shape: circle
+classes: { cold.style.fill: blue }
+oven.class: hot
+freezer.class: cold
+`)
+    expect(read.diagram.elements).toEqual<DiagramElement[]>([
+      { id: 'oven', kind: 'box', name: 'oven', shape: 'circle', fill: 'red' },
+      { id: 'freezer', kind: 'box', name: 'freezer', fill: 'blue' },
+    ])
+    expect(read.left).toEqual([])
+  })
+
+  it('applies a class a glob gives, over what other globs give and under what a box says itself', () => {
+    const read = readD2(`classes: {
+  hot: {style.fill: red; shape: circle}
+  faint: {style.stroke-dash: 3}
+}
+*.style.fill: green
+oven*.class: hot
+(* -> *)[*].class: faint
+oven1
+oven2: {style.fill: blue}
+shed
+oven1 -> shed
+`)
+    expect(read.diagram.elements).toEqual<DiagramElement[]>([
+      { id: 'oven1', kind: 'box', name: 'oven1', shape: 'circle', fill: 'red' },
+      { id: 'oven2', kind: 'box', name: 'oven2', shape: 'circle', fill: 'blue' },
+      { id: 'shed', kind: 'box', name: 'shed', fill: 'green' },
+    ])
+    expect(read.diagram.relationships).toEqual([{ from: 'oven1', to: 'shed', line: 'dashed' }])
+    expect(read.left).toEqual([])
+  })
+})

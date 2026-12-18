@@ -1233,6 +1233,18 @@ Project started 2026-11-03.
     dashes (1–2 dotted, 3 or more dashed) are kept, a border colour never becomes a fill. A
     `sequence_diagram` that is the whole file is an interaction, elsewhere boxes and connections.
     Only the root board is read; the rest is counted.
+    Since a probe of 509 real files checked against D2's compiler (v0.11.0 and master 272597b):
+    master's syntax too: `layout` (`sequence` a sequence diagram, others counted; a box where it
+    names no layout, as in v0.11), `shape: sequence-diagram`, the hyphenated `sql-table`,
+    `stored-data`, `primary-key`, `foreign-key`, keywords in any case. Views made with `suspend`
+    and `unsuspend` (d2lang.com's C4 pages) show what D2 shows; glob filters read `src`, `dst`,
+    `level`, `connected`, `leaf`, a class among a box's classes and plain keys. A glob reaches
+    later boxes only while its block is read, as in D2; `**` at a connection's end reaches only
+    boxes with nothing inside; `***` is read as `**`. Grid-map names are boxes; a class can be
+    built over a dotted path or given by a glob; a map variable alone as a value is a spread;
+    vars go into block strings; escapes in unquoted text are decoded; a markdown box is named by
+    its first heading. Counted: annotations, other layouts, ELK layer constraints. Still refused:
+    connections ending on connections (7 of the 509).
   - Miro PDF (`miroPdfRead`): each box where the page draws it and as large (`Diagram.layout`, the
     pages one under the other), a shape of ours with its fill, a connection with its colour and
     dashes (`DrawnPath.dash`, read by `lib/pdfDrawing.ts`; a dash no longer than 1.5 line widths is

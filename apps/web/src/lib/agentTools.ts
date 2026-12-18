@@ -606,7 +606,7 @@ export const agentTools = {
     + 'what was left out (directions, thick arrows, ends other than one arrowhead, styles of outlines and text, icons, click actions, notes of a sequence diagram, ...). '
     + 'd2: D2 written anywhere (Drillgram\'s own export comes back exactly): a key a box, one with keys inside a box with those inside, its shape ours where we have it '
     + '(person, cylinder, queue, hexagon, sql_table a table with its columns, class a UML class), style.fill its nearest paper, a connection with its label, '
-    + 'style.stroke its nearest colour, style.stroke-dash dashed or dotted; vars, classes and globs applied; a whole sequence_diagram an interaction. Only the '
+    + 'style.stroke its nearest colour, style.stroke-dash dashed or dotted; vars, classes, globs (with filters) and suspend/unsuspend applied; a whole sequence_diagram (or layout: sequence) an interaction. Only the '
     + 'root board: report counts layers, imports, icons, tooltips, links, positions and other styles left out. plantuml: UML of any tool between @startuml '
     + 'and @enduml, its kind told by what it says (class, object, component, deployment, use case, state, activity, sequence, timing, interaction overview), '
     + 'read off the main thread: shapes, #colour fills (nearest), dashed, dotted and coloured lines, notes as sticky notes, a package a box holding what is in it, an activity\'s lanes and partitions frames; '

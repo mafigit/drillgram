@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { leftOutCounted, textReportText } from '../importReport'
+import fc from 'fast-check'
+import { leftOutCounted, listed, textReportText } from '../importReport'
 import type { Diagram } from '../model'
 
 const diagram = (boxes: number, connections: number, frames = 0): Diagram => ({
@@ -20,6 +21,25 @@ describe('what a text import brought and left out, in words', () => {
     const left = [leftOutCounted(2, 'click action', 'click actions'), leftOutCounted(1, 'note', 'notes'), 'the direction "LR"']
     expect(textReportText({ diagram: diagram(2, 1), left })).toBe(
       '2 boxes and 1 connection came in, laid out by Drillgram. Left out: 2 click actions, 1 note and the direction "LR".',
+    )
+  })
+
+  it('separates the things it lists with semicolons when one of them holds a comma', () => {
+    expect(listed(['1 thick arrow, drawn plain', '2 click actions', '1 icon'])).toBe('1 thick arrow, drawn plain; 2 click actions; and 1 icon')
+    expect(listed(['1 icon', '1 thick arrow, drawn plain'])).toBe('1 icon; and 1 thick arrow, drawn plain')
+    expect(listed(['1 thick arrow, drawn plain'])).toBe('1 thick arrow, drawn plain')
+    expect(listed(['1 icon', '2 notes', 'the direction "LR"'])).toBe('1 icon, 2 notes and the direction "LR"')
+  })
+
+  it('lists any things so that each can be told back from the list', () => {
+    const thing = fc.stringMatching(/^[a-z]+(?:,? [a-z]+){0,3}$/).filter((said) => !/\band\b/.test(said))
+    fc.assert(
+      fc.property(fc.array(thing, { minLength: 2, maxLength: 6 }), (things) => {
+        const said = listed(things)
+        const separator = things.some((one) => one.includes(',')) ? '; ' : ', '
+        const [init, last] = [said.slice(0, said.lastIndexOf(`${separator === '; ' ? '; ' : ' '}and `)), said.slice(said.lastIndexOf(' and ') + 5)]
+        expect([...init.split(separator), last]).toEqual(things)
+      }),
     )
   })
 

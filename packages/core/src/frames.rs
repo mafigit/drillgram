@@ -5,7 +5,7 @@
 //! views inside a box, which the gate keeps out (`plain` in events.rs).
 
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use indexmap::IndexMap;
 use serde_json::Value;
@@ -17,6 +17,7 @@ use crate::boxes::{
 use crate::event::{Applied, NotApplied};
 use crate::js::{hypot, round, trim};
 use crate::model::{Point, Size, View, ViewGroup, Workspace};
+use crate::opened;
 
 /// Room a frame of a group takes around its cards: at the sides, above for its name, under them.
 const GROUP_FRAME_SIDE: f64 = 14.0;
@@ -338,13 +339,15 @@ fn id_set(value: Option<&Value>) -> Applied<Vec<String>> {
 
 /// The cards of a view that can stand in a frame there (`groupable`): placed, no sticky note.
 fn groupable(ws: &Workspace, view: &View, ids: &[String]) -> Applied<Vec<String>> {
-    if view.scope.is_some() {
-        return Err(unported("frames on a view inside a box"));
-    }
+    // On the view inside a box the cards inside that box: what stands outside its frame is not this view's to group.
     let notes = sticky_notes(ws);
     Ok(ids
         .iter()
-        .filter(|id| is_placed(view, id) && !notes.contains(*id))
+        .filter(|id| {
+            is_placed(view, id)
+                && !notes.contains(*id)
+                && (view.scope.is_none() || opened::holds(ws, view, id))
+        })
         .cloned()
         .collect())
 }
@@ -901,12 +904,23 @@ fn gathered(
     next
 }
 
-/// A view (`view`, `was` before the change) with what its frames came over moved out (`clearedFrames`).
-fn cleared_frames(ws: &Workspace, view: &View, was: Option<&View>) -> Applied<Option<View>> {
-    if view.scope.is_some() {
-        return Err(unported("the frame of an opened box"));
-    }
+/// A view (`view`, `was` before the change) with what its frames came over moved out
+/// (`clearedFrames`); `ws` is the workspace with the views cleared before it.
+fn cleared_frames(
+    before: &Workspace,
+    ws: &Workspace,
+    view: &View,
+    was: Option<&View>,
+) -> Applied<Option<View>> {
     let notes = sticky_notes(ws);
+    let opened = view.scope.is_some();
+    let stood: HashSet<String> = match was {
+        Some(was) if opened => opened::in_the_frames_way(before, was)
+            .into_iter()
+            .chain(opened::in_the_enclosings_way(before, was))
+            .collect(),
+        _ => HashSet::new(),
+    };
     let stood_in_groups = was
         .map(|w| frames_in_the_way(w, &notes))
         .unwrap_or_default();
@@ -919,8 +933,33 @@ fn cleared_frames(ws: &Workspace, view: &View, was: Option<&View>) -> Applied<Op
             })
         })
     };
+    // The frames a card keeps out of on its way out (`framesBut`): the opened box's, the boundary
+    // around it, and each frame of a group it is not in.
+    let blocked = |on: &View, id: &str| {
+        let mut frames = if on.scope.is_some() {
+            opened::opened_frames_but(&opened::with_view(ws, on), on, id)
+        } else {
+            Vec::new()
+        };
+        frames.extend(frames_but(on, id, &notes));
+        frames
+    };
     let mut next = view.clone();
-    // Each frame of a group: what none of its cards and frames is goes out of it.
+    // The frame of the opened box first, then the boundary around it, which holds the frame.
+    for boundary in if opened { &[false, true][..] } else { &[][..] } {
+        let now = opened::with_view(ws, &next);
+        let Some((over, frame)) = opened::opened_out(&now, &next, *boundary) else {
+            continue;
+        };
+        let out: Vec<String> = over
+            .into_iter()
+            .filter(|id| !stood.contains(id) && !taken(id) && !notes.contains(id))
+            .collect();
+        if !out.is_empty() {
+            next = moved_out(&next, &out, frame, &blocked);
+        }
+    }
+    // Then each frame of a group: what none of its cards and frames is goes out of it.
     for group in groups_of(view) {
         next = gathered(next, &group.id, &notes, &stood_in_groups, &taken);
         let Some(frame) = frame_boxes(&next, &notes).get(&group.id).copied() else {
@@ -943,7 +982,6 @@ fn cleared_frames(ws: &Workspace, view: &View, was: Option<&View>) -> Applied<Op
             .map(|(id, _)| id.clone())
             .collect();
         if !out.is_empty() {
-            let blocked = |on: &View, id: &str| frames_but(on, id, &notes);
             next = moved_out(&next, &out, frame, &blocked);
         }
     }
@@ -956,8 +994,9 @@ pub fn kept_clear_of_frames<'a>(
     before: &Workspace,
     after: Cow<'a, Workspace>,
 ) -> Applied<Cow<'a, Workspace>> {
-    let mut changed: HashMap<usize, View> = HashMap::new();
-    for (index, view) in after.views.iter().enumerate() {
+    let mut ws = after;
+    for index in 0..ws.views.len() {
+        let view = &ws.views[index];
         if view.flow.is_some()
             || view.interaction.is_some()
             || (view.scope.is_none() && groups_of(view).is_empty())
@@ -965,22 +1004,16 @@ pub fn kept_clear_of_frames<'a>(
             continue;
         }
         let was = find_view(before, &view.id);
-        // A view as it was: no frame came over anything on it.
-        if was == Some(view) && view.scope.is_none() {
+        // A view as it was, of a model as it was: no frame came over anything on it.
+        if was == Some(view) && (view.scope.is_none() || before.model == ws.model) {
             continue;
         }
-        if let Some(cleared) = cleared_frames(&after, view, was)? {
-            changed.insert(index, cleared);
+        let view = view.clone();
+        if let Some(cleared) = cleared_frames(before, &ws, &view, was)? {
+            ws.to_mut().views[index] = cleared;
         }
     }
-    if changed.is_empty() {
-        return Ok(after);
-    }
-    let mut out = after.into_owned();
-    for (index, view) in changed {
-        out.views[index] = view;
-    }
-    Ok(Cow::Owned(out))
+    Ok(ws)
 }
 
 /// The frames a card the model puts somewhere by itself keeps clear of (`firstFree`): every frame

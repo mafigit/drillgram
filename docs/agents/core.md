@@ -52,12 +52,14 @@ by one, a trim left out), see a check fail, put it back.
 
 ## The gate: a family before all it touches
 
-A family can be ported before what it runs into. The box family (`src/boxes.rs`, `workspace.ts`)
-and the frames of groups (`src/frames.rs`) take only a workspace without UML, SysML,
-interactions or views inside a box (`plain` in `src/events.rs`), and an event that brings none
-of those. For such a workspace the rest of `applyEvent`'s chain after a change (`keptPorts`,
-`keptNestedParts`, the SysML and interaction keepers, the frame of an opened box in
-`keptClearOfFrames`) leaves it as it is, so the chain is ported as far as it does something. Everything else answers "not ported". A family that takes on more widens the gate,
+A family can be ported before what it runs into. The boxes (`src/boxes.rs`), the frames of
+groups (`src/frames.rs`) and views inside a box with their neighbours, deployments, boundaries
+and System Context views (`src/opened.rs`, all from `workspace.ts`) take only a workspace
+without UML, SysML or interactions, and no notation but C4's on a System Context view (`plain`
+in `src/events.rs`), and an event that brings none of those. For such a workspace the rest of
+`applyEvent`'s chain after a change (`keptPorts`, `keptNestedParts`, the SysML and interaction
+keepers) leaves it as it is: no port stands on a box or a frame. So the chain is ported as far as
+it does something. Everything else answers "not ported". A family that takes on more widens the gate,
 and its cases move from "not ported yet" to "compared" in the count the differential prints.
 
 ## Porting a family of events

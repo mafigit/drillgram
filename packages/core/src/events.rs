@@ -9,7 +9,7 @@ use serde_json::Value;
 use crate::boxes::{self, point_arg, size_arg};
 use crate::event::{self, Applied, NotApplied};
 use crate::model::Workspace;
-use crate::{decisions, frames, hints, icons, key, tags};
+use crate::{decisions, frames, hints, icons, key, opened, tags};
 
 /// The kinds of event the core applies as the reference does. The rest is listed by the ratchet
 /// (`packages/core/js/__tests__/notPorted.json`), which may only shrink.
@@ -66,6 +66,10 @@ pub const PORTED: &[&str] = &[
     "cardsUngrouped",
     "groupEdited",
     "groupRemoved",
+    // Views inside a box, System Context views and copies.
+    "contextViewAdded",
+    "viewEnclosingSet",
+    "objectsCopied",
 ];
 
 /// The workspace after an event.
@@ -133,10 +137,10 @@ pub fn apply_event<'a>(ws: &'a Workspace, event: &Value) -> Applied<Cow<'a, Work
 }
 
 /// Whether a workspace holds only what the ported part of the reducer knows: no UML, no SysML,
-/// no interactions, and no view inside a box, whose frame `keptClearOfFrames` would look at
-/// (frames of groups it keeps clear, `frames.rs`). The rest of the chain after a change (`keptSysmlSources`,
-/// `keptInheritedFeatures`, `keptInteractionsAfter`, `keptPorts`, `keptNestedParts`) leaves such
-/// a workspace as it is.
+/// no interactions and no notation but C4's on a System Context view. For such a workspace the
+/// rest of the chain after a change (`keptSysmlSources`, `keptInheritedFeatures`,
+/// `keptInteractionsAfter`, `keptPorts`, `keptNestedParts`) leaves it as it is: no port stands on
+/// a box or a frame.
 fn plain(ws: &Workspace) -> bool {
     ws.interactions.is_none()
         && ws.sysml_sources.is_none()
@@ -151,8 +155,8 @@ fn plain(ws: &Workspace) -> bool {
         && ws.views.iter().all(|v| {
             v.interaction.is_none()
                 && v.sysml.is_none()
-                && v.notation.is_none()
-                && v.scope.is_none()
+                // A System Context view (J95) is drawn in C4, as it starts.
+                && (v.notation.is_none() || (v.context.is_some() && v.notation.as_deref() == Some("c4")))
         })
 }
 
@@ -170,7 +174,7 @@ fn brings_more(event: &Value) -> bool {
 fn after_change<'a>(ws: &'a Workspace, event: &Value, kind: &str) -> Applied<Cow<'a, Workspace>> {
     if !plain(ws) || brings_more(event) {
         return Err(NotApplied::Unported(format!(
-            "{kind} with UML, SysML or boxes opened"
+            "{kind} with UML, SysML or interactions"
         )));
     }
     let after = applied(ws, event, kind)?;
@@ -185,9 +189,11 @@ fn after_change<'a>(ws: &'a Workspace, event: &Value, kind: &str) -> Applied<Cow
         ),
     );
     let kept = frames::kept_clear_of_frames(ws, boxes::kept_left_off(kept))?;
-    // A change that opened a box brings what the frames of opened boxes are kept clear of.
+    // A change that brought UML or SysML in brings what the keepers after it look at.
     if !plain(&kept) {
-        return Err(NotApplied::Unported(format!("{kind} that opened a box")));
+        return Err(NotApplied::Unported(format!(
+            "{kind} that brought UML or SysML"
+        )));
     }
     Ok(Cow::Owned(kept.into_owned()))
 }
@@ -392,6 +398,55 @@ fn applied<'a>(ws: &'a Workspace, event: &Value, kind: &str) -> Applied<Cow<'a, 
                     get("colour"),
                     get("opacity"),
                 )
+            })?
+        }
+        "contextViewAdded" => match opened::add_context_view(ws, text("object")?)? {
+            Some(made) => Cow::Owned(made),
+            None => Cow::Borrowed(ws),
+        },
+        "viewEnclosingSet" => {
+            let view = text("view")?;
+            // `shown` as the view keeps it: a value of another kind would be kept as it is.
+            let shown = match get("shown") {
+                None => None,
+                Some(Value::Bool(shown)) => Some(*shown),
+                Some(_) => {
+                    return Err(NotApplied::Unported(
+                        "a boundary shown by what is no boolean".into(),
+                    ));
+                }
+            };
+            on_view(ws, view, |w| {
+                let Some(found) = boxes::find_view(w, view) else {
+                    return Ok(Cow::Borrowed(w));
+                };
+                Ok(match opened::set_view_enclosing(w, found, shown) {
+                    Some(set) => Cow::Owned(opened::with_view(w, &set)),
+                    None => Cow::Borrowed(w),
+                })
+            })?
+        }
+        "objectsCopied" => {
+            let view = text("view")?;
+            let Some(Value::Array(copies)) = get("copies") else {
+                return Err(NotApplied::Odd("copies are no list".into()));
+            };
+            on_view(ws, view, |w| {
+                let mut made = Cow::Borrowed(w);
+                for copy in copies {
+                    if copy.is_null() {
+                        return Err(NotApplied::Odd("a copy that is null".into()));
+                    }
+                    let Some(object) = copy.get("object").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    if let Cow::Owned(next) =
+                        boxes::copy_object(&made, view, object, point_arg(copy.get("at")))?
+                    {
+                        made = Cow::Owned(next);
+                    }
+                }
+                Ok(made)
             })?
         }
         "groupRemoved" => {

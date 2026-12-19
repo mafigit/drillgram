@@ -16,5 +16,6 @@ pub mod icons;
 pub mod js;
 pub mod key;
 pub mod model;
+pub mod opened;
 pub mod tags;
 pub mod wasm;

@@ -1,10 +1,9 @@
 //! Boxes, connections and the cards of views: `packages/model/src/diagram/workspace.ts`.
 //!
-//! Ported so far for views of no box (the Overview and the views added beside it): a view inside
-//! a box (`scope`), its neighbours, deployments, frames of groups and the boundary around an opened
-//! box are not, and a change that meets one answers `NotApplied::Unported`. UML and SysML data are
-//! kept out before this module is asked (`plain` in events.rs), so ports, pins, nested parts and
-//! the sizes UML gives a card never come up here.
+//! What views inside a box add (what a frame holds, deployments, neighbours, boundaries, System
+//! Context views) is `opened.rs`; frames of groups are `frames.rs`. UML and SysML data are kept
+//! out before this module is asked (`plain` in events.rs), so ports, pins, nested parts and the
+//! sizes UML gives a card never come up here.
 
 use std::borrow::Cow;
 use std::collections::HashSet;
@@ -18,6 +17,7 @@ use crate::js::{length, trim};
 use crate::model::{
     Connection, FlowStep, ModelObject, Point, Record, Size, TableColumn, View, ViewGroup, Workspace,
 };
+use crate::opened::{self, holds};
 
 pub const CARD: Size = Size {
     width: 220.0,
@@ -303,7 +303,7 @@ pub(crate) fn is_free_of(view: &View, at: Point, size: Size, except: &[&str]) ->
     })
 }
 
-fn is_free(view: &View, at: Point, except: Option<&str>, of_size: Option<Size>) -> bool {
+pub(crate) fn is_free(view: &View, at: Point, except: Option<&str>, of_size: Option<Size>) -> bool {
     if let Some(id) = except
         && is_attached(view, id)
     {
@@ -313,7 +313,7 @@ fn is_free(view: &View, at: Point, except: Option<&str>, of_size: Option<Size>) 
     is_free_of(view, at, size, except.as_slice())
 }
 
-fn grid_slot(index: usize) -> Point {
+pub(crate) fn grid_slot(index: usize) -> Point {
     Point {
         x: 40.0 + ((index % COLUMNS) * 320) as f64,
         y: 40.0 + ((index / COLUMNS) * 180) as f64,
@@ -321,7 +321,7 @@ fn grid_slot(index: usize) -> Point {
 }
 
 /// The first of the wanted places, from `start` on, that is free on the view.
-fn first_free(
+pub(crate) fn first_free(
     view: &View,
     wanted: impl Fn(usize) -> Point,
     start: usize,
@@ -365,7 +365,7 @@ fn with_size(mut view: View, id: &str, size: Size) -> View {
 }
 
 /// Put an object on a view: where given, else on the first free slot of the grid.
-fn place(view: &View, id: &str, at: Option<Point>, size: Option<Size>) -> Applied<View> {
+pub(crate) fn place(view: &View, id: &str, at: Option<Point>, size: Option<Size>) -> Applied<View> {
     let free = match at {
         Some(p) => p,
         None => first_free(view, grid_slot, view.positions.len(), size)?,
@@ -425,11 +425,11 @@ pub(crate) fn is_sticky_note(object: Option<&ModelObject>) -> bool {
     object.is_some_and(|o| o.shape.as_deref() == Some("stickyNote"))
 }
 
-fn is_infrastructure_node(object: Option<&ModelObject>) -> bool {
+pub(crate) fn is_infrastructure_node(object: Option<&ModelObject>) -> bool {
     object.is_some_and(|o| o.kind == "infrastructureNode")
 }
 
-fn is_deployment_node(object: Option<&ModelObject>) -> bool {
+pub(crate) fn is_deployment_node(object: Option<&ModelObject>) -> bool {
     object.is_some_and(|o| o.kind == "deploymentNode")
 }
 
@@ -688,7 +688,7 @@ fn kept_steps(ws: Cow<'_, Workspace>) -> Cow<'_, Workspace> {
 }
 
 /// A view without some cards: their places, sizes and places in frames, with the connections of `kept` only.
-fn without_cards(view: &View, gone: &HashSet<String>, kept: &HashSet<String>) -> View {
+pub(crate) fn without_cards(view: &View, gone: &HashSet<String>, kept: &HashSet<String>) -> View {
     let keep = |list: &Option<Vec<String>>| {
         let left: Vec<String> = list
             .iter()
@@ -768,7 +768,7 @@ pub fn kept_left_off(ws: Cow<'_, Workspace>) -> Cow<'_, Workspace> {
 // ---------------------------------------------------------------------------------------------
 // Opening a view.
 
-/// A view brought up to date with the model (`syncView`), for a view of no box.
+/// A view brought up to date with the model (`syncView`). Only adds; what is there keeps its place.
 pub fn sync_view<'a>(ws: &'a Workspace, view_id: &str) -> Applied<Cow<'a, Workspace>> {
     let Some(view) = find_view(ws, view_id) else {
         return Ok(Cow::Borrowed(ws));
@@ -778,7 +778,10 @@ pub fn sync_view<'a>(ws: &'a Workspace, view_id: &str) -> Applied<Cow<'a, Worksp
     }
     let mut synced = Cow::Borrowed(view);
     if view.context.is_some() {
-        return Err(unported("a System Context view"));
+        // A System Context view (J95) fills itself, around its box.
+        if let Some(filled) = opened::with_context(ws, view)? {
+            synced = Cow::Owned(filled);
+        }
     } else if view.name.is_some() {
         // Nothing is put there.
     } else if view.scope.is_none() {
@@ -793,9 +796,11 @@ pub fn sync_view<'a>(ws: &'a Workspace, view_id: &str) -> Applied<Cow<'a, Worksp
                 synced = Cow::Owned(place(&synced, &o.id, None, None)?);
             }
         }
-    } else {
-        return Err(unported("a view inside a box"));
+    } else if let Some(around) = opened::with_neighbours(ws, view)? {
+        synced = Cow::Owned(around);
     }
+    // On the view inside a box, the connections with an end inside it.
+    let own = |id: &str| view.scope.is_none() || holds(ws, view, id);
     let shown: HashSet<&str> = synced.connections.iter().map(String::as_str).collect();
     let missing: Vec<String> = ws
         .model
@@ -805,6 +810,7 @@ pub fn sync_view<'a>(ws: &'a Workspace, view_id: &str) -> Applied<Cow<'a, Worksp
             !shown.contains(c.id.as_str())
                 && is_placed(&synced, &c.from)
                 && is_placed(&synced, &c.to)
+                && (own(&c.from) || own(&c.to))
         })
         .map(|c| c.id.clone())
         .collect();
@@ -830,11 +836,19 @@ pub fn open_view<'a>(ws: &'a Workspace, view_id: &str) -> Applied<Cow<'a, Worksp
     else {
         return Ok(Cow::Borrowed(ws));
     };
-    // Unknown boxes make no view: then nothing is opened.
-    if ancestors(ws, Some(object_id)).is_empty() {
-        return Ok(Cow::Borrowed(ws));
+    // The views on the way down to it come along, the outermost first, for the breadcrumb.
+    let chain: Vec<String> = ancestors(ws, Some(object_id))
+        .iter()
+        .map(|o| o.id.clone())
+        .collect();
+    let mut made = ws.clone();
+    for id in chain.iter().rev() {
+        opened::ensure_view_inside(&mut made, id);
     }
-    Err(unported("opening a box"))
+    if made.views.len() == ws.views.len() {
+        return sync_view(ws, view_id);
+    }
+    Ok(Cow::Owned(sync_view(&made, view_id)?.into_owned()))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1193,14 +1207,6 @@ pub fn remove_objects<'a>(ws: &'a Workspace, ids: &[String]) -> Cow<'a, Workspac
 // ---------------------------------------------------------------------------------------------
 // Changes of a view (each after `openView`, see `on_view` in events.rs).
 
-/// The view a change is made on, or none; a view inside a box is not ported.
-fn of_no_box<'w>(ws: &'w Workspace, id: &str) -> Applied<Option<&'w View>> {
-    match find_view(ws, id) {
-        Some(view) if view.scope.is_some() => Err(unported("a view inside a box")),
-        found => Ok(found),
-    }
-}
-
 fn with_view(ws: &Workspace, view: View) -> Workspace {
     let mut out = ws.clone();
     replace_view(&mut out, view);
@@ -1229,9 +1235,7 @@ pub fn add_object<'a>(
     if name.is_empty() || !among(ELEMENT_KINDS, kind) {
         return Ok(Cow::Borrowed(ws));
     }
-    if view.scope.is_some() {
-        return Err(unported("a view inside a box"));
-    }
+    let parent = view.scope.clone();
     let kind = kind.and_then(Value::as_str).unwrap_or_default();
     let details = match details {
         None => None,
@@ -1286,42 +1290,137 @@ pub fn add_object<'a>(
         view_enclosing: None,
         svg: None,
         drawn_text: None,
-        parent: None,
+        parent: parent.clone(),
         tags: None,
         sources: None,
     };
-    let position = match wanted_place(view, at, room) {
+    // On the view inside an object, its parts fill the grid by themselves: the neighbours that
+    // stand around the frame take no place in it.
+    let usual = match parent {
+        Some(_) => {
+            let own = view.positions.keys().filter(|p| holds(ws, view, p)).count();
+            Some(first_free(view, grid_slot, own, room)?)
+        }
+        None => None,
+    };
+    let mut out = ws.clone();
+    out.model.objects.push(object);
+    let position = match wanted_place(view, at, room).or(usual) {
         Some(p) => p,
         None => first_free(view, grid_slot, view.positions.len(), room)?,
     };
-    let placed = place(view, &id, Some(position), room)?;
-    let mut out = with_view(ws, placed);
-    out.model.objects.push(object);
+    let clear = opened::clear_of_enclosing(&out, view, &id, position, room)?;
+    replace_view(&mut out, place(view, &id, Some(clear), room)?);
     Ok(Cow::Owned(out))
 }
 
-/// `placeObject` on a view of no box: an object of the model that is not on it yet.
+/// `copyObject`: one more object like one on the view, named as its copy, in the same box; where
+/// wanted when that is free, else on the next free place to the right of the first.
+pub fn copy_object<'a>(
+    ws: &'a Workspace,
+    view_id: &str,
+    id: &str,
+    at: PointArg,
+) -> Applied<Cow<'a, Workspace>> {
+    let Some(view) = find_view(ws, view_id) else {
+        return Ok(Cow::Borrowed(ws));
+    };
+    let Some(found) = object(ws, id) else {
+        return Ok(Cow::Borrowed(ws));
+    };
+    if !is_placed(view, id) {
+        return Ok(Cow::Borrowed(ws));
+    }
+    let name = format!("{} copy", found.name);
+    let taken: HashSet<&str> = ws.model.objects.iter().map(|o| o.id.as_str()).collect();
+    let copy_id = unique_id(&name, &taken);
+    let mut copy = found.clone();
+    copy.id = copy_id.clone();
+    copy.name = name;
+    copy.sources = None;
+    let size = card_size(view, id);
+    let from = view.positions[id];
+    let step = 320f64.max(size.width + 100.0);
+    let position = match wanted_place(view, at, Some(size)) {
+        Some(p) => p,
+        None => first_free(
+            view,
+            |index| Point {
+                x: from.x + (index + 1) as f64 * step,
+                y: from.y,
+            },
+            0,
+            Some(size),
+        )?,
+    };
+    let placed = place(view, &copy_id, Some(position), Some(size))?;
+    let mut out = with_view(ws, placed);
+    out.model.objects.push(copy);
+    Ok(Cow::Owned(out))
+}
+
+/// `placeableObjects` for one object: one of the model not on the view yet that the view may
+/// show; inside a deployment node also a card around its frame that can be deployed there.
+fn placeable(ws: &Workspace, view: &View, id: &str) -> bool {
+    object(ws, id).is_some()
+        && ((!is_placed(view, id) && opened::can_show(ws, view, id))
+            || (is_placed(view, id)
+                && !view
+                    .deployed
+                    .as_ref()
+                    .is_some_and(|d| d.iter().any(|x| x == id))
+                && opened::deploys(ws, view, id)))
+}
+
+/// `placeObject`: an object of the model shown on a view. What is inside the view's box goes
+/// among its parts, what is deployed in a deployment node is written down as deployed (J83).
 pub fn place_object<'a>(
     ws: &'a Workspace,
     view_id: &str,
     id: &str,
     at: PointArg,
 ) -> Applied<Cow<'a, Workspace>> {
-    let Some(view) = of_no_box(ws, view_id)? else {
+    let Some(view) = find_view(ws, view_id) else {
         return Ok(Cow::Borrowed(ws));
     };
-    let Some(found) = object(ws, id) else {
-        return Ok(Cow::Borrowed(ws));
-    };
-    if is_placed(view, id) {
+    if !placeable(ws, view, id) {
         return Ok(Cow::Borrowed(ws));
     }
-    let size = own_size(found.shape.as_deref());
-    let spot = match wanted_place(view, at, size) {
-        Some(p) => p,
-        None => first_free(view, grid_slot, view.positions.len(), size)?,
+    let size = own_size(object(ws, id).and_then(|o| o.shape.as_deref()));
+    let deployed = opened::deploys(ws, view, id);
+    // A card around the frame that is deployed now leaves its place there.
+    let mut from = view.clone();
+    from.positions.shift_remove(id);
+    let usual = if opened::is_within(ws, view, id) || deployed {
+        let own = from
+            .positions
+            .keys()
+            .filter(|p| holds(ws, &from, p))
+            .count();
+        Some(first_free(&from, grid_slot, own, size)?)
+    } else {
+        None
     };
-    let placed = place(view, id, Some(spot), size)?;
+    let spot = match wanted_place(&from, at, size).or(usual) {
+        Some(p) => p,
+        None => first_free(&from, grid_slot, from.positions.len(), size)?,
+    };
+    let clear = opened::clear_of_enclosing(&opened::with_view(ws, &from), &from, id, spot, size)?;
+    let mut placed = place(&from, id, Some(clear), size)?;
+    if deployed {
+        // Put in by hand now: no longer a card the view put around the frame by itself.
+        let around: Vec<String> = placed
+            .around
+            .iter()
+            .flatten()
+            .filter(|x| *x != id)
+            .cloned()
+            .collect();
+        placed.around = (!around.is_empty()).then_some(around);
+        let mut list = view.deployed.clone().unwrap_or_default();
+        list.push(id.to_string());
+        placed.deployed = Some(list);
+    }
     Ok(Cow::Owned(with_view(ws, placed)))
 }
 
@@ -1359,7 +1458,7 @@ fn move_object<'a>(
     to: Option<&Value>,
     alone: &[&str],
 ) -> Applied<Cow<'a, Workspace>> {
-    let Some(view) = of_no_box(ws, view_id)? else {
+    let Some(view) = find_view(ws, view_id) else {
         return Ok(Cow::Borrowed(ws));
     };
     let Some(&old) = view.positions.get(id) else {
@@ -1431,7 +1530,7 @@ pub fn attach_note<'a>(
     on: &str,
     to: PointArg,
 ) -> Applied<Cow<'a, Workspace>> {
-    let Some(view) = of_no_box(ws, view_id)? else {
+    let Some(view) = find_view(ws, view_id) else {
         return Ok(Cow::Borrowed(ws));
     };
     if note == on || !is_placed(view, note) || !is_placed(view, on) {
@@ -1465,7 +1564,7 @@ pub fn detach_note<'a>(
     note: &str,
     to: Option<&Value>,
 ) -> Applied<Cow<'a, Workspace>> {
-    let Some(view) = of_no_box(ws, view_id)? else {
+    let Some(view) = find_view(ws, view_id) else {
         return Ok(Cow::Borrowed(ws));
     };
     let Some(attached) = view.attached.as_ref().filter(|a| a.contains_key(note)) else {
@@ -1503,7 +1602,8 @@ fn can_leave_off(ws: &Workspace, view: &View, id: &str) -> Applied<bool> {
         return Ok(id != context);
     }
     if view.scope.is_some() {
-        return Err(unported("a view inside a box"));
+        // A card from outside the frame; a part of the opened box only on an added view of it.
+        return Ok(!holds(ws, view, id) || view.name.is_some());
     }
     Ok(view.name.is_none()
         && found.parent.is_none()
@@ -1574,14 +1674,31 @@ pub fn remove_cards<'a>(
     view_id: &str,
     ids: &[String],
 ) -> Applied<Cow<'a, Workspace>> {
-    let Some(view) = of_no_box(ws, view_id)? else {
+    let Some(view) = find_view(ws, view_id) else {
         return Ok(Cow::Borrowed(ws));
     };
     let index = view_index(ws, view_id).unwrap_or_default();
+    // On a flow (J13) any card comes off: what it holds are the ends of its steps.
     let cards: Vec<String> = unique(ids)
         .into_iter()
-        .filter(|id| is_placed(view, id))
+        .filter(|id| {
+            is_placed(view, id)
+                && (view.scope.is_none()
+                    || view.flow.is_some()
+                    || view.interaction.is_some()
+                    || holds(ws, view, id)
+                    || is_infrastructure_node(object(ws, id)))
+        })
         .collect();
+    // The first Overview shows every box that stands in no other, also before it was opened again.
+    let elsewhere = |id: &str| {
+        view.scope.is_none()
+            || ws
+                .views
+                .iter()
+                .enumerate()
+                .any(|(i, v)| i != index && v.scope == view.scope && is_placed(v, id))
+    };
     let deleted: Vec<String> = cards
         .iter()
         .filter(|id| {
@@ -1593,7 +1710,8 @@ pub fn remove_cards<'a>(
                     .any(|(i, v)| i != index && is_placed(v, id))
             } else {
                 // `objectOf(id)?.parent === view.scope`: an unknown card counts as standing in no box.
-                found.and_then(|o| o.parent.as_ref()).is_none() && view.name.is_none()
+                found.and_then(|o| o.parent.as_ref()) == view.scope.as_ref()
+                    && (view.name.is_none() || !elsewhere(id))
             }
         })
         .cloned()
@@ -1632,7 +1750,7 @@ pub fn resize_card<'a>(
     size: Option<&Value>,
     to: PointArg,
 ) -> Applied<Cow<'a, Workspace>> {
-    let Some(view) = of_no_box(ws, view_id)? else {
+    let Some(view) = find_view(ws, view_id) else {
         return Ok(Cow::Borrowed(ws));
     };
     let Some(&old) = view.positions.get(id) else {
@@ -1685,6 +1803,14 @@ fn next_number(ids: impl Iterator<Item = Applied<f64>>) -> Applied<String> {
     Ok(format!("{}", highest as u64 + 1))
 }
 
+/// The id of a view to add (`nextViewId`): past every number a view has.
+pub(crate) fn next_view_id(ws: &Workspace) -> Applied<String> {
+    Ok(format!(
+        "view-{}",
+        next_number(ws.views.iter().map(|v| numbered(&v.id, "view-")))?
+    ))
+}
+
 /// `addView`: one more view of the box a view is about, empty or a copy of it.
 pub fn add_view<'a>(
     ws: &'a Workspace,
@@ -1699,15 +1825,9 @@ pub fn add_view<'a>(
     if trimmed.is_empty() {
         return Ok(Cow::Borrowed(ws));
     }
-    if like.scope.is_some() {
-        return Err(unported("a view inside a box"));
-    }
-    let id = format!(
-        "view-{}",
-        next_number(ws.views.iter().map(|v| numbered(&v.id, "view-")))?
-    );
-    let mut view = View::new(&id);
+    let mut view = View::new(&next_view_id(ws)?);
     view.name = Some(trimmed.to_string());
+    view.scope = like.scope.clone();
     if copy {
         view.positions = like.positions.clone();
         view.connections = like.connections.clone();
@@ -1812,15 +1932,19 @@ pub fn add_flow_step<'a>(
     reverse: Option<&Value>,
     position: Option<&Value>,
 ) -> Applied<Cow<'a, Workspace>> {
-    let Some(view) = of_no_box(ws, view_id)? else {
+    let Some(view) = find_view(ws, view_id) else {
         return Ok(Cow::Borrowed(ws));
     };
     let Some(flow) = &view.flow else {
         return Ok(Cow::Borrowed(ws));
     };
-    let steppable = ws.model.connections.iter().any(|c| {
-        c.id == connection && object(ws, &c.from).is_some() && object(ws, &c.to).is_some()
-    });
+    // `flowSteppable`: on a flow inside a box neither end may be that box or what it stands in.
+    let shows = |id: &str| object(ws, id).is_some() && opened::can_show(ws, view, id);
+    let steppable = ws
+        .model
+        .connections
+        .iter()
+        .any(|c| c.id == connection && shows(&c.from) && shows(&c.to));
     if trim(text).is_empty() || !steppable {
         return Ok(Cow::Borrowed(ws));
     }
@@ -1989,13 +2113,15 @@ pub fn connect<'a>(
     to: &str,
     label: Option<&Value>,
 ) -> Applied<Cow<'a, Workspace>> {
-    let Some(view) = of_no_box(ws, view_id)? else {
+    let Some(view) = find_view(ws, view_id) else {
         return Ok(Cow::Borrowed(ws));
     };
+    // `connectable`: on the view inside a box one end at least has to be inside that box.
     if view.flow.is_some()
         || view.interaction.is_some()
         || !is_placed(view, from)
         || !is_placed(view, to)
+        || !(view.scope.is_none() || holds(ws, view, from) || holds(ws, view, to))
     {
         return Ok(Cow::Borrowed(ws));
     }

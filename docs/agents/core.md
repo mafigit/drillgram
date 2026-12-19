@@ -90,6 +90,10 @@ with a notation, an interaction, UML, SysML or drawn figures, a deployment diagr
 and anything the reference would read otherwise than as text or numbers answer "not ported".
 Even an empty diagram makes a new workspace in the reference, and so in the core.
 
+The core's checks run after the tests of the other packages (the root `test`), not beside
+them: building the core, recording the corpus and the random logs keep the CPU busy for minutes,
+and beside them the slowest tests of the web app ran past vitest's 5 s on CI (2026-12-19).
+
 ## Porting a family of events
 
 - Read the reference in `packages/model` and what `applyEvent` does around it (the `kept…` chain

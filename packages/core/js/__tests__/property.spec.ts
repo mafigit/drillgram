@@ -4,7 +4,7 @@
 // every step both must hold the same workspace and say alike whether the step changed anything.
 // A new ported family adds its events to `eventOf` below.
 import { readFile } from 'node:fs/promises'
-import { applyEvent } from '@drillgram/model'
+import { applyEvent, parseWorkspace, sanitiseSvg } from '@drillgram/model'
 import type { Workspace, WorkspaceEvent } from '@drillgram/model'
 import fc from 'fast-check'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -85,8 +85,14 @@ const plainStarts: Workspace[] = (() => {
   ]
 })()
 
+/** The examples of the catalogue (J90). */
+const EXAMPLE_IDS = ['bookshop', 'aws-three-tier', 'aws-serverless', 'aws-data-lake', 'gcp-cloud-run', 'gcp-gke', 'gcp-analytics']
+
 /** The empty workspace: what a log empties to load or bring another into it. */
 const EMPTY = { model: { objects: [], connections: [] }, views: [{ id: 'landscape', positions: {}, connections: [] }] } as Workspace
+
+/** A picture as an icon set keeps it: cleaned. */
+const SVG = (sanitiseSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M0 0h16"/></svg>') as { svg: string }).svg
 
 /**
  * Ways a saved workspace can be wrong, each refused by `validateWorkspace` (or not read by the
@@ -94,19 +100,19 @@ const EMPTY = { model: { objects: [], connections: [] }, views: [{ id: 'landscap
  * reference walks such a chain without end before it checks.
  */
 const BREAKS: ((w: any) => void)[] = [
-  (w) => (w.model.objects[0].id = '1x'),
+  (w) => w.model.objects.push({ id: '1x', kind: 'box', name: 'x' }),
   (w) => w.model.objects.push({ ...w.model.objects[0] }),
   (w) => (w.model.objects[0].kind = 'bogus'),
   (w) => (w.model.objects[0].parent = 'nowhere'),
-  (w) => (w.model.objects.find((o: any) => o.kind === 'person').technology = 'Go'),
-  (w) => (w.model.objects.find((o: any) => o.kind !== 'deploymentNode').instances = '3'),
-  (w) => (w.model.objects.find((o: any) => o.kind === 'deploymentNode').instances = ' 3'),
+  (w) => w.model.objects.push({ id: 'Px', kind: 'person', name: 'P', technology: 'Go' }),
+  (w) => w.model.objects.push({ id: 'Bx', kind: 'box', name: 'B', instances: '3' }),
+  (w) => w.model.objects.push({ id: 'Nx', kind: 'deploymentNode', name: 'N', instances: ' 3' }),
   (w) => (w.model.objects[0].icons = ['Bad']),
   (w) => (w.model.objects[0].icons = []),
   (w) => (w.model.objects[0].icons = ['postgresql', 'postgresql']),
-  (w) => (w.model.objects.find((o: any) => o.kind === 'container').external = true),
+  (w) => w.model.objects.push({ id: 'Cx', kind: 'container', name: 'C', external: true }),
   (w) => (w.model.objects[0].shape = 'bogus'),
-  (w) => (w.model.objects.find((o: any) => o.kind === 'person').shape = 'cylinder'),
+  (w) => w.model.objects.push({ id: 'Px', kind: 'person', name: 'P', shape: 'cylinder' }),
   (w) => (w.model.objects[0].fill = 'bogus'),
   (w) => (w.model.objects[0].drawnText = false),
   (w) => (w.model.objects[0].columns = [{ name: 'id' }]),
@@ -114,13 +120,21 @@ const BREAKS: ((w: any) => void)[] = [
   (w) => (w.model.objects[0].sources = []),
   (w) => (w.model.objects[0].sources = [{ workspace: 'w', workspaceName: 'W', id: '' }]),
   (w) => (w.model.objects[0].tags = ['nope']),
-  (w) => (w.model.connections[0].to = 'nowhere'),
+  (w) => w.model.connections.push({ id: 'cz', from: w.model.objects[0].id, to: 'nowhere' }),
   (w) => (w.model.connections[0].colour = 'bogus'),
   (w) => (w.model.connections[0].line = 'solid'),
   (w) => w.model.connections.push({ ...w.model.connections[0] }),
   (w) => (w.views = []),
-  (w) => w.views.push({ ...w.views[0] }),
-  (w) => (w.views[0].scope = 'nowhere'),
+  (w) => w.views.push({ ...w.views.find((v: any) => v.name && v.context === undefined) }),
+  (w) => (w.views.find((v: any) => v.name).scope = 'nowhere'),
+  (w) => (w.views[0].scope = w.model.objects.find((o: any) => !w.views.some((v: any) => v.scope === o.id)).id),
+  (w) => (w.views[0].id = 'start'),
+  (w) => w.views.push({ ...w.views.find((v: any) => v.scope !== undefined && v.name === undefined), id: 'view-97' }),
+  (w) => w.views.push(...['view-95', 'view-96'].map((id) => ({ id, name: 'Context', positions: {}, connections: [], context: w.model.objects[0].id }))),
+  (w) => {
+    const v = w.views[0]
+    v.connections.push(w.model.connections.find((c: any) => !(c.from in v.positions && c.to in v.positions)).id)
+  },
   (w) => (w.views[0].name = 'Named'),
   (w) => (w.views.find((v: any) => v.name).name = ' '),
   (w) => (w.views[0].notation = 'bogus'),
@@ -148,6 +162,9 @@ const BREAKS: ((w: any) => void)[] = [
   (w) => (w.decisions = [{ number: 2, title: 'T', status: 'superseded', date: '2026-12-01', supersededBy: 2 }]),
   (w) => (w.lastDecision = 0.5),
   (w) => (w.iconSets = [{ prefix: 'acme', name: 'Acme', licence: 'MIT', icons: { Bad: '<svg/>' } }]),
+  (w) => (w.iconSets = [{ prefix: 'acme', name: 'Acme', licence: 'MIT', icons: { Bad: SVG } }]),
+  (w) => (w.iconSets = [{ prefix: 'acme', name: 'Acme', licence: 'MIT', icons: { billing: SVG } }]),
+  (w) => (w.iconSets = [{ prefix: 'acme', name: 'Acme', licence: 'MIT', icons: { billing: SVG } }, { prefix: 'acme', name: 'Other', licence: 'MIT', icons: {} }]),
   (w) => (w.model.more = 1),
   (w) => (w.views[0].level = 'context'),
   (w) => (w.model.objects[0].technology = null),
@@ -172,23 +189,45 @@ const snapshots: unknown[] = (() => {
       return [w]
     }),
   )
-  const mended = plainStarts.flatMap((base) => {
-    const w = structuredClone(base) as any
-    let changed = false
-    for (const v of w.views) {
-      if (v.deployed) {
-        delete v.deployed
-        changed = true
-      }
-      for (const step of v.flow?.steps ?? []) {
-        step.connection = 'gone'
-        changed = true
-        break
+  // Each mend of its own, on the starts that have what it mends.
+  const mendedBy = (mend: (w: any) => boolean) =>
+    plainStarts.flatMap((base) => {
+      const w = structuredClone(base) as any
+      return mend(w) ? [w] : []
+    })
+  const undeployed = mendedBy((w) => w.views.filter((v: any) => v.deployed && delete v.deployed).length > 0)
+  const stepsGone = mendedBy((w) => w.views.filter((v: any) => v.flow?.steps.length && (v.flow.steps[0].connection = 'gone')).length > 0)
+  // A card of a part of another box on a view inside a box, and a frame there around a card from outside it.
+  const strayCard = mendedBy((w) => {
+    // One the reference takes off: a card the view may not show.
+    for (const view of w.views.filter((v: any) => v.scope !== undefined)) {
+      for (const stray of w.model.objects.filter((o: any) => !(o.id in view.positions)).slice(0, 40)) {
+        view.positions[stray.id] = { x: 90000, y: 90000 }
+        try {
+          if (!(stray.id in parseWorkspace(JSON.stringify(w)).views.find((v) => v.id === view.id)!.positions)) return true
+        } catch {
+          // Refused for something else: not this mend.
+        }
+        delete view.positions[stray.id]
       }
     }
-    return changed ? [w] : []
+    return false
   })
-  return [EMPTY, ...plainStarts.filter((_, i) => i % 4 === 0), ...broken, ...mended.slice(0, 30), ...starts.filter((ws) => !plain(ws)).slice(0, 5), null, 3, 'x', {}, { model: {} }]
+  const strayMember = mendedBy((w) => {
+    const within = (id: string, scope: string): boolean => {
+      for (let at = w.model.objects.find((o: any) => o.id === id)?.parent; at !== undefined; at = w.model.objects.find((o: any) => o.id === at)?.parent) if (at === scope) return true
+      return false
+    }
+    for (const view of w.views.filter((v: any) => v.scope !== undefined && v.groups?.length)) {
+      const outside = Object.keys(view.positions).find((id) => !within(id, view.scope) && !view.groups.some((g: any) => g.members.includes(id)))
+      if (outside === undefined) continue
+      view.groups[0].members.push(outside)
+      return true
+    }
+    return false
+  })
+  const mended = [...undeployed.slice(0, 12), ...stepsGone.slice(0, 12), ...strayCard.slice(0, 12), ...strayMember.slice(0, 12)]
+  return [EMPTY, ...plainStarts.filter((_, i) => i % 4 === 0), ...broken, ...mended, ...starts.filter((ws) => !plain(ws)).slice(0, 5), null, 3, 'x', {}, { model: {} }]
 })()
 
 /**
@@ -696,6 +735,13 @@ function boxesOf(ws: Workspace): fc.Arbitrary<object>[] {
     fc.record({ type: fc.constant('checkpointLoaded'), workspace: fc.oneof({ arbitrary: fc.constantFrom(...snapshots), weight: 6 }, { arbitrary: fc.constant(ws), weight: 1 }) }),
     fc.record({ type: fc.constant('workspaceBrought'), workspace: fc.constantFrom(...snapshots) }),
     fc.constantFrom(...snapshots).map((workspace) => ({ type: 'changesApplied', events: [{ type: 'checkpointLoaded', workspace: EMPTY }, { type: 'workspaceBrought', workspace }] })),
+    // An example of the catalogue (J90): loaded into a workspace emptied first, or added to a view.
+    fc
+      .record({ type: fc.constant('exampleLoaded'), example: maybe(fc.constantFrom<unknown>(...EXAMPLE_IDS, 'nope', null, 3)), edition: maybe(fc.constantFrom<unknown>(1, 2, 3, null, '2')) })
+      .map(strip)
+      .map((loaded) => ({ type: 'changesApplied', events: [{ type: 'checkpointLoaded', workspace: EMPTY }, loaded] })),
+    fc.record({ type: fc.constant('exampleLoaded'), example: fc.constantFrom(...EXAMPLE_IDS) }),
+    fc.record({ type: fc.constant('exampleAdded'), view, example: maybe(fc.constantFrom<unknown>(...EXAMPLE_IDS, 'nope', null)), edition: maybe(fc.constantFrom<unknown>(1, 2, null, '1')) }).map(strip),
     // A view drawn in C4 or in no notation (J93); the others of UML and SysML, and what is none.
     fc.record({ type: fc.constant('viewNotationSet'), view, notation: maybe(fc.constantFrom<unknown>('c4', 'c4', 'c4', 'umlClass', 'sysmlGeneral', 'bogus', 3, null)) }).map(strip),
   ]

@@ -176,4 +176,59 @@ export const CRAFTED: Crafted[] = [
       ],
     } as WorkspaceEvent,
   },
+  // The examples of the catalogue (J90), each built step by step in the core as in the model.
+  ...['bookshop', 'aws-three-tier', 'aws-serverless', 'aws-data-lake', 'gcp-cloud-run', 'gcp-gke', 'gcp-analytics'].flatMap((example) =>
+    [1, 2].map((edition) => ({
+      why: `the example ${example} in its edition ${edition}, loaded into an empty workspace`,
+      workspace: played(),
+      event: { type: 'exampleLoaded', example, edition } as WorkspaceEvent,
+    })),
+  ),
+  {
+    why: 'an example added beside the cards of a view, its frames renamed where the view has their names and its views numbered on',
+    workspace: played(
+      added('landscape', 'box', 'Shop'),
+      added('landscape', 'box', 'Bank'),
+      { type: 'cardsGrouped', view: 'landscape', objects: ['Shop'], name: 'AWS Cloud' },
+      { type: 'viewAdded', view: 'landscape', name: 'Page request', copy: false },
+      { type: 'flowAdded', view: 'landscape', name: 'Checkout' },
+    ),
+    event: { type: 'exampleAdded', view: 'landscape', example: 'aws-three-tier' } as WorkspaceEvent,
+  },
+  {
+    why: 'an example added inside a box: its boxes become parts of it, the views of its Overview views of the box',
+    workspace: played(added('landscape', 'softwareSystem', 'Shop'), added('inside-Shop', 'container', 'API')),
+    event: { type: 'exampleAdded', view: 'inside-Shop', example: 'bookshop' } as WorkspaceEvent,
+  },
+  {
+    why: 'an example whose ids the workspace has already: they take numbers',
+    workspace: played(added('landscape', 'person', 'Customer'), added('landscape', 'softwareSystem', 'Web Shop'), line('landscape', 'Customer', 'Web_Shop')),
+    event: { type: 'exampleAdded', view: 'landscape', example: 'bookshop', edition: 1 } as WorkspaceEvent,
+  },
+  {
+    why: 'no example comes onto a flow',
+    workspace: played(added('landscape', 'box', 'Shop'), { type: 'flowAdded', view: 'landscape', name: 'Checkout' }),
+    event: { type: 'exampleAdded', view: 'view-1', example: 'gcp-gke' } as WorkspaceEvent,
+  },
+  {
+    why: 'a workspace brought whole keeps its views as they were saved: no frame of an opened box moves a card out',
+    workspace: played(),
+    event: { type: 'workspaceBrought', workspace: played({ type: 'exampleLoaded', example: 'bookshop', edition: 1 }) } as WorkspaceEvent,
+  },
+  {
+    why: 'a checkpoint whose added view of a node says it deploys: only the first view of a node deploys',
+    workspace: played(),
+    event: {
+      type: 'checkpointLoaded',
+      workspace: (() => {
+        const w = played(
+          added('landscape', 'deploymentNode', 'Laptop'),
+          added('landscape', 'container', 'Web'),
+          { type: 'objectPlaced', view: 'inside-Laptop', object: 'Web' },
+          { type: 'viewAdded', view: 'inside-Laptop', name: 'Copy', copy: true },
+        )
+        return { ...w, views: w.views.map((v) => (v.name === 'Copy' ? { ...v, deployed: ['Web'] } : v)) }
+      })(),
+    } as WorkspaceEvent,
+  },
 ]

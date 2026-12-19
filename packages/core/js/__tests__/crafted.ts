@@ -119,6 +119,30 @@ export const CRAFTED: Crafted[] = [
     } as WorkspaceEvent,
   },
   {
+    why: 'a card wanted at the size of every card keeps none of its own; a note over a card of another size, and one on no card',
+    workspace: played(),
+    event: {
+      ...imported('landscape', [
+        el('a', 'box', 'A'),
+        el('b', 'box', 'B'),
+        el('n', 'box', 'On B', { shape: 'stickyNote', attachedTo: 'b' }),
+        el('m', 'box', 'Loose', { shape: 'stickyNote' }),
+        el('c', 'container', 'C', { icons: [] }),
+      ]),
+      places: { a: { x: 40, y: 40, width: 220, height: 120 }, b: { x: 600, y: 40, width: 400, height: 200 } },
+    } as WorkspaceEvent,
+  },
+  {
+    why: 'frames keep the file ids only when every frame of the file was made: one of no name is not',
+    workspace: played(),
+    event: imported('landscape', [el('a', 'box', 'A'), el('b', 'box', 'B')], [], {
+      frames: [
+        { id: 'g3', name: 'VPC', members: ['a'] },
+        { id: 'g4', name: ' ', members: ['b'] },
+      ],
+    }),
+  },
+  {
     why: 'as drawn, every card lies where the drawing has it, over others too',
     workspace: played(added('landscape', 'box', 'Here')),
     event: {
@@ -129,7 +153,7 @@ export const CRAFTED: Crafted[] = [
   },
   {
     why: 'a table with its columns, icons it may carry, and new relationships numbered after the taken ones',
-    workspace: played(added('landscape', 'box', 'P'), added('landscape', 'box', 'Q'), line('landscape', 'P', 'Q'), line('landscape', 'Q', 'P'), { type: 'connectionRemoved', connection: 'c1' }),
+    workspace: played(added('landscape', 'box', 'P'), added('landscape', 'box', 'Q'), line('landscape', 'P', 'Q'), line('landscape', 'Q', 'P'), { type: 'connectionsRemoved', connections: ['c1'] }),
     event: imported('landscape', [el('t', 'container', 'Orders', { shape: 'table', columns: [{ name: 'id', type: 'int', key: 'primary' }, { name: 'total' }] }), el('f', 'component', 'Fn', { icons: ['aws-lambda'], external: true })], [
       { from: 't', to: 'f', technology: 'SQL', colour: 'red', line: 'dashed' },
       { from: 'f', to: 't' },
@@ -157,6 +181,11 @@ export const CRAFTED: Crafted[] = [
         imported('landscape', [el('a', 'box', 'A')], [{ from: 'a', to: 'nope' }]),
         imported('landscape', [el('a', 'box', 'A', { inside: 'b' }), el('b', 'box', 'B', { inside: 'a' })]),
         imported('landscape', [el('a', 'box', 'A', { attachedTo: 'b' }), el('b', 'box', 'B')]),
+        imported('landscape', [el('a', 'box', 'A')], [{ from: 'a', to: 'nope' }], { boundary: { id: 'B', kind: 'container', name: 'X', members: ['a'] } }),
+        imported('landscape', [el('a', 'container', 'A', { instances: '3' })]),
+        imported('landscape', [el('a', 'container', 'A', { shape: 'cylinder', columns: [{ name: 'id' }] })]),
+        imported('landscape', [el('a', 'box', 'A')], [], { frames: [{ id: 'g1', name: 'Zone', members: ['a'], parent: 'g9' }] }),
+        imported('landscape', [el('a', 'container', 'A', { icons: ['Bad'] })]),
       ],
     } as WorkspaceEvent,
   },
@@ -180,7 +209,7 @@ export const CRAFTED: Crafted[] = [
   },
   {
     why: 'a new relationship takes the first free number after those there are',
-    workspace: played(added('landscape', 'box', 'A'), added('landscape', 'box', 'B'), line('landscape', 'A', 'B'), line('landscape', 'B', 'A'), { type: 'connectionRemoved', connection: 'c1' }),
+    workspace: played(added('landscape', 'box', 'A'), added('landscape', 'box', 'B'), line('landscape', 'A', 'B'), line('landscape', 'B', 'A'), { type: 'connectionsRemoved', connections: ['c1'] }),
     event: gathered(['team-a', 'Team A', [person('x', 'X'), system('y', 'Y')], [{ from: 'x', to: 'y', technology: ' HTTPS ' }]]),
   },
   {

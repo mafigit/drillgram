@@ -86,6 +86,11 @@ pub fn brought(value: Option<&Value>) -> Applied<Option<Workspace>> {
             "a workspace the core reads with less than it says",
         ));
     }
+    if !in_written_order(value) {
+        return Err(unported(
+            "a workspace whose model or links have their keys in another order",
+        ));
+    }
     if !crate::events::plain(&read) || read.model.objects.iter().any(|o| o.svg.is_some()) {
         return Err(unported(
             "a workspace with UML, SysML, interactions or drawings",
@@ -93,6 +98,32 @@ pub fn brought(value: Option<&Value>) -> Applied<Option<Workspace>> {
     }
     let ws = mended(read);
     Ok(is_valid(&ws).then_some(ws))
+}
+
+/// Whether the model's keys and those of every source link come in the order the editor writes
+/// them: `gatherSources` compares the model as JSON text, where the order of keys counts.
+fn in_written_order(value: &Value) -> bool {
+    let ordered = |value: &Value, order: &[&str]| {
+        let keys: Vec<&str> = value
+            .as_object()
+            .into_iter()
+            .flatten()
+            .map(|(key, _)| key.as_str())
+            .collect();
+        let known: Vec<&str> = order.iter().copied().filter(|k| keys.contains(k)).collect();
+        keys == known
+    };
+    let model = &value["model"];
+    let links = ["objects", "connections"]
+        .iter()
+        .filter_map(|list| model[list].as_array())
+        .flatten()
+        .filter_map(|item| item.get("sources").and_then(Value::as_array))
+        .flatten();
+    ordered(model, &["objects", "connections"])
+        && links
+            .clone()
+            .all(|link| ordered(link, &["workspace", "workspaceName", "id", "external"]))
 }
 
 fn is_object(value: Option<&Value>) -> bool {

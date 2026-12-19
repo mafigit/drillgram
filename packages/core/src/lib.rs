@@ -12,6 +12,7 @@ pub mod event;
 pub mod events;
 pub mod examples;
 pub mod frames;
+pub mod gather;
 pub mod hints;
 pub mod icons;
 pub mod js;

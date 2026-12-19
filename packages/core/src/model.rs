@@ -42,7 +42,7 @@ pub struct Model {
 }
 
 /// A box of the model. It exists once and can be placed on many views.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelObject {
     pub id: String,
@@ -106,7 +106,7 @@ pub struct SourceLink {
     pub external: Option<bool>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Connection {
     pub id: String,
     pub from: String,

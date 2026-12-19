@@ -524,7 +524,7 @@ fn may_carry_icon(ws: &Workspace, name: &str) -> bool {
 }
 
 /// `validIcons`: a list of icon names, each once, at most `MAX_ICONS`, each one it may carry.
-fn valid_icons(ws: &Workspace, icons: Option<&Value>) -> Option<Vec<String>> {
+pub(crate) fn valid_icons(ws: &Workspace, icons: Option<&Value>) -> Option<Vec<String>> {
     let Some(Value::Array(items)) = icons else {
         return None;
     };
@@ -583,7 +583,7 @@ fn nearest_free(view: &View, id: &str, wanted: Point) -> Option<Point> {
     None
 }
 
-fn with_attached(mut view: View, attached: Record<String>) -> View {
+pub(crate) fn with_attached(mut view: View, attached: Record<String>) -> View {
     view.attached = (!attached.is_empty()).then_some(attached);
     view
 }

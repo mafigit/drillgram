@@ -77,6 +77,11 @@ a change there is a change here, and the crafted cases load every example in eac
 load (`LOADS`: examples, a brought workspace) keeps its views as they were saved: what frames
 came over stays where it is.
 
+Gathering from other workspaces (`workspacesGathered`, J99; `src/gather.rs`) tells "nothing
+changed" as `gatherSources` does, by the model written as JSON text. The core compares the typed
+model, which is the same answer as long as the model's keys and each source link's come in the
+order the editor writes them; a loaded workspace whose do not answers "not ported".
+
 ## Porting a family of events
 
 - Read the reference in `packages/model` and what `applyEvent` does around it (the `kept…` chain

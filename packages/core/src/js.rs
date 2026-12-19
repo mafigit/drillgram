@@ -25,6 +25,26 @@ pub fn is_space(c: char) -> bool {
     )
 }
 
+/// Whether a plain object of JavaScript has a property of this name without being given it: what
+/// `Object.prototype` holds, so `record[name]` is no `undefined`, and `__proto__`, no key at all.
+pub fn inherited(name: &str) -> bool {
+    matches!(
+        name,
+        "__proto__"
+            | "constructor"
+            | "hasOwnProperty"
+            | "isPrototypeOf"
+            | "propertyIsEnumerable"
+            | "toLocaleString"
+            | "toString"
+            | "valueOf"
+            | "__defineGetter__"
+            | "__defineSetter__"
+            | "__lookupGetter__"
+            | "__lookupSetter__"
+    )
+}
+
 /// `text.trim()`.
 pub fn trim(text: &str) -> &str {
     text.trim_matches(is_space)

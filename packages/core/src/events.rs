@@ -9,7 +9,9 @@ use serde_json::Value;
 use crate::boxes::{self, point_arg, size_arg};
 use crate::event::{self, Applied, NotApplied};
 use crate::model::Workspace;
-use crate::{decisions, examples, frames, hints, icons, key, loaded, opened, tags};
+use crate::{
+    decisions, examples, frames, gather, hints, icons, js, key, loaded, opened, tags,
+};
 
 /// The kinds of event the core applies as the reference does. The rest is listed by the ratchet
 /// (`packages/core/js/__tests__/notPorted.json`), which may only shrink.
@@ -82,6 +84,8 @@ pub const PORTED: &[&str] = &[
     // An example of the catalogue (J90): loaded into an empty workspace, or added to a view.
     "exampleLoaded",
     "exampleAdded",
+    // People and software systems of other workspaces gathered onto the Overview (J99).
+    "workspacesGathered",
 ];
 
 /// The changes that bring views as they were saved: what their frames came over stays (`LOADS`).
@@ -112,7 +116,14 @@ pub fn apply_event<'a>(ws: &'a Workspace, event: &Value) -> Applied<Cow<'a, Work
                 Some(Value::String(m)) => Some(m.as_str()),
                 Some(_) => return Err(NotApplied::Odd("meaning is no text".into())),
             };
-            key::mean_key_entry(ws, text("entry")?, meaning)
+            let entry = text("entry")?;
+            // `meanings[entry]` finds what every object has (`toString`), and `__proto__` is no key.
+            if js::inherited(entry) {
+                return Err(NotApplied::Unported(
+                    "a meaning of an entry named as what every object has".into(),
+                ));
+            }
+            key::mean_key_entry(ws, entry, meaning)
         }
         // The changes of tags make the groups of tags themselves: none to keep from before.
         "objectTagged" => tagged(
@@ -554,6 +565,13 @@ fn applied<'a>(ws: &'a Workspace, event: &Value, kind: &str) -> Applied<Cow<'a, 
                 boxes::set_view_notation(w, view, get("notation"))
             })?
         }
+        "workspacesGathered" => match get("sources") {
+            Some(Value::Array(sources)) => {
+                let view = text("view")?;
+                on_view(ws, view, |w| gather::gather_sources(w, sources))?
+            }
+            _ => Cow::Borrowed(ws),
+        },
         "viewArranged" => {
             let view = text("view")?;
             on_view(ws, view, |w| boxes::arrange_view(w, view, get("cards")))?

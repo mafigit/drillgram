@@ -88,6 +88,8 @@ pub const PORTED: &[&str] = &[
     "workspacesGathered",
     // A diagram written as text (Mermaid, D2) or drawn, brought onto a view.
     "diagramImported",
+    // A SysML view moved to another box: in a plain workspace there is none to move.
+    "viewMoved",
 ];
 
 /// The changes that bring views as they were saved: what their frames came over stays (`LOADS`).
@@ -567,6 +569,8 @@ fn applied<'a>(ws: &'a Workspace, event: &Value, kind: &str) -> Applied<Cow<'a, 
                 boxes::set_view_notation(w, view, get("notation"))
             })?
         }
+        // `moveSysmlView` moves only a view with SysML data (`canMoveSysmlView`), which `plain` keeps out.
+        "viewMoved" => Cow::Borrowed(ws),
         "diagramImported" => {
             let view = text("view")?;
             let as_drawn = get("asDrawn") == Some(&Value::Bool(true));

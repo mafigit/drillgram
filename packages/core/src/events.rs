@@ -10,7 +10,8 @@ use crate::boxes::{self, point_arg, size_arg};
 use crate::event::{self, Applied, NotApplied};
 use crate::model::Workspace;
 use crate::{
-    decisions, examples, frames, gather, hints, icons, imported, js, key, loaded, opened, tags,
+    decisions, examples, frames, gather, hints, icons, imported, interactions, js, key, loaded,
+    opened, tags,
 };
 
 /// The kinds of event the core applies as the reference does. The rest is listed by the ratchet
@@ -174,13 +175,12 @@ pub fn apply_event<'a>(ws: &'a Workspace, event: &Value) -> Applied<Cow<'a, Work
 }
 
 /// Whether a workspace holds only what the ported part of the reducer knows: no UML, no SysML,
-/// no interactions and no notation but C4's. For such a workspace the
-/// rest of the chain after a change (`keptSysmlSources`, `keptInheritedFeatures`,
-/// `keptInteractionsAfter`, `keptPorts`, `keptNestedParts`) leaves it as it is: no port stands on
-/// a box or a frame.
+/// and no notation but C4's and those of the drawings of an interaction; interactions it may
+/// hold, and views of them. For such a workspace the rest of the chain after a change
+/// (`keptSysmlSources`, `keptInheritedFeatures`, `keptPorts`, `keptNestedParts`) leaves it as it
+/// is: no port stands on a box or a frame. `keptInteractionsAfter` it runs (`interactions.rs`).
 pub(crate) fn plain(ws: &Workspace) -> bool {
-    ws.interactions.is_none()
-        && ws.sysml_sources.is_none()
+    ws.sysml_sources.is_none()
         && ws
             .model
             .objects
@@ -190,11 +190,24 @@ pub(crate) fn plain(ws: &Workspace) -> bool {
             c.uml.is_none() && c.sysml.is_none() && c.messages.is_none() && c.constraints.is_none()
         })
         && ws.views.iter().all(|v| {
-            v.interaction.is_none()
-                && v.sysml.is_none()
+            v.sysml.is_none()
                 // C4 is a hint only the hints read (J93); a System Context view (J95) starts in it.
-                && v.notation.as_deref().is_none_or(|n| n == "c4")
+                // A drawing of an interaction says which in its notation (J107, J112, J115).
+                && v.notation.as_deref().is_none_or(|n| {
+                    n == "c4" || interactions::INTERACTION_NOTATIONS.contains(&n)
+                })
         })
+}
+
+/// `plain`, and no interaction either: what a workspace that comes whole may hold until the core
+/// checks interactions as `validateWorkspace` does (`loaded.rs`).
+pub(crate) fn bare(ws: &Workspace) -> bool {
+    plain(ws)
+        && ws.interactions.is_none()
+        && ws
+            .views
+            .iter()
+            .all(|v| v.interaction.is_none() && v.notation.as_deref().is_none_or(|n| n == "c4"))
 }
 
 /// Whether an event brings UML, SysML or a notation with it, which `plain` keeps out.
@@ -230,6 +243,8 @@ fn after_change<'a>(ws: &'a Workspace, event: &Value, kind: &str) -> Applied<Cow
         ),
     );
     let kept = boxes::kept_left_off(kept);
+    // The interactions go along, and every view of one keeps to its lifelines (J107, J112).
+    let kept = interactions::kept_interactions_after(ws, kept)?;
     // A frame that grew over a card has it moved out, but where the change brings views as they
     // were saved (`LOADS`).
     let kept = if LOADS.contains(&kind) {

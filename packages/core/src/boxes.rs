@@ -1743,6 +1743,36 @@ pub fn remove_cards<'a>(
     ))
 }
 
+/// `takeCardsOff`: cards taken off a view and nothing else: their places, sizes, frames and
+/// connections, a note stuck on one. The boxes stay in the model. For what keeps a view to
+/// something else (the cards of a view of an interaction to its lifelines), not for "Delete".
+pub(crate) fn take_cards_off<'a>(
+    ws: &'a Workspace,
+    view_id: &str,
+    ids: &[String],
+) -> Cow<'a, Workspace> {
+    let Some(view) = find_view(ws, view_id) else {
+        return Cow::Borrowed(ws);
+    };
+    let gone: HashSet<String> = ids
+        .iter()
+        .filter(|id| is_placed(view, id))
+        .cloned()
+        .collect();
+    if gone.is_empty() {
+        return Cow::Borrowed(ws);
+    }
+    let kept: HashSet<String> = ws
+        .model
+        .connections
+        .iter()
+        .filter(|c| !gone.contains(&c.from) && !gone.contains(&c.to))
+        .map(|c| c.id.clone())
+        .collect();
+    let out = with_view(ws, without_cards(view, &gone, &kept));
+    Cow::Owned(kept_attached(Cow::Owned(out)).into_owned())
+}
+
 /// `resizeCard`: another size for one card, and another place with it; refused where it would not be free.
 pub fn resize_card<'a>(
     ws: &'a Workspace,

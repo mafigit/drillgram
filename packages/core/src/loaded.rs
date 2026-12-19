@@ -91,7 +91,7 @@ pub fn brought(value: Option<&Value>) -> Applied<Option<Workspace>> {
             "a workspace whose model or links have their keys in another order",
         ));
     }
-    if !crate::events::plain(&read) || read.model.objects.iter().any(|o| o.svg.is_some()) {
+    if !crate::events::bare(&read) || read.model.objects.iter().any(|o| o.svg.is_some()) {
         return Err(unported(
             "a workspace with UML, SysML, interactions or drawings",
         ));

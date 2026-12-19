@@ -55,12 +55,25 @@ by one, a trim left out), see a check fail, put it back.
 A family can be ported before what it runs into. The boxes (`src/boxes.rs`), the frames of
 groups (`src/frames.rs`) and views inside a box with their neighbours, deployments, boundaries
 and System Context views (`src/opened.rs`, all from `workspace.ts`) take only a workspace
-without UML, SysML or interactions, and no notation but C4's (`plain` in `src/events.rs`; C4
-is a hint only the hints read), and an event that brings none of those. For such a workspace the rest of
-`applyEvent`'s chain after a change (`keptPorts`, `keptNestedParts`, the SysML and interaction
-keepers) leaves it as it is: no port stands on a box or a frame. So the chain is ported as far as
-it does something. Everything else answers "not ported". A family that takes on more widens the gate,
-and its cases move from "not ported yet" to "compared" in the count the differential prints.
+without UML or SysML, and no notation but C4's and the three of the drawings of an interaction
+(`plain` in `src/events.rs`; C4 is a hint only the hints read), and an event that brings none of
+those. For such a workspace the rest of `applyEvent`'s chain after a change (`keptPorts`,
+`keptNestedParts`, the SysML keepers) leaves it as it is: no port stands on a box or a frame. So
+the chain is ported as far as it does something. Everything else answers "not ported". A family
+that takes on more widens the gate, and its cases move from "not ported yet" to "compared" in the
+count the differential prints.
+
+Interactions (J107, J112, J115) pass the gate: `keptInteractionsAfter` runs in the chain after
+every change (`src/interactions.rs`), so a card taken off a sequence diagram takes its lifeline,
+its messages and its state changes along, on every drawing of the interaction. The interactions
+stay JSON (`Value`), walked as JavaScript walks them; one not shaped as the model writes it
+answers "not ported". Where the model's functions check `view.interaction` (`removeCards`,
+`canLeaveOff`, `syncView`, `connectable`, `keptClearOfFrames`, `addExample`), the core does too.
+A workspace that comes whole may hold no interaction yet (`bare`): the core does not check one as
+`validateInteractions` does. The random logs start from the corpus's workspaces with the most of
+interactions, and from one the model makes with its own events (`sequencedIn`: a sequence
+diagram, the same interaction as a communication and a timing diagram, a note stuck on a
+lifeline), and the boxes family has events aimed at their drawings (`onDrawings`).
 
 A workspace that comes whole (`checkpointLoaded`, `workspaceBrought`; `src/loaded.rs`) is read
 into the typed workspace first and then checked as `validateWorkspace` checks the JSON, after

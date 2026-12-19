@@ -16,6 +16,7 @@ pub mod gather;
 pub mod hints;
 pub mod icons;
 pub mod imported;
+pub mod interactions;
 pub mod js;
 pub mod key;
 pub mod loaded;

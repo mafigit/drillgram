@@ -43,6 +43,25 @@ const imported = (view: string, elements: object[], relationships: object[] = []
   ({ type: 'diagramImported', view, diagram: { level: 'container', elements, relationships, ...more } }) as WorkspaceEvent
 const el = (id: string, kind: string, name: string, extra: object = {}) => ({ id, kind, name, ...extra })
 
+/** A sequence diagram "Order" beside the Overview of boxes A, B and C, its lifelines, with a message each way. */
+const ordered = (...more: object[]): Workspace =>
+  played(
+    added('landscape', 'box', 'A'),
+    added('landscape', 'box', 'B'),
+    added('landscape', 'box', 'C'),
+    { type: 'interactionAdded', view: 'landscape', name: 'Order', lifelines: ['A', 'B', 'C'] },
+    { type: 'messageAdded', view: 'view-1', kind: 'sync', from: 'A', to: 'B', text: 'ask()' },
+    { type: 'messageAdded', view: 'view-1', kind: 'reply', from: 'B', to: 'A', text: 'answer' },
+    ...more,
+  )
+
+/** The same workspace with its interaction changed by hand, as no event makes it. */
+const withInteraction = (ws: Workspace, change: (interaction: any) => void): Workspace => {
+  const copy = structuredClone(ws) as any
+  change(copy.interactions['interaction-1'])
+  return copy
+}
+
 export const CRAFTED: Crafted[] = [
   {
     why: 'an added view of no SysML moved into a box: only SysML views move',
@@ -469,5 +488,54 @@ export const CRAFTED: Crafted[] = [
         return { ...w, views: w.views.map((v) => (v.name === 'Copy' ? { ...v, deployed: ['Web'] } : v)) }
       })(),
     } as WorkspaceEvent,
+  },
+  {
+    why: 'an example loaded where there is no box keeps the interactions: the example knows none of them',
+    workspace: played({ type: 'interactionAdded', view: 'landscape', name: 'Order' }),
+    event: { type: 'exampleLoaded', example: 'bookshop', edition: 1 } as WorkspaceEvent,
+  },
+  {
+    why: 'a workspace brought where there is no box keeps the interactions, which it has none of',
+    workspace: played({ type: 'interactionAdded', view: 'landscape', name: 'Order' }),
+    event: { type: 'workspaceBrought', workspace: played(added('landscape', 'box', 'Shop')) } as WorkspaceEvent,
+  },
+  {
+    why: 'a box deleted takes its lifeline along from an interaction no view shows: every view of none has its card',
+    workspace: ordered({ type: 'viewRemoved', view: 'view-1' }),
+    event: { type: 'objectsRemoved', objects: ['A'] } as WorkspaceEvent,
+  },
+  {
+    why: 'a lifeline that goes leaves the fragments that covered it covering the others, or what their messages say',
+    workspace: ordered(
+      { type: 'messageAdded', view: 'view-1', kind: 'async', from: 'B', to: 'C', text: 'note' },
+      { type: 'fragmentAdded', view: 'view-1', operator: 'opt', operands: [{ guard: 'ok', messages: ['m2'] }], covers: ['A', 'B'] },
+      { type: 'fragmentAdded', view: 'view-1', operator: 'loop', operands: [{ messages: ['m3'] }], covers: ['A'] },
+    ),
+    event: { type: 'cardsRemoved', view: 'view-1', objects: ['A'] } as WorkspaceEvent,
+  },
+  {
+    why: 'the state changes left of a lifeline that goes are put in the order of their times, alike times as they were',
+    workspace: withInteraction(ordered(), (interaction) => {
+      interaction.stateChanges = [
+        { id: 's1', lifeline: 'B', at: 5, state: 'Late' },
+        { id: 's2', lifeline: 'C', at: 1, state: 'Gone' },
+        { id: 's3', lifeline: 'B', at: 2, state: 'Early' },
+        { id: 's4', lifeline: 'A', at: 2, state: 'Tied' },
+      ]
+      interaction.timeConstraints = [{ id: 'c1', lifeline: 'C', from: 1, text: '{1}' }]
+    }),
+    event: { type: 'cardsRemoved', view: 'view-1', objects: ['C'] } as WorkspaceEvent,
+  },
+  {
+    why: 'a card taken off a drawing of an interaction because it is no lifeline any more lets go of the note stuck on it',
+    workspace: played(
+      added('landscape', 'box', 'A'),
+      added('landscape', 'box', 'B'),
+      { type: 'interactionAdded', view: 'landscape', name: 'Order', lifelines: ['A', 'B'] },
+      { type: 'viewAdded', view: 'landscape', name: 'Talk', interaction: 'interaction-1', notation: 'umlCommunication' },
+      added('view-2', 'box', 'Mind B', { details: { shape: 'stickyNote' } }),
+      { type: 'noteAttached', view: 'view-2', note: 'MindB', object: 'B' },
+    ),
+    event: { type: 'cardsRemoved', view: 'view-1', objects: ['B'] } as WorkspaceEvent,
   },
 ]

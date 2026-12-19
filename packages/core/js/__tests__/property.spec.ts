@@ -31,13 +31,22 @@ const starts: Workspace[] = (() => {
   return [...seen.values()].sort((a, b) => richness(b) - richness(a)).slice(0, 40)
 })()
 
-/** Whether the core's box family takes a workspace: no UML, SysML or interactions (`plain` in events.rs). */
+/** The notations of the drawings of an interaction (J107, J112, J115), which the gate lets through. */
+const INTERACTION_NOTATIONS: readonly string[] = ['umlSequence', 'umlCommunication', 'umlTiming']
+
+/** Whether the core's box family takes a workspace: no UML or SysML, interactions it may hold (`plain` in events.rs). */
 const plain = (ws: Workspace) =>
-  !ws.interactions &&
   !ws.sysmlSources &&
   ws.model.objects.every((o) => !o.uml && !o.sysml) &&
   ws.model.connections.every((c) => !c.uml && !c.sysml && !c.messages && !c.constraints) &&
-  ws.views.every((v) => !v.interaction && !v.sysml && (!v.notation || v.notation === 'c4'))
+  ws.views.every((v) => !v.sysml && (!v.notation || v.notation === 'c4' || INTERACTION_NOTATIONS.includes(v.notation)))
+
+/** How much of interactions a workspace holds: lifelines, fragments, what a timing diagram adds, views of them. */
+const interacting = (ws: Workspace) =>
+  Object.values(ws.interactions ?? {}).reduce(
+    (n, i) => n + i.lifelines.length + JSON.stringify(i.fragments).length / 100 + 3 * (i.stateChanges?.length ?? 0) + 3 * (i.timeConstraints?.length ?? 0),
+    0,
+  ) + 2 * ws.views.filter((v) => v.interaction !== undefined).length
 
 /** How many frames a workspace's views have. */
 const frames = (ws: Workspace) => ws.views.reduce((n, v) => n + (v.groups?.length ?? 0), 0)
@@ -71,6 +80,8 @@ const plainStarts: Workspace[] = (() => {
     ws.views.reduce((n, v) => n + (v.scope !== undefined ? 2 : 0) + (v.deployed?.length ?? 0) + (v.around?.length ?? 0) + (v.context !== undefined ? 3 : 0) + (v.enclosing !== undefined ? 3 : 0), 0)
   const inside = all.filter((ws) => opened(ws) > 0).sort((a, b) => opened(b) - opened(a))
   const deploying = all.filter((ws) => ws.views.some((v) => v.deployed?.length))
+  // And those with interactions (J107, J112, J115): what the keeper after every change keeps.
+  const sequenced = all.filter((ws) => interacting(ws) > 0).sort((a, b) => interacting(b) - interacting(a))
   const richest = all.sort((a, b) => richness(b) - richness(a))
   const emptyStart = all.find((ws) => ws.model.objects.length === 0 && ws.views.length === 1) ?? richest.at(-1)!
   return [
@@ -82,6 +93,8 @@ const plainStarts: Workspace[] = (() => {
     ...inside.slice(0, 40),
     ...deploying.slice(0, 20),
     ...[emptyStart, ...richest.slice(0, 9)].flatMap(shopIn),
+    ...sequenced.slice(0, 30),
+    ...[emptyStart, ...richest.slice(0, 4)].flatMap(shopIn).flatMap(sequencedIn),
   ]
 })()
 
@@ -306,6 +319,54 @@ function shopIn(ws: Workspace): Workspace[] {
     { type: 'objectPlaced', view: root, object: server },
   )
   return [made]
+}
+
+/**
+ * A start with an interaction the model makes with its own events, on a start of `shopIn`: a
+ * sequence diagram of the people, the shop and the bank, its messages along the lines, one in a
+ * fragment, a sticky note on it; the same interaction as a communication diagram and as a timing
+ * diagram, with state changes and a constraint. Its lifelines stand on the Overview too.
+ */
+function sequencedIn(ws: Workspace): Workspace[] {
+  let made = ws
+  const play = (...events: object[]) => {
+    for (const event of events) made = applyEvent(made, event as WorkspaceEvent)
+  }
+  const named = (name: string) => made.model.objects.find((o) => o.name === name && o.parent === undefined)?.id
+  const [buyer, shop, bank] = ['Buyer', 'Shop', 'Bank'].map(named)
+  if (!buyer || !shop || !bank) return []
+  const root = made.views.some((v) => v.id === 'landscape') ? 'landscape' : made.views[0]!.id
+  const nextView = () => `view-${Math.max(0, ...made.views.map((v) => Number(/^view-(\d+)$/.exec(v.id)?.[1] ?? 0))) + 1}`
+  const sequence = nextView()
+  play({ type: 'interactionAdded', view: root, name: 'Order', lifelines: [buyer, shop, bank] })
+  const interaction = made.views.find((v) => v.id === sequence)?.interaction
+  if (interaction === undefined) return []
+  const along = made.model.connections.find((c) => c.from === buyer && c.to === shop)?.id
+  play(
+    { type: 'messageAdded', view: sequence, kind: 'sync', from: buyer, to: shop, text: 'order()', ...(along && { connection: along }) },
+    { type: 'messageAdded', view: sequence, kind: 'async', from: shop, to: bank, text: 'pay()' },
+    { type: 'messageAdded', view: sequence, kind: 'reply', from: shop, to: buyer, text: 'done' },
+    { type: 'fragmentAdded', view: sequence, operator: 'opt', operands: [{ guard: 'paid', messages: ['m3'] }], covers: [buyer, shop] },
+    { type: 'objectAdded', view: sequence, kind: 'box', name: 'Mind the bank', details: { shape: 'stickyNote' } },
+  )
+  const communication = nextView()
+  play(
+    { type: 'viewAdded', view: root, name: 'Order, as talk', interaction, notation: 'umlCommunication' },
+    { type: 'objectAdded', view: communication, kind: 'box', name: 'Ask the bank', details: { shape: 'stickyNote' } },
+  )
+  // A note stuck on a lifeline: it lets go when the lifeline's card is taken off.
+  play({ type: 'noteAttached', view: communication, note: made.model.objects.at(-1)!.id, object: bank })
+  const timing = nextView()
+  play(
+    { type: 'viewAdded', view: root, name: 'Order, in time', interaction, notation: 'umlTiming' },
+    { type: 'stateChangeAdded', view: timing, lifeline: bank, at: 4, state: 'Busy' },
+    { type: 'stateChangeAdded', view: timing, lifeline: shop, at: 2, state: 'Waiting' },
+    { type: 'stateChangeAdded', view: timing, lifeline: bank, at: 1, state: 'Idle' },
+    { type: 'timeConstraintAdded', view: timing, lifeline: bank, from: 1, to: 4, text: '{< 3 s}' },
+  )
+  const views = made.views.filter((v) => v.interaction === interaction).map((v) => v.id)
+  const stuck = made.views.find((v) => v.id === communication)?.attached ?? {}
+  return views.includes(communication) && views.includes(timing) && Object.values(stuck).includes(bank) ? [made] : []
 }
 
 /**
@@ -770,6 +831,31 @@ function boxesOf(ws: Workspace): fc.Arbitrary<object>[] {
     fc.record({ type: fc.constant('viewMoved'), view, into: maybe(fc.oneof(object, fc.constantFrom<unknown>(null, 3))) }).map(strip),
     // A view drawn in C4 or in no notation (J93); the others of UML and SysML, and what is none.
     fc.record({ type: fc.constant('viewNotationSet'), view, notation: maybe(fc.constantFrom<unknown>('c4', 'c4', 'c4', 'umlClass', 'sysmlGeneral', 'bogus', 3, null)) }).map(strip),
+    ...onDrawings(ws, object, name),
+  ]
+}
+
+/**
+ * Changes on the drawings of an interaction (J107, J112, J115) and their lifelines, which the
+ * keeper after every change keeps alike: a card taken off one, a box deleted, one put on or added,
+ * a line its message goes along deleted, a view of it deleted or copied. None without a drawing.
+ */
+function onDrawings(ws: Workspace, object: fc.Arbitrary<string>, name: fc.Arbitrary<string>): fc.Arbitrary<object>[] {
+  const drawings = ws.views.filter((v) => v.interaction !== undefined).map((v) => v.id)
+  if (drawings.length === 0) return []
+  const drawing = fc.constantFrom(...drawings)
+  const cards = [...new Set(ws.views.filter((v) => v.interaction !== undefined).flatMap((v) => Object.keys(v.positions)))]
+  const lifeline = cards.length > 0 ? fc.oneof({ arbitrary: fc.constantFrom(...cards), weight: 3 }, { arbitrary: object, weight: 1 }) : object
+  const along = Object.values(ws.interactions ?? {}).flatMap((i) => JSON.stringify(i.fragments).match(/"connection":"[^"]*"/g) ?? []).map((said) => said.slice(14, -1))
+  const connection = fc.constantFrom(...along, ...ws.model.connections.slice(0, 3).map((c) => c.id), 'gone')
+  return [
+    fc.record({ type: fc.constant('cardsRemoved'), view: drawing, objects: fc.array(lifeline, { minLength: 1, maxLength: 2 }) }),
+    fc.record({ type: fc.constant('objectsRemoved'), objects: fc.array(lifeline, { minLength: 1, maxLength: 2 }) }),
+    fc.record({ type: fc.constant('objectPlaced'), view: drawing, object }),
+    fc.record({ type: fc.constant('objectAdded'), view: drawing, kind: fc.constantFrom('box', 'person', 'component'), name }),
+    fc.record({ type: fc.constant('connectionsRemoved'), connections: fc.array(connection, { minLength: 1, maxLength: 2 }) }),
+    fc.record({ type: fc.constant('viewRemoved'), view: drawing }),
+    fc.record({ type: fc.constant('viewAdded'), view: drawing, name: fc.constantFrom('Copy', ' '), copy: fc.boolean() }),
   ]
 }
 
@@ -1111,6 +1197,9 @@ describe('the core against the reference, on random logs', () => {
   it('has workspaces to start from', () => {
     expect(starts.length).toBeGreaterThan(10)
     expect(plainStarts.length).toBeGreaterThan(10)
+    // The interactions the model made for the keeper: each drawn three ways, with a note on one.
+    const drawnThreeWays = plainStarts.filter((ws) => ws.model.objects.some((o) => o.name === 'Mind the bank') && ws.views.some((v) => v.interaction !== undefined && v.notation === 'umlTiming'))
+    expect(drawnThreeWays).toHaveLength(5)
   })
 
   it('plays every random log of the ported events as the reference does', () => {

@@ -7,6 +7,7 @@
 //! workspaces in both and compares the workspaces they give.
 
 pub mod boxes;
+pub mod constraint;
 pub mod decisions;
 pub mod event;
 pub mod events;
@@ -22,6 +23,10 @@ pub mod key;
 pub mod loaded;
 pub mod model;
 pub mod opened;
+pub mod overview;
+pub mod profile;
 pub mod tags;
 pub mod timing;
+pub mod uml;
+pub mod uml_data;
 pub mod wasm;

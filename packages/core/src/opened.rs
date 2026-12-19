@@ -62,7 +62,11 @@ pub fn is_within(ws: &Workspace, view: &View, id: &str) -> bool {
 
 /// What is deployed in a deployment node: containers and software systems (UML's artifacts are kept out).
 fn is_deployable(object: Option<&ModelObject>) -> bool {
-    object.is_some_and(|o| o.kind == "container" || o.kind == "softwareSystem")
+    object.is_some_and(|o| {
+        o.kind == "container"
+            || o.kind == "softwareSystem"
+            || crate::uml::metaclass(o.uml.as_ref()) == Some("Artifact")
+    })
 }
 
 /// Whether an object is deployed in a deployment node (`deployedIn`).
@@ -348,7 +352,10 @@ pub fn with_neighbours(ws: &Workspace, view: &View) -> Applied<Option<View>> {
                 continue;
             }
             // A port stands for nothing (none come up here: UML is kept out).
-            let standing = up_to.iter().find(|o| is_placed(view, &o.id));
+            // A port stands for nothing: it is on its box, the card that stands there (J109).
+            let standing = up_to
+                .iter()
+                .find(|o| is_placed(view, &o.id) && !crate::uml::is_port(Some(o)));
             // A card the view leaves off it never brings again (J94).
             if standing.is_none() && view.left_off.as_ref().is_some_and(|l| l.contains(&shown)) {
                 continue;
@@ -397,11 +404,12 @@ pub fn with_neighbours(ws: &Workspace, view: &View) -> Applied<Option<View>> {
     if above.is_empty() && below.is_empty() {
         return Ok(Some(cleaned));
     }
-    // The cards of the object itself; with none yet, the place the first one will take.
+    // The cards of the object itself; with none yet, the place the first one will take. The
+    // ports on the frame stand on it, not in it (J109).
     let own: Vec<Rect> = view
         .positions
         .keys()
-        .filter(|id| inside(id))
+        .filter(|id| inside(id) && !crate::uml::on_frame(view, object(ws, id)))
         .map(|id| card_box(view, id))
         .collect();
     let boxes = if own.is_empty() {
@@ -522,6 +530,9 @@ pub fn ensure_view_inside(ws: &mut Workspace, id: &str) {
     }
     let mut view = View::new(&format!("inside-{id}"));
     view.scope = Some(id.to_string());
+    // A box opens onto the notation its metaclass says (`notationInside`): a state onto its states.
+    view.notation = crate::uml::notation_inside(object(ws, id).and_then(|o| o.uml.as_ref()))
+        .map(str::to_string);
     ws.views.push(view);
 }
 
@@ -736,7 +747,12 @@ fn enclosing_frame(ws: &Workspace, view: &View, members: &[String]) -> Rect {
     let own: Vec<Rect> = view
         .positions
         .keys()
-        .filter(|id| !is_attached(view, id) && !notes.contains(*id) && holds(ws, view, id))
+        .filter(|id| {
+            !is_attached(view, id)
+                && !notes.contains(*id)
+                && holds(ws, view, id)
+                && !crate::uml::on_frame(view, object(ws, id))
+        })
         .map(|id| card_box(view, id))
         .collect();
     let cards = if own.is_empty() {
@@ -810,10 +826,29 @@ pub fn clear_of_enclosing(
 /// The frame of the box a view is inside (`frameOf`): around the cards it holds, with `FRAME`'s
 /// room; while it holds none, where the first card goes.
 pub fn frame_of(ws: &Workspace, view: &View) -> Rect {
+    // Not the ports on the frame (J109), nor what is stuck on them, however far: the frame is
+    // placed around the cards, those on it around the frame.
+    let on_frame_after_all = |id: &str| {
+        let mut seen: Vec<&str> = Vec::new();
+        let mut at = id;
+        loop {
+            if crate::uml::on_frame(view, crate::boxes::object(ws, at)) {
+                return true;
+            }
+            let Some(on) = view.attached.as_ref().and_then(|a| a.get(at)) else {
+                return false;
+            };
+            if seen.contains(&at) {
+                return false;
+            }
+            seen.push(at);
+            at = on;
+        }
+    };
     let own: Vec<Rect> = view
         .positions
         .keys()
-        .filter(|id| holds(ws, view, id))
+        .filter(|id| holds(ws, view, id) && !on_frame_after_all(id))
         .map(|id| card_box(view, id))
         .collect();
     let cards = if own.is_empty() {

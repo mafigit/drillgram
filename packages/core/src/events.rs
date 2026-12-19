@@ -10,8 +10,8 @@ use crate::boxes::{self, point_arg, size_arg};
 use crate::event::{self, Applied, NotApplied};
 use crate::model::Workspace;
 use crate::{
-    decisions, examples, frames, gather, hints, icons, imported, interactions, js, key, loaded,
-    opened, tags, timing,
+    constraint, decisions, examples, frames, gather, hints, icons, imported, interactions, js, key,
+    loaded, opened, overview, profile, tags, timing, uml,
 };
 
 /// The kinds of event the core applies as the reference does. The rest is listed by the ratchet
@@ -76,6 +76,13 @@ pub const PORTED: &[&str] = &[
     // A box moved into another, made another kind of no UML or SysML; a view laid out.
     "objectMovedInto",
     "objectKindChanged",
+    // UML (J105 to J116): a line typed, a port added to a box.
+    "connectionTyped",
+    "portAdded",
+    "constraintAdded",
+    // A stereotype defined in a profile (UML 15/15), a node of an interaction overview opened (J116).
+    "stereotypeDefined",
+    "interactionOpened",
     "viewArranged",
     // A view drawn in C4 or in no notation (J93).
     "viewNotationSet",
@@ -198,28 +205,27 @@ pub fn apply_event<'a>(ws: &'a Workspace, event: &Value) -> Applied<Cow<'a, Work
 /// is: no port stands on a box or a frame. `keptInteractionsAfter` it runs (`interactions.rs`).
 pub(crate) fn plain(ws: &Workspace) -> bool {
     ws.sysml_sources.is_none()
+        && ws.model.objects.iter().all(|o| o.sysml.is_none())
         && ws
             .model
-            .objects
+            .connections
             .iter()
-            .all(|o| o.uml.is_none() && o.sysml.is_none())
-        && ws.model.connections.iter().all(|c| {
-            c.uml.is_none() && c.sysml.is_none() && c.messages.is_none() && c.constraints.is_none()
-        })
+            .all(|c| c.sysml.is_none() && c.messages.is_none() && c.constraints.is_none())
         && ws.views.iter().all(|v| {
             v.sysml.is_none()
                 // C4 is a hint only the hints read (J93); a System Context view (J95) starts in it.
-                // A drawing of an interaction says which in its notation (J107, J112, J115).
-                && v.notation.as_deref().is_none_or(|n| {
-                    n == "c4" || interactions::INTERACTION_NOTATIONS.contains(&n)
-                })
+                // UML's notations too, and a drawing of an interaction says which in its notation
+                // (J107, J112, J115).
+                && v.notation.as_deref().is_none_or(|n| n == "c4" || n.starts_with("uml"))
         })
 }
 
-/// `plain`, and no interaction either: what a workspace that comes whole may hold until the core
-/// checks interactions as `validateWorkspace` does (`loaded.rs`).
+/// `plain`, and no UML nor interaction either: what a workspace that comes whole may hold until
+/// the core checks them as `validateWorkspace` does (`loaded.rs`).
 pub(crate) fn bare(ws: &Workspace) -> bool {
     plain(ws)
+        && ws.model.objects.iter().all(|o| o.uml.is_none())
+        && ws.model.connections.iter().all(|c| c.uml.is_none())
         && ws.interactions.is_none()
         && ws
             .views
@@ -242,10 +248,10 @@ fn brings_more(event: &Value) -> bool {
             &["interaction", "notation"]
         }
         Some("interactionAdded") => &["notation"],
-        Some("fragmentAdded" | "fragmentEdited") => &["interaction"],
+        Some("fragmentAdded" | "fragmentEdited" | "interactionOpened") => &["interaction"],
         _ => &[],
     };
-    const MORE: &[&str] = &["uml", "sysml", "notation", "interaction", "expose"];
+    const MORE: &[&str] = &["sysml", "notation", "interaction", "expose"];
     let has = |v: Option<&Value>| {
         v.and_then(Value::as_object)
             .is_some_and(|m| MORE.iter().any(|k| !own.contains(k) && m.contains_key(*k)))
@@ -281,6 +287,8 @@ fn after_change<'a>(ws: &'a Workspace, event: &Value, kind: &str) -> Applied<Cow
     } else {
         frames::kept_clear_of_frames(ws, kept)?
     };
+    // Then, last, ports stay on their boxes' borders (J109), wherever the change put their cards.
+    let kept = Cow::Owned(uml::kept_ports(kept.into_owned())?);
     // A change that brought UML or SysML in brings what the keepers after it look at.
     if !plain(&kept) {
         return Err(NotApplied::Unported(format!(
@@ -353,6 +361,43 @@ fn applied<'a>(ws: &'a Workspace, event: &Value, kind: &str) -> Applied<Cow<'a, 
             let (view, note) = (text("view")?, text("note")?);
             on_view(ws, view, |w| boxes::detach_note(w, view, note, get("to")))?
         }
+        // An OCL constraint (UML 10/15) on a box of a view, or on a line it shows (#42).
+        "constraintAdded" => {
+            let view = text("view")?;
+            on_view(ws, view, |w| match get("connection") {
+                Some(connection) => constraint::add_connection_constraint(
+                    w,
+                    view,
+                    connection,
+                    get("specification"),
+                    get("name"),
+                    get("at"),
+                ),
+                None => constraint::add_constraint(
+                    w,
+                    view,
+                    get("object"),
+                    get("specification"),
+                    get("name"),
+                    get("at"),
+                ),
+            })?
+        }
+        "stereotypeDefined" => profile::define_stereotype(ws, event)?,
+        "interactionOpened" => overview::open_interaction(ws, event)?,
+        "portAdded" => {
+            let (view, object) = (text("view")?, text("object")?);
+            on_view(ws, view, |w| {
+                uml::add_port(
+                    w,
+                    view,
+                    object,
+                    get("name"),
+                    get("uml"),
+                    point_arg(get("at")),
+                )
+            })?
+        }
         "objectFilled" => boxes::fill_object(ws, text("object")?, get("colour")),
         "cardResized" => {
             let (view, object) = (text("view")?, text("object")?);
@@ -395,6 +440,11 @@ fn applied<'a>(ws: &'a Workspace, event: &Value, kind: &str) -> Applied<Cow<'a, 
             boxes::set_connection_look(ws, text("connection")?, get("colour"), false)
         }
         "connectionLined" => boxes::set_connection_look(ws, text("connection")?, get("line"), true),
+        // What a line is in SysML is not ported yet.
+        "connectionTyped" if get("sysml").is_some() => {
+            return Err(NotApplied::Unported("a line typed in SysML".into()));
+        }
+        "connectionTyped" => boxes::set_connection_uml(ws, text("connection")?, get("uml")),
         "connectionsRemoved" => boxes::remove_connections(ws, &boxes::ids(get("connections"))?),
         "viewRenamed" => boxes::rename_view(ws, text("view")?, text("name")?),
         "viewRemoved" => boxes::remove_view(ws, text("view")?),
@@ -409,7 +459,7 @@ fn applied<'a>(ws: &'a Workspace, event: &Value, kind: &str) -> Applied<Cow<'a, 
         "connected" => {
             let (view, from, to) = (text("view")?, text("from")?, text("to")?);
             on_view(ws, view, |w| {
-                let drawn = boxes::connect(w, view, from, to, get("label"))?;
+                let drawn = boxes::connect(w, view, from, to, get("label"), get("uml"))?;
                 let Cow::Owned(made) = drawn else {
                     return Ok(drawn);
                 };
@@ -570,6 +620,9 @@ fn applied<'a>(ws: &'a Workspace, event: &Value, kind: &str) -> Applied<Cow<'a, 
             };
             boxes::move_into(ws, text("object")?, into)?
         }
+        "objectKindChanged" if get("sysml").is_some() => {
+            return Err(NotApplied::Unported("a box made a kind of SysML".into()));
+        }
         "objectKindChanged" => boxes::change_kind(
             ws,
             text("object")?,
@@ -579,6 +632,7 @@ fn applied<'a>(ws: &'a Workspace, event: &Value, kind: &str) -> Applied<Cow<'a, 
                 pseudostate: get("pseudostate"),
                 technology: get("technology"),
                 icon: get("icon"),
+                uml: get("uml"),
             },
         )?,
         "workspaceBrought" if ws.model.objects.is_empty() => {

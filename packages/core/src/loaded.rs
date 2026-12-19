@@ -22,6 +22,7 @@ use crate::js::{length, same_name, trim};
 use crate::key::MAX_KEY_MEANING;
 use crate::model::{Flow, ModelObject, ROOT_VIEW_ID, View, Workspace};
 use crate::opened;
+use crate::uml;
 
 /// `MAX_ICONS`: the icons a card carries.
 const MAX_ICONS: usize = 1;
@@ -775,7 +776,8 @@ fn are_groups_valid(ws: &Workspace, view: &View) -> bool {
     true
 }
 
-/// The sticky notes of a view, each stuck on a card of it that is no note (ports do not come up).
+/// The sticky notes of a view, each stuck on a card of it that is no note, and its ports, each
+/// stuck on its box (J109).
 fn are_notes_valid(ws: &Workspace, view: &View) -> bool {
     let Some(attached) = &view.attached else {
         return true;
@@ -783,14 +785,10 @@ fn are_notes_valid(ws: &Workspace, view: &View) -> bool {
     !attached.is_empty()
         && attached.iter().all(|(note, on)| {
             let card = boxes::object(ws, note);
-            let under = boxes::object(ws, on);
             boxes::is_placed(view, note)
-                && boxes::is_sticky_note(card)
+                && (boxes::is_sticky_note(card) || uml::is_port(card))
                 && boxes::is_placed(view, on)
-                // `sticksOn`: on a card that is no note, and not on itself.
-                && note != on
-                && under.is_some()
-                && !boxes::is_sticky_note(under)
+                && uml::sticks_on(card, boxes::object(ws, on))
         })
 }
 

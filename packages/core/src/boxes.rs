@@ -434,11 +434,6 @@ pub(crate) fn is_deployment_node(object: Option<&ModelObject>) -> bool {
     object.is_some_and(|o| o.kind == "deploymentNode")
 }
 
-/// `ownSize`: a sticky note's; UML and SysML sizes do not come up (see the module).
-fn own_size(shape: Option<&str>) -> Option<Size> {
-    (shape == Some("stickyNote")).then_some(STICKY_NOTE)
-}
-
 pub(crate) fn has_technology(kind: &str) -> bool {
     matches!(
         kind,
@@ -588,14 +583,9 @@ pub(crate) fn with_attached(mut view: View, attached: Record<String>) -> View {
     view
 }
 
-/// Whether a card may be stuck on another: a sticky note on a card that is none.
+/// Whether a card may be stuck on another: a sticky note on a card that is none, a port on its box.
 fn sticks_on(card: Option<&ModelObject>, on: Option<&ModelObject>) -> bool {
-    match (card, on) {
-        (Some(card), Some(on)) if card.id != on.id => {
-            is_sticky_note(Some(card)) && !is_sticky_note(Some(on))
-        }
-        _ => false,
-    }
+    crate::uml::sticks_on(card, on)
 }
 
 /// Every view without the notes stuck where they may no longer be (`keptAttached`).
@@ -799,6 +789,10 @@ pub fn sync_view<'a>(ws: &'a Workspace, view_id: &str) -> Applied<Cow<'a, Worksp
         }
     } else if let Some(around) = opened::with_neighbours(ws, view)? {
         synced = Cow::Owned(around);
+    }
+    // The ports of its boxes come with them, and those of the box it is inside onto its frame (J109).
+    if let Some(ported) = crate::uml::with_ports(ws, &synced, &|_| None)? {
+        synced = Cow::Owned(ported);
     }
     // On the view inside a box, the connections with an end inside it.
     let own = |id: &str| view.scope.is_none() || holds(ws, view, id);
@@ -1004,6 +998,11 @@ pub fn edit_object<'a>(
             said => tidy_columns(said)?,
         }
     };
+    // Said, what it is in UML now (`null`: nothing); not said, as it was.
+    let uml = match field(details, "uml") {
+        None => object.uml.clone(),
+        said => crate::uml_data::tidy_uml_element(said),
+    };
     let fill = match &object.fill {
         Some(fill) => Some(fill.clone()),
         None if is_sticky_note(Some(object)) && shape.as_deref() != Some("stickyNote") => {
@@ -1020,7 +1019,9 @@ pub fn edit_object<'a>(
     changed.shape = shape;
     changed.columns = (!columns.is_empty()).then_some(columns);
     changed.fill = fill;
+    changed.uml = uml;
     let same = changed.fill == object.fill
+        && crate::uml_data::same_uml(changed.uml.as_ref(), object.uml.as_ref())
         && changed.columns.clone().unwrap_or_default()
             == object.columns.clone().unwrap_or_default()
         && changed.shape == object.shape
@@ -1081,6 +1082,31 @@ pub fn set_connection_label<'a>(
         return Ok(Cow::Borrowed(ws));
     }
     Ok(Cow::Owned(with_connection(ws, index, changed)))
+}
+
+/// `setConnectionUml`: what a connection is in UML, tidied; none, nothing in UML any more. A
+/// transition's line says its parts (J105); another kind keeps the words its line has.
+pub fn set_connection_uml<'a>(
+    ws: &'a Workspace,
+    id: &str,
+    uml: Option<&Value>,
+) -> Cow<'a, Workspace> {
+    let Some(index) = connection_index(ws, id) else {
+        return Cow::Borrowed(ws);
+    };
+    let old = &ws.model.connections[index];
+    let typed = crate::uml_data::tidy_uml_connection(uml);
+    if crate::uml_data::same_uml(typed.as_ref(), old.uml.as_ref()) {
+        return Cow::Borrowed(ws);
+    }
+    let mut changed = old.clone();
+    if crate::uml::metaclass(typed.as_ref()) == Some("Transition") {
+        changed.label = some_text(
+            crate::uml_data::transition_label(typed.as_ref()).map(|l| trim(&l).to_string()),
+        );
+    }
+    changed.uml = typed;
+    Cow::Owned(with_connection(ws, index, changed))
 }
 
 /// `setConnectionColour` and `setConnectionLine`: one of a list, or none.
@@ -1162,7 +1188,31 @@ pub fn remove_connections<'a>(ws: &'a Workspace, ids: &[String]) -> Cow<'a, Work
     for view in &mut out.views {
         view.connections.retain(|id| !gone.contains(id));
     }
-    Cow::Owned(kept_steps(Cow::Owned(out)).into_owned())
+    let out = kept_steps(Cow::Owned(out)).into_owned();
+    Cow::Owned(without_orphaned_constraints(out))
+}
+
+/// `withoutOrphanedConstraints`: a constraint on a connection that is gone goes with it (#42).
+fn without_orphaned_constraints(ws: Workspace) -> Workspace {
+    let connections: HashSet<&str> = ws.model.connections.iter().map(|c| c.id.as_str()).collect();
+    let orphans: Vec<String> = ws
+        .model
+        .objects
+        .iter()
+        .filter(|o| {
+            let uml = o.uml.as_ref();
+            crate::uml::metaclass(uml) == Some("Constraint")
+                && uml
+                    .and_then(|u| u.get("connection"))
+                    .and_then(Value::as_str)
+                    .is_some_and(|c| !connections.contains(c))
+        })
+        .map(|o| o.id.clone())
+        .collect();
+    if orphans.is_empty() {
+        return ws;
+    }
+    remove_objects(&ws, &orphans).into_owned()
 }
 
 /// `removeObjects`: with what is inside them, their connections and the views about them.
@@ -1202,7 +1252,8 @@ pub fn remove_objects<'a>(ws: &'a Workspace, ids: &[String]) -> Cow<'a, Workspac
     out.model.objects.retain(|o| !gone.contains(&o.id));
     out.model.connections = connections;
     out.views = views;
-    Cow::Owned(kept_steps(kept_attached(Cow::Owned(out))).into_owned())
+    let out = kept_steps(kept_attached(Cow::Owned(out))).into_owned();
+    Cow::Owned(without_orphaned_constraints(out))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1253,14 +1304,18 @@ pub fn add_object<'a>(
     let instances = (kind == "deploymentNode")
         .then(|| tidy_instances(field(details, "instances")))
         .flatten();
+    let uml = crate::uml_data::tidy_uml_element(field(details, "uml"));
+    // A pseudostate or a final state (J105), a node or a package (J110) is drawn as UML draws it,
+    // unless another outline was asked for.
     let shape_said = field(details, "shape");
-    let shape = (among(BOX_SHAPES, shape_said) && can_have_shape(kind)).then(|| {
-        shape_said
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_string()
-    });
-    let room = size.or_else(|| own_size(shape.as_deref()));
+    let asked = if among(BOX_SHAPES, shape_said) {
+        shape_said.and_then(Value::as_str).map(str::to_string)
+    } else {
+        crate::uml::uml_shape(uml.as_ref()).map(str::to_string)
+    };
+    let shape = asked.filter(|_| can_have_shape(kind));
+    let port = crate::uml::metaclass(uml.as_ref()) == Some("Port");
+    let room = size.or_else(|| crate::uml::own_size(shape.as_deref(), uml.as_ref(), port));
     let columns = if shape.as_deref() == Some("table") {
         tidy_columns(field(details, "columns"))?
     } else {
@@ -1286,7 +1341,7 @@ pub fn add_object<'a>(
         fill: None,
         icons: (!icons.is_empty()).then_some(icons),
         instances,
-        uml: None,
+        uml,
         sysml: None,
         view_enclosing: None,
         svg: None,
@@ -1363,8 +1418,10 @@ pub fn copy_object<'a>(
 /// `placeableObjects` for one object: one of the model not on the view yet that the view may
 /// show; inside a deployment node also a card around its frame that can be deployed there.
 fn placeable(ws: &Workspace, view: &View, id: &str) -> bool {
+    // A port comes with its box (J109), never by itself.
+    let port = object(ws, id).is_some_and(|o| crate::uml::is_port(Some(o)) && o.parent.is_some());
     object(ws, id).is_some()
-        && ((!is_placed(view, id) && opened::can_show(ws, view, id))
+        && ((!is_placed(view, id) && opened::can_show(ws, view, id) && !port)
             || (is_placed(view, id)
                 && !view
                     .deployed
@@ -1387,7 +1444,7 @@ pub fn place_object<'a>(
     if !placeable(ws, view, id) {
         return Ok(Cow::Borrowed(ws));
     }
-    let size = own_size(object(ws, id).and_then(|o| o.shape.as_deref()));
+    let size = crate::uml::own_size_of(object(ws, id));
     let deployed = opened::deploys(ws, view, id);
     // A card around the frame that is deployed now leaves its place there.
     let mut from = view.clone();
@@ -1603,8 +1660,11 @@ fn can_leave_off(ws: &Workspace, view: &View, id: &str) -> Applied<bool> {
         return Ok(id != context);
     }
     if view.scope.is_some() {
-        // A card from outside the frame; a part of the opened box only on an added view of it.
-        return Ok(!holds(ws, view, id) || view.name.is_some());
+        // A card from outside the frame; a part of the opened box only on an added view of it,
+        // and never a port, which stands on its box's border wherever the box is (J109).
+        return Ok(
+            !holds(ws, view, id) || (view.name.is_some() && !crate::uml::is_port(Some(found)))
+        );
     }
     Ok(view.name.is_none()
         && found.parent.is_none()
@@ -1704,6 +1764,12 @@ pub fn remove_cards<'a>(
         .iter()
         .filter(|id| {
             let found = object(ws, id);
+            // A port is a point of its box's border, on every view its box is on (J109): deleted.
+            let bordering = crate::uml::is_port(found)
+                && found.is_some_and(|o| {
+                    let parent = o.parent.as_deref().unwrap_or("");
+                    is_placed(view, parent) || o.parent == view.scope
+                });
             if is_infrastructure_node(found) {
                 !ws.views
                     .iter()
@@ -1711,8 +1777,9 @@ pub fn remove_cards<'a>(
                     .any(|(i, v)| i != index && is_placed(v, id))
             } else {
                 // `objectOf(id)?.parent === view.scope`: an unknown card counts as standing in no box.
-                found.and_then(|o| o.parent.as_ref()) == view.scope.as_ref()
-                    && (view.name.is_none() || !elsewhere(id))
+                bordering
+                    || (found.and_then(|o| o.parent.as_ref()) == view.scope.as_ref()
+                        && (view.name.is_none() || !elsewhere(id)))
             }
         })
         .cloned()
@@ -2143,6 +2210,7 @@ pub fn connect<'a>(
     from: &str,
     to: &str,
     label: Option<&Value>,
+    uml: Option<&Value>,
 ) -> Applied<Cow<'a, Workspace>> {
     let Some(view) = find_view(ws, view_id) else {
         return Ok(Cow::Borrowed(ws));
@@ -2161,15 +2229,22 @@ pub fn connect<'a>(
     while taken.contains(format!("c{n}").as_str()) {
         n += 1;
     }
+    let typed = crate::uml_data::tidy_uml_connection(uml);
+    // A transition's line says its parts (J105), whatever label was given.
+    let said = if crate::uml::metaclass(typed.as_ref()) == Some("Transition") {
+        crate::uml_data::transition_label(typed.as_ref())
+    } else {
+        trimmed_maybe(label)?
+    };
     let connection = Connection {
         id: format!("c{n}"),
         from: from.to_string(),
         to: to.to_string(),
-        label: some_text(trimmed_maybe(label)?),
+        label: some_text(said.map(|s| trim(&s).to_string())),
         technology: None,
         colour: None,
         line: None,
-        uml: None,
+        uml: typed,
         sysml: None,
         constraints: None,
         messages: None,
@@ -2312,9 +2387,11 @@ pub struct BoxKind<'e> {
     pub pseudostate: Option<&'e Value>,
     pub technology: Option<&'e Value>,
     pub icon: Option<&'e Value>,
+    /// Its UML metaclass (J105 to J116); SysML's is not ported.
+    pub uml: Option<&'e Value>,
 }
 
-/// `kindChangeProblem` for a kind of no UML and no SysML: whether the change is refused.
+/// `kindChangeProblem` for a kind of no SysML: whether the change is refused.
 fn kind_change_refused(ws: &Workspace, id: &str, to: &BoxKind) -> Applied<bool> {
     let Some(found) = object(ws, id) else {
         return Ok(true);
@@ -2333,8 +2410,19 @@ fn kind_change_refused(ws: &Workspace, id: &str, to: &BoxKind) -> Applied<bool> 
     if technology.as_deref().is_some_and(|t| !t.is_empty()) && !has_technology(kind) {
         return Ok(true);
     }
+    let metaclass = to.uml.map(|u| u.as_str());
+    if let Some(said) = metaclass
+        && !said.is_some_and(|m| crate::uml_data::UML_METACLASSES.contains(&m))
+    {
+        return Ok(true);
+    }
+    let pseudostate = metaclass == Some(Some("Pseudostate"));
+    let kind_said = to.pseudostate.and_then(Value::as_str);
+    if pseudostate && !kind_said.is_some_and(|k| crate::uml_data::PSEUDOSTATE_KINDS.contains(&k)) {
+        return Ok(true);
+    }
     // `to.uml !== 'Pseudostate' && to.pseudostate !== undefined`: a kind only a pseudostate has.
-    if to.pseudostate.is_some() {
+    if !pseudostate && to.pseudostate.is_some() {
         return Ok(true);
     }
     // `sameKind`: the box is that kind already.
@@ -2352,7 +2440,15 @@ fn kind_change_refused(ws: &Workspace, id: &str, to: &BoxKind) -> Applied<bool> 
     if found.svg.is_none()
         && found.kind == kind
         && found.shape.as_deref() == to.shape.and_then(Value::as_str)
-        && found.uml.is_none()
+        && crate::uml::metaclass(found.uml.as_ref()) == metaclass.flatten()
+        && (found.uml.is_some() || metaclass.is_none())
+        && found
+            .uml
+            .as_ref()
+            .and_then(|u| u.get("kind"))
+            .and_then(Value::as_str)
+            == kind_said
+        && (found.uml.as_ref().is_some_and(|u| u.get("kind").is_some()) || to.pseudostate.is_none())
         && found.sysml.is_none()
         && icon_same
         && technology_same
@@ -2362,12 +2458,18 @@ fn kind_change_refused(ws: &Workspace, id: &str, to: &BoxKind) -> Applied<bool> 
     if found.sources.is_some() {
         return Ok(true);
     }
+    // A port stands on the border of a box: not on one that stands in none (J109).
+    let port = metaclass == Some(Some("Port"));
+    if port && found.parent.is_none() {
+        return Ok(true);
+    }
     let parts = ws
         .model
         .objects
         .iter()
         .any(|o| o.parent.as_deref() == Some(id));
-    Ok(to.shape.and_then(Value::as_str) == Some("stickyNote") && parts)
+    // A sticky note and a port hold nothing.
+    Ok((to.shape.and_then(Value::as_str) == Some("stickyNote") || port) && parts)
 }
 
 /// `changeKind`: a box made another kind; what the new kind cannot carry goes.
@@ -2405,7 +2507,21 @@ pub fn change_kind<'a>(ws: &'a Workspace, id: &str, to: &BoxKind) -> Applied<Cow
     } else {
         None
     };
-    changed.uml = None;
+    // Its UML: the parts the new metaclass has too stay (`tidyUmlElement`).
+    changed.uml = to.uml.and_then(|metaclass| {
+        let mut said = found
+            .uml
+            .as_ref()
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        said.insert("metaclass".into(), metaclass.clone());
+        match to.pseudostate {
+            Some(kind) => said.insert("kind".into(), kind.clone()),
+            None => said.shift_remove("kind"),
+        };
+        crate::uml_data::tidy_uml_element(Some(&Value::Object(said)))
+    });
     changed.sysml = None;
     changed.svg = None;
     changed.icons = match to.icon.and_then(Value::as_str) {
@@ -2540,8 +2656,8 @@ pub(crate) const VIEW_NOTATIONS: &[&str] = &[
     "sysmlSequence",
 ];
 
-/// `setViewNotation` for C4 or none: a view drawn in a notation, or in none (absent). A notation
-/// of UML or SysML is not ported; what is no notation changes nothing.
+/// `setViewNotation`: a view drawn in a notation, or in none (absent); what is no notation changes
+/// nothing.
 pub fn set_view_notation<'a>(
     ws: &'a Workspace,
     view_id: &str,
@@ -2552,10 +2668,8 @@ pub fn set_view_notation<'a>(
     };
     let notation = match notation {
         None => None,
-        Some(Value::String(n)) if n == "c4" => Some(n.clone()),
-        Some(Value::String(n)) if VIEW_NOTATIONS.contains(&n.as_str()) => {
-            return Err(unported("a notation of UML or SysML"));
-        }
+        // SysML's notations: the gate after the change keeps the workspace out (`events::plain`).
+        Some(Value::String(n)) if VIEW_NOTATIONS.contains(&n.as_str()) => Some(n.clone()),
         Some(_) => return Ok(Cow::Borrowed(ws)),
     };
     if view.notation == notation {

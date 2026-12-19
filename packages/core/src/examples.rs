@@ -158,7 +158,8 @@ impl Builder {
         technology: &str,
     ) -> Applied<String> {
         let had = self.ws.model.connections.len();
-        let step = boxes::connect(&self.ws, view, from, to, Some(&json!(label)))?.into_owned();
+        let step =
+            boxes::connect(&self.ws, view, from, to, Some(&json!(label)), None)?.into_owned();
         if step.model.connections.len() == had {
             return Err(refused(label));
         }

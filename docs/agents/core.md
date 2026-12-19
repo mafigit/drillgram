@@ -55,11 +55,10 @@ by one, a trim left out), see a check fail, put it back.
 A family can be ported before what it runs into. The boxes (`src/boxes.rs`), the frames of
 groups (`src/frames.rs`) and views inside a box with their neighbours, deployments, boundaries
 and System Context views (`src/opened.rs`, all from `workspace.ts`) take only a workspace
-without UML or SysML, and no notation but C4's and the three of the drawings of an interaction
-(`plain` in `src/events.rs`; C4 is a hint only the hints read), and an event that brings none of
-those. For such a workspace the rest of `applyEvent`'s chain after a change (`keptPorts`,
-`keptNestedParts`, the SysML keepers) leaves it as it is: no port stands on a box or a frame. So
-the chain is ported as far as it does something. Everything else answers "not ported". A family
+without SysML, and no notation but C4's and UML's (`plain` in `src/events.rs`; C4 is a hint only
+the hints read), and an event that brings no SysML. For such a workspace the rest of
+`applyEvent`'s chain after a change (`keptNestedParts`, the SysML keepers) leaves it as it is.
+So the chain is ported as far as it does something. Everything else answers "not ported". A family
 that takes on more widens the gate, and its cases move from "not ported yet" to "compared" in the
 count the differential prints.
 
@@ -85,8 +84,26 @@ model calls `.trim()` on that is no text is "odd", as the reference throws. Thes
 of their own in the random logs (`interactionsOf`, one log in eight, from a start that draws an
 interaction): each event mostly as the editor sends it, now and then with anything in it, or
 nearly every message added would be refused. Not ported yet: a SysML sequence view
-(`sysmlSequence`), an interaction overview's node opened (`interactionOpened`), an interaction
-read from a file (`diagramImported` with `interaction`, `importInteractionAnywhere`).
+(`sysmlSequence`), an interaction read from a file (`diagramImported` with `interaction`,
+`importInteractionAnywhere`).
+
+UML (J105 to J116, #42) passes the gate too: `uml` data on boxes and lines, kept as JSON
+(`Value`) in the order the model writes its keys, tidied as `tidyUmlElement` and
+`tidyUmlConnection` tidy it (`src/uml_data.rs`), and compared as JSON text where the model does
+(`sameUml`). A box's own size and outline come from its metaclass (a state's, a pseudostate's, a
+control node's, a port's; `src/uml.rs`). `keptPorts` runs last in the chain after every change:
+a port stands on its box's border on every view its box is on, stuck on the box, and on the
+frame of the view inside its box; where its box is not, it is not either (`withPorts`). The
+events of UML are ported: a port added (`portAdded`), a line typed (`connectionTyped`), a box made
+another metaclass or a pseudostate (`objectKindChanged` with `uml`), a constraint on a box or a
+line (`constraintAdded`, `src/constraint.rs`, its name read off its OCL with the model's regular
+expressions written out by hand), a profile's stereotype (`stereotypeDefined`,
+`src/profile.rs`), an interaction overview's node opened onto its interaction
+(`interactionOpened`, `src/overview.rs`). A workspace that comes whole may hold no UML yet
+(`bare`): the core does not check it as `umlElementProblem` does. The random logs start from the
+corpus's workspaces with the most UML and from its interaction overviews, and the boxes family
+has the events of UML aimed at them (`umlOf`); a generator may give two steps in a row (a box
+made an overview's node, then opened).
 
 A workspace that comes whole (`checkpointLoaded`, `workspaceBrought`; `src/loaded.rs`) is read
 into the typed workspace first and then checked as `validateWorkspace` checks the JSON, after
@@ -128,7 +145,7 @@ and beside them the slowest tests of the web app ran past vitest's 5 s on CI (20
   of spaces), lengths and slices in UTF-16 units, `toLowerCase`, and the like. No regex crate: a
   pattern of the model is written out by hand.
 - Return `Cow::Borrowed` exactly where the reference returns the workspace unchanged.
-- Parts of the workspace the core does not type yet (UML, SysML, interactions, …) stay
+- Parts of the workspace the core does not type (UML, SysML, interactions, …) stay
   `serde_json::Value`, in their order; a family types its part when it is ported.
 - Add its kinds to `PORTED` in `src/events.rs` and its events to `familiesOf` in the property
   test, and take them out of `notPorted.json`.

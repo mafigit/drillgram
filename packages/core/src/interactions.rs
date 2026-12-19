@@ -380,7 +380,7 @@ pub(crate) fn on_interaction<'a>(
 }
 
 /// `nextInteractionId`: `interaction-` and a number past every one there.
-fn next_interaction_id(interactions: Option<&Record<Value>>) -> Applied<String> {
+pub(crate) fn next_interaction_id(interactions: Option<&Record<Value>>) -> Applied<String> {
     let numbers: Vec<f64> = interactions
         .into_iter()
         .flat_map(|all| all.keys())

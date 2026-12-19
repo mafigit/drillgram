@@ -78,6 +78,22 @@ pub fn clip(text: &str, max: usize) -> String {
     text.chars().take(max).collect()
 }
 
+/// `text.slice(0, max)`: at most `max` UTF-16 code units; none when that cuts a character in two,
+/// which JavaScript keeps as half of one and no Rust string can hold.
+pub fn slice_utf16(text: &str, max: usize) -> Option<String> {
+    let mut units = 0;
+    let mut out = String::new();
+    for c in text.chars() {
+        let width = c.len_utf16();
+        if units + width > max {
+            return (units == max).then_some(out);
+        }
+        units += width;
+        out.push(c);
+    }
+    Some(out)
+}
+
 /// `text.length`: in UTF-16 code units, as JavaScript counts.
 pub fn length(text: &str) -> usize {
     text.encode_utf16().count()

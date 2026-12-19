@@ -308,7 +308,7 @@ fn is_filled(text: &str) -> bool {
 }
 
 /// `validateWorkspace`, as a yes or no: the reference throws, and the load keeps what was.
-fn is_valid(ws: &Workspace) -> bool {
+pub(crate) fn is_valid(ws: &Workspace) -> bool {
     is_key_valid(ws)
         && are_tags_valid(ws)
         && are_decisions_valid(ws)

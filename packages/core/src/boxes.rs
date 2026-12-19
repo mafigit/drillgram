@@ -1452,7 +1452,7 @@ pub fn move_objects<'a>(
     Ok(moved)
 }
 
-fn move_object<'a>(
+pub(crate) fn move_object<'a>(
     ws: &'a Workspace,
     view_id: &str,
     id: &str,
@@ -1782,7 +1782,7 @@ pub fn resize_card<'a>(
 
 /// The number of `prefix<digits>` (`view-3`, `s2`) as `Number(/^prefix(\d+)$/.exec(id)?.[1] ?? 0)`;
 /// a number too large to count exactly is not ported.
-fn numbered(id: &str, prefix: &str) -> Applied<f64> {
+pub(crate) fn numbered(id: &str, prefix: &str) -> Applied<f64> {
     let Some(digits) = id.strip_prefix(prefix) else {
         return Ok(0.0);
     };

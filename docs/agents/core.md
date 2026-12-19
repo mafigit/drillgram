@@ -70,6 +70,13 @@ answer "not ported". So does a checkpoint alike to the workspace: the reference 
 workspace only when both are the same JSON text, keys in their order, which the core does not
 keep.
 
+The examples of the catalogue (`exampleLoaded`, `exampleAdded`; `src/examples.rs`) are built as
+the model builds them, step by step through the ported editing functions, so the core holds no
+copy of a finished example. Their text is transcribed from `examples.ts` and `cloudExamples.ts`:
+a change there is a change here, and the crafted cases load every example in each edition. A
+load (`LOADS`: examples, a brought workspace) keeps its views as they were saved: what frames
+came over stays where it is.
+
 ## Porting a family of events
 
 - Read the reference in `packages/model` and what `applyEvent` does around it (the `kept…` chain

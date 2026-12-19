@@ -9,7 +9,7 @@ use serde_json::Value;
 use crate::boxes::{self, point_arg, size_arg};
 use crate::event::{self, Applied, NotApplied};
 use crate::model::Workspace;
-use crate::{decisions, frames, hints, icons, key, loaded, opened, tags};
+use crate::{decisions, examples, frames, hints, icons, key, loaded, opened, tags};
 
 /// The kinds of event the core applies as the reference does. The rest is listed by the ratchet
 /// (`packages/core/js/__tests__/notPorted.json`), which may only shrink.
@@ -79,6 +79,18 @@ pub const PORTED: &[&str] = &[
     // A workspace whole: a checkpoint, or the diagrams of this browser in an empty one.
     "checkpointLoaded",
     "workspaceBrought",
+    // An example of the catalogue (J90): loaded into an empty workspace, or added to a view.
+    "exampleLoaded",
+    "exampleAdded",
+];
+
+/// The changes that bring views as they were saved: what their frames came over stays (`LOADS`).
+const LOADS: &[&str] = &[
+    "exampleLoaded",
+    "exampleAdded",
+    "workspaceBrought",
+    "diagramImported",
+    "workspacesGathered",
 ];
 
 /// The workspace after an event.
@@ -202,7 +214,14 @@ fn after_change<'a>(ws: &'a Workspace, event: &Value, kind: &str) -> Applied<Cow
             icons::kept_icon_sets(ws, key::kept_key(ws, hints::kept_hint_settings(ws, after))),
         ),
     );
-    let kept = frames::kept_clear_of_frames(ws, boxes::kept_left_off(kept))?;
+    let kept = boxes::kept_left_off(kept);
+    // A frame that grew over a card has it moved out, but where the change brings views as they
+    // were saved (`LOADS`).
+    let kept = if LOADS.contains(&kind) {
+        kept
+    } else {
+        frames::kept_clear_of_frames(ws, kept)?
+    };
     // A change that brought UML or SysML in brings what the keepers after it look at.
     if !plain(&kept) {
         return Err(NotApplied::Unported(format!(
@@ -213,6 +232,16 @@ fn after_change<'a>(ws: &'a Workspace, event: &Value, kind: &str) -> Applied<Cow
 }
 
 /// A change on a view, after it was opened (`onView`): when the change itself does nothing, the
+/// The id of an example an event names (`id ?? 'bookshop'`): none for what is no text, which no
+/// example's id is.
+fn example_named(said: Option<&Value>) -> Option<&str> {
+    match said {
+        None | Some(Value::Null) => Some("bookshop"),
+        Some(Value::String(id)) => Some(id),
+        Some(_) => None,
+    }
+}
+
 /// workspace as it was, not as opening it made it.
 fn on_view<'a>(
     ws: &'a Workspace,
@@ -490,6 +519,35 @@ fn applied<'a>(ws: &'a Workspace, event: &Value, kind: &str) -> Applied<Cow<'a, 
             }
         }
         "workspaceBrought" => Cow::Borrowed(ws),
+        "exampleLoaded" if ws.model.objects.is_empty() => {
+            // `event.edition ?? 1`, then `edition < 2` in the bookshop.
+            let edition = match get("edition") {
+                None | Some(Value::Null) => 1.0,
+                Some(Value::Number(n)) => n.as_f64().unwrap_or(1.0),
+                Some(_) => return Err(boxes::unported("an edition that is no number")),
+            };
+            match example_named(get("example")) {
+                Some(id) => match examples::example_workspace(id, Some(edition))? {
+                    Some(example) => Cow::Owned(example),
+                    None => Cow::Borrowed(ws),
+                },
+                None => Cow::Borrowed(ws),
+            }
+        }
+        "exampleLoaded" => Cow::Borrowed(ws),
+        "exampleAdded" => {
+            let view = text("view")?;
+            // `edition ?? example.edition`.
+            let edition = match get("edition") {
+                None | Some(Value::Null) => None,
+                Some(Value::Number(n)) => n.as_f64(),
+                Some(_) => return Err(boxes::unported("an edition that is no number")),
+            };
+            match example_named(get("example")) {
+                Some(id) => on_view(ws, view, |w| examples::add_example(w, view, id, edition))?,
+                None => Cow::Borrowed(ws),
+            }
+        }
         "viewNotationSet" => {
             let view = text("view")?;
             on_view(ws, view, |w| {

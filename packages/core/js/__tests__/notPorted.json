@@ -1,23 +1,8 @@
 [
   "connectionTyped",
   "constraintAdded",
-  "fragmentAdded",
-  "fragmentEdited",
-  "fragmentRemoved",
-  "interactionAdded",
   "interactionOpened",
-  "lifelineMoved",
-  "messageAdded",
-  "messageEdited",
-  "messageMoved",
-  "messageRemoved",
   "portAdded",
-  "stateChangeAdded",
-  "stateChangeEdited",
-  "stateChangeRemoved",
   "stereotypeDefined",
-  "timeConstraintAdded",
-  "timeConstraintRemoved",
-  "timelineStyled",
   "viewSysmlSet"
 ]

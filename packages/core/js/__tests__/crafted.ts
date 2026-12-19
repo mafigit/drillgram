@@ -538,4 +538,44 @@ export const CRAFTED: Crafted[] = [
     ),
     event: { type: 'cardsRemoved', view: 'view-1', objects: ['B'] } as WorkspaceEvent,
   },
+  {
+    why: 'a message on a gate keeps its gate when it is changed (#45)',
+    workspace: withInteraction(ordered(), (interaction) => {
+      interaction.fragments[0].gate = { end: 'to', name: 'g' }
+    }),
+    event: { type: 'messageEdited', view: 'view-1', message: 'm1', text: 'ask again()' } as WorkspaceEvent,
+  },
+  {
+    why: 'a message changed to say what it said, its keys in another order, is changed: the model compares JSON text',
+    workspace: withInteraction(ordered(), (interaction) => {
+      const { id, kind, from, to, text } = interaction.fragments[0]
+      interaction.fragments[0] = { text, id, kind, from, to }
+    }),
+    event: { type: 'messageEdited', view: 'view-1', message: 'm1', text: 'ask()' } as WorkspaceEvent,
+  },
+  {
+    why: 'a guard said again moves to the end of its operand, so the fragment is changed',
+    workspace: ordered({ type: 'fragmentAdded', view: 'view-1', operator: 'opt', operands: [{ guard: 'ok', messages: ['m1'] }] }),
+    event: { type: 'fragmentEdited', view: 'view-1', fragment: 'f1', guards: ['ok'] } as WorkspaceEvent,
+  },
+  {
+    why: 'a ref deleted leaves the messages on its gates on none (#45)',
+    workspace: withInteraction(
+      ordered({ type: 'fragmentAdded', view: 'view-1', operator: 'ref', operands: [], text: 'Pay' }),
+      (interaction) => {
+        interaction.fragments[0].gate = { end: 'to', name: 'g', ref: 'f1' }
+      },
+    ),
+    event: { type: 'fragmentRemoved', view: 'view-1', fragment: 'f1' } as WorkspaceEvent,
+  },
+  {
+    why: 'a time constraint opened by a brace and not closed is put in braces of its own',
+    workspace: ordered(),
+    event: { type: 'timeConstraintAdded', view: 'view-1', lifeline: 'A', from: 1, text: '{soon' } as WorkspaceEvent,
+  },
+  {
+    why: 'a message put in an operand past the last of its fragment is refused',
+    workspace: ordered({ type: 'fragmentAdded', view: 'view-1', operator: 'opt', operands: [{ guard: 'ok', messages: ['m1'] }] }),
+    event: { type: 'messageAdded', view: 'view-1', kind: 'sync', from: 'A', to: 'B', text: 'more()', fragment: 'f1', operand: 1 } as WorkspaceEvent,
+  },
 ]

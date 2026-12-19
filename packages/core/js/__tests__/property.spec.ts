@@ -529,6 +529,188 @@ function familiesOf(ws: Workspace): fc.Arbitrary<object>[][] {
         .map(strip),
       fc.record({ type: fc.constant('decisionRemoved'), number }),
     ],
+    interactionsOf(ws),
+  ]
+}
+
+/** The kinds of message, and one that is none. */
+const messageKind = fc.constantFrom<unknown>('sync', 'async', 'reply', 'create', 'destroy', 'sync', 'bogus')
+/** Times as a timing diagram takes them, and what is none: below 0, text, `null`, not finite as JSON can say. */
+const time = fc.oneof(
+  { arbitrary: fc.integer({ min: 0, max: 6 }), weight: 4 },
+  { arbitrary: fc.constantFrom<unknown>(0.5, 2.5, -1, '2', null, 1e21), weight: 1 },
+)
+/** Rows and places in a list, as events give them. */
+const row = fc.oneof({ arbitrary: fc.integer({ min: -2, max: 6 }), weight: 4 }, { arbitrary: fc.constantFrom<unknown>(1.5, -0.5, '1', null, 1e21), weight: 1 })
+
+/**
+ * The events of the interactions (J107, J112, J115): sequence diagrams added, their messages and
+ * fragments, the drawings of an interaction that is there, what a timing diagram adds. Aimed at
+ * what `ws` has and at what a log makes in it (`m1`, `f1`, `s1`, `c1`, the next views).
+ */
+function interactionsOf(ws: Workspace): fc.Arbitrary<object>[] {
+  const pick = (known: unknown[]) => fc.oneof({ arbitrary: fc.constantFrom(...known), weight: 5 }, { arbitrary: awkward, weight: 1 })
+  const numbered = Math.max(0, ...ws.views.map((v) => Number(/^view-(\d+)$/.exec(v.id)?.[1] ?? 0)))
+  const drawings = ws.views.filter((v) => v.interaction !== undefined).map((v) => v.id)
+  const view = pick([...drawings, ...drawings, `view-${numbered + 1}`, `view-${numbered + 2}`, ws.views[0]!.id])
+  const interactions = Object.values(ws.interactions ?? {})
+  const cards = [...new Set(ws.views.filter((v) => v.interaction !== undefined).flatMap((v) => Object.keys(v.positions)))]
+  const boxes = ws.model.objects.slice(0, 6).map((o) => o.id)
+  const lifeline = pick([...cards, ...cards, ...boxes, 'ghost'])
+  const tree = interactions.map((i) => JSON.stringify(i.fragments)).join('')
+  const idsOf = (prefix: string) => [...new Set(tree.match(new RegExp(`"id":"${prefix}\\d+"`, 'g')) ?? [])].map((said) => said.slice(6, -1))
+  const message = pick([...idsOf('m'), 'm1', 'm2', 'm3', 'm9', 'f1'])
+  const fragment = pick([...idsOf('f'), 'f1', 'f2', 'm1'])
+  const change = pick([...interactions.flatMap((i) => (i.stateChanges ?? []).map((c) => c.id)), 's1', 's2', 's9'])
+  const constraint = pick([...interactions.flatMap((i) => (i.timeConstraints ?? []).map((c) => c.id)), 'c1', 'c2'])
+  const connection = pick([...ws.model.connections.slice(0, 4).map((c) => c.id), '', ' ', 'gone'])
+  const text = fc.oneof({ arbitrary: fc.constantFrom('go()', ' pay() ', 'ok', 'Busy'), weight: 3 }, { arbitrary: awkward, weight: 2 }, { arbitrary: fc.constantFrom<unknown>(null, 3), weight: 1 })
+  const words = fc.oneof({ arbitrary: fc.constantFrom('', ' ', 'getPrice', 'x'), weight: 3 }, { arbitrary: awkward, weight: 1 }, { arbitrary: fc.constantFrom<unknown>(null, 5), weight: 1 })
+  const operator = fc.constantFrom<unknown>('alt', 'opt', 'loop', 'par', 'break', 'critical', 'ref', 'opt', 'bogus')
+  const interaction = pick([...Object.keys(ws.interactions ?? {}), 'interaction-1', 'interaction-9', 'toString', ''])
+  const covers = fc.oneof({ arbitrary: fc.array(lifeline, { maxLength: 3 }), weight: 5 }, { arbitrary: fc.constantFrom<unknown>('x', null, 3), weight: 1 })
+  const operand = fc.record({ guard: maybe(fc.oneof(words, fc.constantFrom('[ok]', ' else '))), messages: fc.array(message, { maxLength: 2 }) }).map(strip)
+  const operands = fc.oneof({ arbitrary: fc.array(operand, { maxLength: 3 }), weight: 6 }, { arbitrary: fc.constantFrom<unknown>(null, [{}], 'x', [{ messages: 'm1' }]), weight: 1 })
+  const name = fc.oneof(fc.constantFrom('Order', ' Pay ', ''), awkward)
+  const style = fc.constantFrom<unknown>('state', 'value', 'value', 'bogus', null)
+  // Each event mostly as the editor sends it (`well`), now and then with anything in it (`wild`).
+  const either = (well: fc.Arbitrary<object>, wild: fc.Arbitrary<object>) => fc.oneof({ arbitrary: well, weight: 3 }, { arbitrary: wild, weight: 1 })
+  const drawing = drawings.length > 0 ? fc.constantFrom(...drawings) : view
+  const card = cards.length > 0 ? fc.constantFrom(...cards) : lifeline
+  const known = (ids: string[], or: fc.Arbitrary<unknown>) => (ids.length > 0 ? fc.constantFrom<unknown>(...ids) : or)
+  const aMessage = known(idsOf('m'), message)
+  const aFragment = known(idsOf('f'), fragment)
+  const kindOk = fc.constantFrom('sync', 'async', 'reply', 'create', 'destroy')
+  const textOk = fc.constantFrom('go()', ' pay() ', 'ok', 'done')
+  const rowOk = fc.integer({ min: -1, max: 5 })
+  const timeOk = fc.integer({ min: 0, max: 6 })
+  return [
+    fc
+      .record({
+        type: fc.constant('interactionAdded'),
+        view: pick([...ws.views.map((v) => v.id), 'landscape']),
+        name,
+        lifelines: maybe(fc.oneof({ arbitrary: fc.array(lifeline, { maxLength: 4 }), weight: 6 }, { arbitrary: fc.constantFrom<unknown>('x', null, [3]), weight: 1 })),
+        notation: maybe(fc.constantFrom<unknown>('umlSequence', 'sysmlSequence', 'bogus', null)),
+      })
+      .map(strip),
+    fc
+      .record({
+        type: fc.constant('viewAdded'),
+        view: pick([...ws.views.map((v) => v.id), 'landscape']),
+        name,
+        interaction,
+        notation: maybe(fc.constantFrom<unknown>('umlCommunication', 'umlTiming', 'umlSequence', 'sysmlSequence', 'bogus', null)),
+        copy: maybe(fc.boolean()),
+      })
+      .map(strip),
+    either(
+      fc.record({ type: fc.constant('lifelineMoved'), view: drawing, object: card, position: rowOk }),
+      fc.record({ type: fc.constant('lifelineMoved'), view, object: lifeline, position: row }),
+    ),
+    either(
+      fc.record({ type: fc.constant('messageAdded'), view: drawing, kind: kindOk, from: card, to: card, text: textOk, position: maybe(rowOk), at: maybe(timeOk) }).map(strip),
+      fc
+        .record({
+          type: fc.constant('messageAdded'),
+          view,
+          kind: messageKind,
+          from: lifeline,
+          to: lifeline,
+          text,
+          operation: maybe(words),
+          connection: maybe(connection),
+          position: maybe(row),
+          fragment: maybe(fc.oneof(fragment, aFragment, fc.constant<unknown>(null))),
+          operand: maybe(fc.constantFrom<unknown>(0, 1, 2, -1, 0.5, '0', null)),
+          at: maybe(time),
+        })
+        .map(strip),
+    ),
+    either(
+      fc
+        .record({ type: fc.constant('messageEdited'), view: drawing, message: aMessage, kind: maybe(kindOk), from: maybe(card), to: maybe(card), text: maybe(textOk), operation: maybe(fc.constantFrom('', 'pay')) })
+        .map(strip),
+      fc
+        .record({
+          type: fc.constant('messageEdited'),
+          view,
+          message,
+          kind: maybe(messageKind),
+          from: maybe(lifeline),
+          to: maybe(lifeline),
+          text: maybe(text),
+          operation: maybe(words),
+          connection: maybe(connection),
+          at: maybe(time),
+        })
+        .map(strip),
+    ),
+    either(fc.record({ type: fc.constant('messageMoved'), view: drawing, message: aMessage, position: rowOk }), fc.record({ type: fc.constant('messageMoved'), view, message, position: row })),
+    either(fc.record({ type: fc.constant('messageRemoved'), view: drawing, message: aMessage }), fc.record({ type: fc.constant('messageRemoved'), view, message })),
+    either(
+      fc.oneof(
+        fc
+          .record({
+            type: fc.constant('fragmentAdded'),
+            view: drawing,
+            operator: fc.constantFrom('alt', 'opt', 'loop', 'par', 'break', 'critical'),
+            operands: fc.array(fc.record({ guard: maybe(fc.constantFrom('ok', ' else ', '')), messages: fc.uniqueArray(aMessage, { maxLength: 2 }) }).map(strip), { minLength: 1, maxLength: 2 }),
+            covers: maybe(fc.uniqueArray(card, { maxLength: 2 })),
+          })
+          .map(strip),
+        fc.record({ type: fc.constant('fragmentAdded'), view: drawing, operator: fc.constant('ref'), operands: fc.constant([]), text: fc.constantFrom('Pay', ' Ship '), interaction: maybe(interaction) }).map(strip),
+      ),
+      fc
+        .record({
+          type: fc.constant('fragmentAdded'),
+          view,
+          operator,
+          operands,
+          text: maybe(fc.oneof(words, fc.constantFrom('Pay', ' Pay '))),
+          covers: maybe(covers),
+          interaction: maybe(interaction),
+        })
+        .map(strip),
+    ),
+    either(
+      fc
+        .record({
+          type: fc.constant('fragmentEdited'),
+          view: drawing,
+          fragment: aFragment,
+          operator: maybe(fc.constantFrom('alt', 'opt', 'loop', 'ref')),
+          guards: maybe(fc.array(fc.constantFrom('ok', '', ' x '), { maxLength: 2 })),
+          text: maybe(fc.constantFrom('Pay', '')),
+          covers: maybe(fc.uniqueArray(card, { maxLength: 2 })),
+        })
+        .map(strip),
+      fc
+        .record({
+          type: fc.constant('fragmentEdited'),
+          view,
+          fragment,
+          operator: maybe(operator),
+          guards: maybe(fc.oneof({ arbitrary: fc.array(fc.oneof(words, fc.constantFrom('[a]', ' ')), { maxLength: 3 }), weight: 5 }, { arbitrary: fc.constantFrom<unknown>('ab', null, 3), weight: 1 })),
+          text: maybe(fc.oneof(words, fc.constantFrom('Pay', ' '))),
+          covers: maybe(covers),
+          interaction: maybe(fc.oneof(interaction, fc.constantFrom<unknown>('', ' ', 'a b', null))),
+        })
+        .map(strip),
+    ),
+    either(fc.record({ type: fc.constant('fragmentRemoved'), view: drawing, fragment: aFragment }), fc.record({ type: fc.constant('fragmentRemoved'), view, fragment })),
+    either(
+      fc.record({ type: fc.constant('stateChangeAdded'), view: drawing, lifeline: card, at: timeOk, state: textOk }),
+      fc.record({ type: fc.constant('stateChangeAdded'), view, lifeline, at: time, state: text }),
+    ),
+    fc.record({ type: fc.constant('stateChangeEdited'), view, change, at: maybe(time), state: maybe(text) }).map(strip),
+    fc.record({ type: fc.constant('stateChangeRemoved'), view, change }),
+    either(
+      fc.record({ type: fc.constant('timeConstraintAdded'), view: drawing, lifeline: card, from: fc.integer({ min: 0, max: 3 }), to: maybe(timeOk), text: fc.constantFrom('< 3 s', '{t..t+2}') }).map(strip),
+      fc.record({ type: fc.constant('timeConstraintAdded'), view, lifeline, from: time, to: maybe(time), text }).map(strip),
+    ),
+    fc.record({ type: fc.constant('timeConstraintRemoved'), view, constraint }),
+    fc.record({ type: fc.constant('timelineStyled'), view, lifeline, style }),
   ]
 }
 
@@ -1171,11 +1353,15 @@ function framesOf(ws: Workspace, view: fc.Arbitrary<string>, object: fc.Arbitrar
  * A start and a log of up to 16 events: mostly of one family, so its events meet each other
  * (make a tag, remove it, make another), now and then of any family.
  */
-const logs = fc.tuple(fc.constantFrom(...starts), fc.constantFrom(...plainStarts), fc.nat()).chain(([rich, plainOne, n]) => {
-  // The boxes (family 0) come up in three logs of seven, from a plain workspace, which the
-  // core takes; the other families in one of seven each, from the richest workspaces.
-  const pickFamily = n % 7 < 3 ? 0 : (n % 7) - 2
-  const start = pickFamily === 0 ? plainOne : rich
+/** The plain starts that draw an interaction: where the interactions' family (5) starts. */
+const drawnStarts = plainStarts.filter((ws) => ws.views.some((v) => v.interaction !== undefined))
+
+const logs = fc.tuple(fc.constantFrom(...starts), fc.constantFrom(...plainStarts), fc.constantFrom(...drawnStarts), fc.nat()).chain(([rich, plainOne, drawn, n]) => {
+  // The boxes (family 0) come up in three logs of eight, from a plain workspace, which the
+  // core takes; the interactions (family 5) in one of eight, from one that draws an interaction;
+  // the other families in one of eight each, from the richest workspaces.
+  const pickFamily = n % 8 < 3 ? 0 : (n % 8) - 2
+  const start = pickFamily === 0 ? plainOne : pickFamily === 5 ? drawn : rich
   const families = familiesOf(start)
   const family = families[pickFamily]!
   const event = fc.oneof({ arbitrary: fc.oneof(...family), weight: 4 }, { arbitrary: fc.oneof(...families.flat()), weight: 1 }) as fc.Arbitrary<WorkspaceEvent>

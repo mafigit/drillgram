@@ -28,7 +28,76 @@ const added = (view: string, kind: string, name: string, extra: object = {}) =>
 const line = (view: string, from: string, to: string) =>
   ({ type: 'connected', view, from, to, label: 'Uses' }) as WorkspaceEvent
 
+/** `workspacesGathered` onto the Overview, of sources written as [workspace, name, boxes, relationships]. */
+const gathered = (...sources: [string, string, object[], object[]][]) =>
+  ({
+    type: 'workspacesGathered',
+    view: 'landscape',
+    sources: sources.map(([workspace, name, boxes, relationships]) => ({ workspace, name, boxes, relationships })),
+  }) as WorkspaceEvent
+const person = (id: string, name: string, extra: object = {}) => ({ id, kind: 'person', name, ...extra })
+const system = (id: string, name: string, extra: object = {}) => ({ id, kind: 'softwareSystem', name, ...extra })
+
 export const CRAFTED: Crafted[] = [
+  {
+    why: 'a box two teams have, one as its own and one as external, is one box with two sources; the owner names it',
+    workspace: played(),
+    event: gathered(
+      ['team-a', 'Team A', [system('fleet', ' fleet  registry ', { external: true, description: 'Mentioned' })], []],
+      ['team-b', 'Team B', [system('reg', 'Fleet Registry', { description: ' Owns it ' }), person('ops', 'Ops')], [{ from: 'ops', to: 'reg', label: ' Runs ' }]],
+    ),
+  },
+  {
+    why: 'a box found on the Overview by its kind and its name, case and spaces aside; a part of a box is not',
+    workspace: played(added('landscape', 'softwareSystem', 'Web  Shop'), added('inside-Web__Shop', 'softwareSystem', 'Billing'), added('landscape', 'person', 'Billing')),
+    event: gathered(['team-a', 'Team A', [system('shop', ' web shop '), system('billing', 'BILLING')], [{ from: 'billing', to: 'shop' }]]),
+  },
+  {
+    why: 'new boxes take ids of their names: digits first, no letters, and __proto__ are numbered or prefixed',
+    workspace: played(added('landscape', 'box', 'Caf')),
+    event: gathered(['team-a', 'Team A', [system('a', '1st'), system('b', '__proto__'), system('c', 'Café'), person('d', '€€')], []]),
+  },
+  {
+    why: 'a new relationship takes the first free number after those there are',
+    workspace: played(added('landscape', 'box', 'A'), added('landscape', 'box', 'B'), line('landscape', 'A', 'B'), line('landscape', 'B', 'A'), { type: 'connectionRemoved', connection: 'c1' }),
+    event: gathered(['team-a', 'Team A', [person('x', 'X'), system('y', 'Y')], [{ from: 'x', to: 'y', technology: ' HTTPS ' }]]),
+  },
+  {
+    why: 'a relationship found between the same two boxes by its label; one of another label is new',
+    workspace: played(added('landscape', 'person', 'Customer'), added('landscape', 'softwareSystem', 'Shop'), line('landscape', 'Customer', 'Shop')),
+    event: gathered(['team-a', 'Team A', [person('c', 'Customer'), system('s', 'Shop')], [{ from: 'c', to: 's', label: ' uses ' }, { from: 's', to: 'c', label: 'Mails' }]]),
+  },
+  {
+    why: 'gathered again as it was: nothing changes',
+    workspace: played(gathered(['team-a', 'Team A', [person('c', 'Customer', { external: true }), system('s', 'Shop')], [{ from: 'c', to: 's', label: 'Uses' }]])),
+    event: gathered(['team-a', 'Team A', [person('c', 'Customer', { external: true }), system('s', 'Shop')], [{ from: 'c', to: 's', label: 'Uses' }]]),
+  },
+  {
+    why: 'a box its source no longer has goes with its relationships, unless another source has it; a source renamed renames its links',
+    workspace: played(
+      gathered(
+        ['team-a', 'Team A', [person('c', 'Customer'), system('s', 'Shop'), system('p', 'Payments')], [{ from: 'c', to: 's' }, { from: 's', to: 'p' }]],
+        ['team-b', 'Team B', [system('pay', 'Payments', { external: true })], []],
+      ),
+    ),
+    event: gathered(['team-a', 'Team A renamed', [system('s', 'Shop')], []]),
+  },
+  {
+    why: 'the owner lets a box go: what only mentions it says its name and makes it external',
+    workspace: played(
+      gathered(['team-a', 'Team A', [system('p', 'Payments', { description: 'Pays' })], []], ['team-b', 'Team B', [system('pay', 'payments', { external: true })], []]),
+    ),
+    event: gathered(['team-a', 'Team A', [], []]),
+  },
+  {
+    why: 'a gathered box stays where it is when its source gathers it again into a box: its links find it',
+    workspace: played(
+      gathered(['team-a', 'Team A', [system('s', 'Shop')], []]),
+      added('landscape', 'softwareSystem', 'Outer'),
+      { type: 'objectMovedInto', object: 'Shop', into: 'Outer' },
+    ),
+    event: gathered(['team-a', 'Team A', [system('s', 'Shop'), system('t', 'Shop')], [{ from: 's', to: 't' }]]),
+  },
   {
     why: 'a note taken off the middle of its card is as far from free room above as below: the upper place wins',
     workspace: {

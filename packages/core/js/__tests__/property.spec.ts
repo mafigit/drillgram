@@ -4,7 +4,7 @@
 // every step both must hold the same workspace and say alike whether the step changed anything.
 // A new ported family adds its events to `eventOf` below.
 import { readFile } from 'node:fs/promises'
-import { applyEvent, parseWorkspace, sanitiseSvg } from '@drillgram/model'
+import { applyEvent, landscapeOf, parseWorkspace, sanitiseSvg } from '@drillgram/model'
 import type { Workspace, WorkspaceEvent } from '@drillgram/model'
 import fc from 'fast-check'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -339,7 +339,7 @@ function familiesOf(ws: Workspace): fc.Arbitrary<object>[][] {
   )
   const prefix = fc.constantFrom('acme', 'acme', 'Acme', 'a-b', '')
   return [
-    boxesOf(ws),
+    [...boxesOf(ws), ...gatheredOf(ws)],
     [
       fc.record({
         type: fc.constant('iconsImported'),
@@ -744,6 +744,72 @@ function boxesOf(ws: Workspace): fc.Arbitrary<object>[] {
     fc.record({ type: fc.constant('exampleAdded'), view, example: maybe(fc.constantFrom<unknown>(...EXAMPLE_IDS, 'nope', null)), edition: maybe(fc.constantFrom<unknown>(1, 2, null, '1')) }).map(strip),
     // A view drawn in C4 or in no notation (J93); the others of UML and SysML, and what is none.
     fc.record({ type: fc.constant('viewNotationSet'), view, notation: maybe(fc.constantFrom<unknown>('c4', 'c4', 'c4', 'umlClass', 'sysmlGeneral', 'bogus', 3, null)) }).map(strip),
+  ]
+}
+
+const TEAMS = [
+  { workspace: 'team-0', name: 'Payments team' },
+  { workspace: 'team-1', name: 'Retail team' },
+  { workspace: 'team-2', name: 'Fleet team' },
+]
+
+/** What the plain starts give a landscape (J99), as `landscapeOf` reads them, each as one of the teams. */
+const LANDSCAPES = plainStarts
+  .slice(0, 12)
+  .map((start, i) => landscapeOf(start, TEAMS[i % 3]!.workspace, TEAMS[i % 3]!.name))
+  .filter((source) => source.boxes.length > 0)
+
+/**
+ * Sources gathered onto the Overview (J99): the starts' landscapes, this workspace's own, and
+ * made-up ones of three teams that keep their ids from one gathering to the next, so that boxes
+ * are linked, found by their names, added, renamed, held as external and let go.
+ */
+function gatheredOf(ws: Workspace): fc.Arbitrary<object>[] {
+  const named = ws.model.objects.filter((o) => o.parent === undefined).slice(0, 6).map((o) => o.name)
+  const names = [...named, ...named.map((n) => ` ${n.toUpperCase()} `), 'Shop', ' shop ', 'Shop  front', 'shop front', '1st', '__proto__', 'Café', 'a-b']
+  const often = <T>(good: fc.Arbitrary<T>, odd: unknown[]) => fc.oneof({ arbitrary: good, weight: 20 }, { arbitrary: fc.constantFrom<unknown>(...odd), weight: 1 })
+  const boxId = fc.constantFrom('p1', 'p2', 's1', 's2', 's3')
+  const box = fc
+    .record({
+      id: often(boxId, [' ', 3]),
+      kind: often(fc.constantFrom('person', 'softwareSystem'), ['container', null]),
+      name: often(fc.constantFrom(...names), ['', ' ', null]),
+      description: maybe(often(fc.constantFrom('Sells books', ' ', ' Pays ', ''), [3])),
+      external: maybe(fc.constantFrom<unknown>(true, true, true, false, 1, '', 'yes')),
+    })
+    .map(strip)
+  const relationship = fc
+    .record({
+      from: often(boxId, ['']),
+      to: often(boxId, ['']),
+      label: maybe(often(fc.constantFrom('Pays', ' pays ', 'Reads', ''), [3])),
+      technology: maybe(often(fc.constantFrom('HTTPS', ' ', ' JSON '), [null])),
+    })
+    .map(strip)
+  const made = fc
+    .record({
+      team: fc.constantFrom(...TEAMS),
+      name: fc.constantFrom<string | undefined>(undefined, undefined, undefined, 'Renamed team'),
+      boxes: fc.array(box, { maxLength: 4 }),
+      relationships: fc.array(relationship, { maxLength: 4 }),
+    })
+    .map(({ team, name, boxes, relationships }) => ({ workspace: team.workspace, name: name ?? team.name, boxes, relationships }))
+  const own = TEAMS.map((team) => landscapeOf(ws, team.workspace, team.name))
+  const source = fc.oneof(
+    { arbitrary: made, weight: 6 },
+    { arbitrary: fc.constantFrom(...LANDSCAPES, ...own), weight: 3 },
+    { arbitrary: fc.constantFrom<unknown>(null, { workspace: 'team-0' }, { workspace: ' ', name: 'x', boxes: [], relationships: [] }), weight: 1 },
+  )
+  const view = fc.oneof({ arbitrary: fc.constant('landscape'), weight: 6 }, { arbitrary: fc.constantFrom(...ws.views.map((v) => v.id), 'inside-a', 'nope'), weight: 1 })
+  return [
+    fc
+      .record({
+        type: fc.constant('workspacesGathered'),
+        view,
+        sources: fc.oneof({ arbitrary: fc.array(source, { maxLength: 3 }), weight: 12 }, { arbitrary: fc.constantFrom<unknown>(null, 'x', {}), weight: 1 }),
+        update: maybe(fc.constant(true)),
+      })
+      .map(strip),
   ]
 }
 

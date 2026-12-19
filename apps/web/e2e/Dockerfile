@@ -48,7 +48,7 @@ RUN go vet ./... && /src/bin/with-postgres go test ./... && CGO_ENABLED=0 go bui
 COPY deploy/licences/go-modules.tpl /go-modules.tpl
 RUN go run github.com/google/go-licenses/v2@v2.0.1 report ./... --ignore github.com/mafigit/drillgram --template /go-modules.tpl > /go-modules.tsv
 
-FROM mcr.microsoft.com/playwright:v1.64.1-noble
+FROM mcr.microsoft.com/playwright:v1.65.2-noble
 
 # The journeys run against the server on a PostgreSQL of its own (e2e/serve, bin/with-postgres):
 # the same PostgreSQL as the server's tests have above.

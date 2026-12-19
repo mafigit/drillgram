@@ -10,7 +10,7 @@ use crate::boxes::{self, point_arg, size_arg};
 use crate::event::{self, Applied, NotApplied};
 use crate::model::Workspace;
 use crate::{
-    decisions, examples, frames, gather, hints, icons, js, key, loaded, opened, tags,
+    decisions, examples, frames, gather, hints, icons, imported, js, key, loaded, opened, tags,
 };
 
 /// The kinds of event the core applies as the reference does. The rest is listed by the ratchet
@@ -86,6 +86,8 @@ pub const PORTED: &[&str] = &[
     "exampleAdded",
     // People and software systems of other workspaces gathered onto the Overview (J99).
     "workspacesGathered",
+    // A diagram written as text (Mermaid, D2) or drawn, brought onto a view.
+    "diagramImported",
 ];
 
 /// The changes that bring views as they were saved: what their frames came over stays (`LOADS`).
@@ -563,6 +565,20 @@ fn applied<'a>(ws: &'a Workspace, event: &Value, kind: &str) -> Applied<Cow<'a, 
             let view = text("view")?;
             on_view(ws, view, |w| {
                 boxes::set_view_notation(w, view, get("notation"))
+            })?
+        }
+        "diagramImported" => {
+            let view = text("view")?;
+            let as_drawn = get("asDrawn") == Some(&Value::Bool(true));
+            on_view(ws, view, |w| {
+                imported::import_diagram(
+                    w,
+                    view,
+                    get("diagram"),
+                    get("places"),
+                    get("inside"),
+                    as_drawn,
+                )
             })?
         }
         "workspacesGathered" => match get("sources") {

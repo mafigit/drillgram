@@ -82,6 +82,14 @@ changed" as `gatherSources` does, by the model written as JSON text. The core co
 model, which is the same answer as long as the model's keys and each source link's come in the
 order the editor writes them; a loaded workspace whose do not answers "not ported".
 
+A diagram brought onto a view (`diagramImported`; `src/imported.rs`) is ported for what a plain
+workspace holds: boxes, relationships, a boundary, boxes inside others with the views inside
+them, frames of the file and sticky notes stuck on cards, at the places given or on free slots
+(`placeEach`). `validateDiagram` is ported for that: what it refuses changes nothing. A diagram
+with a notation, an interaction, UML, SysML or drawn figures, a deployment diagram (`importDeployment`)
+and anything the reference would read otherwise than as text or numbers answer "not ported".
+Even an empty diagram makes a new workspace in the reference, and so in the core.
+
 ## Porting a family of events
 
 - Read the reference in `packages/model` and what `applyEvent` does around it (the `kept…` chain

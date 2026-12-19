@@ -125,4 +125,55 @@ export const CRAFTED: Crafted[] = [
     ),
     event: { type: 'objectEdited', object: 'Note', name: 'Note', details: { shape: '' } },
   },
+  {
+    why: 'a card moved out of the box a view is inside stays on its other view as a neighbour, but leaves the frame it was in',
+    workspace: played(
+      added('landscape', 'softwareSystem', 'Shop'),
+      added('inside-Shop', 'container', 'API'),
+      added('inside-Shop', 'container', 'Worker'),
+      line('inside-Shop', 'Worker', 'API'),
+      { type: 'cardsGrouped', view: 'inside-Shop', objects: ['API', 'Worker'], name: 'Cluster' },
+      { type: 'viewAdded', view: 'inside-Shop', name: 'Copy', copy: true },
+    ),
+    event: { type: 'objectMovedInto', object: 'API' } as WorkspaceEvent,
+  },
+  {
+    why: 'a container deployed on a node that is made a plain box is deployed there no more',
+    workspace: played(
+      added('landscape', 'deploymentNode', 'Laptop'),
+      added('landscape', 'container', 'Web'),
+      added('landscape', 'container', 'Api'),
+      line('landscape', 'Web', 'Api'),
+      { type: 'objectPlaced', view: 'inside-Laptop', object: 'Web' },
+      { type: 'objectPlaced', view: 'inside-Laptop', object: 'Api' },
+    ),
+    event: { type: 'objectKindChanged', object: 'Web', kind: 'box' } as WorkspaceEvent,
+  },
+  {
+    why: 'an external system made a container, a table made a cylinder, a node made infrastructure: what the new kind cannot carry goes',
+    workspace: played(
+      added('landscape', 'softwareSystem', 'Bank', { details: { external: true } }),
+      added('landscape', 'container', 'Orders', { details: { shape: 'table', columns: [{ name: 'id' }] } }),
+      added('landscape', 'deploymentNode', 'Server', { details: { instances: '3' } }),
+    ),
+    event: {
+      type: 'changesApplied',
+      events: [
+        { type: 'objectKindChanged', object: 'Bank', kind: 'container' },
+        { type: 'objectKindChanged', object: 'Orders', kind: 'container', shape: 'cylinder' },
+        { type: 'objectKindChanged', object: 'Server', kind: 'infrastructureNode' },
+      ],
+    } as WorkspaceEvent,
+  },
+  {
+    why: 'a box that keeps its kind takes another icon, or another technology',
+    workspace: played(added('landscape', 'container', 'Store', { details: { technology: 'Go', shape: 'icon', icons: ['postgresql'] } })),
+    event: {
+      type: 'changesApplied',
+      events: [
+        { type: 'objectKindChanged', object: 'Store', kind: 'container', shape: 'icon', icon: 'aws-lambda' },
+        { type: 'objectKindChanged', object: 'Store', kind: 'container', shape: 'icon', technology: 'Rust' },
+      ],
+    } as WorkspaceEvent,
+  },
 ]

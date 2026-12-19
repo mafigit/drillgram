@@ -351,6 +351,7 @@ function boxesOf(ws: Workspace): fc.Arbitrary<object>[] {
   const pick = (known: string[]) => fc.oneof({ arbitrary: fc.constantFrom(...known), weight: 4 }, { arbitrary: awkward, weight: 1 })
   const made = ['a', 'a2', 'b', 'Note', 'Note2', 'Table']
   const object = pick([...ws.model.objects.map((o) => o.id), ...made])
+  const arranged = arrangedOf(ws)
   // The notes, stuck or loose, so that detaching and moving them comes up often.
   const notes = [...ws.model.objects.filter((o) => o.shape === 'stickyNote').map((o) => o.id), ...ws.views.flatMap((v) => Object.keys(v.attached ?? {})), 'Note']
   const note = fc.oneof({ arbitrary: fc.constantFrom(...notes), weight: 3 }, { arbitrary: object, weight: 1 })
@@ -539,7 +540,78 @@ function boxesOf(ws: Workspace): fc.Arbitrary<object>[] {
         { arbitrary: fc.constantFrom<unknown>([null], ['a'], undefined, {}), weight: 1 },
       ),
     }),
+    // A box moved into another or out to the top (J121), made another kind (#58), a view laid out (the engine's answer).
+    fc.record({ type: fc.constant('objectMovedInto'), object, into: maybe(fc.oneof({ arbitrary: object, weight: 4 }, { arbitrary: fc.constantFrom<unknown>(null, 3), weight: 1 })) }).map(strip),
+    fc
+      .record({
+        type: fc.constant('objectKindChanged'),
+        object,
+        kind,
+        shape: maybe(fc.constantFrom<unknown>('cylinder', 'stickyNote', 'table', 'bogus', null)),
+        technology: maybe(fc.constantFrom<unknown>('Go', ' Rust ', '', ' ', null)),
+        icon: maybe(fc.constantFrom<unknown>('postgresql', 'aws-lambda', 3)),
+        pseudostate: maybe(fc.constantFrom<unknown>('initial', null)),
+      })
+      .map(strip),
+    // The kind a box has, its shape kept or changed: only the icon, the technology or a little more changes.
+    ...(ws.model.objects.length
+      ? [
+          fc
+            .constantFrom(...ws.model.objects)
+            .chain((o) =>
+              fc.record({
+                type: fc.constant('objectKindChanged'),
+                object: fc.constant(o.id),
+                kind: fc.oneof({ arbitrary: fc.constant(o.kind), weight: 2 }, { arbitrary: kind, weight: 1 }),
+                shape: fc.oneof({ arbitrary: fc.constant(o.shape), weight: 2 }, { arbitrary: maybe(fc.constantFrom<unknown>('cylinder', 'table', 'icon')), weight: 1 }),
+                technology: maybe(fc.constantFrom<unknown>(o.technology ?? 'Go', 'Go', ' Rust ', '')),
+                icon: maybe(fc.constantFrom<unknown>(o.icons?.[0] ?? 'postgresql', 'postgresql', 'aws-lambda')),
+              }),
+            )
+            .map(strip),
+        ]
+      : []),
+    fc.record({
+      type: fc.constant('viewArranged'),
+      view,
+      cards: fc.oneof(
+        {
+          arbitrary: fc.array(fc.record({ object, to: fc.oneof({ arbitrary: place, weight: 6 }, { arbitrary: fc.constantFrom<unknown>({ x: '1', y: 2 }), weight: 1 }), size }), {
+            minLength: 1,
+            maxLength: 4,
+          }),
+          weight: 6,
+        },
+        { arbitrary: fc.constantFrom<unknown>([null], [{ object: 'a' }], 'x', undefined), weight: 1 },
+      ),
+    }),
+    ...(arranged.length ? [fc.constantFrom(...arranged)] : []),
   ]
+}
+
+/**
+ * Layouts as the engine answers them: every card of a start's view, or the first few, spread on a
+ * wide grid with room between, keeping or swapping sizes; so arranging is taken, not refused. And
+ * one that lists a card twice, which is refused.
+ */
+function arrangedOf(ws: Workspace): object[] {
+  return ws.views.flatMap((v) => {
+    const ids = Object.keys(v.positions)
+    if (!ids.length) return []
+    const spread = (few: string[], wide: boolean) => ({
+      type: 'viewArranged',
+      view: v.id,
+      cards: few.map((object, i) => {
+        const was = v.sizes?.[object] ?? { width: 220, height: 120 }
+        return {
+          object,
+          to: { x: 40 + (i % 5) * 1200 + 4000, y: 40 + Math.floor(i / 5) * 900 },
+          size: wide ? { width: was.width + 20, height: was.height } : was,
+        }
+      }),
+    })
+    return [spread(ids, false), spread(ids, true), spread(ids.slice(0, 2), false), spread([...ids, ids[0]!], false)]
+  })
 }
 
 /** The events of frames (J52, J79), aimed at the frames of `ws` and those a log makes (`g1`, `g2`). */

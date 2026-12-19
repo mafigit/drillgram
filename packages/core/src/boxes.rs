@@ -2488,6 +2488,40 @@ pub fn arrange_view<'a>(
     Ok(Cow::Owned(with_view(ws, arranged)))
 }
 
+/// `VIEW_NOTATIONS`: the notations a view may be drawn in.
+const VIEW_NOTATIONS: &[&str] = &[
+    "c4", "umlClass", "umlUseCase", "umlSequence", "umlState", "umlActivity", "umlCommunication",
+    "umlComponent", "umlCompositeStructure", "umlDeployment", "umlPackage", "umlObject",
+    "umlProfile", "umlInteractionOverview", "umlTiming", "sysmlGeneral", "sysmlInterconnection",
+    "sysmlActionFlow", "sysmlStateTransition", "sysmlSequence",
+];
+
+/// `setViewNotation` for C4 or none: a view drawn in a notation, or in none (absent). A notation
+/// of UML or SysML is not ported; what is no notation changes nothing.
+pub fn set_view_notation<'a>(
+    ws: &'a Workspace,
+    view_id: &str,
+    notation: Option<&Value>,
+) -> Applied<Cow<'a, Workspace>> {
+    let Some(view) = find_view(ws, view_id) else {
+        return Ok(Cow::Borrowed(ws));
+    };
+    let notation = match notation {
+        None => None,
+        Some(Value::String(n)) if n == "c4" => Some(n.clone()),
+        Some(Value::String(n)) if VIEW_NOTATIONS.contains(&n.as_str()) => {
+            return Err(unported("a notation of UML or SysML"));
+        }
+        Some(_) => return Ok(Cow::Borrowed(ws)),
+    };
+    if view.notation == notation {
+        return Ok(Cow::Borrowed(ws));
+    }
+    let mut drawn = view.clone();
+    drawn.notation = notation;
+    Ok(Cow::Owned(with_view(ws, drawn)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

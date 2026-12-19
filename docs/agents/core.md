@@ -55,8 +55,8 @@ by one, a trim left out), see a check fail, put it back.
 A family can be ported before what it runs into. The boxes (`src/boxes.rs`), the frames of
 groups (`src/frames.rs`) and views inside a box with their neighbours, deployments, boundaries
 and System Context views (`src/opened.rs`, all from `workspace.ts`) take only a workspace
-without UML, SysML or interactions, and no notation but C4's on a System Context view (`plain`
-in `src/events.rs`), and an event that brings none of those. For such a workspace the rest of
+without UML, SysML or interactions, and no notation but C4's (`plain` in `src/events.rs`; C4
+is a hint only the hints read), and an event that brings none of those. For such a workspace the rest of
 `applyEvent`'s chain after a change (`keptPorts`, `keptNestedParts`, the SysML and interaction
 keepers) leaves it as it is: no port stands on a box or a frame. So the chain is ported as far as
 it does something. Everything else answers "not ported". A family that takes on more widens the gate,

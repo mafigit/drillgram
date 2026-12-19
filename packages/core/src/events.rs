@@ -74,6 +74,8 @@ pub const PORTED: &[&str] = &[
     "objectMovedInto",
     "objectKindChanged",
     "viewArranged",
+    // A view drawn in C4 or in no notation (J93).
+    "viewNotationSet",
 ];
 
 /// The workspace after an event.
@@ -141,7 +143,7 @@ pub fn apply_event<'a>(ws: &'a Workspace, event: &Value) -> Applied<Cow<'a, Work
 }
 
 /// Whether a workspace holds only what the ported part of the reducer knows: no UML, no SysML,
-/// no interactions and no notation but C4's on a System Context view. For such a workspace the
+/// no interactions and no notation but C4's. For such a workspace the
 /// rest of the chain after a change (`keptSysmlSources`, `keptInheritedFeatures`,
 /// `keptInteractionsAfter`, `keptPorts`, `keptNestedParts`) leaves it as it is: no port stands on
 /// a box or a frame.
@@ -159,13 +161,17 @@ fn plain(ws: &Workspace) -> bool {
         && ws.views.iter().all(|v| {
             v.interaction.is_none()
                 && v.sysml.is_none()
-                // A System Context view (J95) is drawn in C4, as it starts.
-                && (v.notation.is_none() || (v.context.is_some() && v.notation.as_deref() == Some("c4")))
+                // C4 is a hint only the hints read (J93); a System Context view (J95) starts in it.
+                && v.notation.as_deref().is_none_or(|n| n == "c4")
         })
 }
 
 /// Whether an event brings UML, SysML or a notation with it, which `plain` keeps out.
 fn brings_more(event: &Value) -> bool {
+    // A view's notation: `viewNotationSet` itself tells C4 from the others.
+    if event.get("type").and_then(Value::as_str) == Some("viewNotationSet") {
+        return false;
+    }
     const MORE: &[&str] = &["uml", "sysml", "notation", "interaction", "expose"];
     let has = |v: Option<&Value>| {
         v.and_then(Value::as_object)
@@ -473,6 +479,10 @@ fn applied<'a>(ws: &'a Workspace, event: &Value, kind: &str) -> Applied<Cow<'a, 
                 icon: get("icon"),
             },
         )?,
+        "viewNotationSet" => {
+            let view = text("view")?;
+            on_view(ws, view, |w| boxes::set_view_notation(w, view, get("notation")))?
+        }
         "viewArranged" => {
             let view = text("view")?;
             on_view(ws, view, |w| boxes::arrange_view(w, view, get("cards")))?

@@ -37,7 +37,7 @@ const plain = (ws: Workspace) =>
   !ws.sysmlSources &&
   ws.model.objects.every((o) => !o.uml && !o.sysml) &&
   ws.model.connections.every((c) => !c.uml && !c.sysml && !c.messages && !c.constraints) &&
-  ws.views.every((v) => !v.interaction && !v.sysml && (!v.notation || (v.context !== undefined && v.notation === 'c4')))
+  ws.views.every((v) => !v.interaction && !v.sysml && (!v.notation || v.notation === 'c4'))
 
 /** How many frames a workspace's views have. */
 const frames = (ws: Workspace) => ws.views.reduce((n, v) => n + (v.groups?.length ?? 0), 0)
@@ -586,6 +586,8 @@ function boxesOf(ws: Workspace): fc.Arbitrary<object>[] {
       ),
     }),
     ...(arranged.length ? [fc.constantFrom(...arranged)] : []),
+    // A view drawn in C4 or in no notation (J93); the others of UML and SysML, and what is none.
+    fc.record({ type: fc.constant('viewNotationSet'), view, notation: maybe(fc.constantFrom<unknown>('c4', 'c4', 'c4', 'umlClass', 'sysmlGeneral', 'bogus', 3, null)) }).map(strip),
   ]
 }
 

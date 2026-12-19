@@ -66,7 +66,15 @@ describe('the core against the reference, on the corpus', () => {
         continue
       }
       if ('odd' in answer) {
+        // Only what the reference refuses too: a case it applies is one to compare.
         counts.odd++
+        let refused = false
+        try {
+          applyEvent(workspace, event)
+        } catch {
+          refused = true
+        }
+        if (!refused && wrong.length < 5) wrong.push(`${file}: ${event.type}: the core said ${answer.odd}, the reference applied it`)
         continue
       }
       counts.compared++

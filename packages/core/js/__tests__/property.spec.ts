@@ -31,13 +31,13 @@ const starts: Workspace[] = (() => {
   return [...seen.values()].sort((a, b) => richness(b) - richness(a)).slice(0, 40)
 })()
 
-/** Whether the core's box family takes a workspace: no UML, SysML, interactions or opened box (`plain` in events.rs). */
+/** Whether the core's box family takes a workspace: no UML, SysML or interactions (`plain` in events.rs). */
 const plain = (ws: Workspace) =>
   !ws.interactions &&
   !ws.sysmlSources &&
   ws.model.objects.every((o) => !o.uml && !o.sysml) &&
   ws.model.connections.every((c) => !c.uml && !c.sysml && !c.messages && !c.constraints) &&
-  ws.views.every((v) => !v.interaction && !v.sysml && !v.notation && v.scope === undefined)
+  ws.views.every((v) => !v.interaction && !v.sysml && (!v.notation || (v.context !== undefined && v.notation === 'c4')))
 
 /** How many frames a workspace's views have. */
 const frames = (ws: Workspace) => ws.views.reduce((n, v) => n + (v.groups?.length ?? 0), 0)
@@ -65,9 +65,79 @@ const plainStarts: Workspace[] = (() => {
   const flowing = all.filter((ws) => ws.views.some((v) => (v.flow?.steps.length ?? 0) > 0))
   // And those with frames, the more frames the better.
   const framed = all.filter((ws) => ws.views.some((v) => (v.groups?.length ?? 0) > 0)).sort((a, b) => frames(b) - frames(a))
+  // And those with boxes opened, the more views inside boxes, deployments, neighbours around a
+  // frame, System Context views and boundaries the better.
+  const opened = (ws: Workspace) =>
+    ws.views.reduce((n, v) => n + (v.scope !== undefined ? 2 : 0) + (v.deployed?.length ?? 0) + (v.around?.length ?? 0) + (v.context !== undefined ? 3 : 0) + (v.enclosing !== undefined ? 3 : 0), 0)
+  const inside = all.filter((ws) => opened(ws) > 0).sort((a, b) => opened(b) - opened(a))
+  const deploying = all.filter((ws) => ws.views.some((v) => v.deployed?.length))
   const richest = all.sort((a, b) => richness(b) - richness(a))
-  return [...richest.slice(0, 30), ...stuck.slice(0, 30), ...flowing.slice(0, 30), ...framed.slice(0, 30), ...richest.flatMap(framedBy).slice(0, 30)]
+  const emptyStart = all.find((ws) => ws.model.objects.length === 0 && ws.views.length === 1) ?? richest.at(-1)!
+  return [
+    ...richest.slice(0, 30),
+    ...stuck.slice(0, 30),
+    ...flowing.slice(0, 30),
+    ...framed.slice(0, 30),
+    ...richest.flatMap(framedBy).slice(0, 30),
+    ...inside.slice(0, 40),
+    ...deploying.slice(0, 20),
+    ...[emptyStart, ...richest.slice(0, 9)].flatMap(shopIn),
+  ]
 })()
+
+/**
+ * A start the model makes with its own events, for what the corpus has too little of: a software
+ * system of containers, a component and code, with people and another system around it, deployed
+ * in two environments (J83, J91), one node also on the Overview. Opened boxes see neighbours above
+ * and below, siblings inside the boundary of the box around (J96), three in a row and more.
+ */
+function shopIn(ws: Workspace): Workspace[] {
+  let made = ws
+  const add = (view: string, kind: string, name: string) => {
+    made = applyEvent(made, { type: 'objectAdded', view, kind, name } as WorkspaceEvent)
+    return made.model.objects.at(-1)!.id
+  }
+  const play = (...events: object[]) => {
+    for (const event of events) made = applyEvent(made, event as WorkspaceEvent)
+  }
+  const nextView = () => `view-${Math.max(0, ...made.views.map((v) => Number(/^view-(\d+)$/.exec(v.id)?.[1] ?? 0))) + 1}`
+  const root = made.views.some((v) => v.id === 'landscape') ? 'landscape' : made.views[0]?.id
+  if (root === undefined) return []
+  const shop = add(root, 'softwareSystem', 'Shop')
+  const [buyer, admin, clerk] = ['Buyer', 'Admin', 'Clerk'].map((name) => add(root, 'person', name))
+  const bank = add(root, 'softwareSystem', 'Bank')
+  const [api, store, worker] = ['API', 'Store', 'Worker'].map((name) => add(`inside-${shop}`, 'container', name))
+  const handler = add(`inside-${api}`, 'component', 'Handler')
+  const parser = add(`inside-${handler}`, 'code', 'Parser')
+  const line = (view: string, from: string, to: string) => ({ type: 'connected', view, from, to, label: 'Uses' })
+  play(
+    line(root, buyer!, shop),
+    line(root, admin!, shop),
+    line(root, clerk!, shop),
+    line(`inside-${shop}`, worker!, api!),
+    line(`inside-${shop}`, api!, store!),
+    line(`inside-${api}`, handler, store!),
+    line(`inside-${handler}`, parser, bank),
+  )
+  // People and the other system straight at the parts, after the parts' views were opened: no
+  // view shows both ends, so the lines go into the model as a file brings them.
+  made = { ...made, model: { ...made.model, connections: [...made.model.connections, { id: 'cx1', from: buyer!, to: api! }, { id: 'cx2', from: admin!, to: api! }, { id: 'cx3', from: api!, to: bank }] } }
+  const development = nextView()
+  play({ type: 'viewAdded', view: root, name: 'Development', copy: false })
+  const laptop = add(development, 'deploymentNode', 'Laptop')
+  play({ type: 'objectPlaced', view: `inside-${laptop}`, object: api }, { type: 'objectPlaced', view: `inside-${laptop}`, object: store })
+  const live = nextView()
+  play({ type: 'viewAdded', view: root, name: 'Live', copy: false })
+  const server = add(live, 'deploymentNode', 'Server')
+  const database = add(live, 'deploymentNode', 'Database server')
+  play(
+    { type: 'objectPlaced', view: `inside-${server}`, object: api },
+    { type: 'objectPlaced', view: `inside-${database}`, object: store },
+    // The server on the Overview too: its environment is still the first named view it is on.
+    { type: 'objectPlaced', view: root, object: server },
+  )
+  return [made]
+}
 
 /**
  * A start with frames the model made, which the corpus has few of: one around the first and third
@@ -287,10 +357,27 @@ function boxesOf(ws: Workspace): fc.Arbitrary<object>[] {
   const connection = pick(['missing', 'c1', 'c2', 'c3', ...ws.model.connections.map((c) => c.id)])
   const step = pick(['s1', 's2', 's3', ...ws.views.flatMap((v) => v.flow?.steps.map((s) => s.id) ?? [])])
   const position = maybe(fc.oneof(fc.integer({ min: -2, max: 5 }), fc.constantFrom<unknown>(1.5, '1', null)))
-  const view = pick([...ws.views.map((v) => v.id), 'landscape', 'view-1', 'view-2', 'inside-a'])
+  // The views of the start, those a log adds, and the views inside its boxes, opened or not yet.
+  // The next views a log adds are numbered after the start's.
+  const numbered = Math.max(0, ...ws.views.map((v) => Number(/^view-(\d+)$/.exec(v.id)?.[1] ?? 0)))
+  const added = [`view-${numbered + 1}`, `view-${numbered + 2}`]
+  // Boxes inside others whose own view or the views above are not opened yet.
+  const unopened = ws.model.objects.filter((o) => o.parent !== undefined && !ws.views.some((v) => v.scope === o.parent)).slice(0, 4)
+  const view = pick([
+    ...ws.views.map((v) => v.id),
+    'landscape',
+    'view-1',
+    'view-2',
+    ...added,
+    'inside-a',
+    ...ws.model.objects.slice(0, 8).map((o) => `inside-${o.id}`),
+    ...unopened.map((o) => `inside-${o.id}`),
+  ])
   // The flows of the start and the views a log adds (a flow among them, once `flowAdded` made it).
   const flowView = pick([...ws.views.filter((v) => v.flow).map((v) => v.id), 'view-1', 'view-2'])
   const objects = fc.array(object, { maxLength: 3 })
+  const lines = (id: string) => ws.model.connections.filter((c) => c.from === id || c.to === id).length
+  const linked = ws.model.objects.filter((o) => o.parent === undefined && lines(o.id) > 1).sort((a, b) => lines(b.id) - lines(a.id)).slice(0, 3).map((o) => o.id)
   // The middle between two cards of a view: inside the frame around both, where a card moved
   // there stays (it was taken there) and a card put there by the model goes out.
   const between = ws.views.flatMap((v) => {
@@ -441,6 +528,17 @@ function boxesOf(ws: Workspace): fc.Arbitrary<object>[] {
     fc.record({ type: fc.constant('flowStepRemoved'), view: flowView, step }),
     fc.record({ type: fc.constant('flowStyleSet'), view: flowView, style: fc.constantFrom('sequence', 'collaboration', 'bogus') }),
     ...framesOf(ws, view, object),
+    // Mostly the boxes of the Overview with the most lines: several in each row around it.
+    fc.record({ type: fc.constant('contextViewAdded'), object: linked.length ? fc.oneof({ arbitrary: fc.constantFrom(...linked), weight: 3 }, { arbitrary: object, weight: 1 }) : object }),
+    fc.record({ type: fc.constant('viewEnclosingSet'), view, shown: maybe(fc.constantFrom<unknown>(true, false, 'yes')) }).map(strip),
+    fc.record({
+      type: fc.constant('objectsCopied'),
+      view,
+      copies: fc.oneof(
+        { arbitrary: fc.array(fc.record({ object, at: maybe(place) }).map(strip), { minLength: 1, maxLength: 3 }), weight: 8 },
+        { arbitrary: fc.constantFrom<unknown>([null], ['a'], undefined, {}), weight: 1 },
+      ),
+    }),
   ]
 }
 

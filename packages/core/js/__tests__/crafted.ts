@@ -74,6 +74,240 @@ const portsOnFrames = (): Workspace =>
     { type: 'viewAdded', view: 'inside-C', name: 'Runtime' },
   )
 
+/** The id of the box of its own with this name (not a copy a part has from its definition). */
+const idOf = (ws: Workspace, name: string): string => ws.model.objects.find((o) => o.name === name && o.sysml?.inherited === undefined)!.id
+
+/** A box with SysML data added on a view. */
+const sysmlBox = (view: string, name: string, sysml: object) => added(view, 'box', name, { details: { sysml } })
+
+/**
+ * SysML parts (J152): a def Engine with a port, a part typed by another def and a junction, lines
+ * between them; a def Car with a part `engine` typed by nothing yet, and one of its own named as
+ * the engine's port.
+ */
+const engines = (...more: ((ws: Workspace) => object[])[]): Workspace => {
+  let ws = played(sysmlBox('landscape', 'Cylinder', { metaclass: 'PartDefinition' }))
+  ws = applyEvent(ws, sysmlBox(`inside-${idOf(ws, 'Cylinder')}`, 'spark', { metaclass: 'PortUsage' }))
+  ws = applyEvent(ws, sysmlBox('landscape', 'Engine', { metaclass: 'PartDefinition', shortName: 'E' }))
+  const engine = idOf(ws, 'Engine')
+  ws = [
+    sysmlBox(`inside-${engine}`, 'intake', { metaclass: 'PortUsage', type: 'Fuel', shortName: 'in1' }),
+    sysmlBox(`inside-${engine}`, 'piston one', { metaclass: 'PartUsage', type: 'Cylinder' }),
+    sysmlBox(`inside-${engine}`, 'bus', { metaclass: 'ConnectionUsage' }),
+    sysmlBox('landscape', 'Car', { metaclass: 'PartDefinition' }),
+  ].reduce<Workspace>((made, event) => applyEvent(made, event), ws)
+  const [intake, piston, car] = ['intake', 'piston one', 'Car'].map((name) => idOf(ws, name))
+  ws = [
+    { type: 'connected', view: `inside-${engine}`, from: intake, to: piston, sysml: { metaclass: 'ConnectionUsage', targetChain: "'piston one'.spark" } },
+    sysmlBox(`inside-${car}`, 'engine', { metaclass: 'PartUsage' }),
+    sysmlBox(`inside-${car}`, 'tank', { metaclass: 'PartUsage' }),
+  ].reduce<Workspace>((made, event) => applyEvent(made, event as WorkspaceEvent), ws)
+  for (const step of more) ws = step(ws).reduce<Workspace>((made, event) => applyEvent(made, event as WorkspaceEvent), ws)
+  return ws
+}
+/** The part `engine` typed by a name. */
+const typed = (type: string) => (ws: Workspace) => [{ type: 'objectEdited', object: idOf(ws, 'engine'), name: 'engine', details: { sysml: { metaclass: 'PartUsage', type } } }]
+
+/** Defs D1 to D10, each with a part `p` typed by the next: copies of copies, as deep as they go. */
+const deepDefs = (): Workspace => {
+  let ws = played()
+  for (let n = 1; n <= 10; n++) ws = applyEvent(ws, sysmlBox('landscape', `D${n}`, { metaclass: 'PartDefinition' }))
+  for (let n = 1; n <= 10; n++) ws = applyEvent(ws, sysmlBox(`inside-D${n}`, 'p', { metaclass: 'PartUsage', ...(n < 10 && { type: `D${n + 1}` }) }))
+  return ws
+}
+
+/** Parts x in x in x under a def X, a port y in the second and the third. */
+const xxx = (ws: Workspace): Workspace =>
+  [
+    sysmlBox('landscape', 'X', { metaclass: 'PartDefinition' }),
+    sysmlBox('inside-X', 'x', { metaclass: 'PartUsage' }),
+    sysmlBox('inside-x', 'x', { metaclass: 'PartUsage' }),
+    sysmlBox('inside-x', 'y', { metaclass: 'PortUsage' }),
+    sysmlBox('inside-x2', 'x', { metaclass: 'PartUsage' }),
+    sysmlBox('inside-x2', 'y', { metaclass: 'PortUsage' }),
+    sysmlBox('inside-x3', 'y', { metaclass: 'PortUsage' }),
+  ].reduce<Workspace>((made, event) => applyEvent(made, event), ws)
+
+/** The engine's copies placed on the view inside it, the line between them taken off that view. */
+const placedWithoutLine = (): Workspace => {
+  const ws = engines(typed('Engine'), (w) => [
+    { type: 'objectPlaced', view: `inside-${idOf(w, 'engine')}`, object: `${idOf(w, 'engine')}__${idOf(w, 'intake')}` },
+    { type: 'objectPlaced', view: `inside-${idOf(w, 'engine')}`, object: `${idOf(w, 'engine')}__${idOf(w, 'piston one')}` },
+  ])
+  return { ...ws, views: ws.views.map((v) => ({ ...v, connections: v.connections.filter((c) => !c.includes('__')) })) }
+}
+
+/** Port usages on four sides of a part B in a def A, with long names, one of them UML's port too when `uml`. */
+const namedPorts = (uml: boolean): Workspace =>
+  played(
+    sysmlBox('landscape', 'A', { metaclass: 'PartDefinition' }),
+    sysmlBox('inside-A', 'B', { metaclass: 'PartUsage' }),
+    ...['right of it', 'below it', 'left of it', 'above it'].map((side) =>
+      added('inside-B', 'box', `a long name of the port ${side}`, { details: { sysml: { metaclass: 'PortUsage' }, ...(uml && side === 'right of it' && { uml: { metaclass: 'Port' } }) } }),
+    ),
+  )
+
+/** The engine's copies on a flow inside it, with a junction's line between two of them. */
+const onFlow = (): Workspace => {
+  let ws = engines((w) => [{ type: 'connected', view: `inside-${idOf(w, 'Engine')}`, from: idOf(w, 'bus'), to: idOf(w, 'piston one'), sysml: { metaclass: 'EndFeatureMembership' } }], typed('Engine'))
+  ws = applyEvent(ws, { type: 'flowAdded', view: `inside-${idOf(ws, 'engine')}`, name: 'Flow' } as WorkspaceEvent)
+  return applyEvent(ws, { type: 'objectPlaced', view: ws.views.at(-1)!.id, object: `${idOf(ws, 'engine')}__${idOf(ws, 'bus')}` } as WorkspaceEvent)
+}
+
+const SYSML_CRAFTED: Crafted[] = [
+  { why: "a box of its own with the id a copy of a typed part would have: no copies of it either", workspace: engines((ws) => [sysmlBox('landscape', 'engine__pistonone', { metaclass: 'PartUsage' })]), event: typed('Engine')(engines())[0] as WorkspaceEvent },
+  {
+    why: "a def's line made no interconnection line: its copies go from the views that show them",
+    workspace: engines(typed('Engine'), (ws) => [
+      { type: 'objectPlaced', view: `inside-${idOf(ws, 'engine')}`, object: `${idOf(ws, 'engine')}__${idOf(ws, 'intake')}` },
+      { type: 'objectPlaced', view: `inside-${idOf(ws, 'engine')}`, object: `${idOf(ws, 'engine')}__${idOf(ws, 'piston one')}` },
+    ]),
+    event: { type: 'connectionTyped', connection: 'c1', sysml: { metaclass: 'Dependency' } } as WorkspaceEvent,
+  },
+  { why: 'a type in quotes with an escaped quote', workspace: engines((ws) => [sysmlBox('landscape', "Eng'ine", { metaclass: 'PartDefinition' })], (ws) => [sysmlBox(`inside-${ws.model.objects.at(-1)!.id}`, 'valve', { metaclass: 'PortUsage' })]), event: typed("'Eng\\'ine'")(engines())[0] as WorkspaceEvent },
+  { why: 'a line between copies taken off a view does not come back with a change of the views alone', workspace: placedWithoutLine(), event: { type: 'viewAdded', view: 'landscape', name: 'Other', copy: false } as WorkspaceEvent },
+  { why: 'no line between copies comes onto a flow', workspace: onFlow(), event: { type: 'objectPlaced', view: onFlow().views.at(-1)!.id, object: `${idOf(engines(), 'engine')}__${idOf(engines(), 'piston one')}` } as WorkspaceEvent },
+  {
+    why: "port usages' names outside on all four sides make the frame larger",
+    workspace: [
+      { type: 'objectsMoved', view: 'inside-A', moves: [{ object: 'alongnameoftheportleftofit', to: { x: 28, y: 80 } }] },
+      { type: 'objectsMoved', view: 'inside-A', moves: [{ object: 'alongnameoftheportaboveit', to: { x: 100, y: 28 } }] },
+    ].reduce<Workspace>((made, event) => applyEvent(made, event as WorkspaceEvent), namedPorts(false)),
+    event: { type: 'portAdded', view: 'inside-A', object: 'A', name: 'p', at: { x: -400, y: 100 } } as WorkspaceEvent },
+  { why: "a port usage that is UML's port too keeps its name inside", workspace: namedPorts(true), event: { type: 'portAdded', view: 'inside-A', object: 'A', name: 'p' } as WorkspaceEvent },
+  {
+    why: "an inherited port's name outside is marked ^",
+    workspace: engines(typed('Engine'), (ws) => [{ type: 'objectsMoved', view: `inside-${idOf(ws, 'Car')}`, moves: [{ object: idOf(ws, 'tank'), to: { x: 40, y: 400 } }] }]),
+    event: { type: 'portAdded', view: `inside-${idOf(engines(), 'Car')}`, object: idOf(engines(), 'Car'), name: 'p' } as WorkspaceEvent,
+  },
+  {
+    why: "a new pin counts the pins of its own box on its side, not a part's",
+    workspace: played(sysmlBox('landscape', 'drive', { metaclass: 'ActionUsage' }), sysmlBox('inside-drive', 'go', { metaclass: 'ActionUsage' }), sysmlBox('inside-go', 'speed', { metaclass: 'AttributeUsage', isParameter: true, direction: 'out' }), sysmlBox('inside-go', 'rate', { metaclass: 'AttributeUsage', isParameter: true, direction: 'out' })),
+    event: sysmlBox('inside-drive', 'torque', { metaclass: 'AttributeUsage', isParameter: true, direction: 'out' }),
+  },
+  { why: 'the SysML texts imported stay when an example is loaded', workspace: { ...played(), sysmlSources: [{ id: 's1', text: 'part def P;' }] } as Workspace, event: { type: 'exampleLoaded', example: 'bookshop' } as WorkspaceEvent },
+  { why: 'copies of copies go eight deep and no deeper', workspace: deepDefs(), event: sysmlBox('landscape', 'u', { metaclass: 'PartUsage', type: 'D1' }) },
+  {
+    why: 'a copy keeps nothing of the text its member was imported from',
+    workspace: engines(typed('Engine')),
+    event: { type: 'objectEdited', object: idOf(engines(), 'intake'), name: 'intake', details: { sysml: { metaclass: 'PortUsage', origin: { source: 's1', path: [0, 1], qualifiedName: 'Engine::intake' } } } } as WorkspaceEvent,
+  },
+  { why: "a box of its own with a copy's id: no copy then", workspace: engines((ws) => [sysmlBox('landscape', 'engine__intake', { metaclass: 'PartUsage' })]), event: typed('Engine')(engines())[0] as WorkspaceEvent },
+  { why: "a member's own parts are copied with it", workspace: engines(typed('Engine')), event: sysmlBox(`inside-${idOf(engines(), 'piston one')}`, 'ring', { metaclass: 'PortUsage' }) },
+  { why: "a def's line made no line of the interconnection view: its copies go", workspace: engines(typed('Engine')), event: { type: 'connectionTyped', connection: 'c1', sysml: { metaclass: 'Dependency' } } as WorkspaceEvent },
+  {
+    why: 'a line of its own from a copy keeps the chain up to it',
+    workspace: engines(typed('Engine')),
+    event: { type: 'connected', view: `inside-${idOf(engines(), 'Car')}`, from: `${idOf(engines(), 'engine')}__${idOf(engines(), 'intake')}`, to: idOf(engines(), 'tank'), sysml: { metaclass: 'ConnectionUsage' } } as WorkspaceEvent,
+  },
+  {
+    why: "a chain to a copy whose name is no basic name quotes it",
+    workspace: engines(typed('Engine'), (ws) => [{ type: 'objectPlaced', view: `inside-${idOf(ws, 'Car')}`, object: `${idOf(ws, 'engine')}__${idOf(ws, 'piston one')}` }]),
+    event: { type: 'connected', view: `inside-${idOf(engines(), 'Car')}`, from: idOf(engines(), 'tank'), to: `${idOf(engines(), 'engine')}__${idOf(engines(), 'piston one')}`, sysml: { metaclass: 'ConnectionUsage' } } as WorkspaceEvent,
+  },
+  {
+    why: 'a chain whose steps repeat a name: the end stands for the last step its owners say',
+    workspace: xxx(engines(typed('Engine'))),
+    event: { type: 'connected', view: 'inside-x', from: 'y', to: 'x2', sysml: { metaclass: 'ConnectionUsage', targetChain: 'x.x.y' } } as WorkspaceEvent,
+  },
+  {
+    why: 'a chain names a copy by its short name',
+    workspace: engines(typed('Engine')),
+    event: { type: 'connected', view: `inside-${idOf(engines(), 'Car')}`, from: idOf(engines(), 'tank'), to: idOf(engines(), 'engine'), sysml: { metaclass: 'ConnectionUsage', targetChain: 'engine.in1' } } as WorkspaceEvent,
+  },
+  {
+    why: 'a qualified type: the def whose owner the name says, not one in another package',
+    workspace: engines(
+      (ws) => [sysmlBox('landscape', 'Other', { metaclass: 'Package' }), sysmlBox('landscape', 'Pkg', { metaclass: 'Package' })],
+      (ws) => [sysmlBox(`inside-${idOf(ws, 'Other')}`, 'Engine', { metaclass: 'PartDefinition' }), sysmlBox(`inside-${idOf(ws, 'Pkg')}`, 'Engine', { metaclass: 'PartDefinition' })],
+      (ws) => ws.model.objects.filter((o) => o.name === 'Engine' && o.parent !== undefined).map((o) => sysmlBox(`inside-${o.id}`, `valve of ${o.parent}`, { metaclass: 'PortUsage' })),
+    ),
+    event: typed('Pkg::Engine')(engines())[0] as WorkspaceEvent,
+  },
+  { why: 'a type in quotes', workspace: engines(), event: typed("'Engine'")(engines())[0] as WorkspaceEvent },
+  {
+    why: "a line between copies taken off a view does not come back when a card moves",
+    workspace: placedWithoutLine(),
+    event: { type: 'objectsMoved', view: `inside-${idOf(engines(), 'engine')}`, moves: [{ object: `${idOf(engines(), 'engine')}__${idOf(engines(), 'piston one')}`, to: { x: 600, y: 600 } }] } as WorkspaceEvent,
+  },
+  { why: 'a part typed by a def gets copies of its parts, ports, junction and lines', workspace: engines(), event: typed('Engine')(engines())[0] as WorkspaceEvent },
+  { why: 'a part typed by a def by its short name', workspace: engines(), event: typed('E')(engines())[0] as WorkspaceEvent },
+  { why: 'a part typed no more lets its copies go, with their lines', workspace: engines(typed('Engine')), event: { type: 'objectEdited', object: idOf(engines(), 'engine'), name: 'engine', details: { sysml: { metaclass: 'PartUsage' } } } as WorkspaceEvent },
+  { why: "a member renamed renames its copies", workspace: engines(typed('Engine')), event: { type: 'objectRenamed', object: idOf(engines(), 'intake'), name: 'inlet' } as WorkspaceEvent },
+  { why: 'a member removed takes its copies and the copies of its lines', workspace: engines(typed('Engine')), event: { type: 'objectsRemoved', objects: [idOf(engines(), 'piston one')] } as WorkspaceEvent },
+  {
+    why: 'a part that has a box of its own named as a member gets no copy of it',
+    workspace: engines(typed('Engine'), (ws) => [sysmlBox(`inside-${idOf(ws, 'engine')}`, 'intake', { metaclass: 'PortUsage' })]),
+    event: { type: 'objectRenamed', object: idOf(engines(), 'bus'), name: 'bus two' } as WorkspaceEvent,
+  },
+  {
+    why: 'a line of its own to a copy keeps the chain down to it',
+    workspace: engines(typed('Engine')),
+    event: { type: 'connected', view: `inside-${idOf(engines(), 'Car')}`, from: idOf(engines(), 'tank'), to: `${idOf(engines(), 'engine')}__${idOf(engines(), 'intake')}`, sysml: { metaclass: 'FlowUsage', item: 'Fuel' } } as WorkspaceEvent,
+  },
+  {
+    why: "a line's chain reaching into a part's type ends on the port it names",
+    workspace: engines(typed('Engine')),
+    event: { type: 'connected', view: `inside-${idOf(engines(), 'Car')}`, from: idOf(engines(), 'tank'), to: idOf(engines(), 'engine'), sysml: { metaclass: 'ConnectionUsage', targetChain: "engine.'piston one'.spark" } } as WorkspaceEvent,
+  },
+  {
+    why: 'a part typed by a qualified name: the def in the package',
+    workspace: engines((ws) => [sysmlBox('landscape', 'Pkg', { metaclass: 'Package' })], (ws) => [sysmlBox(`inside-${idOf(ws, 'Pkg')}`, 'Engine', { metaclass: 'PartDefinition' })], (ws) => [sysmlBox(`inside-${ws.model.objects.find((o) => o.name === 'Engine' && o.parent !== undefined)!.id}`, 'valve', { metaclass: 'PortUsage' })]),
+    event: typed('Pkg::Engine')(engines())[0] as WorkspaceEvent,
+  },
+  {
+    why: 'two defs of one name: the one nearest the part',
+    workspace: engines((ws) => [sysmlBox(`inside-${idOf(ws, 'Car')}`, 'Engine', { metaclass: 'PartDefinition' })], (ws) => [sysmlBox(`inside-${ws.model.objects.find((o) => o.name === 'Engine' && o.parent !== undefined)!.id}`, 'valve', { metaclass: 'PortUsage' })]),
+    event: typed('Engine')(engines())[0] as WorkspaceEvent,
+  },
+  {
+    why: 'a part in a def typed by that def holds no copy of itself',
+    workspace: engines(),
+    event: { type: 'objectEdited', object: idOf(engines(), 'piston one'), name: 'piston one', details: { sysml: { metaclass: 'PartUsage', type: 'Engine' } } } as WorkspaceEvent,
+  },
+  {
+    why: "copies of copies: a part typed by a def whose part is typed by a def",
+    workspace: engines(typed('Engine')),
+    event: { type: 'objectRenamed', object: idOf(engines(), 'spark'), name: 'plug' } as WorkspaceEvent,
+  },
+  {
+    why: 'a part placed on a view with its copies: the lines between them come onto it',
+    workspace: engines(typed('Engine'), (ws) => [{ type: 'objectPlaced', view: `inside-${idOf(ws, 'engine')}`, object: `${idOf(ws, 'engine')}__${idOf(ws, 'intake')}` }]),
+    event: { type: 'objectPlaced', view: `inside-${idOf(engines(), 'engine')}`, object: `${idOf(engines(), 'engine')}__${idOf(engines(), 'piston one')}` } as WorkspaceEvent,
+  },
+  {
+    why: 'pins of an action on its frame by their direction, two on the left a step apart',
+    workspace: played(sysmlBox('landscape', 'drive', { metaclass: 'ActionUsage' }), sysmlBox('inside-drive', 'speed', { metaclass: 'AttributeUsage', isParameter: true, direction: 'in' }), sysmlBox('inside-drive', 'torque', { metaclass: 'AttributeUsage', isParameter: true, direction: 'out' })),
+    event: sysmlBox('inside-drive', 'load', { metaclass: 'ItemUsage', isParameter: true, direction: 'in' }),
+  },
+  {
+    why: 'a pin of a part placed on a view comes on the side of its direction',
+    workspace: played(sysmlBox('landscape', 'drive', { metaclass: 'ActionUsage' }), sysmlBox('inside-drive', 'go', { metaclass: 'ActionUsage' }), sysmlBox('inside-go', 'speed', { metaclass: 'AttributeUsage', isParameter: true, direction: 'out' }), sysmlBox('inside-go', 'rate', { metaclass: 'AttributeUsage', isParameter: true, direction: 'out' })),
+    event: { type: 'viewAdded', view: 'inside-drive', name: 'Again', copy: true } as WorkspaceEvent,
+  },
+  {
+    why: "a port usage's long name outside its box makes the frame around it larger",
+    workspace: played(sysmlBox('landscape', 'A', { metaclass: 'PartDefinition' }), sysmlBox('inside-A', 'B', { metaclass: 'PartUsage' }), sysmlBox('inside-B', 'a very long name of a port', { metaclass: 'PortUsage', type: 'Fuel', multiplicity: '2', isConjugated: true })),
+    event: { type: 'portAdded', view: 'inside-A', object: 'A', name: 'p' } as WorkspaceEvent,
+  },
+  {
+    why: "a port of a copy: its name outside, marked inherited",
+    workspace: engines(typed('Engine'), (ws) => [{ type: 'objectPlaced', view: `inside-${idOf(ws, 'Car')}`, object: idOf(ws, 'engine') }]),
+    event: { type: 'portAdded', view: `inside-${idOf(engines(), 'Car')}`, object: idOf(engines(), 'Car'), name: 'p' } as WorkspaceEvent,
+  },
+  { why: 'a box on the Overview made a port usage: refused', workspace: engines(), event: { type: 'objectKindChanged', object: idOf(engines(), 'Car'), kind: 'box', sysml: 'PortUsage' } as WorkspaceEvent },
+  { why: 'a box made no SysML metaclass there is: refused', workspace: engines(), event: { type: 'objectKindChanged', object: idOf(engines(), 'Car'), kind: 'box', sysml: 'Bogus' } as unknown as WorkspaceEvent },
+  { why: 'a part made a part def keeps its SysML data the def has too', workspace: engines(typed('Engine')), event: { type: 'objectKindChanged', object: idOf(engines(), 'engine'), kind: 'box', sysml: 'PartDefinition' } as WorkspaceEvent },
+  { why: 'a box that is a part def already', workspace: engines(), event: { type: 'objectKindChanged', object: idOf(engines(), 'Car'), kind: 'box', sysml: 'PartDefinition' } as WorkspaceEvent },
+  { why: 'a SysML transition drawn says its parts', workspace: engines(), event: { type: 'connected', view: 'landscape', from: idOf(engines(), 'Car'), to: idOf(engines(), 'Engine'), label: 'ignored', sysml: { metaclass: 'Transition', trigger: 'stop', guard: 'x > 0', effect: 'halt' } } as WorkspaceEvent },
+  { why: 'a line typed a succession says its guard', workspace: engines((ws) => [line('landscape', idOf(ws, 'Car'), idOf(ws, 'Engine'))]), event: { type: 'connectionTyped', connection: 'c2', sysml: { metaclass: 'Succession', guard: 'ready' } } as WorkspaceEvent },
+  { why: 'a line typed in SysML as nothing', workspace: engines(), event: { type: 'connectionTyped', connection: 'c1', sysml: null } as WorkspaceEvent },
+  { why: 'an action opens onto an action flow', workspace: played(sysmlBox('landscape', 'drive', { metaclass: 'ActionUsage' })), event: sysmlBox('inside-drive', 'step', { metaclass: 'ActionUsage' }) },
+  { why: 'a state opens onto a state transition view', workspace: played(sysmlBox('landscape', 'on', { metaclass: 'StateUsage' })), event: sysmlBox('inside-on', 'idle', { metaclass: 'StateUsage' }) },
+  { why: 'an edit keeps what the box keeps of its text', workspace: played(sysmlBox('landscape', 'P', { metaclass: 'PartDefinition', origin: { source: 's1', path: [0] } })), event: { type: 'objectEdited', object: 'P', name: 'P', details: { sysml: { metaclass: 'PartDefinition', isAbstract: true } } } as WorkspaceEvent },
+  { why: 'a package as a folder, a junction and a fork at their sizes', workspace: played(sysmlBox('landscape', 'Pkg', { metaclass: 'Package' }), sysmlBox('landscape', 'j', { metaclass: 'InterfaceUsage' })), event: sysmlBox('landscape', 'fork', { metaclass: 'ForkNode' }) },
+]
+
 export const CRAFTED: Crafted[] = [
   {
     why: 'an added view of no SysML moved into a box: only SysML views move',
@@ -693,4 +927,5 @@ export const CRAFTED: Crafted[] = [
     workspace: played(added('landscape', 'box', 'A')),
     event: { type: 'constraintAdded', view: 'landscape', object: 'A', specification: 'x'.repeat(90) } as WorkspaceEvent,
   },
+  ...SYSML_CRAFTED,
 ]

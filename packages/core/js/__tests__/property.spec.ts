@@ -32,12 +32,15 @@ const starts: Workspace[] = (() => {
 })()
 
 /** The notations of the drawings of an interaction (J107, J112, J115), which the gate lets through. */
-/** Whether the core's box family takes a workspace: no SysML; UML and interactions it may hold (`plain` in events.rs). */
+/** Whether the core's box family takes a workspace: no SysML view, nor an interconnection or SysML sequence view (`plain` in events.rs). */
 const plain = (ws: Workspace) =>
-  !ws.sysmlSources &&
-  ws.model.objects.every((o) => !o.sysml) &&
-  ws.model.connections.every((c) => !c.sysml && !c.messages && !c.constraints) &&
-  ws.views.every((v) => !v.sysml && (!v.notation || v.notation === 'c4' || v.notation.startsWith('uml')))
+  ws.model.connections.every((c) => !c.messages && !c.constraints) &&
+  ws.views.every((v) => !v.sysml && (!v.notation || v.notation === 'c4' || v.notation.startsWith('uml') || ['sysmlGeneral', 'sysmlActionFlow', 'sysmlStateTransition'].includes(v.notation)))
+
+/** How much of SysML a workspace holds: boxes and lines with SysML data, typed parts and ports the most. */
+const sysmlish = (ws: Workspace) =>
+  ws.model.objects.reduce((n, o) => n + (o.sysml ? 1 : 0) + (o.sysml?.metaclass === 'PortUsage' ? 3 : 0) + (o.sysml?.type !== undefined ? 3 : 0) + (o.sysml?.inherited !== undefined ? 3 : 0), 0) +
+  ws.model.connections.filter((c) => c.sysml).length
 
 /** How much of UML a workspace holds: boxes and lines with UML data, ports (J109) the most, constraints (#42). */
 const umlish = (ws: Workspace) =>
@@ -89,6 +92,8 @@ const plainStarts: Workspace[] = (() => {
   const modelled = all.filter((ws) => umlish(ws) > 0).sort((a, b) => umlish(b) - umlish(a))
   // And those with an interaction overview's nodes (J116), each opening onto an interaction.
   const overviews = all.filter((ws) => ws.model.objects.some((o) => o.uml?.metaclass === 'InteractionUse' || o.uml?.metaclass === 'Interaction'))
+  // And those with SysML (SysML 1/10 to 6/10, J152): parts typed by defs, ports, pins.
+  const systems = all.filter((ws) => sysmlish(ws) > 0).sort((a, b) => sysmlish(b) - sysmlish(a))
   const richest = all.sort((a, b) => richness(b) - richness(a))
   const emptyStart = all.find((ws) => ws.model.objects.length === 0 && ws.views.length === 1) ?? richest.at(-1)!
   return [
@@ -103,6 +108,8 @@ const plainStarts: Workspace[] = (() => {
     ...sequenced.slice(0, 30),
     ...modelled.slice(0, 40),
     ...overviews.slice(0, 15),
+    ...systems.slice(0, 40),
+    ...[emptyStart, ...richest.slice(0, 4)].flatMap(partsIn),
     ...[emptyStart, ...richest.slice(0, 4)].flatMap(shopIn).flatMap(sequencedIn),
   ]
 })()
@@ -327,6 +334,50 @@ function shopIn(ws: Workspace): Workspace[] {
     // The server on the Overview too: its environment is still the first named view it is on.
     { type: 'objectPlaced', view: root, object: server },
   )
+  return [made]
+}
+
+/**
+ * A start in SysML v2 the model makes with its own events (SysML 1/10, 4/10, 6/10, J152): part
+ * defs with parts, ports and a junction inside, lines between them; part usages typed by the defs
+ * (one by a qualified name, two defs of one name, one def typed by itself), so each gets copies of
+ * what its def owns; a line drawn to such a copy; an action with pins in, out and inout.
+ */
+function partsIn(ws: Workspace): Workspace[] {
+  let made = ws
+  const add = (view: string, kind: string, name: string, sysml: object) => {
+    const before = new Set(made.model.objects.map((o) => o.id))
+    made = applyEvent(made, { type: 'objectAdded', view, kind, name, details: { sysml } } as WorkspaceEvent)
+    return made.model.objects.find((o) => !before.has(o.id) && o.sysml?.inherited === undefined)?.id ?? 'gone'
+  }
+  const play = (...events: object[]) => {
+    for (const event of events) made = applyEvent(made, event as WorkspaceEvent)
+  }
+  const root = made.views.some((v) => v.id === 'landscape') ? 'landscape' : made.views[0]?.id
+  if (root === undefined) return []
+  const cylinder = add(root, 'box', 'Cylinder', { metaclass: 'PartDefinition' })
+  add(`inside-${cylinder}`, 'box', 'spark', { metaclass: 'PortUsage', type: 'Spark' })
+  const engine = add(root, 'box', 'Engine', { metaclass: 'PartDefinition', shortName: 'E' })
+  const intake = add(`inside-${engine}`, 'box', 'intake', { metaclass: 'PortUsage', type: 'Fuel', isConjugated: true })
+  const piston = add(`inside-${engine}`, 'box', 'piston one', { metaclass: 'PartUsage', type: 'Cylinder', multiplicity: '4' })
+  const bus = add(`inside-${engine}`, 'box', 'bus', { metaclass: 'ConnectionUsage' })
+  play(
+    { type: 'connected', view: `inside-${engine}`, from: intake, to: piston, sysml: { metaclass: 'ConnectionUsage', targetChain: "'piston one'.spark" } },
+    { type: 'connected', view: `inside-${engine}`, from: bus, to: piston, sysml: { metaclass: 'EndFeatureMembership' } },
+  )
+  const pkg = add(root, 'box', 'Pkg', { metaclass: 'Package' })
+  add(`inside-${pkg}`, 'box', 'Engine', { metaclass: 'PartDefinition' })
+  const car = add(root, 'box', 'Car', { metaclass: 'PartDefinition' })
+  const own = add(`inside-${car}`, 'box', 'engine', { metaclass: 'PartUsage', type: 'Engine' })
+  const spare = add(`inside-${car}`, 'box', 'spare', { metaclass: 'PartUsage', type: 'Pkg::Engine' })
+  add(`inside-${car}`, 'box', 'self', { metaclass: 'PartUsage', type: 'Car' })
+  const tank = add(`inside-${car}`, 'box', 'tank', { metaclass: 'PartUsage' })
+  // A line from a part of its own to what the engine has from its def: it keeps the chain down to it.
+  play({ type: 'connected', view: `inside-${car}`, from: tank, to: `${own}__${intake}`, sysml: { metaclass: 'FlowUsage', item: 'Fuel' } })
+  play({ type: 'objectPlaced', view: root, object: spare })
+  const drive = add(root, 'box', 'drive', { metaclass: 'ActionUsage' })
+  for (const [name, direction] of [['speed', 'in'], ['torque', 'out'], ['mode', 'inout'], ['load', 'in']] as const) add(`inside-${drive}`, 'box', name, { metaclass: 'AttributeUsage', isParameter: true, direction })
+  add(`inside-${drive}`, 'box', 'start', { metaclass: 'StartNode' })
   return [made]
 }
 
@@ -880,6 +931,55 @@ const ocl = fc.oneof(
   awkward,
 )
 
+/** A name of SysML, plain, quoted or odd: what a type, a chain or a title is made of. */
+const sysmlText = fc.oneof({ arbitrary: fc.constantFrom('Engine', 'Cylinder', 'Pkg::Engine', "'Odd name'", "Pkg::'Engine'", ' Engine ', '::', "'a\\'b'", 'Nope'), weight: 4 }, { arbitrary: awkward, weight: 1 })
+/** What a box is in SysML v2 (SysML 1/10 to 6/10), mostly well formed, now and then not. */
+const sysmlElement = fc
+  .record({
+    metaclass: fc.oneof(
+      {
+        arbitrary: fc.constantFrom<unknown>(
+          'PartDefinition', 'PartUsage', 'PartUsage', 'PortUsage', 'PortUsage', 'PortDefinition', 'AttributeUsage', 'ItemUsage', 'Package', 'ActionUsage', 'ActionDefinition', 'StateUsage',
+          'SendActionUsage', 'AcceptActionUsage', 'PerformActionUsage', 'StartNode', 'ForkNode', 'DecisionNode', 'ConnectionUsage', 'InterfaceUsage', 'RequirementUsage', 'ConstraintDefinition', 'Bogus',
+        ),
+        weight: 12,
+      },
+      { arbitrary: fc.constantFrom<unknown>(3, null), weight: 1 },
+    ),
+    type: maybe(sysmlText),
+    multiplicity,
+    shortName: maybe(fc.constantFrom<unknown>('m', 'R1', ' ', '1.2', 3)),
+    direction: maybe(fc.constantFrom<unknown>('in', 'out', 'inout', 'in', 'out', 'sideways')),
+    isParameter: maybe(fc.constantFrom<unknown>(true, true, false, 'yes')),
+    isConjugated: maybe(fc.constantFrom<unknown>(true, false)),
+    isAbstract: maybe(fc.constantFrom<unknown>(true, 1)),
+    doc: maybe(fc.oneof(fc.constantFrom('Does it', ' '), awkward)),
+    payload: maybe(fc.constantFrom<unknown>('Stop()', ' ', '')),
+    via: maybe(fc.constantFrom('port1')),
+    receiver: maybe(fc.constantFrom('driver')),
+    performs: maybe(fc.constantFrom('steer', 'drive.go')),
+    inherited: maybe(fc.constantFrom<unknown>('engine', 3)),
+    origin: maybe(fc.constantFrom<unknown>({ source: 's1', path: [0, 2], qualifiedName: 'P::E' }, { source: 's1', path: [] }, { source: 's1', element: 'E' }, 'x')),
+    attributes: maybe(fc.array(fc.record({ name: fc.constantFrom<unknown>('mass', ' ', 'm2', 3), type: maybe(fc.constantFrom('Real')), direction: maybe(fc.constantFrom('in')) }).map(strip), { maxLength: 2 })),
+  })
+  .map(strip)
+/** What a line is in SysML v2: a relationship of the general view, of the interconnection view, of behaviour. */
+const sysmlConnection = fc
+  .record({
+    metaclass: fc.constantFrom<unknown>(
+      'Specialization', 'FeatureTyping', 'Subsetting', 'Redefinition', 'FeatureMembership', 'ConnectionUsage', 'ConnectionUsage', 'InterfaceUsage', 'BindingConnectorAsUsage', 'FlowUsage',
+      'SuccessionFlowUsage', 'EndFeatureMembership', 'Succession', 'Transition', 'Transition', 'Satisfy', 'Require', 'AllocationUsage', 'Bogus', 3,
+    ),
+    sourceChain: maybe(fc.constantFrom<unknown>('engine.intake', "engine.'piston one'.spark", 'a.b.c', ' ', 'engine')),
+    targetChain: maybe(fc.constantFrom<unknown>('engine.intake', "'piston one'.spark", 'spare.bus', ' ', 3)),
+    trigger: maybe(fc.constantFrom('stop', ' ')),
+    guard: maybe(fc.constantFrom('x > 0', '')),
+    effect: maybe(fc.constantFrom('halt')),
+    item: maybe(fc.constantFrom('Fuel')),
+    multiplicity,
+  })
+  .map(strip)
+
 /** The events of boxes, connections and cards, aimed at `ws` and at what a log makes in it (`a`, `a2`, `Note`). */
 function boxesOf(ws: Workspace): fc.Arbitrary<object>[] {
   const pick = (known: string[]) => fc.oneof({ arbitrary: fc.constantFrom(...known), weight: 4 }, { arbitrary: awkward, weight: 1 })
@@ -1137,6 +1237,7 @@ function boxesOf(ws: Workspace): fc.Arbitrary<object>[] {
     fc.record({ type: fc.constant('viewNotationSet'), view, notation: maybe(fc.constantFrom<unknown>('c4', 'c4', 'c4', 'umlClass', 'sysmlGeneral', 'bogus', 3, null)) }).map(strip),
     ...onDrawings(ws, object, name),
     ...umlOf(ws, view, object, name, connection),
+    ...sysmlOf(ws, view, object, name, connection),
   ]
 }
 
@@ -1244,6 +1345,61 @@ function umlOf(ws: Workspace, view: fc.Arbitrary<string>, object: fc.Arbitrary<s
     fc.record({ type: fc.constant('cardsLeftOff'), view: umlView, objects: fc.array(umlObject, { minLength: 1, maxLength: 2 }) }),
     fc.record({ type: fc.constant('viewAdded'), view: umlView, name: fc.constantFrom('Inside', ' ') }),
     fc.record({ type: fc.constant('viewNotationSet'), view: umlView, notation: maybe(notation) }).map(strip),
+  ]
+}
+
+/**
+ * The events of SysML v2 on boxes and lines (SysML 1/10, 4/10, 6/10, J152): boxes added, edited
+ * and made another kind with SysML data, pins on the frame of an action's view, part usages typed
+ * so they get copies of what their defs own, lines drawn and typed. Aimed at the SysML of `ws`.
+ */
+function sysmlOf(ws: Workspace, view: fc.Arbitrary<string>, object: fc.Arbitrary<string>, name: fc.Arbitrary<string>, connection: fc.Arbitrary<string>): fc.Arbitrary<object>[] {
+  const modelled = ws.model.objects.filter((o) => o.sysml)
+  const defs = modelled.filter((o) => o.sysml?.metaclass === 'PartDefinition')
+  const usages = modelled.filter((o) => o.sysml?.metaclass === 'PartUsage')
+  const copies = modelled.filter((o) => o.sysml?.inherited !== undefined)
+  // The defs, their parts and ports, the usages typed by them and their copies, the actions with pins.
+  const known = [...defs, ...usages, ...copies.slice(0, 6), ...modelled.slice(0, 8)].map((o) => o.id)
+  const sysmlObject = fc.oneof({ arbitrary: fc.constantFrom(...known, 'a', 'Engine'), weight: 3 }, { arbitrary: object, weight: 1 })
+  const owners = [...new Set(modelled.filter((o) => o.sysml?.metaclass !== 'PortUsage').slice(0, 8).map((o) => o.id))]
+  const sysmlView = fc.oneof(
+    { arbitrary: fc.constantFrom(...ws.views.slice(0, 4).map((v) => v.id), 'landscape'), weight: 3 },
+    { arbitrary: fc.constantFrom(...owners.map((o) => `inside-${o}`), 'inside-a'), weight: 2 },
+    { arbitrary: view, weight: 1 },
+  )
+  const typeOf = fc.oneof({ arbitrary: fc.constantFrom(...defs.map((d) => d.name), 'Engine'), weight: 2 }, { arbitrary: sysmlText, weight: 1 })
+  const sysmlLine = fc.oneof({ arbitrary: fc.constantFrom(...ws.model.connections.filter((c) => c.sysml).slice(0, 6).map((c) => c.id), 'c1'), weight: 2 }, { arbitrary: connection, weight: 1 })
+  return [
+    fc.record({ type: fc.constant('objectAdded'), view: sysmlView, kind: fc.constantFrom('box', 'component'), name: fc.oneof(fc.constantFrom('send', 'perform action', 'intake', 'piston one'), name), details: fc.record({ sysml: sysmlElement }), at: maybe(place) }).map(strip),
+    // A part typed by a def: it gets copies of what the def owns.
+    fc.record({ type: fc.constant('objectAdded'), view: sysmlView, kind: fc.constant('box'), name: fc.constantFrom('engine', 'intake', 'other'), details: fc.record({ sysml: fc.record({ metaclass: fc.constant('PartUsage'), type: typeOf }) }) }),
+    // A pin on an action's frame, in or out.
+    fc.record({ type: fc.constant('objectAdded'), view: sysmlView, kind: fc.constant('box'), name, details: fc.record({ sysml: fc.record({ metaclass: fc.constantFrom('AttributeUsage', 'ItemUsage'), isParameter: fc.constant(true), direction: fc.constantFrom('in', 'out', 'inout') }) }) }),
+    fc.record({ type: fc.constant('objectEdited'), object: sysmlObject, name: fc.oneof(fc.constantFrom('engine', 'Engine'), name), details: fc.record({ sysml: fc.oneof({ arbitrary: sysmlElement, weight: 6 }, { arbitrary: fc.constant(null), weight: 1 }), description: maybe(fc.constantFrom('', 'Runs')) }).map(strip) }),
+    fc.record({ type: fc.constant('objectEdited'), object: sysmlObject, name: fc.constantFrom('engine', 'spare'), details: fc.record({ sysml: fc.record({ metaclass: fc.constant('PartUsage'), type: typeOf }) }) }),
+    fc
+      .record({
+        type: fc.constant('objectKindChanged'),
+        object: sysmlObject,
+        kind: fc.constantFrom('box', 'component'),
+        shape: maybe(fc.constantFrom<unknown>('stickyNote', 'folder', null)),
+        sysml: maybe(fc.constantFrom<unknown>('PartDefinition', 'PartUsage', 'PortUsage', 'PortUsage', 'Package', 'ActionUsage', 'ConnectionUsage', 'StartNode', 'Bogus', null)),
+        uml: maybe(fc.constantFrom<unknown>('Class', 'Port')),
+      })
+      .map(strip),
+    fc.record({ type: fc.constant('connected'), view: sysmlView, from: sysmlObject, to: sysmlObject, label: maybe(fc.constantFrom('flows', ' ')), technology: maybe(fc.constantFrom('wire')), sysml: sysmlConnection }).map(strip),
+    fc.record({ type: fc.constant('connectionTyped'), connection: sysmlLine, sysml: fc.oneof({ arbitrary: sysmlConnection, weight: 4 }, { arbitrary: fc.constant(null), weight: 1 }), uml: maybe(fc.constantFrom<unknown>({ metaclass: 'Dependency' })) }).map(strip),
+    fc.record({ type: fc.constant('objectsRemoved'), objects: fc.array(sysmlObject, { minLength: 1, maxLength: 2 }) }),
+    fc.record({ type: fc.constant('objectMovedInto'), object: sysmlObject, into: maybe(sysmlObject) }).map(strip),
+    fc.record({ type: fc.constant('objectRenamed'), object: sysmlObject, name: fc.oneof(fc.constantFrom('Engine', 'intake', 'Car'), name) }),
+    fc.record({ type: fc.constant('objectPlaced'), view: sysmlView, object: sysmlObject }),
+    fc.record({ type: fc.constant('objectsMoved'), view: sysmlView, moves: fc.array(fc.record({ object: sysmlObject, to: place }), { minLength: 1, maxLength: 2 }) }),
+    fc.record({ type: fc.constant('cardResized'), view: sysmlView, object: sysmlObject, size, to: maybe(place) }).map(strip),
+    fc.record({ type: fc.constant('cardsLeftOff'), view: sysmlView, objects: fc.array(sysmlObject, { minLength: 1, maxLength: 2 }) }),
+    fc.record({ type: fc.constant('cardShownAgain'), view: sysmlView, object: sysmlObject }),
+    fc.record({ type: fc.constant('objectsCopied'), view: sysmlView, copies: fc.array(fc.record({ object: sysmlObject }), { minLength: 1, maxLength: 1 }) }),
+    fc.record({ type: fc.constant('viewNotationSet'), view: sysmlView, notation: maybe(fc.constantFrom<unknown>('sysmlGeneral', 'sysmlActionFlow', 'sysmlStateTransition', 'sysmlInterconnection', 'c4')) }).map(strip),
+    fc.record({ type: fc.constant('connectionsRemoved'), connections: fc.array(sysmlLine, { minLength: 1, maxLength: 2 }) }),
   ]
 }
 

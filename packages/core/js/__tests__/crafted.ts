@@ -38,7 +38,123 @@ const gathered = (...sources: [string, string, object[], object[]][]) =>
 const person = (id: string, name: string, extra: object = {}) => ({ id, kind: 'person', name, ...extra })
 const system = (id: string, name: string, extra: object = {}) => ({ id, kind: 'softwareSystem', name, ...extra })
 
+/** `diagramImported` of a diagram with these elements and relationships, and more of it. */
+const imported = (view: string, elements: object[], relationships: object[] = [], more: object = {}) =>
+  ({ type: 'diagramImported', view, diagram: { level: 'container', elements, relationships, ...more } }) as WorkspaceEvent
+const el = (id: string, kind: string, name: string, extra: object = {}) => ({ id, kind, name, ...extra })
+
 export const CRAFTED: Crafted[] = [
+  {
+    why: 'a meaning taken off an entry named as what every object has: the reference finds a function there, not nothing',
+    workspace: played(),
+    event: { type: 'keyMeaningSet', entry: 'toString', label: '' } as WorkspaceEvent,
+  },
+  {
+    why: 'a meaning of the entry __proto__, which is no key of a plain object',
+    workspace: played({ type: 'keyMeaningSet', entry: 'person', label: 'Person', meaning: 'A user' }),
+    event: { type: 'keyMeaningSet', entry: '__proto__', label: 'x', meaning: 'Odd' } as WorkspaceEvent,
+  },
+  {
+    why: 'a diagram imported inside a box whose boundary is that box: its members are its parts, the rest outside it',
+    workspace: played(added('landscape', 'softwareSystem', 'Shop'), added('landscape', 'person', 'Buyer')),
+    event: imported('inside-Shop', [el('api', 'container', 'API', { technology: 'Go' }), el('user', 'person', 'User')], [{ from: 'user', to: 'api', label: 'Uses' }, { from: 'api', to: 'B' }], {
+      boundary: { id: 'B', kind: 'softwareSystem', name: 'Shop', members: ['api'] },
+    }),
+  },
+  {
+    why: 'a boundary of another kind than the opened box is a new box, with a view of its own showing its members',
+    workspace: played(added('landscape', 'box', 'Shop')),
+    event: imported('landscape', [el('api', 'container', 'API'), el('db', 'container', 'DB', { shape: 'cylinder' }), el('user', 'person', 'User')], [{ from: 'api', to: 'db' }, { from: 'user', to: 'B', label: 'Buys' }], {
+      boundary: { id: 'B', kind: 'container', name: ' Inner Shop ', members: ['api', 'db'] },
+    }),
+  },
+  {
+    why: 'boxes inside others go on the views inside them, at the places given for them there',
+    workspace: played(),
+    event: {
+      ...imported('landscape', [el('sys', 'softwareSystem', 'Sys'), el('web', 'container', 'Web', { inside: 'sys' }), el('cmp', 'component', 'Cmp', { inside: 'web' })], [{ from: 'web', to: 'cmp' }]),
+      places: { sys: { x: 400, y: 200, width: 300, height: 150 } },
+      inside: { web: { x: 1000, y: 40 }, cmp: { x: 40, y: 700 } },
+    } as WorkspaceEvent,
+  },
+  {
+    why: 'frames in frames of the file keep its ids g1 and g2, made innermost first, with their styles',
+    workspace: played(),
+    event: imported('landscape', [el('a', 'box', 'A'), el('b', 'box', 'B'), el('c', 'box', 'C')], [], {
+      frames: [
+        { id: 'g2', name: 'Region', members: ['a'], style: 'awsRegion' },
+        { id: 'g1', name: 'VPC', members: ['b'], parent: 'g2', colour: 'red' },
+      ],
+    }),
+  },
+  {
+    why: 'frames of the file keep their ids only where the view has none of them',
+    workspace: played(added('landscape', 'box', 'X'), added('landscape', 'box', 'Y'), { type: 'cardsGrouped', view: 'landscape', objects: ['X', 'Y'], name: 'Old' }),
+    event: imported('landscape', [el('a', 'box', 'A'), el('b', 'box', 'B')], [], { frames: [{ id: 'g1', name: 'New', members: ['a', 'b'] }] }),
+  },
+  {
+    why: 'a sticky note stuck on a card lies over its top right corner, or where it is wanted; its yellow is no fill',
+    workspace: played(),
+    event: {
+      ...imported('landscape', [
+        el('a', 'box', 'A'),
+        el('n', 'box', 'Remember', { shape: 'stickyNote', attachedTo: 'a', fill: 'yellow' }),
+        el('b', 'box', 'B', { fill: 'red' }),
+        el('m', 'box', 'Also', { shape: 'stickyNote', attachedTo: 'b' }),
+      ]),
+      places: { b: { x: 900, y: 40 }, m: { x: 0, y: 0 } },
+    } as WorkspaceEvent,
+  },
+  {
+    why: 'cards wanted on top of one another: the first where wanted, the others on free slots; as drawn, all where wanted',
+    workspace: played(added('landscape', 'box', 'Here')),
+    event: {
+      ...imported('landscape', [el('a', 'box', 'A'), el('b', 'box', 'B'), el('c', 'box', 'C')], [{ from: 'a', to: 'a', label: 'Itself' }]),
+      places: { a: { x: 40, y: 40 }, b: { x: 600, y: 600 }, c: { x: 610, y: 610, width: 50, height: 50 } },
+    } as WorkspaceEvent,
+  },
+  {
+    why: 'as drawn, every card lies where the drawing has it, over others too',
+    workspace: played(added('landscape', 'box', 'Here')),
+    event: {
+      ...imported('landscape', [el('a', 'box', 'A'), el('b', 'box', 'B')]),
+      places: { a: { x: 40, y: 40 }, b: { x: 60, y: 60, width: 400, height: 30 } },
+      asDrawn: true,
+    } as WorkspaceEvent,
+  },
+  {
+    why: 'a table with its columns, icons it may carry, and new relationships numbered after the taken ones',
+    workspace: played(added('landscape', 'box', 'P'), added('landscape', 'box', 'Q'), line('landscape', 'P', 'Q'), line('landscape', 'Q', 'P'), { type: 'connectionRemoved', connection: 'c1' }),
+    event: imported('landscape', [el('t', 'container', 'Orders', { shape: 'table', columns: [{ name: 'id', type: 'int', key: 'primary' }, { name: 'total' }] }), el('f', 'component', 'Fn', { icons: ['aws-lambda'], external: true })], [
+      { from: 't', to: 'f', technology: 'SQL', colour: 'red', line: 'dashed' },
+      { from: 'f', to: 't' },
+    ]),
+  },
+  {
+    why: 'a diagram onto a flow brings its boxes, no connections and no frames',
+    workspace: played(added('landscape', 'box', 'Shop'), { type: 'flowAdded', view: 'landscape', name: 'Checkout' }),
+    event: imported('view-1', [el('a', 'box', 'A'), el('b', 'box', 'B')], [{ from: 'a', to: 'b' }], { frames: [{ id: 'g1', name: 'Zone', members: ['a', 'b'] }] }),
+  },
+  {
+    why: 'an empty diagram changes the workspace as the reference sees it: a new one, the same in every part',
+    workspace: played(added('landscape', 'box', 'Shop')),
+    event: imported('landscape', []),
+  },
+  {
+    why: 'what validateDiagram refuses changes nothing: a technology of a person, ids twice, members out of order, an end that is none',
+    workspace: played(),
+    event: {
+      type: 'changesApplied',
+      events: [
+        imported('landscape', [el('p', 'person', 'P', { technology: 'Go' })]),
+        imported('landscape', [el('a', 'box', 'A'), el('a', 'box', 'B')]),
+        imported('landscape', [el('a', 'box', 'A'), el('b', 'box', 'B')], [], { boundary: { id: 'B', kind: 'container', name: 'X', members: ['b', 'a'] } }),
+        imported('landscape', [el('a', 'box', 'A')], [{ from: 'a', to: 'nope' }]),
+        imported('landscape', [el('a', 'box', 'A', { inside: 'b' }), el('b', 'box', 'B', { inside: 'a' })]),
+        imported('landscape', [el('a', 'box', 'A', { attachedTo: 'b' }), el('b', 'box', 'B')]),
+      ],
+    } as WorkspaceEvent,
+  },
   {
     why: 'a box two teams have, one as its own and one as external, is one box with two sources; the owner names it',
     workspace: played(),
@@ -49,7 +165,7 @@ export const CRAFTED: Crafted[] = [
   },
   {
     why: 'a box found on the Overview by its kind and its name, case and spaces aside; a part of a box is not',
-    workspace: played(added('landscape', 'softwareSystem', 'Web  Shop'), added('inside-Web__Shop', 'softwareSystem', 'Billing'), added('landscape', 'person', 'Billing')),
+    workspace: played(added('landscape', 'softwareSystem', 'Web  Shop'), added('inside-WebShop', 'softwareSystem', 'Billing'), added('landscape', 'person', 'Billing')),
     event: gathered(['team-a', 'Team A', [system('shop', ' web shop '), system('billing', 'BILLING')], [{ from: 'billing', to: 'shop' }]]),
   },
   {
@@ -68,6 +184,16 @@ export const CRAFTED: Crafted[] = [
     event: gathered(['team-a', 'Team A', [person('c', 'Customer'), system('s', 'Shop')], [{ from: 'c', to: 's', label: ' uses ' }, { from: 's', to: 'c', label: 'Mails' }]]),
   },
   {
+    why: 'a relationship of another label between the same two boxes is a new one beside it',
+    workspace: played(added('landscape', 'person', 'Customer'), added('landscape', 'softwareSystem', 'Shop'), line('landscape', 'Customer', 'Shop')),
+    event: gathered(['team-a', 'Team A', [person('c', 'Customer'), system('s', 'Shop')], [{ from: 'c', to: 's', label: 'Pays' }]]),
+  },
+  {
+    why: 'a relationship whose source says no label and no technology now loses them',
+    workspace: played(gathered(['team-a', 'Team A', [person('c', 'Customer'), system('s', 'Shop')], [{ from: 'c', to: 's', label: 'Uses', technology: 'HTTPS' }]])),
+    event: gathered(['team-a', 'Team A', [person('c', 'Customer'), system('s', 'Shop')], [{ from: 'c', to: 's', label: ' ' }]]),
+  },
+  {
     why: 'gathered again as it was: nothing changes',
     workspace: played(gathered(['team-a', 'Team A', [person('c', 'Customer', { external: true }), system('s', 'Shop')], [{ from: 'c', to: 's', label: 'Uses' }]])),
     event: gathered(['team-a', 'Team A', [person('c', 'Customer', { external: true }), system('s', 'Shop')], [{ from: 'c', to: 's', label: 'Uses' }]]),
@@ -81,6 +207,16 @@ export const CRAFTED: Crafted[] = [
       ),
     ),
     event: gathered(['team-a', 'Team A renamed', [system('s', 'Shop')], []]),
+  },
+  {
+    why: 'a box its source names by another id now is a new one: the box linked to the old id is no match by its name',
+    workspace: played(gathered(['team-a', 'Team A', [system('p1', 'Shop')], []])),
+    event: gathered(['team-a', 'Team A', [system('p2', 'Shop')], []]),
+  },
+  {
+    why: 'a box one source lets go and another gathers in the same change stays',
+    workspace: played(gathered(['team-a', 'Team A', [system('p', 'Payments')], []])),
+    event: gathered(['team-a', 'Team A', [], []], ['team-b', 'Team B', [system('q', 'payments')], []]),
   },
   {
     why: 'the owner lets a box go: what only mentions it says its name and makes it external',

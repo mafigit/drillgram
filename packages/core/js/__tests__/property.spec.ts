@@ -4,7 +4,7 @@
 // every step both must hold the same workspace and say alike whether the step changed anything.
 // A new ported family adds its events to `eventOf` below.
 import { readFile } from 'node:fs/promises'
-import { applyEvent, landscapeOf, parseWorkspace, sanitiseSvg } from '@drillgram/model'
+import { applyEvent, diagramOfView, landscapeOf, parseWorkspace, sanitiseSvg, viewToDiagram } from '@drillgram/model'
 import type { Workspace, WorkspaceEvent } from '@drillgram/model'
 import fc from 'fast-check'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -176,6 +176,18 @@ const BREAKS: ((w: any) => void)[] = [
  * workspace; and what a version before saved and is mended: a deployment not listed, a step
  * along a connection that is gone.
  */
+/** Gathered workspaces whose links or model have their keys in another order than the editor writes. */
+const TURNED: object[] = []
+/** What they were gathered from. */
+const TEAM_0 = {
+  workspace: 'team-0',
+  name: 'Payments team',
+  boxes: [
+    { id: 'p1', kind: 'softwareSystem', name: 'Shop' },
+    { id: 'p2', kind: 'person', name: 'Buyer', external: true },
+  ],
+  relationships: [{ from: 'p2', to: 'p1', label: 'Uses' }],
+}
 const snapshots: unknown[] = (() => {
   const bases = plainStarts.filter((ws) => ws.views.length > 1 && ws.model.connections.length > 0).slice(0, 12)
   const broken = bases.flatMap((base) =>
@@ -227,7 +239,19 @@ const snapshots: unknown[] = (() => {
     return false
   })
   const mended = [...undeployed.slice(0, 12), ...stepsGone.slice(0, 12), ...strayCard.slice(0, 12), ...strayMember.slice(0, 12)]
-  return [EMPTY, ...plainStarts.filter((_, i) => i % 4 === 0), ...broken, ...mended, ...starts.filter((ws) => !plain(ws)).slice(0, 5), null, 3, 'x', {}, { model: {} }]
+  // Gathered from team-0 (J99), as saved, and with the keys of its links or of its model in
+  // another order: gathering it again is a change to the reference, which compares JSON text.
+  const gathered = applyEvent(EMPTY, { type: 'workspacesGathered', view: 'landscape', sources: [TEAM_0] } as WorkspaceEvent)
+  const linksTurned = {
+    ...gathered,
+    model: {
+      objects: gathered.model.objects.map((o) => ({ ...o, ...(o.sources && { sources: o.sources.map(({ id, ...rest }) => ({ id, ...rest })) }) })),
+      connections: gathered.model.connections,
+    },
+  }
+  const modelTurned = { ...gathered, model: { connections: gathered.model.connections, objects: gathered.model.objects } }
+  TURNED.push(linksTurned, modelTurned)
+  return [EMPTY, gathered, linksTurned, modelTurned, ...plainStarts.filter((_, i) => i % 4 === 0), ...broken, ...mended, ...starts.filter((ws) => !plain(ws)).slice(0, 5), null, 3, 'x', {}, { model: {} }]
 })()
 
 /**
@@ -339,7 +363,7 @@ function familiesOf(ws: Workspace): fc.Arbitrary<object>[][] {
   )
   const prefix = fc.constantFrom('acme', 'acme', 'Acme', 'a-b', '')
   return [
-    [...boxesOf(ws), ...gatheredOf(ws)],
+    [...boxesOf(ws), ...gatheredOf(ws), ...importsOf(ws)],
     [
       fc.record({
         type: fc.constant('iconsImported'),
@@ -798,6 +822,8 @@ function gatheredOf(ws: Workspace): fc.Arbitrary<object>[] {
   const source = fc.oneof(
     { arbitrary: made, weight: 6 },
     { arbitrary: fc.constantFrom(...LANDSCAPES, ...own), weight: 3 },
+    // What the gathered snapshots were gathered from, again as it was.
+    { arbitrary: fc.constant(TEAM_0), weight: 2 },
     { arbitrary: fc.constantFrom<unknown>(null, { workspace: 'team-0' }, { workspace: ' ', name: 'x', boxes: [], relationships: [] }), weight: 1 },
   )
   const view = fc.oneof({ arbitrary: fc.constant('landscape'), weight: 6 }, { arbitrary: fc.constantFrom(...ws.views.map((v) => v.id), 'inside-a', 'nope'), weight: 1 })
@@ -811,6 +837,186 @@ function gatheredOf(ws: Workspace): fc.Arbitrary<object>[] {
       })
       .map(strip),
   ]
+}
+
+/** Diagrams as the exports write them: of the views of the plain starts, with and without what the canvas draws. */
+const EXPORTED: object[] = plainStarts.slice(0, 16).flatMap((start) =>
+  start.views.slice(0, 3).flatMap((v) => {
+    const made: object[] = []
+    for (const write of [diagramOfView, viewToDiagram]) {
+      try {
+        made.push(JSON.parse(JSON.stringify(write(start, v.id))) as object)
+      } catch {
+        // A view the export refuses (a flow) gives none.
+      }
+    }
+    return made
+  }),
+)
+
+/** Where an import wants the cards of a diagram: none, apart, on top of each other, sized, or not points at all. */
+function placesFor(ids: string[]): fc.Arbitrary<unknown> {
+  const apartFrom = (i: number) => ({ x: 40 + (i % 4) * 400, y: 600 + Math.floor(i / 4) * 300 })
+  return fc.oneof(
+    { arbitrary: fc.constant(undefined), weight: 3 },
+    { arbitrary: fc.constant(Object.fromEntries(ids.map((id, i) => [id, apartFrom(i)]))), weight: 3 },
+    { arbitrary: fc.constant(Object.fromEntries(ids.map((id) => [id, { x: 40, y: 40 }]))), weight: 2 },
+    { arbitrary: fc.constant(Object.fromEntries(ids.map((id, i) => [id, { ...apartFrom(i), width: 300, height: 90 + i }]))), weight: 2 },
+    { arbitrary: fc.constant(Object.fromEntries(ids.map((id, i) => [id, { ...apartFrom(i), width: -1, height: 'x' }]))), weight: 1 },
+    { arbitrary: fc.constantFrom<unknown>({ a: { x: '1', y: 2 } }, null, [], { a: 3 }), weight: 1 },
+  )
+}
+
+/**
+ * Diagrams brought onto a view (`diagramImported`): those the exports write of the plain starts,
+ * and made-up ones with boxes inside others, a boundary, frames in frames, sticky notes stuck on
+ * cards, tables, icons and the odd thing `validateDiagram` refuses; at places, as drawn or not.
+ */
+function importsOf(ws: Workspace): fc.Arbitrary<object>[] {
+  const ids = ['a', 'b', 'c', 'd', 'e']
+  const elementId = fc.oneof({ arbitrary: fc.constantFrom(...ids), weight: 20 }, { arbitrary: fc.constantFrom('1st', 'toString', 'B'), weight: 1 })
+  const element = fc
+    .record({
+      id: elementId,
+      kind: fc.oneof({ arbitrary: fc.constantFrom('softwareSystem', 'container', 'component', 'person', 'box', 'deploymentNode'), weight: 20 }, { arbitrary: fc.constantFrom<unknown>('bogus', 3), weight: 1 }),
+      name: fc.oneof({ arbitrary: fc.constantFrom('Shop', ' Shop ', 'API', 'DB', 'Web App', ...ws.model.objects.slice(0, 3).map((o) => o.name)), weight: 12 }, { arbitrary: fc.constantFrom(' ', ''), weight: 1 }),
+      description: maybe(fc.constantFrom('Sells', '', ' x ')),
+      technology: maybe(fc.constantFrom('Go', '')),
+      external: maybe(fc.constantFrom<unknown>(true, false, 'yes')),
+      shape: maybe(fc.oneof({ arbitrary: fc.constantFrom('cylinder', 'table', 'stickyNote', 'queue'), weight: 8 }, { arbitrary: fc.constantFrom<unknown>('bogus', 3), weight: 1 })),
+      columns: maybe(fc.constantFrom<unknown>([{ name: 'id', type: 'int', key: 'primary' }, { name: 'name' }], [{ name: ' ' }], [{ name: 'id', extra: 1 }])),
+      inside: maybe(fc.oneof({ arbitrary: fc.constantFrom(...ids), weight: 8 }, { arbitrary: fc.constantFrom<unknown>('nope', 3), weight: 1 })),
+      attachedTo: maybe(fc.constantFrom(...ids, 'nope')),
+      fill: maybe(fc.constantFrom<unknown>('yellow', 'red', 'bogus')),
+      icons: maybe(fc.constantFrom<unknown>(['postgresql'], ['postgresql', 'postgresql'], ['Bad'], [], 'x')),
+      instances: maybe(fc.constantFrom<unknown>('3', '1..10', ' 3', 'x[')),
+    })
+    .map(strip)
+  // Most elements plain: the extras one at a time.
+  const plainer = element.map((e) => {
+    const { columns, attachedTo, icons, instances, inside, fill, ...rest } = e as Record<string, unknown>
+    const pickOne = [columns, attachedTo, icons, instances, inside, fill]
+    const which = (String(rest.name).length + String(rest.id).charCodeAt(0)) % 9
+    const keys = ['columns', 'attachedTo', 'icons', 'instances', 'inside', 'fill']
+    return which < 6 && pickOne[which] !== undefined ? { ...rest, [keys[which]!]: pickOne[which] } : rest
+  })
+  const relationship = fc
+    .record({
+      from: fc.constantFrom(...ids, 'B', 'nope'),
+      to: fc.constantFrom(...ids, 'B'),
+      label: maybe(fc.constantFrom('Uses', '', ' Reads ')),
+      technology: maybe(fc.constantFrom('HTTPS', '')),
+      colour: maybe(fc.constantFrom<unknown>('red', 'bogus')),
+      line: maybe(fc.constantFrom<unknown>('dashed', 'bogus')),
+    })
+    .map(strip)
+  const made = fc
+    .record({
+      level: fc.constantFrom('container', 'component', 'context'),
+      elements: fc.oneof(
+        { arbitrary: fc.uniqueArray(plainer, { selector: (e) => (e as { id: unknown }).id, maxLength: 5 }), weight: 8 },
+        { arbitrary: fc.array(element, { maxLength: 4 }), weight: 1 },
+      ),
+      relationships: fc.array(relationship, { maxLength: 4 }),
+      inBoundary: maybe(fc.tuple(fc.constantFrom('softwareSystem', 'container', 'person'), fc.array(fc.boolean(), { minLength: 5, maxLength: 5 }), fc.constantFrom('Shop', 'Inner Shop'))),
+      framed: maybe(
+        fc.tuple(
+          fc.constantFrom(['g1', 'g2'], ['f1', 'f2'], ['g1', 'g1'], ['g7', 'g2']),
+          fc.array(fc.boolean(), { minLength: 5, maxLength: 5 }),
+          fc.constantFrom<unknown>(undefined, 'awsVpc', 'bogus'),
+          fc.boolean(),
+        ),
+      ),
+      enclosed: fc.constantFrom(false, false, false, true),
+    })
+    .map(({ level, elements, relationships, inBoundary, framed, enclosed }) => {
+      const elementIds = (elements as { id: unknown }[]).map((e) => e.id).filter((id): id is string => typeof id === 'string')
+      const boundary = inBoundary && {
+        id: 'B',
+        kind: inBoundary[0],
+        name: inBoundary[2],
+        members: elementIds.filter((_, i) => inBoundary[1][i]),
+      }
+      const frames =
+        framed &&
+        framed[0].map((id, n) => ({
+          id,
+          name: n === 0 ? 'VPC' : 'Subnet',
+          members: elementIds.filter((_, i) => framed[1][i] === (n === 0)),
+          ...(n === 1 && framed[3] && { parent: framed[0][0] }),
+          ...(framed[2] !== undefined && { style: framed[2] }),
+        }))
+      const outside = boundary ? elementIds.filter((id) => !boundary.members.includes(id)).slice(0, 1) : []
+      return {
+        level,
+        elements,
+        relationships,
+        ...(boundary && { boundary }),
+        ...(frames && { frames }),
+        ...(enclosed && boundary && { enclosing: { id: 'E', kind: 'softwareSystem', name: 'Around', members: outside } }),
+      }
+    })
+  // Clean ones, which the reference takes: each box inside one before it or none, the relationships
+  // between boxes there are.
+  const clean = fc
+    .record({
+      boxes: fc.array(
+        fc.record({
+          kind: fc.constantFrom('softwareSystem', 'container', 'component', 'person', 'box'),
+          name: fc.constantFrom('Shop', 'API', ' DB ', 'Web App', 'Queue', ...ws.model.objects.slice(0, 2).map((o) => o.name)),
+          inside: fc.nat({ max: 6 }),
+          note: fc.nat({ max: 7 }),
+        }),
+        { minLength: 1, maxLength: 6 },
+      ),
+      lines: fc.array(fc.tuple(fc.nat({ max: 5 }), fc.nat({ max: 5 }), maybe(fc.constantFrom('Uses', 'Reads'))), { maxLength: 5 }),
+      bounded: fc.option(fc.tuple(fc.constantFrom('softwareSystem', 'container'), fc.nat({ max: 63 })), { nil: undefined }),
+      framed: fc.option(fc.nat({ max: 63 }), { nil: undefined }),
+    })
+    .map(({ boxes, lines, bounded, framed }) => {
+      const id = (i: number) => `e${i}`
+      const elements = boxes.map((box, i) => {
+        // A sticky note stuck on the card before it, now and then.
+        const note = box.note === 0 && i > 0
+        return {
+          id: id(i),
+          kind: note ? 'box' : box.kind,
+          name: note ? 'Remember' : box.name,
+          ...(note && { shape: 'stickyNote', attachedTo: id(i - 1) }),
+          ...(!note && box.kind === 'container' && { technology: 'Go' }),
+          ...(!note && box.inside < i && box.inside % 2 === 1 && { inside: id(box.inside) }),
+        }
+      })
+      const outer = elements.filter((e) => !('inside' in e)).map((e) => e.id)
+      const pick = (mask: number) => outer.filter((_, i) => (mask >> i) % 2 === 1)
+      return {
+        level: 'container',
+        elements,
+        relationships: lines.filter(([a, b]) => a < boxes.length && b < boxes.length).map(([a, b, label]) => ({ from: id(a), to: id(b), ...(label && { label }) })),
+        ...(bounded && { boundary: { id: 'B', kind: bounded[0], name: 'Around', members: pick(bounded[1]) } }),
+        ...(framed !== undefined && { frames: [{ id: 'g1', name: 'Zone', members: pick(framed) }] }),
+      }
+    })
+  const diagram = fc.oneof({ arbitrary: made, weight: 3 }, { arbitrary: clean, weight: 4 }, ...(EXPORTED.length ? [{ arbitrary: fc.constantFrom(...EXPORTED), weight: 2 }] : []))
+  const view = fc.oneof(
+    { arbitrary: fc.constant('landscape'), weight: 4 },
+    { arbitrary: fc.constantFrom(...ws.views.map((v) => v.id), ...ws.model.objects.slice(0, 4).map((o) => `inside-${o.id}`), 'nope'), weight: 3 },
+  )
+  const imported = diagram
+      .chain((d) => {
+        const elementIds = ((d as { elements?: { id: unknown }[] }).elements ?? []).map((e) => String(e.id))
+        return fc.record({
+          type: fc.constant('diagramImported'),
+          view,
+          diagram: fc.constant(d),
+          places: placesFor(elementIds),
+          inside: maybe(placesFor(elementIds)),
+          asDrawn: maybe(fc.constantFrom<unknown>(true, true, false, 'yes')),
+        })
+      })
+      .map(strip)
+  // Two of the boxes' family: imports come up as often as the edits they follow.
+  return [imported, imported]
 }
 
 /**
@@ -889,6 +1095,17 @@ const logs = fc.tuple(fc.constantFrom(...starts), fc.constantFrom(...plainStarts
 })
 
 describe('the core against the reference, on random logs', () => {
+  it('does not take a workspace whose keys come in another order: gathering it again would tell it apart', () => {
+    // The reference keeps the order a load brings and compares the model as JSON text when it
+    // gathers; the core reads it typed. A log there would part one step later.
+    expect(TURNED).toHaveLength(2)
+    for (const workspace of TURNED) {
+      expect(core.apply(JSON.stringify({ workspace: EMPTY, event: { type: 'checkpointLoaded', workspace } }))).toHaveProperty('unported')
+      const reference = applyEvent(EMPTY, { type: 'checkpointLoaded', workspace } as WorkspaceEvent)
+      expect(applyEvent(reference, { type: 'workspacesGathered', view: 'landscape', sources: [TEAM_0] } as WorkspaceEvent)).not.toBe(reference)
+    }
+  })
+
   it('has workspaces to start from', () => {
     expect(starts.length).toBeGreaterThan(10)
     expect(plainStarts.length).toBeGreaterThan(10)

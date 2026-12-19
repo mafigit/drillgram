@@ -1003,6 +1003,15 @@ pub fn edit_object<'a>(
         None => object.uml.clone(),
         said => crate::uml_data::tidy_uml_element(said),
     };
+    // So in SysML v2: said, what it is now (`null`: nothing); not said, as it was. What it keeps of
+    // the text it was imported from stays, unless said (SysML 2/10).
+    let sysml = match field(details, "sysml") {
+        None => object.sysml.clone(),
+        said => crate::sysml_data::kept_source(
+            crate::sysml_data::tidy_element(said),
+            object.sysml.as_ref(),
+        ),
+    };
     let fill = match &object.fill {
         Some(fill) => Some(fill.clone()),
         None if is_sticky_note(Some(object)) && shape.as_deref() != Some("stickyNote") => {
@@ -1020,8 +1029,10 @@ pub fn edit_object<'a>(
     changed.columns = (!columns.is_empty()).then_some(columns);
     changed.fill = fill;
     changed.uml = uml;
+    changed.sysml = sysml;
     let same = changed.fill == object.fill
         && crate::uml_data::same_uml(changed.uml.as_ref(), object.uml.as_ref())
+        && crate::uml_data::same_uml(changed.sysml.as_ref(), object.sysml.as_ref())
         && changed.columns.clone().unwrap_or_default()
             == object.columns.clone().unwrap_or_default()
         && changed.shape == object.shape
@@ -1106,6 +1117,31 @@ pub fn set_connection_uml<'a>(
         );
     }
     changed.uml = typed;
+    Cow::Owned(with_connection(ws, index, changed))
+}
+
+/// `setConnectionSysml`: what a connection is in SysML v2, as `tidySysmlConnection` keeps it;
+/// `null`, nothing in SysML any more. A succession's or a transition's line says its parts; what it
+/// is in UML stays as it is.
+pub fn set_connection_sysml<'a>(
+    ws: &'a Workspace,
+    id: &str,
+    sysml: Option<&Value>,
+) -> Cow<'a, Workspace> {
+    let Some(index) = connection_index(ws, id) else {
+        return Cow::Borrowed(ws);
+    };
+    let old = &ws.model.connections[index];
+    let typed = crate::sysml_data::tidy_connection(sysml);
+    if crate::uml_data::same_uml(typed.as_ref(), old.sysml.as_ref()) {
+        return Cow::Borrowed(ws);
+    }
+    let mut changed = old.clone();
+    if crate::sysml_data::is_behaviour_line(crate::sysml_data::metaclass(typed.as_ref())) {
+        changed.label =
+            some_text(crate::sysml_data::line_label(typed.as_ref()).map(|l| trim(&l).to_string()));
+    }
+    changed.sysml = typed;
     Cow::Owned(with_connection(ws, index, changed))
 }
 
@@ -1305,17 +1341,23 @@ pub fn add_object<'a>(
         .then(|| tidy_instances(field(details, "instances")))
         .flatten();
     let uml = crate::uml_data::tidy_uml_element(field(details, "uml"));
-    // A pseudostate or a final state (J105), a node or a package (J110) is drawn as UML draws it,
-    // unless another outline was asked for.
+    let sysml = crate::sysml_data::tidy_element(field(details, "sysml"));
+    // A pseudostate or a final state (J105), a node or a package (J110) is drawn as UML draws it, a
+    // SysML package as a folder (SysML 1/10), unless another outline was asked for.
     let shape_said = field(details, "shape");
     let asked = if among(BOX_SHAPES, shape_said) {
         shape_said.and_then(Value::as_str).map(str::to_string)
     } else {
-        crate::uml::uml_shape(uml.as_ref()).map(str::to_string)
+        crate::uml::uml_shape(uml.as_ref())
+            .or_else(|| crate::sysml_data::shape(sysml.as_ref()))
+            .map(str::to_string)
     };
     let shape = asked.filter(|_| can_have_shape(kind));
-    let port = crate::uml::metaclass(uml.as_ref()) == Some("Port");
-    let room = size.or_else(|| crate::uml::own_size(shape.as_deref(), uml.as_ref(), port));
+    let port = crate::uml::metaclass(uml.as_ref()) == Some("Port")
+        || crate::sysml_data::metaclass(sysml.as_ref()) == Some("PortUsage")
+        || crate::sysml_data::is_pin(sysml.as_ref());
+    let room =
+        size.or_else(|| crate::uml::own_size(shape.as_deref(), uml.as_ref(), sysml.as_ref(), port));
     let columns = if shape.as_deref() == Some("table") {
         tidy_columns(field(details, "columns"))?
     } else {
@@ -1342,7 +1384,7 @@ pub fn add_object<'a>(
         icons: (!icons.is_empty()).then_some(icons),
         instances,
         uml,
-        sysml: None,
+        sysml,
         view_enclosing: None,
         svg: None,
         drawn_text: None,
@@ -1361,6 +1403,16 @@ pub fn add_object<'a>(
     };
     let mut out = ws.clone();
     out.model.objects.push(object);
+    // A SysML parameter's pin (#103) on the frame by its direction, as an imported one: in on the
+    // left, out on the right, wherever it was asked for.
+    let pin = match parent {
+        Some(_) => pin_on_frame(&out, view, &id, room.unwrap_or(crate::uml::PORT_SIZE)),
+        None => None,
+    };
+    if let Some(pin) = pin {
+        replace_view(&mut out, place(view, &id, Some(pin), room)?);
+        return Ok(Cow::Owned(out));
+    }
     let position = match wanted_place(view, at, room).or(usual) {
         Some(p) => p,
         None => first_free(view, grid_slot, view.positions.len(), room)?,
@@ -1368,6 +1420,27 @@ pub fn add_object<'a>(
     let clear = opened::clear_of_enclosing(&out, view, &id, position, room)?;
     replace_view(&mut out, place(view, &id, Some(clear), room)?);
     Ok(Cow::Owned(out))
+}
+
+/// `pinOnFrame`: where a new pin of the box a view is inside stands on its frame, after the pins on
+/// the side its direction gives it (`pinSide`); none for another box.
+fn pin_on_frame(ws: &Workspace, view: &View, id: &str, size: Size) -> Option<Point> {
+    let made = object(ws, id)?;
+    let side = crate::sysml::pin_side(made)?;
+    let frame = opened::frame_of(ws, view);
+    let on_side = ws
+        .model
+        .objects
+        .iter()
+        .filter(|other| {
+            other.id != made.id
+                && other.parent == made.parent
+                && crate::uml::is_port(Some(other))
+                && is_placed(view, &other.id)
+                && crate::uml::port_side(frame, crate::frames::card_box(view, &other.id)) == side
+        })
+        .count();
+    Some(crate::sysml::next_pin_place(frame, size, side, on_side))
 }
 
 /// `copyObject`: one more object like one on the view, named as its copy, in the same box; where
@@ -2211,6 +2284,7 @@ pub fn connect<'a>(
     to: &str,
     label: Option<&Value>,
     uml: Option<&Value>,
+    sysml: Option<&Value>,
 ) -> Applied<Cow<'a, Workspace>> {
     let Some(view) = find_view(ws, view_id) else {
         return Ok(Cow::Borrowed(ws));
@@ -2230,9 +2304,13 @@ pub fn connect<'a>(
         n += 1;
     }
     let typed = crate::uml_data::tidy_uml_connection(uml);
-    // A transition's line says its parts (J105), whatever label was given.
+    let system = crate::sysml_data::tidy_connection(sysml);
+    // A transition's line says its parts (J105), whatever label was given; a SysML succession or
+    // transition too (SysML 6/10).
     let said = if crate::uml::metaclass(typed.as_ref()) == Some("Transition") {
         crate::uml_data::transition_label(typed.as_ref())
+    } else if crate::sysml_data::is_behaviour_line(crate::sysml_data::metaclass(system.as_ref())) {
+        crate::sysml_data::line_label(system.as_ref())
     } else {
         trimmed_maybe(label)?
     };
@@ -2245,7 +2323,7 @@ pub fn connect<'a>(
         colour: None,
         line: None,
         uml: typed,
-        sysml: None,
+        sysml: system,
         constraints: None,
         messages: None,
         sources: None,
@@ -2387,11 +2465,13 @@ pub struct BoxKind<'e> {
     pub pseudostate: Option<&'e Value>,
     pub technology: Option<&'e Value>,
     pub icon: Option<&'e Value>,
-    /// Its UML metaclass (J105 to J116); SysML's is not ported.
+    /// Its UML metaclass (J105 to J116).
     pub uml: Option<&'e Value>,
+    /// Its SysML metaclass (SysML 1/10).
+    pub sysml: Option<&'e Value>,
 }
 
-/// `kindChangeProblem` for a kind of no SysML: whether the change is refused.
+/// `kindChangeProblem`: whether the change is refused.
 fn kind_change_refused(ws: &Workspace, id: &str, to: &BoxKind) -> Applied<bool> {
     let Some(found) = object(ws, id) else {
         return Ok(true);
@@ -2425,6 +2505,12 @@ fn kind_change_refused(ws: &Workspace, id: &str, to: &BoxKind) -> Applied<bool> 
     if !pseudostate && to.pseudostate.is_some() {
         return Ok(true);
     }
+    let system = to.sysml.map(|s| s.as_str());
+    if let Some(said) = system
+        && !said.is_some_and(crate::sysml_data::is_metaclass)
+    {
+        return Ok(true);
+    }
     // `sameKind`: the box is that kind already.
     let icon_same = match to.icon {
         None => true,
@@ -2449,7 +2535,7 @@ fn kind_change_refused(ws: &Workspace, id: &str, to: &BoxKind) -> Applied<bool> 
             .and_then(Value::as_str)
             == kind_said
         && (found.uml.as_ref().is_some_and(|u| u.get("kind").is_some()) || to.pseudostate.is_none())
-        && found.sysml.is_none()
+        && crate::sysml_data::metaclass(found.sysml.as_ref()) == system.flatten()
         && icon_same
         && technology_same
     {
@@ -2459,7 +2545,7 @@ fn kind_change_refused(ws: &Workspace, id: &str, to: &BoxKind) -> Applied<bool> 
         return Ok(true);
     }
     // A port stands on the border of a box: not on one that stands in none (J109).
-    let port = metaclass == Some(Some("Port"));
+    let port = metaclass == Some(Some("Port")) || system == Some(Some("PortUsage"));
     if port && found.parent.is_none() {
         return Ok(true);
     }
@@ -2522,7 +2608,17 @@ pub fn change_kind<'a>(ws: &'a Workspace, id: &str, to: &BoxKind) -> Applied<Cow
         };
         crate::uml_data::tidy_uml_element(Some(&Value::Object(said)))
     });
-    changed.sysml = None;
+    // So its SysML (`tidySysmlElement`).
+    changed.sysml = to.sysml.and_then(|metaclass| {
+        let mut said = found
+            .sysml
+            .as_ref()
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        said.insert("metaclass".into(), metaclass.clone());
+        crate::sysml_data::tidy_element(Some(&Value::Object(said)))
+    });
     changed.svg = None;
     changed.icons = match to.icon.and_then(Value::as_str) {
         Some(icon) => Some(vec![icon.to_string()]),

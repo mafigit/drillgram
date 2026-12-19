@@ -222,9 +222,15 @@ pub fn define_stereotype<'a>(ws: &'a Workspace, event: &Value) -> Applied<Cow<'a
             continue;
         }
         let uml = json!({ "metaclass": "Extension" });
-        if let Cow::Owned(drawn) =
-            boxes::connect(&p.w, &inside, &stereotype.id, &target.id, None, Some(&uml))?
-        {
+        if let Cow::Owned(drawn) = boxes::connect(
+            &p.w,
+            &inside,
+            &stereotype.id,
+            &target.id,
+            None,
+            Some(&uml),
+            None,
+        )? {
             p.w = drawn;
             p.changed = true;
         }

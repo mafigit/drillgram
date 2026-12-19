@@ -10,8 +10,8 @@ use crate::boxes::{self, point_arg, size_arg};
 use crate::event::{self, Applied, NotApplied};
 use crate::model::Workspace;
 use crate::{
-    constraint, decisions, examples, frames, gather, hints, icons, imported, interactions, js, key,
-    loaded, opened, overview, profile, tags, timing, uml,
+    constraint, decisions, examples, frames, gather, hints, icons, imported, inherited,
+    interactions, js, key, loaded, opened, overview, profile, tags, timing, uml,
 };
 
 /// The kinds of event the core applies as the reference does. The rest is listed by the ratchet
@@ -198,34 +198,44 @@ pub fn apply_event<'a>(ws: &'a Workspace, event: &Value) -> Applied<Cow<'a, Work
     })
 }
 
-/// Whether a workspace holds only what the ported part of the reducer knows: no UML, no SysML,
-/// and no notation but C4's and those of the drawings of an interaction; interactions it may
-/// hold, and views of them. For such a workspace the rest of the chain after a change
-/// (`keptSysmlSources`, `keptInheritedFeatures`, `keptPorts`, `keptNestedParts`) leaves it as it
-/// is: no port stands on a box or a frame. `keptInteractionsAfter` it runs (`interactions.rs`).
+/// Whether a workspace holds only what the ported part of the reducer knows: UML and SysML on
+/// boxes and lines, interactions and views of them, but no SysML view (`View.sysml`) and no
+/// interconnection or SysML sequence view. For such a workspace `keptNestedParts` leaves it as it
+/// is: it nests parts on interconnection views only.
 pub(crate) fn plain(ws: &Workspace) -> bool {
-    ws.sysml_sources.is_none()
-        && ws.model.objects.iter().all(|o| o.sysml.is_none())
-        && ws
-            .model
-            .connections
-            .iter()
-            .all(|c| c.sysml.is_none() && c.messages.is_none() && c.constraints.is_none())
+    ws.model
+        .connections
+        .iter()
+        .all(|c| c.messages.is_none() && c.constraints.is_none())
         && ws.views.iter().all(|v| {
             v.sysml.is_none()
                 // C4 is a hint only the hints read (J93); a System Context view (J95) starts in it.
                 // UML's notations too, and a drawing of an interaction says which in its notation
-                // (J107, J112, J115).
-                && v.notation.as_deref().is_none_or(|n| n == "c4" || n.starts_with("uml"))
+                // (J107, J112, J115); SysML's general, action flow and state transition views are
+                // read by nothing the core does.
+                && v.notation.as_deref().is_none_or(|n| {
+                    n == "c4"
+                        || n.starts_with("uml")
+                        || matches!(n, "sysmlGeneral" | "sysmlActionFlow" | "sysmlStateTransition")
+                })
         })
 }
 
-/// `plain`, and no UML nor interaction either: what a workspace that comes whole may hold until
-/// the core checks them as `validateWorkspace` does (`loaded.rs`).
+/// `plain`, and no UML, SysML nor interaction either: what a workspace that comes whole may hold
+/// until the core checks them as `validateWorkspace` does (`loaded.rs`).
 pub(crate) fn bare(ws: &Workspace) -> bool {
     plain(ws)
-        && ws.model.objects.iter().all(|o| o.uml.is_none())
-        && ws.model.connections.iter().all(|c| c.uml.is_none())
+        && ws.sysml_sources.is_none()
+        && ws
+            .model
+            .objects
+            .iter()
+            .all(|o| o.uml.is_none() && o.sysml.is_none())
+        && ws
+            .model
+            .connections
+            .iter()
+            .all(|c| c.uml.is_none() && c.sysml.is_none())
         && ws.interactions.is_none()
         && ws
             .views
@@ -249,6 +259,10 @@ fn brings_more(event: &Value) -> bool {
         }
         Some("interactionAdded") => &["notation"],
         Some("fragmentAdded" | "fragmentEdited" | "interactionOpened") => &["interaction"],
+        // What a box or a line is in SysML (SysML 1/10).
+        Some(
+            "objectAdded" | "objectEdited" | "objectKindChanged" | "connected" | "connectionTyped",
+        ) => &["sysml"],
         _ => &[],
     };
     const MORE: &[&str] = &["sysml", "notation", "interaction", "expose"];
@@ -277,6 +291,10 @@ fn after_change<'a>(ws: &'a Workspace, event: &Value, kind: &str) -> Applied<Cow
             icons::kept_icon_sets(ws, key::kept_key(ws, hints::kept_hint_settings(ws, after))),
         ),
     );
+    // The SysML texts imported go along (`keptSysmlSources`), and a part usage has what its
+    // definition says (J152).
+    let kept = kept_sysml_sources(ws, kept);
+    let kept = Cow::Owned(inherited::kept_inherited_features(ws, kept.into_owned())?);
     let kept = boxes::kept_left_off(kept);
     // The interactions go along, and every view of one keeps to its lifelines (J107, J112).
     let kept = interactions::kept_interactions_after(ws, kept)?;
@@ -296,6 +314,16 @@ fn after_change<'a>(ws: &'a Workspace, event: &Value, kind: &str) -> Applied<Cow
         )));
     }
     Ok(Cow::Owned(kept.into_owned()))
+}
+
+/// `keptSysmlSources`: the SysML v2 texts imported go along with every change that does not set them.
+fn kept_sysml_sources<'a>(before: &Workspace, after: Cow<'a, Workspace>) -> Cow<'a, Workspace> {
+    if after.sysml_sources.is_some() || before.sysml_sources.is_none() {
+        return after;
+    }
+    let mut kept = after.into_owned();
+    kept.sysml_sources = before.sysml_sources.clone();
+    Cow::Owned(kept)
 }
 
 /// A change on a view, after it was opened (`onView`): when the change itself does nothing, the
@@ -440,9 +468,9 @@ fn applied<'a>(ws: &'a Workspace, event: &Value, kind: &str) -> Applied<Cow<'a, 
             boxes::set_connection_look(ws, text("connection")?, get("colour"), false)
         }
         "connectionLined" => boxes::set_connection_look(ws, text("connection")?, get("line"), true),
-        // What a line is in SysML is not ported yet.
+        // What a line is in SysML v2 (SysML 1/10), `null` for nothing; else what it is in UML.
         "connectionTyped" if get("sysml").is_some() => {
-            return Err(NotApplied::Unported("a line typed in SysML".into()));
+            boxes::set_connection_sysml(ws, text("connection")?, get("sysml"))
         }
         "connectionTyped" => boxes::set_connection_uml(ws, text("connection")?, get("uml")),
         "connectionsRemoved" => boxes::remove_connections(ws, &boxes::ids(get("connections"))?),
@@ -459,7 +487,8 @@ fn applied<'a>(ws: &'a Workspace, event: &Value, kind: &str) -> Applied<Cow<'a, 
         "connected" => {
             let (view, from, to) = (text("view")?, text("from")?, text("to")?);
             on_view(ws, view, |w| {
-                let drawn = boxes::connect(w, view, from, to, get("label"), get("uml"))?;
+                let drawn =
+                    boxes::connect(w, view, from, to, get("label"), get("uml"), get("sysml"))?;
                 let Cow::Owned(made) = drawn else {
                     return Ok(drawn);
                 };
@@ -620,9 +649,6 @@ fn applied<'a>(ws: &'a Workspace, event: &Value, kind: &str) -> Applied<Cow<'a, 
             };
             boxes::move_into(ws, text("object")?, into)?
         }
-        "objectKindChanged" if get("sysml").is_some() => {
-            return Err(NotApplied::Unported("a box made a kind of SysML".into()));
-        }
         "objectKindChanged" => boxes::change_kind(
             ws,
             text("object")?,
@@ -633,6 +659,7 @@ fn applied<'a>(ws: &'a Workspace, event: &Value, kind: &str) -> Applied<Cow<'a, 
                 technology: get("technology"),
                 icon: get("icon"),
                 uml: get("uml"),
+                sysml: get("sysml"),
             },
         )?,
         "workspaceBrought" if ws.model.objects.is_empty() => {

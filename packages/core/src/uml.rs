@@ -86,14 +86,20 @@ fn control_node_size(uml: Option<&Value>) -> Option<Size> {
 }
 
 /// `ownSize`: the size a card has by what its box is, on any view: a sticky note's, the sign of a
-/// UML vertex or control node, a port's. None for a card sized by its text. SysML's own sizes do
-/// not come up: the gate keeps SysML out (`events::plain`).
-pub fn own_size(shape: Option<&str>, uml: Option<&Value>, port: bool) -> Option<Size> {
+/// UML vertex or control node, a SysML junction or control node (`sysmlNodeSize`), a port's. None
+/// for a card sized by its text.
+pub fn own_size(
+    shape: Option<&str>,
+    uml: Option<&Value>,
+    sysml: Option<&Value>,
+    port: bool,
+) -> Option<Size> {
     if shape == Some("stickyNote") {
         return Some(boxes::STICKY_NOTE);
     }
     vertex_size(uml)
         .or_else(|| control_node_size(uml))
+        .or_else(|| crate::sysml_data::node_size(sysml))
         .or_else(|| port.then_some(PORT_SIZE))
 }
 
@@ -103,6 +109,7 @@ pub fn own_size_of(object: Option<&ModelObject>) -> Option<Size> {
     own_size(
         object.shape.as_deref(),
         object.uml.as_ref(),
+        object.sysml.as_ref(),
         is_port(Some(object)),
     )
 }
@@ -268,7 +275,7 @@ pub fn port_place(b: Rect, size: Size, wanted: Point) -> Point {
 }
 
 /// How far apart the ports a box is given one after the other stand on its border.
-const PORT_STEP: f64 = 36.0;
+pub const PORT_STEP: f64 = 36.0;
 
 /// `nextPortPlace`: the `index`th place on a box's border, clockwise from the middle of its right
 /// side, a step apart.
@@ -373,10 +380,25 @@ pub fn with_ports(
     let mut changed = false;
     let arrive = |shown: &mut View, port: &ModelObject, b: Rect, index: usize| -> Applied<()> {
         let size = own_size_of(Some(port)).unwrap_or(PORT_SIZE);
-        // A SysML parameter's pin on a side of its own does not come up: no SysML passes the gate.
+        // A SysML parameter's pin on the side its direction gives it (SysML 6/10), after the pins there.
+        let next = || match crate::sysml::pin_side(port) {
+            Some(side) => {
+                let on_side = ports
+                    .iter()
+                    .filter(|other| {
+                        other.id != port.id
+                            && other.parent == port.parent
+                            && is_placed(shown, &other.id)
+                            && port_side(b, card_box(shown, &other.id)) == side
+                    })
+                    .count();
+                crate::sysml::next_pin_place(b, size, side, on_side)
+            }
+            None => next_port_place(b, size, index),
+        };
         let at = wanted(&port.id)
             .or_else(|| port_elsewhere(ws, &port.id, port.parent.as_deref().unwrap_or(""), b, size))
-            .unwrap_or_else(|| next_port_place(b, size, index));
+            .unwrap_or_else(next);
         *shown = boxes::place(shown, &port.id, Some(port_place(b, size, at)), Some(size))?;
         Ok(())
     };

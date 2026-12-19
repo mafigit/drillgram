@@ -531,7 +531,19 @@ pub fn ensure_view_inside(ws: &mut Workspace, id: &str) {
     let mut view = View::new(&format!("inside-{id}"));
     view.scope = Some(id.to_string());
     // A box opens onto the notation its metaclass says (`notationInside`): a state onto its states.
-    view.notation = crate::uml::notation_inside(object(ws, id).and_then(|o| o.uml.as_ref()))
+    // A SysML element onto a general view of what it owns, an action or a state onto its
+    // behaviour's view (SysML 6/10); from an interconnection view, a part onto one (SysML 4/10).
+    let found = object(ws, id);
+    let inside = crate::sysml_data::notation_inside(found.and_then(|o| o.sysml.as_ref()));
+    view.notation = crate::uml::notation_inside(found.and_then(|o| o.uml.as_ref()))
+        .or_else(|| match inside {
+            Some("sysmlGeneral")
+                if found.is_some_and(|o| crate::sysml::stands_on_interconnection(ws, o)) =>
+            {
+                Some("sysmlInterconnection")
+            }
+            other => other,
+        })
         .map(str::to_string);
     ws.views.push(view);
 }
@@ -845,12 +857,21 @@ pub fn frame_of(ws: &Workspace, view: &View) -> Rect {
             at = on;
         }
     };
-    let own: Vec<Rect> = view
+    let ids: Vec<&String> = view
         .positions
         .keys()
         .filter(|id| holds(ws, view, id) && !on_frame_after_all(id))
-        .map(|id| card_box(view, id))
         .collect();
+    let mut own: Vec<Rect> = ids.iter().map(|id| card_box(view, id)).collect();
+    // The names of their ports that stand outside them too (`portNameBoxes`, SysML's).
+    if !ids.is_empty() {
+        own.extend(
+            crate::sysml::port_name_boxes(ws, view)
+                .into_iter()
+                .filter(|(port, _)| ids.contains(&port))
+                .map(|(_, name)| name),
+        );
+    }
     let cards = if own.is_empty() {
         vec![Rect {
             x: 40.0,

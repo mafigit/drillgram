@@ -55,9 +55,11 @@ by one, a trim left out), see a check fail, put it back.
 A family can be ported before what it runs into. The boxes (`src/boxes.rs`), the frames of
 groups (`src/frames.rs`) and views inside a box with their neighbours, deployments, boundaries
 and System Context views (`src/opened.rs`, all from `workspace.ts`) take only a workspace
-without SysML, and no notation but C4's and UML's (`plain` in `src/events.rs`; C4 is a hint only
-the hints read), and an event that brings no SysML. For such a workspace the rest of
-`applyEvent`'s chain after a change (`keptNestedParts`, the SysML keepers) leaves it as it is.
+without SysML views (`View.sysml`) and with no notation but C4's, UML's and SysML's general,
+action flow and state transition views (`plain` in `src/events.rs`; C4 is a hint only the hints
+read), and an event that brings no SysML view. For such a workspace the rest of `applyEvent`'s
+chain after a change (`keptNestedParts`, which nests parts on interconnection views only) leaves
+it as it is.
 So the chain is ported as far as it does something. Everything else answers "not ported". A family
 that takes on more widens the gate, and its cases move from "not ported yet" to "compared" in the
 count the differential prints.
@@ -104,6 +106,26 @@ expressions written out by hand), a profile's stereotype (`stereotypeDefined`,
 corpus's workspaces with the most UML and from its interaction overviews, and the boxes family
 has the events of UML aimed at them (`umlOf`); a generator may give two steps in a row (a box
 made an overview's node, then opened).
+
+SysML v2 on boxes and lines (SysML 1/10, 4/10, 6/10, J152) passes the gate too: `sysml` data
+kept as JSON in the model's order, tidied as `tidySysmlElement` and `tidySysmlConnection` tidy
+it (`src/sysml_data.rs`), compared as JSON text (`sameSysml`). Ported: a box added, edited (what
+it keeps of an imported text stays, `keptSysmlSource`) or made a kind with SysML data, a SysML
+package's folder, the sizes of junctions and control nodes, a port usage and a parameter's pin
+as ports, a pin on the side its direction gives it, a port usage's name outside its box in the
+room a frame keeps around its cards (`src/sysml.rs`), the notation the view inside a SysML box
+opens onto, a line drawn or typed in SysML with a succession's or transition's label. In the
+chain after every change, the imported texts go along (`keptSysmlSources`) and a part usage typed
+by a part def gets copies of the parts, ports and junctions the def owns, and of the lines between
+them, kept in step (`keptInheritedFeatures`, `src/inherited.rs`). The model tells a change of the
+views alone by the model's identity; the core by its value, which answers alike unless a change
+makes an equal model anew. Not ported yet: interconnection views (`sysmlInterconnection`, where
+parts nest in their owners' cards: `keptNestedParts`, and the copies placed there), SysML views
+(`View.sysml`, `viewSysmlSet`, `viewMoved`), the SysML sequence view. A workspace that comes whole
+may hold no SysML yet (`bare`). The random logs start from the corpus's workspaces with the most
+SysML and from one the model makes with its own events (`partsIn`: defs with parts, ports, a
+junction and lines, usages typed by them, by a qualified name too, a line to a copy, an action
+with pins), and the boxes family has the events of SysML aimed at them (`sysmlOf`).
 
 A workspace that comes whole (`checkpointLoaded`, `workspaceBrought`; `src/loaded.rs`) is read
 into the typed workspace first and then checked as `validateWorkspace` checks the JSON, after

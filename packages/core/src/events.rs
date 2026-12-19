@@ -70,6 +70,10 @@ pub const PORTED: &[&str] = &[
     "contextViewAdded",
     "viewEnclosingSet",
     "objectsCopied",
+    // A box moved into another, made another kind of no UML or SysML; a view laid out.
+    "objectMovedInto",
+    "objectKindChanged",
+    "viewArranged",
 ];
 
 /// The workspace after an event.
@@ -448,6 +452,30 @@ fn applied<'a>(ws: &'a Workspace, event: &Value, kind: &str) -> Applied<Cow<'a, 
                 }
                 Ok(made)
             })?
+        }
+        "objectMovedInto" => {
+            // `into` as `canMoveInto` compares it: what is no text is no box.
+            let into = match get("into") {
+                None => None,
+                Some(Value::String(into)) => Some(into.as_str()),
+                Some(_) => return Ok(Cow::Borrowed(ws)),
+            };
+            boxes::move_into(ws, text("object")?, into)?
+        }
+        "objectKindChanged" => boxes::change_kind(
+            ws,
+            text("object")?,
+            &boxes::BoxKind {
+                kind: get("kind"),
+                shape: get("shape"),
+                pseudostate: get("pseudostate"),
+                technology: get("technology"),
+                icon: get("icon"),
+            },
+        )?,
+        "viewArranged" => {
+            let view = text("view")?;
+            on_view(ws, view, |w| boxes::arrange_view(w, view, get("cards")))?
         }
         "groupRemoved" => {
             let (view, group) = (text("view")?, text("group")?);

@@ -19,6 +19,9 @@ use crate::model::{
 };
 use crate::opened::{self, holds};
 
+/// The Overview: the view every workspace starts with (its id is from when it was C4's landscape).
+pub const ROOT_VIEW_ID: &str = "landscape";
+
 pub const CARD: Size = Size {
     width: 220.0,
     height: 120.0,
@@ -2149,6 +2152,340 @@ pub fn connect<'a>(
     let mut out = with_view(ws, drawn);
     out.model.connections.push(connection);
     Ok(Cow::Owned(out))
+}
+
+// ---------------------------------------------------------------------------------------------
+// Moving a box into another (J121), changing its kind (#58, J122), arranging a view.
+
+/// A view after a box moved or changed its kind (`afterMove`): without the cards it may no longer
+/// show and without `take_off`, its frames holding only what is inside its box, its node
+/// deploying only what it may.
+fn after_move(ws: &Workspace, view: &View, take_off: Option<&str>) -> View {
+    let gone: HashSet<String> = view
+        .positions
+        .keys()
+        .filter(|id| Some(id.as_str()) == take_off || !opened::can_show(ws, view, id))
+        .cloned()
+        .collect();
+    let kept: HashSet<String> = ws
+        .model
+        .connections
+        .iter()
+        .filter(|c| !gone.contains(&c.from) && !gone.contains(&c.to))
+        .map(|c| c.id.clone())
+        .collect();
+    let mut after = if gone.is_empty() {
+        view.clone()
+    } else {
+        without_cards(view, &gone, &kept)
+    };
+    if after.scope.is_some()
+        && let Some(groups) = &after.groups
+    {
+        let outside: HashSet<String> = groups
+            .iter()
+            .flat_map(|g| g.members.iter())
+            .filter(|id| !holds(ws, &after, id))
+            .cloned()
+            .collect();
+        if !outside.is_empty() {
+            let left = frames::without(groups, &outside);
+            after.groups = (!left.is_empty()).then_some(left);
+        }
+    }
+    if let Some(deployed) = &after.deployed
+        && !deployed.iter().all(|id| opened::deploys(ws, &after, id))
+    {
+        let left: Vec<String> = deployed
+            .iter()
+            .filter(|id| opened::deploys(ws, &after, id))
+            .cloned()
+            .collect();
+        after.deployed = (!left.is_empty()).then_some(left);
+    }
+    after
+}
+
+/// `canMoveInto`: both are there, it is not there already, and `into` is neither the box nor inside it.
+fn can_move_into(ws: &Workspace, id: &str, into: Option<&str>) -> bool {
+    let Some(found) = object(ws, id) else {
+        return false;
+    };
+    if found.parent.as_deref() == into {
+        return false;
+    }
+    let Some(into) = into else {
+        return true;
+    };
+    object(ws, into).is_some() && !ancestors(ws, Some(into)).iter().any(|a| a.id == id)
+}
+
+/// `moveInto`: a box moved into another (`into`), or out to the top; it keeps its id, parts and connections.
+pub fn move_into<'a>(
+    ws: &'a Workspace,
+    id: &str,
+    into: Option<&str>,
+) -> Applied<Cow<'a, Workspace>> {
+    if !can_move_into(ws, id, into) {
+        return Ok(Cow::Borrowed(ws));
+    }
+    let from = object(ws, id).and_then(|o| o.parent.clone());
+    let mut moved = ws.clone();
+    if let Some(index) = object_index(&moved, id) {
+        moved.model.objects[index].parent = into.map(str::to_string);
+    }
+    // The first view of the box it stood in: no longer its home.
+    let home = |w: &Workspace, scope: Option<&str>| -> Option<String> {
+        match scope {
+            None => find_view(w, ROOT_VIEW_ID).map(|v| v.id.clone()),
+            Some(scope) => opened::find_view_inside(w, scope).map(|v| v.id.clone()),
+        }
+    };
+    let left = home(&moved, from.as_deref());
+    let views: Vec<View> = moved
+        .views
+        .iter()
+        .map(|view| {
+            let take_off = (Some(&view.id) == left.as_ref()).then_some(id);
+            after_move(&moved, view, take_off)
+        })
+        .collect();
+    moved.views = views;
+    // The first view of the box it goes into: placed among the parts, as one made there is.
+    if let Some(into) = into {
+        opened::ensure_view_inside(&mut moved, into);
+        let arrived = opened::find_view_inside(&moved, into)
+            .expect("the view inside was just made")
+            .clone();
+        let taken = if is_placed(&arrived, id) {
+            after_move(&moved, &arrived, Some(id))
+        } else {
+            arrived.clone()
+        };
+        replace_view(&mut moved, taken);
+        if let Cow::Owned(placed) = place_object(&moved, &arrived.id, id, PointArg::None)? {
+            moved = placed;
+        }
+    }
+    for view_id in [left, home(&moved, into)].into_iter().flatten() {
+        if let Cow::Owned(synced) = sync_view(&moved, &view_id)? {
+            moved = synced;
+        }
+    }
+    Ok(Cow::Owned(
+        kept_steps(kept_attached(Cow::Owned(moved))).into_owned(),
+    ))
+}
+
+/// What an `objectKindChanged` names: its kind and what it says with it (`kindOf`).
+pub struct BoxKind<'e> {
+    pub kind: Option<&'e Value>,
+    pub shape: Option<&'e Value>,
+    pub pseudostate: Option<&'e Value>,
+    pub technology: Option<&'e Value>,
+    pub icon: Option<&'e Value>,
+}
+
+/// `kindChangeProblem` for a kind of no UML and no SysML: whether the change is refused.
+fn kind_change_refused(ws: &Workspace, id: &str, to: &BoxKind) -> Applied<bool> {
+    let Some(found) = object(ws, id) else {
+        return Ok(true);
+    };
+    if !among(ELEMENT_KINDS, to.kind) {
+        return Ok(true);
+    }
+    let kind = to.kind.and_then(Value::as_str).unwrap_or_default();
+    if to.shape.is_some() && !among(BOX_SHAPES, to.shape) {
+        return Ok(true);
+    }
+    if to.shape.is_some() && !can_have_shape(kind) {
+        return Ok(true);
+    }
+    let technology = trimmed_said(to.technology)?;
+    if technology.as_deref().is_some_and(|t| !t.is_empty()) && !has_technology(kind) {
+        return Ok(true);
+    }
+    // `to.uml !== 'Pseudostate' && to.pseudostate !== undefined`: a kind only a pseudostate has.
+    if to.pseudostate.is_some() {
+        return Ok(true);
+    }
+    // `sameKind`: the box is that kind already.
+    let icon_same = match to.icon {
+        None => true,
+        Some(icon) => found
+            .icons
+            .as_ref()
+            .and_then(|i| i.first())
+            .is_some_and(|first| icon.as_str() == Some(first.as_str())),
+    };
+    let technology_same = technology
+        .as_deref()
+        .is_none_or(|t| found.technology.as_deref().unwrap_or("") == t);
+    if found.svg.is_none()
+        && found.kind == kind
+        && found.shape.as_deref() == to.shape.and_then(Value::as_str)
+        && found.uml.is_none()
+        && found.sysml.is_none()
+        && icon_same
+        && technology_same
+    {
+        return Ok(true);
+    }
+    if found.sources.is_some() {
+        return Ok(true);
+    }
+    let parts = ws
+        .model
+        .objects
+        .iter()
+        .any(|o| o.parent.as_deref() == Some(id));
+    Ok(to.shape.and_then(Value::as_str) == Some("stickyNote") && parts)
+}
+
+/// `changeKind`: a box made another kind; what the new kind cannot carry goes.
+pub fn change_kind<'a>(ws: &'a Workspace, id: &str, to: &BoxKind) -> Applied<Cow<'a, Workspace>> {
+    if kind_change_refused(ws, id, to)? {
+        return Ok(Cow::Borrowed(ws));
+    }
+    if to.icon.is_some_and(|i| !i.is_string()) {
+        return Err(unported("an icon that is no text"));
+    }
+    let index = object_index(ws, id).expect("a box that is there");
+    let found = &ws.model.objects[index];
+    let kind = to.kind.and_then(Value::as_str).unwrap_or_default();
+    let said = trimmed_said(to.technology)?.filter(|t| !t.is_empty());
+    let mut changed = found.clone();
+    changed.kind = kind.to_string();
+    changed.technology = if !has_technology(kind) {
+        None
+    } else {
+        said.or_else(|| found.technology.clone())
+    };
+    changed.external = (found.external == Some(true) && can_be_external(kind)).then_some(true);
+    changed.shape = if can_have_shape(kind) {
+        to.shape.and_then(Value::as_str).map(str::to_string)
+    } else {
+        None
+    };
+    changed.columns = if changed.shape.as_deref() == Some("table") {
+        found.columns.clone()
+    } else {
+        None
+    };
+    changed.instances = if kind == "deploymentNode" {
+        found.instances.clone()
+    } else {
+        None
+    };
+    changed.uml = None;
+    changed.sysml = None;
+    changed.svg = None;
+    changed.icons = match to.icon.and_then(Value::as_str) {
+        Some(icon) => Some(vec![icon.to_string()]),
+        None => found.icons.clone(),
+    };
+    let mut after = ws.clone();
+    after.model.objects[index] = changed;
+    let views: Vec<View> = after
+        .views
+        .iter()
+        .map(|view| after_move(&after, view, None))
+        .collect();
+    after.views = views;
+    let home = match &found.parent {
+        None => find_view(&after, ROOT_VIEW_ID).map(|v| v.id.clone()),
+        Some(parent) => opened::find_view_inside(&after, parent).map(|v| v.id.clone()),
+    };
+    let own = opened::find_view_inside(&after, id).map(|v| v.id.clone());
+    for view_id in [home, own].into_iter().flatten() {
+        if let Cow::Owned(synced) = sync_view(&after, &view_id)? {
+            after = synced;
+        }
+    }
+    Ok(Cow::Owned(
+        kept_steps(kept_attached(Cow::Owned(after))).into_owned(),
+    ))
+}
+
+/// `arrangeView`: cards of a view at new places with new sizes, all in one change; refused whole
+/// when one is not on the view, is listed twice, has no place or size, or two cards come too close.
+pub fn arrange_view<'a>(
+    ws: &'a Workspace,
+    view_id: &str,
+    cards: Option<&Value>,
+) -> Applied<Cow<'a, Workspace>> {
+    let Some(view) = find_view(ws, view_id) else {
+        return Ok(Cow::Borrowed(ws));
+    };
+    let cards = match cards {
+        Some(Value::Array(cards)) => cards,
+        // JavaScript walks a text letter by letter.
+        Some(Value::String(_)) => return Err(unported("cards that are a text")),
+        _ => return Err(NotApplied::Odd("cards are no list".into())),
+    };
+    let mut listed: HashSet<&str> = HashSet::new();
+    let mut arranged = view.clone();
+    let mut sizes = view.sizes.clone().unwrap_or_default();
+    let mut changed = false;
+    for card in cards {
+        if card.is_null() {
+            return Err(NotApplied::Odd("a card that is null".into()));
+        }
+        let Some(id) = card.get("object").and_then(Value::as_str) else {
+            return Err(unported("a card that is named by no text"));
+        };
+        if !is_placed(view, id) || listed.contains(id) {
+            return Ok(Cow::Borrowed(ws));
+        }
+        let to = match card.get("to") {
+            None | Some(Value::Null) => return Err(NotApplied::Odd("a card to no place".into())),
+            Some(to) => to,
+        };
+        let (Some(x), Some(y)) = (
+            to.get("x").and_then(Value::as_f64),
+            to.get("y").and_then(Value::as_f64),
+        ) else {
+            return Ok(Cow::Borrowed(ws));
+        };
+        let Some(size) = size_arg(card.get("size")) else {
+            return Ok(Cow::Borrowed(ws));
+        };
+        listed.insert(id);
+        let old = arranged.positions[id];
+        let old_size = card_size(view, id);
+        if old.x != x || old.y != y || old_size != size {
+            changed = true;
+        }
+        arranged.positions.insert(id.to_string(), Point { x, y });
+        if size == CARD {
+            sizes.shift_remove(id);
+        } else {
+            sizes.insert(id.to_string(), size);
+        }
+    }
+    if !changed {
+        return Ok(Cow::Borrowed(ws));
+    }
+    arranged.sizes = (!sizes.is_empty()).then_some(sizes);
+    // A note stuck on a card may lie over any card.
+    let ids: Vec<&String> = arranged
+        .positions
+        .keys()
+        .filter(|id| !is_attached(&arranged, id))
+        .collect();
+    for (i, a) in ids.iter().enumerate() {
+        for b in &ids[i + 1..] {
+            if !apart(
+                arranged.positions[a.as_str()],
+                card_size(&arranged, a),
+                arranged.positions[b.as_str()],
+                card_size(&arranged, b),
+            ) {
+                return Ok(Cow::Borrowed(ws));
+            }
+        }
+    }
+    Ok(Cow::Owned(with_view(ws, arranged)))
 }
 
 #[cfg(test)]

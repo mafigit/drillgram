@@ -297,7 +297,7 @@ pub fn pruned(groups: Vec<ViewGroup>) -> Vec<ViewGroup> {
 }
 
 /// Groups without some cards; a group left with neither a card nor a frame is gone (`without`).
-fn without(groups: &[ViewGroup], cards: &HashSet<String>) -> Vec<ViewGroup> {
+pub(crate) fn without(groups: &[ViewGroup], cards: &HashSet<String>) -> Vec<ViewGroup> {
     pruned(
         groups
             .iter()

@@ -350,12 +350,7 @@ pub fn with_neighbours(ws: &Workspace, view: &View) -> Applied<Option<View>> {
             // A port stands for nothing (none come up here: UML is kept out).
             let standing = up_to.iter().find(|o| is_placed(view, &o.id));
             // A card the view leaves off it never brings again (J94).
-            if standing.is_none()
-                && view
-                    .left_off
-                    .as_ref()
-                    .is_some_and(|l| l.contains(&shown))
-            {
+            if standing.is_none() && view.left_off.as_ref().is_some_and(|l| l.contains(&shown)) {
                 continue;
             }
             wanted.insert(standing.map_or_else(|| shown.clone(), |o| o.id.clone()));
@@ -576,12 +571,7 @@ pub fn with_context(ws: &Workspace, view: &View) -> Applied<Option<View>> {
         let standing = chain.iter().find(|o| is_placed(view, &o.id));
         let top = chain.last().map(|o| o.id.clone()).unwrap_or_default();
         // A card the view leaves off it never brings again (J94).
-        if standing.is_none()
-            && view
-                .left_off
-                .as_ref()
-                .is_some_and(|l| l.contains(&top))
-        {
+        if standing.is_none() && view.left_off.as_ref().is_some_and(|l| l.contains(&top)) {
             continue;
         }
         wanted.insert(standing.map_or_else(|| top.clone(), |o| o.id.clone()));

@@ -267,7 +267,7 @@ fn frames_in_the_way(view: &View, notes: &HashSet<String>) -> HashSet<String> {
 }
 
 /// A view with these groups; without the key when there are none (`withGroups`).
-fn with_groups(view: &View, groups: Vec<ViewGroup>) -> View {
+pub(crate) fn with_groups(view: &View, groups: Vec<ViewGroup>) -> View {
     let mut out = view.clone();
     out.groups = (!groups.is_empty()).then_some(groups);
     out

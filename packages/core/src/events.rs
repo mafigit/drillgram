@@ -9,7 +9,7 @@ use serde_json::Value;
 use crate::boxes::{self, point_arg, size_arg};
 use crate::event::{self, Applied, NotApplied};
 use crate::model::Workspace;
-use crate::{decisions, frames, hints, icons, key, opened, tags};
+use crate::{decisions, frames, hints, icons, key, loaded, opened, tags};
 
 /// The kinds of event the core applies as the reference does. The rest is listed by the ratchet
 /// (`packages/core/js/__tests__/notPorted.json`), which may only shrink.
@@ -76,6 +76,9 @@ pub const PORTED: &[&str] = &[
     "viewArranged",
     // A view drawn in C4 or in no notation (J93).
     "viewNotationSet",
+    // A workspace whole: a checkpoint, or the diagrams of this browser in an empty one.
+    "checkpointLoaded",
+    "workspaceBrought",
 ];
 
 /// The workspace after an event.
@@ -137,6 +140,7 @@ pub fn apply_event<'a>(ws: &'a Workspace, event: &Value) -> Applied<Cow<'a, Work
         "iconSetRemoved" => icons::remove_icon_set(ws, text("prefix")?),
         // Each event of these goes through all that follows itself, as it would alone.
         "changesApplied" => applied_together(ws, event.get("events"))?,
+        "checkpointLoaded" => loaded::load_checkpoint(ws, event.get("workspace"))?,
         other if PORTED.contains(&other) => after_change(ws, event, other)?,
         other => return Err(NotApplied::Unported(other.to_string())),
     })
@@ -147,7 +151,7 @@ pub fn apply_event<'a>(ws: &'a Workspace, event: &Value) -> Applied<Cow<'a, Work
 /// rest of the chain after a change (`keptSysmlSources`, `keptInheritedFeatures`,
 /// `keptInteractionsAfter`, `keptPorts`, `keptNestedParts`) leaves it as it is: no port stands on
 /// a box or a frame.
-fn plain(ws: &Workspace) -> bool {
+pub(crate) fn plain(ws: &Workspace) -> bool {
     ws.interactions.is_none()
         && ws.sysml_sources.is_none()
         && ws
@@ -479,9 +483,18 @@ fn applied<'a>(ws: &'a Workspace, event: &Value, kind: &str) -> Applied<Cow<'a, 
                 icon: get("icon"),
             },
         )?,
+        "workspaceBrought" if ws.model.objects.is_empty() => {
+            match loaded::brought(get("workspace"))? {
+                Some(brought) => Cow::Owned(brought),
+                None => Cow::Borrowed(ws),
+            }
+        }
+        "workspaceBrought" => Cow::Borrowed(ws),
         "viewNotationSet" => {
             let view = text("view")?;
-            on_view(ws, view, |w| boxes::set_view_notation(w, view, get("notation")))?
+            on_view(ws, view, |w| {
+                boxes::set_view_notation(w, view, get("notation"))
+            })?
         }
         "viewArranged" => {
             let view = text("view")?;

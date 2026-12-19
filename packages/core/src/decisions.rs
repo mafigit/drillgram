@@ -13,7 +13,7 @@ const MAX_TITLE: usize = 200;
 const STATUSES: [&str; 4] = ["proposed", "accepted", "deprecated", "superseded"];
 
 /// A day as ISO 8601 writes it: /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.
-fn is_day(text: &str) -> bool {
+pub(crate) fn is_day(text: &str) -> bool {
     let b = text.as_bytes();
     let digit = |i: usize| b[i].is_ascii_digit();
     if b.len() != 10
@@ -45,7 +45,7 @@ fn section_of(said: Option<&Value>) -> String {
     }
 }
 
-fn is_status(said: &str) -> bool {
+pub(crate) fn is_status(said: &str) -> bool {
     STATUSES.contains(&said)
 }
 

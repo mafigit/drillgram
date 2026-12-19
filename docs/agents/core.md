@@ -62,6 +62,14 @@ keepers) leaves it as it is: no port stands on a box or a frame. So the chain is
 it does something. Everything else answers "not ported". A family that takes on more widens the gate,
 and its cases move from "not ported yet" to "compared" in the count the differential prints.
 
+A workspace that comes whole (`checkpointLoaded`, `workspaceBrought`; `src/loaded.rs`) is read
+into the typed workspace first and then checked as `validateWorkspace` checks the JSON, after
+`mended`. What does not read, or reads with less than it said (a key no field knows, a `null`),
+what is not plain or holds a drawing, and a form of an earlier version that `upgrade` changes
+answer "not ported". So does a checkpoint alike to the workspace: the reference keeps the
+workspace only when both are the same JSON text, keys in their order, which the core does not
+keep.
+
 ## Porting a family of events
 
 - Read the reference in `packages/model` and what `applyEvent` does around it (the `kept…` chain

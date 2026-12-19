@@ -22,7 +22,7 @@ pub const BUILT_IN_ICON_SETS: [&str; 7] = [
     "cloudflare",
 ];
 const MAX_PREFIX: usize = 40;
-const MAX_NAME: usize = 80;
+pub(crate) const MAX_NAME: usize = 80;
 const MAX_WORDS: usize = 120;
 const NS: &str = "http://www.w3.org/2000/svg";
 const ROOT: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\"";
@@ -281,7 +281,7 @@ struct Details {
 }
 
 /// Why a set's details cannot stand; none when they can.
-fn details_problem(details: &Value) -> Option<()> {
+pub(crate) fn details_problem(details: &Value) -> Option<()> {
     let Value::Object(d) = details else {
         return Some(());
     };

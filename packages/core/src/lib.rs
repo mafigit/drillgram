@@ -15,6 +15,7 @@ pub mod hints;
 pub mod icons;
 pub mod js;
 pub mod key;
+pub mod loaded;
 pub mod model;
 pub mod opened;
 pub mod tags;

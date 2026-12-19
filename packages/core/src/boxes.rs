@@ -15,12 +15,10 @@ use crate::frames;
 use crate::icons::is_icon_part;
 use crate::js::{length, trim};
 use crate::model::{
-    Connection, FlowStep, ModelObject, Point, Record, Size, TableColumn, View, ViewGroup, Workspace,
+    Connection, FlowStep, ModelObject, Point, ROOT_VIEW_ID, Record, Size, TableColumn, View,
+    ViewGroup, Workspace,
 };
 use crate::opened::{self, holds};
-
-/// The Overview: the view every workspace starts with (its id is from when it was C4's landscape).
-pub const ROOT_VIEW_ID: &str = "landscape";
 
 pub const CARD: Size = Size {
     width: 220.0,
@@ -50,12 +48,12 @@ pub const ELEMENT_KINDS: &[&str] = &[
 pub(crate) const LINE_COLOURS: &[&str] = &[
     "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink",
 ];
-const LINE_STYLES: &[&str] = &["dashed", "dotted"];
-const FILL_COLOURS: &[&str] = &[
+pub(crate) const LINE_STYLES: &[&str] = &["dashed", "dotted"];
+pub(crate) const FILL_COLOURS: &[&str] = &[
     "yellow", "orange", "red", "pink", "purple", "blue", "teal", "green", "grey",
 ];
-const COLUMN_KEYS: &[&str] = &["primary", "foreign", "unique"];
-const BOX_SHAPES: &[&str] = &[
+pub(crate) const COLUMN_KEYS: &[&str] = &["primary", "foreign", "unique"];
+pub(crate) const BOX_SHAPES: &[&str] = &[
     "cylinder",
     "queue",
     "document",
@@ -441,23 +439,23 @@ fn own_size(shape: Option<&str>) -> Option<Size> {
     (shape == Some("stickyNote")).then_some(STICKY_NOTE)
 }
 
-fn has_technology(kind: &str) -> bool {
+pub(crate) fn has_technology(kind: &str) -> bool {
     matches!(
         kind,
         "container" | "component" | "code" | "infrastructureNode" | "deploymentNode"
     )
 }
 
-fn can_be_external(kind: &str) -> bool {
+pub(crate) fn can_be_external(kind: &str) -> bool {
     kind == "person" || kind == "softwareSystem"
 }
 
-fn can_have_shape(kind: &str) -> bool {
+pub(crate) fn can_have_shape(kind: &str) -> bool {
     kind != "person" && kind != "code"
 }
 
 /// `tidyInstances`.
-fn tidy_instances(value: Option<&Value>) -> Option<String> {
+pub(crate) fn tidy_instances(value: Option<&Value>) -> Option<String> {
     let text = trim(value?.as_str()?);
     (!text.is_empty() && length(text) <= MAX_INSTANCES && !text.contains(['\r', '\n', '[', ']']))
         .then(|| text.to_string())
@@ -2489,11 +2487,27 @@ pub fn arrange_view<'a>(
 }
 
 /// `VIEW_NOTATIONS`: the notations a view may be drawn in.
-const VIEW_NOTATIONS: &[&str] = &[
-    "c4", "umlClass", "umlUseCase", "umlSequence", "umlState", "umlActivity", "umlCommunication",
-    "umlComponent", "umlCompositeStructure", "umlDeployment", "umlPackage", "umlObject",
-    "umlProfile", "umlInteractionOverview", "umlTiming", "sysmlGeneral", "sysmlInterconnection",
-    "sysmlActionFlow", "sysmlStateTransition", "sysmlSequence",
+pub(crate) const VIEW_NOTATIONS: &[&str] = &[
+    "c4",
+    "umlClass",
+    "umlUseCase",
+    "umlSequence",
+    "umlState",
+    "umlActivity",
+    "umlCommunication",
+    "umlComponent",
+    "umlCompositeStructure",
+    "umlDeployment",
+    "umlPackage",
+    "umlObject",
+    "umlProfile",
+    "umlInteractionOverview",
+    "umlTiming",
+    "sysmlGeneral",
+    "sysmlInterconnection",
+    "sysmlActionFlow",
+    "sysmlStateTransition",
+    "sysmlSequence",
 ];
 
 /// `setViewNotation` for C4 or none: a view drawn in a notation, or in none (absent). A notation

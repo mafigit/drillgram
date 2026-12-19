@@ -998,6 +998,8 @@ function boxesOf(ws: Workspace): fc.Arbitrary<object>[] {
   const added = [`view-${numbered + 1}`, `view-${numbered + 2}`]
   // Boxes inside others whose own view or the views above are not opened yet.
   const unopened = ws.model.objects.filter((o) => o.parent !== undefined && !ws.views.some((v) => v.scope === o.parent)).slice(0, 4)
+  // The views inside a box in another, opened or not yet: those that can draw the box around (J96).
+  const enclosed = ws.model.objects.filter((o) => o.parent !== undefined).slice(0, 6).map((o) => ws.views.find((v) => v.scope === o.id && v.name === undefined)?.id ?? `inside-${o.id}`)
   const view = pick([
     ...ws.views.map((v) => v.id),
     'landscape',
@@ -1166,6 +1168,8 @@ function boxesOf(ws: Workspace): fc.Arbitrary<object>[] {
     // Mostly the boxes of the Overview with the most lines: several in each row around it.
     fc.record({ type: fc.constant('contextViewAdded'), object: linked.length ? fc.oneof({ arbitrary: fc.constantFrom(...linked), weight: 3 }, { arbitrary: object, weight: 1 }) : object }),
     fc.record({ type: fc.constant('viewEnclosingSet'), view, shown: maybe(fc.constantFrom<unknown>(true, false, 'yes')) }).map(strip),
+    // Again on the views inside a box in another, which draw that box around them (J96): few starts have one.
+    fc.record({ type: fc.constant('viewEnclosingSet'), view: enclosed.length ? fc.constantFrom(...enclosed) : view, shown: maybe(fc.constantFrom<unknown>(true, false, 'yes')) }).map(strip),
     fc.record({
       type: fc.constant('objectsCopied'),
       view,
@@ -1785,11 +1789,14 @@ describe('the core against the reference, on random logs', () => {
           reference = after
         }
       }),
-      { seed: 20261218, numRuns: 5_000 },
+      // The starts come from the corpus, which the model's own random tests make anew at each
+      // recording: the counts below move by some percent from one to the next, so a kind needs room
+      // above its hundred (CI ended viewEnclosingSet at 99 once, 2026-12-19).
+      { seed: 20261218, numRuns: 6_000 },
     )
     // Each ported kind was played, not only ended on: the boxes' too.
     const rare = [...ported].filter((kind) => kind !== 'changesApplied' && (compared[kind] ?? 0) < 100)
     expect(rare).toEqual([])
-    // 5,000 logs of up to 16 steps take about 90 s on a quick machine; a slow one gets ten minutes.
+    // 6,000 logs of up to 16 steps take about two minutes on a quick machine; a slow one gets ten.
   }, 600_000)
 })

@@ -85,6 +85,112 @@ const plainStarts: Workspace[] = (() => {
   ]
 })()
 
+/** The empty workspace: what a log empties to load or bring another into it. */
+const EMPTY = { model: { objects: [], connections: [] }, views: [{ id: 'landscape', positions: {}, connections: [] }] } as Workspace
+
+/**
+ * Ways a saved workspace can be wrong, each refused by `validateWorkspace` (or not read by the
+ * core: a key it does not know, a form of an earlier version). Not a box inside itself: the
+ * reference walks such a chain without end before it checks.
+ */
+const BREAKS: ((w: any) => void)[] = [
+  (w) => (w.model.objects[0].id = '1x'),
+  (w) => w.model.objects.push({ ...w.model.objects[0] }),
+  (w) => (w.model.objects[0].kind = 'bogus'),
+  (w) => (w.model.objects[0].parent = 'nowhere'),
+  (w) => (w.model.objects.find((o: any) => o.kind === 'person').technology = 'Go'),
+  (w) => (w.model.objects.find((o: any) => o.kind !== 'deploymentNode').instances = '3'),
+  (w) => (w.model.objects.find((o: any) => o.kind === 'deploymentNode').instances = ' 3'),
+  (w) => (w.model.objects[0].icons = ['Bad']),
+  (w) => (w.model.objects[0].icons = []),
+  (w) => (w.model.objects[0].icons = ['postgresql', 'postgresql']),
+  (w) => (w.model.objects.find((o: any) => o.kind === 'container').external = true),
+  (w) => (w.model.objects[0].shape = 'bogus'),
+  (w) => (w.model.objects.find((o: any) => o.kind === 'person').shape = 'cylinder'),
+  (w) => (w.model.objects[0].fill = 'bogus'),
+  (w) => (w.model.objects[0].drawnText = false),
+  (w) => (w.model.objects[0].columns = [{ name: 'id' }]),
+  (w) => Object.assign(w.model.objects.find((o: any) => o.kind === 'container'), { shape: 'table', columns: [{ name: 'id', key: 'bogus' }] }),
+  (w) => (w.model.objects[0].sources = []),
+  (w) => (w.model.objects[0].sources = [{ workspace: 'w', workspaceName: 'W', id: '' }]),
+  (w) => (w.model.objects[0].tags = ['nope']),
+  (w) => (w.model.connections[0].to = 'nowhere'),
+  (w) => (w.model.connections[0].colour = 'bogus'),
+  (w) => (w.model.connections[0].line = 'solid'),
+  (w) => w.model.connections.push({ ...w.model.connections[0] }),
+  (w) => (w.views = []),
+  (w) => w.views.push({ ...w.views[0] }),
+  (w) => (w.views[0].scope = 'nowhere'),
+  (w) => (w.views[0].name = 'Named'),
+  (w) => (w.views.find((v: any) => v.name).name = ' '),
+  (w) => (w.views[0].notation = 'bogus'),
+  (w) => (w.views[0].positions.ghost = { x: 0, y: 0 }),
+  (w) => (w.views[0].sizes = { [Object.keys(w.views[0].positions)[0]!]: { width: 0, height: 10 } }),
+  (w) => (w.views[0].sizes = { ghost: { width: 10, height: 10 } }),
+  (w) => (w.views[0].groups = []),
+  (w) => (w.views[0].groups = [{ id: 'g1', name: 'G', members: Object.keys(w.views[0].positions).slice(0, 1), opacity: 50.5 }]),
+  (w) => (w.views[0].groups = [{ id: 'g1', name: 'G', members: Object.keys(w.views[0].positions).slice(0, 1), style: 'bogus' }]),
+  (w) => (w.views[0].groups = [{ id: 'g1', name: 'G', members: [] }]),
+  (w) => (w.views[0].groups = [{ id: 'g1', name: 'G', parent: 'g1', members: Object.keys(w.views[0].positions).slice(0, 1) }]),
+  (w) => (w.views[0].attached = {}),
+  (w) => w.views[0].connections.push('ghost'),
+  (w) => (w.views[0].leftOff = Object.keys(w.views[0].positions).slice(0, 1)),
+  (w) => (w.views[0].around = Object.keys(w.views[0].positions).slice(0, 1)),
+  (w) => (w.views[0].deployed = Object.keys(w.views[0].positions).slice(0, 1)),
+  (w) => (w.views.find((v: any) => v.name).context = 'nowhere'),
+  (w) => (w.views.find((v: any) => v.flow).flow.style = 'bogus'),
+  (w) => (w.views.find((v: any) => v.flow).connections = [w.model.connections[0].id]),
+  (w) => (w.key = { meanings: { person: ' ' } }),
+  (w) => (w.key = { meanings: { person: 'x'.repeat(301) } }),
+  (w) => (w.tags = []),
+  (w) => (w.tags = [{ id: 'g1', name: 'A', tags: [{ id: 't1', name: 'x' }, { id: 't2', name: ' X ' }] }]),
+  (w) => (w.decisions = [{ number: 1, title: 'T', status: 'accepted', date: '2026-13-01' }]),
+  (w) => (w.decisions = [{ number: 2, title: 'T', status: 'superseded', date: '2026-12-01', supersededBy: 2 }]),
+  (w) => (w.lastDecision = 0.5),
+  (w) => (w.iconSets = [{ prefix: 'acme', name: 'Acme', licence: 'MIT', icons: { Bad: '<svg/>' } }]),
+  (w) => (w.model.more = 1),
+  (w) => (w.views[0].level = 'context'),
+  (w) => (w.model.objects[0].technology = null),
+]
+
+/**
+ * What a log loads (`checkpointLoaded`) or brings into an empty workspace (`workspaceBrought`):
+ * the plain starts, the empty one, each of them a little wrong, some that hold UML, what is no
+ * workspace; and what a version before saved and is mended: a deployment not listed, a step
+ * along a connection that is gone.
+ */
+const snapshots: unknown[] = (() => {
+  const bases = plainStarts.filter((ws) => ws.views.length > 1 && ws.model.connections.length > 0).slice(0, 12)
+  const broken = bases.flatMap((base) =>
+    BREAKS.flatMap((wrong) => {
+      const w = structuredClone(base)
+      try {
+        wrong(w)
+      } catch {
+        return []
+      }
+      return [w]
+    }),
+  )
+  const mended = plainStarts.flatMap((base) => {
+    const w = structuredClone(base) as any
+    let changed = false
+    for (const v of w.views) {
+      if (v.deployed) {
+        delete v.deployed
+        changed = true
+      }
+      for (const step of v.flow?.steps ?? []) {
+        step.connection = 'gone'
+        changed = true
+        break
+      }
+    }
+    return changed ? [w] : []
+  })
+  return [EMPTY, ...plainStarts.filter((_, i) => i % 4 === 0), ...broken, ...mended.slice(0, 30), ...starts.filter((ws) => !plain(ws)).slice(0, 5), null, 3, 'x', {}, { model: {} }]
+})()
+
 /**
  * A start the model makes with its own events, for what the corpus has too little of: a software
  * system of containers, a component and code, with people and another system around it, deployed
@@ -586,6 +692,10 @@ function boxesOf(ws: Workspace): fc.Arbitrary<object>[] {
       ),
     }),
     ...(arranged.length ? [fc.constantFrom(...arranged)] : []),
+    // A workspace whole: a checkpoint, this one again, or one brought into an empty workspace.
+    fc.record({ type: fc.constant('checkpointLoaded'), workspace: fc.oneof({ arbitrary: fc.constantFrom(...snapshots), weight: 6 }, { arbitrary: fc.constant(ws), weight: 1 }) }),
+    fc.record({ type: fc.constant('workspaceBrought'), workspace: fc.constantFrom(...snapshots) }),
+    fc.constantFrom(...snapshots).map((workspace) => ({ type: 'changesApplied', events: [{ type: 'checkpointLoaded', workspace: EMPTY }, { type: 'workspaceBrought', workspace }] })),
     // A view drawn in C4 or in no notation (J93); the others of UML and SysML, and what is none.
     fc.record({ type: fc.constant('viewNotationSet'), view, notation: maybe(fc.constantFrom<unknown>('c4', 'c4', 'c4', 'umlClass', 'sysmlGeneral', 'bogus', 3, null)) }).map(strip),
   ]

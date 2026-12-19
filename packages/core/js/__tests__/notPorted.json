@@ -1,5 +1,4 @@
 [
-  "checkpointLoaded",
   "connectionTyped",
   "constraintAdded",
   "diagramImported",
@@ -25,6 +24,5 @@
   "timelineStyled",
   "viewMoved",
   "viewSysmlSet",
-  "workspaceBrought",
   "workspacesGathered"
 ]

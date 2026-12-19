@@ -62,6 +62,18 @@ const withInteraction = (ws: Workspace, change: (interaction: any) => void): Wor
   return copy
 }
 
+/** A port added on a view to a box (J109). */
+const port = (view: string, object: string, name: string) => ({ type: 'portAdded', view, object, name }) as WorkspaceEvent
+/** Box C with ports p1 and p2 on the frame of the view inside it, left off the Overview, and an added view inside it. */
+const portsOnFrames = (): Workspace =>
+  played(
+    added('landscape', 'box', 'C'),
+    port('inside-C', 'C', 'p1'),
+    port('inside-C', 'C', 'p2'),
+    { type: 'cardsLeftOff', view: 'landscape', objects: ['C'] },
+    { type: 'viewAdded', view: 'inside-C', name: 'Runtime' },
+  )
+
 export const CRAFTED: Crafted[] = [
   {
     why: 'an added view of no SysML moved into a box: only SysML views move',
@@ -577,5 +589,108 @@ export const CRAFTED: Crafted[] = [
     why: 'a message put in an operand past the last of its fragment is refused',
     workspace: ordered({ type: 'fragmentAdded', view: 'view-1', operator: 'opt', operands: [{ guard: 'ok', messages: ['m1'] }] }),
     event: { type: 'messageAdded', view: 'view-1', kind: 'sync', from: 'A', to: 'B', text: 'more()', fragment: 'f1', operand: 1 } as WorkspaceEvent,
+  },
+  {
+    why: 'a port moved as far beyond its box sideways as downwards goes to the side (J109)',
+    workspace: played(added('landscape', 'box', 'A'), port('landscape', 'A', 'p')),
+    event: { type: 'objectsMoved', view: 'landscape', moves: [{ object: 'p', to: { x: 258, y: 158 } }] } as WorkspaceEvent,
+  },
+  {
+    why: 'two ports that come onto the frame of a new view at once take a step each (J109)',
+    workspace: played(added('landscape', 'box', 'C'), port('inside-C', 'C', 'p1'), port('inside-C', 'C', 'p2'), { type: 'cardsLeftOff', view: 'landscape', objects: ['C'] }),
+    event: { type: 'viewAdded', view: 'inside-C', name: 'Runtime' } as WorkspaceEvent,
+  },
+  {
+    why: 'a port on the frame of an added view is not left off: it stands on its box wherever the box is (J109)',
+    workspace: portsOnFrames(),
+    event: { type: 'cardsLeftOff', view: 'view-1', objects: ['p1'] } as WorkspaceEvent,
+  },
+  {
+    why: 'a port taken off the frame of an added view is deleted (J109)',
+    workspace: portsOnFrames(),
+    event: { type: 'cardsRemoved', view: 'view-1', objects: ['p1'] } as WorkspaceEvent,
+  },
+  {
+    why: 'the view inside a box opened the first time has its ports, and the lines from them to its neighbours (J109)',
+    workspace: played(added('landscape', 'box', 'C'), added('landscape', 'box', 'E'), port('landscape', 'C', 'p'), line('landscape', 'p', 'E')),
+    event: added('inside-C', 'box', 'D'),
+  },
+  {
+    why: 'the boundary of the box around stands around the frame, not around the ports on it (J96, J109)',
+    workspace: played(
+      added('landscape', 'softwareSystem', 'B'),
+      added('landscape', 'box', 'E'),
+      added('inside-B', 'container', 'C'),
+      port('inside-B', 'C', 'p'),
+      added('inside-C', 'box', 'D'),
+    ),
+    event: { type: 'objectPlaced', view: 'inside-C', object: 'E', at: { x: 40, y: 40 } } as WorkspaceEvent,
+  },
+  {
+    why: 'the view inside a UML state is drawn as a state machine (J105)',
+    workspace: played(added('landscape', 'box', 'S', { details: { uml: { metaclass: 'State' } } })),
+    event: added('inside-S', 'box', 'Inner'),
+  },
+  {
+    why: 'a UML artifact put in a deployment node is deployed there (J110)',
+    workspace: played(added('landscape', 'deploymentNode', 'N'), added('landscape', 'box', 'Jar', { details: { uml: { metaclass: 'Artifact' } } })),
+    event: { type: 'objectPlaced', view: 'inside-N', object: 'Jar' } as WorkspaceEvent,
+  },
+  {
+    why: 'an example added beside a box with a port: a port stuck on its box is a workspace (J109)',
+    workspace: played(added('landscape', 'box', 'A'), port('landscape', 'A', 'p')),
+    event: { type: 'exampleAdded', view: 'landscape', example: 'bookshop' } as WorkspaceEvent,
+  },
+  {
+    why: 'a tag said twice when a stereotype is defined again: the last said wins (J111)',
+    workspace: played({ type: 'stereotypeDefined', profile: 'Shop', stereotype: 'Entity', extends: ['Class'], tags: [{ name: 't' }] }),
+    event: { type: 'stereotypeDefined', profile: 'Shop', stereotype: 'Entity', extends: ['Class'], tags: [{ name: 't', type: 'A' }, { name: 't', type: 'B' }] } as WorkspaceEvent,
+  },
+  {
+    why: 'an interaction opened from a node goes beside a view of it there is, inside its box (J116)',
+    workspace: played(
+      added('landscape', 'box', 'B'),
+      added('inside-B', 'box', 'A1'),
+      added('inside-B', 'box', 'A2'),
+      { type: 'interactionAdded', view: 'inside-B', name: 'Order', lifelines: ['A1', 'A2'] },
+      { type: 'viewNotationSet', view: 'view-1', notation: 'umlCommunication' },
+      added('landscape', 'box', 'N', { details: { uml: { metaclass: 'InteractionUse', interaction: 'interaction-1' } } }),
+    ),
+    event: { type: 'interactionOpened', view: 'landscape', name: 'Seq', object: 'N' } as WorkspaceEvent,
+  },
+  {
+    why: 'a constraint names the connection it constrains by an id with a dot in it (#42)',
+    workspace: played(),
+    event: added('landscape', 'box', 'K', { details: { shape: 'stickyNote', uml: { metaclass: 'Constraint', specification: 'x > 0', connection: 'a.b' } } }),
+  },
+  {
+    why: 'a box that stands in no other is not made a port: a port stands on a box (J109)',
+    workspace: played(added('landscape', 'box', 'A')),
+    event: { type: 'objectKindChanged', object: 'A', kind: 'box', uml: 'Port' } as WorkspaceEvent,
+  },
+  {
+    why: 'a star in a block comment does not end it: the clause in the comment names nothing (#42)',
+    workspace: played(added('landscape', 'box', 'A')),
+    event: { type: 'constraintAdded', view: 'landscape', object: 'A', specification: '/* a * inv hidden: x */ inv shown: y' } as WorkspaceEvent,
+  },
+  {
+    why: "a constraint named by OCL's quoted name, `_'…'`, which is no string (#42)",
+    workspace: played(added('landscape', 'box', 'A')),
+    event: { type: 'constraintAdded', view: 'landscape', object: 'A', specification: "inv _'my name': x > 0" } as WorkspaceEvent,
+  },
+  {
+    why: 'a definition names a constraint by what it defines (#42)',
+    workspace: played(added('landscape', 'box', 'A')),
+    event: { type: 'constraintAdded', view: 'landscape', object: 'A', specification: 'def: total : Integer = 3' } as WorkspaceEvent,
+  },
+  {
+    why: 'a clause right after a quote is none: the constraint is named by its text (#42)',
+    workspace: played(added('landscape', 'box', 'A')),
+    event: { type: 'constraintAdded', view: 'landscape', object: 'A', specification: "'inv hidden: x" } as WorkspaceEvent,
+  },
+  {
+    why: 'a constraint named by its long text takes its first 80 characters (#42)',
+    workspace: played(added('landscape', 'box', 'A')),
+    event: { type: 'constraintAdded', view: 'landscape', object: 'A', specification: 'x'.repeat(90) } as WorkspaceEvent,
   },
 ]

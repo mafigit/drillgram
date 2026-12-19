@@ -32,14 +32,17 @@ const starts: Workspace[] = (() => {
 })()
 
 /** The notations of the drawings of an interaction (J107, J112, J115), which the gate lets through. */
-const INTERACTION_NOTATIONS: readonly string[] = ['umlSequence', 'umlCommunication', 'umlTiming']
-
-/** Whether the core's box family takes a workspace: no UML or SysML, interactions it may hold (`plain` in events.rs). */
+/** Whether the core's box family takes a workspace: no SysML; UML and interactions it may hold (`plain` in events.rs). */
 const plain = (ws: Workspace) =>
   !ws.sysmlSources &&
-  ws.model.objects.every((o) => !o.uml && !o.sysml) &&
-  ws.model.connections.every((c) => !c.uml && !c.sysml && !c.messages && !c.constraints) &&
-  ws.views.every((v) => !v.sysml && (!v.notation || v.notation === 'c4' || INTERACTION_NOTATIONS.includes(v.notation)))
+  ws.model.objects.every((o) => !o.sysml) &&
+  ws.model.connections.every((c) => !c.sysml && !c.messages && !c.constraints) &&
+  ws.views.every((v) => !v.sysml && (!v.notation || v.notation === 'c4' || v.notation.startsWith('uml')))
+
+/** How much of UML a workspace holds: boxes and lines with UML data, ports (J109) the most, constraints (#42). */
+const umlish = (ws: Workspace) =>
+  ws.model.objects.reduce((n, o) => n + (o.uml ? 1 : 0) + (o.uml?.metaclass === 'Port' ? 4 : 0) + (o.uml?.metaclass === 'Constraint' ? 3 : 0), 0) +
+  ws.model.connections.filter((c) => c.uml).length
 
 /** How much of interactions a workspace holds: lifelines, fragments, what a timing diagram adds, views of them. */
 const interacting = (ws: Workspace) =>
@@ -82,6 +85,10 @@ const plainStarts: Workspace[] = (() => {
   const deploying = all.filter((ws) => ws.views.some((v) => v.deployed?.length))
   // And those with interactions (J107, J112, J115): what the keeper after every change keeps.
   const sequenced = all.filter((ws) => interacting(ws) > 0).sort((a, b) => interacting(b) - interacting(a))
+  // And those with UML (J105 to J116): ports kept on their boxes after every change the most.
+  const modelled = all.filter((ws) => umlish(ws) > 0).sort((a, b) => umlish(b) - umlish(a))
+  // And those with an interaction overview's nodes (J116), each opening onto an interaction.
+  const overviews = all.filter((ws) => ws.model.objects.some((o) => o.uml?.metaclass === 'InteractionUse' || o.uml?.metaclass === 'Interaction'))
   const richest = all.sort((a, b) => richness(b) - richness(a))
   const emptyStart = all.find((ws) => ws.model.objects.length === 0 && ws.views.length === 1) ?? richest.at(-1)!
   return [
@@ -94,6 +101,8 @@ const plainStarts: Workspace[] = (() => {
     ...deploying.slice(0, 20),
     ...[emptyStart, ...richest.slice(0, 9)].flatMap(shopIn),
     ...sequenced.slice(0, 30),
+    ...modelled.slice(0, 40),
+    ...overviews.slice(0, 15),
     ...[emptyStart, ...richest.slice(0, 4)].flatMap(shopIn).flatMap(sequencedIn),
   ]
 })()
@@ -758,6 +767,119 @@ const size = fc.oneof(
   ),
 )
 
+const umlText = fc.oneof({ arbitrary: fc.constantFrom('Order', ' Order ', 'a\nb', 'a \r\n b', ''), weight: 3 }, { arbitrary: awkward, weight: 1 })
+const multiplicity = maybe(fc.constantFrom<unknown>('0..1', '*', ' 1..* ', '[2]', '1..', 'many', '', 3))
+const visibility = maybe(fc.constantFrom<unknown>('public', 'private', 'protected', 'package', 'bogus'))
+const flag = maybe(fc.constantFrom<unknown>(true, false, 'yes'))
+const attribute = fc.oneof(
+  {
+    arbitrary: fc
+      .record({ name: umlText, type: maybe(umlText), visibility, multiplicity, defaultValue: maybe(umlText), isStatic: flag, isReadOnly: flag, isDerived: flag })
+      .map(strip),
+    weight: 6,
+  },
+  { arbitrary: fc.constantFrom<unknown>(null, 'total', { type: 'Money' }), weight: 1 },
+)
+const operation = fc
+  .record({
+    name: umlText,
+    parameters: maybe(
+      fc.array(fc.record({ name: umlText, type: maybe(umlText), direction: maybe(fc.constantFrom<unknown>('in', 'out', 'inout', 'up')), multiplicity, defaultValue: maybe(umlText) }).map(strip), {
+        maxLength: 2,
+      }),
+    ),
+    returnType: maybe(umlText),
+    visibility,
+    isStatic: flag,
+    isAbstract: flag,
+    isQuery: flag,
+  })
+  .map(strip)
+const stereotypes = fc.array(fc.constantFrom<unknown>('entity', '«entity»', '<<entity>>', ' entity ', 'Entity', '«a\nb»', '', 3), { maxLength: 3 })
+/** What a box is in UML (J105 to J116), mostly well formed, now and then not. */
+const umlElement = fc.oneof(
+  {
+    arbitrary: fc
+      .record({
+        metaclass: fc.constantFrom<unknown>(
+          'Class', 'Interface', 'Enumeration', 'Actor', 'State', 'FinalState', 'Pseudostate', 'Pseudostate', 'CallBehaviorAction', 'DecisionNode', 'ForkNode', 'InitialNode',
+          'Component', 'Port', 'Port', 'Property', 'Node', 'ExecutionEnvironment', 'Artifact', 'Package', 'Profile', 'Stereotype', 'InstanceSpecification', 'InteractionUse', 'Constraint', 'Bogus',
+        ),
+        kind: maybe(fc.constantFrom<unknown>('initial', 'fork', 'join', 'choice', 'terminate', 'bogus')),
+        visibility,
+        isAbstract: flag,
+        stereotypes: maybe(stereotypes),
+        attributes: maybe(fc.array(attribute, { maxLength: 2 })),
+        operations: maybe(fc.array(operation, { maxLength: 2 })),
+        literals: maybe(fc.array(umlText, { maxLength: 3 })),
+        classifier: maybe(umlText),
+        slots: maybe(fc.array(fc.oneof(fc.record({ feature: umlText, value: maybe(umlText) }).map(strip), fc.constantFrom<unknown>(null, { value: '1' })), { maxLength: 2 })),
+        taggedValues: maybe(fc.constantFrom<unknown>({ entity: { table: ' orders ', empty: ' ' } }, { '«entity»': { a: '1' }, entity: { b: '2' } }, { other: { a: '1' } }, 'x')),
+        applied: flag,
+        type: maybe(umlText),
+        multiplicity,
+        provided: maybe(fc.array(umlText, { maxLength: 2 })),
+        required: maybe(fc.array(umlText, { maxLength: 2 })),
+        interaction: maybe(fc.constantFrom<unknown>('i1', 'i2', 'nope', ' i1 ', 3)),
+        specification: maybe(fc.constantFrom<unknown>('inv: total > 0', ' a\r\nb ', '', 3)),
+        connection: maybe(fc.constantFrom<unknown>('c1', ' c1 ', 'a b', '')),
+      })
+      .map(strip),
+    weight: 8,
+  },
+  { arbitrary: fc.constantFrom<unknown>('Class', null, {}, { metaclass: 3 }, { metaclass: 'Pseudostate' }, []), weight: 1 },
+)
+const end = maybe(
+  fc
+    .record({ multiplicity, role: maybe(umlText), navigable: maybe(fc.constantFrom<unknown>(true, false, 'yes')), aggregation: maybe(fc.constantFrom<unknown>('shared', 'composite', 'none')) })
+    .map(strip),
+)
+/** What a line is in UML: a relationship, a transition, a flow, a connector, and what is none. */
+const umlConnection = fc.oneof(
+  {
+    arbitrary: fc
+      .record({
+        metaclass: fc.constantFrom<unknown>(
+          'Association', 'Generalization', 'Dependency', 'Extend', 'Transition', 'Transition', 'ControlFlow', 'ObjectFlow', 'Connector', 'Manifestation', 'CommunicationPath', 'PackageImport', 'Link', 'Extension', 'Bogus',
+        ),
+        source: end,
+        target: end,
+        extensionPoint: maybe(umlText),
+        trigger: maybe(fc.constantFrom<unknown>('pay', ' pay ', '', 'a\nb')),
+        guard: maybe(fc.constantFrom<unknown>('[paid]', ' [ paid ] ', 'paid', '[a\nb]', '[]', '')),
+        effect: maybe(fc.constantFrom<unknown>('/ship', ' / ship ', 'ship', '/', '/a\nb')),
+        interrupting: flag,
+        visibility: maybe(fc.constantFrom<unknown>('private', 'public', 'bogus')),
+        association: maybe(umlText),
+        kind: maybe(fc.constantFrom<unknown>('assembly', 'delegation', 'bogus')),
+      })
+      .map(strip),
+    weight: 8,
+  },
+  { arbitrary: fc.constantFrom<unknown>('Association', null, {}, { metaclass: 3 }), weight: 1 },
+)
+/** OCL as it is written (#42): clauses named and not, in comments and strings, over lines, and what says nothing. */
+const ocl = fc.oneof(
+  fc.constantFrom(
+    'inv: self.total > 0',
+    'context Order inv positive: total > 0',
+    'inv positive: total > 0\ninv small: total < 9',
+    'inv: def: x',
+    "-- inv hidden: x\ninv shown: y",
+    "'inv quoted: x' inv real: y",
+    "'it''s' inv after: y",
+    'pre ok: x > 0\npost done: result = x',
+    '/* inv block: x */ body b: 1',
+    'def: total : Integer = 3',
+    'inv  : x',
+    ' ',
+    '',
+    'x'.repeat(90),
+    '😀'.repeat(50),
+  ),
+  awkward,
+)
+
 /** The events of boxes, connections and cards, aimed at `ws` and at what a log makes in it (`a`, `a2`, `Note`). */
 function boxesOf(ws: Workspace): fc.Arbitrary<object>[] {
   const pick = (known: string[]) => fc.oneof({ arbitrary: fc.constantFrom(...known), weight: 4 }, { arbitrary: awkward, weight: 1 })
@@ -1014,6 +1136,7 @@ function boxesOf(ws: Workspace): fc.Arbitrary<object>[] {
     // A view drawn in C4 or in no notation (J93); the others of UML and SysML, and what is none.
     fc.record({ type: fc.constant('viewNotationSet'), view, notation: maybe(fc.constantFrom<unknown>('c4', 'c4', 'c4', 'umlClass', 'sysmlGeneral', 'bogus', 3, null)) }).map(strip),
     ...onDrawings(ws, object, name),
+    ...umlOf(ws, view, object, name, connection),
   ]
 }
 
@@ -1038,6 +1161,89 @@ function onDrawings(ws: Workspace, object: fc.Arbitrary<string>, name: fc.Arbitr
     fc.record({ type: fc.constant('connectionsRemoved'), connections: fc.array(connection, { minLength: 1, maxLength: 2 }) }),
     fc.record({ type: fc.constant('viewRemoved'), view: drawing }),
     fc.record({ type: fc.constant('viewAdded'), view: drawing, name: fc.constantFrom('Copy', ' '), copy: fc.boolean() }),
+  ]
+}
+
+/**
+ * The events of UML (J105 to J116, #42): ports on boxes and on the frame of the view inside one,
+ * constraints on boxes and lines, a profile's stereotypes, an interaction opened from a node, a
+ * line typed, a box made a pseudostate, a view drawn in a notation of UML. Aimed at the UML of `ws`.
+ */
+function umlOf(ws: Workspace, view: fc.Arbitrary<string>, object: fc.Arbitrary<string>, name: fc.Arbitrary<string>, connection: fc.Arbitrary<string>): fc.Arbitrary<object>[] {
+  const modelled = ws.model.objects.filter((o) => o.uml)
+  const ports = modelled.filter((o) => o.uml?.metaclass === 'Port')
+  // The boxes ports stand on, the ports themselves, and the views inside the boxes with ports.
+  const owners = [...new Set(ports.flatMap((p) => (p.parent ? [p.parent] : [])))]
+  const umlObject = fc.oneof({ arbitrary: fc.constantFrom(...owners, ...ports.map((p) => p.id), ...modelled.slice(0, 6).map((o) => o.id), 'a', 'a2'), weight: 2 }, { arbitrary: object, weight: 2 })
+  // Mostly the views there are, the Overview first; the views inside boxes with ports, opened or not.
+  const umlView = fc.oneof(
+    { arbitrary: fc.constantFrom(...ws.views.slice(0, 4).map((v) => v.id), 'landscape'), weight: 3 },
+    { arbitrary: fc.constantFrom(...owners.map((o) => `inside-${o}`), 'inside-a'), weight: 1 },
+    { arbitrary: view, weight: 1 },
+  )
+  const nodes = modelled.filter((o) => o.uml?.metaclass === 'InteractionUse' || o.uml?.metaclass === 'Interaction').map((o) => o.id)
+  // What opens onto an interaction: its nodes, and a box or two a log makes one.
+  const opener = fc.constantFrom(...nodes, ...ws.model.objects.slice(0, 2).map((o) => o.id), 'a')
+  const umlLine = fc.oneof({ arbitrary: fc.constantFrom(...ws.model.connections.filter((c) => c.uml).slice(0, 4).map((c) => c.id), 'c1'), weight: 1 }, { arbitrary: connection, weight: 2 })
+  const profile = fc.oneof(fc.constantFrom('Shop', ' Shop ', 'Other', ...modelled.filter((o) => o.uml?.metaclass === 'Profile').map((o) => o.name)), awkward)
+  const notation = fc.constantFrom<unknown>('umlClass', 'umlState', 'umlActivity', 'umlComponent', 'umlCompositeStructure', 'umlDeployment', 'umlPackage', 'umlProfile', 'umlTiming', 'umlInteractionOverview', 'c4')
+  return [
+    fc.record({ type: fc.constant('portAdded'), view: umlView, object: umlObject, name: fc.oneof(fc.constantFrom('p', 'in', ' out '), name), uml: maybe(umlElement), at: maybe(place) }).map(strip),
+    fc.record({ type: fc.constant('portAdded'), view: umlView, object: umlObject, name: fc.constantFrom('p', 'q') }),
+    fc.record({ type: fc.constant('constraintAdded'), view: umlView, object: umlObject, specification: ocl, name: maybe(fc.oneof(fc.constantFrom('named', ' '), awkward)), at: maybe(place) }).map(strip),
+    fc.record({ type: fc.constant('constraintAdded'), view: umlView, connection: umlLine, specification: ocl, name: maybe(fc.constantFrom('named', ' ', '')), at: maybe(place) }).map(strip),
+    fc
+      .record({
+        type: fc.constant('stereotypeDefined'),
+        profile,
+        stereotype: fc.oneof(fc.constantFrom('Entity', '«Entity»', ' Entity ', 'Audited'), awkward),
+        extends: fc.oneof(fc.array(fc.constantFrom<unknown>('Class', 'Component', 'Class', ' Class ', '', 3), { maxLength: 3 }), fc.constantFrom<unknown>('Class', null)),
+        tags: maybe(fc.oneof(fc.array(attribute, { maxLength: 2 }), fc.constantFrom<unknown>('x'))),
+      })
+      .map(strip),
+    fc
+      .record({
+        type: fc.constant('interactionOpened'),
+        view: umlView,
+        name: fc.oneof(fc.constantFrom('Checkout', ' '), awkward),
+        object: maybe(fc.oneof({ arbitrary: opener, weight: 3 }, { arbitrary: umlObject, weight: 1 })),
+        interaction: maybe(fc.constantFrom<unknown>(...Object.keys(ws.interactions ?? {}), 'i1', 'nope', 3)),
+      })
+      .map(strip),
+    // A box made a node that opens onto an interaction: the one it names, or a new one the first time.
+    fc.record({
+      type: fc.constant('objectEdited'),
+      object: opener,
+      name,
+      details: fc.record({ uml: fc.record({ metaclass: fc.constantFrom('InteractionUse', 'Interaction'), interaction: maybe(fc.constantFrom<unknown>(...Object.keys(ws.interactions ?? {}), 'i1', 'nope')) }).map(strip) }),
+    }),
+    // A box made such a node and opened at once, on a view it is on or not: two steps in a row.
+    fc
+      .tuple(opener, fc.constantFrom('InteractionUse', 'Interaction'), fc.oneof({ arbitrary: fc.constantFrom(...ws.views.slice(0, 3).map((v) => v.id)), weight: 3 }, { arbitrary: umlView, weight: 1 }))
+      .map(([id, metaclass, on]) => [
+        { type: 'objectEdited', object: id, name: 'Pay', details: { uml: { metaclass } } },
+        { type: 'interactionOpened', view: on, name: 'Pay', object: id },
+      ]),
+    fc.record({ type: fc.constant('connectionTyped'), connection: umlLine, uml: maybe(umlConnection) }).map(strip),
+    fc.record({ type: fc.constant('connected'), view: umlView, from: umlObject, to: umlObject, label: maybe(fc.constantFrom('pay', ' ')), uml: umlConnection }).map(strip),
+    fc
+      .record({
+        type: fc.constant('objectKindChanged'),
+        object: umlObject,
+        kind: fc.constantFrom('box', 'component', 'code', 'container'),
+        shape: maybe(fc.constantFrom<unknown>('stickyNote', 'cylinder', null)),
+        uml: maybe(fc.oneof({ arbitrary: fc.constantFrom<unknown>('Class', 'State', 'Pseudostate', 'Pseudostate', 'FinalState', 'Port', 'Component', 'Node', 'Package', 'Bogus'), weight: 6 }, { arbitrary: umlElement, weight: 1 })),
+        pseudostate: maybe(fc.constantFrom<unknown>('initial', 'fork', 'join', 'choice', 'bogus', null)),
+      })
+      .map(strip),
+    fc.record({ type: fc.constant('objectAdded'), view: umlView, kind: fc.constantFrom('box', 'component', 'code'), name, details: fc.record({ uml: umlElement }), at: maybe(place) }).map(strip),
+    fc.record({ type: fc.constant('objectEdited'), object: umlObject, name, details: fc.record({ uml: umlElement, description: maybe(fc.constantFrom('', 'Pays')) }).map(strip) }),
+    fc.record({ type: fc.constant('objectsMoved'), view: umlView, moves: fc.array(fc.record({ object: umlObject, to: place }), { minLength: 1, maxLength: 2 }) }),
+    fc.record({ type: fc.constant('cardResized'), view: umlView, object: umlObject, size, to: maybe(place) }).map(strip),
+    fc.record({ type: fc.constant('objectsRemoved'), objects: fc.array(umlObject, { minLength: 1, maxLength: 2 }) }),
+    fc.record({ type: fc.constant('cardsLeftOff'), view: umlView, objects: fc.array(umlObject, { minLength: 1, maxLength: 2 }) }),
+    fc.record({ type: fc.constant('viewAdded'), view: umlView, name: fc.constantFrom('Inside', ' ') }),
+    fc.record({ type: fc.constant('viewNotationSet'), view: umlView, notation: maybe(notation) }).map(strip),
   ]
 }
 
@@ -1364,8 +1570,9 @@ const logs = fc.tuple(fc.constantFrom(...starts), fc.constantFrom(...plainStarts
   const start = pickFamily === 0 ? plainOne : pickFamily === 5 ? drawn : rich
   const families = familiesOf(start)
   const family = families[pickFamily]!
-  const event = fc.oneof({ arbitrary: fc.oneof(...family), weight: 4 }, { arbitrary: fc.oneof(...families.flat()), weight: 1 }) as fc.Arbitrary<WorkspaceEvent>
-  return fc.tuple(fc.constant(start), fc.array(event, { minLength: 1, maxLength: 16 }))
+  const event = fc.oneof({ arbitrary: fc.oneof(...family), weight: 4 }, { arbitrary: fc.oneof(...families.flat()), weight: 1 }) as fc.Arbitrary<WorkspaceEvent | WorkspaceEvent[]>
+  // A generator may give steps that go together, in a row.
+  return fc.tuple(fc.constant(start), fc.array(event, { minLength: 1, maxLength: 16 }).map((events) => events.flat()))
 })
 
 describe('the core against the reference, on random logs', () => {

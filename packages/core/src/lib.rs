@@ -23,4 +23,5 @@ pub mod loaded;
 pub mod model;
 pub mod opened;
 pub mod tags;
+pub mod timing;
 pub mod wasm;

@@ -75,6 +75,19 @@ interactions, and from one the model makes with its own events (`sequencedIn`: a
 diagram, the same interaction as a communication and a timing diagram, a note stuck on a
 lifeline), and the boxes family has events aimed at their drawings (`onDrawings`).
 
+The events of sequence diagrams and timing diagrams are ported (`interactionEvents.ts`,
+`timingEvents.ts`; `src/interactions.rs`, `src/timing.rs`), and so is a communication or timing
+diagram of an interaction that is there (`viewAdded` with `interaction`, `showInteraction`).
+Where the model compares a changed message or fragment with the old one as JSON text
+(`editMessage`, `editFragment`), the order of keys counts: the core builds each object with its
+keys in the order the model writes them, and compares order and all (`same_json`). A field the
+model calls `.trim()` on that is no text is "odd", as the reference throws. These have a family
+of their own in the random logs (`interactionsOf`, one log in eight, from a start that draws an
+interaction): each event mostly as the editor sends it, now and then with anything in it, or
+nearly every message added would be refused. Not ported yet: a SysML sequence view
+(`sysmlSequence`), an interaction overview's node opened (`interactionOpened`), an interaction
+read from a file (`diagramImported` with `interaction`, `importInteractionAnywhere`).
+
 A workspace that comes whole (`checkpointLoaded`, `workspaceBrought`; `src/loaded.rs`) is read
 into the typed workspace first and then checked as `validateWorkspace` checks the JSON, after
 `mended`. What does not read, or reads with less than it said (a key no field knows, a `null`),

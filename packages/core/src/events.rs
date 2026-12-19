@@ -11,7 +11,7 @@ use crate::event::{self, Applied, NotApplied};
 use crate::model::Workspace;
 use crate::{
     decisions, examples, frames, gather, hints, icons, imported, interactions, js, key, loaded,
-    opened, tags,
+    opened, tags, timing,
 };
 
 /// The kinds of event the core applies as the reference does. The rest is listed by the ratchet
@@ -91,6 +91,23 @@ pub const PORTED: &[&str] = &[
     "diagramImported",
     // A SysML view moved to another box: in a plain workspace there is none to move.
     "viewMoved",
+    // Sequence diagrams (J107): an interaction added, its lifelines, messages and fragments.
+    "interactionAdded",
+    "lifelineMoved",
+    "messageAdded",
+    "messageEdited",
+    "messageMoved",
+    "messageRemoved",
+    "fragmentAdded",
+    "fragmentEdited",
+    "fragmentRemoved",
+    // What a timing diagram adds (J115).
+    "stateChangeAdded",
+    "stateChangeEdited",
+    "stateChangeRemoved",
+    "timeConstraintAdded",
+    "timeConstraintRemoved",
+    "timelineStyled",
 ];
 
 /// The changes that bring views as they were saved: what their frames came over stays (`LOADS`).
@@ -213,13 +230,25 @@ pub(crate) fn bare(ws: &Workspace) -> bool {
 /// Whether an event brings UML, SysML or a notation with it, which `plain` keeps out.
 fn brings_more(event: &Value) -> bool {
     // A view's notation: `viewNotationSet` itself tells C4 from the others.
-    if event.get("type").and_then(Value::as_str) == Some("viewNotationSet") {
+    let kind = event.get("type").and_then(Value::as_str);
+    if kind == Some("viewNotationSet") {
         return false;
     }
+    // What an interaction's events say of their own: the interaction a new drawing draws and its
+    // notation (J112, J115), a sequence diagram's notation (SysML's is refused when it comes),
+    // the interaction a ref names (J116).
+    let own: &[&str] = match kind {
+        Some("viewAdded") if event.get("interaction").is_some_and(Value::is_string) => {
+            &["interaction", "notation"]
+        }
+        Some("interactionAdded") => &["notation"],
+        Some("fragmentAdded" | "fragmentEdited") => &["interaction"],
+        _ => &[],
+    };
     const MORE: &[&str] = &["uml", "sysml", "notation", "interaction", "expose"];
     let has = |v: Option<&Value>| {
         v.and_then(Value::as_object)
-            .is_some_and(|m| MORE.iter().any(|k| m.contains_key(*k)))
+            .is_some_and(|m| MORE.iter().any(|k| !own.contains(k) && m.contains_key(*k)))
     };
     has(Some(event)) || has(event.get("details"))
 }
@@ -402,6 +431,16 @@ fn applied<'a>(ws: &'a Workspace, event: &Value, kind: &str) -> Applied<Cow<'a, 
                         Cow::Owned(labelled) => Cow::Owned(labelled),
                     },
                 )
+            })?
+        }
+        // A communication diagram (J112) or a timing diagram (J115): a view of an interaction that is there.
+        "viewAdded" if get("interaction").is_some_and(Value::is_string) => {
+            let view = text("view")?;
+            let interaction = get("interaction")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            on_view(ws, view, |w| {
+                interactions::show_interaction(w, view, get("name"), interaction, get("notation"))
             })?
         }
         "viewAdded" => {
@@ -615,6 +654,146 @@ fn applied<'a>(ws: &'a Workspace, event: &Value, kind: &str) -> Applied<Cow<'a, 
             let (view, group) = (text("view")?, text("group")?);
             on_view(ws, view, |w| Ok(frames::remove_group(w, view, group)))?
         }
+        kind if INTERACTION_EVENTS.contains(&kind) => interaction_event(ws, event, kind)?,
+        other => return Err(NotApplied::Unported(other.to_string())),
+    })
+}
+
+/// The events of interactions and timing diagrams (`interactionEvents.ts`, `timingEvents.ts`).
+const INTERACTION_EVENTS: &[&str] = &[
+    "interactionAdded",
+    "lifelineMoved",
+    "messageAdded",
+    "messageEdited",
+    "messageMoved",
+    "messageRemoved",
+    "fragmentAdded",
+    "fragmentEdited",
+    "fragmentRemoved",
+    "stateChangeAdded",
+    "stateChangeEdited",
+    "stateChangeRemoved",
+    "timeConstraintAdded",
+    "timeConstraintRemoved",
+    "timelineStyled",
+];
+
+/// `applyInteractionEvent` and `applyTimingEvent`: a change of a sequence diagram or of a timing
+/// diagram; the same workspace when it cannot apply.
+fn interaction_event<'a>(
+    ws: &'a Workspace,
+    event: &Value,
+    kind: &str,
+) -> Applied<Cow<'a, Workspace>> {
+    use interactions as i;
+    let get = |field: &str| event.get(field);
+    let view = get("view");
+    let message = || i::MessageInput {
+        kind: get("kind"),
+        from: get("from"),
+        to: get("to"),
+        text: get("text"),
+        operation: get("operation"),
+        connection: get("connection"),
+        at: get("at"),
+    };
+    Ok(match kind {
+        "interactionAdded" => {
+            // `openView` finds a view by what JavaScript makes a text of: only a text here.
+            let Some(view) = view.and_then(Value::as_str) else {
+                return Err(boxes::unported(
+                    "a sequence diagram beside a view named by no text",
+                ));
+            };
+            let name = event::text(event, "name")?;
+            if get("notation").and_then(Value::as_str) == Some("sysmlSequence") {
+                return Err(boxes::unported("a SysML sequence view"));
+            }
+            let lifelines = get("lifelines")
+                .and_then(Value::as_array)
+                .map_or(&[][..], Vec::as_slice);
+            // Opened first, as the editor shows the view a sequence diagram is added beside.
+            let opened = boxes::open_view(ws, view)?;
+            match i::add_interaction(&opened, view, name, lifelines)? {
+                Cow::Borrowed(_) => Cow::Borrowed(ws),
+                Cow::Owned(added) => Cow::Owned(added),
+            }
+        }
+        "lifelineMoved" => i::on_interaction(ws, view, |it| {
+            i::move_lifeline(it, get("object"), get("position"))
+        })?,
+        "messageAdded" => i::add_interaction_message(
+            ws,
+            view,
+            message(),
+            i::MessagePlace {
+                position: get("position"),
+                fragment: get("fragment"),
+                operand: get("operand"),
+            },
+        )?,
+        "messageEdited" => i::on_interaction(ws, view, |it| {
+            i::edit_message(it, get("message"), message())
+        })?,
+        "messageMoved" => i::on_interaction(ws, view, |it| {
+            i::move_message(it, get("message"), get("position"))
+        })?,
+        "messageRemoved" => {
+            i::on_interaction(ws, view, |it| i::remove_message(it, get("message")))?
+        }
+        "fragmentAdded" => {
+            // Operands that are no list, or one without a list of messages, change nothing.
+            let Some(operands) = get("operands").and_then(Value::as_array) else {
+                return Ok(Cow::Borrowed(ws));
+            };
+            if !operands
+                .iter()
+                .all(|o| o.get("messages").is_some_and(Value::is_array))
+            {
+                return Ok(Cow::Borrowed(ws));
+            }
+            let details = i::FragmentDetails {
+                text: get("text"),
+                covers: get("covers"),
+                interaction: get("interaction"),
+            };
+            i::on_interaction(ws, view, |it| {
+                i::add_fragment(it, get("operator"), operands, details)
+            })?
+        }
+        "fragmentEdited" => {
+            let changes = i::FragmentChanges {
+                operator: get("operator"),
+                guards: get("guards"),
+                text: get("text"),
+                covers: get("covers"),
+                interaction: get("interaction"),
+            };
+            i::on_interaction(ws, view, |it| {
+                i::edit_fragment(it, get("fragment"), changes)
+            })?
+        }
+        "fragmentRemoved" => {
+            i::on_interaction(ws, view, |it| i::remove_fragment(it, get("fragment")))?
+        }
+        "stateChangeAdded" => i::on_interaction(ws, view, |it| {
+            timing::add_state_change(it, get("lifeline"), get("at"), get("state"))
+        })?,
+        "stateChangeEdited" => i::on_interaction(ws, view, |it| {
+            timing::edit_state_change(it, get("change"), get("at"), get("state"))
+        })?,
+        "stateChangeRemoved" => i::on_interaction(ws, view, |it| {
+            timing::remove_state_change(it, get("change"))
+        })?,
+        "timeConstraintAdded" => i::on_interaction(ws, view, |it| {
+            timing::add_time_constraint(it, get("lifeline"), get("from"), get("to"), get("text"))
+        })?,
+        "timeConstraintRemoved" => i::on_interaction(ws, view, |it| {
+            timing::remove_time_constraint(it, get("constraint"))
+        })?,
+        "timelineStyled" => i::on_interaction(ws, view, |it| {
+            timing::set_timeline_style(it, get("lifeline"), get("style"))
+        })?,
         other => return Err(NotApplied::Unported(other.to_string())),
     })
 }

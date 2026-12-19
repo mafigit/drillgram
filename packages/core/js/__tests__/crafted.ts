@@ -23,8 +23,10 @@ const played = (...events: object[]): Workspace =>
     views: [{ id: 'landscape', positions: {}, connections: [] }],
   } as Workspace)
 
-const added = (view: string, kind: string, name: string, extra: object = {}) => ({ type: 'objectAdded', view, kind, name, ...extra })
-const line = (view: string, from: string, to: string) => ({ type: 'connected', view, from, to, label: 'Uses' })
+const added = (view: string, kind: string, name: string, extra: object = {}) =>
+  ({ type: 'objectAdded', view, kind, name, ...extra }) as WorkspaceEvent
+const line = (view: string, from: string, to: string) =>
+  ({ type: 'connected', view, from, to, label: 'Uses' }) as WorkspaceEvent
 
 export const CRAFTED: Crafted[] = [
   {

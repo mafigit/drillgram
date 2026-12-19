@@ -45,6 +45,11 @@ const el = (id: string, kind: string, name: string, extra: object = {}) => ({ id
 
 export const CRAFTED: Crafted[] = [
   {
+    why: 'an added view of no SysML moved into a box: only SysML views move',
+    workspace: played(added('landscape', 'softwareSystem', 'Shop'), added('landscape', 'box', 'Other'), { type: 'viewAdded', view: 'inside-Shop', name: 'Runtime' }),
+    event: { type: 'viewMoved', view: 'view-1', into: 'Other' } as WorkspaceEvent,
+  },
+  {
     why: 'a meaning taken off an entry named as what every object has: the reference finds a function there, not nothing',
     workspace: played(),
     event: { type: 'keyMeaningSet', entry: 'toString', label: '' } as WorkspaceEvent,

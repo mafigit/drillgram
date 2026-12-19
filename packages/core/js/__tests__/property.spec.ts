@@ -766,6 +766,8 @@ function boxesOf(ws: Workspace): fc.Arbitrary<object>[] {
       .map((loaded) => ({ type: 'changesApplied', events: [{ type: 'checkpointLoaded', workspace: EMPTY }, loaded] })),
     fc.record({ type: fc.constant('exampleLoaded'), example: fc.constantFrom(...EXAMPLE_IDS) }),
     fc.record({ type: fc.constant('exampleAdded'), view, example: maybe(fc.constantFrom<unknown>(...EXAMPLE_IDS, 'nope', null)), edition: maybe(fc.constantFrom<unknown>(1, 2, null, '1')) }).map(strip),
+    // A SysML view moved into a box (SysML 8/10): a plain workspace has none, so nothing moves.
+    fc.record({ type: fc.constant('viewMoved'), view, into: maybe(fc.oneof(object, fc.constantFrom<unknown>(null, 3))) }).map(strip),
     // A view drawn in C4 or in no notation (J93); the others of UML and SysML, and what is none.
     fc.record({ type: fc.constant('viewNotationSet'), view, notation: maybe(fc.constantFrom<unknown>('c4', 'c4', 'c4', 'umlClass', 'sysmlGeneral', 'bogus', 3, null)) }).map(strip),
   ]

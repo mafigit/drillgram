@@ -240,6 +240,33 @@ The core's checks run after the tests of the other packages (the root `test`), n
 them: building the core, recording the corpus and the random logs keep the CPU busy for minutes,
 and beside them the slowest tests of the web app ran past vitest's 5 s on CI (2026-12-19).
 
+## Text layout (stage 2, decided by spike B, #105)
+
+The core measures and breaks text itself, the same on Linux, in WebAssembly and on the iPad;
+the client measures only what the core's fonts do not draw. Spike B (2026-12-20, numbers on
+#105) measured 708 strings of the corpus and awkward ones at the app's 16 fonts in Safari,
+Chrome, Core Text and `rustybuzz`.
+
+- Embedded fonts: Geist 400, 500 and 600 as static instances (fontTools: units scaled ×12, then
+  instanced), for Latin, Latin Extended, Cyrillic and Vietnamese. Not the variable font:
+  `rustybuzz` rounds its kerning deltas at 500 and 600 to whole units, up to 0.6 px at 15 px.
+  The instances are within 0.12 px of Safari, Chrome and Core Text (mean 0.002 px) and break
+  every string into the same lines at the card widths. The mono roles get an embedded Geist
+  Mono (OFL): `ui-monospace` is SF Mono in Safari and Menlo in Chrome, up to 36 px apart.
+- Shaping with `rustybuzz`, clusters with `unicode-segmentation` (MIT, MIT/Apache, on the allow
+  list). 3.3 µs per name natively, 4.8 µs in wasm, uncached; about 265 KB gzip more wasm.
+- Runs no embedded font covers (emoji, CJK, Arabic, Hebrew, Indic, Thai, Greek) are the
+  client's: one batched callback `widths([(role, run)]) -> [px]`, cached by the core per role
+  and run. The client draws those runs with the font it measured them with. Browsers differ
+  there already (up to 9.8 px), so no embedded fallback font would agree with them.
+- The core owns the rest: itemising by coverage, blanks as canvas has them (tab and newline a
+  space, U+2002, U+2003 and U+2009 mapped: Geist has no glyph and every engine makes one up),
+  breaks at grapheme clusters (UAX #29; the export's `wrap` cuts UTF-16 units and splits ZWJ
+  emoji), truncation with the ellipsis, card heights. `cardRoom`'s DOM probe and canvas
+  `measureText` go.
+- A client sets the font once per run: Core Text drops ligatures at run boundaries (3.5 px).
+- Open: Geist Mono for the web's mono roles too (a visible change); whether Geist draws Greek.
+
 ## History and the log (#110)
 
 The history of a workspace (`src/history.rs`, from `history.ts` and `log.ts`) is the reference's:

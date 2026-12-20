@@ -21,9 +21,12 @@ the core's ([core.md](core.md)).
 - `Scene` is a stand-in until the core gives the display list: cards at their places and sizes,
   lines straight from border to border, the type line as `cardType` writes it. When the core
   has the display list, `Scene` reads it and decides nothing.
-- Text is drawn in the system font until the core measures text with the fonts it embeds
-  (spike B, #105). Text under 8 px of the screen is a bar.
-- Drawing follows spike C (#105): Core Graphics into 512 px tiles of a `CATiledLayer`, drawn
+- Text is drawn in the system font until the core lays text out with the fonts it embeds
+  (spike B, [core.md](core.md#text-layout-stage-2-decided-by-spike-b-105)); then the app draws
+  in those fonts and measures only the runs they don't cover (emoji, CJK, …), one Core Text run
+  per font. Text under 8 px of the screen is a bar.
+- Drawing follows spike C (#105; tiles held 60 Hz at 5,000 cards in the simulator, the oldest
+  iPad is not measured yet): Core Graphics into 512 px tiles of a `CATiledLayer`, drawn
   off the main thread; a pan or a pinch only moves the tiles. `draw(_:)` of the tiles is
   `nonisolated` and reads its state behind a lock: Swift 6 stops the app when a main-actor
   method runs on the tiles' threads.

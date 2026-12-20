@@ -4,7 +4,14 @@
 import { createHash } from 'node:crypto'
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import fc from 'fast-check'
 import { afterAll, expect, vi } from 'vitest'
+
+// The model's property tests play random input on a seed of their own each run. Recorded so, the
+// corpus differed on every run, and the property tests, which take their starts out of it, passed
+// on one machine and failed on another (#105). One seed for every property makes it the same
+// everywhere; a property that names a seed of its own keeps it.
+fc.configureGlobal({ seed: 20261220 })
 
 const out = process.env.DRILLGRAM_CORPUS_OUT
 if (!out) throw new Error('record.setup.ts: DRILLGRAM_CORPUS_OUT names no folder')

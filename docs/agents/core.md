@@ -46,7 +46,11 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
 1. `cargo test`: the Rust tests, in `src/`.
 2. `pnpm corpus:record`: runs the model's own tests with `applyEvent` wrapped and writes every
    (workspace, event) it saw to `corpus/out/` (about 24,000 cases, 170 MB, ten seconds). Not
-   committed: it is recorded on every run, so it follows the model's tests.
+   committed: it is recorded on every run, so it follows the model's tests. The model's property
+   tests are played on one fast-check seed there (`corpus/record.setup.ts`), so the corpus is the
+   same on every run and every machine: the property tests take their starts out of it, and on a
+   seed of their own each run their floors held on one machine and failed on another (#105).
+   `js/__tests__/record.spec.ts` records a few of those files twice and expects the same.
 3. `js/__tests__/differential.spec.ts`: every workspace of the corpus reads into the core's types
    and writes back as it was; every case of a ported kind gives the same workspace in both.
 4. `js/__tests__/property.spec.ts`: seeded random logs of the ported events, mostly of one family,

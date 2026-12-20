@@ -2697,9 +2697,10 @@ describe('the core against the reference, on random logs', () => {
         }
       }
     }
-    // About 500 change the start, 130 of them with instances of its boxes, 8 with lines on other
-    // views than the one imported onto; 300 are refused, all onto a flow; 330 have places with
-    // more than where or not well formed, which the core does not take (2026-12-20).
+    // 778 change the start, 212 of them with instances of its boxes, 13 with lines on other views
+    // than the one imported onto; 293 are refused, all onto a flow; 441 have places with more than
+    // where or not well formed, which the core does not take (2026-12-20; the corpus is recorded
+    // on one seed, so the same everywhere: corpus/record.setup.ts).
     expect(count.changed).toBeGreaterThan(400)
     expect(count.instances).toBeGreaterThan(100)
     expect(count.elsewhere).toBeGreaterThan(4)

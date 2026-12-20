@@ -94,7 +94,6 @@ import {
   holdsCard,
   importedLines,
   framesWithin,
-  flowLines,
   flowSequence,
   flowAtHand,
   flowSteppable,
@@ -103,8 +102,6 @@ import {
   hintsOnView,
   ruleSetsOf,
   openView,
-  liftedConnections,
-  liftedLabel,
   placeableObjects,
   reachesCard,
   canLeaveOff,
@@ -157,12 +154,6 @@ import {
   tidySysmlConnection,
   tidySysmlElement,
   tidyUmlElement,
-  umlLineKeyword,
-  interconnectionLabel,
-  JUNCTION_END,
-  junctionEndFlows,
-  allocationLabel,
-  sysmlLineKeyword,
   sysmlEventMarks,
   sysmlLifelineEventsOf,
   sysmlSubjectFrame,
@@ -176,7 +167,6 @@ import {
   fragmentName,
   interactionLayout,
   interactionOfView,
-  communicationLabel,
   isCommunicationView,
   interactionNotation,
   INTERACTION_DIAGRAM,
@@ -251,7 +241,9 @@ import HintsPanel from './HintsPanel.vue'
 import TagsPanel from './TagsPanel.vue'
 import type { ShownTagGroup } from './TagsPanel.vue'
 import TagForm from './TagForm.vue'
-import { hiddenByLens, knownTags, tagColour, useTagLens } from '../composables/useTagLens'
+import { useTagLens } from '../composables/useTagLens'
+import { hiddenOf, tagColour } from '../scene/reader'
+import { linesOfView } from '../scene/lines'
 import { useHints } from '../composables/useHints'
 import { useBreadcrumbRoom } from '../composables/useBreadcrumbRoom'
 import { elementKey, holdHints } from '../lib/holdHints'
@@ -475,12 +467,7 @@ watch(viewId, () => {
 const tagLens = useTagLens(workspaceKey)
 const showTags = ref(false)
 /** The boxes the reader's focus and hidden tags leave out, on every view. */
-const hiddenByTags = computed(() => {
-  const lens = tagLens.value
-  if (lens.focus.length === 0 && lens.hidden.length === 0) return new Set<string>()
-  const known = knownTags(workspace.value)
-  return new Set(workspace.value.model.objects.filter((o) => hiddenByLens(lens, o.tags, known)).map((o) => o.id))
-})
+const hiddenByTags = computed(() => hiddenOf(workspace.value, tagLens.value))
 /** The group of tags of the perspective the reader looks through, while it is there. */
 const perspectiveGroup = computed(() => workspace.value.tags?.find((group) => group.id === tagLens.value.perspective))
 /** A box's badge under the perspective: its tag of the group, in that tag's colour. */
@@ -640,8 +627,6 @@ const interactionView = computed(() => interactionNotation(view.value) === 'umlS
 // the sequence diagram's, each message said by its number by nesting.
 /** Whether the open view is a communication diagram. */
 const communicationView = computed(() => isCommunicationView(view.value))
-/** A line of a communication diagram is a UML link: a plain line, its messages' arrows in its label. */
-const COMMUNICATION_LINK: UmlConnection = { metaclass: 'Link' }
 /** The interaction the open view shows, as a sequence diagram or a communication diagram. */
 const viewInteraction = computed(() => interactionOfView(workspace.value, viewId.value))
 // A timing diagram (J115): a view of an interaction too, its lifelines bands along a time axis
@@ -4215,60 +4200,8 @@ async function editHint(hint: Hint) {
   startEditing(hint.element.id, { x: corner.right, y: corner.top })
 }
 
-const links = computed(() => {
-  const shown = new Set(view.value.connections)
-  // A relationship says what it is for and, where it applies, how: "Sends orders to [HTTPS]". An
-  // include or an extend says its keyword first (UML 3/15): "«extend» (Discount)".
-  // A connection or a flow of SysML (4/10) says its keyword, its name and type, and its item: "of Fuel";
-  // an allocation (8/10) its name and type: "«allocate» torque : LogicalToPhysical".
-  const says = (c: { label?: string; technology?: string; uml?: UmlConnection; sysml?: SysmlConnection }) =>
-    [
-      umlLineKeyword(c.uml) ?? (c.uml ? undefined : sysmlLineKeyword(c.sysml)),
-      (!c.uml && (interconnectionLabel(c.label, c.sysml) ?? allocationLabel(c.label, c.sysml))) || c.label,
-      c.technology && `[${c.technology}]`,
-    ].filter(Boolean).join(' ') || undefined
-  // A junction's line to an end (SysML 4/10) draws the flows the junction carries from or to that end, by its name.
-  const junctions = new Map(workspace.value.model.objects.flatMap((o) => (isInterconnectionJunction(o.sysml?.metaclass) ? [[o.id, o.sysml] as const] : [])))
-  const carried = (c: { from: string; label?: string; sysml?: SysmlConnection }) =>
-    c.sysml?.metaclass === JUNCTION_END && junctions.has(c.from) ? { ...c.sysml, flows: junctionEndFlows(junctions.get(c.from), c.label) } : c.sysml
-  const own = workspace.value.model.connections
-    .filter((c) => shown.has(c.id))
-    .map((c) => ({ id: c.id, from: c.from, to: c.to, label: says(c), colour: c.colour, line: c.line, uml: c.uml, sysml: carried(c), lifted: false }))
-  const lifted = liftedConnections(workspace.value, viewId.value).map((line) => ({
-    id: `lifted ${line.from} ${line.to}`,
-    from: line.from,
-    to: line.to,
-    label: says(liftedLabel(line)),
-    colour: undefined,
-    line: undefined,
-    uml: undefined,
-    sysml: undefined,
-    lifted: true,
-  }))
-  // A flow (J13): its steps, one line per pair of cards and way round, numbered. A communication
-  // diagram (J112): one link per pair of lifelines, a plain line, each message on it with an
-  // arrow towards its receiver where the two cards stand.
-  const communicating = communicationView.value
-  const middle = (id: string): Point => {
-    const at = view.value.positions[id] ?? { x: 0, y: 0 }
-    const size = cardSize(view.value, id)
-    return { x: at.x + size.width / 2, y: at.y + size.height / 2 }
-  }
-  const steps = (sequenceStyle.value ? [] : flowLines(workspace.value, viewId.value)).map((line) => ({
-    id: `flow ${line.from} ${line.to}`,
-    from: line.from,
-    to: line.to,
-    label: communicating ? communicationLabel(line, middle(line.from), middle(line.to)) : line.label,
-    colour: undefined,
-    line: undefined,
-    uml: communicating ? COMMUNICATION_LINK : undefined,
-    sysml: undefined,
-    lifted: false,
-  }))
-  // A box the reader's tags leave out goes with its lines (J12).
-  const out = hiddenByTags.value
-  return [...own, ...lifted, ...steps].filter((link) => !out.has(link.from) && !out.has(link.to))
-})
+/** The lines the view shows (scene/lines.ts, #112). */
+const links = computed(() => linesOfView(workspace.value, viewId.value, hiddenByTags.value))
 
 // Routes: the layout engine lays every connector around the cards, for the places the cards have
 // in the workspace, and finds the place for every label. While one card is dragged it counts at

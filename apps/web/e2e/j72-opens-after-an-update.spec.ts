@@ -15,6 +15,46 @@ test('J72 A file of an earlier build is not found, a page of the app is', async 
   expect(page.headers()['content-type']).toContain('text/html')
 })
 
+// A page being left has its loads stopped by the browser, and WebKit reports each as failed: that
+// is no file gone with a deploy, and the page goes where it was going (J133 on CI: it loaded the
+// editor anew instead, which stopped the navigation away from it).
+test('J72 A page being left goes where it was going though a file of it fails to load', async ({ page, editor }) => {
+  await editor.open()
+  await page.route((url) => url.pathname === '/assets/stopped.css', (route) => route.abort())
+  await page.route((url) => url.pathname === '/plain', async (route) => {
+    await new Promise((done) => setTimeout(done, 400))
+    await route.fulfill({ contentType: 'text/html', body: '<p>Plain</p>' })
+  })
+  // As it is left, a file the page asks for fails, as WebKit has it.
+  await page.evaluate(() =>
+    addEventListener('beforeunload', () => {
+      const sheet = document.createElement('link')
+      sheet.rel = 'stylesheet'
+      sheet.href = '/assets/stopped.css'
+      document.head.append(sheet)
+    }),
+  )
+  await page.goto('/plain')
+  await expect(page.getByText('Plain')).toBeVisible()
+  await expect(page).toHaveURL(/\/plain$/)
+})
+
+// A mailto: link fires beforeunload too, and the page stays: a file of it that fails then is gone
+// after all, and the page loads anew a moment later.
+test('J72 A page that stays after it was about to be left loads anew when a file of it fails', async ({ page, editor }) => {
+  await editor.open()
+  await page.route((url) => url.pathname === '/assets/stopped.css', (route) => route.abort())
+  const anew = page.waitForRequest((request) => request.isNavigationRequest() && request.frame() === page.mainFrame(), { timeout: 15_000 })
+  await page.evaluate(() => {
+    dispatchEvent(new Event('beforeunload'))
+    const sheet = document.createElement('link')
+    sheet.rel = 'stylesheet'
+    sheet.href = '/assets/stopped.css'
+    document.head.append(sheet)
+  })
+  expect(new URL((await anew).url()).pathname).toBe(new URL(page.url()).pathname)
+})
+
 test.describe('with the service worker', () => {
   // Service-worker inspection is reliable only in Chromium (spike #1).
   test.skip(({ browserName }) => browserName !== 'chromium', 'Service-worker tests run in Chromium only')

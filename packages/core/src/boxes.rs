@@ -121,6 +121,7 @@ pub(crate) const BOX_SHAPES: &[&str] = &[
     "stickyNote",
     "router",
     "switch",
+    "layer3Switch",
     "firewall",
     "server",
     "loadBalancer",

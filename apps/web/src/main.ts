@@ -9,6 +9,9 @@ import router from './router'
 adoptFormerKeys()
 // The chosen theme, on every page from the first (useTheme.ts).
 applyTheme()
+// The core in Rust beside the model, where the build says so (lib/coreBeside.ts). Not in a build
+// without it: this branch and the core's file are left out of that.
+if (import.meta.env.VITE_CORE_BESIDE === '1') void import('./lib/coreLoad').then(({ loadCoreBeside }) => loadCoreBeside())
 
 const app = createApp(App)
 

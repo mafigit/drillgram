@@ -9,7 +9,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 port=${1:?give the port}
 
-pnpm run build-only
+# The core in Rust runs beside the model in what the journeys run against (#111): any difference
+# is an error they fail on (e2e/fixtures.ts).
+VITE_CORE_BESIDE=1 pnpm run build-only
 
 server=${DRILLGRAM_SERVER_BIN:-}
 if [ -z "$server" ]; then

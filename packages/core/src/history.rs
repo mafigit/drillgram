@@ -414,22 +414,46 @@ impl History {
                 return Err(Unread::Unported(why));
             }
         };
+        let mut history = match History::applied(base, log.clone()) {
+            Ok(history) => history,
+            Err(NotApplied::Odd(_)) => {
+                return Err(Unread::Refused("Not a history: an event cannot be applied"));
+            }
+            Err(NotApplied::Unported(why)) => return Err(Unread::Unported(why)),
+        };
+        history.cursor = cursor as usize;
+        history.thin();
+        Ok(history)
+    }
+
+    /// The base with every change of a log applied after it, as `parseHistory` applies them: none
+    /// left out, also one that changes nothing.
+    fn applied(base: Workspace, log: Vec<Value>) -> Applied<History> {
         let mut history = History::start(base);
-        for (i, entry) in log.iter().enumerate() {
-            let next = match apply_event(history.state(i), &entry["event"]) {
-                Ok(Cow::Owned(next)) => next,
-                Ok(Cow::Borrowed(same)) => same.clone(),
-                Err(NotApplied::Odd(_)) => {
-                    return Err(Unread::Refused("Not a history: an event cannot be applied"));
-                }
-                Err(NotApplied::Unported(why)) => return Err(Unread::Unported(why)),
+        for (i, entry) in log.into_iter().enumerate() {
+            let next = match apply_event(history.state(i), &entry["event"])? {
+                Cow::Owned(next) => next,
+                Cow::Borrowed(same) => same.clone(),
             };
-            history.log.push(entry.clone());
+            history.log.push(entry);
             history.kept.insert(i + 1, next);
             history.cursor = history.log.len();
             history.thin();
         }
-        history.cursor = cursor as usize;
+        Ok(history)
+    }
+
+    /// A history a client made without the core, from what it keeps of one: where it begins, its
+    /// log, where the editor is in it and the comments.
+    pub fn adopted(
+        base: Workspace,
+        log: Vec<Value>,
+        cursor: usize,
+        comments: Vec<Value>,
+    ) -> Applied<History> {
+        let mut history = History::applied(base, log)?;
+        history.cursor = cursor.min(history.log.len());
+        history.comments = comments;
         history.thin();
         Ok(history)
     }

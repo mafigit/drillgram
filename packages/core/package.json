@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     ".": "./js/index.ts",
+    "./canonical": "./js/canonical.ts",
     "./core.wasm": "./pkg/drillgram_core.wasm"
   },
   "types": "./js/index.ts",

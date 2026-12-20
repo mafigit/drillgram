@@ -4,6 +4,8 @@
 interface ImportMetaEnv {
   /** "1" in the build that runs without a server (`build:browser`, lib/api.ts). */
   readonly VITE_BROWSER_ONLY?: string
+  /** "1" where the core in Rust runs beside the model and any difference is an error (lib/coreBeside.ts). */
+  readonly VITE_CORE_BESIDE?: string
 }
 
 // The list of the icon library, made by tech-icons.vite.ts.

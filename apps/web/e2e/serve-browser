@@ -5,7 +5,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 port=${1:?give the port}
 
-pnpm run build:cloudflare
+# The core beside the model here too (#111, e2e/serve).
+VITE_CORE_BESIDE=1 pnpm run build:cloudflare
 export WRANGLER_SEND_METRICS=false
 # No STUN server for shared sessions (J19): browsers of one machine find each other without,
 # and a journey asks nothing outside the machine.

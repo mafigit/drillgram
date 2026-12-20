@@ -16,6 +16,7 @@ pub mod examples;
 pub mod frames;
 pub mod gather;
 pub mod hints;
+pub mod histories;
 pub mod history;
 pub mod icons;
 pub mod imported;

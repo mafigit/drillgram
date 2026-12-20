@@ -8,7 +8,22 @@ shows, routes, the size of text and cards, the session and its commands. A clien
 text, takes input and talks to its platform.
 
 Until a layer is switched over, `packages/model` (TypeScript) is the reference and the core
-follows it. The app does not use the core yet.
+follows it. The app does not use the core yet for what it shows: it runs it beside the model
+(below).
+
+## Beside the model in the web app (#111)
+
+Where the build says `VITE_CORE_BESIDE=1` (the builds the journeys run against, `e2e/serve` and
+`e2e/serve-browser`, and `pnpm dev`), the web app loads the core (`src/lib/coreLoad.ts`) and the
+editor's log (`lib/workspaceLog.ts`) takes its functions of the log from `src/lib/coreBeside.ts`:
+each `changeEntry`, `commentEntry`, `moveEntry`, `restoreEntry` and `replay` runs in the model
+and on the core's copy of the same history (`histories` in `js/index.ts`: histories the core keeps
+by handle, `src/histories.rs`; a history the model made without it is adopted, its log applied
+again), and the two are compared: the entry, where the editor is, the floor of undo, the log, the
+comments and the workspace shown. A difference, or a core that does not load, is an error on the
+console, and every journey fails on one (`coreAgrees` in `e2e/fixtures.ts`). So every journey checks
+the core in a real browser on every change it makes. The build that is shipped leaves the core
+out (the branch in `main.ts` is dead there) until the core is the truth.
 
 ## The rule: the reference decides
 
@@ -150,9 +165,11 @@ spot of that data changed (`DATA_BROKEN`, seeded), and a check loads each of the
 every kind of spot swept as well (`DATA_SWEPT`: each given values near its own, or taken off, or a
 key added; about 6,500 loads in 4 s): the core must find each well formed or not as the reference
 does; a box kept as drawn (J181) carries its figures, checked as `svgDrawingProblem` checks them
-(`src/svg_drawing.rs`). So does a checkpoint alike to the workspace: the reference keeps the
-workspace only when both are the same JSON text, keys in their order, which the core does not
-keep.
+(`src/svg_drawing.rs`). A checkpoint loaded where the workspace is the same already changes
+nothing (`sameWorkspace`): alike whatever the order of the keys of its objects, but in the order
+of each record. The reference compared the JSON text until 2026-12-20, so a workspace made by
+other steps than the checkpoint's was another; the core keeps no such order, and the journeys
+running the core beside the model found it (#111).
 
 The examples of the catalogue (`exampleLoaded`, `exampleAdded`; `src/examples.rs`) are built as
 the model builds them, step by step through the ported editing functions, so the core holds no

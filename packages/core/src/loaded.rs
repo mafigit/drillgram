@@ -42,20 +42,55 @@ const WORKSPACE_KEYS: &[&str] = &[
     "iconSets",
 ];
 
-/// `checkpointLoaded`: the snapshot in place of the workspace, when it is one and another.
-///
-/// The reference keeps the workspace when the snapshot is it as JSON text, keys in their order:
-/// an order the core does not keep. So a snapshot alike in all but that is not ported.
+/// `checkpointLoaded`: the snapshot in place of the workspace, when it is one and another
+/// (`sameWorkspace`).
 pub fn load_checkpoint<'a>(
     ws: &'a Workspace,
     snapshot: Option<&Value>,
 ) -> Applied<Cow<'a, Workspace>> {
     match brought(snapshot)? {
-        None => Ok(Cow::Borrowed(ws)),
-        Some(loaded) if loaded == *ws => Err(unported(
-            "a checkpoint like the workspace: the order of its keys decides",
-        )),
-        Some(loaded) => Ok(Cow::Owned(loaded)),
+        Some(loaded) if !same_workspace(&loaded, ws) => Ok(Cow::Owned(loaded)),
+        _ => Ok(Cow::Borrowed(ws)),
+    }
+}
+
+/// The fields whose value is a record: its order is part of it (`RECORDS` of `sameWorkspace.ts`).
+const RECORDS: &[&str] = &[
+    "positions",
+    "sizes",
+    "attached",
+    "meanings",
+    "interactions",
+    "icons",
+];
+
+/// `sameWorkspace`: alike as JSON, whatever the order of the keys of their objects, but in the
+/// order of each record.
+pub fn same_workspace(a: &Workspace, b: &Workspace) -> bool {
+    let json = |ws: &Workspace| serde_json::to_value(ws).expect("a workspace is JSON");
+    a == b && same_but_order(&json(a), &json(b), false)
+}
+
+fn same_but_order(a: &Value, b: &Value, record: bool) -> bool {
+    match (a, b) {
+        (Value::Array(a), Value::Array(b)) => {
+            a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same_but_order(a, b, false))
+        }
+        (Value::Object(a), Value::Object(b)) => {
+            let inner = |key: &str| !record && RECORDS.contains(&key);
+            a.len() == b.len()
+                && if record {
+                    a.iter()
+                        .zip(b)
+                        .all(|((ka, va), (kb, vb))| ka == kb && same_but_order(va, vb, false))
+                } else {
+                    a.iter().all(|(key, va)| {
+                        b.get(key)
+                            .is_some_and(|vb| same_but_order(va, vb, inner(key)))
+                    })
+                }
+        }
+        _ => a == b,
     }
 }
 

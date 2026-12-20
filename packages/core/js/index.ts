@@ -31,6 +31,53 @@ export type HistoryAnswer =
   /** A change the core does not take, or a base it cannot tell about: it cannot say what follows. */
   | { unported: string }
 
+/** An operation on a history the core keeps, as the model's functions of `log.ts` name them. */
+export type HistoryOperation =
+  | { op: 'change'; event: unknown; at: string; id: string; by?: string; who?: string }
+  | { op: 'comment'; event: unknown; at: string; id: string }
+  | { op: 'move'; position: number; id: string }
+  | { op: 'restore'; id: string }
+  | { op: 'replay'; entries: readonly unknown[] }
+
+/**
+ * What an operation did: `{}` it changed nothing, `{ entry }` it did, and wrote this entry (a
+ * replay writes none); `unported` and `odd` leave the history as it was.
+ */
+export type OperationAnswer = { entry?: unknown } | { unported: string } | { odd: string }
+
+/** What the editor shows of a history the core keeps. */
+export interface HistoryView {
+  cursor: number
+  /** How many changes the log holds. */
+  length: number
+  /** The log from the entry asked for on. */
+  log: unknown[]
+  comments: unknown[]
+  undoFloor: number
+  /** The workspace where the editor is: `states[cursor]`. */
+  workspace: Workspace
+}
+
+/**
+ * Histories the core keeps in its own memory, by handle: only operations cross the boundary.
+ * A handle stays until it is freed.
+ */
+export interface CoreHistories {
+  /** `startHistory(base)`, the empty workspace without one. */
+  open(base?: Workspace): number
+  /** A history made without the core: its log applied again from its base. */
+  adopt(history: { base: Workspace; log: readonly unknown[]; cursor: number; comments: readonly unknown[] }): number | { unported: string } | { odd: string }
+  /** A copy to change, the one it came from kept. */
+  fork(handle: number): number
+  free(handle: number): void
+  /** Changes the history in place. */
+  apply(handle: number, operation: HistoryOperation): OperationAnswer
+  /** What the editor shows of it, the log from its entry `from` on (all without). */
+  view(handle: number, from?: number): HistoryView
+  /** How many histories the core keeps. */
+  kept(): number
+}
+
 export interface Core {
   /** The workspace after an event. `request` may be the JSON text of `{ workspace, event }` already. */
   apply(request: { workspace: Workspace; event: WorkspaceEvent } | string): CoreAnswer
@@ -42,6 +89,7 @@ export interface Core {
   replay(request: { base?: Workspace; entries: readonly unknown[] } | string): HistoryAnswer
   /** A saved history read, its log replayed (`parseHistory`). */
   parseHistory(text: string): HistoryAnswer
+  histories: CoreHistories
 }
 
 export class CoreError extends Error {
@@ -60,6 +108,13 @@ interface CoreExports {
   ported(pointer: number, length: number): bigint
   replay(pointer: number, length: number): bigint
   parse_history(pointer: number, length: number): bigint
+  history_open(pointer: number, length: number): bigint
+  history_adopt(pointer: number, length: number): bigint
+  history_fork(pointer: number, length: number): bigint
+  history_free(pointer: number, length: number): bigint
+  history_do(pointer: number, length: number): bigint
+  history_view(pointer: number, length: number): bigint
+  history_kept(pointer: number, length: number): bigint
 }
 
 /**
@@ -103,5 +158,17 @@ export async function loadCore(source: BufferSource | Response | PromiseLike<Res
     ported: () => answered<string[]>(ask(core.ported, '')),
     replay: (request) => answered<HistoryAnswer>(ask(core.replay, request)),
     parseHistory: (text) => answered<HistoryAnswer>(ask(core.parse_history, text)),
+    histories: {
+      open: (base) => answered<{ handle: number }>(ask(core.history_open, base === undefined ? {} : { base })).handle,
+      adopt: (history) => {
+        const answer = answered<{ handle: number } | { unported: string } | { odd: string }>(ask(core.history_adopt, history))
+        return 'handle' in answer ? answer.handle : answer
+      },
+      fork: (handle) => answered<{ handle: number }>(ask(core.history_fork, { handle })).handle,
+      free: (handle) => void answered<object>(ask(core.history_free, { handle })),
+      apply: (handle, operation) => answered<OperationAnswer>(ask(core.history_do, { handle, ...operation })),
+      view: (handle, from = 0) => answered<HistoryView>(ask(core.history_view, { handle, from })),
+      kept: () => answered<{ kept: number }>(ask(core.history_kept, '')).kept,
+    },
   }
 }

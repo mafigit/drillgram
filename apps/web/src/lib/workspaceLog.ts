@@ -1,5 +1,7 @@
-import { changeEntry, commentEntry, emptyWorkspace, moveEntry, replay, restoreEntry, startHistory } from '@drillgram/model'
+import { emptyWorkspace, startHistory } from '@drillgram/model'
 import type { ChangeAuthor, CommentEvent, History, LogEntry, WorkspaceEvent } from '@drillgram/model'
+// The model's functions of the log, compared with the core's where it runs beside them (#111).
+import { changeEntry, commentEntry, moveEntry, replay, restoreEntry } from './coreBeside'
 
 /** An entry as the server gives it back, with its number in the log. */
 export interface ServerEntry {

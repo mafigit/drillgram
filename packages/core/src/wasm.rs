@@ -176,3 +176,52 @@ pub unsafe extern "C" fn replay(ptr: *const u8, len: usize) -> u64 {
 pub unsafe extern "C" fn parse_history(ptr: *const u8, len: usize) -> u64 {
     unsafe { ask(ptr, len, parse_history_json) }
 }
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn history_open(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::histories::open_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn history_adopt(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::histories::adopt_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn history_fork(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::histories::fork_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn history_free(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::histories::free_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn history_do(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::histories::do_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn history_view(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::histories::view_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn history_kept(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::histories::kept_json) }
+}

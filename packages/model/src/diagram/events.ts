@@ -70,6 +70,7 @@ import {
 import type { ArrangedCard, BoxKind, FlowStyle, ObjectDetails, Point, Size, Workspace } from './workspace'
 import { MAX_KEY_MEANING } from './workspace'
 import { gatherSources, gatheredChanges } from './gather'
+import { sameWorkspace } from './sameWorkspace'
 import type { GatheredSource } from './gather'
 import { ignoreHint, ignoredHintSubject, keptHintSettings, ruleSetName, switchRuleSet } from './hints'
 import { keptTags, removeTag, removeTagGroup, renameTag, renameTagGroup, tagObject, untagObject } from './tags'
@@ -585,10 +586,12 @@ function appliedTogether(ws: Workspace, events: unknown): Workspace {
 /**
  * The snapshot of a checkpoint in place of the workspace. The workspace itself when it is the
  * snapshot already, so that loading it again is no change, and when the snapshot is no workspace.
+ * The same whatever the order of the keys of its objects (`sameWorkspace`): a workspace made by
+ * other steps writes them in another, and the core in Rust keeps no such order (#111).
  */
 function loadedCheckpoint(ws: Workspace, snapshot: unknown): Workspace {
   const loaded = brought(snapshot)
-  return loaded === undefined || JSON.stringify(loaded) === JSON.stringify(ws) ? ws : loaded
+  return loaded === undefined || sameWorkspace(loaded, ws) ? ws : loaded
 }
 
 /** A workspace that came in an event, checked as one that was saved is; none when it is no workspace. */

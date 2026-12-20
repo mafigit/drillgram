@@ -40,8 +40,11 @@ the core's ([core.md](core.md)).
 - A new view gets new tiles (`Tiles`), fitted from the top left: a tiled layer shows its old
   tiles until it draws new ones, and the old scroll offset pushed the new view aside. "Fit" in the bar fits it so again
   (`CanvasView.fit`), moving there unless Reduce Motion is on.
-- Each card is an element of accessibility, `card: <name>`, traits button and selected. The
-  journeys find cards by it.
+- Each card is an element of accessibility, `card: <name>`, traits button and selected; each
+  line after them, `line: <from> → <to>`, read as its label and its ends (`Scene.said`), its
+  frame the line's box widened by a tap's slop. The journeys find cards and lines by them. A
+  selected line is drawn over in the accent on a layer of its own, with a hole where its label
+  is (`Renderer.labelBox`).
 - Test first, as everywhere ([testing.md](testing.md)): the wrapper's Rust tests, `swift test`
   in `DrillgramKit` (on the Mac), the journeys in `DrillgramUITests`.
 - `bin/ci-check` runs on Linux and has no Xcode. Before a push that touches `apps/apple`, run

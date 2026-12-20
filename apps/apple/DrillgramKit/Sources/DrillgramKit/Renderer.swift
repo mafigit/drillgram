@@ -22,6 +22,18 @@ public final class Renderer: @unchecked Sendable {
 
   public init() {}
 
+  /// The box a line's label is drawn in, on paper at the line's middle; nil for no label.
+  public static func labelBox(of line: Scene.Line) -> CGRect? {
+    guard let label = line.label else { return nil }
+    let font = CTFontCreateUIFontForLanguage(.system, 12, nil)!
+    return labelBox(of: line, width: CTLineGetTypographicBounds(Renderer.line(label, font, ink), nil, nil, nil))
+  }
+
+  static func labelBox(of line: Scene.Line, width: Double) -> CGRect {
+    let a = line.points[0], b = line.points.last!
+    return CGRect(x: (a.x + b.x) / 2 - width / 2 - 6, y: (a.y + b.y) / 2 - 11, width: width + 12, height: 22)
+  }
+
   /// Draws into a context whose transform maps diagram units to its pixels, `scale` pixels a unit.
   /// Text smaller than 8 px is left out; a bar stands in for a name.
   public func draw(_ scene: Scene, in ctx: CGContext, visible: CGRect, scale: CGFloat, selected: String? = nil) {
@@ -41,9 +53,7 @@ public final class Renderer: @unchecked Sendable {
     ctx.addPath(path); ctx.strokePath(); ctx.addPath(heads); ctx.fillPath()
     if text {
       for line in lines where line.label != nil {
-        let label = cached(label: line), width = CTLineGetTypographicBounds(label, nil, nil, nil)
-        let a = line.points[0], b = line.points.last!
-        let box = CGRect(x: (a.x + b.x) / 2 - width / 2 - 6, y: (a.y + b.y) / 2 - 11, width: width + 12, height: 22)
+        let label = cached(label: line), box = Renderer.labelBox(of: line, width: CTLineGetTypographicBounds(label, nil, nil, nil))
         ctx.setFillColor(Renderer.paper); ctx.fill(box)
         ctx.textPosition = CGPoint(x: box.minX + 6, y: box.minY + 15); CTLineDraw(label, ctx)
       }

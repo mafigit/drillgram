@@ -23,7 +23,7 @@ public struct Scene: Sendable {
     public let points: [CGPoint]
   }
 
-  public enum Hit: Equatable, Sendable { case card(String), line(String) }
+  public enum Hit: Hashable, Sendable { case card(String), line(String) }
 
   /// The size of a card no one has resized (`CARD` in packages/model).
   public static let card = CGSize(width: 220, height: 120)
@@ -62,6 +62,18 @@ public struct Scene: Sendable {
     if let i = near.cards.last(where: { cards[$0].frame.contains(point) }) { return .card(cards[i].id) }
     if let i = near.lines.last(where: { Scene.near(point, lines[$0].points, slop) }) { return .line(lines[i].id) }
     return nil
+  }
+
+  /// A line by the cards it joins: "Customer → Support Desk".
+  public func name(of line: Line) -> String {
+    let named = { (id: String) in cards.first { $0.id == id }?.name ?? id }
+    return "\(named(line.from)) → \(named(line.to))"
+  }
+
+  /// What is said of a line: its label, if it has one, and the cards it joins.
+  public func said(of line: Line) -> String {
+    guard let label = line.label, !label.isEmpty else { return name(of: line) }
+    return "\(label), \(name(of: line))"
   }
 
   /// The lines from a card and to it.

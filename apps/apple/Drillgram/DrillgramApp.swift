@@ -59,7 +59,10 @@ struct WorkspaceScreen: View {
   private var said: String {
     switch selected {
     case .card(let id): "Selected: \(workspace?.model.objects.first { $0.id == id }?.name ?? id)"
-    case .line(let id): "Line \(id)"
+    case .line(let id):
+      if let workspace, case let scene = DrillgramKit.Scene(workspace: workspace, view: view), let line = scene.lines.first(where: { $0.id == id }) {
+        "Selected: \(scene.said(of: line))"
+      } else { "Nothing selected" }
     case nil: "Nothing selected"
     }
   }

@@ -30,7 +30,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate {
     }
   }
 
-  public var selected: String? { content.state.selected }
+  public var selected: Scene.Hit? { content.state.selected }
 
   /// Holds the scroll view, so that a drill can move it as a whole.
   private let stage = UIView()
@@ -99,16 +99,14 @@ public final class CanvasView: UIView, UIScrollViewDelegate {
     select(hit)
   }
 
-  /// Selects a card (a line is told, not drawn as selected yet).
+  /// Selects a card or a line, or nothing.
   public func select(_ hit: Scene.Hit?) {
     let before = content.state.selected
-    var now: String?
-    if case .card(let id) = hit { now = id }
-    content.state.selected = now
+    content.state.selected = hit
     content.updateElements()
-    if now != before {
-      mark(now, motion: Motion(reduced: UIAccessibility.isReduceMotionEnabled))
-      if now != nil { haptic.selectionChanged() }
+    if hit != before {
+      mark(hit, motion: Motion(reduced: UIAccessibility.isReduceMotionEnabled))
+      if hit != nil { haptic.selectionChanged() }
     }
     onSelect?(hit)
   }
@@ -211,8 +209,9 @@ public final class CanvasView: UIView, UIScrollViewDelegate {
   /// Where a frame of the scene is on this view now.
   private func onScreen(_ frame: CGRect) -> CGRect { content.convert(content.local(frame), to: self) }
 
-  /// The ring around the selected card and the flowing dots on its lines, over the tiles.
-  private func mark(_ id: String?, motion: Motion?) {
+  /// The ring around the selected card and the flowing dots on its lines, or the selected line
+  /// drawn over in the accent, over the tiles.
+  private func mark(_ hit: Scene.Hit?, motion: Motion?) {
     for layer in [ring, flow].compactMap({ $0 }) {
       guard let motion else { layer.removeFromSuperlayer(); continue }
       CATransaction.begin()
@@ -223,7 +222,37 @@ public final class CanvasView: UIView, UIScrollViewDelegate {
     }
     ring = nil
     flow = nil
-    guard let motion, let id, let card = scene.cards.first(where: { $0.id == id }) else { return }
+    guard let motion, let hit else { return }
+    if case .line(let id) = hit, let line = scene.lines.first(where: { $0.id == id }) {
+      let over = CAShapeLayer()
+      let path = CGMutablePath()
+      path.addLines(between: line.points.map { CGPoint(x: $0.x - scene.bounds.minX, y: $0.y - scene.bounds.minY) })
+      over.path = path
+      over.fillColor = nil
+      over.strokeColor = Renderer.accent
+      over.lineCap = .round
+      // Its label stays readable: the overlay has a hole where the label's box is.
+      if let box = Renderer.labelBox(of: line) {
+        let hole = CAShapeLayer()
+        let shape = CGMutablePath()
+        shape.addRect(CGRect(origin: .zero, size: scene.bounds.size))
+        shape.addRect(box.offsetBy(dx: -scene.bounds.minX, dy: -scene.bounds.minY))
+        hole.path = shape
+        hole.fillRule = .evenOdd
+        over.mask = hole
+      }
+      over.frame = CGRect(origin: .zero, size: scene.bounds.size)
+      content.layer.addSublayer(over)
+      ring = over
+      thicken()
+      let appear = CABasicAnimation(keyPath: "opacity")
+      appear.fromValue = 0.3
+      appear.duration = motion.ringIn
+      appear.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
+      over.add(appear, forKey: "settle")
+      return
+    }
+    guard case .card(let id) = hit, let card = scene.cards.first(where: { $0.id == id }) else { return }
     let frame = content.local(card.frame)
     let lines = scene.lines(of: id)
     if !lines.isEmpty {
@@ -284,7 +313,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate {
 
 /// The content of the scroll view: the scene's bounds at zoom 1, drawn in tiles.
 final class Tiles: UIView {
-  struct State { var scene: Scene; var selected: String? }
+  struct State { var scene: Scene; var selected: Scene.Hit? }
   override class var layerClass: AnyClass { Layer.self }
 
   /// Tiles show as soon as they are drawn: a fade of their own under the fade of a drill dims
@@ -304,7 +333,7 @@ final class Tiles: UIView {
   nonisolated private let lock = NSLock()
   nonisolated(unsafe) private var current = State(scene: Scene(workspace: try! .empty(), view: ""), selected: nil)
   nonisolated private let renderer = Renderer()
-  private var elements: [String: UIAccessibilityElement] = [:]
+  private var elements: [Scene.Hit: UIAccessibilityElement] = [:]
 
   /// Read on the threads that draw tiles, set on the main thread.
   nonisolated var state: State {
@@ -337,14 +366,25 @@ final class Tiles: UIView {
 
   func makeElements() {
     elements = [:]
-    accessibilityElements = state.scene.cards.map { card in
+    let scene = state.scene
+    let cards = scene.cards.map { card in
       let element = UIAccessibilityElement(accessibilityContainer: self)
       element.accessibilityIdentifier = "card: \(card.name)"
       element.accessibilityLabel = card.type.isEmpty ? card.name : "\(card.name), \(card.type)"
       element.accessibilityFrameInContainerSpace = local(card.frame)
-      elements[card.id] = element
+      elements[.card(card.id)] = element
       return element
     }
+    // After the cards; the frame is the line's box widened by a tap's slop, its middle on the line.
+    let lines = scene.lines.map { line in
+      let element = UIAccessibilityElement(accessibilityContainer: self)
+      element.accessibilityIdentifier = "line: \(scene.name(of: line))"
+      element.accessibilityLabel = scene.said(of: line)
+      element.accessibilityFrameInContainerSpace = local(Scene.box(of: line.points).insetBy(dx: -8, dy: -8))
+      elements[.line(line.id)] = element
+      return element
+    }
+    accessibilityElements = cards + lines
     updateElements()
   }
 

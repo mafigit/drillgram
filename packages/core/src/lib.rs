@@ -7,6 +7,7 @@
 //! workspaces in both and compares the workspaces they give.
 
 pub mod boxes;
+pub mod comments;
 pub mod constraint;
 pub mod decisions;
 pub mod event;
@@ -15,6 +16,7 @@ pub mod examples;
 pub mod frames;
 pub mod gather;
 pub mod hints;
+pub mod history;
 pub mod icons;
 pub mod imported;
 pub mod imported_interactions;

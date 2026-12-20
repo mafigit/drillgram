@@ -1,0 +1,492 @@
+//! The change log of a workspace with a cursor for undo and redo, as `diagram/history.ts` keeps
+//! it, and the entries of the log as the server keeps them (`diagram/log.ts`): what an editor
+//! adds up to (`replay`).
+//!
+//! The reference keeps every state between the changes, sharing their parts; Rust would copy each
+//! whole. So the core keeps some (the base, one every [`EVERY`] changes or so, where the cursor is
+//! and the newest) and replays the log to the rest: the reducer gives the same workspace for the
+//! same events every time.
+
+use std::borrow::Cow;
+use std::collections::BTreeMap;
+
+use serde_json::{Map, Value, json};
+
+use crate::comments::apply_comment;
+use crate::event::{Applied, NotApplied};
+use crate::events::apply_event;
+use crate::js;
+use crate::loaded;
+use crate::model::Workspace;
+
+/// `MAX_LOG`: the log keeps this many changes; older ones become part of the base.
+pub const MAX_LOG: usize = 1000;
+
+/// About how many changes apart the states kept between them are.
+pub const EVERY: usize = 16;
+
+/// Who made a change other than the person at the editor: an agent over MCP (J7).
+pub const AGENT: &str = "agent";
+
+/// `History`: the workspace before the first change, the changes, how many of them are applied,
+/// and the comments made beside them.
+#[derive(Clone, Debug)]
+pub struct History {
+    /// The entries of the log, as JSON: `{ at, event, by?, who? }`, and what a saved one held more.
+    log: Vec<Value>,
+    cursor: usize,
+    /// What people said about the diagrams (J17), the threads as JSON.
+    comments: Vec<Value>,
+    /// Some states: the one after `i` changes under `i`. The base (0) is always there.
+    kept: BTreeMap<usize, Workspace>,
+}
+
+/// Why a history was not read (`parseHistory` throws `DiagramFormatError`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Unread {
+    /// The reference refuses it: no history.
+    Refused(&'static str),
+    /// The core cannot tell what the reference makes of it.
+    Unported(String),
+}
+
+impl History {
+    /// `startHistory`.
+    pub fn start(base: Workspace) -> History {
+        History {
+            log: Vec::new(),
+            cursor: 0,
+            comments: Vec::new(),
+            kept: BTreeMap::from([(0, base)]),
+        }
+    }
+
+    /// `emptyWorkspace()`'s history: the start of every log the server keeps.
+    pub fn empty() -> History {
+        History::start(empty_workspace())
+    }
+
+    pub fn log(&self) -> &[Value] {
+        &self.log
+    }
+
+    pub fn cursor(&self) -> usize {
+        self.cursor
+    }
+
+    pub fn comments(&self) -> &[Value] {
+        &self.comments
+    }
+
+    pub fn base(&self) -> &Workspace {
+        &self.kept[&0]
+    }
+
+    /// `states[i]`: the workspace after `i` changes.
+    pub fn state(&mut self, i: usize) -> &Workspace {
+        assert!(i <= self.log.len(), "no state after {i} changes");
+        if !self.kept.contains_key(&i) {
+            let (&from, start) = self.kept.range(..=i).next_back().expect("the base is kept");
+            let mut ws = start.clone();
+            for entry in &self.log[from..i] {
+                // Every change of the log applied once already: it applies again, alike.
+                ws = match apply_event(&ws, &entry["event"]) {
+                    Ok(Cow::Owned(next)) => next,
+                    Ok(Cow::Borrowed(_)) => ws,
+                    Err(why) => panic!("a change of the log does not apply again: {why:?}"),
+                };
+            }
+            self.kept.insert(i, ws);
+        }
+        &self.kept[&i]
+    }
+
+    /// The workspace the editor shows: `states[cursor]`.
+    pub fn now(&mut self) -> &Workspace {
+        self.state(self.cursor)
+    }
+
+    /// Keeps the base, the cursor's state, the newest, and states about [`EVERY`] apart.
+    fn thin(&mut self) {
+        let (cursor, head) = (self.cursor, self.log.len());
+        let mut last = 0;
+        self.kept.retain(|&i, _| {
+            if i > head {
+                return false;
+            }
+            let keep = i == 0 || i == cursor || i == head || i - last >= EVERY;
+            if keep {
+                last = i;
+            }
+            keep
+        });
+    }
+
+    /// Drops the changes after the first `count` and their states.
+    fn cut(&mut self, count: usize) {
+        self.log.truncate(count);
+        self.kept.retain(|&i, _| i <= count);
+    }
+
+    /// `undoFloor`: the fewest changes undo leaves applied: 1 where the workspace was made from an
+    /// example (J175), its first change; else 0.
+    pub fn undo_floor(&self) -> usize {
+        let first = self.log.first().map(|entry| &entry["event"]);
+        let started = first.is_some_and(|event| {
+            event.get("type").and_then(Value::as_str) == Some("exampleLoaded")
+                && event.get("start") == Some(&Value::Bool(true))
+        });
+        usize::from(started)
+    }
+
+    /// `record`: applies a change and logs it. A change that changes nothing is not logged
+    /// (`false`); one the reference refuses is `Odd`, and leaves the history as it was.
+    pub fn record(
+        &mut self,
+        event: &Value,
+        at: &str,
+        by: Option<&str>,
+        who: Option<&str>,
+    ) -> Applied<bool> {
+        let cursor = self.cursor;
+        let after = match apply_event(self.state(cursor), event)? {
+            Cow::Borrowed(_) => return Ok(false),
+            Cow::Owned(after) => after,
+        };
+        // The label typed right after drawing a connection belongs to that change.
+        let drawn = cursor
+            .checked_sub(1)
+            .and_then(|i| self.log.get(i))
+            .and_then(|last| {
+                let drawn = &last["event"];
+                let joins = event.get("type").and_then(Value::as_str) == Some("connectionLabelled")
+                    && drawn.get("type").and_then(Value::as_str) == Some("connected")
+                    && drawn.get("label").is_none()
+                    && drawn.get("technology").is_none();
+                joins.then(|| (last.clone(), drawn.clone()))
+            })
+            .filter(|_| {
+                let newest = self.kept[&cursor].model.connections.last();
+                matches!((newest, event.get("connection")), (Some(c), Some(Value::String(id))) if c.id == *id)
+            });
+        let (kept, entry, state) = match drawn {
+            Some((last, Value::Object(mut joined))) => {
+                // `{ ...last.event, label: event.label, ...(technology) }`: the line had no label,
+                // and an absent one stays absent.
+                if let Some(label) = event.get("label") {
+                    joined.insert("label".into(), label.clone());
+                }
+                if let Some(technology) = event.get("technology") {
+                    joined.insert("technology".into(), technology.clone());
+                }
+                let joined = Value::Object(joined);
+                let before = self.state(cursor - 1);
+                let state = match apply_event(before, &joined)? {
+                    Cow::Owned(state) => state,
+                    Cow::Borrowed(same) => same.clone(),
+                };
+                let mut entry = last;
+                entry["event"] = joined;
+                (cursor - 1, entry, state)
+            }
+            _ => {
+                let mut entry = Map::new();
+                entry.insert("at".into(), json!(at));
+                entry.insert("event".into(), event.clone());
+                if let Some(by) = by.filter(|by| !by.is_empty()) {
+                    entry.insert("by".into(), json!(by));
+                }
+                if let Some(who) = who.filter(|who| !who.is_empty()) {
+                    entry.insert("who".into(), json!(who));
+                }
+                (cursor, Value::Object(entry), after)
+            }
+        };
+        self.cut(kept);
+        self.log.push(entry);
+        self.kept.insert(kept + 1, state);
+        if self.log.len() > MAX_LOG {
+            let base = self.state(1).clone();
+            self.log.remove(0);
+            self.kept = std::mem::take(&mut self.kept)
+                .into_iter()
+                .filter(|&(i, _)| i > 1)
+                .map(|(i, ws)| (i - 1, ws))
+                .collect();
+            self.kept.insert(0, base);
+        }
+        self.cursor = self.log.len();
+        self.thin();
+        Ok(true)
+    }
+
+    /// `Math.min(Math.max(Math.round(position), 0), log.length)`.
+    fn clamped(&self, position: f64) -> usize {
+        let rounded = js::round(position);
+        if rounded.is_nan() || rounded <= 0.0 {
+            0
+        } else if rounded >= self.log.len() as f64 {
+            self.log.len()
+        } else {
+            rounded as usize
+        }
+    }
+
+    /// `goTo`: the workspace as it was after `position` changes; the log stays, redo leads
+    /// forward. `false`: it is there already.
+    pub fn go_to(&mut self, position: f64) -> bool {
+        let cursor = self.clamped(position);
+        if cursor == self.cursor {
+            return false;
+        }
+        self.cursor = cursor;
+        self.thin();
+        true
+    }
+
+    pub fn undo(&mut self) -> bool {
+        self.go_to(self.cursor as f64 - 1.0)
+    }
+
+    pub fn redo(&mut self) -> bool {
+        self.go_to(self.cursor as f64 + 1.0)
+    }
+
+    /// `restore` (J149): the history goes to `position` and the changes after it are dropped for
+    /// good. `false`: nothing comes after and it is there already.
+    pub fn restore(&mut self, position: f64) -> bool {
+        let cursor = self.clamped(position);
+        if cursor == self.log.len() {
+            let moved = cursor != self.cursor;
+            self.cursor = cursor;
+            self.thin();
+            return moved;
+        }
+        self.cut(cursor);
+        self.cursor = cursor;
+        self.thin();
+        true
+    }
+
+    /// A comment (J17): `false` where the reference keeps the threads it had.
+    pub fn comment(&mut self, event: &Value, at: &str) -> bool {
+        match apply_comment(&self.comments, event, at) {
+            Some(threads) => {
+                self.comments = threads;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// `changeEntry`: a change applied, and the entry that says it; none for a change that
+    /// changes nothing.
+    pub fn change_entry(
+        &mut self,
+        event: &Value,
+        at: &str,
+        id: &str,
+        by: Option<&str>,
+        who: Option<&str>,
+    ) -> Applied<Option<Value>> {
+        if !self.record(event, at, by, who)? {
+            return Ok(None);
+        }
+        let mut entry = Map::new();
+        entry.insert("id".into(), json!(id));
+        entry.insert("type".into(), json!("change"));
+        entry.insert("at".into(), json!(at));
+        entry.insert("event".into(), event.clone());
+        if let Some(by) = by.filter(|by| !by.is_empty()) {
+            entry.insert("by".into(), json!(by));
+        }
+        if let Some(who) = who.filter(|who| !who.is_empty()) {
+            entry.insert("who".into(), json!(who));
+        }
+        Ok(Some(Value::Object(entry)))
+    }
+
+    /// `commentEntry`.
+    pub fn comment_entry(&mut self, event: &Value, at: &str, id: &str) -> Option<Value> {
+        self.comment(event, at)
+            .then(|| json!({ "id": id, "type": "comment", "at": at, "event": event }))
+    }
+
+    /// `moveEntry`.
+    pub fn move_entry(&mut self, position: f64, id: &str) -> Option<Value> {
+        self.go_to(position)
+            .then(|| json!({ "id": id, "type": "wentTo", "position": self.cursor }))
+    }
+
+    /// `restoreEntry`: no entry when nothing comes after.
+    pub fn restore_entry(&mut self, id: &str) -> Option<Value> {
+        if self.cursor == self.log.len() {
+            return None;
+        }
+        let position = self.cursor;
+        self.restore(position as f64);
+        Some(json!({ "id": id, "type": "restored", "position": position }))
+    }
+
+    /// `replay`: the history entries add up to, after this one. What is no entry this version
+    /// knows is passed over, and so is a change the reference cannot apply. A change the core
+    /// does not take is `Unported`: it cannot say what comes after.
+    pub fn replay(&mut self, entries: &[Value]) -> Applied<()> {
+        for entry in entries {
+            let Value::Object(fields) = entry else {
+                continue;
+            };
+            let number = |key: &str| fields.get(key).and_then(Value::as_f64);
+            let at = fields.get("at").and_then(Value::as_str);
+            let event = fields.get("event").filter(|e| e.is_object());
+            match fields.get("type").and_then(Value::as_str) {
+                Some("cleared") => *self = History::empty(),
+                Some("wentTo") => {
+                    if let Some(position) = number("position") {
+                        self.go_to(position);
+                    }
+                }
+                Some("restored") => {
+                    if let Some(position) = number("position") {
+                        self.restore(position);
+                    }
+                }
+                Some("comment") => {
+                    if let (Some(at), Some(event)) = (at, event) {
+                        self.comment(event, at);
+                    }
+                }
+                Some("change") => {
+                    let (Some(at), Some(event)) = (at, event) else {
+                        continue;
+                    };
+                    if event.get("type").and_then(Value::as_str).is_none() {
+                        continue;
+                    }
+                    let by =
+                        (fields.get("by").and_then(Value::as_str) == Some(AGENT)).then_some(AGENT);
+                    let who = fields.get("who").and_then(Value::as_str);
+                    match self.record(event, at, by, who) {
+                        // An event this version cannot apply: the reference throws, and goes on.
+                        Ok(_) | Err(NotApplied::Odd(_)) => {}
+                        Err(unported) => return Err(unported),
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// `serializeHistory`: `{ base, log, cursor }`.
+    pub fn serialize(&self) -> Value {
+        json!({ "base": self.base(), "log": self.log, "cursor": self.cursor })
+    }
+
+    /// `parseHistory`: a saved history, its log replayed.
+    pub fn parse(text: &str) -> Result<History, Unread> {
+        let Ok(value) = serde_json::from_str::<Value>(text) else {
+            return Err(Unread::Refused("Not a history: invalid JSON"));
+        };
+        let field = |key: &str| value.as_object().and_then(|fields| fields.get(key));
+        let log = match field("log") {
+            Some(Value::Array(log)) => log,
+            _ => return Err(Unread::Refused("Not a history")),
+        };
+        let shaped = log.iter().all(|entry| {
+            entry.is_object()
+                && entry.get("at").is_some_and(Value::is_string)
+                && entry.get("event").is_some_and(|event| {
+                    event.is_object() && event.get("type").is_some_and(Value::is_string)
+                })
+        });
+        let cursor = field("cursor")
+            .and_then(Value::as_f64)
+            .filter(|c| c.fract() == 0.0 && *c >= 0.0 && *c <= log.len() as f64);
+        let (true, Some(cursor)) = (shaped, cursor) else {
+            return Err(Unread::Refused("Not a history"));
+        };
+        // `parseWorkspace(JSON.stringify(base))`.
+        let base = match loaded::brought(field("base")) {
+            Ok(Some(base)) => base,
+            Ok(None) => return Err(Unread::Refused("Not a workspace")),
+            Err(NotApplied::Unported(why) | NotApplied::Odd(why)) => {
+                return Err(Unread::Unported(why));
+            }
+        };
+        let mut history = History::start(base);
+        for (i, entry) in log.iter().enumerate() {
+            let next = match apply_event(history.state(i), &entry["event"]) {
+                Ok(Cow::Owned(next)) => next,
+                Ok(Cow::Borrowed(same)) => same.clone(),
+                Err(NotApplied::Odd(_)) => {
+                    return Err(Unread::Refused("Not a history: an event cannot be applied"));
+                }
+                Err(NotApplied::Unported(why)) => return Err(Unread::Unported(why)),
+            };
+            history.log.push(entry.clone());
+            history.kept.insert(i + 1, next);
+            history.cursor = history.log.len();
+            history.thin();
+        }
+        history.cursor = cursor as usize;
+        history.thin();
+        Ok(history)
+    }
+}
+
+/// `emptyWorkspace()`: no boxes, no lines, the Overview.
+pub fn empty_workspace() -> Workspace {
+    serde_json::from_value(json!({
+        "model": { "objects": [], "connections": [] },
+        "views": [{ "id": "landscape", "positions": {}, "connections": [] }],
+    }))
+    .expect("the empty workspace reads")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn added() -> Value {
+        json!({ "type": "objectAdded", "view": "landscape", "kind": "box", "name": "Box" })
+    }
+
+    #[test]
+    fn an_entry_says_who_made_a_change_only_when_somebody_is_named() {
+        let mut history = History::empty();
+        let entry = history
+            .change_entry(&added(), "t", "e1", Some(""), Some(""))
+            .expect("applies")
+            .expect("a change");
+        assert_eq!(
+            entry,
+            json!({ "id": "e1", "type": "change", "at": "t", "event": added() })
+        );
+        assert_eq!(history.log()[0], json!({ "at": "t", "event": added() }));
+        let entry = history
+            .change_entry(&added(), "u", "e2", Some(AGENT), Some("Ann"))
+            .expect("applies")
+            .expect("a change");
+        assert_eq!(entry["by"], json!("agent"));
+        assert_eq!(
+            history.log()[1],
+            json!({ "at": "u", "event": added(), "by": "agent", "who": "Ann" })
+        );
+    }
+
+    #[test]
+    fn no_entry_for_what_changes_nothing() {
+        let mut history = History::empty();
+        let gone = json!({ "type": "deleted", "thread": "t1" });
+        assert_eq!(history.comment_entry(&gone, "t", "c1"), None);
+        let renamed = json!({ "type": "viewRenamed", "view": "nowhere", "name": "X" });
+        assert_eq!(
+            history.change_entry(&renamed, "t", "e1", None, None),
+            Ok(None)
+        );
+        assert_eq!(history.move_entry(0.0, "w"), None);
+        assert_eq!(history.restore_entry("r"), None);
+        assert!(history.log().is_empty());
+    }
+}

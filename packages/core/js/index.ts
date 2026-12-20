@@ -12,6 +12,25 @@ export type CoreAnswer =
   /** A field the core does not read yet. */
   | { odd: string }
 
+/** A history as the core gives it to be compared: every state of it too. */
+export interface CoreHistory {
+  base: Workspace
+  log: unknown[]
+  cursor: number
+  comments: unknown[]
+  states: Workspace[]
+  /** `undoFloor`: the fewest changes undo leaves applied. */
+  undoFloor: number
+}
+
+/** What the core makes of entries of a log, or of a saved history. */
+export type HistoryAnswer =
+  | { history: CoreHistory }
+  /** A saved history the reference refuses (`parseHistory` throws). */
+  | { refused: string }
+  /** A change the core does not take, or a base it cannot tell about: it cannot say what follows. */
+  | { unported: string }
+
 export interface Core {
   /** The workspace after an event. `request` may be the JSON text of `{ workspace, event }` already. */
   apply(request: { workspace: Workspace; event: WorkspaceEvent } | string): CoreAnswer
@@ -19,6 +38,10 @@ export interface Core {
   roundtrip(workspace: Workspace | string): string
   /** The kinds of event the core applies. */
   ported(): string[]
+  /** What entries of a log add up to (`replay`), from the history started at `base`, or the empty one. */
+  replay(request: { base?: Workspace; entries: readonly unknown[] } | string): HistoryAnswer
+  /** A saved history read, its log replayed (`parseHistory`). */
+  parseHistory(text: string): HistoryAnswer
 }
 
 export class CoreError extends Error {
@@ -35,6 +58,8 @@ interface CoreExports {
   apply(pointer: number, length: number): bigint
   roundtrip(pointer: number, length: number): bigint
   ported(pointer: number, length: number): bigint
+  replay(pointer: number, length: number): bigint
+  parse_history(pointer: number, length: number): bigint
 }
 
 /**
@@ -76,5 +101,7 @@ export async function loadCore(source: BufferSource | Response | PromiseLike<Res
       return text
     },
     ported: () => answered<string[]>(ask(core.ported, '')),
+    replay: (request) => answered<HistoryAnswer>(ask(core.replay, request)),
+    parseHistory: (text) => answered<HistoryAnswer>(ask(core.parse_history, text)),
   }
 }

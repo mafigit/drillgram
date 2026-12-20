@@ -130,7 +130,10 @@ const LOADS: &[&str] = &[
 
 /// The workspace after an event.
 pub fn apply_event<'a>(ws: &'a Workspace, event: &Value) -> Applied<Cow<'a, Workspace>> {
-    let kind = event::kind(event)?;
+    // An event without a type the reference's switch passes over, as one of a kind it does not know.
+    let Ok(kind) = event::kind(event) else {
+        return Ok(Cow::Borrowed(ws));
+    };
     let text = |field: &str| event::text(event, field);
     Ok(match kind {
         "hintsSwitched" => {
@@ -196,7 +199,9 @@ pub fn apply_event<'a>(ws: &'a Workspace, event: &Value) -> Applied<Cow<'a, Work
         "changesApplied" => applied_together(ws, event.get("events"))?,
         "checkpointLoaded" => loaded::load_checkpoint(ws, event.get("workspace"))?,
         other if PORTED.contains(&other) => after_change(ws, event, other)?,
-        other => return Err(NotApplied::Unported(other.to_string())),
+        // Every kind of the model is ported (the ratchet's list is empty and may only shrink): one
+        // the core does not know, the reference does not know either, and changes nothing.
+        _ => Cow::Borrowed(ws),
     })
 }
 

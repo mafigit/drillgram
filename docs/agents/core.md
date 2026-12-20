@@ -45,7 +45,10 @@ follows it. The app does not use the core yet.
    cards takes the reference a tenth of a second per step.
 5. `js/__tests__/ratchet.spec.ts`: `notPorted.json` is exactly the kinds of `EVENT_KINDS` the
    core does not port. Port a kind: take it out of the list. A new event kind in the model: add
-   it to `js/eventKinds.ts` (the typecheck says so) and to the list.
+   it to `js/eventKinds.ts` (the typecheck says so) and port it with it: the list is empty since
+   2026-12-20 and may only shrink. An event of a kind neither knows, or with no type, the
+   reference's switch passes over, and the core changes nothing too; the differential compares
+   every case but those of a kind on the list.
 
 "The same" is `js/canonical.ts`: keys sorted, except in records whose order the model keeps
 (positions, sizes, …: `RECORDS`), where the order is compared too.
@@ -203,6 +206,28 @@ Even an empty diagram makes a new workspace in the reference, and so in the core
 The core's checks run after the tests of the other packages (the root `test`), not beside
 them: building the core, recording the corpus and the random logs keep the CPU busy for minutes,
 and beside them the slowest tests of the web app ran past vitest's 5 s on CI (2026-12-19).
+
+## History and the log (#110)
+
+The history of a workspace (`src/history.rs`, from `history.ts` and `log.ts`) is the reference's:
+a change that changes nothing is not logged, the label typed right after drawing a line joins
+that line's change, the log keeps `MAX_LOG` changes and the older ones go into the base, `goTo`,
+`restore` and `undoFloor` as there; the comments (J17, `src/comments.rs`) beside the changes, out
+of reach of undo. The entries of the server's log add up to a history (`replay`): what no version
+wrote is passed over, and so is a change the reference throws on ("odd"); a change the core does
+not take makes the whole replay "not ported". A saved history is read as `parseHistory` reads it.
+
+The reference keeps every state between the changes and shares their parts; Rust would copy
+each whole. So the core keeps the base, the state where the cursor is, the newest, and states
+about `EVERY` (16) changes apart, and replays the log to the others: the reducer gives the same
+workspace for the same events every time.
+
+`js/__tests__/history.spec.ts` checks it: chains of the corpus (runs of cases of one test file
+where each starts from what the one before left) made into logs, seeded, with moves, restores,
+comments with awkward text, clears, lines labelled right after they were drawn and entries no
+version wrote between the changes; both replay each log and every state is compared. Logs past
+`MAX_LOG`, the floor of undo after an example, and saved histories, broken ones too, have tests of
+their own.
 
 ## Porting a family of events
 

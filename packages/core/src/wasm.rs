@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 
 use crate::event::NotApplied;
 use crate::events::{PORTED, apply_event};
+use crate::history::{History, Unread};
 use crate::model::Workspace;
 
 fn layout(len: usize) -> Layout {
@@ -85,6 +86,57 @@ pub fn roundtrip_json(input: &str) -> String {
     }
 }
 
+#[derive(Deserialize)]
+struct ReplayRequest {
+    /// The workspace the history starts from; none: the empty one.
+    base: Option<Workspace>,
+    entries: Vec<Value>,
+}
+
+/// A history as the tests compare it: `{ base, log, cursor, comments, states, undoFloor }`,
+/// every state.
+fn whole(history: &mut History) -> Value {
+    let states: Vec<Value> = (0..=history.log().len())
+        .map(|i| serde_json::to_value(history.state(i)).expect("a workspace is JSON"))
+        .collect();
+    json!({
+        "base": history.base(),
+        "log": history.log(),
+        "cursor": history.cursor(),
+        "comments": history.comments(),
+        "states": states,
+        "undoFloor": history.undo_floor(),
+    })
+}
+
+/// `{base?, entries}` → `{history}` (what `replay` adds the entries up to, from the history
+/// started at the base), `{unported: why}` or `{error}`.
+pub fn replay_json(input: &str) -> String {
+    let request: ReplayRequest = match serde_json::from_str(input) {
+        Ok(request) => request,
+        Err(error) => {
+            return json!({ "error": format!("the request is no base and entries: {error}") })
+                .to_string();
+        }
+    };
+    let mut history = request.base.map_or_else(History::empty, History::start);
+    match history.replay(&request.entries) {
+        Ok(()) => json!({ "history": whole(&mut history) }).to_string(),
+        Err(NotApplied::Unported(why) | NotApplied::Odd(why)) => {
+            json!({ "unported": why }).to_string()
+        }
+    }
+}
+
+/// A saved history's text → `{history}`, `{refused: why}` (`parseHistory` throws) or `{unported}`.
+pub fn parse_history_json(input: &str) -> String {
+    match History::parse(input) {
+        Ok(mut history) => json!({ "history": whole(&mut history) }).to_string(),
+        Err(Unread::Refused(why)) => json!({ "refused": why }).to_string(),
+        Err(Unread::Unported(why)) => json!({ "unported": why }).to_string(),
+    }
+}
+
 /// The kinds of event the core applies.
 pub fn ported_json(_input: &str) -> String {
     json!(PORTED).to_string()
@@ -109,4 +161,18 @@ pub unsafe extern "C" fn roundtrip(ptr: *const u8, len: usize) -> u64 {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ported(ptr: *const u8, len: usize) -> u64 {
     unsafe { ask(ptr, len, ported_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn replay(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, replay_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn parse_history(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, parse_history_json) }
 }

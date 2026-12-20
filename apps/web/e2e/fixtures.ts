@@ -34,6 +34,14 @@ const REFUSED = /^Fetch API cannot load (\S+) due to access control checks\.$/
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 
+/**
+ * How the app says that the core in Rust, beside the model (src/lib/coreBeside.ts, #111), made
+ * another history than the model, or did not load. Every journey fails on one (`coreAgrees`).
+ */
+const CORE_SAYS = ['drillgram core differs:', 'The core did not load']
+/** What the browsers of the test running now said of the core. */
+let coreDiffers: string[] = []
+
 const NO_MOTION_CSS = `*, *::before, *::after {
   animation: none !important;
   transition: none !important;
@@ -82,6 +90,8 @@ type Fixtures = Options & {
   editor: DiagramEditor
   /** Applied to every test: known start time, no animations, no network outside localhost. */
   deterministic: void
+  /** Applied to every test: the core beside the model made every history as the model did. */
+  coreAgrees: void
 }
 
 /** The browser's note that the tour was seen (src/tour/seen.ts). */
@@ -94,6 +104,9 @@ const KEY_OPEN = ['drillgram.key', 'open'] as const
  * `tour`: whether the tour (J63) starts on its first visit.
  */
 async function makeDeterministic(context: BrowserContext, page: Page, tour = false, keyOpened = true): Promise<void> {
+  context.on('console', (message) => {
+    if (message.type() === 'error' && CORE_SAYS.some((said) => message.text().startsWith(said))) coreDiffers.push(message.text())
+  })
   if (!tour) await context.addInitScript(([key, value]) => window.localStorage.setItem(key, value), TOUR_SEEN)
   if (keyOpened) await context.addInitScript(([key, value]) => window.localStorage.getItem(key) ?? window.localStorage.setItem(key, value), KEY_OPEN)
   await context.route('**/*', (route) => {
@@ -128,6 +141,15 @@ export const test = base.extend<Fixtures>({
     async ({ context, page, tour, keyOpened }, use) => {
       await makeDeterministic(context, page, tour, keyOpened)
       await use()
+    },
+    { auto: true },
+  ],
+
+  coreAgrees: [
+    async ({}, use) => {
+      coreDiffers = []
+      await use()
+      expect(coreDiffers, 'the core beside the model made another history').toEqual([])
     },
     { auto: true },
   ],

@@ -87,6 +87,8 @@ function commentEvent(random: () => number, threads: string[]): object {
   switch (Math.floor(random() * 6)) {
     case 0:
     case 1: {
+      // Half of them well formed, so that logs keep comments to compare at their end.
+      if (random() < 0.5) return { type: 'started', thread: `s${threads.length}`, comment: 'c1', view: 'landscape', at: { x: 10, y: 20.5 }, author: 'Ann', text: 'Why?' }
       const card = random() < 0.3 ? { object: pick(['Shop', '', 7]), offset: pick([{ x: 1, y: -2 }, { x: 'a', y: 0 }, null]) } : undefined
       const at = pick<unknown>([{ x: 10, y: 20.5 }, { x: -0, y: 1e21 }, { x: '1', y: 2 }, [1, 2], null])
       return { type: 'started', thread, comment: pick(['c1', 'c2', '', 'z'.repeat(101)]), view: pick<unknown>(['landscape', 'other', 3]), at, ...(card && { card }), author, text }
@@ -219,7 +221,7 @@ describe('the history in the core against the reference', () => {
     expect(counts.compared).toBeGreaterThan(300)
     expect(counts.unported).toBeLessThan(counts.compared / 20)
     expect(counts.joined).toBeGreaterThan(50)
-    expect(counts.comments).toBeGreaterThan(50)
+    expect(counts.comments).toBeGreaterThan(300)
   })
 
   it('keeps no more than the most changes a log keeps, the older ones in the base', () => {

@@ -1401,6 +1401,15 @@ export const CRAFTED: Crafted[] = [
       diagram: { level: 'context', elements: [el('p0', 'person', ' Bank ', {}), el('p1', 'person', 'Bank'), el('p2', 'person', 'Shop')], relationships: [], interaction: { lifelines: [{ object: 'p0', timeline: 'value' }, { object: 'p1' }, { object: 'p2' }], fragments: [] } },
     } as WorkspaceEvent,
   },
+  (() => {
+    // A checkpoint the same as the workspace but for the order of the keys of a box's UML data,
+    // which the core keeps as the model writes it: the same workspace, no change (#111).
+    const ws = played(added('landscape', 'box', 'A', { details: { uml: { metaclass: 'Class', isAbstract: true } } }))
+    const snapshot = structuredClone(ws) as Workspace
+    const box = snapshot.model.objects[0]!
+    box.uml = Object.fromEntries(Object.entries(box.uml!).reverse()) as typeof box.uml
+    return { why: 'a checkpoint like the workspace but for the order of the keys of UML data', workspace: ws, event: { type: 'checkpointLoaded', tutorial: 'c4', module: 1, workspace: snapshot } as WorkspaceEvent }
+  })(),
   // Events a later version wrote, or none: the reference's switch passes them over.
   { why: 'an event of a kind no version of the model knows', workspace: ordered(), event: { type: 'later', view: 'view-1' } as unknown as WorkspaceEvent },
   { why: 'an event whose type is no text', workspace: ordered(), event: { type: 5 } as unknown as WorkspaceEvent },

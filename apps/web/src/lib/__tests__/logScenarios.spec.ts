@@ -7,6 +7,10 @@ import { browserServer } from '../browserServer'
 import type { Answer } from '../browserServer'
 import { folderServer, localLocks } from '../folderServer'
 import { memoryFolder } from './memoryFolder'
+import { withCoreBeside } from './withCoreBeside'
+
+// Every history these make, the core beside the model makes too (#111).
+withCoreBeside()
 
 // The log of a workspace is the server's (apps/server), the browser database's
 // (browserServer.ts) or a folder's (folderServer.ts): one app works with all three, so all

@@ -4,6 +4,10 @@ import type { LogEntry, WorkspaceEvent } from '@drillgram/model'
 import { heldAlready } from '../browserServer'
 import { WorkspaceLog, vouched } from '../workspaceLog'
 import type { LogServer, Problem, ServerEntry } from '../workspaceLog'
+import { withCoreBeside } from './withCoreBeside'
+
+// Every history these make, the core beside the model makes too (#111).
+withCoreBeside()
 
 const add = (name: string): WorkspaceEvent => ({ type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'softwareSystem', name })
 const AT = '2026-01-01T09:00:00.000Z'

@@ -107,6 +107,32 @@ describe('checkpointLoaded', () => {
     expect(record(startHistory(ws), loaded(checkpoint()), AT).log).toEqual([])
   })
 
+  it('changes nothing when the workspace is the snapshot already, the keys of its objects in another order', () => {
+    // Made by other steps than the snapshot's, a workspace alike in all may write its keys in another order.
+    // Records (positions, sizes, …) keep their order: it is part of them.
+    const records = new Set(['positions', 'sizes', 'attached', 'meanings', 'interactions', 'icons'])
+    const reversed = (value: unknown): unknown =>
+      Array.isArray(value)
+        ? value.map(reversed)
+        : typeof value === 'object' && value !== null
+          ? Object.fromEntries(Object.entries(value).reverse().map(([k, v]) => [k, records.has(k) ? v : reversed(v)]))
+          : value
+    const ws = parseWorkspace(JSON.stringify(checkpoint()))
+    const alike = reversed(ws) as Workspace
+    expect(JSON.stringify(alike)).not.toBe(JSON.stringify(ws))
+    expect(applyEvent(alike, loaded(checkpoint()))).toBe(alike)
+    expect(record(startHistory(alike), loaded(checkpoint()), AT).log).toEqual([])
+  })
+
+  it('takes the snapshot when only the order of a record differs: the order of the cards is part of a view', () => {
+    const ws = parseWorkspace(JSON.stringify(checkpoint()))
+    const [view, ...rest] = ws.views
+    const turned = { ...ws, views: [{ ...view!, positions: Object.fromEntries(Object.entries(view!.positions).reverse()) }, ...rest] }
+    expect(Object.keys(turned.views[0]!.positions).length).toBeGreaterThan(1)
+    expect(applyEvent(turned, loaded(checkpoint()))).toEqual(checkpoint())
+    expect(applyEvent(turned, loaded(checkpoint()))).not.toBe(turned)
+  })
+
   it('is said by the module it went to', () => {
     expect(describeEvent(emptyWorkspace(), loaded(checkpoint()))).toBe('Went to the start of module 3 of the tutorial "c4"')
     expect(eventView(loaded(checkpoint()))).toBeUndefined()

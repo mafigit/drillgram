@@ -95,6 +95,24 @@ import XCTest
     XCTAssertLessThan(moved.minY, zoomed.minY - 50, "a drag up moves the diagram up")
   }
 
+  /// "Fit" brings the whole view back into sight after a pinch took cards off the screen.
+  func testFitBringsTheWholeViewBackIntoSight() {
+    let customer = card("Customer")
+    XCTAssertTrue(customer.waitForExistence(timeout: 10))
+    customer.pinch(withScale: 3, velocity: 3)
+    customer.pinch(withScale: 3, velocity: 3)
+    let screen = app.windows.firstMatch.frame
+    let names = ["Customer", "Recommendations", "Warehouse Worker", "SMS Gateway", "Shipping Carrier", "Support Desk"]
+    XCTAssertTrue(names.contains { !screen.contains(card($0).frame) }, "the pinches took a card off the screen")
+    keep("pinched")
+    app.buttons["Fit"].tap()
+    for name in names {
+      let frame = card(name).frame
+      XCTAssertTrue(screen.contains(frame), "\(name) at \(frame) is on the screen \(screen)")
+    }
+    keep("fitted again")
+  }
+
   /// A screenshot kept with the result, to look at what the journey saw.
   func keep(_ name: String) {
     let shot = XCTAttachment(screenshot: app.screenshot())

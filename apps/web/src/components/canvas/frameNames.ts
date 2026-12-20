@@ -1,7 +1,12 @@
 import { FRAME, GROUP_FRAME } from '@drillgram/model'
 import type { Point } from '@drillgram/model'
 import type { Box } from './geometry'
-import { FAR_NAME_MOST } from './farLabels'
+
+/**
+ * The most a card's name takes zoomed far out, px of the diagram (CanvasControls.vue `farName`):
+ * a label is never larger than the names of the cards it joins.
+ */
+export const FAR_NAME_MOST = 34
 
 // The names on frames, where they are drawn (DiagramEditor.vue's template): a line runs around
 // them as around a card, and no label lies on them (J42, J79). The frame itself is crossed by the

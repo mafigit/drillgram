@@ -128,7 +128,6 @@ import {
   sameSysml,
   isSysmlBehaviourLine,
   nestedCards,
-  NESTED_HEAD,
   tidySysmlConnection,
   tidySysmlElement,
   tidyUmlElement,
@@ -171,7 +170,6 @@ import { emptySysmlForm, sysmlFormOf, sysmlOfForm } from './canvas/sysmlForm'
 import type { SysmlForm } from './canvas/sysmlForm'
 import { sysmlLineFieldsOf, sysmlLineFormOf, sysmlOfLineForm } from './canvas/sysmlLineForm'
 import type { SysmlLineForm } from './canvas/sysmlLineForm'
-import { GROUP_STYLE } from './canvas/groupStyles'
 import { MIN_ZOOM, MIN_ZOOM_NARROW, coveredStrip } from './canvas/fit'
 import { namedInteractions } from './canvas/interactionNodes'
 import { packLanes } from './canvas/lanes'
@@ -237,6 +235,8 @@ import RequirementsGrid from './RequirementsGrid.vue'
 import { interactionEventsOf, interactionLaidOf, sequenceOfView, timingLaidOf } from '../scene/layouts'
 import { keyOfView, perspectiveFadedOf } from '../scene/key'
 import { messagePoints, sceneOfView } from '../scene/scene'
+import { frameEdges, routeRequestOfView } from '../scene/routes'
+import type { LabelObstacles, LaidLines } from '../scene/routes'
 import type { MatrixCellShown } from './DependencyMatrix.vue'
 import FlowSteps from './FlowSteps.vue'
 import InteractionPanel from './InteractionPanel.vue'
@@ -283,7 +283,6 @@ import type { Box } from './canvas/geometry'
 import { joins, routePath } from './canvas/routePath'
 import { toOutlines } from './canvas/outlineEnds'
 import { routeWithClearLabels } from './canvas/routeLabels'
-import { portRequest } from './canvas/portRoutes'
 import { nearestPlace, placeBlock } from './canvas/blockPlace'
 import { LINES_STOP, enterLines } from './canvas/lineFocus'
 import { useCanvasKeys } from './canvas/useCanvasKeys'
@@ -305,7 +304,7 @@ import { recentShapes, rememberShape } from './canvas/recentShapes'
 import { labelSize, textWidth } from './canvas/labelSize'
 import { LEGIBLE_LABEL, LIT_LABEL, boxOfPlace, farLabels, litLabels, outOfTheWay, pointedLabel } from './canvas/farLabels'
 import type { FarLabel, FarLabelInput } from './canvas/farLabels'
-import { boundaryNameAt, boundaryNameBox, clearOf, frameTag, groupNameAt, groupNameBox, namesInTheWay, type GrownGroupName } from './canvas/frameNames'
+import { boundaryNameAt, boundaryNameBox, clearOf, groupNameAt, groupNameBox, type GrownGroupName } from './canvas/frameNames'
 import { CANVAS_ACTIONS, CANVAS_AGENT_TOUCHED, CANVAS_DECISIONS, CANVAS_DRAG, CANVAS_FADED, CANVAS_FAR_LABELS, CANVAS_LIT_LABELS, CANVAS_POINTED_LABELS, CANVAS_HINTS, CANVAS_NOTE_TARGET, CANVAS_STEREOTYPES } from './canvas/types'
 import { clearOfCards, noteTarget } from './canvas/notes'
 import type { CanvasActions, ConnectionEdge, ObjectNode } from './canvas/types'
@@ -3821,13 +3820,6 @@ const links = computed(() => linesOfView(workspace.value, viewId.value, hiddenBy
 // in the workspace, and finds the place for every label. While one card is dragged it counts at
 // the place it would land on: all connectors, its own too, already run as they will after the
 // drop.
-/** What a line's label keeps off: the cards and the names of frames, and per line the frames' lines it may not lie across. */
-interface LabelObstacles {
-  obstacles: readonly Box[]
-  keepOff: ReadonlyMap<string, readonly Box[]>
-}
-/** Laid lines: per line its route and the place of its label. */
-type LaidLines = Map<string, { route: readonly Point[]; labelAt?: Point }>
 const NO_LINES = { found: new Map() as LaidLines, around: { obstacles: [], keepOff: new Map() } as LabelObstacles }
 /**
  * What the lines are laid for now, worked out here from the cards and the frames: laid here at
@@ -3838,68 +3830,11 @@ const NO_LINES = { found: new Map() as LaidLines, around: { obstacles: [], keepO
 const lineWork = computed(() => {
   const laying = engine.value
   if (!laying || links.value.length === 0) return undefined
-  // A port on its owner's border (J109, J140) is routed to as its owner's card stays in the way,
-  // and a container (SysML 4/10) by its head, around what it holds (portRoutes.ts). A sticky note
-  // on a card is no card to route around (J69): it may lie over anything; nor is a port of the
-  // opened box, on its frame.
-  const objects = new Map(workspace.value.model.objects.map((object) => [object.id, object]))
-  const owners = new Map(
-    Object.entries(view.value.attached ?? {}).filter(([id, on]) => isPort(objects.get(id)) && !onFrame.value.has(id) && Object.hasOwn(view.value.positions, on)),
-  )
-  const containers = nestedCards(workspace.value, view.value)
-  const places = Object.fromEntries(Object.entries(view.value.positions).filter(([id]) => owners.has(id) || !isAttached(id)))
-  if (drag.value && Object.hasOwn(places, drag.value.id)) {
-    // What goes with a dragged card goes with it here too: its ports, what it holds and their ports.
-    const was = places[drag.value.id]!
-    const [dx, dy] = [drag.value.place.x - was.x, drag.value.place.y - was.y]
-    const moves = (id: string): boolean => id === drag.value!.id || (owners.has(id) ? moves(owners.get(id)!) : containers.has(id) && moves(containers.get(id)!))
-    for (const [id, at] of Object.entries(places)) if (moves(id)) places[id] = { x: at.x + dx, y: at.y + dy }
-  }
-  // A connector of such a note runs straight, from card to card.
-  const placed = links.value.filter((link) => Object.hasOwn(places, link.from) && Object.hasOwn(places, link.to))
-  if (placed.length === 0) return undefined
-  const placedCards = Object.entries(places).map(([id, p]) => ({ id, ...p, ...cardSize(view.value, id) }))
-  const portAsked = portRequest(
-    placedCards,
-    placed,
-    { owners, containers, head: NESTED_HEAD },
-  )
-  const routed = placed.filter((_, i) => portAsked.ends[i] !== undefined)
-  const drawnOf = placed.flatMap((_, i) => (portAsked.ends[i] !== undefined ? [i] : []))
-  if (routed.length === 0) return undefined
-  const cards = portAsked.cards
-  const connections = routed.map((link, i) => ({ ...portAsked.ends[drawnOf[i]!]!, label: link.label ? labelSize(link.label) : undefined }))
-  // The names of the frames are in the way of the lines as cards are, and of the labels (J42,
-  // J79): the frames around cards where the cards are routed, and the frame of the opened box.
-  // A line still crosses a frame, into it and out of it; its label stands inside the frame or
-  // outside, not across the frame's line, unless the frame holds both its ends.
-  const groups = groupFramesAt(drag.value ? { [drag.value.id]: drag.value.place } : {})
-  const opened = framed.value
-  const inside = opened ? placedCards.filter((card) => opened.sizes(card.id) && !owners.has(card.id)) : []
-  const asked = (frame?: Box) => {
-    const about = opened?.about
-    const boundaryName = frame && about ? [boundaryNameBox(frame, { name: about.name, kind: frameTag(about), instances: about.instances }, textWidth)] : []
-    const names = namesInTheWay([...groups.map((group) => group.name), ...boundaryName], cards)
-    const holds = (isInside: (id: string) => boolean, link: (typeof routed)[number]) => isInside(link.from) && isInside(link.to)
-    const keepOff = routed.map((link) => [
-      ...groups.flatMap((group) => (holds((id) => group.cards.has(id), link) ? [] : frameLines(group.frame))),
-      ...(frame && opened && !holds(opened.isInside, link) ? frameLines(frame) : []),
-    ])
-    const obstacles = [...cards, ...names.map((box, i) => ({ id: `\u0000name ${i}`, ...box }))]
-    const finish = (answer: Routes): typeof NO_LINES => ({
-      found: new Map(routed.map((link, i) => [link.id, { route: portAsked.drawn(drawnOf[i]!, answer.routes[i] ?? []), labelAt: answer.labels[i] ?? undefined }])),
-      around: { obstacles, keepOff: new Map(routed.map((link, i) => [link.id, keepOff[i]!])) },
-    })
-    return { request: { cards: obstacles, connections }, keepOff, finish }
-  }
-  // The frame is drawn around the lines and labels inside it too: where they run is known after
-  // routing. So once more where they took the frame further than its cards.
-  const first = opened && frameAround(inside, [])
-  const grown = (laid: typeof NO_LINES) => {
-    if (!opened || !first) return undefined
-    const drawn = frameAround(inside, linesInside(opened.sizes, (link) => laid.found.get(link.id)))
-    return drawn.x !== first.x || drawn.y !== first.y || drawn.width !== first.width || drawn.height !== first.height ? drawn : undefined
-  }
+  // What the engine is asked (scene/routes.ts): a dragged card where it would land.
+  const dragged = drag.value
+  const asking = routeRequestOfView(workspace.value, viewId.value, links.value, { labelSize, textWidth }, dragged && { id: dragged.id, place: dragged.place })
+  if (!asking) return undefined
+  const { ask: asked, first, grown, ends } = asking
   // A small diagram is laid here, at once, as the cards move: in a few ms.
   if (laidOnPage(asked(first).request)) {
     const route = (frame?: Box) => {
@@ -3928,8 +3863,7 @@ const lineWork = computed(() => {
     return again ? route(again) : laid
   }
   // Where each line's cards stand now, as the canvas draws them (`drawnConnector`).
-  const at = new Map(placedCards.map((card) => [card.id, card]))
-  return { lay, ends: new Map(routed.map((link) => [link.id, [at.get(link.from)!, at.get(link.to)!] as const])) }
+  return { lay, ends }
 })
 /** The lines as the worker last laid them, for the newest ask; until then as they were. */
 const laidInBackground = shallowRef(NO_LINES)
@@ -4036,32 +3970,7 @@ watch(framePortPlaces, (places) => {
   if (changed) nodes.value = next
 }, { immediate: true })
 
-/**
- * The frames around cards (groups) with the cards where `changed` puts them: each frame, where
- * its name is drawn, and the cards it holds at any depth (J79).
- */
-function groupFramesAt(changed: Record<string, Point>): { frame: Box; name: Box; cards: Set<string> }[] {
-  const groups = view.value.groups ?? []
-  const boxes = frameBoxes(view.value, changed, noteIds.value)
-  return groups.flatMap((group) => {
-    const frame = boxes.get(group.id)
-    const style = group.style && GROUP_STYLE[group.style]
-    if (!frame) return []
-    const name = groupNameBox(frame, { name: group.name, type: group.type, icon: style?.icon !== undefined }, textWidth)
-    return [{ frame, name, cards: new Set(cardsWithin(groups, group.id)) }]
-  })
-}
 
-/** The line of a frame, as four boxes without a width: a label lies on it, or not. */
-function frameLines(frame: Box): Box[] {
-  const { x, y, width, height } = frame
-  return [
-    { x, y, width, height: 0 },
-    { x, y: y + height, width, height: 0 },
-    { x, y, width: 0, height },
-    { x: x + width, y, width: 0, height },
-  ]
-}
 
 /** Where the labels of the lines are drawn, the lines to the frame's too: a fit shows them whole (J13). */
 const labelBoxes = computed<Box[]>(() => [
@@ -4212,8 +4121,8 @@ function growGroupNames(): Map<string, GrownGroupName> {
       // The names of the frames before it as they are drawn, and of those after it at their own size.
       ...frames.flatMap((other, j) => (j === i ? [] : [grown.get(other.id)?.box ?? names[j]!])),
       // Its own line it may cross: its name stands on it then. No other frame's.
-      ...frames.flatMap((other) => (other.id === frame.id ? [] : frameLines(other))),
-      ...otherFrames.flatMap(frameLines),
+      ...frames.flatMap((other) => (other.id === frame.id ? [] : frameEdges(other))),
+      ...otherFrames.flatMap((other) => frameEdges(other)),
     ]
     const at = groupNameAt(frame, { name: frame.name, type: frame.type, icon: frame.style?.icon !== undefined }, font, (box) => clearOf(box, boxes, lines), textWidth)
     if (at) grown.set(frame.id, at)

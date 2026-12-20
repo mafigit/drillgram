@@ -1,6 +1,7 @@
 import type { Point } from '@drillgram/model'
 import type { Box } from './geometry'
 import { exactLabelSize } from './labelSize'
+import { FAR_NAME_MOST } from './frameNames'
 
 // Zoomed out, a line's label (12 px of the diagram) would be a few pixels high on the screen.
 // Far out each label is drawn larger, at LEGIBLE_LABEL px of the screen or more, saying its words
@@ -11,11 +12,8 @@ import { exactLabelSize } from './labelSize'
 
 /** The least a label drawn larger is on the screen, in px; far out a card's description is drawn so too (ObjectNode.vue). */
 export const LEGIBLE_LABEL = 10
-/**
- * The most a card's name takes zoomed far out, px of the diagram (CanvasControls.vue `farName`):
- * a label is never larger than the names of the cards it joins.
- */
-export const FAR_NAME_MOST = 34
+// The most a card's name takes zoomed far out: frameNames.ts, which needs no text measure.
+export { FAR_NAME_MOST }
 /** A label's own size, px of the diagram: `.vue-flow__edge-text` in main.css. */
 const LABEL_FONT = 12
 /** Room kept between a label and what it must not lie on, px of a label at its own size (routeLabels.ts): it grows with the label. */

@@ -3,8 +3,9 @@
 //! view, with a boundary, frames and the boxes inside others on views of their own; their UML and
 //! SysML, the ports on their boxes, the constraints on relationships, the regions of a state, the
 //! notation of the view; a deployment diagram (`importDeployment`). An interaction is brought in by
-//! `imported_interactions.rs`, the interactions a diagram names after the boxes. A SysML text with
-//! its views and drawn figures answer "not ported" yet.
+//! `imported_interactions.rs`, the interactions a diagram names after the boxes. A box kept as
+//! drawn keeps its figures (`svg_drawing.rs` checks them). A SysML text with its views answers
+//! "not ported" yet.
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -50,6 +51,9 @@ pub(crate) struct Element<'v> {
     sysml: Option<&'v Value>,
     region: Option<&'v Value>,
     view_enclosing: Option<&'v Value>,
+    /// Kept as drawn (J181): its figures; its text a drawing's (J180).
+    svg: Option<&'v Value>,
+    drawn_text: Option<&'v Value>,
 }
 
 struct Relationship<'v> {
@@ -131,8 +135,6 @@ fn texts<'v>(value: Option<&'v Value>, what: &str) -> Applied<Vec<&'v str>> {
 /// What the core does not import yet: a SysML text and its views. (What a diagram says of its
 /// profiles, its layout and how its messages were written the import of boxes reads not.)
 const NOT_PORTED: &[&str] = &["sysmlSource", "sysmlViews"];
-/// Of an element: what a drawing keeps as drawn (J180, J181).
-const ELEMENT_NOT_PORTED: &[&str] = &["svg", "drawnText"];
 
 fn boundary(value: Option<&Value>) -> Applied<Option<Boundary<'_>>> {
     let Some(value) = value else {
@@ -177,9 +179,6 @@ fn read_elements(elements: &[Value]) -> Applied<Vec<Element<'_>>> {
             let Value::Object(e) = element else {
                 return Err(unported("an element that is no object"));
             };
-            if let Some(key) = ELEMENT_NOT_PORTED.iter().find(|key| e.contains_key(**key)) {
-                return Err(unported(&format!("an element with {key}")));
-            }
             let id = required_text(e, "id")?;
             // `places[id]` and the maps of ids find what every object has.
             if inherited(id) {
@@ -208,6 +207,8 @@ fn read_elements(elements: &[Value]) -> Applied<Vec<Element<'_>>> {
                 sysml: e.get("sysml"),
                 region: e.get("region"),
                 view_enclosing: e.get("viewEnclosing"),
+                svg: e.get("svg"),
+                drawn_text: e.get("drawnText"),
             })
         })
         .collect()
@@ -405,6 +406,13 @@ pub(crate) fn is_valid(diagram: &Diagram) -> bool {
             return false;
         }
         if element.fill.is_some() && !among(FILL_COLOURS, element.fill) {
+            return false;
+        }
+        if element.drawn_text.is_some_and(|d| *d != Value::Bool(true))
+            || element
+                .svg
+                .is_some_and(|svg| !crate::svg_drawing::is_drawing(svg))
+        {
             return false;
         }
         if let Some(icons) = element.icons {
@@ -874,6 +882,10 @@ fn import_boxes<'a>(
             },
             uml,
             sysml,
+            // Kept as drawn (J181): its figures, until it is converted to a shape of ours.
+            svg: element.svg.cloned(),
+            // Its text a drawing's (J180): far out, shown small as the drawing shows it.
+            drawn_text: (element.drawn_text == Some(&Value::Bool(true))).then_some(true),
             ..ModelObject::default()
         });
     }
@@ -969,7 +981,7 @@ fn import_boxes<'a>(
                     id: o.id.clone(),
                     at: given.map(|g| g.at),
                     size: own.or(given.and_then(|g| g.size)),
-                    as_drawn,
+                    as_drawn: as_drawn || o.svg.is_some(),
                 }
             })
             .collect();

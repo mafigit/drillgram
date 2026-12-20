@@ -28,6 +28,7 @@ pub mod nesting;
 pub mod opened;
 pub mod overview;
 pub mod profile;
+pub mod svg_drawing;
 pub mod sysml;
 pub mod sysml_data;
 pub mod sysml_views;

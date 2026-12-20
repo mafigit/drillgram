@@ -5,9 +5,9 @@
 //!
 //! The reference checks the JSON itself. Here the JSON is read into the workspace first and
 //! checked there: what does not read, or reads with less than it said (a key no field knows, a
-//! `null`), is not ported, and so is what the core does not know (see `plain`), a drawing of SVG
-//! or a form of an earlier version (`upgrade`). For the rest the checks are the reference's, one
-//! by one; the form of UML, SysML and interactions is `valid.rs`'s.
+//! `null`), is not ported, and so is what the core does not know (see `plain`) or a form of an
+//! earlier version (`upgrade`). For the rest the checks are the reference's, one by one; the form
+//! of UML, SysML and interactions is `valid.rs`'s, that of a drawing `svg_drawing.rs`'s.
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -93,10 +93,8 @@ pub fn brought(value: Option<&Value>) -> Applied<Option<Workspace>> {
             "a workspace whose model or links have their keys in another order",
         ));
     }
-    if !crate::events::plain(&read) || read.model.objects.iter().any(|o| o.svg.is_some()) {
-        return Err(unported(
-            "a workspace with what the core does not know or drawings",
-        ));
+    if !crate::events::plain(&read) {
+        return Err(unported("a workspace with what the core does not know"));
     }
     let ws = mended(read);
     Ok(is_valid(&ws).then_some(ws))
@@ -551,6 +549,13 @@ fn are_objects_valid(ws: &Workspace) -> bool {
             return false;
         }
         if object.drawn_text == Some(false) {
+            return false;
+        }
+        if object
+            .svg
+            .as_ref()
+            .is_some_and(|svg| !crate::svg_drawing::is_drawing(svg))
+        {
             return false;
         }
         if let Some(columns) = &object.columns {

@@ -138,12 +138,13 @@ into the typed workspace first and then checked as `validateWorkspace` checks th
 `mended`; the form of its UML, SysML and interactions as `src/valid.rs` checks it, a yes or no
 for each of the model's `…Problem` functions (only whether something is wrong counts, not the
 words). What does not read, or reads with less than it said (a key no field knows, a `null`),
-what is not plain or holds a drawing, and a form of an earlier version that `upgrade` changes
+what is not plain, and a form of an earlier version that `upgrade` changes
 answer "not ported". The random logs load the starts of UML, SysML and interactions with one
 spot of that data changed (`DATA_BROKEN`, seeded), and a check loads each of them alone, with
 every kind of spot swept as well (`DATA_SWEPT`: each given values near its own, or taken off, or a
 key added; about 6,500 loads in 4 s): the core must find each well formed or not as the reference
-does. So does a checkpoint alike to the workspace: the reference keeps the
+does; a box kept as drawn (J181) carries its figures, checked as `svgDrawingProblem` checks them
+(`src/svg_drawing.rs`). So does a checkpoint alike to the workspace: the reference keeps the
 workspace only when both are the same JSON text, keys in their order, which the core does not
 keep.
 
@@ -173,13 +174,16 @@ J107, #42) goes into the view when it draws one in the file's notation, else int
 beside it named after the file; its participants are the boxes of their names, its messages and
 fragments come after those there with fresh ids, and what a timing diagram says is added. The
 interactions a diagram names (#43) come as sequence diagrams of their own, and the refs name them
-by their ids (`importNamedInteractions`, `interactionOfRef`). A SysML text and its views, drawn
-figures, a deployment's place that says more than where it stands, and anything the reference
+by their ids (`importNamedInteractions`, `interactionOfRef`). A box kept as drawn (J181) keeps its
+figures, checked by `src/svg_drawing.rs`, and is placed as drawn; its text may be a drawing's
+(J180). A SysML text and its views, a deployment's place that says more than where it stands, and anything the reference
 would read otherwise than as text or numbers answer "not ported". The random logs import the diagrams the exports write of the starts of UML and SysML and
 made-up ones of either (`modelled`, now and then with one fault), of deployments (`deployed`) and
 of interactions (`interacted`: lifelines, messages, fragments, refs, timing, the interactions they
-name; one fault in four), and two checks import those that carry UML or SysML, and the
-interactions, onto a few starts.
+name; one fault in four), of boxes kept as drawn (`drawnDiagram`: paths, ellipses, texts and
+images; one fault in four), and three checks import those that carry UML or SysML, the
+interactions, and the drawings, onto a few starts. Crafted cases take drawings to their limits
+(the most figures, the longest path and text, counted in UTF-16 as the reference counts them).
 Even an empty diagram makes a new workspace in the reference, and so in the core.
 
 The core's checks run after the tests of the other packages (the root `test`), not beside

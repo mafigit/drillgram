@@ -35,7 +35,8 @@ the core's ([core.md](core.md)).
   tiles (a ring, dots flowing on its lines), so a tap redraws no tile. Reduce Motion: a crossfade,
   a ring that only fades, dots that stand. Tiles show without a fade of their own.
 - A new view gets new tiles (`Tiles`), fitted from the top left: a tiled layer shows its old
-  tiles until it draws new ones, and the old scroll offset pushed the new view aside.
+  tiles until it draws new ones, and the old scroll offset pushed the new view aside. "Fit" in the bar fits it so again
+  (`CanvasView.fit`), moving there unless Reduce Motion is on.
 - Each card is an element of accessibility, `card: <name>`, traits button and selected. The
   journeys find cards by it.
 - Test first, as everywhere ([testing.md](testing.md)): the wrapper's Rust tests, `swift test`

@@ -65,15 +65,23 @@ public final class CanvasView: UIView, UIScrollViewDelegate {
     stage.center = CGPoint(x: bounds.midX, y: bounds.midY)
     scroll.frame = stage.bounds
     guard !fitted, bounds.width > 0, scene.bounds.width > 0 else { return }
-    // The whole view in sight, as the web's fit does.
+    fit(animated: false)
+    fitted = true
+  }
+
+  /// The whole view in sight, as the web's fit does: from its top left, at no more than 1×.
+  public func fit(animated: Bool) {
+    guard bounds.width > 0, scene.bounds.width > 0 else { return }
     let fit = min(bounds.width / scene.bounds.width, bounds.height / scene.bounds.height, 1)
     scroll.minimumZoomScale = min(fit, 0.05)
-    scroll.zoomScale = fit
-    centre()
-    // From the top left of the view: the offset of the view before would push this one aside.
-    scroll.contentOffset = CGPoint(x: -scroll.contentInset.left, y: -scroll.contentInset.top)
-    fitted = true
-    thicken()
+    let place = {
+      self.scroll.zoomScale = fit
+      self.centre()
+      // From the top left of the view: the offset of the view before would push this one aside.
+      self.scroll.contentOffset = CGPoint(x: -self.scroll.contentInset.left, y: -self.scroll.contentInset.top)
+    }
+    guard animated else { place(); thicken(); return }
+    UIView.animate(withDuration: 0.3, delay: 0, options: [.curveEaseOut, .allowUserInteraction], animations: place) { _ in self.thicken() }
   }
 
   public func viewForZooming(in scrollView: UIScrollView) -> UIView? { content }

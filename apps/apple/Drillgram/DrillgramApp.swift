@@ -13,12 +13,14 @@ struct WorkspaceScreen: View {
   @State private var failed: String?
   @State private var view = "landscape"
   @State private var selected: DrillgramKit.Scene.Hit?
+  /// Counts the presses of "Fit": the canvas fits the view again when it changes.
+  @State private var fits = 0
 
   var body: some View {
     NavigationStack {
       ZStack(alignment: .topTrailing) {
         if let workspace {
-          Canvas(scene: DrillgramKit.Scene(workspace: workspace, view: view), selected: $selected)
+          Canvas(scene: DrillgramKit.Scene(workspace: workspace, view: view), selected: $selected, fits: fits)
         } else {
           ProgressView("Opening the example").frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -29,6 +31,11 @@ struct WorkspaceScreen: View {
       .toolbar {
         ToolbarItem(placement: .bottomBar) {
           Text(said).font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("selection")
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+          Button("Fit", systemImage: "arrow.up.left.and.arrow.down.right") { fits += 1 }
+            .disabled(workspace == nil)
+            .accessibilityIdentifier("Fit")
         }
         ToolbarItem(placement: .topBarTrailing) {
           Menu("View") {
@@ -90,15 +97,24 @@ struct ErrorCard: View {
 struct Canvas: UIViewRepresentable {
   let scene: DrillgramKit.Scene
   @Binding var selected: DrillgramKit.Scene.Hit?
+  let fits: Int
+
+  final class Coordinator { var fits = 0 }
+  func makeCoordinator() -> Coordinator { Coordinator() }
 
   func makeUIView(context: Context) -> CanvasView {
     let view = CanvasView(scene: scene)
     view.onSelect = { selected = $0 }
+    context.coordinator.fits = fits
     return view
   }
 
   func updateUIView(_ view: CanvasView, context: Context) {
     if view.scene.cards != scene.cards || view.scene.lines != scene.lines { view.show(scene) }
     view.onSelect = { selected = $0 }
+    if context.coordinator.fits != fits {
+      context.coordinator.fits = fits
+      view.fit(animated: !UIAccessibility.isReduceMotionEnabled)
+    }
   }
 }

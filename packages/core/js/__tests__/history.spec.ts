@@ -1,0 +1,327 @@
+// The history and the log in the core against the reference (`history.ts`, `log.ts`,
+// `comments.ts`): logs of entries, as the server keeps them, replayed in both, and saved histories
+// read in both. The changes come from chains of the corpus: the cases of a test file where each
+// starts from the workspace the one before left. Between them, seeded: moves along the timeline,
+// restores, comments with awkward text, clears, a label typed right after a line was drawn, and
+// entries no version wrote. Every state of the history is compared, not only the last.
+import { readFile } from 'node:fs/promises'
+import { applyEvent, emptyWorkspace, parseHistory, replay, serializeHistory, startHistory, undoFloor } from '@drillgram/model'
+import type { History, Workspace, WorkspaceEvent } from '@drillgram/model'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { canonical, firstDifference } from '../canonical'
+import { loadCore } from '../index'
+import type { Core, CoreHistory } from '../index'
+import { corpusCases } from './corpus'
+
+let core: Core
+beforeAll(async () => {
+  core = await loadCore(await readFile(new URL('../../pkg/drillgram_core.wasm', import.meta.url)))
+})
+
+/** mulberry32: a seeded stream of numbers in [0, 1). */
+function seeded(seed: number): () => number {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+interface Chain {
+  file: string
+  base: Workspace
+  events: WorkspaceEvent[]
+}
+
+/** Runs of cases in a test file where each case starts from what the one before left. */
+function chains(): Chain[] {
+  const byFile = new Map<string, { workspace: Workspace; event: WorkspaceEvent }[]>()
+  for (const { file, line } of corpusCases()) {
+    const list = byFile.get(file) ?? []
+    list.push(JSON.parse(line) as { workspace: Workspace; event: WorkspaceEvent })
+    byFile.set(file, list)
+  }
+  const found: Chain[] = []
+  for (const [file, cases] of byFile) {
+    let chain: Chain | undefined
+    let left = ''
+    for (const { workspace, event } of cases) {
+      const text = JSON.stringify(workspace)
+      if (!chain || text !== left) {
+        if (chain && chain.events.length >= 3) found.push(chain)
+        chain = { file, base: workspace, events: [] }
+      }
+      let after: Workspace
+      try {
+        after = applyEvent(workspace, event)
+      } catch {
+        // A case the reference refuses: it ends no chain, the log passes over it.
+        chain.events.push(event)
+        left = text
+        continue
+      }
+      chain.events.push(event)
+      left = JSON.stringify(after)
+      if (chain.events.length >= 40) {
+        found.push(chain)
+        chain = undefined
+      }
+    }
+    if (chain && chain.events.length >= 3) found.push(chain)
+  }
+  return found
+}
+
+const AWKWARD = ['', ' ', 'Why?', '  two   words  ', ' x ', '😀'.repeat(3), 'é'.repeat(4001), ' ﻿ ', 'a'.repeat(41)]
+const AUTHORS: unknown[] = ['Ann', '  Ann   Lee  ', '', ' ', undefined, 5, 'x'.repeat(50), '\t😀\t']
+
+/** One comment event, now and then with anything in it. */
+function commentEvent(random: () => number, threads: string[]): object {
+  const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)]!
+  const thread = random() < 0.7 && threads.length > 0 ? pick(threads) : pick(['t1', 't2', '', 'x'.repeat(101), 'y'.repeat(100)])
+  const text = pick(AWKWARD)
+  const author = pick(AUTHORS)
+  switch (Math.floor(random() * 6)) {
+    case 0:
+    case 1: {
+      const card = random() < 0.3 ? { object: pick(['Shop', '', 7]), offset: pick([{ x: 1, y: -2 }, { x: 'a', y: 0 }, null]) } : undefined
+      const at = pick<unknown>([{ x: 10, y: 20.5 }, { x: -0, y: 1e21 }, { x: '1', y: 2 }, [1, 2], null])
+      return { type: 'started', thread, comment: pick(['c1', 'c2', '', 'z'.repeat(101)]), view: pick<unknown>(['landscape', 'other', 3]), at, ...(card && { card }), author, text }
+    }
+    case 2:
+      return { type: 'replied', thread, comment: pick(['c1', 'c2', 'c3', '']), author, text }
+    case 3:
+      return { type: 'resolved', thread, author }
+    case 4:
+      return { type: 'reopened', thread }
+    default:
+      return random() < 0.8 ? { type: 'deleted', thread } : { type: pick(['other', 5, undefined]), thread }
+  }
+}
+
+/**
+ * A log of entries made from a chain, and the reference's history after each: the next entry may
+ * depend on it (a label for the line just drawn).
+ */
+function logOf(chain: Chain, seed: number): { entries: unknown[]; reference: History; joined: number } {
+  const random = seeded(seed)
+  const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)]!
+  let reference = startHistory(chain.base)
+  const entries: unknown[] = []
+  const threads: string[] = []
+  let time = Date.UTC(2026, 11, 20)
+  const take = (entry: unknown) => {
+    entries.push(entry)
+    reference = replay([entry], reference)
+  }
+  const change = (event: object) => {
+    time += Math.floor(random() * 60_000)
+    const by = random() < 0.15 ? pick<unknown>(['agent', 'person', 1]) : undefined
+    const who = random() < 0.3 ? pick<unknown>(['Ann', '', 3]) : undefined
+    take({ id: `e${entries.length}`, type: 'change', at: new Date(time).toISOString(), event, ...(by !== undefined && { by }), ...(who !== undefined && { who }) })
+  }
+  let joined = 0
+  let next = 0
+  while (next < chain.events.length) {
+    const roll = random()
+    if (roll < 0.62) change(chain.events[next++]!)
+    else if (roll < 0.7) take({ id: 'w', type: 'wentTo', position: pick([-1, 0, 0.5, 1.5, 2.49, reference.log.length - 1, reference.log.length, reference.log.length + 3]) })
+    else if (roll < 0.74) take({ id: 'r', type: 'restored', position: pick([0, 1, 2.5, reference.cursor, reference.log.length, -3]) })
+    else if (roll < 0.86) {
+      const event = commentEvent(random, threads) as { thread?: unknown }
+      if (typeof event.thread === 'string') threads.push(event.thread)
+      take({ id: 'c', type: 'comment', at: new Date(time).toISOString(), event })
+    } else if (roll < 0.87) take({ type: 'cleared' })
+    else if (roll < 0.9) {
+      take(
+        pick<unknown>([
+          null,
+          5,
+          ['change'],
+          { type: 'later' },
+          { type: 'change', event: { type: 'objectRenamed' } },
+          { type: 'change', at: 't', event: { object: 'x' } },
+          { type: 'change', at: 't', event: [] },
+          { type: 'wentTo', position: '1' },
+          { type: 'comment', at: 5, event: { type: 'deleted', thread: 't1' } },
+        ]),
+      )
+    } else {
+      // A line drawn and then labelled, as the editor sends them: the label joins the line's change.
+      const ws = reference.states[reference.cursor]!
+      const view = pick(ws.views)
+      const ids = Object.keys(view.positions)
+      if (ids.length === 0) continue
+      const label = random() < 0.2 ? { label: 'Uses' } : {}
+      const drawnWith = random() < 0.15 ? { technology: 'JSON' } : {}
+      change({ type: 'connected', view: view.id, from: pick(ids), to: pick(ids), ...label, ...drawnWith })
+      const newest = reference.states[reference.cursor]!.model.connections.at(-1)?.id
+      if (newest === undefined) continue
+      const technology = random() < 0.3 ? { technology: pick<unknown>(['HTTPS', null]) } : {}
+      const said = random() < 0.85 ? { label: pick(['Pays', ' ', '']) } : {}
+      const length = reference.log.length
+      change({ type: 'connectionLabelled', connection: random() < 0.9 ? newest : 'other', ...said, ...technology })
+      if (reference.log.length === length && reference.log.at(-1)?.event.type === 'connected') joined++
+    }
+  }
+  return { entries, reference, joined }
+}
+
+/** The first place the core's history differs from the reference's; none: alike. */
+function differs(reference: History, ours: CoreHistory): string | undefined {
+  if (reference.cursor !== ours.cursor) return `cursor: ${reference.cursor} ≠ ${ours.cursor}`
+  if (undoFloor(reference) !== ours.undoFloor) return `undoFloor: ${undoFloor(reference)} ≠ ${ours.undoFloor}`
+  for (const [key, a, b] of [
+    ['base', reference.base, ours.base],
+    ['log', reference.log, ours.log],
+    ['comments', reference.comments, ours.comments],
+  ] as const) {
+    if (canonical(a) !== canonical(b)) return `${key}: ${firstDifference(a, b)}`
+  }
+  if (reference.states.length !== ours.states.length) return `states: ${reference.states.length} ≠ ${ours.states.length}`
+  for (let i = 0; i < reference.states.length; i++) {
+    if (canonical(reference.states[i]) !== canonical(ours.states[i])) return `states[${i}]: ${firstDifference(reference.states[i], ours.states[i])}`
+  }
+  return undefined
+}
+
+describe('the history in the core against the reference', () => {
+  const found = chains()
+
+  it('has chains of the corpus to make logs of', () => {
+    expect(found.length).toBeGreaterThan(300)
+  })
+
+  it('replays every log of entries as the reference does', () => {
+    const counts = { compared: 0, unported: 0, joined: 0, changes: 0, comments: 0, cleared: 0 }
+    const wrong: string[] = []
+    found.forEach((chain, i) => {
+      const { entries, reference, joined } = logOf(chain, 20261220 + i)
+      const answer = core.replay({ base: chain.base, entries })
+      if ('unported' in answer) {
+        counts.unported++
+        return
+      }
+      if (!('history' in answer)) throw new Error(`${chain.file}: ${JSON.stringify(answer)}`)
+      counts.compared++
+      counts.changes += reference.log.length
+      counts.comments += reference.comments.length
+      counts.joined += joined
+      counts.cleared += entries.some((e) => (e as { type?: string })?.type === 'cleared') ? 1 : 0
+      const found = differs(reference, answer.history)
+      if (found && wrong.length < 5) wrong.push(`${chain.file} (log ${i}): ${found}`)
+    })
+    console.info(`history: ${JSON.stringify(counts)}`)
+    expect(wrong).toEqual([])
+    expect(counts.compared).toBeGreaterThan(300)
+    expect(counts.unported).toBeLessThan(counts.compared / 20)
+    expect(counts.joined).toBeGreaterThan(50)
+    expect(counts.comments).toBeGreaterThan(50)
+  })
+
+  it('keeps no more than the most changes a log keeps, the older ones in the base', () => {
+    const added = { id: 'a', type: 'change', at: 't0', event: { type: 'objectAdded', view: 'landscape', kind: 'box', name: 'Box' } }
+    const box = replay([added]).states[1]!.model.objects[0]!.id
+    const renamed = (i: number) => ({ id: `r${i}`, type: 'change', at: `t${i}`, event: { type: 'objectRenamed', object: box, name: `Box ${i}` } })
+    const full = [added, ...Array.from({ length: 1003 }, (_, i) => renamed(i + 1))]
+    const logs = [
+      full,
+      // Back along the timeline and on to its end, then more: the log is cut again.
+      [...full, { id: 'w', type: 'wentTo', position: 400 }, { id: 'w', type: 'wentTo', position: 2000 }, renamed(2001), renamed(2002)],
+      // Back, then a change: what came after is dropped, nothing is cut.
+      [...full, { id: 'w', type: 'wentTo', position: 400 }, renamed(3001)],
+      // Restored at the start of a full log.
+      [...full, { id: 'w', type: 'restored', position: 0 }, renamed(4001)],
+    ]
+    const lengths = logs.map((entries) => {
+      const reference = replay(entries)
+      const answer = core.replay({ entries })
+      if (!('history' in answer)) throw new Error(JSON.stringify(answer))
+      expect(differs(reference, answer.history)).toBeUndefined()
+      return reference.log.length
+    })
+    expect(lengths).toEqual([1000, 1000, 401, 1])
+  })
+
+  it('leaves the first change applied where the workspace was made from an example, and only there', () => {
+    const example = (start: unknown) => ({ id: 'x', type: 'change', at: 't0', event: { type: 'exampleLoaded', example: 'bookshop', ...(start !== undefined && { start }) } })
+    const floors = [example(true), example('true'), example(1), example(undefined), example(false)].map((first) => {
+      const entries = [first, { id: 'w', type: 'wentTo', position: 0 }]
+      const reference = replay(entries)
+      const answer = core.replay({ entries })
+      if (!('history' in answer)) throw new Error(JSON.stringify(answer))
+      expect(differs(reference, answer.history)).toBeUndefined()
+      return answer.history.undoFloor
+    })
+    expect(floors).toEqual([1, 0, 0, 0, 0])
+  })
+
+  it('reads a saved history as the reference does, and refuses what it refuses', () => {
+    const saved = found.slice(0, 200).map((chain, i) => serializeHistory(logOf(chain, 7 + i).reference))
+    const broken = (text: string, change: (value: Record<string, unknown>) => void) => {
+      const value = JSON.parse(text) as Record<string, unknown>
+      change(value)
+      return JSON.stringify(value)
+    }
+    const first = saved[0]!
+    const texts = [
+      ...saved,
+      '',
+      'not json',
+      '[]',
+      'null',
+      '{}',
+      serializeHistory(startHistory(emptyWorkspace())),
+      broken(first, (v) => (v.cursor = (v.log as unknown[]).length + 1)),
+      broken(first, (v) => (v.cursor = 0.5)),
+      broken(first, (v) => (v.cursor = -1)),
+      broken(first, (v) => (v.cursor = String(v.cursor))),
+      broken(first, (v) => delete v.base),
+      broken(first, (v) => (v.base = { model: {}, views: [] })),
+      broken(first, (v) => (v.log = {})),
+      broken(first, (v) => (v.log = [...(v.log as unknown[]), { at: 5, event: { type: 'x' } }])),
+      broken(first, (v) => (v.log = [...(v.log as unknown[]), { at: 't', event: { type: 7 } }])),
+      broken(first, (v) => (v.log = [...(v.log as unknown[]), { at: 't', event: [] }])),
+      // An event the reference throws on: a name that is no text.
+      broken(first, (v) => (v.log = [...(v.log as unknown[]), { at: 't', event: { type: 'objectRenamed', object: 'x', name: 5 } }])),
+      // An entry with more than the editor writes: kept as it is.
+      broken(first, (v) => (v.log = [...(v.log as unknown[]), { more: true, event: { type: 'later' }, at: 't' }])),
+    ]
+    const counts = { read: 0, refused: 0, unported: 0 }
+    const wrong: string[] = []
+    texts.forEach((text, i) => {
+      let reference: History | undefined
+      try {
+        reference = parseHistory(text)
+      } catch {
+        reference = undefined
+      }
+      const answer = core.parseHistory(text)
+      if ('unported' in answer) {
+        counts.unported++
+        // A broken text the core must decide on: only a saved history may meet what it does not take.
+        if (i >= saved.length && wrong.length < 5) wrong.push(`text ${i}: the core did not decide (${answer.unported})`)
+        return
+      }
+      if ('refused' in answer) {
+        counts.refused++
+        if (reference && wrong.length < 5) wrong.push(`text ${i}: the core refused it (${answer.refused}), the reference read it`)
+        return
+      }
+      counts.read++
+      if (!reference) {
+        if (wrong.length < 5) wrong.push(`text ${i}: the core read it, the reference refused it`)
+        return
+      }
+      const found = differs(reference, answer.history)
+      if (found && wrong.length < 5) wrong.push(`text ${i}: ${found}`)
+    })
+    console.info(`saved histories: ${JSON.stringify(counts)}`)
+    expect(wrong).toEqual([])
+    expect(counts.read).toBeGreaterThan(150)
+    expect(counts.refused).toBeGreaterThanOrEqual(15)
+  })
+})

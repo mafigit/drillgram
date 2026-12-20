@@ -11,6 +11,7 @@ import { loadCore } from '../index'
 import type { Core } from '../index'
 import { corpusCases } from './corpus'
 import { CRAFTED } from './crafted'
+import NOT_PORTED from './notPorted.json'
 
 let core: Core
 beforeAll(async () => {
@@ -52,11 +53,12 @@ describe('the core against the reference, on the corpus', () => {
   })
 
   it('applies every event it knows as the reference does', () => {
-    const ported = new Set(core.ported())
+    // A kind the ratchet lists is not ported yet; any other, one the model does not know too, is compared.
+    const notPorted = new Set<string>(NOT_PORTED)
     const counts = { compared: 0, unported: 0, odd: 0 }
     const wrong: string[] = []
     for (const { file, line, workspace, event } of cases) {
-      if (!ported.has(event.type)) {
+      if (notPorted.has(event.type)) {
         counts.unported++
         continue
       }

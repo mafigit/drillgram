@@ -1401,6 +1401,10 @@ export const CRAFTED: Crafted[] = [
       diagram: { level: 'context', elements: [el('p0', 'person', ' Bank ', {}), el('p1', 'person', 'Bank'), el('p2', 'person', 'Shop')], relationships: [], interaction: { lifelines: [{ object: 'p0', timeline: 'value' }, { object: 'p1' }, { object: 'p2' }], fragments: [] } },
     } as WorkspaceEvent,
   },
+  // Events a later version wrote, or none: the reference's switch passes them over.
+  { why: 'an event of a kind no version of the model knows', workspace: ordered(), event: { type: 'later', view: 'view-1' } as unknown as WorkspaceEvent },
+  { why: 'an event whose type is no text', workspace: ordered(), event: { type: 5 } as unknown as WorkspaceEvent },
+  { why: 'an event without a type', workspace: ordered(), event: { view: 'view-1' } as unknown as WorkspaceEvent },
   ...SYSML_CRAFTED,
   ...LOADS_CRAFTED,
   ...DRAWINGS_CRAFTED,

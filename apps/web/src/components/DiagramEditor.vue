@@ -148,8 +148,6 @@ import {
   tidySysmlConnection,
   tidySysmlElement,
   tidyUmlElement,
-  sysmlEventMarks,
-  sysmlLifelineEventsOf,
   sysmlSubjectFrame,
   sysmlRequirements,
   composeDrift,
@@ -159,13 +157,11 @@ import {
   combinedFragments,
   whyRefNamesNone,
   fragmentName,
-  interactionLayout,
   interactionOfView,
   isCommunicationView,
   interactionNotation,
   INTERACTION_DIAGRAM,
   isInteractionNotation,
-  timingLayout,
   timelineStyle,
   messageNumbers,
   placedMessages,
@@ -259,7 +255,7 @@ import DependencyMatrix from './DependencyMatrix.vue'
 import ModelGraph from './ModelGraph.vue'
 import ModelTree from './ModelTree.vue'
 import RequirementsGrid from './RequirementsGrid.vue'
-import { sequenceLayout } from './canvas/sequenceLayout'
+import { interactionEventsOf, interactionLaidOf, sequenceOfView, timingLaidOf } from '../scene/layouts'
 import type { MatrixCellShown } from './DependencyMatrix.vue'
 import FlowSteps from './FlowSteps.vue'
 import InteractionPanel from './InteractionPanel.vue'
@@ -581,26 +577,7 @@ function setStyle(style: 'collaboration' | 'sequence') {
  * The open flow as a sequence diagram: where its cards stand, their lifelines, its steps and the
  * boundary of its box around the cards inside it. Worked out from the workspace, never kept.
  */
-const sequence = computed(() => {
-  if (!sequenceStyle.value) return undefined
-  const ws = workspace.value
-  const told = flowSequence(ws, viewId.value)
-  if (!told) return undefined
-  const scoped = view.value.scope !== undefined
-  return sequenceLayout(
-    {
-      participants: told.participants.map((p) => ({ id: p.id, size: cardSize(view.value, p.id), inside: scoped && holdsCard(ws, viewId.value, p.id) })),
-      messages: told.messages.map((m) => ({
-        id: String(m.number),
-        from: m.from,
-        to: m.to,
-        label: `${m.number}. ${m.text}${m.technology ? ` [${m.technology}]` : ''}`,
-        reply: m.reply,
-      })),
-    },
-    labelSize,
-  )
-})
+const sequence = computed(() => sequenceOfView(workspace.value, viewId.value, labelSize))
 
 // A UML sequence diagram (J107): a view whose cards are lifelines, drawn side by side as their
 // heads with the messages and combined fragments under them (`interactionLayout`). The list
@@ -625,12 +602,7 @@ const timingView = computed(() => interactionNotation(view.value) === 'umlTiming
 /** How the open view draws its interaction, for the list beside the canvas. */
 const drawing = computed(() => interactionNotation(view.value))
 /** The open timing diagram laid out: worked out from the workspace, never kept. */
-const timingLaid = computed(() => {
-  const interaction = timingView.value ? viewInteraction.value : undefined
-  if (!interaction) return undefined
-  const lifelines = interaction.lifelines.filter((l) => Object.hasOwn(view.value.positions, l.object))
-  return timingLayout({ lifelines: lifelines.map((l) => ({ id: l.object, size: cardSize(view.value, l.object) })), interaction }, labelSize)
-})
+const timingLaid = computed(() => timingLaidOf(workspace.value, viewId.value, labelSize))
 /** The state change, message or constraint selected on a timing diagram, which Delete deletes. */
 const timingSelected = ref<TimingItem>()
 watch(viewId, () => (timingSelected.value = undefined))
@@ -670,23 +642,12 @@ const shownTimelines = computed(() => (viewInteraction.value?.lifelines ?? []).m
 const shownStateChanges = computed<ShownStateChange[]>(() => viewInteraction.value?.stateChanges ?? [])
 const shownConstraints = computed<ShownConstraint[]>(() => viewInteraction.value?.timeConstraints ?? [])
 /** The open sequence diagram laid out: worked out from the workspace, never kept. */
-const interactionLaid = computed(() => {
-  const interaction = interactionView.value ? viewInteraction.value : undefined
-  if (!interaction) return undefined
-  const lifelines = interaction.lifelines.filter((l) => Object.hasOwn(view.value.positions, l.object))
-  return interactionLayout({ lifelines: lifelines.map((l) => ({ id: l.object, size: cardSize(view.value, l.object) })), interaction }, labelSize)
-})
+const interactionLaid = computed(() => interactionLaidOf(workspace.value, viewId.value, labelSize))
 /**
  * SysML v2's event occurrences its messages start and end at, on their lifelines (SysML 7/10); on a
  * SysML sequence view also those no message meets, as each lifeline's box declares them.
  */
-const interactionEvents = computed(() => {
-  if (!interactionLaid.value || !viewInteraction.value) return []
-  // Those of the parts nested in a lifeline that are no lifelines of their own too (#103).
-  const lifelines = new Set(viewInteraction.value.lifelines.map((lifeline) => lifeline.object))
-  const declared = view.value.notation === 'sysmlSequence' ? (lifeline: string) => sysmlLifelineEventsOf(workspace.value.model.objects, lifeline, lifelines) : undefined
-  return sysmlEventMarks(viewInteraction.value, interactionLaid.value, declared)
-})
+const interactionEvents = computed(() => interactionEventsOf(workspace.value, viewId.value, interactionLaid.value))
 /** The message or fragment selected on the canvas, which Delete deletes. */
 const interactionSelected = ref<InteractionItem>()
 watch(viewId, () => (interactionSelected.value = undefined))

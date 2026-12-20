@@ -153,7 +153,7 @@ Project started 2026-11-03.
   canvas puts the flow's cards (as they look) side by side at the top, in the order they first
   take part, those inside the flow's box next to each other, a dashed lifeline down from each, and
   each step a horizontal arrow from lifeline to lifeline with its numbered label over it, a reply
-  dashed (`canvas/sequenceLayout.ts`, pure; the columns widen for the longest label between
+  dashed (`scene/sequenceLayout.ts`, pure; the columns widen for the longest label between
   them). The flow's box is a boundary around the participants inside it, lifelines included;
   none on a flow of the Overview. The cards cannot be dragged and Arrange is off: the sequence
   lays itself out; the places of the collaboration style are kept. Playing marks the step's

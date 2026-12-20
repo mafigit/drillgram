@@ -6,7 +6,7 @@ import type { TimelineStyle } from './timing'
 
 // Where a sequence diagram's parts stand (J107): a fixed layout, not the layout engine's. The
 // lifelines are columns, the heads of their cards side by side at the top, as a flow drawn as a
-// sequence stands (J97, apps/web canvas/sequenceLayout.ts, whose measures these are); each message
+// sequence stands (J97, apps/web scene/sequenceLayout.ts, whose measures these are); each message
 // is a row, top to bottom, its label over its arrow; a combined fragment is a box around its rows
 // and the lifelines it covers, its operands parted by dashed lines, each with its guard. Activations
 // follow from the messages: a synchronous call opens one on its receiver, the receiver's reply

@@ -46,14 +46,27 @@
             else location.reload()
           })
         }
+        // A page being left has its loads stopped by the browser, and WebKit reports each as
+        // failed (J133 on CI): no file is gone, and loading the page anew would stop the way out.
+        // A page that stays after all (a mailto: link fires beforeunload too) loads anew a moment
+        // later; a page that was left runs no more timers.
+        var leaving = false
+        addEventListener('beforeunload', function () { leaving = true })
+        function failed() {
+          if (!leaving) return loadAnew()
+          setTimeout(function () {
+            leaving = false
+            loadAnew()
+          }, 3000)
+        }
         addEventListener('error', function (event) {
           var file = event.target
           var named = file instanceof HTMLScriptElement ? file.src : file instanceof HTMLLinkElement ? file.href : ''
-          if (named && new URL(named, location.href).pathname.indexOf('/assets/') === 0) loadAnew()
+          if (named && new URL(named, location.href).pathname.indexOf('/assets/') === 0) failed()
         }, true)
         // A part the app loads later (a page) is gone: Vite says so with this event. Its error
         // still goes to the console; the page is replaced a moment later.
-        addEventListener('vite:preloadError', function () { loadAnew() })
+        addEventListener('vite:preloadError', function () { failed() })
       })()
     </script>
   </head>

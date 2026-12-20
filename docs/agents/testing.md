@@ -87,6 +87,11 @@ Every change is test-driven. No production code without a failing test that dema
   however the app takes the failure; Chromium says nothing (probe 2026-12-11). So the app reads
   nothing once the page is being left (`lib/api.ts`, `PageLeft`): J133 lost to it on CI when the
   workspace menu read the list as the "opened" mark came back, the moment the journey went on.
+- WebKit stops the loads of a page being left and reports each as failed. The script in
+  `index.html` that loads the page anew when a file of `assets/` fails (J72) took that for a file
+  gone with a deploy and loaded the editor again, which stopped the journey's navigation away from
+  it: "page.goto … is interrupted by another navigation to" the page's own address (J133 on CI,
+  2026-12-20). It now waits while the page is being left; J72 checks both ways.
 - Arrange runs in a worker and may take longer than the 5 s an `expect` waits: the tour's example
   took 5.4 to 6.1 s on a busy machine (J63 on CI, 2026-12-11), J126's 22 boxes 2.5 s in the engine
   alone. After `editor.arrange()`, wait for its end first,

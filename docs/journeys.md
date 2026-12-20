@@ -2397,12 +2397,17 @@ files the site no longer has: they went with the earlier build.
    the workspace from Home (J132).
 4. The same while the browser still fills its copy of the app: one file of it comes only once
    the app has loaded anew.
+5. Leave the editor for another page while a file of it fails, as a browser stopping the loads
+   of a page being left reports them. Then the same on a page that stays after all (a `mailto:`
+   link is about to leave it too).
 
 Expected: the file is not found (404, no page of the app in its place); the page of the app
 is. Where the kept copy or a part of it is gone, the app throws away the copy, loads anew from
 the site once and opens on the workspace, never on an empty white page; loaded anew on the way
 from one page to another, it opens where it was going (the workspace pressed on Home), not where
-it was. It does not wait for a copy still being filled, which answers no page yet.
+it was. It does not wait for a copy still being filled, which answers no page yet. A page being
+left goes where it was going and does not load itself anew; one that stays loads anew a moment
+later.
 
 ## J73 Jump to a camera mark
 

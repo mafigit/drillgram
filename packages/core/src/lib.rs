@@ -31,6 +31,7 @@ pub mod profile;
 pub mod svg_drawing;
 pub mod sysml;
 pub mod sysml_data;
+pub mod sysml_layout;
 pub mod sysml_views;
 pub mod tags;
 pub mod timing;

@@ -4,14 +4,14 @@
 //! the data edited, with what its filters say of its boxes; a view moved to another box.
 
 use std::borrow::Cow;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::{Map, Value};
 
 use crate::boxes::{self, CARD, find_view};
 use crate::event::{Applied, NotApplied};
 use crate::js;
-use crate::model::{Point, View, Workspace};
+use crate::model::{Point, Size, View, Workspace};
 
 const METACLASSES: &[&str] = &["ViewUsage", "ViewDefinition"];
 
@@ -212,20 +212,86 @@ fn self_and_around(ws: &Workspace, id: Option<&str>) -> HashSet<String> {
     found
 }
 
-/// `withCards`: a view's cards, a card of no place on a grid after those there; the connections
-/// between them.
-fn with_cards(ws: &Workspace, mut view: View, exposes: &[String]) -> View {
+/// Where a file or the app places a box on a view (`Partial<DrawnBox>`): each part, where said.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Placed {
+    x: Option<f64>,
+    y: Option<f64>,
+    width: Option<f64>,
+    height: Option<f64>,
+}
+
+/// A place as a file gives it: an object of numbers; what is no object places nothing. A part
+/// that is no number the core does not read, and `null` the reference cannot read.
+fn placed(value: &Value) -> Applied<Placed> {
+    let Some(place) = value.as_object() else {
+        return if value.is_null() {
+            Err(NotApplied::Odd("a place that is null".into()))
+        } else {
+            Ok(Placed::default())
+        };
+    };
+    let part = |key: &str| match place.get(key) {
+        None => Ok(None),
+        Some(Value::Number(n)) => Ok(n.as_f64()),
+        Some(_) => Err(NotApplied::Unported(
+            "diagramImported: a place of a SysML view that is no number".into(),
+        )),
+    };
+    Ok(Placed {
+        x: part("x")?,
+        y: part("y")?,
+        width: part("width")?,
+        height: part("height")?,
+    })
+}
+
+/// `withCards`: a view's cards at these places, in this order, a card of no place on a grid after
+/// them; the connections between them.
+fn with_cards(
+    ws: &Workspace,
+    mut view: View,
+    exposes: &[String],
+    places: &HashMap<String, Placed>,
+) -> View {
     let mut free = 0usize;
+    let bottom = places
+        .values()
+        .map(|p| p.y.unwrap_or(0.0) + p.height.unwrap_or(CARD.height))
+        .fold(0.0, f64::max);
+    let mut sizes = view.sizes.clone().unwrap_or_default();
     for id in exposes {
-        if view.positions.contains_key(id) || boxes::object(ws, id).is_none() {
+        if view.positions.contains_key(id) {
             continue;
         }
-        let at = Point {
-            x: 40.0 + (free % 4) as f64 * (CARD.width + 100.0),
-            y: 40.0 + (free / 4) as f64 * (CARD.height + 60.0),
+        let Some(object) = boxes::object(ws, id) else {
+            continue;
+        };
+        let place = places.get(id).copied().unwrap_or_default();
+        let at = match (place.x, place.y) {
+            (Some(x), Some(y)) => Point { x, y },
+            _ => {
+                let at = Point {
+                    x: 40.0 + (free % 4) as f64 * (CARD.width + 100.0),
+                    y: (if bottom > 0.0 { bottom + 80.0 } else { 40.0 })
+                        + (free / 4) as f64 * (CARD.height + 60.0),
+                };
+                free += 1;
+                at
+            }
         };
         view.positions.insert(id.clone(), at);
-        free += 1;
+        if let (None, Some(width), Some(height)) = (
+            crate::uml::own_size_of(Some(object)),
+            place.width,
+            place.height,
+        ) && (width != CARD.width || height != CARD.height)
+        {
+            sizes.insert(id.clone(), Size { width, height });
+        }
+    }
+    if !sizes.is_empty() {
+        view.sizes = Some(sizes);
     }
     let shown: HashSet<String> = view.connections.iter().cloned().collect();
     let more: Vec<String> = ws
@@ -283,7 +349,7 @@ pub fn with_view_data<'a>(
     let mut next = view.clone();
     next.notation = Some(view_notation(&data).to_string());
     next.sysml = Some(data);
-    let next = with_cards(ws, next, &shown);
+    let next = with_cards(ws, next, &shown, &HashMap::new());
     let mut out = ws.clone();
     for one in out.views.iter_mut().filter(|one| one.id == view_id) {
         *one = next.clone();
@@ -437,7 +503,7 @@ pub fn set_view<'a>(
         .collect();
     let next = boxes::take_cards_off(&next, &view.id, &off).into_owned();
     let now = find_view(&next, &view.id).expect("there").clone();
-    let carded = with_cards(&next, now, &shown);
+    let carded = with_cards(&next, now, &shown, &HashMap::new());
     let mut out = next;
     for one in out.views.iter_mut().filter(|one| one.id == view.id) {
         *one = carded.clone();
@@ -531,4 +597,105 @@ pub fn move_view<'a>(
         one.scope = into.map(str::to_string);
     }
     Ok(Cow::Owned(out))
+}
+
+/// `withSysmlViews`: the SysML views of an imported text as views of the workspace (SysML 8/10),
+/// each a view of the box that owns it in the text (of `scope` at the top of the text), or of the
+/// Overview where it exposes that box or one around it; the boxes it exposes on it, where the file
+/// places them. `ids`: the workspace's id of each element of the diagram.
+pub(crate) fn with_sysml_views(
+    ws: &mut Workspace,
+    views: &[Value],
+    ids: &HashMap<&str, String>,
+    scope: Option<&str>,
+) -> Applied<()> {
+    let mut made: Vec<String> = Vec::new();
+    for one in views {
+        let new_id = |id: &Value| id.as_str().and_then(|id| ids.get(id)).cloned();
+        let owner = match one.get("owner") {
+            None => scope.map(str::to_string),
+            Some(owner) => new_id(owner),
+        };
+        let exposes: Vec<String> = one
+            .get("exposes")
+            .and_then(Value::as_array)
+            .map_or(&[][..], Vec::as_slice)
+            .iter()
+            .filter_map(new_id)
+            .collect();
+        let around = self_and_around(ws, owner.as_deref());
+        let at = if exposes.iter().any(|id| around.contains(id)) {
+            None
+        } else {
+            owner
+        };
+        let mut places = HashMap::new();
+        if let Some(given) = one.get("places").and_then(Value::as_object) {
+            for (id, place) in given {
+                let place = placed(place)?;
+                if let Some(id) = ids.get(id.as_str()) {
+                    places.insert(id.clone(), place);
+                }
+            }
+        }
+        let Some(read) = one.get("sysml").and_then(tidy_view) else {
+            return Err(NotApplied::Odd("a SysML view of no SysML view".into()));
+        };
+        let Value::Object(mut sysml) = read else {
+            return Err(NotApplied::Odd("a SysML view of no SysML view".into()));
+        };
+        // The boxes a filter could not be evaluated for, by their ids in the workspace.
+        let undecided: Vec<Value> = match sysml.shift_remove("undecided") {
+            Some(Value::Array(entries)) => entries
+                .into_iter()
+                .filter_map(|mut entry| {
+                    let id = new_id(entry.get("box")?)?;
+                    entry
+                        .as_object_mut()?
+                        .insert("box".into(), Value::String(id));
+                    Some(entry)
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        if !undecided.is_empty() {
+            sysml.insert("undecided".into(), Value::Array(undecided));
+        }
+        let within = one
+            .get("within")
+            .and_then(Value::as_f64)
+            .and_then(|at| made.get(at as usize))
+            .cloned();
+        if let Some(within) = within {
+            sysml.insert("within".into(), Value::String(within));
+        }
+        made.push(boxes::next_view_id(ws)?);
+        let sysml = Value::Object(sysml);
+        let notation = match one.get("notation").and_then(Value::as_str) {
+            Some(notation) => notation.to_string(),
+            None => view_notation(&sysml).to_string(),
+        };
+        let view = View {
+            id: made.last().cloned().unwrap_or_default(),
+            name: one.get("name").and_then(Value::as_str).map(str::to_string),
+            scope: at,
+            positions: Default::default(),
+            connections: Vec::new(),
+            sizes: None,
+            groups: None,
+            deployed: None,
+            around: None,
+            attached: None,
+            flow: None,
+            notation: Some(notation),
+            left_off: None,
+            context: None,
+            enclosing: None,
+            interaction: None,
+            sysml: Some(sysml),
+        };
+        let view = with_cards(ws, view, &exposes, &places);
+        ws.views.push(view);
+    }
+    Ok(())
 }

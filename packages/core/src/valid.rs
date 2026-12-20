@@ -20,7 +20,7 @@ use crate::uml_data;
 type Fields = Map<String, Value>;
 
 /// `said`: a text with more than spaces, on one line.
-fn said(value: Option<&Value>) -> bool {
+pub(crate) fn said(value: Option<&Value>) -> bool {
     value
         .and_then(Value::as_str)
         .is_some_and(|text| !js::trim(text).is_empty() && !text.contains(['\r', '\n']))
@@ -599,7 +599,7 @@ pub fn sysml_view_ok(sysml: &Value) -> bool {
 }
 
 /// `sysmlSourceProblem`: whether a SysML text the workspace keeps is well formed.
-fn sysml_source_ok(source: &Value) -> bool {
+pub(crate) fn sysml_source_ok(source: &Value) -> bool {
     let Some(source) = source.as_object() else {
         return false;
     };

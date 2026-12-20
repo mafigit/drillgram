@@ -442,6 +442,10 @@ pub(crate) fn import_interaction<'a>(
             None,
         )? {
             next = added;
+            // `addObject` gives the model and the views only; the interactions are carried over, the
+            // SysML texts are not: those the change before had come back after it (`keptSysmlSources`),
+            // so a text a diagram brought with it is lost (as the model does it).
+            next.sysml_sources = None;
         }
         if let Some(made) = next.model.objects.iter().find(|o| !had.contains(&o.id)) {
             ids.insert(element.id, made.id.clone());

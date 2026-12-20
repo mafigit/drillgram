@@ -176,13 +176,24 @@ fragments come after those there with fresh ids, and what a timing diagram says 
 interactions a diagram names (#43) come as sequence diagrams of their own, and the refs name them
 by their ids (`importNamedInteractions`, `interactionOfRef`). A box kept as drawn (J181) keeps its
 figures, checked by `src/svg_drawing.rs`, and is placed as drawn; its text may be a drawing's
-(J180). A SysML text and its views, a deployment's place that says more than where it stands, and anything the reference
-would read otherwise than as text or numbers answer "not ported". The random logs import the diagrams the exports write of the starts of UML and SysML and
+(J180). A SysML v2 text (SysML 2/10) is kept under an id of its own that its boxes' origins name,
+its views (SysML 8/10) become views of the boxes that own them (`withSysmlViews`), and the text
+keeps what the export would write at its end now (`SysmlSource.layout`, SysML 3/10), written by
+`src/sysml_layout.rs` (`sysmlDrawingOf(sysmlDiagramOfView(…), true)`: the view's boxes nested,
+each named by its element in the text, where each view draws them, what C4 says of them, lines
+drawn their own way, rows, messages that are no transfer); it is written again after the
+keepers have run (`withSysmlLayoutsCaptured`). Numbers are printed as JavaScript prints them
+(`js::number_string`), lines sorted by UTF-16 code units, records walked in JavaScript's key
+order. A deployment's place that says more than where it stands, and anything the reference would
+read otherwise than as text or numbers answer "not ported". The random logs import the diagrams the exports write of the starts of UML and SysML and
 made-up ones of either (`modelled`, now and then with one fault), of deployments (`deployed`) and
 of interactions (`interacted`: lifelines, messages, fragments, refs, timing, the interactions they
-name; one fault in four), of boxes kept as drawn (`drawnDiagram`: paths, ellipses, texts and
-images; one fault in four), and three checks import those that carry UML or SysML, the
-interactions, and the drawings, onto a few starts. Crafted cases take drawings to their limits
+name; one fault in four), of SysML texts (`texted`: boxes with origins, rows, lines of
+membership and of SysML drawn their own way, the views a text defines with places, a sequence it
+names; one fault in four), of boxes kept as drawn (`drawnDiagram`: paths, ellipses, texts and
+images; one fault in four), and four checks import those that carry UML or SysML, the
+interactions, the SysML texts (each kind of usage of the layout written at least 30 times) and the
+drawings, onto a few starts. Crafted cases take drawings to their limits
 (the most figures, the longest path and text, counted in UTF-16 as the reference counts them).
 Even an empty diagram makes a new workspace in the reference, and so in the core.
 

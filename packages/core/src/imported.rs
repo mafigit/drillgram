@@ -105,6 +105,9 @@ pub(crate) struct Diagram<'v> {
     pub(crate) title: Option<&'v Value>,
     pub(crate) interaction: Option<&'v Value>,
     pub(crate) referred: Vec<Referred<'v>>,
+    /// The SysML v2 text it was read from (SysML 2/10) and the views that text defines (SysML 8/10).
+    sysml_source: Option<&'v Value>,
+    sysml_views: Option<&'v Value>,
     /// C4's deployment diagram (`isDeployment`): its nodes nest, what is deployed in them is an instance (J91).
     deployment: bool,
 }
@@ -131,10 +134,6 @@ fn texts<'v>(value: Option<&'v Value>, what: &str) -> Applied<Vec<&'v str>> {
         .and_then(|items| items.iter().map(Value::as_str).collect::<Option<Vec<_>>>())
         .ok_or_else(|| unported(&format!("{what} that are no list of texts")))
 }
-
-/// What the core does not import yet: a SysML text and its views. (What a diagram says of its
-/// profiles, its layout and how its messages were written the import of boxes reads not.)
-const NOT_PORTED: &[&str] = &["sysmlSource", "sysmlViews"];
 
 fn boundary(value: Option<&Value>) -> Applied<Option<Boundary<'_>>> {
     let Some(value) = value else {
@@ -166,6 +165,8 @@ impl<'v> Diagram<'v> {
             title: None,
             interaction,
             referred: Vec::new(),
+            sysml_source: None,
+            sysml_views: None,
             deployment: false,
         }
     }
@@ -251,9 +252,6 @@ pub(crate) fn read(value: &Value) -> Applied<Diagram<'_>> {
     let Value::Object(diagram) = value else {
         return Err(unported("a diagram that is no object"));
     };
-    if let Some(key) = NOT_PORTED.iter().find(|key| diagram.contains_key(**key)) {
-        return Err(unported(&format!("a diagram with {key}")));
-    }
     let elements = read_elements(
         diagram
             .get("elements")
@@ -312,8 +310,57 @@ pub(crate) fn read(value: &Value) -> Applied<Diagram<'_>> {
         title: diagram.get("title"),
         interaction: diagram.get("interaction"),
         referred: read_referred(diagram.get("referred"))?,
+        sysml_source: diagram.get("sysmlSource"),
+        sysml_views: diagram.get("sysmlViews"),
         deployment: diagram.get("level").and_then(Value::as_str) == Some("deployment"),
     })
+}
+
+/// `sysmlDiagramViewsProblem`: the SysML views of a diagram, each named, owned by an element of
+/// it or none, of a notation there is, exposing its elements, inside a view before it.
+fn sysml_views_ok(views: Option<&Value>, ids: &HashSet<&str>) -> bool {
+    let Some(views) = views else {
+        return true;
+    };
+    let Some(views) = views.as_array() else {
+        return false;
+    };
+    let known = |id: &Value| id.as_str().is_some_and(|id| ids.contains(id));
+    views.iter().enumerate().all(|(at, view)| {
+        view.as_object().is_some_and(|view| {
+            valid::said(view.get("name"))
+                && view.get("owner").is_none_or(known)
+                && view
+                    .get("notation")
+                    .is_none_or(|n| among(boxes::VIEW_NOTATIONS, Some(n)))
+                && view
+                    .get("exposes")
+                    .and_then(Value::as_array)
+                    .is_some_and(|exposes| exposes.iter().all(known))
+                && view.get("within").is_none_or(|within| {
+                    within
+                        .as_f64()
+                        .is_some_and(|n| n.fract() == 0.0 && n >= 0.0 && n < at as f64)
+                })
+                && view.get("places").is_none_or(Value::is_object)
+                && view.get("sysml").is_some_and(valid::sysml_view_ok)
+        })
+    })
+}
+
+/// `freeSysmlSourceId`: `s1`, `s2`, the first id no text of the workspace has.
+fn free_sysml_source_id(ws: &Workspace) -> String {
+    let taken: HashSet<&str> = ws
+        .sysml_sources
+        .as_deref()
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|s| s.get("id").and_then(Value::as_str))
+        .collect();
+    (1..)
+        .map(|n| format!("s{n}"))
+        .find(|id| !taken.contains(id.as_str()))
+        .unwrap_or_default()
 }
 
 /// `/^[A-Za-z_][A-Za-z0-9_]*$/`.
@@ -367,6 +414,15 @@ pub(crate) fn is_valid(diagram: &Diagram) -> bool {
         if !is_element_id(element.id) || !ids.insert(element.id) {
             return false;
         }
+    }
+    if diagram
+        .sysml_source
+        .is_some_and(|source| !valid::sysml_source_ok(source))
+        || !sysml_views_ok(diagram.sysml_views, &ids)
+    {
+        return false;
+    }
+    for element in &diagram.elements {
         if element.technology.is_some()
             && matches!(element.kind, "person" | "softwareSystem" | "box")
         {
@@ -826,10 +882,33 @@ fn import_boxes<'a>(
             crate::gather::unique_id(if name.is_empty() { element.id } else { name }, &mut taken);
         ids.insert(element.id, id);
     }
+    // The SysML v2 text it was read from (SysML 2/10), kept under an id of its own that its boxes name.
+    let given_source = diagram.sysml_source.and_then(|s| s.get("id"));
+    let sysml_source = diagram
+        .sysml_source
+        .and_then(Value::as_object)
+        .map(|given| {
+            let mut source = given.clone();
+            source.shift_remove("context");
+            source.insert("id".into(), json!(free_sysml_source_id(ws)));
+            source.insert("view".into(), json!(view.id));
+            source
+        });
+    let sourced = |sysml: Option<Value>| match (sysml, &sysml_source) {
+        (Some(mut sysml), Some(source)) => {
+            if let Some(origin) = sysml.get_mut("origin").and_then(Value::as_object_mut)
+                && origin.get("source") == given_source
+            {
+                origin.insert("source".into(), source["id"].clone());
+            }
+            Some(sysml)
+        }
+        (sysml, _) => sysml,
+    };
     for element in &diagram.elements {
         // A port stuck on a box of the file is a part of that box (J109), and stands on it.
         let uml = uml_data::tidy_uml_element(element.uml);
-        let sysml = sysml_data::tidy_element(element.sysml);
+        let sysml = sourced(sysml_data::tidy_element(element.sysml));
         let port = uml::is_port(Some(&ModelObject {
             uml: element.uml.cloned(),
             sysml: element.sysml.cloned(),
@@ -1240,6 +1319,48 @@ fn import_boxes<'a>(
             replace_view(&mut result, inside);
         }
     }
+    // SysML v2's views (SysML 8/10): a view each, of the box that owns it in the text. Their
+    // origins name the text's id in the workspace, as its boxes' do.
+    if let Some(views) = diagram.sysml_views.and_then(Value::as_array) {
+        let views: Vec<Value> = views
+            .iter()
+            .map(|one| {
+                let mut one = one.clone();
+                if let (Some(source), Some(origin)) = (
+                    &sysml_source,
+                    one.pointer_mut("/sysml/origin")
+                        .and_then(Value::as_object_mut),
+                ) && origin.get("source") == given_source
+                {
+                    origin.insert("source".into(), source["id"].clone());
+                }
+                one
+            })
+            .collect();
+        crate::sysml_views::with_sysml_views(&mut result, &views, &ids, view.scope.as_deref())?;
+    }
+    let Some(mut sysml_source) = sysml_source else {
+        return Ok(Cow::Owned(result));
+    };
+    // The ports of its boxes on every view those stand on, as after every change (`keptPorts`).
+    let ported = result.clone();
+    for one in &mut result.views {
+        if let Some(with) = uml::with_ports(&ported, one, &|_| None)? {
+            *one = with;
+        }
+    }
+    // What the export would write at the end of the text now (SysML 3/10), each box named by what
+    // stays the same through a rename: while it would write the same, the text comes back as it was read.
+    let mut sources = ws.sysml_sources.clone().unwrap_or_default();
+    let mut with_source = result.clone();
+    with_source.sysml_sources =
+        Some([sources.clone(), vec![Value::Object(sysml_source.clone())]].concat());
+    let layout = find_view(&with_source, &view.id)
+        .map(|on| crate::sysml_layout::layout_of(&with_source, on))
+        .unwrap_or_default();
+    sysml_source.insert("layout".into(), Value::String(layout));
+    sources.push(Value::Object(sysml_source));
+    result.sysml_sources = Some(sources);
     Ok(Cow::Owned(result))
 }
 

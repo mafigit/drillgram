@@ -135,6 +135,68 @@ pub fn hypot(a: f64, b: f64) -> f64 {
     sum.sqrt() * max
 }
 
+/// `String(n)`: a number as JavaScript prints it, the fewest digits that read back as it, in
+/// exponent form from 10²¹ up and below 10⁻⁶.
+pub fn number_string(n: f64) -> String {
+    if n.is_nan() {
+        return "NaN".into();
+    }
+    if n.is_infinite() {
+        return if n > 0.0 { "Infinity" } else { "-Infinity" }.into();
+    }
+    if n == 0.0 {
+        return "0".into();
+    }
+    // The shortest digits and the exponent of the first of them, as `{:e}` gives them.
+    let written = format!("{:e}", n.abs());
+    let (mantissa, exponent) = written.split_once('e').unwrap_or((&written, "0"));
+    let digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
+    let k = digits.len() as i64;
+    let e: i64 = exponent.parse().unwrap_or(0);
+    // `n` in the specification's terms: the place of the decimal point after the first digit.
+    let point = e + 1;
+    let body = if k <= point && point <= 21 {
+        format!("{digits}{}", "0".repeat((point - k) as usize))
+    } else if 0 < point && point <= 21 {
+        format!(
+            "{}.{}",
+            &digits[..point as usize],
+            &digits[point as usize..]
+        )
+    } else if -6 < point && point <= 0 {
+        format!("0.{}{digits}", "0".repeat((-point) as usize))
+    } else {
+        let sign = if point - 1 < 0 { '-' } else { '+' };
+        let rest = if k == 1 {
+            String::new()
+        } else {
+            format!(".{}", &digits[1..])
+        };
+        format!("{}{rest}e{sign}{}", &digits[..1], (point - 1).abs())
+    };
+    if n < 0.0 { format!("-{body}") } else { body }
+}
+
+/// `String(value)` of what JSON holds, as a template literal or `join` writes it: a number as
+/// JavaScript prints it, nothing for null (`join`'s way).
+pub fn value_string(value: &serde_json::Value) -> String {
+    match value {
+        serde_json::Value::Null => String::new(),
+        serde_json::Value::Bool(b) => b.to_string(),
+        serde_json::Value::Number(n) => number_string(n.as_f64().unwrap_or(f64::NAN)),
+        serde_json::Value::String(s) => s.clone(),
+        serde_json::Value::Array(items) => {
+            items.iter().map(value_string).collect::<Vec<_>>().join(",")
+        }
+        serde_json::Value::Object(_) => "[object Object]".into(),
+    }
+}
+
+/// Whether one text comes before another as JavaScript's `<` compares them: by UTF-16 code units.
+pub fn utf16_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    a.encode_utf16().cmp(b.encode_utf16())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -154,5 +216,25 @@ mod tests {
     fn counts_as_javascript_does() {
         assert_eq!(length("a😀"), 3);
         assert_eq!(clip("a😀b", 2), "a😀");
+    }
+
+    #[test]
+    fn numbers_print_as_javascript_prints_them() {
+        for (n, said) in [
+            (40.0, "40"),
+            (-0.5, "-0.5"),
+            (12.34, "12.34"),
+            (0.1 + 0.2, "0.30000000000000004"),
+            (1e21, "1e+21"),
+            (1.5e21, "1.5e+21"),
+            (123456789012345680000.0, "123456789012345680000"),
+            (0.000001, "0.000001"),
+            (0.0000001, "1e-7"),
+            (-1.25e-7, "-1.25e-7"),
+            (f64::INFINITY, "Infinity"),
+            (-0.0, "0"),
+        ] {
+            assert_eq!(number_string(n), said, "{n}");
+        }
     }
 }

@@ -144,7 +144,7 @@ pub fn js_object(entries: impl IntoIterator<Item = (String, Value)>) -> Fields {
 }
 
 /// A key that is an array index to JavaScript: a number from 0 to 2³² − 2 written as it prints.
-fn array_index(key: &str) -> Option<u32> {
+pub(crate) fn array_index(key: &str) -> Option<u32> {
     let n: u32 = key.parse().ok()?;
     (n < u32::MAX && n.to_string() == key).then_some(n)
 }

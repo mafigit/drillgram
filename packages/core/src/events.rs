@@ -300,9 +300,18 @@ fn after_change<'a>(ws: &'a Workspace, event: &Value, kind: &str) -> Applied<Cow
     let kept = uml::kept_ports(kept.into_owned())?;
     // An interconnection view's parts go into their owners' cards (SysML 4/10), their ports with
     // them; then the ports of a container that grew follow its border.
-    let kept = match nesting::kept_nested_parts(ws, &kept) {
+    let kept: Cow<Workspace> = match nesting::kept_nested_parts(ws, &kept) {
         Some(nested) => Cow::Owned(uml::kept_ports(nested)?),
         None => Cow::Owned(kept),
+    };
+    // An imported text keeps what its export writes now, so it comes back as it was read.
+    let kept = if kind == "diagramImported" {
+        Cow::Owned(crate::sysml_layout::with_layouts_captured(
+            ws,
+            kept.into_owned(),
+        ))
+    } else {
+        kept
     };
     // A change that brought UML or SysML in brings what the keepers after it look at.
     if !plain(&kept) {

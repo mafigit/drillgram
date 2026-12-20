@@ -33,6 +33,47 @@ import XCTest
     XCTAssertFalse(card("Support Desk").exists)
   }
 
+  /// Another view is fitted as the first is: whole on the screen, and back out the first again.
+  func testAnotherViewFitsOnTheScreenWhole() {
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    app.buttons["View"].tap()
+    app.buttons["Web Shop"].tap()
+    XCTAssertTrue(card("Single-Page App").waitForExistence(timeout: 5))
+    let screen = app.windows.firstMatch.frame
+    for name in ["Customer", "Single-Page App", "Mobile App", "Shop API", "Product Database", "Payments"] {
+      let frame = card(name).frame
+      XCTAssertTrue(screen.contains(frame), "\(name) at \(frame) is on the screen \(screen)")
+    }
+    keep("fitted inside")
+    app.buttons["View"].tap()
+    app.buttons["Landscape"].tap()
+    XCTAssertTrue(card("Support Desk").waitForExistence(timeout: 5))
+    for name in ["Customer", "Recommendations", "Warehouse Worker", "SMS Gateway", "Shipping Carrier"] {
+      let frame = card(name).frame
+      XCTAssertTrue(screen.contains(frame), "\(name) at \(frame) is on the screen \(screen)")
+    }
+    keep("fitted landscape")
+  }
+
+  /// The drill into a box and back out moves the canvas; a tap in the meantime is not lost.
+  func testACardTakesATapAtOnceAfterADrillInAndOut() {
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    app.buttons["View"].tap()
+    app.buttons["Web Shop"].tap()
+    let spa = card("Single-Page App")
+    XCTAssertTrue(spa.waitForExistence(timeout: 5))
+    spa.tap()
+    XCTAssertTrue(spa.wait(for: \.isSelected, toEqual: true, timeout: 1))
+    keep("inside")
+    app.buttons["View"].tap()
+    app.buttons["Landscape"].tap()
+    XCTAssertTrue(card("Support Desk").waitForExistence(timeout: 5))
+    XCTAssertEqual(app.staticTexts["selection"].label, "Nothing selected", "a view switch leaves nothing selected")
+    card("Support Desk").tap()
+    XCTAssertTrue(card("Support Desk").wait(for: \.isSelected, toEqual: true, timeout: 1))
+    keep("back out")
+  }
+
   func testAPinchZoomsInAndADragMovesTheDiagram() {
     let customer = card("Customer")
     XCTAssertTrue(customer.waitForExistence(timeout: 10))

@@ -1,0 +1,73 @@
+import { CARD, cardSize, constraintName, noteTitle, sameUml, tidySysmlElement, tidyUmlElement } from '@drillgram/model'
+import type { ElementKind, ObjectDetails, Point, Size, WorkspaceEvent } from '@drillgram/model'
+import type { LayoutEngine } from 'tidy-layout'
+import type { CardText } from '../components/canvas/cardRoom'
+import { droppedPlace, freePlaceNear, placeForSize } from './places'
+import type { Opened } from './places'
+
+// A box added or edited (#114): the change, with the room its text needs and the place it goes.
+// Plain functions of the opened view, what the platform measures with and its layout engine; the
+// editor's forms and an agent's tools make the same change.
+
+/** How a card's text is measured: the room it needs (canvas/cardRoom.ts in the page). */
+export type CardRoom = (card: CardText) => Size
+
+/** What placing a card needs from the platform. */
+export interface Placing {
+  cardRoom: CardRoom
+  engine: LayoutEngine | undefined
+}
+
+/**
+ * The change that adds a box to the open view: `wanted` its corner, `middle` where it was dropped.
+ * Asked for nowhere, it has no place: the model puts it, or the editor puts it in sight (`placeSeen`).
+ */
+export function addBoxEvent(opened: Opened, { cardRoom, engine }: Placing, kind: ElementKind, given: string, details: ObjectDetails, wanted?: Point, middle?: Point): WorkspaceEvent {
+  // A sticky note is its text alone, named by its first line (J69).
+  const name = details.shape === 'stickyNote' ? noteTitle(details.description ?? '') : given
+  // The card is as tall as its text needs (Markdown): measured here, kept with the change.
+  const room = cardRoom({ name, kind, ...details, uml: tidyUmlElement(details.uml), sysml: tidySysmlElement(details.sysml), icons: 0 })
+  const size = room === CARD ? undefined : room
+  const at = middle ? droppedPlace(opened, engine, middle, room, details.shape === 'stickyNote') : wanted && size ? freePlaceNear(opened, engine, wanted, size) : wanted
+  return { type: 'objectAdded', view: opened.view.id, kind, name, details, at, ...(size && { size }) }
+}
+
+/** The change that edits a box: its card grows or shrinks with its text on the open view. */
+export function editBoxEvent(opened: Opened, { cardRoom, engine }: Placing, objectId: string, given: string, details: ObjectDetails): WorkspaceEvent {
+  const { workspace, view } = opened
+  const object = workspace.model.objects.find((o) => o.id === objectId)
+  const description = details.description ?? object?.description ?? ''
+  // An OCL constraint's note (UML 10/15) is named by its OCL, as any other note by its text.
+  const constraint = details.uml === undefined ? object?.uml : details.uml
+  const name = constraint?.metaclass === 'Constraint' ? constraintName(constraint.specification ?? '') : (details.shape ?? object?.shape) === 'stickyNote' ? noteTitle(description) : given
+  // Another text needs another room: the card grows or shrinks with it, on this diagram, and
+  // moves to the nearest free place where it would otherwise reach into another card.
+  let card: { view: string; size: Size; to?: Point } | undefined
+  // A table's rows are text of the card too, and a card that becomes or stops being a table
+  // is laid out another way.
+  const shape = details.shape ?? object?.shape
+  // So are the compartments of a UML classifier (J89).
+  const uml = details.uml === undefined ? object?.uml : tidyUmlElement(details.uml)
+  // And those of a SysML element (J140).
+  const sysml = details.sysml === undefined ? object?.sysml : tidySysmlElement(details.sysml)
+  const rowsChanged = shape === 'table' || object?.shape === 'table' || !sameUml(uml, object?.uml) || uml !== undefined || !sameUml(sysml, object?.sysml) || sysml !== undefined
+  if (object && Object.hasOwn(view.positions, objectId) && ((object.description ?? '') !== description.trim() || rowsChanged)) {
+    const size = cardRoom({
+      columns: details.columns ?? object.columns,
+      name,
+      kind: object.kind,
+      technology: details.technology ?? object.technology,
+      external: details.external ?? object.external,
+      description,
+      icons: object.icons?.length ?? 0,
+      shape: details.shape ?? object.shape,
+      uml,
+      sysml,
+    })
+    const before = cardSize(view, objectId)
+    if (size.width !== before.width || size.height !== before.height) {
+      card = { view: view.id, size, to: placeForSize(opened, engine, objectId, size) }
+    }
+  }
+  return { type: 'objectEdited', object: objectId, name, details, ...(card && { card }) }
+}

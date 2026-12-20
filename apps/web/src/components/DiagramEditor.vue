@@ -60,8 +60,6 @@ import {
   portPlace,
   portSide,
   framePorts,
-  noteTitle,
-  constraintName,
   notesOn,
   boxesAround,
   moveTargets,
@@ -81,7 +79,6 @@ import {
   interactionViewOf,
   opensOntoInteraction,
   viewOfInteraction,
-  eventView,
   fitsOnView,
   groupFramesStayClear,
   cardsWithin,
@@ -106,7 +103,6 @@ import {
   viewsOf,
   titleParts,
   contextViewOf,
-  enclosingOf,
   enclosingStaysClear,
   enclosingSwitch,
   ENCLOSING_FRAME,
@@ -129,8 +125,6 @@ import {
   isSysmlBehaviourLine,
   nestedCards,
   tidySysmlConnection,
-  tidySysmlElement,
-  tidyUmlElement,
   sysmlRequirements,
   composeDrift,
   driftView,
@@ -163,7 +157,7 @@ import {
   inheritedFrom,
 } from '@drillgram/model'
 import type { DriftEntry } from '@drillgram/model'
-import type { BorderSide, BoxShape, Connection as ModelConnection, Diagram, DiagramFile, DiagramLayout, DrawnBox, ElementKind, FrameLook, GroupStyle, Hint, ModelObject, ObjectDetails, Point, PseudostateKind, SequenceNotation, Size, SysmlConnection, SysmlConnectionMetaclass, SysmlMetaclass, SysmlViewChange, UmlConnection, UmlMetaclass, ViewGroup, WorkspaceEvent } from '@drillgram/model'
+import type { BorderSide, BoxShape, Connection as ModelConnection, Diagram, DiagramFile, DiagramLayout, ElementKind, FrameLook, GroupStyle, Hint, ModelObject, ObjectDetails, Point, PseudostateKind, SequenceNotation, Size, SysmlConnection, SysmlConnectionMetaclass, SysmlMetaclass, SysmlViewChange, UmlConnection, UmlMetaclass, ViewGroup, WorkspaceEvent } from '@drillgram/model'
 import { emptyUmlForm, endsFormOf, relationshipKindOf, umlFormOf, umlOfForm, umlOfKind } from './canvas/umlForm'
 import type { EndsForm, RelationshipKind, UmlForm } from './canvas/umlForm'
 import { emptySysmlForm, sysmlFormOf, sysmlOfForm } from './canvas/sysmlForm'
@@ -209,7 +203,7 @@ import { useTagLens } from '../composables/useTagLens'
 import { hiddenOf, tagColour } from '../scene/reader'
 import { linesOfView } from '../scene/lines'
 import { cardsOfView } from '../scene/cards'
-import { FRAME_CARD, boundaryLinesOf, frameLinesOf, frameRouteRequestOf, outsideOf, overlaps } from '../scene/frameLines'
+import { FRAME_CARD, boundaryLinesOf, frameLinesOf, frameRouteRequestOf, outsideOf } from '../scene/frameLines'
 import { boundaryOf, courseOf as courseAlong, enclosureOf, frameAround, framedOf, groupFramesOf, linesInside as linesInsideOf, tethersOf } from '../scene/frames'
 import { useHints } from '../composables/useHints'
 import { useBreadcrumbRoom } from '../composables/useBreadcrumbRoom'
@@ -234,7 +228,7 @@ import ModelTree from './ModelTree.vue'
 import RequirementsGrid from './RequirementsGrid.vue'
 import { interactionEventsOf, interactionLaidOf, sequenceOfView, timingLaidOf } from '../scene/layouts'
 import { keyOfView, perspectiveFadedOf } from '../scene/key'
-import { messagePoints, sceneOfView } from '../scene/scene'
+import { drawnViewOf, sceneOfView } from '../scene/scene'
 import { frameEdges, routeRequestOfView } from '../scene/routes'
 import type { LabelObstacles, LaidLines } from '../scene/routes'
 import type { MatrixCellShown } from './DependencyMatrix.vue'
@@ -275,19 +269,24 @@ import { besideTheirCards } from './canvas/besideFrame'
 import type { Side } from './canvas/besideFrame'
 import type { ColumnRow } from './canvas/columns'
 import type { Guide } from './canvas/alignment'
-import { CARD, elbow } from './canvas/geometry'
+import { CARD } from './canvas/geometry'
 import { placeInSight } from './canvas/cardPlace'
 import { cardFormRoom, floatingPanels, placeForm } from './canvas/formPlace'
 import { placeBeside, placeDocked } from './canvas/barPlace'
 import type { Box } from './canvas/geometry'
 import { joins, routePath } from './canvas/routePath'
-import { toOutlines } from './canvas/outlineEnds'
 import { routeWithClearLabels } from './canvas/routeLabels'
 import { nearestPlace, placeBlock } from './canvas/blockPlace'
 import { LINES_STOP, enterLines } from './canvas/lineFocus'
 import { useCanvasKeys } from './canvas/useCanvasKeys'
 import { LINE_DASHES } from './canvas/lineStyles'
 import { cardFits, cardRoom } from './canvas/cardRoom'
+import { addBoxEvent as addBoxOf, editBoxEvent as editBoxOf } from '../session/boxes'
+import { SNAP_GRID, copyPlacements as copyPlacementsOf, frameStaysClear as frameStaysClearOf, freePlaceNear as freePlaceNearOf, onTheGrid } from '../session/places'
+import type { Opened } from '../session/places'
+import { agentStoreOf, sceneInputOf, viewAfterTravel } from '../session/session'
+import type { Platform, Session } from '../session/session'
+import { sessionEditor } from '../session/editor'
 import type { CardText } from './canvas/cardRoom'
 import { clearErrors, showError } from '../composables/useErrors'
 import { useLock } from '../composables/useLock'
@@ -1024,31 +1023,8 @@ function refuseWhileViewing() {
       + `move_history with go_to ${log.length} goes back to now.`,
   )
 }
-/** The agent's changes, logged as its own (J7). */
-const agentStore: WorkspaceStore = {
-  ...store,
-  dispatch: (event) => {
-    refuseWhileViewing()
-    const inherited = inheritedChangeProblem(workspace.value, event)
-    if (inherited !== undefined) throw new Error(inherited)
-    const was = history.value
-    store.dispatch(event, 'agent')
-    sayDeleted(was)
-  },
-  dispatchSaved: (event) => {
-    refuseWhileViewing()
-    const inherited = inheritedChangeProblem(workspace.value, event)
-    if (inherited !== undefined) throw new Error(inherited)
-    const was = history.value
-    const saved = store.dispatchSaved(event, 'agent')
-    sayDeleted(was)
-    return saved
-  },
-  restore: () => {
-    refuseWhileViewing()
-    store.restore()
-  },
-}
+/** The agent's changes, logged as its own (J7), none while the person looks at the past (session/session.ts). */
+const agentStore: WorkspaceStore = agentStoreOf(store, () => workspace.value, { refuse: refuseWhileViewing, after: sayDeleted })
 /** Work of the editor done for an agent: what it dispatches meanwhile is the agent's. */
 function asAgent<F extends (...args: never[]) => unknown>(work: F): F {
   return ((...args: Parameters<F>) => {
@@ -1088,57 +1064,56 @@ async function onAgentTool(tool: AgentTool, signal: AbortSignal) {
   }
 }
 
+/** This editor as a session (#114): its store, its view, the reader's lens; the router opens a view. */
+const editorSession: Session = {
+  store,
+  viewId: () => viewId.value,
+  navigate: async (id) => {
+    await router.push(viewPath(id, ROOT_VIEW_ID))
+  },
+  lens: () => tagLens.value,
+  notesHidden: () => notesHidden.value,
+  locked: () => frozen.value,
+}
+/** What the page measures with, its layout engine and the routes it drew. */
+const editorPlatform: Platform = {
+  cardRoom,
+  labelSize,
+  engine: () => engine.value,
+  routes: () => ({ routes: routes.value, frameRoutes: frameRoutes.value }),
+  iconTitle: (name) => iconLibrary.value?.get(name)?.title ?? name,
+  otherWorkspaces: async () => (await loadWorkspaces()).filter((known) => known.id !== workspaceKey).map(({ id, name }) => ({ id, name })),
+  readLandscapes,
+}
+
+/** The session's editor for an agent (session/editor.ts), with what this page adds: a new card in sight, its imports and Arrange, the history's glide, the tutorial beside the canvas. */
 function agentEditorOf(): AgentEditor {
   return {
+    ...sessionEditor(editorSession, editorPlatform),
     store: agentStore,
     icons: iconCatalogue,
-    workspace: () => workspace.value,
-    view: () => view.value,
-    async navigate(id) {
-      await router.push(viewPath(id, ROOT_VIEW_ID))
-    },
     addBox: (kind, name, details, at) => {
       const event = addBoxEvent(kind, name, details, at)
       const seen = at === undefined && event.type === 'objectAdded' ? placeSeen(event).at : undefined
       return seen && event.type === 'objectAdded' ? { ...event, at: seen } : event
     },
-    editBox: editBoxEvent,
     showAdded,
-    copies: copyPlacements,
     arrange: asAgent(arrange),
-    fits: (id, size) => {
-      const at = view.value.positions[id]
-      return at !== undefined && frameStaysClear(id, at, size) && groupFramesStayClear(view.value, { [id]: { ...at, ...size } }, noteIds.value)
-    },
     importDiagram: asAgent(bringDiagram),
     importXmi: asAgent(bringXmi),
     importExcalidraw: asAgent(bringExcalidraw),
     importPlantUml: asAgent(bringPlantUml),
     importDrawio: asAgent(bringDrawio),
     importSysml: asAgent(bringSysml),
-    exportScene,
     file: viewerFile,
-    drawnView,
-    diagramKey: () => diagramKey.value,
     travel: async (position) => (await travel(position, true)) ?? false,
-    otherWorkspaces: async () => (await loadWorkspaces()).filter((known) => known.id !== workspaceKey).map(({ id, name }) => ({ id, name })),
-    readLandscapes,
     ...(!guest && !readOnly && { tutorials: { lesson, workspace: workspaceKey } }),
   }
 }
 
 /** Place copies beside their originals, with room for the other copies in the same change. */
 function copyPlacements(ids: readonly string[]) {
-  const taken: Box[] = []
-  return ids
-    .filter((id) => Object.hasOwn(view.value.positions, id))
-    .map((object) => {
-      const size = cardSize(view.value, object)
-      const from = view.value.positions[object]!
-      const at = freePlaceNear({ x: from.x + size.width + 3 * SNAP_GRID, y: from.y }, size, taken)
-      taken.push({ ...at, ...size })
-      return { object, at }
-    })
+  return copyPlacementsOf(opened(), engine.value, ids)
 }
 
 function copyCards(ids: readonly string[]) {
@@ -1552,29 +1527,19 @@ function bringKept() {
   kept.value = undefined
 }
 
+/** The workspace with the open view, as the session's commands take it (session/, #114). */
+const opened = (): Opened => ({ workspace: workspace.value, view: view.value })
+/** How this page measures a card's text and places it. */
+const placing = () => ({ cardRoom, engine: engine.value })
+
 function addBoxEvent(kind: ElementKind, given: string, details: ObjectDetails, wanted?: Point, middle?: Point): WorkspaceEvent {
-  // A sticky note is its text alone, named by its first line (J69).
-  const name = details.shape === 'stickyNote' ? noteTitle(details.description ?? '') : given
-  // The card is as tall as its text needs (Markdown): measured here, kept with the change.
-  const room = cardRoom({ name, kind, ...details, uml: tidyUmlElement(details.uml), sysml: tidySysmlElement(details.sysml), icons: 0 })
-  const size = room === CARD ? undefined : room
-  const at = middle ? droppedPlace(middle, room, details.shape === 'stickyNote') : wanted && size ? freePlaceNear(wanted, size) : wanted
-  return { type: 'objectAdded', view: viewId.value, kind, name, details, at, ...(size && { size }) }
+  return addBoxOf(opened(), placing(), kind, given, details, wanted, middle)
 }
 
 /** "Sticky note" in the toolbar: a note's name, then it is on the diagram, shown. */
 function startAddingNote() {
   notesHidden.value = false
   startAdding('box', undefined, '', 'stickyNote')
-}
-
-/**
- * Where a card dragged from the toolbar lands: its middle on the point. A note right there, on
- * anything; another card at the free place nearest to it.
- */
-function droppedPlace(middle: Point, size: Size, note: boolean): Point {
-  const corner = { x: middle.x - size.width / 2, y: middle.y - size.height / 2 }
-  return note ? onTheGrid(corner) : freePlaceNear(corner, size)
 }
 
 /** A button of the toolbar let go on the canvas: its form floats there, and the card lands there. */
@@ -2044,60 +2009,7 @@ function saveEdit(objectId: string, name: string, details: ObjectDetails) {
 }
 
 function editBoxEvent(objectId: string, given: string, details: ObjectDetails): WorkspaceEvent {
-  const object = workspace.value.model.objects.find((o) => o.id === objectId)
-  const description = details.description ?? object?.description ?? ''
-  // An OCL constraint's note (UML 10/15) is named by its OCL, as any other note by its text.
-  const constraint = details.uml === undefined ? object?.uml : details.uml
-  const name = constraint?.metaclass === 'Constraint' ? constraintName(constraint.specification ?? '') : (details.shape ?? object?.shape) === 'stickyNote' ? noteTitle(description) : given
-  // Another text needs another room: the card grows or shrinks with it, on this diagram, and
-  // moves to the nearest free place where it would otherwise reach into another card.
-  let card: { view: string; size: Size; to?: Point } | undefined
-  // A table's rows are text of the card too, and a card that becomes or stops being a table
-  // is laid out another way.
-  const shape = details.shape ?? object?.shape
-  // So are the compartments of a UML classifier (J89).
-  const uml = details.uml === undefined ? object?.uml : tidyUmlElement(details.uml)
-  // And those of a SysML element (J140).
-  const sysml = details.sysml === undefined ? object?.sysml : tidySysmlElement(details.sysml)
-  const rowsChanged = shape === 'table' || object?.shape === 'table' || !sameUml(uml, object?.uml) || uml !== undefined || !sameUml(sysml, object?.sysml) || sysml !== undefined
-  if (object && Object.hasOwn(view.value.positions, objectId) && ((object.description ?? '') !== description.trim() || rowsChanged)) {
-    const size = cardRoom({
-      columns: details.columns ?? object.columns,
-      name,
-      kind: object.kind,
-      technology: details.technology ?? object.technology,
-      external: details.external ?? object.external,
-      description,
-      icons: object.icons?.length ?? 0,
-      shape: details.shape ?? object.shape,
-      uml,
-      sysml,
-    })
-    const before = cardSize(view.value, objectId)
-    if (size.width !== before.width || size.height !== before.height) {
-      card = { view: viewId.value, size, to: placeForSize(objectId, size) }
-    }
-  }
-  return { type: 'objectEdited', object: objectId, name, details, ...(card && { card }) }
-}
-
-/** Where a card stands with another size: where it is if it keeps its gap there, else the nearest free place. */
-function placeForSize(objectId: string, size: Size): Point | undefined {
-  const here = view.value.positions[objectId]
-  if (!here || !engine.value) return undefined
-  try {
-    const { x, y } = engine.value.snap({
-      cards: Object.entries(view.value.positions).map(([id, p]) => ({ id, ...p, ...(id === objectId ? size : cardSize(view.value, id)) })),
-      connections: [],
-      moving: objectId,
-      wanted: here,
-      cellSize: SNAP_GRID,
-    })
-    return { x, y }
-  } catch (error) {
-    console.warn('The layout engine could not place the larger card:', error)
-    return undefined
-  }
+  return editBoxOf(opened(), placing(), objectId, given, details)
 }
 // The form floats by the card's corner, inside the canvas and over no toolbar (#80): in the room
 // cardFormRoom gives it, down to the toolbar under it. A spacer over it gives way first: the form
@@ -2647,7 +2559,6 @@ function aroundTheFrame() {
 // Dropping a card: it lands on the free place nearest to where it is let go, on a grid, keeping
 // its gap to the other cards. The layout engine finds that place; while the card is dragged a
 // preview shows it. Without the engine (not loaded yet) the model still refuses a bad place.
-const SNAP_GRID = 20
 const engine = useLayoutEngine()
 /** The card being dragged and the place it would land on now. */
 const drag = ref<{ id: string; place: Point }>()
@@ -2715,37 +2626,9 @@ const GAP_MARK = 12
 /** How far a guide reaches past the outermost cards, so it reads as a line and not as an edge. */
 const GUIDE_OVERSHOOT = 24
 
-/**
- * Whether the frame keeps the gap to every card outside it with a card of its own at a place:
- * the frame reaches further than its cards (`FRAME`), so a card inside can be clear of a card
- * outside while the frame around it is not.
- */
+/** Whether the frame keeps the gap to every card outside it with a card of its own at a place (session/places.ts). */
 function frameStaysClear(objectId: string, place: Point, size?: Size): boolean {
-  if (!framed.value) return true
-  const { isInside, sizes } = framed.value
-  const all = Object.entries(view.value.positions).map(([id, p]) => ({
-    id,
-    ...(id === objectId ? place : p),
-    ...(id === objectId && size ? size : cardSize(view.value, id)),
-  }))
-  // A card not here yet is a new part (`placeSeen`).
-  const fresh = Object.hasOwn(view.value.positions, objectId) ? [] : [{ id: objectId, ...place, ...(size ?? CARD) }]
-  // The ports on the frame stand on it, not in it (J109).
-  const own = [...all.filter((card) => sizes(card.id) && !onFrame.value.has(card.id)), ...fresh]
-  if (own.length === 0) return true
-  const left = Math.min(...own.map((card) => card.x)) - FRAME.side
-  const top = Math.min(...own.map((card) => card.y)) - FRAME.top
-  const right = Math.max(...own.map((card) => card.x + card.width)) + FRAME.side
-  const bottom = Math.max(...own.map((card) => card.y + card.height)) + FRAME.bottom
-  return all
-    .filter((card) => !isInside(card.id) && !isAttached(card.id))
-    .every(
-      (card) =>
-        card.x >= right + CARD_GAP ||
-        card.x + card.width + CARD_GAP <= left ||
-        card.y >= bottom + CARD_GAP ||
-        card.y + card.height + CARD_GAP <= top,
-    )
+  return frameStaysClearOf(opened(), objectId, place, size)
 }
 
 /**
@@ -2827,29 +2710,7 @@ function bestPlace(objectId: string, wanted: Point): Point {
 
 /** The free place on the grid nearest to a wanted one, for a card that is not on the diagram yet. */
 function freePlaceNear(wanted: Point, size: Size = CARD, alsoTaken: readonly Box[] = []): Point {
-  const NEW = '\u0000new'
-  const onGrid = { x: Math.round(wanted.x / SNAP_GRID) * SNAP_GRID, y: Math.round(wanted.y / SNAP_GRID) * SNAP_GRID }
-  if (!engine.value) return onGrid
-  try {
-    const { x, y } = engine.value.snap({
-      cards: [
-        ...Object.entries(view.value.positions)
-          .filter(([id]) => !isAttached(id))
-          .map(([id, p]) => ({ id, ...p, ...cardSize(view.value, id) })),
-        ...alsoTaken.map((box, index) => ({ id: `\u0000taken${index}`, ...box })),
-        { id: NEW, ...onGrid, ...size },
-      ],
-      connections: [],
-      moving: NEW,
-      wanted: onGrid,
-      cellSize: SNAP_GRID,
-    })
-    return { x, y }
-  } catch (error) {
-    // The model then puts the card at its usual free place if this one is taken.
-    console.warn('The layout engine could not place the new card:', error)
-    return onGrid
-  }
+  return freePlaceNearOf(opened(), engine.value, wanted, size, alsoTaken)
 }
 
 /** The card a dragged sticky note is over: let go, the note sticks on it. */
@@ -2859,7 +2720,6 @@ provide(CANVAS_NOTE_TARGET, noteOver)
 const isNoteCard = (id: string) => isStickyNote(workspace.value.model.objects.find((object) => object.id === id))
 /** The sticky notes of the workspace: they make no frame of a group larger (J69). */
 const noteIds = computed(() => stickyNotes(workspace.value))
-const onTheGrid = (at: Point): Point => ({ x: Math.round(at.x / SNAP_GRID) * SNAP_GRID, y: Math.round(at.y / SNAP_GRID) * SNAP_GRID })
 
 /**
  * A sticky note stuck on a card, a port stuck on its box or on the frame of the opened box (J109):
@@ -3862,7 +3722,6 @@ const lineWork = computed(() => {
     const again = laid && grown(laid)
     return again ? route(again) : laid
   }
-  // Where each line's cards stand now, as the canvas draws them (`drawnConnector`).
   return { lay, ends }
 })
 /** The lines as the worker last laid them, for the newest ask; until then as they were. */
@@ -5000,12 +4859,9 @@ function travel(to: number, confirm = false) {
     travelEnd = setTimeout(() => (travelling.value = false), GLIDE)
   }
   labelling.value = null
-  // Going back: the nearest change that was undone. Going forward: the last one applied.
-  const entry = history.value.log[now < from ? now : now - 1]
-  const target = entry && eventView(entry.event)
-  if (target === undefined || target === viewId.value) return saved
-  const exists = openView(store.workspace.value, target).views.some((v) => v.id === target)
-  if (exists) {
+  // Going back: the view of the change undone; going forward: of the one applied (session/session.ts).
+  const target = viewAfterTravel(history.value, from, viewId.value)
+  if (target !== undefined) {
     const navigated = router.replace(viewPath(target, ROOT_VIEW_ID))
     if (saved) return Promise.all([saved, navigated]).then(([ok]) => ok)
   }
@@ -5358,72 +5214,18 @@ function viewerFile(): DiagramFile {
   return { name, view: viewId.value, workspace: workspace.value }
 }
 
-/**
- * A card where the canvas draws it: a sequence diagram's where the sequence puts it (J97), a port
- * of the opened box on its frame (J109).
- */
-function drawnCard(id: string): Box {
-  return { ...(sequence.value?.cards[id] ?? interactionLaid.value?.cards[id] ?? timingLaid.value?.cards[id] ?? framePortPlaces.value.get(id)?.at ?? view.value.positions[id]!), ...cardSize(view.value, id) }
-}
-
-/** A connector as the canvas draws it: along its route, else with one bend, to the cards' outlines; the route when it has one. */
-function drawnConnector(link: { id: string; from: string; to: string }): { points: Point[]; routed?: { route: readonly Point[]; labelAt?: Point } } {
-  const [from, to] = [drawnCard(link.from), drawnCard(link.to)]
-  const drawn = routes.value.get(link.id)
-  const routed = drawn !== undefined && joins(drawn.route, from, to)
-  const shape = (id: string) => nodes.value.find((node) => node.id === id)?.data.shape
-  const points = toOutlines(routed ? drawn.route : elbow(from, to), { ...from, shape: shape(link.from) }, { ...to, shape: shape(link.to) })
-  return { points, ...(routed && { routed: drawn }) }
-}
-
-
 /** The open view as the export draws it and an agent reads it (scene/scene.ts). */
 function exportScene(): Scene {
   return sceneOfView(workspace.value, viewId.value, sceneInput())
 }
 /** What a view's scene is made from here (scene/scene.ts): the reader's lens, the engine's routes, the decisions and the icon library. */
 function sceneInput() {
-  return {
-    reader: { hidden: hiddenByTags.value, notesHidden: notesHidden.value, perspective: perspectiveGroup.value },
-    labelSize,
-    routes: routes.value,
-    frameRoutes: frameRoutes.value,
-    decisions: decisionsCounted.value,
-    iconTitle: (name: string) => iconLibrary.value?.get(name)?.title ?? name,
-    locked: frozen.value,
-  }
+  return sceneInputOf(editorSession, editorPlatform, opened())
 }
 
-/**
- * What the canvas draws, by the ids of the workspace (#42): every card, the frame of the opened box
- * and the box around it, the frames of the groups, every line as `exportScene` draws it; a sequence
- * diagram's lifelines, messages and fragments. XMI writes it as UML's diagram interchange.
- */
+/** What the canvas draws, by the ids of the workspace (#42, scene/scene.ts): XMI writes it as UML's diagram interchange. */
 function drawnView(): DiagramLayout {
-  const size = ({ x, y, width, height }: Box): DrawnBox => ({ x, y, width, height })
-  const boxes: Record<string, DrawnBox> = Object.fromEntries(nodes.value.map((node) => [node.id, size(drawnCard(node.id))]))
-  const about = framed.value?.about
-  if (about && boundary.value) boxes[about.id] = size(boundary.value)
-  const around = enclosure.value && enclosingOf(workspace.value, viewId.value)
-  if (around && enclosure.value) boxes[around.box.id] = size(enclosure.value)
-  for (const group of groupFrames.value) boxes[group.id] = size(group)
-  const placed = (id: string) => Object.hasOwn(view.value.positions, id)
-  const lines = [
-    ...links.value.filter((link) => placed(link.from) && placed(link.to)).map((link) => ({ from: link.from, to: link.to, points: drawnConnector(link).points })),
-    ...(about ? boundaryLinks.value.map((link) => ({ from: link.inwards ? link.other : about.id, to: link.inwards ? about.id : link.other, points: [...link.points] })) : []),
-  ]
-  const laid = interactionLaid.value
-  if (!laid) return { boxes, lines }
-  return {
-    boxes,
-    lines,
-    lifelines: Object.fromEntries(laid.lifelines.flatMap((lifeline) => {
-      const head = laid.cards[lifeline.id]
-      return head ? [[lifeline.id, { x: head.x, y: head.y, width: head.width, height: Math.max(head.height, lifeline.bottom - head.y) }]] : []
-    })),
-    messages: Object.fromEntries(laid.messages.map((message) => [message.id, messagePoints(message)])),
-    fragments: Object.fromEntries(laid.fragments.map((fragment) => [fragment.id, size(fragment.box)])),
-  }
+  return drawnViewOf(workspace.value, viewId.value, sceneInput())
 }
 
 /** The icon library, for the names of the icons in the key; asked for only when a card has icons. */

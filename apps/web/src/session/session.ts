@@ -1,0 +1,135 @@
+import { shallowRef } from 'vue'
+import { ROOT_VIEW_ID, decisionCounts, eventView, inheritedChangeProblem, openView } from '@drillgram/model'
+import type { GatheredSource, History, Workspace } from '@drillgram/model'
+import type { LayoutEngine } from 'tidy-layout'
+import type { WorkspaceStore } from '../composables/useWorkspaceStore'
+import type { IconCatalogue } from '../composables/useIconCatalogue'
+import type { LabelSize, Routes } from '../scene/frames'
+import { hiddenOf } from '../scene/reader'
+import type { TagLens } from '../scene/reader'
+import type { SceneInput } from '../scene/scene'
+import type { CardRoom } from './boxes'
+import type { Opened } from './places'
+
+// A session (#114): a workspace store, the view that is open in it and how the reader looks at
+// it, with no component and no page. The editor is one; a session in memory is another
+// (`openSession`), on which an agent's tools run with no tab (session/editor.ts).
+
+export interface Session {
+  store: WorkspaceStore
+  /** The view asked for: the workspace opens it (`openView`); one that is not there is the Overview. */
+  viewId: () => string
+  /** Open another view: the editor's address, a session's own. */
+  navigate: (viewId: string) => Promise<void>
+  /** The reader's tags (J12): those focused on, hidden, and the perspective looked through. */
+  lens: () => TagLens
+  /** Sticky notes hidden (J69). */
+  notesHidden: () => boolean
+  /** Locked, or looking at the past (J66, J149): cards offer no change. */
+  locked: () => boolean
+}
+
+/** What only a client has: how it measures, its layout engine, the routes it drew, other workspaces, icons. */
+export interface Platform {
+  /** The room a card's text needs (canvas/cardRoom.ts in the page). */
+  cardRoom: CardRoom
+  /** The size of a line's label. */
+  labelSize: LabelSize
+  /** The layout engine, once it has loaded. */
+  engine: () => LayoutEngine | undefined
+  /** The routes the engine laid for the open view's lines and its lines to the frame; none: lines with one bend. */
+  routes?: () => { routes: Routes; frameRoutes: Routes }
+  /** An icon's title in the icon library. */
+  iconTitle?: (name: string) => string
+  /** The workspaces the user can open, but this one (J99). */
+  otherWorkspaces?: () => Promise<{ id: string; name: string }[]>
+  /** What those workspaces say now (J99). */
+  readLandscapes?: (chosen: { workspace: string; name: string }[]) => Promise<{ sources: GatheredSource[]; unread: string[] }>
+  /** The custom icon sets of the workspace and its libraries (#104). */
+  icons?: Pick<IconCatalogue, 'sets' | 'refresh' | 'picture' | 'details'>
+}
+
+/** A session of its own on a store: the Overview open, no tags or notes hidden. */
+export function openSession(store: WorkspaceStore, viewId: string = ROOT_VIEW_ID): Session {
+  const open = shallowRef(viewId)
+  return {
+    store,
+    viewId: () => open.value,
+    navigate: async (id) => {
+      open.value = id
+    },
+    lens: () => ({ focus: [], hidden: [] }),
+    notesHidden: () => false,
+    locked: () => false,
+  }
+}
+
+/** The workspace with the session's view opened, and that view. */
+export function openedOf(session: Session): Opened {
+  const asked = session.viewId()
+  const workspace = openView(session.store.workspace.value, asked)
+  const view = workspace.views.find((v) => v.id === asked) ?? workspace.views.find((v) => v.id === ROOT_VIEW_ID)!
+  return { workspace, view }
+}
+
+/** What the open view's scene is made from (scene/scene.ts): the reader's lens, the platform's measures and routes. */
+export function sceneInputOf(session: Session, platform: Platform, { workspace }: Opened): SceneInput {
+  const lens = session.lens()
+  const routes = platform.routes?.()
+  return {
+    reader: { hidden: hiddenOf(workspace, lens), notesHidden: session.notesHidden(), perspective: workspace.tags?.find((group) => group.id === lens.perspective) },
+    labelSize: platform.labelSize,
+    routes: routes?.routes ?? new Map(),
+    frameRoutes: routes?.frameRoutes ?? new Map(),
+    decisions: decisionCounts(workspace),
+    iconTitle: platform.iconTitle ?? ((name) => name),
+    locked: session.locked(),
+  }
+}
+
+/**
+ * The store as an agent changes it (J7): each change logged as the agent's, and what a SysML part
+ * has from its definition refused (J152), said in words. `refuse` holds every change back first
+ * (the editor, while the person looks at the past); `after` hears of each with the history before it.
+ */
+export function agentStoreOf(store: WorkspaceStore, workspace: () => Workspace, hooks: { refuse?: () => void; after?: (was: History) => void } = {}): WorkspaceStore {
+  const allowed = (event: Parameters<WorkspaceStore['dispatch']>[0]) => {
+    hooks.refuse?.()
+    const inherited = inheritedChangeProblem(workspace(), event)
+    if (inherited !== undefined) throw new Error(inherited)
+  }
+  return {
+    ...store,
+    dispatch: (event) => {
+      allowed(event)
+      const was = store.history.value
+      store.dispatch(event, 'agent')
+      hooks.after?.(was)
+    },
+    dispatchSaved: (event) => {
+      allowed(event)
+      const was = store.history.value
+      const saved = store.dispatchSaved(event, 'agent')
+      hooks.after?.(was)
+      return saved
+    },
+    restore: () => {
+      hooks.refuse?.()
+      store.restore()
+    },
+  }
+}
+
+/**
+ * The view a move in the history goes to: that of the change undone going back, of the change
+ * applied going forward; none where it stays or the view is no more.
+ */
+export function viewAfterTravel(history: History, from: number, open: string): string | undefined {
+  const now = history.cursor
+  if (now === from) return undefined
+  const entry = history.log[now < from ? now : now - 1]
+  const target = entry && eventView(entry.event)
+  if (target === undefined || target === open) return undefined
+  const ws = history.states[now]!
+  return openView(ws, target).views.some((v) => v.id === target) ? target : undefined
+}

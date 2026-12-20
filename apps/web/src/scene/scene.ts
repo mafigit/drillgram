@@ -1,5 +1,5 @@
-import { SELF_MESSAGE, cardSize, diagramTitle, framePorts, iconSetInWords, isCommunicationView, portPlace, portSide, stickyNotes, viewTitle } from '@drillgram/model'
-import type { BorderSide, BoxShape, ElementKind, FillColour, LineColour, LineStyle, Point, SysmlConnection, SysmlElement, TableColumn, UmlConnection, UmlElement, Workspace } from '@drillgram/model'
+import { SELF_MESSAGE, cardSize, diagramTitle, enclosingOf, framePorts, iconSetInWords, isCommunicationView, portPlace, portSide, stickyNotes, viewTitle } from '@drillgram/model'
+import type { BorderSide, BoxShape, DiagramLayout, DrawnBox, ElementKind, FillColour, LineColour, LineStyle, Point, SysmlConnection, SysmlElement, TableColumn, UmlConnection, UmlElement, Workspace } from '@drillgram/model'
 import type { GroupStyleLook } from '../components/canvas/groupStyles'
 import { elbow } from '../components/canvas/geometry'
 import type { Box } from '../components/canvas/geometry'
@@ -11,7 +11,7 @@ import type { SceneTiming } from './timingDrawing'
 import { cardsOfView } from './cards'
 import type { CardsReader, ViewCard } from './cards'
 import { boundaryLinesOf, frameLinesOf, outsideOf } from './frameLines'
-import { boundaryOf, enclosureOf, groupFramesOf, tethersOf } from './frames'
+import { boundaryOf, enclosureOf, framedOf, groupFramesOf, tethersOf } from './frames'
 import type { CardBoxes, LabelSize, Routes } from './frames'
 import { keyOfView, perspectiveFadedOf } from './key'
 import { interactionEventsOf, interactionLaidOf, sequenceOfView, timingLaidOf } from './layouts'
@@ -200,8 +200,11 @@ export function cardsOnFrame(ws: Workspace, viewId: string, cards: readonly View
 /** The boxes of cards by id, where they stand. */
 export const boxesOf = (cards: readonly ViewCard[]): CardBoxes => new Map(cards.map((card) => [card.id, { ...card.position, width: card.width, height: card.height }]))
 
-/** The view `viewId` of `ws` as the export draws it, `ws` with that view opened. */
-export function sceneOfView(ws: Workspace, viewId: string, input: SceneInput): Scene {
+/**
+ * What a view is drawn from, before it is drawn (`sceneOfView`) or written by the ids of the
+ * workspace (`drawnViewOf`): its cards where they stand, its lines' courses, its frames and layouts.
+ */
+function viewPartsOf(ws: Workspace, viewId: string, input: SceneInput) {
   const view = ws.views.find((v) => v.id === viewId)
   if (!view) throw new Error(`sceneOfView: no view ${viewId}`)
   const { reader, labelSize, routes } = input
@@ -220,19 +223,85 @@ export function sceneOfView(ws: Workspace, viewId: string, input: SceneInput): S
   const enclosure = enclosureOf(ws, viewId, frame, boxes)
   const groups = groupFramesOf(view, Object.fromEntries(boxes), stickyNotes(ws))
   const frameLines = frame ? boundaryLinesOf(frame, outsideOf(ws, viewId, boxes), frameLinesOf(ws, viewId, cards, lines), input.frameRoutes, labelSize) : []
-  const faded = perspectiveFadedOf(cards, reader.perspective)
-
   // As the canvas draws a line: along its route where it still joins its cards, else with one bend, to their outlines.
-  const connectors = lines.flatMap((line): SceneConnector[] => {
+  const courses = lines.flatMap((line) => {
     const [from, to] = [boxes.get(line.from), boxes.get(line.to)]
     if (!from || !to) return []
     const drawn = routes.get(line.id)
     const routed = drawn !== undefined && joins(drawn.route, from, to)
     const points = toOutlines(routed ? drawn.route : elbow(from, to), { ...from, shape: shapes.get(line.from) }, { ...to, shape: shapes.get(line.to) })
+    return [{ line, points, corner: routed ? drawn.labelAt : undefined }]
+  })
+  const key = keyOfView({
+    cards,
+    lines,
+    flow: view.flow !== undefined,
+    communication: isCommunicationView(view),
+    sequence,
+    interaction,
+    timing,
+    events,
+    boundary: frame,
+    toFrame: frameLines.length > 0,
+    enclosure,
+    groups,
+    decisions: input.decisions,
+    iconTitle: input.iconTitle,
+    perspective: reader.perspective,
+  })
+  return { view, sequence, interaction, timing, events, cards, lines, frame, boxes, enclosure, groups, frameLines, courses, key }
+}
+
+/** What the key of the view lists (J92): what the canvas's key and an agent read (`read_diagram`). */
+export function keyOfScene(ws: Workspace, viewId: string, input: SceneInput): DiagramKey {
+  return viewPartsOf(ws, viewId, input).key
+}
+
+/**
+ * What the view `viewId` of `ws` draws, by the ids of the workspace (#42): every card, the frame of
+ * the opened box and the box around it, the frames of the groups, every line as `sceneOfView`
+ * draws it; a sequence diagram's lifelines, messages and fragments. XMI writes it as UML's diagram
+ * interchange.
+ */
+export function drawnViewOf(ws: Workspace, viewId: string, input: SceneInput): DiagramLayout {
+  const { view, cards, boxes: cardBoxes, frame, enclosure, groups, courses, frameLines, interaction: laid } = viewPartsOf(ws, viewId, input)
+  const size = ({ x, y, width, height }: Box): DrawnBox => ({ x, y, width, height })
+  const boxes: Record<string, DrawnBox> = Object.fromEntries(cards.map((card) => [card.id, size(cardBoxes.get(card.id)!)]))
+  const about = framedOf(ws, viewId)?.about
+  if (about && frame) boxes[about.id] = size(frame)
+  const around = enclosure && enclosingOf(ws, viewId)
+  if (around && enclosure) boxes[around.box.id] = size(enclosure)
+  for (const group of groups) boxes[group.id] = size(group)
+  const placed = (id: string) => Object.hasOwn(view.positions, id)
+  const lines = [
+    ...courses.filter(({ line }) => placed(line.from) && placed(line.to)).map(({ line, points }) => ({ from: line.from, to: line.to, points })),
+    ...(about ? frameLines.map((line) => ({ from: line.inwards ? line.other : about.id, to: line.inwards ? about.id : line.other, points: [...line.points] })) : []),
+  ]
+  if (!laid) return { boxes, lines }
+  return {
+    boxes,
+    lines,
+    lifelines: Object.fromEntries(
+      laid.lifelines.flatMap((lifeline) => {
+        const head = laid.cards[lifeline.id]
+        return head ? [[lifeline.id, { x: head.x, y: head.y, width: head.width, height: Math.max(head.height, lifeline.bottom - head.y) }]] : []
+      }),
+    ),
+    messages: Object.fromEntries(laid.messages.map((message) => [message.id, messagePoints(message)])),
+    fragments: Object.fromEntries(laid.fragments.map((fragment) => [fragment.id, size(fragment.box)])),
+  }
+}
+
+/** The view `viewId` of `ws` as the export draws it, `ws` with that view opened. */
+export function sceneOfView(ws: Workspace, viewId: string, input: SceneInput): Scene {
+  const { reader, labelSize, routes } = input
+  const { view, sequence, interaction, timing, events, cards, lines, boxes, enclosure, groups, frame, frameLines, courses, key } = viewPartsOf(ws, viewId, input)
+  const faded = perspectiveFadedOf(cards, reader.perspective)
+
+  const connectors = courses.map(({ line, points, corner }): SceneConnector => {
     const path = routePath(points)
-    const corner = routed ? drawn.labelAt : undefined
     const labelAt = corner && line.label ? middleOf({ ...corner, ...labelSize(line.label) }) : { x: path.labelX, y: path.labelY }
-    return [{ path: path.path, points, label: line.label, labelAt, ...(line.colour && { colour: line.colour }), ...(line.line && { line: line.line }), ...(line.lifted && { lifted: true }), ...(line.uml && { uml: line.uml }), ...(line.sysml && { sysml: line.sysml }) }]
+    return { path: path.path, points, label: line.label, labelAt, ...(line.colour && { colour: line.colour }), ...(line.line && { line: line.line }), ...(line.lifted && { lifted: true }), ...(line.uml && { uml: line.uml }), ...(line.sysml && { sysml: line.sysml }) }
   })
   for (const message of sequence?.messages ?? []) {
     connectors.push({
@@ -269,23 +338,6 @@ export function sceneOfView(ws: Workspace, viewId: string, input: SceneInput): S
   }
   for (const line of frameLines) connectors.push({ path: line.path, points: [], label: line.label || undefined, labelAt: { x: line.labelX, y: line.labelY }, toFrame: true })
 
-  const key = keyOfView({
-    cards,
-    lines,
-    flow: view.flow !== undefined,
-    communication: isCommunicationView(view),
-    sequence,
-    interaction,
-    timing,
-    events,
-    boundary: frame,
-    toFrame: frameLines.length > 0,
-    enclosure,
-    groups,
-    decisions: input.decisions,
-    iconTitle: input.iconTitle,
-    perspective: reader.perspective,
-  })
   const names = new Map(ws.model.objects.map((object) => [object.id, object.name]))
   return {
     title: diagramTitle(ws, viewId),

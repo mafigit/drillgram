@@ -289,6 +289,17 @@ version wrote between the changes; both replay each log and every state is compa
 `MAX_LOG`, the floor of undo after an example, and saved histories, broken ones too, have tests of
 their own.
 
+## The session and its commands (#114)
+
+What an agent does to a workspace runs on a session, not on the editor: `apps/web/src/session/`
+holds the session (a store, the open view, the reader's lens, the lock), the commands as plain
+functions of it and of a `Platform` (how a card's text and a label are measured, the layout
+engine, the routes it drew), and `sessionEditor`, the `AgentEditor` that `runAgentTool`
+(`lib/agentEditor.ts`) takes, with no tab. The editor's own is that with what a screen adds. It
+is the reference for the core's session in stage 2.6, as the scene is for the core's scene;
+`session/__tests__/headless.spec.ts` runs the agent's tools on a store in memory
+(`memoryStore`). Arrange and the imports still need the editor (#114's next steps).
+
 ## Porting a family of events
 
 - Read the reference in `packages/model` and what `applyEvent` does around it (the `kept…` chain

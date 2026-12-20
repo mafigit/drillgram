@@ -5815,8 +5815,10 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           <!-- Never narrower than "0 hints", what it says before the hints come in: the buttons
                beside it stay where they are when they come, a moment after a change (a press
                meant for History landed on Redo; #45). A count of many hints may be wider. It says
-               what its name says, "No hints" too: an empty room beside the bulb looked unfinished (J154). -->
-          <span class="grid text-left tabular-nums">
+               what its name says, "No hints" too: an empty room beside the bulb looked unfinished (J154).
+               The words take no pointer: WebKit takes no press whose words are written anew
+               between pressing and letting go, as a hint comes in (#46); the button takes it. -->
+          <span class="pointer-events-none grid text-left tabular-nums">
             <span v-for="widest in HINT_COUNT_WIDEST" :key="widest" class="invisible col-start-1 row-start-1">{{ widest }}</span>
             <span class="col-start-1 row-start-1">{{ hintCount }}</span>
           </span>
@@ -6336,11 +6338,11 @@ function onPickPress(event: PointerEvent | MouseEvent) {
               <LightbulbIcon :class="{ 'hint-icon': hintsShown.length > 0 }" aria-hidden="true" />
               <span class="tool-word" aria-hidden="true">Hints</span>
               <!-- The number on the marker, taking no room of its own: the controls beside it stay
-                   where they are when it comes and goes (#45). -->
+                   where they are when it comes and goes (#45). No pointer, as the header's count (#46). -->
               <span
                 v-if="hintsShown.length > 0"
                 aria-hidden="true"
-                class="bg-background absolute -top-1 -right-1 min-w-4 rounded-full px-0.5 text-center text-[10px] leading-4 font-semibold tabular-nums"
+                class="bg-background pointer-events-none absolute -top-1 -right-1 min-w-4 rounded-full px-0.5 text-center text-[10px] leading-4 font-semibold tabular-nums"
                 >{{ hintsShown.length }}</span
               >
             </Button>

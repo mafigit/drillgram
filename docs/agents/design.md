@@ -20,7 +20,9 @@ Owner's rules for how the app behaves. They hold for every feature.
   keeps its width: never narrower than what it says first ("0 hints"), or a number on its icon
   that takes no room. Else the buttons beside it move, and a press meant for one lands on its
   neighbour (History pressed, Redo hit; J87, #45). Reserve no more than that: the header has no
-  room to spare (J3's breadcrumb, J65's key).
+  room to spare (J3's breadcrumb, J65's key). Its words take no pointer (`pointer-events-none`
+  on the element round them, as on its icon): when they are written anew between pressing and
+  letting go, WebKit takes no press at all, and the count did not open the hints (J87, #46).
 - So does a bar whose buttons depend on the selection: they stay in it, disabled with a title
   that says why, rather than come and go (the canvas toolbar's Group and Delete; J2, #71).
 - When the work fails or its answer no longer fits, say so in words. A press never ends in

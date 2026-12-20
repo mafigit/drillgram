@@ -98,7 +98,7 @@ struct Canvas: UIViewRepresentable {
   }
 
   func updateUIView(_ view: CanvasView, context: Context) {
-    if view.scene.cards != scene.cards || view.scene.lines != scene.lines { view.scene = scene }
+    if view.scene.cards != scene.cards || view.scene.lines != scene.lines { view.show(scene) }
     view.onSelect = { selected = $0 }
   }
 }

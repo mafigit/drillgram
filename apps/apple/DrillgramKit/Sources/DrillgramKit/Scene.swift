@@ -17,6 +17,8 @@ public struct Scene: Sendable {
 
   public struct Line: Sendable, Equatable {
     public let id: String
+    public let from: String
+    public let to: String
     public let label: String?
     public let points: [CGPoint]
   }
@@ -29,12 +31,15 @@ public struct Scene: Sendable {
   public let cards: [Card]
   public let lines: [Line]
   public let bounds: CGRect
+  /// The box the view looks into, for a view inside one.
+  public let scope: String?
   private let grid: Grid
 
   public init(workspace: Workspace, view id: String) {
     guard let view = workspace.views.first(where: { $0.id == id }) else {
-      cards = []; lines = []; bounds = .zero; grid = Grid(cards: [], lines: []); return
+      cards = []; lines = []; bounds = .zero; scope = nil; grid = Grid(cards: [], lines: []); return
     }
+    scope = view.scope
     let boxes = Dictionary(workspace.model.objects.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
     cards = workspace.model.objects.compactMap { box in
       guard let at = view.positions[box.id] else { return nil }
@@ -44,7 +49,7 @@ public struct Scene: Sendable {
     let shown = Set(view.connections)
     lines = workspace.model.connections.compactMap { c in
       guard shown.contains(c.id), boxes[c.from] != nil, let a = frames[c.from], let b = frames[c.to] else { return nil }
-      return Line(id: c.id, label: c.label, points: Scene.between(a, b))
+      return Line(id: c.id, from: c.from, to: c.to, label: c.label, points: Scene.between(a, b))
     }
     let all = (cards.map(\.frame) + lines.map { Scene.box(of: $0.points) }).reduce(CGRect.null) { $0.union($1) }
     bounds = all.isNull ? .zero : all.insetBy(dx: -40, dy: -40)
@@ -58,6 +63,9 @@ public struct Scene: Sendable {
     if let i = near.lines.last(where: { Scene.near(point, lines[$0].points, slop) }) { return .line(lines[i].id) }
     return nil
   }
+
+  /// The lines from a card and to it.
+  public func lines(of card: String) -> [Line] { lines.filter { $0.from == card || $0.to == card } }
 
   /// The same as `hit`, by looking at every card and line: what the grid must agree with.
   func hitByLookingAtEverything(_ point: CGPoint, slop: CGFloat = 8) -> Hit? {

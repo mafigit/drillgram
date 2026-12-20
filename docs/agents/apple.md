@@ -27,6 +27,15 @@ the core's ([core.md](core.md)).
   off the main thread; a pan or a pinch only moves the tiles. `draw(_:)` of the tiles is
   `nonisolated` and reads its state behind a lock: Swift 6 stops the app when a main-actor
   method runs on the tiles' threads.
+- Motion is `Motion`'s (`DrillgramKit/Motion.swift`), tested there. A view switch drills: into the
+  card of the box the new view looks into, out of the card the old one looked into, else a
+  crossfade. The old view is a picture over the new; going in it has a hole where the card is,
+  and the new view grows through it. The new view draws its first tiles before both move, and the
+  zoom steps in equal factors about one point. The selection is on layers of its own over the
+  tiles (a ring, dots flowing on its lines), so a tap redraws no tile. Reduce Motion: a crossfade,
+  a ring that only fades, dots that stand. Tiles show without a fade of their own.
+- A new view gets new tiles (`Tiles`), fitted from the top left: a tiled layer shows its old
+  tiles until it draws new ones, and the old scroll offset pushed the new view aside.
 - Each card is an element of accessibility, `card: <name>`, traits button and selected. The
   journeys find cards by it.
 - Test first, as everywhere ([testing.md](testing.md)): the wrapper's Rust tests, `swift test`

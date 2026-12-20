@@ -5,9 +5,9 @@
 //!
 //! The reference checks the JSON itself. Here the JSON is read into the workspace first and
 //! checked there: what does not read, or reads with less than it said (a key no field knows, a
-//! `null`), is not ported, and so is what holds UML, SysML or interactions (see `plain`), a
-//! drawing of SVG or a form of an earlier version (`upgrade`). For the rest the checks are the
-//! reference's, one by one.
+//! `null`), is not ported, and so is what the core does not know (see `plain`), a drawing of SVG
+//! or a form of an earlier version (`upgrade`). For the rest the checks are the reference's, one
+//! by one; the form of UML, SysML and interactions is `valid.rs`'s.
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -23,6 +23,7 @@ use crate::key::MAX_KEY_MEANING;
 use crate::model::{Flow, ModelObject, ROOT_VIEW_ID, View, Workspace};
 use crate::opened;
 use crate::uml;
+use crate::valid;
 
 /// `MAX_ICONS`: the icons a card carries.
 const MAX_ICONS: usize = 1;
@@ -92,9 +93,9 @@ pub fn brought(value: Option<&Value>) -> Applied<Option<Workspace>> {
             "a workspace whose model or links have their keys in another order",
         ));
     }
-    if !crate::events::bare(&read) || read.model.objects.iter().any(|o| o.svg.is_some()) {
+    if !crate::events::plain(&read) || read.model.objects.iter().any(|o| o.svg.is_some()) {
         return Err(unported(
-            "a workspace with UML, SysML, interactions or drawings",
+            "a workspace with what the core does not know or drawings",
         ));
     }
     let ws = mended(read);
@@ -344,10 +345,12 @@ pub(crate) fn is_valid(ws: &Workspace) -> bool {
     is_key_valid(ws)
         && are_tags_valid(ws)
         && are_decisions_valid(ws)
+        && valid::sysml_sources_ok(ws)
         && are_icon_sets_valid(ws)
         && are_objects_valid(ws)
         && are_connections_valid(ws)
         && are_views_valid(ws)
+        && valid::interactions_ok(ws)
 }
 
 fn is_key_valid(ws: &Workspace) -> bool {
@@ -563,7 +566,9 @@ fn are_objects_valid(ws: &Workspace) -> bool {
                 return false;
             }
         }
-        are_sources_valid(&object.sources)
+        object.uml.as_ref().is_none_or(valid::uml_element_ok)
+            && object.sysml.as_ref().is_none_or(valid::sysml_element_ok)
+            && are_sources_valid(&object.sources)
     })
 }
 
@@ -580,6 +585,8 @@ fn are_connections_valid(ws: &Workspace) -> bool {
             && c.line
                 .as_deref()
                 .is_none_or(|line| boxes::LINE_STYLES.contains(&line))
+            && c.uml.as_ref().is_none_or(valid::uml_connection_ok)
+            && c.sysml.as_ref().is_none_or(valid::sysml_connection_ok)
             && are_sources_valid(&c.sources)
     })
 }
@@ -669,6 +676,13 @@ fn is_view_valid(ws: &Workspace, view: &View) -> bool {
     {
         return false;
     }
+    if view
+        .sysml
+        .as_ref()
+        .is_some_and(|s| !valid::sysml_view_ok(s))
+    {
+        return false;
+    }
     if view.name.is_none()
         && ws
             .views
@@ -708,6 +722,8 @@ fn is_view_valid(ws: &Workspace, view: &View) -> bool {
             .flow
             .as_ref()
             .is_none_or(|flow| is_flow_valid(ws, view, flow))
+        // A sequence diagram (J107) or a communication diagram (J112).
+        && valid::interaction_view_ok(ws, view)
 }
 
 /// The frames of a view: one of a kind, named, in frames that are there, never inside themselves,

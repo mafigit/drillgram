@@ -76,7 +76,7 @@ const CONNECTION_PARTS: &[(&str, &[&str])] = &[
 ];
 
 /// The parts of a box's data only some metaclasses have (`ELEMENT_PARTS`).
-fn element_has(metaclass: &str, part: &str) -> bool {
+pub(crate) fn element_has(metaclass: &str, part: &str) -> bool {
     let parts: &[&str] = match metaclass {
         "Pseudostate" => &["kind"],
         "Class" | "Component" => &["provided", "required"],
@@ -89,6 +89,11 @@ fn element_has(metaclass: &str, part: &str) -> bool {
         _ => &[],
     };
     parts.contains(&part)
+}
+
+/// `UML_CONNECTION_METACLASSES`: the metaclasses a connection can have.
+pub(crate) fn is_connection_metaclass(metaclass: &str) -> bool {
+    CONNECTION_PARTS.iter().any(|(m, _)| *m == metaclass)
 }
 
 pub const PSEUDOSTATE_KINDS: &[&str] = &[

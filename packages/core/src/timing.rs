@@ -235,7 +235,7 @@ pub fn remove_state_change(interaction: &Value, id: Option<&Value>) -> Applied<O
 }
 
 /// `timeConstraintText`: a constraint's text as UML writes it, in braces.
-fn time_constraint_text(text: &str) -> String {
+pub(crate) fn time_constraint_text(text: &str) -> String {
     let said = js::trim(text);
     if said.is_empty() || (said.starts_with('{') && said.ends_with('}')) {
         said.to_string()

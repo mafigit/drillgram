@@ -3,15 +3,16 @@
 //! interconnection lines between them, as boxes and lines the model keeps. Run after every change
 //! (`keptInheritedFeatures`), before the ports are stuck back on their boxes' borders.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use indexmap::IndexMap;
 use serde_json::Value;
 
 use crate::boxes;
-use crate::event::{Applied, NotApplied};
+use crate::event::Applied;
 use crate::js;
-use crate::model::{Connection, ModelObject, View, Workspace};
+use crate::model::{Connection, ModelObject, Point, Record, Size, View, Workspace};
 use crate::sysml;
 use crate::sysml_data;
 use crate::uml;
@@ -668,18 +669,151 @@ fn shown_on(before: &Workspace, after: Workspace) -> Applied<Workspace> {
     Ok(Workspace { views, ..after })
 }
 
-/// `shownView`: a view with the inherited lines new to it on it, where it shows both their ends.
-/// The copies of parts that come onto an interconnection view are not ported yet.
+/// `shownView`: a view with the inherited lines new to it on it, where it shows both their ends;
+/// on an interconnection view the copies of parts and ports new to it too, off to the right of
+/// all, where the nesting (`nesting.rs`) takes them into their owners' cards.
 fn shown_view(before: &Workspace, after: &Workspace, view: &View) -> Applied<Option<View>> {
     if view.flow.is_some() || view.interaction.is_some() {
         return Ok(None);
     }
-    if sysml::nearest_notation(after, view) == Some("sysmlInterconnection") {
-        return Err(NotApplied::Unported(
-            "what a part inherits on an interconnection view".into(),
-        ));
-    }
     let was = before.views.iter().find(|one| one.id == view.id);
+    let mut positions = Cow::Borrowed(&view.positions);
+    let mut sizes = Cow::Borrowed(&view.sizes);
+    let interconnection = |ws: &Workspace| {
+        boxes::find_view(ws, &view.id).and_then(|v| sysml::nearest_notation(ws, v))
+            == Some("sysmlInterconnection")
+    };
+    if interconnection(after) {
+        let new_notation = was.is_none() || !interconnection(before);
+        let had: HashSet<&str> = before.model.objects.iter().map(|o| o.id.as_str()).collect();
+        let by_id: HashMap<&str, &ModelObject> = after
+            .model
+            .objects
+            .iter()
+            .map(|o| (o.id.as_str(), o))
+            .collect();
+        let left_off = |id: &str| {
+            view.left_off
+                .as_ref()
+                .is_some_and(|off| off.iter().any(|one| one == id))
+        };
+        // A copy new here: it, its owner on the view or the view to the notation.
+        let arriving = |positions: &Record<Point>, object: &ModelObject| {
+            let Some(parent) = object.parent.as_deref() else {
+                return false;
+            };
+            object_inherited(Some(object))
+                && !positions.contains_key(&object.id)
+                && !left_off(&object.id)
+                && positions.contains_key(parent)
+                && !(had.contains(object.id.as_str())
+                    && was.is_some_and(|was| boxes::is_placed(was, parent))
+                    && !new_notation)
+        };
+        let shows_cards = |one: &View| one.flow.is_none() && one.interaction.is_none();
+        let grown = |sizes: &mut Cow<'_, Option<Record<Size>>>, id: &str, size: Size| {
+            let now = sizes.as_ref().as_ref().and_then(|s| s.get(id)).copied();
+            if now.is_some_and(|now| now.width >= size.width && now.height >= size.height) {
+                return;
+            }
+            let wider = Size {
+                width: now.map_or(0.0, |n| n.width).max(size.width),
+                height: now.map_or(0.0, |n| n.height).max(size.height),
+            };
+            sizes
+                .to_mut()
+                .get_or_insert_with(IndexMap::new)
+                .insert(id.to_string(), wider);
+        };
+        for object in &after.model.objects {
+            if text(object.sysml.as_ref(), "metaclass") == Some("PortUsage")
+                || !arriving(&positions, object)
+            {
+                continue;
+            }
+            // Off to the right of all, where the nesting finds it outside its owner's card and
+            // takes it in; as large as its member's card on a view of the definition.
+            let right = positions
+                .iter()
+                .map(|(id, at)| {
+                    at.x + sizes
+                        .as_ref()
+                        .as_ref()
+                        .and_then(|s| s.get(id))
+                        .map_or(0.0, |s| s.width)
+                })
+                .fold(0.0, f64::max)
+                + 200.0;
+            let parent = object.parent.as_deref().expect("arriving");
+            let y = positions[parent].y;
+            positions
+                .to_mut()
+                .insert(object.id.clone(), Point { x: right, y });
+            let member = text(object.sysml.as_ref(), "inherited").unwrap_or_default();
+            if let Some(shown_at) = after
+                .views
+                .iter()
+                .find(|one| shows_cards(one) && boxes::is_placed(one, member))
+            {
+                grown(&mut sizes, &object.id, boxes::card_size(shown_at, member));
+            }
+        }
+        // A port where its member stands on its own box's card, on a view of that box's
+        // definition, its box as large as that card: a copy's member, or the member's member.
+        for port in &after.model.objects {
+            if text(port.sysml.as_ref(), "metaclass") != Some("PortUsage")
+                || !arriving(&positions, port)
+            {
+                continue;
+            }
+            let mut member = by_id
+                .get(text(port.sysml.as_ref(), "inherited").unwrap_or_default())
+                .copied();
+            let mut steps = 0;
+            while let Some(m) = member
+                && let Some(owner) = m.parent.as_deref()
+                && steps <= DEPTH
+            {
+                let shown_at = after.views.iter().find(|one| {
+                    shows_cards(one)
+                        && boxes::is_placed(one, &m.id)
+                        && boxes::is_placed(one, owner)
+                        && one
+                            .attached
+                            .as_ref()
+                            .and_then(|a| a.get(&m.id))
+                            .map(String::as_str)
+                            == Some(owner)
+                });
+                if let Some(shown_at) = shown_at {
+                    let (from, at) = (shown_at.positions[owner], shown_at.positions[m.id.as_str()]);
+                    let parent = port.parent.as_deref().expect("arriving");
+                    let on = positions[parent];
+                    positions.to_mut().insert(
+                        port.id.clone(),
+                        Point {
+                            x: on.x + at.x - from.x,
+                            y: on.y + at.y - from.y,
+                        },
+                    );
+                    sizes
+                        .to_mut()
+                        .get_or_insert_with(IndexMap::new)
+                        .insert(port.id.clone(), boxes::card_size(shown_at, &m.id));
+                    grown(&mut sizes, parent, boxes::card_size(shown_at, owner));
+                    break;
+                }
+                member = by_id
+                    .get(text(m.sysml.as_ref(), "inherited").unwrap_or_default())
+                    .copied();
+                steps += 1;
+            }
+        }
+    }
+    let changed = matches!(positions, Cow::Owned(_)) || matches!(sizes, Cow::Owned(_));
+    let mut shown = view.clone();
+    shown.positions = positions.into_owned();
+    shown.sizes = sizes.into_owned();
     let shows = |on: Option<&View>, id: &str| {
         let Some(on) = on else {
             return false;
@@ -703,8 +837,8 @@ fn shown_view(before: &Workspace, after: &Workspace, view: &View) -> Applied<Opt
         .filter(|c| {
             is_inherited(c.sysml.as_ref())
                 && !drawn.contains(c.id.as_str())
-                && shows(Some(view), &c.from)
-                && shows(Some(view), &c.to)
+                && shows(Some(&shown), &c.from)
+                && shows(Some(&shown), &c.to)
         })
         .filter(|c| {
             !before.model.connections.iter().any(|one| one.id == c.id)
@@ -713,10 +847,9 @@ fn shown_view(before: &Workspace, after: &Workspace, view: &View) -> Applied<Opt
         })
         .map(|c| c.id.clone())
         .collect();
-    if fresh.is_empty() {
+    if !changed && fresh.is_empty() {
         return Ok(None);
     }
-    let mut shown = view.clone();
     shown.connections.extend(fresh);
     Ok(Some(shown))
 }

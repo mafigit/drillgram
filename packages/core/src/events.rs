@@ -10,8 +10,9 @@ use crate::boxes::{self, point_arg, size_arg};
 use crate::event::{self, Applied, NotApplied};
 use crate::model::Workspace;
 use crate::{
-    constraint, decisions, examples, frames, gather, hints, icons, imported, inherited,
-    interactions, js, key, loaded, opened, overview, profile, tags, timing, uml,
+    constraint, decisions, examples, frames, gather, hints, icons, imported, imported_interactions,
+    inherited, interactions, js, key, loaded, nesting, opened, overview, profile, sysml_views,
+    tags, timing, uml,
 };
 
 /// The kinds of event the core applies as the reference does. The rest is listed by the ratchet
@@ -98,6 +99,7 @@ pub const PORTED: &[&str] = &[
     "diagramImported",
     // A SysML view moved to another box: in a plain workspace there is none to move.
     "viewMoved",
+    "viewSysmlSet",
     // Sequence diagrams (J107): an interaction added, its lifelines, messages and fragments.
     "interactionAdded",
     "lifelineMoved",
@@ -199,48 +201,32 @@ pub fn apply_event<'a>(ws: &'a Workspace, event: &Value) -> Applied<Cow<'a, Work
 }
 
 /// Whether a workspace holds only what the ported part of the reducer knows: UML and SysML on
-/// boxes and lines, interactions and views of them, but no SysML view (`View.sysml`) and no
-/// interconnection or SysML sequence view. For such a workspace `keptNestedParts` leaves it as it
-/// is: it nests parts on interconnection views only.
+/// boxes and lines, interactions and views of them, SysML's views (`View.sysml`, `sysml_views.rs`)
+/// and interconnection views with their parts in their owners' cards (`nesting.rs`).
 pub(crate) fn plain(ws: &Workspace) -> bool {
     ws.model
         .connections
         .iter()
         .all(|c| c.messages.is_none() && c.constraints.is_none())
         && ws.views.iter().all(|v| {
-            v.sysml.is_none()
-                // C4 is a hint only the hints read (J93); a System Context view (J95) starts in it.
-                // UML's notations too, and a drawing of an interaction says which in its notation
-                // (J107, J112, J115); SysML's general, action flow and state transition views are
-                // read by nothing the core does.
-                && v.notation.as_deref().is_none_or(|n| {
-                    n == "c4"
-                        || n.starts_with("uml")
-                        || matches!(n, "sysmlGeneral" | "sysmlActionFlow" | "sysmlStateTransition")
-                })
+            // C4 is a hint only the hints read (J93); a System Context view (J95) starts in it.
+            // UML's notations too, and a drawing of an interaction says which in its notation
+            // (J107, J112, J115); SysML's general, action flow and state transition views are read
+            // by nothing the core does, an interconnection view by the nesting, a SysML sequence
+            // view is drawn as UML's sequence diagram is.
+            v.notation.as_deref().is_none_or(|n| {
+                n == "c4"
+                    || n.starts_with("uml")
+                    || matches!(
+                        n,
+                        "sysmlGeneral"
+                            | "sysmlActionFlow"
+                            | "sysmlStateTransition"
+                            | "sysmlInterconnection"
+                            | "sysmlSequence"
+                    )
+            })
         })
-}
-
-/// `plain`, and no UML, SysML nor interaction either: what a workspace that comes whole may hold
-/// until the core checks them as `validateWorkspace` does (`loaded.rs`).
-pub(crate) fn bare(ws: &Workspace) -> bool {
-    plain(ws)
-        && ws.sysml_sources.is_none()
-        && ws
-            .model
-            .objects
-            .iter()
-            .all(|o| o.uml.is_none() && o.sysml.is_none())
-        && ws
-            .model
-            .connections
-            .iter()
-            .all(|c| c.uml.is_none() && c.sysml.is_none())
-        && ws.interactions.is_none()
-        && ws
-            .views
-            .iter()
-            .all(|v| v.interaction.is_none() && v.notation.as_deref().is_none_or(|n| n == "c4"))
 }
 
 /// Whether an event brings UML, SysML or a notation with it, which `plain` keeps out.
@@ -254,9 +240,14 @@ fn brings_more(event: &Value) -> bool {
     // notation (J112, J115), a sequence diagram's notation (SysML's is refused when it comes),
     // the interaction a ref names (J116).
     let own: &[&str] = match kind {
+        // What a drawing of an interaction is drawn in; SysML's data and what it exposes it leaves alone.
         Some("viewAdded") if event.get("interaction").is_some_and(Value::is_string) => {
-            &["interaction", "notation"]
+            &["interaction", "notation", "sysml", "expose"]
         }
+        // A SysML view (SysML 8/10): its data and the boxes it exposes; a notation, said of no
+        // interaction, the model leaves alone.
+        Some("viewAdded") => &["sysml", "expose", "notation"],
+        Some("viewSysmlSet") => &["sysml"],
         Some("interactionAdded") => &["notation"],
         Some("fragmentAdded" | "fragmentEdited" | "interactionOpened") => &["interaction"],
         // What a box or a line is in SysML (SysML 1/10).
@@ -306,7 +297,13 @@ fn after_change<'a>(ws: &'a Workspace, event: &Value, kind: &str) -> Applied<Cow
         frames::kept_clear_of_frames(ws, kept)?
     };
     // Then, last, ports stay on their boxes' borders (J109), wherever the change put their cards.
-    let kept = Cow::Owned(uml::kept_ports(kept.into_owned())?);
+    let kept = uml::kept_ports(kept.into_owned())?;
+    // An interconnection view's parts go into their owners' cards (SysML 4/10), their ports with
+    // them; then the ports of a container that grew follow its border.
+    let kept = match nesting::kept_nested_parts(ws, &kept) {
+        Some(nested) => Cow::Owned(uml::kept_ports(nested)?),
+        None => Cow::Owned(kept),
+    };
     // A change that brought UML or SysML in brings what the keepers after it look at.
     if !plain(&kept) {
         return Err(NotApplied::Unported(format!(
@@ -522,11 +519,26 @@ fn applied<'a>(ws: &'a Workspace, event: &Value, kind: &str) -> Applied<Cow<'a, 
                 interactions::show_interaction(w, view, get("name"), interaction, get("notation"))
             })?
         }
+        // A SysML view (SysML 8/10): its data and the boxes it exposes.
+        "viewAdded" if get("sysml").is_some() || get("expose").is_some() => {
+            let (view, name) = (text("view")?, text("name")?);
+            let copy = event::truthy(get("copy"));
+            on_view(ws, view, |w| match boxes::add_view(w, view, name, copy)? {
+                Cow::Borrowed(_) => Ok(Cow::Borrowed(w)),
+                Cow::Owned(added) => {
+                    let id = added.views.last().expect("a view was added").id.clone();
+                    let data =
+                        sysml_views::with_view_data(&added, &id, get("sysml"), get("expose"))?;
+                    Ok(Cow::Owned(data.into_owned()))
+                }
+            })?
+        }
         "viewAdded" => {
             let (view, name) = (text("view")?, text("name")?);
             let copy = event::truthy(get("copy"));
             on_view(ws, view, |w| boxes::add_view(w, view, name, copy))?
         }
+        "viewSysmlSet" => sysml_views::set_view(ws, get("view"), get("sysml"), get("filtered"))?,
         "flowAdded" => {
             let (view, name) = (text("view")?, text("name")?);
             on_view(ws, view, |w| boxes::add_flow(w, view, name))?
@@ -704,11 +716,16 @@ fn applied<'a>(ws: &'a Workspace, event: &Value, kind: &str) -> Applied<Cow<'a, 
                 boxes::set_view_notation(w, view, get("notation"))
             })?
         }
-        // `moveSysmlView` moves only a view with SysML data (`canMoveSysmlView`), which `plain` keeps out.
-        "viewMoved" => Cow::Borrowed(ws),
+        "viewMoved" => sysml_views::move_view(ws, get("view"), get("into"))?,
         "diagramImported" => {
             let view = text("view")?;
             let as_drawn = get("asDrawn") == Some(&Value::Bool(true));
+            // A sequence diagram goes into the one that is open, else into one of its own (#42).
+            if imported_interactions::brings_interaction(get("diagram")) {
+                return on_view(ws, view, |w| {
+                    imported_interactions::import_interaction_anywhere(w, view, get("diagram"))
+                });
+            }
             on_view(ws, view, |w| {
                 imported::import_diagram(
                     w,
@@ -787,15 +804,17 @@ fn interaction_event<'a>(
                 ));
             };
             let name = event::text(event, "name")?;
-            if get("notation").and_then(Value::as_str) == Some("sysmlSequence") {
-                return Err(boxes::unported("a SysML sequence view"));
-            }
+            // UML's sequence diagram, or SysML's sequence view (SysML 7/10), drawn the same.
+            let notation = match get("notation").and_then(Value::as_str) {
+                Some("sysmlSequence") => "sysmlSequence",
+                _ => "umlSequence",
+            };
             let lifelines = get("lifelines")
                 .and_then(Value::as_array)
                 .map_or(&[][..], Vec::as_slice);
             // Opened first, as the editor shows the view a sequence diagram is added beside.
             let opened = boxes::open_view(ws, view)?;
-            match i::add_interaction(&opened, view, name, lifelines)? {
+            match i::add_interaction(&opened, view, name, lifelines, notation)? {
                 Cow::Borrowed(_) => Cow::Borrowed(ws),
                 Cow::Owned(added) => Cow::Owned(added),
             }

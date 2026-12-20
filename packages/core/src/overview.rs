@@ -16,7 +16,7 @@ use crate::uml;
 
 /// `interactionNotation`: the drawing a view of an interaction is, a sequence diagram unless its
 /// notation says another; none for a view of none.
-fn interaction_notation(view: &View) -> Option<&str> {
+pub(crate) fn interaction_notation(view: &View) -> Option<&str> {
     view.interaction.as_ref()?;
     Some(match view.notation.as_deref() {
         Some(n) if INTERACTION_NOTATIONS.contains(&n) => n,

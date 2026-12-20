@@ -1,8 +1,10 @@
-//! `diagramImported` for a plain diagram, as `importDiagram` in
-//! `packages/model/src/diagram/workspace.ts` makes it: the boxes and relationships of a file
-//! (Mermaid, D2, Structurizr DSL, a drawing) onto a view, with a boundary, frames and the boxes
-//! inside others on views of their own. What a plain workspace cannot hold (UML, SysML, an
-//! interaction, a notation, drawn figures) and a deployment diagram answer "not ported".
+//! `diagramImported`, as `importDiagram` in `packages/model/src/diagram/workspace.ts` makes it:
+//! the boxes and relationships of a file (Mermaid, D2, Structurizr DSL, XMI, a drawing) onto a
+//! view, with a boundary, frames and the boxes inside others on views of their own; their UML and
+//! SysML, the ports on their boxes, the constraints on relationships, the regions of a state, the
+//! notation of the view; a deployment diagram (`importDeployment`). An interaction is brought in by
+//! `imported_interactions.rs`, the interactions a diagram names after the boxes. A SysML text with
+//! its views and drawn figures answer "not ported" yet.
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -18,18 +20,23 @@ use crate::event::{Applied, NotApplied};
 use crate::frames::{self, GROUP_STYLES};
 use crate::js::{inherited, trim};
 use crate::model::{Connection, ModelObject, Point, Size, TableColumn, View, Workspace};
-use crate::opened::{can_show, ensure_view_inside, find_view_inside, is_within};
+use crate::opened::{can_show, ensure_view_inside, find_view_inside, frame_of, is_within};
+use crate::sysml_data;
+use crate::uml::{self, Side};
+use crate::uml_data;
+use crate::valid;
 
 fn unported(what: &str) -> NotApplied {
     NotApplied::Unported(format!("diagramImported: {what}"))
 }
 
 /// What a plain diagram has that `importDiagram` reads, read as it reads it.
-struct Element<'v> {
-    id: &'v str,
-    kind: &'v str,
-    name: &'v str,
-    description: Option<&'v str>,
+#[derive(Clone)]
+pub(crate) struct Element<'v> {
+    pub(crate) id: &'v str,
+    pub(crate) kind: &'v str,
+    pub(crate) name: &'v str,
+    pub(crate) description: Option<&'v str>,
     technology: Option<&'v str>,
     external: bool,
     shape: Option<&'v Value>,
@@ -39,6 +46,10 @@ struct Element<'v> {
     fill: Option<&'v Value>,
     icons: Option<&'v Value>,
     instances: Option<&'v Value>,
+    pub(crate) uml: Option<&'v Value>,
+    sysml: Option<&'v Value>,
+    region: Option<&'v Value>,
+    view_enclosing: Option<&'v Value>,
 }
 
 struct Relationship<'v> {
@@ -48,6 +59,9 @@ struct Relationship<'v> {
     technology: Option<&'v str>,
     colour: Option<&'v Value>,
     line: Option<&'v Value>,
+    uml: Option<&'v Value>,
+    sysml: Option<&'v Value>,
+    constraints: Option<&'v Value>,
 }
 
 struct Boundary<'v> {
@@ -55,6 +69,7 @@ struct Boundary<'v> {
     kind: &'v str,
     name: &'v str,
     members: Vec<&'v str>,
+    uml: Option<&'v Value>,
 }
 
 struct Frame<'v> {
@@ -66,12 +81,28 @@ struct Frame<'v> {
     colour: Option<&'v Value>,
 }
 
-struct Diagram<'v> {
-    elements: Vec<Element<'v>>,
+/// An interaction a diagram names (`Diagram.referred`, #43): a sequence diagram of its own.
+pub(crate) struct Referred<'v> {
+    pub(crate) id: &'v str,
+    pub(crate) name: &'v str,
+    pub(crate) boxes: Vec<Element<'v>>,
+    pub(crate) interaction: Option<&'v Value>,
+    pub(crate) notation: Option<&'v Value>,
+    pub(crate) owner: Option<&'v Value>,
+}
+
+pub(crate) struct Diagram<'v> {
+    pub(crate) elements: Vec<Element<'v>>,
     relationships: Vec<Relationship<'v>>,
     boundary: Option<Boundary<'v>>,
     enclosing: Option<Boundary<'v>>,
     frames: Vec<Frame<'v>>,
+    pub(crate) notation: Option<&'v Value>,
+    pub(crate) title: Option<&'v Value>,
+    pub(crate) interaction: Option<&'v Value>,
+    pub(crate) referred: Vec<Referred<'v>>,
+    /// C4's deployment diagram (`isDeployment`): its nodes nest, what is deployed in them is an instance (J91).
+    deployment: bool,
 }
 
 /// A text the reference takes as it is: absent, or a string. Anything else it would carry along
@@ -97,26 +128,11 @@ fn texts<'v>(value: Option<&'v Value>, what: &str) -> Applied<Vec<&'v str>> {
         .ok_or_else(|| unported(&format!("{what} that are no list of texts")))
 }
 
-/// What only a diagram the gate `plain` keeps out has.
-const NOT_PLAIN: &[&str] = &[
-    "notation",
-    "interaction",
-    "communication",
-    "inlineMessages",
-    "referred",
-    "profiles",
-    "layout",
-    "sysmlSource",
-    "sysmlViews",
-];
-const ELEMENT_NOT_PLAIN: &[&str] = &[
-    "uml",
-    "sysml",
-    "svg",
-    "drawnText",
-    "viewEnclosing",
-    "region",
-];
+/// What the core does not import yet: a SysML text and its views. (What a diagram says of its
+/// profiles, its layout and how its messages were written the import of boxes reads not.)
+const NOT_PORTED: &[&str] = &["sysmlSource", "sysmlViews"];
+/// Of an element: what a drawing keeps as drawn (J180, J181).
+const ELEMENT_NOT_PORTED: &[&str] = &["svg", "drawnText"];
 
 fn boundary(value: Option<&Value>) -> Applied<Option<Boundary<'_>>> {
     let Some(value) = value else {
@@ -125,38 +141,43 @@ fn boundary(value: Option<&Value>) -> Applied<Option<Boundary<'_>>> {
     let Value::Object(b) = value else {
         return Err(unported("a boundary that is no object"));
     };
-    if b.contains_key("uml") {
-        return Err(unported("a boundary in UML"));
-    }
     Ok(Some(Boundary {
         id: required_text(b, "id")?,
         kind: required_text(b, "kind")?,
         name: required_text(b, "name")?,
         members: texts(b.get("members"), "members")?,
+        uml: b.get("uml"),
     }))
 }
 
-/// The diagram of the event, or "not ported" for what the core does not read.
-fn read(value: &Value) -> Applied<Diagram<'_>> {
-    let Value::Object(diagram) = value else {
-        return Err(unported("a diagram that is no object"));
-    };
-    if let Some(key) = NOT_PLAIN.iter().find(|key| diagram.contains_key(**key)) {
-        return Err(unported(&format!("a diagram with {key}")));
+impl<'v> Diagram<'v> {
+    /// `{ level: 'context', elements: boxes, relationships: [], interaction }`: an interaction a
+    /// diagram names, brought in as a diagram of its own.
+    pub(crate) fn of_boxes(elements: Vec<Element<'v>>, interaction: Option<&'v Value>) -> Self {
+        Diagram {
+            elements,
+            relationships: Vec::new(),
+            boundary: None,
+            enclosing: None,
+            frames: Vec::new(),
+            notation: None,
+            title: None,
+            interaction,
+            referred: Vec::new(),
+            deployment: false,
+        }
     }
-    if diagram.get("level").and_then(Value::as_str) == Some("deployment") {
-        return Err(unported("a deployment diagram"));
-    }
-    let elements = diagram
-        .get("elements")
-        .and_then(Value::as_array)
-        .ok_or_else(|| unported("elements that are no list"))?
+}
+
+/// The elements of a diagram, or the boxes of an interaction it names, read as `importDiagram` reads them.
+fn read_elements(elements: &[Value]) -> Applied<Vec<Element<'_>>> {
+    elements
         .iter()
         .map(|element| {
             let Value::Object(e) = element else {
                 return Err(unported("an element that is no object"));
             };
-            if let Some(key) = ELEMENT_NOT_PLAIN.iter().find(|key| e.contains_key(**key)) {
+            if let Some(key) = ELEMENT_NOT_PORTED.iter().find(|key| e.contains_key(**key)) {
                 return Err(unported(&format!("an element with {key}")));
             }
             let id = required_text(e, "id")?;
@@ -183,9 +204,61 @@ fn read(value: &Value) -> Applied<Diagram<'_>> {
                 fill: e.get("fill"),
                 icons: e.get("icons"),
                 instances: e.get("instances"),
+                uml: e.get("uml"),
+                sysml: e.get("sysml"),
+                region: e.get("region"),
+                view_enclosing: e.get("viewEnclosing"),
             })
         })
-        .collect::<Applied<Vec<_>>>()?;
+        .collect()
+}
+
+/// The interactions a diagram names, by their ids in the file; what the reference would read
+/// otherwise than as an object of them is not ported.
+fn read_referred(value: Option<&Value>) -> Applied<Vec<Referred<'_>>> {
+    let all = match value {
+        None | Some(Value::Null) => return Ok(Vec::new()),
+        Some(Value::Object(all)) => all,
+        Some(_) => return Err(unported("interactions named that are no object")),
+    };
+    all.iter()
+        .map(|(id, one)| {
+            let Value::Object(one) = one else {
+                return Err(unported("an interaction named that is no object"));
+            };
+            if inherited(id) {
+                return Err(unported("an interaction named as what every object has"));
+            }
+            let boxes = one
+                .get("boxes")
+                .and_then(Value::as_array)
+                .ok_or_else(|| unported("boxes of an interaction named that are no list"))?;
+            Ok(Referred {
+                id,
+                name: required_text(one, "name")?,
+                boxes: read_elements(boxes)?,
+                interaction: one.get("interaction"),
+                notation: one.get("notation"),
+                owner: one.get("owner"),
+            })
+        })
+        .collect()
+}
+
+/// The diagram of the event, or "not ported" for what the core does not read.
+pub(crate) fn read(value: &Value) -> Applied<Diagram<'_>> {
+    let Value::Object(diagram) = value else {
+        return Err(unported("a diagram that is no object"));
+    };
+    if let Some(key) = NOT_PORTED.iter().find(|key| diagram.contains_key(**key)) {
+        return Err(unported(&format!("a diagram with {key}")));
+    }
+    let elements = read_elements(
+        diagram
+            .get("elements")
+            .and_then(Value::as_array)
+            .ok_or_else(|| unported("elements that are no list"))?,
+    )?;
     let relationships = diagram
         .get("relationships")
         .and_then(Value::as_array)
@@ -195,12 +268,6 @@ fn read(value: &Value) -> Applied<Diagram<'_>> {
             let Value::Object(r) = relationship else {
                 return Err(unported("a relationship that is no object"));
             };
-            if ["uml", "sysml", "constraints"]
-                .iter()
-                .any(|key| r.contains_key(*key))
-            {
-                return Err(unported("a relationship in UML or SysML"));
-            }
             Ok(Relationship {
                 from: required_text(r, "from")?,
                 to: required_text(r, "to")?,
@@ -208,6 +275,9 @@ fn read(value: &Value) -> Applied<Diagram<'_>> {
                 technology: optional_text(r, "technology")?,
                 colour: r.get("colour"),
                 line: r.get("line"),
+                uml: r.get("uml"),
+                sysml: r.get("sysml"),
+                constraints: r.get("constraints"),
             })
         })
         .collect::<Applied<Vec<_>>>()?;
@@ -237,6 +307,11 @@ fn read(value: &Value) -> Applied<Diagram<'_>> {
         boundary: boundary(diagram.get("boundary"))?,
         enclosing: boundary(diagram.get("enclosing"))?,
         frames,
+        notation: diagram.get("notation"),
+        title: diagram.get("title"),
+        interaction: diagram.get("interaction"),
+        referred: read_referred(diagram.get("referred"))?,
+        deployment: diagram.get("level").and_then(Value::as_str) == Some("deployment"),
     })
 }
 
@@ -285,7 +360,7 @@ fn members_in_order(diagram: &Diagram, members: &[&str]) -> bool {
 }
 
 /// `validateDiagram`, for what a plain diagram has: whether the reference takes it.
-fn is_valid(diagram: &Diagram) -> bool {
+pub(crate) fn is_valid(diagram: &Diagram) -> bool {
     let mut ids: HashSet<&str> = HashSet::new();
     for element in &diagram.elements {
         if !is_element_id(element.id) || !ids.insert(element.id) {
@@ -350,8 +425,14 @@ fn is_valid(diagram: &Diagram) -> bool {
             }
         }
         if let Some(on) = element.attached_to {
-            // A sticky note only: a port (J109) is UML or SysML, which come in no plain diagram.
-            if element.shape.and_then(Value::as_str) != Some("stickyNote") {
+            // A sticky note, or a UML port on its box's border (J109).
+            fn metaclass(data: Option<&Value>) -> Option<&Value> {
+                data.and_then(|d| d.get("metaclass"))
+            }
+            if element.shape.and_then(Value::as_str) != Some("stickyNote")
+                && metaclass(element.uml) != Some(&json!("Port"))
+                && metaclass(element.sysml) != Some(&json!("PortUsage"))
+            {
                 return false;
             }
             let on = on.as_str().and_then(find);
@@ -364,6 +445,87 @@ fn is_valid(diagram: &Diagram) -> bool {
                 _ => return false,
             }
         }
+    }
+    for element in &diagram.elements {
+        if element.view_enclosing.is_some_and(|v| !v.is_boolean()) {
+            return false;
+        }
+        if let Some(region) = element.region
+            && (element.inside.is_none() || !region.as_str().is_some_and(|r| !trim(r).is_empty()))
+        {
+            return false;
+        }
+        // A diagram names a constraint's relationship there (#42): it has no ids of relationships.
+        if let Some(uml) = element.uml
+            && (!valid::uml_element_ok(uml) || uml.get("connection").is_some())
+        {
+            return false;
+        }
+        if element
+            .sysml
+            .is_some_and(|sysml| !valid::sysml_element_ok(sysml))
+        {
+            return false;
+        }
+    }
+    // Each constraint a relationship names is a constraint of the diagram, on one relationship.
+    let mut constraining: HashSet<&str> = HashSet::new();
+    for r in &diagram.relationships {
+        let Some(constraints) = r.constraints else {
+            continue;
+        };
+        let Some(constraints) = constraints.as_array().filter(|c| !c.is_empty()) else {
+            return false;
+        };
+        for id in constraints {
+            let note = id.as_str().and_then(find);
+            let Some(note) = note.filter(|note| {
+                note.uml.and_then(|u| u.get("metaclass")) == Some(&json!("Constraint"))
+            }) else {
+                return false;
+            };
+            if !constraining.insert(note.id) {
+                return false;
+            }
+        }
+    }
+    if diagram
+        .notation
+        .is_some_and(|n| !among(boxes::VIEW_NOTATIONS, Some(n)))
+    {
+        return false;
+    }
+    // An interaction's lifelines are elements of the file; those of one it names are its boxes.
+    if diagram
+        .interaction
+        .is_some_and(|interaction| !valid::interaction_ok(interaction, &ids))
+    {
+        return false;
+    }
+    for one in &diagram.referred {
+        let mut named: HashSet<&str> = HashSet::new();
+        if one
+            .boxes
+            .iter()
+            .any(|b| !is_element_id(b.id) || !named.insert(b.id))
+            || !one
+                .interaction
+                .is_some_and(|interaction| valid::interaction_ok(interaction, &named))
+            || one
+                .notation
+                .is_some_and(|n| !among(boxes::VIEW_NOTATIONS, Some(n)))
+            || one
+                .owner
+                .is_some_and(|owner| !owner.as_str().is_some_and(|o| ids.contains(o)))
+        {
+            return false;
+        }
+    }
+    let uml_ok = |b: &Boundary| b.uml.is_none_or(valid::uml_element_ok);
+    if diagram.boundary.as_ref().is_some_and(|b| !uml_ok(b))
+        || diagram.enclosing.as_ref().is_some_and(|b| !uml_ok(b))
+    {
+        return false;
     }
     if let Some(boundary) = &diagram.boundary
         && (!is_element_id(boundary.id)
@@ -419,6 +581,8 @@ fn is_valid(diagram: &Diagram) -> bool {
     diagram.relationships.iter().all(|r| {
         (r.colour.is_none() || among(LINE_COLOURS, r.colour))
             && (r.line.is_none() || among(LINE_STYLES, r.line))
+            && r.uml.is_none_or(valid::uml_connection_ok)
+            && r.sysml.is_none_or(valid::sysml_connection_ok)
             && [r.from, r.to]
                 .iter()
                 .all(|end| ids.contains(end) || boundary_id == Some(*end))
@@ -555,7 +719,8 @@ fn place_each(view: &View, cards: &[Card]) -> View {
     out
 }
 
-/// `importDiagram` for a plain diagram, on a view that is open.
+/// `importDiagram` for a plain diagram, on a view that is open, and the interactions it names
+/// after it (`importNamedInteractions`).
 pub fn import_diagram<'a>(
     ws: &'a Workspace,
     view_id: &str,
@@ -565,13 +730,31 @@ pub fn import_diagram<'a>(
     as_drawn: bool,
 ) -> Applied<Cow<'a, Workspace>> {
     let diagram = read(value.ok_or_else(|| unported("no diagram"))?)?;
+    let imported = import_boxes(ws, view_id, &diagram, places_value, inside_value, as_drawn)?;
+    crate::imported_interactions::import_named_interactions(ws, imported, view_id, &diagram, None)
+}
+
+fn import_boxes<'a>(
+    ws: &'a Workspace,
+    view_id: &str,
+    diagram: &Diagram,
+    places_value: Option<&Value>,
+    inside_value: Option<&Value>,
+    as_drawn: bool,
+) -> Applied<Cow<'a, Workspace>> {
     let places = read_places(places_value)?;
     let inside_places = read_places(inside_value)?;
     let Some(view) = find_view(ws, view_id) else {
         return Ok(Cow::Borrowed(ws));
     };
-    if !is_valid(&diagram) {
+    if !is_valid(diagram) {
         return Ok(Cow::Borrowed(ws));
+    }
+    if diagram.deployment {
+        if view.flow.is_some() {
+            return Ok(Cow::Borrowed(ws));
+        }
+        return import_deployment(ws, &view.clone(), diagram, places_value, &places);
     }
     let view = view.clone();
     // A frame inside itself (refused nowhere) the reference walks for ever.
@@ -610,6 +793,7 @@ pub fn import_diagram<'a>(
                     kind: boundary.kind.to_string(),
                     name: boundary.name.to_string(),
                     parent: scope.map(|s| s.id.clone()),
+                    uml: uml_data::tidy_uml_element(boundary.uml),
                     ..ModelObject::default()
                 });
                 id
@@ -635,8 +819,22 @@ pub fn import_diagram<'a>(
         ids.insert(element.id, id);
     }
     for element in &diagram.elements {
+        // A port stuck on a box of the file is a part of that box (J109), and stands on it.
+        let uml = uml_data::tidy_uml_element(element.uml);
+        let sysml = sysml_data::tidy_element(element.sysml);
+        let port = uml::is_port(Some(&ModelObject {
+            uml: element.uml.cloned(),
+            sysml: element.sysml.cloned(),
+            ..ModelObject::default()
+        }));
+        let stuck = element
+            .attached_to
+            .and_then(Value::as_str)
+            .filter(|_| port)
+            .and_then(|on| ids.get(on).cloned());
         let parent = match element.inside.and_then(Value::as_str) {
             Some(inside) => ids.get(inside).cloned(),
+            None if stuck.is_some() => stuck,
             None if members.contains(element.id) => frame.clone(),
             None => outside.clone(),
         };
@@ -674,12 +872,16 @@ pub fn import_diagram<'a>(
             } else {
                 boxes::valid_icons(ws, element.icons).filter(|icons| !icons.is_empty())
             },
+            uml,
+            sysml,
             ..ModelObject::default()
         });
     }
     let mut next = ws.model.connections.len() + 1;
     let mut used: HashSet<String> = ws.model.connections.iter().map(|c| c.id.clone()).collect();
     let mut connections: Vec<Connection> = Vec::new();
+    // A constraint on a relationship (#42) names the connection made of it.
+    let mut constrained: HashMap<String, String> = HashMap::new();
     for r in &diagram.relationships {
         let (from, to) = (ids[r.from].clone(), ids[r.to].clone());
         // A card connected with itself is kept only where the file says so (J105).
@@ -692,6 +894,16 @@ pub fn import_diagram<'a>(
         let id = format!("c{next}");
         next += 1;
         used.insert(id.clone());
+        for note in r
+            .constraints
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            if let Some(note) = note.as_str().and_then(|note| ids.get(note)) {
+                constrained.insert(note.clone(), id.clone());
+            }
+        }
         connections.push(Connection {
             id,
             from,
@@ -700,8 +912,18 @@ pub fn import_diagram<'a>(
             technology: r.technology.map(str::to_string),
             colour: r.colour.and_then(Value::as_str).map(str::to_string),
             line: r.line.and_then(Value::as_str).map(str::to_string),
+            uml: uml_data::tidy_uml_connection(r.uml),
+            sysml: sysml_data::tidy_connection(r.sysml),
             ..Connection::default()
         });
+    }
+    for object in &mut objects {
+        if let Some(on) = constrained.get(&object.id)
+            && let Some(Value::Object(uml)) = &mut object.uml
+            && uml.get("metaclass") == Some(&json!("Constraint"))
+        {
+            uml.insert("connection".to_string(), json!(on));
+        }
     }
 
     let mut result = ws.clone();
@@ -725,10 +947,11 @@ pub fn import_diagram<'a>(
                 only: Option<&str>|
      -> Applied<View> {
         let wanted_of = |id: &str| by_new.get(id).and_then(|file| wanted.get(file)).copied();
+        // A port of the box the view is inside goes onto its frame with `withPorts`, as any port (J109).
         let lands: Vec<&ModelObject> = objects
             .iter()
             .filter(|o| only.is_none_or(|only| o.parent.as_deref() == Some(only)))
-            .filter(|o| lands_on(result, on_view, o))
+            .filter(|o| !uml::is_port(Some(o)) && lands_on(result, on_view, o))
             .collect();
         let landing: HashSet<&str> = lands.iter().map(|o| o.id.as_str()).collect();
         let on_a_card = |o: &ModelObject| {
@@ -741,7 +964,7 @@ pub fn import_diagram<'a>(
             .filter(|o| !on_a_card(o))
             .map(|o| {
                 let given = wanted_of(&o.id);
-                let own = (o.shape.as_deref() == Some("stickyNote")).then_some(STICKY_NOTE);
+                let own = uml::own_size_of(Some(o));
                 Card {
                     id: o.id.clone(),
                     at: given.map(|g| g.at),
@@ -767,6 +990,34 @@ pub fn import_diagram<'a>(
                 attached,
             );
         }
+        // A port on its box's border where the file has it, or on the frame (J109); one the file
+        // places nowhere and no other view shows, on the side its connectors go to (#44).
+        let point = |id: &str| wanted_of(id).map(|g| g.at);
+        let elsewhere = |port: &ModelObject| {
+            let owner = port.parent.as_deref().unwrap_or_default();
+            result.views.iter().any(|v| {
+                v.attached
+                    .as_ref()
+                    .and_then(|a| a.get(&port.id))
+                    .is_some_and(|on| on == owner)
+                    && is_placed(v, &port.id)
+                    && is_placed(v, owner)
+            })
+        };
+        let free: Vec<&ModelObject> = objects
+            .iter()
+            .filter(|o| {
+                uml::is_port(Some(o))
+                    && o.parent.is_some()
+                    && !is_placed(&shown, &o.id)
+                    && point(&o.id).is_none()
+                    && !elsewhere(o)
+            })
+            .collect();
+        if let Some(ported) = uml::with_ports(result, &shown, &point)? {
+            shown = ported;
+        }
+        shown = imported_ports(result, shown, &free);
         // A flow shows no connection of the model (J13).
         if shown.flow.is_none() {
             let added: Vec<String> = connections
@@ -778,7 +1029,14 @@ pub fn import_diagram<'a>(
         }
         Ok(shown)
     };
-    let shown = show(&result, &view, &places, None)?;
+    let mut shown = show(&result, &view, &places, None)?;
+    // A class diagram brought onto a view without a notation makes it one: its export writes it back so.
+    if let Some(notation) = diagram.notation.and_then(Value::as_str)
+        && view.notation.is_none()
+        && view.flow.is_none()
+    {
+        shown.notation = Some(notation.to_string());
+    }
     replace_view(&mut result, shown);
 
     // The frames of the file, the innermost made first, so that the one around takes it in whole.
@@ -908,12 +1166,290 @@ pub fn import_diagram<'a>(
         .collect();
     for holder in &holders {
         ensure_view_inside(&mut result, holder);
-        if let Some(inside) = find_view_inside(&result, holder).cloned() {
-            let shown = show(&result, &inside, &inside_places, Some(holder))?;
-            replace_view(&mut result, shown);
+        // A SysML box whose parts are connected opens onto an interconnection view (SysML 4/10, J152).
+        if let Some(opened) = find_view_inside(&result, holder)
+            && opened.notation.as_deref() == Some("sysmlGeneral")
+            && connects_parts(&result, holder)
+        {
+            let mut opened = opened.clone();
+            opened.notation = Some("sysmlInterconnection".to_string());
+            replace_view(&mut result, opened);
+        }
+        let Some(inside) = find_view_inside(&result, holder).cloned() else {
+            continue;
+        };
+        let shown = show(&result, &inside, &inside_places, Some(holder))?;
+        replace_view(&mut result, shown);
+        // The regions of a composite state (J105): a frame each on the view inside it.
+        let mut regions: Vec<(&str, Vec<Value>)> = Vec::new();
+        for element in &diagram.elements {
+            let (Some(region), Some(within)) = (
+                element.region.and_then(Value::as_str),
+                element.inside.and_then(Value::as_str),
+            ) else {
+                continue;
+            };
+            if by_new.get(holder.as_str()) != Some(&within) {
+                continue;
+            }
+            let id = json!(ids[element.id]);
+            match regions.iter_mut().find(|(name, _)| *name == region) {
+                Some((_, members)) => members.push(id),
+                None => regions.push((region, vec![id])),
+            }
+        }
+        for (name, members) in regions {
+            result = frames::group_cards(
+                &result,
+                &inside.id,
+                Some(&Value::Array(members)),
+                name,
+                None,
+                None,
+                None,
+                None,
+            )?
+            .into_owned();
+        }
+    }
+    // The switch of the box around the view inside a box (J96), as the file says it (SysML 3/10).
+    for element in &diagram.elements {
+        let Some(enclosing) = element.view_enclosing.and_then(Value::as_bool) else {
+            continue;
+        };
+        let id = &ids[element.id];
+        if boxes::object(&result, id).is_none_or(|o| o.parent.is_none()) {
+            continue;
+        }
+        ensure_view_inside(&mut result, id);
+        if let Some(inside) = find_view_inside(&result, id) {
+            let mut inside = inside.clone();
+            inside.enclosing = Some(enclosing);
+            replace_view(&mut result, inside);
         }
     }
     Ok(Cow::Owned(result))
+}
+
+/// `deploymentInstance`: the box of the workspace an element of a deployment diagram is an
+/// instance of, a container or software system in a node, of the same kind and name (J91).
+fn deployment_instance<'w>(
+    ws: &'w Workspace,
+    diagram: &Diagram,
+    element: &Element,
+) -> Option<&'w ModelObject> {
+    let in_node = element
+        .inside
+        .and_then(Value::as_str)
+        .and_then(|inside| diagram.elements.iter().find(|e| e.id == inside))
+        .is_some_and(|e| e.kind == "deploymentNode");
+    if !in_node || !matches!(element.kind, "container" | "softwareSystem") {
+        return None;
+    }
+    ws.model
+        .objects
+        .iter()
+        .find(|o| o.kind == element.kind && o.name == element.name)
+}
+
+/// `importDeployment`: a deployment diagram (Mermaid's C4Deployment) onto an open view (J91). Its
+/// nodes are new nodes, nested as in the file, the outermost on the open view; a container or
+/// software system in a node is an instance of the box of its kind and name, deployed there once
+/// more, else a new box of that node. A relationship the model has already is not made twice.
+fn import_deployment<'a>(
+    ws: &'a Workspace,
+    view: &View,
+    diagram: &Diagram,
+    places_value: Option<&Value>,
+    places: &HashMap<&str, Wanted>,
+) -> Applied<Cow<'a, Workspace>> {
+    let mut taken: HashSet<String> = ws.model.objects.iter().map(|o| o.id.clone()).collect();
+    let scope = view.scope.as_deref().and_then(|id| boxes::object(ws, id));
+    let mut ids: HashMap<&str, String> = HashMap::new();
+    let mut deployed_there: HashSet<&str> = HashSet::new();
+    for element in &diagram.elements {
+        let id = match deployment_instance(ws, diagram, element) {
+            Some(existing) => {
+                deployed_there.insert(element.id);
+                existing.id.clone()
+            }
+            None => {
+                let name = trim(element.name);
+                crate::gather::unique_id(
+                    if name.is_empty() { element.id } else { name },
+                    &mut taken,
+                )
+            }
+        };
+        ids.insert(element.id, id);
+    }
+    let objects: Vec<ModelObject> = diagram
+        .elements
+        .iter()
+        .filter(|e| !deployed_there.contains(e.id))
+        .map(|e| ModelObject {
+            id: ids[e.id].clone(),
+            kind: e.kind.to_string(),
+            name: e.name.to_string(),
+            parent: match e.inside.and_then(Value::as_str) {
+                Some(inside) => ids.get(inside).cloned(),
+                None => scope.map(|s| s.id.clone()),
+            },
+            description: e.description.map(str::to_string),
+            technology: e
+                .technology
+                .filter(|_| boxes::has_technology(e.kind))
+                .map(str::to_string),
+            instances: (e.kind == "deploymentNode")
+                .then(|| boxes::tidy_instances(e.instances))
+                .flatten(),
+            external: (boxes::can_be_external(e.kind) && e.external).then_some(true),
+            shape: e.shape.and_then(Value::as_str).map(str::to_string),
+            fill: e.fill.and_then(Value::as_str).map(str::to_string),
+            ..ModelObject::default()
+        })
+        .collect();
+    let mut connections = ws.model.connections.clone();
+    let mut used: HashSet<String> = connections.iter().map(|c| c.id.clone()).collect();
+    let mut next = connections.len() + 1;
+    for r in &diagram.relationships {
+        let (from, to) = (ids[r.from].clone(), ids[r.to].clone());
+        let label = r.label.map(str::to_string);
+        let technology = r.technology.map(str::to_string);
+        if from == to
+            || connections.iter().any(|c| {
+                c.from == from && c.to == to && c.label == label && c.technology == technology
+            })
+        {
+            continue;
+        }
+        while used.contains(&format!("c{next}")) {
+            next += 1;
+        }
+        let id = format!("c{next}");
+        next += 1;
+        used.insert(id.clone());
+        connections.push(Connection {
+            id,
+            from,
+            to,
+            label,
+            technology,
+            colour: r.colour.and_then(Value::as_str).map(str::to_string),
+            line: r.line.and_then(Value::as_str).map(str::to_string),
+            ..Connection::default()
+        });
+    }
+    let made: Vec<String> = connections[ws.model.connections.len()..]
+        .iter()
+        .map(|c| c.id.clone())
+        .collect();
+    let mut result = ws.clone();
+    result.model.objects.extend(objects);
+    result.model.connections = connections;
+    // The outermost elements on the open view, each at its place when that is free. The model
+    // keeps the place as the event gives it: one that says more than where is not ported.
+    let mut open = find_view(&result, &view.id)
+        .expect("the view is there")
+        .clone();
+    for element in diagram.elements.iter().filter(|e| e.inside.is_none()) {
+        let at = places.get(element.id).map(|w| w.at);
+        let raw = places_value.and_then(|p| p.get(element.id));
+        if raw
+            .and_then(Value::as_object)
+            .is_some_and(|p| p.keys().any(|k| k != "x" && k != "y"))
+        {
+            return Err(unported(
+                "a place of a deployment diagram that says more than where",
+            ));
+        }
+        let at = at.filter(|at| boxes::is_free(&open, *at, None, None));
+        open = boxes::place(&open, &ids[element.id], at, None)?;
+    }
+    replace_view(&mut result, open);
+    // Each node with what stands in it on its own view: its parts, and the instances deployed there.
+    for node in diagram
+        .elements
+        .iter()
+        .filter(|e| e.kind == "deploymentNode")
+    {
+        let node_id = ids[node.id].clone();
+        let children: Vec<&Element> = diagram
+            .elements
+            .iter()
+            .filter(|e| e.inside.and_then(Value::as_str) == Some(node.id))
+            .collect();
+        if children.is_empty() {
+            continue;
+        }
+        ensure_view_inside(&mut result, &node_id);
+        let inside_id = find_view_inside(&result, &node_id)
+            .expect("a view inside the node")
+            .id
+            .clone();
+        for child in children {
+            let child_id = &ids[child.id];
+            if deployed_there.contains(child.id) {
+                result = boxes::place_object(&result, &inside_id, child_id, boxes::PointArg::None)?
+                    .into_owned();
+            } else {
+                let inside = find_view_inside(&result, &node_id).expect("the view inside the node");
+                if !is_placed(inside, child_id) {
+                    let placed = boxes::place(inside, child_id, None, None)?;
+                    replace_view(&mut result, placed);
+                }
+            }
+        }
+    }
+    // Every view gets the connections between its cards that it shows.
+    let placed = result.clone();
+    for v in &mut result.views {
+        if v.flow.is_some() || v.interaction.is_some() {
+            continue;
+        }
+        let add: Vec<String> = made
+            .iter()
+            .filter(|id| {
+                let c = placed
+                    .model
+                    .connections
+                    .iter()
+                    .find(|c| &c.id == *id)
+                    .expect("made");
+                !v.connections.contains(id)
+                    && is_placed(v, &c.from)
+                    && is_placed(v, &c.to)
+                    && (v.id == view.id
+                        || crate::opened::holds(&placed, v, &c.from)
+                        || crate::opened::holds(&placed, v, &c.to))
+            })
+            .cloned()
+            .collect();
+        v.connections.extend(add);
+    }
+    Ok(Cow::Owned(result))
+}
+
+/// `connectsParts`: whether an interconnection line runs between two parts of a box, or their ports.
+fn connects_parts(ws: &Workspace, id: &str) -> bool {
+    let owned = |end: &str| {
+        let object = boxes::object(ws, end);
+        object.is_some_and(|o| o.parent.as_deref() == Some(id))
+            || (uml::is_port(object)
+                && object
+                    .and_then(|o| o.parent.as_deref())
+                    .and_then(|p| boxes::object(ws, p))
+                    .is_some_and(|p| p.parent.as_deref() == Some(id)))
+    };
+    ws.model.connections.iter().any(|c| {
+        sysml_data::is_interconnection_line(
+            c.sysml
+                .as_ref()
+                .and_then(|s| s.get("metaclass"))
+                .and_then(Value::as_str),
+        ) && owned(&c.from)
+            && owned(&c.to)
+    })
 }
 
 /// `landsOn`: on the Overview what stands inside no other; on the view inside an object that
@@ -926,4 +1462,238 @@ fn lands_on(ws: &Workspace, view: &View, object: &ModelObject) -> bool {
                 && (!is_within(ws, view, &object.id) || object.parent.as_ref() == Some(scope))
         }
     }
+}
+
+/// How far below a SysML card's top its ports on the left and the right begin: clear of its name
+/// (`SYSML_PORTS_TOP`).
+const SYSML_PORTS_TOP: f64 = 72.0;
+
+/// A port `portsAround` places: its size, the middle of what its connectors go to, the side it
+/// must stand on, the sides it may stand on.
+struct AroundPort {
+    id: String,
+    size: Size,
+    toward: Option<Point>,
+    side: Option<Side>,
+    sides: Option<[Side; 2]>,
+}
+
+fn side_index(side: Side) -> usize {
+    match side {
+        Side::Right => 0,
+        Side::Left => 1,
+        Side::Bottom => 2,
+        Side::Top => 3,
+    }
+}
+
+/// `portsAround`: where the ports of one box go that an import places nowhere (#44), each on the
+/// side its connectors go to, one wired to nothing on the side with fewest ports of those it may
+/// stand on, the ports of a side evenly along it in the order of what they go to.
+fn ports_around(
+    b: frames::Rect,
+    ports: &[AroundPort],
+    taken: [usize; 4],
+    top: f64,
+) -> Vec<(String, Point)> {
+    let mut count = taken;
+    // Each side the ports put on it, by their index, with where along it they go.
+    let mut sides: Vec<(Side, Vec<(usize, f64)>)> = Vec::new();
+    let mut put = |side: Side, port: usize, along: f64, count: &mut [usize; 4]| {
+        match sides.iter_mut().find(|(s, _)| *s == side) {
+            Some((_, on)) => on.push((port, along)),
+            None => sides.push((side, vec![(port, along)])),
+        }
+        count[side_index(side)] += 1;
+    };
+    let along_of = |side: Side, toward: Point| match side {
+        Side::Left | Side::Right => toward.y,
+        Side::Top | Side::Bottom => toward.x,
+    };
+    // A side of its own first: a SysML parameter's pin, `in` on the left, `out` on the right.
+    for (i, port) in ports.iter().enumerate() {
+        if let Some(side) = port.side {
+            let along = port.toward.map_or(f64::INFINITY, |t| along_of(side, t));
+            put(side, i, along, &mut count);
+        }
+    }
+    for (i, port) in ports.iter().enumerate() {
+        if let (Some(toward), None) = (port.toward, port.side) {
+            let side = uml::port_side(
+                b,
+                frames::Rect {
+                    x: toward.x,
+                    y: toward.y,
+                    width: 0.0,
+                    height: 0.0,
+                },
+            );
+            put(side, i, along_of(side, toward), &mut count);
+        }
+    }
+    for (i, port) in ports.iter().enumerate() {
+        if port.toward.is_some() || port.side.is_some() {
+            continue;
+        }
+        let all = [Side::Right, Side::Left, Side::Bottom, Side::Top];
+        let may: &[Side] = match &port.sides {
+            Some(sides) => sides,
+            None => &all,
+        };
+        let mut fewest = may[0];
+        for side in &may[1..] {
+            if count[side_index(*side)] < count[side_index(fewest)] {
+                fewest = *side;
+            }
+        }
+        put(fewest, i, f64::INFINITY, &mut count);
+    }
+    let mut places = Vec::new();
+    for (side, mut on) in sides {
+        // JavaScript's sort by `a.along - b.along`: two endless ones are alike.
+        on.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+        let n = on.len() as f64;
+        for (at, (port, _)) in on.iter().enumerate() {
+            let port = &ports[*port];
+            let part = (at as f64 + 1.0) / (n + 1.0);
+            let middle = match side {
+                Side::Left | Side::Right => Point {
+                    x: if side == Side::Left {
+                        b.x
+                    } else {
+                        b.x + b.width
+                    },
+                    y: b.y + top + part * (b.height - top),
+                },
+                Side::Top | Side::Bottom => Point {
+                    x: b.x + part * b.width,
+                    y: if side == Side::Top {
+                        b.y
+                    } else {
+                        b.y + b.height
+                    },
+                },
+            };
+            let wanted = Point {
+                x: middle.x - port.size.width / 2.0,
+                y: middle.y - port.size.height / 2.0,
+            };
+            places.push((port.id.clone(), uml::port_place(b, port.size, wanted)));
+        }
+    }
+    places
+}
+
+/// `importedPorts`: the ports of an import a file places nowhere and no other view shows (#44),
+/// already on their boxes by `withPorts`, each moved to the side of its box (a card, or the frame)
+/// its connectors go to, the others spread around the border.
+fn imported_ports(ws: &Workspace, view: View, free: &[&ModelObject]) -> View {
+    let ports: Vec<&ModelObject> = free
+        .iter()
+        .copied()
+        .filter(|port| is_placed(&view, &port.id))
+        .collect();
+    if ports.is_empty() {
+        return view;
+    }
+    let moving: HashSet<&str> = ports.iter().map(|port| port.id.as_str()).collect();
+    let objects: HashMap<&str, &ModelObject> = ws
+        .model
+        .objects
+        .iter()
+        .map(|o| (o.id.as_str(), o))
+        .collect();
+    let frame = view.scope.as_ref().map(|_| frame_of(ws, &view));
+    let box_of = |port: &ModelObject| -> Option<frames::Rect> {
+        let parent = port.parent.as_deref()?;
+        if Some(parent) == view.scope.as_deref() {
+            frame
+        } else if is_placed(&view, parent) {
+            Some(frames::card_box(&view, parent))
+        } else {
+            None
+        }
+    };
+    let middle = |b: frames::Rect| Point {
+        x: b.x + b.width / 2.0,
+        y: b.y + b.height / 2.0,
+    };
+    let at = |id: &str| -> Option<Point> {
+        if moving.contains(id)
+            && let Some(object) = objects.get(id)
+        {
+            return box_of(object).map(middle);
+        }
+        (is_placed(&view, id) && Some(id) != view.scope.as_deref())
+            .then(|| middle(frames::card_box(&view, id)))
+    };
+    let mut by_box: Vec<(&str, Vec<&ModelObject>)> = Vec::new();
+    for port in &ports {
+        let owner = port.parent.as_deref().expect("a port of a box");
+        match by_box.iter_mut().find(|(o, _)| *o == owner) {
+            Some((_, own)) => own.push(port),
+            None => by_box.push((owner, vec![port])),
+        }
+    }
+    let mut shown = view.clone();
+    for (owner, own) in &by_box {
+        let Some(b) = box_of(own[0]) else {
+            continue;
+        };
+        // The box's other ports, by side: those that stand there already.
+        let mut taken = [0usize; 4];
+        for other in &ws.model.objects {
+            if !uml::is_port(Some(other))
+                || other.parent.as_deref() != Some(*owner)
+                || moving.contains(other.id.as_str())
+                || !is_placed(&view, &other.id)
+            {
+                continue;
+            }
+            taken[side_index(uml::port_side(b, frames::card_box(&view, &other.id)))] += 1;
+        }
+        // On a SysML card a port wired to nothing stands on its left or its right, below its name.
+        let sysml_card = Some(*owner) != view.scope.as_deref()
+            && objects.get(owner).is_some_and(|o| o.sysml.is_some());
+        let wanted: Vec<AroundPort> = own
+            .iter()
+            .map(|port| {
+                let ends: Vec<Point> = ws
+                    .model
+                    .connections
+                    .iter()
+                    .filter_map(|c| {
+                        if c.from == port.id {
+                            Some(c.to.as_str())
+                        } else if c.to == port.id {
+                            Some(c.from.as_str())
+                        } else {
+                            None
+                        }
+                    })
+                    .filter_map(at)
+                    .collect();
+                let toward = (!ends.is_empty()).then(|| {
+                    let n = ends.len() as f64;
+                    Point {
+                        x: ends.iter().fold(0.0, |sum, p| sum + p.x) / n,
+                        y: ends.iter().fold(0.0, |sum, p| sum + p.y) / n,
+                    }
+                });
+                AroundPort {
+                    id: port.id.clone(),
+                    size: card_size(&view, &port.id),
+                    toward,
+                    side: crate::sysml::pin_side(port),
+                    sides: (sysml_card && crate::sysml::port_name_outside(port))
+                        .then_some([Side::Right, Side::Left]),
+                }
+            })
+            .collect();
+        let top = if sysml_card { SYSML_PORTS_TOP } else { 0.0 };
+        for (id, place) in ports_around(b, &wanted, taken, top) {
+            shown.positions.insert(id, place);
+        }
+    }
+    shown
 }

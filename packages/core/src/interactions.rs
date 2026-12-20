@@ -122,7 +122,7 @@ fn shaped_fragments(fragments: &[Value]) -> Applied<()> {
 // Reading one (after `shaped`).
 
 /// `isMessage`: `'kind' in fragment`.
-fn is_message(fragment: &Fields) -> bool {
+pub(crate) fn is_message(fragment: &Fields) -> bool {
     fragment.contains_key("kind")
 }
 
@@ -133,14 +133,14 @@ fn id_of(fragment: &Fields) -> &str {
         .unwrap_or_default()
 }
 
-fn fragments_of(interaction: &Value) -> &[Value] {
+pub(crate) fn fragments_of(interaction: &Value) -> &[Value] {
     interaction
         .get("fragments")
         .and_then(Value::as_array)
         .map_or(&[], Vec::as_slice)
 }
 
-fn lifelines_of(interaction: &Value) -> &[Value] {
+pub(crate) fn lifelines_of(interaction: &Value) -> &[Value] {
     interaction
         .get("lifelines")
         .and_then(Value::as_array)
@@ -160,7 +160,7 @@ fn lifeline_object(lifeline: &Value) -> Option<&str> {
 }
 
 /// `interactionMessages`: every message, top to bottom.
-fn messages(fragments: &[Value]) -> Vec<&Fields> {
+pub(crate) fn messages(fragments: &[Value]) -> Vec<&Fields> {
     let mut found = Vec::new();
     fn walk<'v>(fragments: &'v [Value], found: &mut Vec<&'v Fields>) {
         for f in fragments.iter().filter_map(Value::as_object) {
@@ -184,7 +184,7 @@ fn messages(fragments: &[Value]) -> Vec<&Fields> {
 }
 
 /// `combinedFragments`: every combined fragment, outer ones before those inside them, top to bottom.
-fn combined(fragments: &[Value]) -> Vec<&Fields> {
+pub(crate) fn combined(fragments: &[Value]) -> Vec<&Fields> {
     let mut found = Vec::new();
     fn walk<'v>(fragments: &'v [Value], found: &mut Vec<&'v Fields>) {
         for f in fragments.iter().filter_map(Value::as_object) {
@@ -399,18 +399,20 @@ fn drawing(mut ws: Workspace, interaction: &str, notation: &str) -> (Workspace, 
 }
 
 /// `addInteraction`: one more view of the box a view is about, a sequence diagram of a new
-/// interaction, the boxes `lifelines` names on it as its lifelines, in that order.
+/// interaction, in UML's notation or SysML's sequence view's, the boxes `lifelines` names on it
+/// as its lifelines, in that order.
 pub fn add_interaction<'a>(
     ws: &'a Workspace,
     like: &str,
     name: &str,
     lifelines: &[Value],
+    notation: &str,
 ) -> Applied<Cow<'a, Workspace>> {
     let Cow::Owned(added) = boxes::add_view(ws, like, name, false)? else {
         return Ok(Cow::Borrowed(ws));
     };
     let id = next_interaction_id(added.interactions.as_ref())?;
-    let (mut next, view) = drawing(added, &id, "umlSequence");
+    let (mut next, view) = drawing(added, &id, notation);
     next.interactions
         .get_or_insert_with(Record::new)
         .insert(id, json!({ "lifelines": [], "fragments": [] }));

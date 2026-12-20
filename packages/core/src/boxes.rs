@@ -1490,7 +1490,7 @@ pub fn copy_object<'a>(
 
 /// `placeableObjects` for one object: one of the model not on the view yet that the view may
 /// show; inside a deployment node also a card around its frame that can be deployed there.
-fn placeable(ws: &Workspace, view: &View, id: &str) -> bool {
+pub(crate) fn placeable(ws: &Workspace, view: &View, id: &str) -> bool {
     // A port comes with its box (J109), never by itself.
     let port = object(ws, id).is_some_and(|o| crate::uml::is_port(Some(o)) && o.parent.is_some());
     object(ws, id).is_some()
@@ -1609,7 +1609,11 @@ pub(crate) fn move_object<'a>(
         .filter(|n| !alone.contains(&n.as_str()))
         .collect();
     let stuck = is_attached(view, id);
-    if !stuck && !is_free_of(view, position, card_size(view, id), &[id]) {
+    // A part in its owner's card on an interconnection view (SysML 4/10) is in neither's way.
+    let nested = crate::nesting::nested_with(ws, view, id);
+    let mut except: Vec<&str> = vec![id];
+    except.extend(nested.iter().map(String::as_str));
+    if !stuck && !is_free_of(view, position, card_size(view, id), &except) {
         return Ok(Cow::Borrowed(ws));
     }
     let mut next = view.clone();

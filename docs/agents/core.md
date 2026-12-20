@@ -54,12 +54,9 @@ by one, a trim left out), see a check fail, put it back.
 
 A family can be ported before what it runs into. The boxes (`src/boxes.rs`), the frames of
 groups (`src/frames.rs`) and views inside a box with their neighbours, deployments, boundaries
-and System Context views (`src/opened.rs`, all from `workspace.ts`) take only a workspace
-without SysML views (`View.sysml`) and with no notation but C4's, UML's and SysML's general,
-action flow and state transition views (`plain` in `src/events.rs`; C4 is a hint only the hints
-read), and an event that brings no SysML view. For such a workspace the rest of `applyEvent`'s
-chain after a change (`keptNestedParts`, which nests parts on interconnection views only) leaves
-it as it is.
+and System Context views (`src/opened.rs`, all from `workspace.ts`) take a workspace with no
+notation but C4's, UML's and SysML's (`plain` in `src/events.rs`; C4 is a hint only the hints
+read) and no connection with messages or constraints of its own.
 So the chain is ported as far as it does something. Everything else answers "not ported". A family
 that takes on more widens the gate, and its cases move from "not ported yet" to "compared" in the
 count the differential prints.
@@ -70,8 +67,8 @@ its messages and its state changes along, on every drawing of the interaction. T
 stay JSON (`Value`), walked as JavaScript walks them; one not shaped as the model writes it
 answers "not ported". Where the model's functions check `view.interaction` (`removeCards`,
 `canLeaveOff`, `syncView`, `connectable`, `keptClearOfFrames`, `addExample`), the core does too.
-A workspace that comes whole may hold no interaction yet (`bare`): the core does not check one as
-`validateInteractions` does. The random logs start from the corpus's workspaces with the most of
+A workspace that comes whole has its interactions checked as `validateInteractions` and
+`validateInteractionView` check them (`src/valid.rs`). The random logs start from the corpus's workspaces with the most of
 interactions, and from one the model makes with its own events (`sequencedIn`: a sequence
 diagram, the same interaction as a communication and a timing diagram, a note stuck on a
 lifeline), and the boxes family has events aimed at their drawings (`onDrawings`).
@@ -85,9 +82,8 @@ keys in the order the model writes them, and compares order and all (`same_json`
 model calls `.trim()` on that is no text is "odd", as the reference throws. These have a family
 of their own in the random logs (`interactionsOf`, one log in eight, from a start that draws an
 interaction): each event mostly as the editor sends it, now and then with anything in it, or
-nearly every message added would be refused. Not ported yet: a SysML sequence view
-(`sysmlSequence`), an interaction read from a file (`diagramImported` with `interaction`,
-`importInteractionAnywhere`).
+nearly every message added would be refused. Not ported yet: an interaction read from a file
+(`diagramImported` with `interaction`, `importInteractionAnywhere`).
 
 UML (J105 to J116, #42) passes the gate too: `uml` data on boxes and lines, kept as JSON
 (`Value`) in the order the model writes its keys, tidied as `tidyUmlElement` and
@@ -101,8 +97,8 @@ another metaclass or a pseudostate (`objectKindChanged` with `uml`), a constrain
 line (`constraintAdded`, `src/constraint.rs`, its name read off its OCL with the model's regular
 expressions written out by hand), a profile's stereotype (`stereotypeDefined`,
 `src/profile.rs`), an interaction overview's node opened onto its interaction
-(`interactionOpened`, `src/overview.rs`). A workspace that comes whole may hold no UML yet
-(`bare`): the core does not check it as `umlElementProblem` does. The random logs start from the
+(`interactionOpened`, `src/overview.rs`). A workspace that comes whole has its UML checked as
+`umlElementProblem` and `umlConnectionProblem` check it (`src/valid.rs`). The random logs start from the
 corpus's workspaces with the most UML and from its interaction overviews, and the boxes family
 has the events of UML aimed at them (`umlOf`); a generator may give two steps in a row (a box
 made an overview's node, then opened).
@@ -119,19 +115,35 @@ chain after every change, the imported texts go along (`keptSysmlSources`) and a
 by a part def gets copies of the parts, ports and junctions the def owns, and of the lines between
 them, kept in step (`keptInheritedFeatures`, `src/inherited.rs`). The model tells a change of the
 views alone by the model's identity; the core by its value, which answers alike unless a change
-makes an equal model anew. Not ported yet: interconnection views (`sysmlInterconnection`, where
-parts nest in their owners' cards: `keptNestedParts`, and the copies placed there), SysML views
-(`View.sysml`, `viewSysmlSet`, `viewMoved`), the SysML sequence view. A workspace that comes whole
-may hold no SysML yet (`bare`). The random logs start from the corpus's workspaces with the most
-SysML and from one the model makes with its own events (`partsIn`: defs with parts, ports, a
-junction and lines, usages typed by them, by a qualified name too, a line to a copy, an action
-with pins), and the boxes family has the events of SysML aimed at them (`sysmlOf`).
+makes an equal model anew. On an interconnection view (`sysmlInterconnection`, SysML 4/10) the
+copies new to it come in off to the right of all, their ports where their members stand on a def's
+card (`shownView`); then, after the ports are stuck on their boxes, every part goes into its
+owner's card, a container moved takes what it holds along, grows round it with room for its
+title and pushes what it grew over below (`keptNestedParts`, `src/nesting.rs`), and the ports go
+round again; a card moved is in the way of none it nests with (`nestedWith`). A SysML view
+(SysML 8/10, `src/sysml_views.rs`) is added with its data, tidied as `tidySysmlView` tidies it,
+its notation by its rendering or type (a name JavaScript finds on every object, `constructor`,
+draws the general view, as the model's table lookup does) and what it exposes on a grid; its data
+is edited (`viewSysmlSet`, with what its filters say of its boxes) and it moves into another box
+with the views within it (`viewMoved`). A SysML sequence view is UML's sequence diagram in its own
+notation. A workspace that comes whole has its SysML checked as `sysmlElementProblem`,
+`sysmlConnectionProblem`, `sysmlViewProblem` and `sysmlSourceProblem` check it. The random logs start from the corpus's workspaces with
+the most SysML and from two the model makes with its own events (`partsIn`: defs with parts,
+ports, a junction and lines, usages typed by them, by a qualified name too, a line to a copy, an
+action with pins; once more with the Car drawn as an interconnection view), and the boxes family
+has the events of SysML aimed at them (`sysmlOf`).
 
 A workspace that comes whole (`checkpointLoaded`, `workspaceBrought`; `src/loaded.rs`) is read
 into the typed workspace first and then checked as `validateWorkspace` checks the JSON, after
-`mended`. What does not read, or reads with less than it said (a key no field knows, a `null`),
+`mended`; the form of its UML, SysML and interactions as `src/valid.rs` checks it, a yes or no
+for each of the model's `…Problem` functions (only whether something is wrong counts, not the
+words). What does not read, or reads with less than it said (a key no field knows, a `null`),
 what is not plain or holds a drawing, and a form of an earlier version that `upgrade` changes
-answer "not ported". So does a checkpoint alike to the workspace: the reference keeps the
+answer "not ported". The random logs load the starts of UML, SysML and interactions with one
+spot of that data changed (`DATA_BROKEN`, seeded), and a check loads each of them alone, with
+every kind of spot swept as well (`DATA_SWEPT`: each given values near its own, or taken off, or a
+key added; about 6,500 loads in 4 s): the core must find each well formed or not as the reference
+does. So does a checkpoint alike to the workspace: the reference keeps the
 workspace only when both are the same JSON text, keys in their order, which the core does not
 keep.
 
@@ -147,12 +159,27 @@ changed" as `gatherSources` does, by the model written as JSON text. The core co
 model, which is the same answer as long as the model's keys and each source link's come in the
 order the editor writes them; a loaded workspace whose do not answers "not ported".
 
-A diagram brought onto a view (`diagramImported`; `src/imported.rs`) is ported for what a plain
-workspace holds: boxes, relationships, a boundary, boxes inside others with the views inside
-them, frames of the file and sticky notes stuck on cards, at the places given or on free slots
-(`placeEach`). `validateDiagram` is ported for that: what it refuses changes nothing. A diagram
-with a notation, an interaction, UML, SysML or drawn figures, a deployment diagram (`importDeployment`)
-and anything the reference would read otherwise than as text or numbers answer "not ported".
+A diagram brought onto a view (`diagramImported`; `src/imported.rs`) is ported for boxes,
+relationships, a boundary, boxes inside others with the views inside them, frames of the file and
+sticky notes stuck on cards, at the places given or on free slots (`placeEach`); and for UML and
+SysML on boxes, lines and the boundary: a port stuck on its box (J109), placed by `withPorts`
+and, where the file places it nowhere, on the side its connectors go to (`importedPorts`,
+`portsAround`), the constraints a relationship names, the regions of a state (J105), the switch
+of the box around a view, a SysML box whose parts are connected opening onto an interconnection
+view, the notation of the file on a view of none; and a deployment diagram (`importDeployment`,
+J83): its nodes and artifacts, what each deploys and where, onto no flow. `validateDiagram` is
+ported for that: what it refuses changes nothing. An interaction (`src/imported_interactions.rs`,
+J107, #42) goes into the view when it draws one in the file's notation, else into a view of its own
+beside it named after the file; its participants are the boxes of their names, its messages and
+fragments come after those there with fresh ids, and what a timing diagram says is added. The
+interactions a diagram names (#43) come as sequence diagrams of their own, and the refs name them
+by their ids (`importNamedInteractions`, `interactionOfRef`). A SysML text and its views, drawn
+figures, a deployment's place that says more than where it stands, and anything the reference
+would read otherwise than as text or numbers answer "not ported". The random logs import the diagrams the exports write of the starts of UML and SysML and
+made-up ones of either (`modelled`, now and then with one fault), of deployments (`deployed`) and
+of interactions (`interacted`: lifelines, messages, fragments, refs, timing, the interactions they
+name; one fault in four), and two checks import those that carry UML or SysML, and the
+interactions, onto a few starts.
 Even an empty diagram makes a new workspace in the reference, and so in the core.
 
 The core's checks run after the tests of the other packages (the root `test`), not beside

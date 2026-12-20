@@ -185,9 +185,6 @@ import {
   sysmlViewMetaclassProblem,
   inheritedChangeProblem,
   inheritedFrom,
-  outsideNameBox,
-  portNameOutside,
-  sysmlTitle,
 } from '@drillgram/model'
 import type { DriftEntry } from '@drillgram/model'
 import type { BorderSide, BoxShape, Connection as ModelConnection, Diagram, DiagramFile, DiagramLayout, DrawnBox, ElementKind, FrameLook, GroupStyle, Hint, ModelObject, ObjectDetails, Point, PseudostateKind, SequenceNotation, Size, SysmlConnection, SysmlConnectionMetaclass, SysmlMetaclass, SysmlViewChange, UmlConnection, UmlMetaclass, ViewGroup, WorkspaceEvent } from '@drillgram/model'
@@ -240,6 +237,7 @@ import { useTagLens } from '../composables/useTagLens'
 import { hiddenOf, tagColour } from '../scene/reader'
 import { linesOfView } from '../scene/lines'
 import { cardsOfView } from '../scene/cards'
+import { boundaryOf, courseOf as courseAlong, enclosureOf, frameAround, framedOf, groupFramesOf, linesInside as linesInsideOf, tethersOf } from '../scene/frames'
 import { useHints } from '../composables/useHints'
 import { useBreadcrumbRoom } from '../composables/useBreadcrumbRoom'
 import { elementKey, holdHints } from '../lib/holdHints'
@@ -332,7 +330,7 @@ import { LEGIBLE_LABEL, LIT_LABEL, boxOfPlace, farLabels, litLabels, outOfTheWay
 import type { FarLabel, FarLabelInput } from './canvas/farLabels'
 import { boundaryNameAt, boundaryNameBox, clearOf, frameTag, groupNameAt, groupNameBox, namesInTheWay, type GrownGroupName } from './canvas/frameNames'
 import { CANVAS_ACTIONS, CANVAS_AGENT_TOUCHED, CANVAS_DECISIONS, CANVAS_DRAG, CANVAS_FADED, CANVAS_FAR_LABELS, CANVAS_LIT_LABELS, CANVAS_POINTED_LABELS, CANVAS_HINTS, CANVAS_NOTE_TARGET, CANVAS_STEREOTYPES } from './canvas/types'
-import { clearOfCards, noteTarget, tether, tetherToLine } from './canvas/notes'
+import { clearOfCards, noteTarget } from './canvas/notes'
 import type { CanvasActions, ConnectionEdge, ObjectNode } from './canvas/types'
 import { arrangeInBackground, routeInBackground, useLayoutEngine } from '../composables/useLayoutEngine'
 import { laidOnPage } from '../lib/lineRouter'
@@ -2472,40 +2470,11 @@ watch([workspace, viewId, notesHidden, hiddenByTags, perspectiveGroup, frozen, s
 // a boundary. It goes around the cards that belong to the object, where they are now, a dragged
 // one included; a card from elsewhere that was added to the diagram stands outside or on it.
 const BOUNDARY_ROOM = FRAME
-/** The object the open diagram is about, when it is drawn as a frame, and what is inside it. */
-const framed = computed(() => {
-  const { scope } = view.value
-  if (scope === undefined) return undefined
-  const objects = new Map(workspace.value.model.objects.map((object) => [object.id, object]))
-  const about = objects.get(scope)
-  if (!about) return undefined
-  // Its parts; inside a deployment node also what is deployed in it (J83).
-  const ws = workspace.value
-  const viewOf = view.value.id
-  const isInside = (id: string) => holdsCard(ws, viewOf, id)
-  // A SysML view shows what it exposes (SysML 8/10): where that is none of its box's own, the box
-  // is no frame around it, which would stand empty over its cards.
-  if (view.value.sysml !== undefined && !Object.keys(view.value.positions).some(isInside)) return undefined
-  // What the frame is drawn around: its cards, no sticky note (J69).
-  const sizes = (id: string) => isInside(id) && !isStickyNote(objects.get(id))
-  return { about, isInside, sizes, parentOf: (id: string) => objects.get(id)?.parent }
-})
-/**
- * What runs between two cards inside the frame is inside too: the connector's line (its points)
- * and its label. The frame is drawn around them as around its cards.
- */
-function linesInside(
-  isInside: (id: string) => boolean,
-  routeOf: (link: (typeof links.value)[number]) => { route: readonly Point[]; labelAt?: Point } | undefined,
-): Box[] {
-  const found: Box[] = []
-  for (const link of links.value) {
-    if (!isInside(link.from) || !isInside(link.to)) continue
-    const drawn = routeOf(link)
-    for (const point of drawn?.route ?? []) found.push({ ...point, width: 0, height: 0 })
-    if (drawn?.labelAt && link.label) found.push({ ...drawn.labelAt, ...labelSize(link.label) })
-  }
-  return found
+/** The object the open diagram is about, when it is drawn as a frame, and what is inside it (scene/frames.ts). */
+const framed = computed(() => framedOf(workspace.value, viewId.value))
+/** What runs between two cards inside the frame, which it goes around too (scene/frames.ts). */
+function linesInside(isInside: (id: string) => boolean, routeOf: (link: (typeof links.value)[number]) => { route: readonly Point[]; labelAt?: Point } | undefined): Box[] {
+  return linesInsideOf(links.value, isInside, routeOf, labelSize)
 }
 
 /** The opened box has no part here yet, whatever stands around it: its frame says so (J3). */
@@ -2516,35 +2485,18 @@ const frameEmpty = computed(() => {
 
 /** The ports of the opened box, which stand on its frame (J109; placed there below, `framePortPlaces`). */
 const onFrame = computed(() => new Set(framePorts(workspace.value, viewId.value)))
-const boundary = computed(() => {
-  if (!framed.value) return undefined
-  // As a sequence diagram (J97): around the participants inside the box and their lifelines; none without any.
-  if (sequence.value) {
-    const around = sequence.value.boundary
-    const { about } = framed.value
-    return around && { name: about.name, kind: about.kind, tag: frameTag(about), instances: about.instances, ...around }
-  }
-  const { about, sizes } = framed.value
-  // The box's own ports stand on its frame (J109), not in it: the frame is around the rest.
-  const ports = onFrame.value
-  const within = (id: string) => sizes(id) && !ports.has(id)
-  const boxOf = (node: (typeof nodes.value)[number]) => ({
-    ...node.position,
-    width: typeof node.width === 'number' ? node.width : CARD.width,
-    height: typeof node.height === 'number' ? node.height : CARD.height,
-  })
-  const byId = new Map(nodes.value.map((node) => [node.id, node]))
-  const objects = new Map(workspace.value.model.objects.map((object) => [object.id, object]))
-  const inner = nodes.value.filter((node) => within(node.id))
-  // The names of their ports that stand outside them (SysML) are inside it too.
-  const names = inner.flatMap((node) => {
-    const port = objects.get(node.id)
-    const owner = port?.parent === undefined ? undefined : byId.get(port.parent)
-    return port && owner && portNameOutside(port) ? [outsideNameBox(boxOf(owner), boxOf(node), sysmlTitle(port.name, port.sysml))] : []
-  })
-  const cards = [...inner.map(boxOf), ...names]
-  return { name: about.name, kind: about.kind, tag: frameTag(about), instances: about.instances, ...frameAround(cards, linesInside(within, (link) => routes.value.get(link.id))) }
-})
+/** The cards where they stand now, a dragged one too: what the frames are drawn around. */
+const cardBoxes = computed(
+  () =>
+    new Map(
+      nodes.value.map((node) => [
+        node.id,
+        { ...node.position, width: typeof node.width === 'number' ? node.width : CARD.width, height: typeof node.height === 'number' ? node.height : CARD.height },
+      ]),
+    ),
+)
+/** The frame of the opened box (scene/frames.ts). */
+const boundary = computed(() => boundaryOf(workspace.value, viewId.value, cardBoxes.value, links.value, routes.value, labelSize, sequence.value))
 
 /**
  * What the frame of the opened box offers in its "More actions": what the box's card offers that
@@ -2559,43 +2511,10 @@ const frameActions = computed(() => {
   return [{ id: 'port', label: 'Add port', icon: SquarePlusIcon, run: () => startAddingPort(about.id) }]
 })
 
-/**
- * The frame of the opened box around its cards and what runs between them (`linesInside`). With
- * nothing inside yet it stands where the first card will.
- */
-function frameAround(cards: readonly Box[], lines: readonly Box[]): Box {
-  const all = [...(cards.length > 0 ? cards : [{ x: 40, y: 40, ...CARD }]), ...lines]
-  const left = Math.min(...all.map((card) => card.x)) - BOUNDARY_ROOM.side
-  const top = Math.min(...all.map((card) => card.y)) - BOUNDARY_ROOM.top
-  const right = Math.max(...all.map((card) => card.x + card.width)) + BOUNDARY_ROOM.side
-  const bottom = Math.max(...all.map((card) => card.y + card.height)) + BOUNDARY_ROOM.bottom
-  return { x: left, y: top, width: right - left, height: bottom - top }
-}
-
 // The box around the opened one (J96, the book's Fig 5-4): a dashed boundary around the frame and
 // the cards of its other parts, as C4 draws the software system around a container's components.
 // Everything else stands outside it; the model keeps it so (`enclosingStaysClear`).
-const enclosure = computed(() => {
-  const frame = boundary.value
-  const around = frame && enclosingOf(workspace.value, viewId.value)
-  if (!frame || !around) return undefined
-  const members = new Set(around.members)
-  const boxes = [
-    frame,
-    ...nodes.value
-      .filter((node) => members.has(node.id))
-      .map((node) => ({
-        ...node.position,
-        width: typeof node.width === 'number' ? node.width : CARD.width,
-        height: typeof node.height === 'number' ? node.height : CARD.height,
-      })),
-  ]
-  const x = Math.min(...boxes.map((b) => b.x)) - ENCLOSING_FRAME.side
-  const y = Math.min(...boxes.map((b) => b.y)) - ENCLOSING_FRAME.top
-  const right = Math.max(...boxes.map((b) => b.x + b.width)) + ENCLOSING_FRAME.side
-  const bottom = Math.max(...boxes.map((b) => b.y + b.height)) + ENCLOSING_FRAME.bottom
-  return { name: around.box.name, kind: around.box.kind, tag: frameTag(around.box), members, x, y, width: right - x, height: bottom - y }
-})
+const enclosure = computed(() => enclosureOf(workspace.value, viewId.value, boundary.value, cardBoxes.value))
 /** The card the boundary around stands as among the cards outside it, for the layout engine. */
 const ENCLOSURE_CARD = '\u0000enclosure'
 
@@ -2612,36 +2531,7 @@ function showEnclosing(shown: boolean) {
 // The frames of the groups, where the cards are now (a dragged one too): each around its cards
 // and the frames that stand in it (J79, `frameBoxes`). An outer frame first, so that it is drawn
 // under those in it.
-const groupFrames = computed(() => {
-  const groups = view.value.groups ?? []
-  const now = Object.fromEntries(
-    nodes.value.map((node) => [
-      node.id,
-      {
-        ...node.position,
-        width: typeof node.width === 'number' ? node.width : CARD.width,
-        height: typeof node.height === 'number' ? node.height : CARD.height,
-      },
-    ]),
-  )
-  const boxes = frameBoxes(view.value, now, noteIds.value)
-  const depth = (group: ViewGroup): number => {
-    let found = 0
-    for (let at = group.parent; at !== undefined && found < groups.length; at = groups.find((g) => g.id === at)?.parent) found++
-    return found
-  }
-  return groups
-    .flatMap((group) => {
-      const box = boxes.get(group.id)
-      if (!box) return []
-      const style = group.style && { id: group.style, ...GROUP_STYLE[group.style] }
-      // A colour of its own goes over its style's (J86); one without an opacity has a light fill.
-      const colour = group.colour
-      const opacity = group.opacity ?? (colour ? 10 : undefined)
-      return [{ id: group.id, name: group.name, type: group.type, style, colour, opacity, parent: group.parent, depth: depth(group), members: group.members, ...box }]
-    })
-    .sort((a, b) => a.depth - b.depth)
-})
+const groupFrames = computed(() => groupFramesOf(view.value, Object.fromEntries(cardBoxes.value), noteIds.value))
 
 // What the key says of the frames: each look on the diagram once. A frame with a colour of its
 // own (J86) is that look in that colour, not its plain or cloud look.
@@ -2658,46 +2548,11 @@ const frameKey = computed(() => {
 
 // Sticky notes (J69): a note dropped on a card sticks there and goes where the card goes. A
 // dashed line runs from it to that card, under the cards, where they are now (a dragged one too).
-const tethers = computed(() => {
-  const boxes = new Map(
-    nodes.value.map((node) => [
-      node.id,
-      {
-        ...node.position,
-        width: typeof node.width === 'number' ? node.width : CARD.width,
-        height: typeof node.height === 'number' ? node.height : CARD.height,
-      },
-    ]),
-  )
-  if (notesHidden.value) return []
-  // A port (J109) stands on its box's border: no line.
-  const stuck = Object.entries(view.value.attached ?? {}).flatMap(([note, on]) => {
-    if (!isNoteCard(note)) return []
-    const [a, b] = [boxes.get(note), boxes.get(on)]
-    const line = a && b ? tether(a, b) : undefined
-    return line ? [{ note, ...line }] : []
-  })
-  // A constraint on a line (#42): from its note to the middle of the line, where the view shows both.
-  const onLines = nodes.value.flatMap((node) => {
-    const on = node.data.uml?.metaclass === 'Constraint' ? node.data.uml.connection : undefined
-    const link = on === undefined ? undefined : links.value.find((one) => one.id === on)
-    const [note, from, to] = [boxes.get(node.id), link && boxes.get(link.from), link && boxes.get(link.to)]
-    if (!link || !note || !from || !to) return []
-    const middle = routePath(courseOf(link, from, to))
-    const line = tetherToLine(note, { x: middle.labelX, y: middle.labelY })
-    return line ? [{ note: node.id, ...line }] : []
-  })
-  return [...stuck, ...onLines]
-})
+const tethers = computed(() => (notesHidden.value ? [] : tethersOf(workspace.value, viewId.value, cardBoxes.value, links.value, routes.value)))
 
-/**
- * The points a connector runs through, from the outline of one card to the other's: along the
- * route the engine laid when it fits the cards, else with one bend (canvas/ConnectionEdge.vue).
- */
+/** The points a connector runs through, from the outline of one card to the other's (scene/frames.ts). */
 function courseOf(link: { id: string; from: string; to: string }, from: Box, to: Box): Point[] {
-  const drawn = routes.value.get(link.id)
-  const shape = (id: string) => nodes.value.find((node) => node.id === id)?.data.shape
-  return toOutlines(drawn !== undefined && joins(drawn.route, from, to) ? drawn.route : elbow(from, to), { ...from, shape: shape(link.from) }, { ...to, shape: shape(link.to) })
+  return courseAlong(link, from, to, routes.value, (id) => nodes.value.find((node) => node.id === id)?.data.shape)
 }
 
 /** The form that puts the selected cards in a frame is open (the toolbar's "Group"). */

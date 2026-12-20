@@ -11,16 +11,8 @@ import type { UmlShapeElement } from './structureShapes'
 import { INTERACTION_NODE_ABOUT, INTERACTION_NODE_LABEL } from './interactionNodes'
 import { SYSML_ABOUT, SYSML_ACTION_METACLASSES, SYSML_ACTION_PINS, SYSML_LABEL, SYSML_LIBRARY_METACLASSES, SYSML_STATE_METACLASSES } from './sysmlForm'
 
-export const KIND_LABEL: Record<ElementKind, string> = {
-  box: 'Box',
-  person: 'Person',
-  softwareSystem: 'Software System',
-  container: 'Container',
-  component: 'Component',
-  code: 'Code',
-  infrastructureNode: 'Infrastructure Node',
-  deploymentNode: 'Deployment Node',
-}
+import { KIND_LABEL } from '../../scene/kinds'
+export { KIND_LABEL }
 
 export const KIND_ICON: Record<ElementKind, Component> = {
   box: SquareIcon,

@@ -1,6 +1,5 @@
-import { FRAME, GROUP_FRAME, plainSysmlKeyword } from '@drillgram/model'
-import type { ElementKind, Point, SysmlElement } from '@drillgram/model'
-import { KIND_LABEL } from './kinds'
+import { FRAME, GROUP_FRAME } from '@drillgram/model'
+import type { Point } from '@drillgram/model'
 import type { Box } from './geometry'
 import { FAR_NAME_MOST } from './farLabels'
 
@@ -8,13 +7,7 @@ import { FAR_NAME_MOST } from './farLabels'
 // them as around a card, and no label lies on them (J42, J79). The frame itself is crossed by the
 // lines into it. Measured as the template draws them, with a text measure (`textWidth`).
 
-/**
- * What the frame of an opened box says it is, beside its name: SysML's keyword for a box that is
- * SysML («package», «part def»: J153), as its card says it; else its kind in brackets, as C4 writes it.
- */
-export function frameTag(box: { kind: ElementKind; sysml?: SysmlElement; uml?: object }): string {
-  return plainSysmlKeyword(box) ?? `[${KIND_LABEL[box.kind]}]`
-}
+export { frameTag } from '../../scene/frames'
 
 /** How wide a text is in a CSS font. */
 export type Measure = (text: string, font: string) => number

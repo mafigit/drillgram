@@ -2776,6 +2776,8 @@ Test: `apps/web/e2e/j87-notation-hints.spec.ts`
    "Paid", the interaction uses "Checkout" and "Refund" naming no interaction; control flows from
    "Start" to "Paid", from "Paid" to both uses, and from "Refund" back to "Start" ("again"). Open
    the hints, open "Checkout", go back and delete "again".
+11. In another in C4: the system "Shop" (described) and "Payments" (not). Press the count and,
+   before letting go, undo.
 
 Expected: soft, like MagicDraw's model validation but light. A rule set belongs to a shape
 library (C4, UML; OCL constraints register into the same engine later), checks only the
@@ -2790,7 +2792,7 @@ the card), which takes a press 24 px round its middle at full size (WCAG 2.5.8) 
 the count in the header ("1 hint", "3 hints", "Hints off"; at none its icon alone, as wide as
 "0 hints" so nothing beside it moves, named "No hints"; on a tablet or a phone
 the marker and the number, with the controls of the view: the header has no room there). The count opens
-the panel "Hints": one line per hint saying what is wrong and why ("Container 'API' has no
+the panel "Hints", though it changes as it is pressed (WebKit took no such press, #46): one line per hint saying what is wrong and why ("Container 'API' has no
 technology: C4 asks for one on every container"); pressing it opens the view and selects the
 card, or opens the line's label to be typed. Each hint has a pencil too, "Open its form"
 (not when locked): its view opens with the card and its form beside it, or with the line's form. Escape closes the

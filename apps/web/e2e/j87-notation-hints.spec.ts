@@ -98,6 +98,25 @@ test('J87 The count of hints changes, and no button beside it moves', async ({ e
   expect(consoleErrors).toEqual([])
 })
 
+test('J87 The count opens the hints though it changes under the press', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.setNotation('C4 diagram')
+  await editor.addElement('Software System', 'Shop', { description: 'Sells books' })
+  await editor.addElement('Software System', 'Payments')
+  await expect(editor.hintCount).toHaveAccessibleName('1 hint')
+  // Pressed, and before it is let go the count changes under the pointer, as a hint that waited
+  // for an edit to end comes in: an undo here. WebKit took no press at all when the words of the
+  // count were written anew between the two (#46): the hints did not open.
+  const count = (await editor.hintCount.boundingBox())!
+  await page.mouse.move(count.x + count.width / 2, count.y + count.height / 2)
+  await page.mouse.down()
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(editor.hintCount).toHaveAccessibleName('No hints')
+  await page.mouse.up()
+  await expect(editor.hintsPanel).toBeVisible()
+  expect(consoleErrors).toEqual([])
+})
+
 test('J87 A hint on a line opens the line, and one ignored here stays ignored after a reload', async ({ editor, page, consoleErrors }) => {
   const NO_LABEL = "Relationship 'Web' to 'API' has no label: C4 asks every relationship to say what it is for"
   const NO_PROTOCOL = "Relationship 'Web' to 'API' has no technology: C4 asks for the protocol between containers"

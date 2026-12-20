@@ -2098,6 +2098,140 @@ function importsOf(ws: Workspace): fc.Arbitrary<object>[] {
       interaction.fragments = [...said, ...combined]
       return diagram
     })
+  // A SysML v2 text as its import reads it (SysML 2/10 to 8/10): boxes with their origins in it,
+  // nested, with rows of ports and parameters, what C4 says of some; lines of membership, of SysML
+  // drawn their own way, plain ones; the views it defines, where they draw their boxes; a sequence
+  // view it names; the text with its files and what it keeps. One fault in four.
+  const SYSML_TEXT_FAULTS: ((d: Record<string, any>) => unknown)[] = [
+    (d) => (d.sysmlSource = { id: 's1' }),
+    (d) => (d.sysmlSource.files = [{ name: 'a.sysml', start: 3 }]),
+    (d) => (d.sysmlSource.layout = 3),
+    (d) => (d.sysmlSource.id = ' '),
+    (d) => (d.sysmlViews = [{ name: 'V', exposes: ['nobody'], sysml: { metaclass: 'ViewUsage' } }]),
+    (d) => (d.sysmlViews = [{ name: 'V', owner: 'nobody', exposes: [], sysml: { metaclass: 'ViewUsage' } }]),
+    (d) => (d.sysmlViews = [{ name: ' ', exposes: [], sysml: { metaclass: 'ViewUsage' } }]),
+    (d) => (d.sysmlViews = [{ name: 'V', exposes: [], within: 0, sysml: { metaclass: 'ViewUsage' } }]),
+    (d) => (d.sysmlViews = [{ name: 'V', exposes: [], sysml: { metaclass: 'PartUsage' } }]),
+    (d) => (d.sysmlViews = [{ name: 'V', exposes: [], notation: 'sysmlNothing', sysml: { metaclass: 'ViewUsage' } }]),
+    (d) => (d.sysmlViews = [{ name: 'V', exposes: [], places: [], sysml: { metaclass: 'ViewUsage' } }]),
+    (d) => (d.sysmlViews = 'views'),
+  ]
+  const texted = fc
+    .record({
+      boxes: fc.array(
+        fc.record({
+          metaclass: fc.constantFrom('Package', 'PartDefinition', 'PartUsage', 'ActionUsage', 'AttributeUsage', 'StartNode', 'SendActionUsage', 'ConnectionUsage'),
+          name: fc.constantFrom('Vehicle', 'engine', 'Front Wheel', 'a"b\\c', 'Tank', 'start'),
+          inside: fc.nat({ max: 6 }),
+          origin: fc.constantFrom('own', 'own', 'own', 'none', 'other', 'unnamed'),
+          rows: fc.subarray(['p', 'q']),
+          c4: fc.oneof(
+            { arbitrary: fc.constant({}), weight: 4 },
+            { arbitrary: fc.constantFrom<object>({ description: 'Runs' }, { fill: 'red' }, { shape: 'cylinder' }, { shape: 'folder' }, { icons: ['aws', 'k8s'] }, { kind: 'container', technology: 'Go' }, { kind: 'person', sysml: undefined }, { external: true, kind: 'softwareSystem' }), weight: 1 },
+          ),
+          enclosing: maybe(fc.boolean()),
+        }),
+        { minLength: 1, maxLength: 7 },
+      ),
+      lines: fc.array(
+        fc.tuple(
+          fc.nat({ max: 6 }),
+          fc.nat({ max: 6 }),
+          fc.constantFrom<object>(
+            { sysml: { metaclass: 'FeatureMembership' } },
+            { sysml: { metaclass: 'Specialization' }, colour: 'red' },
+            { sysml: { metaclass: 'Dependency' }, line: 'dashed', label: 'needs' },
+            { sysml: { metaclass: 'Specialization' } },
+            { label: 'Uses', technology: 'HTTPS', colour: 'blue' },
+            {},
+          ),
+        ),
+        { maxLength: 5 },
+      ),
+      views: fc.array(
+        fc.record({
+          name: fc.constantFrom('Overview', 'Parts', ' Inner '),
+          owner: maybe(fc.nat({ max: 6 })),
+          exposes: fc.subarray([0, 1, 2, 3, 4, 5, 6]),
+          within: maybe(fc.nat({ max: 2 })),
+          placed: fc.boolean(),
+          notation: maybe(fc.constantFrom('sysmlGeneral', 'sysmlInterconnection', 'umlClass')),
+          sysml: fc.constantFrom<object>({ metaclass: 'ViewUsage' }, { metaclass: 'ViewUsage', render: 'asInterconnectionDiagram' }, { metaclass: 'ViewDefinition', type: 'GeneralView' }, { metaclass: 'ViewUsage', filters: ['@SysML::PartUsage'] }),
+          origin: fc.boolean(),
+          undecided: fc.boolean(),
+        }),
+        { maxLength: 3 },
+      ),
+      notation: maybe(fc.constantFrom('sysmlGeneral', 'sysmlInterconnection', 'sysmlActionFlow')),
+      sequence: fc.option(fc.record({ owner: maybe(fc.nat({ max: 6 })), kinds: fc.array(fc.constantFrom('sync', 'async', 'reply'), { minLength: 1, maxLength: 3 }) }), { nil: undefined }),
+      source: fc.record({ files: fc.boolean(), unmapped: fc.boolean(), context: fc.boolean(), view: fc.boolean(), layout: fc.boolean(), other: fc.boolean() }),
+      fault: fc.nat({ max: 4 * SYSML_TEXT_FAULTS.length - 1 }),
+    })
+    .map(({ boxes, lines, views, notation, sequence, source, fault }) => {
+      const id = (i: number) => `t${i}`
+      const elements = boxes.map((box, i) => {
+        const inside = box.inside < i && box.inside % 2 === 1
+        const path = inside ? [box.inside, i] : [i]
+        const origin =
+          box.origin === 'own' ? { source: 's1', path, qualifiedName: box.name } : box.origin === 'other' ? { source: 's7', path: [i] } : box.origin === 'unnamed' ? { source: 's1', path } : undefined
+        const rows = box.rows.map((name) => ({ name }))
+        const sysml = {
+          metaclass: box.metaclass,
+          ...(origin && { origin }),
+          ...(rows.length > 0 && ['PartDefinition', 'PartUsage'].includes(box.metaclass) && { ports: rows }),
+          ...(rows.length > 0 && box.metaclass === 'ActionUsage' && { parameters: rows }),
+        }
+        const element: Record<string, unknown> = { id: id(i), kind: 'box', name: box.name, sysml, ...box.c4, ...(inside && { inside: id(box.inside) }), ...(box.enclosing !== undefined && { viewEnclosing: box.enclosing }) }
+        if (element.sysml === undefined) delete element.sysml
+        return element
+      })
+      const ids = elements.map((e) => e.id as string)
+      const sysmlViews = views.map((view, i) => ({
+        name: view.name,
+        ...(view.owner !== undefined && view.owner < ids.length && { owner: ids[view.owner] }),
+        ...(view.notation !== undefined && { notation: view.notation }),
+        exposes: view.exposes.filter((at) => at < ids.length).map((at) => ids[at]),
+        ...(view.within !== undefined && view.within < i && { within: view.within }),
+        ...(view.placed && { places: Object.fromEntries(view.exposes.filter((at) => at < ids.length).map((at) => [ids[at], { x: 30 + 210.5 * at, y: 40.25, width: 160, height: at % 2 === 0 ? 80 : 99.999 }])) }),
+        sysml: {
+          ...view.sysml,
+          ...(view.origin && { origin: { source: 's1', path: [9, i] } }),
+          ...(view.undecided && ids.length > 0 && { undecided: [{ box: ids[0], filter: '@SysML::PartUsage', why: 'the text was not read' }] }),
+        },
+      }))
+      const diagram: Record<string, any> = {
+        level: 'context',
+        ...(notation !== undefined && { notation }),
+        elements,
+        relationships: lines.filter(([a, b]) => a < ids.length && b < ids.length && a !== b).map(([a, b, data]) => ({ from: ids[a], to: ids[b], ...data })),
+        sysmlSource: {
+          id: source.other ? 's7' : 's1',
+          text: 'package Vehicles {\n    part def Vehicle;\n}\n',
+          ...(source.files && { files: [{ name: 'a.sysml', start: 0 }, { name: 'b.sysml', start: 20 }] }),
+          ...(source.unmapped && { unmapped: ['calc def Drive;'] }),
+          ...(source.context && { context: ['package Other;'] }),
+          ...(source.view && { view: 'somewhere' }),
+          ...(source.layout && { layout: 'package DiagramLayouts {}' }),
+        },
+        ...(sysmlViews.length > 0 && { sysmlViews }),
+        ...(sequence && {
+          referred: {
+            r1: {
+              name: 'Drive',
+              notation: 'sysmlSequence',
+              ...(sequence.owner !== undefined && sequence.owner < ids.length && { owner: ids[sequence.owner] }),
+              boxes: boxes.slice(0, 2).map((box, j) => ({ id: `q${j}`, kind: 'box', name: box.name })),
+              interaction: {
+                lifelines: boxes.slice(0, 2).map((_, j) => ({ object: `q${j}` })),
+                fragments: sequence.kinds.map((kind, j) => ({ id: `m${j + 1}`, kind, from: 'q0', to: `q${Math.min(1, boxes.length - 1)}`, text: `go${j}()` })),
+              },
+            },
+          },
+        }),
+      }
+      if (fault < SYSML_TEXT_FAULTS.length) SYSML_TEXT_FAULTS[fault]!(diagram)
+      return diagram
+    })
   // Boxes kept as drawn (J181) and text a drawing's (J180), as a drawing's import brings them; one
   // figure in four not of the form a drawing keeps.
   const drawnDiagram = fc
@@ -2126,6 +2260,7 @@ function importsOf(ws: Workspace): fc.Arbitrary<object>[] {
       return { level: 'context', elements, relationships: lines.filter(([a, b]) => a < elements.length && b < elements.length && a !== b).map(([a, b]) => ({ from: `d${a}`, to: `d${b}` })) }
     })
   const diagram = fc.oneof(
+    { arbitrary: texted, weight: 4 },
     { arbitrary: drawnDiagram, weight: 3 },
     { arbitrary: interacted, weight: 4 },
     { arbitrary: made, weight: 3 },
@@ -2353,6 +2488,41 @@ describe('the core against the reference, on random logs', () => {
     expect(seen.changed).toBeGreaterThan(300)
     expect(seen.drawn).toBeGreaterThan(250)
     expect(seen.same).toBeGreaterThan(100)
+  }, 300_000)
+
+  it('imports SysML v2 texts with their views as the reference does', () => {
+    // On starts that hold SysML, its texts and views among them, and on plain ones, the texts
+    // drawn from the boxes' family (`texted`): what the export would write at the end of each
+    // text, its layout, must come out as the reference writes it.
+    const texts = plainStarts.filter((ws) => (ws.sysmlSources?.length ?? 0) > 0).slice(0, 3)
+    const on = [...texts, ...plainStarts.filter((ws) => sysmlish(ws) > 0).slice(0, 3), ...plainStarts.slice(0, 3)]
+    const seen = { changed: 0, same: 0, unported: 0, viewed: 0, again: 0 }
+    const written: Record<string, number> = { DiagramView: 0, DiagramBox: 0, DiagramLine: 0, DiagramRow: 0, DiagramMessage: 0 }
+    for (const [i, start] of on.entries()) {
+      const events = fc.sample(importsOf(start)[0]!, { seed: 20261223 + i, numRuns: 600 }) as WorkspaceEvent[]
+      for (const event of events.filter((e) => (e as { diagram?: { sysmlSource?: unknown } }).diagram?.sysmlSource !== undefined)) {
+        const answer = core.apply(JSON.stringify({ workspace: start, event }))
+        if ('unported' in answer) {
+          seen.unported++
+          continue
+        }
+        const after = applyEvent(start, event)
+        expect('same' in answer, JSON.stringify(event).slice(0, 400)).toBe(after === start)
+        if ('workspace' in answer && canonical(answer.workspace) !== canonical(after)) expect.fail(`${firstDifference(after, answer.workspace)} :: ${JSON.stringify(event)}`)
+        seen[after === start ? 'same' : 'changed']++
+        if (after !== start && after.views.length > start.views.length + 1) seen.viewed++
+        if (after !== start && (start.sysmlSources?.length ?? 0) > 0) seen.again++
+        const layout = after === start ? '' : (after.sysmlSources?.at(-1)?.layout ?? '')
+        for (const kind of Object.keys(written)) if (layout.includes(`metadata ${kind} {`)) written[kind]!++
+      }
+    }
+    // About 400 change the start, 260 of them a start with texts already, 360 with views made, and
+    // 240 do not (2026-12-20); every kind of usage the layout writes is written.
+    expect(seen.changed).toBeGreaterThan(250)
+    expect(seen.again).toBeGreaterThan(150)
+    expect(seen.viewed).toBeGreaterThan(150)
+    expect(seen.same).toBeGreaterThan(100)
+    for (const [kind, count] of Object.entries(written)) expect(count, kind).toBeGreaterThan(30)
   }, 300_000)
 
   it('has workspaces to start from', () => {

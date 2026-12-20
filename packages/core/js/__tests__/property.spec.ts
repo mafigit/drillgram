@@ -35,7 +35,7 @@ const starts: Workspace[] = (() => {
 /** Whether the core's box family takes a workspace: no SysML view, nor an interconnection or SysML sequence view (`plain` in events.rs). */
 const plain = (ws: Workspace) =>
   ws.model.connections.every((c) => !c.messages && !c.constraints) &&
-  ws.views.every((v) => !v.sysml && (!v.notation || v.notation === 'c4' || v.notation.startsWith('uml') || ['sysmlGeneral', 'sysmlActionFlow', 'sysmlStateTransition'].includes(v.notation)))
+  ws.views.every((v) => !v.notation || v.notation === 'c4' || v.notation.startsWith('uml') || v.notation.startsWith('sysml'))
 
 /** How much of SysML a workspace holds: boxes and lines with SysML data, typed parts and ports the most. */
 const sysmlish = (ws: Workspace) =>
@@ -199,6 +199,148 @@ const BREAKS: ((w: any) => void)[] = [
   (w) => (w.model.objects[0].technology = null),
 ]
 
+/** Values a load may carry where UML, SysML or an interaction says something: some of the right form, most not. */
+const ODD_VALUES: unknown[] = [undefined, null, '', ' ', 'x', 'a\nb', 'a\rb', ' two words ', 'x.y-z_1', 'a b!', 'value', 'in', 'flow', 'ref', 'sync', 'public', 'ViewUsage', 'PartUsage', true, false, 0, -1, 2, 1.5, [], ['x'], [''], [3], [0, 2], {}, { name: 'x' }, { name: '' }, { name: 'x', written: ' ' }, { source: 's', path: [0] }]
+/** Keys a part of that data may have, on what it may not, or with what it may not hold. */
+const DATA_KEYS = [
+  'metaclass', 'kind', 'classifier', 'slots', 'applied', 'type', 'multiplicity', 'provided', 'required', 'interaction', 'specification', 'connection', 'visibility', 'isAbstract',
+  'taggedValues', 'stereotypes', 'attributes', 'operations', 'literals', 'parameters', 'direction', 'returnType', 'isStatic', 'isQuery', 'defaultValue', 'extensionPoint',
+  'trigger', 'guard', 'effect', 'interrupting', 'association', 'source', 'target', 'navigable', 'aggregation', 'role',
+  'isReadOnly', 'isDerived', 'shortName', 'isConjugated', 'doc', 'ports', 'origin', 'unmapped', 'inherited', 'flows', 'isParameter', 'isParallel', 'entry', 'do', 'exit', 'payload', 'via', 'receiver',
+  'performs', 'subject', 'require', 'assume', 'expression', 'stakeholders', 'concerns', 'frames', 'objective', 'sourceChain', 'targetChain', 'item', 'sourceEnd', 'targetEnd',
+  'render', 'within', 'moved', 'filters', 'viewpoints', 'aliases', 'undecided', 'text', 'view', 'layout', 'context', 'files', 'id',
+  'lifelines', 'fragments', 'object', 'timeline', 'from', 'to', 'operation', 'at', 'sysml', 'gate', 'operator', 'operands', 'covers', 'stateChanges', 'timeConstraints', 'state', 'lifeline',
+]
+
+/**
+ * Loads of UML, SysML and interactions (slice 6 of #108): the starts that hold them, a SysML text
+ * among them, each with one spot of that data given another value or a key it may not have. A
+ * seeded pick, the same on every run: the core must find each well formed or not as the
+ * reference does.
+ */
+const DATA_BROKEN: unknown[] = (() => {
+  const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+  let seed = 20261220
+  const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648
+  const pick = <T,>(items: readonly T[]): T => items[Math.floor(random() * items.length)]!
+  const holding = plainStarts.filter((ws) => umlish(ws) + sysmlish(ws) + interacting(ws) > 0 || ws.views.some((v) => v.sysml)).slice(0, 40)
+  const texts = holding.slice(0, 4).map((ws) => ({
+    ...structuredClone(ws),
+    sysmlSources: [
+      { id: 's1', text: 'part def A;\npart def B;', view: 'landscape', layout: '{}', context: ['x'], files: [{ name: 'a.sysml', start: 0 }, { name: 'b.sysml', start: 12 }], unmapped: ['comment'] },
+      { id: 's2', text: '' },
+    ],
+  }))
+  const bases = [...holding, ...texts]
+  /** Each spot of the data a workspace holds, by what holds it and its key there. */
+  const spots = (w: any): { holder: any; key: string | number }[] => {
+    const found: { holder: any; key: string | number }[] = []
+    const walk = (holder: any, key: string | number) => {
+      found.push({ holder, key })
+      const value = holder[key]
+      if (Array.isArray(value)) value.forEach((_, i) => walk(value, i))
+      else if (isObject(value)) Object.keys(value).forEach((k) => walk(value, k))
+    }
+    for (const box of [...w.model.objects, ...w.model.connections]) for (const key of ['uml', 'sysml']) if (box[key] !== undefined) walk(box, key)
+    for (const view of w.views) for (const key of ['sysml', 'interaction']) if (view[key] !== undefined) walk(view, key)
+    for (const key of ['sysmlSources', 'interactions']) if (w[key] !== undefined) walk(w, key)
+    return found
+  }
+  const made: unknown[] = []
+  for (let n = 0; n < 1200 && bases.length > 0; n++) {
+    const w = structuredClone(pick(bases)) as any
+    const all = spots(w)
+    if (all.length === 0) continue
+    const { holder, key } = pick(all)
+    const value = pick(ODD_VALUES)
+    // A key added where the spot holds an object, else the spot given another value.
+    if (isObject(holder[key]) && random() < 0.4) holder[key][pick(DATA_KEYS)] = structuredClone(value)
+    else if (value === undefined && !Array.isArray(holder)) delete holder[key]
+    else holder[key] = structuredClone(value)
+    made.push(w)
+  }
+  return [...bases, ...made]
+})()
+
+/**
+ * The same loads swept rather than picked: each kind of spot of that data once (its path, the
+ * metaclass or kind of what holds it), in the smallest start that has it, given each value of a
+ * kind near its own (a flag turned, a name with a dot, a line break or nothing, a whole number
+ * halved, a list emptied or twice the same) or taken off; and a seeded third of the keys that data
+ * may have added where it holds none. What the random picks reach seldom: every check of a form.
+ */
+const DATA_SWEPT: unknown[] = (() => {
+  const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+  let seed = 20261221
+  const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648
+  // Every workspace of the corpus that holds such data, plain or not: the smallest with each kind of spot is taken.
+  const seen = new Set<string>()
+  const holding: Workspace[] = []
+  for (const { line } of corpusCases()) {
+    const { workspace } = JSON.parse(line) as { workspace: Workspace }
+    if (!(umlish(workspace) + sysmlish(workspace) + interacting(workspace) > 0 || workspace.views.some((v) => v.sysml)) || workspace.model.objects.length > 300) continue
+    const text = JSON.stringify(workspace)
+    if (!seen.has(text)) {
+      seen.add(text)
+      holding.push(workspace)
+    }
+  }
+  const texts = holding.slice(0, 2).map((ws) => ({
+    ...structuredClone(ws),
+    sysmlSources: [{ id: 's1', text: 'part def A;\npart def B;', view: 'landscape', layout: '{}', context: ['x'], files: [{ name: 'a.sysml', start: 0 }, { name: 'b.sysml', start: 12 }], unmapped: ['comment'] }],
+  }))
+  const bases = [...holding, ...texts].sort((a, b) => JSON.stringify(a).length - JSON.stringify(b).length)
+  type Path = (string | number)[]
+  /** What a part of the data is, for its kind of spot: its metaclass, kind, operator or type. */
+  const said = (value: unknown) => (isObject(value) ? ['metaclass', 'kind', 'operator', 'type'].map((k) => (typeof value[k] === 'string' ? value[k] : '')).join('/') : '')
+  const kinds = new Map<string, { base: unknown; path: Path }>()
+  for (const base of bases as any[]) {
+    const walk = (value: unknown, path: Path, kind: string) => {
+      if (!kinds.has(kind)) kinds.set(kind, { base, path })
+      if (Array.isArray(value)) value.forEach((one, i) => walk(one, [...path, i], `${kind}[]${said(one)}`))
+      else if (isObject(value)) Object.keys(value).forEach((k) => walk(value[k], [...path, k], `${kind}.${k}${said(value[k])}`))
+    }
+    for (const [list, of] of [[base.model.objects, 'object'], [base.model.connections, 'line']] as const)
+      list.forEach((box: any, i: number) => ['uml', 'sysml'].forEach((key) => box[key] !== undefined && walk(box[key], ['model', of === 'object' ? 'objects' : 'connections', i, key], `${of}.${key}:${said(box[key])}`)))
+    base.views.forEach((view: any, i: number) => ['sysml', 'interaction'].forEach((key) => view[key] !== undefined && walk(view[key], ['views', i, key], `view.${key}`)))
+    if (base.sysmlSources !== undefined) walk(base.sysmlSources, ['sysmlSources'], 'sources')
+    for (const [id, one] of Object.entries(base.interactions ?? {})) walk(one, ['interactions', id], 'interaction')
+  }
+  const near = (value: unknown): unknown[] => {
+    if (typeof value === 'boolean') return [!value, String(value)]
+    if (typeof value === 'number') return [value + 0.5, -1, String(value)]
+    if (typeof value === 'string') return ['', ' ', 'a\nb', `${value}.x`, ` ${value} `, 3]
+    if (Array.isArray(value)) return [[], value.length > 0 ? [value[0], value[0]] : [''], 'x', [null]]
+    return [{}, [], 'x', null]
+  }
+  const made: unknown[] = []
+  for (const { base, path } of kinds.values()) {
+    const at = (w: any) => path.slice(0, -1).reduce((holder, key) => holder[key], w)
+    const key = path.at(-1)!
+    const value = at(base)[key]
+    for (const other of [undefined, ...near(value)]) {
+      const w = structuredClone(base) as any
+      if (other === undefined && !Array.isArray(at(w))) delete at(w)[key]
+      else at(w)[key] = other
+      made.push(w)
+    }
+    if (!isObject(value)) continue
+    // A key that says nothing, or two lines, holding what a key there holds: a stereotype, a tag.
+    const first = Object.keys(value)[0]
+    for (const unsaid of first === undefined ? [] : [' ', 'a\nb']) {
+      const w = structuredClone(base) as any
+      at(w)[key][unsaid] = structuredClone(value[first!])
+      made.push(w)
+    }
+    for (const extra of DATA_KEYS.filter((k) => !(k in value) && random() < 0.34)) {
+      const w = structuredClone(base) as any
+      at(w)[key][extra] = structuredClone(ODD_VALUES[Math.floor(random() * ODD_VALUES.length)])
+      made.push(w)
+    }
+  }
+  return made
+})()
+
 /**
  * What a log loads (`checkpointLoaded`) or brings into an empty workspace (`workspaceBrought`):
  * the plain starts, the empty one, each of them a little wrong, some that hold UML, what is no
@@ -280,7 +422,7 @@ const snapshots: unknown[] = (() => {
   }
   const modelTurned = { ...gathered, model: { connections: gathered.model.connections, objects: gathered.model.objects } }
   TURNED.push(linksTurned, modelTurned)
-  return [EMPTY, gathered, linksTurned, modelTurned, ...plainStarts.filter((_, i) => i % 4 === 0), ...broken, ...mended, ...starts.filter((ws) => !plain(ws)).slice(0, 5), null, 3, 'x', {}, { model: {} }]
+  return [EMPTY, gathered, linksTurned, modelTurned, ...plainStarts.filter((_, i) => i % 4 === 0), ...broken, ...mended, ...starts.filter((ws) => !plain(ws)).slice(0, 5), ...DATA_BROKEN.filter((_, i) => i % 10 === 0), null, 3, 'x', {}, { model: {} }]
 })()
 
 /**
@@ -378,7 +520,15 @@ function partsIn(ws: Workspace): Workspace[] {
   const drive = add(root, 'box', 'drive', { metaclass: 'ActionUsage' })
   for (const [name, direction] of [['speed', 'in'], ['torque', 'out'], ['mode', 'inout'], ['load', 'in']] as const) add(`inside-${drive}`, 'box', name, { metaclass: 'AttributeUsage', isParameter: true, direction })
   add(`inside-${drive}`, 'box', 'start', { metaclass: 'StartNode' })
-  return [made]
+  // SysML views (SysML 8/10): one on the Overview exposing the defs, one inside the Car within it.
+  play(
+    { type: 'viewAdded', view: root, name: 'Parts', copy: false, sysml: { metaclass: 'ViewUsage', render: 'asTreeDiagram', filters: ['@SysML::PartDefinition'], doc: 'The defs' }, expose: [cylinder, engine, car] },
+    { type: 'viewAdded', view: `inside-${car}`, name: 'Wiring', copy: false, sysml: { metaclass: 'ViewUsage', type: 'InterconnectionView' }, expose: [own, tank] },
+  )
+  // The same, the Car drawn as an interconnection view (SysML 4/10): its parts' parts in their cards.
+  const general = made
+  play({ type: 'viewNotationSet', view: `inside-${car}`, notation: 'sysmlInterconnection' }, { type: 'objectPlaced', view: `inside-${car}`, object: `${own}__${piston}` })
+  return [general, made]
 }
 
 /**
@@ -1372,6 +1522,63 @@ function sysmlOf(ws: Workspace, view: fc.Arbitrary<string>, object: fc.Arbitrary
     { arbitrary: view, weight: 1 },
   )
   const typeOf = fc.oneof({ arbitrary: fc.constantFrom(...defs.map((d) => d.name), 'Engine'), weight: 2 }, { arbitrary: sysmlText, weight: 1 })
+  // The SysML views (SysML 8/10), and the next two a log adds.
+  const numbered = Math.max(0, ...ws.views.map((v) => Number(/^view-(\d+)$/.exec(v.id)?.[1] ?? 0)))
+  const sysmlViews = fc.oneof(
+    { arbitrary: fc.constantFrom(...ws.views.filter((v) => v.sysml).slice(0, 4).map((v) => v.id), `view-${numbered + 1}`, `view-${numbered + 2}`), weight: 4 },
+    { arbitrary: view, weight: 1 },
+  )
+  const texts = (...said: string[]) => fc.oneof({ arbitrary: fc.array(fc.constantFrom(...said, ' ', 'a\nb'), { maxLength: 3 }), weight: 5 }, { arbitrary: fc.constantFrom<unknown>('x', null, [3]), weight: 1 })
+  const named = (...said: unknown[]) => fc.constantFrom<unknown>(...said, '', ' ', 'a\n b', 3)
+  const viewType = named('PartsView', 'StandardViewDefinitions::InterconnectionView', 'sv', "'gv'", ' iv ', 'afv', 'constructor', 'a-b')
+  const viewRender = named('asTreeDiagram', 'Views::asInterconnectionDiagram', "Views::'asTreeDiagram'", '__proto__', 'toString', 'asX')
+  const undecided = fc.oneof(
+    { arbitrary: fc.array(fc.constantFrom<unknown>({ box: 'Engine', filter: '@SysML::PartUsage', why: 'no type' }, { box: ' ', filter: 'f', why: 'w' }, { why: 'w', box: 'Car', filter: 'f', more: 1 }, 'x'), { maxLength: 2 }), weight: 4 },
+    { arbitrary: fc.constantFrom<unknown>(null, 'ab', 3), weight: 1 },
+  )
+  const viewData = fc.oneof(
+    {
+      arbitrary: fc
+        .record({
+          metaclass: fc.constantFrom<unknown>('ViewUsage', 'ViewUsage', 'ViewDefinition', 'Bogus'),
+          type: maybe(viewType),
+          render: maybe(viewRender),
+          filters: maybe(texts('@SysML::PartUsage', ' @SysML::PortUsage ')),
+          viewpoints: maybe(texts('satisfy requirement s : Structure;')),
+          doc: maybe(named(' Shows the parts ')),
+          aliases: maybe(texts('Eng for Car::engine')),
+          unmapped: maybe(texts(' comment /* kept */')),
+          origin: maybe(fc.constantFrom<unknown>({ source: 's1', path: [0, 2], qualifiedName: 'P::v' }, { source: 's1', path: [] }, { source: ' ', path: [0] }, { source: 's1', path: [0.5] }, { source: 's1', path: [0], qualifiedName: null }, 'x')),
+          within: maybe(fc.oneof(sysmlViews, named())),
+          moved: maybe(fc.constantFrom<unknown>(true, false, 'yes')),
+          undecided: maybe(undecided),
+        })
+        .map(strip),
+      weight: 8,
+    },
+    { arbitrary: fc.constantFrom<unknown>(null, 3, 'ViewUsage', []), weight: 1 },
+  )
+  const viewChange = fc.oneof(
+    {
+      arbitrary: fc
+        .record({
+          filters: maybe(texts('@SysML::PartUsage', '@SysML::PortUsage')),
+          viewpoints: maybe(texts('satisfy requirement s : Structure;')),
+          aliases: maybe(texts('Eng for Car::engine')),
+          type: maybe(fc.oneof(viewType, fc.constant(null))),
+          render: maybe(fc.oneof(viewRender, fc.constant(null))),
+          doc: maybe(fc.oneof(named(' Now this '), fc.constant(null))),
+          metaclass: maybe(fc.constantFrom<unknown>('ViewUsage', 'ViewDefinition', 'ViewDefinition', 'Bogus', null)),
+        })
+        .map(strip),
+      weight: 8,
+    },
+    { arbitrary: fc.constantFrom<unknown>(null, 3, 'x'), weight: 1 },
+  )
+  const filtered = fc.oneof(
+    { arbitrary: fc.record({ shown: fc.oneof({ arbitrary: fc.array(sysmlObject, { maxLength: 4 }), weight: 6 }, { arbitrary: fc.constantFrom<unknown>(null, 'x', [3]), weight: 1 }), undecided: maybe(undecided) }).map(strip), weight: 6 },
+    { arbitrary: fc.constantFrom<unknown>(null, 3, []), weight: 1 },
+  )
   const sysmlLine = fc.oneof({ arbitrary: fc.constantFrom(...ws.model.connections.filter((c) => c.sysml).slice(0, 6).map((c) => c.id), 'c1'), weight: 2 }, { arbitrary: connection, weight: 1 })
   return [
     fc.record({ type: fc.constant('objectAdded'), view: sysmlView, kind: fc.constantFrom('box', 'component'), name: fc.oneof(fc.constantFrom('send', 'perform action', 'intake', 'piston one'), name), details: fc.record({ sysml: sysmlElement }), at: maybe(place) }).map(strip),
@@ -1397,6 +1604,29 @@ function sysmlOf(ws: Workspace, view: fc.Arbitrary<string>, object: fc.Arbitrary
     fc.record({ type: fc.constant('objectMovedInto'), object: sysmlObject, into: maybe(sysmlObject) }).map(strip),
     fc.record({ type: fc.constant('objectRenamed'), object: sysmlObject, name: fc.oneof(fc.constantFrom('Engine', 'intake', 'Car'), name) }),
     fc.record({ type: fc.constant('objectPlaced'), view: sysmlView, object: sysmlObject }),
+    // SysML views (SysML 8/10): one added with its data and what it exposes, its data edited (with
+    // what its filters say of its boxes), one moved into another box with the views inside it.
+    fc
+      .record({
+        type: fc.constant('viewAdded'),
+        view: sysmlView,
+        name: fc.oneof(fc.constantFrom('Parts', ' Wiring '), name),
+        copy: fc.boolean(),
+        sysml: maybe(viewData),
+        expose: maybe(fc.oneof({ arbitrary: fc.array(sysmlObject, { maxLength: 3 }), weight: 6 }, { arbitrary: fc.constantFrom<unknown>(null, 'x', [3]), weight: 1 })),
+      })
+      .map(strip),
+    fc.record({ type: fc.constant('viewSysmlSet'), view: sysmlViews, sysml: viewChange, filtered: maybe(filtered) }).map(strip),
+    fc.record({ type: fc.constant('viewMoved'), view: sysmlViews, into: maybe(fc.oneof({ arbitrary: sysmlObject, weight: 5 }, { arbitrary: fc.constantFrom<unknown>(null, 3, 'landscape'), weight: 1 })) }).map(strip),
+    // Few starts have a SysML view: one added, then edited or moved, in a row.
+    fc.tuple(fc.constantFrom(...ws.views.slice(0, 3).map((v) => v.id)), viewData, fc.array(sysmlObject, { maxLength: 3 })).chain(([on, sysml, expose]) => {
+      const added = { type: 'viewAdded', view: on, name: 'Parts', copy: false, sysml, expose }
+      const made = `view-${numbered + 1}`
+      return fc.oneof(
+        fc.record({ type: fc.constant('viewSysmlSet'), view: fc.constant(made), sysml: viewChange, filtered: maybe(filtered) }).map((edit) => [added, strip(edit)]),
+        fc.record({ type: fc.constant('viewMoved'), view: fc.constant(made), into: maybe(sysmlObject) }).map((move) => [added, strip(move)]),
+      )
+    }),
     fc.record({ type: fc.constant('objectsMoved'), view: sysmlView, moves: fc.array(fc.record({ object: sysmlObject, to: place }), { minLength: 1, maxLength: 2 }) }),
     fc.record({ type: fc.constant('cardResized'), view: sysmlView, object: sysmlObject, size, to: maybe(place) }).map(strip),
     fc.record({ type: fc.constant('cardsLeftOff'), view: sysmlView, objects: fc.array(sysmlObject, { minLength: 1, maxLength: 2 }) }),
@@ -1475,8 +1705,8 @@ function gatheredOf(ws: Workspace): fc.Arbitrary<object>[] {
   ]
 }
 
-/** Diagrams as the exports write them: of the views of the plain starts, with and without what the canvas draws. */
-const EXPORTED: object[] = plainStarts.slice(0, 16).flatMap((start) =>
+/** Diagrams as the exports write them: of the views of the plain starts, those of UML and SysML too, with and without what the canvas draws. */
+const EXPORTED: object[] = [...plainStarts.slice(0, 16), ...plainStarts.filter((ws) => umlish(ws) + sysmlish(ws) > 0).slice(0, 24)].flatMap((start) =>
   start.views.slice(0, 3).flatMap((v) => {
     const made: object[] = []
     for (const write of [diagramOfView, viewToDiagram]) {
@@ -1633,7 +1863,210 @@ function importsOf(ws: Workspace): fc.Arbitrary<object>[] {
         ...(framed !== undefined && { frames: [{ id: 'g1', name: 'Zone', members: pick(framed) }] }),
       }
     })
-  const diagram = fc.oneof({ arbitrary: made, weight: 3 }, { arbitrary: clean, weight: 4 }, ...(EXPORTED.length ? [{ arbitrary: fc.constantFrom(...EXPORTED), weight: 2 }] : []))
+  // Made-up ones of UML and SysML (#108): boxes of either, ports stuck on the box before them,
+  // the regions of a state, the switch of the box around a view, lines of either with the
+  // constraints on them, a notation, a boundary in UML; now and then what `validateDiagram` refuses.
+  const UML_BOXES = [
+    { metaclass: 'Class', attributes: [{ name: 'id', type: 'int' }] },
+    { metaclass: 'Component', provided: ['IOrder'] },
+    { metaclass: 'State' },
+    { metaclass: 'Pseudostate', kind: 'initial' },
+    { metaclass: 'Constraint', specification: 'inv: total >= 0' },
+    { metaclass: 'Constraint', specification: 'inv: paid' },
+    { metaclass: 'Interaction', interaction: 'interaction-1' },
+  ]
+  const SYSML_BOXES = [
+    { metaclass: 'PartDefinition' },
+    { metaclass: 'PartUsage', type: 'Engine' },
+    { metaclass: 'ActionUsage' },
+    { metaclass: 'ItemUsage', isParameter: true, direction: 'in' },
+    { metaclass: 'ItemUsage', isParameter: true, direction: 'out' },
+  ]
+  const PORTS = [{ uml: { metaclass: 'Port' } }, { sysml: { metaclass: 'PortUsage' } }, { sysml: { metaclass: 'PortUsage', type: 'Fuel' }, uml: { metaclass: 'Port', type: 'Fuel' } }, { sysml: { metaclass: 'ItemUsage', isParameter: true, direction: 'out' } }]
+  const LINES = [
+    { uml: { metaclass: 'Association' } },
+    { uml: { metaclass: 'Transition', trigger: 'go', guard: 'x > 1' } },
+    { uml: { metaclass: 'Connector', kind: 'assembly' } },
+    { sysml: { metaclass: 'ConnectionUsage' } },
+    { sysml: { metaclass: 'FlowUsage', item: 'Fuel' } },
+    { sysml: { metaclass: 'Specialization' } },
+    { sysml: { metaclass: 'Succession', guard: 'ok' } },
+    {},
+  ]
+  /** One thing `validateDiagram` refuses, put into a diagram of these. */
+  const FAULTS: ((d: { elements: Record<string, unknown>[]; relationships: Record<string, unknown>[] } & Record<string, unknown>) => void)[] = [
+    (d) => (d.elements[0]!.uml = { metaclass: 'Bogus' }),
+    (d) => (d.elements[0]!.uml = { metaclass: 'Class', kind: 'initial' }),
+    (d) => (d.elements[0]!.uml = { metaclass: 'Constraint', specification: 'x', connection: 'c1' }),
+    (d) => (d.elements[0]!.sysml = { metaclass: 'PartUsage', shortName: ' ' }),
+    (d) => (d.elements[0]!.sysml = { metaclass: 'Nope' }),
+    (d) => (d.elements[0]!.region = 'r1'),
+    (d) => (d.elements[0]!.viewEnclosing = 'yes'),
+    (d) => (d.elements[0]!.attachedTo = d.elements.at(-1)!.id),
+    (d) => (d.notation = 'bogus'),
+    (d) => d.relationships[0] && (d.relationships[0].uml = { metaclass: 'Association', source: { navigable: 'yes' } }),
+    (d) => d.relationships[0] && (d.relationships[0].sysml = { metaclass: 'Specialization', item: 'x' }),
+    (d) => d.relationships[0] && (d.relationships[0].constraints = []),
+    (d) => d.relationships[0] && (d.relationships[0].constraints = [d.elements[0]!.id]),
+    (d) => d.relationships.forEach((r) => (r.constraints = d.elements.filter((e) => (e.uml as { metaclass?: string } | undefined)?.metaclass === 'Constraint').map((e) => e.id))),
+  ]
+  const modelled = fc
+    .record({
+      boxes: fc.array(
+        fc.record({
+          kind: fc.constantFrom('box', 'component', 'container'),
+          name: fc.constantFrom('Engine', 'Pump', ' Tank ', 'Idle'),
+          data: fc.constantFrom<object>(...UML_BOXES.map((uml) => ({ uml })), ...SYSML_BOXES.map((sysml) => ({ sysml })), {}),
+          inside: fc.nat({ max: 6 }),
+          port: fc.nat({ max: 7 }),
+          region: maybe(fc.constantFrom('r1', 'r2')),
+          enclosing: maybe(fc.constantFrom(true, false)),
+        }),
+        { minLength: 1, maxLength: 7 },
+      ),
+      lines: fc.array(fc.tuple(fc.nat({ max: 6 }), fc.nat({ max: 6 }), fc.constantFrom(...LINES), fc.boolean()), { maxLength: 6 }),
+      notation: maybe(fc.constantFrom<unknown>('umlClass', 'sysmlGeneral', 'umlState', 'sysmlInterconnection')),
+      bounded: fc.option(fc.tuple(fc.constantFrom('softwareSystem', 'container'), fc.nat({ max: 63 }), maybe(fc.constantFrom<object>({ metaclass: 'Component' }, { metaclass: 'Bogus' }))), { nil: undefined }),
+      fault: fc.nat({ max: 4 * FAULTS.length - 1 }),
+    })
+    .map(({ boxes, lines, notation, bounded, fault }) => {
+      const id = (i: number) => `m${i}`
+      const elements = boxes.map((box, i) => {
+        // A port stuck on the box before it, now and then; else a box, inside one before it or none.
+        const port = box.port < 2 && i > 0
+        const inside = !port && box.inside < i && box.inside % 2 === 1
+        return {
+          id: id(i),
+          kind: port ? 'box' : box.kind,
+          name: port ? `p${i}` : box.name,
+          ...(port ? { ...PORTS[(i + box.port) % PORTS.length], attachedTo: id(i - 1) } : box.data),
+          ...(inside && { inside: id(box.inside) }),
+          ...(box.region !== undefined && inside && { region: box.region }),
+          ...(box.enclosing !== undefined && { viewEnclosing: box.enclosing }),
+        } as Record<string, unknown>
+      })
+      const constraints = elements.filter((e) => (e.uml as { metaclass?: string } | undefined)?.metaclass === 'Constraint').map((e) => e.id)
+      const outer = elements.filter((e) => !('inside' in e) && !('attachedTo' in e)).map((e) => e.id as string)
+      const made = {
+        level: 'component',
+        elements,
+        relationships: lines
+          .filter(([a, b]) => a < boxes.length && b < boxes.length)
+          .map(([a, b, data, constrained], n) => ({
+            from: id(a),
+            to: id(b),
+            ...data,
+            // The constraints of the diagram on its first line, now and then.
+            ...(constrained && n === 0 && constraints.length > 0 && { constraints }),
+          })) as Record<string, unknown>[],
+        ...(notation !== undefined && { notation }),
+        ...(bounded && { boundary: { id: 'B', kind: bounded[0], name: 'Around', members: outer.filter((_, i) => (bounded[1] >> i) % 2 === 1), ...(bounded[2] && { uml: bounded[2] }) } }),
+      }
+      // One of four with a fault.
+      if (fault < FAULTS.length) FAULTS[fault]!(made)
+      return made
+    })
+  // Deployment diagrams (J91): nodes in nodes, the containers and systems in them named as the
+  // start's own now and then (instances of those) or new, relationships the start may have already.
+  const containers = ws.model.objects.filter((o) => o.kind === 'container' || o.kind === 'softwareSystem').slice(0, 4)
+  const deployed = fc
+    .record({
+      nodes: fc.array(fc.record({ name: fc.constantFrom('AWS', 'Region', ' EC2 ', 'Pod'), inside: fc.nat({ max: 4 }), instances: maybe(fc.constantFrom('3', '1..10')) }), { minLength: 1, maxLength: 4 }),
+      boxes: fc.array(
+        fc.record({
+          kind: fc.constantFrom('container', 'softwareSystem', 'box', 'infrastructureNode'),
+          name: fc.constantFrom('API', 'Web App', ' DB ', ...containers.map((o) => o.name)),
+          node: fc.nat({ max: 5 }),
+          technology: maybe(fc.constantFrom('Go', 'nginx')),
+        }),
+        { maxLength: 5 },
+      ),
+      lines: fc.array(fc.tuple(fc.nat({ max: 8 }), fc.nat({ max: 8 }), maybe(fc.constantFrom('Uses', 'Reads')), maybe(fc.constantFrom('HTTPS'))), { maxLength: 5 }),
+    })
+    .map(({ nodes, boxes, lines }) => {
+      const nodeId = (i: number) => `n${i}`
+      const elements: Record<string, unknown>[] = [
+        ...nodes.map((node, i) => ({ id: nodeId(i), kind: 'deploymentNode', name: node.name, ...(node.inside < i && { inside: nodeId(node.inside) }), ...(node.instances && { instances: node.instances }) })),
+        ...boxes.map((box, i) => ({
+          id: `b${i}`,
+          kind: box.kind,
+          name: box.name,
+          ...(box.node < nodes.length && { inside: nodeId(box.node) }),
+          ...(box.technology && box.kind !== 'softwareSystem' && box.kind !== 'box' && { technology: box.technology }),
+        })),
+      ]
+      const all = elements.map((e) => e.id as string)
+      return {
+        level: 'deployment',
+        elements,
+        relationships: lines.filter(([a, b]) => a < all.length && b < all.length).map(([a, b, label, technology]) => ({ from: all[a], to: all[b], ...(label && { label }), ...(technology && { technology }) })),
+      }
+    })
+  // An interaction read from a file (#42, #43): lifelines the boxes of their names, messages, fragments
+  // and a ref naming an interaction it brings along, what a timing diagram says; one fault in four.
+  const known = ws.model.objects.filter((o) => o.shape !== 'stickyNote').slice(0, 2).map((o) => o.name)
+  const interacted = fc
+    .record({
+      notation: maybe(fc.constantFrom('umlTiming', 'umlCommunication', 'umlSequence', 'sysmlSequence')),
+      title: maybe(fc.constantFrom<unknown>('sd Checkout', ' Order ', '', 'sd  ', 'sdk')),
+      parts: fc.uniqueArray(fc.constantFrom('Shop', 'Customer', ' Bank ', ...known), { minLength: 1, maxLength: 4 }),
+      kinds: fc.constantFrom('person', 'container', 'box'),
+      messages: fc.array(fc.record({ from: fc.nat({ max: 3 }), to: fc.nat({ max: 3 }), text: fc.constantFrom('pay()', 'ok', ' ok '), kind: fc.constantFrom('sync', 'async', 'reply'), at: maybe(fc.nat({ max: 9 })), id: fc.constantFrom('m1', 'm7', 'x') }), { maxLength: 5 }),
+      fragments: fc.array(fc.record({ operator: fc.constantFrom('alt', 'loop', 'opt', 'ref', 'ref'), covers: maybe(fc.array(fc.nat({ max: 3 }), { minLength: 1, maxLength: 2 })), text: fc.constantFrom('Pay', 'x = Pay(1): ok', 'Refund', 'Checkout'), named: fc.boolean(), inner: fc.boolean() }), { maxLength: 2 }),
+      values: fc.array(fc.nat({ max: 3 }), { maxLength: 2 }),
+      states: fc.array(fc.record({ lifeline: fc.nat({ max: 3 }), at: fc.nat({ max: 9 }), state: fc.constantFrom('idle', 'busy', ' on ') }), { maxLength: 3 }),
+      constraints: fc.array(fc.record({ lifeline: fc.nat({ max: 3 }), from: fc.nat({ max: 9 }), to: maybe(fc.nat({ max: 9 })), text: fc.constantFrom('< 5s', '{d < 3}', ' t < 2 ') }), { maxLength: 2 }),
+      referred: fc.array(fc.record({ name: fc.constantFrom('Pay', ' Refund ', ''), sysml: fc.boolean(), owner: maybe(fc.nat({ max: 3 })), parts: fc.uniqueArray(fc.constantFrom('Shop', 'Bank', ...known), { minLength: 1, maxLength: 2 }), message: fc.boolean() }), { maxLength: 2 }),
+      fault: fc.oneof({ arbitrary: fc.constant(-1), weight: 3 }, { arbitrary: fc.nat({ max: 5 }), weight: 1 }),
+    })
+    .map(({ notation, title, parts, kinds, messages, fragments, values, states, constraints, referred, fault }) => {
+      const lifeline = (i: number) => `p${i % parts.length}`
+      const said = messages.map((m, i) => ({ id: i === 0 ? m.id : `m${i + 1}`, kind: m.kind, from: lifeline(m.from), to: lifeline(m.to), text: m.text, ...(m.at !== undefined && { at: m.at }) }))
+      const combined = fragments.map((f, i) => {
+        const id = `f${i + 1}`
+        const covers = f.covers?.map(lifeline)
+        if (f.operator === 'ref') return { id, operator: 'ref', operands: [], text: f.text, ...(f.named && referred.length > 0 && { interaction: 'r0' }), ...(covers && { covers }) }
+        return { id, operator: f.operator, operands: [{ ...(f.operator === 'alt' && { guard: 'paid' }), fragments: f.inner ? said.slice(0, 1).map((m) => ({ ...m, id: `${m.id}i${i}` })) : [] }], ...(covers && { covers }) }
+      })
+      const interaction: Record<string, unknown> = {
+        lifelines: parts.map((_, i) => ({ object: lifeline(i), ...(values.includes(i) && { timeline: 'value' }) })),
+        fragments: [...said, ...combined],
+        ...(states.length > 0 && { stateChanges: states.map((c, i) => ({ id: `s${i + 1}`, lifeline: lifeline(c.lifeline), at: c.at + 10 * i, state: c.state })) }),
+        ...(constraints.length > 0 && { timeConstraints: constraints.map((c, i) => ({ id: `c${i + 1}`, lifeline: lifeline(c.lifeline), from: c.from, ...(c.to !== undefined && { to: c.from + c.to }), text: c.text })) }),
+      }
+      const elements = parts.map((name, i) => ({ id: `p${i}`, kind: kinds, name }))
+      const named = Object.fromEntries(
+        referred.map((one, i) => [
+          `r${i}`,
+          {
+            name: one.name,
+            ...(one.sysml && { notation: 'sysmlSequence' }),
+            ...(one.owner !== undefined && one.owner < parts.length && { owner: `p${one.owner}` }),
+            boxes: one.parts.map((name, j) => ({ id: `q${j}`, kind: 'box', name })),
+            interaction: { lifelines: one.parts.map((_, j) => ({ object: `q${j}` })), fragments: one.message ? [{ id: 'm1', kind: 'sync', from: 'q0', to: `q${one.parts.length - 1}`, text: 'go' }] : [] },
+          },
+        ]),
+      )
+      const diagram: Record<string, any> = { level: 'context', elements, relationships: [], interaction, ...(notation && { notation }), ...(title !== undefined && { title }), ...(referred.length > 0 && { referred: named }) }
+      // One fault: a lifeline of no element, a message from none, a fragment's id twice, a ref
+      // naming an interaction not there, an operand of a ref, a state change at no time.
+      if (fault === 0) interaction.lifelines = [...(interaction.lifelines as object[]), { object: 'nobody' }]
+      if (fault === 1 && said.length > 0) said[0]!.from = 'nobody'
+      if (fault === 2 && combined.length > 0) combined.push({ ...combined[0]! })
+      if (fault === 3) diagram.referred = { ...named, r9: { name: 'X', boxes: [{ id: '1q', kind: 'box', name: 'X' }], interaction: { lifelines: [], fragments: [] } } }
+      if (fault === 4 && combined.length > 0) combined[0] = { ...combined[0]!, operator: 'ref', operands: [{ fragments: [] }] }
+      if (fault === 5) interaction.stateChanges = [{ id: 's1', lifeline: 'p0', at: -1, state: 'x' }]
+      interaction.fragments = [...said, ...combined]
+      return diagram
+    })
+  const diagram = fc.oneof(
+    { arbitrary: interacted, weight: 4 },
+    { arbitrary: made, weight: 3 },
+    { arbitrary: clean, weight: 4 },
+    { arbitrary: modelled, weight: 4 },
+    { arbitrary: deployed, weight: 3 },
+    ...(EXPORTED.length ? [{ arbitrary: fc.constantFrom(...EXPORTED), weight: 3 }] : []),
+  )
   const view = fc.oneof(
     { arbitrary: fc.constant('landscape'), weight: 4 },
     { arbitrary: fc.constantFrom(...ws.views.map((v) => v.id), ...ws.model.objects.slice(0, 4).map((o) => `inside-${o.id}`), 'nope'), weight: 3 },
@@ -1746,6 +2179,85 @@ describe('the core against the reference, on random logs', () => {
       expect(applyEvent(reference, { type: 'workspacesGathered', view: 'landscape', sources: [TEAM_0] } as WorkspaceEvent)).not.toBe(reference)
     }
   })
+
+  it('finds UML, SysML and interactions in a load well formed or not as the reference does', () => {
+    const answers = { loaded: 0, refused: 0, unported: 0 }
+    for (const workspace of [...DATA_BROKEN, ...DATA_SWEPT]) {
+      const event = { type: 'checkpointLoaded', workspace } as WorkspaceEvent
+      const answer = core.apply(JSON.stringify({ workspace: EMPTY, event }))
+      if ('unported' in answer) {
+        answers.unported++
+        continue
+      }
+      const after = applyEvent(EMPTY, event)
+      expect('same' in answer, JSON.stringify(workspace).slice(0, 300)).toBe(after === EMPTY)
+      if ('workspace' in answer) expect(canonical(answer.workspace)).toBe(canonical(after))
+      answers[after === EMPTY ? 'refused' : 'loaded']++
+    }
+    // Most are read and compared, of both kinds; a `null` the core reads as nothing is not ported.
+    // About 8,400 load and 6,400 do not, 110 are not ported (2026-12-20).
+    expect(answers.loaded).toBeGreaterThan(2500)
+    expect(answers.refused).toBeGreaterThan(2500)
+    expect(answers.unported).toBeLessThan((DATA_BROKEN.length + DATA_SWEPT.length) / 20)
+  })
+
+  it('imports diagrams of UML, SysML and deployments as the reference does', () => {
+    // On starts of UML and SysML and on plain ones, imports drawn from the boxes' family: those
+    // that carry UML or SysML and deployment diagrams, each on the start as it is.
+    const on = [...plainStarts.filter((ws) => umlish(ws) + sysmlish(ws) > 0).slice(0, 6), ...plainStarts.slice(0, 3)]
+    const seen = { changed: 0, same: 0, unported: 0 }
+    for (const [i, start] of on.entries()) {
+      const events = fc.sample(importsOf(start)[0]!, { seed: 20261220 + i, numRuns: 400 }) as WorkspaceEvent[]
+      const wanted = (diagram: unknown) => /"(uml|sysml)"/.test(JSON.stringify(diagram)) || (diagram as { level?: unknown } | undefined)?.level === 'deployment'
+      for (const event of events.filter((e) => wanted((e as { diagram?: unknown }).diagram))) {
+        const answer = core.apply(JSON.stringify({ workspace: start, event }))
+        if ('unported' in answer) {
+          seen.unported++
+          continue
+        }
+        const after = applyEvent(start, event)
+        expect('same' in answer, JSON.stringify(event).slice(0, 400)).toBe(after === start)
+        if ('workspace' in answer) expect(canonical(answer.workspace), JSON.stringify(event).slice(0, 400)).toBe(canonical(after))
+        seen[after === start ? 'same' : 'changed']++
+      }
+    }
+    // About 830 change the start and 530 do not (2026-12-20); the corpus moves the counts a little.
+    expect(seen.changed).toBeGreaterThan(500)
+    expect(seen.same).toBeGreaterThan(300)
+  }, 300_000)
+
+  it('imports interactions and those they name as the reference does', () => {
+    // On starts that draw interactions and on plain ones, the interactions drawn from the boxes'
+    // family (`interacted`), each on the start as it is: into a view of one, else beside it.
+    const on = [...plainStarts.filter((ws) => interacting(ws) > 0).slice(0, 5), ...plainStarts.slice(0, 3)]
+    const seen = { changed: 0, same: 0, unported: 0, named: 0 }
+    for (const [i, start] of on.entries()) {
+      const events = fc.sample(importsOf(start)[0]!, { seed: 20261221 + i, numRuns: 400 }) as WorkspaceEvent[]
+      for (const event of events.filter((e) => (e as { diagram?: { interaction?: unknown } }).diagram?.interaction)) {
+        const answer = core.apply(JSON.stringify({ workspace: start, event }))
+        let after: Workspace
+        try {
+          after = applyEvent(start, event)
+        } catch {
+          expect('unported' in answer || 'odd' in answer).toBe(true)
+          continue
+        }
+        if ('unported' in answer) {
+          seen.unported++
+          continue
+        }
+        expect('same' in answer, JSON.stringify(event).slice(0, 400)).toBe(after === start)
+        if ('workspace' in answer) expect(canonical(answer.workspace), JSON.stringify(event).slice(0, 400)).toBe(canonical(after))
+        seen[after === start ? 'same' : 'changed']++
+        if (after !== start && (event as { diagram?: { referred?: unknown } }).diagram?.referred) seen.named++
+      }
+    }
+    // About 460 change the start, 300 of them with interactions they name, and 150 do not (2026-12-20).
+    expect(seen.changed).toBeGreaterThan(300)
+    expect(seen.named).toBeGreaterThan(150)
+    expect(seen.same).toBeGreaterThan(80)
+    expect(seen.unported).toBeLessThan(seen.changed / 10)
+  }, 300_000)
 
   it('has workspaces to start from', () => {
     expect(starts.length).toBeGreaterThan(10)

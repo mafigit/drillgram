@@ -1,7 +1,7 @@
 // Cases written by hand for what neither the corpus nor the random logs reach. Each is played
 // like a case of the corpus: the reference (`applyEvent`) says what is right, the core must agree.
 import { applyEvent } from '@drillgram/model'
-import type { Workspace, WorkspaceEvent } from '@drillgram/model'
+import type { View, Workspace, WorkspaceEvent } from '@drillgram/model'
 
 export interface Crafted {
   why: string
@@ -154,7 +154,254 @@ const onFlow = (): Workspace => {
   return applyEvent(ws, { type: 'objectPlaced', view: ws.views.at(-1)!.id, object: `${idOf(ws, 'engine')}__${idOf(ws, 'bus')}` } as WorkspaceEvent)
 }
 
+
+/** The Car's view drawn as an interconnection view (SysML 4/10). */
+const asInterconnection = (view: string) => () => [{ type: 'viewNotationSet', view, notation: 'sysmlInterconnection' }]
+/** Where a card stands on a view. */
+const placeOf = (ws: Workspace, view: string, id: string) => ws.views.find((v) => v.id === view)!.positions[id]!
+/** A move of one card on a view, by some steps from where it stands. */
+const nudged = (ws: Workspace, view: string, id: string, dx: number, dy: number) =>
+  ({ type: 'objectsMoved', view, moves: [{ object: id, to: { x: placeOf(ws, view, id).x + dx, y: placeOf(ws, view, id).y + dy } }] }) as WorkspaceEvent
+/** The engine typed, a second part of the def's, the copies placed on the view inside the engine, the Car drawn as an interconnection view. */
+const anchored = (): Workspace =>
+  engines(
+    (ws) => [sysmlBox(`inside-${idOf(ws, 'Engine')}`, 'crank', { metaclass: 'PartUsage' })],
+    typed('Engine'),
+    (ws) => ['piston one', 'crank'].map((name) => ({ type: 'objectPlaced', view: `inside-${idOf(ws, 'engine')}`, object: `${idOf(ws, 'engine')}__${idOf(ws, name)}` })),
+    (ws) => [{ type: 'objectsMoved', view: `inside-${idOf(ws, 'engine')}`, moves: [{ object: `${idOf(ws, 'engine')}__${idOf(ws, 'crank')}`, to: { x: 700, y: 500 } }] }],
+    asInterconnection('inside-Car'),
+  )
+/** A def Ctl drawn as an interconnection view, a box of the given SysML in it holding a part, the part not on the view yet. */
+const holding = (name: string, sysml: object): Workspace =>
+  played(
+    sysmlBox('landscape', 'Ctl', { metaclass: 'PartDefinition' }),
+    { type: 'viewNotationSet', view: 'landscape', notation: 'sysmlInterconnection' },
+    sysmlBox('inside-Ctl', name, sysml),
+  )
+const holdingPart = (name: string, sysml: object): Workspace => {
+  const ws = holding(name, sysml)
+  const id = ws.model.objects.at(-1)!.id
+  return applyEvent(ws, sysmlBox(`inside-${id}`, 'p', { metaclass: 'PartUsage' }))
+}
+
+/** A part ring in the def Cylinder, with a port of a long name: parts three deep on the Car's interconnection view. */
+const ringed = (...more: ((ws: Workspace) => object[])[]): Workspace =>
+  engines(
+    () => [sysmlBox('inside-Cylinder', 'ring', { metaclass: 'PartUsage' })],
+    () => [sysmlBox('inside-ring', 'a pin with a long name', { metaclass: 'PortUsage' })],
+    typed('Engine'),
+    asInterconnection('inside-Car'),
+    ...more,
+  )
+
+/** The rings saved with the Car's interconnection view laid out by hand, brought into a workspace with no such view. */
+const ringedSaved = (cards: Record<string, { x: number; y: number } | undefined>, more: View[] = [], touch: (view: View) => View = (view) => view): WorkspaceEvent => {
+  const ws = ringed()
+  const views = ws.views.map(touch).map((view) => {
+    if (view.id !== 'inside-Car') return view
+    const [positions, sizes] = [{ ...view.positions }, { ...view.sizes }]
+    const gone = (id: string) => id in cards && cards[id] === undefined
+    const attached = Object.fromEntries(Object.entries(view.attached ?? {}).filter(([port, on]) => !gone(port) && !gone(on)))
+    for (const [id, at] of Object.entries(cards)) {
+      if (at !== undefined) positions[id] = at
+      else [delete positions[id], delete sizes[id]]
+    }
+    const ends = (id: string) => ws.model.connections.find((one) => one.id === id)
+    const connections = view.connections.filter((id) => [ends(id)?.from, ends(id)?.to].every((end) => end !== undefined && end in positions))
+    return { ...view, positions, sizes, attached, connections }
+  })
+  return { type: 'workspaceBrought', workspace: { ...ws, views: [...views, ...more] } } as WorkspaceEvent
+}
+
+/** A def Tank with a small part valve on its view, the Car drawn as an interconnection view; the tank not typed yet. */
+const tanked = (...more: ((ws: Workspace) => object[])[]): Workspace =>
+  engines(
+    () => [sysmlBox('landscape', 'Tank', { metaclass: 'PartDefinition' })],
+    () => [sysmlBox('inside-Tank', 'valve', { metaclass: 'PartUsage' })],
+    () => [{ type: 'cardResized', view: 'inside-Tank', object: 'valve', size: { width: 100, height: 60 } }],
+    asInterconnection('inside-Car'),
+    ...more,
+  )
+const typedTank = { type: 'objectEdited', object: 'tank', name: 'tank', details: { sysml: { metaclass: 'PartUsage', type: 'Tank' } } } as WorkspaceEvent
+
+/** SysML views (SysML 8/10): `view-1` on the Overview exposing the defs, `view-2` inside the Car within it. */
+const viewed = (...more: ((ws: Workspace) => object[])[]): Workspace =>
+  engines(
+    () => [
+      {
+        type: 'viewAdded',
+        view: 'landscape',
+        name: 'Parts',
+        copy: false,
+        sysml: { metaclass: 'ViewUsage', render: 'asTreeDiagram', filters: ['@SysML::PartDefinition'], undecided: [{ box: 'Engine', filter: '@SysML::PartDefinition', why: 'it is read from no text' }] },
+        expose: ['Cylinder', 'Engine', 'Car'],
+      },
+      { type: 'viewAdded', view: 'inside-Car', name: 'Wiring', copy: false, sysml: { metaclass: 'ViewUsage', type: 'iv', within: 'view-1' }, expose: ['engine', 'tank'] },
+    ],
+    ...more,
+  )
+const viewSet = (view: string, sysml: unknown, filtered?: unknown) => ({ type: 'viewSysmlSet', view, sysml, ...(filtered !== undefined && { filtered }) }) as WorkspaceEvent
+
 const SYSML_CRAFTED: Crafted[] = [
+  // SysML views (SysML 8/10).
+  {
+    why: "a SysML view added with data written loosely: tidied as the model keeps it, its notation by its type, what it exposes on a grid",
+    workspace: engines(),
+    event: {
+      type: 'viewAdded',
+      view: 'landscape',
+      name: ' Loose ',
+      copy: true,
+      sysml: { metaclass: 'ViewUsage', type: ' StandardViewDefinitions::\n ActionFlowView ', filters: [' @SysML::PartUsage ', ' ', 3], viewpoints: ['satisfy s;'], doc: '  The doc  ', unmapped: [' kept as written '], origin: { source: 's1', path: [0, 2], qualifiedName: 'P::v', more: 1 }, moved: 'yes', within: 'a\r\nb', undecided: [{ why: 'w', box: 'Car', filter: 'f', more: 1 }, { box: ' ', filter: 'f', why: 'w' }, 'x'] },
+      expose: ['Car', 'Engine', 'Car', 'nothing', 3, 'Cylinder', 'tank', 'engine'],
+    } as unknown as WorkspaceEvent,
+  },
+  {
+    why: 'a SysML view keeps neither an origin nor an undecided box said over two lines',
+    workspace: engines(),
+    event: { type: 'viewAdded', view: 'landscape', name: 'Lines', copy: false, sysml: { metaclass: 'ViewUsage', origin: { source: 's1\nmore', path: [0] }, undecided: [{ box: 'Car', filter: 'f', why: 'one\ntwo' }] }, expose: ['Car'] } as WorkspaceEvent,
+  },
+  { why: 'a view type with a character no name has draws the general view', workspace: engines(), event: { type: 'viewAdded', view: 'landscape', name: 'Dashed', copy: false, sysml: { metaclass: 'ViewUsage', type: 'Std-Views::iv' }, expose: ['Car'] } as WorkspaceEvent },
+  { why: 'an origin at a place before the first keeps no origin', workspace: engines(), event: { type: 'viewAdded', view: 'landscape', name: 'Before', copy: false, sysml: { metaclass: 'ViewUsage', origin: { source: 's1', path: [-1] } }, expose: ['Car'] } as WorkspaceEvent },
+  { why: 'a SysML view inside a box shows neither that box nor one around it', workspace: engines(), event: { type: 'viewAdded', view: 'inside-Car', name: 'Own', copy: false, sysml: null, expose: ['Car', 'engine'] } as unknown as WorkspaceEvent },
+  { why: 'a SysML view whose origin names no element and whose render is no name keeps neither', workspace: engines(), event: { type: 'viewAdded', view: 'landscape', name: 'Odd', copy: false, sysml: { metaclass: 'ViewDefinition', render: 'as-Tree', origin: { source: 's1', path: [0.5] } } } as WorkspaceEvent },
+  { why: 'a rendering named as what every object has draws the general view', workspace: viewed(), event: viewSet('view-2', { render: 'Views::constructor', type: 'afv' }) },
+  { why: "a rendering in quotes is its name", workspace: viewed(), event: viewSet('view-1', { render: "Views::'asInterconnectionDiagram'" }) },
+  { why: 'a type taken off and filters given: the general view, the undecided boxes kept', workspace: viewed(), event: viewSet('view-2', { type: null, filters: ['@SysML::PartUsage'] }) },
+  { why: 'a view that exposes boxes stays a view, the rest of the change made', workspace: viewed(), event: viewSet('view-1', { metaclass: 'ViewDefinition', doc: 'Defs' }) },
+  { why: 'a view that exposes nothing becomes a view def', workspace: viewed((ws) => [{ type: 'cardsRemoved', view: 'view-2', objects: ['engine', 'tank'] }]), event: viewSet('view-2', { metaclass: 'ViewDefinition', aliases: ['E for Car::engine'] }) },
+  { why: 'a change of nothing changes nothing', workspace: viewed(), event: viewSet('view-1', { filters: ['@SysML::PartDefinition'], render: 'asTreeDiagram' }) },
+  { why: 'what the filters say: a card they leave out goes, a box they bring comes, the undecided ones noted', workspace: viewed(), event: viewSet('view-1', { filters: ['@SysML::PartUsage'] }, { shown: ['Engine', 'piston one', 'pistonone', 'tank', 'Car'], undecided: [{ box: 'tank', filter: '@SysML::PartUsage', why: 'untyped' }] }) },
+  { why: 'what the filters say with no undecided boxes takes those noted off', workspace: viewed(), event: viewSet('view-1', {}, { shown: ['Cylinder'], undecided: [] }) },
+  { why: 'a change of a view of no SysML data changes nothing', workspace: viewed(), event: viewSet('landscape', { doc: 'x' }) },
+  { why: 'a change of a view that leaves its type and rendering keeps the notation it was drawn in', workspace: viewed(() => [{ type: 'viewNotationSet', view: 'view-2', notation: 'sysmlGeneral' }]), event: viewSet('view-2', { doc: 'Drawn as it was' }) },
+  { why: 'what the filters say never puts on a view the box it is inside, nor one around that', workspace: viewed(), event: viewSet('view-2', {}, { shown: ['Car', 'engine', 'tank'], undecided: [] }) },
+  {
+    why: 'the first view inside a box does not move, SysML data or not',
+    workspace: ((ws: Workspace) => ({ ...ws, views: ws.views.map((view) => (view.id === 'inside-Car' ? { ...view, sysml: { metaclass: 'ViewUsage' } } : view)) }))(engines()),
+    event: { type: 'viewMoved', view: 'inside-Car', into: 'Engine' } as WorkspaceEvent,
+  },
+  { why: 'a SysML view moved into a box, the view within it with it, without the cards it cannot show there', workspace: viewed(), event: { type: 'viewMoved', view: 'view-1', into: 'Engine' } as WorkspaceEvent },
+  { why: 'a SysML view moved to the Overview', workspace: viewed(), event: { type: 'viewMoved', view: 'view-2' } as WorkspaceEvent },
+  { why: 'a SysML view moved into a port does not move', workspace: viewed(), event: { type: 'viewMoved', view: 'view-1', into: 'intake' } as WorkspaceEvent },
+  { why: 'a SysML view moved into a sticky note does not move', workspace: viewed(() => [added('landscape', 'box', 'Note', { details: { shape: 'stickyNote' } })]), event: { type: 'viewMoved', view: 'view-1', into: 'Note' } as WorkspaceEvent },
+  { why: 'a SysML view moved into the box it is of does not move', workspace: viewed(), event: { type: 'viewMoved', view: 'view-2', into: 'Car' } as WorkspaceEvent },
+  { why: 'a SysML sequence view is a sequence diagram in its notation', workspace: engines(), event: { type: 'interactionAdded', view: 'landscape', name: 'Start', notation: 'sysmlSequence', lifelines: ['Engine', 'Car'] } as WorkspaceEvent },
+
+  // Interconnection views (SysML 4/10): parts in their owners' cards.
+  { why: 'a view drawn as an interconnection view takes the copies of a typed part into its card, its ports where they stand on the def', workspace: engines(typed('Engine')), event: asInterconnection('inside-Car')()[0] as WorkspaceEvent },
+  { why: 'a part typed on an interconnection view brings its copies into its card', workspace: engines(asInterconnection('inside-Car')), event: typed('Engine')(engines())[0] as WorkspaceEvent },
+  {
+    why: 'a card a container grew over goes below it, and a sticky note stays',
+    workspace: engines(typed('Engine'), (ws) => [
+      { type: 'objectsMoved', view: 'inside-Car', moves: [{ object: idOf(ws, 'tank'), to: { x: placeOf(ws, 'inside-Car', idOf(ws, 'engine')).x + 60, y: placeOf(ws, 'inside-Car', idOf(ws, 'engine')).y + 160 } }] },
+      added('inside-Car', 'box', 'Mind the fuel', { details: { shape: 'stickyNote' }, at: { x: placeOf(ws, 'inside-Car', idOf(ws, 'engine')).x + 240, y: placeOf(ws, 'inside-Car', idOf(ws, 'engine')).y } }),
+    ]),
+    event: asInterconnection('inside-Car')()[0] as WorkspaceEvent,
+  },
+  {
+    why: 'a flow of an interconnection view nests nothing',
+    workspace: engines(typed('Engine'), asInterconnection('inside-Car'), () => [{ type: 'flowAdded', view: 'inside-Car', name: 'Fuel' }], (ws) => [{ type: 'objectPlaced', view: ws.views.at(-1)!.id, object: 'engine' }]),
+    event: { type: 'objectPlaced', view: engines(typed('Engine'), asInterconnection('inside-Car'), () => [{ type: 'flowAdded', view: 'inside-Car', name: 'Fuel' }]).views.at(-1)!.id, object: 'engine__pistonone' } as WorkspaceEvent,
+  },
+  { why: 'a part three deep moved inside its containers is in the way of neither', workspace: ringed(), event: nudged(ringed(), 'inside-Car', 'engine__pistonone__ring', 40, 0) },
+  { why: "a container moved takes the parts it holds along, not their parts' ports", workspace: ringed(), event: nudged(ringed(), 'inside-Car', 'engine', 0, 900) },
+  {
+    why: "a sticky note of a part's stands in no card and holds none",
+    workspace: engines(typed('Engine'), asInterconnection('inside-Car'), (ws) => [added(`inside-${idOf(ws, 'engine')}`, 'box', 'Mind the oil', { details: { shape: 'stickyNote' } })]),
+    event: { type: 'objectPlaced', view: 'inside-Car', object: 'Mindtheoil' } as WorkspaceEvent,
+  },
+  {
+    why: "a UML port's name stands in its box: the part does not go right by it",
+    workspace: engines(
+      () => [{ type: 'objectEdited', object: 'spark', name: 'spark', details: { sysml: { metaclass: 'PortUsage' }, uml: { metaclass: 'Port' } } }],
+      (ws) => [{ type: 'objectsMoved', view: 'landscape', moves: [{ object: 'spark', to: { x: placeOf(ws, 'landscape', 'Cylinder').x - 8, y: placeOf(ws, 'landscape', 'Cylinder').y + 50 } }] }],
+      typed('Engine'),
+    ),
+    event: asInterconnection('inside-Car')()[0] as WorkspaceEvent,
+  },
+  {
+    why: 'a container moved with a part it holds: the part stands where it was moved to',
+    workspace: ringed(),
+    event: { type: 'objectsMoved', view: 'inside-Car', moves: [
+      { object: 'engine', to: { x: placeOf(ringed(), 'inside-Car', 'engine').x, y: placeOf(ringed(), 'inside-Car', 'engine').y + 900 } },
+      { object: 'engine__pistonone', to: { x: placeOf(ringed(), 'inside-Car', 'engine__pistonone').x + 10, y: placeOf(ringed(), 'inside-Car', 'engine__pistonone').y + 900 } },
+    ] } as WorkspaceEvent,
+  },
+  {
+    why: 'containers moved at once, one in the other: what the inner holds goes with the inner',
+    workspace: ringed(),
+    event: { type: 'objectsMoved', view: 'inside-Car', moves: [
+      { object: 'engine__pistonone', to: { x: placeOf(ringed(), 'inside-Car', 'engine__pistonone').x + 40, y: placeOf(ringed(), 'inside-Car', 'engine__pistonone').y + 900 } },
+      { object: 'engine', to: { x: placeOf(ringed(), 'inside-Car', 'engine').x, y: placeOf(ringed(), 'inside-Car', 'engine').y + 900 } },
+    ] } as WorkspaceEvent,
+  },
+  {
+    why: 'an interconnection view added with its parts deepest first places the outer ones first',
+    workspace: ringed(),
+    event: { type: 'viewAdded', view: 'inside-Car', name: 'Deep', copy: false, sysml: { metaclass: 'ViewUsage', type: 'iv' }, expose: ['engine__pistonone__ring', 'engine__pistonone', 'engine', 'tank'] } as WorkspaceEvent,
+  },
+  { why: 'a container moved onto what it holds three deep is in its way no more', workspace: ringed(), event: nudged(ringed(), 'inside-Car', 'engine', 20, 20) },
+  { why: "a part saved on its container's left border stands in it", workspace: played(), event: ringedSaved({ engine__bus: { x: 40, y: 240 } }) },
+  { why: "a part saved on its container's bottom border stands in it", workspace: played(), event: ringedSaved({ engine__bus: { x: 64, y: 288 } }) },
+  { why: 'a part saved in its container where it was put by hand stays there', workspace: played(), event: ringedSaved({ engine__bus: { x: 300, y: 250 } }) },
+  {
+    why: "a part held through a box the view leaves off goes below what its container holds, not where the container's own view has it",
+    workspace: played(),
+    event: ringedSaved({ engine__pistonone: undefined, engine__pistonone__spark: undefined, engine__pistonone__apinwithalongname: undefined, engine__pistonone__ring: { x: 700, y: 40 } }, [
+      { id: 'inside-engine', scope: 'engine', connections: [], positions: { engine__bus: { x: 40, y: 40 }, engine__pistonone__ring: { x: 400, y: 40 } } } as View,
+    ]),
+  },
+  { why: 'a sticky note beside a container is in its way no more than anywhere', workspace: ringed(), event: added('inside-Car', 'box', 'Mind the fuel', { details: { shape: 'stickyNote' }, at: { x: 552, y: 40 } }) as WorkspaceEvent },
+  {
+    why: 'a copy arriving goes right of all the cards, widths and all: next to its owner, not into it',
+    workspace: tanked(() => [{ type: 'cardResized', view: 'inside-Car', object: 'tank', size: { width: 600, height: 300 } }], () => [{ type: 'objectsMoved', view: 'inside-Car', moves: [{ object: 'tank', to: { x: 300, y: 400 } }] }]),
+    event: typedTank,
+  },
+  { why: 'a copy arriving goes well right of all the cards: next to its owner, not into it', workspace: tanked(() => [{ type: 'objectsMoved', view: 'inside-Car', moves: [{ object: 'tank', to: { x: 700, y: 40 } }] }]), event: typedTank },
+  {
+    why: "a box a port arrives on is as large as its own card and the card of the port's box: the larger of both",
+    workspace: tanked(() => [sysmlBox('inside-Tank', 'inlet', { metaclass: 'PortUsage' })], () => [{ type: 'cardResized', view: 'inside-Car', object: 'tank', size: { width: 400, height: 100 } }]),
+    event: typedTank,
+  },
+  {
+    why: "a port arriving on a copy stands where its member stands on its box, the copy as large as that box",
+    workspace: engines(
+      () => [sysmlBox('inside-Cylinder', 'ring', { metaclass: 'PartUsage' })],
+      () => [sysmlBox('inside-ring', 'pin', { metaclass: 'PortUsage' })],
+      () => [{ type: 'cardResized', view: 'inside-Cylinder', object: 'ring', size: { width: 300, height: 200 } }],
+      (ws) => [{ type: 'objectsMoved', view: 'inside-Cylinder', moves: [{ object: 'pin', to: { x: placeOf(ws, 'inside-Cylinder', 'ring').x - 12, y: placeOf(ws, 'inside-Cylinder', 'ring').y + 100 } }] }],
+      asInterconnection('inside-Car'),
+    ),
+    event: typed('Engine')(engines())[0] as WorkspaceEvent,
+  },
+  {
+    why: 'a copy left off the view stays off when the view is drawn as an interconnection view again',
+    workspace: ((ws: Workspace) => ({
+      ...ws,
+      views: ws.views.map((view) => {
+        if (view.id !== 'inside-Car') return view
+        const gone = ['engine__pistonone__ring', 'engine__pistonone__apinwithalongname']
+        const keep = <T,>(record: Record<string, T> | undefined) => Object.fromEntries(Object.entries(record ?? {}).filter(([id]) => !gone.includes(id)))
+        return { ...view, notation: 'sysmlGeneral', positions: keep(view.positions), sizes: keep(view.sizes), attached: keep(view.attached), leftOff: ['engine__pistonone__ring'] } as View
+      }),
+    }))(ringed()),
+    event: asInterconnection('inside-Car')()[0] as WorkspaceEvent,
+  },
+  { why: 'a container moved takes what it holds along', workspace: engines(typed('Engine'), asInterconnection('inside-Car')), event: nudged(engines(typed('Engine'), asInterconnection('inside-Car')), 'inside-Car', 'engine', 0, 700) },
+  { why: 'a part moved inside its container is in neither its way nor its ports', workspace: engines(typed('Engine'), asInterconnection('inside-Car')), event: nudged(engines(typed('Engine'), asInterconnection('inside-Car')), 'inside-Car', 'engine__pistonone', 20, -20) },
+  { why: 'a container moved onto what it holds is in its way no more', workspace: engines(typed('Engine'), asInterconnection('inside-Car')), event: nudged(engines(typed('Engine'), asInterconnection('inside-Car')), 'inside-Car', 'engine', 20, 20) },
+  { why: 'a part new to the def comes into the card of each part typed by it, below what it holds', workspace: engines(typed('Engine'), asInterconnection('inside-Car')), event: sysmlBox(`inside-${idOf(engines(), 'Engine')}`, 'valve', { metaclass: 'PartUsage' }) },
+  { why: 'a part placed again stands where the view inside its owner has it, from a part there already', workspace: (() => { const ws = anchored(); return applyEvent(ws, { type: 'cardsRemoved', view: 'inside-Car', objects: ['engine__pistonone'] } as WorkspaceEvent) })(), event: { type: 'objectPlaced', view: 'inside-Car', object: 'engine__pistonone' } as WorkspaceEvent },
+  { why: 'a container is as wide as its long title on one line', workspace: engines(typed('Engine'), (ws) => [{ type: 'objectRenamed', object: idOf(ws, 'engine'), name: 'the engine that drives all four wheels of it' }]), event: asInterconnection('inside-Car')()[0] as WorkspaceEvent },
+  {
+    why: "a part's port on its left side has its name in the card too: the part goes right by it",
+    workspace: engines((ws) => [{ type: 'objectsMoved', view: 'landscape', moves: [{ object: 'spark', to: { x: placeOf(ws, 'landscape', 'Cylinder').x - 8, y: placeOf(ws, 'landscape', 'Cylinder').y + 50 } }] }], typed('Engine')),
+    event: asInterconnection('inside-Car')()[0] as WorkspaceEvent,
+  },
+  { why: 'a send says what it sends in its title, as wide as that', workspace: holdingPart('send', { metaclass: 'SendActionUsage', payload: 'StopEverythingRightNow(urgently)', receiver: 'the driver of the car' }), event: { type: 'objectPlaced', view: 'inside-Ctl', object: 'p' } as WorkspaceEvent },
+  { why: 'a perform says what it performs in its title, as wide as that', workspace: holdingPart('perform action', { metaclass: 'PerformActionUsage', performs: 'drive.everything.at.once.and.then.some' }), event: { type: 'objectPlaced', view: 'inside-Ctl', object: 'p' } as WorkspaceEvent },
+  { why: "a requirement's title starts with its short name", workspace: holdingPart('a requirement wide enough', { metaclass: 'RequirementUsage', shortName: 'REQ-000001' }), event: { type: 'objectPlaced', view: 'inside-Ctl', object: 'p' } as WorkspaceEvent },
   { why: "a box of its own with the id a copy of a typed part would have: no copies of it either", workspace: engines((ws) => [sysmlBox('landscape', 'engine__pistonone', { metaclass: 'PartUsage' })]), event: typed('Engine')(engines())[0] as WorkspaceEvent },
   {
     why: "a def's line made no interconnection line: its copies go from the views that show them",
@@ -306,6 +553,20 @@ const SYSML_CRAFTED: Crafted[] = [
   { why: 'a state opens onto a state transition view', workspace: played(sysmlBox('landscape', 'on', { metaclass: 'StateUsage' })), event: sysmlBox('inside-on', 'idle', { metaclass: 'StateUsage' }) },
   { why: 'an edit keeps what the box keeps of its text', workspace: played(sysmlBox('landscape', 'P', { metaclass: 'PartDefinition', origin: { source: 's1', path: [0] } })), event: { type: 'objectEdited', object: 'P', name: 'P', details: { sysml: { metaclass: 'PartDefinition', isAbstract: true } } } as WorkspaceEvent },
   { why: 'a package as a folder, a junction and a fork at their sizes', workspace: played(sysmlBox('landscape', 'Pkg', { metaclass: 'Package' }), sysmlBox('landscape', 'j', { metaclass: 'InterfaceUsage' })), event: sysmlBox('landscape', 'fork', { metaclass: 'ForkNode' }) },
+]
+
+/** A workspace brought whole, the data of one object changed first: loads of UML and SysML checked as `parseWorkspace` does. */
+const broughtWith = (ws: Workspace, id: string, key: 'uml' | 'sysml', data: object): WorkspaceEvent =>
+  ({ type: 'workspaceBrought', workspace: { ...ws, model: { ...ws.model, objects: ws.model.objects.map((o) => (o.id === id ? { ...o, [key]: { ...o[key], ...data } } : o)) } } }) as WorkspaceEvent
+const classA = () => played(added('landscape', 'box', 'A', { details: { uml: { metaclass: 'Class' } } }))
+const constraintK = () => played(added('landscape', 'box', 'K', { details: { shape: 'stickyNote', uml: { metaclass: 'Constraint', specification: 'x > 0', connection: 'a.b' } } }))
+const LOADS_CRAFTED: Crafted[] = [
+  { why: 'a load of a class abstract or not: false is no flag', workspace: played(), event: broughtWith(classA(), 'A', 'uml', { isAbstract: false }) },
+  { why: 'a load of an attribute typed by a number', workspace: played(), event: broughtWith(classA(), 'A', 'uml', { attributes: [{ name: 'a', type: 3 }] }) },
+  { why: 'a load of an interaction use naming an interaction by an id with a dot', workspace: played(), event: broughtWith(classA(), 'A', 'uml', { metaclass: 'InteractionUse', interaction: 'x.y' }) },
+  { why: 'a load of a constraint naming its connection by an id with a dot', workspace: played(), event: broughtWith(constraintK(), 'K', 'uml', {}) },
+  { why: 'a load of a constraint naming its connection by an empty id', workspace: played(), event: broughtWith(constraintK(), 'K', 'uml', { connection: '' }) },
+  { why: 'a load of a SysML origin at a place between two members', workspace: played(), event: broughtWith(played(added('landscape', 'box', 'P', { details: { sysml: { metaclass: 'PartDefinition' } } })), 'P', 'sysml', { origin: { source: 's1', path: [1.5] } }) },
 ]
 
 export const CRAFTED: Crafted[] = [
@@ -928,4 +1189,5 @@ export const CRAFTED: Crafted[] = [
     event: { type: 'constraintAdded', view: 'landscape', object: 'A', specification: 'x'.repeat(90) } as WorkspaceEvent,
   },
   ...SYSML_CRAFTED,
+  ...LOADS_CRAFTED,
 ]

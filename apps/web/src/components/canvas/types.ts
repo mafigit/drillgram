@@ -4,63 +4,13 @@ import type { BorderSide, BoxShape, ElementKind, LineColour, LineStyle, FillColo
 import type { EndsForm, RelationshipKind } from './umlForm'
 import type { SysmlLineForm } from './sysmlLineForm'
 import type { FarLabel } from './farLabels'
+import type { CardData } from '../../scene/cards'
 
 /** How many of what runs inside a deployment node its card names (J83); the rest it counts. The SVG export draws it so too (#63). */
 export const INSIDE_SHOWN = 4
 
-/** A model object as Vue Flow draws it. */
-export type ObjectNode = Node<
-  {
-    name: string
-    kind: ElementKind
-    description?: string
-    technology?: string
-    external: boolean
-    /** Its outline, when it is not a plain rectangle. */
-    shape?: BoxShape
-    /** The columns of a table, in their order. */
-    columns?: TableColumn[]
-    /** Whether it has a next level to drill down into. */
-    opens: boolean
-    /** Whether it has a System Context view to open, or can have one made (J95): a box on the Overview. */
-    context?: boolean
-    /** It has containers (J177): a software system with them can be compared with a Docker Compose file (J100). */
-    containers?: boolean
-    /** How many boxes are inside it, in its frame: its magnifier is green and marked then. */
-    parts: number
-    /** Names of the icons on the card's corner, in their order. */
-    icons: string[]
-    /** The name of the card a sticky note is stuck on, which it goes along with. */
-    stuckOn?: string
-    /** A UML port stuck on its box (J109): the side of the box's border it stands on, which its name and interfaces face away from. */
-    portSide?: BorderSide
-    /** An inline interaction of an interaction overview (J116): its interaction's messages, a line each ("Shop → Customer: refund()"). */
-    inlineMessages?: string[]
-    /** The colour the card is filled with; none: the theme's card (a sticky note: yellow). */
-    fill?: FillColour
-    /** A deployment node's instance count, without the "x" (J84). */
-    instances?: string
-    /** What runs inside a deployment node (J83): the names of its nodes and of what is deployed in it, drawn nested on its card. */
-    inside?: string[]
-    /** A container on an interconnection view (SysML 4/10): parts of it stand in its card, over it. */
-    holds?: boolean
-    /** What it is in UML (J89): drawn as UML draws a classifier, with its compartments. */
-    uml?: UmlElement
-    /** What it is in SysML v2 (J140): a definition with square corners, a usage with rounded ones, its compartments. */
-    sysml?: SysmlElement
-    /** Under a perspective (J12): its tag of the perspective's group, as a badge in that tag's colour. */
-    perspective?: { group: string; tag: string; colour: LineColour }
-    /** The diagram brings it by itself, or it is a part on an added view: it can be left off the view (J94). */
-    leavable?: boolean
-    /** Gathered from other workspaces (J99): their names, "Payments team and Core team". */
-    linkedFrom?: string
-    /** Kept as drawn (J181): its figures, which the card shows, marked, with the button that converts it. */
-    svg?: SvgDrawing
-    /** Its text was written in a drawing (J180): far out, it shows small, as the drawing does, and never waits. */
-    drawnText?: true
-  },
-  'object'
->
+/** A model object as Vue Flow draws it: a card of the scene (scene/cards.ts). */
+export type ObjectNode = Node<CardData, 'object'>
 
 /** A connection as Vue Flow draws it. */
 export type ConnectionEdge = Edge<

@@ -57,8 +57,6 @@ import {
   STICKY_NOTE,
   isStickyNote,
   isPort,
-  isDeploymentNode,
-  deployedIn,
   portPlace,
   portSide,
   framePorts,
@@ -113,7 +111,6 @@ import {
   titleParts,
   FILL_COLOURS,
   LINE_COLOURS,
-  contextable,
   contextViewOf,
   enclosingOf,
   enclosingStaysClear,
@@ -134,7 +131,6 @@ import {
   isActivityNode,
   classifierAttributes,
   isClassifier,
-  isControlNode,
   isViewNotation,
   parseTransitionLabel,
   plantumlWrites,
@@ -149,7 +145,6 @@ import {
   isInterconnectionJunction,
   nestedCards,
   NESTED_HEAD,
-  sysmlSign,
   isSysmlPin,
   tidySysmlConnection,
   tidySysmlElement,
@@ -207,7 +202,7 @@ import { GROUP_STYLE } from './canvas/groupStyles'
 import { MIN_ZOOM, MIN_ZOOM_NARROW, coveredStrip } from './canvas/fit'
 import { STRUCTURE_KEY_SIGNS } from './canvas/componentNodes'
 import type { StructureKeySign } from './canvas/componentNodes'
-import { inlineMessageLines, namedInteractions } from './canvas/interactionNodes'
+import { namedInteractions } from './canvas/interactionNodes'
 import { packLanes } from './canvas/lanes'
 import { iconUrl } from '../composables/useTechIcons'
 import {
@@ -244,6 +239,7 @@ import TagForm from './TagForm.vue'
 import { useTagLens } from '../composables/useTagLens'
 import { hiddenOf, tagColour } from '../scene/reader'
 import { linesOfView } from '../scene/lines'
+import { cardsOfView } from '../scene/cards'
 import { useHints } from '../composables/useHints'
 import { useBreadcrumbRoom } from '../composables/useBreadcrumbRoom'
 import { elementKey, holdHints } from '../lib/holdHints'
@@ -319,7 +315,6 @@ import { useCanvasKeys } from './canvas/useCanvasKeys'
 import { LINE_DASHES } from './canvas/lineStyles'
 import { cardFits, cardRoom } from './canvas/cardRoom'
 import type { CardText } from './canvas/cardRoom'
-import { languageIcon } from './canvas/codeLanguages'
 import { clearErrors, showError } from '../composables/useErrors'
 import { useLock } from '../composables/useLock'
 import { useShortLines } from '../composables/useShortLines'
@@ -470,12 +465,6 @@ const showTags = ref(false)
 const hiddenByTags = computed(() => hiddenOf(workspace.value, tagLens.value))
 /** The group of tags of the perspective the reader looks through, while it is there. */
 const perspectiveGroup = computed(() => workspace.value.tags?.find((group) => group.id === tagLens.value.perspective))
-/** A box's badge under the perspective: its tag of the group, in that tag's colour. */
-function badgeOf(objectId: string) {
-  const group = perspectiveGroup.value
-  const tag = group && tagsOf(workspace.value, objectId).find((each) => each.group.id === group.id)?.tag
-  return group && tag ? { group: group.name, tag: tag.name, colour: tagColour(group, tag.id) } : undefined
-}
 /** Put a tag in a list of the lens, or take it out. */
 function toggleTag(list: 'focus' | 'hidden', tagId: string) {
   const now = tagLens.value[list]
@@ -934,11 +923,6 @@ function openInteraction(interaction: string, name: string) {
 const interactionChoices = computed(() => namedInteractions(workspace.value))
 /** What a ref fragment of the open sequence diagram can name (J116): the other interactions. */
 const otherInteractions = computed(() => interactionChoices.value.filter((choice) => choice.id !== view.value.interaction))
-/** An inline interaction's messages (J116), a line each, by the names of the lifelines' boxes. */
-function inlineLinesOf(interaction: string | undefined): string[] {
-  const nameOf = (id: string) => workspace.value.model.objects.find((o) => o.id === id)?.name ?? id
-  return inlineMessageLines(interaction === undefined ? undefined : workspace.value.interactions?.[interaction], nameOf)
-}
 /** What the key says of an interaction overview (J116): the nodes that stand for an interaction there are. */
 const interactionNodesKey = computed(() => UML_INTERACTION_NODES.filter((node) => nodes.value.some((n) => !n.data.shape && n.data.uml?.metaclass === node)))
 
@@ -2456,107 +2440,30 @@ const selectSeveral = ref(false)
 function rebuildNodes() {
   const selected = new Set(selectNext ?? nodes.value.filter((n) => n.selected).map((n) => n.id))
   selectNext = undefined
-  const names = new Map(workspace.value.model.objects.map((object) => [object.id, object.name]))
-  const parts = new Map<string | undefined, number>()
-  // A port stands on its box's border, not inside it: a box with ports alone has nothing inside to open (J153).
-  for (const object of workspace.value.model.objects) if (!isPort(object)) parts.set(object.parent, (parts.get(object.parent) ?? 0) + 1)
-  // The systems with containers: they offer to be compared with a Compose file, which holds containers (J177).
-  const withContainers = new Set(workspace.value.model.objects.filter((object) => object.kind === 'container').map((object) => object.parent))
-  // A sticky note stuck on a card has a pin (J69); a port stuck on its box (J109) its side instead.
-  const stuckOn = (object: ModelObject) => {
-    const on = view.value.attached?.[object.id]
-    return on === undefined || isPort(object) ? undefined : names.get(on)
-  }
-  const sideOf = (object: ModelObject) => {
-    const on = view.value.attached?.[object.id]
-    if (on === undefined || !isPort(object) || !Object.hasOwn(view.value.positions, on)) return undefined
-    return portSide({ ...view.value.positions[on]!, ...cardSize(view.value, on) }, { ...view.value.positions[object.id]!, ...cardSize(view.value, object.id) })
-  }
-  // What runs inside a deployment node (J83), as its card draws it nested: its own nodes and what is
-  // deployed in it, in the order they stand on its diagram, row by row.
-  const inside = new Map<string, string[]>()
-  for (const node of workspace.value.model.objects) {
-    if (!isDeploymentNode(node) || !Object.hasOwn(view.value.positions, node.id)) continue
-    const ws = workspace.value
-    const inner = findViewInside(ws, node.id)
-    const held = ws.model.objects.filter((o) => (o.parent === node.id && !isStickyNote(o) && !isPort(o)) || deployedIn(ws, node.id, o.id))
-    const at = (id: string) => inner?.positions[id] ?? { x: Infinity, y: Infinity }
-    if (held.length > 0) inside.set(node.id, held.sort((a, b) => at(a.id).y - at(b.id).y || at(a.id).x - at(b.id).x).map((o) => o.name))
-  }
-  // A part in its owner's card on an interconnection view (SysML 4/10): over it, the deeper the higher.
-  const nesting = nestedCards(workspace.value, view.value)
-  const depthOf = (id: string) => {
-    let depth = 0
-    for (let at = nesting.get(id); at !== undefined && depth <= nesting.size; at = nesting.get(at)) depth++
-    return depth
-  }
-  const holders = new Set(nesting.values())
-  nodes.value = workspace.value.model.objects
-    .filter(
-      (object) =>
-        Object.hasOwn(view.value.positions, object.id) && !(notesHidden.value && isStickyNote(object)) && !hiddenByTags.value.has(object.id),
-    )
-    .map((object) => ({
-      id: object.id,
-      type: 'object' as const,
-      // As a sequence diagram (J97) the cards stand where the sequence puts them, and stay there;
-      // a lifeline's head (J107) where its column is, dragged only to another column.
-      position: { ...(sequence.value?.cards[object.id] ?? interactionLaid.value?.cards[object.id] ?? timingLaid.value?.cards[object.id] ?? view.value.positions[object.id]!) },
-      ...(sequence.value?.cards[object.id] && { draggable: false }),
-      // A known size: Vue Flow need not measure the card before it shows it. Most cards are
-      // CARD; one that "Arrange" made larger for its connections has its own.
-      ...cardSize(view.value, object.id),
-      selected: selected.has(object.id),
-      // A sticky note lies over the cards, a selected one too (Vue Flow lifts those by 1000); a
-      // port over its box's border (J109).
-      ...((isStickyNote(object) || isPort(object)) && { zIndex: 1001 }),
-      ...(!isStickyNote(object) && !isPort(object) && nesting.has(object.id) && { zIndex: depthOf(object.id) }),
-      ariaLabel: object.name,
-      // Kept as drawn (J181): so marked for what reads the page.
-      ...(object.svg && { domAttributes: { 'data-drawn': 'true' } as ObjectNode['domAttributes'] }),
-      data: {
-        name: object.name,
-        kind: object.kind,
-        description: object.description,
-        technology: object.technology,
-        ...(object.instances && { instances: object.instances }),
-        ...(inside.has(object.id) && { inside: inside.get(object.id) }),
-        ...(holders.has(object.id) && { holds: true }),
-        external: object.external === true,
-        shape: object.shape,
-        columns: object.columns,
-        ...(object.uml && { uml: object.uml }),
-        ...(object.sysml && { sysml: object.sysml }),
-        // A sticky note is a note, not a box with an inside (J69).
-        // A control node of a UML activity (J106), or of SysML (SysML 6/10), has nothing inside it to open.
-        // A port (J109) neither: it is a point of its box's border.
-        // A person (owner's call, 2026-12-04) neither: someone, not a thing with parts; one that has
-        // parts already, from before, still opens to them.
-        opens: !isStickyNote(object) && !isControlNode(object.uml?.metaclass) && !(object.uml === undefined && sysmlSign(object.sysml?.metaclass) !== undefined) && !isPort(object) && (object.kind !== 'person' || parts.has(object.id)),
-        // A box on the Overview has a System Context view (J95); locked, only one there is opens.
-        context: contextable(object) && (!frozen.value || contextViewOf(workspace.value, object.id) !== undefined),
-        ...(withContainers.has(object.id) && { containers: true }),
-        parts: parts.get(object.id) ?? 0,
-        // A code element without an icon of its own shows its language's.
-        icons: object.icons ?? (object.kind === 'code' ? [languageIcon(object.technology)].filter((icon) => icon !== undefined) : []),
-        stuckOn: stuckOn(object),
-        ...(sideOf(object) && { portSide: sideOf(object) }),
-        // An inline interaction (J116): its interaction drawn small, a line per message.
-        ...(object.uml?.metaclass === 'Interaction' && { inlineMessages: inlineLinesOf(object.uml.interaction) }),
-        ...(object.fill && { fill: object.fill }),
-        // A perspective (J12) puts the box's tag of its group on the card.
-        ...(perspectiveGroup.value && { perspective: badgeOf(object.id) }),
-        // A card the diagram brings by itself can be left off the view (J94).
-        leavable: canLeaveOff(workspace.value, viewId.value, object.id),
-        // Gathered from other workspaces (J99): where it came from.
-        ...(object.sources && { linkedFrom: linkedFrom(object) }),
-        ...(object.svg && { svg: object.svg }),
-        // Its text a drawing's (J180): far out, shown small as the drawing shows it.
-        ...(object.drawnText && { drawnText: true as const }),
-      },
-    }))
-    // The containers first, so the picture draws what is in them over them.
-    .sort((a, b) => (nesting.size === 0 ? 0 : depthOf(a.id) - depthOf(b.id)))
+  // What the view shows (scene/cards.ts, #112); what is selected is the canvas's.
+  const cards = cardsOfView(
+    workspace.value,
+    viewId.value,
+    { hidden: hiddenByTags.value, notesHidden: notesHidden.value, perspective: perspectiveGroup.value },
+    { sequence: sequence.value?.cards, interaction: interactionLaid.value?.cards, timing: timingLaid.value?.cards },
+    frozen.value,
+  )
+  nodes.value = cards.map(({ id, position, width, height, draggable, zIndex, drawn, data }) => ({
+    id,
+    type: 'object' as const,
+    position,
+    ...(draggable === false && { draggable }),
+    // A known size: Vue Flow need not measure the card before it shows it.
+    width,
+    height,
+    selected: selected.has(id),
+    // Vue Flow lifts a selected card by 1000: a sticky note or a port still lies over it.
+    ...(zIndex !== undefined && { zIndex }),
+    ariaLabel: data.name,
+    // Kept as drawn (J181): so marked for what reads the page.
+    ...(drawn && { domAttributes: { 'data-drawn': 'true' } as ObjectNode['domAttributes'] }),
+    data,
+  }))
 }
 watch([workspace, viewId, notesHidden, hiddenByTags, perspectiveGroup, frozen, sequence, interactionLaid, timingLaid], rebuildNodes, { immediate: true })
 

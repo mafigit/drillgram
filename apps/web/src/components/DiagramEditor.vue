@@ -62,7 +62,6 @@ import {
   framePorts,
   noteTitle,
   constraintName,
-  isConstraint,
   notesOn,
   boxesAround,
   moveTargets,
@@ -79,7 +78,6 @@ import {
   deploymentDiagramOfView,
   diagramOfView,
   drillDown,
-  UML_INTERACTION_NODES,
   interactionViewOf,
   opensOntoInteraction,
   viewOfInteraction,
@@ -108,14 +106,11 @@ import {
   viewsOf,
   diagramTitle,
   titleParts,
-  FILL_COLOURS,
-  LINE_COLOURS,
   contextViewOf,
   enclosingOf,
   enclosingStaysClear,
   enclosingSwitch,
   ENCLOSING_FRAME,
-  LINE_STYLES,
   deletionImpact,
   dependencyMatrix,
   findUsages,
@@ -123,11 +118,7 @@ import {
   impactText,
   NOTATION_LABEL,
   effectiveNotation,
-  UML_ACTIVITY_EDGES,
-  UML_ACTIVITY_NODES,
   VIEW_NOTATIONS,
-  isActivityEdge,
-  isActivityNode,
   classifierAttributes,
   isClassifier,
   isViewNotation,
@@ -136,19 +127,12 @@ import {
   stateDiagramOfView,
   sameUml,
   sameSysml,
-  SYSML_CONNECTION_METACLASSES,
-  SYSML_CONTROL_NODES,
-  isSysmlDefinition,
-  isSysmlUsage,
   isSysmlBehaviourLine,
-  isInterconnectionJunction,
   nestedCards,
   NESTED_HEAD,
-  isSysmlPin,
   tidySysmlConnection,
   tidySysmlElement,
   tidyUmlElement,
-  sysmlSubjectFrame,
   sysmlRequirements,
   composeDrift,
   driftView,
@@ -183,17 +167,14 @@ import {
 } from '@drillgram/model'
 import type { DriftEntry } from '@drillgram/model'
 import type { BorderSide, BoxShape, Connection as ModelConnection, Diagram, DiagramFile, DiagramLayout, DrawnBox, ElementKind, FrameLook, GroupStyle, Hint, ModelObject, ObjectDetails, Point, PseudostateKind, SequenceNotation, Size, SysmlConnection, SysmlConnectionMetaclass, SysmlMetaclass, SysmlViewChange, UmlConnection, UmlMetaclass, ViewGroup, WorkspaceEvent } from '@drillgram/model'
-import { UML_STRUCTURE_KEY } from './canvas/structureShapes'
-import { drawnAsClassifier, emptyUmlForm, endsFormOf, relationshipKindOf, umlFormOf, umlOfForm, umlOfKind } from './canvas/umlForm'
+import { emptyUmlForm, endsFormOf, relationshipKindOf, umlFormOf, umlOfForm, umlOfKind } from './canvas/umlForm'
 import type { EndsForm, RelationshipKind, UmlForm } from './canvas/umlForm'
-import { drawnAsSysml, drawnInSysmlOutline, emptySysmlForm, sysmlFormOf, sysmlOfForm } from './canvas/sysmlForm'
+import { emptySysmlForm, sysmlFormOf, sysmlOfForm } from './canvas/sysmlForm'
 import type { SysmlForm } from './canvas/sysmlForm'
 import { sysmlLineFieldsOf, sysmlLineFormOf, sysmlOfLineForm } from './canvas/sysmlLineForm'
 import type { SysmlLineForm } from './canvas/sysmlLineForm'
 import { GROUP_STYLE } from './canvas/groupStyles'
 import { MIN_ZOOM, MIN_ZOOM_NARROW, coveredStrip } from './canvas/fit'
-import { STRUCTURE_KEY_SIGNS } from './canvas/componentNodes'
-import type { StructureKeySign } from './canvas/componentNodes'
 import { namedInteractions } from './canvas/interactionNodes'
 import { packLanes } from './canvas/lanes'
 import { iconUrl } from '../composables/useTechIcons'
@@ -256,6 +237,7 @@ import ModelGraph from './ModelGraph.vue'
 import ModelTree from './ModelTree.vue'
 import RequirementsGrid from './RequirementsGrid.vue'
 import { interactionEventsOf, interactionLaidOf, sequenceOfView, timingLaidOf } from '../scene/layouts'
+import { keyOfView, perspectiveFadedOf } from '../scene/key'
 import type { MatrixCellShown } from './DependencyMatrix.vue'
 import FlowSteps from './FlowSteps.vue'
 import InteractionPanel from './InteractionPanel.vue'
@@ -347,7 +329,7 @@ import type { SysmlArrange } from '../lib/sysmlPlaces'
 import type { Scene, SceneConnector } from '../export/svg'
 import { timingBoxes } from '../export/timingSvg'
 import { keyList } from '../export/key'
-import type { DiagramKey, KeyEntry, UmlKeyRelationship } from '../export/key'
+import type { DiagramKey, KeyEntry } from '../export/key'
 import { useTechIcons } from '../composables/useTechIcons'
 import { save } from '../export/download'
 import { useWorkspaceStore } from '../composables/useWorkspaceStore'
@@ -882,9 +864,6 @@ function openInteraction(interaction: string, name: string) {
 const interactionChoices = computed(() => namedInteractions(workspace.value))
 /** What a ref fragment of the open sequence diagram can name (J116): the other interactions. */
 const otherInteractions = computed(() => interactionChoices.value.filter((choice) => choice.id !== view.value.interaction))
-/** What the key says of an interaction overview (J116): the nodes that stand for an interaction there are. */
-const interactionNodesKey = computed(() => UML_INTERACTION_NODES.filter((node) => nodes.value.some((n) => !n.data.shape && n.data.uml?.metaclass === node)))
-
 // Adding a shape: pick it, then say what it is: its name, what it
 // does, its technology (containers and components) and whether it is ours (people and systems).
 const addingKind = ref<ElementKind | null>(null)
@@ -2493,19 +2472,6 @@ function showEnclosing(shown: boolean) {
 // and the frames that stand in it (J79, `frameBoxes`). An outer frame first, so that it is drawn
 // under those in it.
 const groupFrames = computed(() => groupFramesOf(view.value, Object.fromEntries(cardBoxes.value), noteIds.value))
-
-// What the key says of the frames: each look on the diagram once. A frame with a colour of its
-// own (J86) is that look in that colour, not its plain or cloud look.
-const frameKey = computed(() => {
-  const frames = groupFrames.value
-  const own = frames.filter((frame) => !frame.colour)
-  const coloured = new Map(frames.flatMap((frame) => (frame.colour ? [[`${frame.style?.id ?? ''}-${frame.colour}`, { ...(frame.style && { style: frame.style }), colour: frame.colour }]] : [])))
-  return {
-    groups: own.some((frame) => !frame.style),
-    groupStyles: [...new Map(own.flatMap((frame) => (frame.style ? [[frame.style.id, frame.style]] : []))).values()],
-    groupColours: [...coloured.values()],
-  }
-})
 
 // Sticky notes (J69): a note dropped on a card sticks there and goes where the card goes. A
 // dashed line runs from it to that card, under the cards, where they are now (a dragged one too).
@@ -4443,21 +4409,8 @@ const faded = computed(() => {
   return { cards: new Set(cards), edges, flowing }
 })
 /** Under a perspective (J12) the cards without a tag of its group fade; sticky notes are no boxes to tag. */
-const perspectiveFaded = computed(() =>
-  perspectiveGroup.value === undefined ? new Set<string>() : new Set(nodes.value.filter((n) => n.data.perspective === undefined && !isStickyNote(n.data)).map((n) => n.id)),
-)
+const perspectiveFaded = computed(() => perspectiveFadedOf(nodes.value, perspectiveGroup.value))
 provide(CANVAS_FADED, computed(() => (perspectiveFaded.value.size === 0 ? faded.value.cards : new Set([...faded.value.cards, ...perspectiveFaded.value]))))
-/** What the key says of the perspective: its group, the tags on the view with their colours, and whether a card fades. */
-const perspectiveKey = computed(() => {
-  const group = perspectiveGroup.value
-  if (!group) return undefined
-  const shown = new Set(nodes.value.map((n) => n.data.perspective?.tag))
-  return {
-    group: group.name,
-    tags: group.tags.filter((tag) => shown.has(tag.name)).map((tag) => ({ name: tag.name, colour: tagColour(group, tag.id) })),
-    untagged: perspectiveFaded.value.size > 0,
-  }
-})
 
 const edges = computed<ConnectionEdge[]>(() => {
   const name = new Map(workspace.value.model.objects.map((o) => [o.id, o.name]))
@@ -5669,105 +5622,33 @@ function drawnView(): DiagramLayout {
   }
 }
 
-// The key lists only what is on the diagram. A box that is a UML classifier is listed as one (J89),
-// a person that is an actor as an actor (UML 3/15), a sticky note as a note (J92).
-const keyKinds = computed(() =>
-  KINDS.filter((kind) =>
-    nodes.value.some((n) => n.data.kind === kind && !(kind === 'box' && (n.data.uml || n.data.sysml || isStickyNote(n.data))) && !(kind === 'person' && n.data.uml?.metaclass === 'Actor')),
-  ),
-)
-
 /** The icon library, for the names of the icons in the key; asked for only when a card has icons. */
 const iconLibrary = computed(() => (nodes.value.some((node) => node.data.icons.length > 0) ? useTechIcons().value : undefined))
 
 /**
- * What the key lists (J92): every colour, shape, icon and line on the diagram, each once. The
- * canvas and the export draw the same list (export/key.ts); an agent reads it (`read_diagram`).
+ * What the key lists (J92, scene/key.ts): every colour, shape, icon and line on the diagram, each
+ * once. The canvas and the export draw the same list (export/key.ts); an agent reads it (`read_diagram`).
  */
-const diagramKey = computed((): DiagramKey => {
-  const cards = nodes.value.map((node) => node.data)
-  const plain = cards.filter((card) => !isStickyNote(card))
-  const shapes = new Map(plain.flatMap((card) => (card.shape && !card.uml && !card.sysml ? [[`${card.kind}:${card.shape}`, { kind: card.kind, shape: card.shape }]] : [])))
-  const lines = flowView.value || communicationView.value ? [] : links.value
-  // SysML v2 (J140): what of its notation the diagram shows.
-  const sysmlCards = plain.filter((card) => card.sysml !== undefined)
-  const sysmlDrawn = sysmlCards.filter((card) => drawnAsSysml(card))
-  const sysmlKey = {
-    definitions: sysmlDrawn.some((card) => isSysmlDefinition(card.sysml!.metaclass)),
-    usages: sysmlDrawn.some((card) => isSysmlUsage(card.sysml!.metaclass) && card.sysml!.metaclass !== 'PortUsage' && !isSysmlPin(card.sysml)),
-    abstract: sysmlDrawn.some((card) => card.sysml!.isAbstract),
-    packages: sysmlCards.some((card) => card.sysml!.metaclass === 'Package'),
-    ports: sysmlCards.some((card) => card.sysml!.metaclass === 'PortUsage'),
-    // A parameter's pin shows its direction as a port does (SysML 6/10).
-    directions: sysmlCards.some((card) => (card.sysml!.metaclass === 'PortUsage' || isSysmlPin(card.sysml)) && card.sysml!.direction !== undefined),
-    // SysML 7/10: an actor's stick figure.
-    actors: sysmlDrawn.some((card) => card.sysml!.metaclass === 'ActorUsage'),
-    subjects: sysmlDrawn.some((card) => sysmlSubjectFrame(card.sysml!) !== undefined),
-    inherited: sysmlCards.some((card) => card.sysml!.inherited !== undefined),
-    relationships: SYSML_CONNECTION_METACLASSES.filter((kind) => lines.some((link) => !link.uml && link.sysml?.metaclass === kind)),
-    // Behaviour (SysML 6/10): its control nodes, an action's pins, a guard on a line.
-    nodes: SYSML_CONTROL_NODES.filter((node) => sysmlCards.some((card) => !card.uml && !card.shape && card.sysml!.metaclass === node)),
-    // SysML 4/10: the diamond of an n-ary connection.
-    junctions: sysmlCards.some((card) => !card.uml && !card.shape && isInterconnectionJunction(card.sysml!.metaclass)),
-    carried: lines.some((link) => !link.uml && (link.sysml?.flows?.length ?? 0) > 0),
-    pins: sysmlDrawn.some((card) => (card.sysml!.parameters?.length ?? 0) > 0) || sysmlCards.some((card) => isSysmlPin(card.sysml)),
-    guards: lines.some((link) => !link.uml && link.sysml?.guard !== undefined),
-    signals: (['SendActionUsage', 'AcceptActionUsage'] as const).filter((metaclass) => sysmlCards.some((card) => card.sysml!.metaclass === metaclass && drawnInSysmlOutline(card))),
-  }
-  // A deployment node's count (J84), on a card or on the frame of the opened node.
-  const count = cards.find((card) => card.instances)?.instances ?? boundary.value?.instances
-  return {
-    kinds: keyKinds.value,
-    external: cards.some((card) => card.external),
-    relationships: lines.some((link) => !link.uml && !link.sysml),
-    steps: flowView.value && (links.value.length > 0 || (sequence.value?.messages.length ?? 0) > 0),
-    // A communication diagram (J112): its lines are links, its messages numbered by nesting.
-    communication: communicationView.value && links.value.length > 0,
-    // A flow drawn as a sequence (J97): replies dashed, a lifeline from each card; and a UML
-    // sequence diagram (J107), whose messages, activations and fragments say more.
-    replies: (sequence.value?.messages.some((m) => m.reply) ?? false) || (interactionLaid.value?.messages.some((m) => m.kind === 'reply') ?? false) || (timingLaid.value?.messages.some((m) => m.kind === 'reply') ?? false),
-    lifelines: (sequence.value?.lifelines.length ?? 0) > 0 || (interactionLaid.value?.lifelines.length ?? 0) > 0,
-    ...(interactionLaid.value && {
-      interaction: {
-        messages: (['sync', 'async', 'create', 'destroy'] as const).filter((kind) => interactionLaid.value!.messages.some((m) => m.kind === kind)),
-        activations: interactionLaid.value.activations.length > 0,
-        fragments: interactionLaid.value.fragments.length > 0,
-        events: interactionEvents.value.length > 0,
-      },
+const diagramKey = computed(
+  (): DiagramKey =>
+    keyOfView({
+      cards: nodes.value,
+      lines: links.value,
+      flow: flowView.value,
+      communication: communicationView.value,
+      sequence: sequence.value,
+      interaction: interactionLaid.value,
+      timing: timingLaid.value,
+      events: interactionEvents.value,
+      boundary: boundary.value,
+      toFrame: boundaryLinks.value.length > 0,
+      enclosure: enclosure.value,
+      groups: groupFrames.value,
+      decisions: decisionsCounted.value,
+      iconTitle: (name) => iconLibrary.value?.get(name)?.title ?? name,
+      perspective: perspectiveGroup.value,
     }),
-    // A UML timing diagram (J115): its kinds of message, its state lines, value lifelines and constraints.
-    ...(timingLaid.value && {
-      interaction: { messages: (['sync', 'async', 'create', 'destroy'] as const).filter((kind) => timingLaid.value!.messages.some((m) => m.kind === kind)), activations: false, fragments: false },
-      timing: {
-        states: timingLaid.value.bands.some((band) => band.style === 'state' && band.changes.length > 0),
-        values: timingLaid.value.bands.some((band) => band.style === 'value' && band.changes.length > 0),
-        constraints: timingLaid.value.constraints.length > 0,
-      },
-    }),
-    // Gathered from other workspaces (J99): a card says where from.
-    linked: cards.some((card) => card.linkedFrom !== undefined),
-    // The badge of decisions on a card (J101).
-    decisions: nodes.value.some((node) => decisionsCounted.value.has(node.id)),
-    toFrame: boundaryLinks.value.length > 0,
-    ...(enclosure.value && { enclosing: enclosure.value.kind }),
-    ...frameKey.value,
-    lineStyles: LINE_STYLES.filter((style) => lines.some((link) => link.line === style)),
-    lineColours: LINE_COLOURS.filter((colour) => lines.some((link) => link.colour === colour)),
-    fills: FILL_COLOURS.filter((colour) => cards.some((card) => card.fill === colour)),
-    icons: [...new Set(cards.flatMap((card) => card.icons))].map((name) => ({ name, title: iconLibrary.value?.get(name)?.title ?? name })),
-    shapes: [...shapes.values()],
-    // A constraint's note is said by an entry of its own (UML 10/15).
-    notes: cards.some((card) => isStickyNote(card) && !isConstraint(card)),
-    lifted: lines.some((link) => link.lifted),
-    ...(count && { instances: count }),
-    uml: umlKey.value,
-    ...(Object.values(sysmlKey).some((said) => said === true || (Array.isArray(said) && said.length > 0)) && { sysml: sysmlKey }),
-    ...(activityKey.value && { activity: activityKey.value }),
-    ...(interactionNodesKey.value.length > 0 && { interactionNodes: interactionNodesKey.value }),
-    ...(structureKey.value.length > 0 && { structure: structureKey.value }),
-    ...(perspectiveKey.value && { perspective: perspectiveKey.value }),
-  }
-})
+)
 const keyEntries = computed(() => keyList(diagramKey.value))
 /** What the entries of the key mean (J92): the workspace's, the same on every view. */
 const keyMeanings = computed(() => workspace.value.key?.meanings ?? {})
@@ -5779,34 +5660,6 @@ function mean(entry: KeyEntry, meaning: string) {
 }
 
 /**
- * The UML notation on the diagram, for the key (J89): classifiers, each kind of relationship,
- * multiplicities; actors and use cases in their own look (UML 3/15).
- */
-const umlKey = computed(() => {
-  // The flows of an activity are the activity's key's (J106), the connectors a composite structure's (J109).
-  const relationships = links.value.flatMap((link) => (link.uml && !isActivityEdge(link.uml.metaclass) && link.uml.metaclass !== 'Connector' ? [{ kind: relationshipKindOf(link.uml) as UmlKeyRelationship, uml: link.uml }] : []))
-  // An artifact (J110) is drawn as a classifier, and said by an entry of its own.
-  const classifiers = nodes.value.filter((n) => drawnAsClassifier(n.data) && !(UML_STRUCTURE_KEY as readonly string[]).includes(n.data.uml!.metaclass))
-  const ownLook = nodes.value.filter((n) => n.data.uml && !drawnAsClassifier(n.data)).map((n) => n.data.uml?.metaclass)
-  return {
-    classifiers: classifiers.length > 0,
-    abstract: classifiers.some((n) => n.data.uml?.isAbstract),
-    actors: ownLook.includes('Actor'),
-    useCases: ownLook.includes('UseCase'),
-    relationships: [...new Set(relationships.map((r) => r.kind))],
-    multiplicities: relationships.some(({ uml }) => uml.source?.multiplicity !== undefined || uml.target?.multiplicity !== undefined),
-    // A state machine (J105): its states, and each kind of pseudostate there is, a final state too.
-    states: nodes.value.some((n) => n.data.uml?.metaclass === 'State'),
-    // The deployment, package and object diagrams (J110): each of their elements there is.
-    elements: UML_STRUCTURE_KEY.filter((metaclass) => nodes.value.some((n) => n.data.uml?.metaclass === metaclass)),
-    pseudostates: [...new Set(nodes.value.flatMap((n) => (n.data.uml?.metaclass === 'FinalState' ? ['final' as const] : n.data.uml?.kind ? [n.data.uml.kind] : [])))],
-    // Tagged values of a stereotype (UML 15/15), in a compartment of a classifier.
-    taggedValues: classifiers.some((n) => Object.keys(n.data.uml?.taggedValues ?? {}).length > 0),
-    // An OCL constraint (UML 10/15): a note, its OCL in braces.
-    constraints: nodes.value.some((n) => n.data.uml?.metaclass === 'Constraint'),
-  }
-})
-/**
  * The classes of the workspace for the form of an object (J110): each classifier that has
  * attributes, with them and those it inherits, so that its objects get a slot for each.
  */
@@ -5815,37 +5668,6 @@ const umlClasses = computed(() =>
     .filter((o) => isClassifier(o.uml?.metaclass) && o.uml?.metaclass !== 'Actor' && o.uml?.metaclass !== 'UseCase')
     .map((o) => ({ name: o.name, attributes: classifierAttributes(workspace.value.model, o.id).map((attribute) => attribute.name) })),
 )
-/**
- * What the key says of a component diagram and a composite structure (J109): a component, a part,
- * a port, the interfaces provided and required, each kind of connector; each when there is one.
- */
-const structureKey = computed(() => {
-  const umls = nodes.value.flatMap((n) => (n.data.uml ? [n.data.uml] : []))
-  const connectors = links.value.flatMap((link) => (link.uml?.metaclass === 'Connector' ? [link.uml] : []))
-  const there: Record<StructureKeySign, boolean> = {
-    component: nodes.value.some((n) => n.data.uml?.metaclass === 'Component' && drawnAsClassifier(n.data)),
-    part: umls.some((uml) => uml.metaclass === 'Property'),
-    port: umls.some((uml) => uml.metaclass === 'Port'),
-    provided: umls.some((uml) => (uml.provided?.length ?? 0) > 0),
-    required: umls.some((uml) => (uml.required?.length ?? 0) > 0),
-    assembly: connectors.some((uml) => uml.kind === 'assembly'),
-    delegation: connectors.some((uml) => uml.kind === 'delegation'),
-    connector: connectors.some((uml) => uml.kind === undefined),
-  }
-  return STRUCTURE_KEY_SIGNS.filter((sign) => there[sign])
-})
-/** What the key says of a UML activity (J106): its nodes in the library's order, its flows, guards and lightnings. */
-const activityKey = computed(() => {
-  const nodes_ = new Set(nodes.value.flatMap((n) => (isActivityNode(n.data.uml?.metaclass) && !n.data.shape ? [n.data.uml!.metaclass] : [])))
-  const flows = links.value.flatMap((link) => (link.uml && isActivityEdge(link.uml.metaclass) ? [link.uml] : []))
-  if (nodes_.size === 0 && flows.length === 0) return undefined
-  return {
-    nodes: UML_ACTIVITY_NODES.filter((node) => nodes_.has(node)),
-    flows: UML_ACTIVITY_EDGES.filter((kind) => flows.some((uml) => uml.metaclass === kind)),
-    guards: flows.some((uml) => uml.guard !== undefined),
-    interrupting: flows.some((uml) => uml.interrupting),
-  }
-})
 
 // The tutorials (Tutorial 2/11, useLesson): the lesson of the course this workspace opened for,
 // a column beside the canvas; "Courses" opens the catalogue. Its checks get where the learner is:

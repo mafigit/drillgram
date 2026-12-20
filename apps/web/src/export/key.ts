@@ -1,6 +1,6 @@
 import { SYSML_CONTROL_SIGN, vertexShape } from '@drillgram/model'
 import type { BoxShape, ElementKind, FillColour, LineColour, LineStyle, PseudostateKind, SysmlConnectionMetaclass, SysmlControlNode, UmlActivityEdge, UmlActivityNode, UmlInteractionNode } from '@drillgram/model'
-import { KIND_LABEL } from '../components/canvas/kinds'
+import { KIND_LABEL } from '../scene/kinds'
 import { LINE_STYLE_LABEL } from '../components/canvas/lineStyles'
 import { SHAPE_ABOUT } from '../components/canvas/shapes'
 import { REQUIREMENT_RELATIONSHIP_WORDS } from '../components/canvas/sysmlRequirements'

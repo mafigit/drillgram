@@ -45,4 +45,6 @@ the core's ([core.md](core.md)).
   its crates are the core's (the licence check reads those), `swift test`, the journeys on an
   iPad simulator.
 - The simulator builds arm64 only: the core is built for arm64 alone.
+- The bundle id is `org.inagile.drillgram` (the owner's domain), its tests' `org.inagile.drillgram.uitests`.
+  Fixed for good once uploaded to App Store Connect.
 - On a device: set your team under Signing in Xcode. `DEVELOPMENT_TEAM` is not committed.

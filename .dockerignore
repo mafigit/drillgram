@@ -10,5 +10,6 @@ playwright-report
 packages/layout/pkg
 packages/core/pkg
 packages/core/corpus/out
+packages/core/corpus/scenes
 context/private
 **/.env

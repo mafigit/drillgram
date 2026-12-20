@@ -570,6 +570,17 @@ const broughtLine = (key: 'uml' | 'sysml', data: object): WorkspaceEvent => {
   const ws = linedAB()
   return { type: 'workspaceBrought', workspace: { ...ws, model: { ...ws.model, connections: ws.model.connections.map((c, i) => (i === 0 ? { ...c, [key]: data } : c)) } } } as WorkspaceEvent
 }
+/** A workspace of one box P brought whole, changed first. */
+const broughtChanged = (change: (ws: Workspace, p: string) => Workspace): WorkspaceEvent => {
+  const ws = played(added('landscape', 'box', 'P'))
+  return { type: 'workspaceBrought', workspace: change(ws, idOf(ws, 'P')) } as WorkspaceEvent
+}
+/** One more view, named V, of this data. */
+const broughtView = (more: object) => broughtChanged((ws) => ({ ...ws, views: [...ws.views, { id: 'v1', name: 'V', positions: {}, connections: [], ...more } as View] }))
+/** The SysML texts it keeps. */
+const broughtSources = (sources: object[]) => broughtChanged((ws) => ({ ...ws, sysmlSources: sources }) as Workspace)
+/** One interaction of this id, made of the box P. */
+const broughtInteraction = (id: string, of: (p: string) => object) => broughtChanged((ws, p) => ({ ...ws, interactions: { [id]: of(p) } }) as Workspace)
 /** A box P of SysML of a metaclass. */
 const sysmlOf = (metaclass: string) => played(added('landscape', 'box', 'P', { details: { sysml: { metaclass } } }))
 const LOADS_CRAFTED: Crafted[] = [
@@ -596,7 +607,121 @@ const LOADS_CRAFTED: Crafted[] = [
   { why: 'a load of an interaction use naming an interaction by an id with a dot', workspace: played(), event: broughtWith(classA(), 'A', 'uml', { metaclass: 'InteractionUse', interaction: 'x.y' }) },
   { why: 'a load of a constraint naming its connection by an id with a dot', workspace: played(), event: broughtWith(constraintK(), 'K', 'uml', {}) },
   { why: 'a load of a constraint naming its connection by an empty id', workspace: played(), event: broughtWith(constraintK(), 'K', 'uml', { connection: '' }) },
+  // What the corpus never holds: each with a value well formed and one not.
+  ...[true, 'yes'].map((isParallel) => ({ why: `a load of a state parallel or not: ${String(isParallel)}`, workspace: played(), event: broughtWith(sysmlOf('StateUsage'), 'P', 'sysml', { isParallel }) })),
+  ...['Win', 3].map((objective) => ({ why: `a load of a use case whose objective is ${String(objective)}`, workspace: played(), event: broughtWith(sysmlOf('UseCaseDefinition'), 'P', 'sysml', { objective }) })),
+  ...[{ payload: 'p', via: 'v', receiver: 'r' }, { payload: 3 }, { via: ' ' }].map((data) => ({ why: `a load of a send action with ${JSON.stringify(data)}`, workspace: played(), event: broughtWith(sysmlOf('SendActionUsage'), 'P', 'sysml', data) })),
+  ...[{ entry: 'e', do: 'd', exit: 'x' }, { entry: 3 }].map((data) => ({ why: `a load of a state with ${JSON.stringify(data)}`, workspace: played(), event: broughtWith(sysmlOf('StateUsage'), 'P', 'sysml', data) })),
+  ...[
+    { metaclass: 'Require', multiplicity: '1' },
+    { metaclass: 'Assume', multiplicity: '0..*' },
+    { metaclass: 'Require', multiplicity: 3 },
+    { metaclass: 'Specialization', multiplicity: '1' },
+    { metaclass: 'EndFeatureMembership', multiplicity: '1' },
+  ].map((data) => ({ why: `a load of a line ${JSON.stringify(data)}`, workspace: played(), event: broughtLine('sysml', data) })),
+  ...[true, 'yes'].map((moved) => ({ why: `a load of a SysML view moved: ${String(moved)}`, workspace: played(), event: broughtView({ sysml: { metaclass: 'ViewUsage', moved } }) })),
+  ...[
+    [{ name: 'a.sysml', start: 0 }, { name: 'b.sysml', start: 5 }],
+    [{ name: 'b.sysml', start: 5 }, { name: 'a.sysml', start: 0 }],
+    [{ name: 'a.sysml', start: 0 }, { name: 'c.sysml', start: 11 }, { name: 'b.sysml', start: 5 }],
+  ].map((files) => ({ why: `a load of a text of files starting at ${files.map((f) => f.start).join(', ')}`, workspace: played(), event: broughtSources([{ id: 's1', text: 'package A;\npackage B;\n', files }]) })),
+  ...['i-1', 'i 1'].map((id) => ({ why: `a load of an interaction by the id "${id}"`, workspace: played(), event: broughtInteraction(id, (p) => ({ lifelines: [{ object: p }], fragments: [] })) })),
+  ...[[0], []].map((covers) => ({
+    why: `a load of a fragment covering ${covers.length} lifelines`,
+    workspace: played(),
+    event: broughtInteraction('i1', (p) => ({ lifelines: [{ object: p }], fragments: [{ id: 'f1', operator: 'loop', operands: [{ fragments: [] }], covers: covers.map(() => p) }] })),
+  })),
+  ...[1, 2].map((times) => ({ why: `a load of an interaction with its lifeline ${times} times`, workspace: played(), event: broughtInteraction('i1', (p) => ({ lifelines: Array.from({ length: times }, () => ({ object: p })), fragments: [] })) })),
+  ...[
+    ['a gate to a ref there', [{ gate: { end: 'from', name: 'g', ref: 'f2' } }, true]],
+    ['a gate to a ref not there', [{ gate: { end: 'from', name: 'g', ref: 'f9' } }, true]],
+    ['a gate to a ref by a number', [{ gate: { end: 'from', name: 'g', ref: 3 } }, true]],
+    ['a gate at the end to', [{ gate: { end: 'to', name: 'g' } }, false]],
+    ['a gate at no end', [{ gate: { end: 'middle', name: 'g' } }, false]],
+    ['a message after another', [{ sysml: { follows: ['m0'] } }, false]],
+    ['a message after none', [{ sysml: { follows: [] } }, false]],
+    ['a message by its events', [{ sysml: { byEvents: true } }, false]],
+    ['a message by its events or not', [{ sysml: { byEvents: false } }, false]],
+  ].map(([what, [more, withRef]]) => ({
+    why: `a load of an interaction with ${String(what)}`,
+    workspace: played(),
+    event: broughtInteraction('i1', (p) => ({
+      lifelines: [{ object: p }],
+      fragments: [{ id: 'm1', kind: 'sync', from: p, to: p, text: 'go', ...(more as object) }, ...(withRef ? [{ id: 'f2', operator: 'ref', operands: [], text: 'Pay' }] : [])],
+    })),
+  })),
+  ...['ref', 'loop'].map((operator) => ({
+    why: `a load of a ${operator} naming an interaction`,
+    workspace: played(),
+    event: broughtInteraction('i1', (p) => ({ lifelines: [{ object: p }], fragments: [{ id: 'f1', operator, operands: operator === 'ref' ? [] : [{ fragments: [] }], ...(operator === 'ref' && { text: 'Pay' }), interaction: 'i1' }] })),
+  })),
+  ...[7, 3].map((to) => ({
+    why: `a load of a time constraint from 5 to ${to}`,
+    workspace: played(),
+    event: broughtInteraction('i1', (p) => ({ lifelines: [{ object: p }], fragments: [], timeConstraints: [{ id: 'c1', lifeline: p, from: 5, to, text: '< 2' }] })),
+  })),
+  ...[{ name: 'Seq' }, {}, { name: 'Seq', lined: true }].map(({ name, lined }) => ({
+    why: `a load of a view of an interaction ${name ? 'named' : 'not named'}${lined ? ', a line of the model on it' : ''}`,
+    workspace: played(),
+    event: (() => {
+      const ws = linedAB()
+      const [a, b] = [idOf(ws, 'A'), idOf(ws, 'B')]
+      const view = { id: 'v1', ...(name && { name }), positions: { [a]: { x: 40, y: 40 }, [b]: { x: 400, y: 40 } }, connections: lined ? [ws.model.connections[0]!.id] : [], interaction: 'i1', notation: 'umlSequence' }
+      return { type: 'workspaceBrought', workspace: { ...ws, interactions: { i1: { lifelines: [{ object: a }, { object: b }], fragments: [] } }, views: [...ws.views, view] } } as WorkspaceEvent
+    })(),
+  })),
   { why: 'a load of a SysML origin at a place between two members', workspace: played(), event: broughtWith(played(added('landscape', 'box', 'P', { details: { sysml: { metaclass: 'PartDefinition' } } })), 'P', 'sysml', { origin: { source: 's1', path: [1.5] } }) },
+]
+
+/** A SysML text of one part definition imported onto a view, its box placed there. */
+const textOnto = (view: string): WorkspaceEvent =>
+  ({
+    type: 'diagramImported',
+    view,
+    diagram: {
+      level: 'context',
+      elements: [{ id: 't0', kind: 'box', name: 'Vehicle', sysml: { metaclass: 'PartDefinition', origin: { source: 's1', path: [0], qualifiedName: 'Vehicle' } } }],
+      relationships: [],
+      sysmlSource: { id: 's1', text: 'package Vehicles {\n    part def Vehicle;\n}\n' },
+    },
+    places: { t0: { x: 600, y: 40 } },
+  }) as WorkspaceEvent
+/** A box A on the Overview and a copy of the Overview, Copy, with A on it; then these. */
+const copied = (...more: ((ws: Workspace) => object[])[]): Workspace => {
+  let ws = played(added('landscape', 'softwareSystem', 'A'), { type: 'viewAdded', view: 'landscape', name: 'Copy', copy: true })
+  for (const make of more) ws = make(ws).reduce((w: Workspace, e) => applyEvent(w, e as WorkspaceEvent), ws)
+  return ws
+}
+const copyOf = (ws: Workspace) => ws.views.find((v) => v.name === 'Copy')!.id
+/** The layout a text imported onto Copy keeps: the views beside it that are written as SysML's and those that are not. */
+const lastView = (ws: Workspace) => ws.views.at(-1)!.id
+const textCase = (why: string, ws: Workspace): Crafted => ({ why, workspace: ws, event: textOnto(copyOf(ws)) })
+const TEXTS_CRAFTED: Crafted[] = [
+  (() => {
+    // The tank's line to the port the engine has from its definition: written as the engine's.
+    const ws = engines(typed('Engine'), (w) => [{ type: 'connected', view: `inside-${idOf(w, 'Car')}`, from: idOf(w, 'tank'), to: `${idOf(w, 'engine')}__${idOf(w, 'intake')}` }])
+    return { why: 'a text onto a view with a line to an inherited port', workspace: ws, event: textOnto(`inside-${idOf(ws, 'Car')}`) }
+  })(),
+  textCase(
+    'a text onto a view beside a flow drawn as SysML',
+    copied(
+      () => [{ type: 'flowAdded', view: 'landscape', name: 'Flow' }],
+      (ws) => [
+        { type: 'objectPlaced', view: lastView(ws), object: idOf(ws, 'A') },
+        { type: 'viewNotationSet', view: lastView(ws), notation: 'sysmlGeneral' },
+      ],
+    ),
+  ),
+  textCase(
+    'a text onto a view beside a System Context drawn as SysML',
+    copied(
+      (ws) => [{ type: 'contextViewAdded', object: idOf(ws, 'A') }],
+      (ws) => [
+        { type: 'viewRenamed', view: lastView(ws), name: 'Around A' },
+        { type: 'viewNotationSet', view: lastView(ws), notation: 'sysmlGeneral' },
+      ],
+    ),
+  ),
 ]
 
 /** A diagram imported of one box kept as drawn (J181), its drawing of these figures and more. */
@@ -1261,4 +1386,5 @@ export const CRAFTED: Crafted[] = [
   ...SYSML_CRAFTED,
   ...LOADS_CRAFTED,
   ...DRAWINGS_CRAFTED,
+  ...TEXTS_CRAFTED,
 ]

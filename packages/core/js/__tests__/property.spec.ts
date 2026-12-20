@@ -1759,6 +1759,8 @@ function placesFor(ids: string[]): fc.Arbitrary<unknown> {
     { arbitrary: fc.constant(undefined), weight: 3 },
     { arbitrary: fc.constant(Object.fromEntries(ids.map((id, i) => [id, apartFrom(i)]))), weight: 3 },
     { arbitrary: fc.constant(Object.fromEntries(ids.map((id) => [id, { x: 40, y: 40 }]))), weight: 2 },
+    // Some placed and some not: the ports a file places nowhere go beside those it does.
+    { arbitrary: fc.constant(Object.fromEntries(ids.flatMap((id, i) => (i % 2 === 0 ? [[id, apartFrom(i)]] : [])))), weight: 2 },
     { arbitrary: fc.constant(Object.fromEntries(ids.map((id, i) => [id, { ...apartFrom(i), width: 300, height: 90 + i }]))), weight: 2 },
     { arbitrary: fc.constant(Object.fromEntries(ids.map((id, i) => [id, { ...apartFrom(i), width: -1, height: 'x' }]))), weight: 1 },
     { arbitrary: fc.constantFrom<unknown>({ a: { x: '1', y: 2 } }, null, [], { a: 3 }), weight: 1 },
@@ -1770,7 +1772,8 @@ function placesFor(ids: string[]): fc.Arbitrary<unknown> {
  * and made-up ones with boxes inside others, a boundary, frames in frames, sticky notes stuck on
  * cards, tables, icons and the odd thing `validateDiagram` refuses; at places, as drawn or not.
  */
-function importsOf(ws: Workspace): fc.Arbitrary<object>[] {
+/** Imports onto `ws`; with `only`, texts of SysML or deployment diagrams onto that one view of it. */
+function importsOf(ws: Workspace, only?: { onto: string; of: 'texts' | 'deployments' }): fc.Arbitrary<object>[] {
   const ids = ['a', 'b', 'c', 'd', 'e']
   const elementId = fc.oneof({ arbitrary: fc.constantFrom(...ids), weight: 20 }, { arbitrary: fc.constantFrom('1st', 'toString', 'B'), weight: 1 })
   const element = fc
@@ -1914,7 +1917,7 @@ function importsOf(ws: Workspace): fc.Arbitrary<object>[] {
     { metaclass: 'ItemUsage', isParameter: true, direction: 'in' },
     { metaclass: 'ItemUsage', isParameter: true, direction: 'out' },
   ]
-  const PORTS = [{ uml: { metaclass: 'Port' } }, { sysml: { metaclass: 'PortUsage' } }, { sysml: { metaclass: 'PortUsage', type: 'Fuel' }, uml: { metaclass: 'Port', type: 'Fuel' } }, { sysml: { metaclass: 'ItemUsage', isParameter: true, direction: 'out' } }]
+  const PORTS = [{ uml: { metaclass: 'Port' } }, { sysml: { metaclass: 'PortUsage' } }, { sysml: { metaclass: 'PortUsage', type: 'Fuel' }, uml: { metaclass: 'Port', type: 'Fuel' } }, { sysml: { metaclass: 'ItemUsage', isParameter: true, direction: 'out' } }, { sysml: { metaclass: 'AttributeUsage', isParameter: true, direction: 'in' } }]
   const LINES = [
     { uml: { metaclass: 'Association' } },
     { uml: { metaclass: 'Transition', trigger: 'go', guard: 'x > 1' } },
@@ -1963,15 +1966,18 @@ function importsOf(ws: Workspace): fc.Arbitrary<object>[] {
     })
     .map(({ boxes, lines, notation, bounded, fault }) => {
       const id = (i: number) => `m${i}`
+      // The last box that is no port: the ports after it stick on it, several on one box.
+      let owner = -1
       const elements = boxes.map((box, i) => {
         // A port stuck on the box before it, now and then; else a box, inside one before it or none.
-        const port = box.port < 2 && i > 0
+        const port = box.port < 3 && owner >= 0
         const inside = !port && box.inside < i && box.inside % 2 === 1
+        if (!port) owner = i
         return {
           id: id(i),
           kind: port ? 'box' : box.kind,
           name: port ? `p${i}` : box.name,
-          ...(port ? { ...PORTS[(i + box.port) % PORTS.length], attachedTo: id(i - 1) } : box.data),
+          ...(port ? { ...PORTS[(i + box.port) % PORTS.length], attachedTo: id(owner) } : box.data),
           ...(inside && { inside: id(box.inside) }),
           ...(box.region !== undefined && inside && { region: box.region }),
           ...(box.enclosing !== undefined && { viewEnclosing: box.enclosing }),
@@ -1988,8 +1994,8 @@ function importsOf(ws: Workspace): fc.Arbitrary<object>[] {
             from: id(a),
             to: id(b),
             ...data,
-            // The constraints of the diagram on its first line, now and then.
-            ...(constrained && n === 0 && constraints.length > 0 && { constraints }),
+            // The constraints of the diagram on its first line, now and then; on the second too, which is refused.
+            ...(constrained && n < 2 && constraints.length > 0 && { constraints }),
           })) as Record<string, unknown>[],
         ...(notation !== undefined && { notation }),
         ...(bounded && { boundary: { id: 'B', kind: bounded[0], name: 'Around', members: outer.filter((_, i) => (bounded[1] >> i) % 2 === 1), ...(bounded[2] && { uml: bounded[2] }) } }),
@@ -2003,36 +2009,48 @@ function importsOf(ws: Workspace): fc.Arbitrary<object>[] {
   const containers = ws.model.objects.filter((o) => o.kind === 'container' || o.kind === 'softwareSystem').slice(0, 4)
   const deployed = fc
     .record({
-      nodes: fc.array(fc.record({ name: fc.constantFrom('AWS', 'Region', ' EC2 ', 'Pod'), inside: fc.nat({ max: 4 }), instances: maybe(fc.constantFrom('3', '1..10')) }), { minLength: 1, maxLength: 4 }),
+      nodes: fc.array(fc.record({ name: fc.constantFrom('AWS', 'Region', ' EC2 ', 'Pod', ''), inside: fc.nat({ max: 4 }), instances: maybe(fc.constantFrom('3', '1..10')), external: maybe(fc.constant(true)) }), { minLength: 1, maxLength: 4 }),
       boxes: fc.array(
         fc.record({
-          kind: fc.constantFrom('container', 'softwareSystem', 'box', 'infrastructureNode'),
-          name: fc.constantFrom('API', 'Web App', ' DB ', ...containers.map((o) => o.name)),
+          // Now and then an instance of a box of the start: its kind and name.
+          of: fc.oneof({ arbitrary: fc.constant(-1), weight: 1 }, { arbitrary: fc.nat({ max: 3 }), weight: 2 }),
+          kind: fc.constantFrom('container', 'softwareSystem', 'box', 'infrastructureNode', 'component', 'person'),
+          name: fc.constantFrom('API', 'Web App', ' DB ', '', ...containers.map((o) => o.name)),
+          // In a node, in an earlier box, or on the view.
           node: fc.nat({ max: 5 }),
+          inBox: fc.oneof({ arbitrary: fc.constant(false), weight: 4 }, { arbitrary: fc.constant(true), weight: 1 }),
           technology: maybe(fc.constantFrom('Go', 'nginx')),
+          more: fc.constantFrom<object>({}, {}, {}, { description: 'Serves' }, { external: true }, { shape: 'cylinder' }, { fill: 'red' }),
         }),
         { maxLength: 5 },
       ),
-      lines: fc.array(fc.tuple(fc.nat({ max: 8 }), fc.nat({ max: 8 }), maybe(fc.constantFrom('Uses', 'Reads')), maybe(fc.constantFrom('HTTPS'))), { maxLength: 5 }),
+      lines: fc.array(
+        fc.tuple(fc.nat({ max: 8 }), fc.nat({ max: 8 }), maybe(fc.constantFrom('Uses', 'Reads')), maybe(fc.constantFrom('HTTPS', 'SQL')), fc.constantFrom<object>({}, {}, { colour: 'red' }, { line: 'dashed' }), fc.boolean()),
+        { maxLength: 5 },
+      ),
     })
     .map(({ nodes, boxes, lines }) => {
       const nodeId = (i: number) => `n${i}`
       const elements: Record<string, unknown>[] = [
-        ...nodes.map((node, i) => ({ id: nodeId(i), kind: 'deploymentNode', name: node.name, ...(node.inside < i && { inside: nodeId(node.inside) }), ...(node.instances && { instances: node.instances }) })),
-        ...boxes.map((box, i) => ({
-          id: `b${i}`,
-          kind: box.kind,
-          name: box.name,
-          ...(box.node < nodes.length && { inside: nodeId(box.node) }),
-          ...(box.technology && box.kind !== 'softwareSystem' && box.kind !== 'box' && { technology: box.technology }),
-        })),
+        ...nodes.map((node, i) => ({ id: nodeId(i), kind: 'deploymentNode', name: node.name, ...(node.inside < i && { inside: nodeId(node.inside) }), ...(node.instances && { instances: node.instances }), ...(node.external && { external: true }) })),
+        ...boxes.map((box, i) => {
+          const like = box.of >= 0 ? containers[box.of] : undefined
+          const inside = box.inBox && i > 0 ? `b${i - 1}` : box.node < nodes.length ? nodeId(box.node) : undefined
+          const kind = like?.kind ?? box.kind
+          const more = kind === 'person' && 'shape' in box.more ? {} : box.more
+          return { id: `b${i}`, kind, name: like?.name ?? box.name, ...(inside && { inside }), ...(box.technology && ['container', 'component', 'infrastructureNode'].includes(kind) && { technology: box.technology }), ...more }
+        }),
       ]
-      const all = elements.map((e) => e.id as string)
-      return {
-        level: 'deployment',
-        elements,
-        relationships: lines.filter(([a, b]) => a < all.length && b < all.length).map(([a, b, label, technology]) => ({ from: all[a], to: all[b], ...(label && { label }), ...(technology && { technology }) })),
-      }
+      // The boxes first: lines between instances the most.
+      const all = [...boxes.map((_, i) => `b${i}`), ...nodes.map((_, i) => nodeId(i))]
+      // A line twice now and then, with another technology the second time.
+      const relationships = lines
+        .filter(([a, b]) => a < all.length && b < all.length)
+        .flatMap(([a, b, label, technology, look, twice]) => {
+          const one = { from: all[a], to: all[b], ...(label && { label }), ...(technology && { technology }), ...look }
+          return twice ? [one, { ...one, technology: 'gRPC' }] : [one]
+        })
+      return { level: 'deployment', elements, relationships }
     })
   // An interaction read from a file (#42, #43): lifelines the boxes of their names, messages, fragments
   // and a ref naming an interaction it brings along, what a timing diagram says; one fault in four.
@@ -2121,13 +2139,31 @@ function importsOf(ws: Workspace): fc.Arbitrary<object>[] {
       boxes: fc.array(
         fc.record({
           metaclass: fc.constantFrom('Package', 'PartDefinition', 'PartUsage', 'ActionUsage', 'AttributeUsage', 'StartNode', 'SendActionUsage', 'ConnectionUsage'),
-          name: fc.constantFrom('Vehicle', 'engine', 'Front Wheel', 'a"b\\c', 'Tank', 'start'),
+          // Names that are numbers make ids JavaScript walks first in a record.
+          name: fc.constantFrom('Vehicle', 'engine', 'Front Wheel', 'a"b\\c', 'Tank', 'start', '7', '12'),
           inside: fc.nat({ max: 6 }),
           origin: fc.constantFrom('own', 'own', 'own', 'none', 'other', 'unnamed'),
           rows: fc.subarray(['p', 'q']),
           c4: fc.oneof(
             { arbitrary: fc.constant({}), weight: 4 },
-            { arbitrary: fc.constantFrom<object>({ description: 'Runs' }, { fill: 'red' }, { shape: 'cylinder' }, { shape: 'folder' }, { icons: ['aws', 'k8s'] }, { kind: 'container', technology: 'Go' }, { kind: 'person', sysml: undefined }, { external: true, kind: 'softwareSystem' }), weight: 1 },
+            {
+              arbitrary: fc.constantFrom<object>(
+                { description: 'Runs' },
+                { description: 'Says "hi"\tthen\u000bstops\\' },
+                { fill: 'red' },
+                { shape: 'cylinder' },
+                { shape: 'folder' },
+                { icons: ['postgresql', 'rust'] },
+                { icons: [] },
+                { kind: 'container', technology: 'Go' },
+                { kind: 'container' },
+                { kind: 'person' },
+                { kind: 'person', sysml: undefined },
+                { external: true },
+                { external: true, kind: 'softwareSystem' },
+              ),
+              weight: 2,
+            },
           ),
           enclosing: maybe(fc.boolean()),
         }),
@@ -2157,23 +2193,37 @@ function importsOf(ws: Workspace): fc.Arbitrary<object>[] {
           placed: fc.boolean(),
           notation: maybe(fc.constantFrom('sysmlGeneral', 'sysmlInterconnection', 'umlClass')),
           sysml: fc.constantFrom<object>({ metaclass: 'ViewUsage' }, { metaclass: 'ViewUsage', render: 'asInterconnectionDiagram' }, { metaclass: 'ViewDefinition', type: 'GeneralView' }, { metaclass: 'ViewUsage', filters: ['@SysML::PartUsage'] }),
-          origin: fc.boolean(),
+          // Where the text has the view: nowhere, in the box it is of or under it, or that box's own place.
+          origin: fc.constantFrom('none', 'apart', 'under', 'under', 'self'),
           undecided: fc.boolean(),
+          moved: fc.oneof({ arbitrary: fc.constant(false), weight: 3 }, { arbitrary: fc.constant(true), weight: 1 }),
         }),
         { maxLength: 3 },
       ),
       notation: maybe(fc.constantFrom('sysmlGeneral', 'sysmlInterconnection', 'sysmlActionFlow')),
-      sequence: fc.option(fc.record({ owner: maybe(fc.nat({ max: 6 })), kinds: fc.array(fc.constantFrom('sync', 'async', 'reply'), { minLength: 1, maxLength: 3 }) }), { nil: undefined }),
-      source: fc.record({ files: fc.boolean(), unmapped: fc.boolean(), context: fc.boolean(), view: fc.boolean(), layout: fc.boolean(), other: fc.boolean() }),
+      sequence: fc.option(
+        fc.record({
+          owner: maybe(fc.nat({ max: 6 })),
+          kinds: fc.array(fc.constantFrom('sync', 'async', 'reply'), { minLength: 1, maxLength: 3 }),
+          // One more of the same boxes, or one of none, or one of a box not written.
+          more: fc.constantFrom('none', 'none', 'same', 'empty', 'stranger'),
+        }),
+        { nil: undefined },
+      ),
+      source: fc.record({ files: fc.boolean(), unmapped: fc.boolean(), context: fc.boolean(), view: fc.boolean(), layout: fc.boolean(), other: fc.boolean(), known: fc.boolean() }),
       fault: fc.nat({ max: 4 * SYSML_TEXT_FAULTS.length - 1 }),
     })
     .map(({ boxes, lines, views, notation, sequence, source, fault }) => {
       const id = (i: number) => `t${i}`
+      // The text's own id, now and then one the start has already.
+      const own = (source.known && ws.sysmlSources?.[0]?.id) || 's1'
+      const paths: number[][] = []
       const elements = boxes.map((box, i) => {
         const inside = box.inside < i && box.inside % 2 === 1
-        const path = inside ? [box.inside, i] : [i]
+        const path = inside ? [...paths[box.inside]!, i] : [i]
+        paths.push(path)
         const origin =
-          box.origin === 'own' ? { source: 's1', path, qualifiedName: box.name } : box.origin === 'other' ? { source: 's7', path: [i] } : box.origin === 'unnamed' ? { source: 's1', path } : undefined
+          box.origin === 'own' ? { source: own, path, qualifiedName: box.name } : box.origin === 'other' ? { source: 's7', path: [i] } : box.origin === 'unnamed' ? { source: own, path } : undefined
         const rows = box.rows.map((name) => ({ name }))
         const sysml = {
           metaclass: box.metaclass,
@@ -2192,10 +2242,20 @@ function importsOf(ws: Workspace): fc.Arbitrary<object>[] {
         ...(view.notation !== undefined && { notation: view.notation }),
         exposes: view.exposes.filter((at) => at < ids.length).map((at) => ids[at]),
         ...(view.within !== undefined && view.within < i && { within: view.within }),
-        ...(view.placed && { places: Object.fromEntries(view.exposes.filter((at) => at < ids.length).map((at) => [ids[at], { x: 30 + 210.5 * at, y: 40.25, width: 160, height: at % 2 === 0 ? 80 : 99.999 }])) }),
+        ...(view.placed && {
+          places: Object.fromEntries(
+            view.exposes.filter((at) => at < ids.length).map((at) => [ids[at], { x: at === 3 ? -12.345 : 30 + 210.5 * at, y: at === 5 ? -0.004 : 40.25, width: 160, height: at % 2 === 0 ? 80 : 99.999 }]),
+          ),
+        }),
         sysml: {
           ...view.sysml,
-          ...(view.origin && { origin: { source: 's1', path: [9, i] } }),
+          ...(view.moved && { moved: true }),
+          ...(view.origin !== 'none' && {
+            origin: {
+              source: own,
+              path: view.origin === 'apart' ? [9, i] : view.origin === 'self' ? paths[(view.owner ?? 0) % paths.length]! : [...paths[(view.owner ?? 0) % paths.length]!, 9 + i],
+            },
+          }),
           ...(view.undecided && ids.length > 0 && { undecided: [{ box: ids[0], filter: '@SysML::PartUsage', why: 'the text was not read' }] }),
         },
       }))
@@ -2205,7 +2265,7 @@ function importsOf(ws: Workspace): fc.Arbitrary<object>[] {
         elements,
         relationships: lines.filter(([a, b]) => a < ids.length && b < ids.length && a !== b).map(([a, b, data]) => ({ from: ids[a], to: ids[b], ...data })),
         sysmlSource: {
-          id: source.other ? 's7' : 's1',
+          id: source.other ? 's7' : own,
           text: 'package Vehicles {\n    part def Vehicle;\n}\n',
           ...(source.files && { files: [{ name: 'a.sysml', start: 0 }, { name: 'b.sysml', start: 20 }] }),
           ...(source.unmapped && { unmapped: ['calc def Drive;'] }),
@@ -2226,6 +2286,18 @@ function importsOf(ws: Workspace): fc.Arbitrary<object>[] {
                 fragments: sequence.kinds.map((kind, j) => ({ id: `m${j + 1}`, kind, from: 'q0', to: `q${Math.min(1, boxes.length - 1)}`, text: `go${j}()` })),
               },
             },
+            ...(sequence.more !== 'none' && {
+              r2: {
+                name: 'Stop',
+                notation: 'sysmlSequence',
+                ...(sequence.owner !== undefined && sequence.owner < ids.length && { owner: ids[sequence.owner] }),
+                boxes: sequence.more === 'empty' ? [] : sequence.more === 'stranger' ? [{ id: 'q0', kind: 'box', name: 'Stranger' }] : boxes.slice(0, 2).map((box, j) => ({ id: `q${j}`, kind: 'box', name: box.name })),
+                interaction: {
+                  lifelines: sequence.more === 'empty' ? [] : sequence.more === 'stranger' ? [{ object: 'q0' }] : boxes.slice(0, 2).map((_, j) => ({ object: `q${j}` })),
+                  fragments: sequence.more === 'same' ? [{ id: 'm1', kind: 'sync', from: 'q0', to: `q${Math.min(1, boxes.length - 1)}`, text: 'halt()' }] : sequence.more === 'stranger' ? [{ id: 'm1', kind: 'sync', from: 'q0', to: 'q0', text: 'hi()' }] : [],
+                },
+              },
+            }),
           },
         }),
       }
@@ -2259,7 +2331,7 @@ function importsOf(ws: Workspace): fc.Arbitrary<object>[] {
       })
       return { level: 'context', elements, relationships: lines.filter(([a, b]) => a < elements.length && b < elements.length && a !== b).map(([a, b]) => ({ from: `d${a}`, to: `d${b}` })) }
     })
-  const diagram = fc.oneof(
+  const diagram = only ? (only.of === 'texts' ? texted : deployed) : fc.oneof(
     { arbitrary: texted, weight: 4 },
     { arbitrary: drawnDiagram, weight: 3 },
     { arbitrary: interacted, weight: 4 },
@@ -2269,7 +2341,7 @@ function importsOf(ws: Workspace): fc.Arbitrary<object>[] {
     { arbitrary: deployed, weight: 3 },
     ...(EXPORTED.length ? [{ arbitrary: fc.constantFrom(...EXPORTED), weight: 3 }] : []),
   )
-  const view = fc.oneof(
+  const view = only ? fc.constant(only.onto) : fc.oneof(
     { arbitrary: fc.constant('landscape'), weight: 4 },
     { arbitrary: fc.constantFrom(...ws.views.map((v) => v.id), ...ws.model.objects.slice(0, 4).map((o) => `inside-${o.id}`), 'nope'), weight: 3 },
   )
@@ -2524,6 +2596,116 @@ describe('the core against the reference, on random logs', () => {
     expect(seen.same).toBeGreaterThan(100)
     for (const [kind, count] of Object.entries(written)) expect(count, kind).toBeGreaterThan(30)
   }, 300_000)
+
+  it('imports SysML v2 texts onto every kind of view as the reference does', () => {
+    // The layout is written of the view the text comes onto: its title after a System Context,
+    // a deployment or a box opened, the SysML views and sequences of the start written with it,
+    // the inherited boxes and lines left out. So every view of the starts that hold those.
+    const seen = new Map<string, Workspace>()
+    for (const { line } of corpusCases()) {
+      const { workspace } = JSON.parse(line) as { workspace: Workspace }
+      if (!plain(workspace) || workspace.model.objects.length > 300) continue
+      const text = JSON.stringify(workspace)
+      if (!seen.has(text)) seen.set(text, workspace)
+    }
+    const all = [...seen.values()]
+    const has = (test: (v: Workspace['views'][number], ws: Workspace) => boolean) => all.filter((ws) => ws.views.some((v) => test(v, ws)))
+    const deploymentOf = (v: Workspace['views'][number], ws: Workspace) => v.name === undefined && ws.model.objects.some((o) => o.id === v.scope && o.kind === 'deploymentNode')
+    const on = [
+      ...new Set([
+        ...all.filter((ws) => (ws.sysmlSources?.length ?? 0) > 0),
+        ...has((v) => v.sysml !== undefined || (v.name !== undefined && v.notation?.startsWith('sysml') === true) || v.notation === 'sysmlSequence'),
+        ...all.filter((ws) => [...ws.model.objects, ...ws.model.connections].some((o) => o.sysml?.inherited !== undefined)),
+        ...has((v) => v.context !== undefined).slice(0, 8),
+        ...has(deploymentOf).slice(0, 8),
+        ...has((v) => v.flow !== undefined).slice(0, 4),
+      ]),
+    ]
+    const count = { changed: 0, same: 0, unported: 0, context: 0, deployment: 0, written: 0, messages: 0 }
+    for (const [i, start] of on.entries()) {
+      // The views that write something of their own first, then the rest, a few of each start.
+      const special = (v: Workspace['views'][number]) => v.context !== undefined || deploymentOf(v, start) || v.sysml !== undefined || v.notation?.startsWith('sysml') === true || v.scope !== undefined
+      const views = [...start.views.filter(special), ...start.views.filter((v) => !special(v))].slice(0, 8)
+      for (const [j, view] of views.entries()) {
+        const events = fc.sample(importsOf(start, { onto: view.id, of: 'texts' })[0]!, { seed: 20261220 + 100 * i + j, numRuns: 14 }) as WorkspaceEvent[]
+        for (const event of events) {
+          const answer = core.apply(JSON.stringify({ workspace: start, event }))
+          if ('unported' in answer) {
+            count.unported++
+            continue
+          }
+          let after: Workspace
+          try {
+            after = applyEvent(start, event)
+          } catch (refused) {
+            if ('odd' in answer) continue
+            expect.fail(`the reference refused it (${String(refused)}), the core said ${JSON.stringify(answer).slice(0, 200)} :: ${JSON.stringify(event).slice(0, 400)}`)
+          }
+          expect('same' in answer, JSON.stringify(event).slice(0, 400)).toBe(after === start)
+          if ('workspace' in answer && canonical(answer.workspace) !== canonical(after)) expect.fail(`${firstDifference(after, answer.workspace)} :: ${JSON.stringify(event).slice(0, 400)}`)
+          count[after === start ? 'same' : 'changed']++
+          if (after === start) continue
+          const layout = after.sysmlSources?.at(-1)?.layout ?? ''
+          if (view.context !== undefined) count.context++
+          if (deploymentOf(view, start)) count.deployment++
+          if (start.views.some((v) => v.sysml?.origin !== undefined && layout.includes(`${String(v.sysml.origin.source)}@`))) count.written++
+          if (layout.includes('metadata DiagramMessage {')) count.messages++
+        }
+      }
+    }
+    // About 1640 change the start, 60 of them onto a System Context, 55 a deployment, 370 with the
+    // start's SysML views written, 800 with messages; 1300 do not; 520 have places not well formed,
+    // which the core does not take (2026-12-20).
+    expect(count.changed).toBeGreaterThan(1200)
+    expect(count.same).toBeGreaterThan(900)
+    expect(count.context).toBeGreaterThan(40)
+    expect(count.deployment).toBeGreaterThan(40)
+    expect(count.written).toBeGreaterThan(250)
+    expect(count.messages).toBeGreaterThan(500)
+    expect(count.unported).toBeLessThan(700)
+  }, 600_000)
+
+  it('imports deployment diagrams onto every kind of view as the reference does', () => {
+    // Instances of the start's containers and systems deployed once more, so lines between them
+    // come onto the views that hold both ends, flows and boxes opened among them.
+    const on = plainStarts.filter((ws) => ws.model.objects.some((o) => o.kind === 'container' || o.kind === 'softwareSystem')).slice(0, 40)
+    const count = { changed: 0, same: 0, unported: 0, elsewhere: 0, instances: 0 }
+    for (const [i, start] of on.entries()) {
+      // A flow takes no deployment: one of those is enough.
+      const views = [...start.views.filter((v) => !v.flow), ...start.views.filter((v) => v.flow).slice(0, 1)].slice(0, 6)
+      for (const [j, view] of views.entries()) {
+        const events = fc.sample(importsOf(start, { onto: view.id, of: 'deployments' })[0]!, { seed: 20261221 + 100 * i + j, numRuns: 12 }) as WorkspaceEvent[]
+        for (const event of events) {
+          const answer = core.apply(JSON.stringify({ workspace: start, event }))
+          if ('unported' in answer) {
+            count.unported++
+            continue
+          }
+          let after: Workspace
+          try {
+            after = applyEvent(start, event)
+          } catch (refused) {
+            if ('odd' in answer) continue
+            expect.fail(`the reference refused it (${String(refused)}), the core said ${JSON.stringify(answer).slice(0, 200)} :: ${JSON.stringify(event).slice(0, 400)}`)
+          }
+          expect('same' in answer, JSON.stringify(event).slice(0, 400)).toBe(after === start)
+          if ('workspace' in answer && canonical(answer.workspace) !== canonical(after)) expect.fail(`${firstDifference(after, answer.workspace)} :: ${JSON.stringify(event).slice(0, 400)}`)
+          count[after === start ? 'same' : 'changed']++
+          if (after === start) continue
+          if (after.views.some((v) => v.id !== view.id && v.connections.length > (start.views.find((s) => s.id === v.id)?.connections.length ?? 0))) count.elsewhere++
+          if (after.model.objects.length - start.model.objects.length < (event as { diagram: { elements: unknown[] } }).diagram.elements.length) count.instances++
+        }
+      }
+    }
+    // About 500 change the start, 130 of them with instances of its boxes, 8 with lines on other
+    // views than the one imported onto; 300 are refused, all onto a flow; 330 have places with
+    // more than where or not well formed, which the core does not take (2026-12-20).
+    expect(count.changed).toBeGreaterThan(400)
+    expect(count.instances).toBeGreaterThan(100)
+    expect(count.elsewhere).toBeGreaterThan(4)
+    expect(count.same).toBeGreaterThan(200)
+    expect(count.unported).toBeLessThan(450)
+  }, 600_000)
 
   it('has workspaces to start from', () => {
     expect(starts.length).toBeGreaterThan(10)

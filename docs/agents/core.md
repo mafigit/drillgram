@@ -36,7 +36,10 @@ follows it. The app does not use the core yet.
    tests never do (a tag made where one was removed). A log ends where the core says "not
    ported"; every ported kind must still be compared at least 100 times, or the test fails.
    `js/__tests__/crafted.ts` adds cases by hand for what neither reaches (a note exactly as far
-   from free room above as below), played as cases of the corpus. Where the corpus has too few
+   from free room above as below), played as cases of the corpus. Imports whose result depends
+   on the view they come onto (a SysML text's layout, a deployment's instances and lines) are also
+   swept: random diagrams onto every view of the starts that hold System Context views,
+   deployments, SysML views and sequences, a few each. Where the corpus has too few
    starts of a kind, the test makes them with the model's own events (`framedBy`: frames, one
    inside another). Workspaces of more than 300 boxes are no start: a frame over hundreds of
    cards takes the reference a tenth of a second per step.

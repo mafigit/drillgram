@@ -1,0 +1,21 @@
+[package]
+name = "drillgram-apple-core"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "The core (packages/core) as a static library for the Apple apps: one C function, text in, text out"
+publish = false
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+drillgram-core = { path = "../../../packages/core" }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

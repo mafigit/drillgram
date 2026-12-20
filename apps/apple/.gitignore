@@ -1,0 +1,6 @@
+/build/
+/core/target/
+/DrillgramKit/.build/
+/DrillgramKit/.swiftpm/
+xcuserdata/
+*.xcodeproj/project.xcworkspace/

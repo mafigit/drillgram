@@ -53,10 +53,12 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    `js/__tests__/record.spec.ts` records a few of those files twice and expects the same.
    The scenes are a corpus of their own (#112): `pnpm scene:record` in `apps/web`, after this
    one, writes the scene of every view of every example and of every workspace of `corpus/out/`
-   (`sceneOfView`, about 26,000, 400 MB, half a minute) to `corpus/scenes/`, not committed, with
-   the inputs a platform works out fixed (`CORPUS_INPUT` in `apps/web/src/scene/__tests__/corpus.spec.ts`:
-   no routes, a label 7 px a character and 16 px high). Nothing reads it yet: it is what the core's
-   scene is to be checked on in stage 2 of #105.
+   (`sceneOfView`, about 26,000, 1 GB with what follows, a minute) and its display list
+   (`displayListOf`, #113: how it is drawn, what `export/svg.ts` writes as SVG) to
+   `corpus/scenes/`, not committed, with the inputs a platform works out fixed (`CORPUS_INPUT` and `CORPUS_MEASURE` in
+   `apps/web/src/scene/__tests__/corpus.spec.ts`: no routes, a label 7 px a character and 16 px
+   high, a text 0.6 of its font's size a character, no icons). Nothing reads it yet: it is what
+   the core's scene and display list are to be checked on in stage 2 of #105.
 3. `js/__tests__/differential.spec.ts`: every workspace of the corpus reads into the core's types
    and writes back as it was; every case of a ported kind gives the same workspace in both.
 4. `js/__tests__/property.spec.ts`: seeded random logs of the ported events, mostly of one family,

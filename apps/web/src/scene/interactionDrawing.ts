@@ -1,7 +1,8 @@
 import type { InteractionLayout } from '@drillgram/model'
-import { COLOURS } from './palette'
+import type { DisplayItem, Look, Measure } from './display'
+import { MONO } from './text'
 
-// What a UML sequence diagram (J107) adds to the picture (svg.ts), as the canvas draws it
+// What a UML sequence diagram (J107) adds to the picture (drawing.ts), as the canvas draws it
 // (canvas/InteractionLayer.vue): the combined fragments with their operators and guards, the
 // activations, the cross of a destroyed lifeline, SysML v2's event occurrences on their lifelines. The lifelines and the messages are drawn as
 // a flow's sequence is (J97): the scene's lifelines and connectors.
@@ -14,41 +15,44 @@ export type SceneInteraction = Pick<InteractionLayout, 'fragments' | 'activation
   events?: readonly { x: number; y: number; name: string }[]
 }
 
-const SANS = "'Geist Variable', Geist, ui-sans-serif, system-ui, sans-serif"
-const MONO = "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace"
+const LINE: Look = { stroke: { token: 'muted-foreground' }, strokeWidth: 1.5 }
 const n = (value: number) => String(Math.round(value * 100) / 100)
-const escape = (text: string) => text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c]!)
-const LINE = `stroke="${COLOURS['muted-foreground']}" stroke-width="1.5"`
 
 /** The fragments under the lifelines, the activations and crosses over them. */
-export function interactionSvg(drawing: SceneInteraction, measure: (text: string, font: string) => number): { under: string[]; over: string[] } {
-  const under = drawing.fragments.map((fragment) => {
+export function interactionItems(drawing: SceneInteraction, measure: Measure): { under: DisplayItem[]; over: DisplayItem[] } {
+  const under = drawing.fragments.map((fragment): DisplayItem => {
     const { x, y, width, height } = fragment.box
     const label = fragment.operator
     const labelWidth = measure(label, `600 12px ${MONO}`) + 18
-    const parts = [
-      `<rect x="${n(x)}" y="${n(y)}" width="${n(width)}" height="${n(height)}" fill="none" ${LINE}/>`,
+    const items: DisplayItem[] = [
+      { type: 'rect', x, y, width, height, fill: 'none', ...LINE },
       // The operator in a pentagon in the top left corner.
-      `<path d="M${n(x)} ${n(y + 20)}H${n(x + labelWidth - 8)}L${n(x + labelWidth)} ${n(y + 12)}V${n(y)}" fill="${COLOURS.canvas}" ${LINE}/>`,
-      `<text x="${n(x + 6)}" y="${n(y + 10)}" font-family="${escape(MONO)}" font-size="12" font-weight="600" fill="${COLOURS.foreground}" dominant-baseline="central">${escape(label)}</text>`,
+      { type: 'path', d: `M${n(x)} ${n(y + 20)}H${n(x + labelWidth - 8)}L${n(x + labelWidth)} ${n(y + 12)}V${n(y)}`, fill: { token: 'canvas' }, ...LINE },
+      { type: 'text', x: x + 6, y: y + 10, text: label, font: { family: 'mono', size: 12, weight: 600 }, fill: { token: 'foreground' }, middle: true },
       ...(fragment.text
-        ? [`<text x="${n(x + width / 2)}" y="${n(y + height / 2)}" font-family="${escape(SANS)}" font-size="14" font-weight="500" fill="${COLOURS.foreground}" text-anchor="middle" dominant-baseline="central">${escape(fragment.text)}</text>`]
+        ? [{ type: 'text', x: x + width / 2, y: y + height / 2, text: fragment.text, font: { family: 'sans', size: 14, weight: 500 }, fill: { token: 'foreground' }, anchor: 'middle', middle: true } satisfies DisplayItem]
         : []),
-      ...fragment.operands.flatMap((operand, i) => [
-        ...(i > 0 ? [`<path d="M${n(x)} ${n(operand.top)}H${n(x + width)}" ${LINE} stroke-dasharray="6 4"/>`] : []),
+      ...fragment.operands.flatMap((operand, i): DisplayItem[] => [
+        ...(i > 0 ? [{ type: 'path', d: `M${n(x)} ${n(operand.top)}H${n(x + width)}`, ...LINE, dash: '6 4' } satisfies DisplayItem] : []),
         ...(operand.guard && operand.guardBox
-          ? [`<text x="${n(operand.guardBox.x)}" y="${n(operand.guardBox.y + operand.guardBox.height / 2)}" font-family="${escape(SANS)}" font-size="12" fill="${COLOURS.foreground}" dominant-baseline="central">${escape(`[${operand.guard}]`)}</text>`]
+          ? [{ type: 'text', x: operand.guardBox.x, y: operand.guardBox.y + operand.guardBox.height / 2, text: `[${operand.guard}]`, font: { family: 'sans', size: 12 }, fill: { token: 'foreground' }, middle: true } satisfies DisplayItem]
           : []),
       ]),
     ]
-    return `<g data-fragment="${escape(fragment.operator)}">${parts.join('')}</g>`
+    return { type: 'group', data: { fragment: fragment.operator }, items }
   })
-  const over = [
-    ...drawing.activations.map(({ box }) => `<rect data-activation="" x="${n(box.x)}" y="${n(box.y)}" width="${n(box.width)}" height="${n(box.height)}" fill="${COLOURS.card}" ${LINE}/>`),
-    ...drawing.destroyed.map(({ x, y }) => `<path data-destroyed="" d="M${n(x - 7)} ${n(y - 7)}L${n(x + 7)} ${n(y + 7)}M${n(x + 7)} ${n(y - 7)}L${n(x - 7)} ${n(y + 7)}" stroke="${COLOURS.foreground}" stroke-width="2"/>`),
+  const over: DisplayItem[] = [
+    ...drawing.activations.map(({ box }): DisplayItem => ({ type: 'rect', data: { activation: '' }, x: box.x, y: box.y, width: box.width, height: box.height, fill: { token: 'card' }, ...LINE })),
+    ...drawing.destroyed.map(({ x, y }): DisplayItem => ({ type: 'path', data: { destroyed: '' }, d: `M${n(x - 7)} ${n(y - 7)}L${n(x + 7)} ${n(y + 7)}M${n(x + 7)} ${n(y - 7)}L${n(x - 7)} ${n(y + 7)}`, stroke: { token: 'foreground' }, strokeWidth: 2 })),
     ...(drawing.events ?? []).map(
-      ({ x, y, name }) =>
-        `<g data-event-occurrence="${escape(name)}"><circle cx="${n(x)}" cy="${n(y)}" r="4" fill="${COLOURS.foreground}"/><text x="${n(x + 6)}" y="${n(y + 10)}" font-family="${escape(SANS)}" font-size="12" fill="${COLOURS['muted-foreground']}" dominant-baseline="central">${escape(name)}</text></g>`,
+      ({ x, y, name }): DisplayItem => ({
+        type: 'group',
+        data: { 'event-occurrence': name },
+        items: [
+          { type: 'circle', cx: x, cy: y, r: 4, fill: { token: 'foreground' } },
+          { type: 'text', x: x + 6, y: y + 10, text: name, font: { family: 'sans', size: 12 }, fill: { token: 'muted-foreground' }, middle: true },
+        ],
+      }),
     ),
   ]
   return { under, over }

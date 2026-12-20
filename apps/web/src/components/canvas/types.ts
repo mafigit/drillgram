@@ -6,8 +6,8 @@ import type { SysmlLineForm } from './sysmlLineForm'
 import type { FarLabel } from './farLabels'
 import type { CardData } from '../../scene/cards'
 
-/** How many of what runs inside a deployment node its card names (J83); the rest it counts. The SVG export draws it so too (#63). */
-export const INSIDE_SHOWN = 4
+import { INSIDE_SHOWN } from '../../scene/kinds'
+export { INSIDE_SHOWN }
 
 /** A model object as Vue Flow draws it: a card of the scene (scene/cards.ts). */
 export type ObjectNode = Node<CardData, 'object'>

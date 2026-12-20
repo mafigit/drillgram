@@ -90,7 +90,7 @@ the third (J104) the use case diagram.
 | PlantUML's class diagram; what every PlantUML writer writes alike (names, notes, one-line text) | `uml/plantumlClass.ts`, `uml/plantumlText.ts` |
 | UML's rules as hints (`UML_RULES`, registered beside C4's); each later slice's in a file beside it, what they say alike | `uml/hints.ts`, `uml/structureHints.ts`, `uml/instanceHints.ts`, `uml/overviewHints.ts`, `uml/profileHints.ts`, `uml/hintParts.ts` |
 | D2: a classifier as `shape: class`, a relationship as a block with its arrowheads, any other box's and line's UML drawn where D2 can and kept in comments (`# UML …`), both ways (issue #42, below) | `diagram/d2.ts` |
-| The SVG and PNG: a classifier's compartments, the ends of a relationship | `apps/web/src/export/svg.ts` (`umlCard`, `umlEndMarks`) |
+| The SVG and PNG: a classifier's compartments, the ends of a relationship | `apps/web/src/scene/drawing.ts` (`umlCard`, `umlEndMarks`), written as SVG by `export/svg.ts` |
 | The form's rows, the kinds a connection's form offers, each end's navigability | `apps/web/src/components/canvas/umlForm.ts`, `UmlRowsField.vue` |
 | A classifier's card, its measure | `canvas/ObjectNode.vue`, `canvas/cardRoom.ts` (`.object-card.is-uml` in `main.css`) |
 | The activity: its nodes and flows, the size of a control node, what a node opens as (J106) | `uml/activity.ts` |
@@ -103,12 +103,12 @@ the third (J104) the use case diagram.
 | Which operations a message to a lifeline calls, for the editor's form and an agent alike: an object's its class's, with those inherited (`callableOperations`) | `uml/instanceSpecifications.ts` |
 | Where its heads, rows, activations and fragments stand | `uml/interactionLayout.ts` |
 | Its Mermaid (both ways), PlantUML and D2 | `uml/mermaidSequence.ts`, `uml/plantumlSequence.ts`, `uml/d2Sequence.ts` |
-| On the canvas, beside it, in the picture | `canvas/InteractionLayer.vue`, `InteractionPanel.vue`, `export/interactionSvg.ts` |
+| On the canvas, beside it, in the picture | `canvas/InteractionLayer.vue`, `InteractionPanel.vue`, `scene/interactionDrawing.ts` |
 | The interactions of a workspace, by their ids: kept, moved out of an old view, checked | `uml/interactions.ts` |
 | A communication diagram (J112): which view is one, the numbers by nesting, its lines; its PlantUML and Mermaid flowchart; what its lines cannot say, in D2's and Mermaid's comment, and the interaction read back (#44) | `uml/communication.ts`, `uml/plantumlCommunication.ts`, `uml/mermaidCommunication.ts`, `uml/communicationText.ts` |
 | The notations that draw an interaction, what each is called (J107, J112, J115) | `uml/interactionViews.ts` (`INTERACTION_NOTATIONS`, `interactionNotation`) |
 | A timing diagram (J115): its state changes, constraints and timelines, their events; its bands; its PlantUML | `uml/timing.ts`, `uml/timingEvents.ts`, `uml/interactionLayout.ts` (`timingLayout`), `uml/plantumlTiming.ts` |
-| On the canvas, beside it, in the picture | `canvas/TimingLayer.vue`, `TimingPanel.vue` (in `InteractionPanel.vue`), `export/timingSvg.ts` |
+| On the canvas, beside it, in the picture | `canvas/TimingLayer.vue`, `TimingPanel.vue` (in `InteractionPanel.vue`), `scene/timingDrawing.ts` |
 | An interaction overview (J116): its nodes, the view that draws an interaction (`viewOfInteraction`); opening a node or a ref (`interactionOpened`, `interactionViewOf`); its PlantUML | `uml/interactionOverview.ts`, `uml/interactionOverviewEvents.ts`, `uml/plantumlInteractionOverview.ts` |
 | On the canvas: a node's frame and pentagon, an inline interaction's lines, the interactions a form or a ref offers | `canvas/interactionNodes.ts`, `ObjectNode.vue` (`.is-uml-frame` in `main.css`), `AddObjectForm.vue`, `InteractionPanel.vue` |
 | A state machine's vertices, their signs and sizes, a transition's parts and label (J105) | `uml/state.ts` |
@@ -745,7 +745,7 @@ with a new interaction by `interactionAdded` (`create_interaction`, which answer
   only: the MCP tools refuse one the receiver's class lacks, the model keeps whatever it is given.
 - **Its own layout, not TALA's**: `uml/interactionLayout.ts`, pure, for the canvas
   (`canvas/InteractionLayer.vue`, the heads are Vue Flow's cards) and the export (`Scene.lifelines`,
-  the messages as connectors, `Scene.interaction` drawn by `export/interactionSvg.ts`).
+  the messages as connectors, `Scene.interaction` drawn by `scene/interactionDrawing.ts`).
 - **Formats**: Mermaid's `sequenceDiagram` both ways (`uml/mermaidSequence.ts`, using what
   `diagram/sequence.ts` writes for a flow); D2's `sequence_diagram` and PlantUML's sequence
   diagram, written only (`uml/d2Sequence.ts`, `uml/plantumlSequence.ts`). `Diagram.interaction`
@@ -920,7 +920,7 @@ showing the state it is in over time (UML 2.5.1, 17.12).
   sequence diagram follow). The list beside the canvas is the sequence diagram's, with an "At"
   field for messages and, in its slot, `TimingPanel.vue`: each lifeline's timeline, the state
   changes, the constraints. The picture draws the bands, constraints and axis
-  (`export/timingSvg.ts`) and the messages as connectors; the key says "State line", "Value
+  (`scene/timingDrawing.ts`) and the messages as connectors; the key says "State line", "Value
   lifeline" and "Duration or time constraint".
 - **Written** in PlantUML's timing diagram (`uml/plantumlTiming.ts`): each lifeline `robust` (a
   state line) or `concise` (a value lifeline) with its name in quotes `as` its id (PlantUML drops
@@ -1456,7 +1456,7 @@ UML 10/15 (issue #35). OCL 2.4's constraints on the box model, checked as hints,
   `check_diagram` has the hints.
 - **The picture**: the SVG (and the PNG made of it) draws a constraint's note as the canvas does,
   its OCL in braces in a monospaced font, its lines kept, no name (`constraintLines` in
-  `export/svg.ts`), and the dashed line to a line it constrains. PlantUML writes a constraint as a
+  `scene/drawing.ts`), and the dashed line to a line it constrains. PlantUML writes a constraint as a
   note in braces (`note "{inv: …}" as adult`, tied with `adult .. Person`), one on a relationship
   as `note on link : {…}` after it (`uml/plantumlClass.ts`). Mermaid has no notes: a
   constraint is left as the box it is there. D2 draws it as a page with a dashed line to its box

@@ -1,0 +1,1243 @@
+import { plainLines } from '../lib/markdown'
+import { LINE_COLOURS, METACLASS_SHAPE, constraintText, instanceTitle, isControlNode, isInstance, isPort, isInterconnectionJunction, junctionTitle, portNameOutside, printAttribute, printOperation, printSlot, sysmlSign, sysmlCompartmentsOf, sysmlSubjectFrame, sysmlTitle, typedName, vertexSize } from '@drillgram/model'
+import type { ElementKind, LineColour, Point, SysmlConnection, SysmlElement, UmlConnection, UmlElement } from '@drillgram/model'
+import { codeBadge, isAbstractCode } from '../components/canvas/codeLanguages'
+import { LIFTED_DASHES, LINE_DASHES } from '../components/canvas/lineStyles'
+import { ICON_NODE_TOP, boxShape, iconNodeSize } from '../components/canvas/shapes'
+import { umlDashed, umlEnds } from '../components/canvas/umlEnds'
+import { drawnAsClassifier, drawnAsObject, taggedValueRows, umlKeywords } from '../components/canvas/umlForm'
+import { drawnAsSysml, drawnInSysmlOutline, sysmlCorners, sysmlKeywordOf } from '../components/canvas/sysmlForm'
+import { STICK_FIGURE, SUBJECT_FRAME } from '../components/canvas/sysmlCases'
+import { sysmlDashed, sysmlEnds, sysmlFlowMarks } from '../components/canvas/sysmlEnds'
+import { portArrowPath, portArrows } from '../components/canvas/sysmlInterconnection'
+import { ARTIFACT_SIGN } from '../components/canvas/structureShapes'
+import { RAKE, activityKeyParts, activitySign } from '../components/canvas/activityNodes'
+import { frameTag, interactionNodeKeyParts } from '../components/canvas/interactionNodes'
+import { COMPONENT_ICON, assemblySign, interfaceSigns, structureKeyParts } from '../components/canvas/componentNodes'
+import { keyList, sysmlKeyParts } from '../export/key'
+import type { KeySign, UmlKeyRelationship } from '../export/key'
+import type { Colour } from '../export/palette'
+import type { Arrowhead, DisplayItem, DisplayList, Look, Measure, Paint } from './display'
+import { INSIDE_SHOWN, KIND_LABEL, cardType } from './kinds'
+import { interactionBoxes, interactionItems } from './interactionDrawing'
+import { CROSSING, timingBoxes, timingItems } from './timingDrawing'
+import { MONO, SANS, truncate, wrap } from './text'
+import type { Scene, SceneCard, SceneConnector, SceneGroup } from './scene'
+
+// How a scene is drawn (#113): the display list of the picture of a view, what the SVG export
+// writes (export/svg.ts) and the core in Rust is to give. What the canvas shows, drawn again with
+// plain shapes and text: the cards follow canvas/ObjectNode.vue, the connectors
+// canvas/ConnectionEdge.vue and the key canvas/CanvasKey.vue. Only the diagram: no buttons, no
+// selection, no grid. Text is measured with the measure passed in; only the icons given are drawn.
+
+export interface DrawingOptions {
+  /** The width of a text in a CSS font, in pixels. */
+  measure: Measure
+  /** The icons the picture may draw, by name: those its reader has pictures of. */
+  icons?: ReadonlySet<string>
+}
+
+/** The fonts of the canvas, as CSS `font` values for measuring. */
+const FONT = {
+  title: `600 16px ${SANS}`,
+  name: `600 15px ${SANS}`,
+  description: `400 11px ${SANS}`,
+  type: `400 10px ${MONO}`,
+  member: `400 10.5px ${MONO}`,
+  keywords: `400 10.5px ${SANS}`,
+  feature: `400 11px ${SANS}`,
+  end: `400 11px ${SANS}`,
+  badge: `600 10px ${MONO}`,
+  inside: `400 10px ${SANS}`,
+  constraint: `400 11px ${MONO}`,
+  label: `500 12px ${SANS}`,
+  boundaryName: `600 14px ${SANS}`,
+  groupName: `600 12px ${SANS}`,
+  groupType: `400 10px ${SANS}`,
+  small: `400 12px ${SANS}`,
+  keyHeading: `500 12px ${SANS}`,
+  meaning: `400 11px ${SANS}`,
+}
+
+/** Room around the drawing, and between the title, the diagram and the key. */
+const MARGIN = 32
+const TITLE_HEIGHT = 20
+const GAP = 24
+
+const n = (value: number) => String(Math.round(value * 100) / 100)
+const token = (name: Colour): Paint => ({ token: name })
+const MUTED = token('muted-foreground')
+
+interface Text {
+  x: number
+  y: number
+  text: string
+  /** The CSS font it was measured in. */
+  font: string
+  size: number
+  weight: number
+  fill: Paint
+  anchor?: 'start' | 'middle' | 'end'
+  family?: 'sans' | 'mono'
+  italic?: boolean
+  underline?: boolean
+  data?: Record<string, string>
+  extra?: Omit<Extract<DisplayItem, { type: 'text' }>, 'type' | 'x' | 'y' | 'text' | 'font' | 'anchor' | 'middle' | 'italic' | 'underline' | 'data'>
+}
+
+/** One line of text, its middle at `y`. */
+function text({ x, y, text, size, weight, fill, anchor = 'middle', family = 'sans', italic, underline, data, extra }: Text): DisplayItem {
+  return { type: 'text', x, y, text, font: { family, size, weight }, fill, anchor, middle: true, ...(italic && { italic: true }), ...(underline && { underline: true }), ...(data && { data }), ...extra }
+}
+
+/** A kind's icon, `size` px wide, its top-left corner at x, y. */
+function kindIcon(kind: ElementKind, x: number, y: number, size: number, colour: Paint): DisplayItem {
+  return { type: 'shape', name: `kind:${kind}`, at: { x, y }, scale: size / 24, fill: 'none', stroke: colour, strokeWidth: 2, cap: 'round', join: 'round' }
+}
+
+const group = (items: DisplayItem[], more: Omit<Extract<DisplayItem, { type: 'group' }>, 'type' | 'items'> = {}): DisplayItem => ({ type: 'group', ...more, items })
+
+/** The first rectangle with corners of `from` in drawing order, with corners of `to` (an outline in another's corners). */
+function cornered(items: readonly DisplayItem[], from: number, to: number): DisplayItem[] {
+  let done = false
+  const walk = (list: readonly DisplayItem[]): DisplayItem[] =>
+    list.map((item) => {
+      if (done) return item
+      if (item.type === 'rect' && item.r === from) {
+        done = true
+        return { ...item, r: to }
+      }
+      return item.type === 'group' ? { ...item, items: walk(item.items) } : item
+    })
+  return walk(items)
+}
+
+interface Bounds {
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
+
+function grow(bounds: Bounds, x: number, y: number, width = 0, height = 0): void {
+  bounds.left = Math.min(bounds.left, x)
+  bounds.top = Math.min(bounds.top, y)
+  bounds.right = Math.max(bounds.right, x + width)
+  bounds.bottom = Math.max(bounds.bottom, y + height)
+}
+
+/** Card layout: canvas/ObjectNode.vue in pixels. */
+const CARD = {
+  radius: 14,
+  padX: 12,
+  padTop: 16,
+  padBottom: 8,
+  nameLine: 18.75,
+  descriptionGap: 4,
+  descriptionLine: 15.125,
+  typeLine: 12.5,
+  icon: 26,
+  iconStep: 18,
+  figure: 28,
+}
+
+/** A card's own colour, or the note's, the muted one of what is not ours, or a card's. */
+const cardFill = (card: SceneCard, otherwise: Paint = token('card')): Paint => (card.fill ? { fill: card.fill } : otherwise)
+
+/**
+ * A deployment node's Inside list (J83, `.card-inside` in assets/main.css): a box each of a line
+ * of 10 px text, rows centred, as many as its two rows of room hold.
+ */
+const INSIDE = { line: 12, padX: 5, padY: 1, more: 2, gap: 3, radius: 6, rows: 2 }
+const INSIDE_ROW = INSIDE.line + 2 * INSIDE.padY + 2
+
+/** The rows of a node's Inside list: the first few names, each in a box, and how many more there are, wrapped to a width. */
+function insideRows(inside: readonly string[], width: number, measure: Measure): { text: string; width: number; box: boolean }[][] {
+  const items = [
+    ...inside.slice(0, INSIDE_SHOWN).map((name) => {
+      const text = truncate(name, width - 2 * INSIDE.padX - 2, FONT.inside, measure)
+      return { text, width: measure(text, FONT.inside) + 2 * INSIDE.padX + 2, box: true }
+    }),
+    ...(inside.length > INSIDE_SHOWN ? [{ text: `+${inside.length - INSIDE_SHOWN} more`, width: measure(`+${inside.length - INSIDE_SHOWN} more`, FONT.inside) + 2 * INSIDE.more, box: false }] : []),
+  ]
+  const rows: { text: string; width: number; box: boolean }[][] = []
+  for (const item of items) {
+    const row = rows.at(-1)
+    if (row && row.reduce((sum, one) => sum + one.width + INSIDE.gap, 0) + item.width <= width) row.push(item)
+    else rows.push([item])
+  }
+  return rows.slice(0, INSIDE.rows)
+}
+
+/** The rows of an Inside list drawn, from `top`, each centred on `middle`. */
+function insideList(rows: { text: string; width: number; box: boolean }[][], middle: number, top: number): DisplayItem {
+  const items = rows.flatMap((row, at) => {
+    const y = top + at * (INSIDE_ROW + INSIDE.gap)
+    let x = middle - (row.reduce((sum, one) => sum + one.width, 0) + INSIDE.gap * (row.length - 1)) / 2
+    return row.flatMap((item) => {
+      const drawn: DisplayItem[] = [
+        ...(item.box ? [{ type: 'rect', x: x + 0.5, y: y + 0.5, width: item.width - 1, height: INSIDE_ROW - 1, r: INSIDE.radius, fill: token('card'), stroke: token('border') } satisfies DisplayItem] : []),
+        text({ x: x + item.width / 2, y: y + INSIDE_ROW / 2, text: item.text, font: FONT.inside, size: 10, weight: 400, fill: item.box ? token('foreground') : MUTED }),
+      ]
+      x += item.width + INSIDE.gap
+      return drawn
+    })
+  })
+  return group(items, { data: { inside: '' } })
+}
+
+/** Class-box layout of a code element: `.object-card.is-code` in assets/main.css, in pixels. */
+const CODE = { radius: 4, typeTop: 8, typeLine: 12.5, nameTop: 3, nameLine: 18.75, nameBottom: 8, sign: 18, gap: 6, padY: 6, memberLine: 14.4375, rule: 8 }
+
+/** A line of Markdown that is a rule: it parts the members of a class box. */
+const RULE = /^ {0,3}([-*_])(?: *\1){2,} *$/
+
+/** A line across a card from border to border. */
+const ruleAcross = (card: SceneCard, y: number): DisplayItem => ({ type: 'line', x1: card.x, y1: y, x2: card.x + card.width, y2: y, stroke: token('border') })
+
+/**
+ * A code element, drawn as the canvas draws it: a class box. What it is in guillemets, its badge,
+ * the language's icon and its name, a line, and its members from the left; a rule in the text is
+ * a line from border to border.
+ */
+function codeCard(card: SceneCard, options: Required<DrawingOptions>): DisplayItem[] {
+  const { measure } = options
+  const left = card.x + CARD.padX
+  const inner = card.width - 2 * CARD.padX
+  const bottom = card.y + card.height
+  const items: DisplayItem[] = [
+    { type: 'rect', x: card.x + 0.5, y: card.y + 0.5, width: card.width - 1, height: card.height - 1, r: CODE.radius, fill: cardFill(card), stroke: token('border') },
+  ]
+  const type = cardType(card)
+  if (type) items.push(
+    text({ x: card.x + card.width / 2, y: card.y + CODE.typeTop + CODE.typeLine / 2, text: truncate(`«${type}»`, inner, FONT.type, measure), font: FONT.type, size: 10, weight: 400, family: 'mono', fill: MUTED }),
+  )
+  // The badge, the icons and the name stand together in the middle.
+  const icons = card.icons.filter((icon) => options.icons.has(icon))
+  const signs = (1 + icons.length) * (CODE.sign + CODE.gap)
+  const name = truncate(card.name, inner - signs, FONT.name, measure)
+  const row = card.y + CODE.typeTop + CODE.typeLine + CODE.nameTop + CODE.nameLine / 2
+  let x = card.x + (card.width - signs - measure(name, FONT.name)) / 2
+  const kind = token('kind-code')
+  items.push(
+    { type: 'circle', cx: x + CODE.sign / 2, cy: row, r: CODE.sign / 2 - 0.5, fill: kind, fillOpacity: 0.14, stroke: kind, strokeOpacity: 0.55 },
+    text({ x: x + CODE.sign / 2, y: row, text: codeBadge(card.technology), font: FONT.badge, size: 10, weight: 600, family: 'mono', fill: token('card-foreground') }),
+  )
+  x += CODE.sign + CODE.gap
+  for (const icon of icons) {
+    items.push({ type: 'image', icon, x, y: row - CODE.sign / 2, width: CODE.sign, height: CODE.sign })
+    x += CODE.sign + CODE.gap
+  }
+  items.push(text({ x, y: row, text: name, font: FONT.name, size: 15, weight: 600, fill: token('card-foreground'), anchor: 'start', italic: isAbstractCode(card.technology) }))
+  let y = row + CODE.nameLine / 2 + CODE.nameBottom
+  items.push(ruleAcross(card, y))
+
+  // The members, top to bottom, a rule of the text as a line between them; what the box has no
+  // room for is left out, and an ellipsis in the last line says so.
+  const said: (string | undefined)[] = []
+  let part: string[] = []
+  const close = () => said.push(...plainLines(part.join('\n')))
+  for (const line of (card.description ?? '').split('\n')) {
+    if (!RULE.test(line)) part.push(line)
+    else {
+      close()
+      said.push(undefined)
+      part = []
+    }
+  }
+  close()
+  y += CODE.padY
+  const members: { line: string; y: number }[] = []
+  let cut = false
+  for (const item of said) {
+    const height = item === undefined ? CODE.rule : CODE.memberLine
+    if (y + height > bottom - 2) {
+      cut = true
+      break
+    }
+    if (item === undefined) items.push(ruleAcross(card, y + CODE.rule / 2))
+    else members.push({ line: item, y: y + CODE.memberLine / 2 })
+    y += height
+  }
+  if (cut && members.length > 0) members[members.length - 1]!.line = '…'
+  for (const member of members) {
+    items.push(text({ x: left, y: member.y, text: truncate(member.line, inner, FONT.member, measure), font: FONT.member, size: 10.5, weight: 400, family: 'mono', fill: MUTED, anchor: 'start' }))
+  }
+  return [group(items)]
+}
+
+/** A UML classifier's layout: `.object-card.is-uml` and `.card-compartment` in assets/main.css, in pixels. */
+const UML = { radius: 4, padX: 12, keywordsTop: 7, keywordsLine: 12.6, nameTop: 8, nameAfterKeywords: 1, nameLine: 18.75, nameBottom: 6, rowX: 10, rowPad: 3, row: 16, least: 9, textPad: 6, textLine: 15.125, typeLine: 12.5, typeBottom: 4 }
+/** Where a SysML compartment's rows start, clear of the ports on the card's sides: `.card-compartment.is-sysml` in assets/main.css. */
+const SYSML_ROW_X = 16
+/** The name line of a SysML compartment: `.card-compartment.is-sysml .compartment-name` in assets/main.css. */
+const COMPARTMENT_NAME = { line: 14, font: `italic 400 10px ${SANS}` }
+
+/** A row of a compartment: a feature as it is written, underlined when static, slanted when abstract. */
+type Row = { text: string; isStatic?: true; isAbstract?: true; pin?: 'in' | 'out' | 'inout' }
+/** A compartment: what it holds (`data-compartment`), its rows, and the name it says in its first line (SysML's). */
+type Compartment = { what: string; rows: Row[]; titled?: true }
+/** How a name is set: slanted, underlined. */
+type NameLook = { italic?: boolean; underline?: boolean }
+
+/**
+ * A box drawn as a classifier is, UML's or SysML's (issue #41, J140): its outline with these
+ * corners, its keywords over its name, then a compartment each under a line from border to border,
+ * a row each from the left; its text under them, its type at the bottom. Rows the card has no room
+ * for are left out, as on the canvas.
+ */
+function classifierParts(card: SceneCard, look: { radius: number; keywords?: string; name: string; nameLook: NameLook; compartments: readonly Compartment[]; figure?: boolean }, options: Required<DrawingOptions>): DisplayItem[] {
+  const { measure } = options
+  const inner = card.width - 2 * UML.padX
+  const middle = card.x + card.width / 2
+  const type = cardType(card)
+  const bottom = card.y + card.height - (type ? UML.typeLine + UML.typeBottom + 2 : 0)
+  const items: DisplayItem[] = [
+    { type: 'rect', x: card.x + 0.5, y: card.y + 0.5, width: card.width - 1, height: card.height - 1, r: look.radius, fill: cardFill(card, card.external ? token('muted') : token('card')), stroke: token('border') },
+  ]
+  let y = card.y
+  // A SysML actor's stick figure over its keyword (SysML 7/10), as the canvas draws it.
+  if (look.figure) {
+    y += 4
+    items.push(
+      group(
+        [
+          { type: 'circle', cx: STICK_FIGURE.head.cx, cy: STICK_FIGURE.head.cy, r: STICK_FIGURE.head.r },
+          { type: 'path', d: STICK_FIGURE.d },
+        ],
+        { data: { 'stick-figure': '' }, at: { x: middle - STICK_FIGURE.width / 2, y }, fill: 'none', stroke: token('card-foreground'), strokeWidth: 1.5, cap: 'round' },
+      ),
+    )
+    y += STICK_FIGURE.height
+  }
+  if (look.keywords !== undefined) {
+    y += UML.keywordsTop
+    const said = truncate(look.keywords, inner, FONT.keywords, measure)
+    items.push(text({ x: middle, y: y + UML.keywordsLine / 2, text: said, font: FONT.keywords, size: 10.5, weight: 400, fill: MUTED }))
+    y += UML.keywordsLine + UML.nameAfterKeywords
+  } else y += UML.nameTop
+  const name = wrap(look.name, inner, 2, FONT.name, measure)
+  name.forEach((line, i) => items.push(text({ x: middle, y: y + UML.nameLine * (i + 0.5), text: line, font: FONT.name, size: 15, weight: 600, fill: token('card-foreground'), ...look.nameLook })))
+  y += Math.max(name.length, 1) * UML.nameLine + UML.nameBottom
+
+  for (const { what, rows, titled } of look.compartments) {
+    if (y >= bottom) break
+    const drawn: DisplayItem[] = [ruleAcross(card, y)]
+    const top = y
+    let at = y + 1 + UML.rowPad
+    // A SysML compartment says its name in its first line ("attributes"), slanted and muted.
+    if (titled && at + COMPARTMENT_NAME.line <= bottom) {
+      drawn.push(text({ x: middle, y: at + COMPARTMENT_NAME.line / 2, text: what, font: COMPARTMENT_NAME.font, size: 10, weight: 400, fill: MUTED, italic: true, data: { 'compartment-name': '' } }))
+      at += COMPARTMENT_NAME.line
+    }
+    const rowX = titled ? SYSML_ROW_X : UML.rowX
+    for (const row of rows) {
+      if (at + UML.row > bottom) break
+      drawn.push(
+        text({ x: card.x + rowX, y: at + UML.row / 2, text: truncate(row.text, card.width - 2 * rowX, FONT.feature, measure), font: FONT.feature, size: 11, weight: 400, fill: token('card-foreground'), anchor: 'start', underline: row.isStatic, italic: row.isAbstract, data: { feature: '' } }),
+      )
+      // A parameter (SysML 6/10): a pin on the border at its row, `in` left, `out` right, as on the canvas.
+      const pins = row.pin === undefined ? [] : row.pin === 'inout' ? [card.x, card.x + card.width] : [row.pin === 'in' ? card.x : card.x + card.width]
+      for (const x of pins) drawn.push({ type: 'rect', data: { pin: row.pin! }, x: x - 5.5, y: at + 2.5, width: 11, height: 11, fill: token('card'), stroke: token('card-foreground'), strokeWidth: 1.5 })
+      at += UML.row
+    }
+    items.push(group(drawn, { data: { compartment: what } }))
+    y = top + Math.max(UML.least, 1 + 2 * UML.rowPad + (titled ? COMPARTMENT_NAME.line : 0) + rows.length * UML.row)
+  }
+  // Its text under the compartments, as plain lines, as many as there is room for.
+  if (card.description && y < bottom) {
+    items.push(ruleAcross(card, y))
+    y += 1 + UML.textPad
+    for (const line of plainLines(card.description).flatMap((said) => wrap(said, inner, Infinity, FONT.description, measure))) {
+      if (y + UML.textLine > bottom) break
+      items.push(text({ x: card.x + UML.padX, y: y + UML.textLine / 2, text: line, font: FONT.description, size: 11, weight: 400, fill: MUTED, anchor: 'start' }))
+      y += UML.textLine
+    }
+  }
+  if (type) items.push(text({ x: middle, y: card.y + card.height - UML.typeBottom - UML.typeLine / 2, text: truncate(type, inner, FONT.type, measure), font: FONT.type, size: 10, weight: 400, family: 'mono', fill: MUTED }))
+  return items
+}
+
+/**
+ * A UML classifier (issue #41), drawn as the canvas draws it: square corners, its keywords in
+ * guillemets over its name (slanted when it is abstract), then a compartment each under a line:
+ * its literals (an enumeration), attributes and operations, a static feature underlined and an
+ * abstract one slanted; its text under them, its type at the bottom.
+ */
+function umlCard(card: SceneCard & { uml: UmlElement }, options: Required<DrawingOptions>): DisplayItem[] {
+  const { uml } = card
+  const keywords = umlKeywords(uml)
+  // An object (J110): titled `name : Class`, underlined, its slots its one compartment.
+  const object = isInstance(uml.metaclass)
+  const nameLook: NameLook = { italic: uml.isAbstract || (card.kind === 'code' && isAbstractCode(card.technology)), underline: object }
+  const compartments: Compartment[] = [
+    ...(object
+      ? [{ what: 'slots', rows: (uml.slots ?? []).map((slot) => ({ text: printSlot(slot) })) }]
+      : [
+          ...(uml.metaclass === 'Enumeration' || uml.literals?.length ? [{ what: 'literals', rows: (uml.literals ?? []).map((literal) => ({ text: literal })) }] : []),
+          { what: 'attributes', rows: (uml.attributes ?? []).map((a): Row => ({ text: printAttribute(a, { marks: false }), ...(a.isStatic && { isStatic: true as const }) })) },
+          { what: 'operations', rows: (uml.operations ?? []).map((o): Row => ({ text: printOperation(o, { marks: false }), ...(o.isStatic && { isStatic: true as const }), ...(o.isAbstract && { isAbstract: true as const }) })) },
+        ]),
+    // The tagged values of its stereotypes (UML 15/15), when it has any: of an object too.
+    ...(taggedValueRows(uml).length > 0 ? [{ what: 'tagged-values', rows: taggedValueRows(uml).map((row) => ({ text: row })) }] : []),
+  ]
+  const items = classifierParts(
+    card,
+    { radius: UML.radius, ...(keywords.length > 0 && { keywords: keywords.map((keyword) => `«${keyword}»`).join(' ') }), name: object ? instanceTitle(card) : card.name, nameLook, compartments },
+    options,
+  )
+  // An artifact (J110): UML's sign in its top right corner, as on the canvas.
+  if (uml.metaclass === 'Artifact') items.push({ type: 'path', d: ARTIFACT_SIGN, at: { x: card.x + card.width - 22, y: card.y + 8 }, fill: 'none', stroke: MUTED, strokeWidth: 1.2, join: 'round' })
+  return [group(items, { data: { 'uml-card': card.name } })]
+}
+
+/** The corners of a SysML card (`.object-card.is-sysml[data-sysml]` in assets/main.css): a definition's square, a usage's rounded. */
+const SYSML_RADIUS = { definition: 0, usage: 14, other: UML.radius }
+
+/**
+ * A SysML v2 element (J140), drawn as the canvas draws it (ObjectNode.vue): laid out as a UML
+ * classifier is, but a definition with square corners and a usage with rounded ones, its keyword in
+ * guillemets over its name («part def»), a usage titled with its type (`engine : Engine`), its name
+ * slanted when it is abstract; then the compartments "attributes" and "ports" it has features in,
+ * each saying its name in its first line, a feature a row as SysML writes it.
+ */
+function sysmlCard(card: SceneCard & { sysml: SysmlElement }, options: Required<DrawingOptions>): DisplayItem[] {
+  const { sysml } = card
+  const look = sysmlCorners(sysml) ?? 'other'
+  const compartments = sysmlCompartmentsOf(sysml).map((compartment): Compartment => ({ what: compartment.name, titled: true, rows: compartment.rows.map((text, at) => ({ text, ...(compartment.pins?.[at] !== undefined && { pin: compartment.pins[at] }) })) }))
+  // A case's subject (SysML 7/10): the card is its frame, square, its name in the top left corner, the case inside.
+  const subject = sysmlSubjectFrame(sysml)
+  const inner = subject === undefined ? card : { ...card, x: card.x + SUBJECT_FRAME.pad, y: card.y + SUBJECT_FRAME.head, width: card.width - 2 * SUBJECT_FRAME.pad, height: card.height - SUBJECT_FRAME.head - SUBJECT_FRAME.pad }
+  const items = classifierParts(
+    inner,
+    { radius: SYSML_RADIUS[look], keywords: sysmlKeywordOf(sysml), name: card.uml ? card.name : sysmlTitle(card.name, sysml), nameLook: { italic: sysml.isAbstract }, compartments, figure: sysml.metaclass === 'ActorUsage' },
+    options,
+  )
+  const drawn = group(items, { data: { 'sysml-card': card.name, sysml: look } })
+  if (subject === undefined) return [drawn]
+  const name = truncate(subject, card.width - 2 * SUBJECT_FRAME.nameX, FONT.feature, options.measure)
+  return [
+    group(
+      [
+        { type: 'rect', x: card.x + 0.5, y: card.y + 0.5, width: card.width - 1, height: card.height - 1, fill: 'none', stroke: token('card-foreground') },
+        text({ x: card.x + SUBJECT_FRAME.nameX, y: card.y + SUBJECT_FRAME.nameY, text: name, font: FONT.feature, size: 11, weight: 400, fill: token('card-foreground'), anchor: 'start' }),
+        drawn,
+      ],
+      { data: { 'sysml-subject': subject } },
+    ),
+  ]
+}
+
+const TABLE = { radius: 6, head: 36, row: 20, key: 16, padLeft: 6, padRight: 10, gap: 5, type: 96 }
+
+/**
+ * A table, drawn as the canvas draws it: its name over a line on a tinted ground, then a row per
+ * column with its key, its name and, at the right, its type. Rows the card has no room for are
+ * left out.
+ */
+function tableCard(card: SceneCard, options: Required<DrawingOptions>): DisplayItem[] {
+  const { measure } = options
+  const kind = token(`kind-${card.kind}`)
+  const [left, right] = [card.x, card.x + card.width]
+  const items: DisplayItem[] = [
+    { type: 'rect', x: card.x + 0.5, y: card.y + 0.5, width: card.width - 1, height: card.height - 1, r: TABLE.radius, fill: cardFill(card), stroke: token('border') },
+    {
+      type: 'path',
+      d: `M${n(left + 0.5)} ${n(card.y + TABLE.head)}V${n(card.y + TABLE.radius)}Q${n(left + 0.5)} ${n(card.y + 0.5)} ${n(left + TABLE.radius)} ${n(card.y + 0.5)}H${n(right - TABLE.radius)}Q${n(right - 0.5)} ${n(card.y + 0.5)} ${n(right - 0.5)} ${n(card.y + TABLE.radius)}V${n(card.y + TABLE.head)}Z`,
+      fill: kind,
+      fillOpacity: 0.09,
+    },
+    { type: 'line', x1: left, y1: card.y + TABLE.head, x2: right, y2: card.y + TABLE.head, stroke: token('border') },
+    text({ x: card.x + card.width / 2, y: card.y + TABLE.head / 2, text: truncate(card.name, card.width - 2 * CARD.padX, FONT.name, measure), font: FONT.name, size: 15, weight: 600, fill: token('card-foreground') }),
+  ]
+  const room = Math.max(0, Math.floor((card.height - TABLE.head - 2) / TABLE.row))
+  for (const [at, column] of (card.columns ?? []).slice(0, room).entries()) {
+    const y = card.y + TABLE.head + at * TABLE.row + TABLE.row / 2
+    const nameLeft = left + TABLE.padLeft + TABLE.key + TABLE.gap
+    const type = column.type ? truncate(column.type, TABLE.type, FONT.type, measure) : ''
+    const typeRoom = type ? measure(type, FONT.type) + TABLE.gap : 0
+    if (column.key) {
+      const sign = { primary: 'PK', foreign: 'FK', unique: 'UQ' }[column.key]
+      const colour: Paint = column.key === 'primary' ? { line: 'yellow' } : column.key === 'foreign' ? { line: 'blue' } : MUTED
+      items.push(text({ x: left + TABLE.padLeft + TABLE.key / 2, y, text: sign, font: FONT.badge, size: 8.5, weight: 600, family: 'mono', fill: colour }))
+    }
+    items.push(
+      text({
+        x: nameLeft,
+        y,
+        text: truncate(column.name, right - TABLE.padRight - typeRoom - nameLeft, FONT.description, measure),
+        font: FONT.description,
+        size: 11,
+        weight: column.key === 'primary' ? 600 : 400,
+        fill: token('card-foreground'),
+        anchor: 'start',
+      }),
+    )
+    if (type) items.push(text({ x: right - TABLE.padRight, y, text: type, font: FONT.type, size: 10, weight: 400, family: 'mono', fill: MUTED, anchor: 'end' }))
+  }
+  return items
+}
+
+/** A control node of a UML activity (J106): its sign alone, as the canvas draws it (activityNodes.ts). */
+function controlNode(card: SceneCard, node: Parameters<typeof activitySign>[0]): DisplayItem {
+  const ink = token('card-foreground')
+  const items = activitySign(node, card.width, card.height).map(
+    (part): DisplayItem => ({ type: 'path', d: part.d, fill: part.fill === 'line' ? ink : part.fill === 'canvas' ? token('canvas') : 'none', stroke: ink, strokeWidth: 1.5 }),
+  )
+  return group(items, { data: { 'activity-node': node }, at: { x: card.x, y: card.y } })
+}
+
+/** An object node (square corners) or a call behavior action (UML's rake in its corner), J106: a card as any. */
+function activityCard(shown: SceneCard, node: 'ObjectNode' | 'CallBehaviorAction', options: Required<DrawingOptions>): DisplayItem[] {
+  const drawn = card({ ...shown, uml: undefined }, options)
+  const rake: DisplayItem = { type: 'path', d: RAKE, at: { x: shown.x + shown.width - 20, y: shown.y + shown.height - 18 }, fill: 'none', stroke: MUTED, strokeWidth: 1.5 }
+  return [group(node === 'ObjectNode' ? cornered(drawn, CARD.radius, 2) : [...drawn, rake], { data: { 'activity-node': node } })]
+}
+
+/** Where an inline interaction's lines stand in its frame: `.inline-messages` in assets/main.css, in pixels. */
+const INLINE = { top: 38.4, side: 9.6, bottom: 6.4, size: 10, line: 13.5, nameLeft: 36, nameTop: 25 }
+
+/**
+ * A node of an interaction overview (J116): a frame of square corners with UML's pentagon in its
+ * top left corner, "ref" or "sd" in it, as the canvas draws it (ObjectNode.vue). An inline
+ * interaction has its name at the top beside "sd" and a line per message under it (#42), as many
+ * as the frame has room for, each cut with "…" where it is too long, as the canvas cuts them.
+ */
+function interactionCard(shown: SceneCard, tag: string, options: Required<DrawingOptions>): DisplayItem[] {
+  const lines = shown.inlineMessages
+  const drawn = cornered(card({ ...shown, uml: undefined, ...(lines && { name: '', description: undefined }) }, options), CARD.radius, 0)
+  const ink = token('foreground')
+  const width = options.measure(tag, FONT.end) + 18
+  const items: DisplayItem[] = [
+    ...drawn,
+    { type: 'path', d: `M${n(shown.x)} ${n(shown.y + 16)}H${n(shown.x + width - 6)}L${n(shown.x + width)} ${n(shown.y + 10)}V${n(shown.y)}`, fill: 'none', stroke: ink },
+    text({ x: shown.x + 6, y: shown.y + 8, text: tag, font: FONT.end, size: 11, weight: 600, fill: ink, anchor: 'start' }),
+  ]
+  if (lines) {
+    const font = `400 ${INLINE.size}px ${SANS}`
+    const inner = shown.width - 2 * INLINE.side
+    const name = truncate(shown.name, shown.width - INLINE.nameLeft - CARD.padX, FONT.name, options.measure)
+    items.push(text({ x: shown.x + INLINE.nameLeft, y: shown.y + INLINE.nameTop, text: name, font: FONT.name, size: 15, weight: 600, fill: token('card-foreground'), anchor: 'start' }))
+    const room = Math.max(0, Math.floor((shown.height - INLINE.top - INLINE.bottom) / INLINE.line))
+    lines.slice(0, room).forEach((line, i) =>
+      items.push(
+        text({ x: shown.x + INLINE.side, y: shown.y + INLINE.top + INLINE.line * (i + 0.5), text: truncate(line, inner, font, options.measure), font, size: INLINE.size, weight: 400, fill: token('card-foreground'), anchor: 'start', data: { 'inline-message': '' } }),
+      ),
+    )
+  }
+  return [group(items, { data: { 'interaction-node': shown.uml!.metaclass } })]
+}
+
+/** The side across from a side: where a name outside its box stands as one inside on that side would. */
+const OPPOSITE = { right: 'left', left: 'right', top: 'bottom', bottom: 'top' } as const
+
+/** What a port says beside its square: a UML port its type (J109), a SysML port usage its type and multiplicity (J140). */
+function portName(card: Pick<SceneCard, 'name' | 'uml' | 'sysml'>): string {
+  return card.sysml && !card.uml ? sysmlTitle(card.name, card.sysml) : typedName(card.name, card.uml)
+}
+
+/**
+ * A UML port (J109) or a SysML port usage (J140): a small square on its box's border, its name
+ * beside it away from the box, as the canvas draws it (ObjectNode.vue).
+ */
+function portCard(card: SceneCard): DisplayItem {
+  const ink = token('foreground')
+  const name = portName(card)
+  const [middleX, middleY] = [card.x + card.width / 2, card.y + card.height / 2]
+  // On the inner side, over its box; a SysML port usage's on the outer side (portNameOutside); above a loose one (on the view inside its box).
+  const side = card.portSide === undefined ? undefined : portNameOutside(card) ? OPPOSITE[card.portSide] : card.portSide
+  const at: { x: number; y: number; anchor: 'start' | 'middle' | 'end' } =
+    side === 'right'
+      ? { x: card.x - 3, y: middleY, anchor: 'end' }
+      : side === 'left'
+        ? { x: card.x + card.width + 3, y: middleY, anchor: 'start' }
+        : side === 'top'
+          ? { x: middleX, y: card.y + card.height + 9, anchor: 'middle' }
+          : { x: middleX, y: card.y - 9, anchor: 'middle' }
+  const sysml = card.sysml && !card.uml
+  return group(
+    [
+      { type: 'rect', x: card.x + 0.5, y: card.y + 0.5, width: card.width - 1, height: card.height - 1, r: 2, fill: cardFill(card), stroke: ink },
+      // A SysML port's direction (SysML 4/10): the arrow in its square, into its owner or out of it.
+      ...(sysml ? portArrows(card.sysml!.direction, card.portSide).map((heading): DisplayItem => ({ type: 'path', data: { 'port-direction': heading }, d: portArrowPath(heading, card.width), at: { x: card.x, y: card.y }, fill: ink })) : []),
+      text({ x: at.x, y: at.y, text: name, font: FONT.end, size: 11, weight: 400, fill: ink, anchor: at.anchor }),
+    ],
+    { data: { [sysml ? 'sysml-port' : 'uml-port']: card.name } },
+  )
+}
+
+/** The lollipops and sockets of the interfaces a card provides and requires (J109), as the canvas draws them. */
+function interfacesOf(card: SceneCard): DisplayItem[] {
+  const uml = card.uml
+  if (!uml?.provided?.length && !uml?.required?.length) return []
+  const signs = interfaceSigns(card, uml, isPort(card) ? (card.portSide ?? 'right') : undefined)
+  return [
+    group(
+      signs.flatMap((sign): DisplayItem[] => [
+        { type: 'path', data: { [`uml-${sign.way}`]: sign.name }, d: sign.stalk },
+        ...(sign.ball ? [{ type: 'circle', cx: sign.ball.cx, cy: sign.ball.cy, r: sign.ball.r, fill: token('canvas') } satisfies DisplayItem] : []),
+        ...(sign.socket ? [{ type: 'path', d: sign.socket } satisfies DisplayItem] : []),
+        text({ x: sign.label.x, y: sign.label.y, text: sign.name, font: FONT.end, size: 11, weight: 400, fill: MUTED, anchor: sign.label.anchor, extra: { stroke: 'none' } }),
+      ]),
+      { data: { 'uml-interfaces': '' }, at: { x: card.x, y: card.y }, fill: 'none', stroke: token('foreground'), strokeWidth: 1.3 },
+    ),
+  ]
+}
+
+function card(shown: SceneCard, options: Required<DrawingOptions>): DisplayItem[] {
+  // A port (J109) is its small square; a part says its type and multiplicity; a component has its
+  // icon; each with the lollipops and sockets of its interfaces.
+  if (isPort(shown)) return [portCard(shown), ...interfacesOf(shown)]
+  const drawn = cardItself(shown.uml?.metaclass === 'Property' ? { ...shown, name: typedName(shown.name, shown.uml) } : shown, options)
+  const icon: DisplayItem[] =
+    shown.uml?.metaclass === 'Component' && drawnAsClassifier(shown)
+      ? [{ type: 'path', data: { 'component-icon': '' }, d: COMPONENT_ICON, at: { x: shown.x + shown.width - 22, y: shown.y + 8 }, fill: 'none', stroke: MUTED, strokeWidth: 1.2 }]
+      : []
+  return [...drawn, ...icon, ...interfacesOf(shown)]
+}
+
+function cardItself(card: SceneCard, options: Required<DrawingOptions>): DisplayItem[] {
+  // A classifier (issue #41), as the canvas draws it: unless it has an outline of its own or is a person that is an actor.
+  if (drawnAsClassifier(card) || drawnAsObject(card)) return umlCard(card as SceneCard & { uml: UmlElement }, options)
+  // A SysML element (J140), as the canvas draws it: unless it has an outline of its own (a package's folder).
+  if (drawnAsSysml(card)) return sysmlCard(card as SceneCard & { sysml: SysmlElement }, options)
+  // A control node of a UML activity (J106) is its sign alone; another node a card, as any.
+  if (card.uml && !card.shape && isControlNode(card.uml.metaclass)) return [controlNode(card, card.uml.metaclass)]
+  // So is a control node of SysML (SysML 6/10), by UML's sign for it; and the junction of an n-ary
+  // connection (SysML 4/10), a diamond with its name and type below it.
+  const sign = card.sysml && !card.uml && !card.shape ? sysmlSign(card.sysml.metaclass) : undefined
+  if (sign !== undefined) {
+    const title = isInterconnectionJunction(card.sysml!.metaclass) ? junctionTitle(card.name, card.sysml!) : ''
+    const below: DisplayItem[] = title === '' ? [] : [{ type: 'text', x: card.x + card.width / 2, y: card.y + card.height + 13, text: title, font: { size: 11 }, anchor: 'middle', fill: token('foreground') }]
+    return [group([controlNode(card, sign), ...below], { data: { 'sysml-node': card.sysml!.metaclass } })]
+  }
+  if (card.uml?.metaclass === 'ObjectNode' || card.uml?.metaclass === 'CallBehaviorAction') return activityCard(card, card.uml.metaclass, options)
+  if (!card.shape && frameTag(card.uml?.metaclass)) return interactionCard(card, frameTag(card.uml?.metaclass)!, options)
+  if (card.kind === 'code') return codeCard(card, options)
+  if (card.shape === 'table') return tableCard(card, options)
+  const { measure } = options
+  const outlined = card.shape ? boxShape(card.shape, card.width - 1, card.height - 1) : undefined
+  const isNote = outlined?.look === 'note'
+  const fill = cardFill(card, isNote ? token('note') : card.external ? token('muted') : token('card'))
+  // A box with a shape is drawn as its outline, and its text keeps clear of where that comes in,
+  // as on the canvas (ObjectNode.vue).
+  const outline = outlined
+  // A device of a network is drawn darker: its sign says what it is (shapes.ts, `strong`).
+  const stroke = outline?.strong ? MUTED : token('border')
+  const pad = {
+    left: Math.max(CARD.padX, outline ? outline.inset.left + 8 : 0),
+    right: Math.max(CARD.padX, outline ? outline.inset.right + 8 : 0),
+    top: Math.max(CARD.padTop, outline ? outline.inset.top + 6 : 0),
+    bottom: Math.max(CARD.padBottom, outline ? outline.inset.bottom + 4 : 0),
+  }
+  const inner = card.width - pad.left - pad.right
+  const middle = card.x + pad.left + inner / 2
+  const icons = card.icons.filter((icon) => options.icons.has(icon))
+  // An icon node (J76) has its icon large over the name, in the room its outline keeps.
+  const iconNode = card.shape === 'icon'
+  const iconsRoom = icons.length > 0 && !iconNode ? icons.length * CARD.iconStep + 14 : 0
+  const items: DisplayItem[] = [
+    outline
+      ? group(
+          [
+            ...(outline.look === 'none' ? [] : [{ type: 'path', d: outline.outline, fill: outline.look === 'solid' ? token('border') : fill, stroke: outline.look === 'ground' || isNote ? 'none' : stroke } satisfies DisplayItem]),
+            ...outline.lines.map((line): DisplayItem => ({ type: 'path', d: line, fill: 'none', stroke })),
+            ...(outline.filled ?? []).map((dot): DisplayItem => ({ type: 'path', d: dot, fill: MUTED, stroke: 'none' })),
+          ],
+          { at: { x: card.x + 0.5, y: card.y + 0.5 } },
+        )
+      : { type: 'rect', x: card.x + 0.5, y: card.y + 0.5, width: card.width - 1, height: card.height - 1, r: CARD.radius, fill, stroke: token('border') },
+  ]
+  if (card.stuckOn !== undefined) items.push({ type: 'circle', data: { pin: '' }, cx: card.x + card.width / 2, cy: card.y + 2, r: 8, fill: token('note-pin') })
+  if (card.kind === 'person') {
+    const x = middle - CARD.figure / 2
+    const y = card.y - CARD.figure / 2 - 2
+    items.push({ type: 'rect', x: x + 0.5, y: y + 0.5, width: CARD.figure - 1, height: CARD.figure - 1, r: 10, fill, stroke: token('border') }, kindIcon('person', x + 6, y + 6, 16, token('card-foreground')))
+  }
+
+  // A pseudostate or a final state (J105) is its sign alone, as on the canvas.
+  if (vertexSize(card.uml)) return [group(items)]
+  // An OCL constraint (UML 10/15, #42) says its OCL in braces, as UML draws one and the canvas
+  // does: its lines as written, in a monospaced font, from the top left; no name.
+  const constraint = constraintText(card.uml)
+  if (constraint !== undefined) return [group([...items, ...constraintLines(card, constraint, inner, pad, options.measure)], { data: { constraint: '' } })]
+  // A send or an accept in its own outline (SysML 6/10) says its title, `Stop() to driver`.
+  const name = wrap(drawnInSysmlOutline(card) ? sysmlTitle(card.name, card.sysml!) : card.name, Math.max(inner - 2 * iconsRoom, 20), 2, FONT.name, measure)
+  const nameHeight = Math.max(name.length, 1) * CARD.nameLine
+  // What runs inside a deployment node, under its name, as its card names it (J83, #63).
+  const inside = card.inside && card.inside.length > 0 ? insideRows(card.inside, inner, measure) : []
+  const insideHeight = inside.length > 0 ? CARD.descriptionGap + inside.length * INSIDE_ROW + (inside.length - 1) * INSIDE.gap : 0
+  // The description is Markdown; a picture has nothing but text for it, so it is drawn as plain
+  // lines, as many as the card has room for (a card grows with its text), at least two.
+  const room = card.height - pad.top - pad.bottom - CARD.typeLine - nameHeight - insideHeight - CARD.descriptionGap
+  // Under an Inside list, only the lines there is room for: the canvas cuts the text there (#63).
+  const most = Math.max(inside.length > 0 ? 0 : 2, Math.floor(room / CARD.descriptionLine))
+  const lines = card.description ? plainLines(card.description).flatMap((line) => wrap(line, inner, Infinity, FONT.description, measure)) : []
+  const description =
+    lines.length <= most
+      ? lines
+      : most === 0
+        ? []
+        : // The last line takes what is left, as far as it goes.
+          [...lines.slice(0, most - 1), truncate(lines.slice(most - 1).join(' '), inner, FONT.description, measure)]
+  const content = nameHeight + insideHeight + (description.length > 0 ? CARD.descriptionGap + description.length * CARD.descriptionLine : 0)
+  const top = card.y + pad.top
+  const bottom = card.y + card.height - pad.bottom - CARD.typeLine
+  // An icon node's name stands right under its icon; other text in the middle of the card.
+  const start = iconNode ? top : top + (bottom - top - content) / 2
+  name.forEach((line, i) => items.push(text({ x: middle, y: start + CARD.nameLine * (i + 0.5), text: line, font: FONT.name, size: 15, weight: 600, fill: token('card-foreground') })))
+  // A box in the outline its metaclass gives it says its keywords over its name (J110: «executionEnvironment»).
+  // So does a send or an accept in SysML's (SysML 6/10): «send», «accept».
+  const keywords = card.uml && card.shape && METACLASS_SHAPE[card.uml.metaclass] === card.shape ? umlKeywords(card.uml) : []
+  const sysmlSaid = drawnInSysmlOutline(card) ? sysmlKeywordOf(card.sysml!) : undefined
+  if (keywords.length > 0 || sysmlSaid !== undefined) {
+    const said = truncate(sysmlSaid ?? keywords.map((keyword) => `«${keyword}»`).join(' '), inner, FONT.keywords, measure)
+    items.push(text({ x: middle, y: start - 7, text: said, font: FONT.keywords, size: 10.5, weight: 400, fill: MUTED }))
+  }
+  if (iconNode) {
+    const size = iconNodeSize(card.width - 1, card.height - 1)
+    const [x, y] = [card.x + card.width / 2 - size / 2, card.y + ICON_NODE_TOP]
+    const [first] = icons
+    items.push(
+      first
+        ? { type: 'image', icon: first, x, y, width: size, height: size }
+        : { type: 'rect', x: x + 1, y: y + 1, width: size - 2, height: size - 2, r: 10, fill: 'none', stroke: MUTED, strokeWidth: 2, dash: '6 4' },
+    )
+  } else icons.forEach((icon, i) => items.push({ type: 'image', icon, x: card.x + pad.left + i * CARD.iconStep, y: start + nameHeight / 2 - CARD.icon / 2, width: CARD.icon, height: CARD.icon }))
+  if (inside.length > 0) items.push(insideList(inside, middle, start + nameHeight + CARD.descriptionGap))
+  const below = start + nameHeight + insideHeight + CARD.descriptionGap
+  description.forEach((line, i) => items.push(text({ x: middle, y: below + CARD.descriptionLine * (i + 0.5), text: line, font: FONT.description, size: 11, weight: 400, fill: MUTED })))
+  const type = cardType(card)
+  // With an instance count the type keeps clear of it on both sides, still in the middle (J84).
+  const countRoom = card.instances ? 2 * (measure(`x${card.instances}`, FONT.type) + 8) : 0
+  if (type) items.push(text({ x: middle, y: bottom + CARD.typeLine / 2, text: truncate(type, inner - countRoom, FONT.type, measure), font: FONT.type, size: 10, weight: 400, family: 'mono', fill: MUTED }))
+  // A deployment node's instance count, bottom right (J84).
+  if (card.instances) items.push(text({ x: card.x + card.width - 8, y: bottom + CARD.typeLine / 2, text: `x${card.instances}`, font: FONT.type, size: 10, weight: 600, family: 'mono', fill: MUTED, anchor: 'end' }))
+  return [group(items)]
+}
+
+/** The lines of a constraint's note, wrapped to its width, their indents kept, as many as it has room for. */
+function constraintLines(card: SceneCard, said: string, width: number, pad: { left: number; top: number; bottom: number }, measure: Measure): DisplayItem[] {
+  const line = 15
+  const room = Math.max(1, Math.floor((card.height - pad.top - pad.bottom) / line))
+  const lines = said.split('\n').flatMap((written) => {
+    const indent = /^\s*/.exec(written)![0]
+    const pieces = wrap(written.trim(), Math.max(width - measure(indent, FONT.constraint), 20), Infinity, FONT.constraint, measure)
+    return pieces.length === 0 ? [''] : pieces.map((piece, at) => (at === 0 ? `${indent}${piece}` : piece))
+  })
+  const shown = lines.length <= room ? lines : [...lines.slice(0, room - 1), truncate(lines.slice(room - 1).join(' '), width, FONT.constraint, measure)]
+  return shown.map((written, at) =>
+    text({ x: card.x + pad.left, y: card.y + pad.top + line * (at + 0.5), text: written, font: FONT.constraint, size: 11, weight: 400, family: 'mono', fill: token('foreground'), anchor: 'start', extra: { keepSpaces: true } }),
+  )
+}
+
+/** The label of a connector: on the canvas colour, as Vue Flow draws it. */
+const LABEL = { padX: 6, height: 22, radius: 4 }
+
+function labelBox(connector: SceneConnector, measure: Measure) {
+  if (!connector.label || !connector.labelAt) return undefined
+  const width = measure(connector.label, FONT.label) + 2 * LABEL.padX
+  return { x: connector.labelAt.x - width / 2, y: connector.labelAt.y - LABEL.height / 2, width, height: LABEL.height }
+}
+
+/** How an end's sign is filled: with the line's colour, the canvas's, or not. */
+const endFill = (fill: string | undefined, colour: Paint): Paint => (fill === 'filled' ? colour : fill === 'hollow' ? token('canvas') : 'none')
+
+/**
+ * The ends of a UML relationship (issue #41), as the canvas draws them (canvas/umlEnds.ts): a
+ * hollow triangle or diamond filled with the canvas, a filled diamond with the line's colour, an
+ * open arrow, a cross; its multiplicity and role beside each end, edged with the canvas.
+ */
+function umlEndMarks(uml: UmlConnection, points: readonly Point[], colour: Paint): DisplayItem[] {
+  return umlEnds(uml, points).flatMap((end): DisplayItem[] => [
+    ...(end.path ? [{ type: 'path', data: { 'uml-end': end.mark }, d: end.path, fill: endFill(end.fill, colour), stroke: colour, strokeWidth: 1.5, join: 'round' } satisfies DisplayItem] : []),
+    ...end.texts.map((said) =>
+      text({ x: said.x, y: said.y, text: said.text, font: FONT.end, size: 11, weight: 400, fill: token('foreground'), anchor: said.anchor, data: { 'uml-end-text': '' }, extra: { strokeUnder: true, stroke: token('canvas'), strokeWidth: 3, join: 'round' } }),
+    ),
+  ])
+}
+
+/**
+ * The ends of a SysML relationship (J140), as the canvas draws them (canvas/sysmlEnds.ts): a hollow
+ * triangle filled with the canvas, with a feature typing's two dots or a redefinition's bar; a
+ * dependency's open arrow; a composite membership's filled diamond at the owner.
+ */
+function sysmlEndMarks(sysml: SysmlConnection, points: readonly Point[], colour: Paint): DisplayItem[] {
+  // The flows and messages a connection carries (SysML 4/10's gaps): a small arrow each, the way it runs.
+  const carried = sysmlFlowMarks(sysml, points).map((mark): DisplayItem => ({ type: 'path', data: { 'sysml-flow': mark.kind, direction: mark.direction }, d: mark.path, fill: colour, stroke: colour, strokeWidth: 1.5, join: 'round' }))
+  const ends = sysmlEnds(sysml, points)
+    .filter((end) => end.path !== undefined)
+    .map((end) =>
+      group(
+        [
+          { type: 'path', d: end.path!, fill: endFill(end.fill, colour), stroke: colour, strokeWidth: 1.5, join: 'round' },
+          ...(end.extra ? [{ type: 'path', d: end.extra, fill: colour, stroke: colour, strokeWidth: 1.5, join: 'round' } satisfies DisplayItem] : []),
+        ],
+        { data: { 'sysml-end': end.mark } },
+      ),
+    )
+  return [...carried, ...ends]
+}
+
+function connector(connector: SceneConnector, measure: Measure): DisplayItem[] {
+  // To the frame (J40): not done yet, nothing wrong; in ink, dashed, with an open arrowhead.
+  const colour: Paint = connector.toFrame ? token('foreground') : connector.colour ? { line: connector.colour } : MUTED
+  const { uml } = connector
+  // A line that is UML too is drawn with UML's ends (J140), as on the canvas.
+  const sysml = uml ? undefined : connector.sysml
+  // A realization, a dependency, an include, an extend and an object flow (J106) are dashed, and SysML's dependency, as on the canvas (ConnectionEdge.vue).
+  const style = connector.line ?? (umlDashed(uml) || sysmlDashed(sysml) || connector.toFrame ? 'dashed' : undefined)
+  const dash = connector.lifted ? LIFTED_DASHES : style ? LINE_DASHES[style] : undefined
+  // A UML or SysML relationship has its ends instead of the arrow.
+  const ends = uml ? umlEndMarks(uml, connector.points, colour) : sysml ? sysmlEndMarks(sysml, connector.points, colour) : []
+  const items: DisplayItem[] = [
+    { type: 'path', d: connector.path, fill: 'none', stroke: colour, strokeWidth: 1.5, ...(dash && { dash }), ...(!uml && !sysml && { end: { head: connector.toFrame ? 'open' : 'closed', paint: colour } }) },
+    ...ends,
+  ]
+  // An assembly connector (J109): a ball and a socket in the middle of its line, clear of its label.
+  const box = labelBox(connector, measure)
+  const joint = uml?.metaclass === 'Connector' && uml.kind === 'assembly' ? assemblySign(connector.points, box) : undefined
+  if (joint)
+    items.push(
+      group(
+        [
+          { type: 'path', d: joint.socket, fill: 'none', stroke: colour, strokeWidth: 1.5 },
+          { type: 'circle', cx: joint.ball.cx, cy: joint.ball.cy, r: joint.ball.r, fill: token('canvas'), stroke: colour, strokeWidth: 1.5 },
+        ],
+        { data: { 'uml-assembly': '' } },
+      ),
+    )
+  if (!box) return items
+  return [
+    ...items,
+    { type: 'rect', x: box.x, y: box.y, width: box.width, height: box.height, r: LABEL.radius, fill: token('canvas') },
+    text({ x: connector.labelAt!.x, y: connector.labelAt!.y, text: connector.label!, font: FONT.label, size: 12, weight: 500, fill: token('foreground') }),
+  ]
+}
+
+function boundary(frame: NonNullable<Scene['boundary']>, measure: Measure): DisplayItem[] {
+  const colour = token(`kind-${frame.kind}`)
+  const nameWidth = measure(frame.name, FONT.boundaryName)
+  const at = { x: frame.x + 20, y: frame.y + 28 }
+  const tag = frame.tag ?? `[${KIND_LABEL[frame.kind]}]`
+  return [
+    { type: 'rect', x: frame.x + 1, y: frame.y + 1, width: frame.width - 2, height: frame.height - 2, r: 22, fill: token('foreground'), fillOpacity: 0.02, stroke: MUTED, strokeOpacity: 0.45, strokeWidth: 2, dash: '6 4' },
+    { type: 'rect', x: at.x, y: at.y - 12, width: 24, height: 24, r: 8, fill: colour, fillOpacity: 0.14 },
+    kindIcon(frame.kind, at.x + 5, at.y - 7, 14, colour),
+    text({ x: at.x + 32, y: at.y, text: frame.name, font: FONT.boundaryName, size: 14, weight: 600, fill: token('foreground'), anchor: 'start' }),
+    text({ x: at.x + 32 + nameWidth + 8, y: at.y, text: tag, font: FONT.small, size: 12, weight: 400, fill: MUTED, anchor: 'start' }),
+    // A deployment node's instance count after its kind (J84).
+    ...(frame.instances ? [text({ x: at.x + 32 + nameWidth + 8 + measure(tag, FONT.small) + 8, y: at.y, text: `x${frame.instances}`, font: FONT.small, size: 12, weight: 600, fill: MUTED, anchor: 'start' })] : []),
+  ]
+}
+
+/** A group's frame as the canvas draws it (.card-group in assets/main.css): dashed, its name at the top left. */
+function groupFrame(frame: SceneGroup, options: Required<DrawingOptions>): DisplayItem {
+  const { measure } = options
+  const style = frame.style
+  // A cloud's frame has its icon at the top left, as on the canvas; the name stands after it.
+  const icon = style?.icon !== undefined && options.icons.has(style.icon) ? style.icon : undefined
+  const indent = icon ? 26 : 0
+  // The name has the frame's width less the room of its × on the canvas, and its own padding.
+  const room = frame.width - 48 - indent
+  const at = { x: frame.x + 12 + indent, y: frame.y + 12 }
+  const colour: Paint | undefined = frame.colour ? { line: frame.colour } : style?.colour ? { colour: style.colour } : undefined
+  const fill: Look | undefined = frame.opacity !== undefined ? { fill: colour ?? MUTED, fillOpacity: frame.opacity / 100 } : undefined
+  const line: Look = colour
+    ? { ...(fill ?? { fill: colour, fillOpacity: style?.tinted ? 0.07 : 0 }), stroke: colour, strokeWidth: 1.5, ...(!style ? { dash: '4 3' } : style.dashed ? { dash: '6 4' } : {}) }
+    : { ...(fill ?? { fill: token('foreground'), fillOpacity: 0.025 }), stroke: MUTED, strokeOpacity: 0.55, dash: '4 3' }
+  // From half on the fill the name is in the ink of the page, as on the canvas, where it stands on the canvas's colour.
+  const ink = colour && (frame.opacity ?? 0) < 50 ? colour : token('foreground')
+  return group(
+    [
+      { type: 'rect', x: frame.x + 0.5, y: frame.y + 0.5, width: frame.width - 1, height: frame.height - 1, r: 16, ...line },
+      ...(icon ? [{ type: 'image', icon, x: frame.x + 6, y: frame.y + 6, width: 24, height: 24 } satisfies DisplayItem] : []),
+      text({ x: at.x, y: at.y, text: truncate(frame.name, room, FONT.groupName, measure), font: FONT.groupName, size: 12, weight: 600, fill: ink, anchor: 'start' }),
+      ...(frame.type ? [text({ x: at.x, y: at.y + 13, text: truncate(`[${frame.type}]`, room, FONT.groupType, measure), font: FONT.groupType, size: 10, weight: 400, fill: MUTED, anchor: 'start' })] : []),
+    ],
+    { data: { group: '' } },
+  )
+}
+
+/** The boundary of the box around the opened one (J96), as the canvas draws it (.enclosing): dashed, no fill, its name and kind at its top. */
+function enclosingFrame(frame: NonNullable<Scene['enclosing']>, measure: Measure): DisplayItem {
+  const at = { x: frame.x + 16, y: frame.y + 24 }
+  return group(
+    [
+      { type: 'rect', x: frame.x + 1, y: frame.y + 1, width: frame.width - 2, height: frame.height - 2, r: 28, fill: 'none', stroke: MUTED, strokeOpacity: 0.55, strokeWidth: 2, dash: '6 4' },
+      kindIcon(frame.kind, at.x, at.y - 7, 14, MUTED),
+      text({ x: at.x + 22, y: at.y, text: frame.name, font: FONT.boundaryName, size: 14, weight: 600, fill: token('foreground'), anchor: 'start' }),
+      text({ x: at.x + 22 + measure(frame.name, FONT.boundaryName) + 8, y: at.y, text: frame.tag ?? `[${KIND_LABEL[frame.kind]}]`, font: FONT.small, size: 12, weight: 400, fill: MUTED, anchor: 'start' }),
+    ],
+    { data: { enclosing: frame.name } },
+  )
+}
+
+/** How the key draws each kind of UML relationship (J89): dashed or not, and what stands at its ends. */
+const UML_LOOK: Record<UmlKeyRelationship, { dashed?: boolean; start?: 'hollow-diamond' | 'filled-diamond'; end?: 'triangle' | 'filled-triangle' | 'arrow' }> = {
+  Association: {},
+  Aggregation: { start: 'hollow-diamond' },
+  Composition: { start: 'filled-diamond' },
+  Generalization: { end: 'triangle' },
+  Realization: { dashed: true, end: 'triangle' },
+  Dependency: { dashed: true, end: 'arrow' },
+  Include: { dashed: true, end: 'arrow' },
+  Extend: { dashed: true, end: 'arrow' },
+  Transition: { end: 'arrow' },
+  // The deployment, package and object diagrams' (J110): dependencies with a keyword, plain lines.
+  Manifestation: { dashed: true, end: 'arrow' },
+  Deployment: { dashed: true, end: 'arrow' },
+  CommunicationPath: {},
+  Import: { dashed: true, end: 'arrow' },
+  Access: { dashed: true, end: 'arrow' },
+  Merge: { dashed: true, end: 'arrow' },
+  Link: {},
+  // A profile's (UML 15/15): an extension with a filled triangle, an «apply» dashed.
+  Extension: { end: 'filled-triangle' },
+  ProfileApplication: { dashed: true, end: 'arrow' },
+}
+
+/** How a lifeline is dashed (J97), on the canvas (`.sequence-lifeline` in main.css) and here. */
+export const LIFELINE_DASHES = '6 5'
+
+/** An entry's sign, 20 px wide, its top-left corner at x, y: drawn as the canvas key draws it. */
+function keySign(sign: KeySign, x: number, y: number, options: Required<DrawingOptions>): DisplayItem[] {
+  const muted = MUTED
+  const square = (look: Look): DisplayItem => ({ type: 'rect', x: x + 0.5, y: y + 0.5, width: 19, height: 19, r: 6, ...look })
+  const at = (dy: number) => ({ x, y: y + dy })
+  switch (sign.type) {
+    case 'kind':
+      return [{ type: 'rect', x, y, width: 20, height: 20, r: 6, fill: token('muted') }, kindIcon(sign.kind, x + 4, y + 4, 12, muted)]
+    case 'external':
+      return [square({ fill: token('muted'), stroke: token('border') })]
+    // The export draws no badge of decisions (J101), so its key has no entry for one.
+    case 'decisions':
+      return []
+    case 'linked':
+      return [text({ x: x + 10, y: y + 10, text: 'from', font: FONT.badge, size: 10, weight: 400, fill: muted, italic: true })]
+    case 'enclosing':
+      return [{ type: 'rect', x: x + 1, y: y + 1, width: 18, height: 18, r: 6, fill: 'none', stroke: muted, strokeOpacity: 0.55, strokeWidth: 2, dash: '4 3' }]
+    case 'group':
+      return [square({ fill: token('foreground'), fillOpacity: 0.025, stroke: muted, strokeOpacity: 0.55, dash: '4 3' })]
+    case 'groupStyle': {
+      const { style } = sign
+      const colour: Paint = { colour: style.colour }
+      return [square({ fill: colour, fillOpacity: style.tinted ? 0.07 : 0, stroke: colour, strokeWidth: 1.5, ...(style.dashed && { dash: '4 3' }) })]
+    }
+    case 'groupColour': {
+      const colour: Paint = { line: sign.colour }
+      return [square({ fill: colour, fillOpacity: 0.1, stroke: colour, strokeWidth: 1.5, ...((!sign.style || sign.style.dashed) && { dash: '4 3' }) })]
+    }
+    case 'line': {
+      const colour: Paint = sign.open ? token('foreground') : sign.colour === undefined ? muted : { line: sign.colour }
+      const dash = sign.lifted ? LIFTED_DASHES : sign.line ? LINE_DASHES[sign.line] : undefined
+      const head: DisplayItem = sign.open ? { type: 'path', d: 'M14 1l6 3-6 3', fill: 'none', stroke: colour, strokeWidth: 1.2 } : { type: 'path', d: 'M14 1l6 3-6 3z', fill: colour }
+      return [group([{ type: 'path', d: 'M0 4h15', stroke: colour, strokeWidth: 1.5, ...(dash && { dash }) }, head], { at: at(6) })]
+    }
+    case 'umlClass':
+      return [
+        group(
+          [
+            { type: 'rect', x: 1, y: 1, width: 18, height: 14, r: 1, strokeWidth: 1.2 },
+            { type: 'path', d: 'M1 6h18M1 10.5h18', strokeWidth: 1 },
+          ],
+          { at: at(2), fill: 'none', stroke: muted },
+        ),
+      ]
+    case 'umlAbstract':
+      return [text({ x: x + 10, y: y + 10, text: 'A', font: FONT.small, size: 12, weight: 600, fill: muted, italic: true })]
+    case 'umlRelationship': {
+      const look = UML_LOOK[sign.kind]
+      return [
+        group(
+          [
+            { type: 'path', d: `M${look.start ? 9 : 0} 5H${look.end === 'triangle' || look.end === 'filled-triangle' ? 13 : 19}`, strokeWidth: 1.3, ...(look.dashed && { dash: '3 2' }) },
+            ...(look.start ? [{ type: 'path', d: 'M1 5l4-3 4 3-4 3z', strokeWidth: 1, fill: look.start === 'filled-diamond' ? muted : 'none' } satisfies DisplayItem] : []),
+            ...(look.end === 'triangle' ? [{ type: 'path', d: 'M19 5l-6-4v8z', strokeWidth: 1, fill: 'none' } satisfies DisplayItem] : []),
+            ...(look.end === 'filled-triangle' ? [{ type: 'path', d: 'M19 5l-6-4v8z', strokeWidth: 1, fill: muted } satisfies DisplayItem] : []),
+            ...(look.end === 'arrow' ? [{ type: 'path', d: 'M14 1.5l5 3.5-5 3.5', strokeWidth: 1.2, fill: 'none' } satisfies DisplayItem] : []),
+          ],
+          { at: at(5), stroke: muted },
+        ),
+      ]
+    }
+    // SysML v2 (J140): a definition's or a usage's corners, a relationship's ends.
+    case 'sysml':
+      return [group(sysmlKeyParts(sign.look).map((part): DisplayItem => ({ type: 'path', d: part.d, fill: part.fill === 'line' ? muted : 'none', ...(part.dashed && { dash: '3 2' }) })), { at: at(3), stroke: muted, strokeWidth: 1.2 })]
+    // A UML activity (J106): a node as the canvas draws it, a flow, a lightning, a guard.
+    case 'umlActivityNode':
+      return [group(activityKeyParts(sign.node).map((part): DisplayItem => ({ type: 'path', d: part.d, fill: part.fill === 'line' ? muted : 'none' })), { at: at(3), stroke: muted, strokeWidth: 1.2 })]
+    // An interaction overview (J116): a node's frame with its pentagon.
+    case 'umlInteractionNode':
+      return [group(interactionNodeKeyParts(sign.node).map((d): DisplayItem => ({ type: 'path', d })), { at: at(3), stroke: muted, strokeWidth: 1.2, fill: 'none' })]
+    case 'umlFlow':
+    case 'umlInterrupting':
+      return [
+        group(
+          [
+            { type: 'path', d: 'M0 5H19', strokeWidth: 1.3, ...(sign.type === 'umlFlow' && sign.kind === 'ObjectFlow' && { dash: '3 2' }) },
+            { type: 'path', d: 'M14 1.5l5 3.5-5 3.5', strokeWidth: 1.2 },
+            ...(sign.type === 'umlInterrupting' ? [{ type: 'path', d: 'M3 5l3-4 3 8 3-4', strokeWidth: 1.2 } satisfies DisplayItem] : []),
+          ],
+          { at: at(5), stroke: muted, fill: 'none' },
+        ),
+      ]
+    case 'umlGuard':
+      return [text({ x: x + 10, y: y + 10, text: '[ ]', font: FONT.badge, size: 10, weight: 400, fill: muted, family: 'mono' })]
+    // A component diagram or a composite structure (J109): a sign as the canvas draws it.
+    case 'umlStructure':
+      return [group(structureKeyParts(sign.sign).map((part): DisplayItem => ({ type: 'path', d: part.d, fill: part.fill === 'line' ? muted : part.fill === 'canvas' ? token('canvas') : 'none' })), { at: at(3), stroke: muted, strokeWidth: 1.2 })]
+    case 'fill':
+      return [square({ fill: { fill: sign.colour }, stroke: token('border') })]
+    case 'note':
+      return [square({ fill: token('note'), stroke: token('border') })]
+    case 'icon':
+      return [options.icons.has(sign.name) ? { type: 'image', icon: sign.name, x: x + 1, y: y + 1, width: 18, height: 18 } : square({ fill: token('muted') })]
+    case 'shape': {
+      const drawing = boxShape(sign.shape, 20, 16)
+      const look = drawing.look
+      const ink = drawing.strong ? token('foreground') : muted
+      return [
+        group(
+          [
+            ...(look === 'none' ? [] : [{ type: 'path', d: drawing.outline, fill: look === 'solid' ? ink : 'none', ...(look === 'ground' && { stroke: 'none' }) } satisfies DisplayItem]),
+            ...drawing.lines.map((line): DisplayItem => ({ type: 'path', d: line, fill: 'none' })),
+            ...(drawing.filled ?? []).map((dot): DisplayItem => ({ type: 'path', d: dot, fill: ink, stroke: 'none' })),
+          ],
+          { at: at(2), stroke: ink, strokeWidth: 1.2, join: 'round' },
+        ),
+      ]
+    }
+    case 'instances':
+      return [text({ x, y: y + 10, text: `x${sign.count}`, font: FONT.badge, size: 10, weight: 600, fill: muted, anchor: 'start', family: 'mono' })]
+    // A perspective (J12): its name has no sign, each tag its badge, a card without one faded.
+    case 'perspective':
+      return []
+    case 'badge':
+      return [badgeSign(x, y + 6, sign.colour)]
+    case 'untagged':
+      return [square({ fill: token('card'), stroke: token('border'), opacity: 0.25 })]
+    // A sequence diagram's lifeline (J97).
+    case 'lifeline':
+      return [{ type: 'path', d: `M${n(x + 10)} ${n(y + 1)}V${n(y + 19)}`, stroke: muted, strokeWidth: 1.5, dash: LIFELINE_DASHES }]
+    // A UML sequence diagram (J107): a message as it is drawn, an activation, a fragment.
+    case 'message':
+      return sign.kind === 'destroy'
+        ? [{ type: 'path', d: `M${n(x)} ${n(y + 10)}h12M${n(x + 13)} ${n(y + 6)}l6 8M${n(x + 19)} ${n(y + 6)}l-6 8`, stroke: muted, strokeWidth: 1.4, fill: 'none' }]
+        : [
+            { type: 'path', d: `M${n(x)} ${n(y + 10)}h18`, stroke: muted, strokeWidth: 1.3, ...(sign.kind === 'create' && { dash: '3 2' }) },
+            { type: 'path', d: `M${n(x + 14)} ${n(y + 6.5)}l5 3.5-5 3.5`, stroke: muted, strokeWidth: 1.2, fill: 'none' },
+          ]
+    case 'activation':
+      return [{ type: 'rect', x: x + 7, y: y + 2, width: 6, height: 16, fill: token('card'), stroke: muted, strokeWidth: 1.2 }]
+    // SysML v2's event occurrence (SysML 7/10): a dot on a lifeline.
+    case 'event':
+      return [
+        { type: 'path', d: `M${n(x + 10)} ${n(y + 1)}V${n(y + 19)}`, stroke: muted, strokeWidth: 1.5, dash: LIFELINE_DASHES },
+        { type: 'circle', cx: x + 10, cy: y + 10, r: 4, fill: token('foreground') },
+      ]
+    case 'fragment':
+      return [
+        { type: 'rect', x: x + 1, y: y + 3, width: 18, height: 14, fill: 'none', stroke: muted, strokeWidth: 1.2 },
+        { type: 'path', d: `M${n(x + 1)} ${n(y + 8)}h6l2-2v-3`, fill: 'none', stroke: muted, strokeWidth: 1 },
+      ]
+    // A timing diagram (J115): a state line's step, a value's crossing, a constraint's bar.
+    case 'timing':
+      return [
+        group(
+          [
+            sign.sign === 'state'
+              ? { type: 'path', d: `M${n(x)} ${n(y + 15)}H${n(x + 9)}V${n(y + 5)}H${n(x + 20)}`, fill: 'none', stroke: token('foreground'), strokeWidth: 1.5 }
+              : sign.sign === 'value'
+                ? { type: 'path', d: `M${n(x)} ${n(y + 10)}L${n(x + CROSSING)} ${n(y + 4)}H${n(x + 20 - CROSSING)}L${n(x + 20)} ${n(y + 10)}L${n(x + 20 - CROSSING)} ${n(y + 16)}H${n(x + CROSSING)}Z`, fill: token('card'), stroke: token('foreground'), strokeWidth: 1.2 }
+                : { type: 'path', d: `M${n(x + 1)} ${n(y + 10)}H${n(x + 19)}M${n(x + 1)} ${n(y + 6)}V${n(y + 14)}M${n(x + 19)} ${n(y + 6)}V${n(y + 14)}`, stroke: muted, strokeWidth: 1.2 },
+          ],
+          { data: { 'timing-sign': sign.sign } },
+        ),
+      ]
+  }
+}
+
+/** How wide a meaning may run under its entry's words before it wraps. */
+const MEANING_WIDTH = 220
+const MEANING = { line: 14, most: 6 }
+
+/** The key's entries, each with its sign, its words and the lines of its meaning. */
+function keyEntries(scene: Scene, measure: Measure) {
+  return keyList(scene.key).map((entry) => {
+    const meaning = scene.meanings?.[entry.id]
+    return { ...entry, meaning: meaning ? wrap(meaning, MEANING_WIDTH, MEANING.most, FONT.meaning, measure) : [] }
+  })
+}
+
+/** A badge of a perspective as the key shows it: a small pill in the tag's colour. */
+function badgeSign(x: number, y: number, colour: LineColour): DisplayItem {
+  return { type: 'rect', x: x + 0.5, y: y + 0.5, width: 19, height: 9, r: 4.5, fill: { line: colour }, fillOpacity: 0.22, stroke: { line: colour } }
+}
+
+/**
+ * A card's badge under a perspective (J12), as ObjectNode.vue draws it: its tag in a pill in the
+ * tag's colour, across the middle of its bottom edge, with what it means as its tooltip.
+ */
+function perspectiveBadge(card: SceneCard, measure: Measure): DisplayItem[] {
+  const badge = card.perspective
+  if (!badge) return []
+  const colour: Paint = { line: badge.colour }
+  const words = truncate(badge.tag, card.width * 0.8 - 16, FONT.badge, measure)
+  const width = measure(words, FONT.badge) + 16
+  // 16 px high, 12 of them under the card, clear of its type on the last line.
+  const [x, y] = [card.x + (card.width - width) / 2, card.y + card.height - 4]
+  return [
+    group(
+      [
+        { type: 'rect', x, y, width, height: 16, r: 8, fill: token('card') },
+        { type: 'rect', x: x + 0.5, y: y + 0.5, width: width - 1, height: 15, r: 7.5, fill: colour, fillOpacity: 0.22, stroke: colour },
+        text({ x: x + width / 2, y: y + 8, text: words, font: FONT.badge, size: 10, weight: 600, fill: token('card-foreground') }),
+      ],
+      { data: { perspective: '' }, title: `Perspective: ${badge.group} - ${badge.tag}` },
+    ),
+  ]
+}
+
+/** What the view leaves off (J94), as one line: "Left off this view: Logging, Auditing". */
+const leftOffNote = (names: readonly string[]) => `Left off this view: ${names.join(', ')}`
+const NOTE = { padX: 12, height: 32 }
+
+const KEY = { padX: 12, padTop: 8, heading: 16, gap: 6, row: 20, padBottom: 10 }
+
+function keySize(scene: Scene, measure: Measure) {
+  const entries = keyEntries(scene, measure)
+  if (entries.length === 0) return undefined
+  const words = Math.max(
+    measure('KEY', FONT.keyHeading) + 1.5,
+    ...entries.map((entry) => 28 + Math.max(measure(entry.words, FONT.small), ...entry.meaning.map((line) => measure(line, FONT.meaning)))),
+  )
+  const rows = entries.reduce((sum, entry) => sum + KEY.row + entry.meaning.length * MEANING.line, 0)
+  const height = KEY.padTop + KEY.heading + rows + (entries.length - 1) * KEY.gap + KEY.padBottom + 6
+  return { entries, width: Math.ceil(words + 2 * KEY.padX), height }
+}
+
+function keyBox(size: NonNullable<ReturnType<typeof keySize>>, x: number, y: number, options: Required<DrawingOptions>): DisplayItem {
+  const items: DisplayItem[] = [
+    { type: 'rect', x: x + 0.5, y: y + 0.5, width: size.width - 1, height: size.height - 1, r: 14, fill: token('popover'), stroke: token('border') },
+    text({ x: x + KEY.padX, y: y + KEY.padTop + KEY.heading / 2, text: 'KEY', font: FONT.keyHeading, size: 12, weight: 500, fill: MUTED, anchor: 'start', extra: { letterSpacing: 0.3 } }),
+  ]
+  let top = y + KEY.padTop + KEY.heading + 6
+  for (const entry of size.entries) {
+    items.push(
+      group(keySign(entry.sign, x + KEY.padX, top, options), { data: { 'key-sign': entry.id } }),
+      text({ x: x + KEY.padX + 28, y: top + KEY.row / 2, text: entry.words, font: FONT.small, size: 12, weight: 400, fill: token('foreground'), anchor: 'start' }),
+      // What the entry means (J92), under its words, in the muted colour.
+      ...entry.meaning.map((line, i) =>
+        text({ x: x + KEY.padX + 28, y: top + KEY.row + i * MEANING.line + MEANING.line / 2 - 2, text: line, font: FONT.meaning, size: 11, weight: 400, fill: MUTED, anchor: 'start', data: { 'key-meaning': '' } }),
+      ),
+    )
+    top += KEY.row + entry.meaning.length * MEANING.line + KEY.gap
+  }
+  return group(items)
+}
+
+/** The arrowheads the lines of a scene may end in: the plain line's always, the frame's, and one of each colour a line has. */
+function arrowheadsOf(scene: Scene): Arrowhead[] {
+  return [
+    { head: 'closed', paint: MUTED },
+    ...(scene.connectors.some((c) => c.toFrame) ? [{ head: 'open', paint: token('foreground') } satisfies Arrowhead] : []),
+    ...LINE_COLOURS.filter((colour) => scene.connectors.some((c) => !c.toFrame && c.colour === colour)).map((colour): Arrowhead => ({ head: 'closed', paint: { line: colour } })),
+  ]
+}
+
+/** How a scene is drawn: the picture of a view as the export draws it. Its width and height are whole pixels. */
+export function displayListOf(scene: Scene, given: DrawingOptions): DisplayList {
+  const options: Required<DrawingOptions> = { icons: new Set(), ...given }
+  const { measure } = options
+  const bounds: Bounds = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity }
+  for (const c of scene.cards) {
+    grow(bounds, c.x, c.y, c.width, c.height)
+    if (c.kind === 'person') grow(bounds, c.x, c.y - CARD.figure / 2 - 2)
+    // A port's name and the lollipops and sockets of a card (J109) reach out of it.
+    if (isPort(c)) {
+      const name = measure(portName(c), FONT.end)
+      grow(bounds, c.x - name - 3, c.y - 16, c.width + 2 * (name + 3), c.height + 32)
+    }
+    for (const sign of c.uml?.provided?.length || c.uml?.required?.length ? interfaceSigns(c, c.uml, isPort(c) ? (c.portSide ?? 'right') : undefined) : []) {
+      const said = measure(sign.name, FONT.end)
+      const left = sign.label.anchor === 'start' ? sign.label.x : sign.label.anchor === 'end' ? sign.label.x - said : sign.label.x - said / 2
+      grow(bounds, c.x + left, c.y + sign.label.y - 10, said, 20)
+    }
+  }
+  for (const c of scene.connectors) {
+    for (const point of c.points) grow(bounds, point.x, point.y)
+    // The multiplicities and roles beside the ends of a UML relationship.
+    for (const said of c.uml ? umlEnds(c.uml, c.points).flatMap((end) => end.texts) : []) {
+      const width = measure(said.text, FONT.end)
+      const left = said.anchor === 'start' ? said.x : said.anchor === 'end' ? said.x - width : said.x - width / 2
+      grow(bounds, left, said.y - 8, width, 16)
+    }
+    const box = labelBox(c, measure)
+    if (box) grow(bounds, box.x, box.y, box.width, box.height)
+  }
+  if (scene.boundary) grow(bounds, scene.boundary.x, scene.boundary.y, scene.boundary.width, scene.boundary.height)
+  if (scene.enclosing) grow(bounds, scene.enclosing.x, scene.enclosing.y, scene.enclosing.width, scene.enclosing.height)
+  for (const l of scene.lifelines ?? []) grow(bounds, l.x, l.top, 0, l.bottom - l.top)
+  for (const b of scene.interaction ? interactionBoxes(scene.interaction) : []) grow(bounds, b.x, b.y, b.width, b.height)
+  for (const b of scene.timing ? timingBoxes(scene.timing) : []) grow(bounds, b.x, b.y, b.width, b.height)
+  for (const g of scene.groups ?? []) grow(bounds, g.x, g.y, g.width, g.height)
+  if (bounds.left === Infinity) Object.assign(bounds, { left: 0, top: 0, right: 0, bottom: 0 })
+
+  for (const c of scene.cards) if (c.perspective) grow(bounds, c.x, c.y + c.height + 12)
+  const key = keySize(scene, measure)
+  const diagram = { width: bounds.right - bounds.left, height: bounds.bottom - bounds.top }
+  const titleWidth = measure(scene.title, FONT.title)
+  // The note of what is left off this view (J94) stands under the diagram, over the key.
+  const note = scene.leftOff && scene.leftOff.length > 0 ? leftOffNote(scene.leftOff) : undefined
+  const noteWidth = note === undefined ? 0 : Math.ceil(measure(note, FONT.small) + 2 * NOTE.padX)
+  const width = Math.ceil(Math.max(diagram.width, titleWidth, key?.width ?? 0, noteWidth) + 2 * MARGIN)
+  const diagramTop = MARGIN + TITLE_HEIGHT + GAP
+  const noteTop = diagramTop + diagram.height + GAP
+  const keyTop = note === undefined ? noteTop : noteTop + NOTE.height + GAP / 2
+  const height = Math.ceil(key ? keyTop + key.height + MARGIN : note !== undefined ? keyTop - GAP / 2 + MARGIN : diagramTop + diagram.height + MARGIN)
+
+  // A UML sequence diagram (J107): its fragments under its lifelines, its activations over them.
+  const interaction = scene.interaction ? interactionItems(scene.interaction, measure) : { under: [], over: [] }
+  const items: DisplayItem[] = [
+    { type: 'rect', x: 0, y: 0, width, height, fill: token('canvas') },
+    text({ x: MARGIN, y: MARGIN + TITLE_HEIGHT / 2, text: scene.title, font: FONT.title, size: 16, weight: 600, fill: token('foreground'), anchor: 'start' }),
+    group(
+      [
+        ...(scene.enclosing ? [enclosingFrame(scene.enclosing, measure)] : []),
+        ...(scene.boundary ? boundary(scene.boundary, measure) : []),
+        // The frames of groups under the connectors and the cards, as on the canvas.
+        ...(scene.groups ?? []).map((g) => groupFrame(g, options)),
+        ...interaction.under,
+        // A UML timing diagram (J115): its bands, constraints and axis under its messages.
+        ...(scene.timing ? timingItems(scene.timing) : []),
+        // A sequence diagram's lifelines under its arrows (J97).
+        ...(scene.lifelines ?? []).map((l): DisplayItem => ({ type: 'path', data: { lifeline: '' }, d: `M${n(l.x)} ${n(l.top)}V${n(l.bottom)}`, fill: 'none', stroke: MUTED, strokeOpacity: 0.7, strokeWidth: 1.5, dash: LIFELINE_DASHES })),
+        ...interaction.over,
+        // Connectors under the cards, their labels over the lines, as on the canvas.
+        ...scene.connectors.flatMap((c) => connector(c, measure)),
+        ...(scene.tethers ?? []).flatMap(({ from, to }): DisplayItem[] => [
+          { type: 'path', data: { tether: '' }, d: `M${n(from.x)} ${n(from.y)}L${n(to.x)} ${n(to.y)}`, fill: 'none', stroke: token('note-pin'), strokeWidth: 1.5, dash: '4 4' },
+          { type: 'circle', cx: to.x, cy: to.y, r: 3.5, fill: token('note-pin') },
+        ]),
+        ...scene.cards.flatMap((c) => (c.faded ? [group(card(c, options), { data: { faded: '' }, opacity: 0.25 })] : [...card(c, options), ...perspectiveBadge(c, measure)])),
+      ],
+      { at: { x: MARGIN - bounds.left, y: diagramTop - bounds.top } },
+    ),
+    ...(note === undefined
+      ? []
+      : [
+          group(
+            [
+              { type: 'rect', x: MARGIN + 0.5, y: noteTop + 0.5, width: noteWidth - 1, height: NOTE.height - 1, r: 14, fill: token('popover'), stroke: token('border'), dash: '4 3' },
+              text({ x: MARGIN + NOTE.padX, y: noteTop + NOTE.height / 2, text: note, font: FONT.small, size: 12, weight: 400, fill: MUTED, anchor: 'start' }),
+            ],
+            { data: { 'left-off': '' } },
+          ),
+        ]),
+    ...(key ? [keyBox(key, MARGIN, keyTop, options)] : []),
+  ]
+  // Whose the custom icons of the drawing are, and under what licence (#104): one line each.
+  const credits = [...options.icons].filter((name) => scene.customIcons?.[name]).sort().map((name) => `${name}: ${scene.customIcons![name]!.credit}`)
+  return { width, height, title: scene.title, credits, arrowheads: arrowheadsOf(scene), items }
+}

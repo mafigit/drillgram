@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { storeToRefs, useVueFlowStore } from '@xyflow/vue'
-import { valuePath } from '@/export/timingSvg'
+import { valuePath } from '@/scene/timingDrawing'
 import type { TimedMessage, TimingLayout } from '@drillgram/model'
 
 // A UML timing diagram on the canvas (J115), in the diagram's own measures (inside Vue Flow's

@@ -92,7 +92,7 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   SysML metaclass leaves the box nothing in SysML, as one with no UML metaclass leaves it nothing
   in UML, and the history says "without (some of) its SysML data". A port usage is refused where
   a UML port is: on a box that stands in none, or that holds boxes.
-- **The picture** (`export/svg.ts`, `sysmlCard`, `sysmlEndMarks`; the PNG is the SVG painted)
+- **The picture** (`scene/drawing.ts`, `sysmlCard`, `sysmlEndMarks`; the PNG is the SVG painted)
   draws what the canvas draws: a definition with square corners, a usage rounded, the keyword over
   the name (`sysmlKeywordOf`), a usage's title, the named compartments; a package its folder; a port
   usage its square on the border with its title beside it; every line's ends. It is laid out as a
@@ -443,7 +443,7 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   laid out so only where it and all it holds on the view are arranged; a selection of some of its
   parts is laid out flat, as before.
 - **On the canvas and in the picture** (`canvas/sysmlInterconnection.ts`, `sysmlEnds.ts`,
-  `export/svg.ts`): a flow has a filled arrow at the end its item flows to, a succession flow is
+  `scene/drawing.ts`): a flow has a filled arrow at the end its item flows to, a succession flow is
   dashed too; a connection, an interface and a binding have no mark. A line says, as SysML's notation
   labels it (`interconnectionLabel`), «interface» or «succession flow», `=` for a binding, its
   declaration `hose : FuelLine` and a flow's item `of Fuel`. A port usage's direction is an arrow
@@ -791,7 +791,7 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   their form), and written after the lifeline's name (`from driver.turnKey`), fresh and anew. They are
   drawn as UML's sequence diagram draws its destruction occurrence (the cross on its lifeline): a dot on
   the lifeline where the message meets it, its name beside it (`sysmlEventMarks` from the layout,
-  `InteractionLayer.vue`, `export/interactionSvg.ts`), with "Event occurrence" in the key. A message
+  `InteractionLayer.vue`, `scene/interactionDrawing.ts`), with "Event occurrence" in the key. A message
   edited with UML's tools (`editMessage`) loses them (and what it follows): it is written naming its
   lifelines.
 - **Event occurrences no message meets** are drawn on their lifelines too, on a SysML sequence view:
@@ -1305,8 +1305,8 @@ export of SysML v2.**
 | The card, its measure | `canvas/ObjectNode.vue`, `canvas/cardRoom.ts` (`sysmlProbe`) |
 | A line's ends, the line's form; a line's item, type and chains in it | `canvas/sysmlEnds.ts`, `canvas/ConnectionEdge.vue`, `canvas/sysmlLineForm.ts` |
 | Where SysML is in use; the notation picker's "SysML…" | `lib/sysmlInUse.ts`, `DiagramEditor.vue` |
-| The key | `export/key.ts` (`DiagramKey.sysml`, `sysmlKeyParts`), `canvas/CanvasKey.vue`, `export/svg.ts` |
-| The SVG and PNG: a card, a port, a line's ends | `apps/web/src/export/svg.ts` (`sysmlCard`, `portCard`, `sysmlEndMarks`) |
+| The key | `export/key.ts` (`DiagramKey.sysml`, `sysmlKeyParts`), `canvas/CanvasKey.vue`, `scene/drawing.ts` |
+| The SVG and PNG: a card, a port, a line's ends | `apps/web/src/scene/drawing.ts` (`sysmlCard`, `portCard`, `sysmlEndMarks`) |
 | Mermaid, D2, PlantUML and XMI: a plain box with its «keyword», SysML left out of XMI | `sysml/plain.ts` (`sysmlKeywordOf`, `sysmlNamed`, `withoutSysml`), `diagram/d2.ts` (`drawnSysml`) |
 | "Change kind…": the kind's SysML metaclass | `diagram/workspace.ts` (`BoxKind.sysml`, `changeKind`), `canvas/kinds.ts` (`kindLibraries`) |
 | The MCP tools | `lib/agentTools.ts` (`sysmlBox`, `sysmlRelationship`, `import_sysml`), `lib/agentEditor.ts` |

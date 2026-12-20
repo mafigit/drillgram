@@ -11,8 +11,8 @@ import type { UmlShapeElement } from './structureShapes'
 import { INTERACTION_NODE_ABOUT, INTERACTION_NODE_LABEL } from './interactionNodes'
 import { SYSML_ABOUT, SYSML_ACTION_METACLASSES, SYSML_ACTION_PINS, SYSML_LABEL, SYSML_LIBRARY_METACLASSES, SYSML_STATE_METACLASSES } from './sysmlForm'
 
-import { KIND_LABEL } from '../../scene/kinds'
-export { KIND_LABEL }
+import { KIND_LABEL, cardType } from '../../scene/kinds'
+export { KIND_LABEL, cardType }
 
 export const KIND_ICON: Record<ElementKind, Component> = {
   box: SquareIcon,
@@ -23,28 +23,6 @@ export const KIND_ICON: Record<ElementKind, Component> = {
   code: BracesIcon,
   infrastructureNode: NetworkIcon,
   deploymentNode: ServerIcon,
-}
-
-/**
- * The last line of a card: the kind, "external" for what is not ours, and the technology where
- * there is one ("Container: Vue").
- */
-export function cardType(card: { kind: ElementKind; external: boolean; technology?: string }): string {
-  // A plain box says nothing of its kind: it has none.
-  if (card.kind === 'box') return ''
-  // Code says what it is in the words of its language: "Go struct".
-  if (card.kind === 'code') return card.technology ?? 'Code'
-  const TYPE: Record<Exclude<ElementKind, 'box' | 'code'>, string> = {
-    person: 'person',
-    softwareSystem: 'system',
-    container: 'container',
-    component: 'component',
-    infrastructureNode: 'infrastructure node',
-    deploymentNode: 'deployment node',
-  }
-  const kind = card.external ? `external ${TYPE[card.kind]}` : card.kind === 'softwareSystem' ? 'software system' : TYPE[card.kind]
-  const said = kind.charAt(0).toUpperCase() + kind.slice(1)
-  return card.technology ? `${said}: ${card.technology}` : said
 }
 
 /** One shape of a library: a kind, or a kind with something said about it already (a language). */

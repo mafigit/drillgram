@@ -95,6 +95,24 @@ import XCTest
     XCTAssertLessThan(moved.minY, zoomed.minY - 50, "a drag up moves the diagram up")
   }
 
+  func line(_ name: String) -> XCUIElement { app.descendants(matching: .any)["line: \(name)"] }
+
+  /// A line is there to find, by the cards it joins, and a tap on it selects it alone.
+  func testATapOnALineSelectsIt() {
+    let help = line("Customer → Support Desk")
+    XCTAssertTrue(help.waitForExistence(timeout: 10))
+    XCTAssertEqual(help.label, "Asks for help through, Customer → Support Desk")
+    card("Customer").tap()
+    help.tap()
+    XCTAssertTrue(help.wait(for: \.isSelected, toEqual: true, timeout: 5))
+    XCTAssertFalse(card("Customer").isSelected, "selecting a line leaves no card selected")
+    XCTAssertEqual(app.staticTexts["selection"].label, "Selected: Asks for help through, Customer → Support Desk")
+    keep("line selected")
+    card("Support Desk").tap()
+    XCTAssertTrue(card("Support Desk").wait(for: \.isSelected, toEqual: true, timeout: 5))
+    XCTAssertFalse(help.isSelected, "selecting a card leaves the line")
+  }
+
   /// "Fit" brings the whole view back into sight after a pinch took cards off the screen.
   func testFitBringsTheWholeViewBackIntoSight() {
     let customer = card("Customer")

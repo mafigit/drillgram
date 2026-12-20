@@ -27,6 +27,13 @@ import Testing
     #expect(abs(distance(line.points.last!, to.frame)) < 0.5)
   }
 
+  @Test func aLineIsNamedByTheCardsItJoinsAndSaysItsLabel() throws {
+    let scene = Scene(workspace: workspace, view: "landscape")
+    let line = try #require(scene.lines.first { $0.id == "c1" })
+    #expect(scene.name(of: line) == "Customer → Support Desk")
+    #expect(scene.said(of: line) == "Asks for help through, Customer → Support Desk")
+  }
+
   @Test func aViewOfNothingIsAnEmptyScene() {
     let scene = Scene(workspace: workspace, view: "no-such-view")
     #expect(scene.cards.isEmpty && scene.lines.isEmpty)

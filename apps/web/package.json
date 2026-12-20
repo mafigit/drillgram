@@ -11,6 +11,7 @@
     "test:unit": "pnpm --filter tidy-layout build:engine && pnpm --filter @drillgram/core build:core && vitest",
     "test": "pnpm --filter tidy-layout build:engine && pnpm --filter @drillgram/core build:core && vitest run",
     "test:e2e": "playwright test",
+    "scene:record": "rm -rf ../../packages/core/corpus/scenes && DRILLGRAM_SCENE_CORPUS_OUT=\"$PWD/../../packages/core/corpus/scenes\" vitest run src/scene/__tests__/corpus.spec.ts --reporter=dot",
     "test:e2e:ui": "playwright test --ui",
     "build-only": "pnpm --filter tidy-layout build:engine && vite build",
     "dev:browser": "pnpm --filter tidy-layout build:engine && pnpm --filter @drillgram/core build:core && VITE_CORE_BESIDE=1 VITE_BROWSER_ONLY=1 vite",

@@ -101,7 +101,6 @@ import {
   ruleSetsOf,
   openView,
   placeableObjects,
-  reachesCard,
   canLeaveOff,
   taggedWith,
   tagsOf,
@@ -237,6 +236,7 @@ import { useTagLens } from '../composables/useTagLens'
 import { hiddenOf, tagColour } from '../scene/reader'
 import { linesOfView } from '../scene/lines'
 import { cardsOfView } from '../scene/cards'
+import { FRAME_CARD, boundaryLinesOf, frameLinesOf, frameRouteRequestOf, outsideOf, overlaps } from '../scene/frameLines'
 import { boundaryOf, courseOf as courseAlong, enclosureOf, frameAround, framedOf, groupFramesOf, linesInside as linesInsideOf, tethersOf } from '../scene/frames'
 import { useHints } from '../composables/useHints'
 import { useBreadcrumbRoom } from '../composables/useBreadcrumbRoom'
@@ -2652,77 +2652,26 @@ function deleteGroup() {
 // that card and a card inside says it more exactly, the one to the frame is left out.
 // Around the frame, the frame is a card of its own: the layout engine routes these connectors
 // between it and the cards outside, and "Arrange" lays those cards out around it.
-/** The frame's id when it stands as a card among its neighbours: no object has it. */
-const FRAME_CARD = '\u0000frame'
-/** The frame's connections: one per card outside and direction, however many it stands for. */
-const frameLinks = computed(() => {
-  // A flow draws its steps only (J13).
-  if (!framed.value || flowView.value) return []
-  const { about, isInside, parentOf } = framed.value
-  const outside = new Map(nodes.value.filter((node) => !isInside(node.id)).map((node) => [node.id, node.data.name]))
-  const explicit = new Set<string>()
-  for (const link of links.value) {
-    if (isInside(link.from) && !isInside(link.to)) explicit.add(link.to)
-    if (isInside(link.to) && !isInside(link.from)) explicit.add(link.from)
-  }
-  const found = new Map<string, { other: string; inwards: boolean; labels: string[] }>()
-  for (const connection of workspace.value.model.connections) {
-    const inwards = connection.to === about.id
-    const end = inwards ? connection.from : connection.from === about.id ? connection.to : undefined
-    // The other end as the diagram shows it: itself, or what it is a part of (a container of
-    // another system stands here as that system).
-    let other = end
-    while (other !== undefined && !outside.has(other)) other = parentOf(other)
-    if (other === undefined || explicit.has(other)) continue
-    // An infrastructure node is drawn only where it stands itself, and no box stands for it (J82).
-    if (!reachesCard(workspace.value, end!, other)) continue
-    const key = `${other} ${inwards}`
-    const text = [connection.label, connection.technology && `[${connection.technology}]`].filter(Boolean).join(' ')
-    const entry = found.get(key) ?? { other, inwards, labels: [] }
-    entry.labels.push(text)
-    found.set(key, entry)
-  }
-  return [...found.entries()].map(([key, { other, inwards, labels }]) => {
-    const label = labels.length === 1 ? labels[0]! : `${labels.length} connections`
-    const [from, to] = inwards ? [outside.get(other)!, about.name] : [about.name, outside.get(other)!]
-    return { key, other, inwards, label, says: `${from} to ${to}${label ? `: ${label}` : ''}` }
-  })
-})
+/** The frame's connections (scene/frameLines.ts): one per card outside and direction, however many it stands for. */
+const frameLinks = computed(() => frameLinesOf(workspace.value, viewId.value, nodes.value, links.value))
 
 /** The cards outside the frame, where they are (a dragged one where it would land). */
 const outsideCards = computed(() => {
-  if (!framed.value) return []
-  return nodes.value
-    .filter((node) => !framed.value!.isInside(node.id) && !isAttached(node.id))
-    .map((node) => ({
-      id: node.id,
-      ...(drag.value?.id === node.id ? drag.value.place : node.position),
-      width: typeof node.width === 'number' ? node.width : CARD.width,
-      height: typeof node.height === 'number' ? node.height : CARD.height,
-    }))
+  const dragged = drag.value
+  if (!dragged || !cardBoxes.value.has(dragged.id)) return outsideOf(workspace.value, viewId.value, cardBoxes.value)
+  const boxes = new Map(cardBoxes.value)
+  boxes.set(dragged.id, { ...boxes.get(dragged.id)!, ...dragged.place })
+  return outsideOf(workspace.value, viewId.value, boxes)
 })
-
-const overlaps = (a: Box, b: Box) =>
-  a.x <= b.x + b.width && b.x <= a.x + a.width && a.y <= b.y + b.height && b.y <= a.y + a.height
 
 /** What the frame's connections are laid for now: laid here when they are few, else `lay` hands it to the worker, as `lineWork` does. */
 const frameLineWork = computed(() => {
   const frame = boundary.value
   const laying = engine.value
-  if (!laying || !frame || frameLinks.value.length === 0) return undefined
-  // A card dragged onto the frame has no way to it, and the engine takes no cards that touch.
-  const cards = outsideCards.value.filter((card) => !overlaps(card, frame))
-  const standing = new Set(cards.map((card) => card.id))
-  const routed = frameLinks.value.filter((link) => standing.has(link.other))
-  if (routed.length === 0) return undefined
-  const request = {
-    cards: [...cards, { id: FRAME_CARD, x: frame.x, y: frame.y, width: frame.width, height: frame.height }],
-    connections: routed.map((link) => ({
-      from: link.inwards ? link.other : FRAME_CARD,
-      to: link.inwards ? FRAME_CARD : link.other,
-      label: link.label ? labelSize(link.label) : undefined,
-    })),
-  }
+  if (!laying || !frame) return undefined
+  const asked = frameRouteRequestOf(frame, outsideCards.value, frameLinks.value, labelSize)
+  if (!asked) return undefined
+  const { request, routed } = asked
   const finish = (answer: Routes): LaidLines => new Map(routed.map((link, i) => [link.key, { route: answer.routes[i] ?? [], labelAt: answer.labels[i] ?? undefined }]))
   // Few: laid here, at once (`lineWork`).
   if (laidOnPage(request)) {
@@ -2747,28 +2696,10 @@ const frameRoutes = computed((): LaidLines => frameLineWork.value?.laid ?? (fram
 /** The frame's connections are being laid anew in the worker. */
 const layingFrameLines = ref(false)
 
+/** The frame's connections as drawn (scene/frameLines.ts). */
 const boundaryLinks = computed(() => {
   const frame = boundary.value
-  if (!frame || !framed.value) return []
-  const outside = new Map(outsideCards.value.map((card) => [card.id, card]))
-  return frameLinks.value.flatMap((link) => {
-    const card = outside.get(link.other)
-    if (!card || overlaps(card, frame)) return []
-    const [from, to] = link.inwards ? [card, frame] : [frame, card]
-    const drawn = frameRoutes.value.get(link.key)
-    let points: readonly Point[] = elbow(from, to)
-    let line = routePath(points)
-    if (drawn && joins(drawn.route, from, to)) {
-      points = drawn.route
-      line = routePath(points)
-      if (drawn.labelAt && link.label) {
-        const size = labelSize(link.label)
-        line = { ...line, labelX: drawn.labelAt.x + size.width / 2, labelY: drawn.labelAt.y + size.height / 2 }
-      }
-    }
-    // The card and the way round, and the points it runs through, for the layout in XMI (#42).
-    return [{ key: link.key, ...line, label: link.label, says: link.says, other: link.other, inwards: link.inwards, points }]
-  })
+  return frame && framed.value ? boundaryLinesOf(frame, outsideCards.value, frameLinks.value, frameRoutes.value, labelSize) : []
 })
 
 /**

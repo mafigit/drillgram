@@ -508,13 +508,15 @@ pub(crate) fn import_interaction<'a>(
         })
         .cloned()
         .collect();
+    // A lifeline there that the file names twice is one object in the reference, twice in the
+    // list: what is done to it (`setTimelineStyle` maps by identity) is done to both.
+    let mut shared: Vec<Option<usize>> = vec![None; lifelines.len()];
     for object in &ordered {
-        lifelines.push(
-            mine.iter()
-                .find(|l| l.get("object").and_then(Value::as_str) == Some(object.as_str()))
-                .cloned()
-                .unwrap_or_else(|| json!({ "object": object })),
-        );
+        let there = mine
+            .iter()
+            .position(|l| l.get("object").and_then(Value::as_str) == Some(object.as_str()));
+        lifelines.push(there.map_or_else(|| json!({ "object": object }), |i| mine[i].clone()));
+        shared.push(there);
     }
     let mut fragments = fragments_of(&here).to_vec();
     fragments.extend(fresh.fragments(fragments_of(theirs))?);
@@ -528,11 +530,27 @@ pub(crate) fn import_interaction<'a>(
     for one in lifelines_of(theirs) {
         if one.get("timeline").and_then(Value::as_str) == Some("value") {
             let object = one.get("object").and_then(Value::as_str).map(lifeline);
-            if let Some(now) = timing::set_timeline_style(
+            if let Some(mut now) = timing::set_timeline_style(
                 &result,
-                object.map(Value::String).as_ref(),
+                object.clone().map(Value::String).as_ref(),
                 Some(&json!("value")),
             )? {
+                // The one it set, and those that are the same object; each is a new one now.
+                let set = lifelines_of(&now)
+                    .iter()
+                    .position(|l| l.get("object").and_then(Value::as_str) == object.as_deref());
+                if let (Some(set), Some(Value::Array(items))) = (set, now.get_mut("lifelines")) {
+                    let group = shared[set];
+                    for (i, item) in items.iter_mut().enumerate() {
+                        if i != set && group.is_some() && shared[i] == group {
+                            if let Value::Object(fields) = item {
+                                fields.insert("timeline".into(), json!("value"));
+                            }
+                            shared[i] = None;
+                        }
+                    }
+                    shared[set] = None;
+                }
                 result = now;
             }
         }

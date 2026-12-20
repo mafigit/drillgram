@@ -1383,6 +1383,24 @@ export const CRAFTED: Crafted[] = [
     workspace: played(added('landscape', 'box', 'A')),
     event: { type: 'constraintAdded', view: 'landscape', object: 'A', specification: 'x'.repeat(90) } as WorkspaceEvent,
   },
+  {
+    why: 'an interaction naming a lifeline of the diagram twice, the second a value lifeline: one object in the reference, both drawn as values',
+    workspace: ordered(),
+    event: {
+      type: 'diagramImported',
+      view: 'view-1',
+      diagram: { level: 'context', elements: [el('p0', 'box', 'A'), el('p1', 'box', ' A '), el('p2', 'box', 'C')], relationships: [], interaction: { lifelines: [{ object: 'p0' }, { object: 'p1', timeline: 'value' }, { object: 'p2' }], fragments: [] } },
+    } as WorkspaceEvent,
+  },
+  {
+    why: 'an interaction onto a view of none naming one box twice by names alike after trimming, the first a value lifeline',
+    workspace: played(added('landscape', 'box', 'Shop'), added('landscape', 'box', 'Bank')),
+    event: {
+      type: 'diagramImported',
+      view: 'landscape',
+      diagram: { level: 'context', elements: [el('p0', 'person', ' Bank ', {}), el('p1', 'person', 'Bank'), el('p2', 'person', 'Shop')], relationships: [], interaction: { lifelines: [{ object: 'p0', timeline: 'value' }, { object: 'p1' }, { object: 'p2' }], fragments: [] } },
+    } as WorkspaceEvent,
+  },
   ...SYSML_CRAFTED,
   ...LOADS_CRAFTED,
   ...DRAWINGS_CRAFTED,

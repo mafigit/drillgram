@@ -1,11 +1,10 @@
 import { plainLines } from '@/lib/markdown'
 import { LINE_COLOURS, LINE_COLOUR_HEX, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isControlNode, isInstance, isPort, isInterconnectionJunction, junctionTitle, portNameOutside, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlSign, sysmlCompartmentsOf, sysmlSubjectFrame, sysmlTitle, typedName, vertexSize } from '@drillgram/model'
-import type { BorderSide, BoxShape, ElementKind, LineColour, LineStyle, FillColour, Point, SysmlConnection, SysmlElement, TableColumn, UmlConnection, UmlElement } from '@drillgram/model'
+import type { ElementKind, LineColour, Point, SysmlConnection, SysmlElement, UmlConnection, UmlElement } from '@drillgram/model'
 import { codeBadge, isAbstractCode } from '../components/canvas/codeLanguages'
 import { KIND_LABEL, cardType } from '../components/canvas/kinds'
 import { LIFTED_DASHES, LINE_DASHES } from '../components/canvas/lineStyles'
 import { ICON_NODE_TOP, boxShape, iconNodeSize } from '../components/canvas/shapes'
-import type { GroupStyleLook } from '../components/canvas/groupStyles'
 import { umlDashed, umlEnds } from '../components/canvas/umlEnds'
 import { drawnAsClassifier, drawnAsObject, taggedValueRows, umlKeywords } from '../components/canvas/umlForm'
 import { drawnAsSysml, drawnInSysmlOutline, sysmlCorners, sysmlKeywordOf } from '../components/canvas/sysmlForm'
@@ -19,136 +18,19 @@ import { COMPONENT_ICON, assemblySign, interfaceSigns, structureKeyParts } from 
 import { INSIDE_SHOWN } from '../components/canvas/types'
 import { COLOURS } from './palette'
 import { interactionBoxes, interactionSvg } from './interactionSvg'
-import type { SceneInteraction } from './interactionSvg'
 import { CROSSING, timingBoxes, timingSvg } from './timingSvg'
-import type { SceneTiming } from './timingSvg'
 import { keyList, sysmlKeyParts } from './key'
-import type { DiagramKey, KeySign, UmlKeyRelationship } from './key'
+import type { KeySign, UmlKeyRelationship } from './key'
 
 // The diagram as an SVG file of its own: what the canvas shows, drawn again with plain shapes and
 // text, so that any program can open it (no HTML inside, no links to the app). The cards follow
 // canvas/ObjectNode.vue, the connectors canvas/ConnectionEdge.vue and the key
 // canvas/CanvasKey.vue. Only the diagram: no buttons, no selection, no grid.
 
-/** A card, where it is on the diagram. */
-export interface SceneCard {
-  x: number
-  y: number
-  width: number
-  height: number
-  name: string
-  kind: ElementKind
-  description?: string
-  technology?: string
-  external: boolean
-  /** Names of its icons, in their order. */
-  icons: readonly string[]
-  /** Its outline, when it is not a plain rectangle (components/canvas/shapes.ts). */
-  shape?: BoxShape
-  /** The columns of a table, in their order. */
-  columns?: readonly TableColumn[]
-  /** The name of the card a sticky note is stuck on: it has a pin. */
-  stuckOn?: string
-  /** The colour the card is filled with; the light theme's card without (a sticky note: yellow). */
-  fill?: FillColour
-  /** A deployment node's instance count, without the "x" (J84). */
-  instances?: string
-  /** What runs inside a deployment node (J83), in the order its card names it: a small box each under its name (#63). */
-  inside?: readonly string[]
-  /** Under a perspective (J12): its tag of the perspective's group, a badge on its bottom edge. */
-  perspective?: { group: string; tag: string; colour: LineColour }
-  /** Faded: under a perspective it has no tag of its group. */
-  faded?: boolean
-  /** What it is in UML (issue #41): a classifier is drawn with its compartments, unless it has an outline. */
-  uml?: UmlElement
-  /**
-   * What it is in SysML v2 (J140): drawn with its keyword, its corners and its compartments, unless
-   * it has an outline or is drawn as a UML classifier; a port usage is a port.
-   */
-  sysml?: SysmlElement
-  /** A UML port or a SysML port usage stuck on its box (J109, J140): the side of the box it stands on. */
-  portSide?: BorderSide
-  /** An inline interaction of an interaction overview (J116): a line per message, drawn in its frame. */
-  inlineMessages?: readonly string[]
-}
-
-/** A connector, as the canvas draws it. */
-export interface SceneConnector {
-  /** The SVG path of its line. */
-  path: string
-  /** The points it runs through, to know how far it reaches. */
-  points: readonly Point[]
-  label?: string
-  /** The middle of its label. */
-  labelAt?: Point
-  /** It runs to the frame: no part of the opened object has this connection yet. Drawn red. */
-  toFrame?: boolean
-  /** The colour of its line and arrowhead; the usual grey without. */
-  colour?: LineColour
-  /** Dashed or dotted; solid without (J85). */
-  line?: LineStyle
-  /** It stands for the relationships of the parts of its ends, one level down (J18): drawn with `LIFTED_DASHES`. */
-  lifted?: boolean
-  /** What it is in UML (issue #41): its ends drawn as UML draws them, instead of the arrow. */
-  uml?: UmlConnection
-  /** What it is in SysML v2 (J140): its ends drawn as SysML draws them, instead of the arrow; UML's go first where it is both. */
-  sysml?: SysmlConnection
-}
-
-/** A frame around some cards of the view (a group): its name and what it is stand on it. */
-export interface SceneGroup {
-  name: string
-  /** What it is ("Deployment Node"), shown in brackets under the name. */
-  type?: string
-  /** How a cloud draws it (J77, canvas/groupStyles.ts); dashed and grey without. */
-  style?: GroupStyleLook
-  /** Its own colour (J86), over its style's. */
-  colour?: LineColour
-  /** How strongly its colour fills it, 0 to 100 (J86); its usual tint without. */
-  opacity?: number
-  x: number
-  y: number
-  width: number
-  height: number
-}
+import type { Scene, SceneCard, SceneConnector, SceneGroup } from '../scene/scene'
+export type { Scene, SceneCard, SceneConnector, SceneGroup } from '../scene/scene'
 
 export { LIFELINE_KEY, REPLY_KEY, STEP_KEY } from './key'
-
-/** What the export draws: the open diagram. */
-export interface Scene {
-  /** What the drawing is titled: the diagram's type and scope (J93), "Container View: Online Shop". */
-  title: string
-  /** What the file is named after, when not the title: the view's short title, "Online Shop". */
-  file?: string
-  cards: readonly SceneCard[]
-  connectors: readonly SceneConnector[]
-  /** The frame around the parts of the object the diagram is about. */
-  /** `tag`: what the frame says the box is, beside its name (`frameTag`): «part def», else "[Container]". */
-  boundary?: { name: string; kind: ElementKind; tag?: string; instances?: string; x: number; y: number; width: number; height: number }
-  /** The boundary of the box around the opened one (J96), around the frame and the cards of its other parts. */
-  enclosing?: { name: string; kind: ElementKind; tag?: string; x: number; y: number; width: number; height: number }
-  /** The frames around cards (groups), as the canvas draws them under the cards. */
-  groups?: readonly SceneGroup[]
-  /** The lines from each sticky note that is stuck on a card to that card. */
-  tethers?: readonly { from: Point; to: Point }[]
-  /** The names of what the view leaves off (J94): said in a note under the diagram. */
-  leftOff?: readonly string[]
-  /** A flow drawn as a sequence diagram (J97): the dashed line down from each participant. */
-  lifelines?: readonly { x: number; top: number; bottom: number }[]
-  /** A UML sequence diagram (J107): its fragments, activations and destroyed lifelines; its lifelines and messages as a flow's sequence has them. */
-  interaction?: SceneInteraction
-  /** A UML timing diagram (J115): its bands, constraints and time axis; its cards and messages as cards and connectors. */
-  timing?: SceneTiming
-  /** What the key lists: only what is on the diagram (export/key.ts). */
-  key: DiagramKey
-  /** What the entries of the key mean, by their IDs (J92): the workspace's words. */
-  meanings?: Readonly<Record<string, string>>
-  /**
-   * The workspace's custom icons (#104), by their whole names: the sanitised picture, and its set,
-   * licence and author in words, which the file names in its `<metadata>` for each one it draws.
-   */
-  customIcons?: Readonly<Record<string, { svg: string; credit: string }>>
-}
 
 export interface SvgOptions {
   /** The width of a text in a CSS font, in pixels. */

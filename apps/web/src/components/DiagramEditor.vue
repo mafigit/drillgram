@@ -104,7 +104,6 @@ import {
   tagsOf,
   viewTitle,
   viewsOf,
-  diagramTitle,
   titleParts,
   contextViewOf,
   enclosingOf,
@@ -150,7 +149,6 @@ import {
   messageNumbers,
   placedMessages,
   interactionMessages,
-  SELF_MESSAGE,
   profilesOf,
   callableOperations,
   stereotypesAvailable,
@@ -238,6 +236,7 @@ import ModelTree from './ModelTree.vue'
 import RequirementsGrid from './RequirementsGrid.vue'
 import { interactionEventsOf, interactionLaidOf, sequenceOfView, timingLaidOf } from '../scene/layouts'
 import { keyOfView, perspectiveFadedOf } from '../scene/key'
+import { messagePoints, sceneOfView } from '../scene/scene'
 import type { MatrixCellShown } from './DependencyMatrix.vue'
 import FlowSteps from './FlowSteps.vue'
 import InteractionPanel from './InteractionPanel.vue'
@@ -326,7 +325,7 @@ import { readDrawioInBackground } from '../lib/drawioImport'
 import { sysmlPlaces } from '../lib/sysmlPlaces'
 import { sysmlViewPlaces } from '../lib/sysmlViewPlaces'
 import type { SysmlArrange } from '../lib/sysmlPlaces'
-import type { Scene, SceneConnector } from '../export/svg'
+import type { Scene } from '../export/svg'
 import { timingBoxes } from '../export/timingSvg'
 import { keyList } from '../export/key'
 import type { DiagramKey, KeyEntry } from '../export/key'
@@ -349,7 +348,7 @@ import { TOUR_BOX, TOUR_WORKSPACE } from '../tour/steps'
 import type { TourPlace, TourScene } from '../tour/steps'
 // The tutorials (Tutorial 2/11): the lesson beside the canvas and the catalogue.
 import type { Nav } from '@drillgram/model'
-import { customIcon, deletedText, iconSetInWords } from '@drillgram/model'
+import { customIcon, deletedText } from '@drillgram/model'
 import type { History } from '@drillgram/model'
 import LessonPanel from './tutorial/LessonPanel.vue'
 import { keepPreview, previewOfWorkspace } from '../lib/previews'
@@ -486,11 +485,6 @@ const title = computed(() => viewTitle(workspace.value, viewId.value))
 // The room the breadcrumb needs for the open box's name, and whether the bar has it (#70).
 const crumbList = useTemplateRef<{ $el: HTMLElement }>('crumbList')
 const { room: crumbRoom, tight: crumbTight } = useBreadcrumbRoom(() => crumbList.value?.$el, () => trail.value.map((entry) => entry.label).join('\n'))
-/**
- * The title C4 gives the diagram, its type and its scope (J93): "Container View: Online Shop".
- * The heading, the export and the text formats say it; file names keep the short `title`.
- */
-const fullTitle = computed(() => diagramTitle(workspace.value, viewId.value))
 const heading = computed(() => titleParts(workspace.value, viewId.value))
 /**
  * What the heading says to a screen reader (J155): as it is written, "System Landscape View:
@@ -5473,120 +5467,21 @@ function drawnConnector(link: { id: string; from: string; to: string }): { point
   return { points, ...(routed && { routed: drawn }) }
 }
 
-/** The points a message of a sequence diagram (J107) runs through: one to itself a loop. */
-function messagePoints(message: { direction: 'left' | 'right' | 'self'; x1: number; x2: number; y: number }): Point[] {
-  return (
-    message.direction === 'self'
-      ? [
-          { x: message.x1, y: message.y },
-          { x: message.x1 + SELF_MESSAGE.width, y: message.y },
-          { x: message.x1 + SELF_MESSAGE.width, y: message.y + SELF_MESSAGE.height },
-          { x: message.x1, y: message.y + SELF_MESSAGE.height },
-        ]
-      : [
-          { x: message.x1, y: message.y },
-          { x: message.x2, y: message.y },
-        ]
-  )
-}
 
+/** The open view as the export draws it and an agent reads it (scene/scene.ts). */
 function exportScene(): Scene {
-  // As the canvas draws it (`drawnCard`, `drawnConnector`).
-  const box = drawnCard
-  const told = sequence.value
-  const laid = interactionLaid.value
-  const timed = timingLaid.value
-  const connectors = links.value.flatMap((link): SceneConnector[] => {
-    if (!Object.hasOwn(view.value.positions, link.from) || !Object.hasOwn(view.value.positions, link.to)) return []
-    const { points, routed: drawn } = drawnConnector(link)
-    const routed = drawn !== undefined
-    const line = routePath(points)
-    const corner = routed ? drawn.labelAt : undefined
-    const labelAt =
-      corner && link.label
-        ? { x: corner.x + labelSize(link.label).width / 2, y: corner.y + labelSize(link.label).height / 2 }
-        : { x: line.labelX, y: line.labelY }
-    return [{ path: line.path, points, label: link.label, labelAt, ...(link.colour && { colour: link.colour }), ...(link.line && { line: link.line }), ...(link.lifted && { lifted: true }), ...(link.uml && { uml: link.uml }), ...(link.sysml && { sysml: link.sysml }) }]
-  })
-  for (const message of told?.messages ?? []) {
-    const points = [
-      { x: message.x1, y: message.y },
-      { x: message.x2, y: message.y },
-    ]
-    connectors.push({
-      path: `M ${message.x1} ${message.y} H ${message.x2}`,
-      points,
-      label: message.label,
-      labelAt: { x: message.labelBox.x + message.labelBox.width / 2, y: message.labelBox.y + message.labelBox.height / 2 },
-      ...(message.reply && { line: 'dashed' as const }),
-    })
-  }
-  // A UML sequence diagram's messages (J107): a reply and a create dashed; one to itself a loop.
-  for (const message of laid?.messages ?? []) {
-    const points = messagePoints(message)
-    connectors.push({
-      path: `M ${points.map((p) => `${p.x} ${p.y}`).join(' L ')}`,
-      points,
-      label: message.text,
-      labelAt: { x: message.labelBox.x + message.labelBox.width / 2, y: message.labelBox.y + message.labelBox.height / 2 },
-      ...((message.kind === 'reply' || message.kind === 'create') && { line: 'dashed' as const }),
-    })
-  }
-  // A UML timing diagram's messages (J115): at their times, from line to line; a reply and a create dashed.
-  for (const message of timed?.messages ?? []) {
-    connectors.push({
-      path: `M ${message.points.map((p) => `${p.x} ${p.y}`).join(' L ')}`,
-      points: message.points,
-      label: message.text,
-      labelAt: { x: message.labelBox.x + message.labelBox.width / 2, y: message.labelBox.y + message.labelBox.height / 2 },
-      ...((message.kind === 'reply' || message.kind === 'create') && { line: 'dashed' as const }),
-    })
-  }
-  for (const link of boundaryLinks.value) {
-    connectors.push({ path: link.path, points: [], label: link.label || undefined, labelAt: { x: link.labelX, y: link.labelY }, toFrame: true })
-  }
+  return sceneOfView(workspace.value, viewId.value, sceneInput())
+}
+/** What a view's scene is made from here (scene/scene.ts): the reader's lens, the engine's routes, the decisions and the icon library. */
+function sceneInput() {
   return {
-    title: fullTitle.value,
-    file: title.value,
-    cards: nodes.value.map((node) => ({ ...box(node.id), ...node.data, ...(perspectiveFaded.value.has(node.id) && { faded: true }) })),
-    // What the view leaves off (J94).
-    ...(leftOff.value.length > 0 && { leftOff: leftOff.value.map((each) => each.name) }),
-    // The workspace's own icons (#104), with whose they are.
-    ...(workspace.value.iconSets?.length && {
-      customIcons: Object.fromEntries(workspace.value.iconSets.flatMap((set) => Object.entries(set.icons).map(([name, svg]) => [`${set.prefix}:${name}`, { svg, credit: iconSetInWords(set) }]))),
-    }),
-    connectors,
-    tethers: tethers.value.map(({ from, to }) => ({ from, to })),
-    ...(told && { lifelines: told.lifelines.map(({ x, top, bottom }) => ({ x, top, bottom })) }),
-    ...(laid && {
-      lifelines: laid.lifelines.map(({ x, top, bottom }) => ({ x, top, bottom })),
-      interaction: {
-        fragments: laid.fragments,
-        activations: laid.activations,
-        destroyed: laid.lifelines.filter((l) => l.destroyed).map((l) => ({ x: l.x, y: l.bottom })),
-        events: interactionEvents.value.map(({ x, y, name }) => ({ x, y, name })),
-      },
-    }),
-    ...(timed && { timing: { bands: timed.bands, constraints: timed.constraints, axis: timed.axis } }),
-    boundary: boundary.value,
-    ...(enclosure.value && {
-      enclosing: { name: enclosure.value.name, kind: enclosure.value.kind, tag: enclosure.value.tag, x: enclosure.value.x, y: enclosure.value.y, width: enclosure.value.width, height: enclosure.value.height },
-    }),
-    // Outer frames first (`groupFrames` keeps that order), so the export draws them under the frames in them.
-    groups: groupFrames.value.map(({ name, type, style, colour, opacity, x, y, width, height }) => ({
-      name,
-      ...(type && { type }),
-      ...(style && { style }),
-      ...(colour && { colour }),
-      ...(opacity !== undefined && { opacity }),
-      x,
-      y,
-      width,
-      height,
-    })),
-    // The picture draws classifiers and the ends of UML relationships as the canvas does (issue #41).
-    key: { ...diagramKey.value, decisions: undefined, relationships: links.value.some((link) => !link.uml) && !flowView.value },
-    meanings: keyMeanings.value,
+    reader: { hidden: hiddenByTags.value, notesHidden: notesHidden.value, perspective: perspectiveGroup.value },
+    labelSize,
+    routes: routes.value,
+    frameRoutes: frameRoutes.value,
+    decisions: decisionsCounted.value,
+    iconTitle: (name: string) => iconLibrary.value?.get(name)?.title ?? name,
+    locked: frozen.value,
   }
 }
 

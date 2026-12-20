@@ -199,6 +199,32 @@ const BREAKS: ((w: any) => void)[] = [
   (w) => (w.model.objects[0].technology = null),
 ]
 
+/** The figures of a drawing (J181), each of the form it keeps: a path, an ellipse, a text, an image. */
+const GOOD_FIGURES: unknown[] = [
+  { type: 'path', d: 'M0 0 L10 10 C 1,2 3,4 5e1,6 Z', stroke: '#333', strokeWidth: 2, dash: 'dashed' },
+  { type: 'ellipse', cx: 20, cy: 20, rx: 10, ry: 5, fill: 'red', opacity: 0.5, stroke: 'currentColor' },
+  { type: 'text', x: 2, y: 3, text: 'Hi\nthere', size: 12, align: 'center', colour: '#ffffff80', width: 50 },
+  { type: 'image', x: 0, y: 0, width: 10, height: 10, href: 'data:image/png;base64,iVBORw0KGgo=', opacity: 1 },
+]
+/** A drawing made not of that form, in one place each. */
+const ODD_FIGURES: ((svg: { parts: unknown[] }) => unknown)[] = [
+  (svg) => ({ ...svg, parts: [...svg.parts, { type: 'path', d: 'M0 0 url(x)' }] }),
+  (svg) => ({ ...svg, parts: [...svg.parts, { type: 'ellipse', cx: 1, cy: 1, rx: 1, ry: 1, stroke: 'red;x' }] }),
+  (svg) => ({ ...svg, parts: [...svg.parts, { type: 'image', x: 0, y: 0, width: 1, height: 1, href: 'http://example.org/a.png' }] }),
+  (svg) => ({ ...svg, parts: [...svg.parts, { type: 'image', x: 0, y: 0, width: 1, height: 1, href: 'data:image/png;base64,AAA===' }] }),
+  (svg) => ({ ...svg, parts: [...svg.parts, { type: 'ellipse', cx: 1, cy: 1, rx: 1, ry: 1, opacity: 2 }] }),
+  (svg) => ({ ...svg, parts: [...svg.parts, { type: 'text', x: 1, y: 1, text: 'x', size: 0 }] }),
+  (svg) => ({ ...svg, parts: [...svg.parts, { type: 'text', x: 1, y: 1, text: 'x', size: 9, align: 'top' }] }),
+  (svg) => ({ ...svg, parts: [...svg.parts, { type: 'text', x: 1, y: 1, text: 'x', size: 9, colour: '#12345' }] }),
+  (svg) => ({ ...svg, parts: [...svg.parts, { type: 'path', d: 'M0 0', dash: 'wavy' }] }),
+  (svg) => ({ ...svg, parts: [...svg.parts, { type: 'path', d: 'M0 0', strokeWidth: -1 }] }),
+  (svg) => ({ ...svg, parts: [...svg.parts, { type: 'rect', x: 0 }] }),
+  (svg) => ({ ...svg, parts: [...svg.parts, { type: 'ellipse', cx: 1, cy: 'a', rx: 1, ry: 1 }] }),
+  (svg) => ({ ...svg, width: -1 }),
+  (svg) => ({ ...svg, parts: 'none' }),
+  () => 'a drawing',
+]
+
 /** Values a load may carry where UML, SysML or an interaction says something: some of the right form, most not. */
 const ODD_VALUES: unknown[] = [undefined, null, '', ' ', 'x', 'a\nb', 'a\rb', ' two words ', 'x.y-z_1', 'a b!', 'value', 'in', 'flow', 'ref', 'sync', 'public', 'ViewUsage', 'PartUsage', true, false, 0, -1, 2, 1.5, [], ['x'], [''], [3], [0, 2], {}, { name: 'x' }, { name: '' }, { name: 'x', written: ' ' }, { source: 's', path: [0] }]
 /** Keys a part of that data may have, on what it may not, or with what it may not hold. */
@@ -289,7 +315,13 @@ const DATA_SWEPT: unknown[] = (() => {
     ...structuredClone(ws),
     sysmlSources: [{ id: 's1', text: 'part def A;\npart def B;', view: 'landscape', layout: '{}', context: ['x'], files: [{ name: 'a.sysml', start: 0 }, { name: 'b.sysml', start: 12 }], unmapped: ['comment'] }],
   }))
-  const bases = [...holding, ...texts].sort((a, b) => JSON.stringify(a).length - JSON.stringify(b).length)
+  // A box kept as drawn (J181), every figure in its drawing, on the smallest of them.
+  const drawn = holding.slice(0, 1).map((ws) => {
+    const w = structuredClone(ws)
+    w.model.objects[0] = { ...w.model.objects[0]!, svg: { width: 120, height: 80, parts: structuredClone(GOOD_FIGURES) }, drawnText: true } as (typeof w.model.objects)[number]
+    return w
+  })
+  const bases = [...holding, ...texts, ...drawn].sort((a, b) => JSON.stringify(a).length - JSON.stringify(b).length)
   type Path = (string | number)[]
   /** What a part of the data is, for its kind of spot: its metaclass, kind, operator or type. */
   const said = (value: unknown) => (isObject(value) ? ['metaclass', 'kind', 'operator', 'type'].map((k) => (typeof value[k] === 'string' ? value[k] : '')).join('/') : '')
@@ -301,7 +333,7 @@ const DATA_SWEPT: unknown[] = (() => {
       else if (isObject(value)) Object.keys(value).forEach((k) => walk(value[k], [...path, k], `${kind}.${k}${said(value[k])}`))
     }
     for (const [list, of] of [[base.model.objects, 'object'], [base.model.connections, 'line']] as const)
-      list.forEach((box: any, i: number) => ['uml', 'sysml'].forEach((key) => box[key] !== undefined && walk(box[key], ['model', of === 'object' ? 'objects' : 'connections', i, key], `${of}.${key}:${said(box[key])}`)))
+      list.forEach((box: any, i: number) => ['uml', 'sysml', 'svg', 'drawnText'].forEach((key) => box[key] !== undefined && walk(box[key], ['model', of === 'object' ? 'objects' : 'connections', i, key], `${of}.${key}:${said(box[key])}`)))
     base.views.forEach((view: any, i: number) => ['sysml', 'interaction'].forEach((key) => view[key] !== undefined && walk(view[key], ['views', i, key], `view.${key}`)))
     if (base.sysmlSources !== undefined) walk(base.sysmlSources, ['sysmlSources'], 'sources')
     for (const [id, one] of Object.entries(base.interactions ?? {})) walk(one, ['interactions', id], 'interaction')
@@ -2017,7 +2049,7 @@ function importsOf(ws: Workspace): fc.Arbitrary<object>[] {
       states: fc.array(fc.record({ lifeline: fc.nat({ max: 3 }), at: fc.nat({ max: 9 }), state: fc.constantFrom('idle', 'busy', ' on ') }), { maxLength: 3 }),
       constraints: fc.array(fc.record({ lifeline: fc.nat({ max: 3 }), from: fc.nat({ max: 9 }), to: maybe(fc.nat({ max: 9 })), text: fc.constantFrom('< 5s', '{d < 3}', ' t < 2 ') }), { maxLength: 2 }),
       referred: fc.array(fc.record({ name: fc.constantFrom('Pay', ' Refund ', ''), sysml: fc.boolean(), owner: maybe(fc.nat({ max: 3 })), parts: fc.uniqueArray(fc.constantFrom('Shop', 'Bank', ...known), { minLength: 1, maxLength: 2 }), message: fc.boolean() }), { maxLength: 2 }),
-      fault: fc.oneof({ arbitrary: fc.constant(-1), weight: 3 }, { arbitrary: fc.nat({ max: 5 }), weight: 1 }),
+      fault: fc.oneof({ arbitrary: fc.constant(-1), weight: 3 }, { arbitrary: fc.nat({ max: 9 }), weight: 1 }),
     })
     .map(({ notation, title, parts, kinds, messages, fragments, values, states, constraints, referred, fault }) => {
       const lifeline = (i: number) => `p${i % parts.length}`
@@ -2049,17 +2081,52 @@ function importsOf(ws: Workspace): fc.Arbitrary<object>[] {
       )
       const diagram: Record<string, any> = { level: 'context', elements, relationships: [], interaction, ...(notation && { notation }), ...(title !== undefined && { title }), ...(referred.length > 0 && { referred: named }) }
       // One fault: a lifeline of no element, a message from none, a fragment's id twice, a ref
-      // naming an interaction not there, an operand of a ref, a state change at no time.
+      // naming an interaction not there, an operand of a ref, a state change at no time; or one
+      // more it names with a box twice, a lifeline of a box of the diagram not its own, a notation
+      // of none, or an owner not on the diagram.
       if (fault === 0) interaction.lifelines = [...(interaction.lifelines as object[]), { object: 'nobody' }]
       if (fault === 1 && said.length > 0) said[0]!.from = 'nobody'
       if (fault === 2 && combined.length > 0) combined.push({ ...combined[0]! })
       if (fault === 3) diagram.referred = { ...named, r9: { name: 'X', boxes: [{ id: '1q', kind: 'box', name: 'X' }], interaction: { lifelines: [], fragments: [] } } }
-      if (fault === 4 && combined.length > 0) combined[0] = { ...combined[0]!, operator: 'ref', operands: [{ fragments: [] }] }
+      if (fault === 4 && combined.length > 0) combined[0] = { ...combined[0]!, operator: 'ref', operands: [{ fragments: [] }] } as (typeof combined)[number]
       if (fault === 5) interaction.stateChanges = [{ id: 's1', lifeline: 'p0', at: -1, state: 'x' }]
+      const more = { name: 'X', boxes: [{ id: 'q0', kind: 'box', name: 'X' }], interaction: { lifelines: [{ object: 'q0' }], fragments: [] } }
+      if (fault === 6) diagram.referred = { ...named, r9: { ...more, boxes: [...more.boxes, ...more.boxes] } }
+      if (fault === 7) diagram.referred = { ...named, r9: { ...more, interaction: { lifelines: [{ object: 'q0' }, { object: 'p0' }], fragments: [] } } }
+      if (fault === 8) diagram.referred = { ...named, r9: { ...more, notation: 'umlNothing' } }
+      if (fault === 9) diagram.referred = { ...named, r9: { ...more, owner: 'nobody' } }
       interaction.fragments = [...said, ...combined]
       return diagram
     })
+  // Boxes kept as drawn (J181) and text a drawing's (J180), as a drawing's import brings them; one
+  // figure in four not of the form a drawing keeps.
+  const drawnDiagram = fc
+    .record({
+      boxes: fc.array(
+        fc.record({
+          name: fc.constantFrom('Cloud', ' Sketch ', 'Logo', ''),
+          parts: fc.subarray([0, 1, 2, 3], { minLength: 1 }),
+          drawnText: maybe(fc.constant(true)),
+          drawn: fc.boolean(),
+        }),
+        { minLength: 1, maxLength: 4 },
+      ),
+      lines: fc.array(fc.tuple(fc.nat({ max: 3 }), fc.nat({ max: 3 })), { maxLength: 3 }),
+      // The fault, in one diagram in four: a figure not of its form, or text a drawing's said otherwise.
+      fault: fc.oneof({ arbitrary: fc.constant(-1), weight: 3 }, { arbitrary: fc.nat({ max: ODD_FIGURES.length + 1 }), weight: 1 }),
+    })
+    .map(({ boxes, lines, fault }) => {
+      const elements = boxes.map((box, i) => {
+        const parts: unknown[] = box.parts.map((at) => GOOD_FIGURES[at])
+        let svg: unknown = { width: 120, height: 80, parts }
+        if (i === 0 && fault >= 0 && fault < ODD_FIGURES.length) (box.drawn = true), (svg = ODD_FIGURES[fault]!(structuredClone(svg) as { parts: unknown[] }))
+        if (i === 0 && fault >= ODD_FIGURES.length) box.drawnText = [false, 'yes'][fault - ODD_FIGURES.length] as true
+        return { id: `d${i}`, kind: 'box', name: box.name, ...(box.drawn && { svg }), ...(box.drawnText !== undefined && { drawnText: box.drawnText }) }
+      })
+      return { level: 'context', elements, relationships: lines.filter(([a, b]) => a < elements.length && b < elements.length && a !== b).map(([a, b]) => ({ from: `d${a}`, to: `d${b}` })) }
+    })
   const diagram = fc.oneof(
+    { arbitrary: drawnDiagram, weight: 3 },
     { arbitrary: interacted, weight: 4 },
     { arbitrary: made, weight: 3 },
     { arbitrary: clean, weight: 4 },
@@ -2257,6 +2324,35 @@ describe('the core against the reference, on random logs', () => {
     expect(seen.named).toBeGreaterThan(150)
     expect(seen.same).toBeGreaterThan(80)
     expect(seen.unported).toBeLessThan(seen.changed / 10)
+  }, 300_000)
+
+  it('imports drawings kept as drawn as the reference does', () => {
+    // On plain starts and those of UML, the diagrams of boxes kept as drawn (J181) and text a
+    // drawing's (J180) drawn from the boxes' family, a figure in four not of a drawing's form.
+    const on = [...plainStarts.filter((ws) => umlish(ws) > 0).slice(0, 2), ...plainStarts.slice(0, 4)]
+    const seen = { changed: 0, same: 0, unported: 0, drawn: 0 }
+    const drawing = (diagram: unknown) => /"(svg|drawnText)"/.test(JSON.stringify(diagram))
+    for (const [i, start] of on.entries()) {
+      const events = fc.sample(importsOf(start)[0]!, { seed: 20261222 + i, numRuns: 1000 }) as WorkspaceEvent[]
+      for (const event of events.filter((e) => drawing((e as { diagram?: unknown }).diagram))) {
+        const answer = core.apply(JSON.stringify({ workspace: start, event }))
+        if ('unported' in answer) {
+          // Only places the import's own random keys make odd are not ported, never a drawing.
+          expect(answer.unported, JSON.stringify(event).slice(0, 400)).toMatch(/place/)
+          seen.unported++
+          continue
+        }
+        const after = applyEvent(start, event)
+        expect('same' in answer, JSON.stringify(event).slice(0, 400)).toBe(after === start)
+        if ('workspace' in answer) expect(canonical(answer.workspace), JSON.stringify(event).slice(0, 400)).toBe(canonical(after))
+        seen[after === start ? 'same' : 'changed']++
+        if (after.model.objects.some((o) => o.svg !== undefined && !start.model.objects.includes(o))) seen.drawn++
+      }
+    }
+    // About 440 change the start, 340 of them with a box kept as drawn, and 200 do not (2026-12-20).
+    expect(seen.changed).toBeGreaterThan(300)
+    expect(seen.drawn).toBeGreaterThan(250)
+    expect(seen.same).toBeGreaterThan(100)
   }, 300_000)
 
   it('has workspaces to start from', () => {

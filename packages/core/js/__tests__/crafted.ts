@@ -560,13 +560,83 @@ const broughtWith = (ws: Workspace, id: string, key: 'uml' | 'sysml', data: obje
   ({ type: 'workspaceBrought', workspace: { ...ws, model: { ...ws.model, objects: ws.model.objects.map((o) => (o.id === id ? { ...o, [key]: { ...o[key], ...data } } : o)) } } }) as WorkspaceEvent
 const classA = () => played(added('landscape', 'box', 'A', { details: { uml: { metaclass: 'Class' } } }))
 const constraintK = () => played(added('landscape', 'box', 'K', { details: { shape: 'stickyNote', uml: { metaclass: 'Constraint', specification: 'x > 0', connection: 'a.b' } } }))
+/** Two boxes A and B and a line between them, of this data. */
+const linedAB = () => {
+  const ws = played(added('landscape', 'box', 'A'), added('landscape', 'box', 'B'))
+  return played(added('landscape', 'box', 'A'), added('landscape', 'box', 'B'), line('landscape', idOf(ws, 'A'), idOf(ws, 'B')))
+}
+/** A workspace brought whole, the data of its first line set first. */
+const broughtLine = (key: 'uml' | 'sysml', data: object): WorkspaceEvent => {
+  const ws = linedAB()
+  return { type: 'workspaceBrought', workspace: { ...ws, model: { ...ws.model, connections: ws.model.connections.map((c, i) => (i === 0 ? { ...c, [key]: data } : c)) } } } as WorkspaceEvent
+}
+/** A box P of SysML of a metaclass. */
+const sysmlOf = (metaclass: string) => played(added('landscape', 'box', 'P', { details: { sysml: { metaclass } } }))
 const LOADS_CRAFTED: Crafted[] = [
+  ...['inout', 'sideways'].map((direction) => ({ why: `a load of an operation with a parameter ${direction}`, workspace: played(), event: broughtWith(classA(), 'A', 'uml', { operations: [{ name: 'f', parameters: [{ name: 'p', direction }] }] }) })),
+  ...['private', 'protected'].map((visibility) => ({ why: `a load of a package import ${visibility}`, workspace: played(), event: broughtLine('uml', { metaclass: 'PackageImport', visibility }) })),
+  ...[{ kind: 'flow', from: 'a', to: 'b', isReversed: true }, { kind: 'flow', from: 'a', to: 'b', isReversed: 'yes' }, { kind: 'message', from: 'a', to: 'b' }, { kind: 'flow', from: 'a' }].map((flow) => ({
+    why: `a load of a junction carrying a flow ${JSON.stringify(flow)}`,
+    workspace: played(),
+    event: broughtWith(sysmlOf('ConnectionUsage'), 'P', 'sysml', { flows: [flow] }),
+  })),
+  ...[
+    { subject: { name: 's', type: 'T' }, require: [{ expression: 'x > 1' }], assume: [{ name: 'a', written: 'a' }], stakeholders: [{ name: 'u', multiplicity: '1' }], frames: ['f', { name: 'g', written: 'g()' }] },
+    { subject: { name: 's', type: 3 } },
+    { require: [{}] },
+    { require: [{ expression: 3 }] },
+    { assume: [{}] },
+    { stakeholders: [{ name: 'u', multiplicity: 3 }] },
+    { frames: [3] },
+    { frames: [{ name: 'g', written: 3 }] },
+  ].map((data) => ({ why: `a load of a requirement with ${JSON.stringify(data)}`, workspace: played(), event: broughtWith(sysmlOf('RequirementDefinition'), 'P', 'sysml', data) })),
+  ...[{ kind: 'message', text: 'go' }, { kind: 'call' }, { kind: 'flow', text: 3 }].map((flow) => ({ why: `a load of a connection carrying a flow ${JSON.stringify(flow)}`, workspace: played(), event: broughtLine('sysml', { metaclass: 'ConnectionUsage', flows: [flow] }) })),
   { why: 'a load of a class abstract or not: false is no flag', workspace: played(), event: broughtWith(classA(), 'A', 'uml', { isAbstract: false }) },
   { why: 'a load of an attribute typed by a number', workspace: played(), event: broughtWith(classA(), 'A', 'uml', { attributes: [{ name: 'a', type: 3 }] }) },
   { why: 'a load of an interaction use naming an interaction by an id with a dot', workspace: played(), event: broughtWith(classA(), 'A', 'uml', { metaclass: 'InteractionUse', interaction: 'x.y' }) },
   { why: 'a load of a constraint naming its connection by an id with a dot', workspace: played(), event: broughtWith(constraintK(), 'K', 'uml', {}) },
   { why: 'a load of a constraint naming its connection by an empty id', workspace: played(), event: broughtWith(constraintK(), 'K', 'uml', { connection: '' }) },
   { why: 'a load of a SysML origin at a place between two members', workspace: played(), event: broughtWith(played(added('landscape', 'box', 'P', { details: { sysml: { metaclass: 'PartDefinition' } } })), 'P', 'sysml', { origin: { source: 's1', path: [1.5] } }) },
+]
+
+/** A diagram imported of one box kept as drawn (J181), its drawing of these figures and more. */
+const drawnOf = (parts: unknown, more: object = {}): WorkspaceEvent => imported('landscape', [el('d', 'box', 'Drawn', { svg: { width: 120, height: 80, parts, ...more } })])
+const ellipse = (more: object = {}) => ({ type: 'ellipse', cx: 1, cy: 1, rx: 1, ry: 1, ...more })
+const text = (more: object = {}) => ({ type: 'text', x: 1, y: 1, text: 'x', size: 9, ...more })
+const image = (href: string, more: object = {}) => ({ type: 'image', x: 0, y: 0, width: 1, height: 1, href, ...more })
+const DRAWINGS_CRAFTED: Crafted[] = [
+  ...[1_000_000, 1_000_001].map((length) => ({ why: `a path of ${length} letters, all but one a space that is two bytes`, workspace: played(), event: drawnOf([{ type: 'path', d: `M${'\u00a0'.repeat(length - 1)}` }]) })),
+  ...[100_000, 100_001].map((length) => ({ why: `a text of ${length} letters of two bytes each`, workspace: played(), event: drawnOf([text({ text: 'é'.repeat(length) })]) })),
+  ...[20_000, 20_001].map((count) => ({ why: `a drawing of ${count} figures`, workspace: played(), event: drawnOf(Array.from({ length: count }, () => ellipse())) })),
+  ...['#fff8', '#a1b2c3', '#A1B2C3d4', 'abcdefghijklmnopqrst', 'abcdefghijklmnopqrstu', 'ab', 'red1', '#ggg', '#12'].map((colour) => ({ why: `a colour ${colour}`, workspace: played(), event: drawnOf([ellipse({ fill: colour })]) })),
+  ...['M0 0 X1', 'M 1e2 2E1 l-1+2', 'M0\t0\n1\u20281\ufeff', 'M0 0 #'].map((d) => ({ why: `a path ${JSON.stringify(d)}`, workspace: played(), event: drawnOf([{ type: 'path', d }]) })),
+  ...['data:image/png;base64,ab+/cd==', 'data:image/png;base64,ab-cd', 'data:image/png;base64,ab/c', 'data:image/png;base64,ab+c', 'data:image/svg+xml;base64,PHN2Zz4=', 'data:image/bmp;base64,AA==', 'data:image/png;AA==', 'data:text/plain;base64,AA==', 'data:image/png;base64,', 'data:image/jpeg;base64,AA=A'].map((href) => ({ why: `an image at ${href}`, workspace: played(), event: drawnOf([image(href)]) })),
+  ...[-0.5, 0, 1, 1.01].map((opacity) => ({ why: `figures at an opacity of ${opacity}`, workspace: played(), event: drawnOf([text({ opacity }), image('data:image/png;base64,AA==', { opacity })]) })),
+  { why: 'a text at an opacity out of range', workspace: played(), event: drawnOf([text({ opacity: -1 })]) },
+  { why: 'an image at an opacity out of range', workspace: played(), event: drawnOf([image('data:image/png;base64,AA==', { opacity: 3 })]) },
+  { why: 'a text with paint it does not read', workspace: played(), event: drawnOf([text({ stroke: 'no;colour', fill: '#1', dash: 'wavy', strokeWidth: -2 })]) },
+  { why: 'a path dotted', workspace: played(), event: drawnOf([{ type: 'path', d: 'M0 0', dash: 'dotted', strokeWidth: 0 }]) },
+  { why: 'a path filled with no colour', workspace: played(), event: drawnOf([{ type: 'path', d: 'M0 0', fill: 'red;' }]) },
+  { why: 'an ellipse of a negative radius across', workspace: played(), event: drawnOf([ellipse({ rx: -1 })]) },
+  { why: 'an ellipse of a negative radius down', workspace: played(), event: drawnOf([ellipse({ ry: -1 })]) },
+  { why: 'an ellipse with no radius down', workspace: played(), event: drawnOf([ellipse({ ry: undefined })]) },
+  { why: 'an ellipse of no radius', workspace: played(), event: drawnOf([ellipse({ rx: 0, ry: 0, cx: -3, cy: -4 })]) },
+  { why: 'an ellipse dashed', workspace: played(), event: drawnOf([ellipse({ dash: 'dashed' })]) },
+  { why: 'an ellipse with dashes neither dashed nor dotted', workspace: played(), event: drawnOf([ellipse({ dash: 'long' })]) },
+  { why: 'a text with no place down', workspace: played(), event: drawnOf([text({ y: 'x' })]) },
+  { why: 'a text of a negative width', workspace: played(), event: drawnOf([text({ width: -1 })]) },
+  { why: 'a text lined up right, no wider than nothing', workspace: played(), event: drawnOf([text({ align: 'right', width: 0 })]) },
+  { why: 'a text lined up left', workspace: played(), event: drawnOf([text({ align: 'left', colour: 'Blue' })]) },
+  { why: 'an image of no height', workspace: played(), event: drawnOf([image('data:image/png;base64,AA==', { height: -1 })]) },
+  { why: 'an image with no place across', workspace: played(), event: drawnOf([image('data:image/png;base64,AA==', { x: null })]) },
+  { why: 'a figure that is a number', workspace: played(), event: drawnOf([3]) },
+  { why: 'a drawing of no height', workspace: played(), event: drawnOf([], { height: -1 }) },
+  { why: 'a drawing of no figures and no size', workspace: played(), event: drawnOf([], { width: 0, height: 0 }) },
+  { why: 'a drawing whose size is no number', workspace: played(), event: drawnOf([], { width: '1' }) },
+  { why: 'a figure of no type', workspace: played(), event: drawnOf([{ d: 'M0 0' }]) },
+  { why: 'a box kept as drawn brought in a workspace', workspace: played(), event: { type: 'workspaceBrought', workspace: { ...classA(), model: { ...classA().model, objects: classA().model.objects.map((o) => ({ ...o, svg: { width: 1, height: 1, parts: [ellipse()] }, drawnText: true })) } } } as WorkspaceEvent },
+  { why: 'a box kept as drawn badly brought in a workspace', workspace: played(), event: { type: 'workspaceBrought', workspace: { ...classA(), model: { ...classA().model, objects: classA().model.objects.map((o) => ({ ...o, svg: { width: 1, height: 1, parts: [ellipse({ rx: -1 })] } })) } } } as WorkspaceEvent },
+  { why: 'a box kept as drawn among others, its text a drawing\'s', workspace: played(added('landscape', 'box', 'Old')), event: imported('landscape', [el('a', 'box', 'A'), el('d', 'box', 'Drawn', { svg: { width: 50, height: 40, parts: [ellipse()] }, drawnText: true })], [{ from: 'a', to: 'd' }]) },
 ]
 
 export const CRAFTED: Crafted[] = [
@@ -1190,4 +1260,5 @@ export const CRAFTED: Crafted[] = [
   },
   ...SYSML_CRAFTED,
   ...LOADS_CRAFTED,
+  ...DRAWINGS_CRAFTED,
 ]

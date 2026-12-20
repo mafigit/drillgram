@@ -23,7 +23,11 @@ again), and the two are compared: the entry, where the editor is, the floor of u
 comments and the workspace shown. A difference, or a core that does not load, is an error on the
 console, and every journey fails on one (`coreAgrees` in `e2e/fixtures.ts`). So every journey checks
 the core in a real browser on every change it makes. The build that is shipped leaves the core
-out (the branch in `main.ts` is dead there) until the core is the truth.
+out until the core is the truth: `build-only` and `build:browser` do not build it, the branch in
+`main.ts` that loads it is dead there, and `coreBeside.ts` takes even its comparison
+(`canonical`) in with the core, so nothing there needs `packages/core` (the image's `Dockerfile`
+has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/serve-browser`,
+`dev` and the unit tests build the core first.
 
 ## The rule: the reference decides
 

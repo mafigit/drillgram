@@ -11,6 +11,7 @@ port=${1:?give the port}
 
 # The core in Rust runs beside the model in what the journeys run against (#111): any difference
 # is an error they fail on (e2e/fixtures.ts).
+pnpm --filter @drillgram/core build:core
 VITE_CORE_BESIDE=1 pnpm run build-only
 
 server=${DRILLGRAM_SERVER_BIN:-}

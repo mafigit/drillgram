@@ -4,16 +4,16 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { ROOT_VIEW_ID, emptyWorkspace, record, startHistory } from '@drillgram/model'
 import type { History, WorkspaceEvent } from '@drillgram/model'
 import { loadCore } from '@drillgram/core'
-import type { Core } from '@drillgram/core'
-import { DIFFERS, besideCore, changeEntry, commentEntry, coreBeside, moveEntry, replay, restoreEntry } from '../coreBeside'
+import { canonical, firstDifference } from '@drillgram/core/canonical'
+import { DIFFERS, besideCore, type CoreToCompare, changeEntry, commentEntry, coreBeside, moveEntry, replay, restoreEntry } from '../coreBeside'
 
 const AT = '2026-01-01T09:00:00.000Z'
 const add = (name: string): WorkspaceEvent => ({ type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'softwareSystem', name })
 
-let core: Core
+let core: CoreToCompare
 beforeAll(async () => {
   // The tests run in apps/web.
-  core = await loadCore(await readFile(join(process.cwd(), '../../packages/core/pkg/drillgram_core.wasm')))
+  core = { ...(await loadCore(await readFile(join(process.cwd(), '../../packages/core/pkg/drillgram_core.wasm')))), canonical, firstDifference }
 })
 
 afterEach(() => {

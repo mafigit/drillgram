@@ -1,7 +1,7 @@
 import { changeEntry as modelChange, commentEntry as modelComment, moveEntry as modelMove, replay as modelReplay, restoreEntry as modelRestore, startHistory, emptyWorkspace, undoFloor } from '@drillgram/model'
 import type { ChangeAuthor, CommentEvent, History, LogEntry, WorkspaceEvent } from '@drillgram/model'
 import type { Core, HistoryOperation, HistoryView } from '@drillgram/core'
-import { canonical, firstDifference } from '@drillgram/core/canonical'
+import type { canonical as Canonical, firstDifference as FirstDifference } from '@drillgram/core/canonical'
 
 // The core in Rust beside the TypeScript code (#111, stage 3 of #105): every history the editor's
 // log makes is made in the core too, by the same operation, and the two are compared. A
@@ -12,7 +12,16 @@ import { canonical, firstDifference } from '@drillgram/core/canonical'
 /** How an error of the comparison begins. */
 export const DIFFERS = 'drillgram core differs:'
 
-let core: Core | undefined
+/**
+ * The core, with how its answers are compared. Both come in with it (`lib/coreLoad.ts`), so that
+ * a build without the core, the one that is shipped, holds nothing of it.
+ */
+export type CoreToCompare = Core & { canonical: typeof Canonical; firstDifference: typeof FirstDifference }
+
+let core: CoreToCompare | undefined
+/** Only while a core is beside the model. */
+const canonical = (value: unknown) => core!.canonical(value)
+const firstDifference = (a: unknown, b: unknown) => core!.firstDifference(a, b)
 
 /** The core's history of each history it was compared on, the newest last: a few are kept, the rest freed. */
 const handles = new Map<History, number>()
@@ -20,7 +29,7 @@ const handles = new Map<History, number>()
 const KEPT = 16
 
 /** Compares from now on, with this core. */
-export function besideCore(loaded: Core | undefined): void {
+export function besideCore(loaded: CoreToCompare | undefined): void {
   if (core) for (const handle of handles.values()) core.histories.free(handle)
   handles.clear()
   core = loaded

@@ -271,4 +271,4 @@ their own.
 `bin/build test` runs the Rust tests first. Rust as in `mise.toml`. The crossing is the engine's:
 text in, text out (`src/wasm.rs`, `js/index.ts`), no generated glue. In the check's image the
 core is built in a stage of its own and `DRILLGRAM_CORE_PREBUILT=1` only checks it is there;
-the crates' licences come from `DRILLGRAM_CORE_CRATES` ([licences.md](licences.md)).
+the crates' licences come from `DRILLGRAM_CORE_CRATES` ([licences.md](licences.md)). The Apple apps link it in as a static library through `apps/apple/core` ([apple.md](apple.md)).

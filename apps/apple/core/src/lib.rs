@@ -1,0 +1,60 @@
+//! The core for the Apple apps: `packages/core` linked in as a static library.
+//!
+//! One C function, `dg_ask`: a function of the core by name and its request as UTF-8 JSON in, its
+//! answer as UTF-8 JSON out, as the web asks the WebAssembly module (`packages/core/js/index.ts`).
+//! The answer is the caller's to give back with `dg_free`. Pointers here are 64 bits wide, so the
+//! module's own `apply` and friends, which pack a pointer and a length into one `u64`, are not used.
+
+use drillgram_core::{histories, wasm};
+
+/// The answer to `request` from the function of the core called `name`.
+pub fn ask(name: &str, request: &str) -> String {
+    let function: fn(&str) -> String = match name {
+        "apply" => wasm::apply_json,
+        "roundtrip" => wasm::roundtrip_json,
+        "replay" => wasm::replay_json,
+        "parse_history" => wasm::parse_history_json,
+        "ported" => wasm::ported_json,
+        "history_open" => histories::open_json,
+        "history_adopt" => histories::adopt_json,
+        "history_fork" => histories::fork_json,
+        "history_free" => histories::free_json,
+        "history_do" => histories::do_json,
+        "history_view" => histories::view_json,
+        "history_kept" => histories::kept_json,
+        _ => return serde_json::json!({ "error": format!("no function {name}") }).to_string(),
+    };
+    function(request)
+}
+
+/// Asks the core: `name` a C string, `request` `len` bytes of UTF-8 JSON. Writes the answer's
+/// length to `answer_len` and returns the answer, never null, to give back with [`dg_free`].
+///
+/// # Safety
+/// `name` is a C string, `request` points to `len` readable bytes, `answer_len` to a `usize`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dg_ask(name: *const std::ffi::c_char, request: *const u8, len: usize, answer_len: *mut usize) -> *mut u8 {
+    let name = unsafe { std::ffi::CStr::from_ptr(name) }.to_string_lossy();
+    let bytes = if len == 0 { &[][..] } else { unsafe { std::slice::from_raw_parts(request, len) } };
+    let answer = match std::str::from_utf8(bytes) {
+        Ok(text) => ask(&name, text),
+        Err(_) => r#"{"error":"the request is not UTF-8"}"#.to_string(),
+    };
+    let mut answer = answer.into_bytes().into_boxed_slice();
+    unsafe { *answer_len = answer.len() };
+    let ptr = answer.as_mut_ptr();
+    std::mem::forget(answer);
+    ptr
+}
+
+/// Gives an answer of [`dg_ask`] back.
+///
+/// # Safety
+/// `answer` and `len` come from one call of [`dg_ask`], and are given back once.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dg_free(answer: *mut u8, len: usize) {
+    drop(unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(answer, len)) });
+}
+
+#[cfg(test)]
+mod tests;

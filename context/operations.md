@@ -125,6 +125,15 @@ the runner's platform for both, and Go cross-compiles the server (emulated, arm6
 release's 16 minutes, 2026-11-27). The test of the chart puts its image's layers in GitHub's
 cache (scope `image`), and the release takes them from there.
 
+## The Apple apps
+
+- On a Mac with Xcode and the repo's Rust (`mise install`): `apps/apple/bin/build-core` builds the
+  core for iPad, its simulator and the Mac (about a minute the first time), then open
+  `apps/apple/Drillgram.xcodeproj` and run the scheme `Drillgram`.
+- `apps/apple/bin/check` is the check before a push that touches `apps/apple`: `bin/ci-check`
+  runs on Linux and does not build it.
+- On a device: set your team under Signing in Xcode; none is committed.
+
 ## The viewer
 
 - `pnpm --filter @drillgram/web build:viewer` writes `apps/web/dist-viewer`: `viewer.html`,

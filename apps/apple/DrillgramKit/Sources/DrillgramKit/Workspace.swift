@@ -1,0 +1,70 @@
+import CoreGraphics
+import Foundation
+
+/// A workspace as the core writes it. `json` is the whole of it, kept as written, and the only
+/// thing given back to the core; the fields are what the apps read of it so far.
+public struct Workspace: Equatable, Sendable {
+  public let json: Data
+  public let model: Model
+  public let views: [View]
+
+  public init(json: Data) throws {
+    let read = try JSONDecoder().decode(Read.self, from: json)
+    self.json = Data(json)
+    self.model = read.model
+    self.views = read.views
+  }
+
+  /// What a new workspace is (`emptyWorkspace` in packages/model).
+  public static func empty() throws -> Workspace {
+    try Workspace(json: Data(#"{"model":{"objects":[],"connections":[]},"views":[{"id":"landscape","positions":{},"connections":[]}]}"#.utf8))
+  }
+
+  public static func == (a: Workspace, b: Workspace) -> Bool { a.json == b.json }
+
+  private struct Read: Decodable { let model: Model; let views: [View] }
+
+  public struct Model: Decodable, Sendable {
+    public let objects: [Box]
+    public let connections: [Connection]
+  }
+
+  public struct Box: Decodable, Sendable {
+    public let id: String
+    public let kind: String
+    public let name: String
+    public let technology: String?
+    public let external: Bool?
+  }
+
+  public struct Connection: Decodable, Sendable {
+    public let id: String
+    public let from: String
+    public let to: String
+    public let label: String?
+  }
+
+  public struct View: Decodable, Sendable {
+    public let id: String
+    public let name: String?
+    /// The box it looks into, for a view inside one.
+    public let scope: String?
+    public let positions: [String: CGPoint]
+    public let sizes: [String: CGSize]
+    public let connections: [String]
+
+    enum Keys: String, CodingKey { case id, name, scope, positions, sizes, connections }
+    struct XY: Decodable { let x: CGFloat; let y: CGFloat }
+    struct WH: Decodable { let width: CGFloat; let height: CGFloat }
+
+    public init(from decoder: Decoder) throws {
+      let c = try decoder.container(keyedBy: Keys.self)
+      id = try c.decode(String.self, forKey: .id)
+      name = try c.decodeIfPresent(String.self, forKey: .name)
+      scope = try? c.decodeIfPresent(String.self, forKey: .scope)
+      positions = try c.decodeIfPresent([String: XY].self, forKey: .positions)?.mapValues { CGPoint(x: $0.x, y: $0.y) } ?? [:]
+      sizes = try c.decodeIfPresent([String: WH].self, forKey: .sizes)?.mapValues { CGSize(width: $0.width, height: $0.height) } ?? [:]
+      connections = (try? c.decodeIfPresent([String].self, forKey: .connections)) ?? []
+    }
+  }
+}

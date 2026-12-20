@@ -1,0 +1,4 @@
+module DrillgramCore {
+  header "drillgram_core.h"
+  export *
+}

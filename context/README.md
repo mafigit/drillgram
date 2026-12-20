@@ -1934,6 +1934,8 @@ Project started 2026-11-03.
 - **`packages/core`** (`@drillgram/core`): the core in Rust, compiled to WebAssembly; the
   workspace and the ported families of events, checked against `packages/model`, not used by the
   app yet ([core](../docs/agents/core.md)).
+- **`apps/apple`**: the app for iPad and iPhone in Swift, on the core linked in natively, its
+  canvas in Core Graphics tiles ([apple](../docs/agents/apple.md)).
 - **`deploy/licences`** (`@drillgram/licences`): the licence gate and the check of every file's licence.
 - **`deploy/overlap-check`** (`@drillgram/overlap-check`): `bin/overlap-check`, the check of course text against reference texts ([tutorials](../docs/agents/tutorials.md)).
 - **`bin/ci-check`**: the full check, locally and in CI.

@@ -1,8 +1,9 @@
 # Stack and layout
 
 - **Stack:** Vue 3, Vite, TypeScript, Vitest, Playwright, pnpm workspace, Node
-  `^22.22.2 || >=24.15.0`. vite-plugin-pwa with a Workbox service worker. Apps for other platforms come later, native
-  to each, on the core in Rust ([core.md](core.md)).
+  `^22.22.2 || >=24.15.0`. vite-plugin-pwa with a Workbox service worker. The Apple apps (`apps/apple`: Swift, SwiftUI
+  and UIKit) run the same core linked in natively ([apple.md](apple.md)); other platforms come
+  later, native to each.
 - **Server:** Go with Fiber 3 and PostgreSQL 17 (`pgx`), in `apps/server`, a Go module of its
   own (owner's call, 2026-11-26). Rules: [server.md](server.md).
 - **UI:** Tailwind CSS 4 (`@tailwindcss/vite`) with shadcn-vue components on Reka UI, icons from
@@ -39,7 +40,7 @@
   types; `src/issues/` holds the provider-neutral issue model and `IssueProvider` interface;
   `src/diagram/` holds the editor's `Workspace` (model plus views), the format-neutral C4 `Diagram`
   model and the `DiagramFormat` converters (Mermaid first); property tests use fast-check), `packages/viewer` (`drillgram-viewer`, the viewer of J80 as an npm package, built from `apps/web`), `deploy/licences` (`@drillgram/licences`, the licence checks, see
-  [licences.md](licences.md)), `deploy/overlap-check` (`@drillgram/overlap-check`, `bin/overlap-check`, see [tutorials.md](tutorials.md)), `apps/server` (the server, Go), `apps/web/worker` (the Cloudflare MCP relay for the browser-only build).
+  [licences.md](licences.md)), `deploy/overlap-check` (`@drillgram/overlap-check`, `bin/overlap-check`, see [tutorials.md](tutorials.md)), `apps/server` (the server, Go), `apps/apple` (the app for iPad and iPhone, Swift, [apple.md](apple.md)), `apps/web/worker` (the Cloudflare MCP relay for the browser-only build).
 - **PWA:** the manifest config lives in `apps/web/vite.config.ts` (`VitePWA`). Icons are generated
   from `apps/web/public/logo.svg` by `@vite-pwa/assets-generator` (`apps/web/pwa-assets.config.ts`,
   `minimal2023Preset`). Run `pnpm --filter @drillgram/web generate-pwa-assets` after changing the SVG, and

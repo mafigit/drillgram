@@ -18,6 +18,7 @@ task touches.
 | UML | [docs/agents/uml.md](docs/agents/uml.md) | A typed layer on the box model: `uml` data on boxes and connections, checked for form only; a view's notation is a hint |
 | SysML | [docs/agents/sysml.md](docs/agents/sysml.md) | SysML v2, based on OMG SysML 2.0: a typed layer of its own beside UML, `sysml` data checked for form only; our own code, no EPL files |
 | Layout engine | [docs/agents/layout-engine.md](docs/agents/layout-engine.md) | Rust port of TALA in `packages/layout`, MPL-2.0; record TALA's answers before porting |
+| Apple apps | [docs/agents/apple.md](docs/agents/apple.md) | `apps/apple`: Swift on the core linked in natively; `apps/apple/bin/check` on a Mac before a push there |
 | Core | [docs/agents/core.md](docs/agents/core.md) | `packages/core`: the workspace in Rust, checked against `packages/model` on a recorded corpus and random logs; the model decides |
 | User journeys | [docs/journeys.md](docs/journeys.md) | J1 to J187 (J103 unused), each with an e2e test; journey test first |
 | Workflow | [docs/agents/workflow.md](docs/agents/workflow.md) | Issue is the spec, PR lists tests, leave issues still in design alone; every diagram feature is an MCP tool too |

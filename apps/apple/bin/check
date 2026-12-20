@@ -1,0 +1,17 @@
+#!/bin/sh
+# The check of the Apple apps, on a Mac: bin/ci-check runs on Linux, without Xcode. The core's
+# wrapper and its crates, DrillgramKit's tests, and the app's journeys on an iPad simulator.
+set -eu
+cd "$(dirname "$0")/.."
+(cd core && cargo test --quiet)
+# The licence check (deploy/licences) reads packages/core's crates: this crate brings no other.
+grep '^name = ' core/Cargo.lock | sort -u > build-crates.tmp
+grep '^name = ' ../../packages/core/Cargo.lock | sort -u > core-crates.tmp
+extra=$(comm -23 build-crates.tmp core-crates.tmp | grep -v '"drillgram-apple-core"' || true)
+rm -f build-crates.tmp core-crates.tmp
+[ -z "$extra" ] || { echo "apps/apple/core brings crates packages/core has not: $extra" >&2; exit 1; }
+bin/build-core
+(cd DrillgramKit && swift test --quiet)
+ipad=$(xcrun simctl list devices available -j | python3 -c 'import json, sys; print(next(d["udid"] for r in json.load(sys.stdin)["devices"].values() for d in r if d["name"].startswith("iPad")))')
+xcodebuild test -quiet -project Drillgram.xcodeproj -scheme Drillgram -destination "platform=iOS Simulator,id=$ipad" -derivedDataPath build/DerivedData
+echo "apps/apple: all checks passed"

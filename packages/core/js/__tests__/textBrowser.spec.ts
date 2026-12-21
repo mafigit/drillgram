@@ -25,12 +25,13 @@ import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import ts from 'typescript'
 import { chromium, webkit } from 'playwright-core'
 import type { Browser, BrowserType, Page } from 'playwright-core'
 import { boxShape, BASIC_SHAPES } from '../../../../apps/web/src/components/canvas/shapes'
 import { renderMarkdown } from '../../../../apps/web/src/lib/markdown'
 import { cardType } from '../../../../apps/web/src/scene/kinds'
-import { MONO, SANS, truncate, wrap } from '../../../../apps/web/src/scene/text'
+import { MONO, SANS } from '../../../../apps/web/src/scene/text'
 import type { BoxShape, ElementKind } from '@drillgram/model'
 import { loadCore } from '../index'
 import type { CardRoomAnswer, CardText, Core, RoleFont, TextAsk, TextRole } from '../index'
@@ -176,9 +177,12 @@ async function pageOf(type: BrowserType): Promise<Page> {
     await Promise.all([...document.fonts].map((face) => face.load()))
     await document.fonts.ready
   })
+  // apps/web's text.ts whole in the page, its types taken out: its lines with the browser's own
+  // grapheme clusters (`Intl.Segmenter`).
+  await page.addScriptTag({ type: 'module', content: `${TEXT_TS}\nwindow.textTs = { wrap, truncate }` })
+  await page.waitForFunction(() => (window as InPage).textTs !== undefined)
   await page.addScriptTag({
-    content: `${truncate.toString()}\n${wrap.toString()}\nwindow.textTs = { wrap, truncate }
-      const FAMILIES = ${JSON.stringify(FAMILIES)}
+    content: `const FAMILIES = ${JSON.stringify(FAMILIES)}
       const SCALE = ${JSON.stringify(SCALE)}
       window.measureIn = (role, fonts) => {
         const context = document.createElement('canvas').getContext('2d')
@@ -248,6 +252,11 @@ async function compareWidths(page: Page, fonts: Fonts, among: readonly string[])
 }
 
 /** The lines of each text the core's fonts draw at the card widths, by the core and by text.ts with the browser's measure, where they differ. */
+/** apps/web's scene/text.ts as JavaScript a page runs: a module, its imports of types gone. */
+const TEXT_TS = ts.transpileModule(readFileSync(new URL('../../../../apps/web/src/scene/text.ts', import.meta.url), 'utf8'), {
+  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, verbatimModuleSyntax: false },
+}).outputText
+
 async function compareLines(page: Page, fonts: Fonts, among: readonly string[], inRoles: readonly RoleFont[]): Promise<{ compared: number; differ: string[] }> {
   let compared = 0
   const differ: string[] = []

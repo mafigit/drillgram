@@ -10,8 +10,8 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { decisionCounts } from '@drillgram/model'
-import type { TagGroup, Workspace } from '@drillgram/model'
+import { ROOT_VIEW_ID, applyEvent, decisionCounts, emptyWorkspace, interactionMessages, openView } from '@drillgram/model'
+import type { Interaction, TagGroup, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { sceneOfView, viewPartsOf } from '../../../../apps/web/src/scene/scene'
 import type { SceneInput } from '../../../../apps/web/src/scene/scene'
 import { displayListOf } from '../../../../apps/web/src/scene/drawing'
@@ -19,6 +19,8 @@ import { plainLines } from '../../../../apps/web/src/lib/markdown'
 import { canonical, firstDifference } from '../canonical'
 import { loadCore } from '../index'
 import type { Core } from '../index'
+import { clientCounting, coreMeasured, referenceInput, referenceMeasure } from './coreMeasure'
+import type { CoreMeasured } from './coreMeasure'
 
 const SCENES = fileURLToPath(new URL('../../corpus/scenes', import.meta.url))
 
@@ -30,8 +32,10 @@ const MEASURE = { perEm: 0.6 }
 const LABEL_MEASURE = { perCharacter: 7, height: 16 }
 
 let core: Core
+let measured: CoreMeasured
 beforeAll(async () => {
   core = await loadCore(await readFile(new URL('../../pkg/drillgram_core.wasm', import.meta.url)))
+  measured = coreMeasured(core)
 })
 
 /** mulberry32: a seeded stream of numbers in [0, 1). */
@@ -256,7 +260,7 @@ describe('what the scene corpus has none of, made by hand (#116, slice 6a)', () 
   const line = (id: string, from: string, to: string, extra: object = {}) => ({ id, from, to, ...extra })
 
   /** Each case: why, its workspace, the reader's perspective and icons, and what its picture must show. */
-  const CASES: { why: string; workspace: Workspace; perspective?: string; icons?: string[]; shows: string[] }[] = [
+  const CASES: { why: string; workspace: Workspace; view?: string; perspective?: string; icons?: string[]; shows: string[] }[] = [
     {
       why: 'a table: its keys, names and types, cut where long, the rows it has no room for left out',
       workspace: workspace([
@@ -416,21 +420,118 @@ describe('what the scene corpus has none of, made by hand (#116, slice 6a)', () 
     },
   ]
 
-  it.each(CASES)('$why', ({ workspace: ws, perspective, icons = [], shows }) => {
+  CASES.push({
+    why: 'names, texts and a label of clusters of many UTF-16 units, broken and cut between clusters, never inside one (slice 6b)',
+    workspace: workspace(
+      [
+        box('families', { name: `Family ${'\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}'.repeat(14)}`, description: `${'\u{1f44d}\u{1f3fd}'.repeat(30)} ${'e\u{301}'.repeat(60)}`, technology: 'x'.repeat(30) + '\u{1f1e9}\u{1f1ea}'.repeat(6) }),
+        box('flags', { name: `Flags ${'\u{1f1e9}\u{1f1ea}\u{1f1eb}\u{1f1f7}'.repeat(12)}` }),
+        box('marks', { name: 'a\u{301}'.repeat(40) }),
+      ],
+      [line('l', 'families', 'flags', { label: `Sends ${'\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}'.repeat(3)}` })],
+    ),
+    shows: ['\u{1f467}…', '\u{1f1e9}\u{1f1ea}…', '\u{1f3fd}…', 'a\u{301}…', '\u{1f1e9}\u{1f1ea}\u{1f1eb}\u{1f1f7}\u{1f1e9}\u{1f1ea}'],
+  })
+
+  const play = (events: WorkspaceEvent[], ws: Workspace) => events.reduce(applyEvent, ws)
+
+  /** SysML's sequence view (as scene.spec.ts makes it): event occurrences of its messages, and those its boxes declare, nested boxes' too. */
+  function sysmlEvents(): { workspace: Workspace; view: string } {
+    const part = (name: string, view = ROOT_VIEW_ID): WorkspaceEvent => ({ type: 'objectAdded', view, kind: 'box', name, details: { sysml: { metaclass: 'PartUsage' } } }) as WorkspaceEvent
+    let ws = play([part('Driver'), part('Car')], emptyWorkspace())
+    const [driver, car] = ws.model.objects.map((o) => o.id)
+    ws = play([part('engine start', `inside-${car}`)], ws)
+    const engine = ws.model.objects.find((o) => o.name === 'engine start')!
+    ws = play([part('part', `inside-${engine.id}`)], ws)
+    const inner = ws.model.objects.find((o) => o.name === 'part')!
+    ws = play([{ type: 'interactionAdded', view: ROOT_VIEW_ID, name: 'Start', lifelines: [driver!, car!], notation: 'sysmlSequence' }], ws)
+    const view = ws.views.at(-1)!.id
+    ws = play(
+      [
+        { type: 'messageAdded', view, kind: 'sync', from: driver!, to: car!, text: 'start of StartCmd' },
+        { type: 'messageAdded', view, kind: 'async', from: car!, to: car!, text: 'warm' },
+        { type: 'messageAdded', view, kind: 'reply', from: car!, to: driver!, text: 'started' },
+      ],
+      openView(ws, view),
+    )
+    const events = [{ fromEvent: 'pressed', toEvent: 'ignited' }, { toEvent: 'done' }, { fromEvent: 'started' }]
+    const id = ws.views.find((v) => v.id === view)!.interaction!
+    ws = { ...ws, interactions: { ...ws.interactions, [id]: { ...ws.interactions![id]!, fragments: ws.interactions![id]!.fragments.map((f, i) => ({ ...f, sysml: events[i] })) } as Interaction } }
+    const declared: Record<string, string[]> = {
+      [driver!]: ['event occurrence waiting;'],
+      [car!]: ['event occurrence started;', "then event occurrence 'stopped engine' : Stop { }", 'event occurrence ignited;'],
+      [engine.id]: ['event occurrence sparked;'],
+      [inner.id]: ['event occurrence turned;'],
+    }
+    ws = { ...ws, model: { ...ws.model, objects: ws.model.objects.map((o) => (declared[o.id] ? { ...o, sysml: { ...o.sysml!, unmapped: declared[o.id] } } : o)) } }
+    return { workspace: ws, view }
+  }
+
+  /** An interaction overview's inline interaction: a line per message of the interaction it draws, more of them than it has room for, one too long. */
+  function inlineInteraction(): Workspace {
+    const systems = ['Shop', 'Customer'].map((name): WorkspaceEvent => ({ type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'softwareSystem', name }))
+    let ws = play([...systems, { type: 'interactionAdded', view: ROOT_VIEW_ID, name: 'Refund', lifelines: ['Shop', 'Customer'] }], emptyWorkspace())
+    const view = ws.views.at(-1)!.id
+    const [shop, customer] = ws.model.objects.map((o) => o.id)
+    ws = play(
+      [
+        { type: 'messageAdded', view, kind: 'sync', from: shop!, to: customer!, text: 'refund()' },
+        { type: 'messageAdded', view, kind: 'reply', from: customer!, to: shop!, text: `thanks, and a reply that runs on ${'and on '.repeat(12)}` },
+        ...Array.from({ length: 9 }, (_, i): WorkspaceEvent => ({ type: 'messageAdded', view, kind: 'async', from: shop!, to: customer!, text: `note${i}()` })),
+      ],
+      openView(ws, view),
+    )
+    const interaction = ws.views.find((v) => v.id === view)!.interaction!
+    expect(interactionMessages(ws.interactions![interaction]!)).toHaveLength(11)
+    const node = { id: 'refund-inline', kind: 'box', name: 'Refund inline, a name too long for its frame', uml: { metaclass: 'Interaction', interaction } }
+    return {
+      ...ws,
+      model: { ...ws.model, objects: [...ws.model.objects, node] },
+      views: ws.views.map((v) => (v.id === ROOT_VIEW_ID ? { ...v, positions: { ...v.positions, [node.id]: at(40, 400) }, sizes: { ...v.sizes, [node.id]: { width: 260, height: 150 } } } : v)),
+    } as Workspace
+  }
+
+  const events = sysmlEvents()
+  CASES.push(
+    {
+      why: "SysML's sequence view: the event occurrences of its messages and those its boxes declare, nested boxes' too, on their lifelines",
+      workspace: events.workspace,
+      view: events.view,
+      shows: ['"event-occurrence":"pressed"', '"event-occurrence":"waiting"', `"event-occurrence":"'engine start'.'part'.turned"`],
+    },
+    {
+      why: 'an inline interaction of an interaction overview: its name beside "sd", a line per message as far as there is room, a long one cut',
+      workspace: inlineInteraction(),
+      shows: ['"inline-message"', 'Shop → Customer: refund()', '"sd"', 'note3()', '…"'],
+    },
+  )
+
+  it.each(CASES)('$why', ({ workspace: ws, view = 'landscape', perspective, icons = [], shows }) => {
     const group = perspective ? ws.tags?.find((one) => one.id === perspective) : undefined
-    const plain: SceneInput = { reader: { hidden: new Set(), notesHidden: false, perspective: group }, labelSize: (text) => ({ width: 7 * text.length, height: 16 }), routes: new Map(), frameRoutes: new Map(), decisions: decisionCounts(ws), iconTitle: (name) => `Icon ${name}`, locked: false }
-    const scene = JSON.parse(JSON.stringify(sceneOfView(ws, 'landscape', plain)))
+    const opened = openView(ws, view)
+    const plain: SceneInput = { reader: { hidden: new Set(), notesHidden: false, perspective: group }, labelSize: (text) => ({ width: 7 * text.length, height: 16 }), routes: new Map(), frameRoutes: new Map(), decisions: decisionCounts(opened), iconTitle: (name) => `Icon ${name}`, locked: false }
+    const scene = JSON.parse(JSON.stringify(sceneOfView(opened, view, plain)))
     const reference = JSON.parse(JSON.stringify(displayListOf(scene, { measure: CORPUS_MEASURE, icons: new Set(icons) })))
     const said = JSON.stringify(reference)
     // First: the reference shows what the case is for.
     for (const sign of shows) expect(said, `the reference shows ${sign}`).toContain(sign)
+    const iconTitles = Object.fromEntries(((scene.key.icons ?? []) as { name: string }[]).map(({ name }) => [name, `Icon ${name}`]))
     const answer = core.displayListOf({
       workspace: ws,
-      view: 'landscape',
-      input: { ...(group && { perspective: group }), labelMeasure: LABEL_MEASURE, iconTitles: Object.fromEntries(((scene.key.icons ?? []) as { name: string }[]).map(({ name }) => [name, `Icon ${name}`])) },
+      view,
+      input: { ...(group && { perspective: group }), labelMeasure: LABEL_MEASURE, iconTitles },
       measure: MEASURE,
       icons,
     })
     expect(firstDifference(answer, reference)).toBeUndefined()
+    // And measured by the core (slice 6b), as the reference is with the core's widths.
+    core.text.forget()
+    const client = clientCounting(measured).measure
+    const measure = referenceMeasure(core, measured, client)
+    const theirScene = JSON.parse(JSON.stringify(sceneOfView(opened, view, referenceInput(opened, measure, { reader: plain.reader, iconTitle: plain.iconTitle }))))
+    const theirs = JSON.parse(JSON.stringify(displayListOf(theirScene, { measure, icons: new Set(icons) })))
+    core.text.forget()
+    const mine = core.displayListOf({ workspace: ws, view, input: { ...(group && { perspective: group }), iconTitles }, measure: 'core', icons }, client)
+    expect(firstDifference(mine, theirs), 'measured by the core').toBeUndefined()
   })
 })

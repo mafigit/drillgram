@@ -1,0 +1,73 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+import { planFor, PROJECTS } from '../parts.ts'
+
+const root = fileURLToPath(new URL('../../../../', import.meta.url))
+const nothing = { unit: false, projects: [], specs: [] }
+const unit = { unit: true, projects: [], specs: [] }
+const everything = { unit: true, projects: [...PROJECTS], specs: [] }
+
+describe('what a change can turn red', () => {
+  it('is nothing for no change, documents, the Apple apps, the chart and what only GitHub builds', () => {
+    expect(planFor([])).toEqual(nothing)
+    expect(planFor(['docs/agents/core.md', 'context/architecture.md', 'README.md', 'apps/apple/bin/check', 'deploy/helm/tests/signed-in.sh', '.github/workflows/ci.yml', 'Dockerfile'])).toEqual(nothing)
+  })
+
+  it('is the unit tests for a part of the core the web app does not call, and for a test', () => {
+    expect(planFor(['packages/core/src/session/edit.rs', 'packages/core/src/text/card.rs', 'packages/core/js/__tests__/session.spec.ts', 'docs/agents/core.md'])).toEqual(unit)
+    expect(planFor(['apps/web/src/lib/__tests__/coreBeside.spec.ts'])).toEqual(unit)
+    expect(planFor(['packages/model/src/__tests__/a.spec.ts'])).toEqual(unit)
+    expect(planFor(['deploy/licences/src/cli.ts'])).toEqual(unit)
+  })
+
+  it('is Chromium too for the core that runs beside the model in the journeys', () => {
+    for (const file of ['packages/core/src/boxes.rs', 'packages/core/js/index.ts', 'packages/core/Cargo.lock']) expect(planFor([file]), file).toEqual({ unit: true, projects: ['chromium'], specs: [] })
+  })
+
+  it('is every project with a server for the server', () => {
+    expect(planFor(['apps/server/cmd/drillgram/main.go'])).toEqual({ unit: true, projects: ['chromium', 'webkit', 'tablet', 'phone'], specs: [] })
+  })
+
+  it('is everything for the app, the model, the engine, the check itself and a file no rule names', () => {
+    for (const file of ['apps/web/src/main.ts', 'apps/web/src/assets/main.css', 'packages/model/src/index.ts', 'packages/model/src/uml/testing/xmiSchema.ts', 'packages/layout', 'packages/core/fonts/faces.json', 'packages/core/bin/build', 'bin/ci-check', 'apps/web/e2e/fixtures.ts', 'apps/web/e2e/pages/editor.ts', 'apps/web/e2e/Dockerfile', 'pnpm-lock.yaml', 'LICENSES/MIT.txt', 'something/new.txt']) expect(planFor([file]), file).toEqual(everything)
+  })
+
+  it('is the most any of the files asks for', () => {
+    expect(planFor(['docs/a.md', 'packages/core/src/session/mod.rs', 'packages/core/src/boxes.rs']).projects).toEqual(['chromium'])
+    expect(planFor(['docs/a.md', 'packages/core/src/boxes.rs', 'apps/web/src/main.ts'])).toEqual(everything)
+  })
+
+  it('is a journey that changed, in every project that does not run whole', () => {
+    const journeys = ['apps/web/e2e/j3-drill-down.spec.ts', 'apps/web/e2e/j1-open-the-app.spec.ts']
+    const specs = ['j1-open-the-app.spec.ts', 'j3-drill-down.spec.ts']
+    expect(planFor(journeys)).toEqual({ unit: true, projects: [], specs })
+    expect(planFor([...journeys, 'packages/core/src/boxes.rs'])).toEqual({ unit: true, projects: ['chromium'], specs })
+    expect(planFor([...journeys, 'apps/web/src/main.ts'])).toEqual(everything)
+    expect(planFor(journeys, () => false)).toEqual(unit)
+  })
+})
+
+// What the rules of the core say is so.
+describe('the parts of the core the journeys cannot see', () => {
+  const read = (path: string) => readFileSync(join(root, path), 'utf8')
+  const code = (folder: string, name: RegExp) =>
+    readdirSync(join(root, folder), { recursive: true, encoding: 'utf8' })
+      .filter((path) => name.test(path) && !path.includes('__tests__'))
+      .map((path) => join(folder, path))
+
+  it('are used by no module of the rest but the boundary, wasm.rs', () => {
+    const uses = code('packages/core/src', /\.rs$/)
+      .filter((path) => !/src\/(display|scene|session|text)\//.test(path) && !/src\/(wasm|lib)\.rs$/.test(path))
+      .filter((path) => /\b(crate|super)::(\{[^}]*\b)?(display|scene|session|text)\b/.test(read(path)))
+    expect(uses).toEqual([])
+  })
+
+  it('are not called by the web app: it keeps histories in the core, and no more', () => {
+    const users = code('apps/web/src', /\.(ts|vue)$/).filter((path) => /['"]@drillgram\/core/.test(read(path)))
+    expect(users.sort()).toEqual(['apps/web/src/lib/coreBeside.ts', 'apps/web/src/lib/coreLoad.ts'])
+    const called = new Set([...read('apps/web/src/lib/coreBeside.ts').matchAll(/\bcore!?\??\.(\w+)/g)].map((found) => found[1]))
+    expect([...called].sort()).toEqual(['canonical', 'firstDifference', 'histories'])
+  })
+})

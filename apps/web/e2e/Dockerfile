@@ -72,6 +72,7 @@ COPY deploy/licences/package.json deploy/licences/
 COPY deploy/overlap-check/package.json deploy/overlap-check/
 COPY deploy/release/package.json deploy/release/
 COPY deploy/migrations-check/package.json deploy/migrations-check/
+COPY deploy/changed-parts/package.json deploy/changed-parts/
 # The image has no corepack: install the pnpm version pinned in packageManager.
 RUN npm install -g "$(node -p 'require("./package.json").packageManager')" \
   && pnpm install --frozen-lockfile

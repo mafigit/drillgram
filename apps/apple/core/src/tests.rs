@@ -17,7 +17,7 @@ fn apply_loads_an_example_as_the_web_does() {
 
 #[test]
 fn every_function_of_the_web_is_there() {
-    for name in ["apply", "roundtrip", "replay", "parse_history", "ported", "history_open", "history_adopt", "history_fork", "history_free", "history_do", "history_view", "history_kept", "drill_down", "breadcrumb", "read_workspace_file", "scene_of_view", "lines_of_view", "box_shape", "text_layout", "text_roles"] {
+    for name in ["apply", "roundtrip", "replay", "parse_history", "ported", "history_open", "history_adopt", "history_fork", "history_free", "history_do", "history_view", "history_kept", "drill_down", "breadcrumb", "read_workspace_file", "scene_of_view", "lines_of_view", "box_shape", "text_layout", "text_roles", "display_list", "plain_lines"] {
         let answer: Value = serde_json::from_str(&ask(name, "{}")).unwrap_or(Value::Null);
         assert!(answer.is_object() || answer.is_array(), "{name} answers JSON");
         assert_ne!(answer.get("error").and_then(Value::as_str), Some(&*format!("no function {name}")), "{name} is known");
@@ -129,4 +129,25 @@ fn a_box_shape_is_drawn_by_the_core_as_the_web_asks_for_it() {
     let answer: Value = serde_json::from_str(&ask("box_shape", &request)).unwrap();
     assert!(answer["outline"].as_str().is_some_and(|outline| !outline.is_empty()), "{answer}");
     assert!(answer["lines"].as_array().is_some_and(|lines| !lines.is_empty()), "a cylinder has its rim: {answer}");
+}
+
+fn drawn(items: &Value) -> Vec<Value> {
+    items.as_array().into_iter().flatten().flat_map(|item| std::iter::once(item.clone()).chain(drawn(&item["items"]))).collect()
+}
+
+#[test]
+fn the_display_list_of_a_view_is_the_cores_as_the_web_asks_for_it() {
+    let workspace = json!({ "model": { "objects": [{ "id": "Shop", "kind": "system", "name": "Shop" }], "connections": [] }, "views": [{ "id": "landscape", "positions": { "Shop": { "x": 40, "y": 40 } }, "connections": [] }] });
+    let request = json!({ "workspace": workspace, "view": "landscape", "input": { "labelMeasure": { "perCharacter": 7, "height": 16 } }, "measure": { "perEm": 0.6 }, "icons": [] }).to_string();
+    let answer = ask("display_list", &request);
+    assert_eq!(answer, drillgram_core::wasm::display_list_json(&request));
+    let items = drawn(&serde_json::from_str::<Value>(&answer).unwrap()["items"]);
+    assert!(items.iter().any(|item| item["type"] == "text" && item["text"] == "Shop"), "the card's name is drawn: {answer:.400}");
+    assert!(items.iter().any(|item| item["type"] == "rect" && item["fill"]["token"] == "card"), "the card's box is drawn: {answer:.400}");
+}
+
+#[test]
+fn the_plain_lines_of_a_cards_markdown_are_the_cores() {
+    let answer: Value = serde_json::from_str(&ask("plain_lines", &json!({ "text": "# Title\n\n- [x] done" }).to_string())).unwrap();
+    assert_eq!(answer, json!(["Title", "\u{2611} done"]));
 }

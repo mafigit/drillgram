@@ -11,6 +11,7 @@ use std::collections::HashSet;
 
 use serde_json::{Map, Value, json};
 
+use super::client::Given;
 use super::diagram::{applied_at, specializes, stereotype_for};
 use super::read::{Stereotype, profiles_of};
 use super::schema::{Schema, id, object, parse_args, position};
@@ -19,23 +20,6 @@ use crate::boxes::{card_size, is_placed};
 use crate::model::{Decision, ModelObject, Workspace};
 use crate::text::Measure;
 use crate::uml_data::js_object;
-
-/// What the client gives a tool besides its arguments: the moment, the day and fresh ids.
-pub(crate) struct Given<'a> {
-    pub at: &'a str,
-    pub day: &'a str,
-    pub ids: &'a [String],
-}
-
-impl Given<'_> {
-    /// The `n`th fresh id, in the order the reference asks for them.
-    fn fresh(&self, n: usize) -> Result<String, Fault> {
-        self.ids
-            .get(n)
-            .cloned()
-            .ok_or_else(|| Fault::Unported("a comment with no fresh id given".into()))
-    }
-}
 
 /// The tools `run` runs, in the reference's order.
 #[cfg(test)]

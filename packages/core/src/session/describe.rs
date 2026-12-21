@@ -78,7 +78,7 @@ fn kind_word(kind: &str) -> &'static str {
 }
 
 /// `INTERACTION_DIAGRAM`.
-fn interaction_diagram(notation: &str) -> Option<&'static str> {
+pub(crate) fn interaction_diagram(notation: &str) -> Option<&'static str> {
     match notation {
         "umlSequence" => Some("sequence diagram"),
         "umlCommunication" => Some("communication diagram"),
@@ -748,7 +748,30 @@ fn described(before: &Workspace, event: &Value, kind: &str) -> Said {
             };
             format!("Imported {objects}{diagrams}")
         }
-        "workspacesGathered" => return unported("the words of a gather"),
+        "workspacesGathered" => {
+            let Some(Value::Array(sources)) = event.get("sources") else {
+                return unported("gathered sources that are no list");
+            };
+            let names: Vec<String> = sources
+                .iter()
+                .map(|source| Ok(format!("\"{}\"", text(source, "name")?)))
+                .collect::<Result<_, Fault>>()?;
+            let from = match names.as_slice() {
+                // `names.at(-1)` of none, as a template writes it.
+                [] => " and undefined".to_string(),
+                [one] => one.clone(),
+                [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+            };
+            let after = apply_event(ws, event)?;
+            let said = crate::gather::gathered_changes(ws, &after);
+            if !crate::event::truthy(event.get("update")) {
+                format!("Gathered from {from}{said}")
+            } else if names.len() == 1 {
+                format!("Updated from {from}{said}")
+            } else {
+                format!("Updated from {} workspaces{said}", names.len())
+            }
+        }
         "hintsSwitched" => {
             let on = match event.get("on") {
                 Some(Value::Bool(on)) => *on,

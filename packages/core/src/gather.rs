@@ -316,3 +316,36 @@ pub fn gather_sources<'a>(ws: &'a Workspace, sources: &[Value]) -> Applied<Cow<'
     let gathered = remove_objects(&gathered, &lost_objects).into_owned();
     Ok(Cow::Owned(sync_view(&gathered, ROOT_VIEW_ID)?.into_owned()))
 }
+
+/// `gatheredChanges`: what gathering changed, in words for the change log: ": 2 added, 1 changed,
+/// 1 deleted", nothing where it changed no box.
+pub(crate) fn gathered_changes(before: &Workspace, after: &Workspace) -> String {
+    fn by_id(ws: &Workspace) -> HashMap<&str, &ModelObject> {
+        ws.model
+            .objects
+            .iter()
+            .map(|o| (o.id.as_str(), o))
+            .collect()
+    }
+    let (was, now) = (by_id(before), by_id(after));
+    let added = now.keys().filter(|id| !was.contains_key(*id)).count();
+    let deleted = was.keys().filter(|id| !now.contains_key(*id)).count();
+    let changed = now
+        .values()
+        .filter(|o| {
+            was.get(o.id.as_str()).is_some_and(|old| {
+                old.name != o.name || old.description != o.description || old.external != o.external
+            })
+        })
+        .count();
+    let parts: Vec<String> = [(added, "added"), (changed, "changed"), (deleted, "deleted")]
+        .iter()
+        .filter(|(count, _)| *count > 0)
+        .map(|(count, what)| format!("{count} {what}"))
+        .collect();
+    if parts.is_empty() {
+        String::new()
+    } else {
+        format!(": {}", parts.join(", "))
+    }
+}

@@ -13,6 +13,8 @@
 
 pub(crate) mod about;
 mod args;
+mod bring;
+mod client;
 mod constraints;
 mod describe;
 pub(crate) mod diagram;
@@ -37,6 +39,7 @@ use crate::model::{View, Workspace};
 use crate::scene::frames::Routes;
 use crate::text::Measure;
 use args::Args;
+use client::{FromClient, Given};
 
 /// The Overview's id.
 pub(crate) const ROOT_VIEW_ID: &str = "landscape";
@@ -151,10 +154,10 @@ pub const TOOLS: [&str; 104] = [
 
 /// The tools the core runs: slice 1 of #119 (the session's state and navigation), slice 2
 /// (boxes and lines, `edit::TOOLS`), slice 3a (comments, decisions, stereotypes and the model's
-/// reads, `about::TOOLS`) and slice 3b (flows, sequence and timing diagrams, a state's regions,
-/// `story::TOOLS`), slice 3c (the rooms of every kind of card, no tool of its own) and slice 3d (OCL
-/// constraints, `constraints::TOOLS`).
-pub const PORTED: [&str; 87] = [
+/// reads, `about::TOOLS`), slice 3b (flows, sequence and timing diagrams, a state's regions,
+/// `story::TOOLS`), slice 3c (the rooms of every kind of card, no tool of its own), slice 3d (OCL
+/// constraints, `constraints::TOOLS`) and slice 4 (examples and landscapes, `bring::TOOLS`).
+pub const PORTED: [&str; 90] = [
     "read_diagram",
     "read_workspace",
     "open_view",
@@ -242,6 +245,9 @@ pub const PORTED: [&str; 87] = [
     "add_constraint",
     "edit_constraint",
     "check_constraints",
+    "load_example",
+    "gather_workspaces",
+    "update_from_sources",
 ];
 
 /// How the reader looks at the tags of a workspace (J12, apps/web scene/reader.ts `TagLens`).
@@ -288,11 +294,13 @@ pub struct Session {
     pub platform: Platform,
 }
 
-/// Why a tool gave no answer: the words it threw, or what the core does not run yet.
+/// Why a tool gave no answer: the words it threw, what the core does not run yet, or what it wants
+/// of the client first (`client.rs`).
 #[derive(Debug, PartialEq)]
 pub enum Fault {
     Refused(String),
     Unported(String),
+    Wants(Vec<Value>),
 }
 
 impl From<NotApplied> for Fault {
@@ -407,15 +415,14 @@ impl Session {
 }
 
 /// Runs a tool on a session, as `runAgentTool(parseAgentTool({name, args}), sessionEditor(…))`:
-/// at the moment `at` of the day `day` (the client's own date), with fresh ids the client made
-/// (`crypto.randomUUID()`), taken in the order the reference asks for them.
-pub fn run_tool(
+/// at the moment `given.at` of the day `given.day` (the client's own date), with fresh ids the
+/// client made (`crypto.randomUUID()`), taken in the order the reference asks for them, and what
+/// else only the client has.
+pub(crate) fn run_tool(
     session: &mut Session,
     name: &str,
     args: Option<&Value>,
-    at: &str,
-    day: &str,
-    ids: &[String],
+    given: &Given,
     measure: &Measure,
 ) -> Answered {
     let Some(&tool) = TOOLS.iter().find(|one| **one == name) else {
@@ -424,6 +431,7 @@ pub fn run_tool(
     if !PORTED.contains(&tool) {
         return Err(Fault::Unported(format!("the tool {tool} is not ported")));
     }
+    let at = given.at;
     if let Some(ran) = edit::run(session, tool, args, at, measure) {
         return ran;
     }
@@ -433,8 +441,10 @@ pub fn run_tool(
     if let Some(ran) = constraints::run(session, tool, args, at) {
         return ran;
     }
-    let given = about::Given { at, day, ids };
-    if let Some(ran) = about::run(session, tool, args, &given, measure) {
+    if let Some(ran) = about::run(session, tool, args, given, measure) {
+        return ran;
+    }
+    if let Some(ran) = bring::run(session, tool, args, given) {
         return ran;
     }
     let mut checked = Args::of(tool, args);
@@ -819,15 +829,19 @@ struct ToolAsked {
     /// Fresh ids the client made, for what a tool makes (a comment's thread and its first comment).
     #[serde(default)]
     ids: Vec<String>,
+    /// What a tool said it wants of the client (`client.rs`).
+    #[serde(flatten)]
+    client: FromClient,
     #[serde(default)]
     widths: crate::text::ask::GivenWidths,
     #[serde(default)]
     forget: bool,
 }
 
-/// `{handle, name, arguments?, at, day?, ids?, widths?, forget?}` → `{answer}`, `{refused: words}` (the tool
-/// threw), `{unported: why}`, `{needs}` (widths of runs no font of the core draws: ask again with
-/// them; the session is as it was) or `{error}`.
+/// `{handle, name, arguments?, at, day?, ids?, workspaces?, …, widths?, forget?}` → `{answer}`,
+/// `{refused: words}` (the tool threw), `{unported: why}`, `{needs}` (widths of runs no font of the
+/// core draws) or `{wants}` (what only the client has, `client.rs`): ask again with them, the
+/// session is as it was; or `{error}`.
 pub fn tool_json(input: &str) -> String {
     let asked: ToolAsked = match serde_json::from_str(input) {
         Ok(asked) => asked,
@@ -838,20 +852,27 @@ pub fn tool_json(input: &str) -> String {
         .day
         .clone()
         .unwrap_or_else(|| asked.at.chars().take(10).collect());
+    let given = Given {
+        at: &asked.at,
+        day: &day,
+        ids: &asked.ids,
+        client: &asked.client,
+    };
     with(handle, |session| {
-        let before = (
-            session.history.cursor(),
-            session.history.log().len(),
-            session.view.clone(),
-        );
+        let place = |session: &Session| {
+            (
+                session.history.cursor(),
+                session.history.log().len(),
+                session.view.clone(),
+            )
+        };
+        let before = place(session);
         let ran = crate::text::ask::measured(&asked.widths, asked.forget, |measure| {
             run_tool(
                 session,
                 &asked.name,
                 asked.arguments.as_ref(),
-                &asked.at,
-                &day,
-                &asked.ids,
+                &given,
                 measure,
             )
         });
@@ -860,12 +881,7 @@ pub fn tool_json(input: &str) -> String {
             Ok((_, needs)) if !needs.is_empty() => {
                 // A tool that changes the session measures first: asked again, it must not
                 // change it twice.
-                let after = (
-                    session.history.cursor(),
-                    session.history.log().len(),
-                    session.view.clone(),
-                );
-                if after != before {
+                if place(session) != before {
                     return error("a tool changed the session before it had the widths it needs");
                 }
                 crate::text::ask::needs_json(needs)
@@ -873,6 +889,10 @@ pub fn tool_json(input: &str) -> String {
             Ok((Ok(answer), _)) => json!({ "answer": answer }).to_string(),
             Ok((Err(Fault::Refused(words)), _)) => json!({ "refused": words }).to_string(),
             Ok((Err(Fault::Unported(why)), _)) => json!({ "unported": why }).to_string(),
+            Ok((Err(Fault::Wants(_)), _)) if place(session) != before => {
+                error("a tool changed the session before it had what it wants of the client")
+            }
+            Ok((Err(Fault::Wants(wants)), _)) => json!({ "wants": wants }).to_string(),
         }
     })
     .unwrap_or_else(|| error(format!("no session {handle}")))
@@ -900,8 +920,8 @@ mod tests {
             "Tool nope not found"
         );
         assert_eq!(
-            tool(it, "set_box_icons", json!({}))["unported"],
-            "the tool set_box_icons is not ported"
+            tool(it, "arrange_diagram", json!({}))["unported"],
+            "the tool arrange_diagram is not ported"
         );
         free_json(&json!({ "handle": it }).to_string());
     }
@@ -925,9 +945,14 @@ mod tests {
             "slice 3b's tools are those `story` runs"
         );
         assert_eq!(
-            PORTED[84..],
+            PORTED[84..87],
             constraints::TOOLS,
             "slice 3d's tools are those `constraints` runs"
+        );
+        assert_eq!(
+            PORTED[87..],
+            bring::TOOLS,
+            "slice 4's tools are those `bring` runs"
         );
     }
 

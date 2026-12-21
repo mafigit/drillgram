@@ -701,6 +701,7 @@ mod tests {
             Ok(out) => format!("ok {}", Value::Object(out)),
             Err(Fault::Refused(words)) => words,
             Err(Fault::Unported(why)) => format!("unported {why}"),
+            Err(Fault::Wants(wants)) => format!("wants {wants:?}"),
         }
     }
 

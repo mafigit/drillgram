@@ -120,7 +120,7 @@ fn box_read(ws: &Workspace, deployments: &crate::opened::Deployments, o: &ModelO
 }
 
 /// `workspaceSources`: the source workspaces, each once, with their latest names.
-fn workspace_sources(ws: &Workspace) -> Vec<Value> {
+pub(crate) fn workspace_sources(ws: &Workspace) -> Vec<Value> {
     let mut found: indexmap::IndexMap<&str, &str> = indexmap::IndexMap::new();
     let links = ws
         .model

@@ -232,15 +232,70 @@ export interface SessionState {
 /**
  * What a tool said (`runAgentTool` on a `sessionEditor`): its answer, or the words it threw
  * (`refused`); `unported` for a tool, or a case of one, the core does not run yet; `needs` the
- * widths of runs no font of the core draws, where no client was given to measure them.
+ * widths of runs no font of the core draws, where no client was given to measure them; `wants`
+ * what only the client has beside the workspace, to be given with the next ask (`ToolOptions`).
+ * After `needs` and `wants` the session is as it was.
  */
-export type ToolAnswer = { answer: Record<string, unknown> } | { refused: string } | { unported: string } | { needs: [TextRole, string][] }
+export type ToolAnswer = { answer: Record<string, unknown> } | { refused: string } | { unported: string } | { needs: [TextRole, string][] } | { wants: ToolWant[] }
 
-/** What a client gives a tool besides its arguments: its clock, its day and fresh ids. */
+/** What a tool wants of its client, one thing at a time: `toolLater` asks a `ToolClient` for it. */
+export type ToolWant =
+  /** The user's other workspaces (`gather_workspaces`): `workspaces`. */
+  | { want: 'workspaces' }
+  /** What these say now, their people and software systems (`landscapeOf`): `landscapes`. */
+  | { want: 'landscapes'; chosen: { workspace: string; name: string }[] }
+  /** The app's own icons: `appIcons`, asked for once, then kept by the core for every session. */
+  | { want: 'appIcons' }
+  /** The sets of custom icons in the client's libraries as they are now: `iconSets`. */
+  | { want: 'iconSets' }
+  /** The picture of an icon of a library: `iconPictures`, by its whole name. */
+  | { want: 'iconPicture'; place: 'browser' | 'space'; prefix: string; name: string }
+
+/** An icon of the app's own library, in the order the library lists them. */
+export interface AppIcon {
+  name: string
+  title: string
+  set: string
+  licence: string
+}
+
+/** The sets of a library of custom icons (`LibrarySet` of apps/web lib/iconLibrary.ts), with the names of their icons. */
+export interface IconLibrarySets {
+  place: 'browser' | 'space'
+  sets: readonly { prefix: string; name: string; licence: string; author?: string; names: readonly string[] }[]
+}
+
+/**
+ * What a client gives a tool besides its arguments: its clock, its day and fresh ids; and, where
+ * the tool said it wants them, its other workspaces, what they say, its icons.
+ */
 export interface ToolOptions {
   at?: string
   day?: string
   ids?: readonly string[]
+  workspaces?: readonly { id: string; name: string }[]
+  /** `readLandscapes`: what the workspaces chosen say now, and the names of those that could not be read. */
+  landscapes?: { sources: readonly unknown[]; unread: readonly string[] }
+  /** The app's icons; the core keeps the ones given last. */
+  appIcons?: readonly AppIcon[]
+  /** The client's libraries, this browser's first; null where it has no custom icons at all. */
+  iconSets?: readonly IconLibrarySets[] | null
+  /** The pictures wanted, by the icon's whole name (`prefix:name`); null for one that is gone. */
+  iconPictures?: Record<string, string | null>
+}
+
+type Now<T> = T | Promise<T>
+
+/**
+ * A client that is asked for what a tool wants, when it wants it. What it leaves out it does not
+ * have, as an app without it: no other workspaces, none that can be read, no icons.
+ */
+export interface ToolClient {
+  otherWorkspaces?(): Now<NonNullable<ToolOptions['workspaces']>>
+  readLandscapes?(chosen: { workspace: string; name: string }[]): Now<NonNullable<ToolOptions['landscapes']>>
+  appIcons?(): Now<readonly AppIcon[]>
+  iconSets?(): Now<readonly IconLibrarySets[]>
+  iconPicture?(icon: { place: 'browser' | 'space'; prefix: string; name: string }): Now<string | undefined>
 }
 
 /** The client's day as `dayOf` says it: its own calendar's. */
@@ -261,6 +316,13 @@ export interface CoreSessions {
    * `crypto.randomUUID`, unsaid); `measure` measures the runs no font of the core draws, in rounds.
    */
   tool(handle: number, name: string, args: unknown, options?: ToolOptions, measure?: ClientMeasure): ToolAnswer
+  /**
+   * The same for a client that answers later (its server, its storage, a worker): what the tool
+   * wants beside its arguments is asked of `client` and given with the next ask, so that a tool
+   * brings a workspace, a library or a picture across only where it reads it. The tool runs from
+   * its start each time, on the session as it is then.
+   */
+  toolLater(handle: number, name: string, args: unknown, options: ToolOptions, measure: ClientMeasure | ClientMeasureLater, client?: ToolClient): Promise<Exclude<ToolAnswer, { needs: unknown } | { wants: unknown }>>
   /** The tools the core runs. */
   ported(): string[]
   /** How many sessions it keeps. */
@@ -356,6 +418,8 @@ export interface CoreText {
 
 /** How many times a layout asks the client for widths before it gives up. */
 const TEXT_ROUNDS = 6
+/** The most rounds a tool wants something of its client in: its lists, then what it chose from them. */
+const WANT_ROUNDS = 4
 
 /** A text without lone surrogates (half of a character, which JSON for the core cannot carry): each one U+FFFD, as a browser draws it. */
 const wellFormed = (text: string) => text.replace(/\p{Cs}/gu, '\ufffd')
@@ -580,6 +644,9 @@ export async function loadCore(source: BufferSource | Response | PromiseLike<Res
     forget: () => void answered<object>(ask(core.text_layout, { forget: true })),
   }
 
+  // What every tool is given: the clock, the day and fresh ids, the client's own where it says none.
+  const withClock = (options: ToolOptions) => ({ ...options, at: options.at ?? new Date().toISOString(), day: options.day ?? today(new Date()), ids: options.ids ?? [crypto.randomUUID(), crypto.randomUUID()] })
+
   return {
     text,
     apply: (request) => answered<CoreAnswer>(ask(core.apply, request)),
@@ -627,16 +694,37 @@ export async function loadCore(source: BufferSource | Response | PromiseLike<Res
       state: (handle, from = 0) => answered<SessionState>(ask(core.session_state, { handle, from })),
       // The rounds of text_layout: a tool that draws asks for the widths it lacks, and is asked again.
       tool: (handle, name, args, options = {}, measure) => {
-        const at = options.at ?? new Date().toISOString()
-        const day = options.day ?? today(new Date())
-        const ids = options.ids ?? [crypto.randomUUID(), crypto.randomUUID()]
+        const given = withClock(options)
         let widths: (readonly [TextRole, string, number])[] = []
         for (let round = 0; round < TEXT_ROUNDS; round++) {
-          const answer = answered<ToolAnswer>(ask(core.session_tool, { handle, name, ...(args !== undefined && { arguments: args }), at, day, ids, widths }))
+          const answer = answered<ToolAnswer>(ask(core.session_tool, { handle, name, ...(args !== undefined && { arguments: args }), ...given, widths }))
           if (!('needs' in answer) || !measure) return answer
           widths = measuredRuns(answer.needs, measure(answer.needs))
         }
         throw tooMany()
+      },
+      toolLater: async (handle, name, args, options, measure, client = {}) => {
+        const { appIcons, ...given } = withClock(options)
+        let icons = appIcons
+        let widths: (readonly [TextRole, string, number])[] = []
+        for (let round = 0; round < TEXT_ROUNDS + WANT_ROUNDS; round++) {
+          const answer = answered<ToolAnswer>(ask(core.session_tool, { handle, name, ...(args !== undefined && { arguments: args }), ...given, ...(icons && { appIcons: icons }), widths }))
+          // The core keeps the app's icons and the widths of a round: each goes across once.
+          icons = undefined
+          widths = []
+          if ('needs' in answer) widths = measuredRuns(answer.needs, await measure(answer.needs))
+          else if (!('wants' in answer)) return answer
+          else {
+            for (const one of answer.wants) {
+              if (one.want === 'workspaces') given.workspaces = (await client.otherWorkspaces?.()) ?? []
+              else if (one.want === 'landscapes') given.landscapes = (await client.readLandscapes?.(one.chosen)) ?? { sources: [], unread: one.chosen.map((chosen) => chosen.name) }
+              else if (one.want === 'appIcons') icons = (await client.appIcons?.()) ?? []
+              else if (one.want === 'iconSets') given.iconSets = (await client.iconSets?.()) ?? null
+              else given.iconPictures = { ...given.iconPictures, [`${one.prefix}:${one.name}`]: (await client.iconPicture?.(one)) ?? null }
+            }
+          }
+        }
+        throw new CoreError(`the tool ${name} still wants something of its client after ${TEXT_ROUNDS + WANT_ROUNDS} rounds`)
       },
       ported: () => answered<string[]>(ask(core.session_tools, '')),
       kept: () => answered<{ kept: number }>(ask(core.session_kept, '')).kept,

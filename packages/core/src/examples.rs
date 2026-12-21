@@ -68,6 +68,22 @@ const EXAMPLES: &[Example] = &[
     },
 ];
 
+/// The ids of the catalogue's examples, in its order.
+pub(crate) const EXAMPLE_IDS: &[&str] = &[
+    "bookshop",
+    "aws-three-tier",
+    "aws-serverless",
+    "aws-data-lake",
+    "gcp-cloud-run",
+    "gcp-gke",
+    "gcp-analytics",
+];
+
+/// The edition of an example the editor loads (`exampleNamed(id).edition`).
+pub(crate) fn edition_of(id: &str) -> Option<f64> {
+    EXAMPLES.iter().find(|e| e.id == id).map(|e| e.edition)
+}
+
 /// `exampleWorkspace`: the workspace of an example in an edition (its own when none is said);
 /// none for an id the catalogue does not know.
 pub fn example_workspace(id: &str, edition: Option<f64>) -> Applied<Option<Workspace>> {
@@ -2076,6 +2092,16 @@ pub fn add_example<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_ids_are_those_of_the_catalogue() {
+        assert!(
+            EXAMPLES
+                .iter()
+                .map(|e| e.id)
+                .eq(EXAMPLE_IDS.iter().copied())
+        );
+    }
 
     #[test]
     fn builds_every_example_of_the_catalogue() {

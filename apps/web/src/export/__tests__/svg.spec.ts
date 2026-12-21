@@ -76,6 +76,53 @@ describe('truncate', () => {
   it('cuts with "…"', () => expect(truncate('Container: Vue', 42, '', measure)).toBe('Conta…'))
 })
 
+// Lines and cuts fall between grapheme clusters, as the core's do (#116, slice 6b): a family of
+// emoji joined by ZWJ, a flag, an emoji with its skin tone or a letter with its marks is kept whole,
+// and no line starts with a mark. Each UTF-16 unit is 7 px wide here, so a part of a cluster is
+// narrower than all of it and a cut by units would fit more.
+describe('wrap and truncate at grapheme clusters', () => {
+  const clusters = (text: string) => [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].map((part) => part.segment)
+  const family = '\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}'
+  const flags = '\u{1f1e9}\u{1f1ea}\u{1f1eb}\u{1f1f7}'
+
+  it('cuts before a family of emoji, not inside it', () => {
+    expect(truncate(`ab${family}`, 7 * 9, '', measure)).toBe('ab…')
+  })
+
+  it('cuts between two flags, not inside one', () => {
+    expect(truncate(`x${flags}`, 7 * 5, '', measure)).toBe('x…')
+    expect(truncate(`x${flags}`, 7 * 6, '', measure)).toBe('x\u{1f1e9}\u{1f1ea}…')
+  })
+
+  it('breaks a long word between clusters, never starting a line with a mark', () => {
+    expect(wrap('e\u{301}'.repeat(4), 7 * 3, 4, '', measure)).toEqual(['e\u{301}', 'e\u{301}', 'e\u{301}', 'e\u{301}'])
+  })
+
+  it('keeps a family whole on a line of its own even where it is wider than the line', () => {
+    expect(wrap(`${family}${family}`, 7 * 4, 3, '', measure)).toEqual([family, family])
+  })
+
+  it('takes a blank a mark sits on as part of its cluster, no blank between words', () => {
+    expect(wrap('a \u{301}b', 7 * 2, 3, '', measure)).toEqual(['a', ' \u{301}', 'b'])
+  })
+
+  it('gives every cluster of the text but its blanks, in order, whole', () => {
+    fc.assert(
+      fc.property(fc.string({ unit: 'grapheme', maxLength: 30 }), fc.integer({ min: 1, max: 30 }), (text, letters) => {
+        const lines = wrap(text, letters * 7, Infinity, '', measure)
+        const blank = (cluster: string) => /^\s+$/u.test(cluster)
+        expect(lines.flatMap(clusters).filter((cluster) => !blank(cluster))).toEqual(clusters(text).filter((cluster) => !blank(cluster)))
+        for (const line of lines) expect(/^\p{M}/u.test(line), `${JSON.stringify(line)} starts with a mark`).toBe(false)
+        // A cut is the text, or its first clusters without the blanks they end in, and "…".
+        const cut = truncate(text, letters * 7, '', measure)
+        const parts = clusters(text)
+        const cuts = parts.map((_, kept) => `${parts.slice(0, kept).join('').trimEnd()}…`)
+        expect(cut === text || cuts.includes(cut), JSON.stringify(cut)).toBe(true)
+      }),
+    )
+  })
+})
+
 describe('escapeXml', () => {
   it('escapes what XML reserves', () => expect(escapeXml(`<a & "b" 'c'>`)).toBe('&lt;a &amp; &quot;b&quot; &apos;c&apos;&gt;'))
 })

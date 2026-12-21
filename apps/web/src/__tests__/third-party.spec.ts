@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { dirname } from 'node:path'
 import { createRequire } from 'node:module'
-import { cssPackages, noticesOf, packageOf } from '../../licences.vite'
+import { cssPackages, fontNotice, isPageFont, noticesOf, packageOf } from '../../licences.vite'
 
 const require = createRequire(import.meta.url)
 
@@ -44,6 +44,21 @@ describe('the notices of the packages in a build', () => {
 describe('the packages a stylesheet of the app takes in', () => {
   it('are those it imports by name, found where the stylesheet would find them', () => {
     const found = cssPackages(new URL('../assets/main.css', import.meta.url).pathname)
-    expect(found.map((dir) => dir.split('/node_modules/').at(-1))).toEqual(['@fontsource-variable/geist', 'tailwindcss', 'tw-animate-css'])
+    expect(found.map((dir) => dir.split('/node_modules/').at(-1))).toEqual(['tailwindcss', 'tw-animate-css'])
+  })
+})
+
+describe("the notice of the page's fonts (#118)", () => {
+  it('is given for their files, with the Open Font License and its holder, under the packages they were made from', () => {
+    expect(isPageFont('/w/apps/web/src/assets/fonts/geist-latin-400.woff2')).toBe(true)
+    expect(isPageFont('src/assets/fonts/geist-mono-symbols2-600.woff2')).toBe(true)
+    expect(isPageFont('/w/apps/web/src/assets/fonts/fonts.css')).toBe(false)
+    const notice = fontNotice()
+    expect(notice.title).toMatch(/^Geist and Geist Mono, .* @fontsource-variable\/geist 5\.3\.0 and @fontsource-variable\/geist-mono 5\.3\.1 \(OFL-1\.1\)$/)
+    expect(notice.text).toContain('Copyright 2024 The Geist Project Authors')
+    expect(notice.text).toContain('SIL OPEN FONT LICENSE Version 1.1')
+    const text = noticesOf([dirname(require.resolve('vue/package.json'))], [notice])
+    expect(text).toContain(notice.title)
+    expect(text.indexOf(notice.title)).toBeLessThan(text.indexOf('\nvue '))
   })
 })

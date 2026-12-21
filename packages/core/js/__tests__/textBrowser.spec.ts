@@ -6,17 +6,16 @@
 // browser's measure) must be the same. A card's room (`cardRoom`) must be the height
 // canvas/cardRoom.ts's probe gives the card in the page, for every card the core lays out.
 //
-// Two sets of fonts in the page, each a family with every subset under its `unicode-range`:
-// - the web app's own files (`@fontsource-variable/geist` and `geist-mono`, variable woff2);
-// - the core's instances (fonts/, made by bin/fonts from those files).
-// On Linux both browsers take a glyph's advance from FreeType, which rounds a variable font's
-// advance at a weight between its masters to whole units of the font (1/1000 em): Geist at 500
-// and 600 is up to half a unit off a glyph there, more than 0.15 px over a long text (measured
-// 2026-12-21: 1.16 px at most, 0.014 px on average, over 80 letters at 500 14 px). Core Text,
-// Safari and Chrome on the Mac keep the fraction (spike B), and so do the core's instances. So the
-// app's files are compared at 400 and in Geist Mono, where no advance is interpolated, and every
-// role is compared on the core's instances (measured at ten times the size, as labelSize.ts does:
-// FreeType fits a 12,000-unit font's advances to 1/64 px at the role's size).
+// Two sets of fonts in a page, each a family with every subset under its `unicode-range`:
+// - the page's: what apps/web serves and draws with (#118), its own stylesheet
+//   (src/assets/fonts/fonts.css) with its files, under the families apps/web names when it
+//   measures (scene/text.ts `SANS` and `MONO`), measured at each role's own size, as the page does;
+// - the core's instances (fonts/, made by bin/fonts beside the page's, without outlines).
+// Both are the static instances bin/fonts makes, units scaled to 8192 an em first. The variable font the
+// page drew with before #118 was held to 400 and Geist Mono only: on Linux both browsers take its
+// advances at 500 and 600 rounded to whole units of the font (FreeType), up to 1.16 px over 80
+// letters (2026-12-21). The page's fonts are held to 0.15 px in every role, at 400, 500 and 600.
+// The core's instances are measured at ten times the size (as labelSize.ts measures a label).
 // Canvas measures with `textRendering = 'geometricPrecision'`: by default Chromium on Linux fits
 // each glyph to whole pixels at these sizes (hinting), which the Mac does not.
 //
@@ -31,7 +30,7 @@ import type { Browser, BrowserType, Page } from 'playwright-core'
 import { boxShape, BASIC_SHAPES } from '../../../../apps/web/src/components/canvas/shapes'
 import { renderMarkdown } from '../../../../apps/web/src/lib/markdown'
 import { cardType } from '../../../../apps/web/src/scene/kinds'
-import { truncate, wrap } from '../../../../apps/web/src/scene/text'
+import { MONO, SANS, truncate, wrap } from '../../../../apps/web/src/scene/text'
 import type { BoxShape, ElementKind } from '@drillgram/model'
 import { loadCore } from '../index'
 import type { CardRoomAnswer, CardText, Core, RoleFont, TextAsk, TextRole } from '../index'
@@ -42,23 +41,20 @@ const BOUND = 0.15
 /** The widths of a card's text (220 less its padding) and of a name beside icons, as spike B broke them. */
 const CARD_WIDTHS = [194, 130]
 
-/** Which fonts a page measures with: the web app's files or the core's instances. */
-type Fonts = 'app' | 'core'
+/** Which fonts a page measures with: the page's (apps/web's) or the core's instances. */
+type Fonts = 'page' | 'core'
 const FAMILIES = {
-  app: { sans: "'Geist Variable', sans-serif", mono: "'Geist Mono Variable', monospace" },
+  page: { sans: SANS, mono: MONO },
   core: { sans: "'Core Geist', sans-serif", mono: "'Core Geist Mono', monospace" },
 }
 /** How much larger a text is measured than its role's size, the width then divided by it. */
-const SCALE: Record<Fonts, number> = { app: 1, core: 10 }
+const SCALE: Record<Fonts, number> = { page: 1, core: 10 }
 
-/** Whether a browser on Linux takes a role's advances as the fonts have them: no weight between masters. */
-const asTheyAre = (role: RoleFont) => role.family === 'mono' || role.weight === 400
-
-/** The fontsource CSS of a package, its files put in as `data:` URLs: the page needs no network. */
-function appFaces(name: string): string {
-  const root = fileURLToPath(new URL(`../../node_modules/@fontsource-variable/${name}/`, import.meta.url))
-  const css = readFileSync(`${root}index.css`, 'utf8')
-  return css.replace(/url\(\.\/files\/([^)]+)\)/g, (_, file: string) => `url(data:font/woff2;base64,${readFileSync(`${root}files/${file}`).toString('base64')})`)
+/** The page's own stylesheet of its fonts, its files put in as `data:` URLs: the page needs no network. */
+function pageFaces(): string {
+  const root = fileURLToPath(new URL('../../../../apps/web/src/assets/fonts/', import.meta.url))
+  const css = readFileSync(`${root}fonts.css`, 'utf8')
+  return css.replace(/url\(\.\/([^)]+)\)/g, (_, file: string) => `url(data:font/woff2;base64,${readFileSync(`${root}${file}`).toString('base64')})`)
 }
 
 /** The core's instances (fonts/, faces.json) as the families 'Core Geist' and 'Core Geist Mono'. */
@@ -174,7 +170,7 @@ async function pageOf(type: BrowserType): Promise<Page> {
   const browser = await type.launch()
   browsers.push(browser)
   const page = await browser.newPage()
-  await page.setContent(`<!doctype html><style>${appFaces('geist')}${appFaces('geist-mono')}${coreFaces()}</style><body></body>`)
+  await page.setContent(`<!doctype html><style>${pageFaces()}${coreFaces()}</style><body></body>`)
   // Every face, every subset: a browser loads one only when a text needs it.
   await page.evaluate(async () => {
     await Promise.all([...document.fonts].map((face) => face.load()))
@@ -276,7 +272,7 @@ async function compareLines(page: Page, fonts: Fonts, among: readonly string[], 
 }
 
 /**
- * The height cardRoom.ts's probe gives each card in the page, in the web app's fonts: the probe
+ * The height cardRoom.ts's probe gives each card in the page, in the page's fonts: the probe
  * built as it builds it, its classes written out as the app's CSS has them (Tailwind's `block`
  * after `line-clamp-2`, so a name is not cut at two lines but runs on, as in the app). With
  * `text-rendering: geometricPrecision`, as canvas measures here: by default Chromium on Linux fits
@@ -296,9 +292,9 @@ async function probed(page: Page, asked: readonly CardText[]): Promise<number[]>
         : '16px 12px 8px',
     }
   })
-  return page.evaluate((built) => {
+  return page.evaluate(({ built, sans, mono }) => {
     const style = document.createElement('style')
-    style.textContent = `.probe{font-family:'Geist Variable',sans-serif;line-height:1.5;text-rendering:geometricPrecision}
+    style.textContent = `.probe{font-family:${sans};line-height:1.5;text-rendering:geometricPrecision}
       .probe, .probe *{box-sizing:border-box;margin:0;padding:0;border:0 solid}
       .probe .card-text{overflow-wrap:anywhere}
       .probe .card-text > * + *{margin-top:.45em}
@@ -325,7 +321,7 @@ async function probed(page: Page, asked: readonly CardText[]): Promise<number[]>
       probe.append(body)
       if (card.type) {
         const line = document.createElement('span')
-        line.style.cssText = "width:100%;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,'Liberation Mono','Courier New',monospace;font-size:10px;line-height:1.25"
+        line.style.cssText = `width:100%;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;font-family:${mono};font-size:10px;line-height:1.25`
         line.textContent = card.type
         probe.append(line)
       }
@@ -334,7 +330,7 @@ async function probed(page: Page, asked: readonly CardText[]): Promise<number[]>
       probe.remove()
       return Math.min(480, Math.max(120, Math.ceil(needed / 20) * 20))
     })
-  }, built)
+  }, { built, sans: SANS, mono: MONO })
 }
 
 const table = (reports: Report[]) =>
@@ -353,13 +349,12 @@ describe.each([
     among = texts.filter(compares)
   }, 60_000)
 
-  it('measures within 0.15 px of the web app\'s font files where the browser takes their advances as they are: Geist at 400, Geist Mono', async () => {
-    const reports = await compareWidths(page, 'app', among)
-    console.log(`${name}, the web app's font files, ${texts.length - among.length} texts measured otherwise on purpose:\n${table(reports)}`)
+  it("measures within 0.15 px of the fonts the page serves, in every role, at 400, 500 and 600 alike", async () => {
+    const reports = await compareWidths(page, 'page', among)
+    console.log(`${name}, the page's fonts, ${texts.length - among.length} texts measured otherwise on purpose:\n${table(reports)}`)
     expect(roles).toHaveLength(19)
-    const exact = reports.filter((report) => asTheyAre(roles.find((role) => role.role === report.role)!))
-    expect(exact.map((report) => report.role)).toEqual(['small', 'description', 'keywords', 'inside', 'operator', 'constraint', 'member', 'badge', 'type', 'key'])
-    for (const report of exact) {
+    expect(new Set(roles.map((role) => `${role.family} ${role.weight}`))).toEqual(new Set(['sans 400', 'sans 500', 'sans 600', 'mono 400', 'mono 600']))
+    for (const report of reports) {
       expect(report.compared, `${report.role}: texts compared`).toBeGreaterThan(300)
       expect(report.max, `${report.role}: worst ${JSON.stringify(report.worst)}`).toBeLessThanOrEqual(BOUND)
     }
@@ -375,17 +370,12 @@ describe.each([
   }, 120_000)
 
   it('breaks every text its fonts draw into the same lines at the card widths', async () => {
-    const app = await compareLines(page, 'app', among, roles.filter(asTheyAre))
+    const served = await compareLines(page, 'page', among, roles)
     const own = await compareLines(page, 'core', among, roles)
-    const rest = await compareLines(page, 'app', among, roles.filter((role) => !asTheyAre(role)))
-    console.log(
-      `${name}: ${app.compared} texts broken with the web app's files at 400 and in Geist Mono, ${app.differ.length} otherwise; ` +
-        `${own.compared} with the core's instances, ${own.differ.length} otherwise; ` +
-        `for the record, ${rest.compared} with the web app's files at 500 and 600, ${rest.differ.length} otherwise:\n${rest.differ.join('\n')}`,
-    )
-    expect(app.compared).toBeGreaterThan(5_000)
+    console.log(`${name}: ${served.compared} texts broken with the page's fonts, ${served.differ.length} otherwise; ${own.compared} with the core's instances, ${own.differ.length} otherwise`)
+    expect(served.compared).toBeGreaterThan(10_000)
     expect(own.compared).toBeGreaterThan(10_000)
-    expect(app.differ).toEqual([])
+    expect(served.differ).toEqual([])
     expect(own.differ).toEqual([])
   }, 120_000)
 
@@ -393,7 +383,7 @@ describe.each([
     core.text.forget()
     const answers = (await core.text.layoutLater(
       cards.map((card) => ({ op: 'cardRoom', card })),
-      (runs) => measured(page, 'app', runs.map(([role, run]) => [roles.find((font) => font.role === role)!, run] as const)),
+      (runs) => measured(page, 'page', runs.map(([role, run]) => [roles.find((font) => font.role === role)!, run] as const)),
     )) as CardRoomAnswer[]
     const ported = cards.filter((_, i) => !('unported' in answers[i]!))
     const heights = answers.filter((answer) => !('unported' in answer)).map((answer) => (answer as { height: number }).height)

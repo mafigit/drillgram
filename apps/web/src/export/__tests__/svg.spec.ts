@@ -119,11 +119,19 @@ describe('diagramSvg', () => {
     expect([...doc.getElementsByTagName('image')].map((i) => i.getAttribute('href'))).toEqual([icons.get('postgresql')])
   })
 
-  it('carries the font when it is given', () => {
-    expect(diagramSvg(SCENE, { measure, font: 'data:font/woff2;base64,AAAA' })).toContain(
-      "src:url(data:font/woff2;base64,AAAA) format('woff2')",
-    )
+  it('carries the faces it is given, each at its weight and under its range', () => {
+    const fonts = [
+      { name: 'Geist Static', weight: 600, range: 'U+0000-00FF,U+2026', url: 'data:font/woff2;base64,AAAA' },
+      { name: 'Geist Mono Static', weight: 400, range: 'U+0000-00FF', url: 'data:font/woff2;base64,BBBB' },
+    ]
+    const svg = diagramSvg(SCENE, { measure, fonts })
+    expect(svg).toContain("@font-face{font-family:'Geist Static';font-style:normal;font-weight:600;src:url(data:font/woff2;base64,AAAA) format('woff2');unicode-range:U+0000-00FF,U+2026}")
+    expect(svg).toContain("@font-face{font-family:'Geist Mono Static';font-style:normal;font-weight:400;src:url(data:font/woff2;base64,BBBB) format('woff2');unicode-range:U+0000-00FF}")
     expect(diagramSvg(SCENE, { measure })).not.toContain('@font-face')
+    // Its texts name the families the faces are declared under.
+    const doc = parse(svg)
+    const family = (text: string) => [...doc.getElementsByTagName('text')].find((t) => t.textContent === text)?.getAttribute('font-family')
+    expect(family('Online Shop')).toMatch(/^'Geist Static',/)
   })
 
   it('escapes names, so any name gives a valid file', () => {

@@ -101,16 +101,19 @@ fn every_role_has_a_name_of_its_own_and_its_font() {
 
 #[test]
 fn a_letter_is_as_wide_as_the_instance_of_its_weight_says() {
-    // Advances of "n" in the instances (units of 12000 an em): 6972 at 400, 7092 at 500, 7212 at 600.
+    // Advances of "n" in the instances (units of 8192 an em): 4760 at 400, 4842 at 500, 4924 at 600.
+    assert!(close(width(Role::Description, "n"), 4760.0 * 11.0 / 8192.0));
+    assert!(close(width(Role::Label, "n"), 4842.0 * 12.0 / 8192.0));
+    assert!(close(width(Role::Name, "n"), 4924.0 * 15.0 / 8192.0));
+    // Geist Mono: every glyph 0.6 em, which is 4915 units of 8192 (4915.2 rounded).
     assert!(close(
-        width(Role::Description, "n"),
-        6972.0 * 11.0 / 12000.0
+        width(Role::Type, "0000"),
+        4.0 * 4915.0 * 10.0 / 8192.0
     ));
-    assert!(close(width(Role::Label, "n"), 7092.0 * 12.0 / 12000.0));
-    assert!(close(width(Role::Name, "n"), 7212.0 * 15.0 / 12000.0));
-    // Geist Mono: every glyph 0.6 em.
-    assert!(close(width(Role::Type, "0000"), 24.0));
-    assert!(close(width(Role::Badge, "x3"), 12.0));
+    assert!(close(
+        width(Role::Badge, "x3"),
+        2.0 * 4915.0 * 10.0 / 8192.0
+    ));
 }
 
 #[test]
@@ -147,8 +150,8 @@ fn blanks_are_as_canvas_has_them() {
         "an em space: an em"
     );
     assert!(
-        close(width(Role::Description, "\u{2009}"), 2.2),
-        "a thin space: a fifth of an em"
+        close(width(Role::Description, "\u{2009}"), 1638.0 * 11.0 / 8192.0),
+        "a thin space: a fifth of an em, in whole units (1638.4 of 8192)"
     );
     assert!(close(
         width(Role::Name, "a\u{2003}b"),

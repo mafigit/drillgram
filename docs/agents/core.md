@@ -298,7 +298,9 @@ engine, the routes it drew), and `sessionEditor`, the `AgentEditor` that `runAge
 (`lib/agentEditor.ts`) takes, with no tab. The editor's own is that with what a screen adds. It
 is the reference for the core's session in stage 2.6, as the scene is for the core's scene;
 `session/__tests__/headless.spec.ts` runs the agent's tools on a store in memory
-(`memoryStore`). Arrange and the imports still need the editor (#114's next steps).
+(`memoryStore`), Arrange with the layout engine loaded from its file in Node (`session/arrange.ts`:
+the editor adds only its wait, its glide and its words). The imports still need the editor
+(#114's next step).
 
 ## What the apps ask besides the log (#115)
 

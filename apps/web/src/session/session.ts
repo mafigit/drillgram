@@ -1,7 +1,7 @@
 import { shallowRef } from 'vue'
 import { ROOT_VIEW_ID, decisionCounts, eventView, inheritedChangeProblem, openView } from '@drillgram/model'
 import type { GatheredSource, History, Workspace } from '@drillgram/model'
-import type { LayoutEngine } from 'tidy-layout'
+import type { ArrangeRequest, ArrangeResponse, LayoutEngine } from 'tidy-layout'
 import type { WorkspaceStore } from '../composables/useWorkspaceStore'
 import type { IconCatalogue } from '../composables/useIconCatalogue'
 import type { LabelSize, Routes } from '../scene/frames'
@@ -37,6 +37,10 @@ export interface Platform {
   labelSize: LabelSize
   /** The layout engine, once it has loaded. */
   engine: () => LayoutEngine | undefined
+  /** The engine's arrange, off the page's thread where there is one; none: the engine's own, here. */
+  arrange?: (request: ArrangeRequest) => Promise<ArrangeResponse>
+  /** Short lines before TALA's levels and rows when Arrange is not told (J131): the person's choice in the menu. */
+  shortPaths?: () => boolean
   /** The routes the engine laid for the open view's lines and its lines to the frame; none: lines with one bend. */
   routes?: () => { routes: Routes; frameRoutes: Routes }
   /** An icon's title in the icon library. */

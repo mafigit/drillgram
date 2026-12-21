@@ -204,7 +204,7 @@ export const boxesOf = (cards: readonly ViewCard[]): CardBoxes => new Map(cards.
  * What a view is drawn from, before it is drawn (`sceneOfView`) or written by the ids of the
  * workspace (`drawnViewOf`): its cards where they stand, its lines' courses, its frames and layouts.
  */
-function viewPartsOf(ws: Workspace, viewId: string, input: SceneInput) {
+export function viewPartsOf(ws: Workspace, viewId: string, input: SceneInput) {
   const view = ws.views.find((v) => v.id === viewId)
   if (!view) throw new Error(`sceneOfView: no view ${viewId}`)
   const { reader, labelSize, routes } = input

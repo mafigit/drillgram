@@ -1,13 +1,27 @@
 import type { AgentEditor } from '../lib/agentEditor'
-import { drawnViewOf, keyOfScene, sceneOfView } from '../scene/scene'
+import { flowStyle, interactionNotation } from '@drillgram/model'
+import type { LayoutEngine } from 'tidy-layout'
+import { frameLinesOf } from '../scene/frameLines'
+import { drawnViewOf, keyOfScene, sceneOfView, viewPartsOf } from '../scene/scene'
+import { arrangedView } from './arrange'
 import { addBoxEvent, editBoxEvent } from './boxes'
 import { copyPlacements, fitsAt } from './places'
 import { agentStoreOf, openedOf, sceneInputOf, viewAfterTravel } from './session'
 import type { Platform, Session } from './session'
+import type { Opened } from './places'
 
 /** What a session with no editor cannot do yet: it comes with #114's next steps. */
 const notYet = (what: string) => async (): Promise<never> => {
   throw new Error(`${what} needs the editor open in a browser tab for now.`)
+}
+
+/** Why the open view cannot be arranged, in an agent's words; none when it can. */
+export function arrangeProblem({ view }: Opened, engine: LayoutEngine | undefined): string | undefined {
+  if (flowStyle(view) === 'sequence') return 'A flow drawn as a sequence lays itself out: set_flow_style collaboration to arrange its cards.'
+  if (interactionNotation(view) === 'umlSequence') return 'A sequence diagram lays itself out: its lifelines stand in their order, its messages in theirs.'
+  if (interactionNotation(view) === 'umlTiming') return 'A timing diagram lays itself out: its lifelines are bands in their order, along its time axis.'
+  if (!engine || Object.keys(view.positions).length < 2) return 'Arrange needs a diagram with cards and an idle layout engine.'
+  return undefined
 }
 
 /**
@@ -23,8 +37,9 @@ export function sessionEditor(session: Session, platform: Platform): AgentEditor
     const now = opened()
     return { ws: now.workspace, viewId: now.view.id, input: sceneInputOf(session, platform, now) }
   }
+  const store = agentStoreOf(session.store, () => opened().workspace)
   return {
-    store: agentStoreOf(session.store, () => opened().workspace),
+    store,
     workspace: () => opened().workspace,
     view: () => opened().view,
     navigate: session.navigate,
@@ -32,7 +47,35 @@ export function sessionEditor(session: Session, platform: Platform): AgentEditor
     editBox: (id, name, details) => editBoxEvent(opened(), placing(), id, name, details),
     showAdded: (before) => Object.keys(opened().view.positions).find((key) => !before.has(key)),
     copies: (ids) => copyPlacements(opened(), platform.engine(), ids),
-    arrange: notYet('Arrange'),
+    arrange: async (signal, boxIds, shortPaths) => {
+      if (boxIds && boxIds.length < 2) throw new Error('Choose at least two boxes to arrange a selection.')
+      const now = opened()
+      const problem = arrangeProblem(now, platform.engine())
+      if (problem !== undefined) throw new Error(problem)
+      const engine = platform.engine()!
+      const { ws, viewId, input: given } = input()
+      const parts = viewPartsOf(ws, viewId, given)
+      const arranged = await arrangedView(
+        {
+          opened: now,
+          lines: parts.lines,
+          frameLines: frameLinesOf(ws, viewId, parts.cards, parts.lines),
+          boundary: parts.frame,
+          enclosure: parts.enclosure,
+          labelSize: platform.labelSize,
+          engine,
+          arrange: platform.arrange ?? (async (request) => engine.arrange(request)),
+        },
+        { selection: boxIds, shortPaths: shortPaths ?? platform.shortPaths?.() ?? false },
+      )
+      if ('noPlace' in arranged) throw new Error('Arrange found no free place for the cards.')
+      // The answer is for the diagram as it was when asked.
+      if (opened().workspace !== now.workspace || opened().view.id !== now.view.id) throw new Error('The diagram changed while it was arranged. Try again.')
+      signal.throwIfAborted()
+      const before = store.workspace.value
+      const saved = store.dispatchSaved(arranged.event)
+      if (store.workspace.value !== before && !(await saved)) throw new Error('Drillgram could not save the arrangement.')
+    },
     fits: (id, size) => fitsAt(opened(), id, size),
     importDiagram: notYet('Importing'),
     importXmi: notYet('Importing XMI'),

@@ -10,8 +10,8 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { ROOT_VIEW_ID, applyEvent, decisionCounts, emptyWorkspace } from '@drillgram/model'
-import type { WorkspaceEvent, TagGroup, Workspace } from '@drillgram/model'
+import { ROOT_VIEW_ID, applyEvent, decisionCounts, emptyWorkspace, openView } from '@drillgram/model'
+import type { TagGroup, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { sceneOfView, viewPartsOf } from '../../../../apps/web/src/scene/scene'
 import type { SceneInput } from '../../../../apps/web/src/scene/scene'
 import { canonical, firstDifference } from '../canonical'
@@ -21,7 +21,7 @@ import type { Core } from '../index'
 const SCENES = fileURLToPath(new URL('../../corpus/scenes', import.meta.url))
 
 /** The families of views the core does not draw yet (`SCENE_NOT_PORTED` in src/scene/mod.rs): this list only shrinks. */
-const NOT_PORTED = ['flow', 'interaction']
+const NOT_PORTED = ['interaction']
 
 /** The measure the corpus is recorded with (CORPUS_INPUT in apps/web scene/__tests__/corpus.spec.ts). */
 const CORPUS_MEASURE = { perCharacter: 7, height: 16 }
@@ -102,7 +102,7 @@ describe('the scene of a view (#116)', () => {
         if (line === '' || random() > 0.04) continue
         const { workspace, view } = JSON.parse(line) as { workspace: Workspace; view: string }
         const found = workspace.views.find((one) => one.id === view)
-        if (!found || found.flow !== undefined || found.interaction !== undefined) continue
+        if (!found || found.interaction !== undefined) continue
         const boxes = workspace.model.objects.map((object) => object.id)
         const hidden = boxes.filter(() => random() < 0.15)
         const perspective: TagGroup | undefined = random() < 0.5 ? workspace.tags?.[Math.floor(random() * workspace.tags.length)] : undefined
@@ -209,7 +209,7 @@ describe('the scene of a view (#116)', () => {
         if (line === '' || touched >= 20) continue
         const { workspace, view } = JSON.parse(line) as { workspace: Workspace; view: string }
         const found = workspace.views.find((one) => one.id === view)
-        if (!found || found.flow !== undefined || found.interaction !== undefined) continue
+        if (!found || found.interaction !== undefined) continue
         const parts = viewPartsOf(workspace, view, plain(workspace))
         const frameLine = parts.frameLines[0]
         const card = frameLine && parts.boxes.get(frameLine.other)
@@ -229,4 +229,57 @@ describe('the scene of a view (#116)', () => {
     }
     expect(touched).toBe(20)
   }, 300_000)
+
+  // The corpus's flows drawn as sequences are all on views of no box: here one inside a box, its
+  // parts framed together between those outside, a reply, a label wider than its columns' gap.
+  it('draws a flow drawn as a sequence inside a box as the reference does, its parts framed together', () => {
+    const play = (events: WorkspaceEvent[], ws: Workspace) => events.reduce(applyEvent, ws)
+    const inside = 'inside-OnlineShop'
+    let ws = play(
+      [
+        { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'person', name: 'Customer' },
+        { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'softwareSystem', name: 'Online Shop' },
+        { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'softwareSystem', name: 'Bank' },
+      ],
+      emptyWorkspace(),
+    )
+    ws = play(
+      [
+        { type: 'objectAdded', view: inside, kind: 'container', name: 'Web App' },
+        { type: 'objectAdded', view: inside, kind: 'container', name: 'API' },
+        { type: 'objectPlaced', view: inside, object: 'Customer' },
+        { type: 'objectPlaced', view: inside, object: 'Bank' },
+        { type: 'connected', view: inside, from: 'Customer', to: 'WebApp', label: 'Uses' },
+        { type: 'connected', view: inside, from: 'WebApp', to: 'API', label: 'Calls' },
+        { type: 'connected', view: inside, from: 'API', to: 'Bank', label: 'Charges' },
+        { type: 'flowAdded', view: inside, name: 'Checkout' },
+      ],
+      openView(ws, inside),
+    )
+    const flow = ws.views.at(-1)!.id
+    const [uses, calls, charges] = ws.model.connections.map((c) => c.id)
+    ws = play(
+      [
+        { type: 'flowStepAdded', view: flow, connection: uses!, text: 'Submits the cart', technology: 'HTTPS' },
+        { type: 'flowStepAdded', view: flow, connection: charges!, text: 'Charges the card of the customer for the whole of the order', technology: 'HTTPS' },
+        { type: 'flowStepAdded', view: flow, connection: calls!, text: 'Places the order' },
+        { type: 'flowStepAdded', view: flow, connection: uses!, text: 'Shows the order', reverse: true },
+        { type: 'objectAdded', view: flow, kind: 'box', name: 'Ask the bank first', details: { shape: 'stickyNote' } },
+        { type: 'flowStyleSet', view: flow, style: 'sequence' },
+      ],
+      openView(ws, flow),
+    )
+    const labelSize = (text: string) => ({ width: 7 * text.length, height: 16 })
+    for (const hidden of [[], ['Customer']]) {
+      const reference = JSON.parse(JSON.stringify(sceneOfView(ws, flow, { reader: { hidden: new Set(hidden), notesHidden: false }, labelSize, routes: new Map(), frameRoutes: new Map(), decisions: decisionCounts(ws), iconTitle: (name) => name, locked: false })))
+      // It is what it is for: a frame, lifelines, a reply dashed, the parts between Bank and Customer.
+      expect(reference.boundary).toBeDefined()
+      expect(reference.lifelines).toHaveLength(4)
+      const middles = (reference.lifelines as { x: number }[]).map((l) => l.x)
+      expect(middles[0]! < reference.boundary.x && reference.boundary.x + reference.boundary.width < middles[3]!).toBe(true)
+      expect(reference.connectors.filter((c: { line?: string }) => c.line === 'dashed')).toHaveLength(1)
+      const answer = core.sceneOfView({ workspace: ws, view: flow, input: { hidden, labelMeasure: CORPUS_MEASURE } })
+      expect(firstDifference(answer, reference), `hidden ${hidden}`).toBeUndefined()
+    }
+  })
 })

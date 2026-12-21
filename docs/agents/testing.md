@@ -183,14 +183,20 @@ Every change is test-driven. No production code without a failing test that dema
 - Code that talks to the server is tested without one where it can be: `lib/workspaceLog.ts`
   is given its server and its storage, and its tests give it fakes that are slow, deaf or busy
   with somebody else (`lib/__tests__/workspaceLog.spec.ts`).
-- `bin/ci-check` is the full check CI runs: the server's tests, unit tests, typecheck and every
-  journey, in the official Playwright image built from `apps/web/e2e/Dockerfile`, without network.
-  It needs Docker. Run it before you push. Keep the image tag in the Dockerfile equal to the
+- `bin/ci-check all` is the full check, all that CI runs: the server's tests, unit tests, typecheck
+  and every journey, in the official Playwright image built from `apps/web/e2e/Dockerfile`, without
+  network. It needs Docker. Before you push, run `bin/ci-check`: only the parts that what changed
+  since `origin/main` can turn red, uncommitted and untracked files too. The rules are in
+  `deploy/changed-parts/src/parts.ts`, each with its reason: documents, the Apple apps and the
+  chart run no tests; the parts of the core the web app does not call (`session`, `scene`,
+  `display`, `text`) run the unit tests; the rest of the core those and Chromium's journeys; a
+  journey that changed runs in every project; the app, the model and any file no rule names run
+  everything. Its own tests hold what the rules say about the core. CI always runs every part. Keep the image tag in the Dockerfile equal to the
   `@playwright/test` version (pinned exactly) when upgrading. It runs the journeys one project
   after the other, WebKit's with fewer workers: WebKit on Linux is about five times slower a
   step than Chromium, and all projects in one run, or more workers, starved its workers until
   journeys timed out. While working, `bin/ci-check quick` runs the unit tests, typecheck and the
-  Chromium journeys (about 2.5 minutes); the full check (about 18) before a push.
+  Chromium journeys (about 2.5 minutes); the full check took 37 minutes on 2026-12-21, 31 of them journeys.
 - A journey has 30 s in Chromium and 90 s in the WebKit projects (webkit, tablet, phone), set
   once in `playwright.config.ts`. No journey asks for more time of its own (`test.slow()`): one
   that grows slow is caught in Chromium, and WebKit's time on a CI runner varies too much for

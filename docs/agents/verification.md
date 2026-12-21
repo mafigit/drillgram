@@ -10,7 +10,10 @@ A change is done when there is evidence it works, not when the code is written.
 - Passing tests are not enough. Run the app and use the feature as a user would: the dev server
   (`pnpm --filter @drillgram/web dev`) in a browser.
 - [journeys.md](../journeys.md) is the feature map: it says what to try and what the result must be.
-- Run `bin/ci-check` before you push. Cheap local checks come before CI and review time.
+- Run `bin/ci-check` before you push. Cheap local checks come before CI and review time. It runs
+  the parts that what changed since `origin/main` can turn red ([testing](testing.md)); GitHub
+  runs every part on every push. So look at GitHub's run after a push: a part that is red there
+  and did not run here is a rule of `deploy/changed-parts` that is wrong, mended with the fault.
 
 ## Tests that catch real bugs
 

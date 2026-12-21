@@ -2,7 +2,8 @@ name: CI
 
 # All logic lives in bin/ci-check (no private address in a file, unit tests, typecheck, the licence
 # gate, the e2e journeys in the pinned Playwright image, the licence of every file), so a job
-# only checks out and calls it. The parts of the check run side by side, a job each: one after
+# only checks out and calls it. Every part runs, whatever changed: before a push a developer runs
+# those the change can turn red (`bin/ci-check`), so this is where the others are seen. The parts of the check run side by side, a job each: one after
 # the other they took 17 to 20 minutes (2026-11-26). It needs Docker. A commit on main whose
 # every part is green then goes to Cloudflare, as the app without a server (the job `deploy`),
 # and is released for Kubernetes when it brings a feature or a fix (the job `release`).
@@ -48,6 +49,7 @@ jobs:
             shard: 2/3
           - part: tablet
             shard: 3/3
+          - part: phone
           - part: browser-only
     env:
       # The image a job builds in one step and checks with in the next: one of its own, also

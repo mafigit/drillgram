@@ -26,7 +26,7 @@ pnpm --filter @drillgram/web exec playwright install   # browsers, once
 | `pnpm build` | Build every package. |
 | `pnpm --filter @drillgram/web generate-pwa-assets` | Regenerate icons after changing `apps/web/public/logo.svg`; commit the PNGs. |
 | `bin/with-postgres go test ./...` (in `apps/server`) | The server's tests, on a PostgreSQL that goes with the command (a container; needs Docker). |
-| `bin/ci-check` | The full check: the server's format, `go vet` and tests, unit tests, typecheck, the licence gate (`pnpm licences`) and journeys in the pinned Playwright image without network, then the licence of every file (`deploy/licences/reuse`). Needs Docker. Run before pushing. `bin/ci-check <part>` runs one part alone (`image`, `unit`, `chromium`, `webkit`, `tablet`, `browser-only`; a share of a project's journeys with `bin/ci-check tablet 1/2`), as CI runs them side by side; with `DRILLGRAM_CI_IMAGE` set the parts share the image that `image` built. |
+| `bin/ci-check` | The check before a push: of the full check the parts that what changed since `origin/main` can turn red (`deploy/changed-parts`; `bin/ci-check changed <base>` for another commit). CI runs every part on every push. `bin/ci-check all` is the full check: the server's format, `go vet` and tests, unit tests, typecheck, the licence gate (`pnpm licences`) and journeys in the pinned Playwright image without network, then the licence of every file (`deploy/licences/reuse`). Needs Docker, and Node and git to tell what changed. `bin/ci-check <part>` runs one part alone (`image`, `unit`, `chromium`, `webkit`, `tablet`, `phone`, `browser-only`; a share of a project's journeys with `bin/ci-check tablet 1/2`), as CI runs them side by side; with `DRILLGRAM_CI_IMAGE` set the parts share the image that `image` built. |
 | `bin/public-check` | Fails when a file names an address of a private network, a local host or a Docker daemon's open port. First step of `bin/ci-check`. |
 | `bin/pre-push` | The check before a push to GitHub, as git's pre-push hook: only the public history, only the address of the repository, nothing `bin/public-check` refuses. Link it once in a clone; see `docs/agents/publishing.md`. |
 | `bin/docker-build` | `docker build` that says nothing unless it fails; then the whole build log, and a hint when the Docker host's disk is full. The checks build with it. |
@@ -457,8 +457,8 @@ the bearer token of a tab that shares, and nothing else. See `architecture.md` (
 
 `.github/workflows/ci.yml` only checks out and calls `bin/ci-check`, on every push to `main` and
 every pull request. It runs on GitHub Actions and on any server that runs the same workflows.
-The parts of the check run side by side, a job each (`unit`, `chromium`, `webkit`, `tablet`,
-`browser-only`; the journeys of `webkit` and `tablet`, the slowest, as three jobs each, a third
+Every part of the check runs, whatever changed, side by side, a job each (`unit`, `chromium`,
+`webkit`, `tablet`, `phone`, `browser-only`; the journeys of `webkit` and `tablet`, the slowest, as three jobs each, a third
 of them in each: `bin/ci-check tablet 1/3`; as two, their halves had grown to 20 to 29 minutes
 by 2026-12-17, and one was cut off). One after the other the parts took 17 to 20
 minutes on a runner of GitHub (2026-11-26). Each job builds the check's image in one step

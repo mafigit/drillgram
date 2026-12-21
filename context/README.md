@@ -1938,7 +1938,8 @@ Project started 2026-11-03.
   canvas in Core Graphics tiles ([apple](../docs/agents/apple.md)).
 - **`deploy/licences`** (`@drillgram/licences`): the licence gate and the check of every file's licence.
 - **`deploy/overlap-check`** (`@drillgram/overlap-check`): `bin/overlap-check`, the check of course text against reference texts ([tutorials](../docs/agents/tutorials.md)).
-- **`bin/ci-check`**: the full check, locally and in CI.
+- **`deploy/changed-parts`** (`@drillgram/changed-parts`): which parts of the check a change can turn red, for `bin/ci-check` before a push.
+- **`bin/ci-check`**: the check, in CI all of it, before a push the parts the change can turn red.
 
 ## More
 

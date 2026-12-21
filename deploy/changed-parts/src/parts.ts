@@ -1,0 +1,78 @@
+// Which parts of the check (bin/ci-check) a change can turn red, by the files it touches. Used
+// before a push, on a developer's machine; GitHub runs every part on every push to main, whatever
+// this says. A file no rule names gets every part: a rule is written when it is known why the
+// other parts cannot tell the difference, and says so.
+
+/** Every project of the journeys (apps/web/playwright.config.ts), in the order they run. */
+export const PROJECTS = ['chromium', 'webkit', 'tablet', 'phone', 'browser-only'] as const
+export type Project = (typeof PROJECTS)[number]
+
+export interface Plan {
+  /** The unit tests of every package, the types and the licences of the packages, and the server's and the crates' own tests, which run while the image is built. */
+  unit: boolean
+  /** The projects whose journeys all run. */
+  projects: Project[]
+  /** The spec files (names in apps/web/e2e) that run in the other projects. */
+  specs: string[]
+}
+
+interface Rule {
+  files: RegExp
+  unit: boolean
+  projects: readonly Project[]
+}
+
+const UNIT = { unit: true, projects: [] }
+const NOTHING = { unit: false, projects: [] }
+
+/** The first rule that names a file holds. */
+const RULES: readonly Rule[] = [
+  // What no test reads. Its licence and private addresses are checked for every change.
+  { files: /^(docs|context)\//, ...NOTHING },
+  { files: /^(README|AGENTS|CLAUDE)\.md$|^NOTICE$|^REUSE\.toml$/, ...NOTHING },
+  // Checked elsewhere: on a Mac (apps/apple/bin/check), and by GitHub's own jobs.
+  { files: /^apps\/apple\//, ...NOTHING },
+  { files: /^deploy\/helm\/|^\.github\/|^Dockerfile$/, ...NOTHING },
+  // The tools of the checks, each with tests of its own.
+  { files: /^deploy\/(changed-parts|licences|migrations-check|overlap-check|release)\/src\//, ...UNIT },
+  // Tests that are no journeys.
+  { files: /^(apps\/web|packages\/model)\/src\/(.+\/)?__tests__\//, ...UNIT },
+  { files: /^packages\/core\/(js\/__tests__|corpus)\//, ...UNIT },
+  // The parts of the core the web app does not call: it keeps histories in the core beside its own
+  // (apps/web/src/lib/coreBeside.ts) and nothing else, and no module of the reducer uses these.
+  // `parts.spec.ts` holds both.
+  { files: /^packages\/core\/src\/(display|scene|session|text)\//, ...UNIT },
+  // The rest of the core runs beside the model in the journeys, which fail on a difference. It is
+  // the same WebAssembly in every browser, and in no build that is shipped: Chromium says it all.
+  { files: /^packages\/core\/(src|js)\/|^packages\/core\/Cargo\.(toml|lock)$/, unit: true, projects: ['chromium'] },
+  // The build without a server has none.
+  { files: /^apps\/server\//, unit: true, projects: ['chromium', 'webkit', 'tablet', 'phone'] },
+]
+
+const EVERYTHING = { unit: true, projects: PROJECTS }
+/** A journey: no other file imports it, so a change to it is seen by running it. */
+const JOURNEY = /^apps\/web\/e2e\/([^/]+\.spec\.ts)$/
+
+/**
+ * What to run for a change to these files (paths from the root of the repository); `isThere`
+ * says whether a file still is: a journey that was taken away has nothing to run.
+ */
+export function planFor(files: readonly string[], isThere: (file: string) => boolean = () => true): Plan {
+  let unit = false
+  const projects = new Set<Project>()
+  const specs = new Set<string>()
+  for (const file of files) {
+    const journey = JOURNEY.exec(file)
+    if (journey) {
+      // Its types are checked with the unit tests.
+      unit = true
+      if (isThere(file)) specs.add(journey[1])
+      continue
+    }
+    const rule = RULES.find((rule) => rule.files.test(file)) ?? EVERYTHING
+    unit ||= rule.unit
+    for (const project of rule.projects) projects.add(project)
+  }
+  const whole = PROJECTS.filter((project) => projects.has(project))
+  return { unit, projects: whole, specs: whole.length < PROJECTS.length ? [...specs].sort() : [] }
+}

@@ -1,17 +1,22 @@
 #!/usr/bin/env bash
-# The full check, as CI runs it: no private address in a file (bin/public-check), then unit
-# tests, typecheck, the licence gate and the e2e journeys in the pinned Playwright image
-# (apps/web/e2e/Dockerfile), without network, then the licence of every file
-# (deploy/licences/reuse). Needs Docker; run from anywhere.
+# The check: no private address in a file (bin/public-check), then unit tests, typecheck, the
+# licence gate and the e2e journeys in the pinned Playwright image (apps/web/e2e/Dockerfile),
+# without network, then the licence of every file (deploy/licences/reuse). Needs Docker; run
+# from anywhere.
 #
-#   bin/ci-check           all of it, one part after the other: what to run before a push
+#   bin/ci-check           what to run before a push: the parts that what changed since main can
+#                          turn red (deploy/changed-parts says which, and why; needs Node and
+#                          git). CI runs every part on every push, whatever changed
+#   bin/ci-check changed <base>
+#                          the same for what changed since another commit than origin/main
+#   bin/ci-check all       every part, one after the other (37 minutes, 2026-12-21)
 #   bin/ci-check quick     unit tests, typecheck and the Chromium journeys: the loop while
-#                          working (about 2.5 minutes; the full check takes about 18)
+#                          working
 #   bin/ci-check <part>    one part, as CI runs them side by side (.github/workflows/ci.yml):
 #                            image         builds the check's image, and no more
 #                            unit          the private-address scan, unit tests, typecheck,
 #                                          the licence gate, the licence of every file
-#                            chromium, webkit, tablet, browser-only
+#                            chromium, webkit, tablet, phone, browser-only
 #                                          the journeys of that Playwright project
 #   bin/ci-check <project> <n>/<of>
 #                          one share of a project's journeys, as Playwright cuts them
@@ -23,18 +28,20 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-part=${1:-all}
+part=${1:-changed}
 shard=${2:-}
+base=origin/main
+if [ "$part" = changed ]; then base=${2:-$base} shard=; fi
 case "$part" in
-  all | quick | image | unit | chromium | webkit | tablet | browser-only) ;;
+  changed | all | quick | image | unit | chromium | webkit | tablet | phone | browser-only) ;;
   *)
-    echo "ci-check: there is no part \"$part\". The parts: quick, image, unit, chromium, webkit, tablet, browser-only; none of them for the whole check." >&2
+    echo "ci-check: there is no part \"$part\". The parts: changed (also without a part), all, quick, image, unit, chromium, webkit, tablet, phone, browser-only." >&2
     exit 2
     ;;
 esac
 case "$part $shard" in
   *' ') ;;
-  chromium\ [1-9]/[1-9] | webkit\ [1-9]/[1-9] | tablet\ [1-9]/[1-9] | browser-only\ [1-9]/[1-9]) ;;
+  chromium\ [1-9]/[1-9] | webkit\ [1-9]/[1-9] | tablet\ [1-9]/[1-9] | phone\ [1-9]/[1-9] | browser-only\ [1-9]/[1-9]) ;;
   *)
     echo "ci-check: \"$shard\" is no share of \"$part\". A share is <n>/<of>, as in: bin/ci-check tablet 1/2" >&2
     exit 2
@@ -61,6 +68,21 @@ inside() {
   return "$status"
 }
 
+# What of the check runs: `unit` (1 or nothing), the projects whose journeys all run, and the
+# spec files that run in the other projects.
+every='chromium webkit tablet phone browser-only'
+unit=1 projects=$every specs=
+if [ "$part" = changed ]; then
+  if ! plan=$(node deploy/changed-parts/src/cli.ts "$base"); then
+    echo "ci-check: it is not known what changed. For all of the check: bin/ci-check all" >&2
+    exit 1
+  fi
+  unit=$(sed -n 's/^unit=//p' <<<"$plan")
+  projects=$(sed -n 's/^projects=//p' <<<"$plan")
+  specs=$(sed -n 's/^specs=//p' <<<"$plan")
+  echo "ci-check: to run for it: the scan and the licences of the files${unit:+, the unit tests, types and licences of packages}${projects:+, all journeys in: $projects}${specs:+, in every${projects:+ other} project: $specs}"
+fi
+
 kept=${DRILLGRAM_CI_IMAGE:-}
 img=$kept
 if [ -z "$img" ]; then
@@ -69,7 +91,13 @@ if [ -z "$img" ]; then
 fi
 
 # First, and at once: nothing in the files that the public repository must not say.
-case "$part" in all | quick | unit) bin/public-check ;; esac
+case "$part" in changed | all | quick | unit) bin/public-check ;; esac
+
+# Nothing to run in the image: it is not built.
+if [ "$part" = changed ] && [ -z "$unit$projects$specs" ]; then
+  deploy/licences/reuse
+  exit
+fi
 
 if [ -z "$kept" ] || [ "$part" = image ]; then
   build
@@ -80,7 +108,7 @@ fi
 
 case "$part" in
   image) ;;
-  all)
+  changed | all)
     # The journeys a project after the other, as CI runs them side by side: in one run of all
     # projects, the workers of WebKit (5 times slower a step than Chromium on Linux) starve, and
     # the longest journeys run out of time (J42 on the tablet over 30 s, alone 7 s; 2026-11-26).
@@ -89,13 +117,21 @@ case "$part" in
     # 8.8 and four tablet journeys out of time. 30% it stays.
     # One command a line: `sh -e` does not stop on a failure inside an `&&` list but its last,
     # so `pnpm test && …` failing went on to the journeys and the check ended green (2026-12-09).
-    inside 'pnpm test
-      pnpm typecheck
-      pnpm licences
+    inside "unit='$unit' every='$every' projects='$projects' specs='$specs'"'
+      if [ -n "$unit" ]; then
+        pnpm test
+        pnpm typecheck
+        pnpm licences
+      fi
       failed=
-      for project in chromium webkit tablet phone browser-only; do
+      for project in $every; do
+        case " $projects " in
+          *" $project "*) only= ;;
+          # Not every project has every journey (playwright.config.ts).
+          *) [ -n "$specs" ] || continue; only="--pass-with-no-tests $specs" ;;
+        esac
         case $project in webkit | tablet) workers=--workers=30% ;; *) workers= ;; esac
-        pnpm test:e2e --project=$project $workers || { failed="$failed $project"; mkdir -p kept; cp -r test-results "kept/$project"; }
+        pnpm test:e2e --project=$project $workers $only || { failed="$failed $project"; mkdir -p kept; cp -r test-results "kept/$project"; }
       done
       if [ -n "$failed" ]; then echo "ci-check: journeys failed in:$failed" >&2; exit 1; fi'
     deploy/licences/reuse

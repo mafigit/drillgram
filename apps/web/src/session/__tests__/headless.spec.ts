@@ -1,4 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { loadLayoutEngine } from 'tidy-layout'
+import type { LayoutEngine } from 'tidy-layout'
 import { CARD, ROOT_VIEW_ID, applyEvent, cardSize, emptyWorkspace } from '@drillgram/model'
 import { readSysmlDiagram } from '@drillgram/model/sysml-text'
 import type { WorkspaceEvent } from '@drillgram/model'
@@ -120,5 +125,47 @@ describe('a session with no editor (#114)', () => {
     const tool = await parseAgentTool({ name: 'edit_box', args: { box_id: copy.id, name: 'rod' } })
     await expect(runAgentTool(tool, editor, new AbortController().signal)).rejects.toThrow('has from its definition "Engine": change it there.')
     expect(store.history.value.log).toHaveLength(0)
+  })
+
+  describe('with the layout engine of the platform', () => {
+    let engine: LayoutEngine
+    beforeAll(async () => {
+      engine = await loadLayoutEngine(readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../../../packages/layout/pkg/tidy_layout.wasm')))
+    })
+    const withEngine = () => {
+      const store = memoryStore(emptyWorkspace())
+      const editor = sessionEditor(openSession(store), { ...platform, engine: () => engine })
+      const call = async (name: string, args: Record<string, unknown> = {}) => runAgentTool(await parseAgentTool({ name, args }), editor, new AbortController().signal)
+      return { store, call }
+    }
+
+    it('arranges the cards of the view as one change of the agent’s, clear of each other', async () => {
+      const { store, call } = withEngine()
+      // All on one spot that the model moves each to the nearest free place from.
+      const ids: string[] = []
+      for (const name of ['Shop', 'Buyer', 'Bank', 'Stock']) ids.push((await call('add_box', { name, at: { x: 0, y: 0 } }))['id'] as string)
+      await call('add_relationship', { from: ids[1], to: ids[0], label: 'Buys from' })
+      await call('add_relationship', { from: ids[0], to: ids[2], label: 'Is paid through' })
+      await call('add_relationship', { from: ids[0], to: ids[3], label: 'Reads' })
+      const before = store.history.value.log.length
+      expect(await call('arrange_diagram')).toEqual({ view_id: ROOT_VIEW_ID })
+      expect(store.history.value.log).toHaveLength(before + 1)
+      expect(store.history.value.log.at(-1)).toMatchObject({ by: 'agent', event: { type: 'viewArranged', view: ROOT_VIEW_ID } })
+      const view = store.workspace.value.views[0]!
+      const boxes = ids.map((id) => ({ ...view.positions[id]!, ...cardSize(view, id) }))
+      for (const [i, a] of boxes.entries()) {
+        for (const b of boxes.slice(i + 1)) expect(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y).toBe(true)
+      }
+      // The engine gives the same answer for the same diagram: a second time changes nothing.
+      await call('arrange_diagram')
+      expect(store.history.value.log).toHaveLength(before + 1)
+    })
+
+    it('refuses a selection of one box, and a view with one card', async () => {
+      const { call } = withEngine()
+      const shop = (await call('add_box', { name: 'Shop', at: { x: 0, y: 0 } }))['id'] as string
+      await expect(call('arrange_diagram')).rejects.toThrow('Arrange needs a diagram with cards and an idle layout engine.')
+      await expect(call('arrange_diagram', { box_ids: [shop] })).rejects.toThrow('Choose at least two boxes')
+    })
   })
 })

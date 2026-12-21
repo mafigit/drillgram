@@ -52,7 +52,6 @@ import {
   decisionCounts,
   decisionsMarkdown,
   FRAME,
-  GROUP_FRAME,
   ROOT_VIEW_ID,
   STICKY_NOTE,
   isStickyNote,
@@ -105,7 +104,6 @@ import {
   contextViewOf,
   enclosingStaysClear,
   enclosingSwitch,
-  ENCLOSING_FRAME,
   deletionImpact,
   dependencyMatrix,
   findUsages,
@@ -123,7 +121,6 @@ import {
   sameUml,
   sameSysml,
   isSysmlBehaviourLine,
-  nestedCards,
   tidySysmlConnection,
   sysmlRequirements,
   composeDrift,
@@ -157,7 +154,7 @@ import {
   inheritedFrom,
 } from '@drillgram/model'
 import type { DriftEntry } from '@drillgram/model'
-import type { BorderSide, BoxShape, Connection as ModelConnection, Diagram, DiagramFile, DiagramLayout, ElementKind, FrameLook, GroupStyle, Hint, ModelObject, ObjectDetails, Point, PseudostateKind, SequenceNotation, Size, SysmlConnection, SysmlConnectionMetaclass, SysmlMetaclass, SysmlViewChange, UmlConnection, UmlMetaclass, ViewGroup, WorkspaceEvent } from '@drillgram/model'
+import type { BorderSide, BoxShape, Connection as ModelConnection, Diagram, DiagramFile, DiagramLayout, ElementKind, FrameLook, GroupStyle, Hint, ModelObject, ObjectDetails, Point, PseudostateKind, SequenceNotation, Size, SysmlConnection, SysmlConnectionMetaclass, SysmlMetaclass, SysmlViewChange, UmlConnection, UmlMetaclass, WorkspaceEvent } from '@drillgram/model'
 import { emptyUmlForm, endsFormOf, relationshipKindOf, umlFormOf, umlOfForm, umlOfKind } from './canvas/umlForm'
 import type { EndsForm, RelationshipKind, UmlForm } from './canvas/umlForm'
 import { emptySysmlForm, sysmlFormOf, sysmlOfForm } from './canvas/sysmlForm'
@@ -166,7 +163,6 @@ import { sysmlLineFieldsOf, sysmlLineFormOf, sysmlOfLineForm } from './canvas/sy
 import type { SysmlLineForm } from './canvas/sysmlLineForm'
 import { MIN_ZOOM, MIN_ZOOM_NARROW, coveredStrip } from './canvas/fit'
 import { namedInteractions } from './canvas/interactionNodes'
-import { packLanes } from './canvas/lanes'
 import { iconUrl } from '../composables/useTechIcons'
 import {
   Breadcrumb,
@@ -204,7 +200,7 @@ import { hiddenOf, tagColour } from '../scene/reader'
 import { linesOfView } from '../scene/lines'
 import { cardsOfView } from '../scene/cards'
 import { FRAME_CARD, boundaryLinesOf, frameLinesOf, frameRouteRequestOf, outsideOf } from '../scene/frameLines'
-import { boundaryOf, courseOf as courseAlong, enclosureOf, frameAround, framedOf, groupFramesOf, linesInside as linesInsideOf, tethersOf } from '../scene/frames'
+import { boundaryOf, courseOf as courseAlong, enclosureOf, framedOf, groupFramesOf, linesInside as linesInsideOf, tethersOf } from '../scene/frames'
 import { useHints } from '../composables/useHints'
 import { useBreadcrumbRoom } from '../composables/useBreadcrumbRoom'
 import { elementKey, holdHints } from '../lib/holdHints'
@@ -265,8 +261,6 @@ import type { QuickMenuItem } from './canvas/CanvasQuickMenu.vue'
 import ConnectionEdgeView from './canvas/ConnectionEdge.vue'
 import ObjectNodeView from './canvas/ObjectNode.vue'
 import { gapsFor, guidesFor, sizesFor } from './canvas/alignment'
-import { besideTheirCards } from './canvas/besideFrame'
-import type { Side } from './canvas/besideFrame'
 import type { ColumnRow } from './canvas/columns'
 import type { Guide } from './canvas/alignment'
 import { CARD } from './canvas/geometry'
@@ -287,6 +281,8 @@ import type { Opened } from '../session/places'
 import { agentStoreOf, sceneInputOf, viewAfterTravel } from '../session/session'
 import type { Platform, Session } from '../session/session'
 import { sessionEditor } from '../session/editor'
+import { ENCLOSURE_CARD, aroundTheFrame as aroundTheFrameOf, arrangedView } from '../session/arrange'
+import type { ArrangeContext } from '../session/arrange'
 import type { CardText } from './canvas/cardRoom'
 import { clearErrors, showError } from '../composables/useErrors'
 import { useLock } from '../composables/useLock'
@@ -311,7 +307,6 @@ import { arrangeInBackground, routeInBackground, useLayoutEngine } from '../comp
 import { laidOnPage } from '../lib/lineRouter'
 import type { Routes } from 'tidy-layout'
 import { arrangeNested } from '../lib/arrangeNested'
-import type { Reach } from '../lib/arrangeNested'
 import { readXmiInBackground } from '../lib/xmiImport'
 import { editSysmlViewInBackground, readSysmlFilesInBackground, readSysmlInBackground } from '../lib/sysmlImport'
 import type { SysmlFile } from '@drillgram/model/sysml-text'
@@ -2360,8 +2355,6 @@ const frameActions = computed(() => {
 // the cards of its other parts, as C4 draws the software system around a container's components.
 // Everything else stands outside it; the model keeps it so (`enclosingStaysClear`).
 const enclosure = computed(() => enclosureOf(workspace.value, viewId.value, boundary.value, cardBoxes.value))
-/** The card the boundary around stands as among the cards outside it, for the layout engine. */
-const ENCLOSURE_CARD = '\u0000enclosure'
 
 /** Whether the open view can draw the box around its box (J96), and whether it does: the switch beside the notation. */
 const enclosingShown = computed(() => enclosingSwitch(workspace.value, viewId.value))
@@ -2540,20 +2533,11 @@ const boundaryLinks = computed(() => {
  * dropped outside the frame.
  */
 function aroundTheFrame() {
-  if (!framed.value) return []
-  const { isInside } = framed.value
-  const end = (id: string) => (isInside(id) ? FRAME_CARD : id)
-  const around = links.value
-    .filter((link) => !(isInside(link.from) && isInside(link.to)))
-    .map((link) => ({ from: end(link.from), to: end(link.to), label: link.label ? labelSize(link.label) : undefined }))
-  for (const link of frameLinks.value) {
-    around.push({
-      from: link.inwards ? link.other : FRAME_CARD,
-      to: link.inwards ? FRAME_CARD : link.other,
-      label: link.label ? labelSize(link.label) : undefined,
-    })
-  }
-  return around.filter((link) => link.from !== link.to)
+  return aroundTheFrameOf(arrangeContext())
+}
+/** What arranging the open view works from (session/arrange.ts): this editor's lines and frames, the engine in its worker. */
+function arrangeContext(): ArrangeContext {
+  return { opened: opened(), lines: links.value, frameLines: frameLinks.value, boundary: boundary.value, enclosure: enclosure.value, labelSize, engine: engine.value, arrange: arrangeInBackground }
 }
 
 // Dropping a card: it lands on the free place nearest to where it is let go, on a grid, keeping
@@ -2909,247 +2893,6 @@ const THINKING_AT_LEAST = 300
 const GLIDE = 750
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
-/** Room around the frame's cards that its own connectors may take, in px. */
-const FRAME_SLACK = 20
-/** How far a card stands off the frame it was arranged around, beyond that room: space for a connector's label. */
-const NEIGHBOUR_GAP = 60
-/** Room beside a label at either end, between a card and the frame: a label clear of both. */
-const LABEL_ROOM = 12
-
-/**
- * The cards outside the frame laid out around it, the frame being one card of its own around the
- * cards inside, which are already arranged and move along with it. Every card, inside and
- * outside; `undefined` when the engine finds no layout (the cards outside then stay).
- */
-async function arrangeAroundFrame(inside: readonly (Box & { id: string })[], outside: (Box & { id: string })[], shortPaths: boolean) {
-  // The frame is drawn around the lines and labels between its cards too, and a long label
-  // reaches past them: the block is as large as the frame will be drawn.
-  const drawn = [...inside, ...linesInsideAt(inside)]
-  const box =
-    inside.length > 0
-      ? {
-          x: Math.min(...drawn.map((card) => card.x)) - BOUNDARY_ROOM.side - FRAME_SLACK,
-          y: Math.min(...drawn.map((card) => card.y)) - BOUNDARY_ROOM.top - FRAME_SLACK,
-          right: Math.max(...drawn.map((card) => card.x + card.width)) + BOUNDARY_ROOM.side + FRAME_SLACK,
-          bottom: Math.max(...drawn.map((card) => card.y + card.height)) + BOUNDARY_ROOM.bottom + FRAME_SLACK,
-        }
-      : boundary.value && {
-          x: boundary.value.x - FRAME_SLACK,
-          y: boundary.value.y - FRAME_SLACK,
-          right: boundary.value.x + boundary.value.width + FRAME_SLACK,
-          bottom: boundary.value.y + boundary.value.height + FRAME_SLACK,
-        }
-  if (!box) return undefined
-  const frame = { id: FRAME_CARD, x: box.x, y: box.y, width: box.right - box.x, height: box.bottom - box.y }
-  try {
-    const laid = new Set([...outside.map((card) => card.id), FRAME_CARD])
-    const answer = await arrangeInBackground({ cards: [...outside, frame], connections: aroundTheFrame().filter((link) => laid.has(link.from) && laid.has(link.to)), shortPaths })
-    const placed = answer.cards.find((card) => card.id === FRAME_CARD)
-    if (!placed) return undefined
-    const by = { x: placed.x - frame.x, y: placed.y - frame.y }
-    const around = answer.cards.filter((card) => card.id !== FRAME_CARD)
-    // A frame that holds nothing has no cards to take along: it is drawn where its first card
-    // will stand, wherever the engine put it. So its neighbours come to it instead, in whole
-    // steps of the grid.
-    if (inside.length === 0) {
-      const back = { x: Math.round(by.x / SNAP_GRID) * SNAP_GRID, y: Math.round(by.y / SNAP_GRID) * SNAP_GRID }
-      return around.map((card) => ({ ...card, x: card.x - back.x, y: card.y - back.y }))
-    }
-    const moved = inside.map((card) => ({ ...card, x: card.x + by.x, y: card.y + by.y }))
-    // The engine laid the frame out as one card: it cannot know where in the frame the card of
-    // a neighbour stands. So each neighbour goes to the side nearest to the cards it connects
-    // to, level with them, and its connectors are short.
-    // A card beside the frame keeps the room the longest label of its lines into the frame takes
-    // between them, beyond what the frame keeps around its cards (J42).
-    const toFrame = aroundTheFrame()
-    const offFrame = (card: { id: string }, side: Side) => {
-      const along = side === 'left' || side === 'right' ? 'width' : 'height'
-      const room = toFrame
-        .filter((link) => (link.from === card.id && link.to === FRAME_CARD) || (link.to === card.id && link.from === FRAME_CARD))
-        .map((link) => (link.label ? link.label[along] + 2 * LABEL_ROOM - FRAME_SLACK : 0))
-      return Math.max(NEIGHBOUR_GAP, ...room)
-    }
-    const beside = besideTheirCards({ ...frame, x: placed.x, y: placed.y }, moved, around, links.value, NEIGHBOUR_GAP, SNAP_GRID, offFrame)
-    return [...moved, ...(beside ?? around)]
-  } catch (error) {
-    console.warn('The layout engine could not lay out the cards around the frame:', error)
-    return undefined
-  }
-}
-
-/**
- * The cards outside the frame laid out around it, with the boundary of the box around (J96) kept
- * whole: first the frame among the cards that boundary holds, then that boundary, one card of its
- * own, among the rest. Without such a boundary as `arrangeAroundFrame`.
- */
-async function arrangeAroundEnclosure(inside: readonly (Box & { id: string })[], outside: (Box & { id: string })[], shortPaths: boolean) {
-  const around = enclosure.value
-  if (!around) return arrangeAroundFrame(inside, outside, shortPaths)
-  const siblings = outside.filter((card) => around.members.has(card.id))
-  const others = outside.filter((card) => !around.members.has(card.id))
-  const first = siblings.length > 0 ? await arrangeAroundFrame(inside, siblings, shortPaths) : [...inside]
-  if (!first || others.length === 0) return first
-  // The block: the frame as it will be drawn, its lines and labels too, and the cards held, with
-  // the boundary's room around them, up to the grid.
-  const ids = new Set(inside.map((card) => card.id))
-  const own = first.filter((card) => ids.has(card.id))
-  const frame = own.length > 0 ? frameAround(own, linesInsideAt(own)) : boundary.value
-  if (!frame) return undefined
-  const boxes = [frame, ...first.filter((card) => !ids.has(card.id))]
-  const up = (value: number) => Math.ceil(value / SNAP_GRID) * SNAP_GRID
-  const x = Math.min(...boxes.map((b) => b.x)) - up(ENCLOSING_FRAME.side) - FRAME_SLACK
-  const y = Math.min(...boxes.map((b) => b.y)) - up(ENCLOSING_FRAME.top) - FRAME_SLACK
-  const right = Math.max(...boxes.map((b) => b.x + b.width)) + up(ENCLOSING_FRAME.side) + FRAME_SLACK
-  const bottom = Math.max(...boxes.map((b) => b.y + b.height)) + up(ENCLOSING_FRAME.bottom) + FRAME_SLACK
-  const block = { id: ENCLOSURE_CARD, x, y, width: right - x, height: bottom - y }
-  const held = (id: string) => id === FRAME_CARD || around.members.has(id)
-  const laid = new Set([...others.map((card) => card.id), ENCLOSURE_CARD])
-  const connections = aroundTheFrame()
-    .map((link) => ({ ...link, from: held(link.from) ? ENCLOSURE_CARD : link.from, to: held(link.to) ? ENCLOSURE_CARD : link.to }))
-    .filter((link) => link.from !== link.to && laid.has(link.from) && laid.has(link.to))
-  try {
-    const answer = await arrangeInBackground({ cards: [...others, block], connections, shortPaths })
-    const placed = answer.cards.find((card) => card.id === ENCLOSURE_CARD)
-    if (!placed) return undefined
-    // The block's cards on the grid with it.
-    const by = { x: Math.round((placed.x - block.x) / SNAP_GRID) * SNAP_GRID, y: Math.round((placed.y - block.y) / SNAP_GRID) * SNAP_GRID }
-    return [...first.map((card) => ({ ...card, x: card.x + by.x, y: card.y + by.y })), ...answer.cards.filter((card) => card.id !== ENCLOSURE_CARD)]
-  } catch (error) {
-    console.warn('The layout engine could not lay out the cards around the boundary:', error)
-    return undefined
-  }
-}
-
-/** The lines and labels between the frame's cards, routed for the places the cards are arranged to. */
-function linesInsideAt(cards: readonly (Box & { id: string })[]): Box[] {
-  if (!engine.value || cards.length < 2) return []
-  const ids = new Set(cards.map((card) => card.id))
-  const among = links.value.filter((link) => ids.has(link.from) && ids.has(link.to))
-  if (among.length === 0) return []
-  try {
-    const answer = routeWithClearLabels(engine.value, {
-      cards: [...cards],
-      connections: among.map((link) => ({ from: link.from, to: link.to, label: link.label ? labelSize(link.label) : undefined })),
-    })
-    const routed = new Map(among.map((link, i) => [link.id, { route: answer.routes[i] ?? [], labelAt: answer.labels[i] ?? undefined }]))
-    return linesInside((id) => ids.has(id), (link) => routed.get(link.id))
-  } catch (error) {
-    console.warn('The layout engine could not route the connectors inside the frame:', error)
-    return []
-  }
-}
-
-/** The room a frame's block takes around its cards when it is arranged: the frame's own, up to the grid, so its cards stay on it. */
-const GROUP_BLOCK = {
-  side: Math.ceil(GROUP_FRAME.side / SNAP_GRID) * SNAP_GRID,
-  top: Math.ceil(GROUP_FRAME.top / SNAP_GRID) * SNAP_GRID,
-  bottom: Math.ceil(GROUP_FRAME.bottom / SNAP_GRID) * SNAP_GRID,
-}
-
-/**
- * Arrange cards, the frames around some of them (groups) kept whole: the cards of each frame are
- * laid out among themselves first, then every frame is one card among the others, as large as
- * its cards with the frame around them, and its cards move with it. A frame inside a frame (J79)
- * is such a card inside the one around it, laid out first. A frame of which only some cards are
- * arranged is no block: those cards are arranged as any other.
- */
-async function arrangeWithGroups(
-  cards: (Box & { id: string })[],
-  connections: { from: string; to: string; label?: Size }[],
-  shortPaths: boolean,
-): Promise<(Box & { id: string })[]> {
-  const asked = new Set(cards.map((card) => card.id))
-  const groups = view.value.groups ?? []
-  const whole = groups.filter((group) => {
-    const all = cardsWithin(groups, group.id)
-    return all.length > 0 && all.every((id) => asked.has(id))
-  })
-  if (whole.length === 0) return (await arrangeInBackground({ cards, connections, shortPaths })).cards
-  const isWhole = new Set(whole.map((group) => group.id))
-  const blockId = (group: ViewGroup) => `\u0000group ${group.id}`
-  // The block the lanes of an activity stand in, side by side (J106).
-  const LANES_ID = '\u0000lanes'
-
-  /**
-   * Cards and frames laid out side by side, each frame a block that brings its cards along: the
-   * cards where they land, and what was laid out (the cards and the frames' blocks).
-   */
-  async function lay(own: (Box & { id: string })[], frames: ViewGroup[]): Promise<{ cards: (Box & { id: string })[]; items: Box[] }> {
-    const framed = await Promise.all(frames.map(block))
-    // The partitions of a UML activity (J106): each lane was laid out on its own, as any frame;
-    // the lanes then stand side by side in their order, as one block (lanes.ts).
-    const isLane = frames.map((frame) => frame.style === 'umlPartition')
-    const lanes = framed.filter((_, at) => isLane[at])
-    const packing = lanes.length > 1
-    const blocks = packing ? [...framed.filter((_, at) => !isLane[at]), laneBlock(lanes)] : framed
-    const holder = new Map<string, string>()
-    frames.forEach((frame, at) => cardsWithin(groups, frame.id).forEach((id) => holder.set(id, packing && isLane[at] ? LANES_ID : blockId(frame))))
-    const here = new Set([...own.map((card) => card.id), ...holder.keys()])
-    const end = (id: string) => holder.get(id) ?? id
-    const between = connections
-      .filter((link) => here.has(link.from) && here.has(link.to))
-      .map((link) => ({ ...link, from: end(link.from), to: end(link.to) }))
-      .filter((link) => link.from !== link.to)
-    const items = [...own, ...blocks.map((b) => b.box)]
-    const placed = items.length > 1 ? (await arrangeInBackground({ cards: items, connections: between, shortPaths })).cards : items
-    const inside = new Map(blocks.map((b) => [b.box.id, b.inside]))
-    return {
-      cards: placed.flatMap((item) => inside.get(item.id)?.map((card) => ({ ...card, x: item.x + card.x, y: item.y + card.y })) ?? [item]),
-      items: placed,
-    }
-  }
-
-  /** A frame as one block: its cards and the frames in it laid out, the frame's room around them. */
-  async function block(group: ViewGroup): Promise<{ box: Box & { id: string }; inside: (Box & { id: string })[] }> {
-    const { cards: laid, items } = await lay(
-      cards.filter((card) => group.members.includes(card.id)),
-      whole.filter((g) => g.parent === group.id),
-    )
-    const x = Math.min(...items.map((item) => item.x)) - GROUP_BLOCK.side
-    const y = Math.min(...items.map((item) => item.y)) - GROUP_BLOCK.top
-    const right = Math.max(...items.map((item) => item.x + item.width)) + GROUP_BLOCK.side
-    const bottom = Math.max(...items.map((item) => item.y + item.height)) + GROUP_BLOCK.bottom
-    return {
-      box: { id: blockId(group), x, y, width: right - x, height: bottom - y },
-      // Where each card stands in its block.
-      inside: laid.map((card) => ({ ...card, x: card.x - x, y: card.y - y })),
-    }
-  }
-
-  /** Lanes laid out each on its own, next to each other: one block, its cards where their lanes put them. */
-  function laneBlock(lanes: { box: Box & { id: string }; inside: (Box & { id: string })[] }[]): { box: Box & { id: string }; inside: (Box & { id: string })[] } {
-    const packed = packLanes(lanes.map((lane) => lane.box), 0)
-    return {
-      box: { id: LANES_ID, x: 0, y: 0, width: Math.max(...packed.map((lane) => lane.x + lane.width)), height: Math.max(...packed.map((lane) => lane.height)) },
-      inside: lanes.flatMap((lane, at) => lane.inside.map((card) => ({ ...card, x: card.x + packed[at]!.x, y: card.y + packed[at]!.y }))),
-    }
-  }
-
-  // A card of a frame that is not whole is arranged as any other.
-  const loose = cards.filter((card) => !whole.some((group) => group.members.includes(card.id)))
-  const outermost = whole.filter((group) => group.parent === undefined || !isWhole.has(group.parent))
-  return (await lay(loose, outermost)).cards
-}
-
-/** `shortPaths`: short lines before TALA's levels and rows (J131); without it, the tick in the menu "More". */
-/** How far the ports on a card's border reach out of it on each side (J109): a container is sized around them too. */
-function reachOfPorts(id: string): Reach {
-  const at = view.value.positions[id]
-  const reach = { left: 0, top: 0, right: 0, bottom: 0 }
-  if (at === undefined) return reach
-  const size = cardSize(view.value, id)
-  for (const [port, on] of Object.entries(view.value.attached ?? {})) {
-    const p = on === id ? view.value.positions[port] : undefined
-    if (p === undefined) continue
-    const own = cardSize(view.value, port)
-    reach.left = Math.max(reach.left, at.x - p.x)
-    reach.top = Math.max(reach.top, at.y - p.y)
-    reach.right = Math.max(reach.right, p.x + own.width - at.x - size.width)
-    reach.bottom = Math.max(reach.bottom, p.y + own.height - at.y - size.height)
-  }
-  return reach
-}
-
 async function arrange(signal?: AbortSignal, boxIds?: string[], shortPaths = shortLines.value) {
   if (frozen.value && !signal) return
   if (boxIds && boxIds.length < 2) throw new Error('Choose at least two boxes to arrange a selection.')
@@ -3161,50 +2904,12 @@ async function arrange(signal?: AbortSignal, boxIds?: string[], shortPaths = sho
     return
   }
   const asked = { workspace: workspace.value, view: viewId.value }
-  const every = Object.entries(view.value.positions).map(([id, p]) => ({ id, ...p, ...cardSize(view.value, id) }))
-  // Sticky notes (J69) are no part of the layout: the cards are laid out as if they were not
-  // there, and the notes are then only made clear of them (`clearOfCards`). A port stuck on its
-  // box (J109) goes along with it as a stuck note does.
-  const rides = (id: string) => isNoteCard(id) || isAttached(id)
-  const all = every.filter((card) => !rides(card.id))
-  const notes = every.filter((card) => rides(card.id))
-  // On a diagram with a frame, the cards inside it: its neighbours stay around it.
-  const own = framed.value ? all.filter((card) => framed.value!.isInside(card.id)) : all
   const selection = boxIds ?? (!signal && arrangeSome.value ? selected.value : undefined)
-  const chosen = new Set((selection ?? own.map((card) => card.id)).filter((id) => !rides(id)))
-  // A connection of a port is laid out as one of its box.
-  const end = (id: string) => (isNoteCard(id) ? id : (view.value.attached?.[id] ?? id))
   arranging.value = 'thinking'
   clearErrors()
-  const staying = all.filter((card) => !chosen.has(card.id))
-  // People are laid out as every other box is, next to what they use (J126).
-  const laying = all.filter((card) => chosen.has(card.id))
-  const among = (link: { from: string; to: string }) => chosen.has(end(link.from)) && chosen.has(end(link.to)) && end(link.from) !== end(link.to)
   try {
-    const [laid] = await Promise.all([
-      // A part inside its owner's card (SysML's interconnection view) is laid out inside it (#103).
-      arrangeNested(
-        laying,
-        links.value
-          .filter(among)
-          .map((link) => ({
-            from: end(link.from),
-            to: end(link.to),
-            label: link.label ? labelSize(link.label) : undefined,
-          })),
-        nestedCards(workspace.value, view.value),
-        (cards, connections) => arrangeWithGroups(cards, connections, shortPaths),
-        reachOfPorts,
-      ),
-      wait(THINKING_AT_LEAST),
-    ])
-    const answer = { cards: laid }
-    // With a frame, the whole diagram: then the frame, a card of its own, among its neighbours.
-    const whole = framed.value && !selection && staying.length > 0
-    const around = whole ? await arrangeAroundEnclosure(answer.cards, staying, shortPaths) : undefined
-    const cards = around ?? answer.cards
-    const by = placeBlock(cards, around ? [] : staying, CARD_GAP, SNAP_GRID)
-    if (!by) {
+    const [arranged] = await Promise.all([arrangedView(arrangeContext(), { selection, shortPaths }), wait(THINKING_AT_LEAST)])
+    if ('noPlace' in arranged) {
       if (signal) throw new Error('Arrange found no free place for the cards.')
       showError('Arrange found no free place for the selected cards.')
       return
@@ -3216,29 +2921,7 @@ async function arrange(signal?: AbortSignal, boxIds?: string[], shortPaths = sho
       return
     }
     arranging.value = 'gliding'
-    const moved = cards.map((card) => ({ ...card, x: card.x + by.x, y: card.y + by.y }))
-    // A note stuck on a card goes the same way, on anything; a loose note is made clear of the
-    // cards and the loose notes, nothing else.
-    const now = new Map(moved.map((card) => [card.id, card]))
-    const along = notes.flatMap((note) => {
-      const on = view.value.attached?.[note.id]
-      const [to, was] = [on === undefined ? undefined : now.get(on), on === undefined ? undefined : view.value.positions[on]]
-      return to && was ? [{ ...note, x: note.x + to.x - was.x, y: note.y + to.y - was.y }] : []
-    })
-    const loose = notes.filter((note) => !isAttached(note.id))
-    const notesNow = [...along, ...clearOfCards([...moved, ...staying], loose, CARD_GAP, SNAP_GRID)].filter((note) => {
-      const was = view.value.positions[note.id]!
-      return note.x !== was.x || note.y !== was.y
-    })
-    const event: WorkspaceEvent = {
-      type: 'viewArranged',
-      view: asked.view,
-      cards: [...moved, ...notesNow].map((card) => ({
-        object: card.id,
-        to: { x: card.x, y: card.y },
-        size: { width: card.width, height: card.height },
-      })),
-    }
+    const { event, chosen } = arranged
     if (signal) {
       signal.throwIfAborted()
       const before = store.workspace.value
@@ -3247,7 +2930,7 @@ async function arrange(signal?: AbortSignal, boxIds?: string[], shortPaths = sho
     } else {
       const was = store.workspace.value
       dispatch(event)
-      if (store.workspace.value !== was) sayChange(`Arranged ${chosen.size === 1 ? '1 card' : `${chosen.size} cards`}`, history.value.cursor)
+      if (store.workspace.value !== was) sayChange(`Arranged ${chosen === 1 ? '1 card' : `${chosen} cards`}`, history.value.cursor)
       // The engine gives the same answer for the same diagram: a second press moves nothing.
       else sayChange('Already arranged: every card is in place')
     }

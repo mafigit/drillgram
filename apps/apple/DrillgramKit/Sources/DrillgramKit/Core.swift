@@ -33,6 +33,148 @@ public enum Core {
   public static func loadExample(edition: Int = 2) throws -> Workspace {
     try apply(Event(type: "exampleLoaded", fields: ["edition": edition]), to: .empty())
   }
+
+  /// What opening a box's card from a view opens.
+  public enum Opened: Equatable {
+    /// The view, in the workspace as it is with that view made.
+    case view(Workspace, String)
+    case none
+  }
+
+  /// What opens when the card of `box` is opened from `view` (`drillDown`).
+  public static func drillDown(into box: String, from view: String, in workspace: Workspace) throws -> Opened {
+    let answer = ask("drill_down", object([("workspace", workspace.json), ("view", text(view)), ("box", text(box))]))
+    if let opened = RawJSON.member("workspace", of: answer), let id = RawJSON.member("viewId", of: answer) {
+      return .view(try Workspace(json: opened), try JSONDecoder().decode(String.self, from: id))
+    }
+    let said = try said(answer)
+    if said["none"] as? Bool == true { return .none }
+    throw CoreError(said)
+  }
+
+  /// One step of the way back out: the view it leads to and what it says.
+  public struct Crumb: Decodable, Equatable, Sendable {
+    public let viewId: String
+    public let label: String
+  }
+
+  /// The trail from the Overview down to `view` (`breadcrumb`).
+  public static func breadcrumb(of view: String, in workspace: Workspace) throws -> [Crumb] {
+    let answer = ask("breadcrumb", object([("workspace", workspace.json), ("view", text(view))]))
+    if let crumbs = try? JSONDecoder().decode([Crumb].self, from: answer) { return crumbs }
+    throw CoreError(try said(answer))
+  }
+
+  /// A workspace's file read: its name and the entries of its log, as the core wrote them.
+  public struct WorkspaceFile: Equatable, Sendable {
+    public let name: String
+    public let entries: Data
+  }
+
+  /// A `.drillgram.json` file read (`readWorkspaceFile`); a file that is none is
+  /// `CoreError.refused` in the reference's words. Read as text as a browser's `File.text()` does.
+  public static func readWorkspaceFile(_ file: Data) throws -> WorkspaceFile {
+    var bytes = file
+    if bytes.starts(with: [0xEF, 0xBB, 0xBF]) { bytes = bytes.dropFirst(3) }
+    let answer = ask("read_workspace_file", Data(String(decoding: bytes, as: UTF8.self).utf8))
+    if let name = RawJSON.member("name", of: answer), let entries = RawJSON.member("entries", of: answer) {
+      return WorkspaceFile(name: try JSONDecoder().decode(String.self, from: name), entries: entries)
+    }
+    throw CoreError(try said(answer))
+  }
+
+  /// The workspace a file's log comes to: its entries replayed from the empty workspace.
+  public static func open(_ file: WorkspaceFile) throws -> Workspace {
+    let opened = try said(ask("history_open", Data("{}".utf8)))
+    guard let handle = opened["handle"] as? Int else { throw CoreError(opened) }
+    defer { _ = ask("history_free", object([("handle", Data("\(handle)".utf8))])) }
+    let done = try said(ask("history_do", object([("handle", Data("\(handle)".utf8)), ("op", text("replay")), ("entries", file.entries)])))
+    guard done.isEmpty else { throw CoreError(done) }
+    // From past the end of the log: the view without it.
+    let view = ask("history_view", object([("handle", Data("\(handle)".utf8)), ("from", Data("\(Int.max)".utf8))]))
+    guard let workspace = RawJSON.member("workspace", of: view) else { throw CoreError(try said(view)) }
+    return try Workspace(json: workspace)
+  }
+
+  /// `{"key":value,…}` of values that are JSON already.
+  private static func object(_ members: [(String, Data)]) -> Data {
+    var out = Data("{".utf8)
+    for (i, (key, value)) in members.enumerated() {
+      if i > 0 { out.append(Data(",".utf8)) }
+      out.append(text(key))
+      out.append(Data(":".utf8))
+      out.append(value)
+    }
+    out.append(Data("}".utf8))
+    return out
+  }
+
+  private static func text(_ string: String) -> Data { try! JSONEncoder().encode(string) }
+
+  private static func said(_ answer: Data) throws -> [String: Any] {
+    guard let said = try JSONSerialization.jsonObject(with: answer) as? [String: Any] else {
+      throw CoreError.error(String(decoding: answer, as: UTF8.self))
+    }
+    return said
+  }
+}
+
+/// A JSON text taken apart only as far as its top level, so that a part of it stays as written.
+enum RawJSON {
+  /// The bytes of the value of `key` in the object `text` is, or nil.
+  static func member(_ key: String, of text: Data) -> Data? {
+    let bytes = [UInt8](text), wanted = [UInt8](try! JSONEncoder().encode(key))
+    var i = 0
+    func space() { while i < bytes.count, [0x20, 0x09, 0x0A, 0x0D].contains(bytes[i]) { i += 1 } }
+    func string() {
+      i += 1
+      while i < bytes.count {
+        if bytes[i] == 0x5C { i += 2; continue }
+        i += 1
+        if bytes[i - 1] == 0x22 { return }
+      }
+    }
+    func value() {
+      guard i < bytes.count else { return }
+      switch bytes[i] {
+      case 0x22: string()
+      case 0x7B, 0x5B:
+        var depth = 0
+        while i < bytes.count {
+          switch bytes[i] {
+          case 0x22: string(); continue
+          case 0x7B, 0x5B: depth += 1
+          case 0x7D, 0x5D:
+            depth -= 1
+            if depth == 0 { i += 1; return }
+          default: break
+          }
+          i += 1
+        }
+      default: while i < bytes.count, ![0x2C, 0x7D, 0x5D, 0x20, 0x09, 0x0A, 0x0D].contains(bytes[i]) { i += 1 }
+      }
+    }
+    space()
+    guard i < bytes.count, bytes[i] == 0x7B else { return nil }
+    i += 1
+    while true {
+      space()
+      guard i < bytes.count, bytes[i] == 0x22 else { return nil }
+      let name = i
+      string()
+      let found = bytes[name..<i].elementsEqual(wanted)
+      space()
+      guard i < bytes.count, bytes[i] == 0x3A else { return nil }
+      i += 1
+      space()
+      let from = i
+      value()
+      if found { return Data(bytes[from..<i]) }
+      space()
+      guard i < bytes.count, bytes[i] == 0x2C else { return nil }
+      i += 1
+    }
+  }
 }
 
 /// What the core said instead of a workspace.
@@ -41,12 +183,15 @@ public enum CoreError: Error, Equatable {
   case unported(String)
   /// An event the reference refuses.
   case odd(String)
+  /// A file the reference refuses, in its words: to show the person.
+  case refused(String)
   /// A request the core could not read.
   case error(String)
 
   init(_ said: [String: Any]) {
     if let why = said["unported"] { self = .unported("\(why)") }
     else if let why = said["odd"] { self = .odd("\(why)") }
+    else if let why = said["refused"] { self = .refused("\(why)") }
     else { self = .error("\(said["error"] ?? said)") }
   }
 }

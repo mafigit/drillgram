@@ -10,14 +10,16 @@ the core's ([core.md](core.md)).
 | --- | --- |
 | `core/` | `drillgram-apple-core`: `packages/core` as a static library. One C function, `dg_ask(name, request)`, a function of the core by name with UTF-8 JSON in and out, the same functions as the web's (`packages/core/js/index.ts`); `dg_free` gives the answer back. The WebAssembly exports pack a pointer into 32 bits and are not used. |
 | `bin/build-core` | Builds `build/DrillgramCore.xcframework` (iPad, its simulator, the Mac). Not committed. |
-| `DrillgramKit/` | Swift package. `Core` asks the core; `Workspace` keeps the JSON as the core wrote it and reads some fields; `Scene` is what a view shows; `Renderer` draws it with Core Graphics; `CanvasView` shows it in tiles. |
+| `DrillgramKit/` | Swift package. `Core` asks the core (an event, a drill into a box, the breadcrumb, a workspace's file read and its log played); `Workspace` keeps the JSON as the core wrote it and reads some fields; `Scene` is what a view shows; `Renderer` draws it with Core Graphics; `CanvasView` shows it in tiles. |
 | `Drillgram/`, `Drillgram.xcodeproj` | The app (SwiftUI around the canvas). The project is written by hand, its groups follow the folders; the shared scheme is `Drillgram`. |
 | `DrillgramUITests/` | Its journeys, XCUITest. |
 
 ## Rules
 
 - A workspace goes back to the core exactly as the core wrote it (`Workspace.json`): the core
-  compares the order of keys in places. Swift reads fields; it never writes a workspace.
+  compares the order of keys in places. Swift reads fields; it never writes a workspace. A
+  workspace or a file's entries inside an answer are cut out of it as written (`RawJSON`), never
+  decoded and encoded again.
 - `Scene` is a stand-in until the core gives the display list: cards at their places and sizes,
   lines straight from border to border, the type line as `cardType` writes it. When the core
   has the display list, `Scene` reads it and decides nothing.

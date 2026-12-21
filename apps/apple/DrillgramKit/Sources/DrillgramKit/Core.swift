@@ -1,3 +1,4 @@
+import CoreGraphics
 import DrillgramCore
 import Foundation
 
@@ -96,8 +97,47 @@ public enum Core {
     return try Workspace(json: workspace)
   }
 
+  /// A font the app writes text in, by the name of its role (`text_roles`): family "sans" or
+  /// "mono", weight, size in pixels.
+  public struct Role: Decodable, Sendable {
+    public let name: String
+    public let family: String
+    public let weight: Int
+    public let size: CGFloat
+    enum Keys: String, CodingKey { case role, family, weight, size }
+    public init(from decoder: Decoder) throws {
+      let c = try decoder.container(keyedBy: Keys.self)
+      name = try c.decode(String.self, forKey: .role)
+      family = try c.decode(String.self, forKey: .family)
+      weight = try c.decode(Int.self, forKey: .weight)
+      size = try c.decode(CGFloat.self, forKey: .size)
+    }
+  }
+
+  /// The roles of text and their fonts, as the core says.
+  public static let roles: [Role] = (try? JSONDecoder().decode([Role].self, from: ask("text_roles", Data("{}".utf8)))) ?? []
+
+  /// The answer of a function that measures text with the core's fonts, asked in the rounds of
+  /// `text_layout` (core.md): where it answers `{needs: [[role, run], …]}`, the runs no font of the
+  /// core draws, `measure` measures them all and the core is asked again with every width so far.
+  /// Six rounds at most, as the web's `measuredRounds`. The core keeps the widths it was given on
+  /// the thread that asks; `forget` drops them first, so that every run it lacks is asked again.
+  static func measured(_ name: String, _ members: [(String, Data)], forget: Bool = false, measure: ([(String, String)]) -> [Double]) throws -> Data {
+    var widths: [(String, String, Double)] = []
+    for round in 0..<6 {
+      var asked = members
+      if forget && round == 0 { asked.append(("forget", Data("true".utf8))) }
+      if !widths.isEmpty { asked.append(("widths", try JSONSerialization.data(withJSONObject: widths.map { [$0.0, $0.1, $0.2] }))) }
+      let answer = ask(name, object(asked))
+      guard let needs = RawJSON.member("needs", of: answer) else { return answer }
+      let runs = try JSONDecoder().decode([[String]].self, from: needs).map { ($0[0], $0[1]) }
+      widths += zip(runs, measure(runs)).map { ($0.0.0, $0.0.1, $0.1) }
+    }
+    throw CoreError.error("the core still needs widths after 6 rounds")
+  }
+
   /// `{"key":value,…}` of values that are JSON already.
-  private static func object(_ members: [(String, Data)]) -> Data {
+  static func object(_ members: [(String, Data)]) -> Data {
     var out = Data("{".utf8)
     for (i, (key, value)) in members.enumerated() {
       if i > 0 { out.append(Data(",".utf8)) }
@@ -109,9 +149,9 @@ public enum Core {
     return out
   }
 
-  private static func text(_ string: String) -> Data { try! JSONEncoder().encode(string) }
+  static func text(_ string: String) -> Data { try! JSONEncoder().encode(string) }
 
-  private static func said(_ answer: Data) throws -> [String: Any] {
+  static func said(_ answer: Data) throws -> [String: Any] {
     guard let said = try JSONSerialization.jsonObject(with: answer) as? [String: Any] else {
       throw CoreError.error(String(decoding: answer, as: UTF8.self))
     }

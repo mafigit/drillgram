@@ -14,6 +14,10 @@ struct WorkspaceScreen: View {
   @State private var workspace: Workspace?
   @State private var failed: String?
   @State private var view = "landscape"
+  /// The view drawn, made off the main thread whenever the workspace or the view changes.
+  @State private var scene: DrillgramKit.Scene?
+  /// Counts the scenes asked for: an answer to an older ask is dropped.
+  @State private var drawing = 0
   @State private var selected: DrillgramKit.Scene.Hit?
   /// Counts the presses of "Fit": the canvas fits the view again when it changes.
   @State private var fits = 0
@@ -26,8 +30,8 @@ struct WorkspaceScreen: View {
   var body: some View {
     NavigationStack {
       ZStack(alignment: .topTrailing) {
-        if let workspace {
-          Canvas(scene: DrillgramKit.Scene(workspace: workspace, view: view), selected: $selected, fits: fits) { open($0) }
+        if let scene {
+          Canvas(scene: scene, selected: $selected, fits: fits) { open($0) }
         } else {
           ProgressView("Opening the example").frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -131,6 +135,20 @@ struct WorkspaceScreen: View {
     view = id
     selected = nil
     do { crumbs = try Core.breadcrumb(of: id, in: workspace) } catch { crumbs = []; failed = "The way back out is not there: \(error)." }
+    draw(id, of: workspace)
+  }
+
+  /// The view as the core draws it, laid out off the main thread; what was shown stays until then.
+  private func draw(_ id: String, of workspace: Workspace) {
+    drawing += 1
+    let asked = drawing
+    Task {
+      let drawn = await Task.detached { DrillgramKit.Scene(workspace: workspace, view: id) }.value
+      guard asked == drawing else { return }
+      scene = drawn
+      if Faces.bundled == nil { failed = "The app has lost its fonts: reinstall it to draw the diagram." }
+      else if let why = drawn.failure { failed = "This view is not drawn yet: \(why)" }
+    }
   }
 
   /// The view inside a box, opened from its card (`drillDown`).
@@ -156,7 +174,7 @@ struct WorkspaceScreen: View {
     switch selected {
     case .card(let id): "Selected: \(workspace?.model.objects.first { $0.id == id }?.name ?? id)"
     case .line(let id):
-      if let workspace, case let scene = DrillgramKit.Scene(workspace: workspace, view: view), let line = scene.lines.first(where: { $0.id == id }) {
+      if let scene, let line = scene.lines.first(where: { $0.id == id }) {
         "Selected: \(scene.said(of: line))"
       } else { "Nothing selected" }
     case nil: "Nothing selected"

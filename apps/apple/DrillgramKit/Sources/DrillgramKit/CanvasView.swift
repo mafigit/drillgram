@@ -53,7 +53,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
 
   public init(scene: Scene) {
     super.init(frame: .zero)
-    backgroundColor = UIColor(cgColor: Renderer.paper)
+    backgroundColor = UIColor(cgColor: Theme.paper)
     scroll.delegate = self
     scroll.backgroundColor = backgroundColor
     scroll.minimumZoomScale = 0.05
@@ -247,10 +247,10 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
       path.addLines(between: line.points.map { CGPoint(x: $0.x - scene.bounds.minX, y: $0.y - scene.bounds.minY) })
       over.path = path
       over.fillColor = nil
-      over.strokeColor = Renderer.accent
+      over.strokeColor = Theme.accent
       over.lineCap = .round
       // Its label stays readable: the overlay has a hole where the label's box is.
-      if let box = Renderer.labelBox(of: line) {
+      if let box = line.labelBox {
         let hole = CAShapeLayer()
         let shape = CGMutablePath()
         shape.addRect(CGRect(origin: .zero, size: scene.bounds.size))
@@ -279,7 +279,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
       let dots = CAShapeLayer()
       dots.path = path
       dots.fillColor = nil
-      dots.strokeColor = Renderer.ink
+      dots.strokeColor = Theme.ink
       dots.lineCap = .round
       content.layer.addSublayer(dots)
       flow = dots
@@ -288,7 +288,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     outline.frame = frame
     outline.path = CGPath(roundedRect: CGRect(origin: .zero, size: frame.size).insetBy(dx: 1, dy: 1), cornerWidth: 14, cornerHeight: 14, transform: nil)
     outline.fillColor = nil
-    outline.strokeColor = Renderer.accent
+    outline.strokeColor = Theme.accent
     content.layer.addSublayer(outline)
     ring = outline
     thicken()
@@ -349,8 +349,7 @@ final class Tiles: UIView {
 
   // CATiledLayer draws on threads of its own: what draw(_:) reads is behind the lock.
   nonisolated private let lock = NSLock()
-  nonisolated(unsafe) private var current = State(scene: Scene(workspace: try! .empty(), view: ""), selected: nil)
-  nonisolated private let renderer = Renderer()
+  nonisolated(unsafe) private var current = State(scene: Scene(workspace: try! .empty(), view: "", faces: nil), selected: nil)
   private var elements: [Scene.Hit: UIAccessibilityElement] = [:]
 
   /// Read on the threads that draw tiles, set on the main thread.
@@ -365,7 +364,7 @@ final class Tiles: UIView {
     tiled.tileSize = CGSize(width: 512, height: 512)
     tiled.levelsOfDetail = 7
     tiled.levelsOfDetailBias = 3
-    backgroundColor = UIColor(cgColor: Renderer.paper)
+    backgroundColor = UIColor(cgColor: Theme.paper)
   }
 
   required init?(coder: NSCoder) { fatalError("made in code") }
@@ -374,10 +373,10 @@ final class Tiles: UIView {
 
   nonisolated override func draw(_ rect: CGRect) {
     let now = state, ctx = UIGraphicsGetCurrentContext()!
-    ctx.setFillColor(Renderer.paper); ctx.fill(rect)
-    ctx.translateBy(x: -now.scene.bounds.minX, y: -now.scene.bounds.minY)
-    // The selection is on layers of its own (CanvasView.mark): a tap redraws no tile.
-    renderer.draw(now.scene, in: ctx, visible: rect.offsetBy(dx: now.scene.bounds.minX, dy: now.scene.bounds.minY), scale: ctx.ctm.a)
+    ctx.setFillColor(Theme.paper); ctx.fill(rect)
+    // The tiles' units are the picture's. The selection is on layers of its own
+    // (CanvasView.mark): a tap redraws no tile.
+    if let picture = now.scene.picture { Painter.paint(picture, on: ContextSurface(ctx), visible: rect, scale: ctx.ctm.a) }
     lock.lock(); let told = drawn; drawn = nil; lock.unlock()
     told?()
   }
@@ -393,12 +392,12 @@ final class Tiles: UIView {
       elements[.card(card.id)] = element
       return element
     }
-    // After the cards; the frame is the line's box widened by a tap's slop, its middle on the line.
+    // After the cards; the frame holds the line widened by a tap's slop, its middle on the line where no card is.
     let lines = scene.lines.map { line in
       let element = UIAccessibilityElement(accessibilityContainer: self)
       element.accessibilityIdentifier = "line: \(scene.name(of: line))"
       element.accessibilityLabel = scene.said(of: line)
-      element.accessibilityFrameInContainerSpace = local(Scene.box(of: line.points).insetBy(dx: -8, dy: -8))
+      element.accessibilityFrameInContainerSpace = local(scene.frame(of: line, slop: 8))
       elements[.line(line.id)] = element
       return element
     }

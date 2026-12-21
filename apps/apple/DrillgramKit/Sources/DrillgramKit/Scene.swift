@@ -3,8 +3,10 @@ import Foundation
 
 /// What a view shows, to draw and to tap: its cards and its lines, in diagram units.
 ///
-/// A stand-in until the core gives the display list (#105): cards at their places at their sizes,
-/// lines straight from border to border. The web's scene (apps/web/src/scene) says much more.
+/// Drawn from the core's display list (`picture`, #116). What is tapped is still read here: cards
+/// at their places at their sizes, as the core places them, and lines along the routes of the
+/// core's scene (`scene_of_view`), matched to the connections by the cards they join and their
+/// label, for the core's scene names neither; straight from border to border where none matches.
 public struct Scene: Sendable {
   public struct Card: Sendable, Equatable {
     public let id: String
@@ -20,7 +22,20 @@ public struct Scene: Sendable {
     public let from: String
     public let to: String
     public let label: String?
-    public let points: [CGPoint]
+    public var points: [CGPoint]
+    /// The box its label is drawn in on paper, where the core draws it; nil for no label.
+    public var labelBox: CGRect? = nil
+
+    /// The point halfway along its route.
+    public var middle: CGPoint {
+      let legs = zip(points, points.dropFirst()).map { ($0, $1, hypot($1.x - $0.x, $1.y - $0.y)) }
+      var left = legs.reduce(0) { $0 + $1.2 } / 2
+      for (a, b, length) in legs {
+        if left <= length, length > 0 { return CGPoint(x: a.x + (b.x - a.x) * left / length, y: a.y + (b.y - a.y) * left / length) }
+        left -= length
+      }
+      return points[0]
+    }
   }
 
   public enum Hit: Hashable, Sendable { case card(String), line(String) }
@@ -33,11 +48,16 @@ public struct Scene: Sendable {
   public let bounds: CGRect
   /// The box the view looks into, for a view inside one.
   public let scope: String?
+  /// The view as the core draws it, in units of the picture: the view's moved by `-bounds.origin`.
+  public let picture: Picture?
+  /// Why there is no picture, where there are fonts to draw it with.
+  public let failure: String?
   private let grid: Grid
 
-  public init(workspace: Workspace, view id: String) {
+  /// A view of a workspace, drawn by the core with the bundled fonts (none where there are none).
+  public init(workspace: Workspace, view id: String, faces: Faces? = Faces.bundled) {
     guard let view = workspace.views.first(where: { $0.id == id }) else {
-      cards = []; lines = []; bounds = .zero; scope = nil; grid = Grid(cards: [], lines: []); return
+      cards = []; lines = []; bounds = .zero; scope = nil; picture = nil; failure = nil; grid = Grid(cards: [], lines: []); return
     }
     scope = view.scope
     let boxes = Dictionary(workspace.model.objects.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -47,13 +67,70 @@ public struct Scene: Sendable {
     }
     let frames = Dictionary(cards.map { ($0.id, $0.frame) }, uniquingKeysWith: { a, _ in a })
     let shown = Set(view.connections)
-    lines = workspace.model.connections.compactMap { c in
+    var lines = workspace.model.connections.compactMap { c -> Line? in
       guard shown.contains(c.id), boxes[c.from] != nil, let a = frames[c.from], let b = frames[c.to] else { return nil }
       return Line(id: c.id, from: c.from, to: c.to, label: c.label, points: Scene.between(a, b))
     }
-    let all = (cards.map(\.frame) + lines.map { Scene.box(of: $0.points) }).reduce(CGRect.null) { $0.union($1) }
-    bounds = all.isNull ? .zero : all.insetBy(dx: -40, dy: -40)
+    var picture: Picture?, failure: String?
+    if let faces {
+      do {
+        let drawn = try Picture.of(workspace: workspace, view: id, faces: faces)
+        picture = drawn
+        lines = try Scene.routed(lines, frames: frames, workspace: workspace, view: id, faces: faces)
+      } catch { failure = "\(error)" }
+    }
+    self.lines = lines
+    self.picture = picture
+    self.failure = failure
+    if let picture {
+      bounds = CGRect(x: -picture.offset.x, y: -picture.offset.y, width: picture.width, height: picture.height)
+    } else {
+      let all = (cards.map(\.frame) + lines.map { Scene.box(of: $0.points) }).reduce(CGRect.null) { $0.union($1) }
+      bounds = all.isNull ? .zero : all.insetBy(dx: -40, dy: -40)
+    }
     grid = Grid(cards: cards, lines: lines)
+  }
+
+  /// The lines along the routes of the core's scene, their labels in the boxes the core draws them
+  /// in (`labelSize`: the label's width in the role `label`, 6 px each side, 22 high).
+  static func routed(_ lines: [Line], frames: [String: CGRect], workspace: Workspace, view: String, faces: Faces) throws -> [Line] {
+    let measure = { (needs: [(String, String)]) -> [Double] in
+      needs.map { role, run in
+        let font = Core.roles.first { $0.name == role } ?? Core.roles[0]
+        return Faces.width(of: run, in: faces.clientFont(family: font.family, weight: font.weight, size: font.size))
+      }
+    }
+    let answer = try Core.measured("scene_of_view", [("workspace", workspace.json), ("view", Core.text(view)), ("input", Data("{}".utf8)), ("measure", Core.text("core"))], measure: measure)
+    struct XY: Decodable { let x: CGFloat; let y: CGFloat }
+    struct Connector: Decodable { let points: [XY]; let label: String?; let labelAt: XY? }
+    struct Read: Decodable { let connectors: [Connector] }
+    let connectors: [Connector]
+    do { connectors = try JSONDecoder().decode(Read.self, from: answer).connectors } catch { throw CoreError(try Core.said(answer)) }
+    let labels = Array(Set(lines.compactMap(\.label).filter { !$0.isEmpty }))
+    var widths: [String: CGFloat] = [:]
+    if !labels.isEmpty {
+      let asks = try JSONSerialization.data(withJSONObject: labels.map { ["op": "width", "role": "label", "text": $0] })
+      let said = try Core.said(try Core.measured("text_layout", [("asks", asks)], measure: measure))
+      guard let all = said["answers"] as? [Double], all.count == labels.count else { throw CoreError(said) }
+      for (label, width) in zip(labels, all) { widths[label] = CGFloat(width) }
+    }
+    var taken = Set<Int>()
+    return lines.map { line in
+      guard let from = frames[line.from]?.insetBy(dx: -2, dy: -2), let to = frames[line.to]?.insetBy(dx: -2, dy: -2) else { return line }
+      let found = connectors.indices.first { i in
+        let c = connectors[i]
+        guard !taken.contains(i), let a = c.points.first, let b = c.points.last, (c.label ?? "") == (line.label ?? "") else { return false }
+        return from.contains(CGPoint(x: a.x, y: a.y)) && to.contains(CGPoint(x: b.x, y: b.y))
+      }
+      guard let i = found else { return line }
+      taken.insert(i)
+      var routed = line
+      routed.points = connectors[i].points.map { CGPoint(x: $0.x, y: $0.y) }
+      if let label = line.label, let width = widths[label], let at = connectors[i].labelAt {
+        routed.labelBox = CGRect(x: at.x - width / 2 - 6, y: at.y - 11, width: width + 12, height: 22)
+      }
+      return routed
+    }
   }
 
   /// What a tap at a point hits: the card on top there, else a line within `slop`.
@@ -109,6 +186,31 @@ public struct Scene: Sendable {
     if dx == 0 && dy == 0 { return CGPoint(x: r.midX, y: r.midY) }
     let t = min(dx == 0 ? .infinity : r.width / 2 / abs(dx), dy == 0 ? .infinity : r.height / 2 / abs(dy))
     return CGPoint(x: r.midX + dx * t, y: r.midY + dy * t)
+  }
+
+  /// Where a tap finds a line: the point of its route nearest its middle (along it) that no card
+  /// covers, a card lying over a line taking the tap; its middle where cards cover all of it.
+  public func spot(of line: Line) -> CGPoint {
+    let legs = zip(line.points, line.points.dropFirst()).map { ($0, $1, hypot($1.x - $0.x, $1.y - $0.y)) }
+    let half = legs.reduce(0) { $0 + $1.2 } / 2
+    var best: (CGPoint, CGFloat)?, along: CGFloat = 0
+    for (a, b, length) in legs {
+      for step in stride(from: 0, through: length, by: 2) {
+        let p = length == 0 ? a : CGPoint(x: a.x + (b.x - a.x) * step / length, y: a.y + (b.y - a.y) * step / length)
+        let off = abs(along + step - half)
+        if off < (best?.1 ?? .infinity), !grid.at(p).cards.contains(where: { cards[$0].frame.insetBy(dx: -1, dy: -1).contains(p) }) { best = (p, off) }
+      }
+      along += length
+    }
+    return best?.0 ?? line.middle
+  }
+
+  /// A line's frame to find it by: its box widened by `slop` and grown to be centred on its spot,
+  /// which lies on the line where the middle of a bent line's box may not.
+  public func frame(of line: Line, slop: CGFloat) -> CGRect {
+    let box = Scene.box(of: line.points).insetBy(dx: -slop, dy: -slop), m = spot(of: line)
+    let w = max(m.x - box.minX, box.maxX - m.x), h = max(m.y - box.minY, box.maxY - m.y)
+    return CGRect(x: m.x - w, y: m.y - h, width: 2 * w, height: 2 * h)
   }
 
   static func box(of points: [CGPoint]) -> CGRect {

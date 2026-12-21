@@ -10,7 +10,7 @@ the core's ([core.md](core.md)).
 | --- | --- |
 | `core/` | `drillgram-apple-core`: `packages/core` as a static library. One C function, `dg_ask(name, request)`, a function of the core by name with UTF-8 JSON in and out, the same functions as the web's (`packages/core/js/index.ts`), the scene's among them (`scene_of_view`, `lines_of_view`, `box_shape`, #116) text layout's (`text_layout`, `text_roles`, #116) and the display list's (`display_list`, `plain_lines`, #116); `dg_free` gives the answer back. The WebAssembly exports pack a pointer into 32 bits and are not used. |
 | `bin/build-core` | Builds `build/DrillgramCore.xcframework` (iPad, its simulator, the Mac). Not committed. |
-| `DrillgramKit/` | Swift package. `Core` asks the core (an event, a drill into a box, the breadcrumb, a workspace's file read and its log played); `Workspace` keeps the JSON as the core wrote it and reads some fields; `Scene` is what a view shows; `Renderer` draws it with Core Graphics; `CanvasView` shows it in tiles. |
+| `DrillgramKit/` | Swift package. `Core` asks the core (an event, a drill into a box, the breadcrumb, a workspace's file read and its log played); `Workspace` keeps the JSON as the core wrote it and reads some fields; `Scene` is what a view shows and what a tap finds; `Picture` reads the core's display list into paths, colours and Core Text runs, `Painter` paints it on a `Surface` (a Core Graphics context, or a test's record of the calls); `Faces` the fonts, `Palette` and `Theme` the colours, `SVGPath` a path's `d`; `CanvasView` shows it in tiles. |
 | `Drillgram/`, `Drillgram.xcodeproj` | The app (SwiftUI around the canvas). The project is written by hand, its groups follow the folders; the shared scheme is `Drillgram`. |
 | `Drillgram-Info.plist` | Merged into the generated Info.plist: JSON files (a `.drillgram.json` is one; a type cannot name a two-part extension) open in the app from Files. |
 | `DrillgramUITests/` | Its journeys, XCUITest. |
@@ -32,13 +32,23 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   compares the order of keys in places. Swift reads fields; it never writes a workspace. A
   workspace or a file's entries inside an answer are cut out of it as written (`RawJSON`), never
   decoded and encoded again.
-- `Scene` is a stand-in until the core gives the display list: cards at their places and sizes,
-  lines straight from border to border, the type line as `cardType` writes it. When the core
-  has the display list, `Scene` reads it and decides nothing.
-- Text is drawn in the system font until the core lays text out with the fonts it embeds
-  (spike B, [core.md](core.md#text-layout-stage-2-decided-by-spike-b-105)); then the app draws
-  in those fonts and measures only the runs they don't cover (emoji, CJK, …), one Core Text run
-  per font. Text under 8 px of the screen is a bar.
+- A view is drawn from the core's display list (`display_list`, `measure: "core"`, #116), as the
+  web's SVG export draws it (apps/web/src/export/svg.ts): `Picture` reads its items (rect,
+  circle, line, path with its arrowhead, shape, group, text; SVG's inherited fill and stroke),
+  `Painter` paints them back to front, only what lies in the tile. It decides nothing: where a
+  card, a line or a text goes is the core's. Not yet: icons (the app offers the core none, so
+  the list has no images), the dark theme (`Palette` is the export's light one). A view
+  the core does not draw says so on the error card.
+- `Scene` keeps what a tap finds: cards at their places, lines along the routes of the core's
+  scene (`scene_of_view`), matched to connections by their cards and label, a label's box as the
+  core boxes it. It is made off the main thread on every switch; an older one is dropped.
+- Fonts: the app carries the page's own, `apps/web/src/assets/fonts` as it is (a folder
+  reference, `fonts`, in the Resources phase; `fonts.css` says the faces). Core Text reads their
+  woff2. The core measures every run its fonts draw (`text_layout`); the app draws those runs in
+  the face the core took for them and measures with Core Text only the runs it asks for in
+  `{needs}` (emoji, CJK, …), in the role's Latin face, which Core Text falls back from, one run a
+  font. `swift test` holds Core Text's widths of the faces within 0.15 px of the core's at 400,
+  500, 600 and in Geist Mono. Text under 8 px of the screen is a bar.
 - Drawing follows spike C (#105; tiles held 60 Hz at 5,000 cards in the simulator, the oldest
   iPad is not measured yet): Core Graphics into 512 px tiles of a `CATiledLayer`, drawn
   off the main thread; a pan or a pinch only moves the tiles. `draw(_:)` of the tiles is
@@ -71,7 +81,7 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   line after them, `line: <from> → <to>`, read as its label and its ends (`Scene.said`), its
   frame the line's box widened by a tap's slop. The journeys find cards and lines by them. A
   selected line is drawn over in the accent on a layer of its own, with a hole where its label
-  is (`Renderer.labelBox`).
+  is (`Scene.Line.labelBox`).
 - Test first, as everywhere ([testing.md](testing.md)): the wrapper's Rust tests, `swift test`
   in `DrillgramKit` (on the Mac), the journeys in `DrillgramUITests`.
 - `bin/ci-check` runs on Linux and has no Xcode. Before a push that touches `apps/apple`, run

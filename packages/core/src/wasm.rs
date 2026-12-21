@@ -393,7 +393,7 @@ enum ByCore {
 /// A line's route as the engine laid it.
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct RouteRequest {
+pub(crate) struct RouteRequest {
     route: Vec<crate::model::Point>,
     #[serde(default)]
     label_at: Option<crate::model::Point>,
@@ -429,7 +429,9 @@ struct SceneRequestInput {
     locked: bool,
 }
 
-fn routes_of(given: indexmap::IndexMap<String, RouteRequest>) -> crate::scene::frames::Routes {
+pub(crate) fn routes_of(
+    given: indexmap::IndexMap<String, RouteRequest>,
+) -> crate::scene::frames::Routes {
     given
         .into_iter()
         .map(|(id, r)| {
@@ -719,4 +721,53 @@ pub unsafe extern "C" fn text_layout(ptr: *const u8, len: usize) -> u64 {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn text_roles(ptr: *const u8, len: usize) -> u64 {
     unsafe { ask(ptr, len, crate::text::ask::roles_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn session_open(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::session::open_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn session_free(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::session::free_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn session_set(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::session::set_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn session_state(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::session::state_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn session_tool(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::session::tool_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn session_tools(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::session::tools_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn session_kept(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::session::kept_json) }
 }

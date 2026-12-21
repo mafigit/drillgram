@@ -1,0 +1,819 @@
+//! A session (#119, stage 2.6 of #105): a history, the view open in it and how the reader looks at
+//! it, kept by handle as the histories are (`histories.rs`), and the agent's tools run on it as
+//! apps/web's `runAgentTool` runs them on a `sessionEditor` (`session/editor.ts`, #114), in the
+//! same words. Its derived state is the core's own: the workspace with the view opened
+//! (`open_view`), the scene, the display list, measured by the core (`measure: "core"`), the runs
+//! no font of it draws asked of the client in rounds, as `text_layout` asks.
+//!
+//! What only a client has stays the client's, given to the session (`session_set`): the routes its
+//! engine laid, the titles and pictures of icons, the faces of its fonts. A tool the core does not
+//! run yet answers `{unported: "the tool … is not ported"}` (`PORTED`, and the ratchet of
+//! js/__tests__/sessionNotPorted.json); a case of a tool it runs that meets what is not ported
+//! answers `{unported: why}`.
+
+mod args;
+mod describe;
+mod diagram;
+mod read;
+pub mod svg;
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+
+use indexmap::IndexMap;
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::event::NotApplied;
+use crate::history::{AGENT, History};
+use crate::model::{View, Workspace};
+use crate::scene::frames::Routes;
+use crate::text::Measure;
+use args::Args;
+
+/// The Overview's id.
+pub(crate) const ROOT_VIEW_ID: &str = "landscape";
+
+/// Every tool of the reference (apps/web lib/agentTools.ts `agentTools`), in its order.
+pub const TOOLS: [&str; 104] = [
+    "read_diagram",
+    "read_workspace",
+    "read_model_graph",
+    "find_usages",
+    "read_dependency_matrix",
+    "read_requirements",
+    "open_view",
+    "add_box",
+    "edit_box",
+    "delete_boxes",
+    "set_box_color",
+    "resize_box",
+    "attach_note",
+    "detach_note",
+    "add_port",
+    "tag_box",
+    "untag_box",
+    "rename_tag",
+    "delete_tag",
+    "rename_tag_group",
+    "delete_tag_group",
+    "leave_off_view",
+    "show_on_view_again",
+    "remove_boxes_from_view",
+    "place_box",
+    "duplicate_boxes",
+    "move_boxes",
+    "search_icons",
+    "set_box_icons",
+    "import_icons",
+    "add_relationship",
+    "edit_relationship",
+    "set_relationship_color",
+    "set_relationship_line",
+    "delete_relationships",
+    "group_boxes",
+    "edit_group",
+    "ungroup_boxes",
+    "delete_group",
+    "create_view",
+    "create_flow",
+    "add_flow_step",
+    "edit_flow_step",
+    "move_flow_step",
+    "delete_flow_step",
+    "set_key_meaning",
+    "set_enclosing_boundary",
+    "set_flow_style",
+    "create_interaction",
+    "add_message",
+    "edit_message",
+    "move_message",
+    "delete_message",
+    "add_fragment",
+    "edit_fragment",
+    "delete_fragment",
+    "add_state_change",
+    "edit_state_change",
+    "delete_state_change",
+    "add_time_constraint",
+    "delete_time_constraint",
+    "set_timeline",
+    "set_view_notation",
+    "rename_view",
+    "delete_view",
+    "arrange_diagram",
+    "load_example",
+    "import_diagram",
+    "import_sysml",
+    "gather_workspaces",
+    "update_from_sources",
+    "compare_with_compose",
+    "export_diagram",
+    "read_comments",
+    "add_comment",
+    "reply_to_comment",
+    "resolve_comment",
+    "delete_comment",
+    "list_decisions",
+    "read_decision",
+    "add_decision",
+    "edit_decision",
+    "link_decision",
+    "unlink_decision",
+    "supersede_decision",
+    "delete_decision",
+    "check_diagram",
+    "read_history",
+    "move_history",
+    "add_region",
+    "define_stereotype",
+    "apply_stereotype",
+    "add_constraint",
+    "edit_constraint",
+    "delete_constraint",
+    "check_constraints",
+    "move_box_into",
+    "list_tutorials",
+    "start_tutorial",
+    "tutorial_status",
+    "check_tutorial_step",
+    "solve_tutorial_step",
+    "load_tutorial_checkpoint",
+    "change_box_kind",
+];
+
+/// The tools the core runs (slice 1 of #119: the session's state and navigation).
+pub const PORTED: [&str; 6] = [
+    "read_diagram",
+    "read_workspace",
+    "open_view",
+    "export_diagram",
+    "read_history",
+    "move_history",
+];
+
+/// How the reader looks at the tags of a workspace (J12, apps/web scene/reader.ts `TagLens`).
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct Lens {
+    #[serde(default)]
+    pub focus: Vec<String>,
+    #[serde(default)]
+    pub hidden: Vec<String>,
+    #[serde(default)]
+    pub perspective: Option<String>,
+}
+
+/// A face of the page's fonts an SVG may carry (apps/web export/fonts.ts `PageFace`), with the
+/// client's URL of its file.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Face {
+    pub family: String,
+    pub name: String,
+    pub weight: f64,
+    pub range: String,
+    pub url: String,
+}
+
+/// What only a client has (`Platform` of session.ts): what it gave last.
+#[derive(Clone, Debug, Default)]
+pub struct Platform {
+    pub routes: Routes,
+    pub frame_routes: Routes,
+    pub icon_titles: HashMap<String, String>,
+    /// The pictures of icons by name, as the client's URLs.
+    pub icons: IndexMap<String, String>,
+    pub faces: Vec<Face>,
+}
+
+/// A session: a history, the view asked for, the reader's lens, notes hidden, locked.
+#[derive(Clone, Debug)]
+pub struct Session {
+    pub history: History,
+    pub view: String,
+    pub lens: Lens,
+    pub notes_hidden: bool,
+    pub locked: bool,
+    pub platform: Platform,
+}
+
+/// Why a tool gave no answer: the words it threw, or what the core does not run yet.
+#[derive(Debug, PartialEq)]
+pub enum Fault {
+    Refused(String),
+    Unported(String),
+}
+
+impl From<NotApplied> for Fault {
+    fn from(not: NotApplied) -> Fault {
+        match not {
+            NotApplied::Unported(why) | NotApplied::Odd(why) => Fault::Unported(why),
+        }
+    }
+}
+
+/// A tool's answer, or why there is none.
+pub type Answered = Result<Value, Fault>;
+
+/// Throws, in the reference's words.
+pub(crate) fn refused<T>(words: impl Into<String>) -> Result<T, Fault> {
+    Err(Fault::Refused(words.into()))
+}
+
+/// The workspace with the session's view opened, and that view (`openedOf`).
+pub(crate) struct Opened {
+    pub workspace: Workspace,
+    pub view_id: String,
+}
+
+impl Opened {
+    pub(crate) fn view(&self) -> &View {
+        self.workspace
+            .views
+            .iter()
+            .find(|v| v.id == self.view_id)
+            .expect("the opened view is there")
+    }
+}
+
+impl Session {
+    pub fn new(history: History) -> Session {
+        Session {
+            history,
+            view: ROOT_VIEW_ID.to_string(),
+            lens: Lens::default(),
+            notes_hidden: false,
+            locked: false,
+            platform: Platform::default(),
+        }
+    }
+
+    /// `openedOf`: the view asked for, opened; one that is not there is the Overview.
+    pub(crate) fn opened(&mut self) -> Result<Opened, Fault> {
+        let asked = self.view.clone();
+        let workspace = crate::boxes::open_view(self.history.now(), &asked)?.into_owned();
+        let view_id = if workspace.views.iter().any(|v| v.id == asked) {
+            asked
+        } else {
+            ROOT_VIEW_ID.to_string()
+        };
+        if !workspace.views.iter().any(|v| v.id == view_id) {
+            return Err(Fault::Unported("a workspace without its Overview".into()));
+        }
+        Ok(Opened { workspace, view_id })
+    }
+
+    /// The store as an agent changes it (`agentStoreOf`): logged as the agent's. A change to what
+    /// a SysML part has from its definition (`inheritedChangeProblem`) is refused there; of the
+    /// changes the ported tools make (an interaction opened), none touches one.
+    fn commit(&mut self, event: &Value, at: &str) -> Result<bool, Fault> {
+        Ok(self.history.record(event, at, Some(AGENT), None)?)
+    }
+
+    /// `travel`: to a place in the history, and to the view of the change undone or applied.
+    fn travel(&mut self, position: f64) -> Result<(), Fault> {
+        let from = self.history.cursor();
+        self.history.go_to(position);
+        let open = self.opened()?.view_id;
+        if let Some(target) = self.view_after_travel(from, &open)? {
+            self.view = target;
+        }
+        Ok(())
+    }
+
+    /// `viewAfterTravel`: that of the change undone going back, of the change applied going
+    /// forward; none where it stays or the view is no more.
+    fn view_after_travel(&mut self, from: usize, open: &str) -> Result<Option<String>, Fault> {
+        let now = self.history.cursor();
+        if now == from {
+            return Ok(None);
+        }
+        let entry = &self.history.log()[if now < from { now } else { now - 1 }];
+        // A view that is no text is no view of the workspace (`openView` finds none).
+        let Some(Value::String(target)) = entry
+            .get("event")
+            .and_then(|event| event.get("view"))
+            .cloned()
+        else {
+            return Ok(None);
+        };
+        if target == open {
+            return Ok(None);
+        }
+        let ws = self.history.now();
+        let opened = crate::boxes::open_view(ws, &target)?;
+        Ok(opened
+            .views
+            .iter()
+            .any(|v| v.id == target)
+            .then_some(target))
+    }
+}
+
+/// Runs a tool on a session, as `runAgentTool(parseAgentTool({name, args}), sessionEditor(…))`.
+pub fn run_tool(
+    session: &mut Session,
+    name: &str,
+    args: Option<&Value>,
+    at: &str,
+    measure: &Measure,
+) -> Answered {
+    let Some(&tool) = TOOLS.iter().find(|one| **one == name) else {
+        return refused(format!("Tool {name} not found"));
+    };
+    if !PORTED.contains(&tool) {
+        return Err(Fault::Unported(format!("the tool {tool} is not ported")));
+    }
+    let mut checked = Args::of(tool, args);
+    match tool {
+        "read_diagram" => {
+            checked.done()?;
+            read::read_diagram(session, measure)
+        }
+        "read_workspace" => {
+            checked.done()?;
+            read::read_workspace(session)
+        }
+        "open_view" => {
+            let view_id = checked.id("view_id", true)?;
+            let inside = checked.id("inside_box_id", true)?;
+            let one = view_id.as_deref().is_some_and(|id| !id.is_empty())
+                != inside.as_deref().is_some_and(|id| !id.is_empty());
+            checked.refine(one, "Supply either a view ID or a box ID.");
+            checked.done()?;
+            open_view(session, view_id, inside, at)
+        }
+        "export_diagram" => {
+            let formats = [
+                "mermaid", "d2", "plantuml", "svg", "png", "xmi", "sysml", "markdown",
+            ];
+            let format = checked.option("format", &formats);
+            checked.done()?;
+            match format {
+                Some("svg") => svg::export_svg(session, measure),
+                Some(other) => Err(Fault::Unported(format!("export_diagram as {other}"))),
+                None => unreachable!("a format that is none is refused"),
+            }
+        }
+        "read_history" => {
+            let after = checked.int("after", 0.0, None, Some(0.0));
+            let limit = checked.int("limit", 1.0, Some(100.0), Some(50.0));
+            checked.done()?;
+            read_history(session, after.unwrap_or(0.0), limit.unwrap_or(50.0))
+        }
+        "move_history" => {
+            let action = checked.option("action", &["undo", "redo", "go_to"]);
+            let position = checked.int("position", 0.0, None, None);
+            let present = checked_present(args, "position");
+            checked.refine(
+                if action == Some("go_to") {
+                    present
+                } else {
+                    !present
+                },
+                "Supply a position only for go_to.",
+            );
+            checked.done()?;
+            move_history(session, action.expect("an action"), position)
+        }
+        _ => unreachable!("every ported tool is run"),
+    }
+}
+
+/// Whether an argument is there (not undefined): what a refinement sees of a field.
+fn checked_present(args: Option<&Value>, key: &str) -> bool {
+    args.and_then(|a| a.get(key)).is_some()
+}
+
+/// `open_view`: a view by its id, or the view inside a box; a node of an interaction overview
+/// (J116) onto its interaction's sequence diagram, made the first time as the agent's change.
+fn open_view(
+    session: &mut Session,
+    view_id: Option<String>,
+    inside: Option<String>,
+    at: &str,
+) -> Answered {
+    let opened = session.opened()?;
+    let ws = &opened.workspace;
+    let box_named = |id: &str| -> Result<&crate::model::ModelObject, Fault> {
+        crate::boxes::object(ws, id).ok_or_else(|| Fault::Refused(format!("Unknown box: {id}.")))
+    };
+    if let Some(inside) = &inside {
+        let object = box_named(inside)?;
+        if crate::overview::opens_onto_interaction(object.uml.as_ref())
+            && crate::overview::interaction_view_of(ws, inside).is_none()
+        {
+            let name = object.name.clone();
+            let event = json!({ "type": "interactionOpened", "view": opened.view_id, "object": inside, "name": name });
+            session.commit(&event, at)?;
+            let made = crate::overview::interaction_view_of(&session.opened()?.workspace, inside);
+            let Some(made) = made else {
+                return refused(format!(
+                    "{name} could not be opened onto a sequence diagram."
+                ));
+            };
+            session.view = made;
+            return navigated(session);
+        }
+    }
+    let id = match view_id {
+        Some(id) => Some(id),
+        None => {
+            let inside = inside.expect("a box when no view");
+            crate::navigate::drill_down(ws, &opened.view_id, &inside)?.map(|(_, id)| id)
+        }
+    };
+    let Some(id) = id else {
+        return refused("That view or box is not in this workspace.");
+    };
+    if !crate::boxes::open_view(ws, &id)?
+        .views
+        .iter()
+        .any(|v| v.id == id)
+    {
+        return refused("That view or box is not in this workspace.");
+    }
+    session.view = id;
+    navigated(session)
+}
+
+/// `{ view: viewSummary(editor.view()) }`.
+fn navigated(session: &mut Session) -> Answered {
+    let opened = session.opened()?;
+    Ok(json!({ "view": read::view_summary(&opened.workspace, opened.view())? }))
+}
+
+/// `read_history`: where the history is, how long, and the entries asked for in words.
+fn read_history(session: &mut Session, after: f64, limit: f64) -> Answered {
+    let total = session.history.log().len();
+    let cursor = session.history.cursor();
+    let start = (after as usize).min(total);
+    let end = (after + limit).min(total as f64) as usize;
+    let mut entries = Vec::new();
+    for before in start..end.max(start) {
+        let entry = session.history.log()[before].clone();
+        let event = entry.get("event").cloned().unwrap_or(Value::Null);
+        let text = describe::describe_event(session.history.state(before), &event)?;
+        let mut said = serde_json::Map::new();
+        said.insert("position".into(), json!(before + 1));
+        if let Some(at) = entry.get("at") {
+            said.insert("at".into(), at.clone());
+        }
+        said.insert("text".into(), json!(text));
+        if let Some(who) = entry
+            .get("who")
+            .filter(|who| crate::event::truthy(Some(who)))
+        {
+            said.insert("by".into(), who.clone());
+        }
+        entries.push(Value::Object(said));
+    }
+    Ok(json!({ "position": cursor, "total": total, "entries": entries }))
+}
+
+/// `move_history`: undo, redo or a place; the view of the change goes along.
+fn move_history(session: &mut Session, action: &str, position: Option<f64>) -> Answered {
+    let cursor = session.history.cursor() as f64;
+    let total = session.history.log().len();
+    let to = match action {
+        "undo" => Some(cursor - 1.0),
+        "redo" => Some(cursor + 1.0),
+        _ => position,
+    };
+    let Some(to) = to.filter(|to| *to >= 0.0 && *to <= total as f64) else {
+        return refused("No history entry at that position.");
+    };
+    if to != cursor {
+        session.travel(to)?;
+    }
+    Ok(json!({ "position": to as u64, "total": total }))
+}
+
+thread_local! {
+    /// The sessions by handle; a freed handle's place is empty and taken again.
+    static SESSIONS: RefCell<Vec<Option<Session>>> = const { RefCell::new(Vec::new()) };
+}
+
+fn keep(session: Session) -> usize {
+    SESSIONS.with_borrow_mut(|all| match all.iter().position(Option::is_none) {
+        Some(free) => {
+            all[free] = Some(session);
+            free
+        }
+        None => {
+            all.push(Some(session));
+            all.len() - 1
+        }
+    })
+}
+
+fn with<T>(handle: usize, act: impl FnOnce(&mut Session) -> T) -> Option<T> {
+    SESSIONS.with_borrow_mut(|all| all.get_mut(handle).and_then(Option::as_mut).map(act))
+}
+
+fn error(text: impl std::fmt::Display) -> String {
+    json!({ "error": text.to_string() }).to_string()
+}
+
+#[derive(Deserialize)]
+struct Adopted {
+    base: Workspace,
+    log: Vec<Value>,
+    cursor: usize,
+    #[serde(default)]
+    comments: Vec<Value>,
+}
+
+#[derive(Deserialize)]
+struct Opening {
+    #[serde(default)]
+    base: Option<Workspace>,
+    #[serde(default)]
+    history: Option<Adopted>,
+}
+
+/// `{base?}` or `{history: {base, log, cursor, comments}}` → `{handle}`, `{unported}` or `{odd}`:
+/// a session on the history, the Overview open, no tags or notes hidden.
+pub fn open_json(input: &str) -> String {
+    let opening: Opening = match serde_json::from_str(input) {
+        Ok(opening) => opening,
+        Err(why) => return error(format!("no session to open: {why}")),
+    };
+    let history = match opening.history {
+        Some(Adopted {
+            base,
+            log,
+            cursor,
+            comments,
+        }) => match History::adopted(base, log, cursor, comments) {
+            Ok(history) => history,
+            Err(NotApplied::Unported(why)) => return json!({ "unported": why }).to_string(),
+            Err(NotApplied::Odd(why)) => return json!({ "odd": why }).to_string(),
+        },
+        None => opening.base.map_or_else(History::empty, History::start),
+    };
+    json!({ "handle": keep(Session::new(history)) }).to_string()
+}
+
+#[derive(Deserialize)]
+struct Handle {
+    handle: usize,
+}
+
+/// `{handle}` → `{}`: the session is let go of.
+pub fn free_json(input: &str) -> String {
+    let Ok(Handle { handle }) = serde_json::from_str(input) else {
+        return error("no handle");
+    };
+    SESSIONS.with_borrow_mut(|all| {
+        if let Some(place) = all.get_mut(handle) {
+            *place = None;
+        }
+    });
+    "{}".to_string()
+}
+
+/// How many sessions are kept.
+pub fn kept_json(_input: &str) -> String {
+    let count = SESSIONS.with_borrow(|all| all.iter().filter(|s| s.is_some()).count());
+    json!({ "kept": count }).to_string()
+}
+
+/// The tools the core runs.
+pub fn tools_json(_input: &str) -> String {
+    json!(PORTED).to_string()
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PlatformGiven {
+    #[serde(default)]
+    routes: Option<IndexMap<String, crate::wasm::RouteRequest>>,
+    #[serde(default)]
+    frame_routes: Option<IndexMap<String, crate::wasm::RouteRequest>>,
+    #[serde(default)]
+    icon_titles: Option<HashMap<String, String>>,
+    #[serde(default)]
+    icons: Option<IndexMap<String, String>>,
+    #[serde(default)]
+    faces: Option<Vec<Face>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Settings {
+    handle: usize,
+    #[serde(default)]
+    view: Option<String>,
+    #[serde(default)]
+    lens: Option<Lens>,
+    #[serde(default)]
+    notes_hidden: Option<bool>,
+    #[serde(default)]
+    locked: Option<bool>,
+    #[serde(default)]
+    platform: Option<PlatformGiven>,
+}
+
+/// `{handle, view?, lens?, notesHidden?, locked?, platform?}` → `{}`: what is given is set, what
+/// is left out stays.
+pub fn set_json(input: &str) -> String {
+    let settings: Settings = match serde_json::from_str(input) {
+        Ok(settings) => settings,
+        Err(why) => return error(format!("no settings: {why}")),
+    };
+    let handle = settings.handle;
+    with(handle, |session| {
+        if let Some(view) = settings.view {
+            session.view = view;
+        }
+        if let Some(lens) = settings.lens {
+            session.lens = lens;
+        }
+        if let Some(hidden) = settings.notes_hidden {
+            session.notes_hidden = hidden;
+        }
+        if let Some(locked) = settings.locked {
+            session.locked = locked;
+        }
+        if let Some(given) = settings.platform {
+            let platform = &mut session.platform;
+            if let Some(routes) = given.routes {
+                platform.routes = crate::wasm::routes_of(routes);
+            }
+            if let Some(routes) = given.frame_routes {
+                platform.frame_routes = crate::wasm::routes_of(routes);
+            }
+            if let Some(titles) = given.icon_titles {
+                platform.icon_titles = titles;
+            }
+            if let Some(icons) = given.icons {
+                platform.icons = icons;
+            }
+            if let Some(faces) = given.faces {
+                platform.faces = faces;
+            }
+        }
+        "{}".to_string()
+    })
+    .unwrap_or_else(|| error(format!("no session {handle}")))
+}
+
+#[derive(Deserialize)]
+struct StateAsked {
+    handle: usize,
+    #[serde(default)]
+    from: usize,
+}
+
+/// `{handle, from?}` → `{view, cursor, length, log, comments, undoFloor, workspace}`: what it holds
+/// now, the log from the entry `from` on, the workspace where the history is.
+pub fn state_json(input: &str) -> String {
+    let Ok(StateAsked { handle, from }) = serde_json::from_str(input) else {
+        return error("no handle");
+    };
+    with(handle, |session| {
+        let history = &mut session.history;
+        let (cursor, floor) = (history.cursor(), history.undo_floor());
+        let workspace = serde_json::to_value(history.now()).expect("a workspace is JSON");
+        let log = history.log();
+        json!({
+            "view": session.view,
+            "cursor": cursor,
+            "length": log.len(),
+            "log": &log[from.min(log.len())..],
+            "comments": history.comments(),
+            "undoFloor": floor,
+            "workspace": workspace,
+        })
+        .to_string()
+    })
+    .unwrap_or_else(|| error(format!("no session {handle}")))
+}
+
+#[derive(Deserialize)]
+struct ToolAsked {
+    handle: usize,
+    name: String,
+    #[serde(default)]
+    arguments: Option<Value>,
+    /// The client's clock, for a change the tool makes.
+    #[serde(default)]
+    at: String,
+    #[serde(default)]
+    widths: crate::text::ask::GivenWidths,
+    #[serde(default)]
+    forget: bool,
+}
+
+/// `{handle, name, arguments?, at, widths?, forget?}` → `{answer}`, `{refused: words}` (the tool
+/// threw), `{unported: why}`, `{needs}` (widths of runs no font of the core draws: ask again with
+/// them; the session is as it was) or `{error}`.
+pub fn tool_json(input: &str) -> String {
+    let asked: ToolAsked = match serde_json::from_str(input) {
+        Ok(asked) => asked,
+        Err(why) => return error(format!("no tool to run: {why}")),
+    };
+    let handle = asked.handle;
+    with(handle, |session| {
+        let before = (
+            session.history.cursor(),
+            session.history.log().len(),
+            session.view.clone(),
+        );
+        let ran = crate::text::ask::measured(&asked.widths, asked.forget, |measure| {
+            run_tool(
+                session,
+                &asked.name,
+                asked.arguments.as_ref(),
+                &asked.at,
+                measure,
+            )
+        });
+        match ran {
+            Err(why) => error(why),
+            Ok((_, needs)) if !needs.is_empty() => {
+                // A tool that changes the session measures first: asked again, it must not
+                // change it twice.
+                let after = (
+                    session.history.cursor(),
+                    session.history.log().len(),
+                    session.view.clone(),
+                );
+                if after != before {
+                    return error("a tool changed the session before it had the widths it needs");
+                }
+                crate::text::ask::needs_json(needs)
+            }
+            Ok((Ok(answer), _)) => json!({ "answer": answer }).to_string(),
+            Ok((Err(Fault::Refused(words)), _)) => json!({ "refused": words }).to_string(),
+            Ok((Err(Fault::Unported(why)), _)) => json!({ "unported": why }).to_string(),
+        }
+    })
+    .unwrap_or_else(|| error(format!("no session {handle}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn handle(answer: &str) -> usize {
+        let value: Value = serde_json::from_str(answer).expect("JSON");
+        value["handle"].as_u64().expect("a handle") as usize
+    }
+
+    fn tool(handle: usize, name: &str, arguments: Value) -> Value {
+        let asked = json!({ "handle": handle, "name": name, "arguments": arguments, "at": "t" });
+        serde_json::from_str(&tool_json(&asked.to_string())).expect("JSON")
+    }
+
+    #[test]
+    fn a_tool_that_is_none_is_refused_and_one_not_ported_says_so() {
+        let it = handle(&open_json("{}"));
+        assert_eq!(
+            tool(it, "nope", json!({}))["refused"],
+            "Tool nope not found"
+        );
+        assert_eq!(
+            tool(it, "add_box", json!({}))["unported"],
+            "the tool add_box is not ported"
+        );
+        free_json(&json!({ "handle": it }).to_string());
+    }
+
+    #[test]
+    fn every_ported_tool_is_a_tool_of_the_reference() {
+        assert!(PORTED.iter().all(|name| TOOLS.contains(name)));
+    }
+
+    #[test]
+    fn arguments_are_refused_in_zods_words() {
+        let it = handle(&open_json("{}"));
+        assert_eq!(
+            tool(it, "read_history", json!({ "after": -1, "limit": 1.5 }))["refused"],
+            "Input validation error: Invalid arguments for tool read_history: after: Too small: expected number to be >=0, limit: Invalid input: expected int, received number"
+        );
+        assert_eq!(
+            tool(it, "open_view", json!({ "view_id": "" }))["refused"],
+            "Input validation error: Invalid arguments for tool open_view: view_id: Too small: expected string to have >=1 characters, Supply either a view ID or a box ID."
+        );
+        free_json(&json!({ "handle": it }).to_string());
+    }
+
+    #[test]
+    fn going_back_past_the_start_is_refused() {
+        let it = handle(&open_json("{}"));
+        assert_eq!(
+            tool(it, "move_history", json!({ "action": "undo" }))["refused"],
+            "No history entry at that position."
+        );
+        assert_eq!(
+            tool(
+                it,
+                "move_history",
+                json!({ "action": "go_to", "position": 0 })
+            )["answer"],
+            json!({ "position": 0, "total": 0 })
+        );
+        free_json(&json!({ "handle": it }).to_string());
+    }
+}

@@ -38,6 +38,7 @@ pub mod opened;
 pub mod overview;
 pub mod profile;
 pub mod scene;
+pub mod session;
 pub mod svg_drawing;
 pub mod sysml;
 pub mod sysml_data;

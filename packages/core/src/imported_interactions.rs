@@ -346,7 +346,7 @@ fn ref_interaction_name(text: &str) -> &str {
 
 /// `interactionName`: the name of the view that draws an interaction as a sequence diagram, else
 /// of any view of it.
-fn interaction_name<'w>(ws: &'w Workspace, id: &str) -> Option<&'w str> {
+pub(crate) fn interaction_name<'w>(ws: &'w Workspace, id: &str) -> Option<&'w str> {
     let of = |v: &&View| v.interaction.as_deref() == Some(id);
     ws.views
         .iter()
@@ -356,11 +356,15 @@ fn interaction_name<'w>(ws: &'w Workspace, id: &str) -> Option<&'w str> {
         .and_then(|v| v.name.as_deref())
 }
 
-/// `interactionOfRef`: the one interaction called as a ref's text names it, not the one the ref is in.
-fn interaction_of_ref(ws: &Workspace, text: &str, inside: Option<&str>) -> Option<String> {
+/// `interactionOfRef`: the one interaction called as a ref's text names it, not the one the ref
+/// is in; else why none.
+fn ref_target(ws: &Workspace, text: &str, inside: Option<&str>) -> Result<String, String> {
     let name = ref_interaction_name(text);
-    if name.is_empty() || inside.is_some_and(|inside| interaction_name(ws, inside) == Some(name)) {
-        return None;
+    if name.is_empty() {
+        return Err("its text names no interaction".into());
+    }
+    if inside.is_some_and(|inside| interaction_name(ws, inside) == Some(name)) {
+        return Err(format!("it is in the interaction called \"{name}\""));
     }
     let called: Vec<&String> = ws
         .interactions
@@ -369,9 +373,23 @@ fn interaction_of_ref(ws: &Workspace, text: &str, inside: Option<&str>) -> Optio
         .filter(|id| interaction_name(ws, id) == Some(name))
         .collect();
     match called.as_slice() {
-        [one] => Some((*one).clone()),
-        _ => None,
+        [one] => Ok((*one).clone()),
+        [] => Err(format!("no interaction is called \"{name}\"")),
+        all => Err(format!("{} interactions are called \"{name}\"", all.len())),
     }
+}
+
+/// `interactionOfRef`, the interaction only.
+fn interaction_of_ref(ws: &Workspace, text: &str, inside: Option<&str>) -> Option<String> {
+    ref_target(ws, text, inside).ok()
+}
+
+/// `whyRefNamesNone`: why a ref names no interaction (#45); "it was given its name only" when one
+/// interaction has its name.
+pub(crate) fn why_ref_names_none(ws: &Workspace, text: &str, inside: Option<&str>) -> String {
+    ref_target(ws, text, inside)
+        .err()
+        .unwrap_or_else(|| "it was given its name only".into())
 }
 
 /// `importInteraction`: an interaction read from a file brought into the view of one: each

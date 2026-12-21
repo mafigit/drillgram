@@ -117,6 +117,88 @@ export interface Core {
   plainLines(text: string): string[] | { unported: string }
   /** Text measured, broken and cut with the core's fonts, and the room of cards (#116, slice 5). */
   text: CoreText
+  /** Sessions the core keeps by handle (#119): a history, the open view, the reader's lens, and the agent's tools run on them. */
+  sessions: CoreSessions
+}
+
+/** How the reader looks at the tags (J12, apps/web scene/reader.ts `TagLens`): focused, hidden, the perspective's group. */
+export interface SessionLens {
+  focus: readonly string[]
+  hidden: readonly string[]
+  perspective?: string
+}
+
+/** A face of the page's fonts an SVG may carry (export/fonts.ts): its family, CSS name, weight, `unicode-range` and the client's URL of its file. */
+export interface SvgFace {
+  family: 'sans' | 'mono'
+  name: string
+  weight: number
+  range: string
+  url: string
+}
+
+/**
+ * What only a client has, given to a session (#119): the routes its engine laid for the open view,
+ * the titles of icons in its library, the pictures of icons and the faces of its fonts for SVG.
+ * Each given replaces what was given before; one left out stays.
+ */
+export interface SessionPlatform {
+  routes?: SceneRequestInput['routes']
+  frameRoutes?: SceneRequestInput['frameRoutes']
+  iconTitles?: Record<string, string>
+  /** The pictures of icons, by name, as `data:` URLs; an icon without one is left out of an SVG. */
+  icons?: Record<string, string>
+  faces?: readonly SvgFace[]
+}
+
+/** What a session is set to; what is left out stays as it is. */
+export interface SessionSettings {
+  /** The view asked for; one that is not there is the Overview's. */
+  view?: string
+  lens?: SessionLens
+  /** Sticky notes hidden (J69). */
+  notesHidden?: boolean
+  /** Locked, or looking at the past (J66, J149). */
+  locked?: boolean
+  platform?: SessionPlatform
+}
+
+/** What a session holds now: its view, its history's place, log and comments, the workspace where it is. */
+export interface SessionState {
+  view: string
+  cursor: number
+  length: number
+  /** The log from the entry asked for on. */
+  log: unknown[]
+  comments: unknown[]
+  undoFloor: number
+  workspace: Workspace
+}
+
+/**
+ * What a tool said (`runAgentTool` on a `sessionEditor`): its answer, or the words it threw
+ * (`refused`); `unported` for a tool, or a case of one, the core does not run yet; `needs` the
+ * widths of runs no font of the core draws, where no client was given to measure them.
+ */
+export type ToolAnswer = { answer: Record<string, unknown> } | { refused: string } | { unported: string } | { needs: [TextRole, string][] }
+
+/** Sessions the core keeps in its memory by handle, until freed (src/session/). */
+export interface CoreSessions {
+  /** A session on a history (the empty workspace's, or one made without the core, its log applied again), the Overview open. */
+  open(start?: { base: Workspace } | { history: { base: Workspace; log: readonly unknown[]; cursor: number; comments: readonly unknown[] } }): number | { unported: string } | { odd: string }
+  free(handle: number): void
+  set(handle: number, settings: SessionSettings): void
+  /** What it holds now, its log from the entry `from` on (all without). */
+  state(handle: number, from?: number): SessionState
+  /**
+   * Runs an agent's tool on it, as `runAgentTool` does: `at` the client's clock for a change it
+   * makes (now, unsaid); `measure` measures the runs no font of the core draws, in rounds.
+   */
+  tool(handle: number, name: string, args: unknown, options?: { at?: string }, measure?: ClientMeasure): ToolAnswer
+  /** The tools the core runs. */
+  ported(): string[]
+  /** How many sessions it keeps. */
+  kept(): number
 }
 
 /** A font the app writes in, by name (src/text/roles.rs). */
@@ -332,6 +414,13 @@ interface CoreExports {
   plain_lines(pointer: number, length: number): bigint
   text_layout(pointer: number, length: number): bigint
   text_roles(pointer: number, length: number): bigint
+  session_open(pointer: number, length: number): bigint
+  session_free(pointer: number, length: number): bigint
+  session_set(pointer: number, length: number): bigint
+  session_state(pointer: number, length: number): bigint
+  session_tool(pointer: number, length: number): bigint
+  session_tools(pointer: number, length: number): bigint
+  session_kept(pointer: number, length: number): bigint
 }
 
 /**
@@ -451,5 +540,27 @@ export async function loadCore(source: BufferSource | Response | PromiseLike<Res
     linesOfView: (workspace, view, hidden) => answered<ViewLine[]>(ask(core.lines_of_view, { workspace, view, hidden })),
     displayListOf: (request, measure) => measuredRounds(core.display_list, request, measure),
     plainLines: (said) => answered<string[] | { unported: string }>(ask(core.plain_lines, { text: said })),
+    sessions: {
+      open: (start) => {
+        const answer = answered<{ handle: number } | { unported: string } | { odd: string }>(ask(core.session_open, start ?? {}))
+        return 'handle' in answer ? answer.handle : answer
+      },
+      free: (handle) => void answered<object>(ask(core.session_free, { handle })),
+      set: (handle, settings) => void answered<object>(ask(core.session_set, { handle, ...settings })),
+      state: (handle, from = 0) => answered<SessionState>(ask(core.session_state, { handle, from })),
+      // The rounds of text_layout: a tool that draws asks for the widths it lacks, and is asked again.
+      tool: (handle, name, args, options = {}, measure) => {
+        const at = options.at ?? new Date().toISOString()
+        let widths: (readonly [TextRole, string, number])[] = []
+        for (let round = 0; round < TEXT_ROUNDS; round++) {
+          const answer = answered<ToolAnswer>(ask(core.session_tool, { handle, name, ...(args !== undefined && { arguments: args }), at, widths }))
+          if (!('needs' in answer) || !measure) return answer
+          widths = measuredRuns(answer.needs, measure(answer.needs))
+        }
+        throw tooMany()
+      },
+      ported: () => answered<string[]>(ask(core.session_tools, '')),
+      kept: () => answered<{ kept: number }>(ask(core.session_kept, '')).kept,
+    },
   }
 }

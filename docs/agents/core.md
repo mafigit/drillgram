@@ -95,6 +95,13 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    the core's own widths, on every view of the scene corpus and a seeded sample with the
    engine's routes, and the rounds with the client on texts in scripts and emoji Geist does not
    draw.
+10. `js/__tests__/session.spec.ts`: the session and the agent's tools in the core (#119, below)
+   against `runAgentTool` on a `sessionEditor` over `memoryStore`: seeded sequences of tool calls
+   by family (navigate, history, workspace, lens, export, arguments) on the corpus's histories,
+   comparing after each call the answer, the workspace, the history's place and the open view;
+   every family above a floor measured on 2026-12-21. Each ported tool by hand too, with its
+   refusals. `sessionNotPorted.json` is the ratchet: exactly the tools of `agentTools` the core
+   does not port; it may only shrink.
 
 "The same" is `js/canonical.ts`: keys sorted, except in records whose order the model keeps
 (positions, sizes, …: `RECORDS`), where the order is compared too.
@@ -362,6 +369,34 @@ another tool's file read, laid out by the engine or at the file's places, and br
 change). The page reads a file in its workers (`lib/*Import.ts`); a session with no page reads it
 in place (`session/readers.ts`). Both answer with the same functions (`lib/reading/`), so an agent
 hears the same words either way.
+
+## The session in the core (#119, stage 2.6)
+
+`src/session/`: a session is a history, the open view, the reader's lens (focus, hidden,
+perspective), notes hidden and the lock, behind a handle as the histories are (`session_open`,
+`session_set`, `session_state`, `session_tool`, `session_free`, `session_tools`, `session_kept`;
+`js/index.ts`: `core.sessions`). What only a client has stays the client's and is given with
+`session_set` (`platform`): the engine's routes, the icons' titles and pictures, the faces of the
+page's fonts with their `data:` URLs. Camera and selection come with later slices.
+
+`session_tool(name, arguments)` answers as `runAgentTool` on a `sessionEditor` does, in its words
+byte for byte: `{answer}`, `{refused: words}` (zod's words for arguments it refuses, `args.rs`),
+`{unported: why}` for a tool or a case not ported yet, or `{needs}`: the runs no font of the
+core draws, which the client measures and sends back in rounds as `text_layout` asks (`at` is the
+time of a change; the client gives it). A tool that changes the session must not ask after it
+changed it. The derived state is the core's own: the scene and its key with the session's lens,
+measured by the core.
+
+Ported in slice 1 (`PORTED` in `mod.rs`): `open_view` (an interaction overview's node opened onto
+its sequence diagram is the agent's change), `read_workspace`, `read_diagram` (`read.rs`,
+`diagram.rs`: `diagramOfView` with what the editor holds laid over it; the key is the view's
+parts', with the badge of decisions), `read_history` (`describe.rs`: `describeEvent`'s words),
+`move_history`, and `export_diagram` as SVG (`svg.rs`: export/svg.ts's `svgOf` on the core's
+display list, the faces `facesUsed` picks). The reference's SVG export needs a page (a canvas,
+`document.fonts`, `fetch`); the check compares the honest equivalent: export/svg.ts's `svgOf`
+on `displayListOf` of `exportScene`, measured with the core's widths, with the faces
+`facesUsed` picks. A file name from a title beyond ASCII is not ported (NFKD needs a table the
+core does not carry), and so are describing a kind changed and a hint ignored in the history.
 
 ## What the apps ask besides the log (#115)
 

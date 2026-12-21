@@ -26,7 +26,7 @@ pub(crate) fn interaction_notation(view: &View) -> Option<&str> {
 
 /// `interactionDrawingOf`: the drawing of its interaction a box opens onto, a sequence diagram;
 /// none for a box that opens onto no interaction.
-fn interaction_drawing_of(said: Option<&Value>) -> Option<&'static str> {
+pub(crate) fn interaction_drawing_of(said: Option<&Value>) -> Option<&'static str> {
     let opens = matches!(uml::metaclass(said), Some("InteractionUse" | "Interaction"));
     uml::notation_inside(said).filter(|n| opens && INTERACTION_NOTATIONS.contains(n))
 }

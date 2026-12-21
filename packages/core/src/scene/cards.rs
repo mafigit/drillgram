@@ -317,7 +317,7 @@ pub fn linked_from(object: &ModelObject) -> Option<String> {
 }
 
 /// `inlineMessageLines`: an inline interaction's messages, a line each, by the names of the boxes.
-fn inline_message_lines(
+pub(crate) fn inline_message_lines(
     ws: &Workspace,
     interaction: Option<&str>,
     names: &HashMap<&str, &str>,

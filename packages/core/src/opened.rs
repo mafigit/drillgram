@@ -133,6 +133,12 @@ impl<'w> Deployments<'w> {
         }
     }
 
+    /// The deployment nodes an object is deployed in (`deploymentsOf`), in the model's order of
+    /// the nodes; empty for what is deployed nowhere.
+    pub fn nodes_of(&self, object: &str) -> &[String] {
+        self.nodes_of.get(object).map_or(&[], Vec::as_slice)
+    }
+
     /// The environment a deployment node belongs to (`environmentOf`).
     pub fn environment(&self, node: &str) -> String {
         if let Some(found) = self.environments.borrow().get(node) {

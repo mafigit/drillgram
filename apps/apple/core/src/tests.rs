@@ -17,7 +17,7 @@ fn apply_loads_an_example_as_the_web_does() {
 
 #[test]
 fn every_function_of_the_web_is_there() {
-    for name in ["apply", "roundtrip", "replay", "parse_history", "ported", "history_open", "history_adopt", "history_fork", "history_free", "history_do", "history_view", "history_kept", "drill_down", "breadcrumb", "read_workspace_file", "scene_of_view", "lines_of_view", "box_shape", "text_layout", "text_roles", "display_list", "plain_lines"] {
+    for name in ["apply", "roundtrip", "replay", "parse_history", "ported", "history_open", "history_adopt", "history_fork", "history_free", "history_do", "history_view", "history_kept", "drill_down", "breadcrumb", "read_workspace_file", "scene_of_view", "lines_of_view", "box_shape", "text_layout", "text_roles", "display_list", "plain_lines", "session_open", "session_set", "session_state", "session_tool", "session_tools", "session_kept", "session_free"] {
         let answer: Value = serde_json::from_str(&ask(name, "{}")).unwrap_or(Value::Null);
         assert!(answer.is_object() || answer.is_array(), "{name} answers JSON");
         assert_ne!(answer.get("error").and_then(Value::as_str), Some(&*format!("no function {name}")), "{name} is known");
@@ -150,4 +150,31 @@ fn the_display_list_of_a_view_is_the_cores_as_the_web_asks_for_it() {
 fn the_plain_lines_of_a_cards_markdown_are_the_cores() {
     let answer: Value = serde_json::from_str(&ask("plain_lines", &json!({ "text": "# Title\n\n- [x] done" }).to_string())).unwrap();
     assert_eq!(answer, json!(["Title", "\u{2611} done"]));
+}
+
+fn asked(name: &str, request: Value) -> Value {
+    serde_json::from_str(&ask(name, &request.to_string())).unwrap()
+}
+
+#[test]
+fn a_session_runs_the_agents_tools_and_is_let_go_of_as_the_web_asks() {
+    let kept = asked("session_kept", json!({}))["kept"].as_u64().unwrap();
+    let handle = asked("session_open", json!({ "base": example_workspace() }))["handle"].clone();
+    assert!(handle.is_u64(), "a handle: {handle}");
+    assert_eq!(asked("session_kept", json!({}))["kept"].as_u64(), Some(kept + 1));
+    let tools = asked("session_tools", json!({}));
+    assert!(tools.as_array().unwrap().iter().any(|tool| tool == "open_view"), "{tools}");
+    assert_eq!(asked("session_set", json!({ "handle": handle, "locked": false })), json!({}));
+    let read = asked("session_tool", json!({ "handle": handle, "name": "read_diagram", "at": "2026-12-21T10:00:00.000Z" }));
+    assert!(read["answer"].is_object(), "{read:.300}");
+    let opened = asked("session_tool", json!({ "handle": handle, "name": "open_view", "arguments": { "inside_box_id": "WebShop" }, "at": "2026-12-21T10:00:00.000Z" }));
+    assert!(opened["answer"].is_object(), "{opened:.300}");
+    let state = asked("session_state", json!({ "handle": handle }));
+    assert_eq!(state["view"], "inside-WebShop", "{state:.300}");
+    assert!(state["workspace"]["views"].is_array());
+    assert_eq!(asked("session_free", json!({ "handle": handle })), json!({}));
+    assert_eq!(asked("session_kept", json!({}))["kept"].as_u64(), Some(kept));
+    let gone = asked("session_tool", json!({ "handle": handle, "name": "read_diagram", "at": "t" }));
+    assert_eq!(gone["error"], format!("no session {handle}"));
+    assert_eq!(asked("session_state", json!({ "handle": handle }))["error"], format!("no session {handle}"));
 }

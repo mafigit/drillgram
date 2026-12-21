@@ -10,7 +10,8 @@ the core's ([core.md](core.md)).
 | --- | --- |
 | `core/` | `drillgram-apple-core`: `packages/core` as a static library. One C function, `dg_ask(name, request)`, a function of the core by name with UTF-8 JSON in and out, the same functions as the web's (`packages/core/js/index.ts`), the scene's among them (`scene_of_view`, `lines_of_view`, `box_shape`, #116) text layout's (`text_layout`, `text_roles`, #116) and the display list's (`display_list`, `plain_lines`, #116) and a session's (`session_open`, `session_set`, `session_state`, `session_tool`, `session_tools`, `session_kept`, `session_free`, #119; not used by the app yet, and a handle, as a history's, is kept by the thread that opened it); `dg_free` gives the answer back. The WebAssembly exports pack a pointer into 32 bits and are not used. |
 | `bin/build-core` | Builds `build/DrillgramCore.xcframework` (iPad, its simulator, the Mac). Not committed. |
-| `DrillgramKit/` | Swift package. `Core` asks the core (an event, a drill into a box, the breadcrumb, a workspace's file read and its log played); `Workspace` keeps the JSON as the core wrote it and reads some fields; `Scene` is what a view shows and what a tap finds; `Picture` reads the core's display list into paths, colours and Core Text runs, `Painter` paints it on a `Surface` (a Core Graphics context, or a test's record of the calls); `Faces` the fonts, `Palette` and `Theme` the colours, `SVGPath` a path's `d`; `CanvasView` shows it in tiles. |
+| `bin/icons` | Puts the web's icons and their notice into `build/icons` (`icons.mjs`). Not committed. |
+| `DrillgramKit/` | Swift package. `Core` asks the core (an event, a drill into a box, the breadcrumb, a workspace's file read and its log played); `Workspace` keeps the JSON as the core wrote it and reads some fields; `Scene` is what a view shows and what a tap finds; `Picture` reads the core's display list into paths, colours and Core Text runs, `Painter` paints it on a `Surface` (a Core Graphics context, or a test's record of the calls); `Faces` the fonts, `Palette` and `Theme` the colours, `SVGPath` a path's `d`, `Icon` an icon's SVG and `Icons` the icons the app carries; `CanvasView` shows it in tiles. |
 | `Drillgram/`, `Drillgram.xcodeproj` | The app (SwiftUI around the canvas). The project is written by hand, its groups follow the folders; the shared scheme is `Drillgram`. |
 | `Drillgram-Info.plist` | Merged into the generated Info.plist: JSON files (a `.drillgram.json` is one; a type cannot name a two-part extension) open in the app from Files. |
 | `DrillgramUITests/` | Its journeys, XCUITest. |
@@ -36,8 +37,36 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   web's SVG export draws it (apps/web/src/export/svg.ts): `Picture` reads its items (rect,
   circle, line, path with its arrowhead, shape, group, text; SVG's inherited fill and stroke),
   `Painter` paints them back to front, only what lies in the tile. It decides nothing: where a
-  card, a line or a text goes is the core's. Not yet: icons (the app offers the core none, so
-  the list has no images). A view the core does not draw says so on the error card.
+  card, a line or a text goes is the core's. A view the core does not draw says so on the error
+  card.
+- Icons: the app carries the web's library (`bin/icons`, from `apps/web/tech-icons.vite.ts`, so
+  `pnpm install` first): every allowed file's bytes as they are, one after the other in
+  `build/icons/icons.bin` with its index `icons.json`, and the web's `NOTICE.txt`, a folder
+  reference `icons` in the Resources phase (13 MB in the app, 4.7 MB compressed; one file, as
+  6,068 small ones took 28 MB of disk). "Notices" in the bar shows that notice. A workspace's own
+  sets (#104) come with the workspace. `Icons.offered` gives the core (`display_list`'s `icons`)
+  only the names the workspace uses that `Icon` reads; an icon it does not read is not offered,
+  so the list has no image for it and nothing is drawn, as the web leaves out an icon it has no
+  picture of. On a dark ground an icon gets a white chip, as the canvas gives it.
+- `Icon` is our own reader of SVG on Core Graphics: Apple has no public SVG renderer, and a
+  conversion at build time would make other files of icons whose licence (AWS's, CC BY-ND)
+  allows passing them on unchanged only; drawing the file as it is is what a browser's `<img>`
+  does. It reads shapes, groups, transforms, fills and strokes with their opacities, rules, caps,
+  joins and dashes, linear and radial gradients (`href`s, units, transforms; `pad` only), clip
+  paths (their shapes united), `opacity`, `display`, `visibility`, `paint-order`, presentation
+  attributes, `style` and a `<style>` of simple selectors (type, class, id); attributes and
+  definitions that draw nothing are left alone, as a browser leaves them. Anything else that
+  draws is refused with its reason: masks, filters, `<use>`, text, patterns, markers,
+  `mix-blend-mode`, `vector-effect`, other selectors and at-rules.
+- Measured 2026-12-21 over the 6,068 icons of the library (`@thesvg/static` 4.0.14): every file
+  but 29 has paths (6,039), `<rect>` 678, `<circle>` 293, `<polygon>` 144; groups in 1,605, `<defs>` in 1,082, linear gradients in 792, radial in 120, clip
+  paths in 134, `<style>` in 170, `style` attributes in 401, transforms in 406, masks in 51,
+  filters in 41, `<use>` in 29, text in none. Read: 5,971 (AWS 739 of 739, Azure 625 of 626,
+  Brands 4,186 of 4,274, Cloudflare 125 of 125, Community 49 of 52, Google Cloud 209 of 214,
+  Kubernetes 38 of 38); refused 97 (masks 41, `<use>` 21, filters 18, `mix-blend-mode` 7, the
+  rest one to three each). Each read icon was drawn at 64 and 128 px and compared with
+  Chromium's `<img>` pixel by pixel: none differs in more than 5.1% of its pixels at 128 px, and
+  what differs is the antialiasing of edges (the worst looked at side by side).
 - Themes: the canvas is painted in the colours of the web's canvas, not the export's.
   `Theme.all` holds every theme of the web (`THEMES` in `useTheme.ts`: light, dark, Solarized
   and Catppuccin, light and dark), each the tokens the display list names and the colours of

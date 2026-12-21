@@ -26,6 +26,7 @@ struct WorkspaceScreen: View {
   /// The file being read and played, off the main thread.
   @State private var opening: String?
   @State private var picking = false
+  @State private var notices = false
 
   var body: some View {
     NavigationStack {
@@ -76,6 +77,10 @@ struct WorkspaceScreen: View {
             .accessibilityIdentifier("Fit")
         }
         ToolbarItem(placement: .topBarTrailing) {
+          Button("Notices", systemImage: "info.circle") { notices = true }
+            .accessibilityIdentifier("Notices")
+        }
+        ToolbarItem(placement: .topBarTrailing) {
           Menu("View") {
             ForEach(workspace?.views ?? [], id: \.id) { shown in
               Button(name(of: shown)) { show(shown.id) }
@@ -91,6 +96,7 @@ struct WorkspaceScreen: View {
       if let path = ProcessInfo.processInfo.environment["DRILLGRAM_OPEN_FILE"] { openFile(URL(fileURLWithPath: path)) }
     }
     .onOpenURL { openFile($0) }
+    .sheet(isPresented: $notices) { Notices() }
     .fileImporter(isPresented: $picking, allowedContentTypes: [.json]) { picked in
       switch picked {
       case .success(let url): openFile(url)
@@ -207,6 +213,29 @@ struct ErrorCard: View {
     .accessibilityElement(children: .contain)
     .accessibilityAddTraits(.isStaticText)
     .task { try? await Task.sleep(for: .seconds(8)); close() }
+  }
+}
+
+/// What the licences of the icons the app carries ask to go with them: the web's notice of them
+/// (docs/icon-licences.md), line by line.
+struct Notices: View {
+  @Environment(\.dismiss) private var dismiss
+  private let lines = (Icons.notice() ?? "The notice of the icons is missing: reinstall the app.").components(separatedBy: "\n")
+
+  var body: some View {
+    NavigationStack {
+      ScrollView {
+        LazyVStack(alignment: .leading, spacing: 0) {
+          ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+            Text(line.isEmpty ? " " : line).font(.footnote.monospaced()).textSelection(.enabled)
+          }
+        }
+        .padding()
+      }
+      .navigationTitle("Notices of the icons")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+    }
   }
 }
 

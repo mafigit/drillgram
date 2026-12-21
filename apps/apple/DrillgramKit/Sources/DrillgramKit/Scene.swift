@@ -54,8 +54,9 @@ public struct Scene: Sendable {
   public let failure: String?
   private let grid: Grid
 
-  /// A view of a workspace, drawn by the core with the bundled fonts (none where there are none).
-  public init(workspace: Workspace, view id: String, faces: Faces? = Faces.bundled) {
+  /// A view of a workspace, drawn by the core with the bundled fonts (none where there are none)
+  /// and the icons the app carries.
+  public init(workspace: Workspace, view id: String, faces: Faces? = Faces.bundled, icons: Icons? = Icons.bundled) {
     guard let view = workspace.views.first(where: { $0.id == id }) else {
       cards = []; lines = []; bounds = .zero; scope = nil; picture = nil; failure = nil; grid = Grid(cards: [], lines: []); return
     }
@@ -74,7 +75,7 @@ public struct Scene: Sendable {
     var picture: Picture?, failure: String?
     if let faces {
       do {
-        let drawn = try Picture.of(workspace: workspace, view: id, faces: faces)
+        let drawn = try Picture.of(workspace: workspace, view: id, faces: faces, icons: icons)
         picture = drawn
         lines = try Scene.routed(lines, frames: frames, workspace: workspace, view: id, faces: faces)
       } catch { failure = "\(error)" }

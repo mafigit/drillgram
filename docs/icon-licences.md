@@ -87,6 +87,26 @@ copied.
 5. **Upgrading `@thesvg/static`** means running the script with the manifest of the same version
    and reading the diff of the allow-list: a licence may have changed.
 
+## In the iPad app
+
+The app for iPad and iPhone (`apps/apple`) carries the same library: `apps/apple/bin/icons`
+takes it from `tech-icons.vite.ts` (the allow-list and `SOURCE.json`, nothing else) and puts
+each file's bytes, unchanged, one after the other into `icons.bin` with an index of where each
+starts, and the web's `NOTICE.txt` beside them. A test reads files back out of it and compares
+them byte for byte with theSVG's and Cloudflare's.
+
+- **Unchanged:** packing files one after the other changes none of them; each is read back as
+  it is. The app draws the file as a browser's `<img>` draws it, by its own reader of SVG
+  (`docs/agents/apple.md`), in the file's own colours in every theme, and leaves out an icon it
+  cannot draw rather than draw it otherwise. Nothing is converted to another format, so the
+  question of CC BY-ND's "modifications as are technically necessary to exercise the rights in
+  other media and formats" does not come up. In the dark theme an icon stands on a white chip,
+  beside it, not in it, as on the web.
+- **The notice goes with them:** "Notices" in the app's bar shows `NOTICE.txt`, the same text
+  as the web's: the source and licence of AWS's and Cloudflare's icons, the icons under MIT,
+  Apache-2.0 and BSD one by one with those licences' texts, and that the names and logos stay
+  their owners'.
+
 ## Icons of your own (#104)
 
 Besides these, a user can import icon sets of their own (J183, J184): SVG files or an Iconify

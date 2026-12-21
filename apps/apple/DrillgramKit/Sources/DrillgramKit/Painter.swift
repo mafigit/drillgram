@@ -16,11 +16,15 @@ public protocol Surface: AnyObject {
   func text(_ text: DrawnText, _ colour: CGColor, halo: CGColor?)
   /// A bar where a text is too small to read.
   func bar(_ rect: CGRect, _ colour: CGColor)
+  /// An icon's picture, fitted into a box.
+  func image(_ icon: Icon, in rect: CGRect)
 }
 
 /// Paints a picture, from back to front, what lies in `visible` (the picture's units) only, in the
 /// colours of a theme. Text under 8 px on the screen (`scale` pixels a unit) is a bar.
 public enum Painter {
+  static let chip = CGColor(colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!, components: [1, 1, 1, 1])!
+
   public static func paint(_ picture: Picture, on surface: Surface, visible: CGRect, scale: CGFloat, theme: Theme = .light) {
     paint(picture.nodes, on: surface, visible: visible, scale: scale, theme: theme)
   }
@@ -44,6 +48,16 @@ public enum Painter {
         if opacity < 1 { surface.beginLayer(opacity: opacity) }
         surface.text(text, colour, halo: halo.flatMap { theme.colour(of: $0) })
         if opacity < 1 { surface.endLayer() }
+      case .image(let icon, let box):
+        // On a dark ground an icon drawn for a light page gets a white ground of its own, as the
+        // canvas gives it (`.dark .card-icon`, `.card-icon-large`, `.card-group-icon`).
+        if theme.dark {
+          let (pad, corner): (CGFloat, CGFloat) = box.width >= 40 ? (4, 10) : box.width <= 24 ? (1, 6) : (2, 6)
+          surface.fill(CGPath(roundedRect: box, cornerWidth: corner, cornerHeight: corner, transform: nil), Painter.chip)
+          surface.image(icon, in: box.insetBy(dx: pad, dy: pad))
+        } else {
+          surface.image(icon, in: box)
+        }
       case .group(let transform, let opacity, let inner, _):
         guard !inner.isEmpty else { continue }
         if opacity < 1 { surface.beginLayer(opacity: opacity) } else { surface.save() }
@@ -104,6 +118,8 @@ public final class ContextSurface: Surface {
     if let underline = text.underline { ctx.fill(underline) }
     ctx.restoreGState()
   }
+
+  public func image(_ icon: Icon, in rect: CGRect) { icon.draw(in: ctx, rect: rect) }
 
   public func bar(_ rect: CGRect, _ colour: CGColor) {
     ctx.setFillColor(colour)

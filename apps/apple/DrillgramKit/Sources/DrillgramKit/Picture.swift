@@ -24,9 +24,12 @@ public final class Picture: @unchecked Sendable {
   }
 
   /// The picture of a view of a workspace, its text measured by the core (`measure: "core"`) and
-  /// what none of its fonts draws by Core Text in the role's font. `forget`: the core forgets the
-  /// widths it kept first, so that `measured` holds every run of the view no font of it draws.
-  public static func of(workspace: Workspace, view: String, faces: Faces, forget: Bool = false) throws -> Picture {
+  /// what none of its fonts draws by Core Text in the role's font; with the pictures of `icons` the
+  /// workspace names that `Icon` draws, offered to the core, the others left out as the web leaves
+  /// out an icon it has no picture of. `forget`: the core forgets the widths it kept first, so
+  /// that `measured` holds every run of the view no font of it draws.
+  public static func of(workspace: Workspace, view: String, faces: Faces, icons: Icons? = nil, forget: Bool = false) throws -> Picture {
+    let pictures = icons?.offered(for: workspace) ?? [:]
     var measured: [(role: String, run: String, width: Double)] = []
     let measure = { (needs: [(String, String)]) -> [Double] in
       needs.map { role, run in
@@ -38,11 +41,11 @@ public final class Picture: @unchecked Sendable {
     }
     let answer = try Core.measured("display_list", [
       ("workspace", workspace.json), ("view", Core.text(view)), ("input", Data("{}".utf8)),
-      ("measure", Core.text("core")), ("icons", Data("[]".utf8)),
+      ("measure", Core.text("core")), ("icons", try JSONSerialization.data(withJSONObject: pictures.keys.sorted())),
     ], forget: forget, measure: measure)
     let list: List
     do { list = try JSONDecoder().decode(List.self, from: answer) } catch { throw CoreError(try Core.said(answer)) }
-    var maker = Maker(faces: faces)
+    var maker = Maker(faces: faces, pictures: pictures)
     try maker.layOut(list.items, measure: measure)
     let nodes = list.items.compactMap { maker.node($0, Style()) }
     let offset = list.items.first { $0.type == "group" && $0.at != nil }?.at.map { CGPoint(x: $0.x, y: $0.y) } ?? .zero
@@ -70,7 +73,7 @@ public final class Picture: @unchecked Sendable {
     var d: String?, at: XY?, end: Arrowhead?
     var text: String?, font: Font?, anchor: String?, middle: Bool?, italic: Bool?, underline: Bool?
     var letterSpacing: CGFloat?, keepSpaces: Bool?, strokeUnder: Bool?
-    var name: String?, scale: CGFloat?, items: [Item]?
+    var name: String?, scale: CGFloat?, items: [Item]?, icon: String?
     var fill: Paint?, fillOpacity: CGFloat?, stroke: Paint?, strokeOpacity: CGFloat?, strokeWidth: CGFloat?
     var dash: String?, cap: String?, join: String?, opacity: CGFloat?
   }
@@ -112,10 +115,12 @@ public final class Picture: @unchecked Sendable {
     case shape(path: CGPath, fill: Ink?, stroke: (Ink, Stroke)?, opacity: CGFloat, box: CGRect)
     case text(DrawnText, ink: Ink, halo: Ink?, opacity: CGFloat, box: CGRect)
     case group(transform: CGAffineTransform, opacity: CGFloat, nodes: [Node], box: CGRect)
+    /// An icon's picture in its box, as the file draws it, in no theme's colours.
+    case image(Icon, box: CGRect)
 
     var box: CGRect {
       switch self {
-      case .shape(_, _, _, _, let box), .text(_, _, _, _, let box), .group(_, _, _, let box): box
+      case .shape(_, _, _, _, let box), .text(_, _, _, _, let box), .group(_, _, _, let box), .image(_, let box): box
       }
     }
   }
@@ -139,13 +144,14 @@ public final class Picture: @unchecked Sendable {
 
   struct Maker {
     let faces: Faces
+    let pictures: [String: Icon]
     /// Each text's runs: the run, whether the client draws it, its width.
     var laid: [Key: [(run: String, client: Bool, width: Double)]] = [:]
     var count = 0
     /// The grounds drawn so far, in the picture's units, and the paper each is.
     var papers: [(box: CGRect, paper: Paper)] = []
 
-    init(faces: Faces) { self.faces = faces }
+    init(faces: Faces, pictures: [String: Icon] = [:]) { self.faces = faces; self.pictures = pictures }
 
     /// A text's font and words as the item says them; SVG collapses blanks unless told to keep them.
     static func key(_ item: Item) -> Key {
@@ -244,7 +250,9 @@ public final class Picture: @unchecked Sendable {
         let inner = moved.concatenating(t)
         return group(moved, opacity: opacity, (item.items ?? []).compactMap { node($0, style, inner) })
       case "text": return text(item, style, opacity, t)
-      // An icon's picture: the iPad offers the core none yet (`icons: []`), so the list has none.
+      case "image":
+        guard let name = item.icon, let icon = pictures[name], let x = item.x, let y = item.y, let w = item.width, let h = item.height else { return nil }
+        return .image(icon, box: CGRect(x: x, y: y, width: w, height: h))
       default: return nil
       }
     }

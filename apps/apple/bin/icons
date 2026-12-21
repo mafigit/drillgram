@@ -1,0 +1,9 @@
+#!/bin/sh
+# Puts the icons a card can carry into build/icons for the app: the web's library as it is
+# (apps/web/tech-icons.vite.ts: theSVG's files the allow-list lets in, Cloudflare's), each file's
+# bytes unchanged, packed one after the other (icons.bin, its index icons.json), and the web's
+# NOTICE.txt beside them (docs/icon-licences.md). Needs `pnpm install`.
+set -eu
+cd "$(dirname "$0")/.."
+[ -d ../web/node_modules/@thesvg/static ] || { echo "apps/apple/bin/icons: run pnpm install first" >&2; exit 1; }
+node bin/icons.mjs build/icons

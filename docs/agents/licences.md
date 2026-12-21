@@ -7,7 +7,7 @@ checks keep that true; `bin/ci-check` runs them all.
 | --- | --- | --- |
 | Every file of the repository | `deploy/licences/reuse` (`reuse lint`, [reuse.software](https://reuse.software)) | `REUSE.toml`, texts in `LICENSES/` |
 | npm packages, the crates of the engine and of the core, and the server's Go modules | `pnpm licences` (`deploy/licences`) | `deploy/licences/licences.allow.json` |
-| Icons a card can carry | tests in `apps/web/src/__tests__/tech-icons.spec.ts` | [icon-licences.md](../icon-licences.md) |
+| Icons a card can carry | tests in `apps/web/src/__tests__/tech-icons.spec.ts`; the iPad's copy in `IconTests` (`apps/apple/bin/check`) | [icon-licences.md](../icon-licences.md) |
 
 ## A new file
 

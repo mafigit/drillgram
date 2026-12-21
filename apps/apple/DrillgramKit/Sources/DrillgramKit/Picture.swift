@@ -265,6 +265,8 @@ public final class Picture: @unchecked Sendable {
       if stroke != nil { box = box.insetBy(dx: -style.strokeWidth, dy: -style.strokeWidth) }
       let middle = CGPoint(x: bounds.midX, y: bounds.midY).applying(t)
       if fill != nil { fill!.paper = paper(of: fill!.paint, at: middle) }
+      // The list grounds an external card (and the key's sign of one) in `muted`; the canvas in `--external`.
+      if fill?.paint == .token("muted") { fill!.paint = .token("external") }
       if stroke != nil { stroke!.0.paper = paper(of: stroke!.0.paint, at: middle) }
       switch style.fill {
       case .fill: papers.append((bounds.applying(t), .filled))

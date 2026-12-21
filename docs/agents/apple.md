@@ -86,8 +86,9 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   list is the export's and does not say which text lies on such paper, so `Picture` reads it:
   `card-foreground` or `muted-foreground` drawn over a ground filled with a `fill` or the
   `note` token (the last ground under its middle; `card`, `muted`, `canvas` and `popover` are
-  the theme's) is the note's ink. An external card is on `muted` as the list says; the canvas
-  has `--external` for it, the same in light, lighter in dark.
+  the theme's) is the note's ink. The list grounds an external card (and the key's sign of
+  one) in `muted`, the canvas in `--external`, lighter in dark: `Picture` paints a `muted` ground
+  in `external`, `Theme.external` where main.css gives it a colour, else `muted` (ThemeTests).
 - `Scene` keeps what a tap finds: cards at their places, lines along the routes of the core's
   scene (`scene_of_view`), matched to connections by their cards and label, a label's box as the
   core boxes it. It is made off the main thread on every switch; an older one is dropped.

@@ -11,12 +11,16 @@ public struct Theme: Sendable, Equatable {
   public let tokens: [String: String]
   /// The colours of a connection, by name (`--line-red`, …).
   public let lines: [String: String]
+  /// `--external`, an external card's ground, where main.css gives it a colour of its own; else `muted`.
+  public let external: String?
   private let read: [String: CGColor]
   private let lineColours: [String: CGColor]
 
-  init(id: String, dark: Bool, tokens: [String: String], lines: [String: String]) {
-    self.id = id; self.dark = dark; self.tokens = tokens; self.lines = lines
-    read = tokens.compactMapValues { Palette.colour(css: $0) }
+  init(id: String, dark: Bool, tokens: [String: String], lines: [String: String], external: String? = nil) {
+    self.id = id; self.dark = dark; self.tokens = tokens; self.lines = lines; self.external = external
+    var read = tokens.compactMapValues { Palette.colour(css: $0) }
+    read["external"] = external.flatMap { Palette.colour(css: $0) } ?? read["muted"]
+    self.read = read
     lineColours = lines.compactMapValues { Palette.colour(css: $0) }
   }
 
@@ -73,7 +77,7 @@ public struct Theme: Sendable, Equatable {
   ]) { _, b in b }, lines: [
     "red": "#f87171", "orange": "#fb923c", "yellow": "#facc15", "green": "#4ade80",
     "teal": "#2dd4bf", "blue": "#60a5fa", "purple": "#c084fc", "pink": "#f472b6",
-  ])
+  ], external: "oklch(0.32 0 0)")
 
   static let solarizedTokens: [String: String] = [
     "canvas": "#f6f0dd", "foreground": "#073642", "card": "#fdf6e3", "card-foreground": "#073642",

@@ -76,6 +76,11 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   system's appearance, light or dark, live (`CanvasView.paint(in:)`): a `Picture` keeps its
   paints, not colours, so a change redraws the tiles and asks the core nothing. Text is set in
   the context's colour, its outline (`paint-order: stroke`) in stroke mode.
+- A simulator whose appearance was never set (new or erased) ignores `XCUIDevice`'s change of
+  it, Settings and the bars too, until a boot after it was set: ThemeJourney failed 12 of 12
+  on erased simulators, 0 of 5 once `simctl ui appearance` had set it in that boot (2026-12-21).
+  `bin/check` sets it so before the journeys; by hand in Xcode, run `xcrun simctl ui <device>
+  appearance dark`, then `light`, on a new simulator first.
 - Light paper keeps dark ink in every theme, as `main.css` has it for a filled card and a sticky
   note (`--card-foreground` and a filled card's muted text are the note's ink). The display
   list is the export's and does not say which text lies on such paper, so `Picture` reads it:

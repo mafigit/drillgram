@@ -25,6 +25,9 @@ interface Rule {
 const UNIT = { unit: true, projects: [] }
 const NOTHING = { unit: false, projects: [] }
 
+/** The folders of packages/core/src the web app does not call; `parts.spec.ts` holds it. */
+export const UNCALLED = ['display', 'ocl', 'scene', 'session', 'text']
+
 /** The first rule that names a file holds. */
 const RULES: readonly Rule[] = [
   // What no test reads. Its licence and private addresses are checked for every change.
@@ -41,7 +44,7 @@ const RULES: readonly Rule[] = [
   // The parts of the core the web app does not call: it keeps histories in the core beside its own
   // (apps/web/src/lib/coreBeside.ts) and nothing else, and no module of the reducer uses these.
   // `parts.spec.ts` holds both.
-  { files: /^packages\/core\/src\/(display|scene|session|text)\//, ...UNIT },
+  { files: new RegExp(`^packages/core/src/(${UNCALLED.join('|')})/`), ...UNIT },
   // The rest of the core runs beside the model in the journeys, which fail on a difference. It is
   // the same WebAssembly in every browser, and in no build that is shipped: Chromium says it all.
   { files: /^packages\/core\/(src|js)\/|^packages\/core\/Cargo\.(toml|lock)$/, unit: true, projects: ['chromium'] },

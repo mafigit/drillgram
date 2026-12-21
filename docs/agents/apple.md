@@ -12,6 +12,7 @@ the core's ([core.md](core.md)).
 | `bin/build-core` | Builds `build/DrillgramCore.xcframework` (iPad, its simulator, the Mac). Not committed. |
 | `DrillgramKit/` | Swift package. `Core` asks the core (an event, a drill into a box, the breadcrumb, a workspace's file read and its log played); `Workspace` keeps the JSON as the core wrote it and reads some fields; `Scene` is what a view shows; `Renderer` draws it with Core Graphics; `CanvasView` shows it in tiles. |
 | `Drillgram/`, `Drillgram.xcodeproj` | The app (SwiftUI around the canvas). The project is written by hand, its groups follow the folders; the shared scheme is `Drillgram`. |
+| `Drillgram-Info.plist` | Merged into the generated Info.plist: JSON files (a `.drillgram.json` is one; a type cannot name a two-part extension) open in the app from Files. |
 | `DrillgramUITests/` | Its journeys, XCUITest. |
 
 ## Rules
@@ -46,6 +47,12 @@ the core's ([core.md](core.md)).
   free for a menu, and VoiceOver, which cannot double-tap a card, has "Open <name>" in the bar for
   the selected card. The breadcrumb leads back out (`Core.breadcrumb`), at the left of the bar,
   every crumb a button, `crumb: <label>`, the last one the view shown (selected).
+- A workspace's file opens from Files ("Open in", `onOpenURL`) or "Open a file" in the bar (the
+  picker): the core reads it (`Core.readWorkspaceFile`) and plays its entries into a history of
+  its own (`Core.open`: `history_open`, a `replay`, the workspace of `history_view`), off the main
+  thread. A file the reference refuses shows its words on the error card; what was open stays.
+  The journeys hand a file over by its path in `DRILLGRAM_OPEN_FILE`, the way "Open in" does:
+  Files' picker is not driven, only that it comes up.
 - A new view gets new tiles (`Tiles`), fitted from the top left: a tiled layer shows its old
   tiles until it draws new ones, and the old scroll offset pushed the new view aside. "Fit" in the bar fits it so again
   (`CanvasView.fit`), moving there unless Reduce Motion is on.

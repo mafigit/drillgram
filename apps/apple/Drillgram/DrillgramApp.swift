@@ -1,5 +1,6 @@
 import DrillgramKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 @main struct DrillgramApp: App {
   var body: some SwiftUI.Scene {
@@ -7,8 +8,8 @@ import SwiftUI
   }
 }
 
-/// A workspace on one screen: the example, a view of it at a time, what is selected, the way
-/// back out of the boxes it is inside.
+/// A workspace on one screen: the example or a workspace's file, a view of it at a time, what is
+/// selected, the way back out of the boxes it is inside.
 struct WorkspaceScreen: View {
   @State private var workspace: Workspace?
   @State private var failed: String?
@@ -17,6 +18,10 @@ struct WorkspaceScreen: View {
   /// Counts the presses of "Fit": the canvas fits the view again when it changes.
   @State private var fits = 0
   @State private var crumbs: [Core.Crumb] = []
+  @State private var name = "Example"
+  /// The file being read and played, off the main thread.
+  @State private var opening: String?
+  @State private var picking = false
 
   var body: some View {
     NavigationStack {
@@ -26,6 +31,7 @@ struct WorkspaceScreen: View {
         } else {
           ProgressView("Opening the example").frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        if let opening { ProgressView("Opening \(opening)").padding().background(.background, in: RoundedRectangle(cornerRadius: 12)).frame(maxWidth: .infinity, maxHeight: .infinity) }
         if let failed { ErrorCard(text: failed) { self.failed = nil } }
       }
       .navigationTitle(title)
@@ -44,7 +50,15 @@ struct WorkspaceScreen: View {
           }
         }
         ToolbarItem(placement: .bottomBar) {
+          Text(name).font(.footnote.weight(.semibold)).accessibilityIdentifier("workspace")
+        }
+        ToolbarItem(placement: .bottomBar) {
           Text(said).font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("selection")
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+          Button("Open a file", systemImage: "folder") { picking = true }
+            .disabled(opening != nil)
+            .accessibilityIdentifier("Open a file")
         }
         ToolbarItem(placement: .topBarTrailing) {
           Button("Open", systemImage: "arrow.down.forward.and.arrow.up.backward") { if let card = selectedCard { open(card.id) } }
@@ -67,7 +81,44 @@ struct WorkspaceScreen: View {
         }
       }
     }
-    .task { open() }
+    .task {
+      open()
+      // How the journeys hand a file over, as Files' "Open in" does (FileJourney).
+      if let path = ProcessInfo.processInfo.environment["DRILLGRAM_OPEN_FILE"] { openFile(URL(fileURLWithPath: path)) }
+    }
+    .onOpenURL { openFile($0) }
+    .fileImporter(isPresented: $picking, allowedContentTypes: [.json]) { picked in
+      switch picked {
+      case .success(let url): openFile(url)
+      case .failure(let error): failed = "The file did not open: \(error.localizedDescription)"
+      }
+    }
+  }
+
+  /// A workspace's file, read and its log played by the core off the main thread; one the
+  /// reference refuses says why in its words, and what was open stays.
+  private func openFile(_ url: URL) {
+    opening = url.lastPathComponent
+    failed = nil
+    Task {
+      let read = await Task.detached { () -> Result<(String, Workspace), Error> in
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        return Result {
+          let file = try Core.readWorkspaceFile(try Data(contentsOf: url))
+          return (file.name, try Core.open(file))
+        }
+      }.value
+      opening = nil
+      switch read {
+      case .success(let (name, opened)):
+        self.name = name
+        workspace = opened
+        show(opened.views.contains { $0.id == "landscape" } ? "landscape" : opened.views.first?.id ?? "landscape")
+      case .failure(CoreError.refused(let words)): failed = words
+      case .failure(let error): failed = "\(url.lastPathComponent) did not open: \(error)"
+      }
+    }
   }
 
   private func open() {

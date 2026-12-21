@@ -15,6 +15,17 @@ the core's ([core.md](core.md)).
 | `Drillgram-Info.plist` | Merged into the generated Info.plist: JSON files (a `.drillgram.json` is one; a type cannot name a two-part extension) open in the app from Files. |
 | `DrillgramUITests/` | Its journeys, XCUITest. |
 
+## Memory
+
+On 2026-12-21 a Mac with 48 GB lost its windows to memory: an iPad simulator left booted for a
+day held about 11 GB beside the builds. So `bin/check` and `bin/build-core` take one heavy step
+at a time (cargo, `swift build`, `swift test`, `xcodebuild`), each with 4 jobs
+(`CARGO_BUILD_JOBS=4`, `swift build -j 4`, `swift test --no-parallel`, `xcodebuild -jobs 4
+-parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1`), the core one
+target after the other, and stop before a step when `memory_pressure` gives 40% free or less.
+The check shuts every simulator down before the journeys and when it ends, failed or not. By
+hand, keep to the same: nothing heavy beside another, one simulator, shut down after use.
+
 ## Rules
 
 - A workspace goes back to the core exactly as the core wrote it (`Workspace.json`): the core

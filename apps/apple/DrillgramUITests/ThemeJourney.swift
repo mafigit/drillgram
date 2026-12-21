@@ -37,7 +37,10 @@ import XCTest
     let waited = XCTWaiter().wait(for: [dark], timeout: 5)
     let seen = look(of: "Customer")
     if waited != .completed { keep("not dark") }
-    XCTAssertEqual(waited, .completed, "the card's paper: \(seen.paper)")
+    // The bar is UIKit's (black in dark), not the canvas's: light, the app was never told the system is dark.
+    let bar = Pixels(app.screenshot().image)[CGPoint(x: 5, y: 5)]
+    XCTAssertTrue(bar.near(0, 0, 0, by: 24), "the system did not turn dark: the bar is \(bar), the card's paper \(seen.paper), XCUIDevice says \(XCUIDevice.shared.appearance == .dark ? "dark" : "not dark")")
+    XCTAssertEqual(waited, .completed, "the bar turned dark (\(bar)), the card's paper did not: \(seen.paper)")
     XCTAssertTrue(seen.lightest.near(0xfa, 0xfa, 0xfa, by: 14), "the dark ink: \(seen.lightest)")
     XCTAssertTrue(card("Customer").exists)
     keep("dark")

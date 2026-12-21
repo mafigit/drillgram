@@ -12,7 +12,7 @@
 import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { BOX_SHAPES, CARD, DECISION_STATUSES, ELEMENT_KINDS, FILL_COLOURS, GROUP_STYLES, LINE_COLOURS, PSEUDOSTATE_KINDS, ROOT_VIEW_ID, SYSML_METACLASSES, UML_METACLASSES, VIEW_NOTATIONS, applyEvent, dayOf, emptyWorkspace, record, startHistory, goTo, viewTitle } from '@drillgram/model'
+import { BOX_SHAPES, CARD, DECISION_STATUSES, ELEMENT_KINDS, FILL_COLOURS, GROUP_STYLES, INTERACTION_OPERATORS, LINE_COLOURS, MESSAGE_KINDS, PSEUDOSTATE_KINDS, ROOT_VIEW_ID, SYSML_METACLASSES, UML_METACLASSES, VIEW_NOTATIONS, applyEvent, combinedFragments, dayOf, emptyWorkspace, interactionMessages, interactionOfView, record, startHistory, goTo, viewTitle } from '@drillgram/model'
 import type { History, Size, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { readSysmlDiagram } from '@drillgram/model/sysml-text'
 import { runAgentTool } from '../../../../apps/web/src/lib/agentEditor'
@@ -1223,7 +1223,8 @@ describe('each tool of slice 2 by hand, with its refusals (#119)', () => {
     expect(said[9]).toMatchObject({ refused: expect.stringContaining('does not stand on the Overview by itself') })
     expect(said[10]).toEqual({ refused: 'Choose an added view. Its first view cannot be renamed or deleted.' })
     expect(said[19]).toEqual({ refused: 'Open the view inside a box that stands in another box: only there is a box around to draw.' })
-    expect(coreUnported(historyOf(emptyWorkspace(), shop).states.at(-1)!, 'create_view', { name: 'A', sysml: {} })).toContain('sysml')
+    // A SysML view whose filters are worked out needs the SysML text's evaluator (slice 3b ports the rest of create_view).
+    expect(coreUnported(historyOf(emptyWorkspace(), shop).states.at(-1)!, 'create_view', { name: 'A', sysml: { filters: ['@SysML::PartUsage'] } })).toContain('filters')
   })
 
   it('says what an entry of the key means, and takes it off (J92)', async () => {
@@ -1916,6 +1917,748 @@ describe('each tool of slice 3a by hand, with its refusals (#119)', () => {
     expect(said[1]).toMatchObject({ answer: { id: s, sysml: { metaclass: 'PartUsage' } } })
     expect(said[2]).toMatchObject({ refused: expect.stringContaining('uml.kind: Invalid option: expected one of "initial"|') })
     expect(said[3]).toEqual({ refused: 'Input validation error: Invalid arguments for tool change_box_kind: uml: Invalid input: expected object, received string' })
+  })
+})
+
+/** The tools of slice 3b (#119): flows, sequence and timing diagrams with their fragments, a state's regions. */
+const STORY_TOOLS = [
+  'create_flow', 'add_flow_step', 'edit_flow_step', 'move_flow_step', 'delete_flow_step', 'set_flow_style',
+  'create_interaction', 'add_message', 'edit_message', 'move_message', 'delete_message', 'add_fragment', 'edit_fragment', 'delete_fragment',
+  'add_state_change', 'edit_state_change', 'delete_state_change', 'add_time_constraint', 'delete_time_constraint', 'set_timeline', 'add_region',
+] as const
+
+/** The interaction the open view shows (agentEditor's `interactionOpen`), its messages, fragments, lifelines and the ids of what a timing diagram adds. */
+function storyOf(random: () => number, ws: Workspace, open: string) {
+  const near = around(random, ws, open)
+  const shown = interactionOfView(ws, near.view.id)
+  const messages = shown ? interactionMessages(shown).map((m) => m.id) : []
+  const fragments = shown ? combinedFragments(shown) : []
+  const lifelines = shown ? shown.lifelines.map((l) => l.object) : []
+  const interactions = Object.keys(ws.interactions ?? {})
+  const sequences = ws.views.filter((one) => one.interaction !== undefined).map((one) => one.id)
+  const message = () => (messages.length > 0 && random() < 0.9 ? pick(random, messages) : 'm-nope')
+  const fragment = () => (fragments.length > 0 && random() < 0.9 ? pick(random, fragments).id : 'f-nope')
+  const end = () => (lifelines.length > 0 && random() < 0.75 ? pick(random, lifelines) : near.box())
+  const lines = ws.model.connections.map((c) => c.id)
+  const line = () => (lines.length > 0 && random() < 0.9 ? pick(random, lines) : 'c-nope')
+  return { ...near, shown, messages, fragments, lifelines, interactions, sequences, message, fragment, end, line }
+}
+
+/** Mostly one of what a schema takes, now and then one it refuses. */
+const mostly = <T, U>(random: () => number, good: readonly T[], bad: readonly U[], odds = 0.12): T | U => (random() < odds ? pick(random, bad) : pick(random, good))
+/** A time on a timing diagram's axis: whole and not, 0, now and then below 0 or past its most. */
+const timeOf = (random: () => number) => mostly(random, [0, 1, 2.5, 3, 5, 10, 40], [-1, 1e9 + 1, '3'])
+/** What a message says, and the operations it may call. */
+const messageText = (random: () => number) => mostly(random, ['order()', ' pay ', 'Ümlaut 𝒳', 'ok'], ['', '   ', 'x'.repeat(1001)])
+const operationOf = (random: () => number) => mostly(random, ['pay', 'ship', ' pay ', 'nope', ''], ['x'.repeat(201)])
+
+/** A message as add_message gets it: its ends, kind and text, and now and then all else it takes. */
+function messageArgs(random: () => number, story: ReturnType<typeof storyOf>): Record<string, unknown> {
+  const args: Record<string, unknown> = { from: story.end(), to: story.end(), kind: random() < 0.95 ? pick(random, MESSAGE_KINDS) : 'nope', text: messageText(random) }
+  if (random() < 0.2) args['operation'] = operationOf(random)
+  if (random() < 0.15) args['relationship_id'] = story.line()
+  if (random() < 0.25) args['position'] = mostly(random, [1, 2, story.messages.length + 1, story.messages.length + 3], [0, 10_001, 1.5])
+  if (random() < 0.2) {
+    args['fragment_id'] = story.fragment()
+    if (random() < 0.7) args['operand'] = pick(random, [1, 2, 3, 0])
+  } else if (random() < 0.03) args['operand'] = 1
+  if (random() < 0.15) args['at'] = timeOf(random)
+  return args
+}
+
+/** The families of slice 3b, mixed with the reads and moves of slices 1 to 3a. */
+const STORIES = {
+  /** Flows made, their steps added along relationships, edited, moved, deleted, their style set (J13, J97). */
+  flows: (random, ws, open) => {
+    const { view, cards, all, box } = around(random, ws, open)
+    const flows = ws.views.filter((one) => one.flow !== undefined).map((one) => one.id)
+    const steps = (view.flow?.steps ?? []).map((one) => one.id)
+    const step = () => (steps.length > 0 && random() < 0.9 ? pick(random, steps) : 's-nope')
+    const lines = ws.model.connections.map((c) => c.id)
+    const line = () => (lines.length > 0 && random() < 0.9 ? pick(random, lines) : 'c-nope')
+    const roll = random()
+    if (view.flow === undefined && flows.length > 0 && roll < 0.6) return { name: 'open_view', args: { view_id: pick(random, flows) } }
+    if (roll < 0.1) {
+      return { name: 'create_flow', args: { name: mostly(random, ['Checkout', ' Pay an order ', 'Ümlaut 𝒳'], ['', 'x'.repeat(201)]), ...(random() < 0.3 && { inside_box_id: random() < 0.9 && all.length > 0 ? pick(random, all) : 'nobody' }) } }
+    }
+    if (roll < 0.4) {
+      const args: Record<string, unknown> = { relationship_id: line(), text: mostly(random, ['Places an order', '  Pays  ', 'Reads 𝒳'], ['', 'x'.repeat(1001)]) }
+      if (random() < 0.3) args['technology'] = pick(random, ['HTTPS', ' gRPC ', '', 'x'.repeat(201)])
+      if (random() < 0.3) args['reverse'] = random() < 0.95 ? random() < 0.7 : 'yes'
+      if (random() < 0.3) args['position'] = mostly(random, [1, 2, steps.length + 1, steps.length + 4], [0, 10_001, 1.5])
+      return { name: 'add_flow_step', args }
+    }
+    if (roll < 0.52) {
+      const args: Record<string, unknown> = { step_id: step() }
+      if (random() < 0.5) args['text'] = mostly(random, ['Orders', ' Spaced '], ['', 'x'.repeat(1001)])
+      if (random() < 0.4) args['technology'] = pick(random, ['JSON', '', ' Kafka '])
+      if (random() < 0.3) args['reverse'] = random() < 0.5
+      return { name: 'edit_flow_step', args }
+    }
+    if (roll < 0.62) return { name: 'move_flow_step', args: { step_id: step(), position: mostly(random, [1, 2, 3, steps.length, steps.length + 2], [0, 10_001, 2.5]) } }
+    if (roll < 0.7) return { name: 'delete_flow_step', args: { step_id: step() } }
+    if (roll < 0.78) return { name: 'set_flow_style', args: { style: mostly(random, ['collaboration', 'sequence', 'sequence'], ['nope']) } }
+    if (roll < 0.86) return { name: 'read_diagram', args: {} }
+    if (roll < 0.9 && cards.length >= 2) return { name: 'add_relationship', args: { from: box(), to: box(), label: 'Calls' } }
+    if (roll < 0.95) return { name: 'open_view', args: { view_id: pick(random, ws.views).id } }
+    return { name: 'move_history', args: { action: random() < 0.6 ? 'undo' : 'redo' } }
+  },
+  /** Sequence diagrams made, messages added, edited, moved and deleted, calling operations; communication diagrams of them (J107, J112). */
+  interactions: (random, ws, open) => {
+    const story = storyOf(random, ws, open)
+    const { cards, all } = story
+    const roll = random()
+    if (story.shown === undefined && story.sequences.length > 0 && roll < 0.6) return { name: 'open_view', args: { view_id: pick(random, story.sequences) } }
+    if (roll < 0.1) {
+      const args: Record<string, unknown> = { name: mostly(random, ['Checkout', ' Pay ', 'Ümlaut 𝒳'], ['', 'x'.repeat(201)]) }
+      if (random() < 0.25) args['inside_box_id'] = random() < 0.9 && all.length > 0 ? pick(random, all) : 'nobody'
+      if (random() < 0.6) args['lifeline_box_ids'] = random() < 0.9 ? someOf(random, cards.length > 0 ? cards : [...all, 'nobody']) : ['nobody']
+      if (random() < 0.3) args['notation'] = pick(random, ['umlSequence', 'sysmlSequence', 'nope'])
+      return { name: 'create_interaction', args }
+    }
+    if (roll < 0.4) return { name: 'add_message', args: messageArgs(random, story) }
+    if (roll < 0.54) {
+      const args: Record<string, unknown> = { message_id: story.message() }
+      if (random() < 0.3) args['kind'] = pick(random, [...MESSAGE_KINDS, 'nope'])
+      if (random() < 0.25) args['from'] = story.end()
+      if (random() < 0.25) args['to'] = story.end()
+      if (random() < 0.4) args['text'] = messageText(random)
+      if (random() < 0.2) args['operation'] = operationOf(random)
+      if (random() < 0.15) args['relationship_id'] = random() < 0.4 ? '' : story.line()
+      if (random() < 0.1) args['at'] = timeOf(random)
+      return { name: 'edit_message', args }
+    }
+    if (roll < 0.63) return { name: 'move_message', args: { message_id: story.message(), position: mostly(random, [1, 2, 3, story.messages.length, story.messages.length + 2], [0, 10_001]) } }
+    if (roll < 0.69) return { name: 'delete_message', args: { message_id: story.message() } }
+    if (roll < 0.75) {
+      const shown = story.interactions.length > 0 && random() < 0.85 ? pick(random, story.interactions) : pick(random, ['nope', 'bad id!'])
+      return { name: 'create_view', args: { name: mostly(random, ['Talk', ' Who talks '], ['']), interaction_id: shown, ...(random() < 0.3 && { notation: pick(random, ['umlCommunication', 'umlTiming']) }) } }
+    }
+    if (roll < 0.86) return { name: 'read_diagram', args: {} }
+    if (roll < 0.93) return { name: 'open_view', args: { view_id: pick(random, ws.views).id } }
+    return { name: 'move_history', args: { action: random() < 0.6 ? 'undo' : 'redo' } }
+  },
+  /** Timing diagrams: views of an interaction along time, state changes, constraints, how a band is drawn, messages at a time (J115). */
+  timing: (random, ws, open) => {
+    const story = storyOf(random, ws, open)
+    const { view } = story
+    const timings = ws.views.filter((one) => one.interaction !== undefined && one.notation === 'umlTiming').map((one) => one.id)
+    const lifeline = () => (story.lifelines.length > 0 && random() < 0.85 ? pick(random, story.lifelines) : story.box())
+    const changes = (story.shown?.stateChanges ?? []).map((one) => one.id)
+    const change = () => (changes.length > 0 && random() < 0.9 ? pick(random, changes) : 'sc-nope')
+    const constraints = (story.shown?.timeConstraints ?? []).map((one) => one.id)
+    const roll = random()
+    if (view.notation !== 'umlTiming' && timings.length > 0 && roll < 0.6) return { name: 'open_view', args: { view_id: pick(random, timings) } }
+    if (story.shown === undefined && story.sequences.length > 0 && roll < 0.6) return { name: 'open_view', args: { view_id: pick(random, story.sequences) } }
+    if (roll < 0.08) {
+      const shown = story.interactions.length > 0 && random() < 0.85 ? pick(random, story.interactions) : pick(random, ['nope', 'bad id!'])
+      return { name: 'create_view', args: { name: mostly(random, ['Over time', ' Timing '], ['']), interaction_id: shown, notation: mostly(random, ['umlTiming', 'umlTiming', 'umlCommunication'], ['nope']) } }
+    }
+    if (roll < 0.34) return { name: 'add_state_change', args: { lifeline_id: lifeline(), at: timeOf(random), state: mostly(random, ['Idle', ' Busy ', 'Done'], ['', 'x'.repeat(201)]) } }
+    if (roll < 0.46) {
+      const args: Record<string, unknown> = { state_change_id: change() }
+      if (random() < 0.6) args['at'] = timeOf(random)
+      if (random() < 0.5) args['state'] = mostly(random, ['Waiting', ' Idle '], [''])
+      return { name: 'edit_state_change', args }
+    }
+    if (roll < 0.52) return { name: 'delete_state_change', args: { state_change_id: change() } }
+    if (roll < 0.64) {
+      const from = timeOf(random)
+      return { name: 'add_time_constraint', args: { lifeline_id: lifeline(), from, ...(random() < 0.6 && { to: random() < 0.85 && typeof from === 'number' ? from + mostly(random, [0, 1, 3], [-1]) : timeOf(random) }), text: mostly(random, ['{t..t+3}', ' {0..5} '], ['', 'x'.repeat(201)]) } }
+    }
+    if (roll < 0.7) return { name: 'delete_time_constraint', args: { constraint_id: constraints.length > 0 && random() < 0.9 ? pick(random, constraints) : 'tc-nope' } }
+    if (roll < 0.78) return { name: 'set_timeline', args: { lifeline_id: lifeline(), style: mostly(random, ['state', 'value', 'value'], ['nope']) } }
+    if (roll < 0.83) return { name: 'add_message', args: { ...messageArgs(random, story), at: timeOf(random) } }
+    if (roll < 0.86) return { name: 'edit_message', args: { message_id: story.message(), at: timeOf(random) } }
+    if (roll < 0.93) return { name: 'read_diagram', args: {} }
+    return { name: 'move_history', args: { action: random() < 0.6 ? 'undo' : 'redo' } }
+  },
+  /** Combined fragments put around messages, refs naming interactions, edited and deleted; messages into their operands and moved between them. */
+  fragments: (random, ws, open) => {
+    const story = storyOf(random, ws, open)
+    const roll = random()
+    if (story.shown === undefined && story.sequences.length > 0 && roll < 0.6) return { name: 'open_view', args: { view_id: pick(random, story.sequences) } }
+    const guard = () => mostly(random, ['paid', ' else ', ''], ['x'.repeat(201)])
+    const refersTo = () => (story.interactions.length > 0 && random() < 0.8 ? pick(random, story.interactions) : pick(random, ['nope', 'bad id!', ' padded ']))
+    if (roll < 0.3) {
+      const operator = random() < 0.95 ? pick(random, INTERACTION_OPERATORS) : 'nope'
+      const args: Record<string, unknown> = { operator }
+      if (operator !== 'ref' || random() < 0.1) {
+        const left = [...story.messages]
+        args['operands'] = Array.from({ length: pick(random, [1, 1, 2, 3, 0]) }, () => ({
+          ...(random() < 0.5 && { guard: guard() }),
+          message_ids: random() < 0.9 ? left.splice(0, Math.floor(random() * 3)) : [story.message()],
+        }))
+      }
+      if (operator === 'ref' ? random() < 0.9 : random() < 0.05) args['text'] = mostly(random, ['Pay', ' Ship it '], ['', 'x'.repeat(201)])
+      if (random() < 0.3) args['covers'] = random() < 0.85 && story.lifelines.length > 0 ? someOf(random, story.lifelines) : ['nobody']
+      if (operator === 'ref' && random() < 0.5) args['interaction_id'] = refersTo()
+      return { name: 'add_fragment', args }
+    }
+    if (roll < 0.48) {
+      const id = story.fragment()
+      const found = story.fragments.find((one) => one.id === id)
+      const args: Record<string, unknown> = { fragment_id: id }
+      if (random() < 0.3) args['operator'] = pick(random, [...INTERACTION_OPERATORS, 'nope'])
+      if (random() < 0.35) args['guards'] = Array.from({ length: (found?.operands.length ?? 1) + (random() < 0.85 ? 0 : 1) }, guard)
+      if (random() < 0.25) args['text'] = pick(random, ['Pays', '', ' Ships '])
+      if (random() < 0.2) args['covers'] = random() < 0.85 && story.lifelines.length > 0 ? someOf(random, story.lifelines) : ['nobody']
+      if (random() < 0.2) args['interaction_id'] = random() < 0.3 ? '' : refersTo()
+      return { name: 'edit_fragment', args }
+    }
+    if (roll < 0.55) return { name: 'delete_fragment', args: { fragment_id: story.fragment() } }
+    if (roll < 0.68) return { name: 'add_message', args: { ...messageArgs(random, story), fragment_id: story.fragment(), operand: pick(random, [1, 1, 2, 3]) } }
+    if (roll < 0.77) return { name: 'move_message', args: { message_id: story.message(), position: pick(random, [1, 2, 3, story.messages.length, 0]) } }
+    if (roll < 0.86) return { name: 'read_diagram', args: {} }
+    if (roll < 0.93) return { name: 'open_view', args: { view_id: pick(random, ws.views).id } }
+    return { name: 'move_history', args: { action: random() < 0.6 ? 'undo' : 'redo' } }
+  },
+  /** Regions of a composite state of a state machine: frames on the view inside it around its own states (J105). */
+  regions: (random, ws, open) => {
+    const { view, all, box, boxes } = around(random, ws, open)
+    const composites = ws.model.objects.filter((one) => ws.model.objects.some((inner) => inner.parent === one.id)).map((one) => one.id)
+    const composite = () => (composites.length > 0 && random() < 0.85 ? pick(random, composites) : box())
+    const roll = random()
+    if (roll < 0.45) {
+      const id = composite()
+      const own = ws.model.objects.filter((one) => one.parent === id).map((one) => one.id)
+      const objects = own.length > 0 && random() < 0.8 ? someOf(random, own) : random() < 0.8 ? boxes() : pick(random, [[], ['nobody'], [...own, ...own]])
+      return { name: 'add_region', args: { box_id: id, box_ids: objects, ...(random() < 0.5 && { name: mostly(random, ['Left', ' Right '], ['', 'x'.repeat(201)]) }) } }
+    }
+    if (roll < 0.6) return { name: 'open_view', args: { inside_box_id: composite() } }
+    if (roll < 0.7) return { name: 'read_diagram', args: {} }
+    if (roll < 0.77) return { name: 'ungroup_boxes', args: { box_ids: boxes() } }
+    const frames = (view.groups ?? []).map((one) => one.id)
+    if (roll < 0.84 && frames.length > 0) return { name: 'delete_group', args: { group_id: pick(random, frames) } }
+    if (roll < 0.9) return { name: 'add_box', args: { name: pick(random, ['Waiting', 'Paid']), kind: 'box', at: placeOf(random) } }
+    if (roll < 0.95) return { name: 'open_view', args: { view_id: pick(random, ws.views).id } }
+    return { name: 'move_history', args: { action: random() < 0.6 ? 'undo' : 'redo' } }
+  },
+  /** SysML v2 views made with their data and the boxes they expose, and moved into boxes (SysML 8/10): create_view as slice 2 left it out. */
+  sysmlViews: (random, ws, open) => {
+    const { cards, all, box, boxes } = around(random, ws, open)
+    const made = ws.views.filter((one) => one.sysml !== undefined).map((one) => one.id)
+    const target = () => (made.length > 0 && random() < 0.85 ? pick(random, made) : pick(random, [...ws.views.map((one) => one.id), 'nowhere']))
+    const roll = random()
+    if (roll < 0.3) {
+      const sysml = pick(random, [
+        {}, { metaclass: 'ViewDefinition' }, { expose: cards.length > 0 ? someOf(random, cards) : ['nobody'] }, { expose: boxes() },
+        { type: 'StandardViewDefinitions::InterconnectionView' }, { render: ' Views::asTreeDiagram ' }, { filters: [] }, { filters: ['@SysML::PartUsage'] },
+        { doc: ' About the parts ', aliases: ['Eng for Car::engine'] }, { doc: null }, { viewpoints: ['satisfy requirement s : Structure;'] },
+        { metaclass: 'Nope' }, { expose: [] }, { type: '' }, { metaclass: 'ViewUsage', expose: all.slice(0, 2), render: 'Views::asInterconnectionDiagram' },
+      ])
+      return { name: 'create_view', args: { name: mostly(random, ['Structure', ' Parts '], ['', 'x'.repeat(201)]), sysml, ...(random() < 0.2 && { copy: random() < 0.5 }) } }
+    }
+    if (roll < 0.47) return { name: 'create_view', args: { view_id: target(), inside_box_id: random() < 0.25 ? '' : random() < 0.9 && all.length > 0 ? pick(random, all) : 'nobody' } }
+    if (roll < 0.52) return { name: 'create_view', args: { view_id: target(), ...(random() < 0.5 ? { sysml: { doc: 'x' } } : { name: 'Both' }) } }
+    if (roll < 0.62) return { name: 'place_box', args: { box_id: random() < 0.9 && all.length > 0 ? pick(random, all) : 'nobody' } }
+    if (roll < 0.72) return { name: 'read_diagram', args: {} }
+    if (roll < 0.79) return { name: 'remove_boxes_from_view', args: { box_ids: boxes() } }
+    if (roll < 0.92) return { name: 'open_view', args: { view_id: made.length > 0 && random() < 0.6 ? pick(random, made) : pick(random, ws.views).id } }
+    return { name: 'move_history', args: { action: random() < 0.6 ? 'undo' : 'redo' } }
+  },
+  /** Arguments the schemas of slice 3b refuse, mixed with ones they take. */
+  storyArguments: (random) => {
+    const odd = [undefined, null, '', ' ', 'x'.repeat(201), 'x'.repeat(501), 'x'.repeat(1001), 5, -1, 0, 1.5, 10_001, 1e9 + 1, 1e300, true, [], [''], ['a', 'a'], {}, { x: 1 }, 'nope', 'bad id!']
+    const name = pick(random, [...STORY_TOOLS, 'create_view', 'add_messages', 'Create_flow'])
+    const keys = ['name', 'inside_box_id', 'relationship_id', 'text', 'technology', 'reverse', 'position', 'step_id', 'style', 'lifeline_box_ids', 'notation', 'from', 'to', 'kind', 'operation', 'fragment_id', 'operand', 'at', 'message_id', 'operator', 'operands', 'covers', 'interaction_id', 'guards', 'lifeline_id', 'state', 'state_change_id', 'constraint_id', 'box_id', 'box_ids', 'sysml', 'view_id', 'copy', 'context_of', 'extra']
+    const args: Record<string, unknown> = {}
+    for (const key of keys) {
+      if (random() < 0.12) args[key] = random() < 0.4 ? pick(random, ['landscape', 'Checkout', 'sync', 'alt', 'ref', 'sequence', 'value', 'umlTiming', 'sysmlSequence', 1, 2, 3, true, ['a'], [{ message_ids: [] }], [{ guard: 'ok', message_ids: ['m1'] }], { expose: ['a'] }, { metaclass: 'ViewDefinition' }]) : pick(random, odd)
+    }
+    return { name, args: random() < 0.05 ? pick(random, odd) : args }
+  },
+} satisfies Record<string, FamilyOf>
+type Story = keyof typeof STORIES
+
+/** The boxes standing on the Overview by themselves, no sticky notes. */
+const topBoxes = (ws: Workspace) => Object.keys(ws.views.find((one) => one.id === ROOT_VIEW_ID)?.positions ?? {}).filter((id) => {
+  const found = ws.model.objects.find((o) => o.id === id)
+  return found !== undefined && found.shape !== 'stickyNote'
+})
+
+/** Events applied as the model applies them, refused ones passed over: what a start is after them. */
+function appliedAll(ws: Workspace, events: readonly WorkspaceEvent[]): Workspace {
+  let now = ws
+  for (const event of events) {
+    try {
+      now = applyEvent(now, event)
+    } catch {
+      // The model refuses it, as `record` will.
+    }
+  }
+  return now
+}
+
+/** A relationship between two boxes of the Overview, where it has two and now and then. */
+function seededLine(random: () => number, ws: Workspace): WorkspaceEvent[] {
+  const top = topBoxes(ws)
+  if (top.length < 2 || random() < 0.4) return []
+  const [from, to] = someOf(random, top, 2)
+  return to === undefined ? [] : [{ type: 'connected', view: ROOT_VIEW_ID, from, to, label: 'Seeded' } as WorkspaceEvent]
+}
+
+/** A sequence diagram on the Overview with lifelines and messages, a class with operations now and then, and fragments around them. */
+function seededInteraction(random: () => number, ws: Workspace, fragments: number): WorkspaceEvent[] {
+  const top = topBoxes(ws)
+  const events: WorkspaceEvent[] = [...seededLine(random, ws)]
+  if (top.length > 0 && random() < 0.5) {
+    const holder = pick(random, top)
+    events.push({ type: 'objectEdited', object: holder, name: ws.model.objects.find((o) => o.id === holder)!.name, details: { uml: { metaclass: 'Class', operations: [{ name: 'pay' }, { name: 'ship' }] } } } as WorkspaceEvent)
+  }
+  events.push({ type: 'interactionAdded', view: ROOT_VIEW_ID, name: 'Seeded talk', lifelines: top.length > 0 ? someOf(random, top, 3) : [] } as WorkspaceEvent)
+  const after = appliedAll(ws, events)
+  const view = after.views.at(-1)!
+  const shown = interactionOfView(after, view.id)
+  if (shown === undefined) return events
+  const lifelines = shown.lifelines.map((l) => l.object)
+  if (lifelines.length > 0) {
+    for (let i = 0; i < Math.floor(random() * 5); i++) {
+      events.push({ type: 'messageAdded', view: view.id, kind: pick(random, MESSAGE_KINDS.filter((k) => k !== 'create' && k !== 'destroy')), from: pick(random, lifelines), to: pick(random, lifelines), text: `seeded ${i + 1}` } as WorkspaceEvent)
+    }
+  }
+  const messages = interactionMessages(interactionOfView(appliedAll(ws, events), view.id) ?? shown).map((m) => m.id)
+  for (let i = 0; i < fragments && messages.length > 0; i++) {
+    events.push({ type: 'fragmentAdded', view: view.id, operator: pick(random, ['alt', 'opt', 'loop']), operands: [{ guard: 'seeded', messages: messages.splice(0, 1 + Math.floor(random() * 2)) }] } as WorkspaceEvent)
+  }
+  if (random() < 0.3) events.push({ type: 'fragmentAdded', view: view.id, operator: 'ref', operands: [], text: 'Seeded talk' } as WorkspaceEvent)
+  return events
+}
+
+/** What a start of a family of slice 3b gets besides its chain: a flow with steps, a sequence or a timing diagram, a composite state. */
+const STORY_STARTS: Partial<Record<Story, Prepare>> = {
+  flows: (random, ws) => {
+    const events = seededLine(random, ws)
+    if (random() < 0.2) return events
+    events.push({ type: 'flowAdded', view: ROOT_VIEW_ID, name: 'Seeded flow' } as WorkspaceEvent)
+    const after = appliedAll(ws, events)
+    const flow = after.views.at(-1)!
+    if (flow.flow === undefined) return events
+    for (const connection of after.model.connections.filter(() => random() < 0.5).slice(0, 4)) {
+      events.push({ type: 'flowStepAdded', view: flow.id, connection: connection.id, text: 'Seeded step', ...(random() < 0.3 && { reverse: true }) } as WorkspaceEvent)
+    }
+    return events
+  },
+  interactions: (random, ws) => seededInteraction(random, ws, 0),
+  fragments: (random, ws) => seededInteraction(random, ws, 1 + Math.floor(random() * 2)),
+  timing: (random, ws) => {
+    const events = seededInteraction(random, ws, 0)
+    const after = appliedAll(ws, events)
+    const sequence = after.views.find((one) => one.interaction !== undefined && one.notation === undefined)
+    if (sequence === undefined || random() < 0.15) return events
+    events.push({ type: 'viewAdded', view: sequence.id, name: 'Seeded timing', copy: false, interaction: sequence.interaction!, notation: 'umlTiming' } as WorkspaceEvent)
+    const timing = appliedAll(after, events.slice(-1)).views.at(-1)!
+    const lifelines = interactionOfView(after, sequence.id)?.lifelines.map((l) => l.object) ?? []
+    for (let i = 0; i < Math.floor(random() * 4) && lifelines.length > 0; i++) {
+      events.push({ type: 'stateChangeAdded', view: timing.id, lifeline: pick(random, lifelines), at: i * 5, state: pick(random, ['Idle', 'Busy']) } as WorkspaceEvent)
+    }
+    if (lifelines.length > 0 && random() < 0.5) events.push({ type: 'timeConstraintAdded', view: timing.id, lifeline: lifelines[0]!, from: 0, to: 5, text: '{0..5}' } as WorkspaceEvent)
+    return events
+  },
+  regions: (random, ws) => {
+    // A composite state on the Overview with states inside it, on the view inside it (J105).
+    const added: WorkspaceEvent = { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'box', name: 'Seeded state', at: { x: -2000, y: -2000 } } as WorkspaceEvent
+    const after = appliedAll(ws, [added])
+    const composite = after.model.objects.at(-1)
+    if (composite === undefined || after === ws) return []
+    const inside = Array.from({ length: 1 + Math.floor(random() * 3) }, (_, i): WorkspaceEvent => ({ type: 'objectAdded', view: `inside-${composite.id}`, kind: 'box', name: `State ${i + 1}`, at: { x: i * 300, y: 0 } }) as WorkspaceEvent)
+    return [added, ...inside]
+  },
+  sysmlViews: (random, ws) => {
+    const top = topBoxes(ws)
+    if (random() < 0.3) return []
+    return [{ type: 'viewAdded', view: ROOT_VIEW_ID, name: 'Seeded parts', copy: false, sysml: { metaclass: 'ViewUsage' }, expose: top.length > 0 ? someOf(random, top) : [] } as WorkspaceEvent]
+  },
+}
+
+/**
+ * The fewest calls compared per family of slice 3b, a little below what was measured on
+ * 2026-12-21 (flows 1000, interactions 1000, timing 1000, fragments 1000, regions 1000, sysmlViews
+ * 732, storyArguments 1000, of 1000 each): never lowered; raised as slices port more. SysML views
+ * stop where a view's filters are worked out or its data changed after it is made: the SysML
+ * text's evaluator and parser, which the core does not have yet.
+ */
+const STORY_FLOORS: Record<Story, number> = { flows: 950, interactions: 950, timing: 950, fragments: 950, regions: 950, sysmlViews: 690, storyArguments: 950 }
+
+describe('the session in the core against sessionEditor, slice 3b (#119)', () => {
+  it('runs seeded sequences of flows, sequence and timing diagrams, fragments, regions and SysML views, mixed with the slices before, as the reference does', async () => {
+    const { compared, answered, unported, report } = await runFamilies(STORIES, 1194, 700, STORY_STARTS)
+    console.log(`session stories: ${JSON.stringify(Object.fromEntries(compared))} calls compared; not ported: ${JSON.stringify(Object.fromEntries(unported))}`)
+    console.log(`session stories answered: ${JSON.stringify(Object.fromEntries([...answered].sort()))}`)
+    expect(report, 'calls whose answer or session differs (core ≠ reference)').toBe('')
+    const families = Object.keys(STORIES) as Story[]
+    expect(Object.fromEntries(compared), 'calls compared per family').toEqual(Object.fromEntries(families.map((family) => [family, expect.any(Number)])))
+    for (const [family, floor] of Object.entries(STORY_FLOORS)) expect(compared.get(family as Story), family).toBeGreaterThan(floor)
+    // Each tool of the slice did its work at least once, not only refused; so did create_view, which now makes SysML views and views of interactions.
+    expect([...STORY_TOOLS, 'create_view'].filter((tool) => !answered.has(tool)), 'tools never answered').toEqual([])
+    expect(core.sessions.kept(), 'every session freed').toBe(0)
+  }, 600_000)
+})
+
+describe('each tool of slice 3b by hand, with its refusals (#119)', () => {
+  const [shopId, buyerId] = ids()
+  const s = shopId!
+  const b = buyerId!
+  const line: WorkspaceEvent = { type: 'connected', view: ROOT_VIEW_ID, from: b, to: s, label: 'Buys from' } as WorkspaceEvent
+  const shopped = historyOf(emptyWorkspace(), [...shop, line]).states.at(-1)!
+  const c = shopped.model.connections[0]!.id
+  /** The Shop a class with operations, the Buyer one more box that is no lifeline. */
+  const classy: WorkspaceEvent[] = [
+    ...shop, line,
+    { type: 'objectEdited', object: s, name: 'Shop', details: { uml: { metaclass: 'Class', operations: [{ name: 'pay' }, { name: 'ship' }] } } } as WorkspaceEvent,
+    { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'box', name: 'Bank', at: { x: 800, y: 0 } } as WorkspaceEvent,
+  ]
+  const bank = historyOf(emptyWorkspace(), classy).states.at(-1)!.model.objects.find((o) => o.name === 'Bank')!.id
+  const idOf = (said: Said[], at: number) => answerOf(said[at])['id'] as string
+  const OPEN_FLOW = 'Open a flow first (create_flow, or open_view with its ID): steps belong to flows.'
+  const OPEN_SEQUENCE = 'Open a sequence diagram first (create_interaction, or open_view with its ID), or a communication diagram of one: messages and fragments belong to interactions.'
+
+  it('makes flows, adds, edits, moves and deletes their steps and sets their style, refusing a step that cannot be one (J13, J97)', async () => {
+    const said = await inBoth(emptyWorkspace(), [...shop, line], [
+      { name: 'add_flow_step', args: { relationship_id: c, text: 'Orders' } },
+      { name: 'set_flow_style', args: { style: 'sequence' } },
+      { name: 'create_flow', args: { name: ' Checkout ' } },
+      { name: 'add_flow_step', args: { relationship_id: c, text: ' Places an order ', technology: ' HTTPS ' } },
+      { name: 'add_flow_step', args: { relationship_id: c, text: 'Confirms', reverse: true, position: 1 } },
+      { name: 'add_flow_step', args: { relationship_id: 'c-nope', text: 'x' } },
+      (said) => ({ name: 'edit_flow_step', args: { step_id: idOf(said, 3), technology: '' } }),
+      (said) => ({ name: 'edit_flow_step', args: { step_id: idOf(said, 3), text: ' Orders ', reverse: true } }),
+      (said) => ({ name: 'edit_flow_step', args: { step_id: idOf(said, 3) } }),
+      { name: 'edit_flow_step', args: { step_id: 's-nope', text: 'x' } },
+      (said) => ({ name: 'move_flow_step', args: { step_id: idOf(said, 3), position: 1 } }),
+      (said) => ({ name: 'move_flow_step', args: { step_id: idOf(said, 3), position: 99 } }),
+      { name: 'move_flow_step', args: { step_id: 's-nope', position: 1 } },
+      { name: 'set_flow_style', args: { style: 'sequence' } },
+      { name: 'set_flow_style', args: { style: 'sequence' } },
+      { name: 'read_diagram', args: {} },
+      (said) => ({ name: 'delete_flow_step', args: { step_id: idOf(said, 4) } }),
+      (said) => ({ name: 'delete_flow_step', args: { step_id: idOf(said, 4) } }),
+      { name: 'create_flow', args: { name: 'Inside', inside_box_id: s } },
+      { name: 'add_flow_step', args: { relationship_id: c, text: 'Buys' } },
+      { name: 'create_flow', args: { name: 'X', inside_box_id: 'nobody' } },
+      { name: 'create_flow', args: { name: '' } },
+      { name: 'add_flow_step', args: { relationship_id: c, text: '', position: 0 } },
+      { name: 'set_flow_style', args: { style: 'nope' } },
+      { name: 'read_workspace', args: {} },
+      { name: 'read_history', args: {} },
+    ])
+    expect(said[0]).toEqual({ refused: OPEN_FLOW })
+    expect(said[1]).toEqual({ refused: OPEN_FLOW })
+    expect(said[2]).toMatchObject({ answer: { name: 'Checkout', kind: 'flow', style: 'collaboration' } })
+    expect(said[3]).toMatchObject({ answer: { number: 1, relationship_id: c, from: b, to: s, text: 'Places an order', technology: 'HTTPS' } })
+    expect(said[4]).toMatchObject({ answer: { number: 1, from: s, to: b, reverse: true } })
+    expect(said[5]).toEqual({ refused: 'Unknown relationship: c-nope.' })
+    expect(said[9]).toEqual({ refused: 'Unknown step on this flow: s-nope.' })
+    expect(said[14]).toEqual({ answer: expect.objectContaining({ view: expect.objectContaining({ style: 'sequence' }) }) })
+    expect(said[16]).toEqual({ answer: { changed: true } })
+    expect(said[17]).toEqual({ refused: `Unknown step on this flow: ${idOf(said, 4)}.` })
+    expect(said[19]).toEqual({ refused: 'That relationship cannot be a step here: on a flow inside a box, neither end may be that box or a box around it.' })
+    expect(said[20]).toEqual({ refused: 'Unknown box: nobody.' })
+    expect(said[21]).toEqual({ refused: 'Input validation error: Invalid arguments for tool create_flow: name: Too small: expected string to have >=1 characters' })
+    expect(said[22]).toEqual({ refused: 'Input validation error: Invalid arguments for tool add_flow_step: text: Too small: expected string to have >=1 characters, position: Too small: expected number to be >=1' })
+  })
+
+  it('makes sequence diagrams and adds, edits, moves and deletes their messages, calling the operations of the receiver\'s class (J107)', async () => {
+    const said = await inBoth(emptyWorkspace(), classy, [
+      { name: 'add_message', args: { from: b, to: s, kind: 'sync', text: 'order()' } },
+      { name: 'create_interaction', args: { name: ' Checkout ', lifeline_box_ids: [b, s] } },
+      { name: 'add_message', args: { from: b, to: s, kind: 'sync', text: ' order() ' } },
+      { name: 'add_message', args: { from: s, to: b, kind: 'reply', text: 'ok', position: 1 } },
+      { name: 'add_message', args: { from: b, to: s, kind: 'sync', text: 'pay', operation: ' pay ', relationship_id: c } },
+      { name: 'add_message', args: { from: b, to: s, kind: 'sync', text: 'x', operation: 'nope' } },
+      { name: 'add_message', args: { from: s, to: b, kind: 'async', text: 'x', operation: 'pay' } },
+      { name: 'add_message', args: { from: b, to: 'nobody', kind: 'async', text: 'x' } },
+      { name: 'add_message', args: { from: b, to: s, kind: 'async', text: 'x', relationship_id: 'c-nope' } },
+      { name: 'add_message', args: { from: b, to: s, kind: 'async', text: 'x', fragment_id: 'f-nope' } },
+      { name: 'add_message', args: { from: b, to: s, kind: 'async', text: 'x', operand: 1 } },
+      { name: 'add_message', args: { from: b, to: bank, kind: 'create', text: 'new' } },
+      (said) => ({ name: 'edit_message', args: { message_id: idOf(said, 2), text: 'Orders', kind: 'async', operation: 'ship' } }),
+      (said) => ({ name: 'edit_message', args: { message_id: idOf(said, 4), operation: '', relationship_id: '' } }),
+      (said) => ({ name: 'edit_message', args: { message_id: idOf(said, 2), from: 'nobody' } }),
+      (said) => ({ name: 'edit_message', args: { message_id: idOf(said, 2), operation: 'nope' } }),
+      (said) => ({ name: 'edit_message', args: { message_id: idOf(said, 2), relationship_id: 'c-nope' } }),
+      (said) => ({ name: 'edit_message', args: { message_id: idOf(said, 2), to: b, from: s } }),
+      (said) => ({ name: 'edit_message', args: { message_id: idOf(said, 2) } }),
+      { name: 'edit_message', args: { message_id: 'm-nope', text: 'x' } },
+      (said) => ({ name: 'move_message', args: { message_id: idOf(said, 2), position: 1 } }),
+      (said) => ({ name: 'move_message', args: { message_id: idOf(said, 2), position: 99 } }),
+      { name: 'move_message', args: { message_id: 'm-nope', position: 1 } },
+      (said) => ({ name: 'delete_message', args: { message_id: idOf(said, 3) } }),
+      (said) => ({ name: 'delete_message', args: { message_id: idOf(said, 3) } }),
+      { name: 'read_diagram', args: {} },
+      (said) => ({ name: 'create_view', args: { name: ' Who talks ', interaction_id: answerOf(said[1])['interaction_id'] } }),
+      { name: 'read_diagram', args: {} },
+      (said) => ({ name: 'add_message', args: { from: s, to: b, kind: 'async', text: 'shipped' } }),
+      { name: 'create_view', args: { name: 'Talk', interaction_id: 'nope' } },
+      { name: 'create_view', args: { name: 'Talk', notation: 'umlTiming' } },
+      { name: 'open_view', args: { view_id: ROOT_VIEW_ID } },
+      { name: 'create_interaction', args: { name: 'In the shop', inside_box_id: s, notation: 'sysmlSequence' } },
+      { name: 'open_view', args: { view_id: ROOT_VIEW_ID } },
+      { name: 'create_interaction', args: { name: 'Plain', notation: 'umlSequence' } },
+      { name: 'create_interaction', args: { name: 'X', lifeline_box_ids: ['nobody'] } },
+      { name: 'create_interaction', args: { name: 'X', inside_box_id: 'nobody' } },
+      { name: 'create_interaction', args: { name: 'X', notation: 'umlTiming', lifeline_box_ids: [s, s] } },
+      { name: 'read_workspace', args: {} },
+      { name: 'read_history', args: {} },
+    ])
+    expect(said[0]).toEqual({ refused: OPEN_SEQUENCE })
+    expect(said[1]).toMatchObject({ answer: { name: 'Checkout', kind: 'interaction', interaction_id: expect.any(String) } })
+    expect(said[2]).toMatchObject({ answer: { number: 1, kind: 'sync', from: b, to: s, text: 'order()' } })
+    expect(said[3]).toMatchObject({ answer: { number: 1, kind: 'reply', from: s, to: b } })
+    expect(said[4]).toMatchObject({ answer: { operation: 'pay', relationship_id: c } })
+    expect(said[5]).toEqual({ refused: `Box ${s} has no operation nope: its operations are pay, ship.` })
+    expect(said[6]).toEqual({ refused: `Box ${b} has no operation pay: give it a UML class with operations first (edit_box uml).` })
+    expect(said[7]).toEqual({ refused: 'Unknown box: nobody.' })
+    expect(said[8]).toEqual({ refused: 'Unknown relationship: c-nope.' })
+    expect(said[9]).toEqual({ refused: 'Unknown fragment on this sequence diagram: f-nope.' })
+    expect(said[10]).toEqual({ refused: 'Input validation error: Invalid arguments for tool add_message: Supply operand with fragment_id.' })
+    expect(said[17]).toMatchObject({ answer: { from: s, to: b } })
+    expect(said[19]).toEqual({ refused: 'Unknown message on this sequence diagram: m-nope.' })
+    expect(said[24]).toEqual({ refused: `Unknown message on this sequence diagram: ${idOf(said, 3)}.` })
+    expect(said[26]).toMatchObject({ answer: { name: 'Who talks', kind: 'interaction', notation: 'umlCommunication' } })
+    expect(said[29]).toMatchObject({ refused: expect.stringContaining('Unknown interaction: nope. The interactions are ') })
+    expect(said[30]).toEqual({ refused: 'Input validation error: Invalid arguments for tool create_view: Supply notation with interaction_id.' })
+    expect(said[35]).toEqual({ refused: 'Unknown box: nobody.' })
+  })
+
+  it('puts combined fragments around messages, refs naming interactions, edits and deletes them (J107, J116)', async () => {
+    const messages = (said: Said[]) => ((answerOf(said[4])['interaction'] as { messages: { id: string }[] }).messages).map((m) => m.id)
+    const fragmentAt = (said: Said[], at: number) => idOf(said, at)
+    const said = await inBoth(emptyWorkspace(), classy, [
+      { name: 'create_interaction', args: { name: 'Checkout', lifeline_box_ids: [b, s] } },
+      { name: 'add_message', args: { from: b, to: s, kind: 'sync', text: 'order()' } },
+      { name: 'add_message', args: { from: s, to: b, kind: 'reply', text: 'ok' } },
+      { name: 'add_message', args: { from: b, to: s, kind: 'async', text: 'pay' } },
+      { name: 'read_diagram', args: {} },
+      (said) => ({ name: 'add_fragment', args: { operator: 'alt', operands: [{ guard: ' paid ', message_ids: [messages(said)[0]] }, { guard: 'else', message_ids: [messages(said)[1]] }] } }),
+      (said) => ({ name: 'add_fragment', args: { operator: 'loop', operands: [{ message_ids: [messages(said)[2]] }], covers: [b] } }),
+      { name: 'add_fragment', args: { operator: 'opt', operands: [{ message_ids: ['m-nope'] }] } },
+      (said) => ({ name: 'add_fragment', args: { operator: 'opt', operands: [{ message_ids: [messages(said)[0]] }, { message_ids: [messages(said)[0]] }] } }),
+      { name: 'add_fragment', args: { operator: 'opt', operands: [{ message_ids: [] }], covers: ['nobody'] } },
+      { name: 'add_fragment', args: { operator: 'opt', operands: [{ message_ids: [] }] } },
+      { name: 'add_fragment', args: { operator: 'ref', text: ' Pay ' } },
+      { name: 'add_fragment', args: { operator: 'ref', text: 'Pay', interaction_id: 'nope' } },
+      (said) => ({ name: 'add_fragment', args: { operator: 'ref', text: 'Checkout', interaction_id: answerOf(said[0])['interaction_id'], covers: [s] } }),
+      { name: 'add_fragment', args: { operator: 'ref' } },
+      { name: 'add_fragment', args: { operator: 'alt' } },
+      (said) => ({ name: 'add_message', args: { from: s, to: b, kind: 'async', text: 'refund', fragment_id: fragmentAt(said, 5), operand: 2 } }),
+      (said) => ({ name: 'add_message', args: { from: s, to: b, kind: 'async', text: 'x', fragment_id: fragmentAt(said, 5), operand: 3 } }),
+      (said) => ({ name: 'edit_fragment', args: { fragment_id: fragmentAt(said, 5), guards: ['', ' otherwise '] } }),
+      (said) => ({ name: 'edit_fragment', args: { fragment_id: fragmentAt(said, 5), guards: ['x'] } }),
+      (said) => ({ name: 'edit_fragment', args: { fragment_id: fragmentAt(said, 5), operator: 'ref' } }),
+      (said) => ({ name: 'edit_fragment', args: { fragment_id: fragmentAt(said, 5), interaction_id: 'nope' } }),
+      (said) => ({ name: 'edit_fragment', args: { fragment_id: fragmentAt(said, 5), interaction_id: answerOf(said[0])['interaction_id'] } }),
+      (said) => ({ name: 'edit_fragment', args: { fragment_id: fragmentAt(said, 11), interaction_id: answerOf(said[0])['interaction_id'], text: 'Again' } }),
+      (said) => ({ name: 'edit_fragment', args: { fragment_id: fragmentAt(said, 13), interaction_id: '' } }),
+      (said) => ({ name: 'edit_fragment', args: { fragment_id: fragmentAt(said, 6), operator: 'par', covers: [b, s] } }),
+      (said) => ({ name: 'edit_fragment', args: { fragment_id: fragmentAt(said, 6) } }),
+      { name: 'edit_fragment', args: { fragment_id: 'f-nope', text: 'x' } },
+      (said) => ({ name: 'move_message', args: { message_id: messages(said)[2], position: 1 } }),
+      { name: 'read_diagram', args: {} },
+      (said) => ({ name: 'delete_fragment', args: { fragment_id: fragmentAt(said, 5) } }),
+      (said) => ({ name: 'delete_fragment', args: { fragment_id: fragmentAt(said, 5) } }),
+      { name: 'read_diagram', args: {} },
+      { name: 'read_history', args: {} },
+    ])
+    expect(said[5]).toMatchObject({ answer: { operator: 'alt', operands: [{ guard: 'paid' }, { guard: 'else' }] } })
+    expect(said[7]).toEqual({ refused: 'Unknown message on this sequence diagram: m-nope.' })
+    expect(said[8]).toEqual({ refused: 'Name each message in one operand only.' })
+    expect(said[9]).toEqual({ refused: 'Box nobody is no lifeline here.' })
+    expect(said[12]).toMatchObject({ refused: expect.stringContaining('Unknown interaction: nope.') })
+    expect(said[14]).toEqual({ refused: 'Input validation error: Invalid arguments for tool add_fragment: A ref names the interaction it refers to in text.' })
+    expect(said[15]).toEqual({ refused: 'Input validation error: Invalid arguments for tool add_fragment: A ref has text and no operands; every other operator has operands.' })
+    expect(said[17]).toEqual({ refused: `Fragment ${fragmentAt(said, 5)} has 2 operands.` })
+    expect(said[19]).toEqual({ refused: 'Give a guard for each of its 2 operands, in order.' })
+    expect(said[20]).toEqual({ refused: 'A ref stays a ref, and nothing else becomes one: delete_fragment and add_fragment instead.' })
+    expect(said[22]).toEqual({ refused: 'Only a ref names an interaction.' })
+    expect(said[27]).toEqual({ refused: 'Unknown fragment on this sequence diagram: f-nope.' })
+    expect(said[31]).toEqual({ refused: `Unknown fragment on this sequence diagram: ${fragmentAt(said, 5)}.` })
+  })
+
+  it('draws a timing diagram of an interaction: state changes, constraints, bands and messages at a time (J115)', async () => {
+    const interaction = (said: Said[]) => answerOf(said[0])['interaction_id'] as string
+    const said = await inBoth(emptyWorkspace(), classy, [
+      { name: 'create_interaction', args: { name: 'Checkout', lifeline_box_ids: [b, s] } },
+      { name: 'add_message', args: { from: b, to: s, kind: 'sync', text: 'order()' } },
+      (said) => ({ name: 'create_view', args: { name: ' Over time ', interaction_id: interaction(said), notation: 'umlTiming' } }),
+      { name: 'add_state_change', args: { lifeline_id: b, at: 0, state: ' Idle ' } },
+      { name: 'add_state_change', args: { lifeline_id: b, at: 5, state: 'Busy' } },
+      { name: 'add_state_change', args: { lifeline_id: b, at: 5, state: 'Busy' } },
+      { name: 'add_state_change', args: { lifeline_id: b, at: 5, state: 'Waiting' } },
+      { name: 'add_state_change', args: { lifeline_id: 'nobody', at: 1, state: 'x' } },
+      { name: 'add_state_change', args: { lifeline_id: bank, at: 1, state: 'x' } },
+      { name: 'add_state_change', args: { lifeline_id: b, at: -1, state: 'x' } },
+      (said) => ({ name: 'edit_state_change', args: { state_change_id: idOf(said, 4), at: 0 } }),
+      (said) => ({ name: 'edit_state_change', args: { state_change_id: idOf(said, 4), at: 7.5 } }),
+      (said) => ({ name: 'edit_state_change', args: { state_change_id: idOf(said, 4), state: 'Waiting' } }),
+      (said) => ({ name: 'edit_state_change', args: { state_change_id: idOf(said, 4), state: ' Done ', at: 7.5 } }),
+      { name: 'edit_state_change', args: { state_change_id: 'sc-nope', at: 1 } },
+      (said) => ({ name: 'delete_state_change', args: { state_change_id: idOf(said, 3) } }),
+      (said) => ({ name: 'delete_state_change', args: { state_change_id: idOf(said, 3) } }),
+      { name: 'add_time_constraint', args: { lifeline_id: b, from: 0, to: 5, text: ' {t..t+3} ' } },
+      { name: 'add_time_constraint', args: { lifeline_id: b, from: 5, to: 1, text: 'x' } },
+      { name: 'add_time_constraint', args: { lifeline_id: s, from: 2, text: '{2}' } },
+      { name: 'add_time_constraint', args: { lifeline_id: bank, from: 2, text: '{2}' } },
+      (said) => ({ name: 'delete_time_constraint', args: { constraint_id: idOf(said, 17) } }),
+      (said) => ({ name: 'delete_time_constraint', args: { constraint_id: idOf(said, 17) } }),
+      { name: 'set_timeline', args: { lifeline_id: s, style: 'value' } },
+      { name: 'set_timeline', args: { lifeline_id: s, style: 'value' } },
+      { name: 'set_timeline', args: { lifeline_id: bank, style: 'state' } },
+      { name: 'add_message', args: { from: s, to: b, kind: 'async', text: 'shipped', at: 3 } },
+      (said) => ({ name: 'edit_message', args: { message_id: idOf(said, 26), at: 4.5 } }),
+      { name: 'read_diagram', args: {} },
+      { name: 'open_view', args: { view_id: ROOT_VIEW_ID } },
+      { name: 'add_state_change', args: { lifeline_id: b, at: 1, state: 'x' } },
+      { name: 'delete_time_constraint', args: { constraint_id: 'tc-nope' } },
+      { name: 'set_timeline', args: { lifeline_id: b, style: 'value' } },
+      (said) => ({ name: 'create_view', args: { name: 'From the Overview', interaction_id: interaction(said), notation: 'umlTiming' } }),
+      { name: 'read_diagram', args: {} },
+      { name: 'delete_time_constraint', args: { constraint_id: 'tc-nope' } },
+      { name: 'read_history', args: {} },
+    ])
+    expect(said[2]).toMatchObject({ answer: { name: 'Over time', kind: 'interaction', notation: 'umlTiming' } })
+    expect(said[3]).toEqual({ answer: { id: expect.any(String), lifeline_id: b, at: 0, state: 'Idle' } })
+    expect(said[5]).toEqual(said[4])
+    expect(said[7]).toEqual({ refused: 'Unknown box: nobody.' })
+    expect(said[8]).toEqual({ refused: `Box ${bank} is no lifeline here: add_message with it, or place_box, makes it one.` })
+    expect(said[9]).toEqual({ refused: 'Input validation error: Invalid arguments for tool add_state_change: at: Too small: expected number to be >=0' })
+    expect(said[10]).toEqual({ refused: `Box ${b} already changes its state at 0: edit or delete that state change.` })
+    expect(said[14]).toEqual({ refused: 'Unknown state change here: sc-nope. read_diagram lists the state_changes.' })
+    expect(said[18]).toEqual({ refused: 'Input validation error: Invalid arguments for tool add_time_constraint: to is not before from.' })
+    expect(said[22]).toEqual({ refused: `Unknown constraint here: ${idOf(said, 17)}. read_diagram lists the time_constraints.` })
+    expect(said[23]).toEqual({ answer: { lifeline_id: s, style: 'value' } })
+    expect(said[30]).toEqual({ refused: OPEN_SEQUENCE })
+  })
+
+  it('adds regions to a composite state, around its own states on the view inside it (J105)', async () => {
+    const composite: WorkspaceEvent[] = [
+      ...shop,
+      { type: 'objectAdded', view: `inside-${s}`, kind: 'box', name: 'Waiting', at: { x: 0, y: 0 } } as WorkspaceEvent,
+      { type: 'objectAdded', view: `inside-${s}`, kind: 'box', name: 'Paid', at: { x: 400, y: 0 } } as WorkspaceEvent,
+      { type: 'objectAdded', view: `inside-${s}`, kind: 'box', name: 'Shipped', at: { x: 800, y: 0 } } as WorkspaceEvent,
+    ]
+    const inner = historyOf(emptyWorkspace(), composite).states.at(-1)!.model.objects.filter((o) => o.parent === s).map((o) => o.id)
+    const said = await inBoth(emptyWorkspace(), composite, [
+      { name: 'add_region', args: { box_id: s, box_ids: [inner[0]] } },
+      { name: 'add_region', args: { box_id: s, name: ' Right ', box_ids: [inner[1], inner[2]] } },
+      { name: 'add_region', args: { box_id: s, box_ids: [b] } },
+      { name: 'add_region', args: { box_id: b, box_ids: [s] } },
+      { name: 'add_region', args: { box_id: 'nobody', box_ids: [inner[0]] } },
+      { name: 'add_region', args: { box_id: s, box_ids: [] } },
+      { name: 'add_region', args: { box_id: s, name: '', box_ids: [inner[0], inner[0]] } },
+      { name: 'open_view', args: { inside_box_id: s } },
+      { name: 'read_diagram', args: {} },
+      { name: 'add_region', args: { box_id: s, name: 'Again', box_ids: [inner[0]] } },
+      { name: 'read_history', args: {} },
+    ])
+    expect(said[0]).toMatchObject({ answer: { id: expect.any(String), name: 'Region 1', members: [inner[0]] } })
+    expect(said[1]).toMatchObject({ answer: { name: 'Right', members: [inner[1], inner[2]] } })
+    const holds = 'A region holds states inside the box, on the view inside it: add them there first (open_view with inside_box_id).'
+    expect(said[2]).toEqual({ refused: holds })
+    expect(said[3]).toEqual({ refused: holds })
+    expect(said[4]).toEqual({ refused: 'Unknown box: nobody.' })
+    expect(said[5]).toEqual({ refused: 'Input validation error: Invalid arguments for tool add_region: box_ids: Too small: expected array to have >=1 items' })
+  })
+
+  it('makes SysML v2 views exposing boxes and moves them into boxes; a view of an interaction; refuses in the reference\'s words (SysML 8/10)', async () => {
+    const noted: WorkspaceEvent[] = [...shop, line, { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'box', name: 'Note', details: { shape: 'stickyNote', description: 'Note' }, at: { x: 0, y: 400 } } as WorkspaceEvent]
+    const note = historyOf(emptyWorkspace(), noted).states.at(-1)!.model.objects.find((o) => o.shape === 'stickyNote')!.id
+    const said = await inBoth(emptyWorkspace(), noted, [
+      { name: 'create_view', args: { name: ' Structure ', sysml: { expose: [s, b] } } },
+      { name: 'read_diagram', args: {} },
+      { name: 'open_view', args: { view_id: ROOT_VIEW_ID } },
+      { name: 'create_view', args: { name: 'Defs', copy: true, sysml: { metaclass: 'ViewDefinition', type: ' Base ', render: 'Views::asTreeDiagram', doc: ' About ', aliases: ['A for B'], viewpoints: ['satisfy requirement s : S;'], filters: [] } } },
+      { name: 'open_view', args: { view_id: ROOT_VIEW_ID } },
+      { name: 'create_view', args: { name: 'Empty', sysml: {} } },
+      { name: 'create_view', args: { name: 'S', sysml: { expose: ['nobody'] } } },
+      { name: 'create_view', args: { name: 'S', sysml: { metaclass: 'Nope' } } },
+      { name: 'create_view', args: { name: 'S', sysml: { doc: null, expose: [s, s] } } },
+      (said) => ({ name: 'create_view', args: { view_id: idOf(said, 0), inside_box_id: s } }),
+      (said) => ({ name: 'create_view', args: { view_id: idOf(said, 0), inside_box_id: s } }),
+      (said) => ({ name: 'create_view', args: { view_id: idOf(said, 0), inside_box_id: '' } }),
+      { name: 'create_view', args: { view_id: ROOT_VIEW_ID, inside_box_id: s } },
+      (said) => ({ name: 'create_view', args: { view_id: idOf(said, 0), inside_box_id: 'nobody' } }),
+      (said) => ({ name: 'create_view', args: { view_id: idOf(said, 0), inside_box_id: note } }),
+      (said) => ({ name: 'create_view', args: { view_id: idOf(said, 0), name: 'Both' } }),
+      { name: 'create_view', args: { view_id: 'nowhere', inside_box_id: '' } },
+      { name: 'read_workspace', args: {} },
+      { name: 'read_history', args: {} },
+    ])
+    expect(said[0]).toMatchObject({ answer: { name: 'Structure', kind: 'view', sysml: { metaclass: 'ViewUsage' } } })
+    expect(said[6]).toEqual({ refused: 'Unknown box: nobody.' })
+    expect(said[7]).toMatchObject({ refused: expect.stringContaining('sysml.metaclass: Invalid option: expected one of "ViewUsage"|"ViewDefinition"') })
+    expect(said[8]).toEqual({ refused: 'Input validation error: Invalid arguments for tool create_view: sysml.expose: Use each ID once.' })
+    expect(said[9]).toMatchObject({ answer: { changed: true, scope: s } })
+    expect(said[10]).toMatchObject({ answer: { changed: false, scope: s } })
+    expect(said[12]).toEqual({ refused: 'landscape is no SysML view: create_view with a name and sysml makes one.' })
+    expect(said[13]).toEqual({ refused: 'Unknown box: nobody.' })
+    expect(said[14]).toMatchObject({ refused: expect.stringContaining('cannot move there: only an added SysML view moves, into a box that is no port or sticky note.') })
+    expect(said[15]).toEqual({ refused: 'Input validation error: Invalid arguments for tool create_view: Supply view_id with sysml or inside_box_id alone: it changes that SysML view.' })
+    // Filters are worked out by the SysML text's evaluator, and a view's data changed is read by its parser: neither is in the core yet.
+    const base = historyOf(emptyWorkspace(), shop).states.at(-1)!
+    expect(coreUnported(base, 'create_view', { name: 'A', sysml: { filters: ['@SysML::PartUsage'] } })).toContain('filters')
+    const viewed = applyEvent(base, { type: 'viewAdded', view: ROOT_VIEW_ID, name: 'Parts', copy: false, sysml: { metaclass: 'ViewUsage' }, expose: [] } as WorkspaceEvent)
+    expect(coreUnported(viewed, 'create_view', { view_id: viewed.views.at(-1)!.id, sysml: { doc: 'x' } })).toContain('SysML view')
+  })
+
+  it('takes the first operand when none is named, refuses an empty operation, and takes only lifelines and own states where they belong', async () => {
+    const said = await inBoth(emptyWorkspace(), classy, [
+      { name: 'create_interaction', args: { name: 'Checkout', lifeline_box_ids: [b, s] } },
+      { name: 'add_message', args: { from: b, to: s, kind: 'sync', text: 'order()' } },
+      { name: 'add_message', args: { from: s, to: b, kind: 'reply', text: 'ok' } },
+      { name: 'read_diagram', args: {} },
+      (said) => ({ name: 'add_fragment', args: { operator: 'alt', operands: [{ message_ids: [idOf(said, 1)] }, { message_ids: [idOf(said, 2)] }] } }),
+      (said) => ({ name: 'add_message', args: { from: b, to: s, kind: 'async', text: 'more', fragment_id: idOf(said, 4) } }),
+      { name: 'add_message', args: { from: s, to: b, kind: 'async', text: 'plain', operation: '' } },
+      (said) => ({ name: 'edit_message', args: { message_id: idOf(said, 1), to: bank } }),
+      (said) => ({ name: 'edit_message', args: { message_id: idOf(said, 1), from: bank } }),
+      { name: 'read_history', args: {} },
+    ])
+    expect(said[5]).toMatchObject({ answer: { text: 'more', fragment_id: idOf(said, 4), operand: 1 } })
+    expect(said[6]).toEqual({ refused: 'Input validation error: Invalid arguments for tool add_message: operation: Too small: expected string to have >=1 characters' })
+    const lifeline = `Box ${bank} is no lifeline here: add_message with it, or place_box, makes it one.`
+    expect(said[7]).toEqual({ refused: lifeline })
+    expect(said[8]).toEqual({ refused: lifeline })
+
+    // On the view inside the Shop: the Buyer placed there, no state of the Shop's, and Deep, a state
+    // inside the state Waiting placed there too: inside the Shop, but no state of its own.
+    const waitingAdded: WorkspaceEvent[] = [...shop, { type: 'objectAdded', view: `inside-${s}`, kind: 'box', name: 'Waiting', at: { x: 0, y: 0 } } as WorkspaceEvent]
+    const waiting = historyOf(emptyWorkspace(), waitingAdded).states.at(-1)!.model.objects.find((o) => o.name === 'Waiting')!.id
+    const deepAdded: WorkspaceEvent[] = [...waitingAdded, { type: 'objectAdded', view: `inside-${waiting}`, kind: 'box', name: 'Deep', at: { x: 0, y: 0 } } as WorkspaceEvent]
+    const deep = historyOf(emptyWorkspace(), deepAdded).states.at(-1)!.model.objects.find((o) => o.name === 'Deep')!.id
+    const placed: WorkspaceEvent[] = [
+      ...deepAdded,
+      { type: 'objectPlaced', view: `inside-${s}`, object: b, at: { x: 400, y: 0 } } as WorkspaceEvent,
+      { type: 'objectPlaced', view: `inside-${s}`, object: deep, at: { x: 800, y: 0 } } as WorkspaceEvent,
+    ]
+    const there = historyOf(emptyWorkspace(), placed).states.at(-1)!
+    expect(Object.keys(there.views.find((v) => v.id === `inside-${s}`)!.positions)).toEqual([waiting, b, deep])
+    const regions = await inBoth(emptyWorkspace(), placed, [
+      { name: 'add_region', args: { box_id: s, box_ids: [waiting, b] } },
+      { name: 'add_region', args: { box_id: s, box_ids: [waiting, deep] } },
+      { name: 'add_region', args: { box_id: s, box_ids: [deep] } },
+      { name: 'add_region', args: { box_id: s, box_ids: [waiting] } },
+      { name: 'read_history', args: {} },
+    ])
+    const holds = 'A region holds states inside the box, on the view inside it: add them there first (open_view with inside_box_id).'
+    expect(regions.slice(0, 3)).toEqual([{ refused: holds }, { refused: holds }, { refused: holds }])
+    expect(regions[3]).toMatchObject({ answer: { name: 'Region 1', members: [waiting] } })
+  })
+
+  it('says the boxes of a SysML view in the order of Object.keys, and takes a long doc up to its limit', async () => {
+    const ws = handMade([{ id: 'b', kind: 'box', name: 'B' }, { id: '10', kind: 'box', name: 'Ten' }, { id: '2', kind: 'box', name: 'Two' }])
+    const said = await inBoth(ws, [], [
+      { name: 'create_view', args: { name: 'Numbered', sysml: { expose: ['b', '10', '2'] } } },
+      { name: 'open_view', args: { view_id: ROOT_VIEW_ID } },
+      (said) => ({ name: 'create_view', args: { view_id: idOf(said, 0), inside_box_id: 'b' } }),
+      { name: 'create_view', args: { name: 'Long', sysml: { doc: 'x'.repeat(20_000) } } },
+      { name: 'create_view', args: { name: 'Longer', sysml: { doc: 'x'.repeat(20_001) } } },
+      { name: 'read_history', args: {} },
+    ])
+    // The view moved into b shows what is in b no more: b itself is off it.
+    expect(said[2]).toMatchObject({ answer: { changed: true, scope: 'b', boxes: ['2', '10'] } })
+    expect(said[3]).toMatchObject({ answer: { name: 'Long', sysml: { doc: 'x'.repeat(20_000) } } })
+    expect(said[4]).toMatchObject({ refused: expect.stringContaining('sysml.doc: Too big') })
   })
 })
 

@@ -333,16 +333,18 @@ outlines of the shapes (`box_shape`). The platform still measures a label and dr
 until the core lays out text itself, spike B above). Through the boundary as `scene_of_view`,
 `lines_of_view` and `box_shape` (`js/index.ts`: `sceneOfView`, `linesOfView`, `boxShape`).
 
-Flows and interactions are not ported yet (`SCENE_NOT_PORTED` in `src/scene/mod.rs`): the core
-answers `unported` for their views, and `scene.spec.ts` expects exactly those to be the views it
-could not compare, so that list may only shrink. It compares the core's scene with the recorded
-one on every view of the scene corpus (about 23,000 compared), then on a seeded sample of views
-with what the corpus holds fixed varied: boxes hidden, a perspective, notes hidden, locked,
-routes for most lines and frame lines, icons with titles, against apps/web's `sceneOfView`
-live; then on what the corpus never reaches, made by hand: SysML cases with a subject and
-without, a UML connector of no kind, a sticky note under a perspective, a card touching the
-frame. `lines.spec.ts` compares `lines_of_view` on every view, with boxes hidden, and on lines
-made by hand for a junction's ends.
+A flow is drawn with its lines, or as a sequence (J97) by `src/scene/sequence.rs`
+(`sequenceOfView`). Interactions are not ported yet (`SCENE_NOT_PORTED` in `src/scene/mod.rs`):
+the core answers `unported` for their views, and `scene.spec.ts` expects exactly those to be the
+views it could not compare, so that list may only shrink. It compares the core's scene with the
+recorded one on every view of the scene corpus (about 25,000 compared), then on a seeded sample
+of views with what the corpus holds fixed varied: boxes hidden, a perspective, notes hidden,
+locked, routes for most lines and frame lines, icons with titles, against apps/web's
+`sceneOfView` live; then on what the corpus never reaches, made by hand: SysML cases with a
+subject and without, a UML connector of no kind, a sticky note under a perspective, a card
+touching the frame, a flow drawn as a sequence inside a box. `lines.spec.ts` compares
+`lines_of_view` on every view, with boxes hidden, and on lines made by hand for a junction's
+ends.
 
 ## Porting a family of events
 

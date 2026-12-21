@@ -27,6 +27,8 @@ pub struct KeyInput<'a> {
     pub icon_title: &'a dyn Fn(&str) -> String,
     /// The tag group the reader looks through (J12).
     pub perspective: Option<&'a TagGroup>,
+    /// A flow drawn as a sequence (J97).
+    pub sequence: Option<&'a super::sequence::SequenceLayout>,
 }
 
 /// The UML classifiers (`UML_CLASSIFIERS`): a class diagram's, a use case diagram's, a component,
@@ -634,20 +636,30 @@ pub fn key_of_view(input: &KeyInput) -> Value {
                 .any(|line| line.uml.is_none() && line.sysml.is_none()),
         ),
     );
-    // A flow drawn as a sequence (J97) counts its messages too: a later slice.
+    // A flow drawn as a sequence (J97) counts its messages too.
+    let sequence = input.sequence;
     key.insert(
         "steps".into(),
-        Value::Bool(input.flow && !input.lines.is_empty()),
+        Value::Bool(
+            input.flow
+                && (!input.lines.is_empty() || sequence.is_some_and(|s| !s.messages.is_empty())),
+        ),
     );
     // A communication diagram (J112): its lines are links, its messages numbered by nesting.
     key.insert(
         "communication".into(),
         Value::Bool(input.communication && !input.lines.is_empty()),
     );
-    // Replies and lifelines come from a sequence's, an interaction's or a timing diagram's layout,
-    // and so do `interaction` and `timing`: a later slice draws those.
-    key.insert("replies".into(), Value::Bool(false));
-    key.insert("lifelines".into(), Value::Bool(false));
+    // A flow drawn as a sequence (J97): replies dashed, a lifeline from each card. An
+    // interaction's and a timing diagram's, and `interaction` and `timing`: a later slice.
+    key.insert(
+        "replies".into(),
+        Value::Bool(sequence.is_some_and(|s| s.messages.iter().any(|m| m.reply))),
+    );
+    key.insert(
+        "lifelines".into(),
+        Value::Bool(sequence.is_some_and(|s| !s.lifelines.is_empty())),
+    );
     // Gathered from other workspaces (J99): a card says where from.
     key.insert(
         "linked".into(),

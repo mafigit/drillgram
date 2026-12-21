@@ -16,7 +16,7 @@ pub fn centre_of(b: &Rect) -> Point {
 }
 
 /// `Math.max` and `Math.min` of two numbers: NaN wins, as in JavaScript.
-fn js_max(a: f64, b: f64) -> f64 {
+pub(crate) fn js_max(a: f64, b: f64) -> f64 {
     if a.is_nan() || b.is_nan() {
         f64::NAN
     } else if a > b {
@@ -32,7 +32,7 @@ fn js_max(a: f64, b: f64) -> f64 {
     }
 }
 
-fn js_min(a: f64, b: f64) -> f64 {
+pub(crate) fn js_min(a: f64, b: f64) -> f64 {
     if a.is_nan() || b.is_nan() {
         f64::NAN
     } else if a < b {

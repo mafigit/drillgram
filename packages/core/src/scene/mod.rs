@@ -9,6 +9,7 @@ pub mod frames;
 pub mod geometry;
 pub mod key;
 pub mod lines;
+pub mod sequence;
 pub mod shapes;
 
 use std::collections::{HashMap, HashSet};
@@ -31,7 +32,7 @@ use geometry::{Shaped, elbow, joins, route_path, to_outlines};
 use lines::{ViewLine, lines_of_view};
 
 /// The families of views the core does not draw yet: each answers "not ported" with its name.
-pub const SCENE_NOT_PORTED: &[&str] = &["flow", "interaction"];
+pub const SCENE_NOT_PORTED: &[&str] = &["interaction"];
 
 /// What a view's scene is made from besides the workspace and the view (`SceneInput`).
 pub struct SceneInput<'a> {
@@ -117,6 +118,14 @@ pub struct SceneTether {
     pub to: Point,
 }
 
+/// The dashed line down from a participant of a flow drawn as a sequence (J97).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SceneLifeline {
+    pub x: f64,
+    pub top: f64,
+    pub bottom: f64,
+}
+
 /// A custom icon the file names in its metadata (#104).
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct SceneIcon {
@@ -137,6 +146,8 @@ pub struct Scene {
     pub custom_icons: Option<IndexMap<String, SceneIcon>>,
     pub connectors: Vec<SceneConnector>,
     pub tethers: Vec<SceneTether>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lifelines: Option<Vec<SceneLifeline>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub boundary: Option<Boundary>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -298,9 +309,10 @@ pub struct Course {
     pub corner: Option<Point>,
 }
 
-/// What a view is drawn from (`viewPartsOf`), for a view of boxes and lines (no flow, no interaction).
+/// What a view is drawn from (`viewPartsOf`), for a view of boxes and lines or a flow (no interaction).
 pub struct ViewParts<'w> {
     pub view: &'w View,
+    pub sequence: Option<sequence::SequenceLayout>,
     pub cards: Vec<ViewCard>,
     pub lines: Vec<ViewLine>,
     pub frame: Option<Boundary>,
@@ -314,9 +326,6 @@ pub struct ViewParts<'w> {
 
 /// Why the core cannot draw a view yet, by family; none when it can.
 pub fn not_ported(view: &View) -> Option<&'static str> {
-    if view.flow.is_some() {
-        return Some("flow");
-    }
     if view.interaction.is_some() {
         return Some("interaction");
     }
@@ -334,13 +343,17 @@ pub fn view_parts_of<'w>(
     if let Some(family) = not_ported(view) {
         return Err(NotApplied::Unported(format!("scene: {family}")));
     }
-    let laid_cards = cards_of_view(
-        ws,
-        view_id,
-        &input.reader,
-        &LaidCards::default(),
-        input.locked,
-    )?;
+    let sequence = sequence::sequence_of_view(ws, view, input.label_size);
+    let laid = LaidCards {
+        sequence: sequence.as_ref().map(|s| {
+            s.cards
+                .iter()
+                .map(|(id, at)| (id.clone(), Point { x: at.x, y: at.y }))
+                .collect()
+        }),
+        ..LaidCards::default()
+    };
+    let laid_cards = cards_of_view(ws, view_id, &input.reader, &laid, input.locked)?;
     let lines = lines_of_view(ws, view_id, &input.reader.hidden);
     // The frame goes round the cards inside it, not its ports, which then stand on it.
     let frame = boundary_of(
@@ -350,9 +363,14 @@ pub fn view_parts_of<'w>(
         &lines,
         &input.routes,
         input.label_size,
-        None,
+        sequence.as_ref().map(|s| s.boundary),
     );
-    let cards = cards_on_frame(ws, view, laid_cards, frame.as_ref().map(Boundary::rect));
+    // As a sequence the cards stand where it puts them, its box's ports too.
+    let on_frame = frame
+        .as_ref()
+        .map(Boundary::rect)
+        .filter(|_| sequence.is_none());
+    let cards = cards_on_frame(ws, view, laid_cards, on_frame);
     let boxes = boxes_of(&cards);
     let shapes: HashMap<&str, Option<&str>> = cards
         .iter()
@@ -414,8 +432,9 @@ pub fn view_parts_of<'w>(
     let key = key::key_of_view(&key::KeyInput {
         cards: &cards,
         lines: &lines,
-        flow: false,
-        communication: false,
+        flow: view.flow.is_some(),
+        communication: crate::communication::is_communication_view(Some(view)),
+        sequence: sequence.as_ref(),
         boundary: frame.as_ref(),
         to_frame: !frame_lines.is_empty(),
         enclosure: enclosure.as_ref(),
@@ -425,6 +444,7 @@ pub fn view_parts_of<'w>(
     });
     Ok(ViewParts {
         view,
+        sequence,
         cards,
         lines,
         frame,
@@ -503,6 +523,39 @@ pub fn scene_of_view(ws: &Workspace, view_id: &str, input: &SceneInput) -> Appli
             }
         })
         .collect();
+    // A flow drawn as a sequence (J97): its steps from lifeline to lifeline, a reply dashed.
+    for message in parts.sequence.iter().flat_map(|s| &s.messages) {
+        let label = message.label_box;
+        connectors.push(SceneConnector {
+            path: format!(
+                "M {} {} H {}",
+                crate::js::number_string(message.x1),
+                crate::js::number_string(message.y),
+                crate::js::number_string(message.x2)
+            ),
+            points: vec![
+                Point {
+                    x: message.x1,
+                    y: message.y,
+                },
+                Point {
+                    x: message.x2,
+                    y: message.y,
+                },
+            ],
+            label: Some(message.label.clone()),
+            label_at: Some(Point {
+                x: label.x + label.width / 2.0,
+                y: label.y + label.height / 2.0,
+            }),
+            to_frame: None,
+            colour: None,
+            line: message.reply.then(|| "dashed".to_string()),
+            lifted: None,
+            uml: None,
+            sysml: None,
+        });
+    }
     for line in &parts.frame_lines {
         connectors.push(SceneConnector {
             path: line.path.clone(),
@@ -580,6 +633,16 @@ pub fn scene_of_view(ws: &Workspace, view_id: &str, input: &SceneInput) -> Appli
         custom_icons,
         connectors,
         tethers,
+        lifelines: parts.sequence.as_ref().map(|s| {
+            s.lifelines
+                .iter()
+                .map(|l| SceneLifeline {
+                    x: l.x,
+                    top: l.top,
+                    bottom: l.bottom,
+                })
+                .collect()
+        }),
         boundary: parts.frame,
         enclosing: parts.enclosure.map(|e| SceneEnclosing {
             name: e.name,

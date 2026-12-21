@@ -508,15 +508,17 @@ fn faces_used<'f>(list: &DisplayList, faces: &'f [Face]) -> Vec<&'f Face> {
         .collect()
 }
 
-/// `fileName`: a file name from a diagram's title, "Online Shop" giving "online-shop.svg". A title
-/// beyond ASCII is not ported: its letters are decomposed as NFKD does, which the core has no
-/// table of.
+/// `fileName`: a file name from a diagram's title, "Online Shop" giving "online-shop.svg": its
+/// letters decomposed as NFKD does (`unicode-normalization`), the marks U+0300 to U+036F taken
+/// off, lower case, every run of anything but a to z and 0 to 9 one dash, none at either end.
 pub fn file_name(title: &str, extension: &str) -> Result<String, Fault> {
-    if !title.is_ascii() {
-        return Err(unported("a file name from a title beyond ASCII"));
-    }
+    use unicode_normalization::UnicodeNormalization;
+    let plain: String = title
+        .nfkd()
+        .filter(|c| !('\u{0300}'..='\u{036F}').contains(c))
+        .collect();
     let mut slug = String::new();
-    for c in title.chars().map(|c| c.to_ascii_lowercase()) {
+    for c in crate::js::lower(&plain).chars() {
         if c.is_ascii_lowercase() || c.is_ascii_digit() {
             slug.push(c);
         } else if !slug.ends_with('-') || slug.is_empty() {

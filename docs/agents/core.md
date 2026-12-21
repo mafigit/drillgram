@@ -99,9 +99,11 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    against `runAgentTool` on a `sessionEditor` over `memoryStore`: seeded sequences of tool calls
    by family (navigate, history, workspace, lens, export, arguments) on the corpus's histories,
    comparing after each call the answer, the workspace, the history's place and the open view;
-   every family above a floor measured on 2026-12-21. Each ported tool by hand too, with its
-   refusals. `sessionNotPorted.json` is the ratchet: exactly the tools of `agentTools` the core
-   does not port; it may only shrink.
+   every family above a floor measured on 2026-12-21. Slice 2's tools likewise, in families of
+   their own (boxes, lines, tags, groups, views, arguments) mixed with slice 1's, each tool
+   answered at least once, not only refused. Each ported tool by hand too, with its refusals, and
+   headless.spec.ts's cases that start with `add_box` on the core. `sessionNotPorted.json` is the
+   ratchet: exactly the tools of `agentTools` the core does not port; it may only shrink.
 
 "The same" is `js/canonical.ts`: keys sorted, except in records whose order the model keeps
 (positions, sizes, …: `RECORDS`), where the order is compared too.
@@ -395,8 +397,25 @@ parts', with the badge of decisions), `read_history` (`describe.rs`: `describeEv
 display list, the faces `facesUsed` picks). The reference's SVG export needs a page (a canvas,
 `document.fonts`, `fetch`); the check compares the honest equivalent: export/svg.ts's `svgOf`
 on `displayListOf` of `exportScene`, measured with the core's widths, with the faces
-`facesUsed` picks. A file name from a title beyond ASCII is not ported (NFKD needs a table the
-core does not carry), and so are describing a kind changed and a hint ignored in the history.
+`facesUsed` picks. A file name is the title's slug as export/download.ts makes it, letters
+decomposed (NFKD, the crate `unicode-normalization`) and their marks taken off. Describing a hint
+ignored in the history is not ported.
+
+Ported in slice 2 (`edit.rs`, `edit::TOOLS`): the tools of boxes and lines: add, edit, place,
+resize, move, delete and duplicate boxes, move one into another, change its kind (`kindInWords`,
+`droppedByKindChange` in `boxes.rs`, and the history's words for it), colours, tags and their
+groups, ports, sticky notes stuck on and off, relationships, frames, views (made, a box's System
+Context view, renamed, deleted, notation, boundary, boxes left off and shown again), the key's
+meanings and `find_usages`. Arguments are parsed as zod 4 parses agentTools.ts's schemas
+(`schema.rs`: the order of issues, which stop the parse, texts measured in code points). Where a
+card goes and how large it is are places.ts and boxes.ts of apps/web for a session with no layout
+engine (`places.rs`: `fitsAt`; a place asked for snapped to the grid, a copy beside its original),
+its room from the core's text layout. Every change goes through `Session::commit`, which refuses
+what a SysML part has from its definition (`inheritedChangeProblem`, `inherited.rs`) as
+`agentStoreOf` does. Not ported: `set_box_icons` (the catalogue of icons is the client's), a box's
+or a relationship's UML or SysML data given whole (its schema), `create_view` of SysML views and
+interactions, and the room of a card whose text the core's layout does not measure yet (Markdown,
+UML compartments, code elements, tables): such a call answers `{unported}`.
 
 ## What the apps ask besides the log (#115)
 

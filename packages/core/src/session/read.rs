@@ -450,7 +450,11 @@ fn hidden_of(ws: &Workspace, lens: &super::Lens) -> HashSet<String> {
 /// `keyNow`: the entries of the key of the open view, each with what the workspace says it means.
 /// The key is the view's parts' (`keyOfScene`), with the badge of decisions on a card (J101),
 /// which the scene's own key leaves out.
-fn key_now(session: &Session, opened: &Opened, measure: &Measure) -> Result<Vec<Value>, Fault> {
+pub(crate) fn key_now(
+    session: &Session,
+    opened: &Opened,
+    measure: &Measure,
+) -> Result<Vec<Value>, Fault> {
     let ws = &opened.workspace;
     let mut key = with_scene_input(session, opened, measure, |input| -> Result<Value, Fault> {
         let parts = crate::scene::view_parts_of(ws, &opened.view_id, input)?;

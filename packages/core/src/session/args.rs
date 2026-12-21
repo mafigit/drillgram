@@ -102,9 +102,10 @@ impl Args {
                 true,
             );
         }
-        // zod's checks of a length run on whatever has one: an array's items too.
+        // zod's checks of a length run on whatever has one: an array's items too; a text measured
+        // in code points, not in UTF-16 units.
         let (length, origin) = match &value {
-            Some(Value::String(text)) => (js::length(text) as f64, "string"),
+            Some(Value::String(text)) => (text.chars().count() as f64, "string"),
             Some(Value::Array(items)) => (items.len() as f64, "array"),
             Some(Value::Object(fields)) => match fields.get("length") {
                 None => return Ok(None),

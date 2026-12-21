@@ -667,15 +667,17 @@ fn described(before: &Workspace, event: &Value, kind: &str) -> Said {
         ),
         "viewEnclosingSet" => {
             let view = text(event, "view")?;
-            let Some(shown_view) = find_view(ws, view) else {
-                return unported("a boundary set on a view that is not there");
-            };
-            let around = crate::opened::enclosing_switch(ws, shown_view).map(|(o, _)| o.id.clone());
+            // A view the change opened (the view inside a box, made when it is opened) is not
+            // there before it: no box around, and its title none.
+            let shown_view = find_view(ws, view);
+            let around = shown_view
+                .and_then(|v| crate::opened::enclosing_switch(ws, v))
+                .map(|(o, _)| o.id.clone());
             let shown = match event.get("shown") {
                 Some(Value::Bool(shown)) => *shown,
-                None | Some(Value::Null) if event.get("shown").is_none() => match &around {
-                    None => false,
-                    Some(_) => {
+                None | Some(Value::Null) => match (&around, shown_view) {
+                    (None, _) | (_, None) => false,
+                    (Some(_), Some(shown_view)) => {
                         let mut without = ws.clone();
                         if let Some(changed) =
                             crate::opened::set_view_enclosing(ws, shown_view, None)
@@ -883,7 +885,27 @@ fn described(before: &Workspace, event: &Value, kind: &str) -> Said {
             js::value_string(event.get("module").unwrap_or(&Value::Null)),
             js::value_string(event.get("tutorial").unwrap_or(&Value::Null))
         ),
-        "objectKindChanged" => return unported("the words of a kind changed"),
+        "objectKindChanged" => {
+            let id = text(event, "object")?;
+            let after = applied(ws, event)?;
+            match (object(ws, id), object(&after, id)) {
+                (Some(was), Some(now)) => {
+                    let dropped = crate::boxes::dropped_by_kind_change(was, now);
+                    let without = if dropped.is_empty() {
+                        String::new()
+                    } else {
+                        format!(", without {}", listed(&dropped))
+                    };
+                    format!(
+                        "Changed {} from {} to {}{without}",
+                        name(ws, id),
+                        crate::boxes::object_kind_in_words(was)?,
+                        crate::boxes::object_kind_in_words(now)?
+                    )
+                }
+                _ => format!("Changed the kind of {}", name(ws, id)),
+            }
+        }
         "interactionOpened" => {
             let uml = match event.get("object") {
                 Some(Value::String(id)) => object(ws, id).and_then(|o| o.uml.as_ref()),

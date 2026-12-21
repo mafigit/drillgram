@@ -246,6 +246,20 @@ pub fn cards_within(groups: &[ViewGroup], id: &str) -> Vec<String> {
         .collect()
 }
 
+/// `groupFramesStayClear`: whether no card comes into the frame of a group it is not in, nor closer
+/// to it than `CARD_GAP`, where the cards of a view stand and are as large as in `changed` (the
+/// view with some cards at other places or sizes). A card that stood in a frame before may stay.
+pub(crate) fn group_frames_stay_clear(
+    view: &View,
+    changed: &View,
+    notes: &HashSet<String>,
+) -> bool {
+    let before = frames_in_the_way(view, notes);
+    frames_in_the_way(changed, notes)
+        .iter()
+        .all(|pair| before.contains(pair))
+}
+
 /// Each card in the way of a frame it does not stand in, as `<group id> <card id>` (`framesInTheWay`).
 fn frames_in_the_way(view: &View, notes: &HashSet<String>) -> HashSet<String> {
     let cards: Vec<(&String, Rect)> = view
@@ -338,7 +352,7 @@ fn id_set(value: Option<&Value>) -> Applied<Vec<String>> {
 }
 
 /// The cards of a view that can stand in a frame there (`groupable`): placed, no sticky note.
-fn groupable(ws: &Workspace, view: &View, ids: &[String]) -> Applied<Vec<String>> {
+pub(crate) fn groupable(ws: &Workspace, view: &View, ids: &[String]) -> Applied<Vec<String>> {
     // On the view inside a box the cards inside that box: what stands outside its frame is not this view's to group.
     let notes = sticky_notes(ws);
     Ok(ids

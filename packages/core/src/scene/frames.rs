@@ -816,3 +816,8 @@ pub fn tethers_of(
     }
     found
 }
+
+/// A frame style's label (`GROUP_STYLE[style].label`), the name of a frame given none.
+pub fn group_style_label(id: &str) -> Option<&'static str> {
+    GROUP_STYLES.iter().find(|s| s.0 == id).map(|s| s.1)
+}

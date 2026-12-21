@@ -853,3 +853,88 @@ fn shown_view(before: &Workspace, after: &Workspace, view: &View) -> Applied<Opt
     shown.connections.extend(fresh);
     Ok(Some(shown))
 }
+
+/// The boxes a change edits in the model, by the kind of change (`EDITED`): what it is about, not
+/// where it stands.
+fn edited(event: &Value) -> Vec<&str> {
+    let one = |key: &str| event.get(key).and_then(Value::as_str);
+    let all = |key: &str, inner: Option<&str>| -> Vec<&str> {
+        event
+            .get(key)
+            .and_then(Value::as_array)
+            .map(|list| {
+                list.iter()
+                    .filter_map(|item| match inner {
+                        Some(inner) => item.get(inner).and_then(Value::as_str),
+                        None => item.as_str(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    match event.get("type").and_then(Value::as_str).unwrap_or("") {
+        "objectEdited" | "objectRenamed" | "objectKindChanged" | "objectFilled"
+        | "objectIconsSet" | "objectTagged" | "objectUntagged" | "portAdded" => {
+            one("object").into_iter().collect()
+        }
+        "objectMovedInto" => one("object").into_iter().chain(one("into")).collect(),
+        "objectsRemoved" => all("objects", None),
+        "objectsCopied" => all("copies", Some("object")),
+        _ => Vec::new(),
+    }
+}
+
+/// `inheritedChangeProblem`: why a change is not made, where it edits what a part has from its
+/// definition (J152), in the words of an error card; `None` for a change it does not touch.
+pub fn inherited_change_problem(ws: &Workspace, event: &Value) -> Option<String> {
+    if event.get("type").and_then(Value::as_str) == Some("changesApplied") {
+        return event
+            .get("events")
+            .and_then(Value::as_array)?
+            .iter()
+            .find_map(|one| inherited_change_problem(ws, one));
+    }
+    // A `Map` of the boxes by id: the last of an id wins.
+    let by_id: HashMap<&str, &ModelObject> = ws
+        .model
+        .objects
+        .iter()
+        .map(|o| (o.id.as_str(), o))
+        .collect();
+    let get = |id: Option<&str>| by_id.get(id.unwrap_or("")).copied();
+    // A box added on the view inside a copy would stand in it, where the definition says what stands.
+    let inside = if event.get("type").and_then(Value::as_str) == Some("objectAdded") {
+        let view = event.get("view").and_then(Value::as_str);
+        ws.views
+            .iter()
+            .find(|v| Some(v.id.as_str()) == view)
+            .and_then(|v| v.scope.as_deref())
+    } else {
+        None
+    };
+    let copy = edited(event)
+        .into_iter()
+        .chain(inside)
+        .filter_map(|id| get(Some(id)))
+        .find(|o| is_inherited(o.sysml.as_ref()))?;
+    let usage = get(copy.parent.as_deref());
+    let member = get(text(copy.sysml.as_ref(), "inherited"));
+    let mut definition = member.and_then(|m| get(m.parent.as_deref()));
+    let mut steps = 0;
+    while let Some(here) = definition
+        && sysml_data::metaclass(here.sysml.as_ref()) != Some("PartDefinition")
+        && steps <= by_id.len()
+    {
+        definition = get(here.parent.as_deref());
+        steps += 1;
+    }
+    let place = match definition {
+        None => "its definition".to_string(),
+        Some(d) => format!("its definition \"{}\"", d.name),
+    };
+    Some(format!(
+        "\"{}\" is what \"{}\" has from {place}: change it there.",
+        copy.name,
+        usage.map_or(copy.name.as_str(), |u| u.name.as_str())
+    ))
+}

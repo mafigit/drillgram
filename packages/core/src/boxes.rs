@@ -2393,7 +2393,7 @@ fn after_move(ws: &Workspace, view: &View, take_off: Option<&str>) -> View {
 }
 
 /// `canMoveInto`: both are there, it is not there already, and `into` is neither the box nor inside it.
-fn can_move_into(ws: &Workspace, id: &str, into: Option<&str>) -> bool {
+pub(crate) fn can_move_into(ws: &Workspace, id: &str, into: Option<&str>) -> bool {
     let Some(found) = object(ws, id) else {
         return false;
     };
@@ -2476,45 +2476,194 @@ pub struct BoxKind<'e> {
     pub sysml: Option<&'e Value>,
 }
 
-/// `kindChangeProblem`: whether the change is refused.
-fn kind_change_refused(ws: &Workspace, id: &str, to: &BoxKind) -> Applied<bool> {
+/// `words` of `kindInWords`: "softwareSystem" as "software system".
+fn camel_words(name: &str) -> String {
+    let chars: Vec<char> = name.chars().collect();
+    let mut out = String::with_capacity(name.len() + 4);
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i].is_ascii_lowercase()
+            && chars
+                .get(i + 1)
+                .is_some_and(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+        {
+            out.push(chars[i]);
+            out.push(' ');
+            out.push(chars[i + 1]);
+            i += 2;
+        } else {
+            out.push(chars[i]);
+            i += 1;
+        }
+    }
+    crate::js::lower(&out)
+}
+
+/// What a kind is called in words (`KIND` of `kindInWords`); one that is none `undefined`.
+fn kind_named(kind: &str) -> &'static str {
+    match kind {
+        "box" => "box",
+        "person" => "person",
+        "softwareSystem" => "software system",
+        "container" => "container",
+        "component" => "component",
+        "code" => "code element",
+        "infrastructureNode" => "infrastructure node",
+        "deploymentNode" => "deployment node",
+        _ => "undefined",
+    }
+}
+
+/// A metaclass or a kind as a text, for `words`: what is no text the core does not say.
+fn said_text<'v>(value: Option<&'v Value>, what: &str) -> Applied<Option<&'v str>> {
+    match value {
+        None => Ok(None),
+        Some(Value::String(text)) => Ok(Some(text)),
+        Some(_) => Err(unported(&format!("{what} that is no text, in words"))),
+    }
+}
+
+/// `kindInWords`: what a box is, in words, with its article: "a software system", "an
+/// infrastructure node", "a container drawn as a cylinder", "a UML initial pseudostate".
+pub(crate) fn kind_in_words(
+    kind: &str,
+    shape: Option<&str>,
+    uml: Option<&Value>,
+    sysml: Option<&Value>,
+    drawn: bool,
+) -> Applied<String> {
+    if drawn {
+        return Ok("a drawing".into());
+    }
+    let said = if let Some(uml) = uml {
+        let metaclass = said_text(uml.get("metaclass"), "a UML metaclass")?;
+        let kind = match uml.get("kind") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(k)) if k.is_empty() => None,
+            other => said_text(other, "a pseudostate's kind")?,
+        };
+        let metaclass =
+            metaclass.ok_or_else(|| unported("a UML box without its metaclass, in words"))?;
+        format!(
+            "UML {}{}",
+            kind.map(|k| format!("{} ", camel_words(k)))
+                .unwrap_or_default(),
+            camel_words(metaclass)
+        )
+    } else if let Some(sysml) = sysml {
+        let metaclass = said_text(sysml.get("metaclass"), "a SysML metaclass")?
+            .ok_or_else(|| unported("a SysML box without its metaclass, in words"))?;
+        format!("SysML {}", camel_words(metaclass))
+    } else {
+        match shape {
+            None => kind_named(kind).to_string(),
+            Some(shape) if kind == "box" => camel_words(shape),
+            Some(shape) => format!("{} drawn as a {}", kind_named(kind), camel_words(shape)),
+        }
+    };
+    let vowel = said
+        .chars()
+        .next()
+        .is_some_and(|c| matches!(c.to_ascii_lowercase(), 'a' | 'e' | 'i' | 'o' | 'u'));
+    let article = if vowel && !said.starts_with("UML") {
+        "an"
+    } else {
+        "a"
+    };
+    Ok(format!("{article} {said}"))
+}
+
+/// `kindInWords` of a box of the model.
+pub(crate) fn object_kind_in_words(o: &ModelObject) -> Applied<String> {
+    kind_in_words(
+        &o.kind,
+        o.shape.as_deref(),
+        o.uml.as_ref(),
+        o.sysml.as_ref(),
+        o.svg.is_some(),
+    )
+}
+
+/// `capital`: its first letter upper case (`charAt(0).toUpperCase()`).
+fn capital(text: &str) -> String {
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => String::new(),
+    }
+}
+
+/// `kindChangeProblem`: why a box cannot become that kind, in the model's words; none when it can.
+pub(crate) fn kind_change_problem(
+    ws: &Workspace,
+    id: &str,
+    to: &BoxKind,
+) -> Applied<Option<String>> {
+    kind_change_problem_said(ws, id, to, true)
+}
+
+/// `kindChangeProblem`, said in words only where `say`: the reducer asks only whether there is one,
+/// and the words of a box (`kindInWords`) can be what the core does not say.
+fn kind_change_problem_said(
+    ws: &Workspace,
+    id: &str,
+    to: &BoxKind,
+    say: bool,
+) -> Applied<Option<String>> {
     let Some(found) = object(ws, id) else {
-        return Ok(true);
+        return Ok(Some(format!("There is no box {id}.")));
     };
     if !among(ELEMENT_KINDS, to.kind) {
-        return Ok(true);
+        let said = to
+            .kind
+            .map_or("undefined".to_string(), crate::js::value_string);
+        return Ok(Some(format!("There is no kind {said}.")));
     }
     let kind = to.kind.and_then(Value::as_str).unwrap_or_default();
-    if to.shape.is_some() && !among(BOX_SHAPES, to.shape) {
-        return Ok(true);
+    let kind_alone =
+        || -> Applied<String> { Ok(capital(&kind_in_words(kind, None, None, None, false)?)) };
+    if let Some(shape) = to.shape
+        && !among(BOX_SHAPES, Some(shape))
+    {
+        return Ok(Some(format!(
+            "There is no outline {}.",
+            crate::js::value_string(shape)
+        )));
     }
     if to.shape.is_some() && !can_have_shape(kind) {
-        return Ok(true);
+        return Ok(Some(format!(
+            "{} has no outline of its own.",
+            kind_alone()?
+        )));
     }
     let technology = trimmed_said(to.technology)?;
     if technology.as_deref().is_some_and(|t| !t.is_empty()) && !has_technology(kind) {
-        return Ok(true);
+        return Ok(Some(format!("{} has no technology.", kind_alone()?)));
     }
     let metaclass = to.uml.map(|u| u.as_str());
     if let Some(said) = metaclass
         && !said.is_some_and(|m| crate::uml_data::UML_METACLASSES.contains(&m))
     {
-        return Ok(true);
+        let said = crate::js::value_string(to.uml.expect("a metaclass given"));
+        return Ok(Some(format!("There is no UML metaclass {said}.")));
     }
     let pseudostate = metaclass == Some(Some("Pseudostate"));
     let kind_said = to.pseudostate.and_then(Value::as_str);
     if pseudostate && !kind_said.is_some_and(|k| crate::uml_data::PSEUDOSTATE_KINDS.contains(&k)) {
-        return Ok(true);
+        return Ok(Some(
+            "A pseudostate needs its kind: initial, choice, fork, join and so on.".into(),
+        ));
     }
     // `to.uml !== 'Pseudostate' && to.pseudostate !== undefined`: a kind only a pseudostate has.
     if !pseudostate && to.pseudostate.is_some() {
-        return Ok(true);
+        return Ok(Some("Only a pseudostate has a kind.".into()));
     }
     let system = to.sysml.map(|s| s.as_str());
     if let Some(said) = system
         && !said.is_some_and(crate::sysml_data::is_metaclass)
     {
-        return Ok(true);
+        let said = crate::js::value_string(to.sysml.expect("a metaclass given"));
+        return Ok(Some(format!("There is no SysML metaclass {said}.")));
     }
     // `sameKind`: the box is that kind already.
     let icon_same = match to.icon {
@@ -2544,28 +2693,113 @@ fn kind_change_refused(ws: &Workspace, id: &str, to: &BoxKind) -> Applied<bool> 
         && icon_same
         && technology_same
     {
-        return Ok(true);
+        if !say {
+            return Ok(Some(String::new()));
+        }
+        return Ok(Some(format!(
+            "\"{}\" is {} already.",
+            found.name,
+            object_kind_in_words(found)?
+        )));
     }
-    if found.sources.is_some() {
-        return Ok(true);
+    if let Some(sources) = &found.sources {
+        if !say {
+            return Ok(Some(String::new()));
+        }
+        let Some(first) = sources.first() else {
+            return Err(NotApplied::Odd("a box gathered from no source".into()));
+        };
+        return Ok(Some(format!(
+            "\"{}\" is gathered from \"{}\": its kind is what its source says.",
+            found.name, first.workspace_name
+        )));
     }
     // A port stands on the border of a box: not on one that stands in none (J109).
     let port = metaclass == Some(Some("Port")) || system == Some(Some("PortUsage"));
     if port && found.parent.is_none() {
-        return Ok(true);
+        return Ok(Some(format!(
+            "A port stands on the border of a box, and \"{}\" stands in none.",
+            found.name
+        )));
     }
     let parts = ws
         .model
         .objects
         .iter()
-        .any(|o| o.parent.as_deref() == Some(id));
+        .filter(|o| o.parent.as_deref() == Some(id))
+        .count();
     // A sticky note and a port hold nothing.
-    Ok((to.shape.and_then(Value::as_str) == Some("stickyNote") || port) && parts)
+    let holds_nothing = if to.shape.and_then(Value::as_str) == Some("stickyNote") {
+        Some("a sticky note")
+    } else if port {
+        Some("a port")
+    } else {
+        None
+    };
+    if let Some(nothing) = holds_nothing
+        && parts > 0
+    {
+        return Ok(Some(format!(
+            "\"{}\" holds {parts} {}, and {nothing} holds none.",
+            found.name,
+            if parts == 1 { "box" } else { "boxes" }
+        )));
+    }
+    Ok(None)
+}
+
+/// `droppedByKindChange`: what a box lost when it became another kind, in words.
+pub(crate) fn dropped_by_kind_change(before: &ModelObject, after: &ModelObject) -> Vec<String> {
+    let mut dropped = Vec::new();
+    if let (Some(technology), None) = (&before.technology, &after.technology) {
+        dropped.push(format!("its technology \"{technology}\""));
+    }
+    if before.external == Some(true) && after.external != Some(true) {
+        dropped.push("\"external\"".into());
+    }
+    if let (Some(instances), None) = (&before.instances, &after.instances) {
+        dropped.push(format!("its instances \"{instances}\""));
+    }
+    if before.columns.is_some() && after.columns.is_none() {
+        dropped.push("its columns".into());
+    }
+    // The keys of its data but those that say what it is.
+    let kept = |data: Option<&Value>, what: &[&str]| -> Vec<String> {
+        data.and_then(Value::as_object)
+            .map(|fields| {
+                fields
+                    .keys()
+                    .filter(|key| !what.contains(&key.as_str()))
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    for (was, now, said) in [
+        (before.uml.as_ref(), after.uml.as_ref(), "UML"),
+        (before.sysml.as_ref(), after.sysml.as_ref(), "SysML"),
+    ] {
+        let Some(was) = was else { continue };
+        let what: &[&str] = if said == "UML" {
+            &["metaclass", "kind"]
+        } else {
+            &["metaclass"]
+        };
+        let had = kept(Some(was), what);
+        let has = kept(now, what);
+        let lost = had.iter().any(|key| !has.contains(key));
+        if now.is_none() && !had.is_empty() {
+            dropped.push(format!("its {said} data"));
+        } else if lost {
+            dropped.push(format!("some of its {said} data"));
+        }
+    }
+    dropped
 }
 
 /// `changeKind`: a box made another kind; what the new kind cannot carry goes.
 pub fn change_kind<'a>(ws: &'a Workspace, id: &str, to: &BoxKind) -> Applied<Cow<'a, Workspace>> {
-    if kind_change_refused(ws, id, to)? {
+    if kind_change_problem_said(ws, id, to, false)?.is_some() {
         return Ok(Cow::Borrowed(ws));
     }
     if to.icon.is_some_and(|i| !i.is_string()) {

@@ -14,7 +14,10 @@
 mod args;
 mod describe;
 mod diagram;
+mod edit;
+mod places;
 mod read;
+mod schema;
 pub mod svg;
 
 use std::cell::RefCell;
@@ -142,14 +145,53 @@ pub const TOOLS: [&str; 104] = [
     "change_box_kind",
 ];
 
-/// The tools the core runs (slice 1 of #119: the session's state and navigation).
-pub const PORTED: [&str; 6] = [
+/// The tools the core runs: slice 1 of #119 (the session's state and navigation) and slice 2
+/// (boxes and lines, `edit::TOOLS`).
+pub const PORTED: [&str; 44] = [
     "read_diagram",
     "read_workspace",
     "open_view",
     "export_diagram",
     "read_history",
     "move_history",
+    "add_box",
+    "edit_box",
+    "delete_boxes",
+    "set_box_color",
+    "resize_box",
+    "attach_note",
+    "detach_note",
+    "add_port",
+    "tag_box",
+    "untag_box",
+    "rename_tag",
+    "delete_tag",
+    "rename_tag_group",
+    "delete_tag_group",
+    "leave_off_view",
+    "show_on_view_again",
+    "remove_boxes_from_view",
+    "place_box",
+    "duplicate_boxes",
+    "move_boxes",
+    "add_relationship",
+    "edit_relationship",
+    "set_relationship_color",
+    "set_relationship_line",
+    "delete_relationships",
+    "group_boxes",
+    "edit_group",
+    "ungroup_boxes",
+    "delete_group",
+    "create_view",
+    "set_key_meaning",
+    "set_enclosing_boundary",
+    "set_view_notation",
+    "rename_view",
+    "delete_view",
+    "move_box_into",
+    "change_box_kind",
+    "find_usages",
 ];
 
 /// How the reader looks at the tags of a workspace (J12, apps/web scene/reader.ts `TagLens`).
@@ -262,10 +304,15 @@ impl Session {
         Ok(Opened { workspace, view_id })
     }
 
-    /// The store as an agent changes it (`agentStoreOf`): logged as the agent's. A change to what
-    /// a SysML part has from its definition (`inheritedChangeProblem`) is refused there; of the
-    /// changes the ported tools make (an interaction opened), none touches one.
-    fn commit(&mut self, event: &Value, at: &str) -> Result<bool, Fault> {
+    /// The store as an agent changes it (`agentStoreOf`): logged as the agent's, and a change to
+    /// what a SysML part has from its definition (`inheritedChangeProblem`, J152) refused, judged
+    /// on the workspace with the session's view opened. Whether the change changed anything.
+    pub(crate) fn commit(&mut self, event: &Value, at: &str) -> Result<bool, Fault> {
+        let opened = self.opened()?;
+        if let Some(problem) = crate::inherited::inherited_change_problem(&opened.workspace, event)
+        {
+            return refused(problem);
+        }
         Ok(self.history.record(event, at, Some(AGENT), None)?)
     }
 
@@ -322,6 +369,9 @@ pub fn run_tool(
     };
     if !PORTED.contains(&tool) {
         return Err(Fault::Unported(format!("the tool {tool} is not ported")));
+    }
+    if let Some(ran) = edit::run(session, tool, args, at, measure) {
+        return ran;
     }
     let mut checked = Args::of(tool, args);
     match tool {
@@ -580,7 +630,7 @@ pub fn kept_json(_input: &str) -> String {
 
 /// The tools the core runs.
 pub fn tools_json(_input: &str) -> String {
-    json!(PORTED).to_string()
+    json!(PORTED.to_vec()).to_string()
 }
 
 #[derive(Deserialize)]
@@ -774,8 +824,8 @@ mod tests {
             "Tool nope not found"
         );
         assert_eq!(
-            tool(it, "add_box", json!({}))["unported"],
-            "the tool add_box is not ported"
+            tool(it, "set_box_icons", json!({}))["unported"],
+            "the tool set_box_icons is not ported"
         );
         free_json(&json!({ "handle": it }).to_string());
     }
@@ -783,6 +833,11 @@ mod tests {
     #[test]
     fn every_ported_tool_is_a_tool_of_the_reference() {
         assert!(PORTED.iter().all(|name| TOOLS.contains(name)));
+        assert_eq!(
+            PORTED[6..],
+            edit::TOOLS,
+            "slice 2's tools are those `edit` runs"
+        );
     }
 
     #[test]

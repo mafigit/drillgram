@@ -13,9 +13,11 @@ expect() {
   fi
 }
 
-# The service worker is asked for anew every time: it says which build is the current one.
-curl -fsS -D - -o /dev/null "$APP/sw.js" | tr -d '\r' | grep -qi '^cache-control: no-cache$' ||
-  { echo "/sw.js is kept by the browser" >&2; exit 1; }
+# The service worker is asked for anew every time: it says which build is the current one. What
+# it answered is said when it fails: a failure seen once on CI (2026-12-21) left nothing to read.
+sw=$(curl -fsS -D - -o /dev/null "$APP/sw.js" | tr -d '\r') || sw="(curl failed: $sw)"
+printf '%s\n' "$sw" | grep -qi '^cache-control: no-cache$' ||
+  { printf '/sw.js is kept by the browser; it answered:\n%s\n' "$sw" >&2; exit 1; }
 expect /manifest.webmanifest "$(answer "$APP/manifest.webmanifest")" 200
 expect /THIRD-PARTY-NOTICES.txt "$(answer "$APP/THIRD-PARTY-NOTICES.txt")" 200
 expect /tech-icons/NOTICE.txt "$(answer "$APP/tech-icons/NOTICE.txt")" 200

@@ -17,7 +17,7 @@ fn apply_loads_an_example_as_the_web_does() {
 
 #[test]
 fn every_function_of_the_web_is_there() {
-    for name in ["apply", "roundtrip", "replay", "parse_history", "ported", "history_open", "history_adopt", "history_fork", "history_free", "history_do", "history_view", "history_kept"] {
+    for name in ["apply", "roundtrip", "replay", "parse_history", "ported", "history_open", "history_adopt", "history_fork", "history_free", "history_do", "history_view", "history_kept", "drill_down", "breadcrumb", "read_workspace_file"] {
         let answer: Value = serde_json::from_str(&ask(name, "{}")).unwrap_or(Value::Null);
         assert!(answer.is_object() || answer.is_array(), "{name} answers JSON");
         assert_ne!(answer.get("error").and_then(Value::as_str), Some(&*format!("no function {name}")), "{name} is known");
@@ -49,4 +49,47 @@ fn a_request_that_is_not_utf8_is_an_error() {
     let text = unsafe { std::str::from_utf8(std::slice::from_raw_parts(answer, len)).unwrap().to_string() };
     unsafe { dg_free(answer, len) };
     assert_eq!(text, r#"{"error":"the request is not UTF-8"}"#);
+}
+
+fn example_workspace() -> Value {
+    serde_json::from_str::<Value>(&ask("apply", &example())).unwrap()["workspace"].clone()
+}
+
+#[test]
+fn drill_down_opens_the_view_inside_a_box_as_the_web_does() {
+    let request = json!({ "workspace": example_workspace(), "view": "landscape", "box": "WebShop" }).to_string();
+    let answer = ask("drill_down", &request);
+    assert_eq!(answer, drillgram_core::wasm::drill_down_json(&request));
+    let said: Value = serde_json::from_str(&answer).unwrap();
+    assert_eq!(said["viewId"], "inside-WebShop", "{answer:.200}");
+    assert!(said["workspace"]["views"].is_array());
+}
+
+#[test]
+fn drill_down_from_a_view_that_is_not_there_opens_none() {
+    let request = json!({ "workspace": example_workspace(), "view": "gone", "box": "WebShop" }).to_string();
+    assert_eq!(ask("drill_down", &request), r#"{"none":true}"#);
+}
+
+#[test]
+fn breadcrumb_leads_from_the_overview_down_as_the_web_does() {
+    let request = json!({ "workspace": example_workspace(), "view": "inside-WebShop" }).to_string();
+    let answer = ask("breadcrumb", &request);
+    assert_eq!(answer, drillgram_core::wasm::breadcrumb_json(&request));
+    let ids: Vec<Value> = serde_json::from_str::<Value>(&answer).unwrap().as_array().unwrap().iter().map(|crumb| crumb["viewId"].clone()).collect();
+    assert_eq!(ids, [json!("landscape"), json!("inside-WebShop")], "{answer}");
+}
+
+#[test]
+fn read_workspace_file_reads_a_file_and_refuses_one_that_is_none() {
+    let refused: Value = serde_json::from_str(&ask("read_workspace_file", "not a workspace")).unwrap();
+    assert!(refused["refused"].is_string(), "{refused}");
+    assert_eq!(ask("read_workspace_file", "[]"), drillgram_core::wasm::read_workspace_file_json("[]"));
+    let file = json!({ "format": "drillgram-workspace", "version": 1, "name": " Shop ", "entries": [
+        { "type": "cleared" },
+        { "id": "e1", "type": "change", "at": "2026-12-21T10:00:00.000Z", "event": { "type": "exampleLoaded", "edition": 2 } },
+    ] }).to_string();
+    let read: Value = serde_json::from_str(&ask("read_workspace_file", &file)).unwrap();
+    assert_eq!(read["name"], "Shop");
+    assert_eq!(read["entries"].as_array().map(Vec::len), Some(1), "{read}");
 }

@@ -513,7 +513,7 @@ pub fn set_view<'a>(
 
 /// `canMoveSysmlView`: an added view of SysML data, to a box that is there and holds views, not
 /// the one it is of; or to the Overview.
-fn can_move(ws: &Workspace, view: &View, into: Option<&str>) -> bool {
+pub(crate) fn can_move(ws: &Workspace, view: &View, into: Option<&str>) -> bool {
     if view.sysml.is_none()
         || view.name.is_none()
         || view.flow.is_some()

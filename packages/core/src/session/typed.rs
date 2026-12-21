@@ -141,6 +141,42 @@ fn interaction_id(text: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
+/// `interactionId`: an interaction of the workspace by its id (J116),
+/// `z.string().trim().regex(INTERACTION_ID).max(200)`.
+pub(crate) fn interaction() -> Schema {
+    Schema::Matching {
+        trim: true,
+        pattern: (interaction_id, "^[A-Za-z0-9_-]+$"),
+        max: Some(200.0),
+    }
+}
+
+/// `SYSML_VIEW_METACLASSES`.
+const SYSML_VIEW_METACLASSES: &[&str] = &["ViewUsage", "ViewDefinition"];
+
+/// `sysmlView`: what a view is in SysML v2 (SysML 8/10), as `create_view` takes it.
+pub(crate) fn sysml_view() -> Schema {
+    let texts = || Schema::Array {
+        item: Box::new(uml_text()),
+        min: None,
+        max: None,
+        refines: Vec::new(),
+    };
+    Schema::Object {
+        fields: vec![
+            ("metaclass", Schema::Enum(SYSML_VIEW_METACLASSES).optional()),
+            ("expose", ids().optional()),
+            ("type", uml_text().optional()),
+            ("render", uml_text().optional()),
+            ("filters", texts().optional()),
+            ("viewpoints", texts().optional()),
+            ("doc", Schema::text(None, 20_000.0).nullable().optional()),
+            ("aliases", texts().optional()),
+        ],
+        refines: Vec::new(),
+    }
+}
+
 /// `umlAttribute`: an attribute of a classifier, a tag of a stereotype.
 pub(crate) fn uml_attribute() -> Schema {
     object(vec![
@@ -208,15 +244,7 @@ pub(crate) fn uml_box() -> Schema {
             ("multiplicity", multiplicity().optional()),
             ("provided", list(uml_text(), 50.0).optional()),
             ("required", list(uml_text(), 50.0).optional()),
-            (
-                "interaction",
-                Schema::Matching {
-                    trim: true,
-                    pattern: (interaction_id, "^[A-Za-z0-9_-]+$"),
-                    max: Some(200.0),
-                }
-                .optional(),
-            ),
+            ("interaction", interaction().optional()),
         ],
         refines: vec![(
             |uml| {

@@ -19,6 +19,7 @@ mod edit;
 mod places;
 mod read;
 mod schema;
+mod story;
 pub mod svg;
 mod typed;
 
@@ -148,9 +149,10 @@ pub const TOOLS: [&str; 104] = [
 ];
 
 /// The tools the core runs: slice 1 of #119 (the session's state and navigation), slice 2
-/// (boxes and lines, `edit::TOOLS`) and slice 3a (comments, decisions, stereotypes and the model's
-/// reads, `about::TOOLS`).
-pub const PORTED: [&str; 63] = [
+/// (boxes and lines, `edit::TOOLS`), slice 3a (comments, decisions, stereotypes and the model's
+/// reads, `about::TOOLS`) and slice 3b (flows, sequence and timing diagrams, a state's regions,
+/// `story::TOOLS`).
+pub const PORTED: [&str; 84] = [
     "read_diagram",
     "read_workspace",
     "open_view",
@@ -214,6 +216,27 @@ pub const PORTED: [&str; 63] = [
     "define_stereotype",
     "apply_stereotype",
     "delete_constraint",
+    "create_flow",
+    "add_flow_step",
+    "edit_flow_step",
+    "move_flow_step",
+    "delete_flow_step",
+    "set_flow_style",
+    "create_interaction",
+    "add_message",
+    "edit_message",
+    "move_message",
+    "delete_message",
+    "add_fragment",
+    "edit_fragment",
+    "delete_fragment",
+    "add_state_change",
+    "edit_state_change",
+    "delete_state_change",
+    "add_time_constraint",
+    "delete_time_constraint",
+    "set_timeline",
+    "add_region",
 ];
 
 /// How the reader looks at the tags of a workspace (J12, apps/web scene/reader.ts `TagLens`).
@@ -397,6 +420,9 @@ pub fn run_tool(
         return Err(Fault::Unported(format!("the tool {tool} is not ported")));
     }
     if let Some(ran) = edit::run(session, tool, args, at, measure) {
+        return ran;
+    }
+    if let Some(ran) = story::run(session, tool, args, at) {
         return ran;
     }
     let given = about::Given { at, day, ids };
@@ -881,9 +907,14 @@ mod tests {
             "slice 2's tools are those `edit` runs"
         );
         assert_eq!(
-            PORTED[44..],
+            PORTED[44..63],
             about::TOOLS,
             "slice 3a's tools are those `about` runs"
+        );
+        assert_eq!(
+            PORTED[63..],
+            story::TOOLS,
+            "slice 3b's tools are those `story` runs"
         );
     }
 

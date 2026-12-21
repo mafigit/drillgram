@@ -25,7 +25,7 @@ use crate::text::Measure;
 use crate::text::card::{CardText, card_room};
 
 /// A box of the model by its id (`box`).
-fn box_of<'w>(ws: &'w Workspace, id: &str) -> Result<&'w ModelObject, Fault> {
+pub(crate) fn box_of<'w>(ws: &'w Workspace, id: &str) -> Result<&'w ModelObject, Fault> {
     crate::boxes::object(ws, id).ok_or_else(|| Fault::Refused(format!("Unknown box: {id}.")))
 }
 
@@ -39,7 +39,10 @@ fn visible(view: &View, id: &str) -> Result<(), Fault> {
 }
 
 /// A relationship of the model by its id (`relationship`).
-fn relationship<'w>(ws: &'w Workspace, id: &str) -> Result<&'w crate::model::Connection, Fault> {
+pub(crate) fn relationship<'w>(
+    ws: &'w Workspace,
+    id: &str,
+) -> Result<&'w crate::model::Connection, Fault> {
     ws.model
         .connections
         .iter()
@@ -93,11 +96,11 @@ fn tag_group(ws: &Workspace, id: &str) -> Result<(), Fault> {
 }
 
 /// An argument as text; the schema gave it as one.
-fn text<'a>(args: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
+pub(crate) fn text<'a>(args: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
     args.get(key).and_then(Value::as_str)
 }
 
-fn texts(args: &Map<String, Value>, key: &str) -> Vec<String> {
+pub(crate) fn texts(args: &Map<String, Value>, key: &str) -> Vec<String> {
     args.get(key)
         .and_then(Value::as_array)
         .map(|list| {
@@ -109,7 +112,7 @@ fn texts(args: &Map<String, Value>, key: &str) -> Vec<String> {
 }
 
 /// The keys of an event with the values given, those left out (`undefined`) not written.
-fn event(pairs: Vec<(&str, Option<Value>)>) -> Value {
+pub(crate) fn event(pairs: Vec<(&str, Option<Value>)>) -> Value {
     let mut out = Map::new();
     for (key, value) in pairs {
         if let Some(value) = value {
@@ -119,12 +122,12 @@ fn event(pairs: Vec<(&str, Option<Value>)>) -> Value {
     Value::Object(out)
 }
 
-fn changed(yes: bool) -> Value {
+pub(crate) fn changed(yes: bool) -> Value {
     json!({ "changed": yes })
 }
 
 /// What a tool gives an agent: the JSON of a value of the model.
-fn value<T: serde::Serialize>(of: &T) -> Value {
+pub(crate) fn value<T: serde::Serialize>(of: &T) -> Value {
     serde_json::to_value(of).expect("it is JSON")
 }
 
@@ -242,11 +245,17 @@ fn opt_text(value: Option<&Value>) -> Option<String> {
 /// `umlNamesKnown`: what a box's UML data names that must be there, an interaction overview's
 /// node its interaction (J116).
 pub(crate) fn uml_names_known(ws: &Workspace, uml: Option<&Value>) -> Result<(), Fault> {
-    let Some(Value::String(id)) = uml.and_then(|u| u.get("interaction")) else {
-        return Ok(());
-    };
+    match uml.and_then(|u| u.get("interaction")) {
+        Some(Value::String(id)) => known_interaction(ws, id),
+        _ => Ok(()),
+    }
+}
+
+/// `knownInteraction`: an interaction a node or a ref names (J116), one of the workspace; said with
+/// the ones there are when it is none.
+pub(crate) fn known_interaction(ws: &Workspace, id: &str) -> Result<(), Fault> {
     let interactions = ws.interactions.as_ref();
-    if interactions.is_some_and(|all| all.contains_key(id.as_str())) {
+    if interactions.is_some_and(|all| all.contains_key(id)) {
         return Ok(());
     }
     // `Object.keys`: those that are array indices first.
@@ -1354,7 +1363,10 @@ fn frames(session: &mut Session, tool: &'static str, args: Option<&Value>, at: &
 }
 
 /// The summary of a view of the open workspace, by its id, after a change.
-fn summary_of(session: &mut Session, find: impl Fn(&Workspace) -> Option<&View>) -> Answered {
+pub(crate) fn summary_of(
+    session: &mut Session,
+    find: impl Fn(&Workspace) -> Option<&View>,
+) -> Answered {
     let now = session.opened()?;
     let Some(view) = find(&now.workspace) else {
         return Ok(json!({}));
@@ -1363,9 +1375,6 @@ fn summary_of(session: &mut Session, find: impl Fn(&Workspace) -> Option<&View>)
 }
 
 fn create_view(session: &mut Session, args: Option<&Value>, at: &str) -> Answered {
-    if args.and_then(|a| a.get("sysml")).is_some() {
-        return Err(Fault::Unported("create_view with sysml".into()));
-    }
     let schema = Schema::Object {
         fields: vec![
             ("name", Schema::text(Some(1.0), 200.0).optional()),
@@ -1379,6 +1388,7 @@ fn create_view(session: &mut Session, args: Option<&Value>, at: &str) -> Answere
                 "notation",
                 Schema::Enum(&["umlCommunication", "umlTiming"]).optional(),
             ),
+            ("sysml", super::typed::sysml_view().optional()),
             ("view_id", id().optional()),
             (
                 "inside_box_id",
@@ -1418,14 +1428,43 @@ fn create_view(session: &mut Session, args: Option<&Value>, at: &str) -> Answere
         ],
     };
     let args = parse_args("create_view", &schema, args)?;
-    if args.contains_key("view_id") {
-        return Err(Fault::Unported("create_view of a SysML view made".into()));
-    }
-    if args.contains_key("interaction_id") {
-        return Err(Fault::Unported("create_view of an interaction".into()));
+    if let Some(target) = text(&args, "view_id") {
+        return sysml_view_changed(session, &args, target, at);
     }
     let opened = session.opened()?;
     let (ws, view_id) = (&opened.workspace, opened.view_id.clone());
+    if let Some(shown) = text(&args, "interaction_id") {
+        // A communication diagram (J112) or a timing diagram (J115) of an interaction: beside a
+        // view that shows it, where its lifelines stand.
+        let showing = |v: &&View| v.interaction.as_deref() == Some(shown);
+        let beside = ws
+            .views
+            .iter()
+            .filter(showing)
+            .find(|v| !crate::communication::is_communication_view(Some(v)))
+            .or_else(|| ws.views.iter().find(showing));
+        known_interaction(ws, shown)?;
+        let change = event(vec![
+            ("type", Some(json!("viewAdded"))),
+            ("view", Some(json!(beside.map_or(&view_id, |v| &v.id)))),
+            ("name", args.get("name").cloned()),
+            ("copy", Some(json!(false))),
+            ("interaction", Some(json!(shown))),
+            ("notation", args.get("notation").cloned()),
+        ]);
+        if !session.commit(&change, at)? {
+            let drawing = match text(&args, "notation") {
+                Some("umlTiming") => "timing diagram",
+                _ => "communication diagram",
+            };
+            return refused(format!(
+                "The {drawing} could not be added: a lifeline of {shown} cannot stand on a view of this box."
+            ));
+        }
+        let made = summary_of(session, |w| w.views.last())?;
+        navigate_to(session, &made, &view_id)?;
+        return Ok(made);
+    }
     if let Some(focus) = text(&args, "context_of") {
         let of = box_of(ws, focus)?;
         let of_name = of.name.clone();
@@ -1447,8 +1486,34 @@ fn create_view(session: &mut Session, args: Option<&Value>, at: &str) -> Answere
         navigate_to(session, &made, &view_id)?;
         return Ok(made);
     }
-    let change =
+    // A SysML v2 view (SysML 8/10): its data, and the boxes it exposes on it.
+    let mut change =
         json!({ "type": "viewAdded", "view": view_id, "name": args["name"], "copy": args["copy"] });
+    if let Some(Value::Object(sysml)) = args.get("sysml") {
+        let expose = texts(sysml, "expose");
+        for one in &expose {
+            box_of(ws, one)?;
+        }
+        if sysml
+            .get("filters")
+            .and_then(Value::as_array)
+            .is_some_and(|f| !f.is_empty())
+        {
+            return Err(Fault::Unported(
+                "create_view of a SysML view with filters: the SysML text's evaluator works them out (sysmlViewFiltered)".into(),
+            ));
+        }
+        let mut data: Map<String, Value> = sysml
+            .iter()
+            .filter(|(key, _)| *key != "expose" && *key != "filters")
+            .map(|(key, v)| (key.clone(), v.clone()))
+            .collect();
+        if !data.contains_key("metaclass") {
+            data.insert("metaclass".into(), json!("ViewUsage"));
+        }
+        change["sysml"] = Value::Object(data);
+        change["expose"] = json!(expose);
+    }
     if !session.commit(&change, at)? {
         return Ok(changed(false));
     }
@@ -1457,8 +1522,84 @@ fn create_view(session: &mut Session, args: Option<&Value>, at: &str) -> Answere
     Ok(made)
 }
 
+/// `create_view` with `view_id`: a SysML view changed after it is made (SysML 8/10), moved into a
+/// box (or to the Overview, `''`) with the views inside it.
+fn sysml_view_changed(
+    session: &mut Session,
+    args: &Map<String, Value>,
+    target_id: &str,
+    at: &str,
+) -> Answered {
+    let opened = session.opened()?;
+    let ws = &opened.workspace;
+    let Some(target) = ws
+        .views
+        .iter()
+        .find(|v| v.id == target_id)
+        .filter(|v| v.sysml.is_some())
+    else {
+        return refused(format!(
+            "{target_id} is no SysML view: create_view with a name and sysml makes one."
+        ));
+    };
+    let into = text(args, "inside_box_id");
+    if let Some(into) = into.filter(|i| !i.is_empty()) {
+        box_of(ws, into)?;
+    }
+    // `into || undefined`: the Overview.
+    let to = into.filter(|i| !i.is_empty());
+    let moves = into.is_some() && to != target.scope.as_deref();
+    if moves && !crate::sysml_views::can_move(ws, target, to) {
+        return refused(format!(
+            "{} cannot move there: only an added SysML view moves, into a box that is no port or sticky note.",
+            target.name.as_deref().unwrap_or(&target.id)
+        ));
+    }
+    if let Some(sysml) = args.get("sysml") {
+        if sysml.get("expose").is_some() {
+            return refused(
+                "expose names the boxes of a new view: place_box and remove_boxes_from_view change the boxes on this one.",
+            );
+        }
+        return Err(Fault::Unported(
+            "create_view changing a SysML view's data: the SysML text's parser reads the change (sysmlViewChangeProblem, sysmlViewFiltered)".into(),
+        ));
+    }
+    let mut made = false;
+    if moves {
+        let change = event(vec![
+            ("type", Some(json!("viewMoved"))),
+            ("view", Some(json!(target.id))),
+            ("into", to.map(|i| json!(i))),
+        ]);
+        made = session.commit(&change, at)?;
+    }
+    let now = session.opened()?;
+    let Some(view) = now.workspace.views.iter().find(|v| v.id == target_id) else {
+        return Err(Fault::Unported("a SysML view gone after it moved".into()));
+    };
+    let Value::Object(mut said) = super::read::view_summary(&now.workspace, view)? else {
+        unreachable!("a summary is an object");
+    };
+    // `Object.keys(positions)`: those that are array indices first.
+    let boxes: Vec<String> =
+        crate::uml_data::js_object(view.positions.keys().map(|k| (k.clone(), Value::Null)))
+            .into_iter()
+            .map(|(key, _)| key)
+            .collect();
+    said.insert("boxes".into(), json!(boxes));
+    let mut out = Map::new();
+    out.insert("changed".into(), json!(made));
+    out.extend(said);
+    Ok(Value::Object(out))
+}
+
 /// Opens the view a tool made, where the session still shows the view it was asked on.
-fn navigate_to(session: &mut Session, made: &Value, asked_on: &str) -> Result<(), Fault> {
+pub(crate) fn navigate_to(
+    session: &mut Session,
+    made: &Value,
+    asked_on: &str,
+) -> Result<(), Fault> {
     if let Some(Value::String(id)) = made.get("id")
         && session.opened()?.view_id == asked_on
     {

@@ -106,7 +106,12 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    families starting from a history with more of what they work on (decisions, constraints,
    profiles, UML classes, SysML requirements) recorded after its cursor; the comments are compared
    too, and the reference's `crypto.randomUUID` and clock are stubbed so that both sides make the
-   same ids and day. Each ported tool by hand too, with its refusals, and
+   same ids and day. Slice 3b's tools likewise (flows, interactions, timing, fragments, regions,
+   SysML views, arguments), each family starting from a history with what it works on recorded
+   after its cursor (a flow with steps along a relationship, a sequence diagram with lifelines,
+   messages and fragments and a class with operations, a timing diagram with state changes, a
+   composite state with states inside it, a SysML view), each new tool and `create_view` answered
+   at least once. Each ported tool by hand too, with its refusals, and
    headless.spec.ts's cases that start with `add_box` on the core. `sessionNotPorted.json` is the
    ratchet: exactly the tools of `agentTools` the core does not port; it may only shrink.
 
@@ -420,10 +425,11 @@ its room from the core's text layout. Every change goes through `Session::commit
 what a SysML part has from its definition (`inheritedChangeProblem`, `inherited.rs`) as
 `agentStoreOf` does. A box's or a relationship's UML or SysML data given whole is parsed by
 agentTools.ts's schemas (`typed.rs`; `z.record` and `.regex` in `schema.rs`) and tidied as the
-model keeps it (slice 3a). Not ported: `set_box_icons` (the catalogue of icons is the client's),
-`create_view` of SysML views and interactions, and the room of a card whose text the core's layout
-does not measure yet (Markdown, UML compartments, SysML compartments, code elements, tables): such
-a call answers `{unported}`, so UML or SysML given to a box placed on the open view does too.
+model keeps it (slice 3a). `create_view` of SysML views and of interactions came with slice 3b
+(below). Not ported: `set_box_icons` (the catalogue of icons is the client's), and the room of a
+card whose text the core's layout does not measure yet (Markdown, UML compartments, SysML
+compartments, code elements, tables): such a call answers `{unported}`, so UML or SysML given to a
+box placed on the open view does too.
 
 Ported in slice 3a (`about.rs`, `about::TOOLS`): comments (read, add, reply, resolve, delete: kept
 beside the history, no change of the diagram), architecture decisions (list, read, add, edit,
@@ -438,6 +444,25 @@ few ids answers `{unported}`. Not ported: `add_constraint`, `edit_constraint` an
 `check_constraints`, which need OCL in the core: model/uml/ocl.ts's parser (its words for what does
 not parse are the answer) and the evaluator, a slice of their own. A stereotype applied to a box
 placed on the open view needs the room of a card of UML (above).
+
+Ported in slice 3b (`story.rs`, `story::TOOLS`): flows (made, of the open view's scope or inside a
+box; steps added along a relationship whose ends can both stand on the flow, edited, moved,
+deleted; the style), sequence diagrams (made with their first lifelines, UML's or SysML's
+notation; messages added at a row or into an operand, edited, moved, deleted, an operation held to
+those the receiver's class offers with those it inherits, `callableOperations`; combined
+fragments and refs naming an interaction added, edited, deleted), timing diagrams (state changes
+added, moved, restated, deleted; time constraints added and deleted; a band drawn as a state line
+or a value lifeline) and the regions of a composite state (a frame on the view inside it around
+its own states). `create_view` makes a view of an interaction (a communication or a timing
+diagram, beside a view that shows it), a SysML view with its data and the boxes it exposes, and
+moves a SysML view into a box or to the Overview (`edit.rs`). What these change is the reducer's
+(`boxes.rs`, `interactions.rs`, `timing.rs`, `frames.rs`, `sysml_views.rs`); what they answer is
+read as `read_diagram` reads it (`read.rs`: `stepsOf`, `interactionOf`).
+Not ported: a SysML view made with filters, and a SysML view's data changed after it is made
+(`create_view` with `view_id` and `sysml`): both need the SysML text's parser and evaluator
+(`sysmlViewChangeProblem`, `sysmlViewFiltered`, which the reference runs in a worker), a slice of
+their own; they answer `{unported}` before anything changes. In the seeded check only the family
+of SysML views stops there (39 of 700 starts on 2026-12-21).
 
 ## What the apps ask besides the log (#115)
 

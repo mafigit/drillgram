@@ -71,7 +71,7 @@ pub(crate) fn view_summary(ws: &Workspace, of: &View) -> Result<Value, Fault> {
 }
 
 /// `stepsOf`: the steps of a flow, numbered, each with its relationship and its ends.
-fn steps_of(ws: &Workspace, of: &View) -> Vec<Value> {
+pub(crate) fn steps_of(ws: &Workspace, of: &View) -> Vec<Value> {
     let Some(flow) = &of.flow else {
         return Vec::new();
     };
@@ -626,7 +626,7 @@ fn truthy(value: Option<&Value>) -> bool {
 }
 
 /// `interactionOf`: the interaction of a sequence, communication or timing diagram as an agent reads it.
-fn interaction_of(ws: &Workspace, of: &View) -> Result<Option<Value>, Fault> {
+pub(crate) fn interaction_of(ws: &Workspace, of: &View) -> Result<Option<Value>, Fault> {
     let Some(id) = &of.interaction else {
         return Ok(None);
     };

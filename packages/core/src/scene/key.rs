@@ -38,7 +38,7 @@ pub struct KeyInput<'a> {
 
 /// The UML classifiers (`UML_CLASSIFIERS`): a class diagram's, a use case diagram's, a component,
 /// an artifact, a profile's.
-const UML_CLASSIFIERS: &[&str] = &[
+pub(crate) const UML_CLASSIFIERS: &[&str] = &[
     "Class",
     "Interface",
     "Enumeration",

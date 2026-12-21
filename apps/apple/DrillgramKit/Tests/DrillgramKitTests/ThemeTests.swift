@@ -22,25 +22,44 @@ import Testing
     return ts.matches(of: /\{ id: '([\w-]+)', name: '[^']*', dark: (true|false)(?:, palette: '(\w+)')?/).map { (String($0.1), $0.2 == "true", $0.3.map(String.init)) }
   }
 
+  /// A theme's custom properties as the cascade has them: :root, .dark, the palette, the palette on a dark ground.
+  func cascade(_ css: String, _ web: (id: String, dark: Bool, palette: String?)) throws -> [String: String] {
+    var tokens = try block(css, ":root")
+    if web.dark { tokens.merge(try block(css, ".dark")) { _, b in b } }
+    if let palette = web.palette {
+      tokens.merge(try block(css, ".\(palette)")) { _, b in b }
+      if web.dark { tokens.merge(try block(css, ".\(palette).dark")) { _, b in b } }
+    }
+    return tokens
+  }
+
   @Test func everyThemeOfTheWebHasTheCanvasTokensOfMainCSS() throws {
     let css = try source("apps/web/src/assets/main.css")
     let themes = try webThemes()
     #expect(themes.count == 6)
     #expect(Theme.all.map(\.id) == themes.map(\.id))
     for web in themes {
-      // As the cascade has it: :root, .dark, the palette, the palette on a dark ground.
-      var tokens = try block(css, ":root")
-      if web.dark { tokens.merge(try block(css, ".dark")) { _, b in b } }
-      if let palette = web.palette {
-        tokens.merge(try block(css, ".\(palette)")) { _, b in b }
-        if web.dark { tokens.merge(try block(css, ".\(palette).dark")) { _, b in b } }
-      }
+      let tokens = try cascade(css, web)
       let theme = try #require(Theme.all.first { $0.id == web.id })
       #expect(theme.dark == web.dark, "\(web.id)")
       for name in Palette.light.keys { #expect(theme.tokens[name] == tokens[name], "\(web.id) --\(name)") }
       #expect(Set(theme.tokens.keys) == Set(Palette.light.keys), "\(web.id): the tokens the display list names")
       for name in Palette.lines.keys { #expect(theme.lines[name] == tokens["line-\(name)"], "\(web.id) --line-\(name)") }
       #expect(Set(theme.lines.keys) == Set(Palette.lines.keys))
+    }
+  }
+
+  /// An external card's ground is `--external` on the canvas (`.object-card.is-external`), lighter
+  /// than `--muted` in the dark theme, `var(--muted)` in the others; the display list says `muted`.
+  @Test func anExternalCardIsGroundedInTheExternalColourOfEveryTheme() throws {
+    let css = try source("apps/web/src/assets/main.css")
+    for web in try webThemes() {
+      let tokens = try cascade(css, web)
+      var external = try #require(tokens["external"], "\(web.id) --external")
+      if let named = external.firstMatch(of: /^var\(--([\w-]+)\)$/) { external = try #require(tokens[String(named.1)]) }
+      let theme = try #require(Theme.all.first { $0.id == web.id })
+      let drawn = try ThemedPainterTests().painted(theme)
+      #expect(try ThemedPainterTests().paper(drawn, of: "Bank") == hex(#require(Palette.colour(css: external))), "\(web.id): --external is \(external)")
     }
   }
 
@@ -67,9 +86,10 @@ import Testing
   {"model":{"objects":[
     {"id":"Customer","kind":"person","name":"Customer"},
     {"id":"Shop","kind":"softwareSystem","name":"Shop","fill":"yellow","description":"On yellow"},
-    {"id":"Note","kind":"box","name":"Remember","shape":"stickyNote","description":"Ink on paper"}],
+    {"id":"Note","kind":"box","name":"Remember","shape":"stickyNote","description":"Ink on paper"},
+    {"id":"Bank","kind":"softwareSystem","name":"Bank","external":true}],
    "connections":[{"id":"c1","from":"Customer","to":"Shop","label":"Buys from","colour":"red"}]},
-   "views":[{"id":"landscape","positions":{"Customer":{"x":40,"y":40},"Shop":{"x":40,"y":360},"Note":{"x":440,"y":40}},"connections":["c1"]}]}
+   "views":[{"id":"landscape","positions":{"Customer":{"x":40,"y":40},"Shop":{"x":40,"y":360},"Note":{"x":440,"y":40},"Bank":{"x":440,"y":360}},"connections":["c1"]}]}
   """#.utf8))
 
   let scene = Scene(workspace: ThemedPainterTests.workspace, view: "landscape", faces: faces)

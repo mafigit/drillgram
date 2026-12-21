@@ -2,16 +2,16 @@
 // the scene corpus (`pnpm scene:record` in apps/web: every view of every example and of every
 // workspace of the core's corpus, with `sceneOfView`'s answer recorded under the corpus's fixed
 // measures) drawn by the core gives the same scene, as canonical JSON. A view of a family the core
-// does not draw yet answers "not ported" and is counted, not compared; the families left are
-// listed in SCENE_NOT_PORTED (src/scene/mod.rs) and may only go.
+// does not draw yet would answer "not ported" and be counted, not compared, as long as it is
+// listed in SCENE_NOT_PORTED (src/scene/mod.rs); since interactions none is (#116, slice 3).
 import { createReadStream, existsSync, readdirSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { ROOT_VIEW_ID, applyEvent, decisionCounts, emptyWorkspace, openView } from '@drillgram/model'
-import type { TagGroup, Workspace, WorkspaceEvent } from '@drillgram/model'
+import { ROOT_VIEW_ID, applyEvent, decisionCounts, emptyWorkspace, interactionMessages, openView, validateWorkspace } from '@drillgram/model'
+import type { Interaction, TagGroup, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { sceneOfView, viewPartsOf } from '../../../../apps/web/src/scene/scene'
 import type { SceneInput } from '../../../../apps/web/src/scene/scene'
 import { canonical, firstDifference } from '../canonical'
@@ -21,7 +21,7 @@ import type { Core } from '../index'
 const SCENES = fileURLToPath(new URL('../../corpus/scenes', import.meta.url))
 
 /** The families of views the core does not draw yet (`SCENE_NOT_PORTED` in src/scene/mod.rs): this list only shrinks. */
-const NOT_PORTED = ['interaction']
+const NOT_PORTED: string[] = []
 
 /** The measure the corpus is recorded with (CORPUS_INPUT in apps/web scene/__tests__/corpus.spec.ts). */
 const CORPUS_MEASURE = { perCharacter: 7, height: 16 }
@@ -102,7 +102,7 @@ describe('the scene of a view (#116)', () => {
         if (line === '' || random() > 0.04) continue
         const { workspace, view } = JSON.parse(line) as { workspace: Workspace; view: string }
         const found = workspace.views.find((one) => one.id === view)
-        if (!found || found.interaction !== undefined) continue
+        if (!found) continue
         const boxes = workspace.model.objects.map((object) => object.id)
         const hidden = boxes.filter(() => random() < 0.15)
         const perspective: TagGroup | undefined = random() < 0.5 ? workspace.tags?.[Math.floor(random() * workspace.tags.length)] : undefined
@@ -209,7 +209,7 @@ describe('the scene of a view (#116)', () => {
         if (line === '' || touched >= 20) continue
         const { workspace, view } = JSON.parse(line) as { workspace: Workspace; view: string }
         const found = workspace.views.find((one) => one.id === view)
-        if (!found || found.interaction !== undefined) continue
+        if (!found) continue
         const parts = viewPartsOf(workspace, view, plain(workspace))
         const frameLine = parts.frameLines[0]
         const card = frameLine && parts.boxes.get(frameLine.other)
@@ -281,5 +281,191 @@ describe('the scene of a view (#116)', () => {
       const answer = core.sceneOfView({ workspace: ws, view: flow, input: { hidden, labelMeasure: CORPUS_MEASURE } })
       expect(firstDifference(answer, reference), `hidden ${hidden}`).toBeUndefined()
     }
+  })
+
+  // The corpus's interactions (#116, slice 3) never reach these: fragments nested past the depth
+  // their inset stops shrinking at, break and critical, a fragment that says what it covers, a
+  // sticky note beside the lifelines, a lifeline whose card is not on the view; a timing diagram's
+  // calls, replies, creates, destroys, a time constraint, a value too long for its span and a
+  // lifeline not on the view; SysML's event occurrences on a sequence view, of the messages and
+  // those its boxes declare, nested boxes' too.
+  describe('draws the interactions the corpus has none of as the reference does', () => {
+    const play = (events: WorkspaceEvent[], ws: Workspace) => events.reduce(applyEvent, ws)
+    const labelSize = (text: string) => ({ width: 7 * text.length, height: 16 })
+    type Drawn = { connectors: { line?: string; points: unknown[] }[]; cards: { name: string }[]; lifelines?: unknown[]; interaction?: { fragments: { depth: number; operator: string; text?: string }[]; activations: { box: { x: number } }[]; destroyed: unknown[]; events: { name: string; y: number }[] }; timing?: { bands: { id: string; style: string; changes: unknown[] }[]; constraints: { to?: number }[]; axis: { ticks: unknown[] } }; key: Record<string, unknown> & { interaction?: { messages: string[]; events?: boolean }; timing?: Record<string, boolean> } }
+    /** The reference's scene and the core's, the workspace first checked as the model checks a saved one. */
+    const compare = (ws: Workspace, view: string, hidden: string[] = []): Drawn => {
+      validateWorkspace(ws)
+      const opened = openView(ws, view)
+      const reference = JSON.parse(JSON.stringify(sceneOfView(opened, view, { reader: { hidden: new Set(hidden), notesHidden: false }, labelSize, routes: new Map(), frameRoutes: new Map(), decisions: decisionCounts(opened), iconTitle: (name) => name, locked: false })))
+      const answer = core.sceneOfView({ workspace: ws, view, input: { hidden, labelMeasure: CORPUS_MEASURE } })
+      expect(firstDifference(answer, reference), `${view} hidden ${hidden}`).toBeUndefined()
+      return reference
+    }
+    const interactionOf = (ws: Workspace, view: string): Interaction => ws.interactions![ws.views.find((v) => v.id === view)!.interaction!]!
+    const ids = (ws: Workspace, view: string) => interactionMessages(interactionOf(ws, view)).map((m) => m.id)
+    /** The workspace with the interaction of `view` changed. */
+    const withInteraction = (ws: Workspace, view: string, change: (interaction: Interaction) => Interaction): Workspace => {
+      const id = ws.views.find((v) => v.id === view)!.interaction!
+      return { ...ws, interactions: { ...ws.interactions, [id]: change(ws.interactions![id]!) } }
+    }
+    /** The workspace without the card `object` on `view`. */
+    const without = (ws: Workspace, view: string, object: string): Workspace => ({ ...ws, views: ws.views.map((v) => (v.id === view ? { ...v, positions: Object.fromEntries(Object.entries(v.positions).filter(([id]) => id !== object)) } : v)) })
+    const systems = (...names: string[]): WorkspaceEvent[] => names.map((name) => ({ type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'softwareSystem', name }))
+
+    it('a sequence diagram: nested activations, a destroy, fragments five deep, break, critical, par over what it says it covers, a ref, a sticky note', () => {
+      let ws = play([...systems('Shop', 'Bank', 'Store', 'Log'), { type: 'interactionAdded', view: ROOT_VIEW_ID, name: 'Pay', lifelines: ['Shop', 'Bank', 'Store', 'Log'] }], emptyWorkspace())
+      const view = ws.views.at(-1)!.id
+      const message = (kind: string, from: string, to: string, text: string): WorkspaceEvent => ({ type: 'messageAdded', view, kind, from, to, text } as WorkspaceEvent)
+      ws = play(
+        [
+          message('sync', 'Shop', 'Bank', 'charge()'),
+          message('sync', 'Shop', 'Bank', 'hold()'),
+          message('async', 'Bank', 'Bank', 'check the limits of the card()'),
+          message('reply', 'Bank', 'Shop', 'held'),
+          message('reply', 'Bank', 'Shop', 'charged'),
+          message('create', 'Shop', 'Log', 'new'),
+          message('sync', 'Shop', 'Store', 'reserve()'),
+          message('destroy', 'Shop', 'Store', 'drop'),
+          message('async', 'Shop', 'Store', 'late'),
+          message('destroy', 'Shop', 'Log', 'close'),
+          message('sync', 'Store', 'Bank', 'left open'),
+          { type: 'objectAdded', view, kind: 'box', name: 'Mind the bank', details: { shape: 'stickyNote' } } as WorkspaceEvent,
+        ],
+        openView(ws, view),
+      )
+      const [, , check, , , , reserve, drop] = ids(ws, view)
+      const around = (operator: string, messages: string[], guard?: string): WorkspaceEvent => ({ type: 'fragmentAdded', view, operator, operands: [{ ...(guard && { guard }), messages }] } as WorkspaceEvent)
+      ws = play(
+        [
+          around('opt', [check!], 'over the limit'),
+          around('loop', [check!]),
+          around('break', [check!], 'a guard far wider than the lifelines it stands between'),
+          around('critical', [check!]),
+          around('alt', [check!], 'deepest'),
+          { type: 'fragmentAdded', view, operator: 'par', operands: [{ guard: 'first', messages: [reserve!] }, { guard: 'second', messages: [drop!] }], covers: ['Shop', 'Store'] },
+          { type: 'fragmentAdded', view, operator: 'ref', operands: [], text: 'Audit trail' },
+        ],
+        ws,
+      )
+      const drawn = compare(ws, view)
+      // It shows what it is for.
+      expect(Math.max(...drawn.interaction!.fragments.map((f) => f.depth))).toBe(4)
+      expect(drawn.interaction!.fragments.map((f) => f.operator)).toEqual(expect.arrayContaining(['break', 'critical', 'par', 'ref']))
+      expect(drawn.interaction!.destroyed).toHaveLength(1)
+      expect(new Set(drawn.interaction!.activations.map((a) => a.box.x)).size).toBeGreaterThan(2)
+      expect(drawn.cards.map((card) => card.name)).toContain('Mind the bank')
+      expect(drawn.lifelines).toHaveLength(4)
+      expect(drawn.key.interaction!.messages).toEqual(['sync', 'async', 'create', 'destroy'])
+      compare(ws, view, ['Bank'])
+
+      // A lifeline whose card is not on the view: its messages run to nowhere, as the reference draws them.
+      const taken = without(ws, view, 'Bank')
+      const gone = compare(taken, view)
+      expect(gone.lifelines).toHaveLength(3)
+      expect(gone.connectors.some((c) => c.points.some((p) => (p as { x: unknown }).x === null))).toBe(true)
+
+      // Activations that cross: the one closed first opened last, and is drawn after the other.
+      let crossing = play([...systems('Shop', 'Bank', 'Store'), { type: 'interactionAdded', view: ROOT_VIEW_ID, name: 'Cross', lifelines: ['Shop', 'Bank', 'Store'] }], emptyWorkspace())
+      const cross = crossing.views.at(-1)!.id
+      crossing = play(
+        [
+          { type: 'messageAdded', view: cross, kind: 'sync', from: 'Shop', to: 'Bank', text: 'charge()' },
+          { type: 'messageAdded', view: cross, kind: 'sync', from: 'Shop', to: 'Store', text: 'reserve()' },
+          { type: 'messageAdded', view: cross, kind: 'reply', from: 'Store', to: 'Shop', text: 'reserved' },
+          { type: 'messageAdded', view: cross, kind: 'reply', from: 'Bank', to: 'Shop', text: 'charged' },
+        ],
+        openView(crossing, cross),
+      )
+      const crossed = compare(crossing, cross)
+      const xs = crossed.interaction!.activations.map((a) => a.box.x)
+      expect(xs).toHaveLength(2)
+      expect(xs[0]!).toBeLessThan(xs[1]!)
+    })
+
+    it('a timing diagram: calls, replies, creates and destroys at their times, a time constraint, a value too long for its span, a lifeline not on the view', () => {
+      let ws = play([...systems('Shop', 'Bank', 'Store', 'Log'), { type: 'interactionAdded', view: ROOT_VIEW_ID, name: 'Pay', lifelines: ['Shop', 'Bank', 'Store', 'Log'] }], emptyWorkspace())
+      const view = ws.views.at(-1)!.id
+      const message = (kind: string, from: string, to: string, text: string, at?: number): WorkspaceEvent => ({ type: 'messageAdded', view, kind, from, to, text, ...(at !== undefined && { at }) } as WorkspaceEvent)
+      ws = play(
+        [
+          { type: 'viewNotationSet', view, notation: 'umlTiming' },
+          message('create', 'Shop', 'Store', 'new', 1),
+          message('sync', 'Shop', 'Bank', 'charge()', 2),
+          message('reply', 'Bank', 'Shop', 'charged', 3),
+          message('async', 'Bank', 'Bank', 'check()', 5),
+          message('async', 'Store', 'Shop', 'at its row'),
+          message('async', 'Shop', 'Log', 'to what is not on the view', 4),
+          message('destroy', 'Shop', 'Store', 'drop', 9),
+          { type: 'timelineStyled', view, lifeline: 'Bank', style: 'value' },
+          { type: 'stateChangeAdded', view, lifeline: 'Shop', at: 0, state: 'idle' },
+          { type: 'stateChangeAdded', view, lifeline: 'Shop', at: 2, state: 'busy' },
+          { type: 'stateChangeAdded', view, lifeline: 'Shop', at: 7, state: 'idle' },
+          { type: 'stateChangeAdded', view, lifeline: 'Shop', at: 33, state: 'busy' },
+          { type: 'stateChangeAdded', view, lifeline: 'Bank', at: 0, state: 'ready' },
+          { type: 'stateChangeAdded', view, lifeline: 'Bank', at: 1, state: 'a value far too long for its span' },
+          { type: 'stateChangeAdded', view, lifeline: 'Bank', at: 1.5, state: 'x' },
+          { type: 'stateChangeAdded', view, lifeline: 'Log', at: 12, state: 'late' },
+          { type: 'timeConstraintAdded', view, lifeline: 'Shop', from: 0, to: 3, text: '{0..3}' },
+          { type: 'timeConstraintAdded', view, lifeline: 'Store', from: 4, text: 't = 4' },
+          { type: 'timeConstraintAdded', view, lifeline: 'Log', from: 1, to: 400, text: '{1..400}' },
+        ],
+        openView(ws, view),
+      )
+      const all = compare(ws, view)
+      expect(all.timing!.bands.map((band) => band.id)).toEqual(['Shop', 'Bank', 'Store', 'Log'])
+      // Ticks 50 apart up to 450, for a time of 400.
+      expect(all.timing!.axis.ticks).toHaveLength(10)
+      const drawn = compare(without(ws, view, 'Log'), view)
+      // It shows what it is for.
+      expect(drawn.timing!.bands.map((band) => band.id)).toEqual(['Shop', 'Bank', 'Store'])
+      expect(drawn.timing!.constraints.some((c) => c.to === undefined)).toBe(true)
+      expect(drawn.connectors.filter((c) => c.line === 'dashed')).toHaveLength(2)
+      expect(drawn.key.replies).toBe(true)
+      expect(drawn.key.interaction!.messages).toEqual(['sync', 'async', 'create', 'destroy'])
+      expect(drawn.key.timing).toEqual({ states: true, values: true, constraints: true })
+      // Ticks 5 apart up to 35, for a time of 33.
+      expect(drawn.timing!.axis.ticks).toHaveLength(8)
+      compare(without(ws, view, 'Log'), view, ['Shop'])
+    })
+
+    it("SysML's sequence view: the event occurrences of its messages and those its boxes declare, nested boxes' too; a UML sequence diagram of it only the messages'", () => {
+      const part = (name: string, view = ROOT_VIEW_ID): WorkspaceEvent => ({ type: 'objectAdded', view, kind: 'box', name, details: { sysml: { metaclass: 'PartUsage' } } } as WorkspaceEvent)
+      let ws = play([part('Driver'), part('Car')], emptyWorkspace())
+      const [driver, car] = ws.model.objects.map((o) => o.id)
+      ws = play([part('engine start', `inside-${car}`)], ws)
+      const engine = ws.model.objects.find((o) => o.name === 'engine start')!
+      expect(engine.parent).toBe(car)
+      ws = play([part('part', `inside-${engine.id}`)], ws)
+      const inner = ws.model.objects.find((o) => o.name === 'part')!
+      expect(inner.parent).toBe(engine.id)
+      ws = play([{ type: 'interactionAdded', view: ROOT_VIEW_ID, name: 'Start', lifelines: [driver!, car!], notation: 'sysmlSequence' }], ws)
+      const view = ws.views.at(-1)!.id
+      ws = play(
+        [
+          { type: 'messageAdded', view, kind: 'sync', from: driver!, to: car!, text: 'start of StartCmd' },
+          { type: 'messageAdded', view, kind: 'async', from: car!, to: car!, text: 'warm' },
+          { type: 'messageAdded', view, kind: 'reply', from: car!, to: driver!, text: 'started' },
+        ],
+        openView(ws, view),
+      )
+      const events = [{ fromEvent: 'pressed', toEvent: 'ignited' }, { toEvent: 'done' }, { fromEvent: 'started' }]
+      ws = withInteraction(ws, view, (interaction) => ({ ...interaction, fragments: interaction.fragments.map((f, i) => ({ ...f, sysml: events[i] })) }))
+      const declared: Record<string, string[]> = {
+        [driver!]: ['event occurrence waiting;'],
+        [car!]: ['event occurrence started;', 'action honk;', "then event occurrence 'stopped engine' : Stop { }", 'event occurrence ignited;', 'event occurrence started;', 'event occurrence done;'],
+        [engine.id]: ['event occurrence sparked;'],
+        [inner.id]: ['event occurrence turned;', 'event occurrence x::y;'],
+      }
+      ws = { ...ws, model: { ...ws.model, objects: ws.model.objects.map((o) => (declared[o.id] ? { ...o, sysml: { ...o.sysml!, unmapped: declared[o.id] } } : o)) } }
+      const drawn = compare(ws, view)
+      // It shows what it is for: every one of them, the nested boxes' by the way down to them.
+      expect(drawn.interaction!.events.map((e) => e.name).sort()).toEqual(
+        ['done', 'ignited', 'pressed', 'started', 'stopped engine', 'waiting', "'engine start'.sparked", "'engine start'.'part'.turned"].sort(),
+      )
+      expect(drawn.key.interaction!.events).toBe(true)
+      const uml = compare({ ...ws, views: ws.views.map((v) => (v.id === view ? { ...v, notation: 'umlSequence' as const } : v)) }, view)
+      expect(uml.interaction!.events.map((e) => e.name).sort()).toEqual(['done', 'ignited', 'pressed', 'started'])
+    })
   })
 })

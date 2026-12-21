@@ -152,6 +152,7 @@ pub(crate) struct Profile {
     pub metaclasses: Vec<(String, String)>,
 }
 
+#[derive(Clone)]
 pub(crate) struct Stereotype {
     pub id: String,
     pub name: String,

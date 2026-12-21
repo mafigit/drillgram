@@ -1,6 +1,7 @@
 // The JavaScript side of the core (src/wasm.rs is the other): requests and answers travel as JSON
 // text through the WebAssembly module's memory, as the layout engine's do.
 import type { Workspace, WorkspaceEvent } from '@drillgram/model'
+import type { ConstraintCheck, OclDocument, OclExpression, OclParsed, OclSyntaxError } from '@drillgram/model/ocl'
 
 /** What the core says to an event. */
 export type CoreAnswer =
@@ -117,8 +118,35 @@ export interface Core {
   plainLines(text: string): string[] | { unported: string }
   /** Text measured, broken and cut with the core's fonts, and the room of cards (#116, slice 5). */
   text: CoreText
+  /** OCL read, evaluated and checked (`@drillgram/model/ocl`, #119 slice 3d), to be compared on its own. */
+  ocl: CoreOcl
   /** Sessions the core keeps by handle (#119): a history, the open view, the reader's lens, and the agent's tools run on them. */
   sessions: CoreSessions
+}
+
+/** What OCL gives of one expression: its value as the hints print it, and whether it is true, or why that is undecided (`oclTruth`). */
+export type OclAnswer =
+  | { value: string; truth: boolean }
+  | { value: string; truth: 'undecided'; reason: string }
+  /** It does not parse: where and why. */
+  | { error: OclSyntaxError }
+  /** The core does not work it out: deeper or longer than it goes (src/ocl/limits.rs). */
+  | { unported: string }
+
+/** One expression to evaluate with an object or a box of the workspace as `self`; `null` without one. */
+export interface OclAsk {
+  expression: string
+  self?: string
+}
+
+/** OCL in the core, beside the reference's `parseOcl`, `parseOclExpression`, `checkConstraints` and `evaluateOcl`. */
+export interface CoreOcl {
+  parse(text: string): OclParsed<OclDocument> | { unported: string }
+  parseExpression(text: string): OclParsed<OclExpression> | { unported: string }
+  /** Every constraint of a workspace checked. */
+  check(workspace: unknown): ConstraintCheck[] | { unported: string }
+  /** Expressions evaluated in a world of a workspace: its objects (`instanceWorld`) or its boxes (`elementWorld`). */
+  evaluate(workspace: unknown, world: 'instances' | 'elements', asks: readonly OclAsk[]): OclAnswer[]
 }
 
 /** How the reader looks at the tags (J12, apps/web scene/reader.ts `TagLens`): focused, hidden, the perspective's group. */
@@ -433,6 +461,7 @@ interface CoreExports {
   session_tool(pointer: number, length: number): bigint
   session_tools(pointer: number, length: number): bigint
   session_kept(pointer: number, length: number): bigint
+  ocl(pointer: number, length: number): bigint
 }
 
 /**
@@ -462,7 +491,8 @@ export async function loadCore(source: BufferSource | Response | PromiseLike<Res
 
   function answered<T>(text: string): T {
     const answer = JSON.parse(text) as T | { error: string }
-    if (typeof answer === 'object' && answer !== null && 'error' in answer) throw new CoreError(answer.error)
+    // A text of an error is the core's own; where a text of OCL does not parse is an answer.
+    if (typeof answer === 'object' && answer !== null && 'error' in answer && typeof answer.error === 'string') throw new CoreError(answer.error)
     return answer as T
   }
 
@@ -551,6 +581,12 @@ export async function loadCore(source: BufferSource | Response | PromiseLike<Res
     sceneOfView: (request, measure) => measuredRounds(core.scene_of_view, request, measure),
     linesOfView: (workspace, view, hidden) => answered<ViewLine[]>(ask(core.lines_of_view, { workspace, view, hidden })),
     displayListOf: (request, measure) => measuredRounds(core.display_list, request, measure),
+    ocl: {
+      parse: (said) => answered(ask(core.ocl, { op: 'parse', text: said })),
+      parseExpression: (said) => answered(ask(core.ocl, { op: 'expression', text: said })),
+      check: (workspace) => answered(ask(core.ocl, { op: 'check', workspace })),
+      evaluate: (workspace, world, asks) => answered(ask(core.ocl, { op: 'evaluate', workspace, world, asks })),
+    },
     plainLines: (said) => answered<string[] | { unported: string }>(ask(core.plain_lines, { text: said })),
     sessions: {
       open: (start) => {

@@ -804,7 +804,7 @@ const METACLASS_GENERALS: &[(&str, &[&str])] = &[
     ("Constraint", &["PackageableElement"]),
 ];
 
-fn generals(metaclass: &str) -> Option<&'static [&'static str]> {
+pub(crate) fn generals(metaclass: &str) -> Option<&'static [&'static str]> {
     METACLASS_GENERALS
         .iter()
         .find(|(name, _)| *name == metaclass)

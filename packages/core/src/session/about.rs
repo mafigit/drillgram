@@ -978,7 +978,7 @@ fn extends_metaclass(stereotype: &Stereotype, metaclass: Option<&str>) -> bool {
 }
 
 /// `metaclassName`: as the palette names it.
-fn metaclass_name(metaclass: &str) -> String {
+pub(crate) fn metaclass_name(metaclass: &str) -> String {
     match metaclass {
         "InstanceSpecification" => "Object".into(),
         "Property" => "Part".into(),

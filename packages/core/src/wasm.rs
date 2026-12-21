@@ -771,3 +771,12 @@ pub unsafe extern "C" fn session_tools(ptr: *const u8, len: usize) -> u64 {
 pub unsafe extern "C" fn session_kept(ptr: *const u8, len: usize) -> u64 {
     unsafe { ask(ptr, len, crate::session::kept_json) }
 }
+
+/// A question of OCL: a text read, an expression worked out, a workspace's constraints checked.
+///
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ocl(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::ocl::ask::ocl_json) }
+}

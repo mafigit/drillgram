@@ -51,6 +51,8 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    same on every run and every machine: the property tests take their starts out of it, and on a
    seed of their own each run their floors held on one machine and failed on another (#105).
    `js/__tests__/record.spec.ts` records a few of those files twice and expects the same.
+   The same run writes every OCL text the model's tests parse and every workspace whose
+   constraints they check to `corpus/out/ocl/`, a file per test file (#119, slice 3d).
    The scenes are a corpus of their own (#112): `pnpm scene:record` in `apps/web`, after this
    one, writes the scene of every view of every example and of every workspace of `corpus/out/`
    (`sceneOfView`, about 26,000, 1 GB with what follows, a minute) and its display list
@@ -117,9 +119,27 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    hand. The reference's platform sizes a card with the core's own `cardRoom` (cardRoom.ts needs a
    page), so the two sessions agree on a room by construction: every card the reference sized in
    those cases is then held to apps/web's cardRoom.ts in Chromium (`cardProbe.ts`, below), and a
-   room the core gets wrong fails there. Each ported tool by hand too, with its refusals, and
+   room the core gets wrong fails there. Slice 3d's three tools of OCL constraints likewise, in
+   three families: on the workspaces the model's own tests check (`corpus/out/ocl/`), on the
+   corpus's histories with classes and constraints recorded after the cursor, and their arguments;
+   the texts are the model's tests', made from the grammar, or broken, and calls between them
+   change the slots, the messages and the boxes the constraints are about; floors on the results
+   that hold, break and are undecided too, and the order of the answers' keys compared as well
+   (`canonical` sorts them). By hand, every one of those workspaces is checked whole
+   and constraint by constraint, and every field an answer can have must have occurred. Each ported tool by hand too, with its refusals, and
    headless.spec.ts's cases that start with `add_box` on the core. `sessionNotPorted.json` is the
    ratchet: exactly the tools of `agentTools` the core does not port; it may only shrink.
+11. `js/__tests__/ocl.spec.ts`: OCL in the core (`src/ocl/`, slice 3d, below) against
+   `@drillgram/model/ocl` as it is, which needs no page: the tree with its positions, or what does
+   not parse and where; each value as `printOcl` prints it and what it says as a truth; every
+   check of a workspace, key for key. On every text and workspace the model's own tests use, on
+   the corpus's workspaces with a constraint, and on texts made at random from the grammar with a
+   workspace's names (`oclTexts.ts`), a quarter of them broken by a cut, a swapped or an inserted
+   token. The core is asked first: where it stops it says so, and the reference, which may never
+   end there, is not asked. `OCL_COUNTS=1` prints what was compared, from which the floors are
+   set. By hand: JavaScript's numbers and strings, order and identity, some 200 texts, most of
+   which do not parse, texts nested as deep as anyone can write, definitions and interactions
+   into one another, UML data that is not as the model writes it.
 
 "The same" is `js/canonical.ts`: keys sorted, except in records whose order the model keeps
 (positions, sizes, …: `RECORDS`), where the order is compared too.
@@ -469,9 +489,7 @@ rule set off or the hint ignored gives none), `delete_constraint`, and the model
 from the browser the client gives with each call: `ids`, fresh ids in the order the reference asks
 for them (a comment's thread, then its first comment; a reply one), and `day`, the client's own
 date for a decision (`dayOf(new Date())`; the day of `at` when none is given). A comment with too
-few ids answers `{unported}`. Not ported: `add_constraint`, `edit_constraint` and
-`check_constraints`, which need OCL in the core: model/uml/ocl.ts's parser (its words for what does
-not parse are the answer) and the evaluator, a slice of their own.
+few ids answers `{unported}`. The other tools of constraints came with OCL itself, slice 3d (below).
 
 Ported in slice 3b (`story.rs`, `story::TOOLS`): flows (made, of the open view's scope or inside a
 box; steps added along a relationship whose ends can both stand on the flow, edited, moved,
@@ -498,6 +516,35 @@ and tables. In the seeded checks of slices 2 and 3a no sequence stops any more (
 boxes of slice 2 stopped at 178 calls of 1200, the stereotypes and UML and SysML given whole of
 slice 3a at 341 and 292 of 1000); in the family of cards a sequence stops where a card's text is
 one the core does not lay out yet.
+
+Ported in slice 3d (`constraints.rs`, `constraints::TOOLS`): `add_constraint`, `edit_constraint`
+and `check_constraints`, on OCL in the core (`src/ocl/`, no crate): the parser that Chevrotain
+runs from uml/ocl.ts's grammar, by hand, with its words and places (`lex.rs`, `parse.rs`); the
+evaluator (`value.rs`, `evaluate.rs`); what `self` and `allInstances` are, and the definitions and
+states laid over the model (`objects.rs`); the checks, definitions and calls (`check.rs`,
+`definitions.rs`, `calls.rs`). `core.ocl` (`ocl` through the boundary) asks each of them alone, for
+the differential.
+
+- **Limits.** The reference has two of its own, ported exactly: a definition calling itself 64
+  deep and a range of 100,000. It has none on time (nothing to port, no clock read) and on depth
+  only its engine's stack, whose place depends on the engine and on what ran before. The core
+  counts instead (`limits.rs`): the nesting of a text, the calls in one another, and steps, which
+  stand for time and memory both. Past a limit the tool answers `{unported}` with a reason that
+  starts with `OCL `; the limits lie inside what the reference manages (100 brackets of the 156
+  Node takes, 1,500 calls in a chain of 1,793). A text is read before anything is written down, so
+  the session stays as it was.
+- **What else is `{unported}`:** an iterator's variable with no item given to it
+  (`select(a, b | …)` on one item, then `b.name`), which the reference answers in the words of a
+  TypeError; sorting by keys with no order among them; names every JavaScript object has where the
+  reference looks them up on one; UML data and interactions that are not as the model writes them.
+- **One difference on purpose.** The reference keeps its checks by the model and the interactions
+  alone, though a reason can name an interaction, whose name is its view's: checked, the view
+  renamed, checked again, it says the old name (`oclCheck.ts`, `checked`). What it says then depends
+  on what was asked before, in any session of the process. The core answers for the workspace as
+  it is, which is what the reference says when it is asked afresh; a hand case of `ocl.spec.ts`
+  shows both, and the seeded families rename no view.
+
+In the seeded check no sequence stops (3000 of 3000 calls compared in each family on 2026-12-22).
 
 ## What the apps ask besides the log (#115)
 

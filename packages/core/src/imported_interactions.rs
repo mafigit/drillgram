@@ -358,7 +358,11 @@ pub(crate) fn interaction_name<'w>(ws: &'w Workspace, id: &str) -> Option<&'w st
 
 /// `interactionOfRef`: the one interaction called as a ref's text names it, not the one the ref
 /// is in; else why none.
-fn ref_target(ws: &Workspace, text: &str, inside: Option<&str>) -> Result<String, String> {
+pub(crate) fn ref_target(
+    ws: &Workspace,
+    text: &str,
+    inside: Option<&str>,
+) -> Result<String, String> {
     let name = ref_interaction_name(text);
     if name.is_empty() {
         return Err("its text names no interaction".into());

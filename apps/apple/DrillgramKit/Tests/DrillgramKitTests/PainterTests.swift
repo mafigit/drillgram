@@ -16,6 +16,7 @@ final class Recording: Surface {
     case stroke(CGPath, CGColor, Stroke)
     case text(DrawnText, CGColor)
     case bar(CGRect)
+    case image(Icon, CGRect)
   }
 
   var calls: [Call] = []
@@ -37,10 +38,13 @@ final class Recording: Surface {
   }
   func text(_ text: DrawnText, _ colour: CGColor, halo: CGColor?) { calls.append(.text(text.moved(by: transforms.last!), colour)) }
   func bar(_ rect: CGRect, _ colour: CGColor) { calls.append(.bar(rect.applying(transforms.last!))) }
+  func image(_ icon: Icon, in rect: CGRect) { calls.append(.image(icon, rect.applying(transforms.last!))) }
 
   var texts: [DrawnText] { inks.map(\.0) }
   /// Each text drawn with its colour.
   var inks: [(DrawnText, CGColor)] { calls.compactMap { if case .text(let t, let c) = $0 { (t, c) } else { nil } } }
+  /// Each icon drawn, in its box.
+  var images: [(Icon, CGRect)] { calls.compactMap { if case .image(let i, let r) = $0 { (i, r) } else { nil } } }
   var fills: [(CGPath, CGColor)] { calls.compactMap { if case .fill(let p, let c) = $0 { (p, c) } else { nil } } }
   var strokes: [(CGPath, CGColor, Stroke)] { calls.compactMap { if case .stroke(let p, let c, let s) = $0 { (p, c, s) } else { nil } } }
 }

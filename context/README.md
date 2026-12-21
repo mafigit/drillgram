@@ -1069,7 +1069,7 @@ Project started 2026-11-03.
 - Export (J5): "Export" in the File menu saves the open diagram as SVG or PNG: the whole
   diagram, wherever the view is panned to, with its title and its key, always in the light theme.
   `src/scene/drawing.ts` draws it again from the editor's data with plain shapes and text, as a
-  display list (#113), and `src/export/svg.ts` writes that as SVG (no HTML inside), with the Geist font and the card icons put inside the file as `data:` URLs; the PNG is
+  display list (#113), and `src/export/svg.ts` writes that as SVG (no HTML inside), with the faces of Geist and Geist Mono its texts use (the static instances the page draws with, #118) and the card icons put inside the file as `data:` URLs; the PNG is
   that SVG painted on a canvas at twice its size (less for very large diagrams, so every browser
   can paint it). Mermaid (`.mmd`, a C4 diagram) and D2 (`.d2`) write the diagram as text
   (`diagramOfView` in `@drillgram/model`): its title, the opened object as a boundary around its parts,

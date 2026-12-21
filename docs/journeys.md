@@ -6243,3 +6243,23 @@ PlantUML pasted under another format is read as PlantUML. What has no place in D
 (skinparams, styles of outlines and text, hidden links, ends Drillgram does not draw, ...) is
 counted in the report, never dropped without a word. An agent's `import_diagram`, format
 `plantuml`, answers with the same words (J7).
+
+## J188 The page draws text with the fonts the core measures with
+
+Test: `apps/web/e2e/j188-static-fonts.spec.ts`
+
+1. Open the app and add a container "Shop" with the text "Takes the orders" and the
+   technology "Go".
+2. Add a piece of code (J46): "Add shape", "Code", "Add Go", the text "Total Money", a line `---`
+   and "Place() error", the title "Order".
+3. Export the diagram as SVG.
+
+Expected: every text of the page is drawn in the static instances of Geist and Geist Mono that
+the core measures text with (#118), never in the variable font, which the page no longer
+declares, nor in the system's monospaced font: "Shop" and its text in 'Geist Static', its type
+line and the members of "Order" in 'Geist Mono Static'. The page declares each subset at each
+weight the core has (Geist at 400, 500 and 600, Geist Mono at 400 and 600) under its
+`unicode-range`, and the faces the cards use have loaded. In Chromium and WebKit a text is as
+wide in the page as the core says, in every role at every weight (within 0.15 px:
+`packages/core/js/__tests__/textBrowser.spec.ts`). The SVG names the same families and carries
+the faces its texts use, as woff2 inside the file: Latin alone for a diagram written in Latin.

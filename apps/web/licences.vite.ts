@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import type { Plugin } from 'vite'
 
 // THIRD-PARTY-NOTICES.txt in every build: each package whose code or files went into the build
@@ -35,9 +36,30 @@ export function cssPackages(file: string): string[] {
 
 const LICENCE_FILE = /^(licen[cs]e|copying|notice)([.-].*)?$/i
 
-/** The notices of the packages in these folders, each once, in order of name. */
-export function noticesOf(dirs: Iterable<string>): string {
+/** A part of the build that is no package: its name for the notices, and its licence text. */
+export interface LocalNotice {
+  name: string
+  title: string
+  text: string
+}
+
+/** The page's fonts (src/assets/fonts, #118): made by packages/core/bin/fonts from the fontsource packages faces.json names. */
+const FONTS = fileURLToPath(new URL('./src/assets/fonts/', import.meta.url))
+export const isPageFont = (file: string) => /(^|\/)src\/assets\/fonts\/[^/]+\.woff2$/.test(file.replace(/\?.*$/, ''))
+export function fontNotice(): LocalNotice {
+  const described = JSON.parse(readFileSync(new URL('../../packages/core/fonts/faces.json', import.meta.url), 'utf8')) as { families: Record<string, { package: string; version: string }> }
+  const sources = Object.values(described.families).map((family) => `${family.package} ${family.version}`)
+  return {
+    name: 'Geist',
+    title: `Geist and Geist Mono, static instances made by packages/core/bin/fonts from ${sources.join(' and ')} (OFL-1.1)`,
+    text: readFileSync(join(FONTS, 'OFL.txt'), 'utf8').trim(),
+  }
+}
+
+/** The notices of the packages in these folders, and of the parts that are no package, each once, in order of name. */
+export function noticesOf(dirs: Iterable<string>, local: readonly LocalNotice[] = []): string {
   const packages = new Map<string, { title: string; files: string[] }>()
+  for (const part of local) packages.set(part.name, { title: part.title, files: [part.text] })
   for (const dir of new Set(dirs)) {
     const meta = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { name: string; version: string; license?: string }
     const files = readdirSync(dir)
@@ -63,15 +85,17 @@ export function thirdPartyNotices(): Plugin {
     apply: 'build',
     generateBundle(_, bundle) {
       const dirs = new Set<string>()
+      let fonts = false
       for (const output of Object.values(bundle)) {
         const ids = output.type === 'chunk' ? output.moduleIds : (output.originalFileNames ?? [])
         for (const id of ids) {
+          if (isPageFont(id)) fonts = true
           const found = packageOf(id)
           if (found && existsSync(join(found.dir, 'package.json'))) dirs.add(found.dir)
           else if (!found && /\.css$/.test(id.replace(/\?.*$/, '')) && existsSync(id)) for (const dir of cssPackages(id)) dirs.add(dir)
         }
       }
-      this.emitFile({ type: 'asset', fileName: 'THIRD-PARTY-NOTICES.txt', source: noticesOf(dirs) })
+      this.emitFile({ type: 'asset', fileName: 'THIRD-PARTY-NOTICES.txt', source: noticesOf(dirs, fonts ? [fontNotice()] : []) })
     },
   }
 }

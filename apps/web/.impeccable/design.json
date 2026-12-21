@@ -58,7 +58,7 @@
       "refersTo": "button-primary",
       "description": "The action that finishes a dialog; one per dialog.",
       "html": "<button class=\"ds-btn-primary\">Import</button>",
-      "css": ".ds-btn-primary { height: 32px; padding: 0 10px; border: 1px solid transparent; border-radius: 10px; background: var(--primary, oklch(0.205 0 0)); color: var(--primary-foreground, oklch(0.985 0 0)); font: 500 14px/1 'Geist Variable', sans-serif; cursor: pointer; transition: all 150ms; } .ds-btn-primary:hover { background: color-mix(in oklch, var(--primary, oklch(0.205 0 0)) 85%, transparent); } .ds-btn-primary:active { transform: translateY(1px); } .ds-btn-primary:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring, oklch(0.708 0 0)) 50%, transparent); }"
+      "css": ".ds-btn-primary { height: 32px; padding: 0 10px; border: 1px solid transparent; border-radius: 10px; background: var(--primary, oklch(0.205 0 0)); color: var(--primary-foreground, oklch(0.985 0 0)); font: 500 14px/1 'Geist Static', sans-serif; cursor: pointer; transition: all 150ms; } .ds-btn-primary:hover { background: color-mix(in oklch, var(--primary, oklch(0.205 0 0)) 85%, transparent); } .ds-btn-primary:active { transform: translateY(1px); } .ds-btn-primary:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring, oklch(0.708 0 0)) 50%, transparent); }"
     },
     {
       "name": "Toolbar Button",
@@ -74,7 +74,7 @@
       "refersTo": "button-destructive",
       "description": "Deleting or clearing: red text on a light red tint.",
       "html": "<button class=\"ds-btn-destructive\">Delete</button>",
-      "css": ".ds-btn-destructive { height: 32px; padding: 0 10px; border: 1px solid transparent; border-radius: 10px; background: color-mix(in oklch, var(--destructive, oklch(0.577 0.245 27.325)) 10%, transparent); color: var(--destructive, oklch(0.577 0.245 27.325)); font: 500 14px/1 'Geist Variable', sans-serif; cursor: pointer; transition: all 150ms; } .ds-btn-destructive:hover { background: color-mix(in oklch, var(--destructive, oklch(0.577 0.245 27.325)) 20%, transparent); } .ds-btn-destructive:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--destructive, oklch(0.577 0.245 27.325)) 20%, transparent); }"
+      "css": ".ds-btn-destructive { height: 32px; padding: 0 10px; border: 1px solid transparent; border-radius: 10px; background: color-mix(in oklch, var(--destructive, oklch(0.577 0.245 27.325)) 10%, transparent); color: var(--destructive, oklch(0.577 0.245 27.325)); font: 500 14px/1 'Geist Static', sans-serif; cursor: pointer; transition: all 150ms; } .ds-btn-destructive:hover { background: color-mix(in oklch, var(--destructive, oklch(0.577 0.245 27.325)) 20%, transparent); } .ds-btn-destructive:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--destructive, oklch(0.577 0.245 27.325)) 20%, transparent); }"
     },
     {
       "name": "Text Field",
@@ -82,7 +82,7 @@
       "refersTo": "input",
       "description": "A field of a form or dialog.",
       "html": "<input class=\"ds-input\" placeholder=\"Name\" />",
-      "css": ".ds-input { height: 32px; width: 240px; padding: 4px 10px; border: 1px solid var(--input, oklch(0.922 0 0)); border-radius: 10px; background: transparent; color: var(--foreground, oklch(0.145 0 0)); font: 400 14px/1.4 'Geist Variable', sans-serif; transition: border-color 150ms, box-shadow 150ms; } .ds-input::placeholder { color: var(--muted-foreground, oklch(0.53 0 0)); } .ds-input:focus-visible { outline: none; border-color: var(--ring, oklch(0.708 0 0)); box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring, oklch(0.708 0 0)) 50%, transparent); }"
+      "css": ".ds-input { height: 32px; width: 240px; padding: 4px 10px; border: 1px solid var(--input, oklch(0.922 0 0)); border-radius: 10px; background: transparent; color: var(--foreground, oklch(0.145 0 0)); font: 400 14px/1.4 'Geist Static', sans-serif; transition: border-color 150ms, box-shadow 150ms; } .ds-input::placeholder { color: var(--muted-foreground, oklch(0.53 0 0)); } .ds-input:focus-visible { outline: none; border-color: var(--ring, oklch(0.708 0 0)); box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring, oklch(0.708 0 0)) 50%, transparent); }"
     },
     {
       "name": "Object Card",
@@ -90,7 +90,7 @@
       "refersTo": "object-card",
       "description": "A box on the canvas: kind glyph, name, description, kind tag in mono.",
       "html": "<div class=\"ds-card\"><span class=\"ds-card-chip\">&#9632;</span><span class=\"ds-card-name\">Shop API</span><span class=\"ds-card-text\">Serves the catalogue, the basket and checkout.</span><span class=\"ds-card-type\">Container: Node.js</span></div>",
-      "css": ".ds-card { --kind: oklch(0.6 0.12 185); width: 192px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px 12px 8px; text-align: center; border: 1px solid var(--border, oklch(0.922 0 0)); border-radius: 14px; background: var(--card, oklch(1 0 0)); color: var(--card-foreground, oklch(0.145 0 0)); box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); transition: box-shadow 100ms; font-family: 'Geist Variable', sans-serif; } .ds-card:hover { box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1); } .ds-card-chip { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 6px; font-size: 10px; color: var(--kind); background: color-mix(in oklch, var(--kind) 14%, transparent); } .ds-card-name { font-size: 15px; font-weight: 600; line-height: 1.25; } .ds-card-text { font-size: 11px; line-height: 1.375; color: var(--muted-foreground, oklch(0.53 0 0)); } .ds-card-type { margin-top: 6px; font: 400 10px/1.25 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted-foreground, oklch(0.53 0 0)); }"
+      "css": ".ds-card { --kind: oklch(0.6 0.12 185); width: 192px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px 12px 8px; text-align: center; border: 1px solid var(--border, oklch(0.922 0 0)); border-radius: 14px; background: var(--card, oklch(1 0 0)); color: var(--card-foreground, oklch(0.145 0 0)); box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); transition: box-shadow 100ms; font-family: 'Geist Static', sans-serif; } .ds-card:hover { box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1); } .ds-card-chip { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 6px; font-size: 10px; color: var(--kind); background: color-mix(in oklch, var(--kind) 14%, transparent); } .ds-card-name { font-size: 15px; font-weight: 600; line-height: 1.25; } .ds-card-text { font-size: 11px; line-height: 1.375; color: var(--muted-foreground, oklch(0.53 0 0)); } .ds-card-type { margin-top: 6px; font: 400 10px/1.25 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted-foreground, oklch(0.53 0 0)); }"
     },
     {
       "name": "Floating Panel",
@@ -98,7 +98,7 @@
       "refersTo": "floating-panel",
       "description": "A tool that floats over the canvas: history, tags, hints, flows.",
       "html": "<div class=\"ds-panel\"><strong class=\"ds-panel-title\">History</strong><span class=\"ds-panel-row\">Added Shop API</span><span class=\"ds-panel-row\">Renamed Basket Cache</span></div>",
-      "css": ".ds-panel { width: 288px; display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--border, oklch(0.922 0 0)); border-radius: 18px; background: color-mix(in oklch, var(--popover, oklch(1 0 0)) 90%, transparent); color: var(--popover-foreground, oklch(0.145 0 0)); box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1); backdrop-filter: blur(8px); font: 400 14px/1.43 'Geist Variable', sans-serif; } .ds-panel-title { font-weight: 600; font-size: 16px; letter-spacing: -0.025em; } .ds-panel-row { padding: 6px 8px; border-radius: 8px; } .ds-panel-row:hover { background: var(--muted, oklch(0.97 0 0)); }"
+      "css": ".ds-panel { width: 288px; display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--border, oklch(0.922 0 0)); border-radius: 18px; background: color-mix(in oklch, var(--popover, oklch(1 0 0)) 90%, transparent); color: var(--popover-foreground, oklch(0.145 0 0)); box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1); backdrop-filter: blur(8px); font: 400 14px/1.43 'Geist Static', sans-serif; } .ds-panel-title { font-weight: 600; font-size: 16px; letter-spacing: -0.025em; } .ds-panel-row { padding: 6px 8px; border-radius: 8px; } .ds-panel-row:hover { background: var(--muted, oklch(0.97 0 0)); }"
     },
     {
       "name": "Breadcrumb",
@@ -106,7 +106,7 @@
       "refersTo": "breadcrumb",
       "description": "The levels of the map, from the Overview to the open box.",
       "html": "<nav class=\"ds-crumbs\"><a href=\"#\">Overview</a><span aria-hidden=\"true\">&rsaquo;</span><span aria-current=\"page\">Web Shop</span></nav>",
-      "css": ".ds-crumbs { display: flex; align-items: center; gap: 6px; font: 400 14px/1 'Geist Variable', sans-serif; color: var(--muted-foreground, oklch(0.53 0 0)); } .ds-crumbs a { color: inherit; text-decoration: none; border-radius: 4px; transition: color 150ms; } .ds-crumbs a:hover { color: var(--foreground, oklch(0.145 0 0)); } .ds-crumbs a:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring, oklch(0.708 0 0)) 50%, transparent); } .ds-crumbs [aria-current] { color: var(--foreground, oklch(0.145 0 0)); }"
+      "css": ".ds-crumbs { display: flex; align-items: center; gap: 6px; font: 400 14px/1 'Geist Static', sans-serif; color: var(--muted-foreground, oklch(0.53 0 0)); } .ds-crumbs a { color: inherit; text-decoration: none; border-radius: 4px; transition: color 150ms; } .ds-crumbs a:hover { color: var(--foreground, oklch(0.145 0 0)); } .ds-crumbs a:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring, oklch(0.708 0 0)) 50%, transparent); } .ds-crumbs [aria-current] { color: var(--foreground, oklch(0.145 0 0)); }"
     },
     {
       "name": "Decision Badge",
@@ -114,7 +114,7 @@
       "refersTo": "badge",
       "description": "A small round badge on a card's edge (decisions, perspectives).",
       "html": "<span class=\"ds-badge\">ADR 2</span>",
-      "css": ".ds-badge { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border: 1px solid var(--border, oklch(0.922 0 0)); border-radius: 9999px; background: var(--card, oklch(1 0 0)); color: var(--card-foreground, oklch(0.145 0 0)); font: 500 10px/1 'Geist Variable', sans-serif; box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); cursor: pointer; } .ds-badge:hover { background: var(--muted, oklch(0.97 0 0)); }"
+      "css": ".ds-badge { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border: 1px solid var(--border, oklch(0.922 0 0)); border-radius: 9999px; background: var(--card, oklch(1 0 0)); color: var(--card-foreground, oklch(0.145 0 0)); font: 500 10px/1 'Geist Static', sans-serif; box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); cursor: pointer; } .ds-badge:hover { background: var(--muted, oklch(0.97 0 0)); }"
     }
   ],
   "narrative": {

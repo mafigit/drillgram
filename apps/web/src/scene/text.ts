@@ -3,9 +3,15 @@ import type { Measure } from './display'
 // Text laid out for the display list (#113): cut and broken into lines with the measure a platform
 // passes in, as the canvas's CSS does. Spike B (#105) decides whether the core measures itself.
 
-/** The diagram's font and the monospaced one, as CSS font families, for measuring. */
-export const SANS = "'Geist Variable', Geist, ui-sans-serif, system-ui, sans-serif"
-export const MONO = "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace"
+/**
+ * The diagram's font and the monospaced one, as CSS font families, for measuring and drawing: the
+ * static instances of Geist and Geist Mono the core measures with (#118), which the page serves
+ * (assets/fonts/fonts.css, made by packages/core/bin/fonts) and main.css draws with
+ * (`--font-sans`, `--font-mono`). Named so that neither the variable font nor a Geist a machine
+ * has installed is taken for them; the rest of each list only stands in while a face loads.
+ */
+export const SANS = "'Geist Static', ui-sans-serif, system-ui, sans-serif"
+export const MONO = "'Geist Mono Static', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace"
 
 /** A text cut to a width, with "…" where it was cut. */
 export function truncate(text: string, width: number, font: string, measure: Measure): string {

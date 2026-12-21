@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""The fonts the core measures text with (#116, spike B of #105), made again from their source.
+"""The fonts the core measures text with (#116, spike B of #105), and the page draws with (#118),
+made again from their source.
 
-    packages/core/bin/fonts      writes packages/core/fonts/: the instances and faces.json
+    packages/core/bin/fonts      writes packages/core/fonts/: the instances and faces.json,
+                                 and apps/web/src/assets/fonts/: the same instances, drawn, and fonts.css
 
 Needs python3 with fontTools 4.66 and brotli (`pip install 'fonttools[woff]==4.66.1'`: the
 sources are woff2) and `pnpm install` done (the sources are devDependencies of packages/core).
@@ -17,19 +19,33 @@ What it writes, and why so:
 - A static instance per subset and weight: Geist at 400, 500 and 600, Geist Mono at 400 and 600,
   the weights of the app's fonts (src/text/roles.rs). Not the variable font: rustybuzz rounds the
   kerning deltas of a variable font at 500 and 600 to whole units, up to 0.6 px at 15 px.
-- The units scaled by 12 first (1000 to 12000 per em), then instanced: an instance's kerning and
-  advances are rounded to whole units, and a twelfth of the source's unit is below what the
-  browsers measure apart (spike B: within 0.12 px of Safari, Chrome and Core Text, mean 0.002).
+- The units scaled to 8192 per em first (from 1000), then instanced: an instance's kerning and
+  advances are rounded to whole units, and an eighth of the source's unit is below what the
+  browsers measure apart. 8192, a power of two, not 12000 (spike B, #116): FreeType, which both
+  browsers measure with on Linux, scales a font by its size over its units per em in 16.16 fixed
+  point; that is exact for a power of two at any size of whole 64ths of a pixel, and at 12000 off
+  by up to 7e-5 of a text's width (0.21 px over a title of 200 letters at 16 px, measured
+  2026-12-21; within 0.006 px at 8192, #118). 16384 would not do: Geist's widest outlines pass
+  32767 units, the most a glyph's coordinate may be.
 - One file per subset, not one merged font: a browser takes each character from the first face
   whose `unicode-range` holds it and that draws it, and shapes each run of one face alone, so
   nothing kerns across two subsets. The core itemises the same way (faces.json keeps the ranges
   in the order of index.css; the last face declared is tried first, as CSS Fonts 4 says).
 - Measuring needs no outlines: the glyphs are kept with their advances, kerning, substitutions
   and mark classes (cmap, hmtx, GSUB, GPOS, GDEF), but drawn as nothing (`glyf` empty, no
-  hinting, no names beyond the licence's). The core draws no text; a client draws with its own
-  copy of Geist. So the core grows by a few kilobytes a face instead of the outlines.
+  hinting, no names beyond the licence's). The core draws no text; a client draws with the same
+  instances drawn (below). So the core grows by a few kilobytes a face instead of the outlines.
 - faces.json: per family, the faces in the order of index.css, each with its file, its weight
   and its ranges as [first, last] code points.
+- For the page (apps/web/src/assets/fonts/, #118): the same instances with their outlines, as
+  woff2; OFL.txt, the licence as @fontsource-variable/geist gives it; and fonts.css, which
+  declares them as the families 'Geist Static' and 'Geist Mono Static' (not 'Geist Variable',
+  the variable font, nor a 'Geist' a machine may have installed), one
+  @font-face a subset and a weight, each with its subset's `unicode-range`, in the order of
+  faces.json. Made in one go with the core's, so the page draws text with the advances, kerning
+  and substitutions the core measures with: a face differs from the core's in its outlines and in
+  how the source asks to be rasterised (`gasp`, `prep`; without them Chromium on Linux laid the
+  far-out names of J9 out wider than the canvas measured them).
 """
 
 import hashlib
@@ -46,13 +62,20 @@ from fontTools.varLib.instancer import instantiateVariableFont
 
 CORE = Path(__file__).resolve().parent.parent
 OUT = CORE / "fonts"
+# The page's copies, with outlines (apps/web, #118).
+WEB = CORE.parent.parent / "apps" / "web" / "src" / "assets" / "fonts"
+# The page's families: not the variable font's name, nor one a machine may have installed.
+FAMILIES = {"sans": "Geist Static", "mono": "Geist Mono Static"}
 SOURCES = {
     "sans": ("@fontsource-variable/geist", "5.3.0", "geist", (400, 500, 600)),
     "mono": ("@fontsource-variable/geist-mono", "5.3.1", "geist-mono", (400, 600)),
 }
-UPEM = 12000
+UPEM = 8192
 # What the instances keep: what shaping and advances need, and the licence's words.
 KEEP = {"head", "hhea", "maxp", "OS/2", "hmtx", "cmap", "post", "name", "GDEF", "GPOS", "GSUB", "glyf", "loca"}
+# What the page's copies keep besides: how the source asks to be rasterised (`gasp`, and `prep`,
+# the program run before a glyph is drawn). No metrics: the page draws as the variable font drew.
+DRAWN = {"gasp", "prep"}
 # The name records kept: copyright (0), family (1), subfamily (2), version (5), licence (13, 14).
 NAMES = {0, 1, 2, 5, 13, 14}
 
@@ -71,29 +94,47 @@ def faces_of(css: str):
     return faces
 
 
-def instance(source: Path, weight: int) -> TTFont:
+def instance(source: Path, weight: int, outlines: bool = False) -> TTFont:
     # Read as woff2, written as plain TrueType (the core reads no woff2), its times as the source's.
+    # With `outlines` (the page's copy) its glyphs keep their outlines; all else is the same.
     font = TTFont(source, recalcTimestamp=False)
     font.flavor = None
     scale_upem(font, UPEM)
     font = instantiateVariableFont(font, {"wght": weight}, inplace=False, updateFontNames=False)
     font.recalcTimestamp = False
     for tag in list(font.keys()):
-        if tag != "GlyphOrder" and tag not in KEEP:
+        if tag != "GlyphOrder" and tag not in KEEP and not (outlines and tag in DRAWN):
             del font[tag]
     # No outlines: every glyph empty, its advance and side bearing in hmtx as they were.
-    glyf = font["glyf"]
-    for name in font.getGlyphOrder():
-        glyf[name] = Glyph()
+    if not outlines:
+        glyf = font["glyf"]
+        for name in font.getGlyphOrder():
+            glyf[name] = Glyph()
     font["head"].glyphDataFormat = 0
     font["post"].formatType = 3.0
     font["post"].extraNames = []
     font["post"].mapping = {}
     font["name"].names = [record for record in font["name"].names if record.nameID in NAMES]
-    font["maxp"].maxZones = 1
-    for field in ("maxTwilightPoints", "maxStorage", "maxFunctionDefs", "maxInstructionDefs", "maxStackElements", "maxSizeOfInstructions"):
-        setattr(font["maxp"], field, 0)
+    # Without a program to run, no room for one; the page's copy keeps the source's, for its `prep`.
+    if not outlines:
+        font["maxp"].maxZones = 1
+        for field in ("maxTwilightPoints", "maxStorage", "maxFunctionDefs", "maxInstructionDefs", "maxStackElements", "maxSizeOfInstructions"):
+            setattr(font["maxp"], field, 0)
     return font
+
+
+def face_rule(family: str, weight: str, file: str, ranges: str) -> str:
+    """One @font-face of the page: a subset at a weight, under its `unicode-range` as index.css gives it."""
+    return (
+        "@font-face {\n"
+        f"  font-family: '{family}';\n"
+        "  font-style: normal;\n"
+        "  font-display: swap;\n"
+        f"  font-weight: {weight};\n"
+        f"  src: url(./{file}) format('woff2');\n"
+        f"  unicode-range: {ranges};\n"
+        "}\n"
+    )
 
 
 def main() -> int:
@@ -101,9 +142,11 @@ def main() -> int:
         print(f"bin/fonts: fontTools 4.66 is asked for, {fonttools_version} found", file=sys.stderr)
         return 1
     OUT.mkdir(exist_ok=True)
-    for old in OUT.glob("*.ttf"):
+    WEB.mkdir(exist_ok=True)
+    for old in [*OUT.glob("*.ttf"), *WEB.glob("*.woff2")]:
         old.unlink()
     described = {"upem": UPEM, "families": {}}
+    rules = []
     for family, (package, version, stem, weights) in SOURCES.items():
         root = CORE / "node_modules" / package
         found = json.loads((root / "package.json").read_text())["version"]
@@ -111,7 +154,9 @@ def main() -> int:
             print(f"bin/fonts: {package} {version} is asked for, {found} found", file=sys.stderr)
             return 1
         faces = []
-        for file, ranges in faces_of((root / "index.css").read_text()):
+        css = (root / "index.css").read_text()
+        written = re.findall(r"unicode-range:\s*([^;]+);", css)
+        for (file, ranges), range_text in zip(faces_of(css), written, strict=True):
             subset = file.removeprefix(f"{stem}-").removesuffix("-wght-normal.woff2")
             source = root / "files" / file
             made = {}
@@ -120,6 +165,11 @@ def main() -> int:
                 font = instance(source, weight)
                 font.save(OUT / name, reorderTables=True)
                 made[str(weight)] = name
+                drawn = instance(source, weight, outlines=True)
+                drawn.flavor = "woff2"
+                page = f"{stem}-{subset}-{weight}.woff2"
+                drawn.save(WEB / page, reorderTables=True)
+                rules.append(face_rule(FAMILIES[family], str(weight), page, range_text.strip()))
             faces.append({
                 "subset": subset,
                 "source": file,
@@ -129,8 +179,18 @@ def main() -> int:
             })
         described["families"][family] = {"package": package, "version": version, "faces": faces}
     (OUT / "faces.json").write_text(json.dumps(described, indent=1) + "\n")
+    # The licence goes with every copy (OFL-1.1, 2): Geist's, the same holder and words as Geist Mono's.
+    (WEB / "OFL.txt").write_bytes((CORE / "node_modules" / SOURCES["sans"][0] / "LICENSE").read_bytes())
+    (WEB / "fonts.css").write_text(
+        "/* Made by packages/core/bin/fonts: do not change by hand. The static instances of Geist and Geist\n"
+        "   Mono the core measures text with (packages/core/fonts/), with their outlines, one face a subset\n"
+        "   and a weight, in the order of faces.json. SIL Open Font License 1.1 (NOTICE). */\n\n"
+        + "\n".join(rules)
+    )
     total = sum(path.stat().st_size for path in OUT.glob("*.ttf"))
     print(f"bin/fonts: {len(list(OUT.glob('*.ttf')))} instances, {total} bytes, in {OUT.relative_to(CORE.parent.parent)}")
+    total = sum(path.stat().st_size for path in WEB.glob("*.woff2"))
+    print(f"bin/fonts: {len(list(WEB.glob('*.woff2')))} faces for the page, {total} bytes, in {WEB.relative_to(CORE.parent.parent)}")
     return 0
 
 

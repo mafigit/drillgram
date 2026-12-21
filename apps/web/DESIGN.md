@@ -23,33 +23,33 @@ colors:
   note-ink: "oklch(0.268 0.007 34.298)"
 typography:
   headline:
-    fontFamily: "Geist Variable, sans-serif"
+    fontFamily: "Geist Static, sans-serif"
     fontSize: "1rem"
     fontWeight: 600
     lineHeight: 1.25
     letterSpacing: "-0.025em"
   title:
-    fontFamily: "Geist Variable, sans-serif"
+    fontFamily: "Geist Static, sans-serif"
     fontSize: "15px"
     fontWeight: 600
     lineHeight: 1.25
   body:
-    fontFamily: "Geist Variable, sans-serif"
+    fontFamily: "Geist Static, sans-serif"
     fontSize: "0.875rem"
     fontWeight: 400
     lineHeight: 1.43
   label:
-    fontFamily: "Geist Variable, sans-serif"
+    fontFamily: "Geist Static, sans-serif"
     fontSize: "0.75rem"
     fontWeight: 500
     lineHeight: 1.33
   card-text:
-    fontFamily: "Geist Variable, sans-serif"
+    fontFamily: "Geist Static, sans-serif"
     fontSize: "11px"
     fontWeight: 400
     lineHeight: 1.375
   kind-tag:
-    fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace"
+    fontFamily: "Geist Mono Static, ui-monospace, monospace"
     fontSize: "10px"
     fontWeight: 400
     lineHeight: 1.25
@@ -207,8 +207,8 @@ the full colour for the glyph. Cards themselves stay Survey Paper.
 
 ## Typography
 
-**Body Font:** Geist Variable (with sans-serif), shipped with the app, no font service.
-**Label/Mono Font:** the system mono stack (ui-monospace, SFMono-Regular, Menlo).
+**Body Font:** Geist, as the static instances at 400, 500 and 600 the core measures text with ('Geist Static', #118), shipped with the app, no font service.
+**Label/Mono Font:** Geist Mono at 400 and 600 ('Geist Mono Static'), the same for code, types and badges on every platform.
 
 **Character:** one neutral grotesque for everything a person reads, and mono only for what is
 technical: kind tags ("Container: Vue 3"), code text, counts.

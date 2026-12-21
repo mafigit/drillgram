@@ -258,16 +258,29 @@ the client measures only what the core's fonts do not draw. Spike B (2026-12-20,
 Chrome, Core Text and `rustybuzz`. `src/text/` is what came of it; apps/web does not use it yet.
 
 - **Fonts** (`fonts/`, made by `bin/fonts`, python3 with fontTools 4.66 and brotli): Geist 400,
-  500 and 600 and Geist Mono 400 and 600 as static instances, units scaled ×12 first, then
-  instanced (the variable font would have `rustybuzz` round kerning deltas at 500 and 600 to
-  whole units, up to 0.6 px). One file per subset of `@fontsource-variable/geist` 5.3.0 and
-  `geist-mono` 5.3.1 (Latin, Latin Extended, Cyrillic, Cyrillic Extended, Vietnamese; Mono also
-  Symbols 2), without outlines: 27 files, 141 KB. `faces.json` keeps each subset's
-  `unicode-range`. The core tries the faces as a browser does: the last declared first, a cluster
-  in the first face that has it all, nothing shaped across faces. OFL-1.1 (REUSE.toml, NOTICE).
+  500 and 600 and Geist Mono 400 and 600 as static instances, units scaled to 8192 an em first,
+  then instanced (the variable font would have `rustybuzz` round kerning deltas at 500 and 600 to
+  whole units, up to 0.6 px). 8192, a power of two, not the 12000 of spike B (#118): on Linux both
+  browsers measure with FreeType, which scales a font by size over units per em in 16.16 fixed
+  point, exact for a power of two, at 12000 up to 7e-5 of a text's width off (0.21 px on a title
+  of 200 letters); 16384 overflows Geist's outlines. One file per subset of
+  `@fontsource-variable/geist` 5.3.0 and `geist-mono` 5.3.1 (Latin, Latin Extended, Cyrillic,
+  Cyrillic Extended, Vietnamese; Mono also Symbols 2), without outlines: 27 files, 141 KB.
+  `faces.json` keeps each subset's `unicode-range`. The core tries the faces as a browser does:
+  the last declared first, a cluster in the first face that has it all, nothing shaped across
+  faces. OFL-1.1 (REUSE.toml, NOTICE).
+- **The page's fonts** (#118): `bin/fonts` writes the same instances with their outlines, as
+  woff2, into `apps/web/src/assets/fonts/` (27 files, 188 KB; Latin at a weight is 11 to 16 KB),
+  with `fonts.css`, which declares them as `'Geist Static'` and `'Geist Mono Static'` in the order
+  of `faces.json`, and `OFL.txt`. They differ from the core's in their outlines and in how they
+  ask to be rasterised (the source's `gasp` and `prep`: without them Chromium on Linux fitted the
+  far-out names to other widths, J9); their metrics are the core's. The page draws every text in
+  them (main.css `--font-sans`, `--font-mono`) and measures in them (scene/text.ts `SANS`,
+  `MONO`); the export puts the faces its texts use into the SVG (`export/fonts.ts`). Never edit
+  them by hand: run `bin/fonts`, which writes both sets in one go.
 - **Roles** (`roles.rs`): the 19 fonts the app writes, by name: family, weight, size. The 16 of
   drawing.ts's `FONT`, two of interactionDrawing.ts and the decision badge of ObjectNode.vue. The
-  web draws the mono roles in `ui-monospace` today; the core measures them in Geist Mono.
+  web draws and measures the mono roles in Geist Mono, as the core does (#118).
 - **Shaping** with `rustybuzz` per run, clusters with `unicode-segmentation`. Words are shaped
   apart at U+200B and U+00AD (no kerning across them), as Chromium and WebKit do.
 - **Blanks as canvas has them**: tab, newline, form feed and CR count as a space. U+2000 to
@@ -293,14 +306,15 @@ Chrome, Core Text and `rustybuzz`. `src/text/` is what came of it; apps/web does
 - **The browser check** (js/__tests__/textBrowser.spec.ts, in `pnpm test`, so in bin/ci-check's
   image with Playwright's Chromium and WebKit): widths within 0.15 px on every text the core's
   fonts draw, the same lines at the card widths, and the same card heights as cardRoom.ts's
-  probe in the page. Canvas and the probe use `geometricPrecision`: by default Chromium on Linux
-  fits glyph advances to whole pixels. On Linux both browsers take the app's variable woff2 at
-  500 and 600 with advances rounded to whole font units (FreeType), up to 1.16 px off over 80
-  letters (mean 0.014): the app's files are held to 0.15 px at 400 and in Geist Mono, every role
-  on the core's own instances. The Mac keeps the fractions (spike B).
+  probe in the page. Measured in the fonts the page serves (its own `fonts.css` and files, under
+  the families `SANS` and `MONO` name, at each role's size), every role at 400, 500 and 600 alike
+  (within 0.006 px, 2026-12-21), and in the core's own instances at ten times the size. Canvas
+  and the probe use `geometricPrecision`: by default Chromium on Linux fits glyph advances to
+  whole pixels. Before #118 the page drew with the variable woff2, which both browsers on Linux
+  take at 500 and 600 with advances rounded to whole font units (up to 1.16 px over 80 letters):
+  it was held at 400 and in Geist Mono only.
 - A client sets the font once per run: Core Text drops ligatures at run boundaries (3.5 px).
-- Open: apps/web to use it (cardRoom, scene text, the export) and SceneInput to carry it; Geist
-  Mono for the web's mono roles (a visible change); a cluster with a decomposed accent splits a
+- Open: apps/web to use it (cardRoom, scene text, the export) and SceneInput to carry it; a cluster with a decomposed accent splits a
   run where a browser composes it (up to 0.7 px; NFC first would fix it); whether Geist draws
   Greek.
 

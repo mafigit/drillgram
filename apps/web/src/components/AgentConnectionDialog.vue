@@ -299,7 +299,7 @@ onBeforeUnmount(stop)
   text-underline-offset: 3px;
 }
 .agent-help :deep(code) {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 0.85em;
 }
 .agent-help :deep(pre) {

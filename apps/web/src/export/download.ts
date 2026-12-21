@@ -1,9 +1,13 @@
-import geistLatin from '@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url'
+import fontsCss from '../assets/fonts/fonts.css?raw'
 import { DiagramFormatError, d2Format, mermaidActivityFormat, mermaidClassFormat, mermaidCommunicationFormat, mermaidFormat, mermaidSequenceFormat, mermaidStateFormat, plantumlFormat, sequenceAsD2, sequenceAsMermaid, sequenceDiagramAsD2, sysmlFormat, writableAsMermaid, workspaceAsMarkdown, writeDiagramFile, xmiFormat } from '@drillgram/model'
 import type { Diagram, DiagramFile, FlowSequence } from '@drillgram/model'
 import { iconUrl } from '../composables/useTechIcons'
 import { svgDataUrl } from '../composables/useIconPictures'
-import { diagramSvg } from './svg'
+import { displayListOf } from '../scene/drawing'
+import { MONO, SANS } from '../scene/text'
+import { facesUsed, parseFaces } from './fonts'
+import { svgOf as listSvg } from './svg'
+import type { EmbeddedFace } from './svg'
 import { writeSysmlInBackground } from '../lib/sysmlImport'
 import type { Scene } from './svg'
 
@@ -60,9 +64,25 @@ async function iconPictures(scene: Scene): Promise<Map<string, string>> {
   return new Map(names.flatMap((name, i) => (pictures[i] ? [[name, pictures[i]] as const] : [])))
 }
 
-/** Measures text in the fonts of the canvas, once they are loaded. */
-export async function measurer(): Promise<(text: string, font: string) => number> {
-  await Promise.all(['400', '500', '600'].map((weight) => document.fonts.load(`${weight} 12px "Geist Variable"`)))
+/** The faces of the page's fonts (#118), and the address the build gives each file. */
+const PAGE_FACES = parseFaces(fontsCss)
+const FONT_FILES = import.meta.glob<string>('../assets/fonts/*.woff2', { query: '?url', import: 'default', eager: true })
+const fontUrl = (file: string) => FONT_FILES[`../assets/fonts/${file}`]
+
+/** The weights of each of the page's fonts, as the stylesheet declares them. */
+const WEIGHTS = { sans: [...new Set(PAGE_FACES.filter((face) => face.family === 'sans').map((face) => face.weight))], mono: [...new Set(PAGE_FACES.filter((face) => face.family === 'mono').map((face) => face.weight))] }
+
+/**
+ * Measures text in the fonts of the canvas, once they are loaded: every weight of both, the faces
+ * of each subset that a character of `texts` needs (Latin with none), so no text is measured in a
+ * stand-in while its face is on its way.
+ */
+export async function measurer(texts = ''): Promise<(text: string, font: string) => number> {
+  const sample = texts || 'A'
+  await Promise.all([
+    ...WEIGHTS.sans.map((weight) => document.fonts.load(`${weight} 12px ${SANS}`, sample)),
+    ...WEIGHTS.mono.map((weight) => document.fonts.load(`${weight} 12px ${MONO}`, sample)),
+  ])
   const context = document.createElement('canvas').getContext('2d')
   if (!context) return (text, font) => text.length * (Number(/(\d+)px/.exec(font)?.[1] ?? 12) * 0.6)
   return (text, font) => {
@@ -71,17 +91,30 @@ export async function measurer(): Promise<(text: string, font: string) => number
   }
 }
 
-/** The open diagram as an SVG document that stands on its own. */
-export async function svgOf(scene: Scene): Promise<string> {
-  const [measure, font, icons] = await Promise.all([
-    measurer(),
-    fetchAsDataUrl(geistLatin, 'font/woff2').catch((error: unknown) => {
-      console.warn('The font is left out of the export:', error)
-      return undefined
+/** The faces a drawing's texts use, each as a `data:` URL of its file. One that does not load is left out of the file. */
+async function embeddedFaces(list: ReturnType<typeof displayListOf>): Promise<EmbeddedFace[]> {
+  const faces = await Promise.all(
+    facesUsed(list, PAGE_FACES).map(async (face) => {
+      const url = fontUrl(face.file)
+      if (!url) return undefined
+      return fetchAsDataUrl(url, 'font/woff2').then(
+        (data): EmbeddedFace => ({ name: face.name, weight: face.weight, range: face.range, url: data }),
+        (error: unknown) => {
+          console.warn(`The face ${face.file} is left out of the export:`, error)
+          return undefined
+        },
+      )
     }),
-    iconPictures(scene),
-  ])
-  return diagramSvg(scene, { measure, font, icons })
+  )
+  return faces.filter((face) => face !== undefined)
+}
+
+/** The open diagram as an SVG document that stands on its own, with the faces of the fonts its texts use. */
+export async function svgOf(scene: Scene): Promise<string> {
+  // Every character the scene holds (its keys too, which are Latin): the faces it needs load first.
+  const [measure, icons] = await Promise.all([measurer(JSON.stringify(scene)), iconPictures(scene)])
+  const list = displayListOf(scene, { measure, icons: new Set(icons.keys()) })
+  return listSvg(list, { fonts: await embeddedFaces(list), icons })
 }
 
 /** The largest picture every browser can draw: Safari stops at 16.7 million pixels. */

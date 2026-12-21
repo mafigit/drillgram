@@ -27,8 +27,8 @@
 //! tag on an end, measured as `end`), `perspective` (a perspective's badge on a card, drawn in
 //! Geist, measured as the mono `badge`), `key` (a table's key sign), `operator`, `reference` and
 //! `decision`.
-//! The web draws the mono roles in `ui-monospace` today; the core measures them in Geist Mono
-//! (spike B: `ui-monospace` is SF Mono in Safari and Menlo in Chrome, up to 36 px apart).
+//! The web draws and measures the mono roles in Geist Mono too, as the core does (#118; spike B:
+//! the `ui-monospace` it drew in before is SF Mono in Safari and Menlo in Chrome, up to 36 px apart).
 
 /// The family of a role's font.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]

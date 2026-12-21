@@ -613,7 +613,7 @@ const partOpen = (part: { title: string; modules: { at: number }[] }) =>
   text-decoration-color: currentColor;
 }
 .lesson-text :deep(code) {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 0.85em;
 }
 

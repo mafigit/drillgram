@@ -1,6 +1,7 @@
 import { FRAME, GROUP_FRAME } from '@drillgram/model'
 import type { Point } from '@drillgram/model'
 import type { Box } from './geometry'
+import { SANS } from '../../scene/text'
 
 /**
  * The most a card's name takes zoomed far out, px of the diagram (CanvasControls.vue `farName`):
@@ -17,7 +18,7 @@ export { frameTag } from '../../scene/frames'
 /** How wide a text is in a CSS font. */
 export type Measure = (text: string, font: string) => number
 
-const FONT = '"Geist Variable", sans-serif'
+const FONT = SANS
 /** Beyond the name as measured: the browser lays text out a little differently from the canvas. */
 const SLACK = 2
 

@@ -1,5 +1,5 @@
 {
- "upem": 12000,
+ "upem": 8192,
  "families": {
   "sans": {
    "package": "@fontsource-variable/geist",

@@ -1,5 +1,7 @@
-/* The font ships with the app: no request to a font service, and it works offline. */
-@import "@fontsource-variable/geist";
+/* The fonts ship with the app: no request to a font service, and they work offline. They are the
+   static instances of Geist and Geist Mono the core measures text with (#118), made by
+   packages/core/bin/fonts: the page draws every text in the fonts the core measures it in. */
+@import "./fonts/fonts.css";
 
 @import "tailwindcss";
 @import "tw-animate-css";
@@ -8,7 +10,9 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-    --font-sans: 'Geist Variable', sans-serif;
+    /* As scene/text.ts's SANS and MONO, which measure what these draw (a test holds them alike). */
+    --font-sans: 'Geist Static', ui-sans-serif, system-ui, sans-serif;
+    --font-mono: 'Geist Mono Static', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
     --font-heading: var(--font-sans);
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
@@ -1399,7 +1403,7 @@
   code {
     border-radius: var(--radius-sm);
     padding: 0 3px;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 10px;
     background: var(--muted);
   }
@@ -1879,7 +1883,7 @@
 
 .card-column-key {
   color: var(--muted-foreground);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 8.5px;
   font-weight: 600;
   text-align: center;
@@ -1907,7 +1911,7 @@
   max-width: 96px;
   overflow: hidden;
   color: var(--muted-foreground);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2004,7 +2008,7 @@
   border-radius: 9999px;
   background: color-mix(in oklch, var(--kind) 14%, transparent);
   color: var(--card-foreground);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 600;
   line-height: 1;
@@ -2014,7 +2018,7 @@
    fields and its methods, from border to border. */
 .card-text.is-code {
   padding: 6px 12px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 10.5px;
   text-align: left;
 }

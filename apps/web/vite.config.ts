@@ -39,6 +39,33 @@ const embed = (): Plugin => ({
   },
 })
 
+/**
+ * The page's fonts (assets/fonts/, #118) come with the page: the Latin faces of Geist at the three
+ * weights every page writes in are asked for beside its scripts, not once its first text is laid
+ * out, so the app's first texts are drawn and measured in them, not in a stand-in that is swapped
+ * a moment later (labelSize.ts and the cards measure again when a face comes, but a text that
+ * moves is a jump). The other faces load when a text needs them.
+ */
+const PRELOADED_FONTS = /\/assets\/fonts\/geist-latin-(400|500|600)\.woff2$/
+const fontPreload = (): Plugin => {
+  let base = '/'
+  return {
+    name: 'drillgram-font-preload',
+    apply: 'build',
+    configResolved(config) {
+      base = config.base
+    },
+    transformIndexHtml: {
+      order: 'post',
+      handler(_, { bundle }) {
+        return Object.values(bundle ?? {})
+          .filter((output) => output.type === 'asset' && (output.originalFileNames ?? []).some((name) => PRELOADED_FONTS.test(`/${name}`)))
+          .map((font) => ({ tag: 'link', attrs: { rel: 'preload', href: `${base}${font.fileName}`, as: 'font', type: 'font/woff2', crossorigin: '' }, injectTo: 'head' as const }))
+      },
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
@@ -49,6 +76,7 @@ export default defineConfig({
     tailwindcss(),
     vueDevTools(),
     techIcons(),
+    fontPreload(),
     // THIRD-PARTY-NOTICES.txt: the licences of the packages in the build.
     thirdPartyNotices(),
     // Shared sessions need a meeting point for browsers: the Worker on Cloudflare, this here.
@@ -122,11 +150,16 @@ export default defineConfig({
   // Without a server the site says who runs it: the imprint and the privacy policy are pages
   // of that build alone. Who runs a server for others says their own.
   base: viewer ? './' : '/',
-  build: viewer
-    ? { rolldownOptions: { input: ['viewer.html'] } }
-    : browserOnly
-      ? { rolldownOptions: { input: ['index.html', 'imprint.html', 'privacy.html'] } }
-      : {},
+  build: {
+    // A font is a file of its own, never put inside the stylesheet: the small subsets of the page's
+    // fonts (Cyrillic Extended, Symbols 2, 3 KB) would be in every page's CSS, needed or not.
+    assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined),
+    ...(viewer
+      ? { rolldownOptions: { input: ['viewer.html'] } }
+      : browserOnly
+        ? { rolldownOptions: { input: ['index.html', 'imprint.html', 'privacy.html'] } }
+        : {}),
+  },
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

@@ -22,14 +22,16 @@ Parts of this repository and of the app built from it are under other terms:
   (https://www.shadcn-vue.com) and changed since, and apps/web/src/assets/shadcn-vue.css,
   rules copied from its 2.9.0 stylesheet: Copyright (c) 2023 unovue, MIT License (LICENSES/MIT.txt).
 
-- The Geist font, from the npm package @fontsource-variable/geist, is in every build:
-  Copyright 2024 The Geist Project Authors, SIL Open Font License 1.1.
-
 - packages/core/fonts, static instances of Geist and Geist Mono (from the npm packages
   @fontsource-variable/geist and @fontsource-variable/geist-mono) without their outlines, made by
   packages/core/bin/fonts; the core measures text with them and carries them in its WebAssembly
   module, which is in every build: Copyright 2024 The Geist Project Authors, SIL Open Font
   License 1.1 (LICENSES/OFL-1.1.txt).
+
+- apps/web/src/assets/fonts, the same instances with their outlines, as woff2, made by the same
+  script; the app draws every text with them, and an exported SVG carries those it uses. They are
+  in every build, with their licence (OFL.txt there, and in THIRD-PARTY-NOTICES.txt): Copyright
+  2024 The Geist Project Authors, SIL Open Font License 1.1.
 
 - .agents/skills/impeccable, .claude/skills/impeccable, .claude/agents/impeccable-*.md and
   .opencode (the Impeccable design skill for coding agents, https://github.com/pbakaus/impeccable):

@@ -18,10 +18,18 @@ export { MONO, SANS, truncate, wrap }
 export interface SvgOptions {
   /** The width of a text in a CSS font, in pixels. */
   measure: Measure
-  /** The diagram font as a `data:` URL of its woff2 file, to put inside the drawing. */
-  font?: string
+  /** The faces of the page's fonts its texts use (fonts.ts `facesUsed`), each a `data:` URL of its woff2 file, to put inside the drawing. */
+  fonts?: readonly EmbeddedFace[]
   /** The pictures of the icons, as `data:` URLs, by name. An icon without one is left out. */
   icons?: ReadonlyMap<string, string>
+}
+
+/** A face of a font the drawing carries: its family's name, its weight, its `unicode-range` and its file. */
+export interface EmbeddedFace {
+  name: string
+  weight: number
+  range: string
+  url: string
 }
 
 /** Lucide's icons (ISC licence) for the kinds, drawn on a 24 px grid. */
@@ -137,10 +145,11 @@ function shapeSvg(name: string): string {
 }
 
 /** A display list as a standalone SVG document. */
-export function svgOf(list: DisplayList, options: Pick<SvgOptions, 'font' | 'icons'>): string {
-  const font = options.font
-    ? `<style>@font-face{font-family:'Geist Variable';font-style:normal;font-weight:100 900;src:url(${options.font}) format('woff2')}</style>`
-    : ''
+export function svgOf(list: DisplayList, options: Pick<SvgOptions, 'fonts' | 'icons'>): string {
+  const faces = (options.fonts ?? []).map(
+    (face) => `@font-face{font-family:'${face.name}';font-style:normal;font-weight:${face.weight};src:url(${face.url}) format('woff2');unicode-range:${face.range}}`,
+  )
+  const font = faces.length > 0 ? `<style>${faces.join('')}</style>` : ''
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${list.width}" height="${list.height}" viewBox="0 0 ${list.width} ${list.height}" role="img">`,
     `<title>${escapeXml(list.title)}</title>`,

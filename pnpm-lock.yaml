@@ -25,9 +25,6 @@ importers:
       '@drillgram/model':
         specifier: workspace:*
         version: link:../../packages/model
-      '@fontsource-variable/geist':
-        specifier: ^5.3.0
-        version: 5.3.0
       '@github/markdown-toolbar-element':
         specifier: ^2.2.3
         version: 2.2.3

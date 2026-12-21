@@ -6,7 +6,10 @@
     "moduleResolution": "bundler",
     "resolveJsonModule": true,
     "types": ["node"],
-    "noEmit": true
+    "noEmit": true,
+    // The session spec (#119) runs apps/web's agent tools, which import with its alias and Vite's own imports.
+    "paths": { "@/*": ["../../apps/web/src/*"] },
+    "skipLibCheck": true
   },
-  "include": ["js", "corpus"]
+  "include": ["js", "corpus", "../../apps/web/env.d.ts"]
 }

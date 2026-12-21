@@ -102,12 +102,45 @@ pub fn port_name_boxes(ws: &Workspace, view: &View) -> Vec<(String, Rect)> {
         .collect()
 }
 
-/// `sysmlName`: a name as SysML writes it, plain when it is a basic name, else in single quotes.
+/// `SYSML_KEYWORDS` (sysml/text/lexer.ts): SysML v2's reserved words, which a name is quoted for.
+const SYSML_KEYWORDS: &str = "\
+    about abstract accept action actor after alias all allocate allocation analysis and as \
+    assert assign assume at attribute bind binding by calc case comment concern connect \
+    connection constant constraint crosses decide def default defined dependency derived do \
+    doc else end entry enum event exhibit exit expose false filter first flow for fork frame \
+    from hastype if implies import in include individual inout interface istype item join \
+    language library locale loop merge message meta metadata new nonunique not null \
+    objective occurrence of or ordered out package parallel part perform port private \
+    protected public redefines ref references render rendering rep require requirement \
+    return satisfy send snapshot specializes stakeholder standard state subject subsets \
+    succession terminate then timeslice to transition true until use variant variation \
+    verification verify via view viewpoint when while xor";
+
+/// `sysmlName` (sysml/text/writer.ts): a name as SysML writes it, plain when it is a basic name
+/// and no keyword, else in single quotes, a backslash, a quote and the control characters
+/// escaped (`escape`).
 pub fn sysml_name(name: &str) -> String {
-    if is_basic_name(name) {
+    if is_basic_name(name) && !SYSML_KEYWORDS.split(' ').any(|word| word == name) {
         return name.to_string();
     }
-    format!("'{}'", name.replace('\\', "\\\\").replace('\'', "\\'"))
+    let mut out = String::from("'");
+    for c in name.chars() {
+        match c {
+            '\\' | '\'' => {
+                out.push('\\');
+                out.push(c);
+            }
+            '\u{8}' => out.push_str("\\b"),
+            '\t' => out.push_str("\\t"),
+            '\n' => out.push_str("\\n"),
+            '\u{c}' => out.push_str("\\f"),
+            '\r' => out.push_str("\\r"),
+            '\u{b}' => out.push_str("\\v"),
+            _ => out.push(c),
+        }
+    }
+    out.push('\'');
+    out
 }
 
 /// `/^[A-Za-z_][A-Za-z0-9_]*$/`.

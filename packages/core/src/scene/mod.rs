@@ -1,16 +1,19 @@
 //! What a view shows (#116, stage 2.4 of #105): its cards, lines, frames and key, as `sceneOfView`
 //! (apps/web `scene/scene.ts`) gives them, and how they are drawn. A plain function of the
 //! workspace and of what a platform works out: the size of a label, the routes the layout engine
-//! laid. A view the core cannot draw yet answers "not ported", by family (`SCENE_NOT_PORTED`).
+//! laid. A view the core cannot draw yet would answer "not ported", by family (`SCENE_NOT_PORTED`):
+//! since interactions (#116, slice 3) there is none.
 
 pub mod cards;
 pub mod frame_lines;
 pub mod frames;
 pub mod geometry;
+pub mod interaction;
 pub mod key;
 pub mod lines;
 pub mod sequence;
 pub mod shapes;
+pub mod timing;
 
 use std::collections::{HashMap, HashSet};
 
@@ -32,7 +35,7 @@ use geometry::{Shaped, elbow, joins, route_path, to_outlines};
 use lines::{ViewLine, lines_of_view};
 
 /// The families of views the core does not draw yet: each answers "not ported" with its name.
-pub const SCENE_NOT_PORTED: &[&str] = &["interaction"];
+pub const SCENE_NOT_PORTED: &[&str] = &[];
 
 /// What a view's scene is made from besides the workspace and the view (`SceneInput`).
 pub struct SceneInput<'a> {
@@ -118,12 +121,32 @@ pub struct SceneTether {
     pub to: Point,
 }
 
-/// The dashed line down from a participant of a flow drawn as a sequence (J97).
+/// The dashed line down from a participant of a flow drawn as a sequence (J97), or from a
+/// lifeline of a sequence diagram (J107).
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct SceneLifeline {
     pub x: f64,
     pub top: f64,
     pub bottom: f64,
+}
+
+/// What a sequence diagram (J107) adds to the scene (`SceneInteraction`): its fragments,
+/// activations, destroyed lifelines and SysML's event occurrences.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SceneInteraction {
+    pub fragments: Vec<interaction::LaidFragment>,
+    pub activations: Vec<interaction::Activation>,
+    /// Where a destroyed lifeline ends.
+    pub destroyed: Vec<Point>,
+    pub events: Vec<interaction::EventMark>,
+}
+
+/// What a timing diagram (J115) adds to the scene (`SceneTiming`): its bands, constraints and axis.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SceneTiming {
+    pub bands: Vec<timing::TimingBand>,
+    pub constraints: Vec<timing::LaidConstraint>,
+    pub axis: timing::Axis,
 }
 
 /// A custom icon the file names in its metadata (#104).
@@ -148,6 +171,10 @@ pub struct Scene {
     pub tethers: Vec<SceneTether>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lifelines: Option<Vec<SceneLifeline>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub interaction: Option<SceneInteraction>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub timing: Option<SceneTiming>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub boundary: Option<Boundary>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -309,10 +336,13 @@ pub struct Course {
     pub corner: Option<Point>,
 }
 
-/// What a view is drawn from (`viewPartsOf`), for a view of boxes and lines or a flow (no interaction).
+/// What a view is drawn from (`viewPartsOf`).
 pub struct ViewParts<'w> {
     pub view: &'w View,
     pub sequence: Option<sequence::SequenceLayout>,
+    pub interaction: Option<interaction::InteractionLayout>,
+    pub timing: Option<timing::TimingLayout>,
+    pub events: Vec<interaction::EventMark>,
     pub cards: Vec<ViewCard>,
     pub lines: Vec<ViewLine>,
     pub frame: Option<Boundary>,
@@ -324,14 +354,6 @@ pub struct ViewParts<'w> {
     pub key: Value,
 }
 
-/// Why the core cannot draw a view yet, by family; none when it can.
-pub fn not_ported(view: &View) -> Option<&'static str> {
-    if view.interaction.is_some() {
-        return Some("interaction");
-    }
-    None
-}
-
 /// `viewPartsOf`: its cards where they stand, its lines' courses, its frames and its key.
 pub fn view_parts_of<'w>(
     ws: &'w Workspace,
@@ -340,10 +362,10 @@ pub fn view_parts_of<'w>(
 ) -> Applied<ViewParts<'w>> {
     let view = crate::boxes::find_view(ws, view_id)
         .ok_or_else(|| NotApplied::Odd(format!("sceneOfView: no view {view_id}")))?;
-    if let Some(family) = not_ported(view) {
-        return Err(NotApplied::Unported(format!("scene: {family}")));
-    }
     let sequence = sequence::sequence_of_view(ws, view, input.label_size);
+    let interaction = interaction::interaction_laid_of(ws, view, input.label_size)?;
+    let timing = timing::timing_laid_of(ws, view, input.label_size)?;
+    let events = interaction::interaction_events_of(ws, view, interaction.as_ref())?;
     let laid = LaidCards {
         sequence: sequence.as_ref().map(|s| {
             s.cards
@@ -351,7 +373,18 @@ pub fn view_parts_of<'w>(
                 .map(|(id, at)| (id.clone(), Point { x: at.x, y: at.y }))
                 .collect()
         }),
-        ..LaidCards::default()
+        interaction: interaction.as_ref().map(|l| {
+            l.cards
+                .iter()
+                .map(|(id, at)| (id.clone(), Point { x: at.x, y: at.y }))
+                .collect()
+        }),
+        timing: timing.as_ref().map(|l| {
+            l.cards
+                .iter()
+                .map(|(id, at)| (id.clone(), Point { x: at.x, y: at.y }))
+                .collect()
+        }),
     };
     let laid_cards = cards_of_view(ws, view_id, &input.reader, &laid, input.locked)?;
     let lines = lines_of_view(ws, view_id, &input.reader.hidden);
@@ -435,6 +468,9 @@ pub fn view_parts_of<'w>(
         flow: view.flow.is_some(),
         communication: crate::communication::is_communication_view(Some(view)),
         sequence: sequence.as_ref(),
+        interaction: interaction.as_ref(),
+        timing: timing.as_ref(),
+        events: &events,
         boundary: frame.as_ref(),
         to_frame: !frame_lines.is_empty(),
         enclosure: enclosure.as_ref(),
@@ -445,6 +481,9 @@ pub fn view_parts_of<'w>(
     Ok(ViewParts {
         view,
         sequence,
+        interaction,
+        timing,
+        events,
         cards,
         lines,
         frame,
@@ -556,6 +595,24 @@ pub fn scene_of_view(ws: &Workspace, view_id: &str, input: &SceneInput) -> Appli
             sysml: None,
         });
     }
+    // A sequence diagram's messages (J107): a reply and a create dashed; one to itself a loop.
+    for message in parts.interaction.iter().flat_map(|l| &l.messages) {
+        connectors.push(message_connector(
+            interaction::message_points(message),
+            &message.text,
+            &message.kind,
+            message.label_box,
+        ));
+    }
+    // A timing diagram's messages (J115): at their times, from line to line; a reply and a create dashed.
+    for message in parts.timing.iter().flat_map(|l| &l.messages) {
+        connectors.push(message_connector(
+            message.points.clone(),
+            &message.text,
+            &message.kind,
+            message.label_box,
+        ));
+    }
     for line in &parts.frame_lines {
         connectors.push(SceneConnector {
             path: line.path.clone(),
@@ -633,15 +690,49 @@ pub fn scene_of_view(ws: &Workspace, view_id: &str, input: &SceneInput) -> Appli
         custom_icons,
         connectors,
         tethers,
-        lifelines: parts.sequence.as_ref().map(|s| {
-            s.lifelines
-                .iter()
-                .map(|l| SceneLifeline {
-                    x: l.x,
-                    top: l.top,
-                    bottom: l.bottom,
+        lifelines: parts
+            .interaction
+            .as_ref()
+            .map(|l| {
+                l.lifelines
+                    .iter()
+                    .map(|l| SceneLifeline {
+                        x: l.x,
+                        top: l.top,
+                        bottom: l.bottom,
+                    })
+                    .collect()
+            })
+            .or_else(|| {
+                parts.sequence.as_ref().map(|s| {
+                    s.lifelines
+                        .iter()
+                        .map(|l| SceneLifeline {
+                            x: l.x,
+                            top: l.top,
+                            bottom: l.bottom,
+                        })
+                        .collect()
                 })
-                .collect()
+            }),
+        interaction: parts.interaction.map(|l| SceneInteraction {
+            destroyed: l
+                .lifelines
+                .iter()
+                .filter(|l| l.destroyed)
+                .map(|l| Point {
+                    x: l.x,
+                    y: l.bottom,
+                })
+                .collect(),
+            fragments: l.fragments,
+            activations: l.activations,
+            events: parts.events,
+        }),
+        timing: parts.timing.map(|l| SceneTiming {
+            bands: l.bands,
+            constraints: l.constraints,
+            axis: l.axis,
         }),
         boundary: parts.frame,
         enclosing: parts.enclosure.map(|e| SceneEnclosing {
@@ -675,6 +766,42 @@ pub fn scene_of_view(ws: &Workspace, view_id: &str, input: &SceneInput) -> Appli
             .map(|k| k.meanings.clone())
             .unwrap_or_default(),
     })
+}
+
+/// A message of a sequence or timing diagram as a connector: through its points, its label in the
+/// middle of its box, a reply and a create dashed.
+fn message_connector(
+    points: Vec<Point>,
+    text: &str,
+    kind: &str,
+    label: interaction::LaidBox,
+) -> SceneConnector {
+    let path = points
+        .iter()
+        .map(|p| {
+            format!(
+                "{} {}",
+                crate::js::number_string(p.x),
+                crate::js::number_string(p.y)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(" L ");
+    SceneConnector {
+        path: format!("M {path}"),
+        points,
+        label: Some(text.to_string()),
+        label_at: Some(Point {
+            x: label.x + label.width / 2.0,
+            y: label.y + label.height / 2.0,
+        }),
+        to_frame: None,
+        colour: None,
+        line: matches!(kind, "reply" | "create").then(|| "dashed".to_string()),
+        lifted: None,
+        uml: None,
+        sysml: None,
+    }
 }
 
 /// The key as the scene gives it: no decisions (the picture draws no badges of them), and

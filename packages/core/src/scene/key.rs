@@ -29,6 +29,11 @@ pub struct KeyInput<'a> {
     pub perspective: Option<&'a TagGroup>,
     /// A flow drawn as a sequence (J97).
     pub sequence: Option<&'a super::sequence::SequenceLayout>,
+    /// A sequence diagram (J107) and a timing diagram (J115).
+    pub interaction: Option<&'a super::interaction::InteractionLayout>,
+    pub timing: Option<&'a super::timing::TimingLayout>,
+    /// SysML's event occurrences on the lifelines (SysML 7/10).
+    pub events: &'a [super::interaction::EventMark],
 }
 
 /// The UML classifiers (`UML_CLASSIFIERS`): a class diagram's, a use case diagram's, a component,
@@ -71,6 +76,9 @@ const UML_ACTIVITY_NODES: &[&str] = &[
 
 /// The edges of an activity (`UML_ACTIVITY_EDGES`).
 const UML_ACTIVITY_EDGES: &[&str] = &["ControlFlow", "ObjectFlow"];
+
+/// The kinds of message the key of a sequence or timing diagram lists (`MESSAGE_KINDS` of key.ts).
+const KEY_MESSAGE_KINDS: &[&str] = &["sync", "async", "create", "destroy"];
 
 /// An interaction overview's nodes (`UML_INTERACTION_NODES`).
 const UML_INTERACTION_NODES: &[&str] = &["InteractionUse", "Interaction"];
@@ -650,16 +658,66 @@ pub fn key_of_view(input: &KeyInput) -> Value {
         "communication".into(),
         Value::Bool(input.communication && !input.lines.is_empty()),
     );
-    // A flow drawn as a sequence (J97): replies dashed, a lifeline from each card. An
-    // interaction's and a timing diagram's, and `interaction` and `timing`: a later slice.
+    // A flow drawn as a sequence (J97): replies dashed, a lifeline from each card; and a UML
+    // sequence diagram (J107), whose messages, activations and fragments say more.
+    let (interaction, timing) = (input.interaction, input.timing);
     key.insert(
         "replies".into(),
-        Value::Bool(sequence.is_some_and(|s| s.messages.iter().any(|m| m.reply))),
+        Value::Bool(
+            sequence.is_some_and(|s| s.messages.iter().any(|m| m.reply))
+                || interaction.is_some_and(|l| l.messages.iter().any(|m| m.kind == "reply"))
+                || timing.is_some_and(|l| l.messages.iter().any(|m| m.kind == "reply")),
+        ),
     );
     key.insert(
         "lifelines".into(),
-        Value::Bool(sequence.is_some_and(|s| !s.lifelines.is_empty())),
+        Value::Bool(
+            sequence.is_some_and(|s| !s.lifelines.is_empty())
+                || interaction.is_some_and(|l| !l.lifelines.is_empty()),
+        ),
     );
+    let kinds_of = |kinds: Vec<&str>| -> Vec<&'static str> {
+        KEY_MESSAGE_KINDS
+            .iter()
+            .copied()
+            .filter(|kind| kinds.contains(kind))
+            .collect()
+    };
+    if let Some(laid) = interaction {
+        key.insert(
+            "interaction".into(),
+            json!({
+                "messages": kinds_of(laid.messages.iter().map(|m| m.kind.as_str()).collect()),
+                "activations": !laid.activations.is_empty(),
+                "fragments": !laid.fragments.is_empty(),
+                "events": !input.events.is_empty(),
+            }),
+        );
+    }
+    // A UML timing diagram (J115): its kinds of message, its state lines, value lifelines and constraints.
+    if let Some(laid) = timing {
+        key.insert(
+            "interaction".into(),
+            json!({
+                "messages": kinds_of(laid.messages.iter().map(|m| m.kind.as_str()).collect()),
+                "activations": false,
+                "fragments": false,
+            }),
+        );
+        let drawn = |style: &str| {
+            laid.bands
+                .iter()
+                .any(|band| band.style.as_str() == Some(style) && !band.changes.is_empty())
+        };
+        key.insert(
+            "timing".into(),
+            json!({
+                "states": drawn("state"),
+                "values": drawn("value"),
+                "constraints": !laid.constraints.is_empty(),
+            }),
+        );
+    }
     // Gathered from other workspaces (J99): a card says where from.
     key.insert(
         "linked".into(),

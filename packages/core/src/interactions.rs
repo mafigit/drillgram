@@ -147,7 +147,7 @@ pub(crate) fn lifelines_of(interaction: &Value) -> &[Value] {
         .map_or(&[], Vec::as_slice)
 }
 
-fn operands_of(fragment: &Fields) -> &[Value] {
+pub(crate) fn operands_of(fragment: &Fields) -> &[Value] {
     fragment
         .get("operands")
         .and_then(Value::as_array)
@@ -155,7 +155,7 @@ fn operands_of(fragment: &Fields) -> &[Value] {
 }
 
 /// The box of a lifeline, when it names one.
-fn lifeline_object(lifeline: &Value) -> Option<&str> {
+pub(crate) fn lifeline_object(lifeline: &Value) -> Option<&str> {
     lifeline.get("object").and_then(Value::as_str)
 }
 
@@ -335,7 +335,7 @@ fn map_tree(
 
 /// `ws.interactions?.[id]` as a truthy interaction: none where it is not there or falsy. A name
 /// every object has (`toString`) finds what the reference would take for one: not ported.
-fn interaction_of<'w>(ws: &'w Workspace, id: &str) -> Applied<Option<&'w Value>> {
+pub(crate) fn interaction_of<'w>(ws: &'w Workspace, id: &str) -> Applied<Option<&'w Value>> {
     let Some(all) = &ws.interactions else {
         return Ok(None);
     };

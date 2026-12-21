@@ -14,7 +14,7 @@ final class Recording: Surface {
   enum Call {
     case fill(CGPath, CGColor)
     case stroke(CGPath, CGColor, Stroke)
-    case text(DrawnText)
+    case text(DrawnText, CGColor)
     case bar(CGRect)
   }
 
@@ -35,10 +35,12 @@ final class Recording: Surface {
     var t = transforms.last!
     calls.append(.stroke(path.copy(using: &t)!, colour, style))
   }
-  func text(_ text: DrawnText) { calls.append(.text(text.moved(by: transforms.last!))) }
+  func text(_ text: DrawnText, _ colour: CGColor, halo: CGColor?) { calls.append(.text(text.moved(by: transforms.last!), colour)) }
   func bar(_ rect: CGRect, _ colour: CGColor) { calls.append(.bar(rect.applying(transforms.last!))) }
 
-  var texts: [DrawnText] { calls.compactMap { if case .text(let t) = $0 { t } else { nil } } }
+  var texts: [DrawnText] { inks.map(\.0) }
+  /// Each text drawn with its colour.
+  var inks: [(DrawnText, CGColor)] { calls.compactMap { if case .text(let t, let c) = $0 { (t, c) } else { nil } } }
   var fills: [(CGPath, CGColor)] { calls.compactMap { if case .fill(let p, let c) = $0 { (p, c) } else { nil } } }
   var strokes: [(CGPath, CGColor, Stroke)] { calls.compactMap { if case .stroke(let p, let c, let s) = $0 { (p, c, s) } else { nil } } }
 }

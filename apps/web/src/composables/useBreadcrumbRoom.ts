@@ -10,6 +10,22 @@ import type { WatchSource } from 'vue'
  * `list` is the breadcrumb's list, its last entry the open level; `names` changes when what it
  * says does (another level, a renamed box).
  */
+/**
+ * How wide a name is whole, to the fraction of a pixel, whether it is cut now or not. Not its
+ * `scrollWidth`: that is rounded to a whole pixel, and differently when the name is cut than when
+ * it is whole (121 and 122 for a name 121.5 wide). The room asked would then change with the cut
+ * it decides, and the bar would take turns between the two each frame (#118, J3 on a tablet).
+ * Where a range has no box (jsdom, which lays nothing out), its `scrollWidth` is all there is.
+ */
+function wholeWidth(name: HTMLElement): number {
+  const words = document.createRange()
+  if (typeof words.getBoundingClientRect !== 'function') return name.scrollWidth
+  words.selectNodeContents(name)
+  const style = getComputedStyle(name)
+  const padding = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0)
+  return Math.max(words.getBoundingClientRect().width + padding, 0)
+}
+
 export function useBreadcrumbRoom(list: () => HTMLElement | null | undefined, names: WatchSource<unknown>) {
   const room = ref(0)
   const tight = ref(false)
@@ -24,13 +40,14 @@ export function useBreadcrumbRoom(list: () => HTMLElement | null | undefined, na
     for (const entry of entries) {
       // The open one at its whole width, whatever it is given now; a separator as it is; a level
       // above at its least.
-      // (its name's own box: it is cut there, and says its whole width when it is).
-      if (entry === open) need += (entry.firstElementChild ?? entry).scrollWidth
+      // (its name's own box, as wide as its words whether it is cut or not).
+      if (entry === open) need += wholeWidth((entry.firstElementChild ?? entry) as HTMLElement)
       else if (entry.getAttribute('role') === 'presentation') need += entry.getBoundingClientRect().width
       else need += parseFloat(getComputedStyle(entry).minWidth) || 0
     }
     room.value = need
-    // The bar the breadcrumb is given, in whole pixels like `scrollWidth`.
+    // The bar the breadcrumb is given, in whole pixels (`clientWidth`); the room it asks is given
+    // rounded up (`AppHeader`), so half a pixel spare.
     tight.value = shown.clientWidth + 0.5 < need
   }
 

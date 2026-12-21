@@ -8,7 +8,7 @@ the core's ([core.md](core.md)).
 
 | Path | What |
 | --- | --- |
-| `core/` | `drillgram-apple-core`: `packages/core` as a static library. One C function, `dg_ask(name, request)`, a function of the core by name with UTF-8 JSON in and out, the same functions as the web's (`packages/core/js/index.ts`), the scene's among them (`scene_of_view`, `lines_of_view`, `box_shape`, #116) and text layout's (`text_layout`, `text_roles`, #116); `dg_free` gives the answer back. The WebAssembly exports pack a pointer into 32 bits and are not used. |
+| `core/` | `drillgram-apple-core`: `packages/core` as a static library. One C function, `dg_ask(name, request)`, a function of the core by name with UTF-8 JSON in and out, the same functions as the web's (`packages/core/js/index.ts`), the scene's among them (`scene_of_view`, `lines_of_view`, `box_shape`, #116) text layout's (`text_layout`, `text_roles`, #116) and the display list's (`display_list`, `plain_lines`, #116); `dg_free` gives the answer back. The WebAssembly exports pack a pointer into 32 bits and are not used. |
 | `bin/build-core` | Builds `build/DrillgramCore.xcframework` (iPad, its simulator, the Mac). Not committed. |
 | `DrillgramKit/` | Swift package. `Core` asks the core (an event, a drill into a box, the breadcrumb, a workspace's file read and its log played); `Workspace` keeps the JSON as the core wrote it and reads some fields; `Scene` is what a view shows; `Renderer` draws it with Core Graphics; `CanvasView` shows it in tiles. |
 | `Drillgram/`, `Drillgram.xcodeproj` | The app (SwiftUI around the canvas). The project is written by hand, its groups follow the folders; the shared scheme is `Drillgram`. |

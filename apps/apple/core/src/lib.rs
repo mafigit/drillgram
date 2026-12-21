@@ -21,6 +21,8 @@ pub fn ask(name: &str, request: &str) -> String {
         "scene_of_view" => wasm::scene_of_view_json,
         "lines_of_view" => wasm::lines_of_view_json,
         "box_shape" => wasm::box_shape_json,
+        "display_list" => wasm::display_list_json,
+        "plain_lines" => wasm::plain_lines_json,
         "text_layout" => text::ask::layout_json,
         "text_roles" => text::ask::roles_json,
         "history_open" => histories::open_json,

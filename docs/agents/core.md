@@ -405,7 +405,8 @@ on a card; `text.rs` `wrap` and `truncate` of scene/text.ts in UTF-16 units, not
 graphemes, as the corpus was recorded with them; `markdown.rs` `plainLines`.
 
 Through the boundary as `display_list` (`{workspace, view, input, measure, icons}`, `input` as
-`scene_of_view`'s; `js/index.ts`: `displayListOf`) and `plain_lines` (`plainLines`). Slice 6a
+`scene_of_view`'s; `js/index.ts`: `displayListOf`) and `plain_lines` (`plainLines`), the
+names `dg_ask` takes on the iPad. Slice 6a
 measures text as the corpus does (`measure: {perEm}`: a UTF-16 unit `perEm` of its font's size;
 `Measure` is a width by `crate::text::roles::Role`, the font each of drawing.ts's `FONT` is). Slice
 6b is to measure with the core's own layout (`src/text`) and the client's widths.

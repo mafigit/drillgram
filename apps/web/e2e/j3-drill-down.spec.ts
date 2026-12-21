@@ -202,3 +202,35 @@ test.describe('on a screen 1024 wide', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1024)
   })
 })
+
+test.describe('on an upright tablet', () => {
+  test.use({ viewport: { width: 834, height: 1194 } })
+
+  test('J3 The bar holds still whatever the open box is called, its workspace name long', async ({ editor, page }) => {
+    await editor.open()
+    await editor.newWorkspace('The C4 model: your system')
+    // Names of many widths, each a fraction of a pixel apart from a whole one: where the bar gives
+    // the open box's name its room by shortening the workspace's, the room is measured as the name
+    // is wide, not as wide as the bar cuts it, or the two take turns each frame and nothing on the
+    // bar can be pressed (#118, J120 on a tablet).
+    const names = ['Allotment Booking', 'Library Website', 'Loans Store', 'Mail Service', 'Ride Platform', 'Payments Gateway', 'Stock Ledger', 'Carrier Rules', 'Bike Share Docks', 'Member Accounts']
+    await editor.addElement('Box', names[0]!)
+    for (const [i, name] of names.entries()) {
+      if (i > 0) await editor.rename(names[i - 1]!, name)
+      await editor.drillDown(name)
+      await editor.expectOpenBoxNamed(name)
+      const frames = await page.evaluate(async () => {
+        const bar = document.querySelector('button[aria-label^="Workspace:"]')!
+        const seen = new Set<string>()
+        for (let frame = 0; frame < 8; frame++) {
+          await new Promise((next) => requestAnimationFrame(next))
+          const { x, width } = bar.getBoundingClientRect()
+          seen.add(`${x} ${width}`)
+        }
+        return [...seen]
+      })
+      expect(frames, `the workspace's name holds still beside "${name}"`).toHaveLength(1)
+      await editor.backTo('Overview')
+    }
+  })
+})

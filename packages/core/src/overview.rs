@@ -31,6 +31,30 @@ fn interaction_drawing_of(said: Option<&Value>) -> Option<&'static str> {
     uml::notation_inside(said).filter(|n| opens && INTERACTION_NOTATIONS.contains(n))
 }
 
+/// `opensOntoInteraction`: a node of an interaction overview (J116), whose metaclass has the part
+/// `interaction`.
+pub(crate) fn opens_onto_interaction(said: Option<&Value>) -> bool {
+    matches!(uml::metaclass(said), Some("InteractionUse" | "Interaction"))
+}
+
+/// `interactionViewOf`: the view a node of an interaction overview opens onto; none while there is
+/// none, or for any other box.
+pub(crate) fn interaction_view_of(ws: &Workspace, id: &str) -> Option<String> {
+    let said = boxes::object(ws, id)?.uml.as_ref();
+    let notation = interaction_drawing_of(said)?;
+    let interaction = said?.get("interaction")?.as_str()?;
+    if !has_interaction(ws, interaction) {
+        return None;
+    }
+    ws.views
+        .iter()
+        .find(|v| {
+            v.interaction.as_deref() == Some(interaction)
+                && interaction_notation(v) == Some(notation)
+        })
+        .map(|v| v.id.clone())
+}
+
 fn has_interaction(ws: &Workspace, id: &str) -> bool {
     ws.interactions
         .as_ref()

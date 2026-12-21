@@ -89,8 +89,24 @@ export interface Core {
   replay(request: { base?: Workspace; entries: readonly unknown[] } | string): HistoryAnswer
   /** A saved history read, its log replayed (`parseHistory`). */
   parseHistory(text: string): HistoryAnswer
+  /** What opens when a box is opened from a view (`drillDown`, #115). */
+  drillDown(request: { workspace: unknown; view: string; box: string }): DrillAnswer
+  /** The trail from the Overview down to a view (`breadcrumb`, #115). */
+  breadcrumb(request: { workspace: unknown; view: string }): Crumb[]
+  /** A workspace's file read (`readWorkspaceFile`, #115): its name and its entries since the last clear. */
+  readWorkspaceFile(text: string): WorkspaceFileAnswer
   histories: CoreHistories
 }
+
+/** A drill-down: the workspace with the view opened and its id, nothing that opens, or what the core does not take. */
+export type DrillAnswer = { workspace: unknown; viewId: string } | { none: true } | { unported: string }
+/** A step of the breadcrumb. */
+export interface Crumb {
+  viewId: string
+  label: string
+}
+/** A workspace's file read, refused in the reference's words, or not taken by the core. */
+export type WorkspaceFileAnswer = { name: string; entries: unknown[] } | { refused: string } | { unported: string }
 
 export class CoreError extends Error {
   constructor(message: string) {
@@ -108,6 +124,9 @@ interface CoreExports {
   ported(pointer: number, length: number): bigint
   replay(pointer: number, length: number): bigint
   parse_history(pointer: number, length: number): bigint
+  drill_down(pointer: number, length: number): bigint
+  breadcrumb(pointer: number, length: number): bigint
+  read_workspace_file(pointer: number, length: number): bigint
   history_open(pointer: number, length: number): bigint
   history_adopt(pointer: number, length: number): bigint
   history_fork(pointer: number, length: number): bigint
@@ -158,6 +177,9 @@ export async function loadCore(source: BufferSource | Response | PromiseLike<Res
     ported: () => answered<string[]>(ask(core.ported, '')),
     replay: (request) => answered<HistoryAnswer>(ask(core.replay, request)),
     parseHistory: (text) => answered<HistoryAnswer>(ask(core.parse_history, text)),
+    drillDown: (request) => answered<DrillAnswer>(ask(core.drill_down, request)),
+    breadcrumb: (request) => answered<Crumb[]>(ask(core.breadcrumb, request)),
+    readWorkspaceFile: (text) => answered<WorkspaceFileAnswer>(ask(core.read_workspace_file, text)),
     histories: {
       open: (base) => answered<{ handle: number }>(ask(core.history_open, base === undefined ? {} : { base })).handle,
       adopt: (history) => {

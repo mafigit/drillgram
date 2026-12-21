@@ -137,6 +137,61 @@ pub fn parse_history_json(input: &str) -> String {
     }
 }
 
+#[derive(Deserialize)]
+struct DrillRequest {
+    workspace: Workspace,
+    view: String,
+    #[serde(rename = "box")]
+    object: String,
+}
+
+/// `{workspace, view, box}` → `{workspace, viewId}` (`drillDown`), `{none: true}`, `{unported}` or `{error}`.
+pub fn drill_down_json(input: &str) -> String {
+    let request: DrillRequest = match serde_json::from_str(input) {
+        Ok(request) => request,
+        Err(error) => return json!({ "error": format!("the request is no workspace, view and box: {error}") }).to_string(),
+    };
+    match crate::navigate::drill_down(&request.workspace, &request.view, &request.object) {
+        Ok(Some((ws, view_id))) => {
+            serde_json::to_string(&json!({ "workspace": ws, "viewId": view_id }))
+                .expect("a workspace is JSON")
+        }
+        Ok(None) => json!({ "none": true }).to_string(),
+        Err(NotApplied::Unported(why) | NotApplied::Odd(why)) => {
+            json!({ "unported": why }).to_string()
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct ViewRequest {
+    workspace: Workspace,
+    view: String,
+}
+
+/// `{workspace, view}` → `[{viewId, label}]` (`breadcrumb`) or `{error}`.
+pub fn breadcrumb_json(input: &str) -> String {
+    match serde_json::from_str::<ViewRequest>(input) {
+        Ok(request) => serde_json::to_string(&crate::navigate::breadcrumb(
+            &request.workspace,
+            &request.view,
+        ))
+        .expect("a breadcrumb is JSON"),
+        Err(error) => {
+            json!({ "error": format!("the request is no workspace and view: {error}") }).to_string()
+        }
+    }
+}
+
+/// A workspace's file as text → `{name, entries}` (`readWorkspaceFile`), `{refused: why}` or `{unported: why}`.
+pub fn read_workspace_file_json(input: &str) -> String {
+    match crate::workspace_file::read_workspace_file(input) {
+        Ok(file) => serde_json::to_string(&file).expect("a file's entries are JSON"),
+        Err(crate::workspace_file::Unread::Refused(why)) => json!({ "refused": why }).to_string(),
+        Err(crate::workspace_file::Unread::Unported(why)) => json!({ "unported": why }).to_string(),
+    }
+}
+
 /// The kinds of event the core applies.
 pub fn ported_json(_input: &str) -> String {
     json!(PORTED).to_string()
@@ -175,6 +230,27 @@ pub unsafe extern "C" fn replay(ptr: *const u8, len: usize) -> u64 {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn parse_history(ptr: *const u8, len: usize) -> u64 {
     unsafe { ask(ptr, len, parse_history_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn drill_down(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, drill_down_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn breadcrumb(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, breadcrumb_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn read_workspace_file(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, read_workspace_file_json) }
 }
 
 /// # Safety

@@ -300,6 +300,21 @@ is the reference for the core's session in stage 2.6, as the scene is for the co
 `session/__tests__/headless.spec.ts` runs the agent's tools on a store in memory
 (`memoryStore`). Arrange and the imports still need the editor (#114's next steps).
 
+## What the apps ask besides the log (#115)
+
+`src/navigate.rs`: `drill_down` (what opens when a box is opened from a view, `drillDown`) and
+`breadcrumb` (the trail back out); `src/workspace_file.rs`: `read_workspace_file` (a
+`.drillgram.json` file's name and entries since the last "cleared", `readWorkspaceFile`), whose
+entries `replay` then plays. Through the boundary as `drill_down`, `breadcrumb` and
+`read_workspace_file` (`js/index.ts`: `drillDown`, `breadcrumb`, `readWorkspaceFile`), the
+names `dg_ask` takes on the iPad. `js/__tests__/navigate.spec.ts` compares them with the model on
+every workspace of the corpus: the breadcrumb of each view (25,000), and drill-downs from the
+views into their boxes with the breadcrumb of the view opened (37,000: what one gives depends on
+the box and the name of the view it starts from, so each such pair once, at most a dozen a
+workspace, the first, last and a seeded box of each view; 40 s); and on files written from the
+corpus and files that are none. A file with a number beyond a double or a lone surrogate the reference reads; the
+core says `unported` (serde_json reads neither).
+
 ## Porting a family of events
 
 - Read the reference in `packages/model` and what `applyEvent` does around it (the `kept…` chain

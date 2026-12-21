@@ -375,7 +375,7 @@ hears the same words either way.
 `src/session/`: a session is a history, the open view, the reader's lens (focus, hidden,
 perspective), notes hidden and the lock, behind a handle as the histories are (`session_open`,
 `session_set`, `session_state`, `session_tool`, `session_free`, `session_tools`, `session_kept`;
-`js/index.ts`: `core.sessions`). What only a client has stays the client's and is given with
+`js/index.ts`: `core.sessions`), the names `dg_ask` takes on the iPad too. What only a client has stays the client's and is given with
 `session_set` (`platform`): the engine's routes, the icons' titles and pictures, the faces of the
 page's fonts with their `data:` URLs. Camera and selection come with later slices.
 

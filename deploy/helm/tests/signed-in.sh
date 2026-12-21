@@ -17,7 +17,9 @@ for ((attempt = 0; attempt < 50; attempt++)); do
 done
 test -n "$port"
 export APP="http://127.0.0.1:$port" COOKIE="$tmp/cookie"
-curl -fsS "$APP/" | grep -q '<title>Drillgram</title>'
+# The whole page first: grep -q stops reading at its match, and curl, writing the rest into a
+# pipe no one reads, fails ("Failed writing body") when the page comes in more than one piece.
+grep -q '<title>Drillgram</title>' <<<"$(curl -fsS "$APP/")"
 curl -fsS "$APP/api/health" >/dev/null
 curl -fsS -c "$COOKIE" -H 'Content-Type: application/json' \
   -d '{"email":"admin@example.org","password":"helm-test-admin"}' "$APP/api/auth/login" >/dev/null

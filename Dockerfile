@@ -38,6 +38,8 @@ COPY packages/layout/js packages/layout/js
 # The notices of the build (licences.vite.ts, tech-icons.vite.ts) carry these texts.
 COPY LICENSES LICENSES
 COPY packages/layout/LICENSE packages/layout/LICENSE-GO packages/layout/NOTICE.md packages/layout/
+# The fonts' notice names the packages the page's fonts were made from (#118).
+COPY packages/core/fonts/faces.json packages/core/fonts/
 COPY --from=engine /src/packages/layout/target/wasm32-unknown-unknown/release/tidy_layout.wasm packages/layout/pkg/
 RUN pnpm --filter @drillgram/web run build-only
 

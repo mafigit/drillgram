@@ -53,7 +53,6 @@ import {
   decisionsMarkdown,
   FRAME,
   ROOT_VIEW_ID,
-  STICKY_NOTE,
   isStickyNote,
   isPort,
   portPlace,
@@ -84,7 +83,6 @@ import {
   frameBoxes,
   stickyNotes,
   holdsCard,
-  importedLines,
   framesWithin,
   flowSequence,
   flowAtHand,
@@ -142,11 +140,6 @@ import {
   profilesOf,
   callableOperations,
   stereotypesAvailable,
-  xmiReportText,
-  excalidrawReportText,
-  textReportText,
-  drawioReportText,
-  ownSize,
   sysmlDiagramOfView,
   canMoveSysmlView,
   sysmlViewMetaclassProblem,
@@ -154,7 +147,7 @@ import {
   inheritedFrom,
 } from '@drillgram/model'
 import type { DriftEntry } from '@drillgram/model'
-import type { BorderSide, BoxShape, Connection as ModelConnection, Diagram, DiagramFile, DiagramLayout, ElementKind, FrameLook, GroupStyle, Hint, ModelObject, ObjectDetails, Point, PseudostateKind, SequenceNotation, Size, SysmlConnection, SysmlConnectionMetaclass, SysmlMetaclass, SysmlViewChange, UmlConnection, UmlMetaclass, WorkspaceEvent } from '@drillgram/model'
+import type { BorderSide, BoxShape, Connection as ModelConnection, Diagram, DiagramFile, DiagramLayout, ElementKind, FrameLook, GroupStyle, Hint, ObjectDetails, Point, PseudostateKind, SequenceNotation, Size, SysmlConnection, SysmlConnectionMetaclass, SysmlMetaclass, SysmlViewChange, UmlConnection, UmlMetaclass, WorkspaceEvent } from '@drillgram/model'
 import { emptyUmlForm, endsFormOf, relationshipKindOf, umlFormOf, umlOfForm, umlOfKind } from './canvas/umlForm'
 import type { EndsForm, RelationshipKind, UmlForm } from './canvas/umlForm'
 import { emptySysmlForm, sysmlFormOf, sysmlOfForm } from './canvas/sysmlForm'
@@ -270,12 +263,15 @@ import { placeBeside, placeDocked } from './canvas/barPlace'
 import type { Box } from './canvas/geometry'
 import { joins, routePath } from './canvas/routePath'
 import { routeWithClearLabels } from './canvas/routeLabels'
-import { nearestPlace, placeBlock } from './canvas/blockPlace'
+import { nearestPlace } from './canvas/blockPlace'
 import { LINES_STOP, enterLines } from './canvas/lineFocus'
 import { useCanvasKeys } from './canvas/useCanvasKeys'
 import { LINE_DASHES } from './canvas/lineStyles'
 import { cardFits, cardRoom } from './canvas/cardRoom'
 import { addBoxEvent as addBoxOf, editBoxEvent as editBoxOf } from '../session/boxes'
+import { bringDiagram as bringDiagramOf, bringDrawio as bringDrawioOf, bringExcalidraw as bringExcalidrawOf, bringPlantUml as bringPlantUmlOf, bringSysml as bringSysmlOf, bringXmi as bringXmiOf } from '../session/imports'
+import type { Importing } from '../session/imports'
+import type { Readers } from '../session/readers'
 import { SNAP_GRID, copyPlacements as copyPlacementsOf, frameStaysClear as frameStaysClearOf, freePlaceNear as freePlaceNearOf, onTheGrid } from '../session/places'
 import type { Opened } from '../session/places'
 import { agentStoreOf, sceneInputOf, viewAfterTravel } from '../session/session'
@@ -301,23 +297,17 @@ import { LEGIBLE_LABEL, LIT_LABEL, boxOfPlace, farLabels, litLabels, outOfTheWay
 import type { FarLabel, FarLabelInput } from './canvas/farLabels'
 import { boundaryNameAt, boundaryNameBox, clearOf, groupNameAt, groupNameBox, type GrownGroupName } from './canvas/frameNames'
 import { CANVAS_ACTIONS, CANVAS_AGENT_TOUCHED, CANVAS_DECISIONS, CANVAS_DRAG, CANVAS_FADED, CANVAS_FAR_LABELS, CANVAS_LIT_LABELS, CANVAS_POINTED_LABELS, CANVAS_HINTS, CANVAS_NOTE_TARGET, CANVAS_STEREOTYPES } from './canvas/types'
-import { clearOfCards, noteTarget } from './canvas/notes'
+import { noteTarget } from './canvas/notes'
 import type { CanvasActions, ConnectionEdge, ObjectNode } from './canvas/types'
 import { arrangeInBackground, routeInBackground, useLayoutEngine } from '../composables/useLayoutEngine'
 import { laidOnPage } from '../lib/lineRouter'
 import type { Routes } from 'tidy-layout'
-import { arrangeNested } from '../lib/arrangeNested'
 import { readXmiInBackground } from '../lib/xmiImport'
 import { editSysmlViewInBackground, readSysmlFilesInBackground, readSysmlInBackground } from '../lib/sysmlImport'
 import type { SysmlFile } from '@drillgram/model/sysml-text'
-import { drawnPlaces, placesInside } from '../lib/drawnPlaces'
-import { laidOut } from '../lib/laidOut'
 import { readExcalidrawInBackground } from '../lib/excalidrawImport'
 import { readPlantUmlInBackground } from '../lib/plantumlImport'
 import { readDrawioInBackground } from '../lib/drawioImport'
-import { sysmlPlaces } from '../lib/sysmlPlaces'
-import { sysmlViewPlaces } from '../lib/sysmlViewPlaces'
-import type { SysmlArrange } from '../lib/sysmlPlaces'
 import type { Scene } from '../export/svg'
 import { timingBoxes } from '../scene/timingDrawing'
 import { keyList } from '../export/key'
@@ -721,27 +711,6 @@ function dropLifeline(id: string, x: number) {
   const position = others.filter((line) => line.x < middle).length
   if (position !== laid.order.indexOf(id)) dispatch({ type: 'lifelineMoved', view: viewId.value, object: id, position })
 }
-/**
- * A sequence diagram read from a file (J107): into the one that is open, else into a sequence
- * diagram of its own beside the open view, which opens (#42), as from any view a person expects.
- */
-async function bringInteraction(diagram: Diagram, signal?: AbortSignal) {
-  const was = store.workspace.value
-  const before = new Set(workspace.value.views.map((v) => v.id))
-  // The interaction the open view draws: when the import goes into it, it stays open, though the
-  // interactions the file's refs name come as sequence diagrams of their own beside it (#43).
-  const open = view.value.interaction
-  const drawnBefore = open === undefined ? undefined : workspace.value.interactions?.[open]
-  signal?.throwIfAborted()
-  const event: WorkspaceEvent = { type: 'diagramImported', view: viewId.value, diagram }
-  const saved = signal ? store.dispatchSaved(event) : dispatch(event)
-  if (store.workspace.value === was) throw new Error('Nothing of this sequence diagram could be brought here.')
-  const into = open !== undefined && workspace.value.interactions?.[open] !== drawnBefore
-  const made = into ? undefined : workspace.value.views.find((v) => !before.has(v.id) && v.interaction !== undefined)
-  if (made) await router.push(viewPath(made.id, ROOT_VIEW_ID))
-  if (saved && !(await saved)) throw new Error('Drillgram could not save the imported diagram.')
-}
-
 function addFlow(name: string) {
   const before = new Set(workspace.value.views.map((v) => v.id))
   dispatch({ type: 'flowAdded', view: viewId.value, name })
@@ -2944,276 +2913,37 @@ async function arrange(signal?: AbortSignal, boxIds?: string[], shortPaths = sho
   }
 }
 
-// Import: a diagram written as text comes onto the open one as one change. The layout engine lays
-// it out on its own first (in the background, as "Arrange"), and the block goes right of the cards
-// that are there, on the first free place.
-async function bringDiagram(
-  diagram: Diagram,
-  signal?: AbortSignal,
-  given: Readonly<Record<string, Point & Partial<Size>>> = {},
-  /** Where the elements inside others go, each on the view inside the one it stands in (SysML's import, J141). */
-  inside: Readonly<Record<string, Point & Partial<Size>>> = {},
-) {
-  // A sequence diagram (J107) goes into the one that is open: its participants are boxes, its messages its own.
-  if (diagram.interaction) return bringInteraction(diagram, signal)
-  // A file that draws its boxes (a drawing of Excalidraw, a Miro board: J180, J67) comes in as it
-  // is drawn: each card where it stands and as large, unless the caller places them itself. The
-  // places go with the change; the layout itself is the file's, not the workspace's.
-  // Its places are the drawing: where its shapes lie on each other (a text over a box's edge, a
-  // box's shadow) they stay so; nothing is spread or moved apart.
-  const drawing = diagram.layout !== undefined && Object.keys(given).length === 0 && Object.keys(inside).length === 0
-  if (drawing) ({ given, inside } = drawnPlaces(diagram))
-  if (diagram.layout) {
-    const { layout: _drawn, ...rest } = diagram
-    diagram = rest
-  }
-  const asked = { workspace: workspace.value, view: viewId.value }
-  // What comes onto this diagram: the elements that stand inside no other of the file (a
-  // flowchart's subgraphs hold the rest, each on the diagram inside its box).
-  const onDiagram = diagram.elements.filter((element) => element.inside === undefined)
-  // Sticky notes are no part of the layout (J69): they come after it, made clear of the cards.
-  const noteElements = onDiagram.filter((element) => element.shape === 'stickyNote')
-  // A port stands on its box (J109): where the file has it, else the model puts it on the side its
-  // connectors go to (#44), never in a row of cards nor laid out as one.
-  const portOnBox = (element: Diagram['elements'][number]) => element.attachedTo !== undefined && isPort(element)
-  const cardElements = onDiagram.filter((element) => element.shape !== 'stickyNote' && !(portOnBox(element) && given[element.id] === undefined))
-  const inFile = new Set(cardElements.map((element) => element.id))
-  const boxOfPort = new Map(onDiagram.flatMap((element) => (portOnBox(element) && !inFile.has(element.id) ? [[element.id, element.attachedTo!] as const] : [])))
-  // Where the file had them (XMI's layout, J114), spread as far as the cards need; those it has no
-  // place for in a row under them. The layout engine arranges a file with no layout.
-  const sized = await sizedByFile(cardElements, given)
-  signal?.throwIfAborted()
-  // A note the file places (a drawing's, J180) goes where it is, with the cards; it is no reason to
-  // spread them. Nor is what is kept as drawn (J181): an underline lies under its text, as drawn.
-  // Nor is anything of a drawing.
-  const placedNotes = noteElements.filter((element) => given[element.id] !== undefined)
-  const placed = laidOut(
-    [...cardElements, ...placedNotes].map((element) => element.id),
-    sized.places,
-    new Set([...cardElements, ...placedNotes].flatMap((element) => (drawing || element.attachedTo !== undefined || element.shape === 'stickyNote' || element.svg !== undefined ? [element.id] : []))),
-  )
-  let laid = placed ?? cardElements.map((element, i) => ({
-    id: element.id,
-    x: (i % 4) * (CARD.width + 100),
-    y: Math.floor(i / 4) * (CARD.height + 60),
-    ...CARD,
-  }))
-  if (!placed && laid.length > 1 && engine.value) {
-    try {
-      const answer = await arrangeInBackground({
-        cards: laid,
-        // The lines as the diagram will draw them: one level up, one per pair of boxes and way
-        // round for what is inside them, with what it says (J15, J81).
-        // A line to a port is one to its box.
-        connections: importedLines(workspace.value, viewId.value, diagram)
-          .map((line) => ({ ...line, from: boxOfPort.get(line.from) ?? line.from, to: boxOfPort.get(line.to) ?? line.to }))
-          .filter((line, at, all) => inFile.has(line.from) && inFile.has(line.to) && line.from !== line.to && all.findIndex((one) => one.from === line.from && one.to === line.to) === at)
-          .map((line) => ({ from: line.from, to: line.to, label: line.label ? labelSize(line.label) : undefined })),
-      })
-      laid = answer.cards.map((card) => ({ ...card, ...CARD }))
-    } catch (error) {
-      // The grid then: the diagram still comes in.
-      console.warn('The layout engine could not lay out the imported diagram:', error)
-    }
-  }
-  const staying = Object.entries(view.value.positions).map(([id, p]) => ({ ...p, ...cardSize(view.value, id) }))
-  const left = laid.length > 0 ? Math.min(...laid.map((card) => card.x)) : 0
-  const top = laid.length > 0 ? Math.min(...laid.map((card) => card.y)) : 0
-  const start =
-    staying.length === 0
-      ? { x: 40, y: 40 }
-      : {
-          x: Math.max(...staying.map((card) => card.x + card.width)) + 4 * CARD_GAP,
-          y: Math.min(...staying.map((card) => card.y)),
-        }
-  const shifted = laid.map((card) => ({ ...card, x: card.x - left + start.x, y: card.y - top + start.y }))
-  const by = placeBlock(shifted, staying, CARD_GAP, SNAP_GRID) ?? { x: 0, y: 0 }
-  const cardsNow = shifted.map((card) => ({ ...card, x: card.x + by.x, y: card.y + by.y }))
-  // A note stuck on a card lies over its top right corner, as on a board; a loose one goes in a
-  // row under the cards, clear of them.
-  const under = cardsNow.length > 0 ? Math.max(...cardsNow.map((card) => card.y + card.height)) + 2 * CARD_GAP : start.y
-  const from = cardsNow.length > 0 ? Math.min(...cardsNow.map((card) => card.x)) : start.x
-  let row = 0
-  const onCards: (Box & { id: string })[] = []
-  const looseNotes: (Box & { id: string })[] = []
-  for (const element of noteElements) {
-    if (placed && placedNotes.includes(element)) continue
-    const on = cardsNow.find((card) => card.id === element.attachedTo)
-    if (on) onCards.push({ id: element.id, x: on.x + on.width - STICKY_NOTE.width / 2, y: on.y - STICKY_NOTE.height / 2, ...STICKY_NOTE })
-    else looseNotes.push({ id: element.id, x: from + row++ * (STICKY_NOTE.width + CARD_GAP), y: under, ...STICKY_NOTE })
-  }
-  const notesNow = [...onCards, ...clearOfCards([...cardsNow, ...staying], looseNotes, CARD_GAP, SNAP_GRID)]
-  // A card the file gives a size keeps it (#43).
-  const places = Object.fromEntries([...cardsNow, ...notesNow].map((card) => [card.id, { x: card.x, y: card.y, ...(sized.kept.has(card.id) && { width: card.width, height: card.height }) }]))
-  if (workspace.value !== asked.workspace || viewId.value !== asked.view) {
-    throw new Error('The diagram changed meanwhile. Import it again.')
-  }
-  const before = new Set(Object.keys(view.value.positions))
-  const was = store.workspace.value
-  signal?.throwIfAborted()
-  const event: WorkspaceEvent = {
-    type: 'diagramImported',
-    view: viewId.value,
-    diagram,
-    places,
-    ...(Object.keys(inside).length > 0 && { inside: { ...inside } }),
-    ...(drawing && { asDrawn: true as const }),
-  }
-  const saved = signal ? store.dispatchSaved(event) : dispatch(event)
-  if (store.workspace.value === was) {
-    throw new Error(
-      'Nothing of this diagram fits here: its containers or components need a system or container to live in. Open the diagram inside one, or frame them in the file.',
-    )
-  }
-  const shown = Object.keys(view.value.positions).filter((id) => !before.has(id))
-  if (shown.length > 0) added.value = { id: shown.at(-1)!, whole: true }
-  if (saved && !(await saved)) throw new Error('Drillgram could not save the imported diagram.')
+// Import (session/imports.ts): a diagram written as text, or another tool's file, comes onto the
+// open view as one change, read off the main thread in the page's workers. The agent's change is
+// saved before it answers; the person's goes as any of theirs.
+const pageReaders: Readers = {
+  xmi: readXmiInBackground,
+  plantUml: readPlantUmlInBackground,
+  excalidraw: readExcalidrawInBackground,
+  drawio: readDrawioInBackground,
+  sysml: (text, context) => (typeof text === 'string' ? readSysmlInBackground(text, context) : readSysmlFilesInBackground(text, context)),
 }
-
-/**
- * The places a file gives its cards with the sizes it gives them (XMI's layout, #43; a drawing, J180):
- * a card is as large as the file says, but never smaller than its text needs (`cardFits`, else
- * `cardRoom`), as a card resized by
- * hand (J68); one that has a size of its own (a port, a sticky note, a pseudostate, a control node)
- * keeps that. `kept`: the cards whose size the file gives, which the import keeps.
- */
-async function sizedByFile(
-  elements: readonly Diagram['elements'][number][],
-  given: Readonly<Record<string, Point & Partial<Size>>>,
-): Promise<{ places: Record<string, Point & Partial<Size>>; kept: Set<string> }> {
-  const kept = new Set<string>()
-  const byId = new Map(elements.map((element) => [element.id, element]))
-  const places: Record<string, Point & Partial<Size>> = {}
-  // Each text measured in the page: a few at a time, so that a large file never holds the page up
-  // (docs/agents/design.md; J180: 6,000 boxes of a drawing). The same text in the same size is measured once.
-  const measured = new Map<string, Point & Size>()
-  let probes = 0
-  for (const [id, at] of Object.entries(given)) {
-    const element = byId.get(id)
-    if (!element || at.width === undefined || at.height === undefined || ownSize(element)) {
-      places[id] = at
-      continue
-    }
-    // Kept as drawn (J181): as large as its figures, which have no text of ours to make room for.
-    if (element.svg !== undefined) {
-      kept.add(id)
-      places[id] = at
-      continue
-    }
-    const { name, kind, description, technology, external, shape, columns, uml } = element
-    const text = { name, kind, description, technology, external, shape, columns, uml, icons: 0 }
-    kept.add(id)
-    const key = JSON.stringify([text, at.width, at.height])
-    let size = measured.get(key)
-    if (!size) {
-      if (++probes % 50 === 0) await new Promise((resolve) => setTimeout(resolve))
-      // As the file draws it where its text shows whole there (a small box of a drawing, J180).
-      const room = cardFits(text, { width: at.width, height: at.height }) ? { width: at.width, height: at.height } : cardRoom(text)
-      size = { x: 0, y: 0, width: Math.max(at.width, room.width), height: Math.max(at.height, room.height) }
-      measured.set(key, size)
-    }
-    // A text on its own has no outline: grown, it grows round its middle, so its words stay where
-    // they were drawn (an underline kept as drawn stays under them, J181).
-    const [dx, dy] = shape === 'text' ? [(size.width - at.width) / 2, (size.height - at.height) / 2] : [0, 0]
-    places[id] = { x: at.x - dx, y: at.y - dy, width: size.width, height: size.height }
-  }
-  return { places, kept }
-}
-
-
-
-/**
- * Import XMI (J114): read off the main thread (the open sequence diagram takes the file's
- * interaction), brought as any diagram, at the file's places when it has them. Says in words what
- * was read and what left out.
- */
-async function bringXmi(text: string, signal?: AbortSignal): Promise<string> {
-  const read = await readXmiInBackground(text, interactionView.value)
-  signal?.throwIfAborted()
-  // What stands in a package goes on the view inside it, where the file draws it there, as large as
-  // its text needs at least.
-  const inside = await sizedByFile(read.diagram.elements, placesInside(read.diagram.elements, read.inside ?? {}))
-  signal?.throwIfAborted()
-  await bringDiagram(read.diagram, signal, read.places, inside.places)
-  return xmiReportText(read.report)
-}
-
-/**
- * Import PlantUML (J187): read off the main thread, brought as any diagram (a sequence diagram as one
- * of its own), laid out by the engine. Says in words what came and what was left out.
- */
-async function bringPlantUml(text: string, signal?: AbortSignal): Promise<string> {
-  const read = await readPlantUmlInBackground(text)
-  signal?.throwIfAborted()
-  await bringDiagram(read.diagram, signal)
-  return textReportText(read)
-}
-
-/**
- * Import an Excalidraw drawing (J180): read off the main thread, brought as any diagram at the
- * drawing's places. Says in words what came and what was left out.
- */
-async function bringExcalidraw(text: string, signal?: AbortSignal): Promise<string> {
-  const read = await readExcalidrawInBackground(text)
-  signal?.throwIfAborted()
-  await bringDiagram(read.diagram, signal)
-  return excalidrawReportText(read)
-}
-
-/**
- * Import a draw.io diagram (J182): its first page read off the main thread, brought as any diagram
- * at its places. Says in words what came and what was left out.
- */
-async function bringDrawio(text: string, signal?: AbortSignal): Promise<string> {
-  const read = await readDrawioInBackground(text)
-  signal?.throwIfAborted()
-  await bringDiagram(read.diagram, signal)
-  return drawioReportText(read)
-}
-
-/**
- * Import SysML v2 text (J141): read off the main thread, every package a folder with what is in it
- * on the view inside it; each view's boxes where the text's layout annotation places them, the rest
- * arranged by the layout engine beside them (`sysmlPlaces`). One change. Throws with the line and
- * the column where the text does not read, and nothing comes in. Answers with the boxes it made.
- * The files of a folder (J150) come in the same way, as one model; where one does not read, the
- * error names it.
- */
-async function bringSysml(text: string | readonly SysmlFile[], signal?: AbortSignal): Promise<{ boxes: ModelObject[]; kept: number }> {
-  // The workspace's other texts: a filter of a view finds a name in them through the text's imports (#103).
-  const context = (workspace.value.sysmlSources ?? []).map((source) => source.text)
-  const read = await (typeof text === 'string' ? readSysmlInBackground(text, context) : readSysmlFilesInBackground(text, context))
-  signal?.throwIfAborted()
-  const { diagram } = read
-  // The room each card's text needs, measured in the page: a few cards at a time, so that a large
-  // file never holds the page up (docs/agents/design.md).
-  const rooms = new Map<string, Size>()
-  for (const [at, element] of diagram.elements.entries()) {
-    if (at > 0 && at % 20 === 0) await new Promise((resolve) => setTimeout(resolve))
-    rooms.set(element.id, cardRoom({ name: element.name, kind: element.kind, ...(element.shape !== undefined && { shape: element.shape }), ...(element.sysml !== undefined && { sysml: element.sysml }), icons: 0 }))
-  }
-  signal?.throwIfAborted()
-  const sizeOf = (element: Diagram['elements'][number]) => rooms.get(element.id) ?? CARD
-  const arrange: SysmlArrange = async (cards, lines) => {
-    try {
-      return (await arrangeInBackground({ cards, connections: lines })).cards
-    } catch (error) {
-      // A grid then: the file still comes in.
-      console.warn('The layout engine could not lay out the imported SysML:', error)
-      return cards.map((card, i) => ({ ...card, x: (i % 4) * (CARD.width + 100), y: Math.floor(i / 4) * (CARD.height + 60) }))
-    }
-  }
-  const places = await sysmlPlaces(diagram, read.places, sizeOf, arrange)
-  // SysML's views (SysML 8/10): the boxes each exposes, placed on it the same way.
-  const sysmlViews = await sysmlViewPlaces(diagram, sizeOf, arrange)
-  if (sysmlViews !== undefined) diagram.sysmlViews = sysmlViews
-  signal?.throwIfAborted()
-  const top = new Set(diagram.elements.filter((element) => element.inside === undefined).map((element) => element.id))
-  const pick = (onTop: boolean) => Object.fromEntries(Object.entries(places).filter(([id]) => top.has(id) === onTop))
-  const before = workspace.value.model.objects.length
-  await bringDiagram(diagram, signal, pick(true), pick(false))
-  return { boxes: workspace.value.model.objects.slice(before), kept: read.kept }
-}
+const importing = (): Importing => ({
+  opened,
+  stored: () => store.workspace.value,
+  apply: (event, signal) => (signal ? store.dispatchSaved(event) : dispatch(event)),
+  navigate: (id) => router.push(viewPath(id, ROOT_VIEW_ID)),
+  cardRoom,
+  cardFits,
+  labelSize,
+  engine: () => engine.value,
+  arrange: arrangeInBackground,
+  readers: pageReaders,
+  shown: (ids) => {
+    added.value = { id: ids.at(-1)!, whole: true }
+  },
+})
+const bringDiagram = (diagram: Diagram, signal?: AbortSignal) => bringDiagramOf(importing(), diagram, signal)
+const bringXmi = (text: string, signal?: AbortSignal) => bringXmiOf(importing(), text, signal)
+const bringPlantUml = (text: string, signal?: AbortSignal) => bringPlantUmlOf(importing(), text, signal)
+const bringExcalidraw = (text: string, signal?: AbortSignal) => bringExcalidrawOf(importing(), text, signal)
+const bringDrawio = (text: string, signal?: AbortSignal) => bringDrawioOf(importing(), text, signal)
+const bringSysml = (text: string | readonly SysmlFile[], signal?: AbortSignal) => bringSysmlOf(importing(), text, signal)
 
 /**
  * The import dialog's SysML v2 (J141): a model that comes in says what it brought, with an Undo

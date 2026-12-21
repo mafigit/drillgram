@@ -1,6 +1,6 @@
 import { shallowRef } from 'vue'
 import { ROOT_VIEW_ID, decisionCounts, eventView, inheritedChangeProblem, openView } from '@drillgram/model'
-import type { GatheredSource, History, Workspace } from '@drillgram/model'
+import type { GatheredSource, History, Size, Workspace } from '@drillgram/model'
 import type { ArrangeRequest, ArrangeResponse, LayoutEngine } from 'tidy-layout'
 import type { WorkspaceStore } from '../composables/useWorkspaceStore'
 import type { IconCatalogue } from '../composables/useIconCatalogue'
@@ -8,8 +8,10 @@ import type { LabelSize, Routes } from '../scene/frames'
 import { hiddenOf } from '../scene/reader'
 import type { TagLens } from '../scene/reader'
 import type { SceneInput } from '../scene/scene'
+import type { CardText } from '../components/canvas/cardRoom'
 import type { CardRoom } from './boxes'
 import type { Opened } from './places'
+import type { Readers } from './readers'
 
 // A session (#114): a workspace store, the view that is open in it and how the reader looks at
 // it, with no component and no page. The editor is one; a session in memory is another
@@ -33,6 +35,8 @@ export interface Session {
 export interface Platform {
   /** The room a card's text needs (canvas/cardRoom.ts in the page). */
   cardRoom: CardRoom
+  /** Whether a card's text shows whole in a size; none: when its room fits in it. */
+  cardFits?: (card: CardText, size: Size) => boolean
   /** The size of a line's label. */
   labelSize: LabelSize
   /** The layout engine, once it has loaded. */
@@ -49,6 +53,8 @@ export interface Platform {
   otherWorkspaces?: () => Promise<{ id: string; name: string }[]>
   /** What those workspaces say now (J99). */
   readLandscapes?: (chosen: { workspace: string; name: string }[]) => Promise<{ sources: GatheredSource[]; unread: string[] }>
+  /** How another tool's file is read: in the page's workers; none: in place (session/readers.ts). */
+  readers?: Readers
   /** The custom icon sets of the workspace and its libraries (#104). */
   icons?: Pick<IconCatalogue, 'sets' | 'refresh' | 'picture' | 'details'>
 }

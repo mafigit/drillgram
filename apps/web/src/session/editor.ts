@@ -1,18 +1,28 @@
 import type { AgentEditor } from '../lib/agentEditor'
 import { flowStyle, interactionNotation } from '@drillgram/model'
-import type { LayoutEngine } from 'tidy-layout'
+import type { ArrangeRequest, ArrangeResponse, LayoutEngine } from 'tidy-layout'
 import { frameLinesOf } from '../scene/frameLines'
 import { drawnViewOf, keyOfScene, sceneOfView, viewPartsOf } from '../scene/scene'
 import { arrangedView } from './arrange'
 import { addBoxEvent, editBoxEvent } from './boxes'
+import { bringDiagram, bringDrawio, bringExcalidraw, bringPlantUml, bringSysml, bringXmi } from './imports'
+import type { Importing } from './imports'
 import { copyPlacements, fitsAt } from './places'
 import { agentStoreOf, openedOf, sceneInputOf, viewAfterTravel } from './session'
 import type { Platform, Session } from './session'
 import type { Opened } from './places'
+import { inPlaceReaders } from './readers'
 
-/** What a session with no editor cannot do yet: it comes with #114's next steps. */
-const notYet = (what: string) => async (): Promise<never> => {
-  throw new Error(`${what} needs the editor open in a browser tab for now.`)
+/** The engine's arrange of a platform: off the page's thread where it has one, else in place. */
+export function arrangeOf(platform: Platform): (request: ArrangeRequest) => Promise<ArrangeResponse> {
+  return (
+    platform.arrange ??
+    (async (request) => {
+      const engine = platform.engine()
+      if (!engine) throw new Error('The layout engine has not loaded.')
+      return engine.arrange(request)
+    })
+  )
 }
 
 /** Why the open view cannot be arranged, in an agent's words; none when it can. */
@@ -38,6 +48,18 @@ export function sessionEditor(session: Session, platform: Platform): AgentEditor
     return { ws: now.workspace, viewId: now.view.id, input: sceneInputOf(session, platform, now) }
   }
   const store = agentStoreOf(session.store, () => opened().workspace)
+  const importing: Importing = {
+    opened,
+    stored: () => store.workspace.value,
+    apply: (event) => store.dispatchSaved(event),
+    navigate: session.navigate,
+    cardRoom: platform.cardRoom,
+    ...(platform.cardFits && { cardFits: platform.cardFits }),
+    labelSize: platform.labelSize,
+    engine: platform.engine,
+    arrange: arrangeOf(platform),
+    readers: platform.readers ?? inPlaceReaders,
+  }
   return {
     store,
     workspace: () => opened().workspace,
@@ -64,7 +86,7 @@ export function sessionEditor(session: Session, platform: Platform): AgentEditor
           enclosure: parts.enclosure,
           labelSize: platform.labelSize,
           engine,
-          arrange: platform.arrange ?? (async (request) => engine.arrange(request)),
+          arrange: arrangeOf(platform),
         },
         { selection: boxIds, shortPaths: shortPaths ?? platform.shortPaths?.() ?? false },
       )
@@ -77,12 +99,12 @@ export function sessionEditor(session: Session, platform: Platform): AgentEditor
       if (store.workspace.value !== before && !(await saved)) throw new Error('Drillgram could not save the arrangement.')
     },
     fits: (id, size) => fitsAt(opened(), id, size),
-    importDiagram: notYet('Importing'),
-    importXmi: notYet('Importing XMI'),
-    importExcalidraw: notYet('Importing Excalidraw'),
-    importPlantUml: notYet('Importing PlantUML'),
-    importDrawio: notYet('Importing draw.io'),
-    importSysml: notYet('Importing SysML'),
+    importDiagram: (diagram, signal) => bringDiagram(importing, diagram, signal),
+    importXmi: (text, signal) => bringXmi(importing, text, signal),
+    importExcalidraw: (text, signal) => bringExcalidraw(importing, text, signal),
+    importPlantUml: (text, signal) => bringPlantUml(importing, text, signal),
+    importDrawio: (text, signal) => bringDrawio(importing, text, signal),
+    importSysml: (text, signal) => bringSysml(importing, text, signal),
     exportScene: () => {
       const { ws, viewId, input: given } = input()
       return sceneOfView(ws, viewId, given)

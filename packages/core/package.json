@@ -13,7 +13,8 @@
   "scripts": {
     "build:core": "./bin/build",
     "corpus:record": "rm -rf corpus/out && DRILLGRAM_CORPUS_OUT=\"$PWD/corpus/out\" vitest run --config corpus/record.config.ts --reporter=dot --silent",
-    "test": "./bin/build test && pnpm corpus:record && vitest run",
+    "scenes:record": "pnpm --filter @drillgram/web scene:record --silent",
+    "test": "./bin/build test && pnpm corpus:record && pnpm scenes:record && vitest run",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

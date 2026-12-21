@@ -13,6 +13,11 @@
       "why": "The app's font. Ships in every build; the Open Font License allows that with its notice, which NOTICE carries."
     },
     {
+      "package": "@fontsource-variable/geist-mono",
+      "licence": "OFL-1.1",
+      "why": "Geist Mono, the font the core measures its monospaced text in: packages/core/bin/fonts makes instances of it without outlines, which the core's WebAssembly module carries into every build. The Open Font License allows that with its notice, which NOTICE carries."
+    },
+    {
       "package": "lightningcss*",
       "licence": "MPL-2.0",
       "why": "The CSS compiler of Vite and Tailwind. Runs while building; none of it is in the app."

@@ -11,8 +11,8 @@
 // core cannot run yet (sessionNotPorted.json), which only shrinks.
 import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { beforeAll, describe, expect, it } from 'vitest'
-import { BOX_SHAPES, CARD, ELEMENT_KINDS, FILL_COLOURS, GROUP_STYLES, LINE_COLOURS, ROOT_VIEW_ID, VIEW_NOTATIONS, applyEvent, emptyWorkspace, record, startHistory, goTo, viewTitle } from '@drillgram/model'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { BOX_SHAPES, CARD, DECISION_STATUSES, ELEMENT_KINDS, FILL_COLOURS, GROUP_STYLES, LINE_COLOURS, PSEUDOSTATE_KINDS, ROOT_VIEW_ID, SYSML_METACLASSES, UML_METACLASSES, VIEW_NOTATIONS, applyEvent, dayOf, emptyWorkspace, record, startHistory, goTo, viewTitle } from '@drillgram/model'
 import type { History, Size, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { readSysmlDiagram } from '@drillgram/model/sysml-text'
 import { runAgentTool } from '../../../../apps/web/src/lib/agentEditor'
@@ -44,6 +44,38 @@ beforeAll(async () => {
 
 /** The clock of every change a tool makes, in both. */
 const AT = '2026-12-21T12:00:00.000Z'
+/** The day a decision is dated by (`dayOf(new Date())`, the client's own calendar), the same in both. */
+const TODAY = dayOf(new Date(AT))
+
+/**
+ * The reference dates a decision by the clock and names what a comment makes by
+ * `crypto.randomUUID` (agentEditor.ts): the clock stands at AT here, and each call is given fresh
+ * ids of its own, which the reference takes in turn and the core is given alike (`ids`).
+ */
+let fresh: string[] | undefined
+let freshMade = 0
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(AT) })
+  const randomUUID = globalThis.crypto.randomUUID.bind(globalThis.crypto)
+  vi.spyOn(globalThis.crypto, 'randomUUID').mockImplementation(() => {
+    // Outside a call of the reference (the core's own default ids), the real ones.
+    if (fresh === undefined) return randomUUID()
+    const next = fresh.shift()
+    if (next === undefined) throw new Error('the reference asked for more fresh ids than a call is given')
+    return next as ReturnType<typeof crypto.randomUUID>
+  })
+})
+afterAll(() => {
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+})
+/** Two fresh ids for a call, shaped as crypto.randomUUID's and never the same twice. */
+function freshIds(): string[] {
+  freshMade += 2
+  return [freshMade - 2, freshMade - 1].map((n) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`)
+}
+/** What the core is given besides the arguments: the clock, the day and the call's fresh ids. */
+const given = (ids: readonly string[]) => ({ at: AT, day: TODAY, ids })
 
 /** The faces of the page's fonts (#118), each file given a short stand-in for its `data:` URL. */
 const PAGE_FACES = parseFaces(readFileSync(new URL('../../../../apps/web/src/assets/fonts/fonts.css', import.meta.url), 'utf8'))
@@ -118,13 +150,16 @@ class Reference {
    * equivalent is what it does with them: the display list of the scene, measured with the core's
    * widths, written by export/svg.ts with the faces its texts use and the pictures the client has.
    */
-  async call(name: string, args: unknown): Promise<Said> {
+  async call(name: string, args: unknown, ids: readonly string[] = []): Promise<Said> {
+    fresh = [...ids]
     try {
       const tool = await parseAgentTool({ name, args })
       if (tool.name === 'export_diagram' && tool.args.format === 'svg') return { answer: this.svg() }
       return { answer: JSON.parse(JSON.stringify(await runAgentTool(tool, this.editor, new AbortController().signal))) }
     } catch (error) {
       return { refused: (error as Error).message }
+    } finally {
+      fresh = undefined
     }
   }
 
@@ -136,9 +171,9 @@ class Reference {
     return { file_name: fileName(viewTitle(workspace, this.editor.view().id), 'svg'), format: 'svg', text: listSvg(list, { fonts, icons }) }
   }
 
-  state(): Omit<SessionState, 'comments' | 'undoFloor'> {
+  state(): Omit<SessionState, 'undoFloor'> {
     const history = this.store.history.value
-    return { view: this.view, cursor: history.cursor, length: history.log.length, log: history.log, workspace: this.store.workspace.value }
+    return { view: this.view, cursor: history.cursor, length: history.log.length, log: history.log, comments: [...history.comments], workspace: this.store.workspace.value }
   }
 }
 
@@ -281,6 +316,8 @@ type Family = keyof typeof FAMILIES
 
 /** A family's next call, from what the session shows now (and the reference's own reads, for ids it has no list of). */
 type FamilyOf = (random: () => number, ws: Workspace, open: string, length: number, reference: Reference) => Call
+/** Changes a family's start gets besides the chain's, on the workspace where the history stands. */
+type Prepare = (random: () => number, ws: Workspace) => WorkspaceEvent[]
 
 /** Text an agent may send: plain, padded, empty, blank, too long, beyond ASCII, over lines. */
 const TEXTS = ['Shop', '  Web app  ', 'Payments', 'Ümlaut café', 'Order 𝒳', 'a b', '', '   ', 'x'.repeat(201), 'Line one\nline two', 'Stock', 'ﬁle ½']
@@ -513,7 +550,7 @@ interface Measured<F extends string> {
 }
 
 /** Seeded sequences of calls, each start one family's: after each call the answer and the session compared. */
-async function runFamilies<F extends string>(families: Record<F, FamilyOf>, seed: number, starts: number): Promise<Measured<F>> {
+async function runFamilies<F extends string>(families: Record<F, FamilyOf>, seed: number, starts: number, prepare: Partial<Record<F, Prepare>> = {}): Promise<Measured<F>> {
   const all = chains()
   expect(all.length, 'the corpus is recorded: pnpm corpus:record').toBeGreaterThan(500)
   const random = seeded(seed)
@@ -533,6 +570,14 @@ async function runFamilies<F extends string>(families: Record<F, FamilyOf>, seed
     const family = names[start % names.length]!
     let history = historyOf(chain.base, chain.events)
     history = goTo(history, Math.floor(random() * (history.log.length + 1)))
+    // Some families start from more of what they work on: changes the model makes, recorded after the cursor.
+    for (const event of prepare[family]?.(random, history.states[history.cursor]!) ?? []) {
+      try {
+        history = record(history, event, AT)
+      } catch {
+        // The model refuses it: the start goes without.
+      }
+    }
     const client = clientCounting(measured)
     const { reference, handle } = bothOf(history, client.measure)
     try {
@@ -546,8 +591,9 @@ async function runFamilies<F extends string>(families: Record<F, FamilyOf>, seed
           continue
         }
         if (step === 0) core.sessions.set(handle, { platform: { faces: FACES } })
-        const theirs = await reference.call(call.name, call.args)
-        const ours = coreSaid(core.sessions.tool(handle, call.name, call.args, { at: AT }, client.measure))
+        const ids = freshIds()
+        const theirs = await reference.call(call.name, call.args, ids)
+        const ours = coreSaid(core.sessions.tool(handle, call.name, call.args, given(ids), client.measure))
         if ('unported' in ours) {
           unported.set(ours.unported, (unported.get(ours.unported) ?? 0) + 1)
           break
@@ -559,7 +605,6 @@ async function runFamilies<F extends string>(families: Record<F, FamilyOf>, seed
         const { log, ...rest } = reference.state()
         const said = { ...state, log: [] as unknown[] }
         const want = { ...rest, log: [] as unknown[] }
-        delete (said as Partial<SessionState>).comments
         delete (said as Partial<SessionState>).undoFloor
         if (canonical(said) !== canonical(want)) differs(`${family} state after ${call.name}`, firstDifference(said, want) ?? '$', where)
         if (canonical(state.log) !== canonical(log.slice(now.length))) differs(`${family} log after ${call.name}`, firstDifference(state.log, log.slice(now.length)) ?? '$', where)
@@ -606,20 +651,23 @@ describe('the session in the core against sessionEditor (#119)', () => {
 const FLOORS: Record<Family, number> = { navigate: 950, history: 920, workspace: 950, lens: 600, export: 530, arguments: 930 }
 
 /** Both sessions from a workspace (and events after it), the same calls compared one by one. */
-async function inBoth(base: Workspace, events: readonly WorkspaceEvent[], calls: readonly Call[]) {
+async function inBoth(base: Workspace, events: readonly WorkspaceEvent[], calls: readonly (Call | ((said: Said[]) => Call))[]) {
   const client = clientCounting(measured)
   const { reference, handle } = bothOf(historyOf(base, events), client.measure)
   core.sessions.set(handle, { platform: { faces: FACES } })
   const said: Said[] = []
   try {
-    for (const call of calls) {
+    for (const next of calls) {
+      // A call may name what an earlier one made (a comment thread's fresh id).
+      const call = typeof next === 'function' ? next(said) : next
       if ('set' in call) {
         Object.assign(reference, call.set)
         core.sessions.set(handle, { lens: reference.lens, notesHidden: reference.notesHidden, locked: reference.locked, platform: { iconTitles: reference.given.iconTitles, icons: reference.given.icons, faces: FACES } })
         continue
       }
-      const theirs = await reference.call(call.name, call.args)
-      const ours = coreSaid(core.sessions.tool(handle, call.name, call.args, { at: AT }, client.measure))
+      const ids = freshIds()
+      const theirs = await reference.call(call.name, call.args, ids)
+      const ours = coreSaid(core.sessions.tool(handle, call.name, call.args, given(ids), client.measure))
       expect(ours, `${call.name} ${JSON.stringify(call.args)}`).toEqual(theirs)
       expect(canonical(ours), `${call.name}: the answer, byte for byte`).toBe(canonical(theirs))
       const state = core.sessions.state(handle)
@@ -628,6 +676,7 @@ async function inBoth(base: Workspace, events: readonly WorkspaceEvent[], calls:
       expect(state.view).toBe(reference.view)
       expect([state.cursor, state.length], `${call.name}: where the history is`).toEqual([want.cursor, want.length])
       expect(canonical(state.log), `${call.name}: the log`).toBe(canonical(want.log))
+      expect(canonical(state.comments), `${call.name}: the comments`).toBe(canonical(want.comments))
       said.push(ours)
     }
   } finally {
@@ -853,7 +902,8 @@ describe('each tool of slice 2 by hand, with its refusals (#119)', () => {
     expect(said[0]).toMatchObject({ answer: { name: 'Shop', kind: 'softwareSystem' } })
     expect(said[1]).toMatchObject({ answer: { name: 'Buyer', kind: 'person' } })
     expect(said[10]).toEqual({ refused: 'Input validation error: Invalid arguments for tool add_box: name: Too small: expected string to have >=1 characters' })
-    expect(coreUnported(emptyWorkspace(), 'add_box', { name: 'A', uml: { metaclass: 'Class' } })).toContain('uml')
+    // A card of UML is laid out by a probe of its own, which the core's text layout does not follow yet.
+    expect(coreUnported(emptyWorkspace(), 'add_box', { name: 'A', uml: { metaclass: 'Class' } })).toContain('a card of UML')
     expect(coreUnported(emptyWorkspace(), 'add_box', { name: 'A', shape: 'table', columns: [{ name: 'id' }], description: 'Rows' })).toContain('table')
   })
 
@@ -1120,7 +1170,6 @@ describe('each tool of slice 2 by hand, with its refusals (#119)', () => {
     expect(said[0]).toMatchObject({ answer: { id: 'c1', from: b, to: s } })
     expect(said[13]).toEqual({ refused: 'These boxes cannot be connected on this view. Check the diagram and their IDs.' })
     expect(said[14]).toEqual({ refused: 'Unknown relationship: nope.' })
-    expect(coreUnported(emptyWorkspace(), 'add_relationship', { from: 'a', to: 'b', uml: { metaclass: 'Association' } })).toContain('uml')
   })
 
   it('groups boxes in frames, edits and nests them, takes boxes out and deletes frames', async () => {
@@ -1225,9 +1274,6 @@ describe('each tool of slice 2 by hand, with its refusals (#119)', () => {
     ])
     expect(said[0]).toMatchObject({ answer: { id: b, kind: 'box', uml: { metaclass: 'Class' } } })
     expect(said[3]).toMatchObject({ answer: { id: s, sysml: { metaclass: 'PartDefinition' } } })
-    // A metaclass the core cannot check in zod's words is not ported, nor anything else given with it.
-    expect(coreUnported(emptyWorkspace(), 'change_box_kind', { box_id: 'A', kind: 'box', uml: { metaclass: 'Nope' } })).toContain('uml')
-    expect(coreUnported(emptyWorkspace(), 'change_box_kind', { box_id: 'A', kind: 'box', sysml: { metaclass: 'PartUsage', name: 'x' } })).toContain('sysml')
   })
 
   it('says in the history all a kind change dropped, the last after "and"', async () => {
@@ -1284,6 +1330,592 @@ describe('each tool of slice 2 by hand, with its refusals (#119)', () => {
     expect(names).toEqual(titles.map((title) => fileName(`Overview: ${title}`, 'svg')))
     expect(names.slice(0, 3)).toEqual(['overview-cafe-gro-e.svg', 'overview-finance-1-2-2.svg', 'overview-map.svg'])
     expect(fileName('😀 東京 ²', 'svg')).toBe('2.svg')
+  })
+})
+
+/** The tools of slice 3a (#119): comments, decisions, stereotypes, a constraint deleted, the model's reads. */
+const ABOUT_TOOLS = [
+  'read_comments', 'add_comment', 'reply_to_comment', 'resolve_comment', 'delete_comment',
+  'list_decisions', 'read_decision', 'add_decision', 'edit_decision', 'link_decision', 'unlink_decision', 'supersede_decision', 'delete_decision',
+  'define_stereotype', 'apply_stereotype', 'delete_constraint',
+  'read_model_graph', 'read_dependency_matrix', 'read_requirements',
+] as const
+
+/** What a box is in UML, given whole: classifiers with compartments, signs, refinements and names that fail, text to trim. */
+const UML_GIVEN: unknown[] = [
+  { metaclass: 'Class', attributes: [{ name: ' id ', type: 'Integer', visibility: 'private', isReadOnly: true }], operations: [{ name: 'pay', parameters: [{ name: 'amount', type: 'Integer', direction: 'in' }], returnType: 'Boolean', isQuery: false }] },
+  { metaclass: 'Pseudostate', kind: 'initial' }, { metaclass: 'Pseudostate', kind: 'choice' }, { metaclass: 'Pseudostate' }, { metaclass: 'State', kind: 'fork' },
+  { metaclass: 'InitialNode' }, { metaclass: 'ForkNode' }, { metaclass: 'ActivityFinalNode' }, { metaclass: 'FinalState' }, { metaclass: 'DecisionNode', isAbstract: false },
+  { metaclass: 'InteractionUse', interaction: 'nope' }, { metaclass: 'InteractionUse', interaction: ' bad id! ' }, { metaclass: 'Interaction', interaction: ` ${'i'.repeat(201)} ` },
+  { metaclass: 'Interface', stereotypes: [' «entity» ', 'Service'], taggedValues: { Entity: { table: ' orders ' }, ' 1 ': { ' b ': 'c' } } },
+  { metaclass: 'Interface', stereotypes: [''], taggedValues: { '': {} } },
+  { metaclass: 'Nope' }, { metaclass: 'Class', isAbstract: 'yes' }, { metaclass: 'Enumeration', literals: ['A', ' B ', 'A'] }, { metaclass: 'Class', literals: Array(201).fill('x') },
+  { metaclass: 'InstanceSpecification', classifier: 'Order', slots: [{ feature: 'id', value: '1' }, { feature: '' }] },
+  { metaclass: 'Profile', applied: true }, { metaclass: 'Constraint' }, { metaclass: 'Property', type: ' Engine ', multiplicity: '0..*', provided: ['IOrder'], required: [] },
+  { metaclass: 'Port', multiplicity: '', extra: 'dropped' }, { metaclass: 'Component', visibility: 'secret' }, { metaclass: 'Stereotype', attributes: [{ name: 'table', type: 'String' }] },
+  null, 'Class', [], {},
+]
+/** What a box is in SysML v2, given whole. */
+const SYSML_GIVEN: unknown[] = [
+  { metaclass: 'PartDefinition', attributes: [{ name: 'mass', type: 'Real' }], ports: [{ name: 'fuelIn', type: 'FuelPort', direction: 'in', isConjugated: true }] },
+  { metaclass: 'RequirementUsage', shortName: ' R1 ', doc: 'The car shall stop.', subject: { name: 'v', type: 'Vehicle' }, require: [{ expression: 'mass <= 2000' }, { name: 'c', expression: '' }] },
+  { metaclass: 'RequirementDefinition', stakeholders: [{ name: 'se', type: 'Systems Engineer' }], concerns: [{ name: '' }], frames: ['noise'] },
+  { metaclass: 'StartNode' }, { metaclass: 'DoneNode' }, { metaclass: 'ForkNode' }, { metaclass: 'PortUsage', direction: 'out', type: '~FuelPort' },
+  { metaclass: 'ActionUsage', parameters: [{ name: 'fuel', direction: 'in', type: 'Fuel' }], isParallel: true },
+  { metaclass: 'StateUsage', entry: 'action ignite', do: '', exit: 'x'.repeat(201) },
+  { metaclass: 'ConnectionUsage', flows: [{ from: 'a', to: 'b', item: 'Fuel' }, { from: 'a' }] },
+  { metaclass: 'ConstraintUsage', expression: ' mass <= 2000 ' }, { metaclass: 'PartUsage', multiplicity: '4', direction: 'sideways' },
+  { metaclass: 'Nope' }, { metaclass: 'UseCaseUsage', objective: 'Get there', subject: { name: '' } }, null, 5,
+]
+/** What a relationship is in UML, given whole. */
+const UML_LINES: unknown[] = [
+  { metaclass: 'Association', source: { multiplicity: '1', role: ' buyer ', navigable: true, aggregation: 'composite' }, target: { multiplicity: '0..*' } },
+  { metaclass: 'Generalization' }, { metaclass: 'Transition', trigger: 'pay', guard: 'ok', effect: 'ship' }, { metaclass: 'ControlFlow', guard: 'else', interrupting: true },
+  { metaclass: 'PackageImport', visibility: 'private' }, { metaclass: 'Connector', kind: 'assembly' }, { metaclass: 'Link', association: 'Owns' },
+  { metaclass: 'Nope' }, { metaclass: 'Association', source: { aggregation: 'none' } }, { metaclass: 'Extend', extensionPoint: '' }, null,
+]
+/** What a relationship is in SysML v2, given whole. */
+const SYSML_LINES: unknown[] = [
+  { metaclass: 'Satisfy' }, { metaclass: 'Verify' }, { metaclass: 'FlowUsage', item: 'Fuel', sourceChain: 'a.b', targetChain: 'c.d', type: 'FuelFlow' },
+  { metaclass: 'ConnectionUsage', flows: [{ kind: 'flow', item: 'Fuel' }, { kind: 'message', isReversed: true }, { kind: 'wave' }] },
+  { metaclass: 'Transition', trigger: 'go', guard: ' ok ', effect: 'do it' }, { metaclass: 'Require', multiplicity: '0..*' },
+  { metaclass: 'AllocationDefinition', sourceEnd: 'logical', targetEnd: 'physical' }, { metaclass: 'Nope' }, { metaclass: 'Dependency', type: '' }, null,
+]
+
+/** The ids of the comment threads the session holds now. */
+const threadsOf = (reference: Reference) => reference.store.comments.value.map((thread) => thread.id)
+
+/** The families of slice 3a, mixed with the reads and moves of slices 1 and 2. */
+const ABOUT = {
+  /** Comments on boxes and at points, replied to, resolved, reopened, deleted and read (J17). */
+  comments: (random, ws, open, _length, reference) => {
+    const { box } = around(random, ws, open)
+    const threads = threadsOf(reference)
+    const thread = () => (threads.length > 0 && random() < 0.85 ? pick(random, threads) : 'thread-nope')
+    const said = () => pick(random, ['Why is this here?', '  padded  ', '', '   ', 'x'.repeat(4001), 'x'.repeat(4000), 'Ümlaut 𝒳', 'Line one\nline two'])
+    const roll = random()
+    if (roll < 0.3) {
+      const args: Record<string, unknown> = { text: said() }
+      const where = random()
+      if (where < 0.55) args['box_id'] = box()
+      else if (where < 0.9) args['at'] = placeOf(random)
+      else if (where < 0.95) Object.assign(args, { box_id: box(), at: placeOf(random) })
+      return { name: 'add_comment', args }
+    }
+    if (roll < 0.45) return { name: 'reply_to_comment', args: { thread_id: thread(), text: said() } }
+    if (roll < 0.58) return { name: 'resolve_comment', args: { thread_id: thread(), resolved: random() < 0.92 ? random() < 0.6 : 'yes' } }
+    if (roll < 0.65) return { name: 'delete_comment', args: { thread_id: thread() } }
+    if (roll < 0.82) return { name: 'read_comments', args: random() < 0.9 ? {} : { extra: 1 } }
+    if (roll < 0.9) return { name: 'open_view', args: { view_id: pick(random, ws.views).id } }
+    return { name: 'move_history', args: { action: random() < 0.6 ? 'undo' : 'redo' } }
+  },
+  /** Architecture decisions recorded, edited, linked to boxes and relationships, superseded, deleted, listed and read (J101). */
+  decisions: (random, ws, open) => {
+    const { cards, all, box } = around(random, ws, open)
+    const numbers = (ws.decisions ?? []).map((d) => d.number)
+    const number = (): unknown => (numbers.length > 0 && random() < 0.85 ? pick(random, numbers) : pick(random, [99, 0, 1.5, -1, 100_001, '1']))
+    const lines = ws.model.connections.map((c) => c.id)
+    const about = (args: Record<string, unknown>) => {
+      if (random() < 0.5) args['box_ids'] = cards.length > 0 && random() < 0.9 ? someOf(random, cards) : someOf(random, [...all, 'nobody'])
+      if (random() < 0.3) args['relationship_ids'] = lines.length > 0 && random() < 0.85 ? someOf(random, lines) : ['c-nope']
+      return args
+    }
+    const sections = (args: Record<string, unknown>) => {
+      for (const key of ['context', 'decision', 'consequences']) {
+        if (random() < 0.4) args[key] = pick(random, ['We will use Postgres.', '', '  padded  ', '**Markdown** text\n\n- one\n- two', 'x'.repeat(20_001)])
+      }
+      return args
+    }
+    const roll = random()
+    if (roll < 0.22) {
+      const args = sections({ title: pick(random, ['Use Postgres', '  Padded title  ', '', 'Ümlaut 𝒳', 'x'.repeat(201), 'Line\nbreak', 'Use Postgres']) })
+      if (random() < 0.3) args['status'] = pick(random, [...DECISION_STATUSES, 'nope'])
+      return { name: 'add_decision', args: about(args) }
+    }
+    if (roll < 0.36) {
+      const args = sections({ number: number() })
+      if (random() < 0.3) args['title'] = pick(random, ['Renamed', ' Spaced ', ''])
+      if (random() < 0.2) args['date'] = pick(random, ['2026-01-02', '2026-13-45', '26-1-2', ' 2026-01-02', 'x', 20260102])
+      if (random() < 0.3) args['status'] = pick(random, [...DECISION_STATUSES, 'nope'])
+      return { name: 'edit_decision', args }
+    }
+    if (roll < 0.46) return { name: random() < 0.6 ? 'link_decision' : 'unlink_decision', args: random() < 0.1 ? { number: number() } : about({ number: number() }) }
+    if (roll < 0.53) {
+      const first = number()
+      return { name: 'supersede_decision', args: { number: first, by: random() < 0.15 ? first : number() } }
+    }
+    if (roll < 0.58) return { name: 'delete_decision', args: { number: number() } }
+    if (roll < 0.7) return { name: 'list_decisions', args: random() < 0.6 ? {} : { status: pick(random, [...DECISION_STATUSES, 'nope']) } }
+    if (roll < 0.8) return { name: 'read_decision', args: { number: number() } }
+    if (roll < 0.86) return { name: 'read_workspace', args: {} }
+    if (roll < 0.9) return { name: 'read_history', args: { after: 0, limit: 100 } }
+    if (roll < 0.94) return { name: 'delete_boxes', args: { box_ids: [box()] } }
+    return { name: 'move_history', args: { action: random() < 0.6 ? 'undo' : 'redo' } }
+  },
+  /** OCL constraints deleted, and boxes that are none (UML 10/15). */
+  constraints: (random, ws, open) => {
+    const { box } = around(random, ws, open)
+    const notes = ws.model.objects.filter((o) => o.uml?.metaclass === 'Constraint')
+    const roll = random()
+    if (roll < 0.35) return { name: 'delete_constraint', args: { constraint_id: notes.length > 0 && random() < 0.8 ? pick(random, notes).id : box() } }
+    if (roll < 0.42) return { name: 'delete_constraint', args: { constraint_id: pick(random, ['nobody', '', 5]) } }
+    if (roll < 0.57) return { name: 'read_workspace', args: {} }
+    if (roll < 0.67) {
+      const parents = notes.flatMap((note) => (note.parent === undefined ? [] : [note.parent]))
+      return { name: 'open_view', args: parents.length > 0 && random() < 0.6 ? { inside_box_id: pick(random, parents) } : { view_id: pick(random, ws.views).id } }
+    }
+    if (roll < 0.75) return { name: 'read_history', args: {} }
+    if (roll < 0.82) return { name: 'change_box_kind', args: { box_id: box(), kind: 'box', uml: { metaclass: 'Constraint' } } }
+    if (roll < 0.88) return { name: 'delete_boxes', args: { box_ids: [box()] } }
+    return { name: 'move_history', args: { action: random() < 0.6 ? 'undo' : 'redo' } }
+  },
+  /** Stereotypes defined in profiles and applied to UML elements with tagged values, and the hints about them (UML 15/15). */
+  stereotypes: (random, ws, open) => {
+    const { view, all, box } = around(random, ws, open)
+    const uml = ws.model.objects.filter((o) => o.uml !== undefined).map((o) => o.id)
+    const elsewhere = uml.filter((id) => !Object.hasOwn(view.positions, id))
+    const roll = random()
+    if (roll < 0.28) {
+      const args: Record<string, unknown> = {
+        profile: pick(random, ['Persistence', ' Persistence ', 'Cloud', '', 'x'.repeat(201)]),
+        name: pick(random, ['Entity', ' Entity ', 'Service', '«Entity»', '']),
+        extends: pick(random, [['Class'], ['Class', 'Interface'], ['Component'], ['Nope'], [], ['Class', 'Class'], [''], Array(21).fill('Class')]),
+      }
+      if (random() < 0.5) args['tags'] = pick(random, [[{ name: 'table', type: 'String' }], [{ name: 'rows', type: 'Integer', defaultValue: '0' }, { name: 'audited', type: 'Boolean' }], [{ name: '' }], [{ name: 'x', visibility: 'nope' }], [{ name: 'ratio', type: 'Real' }, { name: 'most', type: 'UnlimitedNatural' }]])
+      return { name: 'define_stereotype', args }
+    }
+    if (roll < 0.62) {
+      const target = uml.length > 0 && random() < 0.85 ? (elsewhere.length > 0 && random() < 0.8 ? pick(random, elsewhere) : pick(random, uml)) : box()
+      const args: Record<string, unknown> = { box_id: target, stereotype: pick(random, ['Entity', '«Entity»', '<<Service>>', ' << Entity >> ', 'Free', '', '«»', '«a»b»', 'Service']) }
+      if (random() < 0.6) args['tagged_values'] = pick(random, [{ table: 'orders' }, { rows: '12' }, { rows: 'many' }, { audited: 'yes' }, { table: '' }, { nope: 'x' }, { '': 'x' }, { table: 'x'.repeat(201) }, { ' rows ': ' 7 ' }, { ratio: '1e3' }, { most: '*' }, { 2: 'two', 1: 'one' }])
+      return { name: 'apply_stereotype', args }
+    }
+    if (roll < 0.72) return { name: 'read_workspace', args: {} }
+    if (roll < 0.8) return { name: 'edit_box', args: { box_id: pick(random, [...all.filter((id) => !Object.hasOwn(view.positions, id)), 'nobody']), uml: { metaclass: pick(random, ['Class', 'Interface', 'Stereotype', 'Profile']) } } }
+    if (roll < 0.92) return { name: 'open_view', args: { view_id: pick(random, ws.views).id } }
+    return { name: 'move_history', args: { action: random() < 0.6 ? 'undo' : 'redo' } }
+  },
+  /** The model as a graph, a dependency matrix and the grid of requirements (J98, SysML 5/10). */
+  modelReads: (random, ws, open) => {
+    const { all, box } = around(random, ws, open)
+    const roll = random()
+    if (roll < 0.25) return { name: 'read_model_graph', args: random() < 0.95 ? {} : { extra: true } }
+    if (roll < 0.55) return { name: 'read_dependency_matrix', args: random() < 0.3 ? {} : { inside_box_id: pick(random, [...all, 'nobody', '']) } }
+    if (roll < 0.75) return { name: 'read_requirements', args: {} }
+    if (roll < 0.82) return { name: 'move_box_into', args: { box_id: box(), ...(random() < 0.7 && { into_box_id: pick(random, [...all, 'nobody']) }) } }
+    if (roll < 0.88) return { name: 'delete_boxes', args: { box_ids: [box()] } }
+    if (roll < 0.94) return { name: 'open_view', args: { view_id: pick(random, ws.views).id } }
+    return { name: 'move_history', args: { action: random() < 0.6 ? 'undo' : 'redo' } }
+  },
+  /** What a box or a relationship is in UML or SysML v2, given whole; a box's kind changed to any metaclass (J89, J140). */
+  umlSysmlData: (random, ws, open) => {
+    const { view, all, box } = around(random, ws, open)
+    const elsewhere = all.filter((id) => !Object.hasOwn(view.positions, id))
+    const target = () => (elsewhere.length > 0 && random() < 0.6 ? pick(random, elsewhere) : box())
+    const lines = ws.model.connections.map((c) => c.id)
+    const roll = random()
+    if (roll < 0.14) return { name: 'add_box', args: { name: pick(random, ['Start', 'Pay', 'Order']), ...(random() < 0.6 ? { uml: pick(random, UML_GIVEN) } : { sysml: pick(random, SYSML_GIVEN) }), ...(random() < 0.6 && { at: placeOf(random) }) } }
+    if (roll < 0.38) return { name: 'edit_box', args: { box_id: target(), ...(random() < 0.55 ? { uml: pick(random, UML_GIVEN) } : { sysml: pick(random, SYSML_GIVEN) }), ...(random() < 0.1 && { name: 'Renamed' }) } }
+    if (roll < 0.5) return { name: 'add_relationship', args: { from: box(), to: box(), ...(random() < 0.5 ? { uml: pick(random, UML_LINES) } : { sysml: pick(random, SYSML_LINES) }), ...(random() < 0.3 && { label: 'Pays' }) } }
+    if (roll < 0.62) {
+      const both = random() < 0.15
+      return { name: 'edit_relationship', args: { relationship_id: lines.length > 0 && random() < 0.9 ? pick(random, lines) : 'c-nope', ...(both || random() < 0.5 ? { uml: pick(random, UML_LINES) } : {}), ...(both || random() < 0.5 ? { sysml: pick(random, SYSML_LINES) } : {}), ...(random() < 0.2 && { label: 'Pays' }) } }
+    }
+    if (roll < 0.8) {
+      const args: Record<string, unknown> = { box_id: target(), kind: pick(random, KINDS) }
+      if (random() < 0.6) args['uml'] = { metaclass: pick(random, [...UML_METACLASSES, 'Nope']), ...(random() < 0.25 && { kind: pick(random, [...PSEUDOSTATE_KINDS, 'nope']) }) }
+      if (random() < 0.4) args['sysml'] = { metaclass: pick(random, [...SYSML_METACLASSES, 'Nope']), ...(random() < 0.1 && { name: 'extra' }) }
+      if (random() < 0.05) args['uml'] = pick(random, [null, 'Class', {}])
+      return { name: 'change_box_kind', args }
+    }
+    if (roll < 0.88) return { name: 'read_workspace', args: {} }
+    if (roll < 0.95) return { name: 'open_view', args: random() < 0.5 ? { view_id: pick(random, ws.views).id } : { inside_box_id: box() } }
+    return { name: 'move_history', args: { action: random() < 0.6 ? 'undo' : 'redo' } }
+  },
+  /** Arguments the schemas of slice 3a refuse, mixed with ones they take: the new tools, and UML and SysML given whole. */
+  aboutArguments: (random) => {
+    const odd = [undefined, null, '', ' ', 'x'.repeat(501), 'x'.repeat(4001), 5, -1, 0, 1.5, 100_001, 1e300, true, [], [''], ['a', 'a'], {}, { x: 1 }, { '': 'x' }, { a: 5 }, { a: { b: 5 } }, '2026-01-02', 'proposed', 'superseded']
+    const name = pick(random, [...ABOUT_TOOLS, 'add_box', 'edit_box', 'add_relationship', 'edit_relationship', 'change_box_kind', 'add_comments', 'List_decisions'])
+    const keys = ['text', 'box_id', 'at', 'thread_id', 'resolved', 'status', 'number', 'title', 'context', 'decision', 'consequences', 'date', 'box_ids', 'relationship_ids', 'by', 'profile', 'name', 'extends', 'tags', 'stereotype', 'tagged_values', 'constraint_id', 'inside_box_id', 'kind', 'from', 'to', 'relationship_id', 'uml', 'sysml', 'extra']
+    const args: Record<string, unknown> = {}
+    for (const key of keys) {
+      if (random() < 0.12) args[key] = random() < 0.4 ? pick(random, ['landscape', 'Entity', 'accepted', 'box', 1, 2, true, ['Class'], { x: 0, y: 0 }, { table: 'orders' }, [{ name: 'rows', type: 'Integer' }], { metaclass: 'Class' }, { metaclass: 'Satisfy' }, { metaclass: 'Pseudostate', kind: 'initial' }, { metaclass: 'Association', source: { navigable: 'no' } }]) : pick(random, odd)
+    }
+    return { name, args: random() < 0.05 ? pick(random, odd) : args }
+  },
+} satisfies Record<string, FamilyOf>
+type About = keyof typeof ABOUT
+
+/** What a start of a family of slice 3a gets besides its chain: decisions, constraints, UML elements and profiles, requirements. */
+const ABOUT_STARTS: Partial<Record<About, Prepare>> = {
+  decisions: (random, ws) => {
+    const top = Object.keys(ws.views.find((one) => one.id === ROOT_VIEW_ID)?.positions ?? {})
+    return Array.from({ length: Math.floor(random() * 3) }, (_, i): WorkspaceEvent => ({ type: 'decisionAdded', title: `Seeded ${i + 1}`, date: '2026-01-0' + (i + 1), ...(top.length > 0 && { boxes: someOf(random, top) }) }) as WorkspaceEvent)
+  },
+  constraints: (random, ws) => {
+    const overview = ws.views.find((one) => one.id === ROOT_VIEW_ID)
+    const boxes = Object.keys(overview?.positions ?? {}).filter((id) => ws.model.objects.find((o) => o.id === id)?.shape !== 'stickyNote')
+    const lines = overview?.connections ?? []
+    const specification = () => pick(random, ['inv: self.age >= 0', 'context Order inv: total > 0', 'inv adult: age >= 18', 'inv: (', ''])
+    const events: WorkspaceEvent[] = []
+    for (let i = 0; i < 1 + Math.floor(random() * 3); i++) {
+      if (lines.length > 0 && random() < 0.3) events.push({ type: 'constraintAdded', view: ROOT_VIEW_ID, connection: pick(random, lines), specification: specification() } as WorkspaceEvent)
+      else if (boxes.length > 0) events.push({ type: 'constraintAdded', view: ROOT_VIEW_ID, object: pick(random, boxes), specification: specification(), ...(random() < 0.3 && { name: 'Named' }) } as WorkspaceEvent)
+    }
+    return events
+  },
+  stereotypes: (random, ws) => {
+    const events: WorkspaceEvent[] = []
+    for (const object of ws.model.objects) {
+      if (object.shape !== 'stickyNote' && object.uml === undefined && random() < 0.4) events.push({ type: 'objectEdited', object: object.id, name: object.name, details: { uml: { metaclass: pick(random, ['Class', 'Interface', 'Component', 'Actor']) } } } as WorkspaceEvent)
+    }
+    if (random() < 0.6) events.push({ type: 'stereotypeDefined', profile: 'Persistence', stereotype: 'Entity', extends: ['Class'], tags: [{ name: 'table', type: 'String' }, { name: 'rows', type: 'Integer' }] } as WorkspaceEvent)
+    if (random() < 0.3) events.push({ type: 'stereotypeDefined', profile: 'Cloud', stereotype: 'Service', extends: ['Component'] } as WorkspaceEvent)
+    return events
+  },
+  modelReads: (random, ws) => {
+    const events: WorkspaceEvent[] = []
+    for (const object of ws.model.objects) {
+      if (random() < 0.25) events.push({ type: 'objectEdited', object: object.id, name: object.name, details: { sysml: { metaclass: pick(random, ['RequirementUsage', 'RequirementDefinition', 'PartUsage']), shortName: 'R1', doc: 'The shop shall sell.' } } } as WorkspaceEvent)
+    }
+    for (const connection of ws.model.connections) {
+      if (random() < 0.4) events.push({ type: 'connectionTyped', connection: connection.id, sysml: { metaclass: pick(random, ['Satisfy', 'Verify', 'Dependency']) } } as WorkspaceEvent)
+    }
+    return events
+  },
+}
+
+/**
+ * The fewest calls compared per family of slice 3a, a little below what was measured on
+ * 2026-12-21 (comments 1000, decisions 998, constraints 1000, stereotypes 659, modelReads 1000,
+ * umlSysmlData 708, aboutArguments 1000, of 1000 each): never lowered; raised as slices port more.
+ * Stereotypes and UML and SysML given whole stop where a box placed on the open view is a card of
+ * UML or SysML, whose room the core's text layout does not measure yet.
+ */
+const ABOUT_FLOORS: Record<About, number> = { comments: 950, decisions: 950, constraints: 950, stereotypes: 600, modelReads: 950, umlSysmlData: 650, aboutArguments: 950 }
+
+describe('the session in the core against sessionEditor, slice 3a (#119)', () => {
+  it('runs seeded sequences of comments, decisions, stereotypes, constraints, the model\'s reads and UML and SysML given whole, mixed with slices 1 and 2, as the reference does', async () => {
+    const { compared, answered, unported, report } = await runFamilies(ABOUT, 1193, 700, ABOUT_STARTS)
+    console.log(`session about: ${JSON.stringify(Object.fromEntries(compared))} calls compared; not ported: ${JSON.stringify(Object.fromEntries(unported))}`)
+    console.log(`session about answered: ${JSON.stringify(Object.fromEntries([...answered].sort()))}`)
+    expect(report, 'calls whose answer or session differs (core ≠ reference)').toBe('')
+    const families = Object.keys(ABOUT) as About[]
+    expect(Object.fromEntries(compared), 'calls compared per family').toEqual(Object.fromEntries(families.map((family) => [family, expect.any(Number)])))
+    for (const [family, floor] of Object.entries(ABOUT_FLOORS)) expect(compared.get(family as About), family).toBeGreaterThan(floor)
+    // Each tool of the slice did its work at least once, not only refused; so did each tool whose UML and SysML it now takes.
+    expect([...ABOUT_TOOLS, 'add_box', 'edit_box', 'add_relationship', 'edit_relationship', 'change_box_kind'].filter((tool) => !answered.has(tool)), 'tools never answered').toEqual([])
+    expect(core.sessions.kept(), 'every session freed').toBe(0)
+  }, 600_000)
+})
+
+/** The answer of a call, by what it said. */
+const answerOf = (said: Said | undefined) => (said as Answered).answer
+
+describe('each tool of slice 3a by hand, with its refusals (#119)', () => {
+  const [shopId, buyerId] = ids()
+  const s = shopId!
+  const b = buyerId!
+  const line: WorkspaceEvent = { type: 'connected', view: ROOT_VIEW_ID, from: b, to: s } as WorkspaceEvent
+
+  it('comments on a box and at a point, replies, resolves, reopens and deletes, out of undo\'s reach (J17)', async () => {
+    const thread = (said: Said[]) => answerOf(said[0])['id'] as string
+    const said = await inBoth(emptyWorkspace(), shop, [
+      { name: 'add_comment', args: { text: ' Why two? ', box_id: s } },
+      { name: 'add_comment', args: { text: 'Here', at: { x: 40.5, y: 400 } } },
+      { name: 'read_comments', args: {} },
+      (said) => ({ name: 'reply_to_comment', args: { thread_id: thread(said), text: ' Because. ' } }),
+      (said) => ({ name: 'resolve_comment', args: { thread_id: thread(said), resolved: true } }),
+      (said) => ({ name: 'resolve_comment', args: { thread_id: thread(said), resolved: true } }),
+      { name: 'move_history', args: { action: 'undo' } },
+      { name: 'read_comments', args: {} },
+      (said) => ({ name: 'resolve_comment', args: { thread_id: thread(said), resolved: false } }),
+      (said) => ({ name: 'delete_comment', args: { thread_id: thread(said) } }),
+      { name: 'read_comments', args: {} },
+      { name: 'add_comment', args: { text: 'Both', box_id: s, at: { x: 0, y: 0 } } },
+      { name: 'add_comment', args: { text: 'None' } },
+      { name: 'add_comment', args: { text: '   ', box_id: 'nobody' } },
+      { name: 'add_comment', args: { text: 'x', box_id: 'nobody' } },
+      { name: 'add_comment', args: { text: 'x'.repeat(4001), at: { x: 0, y: 0 } } },
+      { name: 'reply_to_comment', args: { thread_id: 'nope', text: 'x' } },
+      { name: 'resolve_comment', args: { thread_id: 'nope', resolved: 'yes' } },
+      { name: 'delete_comment', args: { thread_id: 'nope' } },
+    ])
+    expect(said[0]).toEqual({ answer: { id: thread(said), view: ROOT_VIEW_ID, box_id: s } })
+    expect(said[1]).toEqual({ answer: { id: expect.any(String), view: ROOT_VIEW_ID } })
+    expect((answerOf(said[2])['threads'] as unknown[]).length).toBe(2)
+    expect(said[4]).toEqual({ answer: { changed: true } })
+    expect(said[5]).toEqual({ answer: { changed: false } })
+    expect(said[11]).toEqual({ refused: 'Input validation error: Invalid arguments for tool add_comment: Supply either a box ID or a point.' })
+    expect(said[12]).toEqual({ refused: 'Input validation error: Invalid arguments for tool add_comment: Supply either a box ID or a point.' })
+    expect(said[13]).toEqual({ refused: 'Input validation error: Invalid arguments for tool add_comment: text: Too small: expected string to have >=1 characters' })
+    expect(said[14]).toEqual({ refused: 'Box nobody is not on this view.' })
+    expect(said[15]).toEqual({ refused: 'Input validation error: Invalid arguments for tool add_comment: text: Too big: expected string to have <=4000 characters' })
+    expect(said[16]).toEqual({ refused: 'Unknown comment thread: nope.' })
+    expect(said[17]).toEqual({ refused: 'Input validation error: Invalid arguments for tool resolve_comment: resolved: Invalid input: expected boolean, received string' })
+    expect(said[18]).toEqual({ refused: 'Unknown comment thread: nope.' })
+  })
+
+  it('comments on a card of a view inside a box at its middle, whatever its size', async () => {
+    const said = await inBoth(emptyWorkspace(), [...shop, { type: 'cardResized', view: ROOT_VIEW_ID, object: s, size: { width: 300, height: 200 } } as WorkspaceEvent], [
+      { name: 'add_comment', args: { text: 'Big', box_id: s } },
+      { name: 'open_view', args: { inside_box_id: s } },
+      { name: 'add_comment', args: { text: 'Inside', at: { x: -5, y: 1e6 } } },
+      { name: 'add_comment', args: { text: 'Gone', box_id: b } },
+      { name: 'read_comments', args: {} },
+    ])
+    expect((answerOf(said[4])['threads'] as { at: unknown }[])[0]!.at).toEqual({ x: 150, y: 100 })
+  })
+
+  it('records decisions about boxes and relationships, edits, links, supersedes, deletes, lists and reads them (J101)', async () => {
+    const said = await inBoth(emptyWorkspace(), [...shop, line], [
+      { name: 'add_decision', args: { title: ' Use Postgres ', context: 'We need a store.', decision: 'We will use Postgres.', box_ids: [s], relationship_ids: ['c1'] } },
+      { name: 'add_decision', args: { title: 'Use a queue', status: 'accepted' } },
+      { name: 'list_decisions', args: {} },
+      { name: 'list_decisions', args: { status: 'accepted' } },
+      { name: 'read_decision', args: { number: 1 } },
+      { name: 'edit_decision', args: { number: 1, title: 'Use PostgreSQL', date: '2026-01-02', consequences: '', status: 'deprecated' } },
+      { name: 'edit_decision', args: { number: 1 } },
+      { name: 'link_decision', args: { number: 2, box_ids: [b] } },
+      { name: 'unlink_decision', args: { number: 1, box_ids: [s], relationship_ids: ['c1'] } },
+      { name: 'supersede_decision', args: { number: 1, by: 2 } },
+      { name: 'read_decision', args: { number: 2 } },
+      { name: 'read_workspace', args: {} },
+      { name: 'read_history', args: {} },
+      { name: 'delete_decision', args: { number: 2 } },
+      { name: 'add_decision', args: { title: 'Third' } },
+      { name: 'read_decision', args: { number: 2 } },
+      { name: 'supersede_decision', args: { number: 3, by: 3 } },
+      { name: 'supersede_decision', args: { number: 3, by: 9 } },
+      { name: 'link_decision', args: { number: 3 } },
+      { name: 'link_decision', args: { number: 3, box_ids: ['nobody'] } },
+      { name: 'add_decision', args: { title: 'X', relationship_ids: ['c-nope'] } },
+      { name: 'edit_decision', args: { number: 3, date: '2026-1-2' } },
+      { name: 'add_decision', args: { title: '', status: 'superseded' } },
+      { name: 'list_decisions', args: { status: 'nope' } },
+      { name: 'delete_decision', args: { number: 0 } },
+      { name: 'edit_decision', args: { number: 9, title: 'X' } },
+      { name: 'link_decision', args: { number: 3, box_ids: [s, s] } },
+      { name: 'unlink_decision', args: { number: 1.5, relationship_ids: [] } },
+      // Neither is there: the one superseded is looked for first.
+      { name: 'supersede_decision', args: { number: 8, by: 9 } },
+    ])
+    expect(said[0]).toEqual({ answer: { number: 1, adr: 'ADR-001', title: 'Use Postgres', status: 'proposed', date: TODAY, context: 'We need a store.', decision: 'We will use Postgres.', consequences: '', box_ids: [s], relationship_ids: ['c1'], supersedes: [] } })
+    expect(said[10]).toMatchObject({ answer: { number: 2, supersedes: [1] } })
+    expect(said[14]).toMatchObject({ answer: { number: 3, adr: 'ADR-003' } })
+    expect(said[15]).toEqual({ refused: 'Unknown decision: 2. list_decisions names them.' })
+    expect(said[16]).toEqual({ refused: 'A decision cannot supersede itself.' })
+    expect(said[17]).toEqual({ refused: 'Unknown decision: 9. list_decisions names them.' })
+    expect(said[18]).toEqual({ refused: 'Input validation error: Invalid arguments for tool link_decision: Supply box IDs or relationship IDs.' })
+    expect(said[19]).toEqual({ refused: 'Unknown box: nobody.' })
+    expect(said[20]).toEqual({ refused: 'Unknown relationship: c-nope.' })
+    expect(said[21]).toEqual({ refused: 'Input validation error: Invalid arguments for tool edit_decision: date: Invalid string: must match pattern /^\\d{4}-\\d{2}-\\d{2}$/' })
+    expect(said[22]).toEqual({ refused: 'Input validation error: Invalid arguments for tool add_decision: title: Too small: expected string to have >=1 characters, status: Invalid option: expected one of "proposed"|"accepted"|"deprecated"' })
+    expect(said[23]).toEqual({ refused: 'Input validation error: Invalid arguments for tool list_decisions: status: Invalid option: expected one of "proposed"|"accepted"|"deprecated"|"superseded"' })
+    expect(said[24]).toEqual({ refused: 'Input validation error: Invalid arguments for tool delete_decision: number: Too small: expected number to be >=1' })
+    expect(said.at(-1)).toEqual({ refused: 'Unknown decision: 8. list_decisions names them.' })
+  })
+
+  /** A profile not applied to the workspace, its stereotype extending Class, and a class beside it. */
+  const profiled = (): Workspace => {
+    const ws = handMade([
+      { id: 'P', kind: 'box', name: 'Persistence', shape: 'folder', uml: { metaclass: 'Profile' } },
+      { id: 'E', kind: 'box', name: 'Entity', parent: 'P', uml: { metaclass: 'Stereotype', attributes: [{ name: 'rows', type: 'Integer' }, { name: 'ratio', type: 'Real' }, { name: 'audited', type: 'Boolean' }, { name: 'most', type: 'UnlimitedNatural' }] } },
+      { id: 'M', kind: 'box', name: 'Class', parent: 'P', uml: { metaclass: 'Metaclass' } },
+      { id: 'O', kind: 'box', name: 'Order', uml: { metaclass: 'Class' } },
+      { id: 'I', kind: 'box', name: 'Payment', uml: { metaclass: 'Interface' } },
+      { id: 'N', kind: 'box', name: 'Plain' },
+    ] as Workspace['model']['objects'])
+    const overview = ws.views[0]!
+    return { ...ws, model: { ...ws.model, connections: [{ id: 'x1', from: 'E', to: 'M', uml: { metaclass: 'Extension' } }] as Workspace['model']['connections'] }, views: [{ ...overview, positions: { P: { x: 0, y: 0 }, O: { x: 300, y: 0 }, I: { x: 600, y: 0 }, N: { x: 900, y: 0 } } }] }
+  }
+
+  it('defines stereotypes in profiles and applies them with tagged values, saying the hints about them (UML 15/15)', async () => {
+    const said = await inBoth(profiled(), [], [
+      { name: 'define_stereotype', args: { profile: ' Cloud ', name: 'Service', extends: ['Component', 'Class'], tags: [{ name: 'region', type: 'String' }, { name: 'nodes', type: 'Integer', defaultValue: '3' }] } },
+      { name: 'define_stereotype', args: { profile: 'Cloud', name: 'Service', extends: ['Component', 'Class'] } },
+      { name: 'define_stereotype', args: { profile: 'Persistence', name: 'Audited', extends: ['Interface'] } },
+      { name: 'create_view', args: { name: 'Elsewhere' } },
+      { name: 'apply_stereotype', args: { box_id: 'O', stereotype: '«Entity»', tagged_values: { rows: 'many', ratio: '1e3', audited: 'yes', most: '*', nope: 'x' } } },
+      { name: 'apply_stereotype', args: { box_id: 'O', stereotype: ' << Audited >> ' } },
+      { name: 'apply_stereotype', args: { box_id: 'I', stereotype: 'Audited', tagged_values: { ' 2 ': ' b ', 1: 'a' } } },
+      { name: 'apply_stereotype', args: { box_id: 'O', stereotype: 'Entity', tagged_values: { rows: '' } } },
+      { name: 'apply_stereotype', args: { box_id: 'I', stereotype: 'Free' } },
+      { name: 'apply_stereotype', args: { box_id: 'I', stereotype: '«a»b»' } },
+      { name: 'apply_stereotype', args: { box_id: 'I', stereotype: 'Service' } },
+      { name: 'read_workspace', args: {} },
+      { name: 'read_history', args: {} },
+      { name: 'apply_stereotype', args: { box_id: 'nobody', stereotype: 'Entity' } },
+      { name: 'apply_stereotype', args: { box_id: 'N', stereotype: 'Entity' } },
+      { name: 'apply_stereotype', args: { box_id: 'O', stereotype: '', tagged_values: { '': 'x', a: 5 } } },
+      { name: 'define_stereotype', args: { profile: 'P', name: '', extends: [] } },
+      { name: 'define_stereotype', args: { profile: 'P', name: 'S', extends: ['Class'], tags: [{ name: 'x', visibility: 'nope' }] } },
+    ])
+    expect(said[0]).toMatchObject({ answer: { changed: true, profile: { name: 'Cloud', applied: true }, stereotype: { name: 'Service', extends: ['Component', 'Class'] } } })
+    expect(said[1]).toMatchObject({ answer: { changed: false } })
+    const hints = answerOf(said[4])['hints'] as string[]
+    expect(hints.join('\n')).toContain('which is no Integer')
+    expect(hints.join('\n')).toContain('which has no tag nope')
+    expect(hints.join('\n')).toContain('which is applied neither to the workspace nor to a box it stands in')
+    expect(answerOf(said[5])['hints']).toContain("Class 'Order' has the stereotype «Audited», which extends Interface only: UML applies a stereotype to an instance of a metaclass it extends")
+    expect(said[13]).toEqual({ refused: 'Unknown box: nobody.' })
+    expect(said[14]).toEqual({ refused: 'Box N is no UML element: give it a metaclass first (edit_box with uml).' })
+    expect(said[15]).toEqual({ refused: 'Input validation error: Invalid arguments for tool apply_stereotype: stereotype: Too small: expected string to have >=1 characters, tagged_values.: Invalid key in record, tagged_values.a: Invalid input: expected string, received number' })
+    expect(said[16]).toEqual({ refused: 'Input validation error: Invalid arguments for tool define_stereotype: name: Too small: expected string to have >=1 characters, extends: Too small: expected array to have >=1 items' })
+  })
+
+  it('names a box in the hints as the palette does, reads signed numbers as fitting, and leaves out the hints the workspace ignores', async () => {
+    const base = profiled()
+    const withPart = { ...base, model: { ...base.model, objects: [...base.model.objects, { id: 'W', kind: 'box', name: 'Wheel', uml: { metaclass: 'Property' } }] as Workspace['model']['objects'] } }
+    const said = await inBoth(withPart, [{ type: 'hintIgnored', hint: 'uml.stereotype-metaclass:object:O' } as WorkspaceEvent], [
+      { name: 'define_stereotype', args: { profile: 'Persistence', name: 'Audited', extends: ['Interface'] } },
+      { name: 'create_view', args: { name: 'Elsewhere' } },
+      { name: 'apply_stereotype', args: { box_id: 'W', stereotype: 'Entity' } },
+      { name: 'apply_stereotype', args: { box_id: 'O', stereotype: 'Entity', tagged_values: { rows: '-3', ratio: '+.5e-2', most: '12' } } },
+      { name: 'apply_stereotype', args: { box_id: 'O', stereotype: 'Audited', tagged_values: { nope: '1' } } },
+    ])
+    const profileHint = (called: string, name: string) => `${called} has the stereotype «${name}» of the profile 'Persistence', which is applied neither to the workspace nor to a box it stands in`
+    expect(answerOf(said[2])['hints']).toEqual([
+      "Part 'Wheel' has the stereotype «Entity», which extends Class only: UML applies a stereotype to an instance of a metaclass it extends",
+      profileHint("Part 'Wheel'", 'Entity'),
+    ])
+    expect(answerOf(said[3])['hints']).toEqual([profileHint("Class 'Order'", 'Entity')])
+    // Its stereotype extends no Class, which the workspace says to leave unsaid; the tag it has not is said.
+    expect(answerOf(said[4])['hints']).toEqual([
+      "Class 'Order' says nope = 1 for «Audited», which has no tag nope",
+      profileHint("Class 'Order'", 'Entity'),
+      profileHint("Class 'Order'", 'Audited'),
+    ])
+  })
+
+  it('applies a stereotype to a box on the open view only where the core can measure its card', async () => {
+    // A card of UML is laid out by a probe of its own: not ported yet, and the session is left as it was.
+    expect(coreUnported(profiled(), 'apply_stereotype', { box_id: 'O', stereotype: 'Entity' })).toContain('a card of UML')
+  })
+
+  it('deletes an OCL constraint and its note, refusing a box that is no constraint (UML 10/15)', async () => {
+    const base = applyEvent(historyOf(emptyWorkspace(), shop).states.at(-1)!, { type: 'constraintAdded', view: ROOT_VIEW_ID, object: s, specification: 'inv: self.age >= 0' } as WorkspaceEvent)
+    const note = base.model.objects.find((o) => o.uml?.metaclass === 'Constraint')!.id
+    const said = await inBoth(base, [], [
+      { name: 'read_workspace', args: {} },
+      { name: 'delete_constraint', args: { constraint_id: s } },
+      { name: 'delete_constraint', args: { constraint_id: 'nobody' } },
+      { name: 'delete_constraint', args: { constraint_id: '' } },
+      { name: 'delete_constraint', args: { constraint_id: note } },
+      { name: 'read_history', args: {} },
+      { name: 'move_history', args: { action: 'undo' } },
+      { name: 'read_workspace', args: {} },
+    ])
+    expect(said[1]).toEqual({ refused: `Box ${s} is no constraint. read_diagram lists the boxes with uml metaclass Constraint.` })
+    expect(said[2]).toEqual({ refused: 'Unknown box: nobody.' })
+    expect(said[4]).toEqual({ answer: { changed: true } })
+    // Whether an OCL text parses, and what it says of the model, is the parser's and the evaluator's (ocl.ts, oclCheck.ts): not ported.
+    for (const name of ['add_constraint', 'edit_constraint', 'check_constraints']) expect(coreUnported(base, name, {})).toBe(`the tool ${name} is not ported`)
+  })
+
+  it('reads the model as a graph and as a dependency matrix, its parts\' relationships one level up (J98)', async () => {
+    const server: WorkspaceEvent = { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'deploymentNode', name: 'Server', at: { x: 0, y: 400 } } as WorkspaceEvent
+    const events = [...shop, { type: 'objectAdded', view: `inside-${s}`, kind: 'container', name: 'Web app', details: { technology: 'Vue', description: 'The shop', external: false }, at: { x: 0, y: 0 } } as WorkspaceEvent, server]
+    const after = historyOf(emptyWorkspace(), events).states.at(-1)!
+    const app = after.model.objects.find((o) => o.name === 'Web app')!.id
+    const node = after.model.objects.find((o) => o.name === 'Server')!.id
+    const said = await inBoth(emptyWorkspace(), [...events, { type: 'connected', view: `inside-${s}`, from: b, to: app, label: 'Uses', technology: 'HTTPS' } as WorkspaceEvent, line, { type: 'objectPlaced', view: `inside-${node}`, object: app } as WorkspaceEvent], [
+      { name: 'read_model_graph', args: {} },
+      { name: 'read_dependency_matrix', args: {} },
+      { name: 'read_dependency_matrix', args: { inside_box_id: s } },
+      { name: 'read_dependency_matrix', args: { inside_box_id: node } },
+      { name: 'read_dependency_matrix', args: { inside_box_id: 'nobody' } },
+      { name: 'read_dependency_matrix', args: { inside_box_id: '' } },
+    ])
+    expect(answerOf(said[0])['nodes']).toHaveLength(4)
+    expect(answerOf(said[1])['scope']).toEqual({ box_id: null, title: 'Overview' })
+    expect(said[4]).toEqual({ refused: 'Unknown box: nobody.' })
+    expect(said[5]).toEqual({ refused: 'Input validation error: Invalid arguments for tool read_dependency_matrix: inside_box_id: Too small: expected string to have >=1 characters' })
+  })
+
+  it('reads the grid of requirements: an owner before what is nested in it, with what satisfies and verifies it (SysML 5/10)', async () => {
+    const empty = emptyWorkspace()
+    const overview = empty.views.find((v) => v.id === ROOT_VIEW_ID)!
+    const objects = [
+      { id: 'R', kind: 'box', name: 'Safety', sysml: { metaclass: 'RequirementDefinition', shortName: 'R1', doc: 'The car shall stop.' } },
+      { id: 'G', kind: 'box', name: 'Group', parent: 'R' },
+      { id: 'R2', kind: 'box', name: 'Brakes', parent: 'G', sysml: { metaclass: 'RequirementUsage' } },
+      { id: 'R3', kind: 'box', name: 'Lights', parent: 'R', sysml: { metaclass: 'RequirementUsage', doc: 'Lit.' } },
+      { id: 'P', kind: 'box', name: 'Brake', sysml: { metaclass: 'PartUsage' } },
+      { id: 'T', kind: 'box', name: 'Test', sysml: { metaclass: 'VerificationCaseUsage' } },
+    ] as Workspace['model']['objects']
+    const connections = [
+      { id: 'c1', from: 'P', to: 'R2', sysml: { metaclass: 'Satisfy' } },
+      { id: 'c2', from: 'T', to: 'R', sysml: { metaclass: 'Verify' } },
+      { id: 'c3', from: 'P', to: 'R', sysml: { metaclass: 'Dependency' } },
+      { id: 'c4', from: 'T', to: 'R2', sysml: { metaclass: 'Satisfy' } },
+    ] as Workspace['model']['connections']
+    const ws: Workspace = { ...empty, model: { objects, connections }, views: [{ ...overview, positions: { R: { x: 0, y: 0 }, P: { x: 300, y: 0 }, T: { x: 600, y: 0 } } }] }
+    const said = await inBoth(ws, [], [{ name: 'read_requirements', args: {} }, { name: 'read_requirements', args: { extra: 1 } }])
+    expect((answerOf(said[0])['requirements'] as { box_id: string }[]).map((row) => row.box_id)).toEqual(['R', 'R2', 'R3'])
+  })
+
+  it('takes what a box is in UML or SysML v2 given whole, tidied as the model keeps it, and refuses it in zod\'s words', async () => {
+    const said = await inBoth(emptyWorkspace(), shop, [
+      { name: 'create_view', args: { name: 'Elsewhere' } },
+      { name: 'edit_box', args: { box_id: s, uml: { metaclass: 'Class', attributes: [{ name: ' id ', type: 'Integer', visibility: 'private', isStatic: false }], operations: [{ name: 'pay', parameters: [{ name: 'amount', type: 'Integer', direction: 'in' }], returnType: 'Boolean' }], stereotypes: [' «entity» '], taggedValues: { Entity: { table: ' orders ' } }, extra: 1 } } },
+      { name: 'edit_box', args: { box_id: b, sysml: { metaclass: 'PartDefinition', shortName: ' P1 ', attributes: [{ name: 'mass', type: 'Real' }], doc: 'A part.' } } },
+      { name: 'read_workspace', args: {} },
+      { name: 'edit_box', args: { box_id: s, uml: null } },
+      { name: 'edit_box', args: { box_id: b, sysml: null, uml: { metaclass: 'Actor' } } },
+      { name: 'add_box', args: { name: 'Start', uml: { metaclass: 'Pseudostate', kind: 'initial' }, at: { x: 0, y: 300 } } },
+      { name: 'add_box', args: { name: 'Go', sysml: { metaclass: 'StartNode' } } },
+      { name: 'add_box', args: { name: 'Fork', uml: { metaclass: 'ForkNode' }, sysml: null } },
+      { name: 'add_box', args: { name: 'X', uml: { metaclass: 'Pseudostate' } } },
+      { name: 'add_box', args: { name: 'X', uml: { metaclass: 'State', kind: 'initial' } } },
+      { name: 'edit_box', args: { box_id: s, uml: { metaclass: 'InteractionUse', interaction: 'nope' } } },
+      { name: 'edit_box', args: { box_id: s, uml: { metaclass: 'InteractionUse', interaction: 'bad id!' } } },
+      { name: 'edit_box', args: { box_id: s, uml: { metaclass: 'Nope', attributes: [{ name: '' }], taggedValues: { '': {} } } } },
+      { name: 'edit_box', args: { box_id: s, sysml: { metaclass: 'PartUsage', direction: 'sideways', flows: [{ from: 'a' }] } } },
+      { name: 'edit_box', args: { box_id: s, uml: 'Class', sysml: [] } },
+      { name: 'read_workspace', args: {} },
+      { name: 'read_history', args: {} },
+    ])
+    expect(said[9]).toEqual({ refused: 'Input validation error: Invalid arguments for tool add_box: uml: A Pseudostate needs its kind, and only a Pseudostate has one.' })
+    expect(said[10]).toEqual({ refused: 'Input validation error: Invalid arguments for tool add_box: uml: A Pseudostate needs its kind, and only a Pseudostate has one.' })
+    expect(said[11]).toEqual({ refused: 'Unknown interaction: nope. Make one with create_interaction.' })
+    expect(said[12]).toMatchObject({ refused: expect.stringContaining('uml.interaction: Invalid string: must match pattern /^[A-Za-z0-9_-]+$/') })
+    expect(said[13]).toMatchObject({ refused: expect.stringContaining('uml.metaclass: Invalid option: expected one of "Class"|') })
+  })
+
+  it('draws and changes relationships that are UML or SysML v2, given whole', async () => {
+    const said = await inBoth(emptyWorkspace(), shop, [
+      { name: 'add_relationship', args: { from: b, to: s, uml: { metaclass: 'Association', source: { multiplicity: '1', role: ' buyer ', navigable: true, aggregation: 'composite' }, target: { multiplicity: '0..*' } } } },
+      { name: 'add_relationship', args: { from: s, to: b, label: 'Satisfies', sysml: { metaclass: 'Satisfy' }, uml: null } },
+      { name: 'edit_relationship', args: { relationship_id: 'c1', uml: { metaclass: 'Generalization' } } },
+      { name: 'edit_relationship', args: { relationship_id: 'c1', uml: { metaclass: 'Generalization' } } },
+      { name: 'edit_relationship', args: { relationship_id: 'c2', sysml: { metaclass: 'FlowUsage', item: 'Fuel', sourceChain: 'a.b' }, uml: null } },
+      { name: 'edit_relationship', args: { relationship_id: 'c2', sysml: null, label: 'Plain' } },
+      { name: 'edit_relationship', args: { relationship_id: 'c1', uml: { metaclass: 'Transition', trigger: 'pay', guard: ' ok ', effect: 'ship' }, sysml: { metaclass: 'Transition', trigger: 'go' } } },
+      { name: 'read_workspace', args: {} },
+      { name: 'read_history', args: {} },
+      { name: 'add_relationship', args: { from: b, to: s, uml: { metaclass: 'Nope', source: { aggregation: 'none' } } } },
+      { name: 'edit_relationship', args: { relationship_id: 'c1', sysml: { metaclass: 'ConnectionUsage', flows: [{ kind: 'wave' }] } } },
+    ])
+    expect(said[0]).toMatchObject({ answer: { id: 'c1', uml: { metaclass: 'Association' } } })
+    expect(said[3]).toEqual({ answer: { changed: false } })
+    expect(said[9]).toMatchObject({ refused: expect.stringContaining('uml.source.aggregation: Invalid option: expected one of "shared"|"composite"') })
+    expect(said[10]).toEqual({ refused: 'Input validation error: Invalid arguments for tool edit_relationship: sysml.flows.0.kind: Invalid option: expected one of "flow"|"message"' })
+  })
+
+  it('changes the kind of a box to any metaclass of UML or SysML, refusing one that is none in zod\'s words', async () => {
+    const said = await inBoth(emptyWorkspace(), shop, [
+      { name: 'change_box_kind', args: { box_id: b, kind: 'box', uml: { metaclass: 'Nope' } } },
+      { name: 'change_box_kind', args: { box_id: s, kind: 'box', sysml: { metaclass: 'PartUsage', name: 'x' } } },
+      { name: 'change_box_kind', args: { box_id: b, kind: 'box', uml: { metaclass: 'Pseudostate', kind: 'nope' } } },
+      { name: 'change_box_kind', args: { box_id: b, kind: 'box', uml: 'Class' } },
+      { name: 'change_box_kind', args: { box_id: b, kind: 'box', uml: { metaclass: 'Interaction' } } },
+      { name: 'read_history', args: {} },
+    ])
+    expect(said[0]).toMatchObject({ refused: expect.stringContaining('uml.metaclass: Invalid option: expected one of "Class"|') })
+    expect(said[1]).toMatchObject({ answer: { id: s, sysml: { metaclass: 'PartUsage' } } })
+    expect(said[2]).toMatchObject({ refused: expect.stringContaining('uml.kind: Invalid option: expected one of "initial"|') })
+    expect(said[3]).toEqual({ refused: 'Input validation error: Invalid arguments for tool change_box_kind: uml: Invalid input: expected object, received string' })
   })
 })
 

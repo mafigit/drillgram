@@ -7,7 +7,8 @@ import SwiftUI
   }
 }
 
-/// A workspace on one screen: the example, a view of it at a time, what is selected.
+/// A workspace on one screen: the example, a view of it at a time, what is selected, the way
+/// back out of the boxes it is inside.
 struct WorkspaceScreen: View {
   @State private var workspace: Workspace?
   @State private var failed: String?
@@ -15,12 +16,13 @@ struct WorkspaceScreen: View {
   @State private var selected: DrillgramKit.Scene.Hit?
   /// Counts the presses of "Fit": the canvas fits the view again when it changes.
   @State private var fits = 0
+  @State private var crumbs: [Core.Crumb] = []
 
   var body: some View {
     NavigationStack {
       ZStack(alignment: .topTrailing) {
         if let workspace {
-          Canvas(scene: DrillgramKit.Scene(workspace: workspace, view: view), selected: $selected, fits: fits)
+          Canvas(scene: DrillgramKit.Scene(workspace: workspace, view: view), selected: $selected, fits: fits) { open($0) }
         } else {
           ProgressView("Opening the example").frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -29,8 +31,26 @@ struct WorkspaceScreen: View {
       .navigationTitle(title)
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
+        ToolbarItem(placement: .topBarLeading) {
+          HStack(spacing: 4) {
+            ForEach(Array(crumbs.enumerated()), id: \.offset) { at, crumb in
+              if at > 0 { Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true) }
+              let here = at == crumbs.count - 1
+              Button(crumb.label) { show(crumb.viewId) }
+                .fontWeight(here ? .semibold : .regular)
+                .accessibilityIdentifier("crumb: \(crumb.label)")
+                .accessibilityAddTraits(here ? .isSelected : [])
+            }
+          }
+        }
         ToolbarItem(placement: .bottomBar) {
           Text(said).font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("selection")
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+          Button("Open", systemImage: "arrow.down.forward.and.arrow.up.backward") { if let card = selectedCard { open(card.id) } }
+            .disabled(selectedCard == nil)
+            .accessibilityLabel(selectedCard.map { "Open \($0.name)" } ?? "Open")
+            .accessibilityIdentifier("Open")
         }
         ToolbarItem(placement: .topBarTrailing) {
           Button("Fit", systemImage: "arrow.up.left.and.arrow.down.right") { fits += 1 }
@@ -40,7 +60,7 @@ struct WorkspaceScreen: View {
         ToolbarItem(placement: .topBarTrailing) {
           Menu("View") {
             ForEach(workspace?.views ?? [], id: \.id) { shown in
-              Button(name(of: shown)) { view = shown.id; selected = nil }
+              Button(name(of: shown)) { show(shown.id) }
             }
           }
           .accessibilityIdentifier("View")
@@ -51,7 +71,32 @@ struct WorkspaceScreen: View {
   }
 
   private func open() {
-    do { workspace = try Core.loadExample() } catch { failed = "The example did not open: \(error). Restart the app to try again." }
+    do { workspace = try Core.loadExample(); show(view) } catch { failed = "The example did not open: \(error). Restart the app to try again." }
+  }
+
+  /// Another view of the workspace, nothing selected in it, and the way back out of it.
+  private func show(_ id: String) {
+    guard let workspace else { return }
+    view = id
+    selected = nil
+    do { crumbs = try Core.breadcrumb(of: id, in: workspace) } catch { crumbs = []; failed = "The way back out is not there: \(error)." }
+  }
+
+  /// The view inside a box, opened from its card (`drillDown`).
+  private func open(_ box: String) {
+    guard let workspace else { return }
+    let name = workspace.model.objects.first { $0.id == box }?.name ?? box
+    do {
+      switch try Core.drillDown(into: box, from: view, in: workspace) {
+      case .view(let opened, let id): self.workspace = opened; show(id)
+      case .none: failed = "\(name) opens onto nothing here."
+      }
+    } catch { failed = "\(name) did not open: \(error)." }
+  }
+
+  private var selectedCard: Workspace.Box? {
+    guard case .card(let id) = selected else { return nil }
+    return workspace?.model.objects.first { $0.id == id }
   }
 
   private var title: String { workspace?.views.first { $0.id == view }.map(name(of:)) ?? "Drillgram" }
@@ -101,6 +146,7 @@ struct Canvas: UIViewRepresentable {
   let scene: DrillgramKit.Scene
   @Binding var selected: DrillgramKit.Scene.Hit?
   let fits: Int
+  let open: (String) -> Void
 
   final class Coordinator { var fits = 0 }
   func makeCoordinator() -> Coordinator { Coordinator() }
@@ -108,6 +154,7 @@ struct Canvas: UIViewRepresentable {
   func makeUIView(context: Context) -> CanvasView {
     let view = CanvasView(scene: scene)
     view.onSelect = { selected = $0 }
+    view.onOpen = open
     context.coordinator.fits = fits
     return view
   }
@@ -115,6 +162,7 @@ struct Canvas: UIViewRepresentable {
   func updateUIView(_ view: CanvasView, context: Context) {
     if view.scene.cards != scene.cards || view.scene.lines != scene.lines { view.show(scene) }
     view.onSelect = { selected = $0 }
+    view.onOpen = open
     if context.coordinator.fits != fits {
       context.coordinator.fits = fits
       view.fit(animated: !UIAccessibility.isReduceMotionEnabled)

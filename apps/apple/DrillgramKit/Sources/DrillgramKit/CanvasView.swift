@@ -6,9 +6,11 @@ import UIKit
 /// named "card: …", so VoiceOver and the UI tests find it (spike C, #105). The selection is drawn
 /// on layers of its own over the tiles, so it shows at once; `show` moves from one view to
 /// another as `Motion` says.
-public final class CanvasView: UIView, UIScrollViewDelegate {
+public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate {
   /// What a tap selected, or nil for none.
   public var onSelect: ((Scene.Hit?) -> Void)?
+  /// The card a double tap opened. Its first tap has selected it already, without waiting.
+  public var onOpen: ((String) -> Void)?
 
   public var scene: Scene {
     get { content.state.scene }
@@ -21,7 +23,13 @@ public final class CanvasView: UIView, UIScrollViewDelegate {
       content = Tiles()
       content.state = .init(scene: newValue, selected: nil)
       content.frame = CGRect(origin: .zero, size: newValue.bounds.size)
-      content.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
+      let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
+      let twice = UITapGestureRecognizer(target: self, action: #selector(tappedTwice))
+      twice.numberOfTapsRequired = 2
+      for recognizer in [tap, twice] {
+        recognizer.delegate = self
+        content.addGestureRecognizer(recognizer)
+      }
       scroll.addSubview(content)
       scroll.contentSize = newValue.bounds.size
       fitted = false
@@ -97,6 +105,16 @@ public final class CanvasView: UIView, UIScrollViewDelegate {
     let at = tap.location(in: content)
     let hit = scene.hit(CGPoint(x: at.x + scene.bounds.minX, y: at.y + scene.bounds.minY))
     select(hit)
+  }
+
+  @objc private func tappedTwice(_ tap: UITapGestureRecognizer) {
+    let at = tap.location(in: content)
+    if case .card(let id) = scene.hit(CGPoint(x: at.x + scene.bounds.minX, y: at.y + scene.bounds.minY)) { onOpen?(id) }
+  }
+
+  /// A tap selects at once and a double tap opens: neither waits for the other.
+  public func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+    gestureRecognizer.view === content && other.view === content
   }
 
   /// Selects a card or a line, or nothing.

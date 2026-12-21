@@ -39,6 +39,13 @@ the core's ([core.md](core.md)).
   zoom steps in equal factors about one point. The selection is on layers of its own over the
   tiles (a ring, dots flowing on its lines), so a tap redraws no tile. Reduce Motion: a crossfade,
   a ring that only fades, dots that stand. Tiles show without a fade of their own.
+- A tap selects; a double tap on a card opens it, into the view the core says
+  (`Core.drillDown`, which makes the view inside a box that has none, its neighbours around it).
+  A double tap, because the first tap must keep selecting at once (design.md): neither
+  recognizer waits for the other, so the card is selected before it opens. A long press stays
+  free for a menu, and VoiceOver, which cannot double-tap a card, has "Open <name>" in the bar for
+  the selected card. The breadcrumb leads back out (`Core.breadcrumb`), at the left of the bar,
+  every crumb a button, `crumb: <label>`, the last one the view shown (selected).
 - A new view gets new tiles (`Tiles`), fitted from the top left: a tiled layer shows its old
   tiles until it draws new ones, and the old scroll offset pushed the new view aside. "Fit" in the bar fits it so again
   (`CanvasView.fit`), moving there unless Reduce Motion is on.

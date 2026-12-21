@@ -63,7 +63,7 @@ struct Request {
     #[serde(default)]
     asks: Vec<Ask>,
     #[serde(default)]
-    widths: Vec<(String, String, f64)>,
+    widths: GivenWidths,
     #[serde(default)]
     forget: bool,
 }
@@ -102,6 +102,45 @@ fn answer(measure: &Measure, ask: &Ask) -> Result<Value, String> {
     })
 }
 
+/// The widths a client gave, as `[role, run, px]`.
+pub type GivenWidths = Vec<(String, String, f64)>;
+
+/// Runs `measured` with a `Measure` on the widths the client gave before and now: `widths` kept
+/// first (all forgotten before where `forget` says so, or where the store is full), then the runs
+/// it lacked. Text the scene and the display list measure (`measure: "core"`) is measured so too,
+/// on the same widths as `text_layout`'s.
+pub fn measured<T>(
+    widths: &[(String, String, f64)],
+    forget: bool,
+    measured: impl FnOnce(&Measure) -> T,
+) -> Result<(T, Vec<(Role, String)>), String> {
+    WIDTHS.with(|kept| {
+        let mut kept = kept.borrow_mut();
+        if forget || kept.len() + widths.len() > KEPT {
+            kept.forget();
+        }
+        for (name, run, width) in widths {
+            let role = role(name)?;
+            if !(width.is_finite() && *width >= 0.0) {
+                return Err(format!("the width of \"{run}\" is no width: {width}"));
+            }
+            kept.give(role, run, *width);
+        }
+        let measure = Measure::new(&kept);
+        let answer = measured(&measure);
+        Ok((answer, measure.needs()))
+    })
+}
+
+/// `{needs: [[role, run], …]}`: the runs the client is to measure.
+pub fn needs_json(needs: Vec<(Role, String)>) -> String {
+    let needs: Vec<(&str, String)> = needs
+        .into_iter()
+        .map(|(role, run)| (role.name(), run))
+        .collect();
+    json!({ "needs": needs }).to_string()
+}
+
 /// `{asks, widths?, forget?}` → `{answers}`, `{needs}` or `{error}`.
 pub fn layout_json(input: &str) -> String {
     let request: Request = match serde_json::from_str(input) {
@@ -111,34 +150,18 @@ pub fn layout_json(input: &str) -> String {
                 .to_string();
         }
     };
-    WIDTHS.with(|widths| {
-        let mut widths = widths.borrow_mut();
-        if request.forget || widths.len() + request.widths.len() > KEPT {
-            widths.forget();
-        }
-        for (name, run, width) in &request.widths {
-            match role(name) {
-                Ok(role) if width.is_finite() && *width >= 0.0 => widths.give(role, run, *width),
-                Ok(_) => return json!({ "error": format!("the width of \"{run}\" is no width: {width}") }).to_string(),
-                Err(error) => return json!({ "error": error }).to_string(),
-            }
-        }
-        let measure = Measure::new(&widths);
-        let mut answers = Vec::with_capacity(request.asks.len());
-        for ask in &request.asks {
-            match answer(&measure, ask) {
-                Ok(answered) => answers.push(answered),
-                Err(error) => return json!({ "error": error }).to_string(),
-            }
-        }
-        let needs = measure.needs();
-        if needs.is_empty() {
-            json!({ "answers": answers }).to_string()
-        } else {
-            let needs: Vec<(&str, String)> = needs.into_iter().map(|(role, run)| (role.name(), run)).collect();
-            json!({ "needs": needs }).to_string()
-        }
-    })
+    let laid = measured(&request.widths, request.forget, |measure| {
+        request
+            .asks
+            .iter()
+            .map(|ask| answer(measure, ask))
+            .collect::<Result<Vec<Value>, String>>()
+    });
+    match laid {
+        Err(error) | Ok((Err(error), _)) => json!({ "error": error }).to_string(),
+        Ok((Ok(answers), needs)) if needs.is_empty() => json!({ "answers": answers }).to_string(),
+        Ok((Ok(_), needs)) => needs_json(needs),
+    }
 }
 
 /// The roles and their fonts: `[{role, family, weight, size}]`, `family` "sans" (Geist) or "mono"

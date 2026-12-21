@@ -11,6 +11,25 @@ use super::measure::Measure;
 use super::roles::Role;
 use crate::js::is_space;
 
+/// What lines and cuts are measured with: the core's own `Measure` (its fonts and the client's
+/// widths), or a width a caller passes in (the display list's, `crate::display::Measure`).
+pub trait Widths {
+    /// A text's width in a role, in pixels.
+    fn width(&self, role: Role, text: &str) -> f64;
+}
+
+impl Widths for Measure<'_> {
+    fn width(&self, role: Role, text: &str) -> f64 {
+        Measure::width(self, role, text)
+    }
+}
+
+impl Widths for dyn Fn(&str, Role) -> f64 + '_ {
+    fn width(&self, role: Role, text: &str) -> f64 {
+        self(text, role)
+    }
+}
+
 /// The ellipsis a cut text ends in.
 const ELLIPSIS: char = '…';
 
@@ -49,7 +68,7 @@ fn words(text: &str) -> Vec<&str> {
 
 /// A text cut to a width, with "…" where it was cut (`truncate`): the clusters that fit with the
 /// ellipsis, without the blanks they end in.
-pub fn truncate(measure: &Measure, role: Role, text: &str, width: f64) -> String {
+pub fn truncate<W: Widths + ?Sized>(measure: &W, role: Role, text: &str, width: f64) -> String {
     if measure.width(role, text) <= width {
         return text.to_string();
     }
@@ -69,8 +88,8 @@ pub fn truncate(measure: &Measure, role: Role, text: &str, width: f64) -> String
 /// A text broken into lines of at most a width, at blanks where it can, at most `most` lines
 /// (none: no limit); the last one cut with "…" when the text goes on (`wrap`). A word too long for
 /// a line of its own is broken where the line ends, between clusters.
-pub fn wrap(
-    measure: &Measure,
+pub fn wrap<W: Widths + ?Sized>(
+    measure: &W,
     role: Role,
     text: &str,
     width: f64,

@@ -58,8 +58,8 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    `corpus/scenes/`, not committed, with the inputs a platform works out fixed (`CORPUS_INPUT` and `CORPUS_MEASURE` in
    `apps/web/src/scene/__tests__/corpus.spec.ts`: no routes, a label 7 px a character and 16 px
    high, a text 0.6 of its font's size a character, no icons). `js/__tests__/scene.spec.ts`
-   reads the scenes (#116, below); the display lists are what the core's display list is to be
-   checked on.
+   reads the scenes (#116, below), `display.spec.ts` the display lists, and `measured.spec.ts`
+   the inputs of both again, measured by the core.
 3. `js/__tests__/differential.spec.ts`: every workspace of the corpus reads into the core's types
    and writes back as it was; every case of a ported kind gives the same workspace in both.
 4. `js/__tests__/property.spec.ts`: seeded random logs of the ported events, mostly of one family,
@@ -90,6 +90,11 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    recorded one on every view of the scene corpus, against apps/web's `displayListOf` live on
    varied views and on cases made by hand, and a card's Markdown as plain lines against
    markdown-it on generated texts.
+9. `js/__tests__/measured.spec.ts`: the scene and the display list measured by the core
+   (`measure: "core"`, slice 6b, below) against apps/web's `sceneOfView` and `displayListOf` fed
+   the core's own widths, on every view of the scene corpus and a seeded sample with the
+   engine's routes, and the rounds with the client on texts in scripts and emoji Geist does not
+   draw.
 
 "The same" is `js/canonical.ts`: keys sorted, except in records whose order the model keeps
 (positions, sizes, …: `RECORDS`), where the order is compared too.
@@ -293,10 +298,12 @@ Chrome, Core Text and `rustybuzz`. `src/text/` is what came of it; apps/web does
   infinitely wide, so one round names every run a wrap or cut needs; the client measures them
   all at once and asks again (`core.text.layout` and `layoutLater` in js/index.ts loop, six rounds
   at most). The core keeps each width per role and run (thread-local, 100,000 at most).
-- **Lines** (`wrap.rs`): `wrap` and `truncate` follow scene/text.ts, with one difference on
-  purpose: they cut between grapheme clusters, never inside one (text.ts cuts UTF-16 units). The
-  corpus check (js/__tests__/text.spec.ts, the core's widths in both) gives the same lines for
-  all 3,980 texts of the scene corpus; the four crafted differences are all at clusters.
+- **Lines** (`wrap.rs`): `wrap` and `truncate` as scene/text.ts makes them, between grapheme
+  clusters, never inside one: text.ts cut between UTF-16 units until slice 6b, which changed it
+  to clusters (`Intl.Segmenter`) so that the two agree (a pair of surrogates was cut in half, a
+  line could start with a mark). The corpus check (js/__tests__/text.spec.ts, the core's widths
+  in both) gives the same lines for every text of the scene corpus and the crafted ones. Measured
+  by the core's `Measure` or by a width passed in (`Widths`: the display list's).
 - **A card's room** (`card.rs`, `cardRoom`): cardRoom.ts's default probe from its CSS, breaking
   lines where the browsers do, not where text.ts does: at collapsible blanks, after a hyphen or a
   dash, around an em dash, after `?` and `…`, measured in Chromium and WebKit. Not yet: tables,
@@ -314,7 +321,7 @@ Chrome, Core Text and `rustybuzz`. `src/text/` is what came of it; apps/web does
   take at 500 and 600 with advances rounded to whole font units (up to 1.16 px over 80 letters):
   it was held at 400 and in Geist Mono only.
 - A client sets the font once per run: Core Text drops ligatures at run boundaries (3.5 px).
-- Open: apps/web to use it (cardRoom, scene text, the export) and SceneInput to carry it; a cluster with a decomposed accent splits a
+- Open: apps/web to use it (cardRoom, the canvas, the export); a cluster with a decomposed accent splits a
   run where a browser composes it (up to 0.7 px; NFC first would fix it); whether Geist draws
   Greek.
 
@@ -376,9 +383,13 @@ core says `unported` (serde_json reads neither).
 `src/scene/` is apps/web's `scene/` (stage 2.4 of #105): what a view shows, worked out from the
 workspace and a reader (`scene_of_view`: cards, lines with their routes and labels, tethers, the
 boundary, the enclosing system, groups, the key), the lines of a view (`lines_of_view`) and the
-outlines of the shapes (`box_shape`). The platform still measures a label and draws the routes:
-`SceneInput` takes them as the reference's `SceneInput` does (a measure a character for now,
-until the core lays out text itself, spike B above). Through the boundary as `scene_of_view`,
+outlines of the shapes (`box_shape`). The platform still draws the routes: `SceneInput`
+takes them as the reference's `SceneInput` does. A label is measured as the request says: so
+wide a character and so high (`labelMeasure`, the scene corpus's 7 and 16), or by the core
+(`measure: "core"`, slice 6b): its text in the role `label`, boxed as apps/web's labelSize.ts
+boxes it (`label_box`: rounded up, 6 px each side, 22 high). A scene measures a line's label only
+where the engine placed it, and the labels of the layouts of sequences, interactions and timing
+diagrams. Through the boundary as `scene_of_view`,
 `lines_of_view` and `box_shape` (`js/index.ts`: `sceneOfView`, `linesOfView`, `boxShape`).
 
 A flow is drawn with its lines, or as a sequence (J97) by `src/scene/sequence.rs`
@@ -415,15 +426,26 @@ the connectors with their ends, the boundary, groups' frames and the enclosing b
 `keyList` and the key's signs; `parts.rs` a sequence and a timing diagram's own parts; `signs.rs`
 the signs of canvas/ (UML and SysML ends, flows carried, lollipops, an assembly's ball and socket,
 activity, structure and SysML key parts, a port's arrows); `notation.rs` what UML and SysML write
-on a card; `text.rs` `wrap` and `truncate` of scene/text.ts in UTF-16 units, not `src/text`'s
-graphemes, as the corpus was recorded with them; `markdown.rs` `plainLines`.
+on a card; `text.rs` `wrap` and `truncate` of scene/text.ts, which are `src/text`'s, between
+grapheme clusters (until slice 6b in UTF-16 units, as text.ts was); `markdown.rs` `plainLines`.
 
-Through the boundary as `display_list` (`{workspace, view, input, measure, icons}`, `input` as
-`scene_of_view`'s; `js/index.ts`: `displayListOf`) and `plain_lines` (`plainLines`), the
-names `dg_ask` takes on the iPad. Slice 6a
-measures text as the corpus does (`measure: {perEm}`: a UTF-16 unit `perEm` of its font's size;
-`Measure` is a width by `crate::text::roles::Role`, the font each of drawing.ts's `FONT` is). Slice
-6b is to measure with the core's own layout (`src/text`) and the client's widths.
+Through the boundary as `display_list` (`{workspace, view, input, measure, icons, widths?,
+forget?}`, `input` as `scene_of_view`'s; `js/index.ts`: `displayListOf`) and `plain_lines`
+(`plainLines`), the names `dg_ask` takes on the iPad. `Measure` is a width by
+`crate::text::roles::Role`, the font each of drawing.ts's `FONT` is. A request measures text as
+the corpus does (`measure: {perEm}`: a UTF-16 unit `perEm` of its font's size; 0.6 unsaid), or
+by the core (`measure: "core"`, slice 6b): every text with the fonts it carries (`src/text`),
+its scene's labels too, and the runs no font of its draws as the client measured them, in the
+rounds of `text_layout`: where it lacks a width it answers `{needs: [[role, run], …]}`, never a
+guess, and the client asks again with `widths` (`[[role, run, px]]`; `forget` drops those kept
+first). The widths are kept with those `text_layout` was given (`ask::measured`, one store). A
+scene's needs come first: its labels are laid out with their widths before anything is drawn;
+until then a run lacking counts as nothing wide in the scene, so that nothing is laid out at an
+infinite width, and as infinitely wide in the drawing, so that one round names the runs every
+wrap and cut needs. `scene_of_view` takes `measure: "core"`, `widths` and `forget` alike; a
+request the core measures takes no `labelMeasure`. `js/index.ts` loops the rounds where it is
+given a `ClientMeasure`, and hands back the `{needs}` where not. A display list of a scene the
+client already has (no workspace) is not built: no client asks for one yet.
 
 Markdown is read with `pulldown-cmark` (MIT, no default features), not markdown-it: the two read
 CommonMark alike but in corners, so `markdown.rs` answers "not ported" for what it does not read as
@@ -431,7 +453,7 @@ markdown-it does (its head says which: HTML and autolinks, pipes, as markdown-it
 GFM's, tabs, runs of `~` other than two and `~~` between marks, setext-like lines, links found in
 plain text next to marks or that markdown-it would decode, a link's definition, entities
 markdown-it takes for U+FFFD, a picture's alt text with marks, corners of nested lists and quotes).
-A drawing that holds such a text, or a text cut inside a surrogate pair, answers `unported`.
+A drawing that holds such a text answers `unported`.
 
 `display.spec.ts`: every view of the scene corpus (about 25,800; boxes, flow and interaction each
 above a floor) gives the recorded display list, none unported; then a seeded sample with what the
@@ -444,7 +466,10 @@ actions, a send and an accept, SysML control nodes and a junction, flows carried
 a requirement's compartments, an inline interaction, a perspective's badges and faded cards with
 meanings in the key, Markdown in a card, a code element's rules, every pseudostate, every line
 colour, style and fill and frames in colours, a use case diagram with required interfaces and
-tagged values, icons with credits. Markdown is compared on 60,000 generated texts (pieces plain
+tagged values, icons with credits, names, texts and a label of clusters of many UTF-16 units cut
+and broken, SysML's event occurrences on a sequence view (its messages', those its boxes and
+nested boxes declare), an inline interaction's message lines, more than it has room for, one cut;
+each of them measured by the core too, against the reference fed the core's widths. Markdown is compared on 60,000 generated texts (pieces plain
 and marked, blocks whole, now and then one the core does not read), above a floor of compared.
 
 ## Porting a family of events

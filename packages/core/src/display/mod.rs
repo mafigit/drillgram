@@ -6,7 +6,7 @@
 //!
 //! Text is measured with the measure passed in, a width of a text in a role of `crate::text`
 //! (drawing.ts measures in CSS fonts: `FONT` names which role each is, `crate::text::roles`), and
-//! cut and broken by text.ts's rules (`text.rs`); only the icons the reader has pictures of are
+//! cut and broken by text.ts's rules, between grapheme clusters (`text.rs`); only the icons the reader has pictures of are
 //! drawn. The parts: `cards.rs` the cards, `lines.rs` the connectors and frames, `key.rs` the key,
 //! `parts.rs` what a sequence and a timing diagram add, `notation.rs` what UML and SysML say on a
 //! card, `markdown.rs` a card's text as plain lines.
@@ -21,7 +21,7 @@ pub mod signs;
 pub mod text;
 
 use std::borrow::Cow;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::HashSet;
 
 use indexmap::IndexMap;
@@ -43,8 +43,6 @@ pub struct Drawing<'a> {
     pub measure: Measure<'a>,
     /// The icons the picture may draw, by name: those its reader has pictures of.
     pub icons: &'a HashSet<String>,
-    /// A text was cut inside a surrogate pair (`text.rs`).
-    cut_inside: Cell<bool>,
     /// A card's Markdown the core does not read as the reference does yet, and why.
     unread: RefCell<Option<&'static str>>,
 }
@@ -54,7 +52,6 @@ impl<'a> Drawing<'a> {
         Drawing {
             measure,
             icons,
-            cut_inside: Cell::new(false),
             unread: RefCell::new(None),
         }
     }
@@ -702,11 +699,6 @@ pub fn display_list_of(scene: &Scene, drawing: &Drawing) -> Applied<DisplayList>
         return Err(NotApplied::Unported(format!(
             "display: Markdown with {why}"
         )));
-    }
-    if drawing.cut_inside.get() {
-        return Err(NotApplied::Unported(
-            "display: a text cut inside a surrogate pair".into(),
-        ));
     }
     Ok(DisplayList {
         width,

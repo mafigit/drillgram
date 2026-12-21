@@ -41,9 +41,17 @@ export function textWidth(text: string, font: string): number {
   return width
 }
 
+/**
+ * The box a connection label takes around its text, the text so wide in `LABEL_FONT`: what the
+ * core's scene gives a label it measures itself (packages/core src/scene, `measure: "core"`).
+ */
+export function labelBox(width: number): { width: number; height: number } {
+  return { width: Math.ceil(width) + 2 * PADDING.x, height: LINE_HEIGHT + 2 * PADDING.y }
+}
+
 /** The box a connection label takes on screen, so the layout engine can keep room for it. */
 export function labelSize(text: string): { width: number; height: number } {
-  return { width: Math.ceil(textWidth(text, LABEL_FONT)) + 2 * PADDING.x, height: LINE_HEIGHT + 2 * PADDING.y }
+  return labelBox(textWidth(text, LABEL_FONT))
 }
 
 /** The font of connection labels ten times as large: measured so, a text's width is not rounded to the pixels of 12 px. */

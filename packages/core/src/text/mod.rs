@@ -13,7 +13,7 @@ pub mod wrap;
 
 pub use measure::{ClientWidths, Measure};
 pub use roles::{Family, Font, Role};
-pub use wrap::{truncate, wrap};
+pub use wrap::{Widths, truncate, wrap};
 
 #[cfg(test)]
 mod tests;

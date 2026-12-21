@@ -37,6 +37,21 @@ use lines::{ViewLine, lines_of_view};
 /// The families of views the core does not draw yet: each answers "not ported" with its name.
 pub const SCENE_NOT_PORTED: &[&str] = &[];
 
+/// The room around a label's text (`PADDING` of apps/web canvas/labelSize.ts, `label-bg-padding`
+/// of ConnectionEdge.vue) and the height of its line (`LINE_HEIGHT`).
+const LABEL_PAD_X: f64 = 6.0;
+const LABEL_PAD_Y: f64 = 3.0;
+const LABEL_LINE: f64 = 16.0;
+
+/// The box a line's label takes, its text so wide in the role `label` (`labelBox` of
+/// labelSize.ts): what the scene gives a label the core measures itself (`measure: "core"`).
+pub fn label_box(width: f64) -> Size {
+    Size {
+        width: width.ceil() + 2.0 * LABEL_PAD_X,
+        height: LABEL_LINE + 2.0 * LABEL_PAD_Y,
+    }
+}
+
 /// What a view's scene is made from besides the workspace and the view (`SceneInput`).
 pub struct SceneInput<'a> {
     pub reader: Reader,

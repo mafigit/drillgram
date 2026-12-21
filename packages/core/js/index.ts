@@ -98,8 +98,13 @@ export interface Core {
   histories: CoreHistories
   /** The outline of a box of a shape at a size (`boxShape`, apps/web shapes.ts, #116); nothing for a shape it does not know. */
   boxShape(shape: string, width: number, height: number): ShapeDrawing | undefined
-  /** What a view shows (`sceneOfView`, apps/web scene.ts, #116), the view opened first; `{unported}` for a view the core does not draw yet. */
-  sceneOfView(request: { workspace: unknown; view: string; input?: SceneRequestInput }): unknown
+  /**
+   * What a view shows (`sceneOfView`, apps/web scene.ts, #116), the view opened first; `{unported}`
+   * for a view the core does not draw yet. With `measure: 'core'` the core measures its labels
+   * itself and asks `measure` for the runs no font of it draws, in rounds; without `measure` it
+   * answers `{needs}` where it lacks widths, for the caller to ask again with `widths`.
+   */
+  sceneOfView(request: SceneRequest, measure?: ClientMeasure): unknown
   /** The lines a view shows (`linesOfView`, apps/web scene/lines.ts, #116), `workspace` with the view opened; throws for a view that is not there. */
   linesOfView(workspace: unknown, view: string, hidden: readonly string[]): ViewLine[]
   /**
@@ -107,7 +112,7 @@ export interface Core {
    * view, as `sceneOfView` gives it, drawn with its text measured as `measure` says and the icons
    * the reader has pictures of; `{unported}` for what the core does not draw yet.
    */
-  displayListOf(request: DisplayRequest): unknown
+  displayListOf(request: DisplayRequest, measure?: ClientMeasure): unknown
   /** A card's Markdown text as the plain lines a picture draws (`plainLines`, apps/web lib/markdown.ts); `{unported}` for what it does not read yet. */
   plainLines(text: string): string[] | { unported: string }
   /** Text measured, broken and cut with the core's fonts, and the room of cards (#116, slice 5). */
@@ -252,15 +257,37 @@ export interface SceneRequestInput {
 }
 
 /**
- * What `displayListOf` is asked with: a view as `sceneOfView` takes it, how wide a text is (until
- * the core lays out text itself, slice 6b: `perEm` of its font's size a UTF-16 unit, 0.6 as the
- * scene corpus is recorded with), and the icons the reader has pictures of.
+ * The widths a client measured of runs no font of the core draws, as `[role, run, px]`, and
+ * whether the core is to forget those it kept first: given with a request the core measures
+ * (`measure: 'core'`), kept with those `text_layout` was given (src/text/ask.rs).
  */
-export interface DisplayRequest {
+export interface ClientWidthsGiven {
+  widths?: readonly (readonly [TextRole, string, number])[]
+  forget?: boolean
+}
+
+/**
+ * What `sceneOfView` is asked with: a view, what a platform works out, and how its labels are
+ * measured: as `input.labelMeasure` says (the scene corpus's), or by the core (`'core'`, slice 6b
+ * of #116: a label of the role `label`, boxed as apps/web labelSize.ts boxes it).
+ */
+export interface SceneRequest extends ClientWidthsGiven {
   workspace: unknown
   view: string
   input?: SceneRequestInput
-  measure?: { perEm: number }
+  measure?: 'core'
+}
+
+/**
+ * What `displayListOf` is asked with: a view as `sceneOfView` takes it, how wide a text is (the
+ * scene corpus's `perEm` of its font's size a UTF-16 unit, 0.6 unsaid; or the core's own layout,
+ * `'core'`, its labels too), and the icons the reader has pictures of.
+ */
+export interface DisplayRequest extends ClientWidthsGiven {
+  workspace: unknown
+  view: string
+  input?: SceneRequestInput
+  measure?: { perEm: number } | 'core'
   icons?: readonly string[]
 }
 
@@ -363,6 +390,21 @@ export async function loadCore(source: BufferSource | Response | PromiseLike<Res
     throw tooMany()
   }
 
+  // A scene or a display list the core measures, in the rounds of text_layout: where it needs widths
+  // of runs and the caller gave a client, measure them and ask again; without one, its `{needs}`.
+  function measuredRounds(asked: (pointer: number, length: number) => bigint, request: SceneRequest | DisplayRequest, measure?: ClientMeasure): unknown {
+    let widths = request.widths ?? []
+    let forget = request.forget
+    for (let round = 0; round < TEXT_ROUNDS; round++) {
+      const answer = answered<unknown>(ask(asked, { ...request, widths, ...(forget && { forget }) }))
+      const needs = typeof answer === 'object' && answer !== null && 'needs' in answer ? (answer as { needs: [TextRole, string][] }).needs : undefined
+      if (!needs || !measure) return answer
+      widths = measuredRuns(needs, measure(needs))
+      forget = undefined
+    }
+    throw tooMany()
+  }
+
   const text: CoreText = {
     roles: () => answered<RoleFont[]>(ask(core.text_roles, '')),
     layout,
@@ -405,9 +447,9 @@ export async function loadCore(source: BufferSource | Response | PromiseLike<Res
       kept: () => answered<{ kept: number }>(ask(core.history_kept, '')).kept,
     },
     boxShape: (shape, width, height) => answered<ShapeDrawing | null>(ask(core.box_shape, { shape, width, height })) ?? undefined,
-    sceneOfView: (request) => answered<unknown>(ask(core.scene_of_view, request)),
+    sceneOfView: (request, measure) => measuredRounds(core.scene_of_view, request, measure),
     linesOfView: (workspace, view, hidden) => answered<ViewLine[]>(ask(core.lines_of_view, { workspace, view, hidden })),
-    displayListOf: (request) => answered<unknown>(ask(core.display_list, request)),
+    displayListOf: (request, measure) => measuredRounds(core.display_list, request, measure),
     plainLines: (said) => answered<string[] | { unported: string }>(ask(core.plain_lines, { text: said })),
   }
 }

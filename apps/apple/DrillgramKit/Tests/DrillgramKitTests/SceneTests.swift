@@ -34,6 +34,37 @@ import Testing
     #expect(scene.said(of: line) == "Asks for help through, Customer → Support Desk")
   }
 
+  /// Drawn from the core's display list, a line runs where the core routed it, and its label's box
+  /// is the one the core draws on paper: what a tap finds and the selected line's overlay leaves clear.
+  @Test func aLineRunsWhereTheCoreDrawsItItsLabelInTheCoresBox() throws {
+    let scene = Scene(workspace: workspace, view: "landscape", faces: faces)
+    #expect(scene.picture != nil, "\(scene.failure ?? "")")
+    let line = try #require(scene.lines.first { $0.id == "c1" })
+    #expect(line.points == [CGPoint(x: 770, y: 100), CGPoint(x: 1170, y: 100), CGPoint(x: 1170, y: 330)])
+    let box = try #require(line.labelBox)
+    #expect(abs(box.midX - 1085) < 0.01 && abs(box.midY - 100) < 0.01 && box.height == 22)
+    #expect(abs(box.width - 132.6298828125) < 0.01, "the label's width by the core and 6 px each side")
+    #expect(scene.hit(CGPoint(x: 900, y: 103)) == .line("c1"))
+    // The picture is the export's: the diagram moved in by its margin and its title.
+    #expect(scene.bounds == CGRect(x: 8, y: -52, width: 2664, height: 1592))
+  }
+
+  /// A routed line bends and may pass under a card: the middle of its box may be off it, its own
+  /// middle under a card. Its element's frame is centred on the point of the route nearest its
+  /// middle that no card covers, so that a tap on the element finds the line, and holds it all.
+  @Test func aLineIsFoundWhereNoCardCoversItNearestItsMiddle() throws {
+    let scene = Scene(workspace: workspace, view: "landscape", faces: faces)
+    let line = try #require(scene.lines.first { $0.id == "c1" })
+    #expect(line.middle == CGPoint(x: 1085, y: 100), "400 along, then 230 down: 315 is on the first leg")
+    #expect(scene.cards.contains { $0.frame.contains(line.middle) }, "the example's card over the middle")
+    let spot = scene.spot(of: line)
+    #expect(Scene.near(spot, line.points, 0.01) && !scene.cards.contains { $0.frame.contains(spot) })
+    #expect(scene.hit(spot) == .line("c1"))
+    let frame = scene.frame(of: line, slop: 8)
+    #expect(frame.midX == spot.x && frame.midY == spot.y)
+    #expect(line.points.allSatisfy { frame.insetBy(dx: 7.99, dy: 7.99).contains($0) }, "the whole line, a tap's slop around it")
+  }
+
   @Test func aViewOfNothingIsAnEmptyScene() {
     let scene = Scene(workspace: workspace, view: "no-such-view")
     #expect(scene.cards.isEmpty && scene.lines.isEmpty)

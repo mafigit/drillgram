@@ -18,6 +18,19 @@ import XCTest
     XCTAssertFalse(card("Customer").isSelected)
   }
 
+  /// Each view is drawn from the core's display list in the fonts the app carries: no card says a
+  /// view is not drawn yet or that the fonts are gone (#116).
+  func testEachViewIsDrawnByTheCoreInTheAppsOwnFonts() {
+    let unsaid = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'This view is not drawn' OR label BEGINSWITH 'The app has lost its fonts'")).firstMatch
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    XCTAssertFalse(unsaid.exists, unsaid.exists ? unsaid.label : "")
+    app.buttons["View"].tap()
+    app.buttons["Web Shop"].tap()
+    XCTAssertTrue(card("Single-Page App").waitForExistence(timeout: 5))
+    XCTAssertFalse(unsaid.exists, unsaid.exists ? unsaid.label : "")
+    keep("drawn by the core")
+  }
+
   func testATapOnACardSelectsIt() {
     XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
     card("Customer").tap()

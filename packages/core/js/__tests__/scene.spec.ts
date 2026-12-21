@@ -54,6 +54,22 @@ function routeBetween(from: Box, to: Box): RouteGiven {
   return { route: [a, { x: left, y: a.y }, { x: left, y: b.y }, b], labelAt: { x: left - 20, y: (a.y + b.y) / 2 } }
 }
 
+/**
+ * A route as the engine might give it: mostly laid where the cards stand, some without a place for
+ * the label, some stale (laid before a card moved: they no longer join their cards, so the line
+ * goes with one bend), some lines none. Counts what it gave.
+ */
+function routeOf(random: () => number, from: Box, to: Box, given: Map<string, number>): RouteGiven | undefined {
+  const r = random()
+  const kind = r < 0.5 ? 'laid' : r < 0.65 ? 'stale' : r < 0.75 ? 'bare' : 'none'
+  given.set(kind, (given.get(kind) ?? 0) + 1)
+  if (kind === 'none') return undefined
+  const route = routeBetween(from, to)
+  if (kind === 'bare') return { route: route.route }
+  if (kind === 'stale') return { route: route.route.map((p) => ({ x: p.x + 500, y: p.y + 500 })), labelAt: route.labelAt }
+  return route
+}
+
 /** A path with its list positions left out: where differences of one kind gather. */
 const pathKind = (said: string) => said.split(':')[0]!.replace(/\[\d+\]/g, '[]')
 
@@ -62,20 +78,24 @@ describe('the scene of a view (#116)', () => {
     expect(existsSync(SCENES), 'the scene corpus is recorded: pnpm scene:record in apps/web').toBe(true)
     const files = readdirSync(SCENES).filter((name) => name.endsWith('.jsonl')).sort()
     let compared = 0
+    const perFamily = new Map<string, number>()
     const unported = new Map<string, number>()
     const differing = new Map<string, { count: number; first: string }>()
     for (const file of files) {
       const lines = createInterface({ input: createReadStream(join(SCENES, file), 'utf8'), crlfDelay: Infinity })
       for await (const line of lines) {
         if (line === '') continue
-        const { workspace, view, scene } = JSON.parse(line) as { workspace: unknown; view: string; scene: unknown }
+        const { workspace, view, scene } = JSON.parse(line) as { workspace: Workspace; view: string; scene: unknown }
         const answer = core.sceneOfView({ workspace, view, input: { labelMeasure: CORPUS_MEASURE } })
+        const shown = workspace.views.find((one) => one.id === view)
+        const family = shown?.flow ? 'flow' : shown?.interaction ? 'interaction' : 'boxes'
         if (typeof answer === 'object' && answer !== null && 'unported' in answer) {
           const why = String((answer as { unported: string }).unported)
           unported.set(why, (unported.get(why) ?? 0) + 1)
           continue
         }
         compared++
+        perFamily.set(family, (perFamily.get(family) ?? 0) + 1)
         if (canonical(answer) === canonical(scene)) continue
         const said = firstDifference(answer, scene) ?? '$'
         const kind = pathKind(said)
@@ -89,17 +109,24 @@ describe('the scene of a view (#116)', () => {
     // The families not ported yet, each still met in the corpus: one that is ported leaves the list.
     expect([...unported.keys()].sort()).toEqual(NOT_PORTED.map((family) => `scene: ${family}`))
     expect(compared).toBeGreaterThan(15_000)
+    // Each family compared often enough to say something (22,745, 2,123 and 983 on 2026-12-21).
+    expect(Object.fromEntries(perFamily), 'views compared per family').toEqual({ boxes: expect.any(Number), flow: expect.any(Number), interaction: expect.any(Number) })
+    expect(perFamily.get('boxes')).toBeGreaterThan(15_000)
+    expect(perFamily.get('flow')).toBeGreaterThan(1_500)
+    expect(perFamily.get('interaction')).toBeGreaterThan(700)
   }, 900_000)
 
   it('draws as the reference with what the reader hides and looks through, a lock, and the engine\'s routes', async () => {
     const random = seeded(116)
     const files = readdirSync(SCENES).filter((name) => name.endsWith('.jsonl')).sort()
     let compared = 0
+    const given = new Map<string, number>()
+    const givenFrame = new Map<string, number>()
     const said: string[] = []
     for (const file of files) {
       const lines = createInterface({ input: createReadStream(join(SCENES, file), 'utf8'), crlfDelay: Infinity })
       for await (const line of lines) {
-        if (line === '' || random() > 0.04) continue
+        if (line === '' || random() > 0.12) continue
         const { workspace, view } = JSON.parse(line) as { workspace: Workspace; view: string }
         const found = workspace.views.find((one) => one.id === view)
         if (!found) continue
@@ -115,12 +142,14 @@ describe('the scene of a view (#116)', () => {
         const routes = new Map<string, RouteGiven>()
         for (const { line } of parts.courses) {
           const [from, to] = [parts.boxes.get(line.from), parts.boxes.get(line.to)]
-          if (from && to && random() < 0.7) routes.set(line.id, routeBetween(from, to))
+          const route = from && to ? routeOf(random, from, to, given) : undefined
+          if (route) routes.set(line.id, route)
         }
         const frameRoutes = new Map<string, RouteGiven>()
         for (const frameLine of parts.frameLines) {
           const card = parts.boxes.get(frameLine.other)
-          if (parts.frame && card && random() < 0.7) frameRoutes.set(frameLine.key, frameLine.inwards ? routeBetween(card, parts.frame) : routeBetween(parts.frame, card))
+          const route = parts.frame && card ? (frameLine.inwards ? routeOf(random, card, parts.frame, givenFrame) : routeOf(random, parts.frame, card, givenFrame)) : undefined
+          if (route) frameRoutes.set(frameLine.key, route)
         }
         const input: SceneInput = { ...plain, routes, frameRoutes }
         const reference = JSON.parse(JSON.stringify(sceneOfView(workspace, view, input)))
@@ -138,6 +167,8 @@ describe('the scene of a view (#116)', () => {
     }
     expect(said, `of ${compared} compared`).toEqual([])
     expect(compared).toBeGreaterThan(500)
+    // Routes of each kind given often enough, to lines and to the frame (115 and 22 the fewest on 2026-12-21).
+    for (const [counts, floor] of [[given, 100], [givenFrame, 15]] as const) for (const kind of ['laid', 'stale', 'bare']) expect(counts.get(kind) ?? 0, kind).toBeGreaterThan(floor)
   }, 900_000)
 
   // What the corpus never shows (the model's tests make these without applyEvent): cases of SysML

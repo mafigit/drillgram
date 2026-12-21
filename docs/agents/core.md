@@ -341,16 +341,17 @@ communication diagram (J112) needs no layout. Every view is drawn: `SCENE_NOT_PO
 `src/scene/mod.rs` is empty, and `scene.spec.ts` expects exactly its families to be the views it
 could not compare. Where the reference throws on an interaction shaped as the model never writes
 one, the core says `unported`. It compares the core's scene with the recorded one on every view of
-the scene corpus (about 25,800 compared), then on a seeded sample
-of views with what the corpus holds fixed varied: boxes hidden, a perspective, notes hidden,
-locked, routes for most lines and frame lines, icons with titles, against apps/web's
-`sceneOfView` live; then on what the corpus never reaches, made by hand: SysML cases with a
-subject and without, a UML connector of no kind, a sticky note under a perspective, a card
-touching the frame, a flow drawn as a sequence inside a box, fragments five deep, break and
-critical, crossing activations, a lifeline whose card is off the view, every kind of message on a
-timing diagram with ticks 5 and 50 apart, SysML events declared on nested parts. `lines.spec.ts` compares
-`lines_of_view` on every view, with boxes hidden, and on lines made by hand for a junction's
-ends.
+the scene corpus (about 25,800 compared, each family above a floor), then on a seeded sample of
+views with what the corpus holds fixed varied: boxes hidden, a perspective, notes hidden, locked,
+the engine's routes for lines and frame lines (laid where the cards stand, without a place for the
+label, stale ones that no longer join their cards, none; each kind above a floor), icons with
+titles, against apps/web's `sceneOfView` live; then on what the corpus never reaches, made by hand:
+SysML cases with a subject and without, a UML connector of no kind, a sticky note under a
+perspective, a card touching the frame, a flow drawn as a sequence inside a box, fragments five
+deep, break and critical, crossing activations, a lifeline whose card is off the view, every kind
+of message on a timing diagram with ticks 5 and 50 apart, SysML events declared on nested parts.
+`lines.spec.ts` compares `lines_of_view` on every view, with boxes hidden, and on lines made by
+hand for a junction's ends.
 
 ## Porting a family of events
 

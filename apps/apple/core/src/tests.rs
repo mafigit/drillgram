@@ -17,11 +17,22 @@ fn apply_loads_an_example_as_the_web_does() {
 
 #[test]
 fn every_function_of_the_web_is_there() {
-    for name in ["apply", "roundtrip", "replay", "parse_history", "ported", "history_open", "history_adopt", "history_fork", "history_free", "history_do", "history_view", "history_kept", "drill_down", "breadcrumb", "read_workspace_file", "scene_of_view", "lines_of_view", "box_shape"] {
+    for name in ["apply", "roundtrip", "replay", "parse_history", "ported", "history_open", "history_adopt", "history_fork", "history_free", "history_do", "history_view", "history_kept", "drill_down", "breadcrumb", "read_workspace_file", "scene_of_view", "lines_of_view", "box_shape", "text_layout", "text_roles"] {
         let answer: Value = serde_json::from_str(&ask(name, "{}")).unwrap_or(Value::Null);
         assert!(answer.is_object() || answer.is_array(), "{name} answers JSON");
         assert_ne!(answer.get("error").and_then(Value::as_str), Some(&*format!("no function {name}")), "{name} is known");
     }
+}
+
+#[test]
+fn text_is_laid_out_in_two_steps_the_app_measuring_what_no_font_of_the_core_draws() {
+    let asks = json!([{ "op": "wrap", "role": "description", "text": "Ships \u{1f69a} today", "width": 60 }]);
+    let first: Value = serde_json::from_str(&ask("text_layout", &json!({ "asks": asks }).to_string())).unwrap();
+    assert_eq!(first, json!({ "needs": [["description", "\u{1f69a}"]] }));
+    let second: Value = serde_json::from_str(&ask("text_layout", &json!({ "asks": asks, "widths": [["description", "\u{1f69a}", 14.0]] }).to_string())).unwrap();
+    assert_eq!(second, json!({ "answers": [["Ships \u{1f69a}", "today"]] }), "{second}");
+    let roles: Value = serde_json::from_str(&ask("text_roles", "{}")).unwrap();
+    assert_eq!(roles.as_array().map(Vec::len), Some(19));
 }
 
 #[test]

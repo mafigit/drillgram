@@ -7,7 +7,7 @@ use indexmap::IndexSet;
 
 use super::fonts::fonts;
 use super::itemise::{Source, blanks, runs};
-use super::roles::Role;
+use super::roles::{Font, Role};
 
 /// The widths a client measured, by role and run.
 #[derive(Default)]
@@ -80,6 +80,29 @@ impl<'c> Measure<'c> {
             }
         }
         if lacking { f64::INFINITY } else { width }
+    }
+
+    /// A text's width in a font: in the role that is that font where one is (no two roles share
+    /// a font), else with the embedded faces alone. `None` where no role is that font and a run of
+    /// the text is none the core's fonts draw: the client could not be asked for its width.
+    pub fn width_in(&self, font: Font, text: &str) -> Option<f64> {
+        if let Some(role) = Role::all().find(|role| role.font() == font) {
+            return Some(self.width(role, text));
+        }
+        let fonts = fonts();
+        let faces = fonts.faces(font.family);
+        let text = blanks(text);
+        let mut width = 0.0;
+        for (source, run) in runs(font.family, &text) {
+            match source {
+                Source::Face(face) => {
+                    width +=
+                        shaped(faces[face].at(font.weight), run) as f64 * font.size / fonts.upem
+                }
+                Source::Client => return None,
+            }
+        }
+        Some(width)
     }
 
     /// The runs the client is to measure, in the order they were met.

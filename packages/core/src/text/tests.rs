@@ -599,26 +599,18 @@ fn signs_and_notes_keep_their_size_and_what_the_core_does_not_lay_out_says_so() 
         room(&fork).map(|size| (size.width, size.height)),
         Ok((120.0, 20.0))
     );
-    let mut table = card("Orders", "container", Some("x"));
-    table.shape = Some("table".into());
-    assert!(room(&table).is_err());
-    let mut class = card("Order", "code", Some("x"));
-    class.uml = Some(serde_json::json!({ "metaclass": "Class" }));
-    assert!(room(&class).is_err());
-    assert!(room(&card("Order", "code", Some("x"))).is_err());
-    for marked in [
-        "# Heading",
-        "- item",
-        "1. first",
-        "**bold**",
-        "`code`",
-        "[link](x)",
-        "> quote",
-        "    indented",
+    // A picture, HTML, a text bold in a font no face of the core draws, code in a code element's
+    // text: the core says what it does not lay out.
+    for (what, kind, text) in [
+        ("a picture", "box", "See ![the plan](/plan.png)"),
+        ("HTML", "box", "a <b>bold</b> word"),
+        ("slanted or bold", "box", "to **Αθήνα**"),
+        ("code in a code element", "code", "calls `pay()` once"),
     ] {
+        let said = room(&card("Shop", kind, Some(text)));
         assert!(
-            room(&card("Shop", "container", Some(marked))).is_err(),
-            "{marked}"
+            said.is_err_and(|why| why.contains(what)),
+            "{text}: {said:?}"
         );
     }
     // Where the browsers break a line otherwise than at blanks and hyphens: between ideographs,
@@ -641,4 +633,214 @@ fn signs_and_notes_keep_their_size_and_what_the_core_does_not_lay_out_says_so() 
             "a text {odd:?}"
         );
     }
+}
+
+/// A card with UML or SysML data, a shape or columns besides its text.
+fn with(mut card: card::CardText, change: impl FnOnce(&mut card::CardText)) -> card::CardText {
+    change(&mut card);
+    card
+}
+
+fn table(kind: &str, columns: &[&str], description: Option<&str>) -> card::CardText {
+    with(card("Orders", kind, description), |card| {
+        card.shape = Some("table".into());
+        card.columns = Some(serde_json::json!(
+            columns
+                .iter()
+                .map(|name| serde_json::json!({ "name": name }))
+                .collect::<Vec<_>>()
+        ));
+    })
+}
+
+fn uml(
+    name: &str,
+    kind: &str,
+    data: serde_json::Value,
+    description: Option<&str>,
+) -> card::CardText {
+    with(card(name, kind, description), |card| card.uml = Some(data))
+}
+
+fn sysml(name: &str, data: serde_json::Value) -> card::CardText {
+    with(card(name, "box", None), |card| card.sysml = Some(data))
+}
+
+fn named(names: &[&str]) -> serde_json::Value {
+    serde_json::json!(
+        names
+            .iter()
+            .map(|name| serde_json::json!({ "name": name }))
+            .collect::<Vec<_>>()
+    )
+}
+
+/// `n` lines of one letter each.
+fn letters(n: usize) -> String {
+    (0..n)
+        .map(|i| char::from(b'a' + i as u8).to_string())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[test]
+fn a_table_is_its_name_and_a_row_per_column_with_a_name() {
+    // Border 2, the name's row 9 over and 8 under with its rule (18), a line of 18.75, 20 a
+    // column: four are 118.75, 119, so 120 (a table has no air); five are 138.75, so 140.
+    let four = ["id", "total", "created_at", "customer_id"];
+    let five = ["id", "total", "created_at", "customer_id", "paid_at"];
+    assert_eq!(height(&table("box", &four, None)), 120.0);
+    assert_eq!(height(&table("box", &five, None)), 140.0);
+    // A column whose name says nothing is no row.
+    assert_eq!(
+        height(&table(
+            "box",
+            &[" ", "id", "total", "created_at", "customer_id"],
+            None
+        )),
+        120.0
+    );
+    // A container's kind under it: 2 over, 12.5, 4 under: 157.25, so 160.
+    assert_eq!(height(&table("container", &five, None)), 160.0);
+    // Its text under the rows: a rule, 6 over and under, its lines: 118.75 + 13 + 15.125 = 146.875.
+    assert_eq!(height(&table("box", &four, Some("a"))), 160.0);
+    // No columns: "No columns yet: double-click to add them" in two lines of 16.5 with 10 over
+    // and under, 111.75 with a text of two lines (43.25): 135, so 140; one line would be 120.
+    assert_eq!(height(&table("box", &[], Some("a\nb"))), 140.0);
+    let unnamed = with(card("Orders", "box", None), |card| {
+        card.shape = Some("table".into());
+        card.columns = Some(serde_json::json!([{ "type": "int" }]));
+    });
+    assert_eq!(room(&unnamed), Err("a column without a name"));
+}
+
+#[test]
+fn a_classifier_is_its_name_over_a_compartment_per_kind_of_feature() {
+    let class = |attributes: &[&str], operations: &[&str]| serde_json::json!({ "metaclass": "Class", "attributes": named(attributes), "operations": named(operations) });
+    // Border 2, 8 over the name, its line 18.75, 6 under: 34.75. A compartment is a rule, 3 over
+    // and under and 16 a row: three attributes 55, two operations 39: 128.75, 129 and 2 of air,
+    // so 140; four attributes 144.75, 147, so 160.
+    assert_eq!(
+        height(&uml(
+            "Order",
+            "box",
+            class(&["a", "b", "c"], &["x", "y"]),
+            None
+        )),
+        140.0
+    );
+    assert_eq!(
+        height(&uml(
+            "Order",
+            "box",
+            class(&["a", "b", "c", "d"], &["x", "y"]),
+            None
+        )),
+        160.0
+    );
+    // An empty compartment is 9 high. Keywords over the name: 7 and a line of 12.59375, the name
+    // 1 under them: 47.34375; with three attributes and no operations 111.34375, so 120; four
+    // are 127.34375, so 140 (without the keywords they would still be 120).
+    let stereotyped = |attributes: &[&str]| serde_json::json!({ "metaclass": "Class", "stereotypes": ["entity"], "attributes": named(attributes) });
+    assert_eq!(
+        height(&uml("Order", "box", stereotyped(&["a", "b", "c"]), None)),
+        120.0
+    );
+    assert_eq!(
+        height(&uml(
+            "Order",
+            "box",
+            stereotyped(&["a", "b", "c", "d"]),
+            None
+        )),
+        140.0
+    );
+    // Its text under the compartments: a rule, 6 over and under, 15.125 a line: three lines
+    // 111.125, so 120; four 126.25, so 140.
+    let bare = serde_json::json!({ "metaclass": "Class" });
+    assert_eq!(
+        height(&uml("Order", "box", bare.clone(), Some(&letters(3)))),
+        120.0
+    );
+    assert_eq!(height(&uml("Order", "box", bare, Some(&letters(4)))), 140.0);
+}
+
+#[test]
+fn an_object_is_its_title_over_its_slots() {
+    let object = |slots: usize| {
+        uml(
+            "first",
+            "box",
+            serde_json::json!({
+                "metaclass": "InstanceSpecification",
+                "classifier": "Order",
+                "slots": (0..slots).map(|i| serde_json::json!({ "feature": format!("f{i}"), "value": "1" })).collect::<Vec<_>>(),
+            }),
+            None,
+        )
+    };
+    // 34.75 and one compartment of its slots: four 105.75, so 120; five 121.75, 124, so 140.
+    assert_eq!(height(&object(4)), 120.0);
+    assert_eq!(height(&object(5)), 140.0);
+}
+
+#[test]
+fn a_sysml_element_has_its_keyword_its_title_and_named_compartments() {
+    let part = |attributes: &[&str]| {
+        sysml(
+            "engine",
+            serde_json::json!({ "metaclass": "PartUsage", "attributes": named(attributes) }),
+        )
+    };
+    // Border 2, 7 and its keyword's line of 12.59375, 1 over the title, 18.75, 6 under:
+    // 47.34375; a compartment with its name: a rule, 3 over and under, 14 its name, 16 a row:
+    // three attributes 116.34375, so 120; four 132.34375, so 140.
+    assert_eq!(height(&part(&["a", "b", "c"])), 120.0);
+    assert_eq!(height(&part(&["a", "b", "c", "d"])), 140.0);
+    // An actor's figure takes 36: 152.34375, so 160.
+    let actor = sysml(
+        "driver",
+        serde_json::json!({ "metaclass": "ActorUsage", "attributes": named(&["a", "b", "c"]) }),
+    );
+    assert_eq!(height(&actor), 160.0);
+}
+
+#[test]
+fn a_code_element_is_its_kind_its_name_beside_its_badge_and_its_text_in_mono() {
+    // Border 2, its kind 8 over a line of 12.5, the name's row 3 over and 8 under with its rule,
+    // its line of 18.75, 6 over and under the text, 14.4375 a line of Geist Mono: three lines
+    // 108.5625, 109 and 2 of air, so 120; four 123, 125, so 140.
+    assert_eq!(height(&card("Repo", "code", Some(&letters(3)))), 120.0);
+    assert_eq!(height(&card("Repo", "code", Some(&letters(4)))), 140.0);
+}
+
+#[test]
+fn markdown_takes_the_room_of_its_blocks() {
+    let box_of = |text: &str| height(&card("Shop", "box", Some(text)));
+    // A box with no kind's line: border 2, 16 over and 8 under, the name 18.75, 4 to the text:
+    // 48.75 and 6 of air. A list item is a line: four 109.25, 109 + 6, so 120; five 130, so 140.
+    assert_eq!(box_of("- a\n- b\n- c\n- d"), 120.0);
+    assert_eq!(box_of("- a\n- b\n- c\n- d\n- e"), 140.0);
+    assert_eq!(box_of("1. a\n2. b\n3. c\n4. d\n5. e"), 140.0);
+    assert_eq!(box_of("- [ ] a\n- [x] b\n- [ ] c\n- [ ] d\n- [ ] e"), 140.0);
+    // A heading of 14 px is a line of 17.5, 0.45 of its em (6.296875) over the paragraph: with two
+    // lines under it 102.796875, so 120; three 117.921875, 118 + 6, so 140.
+    assert_eq!(box_of("# A\n\nb\nc"), 120.0);
+    assert_eq!(box_of("# A\n\nb\nc\nd"), 140.0);
+    // A block of code: 5 over and under, 15.125 a line, its lines as they are: three 103.375,
+    // so 120; four 118.5, 119 + 6, so 140.
+    assert_eq!(box_of("```\na\nb\nc\n```"), 120.0);
+    assert_eq!(box_of("```\na\nb\nc\nd\n```"), 140.0);
+    // Bold and plain lines, one line each.
+    assert_eq!(box_of("**a**\nb\nc\nd"), 120.0);
+    assert_eq!(box_of("**a**\nb\nc\nd\ne"), 140.0);
+}
+
+#[test]
+fn a_line_fits_where_its_width_cut_to_64ths_of_a_pixel_does() {
+    // Both browsers lay out in LayoutUnits, 1/64 px: a line 0.01 px too wide still fits.
+    assert!(super::flow::fits(100.01, 100.0));
+    assert!(super::flow::fits(100.0, 100.0));
+    assert!(!super::flow::fits(100.016, 100.0));
+    assert!(!super::flow::fits(100.5, 100.0));
 }

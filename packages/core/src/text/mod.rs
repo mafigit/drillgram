@@ -4,7 +4,9 @@
 //! …): the core asks for their widths and keeps them (`ClientWidths`).
 
 pub mod ask;
+mod blocks;
 pub mod card;
+mod flow;
 pub mod fonts;
 pub mod itemise;
 pub mod measure;

@@ -21,7 +21,7 @@
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 
 /// Why a text is not read alike, where it is not.
-fn unread(text: &str) -> Option<&'static str> {
+pub(crate) fn unread(text: &str) -> Option<&'static str> {
     let chars: Vec<char> = text.chars().collect();
     for (i, &c) in chars.iter().enumerate() {
         let next = chars.get(i + 1).copied();
@@ -223,7 +223,7 @@ enum Place {
 
 /// A task's box, as markdown-it's rule finds it at the start of a list item's paragraph: `[ ] `
 /// or `[x] ` with more than blanks after it on its line (the paragraph's text is trimmed).
-fn task_box(source: &str) -> Option<&'static str> {
+pub(crate) fn task_box(source: &str) -> Option<&'static str> {
     let rest = source.get(4..)?;
     let line = rest.split('\n').next().unwrap_or("");
     if !line.chars().any(|c| c != ' ' && c != '\t') {

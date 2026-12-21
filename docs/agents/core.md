@@ -111,7 +111,13 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    after its cursor (a flow with steps along a relationship, a sequence diagram with lifelines,
    messages and fragments and a class with operations, a timing diagram with state changes, a
    composite state with states inside it, a SysML view), each new tool and `create_view` answered
-   at least once. Each ported tool by hand too, with its refusals, and
+   at least once. Slice 3c's rooms likewise: cards of every kind (Markdown, UML classifiers and
+   objects, SysML elements, code elements, tables) added, edited, resized, made another kind and
+   stereotyped, in a family of their own and one mixed with slices 2 and 3a, and each kind by
+   hand. The reference's platform sizes a card with the core's own `cardRoom` (cardRoom.ts needs a
+   page), so the two sessions agree on a room by construction: every card the reference sized in
+   those cases is then held to apps/web's cardRoom.ts in Chromium (`cardProbe.ts`, below), and a
+   room the core gets wrong fails there. Each ported tool by hand too, with its refusals, and
    headless.spec.ts's cases that start with `add_box` on the core. `sessionNotPorted.json` is the
    ratchet: exactly the tools of `agentTools` the core does not port; it may only shrink.
 
@@ -323,12 +329,26 @@ Chrome, Core Text and `rustybuzz`. `src/text/` is what came of it; apps/web does
   line could start with a mark). The corpus check (js/__tests__/text.spec.ts, the core's widths
   in both) gives the same lines for every text of the scene corpus and the crafted ones. Measured
   by the core's `Measure` or by a width passed in (`Widths`: the display list's).
-- **A card's room** (`card.rs`, `cardRoom`): cardRoom.ts's default probe from its CSS, breaking
-  lines where the browsers do, not where text.ts does: at collapsible blanks, after a hyphen or a
-  dash, around an em dash, after `?` and `…`, measured in Chromium and WebKit. Not yet: tables,
-  UML, SysML and code cards, Markdown beyond paragraphs and line breaks, and text the browsers
-  break by other rules (ideographs, emoji, Thai, a soft hyphen, wide spaces): those answer
-  `{unported: why}`.
+- **A card's room** (`card.rs`, `cardRoom`, #119 slice 3c): each of cardRoom.ts's probes from
+  main.css, picked as `probeFor` picks them: the default (name, text, kind), a code element (kind
+  on top, the name beside its badge and icons, its text in Geist Mono), a UML classifier or object
+  (keywords, name, a compartment per kind of feature, slots, tagged values, text, kind), a SysML
+  element (an actor's figure, a case's subject frame, keyword, title, named compartments) and a
+  table (a row per column with a name, or the line for none). The offsetHeight is rounded, the
+  probe's air added (6, 2 for code, UML and SysML, none for a table), then the grid's steps.
+  Markdown is read by pulldown-cmark behind `display::markdown`'s guard and laid out in blocks
+  (`blocks.rs`: 0.45 em apart in the block's own size, cut to 1/64 px as LayoutUnits are;
+  headings, lists with their indents and a task's box, quotes, blocks of code, rules), its inline
+  runs in their faces (`flow.rs`: bold, italic, inline code with its padding). Lines break where
+  the browsers do, not where text.ts does: at collapsible blanks, after a hyphen or a dash, around
+  an em dash, after `?` and `…`; a word too long anywhere where the probe says so. A line fits
+  where its width cut to 1/64 px does, in both browsers. Not yet, `{unported: why}`: what
+  markdown-it reads otherwise than the core's reader (a link found in plain text next to marks,
+  `~~` between marks, a quote beside an indented line, a line of dashes under a task's
+  paragraph), HTML and pictures; text slanted or bold in a font no face of the core draws (the
+  client measures the upright, regular face; the browser synthesises another); code in a code
+  element's text (WebKit makes those lines 14.5 px, Chromium 14.4375); text the browsers break by
+  other rules (ideographs, emoji, Thai, a soft hyphen, wide spaces).
 - **The browser check** (js/__tests__/textBrowser.spec.ts, in `pnpm test`, so in bin/ci-check's
   image with Playwright's Chromium and WebKit): widths within 0.15 px on every text the core's
   fonts draw, the same lines at the card widths, and the same card heights as cardRoom.ts's
@@ -338,7 +358,14 @@ Chrome, Core Text and `rustybuzz`. `src/text/` is what came of it; apps/web does
   and the probe use `geometricPrecision`: by default Chromium on Linux fits glyph advances to
   whole pixels. Before #118 the page drew with the variable woff2, which both browsers on Linux
   take at 500 and 600 with advances rounded to whole font units (up to 1.16 px over 80 letters):
-  it was held at 400 and in Geist Mono only.
+  it was held at 400 and in Geist Mono only. Since slice 3c of #119 also every kind of card
+  against apps/web's cardRoom.ts itself (`cardProbe.ts`: cardRoom.ts and main.css built by
+  apps/web's own Vite and Tailwind, nothing written out again): 600 seeded cards of each kind
+  (`cardKinds.ts`), the corpus's and the cards of the check above; that one keeps to the cards
+  of the default probe it writes out. The core is held to Chromium on every card it lays out, and
+  to WebKit wherever the two browsers agree; they disagree on under 1% (WebKit gives the line
+  after a word broken anywhere some 0.2 px more, and fits a borderline line in the font it falls
+  back to), measured 2026-12-21 on six seeds with no other difference.
 - A client sets the font once per run: Core Text drops ligatures at run boundaries (3.5 px).
 - Open: apps/web to use it (cardRoom, the canvas, the export); a cluster with a decomposed accent splits a
   run where a browser composes it (up to 0.7 px; NFC first would fix it); whether Geist draws
@@ -426,10 +453,12 @@ what a SysML part has from its definition (`inheritedChangeProblem`, `inherited.
 `agentStoreOf` does. A box's or a relationship's UML or SysML data given whole is parsed by
 agentTools.ts's schemas (`typed.rs`; `z.record` and `.regex` in `schema.rs`) and tidied as the
 model keeps it (slice 3a). `create_view` of SysML views and of interactions came with slice 3b
-(below). Not ported: `set_box_icons` (the catalogue of icons is the client's), and the room of a
-card whose text the core's layout does not measure yet (Markdown, UML compartments, SysML
-compartments, code elements, tables): such a call answers `{unported}`, so UML or SysML given to a
-box placed on the open view does too.
+(below). `resize_box` refuses where the reference's `planned === view` holds: its `workspace` and
+`view` come from two openings of the view, so only where opening it changes nothing in the view
+as stored; where opening places boxes, the reference commits and the model keeps the size
+(`changed: false`). Not ported: `set_box_icons` (the catalogue of icons is the client's). The room
+of a card is the core's for every kind of card since slice 3c (below); a card whose text the
+core's layout does not take (Text layout, above) answers `{unported}` before anything changes.
 
 Ported in slice 3a (`about.rs`, `about::TOOLS`): comments (read, add, reply, resolve, delete: kept
 beside the history, no change of the diagram), architecture decisions (list, read, add, edit,
@@ -442,8 +471,7 @@ for them (a comment's thread, then its first comment; a reply one), and `day`, t
 date for a decision (`dayOf(new Date())`; the day of `at` when none is given). A comment with too
 few ids answers `{unported}`. Not ported: `add_constraint`, `edit_constraint` and
 `check_constraints`, which need OCL in the core: model/uml/ocl.ts's parser (its words for what does
-not parse are the answer) and the evaluator, a slice of their own. A stereotype applied to a box
-placed on the open view needs the room of a card of UML (above).
+not parse are the answer) and the evaluator, a slice of their own.
 
 Ported in slice 3b (`story.rs`, `story::TOOLS`): flows (made, of the open view's scope or inside a
 box; steps added along a relationship whose ends can both stand on the flow, edited, moved,
@@ -463,6 +491,13 @@ Not ported: a SysML view made with filters, and a SysML view's data changed afte
 (`sysmlViewChangeProblem`, `sysmlViewFiltered`, which the reference runs in a worker), a slice of
 their own; they answer `{unported}` before anything changes. In the seeded check only the family
 of SysML views stops there (39 of 700 starts on 2026-12-21).
+
+Slice 3c sized the cards (`text/card.rs`, Text layout above): every tool of slices 2, 3a and 3b
+that places or sizes a card answers for every kind of card, Markdown, UML, SysML, code elements
+and tables. In the seeded checks of slices 2 and 3a no sequence stops any more (before it, the
+boxes of slice 2 stopped at 178 calls of 1200, the stereotypes and UML and SysML given whole of
+slice 3a at 341 and 292 of 1000); in the family of cards a sequence stops where a card's text is
+one the core does not lay out yet.
 
 ## What the apps ask besides the log (#115)
 

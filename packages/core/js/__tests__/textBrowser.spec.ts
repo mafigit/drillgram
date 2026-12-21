@@ -36,6 +36,9 @@ import type { BoxShape, ElementKind } from '@drillgram/model'
 import { loadCore } from '../index'
 import type { CardRoomAnswer, CardText, Core, RoleFont, TextAsk, TextRole } from '../index'
 import { sceneCards, sceneTexts } from './sceneTexts'
+import { coreRooms, probePage, probedRooms } from './cardProbe'
+import type { CardKind } from './cardProbe'
+import { cardOf, kindOf } from './cardKinds'
 
 /** How far the core may be from the browser on text its fonts draw, in pixels (spike B: 0.12). */
 const BOUND = 0.15
@@ -109,6 +112,8 @@ let roles: RoleFont[]
 const browsers: Browser[] = []
 let texts: string[]
 let cards: CardText[]
+/** Every card of the corpus the room is worked out for, tables, UML and SysML without a text too. */
+let corpusCards: CardText[]
 
 /** Names and texts that break where scene/text.ts would not: hyphens, dashes, long words, no-break spaces. */
 const BREAKING = [
@@ -155,6 +160,7 @@ beforeAll(async () => {
   const corpus = [...new Set((await sceneTexts(3)).map((text) => text.text))].filter((_, i) => i % 3 === 0)
   texts = [...corpus, ...AWKWARD]
   cards = cardsOf(await sceneCards())
+  corpusCards = await sceneCards(Infinity, true)
 }, 60_000)
 
 afterAll(async () => {
@@ -389,19 +395,82 @@ describe.each([
   }, 120_000)
 
   it("gives a card the room cardRoom.ts's probe gives it in the page", async () => {
+    // `probed` is cardRoom.ts's default probe written out: the cards it lays out. A table, UML,
+    // SysML or a code element has a probe of its own; these cards are held to cardRoom.ts itself
+    // with the others below (#119, slice 3c).
+    const plain = cards.filter((card) => ['plain', 'markdown'].includes(kindOf(card)))
     core.text.forget()
     const answers = (await core.text.layoutLater(
-      cards.map((card) => ({ op: 'cardRoom', card })),
+      plain.map((card) => ({ op: 'cardRoom', card })),
       (runs) => measured(page, 'page', runs.map(([role, run]) => [roles.find((font) => font.role === role)!, run] as const)),
     )) as CardRoomAnswer[]
-    const ported = cards.filter((_, i) => !('unported' in answers[i]!))
+    const ported = plain.filter((_, i) => !('unported' in answers[i]!))
     const heights = answers.filter((answer) => !('unported' in answer)).map((answer) => (answer as { height: number }).height)
     const probes = await probed(page, ported)
     const differ = ported.flatMap((card, i) => (heights[i] === probes[i] ? [] : [`${JSON.stringify(card).slice(0, 160)}: the core ${heights[i]}, the probe ${probes[i]}`]))
     const grown = probes.filter((height) => height > 120).length
-    console.log(`${name}: ${ported.length} of ${cards.length} cards laid out by the core, ${grown} grown past 120, ${differ.length} otherwise:\n${differ.join('\n')}`)
+    console.log(`${name}: ${ported.length} of ${plain.length} cards of the default probe laid out by the core, ${grown} grown past 120, ${differ.length} otherwise:\n${differ.join('\n')}`)
     expect(ported.length).toBeGreaterThan(200)
     expect(grown).toBeGreaterThan(50)
     expect(differ).toEqual([])
   }, 120_000)
 })
+
+// #119, slice 3c: every kind of card against apps/web's own cardRoom.ts in the page, with the app's
+// stylesheet (cardProbe.ts): the corpus's cards of every kind and seeded ones of each, in Chromium
+// and WebKit. The core is held to Chromium on every card, and to WebKit on every card the two
+// browsers lay out alike. They differ on few (measured 2026-12-21), and the core cannot be both:
+// - after a word broken anywhere (`overflow-wrap: anywhere`), WebKit gives the next line some
+//   0.2 px more than its own canvas and spans measure it: "xxxxxxxx café is—it Москва order up?",
+//   194.197 px in both, fits a line of 194 after the rest of a word of 40 x, and not when the line
+//   starts a paragraph; Chromium never;
+// - so with text in the font it falls back to (Greek): "xxxxxxxxxxx up? Αθήνα Αθήνα a b", 176.54
+//   px in both, fits a line of 176.41.
+describe("the room of every kind of card, against apps/web's cardRoom.ts (#119, slice 3c)", () => {
+  it("is the room cardRoom.ts gives it in Chromium, and in WebKit where WebKit gives it the same", async () => {
+    const random = seeded(1193)
+    const kinds: CardKind[] = ['plain', 'markdown', 'uml', 'sysml', 'code', 'table']
+    const made = kinds.flatMap((kind) => Array.from({ length: 600 }, () => cardOf(random, kind)))
+    const all = [...corpusCards, ...cards, ...made]
+    const opened = [await probePage(chromium), await probePage(webkit)]
+    browsers.push(...opened.map(({ browser }) => browser))
+    const [inChromium, inWebKit] = opened.map(({ page }) => page) as [Page, Page]
+    const ours = await coreRooms(core, inChromium, all)
+    const oursInWebKit = await coreRooms(core, inWebKit, all)
+    const ported = all.flatMap((card, i) => ('unported' in ours[i]! ? [] : [{ card, ours: ours[i] as { height: number }, inWebKit: oursInWebKit[i] as { height: number } }]))
+    const unported = new Map<string, number>()
+    for (const answer of ours) if ('unported' in answer) unported.set(answer.unported, (unported.get(answer.unported) ?? 0) + 1)
+    const chromiumRooms = await probedRooms(inChromium, ported.map(({ card }) => card))
+    const webkitRooms = await probedRooms(inWebKit, ported.map(({ card }) => card))
+    const compared = new Map<CardKind, number>()
+    const differ: string[] = []
+    let apart = 0
+    ported.forEach(({ card, ours, inWebKit }, i) => {
+      const kind = kindOf(card)
+      compared.set(kind, (compared.get(kind) ?? 0) + 1)
+      const said = `${kind} ${JSON.stringify(card).slice(0, 300)}`
+      if (ours.height !== chromiumRooms[i]!.height) differ.push(`${said}: the core ${ours.height}, Chromium ${chromiumRooms[i]!.height}`)
+      if (chromiumRooms[i]!.height !== webkitRooms[i]!.height) apart++
+      else if (inWebKit.height !== webkitRooms[i]!.height) differ.push(`${said}: the core ${inWebKit.height}, WebKit ${webkitRooms[i]!.height}`)
+    })
+    console.log(`rooms compared by kind ${JSON.stringify(Object.fromEntries(compared))} of ${all.length} cards, ${differ.length} otherwise, ${apart} where WebKit and Chromium differ; not laid out: ${JSON.stringify(Object.fromEntries(unported))}\n${differ.slice(0, 40).join('\n')}`)
+    expect(differ).toEqual([])
+    for (const kind of kinds) expect(compared.get(kind) ?? 0, kind).toBeGreaterThan(ROOM_FLOORS[kind])
+    expect(apart, 'cards WebKit and Chromium lay out otherwise').toBeLessThan(ported.length / 100)
+  }, 300_000)
+})
+
+/** The fewest cards of each kind compared in the page (2026-12-21), a little below what was measured. */
+const ROOM_FLOORS: Record<CardKind, number> = { plain: 1600, markdown: 325, uml: 700, sysml: 510, code: 360, table: 480 }
+
+/** mulberry32: a seeded stream of numbers in [0, 1). */
+function seeded(seed: number): () => number {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}

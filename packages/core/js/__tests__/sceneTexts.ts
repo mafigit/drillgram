@@ -35,6 +35,7 @@ interface SceneCard {
   shape?: string
   uml?: unknown
   sysml?: unknown
+  columns?: { name: string }[]
 }
 
 interface Scene {
@@ -58,15 +59,18 @@ async function eachScene(perFile: number, visit: (scene: Scene) => void): Promis
   }
 }
 
-/** The text of every card of the corpus with a text of its own, each once: what `cardRoom` is asked. */
-export async function sceneCards(perFile = Infinity): Promise<CardText[]> {
+/**
+ * The text of every card of the corpus with a text of its own, each once: what `cardRoom` is asked.
+ * With `every`, also the cards without one that are laid out all the same: tables, UML and SysML.
+ */
+export async function sceneCards(perFile = Infinity, every = false): Promise<CardText[]> {
   const seen = new Set<string>()
   const cards: CardText[] = []
   await eachScene(perFile, (scene) => {
     for (const card of scene.cards) {
-      if (!card.description) continue
-      const { name, kind, description, technology, external, shape, uml, sysml } = card
-      const text: CardText = { name, kind, description, icons: card.icons?.length ?? 0, ...(technology !== undefined && { technology }), ...(external !== undefined && { external }), ...(shape !== undefined && { shape }), ...(uml !== undefined && { uml }), ...(sysml !== undefined && { sysml }) }
+      if (!card.description && !(every && (card.shape === 'table' || card.uml !== undefined || card.sysml !== undefined))) continue
+      const { name, kind, description, technology, external, shape, uml, sysml, columns } = card
+      const text: CardText = { name, kind, icons: card.icons?.length ?? 0, ...(description !== undefined && { description }), ...(technology !== undefined && { technology }), ...(external !== undefined && { external }), ...(shape !== undefined && { shape }), ...(uml !== undefined && { uml }), ...(sysml !== undefined && { sysml }), ...(every && columns !== undefined && { columns }) }
       const key = JSON.stringify(text)
       if (seen.has(key)) continue
       seen.add(key)

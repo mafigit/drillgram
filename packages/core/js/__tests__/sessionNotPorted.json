@@ -3,17 +3,14 @@
   "check_diagram",
   "check_tutorial_step",
   "compare_with_compose",
-  "gather_workspaces",
   "import_diagram",
   "import_icons",
   "import_sysml",
   "list_tutorials",
-  "load_example",
   "load_tutorial_checkpoint",
   "search_icons",
   "set_box_icons",
   "solve_tutorial_step",
   "start_tutorial",
-  "tutorial_status",
-  "update_from_sources"
+  "tutorial_status"
 ]

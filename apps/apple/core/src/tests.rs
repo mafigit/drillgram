@@ -17,7 +17,7 @@ fn apply_loads_an_example_as_the_web_does() {
 
 #[test]
 fn every_function_of_the_web_is_there() {
-    for name in ["apply", "roundtrip", "replay", "parse_history", "ported", "history_open", "history_adopt", "history_fork", "history_free", "history_do", "history_view", "history_kept", "drill_down", "breadcrumb", "read_workspace_file"] {
+    for name in ["apply", "roundtrip", "replay", "parse_history", "ported", "history_open", "history_adopt", "history_fork", "history_free", "history_do", "history_view", "history_kept", "drill_down", "breadcrumb", "read_workspace_file", "scene_of_view", "lines_of_view", "box_shape"] {
         let answer: Value = serde_json::from_str(&ask(name, "{}")).unwrap_or(Value::Null);
         assert!(answer.is_object() || answer.is_array(), "{name} answers JSON");
         assert_ne!(answer.get("error").and_then(Value::as_str), Some(&*format!("no function {name}")), "{name} is known");
@@ -92,4 +92,30 @@ fn read_workspace_file_reads_a_file_and_refuses_one_that_is_none() {
     let read: Value = serde_json::from_str(&ask("read_workspace_file", &file)).unwrap();
     assert_eq!(read["name"], "Shop");
     assert_eq!(read["entries"].as_array().map(Vec::len), Some(1), "{read}");
+}
+
+#[test]
+fn the_scene_of_a_view_is_the_cores_as_the_web_asks_for_it() {
+    let request = json!({ "workspace": example_workspace(), "view": "landscape", "input": { "labelMeasure": { "perCharacter": 7, "height": 16 } } }).to_string();
+    let answer = ask("scene_of_view", &request);
+    assert_eq!(answer, drillgram_core::wasm::scene_of_view_json(&request));
+    let cards = serde_json::from_str::<Value>(&answer).unwrap()["cards"].as_array().map_or(0, Vec::len);
+    assert!(cards > 3, "the example's boxes are cards: {answer:.200}");
+}
+
+#[test]
+fn the_lines_of_a_view_are_the_cores_as_the_web_asks_for_them() {
+    let request = json!({ "workspace": example_workspace(), "view": "landscape", "hidden": [] }).to_string();
+    let answer = ask("lines_of_view", &request);
+    assert_eq!(answer, drillgram_core::wasm::lines_of_view_json(&request));
+    let lines = serde_json::from_str::<Value>(&answer).unwrap().as_array().map_or(0, Vec::len);
+    assert!(lines > 0, "the example's view has lines: {answer:.200}");
+}
+
+#[test]
+fn a_box_shape_is_drawn_by_the_core_as_the_web_asks_for_it() {
+    let request = json!({ "shape": "cylinder", "width": 120, "height": 80 }).to_string();
+    let answer: Value = serde_json::from_str(&ask("box_shape", &request)).unwrap();
+    assert!(answer["outline"].as_str().is_some_and(|outline| !outline.is_empty()), "{answer}");
+    assert!(answer["lines"].as_array().is_some_and(|lines| !lines.is_empty()), "a cylinder has its rim: {answer}");
 }

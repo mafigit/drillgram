@@ -99,25 +99,39 @@ public final class Picture: @unchecked Sendable {
       return s
     }
 
-    var fillColour: CGColor? { Palette.colour(of: fill).map { $0.copy(alpha: $0.alpha * fillOpacity)! } }
-    var strokeColour: CGColor? { Palette.colour(of: stroke).map { $0.copy(alpha: $0.alpha * strokeOpacity)! } }
+    var fillInk: Ink? { fill == .none ? nil : Ink(paint: fill, opacity: fillOpacity) }
+    var strokeInk: Ink? { stroke == .none ? nil : Ink(paint: stroke, opacity: strokeOpacity) }
     var line: Stroke { Stroke(width: strokeWidth, dash: dash, cap: cap, join: join) }
   }
 
   // MARK: Made ready to paint
 
-  /// What is painted, in its parent's units, with the box it covers there.
+  /// What is painted, in its parent's units, with the box it covers there. Its colours are paints,
+  /// read in the theme it is painted in.
   indirect enum Node {
-    case shape(path: CGPath, fill: CGColor?, stroke: (CGColor, Stroke)?, opacity: CGFloat, box: CGRect)
-    case text(DrawnText, opacity: CGFloat, box: CGRect)
+    case shape(path: CGPath, fill: Ink?, stroke: (Ink, Stroke)?, opacity: CGFloat, box: CGRect)
+    case text(DrawnText, ink: Ink, halo: Ink?, opacity: CGFloat, box: CGRect)
     case group(transform: CGAffineTransform, opacity: CGFloat, nodes: [Node], box: CGRect)
 
     var box: CGRect {
       switch self {
-      case .shape(_, _, _, _, let box), .text(_, _, let box), .group(_, _, _, let box): box
+      case .shape(_, _, _, _, let box), .text(_, _, _, _, let box), .group(_, _, _, let box): box
       }
     }
   }
+
+  /// A paint, at an opacity, on the paper it lies on.
+  struct Ink: Equatable {
+    var paint: Paint
+    var opacity: CGFloat = 1
+    var paper: Paper = .theme
+  }
+
+  /// What a card's ink lies on: light paper keeps it dark in every theme, as the canvas's CSS has
+  /// it (main.css: `.object-card.has-fill` and `.is-note` set `--card-foreground` to the note's
+  /// ink, a filled card its muted text too). The display list is the export's, which is light and
+  /// says no such thing: a text or a line lies on the paper last drawn under its middle.
+  enum Paper { case theme, filled, note }
 
   /// A text's key: the font it is measured in (a role, or none where no role has that font) and
   /// its text as SVG shows it.
@@ -128,6 +142,8 @@ public final class Picture: @unchecked Sendable {
     /// Each text's runs: the run, whether the client draws it, its width.
     var laid: [Key: [(run: String, client: Bool, width: Double)]] = [:]
     var count = 0
+    /// The grounds drawn so far, in the picture's units, and the paper each is.
+    var papers: [(box: CGRect, paper: Paper)] = []
 
     init(faces: Faces) { self.faces = faces }
 
@@ -192,49 +208,69 @@ public final class Picture: @unchecked Sendable {
       return faces.clientFont(family: key.family, weight: key.weight, size: key.size, italic: italic)
     }
 
-    mutating func node(_ item: Item, _ inherited: Style) -> Node? {
+    /// An item as it is painted; `t` takes its units to the picture's.
+    mutating func node(_ item: Item, _ inherited: Style, _ t: CGAffineTransform = .identity) -> Node? {
       let style = inherited.with(item)
       let opacity = item.opacity ?? 1
       switch item.type {
       case "rect":
         guard let x = item.x, let y = item.y, let w = item.width, let h = item.height else { return nil }
         let rect = CGRect(x: x, y: y, width: w, height: h), r = min(item.r ?? 0, w / 2, h / 2)
-        return shape(r > 0 ? CGPath(roundedRect: rect, cornerWidth: r, cornerHeight: r, transform: nil) : CGPath(rect: rect, transform: nil), style, opacity)
+        return shape(r > 0 ? CGPath(roundedRect: rect, cornerWidth: r, cornerHeight: r, transform: nil) : CGPath(rect: rect, transform: nil), style, opacity, t)
       case "circle":
         guard let cx = item.cx, let cy = item.cy, let r = item.r else { return nil }
-        return shape(CGPath(ellipseIn: CGRect(x: cx - r, y: cy - r, width: 2 * r, height: 2 * r), transform: nil), style, opacity)
+        return shape(CGPath(ellipseIn: CGRect(x: cx - r, y: cy - r, width: 2 * r, height: 2 * r), transform: nil), style, opacity, t)
       case "line":
         guard let x1 = item.x1, let y1 = item.y1, let x2 = item.x2, let y2 = item.y2 else { return nil }
         let path = CGMutablePath()
         path.move(to: CGPoint(x: x1, y: y1)); path.addLine(to: CGPoint(x: x2, y: y2))
-        return shape(path, style, opacity)
+        return shape(path, style, opacity, t)
       case "path":
         guard let d = item.d, let read = SVGPath.parse(d) else { return nil }
-        let line = shape(read.path, style, opacity)
         let moved = item.at.map { CGAffineTransform(translationX: $0.x, y: $0.y) } ?? .identity
+        let line = shape(read.path, style, opacity, moved.concatenating(t))
         var nodes = [line]
         if let end = item.end, let angle = read.angle, let head = arrowhead(end, at: read.end, angle: angle, width: style.strokeWidth) { nodes.append(head) }
         return nodes.count == 1 && moved == .identity ? line : group(moved, opacity: 1, nodes)
       case "shape":
         guard let name = item.name, let path = Shapes.path(named: name) else { return nil }
         let at = item.at.map { CGPoint(x: $0.x, y: $0.y) } ?? .zero
-        return group(CGAffineTransform(translationX: at.x, y: at.y).scaledBy(x: item.scale ?? 1, y: item.scale ?? 1), opacity: opacity, [shape(path, style, 1)])
+        let moved = CGAffineTransform(translationX: at.x, y: at.y).scaledBy(x: item.scale ?? 1, y: item.scale ?? 1)
+        return group(moved, opacity: opacity, [shape(path, style, 1, moved.concatenating(t))])
       case "group":
         let at = item.at.map { CGPoint(x: $0.x, y: $0.y) } ?? .zero
-        var t = CGAffineTransform(translationX: at.x, y: at.y)
-        if let s = item.scale { t = t.scaledBy(x: s, y: s) }
-        return group(t, opacity: opacity, (item.items ?? []).compactMap { node($0, style) })
-      case "text": return text(item, style, opacity)
+        var moved = CGAffineTransform(translationX: at.x, y: at.y)
+        if let s = item.scale { moved = moved.scaledBy(x: s, y: s) }
+        let inner = moved.concatenating(t)
+        return group(moved, opacity: opacity, (item.items ?? []).compactMap { node($0, style, inner) })
+      case "text": return text(item, style, opacity, t)
       // An icon's picture: the iPad offers the core none yet (`icons: []`), so the list has none.
       default: return nil
       }
     }
 
-    func shape(_ path: CGPath, _ style: Style, _ opacity: CGFloat) -> Node {
-      let stroke = style.strokeColour.map { ($0, style.line) }
-      var box = path.boundingBoxOfPath
+    /// A shape; one filled with a ground is paper for what is drawn over it.
+    mutating func shape(_ path: CGPath, _ style: Style, _ opacity: CGFloat, _ t: CGAffineTransform) -> Node {
+      let bounds = path.boundingBoxOfPath
+      var fill = style.fillInk, stroke = style.strokeInk.map { ($0, style.line) }
+      var box = bounds
       if stroke != nil { box = box.insetBy(dx: -style.strokeWidth, dy: -style.strokeWidth) }
-      return .shape(path: path, fill: style.fillColour, stroke: stroke, opacity: opacity, box: box)
+      let middle = CGPoint(x: bounds.midX, y: bounds.midY).applying(t)
+      if fill != nil { fill!.paper = paper(of: fill!.paint, at: middle) }
+      if stroke != nil { stroke!.0.paper = paper(of: stroke!.0.paint, at: middle) }
+      switch style.fill {
+      case .fill: papers.append((bounds.applying(t), .filled))
+      case .token("note"): papers.append((bounds.applying(t), .note))
+      case .token("card"), .token("muted"), .token("canvas"), .token("popover"): papers.append((bounds.applying(t), .theme))
+      default: break
+      }
+      return .shape(path: path, fill: fill, stroke: stroke, opacity: opacity, box: box)
+    }
+
+    /// The paper a card's ink lies on at a point of the picture; only its ink asks.
+    func paper(of paint: Paint, at point: CGPoint) -> Paper {
+      guard paint == .token("card-foreground") || paint == .token("muted-foreground") else { return .theme }
+      return papers.last { $0.box.contains(point) }?.paper ?? .theme
     }
 
     func group(_ transform: CGAffineTransform, opacity: CGFloat, _ nodes: [Node]) -> Node {
@@ -245,7 +281,8 @@ public final class Picture: @unchecked Sendable {
     /// The export's marker (svg.ts `marker`): a closed or open head of two strokes, in units of the
     /// line's stroke (16 of its 20 a stroke's width), pointing along the line's end.
     func arrowhead(_ end: Arrowhead, at point: CGPoint, angle: CGFloat, width: CGFloat) -> Node? {
-      guard let colour = Palette.colour(of: end.paint) else { return nil }
+      guard end.paint != .none else { return nil }
+      let ink = Ink(paint: end.paint)
       let k = width * 16 / 20
       let t = CGAffineTransform(translationX: point.x, y: point.y).rotated(by: angle).scaledBy(x: k, y: k)
       let head = CGMutablePath()
@@ -253,16 +290,16 @@ public final class Picture: @unchecked Sendable {
       let closed = end.head == "closed"
       if closed { head.closeSubpath() }
       let stroke = Stroke(width: k, dash: [], cap: .round, join: .round)
-      return .shape(path: head, fill: closed ? colour : nil, stroke: (colour, stroke), opacity: 1, box: head.boundingBoxOfPath.insetBy(dx: -k, dy: -k))
+      return .shape(path: head, fill: closed ? ink : nil, stroke: (ink, stroke), opacity: 1, box: head.boundingBoxOfPath.insetBy(dx: -k, dy: -k))
     }
 
     /// A line of text: its runs one after the other from where its anchor puts the core's width,
     /// each set in the face the core measured it in, or in Core Text's fallback for the client's.
-    mutating func text(_ item: Item, _ style: Style, _ opacity: CGFloat) -> Node? {
+    mutating func text(_ item: Item, _ style: Style, _ opacity: CGFloat, _ t: CGAffineTransform) -> Node? {
       count += 1
       let key = Maker.key(item)
       guard let runs = laid[key], let x = item.x, let y = item.y else { return nil }
-      let colour = style.fillColour ?? CGColor(gray: 0, alpha: 1)
+      var ink = style.fillInk ?? Ink(paint: .colour("#000"))
       let italic = item.italic == true, spacing = item.letterSpacing ?? 0
       let clusters = { (run: String) in CGFloat(run.count) * spacing }
       let width = runs.reduce(0) { $0 + CGFloat($1.width) + clusters($1.run) }
@@ -271,22 +308,15 @@ public final class Picture: @unchecked Sendable {
       // `dominant-baseline: central`: the middle of the em box at y.
       let baseline = item.middle == true ? y + (ascent - descent) / 2 : y
       let start = x - width * (item.anchor == "middle" ? 0.5 : item.anchor == "end" ? 1 : 0)
-      let halo = item.strokeUnder == true ? style.strokeColour.map { ($0, style.line) } : nil
+      let halo = item.strokeUnder == true ? style.strokeInk.map { ($0, style.line) } : nil
       var at = start, drawn: [DrawnRun] = []
       for run in runs where !run.run.isEmpty {
         let font = run.client ? faces.clientFont(family: key.family, weight: key.weight, size: key.size, italic: italic) : self.font(of: run.run, key, italic: italic)
         let face = run.client ? "client" : faces.face(of: run.run, family: key.family, weight: key.weight)?.name ?? "client"
-        let line = Faces.line(run.run, in: font, colour: colour, spacing: spacing)
-        let outline = halo.map { colour, stroke in
-          CTLineCreateWithAttributedString(NSAttributedString(string: run.run, attributes: [
-            NSAttributedString.Key(kCTFontAttributeName as String): font,
-            NSAttributedString.Key(kCTStrokeColorAttributeName as String): colour,
-            NSAttributedString.Key(kCTStrokeWidthAttributeName as String): stroke.width / key.size * 100,
-            NSAttributedString.Key(kCTKernAttributeName as String): spacing,
-          ]))
-        }
+        // Its colour is the context's: the theme's, when it is painted.
+        let line = Faces.line(run.run, in: font, colour: nil, spacing: spacing)
         let runWidth = CGFloat(run.width) + clusters(run.run)
-        drawn.append(DrawnRun(text: run.run, face: face, size: key.size, weight: key.weight, origin: CGPoint(x: at, y: baseline), width: runWidth, line: line, halo: outline))
+        drawn.append(DrawnRun(text: run.run, face: face, size: key.size, weight: key.weight, origin: CGPoint(x: at, y: baseline), width: runWidth, line: line))
         at += runWidth
       }
       var underline: CGRect?
@@ -294,10 +324,11 @@ public final class Picture: @unchecked Sendable {
         let thickness = max(CTFontGetUnderlineThickness(primary), 0.5)
         underline = CGRect(x: start, y: baseline - CTFontGetUnderlinePosition(primary) - thickness / 2, width: width, height: thickness)
       }
-      let text = DrawnText(text: key.text, width: width, runs: drawn, colour: colour, underline: underline, haloWidth: halo?.1.width ?? 0)
+      let text = DrawnText(text: key.text, width: width, runs: drawn, underline: underline, haloWidth: halo?.1.width ?? 0)
       let grow = halo?.1.width ?? 0
       let box = CGRect(x: start - grow, y: baseline - ascent - grow, width: width + 2 * grow, height: ascent + descent + 2 * grow)
-      return .text(text, opacity: opacity, box: box)
+      ink.paper = paper(of: ink.paint, at: CGPoint(x: box.midX, y: box.midY).applying(t))
+      return .text(text, ink: ink, halo: halo?.0, opacity: opacity, box: box)
     }
   }
 }
@@ -319,9 +350,8 @@ public struct DrawnRun: @unchecked Sendable {
   public let weight: Int
   public var origin: CGPoint
   public let width: CGFloat
+  /// Set in the context's colour.
   public let line: CTLine
-  /// Its outline, drawn first, where the text is drawn over a stroke (`paint-order: stroke`).
-  public let halo: CTLine?
 }
 
 /// A text of the display list as it is drawn: its runs, and a line under it where it is underlined.
@@ -329,8 +359,8 @@ public struct DrawnText: @unchecked Sendable {
   public let text: String
   public let width: CGFloat
   public var runs: [DrawnRun]
-  public let colour: CGColor
   public var underline: CGRect?
+  /// How wide its outline is drawn first, where it is drawn over a stroke (`paint-order: stroke`); 0 for none.
   public let haloWidth: CGFloat
 
   /// The same text with its places moved: what a surface records.

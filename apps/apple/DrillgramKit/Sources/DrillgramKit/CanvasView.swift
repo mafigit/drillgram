@@ -21,8 +21,9 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
       scroll.zoomScale = 1
       content.removeFromSuperview()
       content = Tiles()
-      content.state = .init(scene: newValue, selected: nil)
+      content.state = .init(scene: newValue, selected: nil, theme: theme)
       content.frame = CGRect(origin: .zero, size: newValue.bounds.size)
+      content.backgroundColor = backgroundColor
       let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
       let twice = UITapGestureRecognizer(target: self, action: #selector(tappedTwice))
       twice.numberOfTapsRequired = 2
@@ -51,9 +52,14 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   private var starting: (() -> Void)?
   private let haptic = UISelectionFeedbackGenerator()
 
+  /// The theme the canvas is drawn in: the system's appearance, light or dark, as the web's
+  /// canvas follows it where no theme is chosen.
+  public private(set) var theme: Theme = .light
+
   public init(scene: Scene) {
     super.init(frame: .zero)
-    backgroundColor = UIColor(cgColor: Theme.paper)
+    theme = traitCollection.userInterfaceStyle == .dark ? .dark : .light
+    backgroundColor = UIColor(cgColor: theme.paper)
     scroll.delegate = self
     scroll.backgroundColor = backgroundColor
     scroll.minimumZoomScale = 0.05
@@ -63,6 +69,21 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     addSubview(stage)
     stage.addSubview(scroll)
     self.scene = scene
+    registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: CanvasView, _: UITraitCollection) in
+      view.paint(in: view.traitCollection.userInterfaceStyle == .dark ? .dark : .light)
+    }
+  }
+
+  /// Draws the same picture again in another theme: the tiles anew, nothing of the scene.
+  public func paint(in theme: Theme) {
+    guard theme != self.theme else { return }
+    self.theme = theme
+    backgroundColor = UIColor(cgColor: theme.paper)
+    scroll.backgroundColor = backgroundColor
+    content.backgroundColor = backgroundColor
+    content.state.theme = theme
+    content.layer.setNeedsDisplay()
+    flow?.strokeColor = theme.ink
   }
 
   required init?(coder: NSCoder) { fatalError("made in code") }
@@ -279,7 +300,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
       let dots = CAShapeLayer()
       dots.path = path
       dots.fillColor = nil
-      dots.strokeColor = Theme.ink
+      dots.strokeColor = theme.ink
       dots.lineCap = .round
       content.layer.addSublayer(dots)
       flow = dots
@@ -331,7 +352,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
 
 /// The content of the scroll view: the scene's bounds at zoom 1, drawn in tiles.
 final class Tiles: UIView {
-  struct State { var scene: Scene; var selected: Scene.Hit? }
+  struct State { var scene: Scene; var selected: Scene.Hit?; var theme: Theme }
   override class var layerClass: AnyClass { Layer.self }
 
   /// Tiles show as soon as they are drawn: a fade of their own under the fade of a drill dims
@@ -349,7 +370,7 @@ final class Tiles: UIView {
 
   // CATiledLayer draws on threads of its own: what draw(_:) reads is behind the lock.
   nonisolated private let lock = NSLock()
-  nonisolated(unsafe) private var current = State(scene: Scene(workspace: try! .empty(), view: "", faces: nil), selected: nil)
+  nonisolated(unsafe) private var current = State(scene: Scene(workspace: try! .empty(), view: "", faces: nil), selected: nil, theme: .light)
   private var elements: [Scene.Hit: UIAccessibilityElement] = [:]
 
   /// Read on the threads that draw tiles, set on the main thread.
@@ -364,7 +385,6 @@ final class Tiles: UIView {
     tiled.tileSize = CGSize(width: 512, height: 512)
     tiled.levelsOfDetail = 7
     tiled.levelsOfDetailBias = 3
-    backgroundColor = UIColor(cgColor: Theme.paper)
   }
 
   required init?(coder: NSCoder) { fatalError("made in code") }
@@ -373,10 +393,10 @@ final class Tiles: UIView {
 
   nonisolated override func draw(_ rect: CGRect) {
     let now = state, ctx = UIGraphicsGetCurrentContext()!
-    ctx.setFillColor(Theme.paper); ctx.fill(rect)
+    ctx.setFillColor(now.theme.paper); ctx.fill(rect)
     // The tiles' units are the picture's. The selection is on layers of its own
     // (CanvasView.mark): a tap redraws no tile.
-    if let picture = now.scene.picture { Painter.paint(picture, on: ContextSurface(ctx), visible: rect, scale: ctx.ctm.a) }
+    if let picture = now.scene.picture { Painter.paint(picture, on: ContextSurface(ctx), visible: rect, scale: ctx.ctm.a, theme: now.theme) }
     lock.lock(); let told = drawn; drawn = nil; lock.unlock()
     told?()
   }

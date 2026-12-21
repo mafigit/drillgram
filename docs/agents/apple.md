@@ -37,8 +37,23 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   circle, line, path with its arrowhead, shape, group, text; SVG's inherited fill and stroke),
   `Painter` paints them back to front, only what lies in the tile. It decides nothing: where a
   card, a line or a text goes is the core's. Not yet: icons (the app offers the core none, so
-  the list has no images), the dark theme (`Palette` is the export's light one). A view
-  the core does not draw says so on the error card.
+  the list has no images). A view the core does not draw says so on the error card.
+- Themes: the canvas is painted in the colours of the web's canvas, not the export's.
+  `Theme.all` holds every theme of the web (`THEMES` in `useTheme.ts`: light, dark, Solarized
+  and Catppuccin, light and dark), each the tokens the display list names and the colours of
+  lines as `main.css` writes them after its cascade (`:root`, `.dark`, the palette, the palette
+  on dark); ThemeTests read `main.css` and compare, the light one is also the export's
+  (`palette.ts`). A card's paper (`fill`) is the model's in every theme. The app follows the
+  system's appearance, light or dark, live (`CanvasView.paint(in:)`): a `Picture` keeps its
+  paints, not colours, so a change redraws the tiles and asks the core nothing. Text is set in
+  the context's colour, its outline (`paint-order: stroke`) in stroke mode.
+- Light paper keeps dark ink in every theme, as `main.css` has it for a filled card and a sticky
+  note (`--card-foreground` and a filled card's muted text are the note's ink). The display
+  list is the export's and does not say which text lies on such paper, so `Picture` reads it:
+  `card-foreground` or `muted-foreground` drawn over a ground filled with a `fill` or the
+  `note` token (the last ground under its middle; `card`, `muted`, `canvas` and `popover` are
+  the theme's) is the note's ink. An external card is on `muted` as the list says; the canvas
+  has `--external` for it, the same in light, lighter in dark.
 - `Scene` keeps what a tap finds: cards at their places, lines along the routes of the core's
   scene (`scene_of_view`), matched to connections by their cards and label, a label's box as the
   core boxes it. It is made off the main thread on every switch; an older one is dropped.

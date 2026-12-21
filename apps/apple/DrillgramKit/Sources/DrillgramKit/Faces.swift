@@ -104,7 +104,7 @@ public final class Faces: @unchecked Sendable {
   /// A run set in one font as one Core Text line: the font is set once a run (core.md).
   public static func line(_ run: String, in font: CTFont, colour: CGColor? = nil, spacing: CGFloat = 0) -> CTLine {
     var attributes: [NSAttributedString.Key: Any] = [NSAttributedString.Key(kCTFontAttributeName as String): font]
-    if let colour { attributes[NSAttributedString.Key(kCTForegroundColorAttributeName as String)] = colour }
+    if let colour { attributes[NSAttributedString.Key(kCTForegroundColorAttributeName as String)] = colour } else { attributes[NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String)] = true }
     if spacing != 0 { attributes[NSAttributedString.Key(kCTKernAttributeName as String)] = spacing }
     return CTLineCreateWithAttributedString(NSAttributedString(string: run, attributes: attributes))
   }

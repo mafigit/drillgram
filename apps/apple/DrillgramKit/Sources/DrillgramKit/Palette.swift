@@ -20,9 +20,9 @@ public enum Paint: Equatable, Sendable, Decodable {
   }
 }
 
-/// The colours a picture is drawn in: the export's light theme (apps/web/src/export/palette.ts) and
-/// the model's colours of lines and paper (packages/model/src/diagram/model.ts); PaletteTests keep
-/// them equal to the web's.
+/// The colours of the export: its light theme (apps/web/src/export/palette.ts) and the model's
+/// colours of lines and paper (packages/model/src/diagram/model.ts); PaletteTests keep them equal
+/// to the web's. The canvas's themes are `Theme`'s.
 public enum Palette {
   public static let light: [String: String] = [
     "canvas": "oklch(0.985 0 0)",
@@ -57,14 +57,13 @@ public enum Palette {
     "blue": "#bfdbfe", "teal": "#99f6e4", "green": "#bbf7d0", "grey": "#e5e7eb",
   ]
 
-  private static let srgb = CGColorSpace(name: CGColorSpace.sRGB)!
-  private static let tokens: [String: CGColor] = light.mapValues { colour(hex: hex(oklch: $0)) }
+  static let srgb = CGColorSpace(name: CGColorSpace.sRGB)!
 
-  /// A paint as a colour; nil for none, or for a colour nobody can read.
+  /// A paint as a colour of the export's light theme (`Theme.light` of the canvas is the same).
   public static func colour(of paint: Paint) -> CGColor? {
     switch paint {
     case .none: nil
-    case .token(let name): tokens[name]
+    case .token: Theme.light.colour(of: paint)
     case .line(let name): lines[name].map { colour(hex: $0) }
     case .fill(let name): fills[name].map { colour(hex: $0) }
     case .colour(let given): colour(css: given)
@@ -78,11 +77,19 @@ public enum Palette {
     return CGColor(colorSpace: srgb, components: [values[0], values[1], values[2], values.count > 3 ? values[3] : 1])!
   }
 
-  /// A colour as a workspace gives it, `#rgb` or `#rrggbb` with an alpha or not; nil for another.
+  /// A colour as main.css or a workspace writes it: `#rgb` or `#rrggbb` with an alpha or not,
+  /// `oklch(L C H)` and `rgb(R G B)`, each with `/ A%` or not; nil for another.
   static func colour(css: String) -> CGColor? {
     let text = css.trimmingCharacters(in: .whitespaces).lowercased()
-    guard text.hasPrefix("#"), [4, 5, 7, 9].contains(text.count), text.dropFirst().allSatisfy(\.isHexDigit) else { return nil }
-    return colour(hex: text)
+    if text.hasPrefix("#") {
+      guard [4, 5, 7, 9].contains(text.count), text.dropFirst().allSatisfy(\.isHexDigit) else { return nil }
+      return colour(hex: text)
+    }
+    guard let m = text.wholeMatch(of: /(oklch|rgb)\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*(?:\/\s*([\d.]+)%\s*)?\)/),
+          let a = Double(m.2), let b = Double(m.3), let c = Double(m.4) else { return nil }
+    let alpha = m.5.flatMap { Double($0) }.map { $0 / 100 } ?? 1
+    let opaque = m.1 == "rgb" ? CGColor(colorSpace: srgb, components: [a / 255, b / 255, c / 255, 1])! : colour(hex: hex(oklch: "oklch(\(m.2) \(m.3) \(m.4))"))
+    return opaque.copy(alpha: alpha)
   }
 
   /// `oklchToHex` of palette.ts: an `oklch(L C H)` colour as `#rrggbb`, clipped to sRGB.

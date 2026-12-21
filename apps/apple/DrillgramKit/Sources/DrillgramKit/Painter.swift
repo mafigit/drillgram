@@ -12,43 +12,44 @@ public protocol Surface: AnyObject {
   func endLayer()
   func fill(_ path: CGPath, _ colour: CGColor)
   func stroke(_ path: CGPath, _ colour: CGColor, _ style: Stroke)
-  func text(_ text: DrawnText)
+  /// A text in a colour, its outline first in `halo` where it has one.
+  func text(_ text: DrawnText, _ colour: CGColor, halo: CGColor?)
   /// A bar where a text is too small to read.
   func bar(_ rect: CGRect, _ colour: CGColor)
 }
 
-/// Paints a picture, from back to front, what lies in `visible` (the picture's units) only. Text
-/// under 8 px on the screen (`scale` pixels a unit) is a bar.
+/// Paints a picture, from back to front, what lies in `visible` (the picture's units) only, in the
+/// colours of a theme. Text under 8 px on the screen (`scale` pixels a unit) is a bar.
 public enum Painter {
-  public static func paint(_ picture: Picture, on surface: Surface, visible: CGRect, scale: CGFloat) {
-    paint(picture.nodes, on: surface, visible: visible, scale: scale)
+  public static func paint(_ picture: Picture, on surface: Surface, visible: CGRect, scale: CGFloat, theme: Theme = .light) {
+    paint(picture.nodes, on: surface, visible: visible, scale: scale, theme: theme)
   }
 
-  static let bar = Palette.colour(of: .token("muted-foreground"))!.copy(alpha: 0.35)!
-
-  static func paint(_ nodes: [Picture.Node], on surface: Surface, visible: CGRect, scale: CGFloat) {
+  static func paint(_ nodes: [Picture.Node], on surface: Surface, visible: CGRect, scale: CGFloat, theme: Theme) {
     for node in nodes where node.box.intersects(visible) {
       switch node {
       case .shape(let path, let fill, let stroke, let opacity, _):
         if opacity < 1 { surface.beginLayer(opacity: opacity) }
-        if let fill { surface.fill(path, fill) }
-        if let (colour, style) = stroke { surface.stroke(path, colour, style) }
+        if let fill, let colour = theme.colour(of: fill) { surface.fill(path, colour) }
+        if let (ink, style) = stroke, let colour = theme.colour(of: ink) { surface.stroke(path, colour, style) }
         if opacity < 1 { surface.endLayer() }
-      case .text(let text, let opacity, let box):
+      case .text(let text, let ink, let halo, let opacity, let box):
         let size = text.runs.first?.size ?? 0
         if size * scale < 8 {
+          let bar = theme.colour(of: .token("muted-foreground"))!.copy(alpha: 0.35)!
           surface.bar(CGRect(x: box.minX, y: box.midY - size * 0.35, width: text.width, height: size * 0.7), bar)
           continue
         }
+        guard let colour = theme.colour(of: ink) else { continue }
         if opacity < 1 { surface.beginLayer(opacity: opacity) }
-        surface.text(text)
+        surface.text(text, colour, halo: halo.flatMap { theme.colour(of: $0) })
         if opacity < 1 { surface.endLayer() }
       case .group(let transform, let opacity, let inner, _):
         guard !inner.isEmpty else { continue }
         if opacity < 1 { surface.beginLayer(opacity: opacity) } else { surface.save() }
         surface.concat(transform)
         let grows = sqrt(abs(transform.a * transform.d - transform.b * transform.c))
-        paint(inner, on: surface, visible: visible.applying(transform.inverted()), scale: scale * grows)
+        paint(inner, on: surface, visible: visible.applying(transform.inverted()), scale: scale * grows, theme: theme)
         if opacity < 1 { surface.endLayer() } else { surface.restore() }
       }
     }
@@ -82,22 +83,25 @@ public final class ContextSurface: Surface {
     ctx.strokePath()
   }
 
-  public func text(_ text: DrawnText) {
+  public func text(_ text: DrawnText, _ colour: CGColor, halo: CGColor?) {
     ctx.saveGState()
     ctx.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+    ctx.setFillColor(colour)
     for run in text.runs {
-      if let halo = run.halo {
+      if let halo, text.haloWidth > 0 {
+        // The outline in the stroke's colour, as wide as the stroke, under the text.
+        ctx.setTextDrawingMode(.stroke)
+        ctx.setStrokeColor(halo)
+        ctx.setLineWidth(text.haloWidth)
         ctx.setLineJoin(.round)
         ctx.textPosition = run.origin
-        CTLineDraw(halo, ctx)
+        CTLineDraw(run.line, ctx)
+        ctx.setTextDrawingMode(.fill)
       }
       ctx.textPosition = run.origin
       CTLineDraw(run.line, ctx)
     }
-    if let underline = text.underline {
-      ctx.setFillColor(text.colour)
-      ctx.fill(underline)
-    }
+    if let underline = text.underline { ctx.fill(underline) }
     ctx.restoreGState()
   }
 

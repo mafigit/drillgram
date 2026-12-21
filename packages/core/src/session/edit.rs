@@ -239,20 +239,37 @@ fn opt_text(value: Option<&Value>) -> Option<String> {
     value.and_then(Value::as_str).map(str::to_string)
 }
 
-/// What the reference keeps of a box's details that the core does not type yet: a UML or SysML
-/// box given whole (its schema is not ported).
-fn typed_given(args: Option<&Value>, keys: &[&str], tool: &str) -> Result<(), Fault> {
-    for key in keys {
-        if let Some(given) = args.and_then(|a| a.get(*key))
-            && !given.is_null()
-        {
-            return Err(Fault::Unported(format!("{tool} with {key}")));
-        }
+/// `umlNamesKnown`: what a box's UML data names that must be there, an interaction overview's
+/// node its interaction (J116).
+pub(crate) fn uml_names_known(ws: &Workspace, uml: Option<&Value>) -> Result<(), Fault> {
+    let Some(Value::String(id)) = uml.and_then(|u| u.get("interaction")) else {
+        return Ok(());
+    };
+    let interactions = ws.interactions.as_ref();
+    if interactions.is_some_and(|all| all.contains_key(id.as_str())) {
+        return Ok(());
     }
-    Ok(())
+    // `Object.keys`: those that are array indices first.
+    let known: Vec<String> = crate::uml_data::js_object(
+        interactions
+            .into_iter()
+            .flat_map(|all| all.keys())
+            .map(|key| (key.clone(), Value::Null)),
+    )
+    .into_iter()
+    .map(|(key, _)| key)
+    .collect();
+    refused(if known.is_empty() {
+        format!("Unknown interaction: {id}. Make one with create_interaction.")
+    } else {
+        format!(
+            "Unknown interaction: {id}. The interactions are {}: read_diagram on a sequence diagram names its interaction_id.",
+            known.join(", ")
+        )
+    })
 }
 
-/// The details of a box as `add_box` and `edit_box` take them (`details`), but uml and sysml.
+/// The details of a box as `add_box` and `edit_box` take them (`details`).
 fn details() -> Vec<(&'static str, Schema)> {
     let column = object(vec![
         ("name", Schema::text(Some(1.0), 200.0)),
@@ -286,14 +303,8 @@ fn details() -> Vec<(&'static str, Schema)> {
             }
             .optional(),
         ),
-        (
-            "uml",
-            Schema::Literal("\u{0}not ported").nullable().optional(),
-        ),
-        (
-            "sysml",
-            Schema::Literal("\u{0}not ported").nullable().optional(),
-        ),
+        ("uml", super::typed::uml_box().nullable().optional()),
+        ("sysml", super::typed::sysml_box().nullable().optional()),
     ]
 }
 
@@ -440,7 +451,6 @@ fn commit(session: &mut Session, change: &Value, at: &str) -> Answered {
 }
 
 fn add_box(session: &mut Session, args: Option<&Value>, at: &str, measure: &Measure) -> Answered {
-    typed_given(args, &["uml", "sysml"], "add_box")?;
     let mut fields = vec![
         ("name", Schema::text(Some(1.0), 200.0)),
         (
@@ -453,9 +463,16 @@ fn add_box(session: &mut Session, args: Option<&Value>, at: &str, measure: &Meas
     let args = parse_args("add_box", &object(fields), args)?;
     let opened = session.opened()?;
     let view = opened.view();
+    uml_names_known(&opened.workspace, args.get("uml"))?;
     let given = text(&args, "name").unwrap_or_default().to_string();
     let kind = text(&args, "kind").unwrap_or("box").to_string();
-    let details = details_given(&args);
+    let mut details = details_given(&args);
+    // What it is in UML and in SysML v2 (J140), where it is anything (`uml && { uml }`).
+    for key in ["uml", "sysml"] {
+        if let Some(typed) = args.get(key).filter(|t| t.is_object()) {
+            details.insert(key.to_string(), typed.clone());
+        }
+    }
     // A sticky note is its text alone, named by its first line (J69).
     let note = details.get("shape").and_then(Value::as_str) == Some("stickyNote");
     let description = opt_text(details.get("description"));
@@ -475,8 +492,8 @@ fn add_box(session: &mut Session, args: Option<&Value>, at: &str, measure: &Meas
             0,
             opt_text(details.get("shape")),
             details.get("columns").cloned(),
-            None,
-            None,
+            crate::uml_data::tidy_uml_element(details.get("uml")),
+            crate::sysml_data::tidy_element(details.get("sysml")),
         ),
     )?;
     let size = (room != CARD).then_some(room);
@@ -514,7 +531,6 @@ fn add_box(session: &mut Session, args: Option<&Value>, at: &str, measure: &Meas
 }
 
 fn edit_box(session: &mut Session, args: Option<&Value>, at: &str, measure: &Measure) -> Answered {
-    typed_given(args, &["uml", "sysml"], "edit_box")?;
     let mut fields = vec![
         ("box_id", id()),
         ("name", Schema::text(Some(1.0), 200.0).optional()),
@@ -522,28 +538,42 @@ fn edit_box(session: &mut Session, args: Option<&Value>, at: &str, measure: &Mea
     fields.extend(details());
     let args = parse_args("edit_box", &object(fields), args)?;
     let opened = session.opened()?;
-    let (ws, view) = (&opened.workspace, opened.view());
     let object_id = text(&args, "box_id").unwrap_or_default();
-    let old = box_of(ws, object_id)?;
-    // `uml: null` makes it nothing in UML, `sysml: null` nothing in SysML (what is given whole is
-    // not ported, `typed_given`).
-    let uml_now = if args.contains_key("uml") {
-        None
-    } else {
-        old.uml.clone()
-    };
-    let sysml_now = if args.contains_key("sysml") {
-        None
-    } else {
-        old.sysml.clone()
-    };
+    let old = box_of(&opened.workspace, object_id)?;
+    uml_names_known(&opened.workspace, args.get("uml"))?;
     let given = text(&args, "name").map_or_else(|| old.name.clone(), str::to_string);
     let mut details = details_given(&args);
+    // What is given of UML and SysML replaces it whole; null makes it nothing there.
     for key in ["uml", "sysml"] {
-        if args.contains_key(key) {
-            details.insert(key.to_string(), Value::Null);
+        if let Some(typed) = args.get(key) {
+            details.insert(key.to_string(), typed.clone());
         }
     }
+    let change = edit_box_event(&opened, measure, object_id, given, details)?;
+    commit(session, &change, at)
+}
+
+/// `editBoxEvent`: the change that edits a box, its card growing or shrinking with its text on the
+/// open view (session/boxes.ts).
+pub(crate) fn edit_box_event(
+    opened: &super::Opened,
+    measure: &Measure,
+    object_id: &str,
+    given: String,
+    details: Map<String, Value>,
+) -> Result<Value, Fault> {
+    let (ws, view) = (&opened.workspace, opened.view());
+    let old = box_of(ws, object_id)?;
+    // So are the compartments of a UML classifier (J89) and of a SysML element (J140), tidied as
+    // the model keeps them.
+    let uml_now = match details.get("uml") {
+        None => old.uml.clone(),
+        given => crate::uml_data::tidy_uml_element(given),
+    };
+    let sysml_now = match details.get("sysml") {
+        None => old.sysml.clone(),
+        given => crate::sysml_data::tidy_element(given),
+    };
     let description = details
         .get("description")
         .and_then(Value::as_str)
@@ -555,10 +585,13 @@ fn edit_box(session: &mut Session, args: Option<&Value>, at: &str, measure: &Mea
         .and_then(Value::as_str)
         .map(str::to_string)
         .or_else(|| old.shape.clone());
-    // An OCL constraint's note (UML 10/15) is named by its OCL, as any other note by its text.
-    let constraint = uml_now
-        .as_ref()
-        .filter(|u| u.get("metaclass").and_then(Value::as_str) == Some("Constraint"));
+    // An OCL constraint's note (UML 10/15) is named by its OCL, as any other note by its text: of
+    // the UML given, as it was given.
+    let constraint = match details.get("uml") {
+        None => old.uml.as_ref(),
+        given => given,
+    }
+    .filter(|u| u.get("metaclass").and_then(Value::as_str) == Some("Constraint"));
     let name = if let Some(constraint) = constraint {
         let specification = match constraint.get("specification") {
             None | Some(Value::Null) => "",
@@ -573,8 +606,10 @@ fn edit_box(session: &mut Session, args: Option<&Value>, at: &str, measure: &Mea
     };
     let rows_changed = shape.as_deref() == Some("table")
         || old.shape.as_deref() == Some("table")
-        || old.uml.is_some()
-        || old.sysml.is_some();
+        || !crate::uml_data::same_uml(uml_now.as_ref(), old.uml.as_ref())
+        || uml_now.is_some()
+        || !crate::uml_data::same_uml(sysml_now.as_ref(), old.sysml.as_ref())
+        || sysml_now.is_some();
     let mut card = None;
     if is_placed(view, object_id)
         && (old.description.as_deref().unwrap_or("") != crate::js::trim(&description)
@@ -605,14 +640,13 @@ fn edit_box(session: &mut Session, args: Option<&Value>, at: &str, measure: &Mea
             card = Some(json!({ "view": view.id, "size": size_json(size) }));
         }
     }
-    let change = event(vec![
+    Ok(event(vec![
         ("type", Some(json!("objectEdited"))),
         ("object", Some(json!(object_id))),
         ("name", Some(json!(name))),
         ("details", Some(Value::Object(details))),
         ("card", card),
-    ]);
-    commit(session, &change, at)
+    ]))
 }
 
 fn delete_boxes(session: &mut Session, args: Option<&Value>, at: &str) -> Answered {
@@ -1034,14 +1068,13 @@ fn connectable(ws: &Workspace, view: &View, from: &str, to: &str) -> bool {
 }
 
 fn add_relationship(session: &mut Session, args: Option<&Value>, at: &str) -> Answered {
-    typed_given(args, &["uml", "sysml"], "add_relationship")?;
     let schema = object(vec![
         ("from", id()),
         ("to", id()),
         ("label", Schema::text(None, 200.0).optional()),
         ("technology", Schema::text(None, 200.0).optional()),
-        ("uml", Schema::Literal("\u{0}not ported").optional()),
-        ("sysml", Schema::Literal("\u{0}not ported").optional()),
+        ("uml", super::typed::uml_relationship().optional()),
+        ("sysml", super::typed::sysml_relationship().optional()),
     ]);
     let args = parse_args("add_relationship", &schema, args)?;
     let opened = session.opened()?;
@@ -1060,6 +1093,8 @@ fn add_relationship(session: &mut Session, args: Option<&Value>, at: &str) -> An
         ("to", Some(json!(to))),
         ("label", args.get("label").cloned()),
         ("technology", args.get("technology").cloned()),
+        ("uml", args.get("uml").cloned()),
+        ("sysml", args.get("sysml").cloned()),
     ]);
     if !session.commit(&change, at)? {
         return Ok(changed(false));
@@ -1074,18 +1109,17 @@ fn add_relationship(session: &mut Session, args: Option<&Value>, at: &str) -> An
 }
 
 fn edit_relationship(session: &mut Session, args: Option<&Value>, at: &str) -> Answered {
-    typed_given(args, &["uml", "sysml"], "edit_relationship")?;
     let schema = object(vec![
         ("relationship_id", id()),
         ("label", Schema::text(None, 200.0).optional()),
         ("technology", Schema::text(None, 200.0).optional()),
         (
             "uml",
-            Schema::Literal("\u{0}not ported").nullable().optional(),
+            super::typed::uml_relationship().nullable().optional(),
         ),
         (
             "sysml",
-            Schema::Literal("\u{0}not ported").nullable().optional(),
+            super::typed::sysml_relationship().nullable().optional(),
         ),
     ]);
     let args = parse_args("edit_relationship", &schema, args)?;
@@ -1111,18 +1145,19 @@ fn edit_relationship(session: &mut Session, args: Option<&Value>, at: &str) -> A
         false
     };
     let typed = if uml {
-        session.commit(
-            &json!({ "type": "connectionTyped", "connection": line_id }),
-            at,
-        )?
+        let change = event(vec![
+            ("type", Some(json!("connectionTyped"))),
+            ("connection", Some(json!(line_id))),
+            ("uml", args.get("uml").filter(|u| u.is_object()).cloned()),
+        ]);
+        session.commit(&change, at)?
     } else {
         false
     };
     let system = if sysml {
-        session.commit(
-            &json!({ "type": "connectionTyped", "connection": line_id, "sysml": null }),
-            at,
-        )?
+        let change =
+            json!({ "type": "connectionTyped", "connection": line_id, "sysml": args["sysml"] });
+        session.commit(&change, at)?
     } else {
         false
     };
@@ -1587,52 +1622,33 @@ fn move_box_into(session: &mut Session, args: Option<&Value>, at: &str) -> Answe
 }
 
 fn change_box_kind(session: &mut Session, args: Option<&Value>, at: &str) -> Answered {
-    // What it is in UML and in SysML is a metaclass each: their lists are not the core's to say in
-    // zod's words, so a call that names one the core cannot check is not ported.
-    for key in ["uml", "sysml"] {
-        if let Some(given) = args.and_then(|a| a.get(key)) {
-            let metaclass = given.get("metaclass").and_then(Value::as_str);
-            let known = metaclass.is_some_and(|m| {
-                if key == "uml" {
-                    crate::uml_data::UML_METACLASSES.contains(&m)
-                } else {
-                    crate::sysml_data::is_metaclass(m)
-                }
-            });
-            let fields: &[&str] = if key == "uml" {
-                &["metaclass", "kind"]
-            } else {
-                &["metaclass"]
-            };
-            let plain = given
-                .as_object()
-                .is_some_and(|o| o.keys().all(|k| fields.contains(&k.as_str())));
-            let kind_ok = given.get("kind").is_none_or(|k| {
-                k.as_str()
-                    .is_some_and(|k| crate::uml_data::PSEUDOSTATE_KINDS.contains(&k))
-            });
-            if !(known && plain && kind_ok) {
-                return Err(Fault::Unported(format!(
-                    "change_box_kind with a {key} the core does not check"
-                )));
-            }
-        }
-    }
     let schema = object(vec![
         ("box_id", id()),
         ("kind", Schema::Enum(ELEMENT_KINDS)),
         ("shape", Schema::Enum(BOX_SHAPES).optional()),
-        ("uml", Schema::Bool.optional()),
-        ("sysml", Schema::Bool.optional()),
+        (
+            "uml",
+            object(vec![
+                ("metaclass", Schema::Enum(crate::uml_data::UML_METACLASSES)),
+                (
+                    "kind",
+                    Schema::Enum(crate::uml_data::PSEUDOSTATE_KINDS).optional(),
+                ),
+            ])
+            .optional(),
+        ),
+        (
+            "sysml",
+            object(vec![(
+                "metaclass",
+                Schema::Enum(super::typed::SYSML_METACLASSES),
+            )])
+            .optional(),
+        ),
         ("technology", Schema::text(None, 200.0).optional()),
     ]);
-    // `uml` and `sysml` were checked above: parsed without them.
-    let mut rest = args.cloned().unwrap_or(Value::Null);
-    let (uml, sysml) = match &mut rest {
-        Value::Object(fields) => (fields.remove("uml"), fields.remove("sysml")),
-        _ => (None, None),
-    };
-    let args = parse_args("change_box_kind", &schema, Some(&rest))?;
+    let args = parse_args("change_box_kind", &schema, args)?;
+    let (uml, sysml) = (args.get("uml"), args.get("sysml"));
     let ws = session.opened()?.workspace;
     let object_id = text(&args, "box_id").unwrap_or_default();
     let was = box_of(&ws, object_id)?.clone();
@@ -1684,7 +1700,7 @@ fn change_box_kind(session: &mut Session, args: Option<&Value>, at: &str) -> Ans
 
 /// `cardsFor`: the boxes whose card stands for an object, nearest first: itself, the boxes it
 /// stands in, and those of every node an instance of it runs in.
-fn cards_for<'w>(
+pub(crate) fn cards_for<'w>(
     ws: &'w Workspace,
     deployments: &crate::opened::Deployments<'w>,
     id: &str,

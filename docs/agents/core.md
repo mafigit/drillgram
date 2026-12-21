@@ -101,7 +101,12 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    comparing after each call the answer, the workspace, the history's place and the open view;
    every family above a floor measured on 2026-12-21. Slice 2's tools likewise, in families of
    their own (boxes, lines, tags, groups, views, arguments) mixed with slice 1's, each tool
-   answered at least once, not only refused. Each ported tool by hand too, with its refusals, and
+   answered at least once, not only refused. Slice 3a's tools likewise (comments, decisions,
+   constraints, stereotypes, the model's reads, UML and SysML given whole, arguments), some
+   families starting from a history with more of what they work on (decisions, constraints,
+   profiles, UML classes, SysML requirements) recorded after its cursor; the comments are compared
+   too, and the reference's `crypto.randomUUID` and clock are stubbed so that both sides make the
+   same ids and day. Each ported tool by hand too, with its refusals, and
    headless.spec.ts's cases that start with `add_box` on the core. `sessionNotPorted.json` is the
    ratchet: exactly the tools of `agentTools` the core does not port; it may only shrink.
 
@@ -403,7 +408,8 @@ ignored in the history is not ported.
 
 Ported in slice 2 (`edit.rs`, `edit::TOOLS`): the tools of boxes and lines: add, edit, place,
 resize, move, delete and duplicate boxes, move one into another, change its kind (`kindInWords`,
-`droppedByKindChange` in `boxes.rs`, and the history's words for it), colours, tags and their
+`droppedByKindChange` in `boxes.rs`, and the history's words for it, to any metaclass of UML or
+SysML), colours, tags and their
 groups, ports, sticky notes stuck on and off, relationships, frames, views (made, a box's System
 Context view, renamed, deleted, notation, boundary, boxes left off and shown again), the key's
 meanings and `find_usages`. Arguments are parsed as zod 4 parses agentTools.ts's schemas
@@ -412,10 +418,26 @@ card goes and how large it is are places.ts and boxes.ts of apps/web for a sessi
 engine (`places.rs`: `fitsAt`; a place asked for snapped to the grid, a copy beside its original),
 its room from the core's text layout. Every change goes through `Session::commit`, which refuses
 what a SysML part has from its definition (`inheritedChangeProblem`, `inherited.rs`) as
-`agentStoreOf` does. Not ported: `set_box_icons` (the catalogue of icons is the client's), a box's
-or a relationship's UML or SysML data given whole (its schema), `create_view` of SysML views and
-interactions, and the room of a card whose text the core's layout does not measure yet (Markdown,
-UML compartments, code elements, tables): such a call answers `{unported}`.
+`agentStoreOf` does. A box's or a relationship's UML or SysML data given whole is parsed by
+agentTools.ts's schemas (`typed.rs`; `z.record` and `.regex` in `schema.rs`) and tidied as the
+model keeps it (slice 3a). Not ported: `set_box_icons` (the catalogue of icons is the client's),
+`create_view` of SysML views and interactions, and the room of a card whose text the core's layout
+does not measure yet (Markdown, UML compartments, SysML compartments, code elements, tables): such
+a call answers `{unported}`, so UML or SysML given to a box placed on the open view does too.
+
+Ported in slice 3a (`about.rs`, `about::TOOLS`): comments (read, add, reply, resolve, delete: kept
+beside the history, no change of the diagram), architecture decisions (list, read, add, edit,
+link, unlink, supersede, delete), `define_stereotype`, `apply_stereotype` with the hints of a
+profile about the box (uml/profileHints.ts's three rules, as `checkWorkspace` filters them: UML's
+rule set off or the hint ignored gives none), `delete_constraint`, and the model's reads
+`read_model_graph`, `read_dependency_matrix` and `read_requirements`. What the reference takes
+from the browser the client gives with each call: `ids`, fresh ids in the order the reference asks
+for them (a comment's thread, then its first comment; a reply one), and `day`, the client's own
+date for a decision (`dayOf(new Date())`; the day of `at` when none is given). A comment with too
+few ids answers `{unported}`. Not ported: `add_constraint`, `edit_constraint` and
+`check_constraints`, which need OCL in the core: model/uml/ocl.ts's parser (its words for what does
+not parse are the answer) and the evaluator, a slice of their own. A stereotype applied to a box
+placed on the open view needs the room of a card of UML (above).
 
 ## What the apps ask besides the log (#115)
 

@@ -31,6 +31,9 @@ pub(crate) struct Issue {
 /// A check of a whole value as the schema gives it back: holds, or says this.
 pub(crate) type Refine = (fn(&Value) -> bool, &'static str);
 
+/// A pattern a text must match (`.regex()`): the test, and its source as zod writes it.
+pub(crate) type Pattern = (fn(&str) -> bool, &'static str);
+
 /// A schema, as agentTools.ts writes it with zod.
 pub(crate) enum Schema {
     /// `z.string()`, `.trim()`, `.min()`, `.max()`.
@@ -39,6 +42,14 @@ pub(crate) enum Schema {
         min: Option<f64>,
         max: Option<f64>,
     },
+    /// `z.string()`, `.trim()`, `.regex()`, `.max()`, in that order.
+    Matching {
+        trim: bool,
+        pattern: Pattern,
+        max: Option<f64>,
+    },
+    /// `z.record(key, value)`.
+    Record(Box<Schema>, Box<Schema>),
     /// `z.number()`, `.int()`, `.min()`, `.max()`.
     Num {
         int: bool,
@@ -224,6 +235,86 @@ impl Schema {
                     issues,
                 })
             }
+            Schema::Matching { trim, pattern, max } => {
+                let Value::String(text) = value else {
+                    // The pattern is no check of a length: it is not run on what is no text.
+                    let mut issues = vec![issue(
+                        format!(
+                            "Invalid input: expected string, received {}",
+                            type_of(Some(value))
+                        ),
+                        false,
+                    )];
+                    issues.extend(lengths(value, None, *max)?);
+                    return Ok(Parsed {
+                        value: None,
+                        issues,
+                    });
+                };
+                let text = if *trim {
+                    js::trim(text).to_string()
+                } else {
+                    text.clone()
+                };
+                let (test, source) = pattern;
+                let mut issues = Vec::new();
+                if !test(&text) {
+                    issues.push(issue(
+                        format!("Invalid string: must match pattern /{source}/"),
+                        true,
+                    ));
+                }
+                let out = Value::String(text);
+                issues.extend(lengths(&out, None, *max)?);
+                Ok(Parsed {
+                    value: Some(out),
+                    issues,
+                })
+            }
+            Schema::Record(key, item) => {
+                let Value::Object(given) = value else {
+                    return Ok(Parsed {
+                        value: None,
+                        issues: vec![issue(
+                            format!(
+                                "Invalid input: expected record, received {}",
+                                type_of(Some(value))
+                            ),
+                            false,
+                        )],
+                    });
+                };
+                let mut issues = Vec::new();
+                let mut out = Vec::new();
+                // Its own keys as JavaScript lists them: those that are array indices first.
+                for (name, one) in crate::uml_data::js_object(given.clone()) {
+                    if name == "__proto__" {
+                        continue;
+                    }
+                    let parsed_key = key.parse(&Value::String(name.clone()))?;
+                    if !parsed_key.issues.is_empty() {
+                        issues.push(Issue {
+                            path: vec![name],
+                            message: "Invalid key in record".into(),
+                            goes_on: false,
+                        });
+                        continue;
+                    }
+                    let Some(Value::String(out_key)) = parsed_key.value else {
+                        unreachable!("a key parsed as text")
+                    };
+                    if out_key == "__proto__" {
+                        continue;
+                    }
+                    let parsed = item.parse(&one)?;
+                    issues.extend(under(name, parsed.issues));
+                    out.push((out_key, parsed.value.unwrap_or(Value::Null)));
+                }
+                Ok(Parsed {
+                    value: Some(Value::Object(crate::uml_data::js_object(out))),
+                    issues,
+                })
+            }
             Schema::Num { int, min, max } => {
                 let Some(n) = value.as_f64().filter(|_| value.is_number()) else {
                     return Ok(Parsed {
@@ -359,15 +450,18 @@ impl Schema {
                 refines,
             } => {
                 let Value::Array(items) = value else {
+                    // Its checks of a length run on what is no list too, as on text.
+                    let mut issues = vec![issue(
+                        format!(
+                            "Invalid input: expected array, received {}",
+                            type_of(Some(value))
+                        ),
+                        false,
+                    )];
+                    issues.extend(lengths(value, *min, *max)?);
                     return Ok(Parsed {
                         value: None,
-                        issues: vec![issue(
-                            format!(
-                                "Invalid input: expected array, received {}",
-                                type_of(Some(value))
-                            ),
-                            false,
-                        )],
+                        issues,
                     });
                 };
                 // Too long: said alone, before any item is looked at, and nothing after it runs.
@@ -453,7 +547,10 @@ impl Schema {
 /// What zod says of a field that is not there and must be.
 fn missing(schema: &Schema) -> String {
     match schema {
-        Schema::Str { .. } => "Invalid input: expected string, received undefined".into(),
+        Schema::Str { .. } | Schema::Matching { .. } => {
+            "Invalid input: expected string, received undefined".into()
+        }
+        Schema::Record(..) => "Invalid input: expected record, received undefined".into(),
         Schema::Num { .. } => "Invalid input: expected number, received undefined".into(),
         Schema::Bool => "Invalid input: expected boolean, received undefined".into(),
         Schema::Array { .. } => "Invalid input: expected array, received undefined".into(),

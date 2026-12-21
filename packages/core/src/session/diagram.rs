@@ -812,7 +812,7 @@ fn generals(metaclass: &str) -> Option<&'static [&'static str]> {
 }
 
 /// `specializes`: whether `metaclass` is `general` or a kind of it, however far down.
-fn specializes(metaclass: &str, general: &str) -> bool {
+pub(crate) fn specializes(metaclass: &str, general: &str) -> bool {
     let Some(up) = generals(metaclass) else {
         return false;
     };
@@ -820,7 +820,7 @@ fn specializes(metaclass: &str, general: &str) -> bool {
 }
 
 /// `profileAppliedAt`: whether a profile is applied where a box is.
-fn applied_at(ws: &Workspace, profile: &Profile, id: &str) -> bool {
+pub(crate) fn applied_at(ws: &Workspace, profile: &Profile, id: &str) -> bool {
     if profile.applied {
         return true;
     }
@@ -844,7 +844,7 @@ fn applied_at(ws: &Workspace, profile: &Profile, id: &str) -> bool {
 }
 
 /// `stereotypeFor`: the stereotype a stereotype's name on a box means.
-fn stereotype_for<'p>(
+pub(crate) fn stereotype_for<'p>(
     ws: &Workspace,
     id: &str,
     name: &str,

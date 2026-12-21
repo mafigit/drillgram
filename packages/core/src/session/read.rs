@@ -303,7 +303,7 @@ pub(crate) fn profiles_of(ws: &Workspace) -> Vec<Profile> {
 }
 
 /// `profilesNow`: the profiles as an agent reads them.
-fn profiles_read(ws: &Workspace) -> Vec<Value> {
+pub(crate) fn profiles_read(ws: &Workspace) -> Vec<Value> {
     profiles_of(ws)
         .into_iter()
         .map(|profile| {

@@ -182,6 +182,16 @@ export interface SessionState {
  */
 export type ToolAnswer = { answer: Record<string, unknown> } | { refused: string } | { unported: string } | { needs: [TextRole, string][] }
 
+/** What a client gives a tool besides its arguments: its clock, its day and fresh ids. */
+export interface ToolOptions {
+  at?: string
+  day?: string
+  ids?: readonly string[]
+}
+
+/** The client's day as `dayOf` says it: its own calendar's. */
+const today = (moment: Date) => `${moment.getFullYear()}-${String(moment.getMonth() + 1).padStart(2, '0')}-${String(moment.getDate()).padStart(2, '0')}`
+
 /** Sessions the core keeps in its memory by handle, until freed (src/session/). */
 export interface CoreSessions {
   /** A session on a history (the empty workspace's, or one made without the core, its log applied again), the Overview open. */
@@ -192,9 +202,11 @@ export interface CoreSessions {
   state(handle: number, from?: number): SessionState
   /**
    * Runs an agent's tool on it, as `runAgentTool` does: `at` the client's clock for a change it
-   * makes (now, unsaid); `measure` measures the runs no font of the core draws, in rounds.
+   * makes (now, unsaid), `day` its day there (YYYY-MM-DD, the client's own: today, unsaid), `ids`
+   * fresh ids for what a tool makes, a comment thread and its first comment (two of
+   * `crypto.randomUUID`, unsaid); `measure` measures the runs no font of the core draws, in rounds.
    */
-  tool(handle: number, name: string, args: unknown, options?: { at?: string }, measure?: ClientMeasure): ToolAnswer
+  tool(handle: number, name: string, args: unknown, options?: ToolOptions, measure?: ClientMeasure): ToolAnswer
   /** The tools the core runs. */
   ported(): string[]
   /** How many sessions it keeps. */
@@ -551,9 +563,11 @@ export async function loadCore(source: BufferSource | Response | PromiseLike<Res
       // The rounds of text_layout: a tool that draws asks for the widths it lacks, and is asked again.
       tool: (handle, name, args, options = {}, measure) => {
         const at = options.at ?? new Date().toISOString()
+        const day = options.day ?? today(new Date())
+        const ids = options.ids ?? [crypto.randomUUID(), crypto.randomUUID()]
         let widths: (readonly [TextRole, string, number])[] = []
         for (let round = 0; round < TEXT_ROUNDS; round++) {
-          const answer = answered<ToolAnswer>(ask(core.session_tool, { handle, name, ...(args !== undefined && { arguments: args }), at, widths }))
+          const answer = answered<ToolAnswer>(ask(core.session_tool, { handle, name, ...(args !== undefined && { arguments: args }), at, day, ids, widths }))
           if (!('needs' in answer) || !measure) return answer
           widths = measuredRuns(answer.needs, measure(answer.needs))
         }

@@ -11,6 +11,7 @@
 //! js/__tests__/sessionNotPorted.json); a case of a tool it runs that meets what is not ported
 //! answers `{unported: why}`.
 
+mod about;
 mod args;
 mod describe;
 mod diagram;
@@ -19,6 +20,7 @@ mod places;
 mod read;
 mod schema;
 pub mod svg;
+mod typed;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -145,9 +147,10 @@ pub const TOOLS: [&str; 104] = [
     "change_box_kind",
 ];
 
-/// The tools the core runs: slice 1 of #119 (the session's state and navigation) and slice 2
-/// (boxes and lines, `edit::TOOLS`).
-pub const PORTED: [&str; 44] = [
+/// The tools the core runs: slice 1 of #119 (the session's state and navigation), slice 2
+/// (boxes and lines, `edit::TOOLS`) and slice 3a (comments, decisions, stereotypes and the model's
+/// reads, `about::TOOLS`).
+pub const PORTED: [&str; 63] = [
     "read_diagram",
     "read_workspace",
     "open_view",
@@ -192,6 +195,25 @@ pub const PORTED: [&str; 44] = [
     "move_box_into",
     "change_box_kind",
     "find_usages",
+    "read_model_graph",
+    "read_dependency_matrix",
+    "read_requirements",
+    "read_comments",
+    "add_comment",
+    "reply_to_comment",
+    "resolve_comment",
+    "delete_comment",
+    "list_decisions",
+    "read_decision",
+    "add_decision",
+    "edit_decision",
+    "link_decision",
+    "unlink_decision",
+    "supersede_decision",
+    "delete_decision",
+    "define_stereotype",
+    "apply_stereotype",
+    "delete_constraint",
 ];
 
 /// How the reader looks at the tags of a workspace (J12, apps/web scene/reader.ts `TagLens`).
@@ -356,12 +378,16 @@ impl Session {
     }
 }
 
-/// Runs a tool on a session, as `runAgentTool(parseAgentTool({name, args}), sessionEditor(…))`.
+/// Runs a tool on a session, as `runAgentTool(parseAgentTool({name, args}), sessionEditor(…))`:
+/// at the moment `at` of the day `day` (the client's own date), with fresh ids the client made
+/// (`crypto.randomUUID()`), taken in the order the reference asks for them.
 pub fn run_tool(
     session: &mut Session,
     name: &str,
     args: Option<&Value>,
     at: &str,
+    day: &str,
+    ids: &[String],
     measure: &Measure,
 ) -> Answered {
     let Some(&tool) = TOOLS.iter().find(|one| **one == name) else {
@@ -371,6 +397,10 @@ pub fn run_tool(
         return Err(Fault::Unported(format!("the tool {tool} is not ported")));
     }
     if let Some(ran) = edit::run(session, tool, args, at, measure) {
+        return ran;
+    }
+    let given = about::Given { at, day, ids };
+    if let Some(ran) = about::run(session, tool, args, &given, measure) {
         return ran;
     }
     let mut checked = Args::of(tool, args);
@@ -749,13 +779,19 @@ struct ToolAsked {
     /// The client's clock, for a change the tool makes.
     #[serde(default)]
     at: String,
+    /// The client's day (`dayOf(new Date())`); the day of `at` where none is given.
+    #[serde(default)]
+    day: Option<String>,
+    /// Fresh ids the client made, for what a tool makes (a comment's thread and its first comment).
+    #[serde(default)]
+    ids: Vec<String>,
     #[serde(default)]
     widths: crate::text::ask::GivenWidths,
     #[serde(default)]
     forget: bool,
 }
 
-/// `{handle, name, arguments?, at, widths?, forget?}` → `{answer}`, `{refused: words}` (the tool
+/// `{handle, name, arguments?, at, day?, ids?, widths?, forget?}` → `{answer}`, `{refused: words}` (the tool
 /// threw), `{unported: why}`, `{needs}` (widths of runs no font of the core draws: ask again with
 /// them; the session is as it was) or `{error}`.
 pub fn tool_json(input: &str) -> String {
@@ -764,6 +800,10 @@ pub fn tool_json(input: &str) -> String {
         Err(why) => return error(format!("no tool to run: {why}")),
     };
     let handle = asked.handle;
+    let day = asked
+        .day
+        .clone()
+        .unwrap_or_else(|| asked.at.chars().take(10).collect());
     with(handle, |session| {
         let before = (
             session.history.cursor(),
@@ -776,6 +816,8 @@ pub fn tool_json(input: &str) -> String {
                 &asked.name,
                 asked.arguments.as_ref(),
                 &asked.at,
+                &day,
+                &asked.ids,
                 measure,
             )
         });
@@ -834,9 +876,14 @@ mod tests {
     fn every_ported_tool_is_a_tool_of_the_reference() {
         assert!(PORTED.iter().all(|name| TOOLS.contains(name)));
         assert_eq!(
-            PORTED[6..],
+            PORTED[6..44],
             edit::TOOLS,
             "slice 2's tools are those `edit` runs"
+        );
+        assert_eq!(
+            PORTED[44..],
+            about::TOOLS,
+            "slice 3a's tools are those `about` runs"
         );
     }
 

@@ -129,7 +129,7 @@ fn example_name(id: &str) -> Option<&'static str> {
 }
 
 /// `adrName`: ADR-001.
-fn adr_name(number: f64) -> String {
+pub(crate) fn adr_name(number: f64) -> String {
     format!("ADR-{:0>3}", num(number))
 }
 

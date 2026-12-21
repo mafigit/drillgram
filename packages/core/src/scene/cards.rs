@@ -243,23 +243,30 @@ const CODE_LANGUAGES: &[(&str, Option<&str>, &[&str])] = &[
     ),
 ];
 
-/// `languageIcon`: the icon of the language a code element is written in (`codeOf`: the longest
-/// name first, and what it names must be one of the language's own, or nothing).
-pub fn language_icon(technology: Option<&str>) -> Option<&'static str> {
+/// `codeOf`: a code element's technology taken apart, the language it names and the rest; text
+/// that starts with no known language, or names what the language has not, is "Other" with the
+/// whole text (the longest name first: "C++" and "C#" before "C").
+pub(crate) fn code_of(technology: Option<&str>) -> (&'static str, Option<&'static str>, String) {
     let text = crate::js::trim(technology.unwrap_or(""));
     let mut by_length: Vec<_> = CODE_LANGUAGES.iter().collect();
     // A stable sort, as JavaScript's: languages of one length keep their order.
     by_length.sort_by_key(|l| std::cmp::Reverse(crate::js::length(l.0)));
-    let (name, icon, constructs) = by_length
+    let found = by_length
         .into_iter()
-        .find(|(name, _, _)| text == *name || text.starts_with(&format!("{name} ")))?;
-    // The names are ASCII: their bytes are their UTF-16 units.
-    let construct = crate::js::trim(&text[name.len()..]);
-    if construct.is_empty() || constructs.contains(&construct) {
-        *icon
-    } else {
-        None
+        .find(|(name, _, _)| text == *name || text.starts_with(&format!("{name} ")));
+    if let Some((name, icon, constructs)) = found {
+        // The names are ASCII: their bytes are their UTF-16 units.
+        let construct = crate::js::trim(&text[name.len()..]);
+        if construct.is_empty() || constructs.contains(&construct) {
+            return (name, *icon, construct.to_string());
+        }
     }
+    ("Other", None, text.to_string())
+}
+
+/// `languageIcon`: the icon of the language a code element is written in.
+pub fn language_icon(technology: Option<&str>) -> Option<&'static str> {
+    code_of(technology).1
 }
 
 /// The UML control nodes of an activity (`UML_CONTROL_NODES`): nothing inside to open.

@@ -19,6 +19,8 @@ serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 libm = "0.2"
 rustybuzz = { version = "0.20", default-features = false, features = ["std"] }
 unicode-segmentation = "1"
+# Markdown read as markdown-it reads it, for the plain lines of a card's text (`plainLines`, #116).
+pulldown-cmark = { version = "0.13", default-features = false }
 
 [profile.release]
 opt-level = "s"

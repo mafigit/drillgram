@@ -429,17 +429,12 @@ fn routes_of(given: indexmap::IndexMap<String, RouteRequest>) -> crate::scene::f
         .collect()
 }
 
-/// `{workspace, view, input}` → the scene of the view (`sceneOfView`), the view opened first;
-/// `{unported: why}` for a view the core does not draw yet, `{error}` for a request it cannot read.
-pub fn scene_of_view_json(input: &str) -> String {
-    let request = match serde_json::from_str::<SceneRequest>(input) {
-        Ok(request) => request,
-        Err(error) => {
-            return json!({ "error": format!("the request is no workspace and view: {error}") })
-                .to_string();
-        }
-    };
-    let given = request.input;
+/// The scene a request asks for, the view opened first; the answer to send where there is none.
+fn scene_of_request(
+    workspace: &crate::model::Workspace,
+    view: &str,
+    given: SceneRequestInput,
+) -> Result<crate::scene::Scene, String> {
     let measure = given.label_measure.unwrap_or(LabelMeasure {
         per_character: 7.0,
         height: 16.0,
@@ -467,14 +462,105 @@ pub fn scene_of_view_json(input: &str) -> String {
         icon_title: &icon_title,
         locked: given.locked,
     };
-    let opened = match crate::boxes::open_view(&request.workspace, &request.view) {
-        Ok(opened) => opened,
-        Err(not) => return not_applied(not),
+    let opened = crate::boxes::open_view(workspace, view).map_err(not_applied)?;
+    crate::scene::scene_of_view(&opened, view, &scene_input).map_err(not_applied)
+}
+
+/// `{workspace, view, input}` → the scene of the view (`sceneOfView`), the view opened first;
+/// `{unported: why}` for a view the core does not draw yet, `{error}` for a request it cannot read.
+pub fn scene_of_view_json(input: &str) -> String {
+    let request = match serde_json::from_str::<SceneRequest>(input) {
+        Ok(request) => request,
+        Err(error) => {
+            return json!({ "error": format!("the request is no workspace and view: {error}") })
+                .to_string();
+        }
     };
-    match crate::scene::scene_of_view(&opened, &request.view, &scene_input) {
+    match scene_of_request(&request.workspace, &request.view, request.input) {
         Ok(scene) => serde_json::to_string(&scene).expect("a scene is JSON"),
+        Err(answer) => answer,
+    }
+}
+
+/// What `display_list` is asked with (#116, slice 6): a scene's request, how text is measured
+/// until the core lays it out (so wide a UTF-16 unit, of a font's size), and the icons the reader
+/// has pictures of.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DisplayRequest {
+    workspace: crate::model::Workspace,
+    view: String,
+    #[serde(default)]
+    input: SceneRequestInput,
+    #[serde(default)]
+    measure: Option<TextMeasure>,
+    #[serde(default)]
+    icons: Vec<String>,
+}
+
+/// Text measured as the scene corpus measures it (`CORPUS_MEASURE`): each UTF-16 unit so many ems
+/// of its font's size wide.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TextMeasure {
+    per_em: f64,
+}
+
+/// `{workspace, view, input, measure, icons}` → the display list of the view (`displayListOf`):
+/// its scene drawn; `{unported: why}` where the core does not draw it yet, `{error}` for a request
+/// it cannot read.
+pub fn display_list_json(input: &str) -> String {
+    let request = match serde_json::from_str::<DisplayRequest>(input) {
+        Ok(request) => request,
+        Err(error) => {
+            return json!({ "error": format!("the request is no workspace and view: {error}") })
+                .to_string();
+        }
+    };
+    let scene = match scene_of_request(&request.workspace, &request.view, request.input) {
+        Ok(scene) => scene,
+        Err(answer) => return answer,
+    };
+    let per_em = request.measure.map_or(0.6, |m| m.per_em);
+    let measure = move |text: &str, role: crate::text::roles::Role| {
+        crate::js::length(text) as f64 * role.font().size * per_em
+    };
+    let icons: std::collections::HashSet<String> = request.icons.into_iter().collect();
+    let drawing = crate::display::Drawing::new(&measure, &icons);
+    match crate::display::display_list_of(&scene, &drawing) {
+        Ok(list) => serde_json::to_string(&list).expect("a display list is JSON"),
         Err(not) => not_applied(not),
     }
+}
+
+/// # Safety
+/// As [`apply`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn display_list(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, display_list_json) }
+}
+
+/// `{text}` → the plain lines of a card's Markdown (`plainLines`), `{unported: why}` for a text
+/// the core does not read as the reference does yet.
+pub fn plain_lines_json(input: &str) -> String {
+    #[derive(serde::Deserialize)]
+    struct Asked {
+        text: String,
+    }
+    match serde_json::from_str::<Asked>(input) {
+        Ok(asked) => match crate::display::markdown::plain_lines(&asked.text) {
+            Ok(lines) => serde_json::to_string(&lines).expect("lines are JSON"),
+            Err(why) => json!({ "unported": why }).to_string(),
+        },
+        Err(error) => json!({ "error": format!("the request is no text: {error}") }).to_string(),
+    }
+}
+
+/// # Safety
+/// As [`apply`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plain_lines(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, plain_lines_json) }
 }
 
 fn not_applied(not: crate::event::NotApplied) -> String {

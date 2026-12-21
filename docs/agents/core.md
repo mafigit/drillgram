@@ -86,6 +86,10 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
 7. `js/__tests__/text.spec.ts` and `textBrowser.spec.ts`: text layout against scene/text.ts on
    every text of the scene corpus, and against Playwright's Chromium and WebKit (Text layout,
    below).
+8. `js/__tests__/display.spec.ts`: the display list of a view (#116, slice 6, below) against the
+   recorded one on every view of the scene corpus, against apps/web's `displayListOf` live on
+   varied views and on cases made by hand, and a card's Markdown as plain lines against
+   markdown-it on generated texts.
 
 "The same" is `js/canonical.ts`: keys sorted, except in records whose order the model keeps
 (positions, sizes, …: `RECORDS`), where the order is compared too.
@@ -382,6 +386,51 @@ deep, break and critical, crossing activations, a lifeline whose card is off the
 of message on a timing diagram with ticks 5 and 50 apart, SysML events declared on nested parts.
 `lines.spec.ts` compares `lines_of_view` on every view, with boxes hidden, and on lines made by
 hand for a junction's ends.
+
+## The display list (#116, slice 6)
+
+`src/display/` is apps/web's `displayListOf` (`scene/drawing.ts` with `interactionDrawing.ts`,
+`timingDrawing.ts` and what they take from `components/canvas/`, `export/key.ts` and
+`lib/markdown.ts`): how a scene is drawn, as the SVG export and the iPad draw it. `mod.rs` the
+picture whole (bounds, title, the note of what is left off, credits, arrowheads) and its types
+(`Item`: one flat struct, each field written only where the reference writes it; `Paint`);
+`cards.rs` the cards (a card as any, a code element's class box, UML classifiers and SysML
+elements with their compartments, pins, subjects and stick figures, tables, control nodes and
+junctions, nodes of an interaction overview, ports, interfaces, a perspective's badge); `lines.rs`
+the connectors with their ends, the boundary, groups' frames and the enclosing box; `key.rs`
+`keyList` and the key's signs; `parts.rs` a sequence and a timing diagram's own parts; `signs.rs`
+the signs of canvas/ (UML and SysML ends, flows carried, lollipops, an assembly's ball and socket,
+activity, structure and SysML key parts, a port's arrows); `notation.rs` what UML and SysML write
+on a card; `text.rs` `wrap` and `truncate` of scene/text.ts in UTF-16 units, not `src/text`'s
+graphemes, as the corpus was recorded with them; `markdown.rs` `plainLines`.
+
+Through the boundary as `display_list` (`{workspace, view, input, measure, icons}`, `input` as
+`scene_of_view`'s; `js/index.ts`: `displayListOf`) and `plain_lines` (`plainLines`). Slice 6a
+measures text as the corpus does (`measure: {perEm}`: a UTF-16 unit `perEm` of its font's size;
+`Measure` is a width by `crate::text::roles::Role`, the font each of drawing.ts's `FONT` is). Slice
+6b is to measure with the core's own layout (`src/text`) and the client's widths.
+
+Markdown is read with `pulldown-cmark` (MIT, no default features), not markdown-it: the two read
+CommonMark alike but in corners, so `markdown.rs` answers "not ported" for what it does not read as
+markdown-it does (its head says which: HTML and autolinks, pipes, as markdown-it's tables are not
+GFM's, tabs, runs of `~` other than two and `~~` between marks, setext-like lines, links found in
+plain text next to marks or that markdown-it would decode, a link's definition, entities
+markdown-it takes for U+FFFD, a picture's alt text with marks, corners of nested lists and quotes).
+A drawing that holds such a text, or a text cut inside a surrogate pair, answers `unported`.
+
+`display.spec.ts`: every view of the scene corpus (about 25,800; boxes, flow and interaction each
+above a floor) gives the recorded display list, none unported; then a seeded sample with what the
+corpus holds fixed varied as in scene.spec.ts (hidden boxes, a perspective, notes hidden, locked,
+the engine's routes) and every view with icons, the reader having most of the icons of its cards,
+frames and workspace and one nobody draws, against `displayListOf` live (images and credits above
+a floor); then cases made by hand for what the corpus has none of, each first checking the
+reference shows it: a table, a SysML case with a subject and an actor, an action's pins, a state's
+actions, a send and an accept, SysML control nodes and a junction, flows carried on a connection,
+a requirement's compartments, an inline interaction, a perspective's badges and faded cards with
+meanings in the key, Markdown in a card, a code element's rules, every pseudostate, every line
+colour, style and fill and frames in colours, a use case diagram with required interfaces and
+tagged values, icons with credits. Markdown is compared on 60,000 generated texts (pieces plain
+and marked, blocks whole, now and then one the core does not read), above a floor of compared.
 
 ## Porting a family of events
 

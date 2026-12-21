@@ -11,6 +11,7 @@ pub mod comments;
 pub mod communication;
 pub mod constraint;
 pub mod decisions;
+pub mod display;
 pub mod event;
 pub mod events;
 pub mod examples;

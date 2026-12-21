@@ -102,6 +102,14 @@ export interface Core {
   sceneOfView(request: { workspace: unknown; view: string; input?: SceneRequestInput }): unknown
   /** The lines a view shows (`linesOfView`, apps/web scene/lines.ts, #116), `workspace` with the view opened; throws for a view that is not there. */
   linesOfView(workspace: unknown, view: string, hidden: readonly string[]): ViewLine[]
+  /**
+   * How a view is drawn (`displayListOf`, apps/web scene/drawing.ts, #116 slice 6): the scene of the
+   * view, as `sceneOfView` gives it, drawn with its text measured as `measure` says and the icons
+   * the reader has pictures of; `{unported}` for what the core does not draw yet.
+   */
+  displayListOf(request: DisplayRequest): unknown
+  /** A card's Markdown text as the plain lines a picture draws (`plainLines`, apps/web lib/markdown.ts); `{unported}` for what it does not read yet. */
+  plainLines(text: string): string[] | { unported: string }
   /** Text measured, broken and cut with the core's fonts, and the room of cards (#116, slice 5). */
   text: CoreText
 }
@@ -243,6 +251,19 @@ export interface SceneRequestInput {
   locked?: boolean
 }
 
+/**
+ * What `displayListOf` is asked with: a view as `sceneOfView` takes it, how wide a text is (until
+ * the core lays out text itself, slice 6b: `perEm` of its font's size a UTF-16 unit, 0.6 as the
+ * scene corpus is recorded with), and the icons the reader has pictures of.
+ */
+export interface DisplayRequest {
+  workspace: unknown
+  view: string
+  input?: SceneRequestInput
+  measure?: { perEm: number }
+  icons?: readonly string[]
+}
+
 /** A step of the breadcrumb. */
 export interface Crumb {
   viewId: string
@@ -280,6 +301,8 @@ interface CoreExports {
   box_shape(pointer: number, length: number): bigint
   scene_of_view(pointer: number, length: number): bigint
   lines_of_view(pointer: number, length: number): bigint
+  display_list(pointer: number, length: number): bigint
+  plain_lines(pointer: number, length: number): bigint
   text_layout(pointer: number, length: number): bigint
   text_roles(pointer: number, length: number): bigint
 }
@@ -384,5 +407,7 @@ export async function loadCore(source: BufferSource | Response | PromiseLike<Res
     boxShape: (shape, width, height) => answered<ShapeDrawing | null>(ask(core.box_shape, { shape, width, height })) ?? undefined,
     sceneOfView: (request) => answered<unknown>(ask(core.scene_of_view, request)),
     linesOfView: (workspace, view, hidden) => answered<ViewLine[]>(ask(core.lines_of_view, { workspace, view, hidden })),
+    displayListOf: (request) => answered<unknown>(ask(core.display_list, request)),
+    plainLines: (said) => answered<string[] | { unported: string }>(ask(core.plain_lines, { text: said })),
   }
 }

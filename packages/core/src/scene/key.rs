@@ -197,7 +197,7 @@ fn is_constraint(card: &CardData) -> bool {
 }
 
 /// `drawnAsClassifier`: a UML classifier drawn with its compartments; an actor that is a person is no box.
-fn drawn_as_classifier(card: &CardData) -> bool {
+pub(crate) fn drawn_as_classifier(card: &CardData) -> bool {
     let Some(uml) = card.uml.as_ref() else {
         return false;
     };
@@ -250,7 +250,7 @@ fn has_sysml_sign(metaclass: Option<&str>) -> bool {
 }
 
 /// `drawnAsSysml`: a box drawn as SysML draws it, its keyword over its name.
-fn drawn_as_sysml(card: &CardData) -> bool {
+pub(crate) fn drawn_as_sysml(card: &CardData) -> bool {
     if card.sysml.is_none() || shaped(card) || has_sysml_sign(metaclass(card.sysml.as_ref())) {
         return false;
     }
@@ -258,7 +258,7 @@ fn drawn_as_sysml(card: &CardData) -> bool {
 }
 
 /// `drawnInSysmlOutline`: a send or an accept in the outline SysML gives it.
-fn drawn_in_sysml_outline(card: &CardData) -> bool {
+pub(crate) fn drawn_in_sysml_outline(card: &CardData) -> bool {
     if card.sysml.is_none() || card.uml.is_some() || !shaped(card) {
         return false;
     }

@@ -1,11 +1,8 @@
 [
-  "add_constraint",
   "arrange_diagram",
-  "check_constraints",
   "check_diagram",
   "check_tutorial_step",
   "compare_with_compose",
-  "edit_constraint",
   "gather_workspaces",
   "import_diagram",
   "import_icons",

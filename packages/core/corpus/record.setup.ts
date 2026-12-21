@@ -2,7 +2,7 @@
 // tests make, from a test or through the history, is written down as a case, the workspace and
 // the event as they were. The calls the reducer makes of itself inside its module are not.
 import { createHash } from 'node:crypto'
-import { appendFileSync, mkdirSync } from 'node:fs'
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import fc from 'fast-check'
 import { afterAll, expect, vi } from 'vitest'
@@ -42,10 +42,51 @@ vi.mock(import('../../model/src/diagram/events'), async (importOriginal) => {
   }
 })
 
+// What the model's own tests give OCL (#119, slice 3d), for js/__tests__/ocl.spec.ts: every text
+// they parse, as a constraint or as one expression, and every workspace whose constraints they
+// check, each once. Written beside the cases, in a folder of their own: `ocl/<test file>.json`.
+const documents = new Set<string>()
+const expressions = new Set<string>()
+const checked = new Set<string>()
+
+vi.mock(import('../../model/src/uml/ocl'), async (importOriginal) => {
+  const real = await importOriginal()
+  return {
+    ...real,
+    parseOcl: (text: string) => {
+      documents.add(text)
+      return real.parseOcl(text)
+    },
+    parseOclExpression: (text: string) => {
+      expressions.add(text)
+      return real.parseOclExpression(text)
+    },
+  }
+})
+
+vi.mock(import('../../model/src/uml/oclCheck'), async (importOriginal) => {
+  const real = await importOriginal()
+  return {
+    ...real,
+    checkConstraints: (ws: Parameters<typeof real.checkConstraints>[0]) => {
+      if (ws.model.objects.some((object) => object.uml?.metaclass === 'Constraint')) checked.add(JSON.stringify(ws))
+      return real.checkConstraints(ws)
+    },
+  }
+})
+
+const testFile = () => (expect.getState().testPath ?? 'unknown').split('/src/').at(-1)!.replace(/[^a-zA-Z0-9]+/g, '-')
+
+afterAll(() => {
+  if (documents.size + expressions.size + checked.size === 0) return
+  mkdirSync(join(out, 'ocl'), { recursive: true })
+  writeFileSync(join(out, 'ocl', `${testFile()}.json`), JSON.stringify({ documents: [...documents], expressions: [...expressions], workspaces: [...checked].map((text) => JSON.parse(text) as unknown) }))
+})
+
 afterAll(() => {
   if (lines.length === 0) return
   mkdirSync(out, { recursive: true })
-  const file = (expect.getState().testPath ?? 'unknown').split('/src/').at(-1)!.replace(/[^a-zA-Z0-9]+/g, '-')
+  const file = testFile()
   appendFileSync(join(out, `${file}.jsonl`), lines.join('\n') + '\n')
   lines.length = 0
 })

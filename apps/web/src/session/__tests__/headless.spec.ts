@@ -7,6 +7,7 @@ import type { LayoutEngine } from 'tidy-layout'
 import { CARD, ROOT_VIEW_ID, applyEvent, cardSize, emptyWorkspace } from '@drillgram/model'
 import { readSysmlDiagram } from '@drillgram/model/sysml-text'
 import type { WorkspaceEvent } from '@drillgram/model'
+import { answerPlantUml } from '../../lib/reading/plantuml'
 import { runAgentTool } from '../../lib/agentEditor'
 import { parseAgentTool } from '../../lib/agentTools'
 import { memoryStore } from '../memoryStore'
@@ -127,6 +128,96 @@ describe('a session with no editor (#114)', () => {
     expect(store.history.value.log).toHaveLength(0)
   })
 
+  describe('importing another tool’s file, read in place (#114)', () => {
+    const named = (store: ReturnType<typeof memoryStore>) => store.workspace.value.model.objects.map((object) => object.name).sort()
+    const importedOnce = (store: ReturnType<typeof memoryStore>) => {
+      expect(store.history.value.log).toHaveLength(1)
+      expect(store.history.value.log[0]).toMatchObject({ by: 'agent', event: { type: 'diagramImported', view: ROOT_VIEW_ID } })
+    }
+
+    it('brings PlantUML onto the open view as one change of the agent’s, and says what came', async () => {
+      const { store, call } = headless()
+      const answer = await call('import_diagram', { format: 'plantuml', text: '@startuml\ncomponent Shop\ncomponent Bank\nShop --> Bank : pays\n@enduml\n' })
+      expect(answer).toMatchObject({ view_id: ROOT_VIEW_ID, report: expect.stringContaining('2') })
+      importedOnce(store)
+      expect(named(store)).toEqual(['Bank', 'Shop'])
+      expect(store.workspace.value.model.connections).toEqual([expect.objectContaining({ label: 'pays' })])
+    })
+
+    it('says where PlantUML does not read in the words the page’s worker says, and changes nothing', async () => {
+      const { store, call } = headless()
+      const text = '@startuml\ncomponent Shop\nShop --> \n@enduml\n'
+      const said = answerPlantUml(text)
+      expect('error' in said && said.error).toMatch(/^Line \d+: /)
+      await expect(call('import_diagram', { format: 'plantuml', text })).rejects.toThrow('error' in said ? said.error : 'read')
+      expect(store.history.value.log).toHaveLength(0)
+    })
+
+    it('brings a draw.io diagram at its places, as large as it draws its boxes', async () => {
+      const { store, call } = headless()
+      const vertex = (id: string, value: string, x: number) => `<mxCell id="${id}" value="${value}" style="rounded=1;" vertex="1" parent="1"><mxGeometry x="${x}" y="40" width="${CARD.width + 40}" height="${CARD.height + 20}" as="geometry"/></mxCell>`
+      const text = `<mxfile host="app.diagrams.net"><diagram id="p" name="Page"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>${vertex('a', 'Shop', 40)}${vertex('b', 'Bank', 400)}</root></mxGraphModel></diagram></mxfile>`
+      const answer = await call('import_diagram', { format: 'drawio', text })
+      expect(answer['view_id']).toBe(ROOT_VIEW_ID)
+      expect(typeof answer['report']).toBe('string')
+      importedOnce(store)
+      expect(named(store)).toEqual(['Bank', 'Shop'])
+      const view = store.workspace.value.views[0]!
+      const [shop, bank] = ['Shop', 'Bank'].map((name) => store.workspace.value.model.objects.find((object) => object.name === name)!.id)
+      expect(cardSize(view, shop!)).toEqual({ width: CARD.width + 40, height: CARD.height + 20 })
+      expect(view.positions[bank!]!.x - view.positions[shop!]!.x).toBe(360)
+    })
+
+    it('brings an Excalidraw drawing as it is drawn', async () => {
+      const { store, call } = headless()
+      const element = (id: string, type: string, x: number, more: Record<string, unknown> = {}) => ({ id, type, x, y: 0, width: 160, height: 80, strokeColor: '#1e1e1e', backgroundColor: 'transparent', strokeStyle: 'solid', frameId: null, ...more })
+      const text = JSON.stringify({
+        type: 'excalidraw',
+        version: 2,
+        source: 'https://excalidraw.com',
+        elements: [element('r1', 'rectangle', 0), element('t1', 'text', 20, { text: 'Shop', containerId: 'r1', width: 40, height: 25 }), element('r2', 'rectangle', 300), element('t2', 'text', 320, { text: 'Bank', containerId: 'r2', width: 40, height: 25 })],
+        appState: {},
+        files: {},
+      })
+      const answer = await call('import_diagram', { format: 'excalidraw', text })
+      expect(typeof answer['report']).toBe('string')
+      importedOnce(store)
+      expect(store.history.value.log[0]!.event).toMatchObject({ asDrawn: true })
+      expect(named(store)).toEqual(['Bank', 'Shop'])
+    })
+
+    it('brings XMI another session wrote, at the places it gives', async () => {
+      const from = headless()
+      await from.call('add_box', { name: 'Shop', kind: 'softwareSystem', at: { x: 0, y: 0 } })
+      await from.call('add_box', { name: 'Bank', kind: 'softwareSystem', at: { x: 400, y: 0 } })
+      const xmi = (await from.call('export_diagram', { format: 'xmi' }))['text'] as string
+      const { store, call } = headless()
+      const answer = await call('import_diagram', { format: 'xmi', text: xmi })
+      expect(typeof answer['report']).toBe('string')
+      importedOnce(store)
+      expect(named(store)).toEqual(['Bank', 'Shop'])
+    })
+
+    it('opens a sequence diagram of its own for a sequence brought onto the Overview (#42)', async () => {
+      const { store, session, call } = headless()
+      const answer = await call('import_diagram', { format: 'mermaid', text: 'sequenceDiagram\n  Alice->>Bob: Hello\n' })
+      expect(answer['view_id']).not.toBe(ROOT_VIEW_ID)
+      expect(session.viewId()).toBe(answer['view_id'])
+      expect(store.workspace.value.views.find((view) => view.id === answer['view_id'])?.interaction).toBeDefined()
+    })
+
+    it('brings SysML v2 text, each package’s members on the view inside it, and names the boxes it made', async () => {
+      const { store, call } = headless()
+      const answer = await call('import_sysml', { text: 'package Car {\n    part def Engine;\n    part engine : Engine;\n}\n' })
+      importedOnce(store)
+      const boxes = answer['boxes'] as { id: string; name: string }[]
+      expect(boxes.map((box) => box.name).sort()).toEqual(['Car', 'Engine', 'engine'])
+      expect(answer['kept']).toBe(0)
+      const car = boxes.find((box) => box.name === 'Car')!
+      expect(Object.keys(store.workspace.value.views[0]!.positions)).toEqual([car.id])
+    })
+  })
+
   describe('with the layout engine of the platform', () => {
     let engine: LayoutEngine
     beforeAll(async () => {
@@ -159,6 +250,26 @@ describe('a session with no editor (#114)', () => {
       // The engine gives the same answer for the same diagram: a second time changes nothing.
       await call('arrange_diagram')
       expect(store.history.value.log).toHaveLength(before + 1)
+    })
+
+    it('lays out a flowchart it imports with the engine, right of what is there and clear of it', async () => {
+      const { store, call } = withEngine()
+      const shop = (await call('add_box', { name: 'Shop', at: { x: 0, y: 0 } }))['id'] as string
+      await call('import_diagram', { format: 'mermaid', text: 'flowchart LR\n  A[Order] --> B[Pay]\n  A --> C[Ship]\n  B --> D[Done]\n  C --> D\n' })
+      expect(store.history.value.log.at(-1)).toMatchObject({ by: 'agent', event: { type: 'diagramImported' } })
+      const view = store.workspace.value.views[0]!
+      const ids = Object.keys(view.positions)
+      expect(ids).toHaveLength(5)
+      const boxes = ids.map((id) => ({ id, ...view.positions[id]!, ...cardSize(view, id) }))
+      for (const [i, a] of boxes.entries()) {
+        for (const b of boxes.slice(i + 1)) expect(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y).toBe(true)
+      }
+      const right = view.positions[shop]!.x + cardSize(view, shop).width
+      for (const box of boxes.filter((box) => box.id !== shop)) expect(box.x).toBeGreaterThan(right)
+      // Laid out by the engine, not in the row the import falls back to: Pay and Ship one above the other.
+      const at = (name: string) => view.positions[store.workspace.value.model.objects.find((object) => object.name === name)!.id]!
+      expect(at('Pay').x).toBe(at('Ship').x)
+      expect(at('Pay').y).not.toBe(at('Ship').y)
     })
 
     it('refuses a selection of one box, and a view with one card', async () => {

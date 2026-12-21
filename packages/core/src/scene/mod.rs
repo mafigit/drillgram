@@ -1,0 +1,628 @@
+//! What a view shows (#116, stage 2.4 of #105): its cards, lines, frames and key, as `sceneOfView`
+//! (apps/web `scene/scene.ts`) gives them, and how they are drawn. A plain function of the
+//! workspace and of what a platform works out: the size of a label, the routes the layout engine
+//! laid. A view the core cannot draw yet answers "not ported", by family (`SCENE_NOT_PORTED`).
+
+pub mod cards;
+pub mod frame_lines;
+pub mod frames;
+pub mod geometry;
+pub mod key;
+pub mod lines;
+pub mod shapes;
+
+use std::collections::{HashMap, HashSet};
+
+use indexmap::IndexMap;
+use serde::Serialize;
+use serde_json::Value;
+
+use crate::boxes::{card_size, is_deployment_node, is_infrastructure_node, object};
+use crate::event::{Applied, NotApplied};
+use crate::frames::Rect;
+use crate::model::{Point, Size, TagGroup, View, Workspace};
+use cards::{CardData, LaidCards, Reader, ViewCard, cards_of_view};
+use frame_lines::{BoundaryLine, boundary_lines_of, frame_lines_of, outside_of};
+use frames::{
+    Boundary, CardBoxes, GroupFrame, Route, Routes, boundary_of, enclosure_of, group_frames_of,
+    tethers_of,
+};
+use geometry::{Shaped, elbow, joins, route_path, to_outlines};
+use lines::{ViewLine, lines_of_view};
+
+/// The families of views the core does not draw yet: each answers "not ported" with its name.
+pub const SCENE_NOT_PORTED: &[&str] = &["flow", "interaction"];
+
+/// What a view's scene is made from besides the workspace and the view (`SceneInput`).
+pub struct SceneInput<'a> {
+    pub reader: Reader,
+    pub label_size: &'a dyn Fn(&str) -> Size,
+    pub routes: Routes,
+    pub frame_routes: Routes,
+    pub icon_title: &'a dyn Fn(&str) -> String,
+    pub locked: bool,
+}
+
+/// A card where it is on the diagram (`SceneCard`).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SceneCard {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    #[serde(flatten)]
+    pub data: CardData,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub faded: Option<bool>,
+}
+
+/// A line as the canvas draws it (`SceneConnector`).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneConnector {
+    pub path: String,
+    pub points: Vec<Point>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label_at: Option<Point>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to_frame: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub colour: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lifted: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub uml: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sysml: Option<Value>,
+}
+
+/// A frame around some cards (`SceneGroup`).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SceneGroup {
+    pub name: String,
+    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
+    pub group_type: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub style: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub colour: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub opacity: Option<f64>,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// The boundary of the box around the opened one (J96).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SceneEnclosing {
+    pub name: String,
+    pub kind: String,
+    pub tag: String,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// A line from a sticky note to what it is stuck on, as the scene says it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SceneTether {
+    pub from: Point,
+    pub to: Point,
+}
+
+/// A custom icon the file names in its metadata (#104).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SceneIcon {
+    pub svg: String,
+    pub credit: String,
+}
+
+/// What the export draws: the open diagram (`Scene`).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Scene {
+    pub title: String,
+    pub file: String,
+    pub cards: Vec<SceneCard>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub left_off: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub custom_icons: Option<IndexMap<String, SceneIcon>>,
+    pub connectors: Vec<SceneConnector>,
+    pub tethers: Vec<SceneTether>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub boundary: Option<Boundary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub enclosing: Option<SceneEnclosing>,
+    pub groups: Vec<SceneGroup>,
+    pub key: Value,
+    pub meanings: IndexMap<String, String>,
+}
+
+const OVERVIEW: &str = "Overview";
+
+/// The C4 diagram a view is, read off what it shows (`viewType`, J93); none where C4 has none.
+pub fn view_type(ws: &Workspace, view: &View) -> Option<&'static str> {
+    if crate::sysml::nearest_notation(ws, view) != Some("c4") {
+        return None;
+    }
+    if view.flow.is_some() {
+        return Some("Dynamic");
+    }
+    if view.interaction.is_some() {
+        return None;
+    }
+    if view.context.is_some() {
+        return Some("System Context");
+    }
+    let scope = view.scope.as_deref().and_then(|s| object(ws, s));
+    if is_deployment_node(scope) || is_infrastructure_node(scope) {
+        return Some("Deployment");
+    }
+    if view.name.is_some() {
+        if view
+            .positions
+            .keys()
+            .any(|id| is_deployment_node(object(ws, id)))
+        {
+            return Some("Deployment");
+        }
+        if view.groups.iter().flatten().any(|g| {
+            g.group_type
+                .as_deref()
+                .is_some_and(|t| t.starts_with("Deployment Node"))
+        }) {
+            return Some("Deployment");
+        }
+    }
+    if view.scope.is_none() {
+        return Some("System Landscape");
+    }
+    match scope.map(|o| o.kind.as_str()) {
+        Some("softwareSystem") => Some("Container"),
+        Some("container") => Some("Component"),
+        Some("component") => Some("Code"),
+        _ => None,
+    }
+}
+
+/// `diagramScope`: the scope a typed title names after its type.
+fn diagram_scope(ws: &Workspace, view: &View) -> String {
+    let named = |id: Option<&str>| id.and_then(|id| object(ws, id));
+    if let Some(context) = &view.context {
+        return named(Some(context)).map_or(String::new(), |o| o.name.clone());
+    }
+    let scope = named(view.scope.as_deref());
+    let around = scope
+        .filter(|s| s.kind == "container")
+        .and_then(|s| named(s.parent.as_deref()));
+    let about = if view.scope.is_none() {
+        OVERVIEW.to_string()
+    } else {
+        format!(
+            "{}{}",
+            around.map_or(String::new(), |a| format!("{} - ", a.name)),
+            scope.map_or("", |s| s.name.as_str())
+        )
+    };
+    match &view.name {
+        None => about,
+        Some(name) => format!("{about} - {name}"),
+    }
+}
+
+/// `diagramTitle`: the title C4 gives a diagram, its type and its scope (J93).
+pub fn diagram_title(ws: &Workspace, view: &View) -> String {
+    let kind = view_type(ws, view);
+    if view.interaction.is_some()
+        && let Some(name) = &view.name
+    {
+        return format!("sd {name}");
+    }
+    match kind {
+        None => crate::sysml_layout::view_title(ws, view),
+        Some(kind) => format!("{kind} View: {}", diagram_scope(ws, view)),
+    }
+}
+
+/// `cardsOnFrame`: the cards where they stand, those of its box's own ports put on its frame
+/// (J109) on the side they stand nearest.
+fn cards_on_frame(
+    ws: &Workspace,
+    view: &View,
+    cards: Vec<ViewCard>,
+    frame: Option<Rect>,
+) -> Vec<ViewCard> {
+    let Some(frame) = frame else {
+        return cards;
+    };
+    let mut places: HashMap<&str, (Point, crate::uml::Side)> = HashMap::new();
+    for id in frames::frame_ports(ws, view) {
+        let Some(wanted) = view.positions.get(id) else {
+            continue;
+        };
+        let size = card_size(view, id);
+        let at = crate::uml::port_place(frame, size, *wanted);
+        let side = crate::uml::port_side(
+            frame,
+            Rect {
+                x: at.x,
+                y: at.y,
+                width: size.width,
+                height: size.height,
+            },
+        );
+        places.insert(id, (at, side));
+    }
+    cards
+        .into_iter()
+        .map(|mut card| {
+            if let Some((at, side)) = places.get(card.id.as_str()) {
+                card.position = *at;
+                card.data.port_side = Some(*side);
+            }
+            card
+        })
+        .collect()
+}
+
+/// `boxesOf`: the boxes of cards by id, where they stand.
+fn boxes_of(cards: &[ViewCard]) -> CardBoxes {
+    cards
+        .iter()
+        .map(|c| {
+            (
+                c.id.clone(),
+                Rect {
+                    x: c.position.x,
+                    y: c.position.y,
+                    width: c.width,
+                    height: c.height,
+                },
+            )
+        })
+        .collect()
+}
+
+/// A line's course: the line, the points it runs through, where the engine put its label.
+pub struct Course {
+    pub line: ViewLine,
+    pub points: Vec<Point>,
+    pub corner: Option<Point>,
+}
+
+/// What a view is drawn from (`viewPartsOf`), for a view of boxes and lines (no flow, no interaction).
+pub struct ViewParts<'w> {
+    pub view: &'w View,
+    pub cards: Vec<ViewCard>,
+    pub lines: Vec<ViewLine>,
+    pub frame: Option<Boundary>,
+    pub boxes: CardBoxes,
+    pub enclosure: Option<frames::Enclosure>,
+    pub groups: Vec<GroupFrame>,
+    pub frame_lines: Vec<BoundaryLine>,
+    pub courses: Vec<Course>,
+    pub key: Value,
+}
+
+/// Why the core cannot draw a view yet, by family; none when it can.
+pub fn not_ported(view: &View) -> Option<&'static str> {
+    if view.flow.is_some() {
+        return Some("flow");
+    }
+    if view.interaction.is_some() {
+        return Some("interaction");
+    }
+    None
+}
+
+/// `viewPartsOf`: its cards where they stand, its lines' courses, its frames and its key.
+pub fn view_parts_of<'w>(
+    ws: &'w Workspace,
+    view_id: &str,
+    input: &SceneInput,
+) -> Applied<ViewParts<'w>> {
+    let view = crate::boxes::find_view(ws, view_id)
+        .ok_or_else(|| NotApplied::Odd(format!("sceneOfView: no view {view_id}")))?;
+    if let Some(family) = not_ported(view) {
+        return Err(NotApplied::Unported(format!("scene: {family}")));
+    }
+    let laid_cards = cards_of_view(
+        ws,
+        view_id,
+        &input.reader,
+        &LaidCards::default(),
+        input.locked,
+    )?;
+    let lines = lines_of_view(ws, view_id, &input.reader.hidden);
+    // The frame goes round the cards inside it, not its ports, which then stand on it.
+    let frame = boundary_of(
+        ws,
+        view,
+        &boxes_of(&laid_cards),
+        &lines,
+        &input.routes,
+        input.label_size,
+        None,
+    );
+    let cards = cards_on_frame(ws, view, laid_cards, frame.as_ref().map(Boundary::rect));
+    let boxes = boxes_of(&cards);
+    let shapes: HashMap<&str, Option<&str>> = cards
+        .iter()
+        .map(|c| (c.id.as_str(), c.data.shape.as_deref()))
+        .collect();
+    let enclosure = enclosure_of(ws, view, frame.as_ref().map(Boundary::rect), &boxes);
+    let notes: HashSet<String> = ws
+        .model
+        .objects
+        .iter()
+        .filter(|o| crate::boxes::is_sticky_note(Some(o)))
+        .map(|o| o.id.clone())
+        .collect();
+    let groups = group_frames_of(view, &boxes, &notes);
+    let frame_lines = match &frame {
+        Some(frame) => {
+            let named: Vec<(&str, &str)> = cards
+                .iter()
+                .map(|c| (c.id.as_str(), c.data.name.as_str()))
+                .collect();
+            boundary_lines_of(
+                &frame.rect(),
+                &outside_of(ws, view, &boxes),
+                &frame_lines_of(ws, view, &named, &lines),
+                &input.frame_routes,
+                input.label_size,
+            )
+        }
+        None => Vec::new(),
+    };
+    // As the canvas draws a line: along its route where it still joins its cards, else with one bend, to their outlines.
+    let courses = lines
+        .iter()
+        .filter_map(|line| {
+            let (from, to) = (boxes.get(&line.from)?, boxes.get(&line.to)?);
+            let drawn = input
+                .routes
+                .get(&line.id)
+                .filter(|d: &&Route| joins(&d.route, from, to));
+            let route = drawn.map_or_else(|| elbow(from, to), |d| d.route.clone());
+            let points = to_outlines(
+                &route,
+                &Shaped {
+                    rect: *from,
+                    shape: shapes.get(line.from.as_str()).copied().flatten(),
+                },
+                &Shaped {
+                    rect: *to,
+                    shape: shapes.get(line.to.as_str()).copied().flatten(),
+                },
+            );
+            Some(Course {
+                line: line.clone(),
+                points,
+                corner: drawn.and_then(|d| d.label_at),
+            })
+        })
+        .collect();
+    let key = key::key_of_view(&key::KeyInput {
+        cards: &cards,
+        lines: &lines,
+        flow: false,
+        communication: false,
+        boundary: frame.as_ref(),
+        to_frame: !frame_lines.is_empty(),
+        enclosure: enclosure.as_ref(),
+        groups: &groups,
+        icon_title: input.icon_title,
+        perspective: input.reader.perspective.as_ref(),
+    });
+    Ok(ViewParts {
+        view,
+        cards,
+        lines,
+        frame,
+        boxes,
+        enclosure,
+        groups,
+        frame_lines,
+        courses,
+        key,
+    })
+}
+
+/// `iconSetInWords`: a set in words, "Acme symbols, Own work, by Acme Ltd".
+fn icon_set_in_words(set: &crate::model::CustomIconSet) -> String {
+    let mut words = vec![
+        set.name.clone(),
+        if set.licence.is_empty() {
+            "no licence said".to_string()
+        } else {
+            set.licence.clone()
+        },
+    ];
+    if let Some(author) = set.author.as_deref().filter(|a| !a.is_empty()) {
+        words.push(format!("by {author}"));
+    }
+    words.join(", ")
+}
+
+/// Under a perspective (J12) the cards without a tag of its group fade (`perspectiveFadedOf`).
+pub fn perspective_faded_of(cards: &[ViewCard], perspective: Option<&TagGroup>) -> HashSet<String> {
+    if perspective.is_none() {
+        return HashSet::new();
+    }
+    cards
+        .iter()
+        .filter(|c| c.data.perspective.is_none() && c.data.shape.as_deref() != Some("stickyNote"))
+        .map(|c| c.id.clone())
+        .collect()
+}
+
+/// `sceneOfView`: the view `view_id` of `ws` as the export draws it, `ws` with that view opened.
+pub fn scene_of_view(ws: &Workspace, view_id: &str, input: &SceneInput) -> Applied<Scene> {
+    let parts = view_parts_of(ws, view_id, input)?;
+    let view = parts.view;
+    let faded = perspective_faded_of(&parts.cards, input.reader.perspective.as_ref());
+    let mut connectors: Vec<SceneConnector> = parts
+        .courses
+        .iter()
+        .map(|course| {
+            let path = route_path(&course.points);
+            let line = &course.line;
+            let label_at = match (course.corner, line.label.as_deref()) {
+                (Some(corner), Some(label)) if !label.is_empty() => {
+                    let size = (input.label_size)(label);
+                    Point {
+                        x: corner.x + size.width / 2.0,
+                        y: corner.y + size.height / 2.0,
+                    }
+                }
+                _ => Point {
+                    x: path.label_x,
+                    y: path.label_y,
+                },
+            };
+            SceneConnector {
+                path: path.path,
+                points: course.points.clone(),
+                label: line.label.clone(),
+                label_at: Some(label_at),
+                to_frame: None,
+                colour: line.colour.clone().filter(|c| !c.is_empty()),
+                line: line.line.clone().filter(|l| !l.is_empty()),
+                lifted: line.lifted.then_some(true),
+                uml: line.uml.clone().filter(|u| !u.is_null()),
+                sysml: line.sysml.clone().filter(|s| !s.is_null()),
+            }
+        })
+        .collect();
+    for line in &parts.frame_lines {
+        connectors.push(SceneConnector {
+            path: line.path.clone(),
+            points: Vec::new(),
+            label: (!line.label.is_empty()).then(|| line.label.clone()),
+            label_at: Some(Point {
+                x: line.label_x,
+                y: line.label_y,
+            }),
+            to_frame: Some(true),
+            colour: None,
+            line: None,
+            lifted: None,
+            uml: None,
+            sysml: None,
+        });
+    }
+    let names: HashMap<&str, &str> = ws
+        .model
+        .objects
+        .iter()
+        .map(|o| (o.id.as_str(), o.name.as_str()))
+        .collect();
+    let left_off = view.left_off.as_ref().filter(|l| !l.is_empty()).map(|ids| {
+        ids.iter()
+            .map(|id| {
+                names
+                    .get(id.as_str())
+                    .map_or_else(|| id.clone(), |n| (*n).to_string())
+            })
+            .collect()
+    });
+    let custom_icons = ws.icon_sets.as_ref().filter(|s| !s.is_empty()).map(|sets| {
+        let mut icons = IndexMap::new();
+        for set in sets {
+            for (name, svg) in &set.icons {
+                icons.insert(
+                    format!("{}:{name}", set.prefix),
+                    SceneIcon {
+                        svg: svg.clone(),
+                        credit: icon_set_in_words(set),
+                    },
+                );
+            }
+        }
+        icons
+    });
+    let tethers = if input.reader.notes_hidden {
+        Vec::new()
+    } else {
+        tethers_of(ws, view, &parts.boxes, &parts.lines, &input.routes)
+            .into_iter()
+            .map(|t| SceneTether {
+                from: t.from,
+                to: t.to,
+            })
+            .collect()
+    };
+    Ok(Scene {
+        title: diagram_title(ws, view),
+        file: crate::sysml_layout::view_title(ws, view),
+        cards: parts
+            .cards
+            .into_iter()
+            .map(|card| SceneCard {
+                x: card.position.x,
+                y: card.position.y,
+                width: card.width,
+                height: card.height,
+                faded: faded.contains(&card.id).then_some(true),
+                data: card.data,
+            })
+            .collect(),
+        left_off,
+        custom_icons,
+        connectors,
+        tethers,
+        boundary: parts.frame,
+        enclosing: parts.enclosure.map(|e| SceneEnclosing {
+            name: e.name,
+            kind: e.kind,
+            tag: e.tag,
+            x: e.rect.x,
+            y: e.rect.y,
+            width: e.rect.width,
+            height: e.rect.height,
+        }),
+        groups: parts
+            .groups
+            .into_iter()
+            .map(|g| SceneGroup {
+                name: g.name,
+                group_type: g.group_type.filter(|t| !t.is_empty()),
+                style: g.style,
+                colour: g.colour,
+                opacity: g.opacity,
+                x: g.rect.x,
+                y: g.rect.y,
+                width: g.rect.width,
+                height: g.rect.height,
+            })
+            .collect(),
+        key: scene_key(parts.key, &parts.lines, view),
+        meanings: ws
+            .key
+            .as_ref()
+            .map(|k| k.meanings.clone())
+            .unwrap_or_default(),
+    })
+}
+
+/// The key as the scene gives it: no decisions (the picture draws no badges of them), and
+/// relationships where a line is no UML relationship and the view no flow.
+fn scene_key(mut key: Value, lines: &[ViewLine], view: &View) -> Value {
+    if let Some(map) = key.as_object_mut() {
+        map.shift_remove("decisions");
+        map.insert(
+            "relationships".into(),
+            Value::Bool(lines.iter().any(|l| l.uml.is_none()) && view.flow.is_none()),
+        );
+    }
+    key
+}

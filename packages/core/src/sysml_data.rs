@@ -72,6 +72,16 @@ pub fn is_metaclass(said: &str) -> bool {
     DEFINITIONS.contains(&said) || USAGES.contains(&said) || OTHERS.contains(&said)
 }
 
+/// `isSysmlDefinition`: drawn with square corners, «… def».
+pub fn is_definition(metaclass: Option<&str>) -> bool {
+    metaclass.is_some_and(|m| DEFINITIONS.contains(&m))
+}
+
+/// `isSysmlUsage`: drawn with rounded corners, its name `name : Type`.
+pub fn is_usage(metaclass: Option<&str>) -> bool {
+    metaclass.is_some_and(|m| USAGES.contains(&m))
+}
+
 /// `SYSML_ELEMENT_PARTS`: the parts of a box's data its metaclass has, besides the metaclass.
 fn element_parts(metaclass: &str) -> &'static [&'static str] {
     const DEFINITION: &[&str] = &[

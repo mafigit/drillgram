@@ -69,7 +69,7 @@ const OVERVIEW: &str = "Overview";
 const DEPLOYMENT_VIEW_NAME: &str = "Deployment";
 
 /// `viewTitle`: what a view is called, after the box it is of.
-fn view_title(ws: &Workspace, view: &View) -> String {
+pub(crate) fn view_title(ws: &Workspace, view: &View) -> String {
     let name_of = |id: &str| boxes::object(ws, id).map_or("", |o| o.name.as_str());
     if let Some(context) = &view.context {
         return format!("{}: {}", name_of(context), crate::opened::CONTEXT_VIEW_NAME);

@@ -15,6 +15,8 @@ serde = { version = "1", features = ["derive"] }
 # preserve_order: a JSON object keeps the order of its keys, as a JavaScript object does.
 # float_roundtrip: a number is read back exactly as it was written.
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+# libm: sin and cos computed alike on every target (native, wasm, iOS), as fdlibm computes them.
+libm = "0.2"
 
 [profile.release]
 opt-level = "s"

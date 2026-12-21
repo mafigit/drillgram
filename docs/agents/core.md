@@ -57,8 +57,9 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    (`displayListOf`, #113: how it is drawn, what `export/svg.ts` writes as SVG) to
    `corpus/scenes/`, not committed, with the inputs a platform works out fixed (`CORPUS_INPUT` and `CORPUS_MEASURE` in
    `apps/web/src/scene/__tests__/corpus.spec.ts`: no routes, a label 7 px a character and 16 px
-   high, a text 0.6 of its font's size a character, no icons). Nothing reads it yet: it is what
-   the core's scene and display list are to be checked on in stage 2 of #105.
+   high, a text 0.6 of its font's size a character, no icons). `js/__tests__/scene.spec.ts`
+   reads the scenes (#116, below); the display lists are what the core's display list is to be
+   checked on.
 3. `js/__tests__/differential.spec.ts`: every workspace of the corpus reads into the core's types
    and writes back as it was; every case of a ported kind gives the same workspace in both.
 4. `js/__tests__/property.spec.ts`: seeded random logs of the ported events, mostly of one family,
@@ -80,6 +81,8 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    2026-12-20 and may only shrink. An event of a kind neither knows, or with no type, the
    reference's switch passes over, and the core changes nothing too; the differential compares
    every case but those of a kind on the list.
+6. `js/__tests__/scene.spec.ts`, `lines.spec.ts`, `shapes.spec.ts`: the scene of a view (#116,
+   below).
 
 "The same" is `js/canonical.ts`: keys sorted, except in records whose order the model keeps
 (positions, sizes, …: `RECORDS`), where the order is compared too.
@@ -319,6 +322,27 @@ the box and the name of the view it starts from, so each such pair once, at most
 workspace, the first, last and a seeded box of each view; 40 s); and on files written from the
 corpus and files that are none. A file with a number beyond a double or a lone surrogate the reference reads; the
 core says `unported` (serde_json reads neither).
+
+## The scene of a view (#116)
+
+`src/scene/` is apps/web's `scene/` (stage 2.4 of #105): what a view shows, worked out from the
+workspace and a reader (`scene_of_view`: cards, lines with their routes and labels, tethers, the
+boundary, the enclosing system, groups, the key), the lines of a view (`lines_of_view`) and the
+outlines of the shapes (`box_shape`). The platform still measures a label and draws the routes:
+`SceneInput` takes them as the reference's `SceneInput` does (a measure a character for now,
+until the core lays out text itself, spike B above). Through the boundary as `scene_of_view`,
+`lines_of_view` and `box_shape` (`js/index.ts`: `sceneOfView`, `linesOfView`, `boxShape`).
+
+Flows and interactions are not ported yet (`SCENE_NOT_PORTED` in `src/scene/mod.rs`): the core
+answers `unported` for their views, and `scene.spec.ts` expects exactly those to be the views it
+could not compare, so that list may only shrink. It compares the core's scene with the recorded
+one on every view of the scene corpus (about 23,000 compared), then on a seeded sample of views
+with what the corpus holds fixed varied: boxes hidden, a perspective, notes hidden, locked,
+routes for most lines and frame lines, icons with titles, against apps/web's `sceneOfView`
+live; then on what the corpus never reaches, made by hand: SysML cases with a subject and
+without, a UML connector of no kind, a sticky note under a perspective, a card touching the
+frame. `lines.spec.ts` compares `lines_of_view` on every view, with boxes hidden, and on lines
+made by hand for a junction's ends.
 
 ## Porting a family of events
 

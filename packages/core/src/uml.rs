@@ -171,7 +171,8 @@ pub fn on_frame(view: &View, object: Option<&ModelObject>) -> bool {
 }
 
 /// A side of a box's border.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Side {
     Top,
     Right,

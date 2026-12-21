@@ -301,3 +301,192 @@ pub unsafe extern "C" fn history_view(ptr: *const u8, len: usize) -> u64 {
 pub unsafe extern "C" fn history_kept(ptr: *const u8, len: usize) -> u64 {
     unsafe { ask(ptr, len, crate::histories::kept_json) }
 }
+
+#[derive(Deserialize)]
+struct BoxShapeRequest {
+    shape: String,
+    width: f64,
+    height: f64,
+}
+
+/// `{shape, width, height}` → the drawing of a box of that shape (`boxShape`, #116), `null` for a
+/// shape the reference does not know, or `{error}`.
+pub fn box_shape_json(input: &str) -> String {
+    match serde_json::from_str::<BoxShapeRequest>(input) {
+        Ok(request) => serde_json::to_string(&crate::scene::shapes::box_shape(
+            &request.shape,
+            request.width,
+            request.height,
+        ))
+        .expect("a drawing is JSON"),
+        Err(error) => {
+            json!({ "error": format!("the request is no shape, width and height: {error}") })
+                .to_string()
+        }
+    }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn box_shape(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, box_shape_json) }
+}
+
+#[derive(Deserialize)]
+struct LinesRequest {
+    workspace: Workspace,
+    view: String,
+    hidden: std::collections::HashSet<String>,
+}
+
+/// `{workspace, view, hidden}` → the lines the view shows (`linesOfView`, #116), the workspace with
+/// the view opened, or `{error}`: also for a view that is not there, as the reference throws.
+pub fn lines_of_view_json(input: &str) -> String {
+    match serde_json::from_str::<LinesRequest>(input) {
+        Ok(request) if crate::boxes::find_view(&request.workspace, &request.view).is_none() => {
+            json!({ "error": format!("linesOfView: no view {}", request.view) }).to_string()
+        }
+        Ok(request) => serde_json::to_string(&crate::scene::lines::lines_of_view(
+            &request.workspace,
+            &request.view,
+            &request.hidden,
+        ))
+        .expect("lines are JSON"),
+        Err(error) => json!({ "error": format!("the request is no workspace, view and hidden boxes: {error}") })
+            .to_string(),
+    }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lines_of_view(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, lines_of_view_json) }
+}
+
+/// What `scene_of_view` is asked with (#116): the workspace, the view, and what a platform works out.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SceneRequest {
+    workspace: crate::model::Workspace,
+    view: String,
+    #[serde(default)]
+    input: SceneRequestInput,
+}
+
+/// A line's route as the engine laid it.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RouteRequest {
+    route: Vec<crate::model::Point>,
+    #[serde(default)]
+    label_at: Option<crate::model::Point>,
+}
+
+/// A label measured as the scene corpus measures it until the core lays out text (spike B): so
+/// wide a character (in UTF-16 units), so high.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LabelMeasure {
+    per_character: f64,
+    height: f64,
+}
+
+#[derive(Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SceneRequestInput {
+    #[serde(default)]
+    hidden: Vec<String>,
+    #[serde(default)]
+    notes_hidden: bool,
+    #[serde(default)]
+    perspective: Option<crate::model::TagGroup>,
+    #[serde(default)]
+    label_measure: Option<LabelMeasure>,
+    #[serde(default)]
+    routes: indexmap::IndexMap<String, RouteRequest>,
+    #[serde(default)]
+    frame_routes: indexmap::IndexMap<String, RouteRequest>,
+    #[serde(default)]
+    icon_titles: std::collections::HashMap<String, String>,
+    #[serde(default)]
+    locked: bool,
+}
+
+fn routes_of(given: indexmap::IndexMap<String, RouteRequest>) -> crate::scene::frames::Routes {
+    given
+        .into_iter()
+        .map(|(id, r)| {
+            (
+                id,
+                crate::scene::frames::Route {
+                    route: r.route,
+                    label_at: r.label_at,
+                },
+            )
+        })
+        .collect()
+}
+
+/// `{workspace, view, input}` → the scene of the view (`sceneOfView`), the view opened first;
+/// `{unported: why}` for a view the core does not draw yet, `{error}` for a request it cannot read.
+pub fn scene_of_view_json(input: &str) -> String {
+    let request = match serde_json::from_str::<SceneRequest>(input) {
+        Ok(request) => request,
+        Err(error) => {
+            return json!({ "error": format!("the request is no workspace and view: {error}") })
+                .to_string();
+        }
+    };
+    let given = request.input;
+    let measure = given.label_measure.unwrap_or(LabelMeasure {
+        per_character: 7.0,
+        height: 16.0,
+    });
+    let label_size = move |text: &str| crate::model::Size {
+        width: measure.per_character * crate::js::length(text) as f64,
+        height: measure.height,
+    };
+    let titles = given.icon_titles;
+    let icon_title = move |name: &str| {
+        titles
+            .get(name)
+            .cloned()
+            .unwrap_or_else(|| name.to_string())
+    };
+    let scene_input = crate::scene::SceneInput {
+        reader: crate::scene::cards::Reader {
+            hidden: given.hidden.into_iter().collect(),
+            notes_hidden: given.notes_hidden,
+            perspective: given.perspective,
+        },
+        label_size: &label_size,
+        routes: routes_of(given.routes),
+        frame_routes: routes_of(given.frame_routes),
+        icon_title: &icon_title,
+        locked: given.locked,
+    };
+    let opened = match crate::boxes::open_view(&request.workspace, &request.view) {
+        Ok(opened) => opened,
+        Err(not) => return not_applied(not),
+    };
+    match crate::scene::scene_of_view(&opened, &request.view, &scene_input) {
+        Ok(scene) => serde_json::to_string(&scene).expect("a scene is JSON"),
+        Err(not) => not_applied(not),
+    }
+}
+
+fn not_applied(not: crate::event::NotApplied) -> String {
+    match not {
+        crate::event::NotApplied::Unported(why) => json!({ "unported": why }).to_string(),
+        crate::event::NotApplied::Odd(why) => json!({ "unported": why }).to_string(),
+    }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn scene_of_view(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, scene_of_view_json) }
+}

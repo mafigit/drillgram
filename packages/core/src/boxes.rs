@@ -635,7 +635,7 @@ fn kept_attached(ws: Cow<'_, Workspace>) -> Cow<'_, Workspace> {
     Cow::Owned(out)
 }
 
-fn step_ends(ws: &Workspace, step: &FlowStep) -> Option<(String, String)> {
+pub(crate) fn step_ends(ws: &Workspace, step: &FlowStep) -> Option<(String, String)> {
     let c = ws
         .model
         .connections
@@ -1727,7 +1727,7 @@ pub fn detach_note<'a>(
 }
 
 /// `canLeaveOff` on a view of no box.
-fn can_leave_off(ws: &Workspace, view: &View, id: &str) -> Applied<bool> {
+pub(crate) fn can_leave_off(ws: &Workspace, view: &View, id: &str) -> Applied<bool> {
     let Some(found) = object(ws, id) else {
         return Ok(false);
     };

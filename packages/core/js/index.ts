@@ -96,10 +96,51 @@ export interface Core {
   /** A workspace's file read (`readWorkspaceFile`, #115): its name and its entries since the last clear. */
   readWorkspaceFile(text: string): WorkspaceFileAnswer
   histories: CoreHistories
+  /** The outline of a box of a shape at a size (`boxShape`, apps/web shapes.ts, #116); nothing for a shape it does not know. */
+  boxShape(shape: string, width: number, height: number): ShapeDrawing | undefined
+  /** What a view shows (`sceneOfView`, apps/web scene.ts, #116), the view opened first; `{unported}` for a view the core does not draw yet. */
+  sceneOfView(request: { workspace: unknown; view: string; input?: SceneRequestInput }): unknown
+  /** The lines a view shows (`linesOfView`, apps/web scene/lines.ts, #116), `workspace` with the view opened; throws for a view that is not there. */
+  linesOfView(workspace: unknown, view: string, hidden: readonly string[]): ViewLine[]
+}
+
+/** A line a view shows (`ViewLine` of apps/web scene/lines.ts). */
+export interface ViewLine {
+  id: string
+  from: string
+  to: string
+  label?: string
+  colour?: string
+  line?: string
+  uml?: unknown
+  sysml?: unknown
+  lifted: boolean
+}
+
+/** How a box of a shape is drawn (`ShapeDrawing` of apps/web shapes.ts). */
+export interface ShapeDrawing {
+  outline: string
+  lines: string[]
+  inset: { top: number; right: number; bottom: number; left: number }
+  look?: 'ground' | 'none' | 'solid' | 'note'
+  filled?: string[]
+  strong?: true
 }
 
 /** A drill-down: the workspace with the view opened and its id, nothing that opens, or what the core does not take. */
 export type DrillAnswer = { workspace: unknown; viewId: string } | { none: true } | { unported: string }
+/** What a platform works out for a scene (#116): what the reader hides and looks through, how a label is measured, the engine's routes, icon titles. */
+export interface SceneRequestInput {
+  hidden?: string[]
+  notesHidden?: boolean
+  perspective?: { id: string; name: string; tags: { id: string; name: string }[] }
+  labelMeasure?: { perCharacter: number; height: number }
+  routes?: Record<string, { route: { x: number; y: number }[]; labelAt?: { x: number; y: number } }>
+  frameRoutes?: Record<string, { route: { x: number; y: number }[]; labelAt?: { x: number; y: number } }>
+  iconTitles?: Record<string, string>
+  locked?: boolean
+}
+
 /** A step of the breadcrumb. */
 export interface Crumb {
   viewId: string
@@ -134,6 +175,9 @@ interface CoreExports {
   history_do(pointer: number, length: number): bigint
   history_view(pointer: number, length: number): bigint
   history_kept(pointer: number, length: number): bigint
+  box_shape(pointer: number, length: number): bigint
+  scene_of_view(pointer: number, length: number): bigint
+  lines_of_view(pointer: number, length: number): bigint
 }
 
 /**
@@ -192,5 +236,8 @@ export async function loadCore(source: BufferSource | Response | PromiseLike<Res
       view: (handle, from = 0) => answered<HistoryView>(ask(core.history_view, { handle, from })),
       kept: () => answered<{ kept: number }>(ask(core.history_kept, '')).kept,
     },
+    boxShape: (shape, width, height) => answered<ShapeDrawing | null>(ask(core.box_shape, { shape, width, height })) ?? undefined,
+    sceneOfView: (request) => answered<unknown>(ask(core.scene_of_view, request)),
+    linesOfView: (workspace, view, hidden) => answered<ViewLine[]>(ask(core.lines_of_view, { workspace, view, hidden })),
   }
 }

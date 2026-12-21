@@ -27,9 +27,9 @@ const NEIGHBOUR_STEP: f64 = 320.0;
 /// The fewest cards a row around an opened box holds before it wraps.
 const NEIGHBOURS_A_ROW: f64 = 3.0;
 /// Room the boundary of the box around takes beyond the frame and the cards it holds.
-const ENCLOSING_SIDE: f64 = 24.0;
-const ENCLOSING_TOP: f64 = 52.0;
-const ENCLOSING_BOTTOM: f64 = 24.0;
+pub(crate) const ENCLOSING_SIDE: f64 = 24.0;
+pub(crate) const ENCLOSING_TOP: f64 = 52.0;
+pub(crate) const ENCLOSING_BOTTOM: f64 = 24.0;
 /// The kinds whose boundary is drawn around the view of a box inside them unless switched off.
 const ENCLOSING_KINDS: &[&str] = &["softwareSystem", "container", "component"];
 /// Where the box of a System Context view stands the first time.
@@ -146,7 +146,7 @@ impl<'w> Deployments<'w> {
     }
 
     /// The environment of a deployment node or of what stands in one (`environmentOfObject`).
-    fn environment_of_object(&self, id: Option<&str>) -> Option<String> {
+    pub(crate) fn environment_of_object(&self, id: Option<&str>) -> Option<String> {
         let node = ancestors(self.ws, id)
             .into_iter()
             .find(|o| is_deployment_node(Some(o)))?;
@@ -155,7 +155,7 @@ impl<'w> Deployments<'w> {
 
     /// The instances an object runs as (`instancesOf`): the nodes the nearest of it and the boxes
     /// it stands in that is deployed anywhere is deployed in.
-    fn instances_of(&self, id: &str) -> Option<(&'w ModelObject, &[String])> {
+    pub(crate) fn instances_of(&self, id: &str) -> Option<(&'w ModelObject, &[String])> {
         for object in ancestors(self.ws, Some(id)) {
             if let Some(nodes) = self.nodes_of.get(&object.id)
                 && !nodes.is_empty()
@@ -554,7 +554,7 @@ pub fn ensure_view_inside(ws: &mut Workspace, id: &str) {
 pub const CONTEXT_VIEW_NAME: &str = "System Context";
 
 /// Whether a box can have a System Context view: one that stands on the Overview by itself (`contextable`).
-fn contextable(object: Option<&ModelObject>) -> bool {
+pub(crate) fn contextable(object: Option<&ModelObject>) -> bool {
     object.is_some_and(|o| {
         o.parent.is_none()
             && !is_infrastructure_node(Some(o))
@@ -716,7 +716,10 @@ pub fn enclosing_switch<'w>(ws: &'w Workspace, view: &View) -> Option<(&'w Model
 }
 
 /// The boundary when it is drawn: the box, and the cards of its other parts it holds (`enclosingOf`).
-fn enclosing_of<'w>(ws: &'w Workspace, view: &View) -> Option<(&'w ModelObject, Vec<String>)> {
+pub(crate) fn enclosing_of<'w>(
+    ws: &'w Workspace,
+    view: &View,
+) -> Option<(&'w ModelObject, Vec<String>)> {
     let (found, shown) = enclosing_switch(ws, view)?;
     if !shown {
         return None;

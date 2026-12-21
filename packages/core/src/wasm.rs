@@ -490,3 +490,22 @@ fn not_applied(not: crate::event::NotApplied) -> String {
 pub unsafe extern "C" fn scene_of_view(ptr: *const u8, len: usize) -> u64 {
     unsafe { ask(ptr, len, scene_of_view_json) }
 }
+
+/// `{asks, widths?, forget?}` → `{answers}` or `{needs}`: text measured, broken, cut and the room
+/// of cards (src/text/ask.rs says the rounds).
+///
+/// # Safety
+/// As [`apply`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn text_layout(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::text::ask::layout_json) }
+}
+
+/// The roles of text and their fonts.
+///
+/// # Safety
+/// As [`apply`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn text_roles(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::text::ask::roles_json) }
+}

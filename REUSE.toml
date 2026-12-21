@@ -89,3 +89,11 @@ path = [
 ]
 SPDX-FileCopyrightText = "2021 wxm (modern-screenshot, https://github.com/qq15725/modern-screenshot)"
 SPDX-License-Identifier = "MIT"
+
+# Static instances of Geist and Geist Mono at the weights the app writes, made by
+# packages/core/bin/fonts from @fontsource-variable/geist and geist-mono (outlines left out).
+# faces.json beside them is ours.
+[[annotations]]
+path = "packages/core/fonts/*.ttf"
+SPDX-FileCopyrightText = "2024 The Geist Project Authors (https://github.com/vercel/geist-font)"
+SPDX-License-Identifier = "OFL-1.1"

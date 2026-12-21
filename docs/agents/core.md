@@ -83,6 +83,9 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    every case but those of a kind on the list.
 6. `js/__tests__/scene.spec.ts`, `lines.spec.ts`, `shapes.spec.ts`: the scene of a view (#116,
    below).
+7. `js/__tests__/text.spec.ts` and `textBrowser.spec.ts`: text layout against scene/text.ts on
+   every text of the scene corpus, and against Playwright's Chromium and WebKit (Text layout,
+   below).
 
 "The same" is `js/canonical.ts`: keys sorted, except in records whose order the model keeps
 (positions, sizes, …: `RECORDS`), where the order is compared too.
@@ -243,32 +246,59 @@ The core's checks run after the tests of the other packages (the root `test`), n
 them: building the core, recording the corpus and the random logs keep the CPU busy for minutes,
 and beside them the slowest tests of the web app ran past vitest's 5 s on CI (2026-12-19).
 
-## Text layout (stage 2, decided by spike B, #105)
+## Text layout (stage 2, decided by spike B, #105; built in #116, slice 5)
 
 The core measures and breaks text itself, the same on Linux, in WebAssembly and on the iPad;
 the client measures only what the core's fonts do not draw. Spike B (2026-12-20, numbers on
 #105) measured 708 strings of the corpus and awkward ones at the app's 16 fonts in Safari,
-Chrome, Core Text and `rustybuzz`.
+Chrome, Core Text and `rustybuzz`. `src/text/` is what came of it; apps/web does not use it yet.
 
-- Embedded fonts: Geist 400, 500 and 600 as static instances (fontTools: units scaled ×12, then
-  instanced), for Latin, Latin Extended, Cyrillic and Vietnamese. Not the variable font:
-  `rustybuzz` rounds its kerning deltas at 500 and 600 to whole units, up to 0.6 px at 15 px.
-  The instances are within 0.12 px of Safari, Chrome and Core Text (mean 0.002 px) and break
-  every string into the same lines at the card widths. The mono roles get an embedded Geist
-  Mono (OFL): `ui-monospace` is SF Mono in Safari and Menlo in Chrome, up to 36 px apart.
-- Shaping with `rustybuzz`, clusters with `unicode-segmentation` (MIT, MIT/Apache, on the allow
-  list). 3.3 µs per name natively, 4.8 µs in wasm, uncached; about 265 KB gzip more wasm.
-- Runs no embedded font covers (emoji, CJK, Arabic, Hebrew, Indic, Thai, Greek) are the
-  client's: one batched callback `widths([(role, run)]) -> [px]`, cached by the core per role
-  and run. The client draws those runs with the font it measured them with. Browsers differ
-  there already (up to 9.8 px), so no embedded fallback font would agree with them.
-- The core owns the rest: itemising by coverage, blanks as canvas has them (tab and newline a
-  space, U+2002, U+2003 and U+2009 mapped: Geist has no glyph and every engine makes one up),
-  breaks at grapheme clusters (UAX #29; the export's `wrap` cuts UTF-16 units and splits ZWJ
-  emoji), truncation with the ellipsis, card heights. `cardRoom`'s DOM probe and canvas
-  `measureText` go.
+- **Fonts** (`fonts/`, made by `bin/fonts`, python3 with fontTools 4.66 and brotli): Geist 400,
+  500 and 600 and Geist Mono 400 and 600 as static instances, units scaled ×12 first, then
+  instanced (the variable font would have `rustybuzz` round kerning deltas at 500 and 600 to
+  whole units, up to 0.6 px). One file per subset of `@fontsource-variable/geist` 5.3.0 and
+  `geist-mono` 5.3.1 (Latin, Latin Extended, Cyrillic, Cyrillic Extended, Vietnamese; Mono also
+  Symbols 2), without outlines: 27 files, 141 KB. `faces.json` keeps each subset's
+  `unicode-range`. The core tries the faces as a browser does: the last declared first, a cluster
+  in the first face that has it all, nothing shaped across faces. OFL-1.1 (REUSE.toml, NOTICE).
+- **Roles** (`roles.rs`): the 19 fonts the app writes, by name: family, weight, size. The 16 of
+  drawing.ts's `FONT`, two of interactionDrawing.ts and the decision badge of ObjectNode.vue. The
+  web draws the mono roles in `ui-monospace` today; the core measures them in Geist Mono.
+- **Shaping** with `rustybuzz` per run, clusters with `unicode-segmentation`. Words are shaped
+  apart at U+200B and U+00AD (no kerning across them), as Chromium and WebKit do.
+- **Blanks as canvas has them**: tab, newline, form feed and CR count as a space. U+2000 to
+  U+200A, U+202F, U+205F and U+3000 have no glyph in Geist and get the width HarfBuzz makes up
+  for them, which is Chrome's (en space ½ em, em space 1 em, thin space ⅕ em). WebKit gives
+  thin, hair, figure and narrow no-break spaces other widths (up to 1 px), and ZWJ between
+  letters too: the browser check leaves those texts out for WebKit.
+- **The client's widths** (`ask.rs`, `text_layout` in wasm; the iPad's `dg_ask` to take it too): `{asks, widths?,
+  forget?}` answers `{answers}` or `{needs: [[role, run]]}`. A run not yet measured counts as
+  infinitely wide, so one round names every run a wrap or cut needs; the client measures them
+  all at once and asks again (`core.text.layout` and `layoutLater` in js/index.ts loop, six rounds
+  at most). The core keeps each width per role and run (thread-local, 100,000 at most).
+- **Lines** (`wrap.rs`): `wrap` and `truncate` follow scene/text.ts, with one difference on
+  purpose: they cut between grapheme clusters, never inside one (text.ts cuts UTF-16 units). The
+  corpus check (js/__tests__/text.spec.ts, the core's widths in both) gives the same lines for
+  all 3,980 texts of the scene corpus; the four crafted differences are all at clusters.
+- **A card's room** (`card.rs`, `cardRoom`): cardRoom.ts's default probe from its CSS, breaking
+  lines where the browsers do, not where text.ts does: at collapsible blanks, after a hyphen or a
+  dash, around an em dash, after `?` and `…`, measured in Chromium and WebKit. Not yet: tables,
+  UML, SysML and code cards, Markdown beyond paragraphs and line breaks, and text the browsers
+  break by other rules (ideographs, emoji, Thai, a soft hyphen, wide spaces): those answer
+  `{unported: why}`.
+- **The browser check** (js/__tests__/textBrowser.spec.ts, in `pnpm test`, so in bin/ci-check's
+  image with Playwright's Chromium and WebKit): widths within 0.15 px on every text the core's
+  fonts draw, the same lines at the card widths, and the same card heights as cardRoom.ts's
+  probe in the page. Canvas and the probe use `geometricPrecision`: by default Chromium on Linux
+  fits glyph advances to whole pixels. On Linux both browsers take the app's variable woff2 at
+  500 and 600 with advances rounded to whole font units (FreeType), up to 1.16 px off over 80
+  letters (mean 0.014): the app's files are held to 0.15 px at 400 and in Geist Mono, every role
+  on the core's own instances. The Mac keeps the fractions (spike B).
 - A client sets the font once per run: Core Text drops ligatures at run boundaries (3.5 px).
-- Open: Geist Mono for the web's mono roles too (a visible change); whether Geist draws Greek.
+- Open: apps/web to use it (cardRoom, scene text, the export) and SceneInput to carry it; Geist
+  Mono for the web's mono roles (a visible change); a cluster with a decomposed accent splits a
+  run where a browser composes it (up to 0.7 px; NFC first would fix it); whether Geist draws
+  Greek.
 
 ## History and the log (#110)
 

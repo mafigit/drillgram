@@ -23,6 +23,8 @@ RUN rustup target add wasm32-unknown-unknown
 WORKDIR /src/packages/core
 COPY packages/core/Cargo.toml packages/core/Cargo.lock packages/core/rust-toolchain.toml ./
 COPY packages/core/src src
+# The fonts the core measures text with (fonts/, made by bin/fonts), which it carries in.
+COPY packages/core/fonts fonts
 # The cases the server's check of icons shares, which the core's must answer alike.
 COPY apps/server/internal/icons/testdata/svg.json /src/apps/server/internal/icons/testdata/
 RUN cargo test --locked && cargo build --release --locked --target wasm32-unknown-unknown

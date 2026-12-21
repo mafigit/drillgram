@@ -43,6 +43,7 @@ pub mod sysml_data;
 pub mod sysml_layout;
 pub mod sysml_views;
 pub mod tags;
+pub mod text;
 pub mod timing;
 pub mod uml;
 pub mod uml_data;

@@ -60,7 +60,7 @@ const fn size(width: f64, height: f64) -> Size {
 }
 
 /// `vertexSize`: the sign alone of a pseudostate or a final state (J105); a bar for a fork and a join.
-fn vertex_size(uml: Option<&Value>) -> Option<Size> {
+pub(crate) fn vertex_size(uml: Option<&Value>) -> Option<Size> {
     match metaclass(uml)? {
         "FinalState" => Some(size(40.0, 40.0)),
         "Pseudostate" => {
@@ -76,7 +76,7 @@ fn vertex_size(uml: Option<&Value>) -> Option<Size> {
 }
 
 /// `controlNodeSize`: the sign alone of an activity's control node (J106).
-fn control_node_size(uml: Option<&Value>) -> Option<Size> {
+pub(crate) fn control_node_size(uml: Option<&Value>) -> Option<Size> {
     match metaclass(uml)? {
         "InitialNode" | "ActivityFinalNode" | "FlowFinalNode" => Some(size(40.0, 40.0)),
         "DecisionNode" | "MergeNode" => Some(size(60.0, 60.0)),

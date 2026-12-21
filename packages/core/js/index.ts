@@ -102,6 +102,108 @@ export interface Core {
   sceneOfView(request: { workspace: unknown; view: string; input?: SceneRequestInput }): unknown
   /** The lines a view shows (`linesOfView`, apps/web scene/lines.ts, #116), `workspace` with the view opened; throws for a view that is not there. */
   linesOfView(workspace: unknown, view: string, hidden: readonly string[]): ViewLine[]
+  /** Text measured, broken and cut with the core's fonts, and the room of cards (#116, slice 5). */
+  text: CoreText
+}
+
+/** A font the app writes in, by name (src/text/roles.rs). */
+export type TextRole =
+  | 'title'
+  | 'name'
+  | 'boundaryName'
+  | 'reference'
+  | 'groupName'
+  | 'label'
+  | 'small'
+  | 'tag'
+  | 'description'
+  | 'keywords'
+  | 'perspective'
+  | 'decision'
+  | 'inside'
+  | 'operator'
+  | 'constraint'
+  | 'member'
+  | 'badge'
+  | 'type'
+  | 'key'
+
+/** A role's font: Geist (`sans`) or Geist Mono (`mono`), its weight, its size in pixels. */
+export interface RoleFont {
+  role: TextRole
+  family: 'sans' | 'mono'
+  weight: number
+  size: number
+}
+
+/** A card's text, as `CardText` of apps/web canvas/cardRoom.ts. */
+export interface CardText {
+  name: string
+  kind: string
+  description?: string
+  technology?: string
+  external?: boolean
+  icons: number
+  shape?: string
+  columns?: readonly { name: string }[]
+  uml?: unknown
+  sysml?: unknown
+}
+
+/** What the core is asked of text: a width, lines (`wrap`), a cut (`truncate`), the room of a card (`cardRoom`). */
+export type TextAsk =
+  | { op: 'width'; role: TextRole; text: string }
+  | { op: 'wrap'; role: TextRole; text: string; width: number; most?: number }
+  | { op: 'truncate'; role: TextRole; text: string; width: number }
+  | { op: 'cardRoom'; card: CardText }
+  /** A text in runs, its blanks as canvas has them: which the core's fonts draw, which the client's. */
+  | { op: 'runs'; role: TextRole; text: string }
+
+/** A run of a text, and whether it is the client's to measure and draw. */
+export interface TextRun {
+  run: string
+  client: boolean
+}
+
+/** The room a card needs, or what the core does not lay out yet. */
+export type CardRoomAnswer = { width: number; height: number } | { unported: string }
+
+/**
+ * How a client measures the runs no font of the core draws (emoji, CJK, Arabic, …): each run in
+ * its role's font, as it draws it, in one batch; the widths in pixels, in the order asked.
+ */
+export type ClientMeasure = (runs: readonly (readonly [TextRole, string])[]) => readonly number[]
+/** The same, for a client that measures elsewhere (a page asked from a worker, a test's browser). */
+export type ClientMeasureLater = (runs: readonly (readonly [TextRole, string])[]) => Promise<readonly number[]>
+
+/** The core's text layout. Each call asks the client for widths at most a few times. */
+export interface CoreText {
+  roles(): RoleFont[]
+  /** One answer per ask: a number, lines, a text, a card's room. */
+  layout(asks: readonly TextAsk[], measure: ClientMeasure): unknown[]
+  /** The same, the client's widths measured elsewhere. */
+  layoutLater(asks: readonly TextAsk[], measure: ClientMeasureLater): Promise<unknown[]>
+  width(role: TextRole, text: string, measure: ClientMeasure): number
+  wrap(role: TextRole, text: string, width: number, most: number | undefined, measure: ClientMeasure): string[]
+  truncate(role: TextRole, text: string, width: number, measure: ClientMeasure): string
+  cardRoom(card: CardText, measure: ClientMeasure): CardRoomAnswer
+  /** A text in runs: which the core's fonts draw, which the client's. Needs no widths. */
+  runs(role: TextRole, text: string): TextRun[]
+  /** Forgets the widths the client gave (its fonts changed). */
+  forget(): void
+}
+
+/** How many times a layout asks the client for widths before it gives up. */
+const TEXT_ROUNDS = 6
+
+/** A text without lone surrogates (half of a character, which JSON for the core cannot carry): each one U+FFFD, as a browser draws it. */
+const wellFormed = (text: string) => text.replace(/\p{Cs}/gu, '\ufffd')
+
+/** An ask whose texts are well formed. */
+function wellFormedAsk(ask: TextAsk): TextAsk {
+  if (ask.op !== 'cardRoom') return { ...ask, text: wellFormed(ask.text) }
+  const { card } = ask
+  return { op: 'cardRoom', card: { ...card, name: wellFormed(card.name), ...(card.description !== undefined && { description: wellFormed(card.description) }), ...(card.technology !== undefined && { technology: wellFormed(card.technology) }) } }
 }
 
 /** A line a view shows (`ViewLine` of apps/web scene/lines.ts). */
@@ -178,6 +280,8 @@ interface CoreExports {
   box_shape(pointer: number, length: number): bigint
   scene_of_view(pointer: number, length: number): bigint
   lines_of_view(pointer: number, length: number): bigint
+  text_layout(pointer: number, length: number): bigint
+  text_roles(pointer: number, length: number): bigint
 }
 
 /**
@@ -211,7 +315,48 @@ export async function loadCore(source: BufferSource | Response | PromiseLike<Res
     return answer as T
   }
 
+  // The rounds of src/text/ask.rs: ask; where the core needs widths of runs, measure them and ask again.
+  type Laid = { answers: unknown[] } | { needs: [TextRole, string][] }
+  const measuredRuns = (needs: [TextRole, string][], measured: readonly number[]) => needs.map(([role, run], i) => [role, run, measured[i]!] as const)
+  const tooMany = () => new CoreError(`the core still needs widths after ${TEXT_ROUNDS} rounds`)
+  function layout(given: readonly TextAsk[], measure: ClientMeasure): unknown[] {
+    const asks = given.map(wellFormedAsk)
+    let widths: (readonly [TextRole, string, number])[] = []
+    for (let round = 0; round < TEXT_ROUNDS; round++) {
+      const answer = answered<Laid>(ask(core.text_layout, { asks, widths }))
+      if ('answers' in answer) return answer.answers
+      widths = measuredRuns(answer.needs, measure(answer.needs))
+    }
+    throw tooMany()
+  }
+  async function layoutLater(given: readonly TextAsk[], measure: ClientMeasureLater): Promise<unknown[]> {
+    const asks = given.map(wellFormedAsk)
+    let widths: (readonly [TextRole, string, number])[] = []
+    for (let round = 0; round < TEXT_ROUNDS; round++) {
+      const answer = answered<Laid>(ask(core.text_layout, { asks, widths }))
+      if ('answers' in answer) return answer.answers
+      widths = measuredRuns(answer.needs, await measure(answer.needs))
+    }
+    throw tooMany()
+  }
+
+  const text: CoreText = {
+    roles: () => answered<RoleFont[]>(ask(core.text_roles, '')),
+    layout,
+    layoutLater,
+    width: (role, said, measure) => layout([{ op: 'width', role, text: said }], measure)[0] as number,
+    wrap: (role, said, width, most, measure) => layout([{ op: 'wrap', role, text: said, width, ...(most !== undefined && Number.isFinite(most) && { most }) }], measure)[0] as string[],
+    truncate: (role, said, width, measure) => layout([{ op: 'truncate', role, text: said, width }], measure)[0] as string,
+    cardRoom: (card, measure) => layout([{ op: 'cardRoom', card }], measure)[0] as CardRoomAnswer,
+    runs: (role, said) =>
+      layout([{ op: 'runs', role, text: said }], () => {
+        throw new CoreError('runs need no widths')
+      })[0] as TextRun[],
+    forget: () => void answered<object>(ask(core.text_layout, { forget: true })),
+  }
+
   return {
+    text,
     apply: (request) => answered<CoreAnswer>(ask(core.apply, request)),
     roundtrip: (workspace) => {
       const text = ask(core.roundtrip, workspace)

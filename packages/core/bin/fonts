@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""The fonts the core measures text with (#116, spike B of #105), made again from their source.
+
+    packages/core/bin/fonts      writes packages/core/fonts/: the instances and faces.json
+
+Needs python3 with fontTools 4.66 and brotli (`pip install 'fonttools[woff]==4.66.1'`: the
+sources are woff2) and `pnpm install` done (the sources are devDependencies of packages/core).
+Run it again only with new sources: what it writes is committed, and the core embeds it.
+
+What it reads: the variable fonts of the npm packages `@fontsource-variable/geist` 5.3.0 and
+`@fontsource-variable/geist-mono` 5.3.1 (SIL Open Font License 1.1, no Reserved Font Name), the
+woff2 files the web app loads, one per subset, each with the `unicode-range` its `index.css` gives
+it. Geist: latin, latin-ext, cyrillic, cyrillic-ext, vietnamese; Geist Mono those and symbols2.
+
+What it writes, and why so:
+
+- A static instance per subset and weight: Geist at 400, 500 and 600, Geist Mono at 400 and 600,
+  the weights of the app's fonts (src/text/roles.rs). Not the variable font: rustybuzz rounds the
+  kerning deltas of a variable font at 500 and 600 to whole units, up to 0.6 px at 15 px.
+- The units scaled by 12 first (1000 to 12000 per em), then instanced: an instance's kerning and
+  advances are rounded to whole units, and a twelfth of the source's unit is below what the
+  browsers measure apart (spike B: within 0.12 px of Safari, Chrome and Core Text, mean 0.002).
+- One file per subset, not one merged font: a browser takes each character from the first face
+  whose `unicode-range` holds it and that draws it, and shapes each run of one face alone, so
+  nothing kerns across two subsets. The core itemises the same way (faces.json keeps the ranges
+  in the order of index.css; the last face declared is tried first, as CSS Fonts 4 says).
+- Measuring needs no outlines: the glyphs are kept with their advances, kerning, substitutions
+  and mark classes (cmap, hmtx, GSUB, GPOS, GDEF), but drawn as nothing (`glyf` empty, no
+  hinting, no names beyond the licence's). The core draws no text; a client draws with its own
+  copy of Geist. So the core grows by a few kilobytes a face instead of the outlines.
+- faces.json: per family, the faces in the order of index.css, each with its file, its weight
+  and its ranges as [first, last] code points.
+"""
+
+import hashlib
+import json
+import re
+import sys
+from pathlib import Path
+
+from fontTools import version as fonttools_version
+from fontTools.ttLib import TTFont, newTable
+from fontTools.ttLib.scaleUpem import scale_upem
+from fontTools.ttLib.tables._g_l_y_f import Glyph
+from fontTools.varLib.instancer import instantiateVariableFont
+
+CORE = Path(__file__).resolve().parent.parent
+OUT = CORE / "fonts"
+SOURCES = {
+    "sans": ("@fontsource-variable/geist", "5.3.0", "geist", (400, 500, 600)),
+    "mono": ("@fontsource-variable/geist-mono", "5.3.1", "geist-mono", (400, 600)),
+}
+UPEM = 12000
+# What the instances keep: what shaping and advances need, and the licence's words.
+KEEP = {"head", "hhea", "maxp", "OS/2", "hmtx", "cmap", "post", "name", "GDEF", "GPOS", "GSUB", "glyf", "loca"}
+# The name records kept: copyright (0), family (1), subfamily (2), version (5), licence (13, 14).
+NAMES = {0, 1, 2, 5, 13, 14}
+
+
+def faces_of(css: str):
+    """The faces of a fontsource index.css, in its order: (file, [[first, last], ...])."""
+    faces = []
+    for block in re.findall(r"@font-face\s*{([^}]*)}", css):
+        source = re.search(r"url\(\./files/([^)]+)\)", block).group(1)
+        ranges = []
+        for part in re.search(r"unicode-range:\s*([^;]+);", block).group(1).split(","):
+            bounds = part.strip().removeprefix("U+").split("-")
+            first = int(bounds[0], 16)
+            ranges.append([first, int(bounds[1], 16) if len(bounds) > 1 else first])
+        faces.append((source, ranges))
+    return faces
+
+
+def instance(source: Path, weight: int) -> TTFont:
+    # Read as woff2, written as plain TrueType (the core reads no woff2), its times as the source's.
+    font = TTFont(source, recalcTimestamp=False)
+    font.flavor = None
+    scale_upem(font, UPEM)
+    font = instantiateVariableFont(font, {"wght": weight}, inplace=False, updateFontNames=False)
+    font.recalcTimestamp = False
+    for tag in list(font.keys()):
+        if tag != "GlyphOrder" and tag not in KEEP:
+            del font[tag]
+    # No outlines: every glyph empty, its advance and side bearing in hmtx as they were.
+    glyf = font["glyf"]
+    for name in font.getGlyphOrder():
+        glyf[name] = Glyph()
+    font["head"].glyphDataFormat = 0
+    font["post"].formatType = 3.0
+    font["post"].extraNames = []
+    font["post"].mapping = {}
+    font["name"].names = [record for record in font["name"].names if record.nameID in NAMES]
+    font["maxp"].maxZones = 1
+    for field in ("maxTwilightPoints", "maxStorage", "maxFunctionDefs", "maxInstructionDefs", "maxStackElements", "maxSizeOfInstructions"):
+        setattr(font["maxp"], field, 0)
+    return font
+
+
+def main() -> int:
+    if not fonttools_version.startswith("4.66"):
+        print(f"bin/fonts: fontTools 4.66 is asked for, {fonttools_version} found", file=sys.stderr)
+        return 1
+    OUT.mkdir(exist_ok=True)
+    for old in OUT.glob("*.ttf"):
+        old.unlink()
+    described = {"upem": UPEM, "families": {}}
+    for family, (package, version, stem, weights) in SOURCES.items():
+        root = CORE / "node_modules" / package
+        found = json.loads((root / "package.json").read_text())["version"]
+        if found != version:
+            print(f"bin/fonts: {package} {version} is asked for, {found} found", file=sys.stderr)
+            return 1
+        faces = []
+        for file, ranges in faces_of((root / "index.css").read_text()):
+            subset = file.removeprefix(f"{stem}-").removesuffix("-wght-normal.woff2")
+            source = root / "files" / file
+            made = {}
+            for weight in weights:
+                name = f"{stem}-{subset}-{weight}.ttf"
+                font = instance(source, weight)
+                font.save(OUT / name, reorderTables=True)
+                made[str(weight)] = name
+            faces.append({
+                "subset": subset,
+                "source": file,
+                "sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+                "files": made,
+                "ranges": ranges,
+            })
+        described["families"][family] = {"package": package, "version": version, "faces": faces}
+    (OUT / "faces.json").write_text(json.dumps(described, indent=1) + "\n")
+    total = sum(path.stat().st_size for path in OUT.glob("*.ttf"))
+    print(f"bin/fonts: {len(list(OUT.glob('*.ttf')))} instances, {total} bytes, in {OUT.relative_to(CORE.parent.parent)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

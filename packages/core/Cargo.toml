@@ -17,6 +17,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 # libm: sin and cos computed alike on every target (native, wasm, iOS), as fdlibm computes them.
 libm = "0.2"
+rustybuzz = { version = "0.20", default-features = false, features = ["std"] }
+unicode-segmentation = "1"
 
 [profile.release]
 opt-level = "s"

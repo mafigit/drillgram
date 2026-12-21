@@ -5,7 +5,7 @@
 //! The answer is the caller's to give back with `dg_free`. Pointers here are 64 bits wide, so the
 //! module's own `apply` and friends, which pack a pointer and a length into one `u64`, are not used.
 
-use drillgram_core::{histories, wasm};
+use drillgram_core::{histories, text, wasm};
 
 /// The answer to `request` from the function of the core called `name`.
 pub fn ask(name: &str, request: &str) -> String {
@@ -21,6 +21,8 @@ pub fn ask(name: &str, request: &str) -> String {
         "scene_of_view" => wasm::scene_of_view_json,
         "lines_of_view" => wasm::lines_of_view_json,
         "box_shape" => wasm::box_shape_json,
+        "text_layout" => text::ask::layout_json,
+        "text_roles" => text::ask::roles_json,
         "history_open" => histories::open_json,
         "history_adopt" => histories::adopt_json,
         "history_fork" => histories::fork_json,

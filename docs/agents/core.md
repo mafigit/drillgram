@@ -271,7 +271,7 @@ Chrome, Core Text and `rustybuzz`. `src/text/` is what came of it; apps/web does
   for them, which is Chrome's (en space ½ em, em space 1 em, thin space ⅕ em). WebKit gives
   thin, hair, figure and narrow no-break spaces other widths (up to 1 px), and ZWJ between
   letters too: the browser check leaves those texts out for WebKit.
-- **The client's widths** (`ask.rs`, `text_layout` in wasm; the iPad's `dg_ask` to take it too): `{asks, widths?,
+- **The client's widths** (`ask.rs`, `text_layout` in wasm and the iPad's `dg_ask`): `{asks, widths?,
   forget?}` answers `{answers}` or `{needs: [[role, run]]}`. A run not yet measured counts as
   infinitely wide, so one round names every run a wrap or cut needs; the client measures them
   all at once and asks again (`core.text.layout` and `layoutLater` in js/index.ts loop, six rounds

@@ -64,6 +64,24 @@ import XCTest
     XCTAssertEqual(try audit(.contrast, of: { $0.identifier == "selection" || $0.identifier == "workspace" }), [])
   }
 
+  /// The inspector reads at the largest text in the dark (#105, stage 4.4): its words whole, dark
+  /// enough, every control large enough to press.
+  func testTheInspectorReadsAtTheLargestTextInTheDark() throws {
+    XCUIDevice.shared.appearance = .dark
+    defer { XCUIDevice.shared.appearance = .light }
+    app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+    app.launch()
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    app.buttons["Edit"].tap()
+    card("Customer").tap()
+    let name = app.textFields["Name"]
+    XCTAssertTrue(name.waitForExistence(timeout: 5))
+    keep("inspector, largest text, dark")
+    let column = app.navigationBars["Box"].frame.minX
+    let inInspector = { (element: XCUIElement) in element.frame.minX >= column - 1 && element.frame.width > 0 }
+    XCTAssertEqual(try audit([.textClipped, .contrast, .hitRegion], of: inInspector), [])
+  }
+
   /// ⌘K on a keyboard opens the search, its field ready to type in.
   func testCommandKOpensTheSearch() {
     app.launch()

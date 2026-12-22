@@ -3925,7 +3925,7 @@ describe('each tool of slice 4a by hand, with its refusals (#119)', () => {
 
 // Slice 4b: the rules of the notations (J87), `check_diagram`.
 
-/** Every rule of C4, UML and SysML the reference has; OCL's (`ocl.…`, `uml.stereotype-constraint`) need its parser, which the core does not have yet. */
+/** Every rule of C4, UML and SysML the reference has, but the one that OCL decides. */
 const RULES = [
   'c4.relationship-label', 'c4.relationship-technology', 'c4.technology', 'c4.description', 'c4.deployment-only', 'c4.outside', 'c4.directly-connected',
   'uml.generalization-cycle', 'uml.multiplicity', 'uml.abstract-operation', 'uml.interface-attribute', 'uml.duplicate-feature', 'uml.composite-multiplicity',
@@ -3938,6 +3938,8 @@ const RULES = [
   'sysml.connection-end', 'sysml.connection-chain', 'sysml.flow-item', 'sysml.requirement-end', 'sysml.include-end', 'sysml.actor-owner', 'sysml.case-typing',
   'sysml.transition-end', 'sysml.succession-end', 'sysml.perform-action', 'sysml.filter-undecided',
 ] as const
+/** The rules OCL decides: its own, and UML's of a stereotype's constraints. */
+const OCL_RULES = ['ocl.syntax', 'ocl.context', 'ocl.unchecked', 'ocl.definition', 'ocl.invariant', 'ocl.undecided', 'ocl.derive', 'ocl.init', 'ocl.precondition', 'ocl.postcondition', 'uml.stereotype-constraint'] as const
 interface HintSaid {
   rule: string
   rule_set: string
@@ -3947,11 +3949,11 @@ interface HintSaid {
   view_id?: string
   message: string
 }
-interface Checked {
+interface RulesSaid {
   rule_sets: { id: string; name: string; on: boolean }[]
   hints: HintSaid[]
 }
-const checkedOf = (said: Said | undefined) => (said as Answered).answer as unknown as Checked
+const checkedOf = (said: Said | undefined) => (said as Answered).answer as unknown as RulesSaid
 
 /** The families of slice 4b, mixed with those of the slices before: the workspace changes, and is checked again. */
 const CHECKS = {
@@ -3996,7 +3998,7 @@ const CHECK_STARTS: Partial<Record<keyof typeof CHECKS, Prepare>> = {
 const CHECK_FLOOR = 2180
 const CHECKS_ANSWERED = 1160
 /** The fewest checks of seeded workspaces compared, and the fewest workspaces that show each rule. */
-const WORLDS = 27_900
+const WORLDS = 28_900
 const RULE_FLOOR = 25
 
 describe('the session in the core against sessionEditor, slice 4b: the rules of the notations (#119)', () => {
@@ -4033,9 +4035,8 @@ describe('the session in the core against sessionEditor, slice 4b: the rules of 
     console.log(`session worlds: ${checked} checked; not ported: ${JSON.stringify(Object.fromEntries(unported))}; workspaces by rule: ${JSON.stringify(Object.fromEntries([...seen].sort((a, b) => a[1] - b[1])))}`)
     expect(checked).toBeGreaterThan(WORLDS)
     expect(RULES.filter((rule) => (seen.get(rule) ?? 0) < RULE_FLOOR), 'rules seen too seldom').toEqual([])
-    expect([...seen.keys()].filter((rule) => !(RULES as readonly string[]).includes(rule)), 'rules RULES does not name').toEqual([])
-    // The two cases that need OCL's parser, and nothing else.
-    expect([...unported.keys()].sort()).toEqual([OCL_STEREOTYPE, OCL_CONSTRAINT])
+    expect([...seen.keys()].filter((rule) => !([...RULES, ...OCL_RULES] as readonly string[]).includes(rule)), 'rules RULES does not name').toEqual([])
+    expect(Object.fromEntries(unported)).toEqual({})
   }, 600_000)
 
   it('runs seeded sequences that change workspaces and check them, mixed with the earlier slices, as the reference does', async () => {
@@ -4048,9 +4049,91 @@ describe('the session in the core against sessionEditor, slice 4b: the rules of 
   }, 600_000)
 })
 
-/** What the core says of the two cases that need OCL's parser and evaluator. */
-const OCL_CONSTRAINT = "check_diagram on a workspace with an OCL constraint: OCL's parser and evaluator are not ported"
-const OCL_STEREOTYPE = "check_diagram on a box with a stereotype that has an OCL constraint: OCL's parser and evaluator are not ported"
+/** Why the core stops where the reference answers in its engine's words (ocl.spec.ts). */
+const NO_ITEM = "OCL that reads an iterator's variable no item is given to, which the reference answers in its engine's words"
+/** How a hint of OCL's says what it is about; each must have been said and compared. */
+const OCL_WORDS: Record<string, RegExp> = {
+  'does not parse': /^Constraint '.*' does not parse at line \d+, column \d+: /s,
+  'no context': /has no context: stick it/,
+  'not checked': /^Constraint '.*' is not checked: /s,
+  'a definition not read': /a definition may not take the name/,
+  'an invariant without a name': / breaks an invariant of /,
+  'an invariant by its name': / breaks the invariant \S+ of /,
+  'an invariant after a call': / after the call /,
+  'a precondition at a call': / precondition( \S+)? of .* at the call /s,
+  'a postcondition at a call': / postcondition( \S+)? of .* at the call /s,
+  'a body': / the body of /,
+  'a call through a ref': / in ref /,
+  'a derivation': /, but .* derives /s,
+  'a derivation undecided': / cannot be checked against the derivation of /,
+  'an initial value': / the initial value .*: /s,
+  'a relationship': /^(Association|Link|Relationship|Dependency|Generalization) '/,
+  'a stereotype': / of «/,
+}
+/** The fewest hints by rule and by words, and the fewest checks, a little below what was measured on 2026-12-22: never lowered. */
+const OCL_RULE_FLOORS: Record<(typeof OCL_RULES)[number], number> = { 'ocl.syntax': 700, 'ocl.context': 120, 'ocl.unchecked': 300, 'ocl.definition': 65, 'ocl.invariant': 315, 'ocl.undecided': 3000, 'ocl.derive': 14, 'ocl.init': 12, 'ocl.precondition': 220, 'ocl.postcondition': 76, 'uml.stereotype-constraint': 54 }
+const OCL_CHECKS = 2960
+const OCL_CALLS = 2580
+
+describe('check_diagram with OCL (#119)', () => {
+  it('says of the constraints of the workspaces the model tests check, and of others written into them, what the reference says', async () => {
+    const random = seeded(1200)
+    const rules = new Map<string, number>()
+    const words = new Map<string, number>()
+    const unported = new Map<string, number>()
+    let checked = 0
+    for (let round = 0; round < 6; round++) {
+      for (const { file, base } of CHECKED) {
+        const ws = structuredClone(base)
+        // First as they are, then with other texts.
+        if (round > 0) {
+          for (const o of ws.model.objects) if (o.uml?.metaclass === 'Constraint' && random() < 0.6) o.uml = { ...o.uml, specification: specificationOf(random, ws) }
+          if (random() < 0.15) ws.hints = { off: ['ocl'] }
+        }
+        const client = clientCounting(measured)
+        const { reference, handle } = bothOf(startHistory(ws), client.measure)
+        try {
+          for (const args of [{}, { view_id: pick(random, ws.views).id }]) {
+            // The core first: some texts never end in the reference (ocl.spec.ts).
+            const ours = coreSaid(core.sessions.tool(handle, 'check_diagram', args, { at: AT }))
+            if ('unported' in ours) {
+              countUp(unported, ours.unported)
+              continue
+            }
+            const theirs = await reference.call('check_diagram', args)
+            if (canonical(ours) !== canonical(theirs)) expect.fail(`${file}, round ${round} ${JSON.stringify(args)}: ${firstDifference(ours, theirs)}\n${JSON.stringify(ws)}`)
+            checked++
+            for (const { rule, message } of checkedOf(ours).hints) {
+              if (!(OCL_RULES as readonly string[]).includes(rule)) continue
+              countUp(rules, rule)
+              for (const [what, said] of Object.entries(OCL_WORDS)) if (said.test(message)) countUp(words, what)
+            }
+          }
+        } finally {
+          core.sessions.free(handle)
+        }
+      }
+    }
+    console.log(`session OCL hints: ${checked} checked; not ported: ${JSON.stringify(Object.fromEntries(unported))}; ${JSON.stringify(Object.fromEntries(rules))}; ${JSON.stringify(Object.fromEntries(words))}`)
+    expect([...unported.keys()].filter((why) => why !== NO_ITEM)).toEqual([])
+    expect(checked).toBeGreaterThan(OCL_CHECKS)
+    for (const [rule, floor] of Object.entries(OCL_RULE_FLOORS)) expect(rules.get(rule) ?? 0, rule).toBeGreaterThanOrEqual(floor)
+    expect(Object.keys(OCL_WORDS).filter((what) => !words.has(what)), 'words never said').toEqual([])
+  }, 600_000)
+
+  it('runs seeded sequences that write and change constraints and what they are about, and check the diagram', async () => {
+    const family: FamilyOf = (...now) => {
+      const call = constraintsFamily(...now)
+      return 'name' in call && call.name === 'check_constraints' ? { name: 'check_diagram', args: {} } : call
+    }
+    const { compared, answered, unported, report } = await runFamilies({ hinted: family }, 1201, 260, {}, { bases: { hinted: CHECKED } })
+    console.log(`session OCL hints in sequences: ${compared.get('hinted')} calls compared, ${answered.get('check_diagram')} checks answered; not ported: ${JSON.stringify(Object.fromEntries(unported))}`)
+    expect(report, 'calls whose answer or session differs (core ≠ reference)').toBe('')
+    expect(compared.get('hinted')).toBeGreaterThan(OCL_CALLS)
+    expect(core.sessions.kept(), 'every session freed').toBe(0)
+  }, 600_000)
+})
+const countUp = (of: Map<string, number>, key: string) => of.set(key, (of.get(key) ?? 0) + 1)
 
 /** A workspace of these boxes on the Overview (its notation, where said), with these relationships. */
 const ruled = (objects: unknown[], lines: unknown[] = [], views: Workspace['views'] = [], rest: Partial<Workspace> = {}, notation?: string): Workspace => {
@@ -4319,19 +4402,53 @@ describe('check_diagram by hand, each rule with what it passes over, and its ref
     expect(about(await hintsOf(ws, { view_id: 'v' }))).toEqual(['sysml.filter-undecided a on v'])
   })
 
-  it('says it does not check what needs OCL, only where OCL has something to check', async () => {
-    const constrained = [u('A', 'Class'), u('inv', 'Constraint', { specification: 'inv: true' }, { parent: 'A' })]
-    expect(coreUnported(ruled(constrained), 'check_diagram', {})).toBe(OCL_CONSTRAINT)
-    const off = await inBoth(ruled(constrained, [], [], { hints: { off: ['ocl'] } }), [], [{ name: 'check_diagram', args: {} }])
-    expect(off[0]).toEqual({ answer: { rule_sets: [{ id: 'uml', name: 'UML', on: true }, { id: 'ocl', name: 'OCL', on: false }], hints: [] } })
-    const entity = [u('Class', 'Metaclass'), u('Entity', 'Stereotype'), u('rule', 'Constraint', { specification: 'inv: true' }, { parent: 'Entity' })]
-    const extension = [ul('Entity', 'Class', 'Extension')]
+  it('checks OCL constraints where its rule set is on, and a stereotype\'s constraints with UML\'s', async () => {
+    const constrained = [u('A', 'Class'), u('inv', 'Constraint', { specification: 'inv: self.name = \'B\'' }, { parent: 'A' }), u('Class', 'Metaclass'), u('all', 'Constraint', { specification: 'inv short: self.name.size() > 9' }, { parent: 'Class' })]
+    const on = await hintsOf(ruled(constrained))
+    expect(about(on)).toEqual(['ocl.invariant A'])
+    expect(on[0]).toMatchObject({ severity: 'warning', message: "Class 'A' breaks the invariant short of Metaclass 'Class': self.name.size() > 9" })
+    const [off] = await inBoth(ruled(constrained, [], [], { hints: { off: ['ocl'] } }), [], [{ name: 'check_diagram', args: {} }])
+    expect(off).toEqual({ answer: { rule_sets: [{ id: 'uml', name: 'UML', on: true }, { id: 'ocl', name: 'OCL', on: false }], hints: [] } })
+  })
+
+  it('checks a stereotype\'s constraint on the boxes that have it, with the stereotype\'s own definitions and none of the metaclass\'s', async () => {
     const without = { hints: { off: ['ocl'] } }
-    expect(coreUnported(ruled([...entity, u('A', 'Class', { stereotypes: ['Entity'] })], extension, [], without), 'check_diagram', {})).toBe(OCL_STEREOTYPE)
-    // No box has the stereotype, or its constraint says nothing: nothing to check.
-    expect(await hintsOf(ruled([...entity, u('A', 'Class')], extension, [], without))).toEqual([])
-    expect(await hintsOf(ruled([...entity.slice(0, 2), u('rule', 'Constraint', {}, { parent: 'Entity' }), u('A', 'Class', { stereotypes: ['Entity'] })], extension, [], without))).toEqual([])
-    expect(await hintsOf(ruled([...entity, u('A', 'Class', { stereotypes: ['Entity'] })], extension, [], { hints: { off: ['ocl', 'uml'] } }))).toEqual([])
+    const entity = (specification?: string) => [u('Class', 'Metaclass'), u('Entity', 'Stereotype', { attributes: [{ name: 'rows', type: 'Integer' }] }), u('rule', 'Constraint', specification === undefined ? {} : { specification }, { parent: 'Entity' })]
+    const extension = [ul('Entity', 'Class', 'Extension')]
+    const marked = u('A', 'Class', { stereotypes: ['Entity'], taggedValues: { Entity: { rows: '0' } } })
+    const said = async (specification: string | undefined, more: unknown[] = [marked], rest: Partial<Workspace> = without) => (await hintsOf(ruled([...entity(specification), ...more], extension, [], rest))).filter((hint) => hint.rule === 'uml.stereotype-constraint').map((hint) => `${hint.severity} ${hint.box_id}: ${hint.message}`)
+    expect(await said('inv filled: self.rows > 0')).toEqual(["warning A: Class 'A' breaks the invariant filled of «Entity»: self.rows > 0"])
+    expect(await said('inv: self.nope > 0')).toEqual([expect.stringMatching(/^info A: Class 'A' cannot be checked against an invariant of «Entity», self\.nope > 0: /)])
+    // OCL's own rule set, where it is on, leaves them to UML's.
+    expect(await said('inv: self.rows > 0', [marked], {})).toHaveLength(1)
+    // Whatever context the text names, and each of them.
+    expect(await said('context Entity inv one: self.rows > 0\ncontext Class inv two: self.rows > 1')).toEqual([expect.stringContaining('the invariant one of'), expect.stringContaining('the invariant two of')])
+    // A definition of the stereotype is read; one of the metaclass is not laid over its instances.
+    expect(await said('def: twice : Integer = self.rows * 2\ninv: self.twice > 0')).toEqual([expect.stringContaining('breaks an invariant of «Entity»: self.twice > 0')])
+    const big = u('big', 'Constraint', { specification: 'context Class def: big : Boolean = true' })
+    expect(await said('inv: self.base_Class.big', [marked, big])).toEqual([expect.stringMatching(/^info A: /)])
+    // No box has the stereotype, the constraint says nothing or does not parse, or UML's rules are off: nothing to say.
+    expect(await said('inv: self.rows > 0', [u('A', 'Class')])).toEqual([])
+    expect(await said(undefined)).toEqual([])
+    expect(await said('inv: (')).toEqual([])
+    expect(await said('inv: self.rows > 0', [marked], { hints: { off: ['ocl', 'uml'] } })).toEqual([])
+  })
+
+  it('names a call reached through refs in refs by each of them, the innermost first', async () => {
+    const message = { id: 'm', kind: 'sync', from: 'ann', to: 'acc', text: 'withdraw(200)' }
+    const ref = (at: number) => ({ id: `r${at}`, operator: 'ref', operands: [], text: `Next ${at}`, interaction: `i${at + 1}` })
+    const interactions = Object.fromEntries([[ref(0)], [ref(1)], [message]].map((fragments, at) => [`i${at}`, { lifelines: [{ object: 'ann' }, { object: 'acc' }], fragments }])) as unknown as Workspace['interactions']
+    const hints = await hintsOf(ruled([
+      u('Account', 'Class', { attributes: [{ name: 'balance', type: 'Integer' }], operations: [{ name: 'withdraw', parameters: [{ name: 'amount', type: 'Integer' }] }] }),
+      u('acc', 'InstanceSpecification', { classifier: 'Account', slots: [{ feature: 'balance', value: '100' }] }), u('ann', 'InstanceSpecification'),
+      u('Enough', 'Constraint', { specification: 'context Account::withdraw(amount : Integer) pre: amount <= balance' }, { parent: 'Account' }),
+    ], [], [], { interactions: interactions! }))
+    expect(hints.map((hint) => hint.message).filter((said) => said.includes('Next 0'))).toEqual([expect.stringMatching(/ at the call withdraw\(200\) in ref Next 1 in ref Next 0: amount <= balance$/)])
+  })
+
+  it('stops at the core\'s limits with a reason, as the tools of constraints do', () => {
+    const deep = `inv: ${'('.repeat(140)}true${')'.repeat(140)}`
+    expect(coreUnported(ruled([u('A', 'Class'), u('inv', 'Constraint', { specification: deep }, { parent: 'A' })]), 'check_diagram', {})).toMatch(/^OCL /)
   })
 
   it('says what the reference never answers: a type looked for among the imports of owners that run round', () => {

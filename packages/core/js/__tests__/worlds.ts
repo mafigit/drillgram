@@ -216,7 +216,7 @@ function umlScene(random: Random, words: Words, constraints: boolean): { boxes: 
 
 const C4 = ['person', 'softwareSystem', 'softwareSystem', 'container', 'container', 'component', 'infrastructureNode', 'deploymentNode'] as const
 
-/** A workspace of one notation or of several; `constraints`: with OCL now and then, which the core does not check yet. */
+/** A workspace of one notation or of several; `constraints`: with OCL now and then. */
 export function worldOf(random: Random, constraints = false): Workspace {
   const flavour = pick(random, ['c4', 'uml', 'uml', 'sysml', 'sysml', 'mixed'] as const)
   const words = wordsOf(random)

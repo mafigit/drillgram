@@ -26,6 +26,7 @@ const OF_YAML = /^(?:Unresolved alias|Excessive alias count)/
 
 export function byApp(format: string, text: string): ByApp {
   try {
+    // Read by a function of its own, whose answer has another shape: imports.xmi.spec.ts.
     if (format === 'xmi') return { elsewhere: true }
     if (format === 'drawio' || isDrawioText(text)) {
       const read = readDrawio(text)

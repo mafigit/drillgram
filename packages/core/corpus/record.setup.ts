@@ -225,6 +225,15 @@ vi.mock(import('../../model/src/diagram/inflate'), async (importOriginal) => {
   return { ...real, inflateRaw: notingIn(drawings.packed, real.inflateRaw, inBase64) }
 })
 
+// Every text of XMI they import (#119), for js/__tests__/imports.xmi.spec.ts, each once, with whether
+// the file's interaction was asked for: `xmi/<test file>.json`, a list of `[text, interaction]`.
+const xmis = new Set<string>()
+
+vi.mock(import('../../model/src/uml/xmiRead'), async (importOriginal) => {
+  const real = await importOriginal()
+  return { ...real, readXmiDiagram: notingIn(xmis, real.readXmiDiagram, (text, options) => JSON.stringify([text, options?.interaction === true])) }
+})
+
 const testFile = () => (expect.getState().testPath ?? 'unknown').split('/src/').at(-1)!.replace(/[^a-zA-Z0-9]+/g, '-')
 
 afterAll(() => {
@@ -245,6 +254,12 @@ afterAll(() => {
     mkdirSync(join(out, folder), { recursive: true })
     writeFileSync(join(out, folder, `${testFile()}.json`), JSON.stringify([...found]))
   }
+})
+
+afterAll(() => {
+  if (xmis.size === 0) return
+  mkdirSync(join(out, 'xmi'), { recursive: true })
+  writeFileSync(join(out, 'xmi', `${testFile()}.json`), `[${[...xmis].join(',')}]`)
 })
 
 afterAll(() => {

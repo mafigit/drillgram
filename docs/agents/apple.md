@@ -148,9 +148,15 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   perspective a card's element says its tag ("Customer, Person, Team: Shop"). Focus on tags and
   tags hidden are not offered: which boxes they leave out is the session's rule (`hiddenOf` in
   session/read.rs), which no function of the core gives, and the app does not port it.
+- The key ("Key" below) is the core's key of the view open as the reader sees it, read through
+  the session (`read_diagram`'s `key`, `Session.key`) when it opens and again for another view or
+  lens: each entry's words and what the workspace says it means, an element each, `key: <words>`.
+  Its sign is the one the core's display list draws in the key under the diagram (the group with
+  `data.key-sign`, `Picture.sign(of:)`), painted by `Painter` in the canvas's theme at the size of
+  the text (`@ScaledMetric`).
 - The bar: the breadcrumb at the left (a menu of the crumbs under the last one where the width is
   compact, `Trail`); Search, View and More (Open a file, Notices) at the right; below, what is
-  selected with Open, Fit and Tags. `BarJourney` holds every control pressable and apart, upright and
+  selected with Open, Fit, Tags and Key. `BarJourney` holds every control pressable and apart, upright and
   on its side.
 - A workspace's file opens from Files ("Open in", `onOpenURL`) or "Open a file" in the bar (the
   picker): the core reads it (`Core.readWorkspaceFile`) and plays its entries into a history

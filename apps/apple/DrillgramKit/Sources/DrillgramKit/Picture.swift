@@ -17,10 +17,21 @@ public final class Picture: @unchecked Sendable {
   /// How many texts the display list has.
   public let texts: Int
   let nodes: [Node]
+  /// The signs of the key's entries (`data-key-sign`), by entry, in the picture's units.
+  let signs: [String: Node]
 
-  init(width: CGFloat, height: CGFloat, title: String, offset: CGPoint, measured: [(role: String, run: String, width: Double)], texts: Int, nodes: [Node]) {
+  init(width: CGFloat, height: CGFloat, title: String, offset: CGPoint, measured: [(role: String, run: String, width: Double)], texts: Int, nodes: [Node], signs: [String: Node] = [:]) {
     self.width = width; self.height = height; self.title = title; self.offset = offset
-    self.measured = measured; self.texts = texts; self.nodes = nodes
+    self.measured = measured; self.texts = texts; self.nodes = nodes; self.signs = signs
+  }
+
+  /// The sign of an entry of the key as the core draws it in this picture, a picture of its own
+  /// with a point of room round it; nil for an entry this picture's key does not have.
+  public func sign(of entry: String) -> Picture? {
+    guard let node = signs[entry], !node.box.isNull else { return nil }
+    let box = node.box.insetBy(dx: -1, dy: -1)
+    let moved = Node.group(transform: CGAffineTransform(translationX: -box.minX, y: -box.minY), opacity: 1, nodes: [node], box: CGRect(origin: .zero, size: box.size))
+    return Picture(width: box.width, height: box.height, title: entry, offset: .zero, measured: [], texts: 0, nodes: [moved])
   }
 
   /// The picture of a view of a workspace, its text measured by the core (`measure: "core"`) and
@@ -49,7 +60,7 @@ public final class Picture: @unchecked Sendable {
     try maker.layOut(list.items, measure: measure)
     let nodes = list.items.compactMap { maker.node($0, Style()) }
     let offset = list.items.first { $0.type == "group" && $0.at != nil }?.at.map { CGPoint(x: $0.x, y: $0.y) } ?? .zero
-    return Picture(width: list.width, height: list.height, title: list.title, offset: offset, measured: measured, texts: maker.count, nodes: nodes)
+    return Picture(width: list.width, height: list.height, title: list.title, offset: offset, measured: measured, texts: maker.count, nodes: nodes, signs: maker.signs)
   }
 
   // MARK: The display list as the core writes it
@@ -76,6 +87,8 @@ public final class Picture: @unchecked Sendable {
     var name: String?, scale: CGFloat?, items: [Item]?, icon: String?
     var fill: Paint?, fillOpacity: CGFloat?, stroke: Paint?, strokeOpacity: CGFloat?, strokeWidth: CGFloat?
     var dash: String?, cap: String?, join: String?, opacity: CGFloat?
+    /// What an item is (`dataOf`): `key-sign` names the key's entry a group draws the sign of.
+    var data: [String: String]?
   }
 
   /// What a group gives what it holds, as SVG's attributes are inherited; SVG's defaults first.
@@ -150,6 +163,8 @@ public final class Picture: @unchecked Sendable {
     var count = 0
     /// The grounds drawn so far, in the picture's units, and the paper each is.
     var papers: [(box: CGRect, paper: Paper)] = []
+    /// The key's signs by entry, where they stand in the picture's units.
+    var signs: [String: Node] = [:]
 
     init(faces: Faces, pictures: [String: Icon] = [:]) { self.faces = faces; self.pictures = pictures }
 
@@ -248,7 +263,12 @@ public final class Picture: @unchecked Sendable {
         var moved = CGAffineTransform(translationX: at.x, y: at.y)
         if let s = item.scale { moved = moved.scaledBy(x: s, y: s) }
         let inner = moved.concatenating(t)
-        return group(moved, opacity: opacity, (item.items ?? []).compactMap { node($0, style, inner) })
+        let made = group(moved, opacity: opacity, (item.items ?? []).compactMap { node($0, style, inner) })
+        if let entry = item.data?["key-sign"] {
+          // In the picture's units: what holds it moves it by `t`.
+          signs[entry] = t == .identity ? made : .group(transform: t, opacity: 1, nodes: [made], box: made.box.applying(t))
+        }
+        return made
       case "text": return text(item, style, opacity, t)
       case "image":
         guard let name = item.icon, let icon = pictures[name], let x = item.x, let y = item.y, let w = item.width, let h = item.height else { return nil }

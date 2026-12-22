@@ -35,6 +35,7 @@ struct WorkspaceScreen: View {
   @State private var notices = false
   @State private var searching = false
   @State private var lensing = false
+  @State private var keying = false
   /// The card the search went to: selected and brought into sight once its view is drawn.
   @State private var revealing: String?
   @State private var reveal: Canvas.Reveal?
@@ -110,6 +111,16 @@ struct WorkspaceScreen: View {
             .accessibilityIdentifier("Tags")
             .popover(isPresented: $lensing) {
               if let shown { LensPanel(groups: shown.workspace.tags, lens: shown.lens) { look($0) } }
+            }
+        }
+        ToolbarItem(placement: .bottomBar) {
+          Button("Key", systemImage: "list.bullet.rectangle") { keying.toggle() }
+            .disabled(session == nil)
+            .accessibilityIdentifier("Key")
+            .popover(isPresented: $keying) {
+              if let session, let shown {
+                KeyPanel(session: session, picture: scene?.picture, asked: "\(shown.view)\u{0}\(shown.lens)") { failed = $0 }
+              }
             }
         }
       }
@@ -384,6 +395,73 @@ struct LensPanel: View {
     }
     .frame(minWidth: 320, idealWidth: 360, minHeight: 320, idealHeight: 440)
     .presentationDetents([.medium, .large])
+  }
+}
+
+/// The key of the view open, as the core gives it (`read_diagram`'s `key`): each entry's words
+/// and what the workspace says it means, with its sign as the core's display list draws it.
+struct KeyPanel: View {
+  @Environment(\.dismiss) private var dismiss
+  @Environment(\.colorScheme) private var scheme
+  @Environment(\.displayScale) private var displayScale
+  @ScaledMetric private var signSize: CGFloat = 22
+  let session: Session
+  let picture: Picture?
+  /// The view and the lens the key is of: read again when either changes.
+  let asked: String
+  let fail: (String) -> Void
+  @State private var entries: [Session.KeyEntry]?
+
+  var body: some View {
+    NavigationStack {
+      Group {
+        if let entries, entries.isEmpty {
+          Text("This view has no key.").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if let entries {
+          List(entries) { entry in
+            HStack(alignment: .center, spacing: 12) {
+              sign(of: entry.id).frame(width: signSize, height: signSize).accessibilityHidden(true)
+              VStack(alignment: .leading, spacing: 2) {
+                Text(entry.label)
+                if let meaning = entry.meaning { Text(meaning).font(.footnote).foregroundStyle(.secondary) }
+              }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("key: \(entry.label)")
+          }
+          .listStyle(.plain)
+        } else {
+          ProgressView("Reading the key").frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+      }
+      .navigationTitle("Key")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+    }
+    .frame(minWidth: 320, idealWidth: 360, minHeight: 320, idealHeight: 440)
+    .presentationDetents([.medium, .large])
+    .task(id: asked) {
+      do { entries = try await session.key() } catch {
+        entries = []
+        fail("The key could not be read: \(error)")
+      }
+    }
+  }
+
+  /// The entry's sign painted in the canvas's theme, fitted into its square.
+  @ViewBuilder func sign(of entry: String) -> some View {
+    if let sign = picture?.sign(of: entry) {
+      let zoom = min(signSize / max(sign.width, 1), signSize / max(sign.height, 1))
+      let format = UIGraphicsImageRendererFormat()
+      let _ = format.scale = displayScale
+      let image = UIGraphicsImageRenderer(size: CGSize(width: sign.width * zoom, height: sign.height * zoom), format: format).image { context in
+        context.cgContext.scaleBy(x: zoom, y: zoom)
+        Painter.paint(sign, on: ContextSurface(context.cgContext), visible: CGRect(x: 0, y: 0, width: sign.width, height: sign.height), scale: zoom * displayScale, theme: scheme == .dark ? .dark : .light)
+      }
+      Image(uiImage: image)
+    } else {
+      Color.clear
+    }
   }
 }
 

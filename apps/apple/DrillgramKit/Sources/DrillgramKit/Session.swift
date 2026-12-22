@@ -155,6 +155,19 @@ public actor Session {
     return Dictionary(read.views.map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a })
   }
 
+  /// An entry of the key: its id (`kind:person`), its words, and what the workspace says it means.
+  public struct KeyEntry: Decodable, Sendable, Equatable, Identifiable {
+    public let id: String
+    public let label: String
+    public let meaning: String?
+  }
+
+  /// The key of the view open as the reader sees it (`read_diagram`'s `key`, `keyNow`).
+  public func key() throws -> [KeyEntry] {
+    struct Read: Decodable { let key: [KeyEntry] }
+    return try JSONDecoder().decode(Read.self, from: try tool("read_diagram")).key
+  }
+
   /// Another lens (`session_set`): how the reader looks, the workspace as it was.
   public func set(_ lens: Lens) throws -> Shown {
     let said = try Core.said(Core.ask("session_set", Core.object([it, ("lens", lens.session), ("notesHidden", Data("\(lens.notesHidden)".utf8))])))

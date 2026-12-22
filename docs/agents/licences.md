@@ -40,6 +40,13 @@ states no licence in a manifest: `go-licenses` reads each module's licence file 
 (`DRILLGRAM_GO_MODULES` in the check's image). Only modules that are in the server count, not
 those its tests alone use.
 
+**The crates' texts.** A compiled module names none of the crates in it, and their licences ask for
+their texts with every copy. `pnpm licences:crates` (needs cargo) collects them, with those of
+Rust's standard library, into `apps/web/engine-crates.txt`, which every build of the web app
+carries in `THIRD-PARTY-NOTICES.txt`, and `packages/core/crates.txt`, for the Apple app. Run it when
+a crate or Rust itself is taken in another version: `pnpm licences` compares the names and versions
+in the two files with what is linked and fails when they differ.
+
 ## The layout engine in the core
 
 The core (Apache-2.0) has the layout engine (MPL-2.0) linked in. The MPL is per file: the engine's
@@ -53,8 +60,8 @@ a build of the core to others, in WebAssembly or in an app:
   `THIRD-PARTY-NOTICES.txt` through the npm package `tidy-layout`
   (`apps/web/licences.vite.ts`), which goes when the page asks the core instead of the engine: its
   notice must then be added by hand, as the fonts' is. The iPad app names only the icons in its
-  "Notices": before it is given to anybody it must name the engine, its licence and that address
-  too.
+  "Notices": before it is given to anybody it must show `packages/core/crates.txt` too, which names
+  the engine among the crates, with that address.
 
 ## Files that must not come in
 

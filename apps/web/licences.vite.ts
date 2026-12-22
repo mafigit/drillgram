@@ -5,7 +5,7 @@ import type { Plugin } from 'vite'
 
 // THIRD-PARTY-NOTICES.txt in every build: each package whose code or files went into the build
 // (a module of a chunk, or a file an asset was made from), with its version, its licence and its
-// licence files as they are. MIT, BSD, Apache and the font's OFL ask for that with every copy;
+// licence files as they are, and the crates compiled into the layout engine. MIT, BSD, Apache and the font's OFL ask for that with every copy;
 // a minified bundle keeps none of their comments. The icons have their own notice
 // (tech-icons.vite.ts).
 
@@ -56,6 +56,13 @@ export function fontNotice(): LocalNotice {
   }
 }
 
+/** The crates compiled into the layout engine: `pnpm licences:crates` writes their licence texts (deploy/licences/src/crates.ts). */
+export const crateNotices = (): LocalNotice => ({
+  name: 'tidy-layout, its crates',
+  title: 'What is compiled into tidy-layout',
+  text: readFileSync(new URL('./engine-crates.txt', import.meta.url), 'utf8').trim(),
+})
+
 /** The notices of the packages in these folders, and of the parts that are no package, each once, in order of name. */
 export function noticesOf(dirs: Iterable<string>, local: readonly LocalNotice[] = []): string {
   const packages = new Map<string, { title: string; files: string[] }>()
@@ -86,16 +93,18 @@ export function thirdPartyNotices(): Plugin {
     generateBundle(_, bundle) {
       const dirs = new Set<string>()
       let fonts = false
+      let engine = false
       for (const output of Object.values(bundle)) {
         const ids = output.type === 'chunk' ? output.moduleIds : (output.originalFileNames ?? [])
         for (const id of ids) {
           if (isPageFont(id)) fonts = true
           const found = packageOf(id)
+          if (found?.name === 'tidy-layout') engine = true
           if (found && existsSync(join(found.dir, 'package.json'))) dirs.add(found.dir)
           else if (!found && /\.css$/.test(id.replace(/\?.*$/, '')) && existsSync(id)) for (const dir of cssPackages(id)) dirs.add(dir)
         }
       }
-      this.emitFile({ type: 'asset', fileName: 'THIRD-PARTY-NOTICES.txt', source: noticesOf(dirs, fonts ? [fontNotice()] : []) })
+      this.emitFile({ type: 'asset', fileName: 'THIRD-PARTY-NOTICES.txt', source: noticesOf(dirs, [...(fonts ? [fontNotice()] : []), ...(engine ? [crateNotices()] : [])]) })
     },
   }
 }

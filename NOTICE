@@ -26,13 +26,13 @@ Parts of this repository and of the app built from it are under other terms:
 
 - packages/core/src/import/yaml, the core's reader of YAML, written in Rust after the npm package
   yaml 2.9.1 (https://github.com/eemeli/yaml), so that it reads and refuses a text as that does; it
-  is in the core's WebAssembly module, which is in every build: Copyright Eemeli Aro, ISC License
-  (LICENSES/ISC.txt).
+  is in the core, which the Apple app links in and no build of the web app has yet: Copyright
+  Eemeli Aro, ISC License (LICENSES/ISC.txt).
 
 - packages/core/fonts, static instances of Geist and Geist Mono (from the npm packages
   @fontsource-variable/geist and @fontsource-variable/geist-mono) without their outlines, made by
-  packages/core/bin/fonts; the core measures text with them and carries them in its WebAssembly
-  module, which is in every build: Copyright 2024 The Geist Project Authors, SIL Open Font
+  packages/core/bin/fonts; the core measures text with them and carries them, in the
+  Apple app and in no build of the web app yet: Copyright 2024 The Geist Project Authors, SIL Open Font
   License 1.1 (LICENSES/OFL-1.1.txt).
 
 - apps/web/src/assets/fonts, the same instances with their outlines, as woff2, made by the same
@@ -45,6 +45,10 @@ Parts of this repository and of the app built from it are under other terms:
   Copyright 2025 Paul Bakaus, Apache License 2.0. Its ios.md and android.md references are
   distilled from https://github.com/ehmo/platform-design-skills (MIT); its
   scripts/modern-screenshot.umd.js is Copyright (c) 2021-present wxm, MIT. Not in the app.
+
+- The crates compiled into the layout engine and into the core keep their own licences: their texts
+  are in apps/web/engine-crates.txt, which every build carries in THIRD-PARTY-NOTICES.txt, and in
+  packages/core/crates.txt.
 
 - The packages the app is built with (pnpm-lock.yaml) and the Go modules the server is built
   with (apps/server/go.sum) keep their own licences.

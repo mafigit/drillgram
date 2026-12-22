@@ -97,6 +97,18 @@ path = "packages/core/src/import/yaml/**"
 SPDX-FileCopyrightText = ["Eemeli Aro (yaml, https://github.com/eemeli/yaml)", "2026 Maximilian Fischer"]
 SPDX-License-Identifier = "ISC"
 
+# The licence texts of the crates compiled into the layout engine and into the core, collected by
+# `pnpm licences:crates` (deploy/licences/src/crates.ts), each under its crate's name.
+[[annotations]]
+path = "apps/web/engine-crates.txt"
+SPDX-FileCopyrightText = "The authors of the crates, named in the file"
+SPDX-License-Identifier = "MIT AND Unicode-3.0"
+
+[[annotations]]
+path = "packages/core/crates.txt"
+SPDX-FileCopyrightText = "The authors of the crates, named in the file"
+SPDX-License-Identifier = "MIT AND Unicode-3.0 AND Zlib AND MPL-2.0 AND BSD-3-Clause"
+
 # Static instances of Geist and Geist Mono at the weights the app writes, made by
 # packages/core/bin/fonts from @fontsource-variable/geist and geist-mono (outlines left out).
 # faces.json beside them is ours.

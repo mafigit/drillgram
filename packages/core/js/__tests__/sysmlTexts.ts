@@ -4,9 +4,9 @@
 // with SysML views that the corpus has or that come of these texts imported.
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { ROOT_VIEW_ID, applyEvent, emptyWorkspace } from '@drillgram/model'
-import type { Workspace } from '@drillgram/model'
-import { lexSysml, parseSysml, readSysmlDiagram } from '@drillgram/model/sysml-text'
+import { ROOT_VIEW_ID, applyEvent, emptyWorkspace, isPort } from '@drillgram/model'
+import type { DiagramElement, Workspace } from '@drillgram/model'
+import { lexSysml, parseSysml, readSysmlDiagram, sysmlLayoutText } from '@drillgram/model/sysml-text'
 import type { SysmlTextDocument, SysmlTextElement } from '@drillgram/model/sysml-text'
 import { KERML_KEYWORDS, SYSML_KEYWORDS } from '../../../model/src/sysml/text/lexer'
 import { canonical } from '../canonical'
@@ -185,4 +185,51 @@ export function importedViews(random: () => number): Workspace[] {
     }
   }
   return found
+}
+
+/** The texts of SysML among the recorded ones: what `import_sysml` may be given. */
+export const sysmlTexts = (): string[] => recorded().filter((read) => !read.kerml).map((read) => read.text)
+
+/**
+ * A text with a place for each of its boxes, written at its end as the export writes it
+ * (`sysmlLayoutText`): on each view a grid as wide as the cards, or so close that they lie on each
+ * other, each card larger or smaller than it needs. `left`: how many boxes get no place. The text as
+ * it is where it does not read. The import asks no layout engine for a text whose boxes all have places.
+ */
+export function placedText(random: () => number, text: string, left = 0): string {
+  let elements: readonly DiagramElement[]
+  let sysmlViews
+  try {
+    const { diagram } = readSysmlDiagram(text)
+    elements = diagram.elements
+    sysmlViews = diagram.sysmlViews ?? []
+  } catch {
+    return text
+  }
+  const byId = new Map(elements.map((element) => [element.id, element]))
+  const names = new Map<string, string>()
+  for (const element of elements) {
+    const own = element.sysml?.origin?.qualifiedName
+    // An action's start and done and a node of no name are named after their owner (`ends` in import.ts).
+    const owner = element.inside === undefined ? undefined : names.get(element.inside)
+    const last = element.sysml?.metaclass === 'StartNode' ? 'start' : element.sysml?.metaclass === 'DoneNode' ? 'done' : element.name
+    const base = own ?? (owner === undefined ? last : `${owner}::${last}`)
+    let name = base
+    if (own === undefined) for (let n = 2; [...names.values()].includes(name); n++) name = `${base}${n}`
+    names.set(element.id, name)
+  }
+  const without = new Set(Array.from({ length: left }, () => (elements.length === 0 ? '' : pick(random, elements).id)))
+  const step = pick(random, [340, 340, 220, 90, 10])
+  const rows = (ids: readonly string[]) =>
+    ids.flatMap((id, n) => {
+      if (without.has(id)) return []
+      const at = { x: (n % 4) * step + Math.floor(random() * 30) - 10, y: Math.floor(n / 4) * step * 0.8 + Math.floor(random() * 40) / 4 }
+      return [{ element: names.get(id)!, ...at, width: pick(random, [40, 160, 240, 300.5]), height: pick(random, [30, 80, 120, 260]) }]
+    })
+  const holders = [undefined, ...elements.filter((element) => elements.some((other) => other.inside === element.id)).map((element) => element.id)]
+  const views = [
+    ...holders.map((holder) => ({ view: holder === undefined ? 'Overview' : names.get(holder)!, boxes: rows(elements.filter((element) => element.inside === holder && (!isPort(element) || random() < 0.5)).map((element) => element.id)) })),
+    ...sysmlViews.flatMap((view) => (view.sysml.origin?.qualifiedName === undefined ? [] : [{ view: view.sysml.origin.qualifiedName, boxes: rows(view.exposes.filter((id) => byId.has(id))) }])),
+  ]
+  return `${text}\n${sysmlLayoutText(views)}\n`
 }

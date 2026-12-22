@@ -9,15 +9,16 @@
 // here stands in for the reference: its functions are called as the web app's worker calls them.
 import { readFile } from 'node:fs/promises'
 import { ROOT_VIEW_ID, emptyWorkspace } from '@drillgram/model'
-import type { SysmlViewChange, Workspace } from '@drillgram/model'
+import type { Diagram, SysmlViewChange, Workspace } from '@drillgram/model'
 import { SysmlSyntaxError, isSysmlToken, parseSysml, sysmlViewChangeProblem, sysmlViewFiltered } from '@drillgram/model/sysml-text'
-import type { SysmlChild, SysmlTextDocument, SysmlTextElement } from '@drillgram/model/sysml-text'
+import type { SysmlChild, SysmlFile, SysmlRead, SysmlTextDocument, SysmlTextElement } from '@drillgram/model/sysml-text'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { evaluateSysmlFilter, namesByName, namesIn, parseSysmlFilter } from '../../../model/src/sysml/text/filters'
+import { answerSysml } from '../../../../apps/web/src/lib/reading/sysml'
 import { firstDifference } from '../canonical'
 import { loadCore } from '../index'
 import type { Core } from '../index'
-import { METACLASSES, broken, corpusViews, filterOf, importedViews, namesOf, parsed, pick, piecesOf, recorded, seeded } from './sysmlTexts'
+import { METACLASSES, broken, corpusViews, filterOf, importedViews, namesOf, parsed, pick, piecesOf, recorded, seeded, sysmlTexts } from './sysmlTexts'
 import type { Read } from './sysmlTexts'
 
 let core: Core
@@ -526,5 +527,267 @@ view v : Middle;`
   ])('takes the alias %s, or refuses it, as the reference does', (alias) => {
     const ws = workspaceOf([], view({ metaclass: 'ViewUsage' }))
     expect(edited(ws, { aliases: [alias] })).not.toHaveProperty('unported')
+  })
+})
+
+// --- the import.
+
+/** Reads a text, or a folder's files, for the import in both, with the workspace's other texts, and compares all of it. */
+function importCompared(from: string | readonly SysmlFile[], context: readonly string[], what: string): { became: 'read' | 'refused' | 'unported'; read?: SysmlRead; why?: string } {
+  const ours = core.sysml.diagram(from, context)
+  if ('unported' in ours) return { became: 'unported', why: ours.unported }
+  // What the web app's worker answers (`answerSysml`), as its message carries it.
+  const said = answerSysml(from, context)
+  const theirs = 'error' in said ? { refused: said.error } : { read: said.read }
+  const [a, b] = [JSON.stringify(ours), JSON.stringify(theirs)]
+  if (a !== b) {
+    let at = 0
+    while (a[at] === b[at]) at++
+    const place = firstDifference(ours, theirs) ?? `the order of keys: ${a.slice(Math.max(0, at - 60), at + 60)} ≠ ${b.slice(Math.max(0, at - 60), at + 60)}`
+    expect.fail(`${what}: ${place}\n${typeof from === 'string' ? from.slice(0, 6000) : JSON.stringify(from).slice(0, 6000)}`)
+  }
+  return 'error' in said ? { became: 'refused', why: said.error } : { became: 'read', read: said.read }
+}
+
+/** A tally of what was read, so that the texts show each thing the import makes. */
+function tally() {
+  const count = { read: 0, refused: 0, unported: 0, boxes: 0, lines: 0, placed: 0, kept: 0, views: 0, frames: 0, referred: 0 }
+  const boxes = new Set<string>()
+  const lines = new Set<string>()
+  const why = new Map<string, number>()
+  const add = ({ became, read, why: words }: ReturnType<typeof importCompared>) => {
+    count[became]++
+    if (became === 'unported') why.set(words!, (why.get(words!) ?? 0) + 1)
+    if (read === undefined) return
+    const { diagram } = read
+    count.boxes += diagram.elements.length
+    count.lines += diagram.relationships.length
+    count.placed += Object.keys(read.places).length
+    count.kept += read.kept
+    count.views += diagram.sysmlViews?.length ?? 0
+    count.frames += (diagram.boundary ? 1 : 0) + (diagram.enclosing ? 1 : 0)
+    count.referred += Object.keys((diagram as { referred?: object }).referred ?? {}).length
+    for (const one of diagram.elements) boxes.add(one.sysml?.metaclass ?? 'none')
+    for (const one of diagram.relationships) lines.add(one.sysml?.metaclass ?? 'none')
+  }
+  return { count, boxes, lines, why, add }
+}
+
+function expectFloors(count: Record<string, number>, floors: Record<string, number>) {
+  for (const [what, floor] of Object.entries(floors)) expect(count[what], what).toBeGreaterThan(floor)
+}
+
+/** A text with some of what its layout says changed: another number, name, word or kind, a row twice, a row left out. */
+function redrawn(random: () => number, text: string): string {
+  const start = text.indexOf('package DiagramLayouts')
+  const head = text.slice(0, start)
+  let lines = text.slice(start).split('\n')
+  const values = [...text.matchAll(/"(?:[^"\\]|\\.)*"/g)].map((found) => found[0])
+  const odd = ['""', '"none"', '"boundary"', '"enclosing"', '"softwareSystem"', '"container"', '"component"', '"person"', '"box"', '"context"', '"deployment"', '"sysmlInterconnection"', '"red"', '"dashed"', '"e1"', '"e2"', '"folder"', '"stickyNote"', '"ports"', '"aws lambda aws"', '1', '-2.5', 'true', 'false', 'null', '(1, 2)']
+  for (let i = 0; i < 1 + Math.floor(random() * 4); i++) {
+    const roll = random()
+    const spots = lines.flatMap((line, at) => (/=|^\s*\("/.test(line) && !line.includes('attribute') ? [at] : []))
+    if (spots.length === 0) break
+    const at = pick(random, spots)
+    const line = lines[at]!
+    if (roll < 0.5) lines[at] = line.replace(/"(?:[^"\\]|\\.)*"/, () => (random() < 0.7 && values.length > 0 ? pick(random, values) : pick(random, odd)))
+    else if (roll < 0.65) lines[at] = line.replace(/-?\d+(\.\d+)?/, () => pick(random, ['0', '-12', '7.25', '1e3', '.5', '100000']))
+    else if (roll < 0.75) lines[at] = line.replace(/= [^(;]*;/, () => `= ${pick(random, odd)};`)
+    else if (roll < 0.85 && !/\($/.test(line)) lines = lines.filter((_, one) => one !== at)
+    else {
+      // A box's row said again, with something else in it.
+      const from = lines.findIndex((one) => /^ {4}metadata Diagram(Box|Line|Row|View|Message|Layout) \{$/.test(one) && random() < 0.5)
+      if (from >= 0) {
+        const to = lines.indexOf('    }', from)
+        const block = lines.slice(from, to + 1).map((one) => (random() < 0.3 && values.length > 0 ? one.replace(/"(?:[^"\\]|\\.)*"/, () => pick(random, random() < 0.5 ? values : odd.slice(0, 20))) : one))
+        lines = [...lines.slice(0, to + 1), ...block, ...lines.slice(to + 1)]
+      }
+    }
+  }
+  // A frame of the diagram, and one around it: a system or a container whose members stand on it.
+  for (const role of ['boundary', 'enclosing']) {
+    const kinds = lines.flatMap((line, at) => (/^ {8}kind = /.test(line) ? [at] : []))
+    if (kinds.length === 0 || random() < 0.6) continue
+    const at = pick(random, kinds)
+    lines = [...lines.slice(0, at), `        kind = "${pick(random, ['softwareSystem', 'container', 'container', 'component'])}";`, `        role = "${role}";`, ...lines.slice(at + 1)]
+  }
+  return head + lines.join('\n')
+}
+
+describe('SysML v2 text read for the import in the core against the reference (#119)', { timeout: 600_000 }, () => {
+  it('reads every text of the reference’s tests into the same boxes, lines, views, places and texts kept', () => {
+    const { count, boxes, lines, why, add } = tally()
+    for (const [n, text] of sysmlTexts().entries()) add(importCompared(text, [], `text ${n}`))
+    console.log('texts imported:', JSON.stringify(count), 'boxes of', boxes.size, 'kinds, lines of', lines.size, [...why])
+    // Floors a little below what was measured on 2026-12-22, never lowered, here and below.
+    expectFloors(count, { read: 3440, refused: 435, boxes: 17_700, lines: 4700, placed: 800, kept: 5950, views: 330, frames: 2, referred: 36 })
+    expect(count.unported).toBe(0)
+    expect([boxes.size, lines.size], 'kinds of boxes, of lines').toEqual([45, 22])
+  })
+
+  it('reads seeded broken variants of them, alone and with other texts of the workspace beside them', () => {
+    const random = seeded(141)
+    const { count, boxes, lines, why, add } = tally()
+    const texts = sysmlTexts()
+    const pieces = piecesOf(texts.map((text) => ({ text, kerml: false })))
+    for (const [n, text] of texts.entries()) {
+      if (text.length > 20_000) continue
+      for (let i = 0; i < 6; i++) {
+        const variant = broken(random, { text, kerml: false }, pieces)
+        const context = random() < 0.7 ? [] : Array.from({ length: 1 + Math.floor(random() * 3) }, () => pick(random, texts)).filter((one) => one.length < 20_000)
+        add(importCompared(variant.text, context, `text ${n}, ${variant.how}, ${context.length} beside it`))
+      }
+    }
+    console.log('broken texts imported:', JSON.stringify(count), 'boxes of', boxes.size, 'kinds, lines of', lines.size, [...why])
+    expectFloors(count, { read: 10_500, refused: 12_500, boxes: 40_500, lines: 7400, placed: 2200, kept: 17_300, views: 960, frames: 10, referred: 100 })
+    expect(count.unported).toBe(0)
+  })
+
+  it('reads what the package at the end of a text says of the drawing, changed at random, as the reference does', () => {
+    const random = seeded(142)
+    const { count, why, add } = tally()
+    for (const [n, text] of sysmlTexts().entries()) {
+      if (!text.includes('package DiagramLayouts') || text.length > 20_000) continue
+      for (let i = 0; i < 12; i++) add(importCompared(redrawn(random, text), [], `text ${n}, drawn otherwise`))
+    }
+    console.log('layouts changed:', JSON.stringify(count), [...why])
+    expectFloors(count, { read: 8000, boxes: 40_000, lines: 12_000, placed: 8700, kept: 6100, views: 800, frames: 890, referred: 90 })
+    expect([...why.keys()]).toEqual(['a frame of a diagram that two rows of its text say something of'])
+    expect(count.unported).toBeLessThan(15)
+  })
+
+  it('reads the files of a folder as one model, and says which one does not read', () => {
+    const random = seeded(150)
+    const { count, why, add } = tally()
+    const texts = sysmlTexts().filter((text) => text.length < 5000)
+    const names = ['a.sysml', 'b.sysml', 'B.sysml', 'src/a.sysml', 'src/lib/z.sysml', 'ä.sysml', '😀.sysml', '￮.sysml', 'model 2.sysml', 'model 10.sysml']
+    const inFile = new Set<string>()
+    for (let i = 0; i < 3000; i++) {
+      const from = Math.floor(random() * names.length)
+      const files = Array.from({ length: 1 + Math.floor(random() * 4) }, (_, n) => {
+        const text = pick(random, texts)
+        return { name: names[(from + 3 * n) % names.length]!, text: random() < 0.15 ? broken(random, { text, kerml: false }, []).text : random() < 0.1 ? text.replaceAll('\n', '\r\n') : random() < 0.1 ? text.trimEnd() : text }
+      })
+      const said = importCompared(files, random() < 0.8 ? [] : [pick(random, texts)], `folder ${i}`)
+      add(said)
+      if (said.became === 'refused') inFile.add(said.why!.replace(/,.*$/s, ''))
+    }
+    console.log('folders imported:', JSON.stringify(count), [...inFile], [...why])
+    expectFloors(count, { read: 1760, refused: 1180, boxes: 13_700, lines: 2680, placed: 510, kept: 5450, views: 320, referred: 45 })
+    expect(count.unported).toBe(0)
+    expect(inFile.size, 'files said not to read').toBe(names.length)
+  })
+
+  const DRAWN = 'package DiagramLayouts {\n    metadata def DiagramLayout;\n'
+  const box = (element: string, id: string, more = '') => `    metadata DiagramBox { element = "${element}"; id = "${id}"; kind = "container"; ${more} }\n`
+
+  it('takes the frames of a diagram out of its boxes, one around the other, as the text’s rows say', () => {
+    const text = 'part shop { part web { part page; part cart; } part store; }\npart buyer;\n'
+    const read = (...rows: string[]) => importCompared(`${text}${DRAWN}${rows.join('')}}\n`, [], rows.join('')).read?.diagram
+    const boundary = 'role = "boundary";'
+    const enclosing = 'role = "enclosing";'
+    const both = read(box('shop::web', 'web', boundary), box('shop', 'shop', enclosing))
+    expect(both).toMatchObject({ boundary: { id: 'web', kind: 'container', name: 'web' }, enclosing: { id: 'shop' } })
+    expect(both!.boundary!.members).toHaveLength(2)
+    expect(both!.elements.map((one) => one.name)).toEqual(['page', 'cart', 'store', 'buyer'])
+    expect(read(box('shop', 'shop', enclosing), box('shop::web', 'web', boundary))).toMatchObject({ boundary: { id: 'web' }, enclosing: { id: 'shop' } })
+    // The box around cannot stand in the boundary, nor be one alone, nor a frame be a part.
+    expect(read(box('shop::web', 'web', enclosing), box('shop', 'shop', boundary))).not.toHaveProperty('enclosing')
+    expect(read(box('shop', 'shop', enclosing))).not.toHaveProperty('enclosing')
+    expect(read(box('shop', 'shop', boundary), box('buyer', 'buyer', boundary))).toMatchObject({ boundary: { id: 'buyer' } })
+    expect(read(`    metadata DiagramBox { element = "shop"; id = "shop"; kind = "component"; ${boundary} }\n`)).not.toHaveProperty('boundary')
+  })
+
+  it('names a box by the row that says its id first, and gives a box whose id is taken another', () => {
+    const text = 'part a;\npart b;\npart c;\n'
+    const read = (...rows: string[]) => importCompared(`${text}${DRAWN}${rows.join('')}}\n`, [], rows.join('')).read!.diagram.elements.map((one) => one.id)
+    expect(read(box('b', 'e1'))).toEqual(['e4', 'e1', 'e3'])
+    expect(read(box('a', 'e4'), box('b', 'e4'), box('c', 'e2'))).toEqual(['e4', 'e5', 'e2'])
+    expect(read(box('a', 'x'), box('a', 'y'), box('c', 'no id'), box('d', 'd'))).toEqual(['x', 'e2', 'e3'])
+  })
+
+  it('says it does not read what the reference throws on or gets wrong, instead of another answer', () => {
+    const unported = (text: string) => {
+      const said = core.sysml.diagram(text)
+      return 'unported' in said ? said.unported : JSON.stringify(said)
+    }
+    const boundary = box('a', 'a', 'role = "boundary";')
+    expect(unported(`part a { part b; }\npart c;\n${DRAWN}${boundary}${boundary}}\n`)).toBe('a frame of a diagram that two rows of its text say something of')
+    expect(unported(`part a;\npackage DiagramLayouts {\n metadata def DiagramLayout;\n metadata DiagramLayout { viewName = ""; boxes = (("a", 1e999, 0, 1, 1)); }\n}\n`)).toBe('a layout with a number past the greatest there is')
+    // The reference throws on a lifeline that is the frame of its diagram.
+    const lifelines = new Set<string>()
+    for (const one of sysmlTexts().filter((said) => said.length < 3000 && !said.includes('DiagramLayouts'))) {
+      const said = importCompared(one, [], 'a text').read?.diagram
+      if (said === undefined || !('referred' in said)) continue
+      for (const element of said.elements.slice(0, 12)) {
+        const name = element.sysml?.origin?.qualifiedName
+        if (name !== undefined) lifelines.add(importCompared(`${one}\n${DRAWN}${box(name, 'frame', 'role = "boundary";')}}\n`, [], name).why ?? 'read')
+      }
+    }
+    expect(lifelines).toEqual(new Set(['read', 'a lifeline that is the frame of its diagram, which the reference fails on in its engine\'s words']))
+    const two = core.sysml.diagram([{ name: 'a', text: 'part a;' }, { name: 'a', text: 'part' }])
+    expect(two).toEqual({ unported: 'a folder with two files of one name' })
+    expect(core.sysml.diagram([])).toEqual({ refused: 'There is no .sysml file to import.' })
+  })
+
+  it('reads statements that say almost what a line, a message or a view says as the reference does', () => {
+    type Sequences = { referred?: Record<string, { interaction: { fragments: { sysml?: { follows?: string[] } }[] } }> }
+    const read = (text: string, context: string[] = []) => importCompared(text, context, text).read!.diagram as Omit<Diagram, 'referred'> & Sequences
+    const metaclasses = (text: string) => read(text).relationships.map((one) => one.sysml?.metaclass)
+
+    // A message follows another of its own sequence, not one of the sequence beside it.
+    const sequences = (first: string) => `occurrence def A {\n part a; part b;\n message m1 from a to b;\n message m2 from b to a;\n}\noccurrence def B {\n part a; part b;\n message m3 from a to b;\n message m4 from b to a;\n first ${first} then m4;\n}\n`
+    const follows = (first: string) => Object.values(read(sequences(first)).referred!).map((one) => one.interaction.fragments.map((message) => message.sysml?.follows))
+    expect(follows('m3')).toEqual([[undefined, undefined], [undefined, ['m3']]])
+    expect(follows('A::m1')).toEqual([[undefined, undefined], [undefined, undefined]])
+
+    // A second node of no name is the second of its name in the layout, or the one after those the text names.
+    const twice = (more: string, second: string) => {
+      const text = `action def Route {\n first start;\n then decide;\n if near then walk;\n else ride;\n action walk;\n then decide;\n if wet then ride;\n else done;\n action ride;\n${more}}\npackage DiagramLayouts {\n metadata def DiagramLayout;\n metadata DiagramLayout { viewName = "Route"; boxes = (("Route::decide", 10, 0, 60, 60), ("${second}", 20, 0, 60, 60)); }\n}\n`
+      const said = importCompared(text, [], text).read!
+      return said.diagram.elements.filter((one) => one.name === 'decide').map((one) => said.places[one.id]?.x)
+    }
+    expect(twice('', 'Route::decide2')).toEqual([10, 20])
+    expect(twice('', 'Route::decide3')).toEqual([10, undefined])
+    expect(twice(' action decide2;\n', 'Route::decide3')).toEqual([10, 20])
+
+    // What verifies and derives does it in these words alone; with more in them they are kept text.
+    const verify = (objective: string) => metaclasses(`requirement r;\npart a { verification { ${objective} } }\n`)
+    expect(verify('objective { verify r; }')).toEqual(['Verify'])
+    for (const more of ['objective o { verify r; }', 'objective : r { verify r; }', 'objective { }', 'objective { verify r; doc /* d */ }']) expect(verify(more), more).toEqual([])
+    const derive = (ends: string) => metaclasses(`requirement r1;\nrequirement r2;\nrequirement r3;\n#derivation connection { ${ends} }\n`)
+    const original = 'end #original ::> r1;'
+    expect(derive(`${original} end #derive ::> r2; end #derive ::> r3;`)).toEqual(['Derivation', 'Derivation'])
+    for (const more of ['end ::> r3;', 'doc /* d */', 'end #original ::> r3;', 'end #derive x ::> r3;', '#derive ::> r3;']) expect(derive(`${original} end #derive ::> r2; ${more}`), more).toEqual([])
+
+    // An end stops at the first step that is no box in the one before, whatever comes after it.
+    const chained = read('part a : A {\n part def In { part y; }\n}\npart def A { part x : a::In; }\npart b;\nconnect a.x.y to b;\n')
+    expect(chained.relationships.filter((one) => one.sysml?.metaclass === 'ConnectionUsage').map((one) => one.from)).toEqual([chained.elements.find((one) => one.name === 'a')!.id])
+
+    // A connection's flows name its ends as its definition does where that has two, else source and target.
+    const flows = (ends: string[], from: string, to: string) =>
+      read(`connection def L { ${ends.map((end) => `end part ${end};`).join(' ')} }\nitem def X;\npart a;\npart b;\nconnection c : L connect a to b {\n flow of X from ${from}.x to ${to}.x;\n}\n`).relationships.find((one) => one.sysml?.metaclass === 'ConnectionUsage')?.sysml?.flows?.length
+    expect(flows(['one', 'two'], 'one', 'two')).toBe(1)
+    expect(flows(['one', 'two', 'three'], 'one', 'two')).not.toBe(1)
+    expect(flows(['one', 'two', 'three'], 'source', 'target')).toBe(1)
+
+    // What a view's filter lets through can be said by another text of the workspace.
+    const own = 'package P {\n import Lib::*;\n part a { @Hard; }\n part b;\n view v { expose P::*; filter @Safety; }\n}\n'
+    const lib = 'package Lib {\n metadata def Safety;\n metadata def Hard :> Safety;\n}\n'
+    const shown = (context: string[]) => JSON.stringify(read(own, context).sysmlViews)
+    expect(shown([lib])).not.toBe(shown([]))
+    expect(shown([lib, own])).toBe(shown([lib]))
+    expect(shown([lib, 'part'])).toBe(shown([]))
+  })
+
+  it('reads boxes in boxes as deep as the reference, or says that it does not', () => {
+    for (const deep of [10, 100, 250, 400, 480]) {
+      const text = `${'part a { '.repeat(deep)}part b;${' }'.repeat(deep)}`
+      const said = importCompared(text, [], `${deep} deep`)
+      if (deep <= 250) expect(said.became, `${deep} deep`).toBe('read')
+      importCompared(`part x { ${text} } view v { expose x::**; filter @SysML::PartUsage; }`, [text], `${deep} deep, a view of it`)
+      importCompared(`action def x { ${'action a { '.repeat(deep)}first start; then done;${' }'.repeat(deep)} }`, [], `${deep} actions deep`)
+      importCompared(`requirement x { ${'requirement a { '.repeat(deep)}doc /* d */${' }'.repeat(deep)} }`, [], `${deep} requirements deep`)
+    }
   })
 })

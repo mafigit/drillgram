@@ -2,7 +2,6 @@
   "arrange_diagram",
   "check_tutorial_step",
   "import_diagram",
-  "import_sysml",
   "list_tutorials",
   "load_tutorial_checkpoint",
   "solve_tutorial_step",

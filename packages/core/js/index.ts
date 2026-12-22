@@ -213,6 +213,78 @@ export interface CoreKeeping {
   home(request: { op: string } & Record<string, unknown>): WorkStep
 }
 
+/** A STUN or TURN server, as the room names it. */
+export type IceServer = { urls: string | string[]; username?: string; credential?: string }
+
+/** What a room is opened as (#120, src/room). `now`: the client's clock, in milliseconds. */
+export type RoomOpening =
+  | { as: 'live'; now: number }
+  | { as: 'host'; now: number; room: string; secret: string; name: string; workspace: string }
+  | { as: 'guest'; now: number; room: string; name: string; key: boolean }
+
+/** What a client tells a room: what happened to a socket, a direct connection or a wait, and what its user does. */
+export type RoomInput =
+  | { do: 'dialled'; socket: number }
+  | { do: 'heard'; socket: number; text: string }
+  | { do: 'hungUp'; socket: number; code?: number }
+  | { do: 'unsealed'; way: number; piece: number; text: string | null }
+  | { do: 'signal'; way: number; data: unknown }
+  | { do: 'connected' | 'noWay' | 'disconnected'; way: number }
+  | { do: 'arrived'; way: number; text: string }
+  | { do: 'waited'; wait: number }
+  | { do: 'point'; at?: unknown }
+  | { do: 'select'; selection?: unknown }
+  | { do: 'entries'; after: number; entries: readonly unknown[] }
+  | { do: 'moved'; head: number }
+  | { do: 'answered'; request: number; data: unknown }
+  | { do: 'refused'; request: number; status?: number }
+  | { do: 'read'; request: number; after: number }
+  | { do: 'append'; request: number; after: number; entries: readonly unknown[] }
+  | { do: 'clear'; request: number }
+  | { do: 'stop' }
+
+/** What a room has its client do, in order. */
+export type RoomOutput =
+  | { do: 'dial'; socket: number; room?: string; within?: number; word: string; every: number }
+  | { do: 'send'; socket: number; message: { type: string; to?: string; data?: unknown } & Record<string, unknown>; seal?: true }
+  | { do: 'hangUp'; socket: number }
+  | { do: 'unseal'; way: number; piece: number; data: string }
+  | { do: 'connect'; way: number; offers: boolean; ice: IceServer[]; within: number }
+  | { do: 'signalled'; way: number; data: unknown }
+  | { do: 'say'; way: number; frames: string[] }
+  | { do: 'disconnect'; way: number }
+  | { do: 'wait'; wait: number; milliseconds: number }
+  | { do: 'state'; state: 'off' | 'starting' | 'on' }
+  | { do: 'people'; people: unknown[]; you: string }
+  | { do: 'pointer' | 'selection'; from: string; at?: unknown }
+  | { do: 'nobody' }
+  | { do: 'entries'; after: number; entries: unknown[] }
+  | { do: 'kept'; head: number; entries: unknown[] }
+  | { do: 'role'; role?: string }
+  | { do: 'read'; request: number; after: number }
+  | { do: 'append'; request: number; after: number; entries: unknown[] }
+  | { do: 'wrote' | 'moved' }
+  | { do: 'joined'; workspace: string; you: string }
+  | { do: 'answered'; request: number; data: unknown }
+  | { do: 'refused'; request: number; status: number }
+  | { do: 'failed' | 'ended' | 'odd' | 'unported'; why: string }
+
+/** Working together (#120, src/room): js/room.ts is the client on top. */
+export interface CoreRooms {
+  open(opening: RoomOpening): { room: number; outputs: RoomOutput[] }
+  give(room: number, now: number, input: RoomInput): { outputs: RoomOutput[] }
+  /** Of a room by account: this client's seat, and whom it talks to directly and through the room. */
+  ways(room: number): { seat: string; direct: string[]; relayed: string[] }
+  /** Lets go of a room; what it had open is the client's to close. */
+  free(room: number): void
+  /** How many rooms are open. */
+  kept(): number
+  /** The room for the handshake: somebody said something (`onMessage`, a work). */
+  heard(told: { room: string; seats: readonly unknown[]; from: unknown; text: string }): WorkStep
+  /** A rule that needs neither room nor step, by its `op`. */
+  rule(asked: { op: string } & Record<string, unknown>): unknown
+}
+
 export interface Core {
   /** The workspace after an event. `request` may be the JSON text of `{ workspace, event }` already. */
   apply(request: { workspace: Workspace; event: WorkspaceEvent } | string): CoreAnswer
@@ -235,6 +307,8 @@ export interface Core {
   logs: CoreLogs
   /** Workspaces kept without a server (`browserServer`, `folderServer`, #120); js/keeping.ts has them on top. */
   keeping: CoreKeeping
+  /** Working together: who is told what, and which way (`liveSharing`, `hostSharing`, `joinSharing`, the room; #120); js/room.ts has them on top. */
+  rooms: CoreRooms
   /** The works that wait for their client's next step. */
   works: CoreWorks
   /** The outline of a box of a shape at a size (`boxShape`, apps/web shapes.ts, #116); nothing for a shape it does not know. */
@@ -807,6 +881,13 @@ interface CoreExports {
   keep_rule(pointer: number, length: number): bigint
   keep_copy(pointer: number, length: number): bigint
   home_ask(pointer: number, length: number): bigint
+  room_open(pointer: number, length: number): bigint
+  room_give(pointer: number, length: number): bigint
+  room_ways(pointer: number, length: number): bigint
+  room_free(pointer: number, length: number): bigint
+  room_kept(pointer: number, length: number): bigint
+  room_heard(pointer: number, length: number): bigint
+  room_rule(pointer: number, length: number): bigint
   work_give(pointer: number, length: number): bigint
   work_free(pointer: number, length: number): bigint
   work_kept(pointer: number, length: number): bigint
@@ -965,6 +1046,15 @@ export async function loadCore(source: BufferSource | Response | PromiseLike<Res
       file: (name, entries, at) => answered<string>(ask(core.keep_rule, { op: 'file', name, entries, at })),
       copy: (start) => answered<WorkStep>(ask(core.keep_copy, start)),
       home: (request) => answered<WorkStep>(ask(core.home_ask, request)),
+    },
+    rooms: {
+      open: (opening) => answered(ask(core.room_open, opening)),
+      give: (room, now, input) => answered(ask(core.room_give, { room, now, input })),
+      ways: (room) => answered(ask(core.room_ways, { room })),
+      free: (room) => void answered<object>(ask(core.room_free, { room })),
+      kept: () => answered<{ kept: number }>(ask(core.room_kept, '')).kept,
+      heard: (told) => answered<WorkStep>(ask(core.room_heard, told)),
+      rule: (asked) => answered(ask(core.room_rule, asked)),
     },
     works: {
       give: (work, given) => answered<WorkStep>(ask(core.work_give, { work, given })),

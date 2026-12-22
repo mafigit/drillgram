@@ -186,6 +186,7 @@ Every change is test-driven. No production code without a failing test that dema
 - A rule of `lib/browserServer.ts`, `lib/folderServer.ts`, `lib/homeLists.ts` or `lib/workspaceLog.ts`
   that changes, changes in the core as well (`packages/core/src/keeping/`, `workspace_log.rs`): their
   specs run on both, and the core's side-by-side checks fail on a difference ([core.md](core.md)).
+  So does a rule of `collab/` (`packages/core/src/room/`): who is told what, which way, what is taken.
 - `bin/ci-check all` is the full check, all that CI runs: the server's tests, unit tests, typecheck
   and every journey, in the official Playwright image built from `apps/web/e2e/Dockerfile`, without
   network. It needs Docker. Before you push, run `bin/ci-check`: only the parts that what changed

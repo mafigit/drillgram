@@ -217,7 +217,7 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    (`DRILLGRAM_LESSON_SEEDS`, 30 of each of three kinds). After each call the answer, the
    workspace, the log with who made what, the view, panel and preview and the bookmarks are
    compared.
-13. `js/__tests__/keeping*.spec.ts`: workspaces kept without a server (#120, below) against
+17. `js/__tests__/keeping*.spec.ts`: workspaces kept without a server (#120, below) against
    apps/web's `browserServer`, `folderServer`, `homeLists`, `storedOutbox` and `chooseFolder`. The
    reference's own specs run on the core as they are, `home.json` and `log.json` among them
    (`keepingReference`). `keeping.spec.ts` plays schedules by seed on both side by side
@@ -231,6 +231,22 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    two tabs that lose answers. `KEEP_COUNTS=1` prints the counts, `KEEP_SEEDS=2500` plays more.
    `sideBySide.ts` is what such checks share: the shortest schedule that still fails, and how much of
    the reference ran.
+18. `js/__tests__/room*.spec.ts`: working together (#120, below) against apps/web's `collab/`. The
+   reference's own specs of `Mesh`, `HostSession`, `GuestSession`, the room for the handshake
+   (`rooms.json` among them), the selections shown and the name run on the core as they are
+   (`roomReference`, `roomClasses.ts`). `room.spec.ts` plays schedules by seed in one net with the
+   reference's browsers and in one with the core's (`roomWorld.ts`: the server's rooms, sockets and
+   direct connections in memory, where everything on its way waits for a step to deliver it, so that
+   it comes late, in another order or never; up to eleven in a workspace's room and more guests than
+   a session takes; a server that starts again, connections that break on one side first, browsers
+   without WebRTC, broken frames and messages nobody means) and compares, after each step, every word
+   to the server and to each other, everything told and everything shown. Every branch of the
+   reference must be taken but those named there. On the core alone it holds the laws: when all has
+   come to rest everybody reaches everybody by one way, the same from both ends, at most 7 directly,
+   and nobody waits for an offer that will not come; people are the same everywhere and each pointer
+   where its owner's came to rest; nothing of a viewer's is taken; what a guest was told is written
+   is in the log, once; and who leaves leaves no socket, connection, timer or room behind.
+   `ROOM_COUNTS=1` prints the counts, `ROOM_SEEDS=2500` plays more.
 
 "The same" is `js/canonical.ts`: keys sorted, except in records whose order the model keeps
 (positions, sizes, …: `RECORDS`), where the order is compared too.
@@ -630,6 +646,82 @@ own dotless i).
 counted, but is not in the file; the next look takes that for a file written anew and starts the log
 again after a "cleared". No version of the app writes such an entry. A mark on the file
 `__proto__.drillgram.json` is not kept.
+
+## Working together (#120, stage 2.5)
+
+`src/room/` decides who is told what, and which way (apps/web `collab/`). Three machines behind a
+handle, as the log's client is one: in the room of a workspace by account (`live.rs`, `mesh.rs`:
+`live.ts`, `mesh.ts`), sharing a workspace by a link (`host.rs`) and joining it (`guest.rs`:
+`sharing.ts`, `session.ts`). Under all of them the way to one other browser (`way.rs`: `frames.ts`,
+`relay.ts`) and what is believed of a message (`said.rs`). Beside them the room for the handshake
+(`meeting.rs`: `rooms.ts`), which has no state and is a work (above), as it asks for a hash and for
+servers on its way. `js/room.ts` is the client for the web, with the reference's own interfaces; the
+web app does not use it yet (stage 3).
+
+`room_open` `{as, now, …}` gives `{room, outputs}`: `live`; `host` with `room`, `secret`, `name`,
+`workspace`; `guest` with `room`, `name`, `key` (whether the link has one that seals).
+`room_give` `{room, now, input}` gives `{outputs}`, to be carried out in order. `room_ways` `{room}`
+says whom a room by account talks to directly and through the room, `room_free` lets go, `room_kept`
+counts. Each time of sharing is a room of its own. A guest that gives up before it `joined` is let go
+of, not stopped.
+
+| Input (`do`) | |
+|---|---|
+| `dialled`, `heard` `{text}`, `hungUp` `{code?}`; each `{socket}` | A socket opened, said something, closed (or never opened) |
+| `signal` `{way, data}` | A piece of this side's handshake, for the other. Its outputs are only `send`, and wait for nothing |
+| `connected`, `noWay`, `arrived` `{text}`, `disconnected`; each `{way}` | A direct connection opened, was not to be had, brought a frame, broke. After `noWay` and `disconnected` the way is over |
+| `unsealed` `{way, piece, text}` | What `unseal` gave; null: not sealed with this key |
+| `waited` `{wait}` | A wait is over |
+| `point` `{at?}`, `select` `{selection?}`, `entries` `{after, entries}`, `stop` | What the user does |
+| `moved` `{head}`; `answered` `{request, data}`, `refused` `{request, status?}` | A host: its editor wrote; its log answered what a guest asked |
+| `read`, `append`, `clear`; each `{request, …}` | A guest's editor asks the log |
+
+| Output (`do`) | |
+|---|---|
+| `dial` `{socket, room?, within?, word, every}` | Open a socket: to the named room of a session, or to the workspace's; give up after `within`; say `word` every so often |
+| `send` `{socket, message, seal?}`, `hangUp` `{socket}` | In order, also behind what is still being sealed. `seal`: its `data` is sealed first |
+| `unseal` `{way, piece, data}` | |
+| `connect` `{way, offers, ice, within}`, `signalled` `{way, data}`, `say` `{way, frames}`, `disconnect` `{way}` | Make a direct connection, give it a piece of the handshake, send frames over it as they are, close it |
+| `wait` `{wait, milliseconds}` | One that no longer matters is not taken back: `waited` then does nothing |
+| `state`, `people` `{people, you}`, `pointer` and `selection` `{from, at?}`, `nobody` | What to show |
+| `entries`, `kept`, `role` `{role?}` | A room by account: changes of another, what the log kept, this user's role (none: no member any more) |
+| `read`, `append`; each `{request, …}`, `wrote` | A host: ask the log; a guest wrote to it |
+| `joined`, `moved`, `answered`, `refused`, `ended` `{why}` | A guest |
+| `failed` `{why}`; `odd`, `unported` | It did not begin; the reference throws here; it reads this and the core does not |
+
+**What stays the client's**, and why: sockets, WebRTC (`peer.ts` but its frames) and timers are the
+platform's; so are the seal (AES-GCM), the hash of a secret and new keys and secrets, which are the
+platform's cryptography and its randomness, and the addresses and links, which are the page's. The
+name kept for the next time (`name.ts`) is a key in a storage. `signal.ts` is glue: what it had of
+rules, its times and its word, comes with `dial`. Whether a selected card is on the open diagram the
+client says (`selectionsShown`). A direct connection carries the core's frames, so `peer.ts` gives
+up cutting and joining them when the web app takes this (stage 3).
+
+A pointer that is heard costs 13 µs, one said to nine others 53 µs, and the largest batch (500
+entries, 150 kB) said to nine others through the room 20 ms, where the reference needs 2: frames go
+out as texts of JSON in JSON. An ordinary change is one entry.
+
+**Different on purpose.** A host that stops and shares again while its old seat is being asked for
+again asks for the old room with the new secret in the reference, is refused, and asks for ever
+while nobody finds it; here each time of sharing knows its own room. A message of the server that
+is not in its form is passed over, where the reference throws inside the handler of a socket, which
+comes to the same. A piece of a handshake without `data` is given on as null.
+
+**Known and left**, in both:
+
+- `stop` while a host waits for its seat makes `start` throw a `TypeError`, and the seat stays taken
+  until the page goes (`odd`). In the moment the secret is hashed a `stop` is lost. A `stop` while the
+  seat is asked for again leaves the socket of the seat it then gets open.
+- A guest that seeks a direct way does not hear that the room or the host went: it waits up to 18
+  seconds, then says `noWay`. One whose session ends before it is welcomed is told so twice: `ended`
+  and `failed`.
+- A guest that is told goodbye through the room leaves its socket for the server to close.
+- A guest that leaves while a sealed piece is being opened takes that piece still: people or a
+  pointer are shown after it left.
+- Twelve guests are what the room for the handshake holds; who talks directly has left it, so a
+  session can have more. From the ninth person on colours are given twice.
+- A guest believes its host: a pointer without `from`, which no version sends, is shown under an
+  empty name (under `undefined` in the reference).
 
 ## The session and its commands (#114)
 

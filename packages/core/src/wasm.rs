@@ -386,6 +386,55 @@ pub unsafe extern "C" fn work_kept(ptr: *const u8, len: usize) -> u64 {
     unsafe { ask(ptr, len, crate::steps::kept_json) }
 }
 
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn room_open(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::room::open_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn room_give(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::room::give_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn room_ways(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::room::ways_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn room_free(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::room::free_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn room_kept(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::room::kept_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn room_rule(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::room::rule_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn room_heard(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::room::heard_json) }
+}
+
 #[derive(Deserialize)]
 struct BoxShapeRequest {
     shape: String,

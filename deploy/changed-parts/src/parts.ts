@@ -26,7 +26,7 @@ const UNIT = { unit: true, projects: [] }
 const NOTHING = { unit: false, projects: [] }
 
 /** The folders of packages/core/src the web app does not call; `parts.spec.ts` holds it. */
-export const UNCALLED = ['display', 'import', 'keeping', 'ocl', 'scene', 'session', 'sysml_text', 'text', 'tutorial']
+export const UNCALLED = ['display', 'import', 'keeping', 'ocl', 'room', 'scene', 'session', 'sysml_text', 'text', 'tutorial']
 
 /** The first rule that names a file holds. */
 const RULES: readonly Rule[] = [

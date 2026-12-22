@@ -42,6 +42,7 @@ pub mod ocl;
 pub mod opened;
 pub mod overview;
 pub mod profile;
+pub mod room;
 pub mod scene;
 pub mod session;
 pub mod steps;

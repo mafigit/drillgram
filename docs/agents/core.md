@@ -1157,7 +1157,9 @@ The answer is the view that is open then and, for all but Compose, the report.
 - **A port on a box that stands in or on that port** would be a part of itself. `validateDiagram`
   refuses it, and PlantUML's reader keeps what the text says first and counts the rest. Until
   2026-12-23 both let it through, so a log may hold it: `withPortsFreed` (`imported::read`) takes
-  such ports off their boxes when the event is played, and nothing else of the import is lost.
+  such ports off their boxes when the event is played, and nothing else of the import is lost. An
+  exported file and a checkpoint that hold such ports are mended the same way when they are read
+  (`withPortsOffThemselves`, `loaded.rs`).
 
 Slice 3c sized the cards (`text/card.rs`, Text layout above): every tool of slices 2, 3a and 3b
 that places or sizes a card answers for every kind of card, Markdown, UML, SysML, code elements

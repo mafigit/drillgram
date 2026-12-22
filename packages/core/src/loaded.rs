@@ -224,7 +224,8 @@ fn alike(a: &Value, b: &Value) -> bool {
 /// `mended`: cards a view may not show, frames holding cards from outside the box and steps along
 /// connections that are not there are left out, instead of the workspace being refused.
 fn mended(saved: Workspace) -> Workspace {
-    let ws = boxes::kept_left_off(Cow::Owned(with_deployments(saved))).into_owned();
+    let freed = with_ports_off_themselves(saved);
+    let ws = boxes::kept_left_off(Cow::Owned(with_deployments(freed))).into_owned();
     let objects: HashSet<&str> = ws.model.objects.iter().map(|o| o.id.as_str()).collect();
     let views: Vec<View> = ws
         .views
@@ -283,6 +284,45 @@ fn mended(saved: Workspace) -> Workspace {
         })
         .collect();
     Workspace { views, ..ws }
+}
+
+/// `withPortsOffThemselves`: a port of a box that stands in or on it, as an import could make it
+/// before 2026-12-23, is a part of nothing, and stuck on nothing.
+fn with_ports_off_themselves(mut ws: Workspace) -> Workspace {
+    let around: HashMap<&str, &str> = (ws.model.objects.iter())
+        .filter_map(|o| Some((o.id.as_str(), o.parent.as_deref()?)))
+        .collect();
+    let on_itself = |port: &ModelObject| {
+        let mut passed: HashSet<&str> = HashSet::new();
+        let mut at = port.parent.as_deref();
+        while let Some(id) = at.filter(|id| passed.insert(id)) {
+            at = around.get(id).copied();
+        }
+        passed.contains(port.id.as_str())
+    };
+    let freed: HashSet<String> = (ws.model.objects.iter())
+        .filter(|o| uml::is_port(Some(o)) && on_itself(o))
+        .map(|o| o.id.clone())
+        .collect();
+    if freed.is_empty() {
+        return ws;
+    }
+    for object in &mut ws.model.objects {
+        if freed.contains(&object.id) {
+            object.parent = None;
+        }
+    }
+    for view in &mut ws.views {
+        if let Some(attached) = &mut view.attached
+            && attached.keys().any(|id| freed.contains(id))
+        {
+            attached.retain(|id, _| !freed.contains(id));
+            if attached.is_empty() {
+                view.attached = None;
+            }
+        }
+    }
+    ws
 }
 
 /// `withDeployments`: a first view inside a node saved before it listed what it deploys deploys

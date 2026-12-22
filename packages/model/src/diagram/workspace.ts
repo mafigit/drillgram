@@ -4219,7 +4219,7 @@ export function serializeWorkspace(ws: Workspace): string {
  * without the connectors that then have an end missing, instead of being refused as a whole.
  */
 function mended(saved: Workspace): Workspace {
-  const ws = keptLeftOff(withDeployments(saved))
+  const ws = keptLeftOff(withDeployments(withPortsOffThemselves(saved)))
   const objects = new Map(ws.model.objects.map((object) => [object.id, object]))
   const views = ws.views.map((view) => {
     const scopeKnown = view.scope === undefined || objects.has(view.scope)
@@ -4244,6 +4244,34 @@ function mended(saved: Workspace): Workspace {
     return withKnownSteps(ws, withGroups(kept, without(view.groups ?? [], new Set([...wrong, ...outside]))))
   })
   return views.every((view, i) => view === ws.views[i]) ? ws : { ...ws, views }
+}
+
+/**
+ * A workspace that keeps ports of boxes that stand in or on them, as an import could make them
+ * before 2026-12-23: such a port is a part of itself. It is a part of nothing then, and stuck on
+ * nothing, as where the import is played from the log (`withPortsFreed`).
+ */
+function withPortsOffThemselves(ws: Workspace): Workspace {
+  const objects = new Map(ws.model.objects.map((object) => [object.id, object]))
+  const freed = new Set<string>()
+  for (const port of ws.model.objects) {
+    if (port.parent === undefined || !isPort(port)) continue
+    const passed = new Set<string>()
+    for (let at: string | undefined = port.parent; at !== undefined && !passed.has(at); at = objects.get(at)?.parent) {
+      if (at === port.id) freed.add(at)
+      passed.add(at)
+    }
+  }
+  if (freed.size === 0) return ws
+  const off = ({ parent: _parent, ...object }: ModelObject): ModelObject => object
+  return {
+    ...ws,
+    model: { ...ws.model, objects: ws.model.objects.map((object) => (freed.has(object.id) ? off(object) : object)) },
+    views: ws.views.map((view) => {
+      const stuck = Object.entries(view.attached ?? {})
+      return stuck.some(([id]) => freed.has(id)) ? withAttached(view, Object.fromEntries(stuck.filter(([id]) => !freed.has(id)))) : view
+    }),
+  }
 }
 
 /**
@@ -4683,7 +4711,8 @@ function ancestors(ws: Workspace, objectId: string | undefined): ModelObject[] {
   const chain: ModelObject[] = []
   for (let id = objectId; id !== undefined; ) {
     const object = objectById(ws, id)
-    if (!object) break
+    // Boxes inside each other are refused by `validateWorkspace`; here they only end the walk.
+    if (!object || chain.includes(object)) break
     chain.push(object)
     id = object.parent
   }

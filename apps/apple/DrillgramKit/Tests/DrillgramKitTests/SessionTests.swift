@@ -1,0 +1,75 @@
+import Foundation
+import Testing
+@testable import DrillgramKit
+
+/// The app reads through a session of the core (#119): one owner, a thread of its own, the view it
+/// opens drawn as it opens it, let go of when it is no longer held.
+@Suite(.serialized) struct SessionTests {
+  @Test func aSessionOpensOnAWorkspaceAtTheOverview() async throws {
+    let session = try await Session.open(Core.loadExample())
+    let shown = try await session.shown()
+    #expect(shown.view == "landscape")
+    #expect(shown.workspace == (try Core.loadExample()))
+    #expect(shown.crumbs.map(\.label) == ["Overview"])
+  }
+
+  @Test func aDrillGoesThroughTheSessionIntoTheViewInsideTheBox() async throws {
+    let session = try await Session.open(Core.loadExample())
+    let shown = try await session.open(inside: "WebShop")
+    #expect(shown.view == "inside-WebShop")
+    #expect(shown.crumbs.map(\.label) == ["Overview", "Web Shop"])
+    #expect(try await session.shown().view == "inside-WebShop", "the session keeps the view it opened")
+  }
+
+  /// A box with nothing inside: the session opens the view it makes, and the app draws that view
+  /// in the workspace as the session opened it, though the history holds no such view.
+  @Test func theViewMadeForABoxIsTheOneTheSessionOpens() async throws {
+    let session = try await Session.open(Core.loadExample())
+    let shown = try await session.open(inside: "Customer")
+    #expect(shown.view == "inside-Customer")
+    #expect(shown.workspace.views.contains { $0.id == "inside-Customer" && $0.scope == "Customer" })
+    #expect(!(try Core.loadExample()).views.contains { $0.id == "inside-Customer" })
+    let back = try await session.open(view: "landscape")
+    #expect(back.view == "landscape")
+    #expect(back.crumbs.map(\.label) == ["Overview"])
+  }
+
+  @Test func theBreadcrumbOfAViewTwoLevelsDownLeadsBackOut() async throws {
+    let session = try await Session.open(Core.loadExample())
+    _ = try await session.open(inside: "WebShop")
+    let shown = try await session.open(inside: "ShopAPI")
+    #expect(shown.crumbs.map(\.viewId) == ["landscape", "inside-WebShop", "inside-ShopAPI"])
+    let up = try await session.open(view: "inside-WebShop")
+    #expect(up.view == "inside-WebShop")
+  }
+
+  @Test func aViewThatIsNotThereIsRefusedInTheSessionsWords() async throws {
+    let session = try await Session.open(Core.loadExample())
+    await #expect(throws: CoreError.refused("That view or box is not in this workspace.")) { try await session.open(view: "gone") }
+    await #expect(throws: CoreError.refused("Unknown box: Nobody.")) { try await session.open(inside: "Nobody") }
+    #expect(try await session.shown().view == "landscape", "what was open stays")
+  }
+
+  @Test func aFilesLogIsPlayedIntoTheSessionsHistory() async throws {
+    let file = try Core.readWorkspaceFile(CoreTests.file)
+    let session = try await Session.open(file)
+    #expect(try await session.shown().workspace == (try Core.open(file)))
+    #expect(try await session.length() == 1, "the file's change is in the session's history")
+  }
+
+  @Test func everyAskOfASessionIsOnItsOwnThread() async throws {
+    let session = try await Session.open(Core.loadExample())
+    #expect(await session.onItsThread())
+    #expect(!Session.thread.isCurrent)
+  }
+
+  /// "freed when the workspace closes": a session no longer held lets its handle go.
+  @Test func aSessionNoLongerHeldIsLetGoOf() async throws {
+    let before = await Session.kept()
+    var session: Session? = try await Session.open(Core.loadExample())
+    #expect(await Session.kept() == before + 1)
+    _ = try await session?.shown()
+    session = nil
+    #expect(await Session.kept() == before)
+  }
+}

@@ -65,6 +65,21 @@ import XCTest
     XCTAssertTrue(card("Warehouse").waitForExistence(timeout: 5))
   }
 
+  /// A view picked in the bar opens through the session (#119), with the way back out of it: the
+  /// Checkout view inside Shop API, the crumbs down to Shop API, the box it is in, the Overview
+  /// again from the first.
+  func testAViewPickedInTheBarOpensWithItsWayBackOut() {
+    XCTAssertTrue(card("Web Shop").waitForExistence(timeout: 10))
+    app.buttons["View"].tap()
+    app.buttons["Checkout"].tap()
+    XCTAssertTrue(app.navigationBars["Checkout"].waitForExistence(timeout: 5))
+    XCTAssertEqual(["Overview", "Web Shop", "Shop API"].map { crumb($0).exists }, [true, true, true])
+    XCTAssertTrue(crumb("Shop API").isSelected, "the crumb of the box the view is in")
+    XCTAssertFalse(card("Support Desk").exists)
+    crumb("Overview").tap()
+    XCTAssertTrue(card("Support Desk").waitForExistence(timeout: 5))
+  }
+
   func keep(_ name: String) {
     let shot = XCTAttachment(screenshot: app.screenshot())
     shot.name = name

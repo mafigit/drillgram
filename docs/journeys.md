@@ -5903,6 +5903,8 @@ Test: `apps/web/e2e/j174-the-keyboard-moves-on-the-canvas.spec.ts` (with a keybo
    twice.
 4. With the bookshop fitted (far out), give "Web Shop" the focus and press Space. Press Tab, →,
    Tab, Shift+Tab, Shift+Tab; then Tab, ← and Enter.
+5. Inside "Online Shop" with the container "Web App", put the existing "Bank" beside the frame, as near
+   on its left as it lands. Select both and press Shift+→.
 
 Expected: the cards are one stop of Tab and the lines one more, where every card and every line
 was one (45 stops before "Add shape", the critique of 2026-12-14): only the card the keyboard was
@@ -5912,7 +5914,8 @@ the card they leave takes Tab no more. On a line the arrow keys go to the next l
 before; Tab from a line leaves the canvas, Shift+Tab comes back to that line and then to the card
 left last. Shift and an arrow key move the card with the focus a step of the grid (and those
 selected with it), as a drag does: it keeps the focus, the move is kept after a reload, and each
-press is one change to undo. Far out, Tab from a selected card goes into the bar over it, at its
+press is one change to undo. A part of the opened box and the card beside its frame go together:
+the frame goes with its part and makes room. Far out, Tab from a selected card goes into the bar over it, at its
 first button in the order drawn ("Open"); the bar is one stop: the arrow keys, Home and End go
 along it, Tab goes on to the lines, Shift+Tab back to where it was in the bar and then to the
 card. Enter on the bar's "Open" opens "Web Shop". No console errors.

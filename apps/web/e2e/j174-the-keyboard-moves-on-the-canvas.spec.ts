@@ -108,6 +108,33 @@ test.describe('with a keyboard', () => {
     expect(consoleErrors).toEqual([])
   })
 
+  test('J174 Shift and an arrow key move a part of the opened box and the card beside its frame together', async ({ editor, page, consoleErrors }) => {
+    await editor.open()
+    await editor.addElement('Software System', 'Online Shop')
+    await editor.addElement('Software System', 'Bank')
+    await editor.drillDown('Online Shop')
+    await editor.addElement('Container', 'Web App')
+    await editor.addExisting('Bank')
+    // The bank beside the frame, as near on its left as it lands.
+    const [frame, bank] = [(await editor.boundary.boundingBox())!, (await editor.element('Bank').boundingBox())!]
+    await editor.move('Bank', { x: frame.x - bank.width * 0.9 - bank.x, y: frame.y + frame.height / 2 - (bank.y + bank.height / 2) })
+    const places = async () => Promise.all(['Bank', 'Web App'].map(async (name) => (await editor.element(name).boundingBox())!))
+    const before = await places()
+    const gap = (await editor.boundary.boundingBox())!.x - (before[0]!.x + before[0]!.width)
+    expect(gap).toBeGreaterThan(0)
+    expect(gap).toBeLessThan(before[0]!.width)
+
+    // To the right both go a step: the frame makes room by going too.
+    await editor.element('Bank').click()
+    await editor.element('Web App').click({ modifiers: ['Shift'] })
+    await page.keyboard.press('Shift+ArrowRight')
+    await expect.poll(async () => (await places())[1]!.x).toBeGreaterThan(before[1]!.x + 5)
+    const after = await places()
+    expect(after[0]!.x - before[0]!.x).toBeCloseTo(after[1]!.x - before[1]!.x, 0)
+    expect(after[0]!.y).toBeCloseTo(before[0]!.y, 0)
+    expect(consoleErrors).toEqual([])
+  })
+
   test('J174 Far out, Tab goes from a selected card into the bar over it, the arrow keys along it, and on to the lines', async ({ editor, page, consoleErrors }) => {
     await editor.open()
     await page.getByRole('button', { name: 'Open the bookshop example' }).click()

@@ -118,8 +118,11 @@ test('J7 A chip says an agent is connected, its changes are marked, and leaving 
   const client = new Client({ name: 'drillgram-presence', version: '1.0.0' })
   await client.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }))
   await expect(waiting).toBeVisible()
+  // Watched for from before the call: the ring stays 1.6 s, and the answer's way back through the
+  // relay and the end of the connection can take longer (3.7 s once, on a busy machine).
+  const ringed = editor.element('Billing').getByTestId('agent-touched').waitFor({ state: 'attached' })
   try {
-    await client.callTool({ name: 'add_box', arguments: { kind: 'softwareSystem', name: 'Billing' } })
+    await Promise.all([ringed, client.callTool({ name: 'add_box', arguments: { kind: 'softwareSystem', name: 'Billing' } })])
   } finally {
     await client.close()
   }
@@ -127,7 +130,6 @@ test('J7 A chip says an agent is connected, its changes are marked, and leaving 
   await expect(waiting).toHaveCount(0)
   await expect(glow).toHaveAttribute('title', 'Sharing ends in 40 minutes')
   expect(await glow.evaluate((chip) => getComputedStyle(chip).backgroundImage)).toBe('none')
-  await expect(editor.element('Billing').getByTestId('agent-touched')).toHaveCount(1)
   await expect(editor.element('Online Shop').getByTestId('agent-touched')).toHaveCount(0)
   await expect(editor.element('Billing').getByTestId('agent-touched')).toHaveCount(0)
   await editor.openHistory()

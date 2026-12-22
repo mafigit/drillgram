@@ -359,16 +359,17 @@ test('J143 A part put on the view where its owner is stands in its owner\'s card
     return others.map((box) => [Math.round(box.x - from!.x), Math.round(box.y - from!.y)])
   }
   const unarranged = await standing()
-  await editor.arrange()
+  // What it says stays 5 s, and WebKit on a busy machine takes seconds over a press: it is watched
+  // for from before the press.
+  const arrangeSays = (said: string) => Promise.all([expect(editor.changeNote).toHaveText(said, { timeout: 15_000 }), editor.arrange()])
+  await arrangeSays('Arranged 5 cards')
   await expect(editor.arrangeButton).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 })
-  await expect(editor.changeNote).toHaveText('Arranged 5 cards')
   expect(await standing()).not.toEqual(unarranged)
   for (const name of ['engine', 'transmission', 'inlet', 'shaft']) expect(await liesIn(editor.element(name), powertrain), name).toBe(true)
   for (const name of ['tank', 'wheels']) expect(await overlaps(editor.element(name), powertrain), name).toBe(false)
   // The layout the engine gave is the one kept: arranged again, nothing moves.
-  await editor.arrange()
+  await arrangeSays('Already arranged: every card is in place')
   await expect(editor.arrangeButton).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 })
-  await expect(editor.changeNote).toHaveText('Already arranged: every card is in place')
 
   // The powertrain dragged aside, where there is room: what is in it comes along.
   const before = (await editor.element('engine').boundingBox())!

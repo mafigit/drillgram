@@ -20,7 +20,7 @@ A fourth project, `browser-only`, runs against the app built to run without a se
 desktop Chromium: J62 itself and, of the journeys above it, those about what a workspace keeps
 (J2, J4, J31, J43, J58, J90), the tour (J63), the courses of the tutorials (J118, J120), the two that need a place of the site that is no file
 there, the Cloudflare Worker (an agent, J7; working together, J19), and a workspace as a file
-(J64). J71 is about this build alone. There "open the app" means a browser that never
+(J64), and how the core arrives, offline too (J189). J71 is about this build alone. There "open the app" means a browser that never
 ran it.
 
 ## J1 Open the app
@@ -6288,3 +6288,41 @@ weight the core has (Geist at 400, 500 and 600, Geist Mono at 400 and 600) under
 wide in the page as the core says, in every role at every weight (within 0.15 px:
 `packages/core/js/__tests__/textBrowser.spec.ts`). The SVG names the same families and carries
 the faces its texts use, as woff2 inside the file: Latin alone for a diagram written in Latin.
+
+## J189 The core arrives with the app
+
+Test: `apps/web/e2e/j189-the-core-arrives.spec.ts`. The copy the browser keeps in Chromium only, and
+in the app without a server, whose workspaces open without a network.
+
+The builds of the journeys open a workspace once the core in Rust has loaded (`VITE_CORE_LOG`,
+[core.md](agents/core.md#loading-it-in-the-web-app-119)); the app that ships does not hold it yet.
+
+1. Open a workspace while the core is still on its way; then it comes. The same while the page of
+   the editor is on its way too, from Home and by its address.
+2. Open one where the core does not come, or comes broken. Press "Try again" while that is still so,
+   close the card, and when the core is there again press "Try again" on the page. Another time press
+   it on the card.
+3. The same where the file is gone (404), as after an update of the site; and in a browser without
+   WebAssembly, which then gets it.
+4. Leave the page while the core is on its way. Go back to Home while it is, and it fails; and while
+   it is, and it comes.
+5. Without a server: join a shared session (J19) in a browser whose core does not come, then
+   "Try again".
+6. Ask for the core's file, and for the notices.
+7. Without a server: add a person and reload without a network. Break the core in the browser's copy
+   and reload, then again without a network. Update the site, every file under a new name, and
+   reload; then reload without a network.
+
+Expected: the page says at once "Opening the workspace. Drillgram is still loading.", with its
+spinner, and opens the workspace when the core is there. A core that does not load is said on a card,
+top right, with "Try again", which stays until it is pressed or closed: "A part of Drillgram did not
+load. Check the connection, then try again.", "A part of Drillgram arrived broken. Try again to fetch
+it anew.", "Drillgram was updated since this page was opened. Try again to load the page anew." (that
+press loads the page) or that the browser does not run WebAssembly. The page says "The workspace did
+not open" with "Try again" as well; nothing opens without the core. The press shows the spinner at
+once. Leaving is no error: no card, nothing on the console, and who went elsewhere is not in the
+workspace for the others. A guest without the core joins nobody. The file is fetched once a page,
+packed, and kept for good by our server; `THIRD-PARTY-NOTICES.txt` names the crates in it. The
+browser's copy holds the core and opens the workspace without a network; broken there, it is fetched
+anew without a word and the copy is whole again. After an update new code asks for its own core, and
+the copy answers whole: old page, old code, old core.

@@ -76,7 +76,7 @@ describe('the parts of the core the journeys cannot see', () => {
 
   it('are not called by the web app: it keeps histories in the core, and no more', () => {
     const users = code('apps/web/src', /\.(ts|vue)$/).filter((path) => /['"]@drillgram\/core/.test(read(path)))
-    expect(users.sort()).toEqual(['apps/web/src/lib/coreBeside.ts', 'apps/web/src/lib/coreLoad.ts'])
+    expect(users.sort()).toEqual(['apps/web/src/lib/core.ts', 'apps/web/src/lib/coreBeside.ts', 'apps/web/src/lib/coreFile.ts', 'apps/web/src/lib/coreLoad.ts'])
     const called = new Set([...read('apps/web/src/lib/coreBeside.ts').matchAll(/\bcore!?\??\.(\w+)/g)].map((found) => found[1]))
     expect([...called].sort()).toEqual(['canonical', 'firstDifference', 'histories'])
   })

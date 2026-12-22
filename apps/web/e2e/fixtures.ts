@@ -38,7 +38,8 @@ const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
  * How the app says that the core in Rust, beside the model (src/lib/coreBeside.ts, #111), made
  * another history than the model, or did not load. Every journey fails on one (`coreAgrees`).
  */
-const CORE_SAYS = ['drillgram core differs:', 'The core did not load']
+const DID_NOT_LOAD = 'The core did not load'
+const CORE_SAYS = ['drillgram core differs:', DID_NOT_LOAD]
 /** What the browsers of the test running now said of the core. */
 let coreDiffers: string[] = []
 
@@ -67,6 +68,11 @@ export type Options = {
    * Off: the key as a browser that never touched it shows it.
    */
   keyOpened: boolean
+  /**
+   * Whether the core has to load. Off in the journey that keeps it from loading (J189): there the
+   * console says so as well. Another history than the model's fails every test.
+   */
+  coreLoads: boolean
 }
 
 type Fixtures = Options & {
@@ -146,10 +152,10 @@ export const test = base.extend<Fixtures>({
   ],
 
   coreAgrees: [
-    async ({}, use) => {
+    async ({ coreLoads }, use) => {
       coreDiffers = []
       await use()
-      expect(coreDiffers, 'the core beside the model made another history').toEqual([])
+      expect(coreDiffers.filter((said) => coreLoads || !said.startsWith(DID_NOT_LOAD)), 'the core beside the model made another history').toEqual([])
     },
     { auto: true },
   ],
@@ -158,6 +164,7 @@ export const test = base.extend<Fixtures>({
   server: [true, { option: true }],
   tour: [false, { option: true }],
   keyOpened: [true, { option: true }],
+  coreLoads: [true, { option: true }],
 
   newAccount: async ({ playwright, baseURL, server }, use, testInfo) => {
     if (!server) {

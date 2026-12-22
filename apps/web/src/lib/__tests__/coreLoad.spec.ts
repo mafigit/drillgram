@@ -25,10 +25,10 @@ it('says that the core did not load', async () => {
 })
 
 it('says nothing of a load the browser cut off because the page is being left, and loads again on a page that stays', async () => {
-  const loaded = loadCoreBeside()
+  void loadCoreBeside()
   window.dispatchEvent(new Event('beforeunload'))
   refuse(new TypeError('Load failed'))
-  await loaded
+  await vi.advanceTimersByTimeAsync(0)
   expect(console.error).not.toHaveBeenCalled()
 
   // Still here: the core is loaded again, and one that does not load then is told of.

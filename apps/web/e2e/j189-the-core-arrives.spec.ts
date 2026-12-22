@@ -1,0 +1,359 @@
+import type { BrowserContext, Page, Route } from '@playwright/test'
+import { test, expect } from './fixtures.ts'
+import { Home } from './pages/home.ts'
+
+// J189 The core arrives with the app: docs/journeys.md#j189-the-core-arrives-with-the-app
+// The builds of the journeys await the core before a workspace opens (VITE_CORE_LOG, e2e/serve).
+// Run against builds without it (`VITE_CORE_LOG=0`), there is nothing to see here.
+test.skip(process.env.VITE_CORE_LOG === '0', 'The app is built without the core')
+// The core does not load here, on purpose: the page says so on a card, the console says so too.
+test.use({ coreLoads: false })
+
+const CORE = /\/assets\/drillgram_small-[^/]+\.wasm(\?.*)?$/
+const OPENING = 'Opening the workspace. Drillgram is still loading.'
+
+/** What the browser notes when a file does not come, and what the build beside the model says of it. */
+const onPurpose = (text: string) => text.startsWith('Failed to load resource') || text.startsWith('The core did not load')
+
+/** Answers for the core's file as told, until told otherwise; without an answer the file comes. */
+async function coreAnswers(context: BrowserContext, first: (route: Route) => Promise<void>) {
+  let answer: ((route: Route) => Promise<void>) | undefined = first
+  await context.route(CORE, (route) => (answer ? answer(route) : route.fallback()))
+  return { asItIs: () => (answer = undefined) }
+}
+const opening = (page: Page) => page.getByRole('main').getByRole('status')
+
+test('J189 A workspace that is opened while the app still loads says so, and opens when it is there', async ({ page, context, editor, consoleErrors }) => {
+  let come: () => void = () => {}
+  const there = new Promise<void>((resolve) => (come = resolve))
+  await coreAnswers(context, async (route) => {
+    await there
+    await route.fallback()
+  })
+  await editor.open()
+  await expect(opening(page)).toHaveText(OPENING)
+  await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'true')
+  // That it takes a while is no error.
+  await expect(editor.errors).toHaveCount(0)
+
+  come()
+  await expect(editor.title).toHaveText('Overview')
+  await editor.addElement('Person', 'Customer')
+  await expect(editor.element('Customer')).toBeVisible()
+  expect(consoleErrors).toEqual([])
+})
+
+test('J189 That a workspace opens is said at once, before the page of the editor has come', async ({ page, context, editor, consoleErrors }) => {
+  // A slow line: neither the core nor the editor's page is there.
+  const gates: { of: 'core' | 'page'; pass: () => void }[] = []
+  const held = (of: 'core' | 'page') => (route: Route) => new Promise<void>((pass) => gates.push({ of, pass })).then(() => route.fallback()).catch(() => {})
+  await coreAnswers(context, held('core'))
+  await context.route(/\/assets\/WorkspacePage-[^/]+\.js$/, held('page'))
+  const said = page.getByRole('status').filter({ hasText: OPENING })
+  await page.goto('/')
+  const link = new Home(page).recent.getByRole('link').first()
+  const address = (await link.getAttribute('href'))!
+  await link.click()
+  await expect(said).toBeVisible()
+  // By its address too, where no page was before.
+  await page.goto(address)
+  await expect(said).toBeVisible()
+  const place = await said.boundingBox()
+
+  // The page of the editor takes over in the same place; then the core comes.
+  await expect.poll(() => gates.map((gate) => gate.of)).toEqual(['core', 'page', 'core', 'page'])
+  for (const gate of gates) if (gate.of === 'page') gate.pass()
+  await expect(page.getByRole('main')).toContainText(OPENING)
+  await expect(said).toHaveCount(1)
+  expect(await said.boundingBox()).toEqual(place)
+  for (const gate of gates) gate.pass()
+  await expect(editor.title).toHaveText('Overview')
+  await expect(said).toHaveCount(0)
+  expect(consoleErrors).toEqual([])
+})
+
+for (const { name, fails, says } of [
+  { name: 'does not come', fails: (route: Route) => route.abort('internetdisconnected'), says: 'A part of Drillgram did not load. Check the connection, then try again.' },
+  { name: 'comes broken', fails: (route: Route) => route.fulfill({ contentType: 'application/wasm', body: 'no core at all' }), says: 'A part of Drillgram arrived broken. Try again to fetch it anew.' },
+])
+  test(`J189 A core that ${name} is said on a card, and "Try again" opens the workspace`, async ({ page, context, editor, consoleErrors }) => {
+    const core = await coreAnswers(context, fails)
+    await editor.open()
+    await expect(editor.errors).toContainText([says])
+    // In the top right corner, under the bar, like every card.
+    const card = (await editor.errors.boundingBox())!
+    expect(page.viewportSize()!.width - (card.x + card.width)).toBeLessThan(40)
+    expect(card.y).toBeLessThan(140)
+    // Nothing is opened by other means, and nothing pretends to be on its way.
+    await expect(page.getByRole('heading', { name: 'The workspace did not open' })).toBeVisible()
+    await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false')
+    await expect(editor.canvas).toHaveCount(0)
+
+    // Still so: a card again. The press is seen at once.
+    const busy = await editor.recordAttribute(page.getByRole('main'), 'aria-busy')
+    await editor.errors.getByRole('button', { name: 'Try again' }).click()
+    await expect.poll(busy).toEqual(['true', 'false'])
+    await expect(editor.errors).toHaveCount(1)
+
+    // The card closed, the page itself has the way on.
+    await editor.errors.getByRole('button', { name: 'Close' }).click()
+    await expect(editor.errors).toHaveCount(0)
+    core.asItIs()
+    await page.getByRole('main').getByRole('button', { name: 'Try again' }).click()
+    await expect(editor.title).toHaveText('Overview')
+    await expect(editor.errors).toHaveCount(0)
+    expect(consoleErrors.filter((text) => !onPurpose(text))).toEqual([])
+  })
+
+test('J189 "Try again" on the card opens the workspace, with no page load', async ({ page, context, editor }) => {
+  const core = await coreAnswers(context, (route) => route.abort())
+  await editor.open()
+  await expect(editor.errors).toHaveCount(1)
+  let loaded = 0
+  page.on('request', (request) => {
+    if (request.isNavigationRequest()) loaded++
+  })
+  core.asItIs()
+  await editor.errors.getByRole('button', { name: 'Try again' }).click()
+  await expect(editor.title).toHaveText('Overview')
+  await expect(editor.errors).toHaveCount(0)
+  expect(loaded).toBe(0)
+})
+
+test('J189 A core that went with an update of the site: "Try again" loads the page anew', async ({ page, context, editor, consoleErrors }) => {
+  const core = await coreAnswers(context, (route) => route.fulfill({ status: 404, body: 'There is no such file.' }))
+  await editor.open()
+  await expect(editor.errors).toContainText(['Drillgram was updated since this page was opened. Try again to load the page anew.'])
+  const address = page.url()
+  core.asItIs()
+  const anew = page.waitForRequest((request) => request.isNavigationRequest() && request.frame() === page.mainFrame())
+  await editor.errors.getByRole('button', { name: 'Try again' }).click()
+  expect((await anew).url()).toBe(address)
+  await expect(editor.title).toHaveText('Overview')
+  await expect(editor.errors).toHaveCount(0)
+  expect(consoleErrors.filter((text) => !onPurpose(text))).toEqual([])
+})
+
+test('J189 A browser that runs no WebAssembly is told so', async ({ page, context, editor }) => {
+  // Switched off until the person allows it for this site.
+  await context.addInitScript(() => {
+    if (!sessionStorage.getItem('allowed')) Reflect.deleteProperty(globalThis, 'WebAssembly')
+  })
+  await editor.open()
+  await expect(editor.errors).toContainText(['This browser does not run a part of Drillgram (WebAssembly)'])
+  await page.evaluate(() => sessionStorage.setItem('allowed', 'yes'))
+  await editor.errors.getByRole('button', { name: 'Try again' }).click()
+  await expect(editor.title).toHaveText('Overview')
+})
+
+test('J189 Leaving the page while the core is on its way is no error', async ({ page, context, editor, consoleErrors }) => {
+  // It never comes: the browser cuts it off as the page is left.
+  await coreAnswers(context, () => new Promise(() => {}))
+  await page.route((url) => url.pathname === '/plain', async (route) => {
+    await new Promise((done) => setTimeout(done, 400))
+    await route.fulfill({ contentType: 'text/html', body: '<p>Plain</p>' })
+  })
+  await editor.open()
+  await expect(opening(page)).toHaveText(OPENING)
+  const cards = page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        let seen = 0
+        new MutationObserver(() => (seen = Math.max(seen, document.querySelectorAll('[role="alert"]').length))).observe(document.body, { childList: true, subtree: true })
+        addEventListener('pagehide', () => resolve(seen))
+      }),
+  ).catch(() => 0)
+  await page.goto('/plain')
+  await expect(page.getByText('Plain')).toBeVisible()
+  expect(await cards).toBe(0)
+  expect(consoleErrors).toEqual([])
+})
+
+test('J189 Who goes elsewhere in the app while a workspace waits for the core is not in it, and hears nothing of it', async ({ page, context, editor, server }) => {
+  let come: () => void = () => {}
+  const there = new Promise<void>((resolve) => (come = resolve))
+  const core = await coreAnswers(context, async (route) => {
+    await there
+    await route.abort()
+  })
+  // The room of the workspace (J134): who is in it is seen by the others.
+  let rooms = 0
+  page.on('websocket', (socket) => {
+    if (socket.url().endsWith('/live')) rooms++
+  })
+  await editor.open()
+  await expect(opening(page)).toHaveText(OPENING)
+  const home = new Home(page)
+  await page.goBack()
+  await expect(home.recent).toBeVisible()
+  await page.evaluate(() => {
+    const seen = window as unknown as { cards: number }
+    seen.cards = 0
+    new MutationObserver(() => (seen.cards += document.querySelectorAll('[data-testid="error-card"]').length)).observe(document.body, { childList: true, subtree: true })
+  })
+  const failed = page.waitForEvent('requestfailed', (request) => CORE.test(request.url()))
+  come()
+  await failed
+
+  // Needed again, it is asked for again: no card in between, and one visit is one person.
+  core.asItIs()
+  await home.recent.getByRole('link').first().click()
+  await expect(editor.title).toHaveText('Overview')
+  expect(await page.evaluate(() => (window as unknown as { cards: number }).cards)).toBe(0)
+  await expect.poll(() => rooms).toBe(server ? 1 : 0)
+})
+
+test('J189 Who left before the core came is not in the workspace either', async ({ page, context, editor, server }) => {
+  test.skip(!server, 'Without a server nobody sees who has a workspace open')
+  let come: () => void = () => {}
+  const there = new Promise<void>((resolve) => (come = resolve))
+  await coreAnswers(context, async (route) => {
+    await there
+    await route.fallback()
+  })
+  const rooms: { closed: boolean }[] = []
+  page.on('websocket', (socket) => {
+    if (!socket.url().endsWith('/live')) return
+    const room = { closed: false }
+    rooms.push(room)
+    socket.on('close', () => (room.closed = true))
+  })
+  await editor.open()
+  await expect(opening(page)).toHaveText(OPENING)
+  await page.goBack()
+  const home = new Home(page)
+  await expect(home.recent).toBeVisible()
+  come()
+  await home.recent.getByRole('link').first().click()
+  await expect(editor.title).toHaveText('Overview')
+  // At most the one of this visit is open.
+  await expect.poll(() => rooms.filter((room) => !room.closed).length).toBe(1)
+})
+
+test('J189 A guest whose app is not whole joins nobody until it is', async ({ editor, browserOf, account, server }) => {
+  test.skip(server, 'With a server, working together is by account (J134)')
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop')
+  const link = await editor.share('Ada')
+  const ben = await browserOf(account)
+  const core = await coreAnswers(ben.context, (route) => route.abort())
+  await ben.page.goto(link)
+  const form = ben.page.getByRole('form', { name: 'Join' })
+  await form.getByRole('textbox', { name: 'Your name' }).fill('Ben')
+  await form.getByRole('button', { name: 'Join' }).click()
+  await expect(ben.editor.errors).toContainText(['A part of Drillgram did not load.'])
+  await expect(editor.people).toHaveCount(1)
+
+  core.asItIs()
+  await ben.editor.errors.getByRole('button', { name: 'Try again' }).click()
+  await expect(ben.editor.element('Online Shop')).toBeVisible()
+  await expect(ben.editor.errors).toHaveCount(0)
+  await expect(editor.people).toHaveCount(2)
+})
+
+test('J189 The core goes out packed and is kept, and the notices name what is compiled into it', async ({ page, editor, request, server }) => {
+  const asked: string[] = []
+  page.on('request', (sent) => {
+    if (CORE.test(sent.url())) asked.push(sent.url())
+  })
+  await editor.open()
+  await expect(editor.title).toHaveText('Overview')
+  // One fetch: who starts it with the page and who awaits it share it.
+  expect(asked).toHaveLength(1)
+  const address = asked[0]!
+  const answer = await request.get(address, { headers: { 'Accept-Encoding': 'gzip, br' } })
+  expect(answer.headers()['content-type']).toBe('application/wasm')
+  // Cloudflare packs what it sends; its local runtime does not (context/operations.md).
+  if (server) {
+    expect(answer.headers()['content-encoding']).toMatch(/^(br|gzip)$/)
+    expect(answer.headers()['cache-control']).toContain('immutable')
+  }
+  const notices = await (await request.get('/THIRD-PARTY-NOTICES.txt')).text()
+  expect(notices).toContain("What is compiled into Drillgram's core")
+  expect(notices).toMatch(/^unicode-segmentation \d+\.\d+\.\d+ \(MIT OR Apache-2\.0\)$/m)
+})
+
+test.describe('with the copy the browser keeps', () => {
+  // The app opens a workspace without a network only where the browser keeps it, so without a server
+  // (J62). Service workers are looked into reliably only in Chromium (spike #1).
+  test.skip(({ server }) => server, 'With a server the workspaces are on it')
+  test.use({ serviceWorkers: 'allow' })
+
+  test('J189 Without a network the copy of the app holds the core and opens the workspace', async ({ page, context, editor, consoleErrors }) => {
+    await editor.open()
+    await editor.addElement('Person', 'Customer')
+    await editor.waitForServiceWorker()
+    // Not from what the browser remembers of the site besides: from the copy alone.
+    const cdp = await context.newCDPSession(page)
+    await cdp.send('Network.clearBrowserCache')
+    await context.setOffline(true)
+    const core = page.waitForResponse(CORE)
+    await page.reload()
+    expect((await core).fromServiceWorker()).toBe(true)
+    await expect(editor.element('Customer')).toBeVisible()
+    await editor.addElement('Software System', 'Billing')
+    await expect(editor.element('Billing')).toBeVisible()
+    expect(consoleErrors).toEqual([])
+  })
+
+  test('J189 A core that is broken in the copy is fetched anew, and the copy is whole again', async ({ page, context, editor }) => {
+    await editor.open()
+    await editor.addElement('Person', 'Customer')
+    await editor.waitForServiceWorker()
+    const broken = await page.evaluate(async () => {
+      let found = 0
+      for (const name of await caches.keys()) {
+        const copy = await caches.open(name)
+        for (const key of await copy.keys()) {
+          if (!key.url.includes('/assets/drillgram_small-')) continue
+          found++
+          await copy.put(key, new Response('no core at all', { headers: { 'Content-Type': 'application/wasm' } }))
+        }
+      }
+      return found
+    })
+    expect(broken).toBe(1)
+    await page.reload()
+    await expect(editor.element('Customer')).toBeVisible()
+
+    await context.setOffline(true)
+    await page.reload()
+    await expect(editor.element('Customer')).toBeVisible()
+  })
+
+  test('J189 After an update new code runs with its own core, and the kept copy with the one it was built with', async ({ page, context, editor }) => {
+    await editor.open()
+    await editor.addElement('Person', 'Customer')
+    await editor.waitForServiceWorker()
+
+    // The site is updated: every file of the app has another name, each named by the files that ask
+    // for it. The browser's copy is of the build before.
+    const hashed = /-([\w-]{8})\.(js|css|wasm)\b/g
+    const updated = /-next\.(js|css|wasm)$/
+    const cores: { file: string; fromTheCopy: boolean }[] = []
+    page.on('response', (response) => {
+      const { pathname } = new URL(response.url())
+      if (CORE.test(pathname)) cores.push({ file: pathname, fromTheCopy: response.fromServiceWorker() && !updated.test(pathname) })
+    })
+    let online = true
+    const renamed = async (route: Route, url: string) => {
+      if (!online) return route.abort('internetdisconnected')
+      const answer = await route.fetch({ url })
+      const isText = /html|javascript|css/.test(answer.headers()['content-type'] ?? '')
+      await route.fulfill(isText ? { response: answer, body: (await answer.text()).replace(hashed, '-$1-next.$2') } : { response: answer })
+    }
+    await context.route((url) => updated.test(url.pathname), (route) => renamed(route, route.request().url().replace('-next.', '.')))
+    await context.route((url) => url.pathname.startsWith('/w/'), (route) => renamed(route, route.request().url()))
+    await page.reload()
+    await expect(editor.element('Customer')).toBeVisible()
+    expect(cores).toEqual([{ file: expect.stringMatching(updated), fromTheCopy: false }])
+
+    // Without a network the copy answers, whole: its page, its code and its core.
+    cores.length = 0
+    online = false
+    await context.setOffline(true)
+    await page.reload()
+    await expect(editor.element('Customer')).toBeVisible()
+    expect(cores).toEqual([{ file: expect.not.stringMatching(updated), fromTheCopy: true }])
+  })
+})

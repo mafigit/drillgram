@@ -49,6 +49,25 @@ describe('error cards', () => {
     expect(texts()).toEqual(['Again.'])
   })
 
+  it('with something to press stay until it is pressed, closed or no longer so: the way on would go with them', () => {
+    const again = vi.fn()
+    const close = showError('A part did not load.', { label: 'Try again', press: again })
+    vi.advanceTimersByTime(ERROR_STAYS * 10)
+    expect(errors.value).toEqual([{ id: expect.any(Number), text: 'A part did not load.', action: { label: 'Try again', press: again } }])
+    close()
+    expect(texts()).toEqual([])
+    // Said without one, it is a card like any other again.
+    showError('A part did not load.', { label: 'Try again', press: again })
+    showError('A part did not load.')
+    expect(errors.value).toHaveLength(1)
+    vi.advanceTimersByTime(ERROR_STAYS)
+    expect(texts()).toEqual([])
+    // What closes a card closes that one, not a later one of the same words.
+    showError('A part did not load.')
+    close()
+    expect(texts()).toEqual(['A part did not load.'])
+  })
+
   it('show at most a few at a time: the oldest makes room', () => {
     for (let i = 1; i <= 6; i++) showError(`Problem ${i}`)
     expect(texts()).toEqual(['Problem 3', 'Problem 4', 'Problem 5', 'Problem 6'])

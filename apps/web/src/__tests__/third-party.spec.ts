@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { dirname } from 'node:path'
 import { createRequire } from 'node:module'
-import { crateNotices, cssPackages, fontNotice, isPageFont, noticesOf, packageOf } from '../../licences.vite'
+import { coreNotices, crateNotices, cssPackages, fontNotice, isCoreFile, isPageFont, noticesOf, packageOf } from '../../licences.vite'
 
 const require = createRequire(import.meta.url)
 
@@ -55,6 +55,20 @@ describe("the notice of the layout engine's crates", () => {
     expect(text).toMatch(/^Rust's standard library \d/m)
     expect(text).toContain('Copyright (c) 2015 Andrew Gallant')
     expect(text.indexOf(crateNotices().title)).toBeLessThan(text.indexOf('\nvue '))
+  })
+})
+
+describe("the notice of the core's crates (#119)", () => {
+  it('is given for a build that holds the core, with every crate in it, its licence and its text', () => {
+    expect(isCoreFile('/w/packages/core/pkg/drillgram_small.wasm?url')).toBe(true)
+    expect(isCoreFile('../../packages/core/pkg/drillgram_small.wasm')).toBe(true)
+    // Its JavaScript is ours, like the app's.
+    expect(isCoreFile('/w/packages/core/js/index.ts')).toBe(false)
+    expect(isCoreFile('/w/packages/layout/pkg/tidy_layout.wasm?url')).toBe(false)
+    const text = noticesOf([dirname(require.resolve('vue/package.json'))], [coreNotices(), crateNotices()])
+    expect(text).toContain(coreNotices().title)
+    expect(text).toContain(crateNotices().title)
+    for (const crate of ['serde_json', 'unicode-segmentation', 'rustybuzz']) expect(text).toMatch(new RegExp(`^${crate} \\d+\\.\\d+\\.\\d+ \\(.*MIT.*\\)$`, 'm'))
   })
 })
 

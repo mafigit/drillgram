@@ -261,6 +261,7 @@ fn unique(ids: &[String]) -> Vec<String> {
 // Views and cards.
 
 pub fn find_view<'w>(ws: &'w Workspace, id: &str) -> Option<&'w View> {
+    crate::work::did(ws.views.len());
     ws.views.iter().find(|v| v.id == id)
 }
 
@@ -269,6 +270,7 @@ fn view_index(ws: &Workspace, id: &str) -> Option<usize> {
 }
 
 pub(crate) fn object<'w>(ws: &'w Workspace, id: &str) -> Option<&'w ModelObject> {
+    crate::work::did(ws.model.objects.len());
     ws.model.objects.iter().find(|o| o.id == id)
 }
 
@@ -863,6 +865,7 @@ fn with_connection(ws: &Workspace, index: usize, changed: Connection) -> Workspa
 }
 
 fn object_index(ws: &Workspace, id: &str) -> Option<usize> {
+    crate::work::did(ws.model.objects.len());
     ws.model.objects.iter().position(|o| o.id == id)
 }
 

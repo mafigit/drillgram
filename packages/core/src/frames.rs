@@ -114,6 +114,7 @@ pub fn card_box(view: &View, id: &str) -> Rect {
 
 /// The ids of the sticky notes of a workspace: they make no frame larger (`stickyNotes`).
 pub fn sticky_notes(ws: &Workspace) -> HashSet<String> {
+    crate::work::did(ws.model.objects.len());
     ws.model
         .objects
         .iter()

@@ -134,6 +134,39 @@ describe('the boundary of the box around the opened one (J96)', () => {
   })
 })
 
+// A view a change does not touch is only gone over where something its frames come from is another
+// now: a box it shows, the one it is inside or a box around one of those.
+describe('the frames of a view that a change does not touch', () => {
+  const add = (view: string, kind: string, name: string, at?: Point) => ({ type: 'objectAdded', view, kind, name, ...(at && { at }) })
+  const cards = (ws: Workspace, view: string) => ws.views.find((v) => v.id === view)!.positions
+  /** The change, and where the card stands before and after it. */
+  const moved = (ws: Workspace, event: WorkspaceEvent, view: string, card: string) => {
+    const after = applyEvent(ws, event)
+    expect(inFrames(after, view)).toEqual([])
+    return [cards(ws, view)[card], cards(after, view)[card]]
+  }
+
+  /** A Shop of an Api, with a view inside the Api, and a Bank just above the frame there. */
+  const shop = () => {
+    const ws = openView(played([add(ROOT_VIEW_ID, 'box', 'Shop'), add(ROOT_VIEW_ID, 'softwareSystem', 'Bank')]), 'inside-Shop')
+    return played(
+      [{ type: 'objectPlaced', view: 'inside-Api', object: 'Bank', at: { x: 40, y: -212 } }],
+      openView(played([add('inside-Shop', 'box', 'Api')], ws), 'inside-Api'),
+    )
+  }
+
+  it('stand clear when the box around the opened one becomes one that is drawn as a boundary', () => {
+    const [was, is] = moved(shop(), { type: 'objectKindChanged', object: 'Shop', kind: 'softwareSystem' }, 'inside-Api', 'Bank')
+    expect(is!.y).toBeLessThan(was!.y)
+  })
+
+  it('stand clear when the opened box goes into one that is drawn as a boundary', () => {
+    const ws = played([add(ROOT_VIEW_ID, 'softwareSystem', 'Store')], shop())
+    const [was, is] = moved(ws, { type: 'objectMovedInto', object: 'Api', into: 'Store' }, 'inside-Api', 'Bank')
+    expect(is!.y).toBeLessThan(was!.y)
+  })
+})
+
 describe('the frame of a group', () => {
   /** Who is in which frame, at any depth: the cards a group's frame runs over that are in none of it. */
   function strangers(ws: Workspace, viewId: string): string[] {

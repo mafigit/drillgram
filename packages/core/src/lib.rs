@@ -94,6 +94,7 @@ pub mod uml_data;
 pub mod valid;
 #[cfg(feature = "full")]
 pub mod wasm;
+pub(crate) mod work;
 pub mod workspace_change;
 pub mod workspace_file;
 pub mod workspace_log;

@@ -44,6 +44,7 @@ pub fn with_view(ws: &Workspace, view: &View) -> Workspace {
 
 /// The view that looks inside an object, if it was opened before: its first view (`findViewInside`).
 pub fn find_view_inside<'w>(ws: &'w Workspace, id: &str) -> Option<&'w View> {
+    crate::work::did(ws.views.len());
     ws.views
         .iter()
         .find(|v| v.scope.as_deref() == Some(id) && v.name.is_none())

@@ -2,7 +2,8 @@
 // apps/web's `sessionEditor` over `memoryStore` (#114), the agent's tools run by `runAgentTool`.
 // A session is a history, the open view, the reader's lens, notes hidden and locked; the tools
 // answer on it in the reference's words, byte for byte. The reference is measured with the core's
-// own widths (coreMeasure.ts), so that what depends on the size of text compares exactly.
+// own widths (coreMeasure.ts), so that what depends on the size of text compares exactly, and lays
+// out with the layout engine's own module, where the core has the engine linked in.
 //
 // The check: sequences of tool calls, from the corpus's chains of changes made into histories and
 // seeded at random by family, run on a session in the core and on the reference; after each call
@@ -30,6 +31,8 @@ import { facesUsed, parseFaces } from '../../../../apps/web/src/export/fonts'
 import { fileName } from '../../../../apps/web/src/export/download'
 import { keyList } from '../../../../apps/web/src/export/key'
 import { canonical, firstDifference } from '../canonical'
+import { loadLayoutEngine } from '../../../layout/js/index'
+import type { LayoutEngine } from '../../../layout/js/index'
 import { loadCore } from '../index'
 import type { ClientMeasure, Core, SessionPlatform, SessionShown, SessionState, ToolAnswer, ToolOptions } from '../index'
 import { clientCounting, coreMeasured, referenceMeasure } from './coreMeasure'
@@ -47,6 +50,7 @@ import { asked, withSysmlWorker } from './sysmlWorker'
 import { broken, maker, recordedOcl, vocabulary, written } from './oclTexts'
 import { heldSet, outsideClient, outsidePlatform, standInForTheOutside, withOutside } from './outside'
 import type { OtherWorkspace, Outside, OutsideSet } from './outside'
+import { flatWorld, framedWorld, nestedWorld, ruledIn } from './arrangeWorlds'
 import techIcons from 'virtual:tech-icons'
 import { library } from '../../../../apps/web/tech-icons.vite'
 import { ICON_NAMES, iconifyText, libraries, svgText } from './pictures'
@@ -55,7 +59,24 @@ import { sysmlLineWorld, sysmlWorld, umlLineWorld, umlWorld, worldOf } from './w
 
 let core: Core
 let measured: CoreMeasured
+/** The layout engine of the reference: the engine's own module, as the web app runs it. The core has it linked in. */
+let engine: LayoutEngine
+/** How often the reference had its engine arrange something, and how often that refused. */
+const arranged = { asked: 0, refused: 0 }
 beforeAll(async () => {
+  const loaded = await loadLayoutEngine(await readFile(new URL('../../../layout/pkg/tidy_layout.wasm', import.meta.url)))
+  engine = {
+    ...loaded,
+    arrange: (request) => {
+      arranged.asked++
+      try {
+        return loaded.arrange(request)
+      } catch (error) {
+        arranged.refused++
+        throw error
+      }
+    },
+  }
   core = await loadCore(await readFile(new URL('../../pkg/drillgram_core.wasm', import.meta.url)))
   measured = coreMeasured(core)
 })
@@ -179,7 +200,7 @@ class Reference {
         return room.width === CARD.width && room.height === CARD.height ? CARD : (room as Size)
       },
       labelSize: (text) => labelBox(this.measure(text, LABEL_FONT)),
-      engine: () => undefined,
+      engine: () => engine,
       iconTitle: (name) => this.given.iconTitles[name] ?? name,
       ...outsidePlatform(outside, this.store.workspace),
     }
@@ -5015,17 +5036,7 @@ volumes:
 
 describe('SysML v2 text brought onto a view (J141, J150, #119)', () => {
   // The reader of the reference here is the app's own for a session with no page (`inPlaceReaders`
-  // of session/readers.ts); there is no layout engine, as in every session of this file, and none is
-  // asked: where the reference would ask it, the core answers "not ported" and nothing is compared.
-  // (The reference says there that its engine has not loaded, on the console: how often is counted.)
-  let engineAsked = 0
-  const warn = console.warn
-  beforeAll(() => {
-    console.warn = (...said: unknown[]) => (String(said[0]).startsWith('The layout engine could not') ? engineAsked++ : warn(...said))
-  })
-  afterAll(() => {
-    console.warn = warn
-  })
+  // of session/readers.ts); the cards a text places nowhere are arranged by the engine in both.
   const texts = sysmlTexts().filter((text) => text.length < 6000)
   const pieces = piecesOf(texts.slice(0, 400).map((text) => ({ text, kerml: false })))
 
@@ -5063,14 +5074,16 @@ describe('SysML v2 text brought onto a view (J141, J150, #119)', () => {
 
   const IMPORTS = { ontoNothing: imports, ontoCorpus: imports, ontoViews: imports, importArguments } satisfies Record<string, FamilyOf>
   type Imports = keyof typeof IMPORTS
-  /** A little below what was measured on 2026-12-22 (2341, 2498, 2434 and 3000 calls; 2593 imports made 8117 boxes, 5726 of them in others, and kept 3597 members as text): never lowered. */
-  const IMPORT_FLOORS: Record<Imports, number> = { ontoNothing: 2300, ontoCorpus: 2460, ontoViews: 2395, importArguments: 2980 }
-  const DID_FLOORS = { imports: 2550, boxes: 7980, nested: 5620, kept: 3530 }
-  /** The one reason a text is not brought: several cards of a view that its layout places nowhere. */
-  const ENGINE = 'the client\'s layout engine arranges them'
-
+  /**
+   * Every call of the four families is compared (3000 each) since the engine is in the core. Of what the
+   * imports did, about four fifths of what was measured on 2026-12-22 (3354 imports made 12051 boxes, 8669 of
+   * them in others, and kept 4840 members as text), and half of the 629 times the engine was asked, which a
+   * new text of the model's tests moves most: never lowered.
+   */
+  const IMPORT_FLOORS: Record<Imports, number> = { ontoNothing: 2980, ontoCorpus: 2980, ontoViews: 2980, importArguments: 2980 }
+  const DID_FLOORS = { imports: 2700, boxes: 9600, nested: 6900, kept: 3850, arranged: 310 }
   it('runs seeded sequences that import SysML texts and folders of them, among other changes, as the reference does', async () => {
-    const did = { boxes: 0, imports: 0, kept: 0, nested: 0 }
+    const did = { boxes: 0, imports: 0, kept: 0, nested: 0, arranged: -arranged.asked }
     const bases = { ontoNothing: [{ file: 'nothing', base: emptyWorkspace(), events: [] }], ontoViews: importedViews(seeded(141)).map((base, at): Chain => ({ file: `imported ${at}`, base, events: [] })) }
     const { compared, answered, unported, report } = await runFamilies(IMPORTS, 141, 1200, {}, {
       bases,
@@ -5083,23 +5096,16 @@ describe('SysML v2 text brought onto a view (J141, J150, #119)', () => {
         did.kept += answer['kept'] as number
       },
     })
+    did.arranged += arranged.asked
     console.log(`session imports of SysML: ${JSON.stringify(Object.fromEntries(compared))} calls compared; not ported: ${JSON.stringify(Object.fromEntries(unported))}`)
-    console.log(`session imports of SysML answered: ${JSON.stringify(Object.fromEntries([...answered].sort()))}; ${JSON.stringify(did)}; the engine asked for ${engineAsked} times`)
+    console.log(`session imports of SysML answered: ${JSON.stringify(Object.fromEntries([...answered].sort()))}; ${JSON.stringify(did)}`)
     expect(report, 'calls whose answer or session differs (core ≠ reference)').toBe('')
     for (const [family, floor] of Object.entries(IMPORT_FLOORS)) expect(compared.get(family as Imports), family).toBeGreaterThan(floor)
     for (const [what, floor] of Object.entries(DID_FLOORS)) expect(did[what as keyof typeof did], what).toBeGreaterThan(floor)
-    for (const why of unported.keys()) expect(why).toContain(ENGINE)
+    expect(Object.fromEntries(unported), 'texts not brought').toEqual({})
     expect(core.sessions.kept(), 'every session freed').toBe(0)
   }, 600_000)
 
-  /** Whether the core answers "not ported" to a text, which the layout engine would arrange. */
-  const asksEngine = (text: string): boolean => {
-    const opened = core.sessions.open({ history: { base: emptyWorkspace(), log: [], cursor: 0, comments: [] } })
-    if (typeof opened !== 'number') throw new Error('no session')
-    const said = core.sessions.tool(opened, 'import_sysml', { text }, { at: AT })
-    core.sessions.free(opened)
-    return 'unported' in said
-  }
   const layout = (views: Record<string, [string, number, number, number, number][]>) =>
     `\n${sysmlLayoutText(Object.entries(views).map(([view, boxes]) => ({ view, boxes: boxes.map(([element, x, y, width, height]) => ({ element, x, y, width, height })) })))}\n`
   const positionsOf = (state: Workspace, view: string = ROOT_VIEW_ID) => state.views.find((one) => one.id === view)!.positions
@@ -5151,7 +5157,6 @@ describe('SysML v2 text brought onto a view (J141, J150, #119)', () => {
     let brought = 0
     for (const text of drawn.slice(0, 60)) {
       const placed = placedText(seeded(7), text)
-      if (asksEngine(placed)) continue
       brought++
       await inBoth(emptyWorkspace(), shop, [{ name: 'import_sysml', args: { text: placed } }, { name: 'read_diagram', args: {} }])
     }
@@ -5225,9 +5230,312 @@ describe('SysML v2 text brought onto a view (J141, J150, #119)', () => {
     await inBoth(emptyWorkspace(), [], [120, 40].map((deep) => ({ name: 'import_sysml', args: { text: `${'part a { '.repeat(deep)}part b;${' }'.repeat(deep)}` } })))
   })
 
-  it('says that a text which places several cards of a view nowhere needs the layout engine, and leaves the session as it was', () => {
-    expect(coreUnported(emptyWorkspace(), 'import_sysml', { text: 'part a;\npart b;' })).toContain(ENGINE)
-    expect(coreUnported(emptyWorkspace(), 'import_sysml', { text: 'package P { part a; part b; }' })).toContain(ENGINE)
-    expect(coreUnported(emptyWorkspace(), 'import_sysml', { text: 'part a { part b; }\nview v { expose a; expose a::b; }' })).toContain(ENGINE)
+  it('arranges the cards of a view that a text places nowhere: on the open view, inside a box, on a view, with lines between what is in them, and beside those it places', async () => {
+    const text = (said: string) => ({ name: 'import_sysml', args: { text: said } })
+    const hub = (names: readonly string[]) => `part def Hub { ${names.map((name) => `port ${name} : Plug;`).join(' ')} }`
+    const said = await inBoth(emptyWorkspace(), shop, [
+      text('part a;\npart b;'),
+      { name: 'move_history', args: { action: 'undo' } },
+      text('package P { part a; part b; part c; }'),
+      text('part a { part b; }\npart c;\nview v { expose a; expose a::b; expose c; }'),
+      // Lines between parts of the cards are lines between the cards, each pair once.
+      text('part a { part x; part y; }\npart b { part z; }\npart c;\nconnection : A connect a::x to b::z;\nconnection : B connect a::y to b;\nconnection : C connect b to a;\nconnect c to c;'),
+      // Lines only between what is in them, which bring the third card before the second.
+      text('part a { part x; }\npart b;\npart c { part y { part z; } }\nconnect a.x to c.y.z;'),
+      // Some with a place, the rest beside them.
+      text(`part a;\npart b;\npart c;\npart d;\nconnect c to d;${layout({ Overview: [['a', 0, 40, 200, 100], ['b', 300, 0, 600, 300]] })}`),
+      // Room for the names of ports, the longest of them; a name of one port or none.
+      text(`${hub(['a', 'theVeryLongNameOfAPortThatNeedsItsRoom', 'b'])}\n${hub(['c']).replace('Hub', 'Small')}\nport def Plug;\npart hub : Hub;`),
+      { name: 'read_diagram', args: {} },
+      { name: 'read_workspace', args: {} },
+    ])
+    expect(said.every((one) => 'answer' in one)).toBe(true)
+    // On the grid of the places the engine gives: none lies on another.
+    const places = Object.entries(answerOf(said[8])['positions'] as Record<string, { x: number; y: number }>)
+    expect(new Set(places.map(([, at]) => `${at.x} ${at.y}`)).size).toBe(places.length)
+  })
+
+  it('arranges ports alone at the top of a text as cards, with the lines between them and what these say', async () => {
+    // A view with a port on nothing opens anew at each look, so that one text can come onto it.
+    for (const text of [
+      'port one;\nport two;\nport three;\ninterface : Plug connect one to two;\nflow of Fuel from two to three;\nconnect one to three;\nconnect three to one;\nport def Plug;',
+      'port one;\nport two;',
+      'port one;\nport two;\nport three;\nport four;\nport five;\nconnection takesTheOrdersOfTheShop connect one to five;',
+      'port four;',
+    ]) {
+      for (const before of [[], shop]) {
+        const said = await inBoth(emptyWorkspace(), before, [{ name: 'import_sysml', args: { text } }, { name: 'read_diagram', args: {} }])
+        expect(said.filter((one) => !('answer' in one)), text).toEqual([])
+      }
+    }
+  })
+
+  it('asks for the widths of names no font of the core draws before it arranges, and brings the text once', async () => {
+    const said = await inBoth(emptyWorkspace(), [], [
+      { name: 'import_sysml', args: { text: "part 'Ωμέγα';\npart 'Иконки' { part 'Чай' { attribute 'Ω' : Real; } part b; }\nconnect 'Ωμέγα' to 'Иконки';" } },
+      { name: 'read_history', args: {} },
+    ])
+    expect(answerOf(said[1])['total']).toBe(1)
+  })
+})
+
+describe('arrange_diagram, with the layout engine linked into the core (#119)', () => {
+  /** As many cards as are arranged at once here: the engine takes seconds for some thirty, in both. */
+  const FEW = 14
+  /** What the open view had that Arrange has a rule for, at the last arrange asked. */
+  let ruled: string[] = []
+  const seen: Record<string, number> = {}
+
+  /** The open view arranged, whole or some of it; other views opened, cards moved, framed and stuck, and changes undone between. */
+  const arranges: FamilyOf = (random, ws, open, _length, reference) => {
+    const { view, cards, all, box, boxes } = around(random, ws, open)
+    const roll = random()
+    const inside = random() < 0.6 && cards.length > 0
+    if (roll < 0.2 || (cards.length < 2 && roll < 0.6)) {
+      // The view there is most to say of, now and then: the sessions open on the Overview.
+      if (random() < 0.5) return { name: 'open_view', args: { view_id: [...ws.views].sort((a, b) => ruledIn(ws, b).length - ruledIn(ws, a).length)[0]!.id } }
+      return { name: 'open_view', args: inside ? { inside_box_id: box() } : { view_id: pick(random, ws.views).id } }
+    }
+    if (roll < 0.74) {
+      const args: Record<string, unknown> = {}
+      if (random() < 0.3) args['short_paths'] = random() < 0.6
+      if (cards.length > FEW || random() < 0.35) args['box_ids'] = random() < 0.9 ? someOf(random, cards, FEW - 2) : [...someOf(random, cards), 'nobody']
+      ruled = [...ruledIn(ws, view), ...(args['box_ids'] ? ['a selection'] : []), ...((args['short_paths'] ?? reference.outside.shortPaths) === true ? ['short lines'] : []), ...(reference.lens.hidden.length + reference.lens.focus.length > 0 ? ['a lens'] : [])]
+      return { name: 'arrange_diagram', args }
+    }
+    if (roll < 0.8) return { name: 'move_boxes', args: { moves: (cards.length > 0 ? someOf(random, cards) : ['nobody']).map((id) => ({ box_id: id, ...placeOf(random) })) } }
+    if (roll < 0.84) return { name: 'group_boxes', args: { box_ids: boxes(), name: 'Frame' } }
+    if (roll < 0.87) return { name: 'add_port', args: { box_id: view.scope !== undefined && random() < 0.4 ? view.scope : box(), name: 'port' } }
+    if (roll < 0.9) return { name: 'add_box', args: { name: 'Note', kind: 'box', shape: random() < 0.6 ? 'stickyNote' : 'cylinder', description: 'Ask', at: placeOf(random) } }
+    if (roll < 0.92) return { name: 'place_box', args: { box_id: pick(random, all.length > 0 ? all : ['nobody']), at: placeOf(random) } }
+    if (roll < 0.95) {
+      const tags = (ws.tags ?? []).flatMap((group) => group.tags.map((tag) => tag.id))
+      return { set: { lens: { focus: [], hidden: tags.filter(() => random() < 0.3) }, notesHidden: random() < 0.4, locked: random() < 0.4 } }
+    }
+    return { name: 'move_history', args: { action: random() < 0.7 ? 'undo' : 'redo' } }
+  }
+
+  /** Arguments the schema refuses, mixed with ones it takes, on every kind of view. */
+  const arrangeArguments: FamilyOf = (random, ws, open) => {
+    const { cards } = around(random, ws, open)
+    if (random() < 0.2) return { name: 'open_view', args: { view_id: pick(random, ws.views).id } }
+    const few = cards.slice(0, 5)
+    const one = few[0] ?? 'nobody'
+    const odd = [undefined, null, [], [''], ['nobody'], ['nobody', 'nobody'], few.slice(0, 1), [one, one], [one, 'nobody'], 'a', 5, true, {}, few, [...few, 5]]
+    const args: Record<string, unknown> = {}
+    if (cards.length > 8 || random() < 0.8) args['box_ids'] = pick(random, cards.length > 8 ? odd.slice(1) : odd)
+    if (random() < 0.5) args['short_paths'] = pick(random, [undefined, null, true, false, 0, 'yes', [], {}])
+    if (random() < 0.1) args['extra'] = 1
+    return { name: 'arrange_diagram', args: random() < 0.03 && cards.length <= 8 ? undefined : args }
+  }
+
+  const ARRANGES = { flat: arranges, framed: arranges, nested: arranges, corpus: arranges, sysmlTexts: arranges, stories: arranges, arrangeArguments } satisfies Record<string, FamilyOf>
+  type Arranges = keyof typeof ARRANGES
+  /**
+   * Below what was measured on 2026-12-22: 1930 to 2000 calls a family, none left out. Of what the arranged
+   * views had in them, half: 4059 arranges, 1528 with notes, 1703 with notes stuck to a box, 1436 with short
+   * lines, 477 of a frame and its neighbours, 128 with the box around, 1130 of a selection, 248 with parts in
+   * parts, 162 with parts in those, 1162 with frames, 345 with frames in frames, 266 with lanes, 100 with a
+   * frame that holds nothing, 23 of a flow, 34 of an interaction. Never lowered.
+   */
+  const ARRANGE_FLOORS: Record<Arranges, number> = { flat: 1850, framed: 1850, nested: 1850, corpus: 1850, sysmlTexts: 1850, stories: 1850, arrangeArguments: 1950 }
+  const RULE_FLOORS: Record<string, number> = {
+    'notes': 760, 'stuck': 850, 'short lines': 720, 'a frame and neighbours': 240, 'the box around': 64, 'a selection': 560, 'parts in parts': 120, 'parts in parts in parts': 80,
+    'frames': 580, 'frames in frames': 170, 'lanes': 130, 'a frame with nothing in it': 50, 'a flow': 11, 'an interaction': 17,
+  }
+
+  it('runs seeded sequences that arrange diagrams, whole and in part, among other changes, as the reference does', async () => {
+    const made = (world: (random: () => number) => Workspace, seed: number, name: string) => {
+      const random = seeded(seed)
+      return Array.from({ length: 400 }, (_, at): Chain => ({ file: `${name} ${at}`, base: world(random), events: [] }))
+    }
+    const bases = {
+      flat: made(flatWorld, 1311, 'flat'),
+      framed: made(framedWorld, 1312, 'framed'),
+      nested: made(nestedWorld, 1313, 'nested'),
+      sysmlTexts: [...importedViews(seeded(1314)), ...corpusViews()].map((base, at): Chain => ({ file: `text ${at}`, base, events: [] })),
+    }
+    const before = { ...arranged }
+    const stories: Prepare = (random, ws) => pick(random, [STORY_STARTS.flows!, STORY_STARTS.interactions!, STORY_STARTS.timing!])(random, ws)
+    const { compared, answered, unported, report } = await runFamilies(ARRANGES, 131, 1400, { stories }, {
+      bases,
+      outside: (random) => (random() < 0.6 ? { shortPaths: random() < 0.4 } : {}),
+      saw: (name) => {
+        if (name === 'arrange_diagram') for (const one of ruled) seen[one] = (seen[one] ?? 0) + 1
+      },
+    })
+    console.log(`session arranges: ${JSON.stringify(Object.fromEntries(compared))} calls compared; not ported: ${JSON.stringify(Object.fromEntries(unported))}`)
+    console.log(`session arranges answered: ${JSON.stringify(Object.fromEntries([...answered].sort()))}; of these with ${JSON.stringify(seen)}; the engine asked ${arranged.asked - before.asked} times, refusing ${arranged.refused - before.refused}`)
+    expect(report, 'calls whose answer or session differs (core ≠ reference)').toBe('')
+    for (const [family, floor] of Object.entries(ARRANGE_FLOORS)) expect(compared.get(family as Arranges), family).toBeGreaterThan(floor)
+    for (const [what, floor] of Object.entries(RULE_FLOORS)) expect(seen[what], what).toBeGreaterThan(floor)
+    expect(answered.get('arrange_diagram'), 'arranged, not refused').toBeGreaterThan(2000)
+    expect(Object.fromEntries(unported), 'nothing of it is not ported').toEqual({})
+    expect(core.sessions.kept(), 'every session freed').toBe(0)
+  }, 900_000)
+  /** A flow of the shop in a style, a sequence and a timing diagram, each a view of its own: their ids. */
+  const drawn = (events: readonly WorkspaceEvent[]) => historyOf(emptyWorkspace(), events).states.at(-1)!.views.map((view) => view.id)
+  const arrange = (args: Record<string, unknown> = {}) => ({ name: 'arrange_diagram', args })
+  const open = (view: string) => ({ name: 'open_view', args: { view_id: view } })
+
+  it('refuses in the reference\'s words and order, and changes nothing', async () => {
+    const [shopId, buyerId] = ids() as [string, string]
+    const line = { type: 'connected', view: ROOT_VIEW_ID, from: buyerId, to: shopId, label: 'Buys' } as WorkspaceEvent
+    const interaction = { type: 'viewAdded', view: ROOT_VIEW_ID, name: 'Told', copy: false } as WorkspaceEvent
+    const flow = { type: 'flowAdded', view: ROOT_VIEW_ID, name: 'Buying' } as WorkspaceEvent
+    const flowId = drawn([...shop, line, flow]).at(-1)!
+    const said = await inBoth(emptyWorkspace(), [...shop, line, flow, interaction], [
+      arrange({ box_ids: [shopId] }),
+      arrange({ box_ids: ['nobody'] }),
+      arrange({ box_ids: [shopId, 'nobody'] }),
+      arrange({ box_ids: [shopId, shopId] }),
+      arrange({ box_ids: [] }),
+      arrange({ box_ids: 'all', short_paths: 1 }),
+      open(flowId),
+      arrange(),
+      { name: 'set_flow_style', args: { style: 'sequence' } },
+      arrange(),
+      arrange({ box_ids: [shopId] }),
+      { name: 'create_interaction', args: { name: 'Buying' } },
+      arrange(),
+      (before) => ({ name: 'create_view', args: { name: 'Timed', interaction_id: answerOf(before[11])['interaction_id'], notation: 'umlTiming' } }),
+      arrange({ short_paths: true }),
+      { name: 'create_view', args: { name: 'Empty' } },
+      arrange(),
+      { name: 'place_box', args: { box_id: shopId } },
+      arrange(),
+      arrange({ box_ids: [shopId, shopId] }),
+      { name: 'read_history', args: {} },
+    ])
+    expect(said[0]).toEqual({ refused: 'Choose at least two boxes to arrange a selection.' })
+    expect(said[2]).toEqual({ refused: 'Box nobody is not on this view.' })
+    expect(said[9]).toEqual({ refused: 'A flow drawn as a sequence lays itself out: set_flow_style collaboration to arrange its cards.' })
+    expect(said[10]).toEqual({ refused: expect.stringContaining('is not on this view') })
+    expect(said[12]).toEqual({ refused: 'A sequence diagram lays itself out: its lifelines stand in their order, its messages in theirs.' })
+    expect(said[14]).toEqual({ refused: 'A timing diagram lays itself out: its lifelines are bands in their order, along its time axis.' })
+    expect(said[16]).toEqual({ refused: 'Arrange needs a diagram with cards and an idle layout engine.' })
+    expect(said[18]).toEqual(said[16])
+  })
+
+  it('says that the diagram changed on a view that opens anew at every look, though nothing did (as the reference)', async () => {
+    const said = await inBoth(emptyWorkspace(), [], [
+      { name: 'import_sysml', args: { text: 'part car { part engine; }' } },
+      { name: 'add_box', args: { name: 'Driver', at: { x: 600, y: 40 } } },
+      (before) => ({ name: 'add_relationship', args: { from: answerOf(before[1])['id'], to: 'car', label: 'drives' } }),
+      { name: 'open_view', args: { inside_box_id: 'car' } },
+      arrange(),
+      arrange({ box_ids: ['nobody', 'engine'] }),
+      { name: 'add_box', args: { name: 'Beside', at: { x: 0, y: 0 } } },
+      arrange(),
+    ])
+    expect(said[4]).toEqual({ refused: 'The diagram changed while it was arranged. Try again.' })
+    expect(said[7]).toHaveProperty('answer')
+  })
+
+  it('says the engine\'s own words where it refuses, and leaves the cards around a frame or a boundary where they stand', async () => {
+    const words = 'no seed keeps every two cards 20 apart'
+    const refusals = async (base: Workspace, view: string) => {
+      const before = arranged.refused
+      const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      try {
+        return { said: await inBoth(base, [], [...(view === ROOT_VIEW_ID ? [] : [open(view)]), arrange({ short_paths: false }), { name: 'read_diagram', args: {} }]), refused: arranged.refused - before, warned: warned.mock.calls.map((call) => String(call[0])) }
+      } finally {
+        warned.mockRestore()
+      }
+    }
+    // Three boxes whose heights are no whole numbers, and a line.
+    const three = { a: { width: 240, height: 234.8 }, b: { width: 260, height: 141.7 }, c: { width: 260, height: 179.1 } }
+    const flat = (ids: readonly string[], rest: Partial<Workspace['views'][number]> = {}): Workspace => {
+      const base = handMade(ids.map((id) => ({ id, kind: 'box', name: id })))
+      return { ...base, model: { ...base.model, connections: [{ id: 'c1', from: 'a', to: 'c' }] }, views: [{ ...base.views[0]!, sizes: three, connections: ['c1'], ...rest }] }
+    }
+    const alone = await refusals(flat(['a', 'b', 'c']), ROOT_VIEW_ID)
+    expect(alone).toMatchObject({ said: [{ refused: words }, {}], refused: 1 })
+    // The same three in a frame, with a card beside it.
+    const framed = await refusals(flat(['a', 'b', 'c', 'd'], { groups: [{ id: 'g1', name: 'Three', members: ['a', 'b', 'c'] }] }), ROOT_VIEW_ID)
+    expect(framed).toMatchObject({ said: [{ refused: words }, {}], refused: 1 })
+
+    /** A box opened with one card in it and two around it, which the engine refuses to put around the frame, the frame's siblings or its boundary. */
+    const opened = (deep: boolean, siblings: boolean, [a, x, y]: readonly [number, number][]) => {
+      const other = { kind: siblings ? 'container' : 'person', ...(siblings && { parent: 'S' }) }
+      const objects = [
+        { id: 'S', kind: 'softwareSystem', name: 'S' }, { id: 'C', kind: 'container', name: 'C', parent: 'S' }, { id: 'a', kind: deep ? 'component' : 'container', name: 'a', parent: deep ? 'C' : 'S' },
+        { id: 'x', name: 'x', ...other }, { id: 'y', name: 'y', ...other },
+      ] as Workspace['model']['objects']
+      const size = ([width, height]: [number, number]) => ({ width, height })
+      const view = { id: deep ? 'inside-C' : 'inside-S', scope: deep ? 'C' : 'S', positions: { a: { x: 0, y: 0 }, x: { x: 800, y: 0 }, y: { x: 1400, y: 0 } }, sizes: { a: size(a!), x: size(x!), y: size(y!) }, connections: ['c1'] }
+      return { ...emptyWorkspace(), model: { objects, connections: [{ id: 'c1', from: 'a', to: 'y' }] }, views: [emptyWorkspace().views[0]!, view] }
+    }
+    const frame = 'The layout engine could not lay out the cards around the frame:'
+    expect(await refusals(opened(false, false, [[160, 76.6], [220, 126.1], [280, 158.3]]), 'inside-S')).toMatchObject({ said: [{}, { answer: {} }, {}], refused: 1, warned: [frame] })
+    expect(await refusals(opened(true, true, [[120, 70.6], [200, 120.1], [220, 177.8]]), 'inside-C')).toMatchObject({ said: [{}, { answer: {} }, {}], refused: 1, warned: [frame] })
+    expect(await refusals(opened(true, false, [[180, 71.8], [240, 98.4], [260, 119.6]]), 'inside-C')).toMatchObject({ said: [{}, { answer: {} }, {}], refused: 1, warned: ['The layout engine could not lay out the cards around the boundary:'] })
+  })
+
+  it('wants the user\'s own choice of short lines where the argument is missing, after every refusal, and before it changes anything', () => {
+    const [shopId, buyerId] = ids() as [string, string]
+    // A card far off, so that Arrange has something to change.
+    const far = { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'box', name: 'Far', at: { x: 3000, y: 2000 } } as WorkspaceEvent
+    const events = [...shop, far, { type: 'connected', view: ROOT_VIEW_ID, from: buyerId, to: shopId, label: '供应' } as WorkspaceEvent]
+    const { reference, handle } = bothOf(historyOf(emptyWorkspace(), events), clientCounting(measured).measure)
+    try {
+      const tool = (args: unknown, options: Partial<ToolOptions> = {}) => core.sessions.tool(handle, 'arrange_diagram', args, { at: AT, ...options })
+      const before = core.sessions.state(handle)
+      expect(tool({})).toEqual({ wants: [{ want: 'shortPaths' }] })
+      expect(tool({ box_ids: [shopId] })).toEqual({ refused: 'Choose at least two boxes to arrange a selection.' })
+      // Then the width of what a line says, where no font of the core draws it.
+      expect(tool({}, { shortPaths: true })).toEqual({ needs: [['label', '供应']] })
+      expect(tool({ short_paths: false })).toEqual({ needs: [['label', '供应']] })
+      expect(core.sessions.state(handle)).toEqual(before)
+      expect(reference.state().length).toBe(before.length)
+    } finally {
+      core.sessions.free(handle)
+    }
+  })
+
+  it('makes loose notes clear of the cards arranged under them and of each other, each in its turn', async () => {
+    const note = (name: string, x: number): WorkspaceEvent => ({ type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'box', name, details: { shape: 'stickyNote' }, at: { x, y: 460 } }) as WorkspaceEvent
+    const box = (name: string, x: number, y: number): WorkspaceEvent => ({ type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'box', name, at: { x, y } }) as WorkspaceEvent
+    // Four cards far apart come together in a column over the first note, which then takes the place of the second.
+    const boxes = [box('A', 0, 0), box('B', 900, 0), box('C', 0, 900), box('D', 900, 900), note('One', 0), note('Two', -180)]
+    const said = await inBoth(emptyWorkspace(), boxes, [{ name: 'read_diagram', args: {} }, arrange({ short_paths: false }), { name: 'read_diagram', args: {} }])
+    const [before, after] = [said[0], said[2]].map((one) => answerOf(one)['positions'] as Record<string, { x: number; y: number }>)
+    const moved = Object.keys(after!).filter((id) => /One|Two/.test(id) && JSON.stringify(before![id]) !== JSON.stringify(after![id]))
+    expect([moved.length, after!['One']], JSON.stringify([before, after])).toEqual([2, before!['Two']])
+  })
+
+  it('takes a client that has no such choice as one that has not chosen, and the argument before the choice', async () => {
+    const random = seeded(77)
+    const placesOf = async (outside: Outside, args: Record<string, unknown>, base: Workspace) => {
+      const said = await inBoth(base, [], [arrange(args), { name: 'read_diagram', args: {} }], outside)
+      return JSON.stringify(answerOf(said[1])['positions'])
+    }
+    let differ = 0
+    for (let n = 0; n < 24; n++) {
+      const base = flatWorld(random)
+      if (Object.keys(base.views[0]!.positions).length < 5) continue
+      const [long, short] = [await placesOf({}, {}, base), await placesOf({ shortPaths: true }, {}, base)]
+      expect(await placesOf({ shortPaths: true }, { short_paths: false }, base)).toBe(long)
+      expect(await placesOf({ shortPaths: false }, { short_paths: true }, base)).toBe(short)
+      if (long !== short) differ++
+    }
+    expect(differ, 'diagrams the choice makes another of').toBeGreaterThan(1)
+  })
+
+  it('says that a diagram beyond the bounds is not arranged, before the engine is asked, and leaves the session as it was', () => {
+    const boxes = (count: number, width = 100, apart = 200) => {
+      const base = handMade(Array.from({ length: count }, (_, at) => ({ id: `b${at}`, kind: 'box', name: `Box ${at}` })))
+      const view = base.views[0]!
+      const each = <T,>(of: (at: number) => T) => Object.fromEntries(Array.from({ length: count }, (_, at) => [`b${at}`, of(at)]))
+      return { ...base, views: [{ ...view, positions: each((at) => ({ x: at * apart, y: 0 })), sizes: each(() => ({ width, height: 60 })) }] }
+    }
+    const why = (base: Workspace, args: Record<string, unknown> = {}) => coreUnported(base, 'arrange_diagram', { short_paths: false, ...args })
+    expect(why(boxes(101))).toBe('101 cards for the layout engine at once: the core asks it for 100 at most')
+    expect(why(boxes(2, 60_000, 70_000))).toMatch(/^cards 120000 px long together/)
+    expect(why(boxes(2, 100, 20_000_000))).toMatch(/too far out for the layout engine/)
+    // Some of the cards of such a diagram are arranged.
+    const some = core.sessions.open({ base: boxes(101) }) as number
+    expect(core.sessions.tool(some, 'arrange_diagram', { short_paths: false, box_ids: ['b0', 'b7', 'b99'] }, { at: AT })).toHaveProperty('answer')
+    core.sessions.free(some)
   })
 })

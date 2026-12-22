@@ -1,5 +1,6 @@
 // What a client has outside the open workspace, for session.spec.ts (#119): the user's other
-// workspaces (J99) and the libraries of custom icon sets (#104), the same for both sessions. The
+// workspaces (J99), the libraries of custom icon sets (#104) and the user's choice of short lines
+// for Arrange (J131), the same for both sessions. The
 // reference reads them with apps/web's own code (readLandscapes, useIconCatalogue over its two
 // libraries), whose browser storage and server are stood in for here; the core is handed the same
 // by a client of the shape js/index.ts asks for.
@@ -33,6 +34,8 @@ export interface Outside {
   workspaces?: OtherWorkspace[]
   /** The sets of this browser's library and of the space's; none at all: a session without custom icons. */
   icons?: { browser: OutsideSet[]; space?: OutsideSet[] }
+  /** The user's Arrange keeps lines short; none: a client that has no such choice. */
+  shortPaths?: boolean
 }
 
 const listed = (sets: readonly OutsideSet[]): LibrarySet[] => sets.map(({ icons, ...details }) => ({ ...details, names: Object.keys(icons).sort() }))
@@ -121,13 +124,14 @@ const readLog = (outside: Outside) => async (id: string) => {
 }
 
 /** What the reference's platform gets of it, over the session's workspace. */
-export function outsidePlatform(outside: Outside, workspace: WorkspaceStore['workspace']): Pick<Platform, 'otherWorkspaces' | 'readLandscapes' | 'icons'> {
+export function outsidePlatform(outside: Outside, workspace: WorkspaceStore['workspace']): Pick<Platform, 'otherWorkspaces' | 'readLandscapes' | 'icons' | 'shortPaths'> {
   return {
     ...(outside.workspaces && {
       otherWorkspaces: async () => outside.workspaces!.map(({ id, name }) => ({ id, name })),
       readLandscapes: (chosen) => readLandscapes(chosen, readLog(outside)),
     }),
     ...(outside.icons && { icons: useIconCatalogue(workspace, outside.icons.space && SPACE) }),
+    ...(outside.shortPaths !== undefined && { shortPaths: () => outside.shortPaths! }),
   }
 }
 
@@ -136,6 +140,7 @@ export function outsideClient(outside: Outside): ToolClient {
   const setsOf = (place: 'browser' | 'space') => (place === 'browser' ? outside.icons?.browser : outside.icons?.space) ?? []
   return {
     appIcons: () => library,
+    ...(outside.shortPaths !== undefined && { shortPaths: () => outside.shortPaths! }),
     ...(outside.workspaces && {
       otherWorkspaces: () => outside.workspaces!.map(({ id, name }) => ({ id, name })),
       readLandscapes: (chosen) => readLandscapes(chosen, readLog(outside)),

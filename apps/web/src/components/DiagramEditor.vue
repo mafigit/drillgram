@@ -566,15 +566,20 @@ const timingSelected = ref<TimingItem>()
 watch(viewId, () => (timingSelected.value = undefined))
 watch(timingLaid, (laid) => {
   const item = timingSelected.value
-  if (!item || !laid) return
+  if (!item) return
   const there =
-    item.type === 'message' ? laid.messages.some((m) => m.id === item.id) : item.type === 'constraint' ? laid.constraints.some((c) => c.id === item.id) : laid.bands.some((b) => b.changes.some((c) => c.id === item.id))
+    laid &&
+    (item.type === 'message' ? laid.messages.some((m) => m.id === item.id) : item.type === 'constraint' ? laid.constraints.some((c) => c.id === item.id) : laid.bands.some((b) => b.changes.some((c) => c.id === item.id)))
   if (!there) timingSelected.value = undefined
 })
+/** Lets go of the selected cards: something else is selected instead. */
+function letGoOfCards() {
+  if (nodes.value.some((node) => node.selected)) nodes.value = nodes.value.map((node) => (node.selected ? { ...node, selected: false } : node))
+}
 /** Lets go of the selected cards and the chosen line: an item of the diagram is selected instead. */
 function letGoOfCardsAndLine() {
   chosenLine.value = undefined
-  if (nodes.value.some((node) => node.selected)) nodes.value = nodes.value.map((node) => (node.selected ? { ...node, selected: false } : node))
+  letGoOfCards()
 }
 function selectTimingItem(item: TimingItem | undefined) {
   timingSelected.value = item
@@ -609,8 +614,8 @@ const interactionSelected = ref<InteractionItem>()
 watch(viewId, () => (interactionSelected.value = undefined))
 watch(interactionLaid, (laid) => {
   const item = interactionSelected.value
-  if (!item || !laid) return
-  const there = item.type === 'message' ? laid.messages.some((m) => m.id === item.id) : laid.fragments.some((f) => f.id === item.id)
+  if (!item) return
+  const there = laid && (item.type === 'message' ? laid.messages.some((m) => m.id === item.id) : laid.fragments.some((f) => f.id === item.id))
   if (!there) interactionSelected.value = undefined
 })
 function selectInteractionItem(item: InteractionItem | undefined) {
@@ -1775,18 +1780,37 @@ let clickedEdge: { id: string; x: number; y: number; at: number } | undefined
 // 11 px of the screen or more, as one pointed at does (main.css), where nothing can point (#72).
 // A line to the opened box's frame is no line of Vue Flow's: it is chosen here when pressed, and
 // pointed at while the pointer is over it. A card selected, or the canvas pressed, lets it go.
+// And a line chosen lets the cards go and an item, with Ctrl or Shift held too: one kind of thing is
+// selected at a time, the one Delete deletes (J189).
 const chosenLine = ref<string>()
 const pointedFrameLine = ref<string>()
 function onEdgesChange(changes: EdgeChange[]) {
   for (const change of changes) {
     if (change.type !== 'select') continue
-    if (change.selected) chosenLine.value = change.id
-    else if (chosenLine.value === change.id) chosenLine.value = undefined
+    if (change.selected) {
+      // A rubber band is drawn around cards: the lines between them, which Vue Flow selects with
+      // them, are not chosen.
+      if (!banding) chooseLine(change.id)
+    } else if (chosenLine.value === change.id) chosenLine.value = undefined
   }
 }
+function chooseLine(id: string) {
+  letGoOfItems()
+  letGoOfCards()
+  chosenLine.value = id
+}
 function chooseFrameLine(key: string) {
-  chosenLine.value = frameLabelId(key)
-  if (nodes.value.some((node) => node.selected)) nodes.value = nodes.value.map((node) => (node.selected ? { ...node, selected: false } : node))
+  chooseLine(frameLabelId(key))
+}
+/** Whether a rubber band is being drawn. It selects cards, so what else is selected is let go, also where it takes none. */
+let banding = false
+function onBandStart() {
+  banding = true
+  letGoOfItems()
+}
+/** The band let go; or a new press, as one the browser took away (a cancelled pointer) has no end. */
+function onBandEnd() {
+  banding = false
 }
 // The line a mouse or a pen points at (#79): far out its label says all it says, placed clear of
 // the names as a selected card's are. Not a finger, whose tap leaves no pointer behind: a tapped
@@ -3243,6 +3267,12 @@ function obstaclesFor(font: number, least: number): Box[] {
   // The panels over the canvas hide what lies under them.
   return [...farObstacles.value, ...badges, ...canvasPanels.value]
 }
+// A chosen line that is drawn no more (undone, deleted, hidden, inside a box opened) is let go, as a
+// card is: brought back it is not selected again, and Delete does not take it (J189).
+watch([links, boundaryLinks], ([lines, frameLines]) => {
+  const id = chosenLine.value
+  if (id !== undefined && !lines.some((line) => line.id === id) && !frameLines.some((line) => frameLabelId(line.key) === id)) chosenLine.value = undefined
+})
 /** What farLabels.ts places for all the lines, those to the opened box's frame too; none where one has no route yet. */
 const allInputs = computed(() => {
   const labels = farInputs(links.value.filter((link) => link.label))
@@ -4778,7 +4808,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         aria-label="Diagram canvas"
         :aria-busy="arranging !== undefined || travelling || layingLines || layingFrameLines"
         @click.capture="(event: MouseEvent) => (onPickPress(event), onCanvasClick(event))"
-        @pointerdown.capture="onPickPress"
+        @pointerdown.capture="(event: PointerEvent) => (onBandEnd(), onPickPress(event))"
         @pointerover="onCanvasPointerOver"
         @pointermove="onCanvasPointerMove"
         @pointerleave="onCanvasPointerLeave"
@@ -4808,6 +4838,8 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           @connect="onConnect"
           @edges-change="onEdgesChange"
           @pane-click="letGoOfItems"
+          @selection-start="onBandStart"
+          @selection-end="onBandEnd"
           @pane-context-menu="(event: MouseEvent) => (event.preventDefault(), quickMenuCard = undefined, frozen || (quickMenuAt = { x: event.clientX, y: event.clientY }))"
           @node-context-menu="onNodeContextMenu"
           @node-drag="onNodeDrag"

@@ -977,8 +977,8 @@ history or its log, and no undo brings one back.
   gives the canvas's size and its panels in px, the session adds what it knows: cards, frames, labels
   where the engine's routes put them, what is shown first.
 - **One kind of thing is selected at a time.** The web has three places for it (Vue Flow's cards,
-  `chosenLine`, `selectedItem`), and leaves an item selected when a card is pressed after it; a session
-  does not. What is not on the open view is left out of a selection.
+  `chosenLine`, `selectedItem`) and lets go of the others when one is chosen, by a rubber band and
+  with Shift or Ctrl too (J189). What is not on the open view is left out of a selection.
 - **Another view**: no camera (`null`) until the client fits or sets one, as the web fits every view
   it opens; where the reader left it is `left`. Cards both views show stay selected, the rest lets go.
 - **The workspace or the lens changes**: the camera stays; what the view shows no more leaves the

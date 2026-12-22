@@ -1,0 +1,107 @@
+import XCTest
+
+/// Playing a flow (#105, stage 4.2; the web's J13): on a flow its steps stand in a list; "Play
+/// flow" goes through them, saying "Step 1 of 5" and the step's words and ends, its line and its
+/// two cards brought out and the rest stepped back; on and back with the buttons and the arrow
+/// keys; Stop ends it, and so does another view. Escape is Stop's key too, but XCUITest's Escape
+/// does not reach the app on the simulator (its arrow keys do; 2026-12-22): not tried here.
+@MainActor final class FlowJourney: XCTestCase {
+  let app = XCUIApplication()
+
+  override func setUp() async throws {
+    continueAfterFailure = false
+    XCUIDevice.shared.appearance = .light
+    app.launch()
+  }
+
+  override func tearDown() async throws {
+    XCUIDevice.shared.appearance = .light
+  }
+
+  func card(_ name: String) -> XCUIElement { app.descendants(matching: .any)["card: \(name)"] }
+  var status: XCUIElement { app.staticTexts["Flow step"] }
+
+  func openTheFlow() {
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    app.buttons["View"].tap()
+    app.buttons["view: Shop API: Checkout"].tap()
+    XCTAssertTrue(card("Basket").waitForExistence(timeout: 5))
+  }
+
+  /// As the web fits a flow beside its list of steps: no card under the list.
+  func testNoCardOfTheFlowIsUnderItsSteps() {
+    openTheFlow()
+    let panel = app.otherElements["Flow"]
+    XCTAssertTrue(panel.waitForExistence(timeout: 5))
+    let screen = app.windows.firstMatch.frame
+    for name in ["Basket", "Checkout", "Basket Cache", "Payments", "Order Management"] {
+      XCTAssertTrue(screen.contains(card(name).frame), "\(name) is on the screen")
+      XCTAssertFalse(card(name).frame.intersects(panel.frame), "\(name) at \(card(name).frame) is under the steps at \(panel.frame)")
+    }
+  }
+
+  func testAFlowIsPlayedStepByStep() {
+    openTheFlow()
+    XCTAssertTrue(app.staticTexts["1. Reads the basket"].waitForExistence(timeout: 5), "the steps stand in a list")
+    XCTAssertFalse(status.exists)
+    app.buttons["Play flow"].tap()
+    XCTAssertTrue(status.waitForExistence(timeout: 5))
+    XCTAssertEqual(status.label, "Step 1 of 5. Reads the basket. Checkout to Basket")
+    XCTAssertEqual(card("Checkout").value as? String, "In step 1")
+    XCTAssertEqual(card("Basket").value as? String, "In step 1")
+    XCTAssertNotEqual(card("Payments").value as? String, "In step 1")
+    XCTAssertFalse(app.buttons["Previous step"].isEnabled)
+    keep("step 1")
+    app.buttons["Next step"].tap()
+    XCTAssertEqual(status.label, "Step 2 of 5. Loads the basket [RESP]. Basket to Basket Cache")
+    app.typeKey(.rightArrow, modifierFlags: [])
+    XCTAssertEqual(status.label, "Step 3 of 5. Starts the payment [HTTPS/JSON]. Checkout to Payments")
+    app.typeKey(.leftArrow, modifierFlags: [])
+    XCTAssertEqual(status.label, "Step 2 of 5. Loads the basket [RESP]. Basket to Basket Cache")
+    app.buttons["Previous step"].tap()
+    XCTAssertEqual(status.label, "Step 1 of 5. Reads the basket. Checkout to Basket")
+    app.buttons["Stop playing"].tap()
+    XCTAssertTrue(status.waitForNonExistence(timeout: 5), "Stop ends the play")
+    XCTAssertTrue(app.buttons["Play flow"].exists)
+    XCTAssertNotEqual(card("Checkout").value as? String, "In step 1")
+  }
+
+  func testTheLastStepGoesNoFurtherAndStopEndsThePlay() {
+    openTheFlow()
+    app.buttons["Play flow"].tap()
+    for _ in 0..<4 { app.buttons["Next step"].tap() }
+    XCTAssertEqual(status.label, "Step 5 of 5. Places the order [HTTPS/JSON]. Checkout to Order Management")
+    XCTAssertFalse(app.buttons["Next step"].isEnabled)
+    app.buttons["Stop playing"].tap()
+    XCTAssertTrue(status.waitForNonExistence(timeout: 5))
+  }
+
+  func testAnotherViewStopsThePlay() {
+    openTheFlow()
+    app.buttons["Play flow"].tap()
+    XCTAssertTrue(status.waitForExistence(timeout: 5))
+    app.buttons["crumb: Overview"].tap()
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: 5))
+    XCTAssertFalse(app.buttons["Play flow"].exists, "no flow, no steps")
+    app.buttons["View"].tap()
+    app.buttons["view: Shop API: Checkout"].tap()
+    XCTAssertTrue(app.buttons["Play flow"].waitForExistence(timeout: 5))
+    XCTAssertFalse(status.exists, "back on the flow, it is not playing")
+  }
+
+  func testAFlowPlayedInTheDark() {
+    XCUIDevice.shared.appearance = .dark
+    openTheFlow()
+    app.buttons["Play flow"].tap()
+    app.buttons["Next step"].tap()
+    XCTAssertTrue(status.waitForExistence(timeout: 5))
+    keep("step 2, dark")
+  }
+
+  func keep(_ name: String) {
+    let shot = XCTAttachment(screenshot: app.screenshot())
+    shot.name = name
+    shot.lifetime = .keepAlways
+    add(shot)
+  }
+}

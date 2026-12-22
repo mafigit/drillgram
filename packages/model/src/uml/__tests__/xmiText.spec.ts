@@ -147,4 +147,15 @@ describe('a web page in place of a file', () => {
     expect(() => parseXml(page)).toThrow('This is a web page (HTML), not the file: a site may have shown a page in place of it. Download the file itself.')
     expect(() => readXmiDiagram(`﻿  <html><body>Not found</body></html>`)).toThrow('This is a web page (HTML)')
   })
+
+  it('is no file whose first element is another, whatever its comments stand before', () => {
+    expect(parseXml('<!-- a --><a><!-- b --><html></html></a>').children.map((child) => child.local)).toEqual(['html'])
+  })
+
+  it('is looked for past any number of comments at once', () => {
+    // Each comment more took twice as long: 40 of them froze the page.
+    const comments = '<!-- a -->\n'.repeat(20_000)
+    expect(parseXml(`${comments}<a/>`).local).toBe('a')
+    expect(() => parseXml(`${comments}<html></html>`)).toThrow('This is a web page (HTML)')
+  })
 })

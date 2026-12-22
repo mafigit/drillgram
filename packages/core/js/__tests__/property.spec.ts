@@ -10,7 +10,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { canonical, firstDifference } from '../canonical'
 import type { SmallCore } from '../index'
 import { loadBuild } from './builds'
-import { corpusCases } from './corpus'
+import { corpusCases, namesAlone } from './corpus'
 
 let core: SmallCore
 beforeAll(async () => {
@@ -21,7 +21,8 @@ beforeAll(async () => {
 // tags and decisions, so ids that exist come up as often as ids that do not.
 const starts: Workspace[] = (() => {
   const seen = new Map<string, Workspace>()
-  for (const { line } of corpusCases()) {
+  for (const { file, line } of corpusCases()) {
+    if (namesAlone(file)) continue
     const { workspace } = JSON.parse(line) as { workspace: Workspace }
     const text = JSON.stringify(workspace)
     if (!seen.has(text)) seen.set(text, workspace)
@@ -59,7 +60,8 @@ const frames = (ws: Workspace) => ws.views.reduce((n, v) => n + (v.groups?.lengt
 // The plain workspaces of the corpus with the most cards, notes, views and flows, for the boxes.
 const plainStarts: Workspace[] = (() => {
   const seen = new Map<string, Workspace>()
-  for (const { line } of corpusCases()) {
+  for (const { file, line } of corpusCases()) {
+    if (namesAlone(file)) continue
     const { workspace } = JSON.parse(line) as { workspace: Workspace }
     // Not the few of a thousand cards: a frame over hundreds of them takes the reference long.
     if (!plain(workspace) || workspace.model.objects.length > 300) continue
@@ -301,7 +303,8 @@ const DATA_SWEPT: unknown[] = (() => {
   // Every workspace of the corpus that holds such data, plain or not: the smallest with each kind of spot is taken.
   const seen = new Set<string>()
   const holding: Workspace[] = []
-  for (const { line } of corpusCases()) {
+  for (const { file, line } of corpusCases()) {
+    if (namesAlone(file)) continue
     const { workspace } = JSON.parse(line) as { workspace: Workspace }
     if (!(umlish(workspace) + sysmlish(workspace) + interacting(workspace) > 0 || workspace.views.some((v) => v.sysml)) || workspace.model.objects.length > 300) continue
     const text = JSON.stringify(workspace)

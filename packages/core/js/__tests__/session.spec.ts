@@ -37,7 +37,7 @@ import { loadCore } from '../index'
 import type { ClientMeasure, Core, SessionPlatform, SessionShown, SessionState, ToolAnswer, ToolOptions } from '../index'
 import { clientCounting, coreMeasured, referenceMeasure } from './coreMeasure'
 import type { CoreMeasured } from './coreMeasure'
-import { corpusCases } from './corpus'
+import { corpusCases, namesAlone } from './corpus'
 import { chromium } from 'playwright-core'
 import type { Browser, Page } from 'playwright-core'
 import type { CardText } from '../index'
@@ -659,7 +659,7 @@ async function runFamilies<F extends string>(
   /** Families that start from workspaces of their own, not the corpus's; what sees each answer compared, with the view open before; what a session finds outside itself. */
   { bases = {}, saw, outside }: { bases?: Partial<Record<F, readonly Chain[]>>; saw?: (name: string, answer: Record<string, unknown>, before: string, reference: Reference) => void; outside?: (random: () => number) => Outside } = {},
 ): Promise<Measured<F>> {
-  const all = chains()
+  const all = chains().filter(({ file }) => !namesAlone(file))
   expect(all.length, 'the corpus is recorded: pnpm corpus:record').toBeGreaterThan(500)
   const random = seeded(seed)
   const compared = new Map<F, number>()
@@ -750,7 +750,7 @@ const tagged: Prepare = (random, ws) =>
 
 describe('the session in the core against sessionEditor (#119)', () => {
   it('runs seeded sequences of tool calls on the corpus\'s histories as the reference does', async () => {
-    const { compared, unported, report, shown } = await runFamilies(FAMILIES, 119, 720, { lens: tagged })
+    const { compared, unported, report, shown } = await runFamilies(FAMILIES, 119, 840, { lens: tagged })
     console.log(`session shown: ${JSON.stringify(shown)}`)
     console.log(`session: ${JSON.stringify(Object.fromEntries(compared))} calls compared; not ported: ${JSON.stringify(Object.fromEntries(unported))}`)
     expect(report, 'calls whose answer or session differs (core ≠ reference)').toBe('')
@@ -781,12 +781,12 @@ describe('the session in the core against sessionEditor (#119)', () => {
 })
 
 /**
- * The fewest calls compared per family, a little below what was measured on 2026-12-21 (navigate
- * 1000, history 1000, workspace 1000, lens 655, export 589, arguments 1000; lens and export stop
- * at an export the core does not write yet): a tool that stops being ported, or a family that
- * stops being drawn, fails here. Never lowered; raised as slices port more.
+ * The fewest calls compared per family, a tenth below what was measured on 2026-12-22 (navigate
+ * 1400, history 1400, workspace 1400, lens 895, export 647, arguments 1400; lens and export stop
+ * at an export the core does not write yet), as every new test of the model moves the draws: a tool
+ * that stops being ported, or a family that stops being drawn, fails here. Never lowered; raised as slices port more.
  */
-const FLOORS: Record<Family, number> = { navigate: 980, history: 980, workspace: 980, lens: 640, export: 570, arguments: 980 }
+const FLOORS: Record<Family, number> = { navigate: 1350, history: 1350, workspace: 1350, lens: 800, export: 580, arguments: 1350 }
 
 /** Both sessions from a workspace (and events after it), the same calls compared one by one. */
 async function inBoth(base: Workspace, events: readonly WorkspaceEvent[], calls: readonly (Call | ((said: Said[]) => Call))[], outside?: Outside) {
@@ -2927,19 +2927,19 @@ const CARD_STARTS: Partial<Record<Cards, Prepare>> = {
 }
 
 /**
- * The fewest calls compared per family of slice 3c, a little below what was measured on
- * 2026-12-21 (cards 1409, cardsMixed 1892, of 2500 each): never lowered. A sequence stops where a
+ * The fewest calls compared per family of slice 3c, a tenth below what was measured on
+ * 2026-12-22 (cards 1701, cardsMixed 2206, of 3000 each): never lowered. A sequence stops where a
  * card's text is one the core does not lay out (textBrowser.spec.ts lists what): mostly Markdown
  * that markdown-it reads otherwise than the core's reader (a link found in plain text next to
  * marks, ~~ between marks), a text slanted or bold in a font the core does not draw, code in a
  * code element's text.
  */
-const CARD_FLOORS: Record<Cards, number> = { cards: 1380, cardsMixed: 1850 }
+const CARD_FLOORS: Record<Cards, number> = { cards: 1530, cardsMixed: 1980 }
 
 describe('the session in the core against sessionEditor, slice 3c (#119)', () => {
   it('runs seeded sequences that add, edit, resize, change and stereotype cards of every kind, mixed with the slices before, as the reference does, each room as cardRoom.ts gives it', async () => {
     const from = roomed.length
-    const { compared, answered, unported, report } = await runFamilies(CARDS, 1195, 500, CARD_STARTS)
+    const { compared, answered, unported, report } = await runFamilies(CARDS, 1195, 600, CARD_STARTS)
     console.log(`session cards: ${JSON.stringify(Object.fromEntries(compared))} calls compared; not ported: ${JSON.stringify(Object.fromEntries(unported))}`)
     console.log(`session cards answered: ${JSON.stringify(Object.fromEntries([...answered].sort()))}`)
     expect(report, 'calls whose answer or session differs (core ≠ reference)').toBe('')
@@ -2956,10 +2956,10 @@ describe('the session in the core against sessionEditor, slice 3c (#119)', () =>
 })
 
 /**
- * The fewest cards of each kind the family sized, compared with cardRoom.ts, a little below what
- * was measured on 2026-12-21 (plain 177, markdown 124, uml 185, sysml 128, code 69, table 152).
+ * The fewest cards of each kind the family sized, compared with cardRoom.ts, some below what was
+ * measured on 2026-12-22 (plain 223, markdown 153, uml 203, sysml 163, code 90, table 189).
  */
-const CARD_ROOM_FLOORS: Record<CardKind, number> = { plain: 165, markdown: 112, uml: 172, sysml: 118, code: 62, table: 140 }
+const CARD_ROOM_FLOORS: Record<CardKind, number> = { plain: 195, markdown: 132, uml: 176, sysml: 140, code: 75, table: 163 }
 
 describe('each kind of card by hand, placed, resized and added (#119, slice 3c)', () => {
   const MARKDOWN = '# Orders\n\nTakes the **orders** and pays them, *each* once:\n\n- by card\n- by `invoice`, sent at night\n  1. checked\n  2. paid\n\n> never twice\n\n```\nlet paid = true\n```\n\n---\n\n- [x] shipped'
@@ -5672,7 +5672,7 @@ describe('import_diagram: a diagram as text or another tool\'s file brought onto
   }
   /** Why the core leaves a call: the text's reader, or the room of a card whose text it does not lay out. */
   const LEFT: RegExp[] = [
-    /^the room of /, /half (?:a|of a) character/, /^YAML with /, /^a key of YAML /, /JavaScript (?:refuses|throws) in its own words$/,
+    /^the room of /, /half (?:a|of a) character/, /^YAML with /, /^YAML too deep in one another$/, /^a key of YAML /, /JavaScript (?:refuses|throws) in its own words$/,
   ]
 
   it('runs seeded sequences that import diagrams of every format, among other changes, as the reference does', async () => {

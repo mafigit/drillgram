@@ -710,17 +710,11 @@ fn resize_box(session: &mut Session, args: Option<&Value>, at: &str) -> Answered
     };
     let change = json!({ "type": "cardResized", "view": view.id, "object": object_id, "size": size_json(size) });
     let planned = crate::events::apply_event(&opened.workspace, &change)?;
-    // The reference asks `planned === view`, and its `workspace` and `view` come from two openings
-    // of the view: the same object only where opening it changed nothing in the view as stored.
-    // Where opening places boxes there, the reference goes on, and the model refuses the change
-    // itself, unchanged (`changed: false`).
-    let stored = session.history.now().views.iter().find(|v| v.id == view.id);
-    let unchanged = stored == Some(view)
-        && planned
-            .views
-            .iter()
-            .find(|v| v.id == view.id)
-            .is_some_and(|v| v == view);
+    let unchanged = planned
+        .views
+        .iter()
+        .find(|v| v.id == view.id)
+        .is_some_and(|v| v == view);
     let same = card_size(view, object_id) == size;
     if !same && (unchanged || !super::places::fits_at(&opened, object_id, size)) {
         return refused(

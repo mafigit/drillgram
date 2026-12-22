@@ -191,15 +191,6 @@ fn is_icon_name(name: &str) -> bool {
     }
 }
 
-/// The reference's look at the workspace once more, after what it waited for: it refuses on a view
-/// it opens anew each time, though nothing changed (`Session::opens_anew`).
-fn still_the_same(session: &mut Session) -> Result<(), Fault> {
-    if session.opens_anew()? {
-        return refused("The diagram changed. Try again.");
-    }
-    Ok(())
-}
-
 const ICON_NAME: &str = "^(?:[a-z0-9][a-z0-9-]*:)?[a-z0-9][a-z0-9-]*$";
 const ICON_PART: &str = "^[a-z0-9][a-z0-9-]*$";
 /// The most icons a box carries (`MAX_ICONS`).
@@ -237,7 +228,6 @@ fn set_box_icons(session: &mut Session, args: Option<&Value>, given: &Given) -> 
                 return unknown();
             }
         }
-        still_the_same(session)?;
         return Ok(changed(session.commit(&set, given.at)?));
     };
     // A custom icon the workspace does not hold comes in from its library in the same change.
@@ -254,7 +244,6 @@ fn set_box_icons(session: &mut Session, args: Option<&Value>, given: &Given) -> 
     let Some(svg) = wanted(picture, want)? else {
         return unknown();
     };
-    still_the_same(session)?;
     let (details, icons) = (from.details(), json!({ name: svg }));
     if let Some(problem) = import_problem(&ws, &details, &icons) {
         return refused(problem);
@@ -367,7 +356,6 @@ fn import_icons(session: &mut Session, args: Option<&Value>, given: &Given) -> A
     if read.icons.is_empty() {
         return refused(format!("No icon could be cleaned. {}", skipped.join(" ")));
     }
-    still_the_same(session)?;
     let mut names: Vec<String> = read.icons.keys().cloned().collect();
     names.sort_by(|a, b| js::utf16_cmp(a, b));
     let icons = Value::Object(read.icons);

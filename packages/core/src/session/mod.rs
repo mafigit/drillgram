@@ -245,9 +245,6 @@ pub(crate) fn refused<T>(words: impl Into<String>) -> Result<T, Fault> {
 pub(crate) struct Opened {
     pub workspace: Workspace,
     pub view_id: String,
-    /// Whether opening the view changed the workspace (a card placed, a line drawn, the view made),
-    /// so that the reference makes it anew each time it is asked for.
-    pub(crate) anew: bool,
 }
 
 impl Opened {
@@ -280,9 +277,7 @@ impl Session {
     /// `openedOf`: the view asked for, opened; one that is not there is the Overview.
     pub(crate) fn opened(&mut self) -> Result<Opened, Fault> {
         let asked = self.view.clone();
-        let opened = crate::boxes::open_view(self.history.now(), &asked)?;
-        let anew = matches!(opened, std::borrow::Cow::Owned(_));
-        let workspace = opened.into_owned();
+        let workspace = crate::boxes::open_view(self.history.now(), &asked)?.into_owned();
         let view_id = if workspace.views.iter().any(|v| v.id == asked) {
             asked
         } else {
@@ -291,21 +286,7 @@ impl Session {
         if !workspace.views.iter().any(|v| v.id == view_id) {
             return Err(Fault::Unported("a workspace without its Overview".into()));
         }
-        Ok(Opened {
-            workspace,
-            view_id,
-            anew,
-        })
-    }
-
-    /// Whether opening the view makes another workspace of the history's: a view inside a box that
-    /// was never opened, or one that is not up to date with the model. The reference opens it at
-    /// every look (`openedOf`), so a tool that asks after some waiting whether the workspace is still
-    /// the one it began with finds another each time, and says that the diagram changed.
-    pub(crate) fn opens_anew(&mut self) -> Result<bool, Fault> {
-        let asked = self.view.clone();
-        let opened = crate::boxes::open_view(self.history.now(), &asked)?;
-        Ok(matches!(opened, std::borrow::Cow::Owned(_)))
+        Ok(Opened { workspace, view_id })
     }
 
     /// The store as an agent changes it (`agentStoreOf`): logged as the agent's (a person's where

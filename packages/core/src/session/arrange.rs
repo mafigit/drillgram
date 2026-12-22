@@ -864,11 +864,6 @@ pub(crate) fn arrange_diagram(
     let Some(event) = event else {
         return refused("Arrange found no free place for the cards.");
     };
-    if opened.anew {
-        // The reference compares the workspace before and after the engine's answer, and one that
-        // opening the view completes is another object each time (a bug of it, kept as it is).
-        return refused("The diagram changed while it was arranged. Try again.");
-    }
     session.commit(&event, at)?;
     Ok(json!({ "view_id": opened.view_id }))
 }

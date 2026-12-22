@@ -894,12 +894,9 @@ what a SysML part has from its definition (`inheritedChangeProblem`, `inherited.
 `agentStoreOf` does. A box's or a relationship's UML or SysML data given whole is parsed by
 agentTools.ts's schemas (`typed.rs`; `z.record` and `.regex` in `schema.rs`) and tidied as the
 model keeps it (slice 3a). `create_view` of SysML views and of interactions came with slice 3b
-(below). `resize_box` refuses where the reference's `planned === view` holds: its `workspace` and
-`view` come from two openings of the view, so only where opening it changes nothing in the view
-as stored; where opening places boxes, the reference commits and the model keeps the size
-(`changed: false`). `set_box_icons` came with slice 4c (below). The room
-of a card is the core's for every kind of card since slice 3c (below); a card whose text the
-core's layout does not take (Text layout, above) answers `{unported}` before anything changes.
+(below). `set_box_icons` came with slice 4c (below). The room of a card is the core's for every kind
+of card since slice 3c (below); a card whose text the core's layout does not take (Text layout,
+above) answers `{unported}` before anything changes.
 
 Ported in slice 3a (`about.rs`, `about::TOOLS`): comments (read, add, reply, resolve, delete: kept
 beside the history, no change of the diagram), architecture decisions (list, read, add, edit,
@@ -960,10 +957,11 @@ placing is `sysmlPlaces.ts`, `sysmlViewPlaces.ts` and `bringDiagram` of session/
 - **The layout engine.** Where a text leaves several cards of a view without a place, the engine
   linked into the core arranges them (below), and where it refuses they stand in a grid, as in the
   reference.
-- **A view that opening completes.** The reference compares the workspace before and after it lays
-  a text out, and `openedOf` makes one anew each time opening the view adds something (a neighbour
-  of the box, a line), so a session with no page refuses every import there: "The diagram changed
-  meanwhile. Import it again." The core says the same (`Opened::anew`).
+- **A change meanwhile.** The reference lays a text out while others may change the workspace, looks
+  again after it and refuses if it is another: "The diagram changed meanwhile. Import it again."
+  (`openedOf` gives the same object until something changed, though opening a view may add to it.)
+  A call of the core is over before the next begins, so it never says so; nor do its icons and its
+  Arrange.
 - **What the reference throws on or gets wrong**, in a text's own `DiagramLayouts`: a frame of the
   diagram said by two rows (it takes the last box out of the diagram), a lifeline that is the frame
   (it throws in its engine's words), a number past the greatest there is. `{unported}`, as is a box
@@ -1048,9 +1046,7 @@ Ported in slice 4c (`icon_tools.rs`, `src/svg_icon.rs`, `src/locale.rs`): `searc
 the same text. Sets are listed as ICU's root order has their names: `locale.rs` knows it for
 ASCII and passes accents over, and what it cannot decide is `{unported}`, never guessed. Also
 `{unported}`: a set whose JSON says a number or a text JavaScript reads otherwise, and a picture
-nested more than 500 deep. On a view that is not stored as it opens, the two that change refuse
-with "The diagram changed. Try again.", as the reference does (`Session::opens_anew`): its
-`sessionEditor` opens the view anew at every look.
+nested more than 500 deep.
 
 Ported in slice 4d (`compose_tool.rs`, `src/compose.rs`, `src/yaml.rs`): `compare_with_compose`,
 with no crate for YAML. `yaml.rs` reads the part of YAML Compose files are written in: maps and
@@ -1250,11 +1246,10 @@ user chose in the editor, which only the client knows: `{wants: [{want: "shortPa
 after every refusal and before the engine runs. The widths of all labels are asked before it runs,
 too.
 
-- **Kept from the reference.** On a view that opening completes it says "The diagram changed while
-  it was arranged. Try again.", always (`Opened::anew`, as `import_sysml`). Where a part stands in
-  its owner's card (SysML's interconnection view) nothing moves, though the answer is as ever: the
-  model's `arrangeView` refuses two cards that lie on each other, a part and its owner too. Once
-  it does not, the core places them as apps/web does, checked with both models changed so.
+- **Kept from the reference.** Where a part stands in its owner's card (SysML's interconnection
+  view) nothing moves, though the answer is as ever: the model's `arrangeView` refuses two cards
+  that lie on each other, a part and its owner too. Once it does not, the core places them as
+  apps/web does, checked with both models changed so.
 - **`{unported}`** are the bounds above, and several frames side by side that the engine refuses in
   different words, where the reference tells whichever answered first.
 

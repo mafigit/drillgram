@@ -15,7 +15,7 @@ use super::bring_diagram::{
 };
 use super::edit::room_of;
 use super::schema::{Schema, object, parse_args};
-use super::{Answered, Fault, Session, refused};
+use super::{Answered, Fault, Session};
 use crate::boxes::CARD_GAP;
 use crate::frames::Rect;
 use crate::js;
@@ -110,11 +110,6 @@ pub(crate) fn import_sysml(
         Refusal::Words(words) => Fault::Refused(words),
         Refusal::Unported(why) => Fault::Unported(why.into()),
     })?;
-    if opened.anew {
-        // The reference compares the workspace before and after it lays the text out, and one that
-        // opening the view completes is another object each time (a bug of it, kept as it is).
-        return refused("The diagram changed meanwhile. Import it again.");
-    }
     let kept = read.kept;
     let before = opened.workspace.model.objects.len();
     let Some((diagram, top, inside)) = placed(read, measure)? else {

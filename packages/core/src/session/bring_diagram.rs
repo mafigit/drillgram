@@ -368,11 +368,6 @@ pub(super) fn bring_diagram(
         return bring_interaction(session, at, diagram).map(|()| true);
     }
     let opened = session.opened()?;
-    if opened.anew {
-        // The reference compares the workspace before and after it lays the file out, and one that
-        // opening the view completes is another object each time (a bug of it, kept as it is).
-        return refused("The diagram changed meanwhile. Import it again.");
-    }
     let elements = elements_of(&diagram)?;
     // A file that draws its boxes comes in as it is drawn, unless it is placed already. The layout
     // is the file's, not the workspace's.

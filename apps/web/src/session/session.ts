@@ -74,12 +74,24 @@ export function openSession(store: WorkspaceStore, viewId: string = ROOT_VIEW_ID
   }
 }
 
-/** The workspace with the session's view opened, and that view. */
+/** What each session opened last. */
+const lastOpened = new WeakMap<Session, { stored: Workspace; asked: string; opened: Opened }>()
+
+/**
+ * The workspace with the session's view opened, and that view: the same object until one of them
+ * changes, though opening adds to the view (a neighbour of its box, a line). A tool that waits asks
+ * again to tell whether the diagram changed meanwhile.
+ */
 export function openedOf(session: Session): Opened {
+  const stored = session.store.workspace.value
   const asked = session.viewId()
-  const workspace = openView(session.store.workspace.value, asked)
+  const last = lastOpened.get(session)
+  if (last?.stored === stored && last.asked === asked) return last.opened
+  const workspace = openView(stored, asked)
   const view = workspace.views.find((v) => v.id === asked) ?? workspace.views.find((v) => v.id === ROOT_VIEW_ID)!
-  return { workspace, view }
+  const opened = { workspace, view }
+  lastOpened.set(session, { stored, asked, opened })
+  return opened
 }
 
 /** What the open view's scene is made from (scene/scene.ts): the reader's lens, the platform's measures and routes. */

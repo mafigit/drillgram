@@ -1145,7 +1145,7 @@ describe('each tool of slice 2 by hand, with its refusals (#119)', () => {
     expect(said[3]).toEqual({ refused: 'Box nobody is not on this view.' })
   })
 
-  it('resizes a card into a box that opening the view places, as the reference does: the model keeps its size, unchanged', async () => {
+  it('refuses to resize a card into a box that opening the view places', async () => {
     // The Overview as stored has two cards; opening it places the third beside them (syncView).
     const two = handMade([{ id: 'A', kind: 'person', name: 'Customer' }, { id: 'S', kind: 'softwareSystem', name: 'Shop' }] as Workspace['model']['objects'])
     const base = { ...two, model: { ...two.model, objects: [...two.model.objects, { id: 'O', kind: 'softwareSystem', name: 'Order' }] as Workspace['model']['objects'] } }
@@ -1155,9 +1155,8 @@ describe('each tool of slice 2 by hand, with its refusals (#119)', () => {
       { name: 'resize_box', args: { box_id: 'S', width: 240, height: 140 } },
       { name: 'resize_box', args: { box_id: 'S', width: 600, height: 120 } },
     ])
-    expect(said[0]).toEqual({ answer: { changed: false } })
-    // Once a change is stored, the view is as opening it leaves it: the same resize is refused.
-    expect(said[3]).toEqual({ refused: 'At that size the card would reach into another card or a frame; it keeps its size.' })
+    // Once a change is stored, the view is as opening it leaves it.
+    for (const n of [0, 3]) expect(said[n]).toEqual({ refused: 'At that size the card would reach into another card or a frame; it keeps its size.' })
   })
 
   it('resizes a card inside the frame of the opened box only where the frame stays clear of the boxes around it', async () => {
@@ -4775,17 +4774,18 @@ describe('each tool of slice 4c by hand, with its refusals (#119)', () => {
     expect(refusedAs(said[7])).toBe('Unknown icon. Use search_icons to find its name.')
   })
 
-  it('says that the diagram changed on a view that opens anew at every look, though nothing did (as the reference)', async () => {
+  it('sets and imports icons on a view that opening completes', async () => {
     const inside = { name: 'open_view', args: { inside_box_id: Shop } }
     const files = { name: 'import_icons', args: { set: mine, icons: [{ name: 'a', svg: path }] } }
     const said = await inBoth(emptyWorkspace(), box, [
       inside, set('postgresql'), set('nope'), set(undefined), files, { name: 'import_icons', args: { icons: files.args.icons } }, { name: 'search_icons', args: { query: 'postgresql' } },
-      // A change made on it keeps the view: then the tools do as they say.
+      // A change made on it keeps the view.
       { name: 'add_box', args: { name: 'Web app', kind: 'container', at: { x: 0, y: 0 } } }, set('postgresql'), files,
     ])
-    expect([1, 3, 4].map((n) => refusedAs(said[n]))).toEqual(Array(3).fill('The diagram changed. Try again.'))
+    expect([1, 3, 4].map((n) => said[n])).toEqual([{ answer: { changed: true } }, { answer: { changed: true } }, { answer: { icons: ['mine:a'] } }])
     expect([refusedAs(said[2]), refusedAs(said[5])]).toEqual(['Unknown icon. Use search_icons to find its name.', 'Name the set: give set with its prefix, name and licence.'])
-    expect(said.slice(8)).toEqual([{ answer: { changed: true } }, { answer: { icons: ['mine:a'] } }])
+    // The icon it has by then is in already.
+    expect(said.slice(8)).toEqual([{ answer: { changed: true } }, { answer: { changed: false } }])
   })
 
   it('refuses an icon that is none, one that is gone, one of a set nobody has, a box that is none and what is no name', async () => {
@@ -5214,7 +5214,7 @@ describe('SysML v2 text brought onto a view (J141, J150, #119)', () => {
     expect(said[6]).toEqual({ refused: `${both}The files hold more than 2,000,000 characters together.` })
   })
 
-  it('refuses on a view that opening it completes, as the reference does, whose workspace is another object each time', async () => {
+  it('brings a text onto a view that opening completes', async () => {
     const said = await inBoth(emptyWorkspace(), [], [
       { name: 'import_sysml', args: { text: 'part car { part engine; }' } },
       { name: 'add_box', args: { name: 'Driver', at: { x: 600, y: 40 } } },
@@ -5229,10 +5229,7 @@ describe('SysML v2 text brought onto a view (J141, J150, #119)', () => {
       { name: 'import_sysml', args: { text: 'part piston;' } },
       { name: 'read_history', args: {} },
     ])
-    const changed = { refused: 'The diagram changed meanwhile. Import it again.' }
-    expect(said[3]).toHaveProperty('answer')
-    // After the text is read, whatever the layout engine would say.
-    expect(said.slice(5, 7)).toEqual([changed, changed])
+    for (const n of [3, 5, 6]) expect(said[n]).toHaveProperty('answer')
     expect(said[7]).toMatchObject({ refused: expect.stringMatching(/^Line 1, column 12: /) })
   })
 
@@ -5266,7 +5263,6 @@ describe('SysML v2 text brought onto a view (J141, J150, #119)', () => {
   })
 
   it('arranges ports alone at the top of a text as cards, with the lines between them and what these say', async () => {
-    // A view with a port on nothing opens anew at each look, so that one text can come onto it.
     for (const text of [
       'port one;\nport two;\nport three;\ninterface : Plug connect one to two;\nflow of Fuel from two to three;\nconnect one to three;\nconnect three to one;\nport def Plug;',
       'port one;\nport two;',
@@ -5427,7 +5423,7 @@ describe('arrange_diagram, with the layout engine linked into the core (#119)', 
     expect(said[18]).toEqual(said[16])
   })
 
-  it('says that the diagram changed on a view that opens anew at every look, though nothing did (as the reference)', async () => {
+  it('arranges a view that opening completes', async () => {
     const said = await inBoth(emptyWorkspace(), [], [
       { name: 'import_sysml', args: { text: 'part car { part engine; }' } },
       { name: 'add_box', args: { name: 'Driver', at: { x: 600, y: 40 } } },
@@ -5438,8 +5434,7 @@ describe('arrange_diagram, with the layout engine linked into the core (#119)', 
       { name: 'add_box', args: { name: 'Beside', at: { x: 0, y: 0 } } },
       arrange(),
     ])
-    expect(said[4]).toEqual({ refused: 'The diagram changed while it was arranged. Try again.' })
-    expect(said[7]).toHaveProperty('answer')
+    for (const n of [4, 7]) expect(said[n]).toHaveProperty('answer')
   })
 
   it('says the engine\'s own words where it refuses, and leaves the cards around a frame or a boundary where they stand', async () => {
@@ -5877,15 +5872,14 @@ describe('import_diagram: a diagram as text or another tool\'s file brought onto
       compose,
       read,
       { name: 'open_view', args: { inside_box_id: ids()[0] } },
-      // A view no change made yet is made anew at every look: that is refused.
+      // A view no change made yet.
       compose,
       { name: 'add_box', args: { name: 'Mail', kind: 'container', at: { x: 0, y: 0 } } },
       compose,
       read,
     ])
     expect(said[0]).toEqual({ answer: { view_id: ROOT_VIEW_ID } })
-    expect(said[3]).toEqual({ refused: 'The diagram changed meanwhile. Import it again.' })
-    expect(answerOf(said[5])).toEqual({ view_id: `inside-${ids()[0]}` })
+    for (const n of [3, 5]) expect(answerOf(said[n])).toEqual({ view_id: `inside-${ids()[0]}` })
     // A drawing named so has one.
     const [named] = await inBoth(emptyWorkspace(), [], [imported('compose', '@startuml\ncomponent A\n@enduml\n')])
     expect(answerOf(named)).toHaveProperty('report')
@@ -5928,7 +5922,7 @@ describe('import_diagram: a diagram as text or another tool\'s file brought onto
     expect(answerOf(said[20])['total']).toBe(2)
   })
 
-  it('refuses on a view that opening it completes, as the reference does, but takes a sequence diagram there', async () => {
+  it('brings a diagram onto a view that opening completes, and a sequence diagram beside it', async () => {
     const [shopId, buyerId] = ids() as [string, string]
     const said = await inBoth(emptyWorkspace(), shop, [
       { name: 'add_relationship', args: { from: buyerId, to: shopId, label: 'Buys' } },
@@ -5941,9 +5935,8 @@ describe('import_diagram: a diagram as text or another tool\'s file brought onto
       imported('mermaid', 'flowchart LR\n  A --> B\n'),
       read,
     ])
-    expect(said[2]).toEqual({ refused: 'The diagram changed meanwhile. Import it again.' })
     expect(said[3]).toEqual({ refused: expect.stringMatching(/^Line 2: /) })
-    expect(said[4]).toHaveProperty('answer')
+    for (const n of [2, 4, 6]) expect(said[n]).toHaveProperty('answer')
   })
 
   it('asks for the widths of texts no font of the core draws before it brings anything, and brings it once', async () => {

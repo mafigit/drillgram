@@ -218,6 +218,56 @@ describe('a session with no editor (#114)', () => {
     })
   })
 
+  describe('on a view that opening completes (#119)', () => {
+    /** A session on the view inside a shop that its buyer and its bank come onto as it is opened: the workspace as stored does not have them there yet. */
+    const inside = async (more: Partial<Platform> = {}) => {
+      const store = memoryStore(emptyWorkspace())
+      const session = openSession(store)
+      const editor = sessionEditor(session, { ...platform, ...more })
+      const call = async (name: string, args: Record<string, unknown> = {}) => runAgentTool(await parseAgentTool({ name, args }), editor, new AbortController().signal)
+      const shop = (await call('add_box', { name: 'Shop', kind: 'softwareSystem', at: { x: 0, y: 0 } }))['id'] as string
+      const buyer = (await call('add_box', { name: 'Buyer', kind: 'person', at: { x: 400, y: 0 } }))['id'] as string
+      const bank = (await call('add_box', { name: 'Bank', kind: 'softwareSystem', at: { x: 0, y: 400 } }))['id'] as string
+      await call('add_relationship', { from: buyer, to: shop, label: 'Buys' })
+      await call('add_relationship', { from: shop, to: bank, label: 'Pays' })
+      const { view } = await call('open_view', { inside_box_id: shop })
+      const viewId = (view as { id: string }).id
+      expect(store.workspace.value.views.find((one) => one.id === viewId)?.positions[buyer]).toBeUndefined()
+      return { store, call, viewId, shop, buyer, bank }
+    }
+
+    it('brings a diagram there, beside what opening placed', async () => {
+      const { store, call, viewId, buyer, bank } = await inside()
+      expect(await call('import_diagram', { format: 'mermaid', text: 'flowchart LR\n  A --> B\n' })).toMatchObject({ view_id: viewId })
+      const on = Object.keys(store.workspace.value.views.find((view) => view.id === viewId)!.positions)
+      expect(on).toHaveLength(4)
+      expect(on).toEqual(expect.arrayContaining([buyer, bank]))
+    })
+
+    it('brings SysML v2 text, sets an icon and arranges there too', async () => {
+      const engine = await loadLayoutEngine(readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../../../packages/layout/pkg/tidy_layout.wasm')))
+      const sysml = await inside()
+      expect((await sysml.call('import_sysml', { text: 'part wheel;' }))['boxes']).toEqual([expect.objectContaining({ name: 'wheel' })])
+      const icons = await inside()
+      expect(await icons.call('set_box_icons', { box_id: icons.shop, icons: ['postgresql'] })).toEqual({ changed: true })
+      const arranged = await inside({ engine: () => engine })
+      expect(await arranged.call('arrange_diagram')).toEqual({ view_id: arranged.viewId })
+    })
+
+    it('still says that the diagram changed when it did while the file was laid out', async () => {
+      const engine = await loadLayoutEngine(readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../../../packages/layout/pkg/tidy_layout.wasm')))
+      const { store, call, viewId } = await inside({
+        engine: () => engine,
+        arrange: async (request) => {
+          await store.dispatchSaved({ type: 'objectAdded', view: viewId, kind: 'container', name: 'Meanwhile' })
+          return engine.arrange(request)
+        },
+      })
+      await expect(call('import_diagram', { format: 'mermaid', text: 'flowchart LR\n  A --> B\n' })).rejects.toThrow('The diagram changed meanwhile. Import it again.')
+      expect(store.workspace.value.model.objects.map((object) => object.name).sort()).toEqual(['Bank', 'Buyer', 'Meanwhile', 'Shop'])
+    })
+  })
+
   describe('with the layout engine of the platform', () => {
     let engine: LayoutEngine
     beforeAll(async () => {

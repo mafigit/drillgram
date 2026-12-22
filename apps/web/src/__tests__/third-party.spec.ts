@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { dirname } from 'node:path'
 import { createRequire } from 'node:module'
-import { cssPackages, fontNotice, isPageFont, noticesOf, packageOf } from '../../licences.vite'
+import { crateNotices, cssPackages, fontNotice, isPageFont, noticesOf, packageOf } from '../../licences.vite'
 
 const require = createRequire(import.meta.url)
 
@@ -45,6 +45,16 @@ describe('the packages a stylesheet of the app takes in', () => {
   it('are those it imports by name, found where the stylesheet would find them', () => {
     const found = cssPackages(new URL('../assets/main.css', import.meta.url).pathname)
     expect(found.map((dir) => dir.split('/node_modules/').at(-1))).toEqual(['tailwindcss', 'tw-animate-css'])
+  })
+})
+
+describe("the notice of the layout engine's crates", () => {
+  it('stands beside the engine, with every crate in it, its licence and its text', () => {
+    const text = noticesOf([dirname(require.resolve('vue/package.json'))], [crateNotices()])
+    for (const crate of ['serde', 'serde_json', 'memchr']) expect(text).toMatch(new RegExp(`^${crate} \\d+\\.\\d+\\.\\d+ \\(.*MIT.*\\)$`, 'm'))
+    expect(text).toMatch(/^Rust's standard library \d/m)
+    expect(text).toContain('Copyright (c) 2015 Andrew Gallant')
+    expect(text.indexOf(crateNotices().title)).toBeLessThan(text.indexOf('\nvue '))
   })
 })
 

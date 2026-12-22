@@ -120,6 +120,8 @@ test('J62 The site says who runs it and what happens to data', async ({ page, co
   // The notices are a file of the site too, not an address the app answers.
   await page.goto('/THIRD-PARTY-NOTICES.txt')
   await expect(page.locator('body')).toContainText('@xyflow/vue')
+  // The layout engine is compiled: the crates in it are named as well.
+  await expect(page.locator('body')).toContainText(/serde_json \d+\.\d+\.\d+ \(MIT OR Apache-2\.0\)/)
   await context.setOffline(true)
   await page.goto('/imprint.html')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Imprint / Impressum')

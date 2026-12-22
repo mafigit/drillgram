@@ -1,4 +1,5 @@
 import type { SourceLink } from './model'
+import { sameModel } from './sameWorkspace'
 import { ROOT_VIEW_ID, removeConnections, removeObjects, syncView } from './workspace'
 import type { Connection, ModelObject, Workspace } from './workspace'
 
@@ -155,7 +156,6 @@ export function gatherSources(ws: Workspace, sources: readonly GatheredSource[])
   const objects = ws.model.objects.map((o) => ({ ...o }))
   const connections = ws.model.connections.map((c) => ({ ...c }))
   const taken = new Set(objects.map((o) => o.id))
-  const before = JSON.stringify(ws.model)
   /** Objects and connections that had links and lost them all: deleted afterwards. */
   const lostObjects = new Set<string>()
   const lostConnections = new Set<string>()
@@ -248,7 +248,8 @@ export function gatherSources(ws: Workspace, sources: readonly GatheredSource[])
     else delete object.external
   }
   for (const connection of connections) if (connection.sources) lostConnections.delete(connection.id)
-  if (JSON.stringify({ objects, connections }) === before) return ws
+  // The order of keys says nothing: a file another tool wrote keeps its own.
+  if (sameModel({ objects, connections }, ws.model)) return ws
 
   let gathered: Workspace = { ...ws, model: { objects, connections } }
   gathered = removeConnections(gathered, [...lostConnections])

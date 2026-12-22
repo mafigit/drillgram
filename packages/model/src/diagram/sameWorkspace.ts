@@ -21,5 +21,12 @@ function sorted(value: unknown, record: boolean): unknown {
  * in another order; the core in Rust keeps no such order (#111).
  */
 export function sameWorkspace(a: Workspace, b: Workspace): boolean {
-  return a === b || JSON.stringify(sorted(a, false)) === JSON.stringify(sorted(b, false))
+  return same(a, b)
 }
+
+/** Whether two models are the same, as `sameWorkspace` tells it of workspaces. */
+export function sameModel(a: Workspace['model'], b: Workspace['model']): boolean {
+  return same(a, b)
+}
+
+const same = (a: object, b: object): boolean => a === b || JSON.stringify(sorted(a, false)) === JSON.stringify(sorted(b, false))

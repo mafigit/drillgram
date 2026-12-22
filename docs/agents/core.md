@@ -500,9 +500,9 @@ load (`LOADS`: examples, a brought workspace) keeps its views as they were saved
 came over stays where it is.
 
 Gathering from other workspaces (`workspacesGathered`, J99; `src/gather.rs`) tells "nothing
-changed" as `gatherSources` does, by the model written as JSON text. The core compares the typed
-model, which is the same answer as long as the model's keys and each source link's come in the
-order the editor writes them; a loaded workspace whose do not answers "not ported".
+changed" as `gatherSources` does (`sameModel`): the typed models are compared, alike whatever the
+order of the keys of their objects. Until 2026-12-22 the reference compared the model as JSON text,
+and a file whose keys come in another order made `update_from_sources` record a change of nothing.
 
 A diagram brought onto a view (`diagramImported`; `src/imported.rs`) is ported for boxes,
 relationships, a boundary, boxes inside others with the views inside them, frames of the file and

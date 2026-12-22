@@ -685,7 +685,17 @@ when they changed; `workspace`, whose `objects`, `connections` and `views` are s
 put}`, `set` the other fields that changed and `unset` those that are gone. `anew`: no state before
 is one of this history. The state after any number of changes is asked for (`log_state` `{log,
 at}`): js/workspaceLog.ts does when `history.states[i]` is read, and throws for a state of an older
-history that nobody read while it was there. What the changes of a stretch did, in words, is asked
+history that nobody read while it was there.
+
+The web app sees by the object whether a part changed (`===`, and what Vue watches and computes), so
+in the histories js/workspaceLog.ts makes, each part that says what it said is the object it was
+(`js/reused.ts`): lists are compared item by item, found by `id`, `number` or `prefix`, down to a
+card's place, in what the core sends and in a state asked for, against the state shown before. The
+workspace itself is another object after every change in the log, also one that left all as it was,
+and the same after what was no change: `store.workspace.value === before` means "not taken". A state
+that was shown or asked for comes back as the object it is.
+
+What the changes of a stretch did, in words, is asked
 for the same way (`log_words` `{log, from, to}`: `{says, deleted?}` of each, `deleted` what the
 chip with its Undo says of a delete): it steps from one state through the stretch, so the last
 change costs one state, not all before it. `log_free` lets go of the log.

@@ -4,6 +4,7 @@
 // and makes a `History` of what the core shows. The protocol is in docs/agents/core.md.
 import type { ChangeAuthor, CommentEvent, CommentThread, History, LogEntry, LoggedEvent, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { CoreError } from './index'
+import { reused } from './reused'
 import type { CoreLogs, LogAnswer, LogInput, LogOutput, LogProblem, LogShown, SmallCore, Splice, WorkspaceChange } from './index'
 
 export type { LogProblem } from './index'
@@ -45,13 +46,18 @@ export interface LogDeps {
 /** A state of a history: held once it was shown or asked for, else in the core. */
 type Cell = { workspace?: Workspace }
 
-const spliced = <T>(list: T[], splice: Splice<T> | undefined): T[] => (splice ? [...list.slice(0, splice.from), ...splice.put, ...list.slice(splice.to)] : list)
+const spliced = <T>(list: T[], splice: Splice<T> | undefined): T[] =>
+  splice ? [...list.slice(0, splice.from), ...reused(list.slice(splice.from, splice.to), splice.put), ...list.slice(splice.to)] : list
 
-/** The workspace after a change of the one before; what did not change is the same object in both. */
+/**
+ * The workspace after a change of the one before; what did not change is the same object in both,
+ * down to a card's place. The workspace itself is another one, though the change was none: by that
+ * the web app tells a change that is in the log from one that was not taken.
+ */
 function changed(was: Workspace, { objects, connections, views, set, unset }: WorkspaceChange): Workspace {
-  if (!objects && !connections && !views && !set && !unset) return was
   const model = objects || connections ? { ...was.model, objects: spliced(was.model.objects, objects), connections: spliced(was.model.connections, connections) } : was.model
-  const now: Workspace = { ...was, ...set, model, views: spliced(was.views, views) }
+  const now: Workspace = { ...was, model, views: spliced(was.views, views) }
+  for (const [field, value] of Object.entries(set ?? {}) as [keyof Workspace, never][]) now[field] = reused(was[field], value)
   for (const field of unset ?? []) delete now[field]
   return now
 }
@@ -304,7 +310,7 @@ export class WorkspaceLog {
       log: [...(this.history?.log.slice(log.drop, log.drop + log.keep) ?? []), ...(log.put as LoggedEvent[])],
       cursor,
       states,
-      comments: (comments as CommentThread[] | undefined) ?? this.history.comments,
+      comments: comments ? reused(this.history?.comments, comments as CommentThread[]) : this.history.comments,
     }
   }
 
@@ -313,7 +319,7 @@ export class WorkspaceLog {
     if (!cell.workspace) {
       const at = this.cells.indexOf(cell)
       if (at < 0) throw new CoreError('a state of an older history that nobody asked for while it was there')
-      cell.workspace = this.logs.state(this.log, at)
+      cell.workspace = { ...reused(this.shown, this.logs.state(this.log, at)) }
     }
     return cell.workspace
   }

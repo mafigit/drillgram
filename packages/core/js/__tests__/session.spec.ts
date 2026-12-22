@@ -49,7 +49,7 @@ import techIcons from 'virtual:tech-icons'
 import { library } from '../../../../apps/web/tech-icons.vite'
 import { ICON_NAMES, iconifyText, libraries, svgText } from './pictures'
 import { composeText } from './composeFiles'
-import { ownedRound, sysmlLineWorld, sysmlWorld, umlLineWorld, umlWorld, worldOf } from './worlds'
+import { sysmlLineWorld, sysmlWorld, umlLineWorld, umlWorld, worldOf } from './worlds'
 
 let core: Core
 let measured: CoreMeasured
@@ -3959,8 +3959,6 @@ const checkedOf = (said: Said | undefined) => (said as Answered).answer as unkno
 const CHECKS = {
   checks: (random, ws, open, length, reference) => {
     const roll = random()
-    // The reference never comes back from such a workspace (worlds.ts): back to one it can check.
-    if (ownedRound(ws)) return { name: 'move_history', args: { action: 'go_to', position: 0 } }
     if (roll < 0.35) return { name: 'check_diagram', args: {} }
     if (roll < 0.55) return { name: 'check_diagram', args: { view_id: pick(random, [...ws.views.map((v) => v.id), ...ws.views.map((v) => v.id), ...ws.model.objects.slice(0, 5).map((o) => `inside-${o.id}`), 'nowhere']) } }
     if (roll < 0.58) return { name: 'check_diagram', args: pick(random, [{ view_id: '' }, { view_id: 5 }, { view_id: 'x'.repeat(501) }, { extra: 1 }, null]) }
@@ -3988,7 +3986,6 @@ const CHECK_STARTS: Partial<Record<keyof typeof CHECKS, Prepare>> = {
       if (to !== undefined) events.push({ type: 'connected', view: ROOT_VIEW_ID, from, to, ...(inUml ? { uml: umlLineWorld(random) } : { sysml: sysmlLineWorld(random) }) } as unknown as WorkspaceEvent)
     }
     const after = appliedAll(ws, events)
-    if (ownedRound(after)) return []
     if (random() < 0.2) events.push({ type: 'hintsSwitched', ruleSet: pick(random, ['c4', 'uml', 'sysml', 'ocl']), on: false })
     for (const hint of checkWorkspace(after)) if (random() < 0.05) events.push({ type: 'hintIgnored', hint: hintKey(hint) })
     return events
@@ -3998,7 +3995,7 @@ const CHECK_STARTS: Partial<Record<keyof typeof CHECKS, Prepare>> = {
 const CHECK_FLOOR = 2180
 const CHECKS_ANSWERED = 1160
 /** The fewest checks of seeded workspaces compared, and the fewest workspaces that show each rule. */
-const WORLDS = 28_900
+const WORLDS = 35_900
 const RULE_FLOOR = 25
 
 describe('the session in the core against sessionEditor, slice 4b: the rules of the notations (#119)', () => {
@@ -4007,9 +4004,8 @@ describe('the session in the core against sessionEditor, slice 4b: the rules of 
     const seen = new Map<string, number>()
     let checked = 0
     const unported = new Map<string, number>()
-    for (let world = 0; world < 10_000; world++) {
+    for (let world = 0; world < 12_000; world++) {
       const ws = worldOf(random, random() < 0.15)
-      if (ownedRound(ws)) continue
       const client = clientCounting(measured)
       const { reference, handle } = bothOf(startHistory(ws), client.measure)
       try {
@@ -4451,10 +4447,19 @@ describe('check_diagram by hand, each rule with what it passes over, and its ref
     expect(coreUnported(ruled([u('A', 'Class'), u('inv', 'Constraint', { specification: deep }, { parent: 'A' })]), 'check_diagram', {})).toMatch(/^OCL /)
   })
 
-  it('says what the reference never answers: a type looked for among the imports of owners that run round', () => {
-    // apps/web's check does not come back from this workspace, so there is no answer to compare.
-    const round = ruled([y('A', 'PartDefinition'), y('b', 'PartUsage', { type: 'nope' }, { parent: 'A' })], [yl('b', 'A', 'FeatureMembership')])
-    expect(coreUnported(round, 'check_diagram', {})).toBe('a type of a box whose owners run round, which the reference looks for without end')
+  it('looks for a type among the imports of owners that run round, each owner once', async () => {
+    const lib = { unmapped: ['import ISQ::*;'] }
+    // The text whose imports count is that of the last owner before the round closes, whichever box is asked.
+    const from = (id: string) => ({ origin: { source: id } })
+    const sources = { sysmlSources: [{ id: 't1', unmapped: ['import SI::*;'] }, { id: 't2', unmapped: ['import ScalarValues::*;'] }] } as unknown as Partial<Workspace>
+    const typed = async (objects: unknown[], lines: unknown[], rest: Partial<Workspace> = {}) => (await hintsOf(ruled(objects, lines, [], rest))).map((hint) => hint.message).filter((said) => said.includes("'nope'"))
+    const [found, missing] = [(library: string) => expect.stringContaining(`from the standard library (${library})`), expect.stringContaining('is not found')]
+    expect(await typed([y('A', 'PartDefinition'), y('b', 'PartUsage', { type: 'nope' }, { parent: 'A' })], [yl('b', 'A', 'FeatureMembership')])).toEqual([missing])
+    expect(await typed([y('A', 'PartDefinition', lib), y('b', 'PartUsage', { type: 'nope' }, { parent: 'A' })], [yl('b', 'A', 'FeatureMembership')])).toEqual([found('ISQ')])
+    // A box that owns itself, and three in a round with the box asked outside of it.
+    expect(await typed([y('A', 'PartUsage', { type: 'nope', ...lib })], [yl('A', 'A', 'FeatureMembership')])).toEqual([found('ISQ')])
+    const three = [yl('A', 'B', 'FeatureMembership'), yl('B', 'C', 'FeatureMembership'), yl('C', 'A', 'FeatureMembership')]
+    expect(await typed([y('A', 'PartUsage', from('t1')), y('B', 'PartUsage', from('t2')), y('C', 'PartUsage'), y('d', 'PartUsage', { type: 'nope' }, { parent: 'A' })], three, sources)).toEqual([found('ScalarValues')])
   })
 })
 

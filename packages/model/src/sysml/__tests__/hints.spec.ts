@@ -147,6 +147,17 @@ describe('a name that resolves to nothing in the workspace', () => {
     ])
   })
 
+  it('looks among the imports of owners that run round, each once: a part inside Car whose line says that it owns Car', () => {
+    const inCar = (unmapped: string[]) => {
+      let ws = sysml(emptyWorkspace(), 'Car', { metaclass: 'PartDefinition', unmapped })
+      ws = ensureViewInside(ws, 'Car')
+      ws = sysml(ws, 'engine', { metaclass: 'PartUsage', type: 'MassValue' }, 'inside-Car')
+      return { ...ws, model: { ...ws.model, connections: [{ id: 'round', from: 'engine', to: 'Car', sysml: { metaclass: 'FeatureMembership' as const } }] } }
+    }
+    expect(said(inCar(['private import ISQ::*;']))).toContain("Part 'engine' is typed by 'MassValue', from the standard library (ISQ), not checked")
+    expect(said(inCar([]))).toContain("Part 'engine' is typed by 'MassValue', which is not found: nothing in the workspace has that name")
+  })
+
   it('takes the imports at the top of an imported text as every box\'s of that text', () => {
     const text = 'private import ISQ::*;\npart def Vehicle {\n    attribute mass : MassValue;\n}\n'
     const ws = importDiagram(emptyWorkspace(), L, readSysmlDiagram(text).diagram)

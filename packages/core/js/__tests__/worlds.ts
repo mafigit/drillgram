@@ -5,7 +5,6 @@
 import { UML_METACLASSES, checkWorkspace, emptyWorkspace, hintKey } from '@drillgram/model'
 import { CONNECTION_PARTS, UML_CONNECTION_METACLASSES, elementHas } from '../../../model/src/uml/model'
 import { INTERCONNECTION_CONNECTION_PARTS } from '../../../model/src/sysml/interconnection'
-import { asWritten } from '../../../model/src/sysml/inherited'
 import { SYSML_CONNECTION_METACLASSES, SYSML_METACLASSES, sysmlElementHas } from '../../../model/src/sysml/model'
 import type { Connection, ModelObject, View, Workspace } from '@drillgram/model'
 
@@ -145,31 +144,6 @@ export function sysmlLineWorld(random: Random, words: Words = ALL, theme?: Theme
 }
 
 /**
- * Whether what owns a box runs round (a line of feature membership from a part to what it stands
- * in): the reference then never comes back from a type it looks for among the imports
- * (`libraryImportsOf`, sysml/hintParts.ts), so nothing may ask it about such a workspace.
- * The hints read the workspace as its texts say it, each line from the box of its own an inherited
- * one stands in, which may run round where the workspace itself does not.
- */
-export const ownedRound = (ws: Workspace): boolean => [ws, asWritten(ws)].some(runsRound)
-
-function runsRound(ws: Workspace): boolean {
-  const owners = new Map<string, string[]>()
-  const add = (id: string, owner: string) => owners.set(id, [...(owners.get(id) ?? []), owner])
-  for (const o of ws.model.objects) if (o.parent !== undefined) add(o.id, o.parent)
-  for (const c of ws.model.connections) if (c.sysml?.metaclass === 'FeatureMembership') add(c.to, c.from)
-  return ws.model.objects.some((start) => {
-    const seen = new Set<string>()
-    for (const todo = [...(owners.get(start.id) ?? [])]; todo.length > 0; ) {
-      const at = todo.pop()!
-      if (at === start.id) return true
-      if (!seen.has(at)) (seen.add(at), todo.push(...(owners.get(at) ?? [])))
-    }
-    return false
-  })
-}
-
-/**
  * What chance alone seldom draws in UML: a profile whose stereotypes a box has (applied or not, with
  * a constraint now and then), an assembly of two ends that name interfaces, instances of a class
  * joined as an association joins their classes, and a decision with several ways out.
@@ -276,7 +250,7 @@ export function worldOf(random: Random, constraints = false): Workspace {
     ...(random() < 0.4 && { sysmlSources: [{ id: 's1', text: '', unmapped: some(random, UNMAPPED, 0.15) }, { id: 's2', text: '' }] }),
   } as Workspace
   // Rule sets switched off and hints ignored, those there are.
-  if (random() < 0.75 || ownedRound(ws)) return ws
+  if (random() < 0.75) return ws
   const off = some(random, ['c4', 'uml', 'sysml', 'ocl', 'nope'], 0.15)
   const ignored = some(random, checkWorkspace(ws).map(hintKey), 0.3)
   return { ...ws, hints: { ...(off.length > 0 && { off }), ...(ignored.length > 0 && { ignored }) } }

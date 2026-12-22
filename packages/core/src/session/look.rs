@@ -663,14 +663,16 @@ fn cards_seen(session: &Session, opened: &Opened) -> Result<Vec<ViewCard>, Fault
 }
 
 /// Where the cards of the open view stand, without what they say: a step of a drag asks for them, and
-/// a view may have thousands. A sequence or a timing diagram puts its cards where it draws them.
+/// a view may have thousands. A sequence or a timing diagram puts its cards where it draws them, and
+/// the ports of the opened box stand on its frame, which is as large as what is shown in it.
 pub(super) fn card_boxes(
     session: &Session,
     opened: &Opened,
     measure: &Measure,
 ) -> Result<CardBoxes, Fault> {
-    let view = opened.view();
-    if view.flow.is_none() && view.interaction.is_none() {
+    let (ws, view) = (&opened.workspace, opened.view());
+    let as_kept = view.flow.is_none() && view.interaction.is_none();
+    if as_kept && crate::scene::frames::frame_ports(ws, view).is_empty() {
         return Ok(placed_boxes(session, opened));
     }
     let drawn = drawn(session, opened, measure)?;
@@ -679,7 +681,7 @@ pub(super) fn card_boxes(
 }
 
 /// The cards the open view shows, where it has them.
-pub(super) fn placed_boxes(session: &Session, opened: &Opened) -> CardBoxes {
+fn placed_boxes(session: &Session, opened: &Opened) -> CardBoxes {
     let (ws, view) = (&opened.workspace, opened.view());
     let hidden = read::hidden_of(ws, &session.lens);
     let placed: Vec<String> = view.positions.keys().cloned().collect();
@@ -878,10 +880,6 @@ fn looked(input: &str) -> Result<String, String> {
                 let (cards, left) = (o.maybe("cards")?, o.yes("left")?);
                 return Ok(answered(deletion(session, &opened, cards, left)));
             }
-            "placeNew" => {
-                let asked = by_hand::PlaceAsked::read(&mut o)?;
-                return Ok(answered(by_hand::place_new(session, &opened, &asked)));
-            }
             "deletionTitle" => {
                 return Ok(said(by_hand::title_of_deletion(session, &opened)));
             }
@@ -893,6 +891,9 @@ fn looked(input: &str) -> Result<String, String> {
         match what.as_str() {
             "pull" => return by_hand::pull_json(session, &opened, &mut o, &widths, forget),
             "resize" => return by_hand::resize_json(session, &opened, &mut o, &widths, forget),
+            "placeNew" => {
+                return by_hand::place_new_json(session, &opened, &mut o, &widths, forget);
+            }
             _ => {}
         }
         let (change, needs) = crate::text::ask::measured(&widths, forget, |measure| {

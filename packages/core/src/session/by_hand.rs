@@ -8,7 +8,7 @@ use std::collections::HashSet;
 
 use serde_json::{Value, json};
 
-use super::look::{Selection, card_boxes, faulted, placed_boxes, shown_of};
+use super::look::{Selection, card_boxes, faulted, shown_of};
 use super::places::{SNAP_GRID, attached, frame_stays_clear, on_the_grid};
 use super::{Fault, Opened, Session, read};
 use crate::boxes::{CARD_GAP, card_size, find_view, object};
@@ -243,7 +243,7 @@ pub(super) fn title_of_deletion(session: &Session, opened: &Opened) -> String {
 }
 
 /// The canvas a new card is to be seen on, and the card itself as the `objectAdded` that adds it.
-pub(super) struct PlaceAsked {
+struct PlaceAsked {
     event: Value,
     canvas: Size,
     panels: Vec<Rect>,
@@ -251,7 +251,7 @@ pub(super) struct PlaceAsked {
 }
 
 impl PlaceAsked {
-    pub(super) fn read(o: &mut Said) -> Result<PlaceAsked, String> {
+    fn read(o: &mut Said) -> Result<PlaceAsked, String> {
         Ok(PlaceAsked {
             event: o.of("event")?,
             canvas: o.of("canvas")?,
@@ -261,13 +261,32 @@ impl PlaceAsked {
     }
 }
 
+/// `do: "placeNew"`, in the rounds of `text_layout`.
+pub(super) fn place_new_json(
+    session: &Session,
+    opened: &Opened,
+    o: &mut Said,
+    widths: &GivenWidths,
+    forget: bool,
+) -> Result<String, String> {
+    let asked = PlaceAsked::read(o)?;
+    let (answer, needs) = measured(widths, forget, |measure| {
+        place_new(session, opened, &asked, measure)
+    })?;
+    if !needs.is_empty() {
+        return Ok(needs_json(needs));
+    }
+    Ok(answer.map_or_else(faulted, said))
+}
+
 /// `newCardPlace`: beside the card that is selected, else the one added last, else the last there is,
 /// or in the middle of the canvas, in sight and clear of what is there. Nothing where the diagram places
 /// its cards itself, nor while the view has no camera.
-pub(super) fn place_new(
+fn place_new(
     session: &Session,
     opened: &Opened,
     asked: &PlaceAsked,
+    measure: &Measure,
 ) -> Result<Value, Fault> {
     let (ws, view) = (&opened.workspace, opened.view());
     let nothing = Ok(json!({}));
@@ -330,7 +349,7 @@ pub(super) fn place_new(
         },
     };
     let usual = on_the_grid(wanted);
-    let boxes = placed_boxes(session, opened);
+    let boxes = card_boxes(session, opened, measure)?;
     let frames = group_frames_of(view, &boxes, &sticky_notes(ws));
     let around = if inside {
         Round {

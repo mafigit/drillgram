@@ -951,6 +951,9 @@ history or its log, and no undo brings one back.
   (`resize_box` keeps the top left corner, takes the size as given and is no hand's).
 - `placeNew` (J124, `newCardPlace`) says where the card of an `objectAdded` goes so that it is seen, or
   `{}` where the diagram places its cards itself. The client gives it as `at` with the tool that adds it.
+- All of them take a card where the view keeps it, without laying the view out, but for a sequence, a
+  timing diagram and a view with ports of the opened box: those stand on its frame, which is as large
+  as what is shown in it, so the whole view is laid out there (and may ask for widths).
 
 **The canvas's rules without a session** (`src/canvas/`, `core.canvas`, `canvas_rule` by its `op`): a
 port of apps/web's `components/canvas/` `fit.ts`, `camera.ts`, `cardFocus.ts`, `selectionFocus.ts`,

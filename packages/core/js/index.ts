@@ -783,7 +783,7 @@ export interface CoreSessions {
    */
   resize(handle: number, card: string, box: CanvasBox, at?: string, measure?: ClientMeasure): CardResized | null | { unported: string }
   /** Where the card of `event`, an `objectAdded` for the open view asked for nowhere in particular, goes so that it is seen (J124). */
-  placeNew(handle: number, event: object, seen: SeenAsked): SeenPlace | { unported: string }
+  placeNew(handle: number, event: object, seen: SeenAsked, measure?: ClientMeasure): SeenPlace | { unported: string }
   /** What a key does: `keyPressed` of the canvas's rules, with what the session knows of the open view, its selection and its lock. */
   key(handle: number, press: PressedKey, where?: Omit<KeyWhere, 'card'> & { card?: string }, open?: KeyOpen): KeyAnswered | { unported: string }
   /**
@@ -1338,7 +1338,10 @@ export async function loadCore(source: CoreSource): Promise<Core> {
         const asked = { handle, do: 'resize', card, box, at, widths: [] }
         return measuredRounds(core.session_look, asked, measure) as CardResized | null | { unported: string }
       },
-      placeNew: (handle, event, seen) => answered(ask(core.session_look, { ...seen, handle, do: 'placeNew', event })),
+      placeNew: (handle, event, seen, measure = noClient) => {
+        const asked = { ...seen, handle, do: 'placeNew', event, widths: [] }
+        return measuredRounds(core.session_look, asked, measure) as SeenPlace | { unported: string }
+      },
       key: (handle, press, where = {}, open = {}) => answered(ask(core.session_look, { handle, do: 'key', press, where, open })),
       // The rounds of text_layout: a tool that draws asks for the widths it lacks, and is asked again.
       tool: (handle, name, args, options = {}, measure) => {

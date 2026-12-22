@@ -246,7 +246,7 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    against those in TypeScript. The web app's own specs of the C4 course's modules and of the
    fixture run in it as they are, each check, solution and pick they call asked of the core too;
    then every step from its start, from random parts of its solution, done, and with changes by
-   seed on top (`courseEdits.ts`; `DRILLGRAM_COURSE_RUNS`, 30 a step); then a step done but for one
+   seed on top (`courseEdits.ts`; `DRILLGRAM_COURSE_RUNS`, 52 a step); then a step done but for one
    mistake, one case for each verdict the rest never comes by. **Every text a check may say must
    have been said**: `verdictTexts` reads them from the courses' sources, and `NEVER` names those
    that are none, with the reason. A check whose new words no case reaches fails there.

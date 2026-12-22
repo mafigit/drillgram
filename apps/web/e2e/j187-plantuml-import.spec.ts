@@ -67,6 +67,29 @@ test('J187 A port that PlantUML puts on a box inside that port comes in at once,
   expect(consoleErrors).toEqual([])
 })
 
+test('J187 A port on a component in a package stands on that component', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.openImport('PlantUML')
+  await page.keyboard.insertText('@startuml\npackage Shop {\n  component Orders {\n    port api\n  }\n  component Stock\n}\n@enduml')
+  await page.getByRole('button', { name: 'Import diagram' }).click()
+  await editor.closeImportReport('PlantUML')
+  await editor.drillDown('Shop')
+  await expect(editor.openLevel).toHaveText('Shop')
+
+  // On the border of its component, half in and half out, not on the frame around the package.
+  const port = editor.element('api')
+  await expect(port).toBeVisible()
+  await expect
+    .poll(async () => {
+      const [at, on] = [(await port.boundingBox())!, (await editor.element('Orders').boundingBox())!]
+      const middle = { x: at.x + at.width / 2, y: at.y + at.height / 2 }
+      const off = Math.min(Math.abs(middle.x - on.x), Math.abs(middle.x - on.x - on.width), Math.abs(middle.y - on.y), Math.abs(middle.y - on.y - on.height))
+      return off < 3 && middle.x > on.x - 3 && middle.x < on.x + on.width + 3 && middle.y > on.y - 3 && middle.y < on.y + on.height + 3
+    })
+    .toBe(true)
+  expect(consoleErrors).toEqual([])
+})
+
 test('J187 A PlantUML sequence diagram is a sequence diagram of its own; C4-PlantUML is refused in words; PlantUML pasted as Mermaid is read as PlantUML', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   const field = await editor.openImport('PlantUML')

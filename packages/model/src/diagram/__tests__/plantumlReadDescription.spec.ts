@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readPlantUml } from '../plantumlRead'
 import { plantumlFormat } from '../plantuml'
 import { CHECKOUT, ORDERS, PLATFORM } from '../../uml/testing/xmiDiagrams'
+import { ROOT_VIEW_ID, emptyWorkspace, ensureViewInside, importDiagram, openView } from '../workspace'
 import { boxesOf, linesOf, named } from './plantumlReadSummary'
 
 // PlantUML's use case, component and deployment diagrams (plantuml.com/use-case-diagram,
@@ -110,8 +111,8 @@ end note
       'Admin Component in Front end',
       'App server Node',
       'Order service Component in App server',
-      'api Port in App server on Order service',
-      'events Port in App server on Order service',
+      'api Port on Order service',
+      'events Port on Order service',
       'Orders DB box in App server',
       'Payments box',
       'IStock Interface',
@@ -125,6 +126,18 @@ end note
     expect(named(diagram, 'Orders DB')).toMatchObject({ shape: 'cylinder' })
     expect(named(diagram, 'Payments')).toMatchObject({ shape: 'cloud' })
     expect(named(diagram, 'Backed up')).toMatchObject({ description: 'Backed up\nevery night' })
+  })
+
+  it('puts a port on its component wherever that stands: brought in, it is a part of the component, not of the package around', () => {
+    const { diagram, left } = readPlantUml('@startuml\ncomponent Buyer\npackage Sales {\n  Buyer --> orders\n  component Shop {\n    port orders\n  }\n  node Host {\n    component Depot {\n      portin stock\n    }\n  }\n  port gate\n}\nnote right of stock : Counted nightly\n@enduml\n')
+    expect(left).toEqual([])
+    expect(boxesOf(diagram)).toEqual(['Buyer Component', 'Sales Package', 'orders Port on Shop', 'Shop Component in Sales', 'Host Node in Sales', 'Depot Component in Host', 'stock Port on Depot', 'gate Port on Sales', 'Counted nightly note in Host on stock'])
+    const workspace = openView(importDiagram(emptyWorkspace(), ROOT_VIEW_ID, diagram), ROOT_VIEW_ID)
+    const within = Object.fromEntries(workspace.model.objects.map((object) => [object.id, object.parent]))
+    expect(within).toMatchObject({ orders: 'Shop', stock: 'Depot', gate: 'Sales' })
+    // Inside the package the port stands on the card of its component.
+    const inside = ensureViewInside(workspace, 'Sales').views.find((view) => view.scope === 'Sales')!
+    expect(inside.attached).toEqual({ orders: 'Shop' })
   })
 
   it('reads a dependency, a plain line with its colour and dots, a ball and socket as an assembly', () => {
@@ -206,7 +219,7 @@ describe('use case, component and deployment diagrams the PlantUML export wrote,
       'Orders Component',
       'web Port on Orders',
       'engine Property in Orders',
-      'shaft Port in Orders on engine',
+      'shaft Port on engine',
       'store Property in Orders',
     ])
     expect(named(diagram, 'web').uml).toEqual({ metaclass: 'Port', type: 'Http', provided: ['IOrders'] })

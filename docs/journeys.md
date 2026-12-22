@@ -6249,6 +6249,8 @@ Test: `apps/web/e2e/j187-plantuml-import.spec.ts`
 5. In a new workspace import PlantUML and paste a port "Door" with a component "Shop" inside it,
    and after it the component "Shop" with the port "Door" on it. Press "Import diagram", then
    "Close". Reload the page.
+6. In a new workspace import a package "Shop" with the components "Orders", which has the port
+   "api", and "Stock". Open "Shop".
 
 Expected: PlantUML of any tool is read, each of its UML diagrams in the notation of its kind,
 which PlantUML tells by what the text says (class and object, use case, component and deployment,
@@ -6264,7 +6266,8 @@ no UML (`@startmindmap`). The sequence diagram is one of its own, which opens, w
 PlantUML pasted under another format is read as PlantUML. A box or a port the text puts in or on
 something that stands in or on it stays where it stood first: "Door" comes in at once with "Shop"
 inside, the report says "Left out: 1 port on a box it holds, kept where it stood first.", and
-"Door" is there after the reload. What has no place in Drillgram
+"Door" is there after the reload. A port stands on its component wherever that is: "api" on the
+border of "Orders" inside "Shop", not on the package. What has no place in Drillgram
 (skinparams, styles of outlines and text, hidden links, ends Drillgram does not draw, ...) is
 counted in the report, never dropped without a word. An agent's `import_diagram`, format
 `plantuml`, answers with the same words (J7).

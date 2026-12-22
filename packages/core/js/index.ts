@@ -340,7 +340,7 @@ export interface Core {
   courses: CoreCourses
   /** SysML v2's textual notation, read as the model's `sysml-text` entry reads it (#119). */
   sysml: CoreSysml
-  /** Texts of other tools read as the import reads them (#119): Mermaid's so far. */
+  /** Texts of other tools read as the import reads them (#119): Mermaid's, D2 and Docker Compose so far. */
   imports: CoreImports
 }
 

@@ -73,7 +73,7 @@ enum Front {
 }
 
 /// `parseTransitionLabel` (`uml/state.ts`): `trigger [guard] / effect`.
-fn transition_of(label: Option<&str>) -> Value {
+pub(crate) fn transition_of(label: Option<&str>) -> Value {
     let uml = Fields::default().set("metaclass", "Transition");
     let Some(label) = label else {
         return uml.done();

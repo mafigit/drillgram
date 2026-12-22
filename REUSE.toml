@@ -90,6 +90,13 @@ path = [
 SPDX-FileCopyrightText = "2021 wxm (modern-screenshot, https://github.com/qq15725/modern-screenshot)"
 SPDX-License-Identifier = "MIT"
 
+# The core's reader of YAML, which reads and refuses a text as the npm package yaml 2.9.1 does:
+# written after that package's lexer, parser and composer, in Rust and changed since.
+[[annotations]]
+path = "packages/core/src/import/yaml/**"
+SPDX-FileCopyrightText = ["Eemeli Aro (yaml, https://github.com/eemeli/yaml)", "2026 Maximilian Fischer"]
+SPDX-License-Identifier = "ISC"
+
 # Static instances of Geist and Geist Mono at the weights the app writes, made by
 # packages/core/bin/fonts from @fontsource-variable/geist and geist-mono (outlines left out).
 # faces.json beside them is ours.

@@ -5,13 +5,16 @@
 //!
 //! Every reader gives a `Read` or a `Stop`, and may give up (`pattern::give_up`) where the
 //! reference does what the core cannot say: the answer is then `{ "unported": why }`, never a guess.
-//! Read so far: every kind of diagram of Mermaid's that the reference reads (`mermaid/`). The next
-//! reader (D2, Compose, XMI, Excalidraw, draw.io, PlantUML) is a file or a folder beside it and a
-//! line in `read_text`; what they share is here: `pattern` (JavaScript's regular expressions),
+//! Read so far: every kind of diagram of Mermaid's that the reference reads (`mermaid/`), D2
+//! (`d2/`) and Docker Compose (`compose.rs`, its YAML in `yaml/`). The next reader (XMI,
+//! Excalidraw, draw.io, PlantUML) is a file or a folder beside them and a line in `read_text`;
+//! what they share is here: `pattern` (JavaScript's regular expressions),
 //! `sniff` (what a text is), `colours`, `members` (a classifier's features), `outline` (a
 //! communication diagram's interaction), `validate` and `report`.
 
 mod colours;
+mod compose;
+mod d2;
 mod members;
 mod mermaid;
 mod outline;
@@ -19,6 +22,7 @@ mod pattern;
 mod report;
 mod sniff;
 mod validate;
+mod yaml;
 
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -181,7 +185,7 @@ fn quoted_start(text: &str) -> String {
 /// `readDiagramText`, after the readers the tool asks before it.
 fn read_text(format: &str, text: &str) -> Result<Read, Stop> {
     let unported = |what: &str| Err(Stop::Unported(what.to_owned()));
-    if !matches!(format, "mermaid" | "d2") {
+    if !matches!(format, "mermaid" | "d2" | "compose") {
         return Err(Stop::Unported(format!("the format {format}")));
     }
     if sniff::is_drawio(text) {
@@ -205,14 +209,22 @@ fn read_text(format: &str, text: &str) -> Result<Read, Stop> {
     if sniff::is_sysml(text) {
         return Err(Stop::whole("This is SysML v2 text: import it as SysML v2."));
     }
-    match mermaid::read(format, text)? {
-        Some((diagram, left)) => Ok(Read {
-            diagram,
-            left,
-            from: "Mermaid",
-        }),
-        None => unported("D2"),
+    if format == "compose" {
+        return Ok(Read {
+            diagram: compose::read(text)?,
+            left: Vec::new(),
+            from: "Docker Compose",
+        });
     }
+    let (made, from) = match mermaid::read(format, text)? {
+        Some(made) => (made, "Mermaid"),
+        None => (d2::read(text)?, "D2"),
+    };
+    Ok(Read {
+        diagram: made.0,
+        left: made.1,
+        from,
+    })
 }
 
 /// `{format, text}` → `{read: {diagram, from, left, report}}`, `{refused: words}` or `{unported:

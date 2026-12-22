@@ -55,7 +55,8 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    constraints they check to `corpus/out/ocl/`, a file per test file (#119, slice 3d), and
    every SysML v2 and KerML text they read to `corpus/out/sysml/` (#119). Every Mermaid text they
    read goes to `corpus/out/mermaid/`, and a second run (`corpus/recordWeb.config.ts`) writes what
-   the web app's test of the import reads, each with its format, to `corpus/out/imports/`.
+   the web app's test of the import reads, each with its format, to `corpus/out/imports/`. The D2
+   and the Compose files they read go to `corpus/out/d2/` and `corpus/out/compose/`.
    The scenes are a corpus of their own (#112): `pnpm scene:record` in `apps/web`, after this
    one, writes the scene of every view of every example and of every workspace of `corpus/out/`
    (`sceneOfView`, about 26,000, 1 GB with what follows, a minute) and its display list
@@ -198,6 +199,13 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    it stands there. By hand: every letter of Unicode in an id, every colour of CSS, blocks nested
    up to 50,000 deep, 2,000 boxes of each kind, and what is left. `IMPORT_COUNTS=1` prints what was compared, from
    which the floors are set, and the times of the large texts; `2` prints the lines and refusals.
+   `importsD2.spec.ts` and `importsCompose.spec.ts` hold D2 and Docker Compose the same way, with
+   the harness all three share in `importCompare.ts`: the texts and their generators are in
+   `d2Texts.ts` and `composeTexts.ts`, the lines and refusals in `d2Lines.ts` and `composeLines.ts`,
+   with texts for what the seeded ones come to seldom. The seeded D2 is of four kinds (as people
+   write it, everything the language has, sequence diagrams, our own export), the Compose files of
+   three (as people write them, YAML in every form it has, YAML's signs anyhow).
+   `IMPORT_ROUNDS=150000` plays more of them; give that a cap on memory.
 15. `js/__tests__/courses.spec.ts`: the functions of the courses' steps (`src/tutorial/`, below)
    against those in TypeScript. The web app's own specs of the C4 course's modules and of the
    fixture run in it as they are, each check, solution and pick they call asked of the core too;
@@ -931,7 +939,9 @@ lists by indentation, brackets and quoted texts on one line, block texts, commen
 keys. Everything else, valid or not, is `{unported}` with what it is and its line, since the
 reference refuses in the words of the npm package `yaml`. A block text is passed over; where the
 comparison would read one, the file is left too. To widen the part, keep the rule: read exactly as
-the reference does, or say so.
+the reference does, or say so. The import has a reader of YAML that takes all of it
+(`src/import/yaml/`, below); this one stays as it is until the comparison is moved onto that, for
+the tests of the session say what it leaves.
 
 Ported in slice 5 (`lesson.rs`, `src/tutorial/`): the tutorials, `list_tutorials`,
 `start_tutorial`, `tutorial_status`, `check_tutorial_step`, `solve_tutorial_step` and
@@ -974,7 +984,22 @@ Ported in slice 5 (`lesson.rs`, `src/tutorial/`): the tutorials, `list_tutorials
 reducer's `diagramImported` takes. The tool itself is not ported yet: it waits for the other
 languages and for the layout engine. Read so far is every kind of diagram of Mermaid's
 (`mermaid/`: C4, flowcharts, class, state and sequence diagrams, and the communication diagrams the
-export writes), a file for each of the reference's; a text of any other language is `{unported}`.
+export writes), a file for each of the reference's, D2 (`d2/`) and Docker Compose (`compose.rs`); a
+text of any other language is `{unported}`.
+
+**D2** is read in steps, as `d2Read.ts` reads it: `read.rs` (the statements), `board.rs` (what they
+come to: boxes, connections, settings, `vars`, classes, `suspend`; `glob.rs` the globs, which are
+said again of whatever is made after them), `build.rs` (the diagram), `left.rs` (what is left out).
+What our own export writes is known by its first lines and read by `own.rs`, the reading half of
+`d2.ts` and `d2Sequence.ts`; what that does not take is read as any D2, as the reference does, so
+its refusals are never shown.
+
+**YAML** (`yaml/`) is a port of the reading half of the npm package `yaml` 2.9.1, under its ISC
+licence (`REUSE.toml`), file by file: the lexer, the parser, the composer, the scalars, the values
+with aliases and `<<`. No crate: a file that is wrong is refused in that package's words and on its
+line, and what is right it reads by rules of its own where YAML leaves them open; no crate agrees on
+both. When the web app moves to a newer version of the package, `importsCompose.spec.ts` says what
+changed.
 
 **The next reader** is a file or a folder beside `mermaid/` and a line in `read_text` (`mod.rs`),
 which asks what a text is in the order of `readDiagramText`. It gives a `Read` (the diagram as JSON
@@ -983,8 +1008,8 @@ language), or a `Stop`: refused, in the reference's words with its line, or not 
 share: `pattern.rs`, `report.rs` (what is left out, one and more, and the words of the whole
 report), `sniff.rs` (what a text is), `colours.rs`, `members.rs` (attributes and operations of a
 classifier), `outline.rs` (the interaction a communication diagram keeps in a comment, D2's too)
-and `validate.rs` (`validateDiagram`). Then its texts go into the checks beside `mermaidTexts.ts`,
-and its lines into `importLines.ts`.
+and `validate.rs` (`validateDiagram`). Then it gets a spec, texts and lines of its own beside
+those of D2, on `importCompare.ts`.
 
 - **Patterns.** The reference's readers are regular expressions, some hundred here and several
   hundred in the other languages. `pattern!(r"…", "i")` takes one letter for letter, so the two can be
@@ -999,11 +1024,17 @@ and its lines into `importLines.ts`.
   of an error), a quoted title that is no JSON, which is refused in the engine's words, and a
   diagram that `imported::is_valid` does not take though `validate.rs` has no words for why.
   Blocks more than 1,000 deep in one another, 100 in a sequence diagram, stop the reading at once
-  (`no_deeper`): what comes after calls itself for each.
+  (`no_deeper`): what comes after calls itself for each. In D2 that is 200 blocks or maps and boxes
+  400 deep, in YAML about 190 lists and maps; and D2 whose globs or `vars` double without end is
+  given up after a number of steps, where the reference runs until the page is out of memory. In
+  YAML it is also for version 1.1, the tags beyond the core schema (`!!set`, `!!binary`) and a key
+  that is a list or a map.
 - **Bugs of the reference are kept.** `toString x` opens a block of a sequence diagram, a code of
   a line's end (`a#13;b`) in a transition's label empties its trigger and the text is refused, a
   front matter with Windows line ends loses its title in a flowchart, and a composite state whose
-  name is no id of ours (`my-state`) loses its regions.
+  name is no id of ours (`my-state`) loses its regions. In Compose, of two `services` the names are
+  those of the first and what they say that of the last, a service named `" web "` in quotes "is no
+  map", and an anchor named a thousand times is refused as an attack, without a line.
 
 ## What the apps ask besides the log (#115)
 

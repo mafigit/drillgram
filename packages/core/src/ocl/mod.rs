@@ -30,3 +30,4 @@ mod value;
 
 pub(crate) use limits::Stop;
 pub(crate) use parse::{Unread, parse_document};
+pub(crate) use value::number_of;

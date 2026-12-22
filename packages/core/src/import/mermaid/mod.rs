@@ -14,6 +14,8 @@ mod text;
 
 use serde_json::Value;
 
+pub(super) use state::transition_of;
+
 use super::pattern::{give_up, pattern};
 use super::{Stop, validate};
 use crate::js::inherited;
@@ -25,7 +27,7 @@ type Made = (Value, Vec<String>);
 /// diagram walk up from each box, as the reference's do.
 const DEEPEST: usize = 1000;
 /// How deep the blocks of an interaction may: what reads its fragments calls itself for each.
-const DEEPEST_FRAGMENT: usize = 100;
+pub(super) const DEEPEST_FRAGMENT: usize = 100;
 
 /// Stops a reading whose blocks stand deeper in one another than the core follows: at once, as what
 /// it would build is read by functions that call themselves.

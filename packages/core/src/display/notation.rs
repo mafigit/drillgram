@@ -89,7 +89,7 @@ pub(crate) fn is_abstract_code(technology: Option<&str>) -> bool {
 }
 
 /// `CLASSIFIER_KEYWORD`: the keyword UML writes over the name of a classifier that is no plain class.
-fn classifier_keyword(metaclass: Option<&str>) -> Option<&'static str> {
+pub(crate) fn classifier_keyword(metaclass: Option<&str>) -> Option<&'static str> {
     Some(match metaclass? {
         "Interface" => "interface",
         "Enumeration" => "enumeration",

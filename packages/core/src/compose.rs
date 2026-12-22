@@ -69,7 +69,7 @@ fn is_word(b: u8) -> bool {
 
 /// `imageTechnology`: an image as C4 says a technology, without its registry and digest, and
 /// without the tag "latest".
-fn image_technology(image: &str) -> String {
+pub(crate) fn image_technology(image: &str) -> String {
     let mut rest = js::trim(image);
     // /@sha256:[0-9a-f]+$/i, then /@[\w.+-]+:[0-9a-f]+$/i.
     if let Some((before, digest)) = rest.rsplit_once('@')

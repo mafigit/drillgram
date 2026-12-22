@@ -22,6 +22,11 @@ Parts of this repository and of the app built from it are under other terms:
   (https://www.shadcn-vue.com) and changed since, and apps/web/src/assets/shadcn-vue.css,
   rules copied from its 2.9.0 stylesheet: Copyright (c) 2023 unovue, MIT License (LICENSES/MIT.txt).
 
+- packages/core/src/import/yaml, the core's reader of YAML, written in Rust after the npm package
+  yaml 2.9.1 (https://github.com/eemeli/yaml), so that it reads and refuses a text as that does; it
+  is in the core's WebAssembly module, which is in every build: Copyright Eemeli Aro, ISC License
+  (LICENSES/ISC.txt).
+
 - packages/core/fonts, static instances of Geist and Geist Mono (from the npm packages
   @fontsource-variable/geist and @fontsource-variable/geist-mono) without their outlines, made by
   packages/core/bin/fonts; the core measures text with them and carries them in its WebAssembly

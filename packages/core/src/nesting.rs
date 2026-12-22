@@ -62,15 +62,6 @@ fn inside(inner: Rect, outer: Rect) -> bool {
         && inner.y + inner.height <= outer.y + outer.height
 }
 
-/// The objects by id, the last of an id winning as in a `Map` built from them.
-fn by_id(ws: &Workspace) -> HashMap<&str, &ModelObject> {
-    ws.model
-        .objects
-        .iter()
-        .map(|o| (o.id.as_str(), o))
-        .collect()
-}
-
 /// How many cards of `nested` a card stands in, one in the other.
 pub fn depth_in(nested: &IndexMap<String, String>, id: &str) -> usize {
     let mut depth = 0;
@@ -90,14 +81,9 @@ pub fn depth_in(nested: &IndexMap<String, String>, id: &str) -> usize {
 /// stands on its box's border, not in it; a sticky note in nothing. Empty for another notation.
 pub fn nested_cards(ws: &Workspace, view: &View) -> IndexMap<String, String> {
     let mut nested = IndexMap::new();
-    if view.flow.is_some()
-        || view.interaction.is_some()
-        || boxes::find_view(ws, &view.id).and_then(|v| sysml::nearest_notation(ws, v))
-            != Some("sysmlInterconnection")
-    {
+    if view.flow.is_some() || view.interaction.is_some() {
         return nested;
     }
-    let objects = by_id(ws);
     let holds = |object: Option<&ModelObject>| {
         object.is_some_and(|o| {
             !uml::is_port(Some(o))
@@ -106,14 +92,15 @@ pub fn nested_cards(ws: &Workspace, view: &View) -> IndexMap<String, String> {
         })
     };
     for id in view.positions.keys() {
-        let object = objects.get(id.as_str()).copied();
+        let object = ws.model.object(id);
         let Some(object) = object.filter(|o| holds(Some(o))) else {
             continue;
         };
-        let mut at = objects.get(object.parent.as_deref().unwrap_or("")).copied();
+        let up = |o: &ModelObject| o.parent.as_deref().and_then(|id| ws.model.object(id));
+        let mut at = up(object);
         let mut steps = 0;
         while let Some(here) = at
-            && steps <= objects.len()
+            && steps <= ws.model.objects.len()
         {
             if view.scope.as_deref() == Some(here.id.as_str()) {
                 break;
@@ -122,9 +109,14 @@ pub fn nested_cards(ws: &Workspace, view: &View) -> IndexMap<String, String> {
                 nested.insert(id.clone(), here.id.clone());
                 break;
             }
-            at = objects.get(here.parent.as_deref().unwrap_or("")).copied();
+            at = up(here);
             steps += 1;
         }
+    }
+    // Asked last, of the few views that have a card in another: it goes up through the views around.
+    let notation = || boxes::find_view(ws, &view.id).and_then(|v| sysml::nearest_notation(ws, v));
+    if !nested.is_empty() && notation() != Some("sysmlInterconnection") {
+        nested.clear();
     }
     nested
 }
@@ -194,11 +186,12 @@ pub fn kept_nested_parts(
         return None;
     }
     let mut changed = false;
+    let were: HashMap<&str, &View> = before.views.iter().map(|v| (v.id.as_str(), v)).collect();
     let views: Vec<View> = after
         .views
         .iter()
         .map(|view| {
-            let was = before.views.iter().find(|one| one.id == view.id);
+            let was = were.get(view.id.as_str()).copied();
             let placed = arranged.filter(|one| one.view == view.id);
             match nested_view(after, view, was, placed.map(|one| &one.cards)) {
                 Some(kept) => {
@@ -219,14 +212,13 @@ pub fn kept_nested_parts(
 struct Work<'w> {
     ws: &'w Workspace,
     view: &'w View,
-    objects: HashMap<&'w str, &'w ModelObject>,
     nested: IndexMap<String, String>,
     current: View,
 }
 
 impl Work<'_> {
     fn object(&self, id: &str) -> Option<&ModelObject> {
-        self.objects.get(id).copied()
+        self.ws.model.object(id)
     }
 
     fn at(&self, id: &str) -> Point {
@@ -344,7 +336,6 @@ fn nested_view(
     let mut work = Work {
         ws,
         view,
-        objects: by_id(ws),
         nested,
         current,
     };

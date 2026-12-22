@@ -86,11 +86,11 @@ pub fn outside_name_box(owner: Rect, port: Rect, title: &str) -> Rect {
 /// ports' ids, in the model's order.
 pub fn port_name_boxes(ws: &Workspace, view: &View) -> Vec<(String, Rect)> {
     ws.model
-        .objects
-        .iter()
+        .in_order(view.positions.keys())
+        .into_iter()
         .filter_map(|port| {
             let parent = port.parent.as_deref()?;
-            if !port_name_outside(port) || !is_placed(view, &port.id) || !is_placed(view, parent) {
+            if !port_name_outside(port) || !is_placed(view, parent) {
                 return None;
             }
             let title = title(&port.name, port.sysml.as_ref());

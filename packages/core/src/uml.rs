@@ -4,7 +4,7 @@
 //! `uml/ports.ts`, `withPorts` in `diagram/workspace.ts`), kept on their boxes' borders after every
 //! change.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 
@@ -355,6 +355,46 @@ fn moved_to(view: &mut View, id: &str, to: Point) {
     view.positions.insert(id.to_string(), to);
 }
 
+/// The ports of a workspace by the boxes they are on (`portsByBox`): made once for all its views.
+pub type PortsByBox = HashMap<String, Vec<String>>;
+
+pub fn ports_by_box(ws: &Workspace) -> PortsByBox {
+    let mut by_box = PortsByBox::new();
+    crate::work::did(ws.model.objects.len());
+    for object in &ws.model.objects {
+        if let Some(parent) = object.parent.as_ref().filter(|_| is_port(Some(object))) {
+            let own = by_box.entry(parent.clone()).or_default();
+            own.push(object.id.clone());
+        }
+    }
+    by_box
+}
+
+/// `portsAbout`: the ports a view has to do with, in the model's order: those on it, and those of
+/// its cards, of the box it is inside and of these ports.
+fn ports_about<'w>(ws: &'w Workspace, view: &View, by_box: &PortsByBox) -> Vec<&'w ModelObject> {
+    if by_box.is_empty() {
+        return Vec::new();
+    }
+    let mut about: HashSet<&String> = HashSet::new();
+    let mut left: Vec<&String> = Vec::new();
+    for id in view.positions.keys() {
+        let object = ws.model.object(id);
+        if is_port(object) && object.is_some_and(|o| o.parent.is_some()) {
+            left.push(id);
+        }
+        left.extend(by_box.get(id).into_iter().flatten());
+    }
+    left.extend(view.scope.iter().filter_map(|s| by_box.get(s)).flatten());
+    while let Some(id) = left.pop() {
+        crate::work::did(1);
+        if about.insert(id) {
+            left.extend(by_box.get(id).into_iter().flatten());
+        }
+    }
+    ws.model.in_order(about)
+}
+
 /// `withPorts`: a view with the ports of its boxes where they belong (J109): stuck on the borders
 /// of their boxes' cards, those of the box the view is inside on its frame; one not there yet
 /// comes, where `wanted` says, else where it is on its box elsewhere, else at the next step of the
@@ -364,16 +404,12 @@ pub fn with_ports(
     ws: &Workspace,
     view: &View,
     wanted: &dyn Fn(&str) -> Option<Point>,
+    by_box: &PortsByBox,
 ) -> Applied<Option<View>> {
     if view.flow.is_some() || view.interaction.is_some() {
         return Ok(None);
     }
-    let ports: Vec<&ModelObject> = ws
-        .model
-        .objects
-        .iter()
-        .filter(|o| is_port(Some(o)) && o.parent.is_some())
-        .collect();
+    let ports = ports_about(ws, view, by_box);
     if ports.is_empty() {
         return Ok(None);
     }
@@ -520,13 +556,14 @@ pub fn with_ports(
 
 /// `keptPorts`: every view with the ports of its boxes where they belong, after every change.
 pub fn kept_ports(ws: Workspace) -> Applied<Workspace> {
-    if !ws.model.objects.iter().any(|o| is_port(Some(o))) {
+    let by_box = ports_by_box(&ws);
+    if by_box.is_empty() {
         return Ok(ws);
     }
     let mut views = Vec::with_capacity(ws.views.len());
     let mut changed = false;
     for view in &ws.views {
-        match with_ports(&ws, view, &|_| None)? {
+        match with_ports(&ws, view, &|_| None, &by_box)? {
             Some(kept) => {
                 changed = true;
                 views.push(kept);

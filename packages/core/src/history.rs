@@ -132,7 +132,10 @@ impl History {
     fn thin(&mut self) {
         let (cursor, head) = (self.cursor, self.log.len());
         let mut last = 0;
-        self.kept.retain(|&i, _| {
+        self.kept.retain(|&i, ws| {
+            if i != cursor && i != head {
+                ws.model.places.forget();
+            }
             if i > head {
                 return false;
             }
@@ -582,6 +585,36 @@ mod tests {
 
     fn named(name: &str) -> Value {
         json!({ "type": "objectAdded", "view": "landscape", "kind": "box", "name": name })
+    }
+
+    /// Where the boxes stand is written down for the states a change or the editor asks, and let go
+    /// of with them: the others are only kept for undo.
+    #[test]
+    fn states_kept_for_undo_hold_no_places_of_boxes() {
+        let mut history = History::empty();
+        let held = |history: &History| {
+            let kept = history.kept.values();
+            kept.filter(|ws| ws.model.places.held()).count()
+        };
+        let ask = |ws: &Workspace| {
+            for _ in 0..10 {
+                for object in &ws.model.objects {
+                    assert_eq!(ws.model.object(&object.id), Some(object));
+                }
+            }
+            assert!(ws.model.places.held());
+        };
+        for i in 0..60 {
+            let event = named(&format!("Box {i}"));
+            history.record(&event, "t", None, None).expect("applies");
+            ask(history.now());
+            assert!(held(&history) <= 2, "after {i} changes");
+        }
+        for _ in 0..40 {
+            assert!(history.undo());
+            assert!(held(&history) <= 2);
+            ask(history.now());
+        }
     }
 
     /// What a history kept its notes on did, played into a history from nothing, is that history:

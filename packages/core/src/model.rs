@@ -5,6 +5,9 @@
 //! the order of its keys (`IndexMap`), since code walks it in that order. Parts that no ported
 //! change reads yet are kept as JSON (`Value`) until their family of changes is ported.
 
+use std::collections::{BTreeSet, HashMap};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -39,6 +42,107 @@ pub struct Workspace {
 pub struct Model {
     pub objects: Vec<ModelObject>,
     pub connections: Vec<Connection>,
+    /// Where the objects stand in the list, by their ids (`Model::object`).
+    #[serde(skip)]
+    pub places: Places,
+}
+
+impl Model {
+    /// Where the object of an id stands (`objectById`), mostly in one look: a change asks for each
+    /// card of each view and each end of each connection, and a search through all objects for each
+    /// of them made it slower with the square of the workspace.
+    pub fn place(&self, id: &str) -> Option<usize> {
+        let mut kept = self.places.kept();
+        // The list may have changed since: a place is looked at before it is believed.
+        let said = kept.by_id.as_ref().and_then(|places| places.get(id));
+        if let Some(at) = said
+            && self.objects.get(*at).is_some_and(|o| o.id == id)
+        {
+            return Some(*at);
+        }
+        let found = self.objects.iter().position(|o| o.id == id);
+        let looked = found.map_or(self.objects.len(), |at| at + 1);
+        crate::work::did(looked);
+        // Written anew only for boxes that are there: one that is not is searched for in full
+        // whatever is written down.
+        if found.is_some() || kept.by_id.is_none() {
+            kept.searched += looked;
+        }
+        if kept.searched > SEARCHES * self.objects.len() {
+            crate::work::did(self.objects.len());
+            let mut places = HashMap::with_capacity(self.objects.len());
+            for (at, object) in self.objects.iter().enumerate() {
+                places.entry(object.id.clone()).or_insert(at);
+            }
+            *kept = Kept {
+                by_id: Some(Arc::new(places)),
+                searched: 0,
+            };
+        }
+        found
+    }
+
+    /// The object of an id.
+    pub fn object(&self, id: &str) -> Option<&ModelObject> {
+        self.place(id).map(|at| &self.objects[at])
+    }
+
+    /// Some objects by their ids, each once and in the model's order (`objectsInOrder`).
+    pub fn in_order<'i>(&self, ids: impl IntoIterator<Item = &'i String>) -> Vec<&ModelObject> {
+        let places: BTreeSet<usize> = ids.into_iter().filter_map(|id| self.place(id)).collect();
+        places.into_iter().map(|at| &self.objects[at]).collect()
+    }
+}
+
+/// How many searches through the whole list are done before the places are written down: writing
+/// them takes about as long, and a list a box was just added to is searched for that one alone.
+const SEARCHES: usize = 8;
+
+/// Where the objects of a model stand, by their ids: written down once searching has cost more
+/// than that, shared by the copies of a model, and written anew when enough of it is out of date.
+/// It says nothing about the model: two models are the same whatever they have of it.
+#[derive(Default)]
+pub struct Places(Mutex<Kept>);
+
+#[derive(Clone, Default)]
+struct Kept {
+    by_id: Option<Arc<HashMap<String, usize>>>,
+    /// How many objects were looked at since because that did not say where.
+    searched: usize,
+}
+
+impl Places {
+    fn kept(&self) -> MutexGuard<'_, Kept> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Lets go of them: a history keeps many workspaces, and asks nothing of most (`History::thin`).
+    pub fn forget(&self) {
+        *self.kept() = Kept::default();
+    }
+
+    #[cfg(test)]
+    pub fn held(&self) -> bool {
+        self.kept().by_id.is_some()
+    }
+}
+
+impl Clone for Places {
+    fn clone(&self) -> Self {
+        Places(Mutex::new(self.kept().clone()))
+    }
+}
+
+impl PartialEq for Places {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl std::fmt::Debug for Places {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Places")
+    }
 }
 
 /// A box of the model. It exists once and can be placed on many views.

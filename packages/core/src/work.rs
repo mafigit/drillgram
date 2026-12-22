@@ -186,4 +186,37 @@ mod tests {
     fn nor_does_one_drawn_in_sysml() {
         grows_with_the_workspace(interconnected);
     }
+
+    #[test]
+    fn each_box_is_found_in_one_look() {
+        let cost = |systems: usize| {
+            let ws = large(systems);
+            work_of(|| {
+                for object in ws.model.objects.iter().rev() {
+                    assert_eq!(ws.model.object(&object.id), Some(object));
+                }
+            }) as f64
+        };
+        assert!(cost(LARGE) / cost(SMALL) < MOST);
+    }
+
+    /// The places of a list that was changed since are not believed.
+    #[test]
+    fn a_box_is_found_where_it_stands_now() {
+        let mut ws = large(SMALL);
+        let ask = |ws: &Workspace| {
+            for (at, object) in ws.model.objects.iter().enumerate() {
+                assert_eq!(ws.model.place(&object.id), Some(at));
+            }
+        };
+        ask(&ws);
+        assert!(ws.model.places.held());
+        let gone = ws.model.objects.remove(3);
+        assert_eq!(ws.model.place(&gone.id), None);
+        ask(&ws);
+        ws.model.objects.push(gone);
+        ask(&ws);
+        ws.model.objects.reverse();
+        ask(&ws);
+    }
 }

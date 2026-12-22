@@ -96,10 +96,12 @@ fn json<T: Serialize>(value: &T) -> Value {
 pub fn workspace_change(was: &Workspace, now: &Workspace) -> Value {
     // Every field by name: a new one does not compile until it is compared.
     let Workspace {
-        model: Model {
-            objects,
-            connections,
-        },
+        model:
+            Model {
+                objects,
+                connections,
+                places: _,
+            },
         views,
         hints,
         key,

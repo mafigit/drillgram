@@ -1,4 +1,4 @@
-import { addObject, cardSize, frameOfView, framePorts, withPorts } from '../diagram/workspace'
+import { addObject, cardSize, frameOfView, framePorts, portsByBox, withPorts } from '../diagram/workspace'
 import type { Point, View, Workspace } from '../diagram/workspace'
 import { tidyUmlElement } from './model'
 import type { UmlElement } from './model'
@@ -54,10 +54,11 @@ export function addPort(ws: Workspace, viewId: string, ownerId: string, name: st
  * taken off one their box left. Run after every change. The same workspace when nothing changes.
  */
 export function keptPorts(ws: Workspace): Workspace {
-  if (!ws.model.objects.some(isPort)) return ws
+  const byBox = portsByBox(ws)
+  if (byBox.size === 0) return ws
   let changed = false
   const views = ws.views.map((view) => {
-    const kept = withPorts(ws, view)
+    const kept = withPorts(ws, view, undefined, byBox)
     if (kept !== view) changed = true
     return kept
   })

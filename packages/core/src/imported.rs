@@ -1238,7 +1238,7 @@ fn import_boxes<'a>(
                     && !elsewhere(o)
             })
             .collect();
-        if let Some(ported) = uml::with_ports(result, &shown, &point)? {
+        if let Some(ported) = uml::with_ports(result, &shown, &point, &uml::ports_by_box(result))? {
             shown = ported;
         }
         shown = imported_ports(result, shown, &free);
@@ -1477,8 +1477,9 @@ fn import_boxes<'a>(
     };
     // The ports of its boxes on every view those stand on, as after every change (`keptPorts`).
     let ported = result.clone();
+    let by_box = uml::ports_by_box(&ported);
     for one in &mut result.views {
-        if let Some(with) = uml::with_ports(&ported, one, &|_| None)? {
+        if let Some(with) = uml::with_ports(&ported, one, &|_| None, &by_box)? {
             *one = with;
         }
     }

@@ -56,7 +56,8 @@ export function startHistory(base: Workspace): History {
 /** Apply a change and log it. A change that changes nothing is not logged. */
 export function record(history: History, event: WorkspaceEvent, at: string, by?: ChangeAuthor, who?: string): History {
   const before = history.states[history.cursor]!
-  if (applyEvent(before, event) === before) return history
+  const after = applyEvent(before, event)
+  if (after === before) return history
 
   // The label typed right after drawing a connection belongs to that change.
   const last = history.log[history.cursor - 1]
@@ -73,7 +74,7 @@ export function record(history: History, event: WorkspaceEvent, at: string, by?:
 
   let base = history.base
   let log = [...history.log.slice(0, kept), entry]
-  let states = [...history.states.slice(0, kept + 1), applyEvent(history.states[kept]!, entry.event)]
+  let states = [...history.states.slice(0, kept + 1), drawn ? applyEvent(history.states[kept]!, drawn) : after]
   if (log.length > MAX_LOG) {
     log = log.slice(1)
     states = states.slice(1)

@@ -1,3 +1,4 @@
+import { objectById } from '../diagram/objectById'
 import { CARD, cardSize, effectiveNotation, findViewInside, isStickyNote } from '../diagram/workspace'
 import type { ModelObject, Size, View, Workspace } from '../diagram/workspace'
 import { isPort, outsideNameBox, portNameOutside } from '../uml/component'
@@ -53,13 +54,12 @@ const inside = (inner: Box, outer: Box) => inner.x >= outer.x && inner.y >= oute
  */
 export function nestedCards(ws: Workspace, view: View): Map<string, string> {
   const nested = new Map<string, string>()
-  if (view.flow || view.interaction || effectiveNotation(ws, view.id) !== 'sysmlInterconnection') return nested
-  const objects = new Map(ws.model.objects.map((object) => [object.id, object]))
+  if (view.flow || view.interaction) return nested
   const holds = (object: ModelObject | undefined) => object !== undefined && !isPort(object) && !isStickyNote(object) && object.id !== view.scope
   for (const id of Object.keys(view.positions)) {
-    const object = objects.get(id)
+    const object = objectById(ws, id)
     if (!holds(object)) continue
-    for (let at = objects.get(object!.parent ?? ''), steps = 0; at !== undefined && steps <= objects.size; at = objects.get(at.parent ?? ''), steps++) {
+    for (let at = objectById(ws, object!.parent), steps = 0; at !== undefined && steps <= ws.model.objects.length; at = objectById(ws, at.parent), steps++) {
       if (at.id === view.scope) break
       if (isPlaced(view, at.id) && holds(at)) {
         nested.set(id, at.id)
@@ -67,7 +67,8 @@ export function nestedCards(ws: Workspace, view: View): Map<string, string> {
       }
     }
   }
-  return nested
+  // Asked last, of the few views that have a card in another: it goes up through the views around.
+  return nested.size > 0 && effectiveNotation(ws, view.id) !== 'sysmlInterconnection' ? new Map() : nested
 }
 
 /** Whether one of two cards stands in the other, however deep: they lie on each other by design. `nested` as `nestedCards` gives it. */
@@ -87,8 +88,9 @@ export function oneInOther(nested: ReadonlyMap<string, string>, a: string, b: st
 export function keptNestedParts(before: Workspace, after: Workspace, arranged?: { view: string; cards: ReadonlySet<string> }): Workspace {
   if (!after.views.some((view) => view.notation === 'sysmlInterconnection')) return after
   let changed = false
+  const were = new Map(before.views.map((view) => [view.id, view]))
   const views = after.views.map((view) => {
-    const kept = nestedView(after, view, before.views.find((one) => one.id === view.id), arranged?.view === view.id ? arranged.cards : new Set())
+    const kept = nestedView(after, view, were.get(view.id), arranged?.view === view.id ? arranged.cards : new Set())
     if (kept !== view) changed = true
     return kept
   })
@@ -98,7 +100,6 @@ export function keptNestedParts(before: Workspace, after: Workspace, arranged?: 
 function nestedView(ws: Workspace, view: View, was: View | undefined, placed: ReadonlySet<string>): View {
   const nested = nestedCards(ws, view)
   if (nested.size === 0) return view
-  const objects = new Map(ws.model.objects.map((object) => [object.id, object]))
   const positions = { ...view.positions }
   const sizes: Record<string, Size> = { ...view.sizes }
   const current = (): View => ({ ...view, positions, sizes })
@@ -109,7 +110,7 @@ function nestedView(ws: Workspace, view: View, was: View | undefined, placed: Re
     const all: string[] = []
     const walk = (owner: string) => {
       for (const id of Object.keys(positions)) {
-        const object = objects.get(id)
+        const object = objectById(ws, id)
         // By where it stands, not by its owner, which the view may not show.
         if (nested.get(id) !== owner && !(isPort(object) && object?.parent === owner && (owner !== container || ports))) continue
         all.push(id)
@@ -122,7 +123,7 @@ function nestedView(ws: Workspace, view: View, was: View | undefined, placed: Re
   /** What a card takes on the view: its box, and a port's name where it stands outside its box (`outsideNameBox`). */
   const reach = (id: string): Box => {
     const box = boxOn(current(), id)
-    const object = objects.get(id)
+    const object = objectById(ws, id)
     if (object?.parent === undefined || !isPort(object) || !portNameOutside(object) || !isPlaced(view, object.parent)) return box
     return around([box, outsideNameBox(boxOn(current(), object.parent), box, sysmlTitle(object.name, object.sysml))])
   }
@@ -158,7 +159,7 @@ function nestedView(ws: Workspace, view: View, was: View | undefined, placed: Re
     const outer = boxOn(current(), container)
     const from = positions[id]!
     if (!inside(boxOn(current(), id), outer)) {
-      const owner = objects.get(id)!.parent
+      const owner = objectById(ws, id)!.parent
       const inner = owner === container ? findViewInside(ws, owner) : undefined
       const siblings = [...settled].filter((other) => nested.get(other) === container)
       // Where it stands from a part of its owner there already, as on the view inside its owner; the first one where the container's title ends.
@@ -188,12 +189,12 @@ function nestedView(ws: Workspace, view: View, was: View | undefined, placed: Re
     const right = Math.max(...boxes.map((one) => one.x + one.width)) + PAD
     const bottom = Math.max(...boxes.map((one) => one.y + one.height)) + PAD
     positions[container] = { x: left, y: top }
-    sizes[container] = { width: Math.max(CARD.width, right - left, nestedTitleWidth(objects.get(container))), height: Math.max(CARD.height, bottom - top) }
+    sizes[container] = { width: Math.max(CARD.width, right - left, nestedTitleWidth(objectById(ws, container))), height: Math.max(CARD.height, bottom - top) }
   }
   // What a container grew over goes below it: each card or outermost container that overlaps
   // another goes under it, what it holds and its ports with it, until none overlaps (a few rounds).
   const blocks = () =>
-    Object.keys(positions).filter((id) => !nested.has(id) && id !== view.scope && !isPort(objects.get(id)) && !isStickyNote(objects.get(id)) && view.attached?.[id] === undefined)
+    Object.keys(positions).filter((id) => !nested.has(id) && id !== view.scope && !isPort(objectById(ws, id)) && !isStickyNote(objectById(ws, id)) && view.attached?.[id] === undefined)
   const near = (a: Box, b: Box) => a.x < b.x + b.width + GAP && b.x < a.x + a.width + GAP && a.y < b.y + b.height + GAP && b.y < a.y + a.height + GAP
   for (let round = 0; round < 50 && containers.length > 0; round++) {
     const all = blocks().map((id) => ({ id, box: reachAll(id) }))

@@ -604,6 +604,33 @@ version wrote between the changes; both replay each log and every state is compa
 `MAX_LOG`, the floor of undo after an example, and saved histories, broken ones too, have tests of
 their own.
 
+## What a change costs (#119)
+
+A change costs what the workspace is large, not the square of it; the reference and the core do it
+alike, so that a change to one is made to both:
+
+- A box is found by its id in one look: `Model::object` and `Model::place` (`src/model.rs`), the
+  model's `objectById`. Never search `objects` by id in a pass over cards, lines or views. The core
+  writes down where the boxes stand once searching has cost more than that. A place is looked at
+  before it is believed, so code may change the list as it likes; where enough of it is out of date
+  it is written anew. A box that is not there is searched for in full.
+- After a change only views whose frames can have changed are gone over (`kept_clear_of_frames`):
+  one that is another now, or that shows a box, is inside a box, or has a box around one of these
+  that is another now. What makes frames depend on something else has to be added to
+  `framed_as_before` and to the model's `framedAsBefore`.
+- What a pass needs of the whole workspace (the ports by their boxes, the views before) is made once
+  for all views.
+
+What is written down takes some 120 kB for 2,000 boxes in the core, 60 kB in the model. In the core
+a workspace shares it with the one it was made from; the states a history keeps for undo let go of
+it, all but the cursor's and the newest. The model has it for the four lists of boxes looked through
+last.
+
+Tests that count, since time depends on what else the machine does: `src/work.rs` (`did`, which
+compiles to nothing outside of the Rust tests) and the model's `largeWorkspaces.spec.ts` make every
+plain change on a workspace and on one four times as large, and fail where that is much more than
+four times the work. A new search or pass through all boxes, lines or views calls `did`.
+
 ## The log of a workspace (#120, stage 2.5)
 
 `src/workspace_log.rs` is `WorkspaceLog` (apps/web `lib/workspaceLog.ts`) as a state machine behind

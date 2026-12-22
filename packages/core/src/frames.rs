@@ -5,18 +5,18 @@
 //! views inside a box, which the gate keeps out (`plain` in events.rs).
 
 use std::borrow::Cow;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use indexmap::IndexMap;
 use serde_json::Value;
 
 use crate::boxes::{
-    LINE_COLOURS, among, apart, card_size, find_view, is_attached, is_free_of, is_placed,
-    is_sticky_note, replace_view, trimmed_maybe, unported,
+    LINE_COLOURS, among, apart, card_size, find_view, is_attached, is_deployment_node, is_free_of,
+    is_placed, is_sticky_note, replace_view, trimmed_maybe, unported,
 };
 use crate::event::{Applied, NotApplied};
 use crate::js::{hypot, round, trim};
-use crate::model::{Point, Size, View, ViewGroup, Workspace};
+use crate::model::{ModelObject, Point, Size, View, ViewGroup, Workspace};
 use crate::opened;
 
 /// Room a frame of a group takes around its cards: at the sides, above for its name, under them.
@@ -1003,6 +1003,52 @@ fn cleared_frames(
     Ok((next != *view).then_some(next))
 }
 
+/// The objects that are other ones after a change, that came with it or went with it.
+fn others(before: &Workspace, after: &Workspace) -> HashSet<String> {
+    let mut had: HashMap<&str, &ModelObject> = HashMap::new();
+    for object in &before.model.objects {
+        had.insert(&object.id, object);
+    }
+    let mut other = HashSet::new();
+    for object in &after.model.objects {
+        if had.remove(object.id.as_str()) != Some(object) {
+            other.insert(object.id.clone());
+        }
+    }
+    other.extend(had.into_keys().map(str::to_string));
+    other
+}
+
+/// `framedAsBefore`: whether the frames of a view inside a box that is as it was stand as they did,
+/// so that none came over a card: they do unless one of its cards, the box it is inside or a box
+/// around one of those is another now (`other`), or what is deployed in it. Most changes are to one
+/// box, and most views show nothing of it: going over the frames of every view made each change of
+/// a large workspace slow.
+fn framed_as_before(
+    before: &Workspace,
+    after: &Workspace,
+    view: &View,
+    other: &HashSet<String>,
+) -> bool {
+    let stands = |id: &str| {
+        let mut at = Some(id);
+        while let Some(id) = at {
+            crate::work::did(1);
+            if other.contains(id) {
+                return false;
+            }
+            at = after.model.object(id).and_then(|o| o.parent.as_deref());
+        }
+        true
+    };
+    let scope = view.scope.as_deref().unwrap_or_default();
+    if !stands(scope) || !view.positions.keys().all(|id| stands(id)) {
+        return false;
+    }
+    !is_deployment_node(after.model.object(scope))
+        || opened::find_view_inside(before, scope) == opened::find_view_inside(after, scope)
+}
+
 /// `keptClearOfFrames`: every view whose frames now run over cards that do not belong in them,
 /// with those cards moved out.
 pub fn kept_clear_of_frames<'a>(
@@ -1010,6 +1056,9 @@ pub fn kept_clear_of_frames<'a>(
     after: Cow<'a, Workspace>,
 ) -> Applied<Cow<'a, Workspace>> {
     let mut ws = after;
+    let were: HashMap<&str, &View> = before.views.iter().map(|v| (v.id.as_str(), v)).collect();
+    let same_model = before.model == ws.model;
+    let other = others(before, &ws);
     for index in 0..ws.views.len() {
         let view = &ws.views[index];
         if view.flow.is_some()
@@ -1018,9 +1067,10 @@ pub fn kept_clear_of_frames<'a>(
         {
             continue;
         }
-        let was = find_view(before, &view.id);
-        // A view as it was, of a model as it was: no frame came over anything on it.
-        if was == Some(view) && (view.scope.is_none() || before.model == ws.model) {
+        let was = were.get(view.id.as_str()).copied();
+        if was == Some(view)
+            && (same_model || view.scope.is_none() || framed_as_before(before, &ws, view, &other))
+        {
             continue;
         }
         let view = view.clone();

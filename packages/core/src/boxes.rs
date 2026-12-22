@@ -270,8 +270,7 @@ fn view_index(ws: &Workspace, id: &str) -> Option<usize> {
 }
 
 pub(crate) fn object<'w>(ws: &'w Workspace, id: &str) -> Option<&'w ModelObject> {
-    crate::work::did(ws.model.objects.len());
-    ws.model.objects.iter().find(|o| o.id == id)
+    ws.model.object(id)
 }
 
 pub fn is_placed(view: &View, id: &str) -> bool {
@@ -794,7 +793,9 @@ pub fn sync_view<'a>(ws: &'a Workspace, view_id: &str) -> Applied<Cow<'a, Worksp
         synced = Cow::Owned(around);
     }
     // The ports of its boxes come with them, and those of the box it is inside onto its frame (J109).
-    if let Some(ported) = crate::uml::with_ports(ws, &synced, &|_| None)? {
+    if let Some(ported) =
+        crate::uml::with_ports(ws, &synced, &|_| None, &crate::uml::ports_by_box(ws))?
+    {
         synced = Cow::Owned(ported);
     }
     // On the view inside a box, the connections with an end inside it.
@@ -865,8 +866,7 @@ fn with_connection(ws: &Workspace, index: usize, changed: Connection) -> Workspa
 }
 
 fn object_index(ws: &Workspace, id: &str) -> Option<usize> {
-    crate::work::did(ws.model.objects.len());
-    ws.model.objects.iter().position(|o| o.id == id)
+    ws.model.place(id)
 }
 
 fn connection_index(ws: &Workspace, id: &str) -> Option<usize> {
@@ -2356,17 +2356,19 @@ fn after_move(ws: &Workspace, view: &View, take_off: Option<&str>) -> View {
         .filter(|id| Some(id.as_str()) == take_off || !opened::can_show(ws, view, id))
         .cloned()
         .collect();
-    let kept: HashSet<String> = ws
-        .model
-        .connections
-        .iter()
-        .filter(|c| !gone.contains(&c.from) && !gone.contains(&c.to))
-        .map(|c| c.id.clone())
-        .collect();
+    // Asked of every view, of which a box that moves leaves few: the connections are gone through
+    // for those alone.
+    let kept = || -> HashSet<String> {
+        crate::work::did(ws.model.connections.len());
+        let left = ws.model.connections.iter();
+        left.filter(|c| !gone.contains(&c.from) && !gone.contains(&c.to))
+            .map(|c| c.id.clone())
+            .collect()
+    };
     let mut after = if gone.is_empty() {
         view.clone()
     } else {
-        without_cards(view, &gone, &kept)
+        without_cards(view, &gone, &kept())
     };
     if after.scope.is_some()
         && let Some(groups) = &after.groups

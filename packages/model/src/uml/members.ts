@@ -204,7 +204,8 @@ export function parseAttribute(line: string, syntax: MemberSyntax = {}): UmlAttr
 }
 
 function parseParameter(text: string, syntax: MemberSyntax): UmlParameter | undefined {
-  const direction = /^(in|out|inout)\s+(?=\S)/.exec(text.trim())
+  // A direction stands before a name: `in : T` and `in = 3` are a parameter called `in`.
+  const direction = /^(in|out|inout)\s+(?=[^\s:=[])/.exec(text.trim())
   const found = typed(direction ? text.trim().slice(direction[0].length) : text, syntax)
   if (!found) return undefined
   return { ...found, ...(direction && { direction: direction[1] as UmlParameterDirection }) }

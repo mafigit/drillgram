@@ -292,7 +292,8 @@ pub(crate) fn parse_attribute(line: &str, mermaid: bool) -> Option<Value> {
 
 fn parse_parameter(text: &str, mermaid: bool) -> Option<Value> {
     let text = trim(text);
-    let direction = pattern!(r"^(in|out|inout)\s+(?=\S)").exec(text);
+    // A direction stands before a name: `in : T` and `in = 3` are a parameter called `in`.
+    let direction = pattern!(r"^(in|out|inout)\s+(?=[^\s:=[])").exec(text);
     let mut fields = typed(
         &text[direction.as_ref().map_or(0, |found| found.end())..],
         mermaid,

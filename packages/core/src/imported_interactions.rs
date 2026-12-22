@@ -30,8 +30,8 @@ fn unported(what: &str) -> NotApplied {
 }
 
 /// `importedInteractionNotation`: a timing diagram's, a communication diagram's, else a sequence diagram's.
-fn notation_of(diagram: &Diagram) -> &'static str {
-    match diagram.notation.and_then(Value::as_str) {
+fn notation_of(notation: Option<&Value>) -> &'static str {
+    match notation.and_then(Value::as_str) {
         Some("umlTiming") => "umlTiming",
         Some("umlCommunication") => "umlCommunication",
         _ => "umlSequence",
@@ -39,8 +39,8 @@ fn notation_of(diagram: &Diagram) -> &'static str {
 }
 
 /// `importedInteractionName`: the file's title without UML's "sd " of a frame, else what the drawing is.
-fn name_of(diagram: &Diagram) -> Applied<String> {
-    let title = match diagram.title {
+fn name_of(title: Option<&Value>, notation: Option<&Value>) -> Applied<String> {
+    let title = match title {
         None | Some(Value::Null) => "",
         Some(Value::String(title)) => title.as_str(),
         Some(_) => return Err(unported("a title that is no text")),
@@ -55,13 +55,19 @@ fn name_of(diagram: &Diagram) -> Applied<String> {
     Ok(if !title.is_empty() {
         title.to_string()
     } else {
-        match notation_of(diagram) {
+        match notation_of(notation) {
             "umlTiming" => "Timing diagram",
             "umlCommunication" => "Communication diagram",
             _ => "Sequence diagram",
         }
         .to_string()
     })
+}
+
+/// The notation an imported interaction is drawn in and what its drawing is called, for the history.
+pub(crate) fn drawn_as(diagram: &Value) -> Applied<(&'static str, String)> {
+    let (title, notation) = (diagram.get("title"), diagram.get("notation"));
+    Ok((notation_of(notation), name_of(title, notation)?))
 }
 
 fn truthy(value: Option<&Value>) -> bool {
@@ -90,7 +96,7 @@ pub fn import_interaction_anywhere<'a>(
     let Some(view) = find_view(ws, view_id) else {
         return Ok(Cow::Borrowed(ws));
     };
-    let notation = notation_of(&diagram);
+    let notation = notation_of(diagram.notation);
     let with_named = |imported: Workspace, target: &str, had: usize| -> Applied<Workspace> {
         let into = find_view(&imported, target).and_then(|v| v.interaction.clone());
         match into {
@@ -118,7 +124,7 @@ pub fn import_interaction_anywhere<'a>(
             .map_or(0, |one| fragments_of(one).len());
         return Ok(Cow::Owned(with_named(imported, view_id, had)?));
     }
-    let name = name_of(&diagram)?;
+    let name = name_of(diagram.title, diagram.notation)?;
     let Cow::Owned(added) = add_interaction(ws, view_id, &name, &[], "umlSequence")? else {
         return Ok(Cow::Borrowed(ws));
     };

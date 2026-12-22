@@ -1,9 +1,9 @@
 //! What a change did, in words, for the history (`describeEvent`, packages/model diagram/events.ts,
 //! with the words of its families: interactions, timing diagrams, interaction overviews, profiles
 //! and constraints), and what the chip with its Undo says of a delete (`deletedText`). `read_history`
-//! says each entry so; the web app asks for a change (`words`) or a stretch of its log (`log_words`). What JavaScript would read otherwise than
-//! as the change says it (a name that is no text), and the few kinds whose words need what is not
-//! ported (a gather's changes in words), answer "not ported".
+//! says each entry so; the web app asks for a change (`words`) or a stretch of its log (`log_words`).
+//! What JavaScript would read otherwise than as the change says it (a name that is no text) answers
+//! "not ported".
 
 use std::borrow::Cow;
 
@@ -152,6 +152,22 @@ fn find_view<'w>(ws: &'w Workspace, id: &str) -> Option<&'w View> {
 /// `"name"` of a box, or its id where there is none.
 fn name(ws: &Workspace, id: &str) -> String {
     format!("\"{}\"", object(ws, id).map_or(id, |o| o.name.as_str()))
+}
+
+/// `ignoredHintSubject`: what an ignored hint was about: `"API"`, `the connection "Web" to "API"`.
+fn hint_subject(ws: &Workspace, key: &str) -> String {
+    match crate::hints::key_element(key) {
+        Some(("object", id)) => name(ws, id),
+        Some((_, id)) => match ws.model.connections.iter().find(|c| c.id == id) {
+            Some(c) => format!(
+                "the connection {} to {}",
+                name(ws, &c.from),
+                name(ws, &c.to)
+            ),
+            None => id.to_string(),
+        },
+        None => key.to_string(),
+    }
 }
 
 /// `some`: one box by name, or how many.
@@ -797,14 +813,21 @@ fn described(before: &Workspace, event: &Value, kind: &str) -> Said {
         }
         "diagramImported" => {
             let diagram = event.get("diagram").cloned().unwrap_or(Value::Null);
-            if crate::event::truthy(diagram.get("interaction")) {
-                return unported("the words of an imported interaction");
+            let interaction = crate::event::truthy(diagram.get("interaction"));
+            if interaction {
+                // One imported where no view of its notation is open is one of its own (#42).
+                let (drawn, called) = crate::imported_interactions::drawn_as(&diagram)?;
+                if interaction_notation(find_view(ws, text(event, "view")?)) != Some(drawn) {
+                    let what = interaction_diagram(drawn).unwrap_or("undefined");
+                    return Ok(format!("Imported the {what} \"{called}\""));
+                }
             }
             let Some(Value::Array(elements)) = diagram.get("elements") else {
                 return unported("an imported diagram without its elements");
             };
             let count = elements.len();
             let named = match diagram.get("referred") {
+                _ if interaction => 0,
                 None | Some(Value::Null) => 0,
                 Some(Value::Object(referred)) => referred.len(),
                 Some(_) => return unported("referred interactions that are no record"),
@@ -856,7 +879,10 @@ fn described(before: &Workspace, event: &Value, kind: &str) -> Said {
                 if on { "on" } else { "off" }
             )
         }
-        "hintIgnored" => return unported("the words of a hint ignored"),
+        "hintIgnored" => format!(
+            "Ignored a hint on {}",
+            hint_subject(ws, text(event, "hint")?)
+        ),
         "keyMeaningSet" => {
             let label = text(event, "label")?;
             match text_maybe(event, "meaning")?

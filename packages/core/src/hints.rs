@@ -56,7 +56,7 @@ pub fn ignore_hint<'a>(ws: &'a Workspace, key: &str) -> Cow<'a, Workspace> {
 }
 
 /// What an ignored hint's key is about: `rule:object:id@view` names an object or a connection.
-fn key_element(key: &str) -> Option<(&str, &str)> {
+pub(crate) fn key_element(key: &str) -> Option<(&str, &str)> {
     // /^[^:]+:(object|connection):([^@]+)/
     let colon = key.find(':')?;
     if colon == 0 {

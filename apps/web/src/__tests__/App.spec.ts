@@ -79,7 +79,9 @@ describe('App', () => {
 
   it('opens a workspace on its Overview at its address', async () => {
     const wrapper = await mountApp('/w/w1')
-    await vi.waitFor(() => expect(wrapper.find('nav[aria-label="Breadcrumb"]').exists()).toBe(true))
+    // Mounting the editor is one block of computing, 0.4 s alone and past waitFor's own second beside
+    // other work. This asks whether it opens, not how fast: the wait ends with the test's 5 s.
+    await vi.waitFor(() => expect(wrapper.find('nav[aria-label="Breadcrumb"]').exists()).toBe(true), 4_500)
     expect(wrapper.get('nav[aria-label="Breadcrumb"]').text()).toBe('Overview')
     // A button's words, not the word a phone shows under its sign (`.tool-word`, hidden from a screen reader).
     const said = (button: Element) => [...button.childNodes].filter((node) => !(node instanceof Element && node.classList.contains('tool-word'))).map((node) => node.textContent).join('').trim()

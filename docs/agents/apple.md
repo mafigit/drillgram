@@ -8,10 +8,10 @@ the core's ([core.md](core.md)).
 
 | Path | What |
 | --- | --- |
-| `core/` | `drillgram-apple-core`: `packages/core` as a static library. One C function, `dg_ask(name, request)`, a function of the core by name with UTF-8 JSON in and out, the same functions as the web's (`packages/core/js/index.ts`), the scene's among them (`scene_of_view`, `lines_of_view`, `box_shape`, #116) text layout's (`text_layout`, `text_roles`, #116) and the display list's (`display_list`, `plain_lines`, #116) and a session's (`session_open`, `session_set`, `session_state`, `session_tool`, `session_tools`, `session_kept`, `session_free`, #119; not used by the app yet, and a handle, as a history's, is kept by the thread that opened it); `dg_free` gives the answer back. The WebAssembly exports pack a pointer into 32 bits and are not used. |
+| `core/` | `drillgram-apple-core`: `packages/core` as a static library. One C function, `dg_ask(name, request)`, a function of the core by name with UTF-8 JSON in and out, the same functions as the web's (`packages/core/js/index.ts`), the scene's among them (`scene_of_view`, `lines_of_view`, `box_shape`, #116) text layout's (`text_layout`, `text_roles`, #116) and the display list's (`display_list`, `plain_lines`, #116) and a session's (`session_open`, `session_set`, `session_state`, `session_tool`, `session_tools`, `session_kept`, `session_free`, #119; a handle, as a history's, is kept by the thread that opened it); and one of its own, `open_view` (`{workspace, view}` → `{workspace, viewId}`, the view opened as `Session::opened` opens it: a session gives the history's workspace, not the view opened in it); `dg_free` gives the answer back. The WebAssembly exports pack a pointer into 32 bits and are not used. |
 | `bin/build-core` | Builds `build/DrillgramCore.xcframework` (iPad, its simulator, the Mac). Not committed. |
 | `bin/icons` | Puts the web's icons and their notice into `build/icons` (`icons.mjs`). Not committed. |
-| `DrillgramKit/` | Swift package. `Core` asks the core (an event, a drill into a box, the breadcrumb, a workspace's file read and its log played); `Workspace` keeps the JSON as the core wrote it and reads some fields; `Scene` is what a view shows and what a tap finds; `Picture` reads the core's display list into paths, colours and Core Text runs, `Painter` paints it on a `Surface` (a Core Graphics context, or a test's record of the calls); `Faces` the fonts, `Palette` and `Theme` the colours, `SVGPath` a path's `d`, `Icon` an icon's SVG and `Icons` the icons the app carries; `CanvasView` shows it in tiles. |
+| `DrillgramKit/` | Swift package. `Core` asks the core (an event, a drill into a box, the breadcrumb, a workspace's file read and its log played); `Session` is a session of the core, the app's way to it; `Workspace` keeps the JSON as the core wrote it and reads some fields; `Scene` is what a view shows and what a tap finds; `Picture` reads the core's display list into paths, colours and Core Text runs, `Painter` paints it on a `Surface` (a Core Graphics context, or a test's record of the calls); `Faces` the fonts, `Palette` and `Theme` the colours, `SVGPath` a path's `d`, `Icon` an icon's SVG and `Icons` the icons the app carries; `CanvasView` shows it in tiles. |
 | `Drillgram/`, `Drillgram.xcodeproj` | The app (SwiftUI around the canvas). The project is written by hand, its groups follow the folders; the shared scheme is `Drillgram`. |
 | `Drillgram-Info.plist` | Merged into the generated Info.plist: JSON files (a `.drillgram.json` is one; a type cannot name a two-part extension) open in the app from Files. |
 | `DrillgramUITests/` | Its journeys, XCUITest. |
@@ -111,17 +111,29 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   zoom steps in equal factors about one point. The selection is on layers of its own over the
   tiles (a ring, dots flowing on its lines), so a tap redraws no tile. Reduce Motion: a crossfade,
   a ring that only fades, dots that stand. Tiles show without a fade of their own.
+- The app reads through a session of the core (`Session`, #119): the workspace's history, the
+  view open, the reader's lens. A handle is the thread's that opened it, so `Session` is an actor
+  on an executor of its own, one thread (`CoreThread`, `Session.thread`) that every session is
+  asked on, never the main thread. It is let go of (`session_free`, on that thread) when nothing
+  holds it any more: a file opened, or the example, takes its own. Opening a view, drilling into
+  a box and a crumb go through its `open_view`; what is drawn is the view as the session opens it
+  (`shown()`: `session_state`, then the wrapper's `open_view`). An answer older than the one shown
+  is dropped, and what was shown stays until a newer one comes. Measured on the Mac (2026-12-22,
+  a drill into Web Shop): 1.0 ms of asks on the main thread before, 1.8 ms on the session's thread
+  after, the scene 8 ms off the main thread in both.
 - A tap selects; a double tap on a card opens it, into the view the core says
-  (`Core.drillDown`, which makes the view inside a box that has none, its neighbours around it).
+  (`open_view` with `inside_box_id`, `drillDown`, which makes the view inside a box that has none,
+  its neighbours around it).
   A double tap, because the first tap must keep selecting at once (design.md): neither
   recognizer waits for the other, so the card is selected before it opens. A long press stays
   free for a menu, and VoiceOver, which cannot double-tap a card, has "Open <name>" in the bar for
   the selected card. The breadcrumb leads back out (`Core.breadcrumb`), at the left of the bar,
-  every crumb a button, `crumb: <label>`, the last one the view shown (selected).
+  every crumb a button, `crumb: <label>`, the last one the view shown (selected). A view added
+  inside a box (Checkout inside Shop API) has the crumbs down to that box and its name as the title.
 - A workspace's file opens from Files ("Open in", `onOpenURL`) or "Open a file" in the bar (the
-  picker): the core reads it (`Core.readWorkspaceFile`) and plays its entries into a history of
-  its own (`Core.open`: `history_open`, a `replay`, the workspace of `history_view`), off the main
-  thread. A file the reference refuses shows its words on the error card; what was open stays.
+  picker): the core reads it (`Core.readWorkspaceFile`) and plays its entries into a history
+  (`history_open`, a `replay`), whose log, cursor and comments a new session takes over
+  (`Session.open(file)`), off the main thread. A file the reference refuses shows its words on the error card; what was open stays.
   The journeys hand a file over by its path in `DRILLGRAM_OPEN_FILE`, the way "Open in" does:
   Files' picker is not driven, only that it comes up.
 - A new view gets new tiles (`Tiles`), fitted from the top left: a tiled layer shows its old

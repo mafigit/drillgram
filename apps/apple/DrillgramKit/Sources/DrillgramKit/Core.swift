@@ -136,6 +136,17 @@ public enum Core {
     throw CoreError.error("the core still needs widths after 6 rounds")
   }
 
+  /// What measures the runs no font of the core draws (`{needs}`): Core Text in the role's font of
+  /// the faces the app carries; nothing wide where it has none.
+  static func measuredWith(_ faces: Faces?) -> ([(String, String)]) -> [Double] {
+    { needs in
+      needs.map { role, run in
+        guard let faces, let font = roles.first(where: { $0.name == role }) ?? roles.first else { return 0 }
+        return Faces.width(of: run, in: faces.clientFont(family: font.family, weight: font.weight, size: font.size))
+      }
+    }
+  }
+
   /// `{"key":value,…}` of values that are JSON already.
   static func object(_ members: [(String, Data)]) -> Data {
     var out = Data("{".utf8)

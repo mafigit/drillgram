@@ -1,0 +1,177 @@
+import Foundation
+
+/// A thread of its own that runs what it is given one after the other: the core keeps a session's
+/// handle, as a history's, on the thread that opened it (core.md, #119), so every ask of a session
+/// is made here and never on the main thread.
+public final class CoreThread: SerialExecutor, @unchecked Sendable {
+  private let condition = NSCondition()
+  private var waiting: [() -> Void] = []
+  private var thread: Thread!
+
+  public init(name: String) {
+    thread = Thread { [unowned self] in self.loop() }
+    thread.name = name
+    // The core recurses (a parser, a layout): the main thread's stack, not a worker's 512 KB.
+    thread.stackSize = 16 << 20
+    thread.qualityOfService = .userInitiated
+    thread.start()
+  }
+
+  public var isCurrent: Bool { Thread.current === thread }
+
+  private func loop() {
+    while true {
+      condition.lock()
+      while waiting.isEmpty { condition.wait() }
+      let next = waiting.removeFirst()
+      condition.unlock()
+      next()
+    }
+  }
+
+  func add(_ work: @escaping () -> Void) {
+    condition.lock()
+    waiting.append(work)
+    condition.signal()
+    condition.unlock()
+  }
+
+  public func enqueue(_ job: consuming ExecutorJob) {
+    let job = UnownedJob(job), executor = asUnownedSerialExecutor()
+    add { job.runSynchronously(on: executor) }
+  }
+
+  /// `work` on this thread, its answer awaited.
+  public func run<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
+    try await withCheckedThrowingContinuation { done in add { done.resume(with: Result { try work() }) } }
+  }
+}
+
+/// A session of the core (`session_open`, core.md "The session in the core"): the workspace's
+/// history, the view open in it and how the reader looks at it. The app reads through it; it
+/// lives on `Session.thread` and is let go of (`session_free`) when no one holds it any more.
+public actor Session {
+  /// The thread every session is asked on.
+  public static let thread = CoreThread(name: "drillgram.session")
+  public nonisolated var unownedExecutor: UnownedSerialExecutor { Session.thread.asUnownedSerialExecutor() }
+
+  /// What the app shows of a session: the view open, in the workspace as the session opens it
+  /// (a view inside a box made with those around it), and the way back out of it.
+  public struct Shown: Sendable, Equatable {
+    public let workspace: Workspace
+    public let view: String
+    public let crumbs: [Core.Crumb]
+  }
+
+  private let handle: Int
+
+  private init(handle: Int) { self.handle = handle }
+
+  deinit {
+    let free = Core.object([("handle", Data("\(handle)".utf8))])
+    Session.thread.add { _ = Core.ask("session_free", free) }
+  }
+
+  /// A session on a workspace, its history starting there.
+  public static func open(_ workspace: Workspace) async throws -> Session {
+    try await opening(Core.object([("base", workspace.json)]))
+  }
+
+  /// A session on a workspace's file: its entries played into a history (`replay`), which the
+  /// session takes over with its log, cursor and comments.
+  public static func open(_ file: Core.WorkspaceFile) async throws -> Session {
+    let history = try await thread.run { () -> Data in
+      let opened = try Core.said(Core.ask("history_open", Data("{}".utf8)))
+      guard let handle = opened["handle"] as? Int else { throw CoreError(opened) }
+      let it = Data("\(handle)".utf8)
+      defer { _ = Core.ask("history_free", Core.object([("handle", it)])) }
+      let done = try Core.said(Core.ask("history_do", Core.object([("handle", it), ("op", Core.text("replay")), ("entries", file.entries)])))
+      guard done.isEmpty else { throw CoreError(done) }
+      let view = Core.ask("history_view", Core.object([("handle", it)]))
+      guard let log = RawJSON.member("log", of: view), let cursor = RawJSON.member("cursor", of: view), let comments = RawJSON.member("comments", of: view) else {
+        throw CoreError(try Core.said(view))
+      }
+      return Core.object([("base", try Workspace.empty().json), ("log", log), ("cursor", cursor), ("comments", comments)])
+    }
+    return try await opening(Core.object([("history", history)]))
+  }
+
+  private static func opening(_ request: Data) async throws -> Session {
+    let handle = try await thread.run { () -> Int in
+      let said = try Core.said(Core.ask("session_open", request))
+      guard let handle = said["handle"] as? Int else { throw CoreError(said) }
+      return handle
+    }
+    return Session(handle: handle)
+  }
+
+  /// How many sessions the core keeps.
+  public static func kept() async -> Int {
+    (try? await thread.run { (try Core.said(Core.ask("session_kept", Data("{}".utf8)))["kept"] as? Int) ?? -1 }) ?? -1
+  }
+
+  func onItsThread() -> Bool { Session.thread.isCurrent }
+
+  private var it: (String, Data) { ("handle", Data("\(handle)".utf8)) }
+
+  /// The view open and the history's workspace (`session_state`), without its log.
+  private func state() throws -> (view: String, workspace: Data) {
+    let answer = Core.ask("session_state", Core.object([it, ("from", Data("\(Int.max)".utf8))]))
+    guard let view = RawJSON.member("view", of: answer), let workspace = RawJSON.member("workspace", of: answer) else {
+      throw CoreError(try Core.said(answer))
+    }
+    return (try JSONDecoder().decode(String.self, from: view), workspace)
+  }
+
+  /// How many changes the history holds.
+  func length() throws -> Int {
+    let said = try Core.said(Core.ask("session_state", Core.object([it, ("from", Data("\(Int.max)".utf8))])))
+    guard let length = said["length"] as? Int else { throw CoreError(said) }
+    return length
+  }
+
+  /// The view open, opened in the history's workspace as the session opens it, and its breadcrumb.
+  public func shown() throws -> Shown {
+    let (view, workspace) = try state()
+    let answer = Core.ask("open_view", Core.object([("workspace", workspace), ("view", Core.text(view))]))
+    guard let opened = RawJSON.member("workspace", of: answer), let id = RawJSON.member("viewId", of: answer) else {
+      throw CoreError(try Core.said(answer))
+    }
+    let shown = try Workspace(json: opened), viewId = try JSONDecoder().decode(String.self, from: id)
+    return Shown(workspace: shown, view: viewId, crumbs: try Core.breadcrumb(of: viewId, in: shown))
+  }
+
+  /// Another view, by its id (`open_view`); one that is not there is refused in the session's words.
+  public func open(view: String) throws -> Shown {
+    _ = try tool("open_view", ["view_id": view])
+    return try shown()
+  }
+
+  /// The view inside a box, opened from its card (`open_view` with `inside_box_id`, `drillDown`).
+  public func open(inside box: String) throws -> Shown {
+    _ = try tool("open_view", ["inside_box_id": box])
+    return try shown()
+  }
+
+  /// A tool of the session, its answer as the core wrote it. `{refused}` is `CoreError.refused`,
+  /// `{unported}` `CoreError.unported`; what no font of the core draws is measured in its rounds.
+  func tool(_ name: String, _ arguments: [String: Any] = [:]) throws -> Data {
+    let at = ISO8601DateFormatter.withFractionalSeconds.string(from: Date())
+    let answer = try Core.measured("session_tool", [
+      it, ("name", Core.text(name)), ("arguments", try JSONSerialization.data(withJSONObject: arguments)), ("at", Core.text(at)),
+    ], measure: Core.measuredWith(Faces.bundled))
+    if let answered = RawJSON.member("answer", of: answer) { return answered }
+    let said = try Core.said(answer)
+    if let words = said["refused"] as? String { throw CoreError.refused(words) }
+    throw CoreError(said)
+  }
+}
+
+extension ISO8601DateFormatter {
+  /// `new Date().toISOString()`: milliseconds and Z.
+  static var withFractionalSeconds: ISO8601DateFormatter {
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return formatter
+  }
+}

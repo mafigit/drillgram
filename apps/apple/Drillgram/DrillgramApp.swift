@@ -11,9 +11,14 @@ import UniformTypeIdentifiers
 /// A workspace on one screen: the example or a workspace's file, a view of it at a time, what is
 /// selected, the way back out of the boxes it is inside.
 struct WorkspaceScreen: View {
-  @State private var workspace: Workspace?
+  /// The session the app reads through (#119), and what it shows: the view open in the workspace
+  /// as the session opens it, and the way back out.
+  @State private var session: Session?
+  @State private var shown: Session.Shown?
+  /// Counts the asks of a session; an answer older than the one shown is dropped.
+  @State private var asked = 0
+  @State private var answered = 0
   @State private var failed: String?
-  @State private var view = "landscape"
   /// The view drawn, made off the main thread whenever the workspace or the view changes.
   @State private var scene: DrillgramKit.Scene?
   /// Counts the scenes asked for: an answer to an older ask is dropped.
@@ -21,7 +26,6 @@ struct WorkspaceScreen: View {
   @State private var selected: DrillgramKit.Scene.Hit?
   /// Counts the presses of "Fit": the canvas fits the view again when it changes.
   @State private var fits = 0
-  @State private var crumbs: [Core.Crumb] = []
   @State private var name = "Example"
   /// The file being read and played, off the main thread.
   @State private var opening: String?
@@ -105,43 +109,70 @@ struct WorkspaceScreen: View {
     }
   }
 
-  /// A workspace's file, read and its log played by the core off the main thread; one the
-  /// reference refuses says why in its words, and what was open stays.
+  private var workspace: Workspace? { shown?.workspace }
+  private var view: String { shown?.view ?? "landscape" }
+  private var crumbs: [Core.Crumb] { shown?.crumbs ?? [] }
+
+  /// A workspace's file: read by the core and its log played into a new session, off the main
+  /// thread. One the reference refuses says why in its words, and what was open stays.
   private func openFile(_ url: URL) {
     opening = url.lastPathComponent
     failed = nil
-    Task {
-      let read = await Task.detached { () -> Result<(String, Workspace), Error> in
+    ask(failing: { error in
+      if case CoreError.refused(let words) = error { return words }
+      return "\(url.lastPathComponent) did not open: \(error)"
+    }) {
+      let file = try await Task.detached {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        return Result {
-          let file = try Core.readWorkspaceFile(try Data(contentsOf: url))
-          return (file.name, try Core.open(file))
-        }
+        return try Core.readWorkspaceFile(try Data(contentsOf: url))
       }.value
-      opening = nil
-      switch read {
-      case .success(let (name, opened)):
-        self.name = name
-        workspace = opened
-        show(opened.views.contains { $0.id == "landscape" } ? "landscape" : opened.views.first?.id ?? "landscape")
-      case .failure(CoreError.refused(let words)): failed = words
-      case .failure(let error): failed = "\(url.lastPathComponent) did not open: \(error)"
+      let session = try await Session.open(file)
+      return (session, try await session.shown(), file.name)
+    } done: { opening = nil }
+  }
+
+  /// The example of the catalogue, in a session of its own.
+  private func open() {
+    ask(failing: { "The example did not open: \($0). Restart the app to try again." }) {
+      let session = try await Session.open(try await Task.detached { try Core.loadExample() }.value)
+      return (session, try await session.shown(), "Example")
+    }
+  }
+
+  /// Another view of the workspace, opened by the session, nothing selected in it.
+  private func show(_ id: String) {
+    guard let session else { return }
+    ask(failing: { "The view did not open: \(said($0))" }) { (session, try await session.open(view: id), nil) }
+  }
+
+  /// Asks the session off the main thread; its answer is shown unless a newer one already is, and
+  /// what was shown stays until then. What went wrong is said on the error card.
+  private func ask(failing: @escaping (Error) -> String, _ work: @escaping () async throws -> (Session, Session.Shown, String?), done: @escaping () -> Void = {}) {
+    asked += 1
+    let number = asked
+    Task {
+      do {
+        let (session, now, name) = try await work()
+        done()
+        guard number > answered else { return }
+        answered = number
+        self.session = session
+        if let name { self.name = name }
+        shown = now
+        selected = nil
+        draw(now.view, of: now.workspace)
+      } catch {
+        done()
+        if number > answered { failed = failing(error) }
       }
     }
   }
 
-  private func open() {
-    do { workspace = try Core.loadExample(); show(view) } catch { failed = "The example did not open: \(error). Restart the app to try again." }
-  }
-
-  /// Another view of the workspace, nothing selected in it, and the way back out of it.
-  private func show(_ id: String) {
-    guard let workspace else { return }
-    view = id
-    selected = nil
-    do { crumbs = try Core.breadcrumb(of: id, in: workspace) } catch { crumbs = []; failed = "The way back out is not there: \(error)." }
-    draw(id, of: workspace)
+  /// The words of a refusal as the core says them, else the error.
+  private func said(_ error: Error) -> String {
+    if case CoreError.refused(let words) = error { return words }
+    return "\(error)."
   }
 
   /// The view as the core draws it, laid out off the main thread; what was shown stays until then.
@@ -157,16 +188,11 @@ struct WorkspaceScreen: View {
     }
   }
 
-  /// The view inside a box, opened from its card (`drillDown`).
+  /// The view inside a box, opened from its card by the session (`open_view`, `drillDown`).
   private func open(_ box: String) {
-    guard let workspace else { return }
+    guard let session, let workspace else { return }
     let name = workspace.model.objects.first { $0.id == box }?.name ?? box
-    do {
-      switch try Core.drillDown(into: box, from: view, in: workspace) {
-      case .view(let opened, let id): self.workspace = opened; show(id)
-      case .none: failed = "\(name) opens onto nothing here."
-      }
-    } catch { failed = "\(name) did not open: \(error)." }
+    ask(failing: { "\(name) did not open: \(said($0))" }) { (session, try await session.open(inside: box), nil) }
   }
 
   private var selectedCard: Workspace.Box? {

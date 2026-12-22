@@ -95,12 +95,7 @@ public struct Scene: Sendable {
   /// The lines along the routes of the core's scene, their labels in the boxes the core draws them
   /// in (`labelSize`: the label's width in the role `label`, 6 px each side, 22 high).
   static func routed(_ lines: [Line], frames: [String: CGRect], workspace: Workspace, view: String, faces: Faces) throws -> [Line] {
-    let measure = { (needs: [(String, String)]) -> [Double] in
-      needs.map { role, run in
-        let font = Core.roles.first { $0.name == role } ?? Core.roles[0]
-        return Faces.width(of: run, in: faces.clientFont(family: font.family, weight: font.weight, size: font.size))
-      }
-    }
+    let measure = Core.measuredWith(faces)
     let answer = try Core.measured("scene_of_view", [("workspace", workspace.json), ("view", Core.text(view)), ("input", Data("{}".utf8)), ("measure", Core.text("core"))], measure: measure)
     struct XY: Decodable { let x: CGFloat; let y: CGFloat }
     struct Connector: Decodable { let points: [XY]; let label: String?; let labelAt: XY? }

@@ -1,8 +1,9 @@
 //! The canvas's pure rules (#119, slice 5 of "The session in the core"): where a fit puts the view,
 //! the card an arrow key goes to, what a selection lights and fades, where labels go far out and the
 //! bar over a card, what of the diagram is in sight, which cards a press, a rubber band or a frame's
-//! name takes. Ported from apps/web `components/canvas/`, each file from its own, and compared with
-//! it to the last bit (`js/__tests__/canvas.spec.ts`).
+//! name takes; and what a person does there: the wheel and the fingers (`gesture`), the keys (`keys`),
+//! the camera marks (`marks`), Delete (`deletion`), and where what then opens goes (`place`, `bar`). Ported from apps/web `components/canvas/`, each file from its own, and compared with
+//! it to the last bit (`js/__tests__/canvas.spec.ts`, `canvasInput.spec.ts`).
 //!
 //! Nothing here knows a session or keeps anything: a client that has the boxes asks with them
 //! (`canvas_rule`, one rule by its name, as `room_rule` has the rooms'). The camera and the selection
@@ -11,9 +12,14 @@
 pub mod bar;
 pub mod camera;
 pub mod cards;
+pub mod deletion;
 pub mod fit;
 pub mod focus;
+pub mod gesture;
+pub mod keys;
 pub mod labels;
+pub mod marks;
+pub mod place;
 
 use indexmap::IndexMap;
 use serde::Serialize;
@@ -74,10 +80,15 @@ impl Said {
 
     /// A field that may be left out, or be null.
     pub(crate) fn maybe<T: DeserializeOwned>(&mut self, field: &str) -> Result<Option<T>, String> {
-        match self.0.get(field) {
-            None | Some(Value::Null) => Ok(None),
-            Some(_) => self.of(field).map(Some),
+        if self.has(field) {
+            self.of(field).map(Some)
+        } else {
+            Ok(None)
         }
+    }
+
+    fn has(&self, field: &str) -> bool {
+        self.0.get(field).is_some_and(|value| !value.is_null())
     }
 
     pub(crate) fn list<T: DeserializeOwned>(&mut self, field: &str) -> Result<Vec<T>, String> {
@@ -96,6 +107,92 @@ impl Said {
             to: self.maybe("to")?,
             by: self.maybe("by")?,
             at: self.maybe("at")?,
+        })
+    }
+
+    /// A field that is itself said field by field.
+    pub(crate) fn within(&mut self, field: &str) -> Result<Said, String> {
+        Ok(Said(self.of(field)?))
+    }
+
+    /// Whether a field says yes; no where it is left out.
+    pub(crate) fn yes(&mut self, field: &str) -> Result<bool, String> {
+        Ok(self.maybe(field)?.unwrap_or(false))
+    }
+
+    /// `WheelTurn` of js/canvas.ts.
+    pub(crate) fn turn(&mut self) -> Result<gesture::Turn, String> {
+        let mut turn = self.within("turn")?;
+        Ok(gesture::Turn {
+            at: turn.of("at")?,
+            x: turn.of("x")?,
+            y: turn.of("y")?,
+            mode: turn.maybe("mode")?.unwrap_or(0),
+            ctrl: turn.yes("ctrl")?,
+            shift: turn.yes("shift")?,
+            zoom_key: turn.yes("zoomKey")?,
+            mac: turn.yes("mac")?,
+            minimap: turn.yes("minimap")?,
+        })
+    }
+
+    /// `PressedKey`.
+    pub(crate) fn press(&mut self) -> Result<keys::Press, String> {
+        let mut press = self.within("press")?;
+        Ok(keys::Press {
+            key: press.of("key")?,
+            modified: press.yes("mod")?,
+            alt: press.yes("alt")?,
+            shift: press.yes("shift")?,
+        })
+    }
+
+    /// `KeyWhere`, but for the card.
+    pub(crate) fn key_place(&mut self) -> Result<keys::Place, String> {
+        Ok(keys::Place {
+            nowhere: self.yes("nowhere")?,
+            field: self.yes("field")?,
+            modal: self.yes("modal")?,
+            dialog: self.yes("dialog")?,
+            line: self.maybe("line")?,
+            card: None,
+        })
+    }
+
+    /// `KeyBefore`: what a session does not know may be left to it.
+    pub(crate) fn key_before(&mut self) -> Result<keys::Before, String> {
+        Ok(keys::Before {
+            picking: self.yes("picking")?,
+            typed_ahead: self.yes("typedAhead")?,
+            icons: self.yes("icons")?,
+            playing: self.maybe("playing")?,
+            form: self.maybe("form")?,
+            corner: self.yes("corner")?,
+            up: self.yes("up")?,
+            comments: self.yes("comments")?,
+            locked: self.yes("locked")?,
+            past: self.yes("past")?,
+            cards: self.maybe("cards")?.unwrap_or(0),
+            groupable: self.yes("groupable")?,
+            item: self.yes("item")?,
+        })
+    }
+
+    fn mark_press(&mut self) -> Result<marks::Press, String> {
+        let mut press = self.within("press")?;
+        Ok(match press.of::<String>("type")?.as_str() {
+            "down" => marks::Press::Down {
+                key: press.of("key")?,
+                code: press.maybe("code")?,
+                repeat: press.yes("repeat")?,
+                modified: press.yes("mod")?,
+            },
+            "up" => marks::Press::Up {
+                key: press.of("key")?,
+                code: press.maybe("code")?,
+            },
+            "blur" => marks::Press::Blur,
+            other => return Err(format!("a key goes down or up, not \"{other}\"")),
         })
     }
 
@@ -134,6 +231,14 @@ fn ruled(input: &str) -> Result<String, String> {
     } else {
         Ok(crate::text::ask::needs_json(needs))
     }
+}
+
+/// What a key does, as `KeyAnswered` has it.
+pub(crate) fn key_answer((deed, taken): keys::Answer) -> String {
+    said(match deed {
+        Some(deed) => json!({ "deed": deed, "taken": taken }),
+        None => json!({ "taken": taken }),
+    })
 }
 
 /// Of each box, what `rule` says.
@@ -318,6 +423,162 @@ fn rule(op: &str, o: &mut Said, measure: &Measure) -> Result<String, String> {
             marks: o.of("marks")?,
             fits: o.of("fits")?,
         })),
+        "placeFloating" => said(place::place_floating(
+            o.of("what")?,
+            o.of("at")?,
+            o.of("window")?,
+        )),
+        "placeRing" => said(place::place_ring(
+            o.of("count")?,
+            o.of("at")?,
+            o.of("window")?,
+        )),
+        "placeForm" => said(place::place_form(&place::Form {
+            at: o.of("at")?,
+            across: o.of("across")?,
+            above: o.yes("above")?,
+            size: o.of("size")?,
+            ends: &o.list("ends")?,
+            cards: &o.list("cards")?,
+            room: o.of("room")?,
+            panels: &o.list("panels")?,
+        })),
+        "placeLineForm" => said(place::place_line_form(&place::LineForm {
+            label: o.of("label")?,
+            route: o.list("route")?,
+            form: o.of("form")?,
+            ends: o.list("ends")?,
+            camera: o.of("camera")?,
+            room: o.of("room")?,
+            panels: o.list("panels")?,
+            cards: o.list("cards")?,
+        })),
+        "cardFormRoom" => said(place::card_form_room(
+            o.of("at")?,
+            o.of("width")?,
+            o.of("canvas")?,
+            o.maybe("toolbar")?,
+        )),
+        "toolsBelow" => said(place::tools_below(&o.of("card")?, &o.list("panels")?)),
+        "liftClearOf" => said(place::lift_clear_of(
+            &o.list("cards")?,
+            &o.of("cover")?,
+            o.of("top")?,
+            o.of("gap")?,
+        )),
+        "placeInSight" => said(place::place_in_sight(&place::InSight {
+            usual: o.of("usual")?,
+            size: o.of("size")?,
+            cards: o.list("cards")?,
+            gap: o.of("gap")?,
+            camera: o.of("camera")?,
+            room: o.of("room")?,
+            panels: o.list("panels")?,
+            grid: o.of("grid")?,
+            around: o.maybe("around")?.unwrap_or_default(),
+            beyond: o.yes("beyond")?,
+        })),
+        "placeBar" => {
+            let placed = bar::place_bar(&bar::BarAsked {
+                card: o.of("card")?,
+                size: o.of("size")?,
+                plain: o.of("plain")?,
+                words: o.of("words")?,
+                saying: o.of("saying")?,
+                fine: o.of("fine")?,
+                cards: o.list("cards")?,
+                labels: o.list("labels")?,
+                own: o.list("own")?,
+                tools: o.maybe("tools")?,
+                panels: o.list("panels")?,
+                room: o.of("room")?,
+                names: o.maybe("names")?,
+            });
+            placed.map_or_else(|| said(json!({ "names": "wanted" })), said)
+        }
+        "barTakesRow" => said(bar::bar_takes_row(
+            o.of("narrow")?,
+            o.of("width")?,
+            o.of("forming")?,
+        )),
+        "placeInRow" => said(bar::place_in_row(
+            o.of("need")?,
+            &o.of("tools")?,
+            &o.of("room")?,
+        )),
+        "toolbarLeft" => said(bar::toolbar_left(
+            o.of("width")?,
+            o.of("room")?,
+            o.maybe("zoom")?,
+        )),
+        "wheeled" => said(gesture::wheeled(
+            o.of("camera")?,
+            &o.turn()?,
+            o.of("canvas")?,
+            o.limits()?,
+        )),
+        "touched" => {
+            let (camera, hand) = gesture::touched(
+                o.of("camera")?,
+                o.maybe("hand")?,
+                o.of("what")?,
+                &o.list("fingers")?,
+                o.limits()?,
+            );
+            said(match hand {
+                Some(hand) => json!({ "camera": camera, "hand": hand }),
+                None => json!({ "camera": camera }),
+            })
+        }
+        "markAt" => said(marks::mark_at(o.of("camera")?, o.of("canvas")?)),
+        "lookAt" => said(marks::look_at(o.of("mark")?, o.of("canvas")?)),
+        "markKey" => {
+            let (state, action) = marks::mark_key(o.of("state")?, &o.mark_press()?);
+            said(match action {
+                Some(action) => json!({ "state": state, "action": action }),
+                None => json!({ "state": state }),
+            })
+        }
+        "marksOf" => {
+            let kept: Option<Value> = o.maybe("kept")?;
+            let marks = marks::marks_of(&kept.unwrap_or_default());
+            said(marks.into_iter().collect::<Vec<_>>())
+        }
+        "markWords" => said(match (o.maybe("set")?, o.maybe("missing")?) {
+            (Some(mark), _) => marks::set_words(mark),
+            (None, Some(mark)) => marks::missing_words(mark),
+            (None, None) => marks::lit_words(&o.list("numbers")?),
+        }),
+        "keyPressed" => {
+            let press = o.press()?;
+            let mut at = o.within("where")?;
+            let mut place = at.key_place()?;
+            if at.has("card") {
+                let mut card = at.within("card")?;
+                place.card = Some((card.of("id")?, card.of("opens")?));
+            }
+            key_answer(keys::key_pressed(
+                &press,
+                &place,
+                &o.within("before")?.key_before()?,
+            ))
+        }
+        "keyOnCard" => said(keys::key_on_card(
+            &o.press()?,
+            keys::OnCard {
+                on: o.of("on")?,
+                last: o.of("last")?,
+                bar: o.of("bar")?,
+                playing: o.of("playing")?,
+            },
+        )),
+        "keyOnLine" => said(keys::key_on_line(&o.press()?, o.of("at")?, o.of("count")?)),
+        "lineToEnter" => said(keys::line_to_enter(
+            &o.list::<String>("lines")?,
+            o.maybe::<String>("last")?.as_deref(),
+            o.of("forward")?,
+        )),
+        "keyInBar" => said(keys::key_in_bar(&o.press()?)),
         other => return Err(format!("no rule is called \"{other}\"")),
     })
 }

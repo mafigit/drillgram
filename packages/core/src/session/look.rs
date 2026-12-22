@@ -21,10 +21,12 @@ use serde_json::{Value, json};
 use super::{Fault, Opened, ROOT_VIEW_ID, Session, error, read};
 use crate::canvas::camera::{self, Limits, Padding};
 use crate::canvas::cards;
+use crate::canvas::deletion::{deletion_of, removal_of};
 use crate::canvas::fit::{Camera, FitRoom, Focus, MIN_ZOOM, MIN_ZOOM_NARROW};
 use crate::canvas::focus::{ActedOn, Line, focus_of, leaving_with, moving_with};
+use crate::canvas::gesture::{Hand, touched, wheeled};
 use crate::canvas::labels::label_boxes_of;
-use crate::canvas::{Said, said};
+use crate::canvas::{Said, key_answer, keys, marks, said};
 use crate::frames::Rect;
 use crate::model::{Size, View, Workspace};
 use crate::scene::cards::{LaidCards, ViewCard, cards_of_view};
@@ -88,6 +90,8 @@ pub(crate) struct Look {
     /// Where the reader left the camera of each view.
     left: HashMap<String, Camera>,
     selection: Selection,
+    /// The fingers on the canvas and what they hold of the view.
+    hand: Option<Hand>,
 }
 
 impl Default for Look {
@@ -102,6 +106,7 @@ impl Default for Look {
             placed: false,
             left: HashMap::new(),
             selection: Selection::Cards(Vec::new()),
+            hand: None,
         }
     }
 }
@@ -124,6 +129,8 @@ impl Look {
 struct Change {
     camera: Option<Camera>,
     selection: Option<Selection>,
+    /// Of fingers: what they hold after it.
+    hand: Option<Option<Hand>>,
     /// Of a step that fitted: whether all of the diagram is in sight after it (J123).
     whole: Option<bool>,
 }
@@ -145,6 +152,8 @@ impl Session {
             }
             look.view = view.id.clone();
             look.placed = false;
+            // What the fingers held was the view before: they let go of it.
+            look.hand = None;
             if !matches!(look.selection, Selection::Cards(_)) {
                 look.selection = Selection::Cards(Vec::new());
             }
@@ -568,6 +577,13 @@ fn least(o: &mut Said) -> Result<f64, String> {
     })
 }
 
+fn positive(camera: Camera) -> Result<Camera, String> {
+    if camera.zoom <= 0.0 {
+        return Err(format!("a zoom is more than 0, not {}", camera.zoom));
+    }
+    Ok(camera)
+}
+
 /// A step that asks nothing of the view: as cheap as a finger that pans needs it.
 fn at_once(look: &Look, what: &str, o: &mut Said) -> Result<Option<Change>, String> {
     let moved = |camera: Camera| {
@@ -577,13 +593,7 @@ fn at_once(look: &Look, what: &str, o: &mut Said) -> Result<Option<Change>, Stri
         })
     };
     Ok(match what {
-        "camera" => {
-            let camera: Camera = o.of("camera")?;
-            if camera.zoom <= 0.0 {
-                return Err(format!("a zoom is more than 0, not {}", camera.zoom));
-            }
-            moved(camera)
-        }
+        "camera" => moved(positive(o.of("camera")?)?),
         "zoom" => {
             let limits = Limits {
                 min: least(o)?,
@@ -592,6 +602,36 @@ fn at_once(look: &Look, what: &str, o: &mut Said) -> Result<Option<Change>, Stri
             moved(o.zoom()?.of(look.camera, o.of("canvas")?, limits))
         }
         "pan" => moved(camera::panned(look.camera, o.of("by")?)),
+        "wheel" => {
+            let limits = Limits {
+                min: least(o)?,
+                max: camera::MAX_ZOOM,
+            };
+            moved(wheeled(look.camera, &o.turn()?, o.of("canvas")?, limits))
+        }
+        "touch" => {
+            let limits = Limits {
+                min: least(o)?,
+                max: camera::MAX_ZOOM,
+            };
+            let fingers = o.list("fingers")?;
+            let (at, hand) = touched(
+                look.camera,
+                look.hand.clone(),
+                o.of("what")?,
+                &fingers,
+                limits,
+            );
+            Some(Change {
+                camera: Some(at),
+                hand: Some(hand),
+                ..Change::default()
+            })
+        }
+        "mark" => {
+            let mark = positive(o.of("mark")?)?;
+            moved(marks::look_at(mark, o.of("canvas")?))
+        }
         "clear" => Some(Change {
             selection: Some(Selection::Cards(Vec::new())),
             ..Change::default()
@@ -707,10 +747,73 @@ fn acts(session: &Session, opened: &Opened, card: Option<String>) -> Result<Valu
     }))
 }
 
+/// What Delete does with the selection, or with these `cards` of the view, in the order they are
+/// given; `left`: those of them to be left off the view were. Nothing on a diagram that is locked,
+/// nor of a line that is none of the model's own (one to the opened box's frame).
+fn deletion(
+    session: &Session,
+    opened: &Opened,
+    cards: Option<Vec<String>>,
+    left: bool,
+) -> Result<Value, Fault> {
+    let (ws, view) = (&opened.workspace, opened.view());
+    if session.locked {
+        return Ok(Value::Null);
+    }
+    let given = match (cards, &session.look.selection) {
+        (Some(cards), _) => cards,
+        (None, Selection::Cards(cards)) => cards.clone(),
+        (None, Selection::Item(item)) => return Ok(json!({ "do": "item", "item": item })),
+        (None, Selection::Line(line)) if ws.model.connections.iter().any(|c| c.id == *line) => {
+            return Ok(json!({ "do": "line", "line": line }));
+        }
+        (None, Selection::Line(_) | Selection::FrameLine(_)) => return Ok(Value::Null),
+    };
+    let hidden = read::hidden_of(ws, &session.lens);
+    let there = shown_of(ws, view, &hidden, session.notes_hidden, &given);
+    let cards: Vec<String> = given.into_iter().filter(|id| there.contains(id)).collect();
+    Ok(match (cards.is_empty(), left) {
+        (true, _) => Value::Null,
+        (false, true) => removal_of(ws, &view.id, &cards)?,
+        (false, false) => deletion_of(ws, &view.id, &cards)?,
+    })
+}
+
+/// What a key does: with what the client says is open, the open view, its selection and its lock.
+fn key(session: &Session, opened: &Opened, o: &mut Said) -> Result<Result<String, Fault>, String> {
+    let (ws, view) = (&opened.workspace, opened.view());
+    let press = o.press()?;
+    let mut at = o.within("where")?;
+    let mut place = at.key_place()?;
+    if let Some(on) = at.maybe::<String>("card")? {
+        let cards = match cards_seen(session, opened) {
+            Ok(cards) => cards,
+            Err(fault) => return Ok(Err(fault)),
+        };
+        let card = cards.into_iter().find(|card| card.id == on);
+        place.card = card.map(|card| (card.id, card.data.opens));
+    }
+    let selection = &session.look.selection;
+    let groupable = match crate::frames::groupable(ws, view, selection.cards()) {
+        Ok(cards) => !cards.is_empty(),
+        Err(not) => return Ok(Err(not.into())),
+    };
+    let before = keys::Before {
+        up: crate::navigate::breadcrumb(ws, &view.id).len() > 1,
+        locked: session.locked,
+        cards: selection.cards().len(),
+        groupable,
+        item: matches!(selection, Selection::Item(_)),
+        ..o.within("open")?.key_before()?
+    };
+    Ok(Ok(key_answer(keys::key_pressed(&press, &place, &before))))
+}
+
 /// `{handle, do, …, widths?, forget?}` → how the open view is looked at after the step:
 /// `{camera, left, selection}`, and of a step that fitted `whole`; `{needs}` as `session_tool`, the
 /// session as it was. `do: "focus"` → `{cards, edges, flowing}`, `do: "acts"` → `{group, grouped,
-/// leaveOff, move, resize}`, nothing changed. `{unported}` where the core does not open the view.
+/// leaveOff, move, resize}`, `do: "deletion"` and `do: "key"` → what Delete and what a key does
+/// (`SelectionDelete`, `KeyAnswered` of js/canvas.ts), nothing changed. `{unported}` where the core does not open the view.
 pub fn look_json(input: &str) -> String {
     looked(input).unwrap_or_else(|why| error(format!("no look at a session: {why}")))
 }
@@ -732,6 +835,11 @@ fn looked(input: &str) -> Result<String, String> {
         match what.as_str() {
             "focus" => return Ok(answered(focus(session, &opened, o.maybe("played")?))),
             "acts" => return Ok(answered(acts(session, &opened, o.maybe("card")?))),
+            "deletion" => {
+                let (cards, left) = (o.maybe("cards")?, o.yes("left")?);
+                return Ok(answered(deletion(session, &opened, cards, left)));
+            }
+            "key" => return Ok(key(session, &opened, &mut o)?.unwrap_or_else(faulted)),
             _ => {}
         }
         let widths = o.list("widths")?;
@@ -766,6 +874,9 @@ impl Session {
         }
         if let Some(selection) = change.selection {
             look.selection = selection;
+        }
+        if let Some(hand) = change.hand {
+            look.hand = hand;
         }
         let mut now = json!({});
         look.say(&mut now);

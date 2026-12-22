@@ -314,6 +314,11 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    `canvasSession.spec.ts` compares the fit of every corpus view in a session, and seeded sessions
    of selecting, zooming, opening views, tools, undo and the lens with a small model of the web's
    (`lookModel.ts`), its invariants after every step. `CANVAS_SEEDS=5000` plays more diagrams.
+   `canvasInput.spec.ts` (`inputWorld.ts`) does the same for what a person does there: the wheel, the
+   mouse and up to four fingers, from down to up, as events on Vue Flow's own `XYPanZoom` and
+   `XYMinimap` in a page without a browser, Mac and not; seeded keys in seeded places with seeded
+   things open; the camera marks; and where forms, panels, a new card and the bar go. One bit is let
+   pass, and counted: two to the power of a turn of the wheel is each engine's own in its last bit.
 
 "The same" is `js/canonical.ts`: keys sorted, except in records whose order the model keeps
 (positions, sizes, …: `RECORDS`), where the order is compared too.
@@ -840,7 +845,8 @@ draws itself needs no rule of its own for any of them. The seeded sequences comp
 `session_look`, by its `do`). They are the reader's, as in the web: no part of the workspace, its
 history or its log, and no undo brings one back.
 - `look` takes a step (`LookStep` in `js/canvas.ts`): the camera set, zoomed, moved, fitted, a card in the
-  middle or brought into sight, cards brought near; cards selected, added, pressed, taken by a rubber
+  middle or brought into sight, cards brought near, a camera mark gone back to; the wheel turned, fingers
+  down, moved or lifted (the session keeps what they hold, and lets go when another view opens); cards selected, added, pressed, taken by a rubber
   band or a frame's name; a line, a line to the frame or an item of a sequence or timing diagram
   selected; all let go. It answers `{camera, left, selection}`, after a fit also `whole`. The client
   gives the canvas's size and its panels in px, the session adds what it knows: cards, frames, labels
@@ -854,16 +860,25 @@ history or its log, and no undo brings one back.
   selection, and does not come back selected with an undo.
 - `focus` is what a selection fades and lights, the perspective's fading with it; `acts` whom "Group",
   "Leave off this view", a move and the handles to resize are for: nobody where the view is locked.
+- `deletion` says what Delete does (`SelectionDelete`): an item, a line, cards at once, cards after a
+  question with its words (`deletionImpact`, `impactText`), or cards to leave off the view and the rest
+  to ask about after. `key` says what a key does (`KeyAnswered`): the client says where the keyboard is
+  and what is open, the session adds its selection, its lock, whether the card opens and whether there is
+  a level above. Neither changes anything: the client does it, with a tool or a step.
 
 **The canvas's rules without a session** (`src/canvas/`, `core.canvas`, `canvas_rule` by its `op`): a
 port of apps/web's `components/canvas/` `fit.ts`, `camera.ts`, `cardFocus.ts`, `selectionFocus.ts`,
-`farLabels.ts`, `barPlace.ts` and of what the web leaves to Vue Flow (rubber band, zoom about a point,
-`fitView`). A client that has the boxes asks with them. `fit.rs` works in the reference's order, but
+`farLabels.ts`, `barPlace.ts`, `formPlace.ts`, `cardPlace.ts`, `clearOfForm.ts`, `floating.ts`,
+`cameraMarks.ts`, `keys.ts`, `deletion.ts` (by a session) and of what the web leaves to Vue Flow (rubber
+band, zoom about a point, `fitView`, the wheel and the fingers: `gesture.rs`). A client that has the boxes asks with them. `fit.rs` works in the reference's order, but
 counts cards 64 at a time and passes over views that cannot be better (500 cards in 5 to 17 ms);
 it answers for anything a number can say: a place beside a card, a line or on a canvas larger than
 any there is, is looked for in a bounded number of steps, as in the reference (`stepsOnCanvas`,
-`stepThrough`, `MOST_STEPS`; without them it filled the memory of the page). Not here: where a form or a panel
-goes (`formPlace.ts`, `clearOfForm.ts`), the camera marks, everything of the page, and all that glides.
+`stepThrough`, `MOST_STEPS`; without them it filled the memory of the page). The bar over a card is placed without the names of the
+other cards first: measuring them costs a page a layout, and only a bar that has to dock needs them.
+Two fingers in one point leave the zoom as it is (d3's is no number then). Not here: a drag on the
+minimap, a place for a new card that the caller turns down (`allowed`), where the camera marks are kept,
+the title of the Delete button, everything of the page (`floatingPanels`), and all that glides.
 
 `session_tool(name, arguments)` answers as `runAgentTool` on a `sessionEditor` does, in its words
 byte for byte: `{answer}`, `{refused: words}` (zod's words for arguments it refuses, `args.rs`),
@@ -989,7 +1004,11 @@ The answer is the view that is open then and, for all but Compose, the report.
 - **The size a file gives.** A card is as large as the file says, but at least as large as its text
   needs. That is its room (`fitsInRoom`), as in the reference's sessions without a page. In the page
   `cardFits` lays the text out in the file's size itself, and a small box of a drawing whose text
-  shows whole keeps its size there; that is not ported.
+  shows whole keeps its size there; that is not ported. Missing for it: each of the five layouts of
+  `text/card.rs` at any width and outline (they are written for a card of the usual one), the name cut
+  after two lines and the kind's line cut short, the width of what no break makes narrower
+  (`scrollWidth`: a word of the name, code, a list), and all of it checked in the three browsers over
+  sizes as the texts are (`textBrowser.spec.ts`).
 - **`{unported}`** besides what the readers leave: a card whose text the core's layout does not
   take, and more cards than the engine is asked for.
 - **A box may be named as what every JavaScript object has** (`toString`, `__proto__`). On an

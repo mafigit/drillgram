@@ -1,8 +1,13 @@
 //! Where the bar over a selected card goes (apps/web `components/canvas/barPlace.ts`): beside the
-//! card, clear of what a finger presses; where nothing near is clear, docked over the least.
+//! card, clear of what a finger presses; where nothing near is clear, further off, or docked over the
+//! least; on a phone in the toolbar's row.
 
+use serde::Serialize;
+
+use super::fit::covered_strip;
+use super::place::{Form, place_form};
 use crate::frames::Rect;
-use crate::js::hypot;
+use crate::js::{hypot, round};
 use crate::model::{Point, Size};
 use crate::scene::geometry::{centre_of, js_max, js_min, step_through};
 
@@ -25,7 +30,7 @@ const EXACT: f64 = 9_007_199_254_740_991.0;
 const DOCK_STEP: f64 = 4.0;
 const DOCK_PLACES: f64 = 4000.0;
 
-fn overlaps(a: &Rect, b: &Rect) -> bool {
+pub(super) fn overlaps(a: &Rect, b: &Rect) -> bool {
     a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 }
 
@@ -227,4 +232,189 @@ pub fn place_docked(o: &Docked) -> Option<Point> {
         }
     }
     best.map(|(at, _)| at)
+}
+
+/// What the bar over a selected card is placed by, in px of the canvas (`BarAsked`).
+#[derive(Clone, Debug)]
+pub struct BarAsked {
+    pub card: Rect,
+    /// The bar as it is drawn now, and how high it is without the line that only names the card.
+    pub size: Size,
+    pub plain: f64,
+    /// How wide the words of its buttons are together, and whether it says them now.
+    pub words: f64,
+    pub saying: bool,
+    /// The pointer is a mouse's: the bar says its words where it has room for them.
+    pub fine: bool,
+    pub cards: Vec<Rect>,
+    pub labels: Vec<Rect>,
+    pub own: Vec<Rect>,
+    pub tools: Option<Rect>,
+    pub panels: Vec<Rect>,
+    pub room: Size,
+    /// Where the names of the other cards are drawn; none: not measured yet.
+    pub names: Option<Vec<Rect>>,
+}
+
+/// Where the bar goes: its middle and its size there; `beside` its card, or further off, where it
+/// names the card; whether it says its words.
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct Placed {
+    middle: Point,
+    width: f64,
+    height: f64,
+    beside: bool,
+    words: bool,
+}
+
+/// `placeBar`: beside the card, with the words of its buttons where it has room for them, else with
+/// their signs alone; else further off, clear of the cards; else docked. None where it has to dock
+/// and does not know the names yet: measuring them costs the client a layout.
+pub fn place_bar(o: &BarAsked) -> Option<Placed> {
+    let width = o.size.width;
+    let (with_words, with_signs) = if o.saying {
+        (width, width - o.words)
+    } else {
+        (width + o.words, width)
+    };
+    let widths: &[f64] = match (o.fine, o.words > 0.0) {
+        (false, _) => &[width],
+        (true, false) => &[with_words],
+        (true, true) => &[with_words, with_signs],
+    };
+    let placed = |middle: Point, width: f64, height: f64, beside: bool| Placed {
+        middle,
+        width,
+        height,
+        beside,
+        words: !o.fine || width == with_words,
+    };
+    let mut beside = Beside {
+        card: o.card,
+        size: o.size,
+        cards: o.cards.clone(),
+        labels: o.labels.clone(),
+        own: o.own.clone(),
+        tools: o.tools,
+        panels: o.panels.clone(),
+        room: o.room,
+    };
+    for &width in widths {
+        let height = o.plain;
+        beside.size = Size { width, height };
+        if let Some(middle) = place_beside(&beside) {
+            return Some(placed(middle, width, height, true));
+        }
+    }
+    // No place beside it: further off, clear of every label too. Where that bar with words finds no
+    // free place at all (a low screen), the narrower one may. Where neither has one, it may stand
+    // over a panel rather than over a card: never over another card's name (#73).
+    let height = o.size.height;
+    let mut first = None;
+    let clear_of: Vec<Rect> = o.cards.iter().chain(&o.labels).copied().collect();
+    for over in [o.panels.as_slice(), &[]] {
+        for &width in widths {
+            let size = Size { width, height };
+            let covers = |middle: Point, others: &[Rect]| {
+                let bar = around(middle, size);
+                others.iter().any(|other| overlaps(&bar, other))
+            };
+            let from = |ends: &[Rect]| {
+                place_form(&Form {
+                    at: centre_of(&o.card),
+                    across: true,
+                    above: true,
+                    size,
+                    ends,
+                    cards: &clear_of,
+                    room: o.room,
+                    panels: over,
+                })
+            };
+            // Clear of the card's own tools where there is room; where there is none it may lie over
+            // them rather than over the next card: it holds what they do (J98).
+            let mut middle = match o.tools {
+                Some(tools) => from(&[o.card, tools]),
+                None => from(&[o.card]),
+            };
+            if o.tools.is_some() && covers(middle, &o.cards) {
+                let without = from(&[o.card]);
+                if !covers(without, &o.cards) {
+                    middle = without;
+                }
+            }
+            let there = placed(middle, width, height, false);
+            if !covers(middle, &o.cards) && !covers(middle, over) {
+                return Some(there);
+            }
+            first.get_or_insert(there);
+        }
+    }
+    // Clear of the cards nowhere (a dense part of a diagram): it docks where it lies on no other
+    // card's name, nor on the card or its tools, over as little of the rest as it can (#82).
+    let mut docked = Docked {
+        card: o.card,
+        size: o.size,
+        names: o.names.clone()?,
+        tools: o.tools,
+        covers: clear_of.iter().chain(&o.panels).copied().collect(),
+        room: o.room,
+    };
+    for &width in widths {
+        docked.size = Size { width, height };
+        if let Some(middle) = place_docked(&docked) {
+            return Some(placed(middle, width, height, false));
+        }
+    }
+    first
+}
+
+/// Between the toolbar, or the bar in its row, and the canvas's sides, in px.
+const ROW_EDGE: f64 = 16.0;
+
+/// `barTakesRow`: whether the bar takes the toolbar's row (#83): on a phone, but while the toolbar
+/// holds a new box's form.
+pub fn bar_takes_row(narrow: bool, width: f64, forming: bool) -> bool {
+    narrow && covered_strip(width) > 0.0 && !forming
+}
+
+#[derive(Clone, Copy, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InRow {
+    left: f64,
+    width: f64,
+    bottom: f64,
+    min_height: f64,
+}
+
+/// `placeInRow`: the bar in the toolbar's row: where the toolbar (`tools`) stands, wider only where
+/// the bar needs it (`need`), to the half px. `tools` and `room` in px of one origin.
+pub fn place_in_row(need: f64, tools: &Rect, room: &Rect) -> InRow {
+    let width = js_min(
+        room.width - 2.0 * ROW_EDGE,
+        js_max(tools.width, need.ceil()),
+    );
+    let left = js_max(
+        ROW_EDGE,
+        js_min(
+            tools.x - room.x + (tools.width - width) / 2.0,
+            room.width - ROW_EDGE - width,
+        ),
+    );
+    let half = |value: f64| round(value * 2.0) / 2.0;
+    InRow {
+        left: half(left),
+        width: half(width),
+        bottom: half(room.y + room.height - (tools.y + tools.height)),
+        min_height: half(tools.height),
+    }
+}
+
+/// `toolbarLeft`: the left edge of the toolbar, `width` wide on a canvas `room` wide: in the middle;
+/// on a wider screen clear of the zoom buttons (`zoom`, their left edge).
+pub fn toolbar_left(width: f64, room: f64, zoom: Option<f64>) -> f64 {
+    let right = zoom
+        .filter(|_| room >= 640.0)
+        .map_or(room - ROW_EDGE, |zoom| zoom - 8.0);
+    js_max(ROW_EDGE, js_min(room / 2.0 - width / 2.0, right - width))
 }

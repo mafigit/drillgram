@@ -1,4 +1,4 @@
-// What a client has outside the open workspace, for session.spec.ts (#119): the user's other
+// What a client has outside the open workspace, for session*.spec.ts (#119): the user's other
 // workspaces (J99), the libraries of custom icon sets (#104) and the user's choice of short lines
 // for Arrange (J131), the same for both sessions. The
 // reference reads them with apps/web's own code (readLandscapes, useIconCatalogue over its two

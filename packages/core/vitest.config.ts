@@ -5,7 +5,7 @@ import { techIcons } from '../../apps/web/tech-icons.vite.ts'
 const BOTH = ['differential', 'history', 'navigate', 'property', 'ratchet', 'words', 'workspaceLog', 'workspaceLogReference', 'workspaceLogScenarios', 'workspaceLogShown']
 
 export default defineConfig({
-  // The session spec runs apps/web's agent tools, which search the app's own icons (`virtual:tech-icons`).
+  // The session specs run apps/web's agent tools, which search the app's own icons (`virtual:tech-icons`).
   plugins: [techIcons()],
   test: {
     // The differential check walks a corpus of some 24,000 cases (173 MB of JSON) in one test.

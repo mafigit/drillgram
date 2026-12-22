@@ -113,7 +113,13 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    the core's own widths, on every view of the scene corpus and a seeded sample with the
    engine's routes, and the rounds with the client on texts in scripts and emoji Geist does not
    draw.
-10. `js/__tests__/session.spec.ts`: the session and the agent's tools in the core (#119, below)
+10. `js/__tests__/session.spec.ts` and `session.*.spec.ts`, a file for the tools of a kind, so that
+   Vitest runs them side by side and shares them out between CI's jobs; what they share is in
+   `sessionWorld.ts` (both sessions, a call made in both, a run of families) and
+   `sessionFamilies.ts` (the families a later file mixes with its own; one it alone draws from
+   stays in it). A new tool's tests go into the file of its kind or a new one. A family's seed is
+   its own, so what it plays does not depend on the file it is in.
+   They hold the session and the agent's tools in the core (#119, below)
    against `runAgentTool` on a `sessionEditor` over `memoryStore`: seeded sequences of tool calls
    by family (navigate, history, workspace, lens, export, arguments) on the corpus's histories,
    comparing after each call the answer, the workspace, the history's place and the open view;

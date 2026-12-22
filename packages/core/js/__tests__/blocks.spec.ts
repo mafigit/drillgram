@@ -1,5 +1,5 @@
 // What Arrange works out around the layout engine (#119): where a card stands beside a frame, a
-// label beside its line, a part in its owner's card. In session.spec.ts little of it shows: a label
+// label beside its line, a part in its owner's card. In session.arrange.spec.ts little of it shows: a label
 // is only clear of a card or not, two rows seldom meet at a corner, and a container is seldom sized
 // by its title. So apps/web's own functions
 // answer seeded cases here, kept in src/session/testdata/arrange.json, and the Rust tests

@@ -1,4 +1,4 @@
-// Workspaces to arrange (#119), seeded, each made by the model's own changes, for session.spec.ts:
+// Workspaces to arrange (#119), seeded, each made by the model's own changes, for session.arrange.spec.ts:
 // diagrams with everything Arrange has a rule for. A flat one with frames in frames and an
 // activity's lanes, sticky notes and ports; one of a box opened, with cards around its frame and the
 // box around that one; one of SysML parts inside each other, ports on their borders. A change the

@@ -8,14 +8,14 @@ shows, routes, the size of text and cards, the session and its commands. A clien
 text, takes input and talks to its platform.
 
 Until a layer is switched over, `packages/model` (TypeScript) is the reference and the core
-follows it. The app does not use the core yet for what it shows: it runs it beside the model
-(below).
+follows it. The app does not use the core yet for what it shows: it runs it beside the model, and a
+build can wait for it (both below).
 
 ## Beside the model in the web app (#111)
 
 Where the build says `VITE_CORE_BESIDE=1` (the builds the journeys run against, `e2e/serve` and
-`e2e/serve-browser`, and `pnpm dev`), the web app loads the core's small build ([below](#two-builds),
-`src/lib/coreLoad.ts`) and the editor's log (`lib/workspaceLog.ts`) takes its functions of the log from `src/lib/coreBeside.ts`:
+`e2e/serve-browser`, and `pnpm dev`), the web app loads the core's small build ([below](#two-builds);
+`src/lib/core.ts`, put beside the model by `src/lib/coreLoad.ts`) and the editor's log (`lib/workspaceLog.ts`) takes its functions of the log from `src/lib/coreBeside.ts`:
 each `changeEntry`, `commentEntry`, `moveEntry`, `restoreEntry` and `replay` runs in the model
 and on the core's copy of the same history (`histories` in `js/index.ts`: histories the core keeps
 by handle, `src/histories.rs`; a history the model made without it is adopted, its log applied
@@ -25,9 +25,59 @@ console, and every journey fails on one (`coreAgrees` in `e2e/fixtures.ts`). So 
 the core in a real browser on every change it makes. The build that is shipped leaves the core
 out until the core is the truth: `build-only` and `build:browser` do not build it, the branch in
 `main.ts` that loads it is dead there, and `coreBeside.ts` takes even its comparison
-(`canonical`) in with the core, so nothing there needs `packages/core` (the image's `Dockerfile`
-has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/serve-browser`,
-`dev` and the unit tests build the core first.
+(`canonical`) in with the core, so nothing there needs `packages/core` to be built. `e2e/serve`,
+`e2e/serve-browser`, `dev` and the unit tests build the core first.
+
+## Loading it in the web app (#119)
+
+What the switch of the web app to the core (stage 3) needs before the log runs on it: the core
+arriving. Behind the build flag `VITE_CORE_LOG=1`, off in every build that ships, on in the journeys'
+(`VITE_CORE_LOG=0 pnpm test:e2e` runs them without). With it a workspace opens only once the core
+has loaded; what it shows is still the model's. J189 is the journey.
+
+- **`src/lib/core.ts`** loads the small build, once for the page. `startCore()` in `main.ts` starts
+  it. `coreThere()` gives a promise of it: at once when it is there. It throws `CoreNotLoaded`, whose
+  `message` is for the person, and called again after that it loads again. `coreState`, a ref, is
+  `none`, `loading`, `there` or `failed`. There is no fall back to the model: one implementation is
+  the point.
+- **Whoever opens a workspace awaits it.** Today that is `openLogWithCore` in
+  `composables/useWorkspaceStore.ts`: it asks the server for the log meanwhile, gives that answer to
+  `openLog` as its first read, and pulls once afterwards, for the core may have taken long. Nothing is
+  made or written before the core is there. When `openLog` runs on the core it is to do the same
+  itself, `await coreThere()` in it, and `openLogWithCore` goes. `openSharedStore` awaits the core
+  before it joins: who cannot open the workspace is in nobody's session.
+- **The page** hands a `CoreNotLoaded` to `composables/useCoreCard.ts` (WorkspacePage, SharedPage),
+  which shows the card with "Try again". `needsNewPage` (the file went with an update of the site, a
+  sign-in in front ran out, no WebAssembly) makes that a page load, for another try on the same page
+  would end the same.
+- **Broken in what the browser kept**: an address with a content hash is kept for good, so a broken
+  file would be broken at every try. It is asked for anew past the browser's cache and the offline
+  copy, once by itself, and the copy is mended.
+- **Old and new never meet**: the file's name carries its content's hash and stands in the code, so
+  new code asks for its own core and the offline copy holds the pair it was built with.
+- **A build without it holds nothing of it**: `vite.config.ts` puts `lib/coreFile.none.ts` in the
+  place of `lib/coreFile.ts`, the one module that imports the `.wasm`, and packages/core need not be
+  built. `build-only` and `build:browser` build the small one (`bin/build small`) when a flag asks for
+  it. The viewer never holds it.
+- **To ship it**: `VITE_CORE_LOG=1` for `mise run cloudflare`, and `ARG VITE_CORE_LOG=1` in the root
+  `Dockerfile` (today `docker build --build-arg VITE_CORE_LOG=1 .`). CI builds the image as it ships,
+  so not with the flag until then.
+
+**When it starts.** Measured on 2026-12-22 in Chromium, first visit to a small workspace, median, from
+the navigation to its first card; the lines throttled as Chromium's tools do, our server, Brotli:
+
+| | without | started in `main.ts` | with a preload hint in the page too |
+|---|---|---|---|
+| fast 4G (8.1 Mbit/s, 165 ms) | 1.89 s | 2.24 s | 2.20 s |
+| slow 4G (1.4 Mbit/s, 562 ms) | 7.38 s | 9.19 s | 9.18 s |
+| no throttle | 0.30 s | 0.33 s | 0.29 s |
+
+A later visit costs nothing. What is added is the file's own weight on the line, so no hint: it won
+0.02 to 0.04 s, within the noise, and a hint that fails makes `index.html` load the whole page anew
+(J72). Because the two share the line, the editor's page comes later as well (on slow 4G at 8.4 s
+instead of 6.7), so `App.vue` says "Opening the workspace" until it does. The server packs with
+Brotli's quick setting, 534 kB in 50 ms for the first who asks; the slowest one would make 462 kB of
+it (0.4 s on slow 4G) and takes 3.4 s, so it would have to be made with the build.
 
 ## The rule: the reference decides
 
@@ -1419,7 +1469,7 @@ third one) is to be decided by a measurement when they come.
 7.96 MB instead of 9.37 (2.33 compressed with gzip) and slower, the least of seven runs each: 4,000
 events applied 170 ms instead of 132, a flowchart of 4,000 lines read 67 instead of 36, 1,500 SysML
 definitions read 298 instead of 169. The app that ships holds none of the core yet; the builds of the
-journeys and of development hold the small one, offline too.
+journeys and of development hold the small one, offline too ([Loading it](#loading-it-in-the-web-app-119)).
 
 ## What the apps ask besides the log (#115)
 
@@ -1571,7 +1621,9 @@ and marked, blocks whole, now and then one the core does not read), above a floo
 ## Build
 
 `bin/build` (`pnpm --filter @drillgram/core build:core`) compiles `pkg/drillgram_small.wasm` and
-`pkg/drillgram_core.wasm` ([Two builds](#two-builds)); `bin/build test` runs the Rust tests of both
+`pkg/drillgram_core.wasm` ([Two builds](#two-builds)); `bin/build small` (`build:small`) the first
+alone, which is all a build of the web app needs: cargo names both files the same, so a build of one
+after the other compiles the crate again, and the full one takes minutes. `bin/build test` runs the Rust tests of both
 first. Rust as in `mise.toml`. The crossing is the engine's:
 text in, text out (`src/boundary.rs`, `src/wasm.rs`, `js/index.ts`), no generated glue. In the check's image the
 core is built in a stage of its own and `DRILLGRAM_CORE_PREBUILT=1` only checks it is there;

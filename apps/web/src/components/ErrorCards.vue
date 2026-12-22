@@ -4,8 +4,8 @@ import { Button } from '@/components/ui/button'
 import { useErrors } from '../composables/useErrors'
 
 // What went wrong, on cards in the top right corner (App.vue places them): each says it in
-// words, goes by itself after a while and has a button to close it sooner. `role="alert"` reads
-// it out at once.
+// words, goes by itself after a while and has a button to close it sooner; one with a way on
+// (`action`: "Try again") waits for it. `role="alert"` reads it out at once.
 const { errors, dismiss } = useErrors()
 </script>
 
@@ -19,7 +19,10 @@ const { errors, dismiss } = useErrors()
       class="error-card bg-popover text-popover-foreground flex w-80 max-w-[calc(100vw-2rem)] items-start gap-2.5 rounded-xl border py-2.5 pr-1.5 pl-3 text-sm shadow-lg"
     >
       <CircleAlertIcon class="text-destructive mt-0.5 size-4 shrink-0" aria-hidden="true" />
-      <p class="min-w-0 flex-1 leading-snug">{{ error.text }}</p>
+      <div class="flex min-w-0 flex-1 flex-col items-start gap-2">
+        <p class="leading-snug">{{ error.text }}</p>
+        <Button v-if="error.action" variant="outline" size="sm" @click="error.action.press">{{ error.action.label }}</Button>
+      </div>
       <Button variant="ghost" size="icon-xs" class="text-muted-foreground -mt-0.5 shrink-0" aria-label="Close" title="Close" @click="dismiss(error.id)">
         <XIcon aria-hidden="true" />
       </Button>

@@ -9,6 +9,11 @@
 # another one: the engine and the web app are the same on all of them, and Go compiles for the
 # target ($TARGETARCH). Only the last stage, which builds nothing, is the target's. Emulated, the
 # arm64 half of a release took 15 minutes on a runner (2026-11-27).
+#
+# With `--build-arg VITE_CORE_LOG=1` the web app opens workspaces on the core in Rust (#119,
+# docs/agents/core.md): its small build is then compiled here and goes along. Without, as today,
+# the stage `core` is an empty folder and nothing of the core is built.
+ARG VITE_CORE_LOG=0
 
 # The layout engine, compiled to WebAssembly.
 FROM --platform=$BUILDPLATFORM rust:1.99.1-slim AS engine
@@ -18,10 +23,26 @@ COPY packages/layout/Cargo.toml packages/layout/Cargo.lock ./
 COPY packages/layout/src src
 RUN cargo build --release --locked --target wasm32-unknown-unknown
 
+# The core, compiled to WebAssembly: the small build the web app loads.
+FROM --platform=$BUILDPLATFORM rust:1.99.1-slim AS core-1
+RUN rustup target add wasm32-unknown-unknown
+WORKDIR /src/packages/core
+# Its manifest names the layout engine beside it, which only the full build links in.
+COPY packages/layout/Cargo.toml /src/packages/layout/
+COPY packages/layout/src /src/packages/layout/src
+COPY packages/core/Cargo.toml packages/core/Cargo.lock ./
+COPY packages/core/bin/build bin/
+COPY packages/core/fonts fonts
+COPY packages/core/src src
+RUN bin/build small && mv pkg /pkg
+FROM scratch AS core-0
+WORKDIR /pkg
+FROM core-${VITE_CORE_LOG} AS core
+
 # The web app.
 FROM --platform=$BUILDPLATFORM node:26.13.0-bookworm-slim AS web
-# The engine is built: its package only checks that it is there.
-ENV CI=1 TIDY_LAYOUT_PREBUILT=1
+# The engine and the core are built: their packages only check that they are there.
+ENV CI=1 TIDY_LAYOUT_PREBUILT=1 DRILLGRAM_CORE_PREBUILT=1
 WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/web/package.json apps/web/
@@ -40,7 +61,14 @@ COPY LICENSES LICENSES
 COPY packages/layout/LICENSE packages/layout/LICENSE-GO packages/layout/NOTICE.md packages/layout/
 # The fonts' notice names the packages the page's fonts were made from (#118).
 COPY packages/core/fonts/faces.json packages/core/fonts/
+# The core, where the app opens workspaces on it: its JavaScript, the texts of its crates, and the
+# file built above.
+COPY packages/core/package.json packages/core/crates.txt packages/core/
+COPY packages/core/bin packages/core/bin
+COPY packages/core/js packages/core/js
+COPY --from=core /pkg packages/core/pkg/
 COPY --from=engine /src/packages/layout/target/wasm32-unknown-unknown/release/tidy_layout.wasm packages/layout/pkg/
+ARG VITE_CORE_LOG
 RUN pnpm --filter @drillgram/web run build-only
 
 # The server, and the licence texts of the modules that are in it: they go where the program goes.

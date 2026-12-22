@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { vFocus } from '@/lib/focus'
 import { keepName, keptName } from '../collab/name'
 import { JoinFailed } from '../collab/sharing'
+import { useCoreCard } from '../composables/useCoreCard'
 import { showError } from '../composables/useErrors'
 import { openSharedStore } from '../composables/useWorkspaceStore'
 import type { WorkspaceStore } from '../composables/useWorkspaceStore'
@@ -45,6 +46,8 @@ const store = shallowRef<WorkspaceStore>()
 const joining = ref(false)
 /** Why there is no session, when one was asked for. */
 const why = ref<Why>()
+/** The part of the app every workspace opens on did not load: the card says so, nobody was joined. */
+const { isMissing: isCoreMissing } = useCoreCard(() => void join())
 
 function said(problem: Problem) {
   if (problem === 'conflict') showError('Somebody else changed the workspace at the same moment. It is shown as it is now; your last change was not kept.')
@@ -61,10 +64,12 @@ async function join() {
   joining.value = true
   try {
     // After the "#" of the link: the key of the session, which this browser tells no server.
-    store.value = await openSharedStore(props.room, route.hash.slice(1), keepName(name.value), said, ended)
+    const ready = await openSharedStore(props.room, route.hash.slice(1), keepName(name.value), said, ended)
+    if (left) return ready.sharing.stop()
+    store.value = ready
     why.value = undefined
   } catch (failure) {
-    why.value = failure instanceof JoinFailed ? failure.why : 'unreachable'
+    if (!left && !isCoreMissing(failure)) why.value = failure instanceof JoinFailed ? failure.why : 'unreachable'
   } finally {
     joining.value = false
   }
@@ -73,7 +78,12 @@ async function join() {
 // Leaving the page is leaving the session: the others see it at once, not when the
 // connection times out.
 const leave = () => store.value?.sharing?.stop()
-onBeforeUnmount(leave)
+/** The page was left while it was still joining. */
+let left = false
+onBeforeUnmount(() => {
+  left = true
+  leave()
+})
 useEventListener(window, 'pagehide', leave)
 </script>
 

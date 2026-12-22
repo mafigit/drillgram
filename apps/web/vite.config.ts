@@ -19,6 +19,12 @@ const browserOnly = process.env.VITE_BROWSER_ONLY === '1'
  * static host, under any path: every address is relative, the views are after "#".
  */
 const viewer = process.env.VITE_VIEWER === '1'
+/**
+ * The build holds the core in Rust (packages/core, its small build): where workspaces open on it
+ * (VITE_CORE_LOG, #119) or it runs beside the model (VITE_CORE_BESIDE, #111), and for the tests. In
+ * any other, `src/lib/coreFile.none.ts` stands in its place, and packages/core need not be built.
+ */
+const core = !viewer && (process.env.VITE_CORE_LOG === '1' || process.env.VITE_CORE_BESIDE === '1' || process.env.VITEST !== undefined)
 
 /** `embed.js` as it is, under that name: a page of somebody else's loads it by its address. */
 const embed = (): Plugin => ({
@@ -90,8 +96,7 @@ export default defineConfig({
         // wasm: the layout engine must work offline too.
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,wasm}'],
         // A file past workbox's 2 MiB is left out of the copy and the build fails. The small build
-        // of the core, which the journeys' and development's builds hold (VITE_CORE_BESIDE), has a
-        // budget below that (packages/core/js/__tests__/small.spec.ts).
+        // of the core, where a build holds it, has a budget below that (packages/core/js/__tests__/small.spec.ts).
         // A page is asked of the site first; the copy answers only when no network does (J138).
         // A proxy in front that signs people in (Envoy with SSO) sees every page load then: its
         // sign-in that ran out is renewed by a link or a reload, as on a site without a copy,
@@ -162,6 +167,7 @@ export default defineConfig({
   },
   resolve: {
     alias: {
+      ...(core ? {} : { '@/lib/coreFile': fileURLToPath(new URL('./src/lib/coreFile.none.ts', import.meta.url)) }),
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },

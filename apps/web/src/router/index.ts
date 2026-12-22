@@ -1,3 +1,4 @@
+import { shallowRef } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import type { RouteLocationNormalized } from 'vue-router'
 import { useSession } from '../composables/useSession'
@@ -76,15 +77,18 @@ router.beforeEach(async (to) => {
 // address that was asked for while the page loads, not at the one being left: a workspace opened
 // from Home opens, not Home again. The last guard: the ones before may still say no.
 type Going = { drillgramGoingTo?: string }
-router.beforeEach((to) => {
+/** On the way to a workspace whose page has not come yet: App.vue says so. */
+export const goingToWorkspace = shallowRef(false)
+router.beforeEach((to, from) => {
   ;(window as Going).drillgramGoingTo = router.resolve(to).href
+  goingToWorkspace.value = to.params.workspace !== undefined && to.params.workspace !== from.params.workspace
 })
-router.afterEach(() => {
+const arrived = () => {
   ;(window as Going).drillgramGoingTo = undefined
-})
-router.onError(() => {
-  ;(window as Going).drillgramGoingTo = undefined
-})
+  goingToWorkspace.value = false
+}
+router.afterEach(arrived)
+router.onError(arrived)
 
 /** Where to go after a sign-in: an address of this app, never one somebody else's link names. */
 export function next(wanted: unknown): string {

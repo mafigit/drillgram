@@ -13,6 +13,7 @@
   "types": "./js/index.ts",
   "scripts": {
     "build:core": "./bin/build",
+    "build:small": "./bin/build small",
     "corpus:record": "rm -rf corpus/out && DRILLGRAM_CORPUS_OUT=\"$PWD/corpus/out\" vitest run --config corpus/record.config.ts --reporter=dot --silent && DRILLGRAM_CORPUS_OUT=\"$PWD/corpus/out\" vitest run --config corpus/recordWeb.config.ts --reporter=dot --silent",
     "courses:write": "vitest run --config corpus/courses.config.ts",
     "scenes:record": "pnpm --filter @drillgram/web scene:record --silent",

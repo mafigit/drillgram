@@ -6,6 +6,8 @@ interface ImportMetaEnv {
   readonly VITE_BROWSER_ONLY?: string
   /** "1" where the core in Rust runs beside the model and any difference is an error (lib/coreBeside.ts). */
   readonly VITE_CORE_BESIDE?: string
+  /** "1" where a workspace opens only once the core in Rust has loaded, on which its log is to run (lib/core.ts, #119). */
+  readonly VITE_CORE_LOG?: string
 }
 
 // The list of the icon library, made by tech-icons.vite.ts.

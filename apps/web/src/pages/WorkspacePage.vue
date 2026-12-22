@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { useEventListener } from '@vueuse/core'
 import { useRoute, useRouter } from 'vue-router'
 import { LoaderCircleIcon } from '@lucide/vue'
 import AppHeader from '../components/AppHeader.vue'
+import OpeningWorkspace from '../components/OpeningWorkspace.vue'
 import OpenWorkspace from './OpenWorkspace.vue'
 import { Button } from '@/components/ui/button'
+import { useCoreCard } from '../composables/useCoreCard'
 import { showError } from '../composables/useErrors'
 import { useSession } from '../composables/useSession'
 import { openWorkspaceStore } from '../composables/useWorkspaceStore'
@@ -25,6 +27,9 @@ const { opened } = useWorkspaces()
 
 const store = shallowRef<WorkspaceStore>()
 const unreachable = ref(false)
+/** The part of the app every workspace opens on did not load (lib/core.ts). */
+const { missing: coreMissing, isMissing: isCoreMissing, tryAgain: tryCoreAgain } = useCoreCard(() => void open())
+const stopped = computed(() => unreachable.value || coreMissing.value)
 /** The sign-in of a proxy in front ran out (J138): a page load signs in again. */
 const signInEnded = ref(false)
 const signingIn = ref(false)
@@ -65,9 +70,13 @@ async function open() {
   unreachable.value = false
   signInEnded.value = false
   try {
-    store.value = await openWorkspaceStore(props.workspace, said, roleChanged)
+    const ready = await openWorkspaceStore(props.workspace, said, roleChanged)
+    if (left) return ready.sharing?.stop()
+    store.value = ready
     opened(props.workspace)
   } catch (failure) {
+    if (left) return
+    if (isCoreMissing(failure)) return
     if (failure instanceof ApiError && failure.status === 401) signInAgain()
     else if (failure instanceof ApiError && failure.status === 404) {
       showError('There is no such workspace, or it is not shared with you.')
@@ -80,6 +89,9 @@ async function open() {
   }
 }
 onMounted(open)
+/** The page was left while the workspace was still being opened: nobody is there to see it, or what went wrong. */
+let left = false
+onBeforeUnmount(() => (left = true))
 
 // A workspace is shared while it is open: leaving the page ends the session (collab/), and
 // the guests are told at once. With a server, the others in its room see this one go (J134).
@@ -98,9 +110,14 @@ onBeforeUnmount(() => window.clearInterval(following))
 <template>
   <OpenWorkspace v-if="store" :store="store" :view-id="viewId" />
   <div v-else class="bg-background flex h-dvh flex-col">
-    <AppHeader :plain="!unreachable" />
-    <main class="flex flex-1 items-start justify-center p-6 pt-[12vh]" :aria-busy="!unreachable">
-      <div v-if="unreachable" class="flex max-w-sm flex-col items-start gap-3">
+    <AppHeader :plain="!stopped" />
+    <main class="flex flex-1 items-start justify-center p-6 pt-[12vh]" :aria-busy="!stopped">
+      <div v-if="coreMissing" class="flex max-w-sm flex-col items-start gap-3">
+        <h2 class="text-lg font-semibold tracking-tight">The workspace did not open</h2>
+        <p class="text-muted-foreground text-sm leading-snug">Your diagrams are as you left them: a part of the app is missing, not of them.</p>
+        <Button @click="tryCoreAgain">Try again</Button>
+      </div>
+      <div v-else-if="unreachable" class="flex max-w-sm flex-col items-start gap-3">
         <template v-if="signInEnded">
           <h2 class="text-lg font-semibold tracking-tight">{{ SIGN_IN_ENDED.title }}</h2>
           <p class="text-muted-foreground text-sm leading-snug">{{ SIGN_IN_ENDED.text }}</p>
@@ -115,10 +132,7 @@ onBeforeUnmount(() => window.clearInterval(following))
           <Button @click="open">Try again</Button>
         </template>
       </div>
-      <p v-else role="status" class="text-muted-foreground flex items-center gap-2 text-sm">
-        <LoaderCircleIcon class="size-4 animate-spin" aria-hidden="true" />
-        Opening the workspace
-      </p>
+      <OpeningWorkspace v-else />
     </main>
   </div>
 </template>

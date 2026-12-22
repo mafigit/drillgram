@@ -40,6 +40,9 @@ Owner's rules for how the app behaves. They hold for every feature.
 - The card says what happened and, where there is one, what to do next, in a sentence.
 - It goes by itself after 8 seconds, has a button to close it, and goes when what it was about
   has changed. The same words are one card.
+- Where the person has to do something to go on, the card has the button for it, "Try again" (the
+  second argument of `showError`). Such a card does not go by itself, and since it can be closed,
+  the page offers the same way on (J189 is the example).
 - The exception is a field of a form: what is wrong with what was typed stands at that field
   (the import dialog).
 - Respect `prefers-reduced-motion`: keep the sign that something is working (the spinner), drop

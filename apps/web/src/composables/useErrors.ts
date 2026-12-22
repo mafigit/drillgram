@@ -7,6 +7,13 @@ import { readonly, ref } from 'vue'
 export interface ErrorCard {
   id: number
   text: string
+  /** The way on, a button on the card: "Try again". */
+  action?: ErrorAction
+}
+
+export interface ErrorAction {
+  label: string
+  press: () => void
 }
 
 /** How long a card stays when nobody closes it, in ms. Long enough to read two lines. */
@@ -25,14 +32,18 @@ export function dismissError(id: number): void {
   errors.value = errors.value.filter((card) => card.id !== id)
 }
 
-/** Say that something went wrong. The same words are on one card only, which then stays longer. */
-export function showError(text: string): void {
+/**
+ * Say that something went wrong. The same words are on one card only, which then stays longer. A
+ * card with something to press does not go by itself. Gives what closes the card.
+ */
+export function showError(text: string, action?: ErrorAction): () => void {
   const same = errors.value.find((card) => card.text === text)
-  const card = same ?? { id: next++, text }
-  if (!same) errors.value = [...errors.value, card]
+  const card: ErrorCard = { id: same?.id ?? next++, text, ...(action && { action }) }
+  errors.value = same ? errors.value.map((old) => (old === same ? card : old)) : [...errors.value, card]
   clearTimeout(timers.get(card.id))
-  timers.set(card.id, setTimeout(() => dismissError(card.id), ERROR_STAYS))
+  if (!action) timers.set(card.id, setTimeout(() => dismissError(card.id), ERROR_STAYS))
   for (const old of errors.value.slice(0, -MOST)) dismissError(old.id)
+  return () => dismissError(card.id)
 }
 
 /** Close every card: what they were about is no longer so. */

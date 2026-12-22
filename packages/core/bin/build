@@ -1,7 +1,8 @@
 #!/bin/sh
 # `bin/build` compiles the core to WebAssembly into pkg/, twice: the small build the web app loads
 # at once (drillgram_small.wasm) and the full one (drillgram_core.wasm); docs/agents/core.md, Build.
-# `bin/build test` runs the Rust tests of both first. Where an earlier step has built pkg/ already
+# `bin/build small` makes the small one alone, for a build of the web app. `bin/build test` runs the
+# Rust tests of both first. Where an earlier step has built pkg/ already
 # (a Docker stage), DRILLGRAM_CORE_PREBUILT=1 makes this only check that the files are there. Plain
 # sh, as the engine's.
 set -eu
@@ -10,7 +11,7 @@ cd "$(dirname "$0")/.."
 small=pkg/drillgram_small.wasm
 full=pkg/drillgram_core.wasm
 if [ "${DRILLGRAM_CORE_PREBUILT:-}" = 1 ]; then
-  for wasm in "$small" "$full"; do
+  for wasm in "$small" $([ "${1:-}" = small ] || echo "$full"); do
     [ -f "$wasm" ] || { echo "bin/build: DRILLGRAM_CORE_PREBUILT is set but $wasm is missing" >&2; exit 1; }
   done
   exit 0
@@ -22,8 +23,8 @@ case "${1:-build}" in
     cargo test --locked
     cargo test --locked --no-default-features
     ;;
-  build) ;;
-  *) echo "usage: bin/build [build|test]" >&2; exit 2 ;;
+  build | small) ;;
+  *) echo "usage: bin/build [build|small|test]" >&2; exit 2 ;;
 esac
 
 # Cargo names both the same: each is copied before the next is built.
@@ -31,5 +32,6 @@ built=target/wasm32-unknown-unknown/release/drillgram_core.wasm
 mkdir -p pkg
 cargo build --release --locked --target wasm32-unknown-unknown --no-default-features
 cp "$built" "$small"
+[ "${1:-}" != small ] || exit 0
 cargo build --release --locked --target wasm32-unknown-unknown
 cp "$built" "$full"

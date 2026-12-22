@@ -48,7 +48,7 @@ Parts of this repository and of the app built from it are under other terms:
 
 - The crates compiled into the layout engine and into the core keep their own licences: their texts
   are in apps/web/engine-crates.txt, which every build carries in THIRD-PARTY-NOTICES.txt, and in
-  packages/core/crates.txt.
+  packages/core/crates.txt, which a build that holds the core carries there too.
 
 - The packages the app is built with (pnpm-lock.yaml) and the Go modules the server is built
   with (apps/server/go.sum) keep their own licences.

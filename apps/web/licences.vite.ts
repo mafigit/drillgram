@@ -5,7 +5,7 @@ import type { Plugin } from 'vite'
 
 // THIRD-PARTY-NOTICES.txt in every build: each package whose code or files went into the build
 // (a module of a chunk, or a file an asset was made from), with its version, its licence and its
-// licence files as they are, and the crates compiled into the layout engine. MIT, BSD, Apache and the font's OFL ask for that with every copy;
+// licence files as they are, and the crates compiled into the layout engine and into the core. MIT, BSD, Apache and the font's OFL ask for that with every copy;
 // a minified bundle keeps none of their comments. The icons have their own notice
 // (tech-icons.vite.ts).
 
@@ -63,6 +63,15 @@ export const crateNotices = (): LocalNotice => ({
   text: readFileSync(new URL('./engine-crates.txt', import.meta.url), 'utf8').trim(),
 })
 
+/** The core in Rust (packages/core), where a build holds it (src/lib/coreFile.ts): its compiled file. */
+export const isCoreFile = (file: string) => /(^|\/)packages\/core\/pkg\/[^/]+\.wasm$/.test(file.replace(/\?.*$/, ''))
+/** The crates compiled into the core, as `pnpm licences:crates` writes them for its full build; the web app's small one holds a part of them. */
+export const coreNotices = (): LocalNotice => ({
+  name: "Drillgram's core, its crates",
+  title: "What is compiled into Drillgram's core",
+  text: readFileSync(new URL('../../packages/core/crates.txt', import.meta.url), 'utf8').trim(),
+})
+
 /** The notices of the packages in these folders, and of the parts that are no package, each once, in order of name. */
 export function noticesOf(dirs: Iterable<string>, local: readonly LocalNotice[] = []): string {
   const packages = new Map<string, { title: string; files: string[] }>()
@@ -94,17 +103,19 @@ export function thirdPartyNotices(): Plugin {
       const dirs = new Set<string>()
       let fonts = false
       let engine = false
+      let core = false
       for (const output of Object.values(bundle)) {
         const ids = output.type === 'chunk' ? output.moduleIds : (output.originalFileNames ?? [])
         for (const id of ids) {
           if (isPageFont(id)) fonts = true
+          if (isCoreFile(id)) core = true
           const found = packageOf(id)
           if (found?.name === 'tidy-layout') engine = true
           if (found && existsSync(join(found.dir, 'package.json'))) dirs.add(found.dir)
           else if (!found && /\.css$/.test(id.replace(/\?.*$/, '')) && existsSync(id)) for (const dir of cssPackages(id)) dirs.add(dir)
         }
       }
-      this.emitFile({ type: 'asset', fileName: 'THIRD-PARTY-NOTICES.txt', source: noticesOf(dirs, [...(fonts ? [fontNotice()] : []), ...(engine ? [crateNotices()] : [])]) })
+      this.emitFile({ type: 'asset', fileName: 'THIRD-PARTY-NOTICES.txt', source: noticesOf(dirs, [...(fonts ? [fontNotice()] : []), ...(engine ? [crateNotices()] : []), ...(core ? [coreNotices()] : [])]) })
     },
   }
 }

@@ -43,7 +43,8 @@ those its tests alone use.
 **The crates' texts.** A compiled module names none of the crates in it, and their licences ask for
 their texts with every copy. `pnpm licences:crates` (needs cargo) collects them, with those of
 Rust's standard library, into `apps/web/engine-crates.txt`, which every build of the web app
-carries in `THIRD-PARTY-NOTICES.txt`, and `packages/core/crates.txt`, for the Apple app. Run it when
+carries in `THIRD-PARTY-NOTICES.txt`, and `packages/core/crates.txt`, for the Apple app and every
+build of the web app that holds the core (`coreNotices` in `apps/web/licences.vite.ts`). Run it when
 a crate or Rust itself is taken in another version: `pnpm licences` compares the names and versions
 in the two files with what is linked and fails when they differ. On Apple's systems Rust's standard
 library also links addr2line, adler2, miniz_oxide and object (a crash's addresses), which Rust's

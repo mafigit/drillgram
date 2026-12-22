@@ -257,6 +257,23 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   is pressed and differs from what the workspace says, and says the workspace again after every
   answer. A box gathered from other workspaces (J99) has them read only, with the web's note of
   where to change them. A line the view lifts from inside its cards is changed on its own view.
+- Adding (the web's "Add shape", J41's palette and J37's "Connect to…"): "+" in the bar offers
+  Basic's box and C4's elements in the web's words (`Kinds`, `KIND_LABEL`, `KIND_ABOUT`);
+  `add_box` without a place puts a box named as its kind where the core puts it (the engine's
+  room since #119's arrange), selected and brought into sight, the inspector's Name field taking
+  the keys with its words selected, to type over (a second change; the web asks the name first).
+  An alert that asked the name first, raised from the menu's press, was now and then taken away
+  with the menu (1 of 76 journeys, 2026-12-22): nothing is presented between the two. An empty
+  name is the core's refusal. Inside a box what is added is the
+  box's: the session's view is the one open. "Connect to…" in the inspector of a box: the card
+  tapped next, or found with "Find a card" (the view's cards by name, the web's
+  ConnectToDialog), is the other end (`add_relationship`); the new line is selected, its label
+  next in the inspector; "Cancel" leaves it. Two cards from outside the box a view is of are
+  refused in the core's words. The web asks the label at once; here it is the inspector's field.
+- The phone's bar holds five items before the system folds the rest under its own "…": there
+  View, Share and Search are under "More", Undo, Redo and "+" come with editing, "Edit" goes
+  and "Lock" is under "More" while editing; a tap on the canvas brings back the inspector's
+  sheet once swiped away.
 - A change redraws the view where it stood (`CanvasView.update`: same zoom and offset, what is
   selected kept where the scene still has it, the old picture fading over the new); a view that
   was fitted and untouched is fitted again. The selection is told to SwiftUI after its update

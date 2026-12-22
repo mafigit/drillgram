@@ -58,6 +58,13 @@ struct WorkspaceScreen: View {
   @State private var answers = 0
   /// The inspector put away on the phone, until another selection.
   @State private var inspectorAway = false
+  /// The box just added, whose name is to be typed: the inspector's field takes the keys.
+  @State private var naming: String?
+  /// The box a line is being drawn from: the card tapped next, or found, is its other end.
+  @State private var connecting: String?
+  @State private var findingEnd = false
+  /// What to select once the view is drawn again: a line just drawn.
+  @State private var selecting: DrillgramKit.Scene.Hit?
 
   var body: some View {
     NavigationStack {
@@ -68,12 +75,37 @@ struct WorkspaceScreen: View {
                  undo: undo, step: { by in
             guard let at = playing, let count = shown?.flows[view]?.count else { return }
             playing = by == 0 ? nil : min(max(at + by, 0), count - 1)
-          }) { open($0) }
+          }, tapped: { inspectorAway = false }) { open($0) }
         } else {
           ProgressView("Opening the example").frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         if let opening { ProgressView("Opening \(opening)").padding().background(.background, in: RoundedRectangle(cornerRadius: 12)).frame(maxWidth: .infinity, maxHeight: .infinity) }
         if let failed { ErrorCard(text: failed) { self.failed = nil } }
+        if let from = connecting {
+          VStack(spacing: 8) {
+            Text("Tap the card to connect \"\(names[from] ?? from)\" to, or find it.")
+              .multilineTextAlignment(.center)
+              .accessibilityIdentifier("connecting")
+            HStack {
+              Button("Find a card", systemImage: "magnifyingglass") { findingEnd = true }
+                .popover(isPresented: $findingEnd) {
+                  SearchPanel(all: ends(from: from), prompt: "Find a card") { found in
+                    findingEnd = false
+                    connect(from, to: found.id)
+                  }
+                  .presentationDetents([.medium, .large])
+                }
+              Button("Cancel", role: .cancel) { connecting = nil }
+                .accessibilityLabel("Cancel connecting")
+                .accessibilityIdentifier("Cancel connecting")
+            }
+            .buttonStyle(.bordered)
+          }
+          .padding(14)
+          .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+          .padding(.top, 12)
+          .frame(maxWidth: .infinity, alignment: .top)
+        }
         if let note {
           Text(note.words)
             .font(.callout)
@@ -114,7 +146,10 @@ struct WorkspaceScreen: View {
         // the right, with what is seldom needed under "More"; what works on the selection and
         // the canvas below, beside what is selected.
         ToolbarItem(placement: .topBarLeading) { Trail(crumbs: crumbs, title: title, compact: compact) { show($0) } }
-        // Undo and Redo, disabled while locked as on the web (J66), and while a change is made.
+        // Undo and Redo, disabled while locked as on the web (J66), and while a change is made. The
+        // phone's bar holds five: there they, "+" and the lock's "Lock" (under "More") come with
+        // editing, and "Edit" goes.
+        if !compact || editing {
         ToolbarItemGroup(placement: .topBarLeading) {
           Button("Undo", systemImage: "arrow.uturn.backward") { move(back: true) }
             .disabled(!editing || shown?.place.canUndo != true || changes.waiting > 0)
@@ -125,6 +160,23 @@ struct WorkspaceScreen: View {
             .keyboardShortcut("z", modifiers: [.command, .shift])
             .accessibilityIdentifier("Redo")
         }
+        }
+        if !compact || editing {
+        ToolbarItem(placement: .topBarTrailing) {
+          // The web's palette of kinds ("Add shape": Basic's box and C4's elements).
+          Menu {
+            ForEach(Kinds.all) { kind in
+              Button { add(kind) } label: { Text(kind.label); Text(kind.about) }
+                .accessibilityIdentifier("add: \(kind.label)")
+            }
+          } label: {
+            Label("Add", systemImage: "plus")
+          }
+          .disabled(!editing || changes.waiting > 0)
+          .accessibilityIdentifier("Add")
+        }
+        }
+        if !compact || !editing {
         ToolbarItem(placement: .topBarTrailing) {
           // The web's lock (J66): a workspace opens locked, to look at it; "Edit" unlocks it.
           Button(editing ? "Lock" : "Edit") { lock(editing) }
@@ -132,44 +184,49 @@ struct WorkspaceScreen: View {
             .accessibilityHint(editing ? "Look at the workspace without changing it." : "Unlocks the workspace to change it.")
             .accessibilityIdentifier(editing ? "Lock" : "Edit")
         }
-        ToolbarItem(placement: .topBarTrailing) {
-          Button("Search", systemImage: "magnifyingglass") { searching = true }
-            .disabled(shown == nil)
-            .keyboardShortcut("k", modifiers: .command)
-            .accessibilityIdentifier("Search")
-            .popover(isPresented: $searching) {
-              SearchPanel(all: shown.map(Search.searchable(in:)) ?? []) { go(to: $0) }
-                .presentationDetents([.medium, .large])
-            }
         }
-        ToolbarItem(placement: .topBarTrailing) {
-          Menu("View") {
-            ForEach(workspace?.views ?? [], id: \.id) { shown in
-              let titled = self.shown?.titles[shown.id] ?? name(of: shown)
-              Button(titled) { show(shown.id) }
-                .accessibilityIdentifier("view: \(titled)")
+        // Where the bar is compact (the phone) View, Share and Search are under "More": "Edit"
+        // and, while editing, "+" stay in sight.
+        if !compact {
+          ToolbarItem(placement: .topBarTrailing) {
+            Button("Search", systemImage: "magnifyingglass") { searching = true }
+              .disabled(shown == nil)
+              .keyboardShortcut("k", modifiers: .command)
+              .accessibilityIdentifier("Search")
+              .popover(isPresented: $searching) { searchPanel }
+          }
+          ToolbarItem(placement: .topBarTrailing) {
+            Menu("View") { viewItems }
+              .accessibilityIdentifier("View")
+          }
+          ToolbarItem(placement: .topBarTrailing) {
+            Menu { shareItems } label: {
+              if let sharing { ProgressView().accessibilityLabel("Making the \(sharing.uppercased())") } else { Label("Share", systemImage: "square.and.arrow.up") }
             }
+            .disabled(sharing != nil || scene?.picture == nil)
+            .accessibilityLabel("Share")
+            .accessibilityValue(sharing.map { "Making the \($0.uppercased())" } ?? "")
+            .accessibilityIdentifier("Share")
           }
-          .accessibilityIdentifier("View")
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-          Menu {
-            Button { share("png") } label: { Label("PNG", systemImage: "photo"); Text("Picture, twice the size") }
-              .accessibilityIdentifier("PNG")
-            Button { share("pdf") } label: { Label("PDF", systemImage: "doc.richtext"); Text("Document, to print") }
-              .accessibilityIdentifier("PDF")
-            Button { share("svg") } label: { Label("SVG", systemImage: "scribble"); Text("Drawing, sharp at any size") }
-              .accessibilityIdentifier("SVG")
-          } label: {
-            if let sharing { ProgressView().accessibilityLabel("Making the \(sharing.uppercased())") } else { Label("Share", systemImage: "square.and.arrow.up") }
-          }
-          .disabled(sharing != nil || scene?.picture == nil)
-          .accessibilityLabel("Share")
-          .accessibilityValue(sharing.map { "Making the \($0.uppercased())" } ?? "")
-          .accessibilityIdentifier("Share")
         }
         ToolbarItem(placement: .topBarTrailing) {
           Menu("More", systemImage: "ellipsis.circle") {
+            if compact && editing {
+              Button("Lock", systemImage: "lock") { lock(true) }
+                .accessibilityHint("Look at the workspace without changing it.")
+                .accessibilityIdentifier("Lock")
+            }
+            if compact {
+              Button("Search", systemImage: "magnifyingglass") { searching = true }
+                .disabled(shown == nil)
+                .keyboardShortcut("k", modifiers: .command)
+                .accessibilityIdentifier("Search")
+              Menu("View", systemImage: "rectangle.stack") { viewItems }
+                .accessibilityIdentifier("View")
+              Menu("Share", systemImage: "square.and.arrow.up") { shareItems }
+                .disabled(sharing != nil || scene?.picture == nil)
+                .accessibilityIdentifier("Share")
+            }
             Button("Open a file", systemImage: "folder") { picking = true }
               .disabled(opening != nil)
               .accessibilityIdentifier("Open a file")
@@ -241,9 +298,16 @@ struct WorkspaceScreen: View {
       if let path = ProcessInfo.processInfo.environment["DRILLGRAM_OPEN_FILE"] { openFile(URL(fileURLWithPath: path)) }
     }
     .onOpenURL { openFile($0) }
-    .onChange(of: selected) { inspectorAway = false }
+    .onChange(of: selected) { _, now in
+      inspectorAway = false
+      // Drawing a line: the card tapped is its other end.
+      if let from = connecting, case .card(let to) = now, to != from { connect(from, to: to) }
+    }
+    // The phone's sheet swiped away (or closed under an alert) is put away until the next tap on
+    // the canvas.
     .inspector(isPresented: Binding(get: { editing && selected != nil && !inspectorAway }, set: { if !$0 { inspectorAway = true } })) {
-      Inspector(selected: selected, workspace: workspace, scene: scene, answers: answers, deleting: deleteTitle, delete: delete) { change($0, $1) }
+      Inspector(selected: selected, workspace: workspace, scene: scene, answers: answers, deleting: deleteTitle, delete: delete,
+                connect: { connecting = $0; inspectorAway = true }, naming: $naming) { change($0, $1) }
         .inspectorColumnWidth(min: 300, ideal: 340, max: 420)
         // On the phone a sheet that leaves the canvas and the bar at the top to be pressed.
         .presentationDetents([.fraction(0.45), .large])
@@ -256,12 +320,36 @@ struct WorkspaceScreen: View {
       Text(asked.text)
     }
     .sheet(isPresented: $notices) { Notices() }
+    .sheet(isPresented: Binding(get: { compact && searching }, set: { searching = $0 })) { searchPanel }
     .fileImporter(isPresented: $picking, allowedContentTypes: [.json]) { picked in
       switch picked {
       case .success(let url): openFile(url)
       case .failure(let error): failed = "The file did not open: \(error.localizedDescription)"
       }
     }
+  }
+
+  private var searchPanel: some View {
+    SearchPanel(all: shown.map(Search.searchable(in:)) ?? []) { go(to: $0) }
+      .presentationDetents([.medium, .large])
+  }
+
+  /// Every view of the workspace by its title, the core's.
+  @ViewBuilder private var viewItems: some View {
+    ForEach(workspace?.views ?? [], id: \.id) { shown in
+      let titled = self.shown?.titles[shown.id] ?? name(of: shown)
+      Button(titled) { show(shown.id) }
+        .accessibilityIdentifier("view: \(titled)")
+    }
+  }
+
+  @ViewBuilder private var shareItems: some View {
+    Button { share("png") } label: { Label("PNG", systemImage: "photo"); Text("Picture, twice the size") }
+      .accessibilityIdentifier("PNG")
+    Button { share("pdf") } label: { Label("PDF", systemImage: "doc.richtext"); Text("Document, to print") }
+      .accessibilityIdentifier("PDF")
+    Button { share("svg") } label: { Label("SVG", systemImage: "scribble"); Text("Drawing, sharp at any size") }
+      .accessibilityIdentifier("SVG")
   }
 
   private var workspace: Workspace? { shown?.workspace }
@@ -355,11 +443,12 @@ struct WorkspaceScreen: View {
 
   /// A change through a tool of the session (the tools the web's agent uses); what the core
   /// refuses is said in its words. `words`: the history's sentence of it is said after (J151).
-  private func change(_ tool: String, _ arguments: [String: Any], words: Bool = false) {
+  private func change(_ tool: String, _ arguments: [String: Any], words: Bool = false, then: ((Data) -> Void)? = nil) {
     guard let session, editing else { return }
     let given = Arguments(arguments)
     ask(failing: { said($0) }, keep: true) {
       let (answer, now) = try await session.change(tool, given)
+      then?(answer)
       // `{changed: false}`: the core made nothing of it (a person has no technology in C4).
       if (try? JSONSerialization.jsonObject(with: answer) as? [String: Any])?["changed"] as? Bool == false { say("Nothing changed.") }
       else if words, let sentence = try await session.said(at: now.place.cursor) { say(sentence) }
@@ -375,6 +464,32 @@ struct WorkspaceScreen: View {
       say(moved.words)
       return (session, moved.shown, nil)
     }
+  }
+
+  /// A box of a kind added on the view open where the core's tool puts a box given no place
+  /// (`add_box`), named as its kind, then selected and brought into sight, its name ready to type
+  /// over in the inspector. Nothing is presented between the menu and the box: an alert raised
+  /// from the menu's press was sometimes taken away with the menu.
+  private func add(_ kind: Kinds.Kind) {
+    change("add_box", ["name": kind.label, "kind": kind.id]) { answer in
+      if let id = (try? JSONSerialization.jsonObject(with: answer) as? [String: Any])?["id"] as? String {
+        revealing = id
+        naming = id
+      }
+    }
+  }
+
+  /// A line from one box to another (`add_relationship`), selected after: its label next.
+  private func connect(_ from: String, to: String) {
+    connecting = nil
+    change("add_relationship", ["from": from, "to": to]) { answer in
+      if let id = (try? JSONSerialization.jsonObject(with: answer) as? [String: Any])?["id"] as? String { selecting = .line(id) }
+    }
+  }
+
+  /// The cards a line from `from` can be drawn to, found by name: those of the view open.
+  private func ends(from: String) -> [Search.Found] {
+    (scene?.cards ?? []).filter { $0.id != from }.map { Search.Found(id: $0.id, name: $0.name, kind: $0.kind, view: view, where: nil) }
   }
 
   private func say(_ words: String) {
@@ -462,6 +577,10 @@ struct WorkspaceScreen: View {
       if let card = revealing {
         revealing = nil
         reveal = Canvas.Reveal(card: card, count: (reveal?.count ?? 0) + 1)
+      }
+      if let hit = selecting {
+        selecting = nil
+        if drawn.has(hit) { selected = hit }
       }
       if Faces.bundled == nil { failed = "The app has lost its fonts: reinstall it to draw the diagram." }
       else if let why = drawn.failure { failed = "This view is not drawn yet: \(why)" }
@@ -628,7 +747,7 @@ struct Trail: View {
           Text(title).lineLimit(1).truncationMode(.tail)
           Image(systemName: "chevron.up.chevron.down").font(.caption).accessibilityHidden(true)
         }
-        .frame(maxWidth: 180)
+        .frame(maxWidth: 130)
       }
       .accessibilityLabel("Way back out, \(title)")
       .accessibilityIdentifier("Trail")
@@ -926,6 +1045,8 @@ struct SearchPanel: View {
   @Environment(\.dynamicTypeSize) private var typeSize
   private var large: Bool { typeSize.isAccessibilitySize }
   let all: [Search.Found]
+  /// What the field asks for: the web's search, or "Find a card" to connect to (ConnectToDialog).
+  var prompt = "Find an object by its title"
   let pick: (Search.Found) -> Void
   @State private var text = ""
   @FocusState private var focused: Bool
@@ -935,7 +1056,7 @@ struct SearchPanel: View {
     VStack(spacing: 0) {
       HStack {
         Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
-        TextField("Search", text: $text, prompt: Text("Find an object by its title"))
+        TextField("Search", text: $text, prompt: Text(prompt))
           .focused($focused)
           .textInputAutocapitalization(.never)
           .autocorrectionDisabled()
@@ -998,6 +1119,8 @@ struct Canvas: UIViewRepresentable {
   var undo: UndoManager? = nil
   /// The keys while a flow is played: -1 back, 1 on, 0 stop.
   var step: ((Int) -> Void)? = nil
+  /// A tap on the canvas, whatever it selects.
+  var tapped: (() -> Void)? = nil
   let open: (String) -> Void
 
   final class Coordinator { var fits = 0; var reveal = 0; var played: Played? }
@@ -1016,12 +1139,15 @@ struct Canvas: UIViewRepresentable {
   func updateUIView(_ view: CanvasView, context: Context) {
     if view.kind != kind { view.kind = kind }
     // A new scene is a new picture: another view, or the same through another lens.
-    if view.scene.picture !== scene.picture || view.scene.cards != scene.cards || view.scene.lines != scene.lines {
+    let changed = view.scene.picture !== scene.picture || view.scene.cards != scene.cards || view.scene.lines != scene.lines
+    if changed {
       if inPlace { view.update(scene) } else { view.show(scene) }
       context.coordinator.played = nil
-    } else if view.selected != selected, selected.map(scene.has) ?? true {
-      // Selected from outside the canvas: nothing, where the inspector was put away.
-      view.select(selected)
+    }
+    // Selected from outside the canvas (a line just drawn), where the scene has it; the canvas
+    // says its selection after this pass.
+    if view.selected != selected, selected.map(scene.has) ?? true, !changed || inPlace {
+      view.select(selected, telling: false)
     }
     view.onStep = played == nil ? nil : step
     view.history = undo
@@ -1031,6 +1157,7 @@ struct Canvas: UIViewRepresentable {
       view.play(from: played?.from, to: played?.to, line: played?.line, step: played?.step)
     }
     view.onSelect = { selected = $0 }
+    view.onTap = tapped
     view.onOpen = open
     if context.coordinator.fits != fits {
       context.coordinator.fits = fits
@@ -1056,6 +1183,10 @@ struct Inspector: View {
   /// What Delete deletes, in words: on the phone the sheet lies over the bar's.
   let deleting: String
   let delete: () -> Void
+  /// "Connect to…": a line from this box to the card tapped or found next.
+  let connect: (String) -> Void
+  /// A box just added: its name field takes the keys, its words selected.
+  @Binding var naming: String?
   let change: (String, [String: Any]) -> Void
 
   var body: some View {
@@ -1063,7 +1194,13 @@ struct Inspector: View {
       Form {
         switch selected {
         case .card(let id):
-          if let box = workspace?.model.objects.first(where: { $0.id == id }) { BoxFields(box: box, groups: workspace?.tags ?? [], answers: answers, change: change) }
+          if let box = workspace?.model.objects.first(where: { $0.id == id }) {
+            Section {
+              Button("Connect to…", systemImage: "arrow.right") { connect(box.id) }
+                .accessibilityHint("Draws a line from \(box.name) to the card you tap or find next.")
+            }
+            BoxFields(box: box, groups: workspace?.tags ?? [], answers: answers, naming: $naming, change: change)
+          }
         case .line(let id):
           if let line = workspace?.model.connections.first(where: { $0.id == id }) {
             LineFields(line: line, names: names, answers: answers, change: change)
@@ -1101,6 +1238,7 @@ struct BoxFields: View {
   let box: Workspace.Box
   let groups: [Workspace.TagGroup]
   let answers: Int
+  @Binding var naming: String?
   let change: (String, [String: Any]) -> Void
   @State private var group = ""
   @State private var tag = ""
@@ -1109,7 +1247,7 @@ struct BoxFields: View {
     Section {
       // A box gathered from other workspaces says their name, description and technology (J99).
       let linked = box.linkedFrom
-      Field(title: "Name", value: box.name, answers: answers, fixed: linked != nil) { change("edit_box", ["box_id": box.id, "name": $0]) }
+      Field(title: "Name", value: box.name, answers: answers, fixed: linked != nil, focus: naming == box.id ? { naming = nil } : nil) { change("edit_box", ["box_id": box.id, "name": $0]) }
       Field(title: "Technology", value: box.technology ?? "", answers: answers, fixed: linked != nil) { change("edit_box", ["box_id": box.id, "technology": $0]) }
       Field(title: "Description", value: box.description ?? "", answers: answers, lines: true, fixed: linked != nil) { change("edit_box", ["box_id": box.id, "description": $0]) }
       if let linked {
@@ -1207,8 +1345,12 @@ struct Field: View {
   var lines = false
   /// Read only: what it says comes from elsewhere.
   var fixed = false
+  /// Takes the keys with its words selected, to type over them; then says it has.
+  var focus: (() -> Void)? = nil
   let send: (String) -> Void
   @State private var text = ""
+  @State private var selection: TextSelection?
+  @State private var selectAll = false
   @State private var sent: String?
   @FocusState private var focused: Bool
 
@@ -1227,11 +1369,25 @@ struct Field: View {
     .onAppear { text = value }
     .onChange(of: value) { if !focused { text = value } }
     .onChange(of: answers) { sent = nil; if !focused { text = value } }
-    .onChange(of: focused) { _, now in if !now { commit() } }
+    .onChange(of: focused) { _, now in
+      if !now { commit() }
+      // Its words selected once it has the keys: set before, the field dropped the selection.
+      else if selectAll {
+        selectAll = false
+        selection = TextSelection(range: text.startIndex..<text.endIndex)
+      }
+    }
+    .task(id: focus == nil) {
+      guard let focus else { return }
+      text = value
+      selectAll = true
+      focused = true
+      focus()
+    }
   }
 
   private var field: some View {
-    TextField(title, text: $text, prompt: Text("None"), axis: lines ? .vertical : .horizontal)
+    TextField(title, text: $text, selection: $selection, prompt: Text("None"), axis: lines ? .vertical : .horizontal)
       .lineLimit(lines ? 1...8 : 1...1)
       .multilineTextAlignment(.leading)
       .focused($focused)

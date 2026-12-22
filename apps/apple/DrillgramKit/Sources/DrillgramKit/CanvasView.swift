@@ -194,7 +194,11 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     scroll.contentInset = UIEdgeInsets(top: max(0, (bounds.height - size.height) / 2), left: max(0, (bounds.width - size.width) / 2), bottom: 0, right: 0)
   }
 
+  /// A tap on the canvas, whatever it selects: the phone's inspector put away comes back.
+  public var onTap: (() -> Void)?
+
   @objc private func tapped(_ tap: UITapGestureRecognizer) {
+    onTap?()
     let at = tap.location(in: content)
     let hit = scene.hit(CGPoint(x: at.x + scene.bounds.minX, y: at.y + scene.bounds.minY))
     select(hit)
@@ -344,7 +348,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     layoutIfNeeded()
     // Said after this pass: SwiftUI asks for this update, and a state is not to change inside it.
     select(kept, telling: false)
-    DispatchQueue.main.async { [weak self] in self?.onSelect?(kept) }
+    DispatchQueue.main.async { [weak self] in self?.onSelect?(self?.selected) }
     guard let old, !UIAccessibility.isReduceMotionEnabled else { return }
     old.frame = stage.frame
     old.isUserInteractionEnabled = false
@@ -749,7 +753,11 @@ final class MinimapView: UIView {
     }
   }
 
+  /// A tap on the canvas, whatever it selects: the phone's inspector put away comes back.
+  public var onTap: (() -> Void)?
+
   @objc private func tapped(_ tap: UITapGestureRecognizer) {
+    onTap?()
     onMove?(tap.location(in: self).applying(place.inverted()), true)
   }
 

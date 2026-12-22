@@ -24,9 +24,11 @@ fn is_size(value: Option<&Value>) -> bool {
 
 /// `isSvgColour`: `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, or a name of 3 to 20 letters.
 pub fn is_svg_colour(value: Option<&Value>) -> bool {
-    let Some(text) = value.and_then(Value::as_str) else {
-        return false;
-    };
+    value.and_then(Value::as_str).is_some_and(is_colour)
+}
+
+/// The same of a text.
+pub(crate) fn is_colour(text: &str) -> bool {
     match text.strip_prefix('#') {
         Some(hex) => {
             matches!(hex.len(), 3 | 4 | 6 | 8) && hex.bytes().all(|b| b.is_ascii_hexdigit())
@@ -57,6 +59,11 @@ fn is_image(href: &str) -> bool {
         && body
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'+' || b == b'/')
+}
+
+/// Whether an image's address is one a drawing may hold: its own, and not too large.
+pub(crate) fn is_own_image(href: &str) -> bool {
+    js::length(href) <= LARGEST_IMAGE && is_image(href)
 }
 
 fn opacity_ok(part: &Map<String, Value>) -> bool {
@@ -119,7 +126,10 @@ fn part_ok(value: &Value) -> bool {
                 && is_number(part.get("y"))
                 && is_size(part.get("width"))
                 && is_size(part.get("height"))
-                && text_within(part.get("href"), LARGEST_IMAGE).is_some_and(is_image)
+                && part
+                    .get("href")
+                    .and_then(Value::as_str)
+                    .is_some_and(is_own_image)
                 && opacity_ok(part)
         }
         _ => false,

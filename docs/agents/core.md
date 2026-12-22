@@ -58,6 +58,8 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    run (`corpus/recordWeb.config.ts`) writes what the web app's test of the import reads, each with
    its format, to `corpus/out/imports/`. The D2 and the Compose files they read go to
    `corpus/out/d2/` and `corpus/out/compose/`.
+   The drawings go to `corpus/out/excalidraw/` and `drawio/`, every XML document to `xml/`, every PNG
+   asked for its diagram to `png/` and every stream unpacked to `packed/`.
    The scenes are a corpus of their own (#112): `pnpm scene:record` in `apps/web`, after this
    one, writes the scene of every view of every example and of every workspace of `corpus/out/`
    (`sceneOfView`, about 26,000, 1 GB with what follows, a minute) and its display list
@@ -210,7 +212,7 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    up to 50,000 deep, 2,000 boxes of each kind, and what is left. `IMPORT_COUNTS=1` prints what was compared, from
    which the floors are set, and the times of the large texts; `2` prints the lines and refusals.
    `importsD2.spec.ts` and `importsCompose.spec.ts` hold D2 and Docker Compose the same way, with
-   the harness all three share in `importCompare.ts`: the texts and their generators are in
+   the harness all three share in `importCompare.ts` (what the web app answers: `readByApp.ts`): the texts and their generators are in
    `d2Texts.ts` and `composeTexts.ts`, the lines and refusals in `d2Lines.ts` and `composeLines.ts`,
    with texts for what the seeded ones come to seldom. The seeded D2 is of four kinds (as people
    write it, everything the language has, sequence diagrams, our own export), the Compose files of
@@ -224,6 +226,14 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    its files), matching or just missing, wherever a line may stand: mutants of a pattern that the
    grammars never told apart are told apart by these. A text counts for the kind the reference
    reads it as; the lines and refusals are in `plantumlLines.ts`, both ways.
+   `js/__tests__/imports.drawings.spec.ts` does the same for the drawings, against `byApp`
+   (`readByApp.ts`: the tool's readers in the order it asks them): the drawings the tests read and
+   the journeys and the web app's specs make, worked out from their files (`drawingTexts.ts`); 6,000
+   seeded ones each of Excalidraw's (`excalidrawTexts.ts`) and draw.io's (`drawioTexts.ts`), made as
+   somebody draws and with what those tools never write; broken variants of all. On their own: XML
+   against `parseXml` (`xmlTexts.ts`, 20,000 documents, each broken once too), PNGs whole and broken
+   against `drawioOfPng`, and DEFLATE streams of every kind of block, which are packed into a PNG,
+   since what it says is what the stream unpacks to. `drawingLines.ts` holds the lines and refusals.
 15. `js/__tests__/courses.spec.ts`: the functions of the courses' steps (`src/tutorial/`, below)
    against those in TypeScript. The web app's own specs of the C4 course's modules and of the
    fixture run in it as they are, each check, solution and pick they call asked of the core too;
@@ -1004,7 +1014,9 @@ languages. Read so far is every kind of diagram of Mermaid's
 (`mermaid/`: C4, flowcharts, class, state and sequence diagrams, and the communication diagrams the
 export writes) and of PlantUML's (`plantuml/`: class and object diagrams, use cases, components and
 deployments, activities, sequence, state and timing diagrams), a file for each of the reference's, D2
-(`d2/`) and Docker Compose (`compose.rs`); a text of any other language is `{unported}`.
+(`d2/`), Docker Compose (`compose.rs`), Excalidraw's drawings (`excalidraw/`: a file, a copy, a note of
+its plugin for Obsidian) and draw.io's diagrams (`drawio/`: a file, a copied model, an SVG that holds
+its file). A text of XMI is `{unported}`.
 
 **PlantUML's reader** takes a text named `plantuml` and one that opens with `@start…`, whatever the
 format named, as the tool does; only `xmi` and draw.io's come before it. Its answer has the shape of
@@ -1027,15 +1039,36 @@ line, and what is right it reads by rules of its own where YAML leaves them open
 both. When the web app moves to a newer version of the package, `importsCompose.spec.ts` says what
 changed.
 
-**The next reader** is a file or a folder beside `mermaid/` and a line in `read_text` (`mod.rs`),
-which asks what a text is in the order of the tool, then of `readDiagramText`. It gives a `Read` (the diagram as JSON
-built with `Fields`, in the order the reference sets its keys; what is left out, in words; the
-language), or a `Stop`: refused, in the reference's words with its line, or not ported. What all
+A drawing answers as a text does, `{diagram, from, left, report}`: the reference counts what it
+leaves out by kind and says it in words only in its report, so `left` is the parts of that. The
+diagram a `.drawio.png` carries is asked for first, `core.imports.drawioOfPng(bytes)`
+(`import_drawio_png`), and its text then read as `drawio`, as the dialog does. The bytes go across
+as they are: in JSON they would be base64, a third more, copied and decoded again.
+
+**The next reader** is a file or a folder beside these and a line in `read_text` (`mod.rs`),
+which asks what a text is in the order of the tool, then of `readDiagramText`. It gives a `Read` (the
+diagram as JSON built with `Fields`, in the order the reference sets its keys; what is left out, in
+words; the language; the words of the report), or a `Stop`: refused, in the reference's words with its line, or not ported. What all
 share: `pattern.rs`, `report.rs` (what is left out, one and more, and the words of the whole
 report), `sniff.rs` (what a text is), `colours.rs`, `members.rs` (attributes and operations of a
 classifier), `outline.rs` (the interaction a communication diagram keeps in a comment, D2's too)
-and `validate.rs` (`validateDiagram`). Then it gets a spec, texts and lines of its own beside
-those of D2, on `importCompare.ts`.
+and `validate.rs` (`validateDiagram`); for drawings `drawn.rs` (figures kept as drawn, J181, text
+that Markdown shows as it is, ids, the report) with `turning.rs` (`sin` and `cos` as V8 computes
+them, to the last bit); for files in XML `xml/` (below). Then it gets a spec, texts and lines of
+its own beside those of D2, on `importCompare.ts`.
+
+- **XML** (`xml/`, `parseXml` of `uml/xmiDom.ts`) is what draw.io's reader and the XMI reader to
+  come stand on: `xml::parse(text)` gives a `Document` of elements by their place, with namespace,
+  local name, attributes in order, text, children, parent and what XMI says of them, or the
+  reference's refusal with its line. The reference's grammar is that of fast-xml-parser, whose
+  answers are followed in code of our own: `check.rs` as its check for well-formedness, `read.rs` as
+  its parser, which take things XML forbids (`<!x>` is an element, a closing tag of another name
+  that passes the check closes what is open, entities are read in CDATA too). `core.imports.xml`
+  asks for it alone, for the comparison.
+- **What is packed** is held to a size before it fills the memory: a page or a PNG's text to 64 MB,
+  the pages read together to 32 MB, one packed page to 500,000 tags, an XML document to two
+  million, Excalidraw's packed note to its own limit. Beyond is `{unported}`; the reference goes on
+  until its engine ends it.
 
 - **Patterns.** The reference's readers are regular expressions, some hundred here and several
   hundred in the other languages. `pattern!(r"…", "i")` takes one letter for letter, so the two can be
@@ -1054,7 +1087,8 @@ those of D2, on `importCompare.ts`.
   400 deep, in YAML about 190 lists and maps; and D2 whose globs or `vars` double without end is
   given up after a number of steps, where the reference runs until the page is out of memory. In
   YAML it is also for version 1.1, the tags beyond the core schema (`!!set`, `!!binary`) and a key
-  that is a list or a map.
+  that is a list or a map. So do frames, cells and containers more than 1,000 deep in a drawing, and
+  a field of Excalidraw's of a type it never writes, at which JavaScript throws in words of its own.
 - **What grows without end** in a few lines of PlantUML is stopped too: a text of the preprocessor
   that names itself twice (`!$a = $a$a`) after 16 MB put in, the flows of an activity, which double
   at each `split` or connector, after 200,000. The reference goes on until its memory is at its end.
@@ -1064,9 +1098,10 @@ those of D2, on `importCompare.ts`.
   name is no id of ours (`my-state`) loses its regions. In Compose, of two `services` the names are
   those of the first and what they say that of the last, a service named `" web "` in quotes "is no
   map", and an anchor named a thousand times is refused as an attack, without a line.
-  In PlantUML, `class A : B` and `package A
-  extends B {` lose what follows the name without a word, and a port named again outside its box
-  makes a diagram that the reference's own check refuses.
+  In PlantUML, `class A : B` and `package A extends B {` lose what follows the name without a word, and a port named again outside its box
+  makes a diagram that the reference's own check refuses. In drawings, a group `g` and an element
+  `group:g` of Excalidraw's get one id, and a class of draw.io's whose keyword is `«constructor»`
+  loses its UML data.
 
 ## The layout engine in the core (#119)
 

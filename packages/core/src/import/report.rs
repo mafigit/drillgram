@@ -94,7 +94,7 @@ fn came_text(diagram: &Value) -> String {
 }
 
 /// `keptAsDrawnText` (svgDrawing.ts).
-fn kept_as_drawn(drawn: usize) -> String {
+pub(crate) fn kept_as_drawn(drawn: usize) -> String {
     match drawn {
         0 => String::new(),
         1 => {

@@ -186,11 +186,7 @@ fn finished(source: Source, mut diagram: Value, mut left: Tally) -> Result<Read,
         )));
     }
     left.add(source.left);
-    Ok(Read {
-        diagram,
-        left: left.words(),
-        from: "PlantUML",
-    })
+    Ok(Read::text(diagram, left.words(), "PlantUML"))
 }
 
 /// A text of a diagram as it reads; one that would be empty without its markup stays as written.

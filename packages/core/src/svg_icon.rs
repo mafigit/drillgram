@@ -84,7 +84,7 @@ pub(crate) fn sanitise_svg(text: &str) -> Result<String, Unclean> {
 }
 
 /// `Number(text)` of a text without spaces: decimal, `Infinity`, or one of the bases with a prefix.
-fn number(text: &str) -> Option<f64> {
+pub(crate) fn number(text: &str) -> Option<f64> {
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
     for (prefix, base) in [("0x", 16), ("0o", 8), ("0b", 2)] {
         let said = text.get(..2).filter(|p| p.eq_ignore_ascii_case(prefix));

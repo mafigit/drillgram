@@ -6,15 +6,19 @@
 //! Every reader gives a `Read` or a `Stop`, and may give up (`pattern::give_up`) where the
 //! reference does what the core cannot say: the answer is then `{ "unported": why }`, never a guess.
 //! Read so far: every kind of diagram of Mermaid's (`mermaid/`) and of PlantUML's (`plantuml/`) that
-//! the reference reads, D2 (`d2/`) and Docker Compose (`compose.rs`, its YAML in `yaml/`). The next
-//! reader (XMI, Excalidraw, draw.io) is a file or a folder beside them and a line in `read_text`;
-//! what they share is here: `pattern` (JavaScript's regular expressions), `sniff` (what a text is),
-//! `colours`, `members` (a classifier's features), `outline` (a communication diagram's
-//! interaction), `validate` and `report`.
+//! the reference reads, D2 (`d2/`), Docker Compose (`compose.rs`, its YAML in `yaml/`), Excalidraw's
+//! drawings (`excalidraw/`) and draw.io's diagrams (`drawio/`). The next reader (XMI) is a file or a
+//! folder beside them and a line in `read_text`; what they share is here: `pattern` (JavaScript's
+//! regular expressions), `sniff` (what a text is), `colours`, `members` (a classifier's features),
+//! `outline` (a communication diagram's interaction), `validate`, `report`, `xml` (an XML document,
+//! for draw.io and XMI) and `drawn` (figures kept as drawn).
 
 mod colours;
 mod compose;
 mod d2;
+mod drawio;
+mod drawn;
+mod excalidraw;
 mod members;
 mod mermaid;
 mod outline;
@@ -22,7 +26,9 @@ mod pattern;
 mod plantuml;
 mod report;
 mod sniff;
+mod turning;
 mod validate;
+mod xml;
 mod yaml;
 
 use serde::Deserialize;
@@ -39,6 +45,20 @@ struct Read {
     left: Vec<String>,
     /// The language it was read as, which may be another than the one named.
     from: &'static str,
+    /// The words of the whole report: what came in, how, and what was left out.
+    report: String,
+}
+
+impl Read {
+    /// Of a text, whose report is the model's `textReportText`.
+    fn text(diagram: Value, left: Vec<String>, from: &'static str) -> Self {
+        Self {
+            report: report::text_report(&diagram, &left),
+            diagram,
+            left,
+            from,
+        }
+    }
 }
 
 /// Why a reader stopped.
@@ -186,22 +206,18 @@ fn quoted_start(text: &str) -> String {
 /// What the tool `import_diagram` reads a text as: the reader of the format named or of what the
 /// text is, in the order it asks, then `readDiagramText`.
 fn read_text(format: &str, text: &str) -> Result<Read, Stop> {
-    let unported = |what: &str| Err(Stop::Unported(what.to_owned()));
     let named = || Err(Stop::Unported(format!("the format {format}")));
-    if matches!(format, "xmi" | "drawio") {
+    if format == "xmi" {
         return named();
     }
-    if sniff::is_drawio(text) {
-        return unported("a diagram of draw.io's");
+    if format == "drawio" || sniff::is_drawio(text) {
+        return drawio::read(text);
     }
     if format == "plantuml" || sniff::is_plantuml(text) {
         return plantuml::read(text);
     }
-    if format == "excalidraw" {
-        return named();
-    }
-    if sniff::is_excalidraw(text) {
-        return unported("an Excalidraw drawing");
+    if format == "excalidraw" || sniff::is_excalidraw(text) {
+        return excalidraw::read(text);
     }
     if !matches!(format, "mermaid" | "d2" | "compose") {
         return named();
@@ -219,21 +235,17 @@ fn read_text(format: &str, text: &str) -> Result<Read, Stop> {
         return Err(Stop::whole("This is SysML v2 text: import it as SysML v2."));
     }
     if format == "compose" {
-        return Ok(Read {
-            diagram: compose::read(text)?,
-            left: Vec::new(),
-            from: "Docker Compose",
-        });
+        return Ok(Read::text(
+            compose::read(text)?,
+            Vec::new(),
+            "Docker Compose",
+        ));
     }
-    let (made, from) = match mermaid::read(format, text)? {
-        Some(made) => (made, "Mermaid"),
-        None => (d2::read(text)?, "D2"),
-    };
-    Ok(Read {
-        diagram: made.0,
-        left: made.1,
-        from,
-    })
+    if let Some((diagram, left)) = mermaid::read(format, text)? {
+        return Ok(Read::text(diagram, left, "Mermaid"));
+    }
+    let (diagram, left) = d2::read(text)?;
+    Ok(Read::text(diagram, left, "D2"))
 }
 
 /// `{format, text}` → `{read: {diagram, from, left, report}}`, `{refused: words}` or `{unported:
@@ -257,18 +269,45 @@ pub fn read_json(input: &str) -> String {
     };
     begin();
     let read = read_text(&asked.format, &asked.text);
+    answered(read.map(|read| {
+        let Read {
+            diagram,
+            left,
+            from,
+            report,
+        } = read;
+        json!({ "diagram": diagram, "from": from, "left": left, "report": report })
+    }))
+}
+
+/// An XML document → `{read: {ns, local, attributes, children, text, type?, id?, idref?}}`,
+/// `{refused: words, line?}` or `{unported: why}`: what the readers of draw.io and XMI stand on, on
+/// its own. The reference says the line of a mistake beside its words, not in them.
+pub fn xml_json(text: &str) -> String {
+    begin();
+    match xml::parse(text) {
+        Err(Stop::Refused {
+            words,
+            line: Some(line),
+        }) if given_up().is_none() => json!({ "refused": words, "line": line }).to_string(),
+        read => answered(read.map(|document| document.json())),
+    }
+}
+
+/// A PNG as draw.io saves it → `{read: text}`, the file of draw.io's it carries, for `read_json` to
+/// read; `{refused: words}` or `{unported: why}`.
+pub fn drawio_of_png_json(bytes: &[u8]) -> String {
+    begin();
+    answered(drawio::drawio_of_png(bytes).map(Value::from))
+}
+
+/// What a reading ends in, as the text that is answered.
+fn answered(read: Result<Value, Stop>) -> String {
     if let Some(why) = given_up() {
         return json!({ "unported": why }).to_string();
     }
     match read {
-        Ok(Read {
-            diagram,
-            left,
-            from,
-        }) => {
-            let report = report::text_report(&diagram, &left);
-            json!({ "read": { "diagram": diagram, "from": from, "left": left, "report": report } })
-        }
+        Ok(read) => json!({ "read": read }),
         Err(Stop::Refused {
             words,
             line: Some(line),

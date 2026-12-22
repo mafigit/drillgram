@@ -985,3 +985,22 @@ pub unsafe extern "C" fn layout_route(ptr: *const u8, len: usize) -> u64 {
 pub unsafe extern "C" fn layout_arrange(ptr: *const u8, len: usize) -> u64 {
     unsafe { ask(ptr, len, crate::layout::arrange_json) }
 }
+
+/// The text of an XML document itself → the document.
+///
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn import_xml(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::import::xml_json) }
+}
+
+/// The bytes of a PNG themselves → the text of the draw.io diagram it carries.
+///
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the PNG.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn import_drawio_png(ptr: *const u8, len: usize) -> u64 {
+    let png = unsafe { std::slice::from_raw_parts(ptr, len) };
+    answer(crate::import::drawio_of_png_json(png))
+}

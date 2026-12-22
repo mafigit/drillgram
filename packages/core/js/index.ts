@@ -353,7 +353,7 @@ export interface Core {
   courses: CoreCourses
   /** SysML v2's textual notation, read as the model's `sysml-text` entry reads it (#119). */
   sysml: CoreSysml
-  /** Texts of other tools read as the import reads them (#119): Mermaid's, PlantUML's, D2 and Docker Compose so far. */
+  /** Texts of other tools read as the import reads them (#119): Mermaid's, PlantUML's, D2, Docker Compose, Excalidraw's drawings and draw.io's diagrams so far. */
   imports: CoreImports
 }
 
@@ -365,8 +365,32 @@ export interface CoreImports {
    * PlantUML's is read as that), each thing that is left out or read as something else, and what the
    * tool says of it (`textReportText`); or why not, in the reference's words. `{unported}` for a
    * language the core does not read yet, and where the reference's answer depends on its engine.
+   *
+   * A drawing of Excalidraw's or a diagram of draw.io's, named so or as any other format, answers the
+   * same way (`readExcalidraw`, `readDrawio`): `from` is `Excalidraw` or `draw.io`, `report` the
+   * words of its own report, and `left` its parts, which the reference counts by kind and says only
+   * there. Pictures a file holds come in the diagram; what is given by an address is never asked for.
    */
   read(format: string, text: string): { read: { diagram: unknown; from: string; left: string[]; report: string } } | { refused: string } | { unported: string }
+  /**
+   * The text of the draw.io file a `.drawio.png` carries (`drawioOfPng`), for `read('drawio', …)`, or
+   * why there is none. The PNG's bytes go across as they are: as text they would be a third larger.
+   */
+  drawioOfPng(png: Uint8Array): { read: string } | { refused: string } | { unported: string }
+  /** An XML document as its tree (`parseXml` of `uml/xmiDom.ts`), as the readers of draw.io and XMI take it, or why it is none, with the line where the reference names one: to be compared on its own. */
+  xml(text: string): { read: XmlElement } | { refused: string; line?: number } | { unported: string }
+}
+
+/** An element of an XML document (`XmiElement`), without the way up. */
+export interface XmlElement {
+  ns: string
+  local: string
+  attributes: Record<string, string>
+  children: XmlElement[]
+  text: string
+  id?: string
+  type?: string
+  idref?: string
 }
 
 /** Where a SysML text does not read (`SysmlSyntaxError`): line and column from 1, the offset from 0, in UTF-16 code units. */
@@ -932,6 +956,8 @@ interface CoreExports {
   sysml_view_edit(pointer: number, length: number): bigint
   sysml_diagram(pointer: number, length: number): bigint
   import_read(pointer: number, length: number): bigint
+  import_drawio_png(pointer: number, length: number): bigint
+  import_xml(pointer: number, length: number): bigint
   layout_snap(pointer: number, length: number): bigint
   layout_route(pointer: number, length: number): bigint
   layout_arrange(pointer: number, length: number): bigint
@@ -949,7 +975,7 @@ export async function loadCore(source: BufferSource | Response | PromiseLike<Res
   const decoder = new TextDecoder()
 
   function ask(call: (pointer: number, length: number) => bigint, request: unknown): string {
-    const input = encoder.encode(typeof request === 'string' ? request : JSON.stringify(request))
+    const input = request instanceof Uint8Array ? request : encoder.encode(typeof request === 'string' ? request : JSON.stringify(request))
     const pointer = core.alloc(input.length)
     new Uint8Array(core.memory.buffer, pointer, input.length).set(input)
     const packed = BigInt.asUintN(64, call(pointer, input.length))
@@ -1164,6 +1190,8 @@ export async function loadCore(source: BufferSource | Response | PromiseLike<Res
     },
     imports: {
       read: (format, said) => answered(ask(core.import_read, { format, text: said })),
+      drawioOfPng: (png) => answered(ask(core.import_drawio_png, png)),
+      xml: (said) => answered(ask(core.import_xml, said)),
     },
   }
 }

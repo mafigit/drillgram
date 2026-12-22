@@ -254,7 +254,7 @@ pub(crate) fn is_time(value: Option<&Value>) -> bool {
 
 /// Whether two values are the same as JSON text: `JSON.stringify(a) === JSON.stringify(b)`, where
 /// the order of an object's keys counts.
-fn same_json(a: &Value, b: &Value) -> bool {
+pub(crate) fn same_json(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Number(x), Value::Number(y)) => x.as_f64() == y.as_f64(),
         (Value::Array(x), Value::Array(y)) => {

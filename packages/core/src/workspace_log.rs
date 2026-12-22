@@ -1,0 +1,1241 @@
+//! The client of a workspace's change log (#120): `WorkspaceLog` of apps/web (lib/workspaceLog.ts)
+//! as a state machine. The server's log is the truth, and the editor works on a history made from
+//! it: a change shows at once and is then written, in order, one request at a time; what is not
+//! written yet waits in the outbox; what others say directly shows until the server has its word.
+//!
+//! It does nothing itself: no request, no clock, no id of its own making. An input ([`Input`])
+//! gives what the client is to do, in order ([`Output`]); requests and waits are numbered, and
+//! their answers are inputs that name the number. docs/agents/core.md ("The log of a workspace")
+//! is the protocol.
+//!
+//! Where the reference waits for a promise of its own (`await this.reload()`), other code of the
+//! page may run before it goes on, and give an input. There the machine stops too, and says so
+//! ([`Output::GoOn`]): it goes on when it is told ([`Input::GoOn`]).
+
+use std::cell::RefCell;
+use std::collections::HashSet;
+use std::sync::Arc;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+
+use crate::event::{Applied, NotApplied};
+use crate::history::{History, MAX_LOG};
+use crate::model::Workspace;
+use crate::workspace_change::{Kept, nothing, shown};
+
+/// `MAX_BATCH`: the server takes this many entries in one request.
+const MAX_BATCH: usize = 500;
+/// `THEIRS_WAIT`: how long a change waits for the server's word on changes of others it was made after (J134).
+const THEIRS_WAIT: u64 = 1500;
+
+/// An entry as the server gives it, with its number in the log.
+#[derive(Clone, Debug, Deserialize)]
+struct ServerEntry {
+    seq: u64,
+    entry: Value,
+}
+
+/// What a client gives a log.
+#[derive(Debug, Deserialize)]
+#[serde(tag = "do", rename_all = "camelCase")]
+enum Input {
+    /// A change (`dispatch`); `confirm`: the client is told whether its entry reached the log (`dispatchSaved`).
+    Change {
+        event: Value,
+        at: String,
+        id: String,
+        by: Option<String>,
+        #[serde(default)]
+        confirm: bool,
+    },
+    Comment {
+        event: Value,
+        at: String,
+        id: String,
+    },
+    /// `goTo`, `goToSaved`.
+    Move {
+        position: f64,
+        id: String,
+        #[serde(default)]
+        confirm: bool,
+    },
+    Restore {
+        id: String,
+    },
+    /// A history from elsewhere, brought into this workspace, which is empty.
+    Bring {
+        base: Value,
+        log: Vec<Value>,
+        cursor: usize,
+        now: String,
+        ids: Vec<String>,
+    },
+    Pull,
+    Clear,
+    /// What the log kept, as the server passed it on.
+    Received {
+        head: u64,
+        entries: Vec<ServerEntry>,
+    },
+    /// Changes of another browser, which came from it directly.
+    Tentative {
+        after: u64,
+        entries: Vec<Value>,
+    },
+    /// The answers to requests.
+    Read {
+        request: u64,
+        head: u64,
+        entries: Vec<ServerEntry>,
+    },
+    Appended {
+        request: u64,
+        ok: bool,
+        head: u64,
+    },
+    Cleared {
+        request: u64,
+        head: u64,
+    },
+    /// A request that failed: refused with a status, or not answered.
+    #[serde(rename_all = "camelCase")]
+    Failed {
+        request: u64,
+        status: Option<f64>,
+        #[serde(default)]
+        sign_in_ended: bool,
+    },
+    Waited {
+        wait: u64,
+    },
+    GoOn,
+}
+
+/// What the user is to be told.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum Problem {
+    Offline,
+    SignInEnded,
+    Online,
+    Conflict,
+    SignedOut,
+    ReadOnly,
+    Gone,
+}
+
+/// What the client is to do.
+#[derive(Debug, Serialize)]
+#[serde(tag = "do", rename_all = "camelCase")]
+enum Output {
+    /// The outbox holds the first `keep` of the entries saved last, then `put`.
+    Save {
+        after: u64,
+        keep: usize,
+        put: Vec<Value>,
+    },
+    Show(Map<String, Value>),
+    Append {
+        request: u64,
+        after: u64,
+        entries: Vec<Value>,
+    },
+    Read {
+        request: u64,
+        after: u64,
+    },
+    Clear {
+        request: u64,
+    },
+    Wait {
+        wait: u64,
+        milliseconds: u64,
+    },
+    Tell {
+        problem: Problem,
+    },
+    Saved {
+        id: String,
+    },
+    Declined {
+        id: String,
+    },
+    Settled,
+    Pulled,
+    GoOn {
+        turns: u8,
+    },
+    Stuck {
+        request: u64,
+    },
+    Unported {
+        why: String,
+    },
+}
+
+/// How a request failed.
+#[derive(Clone, Copy, Debug)]
+struct Failure {
+    request: u64,
+    status: Option<f64>,
+    sign_in_ended: bool,
+}
+
+/// Where the writing is (`flush`): what it waits for.
+#[derive(Debug)]
+enum Writing {
+    Idle,
+    /// The server's word on the changes of others shown, or the end of the wait.
+    Theirs {
+        wait: u64,
+    },
+    /// `lookAhead`.
+    LookAhead {
+        request: u64,
+    },
+    Append {
+        request: u64,
+        batch: Vec<Value>,
+    },
+    /// `catchUp`: what the log holds that this browser has not seen.
+    CatchUp {
+        request: u64,
+    },
+    /// `reload`, and what is told once it is done.
+    Reload {
+        request: u64,
+        then: Problem,
+    },
+    /// Before a request is tried again.
+    Backoff {
+        wait: u64,
+    },
+    /// The client goes on with it once what waits in its page has run.
+    Between(Next),
+    /// A failure nobody meets: `flush` threw, and `busy` stays.
+    Stuck,
+}
+
+/// What comes when the client goes on.
+#[derive(Clone, Copy, Debug)]
+enum Next {
+    /// The wait for the word on theirs is over.
+    AfterTheirs,
+    Append,
+    /// What is told once the log was read anew.
+    Tell(Problem),
+    /// The next batch, when something waits.
+    Turn,
+    Failed(Failure),
+    Stuck {
+        request: u64,
+    },
+}
+
+/// Changes of others that came directly, with the entry they were written after.
+struct Theirs {
+    after: u64,
+    entries: Vec<Value>,
+}
+
+pub struct Log {
+    who: Option<String>,
+    /// The number of the newest entry the server is known to have.
+    head: u64,
+    /// Entries the server does not have yet, in order.
+    pending: Vec<Value>,
+    /// How many of the first of `pending` are as they were saved last.
+    saved: usize,
+    /// What the editor shows.
+    history: History,
+    /// `history` without what is not written yet: the server's log as far as it is known.
+    base: History,
+    theirs: Vec<Theirs>,
+    /// No more writing: the session is over or the workspace is gone.
+    stopped: bool,
+    /// The server said it has entries up to this one, while a change was on its way.
+    behind: u64,
+    /// Entries whose maker waits to hear of them, in order.
+    confirm: Vec<String>,
+    writing: Writing,
+    /// Requests that failed one after the other since the writing began.
+    failures: u32,
+    /// The read of a `pull` on its way.
+    looking: Option<u64>,
+    /// Told to look again meanwhile.
+    look_again: bool,
+    /// Requests to clear on their way.
+    clears: Vec<u64>,
+    /// The number of the last request or wait.
+    number: u64,
+    outputs: Vec<Output>,
+}
+
+/// The id of an entry, as a set of the reference tells it from others: text by its text, none by
+/// being absent, anything else by its JSON.
+fn id_of(entry: &Value) -> Option<String> {
+    match entry.get("id") {
+        None => None,
+        Some(Value::String(id)) => Some(id.clone()),
+        Some(other) => Some(format!("\0{other}")),
+    }
+}
+
+fn ids_of<'a>(entries: impl IntoIterator<Item = &'a Value>) -> HashSet<Option<String>> {
+    entries.into_iter().map(id_of).collect()
+}
+
+fn entries_of(kept: Vec<ServerEntry>) -> Vec<Value> {
+    kept.into_iter().map(|kept| kept.entry).collect()
+}
+
+impl Log {
+    /// `WorkspaceLog.open`, the server's log and the outbox read: what a reload left unwritten is
+    /// taken up. With the history to show.
+    fn open(opening: Opening) -> Applied<(Log, Map<String, Value>)> {
+        let Opening {
+            who,
+            head,
+            entries,
+            waiting,
+        } = opening;
+        let mut base = History::empty();
+        let (seqs, entries): (Vec<u64>, Vec<Value>) =
+            entries.into_iter().map(|k| (k.seq, k.entry)).unzip();
+        base.replay(&entries)?;
+        let mut log = Log {
+            who,
+            head,
+            pending: Vec::new(),
+            saved: 0,
+            history: base.clone(),
+            base,
+            theirs: Vec::new(),
+            stopped: false,
+            behind: 0,
+            confirm: Vec::new(),
+            writing: Writing::Idle,
+            failures: 0,
+            looking: None,
+            look_again: false,
+            clears: Vec::new(),
+            number: 0,
+            outputs: Vec::new(),
+        };
+        if let Some(left) = waiting {
+            let mine = ids_of(&left.entries);
+            let since: Vec<Option<String>> = seqs
+                .iter()
+                .zip(&entries)
+                .filter(|(seq, _)| **seq > left.after)
+                .map(|(_, entry)| id_of(entry))
+                .collect();
+            if since.iter().any(|id| !mine.contains(id)) {
+                // Somebody else went on from where these entries began: they do not fit any more.
+                log.keep();
+                log.tell(Problem::Conflict);
+            } else {
+                let arrived: HashSet<Option<String>> = since.into_iter().collect();
+                log.pending = left.entries;
+                log.pending.retain(|entry| !arrived.contains(&id_of(entry)));
+                log.history.replay(&log.pending)?;
+                log.keep();
+                log.flush();
+            }
+        }
+        let first = shown(&nothing(), Kept::NOTHING, true, &log.history);
+        Ok((log, first))
+    }
+
+    /// An input. `Err`: a change that is not made, and nothing changed.
+    fn give(&mut self, input: Input) -> Applied<()> {
+        let taken = match input {
+            Input::Change {
+                event,
+                at,
+                id,
+                by,
+                confirm,
+            } => return self.change(&event, &at, id, by.as_deref(), confirm),
+            Input::Bring {
+                base,
+                log,
+                cursor,
+                now,
+                ids,
+            } => return self.bring(base, &log, cursor, now, ids),
+            Input::Comment { event, at, id } => {
+                if let Some(entry) = self.history.comment_entry(&event, &at, &id) {
+                    let (here, kept) = (self.here(), self.whole());
+                    self.took(&here, kept, true, entry);
+                }
+                Ok(())
+            }
+            Input::Move {
+                position,
+                id,
+                confirm,
+            } => {
+                self.go_to(position, id, confirm);
+                Ok(())
+            }
+            Input::Restore { id } => {
+                let was = self.here();
+                if let Some(entry) = self.history.restore_entry(&id) {
+                    let kept = self.whole();
+                    self.took(&was, kept, false, entry);
+                }
+                Ok(())
+            }
+            Input::Pull => {
+                self.pull();
+                Ok(())
+            }
+            Input::Clear => {
+                self.decline();
+                self.set_pending(Vec::new());
+                self.keep();
+                let request = self.next();
+                self.clears.push(request);
+                self.outputs.push(Output::Clear { request });
+                Ok(())
+            }
+            Input::Received { head, entries } => self.received(head, entries),
+            Input::Tentative { after, entries } => self.tentative(after, entries),
+            Input::Read {
+                request,
+                head,
+                entries,
+            } => self.read(request, head, entries),
+            Input::Appended { request, ok, head } => self.appended(request, ok, head),
+            Input::Cleared { request, head } => {
+                self.cleared(request, head);
+                Ok(())
+            }
+            Input::Failed {
+                request,
+                status,
+                sign_in_ended,
+            } => {
+                self.failed(Failure {
+                    request,
+                    status,
+                    sign_in_ended,
+                });
+                Ok(())
+            }
+            Input::Waited { wait } => {
+                match self.writing {
+                    Writing::Theirs { wait: waited } if waited == wait => {
+                        self.between(Next::AfterTheirs, 1);
+                    }
+                    Writing::Backoff { wait: waited } if waited == wait => self.turn(),
+                    // A wait that does not matter any more: the server's word came first.
+                    _ => {}
+                }
+                Ok(())
+            }
+            Input::GoOn => {
+                self.go_on();
+                Ok(())
+            }
+        };
+        if let Err(why) = taken {
+            self.give_up(why);
+        }
+        Ok(())
+    }
+
+    /// The workspace shown.
+    fn here(&self) -> Arc<Workspace> {
+        self.history.shared(self.history.cursor())
+    }
+
+    fn next(&mut self) -> u64 {
+        self.number += 1;
+        self.number
+    }
+
+    fn tell(&mut self, problem: Problem) {
+        self.outputs.push(Output::Tell { problem });
+    }
+
+    // What the user does.
+
+    fn change(
+        &mut self,
+        event: &Value,
+        at: &str,
+        id: String,
+        by: Option<&str>,
+        confirm: bool,
+    ) -> Applied<()> {
+        let who = self.who.clone();
+        if confirm && self.stopped {
+            // Refused where it cannot be applied, else declined: nothing is made of it.
+            self.history
+                .clone()
+                .change_entry(event, at, &id, by, who.as_deref())?;
+            self.outputs.push(Output::Declined { id });
+            return Ok(());
+        }
+        let cursor = self.history.cursor();
+        let was = self.here();
+        let Some(entry) = self
+            .history
+            .change_entry(event, at, &id, by, who.as_deref())?
+        else {
+            if confirm {
+                self.outputs.push(Output::Declined { id });
+            }
+            return Ok(());
+        };
+        let type_of = |event: &Value| event.get("type").and_then(Value::as_str).map(str::to_owned);
+        let newest = self.history.log().last().expect("a change was logged");
+        // A label typed right after drawing a line joins the line's change (`History::record`).
+        let joined = type_of(event).as_deref() == Some("connectionLabelled")
+            && type_of(&newest["event"]).as_deref() == Some("connected");
+        let kept = if joined { cursor - 1 } else { cursor };
+        // The oldest change of a full log went into the base.
+        let drop = usize::from(kept + 1 > MAX_LOG);
+        if confirm {
+            self.confirm.push(id);
+        }
+        let kept = Kept {
+            drop,
+            keep: kept - drop,
+            anew: false,
+        };
+        self.took(&was, kept, false, entry);
+        Ok(())
+    }
+
+    fn go_to(&mut self, position: f64, id: String, confirm: bool) {
+        if confirm && self.stopped {
+            self.outputs.push(Output::Declined { id });
+            return;
+        }
+        let was = self.here();
+        let Some(entry) = self.history.move_entry(position, &id) else {
+            if confirm {
+                self.outputs.push(Output::Declined { id });
+            }
+            return;
+        };
+        if confirm {
+            self.confirm.push(id);
+        } else if self.pending.last().is_some_and(|last| {
+            last.get("type").and_then(Value::as_str) == Some("wentTo")
+                && !id_of(last).is_some_and(|id| self.confirm.contains(&id))
+        }) {
+            // A walk along the timeline: only where it ends is worth writing. A place on its way
+            // to the server gets there all the same.
+            self.pending.pop();
+            self.saved = self.saved.min(self.pending.len());
+        }
+        let kept = self.whole();
+        self.took(&was, kept, false, entry);
+    }
+
+    fn bring(
+        &mut self,
+        base: Value,
+        log: &[Value],
+        cursor: usize,
+        now: String,
+        ids: Vec<String>,
+    ) -> Applied<()> {
+        let mut ids = ids.into_iter();
+        let mut id = || {
+            ids.next()
+                .ok_or_else(|| NotApplied::Odd("too few ids for what is brought".into()))
+        };
+        let any = |part: &str| {
+            base["model"][part]
+                .as_array()
+                .is_some_and(|all| !all.is_empty())
+        };
+        if any("objects") || any("connections") {
+            let at = match log.first().and_then(|first| first["at"].as_str()) {
+                Some(at) => at.to_owned(),
+                None => now,
+            };
+            let event = json!({ "type": "workspaceBrought", "workspace": base });
+            self.change(&event, &at, id()?, None, false)?;
+        }
+        for logged in log {
+            let (at, by) = (logged["at"].as_str(), logged["by"].as_str());
+            self.change(&logged["event"], at.unwrap_or_default(), id()?, by, false)?;
+        }
+        let place = self.history.log().len() as f64 - (log.len() as f64 - cursor as f64);
+        self.go_to(place, id()?, false);
+        Ok(())
+    }
+
+    /// All of the log shown is as it was, but for what a restore dropped.
+    fn whole(&self) -> Kept {
+        Kept {
+            drop: 0,
+            keep: self.history.log().len(),
+            anew: false,
+        }
+    }
+
+    /// `took`: the history has the change already.
+    fn took(&mut self, was: &Workspace, kept: Kept, comments: bool, entry: Value) {
+        self.pending.push(entry);
+        self.keep();
+        self.outputs
+            .push(Output::Show(shown(was, kept, comments, &self.history)));
+        self.flush();
+    }
+
+    fn cleared(&mut self, request: u64, head: u64) {
+        self.clears.retain(|&open| open != request);
+        // What was on its way when the log was cleared is refused or gone with it.
+        self.decline();
+        self.set_pending(Vec::new());
+        self.theirs.clear();
+        self.theirs_settled();
+        self.head = head;
+        self.keep();
+        self.base = History::empty();
+        self.show_history(History::empty());
+    }
+
+    // What others write.
+
+    /// `pull`: takes what is new, at once and without a word.
+    fn pull(&mut self) {
+        if self.looking.is_some() {
+            self.look_again = true;
+        } else {
+            self.look();
+        }
+    }
+
+    fn look(&mut self) {
+        self.look_again = false;
+        if self.busy() || self.stopped || !self.pending.is_empty() {
+            return self.looked();
+        }
+        let request = self.next();
+        self.looking = Some(request);
+        self.outputs.push(Output::Read {
+            request,
+            after: self.head,
+        });
+    }
+
+    fn looked(&mut self) {
+        self.looking = None;
+        self.outputs.push(Output::Pulled);
+    }
+
+    fn received(&mut self, head: u64, entries: Vec<ServerEntry>) -> Applied<()> {
+        if self.stopped || head <= self.head {
+            return Ok(());
+        }
+        let follows = entries.first().is_some_and(|e| e.seq == self.head + 1)
+            && entries.last().is_some_and(|e| e.seq == head);
+        // With changes of this browser waiting, only what it shows already: its own were made
+        // after that.
+        let seen = self.pending.is_empty() || {
+            let shown = self.theirs_ids();
+            entries.iter().all(|e| shown.contains(&id_of(&e.entry)))
+        };
+        let sending = matches!(self.writing, Writing::Append { .. });
+        if follows && !sending && self.looking.is_none() && seen {
+            return self.take(head, entries);
+        }
+        self.behind = self.behind.max(head);
+        self.pull();
+        Ok(())
+    }
+
+    /// Entries of the log beyond this browser's head, which come after all it has.
+    fn take(&mut self, head: u64, entries: Vec<ServerEntry>) -> Applied<()> {
+        self.base.replay(&entries_of(entries))?;
+        self.head = head;
+        self.keep();
+        self.show()
+    }
+
+    fn tentative(&mut self, after: u64, entries: Vec<Value>) -> Applied<()> {
+        if self.stopped || after < self.head || entries.is_empty() {
+            return Ok(());
+        }
+        // The same changes sent again, after the log moved on: the later word counts.
+        let ids = ids_of(&entries);
+        self.theirs.retain(|batch| {
+            !batch
+                .entries
+                .iter()
+                .any(|entry| ids.contains(&id_of(entry)))
+        });
+        self.theirs.push(Theirs { after, entries });
+        self.show()
+    }
+
+    fn theirs_ids(&self) -> HashSet<Option<String>> {
+        ids_of(self.theirs.iter().flat_map(|batch| &batch.entries))
+    }
+
+    /// Whether all of these are entries this browser wrote or shows already.
+    fn known(&self, entries: &[ServerEntry]) -> bool {
+        let (mine, theirs) = (ids_of(&self.pending), self.theirs_ids());
+        entries.iter().all(|kept| {
+            let id = id_of(&kept.entry);
+            mine.contains(&id) || theirs.contains(&id)
+        })
+    }
+
+    /// The history shown: the server's log, then what others said directly, then this browser's own.
+    fn show(&mut self) -> Applied<()> {
+        let head = self.head;
+        self.theirs.retain(|batch| batch.after >= head);
+        if self.theirs.is_empty() {
+            self.theirs_settled();
+        }
+        let mut history = self.base.clone();
+        for batch in &self.theirs {
+            history.replay(&batch.entries)?;
+        }
+        history.replay(&self.pending)?;
+        self.show_history(history);
+        Ok(())
+    }
+
+    fn show_history(&mut self, history: History) {
+        let was = self.here();
+        let kept = Kept::between(&self.history, &history);
+        let comments = self.history.comments() != history.comments();
+        self.outputs
+            .push(Output::Show(shown(&was, kept, comments, &history)));
+        self.history = history;
+    }
+
+    /// The changes of others shown are settled by the server: who waited for that goes on.
+    fn theirs_settled(&mut self) {
+        if matches!(self.writing, Writing::Theirs { .. }) {
+            self.between(Next::AfterTheirs, 2);
+        }
+    }
+
+    // What waits, and the writing of it.
+
+    fn set_pending(&mut self, pending: Vec<Value>) {
+        self.pending = pending;
+        self.saved = 0;
+    }
+
+    /// `keep`: the outbox.
+    fn keep(&mut self) {
+        self.outputs.push(Output::Save {
+            after: self.head,
+            keep: self.saved,
+            put: self.pending[self.saved..].to_vec(),
+        });
+        self.saved = self.pending.len();
+    }
+
+    fn busy(&self) -> bool {
+        !matches!(self.writing, Writing::Idle)
+    }
+
+    fn between(&mut self, next: Next, turns: u8) {
+        self.writing = Writing::Between(next);
+        self.outputs.push(Output::GoOn { turns });
+    }
+
+    fn flush(&mut self) {
+        if self.busy() || self.stopped {
+            return;
+        }
+        self.failures = 0;
+        self.turn();
+    }
+
+    /// The next batch, when something waits; else the writing is done.
+    fn turn(&mut self) {
+        if self.pending.is_empty() || self.stopped {
+            self.writing = Writing::Idle;
+            self.outputs.push(Output::Settled);
+            // What the server said it kept meanwhile, beyond what came back to this browser.
+            if self.behind > self.head {
+                self.pull();
+            }
+            return;
+        }
+        // Changes of others shown already, that this browser's own were made after: written once
+        // the server has them, so that these go after them at the first go (J134).
+        if self.theirs.is_empty() {
+            return self.append();
+        }
+        let wait = self.next();
+        self.writing = Writing::Theirs { wait };
+        self.outputs.push(Output::Wait {
+            wait,
+            milliseconds: THEIRS_WAIT,
+        });
+    }
+
+    fn append(&mut self) {
+        let batch = self.pending[..self.pending.len().min(MAX_BATCH)].to_vec();
+        let request = self.next();
+        self.outputs.push(Output::Append {
+            request,
+            after: self.head,
+            entries: batch.clone(),
+        });
+        self.writing = Writing::Append { request, batch };
+    }
+
+    fn ask(&mut self, after: u64) -> u64 {
+        let request = self.next();
+        self.outputs.push(Output::Read { request, after });
+        request
+    }
+
+    fn reload(&mut self, then: Problem) {
+        let request = self.ask(0);
+        self.writing = Writing::Reload { request, then };
+    }
+
+    fn go_on(&mut self) {
+        let Writing::Between(next) = self.writing else {
+            return;
+        };
+        match next {
+            Next::AfterTheirs if self.theirs.is_empty() => self.append(),
+            // The server's word is late: the log is read, so that what it holds already of them
+            // is taken, and this browser's own go after it without a refusal.
+            Next::AfterTheirs => {
+                let request = self.ask(self.head);
+                self.writing = Writing::LookAhead { request };
+            }
+            Next::Append => self.append(),
+            Next::Tell(problem) => {
+                self.tell(problem);
+                self.between(Next::Turn, 1);
+            }
+            Next::Turn => self.turn(),
+            Next::Failed(failure) => self.met(failure),
+            Next::Stuck { request } => {
+                self.writing = Writing::Stuck;
+                self.outputs.push(Output::Stuck { request });
+            }
+        }
+    }
+
+    fn appended(&mut self, request: u64, ok: bool, head: u64) -> Applied<()> {
+        let batch = match &mut self.writing {
+            Writing::Append {
+                request: open,
+                batch,
+            } if *open == request => std::mem::take(batch),
+            _ => return Ok(()),
+        };
+        if self.failures > 0 {
+            self.tell(Problem::Online);
+        }
+        self.failures = 0;
+        if ok {
+            self.wrote(&batch, head)?;
+            self.turn();
+        } else {
+            let request = self.ask(self.head);
+            self.writing = Writing::CatchUp { request };
+        }
+        Ok(())
+    }
+
+    /// `wrote`: these entries are in the server's log.
+    fn wrote(&mut self, batch: &[Value], head: u64) -> Applied<()> {
+        self.base.replay(batch)?;
+        let written = ids_of(batch);
+        // `clear` may have emptied the list meanwhile.
+        let before = self.pending.len();
+        self.pending
+            .retain(|entry| !written.contains(&id_of(entry)));
+        if self.pending.len() != before {
+            self.saved = 0;
+        }
+        self.head = self.head.max(head);
+        self.keep();
+        // Changes of others shown before these: the server has the last word on them now.
+        if !self.theirs.is_empty() {
+            self.show()?;
+        }
+        for id in batch.iter().filter_map(id_of) {
+            if let Some(at) = self.confirm.iter().position(|waits| *waits == id) {
+                self.confirm.remove(at);
+                self.outputs.push(Output::Saved { id });
+            }
+        }
+        Ok(())
+    }
+
+    fn read(&mut self, request: u64, head: u64, entries: Vec<ServerEntry>) -> Applied<()> {
+        if self.looking == Some(request) {
+            // A change was made while the server was asked: it is on its way after the old entry.
+            if !self.busy() && self.pending.is_empty() && head > self.head {
+                self.take(head, entries)?;
+            }
+            if self.look_again {
+                self.look();
+            } else {
+                self.looked();
+            }
+            return Ok(());
+        }
+        match self.writing {
+            Writing::LookAhead { request: open } if open == request => {
+                // Taken when it is all of what this browser shows or wrote.
+                if head > self.head && self.known(&entries) {
+                    self.wrote(&entries_of(entries), head)?;
+                }
+                self.between(Next::Append, 1);
+            }
+            Writing::CatchUp { request: open } if open == request => {
+                if !self.known(&entries) {
+                    // Somebody else was first: theirs is the workspace now.
+                    self.reload(Problem::Conflict);
+                    return Ok(());
+                }
+                // Its own, from a request whose answer got lost, or changes of others it shows
+                // already: its own were made after those, and go after them.
+                self.wrote(&entries_of(entries), head)?;
+                self.head = head;
+                self.keep();
+                self.between(Next::Turn, 1);
+            }
+            Writing::Reload {
+                request: open,
+                then,
+            } if open == request => {
+                // The workspace as the server has it; what was not written is dropped.
+                let mut base = History::empty();
+                base.replay(&entries_of(entries))?;
+                self.decline();
+                self.set_pending(Vec::new());
+                self.head = head;
+                self.keep();
+                self.base = base;
+                self.show()?;
+                self.between(Next::Tell(then), 1);
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn failed(&mut self, failure: Failure) {
+        let Failure { request, .. } = failure;
+        self.clears.retain(|&open| open != request);
+        if self.looking == Some(request) {
+            // Not answered: the next word of the server brings it, or the next change.
+            return self.looked();
+        }
+        match self.writing {
+            Writing::LookAhead { request: open } if open == request => {
+                // Not answered: the append says how things are.
+                self.between(Next::Append, 1);
+            }
+            Writing::Append { request: open, .. } if open == request => self.met(failure),
+            Writing::CatchUp { request: open } if open == request => {
+                self.between(Next::Failed(failure), 1);
+            }
+            Writing::Reload {
+                request: open,
+                then,
+            } if open == request => {
+                // Within the answer to a refusal (403), nobody meets it in the reference.
+                let next = if then == Problem::ReadOnly {
+                    Next::Stuck { request }
+                } else {
+                    Next::Failed(failure)
+                };
+                self.between(next, 2);
+            }
+            _ => {}
+        }
+    }
+
+    /// A request of the writing failed.
+    fn met(&mut self, failure: Failure) {
+        let status = failure.status;
+        if status == Some(401.0) {
+            self.stop(Problem::SignedOut);
+        } else if status == Some(404.0) {
+            self.stop(Problem::Gone);
+        } else if status == Some(403.0) {
+            self.reload(Problem::ReadOnly);
+        } else {
+            // The server did not answer, or not as a server that is well: once more, later.
+            if self.failures == 0 {
+                self.tell(if failure.sign_in_ended {
+                    Problem::SignInEnded
+                } else {
+                    Problem::Offline
+                });
+            }
+            let wait = self.next();
+            // 1, 2, 4, 8 and then 15 seconds.
+            let milliseconds = (1000u64 << self.failures.min(4)).min(15_000);
+            self.failures += 1;
+            self.writing = Writing::Backoff { wait };
+            self.outputs.push(Output::Wait { wait, milliseconds });
+        }
+    }
+
+    fn stop(&mut self, problem: Problem) {
+        self.stopped = true;
+        self.decline();
+        self.tell(problem);
+        self.turn();
+    }
+
+    fn decline(&mut self) {
+        for id in self.confirm.drain(..) {
+            self.outputs.push(Output::Declined { id });
+        }
+    }
+
+    /// The server's log, or what another browser said, holds a change the core does not take: what
+    /// it adds up to cannot be told. Nothing is written or taken any more; what waits stays in
+    /// the outbox, and the history shown as it is.
+    fn give_up(&mut self, why: NotApplied) {
+        let (NotApplied::Unported(why) | NotApplied::Odd(why)) = why;
+        self.stopped = true;
+        self.decline();
+        if self.busy() {
+            self.writing = Writing::Idle;
+            self.outputs.push(Output::Settled);
+        }
+        if self.looking.is_some() {
+            self.looked();
+        }
+        self.outputs.push(Output::Unported { why });
+    }
+}
+
+// The logs a client keeps, by handle, as the histories are (`histories.rs`).
+
+thread_local! {
+    static LOGS: RefCell<Vec<Option<Log>>> = const { RefCell::new(Vec::new()) };
+}
+
+fn error(text: impl std::fmt::Display) -> String {
+    json!({ "error": text.to_string() }).to_string()
+}
+
+#[derive(Deserialize)]
+struct Waiting {
+    after: u64,
+    entries: Vec<Value>,
+}
+
+#[derive(Deserialize)]
+struct Opening {
+    who: Option<String>,
+    head: u64,
+    entries: Vec<ServerEntry>,
+    /// What the outbox held; none: nothing waited.
+    waiting: Option<Waiting>,
+}
+
+/// What an input gave, as JSON: `{outputs, writing, looking}` and why a change was not made.
+fn answered(log: &mut Log, done: Applied<()>) -> Map<String, Value> {
+    let mut answer = Map::new();
+    let outputs = std::mem::take(&mut log.outputs);
+    answer.insert("outputs".into(), json!(outputs));
+    answer.insert("writing".into(), json!(log.busy()));
+    answer.insert("looking".into(), json!(log.looking.is_some()));
+    match done {
+        Ok(()) => {}
+        Err(NotApplied::Odd(why)) => drop(answer.insert("odd".into(), json!(why))),
+        Err(NotApplied::Unported(why)) => drop(answer.insert("unported".into(), json!(why))),
+    }
+    answer
+}
+
+/// `{who?, head, entries, waiting?: {after, entries}}` → `{log, shown, outputs, writing, looking}`
+/// or `{unported}`.
+pub fn open_json(input: &str) -> String {
+    let opening: Opening = match serde_json::from_str(input) {
+        Ok(opening) => opening,
+        Err(why) => return error(format!("no log to open: {why}")),
+    };
+    let (mut log, first) = match Log::open(opening) {
+        Ok(opened) => opened,
+        Err(NotApplied::Unported(why) | NotApplied::Odd(why)) => {
+            return json!({ "unported": why }).to_string();
+        }
+    };
+    let mut answer = answered(&mut log, Ok(()));
+    answer.insert("shown".into(), Value::Object(first));
+    let handle = LOGS.with_borrow_mut(|all| match all.iter().position(Option::is_none) {
+        Some(free) => {
+            all[free] = Some(log);
+            free
+        }
+        None => {
+            all.push(Some(log));
+            all.len() - 1
+        }
+    });
+    answer.insert("log".into(), json!(handle));
+    Value::Object(answer).to_string()
+}
+
+fn with(handle: usize, act: impl FnOnce(&mut Log) -> String) -> String {
+    LOGS.with_borrow_mut(|all| all.get_mut(handle).and_then(Option::as_mut).map(act))
+        .unwrap_or_else(|| error(format!("no log {handle}")))
+}
+
+#[derive(Deserialize)]
+struct Given {
+    log: usize,
+    input: Input,
+}
+
+/// `{log, input}` → `{outputs, writing, looking, odd?, unported?}`.
+pub fn give_json(input: &str) -> String {
+    let Given { log, input } = match serde_json::from_str(input) {
+        Ok(given) => given,
+        Err(why) => return error(format!("no input of a log: {why}")),
+    };
+    with(log, |log| {
+        let done = log.give(input);
+        Value::Object(answered(log, done)).to_string()
+    })
+}
+
+#[derive(Deserialize)]
+struct At {
+    log: usize,
+    #[serde(default)]
+    at: usize,
+}
+
+/// `{log, at}` → the workspace after `at` changes of the history shown.
+pub fn state_json(input: &str) -> String {
+    let Ok(At { log, at }) = serde_json::from_str(input) else {
+        return error("no log and place");
+    };
+    with(log, |log| {
+        if at > log.history.log().len() {
+            return error(format!("no state after {at} changes"));
+        }
+        serde_json::to_string(&*log.history.shared(at)).expect("a workspace is JSON")
+    })
+}
+
+/// `{log}` → `{}`: the log is let go of.
+pub fn free_json(input: &str) -> String {
+    let Ok(At { log, .. }) = serde_json::from_str(input) else {
+        return error("no log");
+    };
+    LOGS.with_borrow_mut(|all| {
+        if let Some(place) = all.get_mut(log) {
+            *place = None;
+        }
+    });
+    "{}".to_string()
+}
+
+/// How many logs are kept: for a client's tests, that what it lets go of is freed.
+pub fn kept_json(_input: &str) -> String {
+    let count = LOGS.with_borrow(|all| all.iter().filter(|log| log.is_some()).count());
+    json!({ "kept": count }).to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    //! The protocol as a client meets it. What the machine does in every case is compared with the
+    //! reference in js/__tests__/workspaceLog.spec.ts.
+    use super::*;
+
+    fn asked(call: fn(&str) -> String, input: Value) -> Value {
+        serde_json::from_str(&call(&input.to_string())).expect("an answer is JSON")
+    }
+
+    fn added(id: &str, name: &str) -> Value {
+        json!({ "do": "change", "id": id, "at": "2026-01-01T00:00:00.000Z",
+            "event": { "type": "objectAdded", "view": "landscape", "kind": "person", "name": name } })
+    }
+
+    fn does(answer: &Value) -> Vec<&str> {
+        let outputs = answer["outputs"].as_array().expect("outputs");
+        outputs.iter().map(|o| o["do"].as_str().unwrap()).collect()
+    }
+
+    #[test]
+    fn a_change_is_kept_shown_and_written_and_a_late_answer_does_nothing() {
+        let opened = asked(open_json, json!({ "head": 0, "entries": [] }));
+        let log = opened["log"].clone();
+        let give = |input: Value| asked(give_json, json!({ "log": log, "input": input }));
+        let made = give(added("e1", "Ann"));
+        assert_eq!(does(&made), ["save", "show", "append"]);
+        assert_eq!(made["writing"], true);
+        assert_eq!(
+            made["outputs"][1]["log"]["put"].as_array().unwrap().len(),
+            1
+        );
+        let request = made["outputs"][2]["request"].clone();
+
+        // One request at a time: the next change waits for the answer.
+        let next = give(added("e2", "Ben"));
+        assert_eq!(does(&next), ["save", "show"]);
+        assert_eq!(next["outputs"][0]["keep"], 1);
+        assert_eq!(next["outputs"][0]["put"][0]["id"], "e2");
+
+        let answer = json!({ "do": "appended", "request": request, "ok": true, "head": 1 });
+        let written = give(answer.clone());
+        assert_eq!(does(&written), ["save", "append"]);
+        assert_eq!(written["outputs"][1]["after"], 1);
+        // The same answer again, and one to nothing that was asked.
+        assert_eq!(does(&give(answer)), Vec::<&str>::new());
+        assert_eq!(
+            does(&give(json!({ "do": "waited", "wait": 99 }))),
+            Vec::<&str>::new()
+        );
+
+        asked(free_json, json!({ "log": log }));
+        assert!(
+            asked(give_json, json!({ "log": log, "input": { "do": "pull" } }))["error"].is_string()
+        );
+    }
+
+    #[test]
+    fn requests_that_fail_are_tried_again_after_ever_longer_waits() {
+        let opened = asked(open_json, json!({ "head": 0, "entries": [] }));
+        let give = |input: Value| asked(give_json, json!({ "log": opened["log"], "input": input }));
+        let mut answer = give(added("e1", "Ann"));
+        let mut waits = Vec::new();
+        for _ in 0..7 {
+            let append = answer["outputs"]
+                .as_array()
+                .unwrap()
+                .last()
+                .unwrap()
+                .clone();
+            assert_eq!(append["do"], "append");
+            let failed =
+                give(json!({ "do": "failed", "request": append["request"], "status": 500 }));
+            let wait = failed["outputs"]
+                .as_array()
+                .unwrap()
+                .last()
+                .unwrap()
+                .clone();
+            waits.push(wait["milliseconds"].as_u64().unwrap());
+            answer = give(json!({ "do": "waited", "wait": wait["wait"] }));
+        }
+        assert_eq!(waits, [1000, 2000, 4000, 8000, 15_000, 15_000, 15_000]);
+        asked(free_json, json!({ "log": opened["log"] }));
+    }
+}

@@ -166,6 +166,18 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    the app's worker asks them). By hand: every letter of Unicode, texts nested up to 60,000 deep,
    and what a filter can say.
 
+12. `js/__tests__/workspaceLog*.spec.ts`: the client of a workspace's log (#120, below) against
+   apps/web's `WorkspaceLog`. The reference's own spec runs on it as it is
+   (`workspaceLogReference`), so do the scenarios of `log.json`, with a page on top of the two
+   servers in the browser (`workspaceLogScenarios`). `workspaceLog.spec.ts` plays schedules by seed
+   on both side by side (`logWorld.ts`: one to three writers, a server that answers late, in
+   another order, not at all or with a refusal, words from the room, reloads) and compares all
+   they do, in order; every branch of the reference must be taken. On the core alone it holds the
+   laws: nothing written twice, nothing lost without a word, in the end everybody shows the
+   server's log. The faults of the reference are told apart by what the server and the page did
+   (`Fault`). `workspaceLogShown` plays the corpus's chains, for what is shown. `LOG_COUNTS=1`
+   prints the counts, `LOG_SEEDS=20000` plays more.
+
 "The same" is `js/canonical.ts`: keys sorted, except in records whose order the model keeps
 (positions, sizes, …: `RECORDS`), where the order is compared too.
 
@@ -437,6 +449,63 @@ comments with awkward text, clears, lines labelled right after they were drawn a
 version wrote between the changes; both replay each log and every state is compared. Logs past
 `MAX_LOG`, the floor of undo after an example, and saved histories, broken ones too, have tests of
 their own.
+
+## The log of a workspace (#120, stage 2.5)
+
+`src/workspace_log.rs` is `WorkspaceLog` (apps/web `lib/workspaceLog.ts`) as a state machine behind
+a handle: what to ask the server, when to wait, what to show. It asks nothing itself and has no
+clock and no ids. `js/workspaceLog.ts` is the client for the web, with the class's own interface;
+the web app does not use it yet (stage 3). A client in Swift is the same loop:
+
+1. Ask the server for the log from 0, then load the outbox. `log_open` `{who?, head, entries,
+   waiting?: {after, entries}}` gives `{log, shown, outputs, writing, looking}`, or `{unported}`.
+2. On every event of the client `log_give` `{log, input}` gives `{outputs, writing, looking, odd?,
+   unported?}`. Carry the outputs out in their order, before the next input's. An input given from
+   inside a callback has its outputs carried out after those left.
+3. `odd` or `unported`: the change was refused and nothing is changed.
+
+| Input (`do`) | When |
+|---|---|
+| `change` `{event, at, id, by?, confirm?}`, `comment` `{event, at, id}`, `move` `{position, id, confirm?}`, `restore` `{id}` | The user, or an agent (`by`). `id`: a new one each time, used or not. `confirm`: `saved` or `declined` follows with this id |
+| `bring` `{base, log, cursor, now, ids}` | A history into an empty workspace; `ids`: one for each change and two more |
+| `clear`, `pull` | Delete the log; look for what others wrote |
+| `received` `{head, entries}`, `tentative` `{after, entries}` | The room: what the log kept; what another browser says directly |
+| `read` `{request, head, entries}`, `appended` `{request, ok, head}`, `cleared` `{request, head}` | The answer to the request of this number. An append refused with 409 is `ok: false` |
+| `failed` `{request, status?, signInEnded?}` | Any other end of a request |
+| `waited` `{wait}`, `goOn` | The wait of this number is over; see `goOn` below |
+
+| Output (`do`) | What the client does |
+|---|---|
+| `save` `{after, keep, put}` | The outbox now holds the first `keep` entries of the last save, then `put`, after the entry `after`. Written down before the next output |
+| `show` | Shows a history, below |
+| `append` `{request, after, entries}`, `read` `{request, after}`, `clear` `{request}` | Sends it; the answer is an input. Several can be open |
+| `wait` `{wait, milliseconds}` | Gives `waited` then. A wait that no longer matters is not taken back; its `waited` does nothing |
+| `tell` `{problem}` | `offline`, `signInEnded`, `online`, `conflict`, `signedOut`, `readOnly`, `gone` |
+| `saved` `{id}`, `declined` `{id}` | An entry with `confirm` is in the log, or never will be |
+| `settled`, `pulled` | Nothing waits to be written, or writing has stopped; the look is over |
+| `goOn` `{turns}` | Gives `goOn` once all outputs are carried out. `turns` counts the microtasks the reference takes there; a client that gives one input per turn of its run loop ignores it |
+| `stuck` `{request}` | The reference's `flush` threw here: nothing is written until the log is opened anew |
+| `unported` `{why}` | The server's log holds what this core cannot apply: the log stops, the outbox stays |
+
+An answer to a number the log no longer waits for does nothing, so an answer may come at any time.
+`writing` and `looking` say what `settled` and `pull` would wait for.
+
+**What is shown** comes as what changed since the last `show` (the first: since nothing): `cursor`;
+`log` `{drop, keep, put}`, the `keep` changes after the first `drop`, then `put`; `comments`, whole,
+when they changed; `workspace`, whose `objects`, `connections` and `views` are splices `{from, to,
+put}`, `set` the other fields that changed and `unset` those that are gone. `anew`: no state before
+is one of this history. The state after any number of changes is asked for (`log_state` `{log,
+at}`): js/workspaceLog.ts does when `history.states[i]` is read, and throws for a state of an older
+history that nobody read while it was there. `log_free` lets go of the log.
+
+Measured in Node on 2026-12-22, at 1,000 changes, median of 100 (the reference in brackets): a
+change of 190 boxes 0.4 ms (0.15), with its answer 0.5 (0.3), another's 0.8 (0.2), 9 kB across. On 1.5 MB, 4,000 boxes:
+5 ms (0.5), 9 (1.0), 14 (5.5), 73 kB; a copy of a history shares its states (`Arc`), or another's
+change would take 105 ms.
+
+**The reference's faults are repeated**, since the reference decides; each has its shortest
+schedule in `workspaceLog.spec.ts` ("faults of the reference"), played on both. Whoever mends one
+mends both.
 
 ## The session and its commands (#114)
 

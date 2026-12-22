@@ -56,5 +56,7 @@ pub mod uml;
 pub mod uml_data;
 pub mod valid;
 pub mod wasm;
+pub mod workspace_change;
 pub mod workspace_file;
+pub mod workspace_log;
 mod yaml;

@@ -5,10 +5,11 @@
 //! The reference keeps every state between the changes, sharing their parts; Rust would copy each
 //! whole. So the core keeps some (the base, one every [`EVERY`] changes or so, where the cursor is
 //! and the newest) and replays the log to the rest: the reducer gives the same workspace for the
-//! same events every time.
+//! same events every time. A copy of a history shares the states kept with the one it came from.
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
 
@@ -38,7 +39,7 @@ pub struct History {
     /// What people said about the diagrams (J17), the threads as JSON.
     comments: Vec<Value>,
     /// Some states: the one after `i` changes under `i`. The base (0) is always there.
-    kept: BTreeMap<usize, Workspace>,
+    kept: BTreeMap<usize, Arc<Workspace>>,
 }
 
 /// Why a history was not read (`parseHistory` throws `DiagramFormatError`).
@@ -57,7 +58,7 @@ impl History {
             log: Vec::new(),
             cursor: 0,
             comments: Vec::new(),
-            kept: BTreeMap::from([(0, base)]),
+            kept: BTreeMap::from([(0, Arc::new(base))]),
         }
     }
 
@@ -84,21 +85,30 @@ impl History {
 
     /// `states[i]`: the workspace after `i` changes.
     pub fn state(&mut self, i: usize) -> &Workspace {
-        assert!(i <= self.log.len(), "no state after {i} changes");
         if !self.kept.contains_key(&i) {
-            let (&from, start) = self.kept.range(..=i).next_back().expect("the base is kept");
-            let mut ws = start.clone();
-            for entry in &self.log[from..i] {
-                // Every change of the log applied once already: it applies again, alike.
-                ws = match apply_event(&ws, &entry["event"]) {
-                    Ok(Cow::Owned(next)) => next,
-                    Ok(Cow::Borrowed(_)) => ws,
-                    Err(why) => panic!("a change of the log does not apply again: {why:?}"),
-                };
-            }
+            let ws = self.shared(i);
             self.kept.insert(i, ws);
         }
         &self.kept[&i]
+    }
+
+    /// The same, shared with the history where it keeps it, and not kept where it does not.
+    pub fn shared(&self, i: usize) -> Arc<Workspace> {
+        assert!(i <= self.log.len(), "no state after {i} changes");
+        let (&from, start) = self.kept.range(..=i).next_back().expect("the base is kept");
+        if from == i {
+            return start.clone();
+        }
+        let mut ws = Workspace::clone(start);
+        for entry in &self.log[from..i] {
+            // Every change of the log applied once already: it applies again, alike.
+            ws = match apply_event(&ws, &entry["event"]) {
+                Ok(Cow::Owned(next)) => next,
+                Ok(Cow::Borrowed(_)) => ws,
+                Err(why) => panic!("a change of the log does not apply again: {why:?}"),
+            };
+        }
+        Arc::new(ws)
     }
 
     /// The workspace the editor shows: `states[cursor]`.
@@ -204,9 +214,9 @@ impl History {
         };
         self.cut(kept);
         self.log.push(entry);
-        self.kept.insert(kept + 1, state);
+        self.kept.insert(kept + 1, Arc::new(state));
         if self.log.len() > MAX_LOG {
-            let base = self.state(1).clone();
+            let base = self.shared(1);
             self.log.remove(0);
             self.kept = std::mem::take(&mut self.kept)
                 .into_iter()
@@ -436,7 +446,7 @@ impl History {
                 Cow::Borrowed(same) => same.clone(),
             };
             history.log.push(entry);
-            history.kept.insert(i + 1, next);
+            history.kept.insert(i + 1, Arc::new(next));
             history.cursor = history.log.len();
             history.thin();
         }

@@ -79,6 +79,109 @@ export interface CoreHistories {
   kept(): number
 }
 
+/** Part of a list replaced: what stood from `from` up to `to` is now `put`. */
+export interface Splice<T> {
+  from: number
+  to: number
+  put: T[]
+}
+
+/** How a workspace came from the one shown before it: what is left out is as it was. */
+export interface WorkspaceChange {
+  objects?: Splice<Workspace['model']['objects'][number]>
+  connections?: Splice<Workspace['model']['connections'][number]>
+  views?: Splice<Workspace['views'][number]>
+  /** The other fields that changed, whole. */
+  set?: Partial<Workspace>
+  /** The fields that are gone. */
+  unset?: (keyof Workspace)[]
+}
+
+/** The history to show, as what changed since the one shown before; the first after an open: since nothing. */
+export interface LogShown {
+  /** Where the editor is in the log. */
+  cursor: number
+  /** The log: the `keep` changes after the first `drop` of the one before, then `put`. */
+  log: { drop: number; keep: number; put: unknown[] }
+  /** It begins from another workspace than what is kept of the log did: no state before is one of its. */
+  anew?: true
+  /** The comments, whole, when they changed. */
+  comments?: unknown[]
+  /** The workspace where the editor is, from the one shown before. */
+  workspace: WorkspaceChange
+}
+
+/** What the user is to be told of the log (`Problem` of apps/web lib/workspaceLog.ts). */
+export type LogProblem = 'offline' | 'signInEnded' | 'online' | 'conflict' | 'signedOut' | 'readOnly' | 'gone'
+
+/** What a client has to do for a log, in the order given (docs/agents/core.md, "The log of a workspace"). */
+export type LogOutput =
+  /** The outbox: the first `keep` of the entries saved last, then `put`; they come after the entry numbered `after`. */
+  | { do: 'save'; after: number; keep: number; put: unknown[] }
+  | ({ do: 'show' } & LogShown)
+  | { do: 'append'; request: number; after: number; entries: unknown[] }
+  | { do: 'read'; request: number; after: number }
+  | { do: 'clear'; request: number }
+  | { do: 'wait'; wait: number; milliseconds: number }
+  | { do: 'tell'; problem: LogProblem }
+  /** An entry asked about (`confirm`) is in the server's log, or will never be. */
+  | { do: 'saved'; id: string }
+  | { do: 'declined'; id: string }
+  /** Nothing waits to be written, or writing has stopped. */
+  | { do: 'settled' }
+  /** The look at what others wrote is over. */
+  | { do: 'pulled' }
+  /** Once all outputs are carried out: give `goOn`. `turns`: how many small tasks later the web app's own code went on. */
+  | { do: 'goOn'; turns: number }
+  /** The failure of this request is met by nobody: the log writes nothing any more until it is opened anew. */
+  | { do: 'stuck'; request: number }
+  /** The server's log holds what the core cannot apply: this log takes and writes nothing any more; what waits stays in the outbox. */
+  | { do: 'unported'; why: string }
+
+/** What a client gives a log. */
+export type LogInput =
+  | { do: 'change'; event: unknown; at: string; id: string; by?: string; confirm?: boolean }
+  | { do: 'comment'; event: unknown; at: string; id: string }
+  | { do: 'move'; position: number; id: string; confirm?: boolean }
+  | { do: 'restore'; id: string }
+  /** `ids`: one for where it began, one for each change and one for the place; `now` for when it says no time. */
+  | { do: 'bring'; base: Workspace; log: readonly unknown[]; cursor: number; now: string; ids: readonly string[] }
+  | { do: 'pull' }
+  | { do: 'clear' }
+  | { do: 'received'; head: number; entries: readonly unknown[] }
+  | { do: 'tentative'; after: number; entries: readonly unknown[] }
+  /** The answers to the requests, by their number, and a request that failed. */
+  | { do: 'read'; request: number; head: number; entries: readonly unknown[] }
+  | { do: 'appended'; request: number; ok: boolean; head: number }
+  | { do: 'cleared'; request: number; head: number }
+  | { do: 'failed'; request: number; status?: number; signInEnded?: boolean }
+  | { do: 'waited'; wait: number }
+  | { do: 'goOn' }
+
+/** What an input gave: what to do, and what the log is about then. */
+export interface LogAnswer {
+  outputs: LogOutput[]
+  /** Entries wait to be written, or are on their way. */
+  writing: boolean
+  /** It is looking what others wrote. */
+  looking: boolean
+  /** The change was not made: the reducer refuses it (`odd`), or the core does not take it. */
+  odd?: string
+  unported?: string
+}
+
+/** Logs of workspaces the core keeps by handle (#120): state machines with no input or output of their own. */
+export interface CoreLogs {
+  /** A log opened with what the server's holds and what waited in the outbox (`waiting`). */
+  open(start: { who?: string; head: number; entries: readonly unknown[]; waiting?: { after: number; entries: readonly unknown[] } }): (LogAnswer & { log: number; shown: LogShown }) | { unported: string }
+  give(log: number, input: LogInput): LogAnswer
+  /** The workspace after `at` changes of the history shown. */
+  state(log: number, at: number): Workspace
+  free(log: number): void
+  /** How many logs the core keeps. */
+  kept(): number
+}
+
 export interface Core {
   /** The workspace after an event. `request` may be the JSON text of `{ workspace, event }` already. */
   apply(request: { workspace: Workspace; event: WorkspaceEvent } | string): CoreAnswer
@@ -97,6 +200,8 @@ export interface Core {
   /** A workspace's file read (`readWorkspaceFile`, #115): its name and its entries since the last clear. */
   readWorkspaceFile(text: string): WorkspaceFileAnswer
   histories: CoreHistories
+  /** The client of a workspace's log on the server (`WorkspaceLog`, #120); js/workspaceLog.ts is its class on top. */
+  logs: CoreLogs
   /** The outline of a box of a shape at a size (`boxShape`, apps/web shapes.ts, #116); nothing for a shape it does not know. */
   boxShape(shape: string, width: number, height: number): ShapeDrawing | undefined
   /**
@@ -537,6 +642,11 @@ interface CoreExports {
   history_do(pointer: number, length: number): bigint
   history_view(pointer: number, length: number): bigint
   history_kept(pointer: number, length: number): bigint
+  log_open(pointer: number, length: number): bigint
+  log_give(pointer: number, length: number): bigint
+  log_state(pointer: number, length: number): bigint
+  log_free(pointer: number, length: number): bigint
+  log_kept(pointer: number, length: number): bigint
   box_shape(pointer: number, length: number): bigint
   scene_of_view(pointer: number, length: number): bigint
   lines_of_view(pointer: number, length: number): bigint
@@ -672,6 +782,13 @@ export async function loadCore(source: BufferSource | Response | PromiseLike<Res
       apply: (handle, operation) => answered<OperationAnswer>(ask(core.history_do, { handle, ...operation })),
       view: (handle, from = 0) => answered<HistoryView>(ask(core.history_view, { handle, from })),
       kept: () => answered<{ kept: number }>(ask(core.history_kept, '')).kept,
+    },
+    logs: {
+      open: (start) => answered(ask(core.log_open, start)),
+      give: (log, input) => answered<LogAnswer>(ask(core.log_give, { log, input })),
+      state: (log, at) => answered<Workspace>(ask(core.log_state, { log, at })),
+      free: (log) => void answered<object>(ask(core.log_free, { log })),
+      kept: () => answered<{ kept: number }>(ask(core.log_kept, '')).kept,
     },
     boxShape: (shape, width, height) => answered<ShapeDrawing | null>(ask(core.box_shape, { shape, width, height })) ?? undefined,
     sceneOfView: (request, measure) => measuredRounds(core.scene_of_view, request, measure),

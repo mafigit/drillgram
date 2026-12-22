@@ -147,8 +147,17 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    20,000 seeded Compose files (`composeFiles.ts`), with a ceiling for those written as people
    write them that the core leaves. `import_sysml` likewise, in four families: onto an empty
    workspace, the corpus's histories and workspaces made of the tests' texts, and its arguments;
-   most texts are given a place for each of their boxes or for all but one (`placedText`), as the
-   reference's session has no layout engine to ask. `sessionNotPorted.json` is the ratchet:
+   most texts are given a place for each of their boxes or for all but one (`placedText`), the
+   others are laid out by the engine. `arrange_diagram` likewise, in seven families: views made
+   for it (`arrangeWorlds.ts`: flat ones, frames in and beside one another, parts in the cards of
+   their owners), the corpus's histories, SysML texts, flows and interactions, and its arguments;
+   with floors on what the arranged view had in it (notes, frames, lanes, parts in parts). The
+   reference's sessions run the REAL engine in every family, its own WebAssembly loaded in Node,
+   and every place is compared exactly. What of it no session shows (a label beside its line, two
+   rows at a corner, parts laid out in their owners' cards) apps/web's own functions answer to
+   seeded cases kept in `src/session/testdata/arrange.json`: `js/__tests__/blocks.spec.ts` holds
+   the file to them (`BLOCKS_RECORD=1` writes it anew), the Rust tests hold the core to the file.
+   `sessionNotPorted.json` is the ratchet:
    exactly the tools of `agentTools` the core does not port; it may only shrink.
 11. `js/__tests__/ocl.spec.ts`: OCL in the core (`src/ocl/`, slice 3d, below) against
    `@drillgram/model/ocl` as it is, which needs no page: the tree with its positions, or what does
@@ -790,8 +799,8 @@ groups, ports, sticky notes stuck on and off, relationships, frames, views (made
 Context view, renamed, deleted, notation, boundary, boxes left off and shown again), the key's
 meanings and `find_usages`. Arguments are parsed as zod 4 parses agentTools.ts's schemas
 (`schema.rs`: the order of issues, which stop the parse, texts measured in code points). Where a
-card goes and how large it is are places.ts and boxes.ts of apps/web for a session with no layout
-engine (`places.rs`: `fitsAt`; a place asked for snapped to the grid, a copy beside its original),
+card goes and how large it is are places.ts and boxes.ts of apps/web (`places.rs`: `fitsAt`; a
+place asked for is the one the engine's `snap` gives, a copy stands beside its original),
 its room from the core's text layout. Every change goes through `Session::commit`, which refuses
 what a SysML part has from its definition (`inheritedChangeProblem`, `inherited.rs`) as
 `agentStoreOf` does. A box's or a relationship's UML or SysML data given whole is parsed by
@@ -860,9 +869,9 @@ the text with the boxes it exposes is `views.rs` (`read_view`, importViews.ts). 
 in the reference's order, as what one resolves to may depend on what was asked before. The
 placing is `sysmlPlaces.ts`, `sysmlViewPlaces.ts` and `bringDiagram` of session/imports.ts.
 
-- **The layout engine.** Where a text places no more than one card of each view nowhere, the
-  engine is not asked and the core answers. Where it leaves out several, the reference asks the
-  client's engine, so the core answers `{unported}`: that waits for `arrange_diagram`.
+- **The layout engine.** Where a text leaves several cards of a view without a place, the engine
+  linked into the core arranges them (below), and where it refuses they stand in a grid, as in the
+  reference.
 - **A view that opening completes.** The reference compares the workspace before and after it lays
   a text out, and `openedOf` makes one anew each time opening the view adds something (a neighbour
   of the box, a line), so a session with no page refuses every import there: "The diagram changed
@@ -982,7 +991,7 @@ Ported in slice 5 (`lesson.rs`, `src/tutorial/`): the tutorials, `list_tutorials
 `src/import/` reads what the tool `import_diagram` is given: text in, diagram and report out
 (`core.imports.read(format, text)`, `import_read` through the boundary). The diagram is what the
 reducer's `diagramImported` takes. The tool itself is not ported yet: it waits for the other
-languages and for the layout engine. Read so far is every kind of diagram of Mermaid's
+languages. Read so far is every kind of diagram of Mermaid's
 (`mermaid/`: C4, flowcharts, class, state and sequence diagrams, and the communication diagrams the
 export writes), a file for each of the reference's, D2 (`d2/`) and Docker Compose (`compose.rs`); a
 text of any other language is `{unported}`.
@@ -1035,6 +1044,62 @@ those of D2, on `importCompare.ts`.
   name is no id of ours (`my-state`) loses its regions. In Compose, of two `services` the names are
   those of the first and what they say that of the last, a service named `" web "` in quotes "is no
   map", and an anchor named a thousand times is refused as an attack, without a line.
+
+## The layout engine in the core (#119)
+
+`packages/layout` (crate `tidy-layout`, MPL-2.0) is linked into the core with its own WebAssembly
+exports left out (`default-features = false`); no code moves between the two
+([layout-engine.md](layout-engine.md), [licences.md](licences.md)). `src/layout.rs` asks it:
+`snap`, `route` and `arrange`, also through the boundary (`layout_snap`, `layout_route`,
+`layout_arrange`; `core.layout` in `js/index.ts`), with the request and the answer of the engine's
+own `js/index.ts`. `js/__tests__/layout.spec.ts` expects them byte for byte as the engine's own
+WebAssembly gives them.
+
+- **Numbers.** The core's `serde_json` reads a number to the nearest double (`float_roundtrip`),
+  the engine's own build does not, and cargo unifies the features. So a text asked of the core is
+  read with a step (`as_read`) that gives each number the engine's own build would have read; the
+  places a session works with never go through a text, and are the same in both.
+- **Bounds.** The engine's time and memory grow with the length of a line, and past 2^55 it never
+  ends ([layout-engine.md](layout-engine.md), "What it cannot be asked"). In the core that would
+  take the whole app with it. So a question beyond a bound is `{unported}` before the engine is
+  asked: more than 100 cards or 500 lines at once, a card past 10,000,000, a label longer than
+  10,000; to route, a diagram wider or higher than 1,000,000; to arrange, cards whose longer sides
+  are more than 100,000 together, or one that covers 40,000 cells of the engine's grid. The
+  largest example has 22 cards. The constants and the reason of each stand at the top of
+  `src/layout.rs`; the tests ask on both sides.
+- **Time.** An arrange of 60 cards takes half a minute and one of 100 minutes, as in the engine's
+  own module, and the core answers nothing else meanwhile. A client asks it off its main thread.
+
+`arrange_diagram` (`session/arrange.rs`, `session/blocks.rs`) is apps/web's `session/arrange.ts`,
+`lib/arrangeNested.ts`, `lib/drawnPlaces.ts`, `canvas/routeLabels.ts` and `lanes.ts`: the whole
+view or a selection, the cards inside a card from the inside out, the frames of groups and the
+boundary each kept around what they hold, lanes, notes beside their cards, ports, and the lines
+laid again with clear labels. It is one change in the history. `short_paths` left out is what the
+user chose in the editor, which only the client knows: `{wants: [{want: "shortPaths"}]}`, asked
+after every refusal and before the engine runs. The widths of all labels are asked before it runs,
+too.
+
+- **Kept from the reference.** On a view that opening completes it says "The diagram changed while
+  it was arranged. Try again.", always (`Opened::anew`, as `import_sysml`). Where a part stands in
+  its owner's card (SysML's interconnection view) nothing moves, though the answer is as ever: the
+  model's `arrangeView` refuses two cards that lie on each other, a part and its owner too. Once
+  it does not, the core places them as apps/web does, checked with both models changed so.
+- **`{unported}`** are the bounds above, and several frames side by side that the engine refuses in
+  different words, where the reference tells whichever answered first.
+
+What it costs (2026-12-22): the core's WebAssembly grows by 1.04 MB, compressed (gzip) by 0.33
+(then from 6.04 to 7.08, and from 1.87 to 2.19). That is as much as the engine's own module (1.06 MB, 0.33 compressed), which a
+client that asks the core needs no more. Both take the same time: 15 cards with 18 lines 0.3 s, 25
+with 30 2.6 s, 40 with 48 15 s, the core within 2 % of the engine's own module.
+
+With it the core passed the 8 MiB the web app keeps offline of one file
+(`maximumFileSizeToCacheInBytes`, `apps/web/vite.config.ts`), and the build with the core beside
+the model failed: 9.37 MB. So the core is built for size (`opt-level = "z"`), the engine in it as
+its own module is (`"s"`): 7.96 MB, 2.33 compressed. That costs time, the least of seven runs each
+(2026-12-22): 4,000 events applied 170 ms instead of 132, a flowchart of 4,000 lines read 67
+instead of 36, 1,500 SysML definitions read 298 instead of 169; to arrange as before. The iPad app
+has a profile of its own (`apps/apple/core`) and stays at `"s"`. 0.43 MB are left: see what a
+change adds before it is pushed.
 
 ## What the apps ask besides the log (#115)
 

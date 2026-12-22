@@ -33,6 +33,7 @@ dependencies = [
  "rustybuzz",
  "serde",
  "serde_json",
+ "tidy-layout",
  "unicode-normalization",
  "unicode-segmentation",
 ]
@@ -198,6 +199,14 @@ dependencies = [
  "proc-macro2",
  "quote",
  "unicode-ident",
+]
+
+[[package]]
+name = "tidy-layout"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

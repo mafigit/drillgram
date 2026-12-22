@@ -20,9 +20,9 @@ use crate::model::{Point, Size, View, ViewGroup, Workspace};
 use crate::opened;
 
 /// Room a frame of a group takes around its cards: at the sides, above for its name, under them.
-const GROUP_FRAME_SIDE: f64 = 14.0;
-const GROUP_FRAME_TOP: f64 = 40.0;
-const GROUP_FRAME_BOTTOM: f64 = 14.0;
+pub(crate) const GROUP_FRAME_SIDE: f64 = 14.0;
+pub(crate) const GROUP_FRAME_TOP: f64 = 40.0;
+pub(crate) const GROUP_FRAME_BOTTOM: f64 = 14.0;
 /// The gap from a frame to a card outside it (`FRAME.gap`).
 pub const FRAME_GAP: f64 = 60.0;
 

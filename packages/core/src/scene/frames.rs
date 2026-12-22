@@ -153,7 +153,7 @@ pub fn framed_of<'w>(ws: &'w Workspace, view: &View) -> Option<&'w ModelObject> 
 }
 
 /// `linesInside`: what runs between two cards inside the frame: the points of its route and its label.
-fn lines_inside(
+pub(crate) fn lines_inside(
     lines: &[ViewLine],
     is_inside: &dyn Fn(&str) -> bool,
     routes: &Routes,

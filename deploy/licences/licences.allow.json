@@ -5,7 +5,7 @@
     {
       "package": "tidy-layout",
       "licence": "MPL-2.0",
-      "why": "The layout engine itself (packages/layout). Ships as WebAssembly; MPL asks for its source, which is public in its own repository."
+      "why": "The layout engine itself (packages/layout). Ships as WebAssembly, and linked into the core (packages/core), whose own files stay Apache-2.0; MPL asks for its source, which is public in its own repository."
     },
     {
       "package": "@fontsource-variable/geist",

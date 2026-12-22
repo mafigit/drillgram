@@ -40,6 +40,22 @@ states no licence in a manifest: `go-licenses` reads each module's licence file 
 (`DRILLGRAM_GO_MODULES` in the check's image). Only modules that are in the server count, not
 those its tests alone use.
 
+## The layout engine in the core
+
+The core (Apache-2.0) has the layout engine (MPL-2.0) linked in. The MPL is per file: the engine's
+files stay under it wherever they are built into, and ours stay under ours, as long as no code
+moves from one to the other ([layout-engine.md](layout-engine.md)). What it asks of whoever gives
+a build of the core to others, in WebAssembly or in an app:
+
+- The engine's source is public: <https://github.com/mafigit/tidy-layout>, at the commit
+  `packages/layout` points at in the commit that was built. So that commit is pushed there first.
+- The one who gets the build is told so. In this repository `NOTICE` does. A web build says it in
+  `THIRD-PARTY-NOTICES.txt` through the npm package `tidy-layout`
+  (`apps/web/licences.vite.ts`), which goes when the page asks the core instead of the engine: its
+  notice must then be added by hand, as the fonts' is. The iPad app names only the icons in its
+  "Notices": before it is given to anybody it must name the engine, its licence and that address
+  too.
+
 ## Files that must not come in
 
 - **SysML v2's pilot implementation and Release repository** (EPL-2.0): no code ported from the

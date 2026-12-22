@@ -1,6 +1,7 @@
 // The JavaScript side of the core (src/wasm.rs is the other): requests and answers travel as JSON
 // text through the WebAssembly module's memory, as the layout engine's do.
 import type { Workspace, WorkspaceEvent } from '@drillgram/model'
+import type { ArrangeRequest, ArrangeResponse, RouteRequest, Routes, SnapPlace, SnapRequest } from '../../layout/js/index'
 import type { ConstraintCheck, OclDocument, OclExpression, OclParsed, OclSyntaxError } from '@drillgram/model/ocl'
 
 /** What the core says to an event. */
@@ -285,6 +286,16 @@ export interface CoreRooms {
   rule(asked: { op: string } & Record<string, unknown>): unknown
 }
 
+/**
+ * The layout engine linked into the core (`packages/layout`): what its own module answers, to the
+ * last bit; `{unported}` for more than the core asks it for (src/layout.rs says how much and why).
+ */
+export interface CoreLayout {
+  snap(request: SnapRequest): SnapPlace | { unported: string }
+  route(request: RouteRequest): Routes | { unported: string }
+  arrange(request: ArrangeRequest): ArrangeResponse | { unported: string }
+}
+
 export interface Core {
   /** The workspace after an event. `request` may be the JSON text of `{ workspace, event }` already. */
   apply(request: { workspace: Workspace; event: WorkspaceEvent } | string): CoreAnswer
@@ -332,6 +343,8 @@ export interface Core {
   plainLines(text: string): string[] | { unported: string }
   /** Text measured, broken and cut with the core's fonts, and the room of cards (#116, slice 5). */
   text: CoreText
+  /** Where cards go and lines run (#119): the layout engine, for a client with none of its own. */
+  layout: CoreLayout
   /** OCL read, evaluated and checked (`@drillgram/model/ocl`, #119 slice 3d), to be compared on its own. */
   ocl: CoreOcl
   /** Sessions the core keeps by handle (#119): a history, the open view, the reader's lens, and the agent's tools run on them. */
@@ -537,6 +550,8 @@ export type ToolWant =
   | { want: 'tutorials' }
   /** The course file (courses.ts): `courses`, asked for once, then kept by the core for every session. */
   | { want: 'courses' }
+  /** Whether the user's own Arrange keeps lines short (J131), where `arrange_diagram` is not told: `shortPaths`. */
+  | { want: 'shortPaths' }
 
 /** An icon of the app's own library, in the order the library lists them. */
 export interface AppIcon {
@@ -573,13 +588,15 @@ export interface ToolOptions {
   tutorials?: ClientTutorials | null
   /** The course file (`courseFile` of courses.ts); the core keeps the one given last. */
   courses?: unknown
+  /** Whether the user's own Arrange keeps lines short, their choice in the editor. */
+  shortPaths?: boolean
 }
 
 type Now<T> = T | Promise<T>
 
 /**
  * A client that is asked for what a tool wants, when it wants it. What it leaves out it does not
- * have, as an app without it: no other workspaces, none that can be read, no icons.
+ * have, as an app without it: no other workspaces, none that can be read, no icons, no short lines.
  */
 export interface ToolClient {
   otherWorkspaces?(): Now<NonNullable<ToolOptions['workspaces']>>
@@ -591,6 +608,7 @@ export interface ToolClient {
   tutorials?(): Now<ClientTutorials | undefined>
   /** The course file; without one no course can be taken. */
   courses?(): Now<unknown>
+  shortPaths?(): Now<boolean>
 }
 
 /** A step of a course and the workspace to ask it about, for `CoreCourses.step`. */
@@ -913,6 +931,9 @@ interface CoreExports {
   sysml_view_edit(pointer: number, length: number): bigint
   sysml_diagram(pointer: number, length: number): bigint
   import_read(pointer: number, length: number): bigint
+  layout_snap(pointer: number, length: number): bigint
+  layout_route(pointer: number, length: number): bigint
+  layout_arrange(pointer: number, length: number): bigint
 }
 
 /**
@@ -1118,6 +1139,7 @@ export async function loadCore(source: BufferSource | Response | PromiseLike<Res
               // Without the file no tool of the courses goes on: said by the rounds that run out.
               else if (one.want === 'courses') file = await client.courses?.()
               else if (one.want === 'iconSets') given.iconSets = (await client.iconSets?.()) ?? null
+              else if (one.want === 'shortPaths') given.shortPaths = (await client.shortPaths?.()) ?? false
               else given.iconPictures = { ...given.iconPictures, [`${one.prefix}:${one.name}`]: (await client.iconPicture?.(one)) ?? null }
             }
           }
@@ -1128,6 +1150,11 @@ export async function loadCore(source: BufferSource | Response | PromiseLike<Res
       kept: () => answered<{ kept: number }>(ask(core.session_kept, '')).kept,
     },
     courses: { step: (request) => answered(ask(core.tutorial_step, request)) },
+    layout: {
+      snap: (request) => answered(ask(core.layout_snap, request)),
+      route: (request) => answered(ask(core.layout_route, request)),
+      arrange: (request) => answered(ask(core.layout_arrange, request)),
+    },
     sysml: {
       read: (said, kerml = false) => answered(ask(core.sysml_read, { text: said, kerml })),
       judge: (said, filters, kerml = false) => answered(ask(core.sysml_judge, { text: said, kerml, filters })),

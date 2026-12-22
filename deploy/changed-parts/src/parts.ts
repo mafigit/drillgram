@@ -1,7 +1,9 @@
 // Which parts of the check (bin/ci-check) a change can turn red, by the files it touches. Used
 // before a push, on a developer's machine; GitHub runs every part on every push to main, whatever
 // this says. A file no rule names gets every part: a rule is written when it is known why the
-// other parts cannot tell the difference, and says so.
+// other parts cannot tell the difference, and says so. The layout engine (packages/layout, which
+// git names as one file when the commit it points at moves) has none and gets every part: every
+// build draws with it, and the core has it linked in.
 
 /** Every project of the journeys (apps/web/playwright.config.ts), in the order they run. */
 export const PROJECTS = ['chromium', 'webkit', 'tablet', 'phone', 'browser-only'] as const

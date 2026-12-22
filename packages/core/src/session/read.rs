@@ -361,7 +361,7 @@ pub(crate) fn read_workspace(session: &mut Session) -> Answered {
 
 /// What the open view's scene is made from (`sceneInputOf`): the session's lens, its notes and
 /// lock, the client's routes and icon titles, the labels measured by the core.
-fn with_scene_input<T>(
+pub(crate) fn with_scene_input<T>(
     session: &Session,
     opened: &Opened,
     measure: &Measure,

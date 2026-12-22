@@ -25,6 +25,7 @@ import type { Bookmark } from '../../../../apps/web/src/tutorials/bookmark'
 import { COURSES } from '../../../../apps/web/src/tutorials/catalogue'
 import { fixtureTutorial } from '../../../../apps/web/src/tutorials/fixture/course'
 import { c4Tutorial } from '../../../../apps/web/src/tutorials/c4/course'
+import { loadLayoutEngine } from '../../../layout/js/index'
 import { courseFile } from '../courses'
 import { firstDifference } from '../canonical'
 import { loadCore } from '../index'
@@ -51,7 +52,10 @@ let measured: ReturnType<typeof coreMeasured>
 let file: unknown
 let fileAsked = 0
 const kept = new Map<string, string>()
+/** The layout engine of the reference, its own module: the core has it linked in. */
+let engine: Awaited<ReturnType<typeof loadLayoutEngine>>
 beforeAll(async () => {
+  engine = await loadLayoutEngine(await readFile(new URL('../../../layout/pkg/tidy_layout.wasm', import.meta.url)))
   core = await loadCore(await readFile(new URL('../../pkg/drillgram_core.wasm', import.meta.url)))
   measured = coreMeasured(core)
   file = await courseFile()
@@ -113,7 +117,7 @@ class Reference {
           return room.width === CARD.width && room.height === CARD.height ? CARD : room
         },
         labelSize: (text: string) => labelBox(measure(text, LABEL_FONT)),
-        engine: () => undefined,
+        engine: () => engine,
         iconTitle: (name: string) => name,
       } as never,
     )

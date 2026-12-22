@@ -3,24 +3,27 @@
 //! (`sysml_text::reading`), each view's boxes where the text's layout places them, the block of
 //! cards right of those that are there, on the first free place.
 //!
-//! Where a text places more than one card of a view nowhere, the reference asks the client's layout
-//! engine where they go (`lib/sysmlPlaces.ts`), which is not the core's: it says so instead.
+//! Where a text places more than one card of a view nowhere, the layout engine linked into the core
+//! arranges them among themselves (`lib/sysmlPlaces.ts`); where it refuses, they stand in a grid.
 
 use std::collections::HashMap;
 
 use serde_json::{Map, Value, json};
 
+use super::arrange::engine_arrange;
+use super::blocks::{Card, Link, greatest, least, place_block};
 use super::edit::room_of;
 use super::schema::{Schema, object, parse_args};
 use super::{Answered, Fault, Session, refused};
 use crate::boxes::{CARD, CARD_GAP, card_size};
 use crate::frames::Rect;
 use crate::js;
-use crate::model::{ModelObject, Point, Size};
-use crate::sysml::port_name_outside;
+use crate::layout::Failed;
+use crate::model::{ModelObject, Point, Size, Workspace};
+use crate::sysml::{PORT_NAME_CHARACTER, port_name_outside, title};
 use crate::sysml_text::reading::{File, Read, Refusal, read_files, read_text};
-use crate::text::Measure;
 use crate::text::card::CardText;
+use crate::text::{Measure, Role};
 use crate::uml;
 
 /// How long a text, or the files of a folder together, may be.
@@ -117,7 +120,10 @@ pub(crate) fn import_sysml(
     let staying: Vec<Rect> = (view.positions.iter())
         .map(|(id, place)| rect(*place, card_size(view, id)))
         .collect();
-    let event = change(read, &view.id, &staying, measure)?;
+    let event = change(read, &opened.workspace, &view.id, &staying, measure)?;
+    let Some(event) = event else {
+        return Ok(Value::Null);
+    };
     let before = opened.workspace.model.objects.len();
     if !session.commit(&event, at)? {
         return refused(
@@ -227,13 +233,33 @@ fn elements_of(diagram: &Value, measure: &Measure) -> Result<Vec<Element>, Fault
 }
 
 /// `bringSysml` and `bringDiagram`: the change that brings what was read onto a view, the cards
-/// that stand on it in the way.
-fn change(read: Read, view: &str, staying: &[Rect], measure: &Measure) -> Result<Value, Fault> {
+/// that stand on it in the way. None where a text has no width yet: the engine is asked once, with
+/// every card as large as it is.
+fn change(
+    read: Read,
+    ws: &Workspace,
+    view: &str,
+    staying: &[Rect],
+    measure: &Measure,
+) -> Result<Option<Value>, Fault> {
     let mut diagram = read.diagram;
     let elements = elements_of(&diagram, measure)?;
+    if !measure.needs().is_empty() {
+        return Ok(None);
+    }
+    let relationships = diagram.get("relationships").and_then(Value::as_array);
+    let lines: Vec<(String, String)> = (relationships.into_iter().flatten())
+        .filter_map(|line| {
+            let end = |key: &str| line.get(key)?.as_str().map(str::to_string);
+            Some((end("from")?, end("to")?))
+        })
+        .collect();
+    let lines: Vec<(&str, &str)> = (lines.iter())
+        .map(|(from, to)| (from.as_str(), to.as_str()))
+        .collect();
     let given = Value::Object(read.places);
     let all: Vec<&Element> = elements.iter().collect();
-    let places = sysml_places(&all, &rects(Some(&given)), true)?;
+    let places = sysml_places(&all, &rects(Some(&given)), true, &lines)?;
     // `sysmlViewPlaces`: SysML's views, the boxes each exposes placed on it the same way.
     let views = diagram.get_mut("sysmlViews").and_then(Value::as_array_mut);
     for one in views.into_iter().flatten() {
@@ -241,7 +267,7 @@ fn change(read: Read, view: &str, staying: &[Rect], measure: &Measure) -> Result
         let shown: Vec<&Element> = (exposes.into_iter().flatten())
             .filter_map(|id| elements.iter().find(|one| *id == *one.object.id))
             .collect();
-        let placed = sysml_places(&shown, &rects(one.get("places")), false)?;
+        let placed = sysml_places(&shown, &rects(one.get("places")), false, &lines)?;
         let mut all = (one.get("places").and_then(Value::as_object).cloned()).unwrap_or_default();
         all.extend(
             placed
@@ -260,7 +286,11 @@ fn change(read: Read, view: &str, staying: &[Rect], measure: &Measure) -> Result
             }
         }
     }
-    let cards = on_the_view(&elements, &top, staying, measure)?;
+    let alone = || lines_of(ws, view, &diagram, measure);
+    let cards = on_the_view(&elements, &top, staying, measure, alone)?;
+    if !measure.needs().is_empty() {
+        return Ok(None);
+    }
     let mut event = json!({
         "type": "diagramImported",
         "view": view,
@@ -270,7 +300,26 @@ fn change(read: Read, view: &str, staying: &[Rect], measure: &Measure) -> Result
     if !inside.is_empty() {
         event["inside"] = Value::Object(inside);
     }
-    Ok(event)
+    Ok(Some(event))
+}
+
+/// The lines between the elements of the diagram as the view will draw them, each with the size of
+/// its label (`importedLines`).
+fn lines_of(
+    ws: &Workspace,
+    view: &str,
+    diagram: &Value,
+    measure: &Measure,
+) -> Result<Vec<Link>, Fault> {
+    let lines = crate::imported::imported_lines(ws, view, diagram)?;
+    let size = |label: &String| crate::scene::label_box(measure.width(Role::Label, label));
+    Ok((lines.into_iter())
+        .map(|(from, to, label)| Link {
+            from,
+            to,
+            label: label.as_ref().map(size),
+        })
+        .collect())
 }
 
 /// Where the first card of a view stands when the text places none of it (`START`).
@@ -278,6 +327,9 @@ const START: Point = Point { x: 40.0, y: 40.0 };
 /// `SYSML_PORTS_TOP` and `PORT_STEP`: what a card needs over its ports and for two of them.
 const PORTS_TOP: f64 = 72.0;
 const PORT_STEP: f64 = 36.0;
+/// From a card's border to the far end of a port's name outside it: half the port, the gap, the
+/// padding (sysmlPlaces.ts `NAME_OFF`).
+const NAME_OFF: f64 = 12.0 + 3.0 + 4.0;
 
 /// `sysmlPlaces`: the place and size of every box that is no port, view by view: of the top of the
 /// text, then (`nested`) of each box that holds others; a port only where the text places it.
@@ -285,6 +337,7 @@ fn sysml_places(
     elements: &[&Element],
     given: &HashMap<&str, Rect>,
     nested: bool,
+    lines: &[(&str, &str)],
 ) -> Result<Vec<(String, Rect)>, Fault> {
     // On a view of the text each box it exposes is a card of its own, in no other.
     let mut levels: HashMap<Option<&str>, Vec<&Element>> = HashMap::new();
@@ -349,21 +402,123 @@ fn sysml_places(
             [] => {}
             [(id, size)] => places.push((id.clone(), rect(start, *size))),
             _ => {
-                return Err(Fault::Unported(
-                    "a SysML text whose layout places more than one card of a view nowhere: the client's layout engine arranges them".into(),
-                ));
+                let laid = arranged(elements, &rest, &levels, nested, lines)?;
+                let left = least(laid.iter().map(|card| card.at.x));
+                let top = least(laid.iter().map(|card| card.at.y));
+                for (card, (_, size)) in laid.into_iter().zip(&rest) {
+                    let at = Rect {
+                        x: card.at.x - left + start.x,
+                        y: card.at.y - top + start.y,
+                        width: card.at.width.max(size.width),
+                        height: card.at.height.max(size.height),
+                    };
+                    places.push((card.id, at));
+                }
             }
         }
     }
     Ok(places)
 }
 
-fn greatest(values: impl Iterator<Item = f64>) -> f64 {
-    values.fold(f64::NEG_INFINITY, f64::max)
+/// The cards of a view the text places nowhere, arranged among themselves with the lines between
+/// them and between what is in them, each with room at its sides for its ports' names outside it.
+fn arranged(
+    elements: &[&Element],
+    rest: &[(String, Size)],
+    levels: &HashMap<Option<&str>, Vec<&Element>>,
+    nested: bool,
+    lines: &[(&str, &str)],
+) -> Result<Vec<Card>, Fault> {
+    // `onLevel`: the card of this view a box stands in, itself or one around it.
+    let on_level = |id: &str| {
+        let mut at = elements.iter().find(|one| one.object.id == id);
+        loop {
+            let one = at?;
+            if rest.iter().any(|(card, _)| *card == one.object.id) {
+                return Some(one.object.id.clone());
+            }
+            let holder = one.object.parent.as_deref().filter(|_| nested)?;
+            at = elements.iter().find(|one| one.object.id == holder);
+        }
+    };
+    let mut links: Vec<Link> = Vec::new();
+    for (from, to) in lines {
+        let (Some(from), Some(to)) = (on_level(from), on_level(to)) else {
+            continue;
+        };
+        let link = Link {
+            from,
+            to,
+            label: None,
+        };
+        if link.from != link.to && !links.contains(&link) {
+            links.push(link);
+        }
+    }
+    // `namesRoom`: the room beside a card for the longest name of its ports.
+    let aside = |id: &str| {
+        let element = elements.iter().find(|one| one.object.id == id);
+        let ports = levels.get(&Some(id)).into_iter().flatten();
+        let names = ports
+            .filter(|one| one.is_port() && port_name_outside(&one.object))
+            .map(|one| js::length(&title(&one.object.name, one.object.sysml.as_ref())));
+        match names.max() {
+            Some(longest) if longest > 0 && element.is_some_and(|e| e.object.sysml.is_some()) => {
+                (longest as f64 * PORT_NAME_CHARACTER).ceil() + NAME_OFF
+            }
+            _ => 0.0,
+        }
+    };
+    let widened: Vec<Card> = (rest.iter())
+        .map(|(id, size)| Card {
+            id: id.clone(),
+            at: Rect {
+                x: 0.0,
+                y: 0.0,
+                width: size.width + 2.0 * aside(id),
+                height: size.height,
+            },
+        })
+        .collect();
+    let laid = by_the_engine(widened, &links)?;
+    Ok((laid.into_iter())
+        .map(|card| {
+            let aside = aside(&card.id);
+            Card {
+                at: Rect {
+                    x: card.at.x + aside,
+                    width: card.at.width - 2.0 * aside,
+                    ..card.at
+                },
+                id: card.id,
+            }
+        })
+        .collect())
 }
 
-fn least(values: impl Iterator<Item = f64>) -> f64 {
-    values.fold(f64::INFINITY, f64::min)
+/// Cards arranged by the layout engine, four in a row where it refuses: the text still comes in.
+fn by_the_engine(cards: Vec<Card>, links: &[Link]) -> Result<Vec<Card>, Fault> {
+    match engine_arrange(&cards, links, false) {
+        Ok(laid) => Ok(laid),
+        Err(Failed::Beyond(why)) => Err(Fault::Unported(why)),
+        Err(Failed::Said(_)) => Ok((cards.into_iter().enumerate())
+            .map(|(i, card)| {
+                let at = in_the_grid(i);
+                Card {
+                    at: rect(at, card.at.size()),
+                    id: card.id,
+                }
+            })
+            .collect()),
+    }
+}
+
+/// Where the `i`th card stands that nothing arranges.
+fn in_the_grid(i: usize) -> Point {
+    Point {
+        x: (i % 4) as f64 * (CARD.width + 100.0),
+        y: (i / 4) as f64 * (CARD.height + 60.0),
+    }
 }
 
 /// `bringDiagram` from the places of the top cards on: spread until none lies on another, right of
@@ -373,6 +528,7 @@ fn on_the_view(
     top: &[(&Element, Rect)],
     staying: &[Rect],
     measure: &Measure,
+    lines: impl FnOnce() -> Result<Vec<Link>, Fault>,
 ) -> Result<Value, Fault> {
     // `sizedByFile`: as large as its text needs without its SysML, unless it has a size of its own.
     let is_note = |one: &Element| one.object.shape.as_deref() == Some("stickyNote");
@@ -424,13 +580,32 @@ fn on_the_view(
     }
     let mut laid: Vec<(&str, Rect, bool)> = Vec::new();
     if cards.is_empty() {
-        if loose.len() > 1 {
-            return Err(Fault::Unported(
-                "a SysML text of ports alone, which it places nowhere: the client's layout engine arranges them".into(),
-            ));
+        // Ports alone: arranged as any diagram without a layout, each as large as a card.
+        let mut alone: Vec<Card> = (loose.iter().enumerate())
+            .map(|(i, one)| Card {
+                id: one.object.id.clone(),
+                at: rect(in_the_grid(i), CARD),
+            })
+            .collect();
+        if alone.len() > 1 {
+            let mut links: Vec<Link> = Vec::new();
+            for link in lines()? {
+                let here = |id: &str| alone.iter().any(|card| card.id == id);
+                let same = |one: &Link| one.from == link.from && one.to == link.to;
+                if here(&link.from)
+                    && here(&link.to)
+                    && link.from != link.to
+                    && !links.iter().any(same)
+                {
+                    links.push(link);
+                }
+            }
+            alone = by_the_engine(alone, &links)?;
         }
-        let alone = loose.iter().map(|one| one.object.id.as_str());
-        laid.extend(alone.map(|id| (id, rect(Point { x: 0.0, y: 0.0 }, CARD), false)));
+        laid.extend(
+            (loose.iter().zip(alone))
+                .map(|(one, card)| (one.object.id.as_str(), rect(card.at.at(), CARD), false)),
+        );
     } else {
         // `laidOut`: a quarter wider at a time, four times as wide at most.
         let stuck = |one: &Element| is_note(one);
@@ -484,7 +659,7 @@ fn on_the_view(
         at.y = at.y - highest + start.y;
     }
     let block: Vec<Rect> = laid.iter().map(|(_, at, _)| *at).collect();
-    let by = place_block(&block, staying);
+    let by = place_block(&block, staying).unwrap_or_default();
     let mut places = Map::new();
     for (id, at, sized) in laid {
         let mut place = json!({ "x": at.x + by.x, "y": at.y + by.y });
@@ -514,127 +689,54 @@ fn are_clear(cards: &[Rect], k: f64) -> bool {
     })
 }
 
-/// `placeBlock`: how far to move cards, all by the same, so that each keeps the gap to every other:
-/// the nearest place of the first ring of the grid that has one; nothing where none has.
-fn place_block(block: &[Rect], others: &[Rect]) -> Point {
-    const GRID: f64 = 20.0;
-    const REACH: i64 = 200;
-    let apart = |a: &Rect, b: &Rect, by: Point| {
-        let (x, y) = (a.x + by.x, a.y + by.y);
-        x >= b.x + b.width + CARD_GAP
-            || x + a.width + CARD_GAP <= b.x
-            || y >= b.y + b.height + CARD_GAP
-            || y + a.height + CARD_GAP <= b.y
-    };
-    let free =
-        |by: &Point| (block.iter()).all(|card| others.iter().all(|other| apart(card, other, *by)));
-    for ring in 0..=REACH {
-        let mut steps: Vec<(i64, i64)> = Vec::new();
-        for i in -ring..=ring {
-            steps.extend([(i, -ring), (i, ring)]);
-            if i.abs() < ring {
-                steps.extend([(-ring, i), (ring, i)]);
-            }
-        }
-        steps.sort_by_key(|(x, y)| (x * x + y * y, *y, *x));
-        let places = steps.into_iter().map(|(x, y)| Point {
-            x: x as f64 * GRID,
-            y: y as f64 * GRID,
-        });
-        if let Some(found) = places.into_iter().find(free) {
-            return found;
-        }
-    }
-    Point { x: 0.0, y: 0.0 }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// A block that starts right of every card there is free where it is, so no import moves one:
-    /// the rings are held against what blockPlace.ts answers to the same cards.
+    /// The engine is not known to refuse cards of whole sizes, which a text's are: so it is asked here.
     #[test]
-    fn a_block_moves_to_the_place_the_reference_finds() {
-        type Cards = Vec<[f64; 4]>;
-        let cases: Vec<(Cards, Cards, (f64, f64))> = vec![
-            (
-                vec![[0.0, 0.0, 100.0, 60.0]],
-                vec![[0.0, 0.0, 100.0, 60.0]],
-                (0.0, -80.0),
-            ),
-            (
-                vec![[227.0, 186.0, 86.0, 85.0], [178.0, 100.0, 92.0, 87.0]],
-                vec![[179.0, 98.0, 134.0, 46.0], [183.0, 275.0, 55.0, 52.0]],
-                (80.0, 80.0),
-            ),
-            (
-                vec![[128.0, 150.0, 109.0, 41.0], [285.0, 1.0, 45.0, 116.0]],
-                vec![
-                    [190.0, 199.0, 144.0, 61.0],
-                    [107.0, 249.0, 72.0, 104.0],
-                    [178.0, 23.0, 156.0, 98.0],
-                ],
-                (-80.0, -120.0),
-            ),
-            (
-                vec![[209.0, 151.0, 127.0, 103.0], [258.0, 307.0, 125.0, 40.0]],
-                vec![[136.0, 217.0, 149.0, 126.0], [123.0, 272.0, 132.0, 81.0]],
-                (60.0, -60.0),
-            ),
-            (
-                vec![[192.0, 178.0, 153.0, 91.0], [61.0, 37.0, 47.0, 120.0]],
-                vec![
-                    [94.0, 29.0, 89.0, 85.0],
-                    [316.0, 217.0, 48.0, 71.0],
-                    [248.0, 75.0, 126.0, 101.0],
-                ],
-                (-60.0, 20.0),
-            ),
-            (
-                vec![[84.0, 151.0, 104.0, 110.0], [146.0, 137.0, 141.0, 61.0]],
-                vec![[205.0, 52.0, 117.0, 59.0], [72.0, 201.0, 122.0, 57.0]],
-                (-120.0, -80.0),
-            ),
-            (
-                vec![[88.0, 207.0, 101.0, 79.0], [223.0, 197.0, 153.0, 111.0]],
-                vec![[419.0, 180.0, 124.0, 96.0], [151.0, 156.0, 53.0, 125.0]],
-                (20.0, 100.0),
-            ),
-            (
-                vec![[229.0, 244.0, 67.0, 84.0]],
-                vec![
-                    [226.0, 136.0, 91.0, 120.0],
-                    [11.0, 35.0, 120.0, 123.0],
-                    [239.0, 338.0, 112.0, 101.0],
-                ],
-                (-80.0, 40.0),
-            ),
-            (
-                vec![[104.0, 138.0, 139.0, 105.0], [274.0, 179.0, 110.0, 122.0]],
-                vec![
-                    [221.0, 25.0, 77.0, 73.0],
-                    [229.0, 266.0, 126.0, 44.0],
-                    [337.0, 369.0, 157.0, 56.0],
-                ],
-                (-60.0, -60.0),
-            ),
-        ];
-        let rects = |cards: &Cards| -> Vec<Rect> {
-            let of = |[x, y, width, height]: &[f64; 4]| {
-                rect(
-                    Point { x: *x, y: *y },
-                    Size {
-                        width: *width,
-                        height: *height,
-                    },
-                )
-            };
-            cards.iter().map(of).collect()
+    fn cards_the_engine_refuses_stand_four_in_a_row() {
+        let card = |id: &str, width: f64, height: f64| Card {
+            id: id.into(),
+            at: rect(Point { x: 7.0, y: 9.0 }, Size { width, height }),
         };
-        for (block, others, expected) in &cases {
-            let by = place_block(&rects(block), &rects(others));
-            assert_eq!((by.x, by.y), *expected, "{block:?} beside {others:?}");
-        }
+        let mut cards = vec![
+            card("a", 240.0, 234.8),
+            card("b", 260.0, 141.7),
+            card("c", 260.0, 179.1),
+        ];
+        let link = |from: &str, to: &str| Link {
+            from: from.into(),
+            to: to.into(),
+            label: None,
+        };
+        let links = [link("a", "c")];
+        assert!(matches!(
+            engine_arrange(&cards, &links, false),
+            Err(Failed::Said(why)) if why == "no seed keeps every two cards 20 apart"
+        ));
+        let places = |cards: Vec<Card>| -> Vec<(String, f64, f64, f64)> {
+            (by_the_engine(cards, &links)
+                .unwrap_or_else(|_| panic!("placed"))
+                .into_iter())
+            .map(|card| (card.id, card.at.x, card.at.y, card.at.height))
+            .collect()
+        };
+        assert_eq!(
+            places(cards.clone()),
+            [
+                ("a".to_string(), 0.0, 0.0, 234.8),
+                ("b".to_string(), 320.0, 0.0, 141.7),
+                ("c".to_string(), 640.0, 0.0, 179.1),
+            ]
+        );
+        assert_eq!(in_the_grid(3), Point { x: 960.0, y: 0.0 });
+        assert_eq!(in_the_grid(4), Point { x: 0.0, y: 180.0 });
+        // One beyond what the engine is asked is not guessed.
+        cards[0].at.x = 2e7;
+        assert!(matches!(
+            by_the_engine(cards, &links),
+            Err(Fault::Unported(_))
+        ));
     }
 }

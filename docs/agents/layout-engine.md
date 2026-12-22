@@ -10,7 +10,8 @@ done piece by piece.
   [tidy-layout](https://github.com/mafigit/tidy-layout). It is **MPL-2.0** (its `LICENSE`,
   `NOTICE.md`), because it is a translation of TALA's source. This repository holds no MPL file.
 - Whoever ships the built engine must make its source available: the public repository does that.
-  So every engine commit the app is built from must be pushed there.
+  So every engine commit the app is built from must be pushed there. The core has the engine
+  linked in (below), so this holds for every build of the core too.
 - Do not move app code into it, and do not copy TALA-derived code out of it.
 - **Nothing in it names this app**: no "ped", no name of this repository, no path into it
   (`apps/web`, `packages/model`), no journey number. It is written for any user of the engine.
@@ -50,7 +51,7 @@ done piece by piece.
 | `src/routing/` | Ported from TALA's router, in slices: [router-port.md](../../packages/layout/docs/router-port.md) |
 | `src/pipeline.rs` | The stages in TALA's order, from a diagram to its finished drawing (`layout`, one seed), and TALA's pick of seeds 1, 2 and 3 (`layout_best`) |
 | `src/api.rs` | Ours: what the editor asks, as JSON; decides how the ported pieces are used |
-| `src/wasm.rs` | The WebAssembly boundary: text in, text out, no generated glue |
+| `src/wasm.rs` | The WebAssembly boundary: text in, text out, no generated glue. Behind the feature `wasm-exports`, on by default |
 | `js/index.ts` | The JavaScript side, `tidy-layout`: `loadLayoutEngine(...)` |
 | `tests/` | Rust tests; `tests/fixtures/*.tala.json` are answers recorded from TALA |
 | `examples/probe*.rs` | Ours: compare the port with TALA on thousands of random layouts and diagrams (routes, moves of a card, the stages of the pipeline) |
@@ -63,6 +64,9 @@ done piece by piece.
 - `bin/engine build` compiles the engine into `packages/layout/pkg/`; `bin/engine test` runs the
   Rust tests first. `pnpm test` does the latter for `tidy-layout`, then tests the wrapper against
   the real `.wasm`.
+- The feature `wasm-exports` (on by default) puts the exports of the module in: `alloc`, `dealloc`
+  and the three questions. A crate that links the engine and has exports of its own takes it with
+  `default-features = false`: two `alloc` in one module do not link.
 - The Docker image of the checks (`apps/web/e2e/Dockerfile`) builds the engine in its own stage
   and sets `TIDY_LAYOUT_PREBUILT=1`, which makes `bin/engine` only check that the file is
   there. Keep its Rust version equal to `mise.toml`.
@@ -278,6 +282,24 @@ Not ported yet, with the size of TALA's Go source as a measure:
 | Piece | In TALA | Why it matters |
 |---|---|---|
 | "Arrange" in the editor | ours | Slice 7 in placement-port.md: the editor puts the cards where `arrange` says. Cards stay where they are put |
+
+## Linked into the core (#119)
+
+`packages/core` takes the engine as a crate (`tidy-layout = { path = "../layout" }`) and asks
+`tidy_layout::api` directly, with no text in between (`packages/core/src/layout.rs`;
+[core.md](core.md), "The layout engine in the core"). The web app still loads the engine's own
+WebAssembly. An engine change therefore changes both: `js/__tests__/layout.spec.ts` of the core
+expects the two to answer byte for byte alike, on the engine's fixtures and on seeded diagrams.
+
+**What it cannot be asked** (found with that, 2026-12-22; the engine is as it was). The search for
+a label's place walks along its line in steps of 4 px and keeps what it finds, so time and memory
+grow with the length of the line: about 85 bytes a px, tens of GB for a line of 1e9 px, and from a
+coordinate of 2^55 on `at += 4` changes nothing any more and the walk never ends. In a worker that
+ends the worker; the core refuses such a question before it asks. `arrange` takes time that grows
+with the lines and jumps from one diagram to the next: 25 cards with 30 lines 0.1 s or
+2.5 s, 50 with 60 15 s, 100 with 120 more than 100 s. And with heights that are no whole numbers it
+refuses some small diagrams ("no seed keeps every two cards 20 apart"): three cards of 240 × 234.8,
+260 × 141.7 and 260 × 179.1 with a line from the first to the third.
 
 ## How the editor uses it
 

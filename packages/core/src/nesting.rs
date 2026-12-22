@@ -18,14 +18,14 @@ use crate::sysml;
 use crate::uml;
 
 /// The room between a container's border and what it holds, and above it, for its keyword and name.
-const PAD: f64 = 24.0;
-const HEAD: f64 = 56.0;
+pub(crate) const PAD: f64 = 24.0;
+pub(crate) const HEAD: f64 = 56.0;
 /// About how wide a character of a container's title is, at its 15 px semibold.
 const NAME_CHARACTER: f64 = 8.6;
 /// The room beside a container's title: the card's padding and border on both sides.
 const NAME_SIDES: f64 = 32.0;
 /// The room a container leaves to a card it grew over and pushed below it: twice `CARD_GAP`.
-const GAP: f64 = 40.0;
+pub(crate) const GAP: f64 = 40.0;
 
 /// `titleWidth`: how wide a container is at least for its title on one line.
 fn title_width(object: Option<&ModelObject>) -> f64 {

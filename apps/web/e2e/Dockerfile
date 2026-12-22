@@ -16,11 +16,14 @@ RUN cargo test --locked && cargo build --release --locked --target wasm32-unknow
 RUN cargo metadata --format-version 1 --locked --offline > /crates.json
 
 # The core (packages/core, Apache-2.0): its Rust tests and WebAssembly, and its crates for the
-# licence gate, as the engine's above. Its check against the model (`pnpm test`) runs later, in
-# the check's image, on this build.
+# licence gate, as the engine's above. The layout engine is linked into it (a crate beside it, its
+# own WebAssembly exports left out). Its check against the model (`pnpm test`) runs later, in the
+# check's image, on this build.
 FROM rust:1.99.1-slim AS core
 RUN rustup target add wasm32-unknown-unknown
 WORKDIR /src/packages/core
+COPY packages/layout/Cargo.toml /src/packages/layout/
+COPY packages/layout/src /src/packages/layout/src
 COPY packages/core/Cargo.toml packages/core/Cargo.lock packages/core/rust-toolchain.toml ./
 COPY packages/core/src src
 # The fonts the core measures text with (fonts/, made by bin/fonts), which it carries in.

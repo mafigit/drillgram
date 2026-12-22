@@ -5,14 +5,17 @@
 //! (`open_view`), the scene, the display list, measured by the core (`measure: "core"`), the runs
 //! no font of it draws asked of the client in rounds, as `text_layout` asks.
 //!
-//! What only a client has stays the client's, given to the session (`session_set`): the routes its
-//! engine laid, the titles and pictures of icons, the faces of its fonts. A tool the core does not
-//! run yet answers `{unported: "the tool … is not ported"}` (`PORTED`, and the ratchet of
+//! The layout engine is linked into the core: a session places, arranges and imports with it. What
+//! only a client has stays the client's, given to the session (`session_set`): the routes it drew,
+//! the titles and pictures of icons, the faces of its fonts. A tool the core does not run yet
+//! answers `{unported: "the tool … is not ported"}` (`PORTED`, and the ratchet of
 //! js/__tests__/sessionNotPorted.json); a case of a tool it runs that meets what is not ported
 //! answers `{unported: why}`.
 
 mod about;
 mod args;
+mod arrange;
+mod blocks;
 mod bring;
 pub(crate) mod checks;
 mod client;
@@ -163,9 +166,10 @@ pub const TOOLS: [&str; 104] = [
 /// `story::TOOLS`), slice 3c (the rooms of every kind of card, no tool of its own), slice 3d (OCL
 /// constraints, `constraints::TOOLS`) slice 4 (examples and landscapes, `bring::TOOLS`,
 /// the rules of the notations, `checks::TOOLS`, icons, `icon_tools::TOOLS`,
-/// Compose files, `compose_tool::TOOLS`), `import_sysml` and slice 5 (the tutorials,
-/// `lesson::TOOLS`).
-pub const PORTED: [&str; 102] = [
+/// Compose files, `compose_tool::TOOLS`), `import_sysml`, slice 5 (the tutorials,
+/// `lesson::TOOLS`) and, with the layout engine linked into the core (`crate::layout`),
+/// `arrange_diagram`.
+pub const PORTED: [&str; 103] = [
     "read_diagram",
     "read_workspace",
     "open_view",
@@ -268,6 +272,7 @@ pub const PORTED: [&str; 102] = [
     "check_tutorial_step",
     "solve_tutorial_step",
     "load_tutorial_checkpoint",
+    "arrange_diagram",
 ];
 
 /// How the reader looks at the tags of a workspace (J12, apps/web scene/reader.ts `TagLens`).
@@ -492,6 +497,9 @@ pub(crate) fn run_tool(
     }
     if tool == "import_sysml" {
         return import_sysml::import_sysml(session, measure, args, at);
+    }
+    if tool == "arrange_diagram" {
+        return arrange::arrange_diagram(session, args, at, given.client, measure);
     }
     if let Some(ran) = about::run(session, tool, args, given, measure) {
         return ran;
@@ -1044,8 +1052,8 @@ mod tests {
             "Tool nope not found"
         );
         assert_eq!(
-            tool(it, "arrange_diagram", json!({}))["unported"],
-            "the tool arrange_diagram is not ported"
+            tool(it, "import_diagram", json!({}))["unported"],
+            "the tool import_diagram is not ported"
         );
         free_json(&json!({ "handle": it }).to_string());
     }
@@ -1094,7 +1102,7 @@ mod tests {
             "slice 4d's tool is the one `compose_tool` runs"
         );
         assert_eq!(
-            PORTED[96..],
+            PORTED[96..102],
             lesson::TOOLS,
             "slice 5's tools are those `lesson` runs"
         );

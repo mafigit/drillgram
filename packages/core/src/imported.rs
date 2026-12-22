@@ -813,6 +813,64 @@ pub fn import_diagram<'a>(
     crate::imported_interactions::import_named_interactions(ws, imported, view_id, &diagram, None)
 }
 
+/// `importedLines`: the lines a view draws between the elements of a diagram brought onto it, one
+/// level up and one per pair of boxes and way round for what is inside them: from and to by the
+/// ids of the elements, with what each says.
+pub(crate) fn imported_lines(
+    ws: &Workspace,
+    view_id: &str,
+    value: &Value,
+) -> Applied<Vec<(String, String, Option<String>)>> {
+    let after = import_diagram(ws, view_id, Some(value), None, None, false)?;
+    let diagram = read(value)?;
+    let (Cow::Owned(after), Some(view)) = (&after, find_view(&after, view_id)) else {
+        return Ok(Vec::new());
+    };
+    // The elements are added last, in their order; of a deployment diagram not the instances of
+    // boxes the workspace has.
+    let made: Vec<&str> = (diagram.elements.iter())
+        .filter(|e| !diagram.deployment || deployment_instance(ws, &diagram, e).is_none())
+        .map(|e| e.id)
+        .collect();
+    let added = &after.model.objects[ws.model.objects.len()..];
+    let last = match added.len().checked_sub(made.len()) {
+        Some(before) => &added[before..],
+        // `slice(-n)`: the last `n`.
+        None => &added[added.len().saturating_sub(made.len() - added.len())..],
+    };
+    let file_ids: HashMap<&str, &str> = (last.iter().map(|o| o.id.as_str())).zip(made).collect();
+    let says = |label: Option<&str>, technology: Option<&str>| {
+        let filled = |text: &&str| !text.is_empty();
+        let how = technology.filter(filled).map(|t| format!("[{t}]"));
+        let said: Vec<String> = (label.filter(filled).map(str::to_string).into_iter())
+            .chain(how)
+            .collect();
+        (!said.is_empty()).then(|| said.join(" "))
+    };
+    let own: HashSet<&str> = view.connections.iter().map(String::as_str).collect();
+    let mut lines = Vec::new();
+    let mut line = |from: &str, to: &str, label: Option<String>| {
+        if let (Some(from), Some(to)) = (file_ids.get(from), file_ids.get(to)) {
+            lines.push((from.to_string(), to.to_string(), label));
+        }
+    };
+    for c in &after.model.connections {
+        if own.contains(c.id.as_str()) {
+            line(
+                &c.from,
+                &c.to,
+                says(c.label.as_deref(), c.technology.as_deref()),
+            );
+        }
+    }
+    for lifted in crate::lifted::lifted_connections(after, view_id) {
+        let (label, technology) = crate::lifted::lifted_label(&lifted);
+        let said = says(label.as_deref(), technology.as_deref());
+        line(&lifted.from, &lifted.to, said);
+    }
+    Ok(lines)
+}
+
 fn import_boxes<'a>(
     ws: &'a Workspace,
     view_id: &str,
@@ -1844,4 +1902,22 @@ fn imported_ports(ws: &Workspace, view: View, free: &[&ModelObject]) -> View {
         }
     }
     shown
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What a text of SysML brings has no line of a kind that shows this whole: see js/__tests__/blocks.spec.ts.
+    #[test]
+    fn the_lines_of_a_diagram_brought_are_those_the_reference_draws() {
+        let all: Value = serde_json::from_str(include_str!("session/testdata/arrange.json"))
+            .expect("the file reads");
+        for case in all["lines"].as_array().expect("cases") {
+            let ws: Workspace = serde_json::from_value(case["ws"].clone()).expect("a workspace");
+            let said = imported_lines(&ws, "landscape", &case["diagram"]);
+            let said = said.unwrap_or_else(|_| panic!("the diagram comes in: {case}"));
+            assert_eq!(serde_json::json!(said), case["said"], "{case}");
+        }
+    }
 }

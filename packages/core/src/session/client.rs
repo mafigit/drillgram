@@ -1,7 +1,8 @@
 //! What only a client has and gives a tool besides its arguments: the moment, the day and fresh
 //! ids with every call; and, where a tool says it wants them (`Fault::Wants`), the user's other
 //! workspaces and what they say (J99), the app's icons (J7), the libraries of custom ones (#104),
-//! the courses' file and the learner's bookmarks in them. A tool answers `{wants: [...]}` before it changes anything, the client asks its server,
+//! the courses' file and the learner's bookmarks in them, and whether they arrange for short lines
+//! (J131). A tool answers `{wants: [...]}` before it changes anything, the client asks its server,
 //! its storage or its bundle, and asks the core again with what it was asked for: nothing is
 //! brought across that the tool does not read. Each want is a round, so a tool says all it wants
 //! at once where it can.
@@ -96,6 +97,9 @@ pub(crate) struct FromClient {
     /// What the client keeps and shows of the courses; `Some(None)` where it has none, as a guest.
     #[serde(default, deserialize_with = "there")]
     pub tutorials: Option<Option<Tutorials>>,
+    /// Whether the user's Arrange keeps lines short, their choice in the editor.
+    #[serde(default)]
+    pub short_paths: Option<bool>,
 }
 
 /// What the client gives a tool besides its arguments.

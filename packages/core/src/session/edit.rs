@@ -5,21 +5,21 @@
 //! change the reference makes (session/boxes.ts and places.ts: where a card goes and how large it
 //! is, measured by the core's text layout), and answers in the reference's words.
 //!
-//! What only the client has is not the core's: where a session has a layout engine, the reference
-//! asks it for the free place nearest to where a card is wanted; the core places as a session with
-//! none does (`freePlaceNear` without an engine: the place on the grid, which the model moves to
-//! its usual free place where it is taken).
+//! A card wanted somewhere, one that grew with its text and a copy go to the free place nearest to
+//! that, as the layout engine linked into the core finds it (`places.rs`).
 
 use std::collections::HashSet;
 
 use serde_json::{Map, Value, json};
 
+use super::places::{SNAP_GRID, free_place_near, place_for_size};
 use super::schema::{Schema, id, ids, moves, object, parse_args, position};
 use super::{Answered, Fault, ROOT_VIEW_ID, Session, refused};
 use crate::boxes::{
     BOX_SHAPES, BoxKind, CARD, COLUMN_KEYS, ELEMENT_KINDS, FILL_COLOURS, LINE_COLOURS, LINE_STYLES,
     VIEW_NOTATIONS, card_size, is_placed,
 };
+use crate::frames::Rect;
 use crate::model::{ModelObject, Point, Size, View, Workspace};
 use crate::text::Measure;
 use crate::text::card::{CardText, card_room};
@@ -30,7 +30,7 @@ pub(crate) fn box_of<'w>(ws: &'w Workspace, id: &str) -> Result<&'w ModelObject,
 }
 
 /// A box on the open view (`visible`).
-fn visible(view: &View, id: &str) -> Result<(), Fault> {
+pub(crate) fn visible(view: &View, id: &str) -> Result<(), Fault> {
     if is_placed(view, id) {
         Ok(())
     } else {
@@ -142,14 +142,6 @@ fn added(view: &View, before: &HashSet<String>) -> Option<String> {
         .keys()
         .find(|k| !before.contains(*k))
         .cloned()
-}
-
-/// `onTheGrid`: a place snapped to the grid's 20 px.
-fn on_the_grid(at: Point) -> Point {
-    Point {
-        x: crate::js::round(at.x / 20.0) * 20.0,
-        y: crate::js::round(at.y / 20.0) * 20.0,
-    }
 }
 
 fn point_of(value: &Value) -> Point {
@@ -508,7 +500,7 @@ fn add_box(session: &mut Session, args: Option<&Value>, at: &str, measure: &Meas
     let size = (room != CARD).then_some(room);
     let wanted = args.get("at").map(point_of);
     let place = match (wanted, size) {
-        (Some(wanted), Some(_)) => Some(on_the_grid(wanted)),
+        (Some(wanted), Some(size)) => Some(free_place_near(&opened, wanted, size, &[])?),
         (wanted, None) => wanted,
         (None, Some(_)) => None,
     };
@@ -646,7 +638,11 @@ pub(crate) fn edit_box_event(
             ),
         )?;
         if size != card_size(view, object_id) {
-            card = Some(json!({ "view": view.id, "size": size_json(size) }));
+            let mut sized = json!({ "view": view.id, "size": size_json(size) });
+            if let Some(to) = place_for_size(view, object_id, size)? {
+                sized["to"] = point_json(to);
+            }
+            card = Some(sized);
         }
     }
     Ok(event(vec![
@@ -1009,20 +1005,25 @@ fn duplicate_boxes(session: &mut Session, args: Option<&Value>, at: &str) -> Ans
         visible(view, one)?;
     }
     let existing: HashSet<&str> = ws.model.objects.iter().map(|o| o.id.as_str()).collect();
-    // `copyPlacements` with no engine: beside each original, on the grid.
-    let copies: Vec<Value> = boxes
-        .iter()
-        .filter(|one| is_placed(view, one))
-        .map(|one| {
-            let size = card_size(view, one);
-            let from = view.positions[one.as_str()];
-            let place = on_the_grid(Point {
-                x: from.x + size.width + 60.0,
-                y: from.y,
-            });
-            json!({ "object": one, "at": point_json(place) })
-        })
-        .collect();
+    // `copyPlacements`: beside each original, with room for the other copies in the same change.
+    let mut taken: Vec<Rect> = Vec::new();
+    let mut copies: Vec<Value> = Vec::new();
+    for one in boxes.iter().filter(|one| is_placed(view, one)) {
+        let size = card_size(view, one);
+        let from = view.positions[one.as_str()];
+        let beside = Point {
+            x: from.x + size.width + 3.0 * SNAP_GRID,
+            y: from.y,
+        };
+        let place = free_place_near(&opened, beside, size, &taken)?;
+        taken.push(Rect {
+            x: place.x,
+            y: place.y,
+            width: size.width,
+            height: size.height,
+        });
+        copies.push(json!({ "object": one, "at": point_json(place) }));
+    }
     let change = json!({ "type": "objectsCopied", "view": view.id, "copies": copies });
     let existing: HashSet<String> = existing.into_iter().map(str::to_string).collect();
     if !session.commit(&change, at)? {

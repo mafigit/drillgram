@@ -60,7 +60,7 @@ pub fn port_name_outside(port: &ModelObject) -> bool {
 }
 
 /// About how wide a character of a port's name is, and how high the name is (`component.ts`).
-const PORT_NAME_CHARACTER: f64 = 6.6;
+pub(crate) const PORT_NAME_CHARACTER: f64 = 6.6;
 const PORT_NAME_HEIGHT: f64 = 16.0;
 
 /// `outsideNameBox`: about where the name of a port drawn outside its box stands, beside the port

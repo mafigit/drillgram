@@ -7,7 +7,9 @@ Parts of this repository and of the app built from it are under other terms:
 
 - packages/layout, the layout engine (a git submodule,
   https://github.com/mafigit/tidy-layout): Mozilla Public License 2.0, parts of it under Go's
-  BSD-style licence. See its LICENSE, LICENSE-GO and NOTICE.md.
+  BSD-style licence. See its LICENSE, LICENSE-GO and NOTICE.md. It is linked into the core
+  (packages/core) too: its source, for every build of the app or of the core, is that repository
+  at the commit packages/layout points at.
 
 - apps/web/tech-icons-cloudflare, Cloudflare's product icons: (c) Cloudflare, Inc. and
   contributors, Creative Commons Attribution 4.0 International

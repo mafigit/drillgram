@@ -964,3 +964,24 @@ pub unsafe extern "C" fn sysml_diagram(ptr: *const u8, len: usize) -> u64 {
 pub unsafe extern "C" fn import_read(ptr: *const u8, len: usize) -> u64 {
     unsafe { ask(ptr, len, crate::import::read_json) }
 }
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn layout_snap(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::layout::snap_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn layout_route(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::layout::route_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn layout_arrange(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::layout::arrange_json) }
+}

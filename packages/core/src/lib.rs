@@ -31,6 +31,7 @@ pub mod interactions;
 pub mod js;
 pub mod keeping;
 pub mod key;
+pub mod layout;
 pub mod lifted;
 pub mod line_labels;
 pub mod loaded;

@@ -234,7 +234,11 @@ export class Mesh {
         }
       },
       () => {
-        if (this.others.get(other.seat.id) === other && other.peer === peer) this.relay(other)
+        if (this.others.get(other.seat.id) !== other || other.peer !== peer) return
+        // The other side is told: it may still wait for an offer that was never made, and would
+        // say nothing to this one until then.
+        this.signal(other)({ unable: true })
+        this.relay(other)
       },
     )
   }

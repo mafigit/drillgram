@@ -302,8 +302,9 @@ Opening a workspace is being in it with everybody else who has it open (`collab/
   y-webrtc's `maxConns`, lower as every change goes to each): who comes into a room of 8 or
   more talks to everybody through the room (`relay`, `collab/relay.ts` without a key: plain),
   and so do two browsers whose direct way does not open within 3 s (8 with a STUN server), or
-  one of which has no WebRTC (`unable` in the handshake), or has 7 already. Both ends of a pair
-  agree, as both count the same room. A direct connection that breaks goes on through the room.
+  one of which has no WebRTC (`unable` in the handshake), or has 7 already. Who gives
+  up says so (`unable`), as the other may still wait for an offer that was never made. Both ends of
+  a pair agree, as both count the same room. A direct connection that breaks goes on through the room.
 - **Who says what** is the seat a connection is with, as the room named it: a message never
   says who sent it. What goes between browsers: a pointer, the selection (`selection`: a diagram
   and the ids of its cards, or nothing; said again to each seat as the way to it opens, and on

@@ -17,7 +17,7 @@ fn apply_loads_an_example_as_the_web_does() {
 
 #[test]
 fn every_function_of_the_web_is_there() {
-    for name in ["apply", "roundtrip", "replay", "parse_history", "ported", "history_open", "history_adopt", "history_fork", "history_free", "history_do", "history_view", "history_kept", "drill_down", "breadcrumb", "read_workspace_file", "scene_of_view", "lines_of_view", "box_shape", "text_layout", "text_roles", "display_list", "plain_lines", "session_open", "session_set", "session_state", "session_shown", "session_look", "session_tool", "session_tools", "session_kept", "session_free", "canvas_rule", "session_noted", "keep_rule", "tutorial_step"] {
+    for name in ["apply", "roundtrip", "replay", "parse_history", "ported", "history_open", "history_adopt", "history_fork", "history_free", "history_do", "history_view", "history_kept", "drill_down", "breadcrumb", "read_workspace_file", "scene_of_view", "lines_of_view", "box_shape", "text_layout", "text_roles", "display_list", "plain_lines", "session_open", "session_set", "session_state", "session_shown", "session_look", "session_tool", "session_tools", "session_kept", "session_free", "canvas_rule", "session_noted", "keep_rule", "tutorial_step", "kind_details", "deletion_impact", "impact_text", "session_event"] {
         let answer: Value = serde_json::from_str(&ask(name, "{}")).unwrap_or(Value::Null);
         assert!(answer.is_object() || answer.is_array(), "{name} answers JSON");
         assert_ne!(answer.get("error").and_then(Value::as_str), Some(&*format!("no function {name}")), "{name} is known");
@@ -219,4 +219,21 @@ fn a_sessions_entries_are_kept_in_its_file() {
     assert_eq!(read["entries"][0]["id"], "e1");
     assert!(read["entries"][0].get("by").is_none(), "a person's change");
     ask("session_free", &json!({ "handle": handle }).to_string());
+}
+
+#[test]
+fn what_a_delete_takes_with_it_and_the_details_of_a_kind_are_the_cores() {
+    let request = json!({ "workspace": example_workspace(), "view": "landscape", "objects": ["Customer"] });
+    let said = asked("deletion_impact", request);
+    assert_eq!(said["text"], "Deletes 3 connections, and takes it off 1 view.");
+    assert_eq!(asked("kind_details", json!({ "kind": "person" }))["external"], true);
+}
+
+#[test]
+fn a_session_takes_an_event_of_the_editors_own() {
+    let handle = asked("session_open", json!({ "base": example_workspace() }))["handle"].clone();
+    let event = json!({ "type": "cardsRemoved", "view": "landscape", "objects": ["AdNetwork"] });
+    let done = asked("session_event", json!({ "handle": handle, "event": event, "at": "2026-12-22T10:00:00.000Z" }));
+    assert_eq!(done, json!({ "changed": true }));
+    asked("session_free", json!({ "handle": handle }));
 }

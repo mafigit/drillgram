@@ -158,16 +158,33 @@ import XCTest
     XCTAssertTrue(waitFor(technology, value: had.0 ?? ""), "then the technology")
   }
 
-  /// A change the core makes nothing of is said: a person has no technology in C4.
+  /// A change the core makes nothing of is said: a name the core trims to what it was.
   func testAChangeThatChangesNothingSaysSo() {
     edit()
     card("Customer").tap()
     XCTAssertTrue(nameField.waitForExistence(timeout: 5))
-    retype(app.textFields["Technology"], "Web")
+    retype(nameField, "Customer ")
     XCTAssertTrue(status.waitForExistence(timeout: 5))
     XCTAssertEqual(status.label, "Nothing changed.")
-    XCTAssertTrue(waitFor(app.textFields["Technology"], value: "None"), "the field says the box again: none")
+    XCTAssertTrue(waitFor(nameField, value: "Customer"), "the field says the box again")
     XCTAssertFalse(app.buttons["Undo"].isEnabled)
+  }
+
+  /// The inspector shows the details the box's kind takes, as the core says (the web's form): a
+  /// person has no technology in C4, a container has.
+  func testTheInspectorShowsOnlyTheDetailsItsKindTakes() {
+    edit()
+    card("Customer").tap()
+    XCTAssertTrue(nameField.waitForExistence(timeout: 5))
+    XCTAssertTrue(app.textFields["Description"].exists)
+    XCTAssertFalse(app.textFields["Technology"].exists, "a person takes no technology")
+    app.buttons["Kind"].tap()
+    app.buttons["Container"].tap()
+    XCTAssertTrue(app.textFields["Technology"].waitForExistence(timeout: 5), "a container takes one")
+    keep("a container's details")
+    press("Undo")
+    inspect("Customer")
+    XCTAssertTrue(app.textFields["Technology"].waitForNonExistence(timeout: 5), "a person again")
   }
 
   func testTheKindColourAndTagsOfABox() {
@@ -210,24 +227,47 @@ import XCTest
     XCTAssertTrue(app.staticTexts["Input validation error: Invalid arguments for tool tag_box: group: Too small: expected string to have >=1 characters"].waitForExistence(timeout: 5))
   }
 
-  /// A box on another view too is not deleted at once: what goes with it is said first (J88).
+  /// A box on another view too is not deleted at once: what goes with it is said first, in the
+  /// web's words (J88, `impactText`).
   func testDeletingABoxUsedElsewhereSaysSoFirst() {
     edit()
     card("Customer").tap()
     pressDelete()
     let asked = app.alerts[#"Delete "Customer"?"#]
     XCTAssertTrue(asked.waitForExistence(timeout: 5))
-    XCTAssertTrue(asked.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Web Shop")).firstMatch.exists, "where else it is used")
+    XCTAssertTrue(asked.staticTexts["Deletes 3 connections, and takes it off 1 view. Undo brings it back."].exists, "what goes with it")
     keep("asked first")
     asked.buttons["Cancel"].tap()
     XCTAssertTrue(card("Customer").exists, "cancelled, nothing changed")
     pressDelete()
     app.alerts[#"Delete "Customer"?"#].buttons["Delete"].tap()
     XCTAssertTrue(card("Customer").waitForNonExistence(timeout: 5))
-    XCTAssertEqual(status.label, #"Deleted "Customer""#)
+    XCTAssertTrue(status.label.hasPrefix(#"Deleted "Customer""#), status.label)
     XCTAssertEqual(app.staticTexts["selection"].label, "Nothing selected")
     press("Undo")
     XCTAssertTrue(card("Customer").waitForExistence(timeout: 5))
+  }
+
+  /// A box with parts, diagrams and a flow names all that goes with it (J88).
+  func testDeletingABoxWithPartsNamesAllThatGoes() {
+    edit()
+    card("Web Shop").tap()
+    pressDelete()
+    let asked = app.alerts[#"Delete "Web Shop"?"#]
+    XCTAssertTrue(asked.waitForExistence(timeout: 5))
+    // Over the 128 characters an identifier may have in a query: matched by its label.
+    let said = #"Deletes Web Shop, its 6 containers and 4 components, 2 diagrams, the flow "Checkout" (5 steps) and 14 connections, and takes them off 1 view. Undo brings it back."#
+    XCTAssertTrue(asked.staticTexts.matching(NSPredicate(format: "label == %@", said)).firstMatch.exists)
+    asked.buttons["Cancel"].tap()
+  }
+
+  /// One whose lines alone go with it goes at once, as on the web: the history says what went.
+  func testDeletingABoxWhoseLinesAloneGoGoesAtOnce() {
+    edit()
+    card("Support Desk").tap()
+    pressDelete()
+    XCTAssertTrue(card("Support Desk").waitForNonExistence(timeout: 5))
+    XCTAssertFalse(app.alerts.firstMatch.exists)
   }
 
   func testDeletingABoxUsedNowhereElseGoesAtOnce() {

@@ -67,6 +67,46 @@ import Testing
     #expect(used.relationships == 3)
   }
 
+  /// Which details a kind takes is the core's (`kind_details`, the web's form): the inspector
+  /// shows only those.
+  @Test func theDetailsAKindTakesAreTheCores() throws {
+    #expect(try Core.kindDetails("person") == Core.KindDetails(technology: false, language: false, instances: false, external: true, shape: false))
+    #expect(try Core.kindDetails("container") == Core.KindDetails(technology: true, language: false, instances: false, external: false, shape: true))
+    #expect(try Core.kindDetails("code") == Core.KindDetails(technology: false, language: true, instances: false, external: false, shape: false))
+    #expect(try Core.kindDetails("deploymentNode").instances)
+    #expect(throws: CoreError.refused("dragon is no kind of box")) { try Core.kindDetails("dragon") }
+  }
+
+  /// What a delete takes with it, in the web's words, and whether it asks first (J88): a box on
+  /// another view, or with steps of a flow, is asked about; one whose lines alone go is not.
+  @Test func whatADeleteTakesWithItIsTheCores() async throws {
+    let session = try await Session.open(Core.loadExample())
+    let customer = try await session.deleting(["Customer"])
+    #expect(customer.text == "Deletes 3 connections, and takes it off 1 view.")
+    #expect(customer.asks)
+    #expect(customer.title == #"Delete "Customer"?"#)
+    let shop = try await session.deleting(["WebShop"])
+    #expect(shop.text == #"Deletes Web Shop, its 6 containers and 4 components, 2 diagrams, the flow "Checkout" (5 steps) and 14 connections, and takes them off 1 view."#)
+    let desk = try await session.deleting(["SupportDesk"])
+    #expect(desk.text == "Deletes 4 connections.")
+    #expect(!desk.asks)
+    #expect(try await session.deleting(["Customer", "SupportDesk"]).title == "Delete 2 cards?")
+  }
+
+  /// The editor's own change, as the web's dispatches it (`session_event`): cards taken off the
+  /// view open, a step of the history said in its words.
+  @Test func theEditorsDeleteIsCardsTakenOffTheViewOpen() async throws {
+    let session = try await Session.open(Core.loadExample())
+    let done = try await session.removeCards(["AdNetwork"], from: "landscape")
+    #expect(done.changed)
+    #expect(!done.shown.workspace.model.objects.contains { $0.id == "AdNetwork" })
+    #expect(done.shown.place == Session.Place(cursor: 1, length: 1, undoFloor: 0))
+    #expect(try await session.said(at: 1) == #"Deleted "Ad Network""#)
+    let again = try await session.removeCards(["AdNetwork"], from: "landscape")
+    #expect(!again.changed, "nothing left to take off")
+    #expect(again.shown.place.length == 1)
+  }
+
   /// Changes asked one after the other are made in that order, however long each takes.
   @Test @MainActor func changesKeepTheirOrder() async throws {
     let queue = Changes()

@@ -218,6 +218,48 @@ describe('a card pulled and let go in a session (#119, J68)', () => {
   })
 })
 
+describe('a port on the frame of the opened box, in a session (#119, J109)', () => {
+  it('stands where it is drawn, not where the view has it, for the minimap and for a new card', () => {
+    const { sessions } = core
+    let ws = addObject(emptyWorkspace(), ROOT_VIEW_ID, 'box', 'Checkout', { uml: { metaclass: 'Component' } })
+    ws = ensureViewInside(ws, 'Checkout')
+    ws = addObject(ws, 'inside-Checkout', 'box', 'orders', { uml: { metaclass: 'Port' } })
+    ws = addObject(ws, 'inside-Checkout', 'box', 'Engine')
+    ws = addObject(ws, 'inside-Checkout', 'box', 'New')
+    // The frame goes round what is shown: with Engine hidden it ends well left of where the port was put.
+    ws = {
+      ...ws,
+      tags: [{ id: 'status', name: 'Status', tags: [{ id: 't1', name: 'Old' }] }],
+      model: { ...ws.model, objects: ws.model.objects.map((object) => (object.id === 'Engine' ? { ...object, tags: ['t1'] } : object)) },
+      views: ws.views.map((view) => {
+        if (view.id !== 'inside-Checkout') return view
+        const positions = { orders: { x: 1200, y: 100 }, Engine: { x: 900, y: 40 }, New: { x: 100, y: 40 } }
+        return { ...view, positions, groups: [{ id: 'g1', name: 'Way in', members: ['New', 'orders'] }] }
+      }),
+    }
+    const handle = sessions.open({ base: ws }) as number
+    sessions.set(handle, { view: 'inside-Checkout', lens: { focus: [], hidden: ['t1'] } })
+    const shown = sessions.shown(handle)
+    expect(shown.hidden).toEqual(['Engine'])
+    const model = new LookModel(shown, labelSize, flow)
+    model.settle(shown)
+    const port = model.parts().cards.find((card) => card.id === 'orders')!.position
+    expect(port.x).toBeLessThan(400)
+    const steps: LookStep[] = [
+      { do: 'camera', camera: { x: 20, y: 10, zoom: 1 } },
+      { do: 'minimap', canvas: CANVASES.phone, map: { width: 180, height: 120 }, by: { x: -25.5, y: 13 } },
+    ]
+    for (const step of steps) {
+      model.step(step)
+      expect(sessions.look(handle, step, client.measure)).toEqual(model.say())
+    }
+    // The frame of the last card and the port ends at the port: the new card goes beside it.
+    const event = { type: 'objectAdded', view: 'inside-Checkout', kind: 'box', name: 'Newer' } as WorkspaceEvent
+    for (const canvas of Object.values(CANVASES)) for (const added of ['New', 'Engine']) expect(sessions.placeNew(handle, event, { canvas, added }, client.measure)).toEqual(model.placeNew(event, { canvas, added }))
+    sessions.free(handle)
+  })
+})
+
 /** One session: opened on the world, then changed and looked at, the core and the model side by side. */
 function runOf(random: Random, world: World, counts: Counts, said: string[]): void {
   const { sessions } = core

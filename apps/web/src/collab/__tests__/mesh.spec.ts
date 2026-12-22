@@ -218,6 +218,31 @@ describe('a room of browsers that work together by account', () => {
     await settled()
     expect(ben.seen.pointers).toEqual([[ada.id, { view: ROOT_VIEW_ID, x: 3, y: 4 }]])
   })
+
+  it('reaches somebody whose offer never came: who gives up says so, and the other side stops waiting for it', async () => {
+    const workspace = room()
+    const ben = workspace.enter('Ben', 'editor')
+    await settled()
+    // Cleo's browser makes no offer to Ben: it fails before a word of the handshake is said.
+    const cleo = workspace.enter('Cleo', 'viewer', {
+      direct: () => {
+        const link = Promise.reject<Link>(new Error('no offer'))
+        link.catch(() => {})
+        return { link, signalled: () => {}, close: () => {} }
+      },
+    })
+    await settled()
+    // Cleo says nothing, she only looks. What Ben does reaches her through the server.
+    ben.mesh.select({ view: ROOT_VIEW_ID, cards: ['Shop'] })
+    ben.mesh.point({ view: ROOT_VIEW_ID, x: 5, y: 6 })
+    ben.mesh.entries(3, [change('a', 'Shop')])
+    await settled()
+    expect(ben.mesh.relayed()).toEqual([cleo.id])
+    expect(cleo.mesh.relayed()).toEqual([ben.id])
+    expect(cleo.seen.selections).toEqual([[ben.id, { view: ROOT_VIEW_ID, cards: ['Shop'] }]])
+    expect(cleo.seen.pointers).toEqual([[ben.id, { view: ROOT_VIEW_ID, x: 5, y: 6 }]])
+    expect(cleo.seen.entries).toEqual([{ after: 3, entries: [change('a', 'Shop')] }])
+  })
 })
 
 describe('the selection of the others (J134)', () => {

@@ -1,7 +1,34 @@
 import { describe, expect, it } from 'vitest'
-import { ROOT_VIEW_ID, applyEvent, emptyWorkspace, fitsOnView, importedLines, parseWorkspace, readExcalidraw, readFlowchart, readMermaidC4, readMermaidClass, readMermaidSequence, readMermaidState, serializeWorkspace } from '../../index'
-import type { Diagram, DiagramElement, Relationship, Workspace, WorkspaceEvent } from '../../index'
+import {
+  ROOT_VIEW_ID,
+  addConstraint,
+  applyEvent,
+  checkWorkspace,
+  describeEvent,
+  emptyWorkspace,
+  findViewInside,
+  fitsOnView,
+  flowAtHand,
+  importedLines,
+  looseName,
+  parseWorkspace,
+  readExcalidraw,
+  readFlowchart,
+  readMermaidC4,
+  readMermaidClass,
+  readMermaidSequence,
+  readMermaidState,
+  sanitiseSvg,
+  serializeWorkspace,
+  sysmlViewNotation,
+  tagValueProblem,
+  threadPlace,
+} from '../../index'
+import type { CommentThread, Diagram, DiagramElement, Relationship, Workspace, WorkspaceEvent } from '../../index'
+import { evaluateOcl, parseOclExpression } from '../../oclEntry'
+import { parseSysml } from '../../sysml/text/index'
 import { readXmiDiagram } from '../../xmiReadEntry'
+import { colourAsHex } from '../cssColours'
 import { readD2 } from '../d2Read'
 import { readDrawio } from '../drawioRead'
 import { readPlantUml } from '../plantumlRead'
@@ -81,6 +108,109 @@ describe('a diagram brought onto a view with a name every object has', () => {
       alike((name) => {
         const { diagram } = event(name) as { diagram: Diagram }
         return diagram.interaction ? [] : importedLines(applied(emptyWorkspace(), before), ROOT_VIEW_ID, diagram)
+      })
+    }
+  })
+})
+
+describe('a workspace that holds a name every object has', () => {
+  /** A card `Qbox`, another with a note stuck on it, so that the view has a record of what is stuck, and a loose note. */
+  const base = applied(emptyWorkspace(), [
+    { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'softwareSystem', name: 'Qbox', at: { x: 0, y: 0 } },
+    { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'softwareSystem', name: 'Other', at: { x: 600, y: 0 } },
+    { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'softwareSystem', name: 'Qnote', at: { x: 0, y: 600 }, details: { shape: 'stickyNote' } },
+    { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'softwareSystem', name: 'Stuck', at: { x: 600, y: 600 }, details: { shape: 'stickyNote' } },
+    { type: 'noteAttached', view: ROOT_VIEW_ID, note: 'Stuck', object: 'Other' },
+    { type: 'connected', view: ROOT_VIEW_ID, from: 'Qbox', to: 'Other' },
+    { type: 'flowAdded', view: ROOT_VIEW_ID, name: 'Flow' },
+  ])
+  const flow = base.views.find((view) => view.flow !== undefined)!.id
+  /** The same with a name in the place of one, as its file has it. */
+  const named = <T>(value: T, from: string, name: string): T => JSON.parse(JSON.stringify(value).replaceAll(from, name)) as T
+  const view = ROOT_VIEW_ID
+  const large = { width: 260, height: 200 }
+
+  it.each<[string, WorkspaceEvent[]]>([
+    ['moved to a free place', [{ type: 'objectsMoved', view, moves: [{ object: 'Qbox', to: { x: 0, y: 200 } }] }]],
+    ['moved onto another card, which is refused', [{ type: 'objectsMoved', view, moves: [{ object: 'Qbox', to: { x: 610, y: 10 } }] }]],
+    ['taken off a card it is not stuck on', [{ type: 'noteDetached', view, note: 'Qbox' }]],
+    ['made larger', [{ type: 'cardResized', view, object: 'Qbox', size: large }]],
+    ['arranged', [{ type: 'viewArranged', view, cards: [{ object: 'Qbox', to: { x: 0, y: 200 }, size: large }] }]],
+    ['arranged onto another card, which is refused', [{ type: 'viewArranged', view, cards: [{ object: 'Qbox', to: { x: 610, y: 10 }, size: large }] }]],
+    ['with a note stuck on it, both moved', [{ type: 'noteAttached', view, note: 'Stuck', object: 'Qbox' }, { type: 'objectsMoved', view, moves: [{ object: 'Qbox', to: { x: 0, y: 200 } }] }]],
+    ['left off, and placed again', [{ type: 'cardsLeftOff', view, objects: ['Qbox'] }, { type: 'objectPlaced', view, object: 'Qbox' }]],
+    ['given a port, moved, and opened', [{ type: 'portAdded', view, object: 'Qbox', name: 'P' }, { type: 'objectsMoved', view, moves: [{ object: 'Qbox', to: { x: 0, y: 200 } }] }, { type: 'objectAdded', view: 'inside-Qbox', kind: 'container', name: 'In' }]],
+    ['in a frame', [{ type: 'cardsGrouped', view, objects: ['Qbox'], name: 'Qbox' }, { type: 'objectsMoved', view, moves: [{ object: 'Qbox', to: { x: 0, y: 300 } }] }]],
+  ])('a card %s: as with any other name', (_, events) => {
+    alike((name) => applied(named(base, 'Qbox', name), named(events, 'Qbox', name)))
+  })
+
+  it.each<[string, WorkspaceEvent[]]>([
+    ['moved', [{ type: 'objectsMoved', view, moves: [{ object: 'Qnote', to: { x: 0, y: 400 } }] }]],
+    ['taken off nothing', [{ type: 'noteDetached', view, note: 'Qnote' }]],
+    ['stuck on a card, twice, moved and taken off', [{ type: 'noteAttached', view, note: 'Qnote', object: 'Qbox' }, { type: 'noteAttached', view, note: 'Qnote', object: 'Qbox' }, { type: 'objectsMoved', view, moves: [{ object: 'Qbox', to: { x: 0, y: 200 } }] }, { type: 'noteDetached', view, note: 'Qnote' }]],
+  ])('a note %s: as with any other name', (_, events) => {
+    alike((name) => {
+      const before = named(base, 'Qnote', name)
+      const after = applied(before, named(events, 'Qnote', name))
+      return { after, changed: after !== before, said: describeEvent(before, named(events.at(-1)!, 'Qnote', name)) }
+    })
+  })
+
+  it('a card dragged onto another does not fit there', () => {
+    alike((name) => [{ x: 610, y: 10 }, { x: 0, y: 200 }].map((at) => fitsOnView(named(base, 'Qbox', name), view, name, at)))
+    expect(fitsOnView(named(base, 'Qbox', 'constructor'), view, 'constructor', { x: 610, y: 10 })).toBe(false)
+  })
+
+  it('an entry of the key means what is said of it, and nothing before', () => {
+    alike((name) => applied(emptyWorkspace(), [{ type: 'keyMeaningSet', entry: name, label: 'x', meaning: 'Odd' }]))
+    alike((name) => applyEvent(base, { type: 'keyMeaningSet', entry: name, label: 'x' }) === base)
+    expect(applied(emptyWorkspace(), [{ type: 'keyMeaningSet', entry: '__proto__', label: 'x', meaning: 'Odd' }]).key?.meanings).toEqual(Object.fromEntries([['__proto__', 'Odd']]))
+  })
+
+  it('a flow offers no line of a card that is not on it, and a comment on a card left off stays where it was made', () => {
+    alike((name) => flowAtHand(applied(named(base, 'Qbox', name), [{ type: 'objectPlaced', view: flow, object: 'Other' }]), flow))
+    const thread = { id: 't', view, at: { x: 7, y: 8 }, card: { object: 'Qbox', offset: { x: 1, y: 2 } }, comments: [] }
+    alike((name) => threadPlace(named(thread, 'Qbox', name) as unknown as CommentThread, applied(named(base, 'Qbox', name), [{ type: 'cardsLeftOff', view, objects: [name] }])))
+  })
+
+  it('a stereotype, its tag and a type of UML: the hints and OCL read them as any others', () => {
+    alike((name) => [tagValueProblem({ name: 'x', type: name }, 'y')])
+    let profiled = applied(emptyWorkspace(), [{ type: 'stereotypeDefined', profile: 'Persistence', stereotype: 'Qst', extends: ['Class'], tags: [{ name: 'Qtag', type: 'String' }, { name: 'rows', type: 'Integer' }] }])
+    const stereotype = profiled.model.objects.find((object) => object.uml?.metaclass === 'Stereotype')!
+    profiled = addConstraint(profiled, findViewInside(profiled, stereotype.parent!)!.id, stereotype.id, 'inv: self.Qtag <> null and self.rows > 2')
+    for (const [name, taggedValues] of [['Order', { Qst: { rows: '1', other: 'x' } }], ['Bill', { Other: { rows: '9' } }], ['Plain', undefined]] as const) {
+      profiled = applyEvent(profiled, { type: 'objectAdded', view, kind: 'box', name, details: { uml: { metaclass: 'Class', stereotypes: ['Qst'], ...(taggedValues && { taggedValues }) } } })
+    }
+    alike((name) => {
+      const hints = checkWorkspace(named(named(profiled, 'Qst', name), 'Qtag', name))
+      expect(hints.length).toBeGreaterThan(3)
+      return hints
+    })
+    const world = { allInstances: () => undefined, isType: () => false }
+    const value = (text: string) => {
+      const read = parseOclExpression(text)
+      if (!read.ok) throw new Error(read.error.message)
+      return evaluateOcl(read.value, { self: null, world })
+    }
+    alike((name) => value(`Tuple{${name} = 1, a = 2}.${name}`))
+    alike((name) => value(`Sequence{1, 2}->collect(${name} | ${name} + 1)->sum()`))
+    expect(value('Tuple{__proto__ = 1}.__proto__')).toBe(1)
+  })
+
+  it('words the app looks up in lists of its own: a colour, a rendering, a word of an answer, a character of XML', () => {
+    alike((name) => colourAsHex(name))
+    alike((name) => [sysmlViewNotation({ render: name }), sysmlViewNotation({ type: name }), sysmlViewNotation({ render: `Views::${name}` })])
+    alike((name) => looseName(`the ${name} box`))
+    alike((name) => sanitiseSvg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M0 0" fill="&${name};"/></svg>`))
+    const statements: ((name: string) => string)[] = [(name) => `${name};`, (name) => `${name} : ${name};`, (name) => `part def ${name} :> A;`, (name) => `part ${name} { ref ${name}; }`, (name) => `action def A { ${name}; then ${name}; }`, (name) => `part ${name} x;`]
+    for (const statement of statements) {
+      alike((name) => {
+        try {
+          return parseSysml(`package P { ${statement(name)} }`).root
+        } catch (failure) {
+          return String(failure)
+        }
       })
     }
   })

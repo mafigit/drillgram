@@ -117,6 +117,17 @@ describe('folderServer', () => {
     expect(readWorkspaceFile(files.get('shop.drillgram.json')!)).toEqual({ name: 'Bookshop', entries: [change('Customer')] })
   })
 
+  it('keeps when a file named as what every object has was made and opened, and that it is a favourite', async () => {
+    const { tab, files } = setUp()
+    for (const id of ['constructor', '__proto__', 'toString']) {
+      files.set(`${id}.drillgram.json`, fileOf(id, []))
+      expect(await tab()('PUT', `/workspaces/${id}/starred`, { starred: true })).toEqual({ status: 200, data: { starred: true } })
+    }
+    const [first, again] = [await workspaces(tab()), await workspaces(tab())]
+    expect(first.map((one) => (one as unknown as { starred: boolean }).starred)).toEqual([true, true, true])
+    expect(again).toEqual(first)
+  })
+
   it('deletes a workspace with its file', async () => {
     const { ask, files } = setUp()
     await ask('POST', '/workspaces', { name: 'Shop' })

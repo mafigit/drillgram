@@ -268,7 +268,7 @@ const SYSML_CRAFTED: Crafted[] = [
   { why: 'an origin at a place before the first keeps no origin', workspace: engines(), event: { type: 'viewAdded', view: 'landscape', name: 'Before', copy: false, sysml: { metaclass: 'ViewUsage', origin: { source: 's1', path: [-1] } }, expose: ['Car'] } as WorkspaceEvent },
   { why: 'a SysML view inside a box shows neither that box nor one around it', workspace: engines(), event: { type: 'viewAdded', view: 'inside-Car', name: 'Own', copy: false, sysml: null, expose: ['Car', 'engine'] } as unknown as WorkspaceEvent },
   { why: 'a SysML view whose origin names no element and whose render is no name keeps neither', workspace: engines(), event: { type: 'viewAdded', view: 'landscape', name: 'Odd', copy: false, sysml: { metaclass: 'ViewDefinition', render: 'as-Tree', origin: { source: 's1', path: [0.5] } } } as WorkspaceEvent },
-  { why: 'a rendering named as what every object has draws the general view', workspace: viewed(), event: viewSet('view-2', { render: 'Views::constructor', type: 'afv' }) },
+  { why: 'a rendering named as what every object has is none the view knows', workspace: viewed(), event: viewSet('view-2', { render: 'Views::constructor', type: 'afv' }) },
   { why: "a rendering in quotes is its name", workspace: viewed(), event: viewSet('view-1', { render: "Views::'asInterconnectionDiagram'" }) },
   { why: 'a type taken off and filters given: the general view, the undecided boxes kept', workspace: viewed(), event: viewSet('view-2', { type: null, filters: ['@SysML::PartUsage'] }) },
   { why: 'a view that exposes boxes stays a view, the rest of the change made', workspace: viewed(), event: viewSet('view-1', { metaclass: 'ViewDefinition', doc: 'Defs' }) },
@@ -794,12 +794,12 @@ export const CRAFTED: Crafted[] = [
     event: { type: 'viewMoved', view: 'view-1', into: 'Other' } as WorkspaceEvent,
   },
   {
-    why: 'a meaning taken off an entry named as what every object has: the reference finds a function there, not nothing',
+    why: 'a meaning taken off an entry named as what every object has, which has none',
     workspace: played(),
     event: { type: 'keyMeaningSet', entry: 'toString', label: '' } as WorkspaceEvent,
   },
   {
-    why: 'a meaning of the entry __proto__, which is no key of a plain object',
+    why: 'a meaning of the entry __proto__, kept as any other',
     workspace: played({ type: 'keyMeaningSet', entry: 'person', label: 'Person', meaning: 'A user' }),
     event: { type: 'keyMeaningSet', entry: '__proto__', label: 'x', meaning: 'Odd' } as WorkspaceEvent,
   },

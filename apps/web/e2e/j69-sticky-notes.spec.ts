@@ -70,6 +70,19 @@ test('J69 A sticky note dropped on a shape sticks there and goes where the shape
   expect(consoleErrors).toEqual([])
 })
 
+test('J69 With a note stuck on a shape, a shape named "constructor" is a card as any other: dropped on another it finds a free place', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  const checkout = await editor.addElement('Box', 'Checkout')
+  const odd = await editor.addElement('Box', 'constructor')
+  await addNote(page, 'Ask legal')
+  await editor.dropOnto('Ask legal', 'Checkout')
+  await expect(editor.pinOf('Ask legal')).toHaveAccessibleName('Stuck on Checkout')
+
+  await editor.dropOnto('constructor', 'Checkout')
+  await expect.poll(async () => overlap(await boxOf(odd), await boxOf(checkout))).toBe(false)
+  expect(consoleErrors).toEqual([])
+})
+
 test('J69 A sticky note is its Markdown alone, without a title', async ({ editor, page }) => {
   await editor.open()
   await page.getByRole('toolbar', { name: 'Diagram tools' }).getByRole('button', { name: 'Add sticky note' }).click()

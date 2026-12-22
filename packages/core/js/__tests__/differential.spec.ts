@@ -93,4 +93,48 @@ describe('the core against the reference, on the corpus', () => {
     expect(wrong).toEqual([])
     expect(counts.compared).toBeGreaterThan(0)
   })
+
+  it('applies them alike where a box has a name every object of JavaScript has', () => {
+    // A box may be called `toString`: each case with one box of it named so, everywhere the case
+    // says its id, the one its event speaks of where it speaks of one (#119).
+    const names = ['constructor', 'toString', '__proto__', 'hasOwnProperty', 'valueOf']
+    const wrong: string[] = []
+    const compared = new Map<string, number>()
+    let unported = 0
+    for (const [at, { file, line, workspace, event }] of cases.entries()) {
+      if (line.length > 40_000 || names.some((name) => line.includes(name))) continue
+      const ids = [...new Set(workspace.model.objects.map((object) => object.id))].filter((id) => /^[A-Z]\w*$/.test(id))
+      if (ids.length === 0) continue
+      const said = JSON.stringify(event)
+      const spoken = ids.filter((id) => said.includes(JSON.stringify(id)))
+      const id = (spoken.length > 0 ? spoken : ids)[at % (spoken.length || ids.length)]!
+      const name = names[at % names.length]!
+      const renamed = line.replace(new RegExp(`(?<!\\w)${id}(?!\\w)`, 'g'), name)
+      const answer = core.apply(renamed)
+      if ('unported' in answer) {
+        unported++
+        continue
+      }
+      const twin = JSON.parse(renamed) as { workspace: Workspace; event: WorkspaceEvent }
+      let reference: Workspace | undefined
+      try {
+        reference = applyEvent(twin.workspace, twin.event)
+      } catch {
+        reference = undefined
+      }
+      const same =
+        reference === undefined || 'odd' in answer
+          ? (reference === undefined) === 'odd' in answer
+          : 'same' in answer
+            ? reference === twin.workspace
+            : reference !== twin.workspace && canonical(answer.workspace) === canonical(reference)
+      if (!same && wrong.length < 5) wrong.push(`${file}: ${id} named ${name}: ${said.slice(0, 200)}: ${'workspace' in answer && reference ? firstDifference(reference, answer.workspace) : JSON.stringify(answer).slice(0, 200)}`)
+      compared.set(event.type, (compared.get(event.type) ?? 0) + 1)
+    }
+    const all = [...compared.values()].reduce((sum, one) => sum + one, 0)
+    console.info(`named as what every object has: ${all} compared, ${unported} not ported`)
+    expect(wrong).toEqual([])
+    expect(all).toBeGreaterThan(5_000)
+    expect(compared.size).toBeGreaterThan(80)
+  })
 })

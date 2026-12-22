@@ -33,9 +33,8 @@ export function corpusCases(): Case[] {
 /**
  * Whether a file of the corpus is one small workspace over and over, its boxes named as what every
  * object of JavaScript has (`toString`): left out where a test starts from a choice of workspaces,
- * which they would fill. Only the import looks such names up as any other in the web app, too; it
- * is compared on them (imports*.spec.ts, session.importDiagram.spec.ts), and every change they make in
- * differential.spec.ts.
+ * which they would fill. They are compared in imports*.spec.ts, in session.importDiagram.spec.ts and,
+ * every change on a box of such a name, in differential.spec.ts.
  */
 export const namesAlone = (file: string): boolean => file.includes('namesOfObjects')
 

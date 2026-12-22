@@ -2319,6 +2319,7 @@ Test: `apps/web/e2e/j69-sticky-notes.spec.ts`
 9. Drag "Sticky note" onto the empty canvas and let go; drag it onto "Checkout" and let go.
 10. Open a software system "Shop" with "Checkout" and "Stock" inside, stick a note on "Checkout"
     and move it far off, add a loose note, group "Stock" with the loose note.
+11. With "Ask legal" stuck on "Checkout", add a box named "constructor" and drop it on "Checkout".
 
 Expected: a sticky note is a square of yellow paper with its text alone, Markdown, no title,
 no "Open" and no "Icons"; "Colour" gives it other paper (J70). A double-click opens its text in
@@ -2341,7 +2342,8 @@ on another view the same note may be loose. Dragged from the toolbar, a note's t
 let go and the note lands with its middle there: on the empty canvas loose, on "Checkout" right
 there, stuck on it. A note makes no frame larger, stuck or loose: the frame of the opened box
 stays around its other cards, and a note stands in no group (grouped with "Stock", the frame is
-around "Stock" alone).
+around "Stock" alone). A box may have any name, those every object of JavaScript has too: dropped
+on "Checkout", "constructor" goes to a free place beside it, as any card does.
 
 ## J70 Colour a card
 

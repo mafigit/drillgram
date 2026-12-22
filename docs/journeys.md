@@ -694,8 +694,10 @@ Test: `apps/web/e2e/j9-pan-and-zoom.spec.ts`
 10. In a fresh app: add the software systems "Online Shop" and "Warehouse", move "Warehouse" well
     away (to the right; on a tablet, down), connect them ("Sends orders to") and zoom out six
     steps, below 0.4.
+11. On a touch screen: put two fingers on exactly one point and move them together, then pinch.
 
-Expected: zooming makes the element larger, panning moves it, and after "Fit to screen" the whole
+Expected: zooming makes the element larger, panning moves it (two fingers in one point too, which
+leave the zoom as it is), and after "Fit to screen" the whole
 element is inside the canvas. Zoomed out below 0.9 a card says its name larger: at
 least 12 px of the screen, down to the zoom where 34 px of the diagram (three lines in a card) is
 the most it takes. Its description (11 px of the diagram, under 10 px of the screen there) is

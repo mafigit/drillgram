@@ -48,6 +48,21 @@ test('J9 Zoom, pan and fit the diagram to the screen', async ({ editor, hasTouch
   await expect.poll(() => editor.descriptionFaults()).toEqual([])
 })
 
+test('J9 Two fingers in exactly one point move the diagram and leave its zoom', async ({ editor, hasTouch }) => {
+  test.skip(!hasTouch, 'Two fingers take a touch screen')
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop')
+  const box = async () => (await editor.element('Online Shop').boundingBox())!
+  const before = await box()
+  await editor.touchPan({ x: 60, y: 40 }, 2)
+  await expect.poll(async () => Math.round((await box()).x - before.x)).toBe(60)
+  const after = await box()
+  expect([after.y - before.y, after.width, after.height].map(Math.round)).toEqual([40, before.width, before.height].map(Math.round))
+  // And the next pinch zooms as ever.
+  await editor.pinch(1.5)
+  await expect.poll(async () => (await box()).width).toBeGreaterThan(before.width)
+})
+
 test('J9 Far out a description that does not fit its card waits; one that fits stays', async ({ editor, page }) => {
   await editor.open()
   await editor.addElement('Software System', 'Online Shop', { description: 'Sells books' })

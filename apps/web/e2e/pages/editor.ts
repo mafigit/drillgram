@@ -2839,12 +2839,12 @@ export class DiagramEditor {
     })
   }
 
-  /** Drag the empty canvas with one finger, starting at the middle of its right edge. */
-  async touchPan(by: Point): Promise<void> {
+  /** Drag the empty canvas with one finger, or several in exactly one point, starting at the middle of its right edge. */
+  async touchPan(by: Point, fingers = 1): Promise<void> {
     const box = await this.canvas.boundingBox()
     if (!box) throw new Error('Canvas is not visible')
     const start = { x: box.x + box.width - 20, y: box.y + box.height / 2 }
-    const at = (part: number) => [{ x: start.x + by.x * part, y: start.y + by.y * part }]
+    const at = (part: number) => Array.from({ length: fingers }, () => ({ x: start.x + by.x * part, y: start.y + by.y * part }))
     await this.touchGesture([at(0), at(0.5), at(1)])
   }
 

@@ -6,6 +6,7 @@
 import { createRequire } from 'node:module'
 import { vi } from 'vitest'
 import { barTakesRow, placeBar, placeInRow, toolbarLeft } from '../../../../apps/web/src/components/canvas/barPlace'
+import type { BarAsked } from '../../../../apps/web/src/components/canvas/barPlace'
 import { onCanvas } from '../../../../apps/web/src/components/canvas/camera'
 import { MARK_KEYS_IDLE, MARK_WORDS, markAt, markKey, marksOf } from '../../../../apps/web/src/components/canvas/cameraMarks'
 import { placeInSight } from '../../../../apps/web/src/components/canvas/cardPlace'
@@ -240,17 +241,25 @@ export function sameButForPower(a: Camera, b: Camera): boolean {
 /** Turns whose zoom differs in that bit: few, or something else is wrong. */
 export const POWER = 'a power rounded the other way'
 
-/** What fingers do next: one more goes down, some move, a pinch, some lift. */
+/** Whether the two fingers that pinch, the first two, lie in exactly one point. */
+const inOnePoint = ([a, b]: readonly Finger[]) => a !== undefined && b !== undefined && a.x === b.x && a.y === b.y
+
+/** What fingers do next: one more goes down, on another one at times, some move, a pinch, some lift. */
 export function nextTouch(random: Random, fingers: readonly Finger[], canvas: CanvasSize, free: number): { what: 'down' | 'move' | 'up'; fingers: Finger[] } {
   const roll = random()
   const anywhere = () => ({ x: random() * canvas.width, y: random() * canvas.height })
   if (fingers.length === 0 || (roll < 0.2 && fingers.length < 4)) {
-    const more = Array.from({ length: random() < 0.2 ? 2 : 1 }, (_, i) => ({ id: free + i, ...anywhere() }))
+    const on = fingers[0]
+    const more = Array.from({ length: random() < 0.2 ? 2 : 1 }, (_, i) => ({ id: free + i, ...(on && random() < 0.2 ? { x: on.x, y: on.y } : anywhere()) }))
     return { what: 'down', fingers: random() < 0.85 ? [...fingers, ...more] : [...more, ...fingers] }
   }
   if (roll < 0.35) return { what: 'up', fingers: random() < 0.3 ? [] : fingers.filter((_, i) => i !== Math.floor(random() * fingers.length)) }
   // By a hair at first: that is a tap, not a drag.
   const by = oneOf(random, [0.4, 0.4, 1, 20, 300])
+  if (inOnePoint(fingers) && random() < 0.6) {
+    const [dx, dy] = [(random() - 0.5) * 2 * by, (random() - 0.5) * 2 * by]
+    return { what: 'move', fingers: fingers.map((one) => ({ id: one.id, x: one.x + dx, y: one.y + dy })) }
+  }
   return { what: 'move', fingers: fingers.map((one) => (random() < 0.25 ? one : { id: one.id, x: one.x + (random() - 0.5) * 2 * by, y: one.y + (random() - 0.5) * 2 * by })) }
 }
 
@@ -433,6 +442,26 @@ export class InputRules extends Rules {
       // Over a name wherever it goes: it cannot dock either.
       names: () => (everywhere ? [{ x: -1, y: -1, width: canvas.width + 2, height: canvas.height + 2 }] : names),
     }
+    this.placedBar(asked, names)
+  }
+
+  /** The bar of a card walled in by others, but for one gap above it, in which its own tools lie: a seeded diagram has that once in thousands. */
+  onWalledIn(random: Random): void {
+    const [words, side] = [random() < 0.5 ? 143.5 : 0, 10 + random() * 20]
+    const [width, height] = [180 + words + 2 * side, 64 + 2 * side]
+    const [left, top] = [300 + random() * 100, 200 + random() * 100]
+    const card = { x: left + width / 2 - 110, y: top + height + random() * 4, width: 220, height: 120 }
+    const cards = [
+      { x: -2000, y: -2000, width: 2000 + left, height: 6000 },
+      { x: left + width, y: -2000, width: 3000, height: 6000 },
+      { x: left, y: -2000, width, height: 2000 + top },
+      { x: left, y: card.y + card.height + 2, width, height: 3000 },
+    ]
+    const tools = { x: card.x + card.width - 30, y: card.y - 30, width: 44, height: 28 }
+    this.placedBar({ card, size: { width: 180 + words, height: 64 }, plain: 44, words, saying: words > 0, fine: random() < 0.6, cards, labels: [], own: [], tools, panels: [], room: { width: 1280, height: 800 }, names: () => cards }, cards)
+  }
+
+  private placedBar(asked: BarAsked, names: CanvasBox[]): void {
     const told = (rule: typeof placeBar) => {
       let named = false
       const placed = rule({
@@ -483,6 +512,7 @@ export class InputRules extends Rules {
         return (ours = answer.camera)
       }, reference)
       if (what === 'move') counted(this.counts, after.zoom !== from.zoom ? 'fingers that zoom' : after.x !== from.x || after.y !== from.y ? 'fingers that move the view' : 'fingers that move nothing')
+      if (what === 'move' && inOnePoint(fingers)) counted(this.counts, 'fingers in one point')
     }
     if (random() < 0.3) {
       let at = { x: random() * canvas.width, y: random() * canvas.height }

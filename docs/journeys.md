@@ -3548,7 +3548,9 @@ Test: `apps/web/e2e/j107-uml-sequence-diagram.spec.ts`
 4. Under "Add fragment" pick "alt", give the first operand the guard "paid" and message 3, add an
    operand with the guard "else" and message 4, and press "Add fragment".
 5. Drag "Customer" to the right of "Shop", undo. Drag the message "placeOrder()" onto the row of
-   "new", undo. Press the message "refused", press Delete, undo. Edit message 2: "new(customer)".
+   "new", undo. Press the message "refused", press Delete, undo. Press "refused",
+   then the card "Order", press Delete, undo; press "refused", then the empty canvas, press
+   Delete. Edit message 2: "new(customer)".
 6. Open the history; reload. Export SVG, D2, PlantUML and Mermaid.
 7. Press "New sequence diagram" again ("Checkout again") and import the Mermaid text.
 8. Second test: on the Overview, with "Customer" on it and no sequence diagram open, import as
@@ -3575,7 +3577,8 @@ which a dashed line parts. The key says "Lifeline", "Synchronous message", "Repl
 message", "Activation" and "Combined fragment". A lifeline dragged past another takes its column
 and its messages go along; a message dragged onto another row takes that row (moved down, after
 the message there; up, before it) and joins the operand it lands in; the numbers follow. A
-pressed message is selected (`aria-pressed`); Delete deletes it, undo brings it back. Every change
+pressed message is selected (`aria-pressed`); Delete deletes it, undo brings it back. A card or the
+empty canvas pressed after it lets it go: Delete deletes the card then, or nothing. Every change
 is one entry in the history ("Added the alt fragment to the sequence diagram "Checkout"") and is
 there after the reload. The SVG draws the lifelines, the messages, the fragment with its guards
 and the activation; D2 writes a `sequence_diagram` with the fragment as a group; PlantUML a

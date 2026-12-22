@@ -70,6 +70,13 @@ test('J115 A timing diagram: two lifelines, three state changes, a duration cons
   await expect(editor.stateChanges).toHaveCount(2)
   await editor.undo()
   await expect(editor.stateChanges).toHaveCount(3)
+  // The empty canvas pressed lets it go: Delete deletes nothing then.
+  await waiting.click()
+  await expect(waiting).toHaveAttribute('aria-pressed', 'true')
+  await editor.clickCanvas()
+  await expect(waiting).toHaveAttribute('aria-pressed', 'false')
+  await page.keyboard.press('Delete')
+  await expect(editor.stateChanges).toHaveCount(3)
 
   // The history says it.
   await editor.openHistory()

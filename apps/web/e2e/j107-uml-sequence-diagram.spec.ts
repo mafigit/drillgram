@@ -95,6 +95,22 @@ test('J107 A sequence diagram: lifelines, a call and its reply, an alt of two op
   await editor.undo()
   await expect(messages).toHaveCount(4)
 
+  // One thing is selected at a time: a card pressed lets the message go, and Delete is the card's; so does the empty canvas.
+  const refused = messages.filter({ hasText: 'refused' })
+  await refused.click()
+  await expect(refused).toHaveAttribute('aria-pressed', 'true')
+  await editor.element('Order').click()
+  await expect(refused).toHaveAttribute('aria-pressed', 'false')
+  await page.keyboard.press('Delete')
+  await expect(editor.element('Order')).toHaveCount(0)
+  await editor.undo()
+  await expect(messages).toHaveText(['placeOrder()', 'new', 'confirmed', 'refused'])
+  await refused.click()
+  await editor.clickCanvas()
+  await expect(refused).toHaveAttribute('aria-pressed', 'false')
+  await page.keyboard.press('Delete')
+  await expect(messages).toHaveCount(4)
+
   // Change a message in the list: its kind and text.
   await page.getByRole('button', { name: 'Edit message 2' }).click()
   const editing = page.getByRole('form', { name: 'Edit message 2' })

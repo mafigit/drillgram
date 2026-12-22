@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import fc from 'fast-check'
-import { ROOT_VIEW_ID, addObject, connect, editObject, emptyWorkspace, ensureViewInside, renameObject, validateWorkspace } from '../workspace'
+import { ROOT_VIEW_ID, addObject, connect, editObject, emptyWorkspace, ensureViewInside, parseWorkspace, renameObject, validateWorkspace } from '../workspace'
 import type { Workspace } from '../workspace'
 import { applyEvent, describeEvent } from '../events'
 import type { WorkspaceEvent } from '../events'
@@ -126,6 +126,19 @@ describe('gatherSources', () => {
   it('changes nothing when the sources say what is there', () => {
     const ws = gatherSources(emptyWorkspace(), [A(), B()])
     expect(gatherSources(ws, [A(), B()])).toBe(ws)
+  })
+
+  it('changes nothing either where a file another tool wrote has the keys in another order', () => {
+    const ws = gatherSources(emptyWorkspace(), [A(), B()])
+    const turned = <T extends object>(one: T): T => Object.fromEntries(Object.entries(one).reverse()) as T
+    const linked = <T extends { sources?: object[] }>(one: T): T => turned({ ...one, ...(one.sources && { sources: one.sources.map(turned) }) })
+    const other = parseWorkspace(JSON.stringify({ ...ws, model: { connections: ws.model.connections.map(linked), objects: ws.model.objects.map(linked) } }))
+    expect(JSON.stringify(other.model)).not.toBe(JSON.stringify(ws.model))
+    const event: WorkspaceEvent = { type: 'workspacesGathered', view: ROOT_VIEW_ID, sources: [A(), B()], update: true }
+    expect(applyEvent(other, event)).toBe(other)
+    // What a source says anew is a change as ever.
+    const renamed = { ...A(), boxes: A().boxes.map((box) => (box.name === 'Customer' ? { ...box, name: 'Rider' } : box)) }
+    expect(applyEvent(other, { ...event, sources: [renamed, B()] } as WorkspaceEvent)).not.toBe(other)
   })
 
   it('is one change of the log, said in words, undone in one step', () => {

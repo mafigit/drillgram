@@ -2445,14 +2445,15 @@ const logs = fc.tuple(fc.constantFrom(...starts), fc.constantFrom(...plainStarts
 })
 
 describe('the core against the reference, on random logs', () => {
-  it('does not take a workspace whose keys come in another order: gathering it again would tell it apart', () => {
-    // The reference keeps the order a load brings and compares the model as JSON text when it
-    // gathers; the core reads it typed. A log there would part one step later.
+  it('takes a workspace whose keys come in another order: gathering it again is no change, in both', () => {
     expect(TURNED).toHaveLength(2)
     for (const workspace of TURNED) {
-      expect(core.apply(JSON.stringify({ workspace: EMPTY, event: { type: 'checkpointLoaded', workspace } }))).toHaveProperty('unported')
-      const reference = applyEvent(EMPTY, { type: 'checkpointLoaded', workspace } as WorkspaceEvent)
-      expect(applyEvent(reference, { type: 'workspacesGathered', view: 'landscape', sources: [TEAM_0] } as WorkspaceEvent)).not.toBe(reference)
+      const event = { type: 'checkpointLoaded', workspace } as WorkspaceEvent
+      const [answer, reference] = [core.apply(JSON.stringify({ workspace: EMPTY, event })), applyEvent(EMPTY, event)]
+      expect('workspace' in answer && canonical(answer.workspace)).toBe(canonical(reference))
+      const again = { type: 'workspacesGathered', view: 'landscape', sources: [TEAM_0] } as WorkspaceEvent
+      expect(applyEvent(reference, again)).toBe(reference)
+      expect(core.apply(JSON.stringify({ workspace: reference, event: again }))).toEqual({ same: true })
     }
   })
 

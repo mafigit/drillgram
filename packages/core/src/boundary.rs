@@ -340,3 +340,17 @@ pub unsafe extern "C" fn log_free(ptr: *const u8, len: usize) -> u64 {
 pub unsafe extern "C" fn log_kept(ptr: *const u8, len: usize) -> u64 {
     unsafe { ask(ptr, len, crate::workspace_log::kept_json) }
 }
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn words(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::describe::words_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn log_words(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::workspace_log::words_json) }
+}

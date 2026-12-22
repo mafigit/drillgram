@@ -87,6 +87,8 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    starts of a kind, the test makes them with the model's own events (`framedBy`: frames, one
    inside another). Workspaces of more than 300 boxes are no start: a frame over hundreds of
    cards takes the reference a tenth of a second per step.
+   `js/__tests__/words.spec.ts` compares what each change of the corpus did in words
+   (`src/describe.rs`: `describeEvent`, `deletedText`), and any stretch of the logs its chains make.
 5. `js/__tests__/ratchet.spec.ts`: `notPorted.json` is exactly the kinds of `EVENT_KINDS` the
    core does not port. Port a kind: take it out of the list. A new event kind in the model: add
    it to `js/eventKinds.ts` (the typecheck says so) and port it with it: the list is empty since
@@ -633,7 +635,10 @@ when they changed; `workspace`, whose `objects`, `connections` and `views` are s
 put}`, `set` the other fields that changed and `unset` those that are gone. `anew`: no state before
 is one of this history. The state after any number of changes is asked for (`log_state` `{log,
 at}`): js/workspaceLog.ts does when `history.states[i]` is read, and throws for a state of an older
-history that nobody read while it was there. `log_free` lets go of the log.
+history that nobody read while it was there. What the changes of a stretch did, in words, is asked
+for the same way (`log_words` `{log, from, to}`: `{says, deleted?}` of each, `deleted` what the
+chip with its Undo says of a delete): it steps from one state through the stretch, so the last
+change costs one state, not all before it. `log_free` lets go of the log.
 
 Measured in Node on 2026-12-22, at 1,000 changes, median of 100 (the reference in brackets): a
 change of 190 boxes 0.4 ms (0.15), with its answer 0.5 (0.3), another's 0.8 (0.2), 9 kB across. On 1.5 MB, 4,000 boxes:
@@ -1269,18 +1274,20 @@ unless left out:
 
 | | `cargo build …` | In it | whole | gzip | brotli |
 |---|---|---|---|---|---|
-| `pkg/drillgram_small.wasm` (`loadSmallCore`, `@drillgram/core/small.wasm`) | `--no-default-features` | events applied, histories, a workspace's log, its files, drilling and the breadcrumb | 1.95 MB | 588 kB | 438 kB |
+| `pkg/drillgram_small.wasm` (`loadSmallCore`, `@drillgram/core/small.wasm`) | `--no-default-features` | events applied, histories, a workspace's log, its files, what a change did in words, drilling and the breadcrumb | 2.04 MB | 618 kB | 458 kB |
 | `pkg/drillgram_core.wasm` (`loadCore`, `@drillgram/core/core.wasm`) | | everything; the Apple apps link this one | 10.08 MB | 3,011 kB | |
 
 The small one is what the web app is to load at once when it runs on the core (stage 3). It has a
-budget (`js/__tests__/small.spec.ts`: 620 kB with gzip, 2,050 whole, which also keeps it below the 2
+budget (`js/__tests__/small.spec.ts`: 645 kB with gzip, 2,090 whole, which also keeps it below the 2
 MiB the offline copy takes of a file), and the spec names its functions one by one.
 
 - **What is where.** A module with `#[cfg(feature = "full")]` in `src/lib.rs` is in the full build
   alone, one without in both, so it may use none that has it: `cargo check --no-default-features`
   says so. `src/boundary.rs` holds the crossing and the functions of both, `src/wasm.rs` those of the
   full build; in `js/index.ts` that is `SmallCore`, and `Core`, which extends it. A new function goes
-  into `wasm.rs` and `Core` unless a change of a workspace needs it before anything is shown.
+  into `wasm.rs` and `Core` unless a change of a workspace needs it before anything is shown. The
+  words of a change (28 kB of the gzip) are in the small one because the first delete, undo or look
+  at the history needs them, with the states only the core has then.
 - **A crate** only the full build uses is `optional`, and named in `full`.
 - Clippy for both: `cargo clippy --all-targets --locked`, and again with `--no-default-features`.
 

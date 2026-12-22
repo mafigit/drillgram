@@ -109,7 +109,7 @@ impl RuleSet {
     }
 
     fn name(self) -> &'static str {
-        super::describe::rule_set_name(self.id())
+        crate::describe::rule_set_name(self.id())
     }
 
     /// The boxes that are its library's shapes, where its rules apply (`owns`).

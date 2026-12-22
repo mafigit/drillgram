@@ -20,7 +20,6 @@ pub(crate) mod checks;
 mod client;
 mod compose_tool;
 mod constraints;
-mod describe;
 pub(crate) mod diagram;
 mod edit;
 mod icon_tools;
@@ -523,7 +522,7 @@ fn read_history(session: &mut Session, after: f64, limit: f64) -> Answered {
     for before in start..end.max(start) {
         let entry = session.history.log()[before].clone();
         let event = entry.get("event").cloned().unwrap_or(Value::Null);
-        let text = describe::describe_event(session.history.state(before), &event)?;
+        let text = crate::describe::describe_event(session.history.state(before), &event)?;
         let mut said = serde_json::Map::new();
         said.insert("position".into(), json!(before + 1));
         if let Some(at) = entry.get("at") {

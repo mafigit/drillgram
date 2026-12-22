@@ -1,27 +1,28 @@
 //! What a change did, in words, for the history (`describeEvent`, packages/model diagram/events.ts,
 //! with the words of its families: interactions, timing diagrams, interaction overviews, profiles
-//! and constraints). `read_history` says each entry so. What JavaScript would read otherwise than
+//! and constraints), and what the chip with its Undo says of a delete (`deletedText`). `read_history`
+//! says each entry so; the web app asks for a change (`words`) or a stretch of its log (`log_words`). What JavaScript would read otherwise than
 //! as the change says it (a name that is no text), and the few kinds whose words need what is not
 //! ported (a gather's changes in words), answer "not ported".
 
 use std::borrow::Cow;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
-use super::Fault;
 use crate::boxes::{object, open_view, step_ends};
+use crate::event::{Applied, NotApplied};
 use crate::events::apply_event;
 use crate::js;
 use crate::model::{View, Workspace};
 
-type Said = Result<String, Fault>;
+type Said = Applied<String>;
 
-fn unported<T>(why: impl Into<String>) -> Result<T, Fault> {
-    Err(Fault::Unported(why.into()))
+fn unported<T>(why: impl Into<String>) -> Applied<T> {
+    Err(NotApplied::Unported(why.into()))
 }
 
 /// A field of the change that JavaScript reads as text.
-fn text<'e>(event: &'e Value, key: &str) -> Result<&'e str, Fault> {
+fn text<'e>(event: &'e Value, key: &str) -> Applied<&'e str> {
     match event.get(key) {
         Some(Value::String(said)) => Ok(said),
         _ => unported(format!("a change whose {key} is no text")),
@@ -29,7 +30,7 @@ fn text<'e>(event: &'e Value, key: &str) -> Result<&'e str, Fault> {
 }
 
 /// A field that may be left out, or text.
-fn text_maybe<'e>(event: &'e Value, key: &str) -> Result<Option<&'e str>, Fault> {
+fn text_maybe<'e>(event: &'e Value, key: &str) -> Applied<Option<&'e str>> {
     match event.get(key) {
         None => Ok(None),
         Some(Value::String(said)) => Ok(Some(said)),
@@ -37,14 +38,14 @@ fn text_maybe<'e>(event: &'e Value, key: &str) -> Result<Option<&'e str>, Fault>
     }
 }
 
-fn number(event: &Value, key: &str) -> Result<f64, Fault> {
+fn number(event: &Value, key: &str) -> Applied<f64> {
     event
         .get(key)
         .and_then(Value::as_f64)
-        .ok_or_else(|| Fault::Unported(format!("a change whose {key} is no number")))
+        .ok_or_else(|| NotApplied::Unported(format!("a change whose {key} is no number")))
 }
 
-fn ids(event: &Value, key: &str) -> Result<Vec<String>, Fault> {
+fn ids(event: &Value, key: &str) -> Applied<Vec<String>> {
     match event.get(key) {
         Some(Value::Array(items)) => items
             .iter()
@@ -222,22 +223,94 @@ fn interaction_notation(view: Option<&View>) -> Option<&str> {
     view.and_then(crate::overview::interaction_notation)
 }
 
-fn applied<'a>(before: &'a Workspace, event: &Value) -> Result<Cow<'a, Workspace>, Fault> {
-    Ok(apply_event(before, event)?)
+fn applied<'a>(before: &'a Workspace, event: &Value) -> Applied<Cow<'a, Workspace>> {
+    apply_event(before, event)
 }
 
 /// `describeEvent`: what a change did, in words; a delete says the steps it took along.
 pub(crate) fn describe_event(before: &Workspace, event: &Value) -> Said {
     let kind = text(event, "type")?;
     let said = described(before, event, kind)?;
-    if matches!(
-        kind,
-        "connectionsRemoved" | "objectsRemoved" | "cardsRemoved"
-    ) {
+    if DELETING.contains(&kind) {
         let after = applied(before, event)?;
         return Ok(said + &steps_taken_along(before, &after));
     }
     Ok(said)
+}
+
+/// `DELETING`: the deletions that can take steps of flows along.
+const DELETING: &[&str] = &["connectionsRemoved", "objectsRemoved", "cardsRemoved"];
+
+/// `DELETES`: every change that deletes something the person can see.
+const DELETES: &[&str] = &[
+    "cardsRemoved",
+    "objectsRemoved",
+    "connectionsRemoved",
+    "groupRemoved",
+    "viewRemoved",
+    "flowStepRemoved",
+];
+
+/// `deletedText`: what a delete did, for the chip with its Undo: the history's words, and the lines
+/// that went with a card. None for a change that deletes nothing.
+fn deleted_text(before: &Workspace, event: &Value) -> Applied<Option<String>> {
+    let kind = text(event, "type")?;
+    if !DELETES.contains(&kind) {
+        return Ok(None);
+    }
+    let after = applied(before, event)?;
+    let along = if DELETING.contains(&kind) {
+        steps_taken_along(before, &after)
+    } else {
+        String::new()
+    };
+    if kind == "connectionsRemoved" {
+        let lines = ids(event, "connections")?;
+        let one = match lines.as_slice() {
+            [id] => before.model.connections.iter().find(|c| c.id == *id),
+            _ => None,
+        };
+        let said = one.map_or_else(
+            || format!("Deleted {} lines", lines.len()),
+            |c| format!("Deleted the line {}", ends(before, &c.id)),
+        );
+        return Ok(Some(said + &along));
+    }
+    let count = |ws: &Workspace| ws.model.connections.len();
+    let gone = count(before).saturating_sub(count(&after));
+    let with_lines = if matches!(kind, "cardsRemoved" | "objectsRemoved") && gone > 0 {
+        format!(" and {gone} {}", if gone == 1 { "line" } else { "lines" })
+    } else {
+        String::new()
+    };
+    Ok(Some(described(before, event, kind)? + &with_lines + &along))
+}
+
+/// What a change did: `{says, deleted?}`, or `{unported}`.
+pub(crate) fn words(before: &Workspace, event: &Value) -> Value {
+    let said =
+        describe_event(before, event).and_then(|says| Ok((says, deleted_text(before, event)?)));
+    match said {
+        Ok((says, None)) => json!({ "says": says }),
+        Ok((says, Some(deleted))) => json!({ "says": says, "deleted": deleted }),
+        Err(NotApplied::Unported(why) | NotApplied::Odd(why)) => json!({ "unported": why }),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct Asked {
+    workspace: Workspace,
+    event: Value,
+}
+
+/// `{workspace, event}` → `words`; `{error}` for a request that is none.
+pub fn words_json(input: &str) -> String {
+    match serde_json::from_str::<Asked>(input) {
+        Ok(Asked { workspace, event }) => words(&workspace, &event).to_string(),
+        Err(why) => {
+            json!({ "error": format!("the request is no workspace and event: {why}") }).to_string()
+        }
+    }
 }
 
 /// `stepsTakenAlong`: the steps of flows a change took along, in words.
@@ -755,7 +828,7 @@ fn described(before: &Workspace, event: &Value, kind: &str) -> Said {
             let names: Vec<String> = sources
                 .iter()
                 .map(|source| Ok(format!("\"{}\"", text(source, "name")?)))
-                .collect::<Result<_, Fault>>()?;
+                .collect::<Applied<_>>()?;
             let from = match names.as_slice() {
                 // `names.at(-1)` of none, as a template writes it.
                 [] => " and undefined".to_string(),
@@ -903,11 +976,15 @@ fn described(before: &Workspace, event: &Value, kind: &str) -> Said {
                 format!("Made {count} changes")
             }
         }
-        "checkpointLoaded" => format!(
-            "Went to the start of module {} of the tutorial \"{}\"",
-            js::value_string(event.get("module").unwrap_or(&Value::Null)),
-            js::value_string(event.get("tutorial").unwrap_or(&Value::Null))
-        ),
+        "checkpointLoaded" => {
+            // What an event leaves out reads as `undefined` in JavaScript's text.
+            let said = |key| (event.get(key)).map_or("undefined".to_string(), js::value_string);
+            format!(
+                "Went to the start of module {} of the tutorial \"{}\"",
+                said("module"),
+                said("tutorial")
+            )
+        }
         "objectKindChanged" => {
             let id = text(event, "object")?;
             let after = applied(ws, event)?;
@@ -1011,7 +1088,7 @@ fn described(before: &Workspace, event: &Value, kind: &str) -> Said {
 }
 
 /// A position JavaScript reads with `Math.floor`: a number.
-fn number_of(event: &Value, key: &str) -> Result<f64, Fault> {
+fn number_of(event: &Value, key: &str) -> Applied<f64> {
     number(event, key)
 }
 
@@ -1048,7 +1125,7 @@ fn tag_group_name<'w>(ws: &'w Workspace, id: &'w str) -> &'w str {
 
 /// `about`: what a decision is linked to or unlinked from.
 fn about(ws: &Workspace, event: &Value) -> Said {
-    let list = |key: &str| -> Result<Vec<String>, Fault> {
+    let list = |key: &str| -> Applied<Vec<String>> {
         match event.get(key) {
             None => Ok(Vec::new()),
             Some(_) => ids(event, key),
@@ -1091,7 +1168,7 @@ fn walk<'v>(
     fragments: &'v Value,
     messages: &mut Vec<&'v Value>,
     combined: &mut Vec<&'v Value>,
-) -> Result<(), Fault> {
+) -> Applied<()> {
     let Value::Array(items) = fragments else {
         return unported("an interaction whose fragments are no list");
     };

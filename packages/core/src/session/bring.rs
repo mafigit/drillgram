@@ -8,11 +8,11 @@ use std::collections::HashSet;
 use serde_json::{Value, json};
 
 use super::client::Given;
-use super::describe::interaction_diagram;
 use super::edit::{event, value};
 use super::read::workspace_sources;
 use super::schema::{Schema, object, parse_args};
 use super::{Answered, ROOT_VIEW_ID, Session, refused};
+use crate::describe::interaction_diagram;
 use crate::overview::interaction_notation;
 
 /// The tools `run` runs, in the reference's order.

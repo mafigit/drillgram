@@ -84,6 +84,12 @@ export interface CoreHistories {
   kept(): number
 }
 
+/** What a change did, in words; `deleted`: of one that deletes something the person can see. */
+export interface ChangeWords {
+  says: string
+  deleted?: string
+}
+
 /** Part of a list replaced: what stood from `from` up to `to` is now `put`. */
 export interface Splice<T> {
   from: number
@@ -180,6 +186,8 @@ export interface CoreLogs {
   give(log: number, input: LogInput): LogAnswer
   /** The workspace after `at` changes of the history shown. */
   state(log: number, at: number): Workspace
+  /** What the changes of the history shown did, in words, from the one at `from` up to `to`. */
+  words(log: number, from: number, to: number): (ChangeWords | { unported: string })[]
   free(log: number): void
   /** How many logs the core keeps. */
   kept(): number
@@ -321,6 +329,11 @@ export interface SmallCore {
   breadcrumb(request: { workspace: unknown; view: string }): Crumb[]
   /** A workspace's file read (`readWorkspaceFile`, #115): its name and its entries since the last clear. */
   readWorkspaceFile(text: string): WorkspaceFileAnswer
+  /**
+   * What a change did, in words (`describeEvent`), and for one that deletes what the chip with its
+   * Undo says (`deletedText`). `workspace`: the one it applied to; `request` may be its JSON text.
+   */
+  words(request: { workspace: Workspace; event: WorkspaceEvent } | string): ChangeWords | { unported: string }
   histories: CoreHistories
   /** The client of a workspace's log on the server (`WorkspaceLog`, #120); js/workspaceLog.ts is its class on top. */
   logs: CoreLogs
@@ -972,6 +985,8 @@ interface SmallExports {
   log_open(pointer: number, length: number): bigint
   log_give(pointer: number, length: number): bigint
   log_state(pointer: number, length: number): bigint
+  log_words(pointer: number, length: number): bigint
+  words(pointer: number, length: number): bigint
   log_free(pointer: number, length: number): bigint
   log_kept(pointer: number, length: number): bigint
 }
@@ -1079,6 +1094,7 @@ function smallCore({ core, ask, answered }: Crossing<SmallExports>): SmallCore {
     drillDown: (request) => answered<DrillAnswer>(ask(core.drill_down, request)),
     breadcrumb: (request) => answered<Crumb[]>(ask(core.breadcrumb, request)),
     readWorkspaceFile: (text) => answered<WorkspaceFileAnswer>(ask(core.read_workspace_file, text)),
+    words: (request) => answered<ChangeWords | { unported: string }>(ask(core.words, request)),
     histories: {
       open: (base) => answered<{ handle: number }>(ask(core.history_open, base === undefined ? {} : { base })).handle,
       adopt: (history) => {
@@ -1095,6 +1111,7 @@ function smallCore({ core, ask, answered }: Crossing<SmallExports>): SmallCore {
       open: (start) => answered(ask(core.log_open, start)),
       give: (log, input) => answered<LogAnswer>(ask(core.log_give, { log, input })),
       state: (log, at) => answered<Workspace>(ask(core.log_state, { log, at })),
+      words: (log, from, to) => answered<(ChangeWords | { unported: string })[]>(ask(core.log_words, { log, from, to })),
       free: (log) => void answered<object>(ask(core.log_free, { log })),
       kept: () => answered<{ kept: number }>(ask(core.log_kept, '')).kept,
     },

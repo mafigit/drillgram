@@ -12,6 +12,7 @@
 //! page may run before it goes on, and give an input. There the machine stops too, and says so
 //! ([`Output::GoOn`]): it goes on when it is told ([`Input::GoOn`]).
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -20,6 +21,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::event::{Applied, NotApplied};
+use crate::events::apply_event;
 use crate::history::{History, MAX_LOG};
 use crate::model::Workspace;
 use crate::workspace_change::{Kept, nothing, shown};
@@ -1197,6 +1199,42 @@ pub fn state_json(input: &str) -> String {
             return error(format!("no state after {at} changes"));
         }
         serde_json::to_string(&*log.history.shared(at)).expect("a workspace is JSON")
+    })
+}
+
+#[derive(Deserialize)]
+struct Stretch {
+    log: usize,
+    from: usize,
+    to: usize,
+}
+
+/// `{log, from, to}` → what each change of the history shown did, from the one at `from` up to `to`,
+/// in words (`describe::words`): each on what the one before it left, so a stretch costs one state
+/// and its changes, not the states of all before.
+pub fn words_json(input: &str) -> String {
+    let Ok(Stretch { log, from, to }) = serde_json::from_str(input) else {
+        return error("no log and stretch");
+    };
+    with(log, |log| {
+        let to = to.min(log.history.log().len());
+        let Some(changes) = log.history.log().get(from..to) else {
+            return "[]".to_string();
+        };
+        let mut before = log.history.shared(from);
+        let mut said = Vec::with_capacity(changes.len());
+        for (at, change) in changes.iter().enumerate() {
+            let event = &change["event"];
+            said.push(crate::describe::words(&before, event));
+            if at + 1 < changes.len() {
+                before = match apply_event(&before, event) {
+                    Ok(Cow::Borrowed(_)) => continue,
+                    Ok(Cow::Owned(after)) => Arc::new(after),
+                    Err(_) => log.history.shared(from + at + 1),
+                };
+            }
+        }
+        Value::Array(said).to_string()
     })
 }
 

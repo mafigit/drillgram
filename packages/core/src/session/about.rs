@@ -541,7 +541,7 @@ fn number_json(n: f64) -> Value {
 fn decision_summary(d: &Decision) -> Map<String, Value> {
     let Value::Object(out) = event(vec![
         ("number", Some(number_json(d.number))),
-        ("adr", Some(json!(super::describe::adr_name(d.number)))),
+        ("adr", Some(json!(crate::describe::adr_name(d.number)))),
         ("title", Some(json!(d.title))),
         ("status", Some(json!(d.status))),
         ("superseded_by", d.superseded_by.map(number_json)),

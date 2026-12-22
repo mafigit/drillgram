@@ -24,6 +24,7 @@ pub mod communication;
 mod compose;
 pub mod constraint;
 pub mod decisions;
+pub mod describe;
 #[cfg(feature = "full")]
 pub mod display;
 pub mod event;

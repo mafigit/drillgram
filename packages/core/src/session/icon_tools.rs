@@ -8,10 +8,10 @@ use std::cmp::Ordering;
 use serde_json::{Value, json};
 
 use super::client::{Given, Library, app_icons, want_app_icons, want_icon_sets, wanted};
-use super::describe::describe_event;
 use super::edit::{box_of, changed, event, text, texts};
 use super::schema::{Schema, id, object, parse_args};
 use super::{Answered, Fault, Session, refused};
+use crate::describe::describe_event;
 use crate::icons::{MAX_ICONS_EVENT, import_problem, is_icon_part};
 use crate::js;
 use crate::locale;

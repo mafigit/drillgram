@@ -555,6 +555,7 @@ pub fn empty_workspace() -> Workspace {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::work::tests::{changes, large, work_of};
 
     fn added() -> Value {
         json!({ "type": "objectAdded", "view": "landscape", "kind": "box", "name": "Box" })
@@ -614,6 +615,62 @@ mod tests {
             assert!(history.undo());
             assert!(held(&history) <= 2);
             ask(history.now());
+        }
+    }
+
+    /// A log of what a person does on a workspace of many boxes, each change on what the ones before
+    /// left where it still applies, and the states a replay gives.
+    fn played(rounds: usize) -> (History, Vec<Value>) {
+        let mut history = History::start(large(4));
+        let json = |ws: &Workspace| serde_json::to_value(ws).expect("JSON");
+        let mut states = vec![history.base().clone()];
+        for round in 0..rounds {
+            for mut event in changes(4 - round % 3) {
+                if let Some(name) = event.get_mut("name") {
+                    *name = json!(format!("Name {round}"));
+                }
+                let before = states.last().expect("a state");
+                let after = match apply_event(before, &event) {
+                    Ok(Cow::Owned(after)) => after,
+                    _ => continue,
+                };
+                history.record(&event, "t", None, None).expect("applies");
+                if history.log().len() == states.len() {
+                    states.push(after);
+                }
+                assert!(history.kept.len() <= 3 + states.len() / EVERY);
+            }
+        }
+        (history, states.iter().map(json).collect())
+    }
+
+    /// A step back or on, and any state asked for, applies no change again, a log just read or not:
+    /// with 2,000 boxes an undo after a reload took 25 ms, for 7 changes made anew.
+    #[test]
+    fn undo_and_redo_apply_no_change_again() {
+        let (history, states) = played(3);
+        let mut read = History::start(large(4));
+        let entries: Vec<Value> = (history.log().iter())
+            .map(|entry| json!({ "type": "change", "at": "t", "event": entry["event"] }))
+            .collect();
+        read.replay(&entries).expect("applies");
+        assert_eq!(read.log().len(), states.len() - 1);
+        for mut history in [history, read] {
+            let work = work_of(|| {
+                while history.undo() {
+                    history.now();
+                }
+                while history.redo() {
+                    history.now();
+                }
+                (0..states.len()).for_each(|at| drop(history.shared(at)));
+            });
+            assert_eq!(work, 0);
+            assert!(
+                history.kept.len() <= 3,
+                "{} states kept",
+                history.kept.len()
+            );
         }
     }
 

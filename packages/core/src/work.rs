@@ -16,7 +16,7 @@ pub fn did(count: usize) {
 /// A change costs what the workspace is large, not the square of it: with 2,000 boxes one box added
 /// took the core a second (#119). The model's twin: `diagram/__tests__/largeWorkspaces.spec.ts`.
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use serde_json::{Map, Value, json};
 
     use super::DONE;
@@ -31,7 +31,7 @@ mod tests {
     /// times.
     const MOST: f64 = 5.5;
 
-    fn work_of(run: impl FnOnce()) -> usize {
+    pub(crate) fn work_of(run: impl FnOnce()) -> usize {
         DONE.set(0);
         run();
         DONE.get()
@@ -39,7 +39,7 @@ mod tests {
 
     /// Software systems on the Overview, each connected to the next, with four containers of three
     /// components each and a view inside every box that has parts.
-    fn large(systems: usize) -> Workspace {
+    pub(crate) fn large(systems: usize) -> Workspace {
         let (mut objects, mut connections, mut views) = (vec![], vec![], vec![]);
         // A row of boxes on a view, each connected to the next.
         let mut row = |view: Value, kind: &str, parent: Option<&str>, ids: &[String]| {
@@ -84,7 +84,7 @@ mod tests {
     }
 
     /// What a person does to one box, card or line of the last system of `large`.
-    fn changes(systems: usize) -> Vec<Value> {
+    pub(crate) fn changes(systems: usize) -> Vec<Value> {
         let system = format!("system{}", systems - 1);
         let service = format!("{system}-service3");
         let view = format!("inside-{service}");

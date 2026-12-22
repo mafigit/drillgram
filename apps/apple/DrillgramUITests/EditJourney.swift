@@ -39,13 +39,24 @@ import XCTest
   /// A button of the bar: on the phone a sheet pulled up lies over it, and is pulled down first.
   func press(_ id: String) {
     let button = app.buttons[id]
-    if !button.isHittable, let sheet = [app.navigationBars["Box"], app.navigationBars["Line"]].first(where: \.exists) { sheet.swipeDown() }
+    if !button.isHittable, let sheet = [app.navigationBars["Box"], app.navigationBars["Line"]].first(where: \.exists) {
+      sheet.swipeDown()
+      // Once the sheet has come to rest below it.
+      _ = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: button)], timeout: 5)
+    }
     button.tap()
+  }
+
+  /// The inspector of a box: on the phone its sheet swiped away leaves nothing selected, and a
+  /// tap on the card brings it back.
+  func inspect(_ name: String) {
+    if !app.navigationBars["Box"].exists { card(name).tap() }
+    XCTAssertTrue(app.navigationBars["Box"].waitForExistence(timeout: 5))
   }
 
   func edit() {
     app.buttons["Edit"].tap()
-    XCTAssertTrue(app.buttons["Lock"].waitForExistence(timeout: 5), "editing, the bar offers to lock again")
+    XCTAssertTrue(app.buttons["Add"].waitForEnabled(), "editing: what adds is pressable")
   }
 
   /// Types into a field anew: the cursor put at its end, what it held deleted, then the text and
@@ -61,7 +72,8 @@ import XCTest
 
   func testTheWorkspaceOpensForReadingAndEditUnlocksIt() {
     XCTAssertTrue(app.buttons["Edit"].exists, "the example opens for reading")
-    XCTAssertFalse(app.buttons["Undo"].isEnabled, "nothing to undo while reading, as the web's lock has it")
+    // Disabled while reading, as the web's lock has it; on the phone not in the bar at all.
+    XCTAssertFalse(app.buttons["Undo"].exists && app.buttons["Undo"].isEnabled, "nothing to undo while reading")
     XCTAssertFalse(app.buttons["Delete"].isEnabled)
     card("Customer").tap()
     XCTAssertFalse(nameField.exists, "no inspector while reading")
@@ -70,7 +82,9 @@ import XCTest
     XCTAssertEqual(nameField.value as? String, "Customer")
     XCTAssertTrue(app.buttons["Delete"].isEnabled)
     keep("editing Customer")
-    app.buttons["Lock"].tap()
+    // "Lock" in the bar; on the phone under "More".
+    if !app.buttons["Lock"].exists { press("More") }
+    press("Lock")
     XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 5))
     XCTAssertFalse(nameField.waitForExistence(timeout: 1), "locked again, the inspector goes")
     XCTAssertFalse(app.buttons["Delete"].isEnabled)
@@ -176,6 +190,7 @@ import XCTest
     app.buttons["Untag Team: Shop"].tap()
     XCTAssertTrue(app.buttons["Untag Team: Shop"].waitForNonExistence(timeout: 5))
     press("Undo")
+    inspect("Customer")
     XCTAssertTrue(shown(app.buttons["Untag Team: Shop"]).waitForExistence(timeout: 5), "the untag undone")
     press("Undo")
     press("Undo")

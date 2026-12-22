@@ -234,7 +234,7 @@ fn without_list_mark(line: &str) -> &str {
 }
 
 /// The room a card's text needs (the platform's `cardRoom`), measured by the core.
-fn room_of(measure: &Measure, card: &CardText) -> Result<Size, Fault> {
+pub(crate) fn room_of(measure: &Measure, card: &CardText) -> Result<Size, Fault> {
     card_room(measure, card).map_err(|why| Fault::Unported(format!("the room of {why}")))
 }
 

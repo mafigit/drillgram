@@ -142,8 +142,11 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    the 53 rules has something to say, whole and view by view; icons with seeded libraries
    (`pictures.ts`), 6,000 seeded imports and every picture of the app's library cleaned alike;
    20,000 seeded Compose files (`composeFiles.ts`), with a ceiling for those written as people
-   write them that the core leaves. `sessionNotPorted.json` is the
-   ratchet: exactly the tools of `agentTools` the core does not port; it may only shrink.
+   write them that the core leaves. `import_sysml` likewise, in four families: onto an empty
+   workspace, the corpus's histories and workspaces made of the tests' texts, and its arguments;
+   most texts are given a place for each of their boxes or for all but one (`placedText`), as the
+   reference's session has no layout engine to ask. `sessionNotPorted.json` is the ratchet:
+   exactly the tools of `agentTools` the core does not port; it may only shrink.
 11. `js/__tests__/ocl.spec.ts`: OCL in the core (`src/ocl/`, slice 3d, below) against
    `@drillgram/model/ocl` as it is, which needs no page: the tree with its positions, or what does
    not parse and where; each value as `printOcl` prints it and what it says as a truth; every
@@ -164,7 +167,12 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    Filters, those written in the texts and seeded ones, on every element; edits of the SysML views
    of the corpus and of the texts imported (`sysmlViewChangeProblem`, `sysmlViewFiltered`, asked as
    the app's worker asks them). By hand: every letter of Unicode, texts nested up to 60,000 deep,
-   and what a filter can say.
+   and what a filter can say. The texts of SysML read for the import too (`core.sysml.diagram`
+   against the web app's `answerSysml`, lib/reading/sysml.ts, what its worker and a session with no
+   page answer with): every one, six broken variants of each, alone and with other texts of the
+   workspace, the package at the end of a text (`DiagramLayouts`) changed at random, and folders of
+   files; the whole diagram, its places and the number of members kept as text, in the order of
+   their keys, or the words of the error.
 
 12. `js/__tests__/workspaceLog*.spec.ts`: the client of a workspace's log (#120, below) against
    apps/web's `WorkspaceLog`. The reference's own spec runs on it as it is
@@ -620,6 +628,27 @@ cannot say the second, it makes neither.
   it reads one of them twice and no longer knows it as the same, so the filters a view inherits
   and what it exposes there are left out, or not, by what was asked before. The core answers
   `{unported}` for boxes of more than four texts.
+
+`import_sysml` (`session/import_sysml.rs`; J141, J150) brings a text, or a folder's files as one
+model, onto the open view. `src/sysml_text/reading/` reads it (`core.sysml.diagram`,
+`sysml_diagram` through the boundary), a file for each of the reference's: `mod.rs` import.ts,
+`requirements.rs`, `cases.rs`, `allocation.rs`, `interconnection.rs` and `behaviour.rs` the
+import*.ts beside it, `drawing.rs` the reading half of layout.ts, `files.rs` files.ts; a view of
+the text with the boxes it exposes is `views.rs` (`read_view`, importViews.ts). The names are asked for
+in the reference's order, as what one resolves to may depend on what was asked before. The
+placing is `sysmlPlaces.ts`, `sysmlViewPlaces.ts` and `bringDiagram` of session/imports.ts.
+
+- **The layout engine.** Where a text places no more than one card of each view nowhere, the
+  engine is not asked and the core answers. Where it leaves out several, the reference asks the
+  client's engine, so the core answers `{unported}`: that waits for `arrange_diagram`.
+- **A view that opening completes.** The reference compares the workspace before and after it lays
+  a text out, and `openedOf` makes one anew each time opening the view adds something (a neighbour
+  of the box, a line), so a session with no page refuses every import there: "The diagram changed
+  meanwhile. Import it again." The core says the same (`Opened::anew`).
+- **What the reference throws on or gets wrong**, in a text's own `DiagramLayouts`: a frame of the
+  diagram said by two rows (it takes the last box out of the diagram), a lifeline that is the frame
+  (it throws in its engine's words), a number past the greatest there is. `{unported}`, as is a box
+  whose id is a name every JavaScript object has.
 
 Slice 3c sized the cards (`text/card.rs`, Text layout above): every tool of slices 2, 3a and 3b
 that places or sizes a card answers for every kind of card, Markdown, UML, SysML, code elements

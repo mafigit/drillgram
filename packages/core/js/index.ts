@@ -251,6 +251,13 @@ export interface CoreSysml {
    * undecided): those given apart (null for one that does not read) and those written in the text.
    */
   judge(text: string, filters: readonly string[], kerml?: boolean): { apart: ((boolean | string)[] | null)[]; own: (boolean | string)[][] } | { refused: SysmlUnread } | { unported: string }
+  /**
+   * Texts read for the import (`readSysmlDiagram`, or `readSysmlFiles` for a folder's files as one
+   * model), the views' filters finding names in the workspace's other texts (`context`) too: the
+   * diagram, where the text's layout places its boxes, and how many members it keeps as text; or
+   * why not, in the words of the web app's worker (`sysmlProblemText`).
+   */
+  diagram(from: string | readonly { name: string; text: string }[], context?: readonly string[]): { read: { diagram: unknown; places: Record<string, unknown>; kept: number } } | { refused: string } | { unported: string }
   /** What an edit of a SysML view says (`sysmlViewChangeProblem`, `sysmlViewFiltered`), as the web app's worker answers it. */
   viewEdit(workspace: unknown, view: string, change: unknown): { problem?: { field: string; problem: string }; filtered?: { shown: string[]; undecided?: unknown[] } } | { unported: string }
 }
@@ -665,6 +672,7 @@ interface CoreExports {
   sysml_read(pointer: number, length: number): bigint
   sysml_judge(pointer: number, length: number): bigint
   sysml_view_edit(pointer: number, length: number): bigint
+  sysml_diagram(pointer: number, length: number): bigint
 }
 
 /**
@@ -849,6 +857,7 @@ export async function loadCore(source: BufferSource | Response | PromiseLike<Res
     sysml: {
       read: (said, kerml = false) => answered(ask(core.sysml_read, { text: said, kerml })),
       judge: (said, filters, kerml = false) => answered(ask(core.sysml_judge, { text: said, kerml, filters })),
+      diagram: (from, context = []) => answered(ask(core.sysml_diagram, typeof from === 'string' ? { text: from, context } : { files: from, context })),
       viewEdit: (workspace, view, change) => answered(ask(core.sysml_view_edit, { workspace, view, change })),
     },
   }

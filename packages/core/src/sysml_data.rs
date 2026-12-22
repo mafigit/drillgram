@@ -537,7 +537,7 @@ fn ends_line(c: char) -> bool {
 }
 
 /// `/^<open>(.*)<close>$/.exec(said)?.[1]`: what stands between, when nothing between ends a line.
-fn between(said: &str, open: char, close: char) -> Option<&str> {
+pub(crate) fn between(said: &str, open: char, close: char) -> Option<&str> {
     said.strip_prefix(open)
         .and_then(|rest| rest.strip_suffix(close))
         .filter(|inner| !inner.contains(ends_line))
@@ -658,7 +658,7 @@ fn balanced(text: &str) -> bool {
 }
 
 /// `tidySysmlConstraint`: none for one that says nothing.
-fn tidy_constraint(value: &Value) -> Option<Value> {
+pub(crate) fn tidy_constraint(value: &Value) -> Option<Value> {
     let value = value.as_object()?;
     let tidy = compact(vec![
         ("name", string(text(value.get("name")))),
@@ -1114,7 +1114,7 @@ fn spaces_one(said: &str) -> String {
 }
 
 /// `replace(/\s*\.\.\s*/g, '..')`.
-fn dots_closed(said: &str) -> String {
+pub(crate) fn dots_closed(said: &str) -> String {
     let chars: Vec<char> = said.chars().collect();
     let mut out = String::with_capacity(said.len());
     let mut at = 0;

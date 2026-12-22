@@ -836,3 +836,10 @@ pub unsafe extern "C" fn sysml_judge(ptr: *const u8, len: usize) -> u64 {
 pub unsafe extern "C" fn sysml_view_edit(ptr: *const u8, len: usize) -> u64 {
     unsafe { ask(ptr, len, crate::sysml_text::view_edit_json) }
 }
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sysml_diagram(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::sysml_text::diagram_json) }
+}

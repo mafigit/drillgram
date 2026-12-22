@@ -12,6 +12,7 @@ use super::document::{Document, Element, ElementId, parse};
 use super::errors::{Fault, TOO_DEEP};
 use super::filters::{At, Judged, Names, Verdict, condition_of, evaluate, parse_filter};
 use super::parser::Language;
+use super::reading::Place;
 use crate::js;
 use crate::model::{ModelObject, Workspace};
 
@@ -44,7 +45,7 @@ pub fn is_view(element: &Element) -> bool {
 
 /// `isExposingSubview`: an unnamed view inside a view that says nothing but `expose`s, a part of the
 /// view around it.
-fn is_exposing_subview(document: &Document, element: &Element) -> bool {
+pub fn is_exposing_subview(document: &Document, element: &Element) -> bool {
     element.metaclass == "ViewUsage"
         && element
             .owner
@@ -636,4 +637,208 @@ pub fn edit(ws: &Workspace, view: &str, change: &Value) -> Edited<Edit> {
         problem: None,
         filtered: view_filtered(ws, view, change)?,
     })
+}
+
+/// `withContext`: a text read with the other texts of the workspace after it; the text alone where
+/// there are none, or they do not read together.
+pub fn with_context(document: &Rc<Document>, context: &[&str]) -> Result<Rc<Document>, Fault> {
+    let own: &str = &document.tree.text;
+    let mut texts = vec![own];
+    texts.extend(context.iter().filter(|text| **text != own));
+    if texts.len() == 1 {
+        return Ok(Rc::clone(document));
+    }
+    match parse(&texts.join("\n"), Language::Sysml) {
+        Err(Fault::Unread(_)) => Ok(Rc::clone(document)),
+        read => read,
+    }
+}
+
+/// `samePlace`: the element at the same place in another document of the same text.
+fn same_place(from: &Rc<Document>, element: ElementId, to: &Rc<Document>) -> Option<ElementId> {
+    if Rc::ptr_eq(from, to) {
+        return Some(element);
+    }
+    // `pathOf`
+    let mut path = Vec::new();
+    let mut at = Some(element);
+    while let Some(id) = at {
+        at = from.element(id).owner;
+        let members = at.map_or(&from.elements, |owner| &from.element(owner).members);
+        path.push(members.iter().position(|one| *one == id)?);
+    }
+    let first = *path.last()?;
+    if first >= from.elements.len().min(to.elements.len()) {
+        return None;
+    }
+    let mut members = &to.elements;
+    let mut found = None;
+    for index in path.iter().rev() {
+        let id = *members.get(*index)?;
+        found = Some(id);
+        members = &to.element(id).members;
+    }
+    found.filter(|id| {
+        to.element(*id).metaclass == from.element(element).metaclass
+            && to.span_of(*id).0 == from.span_of(element).0
+    })
+}
+
+/// A text without a keyword and the space after it, and without the `;` at its end:
+/// `text.replace(/^filter\s+/, '').replace(/\s*;$/, '')`.
+fn without<'t>(text: &'t str, keyword: &str) -> &'t str {
+    let after = text.strip_prefix(keyword).map(|after| {
+        let rest = after.trim_start_matches(js::is_space);
+        if rest.len() < after.len() { rest } else { text }
+    });
+    let text = after.unwrap_or(text);
+    text.strip_suffix(';')
+        .map_or(text, |text| text.trim_end_matches(js::is_space))
+}
+
+/// `viewData`: what a view's body says, as `SysmlView` keeps it.
+fn view_data(document: &Document, id: ElementId, origin: Value) -> Option<Value> {
+    let element = document.element(id);
+    let (mut filters, mut viewpoints) = (Vec::new(), Vec::new());
+    let (mut aliases, mut unmapped) = (Vec::new(), Vec::new());
+    let mut render = None;
+    let doc = (element.members.iter().copied())
+        .find(|member| document.element(*member).metaclass == "Documentation");
+    // `isPlainDoc`: a doc of no name and no language.
+    let doc = doc.filter(|doc| {
+        let after = document.text_of(*doc).strip_prefix("doc");
+        after.is_some_and(|after| after.trim_start_matches(js::is_space).starts_with("/*"))
+    });
+    let body = doc.and_then(|doc| document.element(doc).annotation.as_ref());
+    let body = body.map(|said| said.body.as_str());
+    let says = body.is_some_and(|body| !js::trim(body).is_empty());
+    for member in element.members.iter().copied() {
+        let (one, text) = (document.element(member), document.text_of(member));
+        match one.metaclass {
+            "Expose" => {}
+            _ if says && doc == Some(member) => {}
+            _ if is_plain_alias(document, member) => aliases.push(without(text, "alias")),
+            // A view inside it is a view of its own, or, unnamed with only exposes, a part of it.
+            "ViewUsage" | "ViewDefinition" => {}
+            "ElementFilter" => filters.push(without(text, "filter")),
+            "SatisfyRequirementUsage" | "ViewpointUsage" => viewpoints.push(text),
+            // `/^render\s[^{]*;$/`
+            "RenderingUsage"
+                if one.membership.as_deref() == Some("render")
+                    && render.is_none()
+                    && one.members.is_empty()
+                    && text
+                        .strip_prefix("render")
+                        .is_some_and(|after| after.starts_with(js::is_space))
+                    && text.ends_with(';')
+                    && !text.contains('{') =>
+            {
+                render = Some(without(text, "render"));
+            }
+            _ => unmapped.push(text),
+        }
+    }
+    // A view's type is the view def it is typed by; a view def's, the one it specializes.
+    let typing = element.reference(if element.metaclass == "ViewDefinition" {
+        "specialization"
+    } else {
+        "typing"
+    });
+    crate::sysml_views::tidy_view(&json!({
+        "metaclass": element.metaclass,
+        "type": typing.map(|one| &one.text),
+        "render": render,
+        "filters": filters,
+        "viewpoints": viewpoints,
+        "doc": body,
+        "aliases": aliases,
+        "origin": origin,
+        "unmapped": unmapped,
+    }))
+}
+
+/// `readSysmlView`: a view of the text as the diagram carries it, its owner, the boxes it exposes
+/// past its filters and where the text's layout places them. Its filters are evaluated in `context`,
+/// the text read with the other texts of the workspace.
+pub fn read_view(
+    document: &Rc<Document>,
+    id: ElementId,
+    path: &[usize],
+    source: &str,
+    id_of: &dyn Fn(ElementId) -> Option<String>,
+    rows: &[Place],
+    context: &Rc<Document>,
+) -> Value {
+    let element = document.element(id);
+    let mut origin = json!({ "source": source, "path": path });
+    if let Some(name) = &element.qualified_name {
+        origin["qualifiedName"] = json!(name);
+    }
+    let mut sysml = view_data(document, id, origin).unwrap_or_default();
+    let (context, at) = match same_place(document, id, context) {
+        Some(at) => (context, at),
+        None => (document, id),
+    };
+    let mut filters = own_filters(context, at);
+    filters.extend(inherited_filters(context, at));
+    // What an unnamed view inside it exposes meets none of its filters.
+    let own = exposes(context, at)
+        .into_iter()
+        .map(|one| (one, &filters[..]));
+    let apart = exposes_of_subviews(context, at).into_iter();
+    let mut ids: Vec<String> = Vec::new();
+    let mut named: HashMap<&str, String> = HashMap::new();
+    let mut undecided = Vec::new();
+    for (expose, filters) in own.chain(apart.map(|one| (one, &[][..]))) {
+        for shown in shown_by(context, expose, filters) {
+            let Some(own) = same_place(context, shown.element, document) else {
+                continue;
+            };
+            let Some(id) = id_of(own) else {
+                continue;
+            };
+            if let Some(name) = &document.element(own).qualified_name {
+                named.insert(name, id.clone());
+            }
+            if ids.contains(&id) {
+                continue;
+            }
+            if let Some(open) = shown.undecided {
+                undecided.push(json!({ "box": id, "filter": open.filter, "why": open.why }));
+            }
+            ids.push(id);
+        }
+    }
+    if !undecided.is_empty() {
+        sysml["undecided"] = Value::Array(undecided);
+    }
+    let mut places = Map::new();
+    for row in rows {
+        if let Some(id) = named.get(row.element.as_str()) {
+            let place =
+                || json!({ "x": row.x, "y": row.y, "width": row.width, "height": row.height });
+            places.entry(id.clone()).or_insert_with(place);
+        }
+    }
+    // A view inside a view is of the box the outermost one stands in.
+    let mut around = element.owner;
+    while let Some(owner) = around.filter(|owner| is_view(document.element(*owner))) {
+        around = document.element(owner).owner;
+    }
+    let name = (element.name.as_deref())
+        .or_else(|| element.effective_name())
+        .or(element.short_name.as_deref());
+    let mut view = Map::new();
+    view.insert("name".into(), json!(name.unwrap_or("view")));
+    if let Some(owner) = around.and_then(id_of) {
+        view.insert("owner".into(), json!(owner));
+    }
+    let notation = crate::sysml_views::view_notation(&sysml);
+    view.insert("notation".into(), json!(notation));
+    view.insert("exposes".into(), json!(ids));
+    view.insert("sysml".into(), sysml);
+    if !places.is_empty() {
+        view.insert("places".into(), Value::Object(places));
+    }
+    Value::Object(view)
 }

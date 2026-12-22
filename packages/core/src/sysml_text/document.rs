@@ -63,6 +63,29 @@ pub struct Modifiers {
     pub portion: Option<String>,
 }
 
+impl Modifiers {
+    /// Whether any of them is said, but a direction or a portion.
+    pub fn any_flag(&self) -> bool {
+        self.is_abstract
+            || self.is_variation
+            || self.is_composite
+            || self.is_portion
+            || self.is_variable
+            || self.is_sufficient
+            || self.is_individual
+            || self.is_derived
+            || self.is_constant
+            || self.is_reference
+            || self.is_end
+            || self.is_ordered
+            || self.is_nonunique
+            || self.is_parallel
+            || self.is_negated
+            || self.is_standard
+            || self.is_all
+    }
+}
+
 /// `SysmlTextMultiplicity`: the bounds as written.
 #[derive(Clone, Debug)]
 pub struct Multiplicity {

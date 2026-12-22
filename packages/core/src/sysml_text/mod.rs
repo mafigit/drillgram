@@ -1,8 +1,8 @@
 //! SysML v2's textual notation read in the core (#119): the port of `packages/model/src/sysml/text/`,
 //! based on OMG SysML 2.0 and KerML 1.0, our own code. The lexer, the parser with its lossless
 //! tree, what is wrong with a text that does not read and where, the typed elements and what their
-//! names resolve to, the filters of views and imports evaluated, and what an edit of a SysML view
-//! says of its boxes.
+//! names resolve to, the filters of views and imports evaluated, what an edit of a SysML view
+//! says of its boxes, and a text read for the import (`reading`).
 //!
 //! Places are bytes in here and UTF-16 code units, as the reference counts, at the boundary. Where
 //! the reference's answer depends on how deep its engine's stack goes, the core says it is not
@@ -14,6 +14,7 @@ pub mod errors;
 pub mod filters;
 pub mod lexer;
 pub mod parser;
+pub mod reading;
 pub mod views;
 
 use std::rc::Rc;
@@ -161,4 +162,37 @@ pub fn view_edit_json(input: &str) -> String {
                 .to_string()
         }
     }
+}
+
+/// `{text | files, context}` → `{read: {diagram, places, kept}}`, `{refused: words}` or `{unported:
+/// why}`: SysML v2 text, or a folder's files as one model, read for the import, as the web app's
+/// worker answers it (`readSysmlDiagram`, `readSysmlFiles`).
+pub fn diagram_json(input: &str) -> String {
+    #[derive(Deserialize)]
+    struct Asked {
+        #[serde(default)]
+        text: String,
+        files: Option<Vec<reading::File>>,
+        #[serde(default)]
+        context: Vec<String>,
+    }
+    let asked: Asked = match serde_json::from_str(input) {
+        Ok(asked) => asked,
+        Err(error) => return no_text(&error),
+    };
+    let context: Vec<&str> = asked.context.iter().map(String::as_str).collect();
+    let read = match &asked.files {
+        Some(files) => reading::read_files(files, &context),
+        None => reading::read_text(&asked.text, &context),
+    };
+    match read {
+        Ok(read) => json!({ "read": {
+            "diagram": read.diagram,
+            "places": read.places,
+            "kept": read.kept,
+        } }),
+        Err(reading::Refusal::Words(words)) => json!({ "refused": words }),
+        Err(reading::Refusal::Unported(why)) => json!({ "unported": why }),
+    }
+    .to_string()
 }

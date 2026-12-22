@@ -22,6 +22,7 @@ mod describe;
 pub(crate) mod diagram;
 mod edit;
 mod icon_tools;
+mod import_sysml;
 mod places;
 pub(crate) mod read;
 mod schema;
@@ -159,10 +160,10 @@ pub const TOOLS: [&str; 104] = [
 /// (boxes and lines, `edit::TOOLS`), slice 3a (comments, decisions, stereotypes and the model's
 /// reads, `about::TOOLS`), slice 3b (flows, sequence and timing diagrams, a state's regions,
 /// `story::TOOLS`), slice 3c (the rooms of every kind of card, no tool of its own), slice 3d (OCL
-/// constraints, `constraints::TOOLS`) and slice 4 (examples and landscapes, `bring::TOOLS`,
+/// constraints, `constraints::TOOLS`) slice 4 (examples and landscapes, `bring::TOOLS`,
 /// the rules of the notations, `checks::TOOLS`, icons, `icon_tools::TOOLS`,
-/// Compose files, `compose_tool::TOOLS`).
-pub const PORTED: [&str; 95] = [
+/// Compose files, `compose_tool::TOOLS`) and `import_sysml`.
+pub const PORTED: [&str; 96] = [
     "read_diagram",
     "read_workspace",
     "open_view",
@@ -258,6 +259,7 @@ pub const PORTED: [&str; 95] = [
     "set_box_icons",
     "import_icons",
     "compare_with_compose",
+    "import_sysml",
 ];
 
 /// How the reader looks at the tags of a workspace (J12, apps/web scene/reader.ts `TagLens`).
@@ -333,6 +335,9 @@ pub(crate) fn refused<T>(words: impl Into<String>) -> Result<T, Fault> {
 pub(crate) struct Opened {
     pub workspace: Workspace,
     pub view_id: String,
+    /// Whether opening the view changed the workspace (a card placed, a line drawn, the view made),
+    /// so that the reference makes it anew each time it is asked for.
+    pub(crate) anew: bool,
 }
 
 impl Opened {
@@ -360,7 +365,9 @@ impl Session {
     /// `openedOf`: the view asked for, opened; one that is not there is the Overview.
     pub(crate) fn opened(&mut self) -> Result<Opened, Fault> {
         let asked = self.view.clone();
-        let workspace = crate::boxes::open_view(self.history.now(), &asked)?.into_owned();
+        let opened = crate::boxes::open_view(self.history.now(), &asked)?;
+        let anew = matches!(opened, std::borrow::Cow::Owned(_));
+        let workspace = opened.into_owned();
         let view_id = if workspace.views.iter().any(|v| v.id == asked) {
             asked
         } else {
@@ -369,7 +376,11 @@ impl Session {
         if !workspace.views.iter().any(|v| v.id == view_id) {
             return Err(Fault::Unported("a workspace without its Overview".into()));
         }
-        Ok(Opened { workspace, view_id })
+        Ok(Opened {
+            workspace,
+            view_id,
+            anew,
+        })
     }
 
     /// Whether opening the view makes another workspace of the history's: a view inside a box that
@@ -460,6 +471,9 @@ pub(crate) fn run_tool(
     }
     if let Some(ran) = constraints::run(session, tool, args, at) {
         return ran;
+    }
+    if tool == "import_sysml" {
+        return import_sysml::import_sysml(session, measure, args, at);
     }
     if let Some(ran) = about::run(session, tool, args, given, measure) {
         return ran;
@@ -995,7 +1009,7 @@ mod tests {
             "slice 4c's tools are those `icon_tools` runs"
         );
         assert_eq!(
-            PORTED[94..],
+            PORTED[94..95],
             compose_tool::TOOLS,
             "slice 4d's tool is the one `compose_tool` runs"
         );

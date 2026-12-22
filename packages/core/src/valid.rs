@@ -657,7 +657,7 @@ pub fn sysml_sources_ok(ws: &Workspace) -> bool {
 // ---------------------------------------------------------------------------------------------
 // Interactions (`uml/interactions.ts`, `uml/interaction.ts`, `uml/timing.ts`)
 
-const MESSAGE_KINDS: &[&str] = &["sync", "async", "reply", "create", "destroy"];
+pub(crate) const MESSAGE_KINDS: &[&str] = &["sync", "async", "reply", "create", "destroy"];
 const INTERACTION_OPERATORS: &[&str] = &["alt", "opt", "loop", "par", "break", "critical", "ref"];
 const GATE_ENDS: &[&str] = &["from", "to"];
 

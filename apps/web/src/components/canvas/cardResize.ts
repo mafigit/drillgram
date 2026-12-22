@@ -11,6 +11,8 @@ import type { Box } from './geometry'
 
 /** The least a card is made by hand: room for a short name and its kind. */
 export const SMALLEST: Size = { width: 100, height: 60 }
+/** The least a card of this size is pulled to: a card that is smaller already (a start or an end, a small box of a drawing) is made no smaller than it is. */
+export const leastSize = (now: Size): Size => ({ width: Math.min(SMALLEST.width, now.width), height: Math.min(SMALLEST.height, now.height) })
 /** The most steps of the grid a side pulled in goes back out. */
 const MOST_STEPS = 100
 
@@ -54,8 +56,8 @@ export function landedBox(was: Box, box: Box, card: CardText | undefined, fits: 
 function textOf({ workspace }: Opened, objectId: string): CardText | undefined {
   const object = workspace.model.objects.find((o) => o.id === objectId)
   if (!object) return undefined
-  const { name, kind, description, technology, external, shape, columns, uml } = object
-  return { name, kind, description, technology, external, shape, columns, uml, icons: object.icons?.length ?? 0 }
+  const { name, kind, description, technology, external, shape, columns, uml, sysml } = object
+  return { name, kind, description, technology, external, shape, columns, uml, sysml, icons: object.icons?.length ?? 0 }
 }
 
 /**

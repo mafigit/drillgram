@@ -11,7 +11,7 @@ if (!fontsLoaded.value) void document.fonts.ready.then(() => (fontsLoaded.value 
 </script>
 
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, useTemplateRef, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, shallowRef, useTemplateRef, watch } from 'vue'
 import { Handle, NodeResizeControl, Position, ResizeControlVariant, storeToRefs, useConnection, useVueFlowStore } from '@xyflow/vue'
 import type { NodeProps, OnResize, OnResizeEnd, ResizeParams } from '@xyflow/vue'
 import { CopyIcon, EllipsisIcon, ImagePlusIcon, LightbulbIcon, PaletteIcon, PencilIcon, PinIcon, ScrollTextIcon, ShapesIcon, SquareSquareIcon, UserIcon, ZoomInIcon } from '@lucide/vue'
@@ -25,7 +25,7 @@ import { useTechIcons } from '../../composables/useTechIcons'
 import { useIconPictures } from '../../composables/useIconPictures'
 import { codeBadge, isAbstractCode } from './codeLanguages'
 import { KEY_SIGN } from './columns'
-import { SMALLEST, takesSize } from './cardResize'
+import { leastSize, takesSize } from './cardResize'
 import { floatingPanels, toolsBelow } from './formPlace'
 import { KIND_ICON, cardType } from './kinds'
 import { drawnAsClassifier, drawnAsObject, taggedValueRows, umlKeywords } from './umlForm'
@@ -659,13 +659,23 @@ function onClick(event: MouseEvent) {
 // Vue Flow shows the new size while the pointer moves; the editor then puts it on the grid.
 const CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const
 const SIDES = ['top', 'right', 'bottom', 'left'] as const
+const sizeNow = () => ({ width: typeof props.width === 'number' ? props.width : CARD.width, height: typeof props.height === 'number' ? props.height : CARD.height })
+/** While it is pulled the least it is pulled to stays: that of the size it was taken hold of with. */
+const pulled = ref(false)
+const least = shallowRef(leastSize(sizeNow()))
+watch([() => props.width, () => props.height, pulled], () => {
+  if (!pulled.value) least.value = leastSize(sizeNow())
+})
 function shouldResize(_event: unknown, to: ResizeParams) {
-  const now = { width: typeof props.width === 'number' ? props.width : CARD.width, height: typeof props.height === 'number' ? props.height : CARD.height }
   const { name, kind, description, technology, external, shape, columns, icons, uml, sysml } = props.data
-  return takesSize({ name, kind, description, technology, external, shape, columns, uml, sysml, icons: icons.length }, now, to)
+  return takesSize({ name, kind, description, technology, external, shape, columns, uml, sysml, icons: icons.length }, sizeNow(), to)
 }
-const resizing = ({ params }: OnResize) => actions?.resizing(props.id, params)
+const resizing = ({ params }: OnResize) => {
+  pulled.value = true
+  actions?.resizing(props.id, params)
+}
 const resized = ({ params }: OnResizeEnd) => {
+  pulled.value = false
   actions?.resizing(props.id, undefined)
   actions?.resize(props.id, params)
 }
@@ -1186,8 +1196,8 @@ function commitText() {
         :key="side"
         :position="side"
         :variant="ResizeControlVariant.Line"
-        :min-width="SMALLEST.width"
-        :min-height="SMALLEST.height"
+        :min-width="least.width"
+        :min-height="least.height"
         :should-resize="shouldResize"
         class="card-resize-side"
         @resize="resizing"
@@ -1197,8 +1207,8 @@ function commitText() {
         v-for="corner in CORNERS"
         :key="corner"
         :position="corner"
-        :min-width="SMALLEST.width"
-        :min-height="SMALLEST.height"
+        :min-width="least.width"
+        :min-height="least.height"
         :data-testid="`resize-${corner}`"
         title="Drag to resize"
         :should-resize="shouldResize"

@@ -61,6 +61,8 @@ public actor Session {
     public let workspace: Workspace
     public let view: String
     public let crumbs: [Core.Crumb]
+    /// Each view's title, the core's (`viewTitle`): "Overview", "Shop API: Checkout".
+    public let titles: [String: String]
   }
 
   private let handle: Int
@@ -138,7 +140,15 @@ public actor Session {
       throw CoreError(try Core.said(answer))
     }
     let shown = try Workspace(json: opened), viewId = try JSONDecoder().decode(String.self, from: id)
-    return Shown(workspace: shown, view: viewId, crumbs: try Core.breadcrumb(of: viewId, in: shown))
+    return Shown(workspace: shown, view: viewId, crumbs: try Core.breadcrumb(of: viewId, in: shown), titles: try titles())
+  }
+
+  /// The title of each view, as `read_workspace` gives them.
+  private func titles() throws -> [String: String] {
+    struct View: Decodable { let id: String; let title: String }
+    struct Read: Decodable { let views: [View] }
+    let read = try JSONDecoder().decode(Read.self, from: try tool("read_workspace"))
+    return Dictionary(read.views.map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a })
   }
 
   /// Another view, by its id (`open_view`); one that is not there is refused in the session's words.

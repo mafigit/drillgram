@@ -30,13 +30,19 @@ struct WorkspaceScreen: View {
   /// The file being read and played, off the main thread.
   @State private var opening: String?
   @State private var picking = false
+  @Environment(\.horizontalSizeClass) private var sizeClass
+  private var compact: Bool { sizeClass == .compact }
   @State private var notices = false
+  @State private var searching = false
+  /// The card the search went to: selected and brought into sight once its view is drawn.
+  @State private var revealing: String?
+  @State private var reveal: Canvas.Reveal?
 
   var body: some View {
     NavigationStack {
       ZStack(alignment: .topTrailing) {
         if let scene {
-          Canvas(scene: scene, selected: $selected, fits: fits) { open($0) }
+          Canvas(scene: scene, selected: $selected, fits: fits, reveal: reveal) { open($0) }
         } else {
           ProgressView("Opening the example").frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -46,43 +52,19 @@ struct WorkspaceScreen: View {
       .navigationTitle(title)
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
-        ToolbarItem(placement: .topBarLeading) {
-          HStack(spacing: 4) {
-            ForEach(Array(crumbs.enumerated()), id: \.offset) { at, crumb in
-              if at > 0 { Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true) }
-              let here = at == crumbs.count - 1
-              Button(crumb.label) { show(crumb.viewId) }
-                .fontWeight(here ? .semibold : .regular)
-                .accessibilityIdentifier("crumb: \(crumb.label)")
-                .accessibilityAddTraits(here ? .isSelected : [])
+        // The bar (#105, stage 4.2): the way back out at the left; what finds and shows a view at
+        // the right, with what is seldom needed under "More"; what works on the selection and
+        // the canvas below, beside what is selected.
+        ToolbarItem(placement: .topBarLeading) { Trail(crumbs: crumbs, compact: compact) { show($0) } }
+        ToolbarItem(placement: .topBarTrailing) {
+          Button("Search", systemImage: "magnifyingglass") { searching = true }
+            .disabled(shown == nil)
+            .keyboardShortcut("k", modifiers: .command)
+            .accessibilityIdentifier("Search")
+            .popover(isPresented: $searching) {
+              SearchPanel(all: shown.map(Search.searchable(in:)) ?? []) { go(to: $0) }
+                .presentationDetents([.medium, .large])
             }
-          }
-        }
-        ToolbarItem(placement: .bottomBar) {
-          Text(name).font(.footnote.weight(.semibold)).accessibilityIdentifier("workspace")
-        }
-        ToolbarItem(placement: .bottomBar) {
-          Text(said).font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("selection")
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-          Button("Open a file", systemImage: "folder") { picking = true }
-            .disabled(opening != nil)
-            .accessibilityIdentifier("Open a file")
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-          Button("Open", systemImage: "arrow.down.forward.and.arrow.up.backward") { if let card = selectedCard { open(card.id) } }
-            .disabled(selectedCard == nil)
-            .accessibilityLabel(selectedCard.map { "Open \($0.name)" } ?? "Open")
-            .accessibilityIdentifier("Open")
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-          Button("Fit", systemImage: "arrow.up.left.and.arrow.down.right") { fits += 1 }
-            .disabled(workspace == nil)
-            .accessibilityIdentifier("Fit")
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-          Button("Notices", systemImage: "info.circle") { notices = true }
-            .accessibilityIdentifier("Notices")
         }
         ToolbarItem(placement: .topBarTrailing) {
           Menu("View") {
@@ -91,6 +73,34 @@ struct WorkspaceScreen: View {
             }
           }
           .accessibilityIdentifier("View")
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+          Menu("More", systemImage: "ellipsis.circle") {
+            Button("Open a file", systemImage: "folder") { picking = true }
+              .disabled(opening != nil)
+              .accessibilityIdentifier("Open a file")
+            Button("Notices", systemImage: "info.circle") { notices = true }
+              .accessibilityIdentifier("Notices")
+          }
+          .accessibilityIdentifier("More")
+        }
+        ToolbarItem(placement: .bottomBar) {
+          VStack(alignment: .leading, spacing: 0) {
+            Text(name).font(.footnote.weight(.semibold)).accessibilityIdentifier("workspace")
+            Text(said).font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("selection")
+          }
+          .lineLimit(1)
+        }
+        ToolbarItem(placement: .bottomBar) {
+          Button("Open", systemImage: "arrow.down.forward.and.arrow.up.backward") { if let card = selectedCard { open(card.id) } }
+            .disabled(selectedCard == nil)
+            .accessibilityLabel(selectedCard.map { "Open \($0.name)" } ?? "Open")
+            .accessibilityIdentifier("Open")
+        }
+        ToolbarItem(placement: .bottomBar) {
+          Button("Fit", systemImage: "arrow.up.left.and.arrow.down.right") { fits += 1 }
+            .disabled(workspace == nil)
+            .accessibilityIdentifier("Fit")
         }
       }
     }
@@ -183,8 +193,24 @@ struct WorkspaceScreen: View {
       let drawn = await Task.detached { DrillgramKit.Scene(workspace: workspace, view: id) }.value
       guard asked == drawing else { return }
       scene = drawn
+      if let card = revealing {
+        revealing = nil
+        reveal = Canvas.Reveal(card: card, count: (reveal?.count ?? 0) + 1)
+      }
       if Faces.bundled == nil { failed = "The app has lost its fonts: reinstall it to draw the diagram." }
       else if let why = drawn.failure { failed = "This view is not drawn yet: \(why)" }
+    }
+  }
+
+  /// A box the search found: its view opened unless it is the one open, its card selected and
+  /// brought into sight.
+  private func go(to found: Search.Found) {
+    searching = false
+    if found.view == view {
+      reveal = Canvas.Reveal(card: found.id, count: (reveal?.count ?? 0) + 1)
+    } else {
+      revealing = found.id
+      show(found.view)
     }
   }
 
@@ -265,14 +291,100 @@ struct Notices: View {
   }
 }
 
+/// The way back out (`breadcrumb`): every crumb a button, the last the view shown. Where the bar
+/// is narrow, a menu of them under the last one.
+struct Trail: View {
+  let crumbs: [Core.Crumb]
+  let compact: Bool
+  let go: (String) -> Void
+
+  var body: some View {
+    if compact, let here = crumbs.last {
+      Menu {
+        ForEach(Array(crumbs.enumerated().reversed()), id: \.offset) { at, crumb in
+          Button(crumb.label) { go(crumb.viewId) }
+            .accessibilityIdentifier("crumb: \(crumb.label)")
+            .accessibilityAddTraits(at == crumbs.count - 1 ? .isSelected : [])
+        }
+      } label: {
+        Label(here.label, systemImage: "chevron.up.chevron.down").labelStyle(.titleAndIcon).lineLimit(1)
+      }
+      .accessibilityLabel("Way back out, \(here.label)")
+      .accessibilityIdentifier("Trail")
+    } else {
+      HStack(spacing: 4) {
+        ForEach(Array(crumbs.enumerated()), id: \.offset) { at, crumb in
+          if at > 0 { Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true) }
+          let here = at == crumbs.count - 1
+          Button(crumb.label) { go(crumb.viewId) }
+            .fontWeight(here ? .semibold : .regular)
+            .lineLimit(1)
+            .accessibilityIdentifier("crumb: \(crumb.label)")
+            .accessibilityAddTraits(here ? .isSelected : [])
+        }
+      }
+    }
+  }
+}
+
+/// The search's field and what it finds (the web's `ObjectSearch.vue`): every box on a view, by a
+/// part of its name, where it is when that is another view; a tap goes to it.
+struct SearchPanel: View {
+  let all: [Search.Found]
+  let pick: (Search.Found) -> Void
+  @State private var text = ""
+  @FocusState private var focused: Bool
+
+  var body: some View {
+    let results = Search.matching(text, in: all)
+    VStack(spacing: 0) {
+      HStack {
+        Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+        TextField("Search", text: $text, prompt: Text("Find an object by its title"))
+          .focused($focused)
+          .textInputAutocapitalization(.never)
+          .autocorrectionDisabled()
+          .submitLabel(.go)
+          .onSubmit { if let first = results.first { pick(first) } }
+          .accessibilityIdentifier("Search")
+      }
+      .padding(12)
+      Divider()
+      if results.isEmpty {
+        Text("No object found.").foregroundStyle(.secondary).padding().frame(maxWidth: .infinity, alignment: .leading)
+        Spacer(minLength: 0)
+      } else {
+        List(results) { found in
+          let said = found.where ?? Search.kinds[found.kind] ?? found.kind
+          Button { pick(found) } label: {
+            HStack {
+              Text(found.name).foregroundStyle(.primary)
+              Spacer()
+              Text(said).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+            }
+          }
+          .accessibilityLabel("\(found.name), \(said)")
+          .accessibilityIdentifier("found: \(found.name)")
+        }
+        .listStyle(.plain)
+      }
+    }
+    .frame(minWidth: 320, idealWidth: 380, minHeight: 360, idealHeight: 480)
+    .onAppear { focused = true }
+  }
+}
+
 /// The canvas of DrillgramKit in SwiftUI.
 struct Canvas: UIViewRepresentable {
   let scene: DrillgramKit.Scene
   @Binding var selected: DrillgramKit.Scene.Hit?
   let fits: Int
+  /// A card to select and bring into sight, again each time its count grows.
+  struct Reveal: Equatable { let card: String; let count: Int }
+  let reveal: Reveal?
   let open: (String) -> Void
 
-  final class Coordinator { var fits = 0 }
+  final class Coordinator { var fits = 0; var reveal = 0 }
   func makeCoordinator() -> Coordinator { Coordinator() }
 
   func makeUIView(context: Context) -> CanvasView {
@@ -280,6 +392,7 @@ struct Canvas: UIViewRepresentable {
     view.onSelect = { selected = $0 }
     view.onOpen = open
     context.coordinator.fits = fits
+    context.coordinator.reveal = reveal?.count ?? 0
     return view
   }
 
@@ -290,6 +403,10 @@ struct Canvas: UIViewRepresentable {
     if context.coordinator.fits != fits {
       context.coordinator.fits = fits
       view.fit(animated: !UIAccessibility.isReduceMotionEnabled)
+    }
+    if let reveal, context.coordinator.reveal != reveal.count {
+      context.coordinator.reveal = reveal.count
+      view.reveal(reveal.card)
     }
   }
 }

@@ -138,6 +138,21 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     gestureRecognizer.view === content && other.view === content
   }
 
+  /// Selects a card and brings it into sight, as the web's search goes to it: where the whole card
+  /// is on the screen at a zoom it reads at, it stays there; else the view zooms to it, to 1× at
+  /// most, the card in the middle. Moving there unless Reduce Motion is on.
+  public func reveal(_ id: String) {
+    guard let card = scene.cards.first(where: { $0.id == id }) else { return }
+    layoutIfNeeded()
+    select(.card(id))
+    guard !bounds.contains(onScreen(card.frame)) || scroll.zoomScale < 0.6 else { return }
+    let local = content.local(card.frame)
+    let zoom = min(scroll.maximumZoomScale, max(scroll.zoomScale, min(1, bounds.width / (local.width * 3))))
+    let size = CGSize(width: bounds.width / zoom, height: bounds.height / zoom)
+    scroll.zoom(to: CGRect(x: local.midX - size.width / 2, y: local.midY - size.height / 2, width: size.width, height: size.height), animated: !UIAccessibility.isReduceMotionEnabled)
+    if UIAccessibility.isReduceMotionEnabled { thicken() }
+  }
+
   /// Selects a card or a line, or nothing.
   public func select(_ hit: Scene.Hit?) {
     let before = content.state.selected

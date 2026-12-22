@@ -11,7 +11,7 @@ the core's ([core.md](core.md)).
 | `core/` | `drillgram-apple-core`: `packages/core` as a static library. One C function, `dg_ask(name, request)`, a function of the core by name with UTF-8 JSON in and out, the same functions as the web's (`packages/core/js/index.ts`), the scene's among them (`scene_of_view`, `lines_of_view`, `box_shape`, #116) text layout's (`text_layout`, `text_roles`, #116) and the display list's (`display_list`, `plain_lines`, #116) and a session's (`session_open`, `session_set`, `session_state`, `session_tool`, `session_tools`, `session_kept`, `session_free`, #119; a handle, as a history's, is kept by the thread that opened it); and one of its own, `open_view` (`{workspace, view}` → `{workspace, viewId}`, the view opened as `Session::opened` opens it: a session gives the history's workspace, not the view opened in it); `dg_free` gives the answer back. The WebAssembly exports pack a pointer into 32 bits and are not used. |
 | `bin/build-core` | Builds `build/DrillgramCore.xcframework` (iPad, its simulator, the Mac). Not committed. |
 | `bin/icons` | Puts the web's icons and their notice into `build/icons` (`icons.mjs`). Not committed. |
-| `DrillgramKit/` | Swift package. `Core` asks the core (an event, a drill into a box, the breadcrumb, a workspace's file read and its log played); `Session` is a session of the core, the app's way to it; `Workspace` keeps the JSON as the core wrote it and reads some fields; `Scene` is what a view shows and what a tap finds; `Picture` reads the core's display list into paths, colours and Core Text runs, `Painter` paints it on a `Surface` (a Core Graphics context, or a test's record of the calls); `Faces` the fonts, `Palette` and `Theme` the colours, `SVGPath` a path's `d`, `Icon` an icon's SVG and `Icons` the icons the app carries; `CanvasView` shows it in tiles. |
+| `DrillgramKit/` | Swift package. `Core` asks the core (an event, a drill into a box, the breadcrumb, a workspace's file read and its log played); `Session` is a session of the core, the app's way to it; `Search` what the search finds; `Workspace` keeps the JSON as the core wrote it and reads some fields; `Scene` is what a view shows and what a tap finds; `Picture` reads the core's display list into paths, colours and Core Text runs, `Painter` paints it on a `Surface` (a Core Graphics context, or a test's record of the calls); `Faces` the fonts, `Palette` and `Theme` the colours, `SVGPath` a path's `d`, `Icon` an icon's SVG and `Icons` the icons the app carries; `CanvasView` shows it in tiles. |
 | `Drillgram/`, `Drillgram.xcodeproj` | The app (SwiftUI around the canvas). The project is written by hand, its groups follow the folders; the shared scheme is `Drillgram`. |
 | `Drillgram-Info.plist` | Merged into the generated Info.plist: JSON files (a `.drillgram.json` is one; a type cannot name a two-part extension) open in the app from Files. |
 | `DrillgramUITests/` | Its journeys, XCUITest. |
@@ -130,6 +130,19 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   the selected card. The breadcrumb leads back out (`Core.breadcrumb`), at the left of the bar,
   every crumb a button, `crumb: <label>`, the last one the view shown (selected). A view added
   inside a box (Checkout inside Shop API) has the crumbs down to that box and its name as the title.
+- Search (the magnifier in the bar, ⌘K; the web's `ObjectSearch.vue`): every box a view shows,
+  on the view open if it is there, else on the first view that shows it, found by a part of its
+  name whatever its case, the first 50, with the core's title of its view (`read_workspace`)
+  where that is not the view open, else what it is (`KIND_LABEL`). Which box matches is the
+  web's rule in TypeScript alone (DiagramEditor.vue's `searchable`, `viewShowing`), not the
+  core's; `Search` is its plain equivalent for display (Swift's `lowercased`, not JavaScript's
+  `toLowerCase`). A tap opens that view through the session and selects the card; where it is
+  not wholly on the screen or the zoom is under 0.6, the view zooms to it, 1× at most, the card
+  in the middle (`CanvasView.reveal`). Results are buttons `found: <name>`.
+- The bar: the breadcrumb at the left (a menu of the crumbs under the last one where the width is
+  compact, `Trail`); Search, View and More (Open a file, Notices) at the right; below, what is
+  selected with Open and Fit. `BarJourney` holds every control pressable and apart, upright and
+  on its side.
 - A workspace's file opens from Files ("Open in", `onOpenURL`) or "Open a file" in the bar (the
   picker): the core reads it (`Core.readWorkspaceFile`) and plays its entries into a history
   (`history_open`, a `replay`), whose log, cursor and comments a new session takes over

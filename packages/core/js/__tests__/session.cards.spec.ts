@@ -98,7 +98,7 @@ const CARD_FLOORS: Record<Cards, number> = { cards: 1530, cardsMixed: 1980 }
 describe('the session in the core against sessionEditor, slice 3c (#119)', () => {
   it('runs seeded sequences that add, edit, resize, change and stereotype cards of every kind, mixed with the slices before, as the reference does, each room as cardRoom.ts gives it', async () => {
     const from = roomed.length
-    const { compared, answered, unported, report } = await runFamilies(CARDS, 1195, 640, CARD_STARTS)
+    const { compared, answered, unported, report } = await runFamilies(CARDS, 1195, 720, CARD_STARTS)
     console.log(`session cards: ${JSON.stringify(Object.fromEntries(compared))} calls compared; not ported: ${JSON.stringify(Object.fromEntries(unported))}`)
     console.log(`session cards answered: ${JSON.stringify(Object.fromEntries([...answered].sort()))}`)
     expect(report, 'calls whose answer or session differs (core ≠ reference)').toBe('')
@@ -118,7 +118,7 @@ describe('the session in the core against sessionEditor, slice 3c (#119)', () =>
  * The fewest cards of each kind the family sized, compared with cardRoom.ts, some below what was
  * measured on 2026-12-22 (plain 223, markdown 153, uml 203, sysml 163, code 90, table 189).
  */
-const CARD_ROOM_FLOORS: Record<CardKind, number> = { plain: 195, markdown: 132, uml: 176, sysml: 140, code: 75, table: 163 }
+const CARD_ROOM_FLOORS: Record<CardKind, number> = { plain: 205, markdown: 145, uml: 230, sysml: 158, code: 88, table: 180 }
 
 describe('each kind of card by hand, placed, resized and added (#119, slice 3c)', () => {
   const MARKDOWN = '# Orders\n\nTakes the **orders** and pays them, *each* once:\n\n- by card\n- by `invoice`, sent at night\n  1. checked\n  2. paid\n\n> never twice\n\n```\nlet paid = true\n```\n\n---\n\n- [x] shipped'

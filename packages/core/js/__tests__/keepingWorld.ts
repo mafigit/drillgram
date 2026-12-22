@@ -261,6 +261,9 @@ export class Device {
       case 'foreign': {
         const name = pick(['notes.txt', `shop${SUFFIX}`, `Trams${SUFFIX}`, `__proto__${SUFFIX}`, `10${SUFFIX}`, SUFFIX, `a.b${SUFFIX}`], b)
         this.files.set(name, name === 'notes.txt' ? 'a note' : c < 0.2 ? '{' : fileOf(pick(NAMES, c), entries(Math.floor(d * 3), d)))
+        // Asked for by its name before Home lists it, as a link to it does.
+        const id = name.endsWith(SUFFIX) ? name.slice(0, -SUFFIX.length) : undefined
+        if (id !== undefined && !this.ids.includes(id)) this.ids.push(id)
         return `${name} came`
       }
       case 'busy':

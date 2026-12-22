@@ -215,7 +215,7 @@ describe('OCL in the core and in the reference (#119)', () => {
     atLeast(count, { workspaces: 280, constraints: 390, problems: 55, holds: 1100, breaks: 110, undecided: 235, atCalls: 1300, unchecked: 5, conflicts: 6 })
   })
 
-  const SEEDS = 40
+  const SEEDS = 44
   it('reads and evaluates expressions made from the grammar, whole and broken', () => {
     const count = counts()
     const parses = counts()
@@ -239,15 +239,15 @@ describe('OCL in the core and in the reference (#119)', () => {
     report('random expressions evaluated', count)
     expect(Object.keys(count.unported), 'the one reason a text of these stops for').toEqual([NO_ITEM])
     expect(answeredShare(count)).toBeGreaterThanOrEqual(0.998)
-    atLeast(parses, { valid: 15_000, invalid: 4950 })
-    atLeast(count, { valid: 14_950, invalid: 4950, true: 2220, false: 2620, undecided: 10_050, undefined: 7350 })
+    atLeast(parses, { valid: 16_300, invalid: 5400 })
+    atLeast(count, { valid: 16_250, invalid: 5400, true: 2330, false: 2800, undecided: 10_850, undefined: 7850 })
   })
 
   it('checks workspaces whose constraints say something made from the grammar, or the text of another broken', () => {
     const count = checkCounts()
     const parses = counts()
     const pool = [...new Set(recorded.filter((one) => one.workspaces.length > 0).flatMap((one) => one.documents))]
-    for (let seed = 1; seed <= 6; seed++) {
+    for (let seed = 1; seed <= 8; seed++) {
       const random = seeded(1000 + seed)
       starts.forEach((start, at) => {
         const ws = structuredClone(start)
@@ -273,8 +273,8 @@ describe('OCL in the core and in the reference (#119)', () => {
     report('random documents parsed', parses)
     report('random checks', count)
     expect(Object.keys(count.unported), 'the one reason a check of these stops for').toEqual([NO_ITEM])
-    atLeast(parses, { valid: 1520, invalid: 505 })
-    atLeast(count, { workspaces: 1480, constraints: 2030, problems: 575, holds: 665, breaks: 370, undecided: 1490, atCalls: 1695, unchecked: 370, conflicts: 77 })
+    atLeast(parses, { valid: 2100, invalid: 655 })
+    atLeast(count, { workspaces: 2100, constraints: 2800, problems: 740, holds: 960, breaks: 540, undecided: 1980, atCalls: 2100, unchecked: 480, conflicts: 82 })
   })
 })
 

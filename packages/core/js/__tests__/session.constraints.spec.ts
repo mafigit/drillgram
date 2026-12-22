@@ -126,7 +126,7 @@ const CONSTRAINT_STARTS: Partial<Record<Constraints, Prepare>> = {
  * for what every new workspace the model's tests check moves in the draws: never lowered.
  */
 const CONSTRAINT_FLOORS: Record<Constraints, number> = { checkedModels: 4960, checkedCorpus: 4960, constraintArguments: 4960 }
-const OUTCOME_FLOORS = { holds: 1850, breaks: 370, undecided: 1250 }
+const OUTCOME_FLOORS = { holds: 1880, breaks: 700, undecided: 1450 }
 const PARSE_FLOORS = { true: 1000, false: 300 }
 
 describe('the session in the core against sessionEditor, slice 3d (#119)', () => {

@@ -189,7 +189,7 @@ describe('SysML v2 text read in the core against the reference (#119)', { timeou
       const { names, features } = namesOf(document)
       const own = ownConditions(document).length
       // More of them where there is metadata to judge by.
-      const filters = Array.from({ length: names.length > 40 || own > 0 ? 12 : 2 }, () => filterOf(random, names, features))
+      const filters = Array.from({ length: names.length > 40 || own > 0 ? 14 : 2 }, () => filterOf(random, names, features))
       const ours = core.sysml.judge(read.text, filters, read.kerml)
       if ('unported' in ours) {
         count.unported++
@@ -215,12 +215,12 @@ describe('SysML v2 text read in the core against the reference (#119)', { timeou
     }
     console.log('filters:', count, [...reasons].slice(0, 20))
     expect(count.unported).toBe(0)
-    // Measured: 9272 filters, 161 more of the texts' own; 18415 elements kept, 74136 left out, 175025 undecided.
-    expect(count.filters).toBeGreaterThan(9100)
+    // Measured: 9968 filters, 161 more of the texts' own; 22162 elements kept, 76995 left out, 203419 undecided.
+    expect(count.filters).toBeGreaterThan(9700)
     expect(count.own).toBeGreaterThan(155)
-    expect(count.kept).toBeGreaterThan(18_000)
-    expect(count.left).toBeGreaterThan(72_500)
-    expect(count.undecided).toBeGreaterThan(171_000)
+    expect(count.kept).toBeGreaterThan(21_000)
+    expect(count.left).toBeGreaterThan(74_500)
+    expect(count.undecided).toBeGreaterThan(196_000)
   })
 
   it('says of an edit of a SysML view, on the workspaces of the corpus and those the recorded texts make, what the web app’s worker says', () => {
@@ -645,7 +645,7 @@ describe('SysML v2 text read for the import in the core against the reference (#
       }
     }
     console.log('broken texts imported:', JSON.stringify(count), 'boxes of', boxes.size, 'kinds, lines of', lines.size, [...why])
-    expectFloors(count, { read: 14_500, refused: 17_300, boxes: 55_500, lines: 10_000, placed: 2950, kept: 23_500, views: 1300, frames: 70, referred: 110 })
+    expectFloors(count, { read: 17_500, refused: 21_000, boxes: 65_000, lines: 11_000, placed: 3500, kept: 28_000, views: 1600, frames: 70, referred: 140 })
     // Two numbers of a layout run together by what was cut between them: seldom, and the one thing not ported.
     expect([...why.keys()].filter((one) => one !== 'a layout with a number past the greatest there is')).toEqual([])
     expect(count.unported).toBeLessThan(5)
@@ -681,7 +681,7 @@ describe('SysML v2 text read for the import in the core against the reference (#
       if (said.became === 'refused') inFile.add(said.why!.replace(/,.*$/s, ''))
     }
     console.log('folders imported:', JSON.stringify(count), [...inFile], [...why])
-    expectFloors(count, { read: 1900, refused: 1270, boxes: 14_500, lines: 2800, placed: 560, kept: 5600, views: 420, referred: 45 })
+    expectFloors(count, { read: 2080, refused: 1450, boxes: 15_000, lines: 2850, placed: 580, kept: 5800, views: 420, referred: 45 })
     expect(count.unported).toBe(0)
     expect(inFile.size, 'files said not to read').toBe(names.length)
   })

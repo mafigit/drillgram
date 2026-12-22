@@ -101,6 +101,20 @@ describe('placeBeside', () => {
       { numRuns: 200 },
     )
   })
+
+  it('has its place beside a card far wider and higher than the canvas at once', () => {
+    // Its places were tried every 4 px of the card: three seconds here, and no end on a card larger still.
+    const wide = (x: number): Box => ({ x, y: 300, width: 2e9, height: 60 })
+    const above = 300 - 12 - 30
+    expect(place({ card: wide(-1e9) })).toEqual({ x: 224, y: above })
+    expect(place({ card: wide(-100) })).toEqual({ x: 1056, y: above })
+    // Its right side is on the canvas: there, in its middle, rather than above it a million screens from it.
+    expect(place({ card: wide(-2e9 + 700) })).toEqual({ x: 700 + 12 + 215, y: 330 })
+    expect(place({ card: { x: 600, y: -1e9, width: 100, height: 2e9 } })).toEqual({ x: 700 + 12 + 215, y: 40 })
+    // On a card as large as a number can say no step of 4 px is told from the next: no place.
+    expect(place({ card: { x: -1e300, y: 300, width: 2e300, height: 60 } })).toEqual({ x: 224, y: above })
+    expect(place({ card: { x: -1e200, y: 300, width: 3e200, height: 60 } })).toBeUndefined()
+  })
 })
 
 // Where no place beside the card or further off is clear of the cards around it (inside a box on a
@@ -170,5 +184,11 @@ describe('placeDocked', () => {
       }),
       { numRuns: 200 },
     )
+  })
+
+  it('tries as many places on a canvas as long as a number can say as on any', () => {
+    const at = dock({ room: { width: 1e9, height: BAR.height + 16 } })!
+    expect(at.y).toBe(8 + BAR.height / 2)
+    expect(overlap(boxOf(at, BAR), CARD)).toBe(false)
   })
 })

@@ -106,4 +106,13 @@ describe('placeInSight', () => {
       ),
     )
   })
+
+  it('comes to an end on a canvas as large as a number can say, and where a camera stands as far away', () => {
+    const wall = { x: -1e9, y: -1e9, width: 1.5e9, height: 3e9 }
+    const place = (camera: { x: number; y: number; zoom: number }, room: { width: number; height: number }) => placeInSight({ usual: { x: 0, y: 0 }, size: SIZE, cards: [wall], gap: GAP, camera, room, panels: [], grid: 20 })
+    const at = place({ x: 0, y: 0, zoom: 1 }, { width: 1e9, height: 1e9 })!
+    expect(at.x).toBeGreaterThanOrEqual(5e8)
+    // A step of the grid is no step there: none of its places is in sight, and it looks once.
+    expect(place({ x: 1e300, y: 0, zoom: 1 }, ROOM)).toBeUndefined()
+  })
 })

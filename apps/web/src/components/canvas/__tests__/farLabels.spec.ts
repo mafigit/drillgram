@@ -401,4 +401,23 @@ describe('pointedLabel', () => {
     const both = [...taken, boxOf(other.text, other.at, 24)]
     expect(pointedLabel({ label, obstacles: [left, right], room, font: 24, taken: both })).toBeDefined()
   })
+
+  it('finds its place beside a line far longer than any diagram has, as near the engine\'s as it can', () => {
+    // Tried every half of its height along all of the line, the page ran out of memory.
+    const line = [{ x: 0, y: 0 }, { x: 4e9, y: 0 }]
+    const room = { x: -1e9, y: -1e9, width: 6e9, height: 2e9 }
+    const at = { x: 1e9 + 7, y: 0 }
+    const card = { x: 1e9 - 300, y: -200, width: 600, height: 400 }
+    const place = pointedLabel({ label: { id: 'l', text: 'Uses', route: line, at }, obstacles: [card], room, font: 24 })!
+    const box = boxOf(place.text, place.at, 24)
+    expect(overlap(box, card)).toBe(false)
+    expect(Math.abs(place.at.x - at.x)).toBeLessThan(300 + box.width + 40)
+    expect(distanceTo(box, line)).toBeLessThanOrEqual(tieOf(24))
+  })
+
+  it('waits where its line has no route: there is no place beside it', () => {
+    const label = { id: 'l', text: 'Uses', route: [], at: { x: 430, y: 60 } }
+    expect(pointedLabel({ label, obstacles: [], room: ROOM, font: 24 })).toBeUndefined()
+    expect([...litLabels({ labels: [label], obstacles: [], room: ROOM, font: 24 }).waiting]).toEqual(['l'])
+  })
 })

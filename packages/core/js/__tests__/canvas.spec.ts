@@ -7,6 +7,8 @@
 import { readFile } from 'node:fs/promises'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Workspace } from '@drillgram/model'
+import { placeBeside, placeDocked } from '../../../../apps/web/src/components/canvas/barPlace'
+import { farLabels, litLabels } from '../../../../apps/web/src/components/canvas/farLabels'
 import { MIN_ZOOM, MIN_ZOOM_NARROW, READABLE_ZOOM, TITLE_ROOM, TOOLBAR_HEIGHT } from '../../../../apps/web/src/components/canvas/fit'
 import { viewPartsOf } from '../../../../apps/web/src/scene/scene'
 import { loadCore } from '../index'
@@ -130,10 +132,10 @@ describe("the canvas's rules in the core (#119)", () => {
     const random = seeded(1000)
     const size = { width: 220, height: 120 }
     const at = (x: number, y: number, more: Partial<CanvasBox> = {}) => ({ x, y, ...size, ...more })
-    const diagram = (name: string, boxes: CanvasBox[], labelled = true): Situation => {
+    const diagram = (name: string, boxes: CanvasBox[]): Situation => {
       const cards = boxes.map((box, i) => ({ id: `card ${i}`, box, ...(i % 7 === 0 && { first: true }) }))
       const lines = cards.slice(1).map((card, i) => ({ id: `line ${i}`, from: cards[i]!.id, to: card.id }))
-      return { name, cards, lines, labels: lines.slice(0, labelled ? 12 : 0).map(({ id }, i) => labelBetween(random, id, boxes[i]!, boxes[i + 1]!)), frames: boxes.length > 2 ? [boxes[1]!] : [], groups: [{ id: 'g', name: 'All', members: cards.map((card) => card.id) }] }
+      return { name, cards, lines, labels: lines.slice(0, 12).map(({ id }, i) => labelBetween(random, id, boxes[i]!, boxes[i + 1]!)), frames: boxes.length > 2 ? [boxes[1]!] : [], groups: [{ id: 'g', name: 'All', members: cards.map((card) => card.id) }] }
     }
     const grid = (count: number, step = 300) => Array.from({ length: count }, (_, i) => at((i % 32) * step, Math.floor(i / 32) * step))
     const edges: Situation[] = [
@@ -144,8 +146,8 @@ describe("the canvas's rules in the core (#119)", () => {
       diagram('one with no size', [at(10, 10, { width: 0, height: 0 }), at(10, 10, { width: 0, height: 0 })]),
       diagram('all in one place', Array.from({ length: 40 }, () => at(5, 5))),
       diagram('one beside another by a hair', [at(0, 0), at(220 + 1e-7, 0), at(440, 1e-9)]),
-      // Without labels, whose places the reference would try along all of such a line.
-      diagram('places as large as a number is exact', [at(9e15, 0), at(-9e15, 4e15), at(0, 1e300)], false),
+      diagram('places as large as a number is exact', [at(9e15, 0), at(-9e15, 4e15), at(0, 1e300)]),
+      diagram('two a long way apart', [at(0, 0), at(3e8, 40), at(3e8, 5e7)]),
       diagram('a diagonal', Array.from({ length: 30 }, (_, i) => at(i * 400, i * 300))),
       diagram('a line of 33 cards, one more than a word has bits', grid(33, 900).map((b, i) => ({ ...b, x: i * 260, y: 0 }))),
     ]
@@ -159,20 +161,31 @@ describe("the canvas's rules in the core (#119)", () => {
     expect(rules.said()).toBe('')
   }, 300_000)
 
-  it('says of what no canvas has why it does not answer, and of a request that is none what is wrong', () => {
+  it('finds a place beside what no canvas has as the reference does, at once, and says of a request that is none what is wrong', () => {
     const { canvas: rules } = core
     const { measure } = clientCounting(measured)
     const card = { x: 0, y: 0, width: 200, height: 100 }
     const room = { width: 1000, height: 800 }
-    // The reference tries every 4 px of these until the page is out of memory.
-    const huge = { card: { ...card, width: 1e9 }, size: { width: 200, height: 40 }, cards: [], labels: [], panels: [], room }
-    expect(() => rules.placeBeside(huge)).toThrow('px long')
-    expect(() => rules.placeDocked({ card, size: { width: 200, height: 40 }, names: [], covers: [], room: { width: 1e9, height: 1e9 } })).toThrow('px long')
-    const label = { id: 'l', text: 'Uses', route: [{ x: 0, y: 0 }, { x: 1e12, y: 0 }], at: { x: 0, y: 0 } }
-    const around = { obstacles: [], room: { x: -1e13, y: -1e13, width: 2e13, height: 2e13 }, font: 20 }
-    expect(() => rules.farLabels({ labels: [label], ...around }, measure)).toThrow('beside a line')
-    // A label of a line without a route has no place: the reference throws a TypeError.
-    expect(() => rules.litLabels({ labels: [{ ...label, route: [] }], ...around }, measure)).toThrow('without a route')
+    // Every step along these was tried until the page was out of memory (#119).
+    const size = { width: 200, height: 40 }
+    for (const huge of [{ ...card, width: 1e9 }, { ...card, height: 1e9 }, { x: -1e15, y: 90, width: 2e15, height: 1e200 }, { x: -1e300, y: 90, width: 2e300, height: 10 }]) {
+      const beside = { card: huge, size, cards: [], labels: [], panels: [], room }
+      expect(rules.placeBeside(beside), `${huge.width}`).toEqual(placeBeside(beside))
+    }
+    for (const long of [{ width: 1e9, height: 1e9 }, { width: 1e9, height: 56 }, { width: 216, height: 1e12 }]) {
+      const docked = { card, size, names: [], covers: [], room: long }
+      expect(rules.placeDocked(docked), `${long.width}`).toEqual(placeDocked(docked))
+    }
+    const around = { obstacles: [{ x: 3e11 - 200, y: -90, width: 500, height: 180 }], room: { x: -1e13, y: -1e13, width: 2e13, height: 2e13 }, font: 20 }
+    for (const to of [{ x: 1e12, y: 0 }, { x: 0, y: 1e15 }]) {
+      const label = { id: 'l', text: 'Uses', route: [{ x: 0, y: 0 }, to], at: { x: 3e11, y: 0 } }
+      const placed = rules.farLabels({ labels: [label], ...around }, measure)!
+      expect([...placed.places]).toEqual([...farLabels({ labels: [label], ...around })!.places])
+    }
+    // A label of a line without a route has no place beside it: it waits.
+    const loose = { labels: [{ id: 'l', text: 'Uses', route: [], at: { x: 0, y: 0 } }], ...around }
+    expect(rules.litLabels(loose, measure)).toEqual(litLabels(loose))
+    expect([...rules.litLabels(loose, measure).waiting]).toEqual(['l'])
     expect(() => rules.sizes(undefined as unknown as number)).toThrow('`zoom` is missing')
     expect(() => rules.nearestThatWay(card, [], 'north' as 'up')).toThrow('`direction`')
   })

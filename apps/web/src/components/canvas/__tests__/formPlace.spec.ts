@@ -76,6 +76,14 @@ describe('placeForm', () => {
     const at = placeForm({ at: { x: 100, y: 100 }, across: true, size: { width: 400, height: 80 }, ends: [], room: { width: 300, height: 600 }, panels: [] })
     expect(at.x).toBe(150)
   })
+
+  it('tries as many places on a canvas as large as a number can say as on any', () => {
+    const at = { x: 600, y: 600 }
+    // A panel under all that is beside the point.
+    const panel: Box = { x: -1e9, y: 0, width: 2e9, height: 5e8 }
+    const place = placeForm({ at, across: true, size: SIZE, ends: [], room: { width: 1e9, height: 1e9 }, panels: [panel] })
+    expect(overlap(boxOf(place), panel)).toBe(false)
+  })
 })
 
 describe('placeForm above a card (the bar of a selected card)', () => {

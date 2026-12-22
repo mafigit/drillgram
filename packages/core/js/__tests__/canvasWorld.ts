@@ -289,10 +289,14 @@ export class Rules {
     if (screen.length === 0) return
     const { canvas: rules } = this.core
     const at = Math.floor(random() * screen.length)
-    const card = screen[at]!
+    let card = screen[at]!
+    // A card far larger than the canvas, or as large as a number can say.
+    if (random() < 0.08) {
+      const by = oneOf(random, [40, 1e6, 1e12, 1e200])
+      card = { x: card.x - random() * by * 200, y: card.y - (random() < 0.5 ? random() * by * 100 : 0), width: card.width * by, height: card.height * (random() < 0.5 ? by : 1) }
+      counted(this.counts, 'a bar on a card far larger than the canvas')
+    }
     const size = { width: oneOf(random, [180, 263.5, 340]), height: oneOf(random, [36, 44]) }
-    // A bar on a card no canvas is as large as takes the reference as long as the card is wide.
-    if (card.width > 20_000 || card.height > 20_000) return
     const others = screen.filter((_, i) => i !== at)
     // Something small above and below the card's middle: the bar goes aside, and either side is as near.
     if (random() < 0.15) for (const y of [card.y - 40, card.y + card.height + 10]) others.push({ x: card.x + card.width / 2 - 10, y, width: 20, height: 30 })

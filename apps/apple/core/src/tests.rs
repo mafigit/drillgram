@@ -17,7 +17,7 @@ fn apply_loads_an_example_as_the_web_does() {
 
 #[test]
 fn every_function_of_the_web_is_there() {
-    for name in ["apply", "roundtrip", "replay", "parse_history", "ported", "history_open", "history_adopt", "history_fork", "history_free", "history_do", "history_view", "history_kept", "drill_down", "breadcrumb", "read_workspace_file", "scene_of_view", "lines_of_view", "box_shape", "text_layout", "text_roles", "display_list", "plain_lines", "session_open", "session_set", "session_state", "session_shown", "session_look", "session_tool", "session_tools", "session_kept", "session_free", "canvas_rule", "tutorial_step"] {
+    for name in ["apply", "roundtrip", "replay", "parse_history", "ported", "history_open", "history_adopt", "history_fork", "history_free", "history_do", "history_view", "history_kept", "drill_down", "breadcrumb", "read_workspace_file", "scene_of_view", "lines_of_view", "box_shape", "text_layout", "text_roles", "display_list", "plain_lines", "session_open", "session_set", "session_state", "session_shown", "session_look", "session_tool", "session_tools", "session_kept", "session_free", "canvas_rule", "session_noted", "keep_rule", "tutorial_step"] {
         let answer: Value = serde_json::from_str(&ask(name, "{}")).unwrap_or(Value::Null);
         assert!(answer.is_object() || answer.is_array(), "{name} answers JSON");
         assert_ne!(answer.get("error").and_then(Value::as_str), Some(&*format!("no function {name}")), "{name} is known");
@@ -199,4 +199,24 @@ fn a_session_says_how_its_view_is_looked_at() {
     assert_eq!(pressed["camera"], fitted["camera"]);
     let sizes = said("canvas_rule", json!({ "op": "sizes", "zoom": 0.5 }));
     assert_eq!(sizes["label"], 20.0, "{sizes}");
+}
+
+/// A session opened with notes says the entries of its changes, and a workspace's file takes them:
+/// the file played again is the session's history (#105, stage 4.4).
+#[test]
+fn a_sessions_entries_are_kept_in_its_file() {
+    let file = r#"{"format":"drillgram-workspace","version":1,"name":"Shop","entries":[]}"#;
+    let opened: Value = serde_json::from_str(&ask("session_open", r#"{"notes":true}"#)).unwrap();
+    let handle = opened["handle"].clone();
+    ask("session_set", &json!({ "handle": handle, "person": true }).to_string());
+    let added: Value = serde_json::from_str(&ask("session_tool", &json!({ "handle": handle, "name": "add_box", "arguments": { "name": "Shop" }, "at": "2026-12-22T10:00:00.000Z" }).to_string())).unwrap();
+    assert!(added["answer"]["id"].is_string(), "{added}");
+    let noted: Value = serde_json::from_str(&ask("session_noted", &json!({ "handle": handle, "ids": ["e1"] }).to_string())).unwrap();
+    assert_eq!(noted["left"], 0);
+    let kept: Value = serde_json::from_str(&ask("keep_rule", &json!({ "op": "append", "text": file, "entries": noted["entries"], "at": "2026-12-22T10:00:01.000Z" }).to_string())).unwrap();
+    let text = kept["text"].as_str().expect("the file's text");
+    let read: Value = serde_json::from_str(&ask("read_workspace_file", text)).unwrap();
+    assert_eq!(read["entries"][0]["id"], "e1");
+    assert!(read["entries"][0].get("by").is_none(), "a person's change");
+    ask("session_free", &json!({ "handle": handle }).to_string());
 }

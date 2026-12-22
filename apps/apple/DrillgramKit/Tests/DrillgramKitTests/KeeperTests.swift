@@ -1,0 +1,114 @@
+import Foundation
+import Testing
+@testable import DrillgramKit
+
+/// Changes are kept in the file that was opened (#105, stage 4.4): added to its log as the core
+/// writes it, through a coordinated, atomic write; what cannot be written loses nothing.
+@Suite(.serialized) struct KeeperTests {
+  let folder: URL
+
+  init() throws {
+    folder = FileManager.default.temporaryDirectory.appendingPathComponent("keeper-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+  }
+
+  func file(_ text: String) throws -> URL {
+    let url = folder.appendingPathComponent("shop.drillgram.json")
+    try Data(text.utf8).write(to: url)
+    return url
+  }
+
+  static let shop = #"{"format":"drillgram-workspace","version":1,"name":"Shop","exported":"2026-12-01T00:00:00.000Z","entries":["# + "\n" +
+    #"{"id":"e1","type":"change","at":"2026-12-01T00:00:00.000Z","event":{"type":"objectAdded","view":"landscape","kind":"box","name":"Shop"}}"# + "\n]}\n"
+
+  /// A session on the file, a change on it, and the entries it made.
+  func changed(_ url: URL) async throws -> [Data] {
+    let session = try await Session.open(Core.readWorkspaceFile(try Data(contentsOf: url)))
+    _ = try await session.change("add_box", Arguments(["name": "Billing"]))
+    _ = try await session.change("edit_box", Arguments(["box_id": "Shop", "name": "Web Shop"]))
+    _ = try await session.undo()
+    return try await session.noted()
+  }
+
+  @Test func theChangesOfASessionAreKeptInItsFile() async throws {
+    let url = try file(Self.shop)
+    let entries = try await changed(url)
+    #expect(entries.count == 3, "two changes and a step back")
+    let keeper = Keeper(url: url, read: try Data(contentsOf: url))
+    try await keeper.keep(entries)
+    let read = try Core.readWorkspaceFile(try Data(contentsOf: url))
+    #expect(RawJSON.elements(of: read.entries).count == 4)
+    let replayed = try Core.open(read)
+    #expect(replayed.model.objects.map(\.name).sorted() == ["Billing", "Shop"], "the rename undone")
+    let text = String(decoding: try Data(contentsOf: url), as: UTF8.self)
+    #expect(text.hasPrefix(#"{"format":"drillgram-workspace","version":1,"name":"Shop","exported":""#))
+    #expect(text.contains(#""type":"wentTo""#))
+    #expect(!text.contains(#""by":"agent""#), "a person's changes")
+    // Kept again: the file is as this app wrote it, and takes more.
+    try await keeper.keep([Data(#"{"id":"w2","type":"wentTo","position":2}"#.utf8)])
+    #expect(RawJSON.elements(of: try Core.readWorkspaceFile(try Data(contentsOf: url)).entries).count == 5)
+  }
+
+  @Test func aCrashInTheMiddleLeavesTheFileAsItWas() async throws {
+    let url = try file(Self.shop)
+    let keeper = Keeper(url: url, read: try Data(contentsOf: url))
+    struct Crash: Error {}
+    await keeper.stopping { if $0 == "written beside" { throw Crash() } }
+    await #expect(throws: Keeper.Failure.self) { try await keeper.keep([Data(#"{"id":"w","type":"wentTo","position":0}"#.utf8)]) }
+    #expect(String(decoding: try Data(contentsOf: url), as: UTF8.self) == Self.shop)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["shop.drillgram.json"], "nothing left beside it")
+    // Once it goes on, the same entries are kept.
+    await keeper.stopping(nil)
+    try await keeper.keep([Data(#"{"id":"w","type":"wentTo","position":0}"#.utf8)])
+    #expect(String(decoding: try Data(contentsOf: url), as: UTF8.self).contains(#""id":"w""#))
+  }
+
+  @Test func aReadOnlyFileIsNotWritten() async throws {
+    let url = try file(Self.shop)
+    try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: url.path)
+    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path) }
+    let keeper = Keeper(url: url, read: try Data(contentsOf: url))
+    await #expect(throws: Keeper.Failure.unwritable("The file is read only.")) { try await keeper.keep([]) }
+    #expect(String(decoding: try Data(contentsOf: url), as: UTF8.self) == Self.shop)
+  }
+
+  @Test func aFileChangedBehindTheAppIsNotWritten() async throws {
+    let url = try file(Self.shop)
+    let keeper = Keeper(url: url, read: try Data(contentsOf: url))
+    let theirs = Self.shop.replacingOccurrences(of: #""name":"Shop","exported""#, with: #""name":"Their shop","exported""#)
+    try Data(theirs.utf8).write(to: url)
+    await #expect(throws: Keeper.Failure.changedBehind) { try await keeper.keep([Data(#"{"id":"w","type":"wentTo","position":0}"#.utf8)]) }
+    #expect(String(decoding: try Data(contentsOf: url), as: UTF8.self) == theirs, "theirs stays")
+  }
+
+  @Test func aFileOfANewerVersionIsNotWritten() async throws {
+    let newer = Self.shop.replacingOccurrences(of: #""version":1"#, with: #""version":2"#)
+    let url = try file(newer)
+    let keeper = Keeper(url: url, read: try Data(contentsOf: url))
+    await #expect(throws: Keeper.Failure.refused("This workspace was saved by a newer version of Drillgram. Reload the app to get the newest one, then try again.")) {
+      try await keeper.keep([Data(#"{"id":"w","type":"wentTo","position":0}"#.utf8)])
+    }
+    #expect(String(decoding: try Data(contentsOf: url), as: UTF8.self) == newer)
+  }
+
+  /// The example is never written: a copy of it is a new file, its first entry the example loaded.
+  @Test func aCopyOfTheExampleIsAFileOfItsEntries() async throws {
+    let example = Session.example()
+    let session = try await Session.open(example)
+    _ = try await session.change("edit_box", Arguments(["box_id": "Customer", "name": "Reader"]))
+    #expect(try await session.shown().place.undoFloor == 1, "the example loaded is not undone")
+    let all = Keeper.entries(of: example) + (try await session.noted())
+    let copy = try Keeper.file(named: "Example", entries: all)
+    #expect(Keeper.fileName(of: "Zoë's Shop") == "zoe-s-shop.drillgram.json")
+    let read = try Core.readWorkspaceFile(copy)
+    #expect(read.name == "Example")
+    #expect(try Core.open(read).model.objects.contains { $0.name == "Reader" })
+  }
+
+  @Test func theElementsOfAnArrayAreTakenAsWritten() {
+    let text = Data(#" [ {"b":1,"a":[2,{"c":"]"}]} , "x,y" ,3, [] ] "#.utf8)
+    #expect(RawJSON.elements(of: text).map { String(decoding: $0, as: UTF8.self) } == [#"{"b":1,"a":[2,{"c":"]"}]}"#, #""x,y""#, "3", "[]"])
+    #expect(RawJSON.elements(of: Data("[]".utf8)).isEmpty)
+    #expect(RawJSON.array(RawJSON.elements(of: text)) == Data(#"[{"b":1,"a":[2,{"c":"]"}]},"x,y",3,[]]"#.utf8))
+  }
+}

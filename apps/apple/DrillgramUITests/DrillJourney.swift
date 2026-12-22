@@ -15,6 +15,7 @@ import XCTest
 
   func testADoubleTapOnACardOpensTheViewInsideIt() {
     XCTAssertTrue(card("Web Shop").waitForExistence(timeout: 10))
+    XCTAssertTrue(app.navigationBars["Overview"].exists, "the bar's title is the session's: the Overview, as the web says")
     XCTAssertTrue(crumb("Overview").exists, "the breadcrumb starts at the Overview")
     card("Web Shop").doubleTap()
     XCTAssertTrue(card("Single-Page App").waitForExistence(timeout: 5))
@@ -71,8 +72,8 @@ import XCTest
   func testAViewPickedInTheBarOpensWithItsWayBackOut() {
     XCTAssertTrue(card("Web Shop").waitForExistence(timeout: 10))
     app.buttons["View"].tap()
-    app.buttons["Checkout"].tap()
-    XCTAssertTrue(app.navigationBars["Checkout"].waitForExistence(timeout: 5))
+    app.buttons["view: Shop API: Checkout"].tap()
+    XCTAssertTrue(app.navigationBars["Shop API: Checkout"].waitForExistence(timeout: 5), "the core's title of the view")
     XCTAssertEqual(["Overview", "Web Shop", "Shop API"].map { crumb($0).exists }, [true, true, true])
     XCTAssertTrue(crumb("Shop API").isSelected, "the crumb of the box the view is in")
     XCTAssertFalse(card("Support Desk").exists)

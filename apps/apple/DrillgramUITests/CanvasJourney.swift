@@ -59,7 +59,7 @@ import XCTest
     }
     keep("fitted inside")
     app.buttons["View"].tap()
-    app.buttons["Landscape"].tap()
+    app.buttons["view: Overview"].tap()
     XCTAssertTrue(card("Support Desk").waitForExistence(timeout: 5))
     for name in ["Customer", "Recommendations", "Warehouse Worker", "SMS Gateway", "Shipping Carrier"] {
       let frame = card(name).frame
@@ -79,7 +79,7 @@ import XCTest
     XCTAssertTrue(spa.wait(for: \.isSelected, toEqual: true, timeout: 1))
     keep("inside")
     app.buttons["View"].tap()
-    app.buttons["Landscape"].tap()
+    app.buttons["view: Overview"].tap()
     XCTAssertTrue(card("Support Desk").waitForExistence(timeout: 5))
     XCTAssertEqual(app.staticTexts["selection"].label, "Nothing selected", "a view switch leaves nothing selected")
     card("Support Desk").tap()

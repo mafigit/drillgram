@@ -27,8 +27,30 @@ import XCTest
       return control.frame
     }
     for (i, a) in frames.enumerated() { for b in frames[(i + 1)...] { XCTAssertFalse(a.intersects(b), "\(a) and \(b) overlap") } }
-    XCTAssertTrue(app.buttons["crumb: Overview"].isHittable)
+    // Where the bar is narrow, the crumbs are a menu that says where one is, not only a chevron.
+    let trail = app.buttons["Trail"]
+    if trail.exists {
+      XCTAssertTrue(trail.isHittable)
+      XCTAssertEqual(trail.label, "Way back out, Overview")
+      XCTAssertGreaterThan(trail.frame.width, 70, "the menu shows its label: \(trail.frame)")
+    } else {
+      XCTAssertTrue(app.buttons["crumb: Overview"].isHittable)
+    }
+    settled()
     keep(shot)
+  }
+
+  /// Until two pictures of the screen in a row are the same: a rotation has ended.
+  func settled() {
+    var last = app.screenshot().pngRepresentation
+    let still = expectation(for: NSPredicate { _, _ in
+      MainActor.assumeIsolated {
+        let now = self.app.screenshot().pngRepresentation
+        defer { last = now }
+        return now == last
+      }
+    }, evaluatedWith: nil)
+    XCTAssertEqual(XCTWaiter().wait(for: [still], timeout: 10), .completed, "the screen came to rest")
   }
 
   func testEveryControlIsThereUpright() {
@@ -39,12 +61,20 @@ import XCTest
   func testEveryControlIsThereOnItsSide() {
     XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
     XCUIDevice.shared.orientation = .landscapeLeft
+    let across = NSPredicate { _, _ in MainActor.assumeIsolated { self.app.windows.firstMatch.frame.width > self.app.windows.firstMatch.frame.height } }
+    XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: across, evaluatedWith: nil)], timeout: 10), .completed, "the app lies on its side")
     XCTAssertTrue(card("Customer").waitForExistence(timeout: 5))
     expectEveryControl("on its side")
+    // A view that was fitted, untouched since, is fitted again on its side: whole on the screen.
+    let screen = app.windows.firstMatch.frame
+    for name in ["Customer", "Warehouse Worker", "Sign-in Provider", "SMS Gateway"] {
+      XCTAssertTrue(screen.contains(card(name).frame), "\(name) at \(card(name).frame) is on the screen \(screen)")
+    }
   }
 
   func keep(_ name: String) {
-    let shot = XCTAttachment(screenshot: app.screenshot())
+    // The screen's own picture: the app's, taken on its side, came back drawn half across.
+    let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
     shot.name = name
     shot.lifetime = .keepAlways
     add(shot)

@@ -1,6 +1,8 @@
 //! What JavaScript does to text, done the same way: the TypeScript code is the reference, and a
 //! Rust function that differs from it in one character gives another workspace.
 
+use serde_json::Value;
+
 /// White space as JavaScript's `trim` and `\s` know it: WhiteSpace and LineTerminator of
 /// ECMAScript. Not Rust's `char::is_whitespace`, which takes U+0085 and leaves U+FEFF.
 pub fn is_space(c: char) -> bool {
@@ -147,14 +149,18 @@ pub fn number_string(n: f64) -> String {
     if n == 0.0 {
         return "0".into();
     }
-    // The shortest digits and the exponent of the first of them, as `{:e}` gives them.
-    let written = format!("{:e}", n.abs());
+    // The shortest digits that read back as it. Where two are as near to it, JavaScript takes the
+    // even one, and so does what serde_json writes numbers with; Rust's own `{:e}` does not.
+    let written = Value::from(n.abs()).to_string();
     let (mantissa, exponent) = written.split_once('e').unwrap_or((&written, "0"));
-    let digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
+    let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+    let all = format!("{whole}{fraction}");
+    let zeros = all.len() - all.trim_start_matches('0').len();
+    let digits = all.trim_matches('0');
     let k = digits.len() as i64;
     let e: i64 = exponent.parse().unwrap_or(0);
     // `n` in the specification's terms: the place of the decimal point after the first digit.
-    let point = e + 1;
+    let point = whole.len() as i64 - zeros as i64 + e;
     let body = if k <= point && point <= 21 {
         format!("{digits}{}", "0".repeat((point - k) as usize))
     } else if 0 < point && point <= 21 {
@@ -207,6 +213,89 @@ pub fn utf16_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     a.encode_utf16().cmp(b.encode_utf16())
 }
 
+/// Why a text was not read as JSON.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Unparsed {
+    /// `JSON.parse` throws too.
+    Odd(String),
+    /// `JSON.parse` reads it and serde_json does not.
+    Unported(String),
+}
+
+/// `JSON.parse`.
+pub fn parse(text: &str) -> Result<Value, Unparsed> {
+    serde_json::from_str(text).map_err(|error| {
+        let said = error.to_string();
+        // serde_json's words for what JavaScript reads: a number beyond a double (Infinity
+        // there), values deeper than serde_json goes, and a surrogate without its pair
+        // (`UnexpectedEndOfHexEscape` comes only from a leading one; a broken escape is an
+        // "invalid escape").
+        let unread = [
+            "number out of range",
+            "recursion limit exceeded",
+            "lone leading surrogate",
+            "unexpected end of hex escape",
+        ];
+        if unread.iter().any(|words| said.contains(words)) {
+            Unparsed::Unported(said)
+        } else {
+            Unparsed::Odd(said)
+        }
+    })
+}
+
+/// The key of an object that JavaScript takes for the place in a list: those come first, by number.
+fn index_of(key: &str) -> Option<u32> {
+    let number: u32 = key.parse().ok()?;
+    (number != u32::MAX && number.to_string() == key).then_some(number)
+}
+
+/// `JSON.stringify` of what `JSON.parse` read: numbers as JavaScript prints them, and the keys of an
+/// object in its order.
+pub fn stringify(value: &Value) -> String {
+    let mut out = String::new();
+    write(value, &mut out);
+    out
+}
+
+fn write(value: &Value, out: &mut String) {
+    match value {
+        Value::Number(n) => {
+            out.push_str(&number_string(n.as_f64().unwrap_or_default()));
+        }
+        Value::Array(items) => {
+            out.push('[');
+            for (at, item) in items.iter().enumerate() {
+                if at > 0 {
+                    out.push(',');
+                }
+                write(item, out);
+            }
+            out.push(']');
+        }
+        Value::Object(fields) => {
+            let mut places: Vec<(u32, &String)> = fields
+                .keys()
+                .filter_map(|key| Some((index_of(key)?, key)))
+                .collect();
+            places.sort_unstable();
+            let named = fields.keys().filter(|key| index_of(key).is_none());
+            out.push('{');
+            let keys = places.into_iter().map(|(_, key)| key).chain(named);
+            for (at, key) in keys.enumerate() {
+                if at > 0 {
+                    out.push(',');
+                }
+                out.push_str(&Value::String(key.clone()).to_string());
+                out.push(':');
+                write(&fields[key], out);
+            }
+            out.push('}');
+        }
+        said => out.push_str(&said.to_string()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -243,8 +332,26 @@ mod tests {
             (-1.25e-7, "-1.25e-7"),
             (f64::INFINITY, "Infinity"),
             (-0.0, "0"),
+            // Half way between two of the shortest: the even one.
+            (777_377_472_259_104.0 + 0.25, "777377472259104.2"),
+            (5e-324, "5e-324"),
+            (1.7976931348623157e308, "1.7976931348623157e+308"),
+            (100.0, "100"),
+            (9007199254740993.0, "9007199254740992"),
         ] {
             assert_eq!(number_string(n), said, "{n}");
         }
+    }
+
+    #[test]
+    fn writes_json_as_javascript_does() {
+        let read: Value = serde_json::from_str(
+            r#"{"b":1.0,"10":-0.0,"2":1e21,"01":0.0000001,"a":[null,true,"\u0007\u2028é\""],"4294967295":9007199254740993}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            stringify(&read),
+            "{\"2\":1e+21,\"10\":0,\"b\":1,\"01\":1e-7,\"a\":[null,true,\"\\u0007\u{2028}é\\\"\"],\"4294967295\":9007199254740992}"
+        );
     }
 }

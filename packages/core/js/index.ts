@@ -180,6 +180,39 @@ export interface CoreLogs {
   kept(): number
 }
 
+/**
+ * A step of a work the core cannot do itself (src/steps.rs): the client does it and gives what it
+ * found, by the number of the work. Without `work` it is the last: what came of it.
+ */
+export type WorkStep = { do: string; work?: number } & Record<string, unknown>
+
+/** What needs the client on the way: gone on with step by step. */
+export interface CoreWorks {
+  give(work: number, given: unknown): WorkStep
+  /** Lets go of a work whose client could not do a step. */
+  free(work: number): void
+  /** How many works wait for their client. */
+  kept(): number
+}
+
+/** Workspaces kept without a server (#120, src/keeping): js/keeping.ts is the client on top. */
+export interface CoreKeeping {
+  /** A request as of a server, answered from the client's database or a folder. `id`: a new one, used or not. */
+  ask(request: { in: 'database' | 'folder'; method: string; path: string; body?: unknown; id: string }): WorkStep
+  /** The workspace a new database starts with. */
+  first(start: { now: number; id: string }): Record<string, unknown>
+  /** What the text of an outbox holds; nothing for any other text. */
+  outbox(text: string): { after: number; entries: unknown[] } | undefined
+  /** What the file of a workspace of this name is called (`workspaceFileName`). */
+  fileName(name: string): string
+  /** The file of a workspace, written `at` (`writeWorkspaceFile`). */
+  file(name: string, entries: readonly unknown[], at: string): string
+  /** The workspaces of the database copied into a folder; `open`: the one that is open. */
+  copy(start: { open?: string }): WorkStep
+  /** The lists of Home (lib/homeLists.ts). */
+  home(request: { op: string } & Record<string, unknown>): WorkStep
+}
+
 export interface Core {
   /** The workspace after an event. `request` may be the JSON text of `{ workspace, event }` already. */
   apply(request: { workspace: Workspace; event: WorkspaceEvent } | string): CoreAnswer
@@ -200,6 +233,10 @@ export interface Core {
   histories: CoreHistories
   /** The client of a workspace's log on the server (`WorkspaceLog`, #120); js/workspaceLog.ts is its class on top. */
   logs: CoreLogs
+  /** Workspaces kept without a server (`browserServer`, `folderServer`, #120); js/keeping.ts has them on top. */
+  keeping: CoreKeeping
+  /** The works that wait for their client's next step. */
+  works: CoreWorks
   /** The outline of a box of a shape at a size (`boxShape`, apps/web shapes.ts, #116); nothing for a shape it does not know. */
   boxShape(shape: string, width: number, height: number): ShapeDrawing | undefined
   /**
@@ -766,6 +803,13 @@ interface CoreExports {
   log_state(pointer: number, length: number): bigint
   log_free(pointer: number, length: number): bigint
   log_kept(pointer: number, length: number): bigint
+  keep_ask(pointer: number, length: number): bigint
+  keep_rule(pointer: number, length: number): bigint
+  keep_copy(pointer: number, length: number): bigint
+  home_ask(pointer: number, length: number): bigint
+  work_give(pointer: number, length: number): bigint
+  work_free(pointer: number, length: number): bigint
+  work_kept(pointer: number, length: number): bigint
   box_shape(pointer: number, length: number): bigint
   scene_of_view(pointer: number, length: number): bigint
   lines_of_view(pointer: number, length: number): bigint
@@ -912,6 +956,20 @@ export async function loadCore(source: BufferSource | Response | PromiseLike<Res
       state: (log, at) => answered<Workspace>(ask(core.log_state, { log, at })),
       free: (log) => void answered<object>(ask(core.log_free, { log })),
       kept: () => answered<{ kept: number }>(ask(core.log_kept, '')).kept,
+    },
+    keeping: {
+      ask: (request) => answered<WorkStep>(ask(core.keep_ask, request)),
+      first: (start) => answered(ask(core.keep_rule, { op: 'first', ...start })),
+      outbox: (said) => answered<{ after: number; entries: unknown[] } | null>(ask(core.keep_rule, { op: 'outbox', text: said })) ?? undefined,
+      fileName: (name) => answered<string>(ask(core.keep_rule, { op: 'fileName', name })),
+      file: (name, entries, at) => answered<string>(ask(core.keep_rule, { op: 'file', name, entries, at })),
+      copy: (start) => answered<WorkStep>(ask(core.keep_copy, start)),
+      home: (request) => answered<WorkStep>(ask(core.home_ask, request)),
+    },
+    works: {
+      give: (work, given) => answered<WorkStep>(ask(core.work_give, { work, given })),
+      free: (work) => void answered<object>(ask(core.work_free, { work })),
+      kept: () => answered<{ kept: number }>(ask(core.work_kept, '')).kept,
     },
     boxShape: (shape, width, height) => answered<ShapeDrawing | null>(ask(core.box_shape, { shape, width, height })) ?? undefined,
     sceneOfView: (request, measure) => measuredRounds(core.scene_of_view, request, measure),

@@ -1,0 +1,313 @@
+//! The lists of Home (apps/web lib/homeLists.ts, J132): what comes first of the workspaces listed,
+//! what a search finds, how a time is said. A list is given back as places in the one that came, so
+//! that nothing goes across twice. How the reader's language orders names, and which zone they are
+//! in, only the client knows: it is asked.
+
+use std::cmp::Ordering;
+use std::collections::BTreeSet;
+
+use serde::Deserialize;
+use serde_json::{Value, json};
+use unicode_normalization::UnicodeNormalization;
+use unicode_normalization::char::is_combining_mark;
+
+use super::time;
+use crate::js;
+use crate::steps::{self, Client, Done, Stop};
+
+/// A workspace as it is listed; what else it says is not looked at.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Listed {
+    id: String,
+    name: String,
+    role: String,
+    owner: Option<String>,
+    created_at: String,
+    opened_at: Option<String>,
+    #[serde(default)]
+    starred: bool,
+    space: Option<Space>,
+}
+
+#[derive(Deserialize)]
+struct Space {
+    id: String,
+    name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum Sort {
+    Opened,
+    Name,
+    Created,
+}
+
+/// Whose workspaces (`{anyone}`, `{you}`: the user's own, `{owner}`: those of one by name), or
+/// which space's (J133: `{any}`, `{none}`: those in none, `{space}`: those of one by its id).
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Filter {
+    you: bool,
+    owner: Option<String>,
+    none: bool,
+    space: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase")]
+enum Asked {
+    /// `sorted`; by when they were opened it is `recent`.
+    Sorted { workspaces: Vec<Listed>, by: Sort },
+    /// `favourites`.
+    Favourites { workspaces: Vec<Listed> },
+    /// `matching`.
+    Matching {
+        workspaces: Vec<Listed>,
+        typed: String,
+    },
+    /// `ownedBy`.
+    OwnedBy {
+        workspaces: Vec<Listed>,
+        filter: Filter,
+    },
+    /// `inSpace`.
+    InSpace {
+        workspaces: Vec<Listed>,
+        filter: Filter,
+    },
+    /// `otherOwners`.
+    Owners { workspaces: Vec<Listed> },
+    /// `spacesOf`.
+    Spaces { workspaces: Vec<Listed> },
+    /// `openedSaid`.
+    #[serde(rename_all = "camelCase")]
+    OpenedSaid { opened_at: Option<String>, now: f64 },
+}
+
+/// Where each text comes among them all, those alike at the same place: `like` a list of `names`
+/// (case and accents do not count, numbers as numbers), or as `plain` text is ordered.
+pub(super) async fn ranked(client: &Client, texts: &[&String], like: &str) -> Done<Vec<f64>> {
+    let ranks: Vec<f64> = client
+        .find(json!({ "do": "rank", "texts": texts, "like": like }))
+        .await?;
+    if ranks.len() != texts.len() {
+        return Err(Stop::Odd("a rank for each text".into()));
+    }
+    Ok(ranks)
+}
+
+fn moment(written: &str) -> Done<f64> {
+    time::parse(written).ok_or_else(|| Stop::Unported(format!("the time {written}")))
+}
+
+/// What a workspace is ordered by.
+struct Key {
+    opened: Option<f64>,
+    created: f64,
+    name: f64,
+    id: f64,
+}
+
+impl Key {
+    fn by_name(&self, other: &Key) -> Ordering {
+        let by_name = self.name.total_cmp(&other.name);
+        by_name.then(self.id.total_cmp(&other.id))
+    }
+
+    fn newest(&self, other: &Key) -> Ordering {
+        let by_time = other.created.total_cmp(&self.created);
+        by_time.then_with(|| self.by_name(other))
+    }
+
+    /// The one opened last first; those never opened after them, the newest first.
+    fn recent(&self, other: &Key) -> Ordering {
+        match (self.opened, other.opened) {
+            (Some(a), Some(b)) => b.total_cmp(&a).then_with(|| self.by_name(other)),
+            (Some(_), None) => Ordering::Less,
+            (None, Some(_)) => Ordering::Greater,
+            (None, None) => self.newest(other),
+        }
+    }
+}
+
+/// The places of `chosen` in order.
+async fn sorted(client: &Client, all: &[Listed], chosen: Vec<usize>, by: Sort) -> Done<Value> {
+    if chosen.len() < 2 {
+        return Ok(places(chosen));
+    }
+    let names: Vec<&String> = chosen.iter().map(|&at| &all[at].name).collect();
+    let ids: Vec<&String> = chosen.iter().map(|&at| &all[at].id).collect();
+    let names = ranked(client, &names, "names").await?;
+    let ids = ranked(client, &ids, "plain").await?;
+    let mut keyed = Vec::new();
+    for (i, at) in chosen.into_iter().enumerate() {
+        let opened = all[at].opened_at.as_deref().map(moment).transpose()?;
+        let created = moment(&all[at].created_at)?;
+        let (name, id) = (names[i], ids[i]);
+        let key = Key {
+            opened,
+            created,
+            name,
+            id,
+        };
+        keyed.push((key, at));
+    }
+    keyed.sort_by(|(a, _), (b, _)| match by {
+        Sort::Opened => a.recent(b),
+        Sort::Name => a.by_name(b),
+        Sort::Created => a.newest(b),
+    });
+    Ok(places(keyed.into_iter().map(|(_, at)| at).collect()))
+}
+
+fn places(chosen: Vec<usize>) -> Value {
+    json!({ "do": "list", "places": chosen })
+}
+
+fn chosen(all: &[Listed], fits: impl Fn(&Listed) -> bool) -> Vec<usize> {
+    (0..all.len()).filter(|&at| fits(&all[at])).collect()
+}
+
+fn is_yours(workspace: &Listed) -> bool {
+    workspace.role == "owner"
+}
+
+/// Text as a search compares it: without case and without accents.
+fn folded(text: &str) -> String {
+    js::lower(
+        &text
+            .nfd()
+            .filter(|c| !is_combining_mark(*c))
+            .collect::<String>(),
+    )
+}
+
+/// The texts of a set, in the order of their ranks.
+fn in_order(texts: Vec<Value>, ranks: impl Fn(usize) -> (f64, f64)) -> Value {
+    let mut order: Vec<usize> = (0..texts.len()).collect();
+    order.sort_by(|&a, &b| {
+        let (a, b) = (ranks(a), ranks(b));
+        a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1))
+    });
+    let mut texts = texts;
+    order.into_iter().map(|at| texts[at].take()).collect()
+}
+
+async fn owners(client: &Client, all: &[Listed]) -> Done<Value> {
+    let mut seen = BTreeSet::new();
+    let named = all.iter().filter(|one| !is_yours(one));
+    let names: Vec<&String> = named
+        .filter_map(|one| one.owner.as_ref().filter(|owner| !owner.is_empty()))
+        .filter(|owner| seen.insert(*owner))
+        .collect();
+    let ranks = ranked(client, &names, "plain").await?;
+    let names = names.into_iter().map(|name| json!(name)).collect();
+    Ok(json!({ "do": "owners", "owners": in_order(names, |at| (ranks[at], 0.0)) }))
+}
+
+async fn spaces(client: &Client, all: &[Listed]) -> Done<Value> {
+    let mut seen = BTreeSet::new();
+    let spaces: Vec<&Space> = all
+        .iter()
+        .filter_map(|one| one.space.as_ref())
+        .filter(|space| seen.insert(&space.id))
+        .collect();
+    let names: Vec<&String> = spaces.iter().map(|space| &space.name).collect();
+    let ids: Vec<&String> = spaces.iter().map(|space| &space.id).collect();
+    let names = ranked(client, &names, "names").await?;
+    let ids = ranked(client, &ids, "plain").await?;
+    let spaces = spaces.iter();
+    let spaces = spaces.map(|space| json!({ "id": space.id, "name": space.name }));
+    let ordered = in_order(spaces.collect(), |at| (names[at], ids[at]));
+    Ok(json!({ "do": "spaces", "spaces": ordered }))
+}
+
+const MINUTE: f64 = 60_000.0;
+const HOUR: f64 = 60.0 * MINUTE;
+const DAY: f64 = 24.0 * HOUR;
+/// The months as `en-GB` shortens them.
+const MONTHS: [&str; 12] = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sept", "Oct", "Nov", "Dec",
+];
+
+/// `openedSaid`: when a workspace was opened last, in words, as of `now`. A time after `now` (the
+/// server's clock is ahead of the client's) is just now.
+async fn opened_said(client: &Client, opened_at: Option<String>, now: f64) -> Done<String> {
+    let Some(written) = opened_at else {
+        return Ok("Not opened yet".into());
+    };
+    let at = moment(&written)?;
+    let ago = now - at;
+    let since = |unit: f64, word: &str| {
+        let count = (ago / unit).floor();
+        let many = if count == 1.0 { "" } else { "s" };
+        format!("Opened {count} {word}{many} ago")
+    };
+    Ok(if ago < MINUTE {
+        "Opened just now".into()
+    } else if ago < HOUR {
+        since(MINUTE, "minute")
+    } else if ago < DAY {
+        since(HOUR, "hour")
+    } else if ago < 2.0 * DAY {
+        "Opened yesterday".into()
+    } else if ago < 7.0 * DAY {
+        since(DAY, "day")
+    } else {
+        // How far the reader's zone is ahead at that moment, in minutes.
+        let ahead: f64 = client.find(json!({ "do": "zone", "at": at })).await?;
+        let (year, month, day) = time::date(at + ahead * MINUTE);
+        format!("Opened on {day} {} {year}", MONTHS[month as usize - 1])
+    })
+}
+
+async fn answered(client: Client, asked: Asked) -> Done<Value> {
+    match asked {
+        Asked::Sorted { workspaces, by } => {
+            let every = chosen(&workspaces, |_| true);
+            sorted(&client, &workspaces, every, by).await
+        }
+        Asked::Favourites { workspaces } => {
+            let starred = chosen(&workspaces, |one| one.starred);
+            sorted(&client, &workspaces, starred, Sort::Opened).await
+        }
+        Asked::Matching { workspaces, typed } => {
+            let wanted = folded(js::trim(&typed));
+            // Nothing for nothing typed.
+            let found = chosen(&workspaces, |one| {
+                !wanted.is_empty() && folded(&one.name).contains(&wanted)
+            });
+            sorted(&client, &workspaces, found, Sort::Opened).await
+        }
+        Asked::OwnedBy { workspaces, filter } => {
+            Ok(places(chosen(&workspaces, |one| match &filter.owner {
+                _ if filter.you => is_yours(one),
+                Some(owner) => !is_yours(one) && one.owner.as_ref() == Some(owner),
+                None => true,
+            })))
+        }
+        Asked::InSpace { workspaces, filter } => {
+            Ok(places(chosen(&workspaces, |one| match &filter.space {
+                _ if filter.none => one.space.is_none(),
+                Some(id) => one.space.as_ref().is_some_and(|space| space.id == *id),
+                None => true,
+            })))
+        }
+        Asked::Owners { workspaces } => owners(&client, &workspaces).await,
+        Asked::Spaces { workspaces } => spaces(&client, &workspaces).await,
+        Asked::OpenedSaid { opened_at, now } => {
+            let said = opened_said(&client, opened_at, now).await?;
+            Ok(json!({ "do": "said", "said": said }))
+        }
+    }
+}
+
+/// `{op, …}` → the first step, or the answer.
+pub fn home_json(input: &str) -> String {
+    match serde_json::from_str::<Asked>(input) {
+        Ok(asked) => steps::begin(|client| answered(client, asked)).to_string(),
+        Err(why) => json!({ "error": format!("no list of Home: {why}") }).to_string(),
+    }
+}

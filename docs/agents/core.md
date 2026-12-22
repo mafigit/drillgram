@@ -217,6 +217,20 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    (`DRILLGRAM_LESSON_SEEDS`, 30 of each of three kinds). After each call the answer, the
    workspace, the log with who made what, the view, panel and preview and the bookmarks are
    compared.
+13. `js/__tests__/keeping*.spec.ts`: workspaces kept without a server (#120, below) against
+   apps/web's `browserServer`, `folderServer`, `homeLists`, `storedOutbox` and `chooseFolder`. The
+   reference's own specs run on the core as they are, `home.json` and `log.json` among them
+   (`keepingReference`). `keeping.spec.ts` plays schedules by seed on both side by side
+   (`keepingWorld.ts`: two tabs on one browser's database or one folder; requests at once, sent
+   again, with odd bodies and addresses; files that grow, are written anew, damaged, taken away, busy
+   or foreign; a full disk; a clock that stands or goes back) and compares every answer, every look
+   into the folder, every file byte for byte and all the database holds, after each step. Every
+   branch of the reference must be taken but those that only pass a failed database on. On the core
+   alone it holds the laws: what is taken is written once and in order, the head only goes forward,
+   what is refused leaves nothing, and the core's own log of a workspace on top of it ends alike in
+   two tabs that lose answers. `KEEP_COUNTS=1` prints the counts, `KEEP_SEEDS=2500` plays more.
+   `sideBySide.ts` is what such checks share: the shortest schedule that still fails, and how much of
+   the reference ran.
 
 "The same" is `js/canonical.ts`: keys sorted, except in records whose order the model keeps
 (positions, sizes, …: `RECORDS`), where the order is compared too.
@@ -548,6 +562,74 @@ change would take 105 ms.
 **Known and left** (#121), in both: a change said directly (`tentative`) that its writer's server
 refused stays shown to the others until the log goes on, for only its writer knows it was
 refused. A fault mended in the reference is mended here in the same change.
+
+## Workspaces kept without a server (#120, stage 2.5)
+
+`src/keeping/` answers the app's requests where there is no server, in the server's statuses and
+words: from the client's own database (`database.rs`, apps/web `lib/browserServer.ts`) or from a
+folder of files (`folder.rs`, `lib/folderServer.ts`; a file's text and name in `file.rs`). Beside it
+the lists of Home (`home.rs`, `lib/homeLists.ts`) and "Keep in a folder" (`copied.rs`, the copying of
+`lib/folder.ts`). `js/keeping.ts` is the client for the web, with the reference's own interfaces; the
+web app does not use it yet (stage 3).
+
+**Works** (`src/steps.rs`). The core has no file and no database and calls nobody back. A request is a
+work: its first answer is a step, `{work, do, …}`; the client does it and gives what it found with
+`work_give` `{work, given}`, whose answer is the next step, until one comes without `work`: what
+came of it. A step that fails in the client ends the work: `work_free` `{work}`, and the failure is
+the client's to say. `js/works.ts` is that loop. In the core a work is an `async` function that
+awaits its client, so that it reads as the reference does and asks in the same order; there is no
+executor. The last step can also be `odd` (the reference throws here), `unported` (it does not, and
+the core cannot: nothing was changed) and `fail` (throw what the last file that was busy said).
+
+`keep_ask` `{in: "database"|"folder", method, path, body?, id}` begins a request; `id` is a new one,
+used or not. It ends with `answer` `{status, data}`.
+
+| Step (`do`), both | What the client does, and gives |
+|---|---|
+| `begin` `{writes}` | Begins the piece of work that is whole or not at all, and one at a time for all tabs: a transaction, or the lock of the folder. Gives `{now}`, its clock after that wait |
+
+| Step, database | |
+|---|---|
+| `workspaces`; `workspace` `{id}` | Every record; one, or null |
+| `entries` `{id, after, most}` | The first `most` rows `{seq, entry}` of a log after an entry |
+| `add`, `put` `{workspace}`; `remove` `{id}`; `removeEntries` `{id}`; `addEntry` `{id, seq, entry}` | Writes. The next step need not wait; the answer waits for the end of the transaction |
+| `append` `{id, after, from}` | The request's own entries from the one at `from` on, numbered after `after`: a log does not go through the core for nothing. So too `entriesAfter` beside an answer: its `data.entries` are the log's rows after that one, which the client puts there |
+
+`worthKeeping` beside an answer: the client may ask its system once to keep the data
+(`navigator.storage.persist`).
+
+| Step, folder | |
+|---|---|
+| `files` | The names of all files in the folder |
+| `readFile` `{file}` | `{text}`, `"missing"`, or `"busy"` when it is there and did not read (another program writes it anew): it is asked for again, five times in all |
+| `writeFile` `{file, text, create}`, `removeFile` `{file}` | |
+| `counted` `{id}`, `count` `{id, counted}` | The note on how far a file was counted, or null; keeps it, null: lets it go |
+| `marks`, `keepMarks` `{marks}` | The note with what Home knows of every workspace, or null |
+| `rank` `{texts, like}` | Where each text comes in the reader's language, those alike at the same place; `like`: `names` (without case and accents, numbers as numbers) or `plain` |
+
+`keep_rule` answers at once: `first` (the workspace of a new database), `outbox` (what a stored
+outbox holds), `fileName`, `file`. `home_ask` `{op, workspaces, …}` gives the lists of Home as places
+in the list that was given; its steps are `rank` and `zone` `{at}`, how many minutes the reader's
+zone is ahead at that moment. `keep_copy` `{open?}` copies into a folder; each of its steps is a
+request to one of the two places.
+
+**What stays the client's**, and why: the picker, the permission and the remembered handle of a folder
+(`folder.ts`), opening the database and letting go of it for a later version, locks: they are the
+platform's. The order of texts and the zone: they depend on the reader's language and system, and
+the core carries no tables for them. `lib/localWorkspace.ts`: the storage of browsers that ran the
+app before it had a server, in forms of the model the core says it does not take. That what waits is
+lost when the storage is full.
+
+**Said, not guessed.** A file with a number beyond a double, half a surrogate or values nested more
+than 128 deep the reference reads and the core does not. Such a file is left as it is: a request about
+it is `unported`, and the folder's list leaves it out and names it in `unread` `{file, why}` beside the
+answer. A client shows it. A search in Home lower-cases as the root language does (Turkish has its
+own dotless i).
+
+**Known and left**, in both: an entry a file does not keep (no id, an unknown type) is answered 200 and
+counted, but is not in the file; the next look takes that for a file written anew and starts the log
+again after a "cleared". No version of the app writes such an entry. A mark on the file
+`__proto__.drillgram.json` is not kept.
 
 ## The session and its commands (#114)
 

@@ -337,6 +337,55 @@ pub unsafe extern "C" fn log_kept(ptr: *const u8, len: usize) -> u64 {
     unsafe { ask(ptr, len, crate::workspace_log::kept_json) }
 }
 
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn keep_ask(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::keeping::ask_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn keep_rule(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::keeping::rule_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn keep_copy(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::keeping::copy_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn home_ask(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::keeping::home_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn work_give(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::steps::give_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn work_free(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::steps::free_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn work_kept(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::steps::kept_json) }
+}
+
 #[derive(Deserialize)]
 struct BoxShapeRequest {
     shape: String,

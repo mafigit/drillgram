@@ -183,14 +183,16 @@ Every change is test-driven. No production code without a failing test that dema
 - Code that talks to the server is tested without one where it can be: `lib/workspaceLog.ts`
   is given its server and its storage, and its tests give it fakes that are slow, deaf or busy
   with somebody else (`lib/__tests__/workspaceLog.spec.ts`).
+- A rule of `lib/browserServer.ts`, `lib/folderServer.ts`, `lib/homeLists.ts` or `lib/workspaceLog.ts`
+  that changes, changes in the core as well (`packages/core/src/keeping/`, `workspace_log.rs`): their
+  specs run on both, and the core's side-by-side checks fail on a difference ([core.md](core.md)).
 - `bin/ci-check all` is the full check, all that CI runs: the server's tests, unit tests, typecheck
   and every journey, in the official Playwright image built from `apps/web/e2e/Dockerfile`, without
   network. It needs Docker. Before you push, run `bin/ci-check`: only the parts that what changed
   since `origin/main` can turn red, uncommitted and untracked files too. The rules are in
   `deploy/changed-parts/src/parts.ts`, each with its reason: documents, the Apple apps and the
-  chart run no tests; the parts of the core the web app does not call (`session`, `scene`,
-  `display`, `text`, `import` and others) run the unit tests; the rest of the core those and
-  Chromium's journeys; a
+  chart run no tests; the parts of the core the web app does not call (`UNCALLED` there) run the
+  unit tests; the rest of the core those and Chromium's journeys; a
   journey that changed runs in every project; the app, the model and any file no rule names run
   everything. Its own tests hold what the rules say about the core. CI always runs every part. Keep the image tag in the Dockerfile equal to the
   `@playwright/test` version (pinned exactly) when upgrading. It runs the journeys one project

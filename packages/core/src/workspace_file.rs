@@ -7,9 +7,9 @@ use serde_json::{Map, Value};
 use crate::js;
 
 /// What a file says of itself, so that no other JSON file is taken for one.
-const WORKSPACE_FILE: &str = "drillgram-workspace";
+pub(crate) const WORKSPACE_FILE: &str = "drillgram-workspace";
 /// The version of the file the app writes. A file of a later one is refused, not guessed at.
-const WORKSPACE_FILE_VERSION: f64 = 1.0;
+pub(crate) const WORKSPACE_FILE_VERSION: f64 = 1.0;
 const MAX_NAME: usize = 200;
 
 /// Why a file was not read.
@@ -67,7 +67,7 @@ fn is_entry(found: &Value) -> bool {
 }
 
 /// `sinceCleared`: the entries after the last "cleared", which wiped everything before it.
-fn since_cleared(entries: &[Value]) -> &[Value] {
+pub(crate) fn since_cleared(entries: &[Value]) -> &[Value] {
     let from = entries
         .iter()
         .rposition(|e| text(e.get("type")) == Some("cleared") && e.is_object())
@@ -75,23 +75,17 @@ fn since_cleared(entries: &[Value]) -> &[Value] {
     &entries[from..]
 }
 
+/// The entries of a log a file keeps: those since the last "cleared" that a log can hold again.
+pub(crate) fn kept_entries(entries: &[Value]) -> impl Iterator<Item = &Value> {
+    since_cleared(entries).iter().filter(|e| is_entry(e))
+}
+
 /// `readWorkspaceFile`.
 pub fn read_workspace_file(input: &str) -> Result<WorkspaceFile, Unread> {
-    let file: Value = match serde_json::from_str(input) {
+    let file = match js::parse(input) {
         Ok(file) => file,
-        Err(error) => {
-            let said = error.to_string();
-            // serde_json's words for what JavaScript reads: a number beyond a double (Infinity
-            // there) and a surrogate without its pair (`UnexpectedEndOfHexEscape` comes only
-            // from a leading one; a broken escape is an "invalid escape").
-            let unread = [
-                "number out of range",
-                "lone leading surrogate",
-                "unexpected end of hex escape",
-            ];
-            if unread.iter().any(|words| said.contains(words)) {
-                return Err(Unread::Unported(said));
-            }
+        Err(js::Unparsed::Unported(why)) => return Err(Unread::Unported(why)),
+        Err(js::Unparsed::Odd(_)) => {
             return Err(refused(
                 "This file is not a workspace of Drillgram: it cannot be read.",
             ));
@@ -120,11 +114,7 @@ pub fn read_workspace_file(input: &str) -> Result<WorkspaceFile, Unread> {
         } else {
             typed
         },
-        entries: since_cleared(entries)
-            .iter()
-            .filter(|e| is_entry(e))
-            .cloned()
-            .collect(),
+        entries: kept_entries(entries).cloned().collect(),
     })
 }
 

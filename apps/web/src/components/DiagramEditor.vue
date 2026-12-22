@@ -70,7 +70,6 @@ import {
   flowStyle,
   modelGraph,
   modelTree,
-  describeEvent,
   deploymentDiagramOfView,
   diagramOfView,
   drillDown,
@@ -331,7 +330,7 @@ import { TOUR_BOX, TOUR_WORKSPACE } from '../tour/steps'
 import type { TourPlace, TourScene } from '../tour/steps'
 // The tutorials (Tutorial 2/11): the lesson beside the canvas and the catalogue.
 import type { Nav } from '@drillgram/model'
-import { customIcon, deletedText } from '@drillgram/model'
+import { customIcon } from '@drillgram/model'
 import type { History } from '@drillgram/model'
 import LessonPanel from './tutorial/LessonPanel.vue'
 import { keepPreview, previewOfWorkspace } from '../lib/previews'
@@ -3885,13 +3884,14 @@ async function removeCardsNow(cards: string[]) {
 // History: undo, redo and the timeline move along the change log. The diagram follows to where
 // the change was made, so that it is seen to go or to come back.
 const showHistory = ref(false)
-const changes = computed(() =>
-  history.value.log.map((entry, i) => ({
-    text: (entry.by === 'agent' ? 'Agent: ' : '') + describeEvent(history.value.states[i]!, entry.event),
-    at: entry.at,
-    who: entry.who,
-  })),
-)
+/** Changes of the log as the history says them, each in words, from the one at `from` up to `to`. */
+function changesSaid(from: number, to: number) {
+  const entries = history.value.log.slice(from, to)
+  const words = store.words(from, to)
+  return entries.map(({ by, at, who }, i) => ({ text: (by === 'agent' ? 'Agent: ' : '') + words[i]!.says, at, who }))
+}
+/** All of them: the panel lists them, and nothing else asks for all. */
+const changes = computed(() => changesSaid(0, history.value.log.length))
 
 // Cards that a step in the history moves glide there, as after "Arrange"; the connectors step
 // back for that moment, as their new routes would jump.
@@ -4075,7 +4075,8 @@ function step(by: -1 | 1) {
   // Where the workspace starts (an example it was made from, J175) is as far back as undo goes.
   if (by < 0 && !store.canUndo.value) return undefined
   const from = history.value.cursor
-  const entry = changes.value[by < 0 ? from - 1 : from]
+  const at = by < 0 ? from - 1 : from
+  const [entry] = changesSaid(at, at + 1)
   const done = travel(from + by)
   if (entry && history.value.cursor !== from) sayChange(`${by < 0 ? 'Undid' : 'Redid'}: ${entry.text}`)
   return done
@@ -4101,7 +4102,7 @@ function sayChange(text: string, undoes?: number, undoLabel = 'Undo arranging') 
 function sayDeleted(was: History) {
   const now = history.value
   if (now === was || now.cursor === 0 || now.cursor !== now.log.length) return
-  const text = deletedText(now.states[now.cursor - 1]!, now.log[now.cursor - 1]!.event)
+  const text = store.words(now.cursor - 1, now.cursor)[0]?.deleted
   if (text !== undefined) sayChange(text, now.cursor, 'Undo deleting')
 }
 /** Held while the pointer or the keyboard is on it, so its "Undo" does not go away under it. */

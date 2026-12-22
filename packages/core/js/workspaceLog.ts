@@ -5,7 +5,7 @@
 import type { ChangeAuthor, CommentEvent, CommentThread, History, LogEntry, LoggedEvent, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { CoreError } from './index'
 import { reused } from './reused'
-import type { CoreLogs, LogAnswer, LogInput, LogOutput, LogProblem, LogShown, SmallCore, Splice, WorkspaceChange } from './index'
+import type { ChangeWords, CoreLogs, LogAnswer, LogInput, LogOutput, LogProblem, LogShown, SmallCore, Splice, WorkspaceChange } from './index'
 
 export type { LogProblem } from './index'
 
@@ -43,8 +43,11 @@ export interface LogDeps {
   onUnported?: (why: string) => void
 }
 
-/** A state of a history: held once it was shown or asked for, else in the core. */
-type Cell = { workspace?: Workspace }
+/**
+ * A state of a history: held once it was shown or asked for, else in the core. `words`: what the
+ * change after it did, held once they were asked for.
+ */
+type Cell = { workspace?: Workspace; words?: ChangeWords }
 
 const spliced = <T>(list: T[], splice: Splice<T> | undefined): T[] =>
   splice ? [...list.slice(0, splice.from), ...reused(list.slice(splice.from, splice.to), splice.put), ...list.slice(splice.to)] : list
@@ -174,6 +177,24 @@ export class WorkspaceLog {
     this.give({ do: 'tentative', after, entries })
   }
 
+  /**
+   * What the changes of the history did, in words, from the one at `from` up to `to`. The core is
+   * asked once for each change, for those not asked for before in one go: it says a stretch along
+   * the log, from the state it begins with.
+   */
+  words(from: number, to: number): ChangeWords[] {
+    const cells = this.cells.slice(from, Math.min(to, this.history.log.length))
+    const first = cells.findIndex((cell) => !cell.words)
+    if (first >= 0) {
+      let end = cells.length
+      while (cells[end - 1]!.words) end--
+      // An entry that no version of the app writes has none in the core.
+      const said = this.logs.words(this.log, from + first, from + end).map((one) => ('says' in one ? one : { says: 'Made a change' }))
+      for (const [at, words] of said.entries()) cells[first + at]!.words = words
+    }
+    return cells.map(({ words }) => words!)
+  }
+
   /** The entries the server does not have yet, in order. */
   unwritten(): LogEntry[] {
     return [...this.pending]
@@ -294,6 +315,8 @@ export class WorkspaceLog {
   private show({ cursor, log, anew, comments, workspace }: LogShown): void {
     const before = this.cells
     const kept = anew ? [] : before.slice(log.drop, log.drop + log.keep + 1)
+    // The change after the last state kept is another one now, or gone.
+    delete kept[log.keep]?.words
     const put = Array.from({ length: log.put.length + (kept.length === 0 ? 1 : 0) }, (): Cell => ({}))
     const cells = [...kept, ...put]
     this.cells = cells

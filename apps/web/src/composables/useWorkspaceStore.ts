@@ -1,7 +1,7 @@
 import { computed, inject, provide, shallowRef } from 'vue'
 import type { ComputedRef, InjectionKey, ShallowRef } from 'vue'
 import { undoFloor } from '@drillgram/model'
-import type { ChangeAuthor, CommentEvent, CommentThread, History, LogEntry, Workspace, WorkspaceEvent } from '@drillgram/model'
+import type { ChangeAuthor, ChangeWords, CommentEvent, CommentThread, History, LogEntry, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { liveSharing } from '../collab/live'
 import type { LiveSharing } from '../collab/live'
 import type { MemberRole } from '../collab/mesh'
@@ -20,6 +20,11 @@ export interface WorkspaceStore {
   workspace: ComputedRef<Workspace>
   /** The change log and where the editor is in it. */
   history: ShallowRef<History>
+  /**
+   * What the changes of the history did, in words, from the one at `from` up to `to`: asked for the
+   * changes that are shown or said, as a log may keep a thousand and be read by nobody.
+   */
+  words: (from: number, to: number) => ChangeWords[]
   /** The one way to change the workspace: the change is applied and logged with its time; `by`: an agent's (J7). */
   dispatch: (event: WorkspaceEvent, by?: ChangeAuthor) => void
   dispatchSaved: (event: WorkspaceEvent, by?: ChangeAuthor) => Promise<boolean>
@@ -208,6 +213,7 @@ function storeOf({ log, history: now }: Opened, sharing?: Sharing): WorkspaceSto
   return {
     workspace: computed(() => now.value.states[now.value.cursor]!),
     history: now,
+    words: (from, to) => log.words(from, to),
     dispatch: (event, by) => log.dispatch(event, new Date().toISOString(), by),
     dispatchSaved: (event, by) => log.dispatchSaved(event, new Date().toISOString(), by),
     comments: computed(() => now.value.comments),

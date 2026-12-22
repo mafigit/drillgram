@@ -27,7 +27,6 @@ import {
   dependencyMatrix,
   deploymentDiagramOfView,
   deploymentsOf,
-  describeEvent,
   findUsages,
   diagramOfView,
   drillDown,
@@ -1313,16 +1312,19 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       }
     }
     case 'read_history': {
-      const { log, cursor, states } = store.history.value
+      const { log, cursor } = store.history.value
       const { after, limit } = tool.args
+      const words = store.words(after, after + limit)
       return {
         position: cursor,
         total: log.length,
-        entries: log.slice(after, after + limit).map(({ at, event, who }, index) => {
-          const before = after + index
+        entries: log.slice(after, after + limit).map(({ at, who }, index) => ({
+          position: after + index + 1,
+          at,
+          text: words[index]!.says,
           // With a server, who made it (#87).
-          return { position: before + 1, at, text: describeEvent(states[before]!, event), ...(who && { by: who }) }
-        }),
+          ...(who && { by: who }),
+        })),
       }
     }
     case 'move_history': {

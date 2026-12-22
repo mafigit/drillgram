@@ -1,5 +1,5 @@
 import { computed, shallowRef } from 'vue'
-import { applyComment, emptyWorkspace, goTo, record, restore, startHistory, undoFloor } from '@drillgram/model'
+import { applyComment, changeWords, emptyWorkspace, goTo, record, restore, startHistory, undoFloor } from '@drillgram/model'
 import type { History, Workspace } from '@drillgram/model'
 import type { WorkspaceStore } from '../composables/useWorkspaceStore'
 
@@ -14,6 +14,7 @@ export function memoryStore(start: Workspace | History, now: () => string = () =
   const store: WorkspaceStore = {
     workspace: computed(() => history.value.states[history.value.cursor]!),
     history,
+    words: (from, to) => changeWords(history.value, from, to),
     dispatch: (event, by) => {
       history.value = record(history.value, event, now(), by)
     },

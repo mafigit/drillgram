@@ -695,10 +695,12 @@ workspace itself is another object after every change in the log, also one that 
 and the same after what was no change: `store.workspace.value === before` means "not taken". A state
 that was shown or asked for comes back as the object it is.
 
-What the changes of a stretch did, in words, is asked
-for the same way (`log_words` `{log, from, to}`: `{says, deleted?}` of each, `deleted` what the
-chip with its Undo says of a delete): it steps from one state through the stretch, so the last
-change costs one state, not all before it. `log_free` lets go of the log.
+What the changes of a stretch did, in words, is asked for the same way (`log_words` `{log, from,
+to}`: `{says, deleted?}` of each, `deleted` what the chip with its Undo says of a delete): it steps
+from one state through the stretch, so the last change costs one state, not all before it.
+`words(from, to)` of js/workspaceLog.ts, as of apps/web's, asks for the changes that have none yet,
+once each: an undo, a redo and a delete ask for one, an agent's `read_history` for those it reads,
+and only the open history for all, then for each new one. `log_free` lets go of the log.
 
 Measured in Node on 2026-12-22, at 1,000 changes, median of 100 (the reference in brackets): a
 change of 190 boxes 0.4 ms (0.15), with its answer 0.5 (0.3), another's 0.8 (0.2), 9 kB across. On 1.5 MB, 4,000 boxes:

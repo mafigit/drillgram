@@ -272,7 +272,9 @@ The web app needs it: see "The web app and the server" below.
   already as the first time and appends the rest, so the page writes no 409 to the console for
   its own changes. When the server refuses an append because the log moved on and the new entries are somebody else's,
   theirs win: the history is made again from the server's log, what waited is dropped, and a
-  card says so.
+  card says so. What the changes did in words is asked of the log for those that are shown or
+  said (`words(from, to)` of the store): one for the note of an undo, a redo or a delete, all only
+  while the history is open.
   The head this browser knows only goes forward (#121): an answer counts only while the head it
   was asked from is still the head, else it is asked again, so a late one never brings back an
   older log or takes a change twice. "Start over" (`clear`) drops what waited when it was

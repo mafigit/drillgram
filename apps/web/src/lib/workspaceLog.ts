@@ -1,5 +1,5 @@
-import { emptyWorkspace, startHistory } from '@drillgram/model'
-import type { ChangeAuthor, CommentEvent, History, LogEntry, WorkspaceEvent } from '@drillgram/model'
+import { changeWords, emptyWorkspace, startHistory } from '@drillgram/model'
+import type { ChangeAuthor, ChangeWords, CommentEvent, History, LogEntry, WorkspaceEvent } from '@drillgram/model'
 // The model's functions of the log, compared with the core's where it runs beside them (#111).
 import { changeEntry, commentEntry, moveEntry, replay, restoreEntry } from './coreBeside'
 
@@ -326,6 +326,11 @@ export class WorkspaceLog {
         ? this.base
         : replay(this.pending, replay(this.theirs.flatMap((batch) => batch.entries), this.base))
     this.onHistory(this.history)
+  }
+
+  /** What the changes of the history did, in words, from the one at `from` up to `to`. */
+  words(from: number, to: number): ChangeWords[] {
+    return changeWords(this.history, from, to)
   }
 
   /** The entries the server does not have yet, in order: shown already, on their way or waiting (J64). */

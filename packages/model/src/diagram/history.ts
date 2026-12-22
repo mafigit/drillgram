@@ -1,5 +1,5 @@
 import type { CommentThread } from './comments'
-import { applyEvent } from './events'
+import { applyEvent, deletedText, describeEvent } from './events'
 import type { WorkspaceEvent } from './events'
 import { DiagramFormatError } from './model'
 import { parseWorkspace } from './workspace'
@@ -35,6 +35,21 @@ export interface History {
    * diagram: undo, redo and the timeline leave them alone. Derived from the log, never saved here.
    */
   comments: readonly CommentThread[]
+}
+
+/** What a change did, in words; `deleted`: of one that deletes something the person can see (`deletedText`). */
+export interface ChangeWords {
+  says: string
+  deleted?: string
+}
+
+/** What the changes of a history did, in words, from the one at `from` up to `to`: no others are looked at. */
+export function changeWords({ log, states }: History, from: number, to: number): ChangeWords[] {
+  return log.slice(from, to).map(({ event }, at) => {
+    const before = states[from + at]!
+    const deleted = deletedText(before, event)
+    return { says: describeEvent(before, event), ...(deleted !== undefined && { deleted }) }
+  })
 }
 
 /**

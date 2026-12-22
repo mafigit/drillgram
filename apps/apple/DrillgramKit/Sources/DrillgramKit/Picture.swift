@@ -28,7 +28,7 @@ public final class Picture: @unchecked Sendable {
   /// workspace names that `Icon` draws, offered to the core, the others left out as the web leaves
   /// out an icon it has no picture of. `forget`: the core forgets the widths it kept first, so
   /// that `measured` holds every run of the view no font of it draws.
-  public static func of(workspace: Workspace, view: String, faces: Faces, icons: Icons? = nil, forget: Bool = false) throws -> Picture {
+  public static func of(workspace: Workspace, view: String, faces: Faces, icons: Icons? = nil, forget: Bool = false, input: Data = Data("{}".utf8)) throws -> Picture {
     let pictures = icons?.offered(for: workspace) ?? [:]
     var measured: [(role: String, run: String, width: Double)] = []
     let measure = { (needs: [(String, String)]) -> [Double] in
@@ -40,7 +40,7 @@ public final class Picture: @unchecked Sendable {
       }
     }
     let answer = try Core.measured("display_list", [
-      ("workspace", workspace.json), ("view", Core.text(view)), ("input", Data("{}".utf8)),
+      ("workspace", workspace.json), ("view", Core.text(view)), ("input", input),
       ("measure", Core.text("core")), ("icons", try JSONSerialization.data(withJSONObject: pictures.keys.sorted())),
     ], forget: forget, measure: measure)
     let list: List

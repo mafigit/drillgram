@@ -34,6 +34,7 @@ struct WorkspaceScreen: View {
   private var compact: Bool { sizeClass == .compact }
   @State private var notices = false
   @State private var searching = false
+  @State private var lensing = false
   /// The card the search went to: selected and brought into sight once its view is drawn.
   @State private var revealing: String?
   @State private var reveal: Canvas.Reveal?
@@ -101,6 +102,15 @@ struct WorkspaceScreen: View {
           Button("Fit", systemImage: "arrow.up.left.and.arrow.down.right") { fits += 1 }
             .disabled(workspace == nil)
             .accessibilityIdentifier("Fit")
+        }
+        ToolbarItem(placement: .bottomBar) {
+          Button("Tags", systemImage: "tag") { lensing.toggle() }
+            .disabled(shown == nil)
+            .accessibilityLabel("Tags and perspectives")
+            .accessibilityIdentifier("Tags")
+            .popover(isPresented: $lensing) {
+              if let shown { LensPanel(groups: shown.workspace.tags, lens: shown.lens) { look($0) } }
+            }
         }
       }
     }
@@ -171,7 +181,7 @@ struct WorkspaceScreen: View {
         if let name { self.name = name }
         shown = now
         selected = nil
-        draw(now.view, of: now.workspace)
+        draw(now.view, of: now.workspace, through: now.lens)
       } catch {
         done()
         if number > answered { failed = failing(error) }
@@ -185,12 +195,13 @@ struct WorkspaceScreen: View {
     return "\(error)."
   }
 
-  /// The view as the core draws it, laid out off the main thread; what was shown stays until then.
-  private func draw(_ id: String, of workspace: Workspace) {
+  /// The view as the core draws it through the reader's lens, laid out off the main thread; what
+  /// was shown stays until then.
+  private func draw(_ id: String, of workspace: Workspace, through lens: Lens) {
     drawing += 1
     let asked = drawing
     Task {
-      let drawn = await Task.detached { DrillgramKit.Scene(workspace: workspace, view: id) }.value
+      let drawn = await Task.detached { DrillgramKit.Scene(workspace: workspace, view: id, lens: lens) }.value
       guard asked == drawing else { return }
       scene = drawn
       if let card = revealing {
@@ -200,6 +211,12 @@ struct WorkspaceScreen: View {
       if Faces.bundled == nil { failed = "The app has lost its fonts: reinstall it to draw the diagram." }
       else if let why = drawn.failure { failed = "This view is not drawn yet: \(why)" }
     }
+  }
+
+  /// Another lens, set in the session: the view drawn again through it.
+  private func look(_ lens: Lens) {
+    guard let session else { return }
+    ask(failing: { "The lens did not change: \(said($0))" }) { (session, try await session.set(lens), nil) }
   }
 
   /// A box the search found: its view opened unless it is the one open, its card selected and
@@ -327,6 +344,49 @@ struct Trail: View {
   }
 }
 
+/// How the reader looks (the web's "Tags and perspectives", J12, and its sticky notes, J69): a
+/// perspective of a group of tags, one at most, and sticky notes hidden. The session's, not the
+/// workspace's.
+struct LensPanel: View {
+  @Environment(\.dismiss) private var dismiss
+  let groups: [Workspace.TagGroup]
+  @State var lens: Lens
+  let set: (Lens) -> Void
+
+  var body: some View {
+    NavigationStack {
+      Form {
+        Section {
+          Toggle("Hide sticky notes", isOn: Binding(get: { lens.notesHidden }, set: { lens.notesHidden = $0; set(lens) }))
+            .accessibilityIdentifier("Hide sticky notes")
+        }
+        if groups.isEmpty {
+          Section { Text("No tags yet.").foregroundStyle(.secondary) }
+        }
+        ForEach(groups, id: \.id) { group in
+          Section {
+            Toggle("Perspective", isOn: Binding(
+              get: { lens.perspective == group.id },
+              set: { lens.perspective = $0 ? group.id : nil; set(lens) }))
+              .accessibilityLabel("Perspective \(group.name)")
+              .accessibilityIdentifier("Perspective \(group.name)")
+            ForEach(group.tags, id: \.id) { tag in
+              Label(tag.name, systemImage: "tag").foregroundStyle(.secondary)
+            }
+          } header: {
+            Text(group.name)
+          }
+        }
+      }
+      .navigationTitle("Tags and perspectives")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+    }
+    .frame(minWidth: 320, idealWidth: 360, minHeight: 320, idealHeight: 440)
+    .presentationDetents([.medium, .large])
+  }
+}
+
 /// The search's field and what it finds (the web's `ObjectSearch.vue`): every box on a view, by a
 /// part of its name, where it is when that is another view; a tap goes to it.
 struct SearchPanel: View {
@@ -397,7 +457,8 @@ struct Canvas: UIViewRepresentable {
   }
 
   func updateUIView(_ view: CanvasView, context: Context) {
-    if view.scene.cards != scene.cards || view.scene.lines != scene.lines { view.show(scene) }
+    // A new scene is a new picture: another view, or the same through another lens.
+    if view.scene.picture !== scene.picture || view.scene.cards != scene.cards || view.scene.lines != scene.lines { view.show(scene) }
     view.onSelect = { selected = $0 }
     view.onOpen = open
     if context.coordinator.fits != fits {

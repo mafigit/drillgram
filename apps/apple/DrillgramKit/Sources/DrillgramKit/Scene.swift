@@ -15,6 +15,8 @@ public struct Scene: Sendable {
     public let type: String
     public let kind: String
     public let frame: CGRect
+    /// Under a perspective, its tag of the group, "Team: Shop", as the core's scene says.
+    public var badge: String? = nil
   }
 
   public struct Line: Sendable, Equatable {
@@ -54,15 +56,15 @@ public struct Scene: Sendable {
   public let failure: String?
   private let grid: Grid
 
-  /// A view of a workspace, drawn by the core with the bundled fonts (none where there are none)
-  /// and the icons the app carries.
-  public init(workspace: Workspace, view id: String, faces: Faces? = Faces.bundled, icons: Icons? = Icons.bundled) {
+  /// A view of a workspace through a lens, drawn by the core with the bundled fonts (none where
+  /// there are none) and the icons the app carries. Its cards are those the core's scene shows.
+  public init(workspace: Workspace, view id: String, faces: Faces? = Faces.bundled, icons: Icons? = Icons.bundled, lens: Lens = Lens()) {
     guard let view = workspace.views.first(where: { $0.id == id }) else {
       cards = []; lines = []; bounds = .zero; scope = nil; picture = nil; failure = nil; grid = Grid(cards: [], lines: []); return
     }
     scope = view.scope
     let boxes = Dictionary(workspace.model.objects.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-    cards = workspace.model.objects.compactMap { box in
+    var cards = workspace.model.objects.compactMap { box -> Card? in
       guard let at = view.positions[box.id] else { return nil }
       return Card(id: box.id, name: box.name, type: Scene.type(of: box), kind: box.kind, frame: CGRect(origin: at, size: view.sizes[box.id] ?? Scene.card))
     }
@@ -75,11 +77,16 @@ public struct Scene: Sendable {
     var picture: Picture?, failure: String?
     if let faces {
       do {
-        let drawn = try Picture.of(workspace: workspace, view: id, faces: faces, icons: icons)
+        let input = try lens.input(in: workspace)
+        let drawn = try Picture.of(workspace: workspace, view: id, faces: faces, icons: icons, input: input)
         picture = drawn
-        lines = try Scene.routed(lines, frames: frames, workspace: workspace, view: id, faces: faces)
+        let seen = try Scene.seen(workspace: workspace, view: id, faces: faces, input: input)
+        cards = Scene.shown(cards, seen: seen.cards)
+        let left = Set(cards.map(\.id))
+        lines = try Scene.routed(lines.filter { left.contains($0.from) && left.contains($0.to) }, connectors: seen.connectors, frames: frames, faces: faces)
       } catch { failure = "\(error)" }
     }
+    self.cards = cards
     self.lines = lines
     self.picture = picture
     self.failure = failure
@@ -89,19 +96,38 @@ public struct Scene: Sendable {
       let all = (cards.map(\.frame) + lines.map { Scene.box(of: $0.points) }).reduce(CGRect.null) { $0.union($1) }
       bounds = all.isNull ? .zero : all.insetBy(dx: -40, dy: -40)
     }
-    grid = Grid(cards: cards, lines: lines)
+    grid = Grid(cards: self.cards, lines: lines)
+  }
+
+  struct XY: Decodable { let x: CGFloat; let y: CGFloat }
+  struct Connector: Decodable { let points: [XY]; let label: String?; let labelAt: XY? }
+  struct Badge: Decodable { let group: String; let tag: String }
+  struct SeenCard: Decodable { let x: CGFloat; let y: CGFloat; let name: String; let perspective: Badge? }
+  struct Seen: Decodable { let cards: [SeenCard]; let connectors: [Connector] }
+
+  /// The core's scene of the view (`scene_of_view`) as the reader sees it, measured by the core.
+  static func seen(workspace: Workspace, view: String, faces: Faces, input: Data) throws -> Seen {
+    let answer = try Core.measured("scene_of_view", [("workspace", workspace.json), ("view", Core.text(view)), ("input", input), ("measure", Core.text("core"))], measure: Core.measuredWith(faces))
+    do { return try JSONDecoder().decode(Seen.self, from: answer) } catch { throw CoreError(try Core.said(answer)) }
+  }
+
+  /// The cards the core's scene shows, matched by their name and place (its cards name no box),
+  /// each with its badge of a perspective: a card the reader's lens leaves out is none.
+  static func shown(_ cards: [Card], seen: [SeenCard]) -> [Card] {
+    var left = seen
+    return cards.compactMap { card in
+      guard let i = left.firstIndex(where: { $0.name == card.name && abs($0.x - card.frame.minX) < 0.5 && abs($0.y - card.frame.minY) < 0.5 }) else { return nil }
+      var shown = card
+      shown.badge = left[i].perspective.map { "\($0.group): \($0.tag)" }
+      left.remove(at: i)
+      return shown
+    }
   }
 
   /// The lines along the routes of the core's scene, their labels in the boxes the core draws them
   /// in (`labelSize`: the label's width in the role `label`, 6 px each side, 22 high).
-  static func routed(_ lines: [Line], frames: [String: CGRect], workspace: Workspace, view: String, faces: Faces) throws -> [Line] {
+  static func routed(_ lines: [Line], connectors: [Connector], frames: [String: CGRect], faces: Faces) throws -> [Line] {
     let measure = Core.measuredWith(faces)
-    let answer = try Core.measured("scene_of_view", [("workspace", workspace.json), ("view", Core.text(view)), ("input", Data("{}".utf8)), ("measure", Core.text("core"))], measure: measure)
-    struct XY: Decodable { let x: CGFloat; let y: CGFloat }
-    struct Connector: Decodable { let points: [XY]; let label: String?; let labelAt: XY? }
-    struct Read: Decodable { let connectors: [Connector] }
-    let connectors: [Connector]
-    do { connectors = try JSONDecoder().decode(Read.self, from: answer).connectors } catch { throw CoreError(try Core.said(answer)) }
     let labels = Array(Set(lines.compactMap(\.label).filter { !$0.isEmpty }))
     var widths: [String: CGFloat] = [:]
     if !labels.isEmpty {

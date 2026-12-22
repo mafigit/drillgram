@@ -422,7 +422,7 @@ final class Tiles: UIView {
     let cards = scene.cards.map { card in
       let element = UIAccessibilityElement(accessibilityContainer: self)
       element.accessibilityIdentifier = "card: \(card.name)"
-      element.accessibilityLabel = card.type.isEmpty ? card.name : "\(card.name), \(card.type)"
+      element.accessibilityLabel = ([card.name, card.type] + [card.badge].compactMap { $0 }).filter { !$0.isEmpty }.joined(separator: ", ")
       element.accessibilityFrameInContainerSpace = local(card.frame)
       elements[.card(card.id)] = element
       return element

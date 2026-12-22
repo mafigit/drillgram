@@ -7,12 +7,15 @@ public struct Workspace: Equatable, Sendable {
   public let json: Data
   public let model: Model
   public let views: [View]
+  /// Its groups of tags (J12).
+  public let tags: [TagGroup]
 
   public init(json: Data) throws {
     let read = try JSONDecoder().decode(Read.self, from: json)
     self.json = Data(json)
     self.model = read.model
     self.views = read.views
+    self.tags = read.tags ?? []
   }
 
   /// What a new workspace is (`emptyWorkspace` in packages/model).
@@ -22,7 +25,19 @@ public struct Workspace: Equatable, Sendable {
 
   public static func == (a: Workspace, b: Workspace) -> Bool { a.json == b.json }
 
-  private struct Read: Decodable { let model: Model; let views: [View] }
+  private struct Read: Decodable { let model: Model; let views: [View]; let tags: [TagGroup]? }
+
+  /// A group of tags and its tags (`TagGroup` in packages/model).
+  public struct TagGroup: Codable, Sendable, Equatable {
+    public let id: String
+    public let name: String
+    public let tags: [Tag]
+  }
+
+  public struct Tag: Codable, Sendable, Equatable {
+    public let id: String
+    public let name: String
+  }
 
   public struct Model: Decodable, Sendable {
     public let objects: [Box]
@@ -35,6 +50,7 @@ public struct Workspace: Equatable, Sendable {
     public let name: String
     public let technology: String?
     public let external: Bool?
+    public let shape: String?
   }
 
   public struct Connection: Decodable, Sendable {

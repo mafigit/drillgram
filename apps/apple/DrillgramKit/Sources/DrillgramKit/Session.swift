@@ -63,9 +63,13 @@ public actor Session {
     public let crumbs: [Core.Crumb]
     /// Each view's title, the core's (`viewTitle`): "Overview", "Shop API: Checkout".
     public let titles: [String: String]
+    /// How the reader looks at it.
+    public let lens: Lens
   }
 
   private let handle: Int
+  /// The lens as last set in the session, which `session_state` does not give back.
+  private var lens = Lens()
 
   private init(handle: Int) { self.handle = handle }
 
@@ -140,7 +144,7 @@ public actor Session {
       throw CoreError(try Core.said(answer))
     }
     let shown = try Workspace(json: opened), viewId = try JSONDecoder().decode(String.self, from: id)
-    return Shown(workspace: shown, view: viewId, crumbs: try Core.breadcrumb(of: viewId, in: shown), titles: try titles())
+    return Shown(workspace: shown, view: viewId, crumbs: try Core.breadcrumb(of: viewId, in: shown), titles: try titles(), lens: lens)
   }
 
   /// The title of each view, as `read_workspace` gives them.
@@ -149,6 +153,14 @@ public actor Session {
     struct Read: Decodable { let views: [View] }
     let read = try JSONDecoder().decode(Read.self, from: try tool("read_workspace"))
     return Dictionary(read.views.map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a })
+  }
+
+  /// Another lens (`session_set`): how the reader looks, the workspace as it was.
+  public func set(_ lens: Lens) throws -> Shown {
+    let said = try Core.said(Core.ask("session_set", Core.object([it, ("lens", lens.session), ("notesHidden", Data("\(lens.notesHidden)".utf8))])))
+    guard said.isEmpty else { throw CoreError(said) }
+    self.lens = lens
+    return try shown()
   }
 
   /// Another view, by its id (`open_view`); one that is not there is refused in the session's words.

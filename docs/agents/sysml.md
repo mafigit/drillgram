@@ -376,7 +376,10 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   between two runs of `keptPorts`): a part new on the view goes into its container's card, placed
   from a part of its owner already there as the two stand on the view inside the owner, else under
   the container's title or under what it holds, unless it lies in the card already (a saved
-  layout); a container moved takes what it holds along, however deep, ports too; each container is as large as
+  layout); a container moved takes what it holds along, however deep, ports too, and none of that is
+  in its way where it is dropped (`cardsAround`, `linesAmong` in apps/web's `session/places.ts`: the
+  engine is told of the other cards alone, a line to a port as one to its box; it refuses a line to
+  a card it does not know, and until 2026-12-22 a card with ports then went back); each container is as large as
   what it holds needs (24 px around, 56 px above for its keyword and name), its ports on its new
   border; a card or container it grew over goes below it with its ports (40 px apart). A part and
   its container are in neither's way when one is moved (`nestedWith`, in `moveObject` and

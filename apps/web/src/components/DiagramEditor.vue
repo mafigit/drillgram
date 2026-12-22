@@ -276,7 +276,7 @@ import { addBoxEvent as addBoxOf, editBoxEvent as editBoxOf } from '../session/b
 import { bringDiagram as bringDiagramOf, bringDrawio as bringDrawioOf, bringExcalidraw as bringExcalidrawOf, bringPlantUml as bringPlantUmlOf, bringSysml as bringSysmlOf, bringXmi as bringXmiOf } from '../session/imports'
 import type { Importing } from '../session/imports'
 import type { Readers } from '../session/readers'
-import { SNAP_GRID, copyPlacements as copyPlacementsOf, frameStaysClear as frameStaysClearOf, freePlaceNear as freePlaceNearOf, onTheGrid } from '../session/places'
+import { SNAP_GRID, cardsAround, copyPlacements as copyPlacementsOf, frameStaysClear as frameStaysClearOf, freePlaceNear as freePlaceNearOf, linesAmong, onTheGrid } from '../session/places'
 import type { Opened } from '../session/places'
 import { agentStoreOf, sceneInputOf, viewAfterTravel } from '../session/session'
 import type { Platform, Session } from '../session/session'
@@ -2586,10 +2586,19 @@ function landingPlace(objectId: string, wanted: Point, alone = true): Point {
 function bestPlace(objectId: string, wanted: Point): Point {
   const fallback = { x: Math.round(wanted.x), y: Math.round(wanted.y) }
   if (!engine.value) return fallback
-  // Notes stuck on cards are in nobody's way (J69).
-  const cards = Object.entries(view.value.positions)
-    .filter(([id]) => id === objectId || !isAttached(id))
-    .map(([id, p]) => ({ id, ...p, ...cardSize(view.value, id) }))
+  const now = opened()
+  const cards = cardsAround(now, objectId)
+  /** The place among these cards, for the lines that run between them. */
+  const among = (others: readonly (Box & { id: string })[], lines: readonly { from: string; to: string; label?: Size }[]): Point => {
+    const ids = new Set(others.map((card) => card.id))
+    try {
+      const { x, y } = engine.value!.snap({ cards: [...others], connections: linesAmong(now, lines, (id) => ids.has(id)), moving: objectId, wanted, cellSize: SNAP_GRID })
+      return { x, y }
+    } catch (error) {
+      console.warn('The layout engine could not place the card:', error)
+      return fallback
+    }
+  }
   // A card outside the frame lands among the other cards outside and the frame, one card; one
   // outside the boundary around (J96) among the others and that boundary, one card.
   const frame = boundary.value
@@ -2597,47 +2606,15 @@ function bestPlace(objectId: string, wanted: Point): Point {
   const around = enclosure.value
   if (outside && around && !around.members.has(objectId)) {
     const held = (id: string) => framed.value!.isInside(id) || around.members.has(id)
-    try {
-      const { x, y } = engine.value.snap({
-        cards: [...cards.filter((card) => !held(card.id)), { id: ENCLOSURE_CARD, x: around.x, y: around.y, width: around.width, height: around.height }],
-        connections: aroundTheFrame()
-          .map((link) => ({ ...link, from: link.from === FRAME_CARD || held(link.from) ? ENCLOSURE_CARD : link.from, to: link.to === FRAME_CARD || held(link.to) ? ENCLOSURE_CARD : link.to }))
-          .filter((link) => link.from !== link.to),
-        moving: objectId,
-        wanted,
-        cellSize: SNAP_GRID,
-      })
-      return { x, y }
-    } catch (error) {
-      console.warn('The layout engine could not place the card:', error)
-      return fallback
-    }
+    const end = (id: string) => (id === FRAME_CARD || held(id) ? ENCLOSURE_CARD : id)
+    return among(
+      [...cards.filter((card) => !held(card.id)), { id: ENCLOSURE_CARD, x: around.x, y: around.y, width: around.width, height: around.height }],
+      aroundTheFrame().map((link) => ({ ...link, from: end(link.from), to: end(link.to) })),
+    )
   }
-  try {
-    const { x, y } = engine.value.snap({
-      cards: outside
-        ? [
-            ...cards.filter((card) => !framed.value!.isInside(card.id)),
-            { id: FRAME_CARD, x: frame.x, y: frame.y, width: frame.width, height: frame.height },
-          ]
-        : cards,
-      connections: outside
-        ? aroundTheFrame()
-        : links.value.map((link) => ({
-            from: link.from,
-            to: link.to,
-            // A label gets room between its two cards.
-            label: link.label ? labelSize(link.label) : undefined,
-          })),
-      moving: objectId,
-      wanted,
-      cellSize: SNAP_GRID,
-    })
-    return { x, y }
-  } catch (error) {
-    console.warn('The layout engine could not place the card:', error)
-    return fallback
-  }
+  if (outside) return among([...cards.filter((card) => !framed.value!.isInside(card.id)), { id: FRAME_CARD, x: frame.x, y: frame.y, width: frame.width, height: frame.height }], aroundTheFrame())
+  // A label gets room between its two cards.
+  return among(cards, links.value.map((link) => ({ from: link.from, to: link.to, label: link.label ? labelSize(link.label) : undefined })))
 }
 
 /** The free place on the grid nearest to a wanted one, for a card that is not on the diagram yet. */

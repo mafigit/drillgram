@@ -1,4 +1,4 @@
-import { CARD, CARD_GAP, FRAME, cardSize, framePorts, groupFramesStayClear, stickyNotes } from '@drillgram/model'
+import { CARD, CARD_GAP, FRAME, cardSize, framePorts, groupFramesStayClear, nestedCards, nestedWith, stickyNotes } from '@drillgram/model'
 import type { Point, Size, View, Workspace } from '@drillgram/model'
 import type { LayoutEngine } from 'tidy-layout'
 import type { Box } from '../components/canvas/geometry'
@@ -25,6 +25,38 @@ export const onTheGrid = (at: Point): Point => ({ x: Math.round(at.x / SNAP_GRID
 export function attachedOf({ workspace, view }: Opened): (id: string) => boolean {
   const onFrame = new Set(framePorts(workspace, view.id))
   return (id) => view.attached?.[id] !== undefined || onFrame.has(id)
+}
+
+/**
+ * The cards in the way of one that is dropped, and that one: not what is stuck on another card
+ * (`attachedOf`), nor the parts in a container's card, which come along with it, or the container in
+ * a part's (SysML 4/10; the model's `fitsOnView` likewise).
+ */
+export function cardsAround(opened: Opened, objectId: string): (Box & { id: string })[] {
+  const { workspace, view } = opened
+  const attached = attachedOf(opened)
+  const nested = nestedWith(workspace, view, objectId)
+  return Object.entries(view.positions)
+    .filter(([id]) => id === objectId || !(attached(id) || nested.has(id)))
+    .map(([id, p]) => ({ id, ...p, ...cardSize(view, id) }))
+}
+
+/**
+ * Lines as they run between the cards the engine is given (`among`), which knows no other: one to a
+ * port runs to the card the port is stuck on, one to a part left out to the container it stands in.
+ * A line with an end at none of the cards has no say.
+ */
+export function linesAmong<L extends { from: string; to: string }>({ workspace, view }: Opened, lines: readonly L[], among: (id: string) => boolean): L[] {
+  const nested = nestedCards(workspace, view)
+  const standsFor = (id: string): string | undefined => {
+    let at: string | undefined = among(id) ? id : (view.attached?.[id] ?? id)
+    for (let steps = 0; at !== undefined && !among(at); steps++) at = steps < nested.size ? nested.get(at) : undefined
+    return at
+  }
+  return lines.flatMap((line) => {
+    const [from, to] = [standsFor(line.from), standsFor(line.to)]
+    return from === undefined || to === undefined || from === to ? [] : [{ ...line, from, to }]
+  })
 }
 
 /**

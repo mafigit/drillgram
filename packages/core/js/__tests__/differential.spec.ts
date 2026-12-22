@@ -2,20 +2,19 @@
 // the corpus, the core in WebAssembly and `applyEvent` in TypeScript must give the same workspace
 // (`canonical`), and both must say alike whether the event changed anything. A case of a kind the
 // core does not apply yet is counted, not failed: the ratchet keeps that list.
-import { readFile } from 'node:fs/promises'
 import { applyEvent } from '@drillgram/model'
 import type { Workspace, WorkspaceEvent } from '@drillgram/model'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { canonical, firstDifference } from '../canonical'
-import { loadCore } from '../index'
-import type { Core } from '../index'
+import type { SmallCore } from '../index'
+import { loadBuild } from './builds'
 import { corpusCases } from './corpus'
 import { CRAFTED } from './crafted'
 import NOT_PORTED from './notPorted.json'
 
-let core: Core
+let core: SmallCore
 beforeAll(async () => {
-  core = await loadCore(await readFile(new URL('../../pkg/drillgram_core.wasm', import.meta.url)))
+  core = await loadBuild()
 })
 
 const cases = [

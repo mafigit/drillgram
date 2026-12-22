@@ -7,14 +7,13 @@
 //
 // `LOG_COUNTS=1` prints what the schedules reached, from which the floors are set; `LOG_SEEDS`
 // plays so many of them, for a longer look.
-import { readFile } from 'node:fs/promises'
 import { Session } from 'node:inspector/promises'
 import { replay } from '@drillgram/model'
 import type { LogEntry, WorkspaceEvent } from '@drillgram/model'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { WorkspaceLog as Reference } from '../../../../apps/web/src/lib/workspaceLog'
-import { loadCore } from '../index'
-import type { Core } from '../index'
+import type { SmallCore } from '../index'
+import { loadBuild } from './builds'
 import { WorkspaceLog } from '../workspaceLog'
 import type { ServerEntry } from '../workspaceLog'
 import { World, drained, scheduleOf, shownOf, wholeOf } from './logWorld'
@@ -28,9 +27,9 @@ const LONGEST = process.env.LOG_SEEDS ? 3_600_000 : 120_000
 beforeAll(() => void vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 0, 1) }))
 afterAll(() => void vi.useRealTimers())
 
-let core: Core
+let core: SmallCore
 beforeAll(async () => {
-  core = await loadCore(await readFile(new URL('../../pkg/drillgram_core.wasm', import.meta.url)))
+  core = await loadBuild()
 })
 
 const REFERENCE: Open = (deps) => Reference.open(deps)

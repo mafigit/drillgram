@@ -4,19 +4,18 @@
 // starts from the workspace the one before left. Between them, seeded: moves along the timeline,
 // restores, comments with awkward text, clears, a label typed right after a line was drawn, and
 // entries no version wrote. Every state of the history is compared, not only the last.
-import { readFile } from 'node:fs/promises'
 import { applyEvent, emptyWorkspace, parseHistory, replay, serializeHistory, startHistory, undoFloor } from '@drillgram/model'
 import type { History, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { canonical, firstDifference } from '../canonical'
-import { loadCore } from '../index'
-import type { Core, CoreHistory } from '../index'
+import type { CoreHistory, SmallCore } from '../index'
+import { loadBuild } from './builds'
 import { chains } from './corpus'
 import type { Chain } from './corpus'
 
-let core: Core
+let core: SmallCore
 beforeAll(async () => {
-  core = await loadCore(await readFile(new URL('../../pkg/drillgram_core.wasm', import.meta.url)))
+  core = await loadBuild()
 })
 
 /** mulberry32: a seeded stream of numbers in [0, 1). */

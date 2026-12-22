@@ -4,21 +4,20 @@
 // a history keeps; whole histories are compared with the reference's, the order of records too.
 // And what the class on top adds of its own: states asked for later, inputs from its callbacks,
 // a log the core cannot apply.
-import { readFile } from 'node:fs/promises'
 import type { History, LogEntry, WorkspaceEvent } from '@drillgram/model'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { WorkspaceLog as Reference } from '../../../../apps/web/src/lib/workspaceLog'
-import { loadCore } from '../index'
-import type { Core } from '../index'
+import type { SmallCore } from '../index'
+import { loadBuild } from './builds'
 import { WorkspaceLog } from '../workspaceLog'
 import type { LogDeps, ServerEntry } from '../workspaceLog'
 import { chains } from './corpus'
 import { drained, seeded, shownOf, wholeOf } from './logWorld'
 import type { AnyLog, Open } from './logWorld'
 
-let core: Core
+let core: SmallCore
 beforeAll(async () => {
-  core = await loadCore(await readFile(new URL('../../pkg/drillgram_core.wasm', import.meta.url)))
+  core = await loadBuild()
 })
 const REFERENCE: Open = (deps) => Reference.open(deps)
 const CORE: Open = (deps) => WorkspaceLog.open(core, deps)

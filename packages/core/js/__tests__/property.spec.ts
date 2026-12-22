@@ -3,19 +3,18 @@
 // (blanks, odd spaces, astral characters, long text), on workspaces taken from the corpus. After
 // every step both must hold the same workspace and say alike whether the step changed anything.
 // A new ported family adds its events to `eventOf` below.
-import { readFile } from 'node:fs/promises'
 import { applyEvent, diagramOfView, landscapeOf, parseWorkspace, sanitiseSvg, viewToDiagram } from '@drillgram/model'
 import type { Workspace, WorkspaceEvent } from '@drillgram/model'
 import fc from 'fast-check'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { canonical, firstDifference } from '../canonical'
-import { loadCore } from '../index'
-import type { Core } from '../index'
+import type { SmallCore } from '../index'
+import { loadBuild } from './builds'
 import { corpusCases } from './corpus'
 
-let core: Core
+let core: SmallCore
 beforeAll(async () => {
-  core = await loadCore(await readFile(new URL('../../pkg/drillgram_core.wasm', import.meta.url)))
+  core = await loadBuild()
 })
 
 // Some workspaces of the corpus to start from: the empty one and those with the most objects,

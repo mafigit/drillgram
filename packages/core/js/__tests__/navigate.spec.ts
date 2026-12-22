@@ -3,16 +3,15 @@
 // apps ask the core for. Every view of every workspace of the corpus: from it into each box placed
 // on it, its breadcrumb and that of the view opened. Files written from the corpus's workspaces,
 // and files that are none.
-import { readFile } from 'node:fs/promises'
 import { WorkspaceFileError, breadcrumb, drillDown, readWorkspaceFile, writeWorkspaceFile } from '@drillgram/model'
 import type { Workspace } from '@drillgram/model'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { canonical, firstDifference } from '../canonical'
-import { loadCore } from '../index'
-import type { Core } from '../index'
+import type { SmallCore } from '../index'
+import { loadBuild } from './builds'
 import { corpusCases } from './corpus'
 
-let core: Core
+let core: SmallCore
 
 /** mulberry32: a seeded stream of numbers in [0, 1). */
 function seeded(seed: number): () => number {
@@ -26,7 +25,7 @@ function seeded(seed: number): () => number {
   }
 }
 beforeAll(async () => {
-  core = await loadCore(await readFile(new URL('../../pkg/drillgram_core.wasm', import.meta.url)))
+  core = await loadBuild()
 })
 
 /** The workspaces of the corpus, each once, that the core reads as they are. */

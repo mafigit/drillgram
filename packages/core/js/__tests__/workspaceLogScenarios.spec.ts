@@ -4,7 +4,6 @@
 // each request a scenario makes is made by a page that would make it: one that knew the log up to
 // `after` and finds the entries in its outbox. Then the page goes on by itself, to the end.
 import { readFileSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { replay } from '@drillgram/model'
 import type { LogEntry } from '@drillgram/model'
@@ -14,8 +13,8 @@ import { browserServer } from '../../../../apps/web/src/lib/browserServer'
 import type { Answer } from '../../../../apps/web/src/lib/browserServer'
 import { folderServer, localLocks } from '../../../../apps/web/src/lib/folderServer'
 import { memoryFolder } from '../../../../apps/web/src/lib/__tests__/memoryFolder'
-import { loadCore } from '../index'
-import type { Core } from '../index'
+import type { SmallCore } from '../index'
+import { loadBuild } from './builds'
 import { WorkspaceLog } from '../workspaceLog'
 import type { LogDeps, ServerEntry } from '../workspaceLog'
 import { shownOf } from './logWorld'
@@ -31,9 +30,9 @@ type Step = Append | { clear: { head: number } } | { read: { head: number; ids: 
 type Ask = (method: string, path: string, body?: unknown) => Promise<Answer>
 const { scenarios } = JSON.parse(readFileSync(new URL('../../../../apps/server/internal/api/testdata/log.json', import.meta.url), 'utf8')) as { scenarios: { name: string; steps: Step[] }[] }
 
-let core: Core
+let core: SmallCore
 beforeAll(async () => {
-  core = await loadCore(await readFile(new URL('../../pkg/drillgram_core.wasm', import.meta.url)))
+  core = await loadBuild()
 })
 const CLIENTS: [string, Open][] = [
   ['the reference', (deps) => Reference.open(deps)],

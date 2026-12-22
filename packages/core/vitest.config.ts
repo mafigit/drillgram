@@ -1,12 +1,18 @@
 import { defineConfig } from 'vitest/config'
 import { techIcons } from '../../apps/web/tech-icons.vite.ts'
 
+/** The specs of what both builds of the core answer (`loadBuild` in js/__tests__/builds.ts). */
+const BOTH = ['differential', 'history', 'navigate', 'property', 'ratchet', 'workspaceLog', 'workspaceLogReference', 'workspaceLogScenarios', 'workspaceLogShown']
+
 export default defineConfig({
   // The session spec runs apps/web's agent tools, which search the app's own icons (`virtual:tech-icons`).
   plugins: [techIcons()],
   test: {
-    include: ['js/**/__tests__/**/*.spec.ts'],
     // The differential check walks a corpus of some 24,000 cases (173 MB of JSON) in one test.
     testTimeout: 120_000,
+    projects: [
+      { extends: true, test: { name: 'full', include: ['js/**/__tests__/**/*.spec.ts'], env: { DRILLGRAM_CORE_BUILD: 'full' } } },
+      { extends: true, test: { name: 'small', include: BOTH.map((name) => `js/__tests__/${name}.spec.ts`), env: { DRILLGRAM_CORE_BUILD: 'small' } } },
+    ],
   },
 })

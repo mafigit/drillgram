@@ -1,0 +1,46 @@
+// The small build of the core (bin/build, the crate without its feature `full`): what the web app is
+// to load at once, so what is in it and how much that weighs is held here. That it answers as the
+// reference does the specs of vitest.config.ts's project `small` say.
+import { gzipSync } from 'node:zlib'
+import { describe, expect, it } from 'vitest'
+import { moduleOf } from './builds'
+
+/** What the small build answers: `SmallCore` of js/index.ts, function for function. */
+const FUNCTIONS = [
+  ...['alloc', 'dealloc'],
+  ...['apply', 'roundtrip', 'ported', 'replay', 'parse_history', 'drill_down', 'breadcrumb', 'read_workspace_file'],
+  ...['history_open', 'history_adopt', 'history_fork', 'history_free', 'history_do', 'history_view', 'history_kept'],
+  ...['log_open', 'log_give', 'log_state', 'log_free', 'log_kept'],
+]
+
+/** In kB, 5 % above what it was on 2026-12-22 (588 and 1,945). */
+const BUDGET = { gzip: 620, whole: 2050 }
+
+const small = await moduleOf('small')
+const full = await moduleOf('full')
+const functions = (bytes: Uint8Array) =>
+  WebAssembly.Module.exports(new WebAssembly.Module(bytes as BufferSource))
+    .filter((one) => one.kind === 'function')
+    .map((one) => one.name)
+
+describe('the small build of the core', () => {
+  it('answers what events, undo, checking and reading a workspace and its log need, and no more', () => {
+    expect(functions(small).sort()).toEqual([...FUNCTIONS].sort())
+  })
+
+  it('answers nothing the full build does not', () => {
+    const all = functions(full)
+    expect(FUNCTIONS.filter((name) => !all.includes(name))).toEqual([])
+    expect(all.length).toBeGreaterThan(FUNCTIONS.length)
+  })
+
+  // A page waits for it before it shows a workspace. Past this, first look at what came in: a module
+  // of src/lib.rs that only a later load needs belongs behind the feature `full`.
+  it('stays within what a first load may weigh', () => {
+    const kB = (bytes: Uint8Array) => Math.ceil(bytes.length / 1000)
+    const weighs = { gzip: kB(gzipSync(small, { level: 9 })), whole: kB(small) }
+    if (process.env.CORE_SIZE) console.log(weighs)
+    expect(weighs.gzip).toBeLessThanOrEqual(BUDGET.gzip)
+    expect(weighs.whole).toBeLessThanOrEqual(BUDGET.whole)
+  })
+})

@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, vi } from 'vitest'
-import { loadCore } from '@drillgram/core'
+import { loadSmallCore } from '@drillgram/core'
 import { canonical, firstDifference } from '@drillgram/core/canonical'
 import { DIFFERS, besideCore } from '../coreBeside'
 
@@ -13,7 +13,7 @@ export function withCoreBeside(): void {
   let told: string[] = []
   beforeAll(async () => {
     // The tests run in apps/web.
-    besideCore({ ...(await loadCore(await readFile(join(process.cwd(), '../../packages/core/pkg/drillgram_core.wasm')))), canonical, firstDifference })
+    besideCore({ ...(await loadSmallCore(await readFile(join(process.cwd(), '../../packages/core/pkg/drillgram_small.wasm')))), canonical, firstDifference })
   })
   beforeEach(() => {
     told = []

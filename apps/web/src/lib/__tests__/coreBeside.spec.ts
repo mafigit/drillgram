@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { ROOT_VIEW_ID, emptyWorkspace, record, startHistory } from '@drillgram/model'
 import type { History, WorkspaceEvent } from '@drillgram/model'
-import { loadCore } from '@drillgram/core'
+import { loadSmallCore } from '@drillgram/core'
 import { canonical, firstDifference } from '@drillgram/core/canonical'
 import { DIFFERS, besideCore, type CoreToCompare, changeEntry, commentEntry, coreBeside, moveEntry, replay, restoreEntry } from '../coreBeside'
 
@@ -13,7 +13,7 @@ const add = (name: string): WorkspaceEvent => ({ type: 'objectAdded', view: ROOT
 let core: CoreToCompare
 beforeAll(async () => {
   // The tests run in apps/web.
-  core = { ...(await loadCore(await readFile(join(process.cwd(), '../../packages/core/pkg/drillgram_core.wasm')))), canonical, firstDifference }
+  core = { ...(await loadSmallCore(await readFile(join(process.cwd(), '../../packages/core/pkg/drillgram_small.wasm')))), canonical, firstDifference }
 })
 
 afterEach(() => {

@@ -1,10 +1,4 @@
 [
   "arrange_diagram",
-  "check_tutorial_step",
-  "import_diagram",
-  "list_tutorials",
-  "load_tutorial_checkpoint",
-  "solve_tutorial_step",
-  "start_tutorial",
-  "tutorial_status"
+  "import_diagram"
 ]

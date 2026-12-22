@@ -57,7 +57,7 @@ function linesToFocus(ws: Workspace, id: string): Connection[] {
 }
 
 /** The example "Do it for me" draws: a city library's loans, made up for Drillgram. */
-const EXAMPLE = {
+export const EXAMPLE = {
   focus: { name: 'Loan Desk', description: 'Lets members of the city library borrow, renew and return books.', at: { x: 720, y: 340 } },
   people: [
     { name: 'Member', description: 'Borrows books with a library card.', at: { x: 380, y: 40 }, label: 'Borrows and renews books with' },

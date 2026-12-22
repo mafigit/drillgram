@@ -376,7 +376,7 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   between two runs of `keptPorts`): a part new on the view goes into its container's card, placed
   from a part of its owner already there as the two stand on the view inside the owner, else under
   the container's title or under what it holds, unless it lies in the card already (a saved
-  layout); a container moved takes what it holds along, ports too; each container is as large as
+  layout); a container moved takes what it holds along, however deep, ports too; each container is as large as
   what it holds needs (24 px around, 56 px above for its keyword and name), its ports on its new
   border; a card or container it grew over goes below it with its ports (40 px apart). A part and
   its container are in neither's way when one is moved (`nestedWith`, in `moveObject` and
@@ -436,9 +436,15 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   editor's `arrange`): each container's parts are laid out among themselves first, the deepest
   first, then the container is one card among the others at its level, as large as its parts and
   their ports need (`NESTED_PAD`, `NESTED_HEAD`, never smaller than a card), and its parts go where
-  it goes; a line to a part is one to the card that stands for it at that level. At the top the
-  engine is given a container `NESTED_GAP` less the engine's own gap (20) larger on each side, so
-  `keptNestedParts` pushes nothing below it: arranged again, nothing moves. The layout engine is
+  it goes; a line to a part is one to the card that stands for it at that level. A container is
+  sized as `keptNestedParts` sizes it: around the names of its parts' ports too, as wide as its
+  title, not around notes. At the top the engine is given a container `NESTED_GAP` less the engine's
+  own gap (20) larger on each side, and every card with what stands on its border (ports and their
+  names), so `keptNestedParts` pushes nothing below it: arranged again, nothing moves, but where a
+  port had to go elsewhere on a container made shorter (the third press at the latest). The model's
+  `arrangeView` takes two cards that lie on each other where one stands in the other
+  (`oneInOther`; until 2026-12-22 it refused the whole arrangement, and nothing moved), and a part
+  the arrangement placed stays there, though its container's corner went elsewhere. The layout engine is
   asked once per level and is not changed (cards of any size, as a frame's block). A container is
   laid out so only where it and all it holds on the view are arranged; a selection of some of its
   parts is laid out flat, as before.

@@ -304,7 +304,8 @@ pub(crate) fn crosses(a: &Rect, b: &Rect) -> bool {
     a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 }
 
-/// How far what stands on a card's border (its ports) reaches out of it on each side (`Reach`).
+/// How far what stands on a card's border (its ports, with their names outside it) reaches out of it
+/// on each side (`Reach`).
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Reach {
     pub left: f64,
@@ -329,6 +330,8 @@ struct Nesting<'a> {
     blocks: HashSet<&'a str>,
     arrange: Arranger<'a>,
     reach: &'a dyn Fn(&str) -> Reach,
+    /// How wide a container is at least, for its title.
+    titled: &'a dyn Fn(&str) -> f64,
     /// Where each card stands in the block it is laid out in.
     places: RefCell<HashMap<String, Card>>,
 }
@@ -339,6 +342,7 @@ pub(crate) fn arrange_nested(
     nested: &IndexMap<String, String>,
     arrange: Arranger,
     reach: &dyn Fn(&str) -> Reach,
+    titled: &dyn Fn(&str) -> f64,
 ) -> Laid<Vec<Card>> {
     let asked: HashSet<&str> = cards.iter().map(|card| card.id.as_str()).collect();
     let mut parts: IndexMap<&str, Vec<&str>> = IndexMap::new();
@@ -364,6 +368,7 @@ pub(crate) fn arrange_nested(
         blocks,
         arrange,
         reach,
+        titled,
         places: RefCell::new(HashMap::new()),
     };
     let top = nesting.level(None)?;
@@ -381,22 +386,46 @@ impl Nesting<'_> {
         self.blocks.contains(container).then_some(container)
     }
 
+    /// What a card at the top is given the engine larger by, left and right, above and below
+    /// (`roomOf`): what stands on its border, a container the room the model keeps around it too.
+    fn room_of(&self, id: &str) -> Point {
+        let own = if self.blocks.contains(id) {
+            AROUND
+        } else {
+            0.0
+        };
+        let out = (self.reach)(id);
+        Point {
+            x: own + out.left.max(out.right).ceil(),
+            y: own + out.top.max(out.bottom).ceil(),
+        }
+    }
+
     /// The cards of one level, each block among them laid out first and sized around its parts.
     fn level(&self, holder: Option<&str>) -> Laid<Vec<Card>> {
         let own = (self.cards.iter()).filter(|card| self.holder(&card.id) == holder);
-        // A container at the top with room around it, which it gives back once laid out.
-        let room = if holder.is_none() { AROUND } else { 0.0 };
+        // At the top each card has room around it, which it gives back once laid out.
+        let room = |id: &str| match holder {
+            None => self.room_of(id),
+            Some(_) => Point { x: 0.0, y: 0.0 },
+        };
         let items = all(own.map(|card| {
-            if !self.blocks.contains(card.id.as_str()) {
-                return Ok(card.clone());
-            }
-            let size = self.block(&card.id)?;
+            let size = if self.blocks.contains(card.id.as_str()) {
+                self.block(&card.id)?
+            } else {
+                Size {
+                    width: card.at.width,
+                    height: card.at.height,
+                }
+            };
+            let room = room(&card.id);
             Ok(Card {
                 id: card.id.clone(),
                 at: Rect {
-                    width: size.width + 2.0 * room,
-                    height: size.height + 2.0 * room,
-                    ..card.at
+                    x: card.at.x - room.x,
+                    y: card.at.y - room.y,
+                    width: size.width + 2.0 * room.x,
+                    height: size.height + 2.0 * room.y,
                 },
             })
         }))?;
@@ -430,14 +459,12 @@ impl Nesting<'_> {
         Ok(laid
             .into_iter()
             .map(|card| {
-                if !self.blocks.contains(card.id.as_str()) || room == 0.0 {
-                    return card;
-                }
+                let room = room(&card.id);
                 let at = Rect {
-                    x: card.at.x + room,
-                    y: card.at.y + room,
-                    width: card.at.width - 2.0 * room,
-                    height: card.at.height - 2.0 * room,
+                    x: card.at.x + room.x,
+                    y: card.at.y + room.y,
+                    width: card.at.width - 2.0 * room.x,
+                    height: card.at.height - 2.0 * room.y,
                 };
                 Card { id: card.id, at }
             })
@@ -465,7 +492,9 @@ impl Nesting<'_> {
             places.insert(card.id.clone(), Card { id: card.id, at });
         }
         Ok(Size {
-            width: CARD.width.max(right - left + 2.0 * nesting::PAD),
+            width: (CARD.width)
+                .max(right - left + 2.0 * nesting::PAD)
+                .max((self.titled)(container)),
             height: (CARD.height).max(bottom - top + nesting::HEAD + nesting::PAD),
         })
     }
@@ -668,8 +697,6 @@ pub(super) mod tests {
         Ok(placed.collect())
     }
 
-    /// The model refuses an arrangement with a part in its owner's card (`arrangeView`), so that no
-    /// session shows these places.
     #[test]
     fn parts_are_laid_out_inside_their_owners_as_in_the_reference() {
         for case in recorded("nested") {
@@ -687,7 +714,9 @@ pub(super) mod tests {
                 }
             };
             let holds = holds.into_iter().collect();
-            let said = arrange_nested(&laying, &links(&case), &holds, &in_a_row, &reach);
+            let titles: Vec<f64> = read(&case, "titles");
+            let titled = |id: &str| titles[laying.iter().position(|card| card.id == id).unwrap()];
+            let said = arrange_nested(&laying, &links(&case), &holds, &in_a_row, &reach, &titled);
             assert_eq!(said, Ok(cards(&case, "said")), "{case}");
         }
     }

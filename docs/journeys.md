@@ -5171,7 +5171,7 @@ once, and the export is the file with `[0..1] supply` in its place, nothing else
 Expected: the engine and the transmission stand inside the powertrain's card, as they stand inside
 the powertrain, with their ports on their borders; the powertrain's card grows around them, and a
 card it grew over goes below it. The flow from the tank now runs to the engine's inlet itself, the
-shaft to the transmission's input. Arranged, the engine and the transmission are laid out inside
+shaft to the transmission's input. Arranged, the cards move ("Arranged 5 cards"): the engine and the transmission are laid out inside
 the powertrain's card, which is laid out as one card among the tank and the wheels, clear of them;
 arranged again, nothing moves ("Already arranged: every card is in place"). Dragged, the
 powertrain takes the engine and the transmission along. The exported text is the one imported, the places of the cards in its layout's package.

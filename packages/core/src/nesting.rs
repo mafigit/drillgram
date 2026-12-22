@@ -5,7 +5,7 @@
 //! follow a container that grew.
 
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use indexmap::{IndexMap, IndexSet};
 
@@ -28,7 +28,7 @@ const NAME_SIDES: f64 = 32.0;
 pub(crate) const GAP: f64 = 40.0;
 
 /// `titleWidth`: how wide a container is at least for its title on one line.
-fn title_width(object: Option<&ModelObject>) -> f64 {
+pub(crate) fn title_width(object: Option<&ModelObject>) -> f64 {
     object.map_or(0.0, |o| {
         (js::length(&sysml::title(&o.name, o.sysml.as_ref())) as f64 * NAME_CHARACTER).ceil()
             + NAME_SIDES
@@ -161,9 +161,31 @@ pub fn nested_with(ws: &Workspace, view: &View, id: &str) -> Vec<String> {
     found.into_iter().collect()
 }
 
+/// `oneInOther`: whether one of two cards stands in the other, however deep: they lie on each other
+/// by design. `nested` as `nested_cards` gives it.
+pub fn one_in_other(nested: &IndexMap<String, String>, a: &str, b: &str) -> bool {
+    let stands_in = |card: &str, container: &str| {
+        std::iter::successors(nested.get(card), |at| nested.get(*at))
+            .take(nested.len() + 1)
+            .any(|at| at == container)
+    };
+    stands_in(a, b) || stands_in(b, a)
+}
+
+/// The cards an arrangement of a view placed: they stay where it put them, also one whose place it
+/// kept while its container's corner went elsewhere.
+pub struct Arranged<'a> {
+    pub view: &'a str,
+    pub cards: HashSet<&'a str>,
+}
+
 /// `keptNestedParts`: the interconnection views with their parts inside their owners' cards;
 /// none when nothing changes.
-pub fn kept_nested_parts(before: &Workspace, after: &Workspace) -> Option<Workspace> {
+pub fn kept_nested_parts(
+    before: &Workspace,
+    after: &Workspace,
+    arranged: Option<&Arranged>,
+) -> Option<Workspace> {
     if !after
         .views
         .iter()
@@ -177,7 +199,8 @@ pub fn kept_nested_parts(before: &Workspace, after: &Workspace) -> Option<Worksp
         .iter()
         .map(|view| {
             let was = before.views.iter().find(|one| one.id == view.id);
-            match nested_view(after, view, was) {
+            let placed = arranged.filter(|one| one.view == view.id);
+            match nested_view(after, view, was, placed.map(|one| &one.cards)) {
                 Some(kept) => {
                     changed = true;
                     kept
@@ -228,19 +251,19 @@ impl Work<'_> {
 
     fn walk(&self, owner: &str, container: &str, ports: bool, all: &mut Vec<String>) {
         for id in self.current.positions.keys() {
-            let object = self.object(id);
-            let Some(object) = object.filter(|o| o.parent.as_deref() == Some(owner)) else {
-                continue;
+            // By where it stands, not by its owner, which the view may not show.
+            let stands = self.nested.get(id).map(String::as_str) == Some(owner);
+            let port = || {
+                let object = self.object(id);
+                uml::is_port(object)
+                    && object.and_then(|o| o.parent.as_deref()) == Some(owner)
+                    && (owner != container || ports)
             };
-            let port = uml::is_port(Some(object));
-            if self.nested.get(id).map(String::as_str) == Some(container)
-                || (port && (owner != container || ports))
-            {
-                all.push(id.clone());
-                self.walk(id, container, ports, all);
-            } else if !is_placed(self.view, owner) && !port {
-                self.walk(id, container, ports, all);
+            if !stands && !port() {
+                continue;
             }
+            all.push(id.clone());
+            self.walk(id, container, ports, all);
         }
     }
 
@@ -306,7 +329,12 @@ fn js_less(a: &str, b: &str) -> bool {
 }
 
 /// `nestedView`: a view with its parts in their owners' cards; none when nothing changes.
-fn nested_view(ws: &Workspace, view: &View, was: Option<&View>) -> Option<View> {
+fn nested_view(
+    ws: &Workspace,
+    view: &View,
+    was: Option<&View>,
+    placed: Option<&HashSet<&str>>,
+) -> Option<View> {
     let nested = nested_cards(ws, view);
     if nested.is_empty() {
         return None;
@@ -328,7 +356,14 @@ fn nested_view(ws: &Workspace, view: &View, was: Option<&View>) -> Option<View> 
         .into_iter()
         .collect();
     let holders: IndexSet<String> = containers.iter().cloned().collect();
-    // A container moved takes along what it holds and did not move itself.
+    // A container moved takes along what it holds and did not move itself, nor was placed there by an
+    // arrangement, a port with its box.
+    let stays = |id: &str| {
+        let on = view.attached.as_ref().and_then(|attached| attached.get(id));
+        placed.is_some_and(|placed| {
+            placed.contains(id) || on.is_some_and(|on| placed.contains(on.as_str()))
+        })
+    };
     if let Some(was) = was {
         containers.sort_by_key(|c| work.depth(c));
         for container in &containers {
@@ -345,7 +380,7 @@ fn nested_view(ws: &Workspace, view: &View, was: Option<&View>) -> Option<View> 
                     continue;
                 };
                 let now = view.positions[id.as_str()];
-                if before.x != now.x || before.y != now.y {
+                if stays(&id) || before.x != now.x || before.y != now.y {
                     continue;
                 }
                 work.set(

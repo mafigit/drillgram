@@ -24,16 +24,20 @@ use super::places::{SNAP_GRID, attached, engine_card};
 use super::schema::{Schema, ids, object, parse_args};
 use super::{Answered, Fault, Opened, Session, refused};
 use crate::boxes::{card_size, is_sticky_note};
-use crate::frames::{GROUP_FRAME_BOTTOM, GROUP_FRAME_SIDE, GROUP_FRAME_TOP, Rect, cards_within};
+use crate::frames::{
+    GROUP_FRAME_BOTTOM, GROUP_FRAME_SIDE, GROUP_FRAME_TOP, Rect, card_box, cards_within,
+};
 use crate::js;
 use crate::layout::{self, Failed};
 use crate::model::{Point, Size, View, ViewGroup, Workspace};
+use crate::nesting;
 use crate::opened::{
     ENCLOSING_BOTTOM, ENCLOSING_SIDE, ENCLOSING_TOP, FRAME_BOTTOM, FRAME_SIDE, FRAME_TOP, holds,
 };
 use crate::scene::frame_lines::{FrameLine, frame_lines_of};
 use crate::scene::frames::{Route, Routes, frame_around, frame_ports, framed_of, lines_inside};
 use crate::scene::lines::ViewLine;
+use crate::sysml;
 use crate::text::{Measure, Role};
 
 /// The card the frame of the opened box stands as for the layout engine (`FRAME_CARD`).
@@ -351,7 +355,8 @@ impl Arranging<'_> {
         Ok(Some(first.chain(around).collect()))
     }
 
-    /// `reachOfPorts`: how far the ports on a card's border reach out of it on each side (J109).
+    /// `reachOfPorts`: how far the ports on a card's border reach out of it on each side (J109), and
+    /// their names where those stand outside it.
     fn reach_of_ports(&self, id: &str) -> Reach {
         let view = self.view;
         let mut reach = Reach::default();
@@ -360,14 +365,25 @@ impl Arranging<'_> {
         };
         let size = card_size(view, id);
         for (port, on) in view.attached.iter().flatten() {
-            let Some(p) = view.positions.get(port).filter(|_| on == id) else {
+            if on != id || !view.positions.contains_key(port) {
+                continue;
+            }
+            // A note stuck on the card may lie over anything, the container's border too.
+            let object = self.ws.model.objects.iter().find(|one| one.id == *port);
+            let Some(object) = object.filter(|one| crate::uml::is_port(Some(one))) else {
                 continue;
             };
-            let own = card_size(view, port);
-            reach.left = reach.left.max(at.x - p.x);
-            reach.top = reach.top.max(at.y - p.y);
-            reach.right = reach.right.max(p.x + own.width - at.x - size.width);
-            reach.bottom = reach.bottom.max(p.y + own.height - at.y - size.height);
+            let own = card_box(view, port);
+            let named = sysml::port_name_outside(object).then(|| {
+                let title = sysml::title(&object.name, object.sysml.as_ref());
+                sysml::outside_name_box(card_box(view, id), own, &title)
+            });
+            for one in [Some(own), named].into_iter().flatten() {
+                reach.left = reach.left.max(at.x - one.x);
+                reach.top = reach.top.max(at.y - one.y);
+                reach.right = reach.right.max(one.x + one.width - at.x - size.width);
+                reach.bottom = reach.bottom.max(one.y + one.height - at.y - size.height);
+            }
         }
         reach
     }
@@ -723,9 +739,10 @@ fn arranged_view(
     let laid = arrange_nested(
         &laying,
         &links,
-        &crate::nesting::nested_cards(ws, view),
+        &nesting::nested_cards(ws, view),
         &|cards, links| with_groups(&cards, &links, groups, ctx.short),
         &|id| ctx.reach_of_ports(id),
+        &|id| nesting::title_width(ws.model.objects.iter().find(|one| one.id == id)),
     )?;
     // With a frame, the whole diagram: then the frame, a card of its own, among its neighbours.
     let around = if framed && selection.is_none() && !staying.is_empty() {

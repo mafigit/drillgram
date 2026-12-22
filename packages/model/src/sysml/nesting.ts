@@ -13,7 +13,7 @@ import { sysmlTitle } from './features'
 // boxes' borders, so a container's ports follow its border:
 // - a part put on the view where its owner is goes into the owner's card, laid out as it is on the
 //   view inside its owner, unless it stands in the card already (a saved layout);
-// - a container moved takes what it holds along;
+// - a container moved takes what it holds along, but what an arrangement placed itself;
 // - a container is as large as what it holds needs, with room for its title above, on one line.
 
 /** The room between a container's border and what it holds, and above it, for its keyword and name. */
@@ -25,7 +25,7 @@ export const NESTED_NAME_CHARACTER = 8.6
 /** The room beside a container's title: the card's padding and border on both sides. */
 const NAME_SIDES = 32
 /** How wide a container is at least for its title on one line, above what it holds. */
-const titleWidth = (object: ModelObject | undefined) => (object === undefined ? 0 : Math.ceil(sysmlTitle(object.name, object.sysml).length * NESTED_NAME_CHARACTER) + NAME_SIDES)
+export const nestedTitleWidth = (object: ModelObject | undefined) => (object === undefined ? 0 : Math.ceil(sysmlTitle(object.name, object.sysml).length * NESTED_NAME_CHARACTER) + NAME_SIDES)
 /** The room a container leaves to a card it grew over and pushed below it: twice `CARD_GAP`. */
 export const NESTED_GAP = 40
 const GAP = NESTED_GAP
@@ -70,19 +70,32 @@ export function nestedCards(ws: Workspace, view: View): Map<string, string> {
   return nested
 }
 
-/** The interconnection views with their parts inside their owners' cards. The same workspace when nothing changes. */
-export function keptNestedParts(before: Workspace, after: Workspace): Workspace {
+/** Whether one of two cards stands in the other, however deep: they lie on each other by design. `nested` as `nestedCards` gives it. */
+export function oneInOther(nested: ReadonlyMap<string, string>, a: string, b: string): boolean {
+  const standsIn = (card: string, container: string) => {
+    for (let at = nested.get(card), steps = 0; at !== undefined && steps <= nested.size; at = nested.get(at), steps++) if (at === container) return true
+    return false
+  }
+  return standsIn(a, b) || standsIn(b, a)
+}
+
+/**
+ * The interconnection views with their parts inside their owners' cards. The same workspace when
+ * nothing changes. `arranged`: the cards an arrangement of a view placed, which stay where it put
+ * them, also one whose place it kept while its container's corner went elsewhere.
+ */
+export function keptNestedParts(before: Workspace, after: Workspace, arranged?: { view: string; cards: ReadonlySet<string> }): Workspace {
   if (!after.views.some((view) => view.notation === 'sysmlInterconnection')) return after
   let changed = false
   const views = after.views.map((view) => {
-    const kept = nestedView(after, view, before.views.find((one) => one.id === view.id))
+    const kept = nestedView(after, view, before.views.find((one) => one.id === view.id), arranged?.view === view.id ? arranged.cards : new Set())
     if (kept !== view) changed = true
     return kept
   })
   return changed ? { ...after, views } : after
 }
 
-function nestedView(ws: Workspace, view: View, was: View | undefined): View {
+function nestedView(ws: Workspace, view: View, was: View | undefined, placed: ReadonlySet<string>): View {
   const nested = nestedCards(ws, view)
   if (nested.size === 0) return view
   const objects = new Map(ws.model.objects.map((object) => [object.id, object]))
@@ -97,11 +110,10 @@ function nestedView(ws: Workspace, view: View, was: View | undefined): View {
     const walk = (owner: string) => {
       for (const id of Object.keys(positions)) {
         const object = objects.get(id)
-        if (object?.parent !== owner) continue
-        if (nested.get(id) === container || (isPort(object) && (owner !== container || ports))) {
-          all.push(id)
-          walk(id)
-        } else if (!isPlaced(view, owner) && !isPort(object)) walk(id)
+        // By where it stands, not by its owner, which the view may not show.
+        if (nested.get(id) !== owner && !(isPort(object) && object?.parent === owner && (owner !== container || ports))) continue
+        all.push(id)
+        walk(id)
       }
     }
     walk(container)
@@ -122,7 +134,9 @@ function nestedView(ws: Workspace, view: View, was: View | undefined): View {
     for (let at = nested.get(id); at !== undefined && count <= nested.size; at = nested.get(at)) count++
     return count
   }
-  // A container moved takes along what it holds and did not move itself.
+  // A container moved takes along what it holds and did not move itself, nor was placed there by an
+  // arrangement, a port with its box.
+  const stays = (id: string) => placed.has(id) || placed.has(view.attached?.[id] ?? '')
   if (was !== undefined) {
     for (const container of containers.sort((a, b) => depth(a) - depth(b))) {
       if (!isPlaced(was, container)) continue
@@ -131,7 +145,7 @@ function nestedView(ws: Workspace, view: View, was: View | undefined): View {
       if (dx === 0 && dy === 0) continue
       for (const id of held(container)) {
         const before = was.positions[id]
-        if (before === undefined || before.x !== view.positions[id]!.x || before.y !== view.positions[id]!.y) continue
+        if (stays(id) || before === undefined || before.x !== view.positions[id]!.x || before.y !== view.positions[id]!.y) continue
         positions[id] = { x: before.x + dx, y: before.y + dy }
       }
     }
@@ -174,7 +188,7 @@ function nestedView(ws: Workspace, view: View, was: View | undefined): View {
     const right = Math.max(...boxes.map((one) => one.x + one.width)) + PAD
     const bottom = Math.max(...boxes.map((one) => one.y + one.height)) + PAD
     positions[container] = { x: left, y: top }
-    sizes[container] = { width: Math.max(CARD.width, right - left, titleWidth(objects.get(container))), height: Math.max(CARD.height, bottom - top) }
+    sizes[container] = { width: Math.max(CARD.width, right - left, nestedTitleWidth(objects.get(container))), height: Math.max(CARD.height, bottom - top) }
   }
   // What a container grew over goes below it: each card or outermost container that overlaps
   // another goes under it, what it holds and its ports with it, until none overlaps (a few rounds).

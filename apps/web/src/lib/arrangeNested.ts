@@ -5,7 +5,8 @@ import type { Box } from '../components/canvas/geometry'
 // the owner's card (`nestedCards`, sysml/nesting.ts): each container's parts are laid out among
 // themselves first, the deepest first; then the container is one card among the others, as large as
 // its parts with the room a container keeps around them (`NESTED_PAD`, `NESTED_HEAD`), and its parts
-// go where it goes; at the top it keeps the room the model wants around a container. A line to a
+// go where it goes; at the top it keeps the room the model wants around a container, its ports and
+// their names, and so do the cards beside it. A line to a
 // part is one to the card that stands for it at that level. The
 // layout engine is asked once per level and never sees a part beside its container, so a container
 // no longer grows around parts laid out flat. Nothing of the engine changes: it lays out cards of
@@ -19,7 +20,7 @@ export interface ArrangeLink {
 }
 /** The layout engine: the cards where it puts them, each as large as it was. */
 export type Arranger = (cards: ArrangeCard[], connections: ArrangeLink[]) => Promise<ArrangeCard[]>
-/** How far what stands on a card's border (its ports) reaches out of it on each side. */
+/** How far what stands on a card's border (its ports, with their names outside it) reaches out of it on each side. */
 export interface Reach {
   left: number
   top: number
@@ -32,7 +33,9 @@ const ENGINE_GAP = 20
 /**
  * The room a container laid out at the top keeps beyond its card from the layout engine's: the model
  * pushes a card nearer than `NESTED_GAP` to a container below it (`keptNestedParts`), so the engine
- * is given the container as large as that.
+ * is given the container as large as that. The model reckons from what stands on their borders, so
+ * every card beside a container is given with that too, as much on both sides, for its middle to
+ * stay where the engine lines it up.
  */
 const AROUND = Math.max(0, NESTED_GAP - ENGINE_GAP)
 
@@ -40,7 +43,8 @@ const AROUND = Math.max(0, NESTED_GAP - ENGINE_GAP)
  * The cards laid out with each container's parts inside it. `nested`: each card that stands in
  * another, by its id, the card it stands in (on the view, however deep its owner is in the model).
  * A container is laid out as one only where it and every part it holds on the view are asked; else
- * its parts are cards as any other.
+ * its parts are cards as any other. `reach`: what stands out of a card; `titled`: how wide a
+ * container is at least, for its title (`nestedTitleWidth`).
  */
 export async function arrangeNested(
   cards: readonly ArrangeCard[],
@@ -48,6 +52,7 @@ export async function arrangeNested(
   nested: ReadonlyMap<string, string>,
   arrange: Arranger,
   reach: (id: string) => Reach = () => NONE,
+  titled: (id: string) => number = () => 0,
 ): Promise<ArrangeCard[]> {
   const asked = new Map(cards.map((card) => [card.id, card]))
   const partsOf = new Map<string, string[]>()
@@ -64,16 +69,22 @@ export async function arrangeNested(
   /** Where each card stands in the block it is laid out in, or on the view for the top. */
   const places = new Map<string, ArrangeCard>()
 
+  /** What a card at the top is given the engine larger by: left and right, above and below; whole pixels. */
+  const roomOf = (id: string) => {
+    const [own, out] = [blocks.has(id) ? AROUND : 0, reach(id)]
+    return { x: own + Math.ceil(Math.max(out.left, out.right)), y: own + Math.ceil(Math.max(out.top, out.bottom)) }
+  }
+
   /** The cards of one level (a block's, or the top's), each block among them laid out first and sized around its parts. */
   async function level(holder: string | undefined): Promise<ArrangeCard[]> {
     const own = cards.filter((card) => holderOf(card.id) === holder)
-    // A container at the top with room around it, which it gives back once laid out.
-    const room = holder === undefined ? AROUND : 0
+    // At the top each card has room around it, which it gives back once laid out.
+    const room = (id: string) => (holder === undefined ? roomOf(id) : { x: 0, y: 0 })
     const items = await Promise.all(
       own.map(async (card) => {
-        if (!blocks.has(card.id)) return card
-        const size = await block(card.id)
-        return { ...card, width: size.width + 2 * room, height: size.height + 2 * room }
+        const size = blocks.has(card.id) ? await block(card.id) : card
+        const { x, y } = room(card.id)
+        return { ...card, x: card.x - x, y: card.y - y, width: size.width + 2 * x, height: size.height + 2 * y }
       }),
     )
     const here = new Set(items.map((item) => item.id))
@@ -87,7 +98,10 @@ export async function arrangeNested(
       return from !== undefined && to !== undefined && from !== to ? [{ ...link, from, to }] : []
     })
     const laid = items.length > 1 || holder === undefined ? await arrange(items, between) : items
-    return laid.map((card) => (blocks.has(card.id) && room > 0 ? { ...card, x: card.x + room, y: card.y + room, width: card.width - 2 * room, height: card.height - 2 * room } : card))
+    return laid.map((card) => {
+      const { x, y } = room(card.id)
+      return { ...card, x: card.x + x, y: card.y + y, width: card.width - 2 * x, height: card.height - 2 * y }
+    })
   }
 
   /** A container as one card: its parts laid out, its size around them, each part's place in it. */
@@ -99,7 +113,7 @@ export async function arrangeNested(
     const right = Math.max(...laid.map((card) => card.x + card.width + reach(card.id).right))
     const bottom = Math.max(...laid.map((card) => card.y + card.height + reach(card.id).bottom))
     for (const card of laid) places.set(card.id, { ...card, x: card.x - left + NESTED_PAD, y: card.y - top + NESTED_HEAD })
-    return { width: Math.max(CARD.width, right - left + 2 * NESTED_PAD), height: Math.max(CARD.height, bottom - top + NESTED_HEAD + NESTED_PAD) }
+    return { width: Math.max(CARD.width, right - left + 2 * NESTED_PAD, titled(container)), height: Math.max(CARD.height, bottom - top + NESTED_HEAD + NESTED_PAD) }
   }
 
   const top = await level(undefined)

@@ -159,10 +159,12 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    others are laid out by the engine. `arrange_diagram` likewise, in seven families: views made
    for it (`arrangeWorlds.ts`: flat ones, frames in and beside one another, parts in the cards of
    their owners), the corpus's histories, SysML texts, flows and interactions, and its arguments;
-   with floors on what the arranged view had in it (notes, frames, lanes, parts in parts). The
+   with floors on what the arranged view had in it (notes, frames, lanes, parts in parts), and on
+   seeded parts in parts each part must stand in its owner's card after it, and a third press must
+   move nothing. The
    reference's sessions run the REAL engine in every family, its own WebAssembly loaded in Node,
-   and every place is compared exactly. What of it no session shows (a label beside its line, two
-   rows at a corner, parts laid out in their owners' cards) apps/web's own functions answer to
+   and every place is compared exactly. What of it sessions seldom show (a label beside its line, two
+   rows at a corner, a container as wide as its title) apps/web's own functions answer to
    seeded cases kept in `src/session/testdata/arrange.json`: `js/__tests__/blocks.spec.ts` holds
    the file to them (`BLOCKS_RECORD=1` writes it anew), the Rust tests hold the core to the file.
    `import_diagram` likewise, in ten families of 150 starts: one for each format, one for
@@ -1275,10 +1277,6 @@ user chose in the editor, which only the client knows: `{wants: [{want: "shortPa
 after every refusal and before the engine runs. The widths of all labels are asked before it runs,
 too.
 
-- **Kept from the reference.** Where a part stands in its owner's card (SysML's interconnection
-  view) nothing moves, though the answer is as ever: the model's `arrangeView` refuses two cards
-  that lie on each other, a part and its owner too. Once it does not, the core places them as
-  apps/web does, checked with both models changed so.
 - **`{unported}`** are the bounds above, and several frames side by side that the engine refuses in
   different words, where the reference tells whichever answered first.
 

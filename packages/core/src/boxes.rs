@@ -2887,7 +2887,8 @@ pub fn change_kind<'a>(ws: &'a Workspace, id: &str, to: &BoxKind) -> Applied<Cow
 }
 
 /// `arrangeView`: cards of a view at new places with new sizes, all in one change; refused whole
-/// when one is not on the view, is listed twice, has no place or size, or two cards come too close.
+/// when one is not on the view, is listed twice, has no place or size, or two cards come too close;
+/// a part and the owner's card it stands in on an interconnection view lie on each other by design.
 pub fn arrange_view<'a>(
     ws: &'a Workspace,
     view_id: &str,
@@ -2952,6 +2953,7 @@ pub fn arrange_view<'a>(
         .keys()
         .filter(|id| !is_attached(&arranged, id))
         .collect();
+    let nested = crate::nesting::nested_cards(ws, &arranged);
     for (i, a) in ids.iter().enumerate() {
         for b in &ids[i + 1..] {
             if !apart(
@@ -2959,7 +2961,8 @@ pub fn arrange_view<'a>(
                 card_size(&arranged, a),
                 arranged.positions[b.as_str()],
                 card_size(&arranged, b),
-            ) {
+            ) && !crate::nesting::one_in_other(&nested, a, b)
+            {
                 return Ok(Cow::Borrowed(ws));
             }
         }

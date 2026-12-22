@@ -404,7 +404,7 @@ export function applyEvent(ws: Workspace, event: WorkspaceEvent): Workspace {
   const ported = keptPorts(LOADS.has(event.type) ? kept : keptClearOfFrames(ws, kept))
   // An interconnection view's parts go into their owners' cards (SysML 4/10), their ports with them;
   // then the ports of a container that grew follow its border.
-  const nested = keptNestedParts(ws, ported)
+  const nested = keptNestedParts(ws, ported, event.type === 'viewArranged' ? { view: event.view, cards: new Set(event.cards.map((card) => card.object)) } : undefined)
   const done = nested === ported ? ported : keptPorts(nested)
   // An imported text keeps what its export writes now, so it comes back as it was read.
   return event.type === 'diagramImported' ? withSysmlLayoutsCaptured(ws, done) : done

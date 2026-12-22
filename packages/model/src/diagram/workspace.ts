@@ -29,7 +29,7 @@ import { sysmlDrawingOf } from '../sysml/tree'
 import { SYSML_METACLASSES, keptSysmlSource, sameSysml, sysmlConnectionProblem, sysmlElementProblem, sysmlShape, sysmlSourceProblem, tidySysmlConnection, tidySysmlElement } from '../sysml/model'
 import type { SysmlConnection, SysmlElement, SysmlMetaclass, SysmlSource } from '../sysml/model'
 import { isSysmlBehaviourLine, sysmlLineLabel, sysmlNodeSize, sysmlNotationInside } from '../sysml/behaviour'
-import { nestedWith } from '../sysml/nesting'
+import { nestedCards, nestedWith, oneInOther } from '../sysml/nesting'
 import { ownOf } from '../own'
 import type { BorderSide } from '../uml/component'
 import { validateTags } from './tags'
@@ -1118,7 +1118,8 @@ export interface ArrangedCard {
  * Put cards of one view at new places with new sizes, all in one change. Cards not listed stay
  * where they are, with their size. The whole arrangement is refused when a listed object is not
  * on the view (or is listed twice), a place or size is not a finite number (sizes above zero), or
- * two cards of the view would overlap or come closer than `CARD_GAP`.
+ * two cards of the view would overlap or come closer than `CARD_GAP`; a part and the owner's card
+ * it stands in on an interconnection view (SysML 4/10) lie on each other by design.
  */
 export function arrangeView(ws: Workspace, viewId: string, cards: readonly ArrangedCard[]): Workspace {
   const view = findView(ws, viewId)
@@ -1145,9 +1146,10 @@ export function arrangeView(ws: Workspace, viewId: string, cards: readonly Arran
   const arranged: View = { ...rest, positions, ...(Object.keys(sizes).length > 0 && { sizes }) }
   // A note stuck on a card may lie over any card.
   const ids = Object.keys(positions).filter((id) => arranged.attached?.[id] === undefined)
+  const nested = nestedCards(ws, arranged)
   for (const [i, a] of ids.entries()) {
     for (const b of ids.slice(i + 1)) {
-      if (!apart(positions[a]!, cardSize(arranged, a), positions[b]!, cardSize(arranged, b))) return ws
+      if (!apart(positions[a]!, cardSize(arranged, a), positions[b]!, cardSize(arranged, b)) && !oneInOther(nested, a, b)) return ws
     }
   }
   return { ...ws, views: replaceView(ws, arranged) }

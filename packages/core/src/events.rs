@@ -305,7 +305,13 @@ fn after_change<'a>(ws: &'a Workspace, event: &Value, kind: &str) -> Applied<Cow
     let kept = uml::kept_ports(kept.into_owned())?;
     // An interconnection view's parts go into their owners' cards (SysML 4/10), their ports with
     // them; then the ports of a container that grew follow its border.
-    let kept: Cow<Workspace> = match nesting::kept_nested_parts(ws, &kept) {
+    let arranged = (kind == "viewArranged").then(|| nesting::Arranged {
+        view: event["view"].as_str().unwrap_or_default(),
+        cards: (event["cards"].as_array().into_iter().flatten())
+            .filter_map(|card| card["object"].as_str())
+            .collect(),
+    });
+    let kept: Cow<Workspace> = match nesting::kept_nested_parts(ws, &kept, arranged.as_ref()) {
         Some(nested) => Cow::Owned(uml::kept_ports(nested)?),
         None => Cow::Owned(kept),
     };

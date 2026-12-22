@@ -1,4 +1,4 @@
-import { CARD_GAP, ENCLOSING_FRAME, FRAME, GROUP_FRAME, cardSize, cardsWithin, isStickyNote, nestedCards } from '@drillgram/model'
+import { CARD_GAP, ENCLOSING_FRAME, FRAME, GROUP_FRAME, cardSize, cardsWithin, isPort, isStickyNote, nestedCards, nestedTitleWidth, outsideNameBox, portNameOutside, sysmlTitle } from '@drillgram/model'
 import type { Size, ViewGroup, WorkspaceEvent } from '@drillgram/model'
 import type { ArrangeRequest, ArrangeResponse, LayoutEngine } from 'tidy-layout'
 import { besideTheirCards } from '../components/canvas/besideFrame'
@@ -290,20 +290,28 @@ async function arrangeWithGroups(ctx: ArrangeContext, cards: Card[], connections
   return (await lay(loose, outermost)).cards
 }
 
-/** How far the ports on a card's border reach out of it on each side (J109): a container is sized around them too. */
-function reachOfPorts({ view }: Opened, id: string): Reach {
+/**
+ * How far the ports on a card's border reach out of it on each side (J109), and their names where
+ * those stand outside it: a container is sized around them too, as the model does (`keptNestedParts`).
+ */
+function reachOfPorts({ workspace, view }: Opened, id: string): Reach {
   const at = view.positions[id]
   const reach = { left: 0, top: 0, right: 0, bottom: 0 }
   if (at === undefined) return reach
   const size = cardSize(view, id)
   for (const [port, on] of Object.entries(view.attached ?? {})) {
     const p = on === id ? view.positions[port] : undefined
-    if (p === undefined) continue
-    const own = cardSize(view, port)
-    reach.left = Math.max(reach.left, at.x - p.x)
-    reach.top = Math.max(reach.top, at.y - p.y)
-    reach.right = Math.max(reach.right, p.x + own.width - at.x - size.width)
-    reach.bottom = Math.max(reach.bottom, p.y + own.height - at.y - size.height)
+    const object = p && workspace.model.objects.find((one) => one.id === port)
+    // A note stuck on the card may lie over anything, the container's border too.
+    if (p === undefined || object === undefined || !isPort(object)) continue
+    const own = { ...p, ...cardSize(view, port) }
+    const named = portNameOutside(object) ? [outsideNameBox({ ...at, ...size }, own, sysmlTitle(object.name, object.sysml))] : []
+    for (const box of [own, ...named]) {
+      reach.left = Math.max(reach.left, at.x - box.x)
+      reach.top = Math.max(reach.top, at.y - box.y)
+      reach.right = Math.max(reach.right, box.x + box.width - at.x - size.width)
+      reach.bottom = Math.max(reach.bottom, box.y + box.height - at.y - size.height)
+    }
   }
   return reach
 }
@@ -345,6 +353,7 @@ export async function arrangedView(ctx: ArrangeContext, { selection, shortPaths 
     nestedCards(workspace, view),
     (cards, connections) => arrangeWithGroups(ctx, cards, connections, shortPaths),
     (id) => reachOfPorts(opened, id),
+    (id) => nestedTitleWidth(workspace.model.objects.find((object) => object.id === id)),
   )
   // With a frame, the whole diagram: then the frame, a card of its own, among its neighbours.
   const whole = framed && !selection && staying.length > 0

@@ -4,6 +4,8 @@
 //! with its keys in the order the model writes them, since the model compares UML data as JSON
 //! text (`sameUml`).
 
+use std::collections::BTreeMap;
+
 use serde_json::{Map, Value};
 
 use crate::js;
@@ -121,24 +123,20 @@ fn among<'v>(list: &[&str], value: Option<&'v Value>) -> Option<&'v str> {
 /// The JavaScript object these entries make: keys that are array indices first, in the order of
 /// their numbers, then the others in the order they were set, a key set twice where it was first.
 pub fn js_object(entries: impl IntoIterator<Item = (String, Value)>) -> Fields {
-    let mut indices: Vec<(u32, String, Value)> = Vec::new();
+    let mut indices: BTreeMap<u32, (String, Value)> = BTreeMap::new();
     let mut named = Fields::new();
     for (key, value) in entries {
         match array_index(&key) {
-            Some(n) => match indices.iter_mut().find(|(m, _, _)| *m == n) {
-                Some(slot) => slot.2 = value,
-                None => indices.push((n, key, value)),
-            },
+            Some(n) => {
+                indices.insert(n, (key, value));
+            }
             None => {
                 named.insert(key, value);
             }
         }
     }
-    indices.sort_by_key(|(n, _, _)| *n);
     let mut out = Fields::new();
-    for (_, key, value) in indices {
-        out.insert(key, value);
-    }
+    out.extend(indices.into_values());
     out.extend(named);
     out
 }
@@ -387,7 +385,8 @@ pub fn tidy_tagged_values(value: Option<&Value>, stereotypes: &[Value]) -> Optio
                 Some((name, Value::String(written)))
             })
             .collect();
-        if !values.is_empty() {
+        // `kept[stereotype] = …`: a plain object takes no key of this name.
+        if !values.is_empty() && stereotype != "__proto__" {
             kept.push((stereotype.to_string(), Value::Object(js_object(values))));
         }
     }

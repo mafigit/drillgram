@@ -61,7 +61,7 @@ const UML_STRUCTURE_KEY: &[&str] = &[
 ];
 
 /// The nodes of an activity (`UML_ACTIVITY_NODES`), in the library's order.
-const UML_ACTIVITY_NODES: &[&str] = &[
+pub(crate) const UML_ACTIVITY_NODES: &[&str] = &[
     "Action",
     "CallBehaviorAction",
     "ObjectNode",
@@ -81,7 +81,7 @@ const UML_ACTIVITY_EDGES: &[&str] = &["ControlFlow", "ObjectFlow"];
 const KEY_MESSAGE_KINDS: &[&str] = &["sync", "async", "create", "destroy"];
 
 /// An interaction overview's nodes (`UML_INTERACTION_NODES`).
-const UML_INTERACTION_NODES: &[&str] = &["InteractionUse", "Interaction"];
+pub(crate) const UML_INTERACTION_NODES: &[&str] = &["InteractionUse", "Interaction"];
 
 /// The signs of a component diagram and a composite structure (`STRUCTURE_KEY_SIGNS`).
 const STRUCTURE_KEY_SIGNS: &[&str] = &[

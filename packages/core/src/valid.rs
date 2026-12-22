@@ -27,35 +27,35 @@ pub(crate) fn said(value: Option<&Value>) -> bool {
 }
 
 /// `optional`: absent, or said.
-fn optional(value: Option<&Value>) -> bool {
+pub(crate) fn optional(value: Option<&Value>) -> bool {
     value.is_none() || said(value)
 }
 
 /// `flag`: absent, or `true`.
-fn flag(value: Option<&Value>) -> bool {
+pub(crate) fn flag(value: Option<&Value>) -> bool {
     value.is_none_or(|v| *v == Value::Bool(true))
 }
 
 /// `isText`: a text with more than spaces, on as many lines as it likes.
-fn is_text(value: Option<&Value>) -> bool {
+pub(crate) fn is_text(value: Option<&Value>) -> bool {
     value
         .and_then(Value::as_str)
         .is_some_and(|text| !js::trim(text).is_empty())
 }
 
 /// Absent, or a text with more than spaces.
-fn absent_or_text(value: Option<&Value>) -> bool {
+pub(crate) fn absent_or_text(value: Option<&Value>) -> bool {
     value.is_none() || is_text(value)
 }
 
-fn among(list: &[&str], value: Option<&Value>) -> bool {
+pub(crate) fn among(list: &[&str], value: Option<&Value>) -> bool {
     value
         .and_then(Value::as_str)
         .is_some_and(|said| list.contains(&said))
 }
 
 /// Absent, or one of the list.
-fn absent_or_among(list: &[&str], value: Option<&Value>) -> bool {
+pub(crate) fn absent_or_among(list: &[&str], value: Option<&Value>) -> bool {
     value.is_none() || among(list, value)
 }
 
@@ -76,7 +76,7 @@ fn is_integer(value: Option<&Value>) -> bool {
 }
 
 /// `isTime`: a number, finite, not below 0.
-fn is_time(value: Option<&Value>) -> bool {
+pub(crate) fn is_time(value: Option<&Value>) -> bool {
     value
         .and_then(Value::as_f64)
         .is_some_and(|n| n.is_finite() && n >= 0.0)
@@ -90,12 +90,12 @@ fn made_of(value: Option<&Value>, ok: impl Fn(char) -> bool) -> bool {
 }
 
 /// `INTERACTION_ID`: `/^[A-Za-z0-9_-]+$/`.
-fn is_interaction_id(value: Option<&Value>) -> bool {
+pub(crate) fn is_interaction_id(value: Option<&Value>) -> bool {
     made_of(value, |c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
 /// `CONNECTION_ID` (`uml/constraint.ts`): `/^[A-Za-z0-9_.-]+$/`.
-fn is_connection_id(value: Option<&Value>) -> bool {
+pub(crate) fn is_connection_id(value: Option<&Value>) -> bool {
     made_of(value, |c| {
         c.is_ascii_alphanumeric() || c == '_' || c == '.' || c == '-'
     })
@@ -104,13 +104,13 @@ fn is_connection_id(value: Option<&Value>) -> bool {
 // ---------------------------------------------------------------------------------------------
 // UML (`uml/model.ts`)
 
-const UML_VISIBILITIES: &[&str] = &["public", "private", "protected", "package"];
-const PARAMETER_DIRECTIONS: &[&str] = &["in", "out", "inout"];
-const IMPORT_VISIBILITIES: &[&str] = &["public", "private"];
-const AGGREGATIONS: &[&str] = &["shared", "composite"];
-const CONNECTOR_KINDS: &[&str] = &["assembly", "delegation"];
+pub(crate) const UML_VISIBILITIES: &[&str] = &["public", "private", "protected", "package"];
+pub(crate) const PARAMETER_DIRECTIONS: &[&str] = &["in", "out", "inout"];
+pub(crate) const IMPORT_VISIBILITIES: &[&str] = &["public", "private"];
+pub(crate) const AGGREGATIONS: &[&str] = &["shared", "composite"];
+pub(crate) const CONNECTOR_KINDS: &[&str] = &["assembly", "delegation"];
 /// The parts only some metaclasses have (`PART_SAID`'s keys).
-const UML_PARTS: &[&str] = &[
+pub(crate) const UML_PARTS: &[&str] = &[
     "kind",
     "classifier",
     "slots",
@@ -658,8 +658,9 @@ pub fn sysml_sources_ok(ws: &Workspace) -> bool {
 // Interactions (`uml/interactions.ts`, `uml/interaction.ts`, `uml/timing.ts`)
 
 pub(crate) const MESSAGE_KINDS: &[&str] = &["sync", "async", "reply", "create", "destroy"];
-const INTERACTION_OPERATORS: &[&str] = &["alt", "opt", "loop", "par", "break", "critical", "ref"];
-const GATE_ENDS: &[&str] = &["from", "to"];
+pub(crate) const INTERACTION_OPERATORS: &[&str] =
+    &["alt", "opt", "loop", "par", "break", "critical", "ref"];
+pub(crate) const GATE_ENDS: &[&str] = &["from", "to"];
 
 /// `validateInteractions`: every interaction by an id, well formed, its lifelines boxes of the model.
 pub fn interactions_ok(ws: &Workspace) -> bool {

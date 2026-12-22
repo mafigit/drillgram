@@ -18,7 +18,8 @@ use serde_json::{Map, Value, json};
 use super::Stop;
 use super::pattern::{give_up, pattern};
 use crate::js::{inherited, is_space, length};
-use read::{Attributes, Child, Raw};
+pub(super) use read::Attributes;
+use read::{Child, Raw};
 
 /// The most characters a file's entities may make, all their uses together.
 const ENTITY_TEXT_LIMIT: usize = 10_000_000;
@@ -36,8 +37,7 @@ pub(super) struct Element {
     pub(super) attributes: Attributes,
     pub(super) children: Vec<usize>,
     pub(super) text: String,
-    /// The element it is in; the XMI reader, which stands on the same tree, goes up by it.
-    #[allow(dead_code)]
+    /// The element it is in.
     pub(super) parent: Option<usize>,
     /// What XMI says of it, in the order it does: `id`, `type` and `idref`.
     xmi: Vec<(&'static str, String)>,
@@ -46,6 +46,26 @@ pub(super) struct Element {
 impl Element {
     pub(super) fn attr(&self, name: &str) -> Option<&str> {
         self.attributes.get(name).map(String::as_str)
+    }
+
+    fn of_xmi(&self, what: &str) -> Option<&str> {
+        let mut said = self.xmi.iter();
+        said.find(|(one, _)| *one == what)
+            .map(|(_, said)| said.as_str())
+    }
+
+    /// `xmi:id`, or `xmi:uuid` without one.
+    pub(super) fn id(&self) -> Option<&str> {
+        self.of_xmi("id")
+    }
+
+    /// `xmi:type` without its prefix.
+    pub(super) fn said_type(&self) -> Option<&str> {
+        self.of_xmi("type")
+    }
+
+    pub(super) fn idref(&self) -> Option<&str> {
+        self.of_xmi("idref")
     }
 
     /// `id` is `xmi:id`, or `xmi:uuid` without one; `type` is `xmi:type` without its prefix.
@@ -376,7 +396,7 @@ struct Named {
     is_xmi: bool,
 }
 
-fn is_xmi_namespace(ns: &str) -> bool {
+pub(super) fn is_xmi_namespace(ns: &str) -> bool {
     let ns = ns.to_ascii_lowercase();
     ns.contains("omg.org/spec/xmi/") || ns.contains("schema.omg.org/spec/xmi")
 }

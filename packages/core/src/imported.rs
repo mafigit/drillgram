@@ -410,14 +410,42 @@ fn columns_valid(columns: &Value) -> bool {
 }
 
 /// Whether a boundary's members are elements, each once, in their order.
-fn members_in_order(diagram: &Diagram, members: &[&str]) -> bool {
-    let in_order: Vec<&str> = diagram
-        .elements
-        .iter()
-        .map(|e| e.id)
-        .filter(|id| members.contains(id))
-        .collect();
-    in_order == members
+pub(crate) fn in_order<'v>(elements: impl Iterator<Item = &'v str>, members: &[&str]) -> bool {
+    let named: HashSet<&str> = members.iter().copied().collect();
+    elements
+        .filter(|id| named.contains(id))
+        .eq(members.iter().copied())
+}
+
+/// The chains of boxes each inside the next, walked once each.
+#[derive(Default)]
+pub(crate) struct Chains<'v> {
+    ends: HashMap<&'v str, bool>,
+}
+
+impl<'v> Chains<'v> {
+    /// Whether the way out of a box ends: it stands inside itself by no way round, nor does a box
+    /// around it. `inside`: what a box stands in.
+    pub(crate) fn end(&mut self, id: &'v str, inside: impl Fn(&str) -> Option<&'v str>) -> bool {
+        let mut way = Vec::new();
+        let mut at = Some(id);
+        let ends = loop {
+            let Some(id) = at else {
+                break true;
+            };
+            // A box on this way is not said to end yet: met again, it is around itself.
+            if let Some(known) = self.ends.get(id) {
+                break *known;
+            }
+            self.ends.insert(id, false);
+            way.push(id);
+            at = inside(id);
+        };
+        for id in way {
+            self.ends.insert(id, ends);
+        }
+        ends
+    }
 }
 
 /// `validateDiagram`, for what a plain diagram has: whether the reference takes it.
@@ -445,6 +473,7 @@ pub(crate) fn is_valid(diagram: &Diagram) -> bool {
         }
     }
     let find = |id: &str| by_id.get(id).copied();
+    let mut chains = Chains::default();
     for element in &diagram.elements {
         if let Some(shape) = element.shape
             && (!among(BOX_SHAPES, Some(shape)) || !boxes::can_have_shape(element.kind))
@@ -457,17 +486,12 @@ pub(crate) fn is_valid(diagram: &Diagram) -> bool {
             return false;
         }
         if let Some(inside) = element.inside {
-            let Some(inside) = inside.as_str().filter(|id| ids.contains(id)) else {
+            if !inside.as_str().is_some_and(|id| ids.contains(id)) {
                 return false;
-            };
-            // Inside itself by no way round.
-            let mut above: HashSet<&str> = HashSet::from([element.id]);
-            let mut at = Some(inside);
-            while let Some(id) = at {
-                if !above.insert(id) {
-                    return false;
-                }
-                at = find(id).and_then(|e| e.inside).and_then(Value::as_str);
+            }
+            let around = |id: &str| find(id)?.inside?.as_str();
+            if !chains.end(element.id, around) {
+                return false;
             }
         }
         if let Some(instances) = element.instances
@@ -610,7 +634,7 @@ pub(crate) fn is_valid(diagram: &Diagram) -> bool {
         && (!is_element_id(boundary.id)
             || ids.contains(boundary.id)
             || !matches!(boundary.kind, "softwareSystem" | "container")
-            || !members_in_order(diagram, &boundary.members))
+            || !in_order(diagram.elements.iter().map(|e| e.id), &boundary.members))
     {
         return false;
     }
@@ -622,15 +646,18 @@ pub(crate) fn is_valid(diagram: &Diagram) -> bool {
             || ids.contains(enclosing.id)
             || enclosing.id == boundary.id
             || !matches!(enclosing.kind, "softwareSystem" | "container")
-            || !members_in_order(diagram, &enclosing.members)
-            || enclosing
+            || !in_order(diagram.elements.iter().map(|e| e.id), &enclosing.members)
+            || !enclosing
                 .members
                 .iter()
-                .any(|id| boundary.members.contains(id))
+                .copied()
+                .collect::<HashSet<_>>()
+                .is_disjoint(&boundary.members.iter().copied().collect())
         {
             return false;
         }
     }
+    let frame_ids: HashSet<&str> = diagram.frames.iter().map(|frame| frame.id).collect();
     for frame in &diagram.frames {
         if frame.style.is_some() && !among(GROUP_STYLES, frame.style) {
             return false;
@@ -640,7 +667,7 @@ pub(crate) fn is_valid(diagram: &Diagram) -> bool {
         }
         if frame
             .parent
-            .is_some_and(|parent| !diagram.frames.iter().any(|other| other.id == parent))
+            .is_some_and(|parent| !frame_ids.contains(parent))
         {
             return false;
         }
@@ -1907,6 +1934,15 @@ fn imported_ports(ws: &Workspace, view: View, free: &[&ModelObject]) -> View {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_way_out_of_a_box_that_comes_round_has_no_end_for_a_box_before_the_round_either() {
+        let around = HashMap::from([("a", "b"), ("b", "c"), ("c", "b"), ("d", "e"), ("f", "d")]);
+        let mut chains = Chains::default();
+        let ends = ["a", "b", "c", "d", "e", "f", "a"]
+            .map(|id| chains.end(id, |id| around.get(id).copied()));
+        assert_eq!(ends, [false, false, false, true, true, true, false]);
+    }
 
     /// What a text of SysML brings has no line of a kind that shows this whole: see js/__tests__/blocks.spec.ts.
     #[test]

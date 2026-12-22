@@ -7,11 +7,11 @@
 //! reference does what the core cannot say: the answer is then `{ "unported": why }`, never a guess.
 //! Read so far: every kind of diagram of Mermaid's (`mermaid/`) and of PlantUML's (`plantuml/`) that
 //! the reference reads, D2 (`d2/`), Docker Compose (`compose.rs`, its YAML in `yaml/`), Excalidraw's
-//! drawings (`excalidraw/`) and draw.io's diagrams (`drawio/`). The next reader (XMI) is a file or a
-//! folder beside them and a line in `read_text`; what they share is here: `pattern` (JavaScript's
-//! regular expressions), `sniff` (what a text is), `colours`, `members` (a classifier's features),
-//! `outline` (a communication diagram's interaction), `validate`, `report`, `xml` (an XML document,
-//! for draw.io and XMI) and `drawn` (figures kept as drawn).
+//! drawings (`excalidraw/`), draw.io's diagrams (`drawio/`) and XMI (`xmi/`), whose answer is
+//! another: it says where the boxes stood and counts what it left out. What they share is here:
+//! `pattern` (JavaScript's regular expressions), `sniff` (what a text is), `colours`, `members` (a
+//! classifier's features), `outline` (a communication diagram's interaction), `validate`, `report`,
+//! `xml` (an XML document, for draw.io and XMI) and `drawn` (figures kept as drawn).
 
 mod colours;
 mod compose;
@@ -28,6 +28,7 @@ mod report;
 mod sniff;
 mod turning;
 mod validate;
+mod xmi;
 mod xml;
 mod yaml;
 
@@ -203,6 +204,18 @@ fn quoted_start(text: &str) -> String {
     })
 }
 
+/// What is asked, or the answer to what cannot be.
+fn asked<T: for<'t> Deserialize<'t>>(input: &str) -> Result<T, String> {
+    serde_json::from_str(input).map_err(|error| {
+        let said = error.to_string();
+        // Half of a character of two, which JavaScript's text may hold.
+        if said.contains("surrogate") || said.contains("unexpected end of hex escape") {
+            return json!({ "unported": "a text with half of a character" }).to_string();
+        }
+        json!({ "error": said }).to_string()
+    })
+}
+
 /// What the tool `import_diagram` reads a text as: the reader of the format named or of what the
 /// text is, in the order it asks, then `readDiagramText`.
 fn read_text(format: &str, text: &str) -> Result<Read, Stop> {
@@ -256,16 +269,9 @@ pub fn read_json(input: &str) -> String {
         format: String,
         text: String,
     }
-    let asked: Asked = match serde_json::from_str(input) {
+    let asked: Asked = match asked(input) {
         Ok(asked) => asked,
-        Err(error) => {
-            let said = error.to_string();
-            // Half of a character of two, which JavaScript's text may hold.
-            if said.contains("surrogate") || said.contains("unexpected end of hex escape") {
-                return json!({ "unported": "a text with half of a character" }).to_string();
-            }
-            return json!({ "error": said }).to_string();
-        }
+        Err(answer) => return answer,
     };
     begin();
     let read = read_text(&asked.format, &asked.text);
@@ -278,6 +284,24 @@ pub fn read_json(input: &str) -> String {
         } = read;
         json!({ "diagram": diagram, "from": from, "left": left, "report": report })
     }))
+}
+
+/// `{text, interaction}` → `{read: {diagram, places, inside?, report}, words}`, `{refused: words}` or
+/// `{unported: why}`: XMI read for an import, with the words of its report; `interaction`: the
+/// file's interaction, for an open sequence diagram.
+pub fn xmi_json(input: &str) -> String {
+    #[derive(Deserialize)]
+    struct Asked {
+        text: String,
+        interaction: bool,
+    }
+    let asked: Asked = match asked(input) {
+        Ok(asked) => asked,
+        Err(answer) => return answer,
+    };
+    begin();
+    let read = xmi::read(&asked.text, asked.interaction);
+    answer(read.map(xmi::Xmi::answer))
 }
 
 /// An XML document → `{read: {ns, local, attributes, children, text, type?, id?, idref?}}`,
@@ -303,11 +327,16 @@ pub fn drawio_of_png_json(bytes: &[u8]) -> String {
 
 /// What a reading ends in, as the text that is answered.
 fn answered(read: Result<Value, Stop>) -> String {
+    answer(read.map(|read| json!({ "read": read })))
+}
+
+/// The same, of a reading whose answer is made already.
+fn answer(read: Result<Value, Stop>) -> String {
     if let Some(why) = given_up() {
         return json!({ "unported": why }).to_string();
     }
     match read {
-        Ok(read) => json!({ "read": read }),
+        Ok(answer) => answer,
         Err(Stop::Refused {
             words,
             line: Some(line),

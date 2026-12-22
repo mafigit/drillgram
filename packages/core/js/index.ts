@@ -379,12 +379,41 @@ export interface CoreImports {
    */
   read(format: string, text: string): { read: { diagram: unknown; from: string; left: string[]; report: string } } | { refused: string } | { unported: string }
   /**
+   * XMI read (`readXmiDiagram`), as the tool `import_diagram` reads the format `xmi`: an answer of its
+   * own, the reference's `XmiRead` whole, for it says where the boxes stood and counts what it left
+   * out, with the words of its report (`xmiReportText`). `interaction`: the file's interaction, for an
+   * open sequence diagram. Where the file is no XML, the refusal opens with its line.
+   */
+  xmi(text: string, interaction: boolean): { read: XmiRead; words: string } | { refused: string } | { unported: string }
+  /**
    * The text of the draw.io file a `.drawio.png` carries (`drawioOfPng`), for `read('drawio', …)`, or
    * why there is none. The PNG's bytes go across as they are: as text they would be a third larger.
    */
   drawioOfPng(png: Uint8Array): { read: string } | { refused: string } | { unported: string }
   /** An XML document as its tree (`parseXml` of `uml/xmiDom.ts`), as the readers of draw.io and XMI take it, or why it is none, with the line where the reference names one: to be compared on its own. */
   xml(text: string): { read: XmlElement } | { refused: string; line?: number } | { unported: string }
+}
+
+/** What reading XMI gives (`XmiRead` of the model). */
+export interface XmiRead {
+  diagram: unknown
+  /** Where the boxes on the diagram stood, by their ids in it; and those inside another box. */
+  places: Record<string, XmiPlace>
+  inside?: Record<string, XmiPlace>
+  report: {
+    flavour: string
+    elements: number
+    relationships: number
+    messages?: number
+    layout: 'umldi' | 'tool' | 'none'
+    notes: { count: number; what: string; how: string }[]
+  }
+}
+export interface XmiPlace {
+  x: number
+  y: number
+  width?: number
+  height?: number
 }
 
 /** An element of an XML document (`XmiElement`), without the way up. */
@@ -974,6 +1003,7 @@ interface CoreExports {
   sysml_view_edit(pointer: number, length: number): bigint
   sysml_diagram(pointer: number, length: number): bigint
   import_read(pointer: number, length: number): bigint
+  import_xmi(pointer: number, length: number): bigint
   import_drawio_png(pointer: number, length: number): bigint
   import_xml(pointer: number, length: number): bigint
   layout_snap(pointer: number, length: number): bigint
@@ -1229,6 +1259,7 @@ export async function loadCore(source: BufferSource | Response | PromiseLike<Res
     },
     imports: {
       read: (format, said) => answered(ask(core.import_read, { format, text: said })),
+      xmi: (said, interaction) => answered(ask(core.import_xmi, { text: said, interaction })),
       drawioOfPng: (png) => answered(ask(core.import_drawio_png, png)),
       xml: (said) => answered(ask(core.import_xml, said)),
     },

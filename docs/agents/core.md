@@ -59,7 +59,8 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    its format, to `corpus/out/imports/`. The D2 and the Compose files they read go to
    `corpus/out/d2/` and `corpus/out/compose/`.
    The drawings go to `corpus/out/excalidraw/` and `drawio/`, every XML document to `xml/`, every PNG
-   asked for its diagram to `png/` and every stream unpacked to `packed/`.
+   asked for its diagram to `png/` and every stream unpacked to `packed/`;
+   every XMI file, and whether its interaction was asked for, to `xmi/`.
    The scenes are a corpus of their own (#112): `pnpm scene:record` in `apps/web`, after this
    one, writes the scene of every view of every example and of every workspace of `corpus/out/`
    (`sceneOfView`, about 26,000, 1 GB with what follows, a minute) and its display list
@@ -234,6 +235,13 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    against `parseXml` (`xmlTexts.ts`, 20,000 documents, each broken once too), PNGs whole and broken
    against `drawioOfPng`, and DEFLATE streams of every kind of block, which are packed into a PNG,
    since what it says is what the stream unpacks to. `drawingLines.ts` holds the lines and refusals.
+   `js/__tests__/imports.xmi.spec.ts` does the same for XMI, against `answerXmi` and
+   `xmiReportText`: the diagram, the places, the report and its words, each file as it is and for
+   its interaction. The files (`xmiTexts.ts`): every one the tests read and the journeys open, other
+   tools' among them, what our own export writes of the corpus's views, some of each kind with their
+   layout, seeded ones as other tools write them, and all of them changed as XMI (an id, a type, a
+   property, an element moved) and broken as XML. `xmiLines.ts` holds a file for each line of the
+   report and each refusal, `validateDiagram`'s too.
 15. `js/__tests__/courses.spec.ts`: the functions of the courses' steps (`src/tutorial/`, below)
    against those in TypeScript. The web app's own specs of the C4 course's modules and of the
    fixture run in it as they are, each check, solution and pick they call asked of the core too;
@@ -1049,14 +1057,14 @@ Ported in slice 5 (`lesson.rs`, `src/tutorial/`): the tutorials, `list_tutorials
 
 `src/import/` reads what the tool `import_diagram` is given: text in, diagram and report out
 (`core.imports.read(format, text)`, `import_read` through the boundary). The diagram is what the
-reducer's `diagramImported` takes. The tool itself is not ported yet: it waits for the other
-languages. Read so far is every kind of diagram of Mermaid's
+reducer's `diagramImported` takes. The tool itself is not ported yet. Read is every kind of diagram of Mermaid's
 (`mermaid/`: C4, flowcharts, class, state and sequence diagrams, and the communication diagrams the
 export writes) and of PlantUML's (`plantuml/`: class and object diagrams, use cases, components and
 deployments, activities, sequence, state and timing diagrams), a file for each of the reference's, D2
 (`d2/`), Docker Compose (`compose.rs`), Excalidraw's drawings (`excalidraw/`: a file, a copy, a note of
 its plugin for Obsidian) and draw.io's diagrams (`drawio/`: a file, a copied model, an SVG that holds
-its file). A text of XMI is `{unported}`.
+its file). XMI (`xmi/`) has an answer of its own, `core.imports.xmi(text, interaction)`; named to
+`read` it is `{unported}`.
 
 **PlantUML's reader** takes a text named `plantuml` and one that opens with `@start…`, whatever the
 format named, as the tool does; only `xmi` and draw.io's come before it. Its answer has the shape of
@@ -1085,6 +1093,28 @@ diagram a `.drawio.png` carries is asked for first, `core.imports.drawioOfPng(by
 (`import_drawio_png`), and its text then read as `drawio`, as the dialog does. The bytes go across
 as they are: in JSON they would be base64, a third more, copied and decoded again.
 
+**XMI** (`xmi/`, `uml/xmiRead.ts` and what it uses) answers `{read: {diagram, places, inside?,
+report}, words}`: the reference's `XmiRead` whole, for it gives the places apart from the diagram and
+counts what it left out, and the words of that report. `interaction` asks for the file's interaction,
+as an open sequence diagram does. `tree.rs` is the file as the readers walk it (`XmiTree`), with
+every question they ask of an element; `elements.rs` what UML's elements are in Drillgram, in any
+file; `own.rs` reads Drillgram's own file, `foreign.rs` any other tool's, `interaction.rs` an
+interaction for both, `layout.rs` the places and the looks, `report.rs` counts. An element is its
+place in the document, so a walk over what is in it is a run of numbers, and what the reference looks
+for again and again (the gates of a name, the constraints of a relationship, the box of an id) is
+found once: a file of a megabyte takes a third of the time.
+
+- **What a file makes grow** is counted in `Tree`: the text copied out of it (a name that thousands of
+  features refer to) to 100 MB, the children looked through again for each reference to 200 million.
+  Beyond is `{unported}`.
+- **`{unported}`** besides is where the reference's engine throws, in words of its own: a state
+  invariant that constrains an element the file does not have, a metaclass extended in a profile that
+  is itself a reference to another file. And an element whose type, or a box of our own file whose id,
+  is the name of what every object of JavaScript has (`constructor`).
+- **Kept from the reference**: an id of another tool's box that is such a name has no place, though the
+  file says one; `xmi:id=""` is what a reference to nothing refers to; a relationship whose id the
+  file gives twice makes a file with a constraint on it refused ("is on two relationships").
+
 **The next reader** is a file or a folder beside these and a line in `read_text` (`mod.rs`),
 which asks what a text is in the order of the tool, then of `readDiagramText`. It gives a `Read` (the
 diagram as JSON built with `Fields`, in the order the reference sets its keys; what is left out, in
@@ -1092,13 +1122,13 @@ words; the language; the words of the report), or a `Stop`: refused, in the refe
 share: `pattern.rs`, `report.rs` (what is left out, one and more, and the words of the whole
 report), `sniff.rs` (what a text is), `colours.rs`, `members.rs` (attributes and operations of a
 classifier), `outline.rs` (the interaction a communication diagram keeps in a comment, D2's too)
-and `validate.rs` (`validateDiagram`); for drawings `drawn.rs` (figures kept as drawn, J181, text
+and `validate.rs` (`validateDiagram`, in its words and its order); for drawings `drawn.rs` (figures kept as drawn, J181, text
 that Markdown shows as it is, ids, the report) with `turning.rs` (`sin` and `cos` as V8 computes
 them, to the last bit); for files in XML `xml/` (below). Then it gets a spec, texts and lines of
 its own beside those of D2, on `importCompare.ts`.
 
-- **XML** (`xml/`, `parseXml` of `uml/xmiDom.ts`) is what draw.io's reader and the XMI reader to
-  come stand on: `xml::parse(text)` gives a `Document` of elements by their place, with namespace,
+- **XML** (`xml/`, `parseXml` of `uml/xmiDom.ts`) is what draw.io's reader and the XMI reader
+  stand on: `xml::parse(text)` gives a `Document` of elements by their place, with namespace,
   local name, attributes in order, text, children, parent and what XMI says of them, or the
   reference's refusal with its line. The reference's grammar is that of fast-xml-parser, whose
   answers are followed in code of our own: `check.rs` as its check for well-formedness, `read.rs` as

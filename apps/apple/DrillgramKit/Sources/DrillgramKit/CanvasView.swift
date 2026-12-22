@@ -21,6 +21,8 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
       scroll.zoomScale = 1
       content.removeFromSuperview()
       content = Tiles()
+      playVeil = nil
+      playDots = nil
       content.state = .init(scene: newValue, selected: nil, theme: theme)
       content.frame = CGRect(origin: .zero, size: newValue.bounds.size)
       content.backgroundColor = backgroundColor
@@ -55,6 +57,15 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   private var starting: (() -> Void)?
   private let haptic = UISelectionFeedbackGenerator()
   private let minimap = MinimapView()
+  /// While a flow is played: the veil that steps back all but the step, and the dots on its line.
+  private var playVeil: CAShapeLayer?
+  private var playDots: CAShapeLayer?
+
+  /// A panel over the canvas, in its points (a flow's steps): a fit keeps the cards clear of it,
+  /// as the web fits a flow beside its list of steps.
+  public var panel: CGRect? {
+    didSet { if panel != oldValue, fittedAt != nil { fit(animated: false) } }
+  }
 
   /// What kind of view is shown (`read_workspace`'s `kind`): a flow and an interaction have no minimap.
   public var kind: String? { didSet { updateMinimap() } }
@@ -94,6 +105,8 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     content.state.theme = theme
     content.layer.setNeedsDisplay()
     flow?.strokeColor = theme.ink
+    playDots?.strokeColor = theme.ink
+    playVeil?.fillColor = theme.paper.copy(alpha: 0.45)
     minimap.paint(in: theme)
   }
 
@@ -107,7 +120,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     minimap.frame = CGRect(x: bounds.maxX - safeAreaInsets.right - 12 - Minimap.size.width, y: safeAreaInsets.top + 12, width: Minimap.size.width, height: Minimap.size.height)
     defer { updateMinimap() }
     if fitted, let at = fittedAt, at != bounds.size, bounds.width > 0 { fit(animated: false); return }
-    if fitted { centre() }
+    if fitted, fittedAt == nil { centre() }
     guard !fitted, bounds.width > 0, scene.bounds.width > 0 else { return }
     fit(animated: false)
     fitted = true
@@ -117,12 +130,15 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   public func fit(animated: Bool) {
     guard bounds.width > 0, scene.bounds.width > 0 else { return }
     fittedAt = bounds.size
-    let fit = min(bounds.width / scene.bounds.width, bounds.height / scene.bounds.height, 1)
+    let free = room
+    let fit = min(free.width / scene.bounds.width, free.height / scene.bounds.height, 1)
     scroll.minimumZoomScale = min(fit, 0.05)
     let place = {
       self.scroll.zoomScale = fit
-      self.centre()
-      // From the top left of the view: the offset of the view before would push this one aside.
+      // In the middle of the room it has; from its top left, for the offset of the view before
+      // would push this one aside.
+      let size = self.content.frame.size
+      self.scroll.contentInset = UIEdgeInsets(top: free.minY + max(0, (free.height - size.height) / 2), left: free.minX + max(0, (free.width - size.width) / 2), bottom: 0, right: 0)
       self.scroll.contentOffset = CGPoint(x: -self.scroll.contentInset.left, y: -self.scroll.contentInset.top)
     }
     guard animated else { place(); thicken(); return }
@@ -162,6 +178,17 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   }
   public func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) { thicken() }
 
+  /// Where a fit puts the view: the canvas, or where a panel is the largest part of it beside the
+  /// panel that shows the view at the largest zoom.
+  private var room: CGRect {
+    guard let panel, panel.intersects(bounds) else { return bounds }
+    let w = bounds.width, h = bounds.height
+    let sides = [CGRect(x: 0, y: 0, width: panel.minX, height: h), CGRect(x: panel.maxX, y: 0, width: w - panel.maxX, height: h),
+                 CGRect(x: 0, y: 0, width: w, height: panel.minY), CGRect(x: 0, y: panel.maxY, width: w, height: h - panel.maxY)]
+    let zoom = { (r: CGRect) in min(r.width / self.scene.bounds.width, r.height / self.scene.bounds.height) }
+    return sides.filter { $0.width > 40 && $0.height > 40 }.max { zoom($0) < zoom($1) } ?? bounds
+  }
+
   private func centre() {
     let size = content.frame.size
     scroll.contentInset = UIEdgeInsets(top: max(0, (bounds.height - size.height) / 2), left: max(0, (bounds.width - size.width) / 2), bottom: 0, right: 0)
@@ -181,6 +208,84 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   /// A tap selects at once and a double tap opens: neither waits for the other.
   public func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
     gestureRecognizer.view === content && other.view === content
+  }
+
+  /// While a flow is played: the arrow keys go back (-1) and on (1), ahead of the scroll view,
+  /// which takes them to scroll. Escape is the panel's Stop (`.cancelAction`).
+  public var onStep: ((Int) -> Void)? {
+    // A press on the panel's buttons may have taken the keys: the canvas takes them back.
+    didSet { if onStep != nil, window != nil, !isFirstResponder { becomeFirstResponder() } }
+  }
+
+  public override var canBecomeFirstResponder: Bool { true }
+
+  public override func didMoveToWindow() {
+    super.didMoveToWindow()
+    if window != nil { becomeFirstResponder() }
+  }
+
+  public override var keyCommands: [UIKeyCommand]? {
+    guard onStep != nil else { return nil }
+    return [UIKeyCommand.inputLeftArrow, UIKeyCommand.inputRightArrow].map { input in
+      let command = UIKeyCommand(input: input, modifierFlags: [], action: #selector(stepped))
+      command.wantsPriorityOverSystemBehavior = true
+      return command
+    }
+  }
+
+  @objc private func stepped(_ command: UIKeyCommand) {
+    onStep?(command.input == UIKeyCommand.inputLeftArrow ? -1 : 1)
+  }
+
+  /// The step of a flow being played (J13), as the web plays it: its two cards and its line
+  /// brought out, the rest stepped back behind a veil of the canvas's paper (a card at 0.55, as
+  /// the web fades it), dots running along its line from where it starts; nil ends the play.
+  /// Layers over the tiles: no tile is drawn again.
+  public func play(from: String?, to: String?, step: Int?) {
+    playVeil?.removeFromSuperlayer()
+    playDots?.removeFromSuperlayer()
+    playVeil = nil
+    playDots = nil
+    content.played = from.flatMap { from in to.map { to in (Set([from, to]), step ?? 0) } }
+    content.updateElements()
+    guard let from, let to else { return }
+    let shift = CGAffineTransform(translationX: -scene.bounds.minX, y: -scene.bounds.minY)
+    let holes = CGMutablePath()
+    for id in [from, to] {
+      if let card = scene.cards.first(where: { $0.id == id }) { holes.addRoundedRect(in: card.frame.applying(shift).insetBy(dx: -4, dy: -4), cornerWidth: 16, cornerHeight: 16) }
+    }
+    let route = scene.route(from: from, to: to)
+    if let route, route.points.count > 1 {
+      let line = CGMutablePath()
+      line.addLines(between: route.points.map { $0.applying(shift) })
+      holes.addPath(line.copy(strokingWithWidth: 16, lineCap: .round, lineJoin: .round, miterLimit: 1))
+      if let box = route.labelBox { holes.addRect(box.applying(shift).insetBy(dx: -2, dy: -2)) }
+    }
+    let veil = CAShapeLayer()
+    veil.frame = CGRect(origin: .zero, size: scene.bounds.size)
+    veil.path = CGPath(rect: veil.frame, transform: nil).subtracting(holes.normalized())
+    veil.fillColor = theme.paper.copy(alpha: 0.45)
+    content.layer.addSublayer(veil)
+    playVeil = veil
+    guard let route, route.points.count > 1 else { return }
+    let dots = CAShapeLayer()
+    let path = CGMutablePath()
+    path.addLines(between: route.points.map { $0.applying(shift) })
+    dots.path = path
+    dots.fillColor = nil
+    dots.strokeColor = theme.ink
+    dots.lineCap = .round
+    content.layer.addSublayer(dots)
+    playDots = dots
+    thicken()
+    if !UIAccessibility.isReduceMotionEnabled {
+      let run = CABasicAnimation(keyPath: "lineDashPhase")
+      run.fromValue = dots.lineDashPattern.map { $0.reduce(0) { $0 + $1.doubleValue } } ?? 0
+      run.toValue = 0
+      run.duration = Motion(reduced: false).flow
+      run.repeatCount = .infinity
+      dots.add(run, forKey: "flow")
+    }
   }
 
   /// Selects a card and brings it into sight, as the web's search goes to it: where the whole card
@@ -404,11 +509,11 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     let zoom = max(scroll.zoomScale, 0.01), sharp = (window?.screen.scale ?? 2) * max(1, zoom)
     ring?.lineWidth = max(3, 2 / zoom)
     ring?.contentsScale = sharp
-    if let flow {
+    for dots in [flow, playDots].compactMap({ $0 }) {
       let width = max(3, 3 / zoom)
-      flow.lineWidth = width
-      flow.lineDashPattern = [NSNumber(value: Double(width) / 30), NSNumber(value: Double(width) * 4)]
-      flow.contentsScale = sharp
+      dots.lineWidth = width
+      dots.lineDashPattern = [NSNumber(value: Double(width) / 30), NSNumber(value: Double(width) * 4)]
+      dots.contentsScale = sharp
     }
   }
 }
@@ -435,6 +540,8 @@ final class Tiles: UIView {
   nonisolated private let lock = NSLock()
   nonisolated(unsafe) private var current = State(scene: Scene(workspace: try! .empty(), view: "", faces: nil), selected: nil, theme: .light)
   private var elements: [Scene.Hit: UIAccessibilityElement] = [:]
+  /// The cards of the step of a flow being played, and its number.
+  var played: (cards: Set<String>, step: Int)?
 
   /// Read on the threads that draw tiles, set on the main thread.
   nonisolated var state: State {
@@ -490,7 +597,10 @@ final class Tiles: UIView {
 
   func updateElements() {
     let selected = state.selected
-    for (id, element) in elements { element.accessibilityTraits = id == selected ? [.button, .selected] : .button }
+    for (id, element) in elements {
+      element.accessibilityTraits = id == selected ? [.button, .selected] : .button
+      if case .card(let card) = id { element.accessibilityValue = played.flatMap { $0.cards.contains(card) ? "In step \($0.step)" : nil } }
+    }
   }
 }
 /// The minimap (J45): the scene's cards as grey boxes, the selected one in the primary colour,

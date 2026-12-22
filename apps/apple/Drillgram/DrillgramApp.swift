@@ -35,6 +35,10 @@ struct WorkspaceScreen: View {
   @State private var notices = false
   @State private var searching = false
   @State private var lensing = false
+  /// The step of the flow open being played, by its place; nil while it is not played.
+  @State private var playing: Int?
+  /// Where the steps of a flow stand over the canvas, which a fit keeps the cards clear of.
+  @State private var panel: CGRect?
   @State private var keying = false
   /// The format of the file being made to share, while it is made.
   @State private var sharing: String?
@@ -46,13 +50,24 @@ struct WorkspaceScreen: View {
     NavigationStack {
       ZStack(alignment: .topTrailing) {
         if let scene {
-          Canvas(scene: scene, kind: shown?.kinds[view], selected: $selected, fits: fits, reveal: reveal) { open($0) }
+          Canvas(scene: scene, kind: shown?.kinds[view], selected: $selected, fits: fits, reveal: reveal, played: played, panel: shown?.kinds[view] == "flow" ? panel : nil, step: { by in
+            guard let at = playing, let count = shown?.flows[view]?.count else { return }
+            playing = by == 0 ? nil : min(max(at + by, 0), count - 1)
+          }) { open($0) }
         } else {
           ProgressView("Opening the example").frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         if let opening { ProgressView("Opening \(opening)").padding().background(.background, in: RoundedRectangle(cornerRadius: 12)).frame(maxWidth: .infinity, maxHeight: .infinity) }
         if let failed { ErrorCard(text: failed) { self.failed = nil } }
       }
+      .overlay(alignment: compact ? .bottom : .topTrailing) {
+        if let shown, shown.kinds[view] == "flow" {
+          FlowPanel(steps: shown.flows[view] ?? [], names: names, compact: compact, playing: $playing)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("canvas")) } action: { panel = $0 }
+            .onDisappear { panel = nil }
+        }
+      }
+      .coordinateSpace(.named("canvas"))
       // Where the bar is narrow, the menu of the crumbs says it instead.
       .navigationTitle(compact ? "" : title)
       .navigationBarTitleDisplayMode(.inline)
@@ -209,6 +224,8 @@ struct WorkspaceScreen: View {
         done()
         guard number > answered else { return }
         answered = number
+        // Another view ends the play, as on the web.
+        if now.view != shown?.view { playing = nil }
         self.session = session
         if let name { self.name = name }
         shown = now
@@ -298,6 +315,17 @@ struct WorkspaceScreen: View {
     guard let session, let workspace else { return }
     let name = workspace.model.objects.first { $0.id == box }?.name ?? box
     ask(failing: { "\(name) did not open: \(said($0))" }) { (session, try await session.open(inside: box), nil) }
+  }
+
+  /// The step being played: its ends and its number.
+  private var played: Canvas.Played? {
+    guard let at = playing, let steps = shown?.flows[view], steps.indices.contains(at), let from = steps[at].from, let to = steps[at].to else { return nil }
+    return Canvas.Played(from: from, to: to, step: steps[at].number)
+  }
+
+  /// The boxes' names by their ids.
+  private var names: [String: String] {
+    Dictionary(workspace?.model.objects.map { ($0.id, $0.name) } ?? [], uniquingKeysWith: { a, _ in a })
   }
 
   private var selectedCard: Workspace.Box? {
@@ -539,6 +567,103 @@ struct KeyPanel: View {
   }
 }
 
+/// The steps of a flow (the web's FlowSteps.vue, J13), and "Play flow", which goes through them:
+/// the step's words said in a status, on and back with the buttons or the arrow keys, Escape stops.
+struct FlowPanel: View {
+  let steps: [Session.Step]
+  let names: [String: String]
+  let compact: Bool
+  @Binding var playing: Int?
+  @State private var folded = false
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      HStack {
+        Button { folded.toggle() } label: {
+          HStack(spacing: 4) {
+            Text("Steps").font(.headline)
+            Image(systemName: "chevron.up").font(.caption).rotationEffect(.degrees(folded ? 180 : 0)).accessibilityHidden(true)
+          }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Steps")
+        .accessibilityHint(folded ? "Shows the steps." : "Folds the steps away.")
+        Spacer()
+        if playing == nil {
+          Button("Play flow", systemImage: "play.fill") { playing = 0 }
+            .buttonStyle(.bordered)
+            .disabled(steps.isEmpty)
+            .accessibilityIdentifier("Play flow")
+        }
+      }
+      if let at = playing, steps.indices.contains(at) {
+        let step = steps[at], said = words(step), between = ends(step)
+        VStack(alignment: .leading, spacing: 2) {
+          Text("Step \(step.number) of \(steps.count)").font(.caption).foregroundStyle(.secondary)
+          Text(said).font(.body.weight(.medium))
+          Text(between).font(.caption).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Step \(step.number) of \(steps.count). \(said). \(between)")
+        .accessibilityAddTraits([.isStaticText, .updatesFrequently])
+        .accessibilityIdentifier("Flow step")
+        HStack {
+          Button("Previous step", systemImage: "chevron.left") { playing = at - 1 }
+            .labelStyle(.iconOnly)
+            .disabled(at == 0)
+          Button("Next step", systemImage: "chevron.right") { playing = at + 1 }
+            .labelStyle(.iconOnly)
+            .disabled(at == steps.count - 1)
+          Spacer()
+          Button("Stop", systemImage: "stop.fill") { playing = nil }
+            .keyboardShortcut(.cancelAction)
+            .accessibilityLabel("Stop playing")
+        }
+        .buttonStyle(.bordered)
+      }
+      if !folded {
+        if steps.isEmpty {
+          Text("No steps yet.").foregroundStyle(.secondary)
+        } else {
+          ScrollView {
+            VStack(alignment: .leading, spacing: 2) {
+              ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
+                Text("\(step.number). \(words(step))")
+                  .frame(maxWidth: .infinity, alignment: .leading)
+                  .padding(.horizontal, 6).padding(.vertical, 4)
+                  .background(playing == i ? Color.accentColor.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                  .accessibilityAddTraits(playing == i ? .isSelected : [])
+              }
+            }
+          }
+          .frame(maxHeight: compact ? 120 : 260)
+        }
+      }
+    }
+    .padding(12)
+    .frame(width: compact ? nil : 320)
+    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+    .accessibilityElement(children: .contain)
+    .accessibilityIdentifier("Flow")
+    .padding(12)
+    .onChange(of: playing) { _, now in
+      guard let now, steps.indices.contains(now) else { return }
+      AccessibilityNotification.Announcement("Step \(steps[now].number) of \(steps.count). \(words(steps[now]))").post()
+    }
+  }
+
+  /// A step's words and its technology: "Loads the basket [RESP]".
+  func words(_ step: Session.Step) -> String {
+    step.technology.map { "\(step.text) [\($0)]" } ?? step.text
+  }
+
+  /// Between which cards, in its direction: "Checkout to Basket".
+  func ends(_ step: Session.Step) -> String {
+    guard let from = step.from, let to = step.to else { return "" }
+    return "\(names[from] ?? from) to \(names[to] ?? to)"
+  }
+}
+
 /// The search's field and what it finds (the web's `ObjectSearch.vue`): every box on a view, by a
 /// part of its name, where it is when that is another view; a tap goes to it.
 struct SearchPanel: View {
@@ -596,9 +721,16 @@ struct Canvas: UIViewRepresentable {
   /// A card to select and bring into sight, again each time its count grows.
   struct Reveal: Equatable { let card: String; let count: Int }
   let reveal: Reveal?
+  /// The step of a flow being played: its two cards and its number.
+  struct Played: Equatable { let from: String; let to: String; let step: Int }
+  let played: Played?
+  /// A panel over the canvas that a fit keeps clear.
+  let panel: CGRect?
+  /// The keys while a flow is played: -1 back, 1 on, 0 stop.
+  var step: ((Int) -> Void)? = nil
   let open: (String) -> Void
 
-  final class Coordinator { var fits = 0; var reveal = 0 }
+  final class Coordinator { var fits = 0; var reveal = 0; var played: Played? }
   func makeCoordinator() -> Coordinator { Coordinator() }
 
   func makeUIView(context: Context) -> CanvasView {
@@ -614,7 +746,16 @@ struct Canvas: UIViewRepresentable {
   func updateUIView(_ view: CanvasView, context: Context) {
     if view.kind != kind { view.kind = kind }
     // A new scene is a new picture: another view, or the same through another lens.
-    if view.scene.picture !== scene.picture || view.scene.cards != scene.cards || view.scene.lines != scene.lines { view.show(scene) }
+    if view.scene.picture !== scene.picture || view.scene.cards != scene.cards || view.scene.lines != scene.lines {
+      view.show(scene)
+      context.coordinator.played = nil
+    }
+    view.onStep = played == nil ? nil : step
+    if view.panel != panel { view.panel = panel }
+    if context.coordinator.played != played {
+      context.coordinator.played = played
+      view.play(from: played?.from, to: played?.to, step: played?.step)
+    }
     view.onSelect = { selected = $0 }
     view.onOpen = open
     if context.coordinator.fits != fits {

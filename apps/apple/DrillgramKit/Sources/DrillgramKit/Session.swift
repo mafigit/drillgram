@@ -67,6 +67,22 @@ public actor Session {
     public let kinds: [String: String]
     /// How the reader looks at it.
     public let lens: Lens
+    /// The steps of each flow, by its view, as the core reads them.
+    public let flows: [String: [Step]]
+  }
+
+  /// A step of a flow (`read_workspace`'s `steps`, `stepsOf`): its number, its words, its
+  /// technology, and the boxes at its ends in its direction, a reply's the other way round.
+  public struct Step: Decodable, Sendable, Equatable {
+    public let number: Int
+    public let text: String
+    public let technology: String?
+    public let from: String?
+    public let to: String?
+
+    public init(number: Int, text: String, technology: String?, from: String?, to: String?) {
+      self.number = number; self.text = text; self.technology = technology; self.from = from; self.to = to
+    }
   }
 
   private let handle: Int
@@ -147,16 +163,17 @@ public actor Session {
     }
     let shown = try Workspace(json: opened), viewId = try JSONDecoder().decode(String.self, from: id)
     let read = try views()
-    return Shown(workspace: shown, view: viewId, crumbs: try Core.breadcrumb(of: viewId, in: shown), titles: read.titles, kinds: read.kinds, lens: lens)
+    return Shown(workspace: shown, view: viewId, crumbs: try Core.breadcrumb(of: viewId, in: shown), titles: read.titles, kinds: read.kinds, lens: lens, flows: read.flows)
   }
 
   /// The title and the kind of each view, as `read_workspace` gives them.
-  private func views() throws -> (titles: [String: String], kinds: [String: String]) {
-    struct View: Decodable { let id: String; let title: String; let kind: String }
+  private func views() throws -> (titles: [String: String], kinds: [String: String], flows: [String: [Step]]) {
+    struct View: Decodable { let id: String; let title: String; let kind: String; let steps: [Step]? }
     struct Read: Decodable { let views: [View] }
     let read = try JSONDecoder().decode(Read.self, from: try tool("read_workspace"))
     return (Dictionary(read.views.map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a }),
-            Dictionary(read.views.map { ($0.id, $0.kind) }, uniquingKeysWith: { a, _ in a }))
+            Dictionary(read.views.map { ($0.id, $0.kind) }, uniquingKeysWith: { a, _ in a }),
+            Dictionary(read.views.compactMap { view in view.steps.map { (view.id, $0) } }, uniquingKeysWith: { a, _ in a }))
   }
 
   /// An entry of the key: its id (`kind:person`), its words, and what the workspace says it means.

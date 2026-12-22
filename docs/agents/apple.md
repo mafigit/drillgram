@@ -11,7 +11,7 @@ the core's ([core.md](core.md)).
 | `core/` | `drillgram-apple-core`: `packages/core` as a static library. One C function, `dg_ask(name, request)`, a function of the core by name with UTF-8 JSON in and out, the same functions as the web's (`packages/core/js/index.ts`), the scene's among them (`scene_of_view`, `lines_of_view`, `box_shape`, #116) text layout's (`text_layout`, `text_roles`, #116) and the display list's (`display_list`, `plain_lines`, #116) and a session's (`session_open`, `session_set`, `session_state`, `session_tool`, `session_tools`, `session_kept`, `session_free`, #119; a handle, as a history's, is kept by the thread that opened it) and a step of a course (`tutorial_step`, #119; not used yet either; the course file the core needs for it and for the tutorials' tools, `pkg/courses.json` of `courses:write`, is kept by the thread it was given on); and one of its own, `open_view` (`{workspace, view}` → `{workspace, viewId}`, the view opened as `Session::opened` opens it: a session gives the history's workspace, not the view opened in it); `dg_free` gives the answer back. The WebAssembly exports pack a pointer into 32 bits and are not used. |
 | `bin/build-core` | Builds `build/DrillgramCore.xcframework` (iPad, its simulator, the Mac). Not committed. |
 | `bin/icons` | Puts the web's icons and their notice into `build/icons` (`icons.mjs`). Not committed. |
-| `DrillgramKit/` | Swift package. `Core` asks the core (an event, a drill into a box, the breadcrumb, a workspace's file read and its log played); `Session` is a session of the core, the app's way to it; `Search` what the search finds; `Lens` how the reader looks; `Export` a view as PNG and PDF; `Minimap` the minimap's rules; `Workspace` keeps the JSON as the core wrote it and reads some fields; `Scene` is what a view shows and what a tap finds; `Picture` reads the core's display list into paths, colours and Core Text runs, `Painter` paints it on a `Surface` (a Core Graphics context, or a test's record of the calls); `Faces` the fonts, `Palette` and `Theme` the colours, `SVGPath` a path's `d`, `Icon` an icon's SVG and `Icons` the icons the app carries; `CanvasView` shows it in tiles. |
+| `DrillgramKit/` | Swift package. `Core` asks the core (an event, a drill into a box, the breadcrumb, a workspace's file read and its log played); `Session` is a session of the core, the app's way to it; `Search` what the search finds; `Lens` how the reader looks; `Export` a view as PNG and PDF; `Minimap` the minimap's rules; `Session.Step` and `Scene.route` what playing a flow reads; `Workspace` keeps the JSON as the core wrote it and reads some fields; `Scene` is what a view shows and what a tap finds; `Picture` reads the core's display list into paths, colours and Core Text runs, `Painter` paints it on a `Surface` (a Core Graphics context, or a test's record of the calls); `Faces` the fonts, `Palette` and `Theme` the colours, `SVGPath` a path's `d`, `Icon` an icon's SVG and `Icons` the icons the app carries; `CanvasView` shows it in tiles. |
 | `Drillgram/`, `Drillgram.xcodeproj` | The app (SwiftUI around the canvas). The project is written by hand, its groups follow the folders; the shared scheme is `Drillgram`. |
 | `Drillgram-Info.plist` | Merged into the generated Info.plist: JSON files (a `.drillgram.json` is one; a type cannot name a two-part extension) open in the app from Files. |
 | `DrillgramUITests/` | Its journeys, XCUITest. |
@@ -183,6 +183,21 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   scene, in the scene's units; a pan or a zoom only moves that picture and the veil. A tap brings
   the middle of the view there, a drag carries the part on screen along; the zoom stays. The frame
   is the core's scene's `boundary`.
+- Playing a flow (the web's J13, FlowSteps.vue): on a view whose kind is `flow` its steps stand
+  in a panel (top right; at the bottom where the bar is compact) as the core reads them
+  (`read_workspace`'s `steps`: number, words, technology, the boxes at its ends in its direction),
+  with "Play flow". Playing says "Step 1 of 5", the step's words and its ends in a status
+  (`Flow step`, announced to VoiceOver), marks the step in the list, and on the canvas brings out
+  its two cards and its line: the line is the core's scene's whose ends lie in those cards
+  (`Scene.route`, as the scene names no box), the rest stepped back behind a veil of the paper at
+  0.45 (a card at 0.55 as the web fades it; the web fades a line to 0.35, here 0.55 too), dots
+  running on the line, layers over the tiles. A played card's element says "In step 1". On and
+  back with the buttons or the arrow keys (key commands of the canvas, ahead of the scroll view,
+  which takes the arrows to scroll), Stop or Escape (`.cancelAction`) ends it, and so does another
+  view, as on the web, which plays a flow on its own view only. XCUITest's Escape does not reach
+  the app on the simulator (its arrows do, 2026-12-22, three tries): Escape is not in a journey.
+  A fit keeps the cards clear of the panel (`CanvasView.panel`: the largest part of the canvas
+  beside it), as the web fits a flow beside its list of steps.
 - A view fitted and untouched since (no drag, pinch or search) is fitted again when the canvas
   changes its size, turned on its side or back; one the reader moved keeps where it is.
 - A workspace's file opens from Files ("Open in", `onOpenURL`) or "Open a file" in the bar (the

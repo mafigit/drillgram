@@ -42,6 +42,27 @@ public struct Scene: Sendable {
 
   public enum Hit: Hashable, Sendable { case card(String), line(String) }
 
+  /// A line as the core's scene draws it: its route, its words, the box they are drawn in. On a
+  /// flow, the line of its steps between two cards one way round ("1. Reads the basket").
+  public struct Route: Sendable, Equatable {
+    public let points: [CGPoint]
+    public let label: String?
+    public let labelBox: CGRect?
+  }
+
+  /// Every line of the core's scene.
+  public let routes: [Route]
+
+  /// The line from one card to another, by where it starts and ends: the core's scene names no box.
+  public func route(from: String, to: String) -> Route? {
+    guard let a = cards.first(where: { $0.id == from })?.frame.insetBy(dx: -2, dy: -2),
+          let b = cards.first(where: { $0.id == to })?.frame.insetBy(dx: -2, dy: -2) else { return nil }
+    return routes.first { route in
+      guard let first = route.points.first, let last = route.points.last else { return false }
+      return a.contains(first) && b.contains(last)
+    }
+  }
+
   /// The size of a card no one has resized (`CARD` in packages/model).
   public static let card = CGSize(width: 220, height: 120)
 
@@ -62,7 +83,7 @@ public struct Scene: Sendable {
   /// there are none) and the icons the app carries. Its cards are those the core's scene shows.
   public init(workspace: Workspace, view id: String, faces: Faces? = Faces.bundled, icons: Icons? = Icons.bundled, lens: Lens = Lens()) {
     guard let view = workspace.views.first(where: { $0.id == id }) else {
-      cards = []; lines = []; bounds = .zero; scope = nil; frame = nil; picture = nil; failure = nil; grid = Grid(cards: [], lines: []); return
+      cards = []; lines = []; routes = []; bounds = .zero; scope = nil; frame = nil; picture = nil; failure = nil; grid = Grid(cards: [], lines: []); return
     }
     scope = view.scope
     let boxes = Dictionary(workspace.model.objects.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -76,7 +97,7 @@ public struct Scene: Sendable {
       guard shown.contains(c.id), boxes[c.from] != nil, let a = frames[c.from], let b = frames[c.to] else { return nil }
       return Line(id: c.id, from: c.from, to: c.to, label: c.label, points: Scene.between(a, b))
     }
-    var picture: Picture?, failure: String?, boundary: CGRect?
+    var picture: Picture?, failure: String?, boundary: CGRect?, routes: [Route] = []
     if let faces {
       do {
         let input = try lens.input(in: workspace)
@@ -86,11 +107,12 @@ public struct Scene: Sendable {
         cards = Scene.shown(cards, seen: seen.cards)
         boundary = seen.boundary.map { CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height) }
         let left = Set(cards.map(\.id))
-        lines = try Scene.routed(lines.filter { left.contains($0.from) && left.contains($0.to) }, connectors: seen.connectors, frames: frames, faces: faces)
+        (lines, routes) = try Scene.routed(lines.filter { left.contains($0.from) && left.contains($0.to) }, connectors: seen.connectors, frames: frames, faces: faces)
       } catch { failure = "\(error)" }
     }
     self.cards = cards
     self.frame = boundary
+    self.routes = routes
     self.lines = lines
     self.picture = picture
     self.failure = failure
@@ -131,9 +153,9 @@ public struct Scene: Sendable {
 
   /// The lines along the routes of the core's scene, their labels in the boxes the core draws them
   /// in (`labelSize`: the label's width in the role `label`, 6 px each side, 22 high).
-  static func routed(_ lines: [Line], connectors: [Connector], frames: [String: CGRect], faces: Faces) throws -> [Line] {
+  static func routed(_ lines: [Line], connectors: [Connector], frames: [String: CGRect], faces: Faces) throws -> ([Line], [Route]) {
     let measure = Core.measuredWith(faces)
-    let labels = Array(Set(lines.compactMap(\.label).filter { !$0.isEmpty }))
+    let labels = Array(Set((lines.compactMap(\.label) + connectors.compactMap(\.label)).filter { !$0.isEmpty }))
     var widths: [String: CGFloat] = [:]
     if !labels.isEmpty {
       let asks = try JSONSerialization.data(withJSONObject: labels.map { ["op": "width", "role": "label", "text": $0] })
@@ -141,8 +163,13 @@ public struct Scene: Sendable {
       guard let all = said["answers"] as? [Double], all.count == labels.count else { throw CoreError(said) }
       for (label, width) in zip(labels, all) { widths[label] = CGFloat(width) }
     }
+    let box = { (label: String?, at: XY?) -> CGRect? in
+      guard let label, let width = widths[label], let at else { return nil }
+      return CGRect(x: at.x - width / 2 - 6, y: at.y - 11, width: width + 12, height: 22)
+    }
+    let routes = connectors.map { Route(points: $0.points.map { CGPoint(x: $0.x, y: $0.y) }, label: $0.label, labelBox: box($0.label, $0.labelAt)) }
     var taken = Set<Int>()
-    return lines.map { line in
+    return (lines.map { line in
       guard let from = frames[line.from]?.insetBy(dx: -2, dy: -2), let to = frames[line.to]?.insetBy(dx: -2, dy: -2) else { return line }
       let found = connectors.indices.first { i in
         let c = connectors[i]
@@ -153,11 +180,9 @@ public struct Scene: Sendable {
       taken.insert(i)
       var routed = line
       routed.points = connectors[i].points.map { CGPoint(x: $0.x, y: $0.y) }
-      if let label = line.label, let width = widths[label], let at = connectors[i].labelAt {
-        routed.labelBox = CGRect(x: at.x - width / 2 - 6, y: at.y - 11, width: width + 12, height: 22)
-      }
+      if line.label != nil { routed.labelBox = box(line.label, connectors[i].labelAt) }
       return routed
-    }
+    }, routes)
   }
 
   /// What a tap at a point hits: the card on top there, else a line within `slop`.

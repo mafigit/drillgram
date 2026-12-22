@@ -8,7 +8,7 @@ import { World, drained, scheduleOf } from '../../../../../packages/core/js/__te
 import { coreThere } from '../core'
 import { DIFFERS } from '../coreBeside'
 import { openCoreLog } from '../coreLog'
-import type { LogDeps, OpenLog, ServerEntry } from '../workspaceLog'
+import type { LogDeps, OpenLog, Problem, ServerEntry } from '../workspaceLog'
 
 // The model beside the core's log (lib/modelBeside.ts), as the journeys' build has it: it finds
 // nothing where the core is as it should be, whatever comes when, and every kind of difference.
@@ -45,7 +45,7 @@ async function opened(): Promise<OpenLog> {
     { seq: 3, entry: { id: 'c', type: 'comment', at: AT, event: { type: 'started', thread: 't', comment: 'c', view: ROOT_VIEW_ID, at: { x: 1, y: 2 }, author: 'Ann', text: 'Why?' } } },
   ]
   let made = 0
-  const deps: LogDeps = {
+  const deps: LogDeps<Problem> = {
     server: {
       read: async (after) => ({ head: 3, entries: entries.filter(({ seq }) => seq > after) }),
       append: () => new Promise(() => {}),
@@ -85,7 +85,7 @@ describe('the model beside the log of the core', () => {
     for (let seed = 1; seed <= 60 && told.length === 0; seed++) {
       const { steps, writers } = scheduleOf(seed, 120)
       const world = new World(async (deps) => {
-        const log = await openCoreLog(deps as LogDeps)
+        const log = await openCoreLog(deps as LogDeps<Problem>)
         // What the app does not use of a log.
         return Object.assign(Object.create(log), { onHistory: deps.onHistory, settled: async () => {} })
       }, writers)

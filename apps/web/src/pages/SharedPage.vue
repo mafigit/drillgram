@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { useEventListener } from '@vueuse/core'
 import { LoaderCircleIcon } from '@lucide/vue'
@@ -14,6 +14,7 @@ import { useCoreCard } from '../composables/useCoreCard'
 import { showError } from '../composables/useErrors'
 import { openSharedStore } from '../composables/useWorkspaceStore'
 import type { WorkspaceStore } from '../composables/useWorkspaceStore'
+import { CoreNotLoaded } from '../lib/core'
 import type { Problem } from '../lib/workspaceLog'
 
 // A workspace somebody else shares, opened by its link (J19): first who you are, then the
@@ -46,10 +47,17 @@ const store = shallowRef<WorkspaceStore>()
 const joining = ref(false)
 /** Why there is no session, when one was asked for. */
 const why = ref<Why>()
-/** The part of the app every workspace opens on did not load: the card says so, nobody was joined. */
-const { isMissing: isCoreMissing } = useCoreCard(() => void join())
+/** The core every workspace opens on did not load, and nobody was joined; or it cannot read this one, or broke. */
+const { missing: coreMissing, isMissing: isCoreMissing, isOfCore, anew: forgetCard, tryAgain: tryCoreAgain } = useCoreCard(() => void join(), () => {
+  leave()
+  store.value = undefined
+})
+
+/** The session was left because of the core. Else, where the core did not load, the form stays as it is. */
+const stopped = computed(() => (coreMissing.value instanceof CoreNotLoaded ? undefined : coreMissing.value))
 
 function said(problem: Problem) {
+  if (isOfCore(problem)) return
   if (problem === 'conflict') showError('Somebody else changed the workspace at the same moment. It is shown as it is now; your last change was not kept.')
   else if (problem === 'readOnly') showError('Only the one who shares the workspace can do that. Your change was taken back.')
 }
@@ -62,10 +70,12 @@ function ended(reason: 'bye' | 'lost') {
 async function join() {
   if (joining.value || name.value.trim() === '') return
   joining.value = true
+  forgetCard()
   try {
     // After the "#" of the link: the key of the session, which this browser tells no server.
     const ready = await openSharedStore(props.room, route.hash.slice(1), keepName(name.value), said, ended)
-    if (left) return ready.sharing.stop()
+    // Or its log is over already, before the editor was here to show it.
+    if (left || coreMissing.value) return ready.sharing.stop()
     store.value = ready
     why.value = undefined
   } catch (failure) {
@@ -93,7 +103,13 @@ useEventListener(window, 'pagehide', leave)
     <AppHeader />
     <main class="flex flex-1 items-start justify-center overflow-auto p-6 pt-[12vh]">
       <div class="bg-card flex w-full max-w-sm flex-col gap-4 rounded-xl border p-6 shadow-sm">
-        <template v-if="why">
+        <!-- Not the form: the press of Enter that the core broke over would send it. -->
+        <template v-if="stopped">
+          <h2 class="text-lg font-semibold tracking-tight">{{ stopped.title }}</h2>
+          <p class="text-muted-foreground text-sm leading-snug">{{ stopped.text }}</p>
+          <Button @click="tryCoreAgain">Try again</Button>
+        </template>
+        <template v-else-if="why">
           <h2 class="text-lg font-semibold tracking-tight">{{ WHY[why].title }}</h2>
           <p role="status" class="text-muted-foreground text-sm leading-snug">{{ WHY[why].text }}</p>
         </template>
@@ -103,7 +119,7 @@ useEventListener(window, 'pagehide', leave)
             Somebody shares a workspace with you. You change it together, in their browser: nothing of it is kept in yours. Your browser connects to theirs directly, so they and the others see your name and can see your IP address.
           </p>
         </template>
-        <form aria-label="Join" class="flex flex-col gap-3" :aria-busy="joining" @submit.prevent="join">
+        <form v-if="!stopped" aria-label="Join" class="flex flex-col gap-3" :aria-busy="joining" @submit.prevent="join">
           <label class="flex flex-col gap-1.5 text-sm font-medium">
             Your name
             <Input v-model="name" v-focus required maxlength="40" autocomplete="nickname" placeholder="As the others see you" class="h-9" />

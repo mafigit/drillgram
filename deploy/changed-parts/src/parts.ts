@@ -54,8 +54,9 @@ const RULES: readonly Rule[] = [
   // The licence texts of the core's crates: the Apple app shows them (its own check builds it), and
   // the web app's notices carry them as they are (`coreNotices` in apps/web/licences.vite.ts).
   { files: /^packages\/core\/crates\.txt$/, ...UNIT },
-  // The parts of the core the web app does not call: it keeps histories in the core beside its own
-  // (apps/web/src/lib/coreBeside.ts) and nothing else, and no module of the reducer uses these.
+  // The parts of the core the web app does not call: it keeps the log of the open workspace in the
+  // core (apps/web/src/lib/coreLog.ts) or histories beside its own (coreBeside.ts), and nothing
+  // else, and no module of the reducer uses these.
   // `parts.spec.ts` holds both.
   { files: new RegExp(`^packages/core/src/(${UNCALLED.join('|')})/`), ...UNIT },
   // The rest of the core runs beside the model in the journeys, which fail on a difference. It is

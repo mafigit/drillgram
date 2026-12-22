@@ -22,10 +22,20 @@ const SAYS = {
   unsupported: 'This browser does not run a part of Drillgram (WebAssembly): it is too old, or that is switched off for this site. Change that or take another browser, then try again.',
 }
 
-/** The core did not load. Its message is for the person at the page. */
-export class CoreNotLoaded extends Error {
+/**
+ * A workspace is not open because of the core. Its message is for the person at the page, on a card
+ * with "Try again" (useCoreCard.ts); `title` and `text` are what the page says in its place.
+ */
+export class CoreFailed extends Error {
   /** Another try on this page would end the same: the page has to be loaded anew. */
-  readonly needsNewPage: boolean
+  readonly needsNewPage: boolean = true
+  readonly title: string = 'The workspace did not open'
+  readonly text: string = 'Your diagrams are as you left them: a part of the app is missing, not of them.'
+}
+
+/** The core did not load. */
+export class CoreNotLoaded extends CoreFailed {
+  override readonly needsNewPage: boolean
 
   constructor(
     readonly why: keyof typeof SAYS,
@@ -116,6 +126,12 @@ async function loadWhileHere(): Promise<SmallCore> {
 }
 
 let loading: Promise<SmallCore> | undefined
+
+/** The core broke, and what it holds is not to be relied on: who asks next gets a new one. */
+export function dropCore(): void {
+  loading = undefined
+  state.value = 'none'
+}
 
 /**
  * The core, once it is there: at once when it is, else when it has loaded. Throws `CoreNotLoaded`

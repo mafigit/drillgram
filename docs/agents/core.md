@@ -8,56 +8,67 @@ shows, routes, the size of text and cards, the session and its commands. A clien
 text, takes input and talks to its platform.
 
 Until a layer is switched over, `packages/model` (TypeScript) is the reference and the core
-follows it. The app does not use the core yet for what it shows: it runs it beside the model, and a
-build can wait for it (both below).
+follows it. The app that ships does not hold the core yet. The journeys' builds run the open
+workspace's log on it, with the model beside it (both below).
 
-## Beside the model in the web app (#111)
+## Beside the model in the web app (#111, #119)
 
 Where the build says `VITE_CORE_BESIDE=1` (the builds the journeys run against, `e2e/serve` and
-`e2e/serve-browser`, and `pnpm dev`), the web app loads the core's small build ([below](#two-builds);
-`src/lib/core.ts`, put beside the model by `src/lib/coreLoad.ts`) and the editor's log (`lib/workspaceLog.ts`) takes its functions of the log from `src/lib/coreBeside.ts`:
-each `changeEntry`, `commentEntry`, `moveEntry`, `restoreEntry` and `replay` runs in the model
-and on the core's copy of the same history (`histories` in `js/index.ts`: histories the core keeps
-by handle, `src/histories.rs`; a history the model made without it is adopted, its log applied
-again), and the two are compared: the entry, where the editor is, the floor of undo, the log, the
-comments and the workspace shown. A difference, or a core that does not load, is an error on the
-console, and every journey fails on one (`coreAgrees` in `e2e/fixtures.ts`). So every journey checks
-the core in a real browser on every change it makes. The build that is shipped leaves the core
-out until the core is the truth: `build-only` and `build:browser` do not build it, the branch in
-`main.ts` that loads it is dead there, and `coreBeside.ts` takes even its comparison
-(`canonical`) in with the core, so nothing there needs `packages/core` to be built. `e2e/serve`,
-`e2e/serve-browser`, `dev` and the unit tests build the core first.
+`e2e/serve-browser`, and `pnpm dev`), one of the two makes the editor's history and the other checks
+it. A difference, or a core that does not load, is an error on the console, and every journey fails
+on one (`coreAgrees` in `e2e/fixtures.ts`). So every journey checks the core in a real browser on
+every change it makes. Which is which, `VITE_CORE_LOG` says:
+
+- **The log runs on the core** (`VITE_CORE_LOG=1`, the journeys' default): `src/lib/modelBeside.ts`
+  has the model check what the core shows. A log that is opened is replayed whole, with what waited in
+  the outbox. Each change, comment, step in the history and restore of this browser is made by the
+  model's function of the log, on what it made before. Compared are where the editor is, the log,
+  the comments and the workspace shown; and that the core shows something when the model changed
+  something, and only then. What comes otherwise (others' changes, one taken back, a history brought, a
+  clear) is checked along the log that is shown: the model applies each change of it to the state
+  before, and the workspaces are compared. Whose changes are shown in which order is the protocol's,
+  which it does not check: packages/core's `workspaceLog.spec.ts` does, by seeded schedules. So does
+  `lib/__tests__/modelBeside.spec.ts` for this check: the same schedules, and it has to find nothing.
+- **The log runs on the model** (`VITE_CORE_LOG` not set: `pnpm dev`, and the journeys with
+  `VITE_CORE_LOG=0`): `lib/workspaceLog.ts` takes its functions of the log from
+  `src/lib/coreBeside.ts`: each `changeEntry`, `commentEntry`, `moveEntry`, `restoreEntry` and `replay`
+  runs in the model and on the core's copy of the same history (`histories` in `js/index.ts`: histories
+  the core keeps by handle, `src/histories.rs`; a history the model made without it is adopted, its log
+  applied again; loaded by `src/lib/coreLoad.ts`), and the two are compared, the floor of undo too.
+
+The build that is shipped leaves both out: the branches that load them are dead there, and
+`coreBeside.ts` takes even its comparison (`canonical`) in with the core, so nothing there needs
+`packages/core` to be built. `e2e/serve`, `e2e/serve-browser`, `dev` and the unit tests build the core
+first.
 
 ## Loading it in the web app (#119)
 
-What the switch of the web app to the core (stage 3) needs before the log runs on it: the core
-arriving. Behind the build flag `VITE_CORE_LOG=1`, off in every build that ships, on in the journeys'
+Behind the build flag `VITE_CORE_LOG=1`, off in every build that ships, on in the journeys'
 (`VITE_CORE_LOG=0 pnpm test:e2e` runs them without). With it a workspace opens only once the core
-has loaded; what it shows is still the model's. J189 is the journey.
+has loaded, and on it ([below](#the-editors-log-on-the-core-119)). J189 is the journey.
 
 - **`src/lib/core.ts`** loads the small build, once for the page. `startCore()` in `main.ts` starts
   it. `coreThere()` gives a promise of it: at once when it is there. It throws `CoreNotLoaded`, whose
   `message` is for the person, and called again after that it loads again. `coreState`, a ref, is
-  `none`, `loading`, `there` or `failed`. There is no fall back to the model: one implementation is
-  the point.
-- **Whoever opens a workspace awaits it.** Today that is `openLogWithCore` in
-  `composables/useWorkspaceStore.ts`: it asks the server for the log meanwhile, gives that answer to
-  `openLog` as its first read, and pulls once afterwards, for the core may have taken long. Nothing is
-  made or written before the core is there. When `openLog` runs on the core it is to do the same
-  itself, `await coreThere()` in it, and `openLogWithCore` goes. `openSharedStore` awaits the core
-  before it joins: who cannot open the workspace is in nobody's session.
-- **The page** hands a `CoreNotLoaded` to `composables/useCoreCard.ts` (WorkspacePage, SharedPage),
-  which shows the card with "Try again". `needsNewPage` (the file went with an update of the site, a
-  sign-in in front ran out, no WebAssembly) makes that a page load, for another try on the same page
-  would end the same.
+  `none`, `loading`, `there` or `failed`. `dropCore()` lets go of one that broke: who asks next gets a
+  new one. There is no fall back to the model: one implementation is the point.
+- **Whoever opens a workspace awaits it**: `openCoreLog` (`src/lib/coreLog.ts`) asks the server for the
+  log meanwhile, opens on that answer, and pulls once afterwards if it had to wait, for the core may
+  have taken long. Nothing is made or written before the core is there. `openSharedStore` awaits the
+  core before it joins as well: who cannot open the workspace is in nobody's session.
+- **The page** hands every `CoreFailed` (`CoreNotLoaded`, and `CannotRead` and `CoreBroke` of coreLog.ts)
+  to `composables/useCoreCard.ts` (WorkspacePage, SharedPage), which shows the card with "Try again";
+  its `title` and `text` stand on the page. `needsNewPage` (the file went with an update of the site, a
+  sign-in in front ran out, no WebAssembly, a log for a later version) makes that a page load, for
+  another try on the same page would end the same.
 - **Broken in what the browser kept**: an address with a content hash is kept for good, so a broken
   file would be broken at every try. It is asked for anew past the browser's cache and the offline
   copy, once by itself, and the copy is mended.
 - **Old and new never meet**: the file's name carries its content's hash and stands in the code, so
   new code asks for its own core and the offline copy holds the pair it was built with.
 - **A build without it holds nothing of it**: `vite.config.ts` puts `lib/coreFile.none.ts` in the
-  place of `lib/coreFile.ts`, the one module that imports the `.wasm`, and packages/core need not be
-  built. `build-only` and `build:browser` build the small one (`bin/build small`) when a flag asks for
+  place of `@/lib/coreFile`, the one module that imports the `.wasm` and the core's code; imported by any
+  other name it would come along (`core.spec.ts` looks). packages/core need not be built. `build-only` and `build:browser` build the small one (`bin/build small`) when a flag asks for
   it. The viewer never holds it.
 - **To ship it**: `VITE_CORE_LOG=1` for `mise run cloudflare`, and `ARG VITE_CORE_LOG=1` in the root
   `Dockerfile` (today `docker build --build-arg VITE_CORE_LOG=1 .`). CI builds the image as it ships,
@@ -79,6 +90,26 @@ instead of 6.7), so `App.vue` says "Opening the workspace" until it does. The se
 Brotli's quick setting, 534 kB in 50 ms for the first who asks then, 489 kB since 2026-12-23
 ([Two builds](#two-builds)); the slowest one would make 427 kB of it (0.35 s on slow 4G) and takes
 some 3 s, so it would have to be made with the build.
+
+## The editor's log on the core (#119)
+
+`openLog` in `composables/useWorkspaceStore.ts` opens a log with `openCoreLog` (`src/lib/coreLog.ts`)
+where the build says `VITE_CORE_LOG=1`, else with `WorkspaceLog.open` (`src/lib/workspaceLog.ts`).
+Both take the same `LogDeps` and give the same `OpenLog`, so every way a workspace opens (with a
+server, in the browser, in a folder, as a guest) and all that asks the store works on either.
+`coreLog.ts` is `js/workspaceLog.ts` ([below](#the-log-of-a-workspace-120-stage-25)) with what the app
+says when the core cannot go on:
+
+| What | The change | The outbox and the log | The page |
+|---|---|---|---|
+| The core refuses a change (`odd`, `unported`; `ChangeRefused`) | Not made; the history is the object it was | As they were; the log goes on | A card, "Drillgram could not make this change. Everything is as it was."; an agent's tool or a dialog that asked (`dispatchSaved`) gets these words as its error |
+| The log that is opened holds what the core cannot read (`LogUnreadable`) | | Neither is touched | A card and "This workspace needs a newer Drillgram"; "Try again" loads the page (`CannotRead`) |
+| Such an entry arrives later (`onUnported`) | What is not written stays | The outbox stays; nothing is written any more | The same, and the editor closes |
+| The core breaks: a trap, or an answer that is none (`CoreBroken`, `onBroken`) | The one it broke over is lost: it was never in the outbox | The outbox stays as it was saved last | The editor closes, a card and "Drillgram had to stop" (`CoreBroke`); "Try again" opens the workspace on a new core, which sends what waits |
+
+What waits is sent when the workspace is opened again, by the ordinary rules: ids keep a change from
+being there twice, and what somebody else wrote first wins (`conflict`). A guest keeps no outbox, as
+without the core. A session is left before the editor closes. J191 is the journey.
 
 ## The rule: the reference decides
 
@@ -723,7 +754,8 @@ four times the work. A new search or pass through all boxes, lines or views call
 `src/workspace_log.rs` is `WorkspaceLog` (apps/web `lib/workspaceLog.ts`) as a state machine behind
 a handle: what to ask the server, when to wait, what to show. It asks nothing itself and has no
 clock and no ids. `js/workspaceLog.ts` is the client for the web, with the class's own interface;
-the web app does not use it yet (stage 3). A client in Swift is the same loop:
+the web app opens workspaces on it behind a flag ([above](#the-editors-log-on-the-core-119)). A client
+in Swift is the same loop:
 
 1. Ask the server for the log from 0, then load the outbox. `log_open` `{who?, head, entries,
    waiting?: {after, entries}}` gives `{log, shown, outputs, writing, looking}`, or `{unported}`.
@@ -781,7 +813,14 @@ to}`: `{says, deleted?}` of each, `deleted` what the chip with its Undo says of 
 from one state through the stretch, so the last change costs one state, not all before it.
 `words(from, to)` of js/workspaceLog.ts, as of apps/web's, asks for the changes that have none yet,
 once each: an undo, a redo and a delete ask for one, an agent's `read_history` for those it reads,
-and only the open history for all, then for each new one. `log_free` lets go of the log.
+and only the open history for all, then for each new one. `log_free` lets go of the log;
+js/workspaceLog.ts does it by itself once nobody holds the log any more (a `FinalizationRegistry`), for
+a page that is left has no last moment of its own.
+
+After a trap the core's memory is as the panic left it. js/workspaceLog.ts then asks nothing more of
+it: it tells `onBroken` once, who waits for a confirmation hears `false`, `clear` is refused, and the
+outbox stays as it was saved last. Outputs not carried out yet are dropped. A client in Swift never
+gets there: a panic ends the app, and the next start reads the outbox.
 
 Measured in Node on 2026-12-22, at 1,000 changes, median of 100 (the reference in brackets): a
 change of 190 boxes 0.4 ms (0.15), with its answer 0.5 (0.3), another's 0.8 (0.2), 9 kB across. On 1.5 MB, 4,000 boxes:

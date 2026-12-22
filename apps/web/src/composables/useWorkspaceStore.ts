@@ -9,10 +9,11 @@ import { hostSharing, joinSharing } from '../collab/sharing'
 import type { HostSharing, Sharing } from '../collab/sharing'
 import { api, ApiError, browserOnly } from '../lib/api'
 import type { SpaceRef, WorkspaceInfo } from '../lib/api'
-import { CORE_LOG, coreState, coreThere } from '../lib/core'
+import { CORE_LOG, coreThere } from '../lib/core'
+import { openCoreLog } from '../lib/coreLog'
 import { storedOutbox } from '../lib/outbox'
 import { WorkspaceLog, vouched } from '../lib/workspaceLog'
-import type { LogServer, Outbox, Problem, SentEntry } from '../lib/workspaceLog'
+import type { LogDeps, LogServer, OpenLog, Outbox, Problem, SentEntry } from '../lib/workspaceLog'
 import { useWorkspaces } from './useWorkspaces'
 import { useSession } from './useSession'
 
@@ -97,7 +98,7 @@ export function serverLog(workspaceId: string): LogServer {
 /**
  * Opens a workspace: reads its change log from the server, which is the truth about it, and
  * writes every change of the editor to it. Throws when the workspace cannot be read, and
- * `CoreNotLoaded` (lib/core.ts) when the core it opens on did not load.
+ * `CoreFailed` (lib/core.ts) when the core it opens on did not load or cannot read it.
  * `onRole`: with a server, the user's role in it changed while it is open; none: they are no
  * member any more.
  */
@@ -119,7 +120,7 @@ async function openLiveStore(workspaceId: string, onProblem: (problem: Problem) 
       return own.append(after, entries)
     },
   }
-  const [info, opened] = await Promise.all([api.get<WorkspaceInfo>(`/workspaces/${workspaceId}`), openLogWithCore(told, storedOutbox(workspaceId), onProblem, signedInName())])
+  const [info, opened] = await Promise.all([api.get<WorkspaceInfo>(`/workspaces/${workspaceId}`), openLog(told, storedOutbox(workspaceId), onProblem, signedInName())])
   live = liveSharing({
     workspace: workspaceId,
     onEntries: (after, entries) => opened.log.tentative(after, entries),
@@ -151,7 +152,7 @@ async function openOwnStore(workspaceId: string, onProblem: (problem: Problem) =
       return answer
     },
   }
-  const opened = await openLogWithCore(told, storedOutbox(workspaceId), onProblem)
+  const opened = await openLog(told, storedOutbox(workspaceId), onProblem)
   const { workspaces } = useWorkspaces()
   sharing = hostSharing({
     server: own,
@@ -165,7 +166,7 @@ async function openOwnStore(workspaceId: string, onProblem: (problem: Problem) =
  * Opens the workspace somebody else shares under a link, as their guest. Its log is the
  * host's: read and written through the connection to the host's browser, and nothing of it is
  * kept in this one. `key`: what the link has after its "#". `ended`: the session is over.
- * Throws `JoinFailed`, and `CoreNotLoaded` before anybody is joined.
+ * Throws `JoinFailed`, and `CoreFailed`: where the core did not load, before anybody is joined.
  */
 export async function openSharedStore(
   room: string,
@@ -187,42 +188,19 @@ export async function openSharedStore(
   }
 }
 
-type Opened = { log: WorkspaceLog; history: ShallowRef<History> }
+type Opened = { log: OpenLog; history: ShallowRef<History> }
 
-/** Reads a log and keeps the editor's history of it up to date. */
 /** What the server calls the signed-in user (its live room and its log, #87): their name, else their address. */
 function signedInName(): string | undefined {
   const user = useSession().user.value
   return user ? user.name || user.email : undefined
 }
 
-/**
- * Opens a log once the core is there, where the build opens workspaces on it (#119): nothing is
- * made or written before, and the log is asked of the server meanwhile, so the two are waited for
- * together. Until `openLog` runs on the core and awaits it itself, this is what does.
- */
-async function openLogWithCore(server: LogServer, ...rest: [Outbox, (problem: Problem) => void, string?]): Promise<Opened> {
-  if (!CORE_LOG) return openLog(server, ...rest)
-  const waited = coreState.value !== 'there'
-  let first: ReturnType<LogServer['read']> | undefined = server.read(0)
-  // Refused while the core is still on its way: told when the log is opened, below.
-  first.catch(() => {})
-  await coreThere()
-  const read: LogServer['read'] = (after) => {
-    const already = after === 0 ? first : undefined
-    first = undefined
-    return already ?? server.read(after)
-  }
-  const opened = await openLog({ ...server, read }, ...rest)
-  // What somebody else wrote since the log was asked for, however long the core took to come.
-  if (waited) void opened.log.pull()
-  return opened
-}
-
+/** Reads a log and keeps the editor's history of it up to date; on the core where the build opens workspaces on it (#119). */
 async function openLog(server: LogServer, outbox: Outbox, onProblem: (problem: Problem) => void, who?: string): Promise<Opened> {
   // Made before the log calls back, filled when it is open.
   const history = shallowRef<History>()
-  const log = await WorkspaceLog.open({
+  const deps: LogDeps<Problem> = {
     server,
     outbox,
     who,
@@ -230,7 +208,8 @@ async function openLog(server: LogServer, outbox: Outbox, onProblem: (problem: P
     onProblem,
     newId: () => crypto.randomUUID(),
     wait: (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
-  })
+  }
+  const log = CORE_LOG ? await openCoreLog(deps) : await WorkspaceLog.open(deps)
   history.value = log.history
   return { log, history: history as ShallowRef<History> }
 }

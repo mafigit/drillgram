@@ -41,7 +41,38 @@ export interface LogDeps {
    * what waits stays in the outbox. Without this, the input that met it throws.
    */
   onUnported?: (why: string) => void
+  /**
+   * The core broke: it is asked nothing more, nobody hears of this log again, and what waits stays
+   * in the outbox. Without this, the call that met it throws.
+   */
+  onBroken?: (failure: CoreBroken) => void
 }
+
+/** The server's log holds what the core cannot apply: it was not opened, and nothing was written. */
+export class LogUnreadable extends CoreError {}
+
+/** The core did not make a change; the log and the history are as they were. */
+export class ChangeRefused extends CoreError {}
+
+/**
+ * The core broke (`cause`: a trap, or an error of its own): what it holds in memory is not to be
+ * relied on after it, by no log of the page. Another one is there once the module is loaded anew.
+ */
+export class CoreBroken extends CoreError {
+  constructor(cause: unknown) {
+    super(`the core broke: ${String(cause)}`)
+    this.cause = cause
+  }
+}
+
+/** A log that nobody holds any more, nor its history, nor an answer on its way to it, goes in the core too. */
+const forgotten = new FinalizationRegistry<() => void>((free) => {
+  try {
+    free()
+  } catch {
+    // A core that broke: nothing of it is used any more.
+  }
+})
 
 /**
  * A state of a history: held once it was shown or asked for, else in the core. `words`: what the
@@ -85,6 +116,7 @@ export class WorkspaceLog {
   private left: LogOutput[] = []
   private carrying = false
   private freed = false
+  private broken?: CoreBroken
 
   private constructor(
     core: SmallCore,
@@ -105,17 +137,47 @@ export class WorkspaceLog {
   static async open(core: SmallCore, deps: LogDeps): Promise<WorkspaceLog> {
     const { head, entries } = await deps.server.read(0)
     const waiting = deps.outbox.load()
-    const opened = core.logs.open({ ...(deps.who !== undefined && { who: deps.who }), head, entries, ...(waiting && { waiting }) })
-    if (!('log' in opened)) throw new CoreError(`the log cannot be opened: ${opened.unported}`)
+    let opened: ReturnType<CoreLogs['open']>
+    try {
+      opened = core.logs.open({ ...(deps.who !== undefined && { who: deps.who }), head, entries, ...(waiting && { waiting }) })
+    } catch (failure) {
+      throw new CoreBroken(failure)
+    }
+    if (!('log' in opened)) throw new LogUnreadable(`the log cannot be opened: ${opened.unported}`)
     const log = new WorkspaceLog(core, deps, opened, waiting?.entries ?? [])
+    const { logs } = core
+    const handle = opened.log
+    forgotten.register(log, () => logs.free(handle), log)
     log.carryOut(opened)
     return log
   }
 
   /** Lets go of the log in the core: what is still answered is not taken, and nothing may be asked of it any more. */
   free(): void {
+    if (this.freed) return
     this.freed = true
+    forgotten.unregister(this)
     this.logs.free(this.log)
+  }
+
+  /** Asks the core. One that breaks is asked nothing more: who waits for this log hears that it is over. */
+  private asked<T>(ask: () => T): T {
+    if (this.broken) throw this.broken
+    try {
+      return ask()
+    } catch (failure) {
+      const broken = (this.broken = new CoreBroken(failure))
+      this.freed = true
+      forgotten.unregister(this)
+      this.left = []
+      for (const told of this.confirmations.values()) told(false)
+      this.confirmations.clear()
+      for (const clear of this.clears.splice(0)) clear.reject(broken)
+      for (const resolve of [...this.waiting.splice(0), ...this.pulls.splice(0)]) resolve()
+      this.writing = this.looking = false
+      this.deps.onBroken?.(broken)
+      throw broken
+    }
   }
 
   dispatch(event: WorkspaceEvent, at: string, by?: ChangeAuthor): void {
@@ -152,6 +214,7 @@ export class WorkspaceLog {
   }
 
   clear(): Promise<void> {
+    if (this.broken) return Promise.reject(this.broken)
     return new Promise((resolve, reject) => {
       this.clears.push({ resolve, reject })
       this.give({ do: 'clear' })
@@ -159,6 +222,7 @@ export class WorkspaceLog {
   }
 
   pull(): Promise<void> {
+    if (this.freed) return Promise.resolve()
     if (this.looking) {
       this.give({ do: 'pull' })
       return Promise.resolve()
@@ -189,7 +253,7 @@ export class WorkspaceLog {
       let end = cells.length
       while (cells[end - 1]!.words) end--
       // An entry that no version of the app writes has none in the core.
-      const said = this.logs.words(this.log, from + first, from + end).map((one) => ('says' in one ? one : { says: 'Made a change' }))
+      const said = this.asked(() => this.logs.words(this.log, from + first, from + end)).map((one) => ('says' in one ? one : { says: 'Made a change' }))
       for (const [at, words] of said.entries()) cells[first + at]!.words = words
     }
     return cells.map(({ words }) => words!)
@@ -207,6 +271,7 @@ export class WorkspaceLog {
   }
 
   private confirmed(id: string, input: LogInput): Promise<boolean> {
+    if (this.freed) return Promise.resolve(false)
     let told!: (saved: boolean) => void
     const saved = new Promise<boolean>((resolve) => (told = resolve))
     this.confirmations.set(id, told)
@@ -221,10 +286,16 @@ export class WorkspaceLog {
 
   private give(input: LogInput): void {
     if (this.freed) return
-    const answer = this.logs.give(this.log, input)
+    let answer: LogAnswer
+    try {
+      answer = this.asked(() => this.logs.give(this.log, input))
+    } catch (failure) {
+      if (this.deps.onBroken) return
+      throw failure
+    }
     this.carryOut(answer)
-    if (answer.odd !== undefined) throw new CoreError(`the change cannot be applied: ${answer.odd}`)
-    if (answer.unported !== undefined) throw new CoreError(`the core does not take the change yet: ${answer.unported}`)
+    if (answer.odd !== undefined) throw new ChangeRefused(`the change cannot be applied: ${answer.odd}`)
+    if (answer.unported !== undefined) throw new ChangeRefused(`the core does not take the change yet: ${answer.unported}`)
   }
 
   /**
@@ -342,7 +413,7 @@ export class WorkspaceLog {
     if (!cell.workspace) {
       const at = this.cells.indexOf(cell)
       if (at < 0) throw new CoreError('a state of an older history that nobody asked for while it was there')
-      cell.workspace = { ...reused(this.shown, this.logs.state(this.log, at)) }
+      cell.workspace = { ...reused(this.shown, this.asked(() => this.logs.state(this.log, at))) }
     }
     return cell.workspace
   }

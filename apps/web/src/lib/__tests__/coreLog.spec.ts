@@ -55,7 +55,7 @@ function page(waiting?: { after: number; entries: LogEntry[] }) {
   const write = (...more: LogEntry[]) => {
     for (const entry of more) entries.push({ seq: head() + 1, entry })
   }
-  const deps: LogDeps = {
+  const deps: LogDeps<Problem> = {
     server: {
       read: async (after) => {
         reads.push(after)

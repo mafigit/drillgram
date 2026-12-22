@@ -57,20 +57,33 @@ export interface Outbox {
  * - `readOnly`: this user may not change the workspace; the change was taken back.
  * - `gone`: the workspace is not there any more.
  */
-export type Problem = 'offline' | 'signInEnded' | 'online' | 'conflict' | 'signedOut' | 'readOnly' | 'gone'
+export type LogProblem = 'offline' | 'signInEnded' | 'online' | 'conflict' | 'signedOut' | 'readOnly' | 'gone'
+/**
+ * Where the log is the core's (coreLog.ts), also:
+ * - `refused`: the core did not make a change of this browser; all is as it was before it.
+ * - `unreadable`: somebody else wrote what this version of the app cannot read; `broken`: the core
+ *   broke. The log takes and writes nothing any more; what is not written waits for a page load.
+ */
+export type Problem = LogProblem | 'refused' | 'unreadable' | 'broken'
 
-export interface LogDeps {
+export interface LogDeps<Told = LogProblem> {
   server: LogServer
   outbox: Outbox
   /** With a server, the name of the signed-in user: their changes say so at once (#87). */
   who?: string
   onHistory: (history: History) => void
-  onProblem: (problem: Problem) => void
+  onProblem: (problem: Told) => void
   /** An id for a new entry, one of a kind. */
   newId: () => string
   /** Waits before a request is tried again. */
   wait: (milliseconds: number) => Promise<void>
 }
+
+/** An open log, as the editor's store uses it (useWorkspaceStore.ts): this file's, or the core's (coreLog.ts). */
+export type OpenLog = Pick<
+  WorkspaceLog,
+  'dispatch' | 'dispatchSaved' | 'comment' | 'goTo' | 'goToSaved' | 'restore' | 'bring' | 'clear' | 'pull' | 'received' | 'tentative' | 'words' | 'unwritten'
+> & { readonly history: History }
 
 /** The server takes this many entries in one request. */
 const MAX_BATCH = 500
@@ -495,7 +508,7 @@ export class WorkspaceLog {
     }
   }
 
-  private stop(problem: Problem): void {
+  private stop(problem: LogProblem): void {
     this.stopped = true
     this.confirm(this.pending, false)
     this.deps.onProblem(problem)

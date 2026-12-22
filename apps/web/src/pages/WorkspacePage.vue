@@ -27,9 +27,9 @@ const { opened } = useWorkspaces()
 
 const store = shallowRef<WorkspaceStore>()
 const unreachable = ref(false)
-/** The part of the app every workspace opens on did not load (lib/core.ts). */
-const { missing: coreMissing, isMissing: isCoreMissing, tryAgain: tryCoreAgain } = useCoreCard(() => void open())
-const stopped = computed(() => unreachable.value || coreMissing.value)
+/** The core every workspace opens on did not load, cannot read this one or broke (lib/core.ts, lib/coreLog.ts). */
+const { missing: coreMissing, isMissing: isCoreMissing, isOfCore, anew: forgetCard, tryAgain: tryCoreAgain } = useCoreCard(() => void open(), closeEditor)
+const stopped = computed(() => unreachable.value || coreMissing.value !== undefined)
 /** The sign-in of a proxy in front ran out (J138): a page load signs in again. */
 const signInEnded = ref(false)
 const signingIn = ref(false)
@@ -45,6 +45,7 @@ function signInAgain() {
 
 // What the change log has to say while the editor is open (lib/workspaceLog.ts).
 function said(problem: Problem) {
+  if (isOfCore(problem)) return
   if (problem === 'offline') showError(NO_ANSWER.waiting)
   else if (problem === 'signInEnded') showError(SIGN_IN_ENDED.waiting)
   else if (problem === 'conflict') showError('This workspace was changed somewhere else. It is shown as it is now; your last change was not kept.')
@@ -56,22 +57,28 @@ function said(problem: Problem) {
   }
 }
 
+function closeEditor() {
+  store.value?.sharing?.stop()
+  store.value = undefined
+}
+
 // With a server (J134): the owner changed what this user may do while the workspace is open.
 // The editor opens it again as fits the new role; taken out, the user is shown out.
 function roleChanged(role: MemberRole | undefined) {
-  store.value?.sharing?.stop()
-  store.value = undefined
+  closeEditor()
   if (role) return void open()
   showError('You are no member of this workspace any more.')
   void router.replace('/')
 }
 
 async function open() {
+  forgetCard()
   unreachable.value = false
   signInEnded.value = false
   try {
     const ready = await openWorkspaceStore(props.workspace, said, roleChanged)
-    if (left) return ready.sharing?.stop()
+    // Or its log is over already, before the editor was here to show it.
+    if (left || coreMissing.value) return ready.sharing?.stop()
     store.value = ready
     opened(props.workspace)
   } catch (failure) {
@@ -113,8 +120,8 @@ onBeforeUnmount(() => window.clearInterval(following))
     <AppHeader :plain="!stopped" />
     <main class="flex flex-1 items-start justify-center p-6 pt-[12vh]" :aria-busy="!stopped">
       <div v-if="coreMissing" class="flex max-w-sm flex-col items-start gap-3">
-        <h2 class="text-lg font-semibold tracking-tight">The workspace did not open</h2>
-        <p class="text-muted-foreground text-sm leading-snug">Your diagrams are as you left them: a part of the app is missing, not of them.</p>
+        <h2 class="text-lg font-semibold tracking-tight">{{ coreMissing.title }}</h2>
+        <p class="text-muted-foreground text-sm leading-snug">{{ coreMissing.text }}</p>
         <Button @click="tryCoreAgain">Try again</Button>
       </div>
       <div v-else-if="unreachable" class="flex max-w-sm flex-col items-start gap-3">

@@ -77,9 +77,15 @@ pub fn deletion_impact(ws: &Workspace, view_id: &str, ids: &[String]) -> Applied
             }
             continue;
         };
-        let steps = |flow: &Option<crate::model::Flow>| flow.as_ref().map_or(0, |f| f.steps.len() as i64);
+        let steps =
+            |flow: &Option<crate::model::Flow>| flow.as_ref().map_or(0, |f| f.steps.len() as i64);
         impact.steps += steps(&view.flow) - steps(&now.flow);
-        if view.id != view_id && view.positions.keys().any(|id| !now.positions.contains_key(id)) {
+        if view.id != view_id
+            && view
+                .positions
+                .keys()
+                .any(|id| !now.positions.contains_key(id))
+        {
             impact.views += 1;
         }
     }
@@ -99,7 +105,11 @@ const KIND_WORDS: [(&str, &str, &str); 8] = [
     ("container", "container", "containers"),
     ("component", "component", "components"),
     ("code", "code element", "code elements"),
-    ("infrastructureNode", "infrastructure node", "infrastructure nodes"),
+    (
+        "infrastructureNode",
+        "infrastructure node",
+        "infrastructure nodes",
+    ),
     ("deploymentNode", "deployment node", "deployment nodes"),
 ];
 
@@ -123,7 +133,11 @@ pub fn impact_text(impact: &Impact, cards: usize) -> Option<String> {
         .collect();
     let mut deletes: Vec<String> = Vec::new();
     if !parts.is_empty() {
-        let whose = if impact.deleted.len() == 1 { "its" } else { "their" };
+        let whose = if impact.deleted.len() == 1 {
+            "its"
+        } else {
+            "their"
+        };
         deletes.push(format!("{whose} {}", listed(&parts)));
     }
     if impact.diagrams > 0 {
@@ -150,11 +164,23 @@ pub fn impact_text(impact: &Impact, cards: usize) -> Option<String> {
         deletes.push(counted(impact.connections, "connection", "connections"));
     }
     if impact.steps > 0 {
-        deletes.push(format!("{} {}", impact.steps, if impact.steps == 1 { "flow step" } else { "flow steps" }));
+        deletes.push(format!(
+            "{} {}",
+            impact.steps,
+            if impact.steps == 1 {
+                "flow step"
+            } else {
+                "flow steps"
+            }
+        ));
     }
     let them = if whole || cards != 1 { "them" } else { "it" };
-    let off = (impact.views > 0)
-        .then(|| format!("takes {them} off {}", counted(impact.views, "view", "views")));
+    let off = (impact.views > 0).then(|| {
+        format!(
+            "takes {them} off {}",
+            counted(impact.views, "view", "views")
+        )
+    });
     let said = match (deletes.is_empty(), off) {
         (true, None) => return None,
         (false, off) => format!(
@@ -182,7 +208,9 @@ pub fn kind_details_json(input: &str) -> String {
         Ok(KindAsked { kind }) if ELEMENT_KINDS.contains(&kind.as_str()) => {
             serde_json::to_string(&kind_details(&kind)).expect("details are JSON")
         }
-        Ok(KindAsked { kind }) => json!({ "refused": format!("{kind} is no kind of box") }).to_string(),
+        Ok(KindAsked { kind }) => {
+            json!({ "refused": format!("{kind} is no kind of box") }).to_string()
+        }
         Err(error) => json!({ "error": format!("the request is no kind: {error}") }).to_string(),
     }
 }
@@ -244,8 +272,14 @@ mod tests {
             ..Impact::default()
         };
         assert_eq!(impact_text(&none, 1), None);
-        let off = Impact { views: 1, ..Impact::default() };
-        assert_eq!(impact_text(&off, 1).as_deref(), Some("Takes it off 1 view."));
+        let off = Impact {
+            views: 1,
+            ..Impact::default()
+        };
+        assert_eq!(
+            impact_text(&off, 1).as_deref(),
+            Some("Takes it off 1 view.")
+        );
         let many = Impact {
             deleted: vec!["A".into(), "B".into()],
             parts: IndexMap::from([("container".into(), 2), ("person".into(), 1)]),

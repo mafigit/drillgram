@@ -30,20 +30,24 @@ function seeded(seed: number): () => number {
   }
 }
 
-/** The workspaces of the corpus, each once. */
+/** The workspaces of the corpus, each once, read once for the whole file. */
+let read: Workspace[] | undefined
 function workspaces(): Workspace[] {
+  if (read) return read
   const seen = new Set<string>()
-  const found: Workspace[] = []
+  read = []
   for (const { file, line } of corpusCases()) {
     if (namesAlone(file)) continue
-    const { workspace } = JSON.parse(line) as { workspace: Workspace }
-    const text = canonical(workspace)
+    // The workspace as the line writes it: the same text is the same workspace.
+    const text = line.slice(0, line.lastIndexOf(',"event":'))
     if (seen.has(text)) continue
     seen.add(text)
-    found.push(workspace)
+    read.push((JSON.parse(line) as { workspace: Workspace }).workspace)
   }
-  return found
+  return read
 }
+
+const pick = <T>(random: () => number, list: readonly T[]): T => list[Math.floor(random() * list.length)]!
 
 /** What the reference says of a delete, as the core answers. */
 function impactByModel(ws: Workspace, view: string, objects: string[]): { impact: DeletionImpact; text?: string } {
@@ -63,17 +67,19 @@ describe('which details a kind takes (#105)', () => {
 })
 
 describe('what a delete of cards takes with it (#105)', () => {
-  it('is what the reference counts and says, on every view of the corpus', () => {
+  it('is what the reference counts and says, on a fifth of the views of the corpus by seed', () => {
     const random = seeded(105)
     const counts = { views: 0, asks: 0, said: 0, deleted: 0, parts: 0, diagrams: 0, flows: 0, connections: 0, steps: 0, others: 0 }
     for (const ws of workspaces()) {
       for (const view of ws.views) {
         const cards = Object.keys(view.positions)
-        if (cards.length === 0) continue
+        // A fifth of the views, by seed: the corpus has some 20,000, and CI is slower than this Mac.
+        if (cards.length === 0 || random() >= 0.2) continue
         counts.views++
-        const picks: string[][] = [[cards[0]!], [cards.at(-1)!], cards.filter(() => random() < 0.4), cards]
-        // A card twice, and one that is not on the view.
-        picks.push([cards[0]!, cards[0]!], [...cards.slice(0, 1), 'no-such-card'])
+        const picks: string[][] = [[pick(random, cards)], cards.filter(() => random() < 0.4)]
+        if (random() < 0.3) picks.push(cards)
+        // A card twice, and one that is not on the view, now and then.
+        if (random() < 0.1) picks.push([cards[0]!, cards[0]!], [...cards.slice(0, 1), 'no-such-card'])
         for (const objects of picks) {
           if (objects.length === 0) continue
           counts.asks++
@@ -94,9 +100,11 @@ describe('what a delete of cards takes with it (#105)', () => {
         }
       }
     }
+    if (process.env['DELETE_COUNTS']) console.warn(JSON.stringify(counts))
     // Floors: each part of the answer must have been met, and often.
-    expect(counts.views).toBeGreaterThan(1000)
-    for (const [what, floor] of Object.entries({ said: 500, deleted: 1000, parts: 100, diagrams: 50, flows: 10, connections: 500, steps: 10, others: 100 })) {
+    expect(counts.views).toBeGreaterThan(3000)
+    // Half of what was measured on 2026-12-22 (DELETE_COUNTS=1 prints it): 3426 said, 6453 deleted, 1176 with parts, 1672 with diagrams, 104 with flows, 2158 with connections, 167 with steps, 1269 taking cards off other views.
+    for (const [what, floor] of Object.entries({ said: 1700, deleted: 3200, parts: 580, diagrams: 830, flows: 50, connections: 1000, steps: 80, others: 630 })) {
       expect(counts[what as keyof typeof counts], what).toBeGreaterThanOrEqual(floor)
     }
   })

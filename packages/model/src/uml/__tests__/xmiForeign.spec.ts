@@ -642,3 +642,63 @@ describe('XMI of other tools: the report in words', () => {
     expect(xmiReportText(read.report)).toBe('3 elements and 0 relationships read. 2 associations skipped: of more than two ends.')
   })
 })
+
+describe('XMI that names what it does not have (#119)', () => {
+  const invariant = (id: string, said: string, inside = '') => `<fragment xmi:type="uml:StateInvariant" xmi:id="${id}" covered="tap" ${said}><invariant xmi:type="uml:Constraint" xmi:id="${id}c" constrainedElement="gone off">${inside}</invariant></fragment>`
+  const interaction = (fragments: string, more = '') => xmi21(`<packagedElement xmi:type="uml:Interaction" xmi:id="watering" name="Watering"><lifeline xmi:type="uml:Lifeline" xmi:id="tap" name="Tap"/>${fragments}</packagedElement>${more}`)
+
+  it('reads a state invariant whose state the file does not have by what else says it, and counts one that says nothing else', () => {
+    const states = (read: ReturnType<typeof readXmiDiagram>) => read.diagram.interaction?.stateChanges?.map((change) => change.state)
+    const named = readXmiDiagram(interaction(invariant('a', 'name="Open"')), { interaction: true })
+    expect(states(named)).toEqual(['Open'])
+    expect(named.report.notes).toEqual([])
+    // The second state it constrains is there.
+    expect(states(readXmiDiagram(interaction(invariant('a', ''), '<packagedElement xmi:type="uml:State" xmi:id="off" name="Off"/>'), { interaction: true }))).toEqual(['Off'])
+    const nameless = readXmiDiagram(interaction(invariant('a', '') + invariant('b', '')), { interaction: true })
+    expect(states(nameless)).toBeUndefined()
+    expect(xmiReportText(nameless.report)).toContain('2 state invariants skipped: it says no state the file has.')
+  })
+
+  it('counts an extension of a profile that is only a reference to another file', () => {
+    const read = readXmiDiagram(
+      '<xmi:XMI xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmlns:uml="http://www.omg.org/spec/UML/20131001"><uml:Profile name="P" href="other.xmi#p"><packagedElement xmi:type="uml:Extension" xmi:id="x" memberEnd="e"/><ownedAttribute xmi:type="uml:Property" xmi:id="e" name="base_Class"/></uml:Profile></xmi:XMI>',
+    )
+    expect(read.diagram.elements).toEqual([])
+    expect(xmiReportText(read.report)).toBe('0 elements and 0 relationships read. 1 Extension skipped: an end is no element read.')
+  })
+})
+
+describe('XMI of Drillgram’s own, changed by hand (#119)', () => {
+  it.each(['', 'xmi:id=""'])('refuses a boundary without an id (%s) in words, by its name', (id) => {
+    const kept = (said: string) => `<xmi:Extension extender="Drillgram"><drillgram ${said}/></xmi:Extension>`
+    for (const role of ['boundary', 'enclosing']) {
+      const text = xmi21(`${kept('version="1" level="context" elements="A" relationships=""')}<packagedElement xmi:type="uml:Class" xmi:id="A" name="A">${kept('uml="none"')}</packagedElement><packagedElement xmi:type="uml:Component" ${id} name="Shed">${kept(`uml="none" role="${role}" members="A"`)}</packagedElement>`)
+      expect(() => readXmiDiagram(text)).toThrow(new DiagramFormatError('This file has a boundary without an id: Shed'))
+    }
+  })
+})
+
+describe('XMI whose elements have an empty id (#119)', () => {
+  const LINES = `<packagedElement xmi:type="uml:Class" xmi:id="spade" name="Spade"><generalization xmi:id="g" general="tool"/></packagedElement><packagedElement xmi:type="uml:Dependency" xmi:id="d" supplier="spade"/>`
+
+  it('reads an empty id as none: each a box of its own, that nothing refers to', () => {
+    const boxes = (id: string) => xmi21(`<packagedElement xmi:type="uml:Class" ${id} name="Bed"/><packagedElement xmi:type="uml:Class" ${id} name="Pot"/><packagedElement xmi:type="uml:Class" xmi:id="tool" name="Tool"/>${LINES}`)
+    const read = readXmiDiagram(boxes('xmi:id=""'))
+    expect(read).toEqual(readXmiDiagram(boxes('')))
+    expect(read.diagram.elements.map((one) => one.name)).toEqual(['Bed', 'Pot', 'Tool', 'Spade'])
+    expect(lines(read)).toEqual([['spade', 'tool', 'Generalization', undefined]])
+    // The dependency says no client, and none is made up for it.
+    expect(xmiReportText(read.report)).toBe('4 elements and 1 relationship read. 1 Dependency skipped: an end is no element read.')
+  })
+
+  it('takes its uuid where the id is empty', () => {
+    const read = readXmiDiagram(xmi21(`<packagedElement xmi:type="uml:Class" xmi:id="" xmi:uuid="tool" name="Tool"/><packagedElement xmi:type="uml:Class" xmi:uuid="pot" xmi:id="" name="Pot"/>${LINES}`))
+    expect(read.diagram.elements.map((one) => one.id)).toEqual(['tool', 'pot', 'spade'])
+    expect(lines(read)).toEqual([['spade', 'tool', 'Generalization', undefined]])
+  })
+
+  it('reads a line that such a box owns from that box', () => {
+    const read = readXmiDiagram(xmi21('<packagedElement xmi:type="uml:Class" xmi:id="" name="Bed"/><packagedElement xmi:type="uml:Class" xmi:id="" name="Spade"><generalization xmi:id="g" general="tool"/></packagedElement><packagedElement xmi:type="uml:Class" xmi:id="tool" name="Tool"/>'))
+    expect(lines(read)).toEqual([[read.diagram.elements.find((one) => one.name === 'Spade')!.id, 'tool', 'Generalization', undefined]])
+  })
+})

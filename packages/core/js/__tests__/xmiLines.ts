@@ -50,6 +50,8 @@ export const REFUSED: [words: string, file: string, interaction?: true][] = [
   ['This file has no interaction to bring into the sequence diagram.', foreign('<packagedElement xmi:type="uml:Class" xmi:id="a"/>'), true],
   ['This file names a box it does not have: Gone', own('Gone', '')],
   ['This file names a box it does not have: A.to.B', own('A B', a() + b(), { relationships: 'A.to.B' })],
+  ['This file has a boundary without an id: S', own('A', a() + `<packagedElement xmi:type="uml:Component" name="S">${keptOf('role="boundary" members="A"')}</packagedElement>`)],
+  ['This file has a boundary without an id: S', own('A', a() + `<packagedElement xmi:type="uml:Component" xmi:id="" name="S">${keptOf('role="enclosing" members="A"')}</packagedElement>`)],
   ['This file has a relationship of no known ends: AtoB', own('A B', a() + b() + line(PLAIN, 'AtoB'), { relationships: 'AtoB' })],
   ...(
     [
@@ -212,6 +214,8 @@ export const NOTED: [line: string, file: string, interaction?: true][] = [
   ['2 fonts of a UML style left out: Drillgram draws every text in its own font.', foreign(cls('a'), '<umldi:UMLStyle xmi:type="umldi:UMLStyle" fontName="Arial"/><umldi:UMLStyle xmi:type="umldi:UMLStyle" fontSize="9"/><umldi:UMLStyle xmi:type="umldi:UMLStyle"/>')],
   ['1 message skipped: on a gate that binds to no message.', foreign(interaction('i', '<formalGate xmi:type="uml:Gate" xmi:id="g" name="in"/><fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="r" covered="i_l" message="m"/><message xmi:id="m" name="go" sendEvent="g" receiveEvent="r"/>')), true],
   ['1 message skipped: an end of it is on no lifeline.', foreign(interaction('i', '<message xmi:id="m" name="go"/>')), true],
+  ['1 state invariant skipped: it says no state the file has.', foreign(interaction('i', '<fragment xmi:type="uml:StateInvariant" xmi:id="s" covered="i_l"><invariant xmi:type="uml:Constraint" xmi:id="c" constrainedElement="gone"/></fragment>')), true],
+  ['1 Extension skipped: an end is no element read.', `<xmi:XMI ${NS}><uml:Profile name="P" href="other.uml#p"><packagedElement xmi:type="uml:Stereotype" xmi:id="s" name="S"><ownedAttribute xmi:id="e" name="base_Class"/></packagedElement><packagedElement xmi:type="uml:Extension" xmi:id="x" memberEnd="e"/></uml:Profile></xmi:XMI>`],
   ['1 message read.', foreign(interaction('i', '<fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="s" covered="i_l" message="m"/><fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="r" covered="i_l" message="m"/><message xmi:id="m" sendEvent="s" receiveEvent="r"/>'))],
   ['1 element and 0 relationships read.', foreign(cls('a'))],
   ['1 element and 0 relationships read, laid out as in the file.', foreign(cls('a'), '<umldi:UMLClassDiagram><ownedElement xmi:type="umldi:UMLShape" modelElement="a"><bounds x="1" y="2"/></ownedElement></umldi:UMLClassDiagram>')],

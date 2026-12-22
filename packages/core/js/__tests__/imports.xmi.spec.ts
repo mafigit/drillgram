@@ -96,10 +96,10 @@ const ROUNDS = Number(process.env.IMPORT_ROUNDS ?? 1)
 const FLOORS = {
   recorded: [620, 190, 0],
   written: [680, 0, 0],
-  changed: [1800, 670, 30],
-  broken: [800, 1700, 30],
-  seeded: [3300, 1600, 30],
-  edges: [40, 50, 8],
+  changed: [1800, 670, 10],
+  broken: [800, 1700, 10],
+  seeded: [3300, 1600, 0],
+  edges: [85, 100, 0],
 } as const
 /** Why the core leaves a file. */
 const UNPORTED: RegExp[] = [
@@ -109,9 +109,6 @@ const UNPORTED: RegExp[] = [
   /^half of a character by its code$/,
   /^words of an error that (?:name|start in) half a character$/,
   /^a tag cut within a character$/,
-  // Where the reference throws an error of the engine's.
-  /^a state invariant of a state the file does not have$/,
-  /^a metaclass of a profile that is no box$/,
 ]
 
 /** What our own export writes, made once: writing it takes longer than reading it. */
@@ -189,11 +186,15 @@ describe('XMI read for an import in the core against the reference (#119)', { ti
       foreign(cls('a'), '<S:__proto__ base_Class="a" size="1"/><S:constructor base_Class="a" _1="1"/>'),
       foreign(cls('a'), '<S:constructor base_Class="a" __proto__="x"/>'),
       own('a', one('Class', 'a'), { beside: '<S:__proto__ base_Element="a" size="1"/><S:s base_Element="a" a="1"><xmi:Extension extender="Drillgram"><drillgram><tag name="10" value="b"/><tag name="2" value="c"/><tag name="a" value="d"/></drillgram></xmi:Extension></S:s>' }),
-      // Where the reference's engine throws: a state that is not there, a profile that is no box.
+      // A state that is not there, a profile that is no box.
       foreign('<packagedElement xmi:type="uml:Interaction" xmi:id="i"><lifeline xmi:id="a" name="b"/><fragment xmi:type="uml:StateInvariant" covered="a"><invariant constrainedElement="gone"/></fragment></packagedElement>'),
       `<xmi:XMI xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmlns:uml="http://www.omg.org/spec/UML/20131001"><uml:Profile name="P" href="x"><packagedElement xmi:type="uml:Extension" memberEnd="e"/><ownedAttribute xmi:id="e" name="base_Class"/></uml:Profile></xmi:XMI>`,
+      // Elements without an id: a line of one, a pin of one, an empty id and a uuid, a uuid alone.
+      foreign('<packagedElement xmi:type="uml:Class" name="A"><generalization general="b"/><ownedOperation name="go"/></packagedElement><packagedElement xmi:type="uml:Class" name="C"><generalization general="b"/></packagedElement>' + cls('b')),
+      foreign(`<packagedElement xmi:type="uml:Activity" xmi:id="act"><node xmi:type="uml:OpaqueAction" name="A"><outputValue xmi:type="uml:OutputPin" xmi:id="p"/></node><node xmi:type="uml:OpaqueAction" xmi:id="b" name="B"/><edge xmi:type="uml:ObjectFlow" xmi:id="f" source="p" target="b"/></packagedElement>`),
+      foreign('<packagedElement xmi:type="uml:Class" xmi:id="" xmi:uuid="u" name="A"/><packagedElement xmi:type="uml:Class" xmi:uuid="" xmi:id="v" name="B"/><packagedElement xmi:type="uml:Class" xmi:uuid="w" name="C"/><packagedElement xmi:type="uml:Dependency" client="u" supplier="v"/><packagedElement xmi:type="uml:Dependency" client="w" supplier=""/>'),
       // Boundaries without an id, or of a box's.
-      ...['', 'xmi:id="undefined"', 'xmi:id="a"', 'xmi:id="1"'].flatMap((id) => ['boundary', 'enclosing'].map((role) => own('a undefined', one('Class', 'a', 'uml="none"') + one('Class', 'undefined', 'uml="none"') + `<packagedElement xmi:type="uml:Component" ${id} name="S"><xmi:Extension extender="Drillgram"><drillgram role="${role}" members="a"/></xmi:Extension></packagedElement>`))),
+      ...['', 'xmi:id=""', 'xmi:id="undefined"', 'xmi:id="a"', 'xmi:id="1"'].flatMap((id) => ['boundary', 'enclosing'].map((role) => own('a undefined', one('Class', 'a', 'uml="none"') + one('Class', 'undefined', 'uml="none"') + `<packagedElement xmi:type="uml:Component" ${id} name="S"><xmi:Extension extender="Drillgram"><drillgram role="${role}" members="a"/></xmi:Extension></packagedElement>`))),
       // Ids that become the same, ids that begin with a digit, places by number.
       foreign(cls('a-b') + cls('a.b') + cls('a_b') + cls('1') + cls('_1') + cls('日本') + cls('a_b_2')),
       foreign(cls('b') + cls('10') + cls('2') + cls('01'), `<umldi:UMLClassDiagram>${['b', '10', '01', '2'].map((id, x) => `<ownedElement xmi:type="umldi:UMLShape" modelElement="${id}"><bounds x="${x}" y="0"/></ownedElement>`).join('')}</umldi:UMLClassDiagram>`),

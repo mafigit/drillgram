@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { Panel, storeToRefs, useVueFlow, useVueFlowStore } from '@xyflow/vue'
 import { useEventListener } from '@vueuse/core'
 import { showError } from '../../composables/useErrors'
-import { MARK_KEYS_IDLE, markKey, markList, readMarks, writeMark } from './cameraMarks'
+import { MARK_KEYS_IDLE, MARK_WORDS, markAt, markKey, markList, readMarks, writeMark } from './cameraMarks'
 import type { CameraMarks } from './cameraMarks'
 
 // Camera marks (J73): hold M and press 1 to 9 to keep the view, M then a number to go back.
@@ -37,29 +37,24 @@ function say(words: string, forMs?: number) {
 onBeforeUnmount(() => clearTimeout(quiet))
 
 const numbers = computed(() => markList(marks.value).map((m) => m.mark))
-const choices = (all: number[]) => (all.length === 1 ? `${all[0]}` : `${all.slice(0, -1).join(', ')} or ${all.at(-1)}`)
 /** While lit: the marks of the diagram open now, also when M came just before another diagram opened. */
-const prompt = computed(() =>
-  numbers.value.length > 0 ? `Jump to a mark: press ${choices(numbers.value)}` : 'No marks here yet. Hold M and press 1 to 9 to set one.',
-)
+const prompt = computed(() => MARK_WORDS.lit(numbers.value))
 const shown = computed(() => said.value || (lit.value ? prompt.value : ''))
 
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 
 function setMark(mark: number) {
-  const { x, y, zoom } = viewport.value
-  const { width, height } = dimensions.value
-  const at = { x: (width / 2 - x) / zoom, y: (height / 2 - y) / zoom, zoom }
+  const at = markAt(viewport.value, dimensions.value)
   writeMark(props.workspace, props.view, mark, at)
   marks.value = { ...marks.value, [mark]: at }
-  say(`Mark ${mark} set`, 2000)
+  say(MARK_WORDS.set(mark), 2000)
 }
 
 function jump(mark: number) {
   const at = marks.value[mark]
   if (!at) {
     say('')
-    showError(`Mark ${mark} is not set. Hold M and press ${mark} to set it here.`)
+    showError(MARK_WORDS.missing(mark))
     return
   }
   say('')

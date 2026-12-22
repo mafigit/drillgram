@@ -1,4 +1,4 @@
-import type { Point } from '@drillgram/model'
+import type { Point, Size } from '@drillgram/model'
 import { stepThrough } from './geometry'
 import type { Box } from './geometry'
 import { TOOLBAR_HEIGHT } from './fit'
@@ -86,6 +86,59 @@ export function placeForm(o: {
   const far = (p: Point) => Math.hypot(p.x - wanted.x, p.y - wanted.y)
   places.sort((a, b) => far(a) - far(b))
   return places.find(clear) ?? sides.find(free) ?? places[0] ?? wanted
+}
+
+/** Whether a line runs more across than down where its label goes: the piece of its route nearest the label. */
+export function runsAcross(route: readonly Point[], label: Point): boolean {
+  let nearest = { dx: 1, dy: 0, far: Infinity }
+  for (let i = 1; i < route.length; i++) {
+    const [a, b] = [route[i - 1]!, route[i]!]
+    const far = Math.hypot((a.x + b.x) / 2 - label.x, (a.y + b.y) / 2 - label.y)
+    if (far < nearest.far && (a.x !== b.x || a.y !== b.y)) nearest = { dx: b.x - a.x, dy: b.y - a.y, far }
+  }
+  return Math.abs(nearest.dx) >= Math.abs(nearest.dy)
+}
+
+/**
+ * Where the form of a line's label stands, drawn on the diagram beside the line (`placeForm`): the
+ * point of the diagram its middle goes to, and how much larger than the diagram it is drawn. Where
+ * the diagram is shown small it keeps its own size (`form`, px), so that what is typed is as big as
+ * on any form. `label`, `route` and `ends` in px of the diagram, what is in the way in px of the canvas.
+ */
+export function placeLineForm(o: {
+  label: Point
+  route: readonly Point[]
+  form: Size
+  ends: readonly Box[]
+  camera: Point & { zoom: number }
+  room: Size
+  panels: readonly Box[]
+  cards?: readonly Box[]
+}): { at: Point; scale: number } {
+  const { x, y, zoom } = o.camera
+  const scale = Math.max(1, 1 / zoom)
+  const middle = placeForm({
+    at: { x: o.label.x * zoom + x, y: o.label.y * zoom + y },
+    across: runsAcross(o.route, o.label),
+    size: { width: o.form.width * scale * zoom, height: o.form.height * scale * zoom },
+    ends: o.ends.map((end) => ({ x: end.x * zoom + x, y: end.y * zoom + y, width: end.width * zoom, height: end.height * zoom })),
+    cards: o.cards,
+    room: o.room,
+    panels: o.panels,
+  })
+  return { at: { x: (middle.x - x) / zoom, y: (middle.y - y) / zoom }, scale }
+}
+
+/** The room a card's tools take over its top edge, px of the screen. */
+const TOOLS_ROOM = 40
+
+/**
+ * Whether a card's tools float under it rather than over its top edge: where they would leave the
+ * canvas there, or lie under a panel floating over it. All in px of the canvas.
+ */
+export function toolsBelow(card: Box, panels: () => readonly Box[]): boolean {
+  const above = { x: card.x, y: card.y - TOOLS_ROOM, width: card.width, height: TOOLS_ROOM }
+  return above.y < 0 || panels().some((panel) => overlaps(above, panel))
 }
 
 /** The least height of a card's form, from its title to Save: lower, it lies over the toolbar. */

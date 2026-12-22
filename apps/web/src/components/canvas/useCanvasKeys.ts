@@ -1,10 +1,8 @@
 import { onBeforeUnmount, ref, watch } from 'vue'
 import type { Ref } from 'vue'
-import { ARROWS, alongToolbar, cardsOnScreen, nearestThatWay, rovingCards, toolbarButtons } from './cardFocus'
+import { alongToolbar, cardsOnScreen, nearestThatWay, rovingCards, toolbarButtons } from './cardFocus'
+import { keyInBar, keyOnCard, pressOf } from './keys'
 import { intoLines, keyOnLine, rememberLine } from './lineFocus'
-
-/** How far Shift and an arrow key move a card, in px of the diagram: a step of the grid. */
-export const KEY_STEP = 20
 
 export interface CanvasKeyOptions {
   /** The canvas: what holds Vue Flow (`role="application"`). */
@@ -113,29 +111,23 @@ export function useCanvasKeys(options: CanvasKeyOptions) {
     const card = event.target.closest<HTMLElement>('.vue-flow__node[data-id]')
     if (!card) return
     const id = card.dataset.id!
-    // Tab from the card (its last stop) into the bar over it.
-    if (event.key === 'Tab' && !event.shiftKey && barOver(id)) {
-      const stops = [card, ...card.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex]')].filter((element) => element.tabIndex >= 0 && element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden')
-      const into = barEntry()
-      if (stops.at(-1) === event.target && into) {
-        event.preventDefault()
-        event.stopPropagation()
-        into.focus()
-      }
-      return
-    }
-    const direction = ARROWS[event.key]
-    if (!direction || event.target !== card || !options.enabled()) return
+    const into = event.key === 'Tab' && barOver(id) ? barEntry() : undefined
+    const stops = into ? [card, ...card.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex]')].filter((element) => element.tabIndex >= 0 && element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden') : []
+    const deed = keyOnCard(pressOf(event), { on: event.target === card, last: stops.at(-1) === event.target, bar: into !== undefined, playing: !options.enabled() })
+    if (!deed) return
     event.preventDefault()
     event.stopPropagation()
-    if (event.shiftKey) {
-      const by = { left: { x: -KEY_STEP, y: 0 }, right: { x: KEY_STEP, y: 0 }, up: { x: 0, y: -KEY_STEP }, down: { x: 0, y: KEY_STEP } }[direction]
-      options.move(id, by)
+    if (deed.do === 'bar') {
+      into!.focus()
+      return
+    }
+    if (deed.do === 'move') {
+      options.move(id, deed.by)
       return
     }
     const all = cardsOnScreen(canvas)
     const from = all.find((other) => other.id === id)
-    const to = from && nearestThatWay(from.box, all.filter((other) => other.id !== id), direction)
+    const to = from && nearestThatWay(from.box, all.filter((other) => other.id !== id), deed.direction)
     if (to) {
       current.value = to.id
       rovingCards(canvas, to.id)
@@ -147,12 +139,14 @@ export function useCanvasKeys(options: CanvasKeyOptions) {
   function onBarKeyDown(event: KeyboardEvent) {
     const element = options.bar.value
     const canvas = flow()
-    if (!element || !canvas || event.ctrlKey || event.metaKey || event.altKey) return
+    if (!element || !canvas) return
     // A menu opened from the bar keeps its own keys.
     if (event.target instanceof Element && event.target.closest('[role="menu"]')) return
-    if (event.key === 'Tab') {
+    const deed = keyInBar(pressOf(event))
+    if (!deed) return
+    if (deed !== 'along') {
       event.preventDefault()
-      if (event.shiftKey) cardElement(options.barFor())?.focus()
+      if (deed === 'card') cardElement(options.barFor())?.focus()
       else intoLines(canvas, element)
       return
     }

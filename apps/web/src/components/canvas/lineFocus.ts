@@ -2,7 +2,8 @@
 // lines before the cards, so a line is no stop of Tab of its own (`tabindex="-1"`): a stop after
 // the cards (`LINES_STOP`) hands Tab on to them. The lines are one stop (J174): the arrow keys go
 // from line to line, Tab leaves the canvas, Shift+Tab goes back to the card (or the bar over it),
-// and coming back the line that was left has the focus again.
+// and coming back the line that was left has the focus again. What each key does is keys.ts's.
+import { keyOnLine as doesOnLine, lineToEnter, pressOf } from './keys'
 
 /** The attribute of the stop after the cards that leads to the lines. */
 export const LINES_STOP = 'data-lines-stop'
@@ -31,10 +32,10 @@ export function rememberLine(canvas: Element, line: Element): void {
   if (id) lastLine.set(canvas, id)
 }
 
-/** The line to come back to: the one the keyboard was on, while it is there. */
-function remembered<T extends Element>(canvas: Element, lines: readonly T[]): T | undefined {
-  const id = lastLine.get(canvas)
-  return id === undefined ? undefined : lines.find((line) => line.getAttribute('data-id') === id)
+/** The line to come to from before the lines (`forward`), or from behind them: the one the keyboard was on, while it is there. */
+function entered<T extends Element>(canvas: Element, lines: readonly T[], forward: boolean): T | undefined {
+  const at = lineToEnter(lines.map((line) => line.getAttribute('data-id') ?? ''), lastLine.get(canvas), forward)
+  return at === undefined ? undefined : lines[at]
 }
 
 /** The last stop of Tab among the cards: a card, or something on it (the marker of its hints). */
@@ -58,7 +59,7 @@ export function leaveCanvas(canvas: Element, from: Element): void {
 /** On to the lines from before them (the cards, the bar over a card): the line left last, else the first; none, out of the canvas. */
 export function intoLines(canvas: Element, from: Element): void {
   const lines = keyedLines(canvas)
-  const line = remembered(canvas, lines) ?? lines[0]
+  const line = entered(canvas, lines, true)
   if (line) (line as HTMLElement).focus()
   else leaveCanvas(canvas, from)
 }
@@ -70,7 +71,7 @@ export function enterLines(event: FocusEvent): void {
   const lines = keyedLines(canvas)
   const from = event.relatedTarget
   const forward = from instanceof Element && from.closest('.vue-flow__nodes, [role="toolbar"]') !== null
-  ;(remembered(canvas, lines) ?? (forward ? lines[0] : lines.at(-1)))?.focus()
+  entered(canvas, lines, forward)?.focus()
 }
 
 /**
@@ -79,19 +80,13 @@ export function enterLines(event: FocusEvent): void {
  * taken.
  */
 export function keyOnLine(canvas: Element, event: KeyboardEvent, before?: () => HTMLElement | undefined): boolean {
-  if (event.ctrlKey || event.metaKey || event.altKey || !(event.target instanceof Element)) return false
+  if (!(event.target instanceof Element)) return false
   const lines = keyedLines(canvas)
-  const at = lines.indexOf(event.target as SVGElement)
-  if (at < 0) return false
-  if (event.key === 'Tab') {
-    event.preventDefault()
-    if (event.shiftKey) (before?.() ?? lastOnCards(canvas))?.focus()
-    else leaveCanvas(canvas, event.target)
-    return true
-  }
-  const step = event.shiftKey ? undefined : { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key]
-  if (step === undefined) return false
+  const deed = doesOnLine(pressOf(event), lines.indexOf(event.target as SVGElement), lines.length)
+  if (!deed) return false
   event.preventDefault()
-  lines[Math.max(0, Math.min(lines.length - 1, at + step))]!.focus()
+  if (deed.do === 'line') lines[deed.to]!.focus()
+  else if (deed.do === 'back') (before?.() ?? lastOnCards(canvas))?.focus()
+  else leaveCanvas(canvas, event.target)
   return true
 }

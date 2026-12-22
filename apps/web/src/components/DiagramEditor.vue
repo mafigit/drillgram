@@ -82,7 +82,6 @@ import {
   cardsWithin,
   frameBoxes,
   stickyNotes,
-  holdsCard,
   framesWithin,
   flowSequence,
   flowAtHand,
@@ -93,7 +92,6 @@ import {
   ruleSetsOf,
   openView,
   placeableObjects,
-  canLeaveOff,
   taggedWith,
   tagsOf,
   viewTitle,
@@ -102,11 +100,9 @@ import {
   contextViewOf,
   enclosingStaysClear,
   enclosingSwitch,
-  deletionImpact,
   dependencyMatrix,
   findUsages,
   findViewInside,
-  impactText,
   NOTATION_LABEL,
   effectiveNotation,
   VIEW_NOTATIONS,
@@ -154,7 +150,7 @@ import { emptySysmlForm, sysmlFormOf, sysmlOfForm } from './canvas/sysmlForm'
 import type { SysmlForm } from './canvas/sysmlForm'
 import { sysmlLineFieldsOf, sysmlLineFormOf, sysmlOfLineForm } from './canvas/sysmlLineForm'
 import type { SysmlLineForm } from './canvas/sysmlLineForm'
-import { MIN_ZOOM, MIN_ZOOM_NARROW, coveredStrip } from './canvas/fit'
+import { MIN_ZOOM, MIN_ZOOM_NARROW } from './canvas/fit'
 import { namedInteractions } from './canvas/interactionNodes'
 import { iconUrl } from '../composables/useTechIcons'
 import {
@@ -258,8 +254,13 @@ import type { ColumnRow } from './canvas/columns'
 import type { Guide } from './canvas/alignment'
 import { CARD } from './canvas/geometry'
 import { placeInSight } from './canvas/cardPlace'
-import { cardFormRoom, floatingPanels, placeForm } from './canvas/formPlace'
-import { placeBeside, placeDocked } from './canvas/barPlace'
+import { keyPressed, pressOf } from './canvas/keys'
+import type { KeyDeed } from './canvas/keys'
+import { deletionOf, deletionTitle, itemRemoval, removalOf } from './canvas/deletion'
+import { FLOATS, placeFloating } from './canvas/floating'
+import type { Floating } from './canvas/floating'
+import { cardFormRoom, floatingPanels } from './canvas/formPlace'
+import { barTakesRow, placeBar, placeInRow, toolbarLeft } from './canvas/barPlace'
 import { minimapOf } from './canvas/camera'
 import { labelBoxesOf } from './canvas/labelBoxes'
 import { focusOf, leavingWith as leavingWithOf, movingWith } from './canvas/selectionFocus'
@@ -444,13 +445,13 @@ const tagGroups = computed<ShownTagGroup[]>(() =>
 )
 // The tags of one box: its card's "Tags" opens them where it was pressed.
 const tagsOfBox = ref<{ id: string; at: Point }>()
-const tagFormStyle = computed(() => {
-  const at = tagsOfBox.value?.at
+/** Where a panel asked for at a point of the window floats, as CSS (floating.ts). */
+function floats(what: Floating, at: Point | undefined): { left: string; top: string } | undefined {
   if (!at) return undefined
-  const [width, height] = [300, 260]
-  const within = (value: number, room: number) => Math.max(8, Math.min(value, room - 8))
-  return { left: `${within(at.x + 8, window.innerWidth - width)}px`, top: `${within(at.y - 40, window.innerHeight - height)}px` }
-})
+  const { left, top } = placeFloating(what, at, { width: window.innerWidth, height: window.innerHeight })
+  return { left: `${left}px`, top: `${top}px` }
+}
+const tagFormStyle = computed(() => floats('tags', tagsOfBox.value?.at))
 const boxTags = computed(() =>
   tagsOfBox.value ? tagsOf(workspace.value, tagsOfBox.value.id).map(({ group, tag }) => ({ id: tag.id, name: tag.name, group: group.name })) : [],
 )
@@ -587,14 +588,7 @@ function removeTimingItem() {
   const item = timingSelected.value
   if (!item || frozen.value) return
   timingSelected.value = undefined
-  const on = viewId.value
-  dispatch(
-    item.type === 'message'
-      ? { type: 'messageRemoved', view: on, message: item.id }
-      : item.type === 'constraint'
-        ? { type: 'timeConstraintRemoved', view: on, constraint: item.id }
-        : { type: 'stateChangeRemoved', view: on, change: item.id },
-  )
+  dispatch(itemRemoval(viewId.value, item))
 }
 /** A lifeline's card let go after a drag: its band takes the place nearest to where it was let go. */
 function dropBand(id: string, y: number) {
@@ -632,7 +626,7 @@ function removeInteractionItem() {
   const item = interactionSelected.value
   if (!item || frozen.value) return
   interactionSelected.value = undefined
-  dispatch(item.type === 'message' ? { type: 'messageRemoved', view: viewId.value, message: item.id } : { type: 'fragmentRemoved', view: viewId.value, fragment: item.id })
+  dispatch(itemRemoval(viewId.value, item))
 }
 const interactionPanel = ref<InstanceType<typeof InteractionPanel>>()
 const lifelineNames = computed(() => Object.fromEntries(workspace.value.model.objects.map((o) => [o.id, o.name])))
@@ -1394,19 +1388,10 @@ const quickMenuItems = computed<QuickMenuItem[]>(() => [
  * the ring was opened. Without it they are in the toolbar.
  */
 const floatAt = ref<Point>()
-/** Room the floating panel needs, so it never leaves the window. */
-const FLOAT = { width: 340, height: 300 }
 const floatStyle = computed(() => {
-  const at = floatAt.value
-  if (!at) return undefined
-  const within = (value: number, room: number) => Math.max(8, Math.min(value, room - 8))
-  const top = within(at.y - 28, window.innerHeight - FLOAT.height)
-  return {
-    left: `${within(at.x - FLOAT.width / 2, window.innerWidth - FLOAT.width)}px`,
-    top: `${top}px`,
-    // A form taller than the room under it (a UML class's compartments, J89) scrolls in itself.
-    ...floatRoom(top),
-  }
+  const place = floats('adding', floatAt.value)
+  // A form taller than the room under it (a UML class's compartments, J89) scrolls in itself.
+  return place && { ...place, ...floatRoom(parseFloat(place.top)) }
 })
 
 /** The height a floating form may take from where it stands: the window's, less a margin; it scrolls inside. */
@@ -1687,16 +1672,7 @@ function pickIcons(icons: string[]): void {
   if ('problem' in change) showError(change.problem)
   else dispatch(change)
 }
-const iconsStyle = computed(() => {
-  const at = iconsOf.value?.at
-  if (!at) return undefined
-  const [width, height] = [360, 430]
-  const within = (value: number, room: number) => Math.max(8, Math.min(value, room - 8))
-  return {
-    left: `${within(at.x + 8, window.innerWidth - width)}px`,
-    top: `${within(at.y - 40, window.innerHeight - height)}px`,
-  }
-})
+const iconsStyle = computed(() => floats('icons', iconsOf.value?.at))
 watch(viewId, () => {
   iconsOf.value = undefined
   editing.value = undefined
@@ -1992,7 +1968,7 @@ const editRoom = computed(() => {
   const bar = toolbar.value
   const box = (r: DOMRect) => ({ x: r.left, y: r.top, width: r.width, height: r.height })
   const canvas = bar?.parentElement ? box(bar.parentElement.getBoundingClientRect()) : { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }
-  const room = cardFormRoom({ at, width: FLOAT.width, canvas, toolbar: bar ? box(bar.getBoundingClientRect()) : undefined })
+  const room = cardFormRoom({ at, width: FLOATS.adding.width, canvas, toolbar: bar ? box(bar.getBoundingClientRect()) : undefined })
   return { style: { left: `${room.left}px`, top: `${room.top}px`, height: `${room.height}px` }, offset: `0 1 ${room.offset}px` }
 })
 
@@ -2419,13 +2395,7 @@ function groupsOutside(groupId: string): { id: string; name: string }[] {
   const within = framesWithin(groups, groupId)
   return groups.filter((group) => !within.has(group.id)).map(({ id, name }) => ({ id, name }))
 }
-const groupEditStyle = computed(() => {
-  const at = groupEditing.value?.at
-  if (!at) return undefined
-  const within = (value: number, room: number) => Math.max(8, Math.min(value, room - 8))
-  // Room for the whole form below the point: title, what it is, style, colour, opacity, where it stands, buttons.
-  return { left: `${within(at.x, window.innerWidth - 290)}px`, top: `${within(at.y + 12, window.innerHeight - 370)}px` }
-})
+const groupEditStyle = computed(() => floats('group', groupEditing.value?.at))
 
 function saveGroup(name: string, what: string, style: GroupStyle | '', parent: string | undefined, look: FrameLook) {
   if (groupEditing.value) {
@@ -3798,8 +3768,6 @@ const barButtonClass = computed(() => (selectionBarInRow.value ? 'min-w-8 pointe
 const barWordClass = computed(() => (selectionBarWords.value ? 'pointer-coarse:max-lg:sr-only pointer-coarse:[@media(max-height:700px)]:sr-only' : 'sr-only'))
 /** What the bar was last placed for: the card, the bar and the panels, where they were. */
 let selectionBarFor = ''
-/** Between the bar in the toolbar's row and the canvas's sides, in px: the toolbar's `max-w-[calc(100%-2rem)]`. */
-const ROW_EDGE = 16
 const { pause: stopFollowing, resume: followCard } = useRafFn(
   () => {
     const bar = selectionBar.value
@@ -3813,18 +3781,14 @@ const { pause: stopFollowing, resume: followCard } = useRafFn(
       selectionBarFor = ''
       return
     }
-    // On a phone it takes the toolbar's row, a place of its own that names the card (#83): beside
-    // the card the part a fit shows left it no room, and docked it lay over the key and the status.
-    // Not while the toolbar holds a new box's form, nor on a canvas as narrow beside a lesson on a
-    // wider screen, whose steps ask for "Add shape" with a card still selected (J120).
-    if (narrow.value && coveredStrip(canvas.getBoundingClientRect().width) > 0 && !(addingKind.value && !floatAt.value)) {
+    // On a phone it takes the toolbar's row, a place of its own that names the card (#83).
+    if (barTakesRow({ narrow: narrow.value, width: canvas.getBoundingClientRect().width, forming: !!addingKind.value && !floatAt.value })) {
       selectionBarInRow.value = true
       selectionBarNames.value = true
       // Its buttons' signs alone, with a mouse too: their words left the row no room for the name.
       selectionBarWords.value = false
       selectionBarFor = ''
-      // Where the toolbar stands, as wide and high, so that it covers nothing the toolbar left in
-      // sight: wider only where the toolbar is narrower than the card's whole name and the buttons.
+      // What the card's whole name and the buttons need.
       const [room, tools] = [bar.parentElement.getBoundingClientRect(), toolbar.value?.getBoundingClientRect()]
       if (!tools) return
       const name = bar.querySelector<HTMLElement>('[data-bar-line]')
@@ -3836,11 +3800,7 @@ const { pause: stopFollowing, resume: followCard } = useRafFn(
         (name ? (name.firstElementChild as HTMLElement | null)?.scrollWidth ?? 0 : 0) +
         (name ? parseFloat(getComputedStyle(name).paddingLeft) + parseFloat(getComputedStyle(name).paddingRight) : 0) +
         parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth)
-      const width = Math.min(room.width - 2 * ROW_EDGE, Math.max(tools.width, Math.ceil(need)))
-      const left = Math.max(ROW_EDGE, Math.min(tools.left - room.left + (tools.width - width) / 2, room.width - ROW_EDGE - width))
-      // To the half px the toolbar stands at (it is centred): rounded, the bar stood half a px past it.
-      const px = (value: number) => `${Math.round(value * 2) / 2}px`
-      const placed = { left: px(left), width: px(width), bottom: px(room.bottom - tools.bottom), minHeight: px(tools.height) }
+      const placed = Object.fromEntries(Object.entries(placeInRow({ need, tools, room })).map(([side, px]) => [side, `${px}px`]))
       if (Object.entries(placed).some(([key, value]) => selectionBarStyle.value[key] !== value)) selectionBarStyle.value = placed
       return
     }
@@ -3884,77 +3844,38 @@ const { pause: stopFollowing, resume: followCard } = useRafFn(
     const isLabel = (target: Element) => target.matches('.vue-flow__edge-textwrapper')
     const [cards, labels] = [shown(targets.filter((target) => !isLabel(target))), shown(targets.filter(isLabel))]
     const own = ownLabels.map(box)
-    // The bar as it stands beside the card, without the card's name (its line, where the card has
-    // nothing more to say), and its width with the words of its buttons and with their signs alone:
-    // a word takes its own width and the gap before it.
+    // The bar without the card's name (its line, where the card has nothing more to say), and how
+    // wide the words of its buttons are: a word takes its own width and the gap before it.
     const line = bar.querySelector<HTMLElement>('[data-bar-line]')
     const onlyName = selectionBarNames.value && !soleCard.value?.about && line
-    const plain = { width: size.width, height: size.height - (onlyName ? onlyName.offsetHeight + (parseFloat(getComputedStyle(bar).rowGap) || 0) : 0) }
     const words = [...bar.querySelectorAll<HTMLElement>('[data-bar-word]')].reduce(
       (sum, word) => sum + (selectionBarWords.value ? word.offsetWidth : word.scrollWidth) + (parseFloat(getComputedStyle(word.parentElement!).columnGap) || 0),
       0,
     )
-    const beside = (width: number) => {
-      const near = placeBeside({ card: box(at), size: { width, height: plain.height }, cards, labels, own, tools: tools && box(tools), panels, room })
-      return near && { middle: near, width, height: plain.height }
-    }
-    const [withWords, withSigns] = selectionBarWords.value ? [plain.width, plain.width - words] : [plain.width + words, plain.width]
-    const near = finePointer.value ? beside(withWords) ?? (words > 0 ? beside(withSigns) : undefined) : beside(plain.width)
-    let place = near
-    if (!place) {
-      // No place beside it: further off, clear of every label too, as near as there is room. Where
-      // that bar with words finds no free place at all (a low screen), the narrower one may. Where
-      // neither has one (the whole of a box on a phone), it may stand over a panel (the toolbar,
-      // the key, the zoom buttons) rather than over a card: never over another card's name (#73).
-      const far = (width: number, over: readonly ReturnType<typeof box>[]) => {
-        const covers = (middle: { x: number; y: number }, others: readonly ReturnType<typeof box>[]) => {
-          const b = { x: middle.x - width / 2, y: middle.y - size.height / 2, width, height: size.height }
-          return others.some((c) => b.x < c.x + c.width && c.x < b.x + b.width && b.y < c.y + c.height && c.y < b.y + b.height)
-        }
-        const from = (ends: ReturnType<typeof box>[]) =>
-          placeForm({ at: { x: at.left + at.width / 2 - room.left, y: at.top + at.height / 2 - room.top }, across: true, above: true, size: { width, height: size.height }, ends, cards: [...cards, ...labels], room, panels: over })
-        // Clear of the card's own tools where there is room; where there is none (a low screen) it
-        // may lie over them rather than over the next card: it holds what they do (J98).
-        let middle = from([box(at), ...(tools ? [box(tools)] : [])])
-        if (tools && covers(middle, cards)) {
-          const without = from([box(at)])
-          if (!covers(without, cards)) middle = without
-        }
-        return { middle, width, height: size.height, free: !covers(middle, [...cards, ...over]) }
-      }
-      const widths = finePointer.value && words > 0 ? [withWords, withSigns] : [finePointer.value ? withWords : plain.width]
-      const tries = [...widths.map((width) => () => far(width, panels)), ...widths.map((width) => () => far(width, []))]
-      let found: ReturnType<typeof far> | undefined
-      for (const attempt of tries) {
-        const tried = attempt()
-        found ??= tried
-        if (tried.free) {
-          found = tried
-          break
-        }
-      }
-      // Clear of the cards nowhere (a dense part of a diagram): it docks where it lies on no other
-      // card's name, nor on the card or its tools, over as little of the rest as it can (#82).
-      if (!found!.free) {
-        const names = [...canvas.querySelectorAll('.vue-flow__node [data-card-name]')]
+    const place = placeBar({
+      card: box(at),
+      size,
+      plain: size.height - (onlyName ? onlyName.offsetHeight + (parseFloat(getComputedStyle(bar).rowGap) || 0) : 0),
+      words,
+      saying: selectionBarWords.value,
+      fine: finePointer.value,
+      cards,
+      labels,
+      own,
+      tools: tools && box(tools),
+      panels,
+      room,
+      names: () =>
+        [...canvas.querySelectorAll('.vue-flow__node [data-card-name]')]
           .filter((name) => !card.contains(name) && name.checkVisibility({ visibilityProperty: true }))
           .flatMap((name) => {
             const range = document.createRange()
             range.selectNodeContents(name)
             return [...range.getClientRects()].map(box).filter((line) => line.width > 0 && line.height > 0)
-          })
-        for (const width of widths) {
-          const docked = placeDocked({ card: box(at), size: { width, height: size.height }, names, tools: tools && box(tools), covers: [...cards, ...labels, ...panels], room })
-          if (docked) {
-            found = { middle: docked, width, height: size.height, free: true }
-            break
-          }
-        }
-      }
-      place = found!
-    }
-    selectionBarNames.value = !near
-    selectionBarWords.value = !finePointer.value || place.width === withWords
+          }),
+    })
+    selectionBarNames.value = !place.beside
+    selectionBarWords.value = place.words
     const style = { left: `${Math.round(place.middle.x - place.width / 2)}px`, top: `${Math.round(place.middle.y - place.height / 2)}px` }
     if (style.left !== selectionBarStyle.value.left || style.top !== selectionBarStyle.value.top) selectionBarStyle.value = style
   },
@@ -4002,26 +3923,22 @@ async function iconsOfSoleCard() {
   if (soleCard.value) iconsOf.value = { id: soleCard.value.id, at: await cardCornerOnScreen(soleCard.value.id) }
 }
 
-// A box used elsewhere (on another view, in a flow) is not deleted at once: the delete says first
-// what goes with it (J88), counted from the delete itself.
+// What Delete asks first (deletion.ts): what goes with a box used elsewhere (J88), or whether a card
+// from outside the frame is to be left off this view instead (J94).
 const deleting = ref<{ cards: string[]; title: string; text: string }>()
-
-// Inside a box a card from outside its frame is not deleted there: Delete offers to leave it off
-// this view (J94); so does a neighbour on a System Context view (J95), which would come back by
-// itself. Parts selected with it are deleted after. A part keeps its Delete everywhere: on an added
-// view it is left off with "Leave off this view" in its "More actions".
 const leaving = ref<{ cards: string[]; rest: string[]; title: string }>()
 
 function removeSelected(given?: string[] | Event) {
   const cards = Array.isArray(given) ? given : selected.value
   if (cards.length === 0 || frozen.value) return
-  const off = view.value.scope === undefined && view.value.context === undefined ? [] : cards.filter((id) => canLeaveOff(workspace.value, viewId.value, id) && !holdsCard(workspace.value, viewId.value, id))
-  if (off.length > 0) {
-    const title = off.length === 1 ? `Leave "${objectName(off[0]!)}" off this view?` : `Leave ${off.length} cards off this view?`
-    leaving.value = { cards: off, rest: cards.filter((id) => !off.includes(id)), title }
-    return
-  }
-  return removeCardsOf(cards)
+  return removeAsAsked(deletionOf(workspace.value, viewId.value, cards))
+}
+
+/** Deletes the cards, or asks first. */
+function removeAsAsked(removal: ReturnType<typeof deletionOf>) {
+  if (removal.do === 'remove') return removeCardsNow(removal.cards)
+  if (removal.do === 'ask') deleting.value = removal
+  else leaving.value = removal
 }
 
 /** The line Delete deletes while no card is selected (#90): the chosen one, a connection of the model. */
@@ -4029,10 +3946,7 @@ const lineToDelete = computed(() => workspace.value.model.connections.find((c) =
 /** What the toolbar's Delete deletes, in its title. */
 const deleteTitle = computed(() => {
   if (viewingPast.value) return PAST
-  const cards = selected.value
-  if (cards.length > 0) return cards.length === 1 ? `Delete "${objectName(cards[0]!)}"` : `Delete ${cards.length} cards`
-  const line = lineToDelete.value
-  return line ? `Delete the line "${objectName(line.from)}" to "${objectName(line.to)}"` : 'Select the cards to delete first, or a line'
+  return deletionTitle(workspace.value, selected.value, lineToDelete.value)
 })
 /** Delete, from the toolbar or the key: the selected cards, else the chosen line. */
 function deleteSelection() {
@@ -4048,17 +3962,7 @@ function confirmLeaveOff() {
   leaving.value = undefined
   if (!asked) return
   dispatch({ type: 'cardsLeftOff', view: viewId.value, objects: asked.cards })
-  if (asked.rest.length > 0) return removeCardsOf(asked.rest)
-}
-
-function removeCardsOf(cards: string[]) {
-  const impact = deletionImpact(workspace.value, viewId.value, cards)
-  const text = impactText(impact, cards.length)
-  if (text !== undefined && (impact.views > 0 || impact.steps > 0)) {
-    deleting.value = { cards, title: cards.length === 1 ? `Delete "${objectName(cards[0]!)}"?` : `Delete ${cards.length} cards?`, text }
-    return
-  }
-  return removeCardsNow(cards)
+  if (asked.rest.length > 0) return removeAsAsked(removalOf(workspace.value, viewId.value, asked.rest))
 }
 
 function confirmDelete() {
@@ -4406,13 +4310,10 @@ const toolbarStyle = computed(() => {
   const bar = toolbar.value
   // Only the tools: a new box's form and the locked toolbar stand in the middle as they are.
   if (room === 0 || !bar || locked.value || (addingKind.value && !floatAt.value)) return undefined
-  // On a wider screen the zoom buttons stand bottom right (CanvasControls.vue): it keeps clear of
-  // them, left of the middle where it needs to (a desktop at 1024 px with its words beside the signs).
-  const EDGE = 16
+  // It keeps clear of the zoom buttons bottom right (CanvasControls.vue).
   const canvas = bar.parentElement!.getBoundingClientRect()
-  const zoom = room >= 640 ? bar.parentElement!.querySelector('[aria-label="Zoom out"]')?.parentElement?.getBoundingClientRect() : undefined
-  const right = zoom ? zoom.left - canvas.left - 8 : room - EDGE
-  return { left: `${Math.max(EDGE, Math.min(room / 2 - width / 2, right - width))}px`, translate: 'none' }
+  const zoom = bar.parentElement!.querySelector('[aria-label="Zoom out"]')?.parentElement?.getBoundingClientRect()
+  return { left: `${toolbarLeft({ width, room, zoom: zoom && zoom.left - canvas.left })}px`, translate: 'none' }
 })
 
 /** The cards a step of the tour asks to work on, brought near on a phone (CanvasControls). */
@@ -4452,131 +4353,122 @@ async function tourShowWhole() {
 }
 
 useEventListener(window, 'keydown', (event: KeyboardEvent) => {
-  // Escape leaves a quiz's pick mode (Tutorial 2/11), before anything else it would do.
-  if (event.key === 'Escape' && lesson.picking.value) {
-    lesson.picking.value = false
-    return
-  }
+  const { target } = event
+  const on = target instanceof Element ? target : undefined
+  const card = on?.matches('.vue-flow__node') ? nodes.value.find((node) => node.id === (on as HTMLElement).dataset.id) : undefined
+  const answer = keyPressed(
+    pressOf(event),
+    {
+      nowhere: target === document.body || !!on?.closest('[role=dialog][data-state=closed]'),
+      field: !!on?.matches('input:not([type=range], [type=checkbox]), textarea, select, [contenteditable]'),
+      modal: !!on?.closest('[aria-modal=true]'),
+      dialog: !!on?.closest('[role=dialog], [role=menu]'),
+      line: (on?.matches('.vue-flow__edge') && on.getAttribute('data-id')) || undefined,
+      card: card?.type === 'object' ? { id: card.id, opens: (card.data as { opens?: boolean }).opens === true } : undefined,
+    },
+    {
+      picking: lesson.picking.value,
+      typedAhead: typedAhead !== undefined,
+      icons: iconsOf.value !== undefined,
+      playing: playing.value,
+      form: labelling.value !== null ? 'label' : editing.value ? 'card' : addingKind.value ? 'adding' : undefined,
+      corner: !!cornerTaken.value,
+      up: trail.value.at(-2) !== undefined,
+      comments: !readOnly && !viewer,
+      locked: locked.value,
+      past: viewingPast.value,
+      cards: selected.value.length,
+      groupable: selectedGroupable.value.length > 0,
+      item: interactionSelected.value !== undefined || timingSelected.value !== undefined,
+    },
+  )
+  if (answer.taken) event.preventDefault()
+  if (answer.deed) doKey(answer.deed)
+})
 
-  // Typed while the form of a line drawn by "Connect to…" is on its way: its label.
-  const nowhere = event.target === document.body || (event.target instanceof Element && event.target.closest('[role=dialog][data-state=closed]'))
-  if (typedAhead && nowhere && !event.ctrlKey && !event.metaKey && !event.altKey) {
-    if (event.key === 'Escape') {
+/** Does what a key does (keys.ts). */
+function doKey(deed: KeyDeed) {
+  switch (deed.do) {
+    case 'stopPicking':
+      lesson.picking.value = false
+      return
+    case 'leaveAhead':
       typedAhead = undefined
       labelling.value = null
-    } else if (event.key === 'Enter') typedAhead.commit = true
-    else if (event.key === 'Backspace') typedAhead.text = typedAhead.text.slice(0, -1)
-    else if (event.key.length === 1) typedAhead.text += event.key
-    else return
-    event.preventDefault()
-    return
-  }
-  // Escape leaves the icons, wherever the cursor is.
-  if (event.key === 'Escape' && iconsOf.value) {
-    iconsOf.value = undefined
-    return
-  }
-  // The search opens from anywhere, a field included.
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
-    event.preventDefault()
-    searching.value = true
-    return
-  }
-  // A modal dialog (the tour's welcome) has the keys while the page waits behind it.
-  if (event.target instanceof Element && event.target.closest('[aria-modal=true]')) return
-  // A field being typed in keeps its own undo and its own Delete.
-  const field = 'input:not([type=range], [type=checkbox]), textarea, select, [contenteditable]'
-  if (event.target instanceof Element && event.target.matches(field)) return
-  // Playing a flow (J13): the arrow keys go on and back, Escape stops. A locked workspace plays too.
-  if (playing.value !== undefined && !event.ctrlKey && !event.metaKey && !event.altKey) {
-    const keys: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }
-    const by = keys[event.key]
-    const to = by === undefined ? undefined : playing.value + by
-    if (to !== undefined || event.key === 'Escape') {
-      event.preventDefault()
-      play(event.key === 'Escape' ? undefined : to)
       return
-    }
-  }
-  // Escape closes the form that is open, wherever the cursor went (J127); a dialog or menu keeps its own.
-  if (event.key === 'Escape' && (labelling.value !== null || editing.value || addingKind.value) && !(event.target instanceof Element && event.target.closest('[role=dialog], [role=menu]'))) {
-    if (labelling.value !== null) labelling.value = null
-    else if (editing.value) editing.value = undefined
-    else stopAdding()
-    return
-  }
-  // Escape closes the panel in the top right corner, as its button does; a dialog or menu keeps its own.
-  if (event.key === 'Escape' && cornerTaken.value && !(event.target instanceof Element && event.target.closest('[role=dialog], [role=menu]'))) {
-    closeCorner()
-    return
-  }
-  // On the line with the focus (J37): Enter opens its form, Delete deletes it. The line itself, not its marker of hints.
-  const onLine = event.target instanceof Element && event.target.matches('.vue-flow__edge') && !event.ctrlKey && !event.metaKey && !event.altKey
-  const lineKeyed = event.key === 'Enter' ? 'enter' : event.key === 'Delete' || event.key === 'Backspace' ? 'delete' : undefined
-  const lineId = onLine ? (event.target as Element).getAttribute('data-id') : null
-  if (lineId && lineKeyed) {
-    event.preventDefault()
-    lineKey(lineId, lineKeyed)
-    return
-  }
-  // Enter opens the card with the focus, Alt+↑ goes up a level: as the magnifier and the breadcrumb do.
-  if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.altKey && event.target instanceof HTMLElement && event.target.matches('.vue-flow__node')) {
-    const card = nodes.value.find((node) => node.id === (event.target as HTMLElement).dataset.id)
-    if (card?.type === 'object' && (card.data as { opens?: boolean }).opens) {
-      event.preventDefault()
-      open(card.id)
+    case 'commitAhead':
+      typedAhead!.commit = true
       return
-    }
-  }
-  if (event.key === 'ArrowUp' && event.altKey && !event.ctrlKey && !event.metaKey) {
-    const up = trail.value.at(-2)
-    if (up) {
-      event.preventDefault()
+    case 'shortenAhead':
+      typedAhead!.text = typedAhead!.text.slice(0, -1)
+      return
+    case 'typeAhead':
+      typedAhead!.text += deed.text
+      return
+    case 'closeIcons':
+      iconsOf.value = undefined
+      return
+    case 'search':
+      searching.value = true
+      return
+    case 'play':
+      play(deed.to)
+      return
+    case 'closeLabel':
+      labelling.value = null
+      return
+    case 'closeCard':
+      editing.value = undefined
+      return
+    case 'stopAdding':
+      stopAdding()
+      return
+    case 'closeCorner':
+      closeCorner()
+      return
+    case 'editLine':
+    case 'deleteLine':
+      lineKey(deed.line, deed.do === 'editLine' ? 'enter' : 'delete')
+      return
+    case 'openCard':
+      open(deed.card)
+      return
+    case 'goUp':
       goUp()
-      void router.push(viewPath(up.viewId, ROOT_VIEW_ID))
-    }
-    return
+      void router.push(viewPath(trail.value.at(-2)!.viewId, ROOT_VIEW_ID))
+      return
+    case 'comment':
+      comments.placing.value = !comments.placing.value
+      return
+    case 'undo':
+      undo()
+      return
+    case 'redo':
+      redo()
+      return
+    case 'duplicate':
+      void copyCards(selected.value)
+      return
+    case 'group':
+      grouping.value = true
+      return
+    case 'whyNoGroup':
+      showError(groupTitle.value)
+      return
+    case 'deleteItem':
+      if (interactionSelected.value) removeInteractionItem()
+      else removeTimingItem()
+      return
+    case 'deleteSelection':
+      void deleteSelection()
+      return
+    case 'arrange':
+      void arrange()
+      return
+    case 'addShape':
+      shapesAsked.value = { byKey: true }
   }
-  // "C" places a comment (J17): that is no change, a locked workspace takes it too.
-  if (!readOnly && !viewer && !event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === 'c') {
-    comments.placing.value = !comments.placing.value
-    return
-  }
-  // The other keys change the workspace.
-  if (locked.value) return
-  const key = event.key.toLowerCase()
-  // Viewing the past (J149): undo and redo step along the log as ever; nothing else changes it.
-  if (viewingPast.value && !((event.ctrlKey || event.metaKey) && (key === 'z' || key === 'y'))) return
-  if (event.ctrlKey || event.metaKey) {
-    // Copy the selection: before the browser takes the key for a bookmark.
-    const copy = key === 'd' && selected.value.length > 0 ? () => copyCards(selected.value) : undefined
-    // Group the selection; with only cards from outside the frame selected, say why not.
-    const group =
-      key !== 'g' || selected.value.length === 0
-        ? undefined
-        : selectedGroupable.value.length > 0
-          ? () => (grouping.value = true)
-          : () => showError(groupTitle.value)
-    const step = key === 'z' ? (event.shiftKey ? redo : undo) : key === 'y' ? redo : (copy ?? group)
-    if (!step) return
-    event.preventDefault()
-    step()
-  } else if (event.altKey) {
-    return
-  } else if (key === 'delete' || key === 'backspace') {
-    // A message or fragment of a sequence diagram (J107), a state change, message or constraint of a timing diagram (J115), else the selected cards.
-    if (interactionSelected.value) removeInteractionItem()
-    else if (timingSelected.value) removeTimingItem()
-    else deleteSelection()
-  } else if (key === 'a' && event.shiftKey) {
-    // The same as the button: canvas/shortcuts.ts lists the keys for the legend. Not A alone: a
-    // letter that changes the whole diagram is too easily pressed by mistake (WCAG 2.1.4).
-    void arrange()
-  } else if (key === 'n' || key === '/') {
-    event.preventDefault()
-    shapesAsked.value = { byKey: true }
-  }
-})
+}
 
 // Export: the diagram as the canvas shows it, every card, connector and frame, wherever the view is
 // panned to. A connector runs along its route to the cards' outlines, as canvas/ConnectionEdge.vue draws it.

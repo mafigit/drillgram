@@ -1,6 +1,7 @@
 // Camera marks (J73): views of a diagram kept under the numbers 1 to 9. Hold M and press a
 // number to keep the view; M alone, then a number, goes back there. Kept in this browser alone,
 // per workspace and diagram: they are where one person looks, not part of the workspace.
+import type { Size } from '@drillgram/model'
 
 /** Where a view looks: its middle, in the diagram's own measures, and how near. */
 export interface CameraMark {
@@ -29,7 +30,11 @@ function stored(workspace: string): Record<string, unknown> {
 
 /** The marks of a diagram (a view), as this browser keeps them. */
 export function readMarks(workspace: string, view: string): CameraMarks {
-  const kept = stored(workspace)[view]
+  return marksOf(stored(workspace)[view])
+}
+
+/** The marks among what was kept: what is none is passed over. */
+export function marksOf(kept: unknown): CameraMarks {
   if (typeof kept !== 'object' || kept === null) return {}
   const marks: CameraMarks = {}
   for (const [n, mark] of Object.entries(kept)) {
@@ -55,6 +60,20 @@ export function markList(marks: CameraMarks): ({ mark: number } & CameraMark)[] 
   return Object.entries(marks)
     .flatMap(([n, at]) => (at ? [{ mark: Number(n), ...at }] : []))
     .sort((a, b) => a.mark - b.mark)
+}
+
+/** Where the view of a canvas this large looks. */
+export function markAt({ x, y, zoom }: { x: number; y: number; zoom: number }, { width, height }: Size): CameraMark {
+  return { x: (width / 2 - x) / zoom, y: (height / 2 - y) / zoom, zoom }
+}
+
+const choices = (all: readonly number[]) => (all.length === 1 ? `${all[0]}` : `${all.slice(0, -1).join(', ')} or ${all.at(-1)}`)
+
+/** What is said while the marks of these numbers are lit, as one is set, and of one that is not. */
+export const MARK_WORDS = {
+  lit: (numbers: readonly number[]) => (numbers.length > 0 ? `Jump to a mark: press ${choices(numbers)}` : 'No marks here yet. Hold M and press 1 to 9 to set one.'),
+  set: (mark: number) => `Mark ${mark} set`,
+  missing: (mark: number) => `Mark ${mark} is not set. Hold M and press ${mark} to set it here.`,
 }
 
 /** A key going down or up, or the window losing the keys (another tab, a dialog of the browser). */

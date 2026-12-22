@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { vFocus } from '@/lib/focus'
 import { CARD, elbow } from './geometry'
-import { floatingPanels, placeForm } from './formPlace'
+import { floatingPanels, placeLineForm } from './formPlace'
 import type { Box } from './geometry'
 import { labelSize } from './labelSize'
 import { LIFTED_DASHES, LINE_DASHES } from './lineStyles'
@@ -211,19 +211,6 @@ function toggleStyle() {
 const { transform, dimensions, vueFlowRef } = storeToRefs(useVueFlowStore())
 const form = ref<HTMLElement>()
 const formSize = useElementSize(form, undefined, { box: 'border-box' })
-/** Whether the line runs more across than down where its label goes: the part of it nearest the label. */
-const across = computed(() => {
-  const points = course.value?.points ?? []
-  if (!line.value || points.length < 2) return true
-  const at = { x: line.value.labelX, y: line.value.labelY }
-  let nearest = { dx: 1, dy: 0, far: Infinity }
-  for (let i = 1; i < points.length; i++) {
-    const [a, b] = [points[i - 1]!, points[i]!]
-    const far = Math.hypot((a.x + b.x) / 2 - at.x, (a.y + b.y) / 2 - at.y)
-    if (far < nearest.far && (a.x !== b.x || a.y !== b.y)) nearest = { dx: b.x - a.x, dy: b.y - a.y, far }
-  }
-  return Math.abs(nearest.dx) >= Math.abs(nearest.dy)
-})
 /**
  * What the form keeps clear of, in px of the canvas, read when it is placed: what floats over the
  * canvas (its panels: the title, the minimap, the key, the zoom buttons; and the toolbar under
@@ -246,15 +233,20 @@ const formStyle = computed(() => {
   // Only the line being labelled has a form: no other reads the page.
   if (!line.value || !props.data?.labelling) return undefined
   const [x, y, zoom] = transform.value
-  const scale = Math.max(1, 1 / zoom)
-  const size = { width: formSize.width.value * scale * zoom, height: formSize.height.value * scale * zoom }
   const ends = [source.value, target.value].flatMap((node) =>
-    node ? [{ x: node.internals.positionAbsolute.x * zoom + x, y: node.internals.positionAbsolute.y * zoom + y, width: (node.measured.width ?? CARD.width) * zoom, height: (node.measured.height ?? CARD.height) * zoom }] : [],
+    node ? [{ ...node.internals.positionAbsolute, width: node.measured.width ?? CARD.width, height: node.measured.height ?? CARD.height }] : [],
   )
-  const at = { x: line.value.labelX * zoom + x, y: line.value.labelY * zoom + y }
-  const centre = placeForm({ at, across: across.value, size, ends, room: dimensions.value, ...inTheWay() })
+  const { at, scale } = placeLineForm({
+    label: { x: line.value.labelX, y: line.value.labelY },
+    route: course.value?.points ?? [],
+    form: { width: formSize.width.value, height: formSize.height.value },
+    ends,
+    camera: { x, y, zoom },
+    room: dimensions.value,
+    ...inTheWay(),
+  })
   return {
-    transform: `translate(${(centre.x - x) / zoom}px, ${(centre.y - y) / zoom}px) scale(${scale}) translate(-50%, -50%)`,
+    transform: `translate(${at.x}px, ${at.y}px) scale(${scale}) translate(-50%, -50%)`,
     transformOrigin: '0 0',
   }
 })

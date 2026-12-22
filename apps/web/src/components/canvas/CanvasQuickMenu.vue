@@ -4,6 +4,7 @@ import type { Component } from 'vue'
 import { useVueFlow } from '@xyflow/vue'
 import type { BoxShape, Point } from '@drillgram/model'
 import { iconUrl } from '../../composables/useTechIcons'
+import { placeRing } from './floating'
 import ShapeGlyph from './ShapeGlyph.vue'
 
 // The quick menu: a right-click on the empty canvas opens a ring of round buttons around the
@@ -34,26 +35,10 @@ const emit = defineEmits<{
 
 const { screenToFlowPosition } = useVueFlow()
 
-/** From the middle of the ring to the middle of a button, in px: wider with more buttons, so their names stay apart. */
-const radius = computed(() => Math.max(76, props.items.length * 17))
-/** Room the ring needs around its middle, so it never leaves the window. */
-const reach = computed(() => radius.value + 56)
-
-/** The middle of the ring: the pointer, moved in from the window's edges where it must be. */
-const centre = computed(() => {
-  const at = props.openAt
-  if (!at) return undefined
-  const within = (value: number, size: number) => Math.min(Math.max(value, reach.value), Math.max(size - reach.value, reach.value))
-  return { x: within(at.x, window.innerWidth), y: within(at.y, window.innerHeight) }
-})
-
-/** The buttons, evenly around the ring, the first one at the top. */
-const placed = computed(() =>
-  props.items.map((item, i) => {
-    const angle = -Math.PI / 2 + (2 * Math.PI * i) / props.items.length
-    return { ...item, x: Math.round(radius.value * Math.cos(angle)), y: Math.round(radius.value * Math.sin(angle)) }
-  }),
-)
+/** The ring about the pointer, and its buttons on it (floating.ts). */
+const place = computed(() => props.openAt && placeRing(props.items.length, props.openAt, { width: window.innerWidth, height: window.innerHeight }))
+const centre = computed(() => place.value?.centre)
+const placed = computed(() => props.items.map((item, i) => ({ ...item, x: place.value?.buttons[i]?.x ?? 0, y: place.value?.buttons[i]?.y ?? 0 })))
 
 const ring = ref<HTMLElement>()
 const buttons = () => [...(ring.value?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])]

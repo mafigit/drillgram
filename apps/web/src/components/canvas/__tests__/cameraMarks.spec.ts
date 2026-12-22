@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import fc from 'fast-check'
-import { MARK_KEYS_IDLE, markKey, markList, readMarks, writeMark } from '../cameraMarks'
+import { MARK_KEYS_IDLE, MARK_WORDS, markAt, markKey, markList, marksOf, readMarks, writeMark } from '../cameraMarks'
 import type { MarkKeysState, MarkPress } from '../cameraMarks'
 
 const down = (key: string, more: Partial<MarkPress> = {}): MarkPress => ({ type: 'down', key, ...more })
@@ -88,5 +88,25 @@ describe('camera marks kept in the browser', () => {
 
   it('lists them by number', () => {
     expect(markList({ 4: { x: 0, y: 0, zoom: 1 }, 1: { x: 0, y: 0, zoom: 1 } }).map((m) => m.mark)).toEqual([1, 4])
+  })
+})
+
+describe('a camera mark', () => {
+  it('is the middle of the view and how near it is', () => {
+    expect(markAt({ x: -200, y: 100, zoom: 0.5 }, { width: 1000, height: 600 })).toEqual({ x: 1400, y: 400, zoom: 0.5 })
+  })
+
+  it('is passed over among what was kept where it is none', () => {
+    const at = { x: 1, y: 2, zoom: 3 }
+    expect(marksOf({ 1: at, 9: { ...at, more: 4 }, 10: at, 0: at, two: at, 3: { ...at, zoom: 0 }, 4: { ...at, x: '1' }, 5: null, 6: 7 })).toEqual({ 1: at, 9: at })
+    for (const none of [undefined, null, 'marks', 7, []]) expect(marksOf(none)).toEqual({})
+  })
+
+  it('is spoken of by its number', () => {
+    expect(MARK_WORDS.lit([])).toBe('No marks here yet. Hold M and press 1 to 9 to set one.')
+    expect(MARK_WORDS.lit([4])).toBe('Jump to a mark: press 4')
+    expect(MARK_WORDS.lit([1, 2, 7])).toBe('Jump to a mark: press 1, 2 or 7')
+    expect(MARK_WORDS.set(3)).toBe('Mark 3 set')
+    expect(MARK_WORDS.missing(3)).toBe('Mark 3 is not set. Hold M and press 3 to set it here.')
   })
 })

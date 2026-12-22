@@ -4,6 +4,7 @@ import { useEventListener } from '@vueuse/core'
 import { storeToRefs, useVueFlowStore } from '@xyflow/vue'
 import type { Point } from '@drillgram/model'
 import CommentCard from './CommentCard.vue'
+import { placeFloating } from '../canvas/floating'
 import { initialOf, pinColour } from './author'
 import type { Comments } from './useComments'
 
@@ -63,12 +64,10 @@ function openPin(id: string, event: MouseEvent) {
 }
 
 // The card beside the pin, on the screen whatever the pin's place.
-const CARD_WIDTH = 336
 const cardStyle = computed(() => {
   const at = props.comments.opened.value?.screen
   if (!at) return {}
-  const left = Math.max(16, Math.min(at.x + 12, window.innerWidth - CARD_WIDTH - 16))
-  const top = Math.max(16, Math.min(at.y - 8, window.innerHeight - 360))
+  const { left, top } = placeFloating('comment', at, { width: window.innerWidth, height: window.innerHeight })
   return { left: `${left}px`, top: `${top}px` }
 })
 const open = computed(() => {

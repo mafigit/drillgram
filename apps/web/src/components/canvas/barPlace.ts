@@ -1,4 +1,6 @@
-import type { Point } from '@drillgram/model'
+import type { Point, Size } from '@drillgram/model'
+import { coveredStrip } from './fit'
+import { placeForm } from './formPlace'
 import { stepThrough } from './geometry'
 import type { Box } from './geometry'
 
@@ -144,4 +146,120 @@ export function placeDocked(o: {
     }
   }
   return best?.at
+}
+
+/** What the bar over a selected card is placed by, in px of the canvas. */
+export interface BarAsked {
+  card: Box
+  /** The bar as it is drawn now, and how high it is without the line that only names the card. */
+  size: Size
+  plain: number
+  /** How wide the words of its buttons are together, each with the gap before it, and whether it says them now. */
+  words: number
+  saying: boolean
+  /** The pointer is a mouse's: the bar says its words where it has room for them. */
+  fine: boolean
+  /** What a finger presses or drags on the canvas besides the card: the other cards, controls. */
+  cards: readonly Box[]
+  /** The labels of lines there, and those of the card's own lines. */
+  labels: readonly Box[]
+  own: readonly Box[]
+  /** The card's own tools, while they show. */
+  tools?: Box
+  panels: readonly Box[]
+  room: Size
+  /** Where the names of the other cards are drawn: asked for only where the bar has to dock. */
+  names: () => readonly Box[]
+}
+
+/** Where the bar goes: its middle and its size there; `beside` its card, or further off, where it names the card; whether it says its words. */
+export interface BarPlaced {
+  middle: Point
+  width: number
+  height: number
+  beside: boolean
+  words: boolean
+}
+
+/**
+ * Where the bar over a selected card stands: beside the card (`placeBeside`), with the words of its
+ * buttons where it has room for them, else with their signs alone; else further off, clear of the
+ * cards (`placeForm`); else docked (`placeDocked`).
+ */
+export function placeBar(o: BarAsked): BarPlaced {
+  const { card, size, cards, labels, tools, panels, room } = o
+  const [withWords, withSigns] = o.saying ? [size.width, size.width - o.words] : [size.width + o.words, size.width]
+  const widths = o.fine ? [withWords, ...(o.words > 0 ? [withSigns] : [])] : [size.width]
+  const placed = (middle: Point, width: number, height: number, beside: boolean) => ({ middle, width, height, beside, words: !o.fine || width === withWords })
+  for (const width of widths) {
+    const middle = placeBeside({ card, size: { width, height: o.plain }, cards, labels, own: o.own, tools, panels, room })
+    if (middle) return placed(middle, width, o.plain, true)
+  }
+  // No place beside it: further off, clear of every label too, as near as there is room. Where
+  // that bar with words finds no free place at all (a low screen), the narrower one may. Where
+  // neither has one (the whole of a box on a phone), it may stand over a panel (the toolbar,
+  // the key, the zoom buttons) rather than over a card: never over another card's name (#73).
+  const { height } = size
+  let first: BarPlaced | undefined
+  for (const over of [panels, []]) {
+    for (const width of widths) {
+      const covers = (middle: Point, others: readonly Box[]) => others.some((other) => overlaps({ x: middle.x - width / 2, y: middle.y - height / 2, width, height }, other))
+      const from = (ends: Box[]) =>
+        placeForm({ at: { x: card.x + card.width / 2, y: card.y + card.height / 2 }, across: true, above: true, size: { width, height }, ends, cards: [...cards, ...labels], room, panels: over })
+      // Clear of the card's own tools where there is room; where there is none (a low screen) it
+      // may lie over them rather than over the next card: it holds what they do (J98).
+      let middle = from([card, ...(tools ? [tools] : [])])
+      if (tools && covers(middle, cards)) {
+        const without = from([card])
+        if (!covers(without, cards)) middle = without
+      }
+      if (!covers(middle, [...cards, ...over])) return placed(middle, width, height, false)
+      first ??= placed(middle, width, height, false)
+    }
+  }
+  // Clear of the cards nowhere (a dense part of a diagram): it docks where it lies on no other
+  // card's name, nor on the card or its tools, over as little of the rest as it can (#82).
+  const names = o.names()
+  for (const width of widths) {
+    const docked = placeDocked({ card, size: { width, height }, names, tools, covers: [...cards, ...labels, ...panels], room })
+    if (docked) return placed(docked, width, height, false)
+  }
+  return first!
+}
+
+/** Between the toolbar, or the bar in its row, and the canvas's sides, in px: the toolbar's `max-w-[calc(100%-2rem)]`. */
+const ROW_EDGE = 16
+
+/**
+ * Whether the bar takes the toolbar's row (#83): on a phone, where beside the card the part a fit
+ * shows left it no room, and docked it lay over the key and the status. Not while the toolbar holds
+ * a new box's form, nor on a canvas as narrow beside a lesson on a wider screen, whose steps ask
+ * for "Add shape" with a card still selected (J120).
+ */
+export const barTakesRow = (o: { narrow: boolean; width: number; forming: boolean }): boolean => o.narrow && coveredStrip(o.width) > 0 && !o.forming
+
+/**
+ * The bar in the toolbar's row: where the toolbar (`tools`) stands, as wide and high, so that it
+ * covers nothing the toolbar left in sight; wider only where the toolbar is narrower than what the
+ * bar needs (`need`: the card's whole name and the buttons). To the half px the toolbar stands at
+ * (it is centred): rounded, the bar stood half a px past it. `tools` and `room` in px of one origin.
+ */
+export function placeInRow(o: { need: number; tools: Box; room: Box }): { left: number; width: number; bottom: number; minHeight: number } {
+  const { need, tools, room } = o
+  const width = Math.min(room.width - 2 * ROW_EDGE, Math.max(tools.width, Math.ceil(need)))
+  const left = Math.max(ROW_EDGE, Math.min(tools.x - room.x + (tools.width - width) / 2, room.width - ROW_EDGE - width))
+  const half = (value: number) => Math.round(value * 2) / 2
+  return { left: half(left), width: half(width), bottom: half(room.y + room.height - (tools.y + tools.height)), minHeight: half(tools.height) }
+}
+
+/**
+ * The left edge of the toolbar of the diagram's tools, `width` wide on a canvas `room` wide: in the
+ * middle; on a wider screen the zoom buttons stand bottom right (`zoom`, their left edge), and it
+ * keeps clear of them, left of the middle where it needs to (a desktop at 1024 px with its words
+ * beside the signs).
+ */
+export function toolbarLeft(o: { width: number; room: number; zoom?: number }): number {
+  const { width, room, zoom } = o
+  const right = room >= 640 && zoom !== undefined ? zoom - 8 : room - ROW_EDGE
+  return Math.max(ROW_EDGE, Math.min(room / 2 - width / 2, right - width))
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
-import { cardFormRoom, placeForm } from '../formPlace'
+import { cardFormRoom, placeForm, placeLineForm, runsAcross, toolsBelow } from '../formPlace'
 import type { Box } from '../geometry'
 
 // The form for a line's label (ConnectionEdge.vue): beside the line, past the cards at its ends,
@@ -159,5 +159,45 @@ describe('cardFormRoom', () => {
         },
       ),
     )
+  })
+})
+
+describe('the form of a line’s label, drawn on the diagram', () => {
+  const form = { width: 300, height: 60 }
+  const line = { label: { x: 1000, y: 500 }, route: [{ x: 600, y: 500 }, { x: 1400, y: 500 }], form, ends: [], room: ROOM, panels: [] }
+
+  it('stands under a line that runs across, right of one that runs down where its label is', () => {
+    const camera = { x: 0, y: 0, zoom: 1 }
+    expect(placeLineForm({ ...line, label: { x: 600, y: 300 }, route: [], camera })).toEqual({ at: { x: 600, y: 300 + 12 + 30 }, scale: 1 })
+    const down = [{ x: 0, y: 300 }, { x: 600, y: 300 }, { x: 600, y: 300 }, { x: 600, y: 360 }]
+    expect(placeLineForm({ ...line, label: { x: 600, y: 330 }, route: down, camera })).toEqual({ at: { x: 600 + 12 + 150, y: 330 }, scale: 1 })
+  })
+
+  it('keeps its own size where the diagram is shown small, and grows with it near in', () => {
+    // 1000, 500 of the diagram is 600, 250 of the canvas; under it, 12 and half the form's 60 px down.
+    expect(placeLineForm({ ...line, camera: { x: 100, y: 0, zoom: 0.5 } })).toEqual({ at: { x: 1000, y: (250 + 12 + 30) / 0.5 }, scale: 2 })
+    expect(placeLineForm({ ...line, camera: { x: -1400, y: -700, zoom: 2 } })).toEqual({ at: { x: 1000, y: (300 + 12 + 60 + 700) / 2 }, scale: 1 })
+  })
+
+  it('goes past the cards at its ends', () => {
+    const end = { x: 950, y: 450, width: 100, height: 100 }
+    expect(placeLineForm({ ...line, ends: [end], camera: { x: -400, y: -200, zoom: 1 } }).at).toEqual({ x: 1000, y: 550 + 12 + 30 })
+  })
+
+  it('takes the piece of the route nearest the label, a piece of no length for none', () => {
+    expect(runsAcross([], { x: 0, y: 0 })).toBe(true)
+    expect(runsAcross([{ x: 0, y: 0 }, { x: 0, y: 0 }], { x: 0, y: 0 })).toBe(true)
+    expect(runsAcross([{ x: 0, y: 0 }, { x: 0, y: 90 }, { x: 200, y: 90 }], { x: 10, y: 40 })).toBe(false)
+    expect(runsAcross([{ x: 0, y: 0 }, { x: 0, y: 90 }, { x: 200, y: 90 }], { x: 100, y: 80 })).toBe(true)
+  })
+})
+
+describe('the tools of a card', () => {
+  it('float over its top edge, under it by the edge of the canvas or a panel', () => {
+    const card = { x: 400, y: 200, width: 220, height: 100 }
+    expect(toolsBelow(card, () => PANELS)).toBe(false)
+    expect(toolsBelow({ ...card, y: 39.5 }, () => [])).toBe(true)
+    expect(toolsBelow({ ...card, x: 100, y: 60 }, () => PANELS)).toBe(true)
+    expect(toolsBelow({ ...card, x: 316, y: 60 }, () => PANELS)).toBe(false)
   })
 })

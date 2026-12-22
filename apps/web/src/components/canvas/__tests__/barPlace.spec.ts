@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
-import { BAR_NEAR, placeBeside, placeDocked } from '../barPlace'
+import { BAR_NEAR, barTakesRow, placeBar, placeBeside, placeDocked, placeInRow, toolbarLeft } from '../barPlace'
 import type { Box } from '../geometry'
 
 // The bar over a selected card far out (DiagramEditor.vue): beside the card, at most 24 px off,
@@ -190,5 +190,84 @@ describe('placeDocked', () => {
     const at = dock({ room: { width: 1e9, height: BAR.height + 16 } })!
     expect(at.y).toBe(8 + BAR.height / 2)
     expect(overlap(boxOf(at, BAR), CARD)).toBe(false)
+  })
+})
+
+describe('the bar over a selected card', () => {
+  const around: Box[] = [
+    { x: 0, y: 0, width: 598, height: 672 },
+    { x: 702, y: 0, width: 578, height: 672 },
+  ]
+  const bar = (o: Partial<Parameters<typeof placeBar>[0]> = {}) =>
+    placeBar({ card: CARD, size: SIZE, plain: 44, words: 130, saying: true, fine: true, cards: [], labels: [], own: [], panels: [], room: ROOM, names: () => [], ...o })
+
+  it('stands beside its card with its words and without the card’s name', () => {
+    expect(bar()).toEqual({ middle: { x: 650, y: 300 - 12 - 22 }, width: 430, height: 44, beside: true, words: true })
+    // Drawn with its signs alone now, it is as wide with its words as they are wider.
+    expect(bar({ saying: false, size: { width: 300, height: 60 } })).toMatchObject({ width: 430, words: true })
+  })
+
+  it('says its signs alone where only so it has room beside the card', () => {
+    const near: Box[] = [{ x: 0, y: 0, width: 480, height: 672 }, { x: 800, y: 0, width: 480, height: 672 }]
+    expect(bar({ cards: near })).toMatchObject({ width: 300, beside: true, words: false })
+    // A finger's bar is as wide as it is drawn.
+    expect(bar({ cards: near, fine: false })).toMatchObject({ width: 430, beside: false, words: true })
+  })
+
+  it('stands further off, as high as with the card’s name, where nothing beside it is free', () => {
+    const close: Box[] = [{ x: 380, y: 160, width: 540, height: 138 }, { x: 380, y: 362, width: 540, height: 138 }, { x: 380, y: 300, width: 218, height: 60 }, { x: 702, y: 300, width: 218, height: 60 }]
+    const placed = bar({ cards: close })
+    expect(placed).toMatchObject({ width: 430, height: 60, beside: false, words: true })
+    for (const card of close) expect(overlap(boxOf(placed.middle), card)).toBe(false)
+  })
+
+  it('stands over a panel rather than over a card, and over its card’s tools rather than over the next', () => {
+    const panel = { x: 0, y: 0, width: 1280, height: 290 }
+    const cards = [{ x: 0, y: 290, width: 1280, height: 382 }]
+    const placed = bar({ cards, panels: [panel] })
+    expect(overlap(boxOf(placed.middle, placed), cards[0]!)).toBe(false)
+    const tools = { x: 0, y: 100, width: 1280, height: 180 }
+    expect(overlap(boxOf(bar({ cards: [{ x: 0, y: 290, width: 1280, height: 382 }, { x: 0, y: 0, width: 1280, height: 90 }], tools }).middle, placed), cards[0]!)).toBe(false)
+  })
+
+  it('docks over no name where the cards leave it no room, and asks for the names only then', () => {
+    const names = [{ x: 0, y: 0, width: 1280, height: 400 }]
+    const docked = bar({ cards: [...around, { x: 0, y: 0, width: 1280, height: 298 }, { x: 0, y: 362, width: 1280, height: 310 }], names: () => names })
+    expect(docked).toMatchObject({ beside: false, words: true })
+    expect(docked.middle.y - 30).toBeGreaterThanOrEqual(400)
+    const asked = () => {
+      throw new Error('not asked for')
+    }
+    expect(bar({ names: asked }).beside).toBe(true)
+  })
+
+  it('stands where it would at first where it cannot dock either', () => {
+    const all = [{ x: 0, y: 0, width: 1280, height: 672 }]
+    expect(bar({ cards: all, names: () => all })).toEqual({ middle: { x: 650, y: 300 - 12 - 30 }, width: 430, height: 60, beside: false, words: true })
+  })
+})
+
+describe('the row of the toolbar', () => {
+  it('is the bar’s on a phone, but while a form is in it', () => {
+    expect(barTakesRow({ narrow: true, width: 390, forming: false })).toBe(true)
+    expect(barTakesRow({ narrow: true, width: 390, forming: true })).toBe(false)
+    expect(barTakesRow({ narrow: true, width: 700, forming: false })).toBe(false)
+    expect(barTakesRow({ narrow: false, width: 390, forming: false })).toBe(false)
+  })
+
+  it('is as wide as the toolbar, or as the card’s name needs, and stays on the canvas', () => {
+    const room = { x: 0, y: 60, width: 390, height: 700 }
+    const tools = { x: 60.25, y: 690, width: 270, height: 48 }
+    expect(placeInRow({ need: 200, tools, room })).toEqual({ left: 60.5, width: 270, bottom: 22, minHeight: 48 })
+    expect(placeInRow({ need: 300.2, tools, room })).toEqual({ left: 45, width: 301, bottom: 22, minHeight: 48 })
+    expect(placeInRow({ need: 900, tools, room })).toEqual({ left: 16, width: 358, bottom: 22, minHeight: 48 })
+  })
+
+  it('has the toolbar in the middle, left of the zoom buttons on a wider screen', () => {
+    expect(toolbarLeft({ width: 400, room: 1280, zoom: 1220 })).toBe(440)
+    expect(toolbarLeft({ width: 800, room: 1024, zoom: 900 })).toBe(92)
+    expect(toolbarLeft({ width: 1000, room: 1024, zoom: 900 })).toBe(16)
+    expect(toolbarLeft({ width: 300, room: 390, zoom: 200 })).toBe(45)
+    expect(toolbarLeft({ width: 380, room: 390 })).toBe(16)
   })
 })

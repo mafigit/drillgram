@@ -26,7 +26,7 @@ import { useIconPictures } from '../../composables/useIconPictures'
 import { codeBadge, isAbstractCode } from './codeLanguages'
 import { KEY_SIGN } from './columns'
 import { cardFits } from './cardRoom'
-import { floatingPanels } from './formPlace'
+import { floatingPanels, toolsBelow } from './formPlace'
 import { KIND_ICON, cardType } from './kinds'
 import { drawnAsClassifier, drawnAsObject, taggedValueRows, umlKeywords } from './umlForm'
 import { drawnAsSysml, drawnInSysmlOutline, sysmlCorners, sysmlKeywordOf } from './sysmlForm'
@@ -453,15 +453,13 @@ function tagsCorner() {
  * comes onto the card and as it is selected.
  */
 const card = useTemplateRef<HTMLElement>('card')
-const toolsBelow = ref(false)
-const TOOLS_ROOM = 40
+const toolsUnder = ref(false)
 function placeTools() {
   const at = card.value?.getBoundingClientRect()
   const canvas = card.value?.closest('.vue-flow')
   if (!at || !canvas) return
   const room = canvas.getBoundingClientRect()
-  const above = { x: at.left - room.left, y: at.top - room.top - TOOLS_ROOM, width: at.width, height: TOOLS_ROOM }
-  toolsBelow.value = above.y < 0 || floatingPanels(canvas, room).some((p) => above.x < p.x + p.width && p.x < above.x + above.width && above.y < p.y + p.height && p.y < above.y + above.height)
+  toolsUnder.value = toolsBelow({ x: at.left - room.left, y: at.top - room.top, width: at.width, height: at.height }, () => floatingPanels(canvas, room))
 }
 watch(
   () => props.selected,
@@ -1125,7 +1123,7 @@ function commitText() {
     <span v-if="agentTouched?.has(id)" data-testid="agent-touched" class="agent-ring pointer-events-none absolute -inset-1 rounded-[inherit]" aria-hidden="true" />
     <!-- Shown with the card selected or under the pointer (main.css), on a chip of paper over the
          card's top edge (J123). Locked, only what reads. -->
-    <div class="card-tools nodrag nopan bg-popover/90 absolute z-20 gap-0.5 rounded-lg border p-0.5 shadow-lg backdrop-blur" :class="{ 'is-below': toolsBelow }">
+    <div class="card-tools nodrag nopan bg-popover/90 absolute z-20 gap-0.5 rounded-lg border p-0.5 shadow-lg backdrop-blur" :class="{ 'is-below': toolsUnder }">
       <template v-if="!locked || frozenWhy">
       <Button variant="ghost" size="icon-xs" class="text-muted-foreground" aria-label="Edit" :title="frozenWhy ?? 'Edit'" :disabled="locked" @click.stop="edit">
         <PencilIcon aria-hidden="true" />

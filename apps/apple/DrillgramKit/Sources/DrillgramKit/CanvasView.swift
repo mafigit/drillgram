@@ -507,6 +507,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   /// sharp at the zoom they are shown at.
   private func thicken() {
     let zoom = max(scroll.zoomScale, 0.01), sharp = (window?.screen.scale ?? 2) * max(1, zoom)
+    content.zoom = zoom
     ring?.lineWidth = max(3, 2 / zoom)
     ring?.contentsScale = sharp
     for dots in [flow, playDots].compactMap({ $0 }) {
@@ -583,16 +584,33 @@ final class Tiles: UIView {
       return element
     }
     // After the cards; the frame holds the line widened by a tap's slop, its middle on the line where no card is.
+    lineFrames = [:]
     let lines = scene.lines.map { line in
       let element = UIAccessibilityElement(accessibilityContainer: self)
       element.accessibilityIdentifier = "line: \(scene.name(of: line))"
       element.accessibilityLabel = scene.said(of: line)
-      element.accessibilityFrameInContainerSpace = local(scene.frame(of: line, slop: 8))
+      lineFrames[line.id] = (local(scene.frame(of: line, slop: 8)), local(CGRect(origin: scene.spot(of: line), size: .zero)).origin)
       elements[.line(line.id)] = element
       return element
     }
     accessibilityElements = cards + lines
+    sizeLines()
     updateElements()
+  }
+
+  /// Each line's box and its spot on it, in the tiles' units.
+  private var lineFrames: [String: (box: CGRect, spot: CGPoint)] = [:]
+
+  /// The zoom the tiles are shown at: a line's element is at least 44 points either way on the
+  /// screen there, round its spot, as Apple's least hit area; a straight line's own box is thin.
+  var zoom: CGFloat = 1 { didSet { if zoom != oldValue { sizeLines() } } }
+
+  private func sizeLines() {
+    let least = 44 / max(zoom, 0.01)
+    for (id, frame) in lineFrames {
+      let square = CGRect(x: frame.spot.x - least / 2, y: frame.spot.y - least / 2, width: least, height: least)
+      elements[.line(id)]?.accessibilityFrameInContainerSpace = frame.box.union(square)
+    }
   }
 
   func updateElements() {

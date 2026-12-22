@@ -211,6 +211,23 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   the app on the simulator (its arrows do, 2026-12-22, three tries): Escape is not in a journey.
   A fit keeps the cards clear of the panel (`CanvasView.panel`: the largest part of the canvas
   beside it), as the web fits a flow beside its list of steps.
+- Read through as a user (`ReadThroughJourney`, 2026-12-22): Apple's accessibility audit
+  (`performAccessibilityAudit`) on what is ours. A line's element is at least 44 points either
+  way on the screen round its spot at the zoom shown (`Tiles.zoom`): a straight line's own box was
+  a few points thin, under the audit's least hit area. What is selected is in the primary ink:
+  the secondary one failed its contrast on the bar's glass. At the accessibility text sizes the
+  search says where a box is under its name, the steps' panel is 480 wide and Stop is its sign
+  alone (its word broke letter by letter); the audit finds no text cut short there. The system's
+  bar (crumbs, "View") keeps its own font sizes and its glass's contrast: the audit's words on it
+  are the system's. ⌘K from a keyboard opens the search. Escape does not reach the app from
+  XCUITest, a key string or not (two tries). Reduce Motion and Split View are not driven by
+  XCUITest; the compact width is the iPhone's, which the journeys were read on.
+- 500 boxes (a grid of 25 × 20): the core draws the view in about 110 ms on the Mac (the display
+  list and its text, `Picture.of`; the scene 5 ms, `session_shown` 10 ms, `read_workspace` 2.5 ms),
+  off the main thread; a 512-point tile paints in 0.1 to 3 ms, and a pan only moves tiles drawn
+  before. On the iPad simulator the app opened such a file 8 s after its launch, the example's
+  first; a switch measured through XCUITest took 2.9 s, most of it XCUITest reading 500 elements.
+  XCTest's scroll metric gave no number on the simulator.
 - A view fitted and untouched since (no drag, pinch or search) is fitted again when the canvas
   changes its size, turned on its side or back; one the reader moved keeps where it is.
 - A workspace's file opens from Files ("Open in", `onOpenURL`) or "Open a file" in the bar (the

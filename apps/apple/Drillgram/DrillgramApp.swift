@@ -138,7 +138,8 @@ struct WorkspaceScreen: View {
         ToolbarItem(placement: .bottomBar) {
           VStack(alignment: .leading, spacing: 0) {
             Text(name).font(.footnote.weight(.semibold)).accessibilityIdentifier("workspace")
-            Text(said).font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("selection")
+            // The primary ink: the secondary one fails Apple's contrast on the bar's glass.
+            Text(said).font(.footnote).accessibilityIdentifier("selection")
           }
           .lineLimit(1)
         }
@@ -629,6 +630,8 @@ struct KeyPanel: View {
 /// The steps of a flow (the web's FlowSteps.vue, J13), and "Play flow", which goes through them:
 /// the step's words said in a status, on and back with the buttons or the arrow keys, Escape stops.
 struct FlowPanel: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
+  private var large: Bool { typeSize.isAccessibilitySize }
   let steps: [Session.Step]
   let names: [String: String]
   let compact: Bool
@@ -674,7 +677,9 @@ struct FlowPanel: View {
             .labelStyle(.iconOnly)
             .disabled(at == steps.count - 1)
           Spacer()
+          // At the largest text sizes its sign alone: its word broke letter by letter.
           Button("Stop", systemImage: "stop.fill") { playing = nil }
+            .labelStyle(StopLabel(large: large))
             .keyboardShortcut(.cancelAction)
             .accessibilityLabel("Stop playing")
         }
@@ -700,7 +705,7 @@ struct FlowPanel: View {
       }
     }
     .padding(12)
-    .frame(width: compact ? nil : 320)
+    .frame(width: compact ? nil : large ? 480 : 320)
     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("Flow")
@@ -723,9 +728,19 @@ struct FlowPanel: View {
   }
 }
 
+/// Stop's look: its sign and word, or its sign alone at the largest text sizes.
+struct StopLabel: LabelStyle {
+  let large: Bool
+  func makeBody(configuration: Configuration) -> some View {
+    if large { configuration.icon } else { HStack { configuration.icon; configuration.title } }
+  }
+}
+
 /// The search's field and what it finds (the web's `ObjectSearch.vue`): every box on a view, by a
 /// part of its name, where it is when that is another view; a tap goes to it.
 struct SearchPanel: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
+  private var large: Bool { typeSize.isAccessibilitySize }
   let all: [Search.Found]
   let pick: (Search.Found) -> Void
   @State private var text = ""
@@ -753,10 +768,18 @@ struct SearchPanel: View {
         List(results) { found in
           let said = found.where ?? Search.kinds[found.kind] ?? found.kind
           Button { pick(found) } label: {
-            HStack {
-              Text(found.name).foregroundStyle(.primary)
-              Spacer()
-              Text(said).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+            // At the largest text sizes where it is goes under the name, whole.
+            if large {
+              VStack(alignment: .leading, spacing: 2) {
+                Text(found.name).foregroundStyle(.primary)
+                Text(said).font(.footnote).foregroundStyle(.secondary)
+              }
+            } else {
+              HStack {
+                Text(found.name).foregroundStyle(.primary)
+                Spacer()
+                Text(said).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+              }
             }
           }
           .accessibilityLabel("\(found.name), \(said)")
@@ -765,7 +788,7 @@ struct SearchPanel: View {
         .listStyle(.plain)
       }
     }
-    .frame(minWidth: 320, idealWidth: 380, minHeight: 360, idealHeight: 480)
+    .frame(minWidth: 320, idealWidth: large ? 560 : 380, minHeight: 360, idealHeight: large ? 720 : 480)
     .onAppear { focused = true }
   }
 }

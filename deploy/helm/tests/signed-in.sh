@@ -6,6 +6,8 @@ set -euo pipefail
 tmp=$(mktemp -d)
 pid=
 trap 'if [ -n "$pid" ]; then kill "$pid" 2>/dev/null || true; fi; rm -rf "$tmp"' EXIT
+# There before the loop reads it: the shell opens it for kubectl in the background, a moment later.
+: >"$tmp/forward"
 kubectl -n "$NAMESPACE" port-forward service/drillgram :8080 >"$tmp/forward" 2>&1 &
 pid=$!
 port=

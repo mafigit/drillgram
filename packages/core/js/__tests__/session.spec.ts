@@ -2927,8 +2927,8 @@ const CARD_STARTS: Partial<Record<Cards, Prepare>> = {
 }
 
 /**
- * The fewest calls compared per family of slice 3c, a tenth below what was measured on
- * 2026-12-22 (cards 1701, cardsMixed 2206, of 3000 each): never lowered. A sequence stops where a
+ * The fewest calls compared per family of slice 3c, well below 2026-12-22's (cards 1790, cardsMixed
+ * 2335, of 3200 each), as each new test of the model moves the draws: never lowered. A sequence stops where a
  * card's text is one the core does not lay out (textBrowser.spec.ts lists what): mostly Markdown
  * that markdown-it reads otherwise than the core's reader (a link found in plain text next to
  * marks, ~~ between marks), a text slanted or bold in a font the core does not draw, code in a
@@ -2939,7 +2939,7 @@ const CARD_FLOORS: Record<Cards, number> = { cards: 1530, cardsMixed: 1980 }
 describe('the session in the core against sessionEditor, slice 3c (#119)', () => {
   it('runs seeded sequences that add, edit, resize, change and stereotype cards of every kind, mixed with the slices before, as the reference does, each room as cardRoom.ts gives it', async () => {
     const from = roomed.length
-    const { compared, answered, unported, report } = await runFamilies(CARDS, 1195, 600, CARD_STARTS)
+    const { compared, answered, unported, report } = await runFamilies(CARDS, 1195, 640, CARD_STARTS)
     console.log(`session cards: ${JSON.stringify(Object.fromEntries(compared))} calls compared; not ported: ${JSON.stringify(Object.fromEntries(unported))}`)
     console.log(`session cards answered: ${JSON.stringify(Object.fromEntries([...answered].sort()))}`)
     expect(report, 'calls whose answer or session differs (core ≠ reference)').toBe('')
@@ -3212,18 +3212,18 @@ const CONSTRAINT_STARTS: Partial<Record<Constraints, Prepare>> = {
 
 /**
  * The fewest calls compared per family of slice 3d, a little below what was measured on 2026-12-22
- * (3993 of 4000 and more: one sequence ends early), and the fewest results by outcome in the answers
- * compared (holds 2262, breaks 485, undecided 1728) and texts written that parse or do not, with room
+ * (4988 of 5000 and more: two sequences end early), and the fewest results by outcome in the answers
+ * compared (holds 2261, breaks 545, undecided 2418) and texts written that parse or do not, with room
  * for what every new workspace the model's tests check moves in the draws: never lowered.
  */
-const CONSTRAINT_FLOORS: Record<Constraints, number> = { checkedModels: 3980, checkedCorpus: 3980, constraintArguments: 3980 }
+const CONSTRAINT_FLOORS: Record<Constraints, number> = { checkedModels: 4960, checkedCorpus: 4960, constraintArguments: 4960 }
 const OUTCOME_FLOORS = { holds: 1850, breaks: 370, undecided: 1250 }
 const PARSE_FLOORS = { true: 1000, false: 300 }
 
 describe('the session in the core against sessionEditor, slice 3d (#119)', () => {
   it('runs seeded sequences that write, change and check OCL constraints, mixed with the slices before, as the reference does', async () => {
     const checked = checkedNow()
-    const { compared, answered, unported, report } = await runFamilies(CONSTRAINTS, 1196, 1200, CONSTRAINT_STARTS, { bases: { checkedModels: CHECKED }, saw: sawConstraints(checked) })
+    const { compared, answered, unported, report } = await runFamilies(CONSTRAINTS, 1196, 1500, CONSTRAINT_STARTS, { bases: { checkedModels: CHECKED }, saw: sawConstraints(checked) })
     console.log(`session constraints: ${JSON.stringify(Object.fromEntries(compared))} calls compared; not ported: ${JSON.stringify(Object.fromEntries(unported))}`)
     console.log(`session constraints answered: ${JSON.stringify(Object.fromEntries([...answered].sort()))}; ${JSON.stringify(checked)}`)
     expect(report, 'calls whose answer or session differs (core ≠ reference)').toBe('')
@@ -3571,15 +3571,15 @@ describe('SysML views with filters, and their data changed after they are made (
 
   const VIEWS = { importedTexts: views, corpusSysml: views, corpusHistories: views, viewArguments } satisfies Record<string, FamilyOf>
   type Views = keyof typeof VIEWS
-  /** The fewest calls compared per family, and the fewest edits that did each thing, a little below what was measured on 2026-12-22 (3000 of 3000 in each family; 2172 views filtered, 682 lost a box, 57 got one, 533 have one undecided): never lowered. */
-  const VIEW_FLOORS: Record<Views, number> = { importedTexts: 2980, corpusSysml: 2980, corpusHistories: 2980, viewArguments: 2980 }
+  /** The fewest calls compared per family, and the fewest edits that did each thing, below what was measured on 2026-12-22 (3600 of 3600 in each family; 2658 views filtered, 808 lost a box, 87 got one, 673 have one undecided), what comes by luck well below: never lowered. */
+  const VIEW_FLOORS: Record<Views, number> = { importedTexts: 3580, corpusSysml: 3580, corpusHistories: 3580, viewArguments: 3580 }
   const DID_FLOORS = { filtered: 2100, off: 660, brought: 50, undecided: 510 }
 
   it('runs seeded sequences that make SysML views with filters and change their data, on the texts of the reference\'s tests imported and on the corpus, as the reference does', async () => {
     const start = (file: string) => (base: Workspace, at: number): Chain => ({ file: `${file} ${at}`, base, events: [] })
     const before = asked.count
     const bases = { importedTexts: importedViews(seeded(1198)).map(start('imported')), corpusSysml: corpusViews().map(start('corpus')) }
-    const { compared, answered, unported, report } = await runFamilies(VIEWS, 1197, 1200, { corpusHistories: STORY_STARTS.sysmlViews!, viewArguments: STORY_STARTS.sysmlViews! }, { bases })
+    const { compared, answered, unported, report } = await runFamilies(VIEWS, 1197, 1440, { corpusHistories: STORY_STARTS.sysmlViews!, viewArguments: STORY_STARTS.sysmlViews! }, { bases })
     console.log(`session SysML views: ${JSON.stringify(Object.fromEntries(compared))} calls compared; not ported: ${JSON.stringify(Object.fromEntries(unported))}`)
     console.log(`session SysML views answered: ${JSON.stringify(Object.fromEntries([...answered].sort()))}; the worker asked ${asked.count - before} times; ${JSON.stringify(did)}`)
     expect(report, 'calls whose answer or session differs (core ≠ reference)').toBe('')
@@ -4103,8 +4103,8 @@ const CHECK_STARTS: Partial<Record<keyof typeof CHECKS, Prepare>> = {
     return events
   },
 }
-/** The fewest calls compared, a little below what was measured on 2026-12-22: never lowered. */
-const CHECK_FLOOR = 2180
+/** The fewest calls compared, a little below what was measured on 2026-12-22 (2799 of 2800), and the fewest checks answered, well below (1483), as they come by luck: never lowered. */
+const CHECK_FLOOR = 2770
 const CHECKS_ANSWERED = 1160
 /** The fewest checks of seeded workspaces compared, and the fewest workspaces that show each rule. */
 const WORLDS = 35_900
@@ -4148,7 +4148,7 @@ describe('the session in the core against sessionEditor, slice 4b: the rules of 
   }, 600_000)
 
   it('runs seeded sequences that change workspaces and check them, mixed with the earlier slices, as the reference does', async () => {
-    const { compared, answered, unported, report } = await runFamilies(CHECKS, 1198, 220, CHECK_STARTS)
+    const { compared, answered, unported, report } = await runFamilies(CHECKS, 1198, 280, CHECK_STARTS)
     console.log(`session checks: ${JSON.stringify(Object.fromEntries(compared))} calls compared, ${answered.get('check_diagram')} checks answered; not ported: ${JSON.stringify(Object.fromEntries(unported))}`)
     expect(report, 'calls whose answer or session differs (core ≠ reference)').toBe('')
     expect(compared.get('checks')).toBeGreaterThan(CHECK_FLOOR)
@@ -4634,8 +4634,8 @@ const ICON_STARTS: Partial<Record<keyof typeof ICONS, Prepare>> = {
   },
 }
 const ICON_TOOLS = ['search_icons', 'set_box_icons', 'import_icons'] as const
-/** The fewest calls compared and the fewest each tool answered, a little below what was measured on 2026-12-22: never lowered. */
-const ICON_FLOOR = 2580
+/** The fewest calls compared, a little below what was measured on 2026-12-22 (3299 of 3300), and the fewest each tool answered, well below (880, 528, 243), as they come by luck: never lowered. */
+const ICON_FLOOR = 3280
 const ICON_ANSWERS: Record<(typeof ICON_TOOLS)[number], number> = { search_icons: 690, set_box_icons: 375, import_icons: 200 }
 /** Why a picture does not come, as svgIcon.ts and iconFiles.ts say it, and the fewest seeded calls that say each. */
 const SKIPPED = ['This is no SVG.', 'It declares entities of its own', 'Nothing of it can be shown', 'It has no size', 'Another file makes the same name', 'It has no picture.', 'It is turned or mirrored', 'Its name is not lower-case'] as const
@@ -4666,7 +4666,7 @@ async function eachAlone(calls: Iterable<{ name: string; args: unknown }>, seen:
 
 describe('the session in the core against sessionEditor, slice 4c: icons (#119)', () => {
   it('runs seeded sequences of icons searched, picked and brought in, mixed with the earlier slices, as the reference does', async () => {
-    const { compared, answered, unported, report } = await runFamilies(ICONS, 1199, 260, ICON_STARTS, { outside: () => ({ icons: libraries() }) })
+    const { compared, answered, unported, report } = await runFamilies(ICONS, 1199, 330, ICON_STARTS, { outside: () => ({ icons: libraries() }) })
     console.log(`session icons: ${JSON.stringify(Object.fromEntries(compared))} calls compared; answered: ${JSON.stringify(Object.fromEntries(ICON_TOOLS.map((tool) => [tool, answered.get(tool)])))}; not ported: ${JSON.stringify(Object.fromEntries(unported))}`)
     expect(report, 'calls whose answer or session differs (core ≠ reference)').toBe('')
     expect(compared.get('icons')).toBeGreaterThan(ICON_FLOOR)

@@ -52,6 +52,10 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    tests are played on one fast-check seed there (`corpus/record.setup.ts`), so the corpus is the
    same on every run and every machine: the property tests take their starts out of it, and on a
    seed of their own each run their floors held on one machine and failed on another (#105).
+   It still grows with every test the model gets, and then every seeded draw from it is another:
+   a floor on what comes by luck (an outcome, a tool answered, a text that ends a sequence) stands
+   a fifth or more under what was measured. One that is missed with no difference found is mended
+   by playing more sequences, never by lowering it.
    `js/__tests__/record.spec.ts` records a few of those files twice and expects the same.
    The same run writes every OCL text the model's tests parse and every workspace whose
    constraints they check to `corpus/out/ocl/`, a file per test file (#119, slice 3d), and
@@ -1050,7 +1054,7 @@ the differential.
   TypeError; sorting by keys with no order among them; names every JavaScript object has where the
   reference looks them up on one; UML data and interactions that are not as the model writes them.
 
-In the seeded check hardly a sequence stops (3993 of 4000 calls compared in the worst family on 2026-12-22).
+In the seeded check hardly a sequence stops (4988 of 5000 calls compared in the worst family on 2026-12-22).
 
 **What only the client has** (slice 4a, `client.rs`): a tool that needs the user's other
 workspaces, what they say, the app's icons, the libraries of custom ones or a picture answers

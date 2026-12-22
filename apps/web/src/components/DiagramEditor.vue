@@ -2524,8 +2524,11 @@ function moveByKey(id: string, by: Point) {
   if (frozen.value || comments.placing.value) return
   const moving = new Set(movingWith(actedOn(), id))
   if (moving.size === 0) return
-  const going = nodes.value.filter((node) => moving.has(node.id))
-  onNodeDragStop({ nodes: going.map((node) => ({ ...node, position: { x: node.position.x + by.x, y: node.position.y + by.y } })) } as unknown as NodeDragEvent)
+  const held: Held[] = nodes.value.filter((node) => moving.has(node.id)).map(({ id, position: { x, y } }) => ({ id, at: { x: x + by.x, y: y + by.y } }))
+  // Shown there first, as a drag has them: the frames around them are where the hand takes them.
+  const places = new Map([...held.map(({ id, at }) => [id, at] as const), ...notesAlong(view.value, held)])
+  nodes.value = nodes.value.map((node) => (places.has(node.id) ? { ...node, position: places.get(node.id)! } : node))
+  onNodeDragStop({ nodes: nodes.value.filter((node) => moving.has(node.id)) } as unknown as NodeDragEvent)
 }
 
 // Resizing (J68): a corner or side of the selected card was pulled and let go (canvas/cardResize.ts).

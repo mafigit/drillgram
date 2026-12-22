@@ -7,7 +7,9 @@
     "node": "^22.22.2 || >=24.15.0"
   },
   "scripts": {
-    "test": "pnpm -r --filter '!@drillgram/core' test && pnpm --filter @drillgram/core test",
+    "test": "pnpm test:others && pnpm test:core",
+    "test:core": "pnpm --filter @drillgram/core test",
+    "test:others": "pnpm -r --filter '!@drillgram/core' test",
     "test:e2e": "pnpm --filter @drillgram/web test:e2e",
     "test:e2e:ui": "pnpm --filter @drillgram/web test:e2e:ui",
     "typecheck": "pnpm -r typecheck",

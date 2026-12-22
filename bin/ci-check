@@ -14,13 +14,15 @@
 #                          working
 #   bin/ci-check <part>    one part, as CI runs them side by side (.github/workflows/ci.yml):
 #                            image         builds the check's image, and no more
-#                            unit          the private-address scan, unit tests, typecheck,
-#                                          the licence gate, the licence of every file
+#                            unit          the private-address scan, unit tests but the core's,
+#                                          typecheck, the licence gate, the licence of every file
+#                            core          the tests of the core in Rust (packages/core)
 #                            chromium, webkit, tablet, phone, browser-only
 #                                          the journeys of that Playwright project
-#   bin/ci-check <project> <n>/<of>
-#                          one share of a project's journeys, as Playwright cuts them
-#                          (`--shard`): CI runs the slow projects as two jobs
+#   bin/ci-check <part> <n>/<of>
+#                          one share of a project's journeys, as Playwright cuts them, or of the
+#                          core's test files, as Vitest does (`--shard`): CI runs the slow parts
+#                          as several jobs
 #
 # The image is built for the run and removed after it. With DRILLGRAM_CI_IMAGE set, the image
 # of that name is used and kept instead: `image` builds it, the other parts expect it there.
@@ -33,15 +35,15 @@ shard=${2:-}
 base=origin/main
 if [ "$part" = changed ]; then base=${2:-$base} shard=; fi
 case "$part" in
-  changed | all | quick | image | unit | chromium | webkit | tablet | phone | browser-only) ;;
+  changed | all | quick | image | unit | core | chromium | webkit | tablet | phone | browser-only) ;;
   *)
-    echo "ci-check: there is no part \"$part\". The parts: changed (also without a part), all, quick, image, unit, chromium, webkit, tablet, phone, browser-only." >&2
+    echo "ci-check: there is no part \"$part\". The parts: changed (also without a part), all, quick, image, unit, core, chromium, webkit, tablet, phone, browser-only." >&2
     exit 2
     ;;
 esac
 case "$part $shard" in
   *' ') ;;
-  chromium\ [1-9]/[1-9] | webkit\ [1-9]/[1-9] | tablet\ [1-9]/[1-9] | phone\ [1-9]/[1-9] | browser-only\ [1-9]/[1-9]) ;;
+  core\ [1-9]/[1-9] | chromium\ [1-9]/[1-9] | webkit\ [1-9]/[1-9] | tablet\ [1-9]/[1-9] | phone\ [1-9]/[1-9] | browser-only\ [1-9]/[1-9]) ;;
   *)
     echo "ci-check: \"$shard\" is no share of \"$part\". A share is <n>/<of>, as in: bin/ci-check tablet 1/2" >&2
     exit 2
@@ -140,8 +142,11 @@ case "$part" in
     inside 'pnpm test && pnpm typecheck && pnpm test:e2e --project=chromium'
     ;;
   unit)
-    inside 'pnpm test && pnpm typecheck && pnpm licences'
+    inside 'pnpm test:others && pnpm typecheck && pnpm licences'
     deploy/licences/reuse
+    ;;
+  core)
+    inside "pnpm test:core${shard:+ --shard=$shard}"
     ;;
   *)
     inside "pnpm test:e2e --project=$part${shard:+ --shard=$shard}"

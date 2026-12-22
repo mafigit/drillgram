@@ -33,9 +33,14 @@ jobs:
       matrix:
         # The parts of bin/ci-check: what is no journey, and the journeys of each browser. The
         # two slowest are three jobs each: as two, their halves took 20 to 29 minutes on a runner
-        # by 2026-12-17, and one cut off at 30 minutes when journeys were added.
+        # by 2026-12-17, and one cut off at 30 minutes when journeys were added. The core's tests
+        # are two jobs beside `unit` for the same reason: with them it was cut off on 2026-12-22.
         include:
           - part: unit
+          - part: core
+            shard: 1/2
+          - part: core
+            shard: 2/2
           - part: chromium
           - part: webkit
             shard: 1/3

@@ -322,6 +322,15 @@ impl Reader<'_> {
         if let Some(around) = port_of {
             self.board.stick(element, around, line.line);
         } else {
+            // A port the file goes on to call another thing is that thing, in the box the port was on.
+            if metaclass.is_some_and(|metaclass| metaclass != "Port")
+                && let Some(on) = self.board.elements[element]
+                    .text("attachedTo")
+                    .map(str::to_owned)
+            {
+                self.board.elements[element].unset("attachedTo");
+                self.board.place(element, Some(&on), line.line);
+            }
             let inside = around.map(|around| self.board.id(around));
             self.board.place(element, inside.as_deref(), line.line);
         }

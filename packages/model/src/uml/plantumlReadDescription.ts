@@ -188,7 +188,15 @@ export function readDescriptionDiagram(source: PumlText): { diagram: Diagram; le
     if (said.shape) element.shape = said.shape
     else delete element.shape
     if (metaclass === 'Port' && around) board.stick(element, around, line.line)
-    else board.place(element, around?.id, line.line)
+    else {
+      // A port the file goes on to call another thing is that thing, in the box the port was on.
+      const on = metaclass === undefined || metaclass === 'Port' ? undefined : element.attachedTo
+      if (on !== undefined) {
+        delete element.attachedTo
+        board.place(element, on, line.line)
+      }
+      board.place(element, around?.id, line.line)
+    }
     if (metaclass !== undefined) {
       const given = element.given ?? []
       delete element.given

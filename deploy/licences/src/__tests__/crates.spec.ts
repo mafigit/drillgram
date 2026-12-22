@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { linked, outdated, standardLibrary, toPassOn, written } from '../crates.ts'
+import { ON_APPLE, linked, linkedByApple, lockedIn, onApple, outdated, standardLibrary, toPassOn, written } from '../crates.ts'
 import type { Metadata } from '../crates.ts'
 
 const crate = (name: string, version: string, kind = 'lib') => ({ id: `${name}@${version}`, name, version, license: 'MIT', manifest_path: `/${name}/Cargo.toml`, targets: [{ kind: [kind] }] })
@@ -94,5 +94,45 @@ describe("the notice of Rust's standard library", () => {
   it('stops where the page is another than it reads', () => {
     expect(() => standardLibrary(page(names.slice(1)), '1.99.1', () => '')).toThrow('has no crate cfg-if')
     expect(() => standardLibrary('<p>Nothing</p>', '1.99.1', () => '')).toThrow('names no holder')
+  })
+})
+
+describe("the standard library's crates on Apple's systems", () => {
+  const lock = ['version = 4', ...['addr2line 0.27.1', 'adler2 2.0.1', 'gimli 0.33.0', 'miniz_oxide 0.9.1', 'object 0.39.1', 'object 0.40.0'].map((one) => {
+    const [name, version] = one.split(' ')
+    return `[[package]]\nname = "${name}"\nversion = "${version}"\nsource = "registry+https://github.com/rust-lang/crates.io-index"`
+  })].join('\n\n')
+
+  it('are the four Rust\'s page leaves out, in every version the library\'s lock file takes', () => {
+    expect(lockedIn(lock, ON_APPLE).map(({ name, version }) => `${name} ${version}`)).toEqual(['addr2line 0.27.1', 'adler2 2.0.1', 'miniz_oxide 0.9.1', 'object 0.39.1', 'object 0.40.0'])
+    expect(() => lockedIn(lock, ['backtrace'])).toThrow('has no crate backtrace')
+  })
+
+  it('are named with the licence texts of their sources, the MIT licence where it may be chosen', () => {
+    const files: Record<string, string> = { 'LICENSE-APACHE': 'Apache', 'LICENSE-MIT': ' MIT text \n', 'Cargo.toml': '' }
+    const parts = onApple([{ name: 'object', version: '0.39.1', files: Object.keys(files), read: (file) => files[file]! }])
+    expect(parts).toEqual(["object-0.39.1, in Rust's standard library on Apple's systems:\n\nMIT text"])
+    expect(() => onApple([{ name: 'adler2', version: '2.0.1', files: ['README.md'], read: () => '' }])).toThrow('adler2 2.0.1 comes without a licence file')
+  })
+
+  it("leave the notice up to date: they are parts of the standard library's", () => {
+    const standard = { title: "Rust's standard library 1.99.1 (MIT)", texts: ['Five', ...onApple([{ name: 'adler2', version: '2.0.1', files: ['LICENSE-MIT'], read: () => 'MIT' }])] }
+    expect(outdated(written('About.', [...NOTICES.slice(0, 3), standard]), linked(METADATA), '1.99.1')).toEqual([])
+  })
+})
+
+describe("what the Apple app's wrapper links", () => {
+  it("is the core's crates, the core itself left out", () => {
+    const wrapper: Metadata = {
+      packages: [crate('drillgram-apple-core', '0.1.0'), crate('drillgram-core', '0.1.0'), crate('serde_json', '1.0.0'), crate('memchr', '2.8.3')],
+      resolve: {
+        root: 'drillgram-apple-core@0.1.0',
+        nodes: [
+          { id: 'drillgram-apple-core@0.1.0', deps: [uses('drillgram-core@0.1.0', null), uses('serde_json@1.0.0', null)] },
+          { id: 'drillgram-core@0.1.0', deps: [uses('serde_json@1.0.0', null), uses('memchr@2.8.3', null)] },
+        ],
+      },
+    }
+    expect(linkedByApple(wrapper).map(({ name }) => name)).toEqual(['memchr', 'serde_json'])
   })
 })

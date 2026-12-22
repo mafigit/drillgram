@@ -193,7 +193,7 @@ function compared(walked: (typeof WALKED)[number], ws: Workspace, nav: Nav, key:
   same(`${step.id}`, answer, reference)
 }
 
-const RUNS = Number(process.env.DRILLGRAM_COURSE_RUNS ?? 30)
+const RUNS = Number(process.env.DRILLGRAM_COURSE_RUNS ?? 52)
 describe('each step of each course, on the core and by the reference', () => {
   it.each(WALKED.filter(({ step }) => step.kind === 'do' || step.kind === 'fix' || (step.kind === 'quiz' && step.quiz.type === 'pick')).map((walked) => [walked.course, walked.step.id, walked] as const))('%s, %s: from its start, half done, done, and with other changes', (_course, id, walked) => {
     const { step } = walked
@@ -498,7 +498,7 @@ describe('what the cases reached', () => {
   })
   it('is as much as before', () => {
     // A little under what the cases come to: a change that has them ask less shows here.
-    const floor = { asked: 6_800, checks: 12_000, failing: 2_300, solutions: 9_100, seeds: 1_900, navs: 4_600, picks: 90, graded: 500, matched: 4_300 }
+    const floor = { asked: 8_400, checks: 14_900, failing: 3_400, solutions: 9_100, seeds: 2_300, navs: 5_700, picks: 150, graded: 500, matched: 4_300 }
     for (const [what, least] of Object.entries(floor)) expect(counted[what as keyof typeof floor], what).toBeGreaterThanOrEqual(least)
   })
 })

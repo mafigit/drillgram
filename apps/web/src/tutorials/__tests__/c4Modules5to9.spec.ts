@@ -20,6 +20,8 @@ import { lintCourse } from './textLint'
 const MINE = [5, 6, 7, 8, 9] as const
 const files = import.meta.glob<string>('../c4/modules/*.md', { query: '?raw', import: 'default', eager: true })
 const moduleOf = (m: number): Module => c4Tutorial.modules[m]!
+/** The course played step by step, once: a walk of all its modules takes over a second. */
+const COURSE = walkCourse(c4Tutorial)
 const mdOf = (m: number) => files[`../c4/modules/m0${m}.md`]
 
 /** The `##` sections of a module's Markdown: the id each is headed by, and its text. */
@@ -172,7 +174,7 @@ describe('module 8, code', () => {
     const trim = stepsOf(8).find((step) => step.kind === 'fix')
     expect(trim).toBeDefined()
     if (trim?.kind !== 'fix') return
-    const walked = walkCourse(c4Tutorial).find((one) => one.step.id === trim.id)!
+    const walked = COURSE.find((one) => one.step.id === trim.id)!
     expect(partsOf(walked.before, 'pricing').length).toBeGreaterThanOrEqual(20)
   })
 })
@@ -214,7 +216,7 @@ describe('modules 5 to 9 after the model of modules 0 to 4', () => {
 })
 
 describe('modules 5 to 9 as the course plays them', () => {
-  for (const walked of walkCourse(c4Tutorial).filter((one) => (MINE as readonly number[]).includes(one.module))) {
+  for (const walked of COURSE.filter((one) => (MINE as readonly number[]).includes(one.module))) {
     it(`module ${walked.module}, step "${walked.step.id}" begins drawn with no card on another`, () => {
       expect(layoutProblems(walked.before)).toEqual([])
     })
@@ -233,7 +235,7 @@ describe('modules 5 to 9 as the course plays them', () => {
 })
 
 describe('module 5 as the course plays it', () => {
-  const walked = (id: string) => walkCourse(c4Tutorial).find((one) => one.step.id === id)!
+  const walked = (id: string) => COURSE.find((one) => one.step.id === id)!
 
   it('does not ask to add the apps and the API, which the sketch made and module 2 moved in: it asks for what they lack', () => {
     const { before, step } = walked('containers-apps')
@@ -303,7 +305,7 @@ describe('module 5, the learner\'s findings', () => {
   })
 
   it('has no step done on arrival when the module before left Ride Platform open, as Next does', () => {
-    for (const walked of walkCourse(c4Tutorial).filter((one) => one.module === 5 && (one.step.kind === 'do' || one.step.kind === 'fix'))) {
+    for (const walked of COURSE.filter((one) => one.module === 5 && (one.step.kind === 'do' || one.step.kind === 'fix'))) {
       const step = walked.step as Extract<Step, { kind: 'do' | 'fix' }>
       const nav = { view: inside(boxId(walked.before, 'ridePlatform')!) }
       const status = runChecks(step.checks, { ws: walked.before, nav, key: [], actions: [] })
@@ -392,7 +394,7 @@ describe('module 8, in an order of its own', () => {
   })
 
   it("seeds the tool's dump as a class diagram with one Tariff and one of each tariff, no line saying which keeps its promise", () => {
-    const walked = walkCourse(c4Tutorial).find((one) => one.step.id === 'code-dump')!
+    const walked = COURSE.find((one) => one.step.id === 'code-dump')!
     const ws = walked.before
     const pricing = boxId(ws, 'pricing')!
     expect(ws.views.find((v) => v.id === inside(pricing))?.notation).toBe('umlClass')
@@ -403,7 +405,7 @@ describe('module 8, in an order of its own', () => {
 
   it('begins the trim in Pricing, where its seed opens the step, and does not send the learner to open it again', () => {
     const step = findStep('code-dump')!
-    const ws = walkCourse(c4Tutorial).find((one) => one.step.id === 'code-dump')!.before
+    const ws = COURSE.find((one) => one.step.id === 'code-dump')!.before
     expect(step.kind === 'fix' && step.nav?.(ws)).toEqual({ view: inside(boxId(ws, 'pricing')!) })
     expect([step.text, step.hints?.[0] ?? ''].join(' ')).not.toMatch(/^Open Pricing|press \*\*Open\*\*/m)
     expect(step.text.split(/\n\n/)[0]).toMatch(/Pricing is open/)

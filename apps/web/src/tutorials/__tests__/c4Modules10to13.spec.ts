@@ -21,6 +21,8 @@ import { lintCourse } from './textLint'
 const MINE = [10, 11, 12, 13] as const
 const files = import.meta.glob<string>('../c4/modules/*.md', { query: '?raw', import: 'default', eager: true })
 const moduleOf = (m: number): Module => c4Tutorial.modules[m]!
+/** The course played step by step, once: a walk of all its modules takes over a second. */
+const COURSE = walkCourse(c4Tutorial)
 const stepsOf = (m: number) => moduleOf(m).steps
 /** Every text of a step a learner reads: its text, for touch, hints and its quiz. */
 function stepWords(step: Step): string[] {
@@ -187,7 +189,7 @@ describe('module 10, where it runs', () => {
   })
 
   describe('the lock simulator', () => {
-    const walked = walkCourse(c4Tutorial).find((one) => one.step.id === 'where-simulator')!
+    const walked = COURSE.find((one) => one.step.id === 'where-simulator')!
     const check = checkOf('where-simulator', 'simulator')
     const before = walked.before
     const docker = boxId(before, 'docker')!
@@ -282,7 +284,7 @@ describe('module 11, the landscape', () => {
   })
 
   it('works out from the model which boxes lose a line when the contract for Finance ends', () => {
-    const walked = walkCourse(c4Tutorial).find((one) => one.step.id === 'landscape-impact')!
+    const walked = COURSE.find((one) => one.step.id === 'landscape-impact')!
     const step = walked.step
     if (step.kind !== 'quiz' || step.quiz.type !== 'pick') throw new Error('not a pick')
     expect(step.quiz.question).toMatch(/Finance/)
@@ -294,7 +296,7 @@ describe('module 11, the landscape', () => {
   })
 
   it("does not tick the frames with Bike Share's frame alone: the City and the vendors need theirs", () => {
-    const walked = walkCourse(c4Tutorial).find((one) => one.step.id === 'landscape-frames')!
+    const walked = COURSE.find((one) => one.step.id === 'landscape-frames')!
     const check = checkOf('landscape-frames', 'landscape-framed')
     const ws = walked.before
     const own = ['fleetTechnician', 'supportAgent', 'fleetManagement', 'ridePlatform', 'finance', 'bikeTelemetry', 'supportDesk'] as const
@@ -329,7 +331,7 @@ describe('module 12, teams, services, queues and devices', () => {
   })
 
   it('moves the Telemetry API and its store, ids and lines kept, into the landscape\'s Bike Telemetry', () => {
-    const walked = walkCourse(c4Tutorial).find((one) => one.step.id === 'teams-frame')!
+    const walked = COURSE.find((one) => one.step.id === 'teams-frame')!
     const before = walked.before
     const api = named(before, TELEMETRY_SEED.api.name)!
     const store = named(before, TELEMETRY_SEED.store.name)!
@@ -378,7 +380,7 @@ describe('module 12, teams, services, queues and devices', () => {
   })
 
   it("frames the IoT team's three containers, the topic too, and moves all three", () => {
-    const walked = walkCourse(c4Tutorial).find((one) => one.step.id === 'teams-frame')!
+    const walked = COURSE.find((one) => one.step.id === 'teams-frame')!
     const check = checkOf('teams-frame', 'teams-framed')
     const platform = boxId(walked.before, 'ridePlatform')!
     const part = (name: string) => walked.before.model.objects.find((o) => o.name === name && o.parent === platform)!.id
@@ -472,7 +474,7 @@ describe('module 13, notation in depth', () => {
   })
 
   it('keeps the major version: a technology with no version at all does not pass', () => {
-    const walked = walkCourse(c4Tutorial).find((one) => one.step.id === 'notation-versions')!
+    const walked = COURSE.find((one) => one.step.id === 'notation-versions')!
     const step = walked.step
     if (step.kind !== 'fix') throw new Error('not a fix')
     const seeded = step.seed(walked.before).reduce(applyEvent, walked.before)
@@ -568,7 +570,7 @@ describe('modules 10 to 13 after the model of modules 0 to 9', () => {
 })
 
 describe('modules 10 to 13 as the course plays them', () => {
-  for (const walked of walkCourse(c4Tutorial).filter((one) => (MINE as readonly number[]).includes(one.module))) {
+  for (const walked of COURSE.filter((one) => (MINE as readonly number[]).includes(one.module))) {
     it(`module ${walked.module}, step "${walked.step.id}" begins drawn with no card on another`, () => {
       expect(layoutProblems(walked.before)).toEqual([])
     })
@@ -590,7 +592,7 @@ describe('modules 10 to 13 as the course plays them', () => {
 describe("module 13's key after module 4's", () => {
   /** The entries module 4 gave a meaning, on the System Context. */
   const FROM_MODULE_4 = ['kind:person', 'kind:softwareSystem', 'external', 'relationship']
-  const walked = walkCourse(c4Tutorial).find((one) => one.step.id === 'notation-key')!
+  const walked = COURSE.find((one) => one.step.id === 'notation-key')!
   const platformView = (ws: Workspace) => inside(boxId(ws, 'ridePlatform')!)
 
   it('begins with a meaning for Person, Software System, External and Relationship, so its check asks only for the entries new since', () => {

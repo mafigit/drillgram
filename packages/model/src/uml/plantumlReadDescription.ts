@@ -292,7 +292,7 @@ export function readDescriptionDiagram(source: PumlText): { diagram: Diagram; le
       at = noted.next - 1
       const { note } = noted
       const target = !note.onLink && note.targets.length === 1 ? ensure(note.targets[0]!, note.line) : undefined
-      const inside = target ? target.inside : holder()?.id
+      const inside = target ? board.around(target) : holder()?.id
       board.note(note.text, note.line, {
         ...(note.alias !== undefined && { alias: note.alias }),
         ...(note.colour && { colour: note.colour }),

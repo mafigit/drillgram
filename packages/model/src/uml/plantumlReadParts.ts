@@ -375,14 +375,24 @@ export class Board {
     else element.inside = inside
   }
 
-  /** Puts a port on a box, where the box stands, unless the box stands in or on that port: then it stays too. */
+  /**
+   * Puts a port on a box, unless the box stands in or on that port: then it stays where it is. The
+   * port is a part of that box and stands in no other, so it goes where the box goes.
+   */
   stick(port: ReadElement, on: ReadElement, line: number): void {
     if (this.holds(port, on.id)) {
       this.left.count('port on a box it holds, kept where it stood first', 'ports on boxes they hold, kept where they stood first', line)
       return
     }
-    this.place(port, on.inside, line)
+    delete port.inside
     port.attachedTo = on.id
+  }
+
+  /** The box a thing stands in: for a port on a box, the one that box stands in. */
+  around(element: ReadElement): string | undefined {
+    let at = element
+    while (at.shape !== 'stickyNote' && at.attachedTo !== undefined) at = this.byId.get(at.attachedTo)!
+    return at.inside
   }
 
   /** Whether the box of an id is this one, or stands in it or on it, however far out. */

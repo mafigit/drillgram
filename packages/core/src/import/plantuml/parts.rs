@@ -550,8 +550,8 @@ impl<E: Default> Board<E> {
         }
     }
 
-    /// `stick`: puts a port on a box, where the box stands, unless the box stands in or on that
-    /// port: then it stays too.
+    /// `stick`: puts a port on a box, unless the box stands in or on that port: then it stays where
+    /// it is. The port is a part of that box and stands in no other.
     pub(super) fn stick(&mut self, port: usize, on: usize, line: usize) {
         let on_id = self.id(on);
         if self.holds(port, &on_id) {
@@ -562,9 +562,19 @@ impl<E: Default> Board<E> {
             );
             return;
         }
-        let inside = self.elements[on].text("inside").map(str::to_owned);
-        self.place(port, inside.as_deref(), line);
+        self.elements[port].unset("inside");
         self.elements[port].set("attachedTo", on_id);
+    }
+
+    /// `around`: the box a thing stands in: for a port on a box, the one that box stands in.
+    pub(super) fn around(&self, element: usize) -> Option<String> {
+        let mut at = &self.elements[element];
+        while at.text("shape") != Some("stickyNote")
+            && let Some(on) = at.text("attachedTo").and_then(|id| self.by_id(id))
+        {
+            at = &self.elements[on];
+        }
+        at.text("inside").map(str::to_owned)
     }
 
     /// `holds`: whether the box of an id is this one, or stands in it or on it, however far out.

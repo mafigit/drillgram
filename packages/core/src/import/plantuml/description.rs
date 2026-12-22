@@ -520,9 +520,7 @@ impl Reader<'_> {
                 _ => None,
             };
             let inside = match target {
-                Some(target) => self.board.elements[target]
-                    .text("inside")
-                    .map(str::to_owned),
+                Some(target) => self.board.around(target),
                 None => self.here(),
             };
             let on =

@@ -47,6 +47,9 @@ const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T
 
 export interface Request {
   writer: Writer
+  /** The page of the writer that asked, and how often the writer had cleared the workspace by then, with this if it is a clear. */
+  page: number
+  clears: number
   kind: 'append' | 'read' | 'clear'
   after: number
   entries: LogEntry[]
@@ -56,10 +59,8 @@ export interface Request {
   reached: boolean
   /** Answered, one way or the other. */
   over: boolean
-  /** A read that belongs to the writing of the writer's own. */
-  part?: Part
-  /** The answer to a clear came while this append was on its way. */
-  overtaken: boolean
+  /** The page was told that it failed, whatever the server did. */
+  failed: boolean
   resolve(answer: unknown): void
   reject(failure: unknown): void
 }
@@ -69,8 +70,6 @@ interface Wait {
   over: boolean
   end(): void
 }
-/** After an append that was refused: what the log holds, then the whole log; or that at once, after a 403. */
-type Part = 'catchUp' | 'reload' | 'takeBack'
 /** Something on its way to a writer: what another browser said directly, or what the log kept, as the server passes it on. */
 type Word = { tentative: true; after: number; entries: LogEntry[] } | { tentative: false; head: number; entries: ServerEntry[] }
 
@@ -79,23 +78,10 @@ export interface Made {
   id: string
   type: LogEntry['type']
   writer: number
-  /** How often the writer had cleared the workspace by then, and how often that was answered. */
+  /** The page it was made on, and how often the writer had cleared the workspace by then. */
+  page: number
   clears: number
-  answered: number
 }
-
-/**
- * What the reference does wrong, and the core as it does (docs/agents/core.md): seen here by what
- * the server and the writer did, not by what came of it. A page it happened to is right again
- * once it is loaded again.
- */
-export type Fault =
-  | 'the read after a 403 failed'
-  | 'an append was answered after the clear'
-  | 'a clear failed'
-  | 'an answer was older than what the page had'
-  | 'a pull was answered with what the page had written since'
-  | 'told directly, never kept'
 
 export interface Writer {
   index: number
@@ -107,17 +93,22 @@ export interface Writer {
   words: Word[]
   /** A word of what the log kept went by it, or a read failed: only a later word tells it. */
   missed: boolean
-  faults: Set<Fault>
+  /** How often it cleared the workspace, and the last of these the server did, as far as its page was told. */
   clears: number
-  answered: number
-  /** The newest entry of the log its page knew of. */
-  known: number
+  cleared: number
   /** The entry the last change told directly was written after. */
   told: number
-  /** A clear was answered in this task. */
-  answeredNow: boolean
-  /** What its next read is part of, by the answer it had last. */
-  next?: Part
+  /** The entry what it has comes after, as it last saved it, and the other one before that. */
+  after: number
+  before: number
+  /**
+   * What others told it directly that it showed before it made a change of its own: by id, the
+   * entry it was written after. The log going past that without it takes it back, and so does a
+   * later word of the same changes that does not say it.
+   */
+  heard: Map<string, number>
+  /** The batches it was told directly, by the ids in them. */
+  said: string[][]
   /** Inputs to make a few small tasks after the next thing of a kind is told. */
   armed: { on: 'saved' | 'shown' | 'problem'; hops: number; roll: number }[]
   ids: number
@@ -164,21 +155,21 @@ export class World {
   counts: Record<string, number> = {}
   /** Every entry a user made that was shown, and every problem told, with the page it was told on. */
   made: Made[] = []
-  problems: { writer: number; page: number; problem: LogProblem }[] = []
-  /** How often each known fault came up. */
-  faults: Partial<Record<Fault, number>> = {}
-  /** Ids that were in the log when it was cleared. */
-  cleared = new Set<string>()
+  problems: { writer: number; page: number; problem: LogProblem; needless: boolean }[] = []
+  /** All the log ever held, a clear with the request that asked for it. */
+  private ever: { seq: number; id?: string; clear?: Request }[] = []
+  /** How often something told directly was never kept, and shown until the log went on. */
+  neverKept = 0
+  /** Ids that were in the log when it was cleared, each with the request that did. */
+  cleared = new Map<string, Request>()
   private clock = 0
-  /** To look at once the task is over: in it the order of the answers is not the order they are taken in. */
-  private checks: (() => void)[] = []
 
   constructor(
     private open: Open,
     writers: number,
   ) {
     for (let index = 0; index < writers; index++) {
-      const writer: Writer = { index, page: 0, opening: false, outbox: undefined, words: [], missed: false, faults: new Set(), clears: 0, answered: 0, known: 0, told: -1, answeredNow: false, armed: [], ids: 0 }
+      const writer: Writer = { index, page: 0, opening: false, outbox: undefined, words: [], missed: false, clears: 0, cleared: 0, told: -1, after: 0, before: 0, heard: new Map(), said: [], armed: [], ids: 0 }
       this.writers.push(writer)
       this.start(writer)
     }
@@ -210,10 +201,9 @@ export class World {
     writer.opening = true
     writer.words = []
     writer.missed = false
-    writer.faults = new Set()
-    writer.next = undefined
-    writer.known = 0
     writer.told = -1
+    writer.heard = new Map()
+    writer.said = []
     writer.armed = []
     // A page that is gone runs no further, though its promises here do.
     const alive = () => writer.page === page
@@ -222,26 +212,23 @@ export class World {
         if (!alive()) return
         const request: Request = {
           writer,
+          page,
+          clears: writer.clears,
           kind,
           after,
           entries,
           reached: false,
           over: false,
-          // A pull may come between a catchUp and the next append; it reads after an entry.
-          ...(kind === 'read' && (writer.next !== 'reload' || after === 0) && { part: writer.next }),
-          overtaken: false,
+          failed: false,
           resolve: (answer) => {
-            if (!alive()) return
-            this.answered(request, answer as { ok?: boolean; head: number; entries?: ServerEntry[] })
-            resolve(answer as T)
+            if (alive()) resolve(answer as T)
           },
           reject: (failure) => {
             if (!alive()) return
-            this.failed(request, failure)
+            if (kind === 'read') writer.missed = true
             reject(failure)
           },
         }
-        if (kind !== 'clear') writer.next = undefined
         this.requests.push(request)
       })
     const deps: LogDeps = {
@@ -272,8 +259,10 @@ export class World {
         save: (after, entries) => {
           if (!alive()) return
           const text = JSON.stringify({ after, entries })
-          writer.known = Math.max(writer.known, after)
           this.tell(writer, 'save', text)
+          if (after !== writer.after) writer.before = writer.after
+          writer.after = after
+          for (const [id, told] of writer.heard) if (told < after && !this.ever.some((kept) => kept.id === id && kept.seq <= after)) writer.heard.delete(id)
           writer.outbox = entries.length > 0 ? text : undefined
         },
       },
@@ -286,7 +275,7 @@ export class World {
       onProblem: (problem) => {
         if (!alive()) return
         this.tell(writer, `problem ${problem}`)
-        this.problems.push({ writer: writer.index, page, problem })
+        this.problems.push({ writer: writer.index, page, problem, needless: problem === 'conflict' && !this.wasNews(writer) })
         this.follow(writer, 'problem')
       },
       newId: () => `w${writer.index}-${++writer.ids}`,
@@ -310,48 +299,22 @@ export class World {
     )
   }
 
-  // What the answers to a page say of it, for the faults known.
-
-  private answered({ writer, kind, part, overtaken }: Request, answer: { ok?: boolean; head: number; entries?: ServerEntry[] }): void {
-    if (part === 'catchUp') writer.next = 'reload'
-    if (kind === 'append' && !answer.ok) writer.next = 'catchUp'
-    if (kind === 'append' && answer.ok) this.checks.push(() => (overtaken || writer.answeredNow) && this.fault(writer, 'an append was answered after the clear'))
-    if (kind === 'clear') {
-      writer.known = Math.max(writer.known, answer.head)
-      writer.answeredNow = true
-      this.checks.push(() => (writer.answeredNow = false))
-      for (const request of this.openRequests()) if (request.writer === writer && request.kind === 'append') request.overtaken = true
-    }
-    if (kind === 'read' && !part && writer.outbox === undefined && answer.head > writer.known && answer.entries!.some(({ seq }) => seq <= writer.known)) {
-      this.fault(writer, 'a pull was answered with what the page had written since')
-    }
-    if (kind === 'clear' || part) this.checks.unshift(() => answer.head < writer.known && this.fault(writer, 'an answer was older than what the page had'))
+  /**
+   * Whether the log went on, from what a writer had until just now, with what is not its own and
+   * it did not show. Its own clear is news to it when it was told that this failed: the entry has no id.
+   */
+  private wasNews(writer: Writer): boolean {
+    return this.ever.some(({ seq, id, clear }) => seq > writer.before && !id?.startsWith(`w${writer.index}-`) && !(id && writer.heard.has(id)) && !(clear?.writer === writer && clear.page === writer.page && !clear.failed))
   }
 
-  /** Every small task has run; and what is known of the task that made them is looked at. */
-  async drained(): Promise<void> {
-    await drained()
-    for (const check of this.checks.splice(0)) check()
-  }
-
-  /** What others told directly and the log never kept stays shown until the log goes on; so it does. */
+  /**
+   * What others told directly and the log never kept stays shown until the log goes on; so it
+   * does. Only the one who said it could say that it was refused (docs/agents/core.md).
+   */
   goOn(): boolean {
     const wrong = this.writers.filter((writer) => writer.told >= this.head)
-    for (const writer of wrong) this.fault(writer, 'told directly, never kept')
-    for (const writer of wrong) writer.faults.delete('told directly, never kept')
+    this.neverKept += wrong.length
     return wrong.length > 0 && this.move({ do: 'stranger', r: [0, 0, 0, 0] })
-  }
-
-  private fault(writer: Writer, fault: Fault): void {
-    writer.faults.add(fault)
-    this.faults[fault] = (this.faults[fault] ?? 0) + 1
-  }
-
-  private failed({ writer, kind, part }: Request, failure: unknown): void {
-    if (kind === 'clear') this.fault(writer, 'a clear failed')
-    if (kind === 'read') writer.missed = true
-    if (part === 'takeBack') this.fault(writer, 'the read after a 403 failed')
-    else if ((kind === 'append' || part) && (failure as { status?: number }).status === 403) writer.next = 'takeBack'
   }
 
   /** The page is loaded again: nobody hears its answers any more; `lost`: nor does the server what is on its way. */
@@ -385,6 +348,7 @@ export class World {
 
   fail(request: Request, failure: unknown = offline()): void {
     request.over = true
+    request.failed = true
     request.reject(failure)
   }
 
@@ -397,10 +361,10 @@ export class World {
       return
     }
     if (request.kind === 'clear') {
-      for (const { entry } of this.entries) if (entry.id !== undefined) this.cleared.add(entry.id)
+      for (const { entry } of this.entries) if (entry.id !== undefined) this.cleared.set(entry.id, request)
       this.entries = []
       const before = this.head
-      this.write([{ type: 'cleared' }])
+      this.write([{ type: 'cleared' }], request)
       request.answer = { head: this.head }
       return this.kept(before)
     }
@@ -425,8 +389,11 @@ export class World {
     if (rest.length > 0) this.kept(before)
   }
 
-  private write(entries: LogEntry[]): void {
-    for (const entry of entries) this.entries.push({ seq: ++this.head, entry: copy(entry) })
+  private write(entries: LogEntry[], clear?: Request): void {
+    for (const entry of entries) {
+      this.entries.push({ seq: ++this.head, entry: copy(entry) })
+      this.ever.push({ seq: this.head, id: entry.id, clear })
+    }
   }
 
   /** Everybody in the room is told what the log kept after an entry, the one who wrote it too (live.go). */
@@ -480,7 +447,7 @@ export class World {
   private note(writer: Writer, last: number): void {
     for (const entry of writer.log!.unwritten()) {
       const [, count] = (entry.id ?? '').split('-')
-      if (Number(count) > last && entry.id!.startsWith(`w${writer.index}-`)) this.made.push({ id: entry.id!, type: entry.type, writer: writer.index, clears: writer.clears, answered: writer.answered })
+      if (Number(count) > last && entry.id!.startsWith(`w${writer.index}-`)) this.made.push({ id: entry.id!, type: entry.type, writer: writer.index, page: writer.page, clears: writer.clears })
     }
   }
 
@@ -559,9 +526,9 @@ export class World {
       case 'clear': {
         const { page } = writer
         const told = (what: string) => () => writer.page === page && this.tell(writer, what)
-        writer.clears++
+        const clear = ++writer.clears
         void log.clear().then(() => {
-          if (writer.page === page) writer.answered++
+          if (writer.page === page) writer.cleared = Math.max(writer.cleared, clear)
           told('cleared')()
         }, told('not cleared'))
         return true
@@ -628,8 +595,15 @@ export class World {
 
   hear(writer: Writer, word: Word): void {
     if (word.tentative && word.entries.length > 0) writer.told = Math.max(writer.told, word.after)
-    if (word.tentative) writer.log!.tentative(word.after, word.entries)
-    else writer.log!.received(word.head, word.entries)
+    if (!word.tentative) return writer.log!.received(word.head, word.entries)
+    const { history } = writer.log!
+    writer.log!.tentative(word.after, word.entries)
+    if (writer.log!.history === history) return
+    const ids = word.entries.map(({ id }) => id!)
+    const said = writer.said.filter((batch) => batch.some((id) => ids.includes(id)))
+    writer.said = [...writer.said.filter((batch) => !said.includes(batch)), ids]
+    for (const id of said.flat()) if (!ids.includes(id)) writer.heard.delete(id)
+    if (writer.outbox === undefined) for (const id of ids) writer.heard.set(id, word.after)
   }
 }
 

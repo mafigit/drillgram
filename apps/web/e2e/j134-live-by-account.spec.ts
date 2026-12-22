@@ -151,3 +151,128 @@ test('J134 Who selects a card shows the others whose selection it is, in their c
   expect(await head()).toBe(before)
   expect(consoleErrors).toEqual([])
 })
+
+test('J134 Two changes made at the same moment are both kept, however late the word on them comes', async ({ page, editor, browserOf, newAccount, server, consoleErrors }) => {
+  test.skip(!server, 'Without a server there are no accounts: the app shares by a link (J19).')
+  // The room's word on what the log kept comes late to Ada, as on a slow network: held back here
+  // until the journey lets it go. What Ben's browser says itself is not.
+  const held: (() => void)[] = []
+  let holding = false
+  await page.routeWebSocket(/\/api\/workspaces\/[^/]+\/live$/, (socket) => {
+    socket.connectToServer().onMessage((message) => {
+      if (holding && (JSON.parse(message.toString()) as { type?: string }).type === 'kept') held.push(() => socket.send(message))
+      else socket.send(message)
+    })
+  })
+  const benAccount = await newAccount('Ben')
+  await editor.open()
+  await expect(editor.canvas).toBeVisible()
+  const workspace = new URL(page.url()).pathname.split('/')[2]!
+  await editor.addMember(benAccount.email, 'Editor')
+  await page.keyboard.press('Escape')
+  await editor.addElement('Software System', 'Web Shop')
+  await editor.waitUntilSaved()
+  const ben = await browserOf(benAccount)
+  await ben.page.goto(`/w/${workspace}`)
+  await expect(ben.editor.element('Web Shop')).toBeVisible()
+  await expect(editor.people).toHaveCount(2)
+  // The two browsers have found their way to each other: Ada sees what Ben selects.
+  await ben.editor.element('Web Shop').click()
+  await expect(editor.selectionOf('Ben')).toHaveAccessibleName('Selected by Ben: Web Shop', { timeout: 15_000 })
+  await ben.page.keyboard.press('Escape')
+
+  // Ben's request is slow: it reaches the server just before Ada's.
+  const log = `**/api/workspaces/${workspace}/log*`
+  let sendBens = () => {}
+  const bensMay = new Promise<void>((resolve) => (sendBens = resolve))
+  let bensHead = (_: number) => {}
+  const bensKept = new Promise<number>((resolve) => (bensHead = resolve))
+  await ben.page.route(log, async (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    await bensMay
+    const response = await route.fetch()
+    bensHead(((await response.json()) as { head: number }).head)
+    await route.fulfill({ response })
+  })
+  const refused: number[] = []
+  await page.route(log, async (route) => {
+    if (route.request().method() === 'POST') {
+      sendBens()
+      await bensKept
+      const response = await route.fetch()
+      if (!response.ok()) refused.push(response.status())
+      return route.fulfill({ response })
+    }
+    const response = await route.fetch()
+    // Ada's change was refused, for Ben's came first: while she reads what the log has, the room's word on it comes.
+    if (refused.length === 1 && holding) {
+      holding = false
+      for (const say of held.splice(0)) say()
+      const head = await bensKept
+      await expect.poll(() => page.evaluate((key) => (JSON.parse(localStorage.getItem(key) ?? '{}') as { after?: number }).after, `drillgram.outbox.${workspace}`)).toBe(head)
+    }
+    await route.fulfill({ response })
+  })
+  holding = true
+
+  // Ada sees Ben's card at once, from his browser, and adds one of her own.
+  await ben.editor.addElement('Software System', 'Billing')
+  await expect(editor.element('Billing')).toBeVisible()
+  await editor.addElement('Software System', 'Mail')
+  await expect(ben.editor.element('Mail')).toBeVisible()
+  await editor.waitUntilSaved()
+  await ben.editor.waitUntilSaved()
+  expect(refused).toEqual([409])
+  for (const who of [editor, ben.editor]) {
+    await expect(who.element('Billing')).toHaveCount(1)
+    await expect(who.element('Mail')).toHaveCount(1)
+    await expect(who.errors).toHaveCount(0)
+  }
+  // On the server too.
+  await page.unroute(log)
+  await page.reload()
+  await expect(editor.element('Billing')).toHaveCount(1)
+  await expect(editor.element('Mail')).toHaveCount(1)
+  // The refused request is in the browser's console; nothing else is.
+  expect(consoleErrors.filter((text) => !text.includes('409'))).toEqual([])
+})
+
+test('J134 A change of somebody who may only look by now is taken back and said so, though the network fails in between', async ({ page, editor, browserOf, newAccount, server }) => {
+  test.skip(!server, 'Without a server there are no accounts: the app shares by a link (J19).')
+  const benAccount = await newAccount('Ben')
+  await editor.open()
+  await expect(editor.canvas).toBeVisible()
+  const workspace = new URL(page.url()).pathname.split('/')[2]!
+  await editor.addElement('Software System', 'Web Shop')
+  await editor.addMember(benAccount.email, 'Editor')
+  const ben = await browserOf(benAccount)
+  // The room's word on his role comes late to Ben.
+  const held: (() => void)[] = []
+  let holding = true
+  await ben.page.routeWebSocket(/\/api\/workspaces\/[^/]+\/live$/, (socket) => {
+    socket.connectToServer().onMessage((message) => {
+      if (holding && (JSON.parse(message.toString()) as { type?: string }).type === 'role') held.push(() => socket.send(message))
+      else socket.send(message)
+    })
+  })
+  await ben.page.goto(`/w/${workspace}`)
+  await expect(ben.editor.element('Web Shop')).toBeVisible()
+  await expect(editor.people).toHaveCount(2)
+  await editor.shareDialog.getByRole('combobox', { name: 'Role of Ben' }).selectOption('viewer')
+  await expect.poll(() => held.length).toBeGreaterThan(0)
+
+  // His next change is refused, and the network fails as his browser reads the log to take it back.
+  let failed = 0
+  await ben.page.route(`**/api/workspaces/${workspace}/log*`, (route) => (route.request().method() === 'GET' && failed++ === 0 ? route.abort() : route.continue()))
+  await ben.editor.addElement('Software System', 'Mail')
+  await expect(ben.editor.errors.filter({ hasText: 'Your change was taken back' })).toBeVisible()
+  expect(failed).toBeGreaterThan(1)
+  await expect(ben.editor.element('Mail')).toHaveCount(0)
+  await expect(ben.editor.element('Web Shop')).toBeVisible()
+  // Nothing waits any more, and once the word comes his editor has no tools to change anything.
+  await ben.editor.waitUntilSaved()
+  holding = false
+  for (const say of held.splice(0)) say()
+  await expect(ben.editor.toolbar).toContainText('View only')
+  await expect(ben.editor.element('Mail')).toHaveCount(0)
+})

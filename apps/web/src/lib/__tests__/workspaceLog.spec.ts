@@ -3,7 +3,7 @@ import { ROOT_VIEW_ID, emptyWorkspace, goTo, record, startHistory } from '@drill
 import type { LogEntry, WorkspaceEvent } from '@drillgram/model'
 import { heldAlready } from '../browserServer'
 import { WorkspaceLog, vouched } from '../workspaceLog'
-import type { LogServer, Problem, ServerEntry } from '../workspaceLog'
+import type { LogDeps, LogServer, Problem, ServerEntry } from '../workspaceLog'
 import { withCoreBeside } from './withCoreBeside'
 
 // Every history these make, the core beside the model makes too (#111).
@@ -715,5 +715,392 @@ describe('WorkspaceLog with others in the room of the workspace (J134)', () => {
     await log.settled()
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(names()).toEqual(['Shop', 'Bank'])
+  })
+})
+
+/**
+ * A server in front of the log whose requests wait, as do the waits before a request is tried
+ * again: each reaches the log and is answered when a test says so. So an answer can be older than
+ * what the browser learned since it asked (#121).
+ */
+class HeldServer implements LogServer {
+  readonly log = new FakeServer()
+  private open: { kind: 'read' | 'append' | 'clear'; reach: () => Promise<unknown>; reached?: Promise<unknown>; resolve: (answer: unknown) => void; reject: (failure: unknown) => void }[] = []
+  private waits: (() => void)[] = []
+
+  private hold<T>(kind: 'read' | 'append' | 'clear', reach: () => Promise<T>): Promise<T> {
+    return new Promise<T>((resolve, reject) => this.open.push({ kind, reach, resolve: resolve as (answer: unknown) => void, reject }))
+  }
+  read = (after: number) => this.hold('read', () => this.log.read(after))
+  append = (after: number, entries: LogEntry[]) => this.hold('append', () => this.log.append(after, entries))
+  clear = () => this.hold('clear', () => this.log.clear())
+  wait = () => new Promise<void>((resolve) => this.waits.push(resolve))
+
+  /** What is on its way, in the order it was asked. */
+  get asked() {
+    return this.open.map(({ kind }) => kind)
+  }
+  private the(kind: 'read' | 'append' | 'clear') {
+    const found = this.open.find((request) => request.kind === kind)
+    if (!found) throw new Error(`no ${kind} is on its way`)
+    return found
+  }
+  /** The first request of a kind reaches the log; its answer is still on its way back. */
+  async reach(kind: 'read' | 'append' | 'clear') {
+    const request = this.the(kind)
+    await (request.reached ??= request.reach())
+  }
+  /** It is answered, with what the log said when it was reached. */
+  async answer(kind: 'read' | 'append' | 'clear') {
+    const request = this.the(kind)
+    this.open.splice(this.open.indexOf(request), 1)
+    request.resolve(await (request.reached ??= request.reach()))
+    await ran()
+  }
+  /** It fails; unless it reached the log before, it never does. */
+  async fail(kind: 'read' | 'append' | 'clear', failure: unknown = new TypeError('Failed to fetch')) {
+    const request = this.the(kind)
+    this.open.splice(this.open.indexOf(request), 1)
+    request.reject(failure)
+    await ran()
+  }
+  /** The waits so far are over. */
+  async waited() {
+    for (const over of this.waits.splice(0)) over()
+    await ran()
+  }
+}
+/** Everything that had to run has run. */
+const ran = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+
+/** A log open on such a server. */
+async function openHeld(before: LogEntry[] = [], more: Partial<LogDeps> = {}) {
+  const server = new HeldServer()
+  server.log.write(before)
+  const outbox = new FakeOutbox()
+  const problems: Problem[] = []
+  let made = 0
+  const opening = WorkspaceLog.open({ server, outbox, onHistory: () => {}, onProblem: (problem) => problems.push(problem), newId: () => `local-${++made}`, wait: server.wait, ...more })
+  await server.answer('read')
+  const log = await opening
+  return {
+    log,
+    server,
+    outbox,
+    problems,
+    names: () => log.history.states[log.history.cursor]!.model.objects.map((o) => o.name),
+    /** What the log keeps, by the ids of its entries. */
+    kept: () => server.log.entries.map(({ entry }) => entry.id ?? entry.type),
+  }
+}
+
+describe('WorkspaceLog when a request fails or an answer comes late (#121)', () => {
+  const change = (id: string, name: string): LogEntry => ({ id, type: 'change', at: AT, event: add(name) })
+
+  it('takes a refused change back once the log can be read, tells so, and writes the next change', async () => {
+    const { log, server, names, problems, outbox, kept } = await openHeld()
+    log.dispatch(add('Shop'), AT)
+    await server.fail('append', { status: 403 })
+    // The read that is to take it back fails, twice: a proxy may refuse that too.
+    await server.fail('read')
+    expect(problems).toEqual(['offline'])
+    expect(names()).toEqual(['Shop'])
+    await server.waited()
+    await server.fail('append', { status: 403 })
+    await server.fail('read', { status: 403 })
+    expect(server.asked).toEqual([])
+    await server.waited()
+    await server.fail('append', { status: 403 })
+    await server.answer('read')
+    expect(problems).toEqual(['offline', 'online', 'readOnly'])
+    expect(names()).toEqual([])
+    expect(outbox.kept).toBeUndefined()
+
+    await log.settled()
+    log.dispatch(add('Bank'), AT)
+    await server.answer('append')
+    expect(kept()).toEqual(['local-2'])
+  })
+
+  it.each([
+    ['conflict', { status: 409 }],
+    ['readOnly', { status: 403 }],
+  ])('tells %s after the page has taken up what is shown: a change of the workspace closes the cards that say such things', async (problem, { status }) => {
+    const said: string[] = []
+    const { log, server } = await openHeld([], { onProblem: (told) => said.push(told) })
+    log.onHistory = () => void Promise.resolve().then(() => said.push('taken up'))
+    log.dispatch(add('Shop'), AT)
+    server.log.write([change('b1', 'Bank')])
+    if (status === 409) {
+      await server.answer('append')
+      await server.answer('read')
+    } else await server.fail('append', { status })
+    await server.answer('read')
+    expect(said).toEqual(['taken up', 'taken up', problem])
+  })
+
+  it('stops, and keeps what waits, when the session is over by the time a refused change is taken back', async () => {
+    const { log, server, problems, outbox } = await openHeld()
+    log.dispatch(add('Shop'), AT)
+    await server.fail('append')
+    await server.waited()
+    await server.fail('append', { status: 403 })
+    await server.fail('read', { status: 401 })
+    expect(problems).toEqual(['offline', 'signedOut'])
+    expect(outbox.kept?.entries).toHaveLength(1)
+    await log.settled()
+  })
+
+  it('keeps a change made while the workspace is being cleared, and writes it after that', async () => {
+    const { log, server, names, problems, outbox, kept } = await openHeld()
+    log.dispatch(add('Old'), AT)
+    const old = log.dispatchSaved(add('Older'), AT)
+    const cleared = log.clear()
+    const saved = log.dispatchSaved(add('Shop'), AT)
+    expect(names()).toEqual(['Old', 'Older', 'Shop'])
+    // What was on its way when the user cleared is answered; nothing more is sent, or the clear would take it.
+    await server.answer('append')
+    expect(server.asked).toEqual(['clear'])
+    expect(outbox.kept?.entries.map((entry) => entry.id)).toEqual(['local-2', 'local-3'])
+
+    await server.answer('clear')
+    await cleared
+    expect(await old).toBe(false)
+    expect(names()).toEqual(['Shop'])
+    expect(outbox.kept).toMatchObject({ after: 2, entries: [{ id: 'local-3' }] })
+    await server.answer('append')
+    expect(await saved).toBe(true)
+    expect(kept()).toEqual(['cleared', 'local-3'])
+    expect(names()).toEqual(['Shop'])
+    expect(problems).toEqual([])
+  })
+
+  it('writes what waited when a clear fails', async () => {
+    const { log, server, names, problems, outbox, kept } = await openHeld()
+    log.dispatch(add('Shop'), AT)
+    const saved = log.dispatchSaved(add('Bank'), AT)
+    const cleared = log.clear()
+    await server.fail('append')
+    await server.waited()
+    expect(server.asked).toEqual(['clear'])
+    const failed = expect(cleared).rejects.toThrow('Failed to fetch')
+    await server.fail('clear')
+    await failed
+    expect(outbox.kept?.entries).toHaveLength(2)
+    await server.answer('append')
+    expect(await saved).toBe(true)
+    expect(names()).toEqual(['Shop', 'Bank'])
+    expect(kept()).toEqual(['local-1', 'local-2'])
+    expect(problems).toEqual(['offline', 'online'])
+  })
+
+  it('waits for the last of two clears, and keeps what was made after it', async () => {
+    const { log, server, names, kept } = await openHeld()
+    void log.clear()
+    log.dispatch(add('Between'), AT)
+    void log.clear()
+    log.dispatch(add('Shop'), AT)
+    await server.answer('clear')
+    expect(names()).toEqual(['Between', 'Shop'])
+    expect(server.asked).toEqual(['clear'])
+    await server.answer('clear')
+    expect(names()).toEqual(['Shop'])
+    await server.answer('append')
+    expect(kept()).toEqual(['cleared', 'local-2'])
+  })
+
+  it('writes its change after another\'s it shows, when the word on that one comes while it reads it', async () => {
+    const { log, server, names, problems, kept } = await openHeld()
+    log.tentative(0, [change('b1', 'Bank')])
+    log.dispatch(add('Shop'), AT)
+    // The word is late, and the log does not have it yet: its own is sent, and the other one is first.
+    await server.waited()
+    await server.answer('read')
+    server.log.write([change('b1', 'Bank')])
+    await server.answer('append')
+    log.received(1, [{ seq: 1, entry: change('b1', 'Bank') }])
+    await server.answer('read')
+    expect(names()).toEqual(['Bank', 'Shop'])
+    await server.answer('append')
+    expect(problems).toEqual([])
+    expect(names()).toEqual(['Bank', 'Shop'])
+    expect(kept()).toEqual(['b1', 'local-1'])
+    expect(log.unwritten()).toEqual([])
+  })
+
+  it('does not bring a cleared change back when its answer comes after the clear\'s', async () => {
+    const { log, server, names, kept } = await openHeld()
+    log.dispatch(add('Shop'), AT)
+    await server.reach('append')
+    void log.clear()
+    await server.answer('clear')
+    expect(names()).toEqual([])
+    await server.answer('append')
+    server.log.write([change('b1', 'Bank')])
+    log.received(3, [{ seq: 3, entry: change('b1', 'Bank') }])
+    expect(names()).toEqual(['Bank'])
+    expect(kept()).toEqual(['cleared', 'b1'])
+  })
+
+  it('says nothing of a request that fails after what it sent was cleared', async () => {
+    const { log, server, problems, kept } = await openHeld()
+    log.dispatch(add('Shop'), AT)
+    void log.clear()
+    log.dispatch(add('Bank'), AT)
+    await server.answer('clear')
+    await server.fail('append')
+    expect(problems).toEqual([])
+    await server.answer('append')
+    expect(kept()).toEqual(['cleared', 'local-2'])
+  })
+
+  it('stays with the cleared workspace when the whole log, asked before, is answered after it', async () => {
+    const { log, server, names, problems, kept } = await openHeld()
+    log.dispatch(add('Shop'), AT)
+    server.log.write([change('b1', 'Bank')])
+    await server.answer('append')
+    // Somebody else was first: the whole log is read, and cleared before that is answered.
+    await server.answer('read')
+    await server.reach('read')
+    void log.clear()
+    await server.answer('clear')
+    expect(names()).toEqual([])
+    log.dispatch(add('Mail'), AT)
+    await server.answer('read')
+    expect(names()).toEqual(['Mail'])
+    await server.answer('append')
+    expect(kept()).toEqual(['cleared', 'local-2'])
+    expect(problems).toEqual([])
+  })
+
+  it('does not take its own clear for somebody else\'s change', async () => {
+    const { log, server, names, problems, kept } = await openHeld()
+    log.dispatch(add('Shop'), AT)
+    server.log.write([change('b1', 'Bank')])
+    await server.answer('append')
+    void log.clear()
+    log.dispatch(add('Mail'), AT)
+    await server.reach('clear')
+    await server.answer('read')
+    expect(server.asked).toEqual(['clear'])
+    await server.answer('clear')
+    await server.answer('append')
+    expect(names()).toEqual(['Mail'])
+    expect(kept()).toEqual(['cleared', 'local-2'])
+    expect(problems).toEqual([])
+  })
+
+  it('stays with what followed a clear when the word on that comes before the clear is answered', async () => {
+    const { log, server, names } = await openHeld([change('a1', 'Old')])
+    void log.clear()
+    await server.reach('clear')
+    server.log.write([change('b1', 'Bank')])
+    log.received(2, [{ seq: 2, entry: { type: 'cleared' } }])
+    log.received(3, [{ seq: 3, entry: change('b1', 'Bank') }])
+    expect(names()).toEqual(['Bank'])
+    await server.answer('clear')
+    expect(names()).toEqual(['Bank'])
+    // And goes on from there.
+    log.dispatch(add('Shop'), AT)
+    await server.answer('append')
+    expect(server.log.appends.at(-1)!.after).toBe(3)
+  })
+
+  it('shows its own change once when a look asked before it is answered after it was written', async () => {
+    const { log, server, names } = await openHeld()
+    const looked = log.pull()
+    log.dispatch(add('Shop'), AT)
+    await server.answer('append')
+    server.log.write([change('b1', 'Bank')])
+    await server.answer('read')
+    expect(names()).toEqual(['Shop'])
+    // That answer began at an older place of the log: it is asked again, from where it is known to be now.
+    await server.answer('read')
+    await looked
+    expect(names()).toEqual(['Shop', 'Bank'])
+  })
+
+  it('sends nothing when what waited behind another\'s change was cleared, and says no word', async () => {
+    const { log, server, problems } = await openHeld()
+    log.tentative(0, [change('b1', 'Bank')])
+    log.dispatch(add('Shop'), AT)
+    void log.clear()
+    await server.answer('clear')
+    expect(server.asked).toEqual([])
+    expect(problems).toEqual([])
+    await log.settled()
+  })
+
+  it('sends nothing while a clear is on its way, when the wait for another\'s change is over', async () => {
+    const { log, server } = await openHeld()
+    log.tentative(0, [change('b1', 'Bank')])
+    log.dispatch(add('Shop'), AT)
+    void log.clear()
+    await server.waited()
+    await server.answer('read')
+    expect(server.asked).toEqual(['clear'])
+  })
+
+  it('sends nothing when the log held all that waited already', async () => {
+    const { log, server, problems, names } = await openHeld()
+    log.dispatch(add('Shop'), AT)
+    await server.reach('append')
+    log.tentative(0, [change('b1', 'Bank')])
+    await server.fail('append')
+    await server.waited()
+    await server.waited()
+    await server.answer('read')
+    expect(server.asked).toEqual([])
+    expect(problems).toEqual(['offline', 'online'])
+    expect(names()).toEqual(['Shop'])
+  })
+
+  it('says that the server answers again when a clear took what was to be tried again', async () => {
+    const { log, server, problems } = await openHeld()
+    log.dispatch(add('Shop'), AT)
+    await server.fail('append')
+    void log.clear()
+    await server.answer('clear')
+    await server.waited()
+    expect(server.asked).toEqual([])
+    expect(problems).toEqual(['offline', 'online'])
+  })
+
+  it('knows an undo again that the log has, though its answer got lost and the user went on since', async () => {
+    const { log, server, names, problems, kept } = await openHeld([change('a1', 'Shop'), change('a2', 'Bank'), change('a3', 'Mail')])
+    log.goTo(2)
+    await server.reach('append')
+    await server.fail('append')
+    log.goTo(1)
+    log.goTo(0)
+    await server.waited()
+    await server.answer('append')
+    expect(problems).toEqual(['offline', 'online'])
+    expect(names()).toEqual([])
+    expect(kept()).toEqual(['a1', 'a2', 'a3', 'local-1', 'local-3'])
+    expect(log.unwritten()).toEqual([])
+  })
+
+  it('goes on with a log shorter than it knew: a server that was set back to a copy', async () => {
+    const { log, server, problems, kept } = await openHeld([change('a1', 'Shop'), change('a2', 'Bank')])
+    server.log.entries.pop()
+    server.log.head = 1
+    log.dispatch(add('Mail'), AT)
+    await server.answer('append')
+    await server.answer('read')
+    await server.answer('append')
+    expect(kept()).toEqual(['a1', 'local-1'])
+    expect(problems).toEqual([])
+    expect(log.unwritten()).toEqual([])
+  })
+
+  it('looks again after a look that failed when it was told of more meanwhile', async () => {
+    const { log, server, names } = await openHeld()
+    void log.pull()
+    server.log.write([change('b1', 'Bank')])
+    log.received(1, [{ seq: 1, entry: change('b1', 'Bank') }])
+    await server.fail('read')
+    await server.answer('read')
+    expect(names()).toEqual(['Bank'])
   })
 })

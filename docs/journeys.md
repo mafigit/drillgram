@@ -4796,6 +4796,13 @@ Also (the selection of the others): Ada adds "Web Shop" and "Billing"; Ben and C
 workspace. Ben selects "Web Shop", then "Billing", then nothing. Cleo selects "Web Shop". Ben
 selects "Billing" and closes his tab.
 
+Also (at the same moment): Ben adds "Billing" and Ada, who sees it at once, adds "Mail"; Ben's
+request reaches the server just before hers, and the room's word on his comes to her only while
+she reads the log.
+
+Also (no longer an editor): Ada makes Ben a viewer; before he hears of it he adds "Mail", and the
+network fails once as his browser takes it back.
+
 Expected: "Share" is the workspace's members, each with their role, and no link of a session
 (its owner may give out a view or invite link, J137). Nobody is asked
 a name and nobody starts anything: who has the workspace open is in it with the others, at once,
@@ -4815,6 +4822,10 @@ screen reader hears "Selected by Ben: Web Shop". The mark moves with their selec
 they select nothing or leave, and is only on the diagram they have open. Nobody sees their own
 selection marked twice. A viewer's selection is shown too: selecting changes nothing. A selection
 is no change of the workspace: no entry in the log, nothing to undo, no tool of an agent.
+
+Of two changes made at the same moment both stay, once each, in both browsers and on the server,
+and nobody is told of a conflict. Ben's change as a viewer goes from his diagram, a card says it
+was taken back, and nothing waits to be written any more.
 
 ## J135 The workspace as Markdown for an LLM
 

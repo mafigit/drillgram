@@ -2,8 +2,8 @@
 // (js/workspaceLog.ts) against the reference, apps/web's `WorkspaceLog`: the same schedules of
 // inputs, answers, faults and words from the room played on both, side by side (logWorld.ts), and
 // all they do compared in its order after each step. Then what must hold whatever happens, on the
-// core alone, and by hand what the reference does wrong. The reference's own spec runs on the core
-// in workspaceLogReference.spec.ts.
+// core alone, and by hand the schedules that went wrong once (#121). The reference's own spec runs
+// on the core in workspaceLogReference.spec.ts.
 //
 // `LOG_COUNTS=1` prints what the schedules reached, from which the floors are set; `LOG_SEEDS`
 // plays so many of them, for a longer look.
@@ -17,7 +17,7 @@ import { loadCore } from '../index'
 import type { Core } from '../index'
 import { WorkspaceLog } from '../workspaceLog'
 import type { ServerEntry } from '../workspaceLog'
-import { World, scheduleOf, shownOf, wholeOf } from './logWorld'
+import { World, drained, scheduleOf, shownOf, wholeOf } from './logWorld'
 import type { AnyLog, Made, Open, Request, Step } from './logWorld'
 
 /** So many schedules, or as many as `LOG_SEEDS` says. */
@@ -36,26 +36,9 @@ beforeAll(async () => {
 const REFERENCE: Open = (deps) => Reference.open(deps)
 const CORE: Open = (deps) => WorkspaceLog.open(core, deps)
 
-// A failure nobody meets (the reference's `void this.flush()` that throws): noted, in both, where
-// the page would say an unhandled rejection.
-const escapes: { log: AnyLog; failure: unknown }[] = []
-beforeAll(() => {
-  const reference = Reference.prototype as unknown as { flush: () => Promise<void> }
-  const { flush } = reference
-  reference.flush = function (this: AnyLog) {
-    const done = flush.call(this)
-    done.catch((failure) => escapes.push({ log: this, failure }))
-    return done
-  }
-  const ours = WorkspaceLog.prototype as unknown as { escaped: (failure: unknown) => void }
-  ours.escaped = function (this: AnyLog, failure) {
-    void Promise.reject(failure).catch((failure) => escapes.push({ log: this, failure }))
-  }
-})
-
 /** What each writer of a world is like after a step, beyond what it told. */
 function standing(world: World, whole: boolean): string[] {
-  const out = escapes.splice(0).map(({ log, failure }) => `writer ${world.writers.find((writer) => writer.log === log)?.index}: escaped ${JSON.stringify(failure)}`)
+  const out: string[] = []
   for (const writer of world.writers) {
     if (!writer.log) out.push(`writer ${writer.index}: ${writer.opening ? 'opening' : 'closed'}`)
     else out.push(`writer ${writer.index}: ${JSON.stringify(writer.log.unwritten())} ${whole ? wholeOf(writer.log.history) : shownOf(writer.log.history)}`)
@@ -71,16 +54,14 @@ async function compared(steps: Iterable<Step>, writers: number, counts: Record<s
   let found: string | undefined
   const play = async (world: World, step: Step) => {
     const done = step.map((move) => world.move(move))
-    await world.drained()
+    await drained()
     return { done, told: world.told(), standing: standing(world, at % 16 === 0) }
   }
   for (const step of steps) {
-    // One after the other: what escapes is noted in one list.
     const a = await play(theirs, step)
     const b = await play(ours, step)
     counts.steps = (counts.steps ?? 0) + 1
     counts.moves = (counts.moves ?? 0) + a.done.filter(Boolean).length
-    counts.escaped = (counts.escaped ?? 0) + a.standing.filter((line) => line.includes(': escaped')).length
     const lines = (one: typeof a) => [JSON.stringify(one.done), ...one.told, ...one.standing]
     const [was, is] = [lines(a), lines(b)]
     const line = was.findIndex((said, i) => said !== is[i])
@@ -134,6 +115,8 @@ async function blocksOfReference(run: () => Promise<void>): Promise<Map<string, 
     const { scriptSource } = await session.post('Debugger.getScriptSource', { scriptId: script.scriptId })
     const blocks = new Map<string, number>()
     for (const { functionName, ranges } of script.functions) {
+      // What Vite puts there for an `export`.
+      if (scriptSource.startsWith('() => { try { return', ranges[0]!.startOffset)) continue
       for (const { startOffset, endOffset, count } of ranges) {
         const code = scriptSource.slice(startOffset, Math.min(endOffset, startOffset + 90)).replace(/\s+/g, ' ')
         blocks.set(`${functionName}: ${code}`, count)
@@ -152,7 +135,7 @@ describe('the log in the core against the reference, side by side', () => {
     let blocks = new Map<string, number>()
     const wrong: string[] = []
     blocks = await blocksOfReference(async () => {
-      for (let seed = 1; seed <= SEEDS(400) && wrong.length === 0; seed++) {
+      for (let seed = 1; seed <= SEEDS(540) && wrong.length === 0; seed++) {
         const { steps, writers } = scheduleOf(seed, 120)
         const found = await compared(steps, writers, counts)
         if (!found) continue
@@ -166,19 +149,20 @@ describe('the log in the core against the reference, side by side', () => {
     }
     expect(wrong.join('\n')).toBe('')
     if (process.env.LOG_SEEDS) return
-    // What they reached, a little below what it was when this was written.
+    // What they reached, a little below what it was when the first 400 of them did.
     const floors = {
-      steps: 48_000, moves: 42_000, escaped: 20,
+      steps: 48_000, moves: 42_000,
       append: 5500, read: 4000, clear: 430, save: 14_500, show: 12_500,
       'wait 1500': 480, 'wait 1000': 1100, 'wait 2000': 320, 'wait 4000': 170, 'wait 8000': 110, 'wait 15000': 240,
       'problem offline': 1050, 'problem signInEnded': 45, 'problem online': 700, 'problem conflict': 590, 'problem readOnly': 50, 'problem signedOut': 35, 'problem gone': 25,
       saved: 1050, declined: 2100, settled: 660, pulled: 1750, cleared: 290, 'not cleared': 85, opened: 1000, 'not opened': 100, refused: 200,
     }
     expect(Object.entries(floors).filter(([what, floor]) => (counts[what] ?? 0) < floor)).toEqual([])
+    const WRITING = /^(flush|answered|met|late|knows|wrote|lookAhead|catchUp|reload|confirm|stop|clear):/
     // Every branch of the reference was taken, but the one for an entry of a request without an id, which it always gives.
-    expect([...blocks].filter(([, count]) => count === 0).map(([block]) => block)).toEqual(['wrote: continue;'])
-    expect([...blocks].filter(([block, count]) => /^(flush|wrote|lookAhead|catchUp|reload|takeBack|stop):/.test(block) && count > 0 && count < 15)).toEqual([])
-    expect([...blocks.keys()].filter((block) => /^(flush|wrote|lookAhead|catchUp|reload|takeBack|stop):/.test(block)).length).toBeGreaterThan(35)
+    expect([...blocks].filter(([, count]) => count === 0).map(([block]) => block)).toEqual(['confirm: continue;'])
+    expect([...blocks].filter(([block, count]) => WRITING.test(block) && count > 0 && count < 15)).toEqual([])
+    expect([...blocks.keys()].filter((block) => WRITING.test(block)).length).toBeGreaterThan(35)
   })
 })
 
@@ -200,12 +184,9 @@ async function settled(world: World): Promise<string | undefined> {
     }
     while (world.move({ do: 'answer', r: [0, 0, 0, 0] })) still = true
     while (world.move({ do: 'waited', r: [0, 0, 0, 0] })) still = true
-    await world.drained()
+    await drained()
     if (still) continue
-    // Nothing moves any more. A page a known fault happened to is loaded again.
-    const faulty = world.writers.filter((writer) => writer.faults.size > 0)
-    for (const writer of faulty) world.reload(writer)
-    if (faulty.length > 0) continue
+    // Nothing moves any more.
     if (world.goOn()) continue
     // Who missed a word hears a later one, which says how far the log is.
     const behind = world.writers.filter((writer) => writer.missed)
@@ -214,21 +195,17 @@ async function settled(world: World): Promise<string | undefined> {
       writer.missed = false
       world.hear(writer, { tentative: false, head: world.head, entries: [] })
     }
-    await world.drained()
+    await drained()
   }
   return 'it never settles'
 }
 
-/**
- * Plays steps on the core alone and says which law is broken, if one is. The faults of the
- * reference the core repeats (`Fault`, each shown by hand below) are known by what the server and
- * the writer did, never by what came of it, and each is asked for just what it is known to do.
- */
+/** Plays steps on the core alone and says which law is broken, if one is. */
 async function broken(steps: readonly Step[], writers: number, counts: Record<string, number> = {}): Promise<string | undefined> {
   const world = new World(CORE, writers)
   const count = (what: string, by = 1) => (counts[what] = (counts[what] ?? 0) + by)
   const waiting = new Map<string, Made>()
-  let [made, told, unmet] = [0, 0, 0]
+  let [made, told] = [0, 0]
   const check = (at: string): string | undefined => {
     // An entry a user made is in the log, or was when it was cleared; or it waits; or its maker was told.
     const ids = world.entries.map(({ entry }) => entry.id).filter((id) => id !== undefined)
@@ -237,8 +214,13 @@ async function broken(steps: readonly Step[], writers: number, counts: Record<st
     for (; made < world.made.length; made++) waiting.set(world.made[made]!.id, world.made[made]!)
     const problems = world.problems.slice(told)
     told = world.problems.length
+    const needless = problems.find((said) => said.needless)
+    if (needless) return `${at}: writer ${needless.writer} is told of a conflict, though the log had nothing it did not know`
     for (const [id, entry] of waiting) {
-      if (written.has(id) || world.cleared.has(id)) {
+      // The clear its maker asked for before is no reason: it was to be written after that.
+      const by = world.cleared.get(id)
+      if (by && by.writer.index === entry.writer && by.page === entry.page && by.clears <= entry.clears) return `${at}: ${id} went with a clear that was asked for before it was made`
+      if (written.has(id) || by) {
         waiting.delete(id)
         count('written')
         continue
@@ -248,24 +230,19 @@ async function broken(steps: readonly Step[], writers: number, counts: Record<st
       waiting.delete(id)
       const reason =
         problems.find((said) => said.writer === writer.index && (said.problem === 'conflict' || said.problem === 'readOnly'))?.problem ??
-        // Who clears the workspace clears what waited too.
-        (writer.clears > entry.clears ? 'cleared' : undefined) ??
-        // Known: made while a clear was on its way, it goes with the answer.
-        (entry.answered < entry.clears && writer.answered > entry.answered ? 'made while clearing' : undefined) ??
+        // Who clears the workspace clears what waited by then too.
+        (writer.cleared > entry.clears ? 'cleared' : undefined) ??
         // Of a walk along the timeline only the end is written.
         (entry.type === 'wentTo' && [...waiting.values()].some((other) => other.writer === writer.index && other.type === 'wentTo') ? 'walked on' : undefined)
       count(`dropped: ${reason}`)
       if (reason === undefined) return `${at}: ${id} (${entry.type}) of writer ${writer.index} is lost, and nobody told`
     }
-    // A failure goes unmet where the read after a 403 failed, and nowhere else.
-    unmet += escapes.splice(0).length
-    const known = world.faults['the read after a 403 failed'] ?? 0
-    return unmet === known ? undefined : `${at}: ${unmet} failures nobody met, ${known} known`
+    return undefined
   }
   try {
     for (const [at, step] of steps.entries()) {
       for (const move of step) if (world.move(move)) count('moves')
-      await world.drained()
+      await drained()
       const wrong = check(`step ${at}`)
       if (wrong) return wrong
     }
@@ -277,19 +254,18 @@ async function broken(steps: readonly Step[], writers: number, counts: Record<st
       if (shownOf(log!.history) !== truth) return `at the end writer ${index} does not show the server's log:\n${shownOf(log!.history)}\n${truth}`
     }
     count('schedules')
-    for (const [fault, times] of Object.entries(world.faults)) count(fault, times)
+    count('told directly, never kept', world.neverKept)
     return undefined
   } finally {
-    escapes.splice(0)
     free(world)
   }
 }
 
 describe('what holds whatever comes when, on the core alone', () => {
-  it('writes nothing twice, loses nothing without a word, and in the end shows everybody the log of the server', { timeout: LONGEST }, async () => {
+  it('writes nothing twice, loses nothing without a word nor for a conflict that is none, and in the end shows everybody the log of the server', { timeout: LONGEST }, async () => {
     const counts: Record<string, number> = {}
     const wrong: string[] = []
-    for (let seed = 1; seed <= SEEDS(1000); seed++) {
+    for (let seed = 1; seed <= SEEDS(1500); seed++) {
       const { steps, writers } = scheduleOf(seed, 60)
       const law = await broken(steps, writers, counts)
       if (!law) continue
@@ -301,8 +277,7 @@ describe('what holds whatever comes when, on the core alone', () => {
     if (process.env.LOG_SEEDS) return
     const floors = {
       written: 6800, moves: 51_000,
-      'dropped: conflict': 3900, 'dropped: cleared': 670, 'dropped: made while clearing': 220, 'dropped: readOnly': 110, 'dropped: walked on': 180,
-      'a clear failed': 110, 'the read after a 403 failed': 25, 'an answer was older than what the page had': 20, 'an append was answered after the clear': 15, 'a pull was answered with what the page had written since': 2,
+      'dropped: conflict': 3900, 'dropped: cleared': 670, 'dropped: readOnly': 110, 'dropped: walked on': 100,
     }
     expect(Object.entries(floors).filter(([what, floor]) => (counts[what] ?? 0) < floor)).toEqual([])
   })
@@ -336,7 +311,7 @@ class Hand {
     return this.rest()
   }
   async rest(): Promise<this> {
-    await this.world.drained()
+    await drained()
     return this
   }
   add(name: string, at = '2026-01-01T00:00:00.000Z'): void {
@@ -361,58 +336,60 @@ class Hand {
     await this.rest()
     return this.world.entries.filter(({ seq }) => seq > before)
   }
-  /** What was told since this was last asked, without the workspaces, and what nobody met. */
+  /** What was told since this was last asked, without the workspaces. */
   told(): string[] {
-    const unmet = escapes.splice(0).map(({ failure }) => `nobody met ${JSON.stringify(failure)}`)
-    return [...this.world.told().map((line) => line.replace(/^writer 0: /, '').replace(/^(show|opened) .*/, '$1').replace(/^append (after \d+): (.*)/, (_, after: string, sent: string) => `append ${after}: ${(JSON.parse(sent) as LogEntry[]).map(({ id }) => id).join(' ')}`).replace(/^save (.*)/, (_, kept: string) => {
+    return this.world.told().map((line) => line.replace(/^writer 0: /, '').replace(/^(show|opened) .*/, '$1').replace(/^append (after \d+): (.*)/, (_, after: string, sent: string) => `append ${after}: ${(JSON.parse(sent) as LogEntry[]).map(({ id }) => id).join(' ')}`).replace(/^save (.*)/, (_, kept: string) => {
       const { after, entries } = JSON.parse(kept) as { after: number; entries: LogEntry[] }
       return `save after ${after}: ${entries.map(({ id }) => id).join(' ')}`
-    })), ...unmet]
+    }))
   }
 }
 const added = (name: string): WorkspaceEvent => ({ type: 'objectAdded', view: 'landscape', kind: 'person', name })
 const entryOf = (id: string, name: string): LogEntry => ({ id, type: 'change', at: '2026-01-01T00:00:00.000Z', event: added(name) })
 
-// What the reference does wrong, each with the shortest schedule that shows it. The core does the
-// same, since the reference decides: whoever mends one mends both and the case here. The laws
-// above know these situations (`Fault` in logWorld.ts) and hold in all others.
+// What went wrong once, in the web app and so in the core, each with the shortest schedule that
+// showed it (#121): most by an answer older than what the page had learned since it asked.
 describe.each([
   ['the reference', REFERENCE],
   ['the core', CORE],
-])('faults of the reference, in %s', (_, open) => {
-  it('never writes again once the read that takes a refused change back fails, and tells nobody', async () => {
+])('schedules that went wrong once, in %s', (_, open) => {
+  const problems = (hand: Hand) => hand.world.problems.map(({ problem }) => problem)
+
+  it('tries again when the read that takes a refused change back fails, and then takes it back and says so', async () => {
     const hand = await new Hand(open).opened()
     hand.told()
     hand.add('Shop')
     await hand.failed('append', { status: 403 })
     await hand.failed('read')
-    expect(hand.told()).toEqual(['save after 0: w0-1', 'show', 'append after 0: w0-1', 'read after 0', 'nobody met {}'])
+    expect(hand.told()).toEqual(['save after 0: w0-1', 'show', 'append after 0: w0-1', 'read after 0', 'problem offline', 'wait 1000'])
     hand.add('Bank')
     let settled = false
     void hand.log.settled().then(() => (settled = true))
-    await hand.rest()
-    expect(hand.told()).toEqual(['save after 0: w0-1 w0-2', 'show'])
-    expect(settled).toBe(false)
+    await hand.over()
+    expect(hand.told()).toEqual(['save after 0: w0-1 w0-2', 'show', 'append after 0: w0-1 w0-2'])
+    await hand.failed('append', { status: 403 })
+    await hand.answered('read')
+    expect(hand.told()).toEqual(['read after 0', 'save after 0: ', 'show', 'problem online', 'problem readOnly'])
+    expect(settled).toBe(true)
+    expect(hand.shown).toEqual([])
   })
 
-  it('drops a change made while the workspace is being cleared, and tells nobody', async () => {
+  it('keeps a change made while the workspace is being cleared, and writes it after that', async () => {
     const hand = await new Hand(open).opened()
     hand.told()
     void hand.log.clear()
     hand.add('Shop')
     const kept = hand.log.dispatchSaved(added('Bank'), '2026-01-01T00:00:00.000Z')
     await hand.answered('clear')
-    expect(await kept).toBe(false)
-    expect(hand.shown).toEqual([])
-    expect(hand.told()).toEqual(['save after 0: ', 'clear', 'save after 0: w0-1', 'show', 'append after 0: w0-1', 'save after 0: w0-1 w0-2', 'show', 'save after 1: ', 'show'])
-    // The one on its way is refused, for the log went on; nothing is left to say so.
+    expect(hand.shown).toEqual(['Shop', 'Bank'])
+    expect(hand.told()).toEqual(['clear', 'save after 0: w0-1', 'show', 'save after 0: w0-1 w0-2', 'show', 'save after 1: w0-1 w0-2', 'show', 'append after 1: w0-1 w0-2'])
     await hand.answered('append')
-    await hand.answered('read')
-    expect(hand.kept).toEqual(['cleared'])
-    expect(hand.told().filter((line) => line.startsWith('problem'))).toEqual([])
+    expect(await kept).toBe(true)
+    expect(hand.kept).toEqual(['cleared', 'w0-1', 'w0-2'])
+    expect(problems(hand)).toEqual([])
   })
 
-  it('shows a change again that was cleared, when the answer to it comes after the answer to the clear', async () => {
+  it('does not bring a cleared change back when the answer to it comes after the answer to the clear', async () => {
     const hand = await new Hand(open).opened()
     hand.add('Shop')
     hand.world.reach(hand.request('append'))
@@ -422,45 +399,41 @@ describe.each([
     await hand.answered('append')
     const said = await hand.stranger()
     hand.log.received(hand.world.head, said)
-    expect(hand.shown).toEqual(['Shop', 'Stranger 3'])
+    expect(hand.shown).toEqual(['Stranger 3'])
     expect(hand.kept).toEqual(['cleared', 's-3'])
   })
 
-  it('drops what waited when a clear fails, though it is shown on', async () => {
+  it('writes what waited when a clear fails', async () => {
     const hand = await new Hand(open).opened()
     hand.add('Shop')
     await hand.failed('append')
     let failed = false
     hand.log.clear().catch(() => (failed = true))
     await hand.failed('clear')
-    await hand.over()
     expect(failed).toBe(true)
-    expect(hand.world.openRequests()).toEqual([])
+    expect(hand.world.writers[0]!.outbox).toContain('"id":"w0-1"')
+    await hand.over()
+    await hand.answered('append')
+    expect(hand.kept).toEqual(['w0-1'])
     expect(hand.world.writers[0]!.outbox).toBeUndefined()
     expect(hand.shown).toEqual(['Shop'])
-    expect(hand.world.problems.map(({ problem }) => problem)).toEqual(['offline'])
+    expect(problems(hand)).toEqual(['offline', 'online'])
   })
 
-  it('writes nothing at all when what waited behind others\' changes was cleared, and calls the refusal of it being offline', async () => {
+  it('sends nothing when what waited behind others\' changes was cleared', async () => {
     const hand = await new Hand(open).opened()
     hand.log.tentative(0, [entryOf('o-1', 'Bank')])
     hand.add('Shop')
     await hand.rest()
     void hand.log.clear()
     await hand.answered('clear')
-    expect(hand.told().at(-1)).toBe('append after 1: ')
-    await hand.answered('append')
-    expect(hand.told()).toEqual(['problem offline', 'wait 1000'])
-    // The wait for the others' word, then this one.
+    expect(hand.told().slice(-2)).toEqual(['save after 1: ', 'show'])
     await hand.over()
-    await hand.over()
-    // And nobody ever says it is online again.
-    hand.add('Mail')
-    await hand.answered('append')
-    expect(hand.told().filter((line) => line.startsWith('problem'))).toEqual([])
+    expect(hand.world.openRequests()).toEqual([])
+    expect(hand.told()).toEqual([])
   })
 
-  it('calls it a conflict when the word on a change it shows comes while it reads that very change', async () => {
+  it('goes on after the change it shows when the word on that comes while it reads that very change', async () => {
     const hand = await new Hand(open).opened()
     const theirs = entryOf('o-1', 'Bank')
     hand.log.tentative(0, [theirs])
@@ -469,16 +442,17 @@ describe.each([
     await hand.answered('read')
     hand.world.entries.push({ seq: ++hand.world.head, entry: theirs })
     await hand.answered('append')
-    // Refused, and what the log holds is asked: only what is shown. Without this word it goes on.
+    // Refused, and what the log holds is asked: only what is shown.
     hand.log.received(1, [{ seq: 1, entry: theirs }])
     await hand.answered('read')
-    await hand.answered('read')
-    expect(hand.world.problems.map(({ problem }) => problem)).toEqual(['conflict'])
-    expect(hand.shown).toEqual(['Bank'])
+    await hand.answered('append')
+    expect(problems(hand)).toEqual([])
+    expect(hand.shown).toEqual(['Bank', 'Shop'])
+    expect(hand.kept).toEqual(['o-1', 'w0-1'])
     expect(hand.log.unwritten()).toEqual([])
   })
 
-  it('goes back to an older log when the whole log, asked before a clear, is answered after it', async () => {
+  it('stays with the cleared log when the whole log, asked before the clear, is answered after it', async () => {
     const hand = await new Hand(open).opened()
     hand.add('Shop')
     await hand.stranger()
@@ -487,14 +461,14 @@ describe.each([
     hand.world.reach(hand.request('read'))
     void hand.log.clear()
     await hand.answered('clear')
-    expect(hand.shown).toEqual([])
     await hand.answered('read')
-    expect(hand.shown).toEqual(['Stranger 1'])
+    expect(hand.shown).toEqual([])
     expect(hand.kept).toEqual(['cleared'])
     expect(hand.world.openRequests()).toEqual([])
+    expect(problems(hand)).toEqual([])
   })
 
-  it('goes back to the empty log when the answer to a clear comes after the word on what followed it', async () => {
+  it('stays with what followed a clear when the answer to that comes after the word on it', async () => {
     const hand = await new Hand(open).opened()
     void hand.log.clear()
     hand.world.reach(hand.request('clear'))
@@ -502,31 +476,55 @@ describe.each([
     hand.log.received(2, await hand.stranger())
     expect(hand.shown).toEqual(['Stranger 2'])
     await hand.answered('clear')
-    expect(hand.shown).toEqual([])
+    expect(hand.shown).toEqual(['Stranger 2'])
     expect(hand.kept).toEqual(['cleared', 's-2'])
     expect(hand.world.openRequests()).toEqual([])
   })
 
-  it('shows its own change twice when a pull asked before it is answered after it was written', async () => {
+  it('shows its own change once when a pull asked before it is answered after it was written', async () => {
     const hand = await new Hand(open).opened()
     void hand.log.pull()
     hand.add('Shop')
     await hand.answered('append')
     await hand.stranger()
+    hand.told()
+    await hand.answered('read')
+    expect(hand.shown).toEqual(['Shop'])
+    expect(hand.told()).toEqual(['read after 1'])
     await hand.answered('read')
     expect(hand.kept).toEqual(['w0-1', 's-2'])
-    expect(hand.shown).toEqual(['Shop', 'Shop', 'Stranger 2'])
+    expect(hand.shown).toEqual(['Shop', 'Stranger 2'])
   })
 
-  it('forgets that the log went on when the read under way then fails', async () => {
+  it('knows its own undo again when the answer to it got lost and the user went on since', async () => {
+    const hand = await new Hand(open).opened()
+    hand.add('Shop')
+    hand.add('Bank')
+    await hand.answered('append')
+    await hand.answered('append')
+    hand.log.goTo(1)
+    hand.world.reach(hand.request('append'))
+    await hand.failed('append')
+    hand.log.goTo(0)
+    await hand.over()
+    await hand.answered('append')
+    expect(hand.kept).toEqual(['w0-1', 'w0-2', 'w0-3', 'w0-4'])
+    expect(problems(hand)).toEqual(['offline', 'online'])
+    expect(hand.shown).toEqual([])
+  })
+
+  it('reads again when it was told that the log went on while a read was under way that then fails', async () => {
     const hand = await new Hand(open).opened()
     void hand.log.pull()
     hand.log.received(1, await hand.stranger())
     await hand.failed('read')
+    await hand.answered('read')
     expect(hand.world.openRequests()).toEqual([])
-    expect(hand.shown).toEqual([])
+    expect(hand.shown).toEqual(['Stranger 1'])
   })
 
+  // Left as it is: only the one who said it knows that it was refused, and does not say so; one
+  // that is slow and one that was refused look the same here (docs/agents/core.md).
   it('shows on what somebody said directly and the log never kept, until the log goes on', async () => {
     const hand = await new Hand(open).opened()
     hand.log.tentative(0, [entryOf('o-1', 'Bank')])

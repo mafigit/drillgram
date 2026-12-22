@@ -680,7 +680,7 @@ the differential.
   TypeError; sorting by keys with no order among them; names every JavaScript object has where the
   reference looks them up on one; UML data and interactions that are not as the model writes them.
 
-In the seeded check no sequence stops (3000 of 3000 calls compared in each family on 2026-12-22).
+In the seeded check hardly a sequence stops (3993 of 4000 calls compared in the worst family on 2026-12-22).
 
 **What only the client has** (slice 4a, `client.rs`): a tool that needs the user's other
 workspaces, what they say, the app's icons, the libraries of custom ones or a picture answers

@@ -3095,18 +3095,18 @@ const CONSTRAINT_STARTS: Partial<Record<Constraints, Prepare>> = {
 
 /**
  * The fewest calls compared per family of slice 3d, a little below what was measured on 2026-12-22
- * (3000 of 3000 in each, no sequence ends early), and the fewest results by outcome in the answers
- * compared (holds 1886, breaks 378, undecided 1276) and texts written that parse or do not (1017
- * and 309): never lowered.
+ * (3993 of 4000 and more: one sequence ends early), and the fewest results by outcome in the answers
+ * compared (holds 2262, breaks 485, undecided 1728) and texts written that parse or do not, with room
+ * for what every new workspace the model's tests check moves in the draws: never lowered.
  */
-const CONSTRAINT_FLOORS: Record<Constraints, number> = { checkedModels: 2980, checkedCorpus: 2980, constraintArguments: 2980 }
+const CONSTRAINT_FLOORS: Record<Constraints, number> = { checkedModels: 3980, checkedCorpus: 3980, constraintArguments: 3980 }
 const OUTCOME_FLOORS = { holds: 1850, breaks: 370, undecided: 1250 }
 const PARSE_FLOORS = { true: 1000, false: 300 }
 
 describe('the session in the core against sessionEditor, slice 3d (#119)', () => {
   it('runs seeded sequences that write, change and check OCL constraints, mixed with the slices before, as the reference does', async () => {
     const checked = checkedNow()
-    const { compared, answered, unported, report } = await runFamilies(CONSTRAINTS, 1196, 900, CONSTRAINT_STARTS, { bases: { checkedModels: CHECKED }, saw: sawConstraints(checked) })
+    const { compared, answered, unported, report } = await runFamilies(CONSTRAINTS, 1196, 1200, CONSTRAINT_STARTS, { bases: { checkedModels: CHECKED }, saw: sawConstraints(checked) })
     console.log(`session constraints: ${JSON.stringify(Object.fromEntries(compared))} calls compared; not ported: ${JSON.stringify(Object.fromEntries(unported))}`)
     console.log(`session constraints answered: ${JSON.stringify(Object.fromEntries([...answered].sort()))}; ${JSON.stringify(checked)}`)
     expect(report, 'calls whose answer or session differs (core ≠ reference)').toBe('')
@@ -4066,9 +4066,13 @@ const OCL_WORDS: Record<string, RegExp> = {
   'a relationship': /^(Association|Link|Relationship|Dependency|Generalization) '/,
   'a stereotype': / of «/,
 }
-/** The fewest hints by rule and by words, and the fewest checks, a little below what was measured on 2026-12-22: never lowered. */
+/**
+ * The fewest checks, a little below what was measured on 2026-12-22, and the fewest hints by rule:
+ * about half of what 24 rounds give, since the rare ones come by luck (a derivation's, one or two a
+ * round) and every workspace the model's tests check anew moves the draws. Never lowered.
+ */
 const OCL_RULE_FLOORS: Record<(typeof OCL_RULES)[number], number> = { 'ocl.syntax': 700, 'ocl.context': 120, 'ocl.unchecked': 300, 'ocl.definition': 65, 'ocl.invariant': 315, 'ocl.undecided': 3000, 'ocl.derive': 14, 'ocl.init': 12, 'ocl.precondition': 220, 'ocl.postcondition': 76, 'uml.stereotype-constraint': 54 }
-const OCL_CHECKS = 2960
+const OCL_CHECKS = 11_900
 const OCL_CALLS = 2580
 
 describe('check_diagram with OCL (#119)', () => {
@@ -4078,7 +4082,7 @@ describe('check_diagram with OCL (#119)', () => {
     const words = new Map<string, number>()
     const unported = new Map<string, number>()
     let checked = 0
-    for (let round = 0; round < 6; round++) {
+    for (let round = 0; round < 24; round++) {
       for (const { file, base } of CHECKED) {
         const ws = structuredClone(base)
         // First as they are, then with other texts.

@@ -225,6 +225,8 @@ export interface Core {
   ocl: CoreOcl
   /** Sessions the core keeps by handle (#119): a history, the open view, the reader's lens, and the agent's tools run on them. */
   sessions: CoreSessions
+  /** The steps of the courses, one at a time: what a lesson asks beside the agent's tools (#119). */
+  courses: CoreCourses
   /** SysML v2's textual notation, read as the model's `sysml-text` entry reads it (#119). */
   sysml: CoreSysml
   /** Texts of other tools read as the import reads them (#119): Mermaid's so far. */
@@ -359,7 +361,35 @@ export interface SessionState {
  * what only the client has beside the workspace, to be given with the next ask (`ToolOptions`).
  * After `needs` and `wants` the session is as it was.
  */
-export type ToolAnswer = { answer: Record<string, unknown> } | { refused: string } | { unported: string } | { needs: [TextRole, string][] } | { wants: ToolWant[] }
+export type ToolAnswer = ({ answer: Record<string, unknown> } | { refused: string }) & { tutorials?: TutorialsTold } | { unported: string } | { needs: [TextRole, string][] } | { wants: ToolWant[] }
+
+/** A bookmark of a course as the client keeps it (`Bookmark`, apps/web tutorials/bookmark.ts). */
+export type CourseBookmark = Record<string, unknown>
+
+/** What only a client has of the courses, as it is when a tool of the tutorials is called. */
+export interface ClientTutorials {
+  /** The open workspace's id. */
+  workspace: string
+  /** The bookmark kept of each course, by its id. */
+  bookmarks: Record<string, unknown>
+  /** The panel open beside the canvas, when one is. */
+  panel?: string
+  /** The preview of colour vision, when there is one. */
+  preview?: string
+}
+
+/**
+ * What a tool of the tutorials leaves its client to do, with its answer and with a refusal: the
+ * bookmark to keep, in the place of its course's one before; the view the session is at now; the
+ * panel to open (`none`: close it); the preview to turn on (`none`: off); the diagram to show whole.
+ */
+export interface TutorialsTold {
+  bookmark?: CourseBookmark
+  view?: string
+  panel?: string
+  preview?: string
+  fit?: boolean
+}
 
 /** What a tool wants of its client, one thing at a time: `toolLater` asks a `ToolClient` for it. */
 export type ToolWant =
@@ -373,6 +403,10 @@ export type ToolWant =
   | { want: 'iconSets' }
   /** The picture of an icon of a library: `iconPictures`, by its whole name. */
   | { want: 'iconPicture'; place: 'browser' | 'space'; prefix: string; name: string }
+  /** The learner's way through the courses, and what is open: `tutorials`. */
+  | { want: 'tutorials' }
+  /** The course file (courses.ts): `courses`, asked for once, then kept by the core for every session. */
+  | { want: 'courses' }
 
 /** An icon of the app's own library, in the order the library lists them. */
 export interface AppIcon {
@@ -405,6 +439,10 @@ export interface ToolOptions {
   iconSets?: readonly IconLibrarySets[] | null
   /** The pictures wanted, by the icon's whole name (`prefix:name`); null for one that is gone. */
   iconPictures?: Record<string, string | null>
+  /** The learner's way through the courses; null where the client has no tutorials, as a guest. */
+  tutorials?: ClientTutorials | null
+  /** The course file (`courseFile` of courses.ts); the core keeps the one given last. */
+  courses?: unknown
 }
 
 type Now<T> = T | Promise<T>
@@ -419,6 +457,45 @@ export interface ToolClient {
   appIcons?(): Now<readonly AppIcon[]>
   iconSets?(): Now<readonly IconLibrarySets[]>
   iconPicture?(icon: { place: 'browser' | 'space'; prefix: string; name: string }): Now<string | undefined>
+  /** Asked at every call of a tool of the tutorials, so that the core goes by what the client keeps. */
+  tutorials?(): Now<ClientTutorials | undefined>
+  /** The course file; without one no course can be taken. */
+  courses?(): Now<unknown>
+}
+
+/** A step of a course and the workspace to ask it about, for `CoreCourses.step`. */
+export interface StepAsk {
+  /** The course file, where the core is to keep one. */
+  courses?: unknown
+  course: string
+  step: string
+  workspace: unknown
+  /** Where the learner is: the open view (the Overview, unsaid), the panel and the preview. */
+  view?: string
+  panel?: string
+  preview?: string
+  /** The entries of the key of the open view, for a check that reads them. */
+  key?: readonly { id: string; words: string }[]
+  /** What was done since the step began. */
+  actions?: readonly unknown[]
+  /** An answer of the learner's to grade. */
+  answer?: unknown
+}
+
+/** What a step says of a workspace: of a step of work its checks (`why`: why one fails), "Do it for me", its faults and where it goes; of a quiz which boxes are right, what is said of each, and an answer graded. */
+export interface StepSaid {
+  checks?: { id: string; says: string; why: string | null }[]
+  solve?: unknown
+  seed?: unknown
+  nav?: { view?: string; panel?: string; preview?: string }
+  right?: string[]
+  why?: Record<string, string>
+  graded?: { right: boolean; said: { id: string; right: boolean; why: string }[]; missed?: number }
+}
+
+/** The courses' steps in the core, without a session (src/tutorial/ask.rs). */
+export interface CoreCourses {
+  step(ask: StepAsk): StepSaid | { unported: string } | { wants: ToolWant[] }
 }
 
 /** The client's day as `dayOf` says it: its own calendar's. */
@@ -679,6 +756,7 @@ interface CoreExports {
   session_tool(pointer: number, length: number): bigint
   session_tools(pointer: number, length: number): bigint
   session_kept(pointer: number, length: number): bigint
+  tutorial_step(pointer: number, length: number): bigint
   ocl(pointer: number, length: number): bigint
   sysml_read(pointer: number, length: number): bigint
   sysml_judge(pointer: number, length: number): bigint
@@ -841,13 +919,15 @@ export async function loadCore(source: BufferSource | Response | PromiseLike<Res
         throw tooMany()
       },
       toolLater: async (handle, name, args, options, measure, client = {}) => {
-        const { appIcons, ...given } = withClock(options)
+        const { appIcons, courses, ...given } = withClock(options)
         let icons = appIcons
+        let file = courses
         let widths: (readonly [TextRole, string, number])[] = []
         for (let round = 0; round < TEXT_ROUNDS + WANT_ROUNDS; round++) {
-          const answer = answered<ToolAnswer>(ask(core.session_tool, { handle, name, ...(args !== undefined && { arguments: args }), ...given, ...(icons && { appIcons: icons }), widths }))
-          // The core keeps the app's icons and the widths of a round: each goes across once.
+          const answer = answered<ToolAnswer>(ask(core.session_tool, { handle, name, ...(args !== undefined && { arguments: args }), ...given, ...(icons && { appIcons: icons }), ...(file !== undefined && { courses: file }), widths }))
+          // The core keeps the app's icons, the courses and the widths of a round: each goes across once.
           icons = undefined
+          file = undefined
           widths = []
           if ('needs' in answer) widths = measuredRuns(answer.needs, await measure(answer.needs))
           else if (!('wants' in answer)) return answer
@@ -856,6 +936,9 @@ export async function loadCore(source: BufferSource | Response | PromiseLike<Res
               if (one.want === 'workspaces') given.workspaces = (await client.otherWorkspaces?.()) ?? []
               else if (one.want === 'landscapes') given.landscapes = (await client.readLandscapes?.(one.chosen)) ?? { sources: [], unread: one.chosen.map((chosen) => chosen.name) }
               else if (one.want === 'appIcons') icons = (await client.appIcons?.()) ?? []
+              else if (one.want === 'tutorials') given.tutorials = (await client.tutorials?.()) ?? null
+              // Without the file no tool of the courses goes on: said by the rounds that run out.
+              else if (one.want === 'courses') file = await client.courses?.()
               else if (one.want === 'iconSets') given.iconSets = (await client.iconSets?.()) ?? null
               else given.iconPictures = { ...given.iconPictures, [`${one.prefix}:${one.name}`]: (await client.iconPicture?.(one)) ?? null }
             }
@@ -866,6 +949,7 @@ export async function loadCore(source: BufferSource | Response | PromiseLike<Res
       ported: () => answered<string[]>(ask(core.session_tools, '')),
       kept: () => answered<{ kept: number }>(ask(core.session_kept, '')).kept,
     },
+    courses: { step: (request) => answered(ask(core.tutorial_step, request)) },
     sysml: {
       read: (said, kerml = false) => answered(ask(core.sysml_read, { text: said, kerml })),
       judge: (said, filters, kerml = false) => answered(ask(core.sysml_judge, { text: said, kerml, filters })),

@@ -23,6 +23,7 @@ pub(crate) mod diagram;
 mod edit;
 mod icon_tools;
 mod import_sysml;
+mod lesson;
 mod places;
 pub(crate) mod read;
 mod schema;
@@ -162,8 +163,9 @@ pub const TOOLS: [&str; 104] = [
 /// `story::TOOLS`), slice 3c (the rooms of every kind of card, no tool of its own), slice 3d (OCL
 /// constraints, `constraints::TOOLS`) slice 4 (examples and landscapes, `bring::TOOLS`,
 /// the rules of the notations, `checks::TOOLS`, icons, `icon_tools::TOOLS`,
-/// Compose files, `compose_tool::TOOLS`) and `import_sysml`.
-pub const PORTED: [&str; 96] = [
+/// Compose files, `compose_tool::TOOLS`), `import_sysml` and slice 5 (the tutorials,
+/// `lesson::TOOLS`).
+pub const PORTED: [&str; 102] = [
     "read_diagram",
     "read_workspace",
     "open_view",
@@ -260,6 +262,12 @@ pub const PORTED: [&str; 96] = [
     "import_icons",
     "compare_with_compose",
     "import_sysml",
+    "list_tutorials",
+    "start_tutorial",
+    "tutorial_status",
+    "check_tutorial_step",
+    "solve_tutorial_step",
+    "load_tutorial_checkpoint",
 ];
 
 /// How the reader looks at the tags of a workspace (J12, apps/web scene/reader.ts `TagLens`).
@@ -295,7 +303,8 @@ pub struct Platform {
     pub faces: Vec<Face>,
 }
 
-/// A session: a history, the view asked for, the reader's lens, notes hidden, locked.
+/// A session: a history, the view asked for, the reader's lens, notes hidden, locked, and the
+/// lesson of a course.
 #[derive(Clone, Debug)]
 pub struct Session {
     pub history: History,
@@ -304,6 +313,12 @@ pub struct Session {
     pub notes_hidden: bool,
     pub locked: bool,
     pub platform: Platform,
+    pub(crate) lesson: lesson::Lesson,
+    /// The session as it was before the tool that runs, for one that changes it before it has all
+    /// it needs; put back where it is to be asked again.
+    pub(crate) before: Option<Box<lesson::Before>>,
+    /// What the client is to keep and show of the courses, for the answer of the tool that ran.
+    pub(crate) told: Option<Value>,
 }
 
 /// Why a tool gave no answer: the words it threw, what the core does not run yet, or what it wants
@@ -359,6 +374,9 @@ impl Session {
             notes_hidden: false,
             locked: false,
             platform: Platform::default(),
+            lesson: lesson::Lesson::default(),
+            before: None,
+            told: None,
         }
     }
 
@@ -488,6 +506,9 @@ pub(crate) fn run_tool(
         return ran;
     }
     if let Some(ran) = icon_tools::run(session, tool, args, given) {
+        return ran;
+    }
+    if let Some(ran) = lesson::run(session, tool, args, given, measure) {
         return ran;
     }
     let mut checked = Args::of(tool, args);
@@ -884,13 +905,17 @@ struct ToolAsked {
 /// `{handle, name, arguments?, at, day?, ids?, workspaces?, …, widths?, forget?}` → `{answer}`,
 /// `{refused: words}` (the tool threw), `{unported: why}`, `{needs}` (widths of runs no font of the
 /// core draws) or `{wants}` (what only the client has, `client.rs`): ask again with them, the
-/// session is as it was; or `{error}`.
+/// session is as it was; or `{error}`. A tool of the tutorials says beside `answer` or `refused`
+/// what the client is to keep and show (`tutorials`, `lesson.rs`).
 pub fn tool_json(input: &str) -> String {
     let mut asked: ToolAsked = match serde_json::from_str(input) {
         Ok(asked) => asked,
         Err(why) => return error(format!("no tool to run: {why}")),
     };
     asked.client.keep_app_icons();
+    if let Err(why) = asked.client.keep_courses() {
+        return error(why);
+    }
     let handle = asked.handle;
     let day = asked
         .day
@@ -911,6 +936,7 @@ pub fn tool_json(input: &str) -> String {
             )
         };
         let before = place(session);
+        session.told = None;
         let ran = crate::text::ask::measured(&asked.widths, asked.forget, |measure| {
             run_tool(
                 session,
@@ -920,6 +946,20 @@ pub fn tool_json(input: &str) -> String {
                 measure,
             )
         });
+        let done = matches!(&ran, Ok((Ok(_) | Err(Fault::Refused(_)), needs)) if needs.is_empty());
+        if let Some(as_it_was) = session.before.take()
+            && !done
+        {
+            as_it_was.restore(session);
+        }
+        let told = session.told.take();
+        let said = |what: &str, said: Value| {
+            let mut said = json!({ what: said });
+            if let Some(told) = told {
+                said["tutorials"] = told;
+            }
+            said.to_string()
+        };
         match ran {
             Err(why) => error(why),
             Ok((_, needs)) if !needs.is_empty() => {
@@ -930,8 +970,8 @@ pub fn tool_json(input: &str) -> String {
                 }
                 crate::text::ask::needs_json(needs)
             }
-            Ok((Ok(answer), _)) => json!({ "answer": answer }).to_string(),
-            Ok((Err(Fault::Refused(words)), _)) => json!({ "refused": words }).to_string(),
+            Ok((Ok(answer), _)) => said("answer", answer),
+            Ok((Err(Fault::Refused(words)), _)) => said("refused", json!(words)),
             Ok((Err(Fault::Unported(why)), _)) => json!({ "unported": why }).to_string(),
             Ok((Err(Fault::Wants(_)), _)) if place(session) != before => {
                 error("a tool changed the session before it had what it wants of the client")
@@ -1012,6 +1052,11 @@ mod tests {
             PORTED[94..95],
             compose_tool::TOOLS,
             "slice 4d's tool is the one `compose_tool` runs"
+        );
+        assert_eq!(
+            PORTED[96..],
+            lesson::TOOLS,
+            "slice 5's tools are those `lesson` runs"
         );
     }
 

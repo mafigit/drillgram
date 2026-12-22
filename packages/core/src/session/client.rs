@@ -1,7 +1,7 @@
 //! What only a client has and gives a tool besides its arguments: the moment, the day and fresh
 //! ids with every call; and, where a tool says it wants them (`Fault::Wants`), the user's other
-//! workspaces and what they say (J99), the app's icons (J7) and the libraries of custom ones
-//! (#104). A tool answers `{wants: [...]}` before it changes anything, the client asks its server,
+//! workspaces and what they say (J99), the app's icons (J7), the libraries of custom ones (#104),
+//! the courses' file and the learner's bookmarks in them. A tool answers `{wants: [...]}` before it changes anything, the client asks its server,
 //! its storage or its bundle, and asks the core again with what it was asked for: nothing is
 //! brought across that the tool does not read. Each want is a round, so a tool says all it wants
 //! at once where it can.
@@ -14,6 +14,8 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 
 use super::Fault;
+use super::lesson::Tutorials;
+use crate::tutorial::course;
 
 /// Another workspace of the user's (`otherWorkspaces`).
 #[derive(Clone, Debug, Deserialize)]
@@ -88,6 +90,12 @@ pub(crate) struct FromClient {
     /// The pictures wanted, by the icon's whole name; none for one that is gone.
     #[serde(default)]
     pub icon_pictures: HashMap<String, Option<String>>,
+    /// The course file (`packages/core/js/courses.ts`), taken out as it is kept.
+    #[serde(default)]
+    courses: Option<Value>,
+    /// What the client keeps and shows of the courses; `Some(None)` where it has none, as a guest.
+    #[serde(default, deserialize_with = "there")]
+    pub tutorials: Option<Option<Tutorials>>,
 }
 
 /// What the client gives a tool besides its arguments.
@@ -117,6 +125,10 @@ pub(crate) fn want_app_icons() -> Value {
     json!({ "want": "appIcons" })
 }
 
+pub(crate) fn want_courses() -> Value {
+    json!({ "want": "courses" })
+}
+
 pub(crate) fn want_icon_sets() -> Value {
     json!({ "want": "iconSets" })
 }
@@ -132,6 +144,11 @@ impl FromClient {
         if let Some(icons) = self.app_icons.take() {
             APP_ICONS.set(Some(Rc::new(icons)));
         }
+    }
+
+    /// Keeps the course file for this call and all after it, or says why it is none.
+    pub(crate) fn keep_courses(&mut self) -> Result<(), String> {
+        self.courses.take().map_or(Ok(()), course::keep)
     }
 
     pub(crate) fn workspaces(&self) -> Result<&[OtherWorkspace], Fault> {

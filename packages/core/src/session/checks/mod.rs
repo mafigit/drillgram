@@ -8,7 +8,7 @@
 
 mod c4;
 mod ocl;
-pub(super) mod parts;
+pub(crate) mod parts;
 pub(super) mod profile;
 mod sysml;
 mod sysml_chains;
@@ -156,6 +156,12 @@ impl RuleSet {
 pub(crate) fn ignored(ws: &Workspace, hint: &Hint) -> bool {
     let ignored = ws.hints.as_ref().and_then(|h| h.ignored.as_ref());
     ignored.is_some_and(|all| all.contains(&hint.key()))
+}
+
+/// Every hint of C4's rules, called directly: the switch, what is ignored and the notation of the
+/// views do not count (the courses' `ruleHints`).
+pub(crate) fn c4_rules(ws: &Workspace) -> Vec<Hint> {
+    c4::check(ws)
 }
 
 /// `checkWorkspace`: every hint of the rule sets in use and not switched off, each about a shape of

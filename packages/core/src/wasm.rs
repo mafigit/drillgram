@@ -807,6 +807,15 @@ pub unsafe extern "C" fn session_kept(ptr: *const u8, len: usize) -> u64 {
     unsafe { ask(ptr, len, crate::session::kept_json) }
 }
 
+/// What a step of a course says of a workspace: its checks, its solution, where it goes, its quiz.
+///
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tutorial_step(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::tutorial::ask::step_json) }
+}
+
 /// A question of OCL: a text read, an expression worked out, a workspace's constraints checked.
 ///
 /// # Safety

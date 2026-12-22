@@ -53,6 +53,7 @@ pub mod sysml_views;
 pub mod tags;
 pub mod text;
 pub mod timing;
+pub mod tutorial;
 pub mod uml;
 pub mod uml_data;
 pub mod valid;

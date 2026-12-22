@@ -176,7 +176,7 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    files; the whole diagram, its places and the number of members kept as text, in the order of
    their keys, or the words of the error.
 
-12. `js/__tests__/workspaceLog*.spec.ts`: the client of a workspace's log (#120, below) against
+13. `js/__tests__/workspaceLog*.spec.ts`: the client of a workspace's log (#120, below) against
    apps/web's `WorkspaceLog`. The reference's own spec runs on it as it is
    (`workspaceLogReference`), so do the scenarios of `log.json`, with a page on top of the two
    servers in the browser (`workspaceLogScenarios`). `workspaceLog.spec.ts` plays schedules by seed
@@ -188,7 +188,7 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    are played by hand, on both. `workspaceLogShown` plays the corpus's chains, for what is shown.
    `LOG_COUNTS=1` prints the counts, `LOG_SEEDS=20000` plays more.
 
-13. `js/__tests__/imports.spec.ts`: texts read for an import in the core (`src/import/`, below)
+14. `js/__tests__/imports.spec.ts`: texts read for an import in the core (`src/import/`, below)
    against apps/web's `readDiagramText` and the model's `textReportText`, on the whole answer in
    the order of its keys: the diagram, what is left out, the report, or the words of the refusal
    with its line. On every Mermaid text the model's and the web app's tests read or the journeys
@@ -198,6 +198,25 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    it stands there. By hand: every letter of Unicode in an id, every colour of CSS, blocks nested
    up to 50,000 deep, 2,000 boxes of each kind, and what is left. `IMPORT_COUNTS=1` prints what was compared, from
    which the floors are set, and the times of the large texts; `2` prints the lines and refusals.
+15. `js/__tests__/courses.spec.ts`: the functions of the courses' steps (`src/tutorial/`, below)
+   against those in TypeScript. The web app's own specs of the C4 course's modules and of the
+   fixture run in it as they are, each check, solution and pick they call asked of the core too;
+   then every step from its start, from random parts of its solution, done, and with changes by
+   seed on top (`courseEdits.ts`; `DRILLGRAM_COURSE_RUNS`, 30 a step); then a step done but for one
+   mistake, one case for each verdict the rest never comes by. **Every text a check may say must
+   have been said**: `verdictTexts` reads them from the courses' sources, and `NEVER` names those
+   that are none, with the reason. A check whose new words no case reaches fails there.
+   Words a check only matches with show in no verdict: `MATCHED` reads the other names a box may go
+   by and the regular expressions of technologies and labels from the sources, and each is written
+   into every step that asks after it.
+   `DRILLGRAM_COURSE_REPORT=<file>` writes what was compared.
+16. `js/__tests__/tutorials.spec.ts`: the six tools of the tutorials against `runAgentTool` on
+   `useLesson`, whose store is in memory and whose bookmarks are in a stand-in for the browser's
+   storage: both courses played from start to end, every refusal, undo, jumps, bookmarks of every
+   shape a browser may have kept, and plays by seed of an agent and a learner on one course
+   (`DRILLGRAM_LESSON_SEEDS`, 30 of each of three kinds). After each call the answer, the
+   workspace, the log with who made what, the view, panel and preview and the bookmarks are
+   compared.
 
 "The same" is `js/canonical.ts`: keys sorted, except in records whose order the model keeps
 (positions, sizes, …: `RECORDS`), where the order is compared too.
@@ -733,6 +752,40 @@ keys. Everything else, valid or not, is `{unported}` with what it is and its lin
 reference refuses in the words of the npm package `yaml`. A block text is passed over; where the
 comparison would read one, the file is left too. To widen the part, keep the rule: read exactly as
 the reference does, or say so.
+
+Ported in slice 5 (`lesson.rs`, `src/tutorial/`): the tutorials, `list_tutorials`,
+`start_tutorial`, `tutorial_status`, `check_tutorial_step`, `solve_tutorial_step` and
+`load_tutorial_checkpoint`.
+
+- **What is a function is Rust, what is data is not.** The checks, solutions, faults, ways (`nav`)
+  and picks of every course are in `src/tutorial/` by course and step id (`c4/`, a file a module as
+  in apps/web; `fixture.rs`), on the engine's parts (`checks.rs`, `matching.rs`, `plan.rs`,
+  `progress.rs`, `quiz.rs`). Texts, hints, quizzes, checkpoints, the names and words of the checks
+  and Bike Share's tables come in the **course file** (`js/courses.ts`, `courseFile()`), read from the
+  TypeScript as it is. An app without JavaScript bundles it: `pnpm --filter @drillgram/core
+  courses:write` writes `pkg/courses.json` (360 kB). It is generated and not in the repository, so
+  no text has a second place and none can be stale. Words a function puts together are the function's.
+- The core asks for the file once (`{want: "courses"}`) and keeps it for every session. It holds the
+  file's steps and checks against its own by id, kind and order: a course where the two are apart
+  answers `{unported}` with where, never half a course.
+- **The client keeps the learner's way.** Each call asks for the bookmarks of the courses, the open
+  workspace's id, the open panel and the preview (`{want: "tutorials"}`; none: "This tab has no
+  tutorials…"). What the client is to do stands beside `answer` or `refused` in `tutorials`: the
+  bookmark to keep, the view, panel and preview to open, `fit`. Which step is open, where the log
+  stood as it began and what passed since is the session's (`Lesson`).
+- A client with a lesson of its own tells the core of the learner's moves by the bookmark: another
+  `step` in it is opened with the next call. So it calls a tool that reads the lesson
+  (`tutorial_status`) when its lesson opens and after each move: the core counts a step's actions
+  from the call that opened it, and cannot see that the open step was opened again.
+- The checks run when a tool asks. `useLesson` also runs them 150 ms after a change, which is a
+  client's to do.
+- A tool here changes the workspace before it has all it needs, so `Before` keeps the session as it
+  was: with `needs`, `wants` or `unported` the history, the view and the lesson are put back.
+- `{unported}`: a check that would throw in the reference (none does on a course's workspaces), a
+  bookmark or an answer that is not what the app keeps, and a jump or resume to a part of the course
+  that is done in another workspace, which the app opens.
+- `tutorial_step` (`core.courses.step`, `ask.rs`) says all a step's functions say of a workspace,
+  without a session: for the check of each, and for a lesson panel without JavaScript.
 
 ## Texts read for an import (#119)
 

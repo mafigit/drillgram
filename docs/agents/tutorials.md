@@ -203,6 +203,29 @@ A module ends with a **"What to remember"** card: a few lines, nothing new.
   visit. Only an undo back before the moment it all passed ("Do it for me", then Undo) takes
   the tick away. A check needs no latch of its own for this.
 
+## The same course in Rust
+
+The core answers the agent's tools of the tutorials for every client, and the Apple apps run no
+JavaScript, so **every function of a step is written twice**: in the module's `.ts`, which decides,
+and in `packages/core/src/tutorial/<course>/` ([core.md](core.md), slice 5). In the same change:
+
+- A changed text, hint, title, quiz, checkpoint, or box and line of `bikeShare.ts`: nothing. The
+  core reads them from the course file, which is generated from the TypeScript.
+- A new or changed check, solution, seed, `nav`, or a pick's `right` and `why`: the same in
+  `c4/mNN.rs`, its words letter for letter. Checks stand in the order of the `.ts`.
+- A new step or check, or one with another id or kind: its entry in `steps()` of `mNN.rs`. A course
+  whose file and code are apart is left out whole by the core.
+- A new table a function reads: exported from the `.ts`, named in `packages/core/js/courses.ts` and
+  in `c4/example.rs`.
+- A new course: a folder or file beside `fixture.rs`, named in `code_of` (`course.rs`), and in
+  `COURSES` of `courses.spec.ts`.
+
+`packages/core/js/__tests__/courses.spec.ts` tells: it names the step and the check where the two
+differ, a step that is missing on one side, and words of a check that no case makes it say (add one
+to `BY_HAND`). Other names a box may go by, and the regular expressions of technologies, it reads
+from the `.ts` and tries by itself, so write them as plain lists and alternatives.
+`tutorials.spec.ts` plays the whole course on both.
+
 ## Tests
 
 - **The integrity harness** (the engine's): for every Do and Fix step, its checks fail before

@@ -84,14 +84,18 @@ export async function probePage(type: BrowserType): Promise<{ browser: Browser; 
   return { browser, page }
 }
 
+// Cards go to the page as text: what Playwright passes is put together key by key there, which
+// drops a stereotype or a tag named `__proto__`.
+
 /** The room cardRoom.ts gives each card in the page. */
 export function probedRooms(page: Page, cards: readonly CardText[]): Promise<Size[]> {
-  return page.evaluate((cards) => cards.map((card) => (window as InPage).cardRoom(card)), cards)
+  return page.evaluate((cards) => (JSON.parse(cards) as CardText[]).map((card) => (window as InPage).cardRoom(card)), JSON.stringify(cards))
 }
 
 /** Whether each card's text shows whole at each of its sizes, as cardRoom.ts's `cardFits` says in the page. */
 export function probedFits(page: Page, asked: readonly { card: CardText; sizes: readonly Size[] }[]): Promise<boolean[][]> {
-  return page.evaluate((asked) => asked.map(({ card, sizes }) => sizes.map((size) => (window as InPage).cardFits(card, size))), asked)
+  type Asked = { card: CardText; sizes: Size[] }
+  return page.evaluate((asked) => (JSON.parse(asked) as Asked[]).map(({ card, sizes }) => sizes.map((size) => (window as InPage).cardFits(card, size))), JSON.stringify(asked))
 }
 
 /** A card, and what `cardFits` says of it at a size. */
@@ -107,9 +111,10 @@ export interface FitAt {
  * changes and the one a step below.
  */
 export function probedEdges(page: Page, asked: readonly { card: CardText; widths: readonly number[]; height: number; step: number }[]): Promise<FitAt[][]> {
+  type Asked = { card: CardText; widths: number[]; height: number; step: number }
   return page.evaluate((asked) => {
     const { cardFits } = window as InPage
-    return asked.map(({ card, widths, height, step }) => {
+    return (JSON.parse(asked) as Asked[]).map(({ card, widths, height, step }) => {
       const tried: FitAt[] = []
       const fits = (size: Size) => {
         const fits = cardFits(card, size)
@@ -129,7 +134,7 @@ export function probedEdges(page: Page, asked: readonly { card: CardText; widths
       edge(0, 900, (length) => fits({ width: length, height }))
       return tried
     })
-  }, asked)
+  }, JSON.stringify(asked))
 }
 
 /** Widths of runs in roles, measured in the page's canvas, as a client measures them. */

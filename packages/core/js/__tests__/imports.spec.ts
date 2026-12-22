@@ -3,7 +3,7 @@
 // answer in the order of its keys: the diagram, what was left out, the words of the report, or the
 // words of the refusal with its line. Here every kind of Mermaid diagram; D2, Docker Compose and
 // PlantUML have specs of their own beside this one (importsD2.spec.ts, importsCompose.spec.ts,
-// imports.plantuml.spec.ts).
+// imports.plantuml.spec.ts), and drawings, Excalidraw's and draw.io's, too (imports.drawings.spec.ts).
 //
 // The texts (mermaidTexts.ts): every one the tests of the model and of the web app read, those the
 // journeys paste, seeded ones made from each kind's grammar, and broken variants of all of them.
@@ -198,15 +198,12 @@ describe('a text read for an import in the core against the reference (#119)', {
     expect(left('mermaid', 'C4Context\ntoString(a, "b")')).toMatch(/what every object of JavaScript has/)
     expect(left('mermaid', 'sequenceDiagram\nparticipant A@{ "type": "constructor" }')).toMatch(/what every object of JavaScript has/)
     expect(left('mermaid', '---\ntitle: "a\n---\nsequenceDiagram')).toMatch(/own words/)
-    // Which reader takes a text, whatever the format named: PlantUML's, but XMI's and draw.io's come before it.
+    // Which reader takes a text, whatever the format named: PlantUML's, but XMI's and draw.io's come before it (imports.drawings.spec.ts: a drawing named as another format).
     const plantuml = (format: string, text: string) => expect(readByCore(format, text), format).toMatchObject({ read: { from: 'PlantUML' } })
     for (const format of ['mermaid', 'd2', 'compose', 'excalidraw', 'plantuml', 'sysml']) for (const text of ['@startuml\na -> b\n@enduml', "' a note\n@StartUML\na -> b\n@enduml"]) plantuml(format, text)
-    for (const format of ['xmi', 'drawio']) expect(left(format, '@startuml\na -> b\n@enduml')).toBe(`the format ${format}`)
-    expect(left('plantuml', '<mxfile/>')).toBe("a diagram of draw.io's")
+    expect(left('xmi', '@startuml\na -> b\n@enduml')).toBe('the format xmi')
     // Named PlantUML, whatever it is.
     expect(readByCore('plantuml', 'a: b')).toEqual({ refused: 'Line 1: Not a PlantUML diagram: it has no @startuml, the line a PlantUML diagram starts with' })
-    expect(left('mermaid', '<mxfile/>')).toBe("a diagram of draw.io's")
-    expect(left('mermaid', '{"type":"excalidraw","elements":[]}')).toBe('an Excalidraw drawing')
-    for (const format of ['xmi', 'drawio', 'excalidraw', 'sysml']) expect(left(format, 'a: b')).toBe(`the format ${format}`)
+    for (const format of ['xmi', 'sysml']) expect(left(format, 'a: b')).toBe(`the format ${format}`)
   })
 })

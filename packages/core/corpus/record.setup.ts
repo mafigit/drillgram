@@ -138,12 +138,12 @@ vi.mock(import('../../model/src/uml/mermaidCommunication'), async (importOrigina
 const composes = new Set<string>()
 const d2s = new Set<string>()
 
-/** A function that notes down each text it is given; it does what it did. */
+/** A reader that notes down what it is given, as `said` says it: else its first argument, a text. It reads as it did. */
 const notingIn =
-  <A extends unknown[], R>(into: Set<string>, run: (text: string, ...rest: A) => R) =>
-  (text: string, ...rest: A): R => {
-    into.add(text)
-    return run(text, ...rest)
+  <A extends unknown[], R>(into: Set<string>, read: (...given: A) => R, said: (...given: A) => string = (...given) => given[0] as string) =>
+  (...given: A): R => {
+    into.add(said(...given))
+    return read(...given)
   }
 
 /** One that notes down each text it writes. */
@@ -190,6 +190,41 @@ vi.mock(import('../../model/src/diagram/plantumlRead'), async (importOriginal) =
   return { ...real, readPlantUml: notingIn(plantumls, real.readPlantUml) }
 })
 
+// Every drawing the model's own tests read (#119), for js/__tests__/imports.drawings.spec.ts, each
+// once, a list in each file: `excalidraw/`, the texts of Excalidraw's; `drawio/`, draw.io's; `xml/`,
+// every XML document parsed; `png/` and `packed/`, in base64, the pictures a draw.io diagram is
+// taken out of and the streams of deflate that are unpacked.
+const drawings = { excalidraw: new Set<string>(), drawio: new Set<string>(), xml: new Set<string>(), png: new Set<string>(), packed: new Set<string>() }
+const inBase64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64')
+
+vi.mock(import('../../model/src/diagram/excalidraw'), async (importOriginal) => {
+  const real = await importOriginal()
+  const to = drawings.excalidraw
+  return {
+    ...real,
+    readExcalidraw: notingIn(to, real.readExcalidraw),
+    excalidrawElements: notingIn(to, real.excalidrawElements),
+    excalidrawDiagram: notingIn(to, real.excalidrawDiagram, (elements, files = {}) => JSON.stringify({ type: 'excalidraw', elements, files })),
+    excalidrawFormat: { ...real.excalidrawFormat, parse: notingIn(to, real.excalidrawFormat.parse) },
+  }
+})
+vi.mock(import('../../model/src/diagram/drawioRead'), async (importOriginal) => {
+  const real = await importOriginal()
+  return { ...real, readDrawio: notingIn(drawings.drawio, real.readDrawio) }
+})
+vi.mock(import('../../model/src/uml/xmiDom'), async (importOriginal) => {
+  const real = await importOriginal()
+  return { ...real, parseXml: notingIn(drawings.xml, real.parseXml) }
+})
+vi.mock(import('../../model/src/diagram/drawioPng'), async (importOriginal) => {
+  const real = await importOriginal()
+  return { ...real, drawioOfPng: notingIn(drawings.png, real.drawioOfPng, inBase64) }
+})
+vi.mock(import('../../model/src/diagram/inflate'), async (importOriginal) => {
+  const real = await importOriginal()
+  return { ...real, inflateRaw: notingIn(drawings.packed, real.inflateRaw, inBase64) }
+})
+
 const testFile = () => (expect.getState().testPath ?? 'unknown').split('/src/').at(-1)!.replace(/[^a-zA-Z0-9]+/g, '-')
 
 afterAll(() => {
@@ -205,7 +240,7 @@ afterAll(() => {
 })
 
 afterAll(() => {
-  for (const [folder, found] of [['compose', composes], ['d2', d2s], ['plantuml', plantumls]] as const) {
+  for (const [folder, found] of [['compose', composes], ['d2', d2s], ['plantuml', plantumls], ...Object.entries(drawings)] as const) {
     if (found.size === 0) continue
     mkdirSync(join(out, folder), { recursive: true })
     writeFileSync(join(out, folder, `${testFile()}.json`), JSON.stringify([...found]))

@@ -1,17 +1,15 @@
 // What the specs of the core's readers of an import share (imports.spec.ts, importsCompose.spec.ts,
 // importsD2.spec.ts; src/import/, #119): a text read by the core and by the reference as the tool
-// `import_diagram` calls it, `readDiagramText` of apps/web and `textReportText` of the model, held
-// against each other on the whole answer in the order of its keys, and what was seen, counted.
+// `import_diagram` calls it (readByApp.ts), held against each other on the whole answer in the order of its keys, and what was seen, counted.
 // `IMPORT_COUNTS=1` prints the counts, from which the floors are set, `IMPORT_COUNTS=2` also every
 // line of a report and every refusal.
 import { readFile } from 'node:fs/promises'
-import { DiagramFormatError, isDrawioText, isExcalidrawText, isPlantUmlText, textReportText } from '@drillgram/model'
 import { expect } from 'vitest'
-import { loadD2Reader, readDiagramText } from '../../../../apps/web/src/lib/pastedKind'
-import { answerPlantUml } from '../../../../apps/web/src/lib/reading/plantuml'
+import { loadD2Reader } from '../../../../apps/web/src/lib/pastedKind'
 import { firstDifference } from '../canonical'
 import { loadCore } from '../index'
 import type { Core } from '../index'
+import { byApp } from './readByApp'
 
 let core: Core
 
@@ -19,29 +17,6 @@ let core: Core
 export async function loadReaders(): Promise<void> {
   core = await loadCore(await readFile(new URL('../../pkg/drillgram_core.wasm', import.meta.url)))
   await loadD2Reader()
-}
-
-/** What the package that reads YAML throws of its own, as errors of JavaScript's kind but in its words. */
-const OF_YAML = /^(?:Unresolved alias|Excessive alias count)/
-
-/** What the web app answers; `elsewhere` for what another reader takes that the core has not, `engine` where JavaScript itself throws, in its own words. */
-export function byApp(format: string, text: string): { read: unknown } | { refused: string } | { elsewhere: true } | { engine: string } {
-  // As runAgentTool asks, before it reads the text itself.
-  if (isDrawioText(text)) return { elsewhere: true }
-  if (format === 'plantuml' || isPlantUmlText(text)) {
-    const answer = answerPlantUml(text)
-    if (!('read' in answer)) return { refused: answer.error }
-    return { read: { diagram: answer.read.diagram, from: 'PlantUML', left: answer.read.left, report: textReportText(answer.read) } }
-  }
-  if (isExcalidrawText(text)) return { elsewhere: true }
-  try {
-    const { read, from } = readDiagramText(format, text)
-    return { read: { diagram: read.diagram, from, left: read.left.filter((said) => said !== undefined && said !== ''), report: textReportText(read) } }
-  } catch (error) {
-    if (!(error instanceof Error)) throw error
-    if (!(error instanceof DiagramFormatError) && error.constructor !== Error && !OF_YAML.test(error.message)) return { engine: `${error.name}: ${error.message}` }
-    return { refused: error.message }
-  }
 }
 
 /** Why the core leaves a text, for the tests written by hand. */

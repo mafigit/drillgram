@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CARD, ROOT_VIEW_ID, applyEvent, emptyWorkspace } from '@drillgram/model'
 import type { Workspace, WorkspaceEvent } from '@drillgram/model'
-import { landedBox, resizedCard, takesSize } from '../cardResize'
+import { landedBox, leastSize, resizedCard, takesSize } from '../cardResize'
 import type { CardText } from '../cardRoom'
 
 // What a pull on a card's corner or side makes of it (J68): on the grid, never smaller than its
@@ -12,6 +12,14 @@ const card: CardText = { name: 'Shop', kind: 'softwareSystem', icons: 0 }
 const was = { x: 40, y: 40, width: 220, height: 120 }
 const fits = (_: CardText, size: { width: number; height: number }) => size.width >= 180 && size.height >= 100
 const root = ROOT_VIEW_ID
+
+describe('leastSize', () => {
+  it('is room for a short name and its kind, or the size of a card that is smaller', () => {
+    expect(leastSize(was)).toEqual({ width: 100, height: 60 })
+    expect(leastSize({ width: 40, height: 40 })).toEqual({ width: 40, height: 40 })
+    expect(leastSize({ width: 120, height: 20 })).toEqual({ width: 100, height: 20 })
+  })
+})
 
 describe('takesSize', () => {
   it('takes a step where the text shows, or where the card grows in both ways', () => {
@@ -56,6 +64,15 @@ describe('resizedCard', () => {
   it('changes nothing where the card lies as it did, and nothing of a card that is not there', () => {
     expect(resizedCard(two, a!, { ...at, width: size.width + 4, height: size.height }, fits)).toEqual({})
     expect(resizedCard(two, 'gone', { ...at, ...size }, fits)).toEqual({})
+  })
+
+  it('asks of all that the card says whether it shows, its SysML too', () => {
+    const sysml = { metaclass: 'PartUsage' as const }
+    const part = openedOn(after({ type: 'objectAdded', view: root, kind: 'box', name: 'Engine', details: { sysml } }))
+    const [id] = Object.keys(part.view.positions)
+    const asked: CardText[] = []
+    resizedCard(part, id!, { ...part.view.positions[id!]!, width: 200, height: 60 }, (one) => asked.push(one) > 0)
+    expect(asked[0]).toMatchObject({ name: 'Engine', sysml })
   })
 
   it('says why a card that would reach into another one keeps its size', () => {

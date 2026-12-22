@@ -73,6 +73,27 @@ test('J68 A card cannot be made to reach into another one', async ({ editor, pag
   await expect(editor.changes).toHaveCount(2)
 })
 
+test('J68 A sign smaller than any card grows with the first step of a pull', async ({ editor, page }) => {
+  await editor.open()
+  const notes = await editor.addElement('Box', 'Notes')
+  await editor.addShape('UML state', 'Initial', 'Start')
+  const start = editor.element('Start')
+  const scale = (await boxOf(notes)).width / 220
+  const before = await boxOf(start)
+  expect(Math.round(before.width / scale)).toBe(40)
+
+  await editor.resize('Start', 'bottom-right', { x: 20, y: 20 }, scale, 'card')
+
+  await expect.poll(async () => Math.round((await boxOf(start)).width / scale)).toBe(60)
+  await expect.poll(async () => Math.round((await boxOf(start)).height / scale)).toBe(60)
+  expect(Math.abs((await boxOf(start)).x - before.x)).toBeLessThan(2)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+
+  // Nor is it pulled smaller than it is.
+  await editor.resize('Start', 'bottom-right', { x: -40, y: -40 }, scale, 'card')
+  await expect.poll(async () => Math.round((await boxOf(start)).width / scale)).toBe(60)
+})
+
 test('J68 A locked workspace offers no resizing', async ({ editor }) => {
   await editor.open()
   const notes = await editor.addElement('Box', 'Notes')

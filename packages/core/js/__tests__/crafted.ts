@@ -586,6 +586,8 @@ const broughtSources = (sources: object[]) => broughtChanged((ws) => ({ ...ws, s
 const broughtInteraction = (id: string, of: (p: string) => object) => broughtChanged((ws, p) => ({ ...ws, interactions: { [id]: of(p) } }) as Workspace)
 /** A box P of SysML of a metaclass. */
 const sysmlOf = (metaclass: string) => played(added('landscape', 'box', 'P', { details: { sysml: { metaclass } } }))
+/** A port of UML that is a part of a box, as the model keeps it. */
+const portOf = (id: string, parent: string) => el(id, 'box', id.toUpperCase(), { parent, uml: { metaclass: 'Port' } })
 const LOADS_CRAFTED: Crafted[] = [
   ...['inout', 'sideways'].map((direction) => ({ why: `a load of an operation with a parameter ${direction}`, workspace: played(), event: broughtWith(classA(), 'A', 'uml', { operations: [{ name: 'f', parameters: [{ name: 'p', direction }] }] }) })),
   ...['private', 'protected'].map((visibility) => ({ why: `a load of a package import ${visibility}`, workspace: played(), event: broughtLine('uml', { metaclass: 'PackageImport', visibility }) })),
@@ -673,6 +675,24 @@ const LOADS_CRAFTED: Crafted[] = [
       return { type: 'workspaceBrought', workspace: { ...ws, interactions: { i1: { lifelines: [{ object: a }, { object: b }], fragments: [] } }, views: [...ws.views, view] } } as WorkspaceEvent
     })(),
   })),
+  // Ports of a box that stands in or on them, as PlantUML's reader made them once, kept in a snapshot: of nothing, stuck on nothing.
+  ...(
+    [
+      ['two ports each on the other', [portOf('p', 'q'), portOf('q', 'p'), el('b', 'box', 'B')], {}],
+      ['a port on a box far inside it, and one on that box', [portOf('p', 'c'), el('b', 'box', 'B', { parent: 'p' }), el('c', 'box', 'C', { parent: 'b' }), portOf('q', 'c')], {}],
+      ['a port of SysML on itself', [el('p', 'box', 'P', { parent: 'p', sysml: { metaclass: 'PortUsage' } }), el('b', 'box', 'B')], {}],
+      ['a port on a port that goes round without it', [portOf('p', 'q'), portOf('q', 'r'), portOf('r', 'q'), el('b', 'box', 'B')], {}],
+      ['a port stuck on its card all the same', [portOf('p', 'b'), el('b', 'box', 'B', { parent: 'p' })], { positions: { b: { x: 40, y: 40 }, p: { x: 28, y: 60 } }, attached: { p: 'b' } }],
+      ['one of two stuck so', [portOf('p', 'b'), el('b', 'box', 'B', { parent: 'p' }), portOf('q', 'b')], { positions: { b: { x: 40, y: 40 }, p: { x: 28, y: 60 }, q: { x: 28, y: 100 } }, attached: { q: 'b', p: 'b' } }],
+      ['two boxes inside each other, which are no ports', [el('a', 'box', 'A', { parent: 'b' }), el('b', 'box', 'B', { parent: 'a' }), portOf('p', 'a')], {}],
+    ] as [string, object[], object][]
+  ).flatMap(([why, objects, view]) =>
+    (['workspaceBrought', 'checkpointLoaded'] as const).map((type) => ({
+      why: `a load of ${why} (${type})`,
+      workspace: played(),
+      event: { type, ...(type === 'checkpointLoaded' && { tutorial: 'c4', module: 1 }), workspace: { model: { objects, connections: [] }, views: [{ id: 'landscape', positions: {}, connections: [], ...view }] } } as unknown as WorkspaceEvent,
+    })),
+  ),
   { why: 'a load of a SysML origin at a place between two members', workspace: played(), event: broughtWith(played(added('landscape', 'box', 'P', { details: { sysml: { metaclass: 'PartDefinition' } } })), 'P', 'sysml', { origin: { source: 's1', path: [1.5] } }) },
 ]
 

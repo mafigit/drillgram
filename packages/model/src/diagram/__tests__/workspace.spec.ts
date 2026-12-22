@@ -923,6 +923,31 @@ describe('serializeWorkspace and parseWorkspace', () => {
     expect(parseWorkspace(JSON.stringify(old))).toEqual(j18Workspace())
   })
 
+  it('takes ports that stand in or on themselves, as an import made them once, off their boxes: they stand on nothing, and all else is there', () => {
+    const port = (id: string, parent?: string) => ({ id, kind: 'box' as const, name: id, ...(parent !== undefined && { parent }), uml: { metaclass: 'Port' as const } })
+    const box = (id: string, parent?: string) => ({ id, kind: 'box' as const, name: id, ...(parent !== undefined && { parent }) })
+    const file = (objects: object[], view: object = {}) =>
+      JSON.stringify({ model: { objects, connections: [{ id: 'c1', from: 'Shop', to: 'Bank' }] }, views: [{ id: ROOT_VIEW_ID, positions: { Shop: { x: 40, y: 40 }, Bank: { x: 400, y: 40 } }, connections: ['c1'], ...view }] })
+    const parents = (text: string) => Object.fromEntries(parseWorkspace(text).model.objects.map((object) => [object.id, object.parent]))
+    const others = [box('Shop'), box('Bank')]
+
+    // Two ports each on the other.
+    const crossed = parseWorkspace(file([port('Door', 'Hatch'), ...others, port('Hatch', 'Door')]))
+    expect(crossed).toEqual(JSON.parse(file([port('Door'), ...others, port('Hatch')])))
+    expect(crossed.model.objects.every((object) => object.parent !== undefined || !('parent' in object))).toBe(true)
+    // A port on a box inside it: the box stays where it was, and so does a port that is on no way round.
+    expect(parents(file([port('Door', 'Room'), box('Room', 'Door'), port('Hatch', 'Room'), port('Gate', 'Shop'), ...others]))).toEqual({ Door: undefined, Room: 'Door', Hatch: 'Room', Gate: 'Shop', Shop: undefined, Bank: undefined })
+    // One stuck on a card of a view lies there as it is, stuck on nothing.
+    const [view] = parseWorkspace(file([port('Door', 'Shop'), port('Gate', 'Bank'), box('Shop', 'Door'), box('Bank')], { positions: { Shop: { x: 40, y: 40 }, Bank: { x: 400, y: 40 }, Door: { x: 28, y: 60 }, Gate: { x: 388, y: 60 } }, attached: { Door: 'Shop', Gate: 'Bank' } })).views
+    expect(view).toMatchObject({ attached: { Gate: 'Bank' }, positions: { Door: { x: 28, y: 60 } } })
+  })
+
+  it('refuses boxes inside each other at once, also where a view is inside one of them', () => {
+    const box = (id: string, parent?: string) => ({ id, kind: 'box', name: id, ...(parent !== undefined && { parent }) })
+    const file = { model: { objects: [box('A', 'B'), box('B', 'A'), box('C')], connections: [] }, views: [{ id: ROOT_VIEW_ID, positions: {}, connections: [] }, { id: 'inside-A', scope: 'A', positions: { C: { x: 0, y: 0 } }, connections: [] }] }
+    expect(() => parseWorkspace(JSON.stringify(file))).toThrow('Object A is inside itself')
+  })
+
   it.each([
     ['not JSON', '{'],
     ['no model', '{"views":[]}'],

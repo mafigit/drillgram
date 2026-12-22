@@ -2,6 +2,7 @@ import { isXmiNamespace, xmiRef, xmiTypeOf, xmiWalk } from './xmiDom'
 import type { XmiElement } from './xmiDom'
 import type { XmiTree } from './xmiRead'
 import type { XmiPlaces } from './xmiReport'
+import { tableOf } from '../own'
 
 // Where the boxes of an XMI file stood, for the import (#37): UML's diagram interchange (UMLDI, as
 // MagicDraw and Cameo write it) when the file has it, else Enterprise Architect's own diagrams in
@@ -36,7 +37,7 @@ const inPart = (shape: XmiElement, tree: XmiTree) => {
 }
 
 function umldi(tree: XmiTree): XmiLayout['places'] {
-  const places: XmiLayout['places'] = {}
+  const places: XmiLayout['places'] = tableOf({})
   for (const diagram of xmiWalk(tree.root)) {
     if (!isUmlDi(diagram)) continue
     for (const [element, bounds, shape] of shapesOf(diagram)) if (!(element in places) && !inPart(shape, tree)) places[element] = bounds
@@ -45,7 +46,7 @@ function umldi(tree: XmiTree): XmiLayout['places'] {
 }
 
 function enterpriseArchitect(tree: XmiTree): XmiLayout['places'] {
-  const places: XmiLayout['places'] = {}
+  const places: XmiLayout['places'] = tableOf({})
   const extensions = tree.root.children.filter((one) => isXmiNamespace(one.ns) && one.local === 'Extension' && /Enterprise Architect/i.test(one.attributes.extender ?? ''))
   for (const extension of extensions) {
     for (const diagram of xmiWalk(extension)) {
@@ -76,7 +77,7 @@ export function readXmiLayout(tree: XmiTree): XmiLayout {
  * Drillgram wrote from what its canvas drew, with their sizes. By the ids of the file.
  */
 export function readOwnLayout(tree: XmiTree): XmiPlaces {
-  const places: XmiPlaces = {}
+  const places: XmiPlaces = tableOf({})
   for (const diagram of xmiWalk(tree.root)) {
     if (!isUmlDi(diagram)) continue
     for (const [element, bounds] of shapesOf(diagram)) if (!(element in places)) places[element] = bounds

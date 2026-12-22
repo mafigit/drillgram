@@ -3,7 +3,7 @@
 //! their own in the reference, word for word alike: the properties of a style.
 
 use crate::import::pattern::{give_up, pattern};
-use crate::js::{inherited, is_space, lower, trim};
+use crate::js::{is_space, lower, trim};
 
 /// `withoutDirectives`: the text with `%%{ … }%%` blanked, their lines kept, and how many there were.
 pub(super) fn without_directives(text: &str) -> (String, usize) {
@@ -142,9 +142,6 @@ fn character(said: &str, code: &str) -> String {
         };
     }
     let code = lower(code);
-    if inherited(&code) {
-        give_up("a character by the name of what every object of JavaScript has");
-    }
     named(&code).unwrap_or(said).to_owned()
 }
 

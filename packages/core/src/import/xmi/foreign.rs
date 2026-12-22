@@ -21,7 +21,7 @@ use crate::event::NotApplied;
 use crate::import::colours::{nearest_fill_colour, nearest_line_colour};
 use crate::import::pattern::{give_up, given_up, pattern};
 use crate::import::{Fields, Stop};
-use crate::js::{inherited, trim};
+use crate::js::trim;
 use crate::ocl::{Unread, parse_document};
 use crate::scene::key::{UML_ACTIVITY_NODES, UML_INTERACTION_NODES};
 use crate::uml_data::{tidy_uml_connection, tidy_uml_element};
@@ -168,13 +168,6 @@ pub(super) const NAMELESS: &[&str] = &[
 /// `UML_STATE_VERTICES`.
 const STATE_VERTICES: &[&str] = &["State", "FinalState", "Pseudostate"];
 
-/// A type the reference looks up in an object of its own, and finds what every object has.
-pub(super) fn looked_up(of_type: Option<&str>) {
-    if of_type.is_some_and(inherited) {
-        give_up("a type named as what every object of JavaScript has");
-    }
-}
-
 /// `flavourOf`: who wrote the file, as far as it says.
 fn flavour_of(tree: &Tree) -> String {
     let mut top = tree.element(0).children.iter().copied();
@@ -264,10 +257,6 @@ struct Whole(Map<String, Value>);
 
 impl Whole {
     fn add(&mut self, id: String, at: Node, tree: &Tree, read: InteractionRead) {
-        // A key an object of JavaScript's does not take.
-        if id == "__proto__" {
-            return;
-        }
         let whole = json!({
             "name": tree.said(tree.name(at).unwrap_or("")),
             "boxes": read.boxes,
@@ -659,7 +648,6 @@ impl<'d> Reader<'_, 'd> {
             }),
             _ => None,
         }?;
-        looked_up(tree.type_of(target));
         relationship_metaclass(tree.type_of(target)?).and_then(|_| tree.id(target))
     }
 
@@ -683,7 +671,6 @@ impl<'d> Reader<'_, 'd> {
             return;
         }
         let said_type = tree.type_of(node);
-        looked_up(said_type);
         let of_type = said_type.unwrap_or("");
         let is_model_property = MODEL_PROPERTIES.contains(&local);
         let around = self.around(node);
@@ -747,7 +734,6 @@ impl<'d> Reader<'_, 'd> {
                 if !MODEL_PROPERTIES.contains(&tree.local(one)) {
                     continue;
                 }
-                looked_up(tree.type_of(one));
                 if let Some(held) = tree.type_of(one)
                     && (box_metaclass(held).is_some() || held.ends_with("Action"))
                 {
@@ -913,7 +899,6 @@ impl<'d> Reader<'_, 'd> {
     /// its precondition, postcondition or body, of that operation in the class around it.
     fn constraint_of_box(&mut self, node: Node, around: Node, owner: Node) -> bool {
         let tree = self.tree;
-        looked_up(tree.type_of(owner));
         if relationship_metaclass(tree.type_of(owner).unwrap_or("")).is_some() {
             return false;
         }
@@ -1255,7 +1240,6 @@ impl<'d> Reader<'_, 'd> {
             let Some(of_type) = tree.type_of(node) else {
                 continue;
             };
-            looked_up(Some(of_type));
             let metaclass = if of_type == "InstanceSpecification" && self.is_link(node) {
                 Some("Link")
             } else {
@@ -1425,8 +1409,7 @@ impl<'d> Reader<'_, 'd> {
             let Some(found) = self.box_by_id.get(id).map(|at| &self.boxes[*at]) else {
                 continue;
             };
-            // A key an object of JavaScript's does not take.
-            let Some(id) = text(found, "id").filter(|id| *id != "__proto__") else {
+            let Some(id) = text(found, "id") else {
                 continue;
             };
             let among = if found.contains_key("inside") {

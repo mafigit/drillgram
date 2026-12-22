@@ -9,6 +9,7 @@ import type { ReadElement } from './plantumlReadParts'
 import { LINE_KEYWORD, labelWithKeyword, linkReader } from './plantumlReadLinks'
 import type { ReadLink } from './plantumlReadLinks'
 import { readNote } from './plantumlReadNotes'
+import { tableOf } from '../own'
 
 // PlantUML's use case, component and deployment diagrams (plantuml.com/use-case-diagram,
 // /component-diagram, /deployment-diagram), which PlantUML reads as one kind, its "description
@@ -40,7 +41,7 @@ import { readNote } from './plantumlReadNotes'
 const WHAT = 'use case, component or deployment diagram'
 
 /** What each keyword declares: its kind, its shape, its metaclass, a stereotype it says. */
-const KEYWORDS: Record<string, { kind?: ElementKind; shape?: BoxShape; metaclass?: UmlMetaclass; stereotype?: string }> = {
+const KEYWORDS: Record<string, { kind?: ElementKind; shape?: BoxShape; metaclass?: UmlMetaclass; stereotype?: string }> = tableOf({
   actor: { kind: 'person', metaclass: 'Actor' },
   'actor/': { kind: 'person', metaclass: 'Actor' },
   person: { kind: 'person' },
@@ -78,7 +79,7 @@ const KEYWORDS: Record<string, { kind?: ElementKind; shape?: BoxShape; metaclass
   stack: {},
   action: {},
   process: {},
-}
+})
 
 const DECLARATION = new RegExp(`^(${Object.keys(KEYWORDS).sort((a, b) => b.length - a.length).map((word) => word.replace('/', '\\/')).join('|')})\\s+(.*)$`, 'i')
 

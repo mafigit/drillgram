@@ -1,5 +1,6 @@
 import { XMLParser, XMLValidator } from 'fast-xml-parser'
 import { DiagramFormatError } from '../diagram/model'
+import { tableOf } from '../own'
 
 // An XMI file as a tree of elements, for the import (#37): whatever the namespaces of XMI and UML
 // are (XMI 2.1's `http://schema.omg.org/spec/XMI/2.1`, 2.5's `http://www.omg.org/spec/XMI/20131001`,
@@ -27,7 +28,7 @@ export const isXmiNamespace = (ns: string) => /omg\.org\/spec\/XMI\//i.test(ns) 
 /** Whether a namespace is one of UML's (OMG's or Eclipse's), not of its diagram interchange. */
 export const isUmlNamespace = (ns: string) => (/\/UML(\/|$)/.test(ns) || /eclipse\.org\/uml2\/.*\/UML$/.test(ns)) && !/UMLDI|\/DD\//.test(ns)
 
-const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
+const ENTITIES: Record<string, string> = tableOf({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" })
 
 /** The text of an entity a file declares, by its name; none for one it does not. */
 export type XmlEntities = (name: string) => string | undefined
@@ -157,7 +158,7 @@ function build(raw: Raw, scope: Record<string, string>, xmi: XmiNamespaces, enti
   let names = scope
   for (const [name, value] of Object.entries(attributes)) {
     if (name !== 'xmlns' && !name.startsWith('xmlns:')) continue
-    if (names === scope) names = { ...scope }
+    if (names === scope) names = tableOf({ ...scope })
     names[name === 'xmlns' ? '' : name.slice(6)] = value
   }
   const [prefix, local] = tag.includes(':') ? (tag.split(':', 2) as [string, string]) : ['', tag]
@@ -209,7 +210,7 @@ export function parseXml(given: string): XmiElement {
     // No callback reads where a tag is: without it the parser does not write that path out for each tag and attribute.
     jPath: false,
   })
-  const roots = (parser.parse(text) as Raw[]).map((raw) => build(raw, {}, new Map(), entities)).filter((element): element is XmiElement => element !== undefined)
+  const roots = (parser.parse(text) as Raw[]).map((raw) => build(raw, tableOf({}), new Map(), entities)).filter((element): element is XmiElement => element !== undefined)
   if (roots.length !== 1) throw new DiagramFormatError('This is no XML: not one root element')
   return roots[0]!
 }

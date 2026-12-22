@@ -9,6 +9,7 @@ import { tidyUmlElement } from '../uml/model'
 import type { UmlAttribute, UmlElement, UmlOperation } from '../uml/model'
 import { INTERACTION_OPERATORS } from '../uml/interaction'
 import type { Interaction, InteractionFragment, InteractionOperand, InteractionOperator, MessageKind } from '../uml/interaction'
+import { tableOf } from '../own'
 
 // D2 from anywhere (d2lang.com), read true to its input, as the import of a drawing is: what the
 // file says is kept wherever Drillgram has a place for it, and what is left out is said in words,
@@ -1278,7 +1279,7 @@ function dedent(text: string): string {
 // Making it ours.
 
 /** D2's shapes as ours; `rectangle` and `square` are a plain box, `code` a text, a person and C4's person a person. */
-const SHAPES: Record<string, BoxShape | 'plain' | 'person'> = {
+const SHAPES: Record<string, BoxShape | 'plain' | 'person'> = tableOf({
   rectangle: 'plain',
   square: 'plain',
   page: 'page',
@@ -1299,10 +1300,10 @@ const SHAPES: Record<string, BoxShape | 'plain' | 'person'> = {
   cloud: 'cloud',
   text: 'text',
   code: 'text',
-}
-const COLUMN_KEYS: Record<string, ColumnKey> = { 'primary-key': 'primary', primary_key: 'primary', 'foreign-key': 'foreign', foreign_key: 'foreign', unique: 'unique' }
+})
+const COLUMN_KEYS: Record<string, ColumnKey> = tableOf({ 'primary-key': 'primary', primary_key: 'primary', 'foreign-key': 'foreign', foreign_key: 'foreign', unique: 'unique' })
 /** D2's older spellings of shapes, with an underscore. */
-const UNDERSCORED: Record<string, string> = { sql_table: 'sql-table', stored_data: 'stored-data' }
+const UNDERSCORED: Record<string, string> = tableOf({ sql_table: 'sql-table', stored_data: 'stored-data' })
 const KEY_ORDER: ColumnKey[] = ['primary', 'foreign', 'unique']
 const OPERATOR = new RegExp(`^(${INTERACTION_OPERATORS.filter((o) => o !== 'ref').join('|')})\\b\\s*(.*)$`, 'is')
 

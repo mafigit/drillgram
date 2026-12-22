@@ -102,9 +102,6 @@ pub(super) fn line_keyword(keyword: &str) -> Option<Value> {
         "deploy" => json!({ "metaclass": "Deployment" }),
         "apply" => json!({ "metaclass": "ProfileApplication" }),
         "delegate" => json!({ "metaclass": "Connector", "kind": "delegation" }),
-        // A fault of the reference kept: these name what every object of JavaScript has, so they
-        // are taken for keywords that say nothing of the line.
-        "constructor" | "__proto__" => json!({}),
         _ => return None,
     })
 }

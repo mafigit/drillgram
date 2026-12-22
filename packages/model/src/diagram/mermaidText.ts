@@ -1,4 +1,5 @@
 import { mermaidFrontMatter } from './mermaidFrontMatter'
+import { tableOf } from '../own'
 
 // What every kind of Mermaid diagram may say the same way: directives (`%%{init: …}%%`), on one
 // line or over several, anywhere before or in the diagram; and the markup of a label: HTML tags,
@@ -63,7 +64,7 @@ export function mermaidStatements(line: string): string[] {
 }
 
 /** HTML's and Mermaid's names of characters that a label may hold by name (`#quot;`, `&amp;`). */
-const NAMED: Record<string, string> = {
+const NAMED: Record<string, string> = tableOf({
   quot: '"',
   amp: '&',
   lt: '<',
@@ -89,7 +90,7 @@ const NAMED: Record<string, string> = {
   harr: '↔',
   uarr: '↑',
   darr: '↓',
-}
+})
 
 /** A character by its code or name, as `#35;`, `#quot;`, `&#35;` and `&quot;` say it; the text as it is when it names none. */
 function character(said: string, code: string): string {

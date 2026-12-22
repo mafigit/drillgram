@@ -5,6 +5,7 @@ import { around, boundsOfPoints, drawnColour, drawnRect, headAt, num, pathThroug
 import { markdownOfPlainText } from './plainText'
 import type { Point } from './drawnParts'
 import type { SvgDrawing, SvgPaint, SvgPart } from './svgDrawing'
+import { ownOf, tableOf } from '../own'
 
 // An Excalidraw drawing, read as boxes as it is drawn: a `.excalidraw` file (JSON, `type:
 // "excalidraw"`), what Excalidraw puts on the clipboard when elements are copied (`type:
@@ -77,7 +78,7 @@ const SHAPES = new Map<string, BoxShape | undefined>([
 /** What else a drawing may hold, and is read or knowingly left out: anything not here is of a kind not read. */
 const KNOWN = new Set(['rectangle', 'ellipse', 'diamond', 'stickynote', 'text', 'arrow', 'line', 'frame', 'magicframe', 'freedraw', 'image', 'embeddable', 'iframe', 'selection'])
 /** The name of a shape that says nothing. */
-const UNNAMED: Record<string, string> = { stickynote: 'Note', rectangle: 'Rectangle', ellipse: 'Ellipse', diamond: 'Diamond', image: 'Image', embeddable: 'Embed', iframe: 'Embed' }
+const UNNAMED: Record<string, string> = tableOf({ stickynote: 'Note', rectangle: 'Rectangle', ellipse: 'Ellipse', diamond: 'Diamond', image: 'Image', embeddable: 'Embed', iframe: 'Embed' })
 /** Elements that are boxes only where an arrow is bound to them. */
 const ONLY_CONNECTED = new Set(['image', 'embeddable', 'iframe'])
 const FRAMES = new Set(['frame', 'magicframe'])
@@ -340,7 +341,7 @@ export function excalidrawDiagram(given: readonly ExcalidrawElement[], files: Ex
 type Card = { id: string; e: ExcalidrawElement; rect: Rect; drawn?: { parts: SvgPart[]; said: string[] } }
 
 /** The text a figure, a line or a drawing is named by where none is: the first of these. */
-const DRAWN_NAME: Record<string, string> = { freedraw: 'Drawing', image: 'Image', arrow: 'Arrow', line: 'Line' }
+const DRAWN_NAME: Record<string, string> = tableOf({ freedraw: 'Drawing', image: 'Image', arrow: 'Arrow', line: 'Line' })
 /** Whether a line says something: a letter or a digit. */
 const SAYS = /[\p{L}\p{N}]/u
 
@@ -476,7 +477,7 @@ function partsOf(elements: readonly ExcalidrawElement[], origin: { x: number; y:
         break
       }
       case 'image': {
-        const href = typeof e.fileId === 'string' ? files[e.fileId]?.dataURL : undefined
+        const href = typeof e.fileId === 'string' ? ownOf(files, e.fileId)?.dataURL : undefined
         const image: SvgPart = { type: 'image', x, y, width: num(r.width), height: num(r.height), href: String(href) }
         if (typeof href === 'string' && svgDrawingProblem({ width: 0, height: 0, parts: [image] }) === undefined) parts.push(image)
         break
@@ -684,7 +685,7 @@ function drawingOf(given: readonly ExcalidrawElement[], files: ExcalidrawFiles =
   for (const card of lineCards) ids.set(card.id, idFor(card.id))
   boxes.push(...lineCards)
 
-  const layout: Record<string, DrawnBox> = {}
+  const layout: Record<string, DrawnBox> = tableOf({})
   const elements: DiagramElement[] = boxes.map(({ id, e, rect, drawn }) => {
     const written = drawn ? drawn.said : e.type === 'text' ? writtenOf(e.originalText ?? e.text) : writtenLabelOf(id)
     const said = written.filter((line) => line !== '')

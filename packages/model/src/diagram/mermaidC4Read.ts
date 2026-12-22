@@ -5,6 +5,7 @@ import type { TextRead } from './importReport'
 import { mermaidC4Text, withoutComment, withoutDirectives } from './mermaidText'
 import { canHaveShape, DiagramFormatError, ELEMENT_ID, nearestFillColour, nearestLineColour, tidyInstances, validateDiagram } from './model'
 import type { Boundary, BoxShape, Diagram, DiagramElement, DiagramFrame, ElementKind, LineStyle, Relationship } from './model'
+import { tableOf } from '../own'
 
 // Mermaid's C4 diagrams as anyone writes them (mermaid.js.org/syntax/c4.html), read true to the
 // input as the drawings' imports are: what the text says is kept wherever Drillgram has a place for
@@ -19,13 +20,13 @@ import type { Boundary, BoxShape, Diagram, DiagramElement, DiagramFrame, Element
 /** The arguments that are texts to read, without their markup. */
 const TEXTS: Params = ['label', 'descr', 'techn', 'type']
 
-const HEADERS: Record<string, C4Level | 'dynamic'> = {
+const HEADERS: Record<string, C4Level | 'dynamic'> = tableOf({
   C4Context: 'context',
   C4Container: 'container',
   C4Component: 'component',
   C4Dynamic: 'dynamic',
   C4Deployment: 'deployment',
-}
+})
 
 type Params = readonly string[]
 const ELEMENT_PARAMS: Params = ['alias', 'label', 'descr', 'sprite', 'tags', 'link']
@@ -60,12 +61,12 @@ for (const [base, kind, params] of [
 const NODE_MACROS: ReadonlySet<string> = new Set(['Deployment_Node', 'Node', 'Node_L', 'Node_R'])
 
 type BoxKind = 'softwareSystem' | 'container' | 'enterprise' | 'plain'
-const BOUNDARY_MACROS: Record<string, { kind: BoxKind; params: Params }> = {
+const BOUNDARY_MACROS: Record<string, { kind: BoxKind; params: Params }> = tableOf({
   System_Boundary: { kind: 'softwareSystem', params: BOUNDARY_PARAMS },
   Container_Boundary: { kind: 'container', params: BOUNDARY_PARAMS },
   Enterprise_Boundary: { kind: 'enterprise', params: BOUNDARY_PARAMS },
   Boundary: { kind: 'plain', params: TYPED_BOUNDARY_PARAMS },
-}
+})
 
 /** Each relationship macro: whether it runs back, both ways, with a direction for the layout, with an index. */
 const REL_MACROS = new Map<string, { back: boolean; both: boolean; directed: boolean; indexed: boolean }>()

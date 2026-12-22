@@ -96,9 +96,6 @@ fn keyword_of(word: &str) -> Option<Keyword> {
         "circle" => drawn("circle"),
         "label" => drawn("text"),
         "rectangle" | "frame" | "agent" | "stack" | "action" | "process" => Keyword::default(),
-        // A fault of the reference kept: `constructor {` names what every object of JavaScript has,
-        // so it is taken for a keyword that says nothing of its box.
-        "constructor" => Keyword::default(),
         _ => return None,
     })
 }

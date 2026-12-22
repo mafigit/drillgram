@@ -11,7 +11,7 @@ use super::{DEEPEST_FRAGMENT, Made, checked, no_deeper};
 use crate::import::pattern::{give_up, pattern};
 use crate::import::report::{Accessible, became, counted, left_out};
 use crate::import::{Fields, Stop, Taken, is_element_id, parse_json};
-use crate::js::{inherited, is_space, lower, trim};
+use crate::js::{is_space, lower, trim};
 
 /// `ARROWS`: Mermaid's arrows, longest first, the kind of message each is read as, and what of it is lost.
 #[derive(Clone, Copy, PartialEq)]
@@ -248,11 +248,6 @@ impl Reader {
             _ => None,
         };
         if let Some(kind) = kind.filter(|_| given.is_none()) {
-            if inherited(&kind) {
-                give_up(
-                    "a participant of a type by the name of what every object of JavaScript has",
-                );
-            }
             self.left.types.push(kind);
         }
         // An alias in quotes (`as "Head cook"`) is the name without them.
@@ -314,11 +309,7 @@ impl Reader {
                     return Err(Stop::at("An end without a block", at));
                 }
             }
-            // The reference asks whether the word is `in` an object, which knows the names every
-            // object of JavaScript has too: they open a block of an operator that is none.
-            word if matches!(word, "alt" | "opt" | "loop" | "par" | "break" | "critical")
-                || inherited(word) =>
-            {
+            "alt" | "opt" | "loop" | "par" | "break" | "critical" => {
                 let fragment = self.fragment(
                     word,
                     vec![Operand {

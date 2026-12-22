@@ -8,7 +8,9 @@ import {
   importedLines,
   interactionNotation,
   isPort,
+  ownOf,
   ownSize,
+  tableOf,
   textReportText,
   xmiReportText,
 } from '@drillgram/model'
@@ -115,7 +117,7 @@ export async function bringDiagram(
   // A port stands on its box (J109): where the file has it, else the model puts it on the side its
   // connectors go to (#44), never in a row of cards nor laid out as one.
   const portOnBox = (element: Diagram['elements'][number]) => element.attachedTo !== undefined && isPort(element)
-  const cardElements = onDiagram.filter((element) => element.shape !== 'stickyNote' && !(portOnBox(element) && given[element.id] === undefined))
+  const cardElements = onDiagram.filter((element) => element.shape !== 'stickyNote' && !(portOnBox(element) && ownOf(given, element.id) === undefined))
   const inFile = new Set(cardElements.map((element) => element.id))
   const boxOfPort = new Map(onDiagram.flatMap((element) => (portOnBox(element) && !inFile.has(element.id) ? [[element.id, element.attachedTo!] as const] : [])))
   // Where the file had them (XMI's layout, J114), spread as far as the cards need; those it has no
@@ -125,7 +127,7 @@ export async function bringDiagram(
   // A note the file places (a drawing's, J180) goes where it is, with the cards; it is no reason to
   // spread them. Nor is what is kept as drawn (J181): an underline lies under its text, as drawn.
   // Nor is anything of a drawing.
-  const placedNotes = noteElements.filter((element) => given[element.id] !== undefined)
+  const placedNotes = noteElements.filter((element) => ownOf(given, element.id) !== undefined)
   const placed = laidOut(
     [...cardElements, ...placedNotes].map((element) => element.id),
     sized.places,
@@ -228,7 +230,7 @@ async function sizedByFile(
   const cardFits = at.cardFits ?? fitsInRoom(at.cardRoom)
   const kept = new Set<string>()
   const byId = new Map(elements.map((element) => [element.id, element]))
-  const places: Record<string, Point & Partial<Size>> = {}
+  const places: Record<string, Point & Partial<Size>> = tableOf({})
   // Each text measured in the page: a few at a time, so that a large file never holds the page up
   // (docs/agents/design.md; J180: 6,000 boxes of a drawing). The same text in the same size is measured once.
   const measured = new Map<string, Point & Size>()

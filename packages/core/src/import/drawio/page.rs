@@ -17,7 +17,7 @@ use crate::import::drawn::{
 use crate::import::pattern::{give_up, pattern};
 use crate::import::report::counted;
 use crate::import::xml::{Document, Element};
-use crate::js::{collapse_spaces, inherited, trim};
+use crate::js::{collapse_spaces, trim};
 
 /// How deep cells, or containers, may lie in one another: the reference reads them with a function
 /// that calls itself, whose stack comes to its end somewhere beyond.
@@ -442,23 +442,18 @@ impl<'d> Page<'d> {
             }
             let mut from = Some(at);
             while let Some(one) = from {
-                if let Some(data) = self.cells[one].data {
-                    if let Some(said) = data.attr(name) {
-                        filled.set(filled.get() + said.len());
-                        if filled.get() > MOST_FILLED {
-                            give_up("placeholders that fill in more than 64 MB");
-                        }
-                        return if is_html {
-                            said.replace('&', "&amp;")
-                                .replace('<', "&lt;")
-                                .replace('>', "&gt;")
-                        } else {
-                            said.to_owned()
-                        };
+                if let Some(said) = self.cells[one].data.and_then(|data| data.attr(name)) {
+                    filled.set(filled.get() + said.len());
+                    if filled.get() > MOST_FILLED {
+                        give_up("placeholders that fill in more than 64 MB");
                     }
-                    if inherited(name) {
-                        give_up("a placeholder with the name of a function of every object");
-                    }
+                    return if is_html {
+                        said.replace('&', "&amp;")
+                            .replace('<', "&lt;")
+                            .replace('>', "&gt;")
+                    } else {
+                        said.to_owned()
+                    };
                 }
                 from = self.parents[one];
             }

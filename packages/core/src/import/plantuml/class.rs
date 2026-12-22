@@ -115,10 +115,6 @@ fn metaclass_stereotype(word: &str) -> Option<&'static str> {
         "datatype" => "DataType",
         "interface" => "Interface",
         "enumeration" | "enum" => "Enumeration",
-        "constructor" | "__proto__" => {
-            give_up("a stereotype named like what every object of JavaScript has");
-            return None;
-        }
         _ => return None,
     })
 }
@@ -130,10 +126,6 @@ fn package_style(word: &str) -> Option<&'static str> {
         "node" => "cube",
         "cloud" => "cloud",
         "database" => "cylinder",
-        "constructor" | "__proto__" => {
-            give_up("a stereotype named like what every object of JavaScript has");
-            return None;
-        }
         _ => return None,
     })
 }

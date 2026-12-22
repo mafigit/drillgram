@@ -1,11 +1,11 @@
-import { composeFormat, d2Format, DiagramFormatError, isDrawioText, isPlantUmlText, isExcalidrawText, isClassDiagram, isCommunicationFlowchart, isFlowchart, mermaidCommunicationFormat, mermaidKind, isSequenceDiagram, isStateDiagram, readFlowchart, readMermaidC4, readMermaidClass, readMermaidSequence, readMermaidState, xmiFormat } from '@drillgram/model'
+import { composeFormat, d2Format, DiagramFormatError, isDrawioText, isPlantUmlText, isExcalidrawText, isClassDiagram, isCommunicationFlowchart, isFlowchart, mermaidCommunicationFormat, mermaidKind, isSequenceDiagram, isStateDiagram, readFlowchart, readMermaidC4, readMermaidClass, readMermaidSequence, readMermaidState, tableOf, xmiFormat } from '@drillgram/model'
 import type { Diagram, TextRead } from '@drillgram/model'
 
 // What a text pasted into the import is, when it is not what the chosen format reads: said in
 // words, instead of the parser's complaint about its first line.
 
 /** Mermaid diagram kinds the import does not read, by the word a diagram of that kind starts with: what it is, with its article. */
-const MERMAID_KINDS: Record<string, [article: 'a' | 'an', kind: string]> = {
+const MERMAID_KINDS: Record<string, [article: 'a' | 'an', kind: string]> = tableOf({
   erDiagram: ['an', 'entity relationship diagram'],
   gantt: ['a', 'Gantt chart'],
   mindmap: ['a', 'mind map'],
@@ -24,7 +24,7 @@ const MERMAID_KINDS: Record<string, [article: 'a' | 'an', kind: string]> = {
   'radar-beta': ['a', 'radar chart'],
   'treemap-beta': ['a', 'treemap'],
   requirementDiagram: ['a', 'requirement diagram'],
-}
+})
 
 /**
  * Why a pasted text is not read as the chosen format, when it plainly is something else: a

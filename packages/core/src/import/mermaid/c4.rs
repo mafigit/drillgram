@@ -10,10 +10,10 @@ use super::text::{c4_text, without_comment, without_directives};
 use super::{DEEPEST, Made, checked, no_deeper};
 use crate::boxes::{can_have_shape, tidy_instances};
 use crate::import::colours::{colour_as_hex, nearest_fill_colour, nearest_line_colour};
-use crate::import::pattern::{give_up, pattern};
+use crate::import::pattern::pattern;
 use crate::import::report::left_out;
 use crate::import::{Fields, Stop, is_element_id};
-use crate::js::{inherited, is_space, lower, trim};
+use crate::js::{is_space, lower, trim};
 
 pub(super) const HEADERS: &[&str] = &[
     "C4Context",
@@ -680,9 +680,6 @@ impl Reader {
             return Ok(());
         }
 
-        if inherited(name) {
-            give_up("a macro by the name of what every object of JavaScript has");
-        }
         if let Some((kind, params)) = boundary_macro(name) {
             let bound = bind(name, args, params, 2, line, &mut self.unknown)?;
             let id = bound.id("alias", line)?;
@@ -854,9 +851,6 @@ pub(super) fn read(source: &str) -> Result<Made, Stop> {
             continue;
         }
         if header.is_none() {
-            if inherited(content) {
-                give_up("a header by the name of what every object of JavaScript has");
-            }
             header = HEADERS.iter().find(|known| **known == content).copied();
             if header.is_none() {
                 return Err(Stop::at(

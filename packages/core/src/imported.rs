@@ -19,7 +19,7 @@ use crate::boxes::{
 };
 use crate::event::{Applied, NotApplied};
 use crate::frames::{self, GROUP_STYLES};
-use crate::js::{inherited, trim};
+use crate::js::trim;
 use crate::model::{Connection, ModelObject, Point, Size, TableColumn, View, Workspace};
 use crate::opened::{can_show, ensure_view_inside, find_view_inside, frame_of, is_within};
 use crate::sysml_data;
@@ -249,22 +249,6 @@ pub(crate) fn read(value: &Value) -> Applied<Diagram<'_>> {
         if circling.contains(element.id) {
             element.attached_to = None;
         }
-    }
-    // `places[id]` and the maps of ids find what every object has.
-    let boxes = diagram.referred.iter().flat_map(|one| &one.boxes);
-    if diagram
-        .elements
-        .iter()
-        .chain(boxes)
-        .any(|element| inherited(element.id))
-    {
-        return Err(unported("an element named as what every object has"));
-    }
-    if diagram.boundary.as_ref().is_some_and(|b| inherited(b.id)) {
-        return Err(unported("a boundary named as what every object has"));
-    }
-    if diagram.referred.iter().any(|one| inherited(one.id)) {
-        return Err(unported("an interaction named as what every object has"));
     }
     Ok(diagram)
 }

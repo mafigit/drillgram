@@ -38,10 +38,6 @@ fn pseudostate(word: &str) -> Option<Value> {
         "start" => "initial",
         "end" => return Some(json!({ "metaclass": "FinalState" })),
         "terminate" => "terminate",
-        "constructor" | "__proto__" => {
-            give_up("a stereotype named like what every object of JavaScript has");
-            return None;
-        }
         _ => return None,
     };
     Some(json!({ "metaclass": "Pseudostate", "kind": kind }))

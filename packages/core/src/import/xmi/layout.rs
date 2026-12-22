@@ -10,7 +10,7 @@ use serde_json::Value;
 use super::tree::{Node, Tree};
 use crate::import::Fields;
 use crate::import::drawn::number;
-use crate::js::{inherited, trim};
+use crate::js::trim;
 use crate::ocl::number_of;
 use crate::uml_data::array_index;
 
@@ -38,16 +38,13 @@ pub(super) struct Layout<'d> {
     pub(super) places: IndexMap<&'d str, Place>,
 }
 
-/// Places by the ids of the file, the first of an id: an object of JavaScript's, which seems to have
-/// one already for an id that is the name of what every object has.
+/// Places by the ids of the file, the first of an id.
 #[derive(Default)]
 struct Places<'d>(IndexMap<&'d str, Place>);
 
 impl<'d> Places<'d> {
     fn add(&mut self, id: &'d str, place: Place) {
-        if !inherited(id) {
-            self.0.entry(id).or_insert(place);
-        }
+        self.0.entry(id).or_insert(place);
     }
 
     fn in_order(mut self) -> IndexMap<&'d str, Place> {

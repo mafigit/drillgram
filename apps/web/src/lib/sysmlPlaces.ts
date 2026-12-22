@@ -1,4 +1,4 @@
-import { CARD_GAP, PORT_NAME_CHARACTER, isPort, portNameOutside, sysmlPortsHeight, sysmlTitle } from '@drillgram/model'
+import { CARD_GAP, PORT_NAME_CHARACTER, isPort, ownOf, portNameOutside, sysmlPortsHeight, sysmlTitle, tableOf } from '@drillgram/model'
 import type { Diagram, DiagramElement, Point, Size } from '@drillgram/model'
 
 // Where the boxes of an imported SysML v2 text go (SysML 2/10, J141), view by view: the top of the
@@ -34,18 +34,21 @@ export async function sysmlPlaces(
   sizeOf: (element: DiagramElement) => Size,
   arrange: SysmlArrange,
 ): Promise<Record<string, Box>> {
-  const places: Record<string, Box> = {}
+  const places: Record<string, Box> = tableOf({})
   const byId = new Map(diagram.elements.map((element) => [element.id, element]))
   // The views: the top of the file first, then each box that holds others, in the order of the text.
   const holders = [undefined, ...diagram.elements.filter((element) => diagram.elements.some((other) => other.inside === element.id)).map((element) => element.id)]
   for (const holder of holders) {
     const level = diagram.elements.filter((element) => element.inside === holder)
-    for (const port of level.filter((element) => isPort(element))) if (given[port.id]) places[port.id] = given[port.id]!
-    const cards = level.filter((element) => !isPort(element)).map((element) => ({ id: element.id, ...atLeast(given[element.id], withPorts(element, sizeOf(element), outsidePorts(element))) }))
+    for (const port of level.filter((element) => isPort(element))) {
+      const place = ownOf(given, port.id)
+      if (place) places[port.id] = place
+    }
+    const cards = level.filter((element) => !isPort(element)).map((element) => ({ id: element.id, ...atLeast(ownOf(given, element.id), withPorts(element, sizeOf(element), outsidePorts(element))) }))
     if (cards.length === 0) continue
-    const placed = cards.filter((card) => given[card.id] !== undefined)
+    const placed = cards.filter((card) => ownOf(given, card.id) !== undefined)
     for (const card of placed) places[card.id] = { x: card.x, y: card.y, width: card.width, height: card.height }
-    const rest = cards.filter((card) => given[card.id] === undefined)
+    const rest = cards.filter((card) => ownOf(given, card.id) === undefined)
     if (rest.length === 0) continue
     const restIds = new Set(rest.map((card) => card.id))
     /** The card of this view a box stands in, itself or one around it. */

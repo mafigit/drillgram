@@ -5,6 +5,7 @@ import { DiagramFormatError, ELEMENT_ID, tidyInstances, validateDiagram } from '
 import type { Boundary, Diagram, DiagramElement, ElementKind, Relationship } from './model'
 import { sysmlNamed } from '../sysml/plain'
 import { mermaidC4Escaped, mermaidC4Text } from './mermaidText'
+import { tableOf } from '../own'
 
 const HEADERS: Partial<Record<C4Level, string>> = {
   context: 'C4Context',
@@ -260,7 +261,7 @@ export function writableAsMermaid(given: Diagram): Diagram {
   }
 }
 
-const ELEMENT_STATEMENTS: Record<string, { kind: ElementKind; external: boolean }> = {}
+const ELEMENT_STATEMENTS: Record<string, { kind: ElementKind; external: boolean }> = tableOf({})
 for (const [kind, macro] of Object.entries(ELEMENT_MACROS) as [MermaidKind, string][]) {
   ELEMENT_STATEMENTS[macro] = { kind, external: false }
   ELEMENT_STATEMENTS[`${macro}_Ext`] = { kind, external: true }

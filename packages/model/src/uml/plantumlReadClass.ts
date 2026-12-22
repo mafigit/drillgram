@@ -12,6 +12,7 @@ import type { ReadElement } from './plantumlReadParts'
 import { CLASS_END, ENTITY_MARKS, LINE_KEYWORD, labelWithKeyword, linkReader } from './plantumlReadLinks'
 import type { ReadLink } from './plantumlReadLinks'
 import { readNote } from './plantumlReadNotes'
+import { tableOf } from '../own'
 
 // A PlantUML class diagram (plantuml.com/class-diagram), with its objects (plantuml.com/object-
 // diagram) and packages, read for the import, true to its input:
@@ -61,17 +62,17 @@ const KEYWORDS: Record<string, { metaclass?: UmlMetaclass; isAbstract?: true; st
 }
 
 /** A keyword in a stereotype that says the metaclass, as the export writes it (`<<dataType>>`) or a tool may. */
-const METACLASS_STEREOTYPE: Record<string, UmlMetaclass> = { datatype: 'DataType', interface: 'Interface', enumeration: 'Enumeration', enum: 'Enumeration' }
+const METACLASS_STEREOTYPE: Record<string, UmlMetaclass> = tableOf({ datatype: 'DataType', interface: 'Interface', enumeration: 'Enumeration', enum: 'Enumeration' })
 
 /** How a package's stereotype may say how to draw it: not a stereotype, an outline. */
-const PACKAGE_STYLE: Record<string, 'folder' | 'cube' | 'cloud' | 'cylinder' | undefined> = {
+const PACKAGE_STYLE: Record<string, 'folder' | 'cube' | 'cloud' | 'cylinder' | undefined> = tableOf({
   folder: 'folder',
   rectangle: 'folder',
   frame: 'folder',
   node: 'cube',
   cloud: 'cloud',
   database: 'cylinder',
-}
+})
 
 /** A member of a classifier as written, with where it stands. */
 interface Member {

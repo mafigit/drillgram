@@ -964,8 +964,7 @@ placing is `sysmlPlaces.ts`, `sysmlViewPlaces.ts` and `bringDiagram` of session/
   Arrange.
 - **What the reference throws on or gets wrong**, in a text's own `DiagramLayouts`: a frame of the
   diagram said by two rows (it takes the last box out of the diagram), a lifeline that is the frame
-  (it throws in its engine's words), a number past the greatest there is. `{unported}`, as is a box
-  whose id is a name every JavaScript object has.
+  (it throws in its engine's words), a number past the greatest there is: `{unported}`.
 
 `import_diagram` (`session/import_diagram.rs`) reads a text or another tool's file (`src/import/`,
 below) and brings it with the same `bringDiagram` (`session/bring_diagram.rs`), which `import_sysml`
@@ -980,10 +979,12 @@ The answer is the view that is open then and, for all but Compose, the report.
   needs. That is its room (`fitsInRoom`), as in the reference's sessions without a page. In the page
   `cardFits` lays the text out in the file's size itself, and a small box of a drawing whose text
   shows whole keeps its size there; that is not ported.
-- **`{unported}`** besides what the readers leave: a box, a name or a boundary that is the name of
-  what every JavaScript object has (`toString`), whose place the reference reads from the object
-  itself; a card whose text the core's layout does not take; and more cards than the engine is
-  asked for.
+- **`{unported}`** besides what the readers leave: a card whose text the core's layout does not
+  take, and more cards than the engine is asked for.
+- **A box may be named as what every JavaScript object has** (`toString`, `__proto__`). On an
+  import's way the reference asks its records and tables for what is their own (`ownOf`, `tableOf`,
+  `packages/model/src/own.ts`), so such a name is one like any other, in the texts too. Outside it
+  some look-ups still ask a plain object (dragging a card stuck on another, OCL).
 - **A port on a box that stands in or on that port** would be a part of itself. `validateDiagram`
   refuses it, and PlantUML's reader keeps what the text says first and counts the rest. Until
   2026-12-23 both let it through, so a log may hold it: `withPortsFreed` (`imported::read`) takes
@@ -1148,10 +1149,8 @@ found once: a file of a megabyte takes a third of the time.
   Beyond is `{unported}`.
 - **`{unported}`** besides is where the reference's engine throws, in words of its own: a state
   invariant that constrains an element the file does not have, a metaclass extended in a profile that
-  is itself a reference to another file. And an element whose type, or a box of our own file whose id,
-  is the name of what every object of JavaScript has (`constructor`).
-- **Kept from the reference**: an id of another tool's box that is such a name has no place, though the
-  file says one; `xmi:id=""` is what a reference to nothing refers to; a relationship whose id the
+  is itself a reference to another file.
+- **Kept from the reference**: `xmi:id=""` is what a reference to nothing refers to; a relationship whose id the
   file gives twice makes a file with a constraint on it refused ("is on two relationships").
 
 **The next reader** is a file or a folder beside these and a line in `read_text` (`mod.rs`),
@@ -1187,9 +1186,8 @@ its own beside those of D2, on `importCompare.ts`.
   without end is `{unported}`. Its tests are what Node answered.
 - **Giving up.** Where the reference does what the core cannot say, a reader calls
   `pattern::give_up(why)` and goes on; the answer is then `{unported: why}` whatever it reads
-  after. So it is for: a name every JavaScript object has where the reference looks a word up in
-  an object (`<<constructor>>`), half of a character of two (`#55357;`, or a text cut in the words
-  of an error), a quoted title that is no JSON, which is refused in the engine's words, and a
+  after. So it is for: half of a character of two (`#55357;`, or a text cut in the words of an
+  error), a quoted title that is no JSON, which is refused in the engine's words, and a
   diagram that `imported::is_valid` does not take though `validate.rs` has no words for why.
   Blocks more than 1,000 deep in one another, 100 in a sequence diagram, stop the reading at once
   (`no_deeper`): what comes after calls itself for each. In D2 that is 200 blocks or maps and boxes
@@ -1201,16 +1199,13 @@ its own beside those of D2, on `importCompare.ts`.
 - **What grows without end** in a few lines of PlantUML is stopped too: a text of the preprocessor
   that names itself twice (`!$a = $a$a`) after 16 MB put in, the flows of an activity, which double
   at each `split` or connector, after 200,000. The reference goes on until its memory is at its end.
-- **Bugs of the reference are kept.** `toString x` opens a block of a sequence diagram, a code of
-  a line's end (`a#13;b`) in a transition's label empties its trigger and the text is refused, a
+- **Bugs of the reference are kept.** A code of a line's end (`a#13;b`) in a transition's label empties its trigger and the text is refused, a
   front matter with Windows line ends loses its title in a flowchart, and a composite state whose
   name is no id of ours (`my-state`) loses its regions. In Compose, of two `services` the names are
   those of the first and what they say that of the last, a service named `" web "` in quotes "is no
   map", and an anchor named a thousand times is refused as an attack, without a line.
-  In PlantUML, `class A : B` and `package A extends B {` lose what follows the name without a word, and a port named again outside its box
-  makes a diagram that the reference's own check refuses. In drawings, a group `g` and an element
-  `group:g` of Excalidraw's get one id, and a class of draw.io's whose keyword is `«constructor»`
-  loses its UML data.
+  In PlantUML, `class A : B` and `package A extends B {` lose what follows the name without a word. In drawings, a group `g` and an element
+  `group:g` of Excalidraw's get one id.
 
 ## The layout engine in the core (#119)
 

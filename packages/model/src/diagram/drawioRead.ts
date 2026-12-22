@@ -13,6 +13,7 @@ import { boundsOfPoints, drawnColour, drawnRect, headAt, leastRect, num, pathRou
 import type { Point, Rect } from './drawnParts'
 import type { DrawioLeft, DrawioRead } from './drawio'
 import { markdownOfPlainText } from './plainText'
+import { ownOf, tableOf } from '../own'
 
 // A draw.io diagram (J182), read as boxes where and as it is drawn. The format is mxGraph's model
 // in XML (github.com/jgraph/drawio, jgraph.github.io/mxgraph, "mxCodec"): a file `<mxfile>` holds
@@ -119,7 +120,7 @@ const fillOf = (said: string | undefined) => (said === undefined ? undefined : (
 /** The shapes of draw.io that are a person: C4's person, not a box. */
 const PEOPLE = new Set(['umlActor', 'actor', 'mxgraph.c4.person', 'mxgraph.c4.person2'])
 /** The names of a shape where its text says nothing. */
-const UNNAMED: Partial<Record<string, string>> = { image: 'Image', person: 'Person', stencil: 'Drawing' }
+const UNNAMED: Partial<Record<string, string>> = tableOf({ image: 'Image', person: 'Person', stencil: 'Drawing' })
 
 type Style = { named: Set<string>; values: Map<string, string> }
 
@@ -368,9 +369,9 @@ const holdsRect = (outer: Rect, inner: Rect) =>
 
 /** A key of a column as an ER table of draw.io marks it in a cell of its own: `PK`, `FK`, `PK,FK`. */
 const KEY_MARK = /^(?:PK|FK|UK|PK\s*,\s*FK|FK\s*,\s*PK)$/i
-const KEYS: Record<string, ColumnKey> = { PK: 'primary', FK: 'foreign', UK: 'unique' }
+const KEYS: Record<string, ColumnKey> = tableOf({ PK: 'primary', FK: 'foreign', UK: 'unique' })
 /** A classifier as the keyword over its name says: «interface». */
-const STEREOTYPE_METACLASS: Record<string, UmlMetaclass> = { interface: 'Interface', enumeration: 'Enumeration', enum: 'Enumeration', datatype: 'DataType' }
+const STEREOTYPE_METACLASS: Record<string, UmlMetaclass> = tableOf({ interface: 'Interface', enumeration: 'Enumeration', enum: 'Enumeration', datatype: 'DataType' })
 
 /** The texts of a row of a stack: its cells', left to right, joined; its own lines where it has no cells. */
 function rowLines(row: Cell, cellsOfRow: readonly Cell[], lines: (cell: Cell) => string[]): string[][] {
@@ -516,7 +517,7 @@ function readPage(model: XmiElement | undefined): DrawioRead | undefined {
     return cell.value.replace(/%([^%\s]+)%/g, (whole, name: string) => {
       if (name === 'label' || name === 'placeholders' || name === 'id') return whole
       for (let at: Cell | undefined = cell; at; at = parentOf.get(at.id)) {
-        const said = at.data?.[name]
+        const said = ownOf(at.data, name)
         if (said !== undefined) return html ? said.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') : said
       }
       return whole
@@ -583,7 +584,7 @@ function readPage(model: XmiElement | undefined): DrawioRead | undefined {
     return made
   }
   const ids = new Map<string, string>()
-  const layout: Record<string, DrawnBox> = {}
+  const layout: Record<string, DrawnBox> = tableOf({})
   const elements: DiagramElement[] = []
   const frameIds = new Map<string, string>()
   for (const cell of cells) if (whats.get(cell.id)?.as === 'frame') frameIds.set(cell.id, idFor(cell.id))

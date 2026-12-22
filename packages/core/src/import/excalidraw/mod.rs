@@ -18,7 +18,7 @@ use super::drawn::{self, Ids, Point, Rect, around, drawn_rect, holds, markdown, 
 use super::pattern::give_up;
 use super::report::left_out;
 use super::{Fields, Read, Stop};
-use crate::js::{self, Unparsed, inherited, is_space, trim};
+use crate::js::{self, Unparsed, is_space, trim};
 use element::{Element, lines, says, written};
 use grid::Grid;
 
@@ -932,9 +932,6 @@ fn box_of(
         let from = &drawn.said[named(&drawn.said).unwrap_or(0)..];
         let name = if from.is_empty() {
             let kind = by_id.get(card.id.as_str()).map(|at| all[*at].kind);
-            if kind.is_some_and(inherited) {
-                give_up("an element of the type of what every object of JavaScript has");
-            }
             match kind {
                 Some("image") => "Image",
                 Some("arrow") => "Arrow",

@@ -14,7 +14,7 @@ use crate::import::members::{is_operation_text, parse_attribute, parse_operation
 use crate::import::pattern::{Found, give_up, pattern};
 use crate::import::report::{Accessible, became, left_out};
 use crate::import::{Fields, Stop, Taken, id_from, is_element_id};
-use crate::js::{inherited, is_space, lower, trim};
+use crate::js::{is_space, lower, trim};
 use crate::uml_data::tidy_uml_element;
 
 /// `ID` of the reference: a name in backticks, else letters, digits, `_` and a dash that starts no line.
@@ -88,9 +88,6 @@ fn uml_of(class: &Class) -> Option<Value> {
             .chars()
             .filter(|c| !is_space(*c))
             .collect();
-        if inherited(&word) {
-            give_up("an annotation by the name of what every object of JavaScript has");
-        }
         let said = match word.as_str() {
             "interface" => Some("Interface"),
             "enumeration" | "enum" => Some("Enumeration"),

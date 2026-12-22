@@ -17,7 +17,7 @@ use serde_json::{Map, Value, json};
 
 use super::Stop;
 use super::pattern::{give_up, pattern};
-use crate::js::{inherited, is_space, length};
+use crate::js::{is_space, length};
 pub(super) use read::Attributes;
 use read::{Child, Raw};
 
@@ -311,9 +311,6 @@ impl Entities<'_> {
                 "quot" => said.push('"'),
                 "apos" => said.push('\''),
                 _ if name.starts_with('#') => said.push(by_number(name)?),
-                _ if inherited(name) => {
-                    give_up("an entity with the name of what every object of JavaScript has");
-                }
                 _ => match self.entity(name)? {
                     Some(text) => said.push_str(&text),
                     None => said.push_str(whole),
@@ -403,11 +400,7 @@ pub(super) fn is_xmi_namespace(ns: &str) -> bool {
 
 /// The namespace of a prefix among those in scope.
 fn named<'s>(scope: &'s [Named], prefix: &str) -> Option<&'s Named> {
-    let found = scope.iter().rev().find(|one| one.prefix == prefix);
-    if found.is_none() && inherited(prefix) {
-        give_up("a prefix with the name of what every object of JavaScript has");
-    }
-    found
+    scope.iter().rev().find(|one| one.prefix == prefix)
 }
 
 /// `build`: the element a tag is, with all that is in it.
@@ -434,9 +427,6 @@ fn build(
                 "" => "",
                 prefix => prefix.strip_prefix(':')?,
             };
-            if inherited(prefix) {
-                give_up("a prefix with the name of what every object of JavaScript has");
-            }
             Some(Named {
                 prefix: prefix.to_owned(),
                 is_xmi: is_xmi_namespace(ns),

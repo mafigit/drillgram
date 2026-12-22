@@ -385,8 +385,7 @@ pub fn tidy_tagged_values(value: Option<&Value>, stereotypes: &[Value]) -> Optio
                 Some((name, Value::String(written)))
             })
             .collect();
-        // `kept[stereotype] = …`: a plain object takes no key of this name.
-        if !values.is_empty() && stereotype != "__proto__" {
+        if !values.is_empty() {
             kept.push((stereotype.to_string(), Value::Object(js_object(values))));
         }
     }

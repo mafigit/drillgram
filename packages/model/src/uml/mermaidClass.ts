@@ -7,6 +7,7 @@ import { mermaidFirstStatement, mermaidLabel, withoutComment, withoutDirectives 
 import { isOperationText, parseAttribute, parseOperation, quotedName } from './members'
 import { CLASSIFIER_KEYWORD, VISIBILITY_SIGN, tidyUmlElement } from './model'
 import type { UmlAttribute, UmlClassifier, UmlConnection, UmlElement, UmlEnd, UmlOperation, UmlParameter } from './model'
+import { tableOf } from '../own'
 
 // A Mermaid class diagram (mermaid.js.org/syntax/classDiagram.html), in both directions: what a
 // view with the notation "UML class diagram" is written as, and what the import reads.
@@ -203,12 +204,12 @@ function properties(said: string): Map<string, string> {
   return found
 }
 
-const METACLASS_OF: Record<string, UmlClassifier> = {
+const METACLASS_OF: Record<string, UmlClassifier> = tableOf({
   interface: 'Interface',
   enumeration: 'Enumeration',
   enum: 'Enumeration',
   datatype: 'DataType',
-}
+})
 
 function umlOf(read: Read): UmlElement {
   let metaclass: UmlClassifier = 'Class'

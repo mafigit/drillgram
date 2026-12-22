@@ -7,7 +7,7 @@ use super::style::{Style, fill_of};
 use crate::import::Fields;
 use crate::import::members::{is_operation_text, parse_attribute, parse_operation};
 use crate::import::pattern::{Found, pattern};
-use crate::js::{inherited, is_letter_or_number, lower, trim};
+use crate::js::{is_letter_or_number, lower, trim};
 use crate::uml_data::tidy_uml_element;
 
 /// A key of a column as an ER table marks it in a cell of its own: `PK`, `FK`, `PK,FK`.
@@ -46,15 +46,13 @@ fn column(texts: &[String]) -> Option<Value> {
     Some(column.done())
 }
 
-/// The metaclass a keyword over a classifier's name says. The reference looks it up in an object of
-/// JavaScript's, where `constructor` finds a function: that is taken for a metaclass, and is none.
+/// The metaclass a keyword over a classifier's name says.
 fn metaclass_of(keyword: &str) -> Option<&'static str> {
     let keyword = lower(keyword);
     match keyword.as_str() {
         "interface" => Some("Interface"),
         "enumeration" | "enum" => Some("Enumeration"),
         "datatype" => Some("DataType"),
-        name if inherited(name) => Some("function"),
         _ => None,
     }
 }
@@ -187,7 +185,7 @@ mod tests {
         );
         assert_eq!(
             of(&["«constructor»", "X"], "", &[&["a"]]),
-            r#"{"kind":"box","name":"X"}"#
+            r#"{"kind":"box","name":"X","uml":{"metaclass":"Class","stereotypes":["constructor"],"attributes":[{"name":"a"}]}}"#
         );
         assert_eq!(of(&["Plain"], "", &[]), r#"{"kind":"box","name":"Plain"}"#);
     }

@@ -18,7 +18,6 @@ use super::blocks::{Card, Link, clear_of_cards, greatest, least, place_block};
 use super::{Fault, Session, refused};
 use crate::boxes::{CARD, CARD_GAP, STICKY_NOTE, card_size};
 use crate::frames::Rect;
-use crate::js;
 use crate::layout::Failed;
 use crate::model::{ModelObject, Point, Size};
 use crate::overview::interaction_notation;
@@ -124,33 +123,8 @@ impl Element {
     }
 }
 
-/// The records of the reference find what every object of JavaScript has by an id like `toString`:
-/// by one of the file's, and by that a box gets which is named so, on every view then.
-fn none_inherited(diagram: &Value) -> Result<(), Fault> {
-    let list = |of: &'static str| diagram.get(of).and_then(Value::as_array);
-    let referred = diagram.get("referred").and_then(Value::as_object);
-    let boxes = (referred.into_iter().flatten())
-        .filter_map(|(_, one)| one.get("boxes")?.as_array())
-        .flatten();
-    let all = (list("elements").into_iter().flatten())
-        .chain(diagram.get("boundary"))
-        .chain(boxes);
-    for one in all {
-        let said = |key: &str| one.get(key).and_then(Value::as_str).unwrap_or_default();
-        let made: String = (said("name").chars())
-            .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
-            .collect();
-        if js::inherited(said("id")) || js::inherited(&made) {
-            let why = "a box named by its text as what every object has";
-            return Err(Fault::Unported(why.into()));
-        }
-    }
-    Ok(())
-}
-
 /// The boxes of a diagram read.
 pub(super) fn elements_of(diagram: &Value) -> Result<Vec<Element>, Fault> {
-    none_inherited(diagram)?;
     let elements = diagram.get("elements").and_then(Value::as_array);
     let mut found = Vec::new();
     for element in elements.into_iter().flatten() {
@@ -364,7 +338,6 @@ pub(super) fn bring_diagram(
     mut inside: Places,
 ) -> Result<bool, Fault> {
     if diagram.get("interaction").is_some() {
-        none_inherited(&diagram)?;
         return bring_interaction(session, at, diagram).map(|()| true);
     }
     let opened = session.opened()?;

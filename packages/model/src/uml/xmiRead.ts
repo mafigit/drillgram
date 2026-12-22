@@ -17,6 +17,7 @@ import type { XmiPlaces, XmiRead } from './xmiReport'
 export * from './xmiReport'
 import { parseOcl } from './ocl'
 import { constraintName } from './constraint'
+import { tableOf } from '../own'
 
 // XMI read back (issue #37), the other way of diagram/xmi.ts:
 //
@@ -257,7 +258,7 @@ function stereotypesOf(id: string, tree: XmiTree): { names: string[]; tagged: Re
   return { names, tagged: Object.fromEntries(tagged), ...(c4 && { c4 }) }
 }
 
-const C4_KINDS = (): Record<string, ElementKind> => Object.fromEntries(Object.entries(C4_STEREOTYPES).filter(([kind]) => kind !== 'relationship').map(([kind, name]) => [name, kind as ElementKind]))
+const C4_KINDS = (): Record<string, ElementKind> => tableOf(Object.fromEntries(Object.entries(C4_STEREOTYPES).filter(([kind]) => kind !== 'relationship').map(([kind, name]) => [name, kind as ElementKind])))
 
 /** A description: the body of the first comment the element owns. */
 const descriptionOf = (element: XmiElement, tree: XmiTree) => valueText(xmiChildren(element, 'ownedComment')[0], tree)
@@ -267,14 +268,14 @@ const descriptionOf = (element: XmiElement, tree: XmiTree) => valueText(xmiChild
 const OWN_ID = /^([A-Za-z_][A-Za-z0-9_]*)\.to\.([A-Za-z_][A-Za-z0-9_]*)(?:\.\d+)?$/
 
 /** What each concrete metaclass of the file is read as in Drillgram, where they differ. */
-const READ_AS: Record<string, string> = {
+const READ_AS: Record<string, string> = tableOf({
   OpaqueAction: 'Action',
   CentralBufferNode: 'ObjectNode',
   ElementImport: 'Metaclass',
   InterfaceRealization: 'Realization',
   Usage: 'Dependency',
   Abstraction: 'Dependency',
-}
+})
 
 /** The relationships UML has no name for: their label is Drillgram's. */
 const NAMELESS = ['Generalization', 'ProfileApplication', 'PackageImport', 'PackageMerge', 'Extension']
@@ -352,7 +353,7 @@ function readOwn(tree: XmiTree): XmiRead {
     .map((part): DiagramFrame => defined({ id: part.attributes.id ?? '', name: part.attributes.name ?? '', style: part.attributes.style as DiagramFrame['style'], parent: part.attributes.parent, members: ids(part.attributes.members) }))
   const interactionNode = [...xmiWalk(tree.model)].find((one) => xmiTypeOf(one) === 'Interaction' && one.id === XMI_INTERACTION_ID)
   // The interactions it names, whole (#42): those written with lifelines or fragments, not by their names only.
-  const referred: Record<string, ReferredInteraction> = {}
+  const referred: Record<string, ReferredInteraction> = tableOf({})
   for (const node of xmiWalk(tree.model)) {
     const id = xmiTypeOf(node) === 'Interaction' ? referredInteraction(node.id) : undefined
     if (id === undefined || xmiChildren(node, 'lifeline').length + xmiChildren(node, 'fragment').length === 0) continue
@@ -468,7 +469,7 @@ function validated(diagram: Diagram): void {
 // Any other tool's file.
 
 /** The metaclasses of UML read as boxes, and what each is in Drillgram. */
-const BOX_METACLASSES: Record<string, string> = {
+const BOX_METACLASSES: Record<string, string> = tableOf({
   Class: 'Class',
   Interface: 'Interface',
   Enumeration: 'Enumeration',
@@ -498,13 +499,13 @@ const BOX_METACLASSES: Record<string, string> = {
   JoinNode: 'JoinNode',
   Port: 'Port',
   InstanceSpecification: 'InstanceSpecification',
-}
+})
 
 /** What is no box and no relationship but holds or serves them: read through, never reported. */
 const CONTAINERS = ['StateMachine', 'Region', 'Activity', 'Interaction', 'OpaqueBehavior', 'Collaboration']
 const SERVING = /Event$|^(PrimitiveType|Comment|Constraint|Trigger|ExtensionPoint|Profile|Stereotype|ProfileApplication|ElementImport|Lifeline|Message|Slot|InputPin|OutputPin|ValuePin|ActionInputPin|ConnectorEnd|InteractionOperand|ActivityPartition|InterruptibleActivityRegion)$|Specification$|^Literal|Expression$|Value$|Fragment$|Use$|Observation$|Interval$|^Duration$|^(Time|Duration|Interval)Constraint$/
 /** The relationships read, and what each is in Drillgram. */
-const RELATIONSHIP_METACLASSES: Record<string, string> = {
+const RELATIONSHIP_METACLASSES: Record<string, string> = tableOf({
   Association: 'Association',
   CommunicationPath: 'CommunicationPath',
   Generalization: 'Generalization',
@@ -524,7 +525,7 @@ const RELATIONSHIP_METACLASSES: Record<string, string> = {
   PackageImport: 'PackageImport',
   PackageMerge: 'PackageMerge',
   Extension: 'Extension',
-}
+})
 
 /** The properties whose elements are model elements of their own: an unknown one among them is reported. */
 const MODEL_PROPERTIES = ['packagedElement', 'ownedMember', 'nestedClassifier', 'ownedBehavior', 'node', 'structuredNode', 'edge', 'subvertex', 'ownedConnector', 'ownedReception']
@@ -638,7 +639,7 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
     for (let at = 0; at < named.length; at++) add(named[at]!)
     for (const _other of found.filter((one) => one !== main && !named.includes(one))) notes.add('interaction', 'skipped: one is read at a time')
     const read = readXmiInteraction(main, tree, { own: false, idOf })
-    const referred: Record<string, ReferredInteraction> = {}
+    const referred: Record<string, ReferredInteraction> = tableOf({})
     let messages = read.messages
     for (const one of named) {
       const whole = readXmiInteraction(one, tree, { own: false, idOf })
@@ -1021,8 +1022,8 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
   }
 
   // Those on the diagram, and those inside another box (the editor puts each on the view inside its box).
-  const places: XmiPlaces = {}
-  const inside: XmiPlaces = {}
+  const places: XmiPlaces = tableOf({})
+  const inside: XmiPlaces = tableOf({})
   for (const [id, at] of Object.entries(layout.places)) {
     const box = boxById.get(id)
     if (box) (box.inside === undefined ? places : inside)[box.id] = at
@@ -1032,7 +1033,7 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
   // the editor brings it into a sequence diagram of its own, a timing diagram when it is one.
   if (elements.length === 0 && relationships.length === 0 && [...xmiWalk(tree.model)].some((one) => xmiTypeOf(one) === 'Interaction')) return readForeign(tree, true, true)
   // The interactions the nodes of an overview call, whole (#42).
-  const referred: Record<string, ReferredInteraction> = {}
+  const referred: Record<string, ReferredInteraction> = tableOf({})
   for (const interaction of called) {
     const read = readXmiInteraction(interaction, tree, { own: false, idOf })
     referred[idOf(interaction.id!)] = { name: interaction.attributes.name ?? '', boxes: read.boxes, interaction: read.interaction }

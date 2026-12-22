@@ -1,3 +1,4 @@
+import { ownOf, tableOf } from '@drillgram/model'
 import type { Diagram, Point, Size } from '@drillgram/model'
 
 // Where a file draws its boxes (`Diagram.layout`: a drawing of Excalidraw, a Miro board), as the
@@ -13,9 +14,9 @@ const START = { x: 40, y: 40 }
 /** The places of a file that draws its boxes: `given` on the open diagram, `inside` on the views inside boxes. None without a layout. */
 export function drawnPlaces(diagram: Diagram): { given: Record<string, Place>; inside: Record<string, Place> } {
   const boxes = diagram.layout?.boxes ?? {}
-  const given: Record<string, Place> = {}
+  const given: Record<string, Place> = tableOf({})
   for (const element of diagram.elements) {
-    const box = boxes[element.id]
+    const box = ownOf(boxes, element.id)
     if (box && element.inside === undefined) given[element.id] = { ...box }
   }
   return { given, inside: placesInside(diagram.elements, boxes) }
@@ -28,7 +29,7 @@ export function drawnPlaces(diagram: Diagram): { given: Record<string, Place>; i
  * place, gets none.
  */
 export function placesInside(elements: Diagram['elements'], boxes: Readonly<Record<string, Place>>): Record<string, Place> {
-  const inside: Record<string, Place> = {}
+  const inside: Record<string, Place> = tableOf({})
   const holders = new Map<string, string[]>()
   for (const element of elements) {
     if (element.inside === undefined || !Object.hasOwn(boxes, element.id)) continue

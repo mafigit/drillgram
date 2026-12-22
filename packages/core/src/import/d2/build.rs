@@ -16,7 +16,7 @@ use super::board::{Board, FieldsSaid, ROOT, Said};
 use super::left::{Left, Of};
 use super::read::Arrow;
 use crate::boxes::{FILL_COLOURS, LINE_COLOURS};
-use crate::js::{inherited, is_space, lower, trim};
+use crate::js::{is_space, lower, trim};
 use crate::ocl::number_of;
 use crate::uml_data::tidy_uml_element;
 
@@ -280,9 +280,6 @@ impl<'b> Builder<'b> {
     /// A box's shape as D2 names it now: in lower case, `sql-table` for `sql_table`.
     fn shape(&self, obj: usize) -> Option<String> {
         let said = lower(trim(&self.fields(obj).get("shape")?.text));
-        if inherited(&said) {
-            give_up("a shape with the name of what every object of JavaScript has");
-        }
         Some(match said.as_str() {
             "sql_table" => "sql-table".to_owned(),
             "stored_data" => "stored-data".to_owned(),

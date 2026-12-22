@@ -698,15 +698,15 @@ export function tidyTaggedValues(value: unknown, stereotypes: readonly string[])
     const name = stereotypeName(stereotype)
     if (name !== undefined && isObject(values)) given.set(name, { ...given.get(name), ...values })
   }
-  const kept: TaggedValues = {}
+  const kept = new Map<string, Record<string, string>>()
   for (const stereotype of stereotypes) {
     const values = Object.entries(given.get(stereotype) ?? {}).flatMap(([tag, said]) => {
       const [name, written] = [text(tag), text(said)]
       return name !== undefined && written !== undefined ? [[name, written] as const] : []
     })
-    if (values.length > 0) kept[stereotype] = Object.fromEntries(values)
+    if (values.length > 0) kept.set(stereotype, Object.fromEntries(values))
   }
-  return Object.keys(kept).length > 0 ? kept : undefined
+  return kept.size > 0 ? Object.fromEntries(kept) : undefined
 }
 
 /** The `uml` data of a box as the model keeps it; `undefined` for what has no metaclass of ours. */

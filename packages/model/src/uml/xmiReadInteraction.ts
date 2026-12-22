@@ -8,6 +8,7 @@ import type { XmiElement } from './xmiDom'
 import { MESSAGE_SORT, XMI_INTERACTION_ID, boundsText, referredInteraction } from './xmiInteraction'
 import { defined, valueText } from './xmiRead'
 import type { XmiTree } from './xmiRead'
+import { tableOf } from '../own'
 
 // An interaction read from XMI (#37), the other way of xmiInteraction.ts: its lifelines, and its
 // messages in the order their sending occurrences stand, with the combined fragments and their
@@ -37,7 +38,7 @@ import type { XmiTree } from './xmiRead'
 //   first), as this interaction's lifeline of that name, or one added for it. A message whose gate
 //   binds to no such message is skipped (`skipped`). It stands where its end on a lifeline does.
 
-const KINDS: Record<string, MessageKind> = Object.fromEntries(Object.entries(MESSAGE_SORT).map(([kind, sort]) => [sort, kind as MessageKind]))
+const KINDS: Record<string, MessageKind> = tableOf(Object.fromEntries(Object.entries(MESSAGE_SORT).map(([kind, sort]) => [sort, kind as MessageKind])))
 
 /** The `drillgram` element of Drillgram's extension of an element; what it says, `{}` when none. */
 const extension = (element: XmiElement) =>

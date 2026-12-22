@@ -7,20 +7,17 @@ use std::collections::{HashMap, HashSet};
 use serde_json::{Map, Value};
 
 use super::elements::{ENTRY, Elements, uml_of};
-use super::foreign::{NAMELESS, looked_up};
+use super::foreign::NAMELESS;
 use super::interaction::{self, From, Gates, OWN_INTERACTION, referred_interaction};
 use super::layout;
 use super::report::{Notes, Report};
 use super::tree::{C4_PROFILE_URI, Kept, Node, Tree, ids_of, some};
 use super::{Xmi, validated};
-use crate::import::pattern::give_up;
 use crate::import::{Fields, Stop, is_element_id};
-use crate::js::inherited;
 use crate::uml_data::js_object;
 
 /// `READ_AS`: what a concrete metaclass of the file is read as in Drillgram, where they differ.
 fn read_as(of_type: &str) -> &str {
-    looked_up(Some(of_type));
     match of_type {
         "OpaqueAction" => "Action",
         "CentralBufferNode" => "ObjectNode",
@@ -33,7 +30,6 @@ fn read_as(of_type: &str) -> &str {
 
 /// `C4_KINDS`: the kind of a box by its stereotype of C4's.
 fn c4_kind(stereotype: &str) -> &'static str {
-    looked_up(Some(stereotype));
     match stereotype {
         "Person" => "person",
         "SoftwareSystem" => "softwareSystem",
@@ -276,10 +272,7 @@ pub(super) fn read(tree: &Tree, model: Kept) -> Result<Xmi, Stop> {
             .set("name", tree.said(tree.name(*node).unwrap_or("")))
             .set("boxes", read.boxes)
             .set("interaction", read.interaction);
-        // A key an object of JavaScript's does not take.
-        if id != "__proto__" {
-            referred.push((id.to_owned(), whole.done()));
-        }
+        referred.push((id.to_owned(), whole.done()));
     }
     let referred = js_object(referred);
     let interaction = interactions
@@ -313,9 +306,6 @@ pub(super) fn read(tree: &Tree, model: Kept) -> Result<Xmi, Stop> {
         let Some(id) = text(element, "id").filter(|_| element.get("inside").is_none()) else {
             continue;
         };
-        if inherited(id) {
-            give_up("a box whose place is what every object of JavaScript has");
-        }
         if let Some(place) = laid_out.get(id) {
             places.insert(id.to_owned(), place.value());
         }

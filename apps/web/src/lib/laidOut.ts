@@ -1,4 +1,4 @@
-import { CARD, CARD_GAP } from '@drillgram/model'
+import { CARD, CARD_GAP, ownOf } from '@drillgram/model'
 import type { Point, Size } from '@drillgram/model'
 
 type Box = Point & Size
@@ -15,7 +15,7 @@ type Box = Point & Size
  * 6,000 boxes, looked at pair by pair up to 13 times, held the page for seconds).
  */
 export function laidOut(ids: readonly string[], given: Readonly<Record<string, Point & Partial<Size>>>, stuck: ReadonlySet<string> = new Set()): (Box & { id: string })[] | undefined {
-  const placed = ids.filter((id) => given[id] !== undefined)
+  const placed = ids.filter((id) => ownOf(given, id) !== undefined)
   if (placed.length === 0) return undefined
   const sizeOf = (id: string): Size => {
     const { width, height } = given[id]!
@@ -43,6 +43,6 @@ export function laidOut(ids: readonly string[], given: Readonly<Record<string, P
     bottom = Math.max(bottom, card.y + card.height)
   }
   const under = bottom + 2 * CARD_GAP
-  const rest = ids.filter((id) => given[id] === undefined).map((id, i) => ({ id, x: left + i * (CARD.width + CARD_GAP), y: under, ...CARD }))
+  const rest = ids.filter((id) => ownOf(given, id) === undefined).map((id, i) => ({ id, x: left + i * (CARD.width + CARD_GAP), y: under, ...CARD }))
   return [...cards, ...rest]
 }

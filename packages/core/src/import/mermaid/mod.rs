@@ -16,9 +16,8 @@ use serde_json::Value;
 
 pub(super) use state::transition_of;
 
-use super::pattern::{give_up, pattern};
+use super::pattern::pattern;
 use super::{Stop, validate};
-use crate::js::inherited;
 
 /// The diagram, and what was left out.
 type Made = (Value, Vec<String>);
@@ -73,9 +72,6 @@ fn is_flowchart(first: &str) -> bool {
 pub(super) fn read(format: &str, source: &str) -> Result<Option<Made>, Stop> {
     let first = text::first_statement(source);
     let word = text::kind_of(&first);
-    if inherited(word) {
-        give_up("a text that starts with the name of what every object of JavaScript has");
-    }
     // `notWhatWasChosen`.
     if let Some((article, kind)) = not_read(word) {
         return Err(Stop::whole(format!(

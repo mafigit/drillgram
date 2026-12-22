@@ -17,7 +17,7 @@ use crate::boxes::ELEMENT_KINDS;
 use crate::import::Fields;
 use crate::import::drawn::number;
 use crate::import::pattern::give_up;
-use crate::js::{inherited, trim};
+use crate::js::trim;
 use crate::valid::INTERACTION_OPERATORS;
 
 /// The interaction of the diagram, in Drillgram's own file.
@@ -49,9 +49,6 @@ fn slice_from(text: &str, from: usize) -> &str {
 
 /// `KINDS`: what a sort of message is.
 fn kind_of(sort: &str) -> &'static str {
-    if inherited(sort) {
-        give_up("a sort of message named as what every object of JavaScript has");
-    }
     match sort {
         "asynchCall" | "asynchSignal" => "async",
         "reply" => "reply",

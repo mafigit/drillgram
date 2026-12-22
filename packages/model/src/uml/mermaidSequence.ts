@@ -8,6 +8,7 @@ import { mermaidParticipantIds, mermaidText, mermaidTitle } from '../diagram/seq
 import { isMessage } from './interaction'
 import { refuseTimingDiagram } from './timing'
 import type { CombinedFragment, Interaction, InteractionFragment, InteractionOperator, Message, MessageKind } from './interaction'
+import { tableOf } from '../own'
 
 // A UML sequence diagram (J107) as Mermaid's `sequenceDiagram`, both ways. It extends what
 // diagram/sequence.ts writes for a flow (J97): the same ids, text and title.
@@ -33,14 +34,14 @@ import type { CombinedFragment, Interaction, InteractionFragment, InteractionOpe
 // destroy of a lifeline that sends its next message is said. Texts lose their markup (`mermaidLabel`).
 
 /** The words that open a block, and the word that starts each further operand of it. */
-const BLOCKS: Record<Exclude<InteractionOperator, 'ref'>, string | undefined> = {
+const BLOCKS: Record<Exclude<InteractionOperator, 'ref'>, string | undefined> = tableOf({
   alt: 'else',
   opt: undefined,
   loop: undefined,
   par: 'and',
   break: undefined,
   critical: 'option',
-}
+})
 
 /** Whether a text is Mermaid's sequence diagram: its first statement, after a front matter, says so. */
 export function isSequenceDiagram(text: string): boolean {
@@ -132,7 +133,7 @@ function arrowIn(head: string): { at: number; sign: string; kind: MessageKind; l
 }
 
 /** The shapes of ours for the types Mermaid gives a participant (`@{ "type": "database" }`); a person for an actor. */
-const PARTICIPANT_TYPES: Record<string, BoxShape | 'person' | 'plain'> = { participant: 'plain', actor: 'person', database: 'cylinder', queue: 'queue', collections: 'processes' }
+const PARTICIPANT_TYPES: Record<string, BoxShape | 'person' | 'plain'> = tableOf({ participant: 'plain', actor: 'person', database: 'cylinder', queue: 'queue', collections: 'processes' })
 
 /** A text of Mermaid's as plain text: without its markup, `#35;` as `#`. */
 function plainText(text: string): string {

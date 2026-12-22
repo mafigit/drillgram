@@ -30,6 +30,7 @@ import { SYSML_METACLASSES, keptSysmlSource, sameSysml, sysmlConnectionProblem, 
 import type { SysmlConnection, SysmlElement, SysmlMetaclass, SysmlSource } from '../sysml/model'
 import { isSysmlBehaviourLine, sysmlLineLabel, sysmlNodeSize, sysmlNotationInside } from '../sysml/behaviour'
 import { nestedWith } from '../sysml/nesting'
+import { ownOf } from '../own'
 import type { BorderSide } from '../uml/component'
 import { validateTags } from './tags'
 import type { TagGroup } from './tags'
@@ -387,7 +388,7 @@ function frameOf(ws: Workspace, view: View, changed: Readonly<Record<string, Poi
   // the frame is placed around the cards, those on it around the frame, else it grew with each change.
   const onFrameAfterAll = (id: string, seen = new Set<string>()): boolean => {
     if (onFrame(view, objects.get(id))) return true
-    const on = view.attached?.[id]
+    const on = stuckTo(view, id)
     if (on === undefined || seen.has(id)) return false
     seen.add(id)
     return onFrameAfterAll(on, seen)
@@ -410,7 +411,7 @@ function frameOf(ws: Workspace, view: View, changed: Readonly<Record<string, Poi
  * when no view shows it stuck on its box.
  */
 function portElsewhere(ws: Workspace, portId: string, ownerId: string, box: Point & Size, size: Size): Point | undefined {
-  const other = ws.views.find((v) => v.attached?.[portId] === ownerId && isPlaced(v, portId) && isPlaced(v, ownerId))
+  const other = ws.views.find((v) => stuckTo(v, portId) === ownerId && isPlaced(v, portId) && isPlaced(v, ownerId))
   if (!other) return undefined
   const [port, owner] = [{ ...other.positions[portId]!, ...cardSize(other, portId) }, { ...other.positions[ownerId]!, ...cardSize(other, ownerId) }]
   const across = (port.x + port.width / 2 - owner.x) / owner.width
@@ -454,7 +455,7 @@ export function withPorts(ws: Workspace, view: View, wanted: (id: string) => Poi
       stuck.set(owner, (stuck.get(owner) ?? 0) + 1)
     }
     if (!isPlaced(shown, port.id)) continue
-    if (attached?.[port.id] !== owner) attached = { ...attached, [port.id]: owner }
+    if (ownOf(attached, port.id) !== owner) attached = { ...attached, [port.id]: owner }
     const at = shown.positions[port.id]!
     const kept = portPlace(box, cardSize(shown, port.id), at)
     if (kept.x !== at.x || kept.y !== at.y) shown = { ...shown, positions: { ...shown.positions, [port.id]: kept } }
@@ -1274,7 +1275,7 @@ function keptAttached(ws: Workspace): Workspace {
     // A note no longer stuck keeps its gap as any card: off a card it lay over.
     let loose = withAttached(view, Object.fromEntries(kept))
     for (const note of Object.keys(view.attached)) {
-      if (loose.attached?.[note] !== undefined || !isPlaced(loose, note)) continue
+      if (stuckTo(loose, note) !== undefined || !isPlaced(loose, note)) continue
       const at = loose.positions[note]!
       const free = nearestFree(loose, note, at) ?? at
       loose = { ...loose, positions: { ...loose.positions, [note]: free } }
@@ -1870,7 +1871,7 @@ export function frameBoxes(
     if (seen.has(group.id)) return undefined
     seen.add(group.id)
     const inside = [
-      ...group.members.filter((id) => view.positions[id] !== undefined && !notes.has(id)).map((id) => cardBox(view, id, changed)),
+      ...group.members.filter((id) => isPlaced(view, id) && !notes.has(id)).map((id) => cardBox(view, id, changed)),
       ...groups.filter((g) => g.parent === group.id).flatMap((g) => frameOf(g) ?? []),
     ]
     if (inside.length === 0) return undefined
@@ -1911,7 +1912,7 @@ export function cardsWithin(groups: readonly ViewGroup[], id: string): string[] 
 function framesInTheWay(view: View, changed: Readonly<Record<string, Point & Partial<Size>>>, notes: ReadonlySet<string>): Set<string> {
   // A note stuck on a card may lie over frames as over cards.
   const cards = Object.keys(view.positions)
-    .filter((id) => view.attached?.[id] === undefined)
+    .filter((id) => stuckTo(view, id) === undefined)
     .map((id) => ({ id, ...cardBox(view, id, changed) }))
   const groups = view.groups ?? []
   const found = new Set<string>()
@@ -2460,7 +2461,7 @@ export function enclosingOf(ws: Workspace, viewId: string): { box: ModelObject; 
   if (!view || !switched?.shown) return undefined
   const { box } = switched
   const members = Object.keys(view.positions).filter(
-    (id) => view.attached?.[id] === undefined && !holds(ws, view, id) && ancestors(ws, id).slice(1).some((o) => o.id === box.id),
+    (id) => stuckTo(view, id) === undefined && !holds(ws, view, id) && ancestors(ws, id).slice(1).some((o) => o.id === box.id),
   )
   return { box, members }
 }
@@ -2484,7 +2485,7 @@ export function setViewEnclosing(ws: Workspace, viewId: string, shown: boolean |
 function enclosingFrame(ws: Workspace, view: View, members: readonly string[], changed: Readonly<Record<string, Point & Partial<Size>>>): Point & Size {
   const notes = stickyNotes(ws)
   const own = Object.keys(view.positions)
-    .filter((id) => view.attached?.[id] === undefined && !notes.has(id) && holds(ws, view, id) && !onFrame(view, ws.model.objects.find((o) => o.id === id)))
+    .filter((id) => stuckTo(view, id) === undefined && !notes.has(id) && holds(ws, view, id) && !onFrame(view, ws.model.objects.find((o) => o.id === id)))
     .map((id) => cardBox(view, id, changed))
   const cards = own.length > 0 ? own : [{ x: 40, y: 40, ...CARD }]
   const frame = {
@@ -2509,7 +2510,7 @@ function inTheEnclosingsWay(ws: Workspace, view: View, changed: Readonly<Record<
   const members = new Set(enclosing.members)
   return new Set(
     Object.keys(view.positions).filter((id) => {
-      if (members.has(id) || view.attached?.[id] !== undefined || holds(ws, view, id)) return false
+      if (members.has(id) || stuckTo(view, id) !== undefined || holds(ws, view, id)) return false
       const card = cardBox(view, id, changed)
       return !apart(card, card, frame, frame)
     }),
@@ -2603,7 +2604,7 @@ function clearedFrames(before: Workspace, ws: Workspace, view: View, was: View |
       (id) =>
         !within.has(id) &&
         !notes.has(id) &&
-        next.attached?.[id] === undefined &&
+        stuckTo(next, id) === undefined &&
         !stoodInGroups.has(`${group.id} ${id}`) &&
         !taken(id) &&
         !apart(next.positions[id]!, cardSize(next, id), frame, frame),
@@ -2632,7 +2633,7 @@ function gathered(view: View, groupId: string, notes: ReadonlySet<string>, stood
       const frame = frameBoxes(onView, {}, notes).get(groupId)
       if (!frame) return []
       return Object.keys(onView.positions).filter(
-        (id) => !within.has(id) && !notes.has(id) && onView.attached?.[id] === undefined && !stood.has(`${groupId} ${id}`) && !apart(onView.positions[id]!, cardSize(onView, id), frame, frame),
+        (id) => !within.has(id) && !notes.has(id) && stuckTo(onView, id) === undefined && !stood.has(`${groupId} ${id}`) && !apart(onView.positions[id]!, cardSize(onView, id), frame, frame),
       )
     }
     const covered = over(next).filter((id) => framed.has(id))
@@ -2669,7 +2670,7 @@ function gathered(view: View, groupId: string, notes: ReadonlySet<string>, stood
 /** The cards a view's frame runs over though its box does not hold them: no sticky note, nor a card stuck on another; none while the box holds no card. */
 function inTheFramesWay(ws: Workspace, view: View): Set<string> {
   const notes = stickyNotes(ws)
-  const ids = Object.keys(view.positions).filter((id) => !notes.has(id) && view.attached?.[id] === undefined)
+  const ids = Object.keys(view.positions).filter((id) => !notes.has(id) && stuckTo(view, id) === undefined)
   if (!ids.some((id) => holds(ws, view, id))) return new Set()
   const frame = frameOf(ws, view)
   return new Set(
@@ -3456,7 +3457,7 @@ export function diagramOfView(ws: Workspace, viewId: string, drawn?: DiagramLayo
   const idOf = (id: string) => ids.get(id) ?? id
 
   // A card stuck on another (a sticky note, a port: J109) says on which.
-  const stuck = (id: string) => view.attached?.[id]
+  const stuck = (id: string) => stuckTo(view, id)
   // A constraint on a connection (#42) is named by its relationship there, not by its id.
   const element = ({ parent: _parent, icons: _icons, sources: _sources, ...rest }: ModelObject): DiagramElement => {
     const { connection: _connection, ...uml } = rest.uml ?? { metaclass: 'Class' }
@@ -3751,7 +3752,7 @@ function importDeployment(ws: Workspace, view: View, diagram: Diagram, places: R
   // The outermost elements on the open diagram, each at its place when that is free.
   let open = findView(result, view.id)!
   for (const element of diagram.elements.filter((e) => e.inside === undefined)) {
-    const at = places[element.id]
+    const at = ownOf(places, element.id)
     open = place(open, ids.get(element.id)!, at && isFree(open, at) ? at : undefined)
   }
   result = { ...result, views: replaceView(result, open) }
@@ -3962,7 +3963,7 @@ export function importDiagram(
     }
     // A port on its box's border where the file has it, or on the frame (J109); one the file
     // places nowhere and no other view shows, on the side its connectors go to (#44).
-    const elsewhere = (port: ModelObject) => result.views.some((v) => v.attached?.[port.id] === port.parent && isPlaced(v, port.id) && isPlaced(v, port.parent!))
+    const elsewhere = (port: ModelObject) => result.views.some((v) => stuckTo(v, port.id) === port.parent && isPlaced(v, port.id) && isPlaced(v, port.parent!))
     const free = objects.filter((object) => isPort(object) && object.parent !== undefined && !isPlaced(shown, object.id) && point(object.id) === undefined && !elsewhere(object))
     shown = importedPorts(result, withPorts(result, shown, point), free)
     // A flow shows no connection of the model (J13).
@@ -3972,7 +3973,7 @@ export function importDiagram(
     return { ...shown, connections: [...shown.connections, ...added] }
   }
   // A class diagram brought onto a view without a notation makes it one: its export writes it back so.
-  const shown = show(view, (id) => places[byNew.get(id) ?? ''])
+  const shown = show(view, (id) => ownOf(places, byNew.get(id) ?? ''))
   result = { ...result, views: replaceView(result, diagram.notation !== undefined && view.notation === undefined && !view.flow ? { ...shown, notation: diagram.notation } : shown) }
   // The frames of the file (#44: D2's partitions), frames of the view around the same cards, each
   // of its style, one inside another: the innermost made first, so that the one around it, made
@@ -4017,7 +4018,7 @@ export function importDiagram(
     if (opened?.notation === 'sysmlGeneral' && connectsParts(result, holder)) result = { ...result, views: replaceView(result, { ...opened, notation: 'sysmlInterconnection' }) }
     const inside = findViewInside(result, holder)
     // At the places given for what stands in it (SysML 2/10: its layout annotation, or arranged), else where there is room.
-    if (inside) result = { ...result, views: replaceView(result, show(inside, (id) => insidePlaces[byNew.get(id) ?? ''], holder)) }
+    if (inside) result = { ...result, views: replaceView(result, show(inside, (id) => ownOf(insidePlaces, byNew.get(id) ?? ''), holder)) }
     // The regions of a composite state (J105): a frame each on the view inside it.
     const regions = new Map<string, string[]>()
     for (const element of diagram.elements) {
@@ -4594,7 +4595,7 @@ function ancestors(ws: Workspace, objectId: string | undefined): ModelObject[] {
  */
 function isFree(view: View, position: Point, except?: string, ofSize?: Size): boolean {
   // A note stuck on a card may lie anywhere.
-  if (except !== undefined && view.attached?.[except] !== undefined) return true
+  if (except !== undefined && stuckTo(view, except) !== undefined) return true
   const size = ofSize ?? (except === undefined ? CARD : cardSize(view, except))
   return isFreeOf(view, position, size, new Set(except === undefined ? [] : [except]))
 }
@@ -4603,7 +4604,7 @@ function isFree(view: View, position: Point, except?: string, ofSize?: Size): bo
 function isFreeOf(view: View, position: Point, size: Size, except: ReadonlySet<string>): boolean {
   // A note stuck on a card is in nobody's way.
   return Object.entries(view.positions).every(
-    ([id, other]) => except.has(id) || view.attached?.[id] !== undefined || apart(position, size, other, cardSize(view, id)),
+    ([id, other]) => except.has(id) || stuckTo(view, id) !== undefined || apart(position, size, other, cardSize(view, id)),
   )
 }
 
@@ -4689,7 +4690,7 @@ export function placeEach(view: View, cards: readonly { id: string; at?: Point; 
   // among all): each card in the cells its box with the gap round it covers. A note stuck on a
   // card is in nobody's way.
   const near = new PlacedCards()
-  for (const [id, at] of Object.entries(positions)) if (view.attached?.[id] === undefined) near.put(id, at, cardSize(work, id))
+  for (const [id, at] of Object.entries(positions)) if (stuckTo(view, id) === undefined) near.put(id, at, cardSize(work, id))
   const free = (at: Point, size: Size) => near.around(at, size).every(([, otherAt, otherSize]) => apart(at, size, otherAt, otherSize))
   const frames = view.groups?.length ? [...frameBoxes(view).values()] : []
   let count = Object.keys(positions).length
@@ -4711,7 +4712,7 @@ export function placeEach(view: View, cards: readonly { id: string; at?: Point; 
       if (card.size.width === CARD.width && card.size.height === CARD.height) delete sizes[card.id]
       else sizes[card.id] = { width: card.size.width, height: card.size.height }
     }
-    if (view.attached?.[card.id] === undefined && card.asDrawn !== true) near.put(card.id, to, cardSize(work, card.id))
+    if (stuckTo(view, card.id) === undefined && card.asDrawn !== true) near.put(card.id, to, cardSize(work, card.id))
   }
   // As `place` leaves it: the sizes last once a card brought one, and none when there are none.
   if (!sized) return { ...view, positions }
@@ -4769,6 +4770,9 @@ function replaceView(ws: Workspace, view: View): View[] {
 function isPlaced(view: View, objectId: string): boolean {
   return Object.hasOwn(view.positions, objectId)
 }
+
+/** The box a port or a sticky note is stuck on in a view, if on any. */
+const stuckTo = (view: View, id: string): string | undefined => ownOf(view.attached, id)
 
 function uniqueId(name: string, taken: Set<string>): string {
   let base = name.replace(/[^A-Za-z0-9_]/g, '') || 'element'

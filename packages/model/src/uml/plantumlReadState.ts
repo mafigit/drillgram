@@ -9,6 +9,7 @@ import { Board, cannotRead, fillOf, plainText, readName, readTail } from './plan
 import type { ReadElement } from './plantumlReadParts'
 import { linkReader } from './plantumlReadLinks'
 import { readNote } from './plantumlReadNotes'
+import { tableOf } from '../own'
 
 // A PlantUML state diagram (plantuml.com/state-diagram) read for the import, true to its input:
 //
@@ -32,7 +33,7 @@ import { readNote } from './plantumlReadNotes'
 const WHAT = 'state diagram'
 
 /** What a stereotype of a state says it is, beyond a state. */
-const PSEUDOSTATE: Record<string, PseudostateKind | 'final'> = {
+const PSEUDOSTATE: Record<string, PseudostateKind | 'final'> = tableOf({
   choice: 'choice',
   fork: 'fork',
   join: 'join',
@@ -43,7 +44,7 @@ const PSEUDOSTATE: Record<string, PseudostateKind | 'final'> = {
   start: 'initial',
   end: 'final',
   terminate: 'terminate',
-}
+})
 
 /** The outline of a box around states, by its keyword. */
 const GROUP_SHAPE: Record<string, BoxShape | undefined> = { package: 'folder', folder: 'folder', node: 'cube', cloud: 'cloud', database: 'cylinder' }

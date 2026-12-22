@@ -602,11 +602,12 @@ Ported in slice 4a (`bring.rs`): `load_example`, `gather_workspaces` and `update
 and the history's words for what a gather added, changed and deleted.
 
 Ported in slice 4b (`checks/`, one file to a subject): `check_diagram` with the rules of C4, UML
-and SysML v2 and those of a profile, which `apply_stereotype` answers with too. OCL's are left:
-`checks/ocl.rs` has the reference's `OclRuntime` as two functions that answer `{unported}`,
-`constraint_hints` (a workspace with a constraint, where OCL's rule set is on) and
-`stereotype_hints` (a box with a stereotype that has one); fill in those two and nothing else
-changes. No rule needs the SysML text's parser. Also `{unported}`: a type looked for among owners
+and SysML v2 and those of a profile, which `apply_stereotype` answers with too. OCL's are what
+`src/ocl/` finds, in words (`checks/ocl.rs`): `constraint_hints` of the workspace's constraints,
+`stereotype_hints` of a stereotype's on the boxes that have it, all of them checked at once; past
+OCL's limits the whole check is `{unported}` with OCL's reason. They are checked on the workspaces
+the model's tests check, as they are and with other texts written into them, every rule and every
+way to say it. No rule needs the SysML text's parser. Also `{unported}`: a type looked for among owners
 that run round, where the reference never comes back, and a metaclass or a tag's type named like a
 member of `Object.prototype`.
 

@@ -11,6 +11,7 @@ use super::uml::{called, uml_of};
 use super::{RuleSet, ignored};
 use crate::js;
 use crate::model::Workspace;
+use crate::ocl::check::Applied as Constrained;
 use crate::session::Fault;
 use crate::session::diagram::{applied_at, is_uml_metaclass, specializes, stereotype_for};
 use crate::session::read::{Profile, Stereotype, profiles_of};
@@ -58,16 +59,20 @@ pub(super) fn check(uml: &Layer) -> Result<Vec<Hint>, Fault> {
     let applied = applications(uml.ws, uml.objects.iter(), &profiles);
     let mut hints = of_applications(uml.ws, &applied, &profiles)?;
     hints.extend(profile_metaclass(uml));
+    let mut constrained = Vec::new();
     for one in &applied {
         for specification in &one.stereotype.constraints {
-            hints.extend(ocl::stereotype_hints(
-                uml.ws,
-                one.object.id(),
-                one.stereotype,
+            let Value::String(specification) = specification else {
+                return Err(Fault::Unported("a constraint whose OCL is no text".into()));
+            };
+            constrained.push(Constrained {
+                object: one.object.id(),
+                stereotype: one.stereotype,
                 specification,
-            )?);
+            });
         }
     }
+    hints.extend(ocl::stereotype_hints(uml.ws, &constrained)?);
     Ok(hints)
 }
 

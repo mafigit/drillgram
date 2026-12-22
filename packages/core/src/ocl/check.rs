@@ -186,22 +186,20 @@ struct Checks<'h, 'w> {
     stereotypes: HashMap<String, Rc<Vec<Definition>>>,
 }
 
-/// Every constraint of a workspace checked (`checkConstraints`), in the order of the model.
-pub(crate) fn check_constraints(ws: &Workspace) -> Result<Vec<Json>, Stop> {
+/// The constraints of a workspace as they were read, in the order of the model: what an answer about
+/// each starts with, and its declarations, or why it has none.
+type Read<'w> = Vec<(Fields, Result<Vec<Declared<'w>>, Json>)>;
+
+/// Each constraint's text and contexts.
+fn read_constraints(ws: &Workspace) -> Result<Read<'_>, Stop> {
     let constraints: Vec<&ModelObject> = ws
         .model
         .objects
         .iter()
         .filter(|o| metaclass(o.uml.as_ref()) == Some("Constraint"))
         .collect();
-    if constraints.is_empty() {
-        return Ok(Vec::new());
-    }
-    let host = Host::new(ws)?;
-    // First each constraint's text and contexts; then the definitions all of them read; then what
-    // each says.
     let mut texts: HashMap<&str, Result<Rc<Document>, Problem>> = HashMap::new();
-    let mut read: Vec<(Fields, Result<Vec<Declared>, Json>)> = Vec::new();
+    let mut read = Read::new();
     for constraint in constraints {
         let specification = constraint
             .uml
@@ -239,10 +237,26 @@ pub(crate) fn check_constraints(ws: &Workspace) -> Result<Vec<Json>, Stop> {
         };
         read.push((base, declarations));
     }
-    let declarations: Vec<Declared> = read
-        .iter()
+    Ok(read)
+}
+
+/// The declarations of the constraints that have some.
+fn declarations_of<'w>(read: &Read<'w>) -> Vec<Declared<'w>> {
+    read.iter()
         .flat_map(|(_, declared)| declared.iter().flatten().cloned())
-        .collect();
+        .collect()
+}
+
+/// Every constraint of a workspace checked (`checkConstraints`), in the order of the model.
+pub(crate) fn check_constraints(ws: &Workspace) -> Result<Vec<Json>, Stop> {
+    // First each constraint's text and contexts; then the definitions all of them read; then what
+    // each says.
+    let read = read_constraints(ws)?;
+    if read.is_empty() {
+        return Ok(Vec::new());
+    }
+    let host = Host::new(ws)?;
+    let declarations = declarations_of(&read);
     let Definitions {
         instances,
         elements,
@@ -314,32 +328,84 @@ pub(crate) fn check_constraints(ws: &Workspace) -> Result<Vec<Json>, Stop> {
     Ok(said)
 }
 
+/// A stereotype a box has and one of its constraints, to be checked on that box.
+pub(crate) struct Applied<'a> {
+    pub object: &'a str,
+    pub stereotype: &'a Stereotype,
+    pub specification: &'a str,
+}
+
+/// What each constraint of a stereotype says of the box that has it (`checkStereotypeConstraint`):
+/// of each invariant, whatever context the text names, as the stereotype's instance on that box,
+/// with what the stereotype's definitions define; those of a metaclass are not laid over it.
+/// Nothing for a text that does not parse.
+pub(crate) fn check_applied(ws: &Workspace, asked: &[Applied]) -> Result<Vec<Vec<Json>>, Stop> {
+    if asked.is_empty() {
+        return Ok(Vec::new());
+    }
+    let host = Host::new(ws)?;
+    let declarations = declarations_of(&read_constraints(ws)?);
+    let defined = definitions_of(&host, &declarations)?.stereotypes;
+    let checks = Checks {
+        host: &host,
+        instances: World::Instances,
+        elements: World::Elements,
+        stereotypes: defined
+            .into_iter()
+            .map(|(id, of)| (id, shared(of)))
+            .collect(),
+    };
+    asked.iter().map(|one| checks.of_applied(one)).collect()
+}
+
 impl Checks<'_, '_> {
+    fn of_applied(&self, asked: &Applied) -> Result<Vec<Json>, Stop> {
+        let (host, world) = (self.host, self.elements);
+        let document = match parse_document(asked.specification) {
+            Ok(document) => document,
+            Err(Unread::Problem(_)) => return Ok(Vec::new()),
+            Err(Unread::Stop(stop)) => return Err(stop),
+        };
+        let of = object_of(host.ws, asked.object).zip(host.by_id(world, asked.object));
+        let Some((of, element)) = of else {
+            return Ok(Vec::new());
+        };
+        let definitions = self.stereotypes.get(&asked.stereotype.id);
+        let definitions = definitions.cloned().unwrap_or_default();
+        let stereotype = Rc::new(asked.stereotype.clone());
+        let applied = host.applied(element, of, stereotype, definitions, world);
+        let clauses = document.contexts.iter().flat_map(|one| &one.clauses);
+        clauses
+            .filter(|clause| clause.kind == ClauseKind::Inv)
+            .map(|clause| self.judge(&document, clause, &applied, world, asked.object))
+            .collect()
+    }
+
     fn value(
         &self,
-        declared: &Declared,
+        document: &Document,
         clause: &Clause,
         of: &Object,
         world: World,
     ) -> Result<Value, Stop> {
-        let clause_text = declared.document.text(clause.expression).len() as u64;
+        let clause_text = document.text(clause.expression).len() as u64;
         self.host.spend(limits::RESULT + clause_text)?;
         let of = Value::Object(of.clone());
         self.host
-            .run(&declared.document, clause.expression, of, &[], world, 0)
+            .run(document, clause.expression, of, &[], world, 0)
     }
 
     /// What a clause says of `self`, as a result.
     fn judge(
         &self,
-        declared: &Declared,
+        document: &Document,
         clause: &Clause,
         of: &Object,
         world: World,
         element: &str,
     ) -> Result<Json, Stop> {
-        let mut said = result(element, &declared.document, clause);
-        let value = self.value(declared, clause, of, world)?;
+        let mut said = result(element, document, clause);
+        let value = self.value(document, clause, of, world)?;
         outcome(&mut said, self.host.truth(&value)?);
         Ok(said.into())
     }
@@ -358,7 +424,7 @@ impl Checks<'_, '_> {
         if matches!(slot, Value::Undefined | Value::Null) {
             return Ok(None);
         }
-        let value = self.value(declared, clause, of, self.instances)?;
+        let value = self.value(&declared.document, clause, of, self.instances)?;
         let mut said = result(&host.id_of(of), &declared.document, clause);
         said.insert("derivation".into(), json!({ "property": &**property }));
         let judged = match (&slot, &value) {
@@ -398,7 +464,7 @@ impl Checks<'_, '_> {
                 for clause in declared.clauses(ClauseKind::Inv) {
                     for object in &all {
                         let id = host.id_of(object);
-                        results.push(self.judge(declared, clause, object, world, &id)?);
+                        results.push(self.judge(&declared.document, clause, object, world, &id)?);
                     }
                 }
                 if context.level == Level::Instances
@@ -419,7 +485,13 @@ impl Checks<'_, '_> {
                     .and_then(|id| Some((id, host.by_id(world, id)?)));
                 if let Some((id, element)) = element {
                     for clause in declared.clauses(ClauseKind::Inv) {
-                        results.push(self.judge(declared, clause, &element, world, id)?);
+                        results.push(self.judge(
+                            &declared.document,
+                            clause,
+                            &element,
+                            world,
+                            id,
+                        )?);
                     }
                 }
             }
@@ -465,7 +537,7 @@ impl Checks<'_, '_> {
             };
             let applied = host.applied(element, of, stereotype.clone(), definitions.clone(), world);
             for clause in declared.clauses(ClauseKind::Inv) {
-                results.push(self.judge(declared, clause, &applied, world, &of.id)?);
+                results.push(self.judge(&declared.document, clause, &applied, world, &of.id)?);
             }
         }
         Ok(())

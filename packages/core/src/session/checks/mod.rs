@@ -3,8 +3,8 @@
 //! library and the lines between two of them. It is on while the workspace uses its shapes, and the
 //! workspace can switch it off. A hint never refuses an edit, and can be ignored where it is.
 //!
-//! One file per rule set, or per group of its rules as the reference has them. OCL's rules need its
-//! parser and evaluator, which the core does not have yet: `ocl.rs` is where they come in.
+//! One file per rule set, or per group of its rules as the reference has them. OCL's are what
+//! `crate::ocl` finds, in words (`ocl.rs`).
 
 mod c4;
 mod ocl;

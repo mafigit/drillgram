@@ -2718,6 +2718,136 @@
     }
   },
   {
+    "name": "drag_boxes",
+    "description": "Drag visible boxes as a person does in the editor and let each go at x, y (its top-left corner, canvas pixels): each lands where the editor lands it, the free place on the grid nearest to it, clear of the other cards and of frames; all in one change. Refused when a frame would then run over a card not in it. Says where each landed.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "moves": {
+          "minItems": 1,
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "box_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "x": {
+                "type": "number",
+                "minimum": -1000000,
+                "maximum": 1000000
+              },
+              "y": {
+                "type": "number",
+                "minimum": -1000000,
+                "maximum": 1000000
+              }
+            },
+            "required": [
+              "box_id",
+              "x",
+              "y"
+            ]
+          }
+        }
+      },
+      "required": [
+        "moves"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "where_box_lands",
+    "description": "Where a visible box would land were it dragged alone and let go at x, y (its top-left corner, canvas pixels), as drag_boxes lands it. Changes nothing.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "box_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "x": {
+          "type": "number",
+          "minimum": -1000000,
+          "maximum": 1000000
+        },
+        "y": {
+          "type": "number",
+          "minimum": -1000000,
+          "maximum": 1000000
+        }
+      },
+      "required": [
+        "box_id",
+        "x",
+        "y"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "pull_box",
+    "description": "Pull the corners or sides of a visible box's card, as a person does with its handles, to the box x, y, width, height (canvas pixels): the sides that moved land on the grid, the others stay, and the card is never smaller than its text. Refused when it would then reach into another card or take a frame over one.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "box_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "x": {
+          "type": "number",
+          "minimum": -1000000,
+          "maximum": 1000000
+        },
+        "y": {
+          "type": "number",
+          "minimum": -1000000,
+          "maximum": 1000000
+        },
+        "width": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 5000
+        },
+        "height": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 5000
+        }
+      },
+      "required": [
+        "box_id",
+        "x",
+        "y",
+        "width",
+        "height"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
     "name": "search_icons",
     "description": "Search the icons by name or title: the app's own, the workspace's custom icons and the custom sets of the user's libraries (this browser's, the space's). Each says where it is (app, workspace, browser or space) and a custom one its set, licence and author. Use returned names in set_box_icons.",
     "inputSchema": {

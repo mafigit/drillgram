@@ -5,7 +5,7 @@ import { frameLinesOf } from '../scene/frameLines'
 import { drawnViewOf, keyOfScene, sceneOfView, viewPartsOf } from '../scene/scene'
 import { arrangedView } from './arrange'
 import { addBoxEvent, editBoxEvent } from './boxes'
-import { bringDiagram, bringDrawio, bringExcalidraw, bringPlantUml, bringSysml, bringXmi } from './imports'
+import { bringDiagram, bringDrawio, bringExcalidraw, bringPlantUml, bringSysml, bringXmi, fitsInRoom } from './imports'
 import type { Importing } from './imports'
 import { copyPlacements, fitsAt } from './places'
 import { agentStoreOf, openedOf, sceneInputOf, viewAfterTravel } from './session'
@@ -99,6 +99,19 @@ export function sessionEditor(session: Session, platform: Platform): AgentEditor
       if (store.workspace.value !== before && !(await saved)) throw new Error('Drillgram could not save the arrangement.')
     },
     fits: (id, size) => fitsAt(opened(), id, size),
+    landing: () => {
+      const { ws, viewId, input: given } = input()
+      const parts = viewPartsOf(ws, viewId, given)
+      const lines = { frameLines: frameLinesOf(ws, viewId, parts.cards, parts.lines), lines: parts.lines }
+      return { opened: opened(), ...lines, boundary: parts.frame, enclosure: parts.enclosure, labelSize: platform.labelSize, engine: platform.engine() }
+    },
+    cardFits: (id, size) => {
+      const object = opened().workspace.model.objects.find((o) => o.id === id)
+      if (!object) return true
+      const { name, kind, description, technology, external, shape, columns, uml } = object
+      const text = { name, kind, description, technology, external, shape, columns, uml, icons: object.icons?.length ?? 0 }
+      return (platform.cardFits ?? fitsInRoom(platform.cardRoom))(text, size)
+    },
     importDiagram: (diagram, signal) => bringDiagram(importing, diagram, signal),
     importXmi: (text, signal) => bringXmi(importing, text, signal),
     importExcalidraw: (text, signal) => bringExcalidraw(importing, text, signal),

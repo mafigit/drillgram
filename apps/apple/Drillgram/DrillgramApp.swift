@@ -84,7 +84,7 @@ struct WorkspaceScreen: View {
         if let scene {
           Canvas(scene: scene, inPlace: inPlace, kind: shown?.kinds[view], selected: $selected, fits: fits, reveal: reveal, played: played,
                  panel: shown?.kinds[view] == "flow" ? panel : nil,
-                 undo: undo, step: { by in
+                 undo: undo, editing: moving, step: { by in
             guard let at = playing, let count = shown?.flows[view]?.count else { return }
             playing = by == 0 ? nil : min(max(at + by, 0), count - 1)
           }, tapped: { inspectorAway = false }) { open($0) }
@@ -629,6 +629,21 @@ struct WorkspaceScreen: View {
       failed = "Cards outside the frame are deleted on their own diagram, not here."
     }
     return (session, now, nil)
+  }
+
+  /// Moving and resizing cards while editing (#105): where a card lands, how large it may be and
+  /// what a frame allows are the core's (`where_box_lands`, `drag_boxes`, `pull_box`); each drag
+  /// or pull is one change, said in the history's words, a refusal on the error card.
+  private var moving: CanvasView.Editing? {
+    guard editing, let session else { return nil }
+    return CanvasView.Editing(
+      lands: { id, at in try? await session.lands(id, at: at) },
+      drop: { moves in
+        change("drag_boxes", ["moves": moves.map { ["box_id": $0.id, "x": Double($0.at.x), "y": Double($0.at.y)] }], words: true)
+      },
+      pull: { id, frame in
+        change("pull_box", ["box_id": id, "x": Double(frame.minX), "y": Double(frame.minY), "width": Double(frame.width), "height": Double(frame.height)], words: true)
+      })
   }
 
   /// What Delete deletes, as the web's title says it.
@@ -1225,6 +1240,8 @@ struct Canvas: UIViewRepresentable {
   let panel: CGRect?
   /// The session's history as the system's undo, while the workspace may be changed.
   var undo: UndoManager? = nil
+  /// Moving and resizing cards, while the workspace may be changed.
+  var editing: CanvasView.Editing? = nil
   /// The keys while a flow is played: -1 back, 1 on, 0 stop.
   var step: ((Int) -> Void)? = nil
   /// A tap on the canvas, whatever it selects.
@@ -1259,6 +1276,7 @@ struct Canvas: UIViewRepresentable {
     }
     view.onStep = played == nil ? nil : step
     view.history = undo
+    view.editing = editing
     if view.panel != panel { view.panel = panel }
     if context.coordinator.played != played {
       context.coordinator.played = played

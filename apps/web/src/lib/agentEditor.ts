@@ -93,6 +93,8 @@ import type { DiagramKey } from '../export/key'
 import type { AgentTool } from './agentProtocol'
 import { loadD2Reader, readDiagramText } from './pastedKind'
 import { runTutorialTool } from './agentTutorials'
+import { landed, landingPlace, pulledTo } from '../session/landing'
+import type { LandingContext } from '../session/landing'
 import type { TutorialTab } from './agentTutorials'
 
 /** The name an agent's comments go out under (J17). */
@@ -111,6 +113,10 @@ export interface AgentEditor {
   arrange: (signal: AbortSignal, boxIds?: string[], shortPaths?: boolean) => Promise<void>
   /** Whether a card may have this size at its place: clear of the opened box's frame and of frames it does not stand in. */
   fits: (boxId: string, size: { width: number; height: number }) => boolean
+  /** What a dragged card lands by (session/landing.ts): the open view, what it draws, the engine. */
+  landing: () => LandingContext
+  /** Whether a card's text shows whole at a size (the platform's `cardFits`); none where the platform cannot say. */
+  cardFits?: (boxId: string, size: { width: number; height: number }) => boolean
   importDiagram: (diagram: Diagram, signal: AbortSignal) => Promise<void>
   /** Import XMI (J114): read, brought onto the visible diagram, and what was read and left out in words. */
   importXmi: (text: string, signal: AbortSignal) => Promise<string>
@@ -662,6 +668,32 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       return commit({ type: 'objectsCopied', view: viewId, copies: editor.copies(tool.args.box_ids) }, () => ({
         boxes: editor.workspace().model.objects.filter(({ id }) => !existing.has(id)),
       }))
+    }
+    case 'drag_boxes': {
+      tool.args.moves.forEach(({ box_id }) => visible(box_id))
+      const dropped = landed(editor.landing(), tool.args.moves.map(({ box_id, x, y }) => ({ id: box_id, at: { x, y } })))
+      if ('refused' in dropped) throw new Error(dropped.refused)
+      return commit(dropped.event, () => ({
+        changed: true,
+        moved: tool.args.moves.map(({ box_id }) => ({ box_id, ...editor.view().positions[box_id]! })),
+      }))
+    }
+    case 'where_box_lands': {
+      const { box_id: id, x, y } = tool.args
+      visible(id)
+      const { x: landsX, y: landsY } = landingPlace(editor.landing(), id, { x, y })
+      return { x: landsX, y: landsY }
+    }
+    case 'pull_box': {
+      const { box_id: id, x, y, width, height } = tool.args
+      visible(id)
+      const pulled = pulledTo(editor.landing(), editor.cardFits, id, { x, y, width, height })
+      if ('same' in pulled) return { changed: false }
+      if ('refused' in pulled) throw new Error(pulled.refused)
+      const done = await commit(pulled.event)
+      // The model keeps a size that would reach into another card: then the words why.
+      if (!done.changed) throw new Error(`"${box(id).name}" would reach into another card at that size, so it keeps its size.`)
+      return done
     }
     case 'move_boxes': {
       const moves = tool.args.moves.map(({ box_id, x, y }) => {

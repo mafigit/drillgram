@@ -25,6 +25,7 @@ mod edit;
 mod icon_tools;
 mod import_diagram;
 mod import_sysml;
+mod landing;
 mod lesson;
 pub mod look;
 mod places;
@@ -54,7 +55,7 @@ pub(crate) const ROOT_VIEW_ID: &str = "landscape";
 
 /// Every tool of the reference (apps/web lib/agentTools.ts `agentTools`), in its order: the core
 /// runs them all, and js/__tests__/session.spec.ts holds the list to the reference's.
-pub const TOOLS: [&str; 104] = [
+pub const TOOLS: [&str; 107] = [
     "read_diagram",
     "read_workspace",
     "read_model_graph",
@@ -82,6 +83,9 @@ pub const TOOLS: [&str; 104] = [
     "place_box",
     "duplicate_boxes",
     "move_boxes",
+    "drag_boxes",
+    "where_box_lands",
+    "pull_box",
     "search_icons",
     "set_box_icons",
     "import_icons",
@@ -371,6 +375,9 @@ pub(crate) fn run_tool(
     }
     if tool == "import_diagram" {
         return import_diagram::import_diagram(session, measure, args, at);
+    }
+    if landing::TOOLS.contains(&tool) {
+        return landing::run(session, tool, args, at, measure);
     }
     if tool == "arrange_diagram" {
         return arrange::arrange_diagram(session, args, at, given.client, measure);
@@ -858,11 +865,13 @@ pub fn event_json(input: &str) -> String {
         Err(why) => return error(format!("no event to apply: {why}")),
     };
     let handle = asked.handle;
-    with(handle, |session| match session.commit(&asked.event, &asked.at) {
-        Ok(changed) => json!({ "changed": changed }).to_string(),
-        Err(Fault::Refused(words)) => json!({ "refused": words }).to_string(),
-        Err(Fault::Unported(why)) => json!({ "unported": why }).to_string(),
-        Err(fault) => error(format!("{fault:?}")),
+    with(handle, |session| {
+        match session.commit(&asked.event, &asked.at) {
+            Ok(changed) => json!({ "changed": changed }).to_string(),
+            Err(Fault::Refused(words)) => json!({ "refused": words }).to_string(),
+            Err(Fault::Unported(why)) => json!({ "unported": why }).to_string(),
+            Err(fault) => error(format!("{fault:?}")),
+        }
     })
     .unwrap_or_else(|| error(format!("no session {handle}")))
 }
@@ -1097,6 +1106,7 @@ mod tests {
             &compose_tool::TOOLS,
             &icon_tools::TOOLS,
             &lesson::TOOLS,
+            &landing::TOOLS,
         ]
         .concat();
         let mut tools = TOOLS.to_vec();

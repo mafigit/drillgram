@@ -41,9 +41,9 @@ use crate::sysml;
 use crate::text::{Measure, Role};
 
 /// The card the frame of the opened box stands as for the layout engine (`FRAME_CARD`).
-const FRAME_CARD: &str = "\u{0}frame";
+pub(super) const FRAME_CARD: &str = "\u{0}frame";
 /// The card the boundary around stands as (`ENCLOSURE_CARD`).
-const ENCLOSURE_CARD: &str = "\u{0}enclosure";
+pub(super) const ENCLOSURE_CARD: &str = "\u{0}enclosure";
 /// The block the lanes of an activity stand in, side by side (J106).
 const LANES: &str = "\u{0}lanes";
 /// Room around the frame's cards that its own connectors may take.
@@ -95,7 +95,7 @@ pub(super) fn engine_arrange(cards: &[Card], links: &[Link], short: bool) -> Lai
         .collect())
 }
 
-fn connection(link: &Link) -> Connection {
+pub(super) fn connection(link: &Link) -> Connection {
     Connection {
         from: link.from.clone(),
         to: link.to.clone(),
@@ -115,31 +115,33 @@ fn caught<T>(laid: Laid<Option<T>>) -> Laid<Option<T>> {
 }
 
 /// What arranging the open view works from (`ArrangeContext`).
-struct Arranging<'a> {
-    ws: &'a Workspace,
-    view: &'a View,
-    lines: Vec<ViewLine>,
-    frame_lines: Vec<FrameLine>,
+pub(super) struct Arranging<'a> {
+    pub(super) ws: &'a Workspace,
+    pub(super) view: &'a View,
+    pub(super) lines: Vec<ViewLine>,
+    pub(super) frame_lines: Vec<FrameLine>,
     /// The frame of the opened box as drawn.
-    boundary: Option<Rect>,
+    pub(super) boundary: Option<Rect>,
     /// The cards the box around the opened one holds (J96).
-    enclosure: Option<HashSet<String>>,
-    label_size: &'a dyn Fn(&str) -> Size,
-    short: bool,
+    pub(super) enclosure: Option<HashSet<String>>,
+    /// Where that box is drawn.
+    pub(super) enclosure_rect: Option<Rect>,
+    pub(super) label_size: &'a dyn Fn(&str) -> Size,
+    pub(super) short: bool,
 }
 
 impl Arranging<'_> {
-    fn is_inside(&self, id: &str) -> bool {
+    pub(super) fn is_inside(&self, id: &str) -> bool {
         holds(self.ws, self.view, id)
     }
 
     /// The size of a line's label, where it says anything.
-    fn label(&self, label: Option<&str>) -> Option<Size> {
+    pub(super) fn label(&self, label: Option<&str>) -> Option<Size> {
         label.filter(|label| !label.is_empty()).map(self.label_size)
     }
 
     /// `aroundTheFrame`: the connections around the frame, the frame one card.
-    fn around_the_frame(&self) -> Vec<Link> {
+    pub(super) fn around_the_frame(&self) -> Vec<Link> {
         let end = |id: &str| {
             if self.is_inside(id) {
                 FRAME_CARD.to_string()
@@ -860,6 +862,7 @@ pub(crate) fn arrange_diagram(
             frame_lines: frame_lines_of(ws, view, &named, &parts.lines),
             lines: parts.lines,
             boundary: parts.frame.map(|frame| frame.rect()),
+            enclosure_rect: parts.enclosure.as_ref().map(|one| one.rect),
             enclosure: parts.enclosure.map(|one| one.members.into_iter().collect()),
             label_size: &label_size,
             short,

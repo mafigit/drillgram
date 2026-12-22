@@ -77,8 +77,6 @@ import {
   interactionViewOf,
   opensOntoInteraction,
   viewOfInteraction,
-  fitsOnView,
-  groupFramesStayClear,
   cardsWithin,
   frameBoxes,
   stickyNotes,
@@ -98,7 +96,6 @@ import {
   viewsOf,
   titleParts,
   contextViewOf,
-  enclosingStaysClear,
   enclosingSwitch,
   dependencyMatrix,
   findUsages,
@@ -188,7 +185,7 @@ import { useTagLens } from '../composables/useTagLens'
 import { hiddenOf, tagColour } from '../scene/reader'
 import { linesOfView } from '../scene/lines'
 import { cardsOfView } from '../scene/cards'
-import { FRAME_CARD, boundaryLinesOf, frameLinesOf, frameRouteRequestOf, outsideOf } from '../scene/frameLines'
+import { boundaryLinesOf, frameLinesOf, frameRouteRequestOf, outsideOf } from '../scene/frameLines'
 import { boundaryOf, courseOf as courseAlong, enclosureOf, framedOf, groupFramesOf, linesInside as linesInsideOf, tethersOf } from '../scene/frames'
 import { useHints } from '../composables/useHints'
 import { useBreadcrumbRoom } from '../composables/useBreadcrumbRoom'
@@ -267,7 +264,7 @@ import { focusOf, leavingWith as leavingWithOf, movingWith } from './canvas/sele
 import type { Box } from './canvas/geometry'
 import { joins, routePath } from './canvas/routePath'
 import { routeWithClearLabels } from './canvas/routeLabels'
-import { nearestPlace } from './canvas/blockPlace'
+import { landed as landedOf, landingPlace as landingPlaceOf, pulledTo } from '../session/landing'
 import { LINES_STOP, enterLines } from './canvas/lineFocus'
 import { useCanvasKeys } from './canvas/useCanvasKeys'
 import { LINE_DASHES } from './canvas/lineStyles'
@@ -276,12 +273,12 @@ import { addBoxEvent as addBoxOf, editBoxEvent as editBoxOf } from '../session/b
 import { bringDiagram as bringDiagramOf, bringDrawio as bringDrawioOf, bringExcalidraw as bringExcalidrawOf, bringPlantUml as bringPlantUmlOf, bringSysml as bringSysmlOf, bringXmi as bringXmiOf } from '../session/imports'
 import type { Importing } from '../session/imports'
 import type { Readers } from '../session/readers'
-import { SNAP_GRID, cardsAround, copyPlacements as copyPlacementsOf, frameStaysClear as frameStaysClearOf, freePlaceNear as freePlaceNearOf, linesAmong, onTheGrid } from '../session/places'
+import { SNAP_GRID, copyPlacements as copyPlacementsOf, frameStaysClear as frameStaysClearOf, freePlaceNear as freePlaceNearOf, onTheGrid } from '../session/places'
 import type { Opened } from '../session/places'
 import { agentStoreOf, sceneInputOf, viewAfterTravel } from '../session/session'
 import type { Platform, Session } from '../session/session'
 import { sessionEditor } from '../session/editor'
-import { ENCLOSURE_CARD, aroundTheFrame as aroundTheFrameOf, arrangedView } from '../session/arrange'
+import { aroundTheFrame as aroundTheFrameOf, arrangedView } from '../session/arrange'
 import type { ArrangeContext } from '../session/arrange'
 import type { CardText } from './canvas/cardRoom'
 import { clearErrors, showError } from '../composables/useErrors'
@@ -1063,6 +1060,11 @@ function agentEditorOf(): AgentEditor {
       return seen && event.type === 'objectAdded' ? { ...event, at: seen } : event
     },
     showAdded,
+    landing: arrangeContext,
+    cardFits: (id, size) => {
+      const text = textOf(id)
+      return text === undefined || cardFits(text, size)
+    },
     arrange: asAgent(arrange),
     importDiagram: asAgent(bringDiagram),
     importXmi: asAgent(bringXmi),
@@ -2563,58 +2565,9 @@ function frameStaysClear(objectId: string, place: Point, size?: Size): boolean {
   return frameStaysClearOf(opened(), objectId, place, size)
 }
 
-/**
- * Where a dragged card lands: `nearTo` what the engine finds best, unless a frame would then run
- * over a card outside it: the frame of the opened box, or of a group (a card of the group moved
- * out, or a card outside moved in). Then the nearest place where neither the card nor a frame is
- * in the way of another card; with none near, the card stays where it is. `alone`: the card is
- * dragged by itself; cards dragged together are checked against the groups' frames together
- * (`onNodeDragStop`), where they all land.
- */
+/** Where a dragged card lands (session/landing.ts): as a session with no page lands it. */
 function landingPlace(objectId: string, wanted: Point, alone = true): Point {
-  const place = bestPlace(objectId, wanted)
-  const inside = framed.value?.isInside(objectId) ?? false
-  const clear = (at: Point) =>
-    (!inside || frameStaysClear(objectId, at)) &&
-    (!alone || groupFramesStayClear(view.value, { [objectId]: at }, noteIds.value)) &&
-    (!alone || enclosingStaysClear(workspace.value, viewId.value, { [objectId]: at }))
-  if (clear(place)) return place
-  const fits = (at: Point) => fitsOnView(workspace.value, viewId.value, objectId, at) && clear(at)
-  return nearestPlace(wanted, SNAP_GRID, fits) ?? { ...view.value.positions[objectId]! }
-}
-
-function bestPlace(objectId: string, wanted: Point): Point {
-  const fallback = { x: Math.round(wanted.x), y: Math.round(wanted.y) }
-  if (!engine.value) return fallback
-  const now = opened()
-  const cards = cardsAround(now, objectId)
-  /** The place among these cards, for the lines that run between them. */
-  const among = (others: readonly (Box & { id: string })[], lines: readonly { from: string; to: string; label?: Size }[]): Point => {
-    const ids = new Set(others.map((card) => card.id))
-    try {
-      const { x, y } = engine.value!.snap({ cards: [...others], connections: linesAmong(now, lines, (id) => ids.has(id)), moving: objectId, wanted, cellSize: SNAP_GRID })
-      return { x, y }
-    } catch (error) {
-      console.warn('The layout engine could not place the card:', error)
-      return fallback
-    }
-  }
-  // A card outside the frame lands among the other cards outside and the frame, one card; one
-  // outside the boundary around (J96) among the others and that boundary, one card.
-  const frame = boundary.value
-  const outside = framed.value && frame && !framed.value.isInside(objectId)
-  const around = enclosure.value
-  if (outside && around && !around.members.has(objectId)) {
-    const held = (id: string) => framed.value!.isInside(id) || around.members.has(id)
-    const end = (id: string) => (id === FRAME_CARD || held(id) ? ENCLOSURE_CARD : id)
-    return among(
-      [...cards.filter((card) => !held(card.id)), { id: ENCLOSURE_CARD, x: around.x, y: around.y, width: around.width, height: around.height }],
-      aroundTheFrame().map((link) => ({ ...link, from: end(link.from), to: end(link.to) })),
-    )
-  }
-  if (outside) return among([...cards.filter((card) => !framed.value!.isInside(card.id)), { id: FRAME_CARD, x: frame.x, y: frame.y, width: frame.width, height: frame.height }], aroundTheFrame())
-  // A label gets room between its two cards.
-  return among(cards, links.value.map((link) => ({ from: link.from, to: link.to, label: link.label ? labelSize(link.label) : undefined })))
+  return landingPlaceOf(arrangeContext(), objectId, wanted, alone)
 }
 
 /** The free place on the grid nearest to a wanted one, for a card that is not on the diagram yet. */
@@ -2715,19 +2668,11 @@ function onNodeDragStop({ nodes: moved }: NodeDragEvent) {
       return
     }
   }
-  // One drag is one change, however many cards went along.
-  const moves = moved.map((node) => ({
-    object: node.id,
-    to: isAttached(node.id) ? onTheGrid(node.position) : landingPlace(node.id, node.position, moved.length === 1),
-  }))
-  // Several cards: where they all land, a group's frame must not run over a card outside it.
-  // Then none of them moves, and a card says why.
-  const landed = Object.fromEntries(moves.map((move) => [move.object, move.to]))
-  if (moves.length > 1 && !(groupFramesStayClear(view.value, landed, noteIds.value) && enclosingStaysClear(workspace.value, viewId.value, landed))) {
-    showError('A frame would run over a card that is not in it there, so the cards stay where they were.')
-  } else {
-    dispatch({ type: 'objectsMoved', view: viewId.value, moves })
-  }
+  // One drag is one change, however many cards went along. Several cards: where they all land, a
+  // group's frame must not run over a card outside it; then none of them moves, and a card says why.
+  const dropped = landedOf(arrangeContext(), moved.map((node) => ({ id: node.id, at: node.position })))
+  if ('refused' in dropped) showError(dropped.refused)
+  else dispatch(dropped.event)
   // Also when nothing moved in the model (a refused place): the card goes back to where it is.
   rebuildNodes()
 }
@@ -2756,37 +2701,16 @@ function textOf(objectId: string): CardText | undefined {
 // the grid, the others stay; a card that would then reach into another one, or take its frame
 // over one outside, keeps its size and says so.
 function resizeCardTo(objectId: string, box: Point & Size) {
-  const at = view.value.positions[objectId]
-  if (!at) return
-  const was = { ...at, ...cardSize(view.value, objectId) }
-  const onGrid = (value: number) => Math.round(value / SNAP_GRID) * SNAP_GRID
-  const moved = (a: number, b: number) => Math.abs(a - b) > 0.5
-  let left = moved(box.x, was.x) ? onGrid(box.x) : was.x
-  let top = moved(box.y, was.y) ? onGrid(box.y) : was.y
-  let right = moved(box.x + box.width, was.x + was.width) ? onGrid(box.x + box.width) : was.x + was.width
-  let bottom = moved(box.y + box.height, was.y + was.height) ? onGrid(box.y + box.height) : was.y + was.height
-  // Never smaller than its text: a side pulled in goes back out a step of the grid at a time,
-  // the height first, until all of the text shows. A card already too small for it may grow.
-  const text = textOf(objectId)
-  for (let step = 0; text && step < 100; step++) {
-    const lower = bottom - top < was.height
-    const narrower = right - left < was.width
-    if (!(lower || narrower) || cardFits(text, { width: right - left, height: bottom - top })) break
-    if (lower && moved(box.y, was.y)) top -= SNAP_GRID
-    else if (lower) bottom += SNAP_GRID
-    else if (moved(box.x, was.x)) left -= SNAP_GRID
-    else right += SNAP_GRID
+  const fits = (id: string, size: Size) => {
+    const text = textOf(id)
+    return text === undefined || cardFits(text, size)
   }
-  const size = { width: right - left, height: bottom - top }
-  const to = { x: left, y: top }
-  const same = to.x === was.x && to.y === was.y && size.width === was.width && size.height === was.height
-  if (!same) {
-    const changed = { [objectId]: { ...to, ...size } }
-    if (frameStaysClear(objectId, to, size) && groupFramesStayClear(view.value, changed, noteIds.value) && enclosingStaysClear(workspace.value, viewId.value, changed)) {
-      dispatch({ type: 'cardResized', view: viewId.value, object: objectId, size, ...((to.x !== was.x || to.y !== was.y) && { to }) })
-    }
-    const now = { ...view.value.positions[objectId]!, ...cardSize(view.value, objectId) }
-    if (!frozen.value && (now.width !== size.width || now.height !== size.height)) {
+  const pulled = pulledTo(arrangeContext(), fits, objectId, box)
+  if (!('same' in pulled)) {
+    if ('event' in pulled) dispatch(pulled.event)
+    const now = cardSize(view.value, objectId)
+    const size = 'event' in pulled ? pulled.event.size : undefined
+    if (!frozen.value && (!size || now.width !== size.width || now.height !== size.height)) {
       const name = workspace.value.model.objects.find((o) => o.id === objectId)?.name ?? objectId
       showError(`"${name}" would reach into another card at that size, so it keeps its size.`)
     }

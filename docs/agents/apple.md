@@ -8,7 +8,7 @@ the core's ([core.md](core.md)).
 
 | Path | What |
 | --- | --- |
-| `core/` | `drillgram-apple-core`: `packages/core` as a static library. One C function, `dg_ask(name, request)`, a function of the core by name with UTF-8 JSON in and out, the same functions as the web's (`packages/core/js/index.ts`), the scene's among them (`scene_of_view`, `lines_of_view`, `box_shape`, #116) text layout's (`text_layout`, `text_roles`, #116) and the display list's (`display_list`, `plain_lines`, #116) and a session's (`session_open`, `session_set`, `session_state`, `session_tool`, `session_tools`, `session_kept`, `session_free`, #119; a handle, as a history's, is kept by the thread that opened it) and a step of a course (`tutorial_step`, #119; not used yet either; the course file the core needs for it and for the tutorials' tools, `pkg/courses.json` of `courses:write`, is kept by the thread it was given on), `session_shown` among them, and `session_look`, a session's camera and selection, with the canvas's rules beside it (`canvas_rule`, #119, [core.md](core.md); the app does not ask them yet), and `session_noted` and `keep_rule` for a file that keeps its changes, `session_event` for an event of the editor's own (`cardsRemoved`), `kind_details` and `deletion_impact` (#105); `dg_free` gives the answer back. The WebAssembly exports pack a pointer into 32 bits and are not used. |
+| `core/` | `drillgram-apple-core`: `packages/core` as a static library. One C function, `dg_ask(name, request)`, a function of the core by name with UTF-8 JSON in and out, the same functions as the web's (`packages/core/js/index.ts`), the scene's among them (`scene_of_view`, `lines_of_view`, `box_shape`, #116) text layout's (`text_layout`, `text_roles`, #116) and the display list's (`display_list`, `plain_lines`, #116) and a session's (`session_open`, `session_set`, `session_state`, `session_tool`, `session_tools`, `session_kept`, `session_free`, #119; a handle, as a history's, is kept by the thread that opened it) and a step of a course (`tutorial_step`, #119; not used yet either; the course file the core needs for it and for the tutorials' tools, `pkg/courses.json` of `courses:write`, is kept by the thread it was given on), `session_shown` among them, and `session_look`, a session's camera and selection, with the canvas's rules beside it (`canvas_rule`, #119, [core.md](core.md); the app does not ask them yet), and `session_noted` and `keep_rule` for a file that keeps its changes, `session_event` for an event of the editor's own (`cardsRemoved`), `kind_details` and `deletion_impact` (#105), and the session's tools `drag_boxes`, `where_box_lands` and `pull_box` for moving and resizing; `dg_free` gives the answer back. The WebAssembly exports pack a pointer into 32 bits and are not used. |
 | `bin/build-core` | Builds `build/DrillgramCore.xcframework` (iPad, its simulator, the Mac). Not committed. |
 | `bin/icons` | Puts the web's icons and their notice into `build/icons` (`icons.mjs`). Not committed. |
 | `DrillgramKit/` | Swift package. `Core` asks the core (an event, a drill into a box, the breadcrumb, a workspace's file read and its log played); `Session` is a session of the core, the app's way to it; `Search` what the search finds; `Lens` how the reader looks; `Export` a view as PNG and PDF; `Minimap` the minimap's rules; `Session.Step` and `Scene.route` what playing a flow reads; `Workspace` keeps the JSON as the core wrote it and reads some fields; `Scene` is what a view shows and what a tap finds; `Picture` reads the core's display list into paths, colours and Core Text runs, `Painter` paints it on a `Surface` (a Core Graphics context, or a test's record of the calls); `Faces` the fonts, `Palette` and `Theme` the colours, `SVGPath` a path's `d`, `Icon` an icon's SVG and `Icons` the icons the app carries; `CanvasView` shows it in tiles. |
@@ -310,6 +310,25 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   left off instead (`leave_off_view`, the web's J94 words); one that stays after the delete is
   said on the error card in the web's words. The history's sentence of the change is said after
   it ('Deleted "Ad Network"', J151).
+- Moving and resizing (#105, the web's J26, J68, J174): while editing, a selected card is dragged
+  by a finger, the Pencil or the pointer (one `UIPanGestureRecognizer` on the tiles, which the
+  scroll view's pan waits for); a finger on anything not selected pans. Shift or Command and a tap
+  select a card beside the one selected, and a drag on any of them moves them all (`Moving.moved`:
+  the plainest rule, the core's `acts` is not asked yet). The handles at the corners of the one
+  card selected resize it; a handle reaches 22 points round its corner, never more than a quarter
+  of the card, so on a card small on the screen a drag in it moves it. Where cards land, how large
+  a card may be and what a frame allows are the core's: `drag_boxes` and `pull_box`, tools of the
+  session the web's editor runs too (session/landing.ts), each one change, said in the history's
+  words ('Moved "Ad Network"'), a refusal on the error card in the editor's words. While the hand
+  moves, outlines of the cards and the lines to them follow on layers over the tiles, and where the
+  one card would land is asked of the core (`where_box_lands`), one ask at a time; no tile is drawn
+  until the change is made. The way of a drag is measured from where the finger went down
+  (`shouldReceive`): the pan's own translation leaves out the 10 points before it begins. Shift and
+  an arrow key move the selected cards a step of the grid (20), as the web's J174; VoiceOver's
+  actions on a selected card: "Move left", "Move right", "Move up", "Move down", and on the one
+  selected "Wider", "Narrower", "Taller", "Shorter". `MoveJourney` drags, pans, pulls and moves by
+  the keys on the iPad; a view fitted and untouched is fitted again after the change, so it
+  compares places in units of another card, not of the screen.
 - Undo and Redo (the bar, ⌘Z, ⇧⌘Z; `move_history`) are disabled while locked, at the floor of
   undo and at the end of the history, and say what they did in the history's words
   (`read_history`): 'Undid: Edited "Customer"' (J125), a note under the bar for 5 seconds,

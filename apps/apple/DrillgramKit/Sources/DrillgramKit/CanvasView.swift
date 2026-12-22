@@ -33,6 +33,18 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
         recognizer.delegate = self
         content.addGestureRecognizer(recognizer)
       }
+      // A selected card dragged, or a handle of it pulled, by a finger, the Pencil or the pointer;
+      // anywhere else a finger pans, as the scroll view waits for this one to say no.
+      let moving = UIPanGestureRecognizer(target: self, action: #selector(dragged))
+      moving.allowedTouchTypes = [UITouch.TouchType.direct, .pencil, .indirectPointer].map { NSNumber(value: $0.rawValue) }
+      moving.maximumNumberOfTouches = 1
+      moving.delegate = self
+      content.addGestureRecognizer(moving)
+      movingRecognizer = moving
+      scroll.panGestureRecognizer.require(toFail: moving)
+      dragging = nil
+      clearDrag()
+      content.actions = { [weak self] id in self?.actions(for: id) ?? [] }
       scroll.addSubview(content)
       scroll.contentSize = newValue.bounds.size
       fitted = false
@@ -60,6 +72,42 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   /// While a flow is played: the veil that steps back all but the step, and the dots on its line.
   private var playVeil: CAShapeLayer?
   private var playDots: CAShapeLayer?
+
+  /// Moving and resizing (#105): what the canvas asks of the core while the workspace may be
+  /// changed; none while it is locked.
+  public struct Editing {
+    /// Where a card dragged alone would land were it let go at a place (`where_box_lands`).
+    public var lands: (String, CGPoint) async -> CGPoint?
+    /// Cards let go, each at its place (`drag_boxes`): one change.
+    public var drop: ([(id: String, at: CGPoint)]) -> Void
+    /// A card's handles pulled to a frame (`pull_box`).
+    public var pull: (String, CGRect) -> Void
+    public init(lands: @escaping (String, CGPoint) async -> CGPoint?, drop: @escaping ([(id: String, at: CGPoint)]) -> Void, pull: @escaping (String, CGRect) -> Void) {
+      (self.lands, self.drop, self.pull) = (lands, drop, pull)
+    }
+  }
+
+  public var editing: Editing? {
+    didSet { if (editing == nil) != (oldValue == nil) { showHandles(); content.updateElements(); if editing == nil { besides = []; markBesides() } } }
+  }
+
+  /// Cards selected beside the one selected (Shift or Command and a tap): a drag moves them all.
+  public private(set) var besides: [String] = []
+  /// What a drag does while it lasts: the cards it moves, or the corner of a card it pulls.
+  private enum Drag { case move([String]), pull(String, Moving.Corner) }
+  private var dragging: Drag?
+  private weak var movingRecognizer: UIPanGestureRecognizer?
+  /// Where the finger of a drag went down, in the canvas's units.
+  private var downAt: CGPoint?
+  /// What a drag shows over the tiles: the outlines where the hand has them, the lines to them, where the one card would land.
+  private var dragOutline: CAShapeLayer?
+  private var dragLines: CAShapeLayer?
+  private var landing: CAShapeLayer?
+  private var handles: CAShapeLayer?
+  private var besideRings: CAShapeLayer?
+  /// The landing asked for and not answered yet, and the place asked for after it.
+  private var asking = false
+  private var askNext: (String, CGPoint)?
 
   /// A panel over the canvas, in its points (a flow's steps): a fit keeps the cards clear of it,
   /// as the web fits a flow beside its list of steps.
@@ -201,6 +249,13 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     onTap?()
     let at = tap.location(in: content)
     let hit = scene.hit(CGPoint(x: at.x + scene.bounds.minX, y: at.y + scene.bounds.minY))
+    // With Shift or Command a card joins those selected, or leaves them, as the web's (J2).
+    if editing != nil, !tap.modifierFlags.intersection([.shift, .command]).isEmpty, case .card(let id) = hit, case .card = selected {
+      besides = besides.contains(id) ? besides.filter { $0 != id } : besides + [id]
+      if case .card(let first) = selected, first == id { besides.removeAll { $0 == id } }
+      markBesides()
+      return
+    }
     select(hit)
   }
 
@@ -234,12 +289,33 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   public override var undoManager: UndoManager? { history ?? super.undoManager }
 
   public override var keyCommands: [UIKeyCommand]? {
-    guard onStep != nil else { return nil }
-    return [UIKeyCommand.inputLeftArrow, UIKeyCommand.inputRightArrow].map { input in
-      let command = UIKeyCommand(input: input, modifierFlags: [], action: #selector(stepped))
-      command.wantsPriorityOverSystemBehavior = true
-      return command
+    var commands: [UIKeyCommand] = []
+    if onStep != nil {
+      commands += [UIKeyCommand.inputLeftArrow, UIKeyCommand.inputRightArrow].map { input in
+        let command = UIKeyCommand(input: input, modifierFlags: [], action: #selector(stepped))
+        command.wantsPriorityOverSystemBehavior = true
+        return command
+      }
     }
+    // Shift and an arrow key move the selected cards a step of the grid, as the web's (J174).
+    if editing != nil, case .card = selected {
+      commands += [UIKeyCommand.inputLeftArrow, UIKeyCommand.inputRightArrow, UIKeyCommand.inputUpArrow, UIKeyCommand.inputDownArrow].map { input in
+        let command = UIKeyCommand(title: "Move", action: #selector(nudged), input: input, modifierFlags: .shift)
+        command.wantsPriorityOverSystemBehavior = true
+        return command
+      }
+    }
+    return commands.isEmpty ? nil : commands
+  }
+
+  @objc private func nudged(_ command: UIKeyCommand) {
+    let by: CGSize = switch command.input {
+    case UIKeyCommand.inputLeftArrow: CGSize(width: -Moving.step, height: 0)
+    case UIKeyCommand.inputRightArrow: CGSize(width: Moving.step, height: 0)
+    case UIKeyCommand.inputUpArrow: CGSize(width: 0, height: -Moving.step)
+    default: CGSize(width: 0, height: Moving.step)
+    }
+    nudge(by: by)
   }
 
   @objc private func stepped(_ command: UIKeyCommand) {
@@ -317,7 +393,9 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   public func select(_ hit: Scene.Hit?, telling: Bool = true) {
     let before = content.state.selected
     content.state.selected = hit
+    if hit != before { besides = []; markBesides() }
     content.updateElements()
+    showHandles()
     if hit != before {
       updateMinimap()
       mark(hit, motion: Motion(reduced: UIAccessibility.isReduceMotionEnabled))
@@ -583,6 +661,9 @@ final class Tiles: UIView {
   private var elements: [Scene.Hit: UIAccessibilityElement] = [:]
   /// The cards of the step of a flow being played, and its number.
   var played: (cards: Set<String>, step: Int)?
+  /// VoiceOver's actions on a card (moving and resizing), and the cards selected beside the one.
+  var actions: ((String) -> [UIAccessibilityCustomAction])?
+  var besides: Set<String> = []
 
   /// Read on the threads that draw tiles, set on the main thread.
   nonisolated var state: State {
@@ -656,8 +737,12 @@ final class Tiles: UIView {
   func updateElements() {
     let selected = state.selected
     for (id, element) in elements {
-      element.accessibilityTraits = id == selected ? [.button, .selected] : .button
-      if case .card(let card) = id { element.accessibilityValue = played.flatMap { $0.cards.contains(card) ? "In step \($0.step)" : nil } }
+      let chosen = id == selected || { if case .card(let card) = id { besides.contains(card) } else { false } }()
+      element.accessibilityTraits = chosen ? [.button, .selected] : .button
+      if case .card(let card) = id {
+        element.accessibilityValue = played.flatMap { $0.cards.contains(card) ? "In step \($0.step)" : nil }
+        element.accessibilityCustomActions = actions?(card) ?? []
+      }
     }
   }
 }
@@ -786,6 +871,205 @@ final class MinimapView: UIView {
     let x = a.converted(to: space, intent: .defaultIntent, options: nil)?.components ?? [0, 0, 0, 1]
     let y = b.converted(to: space, intent: .defaultIntent, options: nil)?.components ?? [1, 1, 1, 1]
     return CGColor(colorSpace: space, components: (0..<3).map { x[$0] * part + y[$0] * (1 - part) } + [1])!
+  }
+}
+#endif
+
+#if canImport(UIKit)
+extension CanvasView {
+  /// The cards selected, the one first.
+  var selectedCards: [String] {
+    guard case .card(let first) = selected else { return [] }
+    return [first] + besides.filter { $0 != first }
+  }
+
+  private func card(_ id: String) -> Scene.Card? { scene.cards.first { $0.id == id } }
+
+  /// A point of the canvas in the scene's units.
+  private func inScene(_ point: CGPoint) -> CGPoint { CGPoint(x: point.x + scene.bounds.minX, y: point.y + scene.bounds.minY) }
+
+  /// The reach of a handle round its corner, in the scene's units: 22 points on the screen.
+  private var reach: CGFloat { 22 / max(scroll.zoomScale, 0.01) }
+
+  public override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+    guard recognizer === movingRecognizer, let pan = recognizer as? UIPanGestureRecognizer else { return true }
+    guard editing != nil else { return false }
+    // Where the finger went down: the pan begins some points after.
+    let at = inScene(downAt ?? pan.location(in: content))
+    let chosen = selectedCards
+    // A handle reaches 22 points round its corner, never more than a quarter of the card: on a
+    // card small on the screen a drag in it moves it.
+    if chosen.count == 1, let one = card(chosen[0]), let corner = Moving.corner(at: at, of: one.frame, reach: min(reach, min(one.frame.width, one.frame.height) / 4)) {
+      dragging = .pull(one.id, corner)
+      return true
+    }
+    guard case .card(let id) = scene.hit(at), !Moving.moved(by: id, selected: chosen).isEmpty else { return false }
+    dragging = .move(Moving.moved(by: id, selected: chosen))
+    return true
+  }
+
+  public func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+    if recognizer === movingRecognizer { downAt = touch.location(in: content) }
+    return true
+  }
+
+  @objc func dragged(_ pan: UIPanGestureRecognizer) {
+    guard let drag = dragging else { return }
+    // From where the finger went down: the pan's own translation leaves out the way before it began.
+    let now = pan.location(in: content), from = downAt ?? now
+    let shift = CGSize(width: now.x - from.x, height: now.y - from.y)
+    switch pan.state {
+    case .began, .changed:
+      show(drag, by: shift)
+    case .ended:
+      clearDrag()
+      dragging = nil
+      finish(drag, by: shift)
+    default:
+      clearDrag()
+      dragging = nil
+    }
+  }
+
+  /// A drag shown at once, while the hand moves: outlines and lines on layers of their own, no tile drawn again.
+  private func show(_ drag: Drag, by: CGSize) {
+    let local = CGAffineTransform(translationX: -scene.bounds.minX, y: -scene.bounds.minY)
+    let outline = dragOutline ?? layer(dashed: false)
+    dragOutline = outline
+    let path = CGMutablePath()
+    switch drag {
+    case .move(let ids):
+      for id in ids { if let one = card(id) { path.addRoundedRect(in: one.frame.offsetBy(dx: by.width, dy: by.height).applying(local), cornerWidth: 8, cornerHeight: 8) } }
+      let lines = dragLines ?? layer(dashed: true)
+      dragLines = lines
+      let follow = CGMutablePath()
+      for (from, to) in Moving.following(scene.lines, cards: scene.cards, moved: Set(ids), by: by) {
+        follow.move(to: from.applying(local))
+        follow.addLine(to: to.applying(local))
+      }
+      lines.path = follow
+      if ids.count == 1, let one = card(ids[0]) { askLanding(ids[0], at: CGPoint(x: one.frame.minX + by.width, y: one.frame.minY + by.height)) }
+    case .pull(let id, let corner):
+      if let one = card(id) { path.addRoundedRect(in: Moving.pulled(one.frame, corner: corner, by: by).applying(local), cornerWidth: 8, cornerHeight: 8) }
+      handles?.isHidden = true
+    }
+    outline.path = path
+  }
+
+  private func layer(dashed: Bool) -> CAShapeLayer {
+    let shape = CAShapeLayer()
+    shape.frame = CGRect(origin: .zero, size: scene.bounds.size)
+    shape.strokeColor = Theme.accent
+    shape.fillColor = dashed ? nil : Theme.accent.copy(alpha: 0.08)
+    shape.lineWidth = 2 / max(scroll.zoomScale, 0.01)
+    if dashed { shape.lineDashPattern = [6, 4].map { NSNumber(value: Double($0) / Double(max(scroll.zoomScale, 0.01))) } }
+    content.layer.addSublayer(shape)
+    return shape
+  }
+
+  /// Where the one card would land, asked of the core one at a time: the newest place asked for next.
+  private func askLanding(_ id: String, at: CGPoint) {
+    guard let lands = editing?.lands else { return }
+    if asking { askNext = (id, at); return }
+    asking = true
+    Task { @MainActor in
+      let place = await lands(id, at)
+      asking = false
+      if case .move(let ids)? = dragging, ids == [id], let place, let one = card(id) {
+        let ghost = landing ?? layer(dashed: true)
+        landing = ghost
+        ghost.fillColor = nil
+        let local = CGRect(origin: place, size: one.frame.size).offsetBy(dx: -scene.bounds.minX, dy: -scene.bounds.minY)
+        ghost.path = CGPath(roundedRect: local, cornerWidth: 8, cornerHeight: 8, transform: nil)
+      }
+      if let next = askNext { askNext = nil; askLanding(next.0, at: next.1) }
+    }
+  }
+
+  private func finish(_ drag: Drag, by: CGSize) {
+    guard let editing, abs(by.width) + abs(by.height) > 0.5 else { showHandles(); return }
+    switch drag {
+    case .move(let ids):
+      editing.drop(ids.compactMap { id in card(id).map { (id: id, at: CGPoint(x: $0.frame.minX + by.width, y: $0.frame.minY + by.height)) } })
+    case .pull(let id, let corner):
+      if let one = card(id) { editing.pull(id, Moving.pulled(one.frame, corner: corner, by: by)) }
+    }
+  }
+
+  func clearDrag() {
+    for shape in [dragOutline, dragLines, landing] { shape?.removeFromSuperlayer() }
+    (dragOutline, dragLines, landing) = (nil, nil, nil)
+    askNext = nil
+    showHandles()
+  }
+
+  /// Shift and an arrow key, or VoiceOver's "Move left": the selected cards a step of the grid.
+  func nudge(by: CGSize) {
+    guard let editing else { return }
+    let ids = selectedCards
+    editing.drop(ids.compactMap { id in card(id).map { (id: id, at: CGPoint(x: $0.frame.minX + by.width, y: $0.frame.minY + by.height)) } })
+  }
+
+  /// The handles of the one card selected while editing: a square at each corner.
+  func showHandles() {
+    handles?.removeFromSuperlayer()
+    handles = nil
+    guard editing != nil, selectedCards.count == 1, let one = card(selectedCards[0]) else { return }
+    let shape = CAShapeLayer()
+    shape.frame = CGRect(origin: .zero, size: scene.bounds.size)
+    let side = 10 / max(scroll.zoomScale, 0.01)
+    let path = CGMutablePath()
+    for corner in Moving.Corner.allCases {
+      let at = corner.point(of: one.frame.offsetBy(dx: -scene.bounds.minX, dy: -scene.bounds.minY))
+      path.addRect(CGRect(x: at.x - side / 2, y: at.y - side / 2, width: side, height: side))
+    }
+    shape.path = path
+    shape.fillColor = theme.paper
+    shape.strokeColor = Theme.accent
+    shape.lineWidth = 1.5 / max(scroll.zoomScale, 0.01)
+    content.layer.addSublayer(shape)
+    handles = shape
+  }
+
+  /// Rings round the cards selected beside the one.
+  func markBesides() {
+    besideRings?.removeFromSuperlayer()
+    besideRings = nil
+    showHandles()
+    content.besides = Set(besides)
+    content.updateElements()
+    guard !besides.isEmpty else { return }
+    let shape = CAShapeLayer()
+    shape.frame = CGRect(origin: .zero, size: scene.bounds.size)
+    let path = CGMutablePath()
+    for id in besides { if let one = card(id) { path.addRoundedRect(in: one.frame.offsetBy(dx: -scene.bounds.minX, dy: -scene.bounds.minY).insetBy(dx: -4, dy: -4), cornerWidth: 12, cornerHeight: 12) } }
+    shape.path = path
+    shape.fillColor = nil
+    shape.strokeColor = Theme.accent
+    shape.lineWidth = 2 / max(scroll.zoomScale, 0.01)
+    content.layer.addSublayer(shape)
+    besideRings = shape
+  }
+
+  /// VoiceOver's actions on a selected card while editing: a step of the grid each way, and a step larger or smaller.
+  func actions(for id: String) -> [UIAccessibilityCustomAction] {
+    guard editing != nil, selectedCards.contains(id) else { return [] }
+    let step = Moving.step
+    let moves: [(String, CGSize)] = [("Move left", CGSize(width: -step, height: 0)), ("Move right", CGSize(width: step, height: 0)),
+                                     ("Move up", CGSize(width: 0, height: -step)), ("Move down", CGSize(width: 0, height: step))]
+    var all = moves.map { name, by in UIAccessibilityCustomAction(name: name) { [weak self] _ in self?.nudge(by: by); return true } }
+    if selectedCards.count == 1 {
+      let sizes: [(String, CGSize)] = [("Wider", CGSize(width: step, height: 0)), ("Narrower", CGSize(width: -step, height: 0)),
+                                       ("Taller", CGSize(width: 0, height: step)), ("Shorter", CGSize(width: 0, height: -step))]
+      all += sizes.map { name, by in
+        UIAccessibilityCustomAction(name: name) { [weak self] _ in
+          guard let self, let one = card(id) else { return false }
+          editing?.pull(id, Moving.pulled(one.frame, corner: .bottomRight, by: by))
+          return true
+        }
+      }
+    }
+    return all
   }
 }
 #endif

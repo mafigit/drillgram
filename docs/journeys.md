@@ -191,8 +191,9 @@ in the Cloudflare build: the relay is the server, or the Worker.
 3. Connect an MCP client with the URL and bearer token. Add a software system "Payment Service".
 4. Read the diagram through MCP. Stop sharing and try to use the same token again.
 5. Reload the app.
-6. Start a new sharing session. Edit boxes and relationships, move and group cards, and arrange
-   a selection. Create a view, rename it, and drill into a box.
+6. Start a new sharing session. Edit boxes and relationships, move and group cards, drag a card
+   and pull its corner as a person does (where it would land, then where it lands, on the grid),
+   and arrange a selection. Create a view, rename it, and drill into a box.
 7. Import a Mermaid diagram and export the active view. Undo and redo the import. Read the
    workspace and history, then reload.
 8. In an empty workspace, load the example "Microservices on GKE" by its id (J90) and return to

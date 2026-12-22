@@ -126,10 +126,14 @@ pub(crate) fn place_block(block: &[Rect], others: &[Rect]) -> Option<Point> {
     })
 }
 
-/// `nearestPlace`: the place of the grid nearest to a wanted one that fits.
-fn nearest_place(wanted: Point, fits: impl Fn(&Point) -> bool) -> Option<Point> {
+/// `nearestPlace`: the place of the grid nearest to a wanted one that fits, within `reach` rings.
+pub(super) fn nearest_place(
+    wanted: Point,
+    reach: i64,
+    fits: impl Fn(&Point) -> bool,
+) -> Option<Point> {
     let origin = super::places::on_the_grid(wanted);
-    (0..=REACH).find_map(|ring| {
+    (0..=reach).find_map(|ring| {
         let steps = ring_steps(ring).into_iter().map(|(x, y)| Point {
             x: origin.x + x as f64 * SNAP_GRID,
             y: origin.y + y as f64 * SNAP_GRID,
@@ -150,7 +154,7 @@ pub(crate) fn clear_of_cards(cards: Vec<Rect>, notes: &[Card]) -> Vec<Card> {
             let at = if fits(&here) {
                 here
             } else {
-                nearest_place(here, fits).unwrap_or(here)
+                nearest_place(here, REACH, fits).unwrap_or(here)
             };
             let placed = Rect {
                 x: at.x,

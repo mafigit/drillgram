@@ -59,7 +59,8 @@ export interface Importing {
   shown?: (ids: string[]) => void
 }
 
-const fitsInRoom = (cardRoom: CardRoom) => (card: CardText, size: Size) => {
+/** Whether a card's text shows whole at a size, by the room it needs (`cardRoom`). */
+export const fitsInRoom = (cardRoom: CardRoom) => (card: CardText, size: Size) => {
   const room = cardRoom(card)
   return room.width <= size.width && room.height <= size.height
 }

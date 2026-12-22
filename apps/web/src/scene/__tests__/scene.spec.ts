@@ -51,6 +51,13 @@ describe('sceneOfView', () => {
     expect(scene.boundary).toBeUndefined()
   })
 
+  it('says which box a card shows and which connection a line, for a client that lets them be touched (#116)', () => {
+    const ws = shop()
+    const scene = sceneOfView(ws, ROOT_VIEW_ID, input())
+    expect(scene.cards.map((card) => card.id)).toEqual([idOf(ws, 'Shop'), idOf(ws, 'Bank')])
+    expect(scene.connectors.map((line) => line.id)).toEqual([ws.model.connections[0]!.id])
+  })
+
   it('draws a line along the route the engine laid where it joins its cards, its label at the corner given', () => {
     const ws = shop()
     const first = sceneOfView(ws, ROOT_VIEW_ID, input())
@@ -105,6 +112,8 @@ describe('sceneOfView', () => {
     const scene = sceneOfView(ws, flow, input())
     expect(scene.lifelines).toHaveLength(2)
     expect(scene.connectors.map((c) => c.label)).toContain('1. Charges')
+    // A message is a step of the flow, no connection of the model: it names none.
+    expect(scene.connectors.every((c) => c.id === undefined)).toBe(true)
     expect(scene.key.lifelines).toBe(true)
   })
 

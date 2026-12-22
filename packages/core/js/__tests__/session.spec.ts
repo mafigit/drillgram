@@ -12,14 +12,16 @@
 import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { BOX_SHAPES, CARD, DECISION_STATUSES, ELEMENT_KINDS, EXAMPLES, FILL_COLOURS, GROUP_STYLES, INTERACTION_OPERATORS, LINE_COLOURS, MESSAGE_KINDS, PSEUDOSTATE_KINDS, ROOT_VIEW_ID, SYSML_METACLASSES, UML_METACLASSES, VIEW_NOTATIONS, applyEvent, combinedFragments, dayOf, emptyWorkspace, interactionMessages, interactionOfView, record, startHistory, goTo, viewTitle, checkWorkspace, hintKey } from '@drillgram/model'
+import { BOX_SHAPES, CARD, DECISION_STATUSES, ELEMENT_KINDS, EXAMPLES, FILL_COLOURS, GROUP_STYLES, INTERACTION_OPERATORS, LINE_COLOURS, MESSAGE_KINDS, PSEUDOSTATE_KINDS, ROOT_VIEW_ID, SYSML_METACLASSES, UML_METACLASSES, VIEW_NOTATIONS, applyEvent, breadcrumb, combinedFragments, dayOf, diagramTitle, emptyWorkspace, interactionMessages, interactionOfView, record, startHistory, goTo, viewTitle, checkWorkspace, hintKey } from '@drillgram/model'
 import type { History, Size, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { parseSysml, readSysmlDiagram, sysmlLayoutText } from '@drillgram/model/sysml-text'
 import { runAgentTool } from '../../../../apps/web/src/lib/agentEditor'
 import { agentTools, parseAgentTool } from '../../../../apps/web/src/lib/agentTools'
 import { memoryStore } from '../../../../apps/web/src/session/memoryStore'
 import { sessionEditor } from '../../../../apps/web/src/session/editor'
+import { openedOf } from '../../../../apps/web/src/session/session'
 import type { Platform, Session } from '../../../../apps/web/src/session/session'
+import { hiddenOf } from '../../../../apps/web/src/scene/reader'
 import type { TagLens } from '../../../../apps/web/src/scene/reader'
 import { LABEL_FONT, labelBox } from '../../../../apps/web/src/components/canvas/labelSize'
 import { displayListOf } from '../../../../apps/web/src/scene/drawing'
@@ -29,7 +31,7 @@ import { fileName } from '../../../../apps/web/src/export/download'
 import { keyList } from '../../../../apps/web/src/export/key'
 import { canonical, firstDifference } from '../canonical'
 import { loadCore } from '../index'
-import type { ClientMeasure, Core, SessionPlatform, SessionState, ToolAnswer, ToolOptions } from '../index'
+import type { ClientMeasure, Core, SessionPlatform, SessionShown, SessionState, ToolAnswer, ToolOptions } from '../index'
 import { clientCounting, coreMeasured, referenceMeasure } from './coreMeasure'
 import type { CoreMeasured } from './coreMeasure'
 import { corpusCases } from './corpus'
@@ -153,6 +155,7 @@ class Reference {
   given: Given = { iconTitles: {}, icons: {} }
   readonly measure: (text: string, font: string) => number
   readonly editor: ReturnType<typeof sessionEditor>
+  readonly session: Session
 
   constructor(start: Workspace | History, client: ClientMeasure, readonly outside: Outside = {}) {
     this.store = memoryStore(start, () => AT)
@@ -180,6 +183,7 @@ class Reference {
       iconTitle: (name) => this.given.iconTitles[name] ?? name,
       ...outsidePlatform(outside, this.store.workspace),
     }
+    this.session = session
     this.editor = sessionEditor(session, platform)
   }
 
@@ -214,6 +218,23 @@ class Reference {
   state(): Omit<SessionState, 'undoFloor'> {
     const history = this.store.history.value
     return { view: this.view, cursor: history.cursor, length: history.log.length, log: history.log, comments: [...history.comments], workspace: this.store.workspace.value }
+  }
+
+  /** What a client shows around the open view: the workspace with it opened, its titles, the way down to it, how the reader looks at it. */
+  shown(): SessionShown {
+    const { workspace, view } = openedOf(this.session)
+    const hidden = hiddenOf(workspace, this.lens)
+    return {
+      workspace,
+      view: view.id,
+      title: diagramTitle(workspace, view.id),
+      name: viewTitle(workspace, view.id),
+      breadcrumb: breadcrumb(workspace, view.id),
+      lens: this.lens,
+      notesHidden: this.notesHidden,
+      locked: this.locked,
+      hidden: workspace.model.objects.map((object) => object.id).filter((id) => hidden.has(id)),
+    }
   }
 }
 
@@ -590,6 +611,8 @@ interface Measured<F extends string> {
   answered: Map<string, number>
   unported: Map<string, number>
   report: string
+  /** What the session showed after a call: how often inside a box, with boxes hidden, looked at another way. */
+  shown: { compared: number; inside: number; hidden: number; anew: number }
 }
 
 /** Seeded sequences of calls, each start one family's: after each call the answer and the session compared. */
@@ -614,6 +637,7 @@ async function runFamilies<F extends string>(
     entry.count++
     differing.set(key, entry)
   }
+  const shown = { compared: 0, inside: 0, hidden: 0, anew: 0 }
   const names = Object.keys(families) as F[]
   for (let start = 0; start < starts; start++) {
     const family = names[start % names.length]!
@@ -662,24 +686,35 @@ async function runFamilies<F extends string>(
         delete (said as Partial<SessionState>).undoFloor
         if (canonical(said) !== canonical(want)) differs(`${family} state after ${call.name}`, firstDifference(said, want) ?? '$', where)
         if (canonical(state.log) !== canonical(log.slice(now.length))) differs(`${family} log after ${call.name}`, firstDifference(state.log, log.slice(now.length)) ?? '$', where)
+        const [seen, meant] = [core.sessions.shown(handle), reference.shown()]
+        if (canonical(seen) !== canonical(meant)) differs(`${family} shown after ${call.name}`, firstDifference(seen, meant) ?? '$', where)
+        shown.compared++
+        if (meant.breadcrumb.length > 1) shown.inside++
+        if (meant.hidden.length > 0) shown.hidden++
+        if (meant.workspace !== reference.store.workspace.value) shown.anew++
       }
     } finally {
       core.sessions.free(handle)
     }
   }
   const report = [...differing].map(([kind, { count, first }]) => `${count}× ${kind}\n    ${first}`).join('\n')
-  return { compared, answered, unported, report }
+  return { compared, answered, unported, report, shown }
 }
 
 describe('the session in the core against sessionEditor (#119)', () => {
   it('runs seeded sequences of tool calls on the corpus\'s histories as the reference does', async () => {
-    const { compared, unported, report } = await runFamilies(FAMILIES, 119, 600)
+    const { compared, unported, report, shown } = await runFamilies(FAMILIES, 119, 600)
+    console.log(`session shown: ${JSON.stringify(shown)}`)
     console.log(`session: ${JSON.stringify(Object.fromEntries(compared))} calls compared; not ported: ${JSON.stringify(Object.fromEntries(unported))}`)
     expect(report, 'calls whose answer or session differs (core ≠ reference)').toBe('')
     // Every family compared often enough to say something; set from what was measured on 2026-12-21.
     const families = Object.keys(FAMILIES) as Family[]
     expect(Object.fromEntries(compared), 'calls compared per family').toEqual(Object.fromEntries(families.map((family) => [family, expect.any(Number)])))
     for (const [family, floor] of Object.entries(FLOORS)) expect(compared.get(family as Family), family).toBeGreaterThan(floor)
+    // What the session shows was compared inside boxes, with boxes hidden and on views opened anew.
+    expect(shown.inside, 'shown inside a box').toBeGreaterThan(0)
+    expect(shown.hidden, 'shown with boxes hidden').toBeGreaterThan(0)
+    expect(shown.anew, 'shown on a view opened anew').toBeGreaterThan(0)
     expect(core.sessions.kept(), 'every session freed').toBe(0)
   }, 600_000)
 
@@ -850,6 +885,42 @@ describe('each tool of slice 1 by hand, with its refusals (#119)', () => {
     ])
     expect(said[0]).toMatchObject({ answer: { view: { kind: 'interaction' } } })
     expect(said[2]).toMatchObject({ answer: { total: 1 } })
+  })
+
+  it('shows the open view: the workspace with it opened, its titles, the way down to it, the lens and what it hides (#116)', () => {
+    const team = { id: 'team', name: 'Team', tags: [{ id: 'red', name: 'Red' }, { id: 'blue', name: 'Blue' }] } as NonNullable<Workspace['tags']>[number]
+    const base = handMade(
+      [
+        { id: 'shop', name: 'Shop', kind: 'softwareSystem', external: false, tags: ['red'] },
+        { id: 'mail', name: 'Mail', kind: 'softwareSystem', external: true, tags: ['blue'] },
+        { id: 'web', name: 'Web', kind: 'container', external: false, parent: 'shop' },
+      ] as Workspace['model']['objects'],
+      [],
+      { tags: [team] },
+    )
+    const start = startHistory(base)
+    const { reference, handle } = bothOf(start, () => [])
+    try {
+      const first = core.sessions.shown(handle)
+      expect(canonical(first)).toBe(canonical(reference.shown()))
+      expect(first).toMatchObject({ view: ROOT_VIEW_ID, name: 'Overview', breadcrumb: [{ viewId: ROOT_VIEW_ID, label: 'Overview' }], lens: { focus: [], hidden: [] }, notesHidden: false, locked: false, hidden: [] })
+      // Inside the shop, whose view is made as it is opened; focused on the blue ones, looked through the teams.
+      const settings = { view: 'inside-shop', lens: { focus: ['blue', 'gone'], hidden: [], perspective: 'team' }, notesHidden: true, locked: true }
+      reference.view = settings.view
+      Object.assign(reference, { lens: settings.lens, notesHidden: true, locked: true })
+      core.sessions.set(handle, settings)
+      const inside = core.sessions.shown(handle)
+      expect(canonical(inside)).toBe(canonical(reference.shown()))
+      expect(inside).toMatchObject({ view: 'inside-shop', name: 'Shop', breadcrumb: [{ label: 'Overview' }, { viewId: 'inside-shop', label: 'Shop' }], lens: settings.lens, notesHidden: true, locked: true, hidden: ['shop', 'web'] })
+      // A view that is not there is the Overview, and says so.
+      reference.view = 'gone'
+      core.sessions.set(handle, { view: 'gone' })
+      expect(core.sessions.shown(handle).view).toBe(ROOT_VIEW_ID)
+      expect(canonical(core.sessions.shown(handle))).toBe(canonical(reference.shown()))
+    } finally {
+      core.sessions.free(handle)
+    }
+    expect(() => core.sessions.shown(handle), 'a session let go').toThrow(`no session ${handle}`)
   })
 
   it('reads the diagram with its key and the workspace, under a lens, with notes hidden and locked', async () => {

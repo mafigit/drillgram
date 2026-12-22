@@ -195,8 +195,10 @@ Every change is test-driven. No production code without a failing test that dema
   chart run no tests; the parts of the core the web app does not call (`UNCALLED` there) run the
   unit tests; the rest of the core those and Chromium's journeys; a
   journey that changed runs in every project; the app, the model and any file no rule names run
-  everything. Its own tests hold what the rules say about the core. CI always runs every part. Keep the image tag in the Dockerfile equal to the
-  `@playwright/test` version (pinned exactly) when upgrading. It runs the journeys one project
+  everything. Its own tests hold what the rules say about the core. CI always runs every part, side
+  by side; the core's tests (`bin/ci-check core`) are a part of their own there. Keep the image tag in
+  the Dockerfile equal to the `@playwright/test` version (pinned exactly) when upgrading. The check
+  before a push runs the journeys one project
   after the other, WebKit's with fewer workers: WebKit on Linux is about five times slower a
   step than Chromium, and all projects in one run, or more workers, starved its workers until
   journeys timed out. While working, `bin/ci-check quick` runs the unit tests, typecheck and the

@@ -1,3 +1,4 @@
+import { ownOf } from '../own'
 import { moveSysmlView, setSysmlView, withSysmlViewData } from '../sysml/views'
 import type { SysmlView, SysmlViewChange, SysmlViewFiltered } from '../sysml/views'
 import { exampleNamed, exampleWorkspace } from './catalogue'
@@ -790,7 +791,7 @@ function described(before: Workspace, event: WorkspaceEvent): string {
       return event.colour === undefined ? `Took the colour off ${name(event.object)}` : `Coloured ${name(event.object)} ${event.colour}`
     }
     case 'noteDetached': {
-      const on = before.views.find((v) => v.id === event.view)?.attached?.[event.note]
+      const on = ownOf(before.views.find((v) => v.id === event.view)?.attached, event.note)
       return on === undefined ? `Moved ${name(event.note)}` : `Took ${name(event.note)} off ${name(on)}`
     }
     case 'objectEdited':

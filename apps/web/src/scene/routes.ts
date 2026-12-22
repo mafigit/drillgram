@@ -1,4 +1,4 @@
-import { NESTED_HEAD, cardSize, cardsWithin, frameBoxes, framePorts, isPort, nestedCards, stickyNotes } from '@drillgram/model'
+import { NESTED_HEAD, cardSize, cardsWithin, frameBoxes, framePorts, isPort, nestedCards, ownOf, stickyNotes } from '@drillgram/model'
 import type { Point, View, Workspace } from '@drillgram/model'
 import type { Routes as EngineAnswer } from 'tidy-layout'
 import type { Box } from '../components/canvas/geometry'
@@ -93,7 +93,7 @@ export function routeRequestOfView(ws: Workspace, viewId: string, lines: readonl
   // on a card is no card to route around (J69): it may lie over anything; nor is a port of the
   // opened box, on its frame.
   const onFrame = new Set(framePorts(ws, viewId))
-  const isAttached = (id: string) => view.attached?.[id] !== undefined || onFrame.has(id)
+  const isAttached = (id: string) => ownOf(view.attached, id) !== undefined || onFrame.has(id)
   const objects = new Map(ws.model.objects.map((object) => [object.id, object]))
   const owners = new Map(Object.entries(view.attached ?? {}).filter(([id, on]) => isPort(objects.get(id)) && !onFrame.has(id) && Object.hasOwn(view.positions, on)))
   const containers = nestedCards(ws, view)

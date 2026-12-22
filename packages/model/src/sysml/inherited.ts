@@ -1,3 +1,4 @@
+import { ownOf } from '../own'
 import { cardSize, effectiveNotation, removeConnections, removeObjects } from '../diagram/workspace'
 import type { Connection, ModelObject, Size, View, Workspace } from '../diagram/workspace'
 import type { WorkspaceEvent } from '../diagram/events'
@@ -293,7 +294,7 @@ function shownView(before: Workspace, after: Workspace, view: View): View {
     for (const port of after.model.objects) {
       if (port.sysml?.metaclass !== 'PortUsage' || !arriving(port)) continue
       for (let member = byId.get(port.sysml.inherited!), steps = 0; member?.parent !== undefined && steps <= DEPTH; member = byId.get(member.sysml?.inherited ?? ''), steps++) {
-        const shownAt = after.views.find((one) => !one.flow && !one.interaction && placed(one, member!.id) && placed(one, member!.parent!) && one.attached?.[member!.id] === member!.parent)
+        const shownAt = after.views.find((one) => !one.flow && !one.interaction && placed(one, member!.id) && placed(one, member!.parent!) && ownOf(one.attached, member!.id) === member!.parent)
         if (shownAt === undefined) continue
         const [from, at] = [shownAt.positions[member.parent]!, shownAt.positions[member.id]!]
         const owner = positions[port.parent!]!

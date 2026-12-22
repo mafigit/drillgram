@@ -1,3 +1,4 @@
+import { ownOf } from '../own'
 import { objectById } from '../diagram/objectById'
 import { CARD, cardSize, effectiveNotation, findViewInside, isStickyNote } from '../diagram/workspace'
 import type { ModelObject, Size, View, Workspace } from '../diagram/workspace'
@@ -137,7 +138,7 @@ function nestedView(ws: Workspace, view: View, was: View | undefined, placed: Re
   }
   // A container moved takes along what it holds and did not move itself, nor was placed there by an
   // arrangement, a port with its box.
-  const stays = (id: string) => placed.has(id) || placed.has(view.attached?.[id] ?? '')
+  const stays = (id: string) => placed.has(id) || placed.has(ownOf(view.attached, id) ?? '')
   if (was !== undefined) {
     for (const container of containers.sort((a, b) => depth(a) - depth(b))) {
       if (!isPlaced(was, container)) continue
@@ -194,7 +195,7 @@ function nestedView(ws: Workspace, view: View, was: View | undefined, placed: Re
   // What a container grew over goes below it: each card or outermost container that overlaps
   // another goes under it, what it holds and its ports with it, until none overlaps (a few rounds).
   const blocks = () =>
-    Object.keys(positions).filter((id) => !nested.has(id) && id !== view.scope && !isPort(objectById(ws, id)) && !isStickyNote(objectById(ws, id)) && view.attached?.[id] === undefined)
+    Object.keys(positions).filter((id) => !nested.has(id) && id !== view.scope && !isPort(objectById(ws, id)) && !isStickyNote(objectById(ws, id)) && ownOf(view.attached, id) === undefined)
   const near = (a: Box, b: Box) => a.x < b.x + b.width + GAP && b.x < a.x + a.width + GAP && a.y < b.y + b.height + GAP && b.y < a.y + a.height + GAP
   for (let round = 0; round < 50 && containers.length > 0; round++) {
     const all = blocks().map((id) => ({ id, box: reachAll(id) }))

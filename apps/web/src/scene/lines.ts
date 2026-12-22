@@ -11,6 +11,7 @@ import {
   junctionEndFlows,
   liftedConnections,
   liftedLabel,
+  ownOf,
   sysmlLineKeyword,
   umlLineKeyword,
 } from '@drillgram/model'
@@ -77,7 +78,7 @@ export function linesOfView(ws: Workspace, viewId: string, hidden: ReadonlySet<s
   // arrow towards its receiver where the two cards stand.
   const communicating = isCommunicationView(view)
   const middle = (id: string): Point => {
-    const at = view.positions[id] ?? { x: 0, y: 0 }
+    const at = ownOf(view.positions, id) ?? { x: 0, y: 0 }
     const size = cardSize(view, id)
     return { x: at.x + size.width / 2, y: at.y + size.height / 2 }
   }

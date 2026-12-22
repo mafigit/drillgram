@@ -12,6 +12,7 @@ import {
   isStickyNote,
   linkedFrom,
   nestedCards,
+  ownOf,
   portSide,
   sysmlSign,
   tagsOf,
@@ -119,11 +120,11 @@ export function cardsOfView(ws: Workspace, viewId: string, reader: CardsReader, 
   const withContainers = new Set(ws.model.objects.filter((object) => object.kind === 'container').map((object) => object.parent))
   // A sticky note stuck on a card has a pin (J69); a port stuck on its box (J109) its side instead.
   const stuckOn = (object: ModelObject) => {
-    const on = view.attached?.[object.id]
+    const on = ownOf(view.attached, object.id)
     return on === undefined || isPort(object) ? undefined : names.get(on)
   }
   const sideOf = (object: ModelObject) => {
-    const on = view.attached?.[object.id]
+    const on = ownOf(view.attached, object.id)
     if (on === undefined || !isPort(object) || !Object.hasOwn(view.positions, on)) return undefined
     return portSide({ ...view.positions[on]!, ...cardSize(view, on) }, { ...view.positions[object.id]!, ...cardSize(view, object.id) })
   }
@@ -134,7 +135,7 @@ export function cardsOfView(ws: Workspace, viewId: string, reader: CardsReader, 
     if (!isDeploymentNode(node) || !Object.hasOwn(view.positions, node.id)) continue
     const inner = findViewInside(ws, node.id)
     const held = ws.model.objects.filter((o) => (o.parent === node.id && !isStickyNote(o) && !isPort(o)) || deployedIn(ws, node.id, o.id))
-    const at = (id: string) => inner?.positions[id] ?? { x: Infinity, y: Infinity }
+    const at = (id: string) => ownOf(inner?.positions, id) ?? { x: Infinity, y: Infinity }
     if (held.length > 0) inside.set(node.id, held.sort((a, b) => at(a.id).y - at(b.id).y || at(a.id).x - at(b.id).x).map((o) => o.name))
   }
   // A part in its owner's card on an interconnection view (SysML 4/10): over it, the deeper the higher.

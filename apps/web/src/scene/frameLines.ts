@@ -1,4 +1,4 @@
-import { framePorts, reachesCard } from '@drillgram/model'
+import { framePorts, ownOf, reachesCard } from '@drillgram/model'
 import type { Point, Size, Workspace } from '@drillgram/model'
 import { elbow } from '../components/canvas/geometry'
 import type { Box } from '../components/canvas/geometry'
@@ -75,7 +75,7 @@ export function outsideOf(ws: Workspace, viewId: string, boxes: CardBoxes): (Box
   const view = ws.views.find((v) => v.id === viewId)
   if (!framed || !view) return []
   const onFrame = new Set(framePorts(ws, viewId))
-  return [...boxes].filter(([id]) => !framed.isInside(id) && view.attached?.[id] === undefined && !onFrame.has(id)).map(([id, box]) => ({ id, ...box }))
+  return [...boxes].filter(([id]) => !framed.isInside(id) && ownOf(view.attached, id) === undefined && !onFrame.has(id)).map(([id, box]) => ({ id, ...box }))
 }
 
 /** What the engine is asked to lay the lines to the frame for, the frame a card; none where no line has a way. */

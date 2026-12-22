@@ -1,5 +1,5 @@
 import { ref } from 'vue'
-import { CARD, ROOT_VIEW_ID } from '@drillgram/model'
+import { ROOT_VIEW_ID, cardSize } from '@drillgram/model'
 import type { Workspace } from '@drillgram/model'
 
 // A small picture of a workspace's Overview (J160): its cards as boxes and its lines, nothing
@@ -28,7 +28,7 @@ export function previewOfWorkspace(ws: Workspace): Preview | undefined {
   if (!view) return undefined
   const placed = Object.entries(view.positions).slice(0, PREVIEW_BOXES)
   if (placed.length === 0) return undefined
-  const size = (id: string) => view.sizes?.[id] ?? CARD
+  const size = (id: string) => cardSize(view, id)
   const left = Math.min(...placed.map(([, at]) => at.x))
   const top = Math.min(...placed.map(([, at]) => at.y))
   const boxes = placed.map(([id, at]): [number, number, number, number] => [Math.round(at.x - left), Math.round(at.y - top), size(id).width, size(id).height])

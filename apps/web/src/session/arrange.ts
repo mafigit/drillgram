@@ -1,4 +1,4 @@
-import { CARD_GAP, ENCLOSING_FRAME, FRAME, GROUP_FRAME, cardSize, cardsWithin, isPort, isStickyNote, nestedCards, nestedTitleWidth, outsideNameBox, portNameOutside, sysmlTitle } from '@drillgram/model'
+import { CARD_GAP, ENCLOSING_FRAME, FRAME, GROUP_FRAME, cardSize, cardsWithin, isPort, isStickyNote, nestedCards, nestedTitleWidth, outsideNameBox, ownOf, portNameOutside, sysmlTitle } from '@drillgram/model'
 import type { Size, ViewGroup, WorkspaceEvent } from '@drillgram/model'
 import type { ArrangeRequest, ArrangeResponse, LayoutEngine } from 'tidy-layout'
 import { besideTheirCards } from '../components/canvas/besideFrame'
@@ -341,7 +341,7 @@ export async function arrangedView(ctx: ArrangeContext, { selection, shortPaths 
   const own = framed ? all.filter((card) => framed.isInside(card.id)) : all
   const chosen = new Set((selection ?? own.map((card) => card.id)).filter((id) => !rides(id)))
   // A connection of a port is laid out as one of its box.
-  const end = (id: string) => (isNoteCard(id) ? id : (view.attached?.[id] ?? id))
+  const end = (id: string) => (isNoteCard(id) ? id : (ownOf(view.attached, id) ?? id))
   const staying = all.filter((card) => !chosen.has(card.id))
   // People are laid out as every other box is, next to what they use (J126).
   const laying = all.filter((card) => chosen.has(card.id))
@@ -366,7 +366,7 @@ export async function arrangedView(ctx: ArrangeContext, { selection, shortPaths 
   // cards and the loose notes, nothing else.
   const now = new Map(moved.map((card) => [card.id, card]))
   const along = notes.flatMap((note) => {
-    const on = view.attached?.[note.id]
+    const on = ownOf(view.attached, note.id)
     const [to, was] = [on === undefined ? undefined : now.get(on), on === undefined ? undefined : view.positions[on]]
     return to && was ? [{ ...note, x: note.x + to.x - was.x, y: note.y + to.y - was.y }] : []
   })

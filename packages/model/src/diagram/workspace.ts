@@ -1112,7 +1112,7 @@ export function fitsOnView(
 ): boolean {
   const view = findView(ws, viewId)
   // A part in its owner's card on an interconnection view (SysML 4/10) is in neither's way.
-  return view !== undefined && (view.attached?.[objectId] !== undefined || isFreeOf(view, position, cardSize(view, objectId), new Set([objectId, ...nestedWith(ws, view, objectId)])))
+  return view !== undefined && (ownOf(view.attached, objectId) !== undefined || isFreeOf(view, position, cardSize(view, objectId), new Set([objectId, ...nestedWith(ws, view, objectId)])))
 }
 
 /** The size of an object's card on a view: what the view stores for it, else `CARD`. */
@@ -1175,7 +1175,7 @@ export function arrangeView(ws: Workspace, viewId: string, cards: readonly Arran
   const { sizes: _old, ...rest } = view
   const arranged: View = { ...rest, positions, ...(Object.keys(sizes).length > 0 && { sizes }) }
   // A note stuck on a card may lie over any card.
-  const ids = Object.keys(positions).filter((id) => arranged.attached?.[id] === undefined)
+  const ids = Object.keys(positions).filter((id) => ownOf(arranged.attached, id) === undefined)
   const nested = nestedCards(ws, arranged)
   for (const [i, a] of ids.entries()) {
     for (const b of ids.slice(i + 1)) {
@@ -1203,7 +1203,7 @@ export function moveObject(
   const old = view.positions[objectId]!
   if (old.x === position.x && old.y === position.y) return ws
   const notes = notesOn(view, objectId).filter((note) => !alone.has(note))
-  const stuck = view.attached?.[objectId] !== undefined
+  const stuck = ownOf(view.attached, objectId) !== undefined
   // A part in its owner's card on an interconnection view (SysML 4/10) is in neither's way.
   if (!stuck && !isFreeOf(view, position, cardSize(view, objectId), new Set([objectId, ...nestedWith(ws, view, objectId)]))) return ws
   const positions = { ...view.positions, [objectId]: { x: position.x, y: position.y } }
@@ -1265,7 +1265,7 @@ export function attachNote(ws: Workspace, viewId: string, noteId: string, object
   if (!isStickyNote(object(noteId)) || isStickyNote(object(objectId))) return ws
   const placed = notePlaced(view, noteId, to, false)
   if (!placed) return ws
-  if (placed === view && view.attached?.[noteId] === objectId) return ws
+  if (placed === view && ownOf(view.attached, noteId) === objectId) return ws
   return { ...ws, views: replaceView(ws, withAttached(placed, { ...placed.attached, [noteId]: objectId })) }
 }
 
@@ -1276,7 +1276,7 @@ export function attachNote(ws: Workspace, viewId: string, noteId: string, object
  */
 export function detachNote(ws: Workspace, viewId: string, noteId: string, to?: Point): Workspace {
   const view = findView(ws, viewId)
-  if (!view || view.attached?.[noteId] === undefined) return ws
+  if (!view?.attached || ownOf(view.attached, noteId) === undefined) return ws
   const { [noteId]: _gone, ...rest } = view.attached
   const loose = withAttached(view, rest)
   const at = view.positions[noteId]!

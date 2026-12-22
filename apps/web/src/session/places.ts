@@ -1,4 +1,4 @@
-import { CARD, CARD_GAP, FRAME, cardSize, framePorts, groupFramesStayClear, nestedCards, nestedWith, stickyNotes } from '@drillgram/model'
+import { CARD, CARD_GAP, FRAME, cardSize, framePorts, groupFramesStayClear, nestedCards, nestedWith, ownOf, stickyNotes } from '@drillgram/model'
 import type { Point, Size, View, Workspace } from '@drillgram/model'
 import type { LayoutEngine } from 'tidy-layout'
 import type { Box } from '../components/canvas/geometry'
@@ -24,7 +24,7 @@ export const onTheGrid = (at: Point): Point => ({ x: Math.round(at.x / SNAP_GRID
  */
 export function attachedOf({ workspace, view }: Opened): (id: string) => boolean {
   const onFrame = new Set(framePorts(workspace, view.id))
-  return (id) => view.attached?.[id] !== undefined || onFrame.has(id)
+  return (id) => ownOf(view.attached, id) !== undefined || onFrame.has(id)
 }
 
 /**
@@ -49,7 +49,7 @@ export function cardsAround(opened: Opened, objectId: string): (Box & { id: stri
 export function linesAmong<L extends { from: string; to: string }>({ workspace, view }: Opened, lines: readonly L[], among: (id: string) => boolean): L[] {
   const nested = nestedCards(workspace, view)
   const standsFor = (id: string): string | undefined => {
-    let at: string | undefined = among(id) ? id : (view.attached?.[id] ?? id)
+    let at: string | undefined = among(id) ? id : (ownOf(view.attached, id) ?? id)
     for (let steps = 0; at !== undefined && !among(at); steps++) at = steps < nested.size ? nested.get(at) : undefined
     return at
   }

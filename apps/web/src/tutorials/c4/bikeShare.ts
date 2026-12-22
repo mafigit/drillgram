@@ -1,4 +1,4 @@
-import { CARD, CARD_GAP, ENCLOSING_FRAME, FRAME, ROOT_VIEW_ID, enclosingOf, findObjects, frameOfView, holdsCard, isVagueLabel, openView } from '@drillgram/model'
+import { CARD, CARD_GAP, ENCLOSING_FRAME, FRAME, ROOT_VIEW_ID, enclosingOf, findObjects, frameOfView, holdsCard, isVagueLabel, openView, ownOf } from '@drillgram/model'
 import type { BoxShape, ElementKind, LineStyle, ObjectMatch, Plan, Point, Size, UmlConnection, UmlElement, View, Workspace } from '@drillgram/model'
 
 // The example of the C4 course (Tutorial 6/11): Bike Share, a made-up city bike-sharing company
@@ -533,7 +533,7 @@ function clearOf(plan: Plan, id: string, boundary: boolean, also?: Box): void {
   const side = (card: string) => box(card).y + box(card).height / 2 - middle
   // The outermost first, so that each goes to a place the others have left.
   const inTheWay = Object.keys(view.positions)
-    .filter((card) => !holdsCard(ws, id, card) && !members.has(card) && view.attached?.[card] === undefined && overlaps(box(card), frame, FRAME.gap))
+    .filter((card) => !holdsCard(ws, id, card) && !members.has(card) && ownOf(view.attached, card) === undefined && overlaps(box(card), frame, FRAME.gap))
     .sort((a, b) => Math.abs(side(b)) - Math.abs(side(a)))
   if (inTheWay.length === 0) return
   const taken = Object.keys(view.positions).filter((card) => !inTheWay.includes(card)).map(box)

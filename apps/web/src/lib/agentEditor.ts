@@ -1,12 +1,14 @@
 import {
+  ROOT_VIEW_ID,
+  INTERACTION_DIAGRAM,
   exampleNamed,
   isDrawioText,
   isPlantUmlText,
+  ownOf,
   textReportText,
   isExcalidrawText,
   whyRefNamesNone,
   cardSize,
-  ROOT_VIEW_ID,
   applyEvent,
   canLeaveOff,
   canMoveInto,
@@ -58,7 +60,6 @@ import {
   isCommunicationView,
   isTimingView,
   timelineStyle,
-  INTERACTION_DIAGRAM,
   interactionNotation,
   messageNumbers,
   stateDiagramOfView,
@@ -600,7 +601,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
     }
     case 'detach_note': {
       note(tool.args.note_id)
-      if (view.attached?.[tool.args.note_id] === undefined) throw new Error('That sticky note is not stuck on a box.')
+      if (ownOf(view.attached, tool.args.note_id) === undefined) throw new Error('That sticky note is not stuck on a box.')
       return commit({ type: 'noteDetached', view: viewId, note: tool.args.note_id })
     }
     case 'tag_box': {

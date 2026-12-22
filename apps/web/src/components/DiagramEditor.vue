@@ -46,13 +46,17 @@ import type { Connection, EdgeChange, NodeDragEvent, NodeMouseEvent } from '@xyf
 import '@xyflow/vue/style.css'
 import {
   ELEMENT_KINDS,
+  FRAME,
+  ROOT_VIEW_ID,
+  NOTATION_LABEL,
+  VIEW_NOTATIONS,
+  INTERACTION_DIAGRAM,
   dayOf,
   decisionCounts,
   decisionsMarkdown,
-  FRAME,
-  ROOT_VIEW_ID,
   isStickyNote,
   isPort,
+  ownOf,
   portPlace,
   portSide,
   framePorts,
@@ -97,9 +101,7 @@ import {
   dependencyMatrix,
   findUsages,
   findViewInside,
-  NOTATION_LABEL,
   effectiveNotation,
-  VIEW_NOTATIONS,
   classifierAttributes,
   isClassifier,
   isViewNotation,
@@ -121,7 +123,6 @@ import {
   interactionOfView,
   isCommunicationView,
   interactionNotation,
-  INTERACTION_DIAGRAM,
   isInteractionNotation,
   timelineStyle,
   messageNumbers,
@@ -2542,7 +2543,7 @@ const noteIds = computed(() => stickyNotes(workspace.value))
  * it may lie over anything and is in nobody's way.
  */
 function isAttached(id: string): boolean {
-  return view.value.attached?.[id] !== undefined || onFrame.value.has(id)
+  return ownOf(view.value.attached, id) !== undefined || onFrame.value.has(id)
 }
 
 /** The card a sticky note at a place would be stuck on, were it let go there. */
@@ -2616,7 +2617,7 @@ function onNodeDragStop({ nodes: moved }: NodeDragEvent) {
   // stuck wherever it is moved: its pin takes it off.
   if (moved.length === 1 && only && isNoteCard(only.id)) {
     const on = cardUnderNote(only.id, only.position)
-    if (on !== undefined && on !== view.value.attached?.[only.id]) {
+    if (on !== undefined && on !== ownOf(view.value.attached, only.id)) {
       dispatch({ type: 'noteAttached', view: viewId.value, note: only.id, object: on, to: onTheGrid(only.position) })
       rebuildNodes()
       return

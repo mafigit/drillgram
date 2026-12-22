@@ -8,6 +8,7 @@ import { readFile } from 'node:fs/promises'
 import { DiagramFormatError, isDrawioText, isExcalidrawText, isPlantUmlText, textReportText } from '@drillgram/model'
 import { expect } from 'vitest'
 import { loadD2Reader, readDiagramText } from '../../../../apps/web/src/lib/pastedKind'
+import { answerPlantUml } from '../../../../apps/web/src/lib/reading/plantuml'
 import { firstDifference } from '../canonical'
 import { loadCore } from '../index'
 import type { Core } from '../index'
@@ -23,10 +24,16 @@ export async function loadReaders(): Promise<void> {
 /** What the package that reads YAML throws of its own, as errors of JavaScript's kind but in its words. */
 const OF_YAML = /^(?:Unresolved alias|Excessive alias count)/
 
-/** What the web app answers; `elsewhere` for what another reader takes, `engine` where JavaScript itself throws, in its own words. */
+/** What the web app answers; `elsewhere` for what another reader takes that the core has not, `engine` where JavaScript itself throws, in its own words. */
 export function byApp(format: string, text: string): { read: unknown } | { refused: string } | { elsewhere: true } | { engine: string } {
   // As runAgentTool asks, before it reads the text itself.
-  if (isDrawioText(text) || isPlantUmlText(text) || isExcalidrawText(text)) return { elsewhere: true }
+  if (isDrawioText(text)) return { elsewhere: true }
+  if (format === 'plantuml' || isPlantUmlText(text)) {
+    const answer = answerPlantUml(text)
+    if (!('read' in answer)) return { refused: answer.error }
+    return { read: { diagram: answer.read.diagram, from: 'PlantUML', left: answer.read.left, report: textReportText(answer.read) } }
+  }
+  if (isExcalidrawText(text)) return { elsewhere: true }
   try {
     const { read, from } = readDiagramText(format, text)
     return { read: { diagram: read.diagram, from, left: read.left.filter((said) => said !== undefined && said !== ''), report: textReportText(read) } }

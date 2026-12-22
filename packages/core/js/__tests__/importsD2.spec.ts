@@ -1,7 +1,7 @@
 // A text of D2's read for the tool `import_diagram` in the core (src/import/d2/, #119) against the
 // reference as the tool calls it, `readDiagramText` with the web app's reader of D2 loaded, on the
 // whole answer in the order of its keys (importCompare.ts).
-import { mermaidKind } from '@drillgram/model'
+import { isPlantUmlText, mermaidKind } from '@drillgram/model'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { D2_LINES, D2_REFUSALS, D2_SELDOM } from './d2Lines'
 import { FORMS, madeD2, pick, recordedD2, seeded } from './d2Texts'
@@ -28,8 +28,9 @@ const shapeOf = (said: string) =>
 
 /** What all tests of this file saw together, for the lists at the end. */
 const seen = tally()
-const compared = (text: string, what: string, into: Tally) => comparedAs('d2', text, what, MERMAID.test(mermaidKind(text)) ? 'mermaid' : 'd2', shapeOf, [into, seen])
-/** What is Mermaid is read as that, whatever it was given as (imports.spec.ts): broken variants take lines of it from another text. */
+const compared = (text: string, what: string, into: Tally) => comparedAs('d2', text, what, kindOf(text), shapeOf, [into, seen])
+/** What is PlantUML or Mermaid is read as that, whatever it was given as, and its words stand in their specs' lists: broken variants take lines of it from another text. */
+const kindOf = (text: string) => (isPlantUmlText(text) ? 'plantuml' : MERMAID.test(mermaidKind(text)) ? 'mermaid' : 'd2')
 const MERMAID = /^(?:C4\w+|flowchart(?:-elk)?|graph|classDiagram(?:-v2)?|stateDiagram(?:-v2)?|sequenceDiagram|gantt|erDiagram)$/
 
 const SEEDED: Record<Form, Floors> = {

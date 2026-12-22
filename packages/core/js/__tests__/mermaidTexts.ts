@@ -412,7 +412,7 @@ export function madeText(random: Random, kind: Kind, wild: boolean): string {
 const BITS = ['"', "'", '`', '%%', '%%{', '}%%', ';', ':', ':::', '\n', '\r\n', '\r', ' ', '\t', ' ', ' ', '{', '}', '[', ']', '(', ')', '((', '|', '<', '>', '<<', '>>', '-', '--', '-->', '->>', '#', '&', '#quot;', '<br>', '<b>', '*', '**', '_', '__', '~', '=', ',', '.', '\\', '\\"', '---', '```', '@{', '$', '+', 'end', 'title', 'é', '日', '😀', '﻿', '\0', '0', '[*]', 'as', '..'] as const
 
 /** A text with something wrong or odd in it: cut, a stretch doubled, taken out or swapped, a character put in, lines of another text. */
-export function brokenText(random: Random, text: string, other: string): string {
+export function brokenText(random: Random, text: string, other: string, bits: readonly string[] = BITS): string {
   const lines = text.split('\n')
   const at = () => Math.floor(random() * (text.length + 1))
   const line = () => Math.floor(random() * lines.length)
@@ -420,8 +420,8 @@ export function brokenText(random: Random, text: string, other: string): string 
   switch (Math.floor(random() * 10)) {
     case 0: made = text.slice(0, at()); break
     case 1: { const [a, n] = [at(), 1 + Math.floor(random() * 3)]; made = text.slice(0, a) + text.slice(a + n); break }
-    case 2: case 3: { const a = at(); made = text.slice(0, a) + pick(random, BITS) + text.slice(a); break }
-    case 4: { const a = at(); made = text.slice(0, a) + pick(random, BITS) + text.slice(a + 1); break }
+    case 2: case 3: { const a = at(); made = text.slice(0, a) + pick(random, bits) + text.slice(a); break }
+    case 4: { const a = at(); made = text.slice(0, a) + pick(random, bits) + text.slice(a + 1); break }
     case 5: { const one = line(); lines.splice(one, 0, lines[one]!); made = lines.join('\n'); break }
     case 6: { const [a, b] = [line(), line()]; [lines[a], lines[b]] = [lines[b]!, lines[a]!]; made = lines.join('\n'); break }
     case 7: lines.splice(line(), 1); made = lines.join('\n'); break

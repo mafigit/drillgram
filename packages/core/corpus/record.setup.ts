@@ -181,6 +181,15 @@ vi.mock(import('../../model/src/uml/d2Sequence'), async (importOriginal) => {
   return { ...real, sequenceDiagramAsD2: notingOut(d2s, real.sequenceDiagramAsD2) }
 })
 
+// Every PlantUML text they read (#119), for js/__tests__/imports.plantuml.spec.ts, each once:
+// `plantuml/<test file>.json`, a list of texts.
+const plantumls = new Set<string>()
+
+vi.mock(import('../../model/src/diagram/plantumlRead'), async (importOriginal) => {
+  const real = await importOriginal()
+  return { ...real, readPlantUml: notingIn(plantumls, real.readPlantUml) }
+})
+
 const testFile = () => (expect.getState().testPath ?? 'unknown').split('/src/').at(-1)!.replace(/[^a-zA-Z0-9]+/g, '-')
 
 afterAll(() => {
@@ -196,7 +205,7 @@ afterAll(() => {
 })
 
 afterAll(() => {
-  for (const [folder, found] of [['compose', composes], ['d2', d2s]] as const) {
+  for (const [folder, found] of [['compose', composes], ['d2', d2s], ['plantuml', plantumls]] as const) {
     if (found.size === 0) continue
     mkdirSync(join(out, folder), { recursive: true })
     writeFileSync(join(out, folder, `${testFile()}.json`), JSON.stringify([...found]))

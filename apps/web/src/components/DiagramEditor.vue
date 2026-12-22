@@ -260,6 +260,9 @@ import { CARD } from './canvas/geometry'
 import { placeInSight } from './canvas/cardPlace'
 import { cardFormRoom, floatingPanels, placeForm } from './canvas/formPlace'
 import { placeBeside, placeDocked } from './canvas/barPlace'
+import { minimapOf } from './canvas/camera'
+import { labelBoxesOf } from './canvas/labelBoxes'
+import { focusOf, leavingWith as leavingWithOf, movingWith } from './canvas/selectionFocus'
 import type { Box } from './canvas/geometry'
 import { joins, routePath } from './canvas/routePath'
 import { routeWithClearLabels } from './canvas/routeLabels'
@@ -309,7 +312,6 @@ import { readExcalidrawInBackground } from '../lib/excalidrawImport'
 import { readPlantUmlInBackground } from '../lib/plantumlImport'
 import { readDrawioInBackground } from '../lib/drawioImport'
 import type { Scene } from '../export/svg'
-import { timingBoxes } from '../scene/timingDrawing'
 import { keyList } from '../export/key'
 import type { DiagramKey, KeyEntry } from '../export/key'
 import { useTechIcons } from '../composables/useTechIcons'
@@ -2145,13 +2147,10 @@ function setNotation(value: string) {
   dispatch({ type: 'viewNotationSet', view: viewId.value, ...(isViewNotation(value) && { notation: value }) })
 }
 
-// "Leave off this view" on one card of several selected (J94): all of the selection that can be
-// left off, as one change; else the card alone.
-function leavingWith(objectId: string): string[] {
-  const chosen = nodes.value.filter((n) => n.selected)
-  if (chosen.length < 2 || !chosen.some((n) => n.id === objectId)) return [objectId]
-  return chosen.filter((n) => n.type === 'object' && (n.data as ObjectNode['data']).leavable === true).map((n) => n.id)
-}
+/** The cards as an action on one of them asks after them (canvas/selectionFocus.ts). */
+const actedOn = () => nodes.value.map((n) => ({ id: n.id, selected: n.selected, draggable: n.draggable, leavable: n.type === 'object' && (n.data as ObjectNode['data']).leavable }))
+/** The cards "Leave off this view" on this one takes off (J94). */
+const leavingWith = (objectId: string) => leavingWithOf(actedOn(), objectId)
 
 const canvasActions: CanvasActions = {
   locked: frozen,
@@ -2782,9 +2781,9 @@ function onNodeDragStop({ nodes: moved }: NodeDragEvent) {
  */
 function moveByKey(id: string, by: Point) {
   if (frozen.value || comments.placing.value) return
-  const card = nodes.value.find((node) => node.id === id)
-  if (!card || card.draggable === false) return
-  const going = card.selected ? nodes.value.filter((node) => node.selected && node.draggable !== false) : [card]
+  const moving = new Set(movingWith(actedOn(), id))
+  if (moving.size === 0) return
+  const going = nodes.value.filter((node) => moving.has(node.id))
   onNodeDragStop({ nodes: going.map((node) => ({ ...node, position: { x: node.position.x + by.x, y: node.position.y + by.y } })) } as unknown as NodeDragEvent)
 }
 
@@ -3245,28 +3244,9 @@ watch(framePortPlaces, (places) => {
 
 
 /** Where the labels of the lines are drawn, the lines to the frame's too: a fit shows them whole (J13). */
-const labelBoxes = computed<Box[]>(() => [
-  // A UML sequence diagram (J107): its labels, its lifelines and its fragments.
-  ...(interactionLaid.value?.messages.map((m) => m.labelBox) ?? []),
-  ...(interactionLaid.value?.lifelines.map((line) => ({ x: line.x, y: line.top, width: 1, height: line.bottom - line.top })) ?? []),
-  ...(interactionLaid.value?.fragments.map((fragment) => fragment.box) ?? []),
-  // A UML timing diagram (J115): its bands, its labels and its axis.
-  ...(timingLaid.value ? timingBoxes(timingLaid.value) : []),
-  ...(timingLaid.value?.messages.map((m) => m.labelBox) ?? []),
-  // A sequence diagram (J97): its labels, and its lifelines, which reach below the cards.
-  ...(sequence.value?.messages.map((m) => m.labelBox) ?? []),
-  ...(sequence.value?.lifelines.map((line) => ({ x: line.x, y: line.top, width: 1, height: line.bottom - line.top })) ?? []),
-  ...(sequence.value?.boundary ? [sequence.value.boundary] : []),
-  ...links.value.flatMap((link) => {
-    const at = routes.value.get(link.id)?.labelAt
-    return at && link.label ? [{ ...at, ...labelSize(link.label) }] : []
-  }),
-  ...boundaryLinks.value.flatMap((link) => {
-    if (!link.label) return []
-    const size = labelSize(link.label)
-    return [{ x: link.labelX - size.width / 2, y: link.labelY - size.height / 2, ...size }]
-  }),
-])
+const labelBoxes = computed<Box[]>(() =>
+  labelBoxesOf({ interaction: interactionLaid.value, timing: timingLaid.value, sequence: sequence.value, lines: links.value, routes: routes.value, frameLines: boundaryLinks.value, labelSize }),
+)
 
 // Zoomed out, the lines' labels drawn larger, at 10 px of the screen or more, saying their words
 // without the technology, each where it has room (farLabels.ts, #77); one without room waits as
@@ -3550,39 +3530,9 @@ function labelsDrawnAt(): boolean {
 }
 
 // Focus: clicking a card keeps it, its connectors and the cards at their other ends clear, and
-// fades the rest; a card with no connector fades nothing. Clicking the empty canvas takes the selection, and with it the focus, away.
-const faded = computed(() => {
-  // Playing a flow (J13): the step that is on, its line and its two cards, in focus.
-  const played = playedLine.value
-  if (played) {
-    return {
-      cards: new Set(nodes.value.map((n) => n.id).filter((id) => id !== played.from && id !== played.to)),
-      edges: new Set(links.value.filter((link) => link.id !== played.id).map((link) => link.id)),
-      flowing: new Set([played.id]),
-    }
-  }
-  const selected = new Set(nodes.value.filter((n) => n.selected).map((n) => n.id))
-  const clear = new Set(selected)
-  const edges = new Set<string>()
-  // The connectors of a selected card flow, from source to target: which way they run.
-  const flowing = new Set<string>()
-  if (selected.size > 0) {
-    // A sticky note and the card it is stuck on are clear together.
-    for (const [note, on] of Object.entries(view.value.attached ?? {})) {
-      if (selected.has(note) || selected.has(on)) clear.add(note).add(on)
-    }
-    for (const link of links.value) {
-      if (selected.has(link.from) || selected.has(link.to)) {
-        clear.add(link.from).add(link.to)
-        flowing.add(link.id)
-      } else edges.add(link.id)
-    }
-  }
-  // A selection connected to nothing has nothing to bring forward: nothing fades then.
-  if (flowing.size === 0) return { cards: new Set<string>(), edges: new Set<string>(), flowing }
-  const cards = nodes.value.map((n) => n.id).filter((id) => !clear.has(id))
-  return { cards: new Set(cards), edges, flowing }
-})
+// fades the rest; a card with no connector fades nothing. Clicking the empty canvas takes the
+// selection, and with it the focus, away (canvas/selectionFocus.ts).
+const faded = computed(() => focusOf({ cards: nodes.value.map((n) => n.id), selected: nodes.value.filter((n) => n.selected).map((n) => n.id), lines: links.value, attached: view.value.attached, played: playedLine.value }))
 /** Under a perspective (J12) the cards without a tag of its group fade; sticky notes are no boxes to tag. */
 const perspectiveFaded = computed(() => perspectiveFadedOf(nodes.value, perspectiveGroup.value))
 provide(CANVAS_FADED, computed(() => (perspectiveFaded.value.size === 0 ? faded.value.cards : new Set([...faded.value.cards, ...perspectiveFaded.value]))))
@@ -4158,13 +4108,14 @@ const cornerTaken = computed(
 // diagram under it counts as out of sight: the view then fits itself, and the minimap goes.
 // On a flow (J13) the list of its steps takes that corner. A diagram with camera marks (J73)
 // keeps it: the marks are on it.
-const minimapRoom = computed(
-  () => nodes.value.length > 0 && !cornerTaken.value && !flowView.value && !interactionView.value && !communicationView.value && !timingView.value,
-)
 /** Whether the whole diagram is in sight, as CanvasControls says. */
 const diagramFits = ref(true)
-const minimapKept = computed(() => minimapRoom.value && Object.keys(cameraMarks.value).length > 0)
-const minimapShown = computed(() => minimapRoom.value && (minimapKept.value || !diagramFits.value))
+const minimap = computed(() =>
+  minimapOf({ cards: nodes.value.length, cornerTaken: Boolean(cornerTaken.value), ownList: Boolean(flowView.value || interactionView.value || communicationView.value || timingView.value), marks: Object.keys(cameraMarks.value).length, fits: diagramFits.value }),
+)
+const minimapRoom = computed(() => minimap.value.room)
+const minimapKept = computed(() => minimap.value.kept)
+const minimapShown = computed(() => minimap.value.shown)
 // The history, the comments and the hints take the corner of "Where used" (J88); a box that is gone takes its panel along.
 watch([showHistory, showComments, showHints, usagesShown], ([history, comments, hints, usages]) => {
   if (history || comments || hints || !usages) usagesOf.value = undefined

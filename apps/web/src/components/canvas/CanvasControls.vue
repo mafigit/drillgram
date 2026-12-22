@@ -6,13 +6,13 @@ import { KeyboardIcon, MaximizeIcon, MinusIcon, PlusIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { SHORTCUTS } from './shortcuts'
-import { FRAME } from '@drillgram/model'
 import { CARD } from './geometry'
 import type { Box } from './geometry'
-import { TITLE_ROOM, TOOLBAR_HEIGHT, placeFit, toolbarRoom } from './fit'
+import { TITLE_ROOM, TOOLBAR_HEIGHT } from './fit'
+import { FAR, FAR_LABELS, apart, farNameSize, inSight as boxInSight, litFontAt, onCanvas, panelsOver, partShown, sameView, underKey as boxUnderKey, viewShowing } from './camera'
 import { useKeyboard, useNarrow } from '../../composables/useTouch'
 import { floatingPanels } from './formPlace'
-import { FAR_NAME_MOST, farLabelFont, litLabelFont } from './farLabels'
+import { farLabelFont } from './farLabels'
 import { farBoundaryFont, farGroupFont } from './frameNames'
 import { liftClearOf } from './clearOfForm'
 
@@ -115,6 +115,18 @@ const { zoomIn, zoomOut, fitView, setViewport, getNode, getNodes, setCenter } = 
 const keyboard = useKeyboard()
 const { transform, dimensions, vueFlowRef, minZoom } = storeToRefs(useVueFlowStore())
 
+/** What Vue Flow has of a card, or a frame looked at as one. */
+type Placed = { position: { x: number; y: number }; width?: unknown; height?: unknown }
+/** The box of a card, px of the diagram: a size it does not say is the usual one. */
+const boxOf = (node: Placed): Box => ({
+  x: node.position.x,
+  y: node.position.y,
+  width: typeof node.width === 'number' ? node.width : CARD.width,
+  height: typeof node.height === 'number' ? node.height : CARD.height,
+})
+/** Where the view is: the camera's place and zoom. */
+const viewNow = () => ({ x: transform.value[0], y: transform.value[1], zoom: transform.value[2] })
+
 /** The room the key takes bottom left (CanvasKey.vue), as it stands now: from the left edge and from the bottom. */
 /** A phone's window: the key folds into the row above the toolbar there (CanvasKey.vue). */
 const narrow = useNarrow()
@@ -163,12 +175,6 @@ function controlsRoom(): { width: number; height: number } | undefined {
 /** `asked`: "Fit to screen" was pressed: it is told that not all fits, however often that was said (J156). */
 async function fit(asked = false) {
   const nodes = getNodes.value
-  const boxOf = (node: (typeof nodes)[number]) => ({
-    x: node.position.x,
-    y: node.position.y,
-    width: typeof node.width === 'number' ? node.width : CARD.width,
-    height: typeof node.height === 'number' ? node.height : CARD.height,
-  })
   const cards = nodes.map(boxOf)
   // What is shown first where not all can be: the people (C4's persons) and the boxes with parts.
   const opens = (data: unknown) => {
@@ -187,26 +193,13 @@ async function fit(asked = false) {
   // once it shows.
   const controls = controlsRoom()
   const room = { least: lesson ? minZoom.value : undefined, framed: props.framed && !props.boundary, corner: props.corner, minimap: props.minimap, key: keyRoom(), controls: narrow.value ? undefined : controls, above: narrow.value ? controls : undefined, said: notAll.value ? 0 : SAID, top: props.top, focus, frames }
-  const shown = (beyond: readonly Box[], maxZoom = 1) => placeFit(cards, dimensions.value, { ...room, maxZoom }, beyond)
-  let view = shown([...frames, ...labels])
-  // Where the labels wait at that zoom, they are not drawn: what is, the cards and the frames, as
-  // large as it fits while they still wait (#66). A label the engine put far beside its line kept
-  // the opened Kubernetes Cluster on a tablet at 0.26, where its names are 9 px.
-  if (labels.length > 0 && labelsWaitAt(view.zoom)) {
-    const bare = shown(frames, Math.min(1, FAR_LABELS - 0.005))
-    if (bare.zoom > view.zoom && labelsWaitAt(bare.zoom)) view = bare
-  }
+  const view = viewShowing({ cards, canvas: dimensions.value, room, frames, labels, drawnAt: props.labelsDrawnAt })
   resting()
   // The press on "Fit to screen" moved the view, not the user's pan: the status is not heard by it.
   if (asked) gestured = false
   await setViewport({ x: view.x, y: view.y, zoom: view.zoom })
   await nextTick()
   say(cards.length > 0 && !view.whole && !allInSight(), asked)
-}
-
-/** Whether the lines' labels wait at this zoom: not drawn, unless their line is pointed at or tapped. */
-function labelsWaitAt(zoom: number): boolean {
-  return props.labelsDrawnAt !== undefined && zoom < FAR_LABELS && !props.labelsDrawnAt(farLabelFont(zoom))
 }
 
 // A fit that cannot show it all says so, until the view is zoomed or panned: in two lines over the
@@ -280,36 +273,20 @@ useEventListener(window, 'pointermove', moved, { capture: true, passive: true })
 useEventListener(window, 'pointerdown', moved, { capture: true, passive: true })
 
 /**
- * Whether a card is in sight: on the canvas, clear of the toolbar and of the minimap. On a
- * diagram with a frame around its cards, with the room the frame takes beyond them: the frame
- * is no card, and a card at the edge of the screen has its frame cut off. `corner`: the room taken
- * top right, the one there is unless another is asked about.
+ * Whether a card is in sight (camera.ts). The frame of the opened box is seen as itself where it is
+ * known (`allInSight`), else as its room around each card. `corner`: the room taken top right, the
+ * one there is unless another is asked about.
  */
-function inSight(node: { position: { x: number; y: number }; width?: unknown; height?: unknown }, corner: Room | null = cornerRoom.value ?? null, canvas: Room = dimensions.value): boolean {
-  const [x, y, zoom] = transform.value
-  const left = node.position.x * zoom + x
-  const top = node.position.y * zoom + y
-  const right = left + (typeof node.width === 'number' ? node.width : CARD.width) * zoom
-  const bottom = top + (typeof node.height === 'number' ? node.height : CARD.height) * zoom
-  // The frame of the opened box is seen as itself where it is known (`allInSight`), else as its room around each card.
-  const room = props.framed && !props.boundary ? { side: FRAME.side * zoom, top: FRAME.top * zoom, bottom: FRAME.bottom * zoom } : { side: 0, top: 0, bottom: 0 }
-  const { width: canvasWidth, height: canvasHeight } = canvas
-  if (left - room.side < 0 || top - room.top < 0 || right + room.side > canvasWidth || bottom + room.bottom > canvasHeight - toolbarRoom(canvasWidth)) return false
-  return !corner || right <= canvasWidth - corner.width || top >= corner.height
+function inSight(node: Placed, corner: Room | null = cornerRoom.value ?? null, canvas: Room = dimensions.value): boolean {
+  return boxInSight(boxOf(node), viewNow(), canvas, corner, props.framed && !props.boundary)
 }
 
 /** Whether no panel floating over the canvas (formPlace.ts) but the title lies over a card. */
-function clearOfPanels(node: { position: { x: number; y: number }; width?: unknown; height?: unknown }): boolean {
+function clearOfPanels(node: Placed): boolean {
   const canvas = vueFlowRef.value
   if (!canvas) return true
-  const [x, y, zoom] = transform.value
-  const card = {
-    x: node.position.x * zoom + x,
-    y: node.position.y * zoom + y,
-    width: (typeof node.width === 'number' ? node.width : CARD.width) * zoom,
-    height: (typeof node.height === 'number' ? node.height : CARD.height) * zoom,
-  }
-  return floatingPanels(canvas, undefined, { title: false }).every((p) => card.x >= p.x + p.width || p.x >= card.x + card.width || card.y >= p.y + p.height || p.y >= card.y + card.height)
+  const card = onCanvas(boxOf(node), viewNow())
+  return floatingPanels(canvas, undefined, { title: false }).every((p) => apart(card, p))
 }
 
 /**
@@ -322,17 +299,9 @@ function allClearOfTitle(): boolean {
   const title = canvas?.querySelector('.view-title-panel')?.getBoundingClientRect()
   if (!canvas || !title || title.height === 0) return true
   const room = canvas.getBoundingClientRect()
-  const [x, y, zoom] = transform.value
   const top = { x: title.left - room.left, y: title.top - room.top, width: title.width, height: title.height }
-  return getNodes.value.every((node) => {
-    const card = {
-      x: node.position.x * zoom + x,
-      y: node.position.y * zoom + y,
-      width: (typeof node.width === 'number' ? node.width : CARD.width) * zoom,
-      height: (typeof node.height === 'number' ? node.height : CARD.height) * zoom,
-    }
-    return card.x >= top.x + top.width || top.x >= card.x + card.width || card.y >= top.y + top.height || top.y >= card.y + card.height
-  })
+  const view = viewNow()
+  return getNodes.value.every((node) => apart(onCanvas(boxOf(node), view), top))
 }
 
 /** Whether the frame of the opened box, where it is known, is in sight. */
@@ -356,10 +325,7 @@ watch(fits, (now) => emit('fits', now), { immediate: true })
 // (#78), and not again at every step of a drag.
 const part = computed(() => {
   if (fits.value) return undefined
-  const [x, y, zoom] = transform.value
-  const { width, height } = dimensions.value
-  const step = (value: number) => Math.round(value / 40) * 40
-  return JSON.stringify({ x: (24 - step(x)) / zoom, y: (56 - step(y)) / zoom, width: (width - 48) / zoom, height: (height - toolbarRoom(width) - 56) / zoom })
+  return JSON.stringify(partShown(viewNow(), dimensions.value))
 })
 watch(part, (now) => emit('part', now === undefined ? undefined : (JSON.parse(now) as Box)), { immediate: true })
 // The panels floating over the canvas (the key, the zoom buttons, the status, the toolbar), px of
@@ -375,8 +341,7 @@ watch(
     requestAnimationFrame(() => {
       const canvas = vueFlowRef.value
       if (viewStep.value !== now || !canvas) return
-      const [x, y, zoom] = transform.value
-      emit('panels', floatingPanels(canvas).map((p) => ({ x: (p.x - 4 - x) / zoom, y: (p.y - 4 - y) / zoom, width: (p.width + 8) / zoom, height: (p.height + 8) / zoom })))
+      emit('panels', panelsOver(floatingPanels(canvas), viewNow()))
     }),
   { immediate: true },
 )
@@ -393,7 +358,6 @@ watch(
 // its description (11 px of the diagram) would be under 10 px of the screen, its kind (10 px)
 // under 9. The description is drawn larger then, and shown only where it fits (ObjectNode.vue
 // `textFits`). A class that changes only at the threshold, not on every step of the zoom.
-const FAR = 0.9
 watch(
   () => [vueFlowRef.value, transform.value[2] < FAR] as const,
   ([root, far]) => root?.classList.toggle('is-far', far),
@@ -401,7 +365,6 @@ watch(
 )
 // A line's label (12 px of the diagram) waits further out, below 0.7 (main.css `.is-far-labels`):
 // down to there it is 8 px of the screen or more, and a line without its label says nothing.
-const FAR_LABELS = 0.7
 watch(
   () => [vueFlowRef.value, transform.value[2] < FAR_LABELS] as const,
   ([root, far]) => root?.classList.toggle('is-far-labels', far),
@@ -413,7 +376,7 @@ const labelFont = computed(() => farLabelFont(transform.value[2]))
 watch(labelFont, (font) => emit('labelFont', font), { immediate: true })
 // Below FAR_LABELS the labels of a selected card's lines are drawn at 11 px of the screen or more,
 // each where it has room (farLabels.ts `litLabels`, DiagramEditor.vue): the size for this zoom, in steps.
-const litFont = computed(() => (transform.value[2] < FAR_LABELS ? litLabelFont(transform.value[2]) : 12))
+const litFont = computed(() => litFontAt(transform.value[2]))
 watch(litFont, (font) => emit('litFont', font), { immediate: true })
 // The opened box's name on its frame is 12 px of the screen or more far out, as a card's is
 // (frameNames.ts `farBoundaryFont`, DiagramEditor.vue): the size for this zoom, in steps (#76).
@@ -425,7 +388,7 @@ const groupFont = computed(() => farGroupFont(transform.value[2]))
 watch(groupFont, (font) => emit('groupFont', font), { immediate: true })
 // Its name is 12 px of the screen at the least, up to 34 px of the diagram (three lines in a
 // card), in steps of 2: a style that changes only in steps leaves the cards alone while the zoom glides.
-const farName = computed(() => Math.min(FAR_NAME_MOST, Math.max(22, Math.ceil(12 / transform.value[2] / 2) * 2)))
+const farName = computed(() => farNameSize(transform.value[2]))
 watch(
   () => [vueFlowRef.value, farName.value] as const,
   ([root, size]) => root?.style.setProperty('--far-name', `${size}px`),
@@ -437,9 +400,6 @@ watch(
 // right after finds the cards where they stay.
 let beforeCover: { x: number; y: number; zoom: number } | undefined
 let coveredAt: { x: number; y: number; zoom: number } | undefined
-const viewNow = () => ({ x: transform.value[0], y: transform.value[1], zoom: transform.value[2] })
-const sameView = (a: { x: number; y: number; zoom: number }, b: { x: number; y: number; zoom: number }) =>
-  Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1 && Math.abs(a.zoom - b.zoom) < 1e-3
 /**
  * Puts the view back where it was before a form moved it, if nobody moved it since; at once. The
  * editor asks before it places the card the form adds (DiagramEditor `commitAdding`): placed in
@@ -468,12 +428,7 @@ watch(
       const [x, y, zoom] = transform.value
       const cards = getNodes.value
         .filter((node) => !node.hidden)
-        .map((node) => ({
-          x: node.position.x * zoom + x,
-          y: node.position.y * zoom + y,
-          width: (typeof node.width === 'number' ? node.width : CARD.width) * zoom,
-          height: (typeof node.height === 'number' ? node.height : CARD.height) * zoom,
-        }))
+        .map((node) => onCanvas(boxOf(node), viewNow()))
       const room = canvas.getBoundingClientRect()
       const title = canvas.querySelector('.view-title-panel')?.getBoundingClientRect()
       const top = (title && title.height > 0 ? title.bottom - room.top : 0) + 8
@@ -599,13 +554,8 @@ watch(
 // or above it, as a fit puts it. Not when it shrinks, nor on a phone, where it folds above the
 // toolbar.
 let keyBefore: Room | undefined
-/** Whether a card stands under the key as it takes this room (fit.ts): bottom left of the canvas. */
-function underKey(node: { position: { x: number; y: number }; width?: unknown; height?: unknown }, key: Room): boolean {
-  const [x, y, zoom] = transform.value
-  const left = node.position.x * zoom + x
-  const bottom = (node.position.y + (typeof node.height === 'number' ? node.height : CARD.height)) * zoom + y
-  return left < key.width && bottom > dimensions.value.height - key.height
-}
+/** Whether a card stands under the key as it takes this room (camera.ts). */
+const underKey = (node: Placed, key: Room) => boxUnderKey(boxOf(node), viewNow(), dimensions.value, key)
 watch(
   () => props.keyResized,
   () => {

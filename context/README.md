@@ -70,7 +70,7 @@ Project started 2026-11-03.
   the book's phrase on 2026-12-05) names them; a name pressed there shows it again. The SVG and
   PNG carry the note. Gaps: [C4](../docs/agents/c4.md#open-gaps). On one card of several selected,
   "Leave off this view" leaves all of the selection that can be off as one change and names how
-  many (2026-12-05, #57; `leavingWith` in `DiagramEditor.vue`, `leaveCount` of the canvas actions).
+  many (2026-12-05, #57; `leavingWith` in `canvas/selectionFocus.ts`, `leaveCount` of the canvas actions).
 - Moving a box (J121, 2026-12-05, #51): "Move into…" in a card's "More actions" (`MoveIntoDialog.vue`)
   moves a box into another box of the model or out to the top, keeping its id, parts and
   connections (`moveInto`, `canMoveInto`, `moveTargets` in `workspace.ts`; the event

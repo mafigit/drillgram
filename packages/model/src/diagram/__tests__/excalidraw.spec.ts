@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import fc from 'fast-check'
 import { excalidrawDiagram, excalidrawElements, excalidrawFormat, excalidrawReportText, isExcalidrawText, lzBase64Text, readExcalidraw } from '../excalidraw'
 import type { ExcalidrawElement } from '../excalidraw'
@@ -377,6 +377,27 @@ describe('figures kept as drawn (J181)', () => {
   it('draws the same wherever it lies on the plane', () => {
     const moved = readExcalidraw(scene(database.map((e) => ({ ...e, x: e.x + 1234, y: e.y - 567 }))))
     expect(moved.diagram.elements.find((element) => element.name === 'Orders DB')!.svg).toEqual(db.svg)
+  })
+})
+
+describe('figures turned', () => {
+  // Drawing 759 of the core's seeded ones: on arm64 V8's own sine made the group 150.36750565984795 wide.
+  const drawing = scene([
+    shape('e1', 'line', 200, 220, 100, 100, { angle: 5.491792926052585, points: [[0, 0], [62, 78], [8, 121], [72, 129]], groupIds: ['g3'], backgroundColor: '#f08c00' }),
+    shape('n-2', 'line', 200, 240, 100, 20, { groupIds: ['g3'] }),
+    shape('n-3', 'rectangle', 640, 360, 60, 100, { angle: 1.5707963267948966 }),
+    shape('n-4', 'ellipse', 900, 100, 120, 60, { angle: 0.514 }),
+    // A drawn arrow, its head two strokes turned from it.
+    arrow('a1', 200, 600, [[0, 0], [90, 40]], { angle: 0.624, groupIds: ['g5'] }),
+    shape('n-5', 'line', 400, 600, 50, 20, { groupIds: ['g5'] }),
+  ])
+
+  it('lie where they lie on every machine: the sines are our own, not the engine\'s', () => {
+    const asked = [vi.spyOn(Math, 'sin'), vi.spyOn(Math, 'cos')]
+    const { diagram } = readExcalidraw(drawing)
+    expect(asked.map((spy) => spy.mock.calls.length)).toEqual([0, 0])
+    for (const spy of asked) spy.mockRestore()
+    expect(diagram.layout?.boxes['x_group_g3']?.width).toBe(150.3675056598479)
   })
 })
 

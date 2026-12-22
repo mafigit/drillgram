@@ -182,9 +182,9 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    another order, not at all or with a refusal, words from the room, reloads) and compares all
    they do, in order; every branch of the reference must be taken. On the core alone it holds the
    laws: nothing written twice, nothing lost without a word, in the end everybody shows the
-   server's log. The faults of the reference are told apart by what the server and the page did
-   (`Fault`). `workspaceLogShown` plays the corpus's chains, for what is shown. `LOG_COUNTS=1`
-   prints the counts, `LOG_SEEDS=20000` plays more.
+   server's log, no conflict told where there was none. The schedules that went wrong once (#121)
+   are played by hand, on both. `workspaceLogShown` plays the corpus's chains, for what is shown.
+   `LOG_COUNTS=1` prints the counts, `LOG_SEEDS=20000` plays more.
 
 "The same" is `js/canonical.ts`: keys sorted, except in records whose order the model keeps
 (positions, sizes, …: `RECORDS`), where the order is compared too.
@@ -476,7 +476,7 @@ the web app does not use it yet (stage 3). A client in Swift is the same loop:
 |---|---|
 | `change` `{event, at, id, by?, confirm?}`, `comment` `{event, at, id}`, `move` `{position, id, confirm?}`, `restore` `{id}` | The user, or an agent (`by`). `id`: a new one each time, used or not. `confirm`: `saved` or `declined` follows with this id |
 | `bring` `{base, log, cursor, now, ids}` | A history into an empty workspace; `ids`: one for each change and two more |
-| `clear`, `pull` | Delete the log; look for what others wrote |
+| `clear`, `pull` | Delete the log (writing waits for the answer; what waited at the press is dropped once it succeeded); look for what others wrote |
 | `received` `{head, entries}`, `tentative` `{after, entries}` | The room: what the log kept; what another browser says directly |
 | `read` `{request, head, entries}`, `appended` `{request, ok, head}`, `cleared` `{request, head}` | The answer to the request of this number. An append refused with 409 is `ok: false` |
 | `failed` `{request, status?, signInEnded?}` | Any other end of a request |
@@ -492,10 +492,12 @@ the web app does not use it yet (stage 3). A client in Swift is the same loop:
 | `saved` `{id}`, `declined` `{id}` | An entry with `confirm` is in the log, or never will be |
 | `settled`, `pulled` | Nothing waits to be written, or writing has stopped; the look is over |
 | `goOn` `{turns}` | Gives `goOn` once all outputs are carried out. `turns` counts the microtasks the reference takes there; a client that gives one input per turn of its run loop ignores it |
-| `stuck` `{request}` | The reference's `flush` threw here: nothing is written until the log is opened anew |
 | `unported` `{why}` | The server's log holds what this core cannot apply: the log stops, the outbox stays |
 
-An answer to a number the log no longer waits for does nothing, so an answer may come at any time.
+An answer may come at any time: one to a number the log no longer waits for does nothing, and one
+that the log has moved past since it was asked for is not taken but asked again. `tell`
+`conflict` and `readOnly` come a `goOn` after the `show` that takes the change back: the page
+closes its cards when the workspace changes.
 `writing` and `looking` say what `settled` and `pull` would wait for.
 
 **What is shown** comes as what changed since the last `show` (the first: since nothing): `cursor`;
@@ -511,9 +513,9 @@ change of 190 boxes 0.4 ms (0.15), with its answer 0.5 (0.3), another's 0.8 (0.2
 5 ms (0.5), 9 (1.0), 14 (5.5), 73 kB; a copy of a history shares its states (`Arc`), or another's
 change would take 105 ms.
 
-**The reference's faults are repeated**, since the reference decides; each has its shortest
-schedule in `workspaceLog.spec.ts` ("faults of the reference"), played on both. Whoever mends one
-mends both.
+**Known and left** (#121), in both: a change said directly (`tentative`) that its writer's server
+refused stays shown to the others until the log goes on, for only its writer knows it was
+refused. A fault mended in the reference is mended here in the same change.
 
 ## The session and its commands (#114)
 

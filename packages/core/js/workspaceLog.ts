@@ -72,8 +72,6 @@ export class WorkspaceLog {
   private pulls: (() => void)[] = []
   private clears: { resolve: () => void; reject: (failure: unknown) => void }[] = []
   private confirmations = new Map<string, (saved: boolean) => void>()
-  /** The last failure given to the core, which may give it back (`stuck`). */
-  private failure: unknown
   /** Outputs not carried out yet, and whether that is being done: a callback may give an input. */
   private left: LogOutput[] = []
   private carrying = false
@@ -265,17 +263,10 @@ export class WorkspaceLog {
         }
         return go(output.turns)
       }
-      case 'stuck':
-        return this.escaped(this.failure)
       case 'unported':
         if (!this.deps.onUnported) throw new CoreError(`the core cannot apply the server's log: ${output.why}`)
         return this.deps.onUnported(output.why)
     }
-  }
-
-  /** A failure nobody meets: said as the page says any promise nobody waits for. */
-  private escaped(failure: unknown): void {
-    void Promise.reject(failure)
   }
 
   /** Asks the server and gives the core its answer, or that there was none. */
@@ -285,7 +276,6 @@ export class WorkspaceLog {
     try {
       input = { ...said(await send()), request } as LogInput
     } catch (failure) {
-      this.failure = failure
       refused = { failure }
       input = { do: 'failed', request, ...refusalOf(failure) }
     }

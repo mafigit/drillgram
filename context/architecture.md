@@ -270,6 +270,11 @@ The web app needs it: see "The web app and the server" below.
   its own changes. When the server refuses an append because the log moved on and the new entries are somebody else's,
   theirs win: the history is made again from the server's log, what waited is dropped, and a
   card says so.
+  The head this browser knows only goes forward (#121): an answer counts only while the head it
+  was asked from is still the head, else it is asked again, so a late one never brings back an
+  older log or takes a change twice. "Start over" (`clear`) drops what waited when it was
+  pressed, and only once the server has done it; what is made meanwhile waits and is written
+  after it. A read that fails while a change is taken back is tried again like any request.
 - **What the log cannot say** is said on a card (`WorkspacePage.vue`, `said`): the server does
   not answer (it is tried again), the workspace was changed elsewhere, the user may only look,
   the workspace is gone; a session that ended leads to the sign-in page.
@@ -312,7 +317,8 @@ Opening a workspace is being in it with everybody else who has it open (`collab/
 - **No host: each browser writes its own changes** to the log (`lib/workspaceLog.ts`, with the
   rules of J60). A batch that came directly is shown at once (`tentative`): after the server's
   log, before this browser's own changes. Once the log is past the entry the batch was written
-  after, it holds the batch or it did not keep it, and the batch is dropped either way. A change
+  after, it holds the batch or it did not keep it, and the batch is dropped either way (one the
+  server refused stays shown until then: only its writer knows). A change
   of this browser made on top of one it shows from another waits up to 1.5 s for the server's
   `kept` of that one, and is then appended after it at the first go. When the wait runs out the
   log is read first, and what it holds of those changes is taken. Is it sent before they are

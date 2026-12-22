@@ -113,6 +113,13 @@ export class WorkspaceLog {
   private behind = 0
   /** A request to append is on its way. */
   private sending = false
+  /** What was sent last: the log may hold it, though the answer got lost. */
+  private sent = new Set<LogEntry>()
+  /** Requests that failed one after the other: the user was told, and is told when one is answered. */
+  private failures = 0
+  /** Requests to clear the log on their way, and who waits for an answer to one. */
+  private clears = 0
+  private whenCleared: (() => void)[] = []
   /** Who waits for the changes of others shown here to be settled by the server. */
   private whenTheirsSettled: (() => void)[] = []
 
@@ -168,11 +175,11 @@ export class WorkspaceLog {
   /** Goes to the workspace as it was after `position` changes. */
   goTo(position: number): void {
     const { history, entry } = moveEntry(this.history, position, this.deps.newId())
-    // A walk along the timeline: only where it ends is worth writing. A place that is on its
-    // way to the server gets there all the same. A tool waiting for its own acknowledgement
-    // must also get there.
+    // A walk along the timeline: only where it ends is worth writing. A place that was sent to
+    // the server may be in the log: forgotten here, it would be taken for somebody else's. A tool
+    // waiting for its own acknowledgement must also get there.
     const last = this.pending.at(-1)
-    if (entry && last?.type === 'wentTo' && !this.confirmations.has(last.id)) this.pending.pop()
+    if (entry && last?.type === 'wentTo' && !this.sent.has(last) && !this.confirmations.has(last.id)) this.pending.pop()
     this.took({ history, entry })
   }
 
@@ -216,22 +223,28 @@ export class WorkspaceLog {
     void this.flush()
   }
 
-  /** Deletes the workspace's log on the server: an empty workspace, nothing to undo. */
+  /**
+   * Deletes the workspace's log on the server: an empty workspace, nothing to undo. What waits by
+   * now goes with it, once the server did it; what is made while it is asked is written after it.
+   */
   async clear(): Promise<void> {
-    this.declinePending()
-    this.pending = []
-    this.keep()
-    const { head } = await this.deps.server.clear()
-    // What was on its way when the log was cleared is refused or gone with it.
-    this.declinePending()
-    this.pending = []
-    this.theirs = []
-    for (const settled of this.whenTheirsSettled.splice(0)) settled()
-    this.head = head
-    this.keep()
-    this.history = startHistory(emptyWorkspace())
-    this.base = this.history
-    this.onHistory(this.history)
+    const before = new Set(this.pending)
+    this.clears++
+    try {
+      const { head } = await this.deps.server.clear()
+      // Else the room said so first, and this browser has the cleared log and what followed.
+      if (head > this.head) {
+        this.head = head
+        this.base = startHistory(emptyWorkspace())
+      }
+      this.confirm(before, false)
+      this.pending = this.pending.filter((entry) => !before.has(entry))
+      this.keep()
+      this.show()
+    } finally {
+      this.clears--
+      for (const answered of this.whenCleared.splice(0)) answered()
+    }
   }
 
   /**
@@ -245,23 +258,28 @@ export class WorkspaceLog {
       return
     }
     this.pulling = true
-    try {
-      do {
-        this.pullAgain = false
-        if (this.busy || this.stopped || this.pending.length > 0) break
-        const { head, entries } = await this.deps.server.read(this.head)
+    do {
+      this.pullAgain = false
+      if (this.busy || this.stopped || this.pending.length > 0) break
+      const after = this.head
+      try {
+        const { head, entries } = await this.deps.server.read(after)
         // A change was made while the server was asked: it is on its way after the old entry.
-        if (this.busy || this.pending.length > 0 || head <= this.head) continue
-        this.head = head
-        this.keep()
-        this.base = replay(entries.map((kept) => kept.entry), this.base)
-        this.show()
-      } while (this.pullAgain)
-    } catch {
-      // Not answered: the next word of the server brings it, or the next change of this browser.
-    } finally {
-      this.pulling = false
-    }
+        if (this.busy || this.pending.length > 0) continue
+        // What came of a change or a clear meanwhile is newer than this: asked again, from there.
+        if (this.head !== after) this.pullAgain = true
+        else if (head > after) {
+          this.head = head
+          this.keep()
+          this.base = replay(entries.map((kept) => kept.entry), this.base)
+          this.show()
+        }
+      } catch {
+        // Not answered: the next word of the server brings it (one that came meanwhile, at once),
+        // or the next change of this browser.
+      }
+    } while (this.pullAgain)
+    this.pulling = false
   }
 
   /**
@@ -328,8 +346,12 @@ export class WorkspaceLog {
   private async flush(): Promise<void> {
     if (this.busy || this.stopped) return
     this.busy = true
-    let failures = 0
     while (this.pending.length > 0 && !this.stopped) {
+      // Written now, the clear on its way could take it.
+      if (this.clears > 0) {
+        await new Promise<void>((resolve) => this.whenCleared.push(resolve))
+        continue
+      }
       // Changes of others shown already, that this browser's own were made after: written once
       // the server has them, so that these go after them at the first go (J134).
       if (this.theirs.length > 0) {
@@ -337,58 +359,90 @@ export class WorkspaceLog {
         // The server's word is late: the log is read, so that what it holds already of them is
         // taken, and this browser's own go after it without a refusal.
         if (this.theirs.length > 0) await this.lookAhead()
+        if (this.pending.length === 0 || this.clears > 0) continue
       }
       const batch = this.pending.slice(0, MAX_BATCH)
+      const after = this.head
+      this.sent = new Set(batch)
       try {
         this.sending = true
-        const answer = await this.deps.server.append(this.head, batch).finally(() => (this.sending = false))
-        if (failures > 0) this.deps.onProblem('online')
-        failures = 0
-        if (answer.ok) this.wrote(batch, answer.head)
-        else await this.catchUp()
-      } catch (failure) {
-        const status = statusOf(failure)
-        if (status === 401) this.stop('signedOut')
-        else if (status === 404) this.stop('gone')
-        else if (status === 403) await this.takeBack()
-        else {
-          // The server did not answer, or not as a server that is well: once more, later.
-          if (failures++ === 0) this.deps.onProblem(signInEnded(failure) ? 'signInEnded' : 'offline')
-          await this.deps.wait(Math.min(1000 * 2 ** (failures - 1), 15_000))
+        const answer = await this.deps.server.append(after, batch).finally(() => (this.sending = false))
+        this.answered()
+        // Else the log was cleared meanwhile, and this with it.
+        if (this.head === after) {
+          if (answer.ok) this.wrote(batch, answer.head)
+          else await this.catchUp()
         }
+      } catch (failure) {
+        if (this.head === after) await this.met(failure)
       }
     }
+    if (!this.stopped) this.answered()
     this.busy = false
     for (const resolve of this.waiting.splice(0)) resolve()
     // What the server said it kept meanwhile, beyond what came back to this browser.
     if (this.behind > this.head) void this.pull()
   }
 
-  /** The entries of a request are in the server's log; `clear` may have emptied the list meanwhile. */
+  /** The server answered. */
+  private answered(): void {
+    if (this.failures > 0) this.deps.onProblem('online')
+    this.failures = 0
+  }
+
+  /** A request of the writing failed. */
+  private async met(failure: unknown): Promise<void> {
+    if (statusOf(failure) === 403) {
+      try {
+        if (await this.reload()) this.deps.onProblem('readOnly')
+        return
+      } catch (another) {
+        // The change is taken back once the log can be read: the next try is refused again.
+        failure = another
+      }
+    }
+    const status = statusOf(failure)
+    if (status === 401) return this.stop('signedOut')
+    if (status === 404) return this.stop('gone')
+    // The server did not answer, or not as a server that is well: once more, later.
+    if (this.failures++ === 0) this.deps.onProblem(signInEnded(failure) ? 'signInEnded' : 'offline')
+    await this.deps.wait(Math.min(1000 * 2 ** (this.failures - 1), 15_000))
+  }
+
+  /** The entries are in the server's log, right after what this browser has of it. */
   private wrote(batch: LogEntry[], head: number): void {
     const written = new Set(batch.map((entry) => entry.id))
     this.pending = this.pending.filter((entry) => !written.has(entry.id))
-    this.head = Math.max(this.head, head)
+    this.head = head
     this.keep()
     this.base = replay(batch, this.base)
     // Changes of others shown before these: the server has the last word on them now.
     if (this.theirs.length > 0) this.show()
-    if (this.confirmations.size === 0) return
-    for (const { id } of batch) {
-      if (id === undefined) continue
-      this.confirmations.get(id)?.(true)
-      this.confirmations.delete(id)
-    }
+    this.confirm(batch, true)
+  }
+
+  /**
+   * Whether the answer to a read counts no more, that was asked as the log refused a change, when
+   * this browser knew the log up to `known`: it has learned what is newer since (its clear was
+   * answered, the room's word taken), or is about to (a clear is on its way). The writing goes on
+   * from there.
+   */
+  private late(known: number): boolean {
+    return this.head !== known || this.clears > 0
+  }
+
+  /** Whether these are all entries this browser wrote, or shows already as others said them directly (J134). */
+  private knows(entries: ServerEntry[]): boolean {
+    const known = new Set([...this.pending, ...this.theirs.flatMap((batch) => batch.entries)].map((entry) => entry.id))
+    return entries.every((kept) => known.has(kept.entry.id))
   }
 
   /** Reads what the log holds beyond this browser's head; takes it when it is all of what this browser shows or wrote. */
   private async lookAhead(): Promise<void> {
+    const known = this.head
     try {
-      const { head, entries } = await this.deps.server.read(this.head)
-      if (head <= this.head) return
-      const mine = new Set(this.pending.map((entry) => entry.id))
-      const shown = new Set(this.theirs.flatMap((batch) => batch.entries.map((entry) => entry.id)))
-      if (entries.every((kept) => mine.has(kept.entry.id) || shown.has(kept.entry.id))) this.wrote(entries.map((kept) => kept.entry), head)
+      const { head, entries } = await this.deps.server.read(known)
+      if (head > known && this.knows(entries)) this.wrote(entries.map((kept) => kept.entry), head)
     } catch {
       // Not answered: the append says how things are.
     }
@@ -400,44 +454,45 @@ export class WorkspaceLog {
    * changes were made after those, and go after them.
    */
   private async catchUp(): Promise<void> {
-    const { head, entries } = await this.deps.server.read(this.head)
-    const mine = new Set(this.pending.map((entry) => entry.id))
-    const shown = new Set(this.theirs.flatMap((batch) => batch.entries.map((entry) => entry.id)))
-    if (entries.every((kept) => mine.has(kept.entry.id) || shown.has(kept.entry.id))) {
-      this.wrote(entries.map((kept) => kept.entry), head)
-      this.head = head
-      this.keep()
-      return
-    }
+    const known = this.head
+    const { head, entries } = await this.deps.server.read(known)
+    if (this.late(known)) return
+    if (this.knows(entries)) return this.wrote(entries.map((kept) => kept.entry), head)
     // Somebody else was first: theirs is the workspace now.
-    await this.reload()
-    this.deps.onProblem('conflict')
+    if (await this.reload()) this.deps.onProblem('conflict')
   }
 
-  private async takeBack(): Promise<void> {
-    await this.reload()
-    this.deps.onProblem('readOnly')
-  }
-
-  /** The workspace as the server has it; what was not written is dropped. */
-  private async reload(): Promise<void> {
+  /**
+   * The workspace as the server has it; what was not written is dropped. Then the user is to be
+   * told why, a turn after it is shown: the page closes such cards when the workspace changes.
+   */
+  private async reload(): Promise<boolean> {
+    const known = this.head
     const { head, entries } = await this.deps.server.read(0)
-    this.declinePending()
+    if (this.late(known)) return false
+    this.confirm(this.pending, false)
     this.pending = []
     this.head = head
     this.keep()
     this.base = replay(entries.map((kept) => kept.entry))
     this.show()
+    this.answered()
+    return true
   }
 
-  private declinePending(): void {
-    for (const confirm of this.confirmations.values()) confirm(false)
-    this.confirmations.clear()
+  /** Tells who waits to hear of these entries: they are in the log, or never will be. */
+  private confirm(entries: Iterable<LogEntry>, saved: boolean): void {
+    if (this.confirmations.size === 0) return
+    for (const { id } of entries) {
+      if (id === undefined) continue
+      this.confirmations.get(id)?.(saved)
+      this.confirmations.delete(id)
+    }
   }
 
   private stop(problem: Problem): void {
     this.stopped = true
-    this.declinePending()
+    this.confirm(this.pending, false)
     this.deps.onProblem(problem)
   }
 }

@@ -133,8 +133,6 @@ export type LogOutput =
   | { do: 'pulled' }
   /** Once all outputs are carried out: give `goOn`. `turns`: how many small tasks later the web app's own code went on. */
   | { do: 'goOn'; turns: number }
-  /** The failure of this request is met by nobody: the log writes nothing any more until it is opened anew. */
-  | { do: 'stuck'; request: number }
   /** The server's log holds what the core cannot apply: this log takes and writes nothing any more; what waits stays in the outbox. */
   | { do: 'unported'; why: string }
 

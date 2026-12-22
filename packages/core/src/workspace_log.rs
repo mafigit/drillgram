@@ -167,9 +167,6 @@ enum Output {
     GoOn {
         turns: u8,
     },
-    Stuck {
-        request: u64,
-    },
     Unported {
         why: String,
     },
@@ -187,11 +184,13 @@ struct Failure {
 #[derive(Debug)]
 enum Writing {
     Idle,
+    /// The answer to a clear: written before that, the clear could take it.
+    Cleared,
     /// The server's word on the changes of others shown, or the end of the wait.
     Theirs {
         wait: u64,
     },
-    /// `lookAhead`.
+    /// `lookAhead`: what the log holds already of the changes of others shown.
     LookAhead {
         request: u64,
     },
@@ -214,8 +213,6 @@ enum Writing {
     },
     /// The client goes on with it once what waits in its page has run.
     Between(Next),
-    /// A failure nobody meets: `flush` threw, and `busy` stays.
-    Stuck,
 }
 
 /// What comes when the client goes on.
@@ -223,15 +220,16 @@ enum Writing {
 enum Next {
     /// The wait for the word on theirs is over.
     AfterTheirs,
-    Append,
-    /// What is told once the log was read anew.
+    /// The look ahead is over.
+    Looked,
+    /// What is told once the log was read anew: a client closes such words when the workspace changes.
     Tell(Problem),
     /// The next batch, when something waits.
     Turn,
+    /// A request of the writing failed.
     Failed(Failure),
-    Stuck {
-        request: u64,
-    },
+    /// The read that was to take a refused change back failed.
+    NotTakenBack(Failure),
 }
 
 /// Changes of others that came directly, with the entry they were written after.
@@ -260,14 +258,18 @@ pub struct Log {
     /// Entries whose maker waits to hear of them, in order.
     confirm: Vec<String>,
     writing: Writing,
-    /// Requests that failed one after the other since the writing began.
+    /// What was sent last: the log may hold it, though the answer got lost.
+    sent: HashSet<Option<String>>,
+    /// `head` when the writing began to ask: an answer counts while it is that still (`late`).
+    asked_at: u64,
+    /// Requests that failed one after the other: the user was told, and is told when one is answered.
     failures: u32,
-    /// The read of a `pull` on its way.
-    looking: Option<u64>,
+    /// The read of a `pull` on its way, and the entry it was asked after.
+    looking: Option<(u64, u64)>,
     /// Told to look again meanwhile.
     look_again: bool,
-    /// Requests to clear on their way.
-    clears: Vec<u64>,
+    /// Requests to clear on their way, each with the entries that waited then: they go with the log.
+    clears: Vec<(u64, HashSet<Option<String>>)>,
     /// The number of the last request or wait.
     number: u64,
     outputs: Vec<Output>,
@@ -317,6 +319,8 @@ impl Log {
             behind: 0,
             confirm: Vec::new(),
             writing: Writing::Idle,
+            sent: HashSet::new(),
+            asked_at: head,
             failures: 0,
             looking: None,
             look_again: false,
@@ -394,11 +398,8 @@ impl Log {
                 Ok(())
             }
             Input::Clear => {
-                self.decline();
-                self.set_pending(Vec::new());
-                self.keep();
                 let request = self.next();
-                self.clears.push(request);
+                self.clears.push((request, ids_of(&self.pending)));
                 self.outputs.push(Output::Clear { request });
                 Ok(())
             }
@@ -410,10 +411,7 @@ impl Log {
                 entries,
             } => self.read(request, head, entries),
             Input::Appended { request, ok, head } => self.appended(request, ok, head),
-            Input::Cleared { request, head } => {
-                self.cleared(request, head);
-                Ok(())
-            }
+            Input::Cleared { request, head } => self.cleared(request, head),
             Input::Failed {
                 request,
                 status,
@@ -431,7 +429,9 @@ impl Log {
                     Writing::Theirs { wait: waited } if waited == wait => {
                         self.between(Next::AfterTheirs, 1);
                     }
-                    Writing::Backoff { wait: waited } if waited == wait => self.turn(),
+                    Writing::Backoff { wait: waited } if waited == wait => {
+                        self.between(Next::Turn, 1);
+                    }
                     // A wait that does not matter any more: the server's word came first.
                     _ => {}
                 }
@@ -528,10 +528,11 @@ impl Log {
             self.confirm.push(id);
         } else if self.pending.last().is_some_and(|last| {
             last.get("type").and_then(Value::as_str) == Some("wentTo")
+                && !self.sent.contains(&id_of(last))
                 && !id_of(last).is_some_and(|id| self.confirm.contains(&id))
         }) {
-            // A walk along the timeline: only where it ends is worth writing. A place on its way
-            // to the server gets there all the same.
+            // A walk along the timeline: only where it ends is worth writing. A place that was
+            // sent may be in the log: forgotten here, it would be taken for somebody else's.
             self.pending.pop();
             self.saved = self.saved.min(self.pending.len());
         }
@@ -592,17 +593,30 @@ impl Log {
         self.flush();
     }
 
-    fn cleared(&mut self, request: u64, head: u64) {
-        self.clears.retain(|&open| open != request);
-        // What was on its way when the log was cleared is refused or gone with it.
-        self.decline();
-        self.set_pending(Vec::new());
-        self.theirs.clear();
-        self.theirs_settled();
-        self.head = head;
+    /// The log was cleared: what waited then is gone with it; what was made since goes on.
+    fn cleared(&mut self, request: u64, head: u64) -> Applied<()> {
+        let Some(at) = self.clears.iter().position(|(open, _)| *open == request) else {
+            return Ok(());
+        };
+        let (_, before) = self.clears.remove(at);
+        // Else the room said so first, and this browser has the cleared log and what followed.
+        if head > self.head {
+            self.head = head;
+            self.base = History::empty();
+        }
+        self.decline(&before);
+        self.drop_pending(&before);
         self.keep();
-        self.base = History::empty();
-        self.show_history(History::empty());
+        self.show()?;
+        self.clear_over();
+        Ok(())
+    }
+
+    /// A clear was answered or failed: what waited for that is written, if no other is on its way.
+    fn clear_over(&mut self) {
+        if matches!(self.writing, Writing::Cleared) {
+            self.between(Next::Turn, 1);
+        }
     }
 
     // What others write.
@@ -621,15 +635,15 @@ impl Log {
         if self.busy() || self.stopped || !self.pending.is_empty() {
             return self.looked();
         }
-        let request = self.next();
-        self.looking = Some(request);
-        self.outputs.push(Output::Read {
-            request,
-            after: self.head,
-        });
+        let request = self.ask(self.head);
+        self.looking = Some((request, self.head));
     }
 
+    /// The look is over, but when it was told to look again meanwhile.
     fn looked(&mut self) {
+        if self.look_again && !self.stopped {
+            return self.look();
+        }
         self.looking = None;
         self.outputs.push(Output::Pulled);
     }
@@ -726,9 +740,12 @@ impl Log {
 
     // What waits, and the writing of it.
 
-    fn set_pending(&mut self, pending: Vec<Value>) {
-        self.pending = pending;
-        self.saved = 0;
+    fn drop_pending(&mut self, gone: &HashSet<Option<String>>) {
+        let is_gone = |entry: &Value| gone.contains(&id_of(entry));
+        if let Some(first) = self.pending.iter().position(is_gone) {
+            self.saved = self.saved.min(first);
+            self.pending.retain(|entry| !is_gone(entry));
+        }
     }
 
     /// `keep`: the outbox.
@@ -754,19 +771,25 @@ impl Log {
         if self.busy() || self.stopped {
             return;
         }
-        self.failures = 0;
         self.turn();
     }
 
     /// The next batch, when something waits; else the writing is done.
     fn turn(&mut self) {
         if self.pending.is_empty() || self.stopped {
+            if !self.stopped {
+                self.answered();
+            }
             self.writing = Writing::Idle;
             self.outputs.push(Output::Settled);
             // What the server said it kept meanwhile, beyond what came back to this browser.
             if self.behind > self.head {
                 self.pull();
             }
+            return;
+        }
+        if !self.clears.is_empty() {
+            self.writing = Writing::Cleared;
             return;
         }
         // Changes of others shown already, that this browser's own were made after: written once
@@ -790,7 +813,24 @@ impl Log {
             after: self.head,
             entries: batch.clone(),
         });
+        self.asked_at = self.head;
+        self.sent = ids_of(&batch);
         self.writing = Writing::Append { request, batch };
+    }
+
+    /// The server answered.
+    fn answered(&mut self) {
+        if self.failures > 0 {
+            self.tell(Problem::Online);
+        }
+        self.failures = 0;
+    }
+
+    /// Whether the answer to a read counts no more, that was asked as the log refused a change:
+    /// this browser has learned what is newer since (its clear was answered, the room's word
+    /// taken), or is about to (a clear is on its way). The writing goes on from there.
+    fn late(&self) -> bool {
+        self.head != self.asked_at || !self.clears.is_empty()
     }
 
     fn ask(&mut self, after: u64) -> u64 {
@@ -809,24 +849,27 @@ impl Log {
             return;
         };
         match next {
-            Next::AfterTheirs if self.theirs.is_empty() => self.append(),
-            // The server's word is late: the log is read, so that what it holds already of them
-            // is taken, and this browser's own go after it without a refusal.
-            Next::AfterTheirs => {
+            Next::AfterTheirs if !self.theirs.is_empty() => {
+                // The server's word is late: the log is read, so that what it holds already of
+                // them is taken, and this browser's own go after it without a refusal.
+                self.asked_at = self.head;
                 let request = self.ask(self.head);
                 self.writing = Writing::LookAhead { request };
             }
-            Next::Append => self.append(),
+            // Meanwhile all that waited may have been found written, or cleared, or be about to be.
+            Next::AfterTheirs | Next::Looked
+                if self.pending.is_empty() || !self.clears.is_empty() =>
+            {
+                self.turn();
+            }
+            Next::AfterTheirs | Next::Looked => self.append(),
             Next::Tell(problem) => {
                 self.tell(problem);
                 self.between(Next::Turn, 1);
             }
             Next::Turn => self.turn(),
             Next::Failed(failure) => self.met(failure),
-            Next::Stuck { request } => {
-                self.writing = Writing::Stuck;
-                self.outputs.push(Output::Stuck { request });
-            }
+            Next::NotTakenBack(failure) => self.not_well(failure),
         }
     }
 
@@ -838,11 +881,11 @@ impl Log {
             } if *open == request => std::mem::take(batch),
             _ => return Ok(()),
         };
-        if self.failures > 0 {
-            self.tell(Problem::Online);
-        }
-        self.failures = 0;
-        if ok {
+        self.answered();
+        if self.head != self.asked_at {
+            // The log was cleared meanwhile, and this with it.
+            self.turn();
+        } else if ok {
             self.wrote(&batch, head)?;
             self.turn();
         } else {
@@ -852,18 +895,11 @@ impl Log {
         Ok(())
     }
 
-    /// `wrote`: these entries are in the server's log.
+    /// `wrote`: these entries are in the server's log, right after what this browser has of it.
     fn wrote(&mut self, batch: &[Value], head: u64) -> Applied<()> {
         self.base.replay(batch)?;
-        let written = ids_of(batch);
-        // `clear` may have emptied the list meanwhile.
-        let before = self.pending.len();
-        self.pending
-            .retain(|entry| !written.contains(&id_of(entry)));
-        if self.pending.len() != before {
-            self.saved = 0;
-        }
-        self.head = self.head.max(head);
+        self.drop_pending(&ids_of(batch));
+        self.head = head;
         self.keep();
         // Changes of others shown before these: the server has the last word on them now.
         if !self.theirs.is_empty() {
@@ -879,52 +915,62 @@ impl Log {
     }
 
     fn read(&mut self, request: u64, head: u64, entries: Vec<ServerEntry>) -> Applied<()> {
-        if self.looking == Some(request) {
+        if let Some((open, after)) = self.looking
+            && open == request
+        {
             // A change was made while the server was asked: it is on its way after the old entry.
-            if !self.busy() && self.pending.is_empty() && head > self.head {
-                self.take(head, entries)?;
+            if !self.busy() && self.pending.is_empty() {
+                if self.head != after {
+                    // What came of a change or a clear meanwhile is newer than this: asked again,
+                    // from there.
+                    self.look_again = true;
+                } else if head > after {
+                    self.take(head, entries)?;
+                }
             }
-            if self.look_again {
-                self.look();
-            } else {
-                self.looked();
-            }
+            self.looked();
             return Ok(());
         }
         match self.writing {
             Writing::LookAhead { request: open } if open == request => {
                 // Taken when it is all of what this browser shows or wrote.
-                if head > self.head && self.known(&entries) {
+                if head > self.asked_at && self.known(&entries) {
                     self.wrote(&entries_of(entries), head)?;
                 }
-                self.between(Next::Append, 1);
+                self.between(Next::Looked, 1);
             }
             Writing::CatchUp { request: open } if open == request => {
-                if !self.known(&entries) {
-                    // Somebody else was first: theirs is the workspace now.
-                    self.reload(Problem::Conflict);
-                    return Ok(());
+                if !self.late() {
+                    if !self.known(&entries) {
+                        // Somebody else was first: theirs is the workspace now.
+                        self.reload(Problem::Conflict);
+                        return Ok(());
+                    }
+                    // Its own, from a request whose answer got lost, or changes of others it
+                    // shows already: its own were made after those, and go after them.
+                    self.wrote(&entries_of(entries), head)?;
                 }
-                // Its own, from a request whose answer got lost, or changes of others it shows
-                // already: its own were made after those, and go after them.
-                self.wrote(&entries_of(entries), head)?;
-                self.head = head;
-                self.keep();
                 self.between(Next::Turn, 1);
             }
             Writing::Reload {
                 request: open,
                 then,
             } if open == request => {
+                if self.late() {
+                    self.between(Next::Turn, 2);
+                    return Ok(());
+                }
                 // The workspace as the server has it; what was not written is dropped.
                 let mut base = History::empty();
                 base.replay(&entries_of(entries))?;
-                self.decline();
-                self.set_pending(Vec::new());
+                let waited = ids_of(&self.pending);
+                self.decline(&waited);
+                self.drop_pending(&waited);
                 self.head = head;
                 self.keep();
                 self.base = base;
                 self.show()?;
+                self.answered();
                 self.between(Next::Tell(then), 1);
             }
             _ => {}
@@ -934,15 +980,19 @@ impl Log {
 
     fn failed(&mut self, failure: Failure) {
         let Failure { request, .. } = failure;
-        self.clears.retain(|&open| open != request);
-        if self.looking == Some(request) {
-            // Not answered: the next word of the server brings it, or the next change.
+        if let Some(at) = self.clears.iter().position(|(open, _)| *open == request) {
+            self.clears.remove(at);
+            return self.clear_over();
+        }
+        if self.looking.is_some_and(|(open, _)| open == request) {
+            // Not answered: the next word of the server brings it (one that came meanwhile, at
+            // once), or the next change.
             return self.looked();
         }
         match self.writing {
             Writing::LookAhead { request: open } if open == request => {
                 // Not answered: the append says how things are.
-                self.between(Next::Append, 1);
+                self.between(Next::Looked, 1);
             }
             Writing::Append { request: open, .. } if open == request => self.met(failure),
             Writing::CatchUp { request: open } if open == request => {
@@ -952,13 +1002,11 @@ impl Log {
                 request: open,
                 then,
             } if open == request => {
-                // Within the answer to a refusal (403), nobody meets it in the reference.
-                let next = if then == Problem::ReadOnly {
-                    Next::Stuck { request }
+                if then == Problem::ReadOnly {
+                    self.between(Next::NotTakenBack(failure), 1);
                 } else {
-                    Next::Failed(failure)
-                };
-                self.between(next, 2);
+                    self.between(Next::Failed(failure), 2);
+                }
             }
             _ => {}
         }
@@ -966,42 +1014,59 @@ impl Log {
 
     /// A request of the writing failed.
     fn met(&mut self, failure: Failure) {
-        let status = failure.status;
-        if status == Some(401.0) {
-            self.stop(Problem::SignedOut);
-        } else if status == Some(404.0) {
-            self.stop(Problem::Gone);
-        } else if status == Some(403.0) {
+        if self.head != self.asked_at {
+            // The log was cleared meanwhile, and what was asked for with it.
+            self.turn();
+        } else if failure.status == Some(403.0) {
             self.reload(Problem::ReadOnly);
         } else {
-            // The server did not answer, or not as a server that is well: once more, later.
-            if self.failures == 0 {
-                self.tell(if failure.sign_in_ended {
-                    Problem::SignInEnded
-                } else {
-                    Problem::Offline
-                });
+            self.not_well(failure);
+        }
+    }
+
+    /// Not refused as something this user may not do; or that, and the log could not be read: the
+    /// change is taken back once it can, for the next try is refused again.
+    fn not_well(&mut self, failure: Failure) {
+        match failure.status {
+            Some(401.0) => self.stop(Problem::SignedOut),
+            Some(404.0) => self.stop(Problem::Gone),
+            _ => {
+                // The server did not answer, or not as a server that is well: once more, later.
+                if self.failures == 0 {
+                    self.tell(if failure.sign_in_ended {
+                        Problem::SignInEnded
+                    } else {
+                        Problem::Offline
+                    });
+                }
+                let wait = self.next();
+                // 1, 2, 4, 8 and then 15 seconds.
+                let milliseconds = (1000u64 << self.failures.min(4)).min(15_000);
+                self.failures += 1;
+                self.writing = Writing::Backoff { wait };
+                self.outputs.push(Output::Wait { wait, milliseconds });
             }
-            let wait = self.next();
-            // 1, 2, 4, 8 and then 15 seconds.
-            let milliseconds = (1000u64 << self.failures.min(4)).min(15_000);
-            self.failures += 1;
-            self.writing = Writing::Backoff { wait };
-            self.outputs.push(Output::Wait { wait, milliseconds });
         }
     }
 
     fn stop(&mut self, problem: Problem) {
         self.stopped = true;
-        self.decline();
+        let waiting = ids_of(&self.pending);
+        self.decline(&waiting);
         self.tell(problem);
-        self.turn();
+        self.between(Next::Turn, 1);
     }
 
-    fn decline(&mut self) {
-        for id in self.confirm.drain(..) {
-            self.outputs.push(Output::Declined { id });
-        }
+    /// These entries will not be written.
+    fn decline(&mut self, gone: &HashSet<Option<String>>) {
+        let outputs = &mut self.outputs;
+        self.confirm.retain(|id| {
+            let declined = gone.contains(&Some(id.clone()));
+            if declined {
+                outputs.push(Output::Declined { id: id.clone() });
+            }
+            !declined
+        });
     }
 
     /// The server's log, or what another browser said, holds a change the core does not take: what
@@ -1010,7 +1075,8 @@ impl Log {
     fn give_up(&mut self, why: NotApplied) {
         let (NotApplied::Unported(why) | NotApplied::Odd(why)) = why;
         self.stopped = true;
-        self.decline();
+        let waiting = ids_of(&self.pending);
+        self.decline(&waiting);
         if self.busy() {
             self.writing = Writing::Idle;
             self.outputs.push(Output::Settled);
@@ -1233,7 +1299,9 @@ mod tests {
                 .unwrap()
                 .clone();
             waits.push(wait["milliseconds"].as_u64().unwrap());
-            answer = give(json!({ "do": "waited", "wait": wait["wait"] }));
+            let over = give(json!({ "do": "waited", "wait": wait["wait"] }));
+            assert_eq!(does(&over), ["goOn"]);
+            answer = give(json!({ "do": "goOn" }));
         }
         assert_eq!(waits, [1000, 2000, 4000, 8000, 15_000, 15_000, 15_000]);
         asked(free_json, json!({ "log": opened["log"] }));

@@ -17,7 +17,7 @@ import XCTest
 
   func card(_ name: String) -> XCUIElement { app.descendants(matching: .any)["card: \(name)"] }
 
-  let controls = ["Search", "View", "More", "Open", "Fit", "Tags"]
+  let controls = ["Search", "View", "More", "Open", "Fit", "Tags", "Key"]
 
   func expectEveryControl(_ shot: String) {
     let frames = controls.map { name -> CGRect in

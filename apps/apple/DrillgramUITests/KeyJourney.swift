@@ -1,0 +1,51 @@
+import XCTest
+
+/// The key of the view open (#105, stage 4.2), as the core gives it: each entry's words and its
+/// sign, read again for another view, in the light and in the dark.
+@MainActor final class KeyJourney: XCTestCase {
+  let app = XCUIApplication()
+
+  override func setUp() async throws {
+    continueAfterFailure = false
+    XCUIDevice.shared.appearance = .light
+    app.launch()
+  }
+
+  override func tearDown() async throws {
+    XCUIDevice.shared.appearance = .light
+  }
+
+  func card(_ name: String) -> XCUIElement { app.descendants(matching: .any)["card: \(name)"] }
+  func entry(_ words: String) -> XCUIElement { app.descendants(matching: .any)["key: \(words)"] }
+
+  func testTheKeyOfTheViewOpenIsTheCores() {
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    app.buttons["Key"].tap()
+    XCTAssertTrue(entry("Person").waitForExistence(timeout: 5))
+    for words in ["Software System", "External: not ours", "Relationship", "Relationship of their parts, one level down"] {
+      XCTAssertTrue(entry(words).exists, words)
+    }
+    XCTAssertFalse(entry("Container").exists)
+    keep("key, light")
+    app.buttons["Done"].tap()
+    card("Web Shop").doubleTap()
+    XCTAssertTrue(card("Single-Page App").waitForExistence(timeout: 5))
+    app.buttons["Key"].tap()
+    XCTAssertTrue(entry("Container").waitForExistence(timeout: 5), "the key of the view inside Web Shop")
+  }
+
+  func testTheKeyIsDrawnInTheDark() {
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    XCUIDevice.shared.appearance = .dark
+    app.buttons["Key"].tap()
+    XCTAssertTrue(entry("Person").waitForExistence(timeout: 5))
+    keep("key, dark")
+  }
+
+  func keep(_ name: String) {
+    let shot = XCTAttachment(screenshot: app.screenshot())
+    shot.name = name
+    shot.lifetime = .keepAlways
+    add(shot)
+  }
+}

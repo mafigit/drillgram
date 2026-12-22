@@ -258,6 +258,27 @@ describe('the calls of a sequence diagram, in order', () => {
     ])
   })
 
+  it('name an interaction as it is called now, after its diagram was renamed, and are worked out no second time for a card that moved', () => {
+    let ws = calls(bank(), [{ kind: 'sync', text: 'withdraw(30)' }, { kind: 'sync', text: 'withdraw(10)' }])
+    ws = fragment(ws, 'ref', [], { text: 'Fee' })
+    const view = ws.views.at(-1)!
+    const [first, second, use] = ws.interactions![view.interaction!]!.fragments
+    ws = { ...ws, interactions: { ...ws.interactions, [view.interaction!]: { ...ws.interactions![view.interaction!]!, fragments: [first!, use!, second!] } } }
+    const why = (now: Workspace) => said(now).filter((line) => line.includes('after ref Fee')).map((line) => line.split(', and ')[1])
+    expect(why(ws)).toContain('no interaction is called "Fee"')
+    // The diagram's name alone changes: the model and the interactions stay the very objects they were.
+    const renamed = applyEvent(ws, { type: 'viewRenamed', view: view.id, name: 'Fee' })
+    expect(renamed.model).toBe(ws.model)
+    expect(renamed.interactions).toBe(ws.interactions)
+    expect(why(renamed)).toContain('it is in the interaction called "Fee"')
+    // So for a copy of it, as the worker of the hints gets it.
+    expect(why(structuredClone(ws))).toContain('no interaction is called "Fee"')
+    expect(why(structuredClone(renamed))).toContain('it is in the interaction called "Fee"')
+    const kept = checkConstraints(renamed)
+    const moved = { ...renamed, views: renamed.views.map((one) => ({ ...one })) }
+    expect(checkConstraints(moved), 'views that changed, but no name').toBe(kept)
+  })
+
   it('leave unknown after an interaction use that names no interaction of the workspace what its lifelines are (one that does is walked into: constraintCarried.spec.ts)', () => {
     let ws = calls(bank(), [{ kind: 'sync', text: 'withdraw(30)' }, { kind: 'sync', text: 'withdraw(10)' }])
     // A ref around no message comes last: put it between the two calls.

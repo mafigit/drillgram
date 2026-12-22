@@ -19,10 +19,7 @@ public enum Search {
   }
 
   /// `KIND_LABEL` of the web (scene/kinds.ts): what a box is, said where it is on the view open.
-  public static let kinds = [
-    "box": "Box", "person": "Person", "softwareSystem": "Software System", "container": "Container",
-    "component": "Component", "code": "Code", "infrastructureNode": "Infrastructure Node", "deploymentNode": "Deployment Node",
-  ]
+  public static let kinds = Dictionary(uniqueKeysWithValues: Kinds.all.map { ($0.id, $0.label) })
 
   /// Every box a view of the workspace shows, as the session shows it, in the model's order.
   public static func searchable(in shown: Session.Shown) -> [Found] {

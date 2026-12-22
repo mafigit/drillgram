@@ -224,6 +224,11 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     if window != nil { becomeFirstResponder() }
   }
 
+  /// The undo of the canvas: the session's history (`SessionUndo`), so that the system's Undo and
+  /// Redo (the Edit menu, a three-finger swipe) step through it, not the window's own manager.
+  public var history: UndoManager?
+  public override var undoManager: UndoManager? { history ?? super.undoManager }
+
   public override var keyCommands: [UIKeyCommand]? {
     guard onStep != nil else { return nil }
     return [UIKeyCommand.inputLeftArrow, UIKeyCommand.inputRightArrow].map { input in
@@ -304,8 +309,8 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     if UIAccessibility.isReduceMotionEnabled { thicken() }
   }
 
-  /// Selects a card or a line, or nothing.
-  public func select(_ hit: Scene.Hit?) {
+  /// Selects a card or a line, or nothing; `telling`: says so to `onSelect`.
+  public func select(_ hit: Scene.Hit?, telling: Bool = true) {
     let before = content.state.selected
     content.state.selected = hit
     content.updateElements()
@@ -314,7 +319,38 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
       mark(hit, motion: Motion(reduced: UIAccessibility.isReduceMotionEnabled))
       if hit != nil { haptic.selectionChanged() }
     }
-    onSelect?(hit)
+    if telling { onSelect?(hit) }
+  }
+
+  /// The same view after a change (#105, stage 4.4): drawn anew where it stood, at the same zoom,
+  /// what is selected kept where the new scene still has it. A view fitted and untouched since is
+  /// fitted again. The picture of the old one fades over the new while its tiles come.
+  public func update(_ new: Scene) {
+    guard window != nil, bounds.width > 0, scene.bounds.width > 0 else { scene = new; return }
+    finishDrill()
+    let kept = selected.flatMap { new.has($0) ? $0 : nil }
+    let zoom = scroll.zoomScale, offset = scroll.contentOffset, least = scroll.minimumZoomScale
+    let shift = CGPoint(x: (new.bounds.minX - scene.bounds.minX) * zoom, y: (new.bounds.minY - scene.bounds.minY) * zoom)
+    let refit = fittedAt != nil
+    let old = stage.snapshotView(afterScreenUpdates: false)
+    scene = new
+    if !refit {
+      fitted = true
+      scroll.minimumZoomScale = min(least, zoom)
+      scroll.zoomScale = zoom
+      centre()
+      scroll.contentOffset = CGPoint(x: offset.x + shift.x, y: offset.y + shift.y)
+    }
+    layoutIfNeeded()
+    // Said after this pass: SwiftUI asks for this update, and a state is not to change inside it.
+    select(kept, telling: false)
+    DispatchQueue.main.async { [weak self] in self?.onSelect?(kept) }
+    guard let old, !UIAccessibility.isReduceMotionEnabled else { return }
+    old.frame = stage.frame
+    old.isUserInteractionEnabled = false
+    insertSubview(old, aboveSubview: stage)
+    bringSubviewToFront(minimap)
+    UIView.animate(withDuration: 0.15, delay: 0.05, options: [.allowUserInteraction]) { old.alpha = 0 } completion: { _ in old.removeFromSuperview() }
   }
 
   /// Shows another view of the workspace: drills into the card of the box it looks into, or out

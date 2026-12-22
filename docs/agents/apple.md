@@ -236,6 +236,46 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   (`Session.open(file)`), off the main thread. A file the reference refuses shows its words on the error card; what was open stays.
   The journeys hand a file over by its path in `DRILLGRAM_OPEN_FILE`, the way "Open in" does:
   Files' picker is not driven, only that it comes up.
+- Editing (stage 4.4, the web's J66, J37, J4, J125, J151, J88, J94): a workspace opens locked
+  (`session_set`'s `locked`, `Session.lock`), the file and the example alike; "Edit" in the bar
+  unlocks it, "Lock" locks it again (the web's words: "Look at the workspace without changing
+  it"). Every change is a tool of the session (`session_tool`, `Session.change`, the agent's
+  tools), so the app has no rule of its own about what a change does; a refusal is said on the
+  error card in the core's words ("Input validation error: …"), and `{changed: false}` as
+  "Nothing changed." (a person has no technology in C4: which details a kind takes, the core
+  does not say). Every ask of the session, a view or a change, goes through `Changes`, one after
+  the other in the order asked, so two presses keep their order; while one is under way the bar
+  shows a spinner ("Changing") and Undo, Redo and Delete wait.
+- While editing, the inspector (`.inspector`: a column beside the canvas, a sheet where the
+  width is compact, which leaves the canvas and the top bar to be pressed up to its lower
+  detent and carries its own 'Delete "Customer"', as it lies over the bottom bar) shows what is
+  selected; an empty field says "None". A box: Name, Technology, Description (lines of their
+  own), Kind (the web's `KIND_LABEL`, `Kinds`), its colour (the web's swatches, "No colour"
+  first) and its tags ("Team: Shop", "Untag …", a group and a tag to add, `tag_box`). A line: its
+  Label and Technology, and its direction, "From Customer to Support Desk" (neither the model
+  nor the core has a change that turns a line round). A field is sent when it is left or Return
+  is pressed and differs from what the workspace says, and says the workspace again after every
+  answer. A box gathered from other workspaces (J99) has them read only, with the web's note of
+  where to change them. A line the view lifts from inside its cards is changed on its own view.
+- A change redraws the view where it stood (`CanvasView.update`: same zoom and offset, what is
+  selected kept where the scene still has it, the old picture fading over the new); a view that
+  was fitted and untouched is fitted again. The selection is told to SwiftUI after its update
+  pass, not inside it.
+- Delete (the bar, `trash`): a line at once (`delete_relationships`); a box used nowhere else at
+  once (`delete_boxes`), else first `Delete "Customer"?` with where else it stands and the flows
+  it has steps in, as `find_usages` says, "Undo brings it back."; a card from outside the box the
+  view is of (`as: around`) is offered to be left off instead (`leave_off_view`, the web's J94
+  words). The history's sentence of the change is said after it ('Deleted "Ad Network"', J151).
+  The web counts what goes with a box (`deletionImpact`, `impactText` in packages/model): no tool
+  of the core says it, so the app says only where the box is used.
+- Undo and Redo (the bar, ⌘Z, ⇧⌘Z; `move_history`) are disabled while locked, at the floor of
+  undo and at the end of the history, and say what they did in the history's words
+  (`read_history`): 'Undid: Edited "Customer"' (J125), a note under the bar for 5 seconds,
+  announced to VoiceOver. The canvas's `undoManager` is the session's history (`SessionUndo`),
+  so the system's Undo (the Edit menu, three fingers) steps it too. On the simulator ⌘Z from
+  XCUITest reaches the app only once a field has had the keyboard (⌘K always does; neither the
+  bar's shortcut, a key command of the canvas with priority over the system's, nor the canvas's
+  undo manager saw it, 2026-12-22): the journeys press ⌘Z after a rename only.
 - A new view gets new tiles (`Tiles`), fitted from the top left: a tiled layer shows its old
   tiles until it draws new ones, and the old scroll offset pushed the new view aside. "Fit" in the bar fits it so again
   (`CanvasView.fit`), moving there unless Reduce Motion is on.

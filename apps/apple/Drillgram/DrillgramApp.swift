@@ -45,12 +45,27 @@ struct WorkspaceScreen: View {
   /// The card the search went to: selected and brought into sight once its view is drawn.
   @State private var revealing: String?
   @State private var reveal: Canvas.Reveal?
+  /// Every ask of the session, one after the other in the order asked (#105, stage 4.4).
+  @State private var changes = Changes()
+  /// Whether the scene drawn last is the same view after a change: drawn where it stood.
+  @State private var inPlace = false
+  /// What a change, an undo or a redo did, in the history's words (J125), for a few seconds.
+  @State private var note: Note?
+  struct Note: Equatable { let words: String; let count: Int }
+  /// A delete that asks first (J88), or a card left off the view instead (J94).
+  @State private var deleting: Deleting?
+  /// Counts the answers to changes, refused or not: the inspector's fields say the workspace again.
+  @State private var answers = 0
+  /// The inspector put away on the phone, until another selection.
+  @State private var inspectorAway = false
 
   var body: some View {
     NavigationStack {
       ZStack(alignment: .topTrailing) {
         if let scene {
-          Canvas(scene: scene, kind: shown?.kinds[view], selected: $selected, fits: fits, reveal: reveal, played: played, panel: shown?.kinds[view] == "flow" ? panel : nil, step: { by in
+          Canvas(scene: scene, inPlace: inPlace, kind: shown?.kinds[view], selected: $selected, fits: fits, reveal: reveal, played: played,
+                 panel: shown?.kinds[view] == "flow" ? panel : nil,
+                 undo: undo, step: { by in
             guard let at = playing, let count = shown?.flows[view]?.count else { return }
             playing = by == 0 ? nil : min(max(at + by, 0), count - 1)
           }) { open($0) }
@@ -59,6 +74,16 @@ struct WorkspaceScreen: View {
         }
         if let opening { ProgressView("Opening \(opening)").padding().background(.background, in: RoundedRectangle(cornerRadius: 12)).frame(maxWidth: .infinity, maxHeight: .infinity) }
         if let failed { ErrorCard(text: failed) { self.failed = nil } }
+        if let note {
+          Text(note.words)
+            .font(.callout)
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(.regularMaterial, in: Capsule())
+            .padding(.top, 12)
+            .frame(maxWidth: .infinity, alignment: .top)
+            .accessibilityIdentifier("change")
+            .task(id: note) { try? await Task.sleep(for: .seconds(5)); if self.note == note { self.note = nil } }
+        }
         // The lens leaves out every card the view has: said, with the way back.
         if let scene, let shown, scene.cards.isEmpty, !shown.hidden.isEmpty,
            shown.workspace.views.first(where: { $0.id == shown.view })?.positions.isEmpty == false {
@@ -89,6 +114,24 @@ struct WorkspaceScreen: View {
         // the right, with what is seldom needed under "More"; what works on the selection and
         // the canvas below, beside what is selected.
         ToolbarItem(placement: .topBarLeading) { Trail(crumbs: crumbs, title: title, compact: compact) { show($0) } }
+        // Undo and Redo, disabled while locked as on the web (J66), and while a change is made.
+        ToolbarItemGroup(placement: .topBarLeading) {
+          Button("Undo", systemImage: "arrow.uturn.backward") { move(back: true) }
+            .disabled(!editing || shown?.place.canUndo != true || changes.waiting > 0)
+            .keyboardShortcut("z", modifiers: .command)
+            .accessibilityIdentifier("Undo")
+          Button("Redo", systemImage: "arrow.uturn.forward") { move(back: false) }
+            .disabled(!editing || shown?.place.canRedo != true || changes.waiting > 0)
+            .keyboardShortcut("z", modifiers: [.command, .shift])
+            .accessibilityIdentifier("Redo")
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+          // The web's lock (J66): a workspace opens locked, to look at it; "Edit" unlocks it.
+          Button(editing ? "Lock" : "Edit") { lock(editing) }
+            .disabled(session == nil)
+            .accessibilityHint(editing ? "Look at the workspace without changing it." : "Unlocks the workspace to change it.")
+            .accessibilityIdentifier(editing ? "Lock" : "Edit")
+        }
         ToolbarItem(placement: .topBarTrailing) {
           Button("Search", systemImage: "magnifyingglass") { searching = true }
             .disabled(shown == nil)
@@ -139,9 +182,18 @@ struct WorkspaceScreen: View {
           VStack(alignment: .leading, spacing: 0) {
             Text(name).font(.footnote.weight(.semibold)).accessibilityIdentifier("workspace")
             // The primary ink: the secondary one fails Apple's contrast on the bar's glass.
-            Text(said).font(.footnote).accessibilityIdentifier("selection")
+            HStack(spacing: 6) {
+              Text(said).font(.footnote).accessibilityIdentifier("selection")
+              if changes.waiting > 0 { ProgressView().controlSize(.mini).accessibilityLabel("Changing") }
+            }
           }
           .lineLimit(1)
+        }
+        ToolbarItem(placement: .bottomBar) {
+          Button("Delete", systemImage: "trash") { delete() }
+            .disabled(!editing || selected == nil || changes.waiting > 0)
+            .accessibilityLabel(deleteTitle)
+            .accessibilityIdentifier("Delete")
         }
         ToolbarItem(placement: .bottomBar) {
           Button("Open", systemImage: "arrow.down.forward.and.arrow.up.backward") { if let card = selectedCard { open(card.id) } }
@@ -189,6 +241,20 @@ struct WorkspaceScreen: View {
       if let path = ProcessInfo.processInfo.environment["DRILLGRAM_OPEN_FILE"] { openFile(URL(fileURLWithPath: path)) }
     }
     .onOpenURL { openFile($0) }
+    .onChange(of: selected) { inspectorAway = false }
+    .inspector(isPresented: Binding(get: { editing && selected != nil && !inspectorAway }, set: { if !$0 { inspectorAway = true } })) {
+      Inspector(selected: selected, workspace: workspace, scene: scene, answers: answers, deleting: deleteTitle, delete: delete) { change($0, $1) }
+        .inspectorColumnWidth(min: 300, ideal: 340, max: 420)
+        // On the phone a sheet that leaves the canvas and the bar at the top to be pressed.
+        .presentationDetents([.fraction(0.45), .large])
+        .presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.45)))
+    }
+    .alert(deleting?.title ?? "", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { asked in
+      Button(asked.leave ? "Leave off" : "Delete", role: asked.leave ? nil : .destructive) { confirm(asked) }
+      Button("Cancel", role: .cancel) {}
+    } message: { asked in
+      Text(asked.text)
+    }
     .sheet(isPresented: $notices) { Notices() }
     .fileImporter(isPresented: $picking, allowedContentTypes: [.json]) { picked in
       switch picked {
@@ -217,7 +283,8 @@ struct WorkspaceScreen: View {
         return try Core.readWorkspaceFile(try Data(contentsOf: url))
       }.value
       let session = try await Session.open(file)
-      return (session, try await session.shown(), file.name)
+      // Opened to look at, as the web's lock keeps it (J66); "Edit" unlocks it.
+      return (session, try await session.lock(true), file.name)
     } done: { opening = nil }
   }
 
@@ -225,7 +292,7 @@ struct WorkspaceScreen: View {
   private func open() {
     ask(failing: { "The example did not open: \($0). Restart the app to try again." }) {
       let session = try await Session.open(try await Task.detached { try Core.loadExample() }.value)
-      return (session, try await session.shown(), "Example")
+      return (session, try await session.lock(true), "Example")
     }
   }
 
@@ -237,26 +304,142 @@ struct WorkspaceScreen: View {
 
   /// Asks the session off the main thread; its answer is shown unless a newer one already is, and
   /// what was shown stays until then. What went wrong is said on the error card.
-  private func ask(failing: @escaping (Error) -> String, _ work: @escaping () async throws -> (Session, Session.Shown, String?), done: @escaping () -> Void = {}) {
+  /// Asked after every ask before it (`Changes`), so that two at once keep their order. `keep`:
+  /// what is selected stays where the answer still has it (a change, the lock), and the same view
+  /// is drawn where it stood.
+  private func ask(failing: @escaping (Error) -> String, keep: Bool = false, _ work: @escaping () async throws -> (Session, Session.Shown, String?), done: @escaping () -> Void = {}) {
     asked += 1
     let number = asked
-    Task {
+    changes.run {
       do {
         let (session, now, name) = try await work()
         done()
-        guard number > answered else { return }
-        answered = number
-        // Another view ends the play, as on the web.
-        if now.view != shown?.view { playing = nil }
-        self.session = session
-        if let name { self.name = name }
-        shown = now
-        selected = nil
-        draw(now.view, of: now.workspace, through: now.lens, hidden: now.hidden)
+        took(now, of: session, named: name, number: number, keep: keep)
       } catch {
         done()
+        if keep { answers += 1 }
         if number > answered { failed = failing(error) }
       }
+    }
+  }
+
+  /// What the session answered, shown unless a newer answer is.
+  private func took(_ now: Session.Shown, of session: Session, named name: String? = nil, number: Int, keep: Bool) {
+    if keep { answers += 1 }
+    guard number > answered else { return }
+    answered = number
+    // Another view ends the play, as on the web.
+    if now.view != shown?.view { playing = nil }
+    let same = keep && now.view == shown?.view && session === self.session
+    self.session = session
+    if let name { self.name = name }
+    shown = now
+    if !same { selected = nil }
+    draw(now.view, of: now.workspace, through: now.lens, hidden: now.hidden, inPlace: same)
+  }
+
+  /// Whether the workspace may be changed: unlocked.
+  private var editing: Bool { shown?.locked == false }
+
+  /// The system's undo while editing: a step where the history has one and no change is under way.
+  private var undo: UndoManager? {
+    guard editing else { return nil }
+    return SessionUndo(can: { back in (back ? shown?.place.canUndo : shown?.place.canRedo) == true && changes.waiting == 0 }, move: { move(back: $0) })
+  }
+
+  /// The lock (J66), on or off; what is selected stays.
+  private func lock(_ on: Bool) {
+    guard let session else { return }
+    ask(failing: { "The lock did not change: \(said($0))" }, keep: true) { (session, try await session.lock(on), nil) }
+  }
+
+  /// A change through a tool of the session (the tools the web's agent uses); what the core
+  /// refuses is said in its words. `words`: the history's sentence of it is said after (J151).
+  private func change(_ tool: String, _ arguments: [String: Any], words: Bool = false) {
+    guard let session, editing else { return }
+    let given = Arguments(arguments)
+    ask(failing: { said($0) }, keep: true) {
+      let (answer, now) = try await session.change(tool, given)
+      // `{changed: false}`: the core made nothing of it (a person has no technology in C4).
+      if (try? JSONSerialization.jsonObject(with: answer) as? [String: Any])?["changed"] as? Bool == false { say("Nothing changed.") }
+      else if words, let sentence = try await session.said(at: now.place.cursor) { say(sentence) }
+      return (session, now, nil)
+    }
+  }
+
+  /// Undo or redo a step of the history, said in its words (J125).
+  private func move(back: Bool) {
+    guard let session, editing else { return }
+    ask(failing: { said($0) }, keep: true) {
+      let moved = try await back ? session.undo() : session.redo()
+      say(moved.words)
+      return (session, moved.shown, nil)
+    }
+  }
+
+  private func say(_ words: String) {
+    note = Note(words: words, count: (note?.count ?? 0) + 1)
+    AccessibilityNotification.Announcement(words).post()
+  }
+
+  /// A delete that asks first, as the web's (J88, J94).
+  struct Deleting: Identifiable {
+    let id: String
+    let title: String
+    let text: String
+    /// Left off this view rather than deleted: a card from outside the box the view is of.
+    let leave: Bool
+  }
+
+  /// Delete: the selected line, or the selected box. A box on another view, or in a flow, is not
+  /// deleted at once: where it is used is said first, as the core finds it (`find_usages`); a card
+  /// from outside the box the view is of is offered to be left off instead (J94).
+  private func delete() {
+    guard editing, let session else { return }
+    switch selected {
+    case .line(let id):
+      guard workspace?.model.connections.contains(where: { $0.id == id }) == true else {
+        failed = "This line stands for lines inside its cards: delete those on the view they are on."
+        return
+      }
+      change("delete_relationships", ["relationship_ids": [id]], words: true)
+    case .card(let id):
+      let name = names[id] ?? id, open = view
+      ask(failing: { said($0) }, keep: true) {
+        let used = try await session.usages(of: id)
+        if used.views.first(where: { $0.viewId == open })?.as == "around" {
+          deleting = Deleting(id: id, title: "Leave \"\(name)\" off this view?", text: "A card outside the frame is deleted on its own diagram. Here it can be left off: the note \"Left off this view\" beside the key names it, and the view no longer brings it. Undo brings it back.", leave: true)
+        } else {
+          let elsewhere = used.views.filter { $0.viewId != open }.map(\.title)
+          var said: [String] = []
+          if !elsewhere.isEmpty { said.append("It is also on \(ListFormatter.localizedString(byJoining: elsewhere)).") }
+          if !used.flows.isEmpty { said.append("It has steps in \(ListFormatter.localizedString(byJoining: used.flows)).") }
+          if said.isEmpty {
+            let now = try await session.change("delete_boxes", Arguments(["box_ids": [id]])).shown
+            if let sentence = try await session.said(at: now.place.cursor) { say(sentence) }
+            return (session, now, nil)
+          }
+          deleting = Deleting(id: id, title: "Delete \"\(name)\"?", text: "\(said.joined(separator: " ")) Undo brings it back.", leave: false)
+        }
+        return (session, try await session.shown(), nil)
+      }
+    case nil: break
+    }
+  }
+
+  private func confirm(_ asked: Deleting) {
+    deleting = nil
+    if asked.leave { change("leave_off_view", ["box_ids": [asked.id]], words: true) }
+    else { change("delete_boxes", ["box_ids": [asked.id]], words: true) }
+  }
+
+  /// What Delete deletes, as the web's title says it.
+  private var deleteTitle: String {
+    switch selected {
+    case .card(let id): "Delete \"\(names[id] ?? id)\""
+    case .line(let id):
+      if let line = workspace?.model.connections.first(where: { $0.id == id }) { "Delete the line \"\(names[line.from] ?? line.from)\" to \"\(names[line.to] ?? line.to)\"" } else { "Delete" }
+    case nil: "Select a card to delete first, or a line"
     }
   }
 
@@ -268,12 +451,13 @@ struct WorkspaceScreen: View {
 
   /// The view as the core draws it through the reader's lens, laid out off the main thread; what
   /// was shown stays until then.
-  private func draw(_ id: String, of workspace: Workspace, through lens: Lens, hidden: Set<String>) {
+  private func draw(_ id: String, of workspace: Workspace, through lens: Lens, hidden: Set<String>, inPlace: Bool = false) {
     drawing += 1
     let asked = drawing
     Task {
       let drawn = await Task.detached { DrillgramKit.Scene(workspace: workspace, view: id, lens: lens, hidden: hidden) }.value
       guard asked == drawing else { return }
+      self.inPlace = inPlace
       scene = drawn
       if let card = revealing {
         revealing = nil
@@ -796,6 +980,8 @@ struct SearchPanel: View {
 /// The canvas of DrillgramKit in SwiftUI.
 struct Canvas: UIViewRepresentable {
   let scene: DrillgramKit.Scene
+  /// The same view after a change: drawn where it stood, not switched to.
+  var inPlace = false
   /// The kind of view it is: a flow and an interaction have no minimap.
   let kind: String?
   @Binding var selected: DrillgramKit.Scene.Hit?
@@ -808,6 +994,8 @@ struct Canvas: UIViewRepresentable {
   let played: Played?
   /// A panel over the canvas that a fit keeps clear.
   let panel: CGRect?
+  /// The session's history as the system's undo, while the workspace may be changed.
+  var undo: UndoManager? = nil
   /// The keys while a flow is played: -1 back, 1 on, 0 stop.
   var step: ((Int) -> Void)? = nil
   let open: (String) -> Void
@@ -829,10 +1017,14 @@ struct Canvas: UIViewRepresentable {
     if view.kind != kind { view.kind = kind }
     // A new scene is a new picture: another view, or the same through another lens.
     if view.scene.picture !== scene.picture || view.scene.cards != scene.cards || view.scene.lines != scene.lines {
-      view.show(scene)
+      if inPlace { view.update(scene) } else { view.show(scene) }
       context.coordinator.played = nil
+    } else if view.selected != selected, selected.map(scene.has) ?? true {
+      // Selected from outside the canvas: nothing, where the inspector was put away.
+      view.select(selected)
     }
     view.onStep = played == nil ? nil : step
+    view.history = undo
     if view.panel != panel { view.panel = panel }
     if context.coordinator.played != played {
       context.coordinator.played = played
@@ -848,5 +1040,210 @@ struct Canvas: UIViewRepresentable {
       context.coordinator.reveal = reveal.count
       view.reveal(reveal.card)
     }
+  }
+}
+
+/// What is selected, to change it (#105, stage 4.4): beside the canvas, a sheet where the width is
+/// compact. A box: its name, technology, description, kind, colour and tags; a line: its label,
+/// technology and direction. Every change is a tool of the session; a field is sent when it is
+/// left or Return is pressed, and says the workspace again after every answer.
+struct Inspector: View {
+  let selected: DrillgramKit.Scene.Hit?
+  let workspace: Workspace?
+  let scene: DrillgramKit.Scene?
+  /// Grows with every answer to a change, refused or not.
+  let answers: Int
+  /// What Delete deletes, in words: on the phone the sheet lies over the bar's.
+  let deleting: String
+  let delete: () -> Void
+  let change: (String, [String: Any]) -> Void
+
+  var body: some View {
+    NavigationStack {
+      Form {
+        switch selected {
+        case .card(let id):
+          if let box = workspace?.model.objects.first(where: { $0.id == id }) { BoxFields(box: box, groups: workspace?.tags ?? [], answers: answers, change: change) }
+        case .line(let id):
+          if let line = workspace?.model.connections.first(where: { $0.id == id }) {
+            LineFields(line: line, names: names, answers: answers, change: change)
+          } else {
+            Text("This line stands for lines inside its cards: change those on the view they are on.").foregroundStyle(.secondary)
+          }
+        case nil: EmptyView()
+        }
+        if selected != nil {
+          Section {
+            Button(deleting, systemImage: "trash", role: .destructive, action: delete)
+              .accessibilityIdentifier("Delete selected")
+          }
+        }
+      }
+      .navigationTitle(title)
+      .navigationBarTitleDisplayMode(.inline)
+    }
+  }
+
+  private var names: [String: String] {
+    Dictionary(workspace?.model.objects.map { ($0.id, $0.name) } ?? [], uniquingKeysWith: { a, _ in a })
+  }
+
+  private var title: String {
+    switch selected {
+    case .card: "Box"
+    case .line: "Line"
+    case nil: ""
+    }
+  }
+}
+
+struct BoxFields: View {
+  let box: Workspace.Box
+  let groups: [Workspace.TagGroup]
+  let answers: Int
+  let change: (String, [String: Any]) -> Void
+  @State private var group = ""
+  @State private var tag = ""
+
+  var body: some View {
+    Section {
+      // A box gathered from other workspaces says their name, description and technology (J99).
+      let linked = box.linkedFrom
+      Field(title: "Name", value: box.name, answers: answers, fixed: linked != nil) { change("edit_box", ["box_id": box.id, "name": $0]) }
+      Field(title: "Technology", value: box.technology ?? "", answers: answers, fixed: linked != nil) { change("edit_box", ["box_id": box.id, "technology": $0]) }
+      Field(title: "Description", value: box.description ?? "", answers: answers, lines: true, fixed: linked != nil) { change("edit_box", ["box_id": box.id, "description": $0]) }
+      if let linked {
+        Text("From \(linked): change its name and description there. \"Update from sources\" on the Overview brings them here.")
+          .font(.footnote).foregroundStyle(.secondary)
+      }
+      Picker("Kind", selection: Binding(get: { box.kind }, set: { change("change_box_kind", ["box_id": box.id, "kind": $0]) })) {
+        ForEach(Kinds.all) { Text($0.label).tag($0.id) }
+      }
+      .accessibilityIdentifier("Kind")
+    }
+    Section {
+      // Its title a row of the section: as a section's header it failed Apple's contrast in the dark.
+      Text("Colour")
+      LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 44)), count: 5), spacing: 8) {
+        swatch(nil)
+        ForEach(Kinds.colours, id: \.self) { swatch($0) }
+      }
+      .padding(.vertical, 4)
+    }
+    Section {
+      ForEach(tagged, id: \.id) { tag in
+        HStack {
+          Text(tag.said)
+          Spacer()
+          Button("Untag \(tag.said)", systemImage: "minus.circle") { change("untag_box", ["box_id": box.id, "tag_id": tag.id]) }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+        }
+      }
+      TextField("Tag group", text: $group, prompt: Text("Group, as Team"))
+        .accessibilityIdentifier("Tag group")
+        .textInputAutocapitalization(.words)
+      TextField("Tag", text: $tag, prompt: Text("Tag, as Shop"))
+        .accessibilityIdentifier("Tag")
+        .textInputAutocapitalization(.words)
+        .submitLabel(.done)
+        .onSubmit {
+          change("tag_box", ["box_id": box.id, "group": group, "tag": tag])
+          tag = ""
+        }
+    } header: {
+      Text("Tags")
+    }
+  }
+
+  /// The box's tags, "Team: Shop", in the order of their groups.
+  private var tagged: [(id: String, said: String)] {
+    let mine = Set(box.tags ?? [])
+    return groups.flatMap { group in group.tags.filter { mine.contains($0.id) }.map { (id: $0.id, said: "\(group.name): \($0.name)") } }
+  }
+
+  private func swatch(_ colour: String?) -> some View {
+    let on = box.fill == colour
+    return Button { change("set_box_color", ["box_id": box.id, "color": colour ?? NSNull()]) } label: {
+      Circle()
+        .fill(colour.flatMap { Palette.fills[$0] }.map { Color(cgColor: Palette.colour(hex: $0)) } ?? Color(.secondarySystemBackground))
+        .overlay(Circle().strokeBorder(on ? Color.accentColor : Color.secondary.opacity(0.4), lineWidth: on ? 3 : 1))
+        .overlay { if colour == nil { Image(systemName: "slash.circle").foregroundStyle(.secondary).accessibilityHidden(true) } }
+        .frame(width: 32, height: 32)
+        .frame(minWidth: 44, minHeight: 44)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(Kinds.name(of: colour))
+    .accessibilityAddTraits(on ? .isSelected : [])
+  }
+}
+
+struct LineFields: View {
+  let line: Workspace.Connection
+  let names: [String: String]
+  let answers: Int
+  let change: (String, [String: Any]) -> Void
+
+  var body: some View {
+    Section {
+      Field(title: "Label", value: line.label ?? "", answers: answers) { change("edit_relationship", ["relationship_id": line.id, "label": $0]) }
+      Field(title: "Technology", value: line.technology ?? "", answers: answers) { change("edit_relationship", ["relationship_id": line.id, "technology": $0]) }
+    }
+    Section {
+      Text("From \(names[line.from] ?? line.from) to \(names[line.to] ?? line.to)")
+    } header: {
+      Text("Direction")
+    }
+  }
+}
+
+/// A text of what is selected: sent when it is left or Return is pressed and differs from what
+/// the workspace says; after every answer it says the workspace again, unless it is being typed in.
+struct Field: View {
+  let title: String
+  let value: String
+  let answers: Int
+  var lines = false
+  /// Read only: what it says comes from elsewhere.
+  var fixed = false
+  let send: (String) -> Void
+  @State private var text = ""
+  @State private var sent: String?
+  @FocusState private var focused: Bool
+
+  var body: some View {
+    Group {
+      if lines {
+        // Lines of their own take the row's width under their title.
+        VStack(alignment: .leading, spacing: 4) {
+          Text(title).font(.footnote).foregroundStyle(.secondary).accessibilityHidden(true)
+          field
+        }
+      } else {
+        LabeledContent(title) { field }
+      }
+    }
+    .onAppear { text = value }
+    .onChange(of: value) { if !focused { text = value } }
+    .onChange(of: answers) { sent = nil; if !focused { text = value } }
+    .onChange(of: focused) { _, now in if !now { commit() } }
+  }
+
+  private var field: some View {
+    TextField(title, text: $text, prompt: Text("None"), axis: lines ? .vertical : .horizontal)
+      .lineLimit(lines ? 1...8 : 1...1)
+      .multilineTextAlignment(.leading)
+      .focused($focused)
+      .submitLabel(.done)
+      .onSubmit(commit)
+      .disabled(fixed)
+      .accessibilityIdentifier(title)
+  }
+
+  private func commit() {
+    guard text != value, text != sent else { return }
+    sent = text
+    send(text)
   }
 }

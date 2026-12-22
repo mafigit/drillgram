@@ -178,6 +178,14 @@ public struct Scene: Sendable {
 
 
   /// What a tap at a point hits: the card on top there, else a line within `slop`.
+  /// Whether the scene has what was selected.
+  public func has(_ hit: Hit) -> Bool {
+    switch hit {
+    case .card(let id): cards.contains { $0.id == id }
+    case .line(let id): lines.contains { $0.id == id }
+    }
+  }
+
   public func hit(_ point: CGPoint, slop: CGFloat = 8) -> Hit? {
     let near = grid.at(point)
     if let i = near.cards.last(where: { cards[$0].frame.contains(point) }) { return .card(cards[i].id) }

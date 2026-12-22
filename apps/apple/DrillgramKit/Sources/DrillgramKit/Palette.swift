@@ -70,7 +70,7 @@ public enum Palette {
     }
   }
 
-  static func colour(hex: String) -> CGColor {
+  public static func colour(hex: String) -> CGColor {
     var digits = hex.dropFirst().map { $0 }
     if digits.count == 3 || digits.count == 4 { digits = digits.flatMap { [$0, $0] } }
     let values = stride(from: 0, to: digits.count, by: 2).map { CGFloat(Int(String(digits[$0..<$0 + 2]), radix: 16) ?? 0) / 255 }

@@ -49,10 +49,27 @@ public struct Workspace: Equatable, Sendable {
     public let kind: String
     public let name: String
     public let technology: String?
+    public let description: String?
     public let external: Bool?
     public let shape: String?
+    /// Its colour (`fill`), one of the core's names.
+    public let fill: String?
     /// The ids of its tags.
     public let tags: [String]?
+    /// The workspaces it was gathered from (J99): its name, description and technology are theirs.
+    public let sources: [Source]?
+
+    /// "From Shop and Billing", as the web's `linkedFrom` says it; nil for a box of its own.
+    public var linkedFrom: String? {
+      var names: [String] = []
+      for source in sources ?? [] where !names.contains(source.workspaceName) { names.append(source.workspaceName) }
+      guard let last = names.last else { return nil }
+      return names.count == 1 ? last : "\(names.dropLast().joined(separator: ", ")) and \(last)"
+    }
+  }
+
+  public struct Source: Decodable, Sendable {
+    public let workspaceName: String
   }
 
   /// How many boxes have a tag (the web's `taggedWith`).
@@ -63,6 +80,7 @@ public struct Workspace: Equatable, Sendable {
     public let from: String
     public let to: String
     public let label: String?
+    public let technology: String?
   }
 
   public struct View: Decodable, Sendable {

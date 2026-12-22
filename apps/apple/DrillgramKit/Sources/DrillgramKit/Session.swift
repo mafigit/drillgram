@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 /// A thread of its own that runs what it is given one after the other: the core keeps a session's
 /// handle, as a history's, on the thread that opened it (core.md, #119), so every ask of a session
@@ -74,6 +75,21 @@ public actor Session {
     public let hidden: Set<String>
     /// The steps of each flow, by its view, as the core reads them.
     public let flows: [String: [Step]]
+    /// Whether it is locked to look at it without changing it (the web's lock, J66).
+    public let locked: Bool
+    /// Where its history stands.
+    public let place: Place
+  }
+
+  /// Where a history stands (`session_state`): how many changes are applied, how many it holds,
+  /// and the floor undo stops at.
+  public struct Place: Sendable, Equatable, Decodable {
+    public let cursor: Int
+    public let length: Int
+    public let undoFloor: Int
+    public var canUndo: Bool { cursor > undoFloor }
+    public var canRedo: Bool { cursor < length }
+    public init(cursor: Int, length: Int, undoFloor: Int) { self.cursor = cursor; self.length = length; self.undoFloor = undoFloor }
   }
 
   /// A step of a flow (`read_workspace`'s `steps`, `stepsOf`): its number, its words, its
@@ -168,14 +184,90 @@ public actor Session {
     let answer = Core.ask("session_shown", Core.object([it]))
     struct Said: Decodable {
       let view: String; let title: String; let name: String; let breadcrumb: [Core.Crumb]
-      let lens: Lens.Said; let notesHidden: Bool; let hidden: [String]
+      let lens: Lens.Said; let notesHidden: Bool; let hidden: [String]; let locked: Bool
     }
     guard let workspace = RawJSON.member("workspace", of: answer), let said = try? JSONDecoder().decode(Said.self, from: answer) else {
       throw CoreError(try Core.said(answer))
     }
     let read = try views()
     return Shown(workspace: try Workspace(json: workspace), view: said.view, crumbs: said.breadcrumb, name: said.name, title: said.title,
-                 titles: read.titles, kinds: read.kinds, lens: Lens(said.lens, notesHidden: said.notesHidden), hidden: Set(said.hidden), flows: read.flows)
+                 titles: read.titles, kinds: read.kinds, lens: Lens(said.lens, notesHidden: said.notesHidden), hidden: Set(said.hidden), flows: read.flows,
+                 locked: said.locked, place: try place())
+  }
+
+  /// Where the history stands.
+  func place() throws -> Place {
+    let answer = Core.ask("session_state", Core.object([it, ("from", Data("\(Int.max)".utf8))]))
+    guard let place = try? JSONDecoder().decode(Place.self, from: answer) else { throw CoreError(try Core.said(answer)) }
+    return place
+  }
+
+  /// Locked to look without changing, or open to change (`session_set`'s `locked`, the web's lock).
+  public func lock(_ locked: Bool) throws -> Shown {
+    let said = try Core.said(Core.ask("session_set", Core.object([it, ("locked", Data("\(locked)".utf8))])))
+    guard said.isEmpty else { throw CoreError(said) }
+    return try shown()
+  }
+
+  /// A change: a tool of the session (`session_tool`, the tools the web's agent uses), its answer
+  /// as the core wrote it and what stands around the view then. A refusal is
+  /// `CoreError.refused` in the core's words, and changes nothing.
+  public func change(_ name: String, _ arguments: Arguments) throws -> (answer: Data, shown: Shown) {
+    let answer = try tool(name, json: arguments.json)
+    return (answer, try shown())
+  }
+
+  /// A step of the history and what it did, in its words: "Undid: Edited "Customer"".
+  public struct Moved: Sendable {
+    public let words: String
+    public let shown: Shown
+  }
+
+  /// A step back (`move_history` undo), said in the history's words (J125).
+  public func undo() throws -> Moved {
+    let at = try place().cursor
+    let said = at > 0 ? try said(at: at) : nil
+    _ = try tool("move_history", ["action": "undo"])
+    return Moved(words: "Undid: \(said ?? "")", shown: try shown())
+  }
+
+  /// A step forward again (`move_history` redo).
+  public func redo() throws -> Moved {
+    let place = try place()
+    let said = place.cursor < place.length ? try said(at: place.cursor + 1) : nil
+    _ = try tool("move_history", ["action": "redo"])
+    return Moved(words: "Redid: \(said ?? "")", shown: try shown())
+  }
+
+  /// The history's words for the change at `position`, counted from 1 (`read_history`).
+  public func said(at position: Int) throws -> String? {
+    struct Entry: Decodable { let position: Int; let text: String }
+    struct Read: Decodable { let entries: [Entry] }
+    let read = try JSONDecoder().decode(Read.self, from: try tool("read_history", ["after": position - 1, "limit": 1]))
+    return read.entries.first { $0.position == position }?.text
+  }
+
+  /// Where a box is used (`find_usages`): the views it stands on, how, and its lines.
+  public struct Usages: Sendable, Equatable {
+    public struct View: Decodable, Sendable, Equatable {
+      public let viewId: String
+      public let title: String
+      /// `card`, `around` (from outside the box the view is of), `lifted`, `deployed`.
+      public let `as`: String
+      enum CodingKeys: String, CodingKey { case viewId = "view_id", title, `as` }
+    }
+    public let views: [View]
+    public let relationships: Int
+    /// The flows it has steps in, by their titles.
+    public let flows: [String]
+  }
+
+  public func usages(of box: String) throws -> Usages {
+    struct Flow: Decodable { let title: String? }
+    struct Read: Decodable { let views: [Usages.View]; let relationships: [RawRelationship]; let flows: [Flow] }
+    struct RawRelationship: Decodable { let id: String }
+    let read = try JSONDecoder().decode(Read.self, from: try tool("find_usages", ["box_id": box]))
+    return Usages(views: read.views, relationships: read.relationships.count, flows: read.flows.compactMap(\.title))
   }
 
 
@@ -250,9 +342,13 @@ public actor Session {
   /// A tool of the session, its answer as the core wrote it. `{refused}` is `CoreError.refused`,
   /// `{unported}` `CoreError.unported`; what no font of the core draws is measured in its rounds.
   func tool(_ name: String, _ arguments: [String: Any] = [:]) throws -> Data {
+    try tool(name, json: try JSONSerialization.data(withJSONObject: arguments))
+  }
+
+  func tool(_ name: String, json arguments: Data) throws -> Data {
     let at = ISO8601DateFormatter.withFractionalSeconds.string(from: Date())
     let answer = try Core.measured("session_tool", [
-      it, ("name", Core.text(name)), ("arguments", try JSONSerialization.data(withJSONObject: arguments)), ("at", Core.text(at)),
+      it, ("name", Core.text(name)), ("arguments", arguments), ("at", Core.text(at)),
     ], measure: Core.measuredWith(Faces.bundled))
     if let answered = RawJSON.member("answer", of: answer) { return answered }
     let said = try Core.said(answer)
@@ -269,3 +365,53 @@ extension ISO8601DateFormatter {
     return formatter
   }
 }
+
+/// The arguments of a tool, as JSON: `NSNull()` is `null`.
+public struct Arguments: Sendable {
+  public let json: Data
+  public init(_ object: [String: Any]) {
+    json = (try? JSONSerialization.data(withJSONObject: object, options: .sortedKeys)) ?? Data("{}".utf8)
+  }
+}
+
+/// Work done one after the other in the order it was asked for, however long each takes: two
+/// changes pressed at once keep their order (docs/agents/design.md). `waiting` says how many are
+/// asked and not done, for what shows that they are being worked on.
+@Observable @MainActor public final class Changes {
+  @ObservationIgnored private var last: Task<Void, Never>?
+  public private(set) var waiting = 0
+  public init() {}
+
+  public func run(_ work: @escaping @MainActor () async -> Void) {
+    let before = last
+    waiting += 1
+    last = Task {
+      await before?.value
+      await work()
+      waiting -= 1
+    }
+  }
+
+  /// Once everything asked so far is done.
+  public func settled() async { await last?.value }
+}
+
+#if canImport(UIKit)
+/// The system's undo (⌘Z, ⇧⌘Z, the Edit menu, a three-finger swipe) as a session's history: it can
+/// undo where the history can, and undoing asks the session (`move_history`), as the bar's Undo
+/// does. It keeps no actions of its own.
+@MainActor public final class SessionUndo: UndoManager {
+  private let can: (Bool) -> Bool
+  private let move: (Bool) -> Void
+  /// `can(back)`: whether a step back (true) or forward can be taken now; `move(back)` takes it.
+  public init(can: @escaping (Bool) -> Bool, move: @escaping (Bool) -> Void) {
+    self.can = can
+    self.move = move
+    super.init()
+  }
+  public override var canUndo: Bool { can(true) }
+  public override var canRedo: Bool { can(false) }
+  public override func undo() { move(true) }
+  public override func redo() { move(false) }
+}
+#endif

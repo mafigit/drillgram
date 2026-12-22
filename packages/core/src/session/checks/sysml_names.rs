@@ -10,7 +10,6 @@ use super::sysml_library::{library_imports_of, library_package_of};
 use crate::inherited::segments_of;
 use crate::js;
 use crate::model::ModelObject;
-use crate::session::Fault;
 use crate::sysml_data::is_usage;
 
 /// The boxes of SysML with what owns each, to look names up in.
@@ -142,7 +141,7 @@ fn types_written<'l, 'w>(layer: &'l Layer<'w>) -> Vec<Typed<'l, 'w>> {
 
 /// 1. A name that resolves to nothing in the workspace; a name of the standard library gets a
 ///    quiet word that it is not checked.
-pub(super) fn unresolved_name(names: &Names) -> Result<Vec<Hint>, Fault> {
+pub(super) fn unresolved_name(names: &Names) -> Vec<Hint> {
     let mut hints = Vec::new();
     for one in types_written(names.layer) {
         let (who, named) = (&one.who, one.named);
@@ -152,9 +151,7 @@ pub(super) fn unresolved_name(names: &Names) -> Result<Vec<Hint>, Fault> {
             Resolved::Library(library) => vec![library],
             // A plain name the workspace does not have may be one an owner imports from the library.
             Resolved::Missing if segments_of(named).len() == 1 => {
-                library_imports_of(names, one.owner, named).ok_or_else(|| {
-                    Fault::Unported("a type of a box whose owners run round, which the reference looks for without end".into())
-                })?
+                library_imports_of(names, one.owner, named)
             }
             Resolved::Missing => Vec::new(),
         };
@@ -168,7 +165,7 @@ pub(super) fn unresolved_name(names: &Names) -> Result<Vec<Hint>, Fault> {
             Hint::on_box("sysml.library-name", id, said).info()
         });
     }
-    Ok(hints)
+    hints
 }
 
 /// `TYPED_BY`: what a usage or a feature is typed by, and how a hint says it.

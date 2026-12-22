@@ -701,8 +701,7 @@ and SysML v2 and those of a profile, which `apply_stereotype` answers with too. 
 `stereotype_hints` of a stereotype's on the boxes that have it, all of them checked at once; past
 OCL's limits the whole check is `{unported}` with OCL's reason. They are checked on the workspaces
 the model's tests check, as they are and with other texts written into them, every rule and every
-way to say it. No rule needs the SysML text's parser. Also `{unported}`: a type looked for among owners
-that run round, where the reference never comes back, and a metaclass or a tag's type named like a
+way to say it. No rule needs the SysML text's parser. Also `{unported}`: a metaclass or a tag's type named like a
 member of `Object.prototype`.
 
 Ported in slice 4c (`icon_tools.rs`, `src/svg_icon.rs`, `src/locale.rs`): `search_icons`,

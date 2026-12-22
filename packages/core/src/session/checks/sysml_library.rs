@@ -2,6 +2,8 @@
 //! names of its packages alone. None of the library's files is here, and nothing in them is
 //! checked: a name of the library gets a quiet hint that says so, never "not found".
 
+use std::collections::HashSet;
+
 use super::parts::{Element, texts};
 use super::sysml_names::Names;
 use crate::inherited::segments_of;
@@ -168,21 +170,13 @@ fn library_import_of(text: &str) -> Option<Import> {
 
 /// `libraryImportsOf`: the packages of the standard library a plain name may come from, by the
 /// imports kept as text in a box, its owners going out and at the top of the text it was read from.
-/// `None` where the owners run round: the reference goes out through them without end.
-pub(super) fn library_imports_of(
-    names: &Names,
-    object: &Element,
-    name: &str,
-) -> Option<Vec<&'static str>> {
+/// Owners that run round are gone through once.
+pub(super) fn library_imports_of(names: &Names, object: &Element, name: &str) -> Vec<&'static str> {
     let mut said: Vec<&str> = Vec::new();
     let mut outermost = object.object;
     let mut at = Some(object.object);
-    let mut steps = 0;
-    while let Some(here) = at {
-        if steps > names.layer.by_id.len() {
-            return None;
-        }
-        steps += 1;
+    let mut seen: HashSet<&str> = HashSet::new();
+    while let Some(here) = at.filter(|one| seen.insert(&one.id)) {
         if let Some(sysml) = &here.sysml {
             said.extend(texts(sysml, "unmapped"));
         }
@@ -199,7 +193,7 @@ pub(super) fn library_imports_of(
     let imports: Vec<Import> = said.into_iter().filter_map(library_import_of).collect();
     let mut by_member = imports.iter().filter(|one| one.member.is_some());
     if let Some(one) = by_member.find(|one| one.member.as_deref() == Some(name)) {
-        return Some(vec![one.package]);
+        return vec![one.package];
     }
     let mut packages = Vec::new();
     for one in imports.iter().filter(|one| one.member.is_none()) {
@@ -207,5 +201,5 @@ pub(super) fn library_imports_of(
             packages.push(one.package);
         }
     }
-    Some(packages)
+    packages
 }

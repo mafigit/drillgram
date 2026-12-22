@@ -21,7 +21,7 @@ pub(super) fn check(ws: &Workspace) -> Result<Vec<Hint>, Fault> {
     let written = as_written(ws);
     let sysml = Layer::of(&written, |o| o.sysml.as_ref(), |c| c.sysml.as_ref())?;
     let names = Names::of(&sysml);
-    let mut hints = sysml_names::unresolved_name(&names)?;
+    let mut hints = sysml_names::unresolved_name(&names);
     hints.extend(sysml_names::typing_kind(&names));
     hints.extend(sysml_names::multiplicity(&sysml));
     hints.extend(sysml_names::redefinition(&names));

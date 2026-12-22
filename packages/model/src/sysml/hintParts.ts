@@ -139,7 +139,8 @@ function libraryImportOf(text: string): { package: string; member?: string } | u
  * The packages of the standard library a plain name may come from, by the imports kept as text in
  * a box, its owners going out and at the top of the text it was read from (`SysmlSource.unmapped`):
  * the package of a member imported by that name, else every package imported whole. None where no
- * import gives it. A name the workspace has is found before this is asked.
+ * import gives it. A name the workspace has is found before this is asked. Owners that run round
+ * (a part whose line says that it owns the box it stands in) are gone through once.
  */
 export function libraryImportsOf(ws: Workspace, links: readonly SysmlLink[]): (object: ModelObject, name: string) => string[] {
   const owners = ownersOf(ws, links)
@@ -147,7 +148,9 @@ export function libraryImportsOf(ws: Workspace, links: readonly SysmlLink[]): (o
   return (object, name) => {
     const texts: string[] = []
     let outermost = object
-    for (let at: ModelObject | undefined = object; at !== undefined; at = owners.get(at.id)) {
+    const seen = new Set<string>()
+    for (let at: ModelObject | undefined = object; at !== undefined && !seen.has(at.id); at = owners.get(at.id)) {
+      seen.add(at.id)
       texts.push(...(at.sysml?.unmapped ?? []))
       outermost = at
     }

@@ -971,11 +971,11 @@ cannot say the second, it makes neither.
   `then` 2,900 deep, at one step each, filled a fresh core there (#105). `sysmlTextDeep.spec.ts`
   reads every kind of nesting on that tier alone; the kind with the least room left (packages in
   packages) reaches 1.65 times as deep before the stack ends (2026-12-22).
-- **More than four texts.** The reference joins the texts a view's boxes came from and keeps the
-  last four such texts it read, over every request (`READ` in filterContext.ts). With five or more
-  it reads one of them twice and no longer knows it as the same, so the filters a view inherits
-  and what it exposes there are left out, or not, by what was asked before. The core answers
-  `{unported}` for boxes of more than four texts.
+- **Several texts.** Which text a box is of is told by its document, so one edit reads each text
+  once and holds it, however many there are (`textsOf` in viewFiltered.ts, `Texts` in `views.rs`).
+  The parser keeps the last four texts it read with their others (`READ` in filterContext.ts) for
+  speed alone: where the edit relied on it, a box its filters let back in stayed off the view, or a
+  filter of the view's type was passed over, by what had been asked before.
 
 `import_sysml` (`session/import_sysml.rs`; J141, J150) brings a text, or a folder's files as one
 model, onto the open view. `src/sysml_text/reading/` reads it (`core.sysml.diagram`,

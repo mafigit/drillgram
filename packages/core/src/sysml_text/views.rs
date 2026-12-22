@@ -370,11 +370,7 @@ pub(crate) fn change_problem(change: &Value) -> Edited<Option<(&'static str, Str
     Ok(None)
 }
 
-/// How many texts read together the reference keeps (`filterContext.ts` `READ`). With more, one is
-/// read twice, and what the first said is another text's to it.
-const KEPT_CONTEXTS: usize = 4;
-
-/// The SysML texts of a workspace, each read once, with the others after it.
+/// `textsOf`: the SysML texts of a workspace, each read once, with the others after it.
 struct Texts<'w> {
     ws: &'w Workspace,
     /// By the text's place in the workspace; none for one that does not read.
@@ -480,11 +476,6 @@ impl<'w> Texts<'w> {
         // Two sources of one text are one document in the reference too.
         if let Some((_, known)) = self.together.iter().find(|(known, _)| *known == texts) {
             return Ok(Some(Rc::clone(known)));
-        }
-        if self.together.len() == KEPT_CONTEXTS {
-            return Err(format!(
-                "boxes of more than {KEPT_CONTEXTS} SysML texts: what the filters say depends on which of them the reference still keeps (filterContext.ts READ)"
-            ));
         }
         let document = read(&texts.join("\n"))?.unwrap_or(alone);
         self.together.push((texts, Rc::clone(&document)));

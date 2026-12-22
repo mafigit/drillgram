@@ -6,6 +6,7 @@ import { withContext } from './filterContext'
 import type { SysmlTextDocument, SysmlTextElement } from './document'
 import type { SysmlViewFilter } from './importViews'
 import type { SysmlViewChange, SysmlViewFiltered } from '../views'
+import type { SysmlSource } from '../model'
 import type { SysmlUndecided } from '../viewData'
 import type { ModelObject, Workspace } from '../../diagram/workspace'
 
@@ -46,14 +47,38 @@ function elementAt(document: SysmlTextDocument, path: readonly number[]): SysmlT
   return found
 }
 
-/** Where an element of a SysML text of the workspace is: its text and the element; undefined for one not read from a text that is there. */
-function textOf(ws: Workspace, origin: { source: string; path: number[] } | undefined): { document: SysmlTextDocument; element: SysmlTextElement } | undefined {
-  const source = origin === undefined ? undefined : ws.sysmlSources?.find((one) => one.id === origin.source)
-  const alone = source === undefined ? null : documentOf(source)
-  // Read with the other texts of the workspace, where the filters find names too (#103): the text's elements are at the same paths there.
-  const document = alone === null ? null : withContext(alone, sysmlContextOf(ws, source!.id))
-  const element = document === null ? undefined : elementAt(document, origin!.path)
-  return document === null || element === undefined ? undefined : { document, element }
+/** Where an element of a SysML text of the workspace is: its text and the element. */
+interface Place {
+  document: SysmlTextDocument
+  element: SysmlTextElement
+}
+
+/**
+ * The SysML texts of a workspace, each read once with the others, where the filters find names too
+ * (#103), and held as long as this is: which text a box is of is told by its document, and the
+ * parser keeps only the last few it read (`withContext`). The function it gives says where an element
+ * is, undefined for one not read from a text that is there.
+ */
+function textsOf(ws: Workspace): (origin: { source: string; path: number[] } | undefined) => Place | undefined {
+  const sources = ws.sysmlSources ?? []
+  const read = new Map<string, SysmlTextDocument | null>()
+  const together = (source: SysmlSource): SysmlTextDocument | null => {
+    const alone = documentOf(source)
+    const context = sysmlContextOf(ws, source.id)
+    if (alone === null || context.every((text) => text === source.text)) return alone
+    // Two sources of one text are one document, with the same others.
+    const alike = sources.find((one) => one.text === source.text && read.has(one.id))
+    return alike === undefined ? withContext(alone, context) : read.get(alike.id)!
+  }
+  return (origin) => {
+    const source = origin === undefined ? undefined : sources.find((one) => one.id === origin.source)
+    if (source === undefined) return undefined
+    if (!read.has(source.id)) read.set(source.id, together(source))
+    const document = read.get(source.id)!
+    // The text's elements are at the same paths with the others after it.
+    const element = document === null ? undefined : elementAt(document, origin!.path)
+    return document === null || element === undefined ? undefined : { document, element }
+  }
 }
 
 const EMPTY = { text: '' }
@@ -64,8 +89,7 @@ function drawnElement(object: ModelObject): SysmlTextElement {
 }
 
 /** What filters, written as text, say of a box: by the element it was read from, else by its metaclass alone. */
-function verdictOf(ws: Workspace, object: ModelObject, texts: readonly string[], inherited: readonly SysmlViewFilter[], viewDocument: SysmlTextDocument | undefined) {
-  const read = textOf(ws, object.sysml?.origin)
+function verdictOf(read: Place | undefined, object: ModelObject, texts: readonly string[], inherited: readonly SysmlViewFilter[], viewDocument: SysmlTextDocument | undefined) {
   const document = read?.document ?? documentOf(EMPTY)!
   const element = read?.element ?? drawnElement(object)
   // The filters a view takes from its type are found in the view's text: only for boxes of that text.
@@ -80,14 +104,15 @@ export function sysmlViewFiltered(ws: Workspace, viewId: string, change: SysmlVi
   if (view === undefined || sysml === undefined || JSON.stringify(sysml.filters ?? []) === JSON.stringify(view.sysml!.filters ?? [])) return undefined
   const old = view.sysml!.filters ?? []
   const objects = new Map(ws.model.objects.map((object) => [object.id, object]))
-  const own = textOf(ws, sysml.origin)
+  const placeOf = textsOf(ws)
+  const own = placeOf(sysml.origin)
   const viewText = own !== undefined && isSysmlViewElement(own.element) ? own : undefined
   const inherited = viewText === undefined ? [] : inheritedFilters(viewText.document, viewText.element)
   // The boxes of the text by their elements, for what the view's `expose`s bring.
   const boxOf = new Map<SysmlTextElement, string>()
   if (viewText !== undefined) {
     for (const object of ws.model.objects) {
-      const read = textOf(ws, object.sysml?.origin)
+      const read = placeOf(object.sysml?.origin)
       if (read?.document === viewText.document) boxOf.set(read.element, object.id)
     }
   }
@@ -121,7 +146,8 @@ export function sysmlViewFiltered(ws: Workspace, viewId: string, change: SysmlVi
       shown.push(id)
       continue
     }
-    const verdict = verdictOf(ws, objects.get(id)!, texts, inherited, viewText?.document)
+    const object = objects.get(id)!
+    const verdict = verdictOf(placeOf(object.sysml?.origin), object, texts, inherited, viewText?.document)
     if (verdict !== undefined) {
       shown.push(id)
       if (verdict.undecided !== undefined) undecided.push({ box: id, ...verdict.undecided })

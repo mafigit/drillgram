@@ -17,7 +17,7 @@ fn apply_loads_an_example_as_the_web_does() {
 
 #[test]
 fn every_function_of_the_web_is_there() {
-    for name in ["apply", "roundtrip", "replay", "parse_history", "ported", "history_open", "history_adopt", "history_fork", "history_free", "history_do", "history_view", "history_kept", "drill_down", "breadcrumb", "read_workspace_file", "scene_of_view", "lines_of_view", "box_shape", "text_layout", "text_roles", "display_list", "plain_lines", "session_open", "session_set", "session_state", "session_shown", "session_tool", "session_tools", "session_kept", "session_free", "tutorial_step"] {
+    for name in ["apply", "roundtrip", "replay", "parse_history", "ported", "history_open", "history_adopt", "history_fork", "history_free", "history_do", "history_view", "history_kept", "drill_down", "breadcrumb", "read_workspace_file", "scene_of_view", "lines_of_view", "box_shape", "text_layout", "text_roles", "display_list", "plain_lines", "session_open", "session_set", "session_state", "session_shown", "session_look", "session_tool", "session_tools", "session_kept", "session_free", "canvas_rule", "tutorial_step"] {
         let answer: Value = serde_json::from_str(&ask(name, "{}")).unwrap_or(Value::Null);
         assert!(answer.is_object() || answer.is_array(), "{name} answers JSON");
         assert_ne!(answer.get("error").and_then(Value::as_str), Some(&*format!("no function {name}")), "{name} is known");
@@ -183,4 +183,20 @@ fn a_session_runs_the_agents_tools_and_is_let_go_of_as_the_web_asks() {
 #[test]
 fn the_wrapper_opens_no_view_of_its_own() {
     assert_eq!(ask("open_view", "{}"), r#"{"error":"no function open_view"}"#);
+}
+
+#[test]
+fn a_session_says_how_its_view_is_looked_at() {
+    let said = |name: &str, request: Value| serde_json::from_str::<Value>(&ask(name, &request.to_string())).unwrap();
+    let handle = said("session_open", json!({ "base": example_workspace() }))["handle"].clone();
+    let shown = said("session_shown", json!({ "handle": handle }));
+    assert_eq!((&shown["camera"], &shown["selection"]), (&Value::Null, &json!({ "cards": [] })), "{shown:.200}");
+    let canvas = json!({ "width": 390, "height": 760 });
+    let fitted = said("session_look", json!({ "handle": handle, "do": "fit", "canvas": canvas }));
+    assert!(fitted["camera"]["zoom"].as_f64().is_some_and(|zoom| zoom > 0.0), "{fitted}");
+    let pressed = said("session_look", json!({ "handle": handle, "do": "press", "card": "WebShop" }));
+    assert_eq!(pressed["selection"], json!({ "cards": ["WebShop"] }), "{pressed}");
+    assert_eq!(pressed["camera"], fitted["camera"]);
+    let sizes = said("canvas_rule", json!({ "op": "sizes", "zoom": 0.5 }));
+    assert_eq!(sizes["label"], 20.0, "{sizes}");
 }

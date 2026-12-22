@@ -21,6 +21,8 @@ describe('what a change can turn red', () => {
     expect(planFor(['apps/web/src/lib/__tests__/coreBeside.spec.ts'])).toEqual(unit)
     expect(planFor(['packages/model/src/__tests__/a.spec.ts'])).toEqual(unit)
     expect(planFor(['deploy/licences/src/cli.ts'])).toEqual(unit)
+    // The licence texts of the core's crates: for the Apple app, the web app has its own list.
+    expect(planFor(['packages/core/crates.txt'])).toEqual(unit)
   })
 
   it('is Chromium too for the core that runs beside the model in the journeys', () => {

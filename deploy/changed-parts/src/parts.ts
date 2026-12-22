@@ -51,6 +51,8 @@ const RULES: readonly Rule[] = [
   // Tests that are no journeys.
   { files: /^(apps\/web|packages\/model)\/src\/(.+\/)?__tests__\//, ...UNIT },
   { files: /^packages\/core\/(js\/__tests__|corpus)\//, ...UNIT },
+  // The licence texts of the core's crates, which only the Apple app shows (its own check builds it).
+  { files: /^packages\/core\/crates\.txt$/, ...UNIT },
   // The parts of the core the web app does not call: it keeps histories in the core beside its own
   // (apps/web/src/lib/coreBeside.ts) and nothing else, and no module of the reducer uses these.
   // `parts.spec.ts` holds both.

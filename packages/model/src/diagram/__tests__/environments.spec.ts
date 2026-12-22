@@ -337,6 +337,20 @@ describe('a deployment diagram written as Mermaid', () => {
     ])
   })
 
+  it('gives an outermost node the size its place says, and keeps no more of the place than where it is', () => {
+    const text = ['C4Deployment', '  Deployment_Node(edge, "Edge") {', '    Container(proxy, "Proxy")', '  }', '  Deployment_Node(core, "Core") {', '  }', '  Deployment_Node(store, "Store") {', '  }'].join('\n')
+    // As a text of SysML says where its boxes are drawn: with a size, one of them none.
+    const places = { edge: { x: 100, y: 60, width: 400, height: 220 }, core: { x: 100, y: 400, width: 0, height: 100 }, store: { x: 420, y: 200, width: 300, height: 160 } }
+    const ws = importDiagram(emptyWorkspace(), ROOT_VIEW_ID, mermaidFormat.parse(text), places)
+    validateWorkspace(ws)
+    const view = ws.views.find((one) => one.id === ROOT_VIEW_ID)!
+    expect(view.positions).toMatchObject({ Edge: { x: 100, y: 60 }, Core: { x: 100, y: 400 } })
+    // `store` would lie on the edge as large as that is drawn: it goes where there is room.
+    expect(view.positions['Store']).not.toMatchObject({ x: 420, y: 200 })
+    for (const at of Object.values(view.positions)) expect(Object.keys(at)).toEqual(['x', 'y'])
+    expect(view.sizes).toEqual({ Edge: { width: 400, height: 220 }, Store: { width: 300, height: 160 } })
+  })
+
   it('leaves D2 writing the cards of the view, with several instances', () => {
     let ws = platform()
     ws = openView(ws, 'inside-AmazonWebServices')

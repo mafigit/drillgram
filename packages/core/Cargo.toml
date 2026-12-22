@@ -26,15 +26,10 @@ unicode-normalization = { version = "0.1", default-features = false }
 # Without its feature `wasm-exports`, whose functions are named as the core's own.
 tidy-layout = { path = "../layout", default-features = false }
 
-# "z": with "s" the core is past the 8 MiB the web app keeps offline of one file
-# (apps/web/vite.config.ts), and the app's build fails. What it costs: docs/agents/core.md.
+# "s" and not "z", which makes it a sixth smaller and up to twice as slow (docs/agents/core.md).
 [profile.release]
-opt-level = "z"
+opt-level = "s"
 lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
-
-# The layout engine as its own module is built: "z" takes it half as long again.
-[profile.release.package.tidy-layout]
-opt-level = "s"

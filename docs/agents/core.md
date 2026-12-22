@@ -1115,14 +1115,12 @@ What it costs (2026-12-22): the core's WebAssembly grows by 1.04 MB, compressed 
 client that asks the core needs no more. Both take the same time: 15 cards with 18 lines 0.3 s, 25
 with 30 2.6 s, 40 with 48 15 s, the core within 2 % of the engine's own module.
 
-With it the core passed the 8 MiB the web app keeps offline of one file
-(`maximumFileSizeToCacheInBytes`, `apps/web/vite.config.ts`), and the build with the core beside
-the model failed: 9.37 MB. So the core is built for size (`opt-level = "z"`), the engine in it as
-its own module is (`"s"`): 7.96 MB, 2.33 compressed. That costs time, the least of seven runs each
-(2026-12-22): 4,000 events applied 170 ms instead of 132, a flowchart of 4,000 lines read 67
-instead of 36, 1,500 SysML definitions read 298 instead of 169; to arrange as before. The iPad app
-has a profile of its own (`apps/apple/core`) and stays at `"s"`. 0.43 MB are left: see what a
-change adds before it is pushed.
+**Size and speed** (2026-12-22). `opt-level = "s"`, in the iPad's build too. `"z"` made the module
+7.96 MB instead of 9.37 (2.33 compressed with gzip) and slower, the least of seven runs each: 4,000
+events applied 170 ms instead of 132, a flowchart of 4,000 lines read 67 instead of 36, 1,500 SysML
+definitions read 298 instead of 169. The app that ships holds none of the core yet; its size is
+looked at again when it does. The builds of the journeys and of development keep it offline as one
+file: past 16 MiB (`maximumFileSizeToCacheInBytes`, `apps/web/vite.config.ts`) they fail.
 
 ## What the apps ask besides the log (#115)
 

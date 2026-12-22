@@ -196,3 +196,22 @@ pub(crate) fn deletion_of(ws: &Workspace, view_id: &str, cards: &[String]) -> Ap
     let rest: Vec<&String> = cards.iter().filter(|id| !off.contains(id)).collect();
     Ok(json!({ "do": "leaveOff", "cards": off, "rest": rest, "title": title }))
 }
+
+/// `deletionTitle`: what Delete deletes, in the title of its button: the selected cards, else the
+/// chosen line, by its ends.
+pub(crate) fn deletion_title(
+    ws: &Workspace,
+    cards: &[String],
+    line: Option<(&str, &str)>,
+) -> String {
+    match (cards, line) {
+        ([], None) => "Select the cards to delete first, or a line".to_string(),
+        ([], Some((from, to))) => format!(
+            "Delete the line \"{}\" to \"{}\"",
+            name_of(ws, from),
+            name_of(ws, to)
+        ),
+        ([one], _) => format!("Delete \"{}\"", name_of(ws, one)),
+        (all, _) => format!("Delete {} cards", all.len()),
+    }
+}

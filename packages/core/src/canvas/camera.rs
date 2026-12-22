@@ -277,6 +277,35 @@ pub fn near(boxes: &[Rect], canvas: Size, padding: Padding, limits: Limits) -> C
     }
 }
 
+/// How many px of the diagram a px of the minimap is, as Vue Flow's MiniMap has it: it shows the
+/// cards and the part of the diagram on the canvas.
+pub fn minimap_scale(cards: &[Rect], camera: Camera, canvas: Size, map: Size) -> f64 {
+    let Camera { x, y, zoom } = camera;
+    let seen = Rect {
+        x: -x / zoom,
+        y: -y / zoom,
+        width: canvas.width / zoom,
+        height: canvas.height / zoom,
+    };
+    let shown = if cards.is_empty() {
+        seen
+    } else {
+        bounds_of(&[bounds_of(cards), seen])
+    };
+    js_max(shown.width / map.width, shown.height / map.height)
+}
+
+/// The camera after a drag on the minimap, `by` px of it (XYMinimap): the part on the canvas goes
+/// with the pointer.
+pub fn minimap_dragged(camera: Camera, by: Point, scale: f64) -> Camera {
+    let far = scale * camera.zoom;
+    Camera {
+        x: camera.x - by.x * far,
+        y: camera.y - by.y * far,
+        zoom: camera.zoom,
+    }
+}
+
 /// What the minimap is asked by.
 #[derive(Clone, Copy, Debug)]
 pub struct MinimapAsked {

@@ -190,7 +190,8 @@ Every change is test-driven. No production code without a failing test that dema
   So does a rule of `components/canvas/` (`packages/core/src/canvas/`: `fit.ts`, `camera.ts`,
   `cardFocus.ts`, `selectionFocus.ts`, `farLabels.ts`, `barPlace.ts`, `labelBoxes.ts`,
   `formPlace.ts`, `cardPlace.ts`, `clearOfForm.ts`, `floating.ts`, `cameraMarks.ts`, `keys.ts`,
-  `deletion.ts`); so do the props of zooming and panning `DiagramEditor.vue` gives Vue Flow.
+  `deletion.ts`, `cardResize.ts`) and `cardRoom.ts` (`src/text/card.rs`); so do the props of zooming and
+  panning `DiagramEditor.vue` gives Vue Flow, and those of a card's handles in `ObjectNode.vue`.
 - `bin/ci-check all` is the full check, all that CI runs: the server's tests, unit tests, typecheck
   and every journey, in the official Playwright image built from `apps/web/e2e/Dockerfile`, without
   network. It needs Docker. Before you push, run `bin/ci-check`: only the parts that what changed

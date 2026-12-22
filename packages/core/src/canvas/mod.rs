@@ -2,8 +2,9 @@
 //! the card an arrow key goes to, what a selection lights and fades, where labels go far out and the
 //! bar over a card, what of the diagram is in sight, which cards a press, a rubber band or a frame's
 //! name takes; and what a person does there: the wheel and the fingers (`gesture`), the keys (`keys`),
-//! the camera marks (`marks`), Delete (`deletion`), and where what then opens goes (`place`, `bar`). Ported from apps/web `components/canvas/`, each file from its own, and compared with
-//! it to the last bit (`js/__tests__/canvas.spec.ts`, `canvasInput.spec.ts`).
+//! the camera marks (`marks`), Delete (`deletion`), a card pulled at a corner (`resize`), and where
+//! what then opens goes (`place`, `bar`). Ported from apps/web `components/canvas/`, each file from its
+//! own, and compared with it to the last bit (`js/__tests__/canvas.spec.ts`, `canvasInput.spec.ts`).
 //!
 //! Nothing here knows a session or keeps anything: a client that has the boxes asks with them
 //! (`canvas_rule`, one rule by its name, as `room_rule` has the rooms'). The camera and the selection
@@ -20,6 +21,7 @@ pub mod keys;
 pub mod labels;
 pub mod marks;
 pub mod place;
+pub mod resize;
 
 use indexmap::IndexMap;
 use serde::Serialize;
@@ -258,6 +260,8 @@ fn rule(op: &str, o: &mut Said, measure: &Measure) -> Result<String, String> {
             "readableZoom": fit::readable_zoom(),
             "zoomStep": camera::ZOOM_STEP,
             "said": camera::SAID,
+            "grid": crate::session::places::SNAP_GRID,
+            "smallest": resize::SMALLEST,
         })),
         "bottom" => {
             let width = o.of("width")?;
@@ -417,6 +421,26 @@ fn rule(op: &str, o: &mut Said, measure: &Measure) -> Result<String, String> {
         }
         "partShown" => said(camera::part_shown(o.of("camera")?, o.of("canvas")?)),
         "sameView" => said(camera::same_view(o.of("a")?, o.of("b")?)),
+        "minimapScale" => {
+            let (camera, canvas) = (o.of("camera")?, o.of("canvas")?);
+            said(camera::minimap_scale(
+                &o.list("cards")?,
+                camera,
+                canvas,
+                o.of("map")?,
+            ))
+        }
+        "minimapDragged" => {
+            let (camera, canvas) = (o.of("camera")?, o.of("canvas")?);
+            let scale = camera::minimap_scale(&o.list("cards")?, camera, canvas, o.of("map")?);
+            said(camera::minimap_dragged(camera, o.of("by")?, scale))
+        }
+        "pulledBox" => said(resize::pulled_box(
+            o.of("was")?,
+            o.of("grip")?,
+            o.of("from")?,
+            o.of("to")?,
+        )),
         "minimapOf" => said(camera::minimap_of(MinimapAsked {
             cards: o.of("cards")?,
             corner_taken: o.of("cornerTaken")?,
@@ -467,18 +491,21 @@ fn rule(op: &str, o: &mut Said, measure: &Measure) -> Result<String, String> {
             o.of("top")?,
             o.of("gap")?,
         )),
-        "placeInSight" => said(place::place_in_sight(&place::InSight {
-            usual: o.of("usual")?,
-            size: o.of("size")?,
-            cards: o.list("cards")?,
-            gap: o.of("gap")?,
-            camera: o.of("camera")?,
-            room: o.of("room")?,
-            panels: o.list("panels")?,
-            grid: o.of("grid")?,
-            around: o.maybe("around")?.unwrap_or_default(),
-            beyond: o.yes("beyond")?,
-        })),
+        "placeInSight" => {
+            let asked = place::InSight {
+                usual: o.of("usual")?,
+                size: o.of("size")?,
+                cards: o.list("cards")?,
+                gap: o.of("gap")?,
+                camera: o.of("camera")?,
+                room: o.of("room")?,
+                panels: o.list("panels")?,
+                grid: o.of("grid")?,
+                around: o.maybe("around")?.unwrap_or_default(),
+                beyond: o.yes("beyond")?,
+            };
+            said(place::place_in_sight(&asked, |_| true))
+        }
         "placeBar" => {
             let placed = bar::place_bar(&bar::BarAsked {
                 card: o.of("card")?,

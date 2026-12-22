@@ -2283,6 +2283,7 @@ Test: `apps/web/e2e/j68-resize-a-card.spec.ts`
 6. Add "Notes" with a few lines of text and "Customer Accounts Service"; pull each in, far.
 7. Add "Notes" and "Neighbour"; pull the corner of "Notes" out and back, still holding, first
    sideways, then down.
+8. Add the initial state "Start" of a state machine and pull its corner out a little, then in.
 
 Expected: a selected card has a handle on each corner and can be pulled at each side; an
 unselected one shows none. The card follows the pointer and lands on the grid, the side across
@@ -2291,7 +2292,8 @@ resize is one change ("Resized "Notes"") that one undo takes back, and the size 
 reload. A card made to reach into another goes back to its size, and a card says
 "Notes" would reach into another card. A locked workspace offers no resizing. A card stops
 where its text would no longer show whole: no line of the text, no part of the name cut off
-(a sticky note's text scrolls, so it has no such limit). While a card is resized, a width or
+(a sticky note's text scrolls, so it has no such limit). A sign smaller than any card grows with
+the first step, and is pulled no smaller than it was. While a card is resized, a width or
 height being changed that is the same as that of a card nearby is marked in green across both,
 as equal gaps are while dragging; letting go takes the marks away.
 

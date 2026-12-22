@@ -349,9 +349,9 @@ pub fn lift_clear_of(cards: &[Rect], cover: &Rect, top: f64, gap: f64) -> f64 {
 /// Room round a new card that must be seen too, px of the diagram.
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 pub struct Round {
-    top: f64,
-    side: f64,
-    bottom: f64,
+    pub top: f64,
+    pub side: f64,
+    pub bottom: f64,
 }
 
 /// What a new card is placed by.
@@ -371,8 +371,9 @@ pub struct InSight {
 
 /// `placeInSight`: where a new card goes so that it is seen, px of the diagram: where it is wanted
 /// if that is on the canvas, under no panel and clear of every card; else the place on the grid that
-/// is so, nearest to it. With `beyond`, a free wanted place past the canvas's edge is kept.
-pub fn place_in_sight(o: &InSight) -> Option<Point> {
+/// is so, nearest to it. With `beyond`, a free wanted place past the canvas's edge is kept; `allowed`
+/// turns down a place for reasons of the caller's own.
+pub fn place_in_sight(o: &InSight, allowed: impl Fn(Point) -> bool) -> Option<Point> {
     let (usual, size, room, grid) = (o.usual, o.size, o.room, o.grid);
     let (around, camera) = (o.around, o.camera);
     let zoom = camera.zoom;
@@ -412,7 +413,7 @@ pub fn place_in_sight(o: &InSight) -> Option<Point> {
             width: size.width + 2.0 * o.gap,
             height: size.height + 2.0 * o.gap,
         };
-        !o.cards.iter().any(|card| overlaps(&wider, card))
+        !o.cards.iter().any(|card| overlaps(&wider, card)) && allowed(p)
     };
     if free(usual) && (seen(usual) || (o.beyond && !on_canvas(usual))) {
         return Some(usual);

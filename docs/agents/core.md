@@ -325,10 +325,11 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    its reason. `canvasReference.spec.ts` runs the reference's own specs on the core.
    `canvasSession.spec.ts` compares the fit of every corpus view in a session, and seeded sessions
    of selecting, zooming, opening views, tools, undo and the lens with a small model of the web's
-   (`lookModel.ts`), its invariants after every step. `CANVAS_SEEDS=5000` plays more diagrams.
+   (`lookModel.ts`), its invariants after every step; cards pulled, let go and kept, new cards placed. `CANVAS_SEEDS=5000` plays more diagrams.
    `canvasInput.spec.ts` (`inputWorld.ts`) does the same for what a person does there: the wheel, the
    mouse and up to four fingers, from down to up, as events on Vue Flow's own `XYPanZoom` and
-   `XYMinimap` in a page without a browser, Mac and not; seeded keys in seeded places with seeded
+   `XYMinimap` in a page without a browser, Mac and not; a card pulled at each corner and side, on
+   its `XYResizer`; seeded keys in seeded places with seeded
    things open; the camera marks; and where forms, panels, a new card and the bar go. One bit is let
    pass, and counted: two to the power of a turn of the wheel is each engine's own in its last bit.
 
@@ -915,7 +916,8 @@ draws itself needs no rule of its own for any of them. The seeded sequences comp
 `session_look`, by its `do`). They are the reader's, as in the web: no part of the workspace, its
 history or its log, and no undo brings one back.
 - `look` takes a step (`LookStep` in `js/canvas.ts`): the camera set, zoomed, moved, fitted, a card in the
-  middle or brought into sight, cards brought near, a camera mark gone back to; the wheel turned, fingers
+  middle or brought into sight, cards brought near, a camera mark gone back to, a drag on the minimap
+  (one step of the pointer: how far the view goes depends on what the minimap shows by then); the wheel turned, fingers
   down, moved or lifted (the session keeps what they hold, and lets go when another view opens); cards selected, added, pressed, taken by a rubber
   band or a frame's name; a line, a line to the frame or an item of a sequence or timing diagram
   selected; all let go. It answers `{camera, left, selection}`, after a fit also `whole`. The client
@@ -935,20 +937,35 @@ history or its log, and no undo brings one back.
   to ask about after. `key` says what a key does (`KeyAnswered`): the client says where the keyboard is
   and what is open, the session adds its selection, its lock, whether the card opens and whether there is
   a level above. Neither changes anything: the client does it, with a tool or a step.
+- `deletionTitle` is what the button that deletes says; the words over a past version are the client's.
+
+**What a hand does to a card** (`by_hand.rs`, through `session_look` too):
+- `pull` (J68) is one step of the pointer with a card held at a corner or a side (`CardPull`): the box to
+  show it with. The pointer goes in steps of the grid, the card gets no smaller than 100 by 60 (or than it
+  is, where it is smaller) and a step at which its text would not show whole is not taken: the client
+  gives back the box it shows as `last`. `null` where a card has no handles.
+- `resize` is letting it go (`CardResized`): the sides that moved land on the grid, a side goes back out until the text
+  shows, and a card that would then reach into another, or take a frame or the boundary around over
+  one that is not in it, keeps its size and says so in the web's words. **With `at` it is the one
+  answer of `session_look` that changes the workspace**: size and place in one entry, which no tool does
+  (`resize_box` keeps the top left corner, takes the size as given and is no hand's).
+- `placeNew` (J124, `newCardPlace`) says where the card of an `objectAdded` goes so that it is seen, or
+  `{}` where the diagram places its cards itself. The client gives it as `at` with the tool that adds it.
 
 **The canvas's rules without a session** (`src/canvas/`, `core.canvas`, `canvas_rule` by its `op`): a
 port of apps/web's `components/canvas/` `fit.ts`, `camera.ts`, `cardFocus.ts`, `selectionFocus.ts`,
 `farLabels.ts`, `barPlace.ts`, `formPlace.ts`, `cardPlace.ts`, `clearOfForm.ts`, `floating.ts`,
-`cameraMarks.ts`, `keys.ts`, `deletion.ts` (by a session) and of what the web leaves to Vue Flow (rubber
-band, zoom about a point, `fitView`, the wheel and the fingers: `gesture.rs`). A client that has the boxes asks with them. `fit.rs` works in the reference's order, but
+`cameraMarks.ts`, `keys.ts`, `cardResize.ts`, `deletion.ts` (by a session) and of what the web leaves to Vue Flow (rubber
+band, zoom about a point, `fitView`, the wheel and the fingers: `gesture.rs`, the handles of a card: `resize.rs`, the minimap's scale and its drag). A client that has the boxes asks with them. `fit.rs` works in the reference's order, but
 counts cards 64 at a time and passes over views that cannot be better (500 cards in 5 to 17 ms);
 it answers for anything a number can say: a place beside a card, a line or on a canvas larger than
 any there is, is looked for in a bounded number of steps, as in the reference (`stepsOnCanvas`,
 `stepThrough`, `MOST_STEPS`; without them it filled the memory of the page). The bar over a card is placed without the names of the
 other cards first: measuring them costs a page a layout, and only a bar that has to dock needs them.
-Two fingers in one point leave the zoom as it is (d3's is no number then). Not here: a drag on the
-minimap, a place for a new card that the caller turns down (`allowed`), where the camera marks are kept,
-the title of the Delete button, everything of the page (`floatingPanels`), and all that glides.
+Two fingers in one point leave the zoom as it is (d3's is no number then). Not here: where a dragged
+card lands (`landingPlace`, `bestPlace` in `DiagramEditor.vue`) and the guides a drag shows, where the
+camera marks are kept, everything of the page (`floatingPanels`), and all that glides. A place for a new
+card is turned down for reasons of the caller's own (`allowed`) only inside the core, by a session.
 
 `session_tool(name, arguments)` answers as `runAgentTool` on a `sessionEditor` does, in its words
 byte for byte: `{answer}`, `{refused: words}` (zod's words for arguments it refuses, `args.rs`),

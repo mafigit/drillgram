@@ -39,7 +39,7 @@ Project started 2026-11-03.
   Box before any. Dragged onto the canvas, "Add shape" and "Sticky note" put a plain Box or a
   note where they are let go, the form floating there (`useToolDrag`, `CanvasToolDrop`); a note
   let go on a card sticks on it. Added from "Add shape" (or by an agent without a place), a card
-  lands in sight and under no panel (J124, `placeSeen` in `DiagramEditor.vue`, `canvas/cardPlace.ts`):
+  lands in sight and under no panel (J124, `newCardPlace` in `canvas/cardPlace.ts`):
   the first in the middle of the canvas, the next 100 px right of the selected or last added
   card, a row kept even past the canvas's edge (the view goes there); a box's first part where its
   empty frame stands. A right-click on a card opens the quick menu's ring with Open, Edit, Icons,
@@ -191,7 +191,8 @@ Project started 2026-11-03.
   grid; one change, `cardResized`, kept per view in `View.sizes`. A size that reaches into
   another card, or takes the frame over one outside, is refused and said on a card. A card is
   never made smaller than its text (`cardFits` in `canvas/cardRoom.ts`, the same probe the
-  height is measured with): a step that would cut text off is not taken. A width or height
+  height is measured with): a step that would cut text off is not taken; nor smaller than 100 by 60, or than it is where it
+  is smaller already, as a sign is (`canvas/cardResize.ts`). A width or height
   being changed that equals a card's nearby is marked green (`sizesFor` in `canvas/alignment.ts`).
   Editing the text still sets the size the text needs.
 - Sticky notes (J69): a box with the shape `stickyNote` ("Sticky note", a toolbar button of its

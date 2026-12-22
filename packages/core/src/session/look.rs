@@ -18,7 +18,7 @@ use std::collections::{HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::{Fault, Opened, ROOT_VIEW_ID, Session, error, read};
+use super::{Fault, Opened, ROOT_VIEW_ID, Session, by_hand, error, read};
 use crate::canvas::camera::{self, Limits, Padding};
 use crate::canvas::cards;
 use crate::canvas::deletion::{deletion_of, removal_of};
@@ -27,9 +27,10 @@ use crate::canvas::focus::{ActedOn, Line, focus_of, leaving_with, moving_with};
 use crate::canvas::gesture::{Hand, touched, wheeled};
 use crate::canvas::labels::label_boxes_of;
 use crate::canvas::{Said, key_answer, keys, marks, said};
-use crate::frames::Rect;
+use crate::frames::{Rect, card_box};
 use crate::model::{Size, View, Workspace};
 use crate::scene::cards::{LaidCards, ViewCard, cards_of_view};
+use crate::scene::frames::CardBoxes;
 use crate::scene::lines::lines_of_view;
 use crate::scene::{ViewParts, perspective_faded_of};
 use crate::text::Measure;
@@ -62,7 +63,7 @@ pub(crate) enum Selection {
 }
 
 impl Selection {
-    fn cards(&self) -> &[String] {
+    pub(super) fn cards(&self) -> &[String] {
         match self {
             Selection::Cards(cards) => cards,
             _ => &[],
@@ -89,7 +90,7 @@ pub(crate) struct Look {
     placed: bool,
     /// Where the reader left the camera of each view.
     left: HashMap<String, Camera>,
-    selection: Selection,
+    pub(super) selection: Selection,
     /// The fingers on the canvas and what they hold of the view.
     hand: Option<Hand>,
 }
@@ -112,7 +113,7 @@ impl Default for Look {
 }
 
 impl Look {
-    fn camera(&self) -> Option<Camera> {
+    pub(super) fn camera(&self) -> Option<Camera> {
         self.placed.then_some(self.camera)
     }
 
@@ -190,7 +191,7 @@ impl Session {
 
 /// Those of `among` the view shows, in the order it draws them (`cardsOfView`): the containers of
 /// an interconnection view before what stands in them.
-fn shown_of(
+pub(super) fn shown_of(
     ws: &Workspace,
     view: &View,
     hidden: &HashSet<String>,
@@ -472,6 +473,15 @@ fn step(
                 Err(fault) => return Ok(Err(fault)),
             }
         }
+        "minimap" => {
+            let (canvas, map, by) = (o.of("canvas")?, o.of("map")?, o.of("by")?);
+            let cards: Vec<Rect> = match card_boxes(session, opened, measure) {
+                Ok(boxes) => boxes.into_values().collect(),
+                Err(fault) => return Ok(Err(fault)),
+            };
+            let scale = camera::minimap_scale(&cards, look.camera, canvas, map);
+            moved(camera::minimap_dragged(look.camera, by, scale))
+        }
         "near" => {
             let (canvas, cards) = (o.of("canvas")?, o.list::<String>("cards")?);
             let padding = Padding {
@@ -650,6 +660,35 @@ fn cards_seen(session: &Session, opened: &Opened) -> Result<Vec<ViewCard>, Fault
         &LaidCards::default(),
         session.locked,
     )?)
+}
+
+/// Where the cards of the open view stand, without what they say: a step of a drag asks for them, and
+/// a view may have thousands. A sequence or a timing diagram puts its cards where it draws them.
+pub(super) fn card_boxes(
+    session: &Session,
+    opened: &Opened,
+    measure: &Measure,
+) -> Result<CardBoxes, Fault> {
+    let view = opened.view();
+    if view.flow.is_none() && view.interaction.is_none() {
+        return Ok(placed_boxes(session, opened));
+    }
+    let drawn = drawn(session, opened, measure)?;
+    let ids = drawn.parts.cards.iter().map(|card| card.id.clone());
+    Ok(ids.zip(drawn.cards.iter().copied()).collect())
+}
+
+/// The cards the open view shows, where it has them.
+pub(super) fn placed_boxes(session: &Session, opened: &Opened) -> CardBoxes {
+    let (ws, view) = (&opened.workspace, opened.view());
+    let hidden = read::hidden_of(ws, &session.lens);
+    let placed: Vec<String> = view.positions.keys().cloned().collect();
+    let shown = shown_of(ws, view, &hidden, session.notes_hidden, &placed);
+    let boxes = shown.into_iter().map(|id| {
+        let b = card_box(view, &id);
+        (id, b)
+    });
+    boxes.collect()
 }
 
 /// What the selection fades and lets flow (`focusOf`), and what a perspective fades (J12).
@@ -839,11 +878,23 @@ fn looked(input: &str) -> Result<String, String> {
                 let (cards, left) = (o.maybe("cards")?, o.yes("left")?);
                 return Ok(answered(deletion(session, &opened, cards, left)));
             }
+            "placeNew" => {
+                let asked = by_hand::PlaceAsked::read(&mut o)?;
+                return Ok(answered(by_hand::place_new(session, &opened, &asked)));
+            }
+            "deletionTitle" => {
+                return Ok(said(by_hand::title_of_deletion(session, &opened)));
+            }
             "key" => return Ok(key(session, &opened, &mut o)?.unwrap_or_else(faulted)),
             _ => {}
         }
         let widths = o.list("widths")?;
         let forget = o.maybe("forget")?.unwrap_or(false);
+        match what.as_str() {
+            "pull" => return by_hand::pull_json(session, &opened, &mut o, &widths, forget),
+            "resize" => return by_hand::resize_json(session, &opened, &mut o, &widths, forget),
+            _ => {}
+        }
         let (change, needs) = crate::text::ask::measured(&widths, forget, |measure| {
             step(session, &opened, &what, &mut o, measure)
         })?;
@@ -858,7 +909,7 @@ fn looked(input: &str) -> Result<String, String> {
     .unwrap_or_else(|| Err(format!("no session {handle}")))
 }
 
-fn faulted(fault: Fault) -> String {
+pub(super) fn faulted(fault: Fault) -> String {
     match fault {
         Fault::Unported(why) => json!({ "unported": why }).to_string(),
         fault => error(format!("{fault:?}")),

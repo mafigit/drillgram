@@ -16,3 +16,7 @@ overrides:
   'miniflare>ws': ^8.23.0
   # @rollup/plugin-terser (workbox's service-worker build) locked terser 5.51.2, open to GHSA-6jpm-p5cq-9q44 (fixed in 5.51.3).
   '@rollup/plugin-terser>terser': ^5.51.3
+
+patchedDependencies:
+  # Two fingers in exactly one point: d3 divides 0 by 0 and the zoom is no number. Patched, it leaves the zoom as it is.
+  d3-zoom@3.0.1: patches/d3-zoom@3.0.1.patch

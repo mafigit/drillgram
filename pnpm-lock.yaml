@@ -13,6 +13,11 @@ overrides:
   miniflare>ws: ^8.23.0
   '@rollup/plugin-terser>terser': ^5.51.3
 
+patchedDependencies:
+  d3-zoom@3.0.1:
+    hash: c5879162a9818a8c7691f4b099a7dce644f1e3eda2038a0fc0b40ec9dfd16ede
+    path: patches/d3-zoom@3.0.1.patch
+
 importers:
 
   .: {}
@@ -5884,7 +5889,7 @@ snapshots:
       d3-drag: 3.0.1
       d3-interpolate: 3.0.2
       d3-selection: 3.0.1
-      d3-zoom: 3.0.1
+      d3-zoom: 3.0.1(patch_hash=c5879162a9818a8c7691f4b099a7dce644f1e3eda2038a0fc0b40ec9dfd16ede)
 
   '@xyflow/vue@2.0.3(@vue/reactivity@3.5.44)(vue@3.5.44(typescript@6.0.3))':
     dependencies:
@@ -6161,7 +6166,7 @@ snapshots:
       d3-selection: 3.0.1
       d3-timer: 3.0.2
 
-  d3-zoom@3.0.1:
+  d3-zoom@3.0.1(patch_hash=c5879162a9818a8c7691f4b099a7dce644f1e3eda2038a0fc0b40ec9dfd16ede):
     dependencies:
       d3-dispatch: 3.0.2
       d3-drag: 3.0.1

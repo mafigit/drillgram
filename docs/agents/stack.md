@@ -25,6 +25,10 @@
   `ConnectionEdge.vue` (a connector along the engine's route, label typed on the line),
   `CanvasControls.vue`, `CanvasQuickMenu.vue` (the round menu of a right-click), `geometry.ts`. The workspace stays the truth: nodes are rebuilt from it and
   a finished drag is written back as an `objectsMoved` event.
+  d3-zoom, which moves and zooms its canvas, is installed with one line changed
+  (`patches/d3-zoom@3.0.1.patch`, `patchedDependencies` in `pnpm-workspace.yaml`): two fingers in
+  exactly one point leave the zoom as it is, where d3 divides 0 by 0. A new version of d3-zoom
+  needs the patch made again (`pnpm patch`, `pnpm patch-commit`), or left out if d3 mends it.
 - **Markdown on cards:** `apps/web/src/lib/markdown.ts` (markdown-it, HTML off) renders a card's
   description; `canvas/cardRoom.ts` measures the room it needs with the card's own classes (keep
   it in step with `ObjectNode.vue`). Never put text on the page with `v-html` any other way.

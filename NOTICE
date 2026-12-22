@@ -29,6 +29,10 @@ Parts of this repository and of the app built from it are under other terms:
   is in the core, which the Apple app links in and no build of the web app has yet: Copyright
   Eemeli Aro, ISC License (LICENSES/ISC.txt).
 
+- patches/d3-zoom@3.0.1.patch, one line changed in the npm package d3-zoom
+  (https://github.com/d3/d3-zoom), which every build of the web app has in it: Copyright 2010-2026
+  Mike Bostock, ISC License (LICENSES/ISC.txt).
+
 - packages/core/fonts, static instances of Geist and Geist Mono (from the npm packages
   @fontsource-variable/geist and @fontsource-variable/geist-mono) without their outlines, made by
   packages/core/bin/fonts; the core measures text with them and carries them, in the

@@ -1018,7 +1018,8 @@ it answers for anything a number can say: a place beside a card, a line or on a 
 any there is, is looked for in a bounded number of steps, as in the reference (`stepsOnCanvas`,
 `stepThrough`, `MOST_STEPS`; without them it filled the memory of the page). The bar over a card is placed without the names of the
 other cards first: measuring them costs a page a layout, and only a bar that has to dock needs them.
-Two fingers in one point leave the zoom as it is (d3's is no number then). Not here: where a dragged
+Two fingers in one point leave the zoom as it is, and so does d3 as the app has it
+(`patches/d3-zoom@3.0.1.patch`; its own is no number then). Not here: where a dragged
 card lands (`landingPlace`, `bestPlace` in `DiagramEditor.vue`) and the guides a drag shows, where the
 camera marks are kept, everything of the page (`floatingPanels`), and all that glides. A place for a new
 card is turned down for reasons of the caller's own (`allowed`) only inside the core, by a session.

@@ -70,6 +70,7 @@ ENV CI=1 TIDY_LAYOUT_PREBUILT=1 DRILLGRAM_CORE_PREBUILT=1
 WORKDIR /src
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY patches patches
 COPY apps/web/package.json apps/web/
 COPY packages/model/package.json packages/model/
 COPY packages/layout/package.json packages/layout/

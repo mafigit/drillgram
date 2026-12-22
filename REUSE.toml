@@ -36,6 +36,13 @@ path = [
 SPDX-FileCopyrightText = "2026 Maximilian Fischer"
 SPDX-License-Identifier = "Apache-2.0"
 
+# What we change in a package we install (pnpm's patchedDependencies): the lines of it are the
+# package's, under its licence.
+[[annotations]]
+path = "patches/d3-zoom@3.0.1.patch"
+SPDX-FileCopyrightText = ["2010-2026 Mike Bostock (d3-zoom, https://github.com/d3/d3-zoom)", "2026 Maximilian Fischer"]
+SPDX-License-Identifier = "ISC"
+
 # The components shadcn-vue generated into the repository, changed since: MIT as their source.
 [[annotations]]
 path = "apps/web/src/components/ui/**"

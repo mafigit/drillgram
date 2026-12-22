@@ -3,10 +3,11 @@
 //! Ctrl or a pinch; what a finger took hold of stays under it, with two the diagram grows and
 //! shrinks between them; a finger that moved no more than a px is a tap and moves nothing.
 //!
-//! Two things are not as there. Two fingers in one point have no stretch between them to grow by:
-//! d3's zoom is no number then and the diagram is gone; here the zoom stays. And while the key that
-//! makes the wheel zoom is held, d3 keeps the point of the diagram it first zoomed about for 150 ms;
-//! here each turn takes it anew, the same to the last bits of a number.
+//! Two fingers in one point have no stretch between them to grow by: the zoom stays, and they move
+//! the view. d3's own zoom was no number then, and the diagram was gone: the web runs it mended
+//! (`patches/d3-zoom@3.0.1.patch`). One thing is not as there: while the key that makes the wheel
+//! zoom is held, d3 keeps the point of the diagram it first zoomed about for 150 ms; here each turn
+//! takes it anew, the same to the last bits of a number.
 
 use serde::{Deserialize, Serialize};
 

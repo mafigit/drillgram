@@ -53,13 +53,14 @@ struct WorkspaceScreen: View {
         if let opening { ProgressView("Opening \(opening)").padding().background(.background, in: RoundedRectangle(cornerRadius: 12)).frame(maxWidth: .infinity, maxHeight: .infinity) }
         if let failed { ErrorCard(text: failed) { self.failed = nil } }
       }
-      .navigationTitle(title)
+      // Where the bar is narrow, the menu of the crumbs says it instead.
+      .navigationTitle(compact ? "" : title)
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         // The bar (#105, stage 4.2): the way back out at the left; what finds and shows a view at
         // the right, with what is seldom needed under "More"; what works on the selection and
         // the canvas below, beside what is selected.
-        ToolbarItem(placement: .topBarLeading) { Trail(crumbs: crumbs, compact: compact) { show($0) } }
+        ToolbarItem(placement: .topBarLeading) { Trail(crumbs: crumbs, title: title, compact: compact) { show($0) } }
         ToolbarItem(placement: .topBarTrailing) {
           Button("Search", systemImage: "magnifyingglass") { searching = true }
             .disabled(shown == nil)
@@ -73,7 +74,9 @@ struct WorkspaceScreen: View {
         ToolbarItem(placement: .topBarTrailing) {
           Menu("View") {
             ForEach(workspace?.views ?? [], id: \.id) { shown in
-              Button(name(of: shown)) { show(shown.id) }
+              let titled = self.shown?.titles[shown.id] ?? name(of: shown)
+              Button(titled) { show(shown.id) }
+                .accessibilityIdentifier("view: \(titled)")
             }
           }
           .accessibilityIdentifier("View")
@@ -302,7 +305,8 @@ struct WorkspaceScreen: View {
     return workspace?.model.objects.first { $0.id == id }
   }
 
-  private var title: String { workspace?.views.first { $0.id == view }.map(name(of:)) ?? "Drillgram" }
+  /// The title of the view open as the session gives it (`viewTitle`): "Overview", "Shop API: Checkout".
+  private var title: String { shown?.titles[view] ?? workspace?.views.first { $0.id == view }.map(name(of:)) ?? "Drillgram" }
 
   private var said: String {
     switch selected {
@@ -371,11 +375,13 @@ struct Notices: View {
 /// is narrow, a menu of them under the last one.
 struct Trail: View {
   let crumbs: [Core.Crumb]
+  /// The view's title, which the menu shows where the bar is narrow.
+  let title: String
   let compact: Bool
   let go: (String) -> Void
 
   var body: some View {
-    if compact, let here = crumbs.last {
+    if compact, !crumbs.isEmpty {
       Menu {
         ForEach(Array(crumbs.enumerated().reversed()), id: \.offset) { at, crumb in
           Button(crumb.label) { go(crumb.viewId) }
@@ -383,9 +389,14 @@ struct Trail: View {
             .accessibilityAddTraits(at == crumbs.count - 1 ? .isSelected : [])
         }
       } label: {
-        Label(here.label, systemImage: "chevron.up.chevron.down").labelStyle(.titleAndIcon).lineLimit(1)
+        // Words and a sign side by side: a toolbar shows a `Label` as its icon alone.
+        HStack(spacing: 4) {
+          Text(title).lineLimit(1).truncationMode(.tail)
+          Image(systemName: "chevron.up.chevron.down").font(.caption).accessibilityHidden(true)
+        }
+        .frame(maxWidth: 180)
       }
-      .accessibilityLabel("Way back out, \(here.label)")
+      .accessibilityLabel("Way back out, \(title)")
       .accessibilityIdentifier("Trail")
     } else {
       HStack(spacing: 4) {

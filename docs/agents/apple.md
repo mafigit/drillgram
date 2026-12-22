@@ -164,9 +164,16 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   2664 × 1592, is 1.94 times), the PDF one page of the picture's size with text as text. The
   files take the name the core gives the SVG (`overview.svg`, `overview.png`).
 - The bar: the breadcrumb at the left (a menu of the crumbs under the last one where the width is
-  compact, `Trail`); Search, View, Share and More (Open a file, Notices) at the right; below, what is
-  selected with Open, Fit, Tags and Key. `BarJourney` holds every control pressable and apart, upright and
-  on its side.
+  compact, `Trail`, which shows the view's title, cut short, and its sign: a toolbar draws a
+  `Label` as its icon alone); Search, View, Share and More (Open a file, Notices) at the right; below, what is
+  selected with Open, Fit, Tags and Key. The title is the session's (`read_workspace`'s `title`, the web's `viewTitle`):
+  "Overview", "Shop API: Checkout"; so are the names in View (`view: <title>`). Where the bar is
+  compact the title is left out and the trail says it. `BarJourney` holds every control pressable
+  and apart, upright and on its side, and takes its picture on its side with `XCUIScreen.main`
+  once two pictures in a row are the same: `app.screenshot()` of an app on its side comes back
+  drawn half across, however long one waits.
+- A view fitted and untouched since (no drag, pinch or search) is fitted again when the canvas
+  changes its size, turned on its side or back; one the reader moved keeps where it is.
 - A workspace's file opens from Files ("Open in", `onOpenURL`) or "Open a file" in the bar (the
   picker): the core reads it (`Core.readWorkspaceFile`) and plays its entries into a history
   (`history_open`, a `replay`), whose log, cursor and comments a new session takes over

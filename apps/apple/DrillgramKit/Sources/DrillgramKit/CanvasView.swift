@@ -46,6 +46,8 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   private let scroll = UIScrollView()
   private var content = Tiles()
   private var fitted = false
+  /// The size the view was last fitted at, while nobody has moved it since: turned, it fits again.
+  private var fittedAt: CGSize?
   private var ring: CAShapeLayer?
   private var flow: CAShapeLayer?
   private var drillingOld: UIView?
@@ -93,6 +95,8 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     stage.bounds = CGRect(origin: .zero, size: bounds.size)
     stage.center = CGPoint(x: bounds.midX, y: bounds.midY)
     scroll.frame = stage.bounds
+    if fitted, let at = fittedAt, at != bounds.size, bounds.width > 0 { fit(animated: false); return }
+    if fitted { centre() }
     guard !fitted, bounds.width > 0, scene.bounds.width > 0 else { return }
     fit(animated: false)
     fitted = true
@@ -101,6 +105,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   /// The whole view in sight, as the web's fit does: from its top left, at no more than 1×.
   public func fit(animated: Bool) {
     guard bounds.width > 0, scene.bounds.width > 0 else { return }
+    fittedAt = bounds.size
     let fit = min(bounds.width / scene.bounds.width, bounds.height / scene.bounds.height, 1)
     scroll.minimumZoomScale = min(fit, 0.05)
     let place = {
@@ -114,6 +119,8 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   }
 
   public func viewForZooming(in scrollView: UIScrollView) -> UIView? { content }
+  public func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { fittedAt = nil }
+  public func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) { fittedAt = nil }
   public func scrollViewDidZoom(_ scrollView: UIScrollView) { centre() }
   public func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) { thicken() }
 
@@ -146,6 +153,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     layoutIfNeeded()
     select(.card(id))
     guard !bounds.contains(onScreen(card.frame)) || scroll.zoomScale < 0.6 else { return }
+    fittedAt = nil
     let local = content.local(card.frame)
     let zoom = min(scroll.maximumZoomScale, max(scroll.zoomScale, min(1, bounds.width / (local.width * 3))))
     let size = CGSize(width: bounds.width / zoom, height: bounds.height / zoom)

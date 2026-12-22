@@ -17,16 +17,16 @@ export type Kind = (typeof KINDS)[number]
 const WEB = fileURLToPath(new URL('../../../../apps/web', import.meta.url))
 const MERMAID = /\b(?:flowchart|graph|sequenceDiagram|classDiagram|stateDiagram|C4(?:Context|Container|Component|Dynamic|Deployment))\b/
 
-/** The texts written in the journeys and the web app's tests that name a diagram of Mermaid's: a string, a template without values, an array of strings joined with a new line. */
-function writtenTexts(): string[] {
+/** The texts written in the journeys and the web app's tests that a pattern finds: a string, a template without values, an array of strings joined with a new line. */
+export function writtenIn(is: RegExp): string[] {
   const found: string[] = []
   const files = ['e2e', 'src'].flatMap((folder) => readdirSync(join(WEB, folder), { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.spec.ts')).sort().map((file) => join(WEB, folder, file)))
   for (const file of files) {
     const visit = (node: ts.Node): void => {
-      if (ts.isStringLiteralLike(node) && MERMAID.test(node.text)) found.push(node.text)
+      if (ts.isStringLiteralLike(node) && is.test(node.text)) found.push(node.text)
       if (ts.isArrayLiteralExpression(node) && node.elements.length > 0 && node.elements.every((one) => ts.isStringLiteralLike(one))) {
         const text = node.elements.map((one) => (one as ts.StringLiteralLike).text).join('\n')
-        if (MERMAID.test(text)) found.push(text)
+        if (is.test(text)) found.push(text)
       }
       ts.forEachChild(node, visit)
     }
@@ -41,7 +41,7 @@ export function recordedTexts(): [format: string, text: string][] {
   const all = [
     ...(read('mermaid') as string[][]).flat().map((text): [string, string] => ['mermaid', text]),
     ...(read('imports') as [string, string][][]).flat(),
-    ...writtenTexts().map((text): [string, string] => ['mermaid', text]),
+    ...writtenIn(MERMAID).map((text): [string, string] => ['mermaid', text]),
   ]
   return [...new Map(all.map((one) => [one.join(' '), one])).values()]
 }

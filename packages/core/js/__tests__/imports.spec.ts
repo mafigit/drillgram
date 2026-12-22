@@ -1,44 +1,22 @@
 // A text read for the tool `import_diagram` in the core (src/import/, #119) against the reference as
 // the tool calls it: `readDiagramText` of apps/web and `textReportText` of the model, on the whole
 // answer in the order of its keys: the diagram, what was left out, the words of the report, or the
-// words of the refusal with its line. Every kind of Mermaid diagram so far; what is no Mermaid the
-// core says it does not read.
+// words of the refusal with its line. Here every kind of Mermaid diagram; D2 and Docker Compose have
+// specs of their own beside this one (importsD2.spec.ts, importsCompose.spec.ts).
 //
 // The texts (mermaidTexts.ts): every one the tests of the model and of the web app read, those the
 // journeys paste, seeded ones made from each kind's grammar, and broken variants of all of them.
 // `IMPORT_COUNTS=1` prints what was compared, from which the floors are set.
-import { readFile } from 'node:fs/promises'
-import { DiagramFormatError, isCommunicationFlowchart, isDrawioText, isExcalidrawText, isPlantUmlText, mermaidKind, textReportText } from '@drillgram/model'
+import { isCommunicationFlowchart, mermaidKind } from '@drillgram/model'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { loadD2Reader, readDiagramText } from '../../../../apps/web/src/lib/pastedKind'
 import { CSS_COLOURS } from '../../../model/src/diagram/cssColours'
-import { firstDifference } from '../canonical'
-import { loadCore } from '../index'
-import type { Core } from '../index'
+import { compared as comparedAs, expectFloors, loadReaders, printed, readByCore, saidOf, tally, timed, times, whyLeft as left } from './importCompare'
+import type { Floors, Tally } from './importCompare'
 import { LINES, REFUSALS, SELDOM } from './importLines'
 import { KINDS, brokenText, madeText, pick, recordedTexts, seeded } from './mermaidTexts'
 import type { Kind } from './mermaidTexts'
 
-let core: Core
-beforeAll(async () => {
-  core = await loadCore(await readFile(new URL('../../pkg/drillgram_core.wasm', import.meta.url)))
-  await loadD2Reader()
-})
-
-/** What the web app answers; `elsewhere` for what another reader takes, `engine` where JavaScript itself throws, in its own words. */
-function byApp(format: string, text: string): { read: unknown } | { refused: string } | { elsewhere: true } | { engine: string } {
-  // As runAgentTool asks, before it reads the text itself.
-  if (isDrawioText(text) || isPlantUmlText(text) || isExcalidrawText(text)) return { elsewhere: true }
-  try {
-    const { read, from } = readDiagramText(format, text)
-    if (from !== 'Mermaid') return { elsewhere: true }
-    return { read: { diagram: read.diagram, from, left: read.left.filter((said) => said !== undefined && said !== ''), report: textReportText(read) } }
-  } catch (error) {
-    if (!(error instanceof Error)) throw error
-    if (!(error instanceof DiagramFormatError) && error.constructor !== Error) return { engine: `${error.name}: ${error.message}` }
-    return { refused: error.message }
-  }
-}
+beforeAll(loadReaders)
 
 /** A line of the report or a refusal without what it counts or names: `3 thick arrows, drawn plain` as `# thick arrows, drawn plain`. */
 const shapeOf = (said: string) =>
@@ -49,77 +27,30 @@ const shapeOf = (said: string) =>
     .replace(/ \([^()]*\)$/, (found) => (/^ \((?:rect|autonumber|read as a \w+ diagram)\)$/.test(found) ? found : ' (…)'))
 
 const BY_WORD = new Map<string, Kind>([['classDiagram', 'class'], ['classDiagram-v2', 'class'], ['stateDiagram', 'state'], ['stateDiagram-v2', 'state'], ['sequenceDiagram', 'sequence']])
-const kindOf = (text: string): Kind | 'none' => {
+const kindOf = (format: string, text: string): Kind | 'none' | 'd2' => {
   const unfenced = /```mermaid\s*\n([\s\S]*?)```/.exec(text)?.[1] ?? text
+  // Given as D2, what does not start as Mermaid is read as D2 (importsD2.spec.ts), a fence in it or not.
+  if (format === 'd2' && !BY_WORD.has(mermaidKind(text)) && !/^(?:C4|(?:flowchart(?:-elk)?|graph)$)/.test(mermaidKind(text))) return 'd2'
   const word = mermaidKind(unfenced)
   if (/^C4/.test(word)) return 'c4'
   if (/^(?:flowchart(?:-elk)?|graph)$/.test(word)) return isCommunicationFlowchart(unfenced) ? 'communication' : 'flowchart'
   return BY_WORD.get(word) ?? 'none'
 }
 
-interface Tally {
-  counts: Record<string, Record<'read' | 'refused' | 'unported', number>>
-  left: Map<string, number>
-  refusals: Map<string, number>
-  unported: Map<string, number>
-}
-const tally = (): Tally => ({ counts: {}, left: new Map(), refusals: new Map(), unported: new Map() })
-const add = (to: Map<string, number>, what: string) => to.set(what, (to.get(what) ?? 0) + 1)
 /** What all tests of this file saw together, for the lists at the end. */
 const seen = tally()
 
 /** Reads a text in both and compares the whole answer. */
-function compared(format: string, text: string, what: string, into: Tally): void {
-  const kind = kindOf(text)
-  const ours = core.imports.read(format, text)
-  const theirs = byApp(format, text)
-  const fail = (why: string) => expect.fail(`${what} (${format}): ${why}\n${JSON.stringify(text.slice(0, 3000))}`)
-  if ('unported' in ours) {
-    for (const each of [into, seen]) {
-      ;(each.counts[kind] ??= { read: 0, refused: 0, unported: 0 }).unported++
-      add(each.unported, 'elsewhere' in theirs ? `another reader's: ${ours.unported}` : ours.unported)
-    }
-    return
-  }
-  if ('elsewhere' in theirs) return fail(`the core answers what another reader takes: ${JSON.stringify(ours).slice(0, 300)}`)
-  if ('engine' in theirs) return fail(`the core answers where JavaScript throws ${theirs.engine}: ${JSON.stringify(ours).slice(0, 300)}`)
-  if (JSON.stringify(ours) !== JSON.stringify(theirs)) return fail(firstDifference(ours, theirs) ?? 'the order of keys')
-  for (const each of [into, seen]) {
-    const count = (each.counts[kind] ??= { read: 0, refused: 0, unported: 0 })
-    if ('refused' in ours) {
-      count.refused++
-      add(each.refusals, `${kind}: ${shapeOf(ours.refused)}`)
-    } else {
-      count.read++
-      for (const said of ours.read.left) add(each.left, `${kind}: ${shapeOf(said)}`)
-    }
-  }
-}
-
-function printed(what: string, of: Tally): void {
-  if (!process.env.IMPORT_COUNTS) return
-  const sorted = (from: Map<string, number>) => [...from].sort(([a], [b]) => (a < b ? -1 : 1)).map(([said, n]) => `  ${n}\t${said}`)
-  console.log([what, JSON.stringify(of.counts), ...sorted(of.unported), ...(process.env.IMPORT_COUNTS === '2' ? [...sorted(of.left), ...sorted(of.refusals)] : [])].join('\n'))
-}
+const compared = (format: string, text: string, what: string, into: Tally) => comparedAs(format, text, what, kindOf(format, text), shapeOf, [into, seen])
 
 /** The floors of the seeded texts: read, refused, and at most left. */
-const SEEDED: Record<Kind, [read: number, refused: number, unported: number]> = {
+const SEEDED: Record<Kind, Floors> = {
   c4: [3400, 5000, 150],
   flowchart: [4400, 4100, 10],
   class: [5400, 3000, 100],
   state: [6200, 2100, 30],
   sequence: [5500, 2800, 200],
   communication: [4100, 3200, 10],
-}
-
-/** Holds each kind above its floors: of texts read, of texts refused; and below its ceiling of texts the core leaves. */
-function expectFloors(of: Tally, floors: Partial<Record<Kind, [read: number, refused: number, unported: number]>>): void {
-  for (const [kind, [read, refused, unported]] of Object.entries(floors)) {
-    const count = of.counts[kind]!
-    expect(count.read, `${kind} read`).toBeGreaterThanOrEqual(read)
-    expect(count.refused, `${kind} refused`).toBeGreaterThanOrEqual(refused)
-    expect(count.unported, `${kind} left`).toBeLessThanOrEqual(unported)
-  }
 }
 
 /** A text of a kind with some thousand boxes, each with a line to another, as an export of a large workspace has. */
@@ -131,9 +62,6 @@ const LARGE: Record<Kind, (n: number) => string> = {
   sequence: (n) => ['sequenceDiagram', ...times(n, (i) => `participant p${i} as Service ${i}`), ...times(n, (i) => `p${i}->>p${(i * 7 + 1) % n}: call ${i}`)].join('\n'),
   communication: (n) =>
     ['flowchart LR', ...times(n, (i) => `  n${i}["Service ${i}"]`), ...times(n, (i) => `  n${i} -->|"${i + 1}: call ${i}"| n${(i * 7 + 1) % n}`), `  %% UML interaction ${JSON.stringify({ lifelines: times(n, (i) => `n${i}`), fragments: times(n, (i) => ({ message: `${i + 1}`, kind: 'sync' })) })}`].join('\n'),
-}
-function times<T>(n: number, make: (i: number) => T): T[] {
-  return Array.from({ length: n }, (_, i) => make(i))
 }
 
 describe('a text read for an import in the core against the reference (#119)', { timeout: 600_000 }, () => {
@@ -175,15 +103,14 @@ describe('a text read for an import in the core against the reference (#119)', {
   })
 
   it('says each thing the reference can say of what it leaves out, one and more of it, and refuses in all its words', () => {
-    const said = (from: Map<string, number>, kind: string) => [...from.keys()].filter((key) => key.startsWith(`${kind}: `)).map((key) => key.slice(kind.length + 2))
     // Both ways: a line the reference has new is added to the list.
-    for (const kind of KINDS) expect(said(seen.left, kind).sort(), kind).toEqual([...LINES[kind]].sort())
+    for (const kind of KINDS) expect(saidOf(seen.left, kind).sort(), kind).toEqual([...LINES[kind]].sort())
     for (const [kind, words] of Object.entries(REFUSALS)) {
-      const refused = said(seen.refusals, kind)
+      const refused = saidOf(seen.refusals, kind)
       expect(words.filter((part) => !refused.some((one) => one.includes(part))), kind).toEqual([])
     }
     // What the core leaves is one of these: not a refusal it has no words for.
-    expect([...seen.unported.keys()].filter((why) => !/^another reader's: |^D2$|the name of what every object of JavaScript has$|^a title that JavaScript cannot read/.test(why))).toEqual([])
+    expect([...seen.unported.keys()].filter((why) => !/^another reader's: |the name of what every object of JavaScript has$|^a title that JavaScript cannot read/.test(why))).toEqual([])
   })
 
   it('takes every letter and digit there is in an id, and none of what stands beside them', () => {
@@ -235,9 +162,7 @@ describe('a text read for an import in the core against the reference (#119)', {
   it.each(KINDS)('reads a large text of the kind %s as the reference does', (kind) => {
     const text = LARGE[kind](2000)
     compared('mermaid', text, `a large ${kind}`, tally())
-    if (!process.env.IMPORT_COUNTS) return
-    const took = (run: () => unknown) => Math.min(...times(5, () => ((from) => (run(), performance.now() - from))(performance.now())))
-    console.log(`large ${kind}, ${text.length} characters: the core ${took(() => core.imports.read('mermaid', text)).toFixed(1)} ms, the reference ${took(() => byApp('mermaid', text)).toFixed(1)} ms`)
+    timed('mermaid', text, kind)
   })
 
   it('reads what stands deep in one another as far as it says, and says so beyond', () => {
@@ -257,14 +182,10 @@ describe('a text read for an import in the core against the reference (#119)', {
       [subgraphs(1001), 'subgraphs'], [subgraphs(50_000), 'subgraphs'], [states(1001), 'states'], [states(50_000), 'states'], [namespaces(50_000), 'namespaces'],
       [blocks(101), 'blocks of an interaction'], [blocks(50_000), 'blocks of an interaction'], [boundaries(1001), 'boundaries or nodes'], [boundaries(50_000), 'boundaries or nodes'],
     ] as const)
-      expect(core.imports.read('mermaid', text)).toEqual({ unported: `${what} too deep in one another` })
+      expect(readByCore('mermaid', text)).toEqual({ unported: `${what} too deep in one another` })
   })
 
   it('leaves what JavaScript answers in ways of its own, and the languages it does not read yet', () => {
-    const left = (format: string, text: string) => {
-      const answer = core.imports.read(format, text)
-      return 'unported' in answer ? answer.unported : `answered: ${JSON.stringify(answer).slice(0, 200)}`
-    }
     // Half of a character of two, written, by its code, and where a text is cut for the words of an error.
     expect(left('mermaid', 'flowchart LR\na[\ud83d]')).toBe('a text with half of a character')
     expect(left('mermaid', 'flowchart LR\na[#55357;]')).toBe('half of a character by its code')
@@ -276,11 +197,10 @@ describe('a text read for an import in the core against the reference (#119)', {
     expect(left('mermaid', 'C4Context\ntoString(a, "b")')).toMatch(/what every object of JavaScript has/)
     expect(left('mermaid', 'sequenceDiagram\nparticipant A@{ "type": "constructor" }')).toMatch(/what every object of JavaScript has/)
     expect(left('mermaid', '---\ntitle: "a\n---\nsequenceDiagram')).toMatch(/own words/)
-    expect(left('d2', 'a -> b')).toBe('D2')
     expect(left('mermaid', '@startuml\na -> b\n@enduml')).toBe('PlantUML')
     expect(left('mermaid', "' a note\n@StartUML\na -> b\n@enduml")).toBe('PlantUML')
     expect(left('mermaid', '<mxfile/>')).toBe("a diagram of draw.io's")
     expect(left('mermaid', '{"type":"excalidraw","elements":[]}')).toBe('an Excalidraw drawing')
-    for (const format of ['compose', 'xmi', 'plantuml', 'drawio', 'excalidraw', 'sysml']) expect(left(format, 'a: b')).toBe(`the format ${format}`)
+    for (const format of ['xmi', 'plantuml', 'drawio', 'excalidraw', 'sysml']) expect(left(format, 'a: b')).toBe(`the format ${format}`)
   })
 })

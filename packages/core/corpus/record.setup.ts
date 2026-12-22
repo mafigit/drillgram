@@ -132,6 +132,55 @@ vi.mock(import('../../model/src/uml/mermaidCommunication'), async (importOrigina
   return { ...real, mermaidCommunicationFormat: { ...real.mermaidCommunicationFormat, parse: noting(real.mermaidCommunicationFormat.parse) } }
 })
 
+// Every Compose file and every D2 text they read (#119), for importsCompose.spec.ts and
+// importsD2.spec.ts beside it: `compose/<test file>.json` and `d2/<test file>.json`, lists of texts.
+// Of D2 also what the exports write, which the import reads back.
+const composes = new Set<string>()
+const d2s = new Set<string>()
+
+/** A function that notes down each text it is given; it does what it did. */
+const notingIn =
+  <A extends unknown[], R>(into: Set<string>, run: (text: string, ...rest: A) => R) =>
+  (text: string, ...rest: A): R => {
+    into.add(text)
+    return run(text, ...rest)
+  }
+
+/** One that notes down each text it writes. */
+const notingOut =
+  <A extends unknown[]>(into: Set<string>, write: (...given: A) => string) =>
+  (...given: A): string => {
+    const text = write(...given)
+    into.add(text)
+    return text
+  }
+
+vi.mock(import('../../model/src/diagram/compose'), async (importOriginal) => {
+  const real = await importOriginal()
+  return {
+    ...real,
+    readCompose: notingIn(composes, real.readCompose),
+    composeDiagram: notingIn(composes, real.composeDiagram),
+    composeFormat: { ...real.composeFormat, parse: notingIn(composes, real.composeFormat.parse) },
+    composeDrift: (...[ws, box, text]: Parameters<typeof real.composeDrift>) => {
+      composes.add(text)
+      return real.composeDrift(ws, box, text)
+    },
+  }
+})
+vi.mock(import('../../model/src/diagram/d2Read'), async (importOriginal) => {
+  const real = await importOriginal()
+  return { ...real, readD2: notingIn(d2s, real.readD2) }
+})
+vi.mock(import('../../model/src/diagram/d2'), async (importOriginal) => {
+  const real = await importOriginal()
+  return { ...real, d2Format: { ...real.d2Format, parse: notingIn(d2s, real.d2Format.parse), serialize: notingOut(d2s, real.d2Format.serialize) } }
+})
+vi.mock(import('../../model/src/uml/d2Sequence'), async (importOriginal) => {
+  const real = await importOriginal()
+  return { ...real, sequenceDiagramAsD2: notingOut(d2s, real.sequenceDiagramAsD2) }
+})
+
 const testFile = () => (expect.getState().testPath ?? 'unknown').split('/src/').at(-1)!.replace(/[^a-zA-Z0-9]+/g, '-')
 
 afterAll(() => {
@@ -144,6 +193,14 @@ afterAll(() => {
   if (mermaids.size === 0) return
   mkdirSync(join(out, 'mermaid'), { recursive: true })
   writeFileSync(join(out, 'mermaid', `${testFile()}.json`), JSON.stringify([...mermaids]))
+})
+
+afterAll(() => {
+  for (const [folder, found] of [['compose', composes], ['d2', d2s]] as const) {
+    if (found.size === 0) continue
+    mkdirSync(join(out, folder), { recursive: true })
+    writeFileSync(join(out, folder, `${testFile()}.json`), JSON.stringify([...found]))
+  }
 })
 
 afterAll(() => {

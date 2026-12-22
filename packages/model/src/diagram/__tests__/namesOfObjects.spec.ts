@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ROOT_VIEW_ID, applyEvent, emptyWorkspace, importedLines, parseWorkspace, readExcalidraw, readFlowchart, readMermaidC4, readMermaidClass, readMermaidSequence, readMermaidState, serializeWorkspace } from '../../index'
+import { ROOT_VIEW_ID, applyEvent, emptyWorkspace, fitsOnView, importedLines, parseWorkspace, readExcalidraw, readFlowchart, readMermaidC4, readMermaidClass, readMermaidSequence, readMermaidState, serializeWorkspace } from '../../index'
 import type { Diagram, DiagramElement, Relationship, Workspace, WorkspaceEvent } from '../../index'
 import { readXmiDiagram } from '../../xmiReadEntry'
 import { readD2 } from '../d2Read'
@@ -178,5 +178,29 @@ describe('a text that says a name every object has, where a word of the language
         }
       })
     })
+  })
+})
+
+describe('a card with a name every object has beside a note that is stuck on another', () => {
+  // The view then keeps which note is on which card (`attached`), and is asked by a card's id.
+  const HERE: WorkspaceEvent[] = [
+    { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'box', name: 'Here', at: { x: 0, y: 0 } },
+    { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'box', name: 'Note', at: { x: 0, y: 400 }, details: { shape: 'stickyNote' } },
+    { type: 'noteAttached', view: ROOT_VIEW_ID, note: 'Note', object: 'Here' },
+  ]
+  const card = (name: string): WorkspaceEvent => ({ type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'box', name, at: { x: 600, y: 0 } })
+
+  it('is a card of its own: in the way of others, moved to free places alone, stuck on nothing', () => {
+    const cases: Record<string, (name: string) => WorkspaceEvent[]> = {
+      'moved over another card': (name) => [{ type: 'objectsMoved', view: ROOT_VIEW_ID, moves: [{ object: name, to: { x: 20, y: 20 } }] }],
+      'taken off what it is not on': (name) => [{ type: 'noteDetached', view: ROOT_VIEW_ID, note: name }],
+      'taken off the view': (name) => [{ type: 'cardsRemoved', view: ROOT_VIEW_ID, objects: [name] }],
+    }
+    for (const [what, events] of Object.entries(cases))
+      alike((name) => {
+        const ws = applied(emptyWorkspace(), [...HERE, card(name)])
+        const id = ws.model.objects.at(-1)!.id
+        return [what, fitsOnView(ws, ROOT_VIEW_ID, id, { x: 20, y: 20 }), applied(ws, events(id))]
+      })
   })
 })

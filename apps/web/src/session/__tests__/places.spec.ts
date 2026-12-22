@@ -4,11 +4,12 @@ import { fileURLToPath } from 'node:url'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { loadLayoutEngine } from 'tidy-layout'
 import type { LayoutEngine } from 'tidy-layout'
-import { applyEvent, emptyWorkspace, openView } from '@drillgram/model'
-import type { Workspace } from '@drillgram/model'
+import { ROOT_VIEW_ID, applyEvent, emptyWorkspace, openView } from '@drillgram/model'
+import type { Workspace, WorkspaceEvent } from '@drillgram/model'
 import { readSysmlDiagram } from '@drillgram/model/sysml-text'
+import { newCardPlace } from '../../components/canvas/cardPlace'
 import { linesOfView } from '../../scene/lines'
-import { cardsAround, linesAmong } from '../places'
+import { attachedOf, cardsAround, linesAmong } from '../places'
 import type { Opened } from '../places'
 
 // Where a card that is dropped lands (#119): what is in its way, and the lines the engine is given
@@ -88,5 +89,25 @@ describe('a card dropped on an interconnection view', () => {
     expect(beside.x).toBeGreaterThan(at.x + 500)
     const clear = beside.x + own.width <= other.x - 20 || beside.x >= other.x + other.width + 20 || beside.y + own.height <= other.y - 20 || beside.y >= other.y + other.height + 20
     expect(clear).toBe(true)
+  })
+})
+
+describe('a card named as what every object of JavaScript has, beside a note stuck on another', () => {
+  const EVENTS: WorkspaceEvent[] = [
+    { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'box', name: 'Here', at: { x: 0, y: 0 } },
+    { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'box', name: 'Note', at: { x: 0, y: 400 }, details: { shape: 'stickyNote' } },
+    { type: 'noteAttached', view: ROOT_VIEW_ID, note: 'Note', object: 'Here' },
+    { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'box', name: 'constructor', at: { x: 600, y: 0 } },
+  ]
+  const workspace = EVENTS.reduce(applyEvent, emptyWorkspace())
+  const opened: Opened = { workspace, view: workspace.views.find((view) => view.id === ROOT_VIEW_ID)! }
+
+  it('is stuck on nothing: it is in the way of others, and the next card goes beside it', () => {
+    expect(Object.keys(opened.view.positions)).toContain('constructor')
+    expect(['Here', 'Note', 'constructor'].filter(attachedOf(opened))).toEqual(['Note'])
+    expect(cardsAround(opened, 'Here').map(({ id }) => id)).toEqual(['Here', 'constructor'])
+    const seen = { selected: [], camera: { x: 100, y: 100, zoom: 0.5 }, room: { width: 1440, height: 850 }, panels: () => [], frames: [] }
+    // A card is 220 wide, and the next one goes 100 further.
+    expect(newCardPlace(opened, { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'box', name: 'New' }, seen)).toEqual({ at: { x: 920, y: 0 } })
   })
 })

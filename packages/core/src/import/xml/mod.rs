@@ -100,9 +100,7 @@ impl Document {
     }
 }
 
-/// How a web page starts (`WEB_PAGE`): a page given in place of the file. The comments before its
-/// first element may end at any `-->` after them that the page's first element follows: the
-/// reference's pattern tries them all, for some dozens of comments without end.
+/// How a web page starts (`isWebPage`): a page given in place of the file.
 fn is_web_page(text: &str) -> bool {
     let trimmed = |text: &str| text.len() - text.trim_start_matches(is_space).len();
     let starts = |text: &str| pattern!(r"^<(?:!DOCTYPE\s+html\b|html[\s>])", "i").test(text);
@@ -116,19 +114,14 @@ fn is_web_page(text: &str) -> bool {
         rest = &rest[5 + after + 1..];
         rest = &rest[trimmed(rest)..];
     }
-    if starts(rest) {
-        return true;
+    while let Some(comment) = rest.strip_prefix("<!--") {
+        let Some(end) = comment.find("-->") else {
+            return false;
+        };
+        rest = &comment[end + 3..];
+        rest = &rest[trimmed(rest)..];
     }
-    let Some(mut rest) = rest.strip_prefix("<!--") else {
-        return false;
-    };
-    while let Some(end) = rest.find("-->") {
-        rest = &rest[end + 3..];
-        if starts(&rest[trimmed(rest)..]) {
-            return true;
-        }
-    }
-    false
+    starts(rest)
 }
 
 /// An entity a file declares: its text, or where outside the file it is.

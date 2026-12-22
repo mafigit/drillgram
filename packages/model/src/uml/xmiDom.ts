@@ -129,8 +129,19 @@ function entityReader(declared: Doctype['entities']): XmlEntities {
   return entity
 }
 
-/** How a web page starts (a site's page given in place of the file): no XML of a diagram. */
-const WEB_PAGE = /^\uFEFF?\s*(?:<\?xml[^>]*\?>\s*)?(?:<!--[\s\S]*?-->\s*)*<(?:!DOCTYPE\s+html\b|html[\s>])/i
+/** Whether a text starts as a web page does (a site's page given in place of the file): no XML of a diagram. The comments before it are walked, not matched: a pattern could end each at a later `-->` too, and tried twice as long for every comment more. */
+function isWebPage(text: string): boolean {
+  let at = /^\uFEFF?\s*(?:<\?xml[^>]*\?>\s*)?/i.exec(text)![0].length
+  while (text.startsWith('<!--', at)) {
+    const end = text.indexOf('-->', at + 4)
+    if (end < 0) return false
+    at = end + 3
+    while (/\s/.test(text.charAt(at))) at++
+  }
+  const page = /<(?:!DOCTYPE\s+html\b|html[\s>])/iy
+  page.lastIndex = at
+  return page.test(text)
+}
 
 type Raw = Record<string, unknown>
 
@@ -176,7 +187,7 @@ function build(raw: Raw, scope: Record<string, string>, xmi: XmiNamespaces, enti
 
 /** Reads XML into its tree; throws `DiagramFormatError` with the line when it is no well-formed XML. */
 export function parseXml(given: string): XmiElement {
-  if (WEB_PAGE.test(given)) throw new DiagramFormatError('This is a web page (HTML), not the file: a site may have shown a page in place of it. Download the file itself.')
+  if (isWebPage(given)) throw new DiagramFormatError('This is a web page (HTML), not the file: a site may have shown a page in place of it. Download the file itself.')
   // The DOCTYPE is read here, not by the parser: it reads no entity of the file's, and refuses some
   // a file may declare. It goes, its lines kept, so that a mistake is still said at its line.
   const doctype = doctypeOf(given)

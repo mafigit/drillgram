@@ -409,7 +409,6 @@ describe('a drawing read for an import in the core against the reference (#119)'
       expect(took, why).toBeLessThan(5000)
     }
     expect(core.imports.drawioOfPng(streamed(deflateRawSync('a'.repeat(70 << 20))))).toEqual({ unported: 'a packed text that unpacks to more than 64 MB' })
-    // Comments before the root, over which the reference's pattern for a web page goes back without end.
     expect(core.imports.xml(`${'<!-- a -->'.repeat(100_000)}<a/>`)).toMatchObject({ read: { local: 'a' } })
   })
 

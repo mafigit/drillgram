@@ -1,3 +1,4 @@
+import { readFileSync, readdirSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -171,4 +172,15 @@ it('a load the browser cuts off because the page is being left is no failure, an
   vi.useRealTimers()
   expect((await loading).ported().length).toBeGreaterThan(50)
   expect(core.coreState.value).toBe('there')
+})
+
+describe("the core's file", () => {
+  it('is imported by the one name that a build without the core puts another file under (vite.config.ts)', () => {
+    const src = join(process.cwd(), 'src')
+    const names = readdirSync(src, { recursive: true, encoding: 'utf8' })
+      .filter((path) => /\.(ts|vue)$/.test(path) && !path.includes('__tests__'))
+      .flatMap((path) => [...readFileSync(join(src, path), 'utf8').matchAll(/(?:from|import\() ?'([^']*\/coreFile(?:\.\w+)*)'/g)].map((found) => found[1]))
+    expect(names.length).toBeGreaterThan(1)
+    expect(new Set(names)).toEqual(new Set(['@/lib/coreFile']))
+  })
 })

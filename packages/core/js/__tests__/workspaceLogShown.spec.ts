@@ -4,12 +4,14 @@
 // a history keeps; whole histories are compared with the reference's, the order of records too.
 // And what the class on top adds of its own: states asked for later, inputs from its callbacks,
 // a log the core cannot apply.
+import { setFlagsFromString } from 'node:v8'
+import { runInNewContext } from 'node:vm'
 import type { History, LogEntry, Workspace, WorkspaceEvent } from '@drillgram/model'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { WorkspaceLog as Reference } from '../../../../apps/web/src/lib/workspaceLog'
 import type { SmallCore } from '../index'
 import { loadBuild } from './builds'
-import { WorkspaceLog } from '../workspaceLog'
+import { ChangeRefused, CoreBroken, LogUnreadable, WorkspaceLog } from '../workspaceLog'
 import type { LogDeps, ServerEntry } from '../workspaceLog'
 import { chains } from './corpus'
 import { drained, seeded, shownOf, wholeOf } from './logWorld'
@@ -536,6 +538,110 @@ describe('the class on top of the log in the core', () => {
   })
 })
 
+// A panic of the core is a trap: its memory is as the panic left it, so it is asked nothing more.
+// Here the module's functions trap when told to; what they did before is the real core's.
+describe('a core that breaks', () => {
+  const trap = () => {
+    throw new WebAssembly.RuntimeError('unreachable')
+  }
+  /** Runs with some of the log's functions broken, and gives how often the core was asked for something. */
+  async function broken(functions: readonly (keyof SmallCore['logs'])[], act: () => Promise<void> | void): Promise<number> {
+    const whole = { ...core.logs }
+    let asked = 0
+    for (const name of Object.keys(whole) as (keyof SmallCore['logs'])[])
+      Object.assign(core.logs, {
+        [name]: (...of: never[]) => {
+          asked++
+          return functions.includes(name) ? trap() : (whole[name] as (...of: never[]) => unknown)(...of)
+        },
+      })
+    try {
+      await act()
+    } finally {
+      Object.assign(core.logs, whole)
+    }
+    return asked
+  }
+
+  it('is told once; what waits stays in the outbox, who waits hears no, and the core is asked nothing more', async () => {
+    const failures: unknown[] = []
+    // The server answers nothing: the first change waits.
+    const { log, outbox, shown } = await page(CORE, [], {
+      server: { read: async () => ({ head: 0, entries: [] }), append: () => new Promise(() => {}), clear: () => new Promise(() => {}) },
+      onBroken: (failure) => void failures.push(failure),
+    })
+    const first = log.dispatchSaved(added('Shop'), AT)
+    const settled = log.settled()
+    const asked = await broken(['give'], async () => {
+      const second = log.dispatchSaved(added('Bank'), AT)
+      expect(await Promise.all([first, second])).toEqual([false, false])
+      await settled
+      log.dispatch(added('Mail'), AT)
+      log.goTo(0)
+      log.received(9, [])
+      expect(await log.dispatchSaved(added('Mail'), AT)).toBe(false)
+      await log.pull()
+      await log.settled()
+      await expect(log.clear()).rejects.toBeInstanceOf(CoreBroken)
+    })
+    expect(asked).toBe(1)
+    expect(failures).toHaveLength(1)
+    expect(failures[0]).toBeInstanceOf(CoreBroken)
+    expect((failures[0] as CoreBroken).cause).toBeInstanceOf(WebAssembly.RuntimeError)
+    // What was shown and saved before is as it was.
+    expect((JSON.parse(outbox.at(-1)!) as LogEntry[]).map(({ id }) => id)).toEqual(['e1'])
+    expect(shown.at(-1)).toBe(log.history)
+    expect(log.history.states[1]!.model.objects.map(({ name }) => name)).toEqual(['Shop'])
+    expect(log.unwritten()).toHaveLength(1)
+  })
+
+  it('is told when only a state or words were asked for', async () => {
+    for (const [name, ask] of [
+      ['state', (log: AnyLog) => log.history.states[1]],
+      ['words', (log: AnyLog) => log.words(0, 1)],
+    ] as const) {
+      const failures: unknown[] = []
+      const { log } = await page(CORE, [change('a', added('Shop')), change('b', added('Bank'))], { onBroken: (failure) => void failures.push(failure) })
+      await broken([name], () => {
+        expect(() => ask(log)).toThrow(CoreBroken)
+        expect(() => ask(log)).toThrow(CoreBroken)
+      })
+      expect(failures, name).toHaveLength(1)
+    }
+  })
+
+  it('opens no log, and writes nothing', async () => {
+    const saved: unknown[] = []
+    const outbox = { load: () => ({ after: 0, entries: [change('a', added('Shop'))] }), save: (...of: unknown[]) => void saved.push(of) }
+    await broken(['open'], () => expect(page(CORE, [], { outbox })).rejects.toBeInstanceOf(CoreBroken))
+    expect(saved).toEqual([])
+  })
+
+  it('throws where nobody asked to be told', async () => {
+    const { log } = await page(CORE)
+    await broken(['give'], () => expect(() => log.dispatch(added('Shop'), AT)).toThrow(CoreBroken))
+  })
+})
+
+describe('a log nobody holds any more', () => {
+  it('is let go of in the core, and one that is held is not', { timeout: 30_000 }, async () => {
+    setFlagsFromString('--expose-gc')
+    const collect = runInNewContext('gc') as () => void
+    const { logs, ...rest } = await loadBuild()
+    const open: Open = (deps) => WorkspaceLog.open({ logs, ...rest }, deps)
+    const held = (await page(open)).log
+    await (async () => void (await page(open)).log.dispatch(added('Shop'), AT))()
+    expect(logs.kept()).toBe(2)
+    await vi.waitFor(() => {
+      collect()
+      expect(logs.kept()).toBe(1)
+    }, 20_000)
+    held.dispatch(added('Bank'), AT)
+    expect(held.history.log).toHaveLength(1)
+    ;(held as WorkspaceLog).free()
+  })
+})
+
 // An entry of the log that the reducer applies and the core does not: an example whose edition is
 // written as text. A newer version may write what an older core does not know.
 const strange = change('x', { type: 'exampleLoaded', edition: '2' } as unknown as WorkspaceEvent)
@@ -544,7 +650,11 @@ describe('a log that the core cannot apply', () => {
   it('is not opened', async () => {
     const { log } = await page(REFERENCE, [strange])
     expect(log.history.log).toHaveLength(1)
-    await expect(page(CORE, [strange])).rejects.toThrow('the log cannot be opened')
+    // Nothing of it is touched: what waits in the outbox stays there too.
+    const saved: unknown[] = []
+    const outbox = { load: () => ({ after: 1, entries: [change('w', added('Shop'))] }), save: (...of: unknown[]) => void saved.push(of) }
+    await expect(page(CORE, [strange], { outbox })).rejects.toThrow(LogUnreadable)
+    expect(saved).toEqual([])
   })
 
   it('stops the log when it comes later: nothing is taken or written any more, and what waits stays', async () => {
@@ -571,7 +681,7 @@ describe('a log that the core cannot apply', () => {
   it('refuses a change of this browser that the core does not take yet, and nothing else', async () => {
     const { log, kept } = await page(CORE)
     const event = (strange as { event: WorkspaceEvent }).event
-    expect(() => log.dispatch(event, AT)).toThrow('does not take the change yet')
+    expect(() => log.dispatch(event, AT)).toThrow(ChangeRefused)
     expect(await log.dispatchSaved(added('Shop'), AT)).toBe(true)
     expect(kept).toHaveLength(1)
   })

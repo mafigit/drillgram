@@ -35,10 +35,13 @@ const REFUSED = /^Fetch API cannot load (\S+) due to access control checks\.$/
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 
 /**
- * How the app says that the core in Rust, beside the model (src/lib/coreBeside.ts, #111), made
- * another history than the model, or did not load. Every journey fails on one (`coreAgrees`).
+ * How the app says that the core in Rust and the model made two histories of the same (one beside
+ * the other: src/lib/modelBeside.ts, #119, or coreBeside.ts, #111, where the app is built without
+ * `VITE_CORE_LOG`), or that the core did not load. Every journey fails on one (`coreAgrees`).
  */
 const DID_NOT_LOAD = 'The core did not load'
+/** The end of what the model beside the core's log says when the core did not make a change (src/lib/modelBeside.ts). */
+const DID_NOTHING = 'the core did not'
 const CORE_SAYS = ['drillgram core differs:', DID_NOT_LOAD]
 /** What the browsers of the test running now said of the core. */
 let coreDiffers: string[] = []
@@ -73,6 +76,8 @@ export type Options = {
    * console says so as well. Another history than the model's fails every test.
    */
   coreLoads: boolean
+  /** Whether the core is made to refuse a change that the model takes (J191), which is a difference anywhere else. */
+  coreRefuses: boolean
 }
 
 type Fixtures = Options & {
@@ -152,10 +157,10 @@ export const test = base.extend<Fixtures>({
   ],
 
   coreAgrees: [
-    async ({ coreLoads }, use) => {
+    async ({ coreLoads, coreRefuses }, use) => {
       coreDiffers = []
       await use()
-      expect(coreDiffers.filter((said) => coreLoads || !said.startsWith(DID_NOT_LOAD)), 'the core beside the model made another history').toEqual([])
+      expect(coreDiffers.filter((said) => (coreLoads || !said.startsWith(DID_NOT_LOAD)) && !(coreRefuses && said.endsWith(DID_NOTHING))), 'the core beside the model made another history').toEqual([])
     },
     { auto: true },
   ],
@@ -165,6 +170,7 @@ export const test = base.extend<Fixtures>({
   tour: [false, { option: true }],
   keyOpened: [true, { option: true }],
   coreLoads: [true, { option: true }],
+  coreRefuses: [false, { option: true }],
 
   newAccount: async ({ playwright, baseURL, server }, use, testInfo) => {
     if (!server) {

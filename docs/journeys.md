@@ -20,7 +20,7 @@ A fourth project, `browser-only`, runs against the app built to run without a se
 desktop Chromium: J62 itself and, of the journeys above it, those about what a workspace keeps
 (J2, J4, J31, J43, J58, J90), the tour (J63), the courses of the tutorials (J118, J120), the two that need a place of the site that is no file
 there, the Cloudflare Worker (an agent, J7; working together, J19), and a workspace as a file
-(J64), and how the core arrives, offline too (J189). J71 is about this build alone. There "open the app" means a browser that never
+(J64), how the core arrives, offline too (J189), and what becomes of one that breaks (J191). J71 is about this build alone. There "open the app" means a browser that never
 ran it.
 
 ## J1 Open the app
@@ -6310,7 +6310,7 @@ the faces its texts use, as woff2 inside the file: Latin alone for a diagram wri
 Test: `apps/web/e2e/j189-the-core-arrives.spec.ts`. The copy the browser keeps in Chromium only, and
 in the app without a server, whose workspaces open without a network.
 
-The builds of the journeys open a workspace once the core in Rust has loaded (`VITE_CORE_LOG`,
+The builds of the journeys open a workspace on the core in Rust, once that has loaded (`VITE_CORE_LOG`,
 [core.md](agents/core.md#loading-it-in-the-web-app-119)); the app that ships does not hold it yet.
 
 1. Open a workspace while the core is still on its way; then it comes. The same while the page of
@@ -6364,3 +6364,31 @@ go, with Ctrl or Shift held too. A rubber band takes the cards and not the lines
 one that takes no card lets go of everything, as a press on the empty canvas does. What a step in
 the history takes away is let go: it is not selected when it comes back, a line and a message as
 little as a card, and "Delete" is grey.
+
+## J191 What the core cannot do
+
+Test: `apps/web/e2e/j191-what-the-core-cannot-do.spec.ts`. What reads or writes the log through the
+API only with a server, the guest only without one.
+
+Of the builds whose workspaces are open on the core in Rust (`VITE_CORE_LOG`, J189). The test makes
+the core break, as a mistake in it would, and refuse a change; and it writes a change to the log that
+only a later version knows.
+
+1. Open a workspace whose log holds such a change; press "Try again".
+2. In an open workspace add a person; before that is written, such a change reaches the server.
+3. With a server, let nothing be written; add a person, then rename a box so that the core breaks.
+   Press "Try again", rename the box to something else and reload.
+4. Without a server: as the guest of a shared session (J19), rename a box so that the core breaks,
+   with Enter; then "Try again".
+5. Rename a box so that the core refuses it; add a person and reload.
+
+Expected: a log the core cannot read is never opened, half shown or written to: a card, top right, says
+"This workspace holds a change that this version of Drillgram cannot read. Nothing of it was
+touched." and the page says "This workspace needs a newer Drillgram"; its "Try again" loads the page.
+Arriving in an open workspace, it closes the editor with the same words, and what was not written yet
+stays in the browser. A core that breaks closes the editor too: "Something in Drillgram broke, so it
+stopped here. What you did is kept, perhaps without your last change.", on the page "Drillgram had to
+stop". "Try again" opens the workspace on a new core, with no page load; what waited is there, once,
+and is written. A guest has left the session for the others, joins with one press, and the Enter that
+broke it joins nobody. A change that the core refuses is said ("Drillgram could not make this change.
+Everything is as it was."), all is as it was, and the editor goes on.

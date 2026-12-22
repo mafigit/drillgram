@@ -74,10 +74,13 @@ describe('the parts of the core the journeys cannot see', () => {
     expect(uses).toEqual([])
   })
 
-  it('are not called by the web app: it keeps histories in the core, and no more', () => {
+  it('are not called by the web app: it keeps histories and logs in the core, and no more', () => {
     const users = code('apps/web/src', /\.(ts|vue)$/).filter((path) => /['"]@drillgram\/core/.test(read(path)))
-    expect(users.sort()).toEqual(['apps/web/src/lib/core.ts', 'apps/web/src/lib/coreBeside.ts', 'apps/web/src/lib/coreFile.ts', 'apps/web/src/lib/coreLoad.ts'])
+    expect(users.sort()).toEqual(['apps/web/src/lib/core.ts', 'apps/web/src/lib/coreBeside.ts', 'apps/web/src/lib/coreFile.ts', 'apps/web/src/lib/coreLoad.ts', 'apps/web/src/lib/modelBeside.ts'])
     const called = new Set([...read('apps/web/src/lib/coreBeside.ts').matchAll(/\bcore!?\??\.(\w+)/g)].map((found) => found[1]))
     expect([...called].sort()).toEqual(['canonical', 'firstDifference', 'histories'])
+    // The client of the log it opens workspaces on (apps/web/src/lib/coreLog.ts).
+    const asked = new Set([...read('packages/core/js/workspaceLog.ts').matchAll(/\bcore\.(?!md)(\w+)/g)].map((found) => found[1]))
+    expect([...asked]).toEqual(['logs'])
   })
 })

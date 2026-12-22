@@ -69,12 +69,12 @@ export default defineConfig<Options>({
     // The same app without a server: its own journey, and those of the others that are about
     // what a workspace keeps (the cards, the change log, clearing, several workspaces), and the
     // tour (J63): the site without a server is where most first visits are; Home (J132), whose
-    // marks the browser keeps; the core in the offline copy (J189). And the two parts
+    // marks the browser keeps; the core in the offline copy (J189), and one that breaks (J191). And the two parts
     // that need a place of the site's own, the Cloudflare Worker here: an agent's relay (J7) and
     // the meeting point of shared sessions (J19).
     {
       name: 'browser-only',
-      testMatch: [WITHOUT_A_SERVER, /j(2-first-diagram|7-agent-changes-the-diagram|4-edit-safely|31-timeline|43-clear-the-workspace|58-workspaces|63-tour|19-work-together|17-comments|64-workspace-file|66-lock|72-opens-after-an-update|90-example-catalogue|99-gathered-landscape|118-tutorial-engine|120-c4-course|132-home|159-a-course-keeps-your-place|161-workspaces-from-home|183-icons-of-your-own|189-the-core-arrives)\.spec\.ts$/],
+      testMatch: [WITHOUT_A_SERVER, /j(2-first-diagram|7-agent-changes-the-diagram|4-edit-safely|31-timeline|43-clear-the-workspace|58-workspaces|63-tour|19-work-together|17-comments|64-workspace-file|66-lock|72-opens-after-an-update|90-example-catalogue|99-gathered-landscape|118-tutorial-engine|120-c4-course|132-home|159-a-course-keeps-your-place|161-workspaces-from-home|183-icons-of-your-own|189-the-core-arrives|191-what-the-core-cannot-do)\.spec\.ts$/],
       use: {
         ...devices['Desktop Chrome'],
         baseURL: browserOnlyURL,

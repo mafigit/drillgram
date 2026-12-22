@@ -1,0 +1,172 @@
+import type { BrowserContext, Page } from '@playwright/test'
+import { test, expect } from './fixtures.ts'
+import type { DiagramEditor } from './pages/editor.ts'
+
+// J191 What the core cannot do: docs/journeys.md#j191-what-the-core-cannot-do
+// Of the builds whose workspaces are open on the core (VITE_CORE_LOG, e2e/serve) alone.
+test.skip(process.env.VITE_CORE_LOG === '0', 'The app is built without the core')
+
+/** What the page notes of it itself, and the browser of an answer that a test held back or refused. */
+const onPurpose = (text: string) => /^(The core (broke|cannot read the log|did not make a change):|Failed to load resource)/.test(text)
+/** A change that a later version may write and this one's core does not know. */
+const LATER = { id: '9b2f0a52-6a3e-4d5f-9a53-000000000191', type: 'change', at: '2026-01-01T09:00:00.000Z', event: { type: 'objectKindChanged', object: 'OnlineShop', kind: 'container', icon: { set: 'later', name: 'shop' } } }
+const UNREADABLE = 'This workspace holds a change that this version of Drillgram cannot read. Nothing of it was touched. Try again to load the page anew.'
+const BROKE = 'Something in Drillgram broke, so it stopped here. What you did is kept, perhaps without your last change. Try again to go on.'
+
+/** The address of the open workspace's log. */
+const logOf = (page: Page) => `/api/workspaces/${new URL(page.url()).pathname.split('/')[2]!}/log`
+
+/**
+ * Makes the core of a browser break over a name, as a mistake in it would (a trap of WebAssembly),
+ * and refuse a change over another, whose name reaches it as a number.
+ */
+async function coreFailsOver(context: BrowserContext): Promise<void> {
+  await context.addInitScript(() => {
+    const whole = WebAssembly.instantiate.bind(WebAssembly) as (bytes: BufferSource) => Promise<WebAssembly.WebAssemblyInstantiatedSource>
+    const failing = async (bytes: BufferSource) => {
+      const { instance, module } = await whole(bytes)
+      const core = instance.exports as { memory: WebAssembly.Memory; log_give: (pointer: number, length: number) => bigint }
+      const give = (pointer: number, length: number) => {
+        const input = new Uint8Array(core.memory.buffer, pointer, length)
+        const text = new TextDecoder().decode(input)
+        if (text.includes('"name":"Break it"')) throw new WebAssembly.RuntimeError('unreachable')
+        input.set(new TextEncoder().encode(text.replace('"name":"Refuse it"', '"name":5'.padEnd('"name":"Refuse it"'.length))))
+        return core.log_give(pointer, length)
+      }
+      return { module, instance: { exports: { ...core, log_give: give } } }
+    }
+    Object.assign(WebAssembly, { instantiate: failing })
+  })
+}
+
+async function expectStopped(editor: DiagramEditor, title: string, says: string): Promise<void> {
+  await expect(editor.errors).toHaveCount(1)
+  await expect(editor.errors).toContainText(says)
+  await expect(editor.page.getByRole('heading', { name: title })).toBeVisible()
+  await expect(editor.canvas).toHaveCount(0)
+}
+
+test('J191 A workspace with a change of a later version is not opened, and is left as it is', async ({ page, editor, consoleErrors, server }) => {
+  test.skip(!server, 'Its log is written through the API')
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.waitUntilSaved()
+  const log = logOf(page)
+  const { head } = (await (await page.request.get(log)).json()) as { head: number }
+  expect((await page.request.post(log, { data: { after: head, entries: [LATER] } })).ok()).toBe(true)
+  const before = await (await page.request.get(log)).text()
+
+  await page.reload()
+  await expectStopped(editor, 'This workspace needs a newer Drillgram', UNREADABLE)
+  // Still so: it says it again.
+  const anew = page.waitForRequest((request) => request.isNavigationRequest() && request.frame() === page.mainFrame())
+  await editor.errors.getByRole('button', { name: 'Try again' }).click()
+  await anew
+  await expectStopped(editor, 'This workspace needs a newer Drillgram', UNREADABLE)
+  expect(await (await page.request.get(log)).text()).toBe(before)
+  expect(consoleErrors.filter((text) => !onPurpose(text))).toEqual([])
+})
+
+test('J191 A change of a later version that arrives while the workspace is open closes the editor, and what was not written waits', async ({ page, editor, consoleErrors, server }) => {
+  test.skip(!server, 'Its log is written through the API')
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.waitUntilSaved()
+  const log = logOf(page)
+  const { head } = (await (await page.request.get(log)).json()) as { head: number }
+  // The next change is on its way when the other one reaches the server.
+  let pass: () => void = () => {}
+  const passed = new Promise<void>((resolve) => (pass = resolve))
+  await page.route(`**${log}`, async (route) => {
+    if (route.request().method() === 'POST') await passed
+    await route.fallback()
+  })
+  await editor.addElement('Person', 'Customer')
+  expect((await page.request.post(log, { data: { after: head, entries: [LATER] } })).ok()).toBe(true)
+  pass()
+  await expectStopped(editor, 'This workspace needs a newer Drillgram', UNREADABLE)
+  const outbox = await page.evaluate(() => Object.entries(localStorage).filter(([key]) => key.startsWith('drillgram.outbox.')).map(([, value]) => value as string))
+  expect(outbox).toHaveLength(1)
+  expect(outbox[0]).toContain('"Customer"')
+  expect(((await (await page.request.get(log)).json()) as { head: number }).head).toBe(head + 1)
+  expect(consoleErrors.filter((text) => !onPurpose(text))).toEqual([])
+})
+
+test('J191 A core that breaks closes the editor, and "Try again" has what was done before', async ({ page, context, editor, consoleErrors, server }) => {
+  await coreFailsOver(context)
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.waitUntilSaved()
+  // With a server, one change is still on its way then: it waits in the browser.
+  if (server) await page.route(`**${logOf(page)}`, (route) => (route.request().method() === 'POST' ? undefined : route.fallback()))
+  await editor.addElement('Person', 'Customer')
+  await editor.rename('Online Shop', 'Break it').catch(() => {})
+  await expectStopped(editor, 'Drillgram had to stop', BROKE)
+
+  if (server) await page.unroute(`**${logOf(page)}`)
+  // With no page load: a new core takes up what waits.
+  let loaded = 0
+  page.on('request', (request) => {
+    if (request.isNavigationRequest()) loaded++
+  })
+  await editor.errors.getByRole('button', { name: 'Try again' }).click()
+  await expect(editor.element('Customer')).toBeVisible()
+  expect(loaded).toBe(0)
+  await expect(editor.element('Online Shop')).toBeVisible()
+  await expect(editor.errors).toHaveCount(0)
+  await editor.waitUntilSaved()
+  await editor.rename('Online Shop', 'Web Shop')
+  await editor.waitUntilSaved()
+  await page.reload()
+  await expect(editor.element('Web Shop')).toBeVisible()
+  await expect(editor.element('Customer')).toHaveCount(1)
+  expect(consoleErrors.filter((text) => !onPurpose(text))).toEqual([])
+})
+
+test('J191 A guest whose core breaks leaves the session, and joins it again', async ({ editor, browserOf, account, server }) => {
+  test.skip(server, 'With a server, working together is by account (J134)')
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop')
+  const link = await editor.share('Ada')
+  const ben = await browserOf(account)
+  await coreFailsOver(ben.context)
+  await ben.page.goto(link)
+  const form = ben.page.getByRole('form', { name: 'Join' })
+  await form.getByRole('textbox', { name: 'Your name' }).fill('Ben')
+  await form.getByRole('button', { name: 'Join' }).click()
+  await expect(ben.editor.element('Online Shop')).toBeVisible()
+  await expect(editor.people).toHaveCount(2)
+  // It breaks at a press of Enter, and that press joins nobody.
+  await ben.editor.rename('Online Shop', 'Break it').catch(() => {})
+  await expect(ben.editor.errors).toContainText([BROKE])
+  await expect(ben.page.getByRole('heading', { name: 'Drillgram had to stop' })).toBeVisible()
+  await expect(ben.editor.canvas).toHaveCount(0)
+  await expect(editor.people).toHaveCount(1)
+  await expect(editor.element('Online Shop')).toBeVisible()
+
+  await ben.editor.errors.getByRole('button', { name: 'Try again' }).click()
+  await expect(ben.editor.element('Online Shop')).toBeVisible()
+  await expect(editor.people).toHaveCount(2)
+  await expect(ben.editor.errors).toHaveCount(0)
+})
+
+test.describe('where the core refuses what the model takes', () => {
+  test.use({ coreRefuses: true })
+
+  test('J191 A change that the core does not make is said on a card, and all is as it was', async ({ page, context, editor, consoleErrors }) => {
+    await coreFailsOver(context)
+    await editor.open()
+    await editor.addElement('Software System', 'Online Shop')
+    await editor.rename('Online Shop', 'Refuse it').catch(() => {})
+    await expect(editor.errors).toContainText(['Drillgram could not make this change. Everything is as it was.'])
+    await expect(editor.element('Online Shop')).toBeVisible()
+    // The editor goes on.
+    await page.keyboard.press('Escape')
+    await editor.addElement('Person', 'Customer')
+    await editor.waitUntilSaved()
+    await page.reload()
+    await expect(editor.element('Customer')).toBeVisible()
+    await expect(editor.element('Online Shop')).toBeVisible()
+    expect(consoleErrors.filter((text) => !onPurpose(text) && !text.startsWith('drillgram core differs:'))).toEqual([])
+  })
+})

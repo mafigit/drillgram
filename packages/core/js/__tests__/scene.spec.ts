@@ -126,7 +126,7 @@ describe('the scene of a view (#116)', () => {
     for (const file of files) {
       const lines = createInterface({ input: createReadStream(join(SCENES, file), 'utf8'), crlfDelay: Infinity })
       for await (const line of lines) {
-        if (line === '' || random() > 0.12) continue
+        if (line === '' || random() > 0.4) continue
         const { workspace, view } = JSON.parse(line) as { workspace: Workspace; view: string }
         const found = workspace.views.find((one) => one.id === view)
         if (!found) continue
@@ -166,9 +166,10 @@ describe('the scene of a view (#116)', () => {
       }
     }
     expect(said, `of ${compared} compared`).toEqual([])
-    expect(compared).toBeGreaterThan(500)
-    // Routes of each kind given often enough, to lines and to the frame (115 and 22 the fewest on 2026-12-21).
-    for (const [counts, floor] of [[given, 100], [givenFrame, 15]] as const) for (const kind of ['laid', 'stale', 'bare']) expect(counts.get(kind) ?? 0, kind).toBeGreaterThan(floor)
+    console.info(`scenes with a reader's choices: ${JSON.stringify({ compared, given: Object.fromEntries(given), givenFrame: Object.fromEntries(givenFrame) })}`)
+    expect(compared).toBeGreaterThan(5_000)
+    // Routes of each kind given often enough, to lines and to the frame: half of the fewest on 2026-12-22 (474 and 74).
+    for (const [counts, floor] of [[given, 230], [givenFrame, 35]] as const) for (const kind of ['laid', 'stale', 'bare']) expect(counts.get(kind) ?? 0, kind).toBeGreaterThan(floor)
   }, 900_000)
 
   // What the corpus never shows (the model's tests make these without applyEvent): cases of SysML

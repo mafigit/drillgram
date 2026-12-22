@@ -4283,6 +4283,13 @@ describe('check_diagram by hand, each rule with what it passes over, and its ref
     ])
   })
 
+  it('lets a satisfy, a verify and a derivation end at each kind of requirement, a concern and a viewpoint too', async () => {
+    const kinds = ['RequirementDefinition', 'RequirementUsage', 'ConcernDefinition', 'ConcernUsage', 'ViewpointDefinition', 'ViewpointUsage'] as const
+    const lines = kinds.flatMap((kind) => [yl('car', kind, 'Satisfy'), yl('car', kind, 'Verify'), yl(kind, kind === 'ConcernUsage' ? 'RequirementUsage' : 'ConcernUsage', 'Derivation')])
+    const hints = await hintsOf(ruled([y('car', 'PartUsage'), ...kinds.map((kind) => y(kind, kind))], lines))
+    expect(about(hints).filter((one) => one.startsWith('sysml.requirement-end'))).toEqual([])
+  })
+
   it('checks where requirements, cases, transitions, successions and performs end, and what they are typed by', async () => {
     const hints = await hintsOf(ruled([
       y('car', 'PartUsage'), y('R', 'RequirementUsage'), y('View', 'ViewpointDefinition'), y('K', 'ConstraintUsage'), y('Drive', 'UseCaseDefinition', { subject: { name: 'v', type: 'R' } }), y('Park', 'UseCaseUsage', { type: 'Study' }), y('Study', 'AnalysisCaseDefinition', { subject: { name: 's', type: 'Seat' } }), y('Seat', 'ItemDefinition'),
@@ -4749,6 +4756,18 @@ volumes:
     expect((said[2] as Answered).answer['differences']).toContainEqual({ kind: 'missing', service: 'worker', technology: 'node:22', description: 'Shared' })
   })
 
+  it('names the first unknown service in the order JavaScript has the keys of a map, numbers first', async () => {
+    const said = await inBoth(composed(), [], [compare('services:\n  web:\n    depends_on:\n      queue: {}\n      12: {}\n      7: {}\n'), compare('services:\n  web:\n    depends_on: [queue, 12, 7]\n')])
+    expect(said.map(refusedAs)).toEqual(['Line 2: The service web depends on 7, which the file does not have', 'Line 2: The service web depends on queue, which the file does not have'])
+  })
+
+  it('takes this machine\'s registry off an image, as one with a dot or a port, and no folder', async () => {
+    const images = ['localhost/acme/a:1', 'localhost:5000/b', 'ghcr.io/c', 'acme/d', 'localhosts/e']
+    const said = await inBoth(composed(), [], [compare(`services:\n${images.map((image, at) => `  s${at}:\n    image: ${image}\n`).join('')}`, 'empty')])
+    const missing = (said[0] as { answer: { differences: { technology: string }[] } }).answer.differences
+    expect(missing.map((one) => one.technology)).toEqual(['acme/a:1', 'b', 'c', 'acme/d', 'localhosts/e'])
+  })
+
   it('refuses what is no Compose file, naming the line, a box that is none and what is no text', async () => {
     const said = await inBoth(composed(), [], [
       compare('# nothing\n'), compare('\n- a\n'), compare('words'), compare('version: "3"\n'), compare('services:\n  - web\n'), compare('services:\n  web: nginx\n'), compare('services:\n  true:\n'),
@@ -4778,7 +4797,7 @@ volumes:
 
   it('says what of YAML it does not read, and guesses nothing', () => {
     const left = (text: string) => coreUnported(composed(), 'compare_with_compose', { box_id: 'shop', text })
-    for (const text of ['services:\n  web:\n    image: a\n      b\n', 'services: {web: {image: a},\n}\n', 'services:\n  web:\n    image: !x a\n', 'services:\n\tweb:\n', 'services:\n  web:\n    <<: *nobody\n', 'services: [a', 'a: b: c\n', 'services:\n   web:\n  api:\n', '%YAML 1.2\n---\nservices:\n', 'services:\n  web:\n    image: |\n      nginx\n']) {
+    for (const text of ['services:\n  web:\n    image: a\n      b\n', 'services: {web: {image: a},\n}\n', 'services:\n  web:\n    image: !x a\n', 'services:\n\tweb:\n', 'services:\n  web:\n    <<: *nobody\n', 'services: [a', 'a: b: c\n', 'services:\n   web:\n  api:\n', '%YAML 1.2\n---\nservices:\n', 'services:\n  web:\n    image: |\n      nginx\n', 'services:\n  web:\n    command: |\n          \n      run\n']) {
       expect(left(text), JSON.stringify(text)).toMatch(/^a Compose file with .+, which the core does not read: line \d+$/)
     }
   })

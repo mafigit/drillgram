@@ -8,19 +8,11 @@ use serde_json::{Map, Value, json};
 
 use crate::history::History;
 use crate::interactions::same_json;
-use crate::model::{Connection, Model, ModelObject, View, Workspace};
-
-/// Part of a list replaced: what stood from `from` up to `to` is now `put`.
-#[derive(Serialize)]
-struct Splice<'a, T> {
-    from: usize,
-    to: usize,
-    put: &'a [T],
-}
+use crate::model::{Connection, Model, ModelObject, Point, View, Workspace};
 
 /// Whether two values are the same, the order of their records too: a record is walked in its
 /// order, and `==` on a map does not look at it.
-trait Alike {
+pub(crate) trait Alike {
     fn alike(&self, other: &Self) -> bool;
 }
 
@@ -70,8 +62,33 @@ impl Alike for View {
     }
 }
 
-/// The one stretch that differs between two lists; none: they are alike.
-fn splice<'a, T: Alike>(was: &[T], now: &'a [T]) -> Option<Splice<'a, T>> {
+impl Alike for Value {
+    fn alike(&self, other: &Self) -> bool {
+        same_json(self, other)
+    }
+}
+
+impl Alike for Point {
+    fn alike(&self, other: &Self) -> bool {
+        self == other
+    }
+}
+
+impl Alike for String {
+    fn alike(&self, other: &Self) -> bool {
+        self == other
+    }
+}
+
+impl<T: Alike> Alike for (String, T) {
+    fn alike(&self, other: &Self) -> bool {
+        self.0 == other.0 && self.1.alike(&other.1)
+    }
+}
+
+/// The one stretch that differs between two lists: where it begins in both and where it ends in
+/// each; none: they are alike.
+pub(crate) fn stretch<T: Alike>(was: &[T], now: &[T]) -> Option<(usize, usize, usize)> {
     let most = was.len().min(now.len());
     let from = (0..most).find(|&i| !was[i].alike(&now[i])).unwrap_or(most);
     if from == was.len() && from == now.len() {
@@ -80,14 +97,18 @@ fn splice<'a, T: Alike>(was: &[T], now: &'a [T]) -> Option<Splice<'a, T>> {
     let after = (0..most - from)
         .find(|&i| !was[was.len() - 1 - i].alike(&now[now.len() - 1 - i]))
         .unwrap_or(most - from);
-    Some(Splice {
-        from,
-        to: was.len() - after,
-        put: &now[from..now.len() - after],
+    Some((from, was.len() - after, now.len() - after))
+}
+
+/// Part of a list replaced: what stood from `from` up to `to` is now `put`.
+fn splice<T: Alike + Serialize>(was: &[T], now: &[T]) -> Option<Value> {
+    stretch(was, now).map(|(from, to, end)| {
+        let put: Vec<Value> = now[from..end].iter().map(json).collect();
+        json!({ "from": from, "to": to, "put": put })
     })
 }
 
-fn json<T: Serialize>(value: &T) -> Value {
+pub(crate) fn json<T: Serialize>(value: &T) -> Value {
     serde_json::to_value(value).expect("a part of a workspace is JSON")
 }
 
@@ -118,15 +139,9 @@ pub fn workspace_change(was: &Workspace, now: &Workspace) -> Value {
             change.insert(name.into(), value);
         }
     };
-    part(
-        "objects",
-        splice(&was.model.objects, objects).map(|s| json(&s)),
-    );
-    part(
-        "connections",
-        splice(&was.model.connections, connections).map(|s| json(&s)),
-    );
-    part("views", splice(&was.views, views).map(|s| json(&s)));
+    part("objects", splice(&was.model.objects, objects));
+    part("connections", splice(&was.model.connections, connections));
+    part("views", splice(&was.views, views));
 
     let mut set = Map::new();
     let mut unset = Vec::new();

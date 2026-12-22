@@ -13,6 +13,7 @@
 // What of the shared modules only the full build calls is no dead code: the full build tells of that.
 #![cfg_attr(not(feature = "full"), allow(dead_code))]
 
+pub(crate) mod between;
 pub mod boundary;
 pub mod boxes;
 #[cfg(feature = "full")]

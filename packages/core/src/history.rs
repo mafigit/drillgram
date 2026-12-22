@@ -8,11 +8,12 @@
 //! same events every time. A copy of a history shares the states kept with the one it came from.
 
 use std::borrow::Cow;
-use std::collections::BTreeMap;
+use std::collections::VecDeque;
 use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
 
+use crate::between::{Between, Way};
 use crate::comments::apply_comment;
 use crate::event::{Applied, NotApplied};
 use crate::events::apply_event;
@@ -23,8 +24,13 @@ use crate::model::Workspace;
 /// `MAX_LOG`: the log keeps this many changes; older ones become part of the base.
 pub const MAX_LOG: usize = 1000;
 
-/// About how many changes apart the states kept between them are.
+/// About how many changes apart the states kept are where the steps between them are not.
 pub const EVERY: usize = 16;
+
+/// How many bytes the steps of a history take at most, about (`Between::weight`). A change takes a
+/// few hundred, so all of the most a log keeps have room; one that made thousands of boxes other
+/// ones takes up to some megabytes.
+pub const ROOM: usize = 8_000_000;
 
 /// Who made a change other than the person at the editor: an agent over MCP (J7).
 pub const AGENT: &str = "agent";
@@ -38,8 +44,14 @@ pub struct History {
     cursor: usize,
     /// What people said about the diagrams (J17), the threads as JSON.
     comments: Vec<Value>,
-    /// Some states: the one after `i` changes under `i`. The base (0) is always there.
-    kept: BTreeMap<usize, Arc<Workspace>>,
+    /// Some states: the one after `i` changes with `i`, in their order. The base (0) is always there.
+    kept: Vec<(usize, Arc<Workspace>)>,
+    /// What is between the newest states, the last of them the last change of the log: with these
+    /// any of those states is made from the newest, whatever they are kept of.
+    steps: VecDeque<Arc<Between>>,
+    /// What the steps take, and may at most ([`ROOM`]).
+    weight: usize,
+    room: usize,
     /// Where it is kept on: the entries of the log that what was done since says, without their
     /// ids, for a client that writes them where the history came from (`noted`). Off: `None`.
     journal: Option<Vec<Value>>,
@@ -69,7 +81,10 @@ impl History {
             log: Vec::new(),
             cursor: 0,
             comments: Vec::new(),
-            kept: BTreeMap::from([(0, Arc::new(base))]),
+            kept: vec![(0, Arc::new(base))],
+            steps: VecDeque::new(),
+            weight: 0,
+            room: ROOM,
             journal: None,
         }
     }
@@ -92,35 +107,89 @@ impl History {
     }
 
     pub fn base(&self) -> &Workspace {
-        &self.kept[&0]
+        &self.kept[0].1
     }
 
     /// `states[i]`: the workspace after `i` changes.
     pub fn state(&mut self, i: usize) -> &Workspace {
-        if !self.kept.contains_key(&i) {
-            let ws = self.shared(i);
-            self.kept.insert(i, ws);
+        let ws = self.shared(i);
+        let at = self.keep(i, ws);
+        &self.kept[at].1
+    }
+
+    /// Where the first state kept after at least `i` changes is.
+    fn from(&self, i: usize) -> usize {
+        self.kept.partition_point(|(at, _)| *at < i)
+    }
+
+    /// Keeps a state, and says where.
+    fn keep(&mut self, i: usize, ws: Arc<Workspace>) -> usize {
+        let at = self.from(i);
+        if self.kept.get(at).is_none_or(|(there, _)| *there != i) {
+            self.kept.insert(at, (i, ws));
         }
-        &self.kept[&i]
+        at
     }
 
     /// The same, shared with the history where it keeps it, and not kept where it does not.
     pub fn shared(&self, i: usize) -> Arc<Workspace> {
         assert!(i <= self.log.len(), "no state after {i} changes");
-        let (&from, start) = self.kept.range(..=i).next_back().expect("the base is kept");
-        if from == i {
-            return start.clone();
+        let at = self.from(i);
+        let after = self.kept.get(at);
+        if let Some((_, ws)) = after.filter(|(there, _)| *there == i) {
+            return ws.clone();
         }
-        let mut ws = Workspace::clone(start);
-        for entry in &self.log[from..i] {
-            // Every change of the log applied once already: it applies again, alike.
-            ws = match apply_event(&ws, &entry["event"]) {
-                Ok(Cow::Owned(next)) => next,
-                Ok(Cow::Borrowed(_)) => ws,
-                Err(why) => panic!("a change of the log does not apply again: {why:?}"),
-            };
+        let (below, before) = &self.kept[at - 1];
+        let below = *below;
+        let first = self.first_step();
+        // Back from a state after it, where the steps lead there and that is no farther.
+        if i >= first
+            && let Some((above, after)) = after
+            && (below < first || above - i <= i - below)
+        {
+            let mut ws = Workspace::clone(after);
+            for step in self.steps.range(i - first..*above - first).rev() {
+                step.make(&mut ws, Way::Back);
+            }
+            return Arc::new(ws);
+        }
+        let mut ws = Workspace::clone(before);
+        for at in below..i {
+            self.on(&mut ws, at);
         }
         Arc::new(ws)
+    }
+
+    /// Makes the state before the change at a place the one after it.
+    fn on(&self, ws: &mut Workspace, at: usize) {
+        if at >= self.first_step() {
+            return self.steps[at - self.first_step()].make(ws, Way::On);
+        }
+        // Every change of the log applied once already: it applies again, alike.
+        match apply_event(ws, &self.log[at]["event"]) {
+            Ok(Cow::Owned(next)) => *ws = next,
+            Ok(Cow::Borrowed(_)) => {}
+            Err(why) => panic!("a change of the log does not apply again: {why:?}"),
+        }
+    }
+
+    /// Goes along a stretch of the log: each change with the state before it.
+    pub fn along(&self, from: usize, to: usize, mut act: impl FnMut(&Workspace, &Value)) {
+        if from >= to {
+            return;
+        }
+        let mut ws = Workspace::clone(&self.shared(from));
+        for at in from..to {
+            act(&ws, &self.log[at]["event"]);
+            if at + 1 < to {
+                self.on(&mut ws, at);
+            }
+        }
+    }
+
+    /// The place of the first change whose step is kept; the log's length where none is.
+    fn first_step(&self) -> usize {
+        self.log.len() - self.steps.len()
     }
 
     /// The workspace the editor shows: `states[cursor]`.
@@ -128,18 +197,46 @@ impl History {
         self.state(self.cursor)
     }
 
-    /// Keeps the base, the cursor's state, the newest, and states about [`EVERY`] apart.
+    /// Adds a change to the log and the state it made of the one before.
+    fn push(&mut self, entry: Value, state: Workspace) {
+        let before = self.shared(self.log.len());
+        let step = Between::of(&before, &state);
+        self.weight += step.weight;
+        self.steps.push_back(Arc::new(step));
+        self.log.push(entry);
+        self.keep(self.log.len(), Arc::new(state));
+        // The oldest steps go where all take too much. The states they led to are kept about
+        // `EVERY` apart from then on, made while the steps are still there.
+        while self.weight > self.room {
+            let next = self.first_step() + 1;
+            if next - self.kept[self.from(next + 1) - 1].0 >= EVERY {
+                let state = self.shared(next);
+                self.keep(next, state);
+            }
+            self.drop_step();
+        }
+    }
+
+    fn drop_step(&mut self) {
+        if let Some(step) = self.steps.pop_front() {
+            self.weight -= step.weight;
+        }
+    }
+
+    /// Keeps the base, the cursor's state, the newest, and states about [`EVERY`] apart up to where
+    /// the steps begin, which lead to all after.
     fn thin(&mut self) {
-        let (cursor, head) = (self.cursor, self.log.len());
+        let (cursor, head, first) = (self.cursor, self.log.len(), self.first_step());
         let mut last = 0;
-        self.kept.retain(|&i, ws| {
+        self.kept.retain(|(i, ws)| {
+            let i = *i;
             if i != cursor && i != head {
                 ws.model.places.forget();
             }
             if i > head {
                 return false;
             }
-            let keep = i == 0 || i == cursor || i == head || i - last >= EVERY;
+            let keep = i == 0 || i == cursor || i == head || (i <= first && i - last >= EVERY);
             if keep {
                 last = i;
             }
@@ -147,10 +244,17 @@ impl History {
         });
     }
 
-    /// Drops the changes after the first `count` and their states.
+    /// Drops the changes after the first `count` and their states. That one is the newest then, and
+    /// always kept: the steps lead back from it.
     fn cut(&mut self, count: usize) {
-        self.log.truncate(count);
-        self.kept.retain(|&i, _| i <= count);
+        self.state(count);
+        while self.log.len() > count {
+            self.log.pop();
+            if let Some(step) = self.steps.pop_back() {
+                self.weight -= step.weight;
+            }
+        }
+        self.kept.truncate(self.from(count + 1));
     }
 
     /// `undoFloor`: the fewest changes undo leaves applied: 1 where the workspace was made from an
@@ -191,7 +295,8 @@ impl History {
                 joins.then(|| (last.clone(), drawn.clone()))
             })
             .filter(|_| {
-                let newest = self.kept[&cursor].model.connections.last();
+                let shown = self.shared(cursor);
+                let newest = shown.model.connections.last();
                 matches!((newest, event.get("connection")), (Some(c), Some(Value::String(id))) if c.id == *id)
             });
         let (kept, entry, state) = match drawn {
@@ -228,17 +333,18 @@ impl History {
             }
         };
         self.cut(kept);
-        self.log.push(entry);
-        self.kept.insert(kept + 1, Arc::new(state));
+        self.push(entry, state);
         if self.log.len() > MAX_LOG {
             let base = self.shared(1);
+            if self.first_step() == 0 {
+                self.drop_step();
+            }
             self.log.remove(0);
-            self.kept = std::mem::take(&mut self.kept)
-                .into_iter()
-                .filter(|&(i, _)| i > 1)
-                .map(|(i, ws)| (i - 1, ws))
-                .collect();
-            self.kept.insert(0, base);
+            self.kept.retain(|(i, _)| *i > 1);
+            for (i, _) in &mut self.kept {
+                *i -= 1;
+            }
+            self.kept.insert(0, (0, base));
         }
         self.cursor = self.log.len();
         self.thin();
@@ -519,8 +625,7 @@ impl History {
                 Cow::Owned(next) => next,
                 Cow::Borrowed(same) => same.clone(),
             };
-            history.log.push(entry);
-            history.kept.insert(i + 1, Arc::new(next));
+            history.push(entry, next);
             history.cursor = history.log.len();
             history.thin();
         }
@@ -594,8 +699,8 @@ mod tests {
     fn states_kept_for_undo_hold_no_places_of_boxes() {
         let mut history = History::empty();
         let held = |history: &History| {
-            let kept = history.kept.values();
-            kept.filter(|ws| ws.model.places.held()).count()
+            let kept = history.kept.iter();
+            kept.filter(|(_, ws)| ws.model.places.held()).count()
         };
         let ask = |ws: &Workspace| {
             for _ in 0..10 {
@@ -620,8 +725,9 @@ mod tests {
 
     /// A log of what a person does on a workspace of many boxes, each change on what the ones before
     /// left where it still applies, and the states a replay gives.
-    fn played(rounds: usize) -> (History, Vec<Value>) {
+    fn played(room: usize, rounds: usize) -> (History, Vec<Value>) {
         let mut history = History::start(large(4));
+        history.room = room;
         let json = |ws: &Workspace| serde_json::to_value(ws).expect("JSON");
         let mut states = vec![history.base().clone()];
         for round in 0..rounds {
@@ -638,17 +744,116 @@ mod tests {
                 if history.log().len() == states.len() {
                     states.push(after);
                 }
+                assert!(history.weight <= room, "{} of {room}", history.weight);
                 assert!(history.kept.len() <= 3 + states.len() / EVERY);
             }
         }
         (history, states.iter().map(json).collect())
     }
 
+    /// Every state is what a replay makes of the log, wherever the history is and however many
+    /// steps have room: all, some and none.
+    #[test]
+    fn states_are_the_same_whether_steps_or_the_changes_lead_there() {
+        let all = played(ROOM, 3).0.weight;
+        for room in [ROOM, all / 3, 0] {
+            let (mut history, states) = played(room, 3);
+            let head = history.log().len();
+            assert!(head > 40, "{head} changes");
+            assert_eq!(states.len(), head + 1);
+            assert_eq!(history.steps.len() == head, room == ROOM);
+            assert_eq!(history.steps.is_empty(), room == 0);
+            let same = |history: &History, at: usize| {
+                let ours = serde_json::to_string(&*history.shared(at)).expect("JSON");
+                assert_eq!(ours, states[at].to_string(), "state {at}, room {room}");
+            };
+            for cursor in [head, head - 1, head / 2, 7, 0, 3, head] {
+                history.go_to(cursor as f64);
+                (0..=head).for_each(|at| same(&history, at));
+                history.now();
+                (0..=head).for_each(|at| same(&history, at));
+            }
+            for (from, to) in [(0, head), (3, 40), (head - 1, head), (5, 5)] {
+                let mut at = from;
+                history.along(from, to, |before, event| {
+                    let before = serde_json::to_string(before).expect("JSON");
+                    assert_eq!(before, states[at].to_string(), "before change {at}");
+                    assert_eq!(event, &history.log()[at]["event"]);
+                    at += 1;
+                });
+                assert_eq!(at, to);
+            }
+            // What comes after is dropped, and the rest leads on from there.
+            assert!(history.restore((head / 2) as f64));
+            (0..=head / 2).for_each(|at| same(&history, at));
+            history
+                .record(&changes(4)[6], "t", None, None)
+                .expect("applies");
+            (0..=head / 2).for_each(|at| same(&history, at));
+            let weight: usize = history.steps.iter().map(|step| step.weight).sum();
+            assert_eq!(history.weight, weight);
+        }
+    }
+
+    /// Where only some steps have room, they lead to the states they reach at no change made again,
+    /// a version just restored too, and the states before them stay about `EVERY` apart.
+    #[test]
+    fn steps_lead_as_far_as_they_reach_and_states_are_kept_before_them() {
+        let all = played(ROOM, 3).0.weight;
+        let (mut history, _) = played(all / 5, 3);
+        let head = history.log().len();
+        for cursor in [head, head - 2] {
+            assert!(cursor == head || history.restore(cursor as f64));
+            let first = history.first_step();
+            assert!(first > 2 * EVERY && first < cursor, "{first} of {cursor}");
+            assert_eq!(
+                work_of(|| (first..=cursor).for_each(|at| drop(history.shared(at)))),
+                0
+            );
+            let mut last = 0;
+            for at in history
+                .kept
+                .iter()
+                .map(|(at, _)| *at)
+                .filter(|at| *at <= first)
+                .chain([first])
+            {
+                assert!(at - last <= EVERY, "no state from {last} to {at}");
+                last = at;
+            }
+        }
+    }
+
+    /// A log longer than it may be lets its oldest changes go, and their steps with them.
+    #[test]
+    fn states_are_the_same_once_the_oldest_changes_are_gone() {
+        for room in [ROOM, 100_000, 0] {
+            let mut history = History::empty();
+            history.room = room;
+            let mut states = vec![serde_json::to_string(history.base()).expect("JSON")];
+            for i in 0..MAX_LOG + 40 {
+                let event = if i < 20 {
+                    added()
+                } else {
+                    json!({ "type": "objectRenamed", "object": "Box", "name": format!("Name {i}") })
+                };
+                history.record(&event, "t", None, None).expect("applies");
+                states.push(serde_json::to_string(history.now()).expect("JSON"));
+            }
+            assert_eq!(history.log().len(), MAX_LOG);
+            assert_eq!(history.steps.len() == MAX_LOG, room == ROOM);
+            for at in [0, 1, 2, 15, 16, 17, 500, 960, 998, 999, 1000] {
+                let ours = serde_json::to_string(&*history.shared(at)).expect("JSON");
+                assert_eq!(ours, states[at + 40], "state {at}, room {room}");
+            }
+        }
+    }
+
     /// A step back or on, and any state asked for, applies no change again, a log just read or not:
     /// with 2,000 boxes an undo after a reload took 25 ms, for 7 changes made anew.
     #[test]
     fn undo_and_redo_apply_no_change_again() {
-        let (history, states) = played(3);
+        let (history, states) = played(ROOM, 3);
         let mut read = History::start(large(4));
         let entries: Vec<Value> = (history.log().iter())
             .map(|entry| json!({ "type": "change", "at": "t", "event": entry["event"] }))
@@ -664,6 +869,9 @@ mod tests {
                     history.now();
                 }
                 (0..states.len()).for_each(|at| drop(history.shared(at)));
+                let mut gone = 0;
+                history.along(0, states.len() - 1, |_, _| gone += 1);
+                assert_eq!(gone, states.len() - 1);
             });
             assert_eq!(work, 0);
             assert!(

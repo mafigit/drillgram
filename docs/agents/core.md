@@ -592,10 +592,16 @@ of reach of undo. The entries of the server's log add up to a history (`replay`)
 wrote is passed over, and so is a change the reference throws on ("odd"); a change the core does
 not take makes the whole replay "not ported". A saved history is read as `parseHistory` reads it.
 
-The reference keeps every state between the changes and shares their parts; Rust would copy
-each whole. So the core keeps the base, the state where the cursor is, the newest, and states
-about `EVERY` (16) changes apart, and replays the log to the others: the reducer gives the same
-workspace for the same events every time.
+The reference keeps every state between the changes and shares their parts; Rust would copy each
+whole, some 2 MB for 2,000 boxes. So the core keeps what is between each two states (`Between`,
+`src/between.rs`: the boxes, lines, cards' places and fields a change made other ones, as they were
+and as they are) and three states whole: the base, the one where the cursor is and the newest. Any
+other is made of the nearest by these steps, back or on, and no change is applied again; a log just
+read has the steps too. They take at most `ROOM` (8 MB, about; a change takes some hundred bytes to
+a few kB). Where they would take more the oldest go, and the states up to there are kept about
+`EVERY` (16) changes apart and the changes between them applied again: the reducer gives the same
+workspace for the same events every time. A new field of the workspace or of a view does not
+compile in `between.rs` until it is told there.
 
 `js/__tests__/history.spec.ts` checks it: chains of the corpus (runs of cases of one test file
 where each starts from what the one before left) made into logs, seeded, with moves, restores,

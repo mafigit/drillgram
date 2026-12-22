@@ -12,7 +12,6 @@
 //! page may run before it goes on, and give an input. There the machine stops too, and says so
 //! ([`Output::GoOn`]): it goes on when it is told ([`Input::GoOn`]).
 
-use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -21,7 +20,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::event::{Applied, NotApplied};
-use crate::events::apply_event;
 use crate::history::{History, MAX_LOG};
 use crate::model::Workspace;
 use crate::workspace_change::{Kept, nothing, shown};
@@ -526,6 +524,8 @@ impl Log {
             }
             return;
         };
+        // Kept: it is shown now, and what comes next starts from it.
+        self.history.now();
         if confirm {
             self.confirm.push(id);
         } else if self.pending.last().is_some_and(|last| {
@@ -1218,22 +1218,10 @@ pub fn words_json(input: &str) -> String {
     };
     with(log, |log| {
         let to = to.min(log.history.log().len());
-        let Some(changes) = log.history.log().get(from..to) else {
-            return "[]".to_string();
-        };
-        let mut before = log.history.shared(from);
-        let mut said = Vec::with_capacity(changes.len());
-        for (at, change) in changes.iter().enumerate() {
-            let event = &change["event"];
-            said.push(crate::describe::words(&before, event));
-            if at + 1 < changes.len() {
-                before = match apply_event(&before, event) {
-                    Ok(Cow::Borrowed(_)) => continue,
-                    Ok(Cow::Owned(after)) => Arc::new(after),
-                    Err(_) => log.history.shared(from + at + 1),
-                };
-            }
-        }
+        let mut said = Vec::with_capacity(to.saturating_sub(from));
+        log.history.along(from, to, |before, event| {
+            said.push(crate::describe::words(before, event));
+        });
         Value::Array(said).to_string()
     })
 }

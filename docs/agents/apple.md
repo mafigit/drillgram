@@ -8,7 +8,7 @@ the core's ([core.md](core.md)).
 
 | Path | What |
 | --- | --- |
-| `core/` | `drillgram-apple-core`: `packages/core` as a static library. One C function, `dg_ask(name, request)`, a function of the core by name with UTF-8 JSON in and out, the same functions as the web's (`packages/core/js/index.ts`), the scene's among them (`scene_of_view`, `lines_of_view`, `box_shape`, #116) text layout's (`text_layout`, `text_roles`, #116) and the display list's (`display_list`, `plain_lines`, #116) and a session's (`session_open`, `session_set`, `session_state`, `session_tool`, `session_tools`, `session_kept`, `session_free`, #119; a handle, as a history's, is kept by the thread that opened it) and a step of a course (`tutorial_step`, #119; not used yet either; the course file the core needs for it and for the tutorials' tools, `pkg/courses.json` of `courses:write`, is kept by the thread it was given on); and one of its own, `open_view` (`{workspace, view}` → `{workspace, viewId}`, the view opened as `Session::opened` opens it: a session gives the history's workspace, not the view opened in it); `dg_free` gives the answer back. The WebAssembly exports pack a pointer into 32 bits and are not used. |
+| `core/` | `drillgram-apple-core`: `packages/core` as a static library. One C function, `dg_ask(name, request)`, a function of the core by name with UTF-8 JSON in and out, the same functions as the web's (`packages/core/js/index.ts`), the scene's among them (`scene_of_view`, `lines_of_view`, `box_shape`, #116) text layout's (`text_layout`, `text_roles`, #116) and the display list's (`display_list`, `plain_lines`, #116) and a session's (`session_open`, `session_set`, `session_state`, `session_tool`, `session_tools`, `session_kept`, `session_free`, #119; a handle, as a history's, is kept by the thread that opened it) and a step of a course (`tutorial_step`, #119; not used yet either; the course file the core needs for it and for the tutorials' tools, `pkg/courses.json` of `courses:write`, is kept by the thread it was given on), `session_shown` among them; `dg_free` gives the answer back. The WebAssembly exports pack a pointer into 32 bits and are not used. |
 | `bin/build-core` | Builds `build/DrillgramCore.xcframework` (iPad, its simulator, the Mac). Not committed. |
 | `bin/icons` | Puts the web's icons and their notice into `build/icons` (`icons.mjs`). Not committed. |
 | `DrillgramKit/` | Swift package. `Core` asks the core (an event, a drill into a box, the breadcrumb, a workspace's file read and its log played); `Session` is a session of the core, the app's way to it; `Search` what the search finds; `Lens` how the reader looks; `Export` a view as PNG and PDF; `Minimap` the minimap's rules; `Session.Step` and `Scene.route` what playing a flow reads; `Workspace` keeps the JSON as the core wrote it and reads some fields; `Scene` is what a view shows and what a tap finds; `Picture` reads the core's display list into paths, colours and Core Text runs, `Painter` paints it on a `Surface` (a Core Graphics context, or a test's record of the calls); `Faces` the fonts, `Palette` and `Theme` the colours, `SVGPath` a path's `d`, `Icon` an icon's SVG and `Icons` the icons the app carries; `CanvasView` shows it in tiles. |
@@ -90,8 +90,12 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   one) in `muted`, the canvas in `--external`, lighter in dark: `Picture` paints a `muted` ground
   in `external`, `Theme.external` where main.css gives it a colour, else `muted` (ThemeTests).
 - `Scene` keeps what a tap finds: cards at their places, lines along the routes of the core's
-  scene (`scene_of_view`), matched to connections by their cards and label, a label's box as the
-  core boxes it. It is made off the main thread on every switch; an older one is dropped.
+  scene (`scene_of_view`), by the ids the scene gives: a card by its box's id, at the place and
+  size the core draws it; a line of the view by its connection's id (`lifted <from> <to>` for a
+  lifted line, `flow <from> <to>` for a flow's, `Scene.route(id:)`), a label's box as the core boxes
+  it. A line the scene does not draw stays straight from card to card. Messages of a sequence or a
+  timing diagram and lines to the frame have no id; they are no lines of the view (`Scene.lines`
+  comes from the view's connections) and nothing matches them. It is made off the main thread on every switch; an older one is dropped.
 - Fonts: the app carries the page's own, `apps/web/src/assets/fonts` as it is (a folder
   reference, `fonts`, in the Resources phase; `fonts.css` says the faces). Core Text reads their
   woff2. The core measures every run its fonts draw (`text_layout`); the app draws those runs in
@@ -116,8 +120,10 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   on an executor of its own, one thread (`CoreThread`, `Session.thread`) that every session is
   asked on, never the main thread. It is let go of (`session_free`, on that thread) when nothing
   holds it any more: a file opened, or the example, takes its own. Opening a view, drilling into
-  a box and a crumb go through its `open_view`; what is drawn is the view as the session opens it
-  (`shown()`: `session_state`, then the wrapper's `open_view`). An answer older than the one shown
+  a box and a crumb go through its `open_view`; what stands around the view is the session's
+  (`shown()`: `session_shown`, the workspace with the view opened, its name and title, the
+  breadcrumb, the lens and the boxes it leaves out; with `read_workspace` for every view's
+  title, kind and steps). An answer older than the one shown
   is dropped, and what was shown stays until a newer one comes. Measured on the Mac (2026-12-22,
   a drill into Web Shop): 1.0 ms of asks on the main thread before, 1.8 ms on the session's thread
   after, the scene 8 ms off the main thread in both.
@@ -144,7 +150,7 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   from view to view: a perspective of one tag group and sticky notes hidden. The canvas is drawn
   with the same reader (`Lens.input`: the group as the workspace holds it, `notesHidden`) in the
   display list and the core's scene, and a card the core's scene leaves out is no element: the
-  cards are matched to the scene's by name and place, for its cards name no box. Under a
+  cards are the scene's, by id. Under a
   perspective a card's element says its tag ("Customer, Person, Team: Shop"). Focus on tags and
   tags hidden are not offered: which boxes they leave out is the session's rule (`hiddenOf` in
   session/read.rs), which no function of the core gives, and the app does not port it.
@@ -188,8 +194,8 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   (`read_workspace`'s `steps`: number, words, technology, the boxes at its ends in its direction),
   with "Play flow". Playing says "Step 1 of 5", the step's words and its ends in a status
   (`Flow step`, announced to VoiceOver), marks the step in the list, and on the canvas brings out
-  its two cards and its line: the line is the core's scene's whose ends lie in those cards
-  (`Scene.route`, as the scene names no box), the rest stepped back behind a veil of the paper at
+  its two cards and its line, the scene's line `flow <from> <to>` (`Session.Step.line`,
+  `Scene.route(id:)`), the rest stepped back behind a veil of the paper at
   0.45 (a card at 0.55 as the web fades it; the web fades a line to 0.35, here 0.55 too), dots
   running on the line, layers over the tiles. A played card's element says "In step 1". On and
   back with the buttons or the arrow keys (key commands of the canvas, ahead of the scroll view,

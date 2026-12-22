@@ -14,7 +14,7 @@ public struct Scene: Sendable {
     /// The last line of the card, as the web writes it (`cardType` in canvas/kinds.ts).
     public let type: String
     public let kind: String
-    public let frame: CGRect
+    public var frame: CGRect
     /// Under a perspective, its tag of the group, "Team: Shop", as the core's scene says.
     public var badge: String? = nil
   }
@@ -45,6 +45,8 @@ public struct Scene: Sendable {
   /// A line as the core's scene draws it: its route, its words, the box they are drawn in. On a
   /// flow, the line of its steps between two cards one way round ("1. Reads the basket").
   public struct Route: Sendable, Equatable {
+    /// The id of the view's line it draws; none for a message of a sequence or a line to the frame.
+    public let id: String?
     public let points: [CGPoint]
     public let label: String?
     public let labelBox: CGRect?
@@ -53,15 +55,9 @@ public struct Scene: Sendable {
   /// Every line of the core's scene.
   public let routes: [Route]
 
-  /// The line from one card to another, by where it starts and ends: the core's scene names no box.
-  public func route(from: String, to: String) -> Route? {
-    guard let a = cards.first(where: { $0.id == from })?.frame.insetBy(dx: -2, dy: -2),
-          let b = cards.first(where: { $0.id == to })?.frame.insetBy(dx: -2, dy: -2) else { return nil }
-    return routes.first { route in
-      guard let first = route.points.first, let last = route.points.last else { return false }
-      return a.contains(first) && b.contains(last)
-    }
-  }
+  /// The line of the scene of an id, as the core names it: a connection's id, `lifted <from>
+  /// <to>`, `flow <from> <to>`.
+  public func route(id: String) -> Route? { routes.first { $0.id == id } }
 
   /// The size of a card no one has resized (`CARD` in packages/model).
   public static let card = CGSize(width: 220, height: 120)
@@ -107,7 +103,7 @@ public struct Scene: Sendable {
         cards = Scene.shown(cards, seen: seen.cards)
         boundary = seen.boundary.map { CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height) }
         let left = Set(cards.map(\.id))
-        (lines, routes) = try Scene.routed(lines.filter { left.contains($0.from) && left.contains($0.to) }, connectors: seen.connectors, frames: frames, faces: faces)
+        (lines, routes) = try Scene.routed(lines.filter { left.contains($0.from) && left.contains($0.to) }, connectors: seen.connectors, faces: faces)
       } catch { failure = "\(error)" }
     }
     self.cards = cards
@@ -126,9 +122,9 @@ public struct Scene: Sendable {
   }
 
   struct XY: Decodable { let x: CGFloat; let y: CGFloat }
-  struct Connector: Decodable { let points: [XY]; let label: String?; let labelAt: XY? }
+  struct Connector: Decodable { let id: String?; let points: [XY]; let label: String?; let labelAt: XY? }
   struct Badge: Decodable { let group: String; let tag: String }
-  struct SeenCard: Decodable { let x: CGFloat; let y: CGFloat; let name: String; let perspective: Badge? }
+  struct SeenCard: Decodable { let id: String; let x: CGFloat; let y: CGFloat; let width: CGFloat; let height: CGFloat; let perspective: Badge? }
   struct Boundary: Decodable { let x: CGFloat; let y: CGFloat; let width: CGFloat; let height: CGFloat }
   struct Seen: Decodable { let cards: [SeenCard]; let connectors: [Connector]; let boundary: Boundary? }
 
@@ -138,24 +134,24 @@ public struct Scene: Sendable {
     do { return try JSONDecoder().decode(Seen.self, from: answer) } catch { throw CoreError(try Core.said(answer)) }
   }
 
-  /// The cards the core's scene shows, matched by their name and place (its cards name no box),
-  /// each with its badge of a perspective: a card the reader's lens leaves out is none.
+  /// The cards the core's scene shows, by the ids of their boxes, where it draws them, each with
+  /// its badge of a perspective, in the order of the model: a card the lens leaves out is none.
   static func shown(_ cards: [Card], seen: [SeenCard]) -> [Card] {
-    var left = seen
+    let byId = Dictionary(seen.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
     return cards.compactMap { card in
-      guard let i = left.firstIndex(where: { $0.name == card.name && abs($0.x - card.frame.minX) < 0.5 && abs($0.y - card.frame.minY) < 0.5 }) else { return nil }
+      guard let drawn = byId[card.id] else { return nil }
       var shown = card
-      shown.badge = left[i].perspective.map { "\($0.group): \($0.tag)" }
-      left.remove(at: i)
+      shown.frame = CGRect(x: drawn.x, y: drawn.y, width: drawn.width, height: drawn.height)
+      shown.badge = drawn.perspective.map { "\($0.group): \($0.tag)" }
       return shown
     }
   }
 
   /// The lines along the routes of the core's scene, their labels in the boxes the core draws them
   /// in (`labelSize`: the label's width in the role `label`, 6 px each side, 22 high).
-  static func routed(_ lines: [Line], connectors: [Connector], frames: [String: CGRect], faces: Faces) throws -> ([Line], [Route]) {
+  static func routed(_ lines: [Line], connectors: [Connector], faces: Faces) throws -> ([Line], [Route]) {
     let measure = Core.measuredWith(faces)
-    let labels = Array(Set((lines.compactMap(\.label) + connectors.compactMap(\.label)).filter { !$0.isEmpty }))
+    let labels = Array(Set(connectors.compactMap(\.label).filter { !$0.isEmpty }))
     var widths: [String: CGFloat] = [:]
     if !labels.isEmpty {
       let asks = try JSONSerialization.data(withJSONObject: labels.map { ["op": "width", "role": "label", "text": $0] })
@@ -167,23 +163,19 @@ public struct Scene: Sendable {
       guard let label, let width = widths[label], let at else { return nil }
       return CGRect(x: at.x - width / 2 - 6, y: at.y - 11, width: width + 12, height: 22)
     }
-    let routes = connectors.map { Route(points: $0.points.map { CGPoint(x: $0.x, y: $0.y) }, label: $0.label, labelBox: box($0.label, $0.labelAt)) }
-    var taken = Set<Int>()
+    let routes = connectors.map { Route(id: $0.id, points: $0.points.map { CGPoint(x: $0.x, y: $0.y) }, label: $0.label, labelBox: box($0.label, $0.labelAt)) }
+    let byId = Dictionary(routes.compactMap { route in route.id.map { ($0, route) } }, uniquingKeysWith: { a, _ in a })
+    // Each line of the view along the scene's line of its id; one the scene does not draw stays
+    // straight from card to card.
     return (lines.map { line in
-      guard let from = frames[line.from]?.insetBy(dx: -2, dy: -2), let to = frames[line.to]?.insetBy(dx: -2, dy: -2) else { return line }
-      let found = connectors.indices.first { i in
-        let c = connectors[i]
-        guard !taken.contains(i), let a = c.points.first, let b = c.points.last, (c.label ?? "") == (line.label ?? "") else { return false }
-        return from.contains(CGPoint(x: a.x, y: a.y)) && to.contains(CGPoint(x: b.x, y: b.y))
-      }
-      guard let i = found else { return line }
-      taken.insert(i)
+      guard let route = byId[line.id], route.points.count > 1 else { return line }
       var routed = line
-      routed.points = connectors[i].points.map { CGPoint(x: $0.x, y: $0.y) }
-      if line.label != nil { routed.labelBox = box(line.label, connectors[i].labelAt) }
+      routed.points = route.points
+      routed.labelBox = route.labelBox
       return routed
     }, routes)
   }
+
 
   /// What a tap at a point hits: the card on top there, else a line within `slop`.
   public func hit(_ point: CGPoint, slop: CGFloat = 8) -> Hit? {

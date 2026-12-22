@@ -61,12 +61,17 @@ public actor Session {
     public let workspace: Workspace
     public let view: String
     public let crumbs: [Core.Crumb]
+    /// The view's name (`viewTitle`: "Overview", "Shop API: Checkout") and its diagram's title
+    /// ("System Landscape View: Overview").
+    public let name: String
+    public let title: String
     /// Each view's title, the core's (`viewTitle`): "Overview", "Shop API: Checkout".
     public let titles: [String: String]
     /// Each view's kind, as `read_workspace` says it: "view", "flow", "interaction", "context".
     public let kinds: [String: String]
-    /// How the reader looks at it.
+    /// How the reader looks at it, and the boxes that leaves out.
     public let lens: Lens
+    public let hidden: Set<String>
     /// The steps of each flow, by its view, as the core reads them.
     public let flows: [String: [Step]]
   }
@@ -80,14 +85,16 @@ public actor Session {
     public let from: String?
     public let to: String?
 
+    /// The id of its line in the core's scene: `flow <from> <to>`, which it shares with any other
+    /// step between the same boxes the same way round.
+    public var line: String? { from.flatMap { from in to.map { "flow \(from) \($0)" } } }
+
     public init(number: Int, text: String, technology: String?, from: String?, to: String?) {
       self.number = number; self.text = text; self.technology = technology; self.from = from; self.to = to
     }
   }
 
   private let handle: Int
-  /// The lens as last set in the session, which `session_state` does not give back.
-  private var lens = Lens()
 
   private init(handle: Int) { self.handle = handle }
 
@@ -154,17 +161,23 @@ public actor Session {
     return length
   }
 
-  /// The view open, opened in the history's workspace as the session opens it, and its breadcrumb.
+  /// What stands around the view open, as the session says it (`session_shown`): the workspace
+  /// with the view opened in it, that view, its name and title, the way down to it, the lens and
+  /// the boxes it leaves out; with the titles, kinds and steps of every view (`read_workspace`).
   public func shown() throws -> Shown {
-    let (view, workspace) = try state()
-    let answer = Core.ask("open_view", Core.object([("workspace", workspace), ("view", Core.text(view))]))
-    guard let opened = RawJSON.member("workspace", of: answer), let id = RawJSON.member("viewId", of: answer) else {
+    let answer = Core.ask("session_shown", Core.object([it]))
+    struct Said: Decodable {
+      let view: String; let title: String; let name: String; let breadcrumb: [Core.Crumb]
+      let lens: Lens.Said; let notesHidden: Bool; let hidden: [String]
+    }
+    guard let workspace = RawJSON.member("workspace", of: answer), let said = try? JSONDecoder().decode(Said.self, from: answer) else {
       throw CoreError(try Core.said(answer))
     }
-    let shown = try Workspace(json: opened), viewId = try JSONDecoder().decode(String.self, from: id)
     let read = try views()
-    return Shown(workspace: shown, view: viewId, crumbs: try Core.breadcrumb(of: viewId, in: shown), titles: read.titles, kinds: read.kinds, lens: lens, flows: read.flows)
+    return Shown(workspace: try Workspace(json: workspace), view: said.view, crumbs: said.breadcrumb, name: said.name, title: said.title,
+                 titles: read.titles, kinds: read.kinds, lens: Lens(said.lens, notesHidden: said.notesHidden), hidden: Set(said.hidden), flows: read.flows)
   }
+
 
   /// The title and the kind of each view, as `read_workspace` gives them.
   private func views() throws -> (titles: [String: String], kinds: [String: String], flows: [String: [Step]]) {
@@ -219,7 +232,6 @@ public actor Session {
   public func set(_ lens: Lens) throws -> Shown {
     let said = try Core.said(Core.ask("session_set", Core.object([it, ("lens", lens.session), ("notesHidden", Data("\(lens.notesHidden)".utf8))])))
     guard said.isEmpty else { throw CoreError(said) }
-    self.lens = lens
     return try shown()
   }
 

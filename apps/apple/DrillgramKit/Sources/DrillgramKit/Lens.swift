@@ -15,6 +15,13 @@ public struct Lens: Sendable, Equatable {
     self.notesHidden = notesHidden
   }
 
+  /// The lens as the session says it (`session_shown`'s `lens`).
+  struct Said: Decodable { let focus: [String]; let hidden: [String]; let perspective: String? }
+
+  init(_ said: Said, notesHidden: Bool) {
+    self.init(perspective: said.perspective, notesHidden: notesHidden)
+  }
+
   /// The session's lens (`session_set`): `{focus, hidden, perspective}`.
   var session: Data {
     var lens: [String: Any] = ["focus": [String](), "hidden": [String]()]

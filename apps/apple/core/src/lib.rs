@@ -5,8 +5,8 @@
 //! The answer is the caller's to give back with `dg_free`. Pointers here are 64 bits wide, so the
 //! module's own `apply` and friends, which pack a pointer and a length into one `u64`, are not used.
 
-use drillgram_core::{boxes, histories, session, text, tutorial, wasm};
-use serde_json::{Value, json};
+use drillgram_core::{histories, session, text, tutorial, wasm};
+use serde_json::json;
 
 /// The answer to `request` from the function of the core called `name`.
 pub fn ask(name: &str, request: &str) -> String {
@@ -41,37 +41,10 @@ pub fn ask(name: &str, request: &str) -> String {
         "session_tools" => session::tools_json,
         "session_kept" => session::kept_json,
         "session_free" => session::free_json,
-        "open_view" => open_view_json,
         "tutorial_step" => tutorial::ask::step_json,
         _ => return json!({ "error": format!("no function {name}") }).to_string(),
     };
     function(request)
-}
-
-/// `{workspace, view}` → `{workspace, viewId}`: the view opened in the workspace as a session
-/// opens the view it was asked for (`Session::opened` in packages/core/src/session/mod.rs): a view
-/// inside a box made with the views around it, one that is not there the Overview. A session gives
-/// the history's workspace and the view (`session_state`), not that view opened in it.
-fn open_view_json(request: &str) -> String {
-    let asked: Value = match serde_json::from_str(request) {
-        Ok(asked) => asked,
-        Err(why) => return json!({ "error": format!("no workspace and view: {why}") }).to_string(),
-    };
-    let (Some(workspace), Some(view)) = (asked.get("workspace").cloned(), asked["view"].as_str()) else {
-        return json!({ "error": "no workspace and view" }).to_string();
-    };
-    let workspace: drillgram_core::model::Workspace = match serde_json::from_value(workspace) {
-        Ok(workspace) => workspace,
-        Err(why) => return json!({ "error": format!("no workspace: {why}") }).to_string(),
-    };
-    match boxes::open_view(&workspace, view) {
-        Ok(opened) => {
-            let id = if opened.views.iter().any(|v| v.id == view) { view } else { "landscape" };
-            json!({ "workspace": opened.as_ref(), "viewId": id }).to_string()
-        }
-        Err(drillgram_core::event::NotApplied::Unported(why)) => json!({ "unported": why }).to_string(),
-        Err(drillgram_core::event::NotApplied::Odd(why)) => json!({ "odd": why }).to_string(),
-    }
 }
 
 /// Asks the core: `name` a C string, `request` `len` bytes of UTF-8 JSON. Writes the answer's

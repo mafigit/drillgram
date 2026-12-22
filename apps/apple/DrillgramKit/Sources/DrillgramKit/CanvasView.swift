@@ -241,7 +241,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   /// brought out, the rest stepped back behind a veil of the canvas's paper (a card at 0.55, as
   /// the web fades it), dots running along its line from where it starts; nil ends the play.
   /// Layers over the tiles: no tile is drawn again.
-  public func play(from: String?, to: String?, step: Int?) {
+  public func play(from: String?, to: String?, line: String?, step: Int?) {
     playVeil?.removeFromSuperlayer()
     playDots?.removeFromSuperlayer()
     playVeil = nil
@@ -254,7 +254,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     for id in [from, to] {
       if let card = scene.cards.first(where: { $0.id == id }) { holes.addRoundedRect(in: card.frame.applying(shift).insetBy(dx: -4, dy: -4), cornerWidth: 16, cornerHeight: 16) }
     }
-    let route = scene.route(from: from, to: to)
+    let route = line.flatMap(scene.route(id:))
     if let route, route.points.count > 1 {
       let line = CGMutablePath()
       line.addLines(between: route.points.map { $0.applying(shift) })

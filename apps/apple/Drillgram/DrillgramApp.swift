@@ -320,7 +320,7 @@ struct WorkspaceScreen: View {
   /// The step being played: its ends and its number.
   private var played: Canvas.Played? {
     guard let at = playing, let steps = shown?.flows[view], steps.indices.contains(at), let from = steps[at].from, let to = steps[at].to else { return nil }
-    return Canvas.Played(from: from, to: to, step: steps[at].number)
+    return Canvas.Played(from: from, to: to, line: steps[at].line, step: steps[at].number)
   }
 
   /// The boxes' names by their ids.
@@ -334,7 +334,7 @@ struct WorkspaceScreen: View {
   }
 
   /// The title of the view open as the session gives it (`viewTitle`): "Overview", "Shop API: Checkout".
-  private var title: String { shown?.titles[view] ?? workspace?.views.first { $0.id == view }.map(name(of:)) ?? "Drillgram" }
+  private var title: String { shown?.name ?? "Drillgram" }
 
   private var said: String {
     switch selected {
@@ -722,7 +722,7 @@ struct Canvas: UIViewRepresentable {
   struct Reveal: Equatable { let card: String; let count: Int }
   let reveal: Reveal?
   /// The step of a flow being played: its two cards and its number.
-  struct Played: Equatable { let from: String; let to: String; let step: Int }
+  struct Played: Equatable { let from: String; let to: String; let line: String?; let step: Int }
   let played: Played?
   /// A panel over the canvas that a fit keeps clear.
   let panel: CGRect?
@@ -754,7 +754,7 @@ struct Canvas: UIViewRepresentable {
     if view.panel != panel { view.panel = panel }
     if context.coordinator.played != played {
       context.coordinator.played = played
-      view.play(from: played?.from, to: played?.to, step: played?.step)
+      view.play(from: played?.from, to: played?.to, line: played?.line, step: played?.step)
     }
     view.onSelect = { selected = $0 }
     view.onOpen = open

@@ -3758,16 +3758,19 @@ describe('SysML views with filters, and their data changed after they are made (
     ])
   })
 
-  it('says it does not work out a view over more texts of SysML than the reference keeps read, and leaves the session as it was, nothing made', () => {
-    // The reference joins the texts the boxes came from and keeps the last four so read, over all
-    // it was ever asked (READ in filterContext.ts): with five its answer depends on what came before.
+  it('makes a view with filters of boxes from more texts of SysML than the parser keeps read', async () => {
     let base = car().base
-    for (let n = 0; n < 4; n++) {
+    for (let n = 0; n < 6; n++) {
       const { diagram, places } = readSysmlDiagram(`part other${n};`)
       base = applyEvent(base, { type: 'diagramImported', view: ROOT_VIEW_ID, diagram, places } as WorkspaceEvent)
     }
-    const boxes = ['engine', 'other0', 'other1', 'other2', 'other3'].map((name) => base.model.objects.find((one) => one.name === name)!.id)
-    expect(coreUnported(base, 'create_view', { name: 'All', sysml: { expose: boxes, filters: ['@Safety'] } })).toContain('more than 4 SysML texts')
+    const idOf = (name: string) => base.model.objects.find((one) => one.name === name)!.id
+    const boxes = ['other0', 'other1', 'other2', 'other3', 'other4', 'other5', 'engine'].map(idOf)
+    const said = await inBoth(base, [], [
+      { name: 'create_view', args: { name: 'All', sysml: { expose: boxes, filters: ['@Safety'] } } },
+      { name: 'read_diagram', args: {} },
+    ])
+    expect(Object.keys(answerOf(said[1])['positions'] as object)).toEqual([idOf('engine')])
   })
 })
 

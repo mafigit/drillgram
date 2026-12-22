@@ -507,11 +507,16 @@ view v : Middle;`
     expect(edited(workspaceOf(boxes, view({ metaclass: 'ViewUsage' }, ['a', 'z']), ['package {{{', lib]), { filters: ['@SysML::PartUsage'] })).toHaveProperty('filtered.shown', ['a'])
   })
 
-  it('says "not ported" for boxes of more texts than the reference keeps read together', () => {
-    const texts = Array.from({ length: 5 }, (_, n) => `part p${n};`)
-    const ws = (placed: number) => workspaceOf(texts.map((_, n) => box(`b${n}`, at(`s${n + 1}`, 0))), view({ metaclass: 'ViewUsage' }, Array.from({ length: placed }, (_, n) => `b${n}`)), texts)
-    expect(edited(ws(4), { filters: ['true'] })).toEqual({ filtered: { shown: ['b0', 'b1', 'b2', 'b3'] } })
-    expect(core.sysml.viewEdit(ws(5), 'v', { filters: ['true'] })).toEqual({ unported: expect.stringContaining('more than 4 SysML texts') })
+  it('judges the boxes of any number of texts, the view’s own known beside them all, whatever was read before', () => {
+    const others = Array.from({ length: 9 }, (_, n) => `part p${n} { @Safety; }`)
+    const boxes = [...others.map((_, n) => box(`b${n}`, at(`s${n + 2}`, 0))), ...['a', 'b', 'c', 'd'].map((id, n) => box(id, at('s1', 1, n)))]
+    for (const count of [1, 3, 4, 5, 9]) {
+      const placed = [...others.slice(0, count).map((_, n) => `b${n}`), 'a', 'd']
+      const ws = workspaceOf(boxes, view({ metaclass: 'ViewUsage', type: 'Yours', filters: ['@Safety'], origin: { source: 's1', path: [5] } }, placed), [EXPOSING, ...others.slice(0, count)])
+      // `b` comes back, exposed there: only where the text it is of is known as the view's.
+      expect(edited(ws, { filters: ['true'] }), `${count} texts beside`).toEqual({ filtered: { shown: [...placed, 'b'] } })
+      expect(edited(ws, { filters: ['false'] }), `${count} texts beside`).toEqual({ filtered: { shown: ['d'] } })
+    }
   })
 
   it.each([

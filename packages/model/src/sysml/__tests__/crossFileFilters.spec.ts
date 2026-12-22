@@ -96,4 +96,32 @@ describe('a filter’s names across the texts of the workspace', () => {
     const after = applyEvent(ws, { type: 'viewSysmlSet', view, sysml: change, ...(filtered !== undefined && { filtered }) })
     expect(cards(after, 'plain')).toEqual(['abs'])
   })
+
+  it('brings back what the view exposes whatever texts were read before: the view’s own is not read again beside another’s', () => {
+    const { ws } = workspace()
+    const brakes = viewNamed(ws, 'brakes').id
+    // A box of the library beside the car's: the filters ask both texts.
+    const lib = ws.model.objects.find((object) => object.name === 'Lib')!.id
+    const both = { ...ws, views: ws.views.map((one) => (one.id === brakes ? { ...one, positions: { [lib]: { x: 0, y: 400 }, ...one.positions } } : one)) }
+    const shown = () => sysmlViewFiltered(both, brakes, { filters: ['true'] })?.shown.map(nameOf(ws))
+    for (let others = 0; others < 6; others++) {
+      // Of the two texts only the car's was read, and some others since: nothing tells how long it is kept.
+      for (let n = 0; n < 6; n++) readSysmlDiagram('part p;', { context: [`part before${n};`] })
+      readSysmlDiagram(CAR, { context: [LIB] })
+      for (let n = 0; n < others; n++) readSysmlDiagram('part p;', { context: [`part after${n};`] })
+      expect(shown(), `${others} texts read since`).toEqual(['Lib', 'abs', 'radio'])
+    }
+  })
+
+  it('applies the filters of the view def it is typed by to the boxes of its own text, beside boxes of any number of others', () => {
+    const { ws } = workspace()
+    const typed = viewNamed(ws, 'typed').id
+    let many = ws
+    for (let n = 0; n < 6; n++) many = importOnto(many, ROOT_VIEW_ID, `part other${n};`)
+    const idOf = (name: string) => many.model.objects.find((object) => object.name === name)!.id
+    // `radio`, no hazard, was put on by hand.
+    const names = ['other0', 'other1', 'other2', 'other3', 'other4', 'other5', 'abs', 'radio']
+    const beside = { ...many, views: many.views.map((one) => (one.id === typed ? { ...one, positions: Object.fromEntries(names.map((name, n) => [idOf(name), { x: 300 * n, y: 0 }])) } : one)) }
+    expect(sysmlViewFiltered(beside, typed, { filters: ['true'] })?.shown.map(nameOf(many))).toEqual(names.slice(0, -1))
+  })
 })

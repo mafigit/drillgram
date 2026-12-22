@@ -552,7 +552,8 @@ Chrome, Core Text and `rustybuzz`. `src/text/` is what came of it; apps/web does
   headings, lists with their indents and a task's box, quotes, blocks of code, rules), its inline
   runs in their faces (`flow.rs`: bold, italic, inline code with its padding). Lines break where
   the browsers do, not where text.ts does: at collapsible blanks, after a hyphen or a dash, around
-  an em dash, after `?` and `…`; a word too long anywhere where the probe says so. A line fits
+  an em dash, after `?` and `…`, before an opening bracket after most signs (`>[`, `)(`: the table
+  Chromium and WebKit share for ASCII); a word too long anywhere where the probe says so. A line fits
   where its width cut to 1/64 px does, in both browsers. Not yet, `{unported: why}`: what
   markdown-it reads otherwise than the core's reader (a link found in plain text next to marks,
   `~~` between marks, a quote beside an indented line, a line of dashes under a task's
@@ -560,6 +561,18 @@ Chrome, Core Text and `rustybuzz`. `src/text/` is what came of it; apps/web does
   client measures the upright, regular face; the browser synthesises another); code in a code
   element's text (WebKit makes those lines 14.5 px, Chromium 14.4375); text the browsers break by
   other rules (ideographs, emoji, Thai, a soft hyphen, wide spaces).
+- **Whether a card's text shows at a size** (`card_fits`, `core.text.cardFits`, #119): the same five
+  layouts at any width and with the room an outline keeps at that size, asked what the page asks its
+  probe: nothing that does not break wider than the card by more than a pixel (the probe's
+  `scrollWidth`: a word of the name, a column's or a compartment's name; the name and the kind's line in
+  their own room), and the card as tall as its text, or 480. Widths are in the browsers' units: a line's
+  is made up to 1/64 px, then whole pixels are compared. A name is not cut at two lines in the page
+  either: `block` comes after `line-clamp-2` in the app's stylesheet and wins. A block of code wider
+  than the card scrolls; where the bar's room decides (17 px, none on a Mac), it is `{unported}`.
+  `cardFits.spec.ts` looks for the edge in the page by halves (the least height at a width, the least
+  width), over the corpus's cards and seeded ones of every kind and outline: 43,000 sizes, none
+  otherwise in Chromium. WebKit makes a word's width down, not up (1 of 5,000 answers otherwise); Firefox breaks
+  lines at other signs too (1 of 100).
 - **The browser check** (js/__tests__/textBrowser.spec.ts, in `pnpm test`, so in bin/ci-check's
   image with Playwright's Chromium and WebKit): widths within 0.15 px on every text the core's
   fonts draw, the same lines at the card widths, and the same card heights as cardRoom.ts's
@@ -1058,14 +1071,10 @@ block; a drawing exactly as drawn; what stands in a box on the view inside it. A
 communication diagram goes into the open view of its kind, else onto a view of its own, which opens.
 The answer is the view that is open then and, for all but Compose, the report.
 
-- **The size a file gives.** A card is as large as the file says, but at least as large as its text
-  needs. That is its room (`fitsInRoom`), as in the reference's sessions without a page. In the page
-  `cardFits` lays the text out in the file's size itself, and a small box of a drawing whose text
-  shows whole keeps its size there; that is not ported. Missing for it: each of the five layouts of
-  `text/card.rs` at any width and outline (they are written for a card of the usual one), the name cut
-  after two lines and the kind's line cut short, the width of what no break makes narrower
-  (`scrollWidth`: a word of the name, code, a list), and all of it checked in the three browsers over
-  sizes as the texts are (`textBrowser.spec.ts`).
+- **The size a file gives.** A card is as large as the file says where its text shows whole in that
+  size (`cardFits`, Text layout above), as in the page: a small box of a drawing keeps its size. Else it
+  is as large as its text needs at least. Where the core does not lay a text out at a size (an emoji in
+  a name), it asks as the reference's sessions without a page do: whether the room it needs fits in it.
 - **`{unported}`** besides what the readers leave: a card whose text the core's layout does not
   take, and more cards than the engine is asked for.
 - **A box may be named as what every JavaScript object has** (`toString`, `__proto__`). On an

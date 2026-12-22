@@ -5,9 +5,10 @@
 //! the block; a drawing as it is drawn. An interaction goes into the drawing of one that is open, or
 //! is a view of its own, which opens.
 //!
-//! Whether a card's text shows whole in a size the file gives is asked as a session with no page
-//! asks it (`fitsInRoom`: when the room it needs fits in that size), so a card is never smaller
-//! than that room; the page lays the text out in the size itself (`cardFits`).
+//! A card is as large as the file says where its text shows whole in that size, as the page asks it
+//! (`cardFits`): a small box of a drawing keeps its size. Where the core does not lay the text out
+//! at a size (`card_fits`), it is asked as a session with no page asks it (`fitsInRoom`): whether the
+//! room it needs fits in that size.
 
 use std::collections::{HashMap, HashSet};
 
@@ -21,7 +22,7 @@ use crate::frames::Rect;
 use crate::layout::Failed;
 use crate::model::{ModelObject, Point, Size};
 use crate::overview::interaction_notation;
-use crate::text::card::CardText;
+use crate::text::card::{CardText, card_fits};
 use crate::text::{Measure, Role};
 use crate::uml;
 
@@ -209,10 +210,15 @@ pub(super) fn sized_by_file<'e>(
         if element.drawn {
             continue;
         }
-        let room = super::edit::room_of(measure, &element.text())?;
-        let size = Size {
-            width: said.width.max(room.width),
-            height: said.height.max(room.height),
+        let text = element.text();
+        let size = if card_fits(measure, &text, said) == Ok(true) {
+            said
+        } else {
+            let room = super::edit::room_of(measure, &text)?;
+            Size {
+                width: said.width.max(room.width),
+                height: said.height.max(room.height),
+            }
         };
         let mut at = place.at;
         // A text on its own grows round its middle, so its words stay where they were drawn.

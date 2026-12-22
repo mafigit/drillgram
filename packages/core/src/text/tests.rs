@@ -844,3 +844,87 @@ fn a_line_fits_where_its_width_cut_to_64ths_of_a_pixel_does() {
     assert!(!super::flow::fits(100.016, 100.0));
     assert!(!super::flow::fits(100.5, 100.0));
 }
+
+fn fits(card: &card::CardText, width: f64, height: f64) -> Result<bool, &'static str> {
+    settled(&mut ClientWidths::new(), eight_a_cluster, |m| {
+        card::card_fits(m, card, crate::model::Size { width, height })
+    })
+}
+
+/// The least height a card shows its text whole at, of a width.
+fn least_height(card: &card::CardText, width: f64) -> Option<f64> {
+    (0..=480)
+        .map(f64::from)
+        .find(|height| fits(card, width, *height) == Ok(true))
+}
+
+#[test]
+fn a_card_shows_its_text_whole_where_no_word_is_wider_and_no_line_under_its_edge() {
+    // Border 2, 16 over and 8 under, a line of 18.75: 44.75, 45 and 6 of air; a kind's line 12.5
+    // more, 57.25; a second line of the name 18.75.
+    assert_eq!(least_height(&card("Shop", "box", None), 100.0), Some(51.0));
+    let container = card("Shop", "container", None);
+    assert_eq!(least_height(&container, 220.0), Some(63.0));
+    let long = card("Online Shop", "box", None);
+    assert_eq!(least_height(&long, 220.0), Some(51.0));
+    assert_eq!(least_height(&long, 80.0), Some(70.0));
+    // "Warehouse" is 80.5 px in the browsers' units: a pixel of it may
+    // be cut, so 79 px show it and 78 do not; 26 px are the card's border and padding.
+    let wide = card("Warehouse", "box", None);
+    assert_eq!(fits(&wide, 105.0, 480.0), Ok(false));
+    assert_eq!(fits(&wide, 106.0, 480.0), Ok(true));
+    // Its kind is cut short, or not: "container", 9 letters of 6 px.
+    assert_eq!(fits(&container, 78.0, 480.0), Ok(false));
+    assert_eq!(fits(&container, 79.0, 480.0), Ok(true));
+    // Text longer than any card scrolls: a card as tall as it may be shows it.
+    let endless = card("Shop", "box", Some(&letters(26).repeat(4)));
+    assert_eq!(least_height(&endless, 100.0), Some(480.0));
+}
+
+#[test]
+fn notes_and_signs_fit_any_size_and_code_that_scrolls_may_need_room_for_a_bar() {
+    let note = with(card("Note", "box", Some("text")), |card| {
+        card.shape = Some("stickyNote".into())
+    });
+    assert_eq!(fits(&note, 10.0, 10.0), Ok(true));
+    let fork = uml(
+        "",
+        "box",
+        serde_json::json!({ "metaclass": "Pseudostate", "kind": "fork" }),
+        None,
+    );
+    assert_eq!(fits(&fork, 10.0, 10.0), Ok(true));
+    // A block of code wider than the card: 72.875 px with its line, 79 with the air; up to 17 px
+    // more under a bar, which only some browsers make room for.
+    let code = card("Shop", "box", Some("```\nlet a_long_line = 1\n```"));
+    assert_eq!(fits(&code, 120.0, 79.0), Ok(false));
+    assert_eq!(
+        fits(&code, 120.0, 80.0),
+        Err("a block of code wider than the card")
+    );
+    assert_eq!(fits(&code, 120.0, 97.0), Ok(true));
+    assert_eq!(least_height(&code, 220.0), Some(80.0));
+    // Said even so: a name too wide shows whole however tall the card.
+    assert_eq!(fits(&code, 40.0, 80.0), Ok(false));
+}
+
+#[test]
+fn a_line_may_break_before_a_bracket_after_most_signs() {
+    // The table Chromium and WebKit share for ASCII, asked of both.
+    let lines = |text: &str| {
+        settled(&mut ClientWidths::new(), eight_a_cluster, |m| {
+            card::css_lines(m, Role::Name, text, 1.0, false)
+        })
+    };
+    for (text, expected) in [
+        ("a>[b", 2),
+        ("f()(x)", 2),
+        ("f(x)", 1),
+        ("a?$b", 2),
+        ("a?\"b", 1),
+        ("a-$b", 1),
+        ("a.b/c", 1),
+    ] {
+        assert_eq!(lines(text), expected, "{text}");
+    }
+}

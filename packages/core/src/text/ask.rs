@@ -17,7 +17,7 @@ use std::cell::RefCell;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::card::{CardText, card_room};
+use super::card::{CardText, card_fits, card_room};
 use super::itemise::{Source, blanks, runs};
 use super::measure::{ClientWidths, Measure};
 use super::roles::{Family, Role};
@@ -50,6 +50,10 @@ enum Ask {
     },
     CardRoom {
         card: Box<CardText>,
+    },
+    CardFits {
+        card: Box<CardText>,
+        size: crate::model::Size,
     },
     Runs {
         role: String,
@@ -97,6 +101,10 @@ fn answer(measure: &Measure, ask: &Ask) -> Result<Value, String> {
         }
         Ask::CardRoom { card } => match card_room(measure, card) {
             Ok(size) => json!({ "width": size.width, "height": size.height }),
+            Err(why) => json!({ "unported": why }),
+        },
+        Ask::CardFits { card, size } => match card_fits(measure, card, *size) {
+            Ok(fits) => json!(fits),
             Err(why) => json!({ "unported": why }),
         },
     })

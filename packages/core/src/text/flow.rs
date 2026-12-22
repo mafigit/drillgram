@@ -74,6 +74,17 @@ fn closes(c: char) -> bool {
     )
 }
 
+/// Whether the browsers may break a line between two characters of ASCII: before an opening bracket
+/// after most signs, after a question mark before all but what closes and a quote. The table
+/// Chromium and WebKit share, asked of both for every pair (2026-12-22).
+fn breaks_between(c: char, next: char) -> bool {
+    match (c, next) {
+        ('?', '$') => true,
+        (c, '(' | '<' | '[' | '{') => "!\"#%&)*+,.:;=>\\]|}~".contains(c),
+        _ => false,
+    }
+}
+
 /// Whether the browsers may break a line before a character after another: before an em dash,
 /// but not after an opening bracket or between two em dashes.
 fn breaks_before(c: char, after: char) -> bool {
@@ -139,10 +150,13 @@ fn pieces(text: &str) -> Vec<Piece> {
             .get(i + 1)
             .and_then(|(_, next)| next.chars().next());
         let ends = last == '\u{200b}'
-            || (breaks_after(last)
-                && next.is_some_and(|next| {
-                    !collapses(next) && !closes(next) && !(last == '\u{2014}' && next == '\u{2014}')
-                }));
+            || next.is_some_and(|next| {
+                breaks_between(last, next)
+                    || (breaks_after(last)
+                        && !collapses(next)
+                        && !closes(next)
+                        && !matches!((last, next), ('\u{2014}', '\u{2014}') | ('?', '"' | '\'')))
+            });
         if ends {
             pieces.push(Piece {
                 blank: blank.take(),
@@ -267,20 +281,43 @@ impl<'r> Joined<'r> {
 /// units, 1/64 px, cut down (measured 2026-12-21, Chromium and WebKit alike: 0.0128 px over the
 /// room fits, 0.016 px over does not).
 pub(super) fn fits(width: f64, room: f64) -> bool {
-    (width * 64.0).floor() / 64.0 <= room
+    cut(width) <= room
+}
+
+/// A length in the browsers' layout units, 1/64 px, cut down.
+pub(super) fn cut(length: f64) -> f64 {
+    (length * 64.0).floor() / 64.0
+}
+
+/// How wide a line is drawn, in the same units: made up to the next (measured 2026-12-22, Chromium
+/// and Firefox: a word of 80.4913 px is 80.5 px wide).
+pub(super) fn up(length: f64) -> f64 {
+    (length * 64.0).ceil() / 64.0
 }
 
 /// How many lines a paragraph's runs take at a width, as the browsers lay them out: broken where
 /// they may break, greedily; a piece too long for a line alone broken between clusters when
-/// `anywhere`, else left one line. Blanks at a line's end hang. At most `most` are counted.
-pub(super) fn lines(
+/// `anywhere`, else left one line. Blanks at a line's end hang. At most `most` are counted. `over`
+/// is made as wide as the widest line that no break makes narrow enough.
+pub(super) fn laid(
     measure: &Measure,
     runs: &[Run],
     width: f64,
     anywhere: bool,
     most: usize,
+    mut over: Option<&mut f64>,
 ) -> Result<usize, Why> {
     let joined = Joined::of(runs);
+    // A line of one piece, or of one cluster of it, is as narrow as it gets.
+    let mut alone = |line: &[(usize, usize)]| -> Result<(), Why> {
+        if let Some(over) = over.as_deref_mut() {
+            let wide = joined.width(measure, line)?;
+            if !fits(wide, width) {
+                *over = over.max(up(wide));
+            }
+        }
+        Ok(())
+    };
     let mut lines = 0;
     let mut line: Vec<(usize, usize)> = Vec::new();
     for piece in pieces(&joined.text) {
@@ -301,6 +338,9 @@ pub(super) fn lines(
             lines += 1;
             line = vec![(piece.start, piece.end)];
         }
+        if !anywhere && line.len() == 1 {
+            alone(&line)?;
+        }
         // A piece too wide alone: broken between clusters, as many as fit on each line, one at least.
         while anywhere && line.len() == 1 && !fits(joined.width(measure, &line)?, width) {
             let (start, end) = line[0];
@@ -309,6 +349,7 @@ pub(super) fn lines(
                 .map(|(at, cluster)| start + at + cluster.len())
                 .collect();
             if ends.len() <= 1 {
+                alone(&line)?;
                 break;
             }
             // The most clusters that fit (widths grow with every cluster), one at least.
@@ -320,6 +361,9 @@ pub(super) fn lines(
                 } else {
                     over = mid;
                 }
+            }
+            if fit == 1 {
+                alone(&[(start, ends[0])])?;
             }
             line = vec![(ends[fit - 1], end)];
             lines += 1;

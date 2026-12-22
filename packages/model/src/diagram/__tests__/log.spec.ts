@@ -5,7 +5,7 @@ import { MAX_LOG, goTo, record, restore, startHistory } from '../history'
 import type { History } from '../history'
 import { changeEntry, moveEntry, replay, restoreEntry } from '../log'
 import type { LogEntry } from '../log'
-import { ROOT_VIEW_ID, emptyWorkspace } from '../workspace'
+import { ROOT_VIEW_ID, emptyWorkspace, parseWorkspace } from '../workspace'
 
 const AT = '2026-01-01T09:00:00.000Z'
 const add = (name: string): WorkspaceEvent => ({ type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'softwareSystem', name })
@@ -103,6 +103,18 @@ describe('restoreEntry', () => {
 })
 
 describe('replay', () => {
+  it('opens a workspace into which two ports on each other were imported: every box is there, no port is inside itself', () => {
+    const port = (id: string, on: string) => ({ id, kind: 'box' as const, name: id, uml: { metaclass: 'Port' as const }, attachedTo: on })
+    const diagram = { level: 'context' as const, elements: [port('Door', 'Hatch'), { id: 'Shop', kind: 'box' as const, name: 'Shop' }, port('Hatch', 'Door')], relationships: [] }
+    const imported: LogEntry = { id: id(), type: 'change', at: AT, event: { type: 'diagramImported', view: ROOT_VIEW_ID, diagram, places: { Shop: { x: 40, y: 40 } } } }
+    const history = replay([imported, { id: id(), type: 'change', at: AT, event: add('Bank') }])
+    expect(names(history)).toEqual(['Door', 'Shop', 'Hatch', 'Bank'])
+    expect(history.log).toHaveLength(2)
+    const workspace = history.states.at(-1)!
+    expect(workspace.model.objects.map((object) => object.parent)).toEqual([undefined, undefined, undefined, undefined])
+    expect(parseWorkspace(JSON.stringify(workspace))).toEqual(workspace)
+  })
+
   it('starts with an empty workspace', () => {
     expect(saved(replay([]))).toEqual(saved(startHistory(emptyWorkspace())))
   })

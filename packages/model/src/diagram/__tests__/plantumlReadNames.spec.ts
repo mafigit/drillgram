@@ -74,11 +74,29 @@ describe('things inside things', () => {
     expect(left).toEqual(['1 box inside a box it holds, kept where it stood first'])
   })
 
+  it('keeps a port and a box where they stood first when the file also says the other way round, and says so', () => {
+    const onHolder = readPlantUml('@startuml\nportin Door {\n  component Shop\n}\ncomponent Shop {\n  portin Door\n}\n@enduml\n')
+    expect(onHolder.diagram.elements).toEqual([expect.objectContaining({ id: 'Door' }), expect.objectContaining({ id: 'Shop', inside: 'Door' })])
+    expect(onHolder.diagram.elements[0]).not.toHaveProperty('attachedTo')
+    expect(onHolder.left).toEqual(['1 port on a box it holds, kept where it stood first'])
+
+    const inPort = readPlantUml('@startuml\ncomponent Shop {\n  portin Door\n}\nportin Door {\n  component Shop\n}\n@enduml\n')
+    expect(inPort.diagram.elements).toEqual([expect.objectContaining({ id: 'Shop' }), expect.objectContaining({ id: 'Door', attachedTo: 'Shop' })])
+    expect(inPort.diagram.elements[0]).not.toHaveProperty('inside')
+    expect(inPort.left).toEqual(['1 box inside a box it holds, kept where it stood first'])
+
+    // Two ports on each other: the second one is on the first; the first again on the second is left out.
+    const ports = readPlantUml('@startuml\nportin Door {\n  portin Hatch\n}\nportin Hatch {\n  portin Door\n}\n@enduml\n')
+    expect(ports.diagram.elements).toEqual([expect.objectContaining({ id: 'Door' }), expect.objectContaining({ id: 'Hatch', attachedTo: 'Door' })])
+    expect(ports.diagram.elements[0]).not.toHaveProperty('attachedTo')
+    expect(ports.left).toEqual(['1 port on a box it holds, kept where it stood first'])
+  })
+
   it('never makes a diagram that is not valid, however the names nest', () => {
     const lines = fc.constantFrom(
       'node A {', 'node B {', 'rectangle "A" as R {', 'package A {', 'package B {', 'state A {', 'state B {', '}', '}',
       'node A', 'node B', '[A]', '(A)', 'usecase "A" as U', 'class A', 'class B', 'state A', 'A --> B', '[A] --> [B]',
-      'participant "A" as P', 'actor A', 'participant A', 'A -> B', 'class "A" as C',
+      'participant "A" as P', 'portin A {', 'portout B {', 'portin C {', 'component C {', 'portin A', 'port B', 'actor A', 'participant A', 'A -> B', 'class "A" as C',
     )
     fc.assert(
       fc.property(fc.array(lines, { maxLength: 12 }), (said) => {

@@ -6241,6 +6241,9 @@ Test: `apps/web/e2e/j187-plantuml-import.spec.ts`
 3. Paste instead a sequence diagram: "Alice" says "hello" to "Bob", "Bob" answers "hi". Press
    "Import diagram", then "Close".
 4. Import "Mermaid" and paste the class diagram of step 1. Press "Import diagram".
+5. In a new workspace import PlantUML and paste a port "Door" with a component "Shop" inside it,
+   and after it the component "Shop" with the port "Door" on it. Press "Import diagram", then
+   "Close". Reload the page.
 
 Expected: PlantUML of any tool is read, each of its UML diagrams in the notation of its kind,
 which PlantUML tells by what the text says (class and object, use case, component and deployment,
@@ -6253,7 +6256,10 @@ refused in words ("C4-PlantUML is not read yet: import the diagram as Mermaid C4
 instead") and the text stays in the field; so is the old activity syntax and any diagram that is
 no UML (`@startmindmap`). The sequence diagram is one of its own, which opens, with the messages
 "hello" and "hi": "2 boxes and 2 messages came in, laid out by Drillgram. Nothing was left out."
-PlantUML pasted under another format is read as PlantUML. What has no place in Drillgram
+PlantUML pasted under another format is read as PlantUML. A box or a port the text puts in or on
+something that stands in or on it stays where it stood first: "Door" comes in at once with "Shop"
+inside, the report says "Left out: 1 port on a box it holds, kept where it stood first.", and
+"Door" is there after the reload. What has no place in Drillgram
 (skinparams, styles of outlines and text, hidden links, ends Drillgram does not draw, ...) is
 counted in the report, never dropped without a word. An agent's `import_diagram`, format
 `plantuml`, answers with the same words (J7).

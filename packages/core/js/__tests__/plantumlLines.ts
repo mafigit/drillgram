@@ -100,6 +100,8 @@ export const PUML_LINES: Record<PumlKind, string[]> = {
     '# business actors and use cases, drawn as plain ones',
     '# line with arrow heads at both ends, drawn with one',
     '# lines with arrow heads at both ends, drawn with one',
+    '# port on a box it holds, kept where it stood first',
+    '# ports on boxes they hold, kept where they stood first',
   ],
   activity: [
     '# arrow label with no step after it',
@@ -259,6 +261,9 @@ export const PUML_SELDOM: string[] = [
   '@startuml\nA -> B : x\nnote "x" as N1\nref over N1 : x\n@enduml',
   // A port named again outside its box, and a stereotype on a note and on a frame of a state diagram.
   '@startuml\ncomponent P {\nport Q\n}\ncomponent Q\n@enduml',
+  // A port on a box that stands in it or on it, whichever the file says first, and boxes between.
+  '@startuml\nport Door {\ncomponent Shop\n}\ncomponent Shop {\nport Door\n}\n@enduml',
+  '@startuml\nport Door {\npackage Street {\ncomponent Shop\n}\n}\ncomponent Shop {\nport Door\n}\nport A\nport B\nport A {\nport B\n}\nport B {\nport A\n}\n@enduml',
   '@startuml\n[*] --> A\nnote "x" as N1\nstate N1 <<foo>>\n@enduml',
   '@startuml\n[*] --> A\nframe F {\n}\nstate F <<foo>>\n@enduml',
   // What a pattern is close to: a pulse with a point and no digit, two words of a direction run together, an extension point with no label.

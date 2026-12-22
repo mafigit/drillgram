@@ -5628,23 +5628,12 @@ describe('import_diagram: a diagram as text or another tool\'s file brought onto
    * below; the reference takes a function for a place, and on some of them never comes back.
    */
   const namedAsAll = (name: unknown) => typeof name === 'string' && (name.replace(/[^A-Za-z0-9_]/g, '') in {})
-  /** Whether a port stands on a box inside it: there the reference walks until its memory is full (src/imported.rs holds that the core leaves it). */
-  const inCircles = (elements: readonly { id: string; inside?: string; attachedTo?: string }[]) => {
-    const around = new Map(elements.map((one) => [one.id, one.inside ?? one.attachedTo]))
-    return elements.some(({ id }) => {
-      const way = new Set<string>()
-      let at: string | undefined = id
-      for (; at !== undefined && !way.has(at); at = around.get(at)) way.add(at)
-      return at !== undefined
-    })
-  }
   /** Texts too large for the engine to lay out while many are compared: it takes seconds for some thirty cards. */
   const fits = ([format, text]: readonly [string, string], seldom: boolean) => {
     const read = format === 'xmi' ? core.imports.xmi(text, false) : core.imports.read(format, text)
     if ('unported' in read) return seldom
     if (!('read' in read)) return true
-    const { elements, layout, interaction } = read.read.diagram as { elements: { id: string; name: string; inside?: string; attachedTo?: string }[]; layout?: unknown; interaction?: unknown }
-    if (inCircles(elements)) return false
+    const { elements, layout, interaction } = read.read.diagram as { elements: { inside?: string }[]; layout?: unknown; interaction?: unknown }
     if (JSON.stringify(read.read.diagram).match(/"(?:id|name)":"[^"]*"/g)?.some((one) => namedAsAll(one.slice(one.indexOf(':') + 2, -1)))) return false
     const placed = layout !== undefined || interaction !== undefined || ('places' in read.read && Object.keys(read.read.places).length > 0)
     return placed ? elements.length < 60 : elements.filter((one) => one.inside === undefined).length <= BOXES_PER_IMPORT

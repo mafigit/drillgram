@@ -43,6 +43,9 @@ const imported = (view: string, elements: object[], relationships: object[] = []
   ({ type: 'diagramImported', view, diagram: { level: 'container', elements, relationships, ...more } }) as WorkspaceEvent
 const el = (id: string, kind: string, name: string, extra: object = {}) => ({ id, kind, name, ...extra })
 
+/** A port of UML on a box. */
+const stuckPort = (id: string, on: string, extra: object = {}) => el(id, 'box', id.toUpperCase(), { attachedTo: on, uml: { metaclass: 'Port' }, ...extra })
+
 /** A sequence diagram "Order" beside the Overview of boxes A, B and C, its lifelines, with a message each way. */
 const ordered = (...more: object[]): Workspace =>
   played(
@@ -1383,6 +1386,16 @@ export const CRAFTED: Crafted[] = [
     workspace: played(added('landscape', 'box', 'A')),
     event: { type: 'constraintAdded', view: 'landscape', object: 'A', specification: 'x'.repeat(90) } as WorkspaceEvent,
   },
+  // Ports on a box that stands in or on them, as PlantUML's reader made them once: on nothing, in old logs.
+  ...(
+    [
+      ['a port on a box inside it', [stuckPort('p', 'b'), el('b', 'box', 'B', { inside: 'p' }), stuckPort('q', 'b')]],
+      ['two ports on each other', [stuckPort('p', 'q'), stuckPort('q', 'p'), el('b', 'box', 'B', { inside: 'q' })]],
+      ['a port on a box far inside it', [stuckPort('p', 'c', { inside: 'o' }), el('o', 'box', 'O'), el('b', 'box', 'B', { inside: 'p' }), el('c', 'box', 'C', { inside: 'b' })]],
+      ['a port of SysML on a part inside it', [el('p', 'box', 'P', { attachedTo: 'b', sysml: { metaclass: 'PortUsage' } }), el('b', 'box', 'B', { inside: 'p', sysml: { metaclass: 'PartUsage' } })]],
+      ['a port on a port on a box inside the first, and one that is no way round', [stuckPort('p', 'q'), stuckPort('q', 'b'), el('b', 'box', 'B', { inside: 'p' }), el('c', 'box', 'C'), stuckPort('r', 'c')]],
+    ] as [string, object[]][]
+  ).map(([why, elements]) => ({ why: `${why}: it stands on nothing, and all the boxes come in`, workspace: played(added('landscape', 'box', 'A')), event: imported('landscape', elements, [{ from: 'b', to: 'p' }]) })),
   {
     why: 'an interaction naming a lifeline of the diagram twice, the second a value lifeline: one object in the reference, both drawn as values',
     workspace: ordered(),

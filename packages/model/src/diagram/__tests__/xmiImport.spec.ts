@@ -9,6 +9,7 @@ import {
   diagramFormats,
   elementHas,
   getDiagramFormat,
+  portsOnThemselves,
   xmiFormat,
   xmiReportText,
 } from '../../index'
@@ -379,8 +380,12 @@ describe('XMI of any diagram read back', () => {
         referred,
       })
       .map(({ elements, relationships, title, level, notation, frame, frames, interaction, referred }) => {
-        // What validateDiagram asks: a port stuck on another box, not one standing inside itself.
-        const boxes = elements.map((one) => (one.attachedTo !== undefined && elements.find((other) => other.id === one.attachedTo)?.shape === 'stickyNote' ? { ...one, attachedTo: undefined } : one)).map((one) => defined(one))
+        // What validateDiagram asks: a port stuck on another box, not one standing in or on it.
+        const freed = (one: DiagramElement, _: number, all: DiagramElement[]): DiagramElement => {
+          const { attachedTo, ...free } = one
+          return attachedTo !== undefined && portsOnThemselves(all).has(one.id) ? free : one
+        }
+        const boxes = elements.map((one) => (one.attachedTo !== undefined && elements.find((other) => other.id === one.attachedTo)?.shape === 'stickyNote' ? { ...one, attachedTo: undefined } : one)).map((one) => defined(one)).map(freed)
         const ends = new Set([...boxes.map((one) => one.id), ...(frame ? ['frame'] : [])])
         return defined({
           level,

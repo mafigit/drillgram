@@ -50,6 +50,23 @@ test('J187 A PlantUML class diagram comes in as it is written, read off the page
   expect(consoleErrors).toEqual([])
 })
 
+/** The component inside the port, and then the port on the component: one of the two cannot be. */
+const DOOR = '@startuml\nport Door {\n  component Shop\n}\ncomponent Shop {\n  port Door\n}\n@enduml'
+
+test('J187 A port that PlantUML puts on a box inside that port comes in at once, where it stood first, and the report says so', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.openImport('PlantUML')
+  await page.keyboard.insertText(DOOR)
+  await page.getByRole('button', { name: 'Import diagram' }).click()
+  expect(await editor.closeImportReport('PlantUML')).toBe('2 boxes came in, laid out by Drillgram. Left out: 1 port on a box it holds, kept where it stood first.')
+  await expect(editor.element('Door')).toBeVisible()
+
+  // The diagram is stored, and the app opens with it.
+  await page.reload()
+  await expect(editor.element('Door')).toBeVisible()
+  expect(consoleErrors).toEqual([])
+})
+
 test('J187 A PlantUML sequence diagram is a sequence diagram of its own; C4-PlantUML is refused in words; PlantUML pasted as Mermaid is read as PlantUML', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   const field = await editor.openImport('PlantUML')

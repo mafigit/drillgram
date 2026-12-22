@@ -13,6 +13,19 @@ import Testing
     #expect(shown.crumbs.map(\.label) == ["Overview"])
   }
 
+  /// What stands around the view is the session's (`session_shown`): its name, its title, the way
+  /// down, what the lens leaves out.
+  @Test func whatStandsAroundTheViewIsTheSessions() async throws {
+    let session = try await Session.open(Core.loadExample())
+    let overview = try await session.shown()
+    #expect(overview.name == "Overview")
+    #expect(overview.title == "System Landscape View: Overview")
+    #expect(overview.hidden.isEmpty)
+    let inside = try await session.open(view: "view-1")
+    #expect(inside.name == "Shop API: Checkout")
+    #expect(inside.crumbs.map(\.label) == ["Overview", "Web Shop", "Shop API"])
+  }
+
   @Test func aDrillGoesThroughTheSessionIntoTheViewInsideTheBox() async throws {
     let session = try await Session.open(Core.loadExample())
     let shown = try await session.open(inside: "WebShop")

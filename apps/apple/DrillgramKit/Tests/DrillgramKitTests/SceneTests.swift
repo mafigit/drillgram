@@ -92,6 +92,16 @@ import Testing
       #expect(scene.hit(point) == scene.hitByLookingAtEverything(point))
     }
   }
+
+  /// Cards and lines are the core's scene's, matched by the ids it gives: a line of the view by
+  /// its connection's id, a lifted one as `lifted <from> <to>`, a line to the frame with none.
+  @Test func cardsAndLinesAreTheScenesByTheirIds() throws {
+    let scene = Scene(workspace: try Core.loadExample(), view: "inside-WebShop", faces: faces, icons: nil)
+    #expect(scene.failure == nil)
+    #expect(scene.route(id: "lifted ShopAPI ProductDatabase") != nil)
+    for line in scene.lines { #expect(scene.route(id: line.id)?.points == line.points, "\(line.id) runs along its route") }
+    #expect(scene.cards.contains { $0.id == "ShopAPI" })
+  }
 }
 
 /// How far a point is from the border of a rectangle (0 on it).

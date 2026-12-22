@@ -17,7 +17,7 @@ fn apply_loads_an_example_as_the_web_does() {
 
 #[test]
 fn every_function_of_the_web_is_there() {
-    for name in ["apply", "roundtrip", "replay", "parse_history", "ported", "history_open", "history_adopt", "history_fork", "history_free", "history_do", "history_view", "history_kept", "drill_down", "breadcrumb", "read_workspace_file", "scene_of_view", "lines_of_view", "box_shape", "text_layout", "text_roles", "display_list", "plain_lines", "session_open", "session_set", "session_state", "session_shown", "session_tool", "session_tools", "session_kept", "session_free", "tutorial_step", "open_view"] {
+    for name in ["apply", "roundtrip", "replay", "parse_history", "ported", "history_open", "history_adopt", "history_fork", "history_free", "history_do", "history_view", "history_kept", "drill_down", "breadcrumb", "read_workspace_file", "scene_of_view", "lines_of_view", "box_shape", "text_layout", "text_roles", "display_list", "plain_lines", "session_open", "session_set", "session_state", "session_shown", "session_tool", "session_tools", "session_kept", "session_free", "tutorial_step"] {
         let answer: Value = serde_json::from_str(&ask(name, "{}")).unwrap_or(Value::Null);
         assert!(answer.is_object() || answer.is_array(), "{name} answers JSON");
         assert_ne!(answer.get("error").and_then(Value::as_str), Some(&*format!("no function {name}")), "{name} is known");
@@ -179,18 +179,8 @@ fn a_session_runs_the_agents_tools_and_is_let_go_of_as_the_web_asks() {
     assert_eq!(asked("session_state", json!({ "handle": handle }))["error"], format!("no session {handle}"));
 }
 
-/// A session hands out the history's workspace and the view asked for (`session_state`); what it
-/// draws is that view opened in it (`Session::opened`). `open_view` opens it alike for the app.
+/// What stands around a view is the session's (`session_shown`): the wrapper opens no view of its own.
 #[test]
-fn open_view_opens_a_view_in_a_workspace_as_a_session_opens_it() {
-    let workspace = example_workspace();
-    let made = asked("open_view", json!({ "workspace": workspace, "view": "inside-Customer" }));
-    assert_eq!(made["viewId"], "inside-Customer", "{made:.300}");
-    let views = made["workspace"]["views"].as_array().unwrap();
-    assert!(views.iter().any(|v| v["id"] == "inside-Customer" && v["scope"] == "Customer"), "the view inside Customer is made");
-    let stored = asked("open_view", json!({ "workspace": workspace, "view": "inside-WebShop" }));
-    assert_eq!(stored["viewId"], "inside-WebShop");
-    let gone = asked("open_view", json!({ "workspace": workspace, "view": "gone" }));
-    assert_eq!(gone["viewId"], "landscape", "a view that is not there is the Overview, as `Session::opened` has it");
-    assert!(asked("open_view", json!({ "view": "landscape" }))["error"].is_string());
+fn the_wrapper_opens_no_view_of_its_own() {
+    assert_eq!(ask("open_view", "{}"), r#"{"error":"no function open_view"}"#);
 }

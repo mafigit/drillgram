@@ -14,8 +14,8 @@ follows it. The app does not use the core yet for what it shows: it runs it besi
 ## Beside the model in the web app (#111)
 
 Where the build says `VITE_CORE_BESIDE=1` (the builds the journeys run against, `e2e/serve` and
-`e2e/serve-browser`, and `pnpm dev`), the web app loads the core (`src/lib/coreLoad.ts`) and the
-editor's log (`lib/workspaceLog.ts`) takes its functions of the log from `src/lib/coreBeside.ts`:
+`e2e/serve-browser`, and `pnpm dev`), the web app loads the core's small build ([below](#two-builds),
+`src/lib/coreLoad.ts`) and the editor's log (`lib/workspaceLog.ts`) takes its functions of the log from `src/lib/coreBeside.ts`:
 each `changeEntry`, `commentEntry`, `moveEntry`, `restoreEntry` and `replay` runs in the model
 and on the core's copy of the same history (`histories` in `js/index.ts`: histories the core keeps
 by handle, `src/histories.rs`; a history the model made without it is adopted, its log applied
@@ -43,7 +43,9 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
 
 ## The checks (`pnpm --filter @drillgram/core test`)
 
-1. `cargo test`: the Rust tests, in `src/`.
+1. `cargo test`: the Rust tests, in `src/`, of both builds ([below](#two-builds)). Of the specs those of
+   what both builds answer run on each (`BOTH` in `vitest.config.ts`: the projects `full` and
+   `small`; one alone: `vitest run --project small`), the others on the full one.
 2. `pnpm corpus:record`: runs the model's own tests with `applyEvent` wrapped and writes every
    (workspace, event) it saw to `corpus/out/` (about 24,000 cases, 170 MB, ten seconds). Not
    committed: it is recorded on every run, so it follows the model's tests. The model's property
@@ -1247,12 +1249,55 @@ What it costs (2026-12-22): the core's WebAssembly grows by 1.04 MB, compressed 
 client that asks the core needs no more. Both take the same time: 15 cards with 18 lines 0.3 s, 25
 with 30 2.6 s, 40 with 48 15 s, the core within 2 % of the engine's own module.
 
+## Two builds
+
+The core is built twice (`bin/build`), from one source with one Cargo feature, `full`, which is on
+unless left out:
+
+| | `cargo build …` | In it | whole | gzip | brotli |
+|---|---|---|---|---|---|
+| `pkg/drillgram_small.wasm` (`loadSmallCore`, `@drillgram/core/small.wasm`) | `--no-default-features` | events applied, histories, a workspace's log, its files, drilling and the breadcrumb | 1.95 MB | 588 kB | 438 kB |
+| `pkg/drillgram_core.wasm` (`loadCore`, `@drillgram/core/core.wasm`) | | everything; the Apple apps link this one | 10.08 MB | 3,011 kB | |
+
+The small one is what the web app is to load at once when it runs on the core (stage 3). It has a
+budget (`js/__tests__/small.spec.ts`: 620 kB with gzip, 2,050 whole, which also keeps it below the 2
+MiB the offline copy takes of a file), and the spec names its functions one by one.
+
+- **What is where.** A module with `#[cfg(feature = "full")]` in `src/lib.rs` is in the full build
+  alone, one without in both, so it may use none that has it: `cargo check --no-default-features`
+  says so. `src/boundary.rs` holds the crossing and the functions of both, `src/wasm.rs` those of the
+  full build; in `js/index.ts` that is `SmallCore`, and `Core`, which extends it. A new function goes
+  into `wasm.rs` and `Core` unless a change of a workspace needs it before anything is shown.
+- **A crate** only the full build uses is `optional`, and named in `full`.
+- Clippy for both: `cargo clippy --all-targets --locked`, and again with `--no-default-features`.
+
+What the full build is made of, measured on 2026-12-22 by building it with one part left out, its
+functions and what only they reach (kB whole, kB with gzip; of 9,497 and 3,162, for these were built as
+`cdylib` alone, which packs a little worse). Parts share code, so they do not add up exactly:
+
+| Left out | whole | gzip |
+|---|---|---|
+| the session and the agent's tools, the tutorials' too | 2,012 | 624 |
+| and with them scenes, display lists and text with its fonts | 3,726 | 1,208 |
+| readers of the import (`src/import/`) | 1,383 | 473 |
+| the tutorials (`src/tutorial/`, `session/lesson.rs`) | 977 | 293 |
+| the layout engine with what arranges by it | 892 | 320 |
+| OCL | 500 | 172 |
+| SysML's text | 430 | 150 |
+| working together (`src/room/`) | 332 | 77 |
+| workspaces without a server (`src/keeping/`) | 260 | 75 |
+| the log's client; of the small build | 131; 138 | 32; 38 |
+| the examples; of the small build | 23; 120 | 7; 26 |
+
+No part of the small build is worth a feature of its own by these numbers, and none of what is left
+out is asked for before a workspace is shown. What later loads hold (the full build in a worker, or a
+third one) is to be decided by a measurement when they come.
+
 **Size and speed** (2026-12-22). `opt-level = "s"`, in the iPad's build too. `"z"` made the module
 7.96 MB instead of 9.37 (2.33 compressed with gzip) and slower, the least of seven runs each: 4,000
 events applied 170 ms instead of 132, a flowchart of 4,000 lines read 67 instead of 36, 1,500 SysML
-definitions read 298 instead of 169. The app that ships holds none of the core yet; its size is
-looked at again when it does. The builds of the journeys and of development keep it offline as one
-file: past 16 MiB (`maximumFileSizeToCacheInBytes`, `apps/web/vite.config.ts`) they fail.
+definitions read 298 instead of 169. The app that ships holds none of the core yet; the builds of the
+journeys and of development hold the small one, offline too.
 
 ## What the apps ask besides the log (#115)
 
@@ -1381,8 +1426,9 @@ and marked, blocks whole, now and then one the core does not read), above a floo
 
 ## Build
 
-`bin/build` (`pnpm --filter @drillgram/core build:core`) compiles `pkg/drillgram_core.wasm`;
-`bin/build test` runs the Rust tests first. Rust as in `mise.toml`. The crossing is the engine's:
-text in, text out (`src/wasm.rs`, `js/index.ts`), no generated glue. In the check's image the
+`bin/build` (`pnpm --filter @drillgram/core build:core`) compiles `pkg/drillgram_small.wasm` and
+`pkg/drillgram_core.wasm` ([Two builds](#two-builds)); `bin/build test` runs the Rust tests of both
+first. Rust as in `mise.toml`. The crossing is the engine's:
+text in, text out (`src/boundary.rs`, `src/wasm.rs`, `js/index.ts`), no generated glue. In the check's image the
 core is built in a stage of its own and `DRILLGRAM_CORE_PREBUILT=1` only checks it is there;
 the crates' licences come from `DRILLGRAM_CORE_CRATES` ([licences.md](licences.md)). The Apple apps link it in as a static library through `apps/apple/core` ([apple.md](apple.md)).

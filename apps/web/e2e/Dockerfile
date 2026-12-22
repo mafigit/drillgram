@@ -30,7 +30,10 @@ COPY packages/core/src src
 COPY packages/core/fonts fonts
 # The cases the server's check of icons shares, which the core's must answer alike.
 COPY apps/server/internal/icons/testdata/svg.json /src/apps/server/internal/icons/testdata/
-RUN cargo test --locked && cargo build --release --locked --target wasm32-unknown-unknown
+# Both builds, as packages/core/bin/build makes them: the small one the web app loads, the full one.
+RUN cargo test --locked && cargo test --locked --no-default-features
+COPY packages/core/bin/build bin/
+RUN bin/build
 RUN cargo metadata --format-version 1 --locked --offline > /core-crates.json
 
 # The server: its format, `go vet` and its tests against a PostgreSQL of its own, then the
@@ -83,7 +86,7 @@ RUN npm install -g "$(node -p 'require("./package.json").packageManager')" \
 COPY . .
 COPY --from=engine /src/packages/layout/target/wasm32-unknown-unknown/release/tidy_layout.wasm packages/layout/pkg/
 COPY --from=engine /crates.json /crates.json
-COPY --from=core /src/packages/core/target/wasm32-unknown-unknown/release/drillgram_core.wasm packages/core/pkg/
+COPY --from=core /src/packages/core/pkg packages/core/pkg
 COPY --from=core /core-crates.json /core-crates.json
 ENV DRILLGRAM_CRATES=/crates.json DRILLGRAM_CORE_CRATES=/core-crates.json
 COPY --from=server /go-modules.tsv /go-modules.tsv

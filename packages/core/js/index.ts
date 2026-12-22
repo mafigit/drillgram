@@ -300,7 +300,11 @@ export interface CoreLayout {
   arrange(request: ArrangeRequest): ArrangeResponse | { unported: string }
 }
 
-export interface Core {
+/**
+ * What every build of the core answers, the small one too (`loadSmallCore`): events applied,
+ * histories, a workspace's log, its files and the way between its views.
+ */
+export interface SmallCore {
   /** The workspace after an event. `request` may be the JSON text of `{ workspace, event }` already. */
   apply(request: { workspace: Workspace; event: WorkspaceEvent } | string): CoreAnswer
   /** A workspace read and written again: what the core keeps of it, as text. */
@@ -320,6 +324,10 @@ export interface Core {
   histories: CoreHistories
   /** The client of a workspace's log on the server (`WorkspaceLog`, #120); js/workspaceLog.ts is its class on top. */
   logs: CoreLogs
+}
+
+/** What the full build answers. */
+export interface Core extends SmallCore {
   /** Workspaces kept without a server (`browserServer`, `folderServer`, #120); js/keeping.ts has them on top. */
   keeping: CoreKeeping
   /** Working together: who is told what, and which way (`liveSharing`, `hostSharing`, `joinSharing`, the room; #120); js/room.ts has them on top. */
@@ -941,7 +949,8 @@ export class CoreError extends Error {
   }
 }
 
-interface CoreExports {
+/** The functions of the small build's module (src/boundary.rs). */
+interface SmallExports {
   memory: WebAssembly.Memory
   alloc(length: number): number
   dealloc(pointer: number, length: number): void
@@ -965,6 +974,10 @@ interface CoreExports {
   log_state(pointer: number, length: number): bigint
   log_free(pointer: number, length: number): bigint
   log_kept(pointer: number, length: number): bigint
+}
+
+/** The functions of the full build's module: those and src/wasm.rs's. */
+interface CoreExports extends SmallExports {
   keep_ask(pointer: number, length: number): bigint
   keep_rule(pointer: number, length: number): bigint
   keep_copy(pointer: number, length: number): bigint
@@ -1011,14 +1024,20 @@ interface CoreExports {
   layout_arrange(pointer: number, length: number): bigint
 }
 
-/**
- * Start the core from its `.wasm` file: the bytes, or a `fetch` of it. In the web app:
- * `loadCore(fetch(new URL('@drillgram/core/core.wasm', import.meta.url)))`.
- */
-export async function loadCore(source: BufferSource | Response | PromiseLike<Response>): Promise<Core> {
+/** The bytes of a `.wasm` file, or a `fetch` of it. */
+export type CoreSource = BufferSource | Response | PromiseLike<Response>
+
+/** The way across to a core: its functions, and a request and its answer as text. */
+interface Crossing<Exports> {
+  core: Exports
+  ask(call: (pointer: number, length: number) => bigint, request: unknown): string
+  answered<T>(text: string): T
+}
+
+async function crossingTo<Exports extends SmallExports>(source: CoreSource): Promise<Crossing<Exports>> {
   const bytes = source instanceof ArrayBuffer || ArrayBuffer.isView(source) ? source : await (await source).arrayBuffer()
   const { instance } = await WebAssembly.instantiate(bytes as BufferSource)
-  const core = instance.exports as unknown as CoreExports
+  const core = instance.exports as unknown as Exports
   const encoder = new TextEncoder()
   const decoder = new TextDecoder()
 
@@ -1042,6 +1061,61 @@ export async function loadCore(source: BufferSource | Response | PromiseLike<Res
     if (typeof answer === 'object' && answer !== null && 'error' in answer && typeof answer.error === 'string') throw new CoreError(answer.error)
     return answer as T
   }
+
+  return { core, ask, answered }
+}
+
+function smallCore({ core, ask, answered }: Crossing<SmallExports>): SmallCore {
+  return {
+    apply: (request) => answered<CoreAnswer>(ask(core.apply, request)),
+    roundtrip: (workspace) => {
+      const text = ask(core.roundtrip, workspace)
+      answered<unknown>(text)
+      return text
+    },
+    ported: () => answered<string[]>(ask(core.ported, '')),
+    replay: (request) => answered<HistoryAnswer>(ask(core.replay, request)),
+    parseHistory: (text) => answered<HistoryAnswer>(ask(core.parse_history, text)),
+    drillDown: (request) => answered<DrillAnswer>(ask(core.drill_down, request)),
+    breadcrumb: (request) => answered<Crumb[]>(ask(core.breadcrumb, request)),
+    readWorkspaceFile: (text) => answered<WorkspaceFileAnswer>(ask(core.read_workspace_file, text)),
+    histories: {
+      open: (base) => answered<{ handle: number }>(ask(core.history_open, base === undefined ? {} : { base })).handle,
+      adopt: (history) => {
+        const answer = answered<{ handle: number } | { unported: string } | { odd: string }>(ask(core.history_adopt, history))
+        return 'handle' in answer ? answer.handle : answer
+      },
+      fork: (handle) => answered<{ handle: number }>(ask(core.history_fork, { handle })).handle,
+      free: (handle) => void answered<object>(ask(core.history_free, { handle })),
+      apply: (handle, operation) => answered<OperationAnswer>(ask(core.history_do, { handle, ...operation })),
+      view: (handle, from = 0) => answered<HistoryView>(ask(core.history_view, { handle, from })),
+      kept: () => answered<{ kept: number }>(ask(core.history_kept, '')).kept,
+    },
+    logs: {
+      open: (start) => answered(ask(core.log_open, start)),
+      give: (log, input) => answered<LogAnswer>(ask(core.log_give, { log, input })),
+      state: (log, at) => answered<Workspace>(ask(core.log_state, { log, at })),
+      free: (log) => void answered<object>(ask(core.log_free, { log })),
+      kept: () => answered<{ kept: number }>(ask(core.log_kept, '')).kept,
+    },
+  }
+}
+
+/**
+ * Start the core from the small build's `.wasm` file (`@drillgram/core/small.wasm`), a fifth of the
+ * full one, or from the full one's.
+ */
+export async function loadSmallCore(source: CoreSource): Promise<SmallCore> {
+  return smallCore(await crossingTo<SmallExports>(source))
+}
+
+/**
+ * Start the core from its `.wasm` file, the full build's (`@drillgram/core/core.wasm`): the bytes,
+ * or a `fetch` of it.
+ */
+export async function loadCore(source: CoreSource): Promise<Core> {
+  const crossing = await crossingTo<CoreExports>(source)
+  const { core, ask, answered } = crossing
 
   // The rounds of src/text/ask.rs: ask; where the core needs widths of runs, measure them and ask again.
   type Laid = { answers: unknown[] } | { needs: [TextRole, string][] }
@@ -1114,37 +1188,7 @@ export async function loadCore(source: BufferSource | Response | PromiseLike<Res
 
   return {
     text,
-    apply: (request) => answered<CoreAnswer>(ask(core.apply, request)),
-    roundtrip: (workspace) => {
-      const text = ask(core.roundtrip, workspace)
-      answered<unknown>(text)
-      return text
-    },
-    ported: () => answered<string[]>(ask(core.ported, '')),
-    replay: (request) => answered<HistoryAnswer>(ask(core.replay, request)),
-    parseHistory: (text) => answered<HistoryAnswer>(ask(core.parse_history, text)),
-    drillDown: (request) => answered<DrillAnswer>(ask(core.drill_down, request)),
-    breadcrumb: (request) => answered<Crumb[]>(ask(core.breadcrumb, request)),
-    readWorkspaceFile: (text) => answered<WorkspaceFileAnswer>(ask(core.read_workspace_file, text)),
-    histories: {
-      open: (base) => answered<{ handle: number }>(ask(core.history_open, base === undefined ? {} : { base })).handle,
-      adopt: (history) => {
-        const answer = answered<{ handle: number } | { unported: string } | { odd: string }>(ask(core.history_adopt, history))
-        return 'handle' in answer ? answer.handle : answer
-      },
-      fork: (handle) => answered<{ handle: number }>(ask(core.history_fork, { handle })).handle,
-      free: (handle) => void answered<object>(ask(core.history_free, { handle })),
-      apply: (handle, operation) => answered<OperationAnswer>(ask(core.history_do, { handle, ...operation })),
-      view: (handle, from = 0) => answered<HistoryView>(ask(core.history_view, { handle, from })),
-      kept: () => answered<{ kept: number }>(ask(core.history_kept, '')).kept,
-    },
-    logs: {
-      open: (start) => answered(ask(core.log_open, start)),
-      give: (log, input) => answered<LogAnswer>(ask(core.log_give, { log, input })),
-      state: (log, at) => answered<Workspace>(ask(core.log_state, { log, at })),
-      free: (log) => void answered<object>(ask(core.log_free, { log })),
-      kept: () => answered<{ kept: number }>(ask(core.log_kept, '')).kept,
-    },
+    ...smallCore(crossing),
     keeping: {
       ask: (request) => answered<WorkStep>(ask(core.keep_ask, request)),
       first: (start) => answered(ask(core.keep_rule, { op: 'first', ...start })),

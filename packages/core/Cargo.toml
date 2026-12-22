@@ -9,6 +9,19 @@ publish = false
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+default = ["full"]
+# All of the core: what the Apple apps link and the tests run on. Without it (`--no-default-features`)
+# the small build the web app is to load at once: events, histories, a workspace's log and files.
+full = [
+  "dep:libm",
+  "dep:pulldown-cmark",
+  "dep:rustybuzz",
+  "dep:tidy-layout",
+  "dep:unicode-normalization",
+  "dep:unicode-segmentation",
+]
+
 [dependencies]
 indexmap = { version = "2", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
@@ -16,15 +29,15 @@ serde = { version = "1", features = ["derive"] }
 # float_roundtrip: a number is read back exactly as it was written.
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 # libm: sin and cos computed alike on every target (native, wasm, iOS), as fdlibm computes them.
-libm = "0.2"
-rustybuzz = { version = "0.20", default-features = false, features = ["std"] }
-unicode-segmentation = "1"
+libm = { version = "0.2", optional = true }
+rustybuzz = { version = "0.20", default-features = false, features = ["std"], optional = true }
+unicode-segmentation = { version = "1", optional = true }
 # Markdown read as markdown-it reads it, for the plain lines of a card's text (`plainLines`, #116).
-pulldown-cmark = { version = "0.13", default-features = false }
-unicode-normalization = { version = "0.1", default-features = false }
+pulldown-cmark = { version = "0.13", default-features = false, optional = true }
+unicode-normalization = { version = "0.1", default-features = false, optional = true }
 # The layout engine (MPL-2.0, a git submodule): called, never copied (docs/agents/layout-engine.md).
 # Without its feature `wasm-exports`, whose functions are named as the core's own.
-tidy-layout = { path = "../layout", default-features = false }
+tidy-layout = { path = "../layout", default-features = false, optional = true }
 
 # "s" and not "z", which makes it a sixth smaller and up to twice as slow (docs/agents/core.md).
 [profile.release]

@@ -4,7 +4,7 @@
 // and makes a `History` of what the core shows. The protocol is in docs/agents/core.md.
 import type { ChangeAuthor, CommentEvent, CommentThread, History, LogEntry, LoggedEvent, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { CoreError } from './index'
-import type { Core, CoreLogs, LogAnswer, LogInput, LogOutput, LogProblem, LogShown, Splice, WorkspaceChange } from './index'
+import type { CoreLogs, LogAnswer, LogInput, LogOutput, LogProblem, LogShown, SmallCore, Splice, WorkspaceChange } from './index'
 
 export type { LogProblem } from './index'
 
@@ -78,7 +78,7 @@ export class WorkspaceLog {
   private freed = false
 
   private constructor(
-    core: Core,
+    core: SmallCore,
     private deps: LogDeps,
     opened: { log: number; shown: LogShown; writing: boolean; looking: boolean },
     waiting: LogEntry[],
@@ -93,7 +93,7 @@ export class WorkspaceLog {
   }
 
   /** Reads the server's log and takes up what a reload left unwritten. */
-  static async open(core: Core, deps: LogDeps): Promise<WorkspaceLog> {
+  static async open(core: SmallCore, deps: LogDeps): Promise<WorkspaceLog> {
     const { head, entries } = await deps.server.read(0)
     const waiting = deps.outbox.load()
     const opened = core.logs.open({ ...(deps.who !== undefined && { who: deps.who }), head, entries, ...(waiting && { waiting }) })

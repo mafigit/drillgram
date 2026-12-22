@@ -200,6 +200,7 @@ pub fn value_string(value: &serde_json::Value) -> String {
 
 /// `/[\p{L}\p{N}]/u`: Rust's alphanumeric characters less those that are letters for the alphabet's
 /// order alone: marks, and letters in circles and squares, which are symbols.
+#[cfg(feature = "full")]
 pub(crate) fn is_letter_or_number(c: char) -> bool {
     let symbol = matches!(
         c,

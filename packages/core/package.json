@@ -7,7 +7,8 @@
   "exports": {
     ".": "./js/index.ts",
     "./canonical": "./js/canonical.ts",
-    "./core.wasm": "./pkg/drillgram_core.wasm"
+    "./core.wasm": "./pkg/drillgram_core.wasm",
+    "./small.wasm": "./pkg/drillgram_small.wasm"
   },
   "types": "./js/index.ts",
   "scripts": {

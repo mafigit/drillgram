@@ -1,6 +1,6 @@
 import { changeEntry as modelChange, commentEntry as modelComment, moveEntry as modelMove, replay as modelReplay, restoreEntry as modelRestore, startHistory, emptyWorkspace, undoFloor } from '@drillgram/model'
 import type { ChangeAuthor, CommentEvent, History, LogEntry, WorkspaceEvent } from '@drillgram/model'
-import type { Core, HistoryOperation, HistoryView } from '@drillgram/core'
+import type { HistoryOperation, HistoryView, SmallCore } from '@drillgram/core'
 import type { canonical as Canonical, firstDifference as FirstDifference } from '@drillgram/core/canonical'
 
 // The core in Rust beside the TypeScript code (#111, stage 3 of #105): every history the editor's
@@ -16,7 +16,7 @@ export const DIFFERS = 'drillgram core differs:'
  * The core, with how its answers are compared. Both come in with it (`lib/coreLoad.ts`), so that
  * a build without the core, the one that is shipped, holds nothing of it.
  */
-export type CoreToCompare = Core & { canonical: typeof Canonical; firstDifference: typeof FirstDifference }
+export type CoreToCompare = SmallCore & { canonical: typeof Canonical; firstDifference: typeof FirstDifference }
 
 let core: CoreToCompare | undefined
 /** Only while a core is beside the model. */

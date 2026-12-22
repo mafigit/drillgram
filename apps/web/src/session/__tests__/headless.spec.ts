@@ -376,6 +376,22 @@ describe('a session with no editor (#114)', () => {
       expect(store.history.value.log).toHaveLength(log + 1)
     })
 
+    it('says so when the diagram did change while it was arranged, or another view was opened', async () => {
+      const store = memoryStore(emptyWorkspace())
+      const session = openSession(store)
+      let meanwhile = async () => {}
+      const editor = sessionEditor(session, { ...platform, engine: () => engine, arrange: async (request) => (await meanwhile(), engine.arrange(request)) })
+      const call = async (name: string, args: Record<string, unknown> = {}) => runAgentTool(await parseAgentTool({ name, args }), editor, new AbortController().signal)
+      const shop = (await call('add_box', { name: 'Shop', kind: 'softwareSystem', at: { x: 0, y: 0 } }))['id'] as string
+      const buyer = (await call('add_box', { name: 'Buyer', kind: 'person', at: { x: 900, y: 700 } }))['id'] as string
+      await call('add_relationship', { from: buyer, to: shop, label: 'Buys from' })
+      meanwhile = async () => store.dispatch({ type: 'objectRenamed', object: shop, name: 'Bookshop' })
+      await expect(call('arrange_diagram')).rejects.toThrow('The diagram changed while it was arranged. Try again.')
+      meanwhile = () => session.navigate(`inside-${shop}`)
+      await expect(call('arrange_diagram')).rejects.toThrow('The diagram changed while it was arranged. Try again.')
+      expect(store.history.value.log.some((entry) => entry.event.type === 'viewArranged')).toBe(false)
+    })
+
     it('lays out a flowchart it imports with the engine, right of what is there and clear of it', async () => {
       const { store, call } = withEngine()
       const shop = (await call('add_box', { name: 'Shop', at: { x: 0, y: 0 } }))['id'] as string

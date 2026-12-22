@@ -181,10 +181,6 @@ fn read_elements(elements: &[Value]) -> Applied<Vec<Element<'_>>> {
                 return Err(unported("an element that is no object"));
             };
             let id = required_text(e, "id")?;
-            // `places[id]` and the maps of ids find what every object has.
-            if inherited(id) {
-                return Err(unported("an element named as what every object has"));
-            }
             let kind = required_text(e, "kind")?;
             if !boxes::ELEMENT_KINDS.contains(&kind) {
                 return Err(unported("an element of no kind there is"));
@@ -228,9 +224,6 @@ fn read_referred(value: Option<&Value>) -> Applied<Vec<Referred<'_>>> {
             let Value::Object(one) = one else {
                 return Err(unported("an interaction named that is no object"));
             };
-            if inherited(id) {
-                return Err(unported("an interaction named as what every object has"));
-            }
             let boxes = one
                 .get("boxes")
                 .and_then(Value::as_array)
@@ -249,6 +242,26 @@ fn read_referred(value: Option<&Value>) -> Applied<Vec<Referred<'_>>> {
 
 /// The diagram of the event, or "not ported" for what the core does not read.
 pub(crate) fn read(value: &Value) -> Applied<Diagram<'_>> {
+    let diagram = read_file(value)?;
+    // `places[id]` and the maps of ids find what every object has.
+    let boxes = diagram.referred.iter().flat_map(|one| &one.boxes);
+    if diagram
+        .elements
+        .iter()
+        .chain(boxes)
+        .any(|element| inherited(element.id))
+    {
+        return Err(unported("an element named as what every object has"));
+    }
+    if diagram.referred.iter().any(|one| inherited(one.id)) {
+        return Err(unported("an interaction named as what every object has"));
+    }
+    Ok(diagram)
+}
+
+/// The diagram as a file gives it, whatever its elements are named: a reader of an import
+/// (src/import/) only asks whether it is valid.
+pub(crate) fn read_file(value: &Value) -> Applied<Diagram<'_>> {
     let Value::Object(diagram) = value else {
         return Err(unported("a diagram that is no object"));
     };
@@ -410,10 +423,12 @@ fn members_in_order(diagram: &Diagram, members: &[&str]) -> bool {
 /// `validateDiagram`, for what a plain diagram has: whether the reference takes it.
 pub(crate) fn is_valid(diagram: &Diagram) -> bool {
     let mut ids: HashSet<&str> = HashSet::new();
+    let mut by_id: HashMap<&str, &Element> = HashMap::new();
     for element in &diagram.elements {
         if !is_element_id(element.id) || !ids.insert(element.id) {
             return false;
         }
+        by_id.insert(element.id, element);
     }
     if diagram
         .sysml_source
@@ -429,7 +444,7 @@ pub(crate) fn is_valid(diagram: &Diagram) -> bool {
             return false;
         }
     }
-    let find = |id: &str| diagram.elements.iter().find(|e| e.id == id);
+    let find = |id: &str| by_id.get(id).copied();
     for element in &diagram.elements {
         if let Some(shape) = element.shape
             && (!among(BOX_SHAPES, Some(shape)) || !boxes::can_have_shape(element.kind))

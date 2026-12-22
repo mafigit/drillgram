@@ -53,7 +53,9 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    `js/__tests__/record.spec.ts` records a few of those files twice and expects the same.
    The same run writes every OCL text the model's tests parse and every workspace whose
    constraints they check to `corpus/out/ocl/`, a file per test file (#119, slice 3d), and
-   every SysML v2 and KerML text they read to `corpus/out/sysml/` (#119).
+   every SysML v2 and KerML text they read to `corpus/out/sysml/` (#119). Every Mermaid text they
+   read goes to `corpus/out/mermaid/`, and a second run (`corpus/recordWeb.config.ts`) writes what
+   the web app's test of the import reads, each with its format, to `corpus/out/imports/`.
    The scenes are a corpus of their own (#112): `pnpm scene:record` in `apps/web`, after this
    one, writes the scene of every view of every example and of every workspace of `corpus/out/`
    (`sceneOfView`, about 26,000, 1 GB with what follows, a minute) and its display list
@@ -185,6 +187,17 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    server's log, no conflict told where there was none. The schedules that went wrong once (#121)
    are played by hand, on both. `workspaceLogShown` plays the corpus's chains, for what is shown.
    `LOG_COUNTS=1` prints the counts, `LOG_SEEDS=20000` plays more.
+
+13. `js/__tests__/imports.spec.ts`: texts read for an import in the core (`src/import/`, below)
+   against apps/web's `readDiagramText` and the model's `textReportText`, on the whole answer in
+   the order of its keys: the diagram, what is left out, the report, or the words of the refusal
+   with its line. On every Mermaid text the model's and the web app's tests read or the journeys
+   paste (`mermaidTexts.ts`), 24 broken variants of each, and 12,000 seeded texts of each kind
+   made from its grammar, every second broken too. `importLines.ts` lists every line of a report
+   and the words of every refusal: each must be seen, and a line the reference has new fails until
+   it stands there. By hand: every letter of Unicode in an id, every colour of CSS, blocks nested
+   up to 50,000 deep, 2,000 boxes of each kind, and what is left. `IMPORT_COUNTS=1` prints what was compared, from
+   which the floors are set, and the times of the large texts; `2` prints the lines and refusals.
 
 "The same" is `js/canonical.ts`: keys sorted, except in records whose order the model keeps
 (positions, sizes, …: `RECORDS`), where the order is compared too.
@@ -720,6 +733,44 @@ keys. Everything else, valid or not, is `{unported}` with what it is and its lin
 reference refuses in the words of the npm package `yaml`. A block text is passed over; where the
 comparison would read one, the file is left too. To widen the part, keep the rule: read exactly as
 the reference does, or say so.
+
+## Texts read for an import (#119)
+
+`src/import/` reads what the tool `import_diagram` is given: text in, diagram and report out
+(`core.imports.read(format, text)`, `import_read` through the boundary). The diagram is what the
+reducer's `diagramImported` takes. The tool itself is not ported yet: it waits for the other
+languages and for the layout engine. Read so far is every kind of diagram of Mermaid's
+(`mermaid/`: C4, flowcharts, class, state and sequence diagrams, and the communication diagrams the
+export writes), a file for each of the reference's; a text of any other language is `{unported}`.
+
+**The next reader** is a file or a folder beside `mermaid/` and a line in `read_text` (`mod.rs`),
+which asks what a text is in the order of `readDiagramText`. It gives a `Read` (the diagram as JSON
+built with `Fields`, in the order the reference sets its keys; what is left out, in words; the
+language), or a `Stop`: refused, in the reference's words with its line, or not ported. What all
+share: `pattern.rs`, `report.rs` (what is left out, one and more, and the words of the whole
+report), `sniff.rs` (what a text is), `colours.rs`, `members.rs` (attributes and operations of a
+classifier), `outline.rs` (the interaction a communication diagram keeps in a comment, D2's too)
+and `validate.rs` (`validateDiagram`). Then its texts go into the checks beside `mermaidTexts.ts`,
+and its lines into `importLines.ts`.
+
+- **Patterns.** The reference's readers are regular expressions, some hundred here and several
+  hundred in the other languages. `pattern!(r"…", "i")` takes one letter for letter, so the two can be
+  held side by side, and `pattern.rs` matches it as JavaScript does: a small backtracking matcher
+  (16 KB of the `.wasm`). No crate: `regex` has no look-around and no backreferences. What it cannot
+  read it refuses, and its steps are counted for the whole reading, so a pattern that goes back
+  without end is `{unported}`. Its tests are what Node answered.
+- **Giving up.** Where the reference does what the core cannot say, a reader calls
+  `pattern::give_up(why)` and goes on; the answer is then `{unported: why}` whatever it reads
+  after. So it is for: a name every JavaScript object has where the reference looks a word up in
+  an object (`<<constructor>>`), half of a character of two (`#55357;`, or a text cut in the words
+  of an error), a quoted title that is no JSON, which is refused in the engine's words, and a
+  diagram that `imported::is_valid` does not take though `validate.rs` has no words for why.
+  Blocks more than 1,000 deep in one another, 100 in a sequence diagram, stop the reading at once
+  (`no_deeper`): what comes after calls itself for each.
+- **Bugs of the reference are kept.** `toString x` opens a block of a sequence diagram, a code of
+  a line's end (`a#13;b`) in a transition's label empties its trigger and the text is refused, a
+  front matter with Windows line ends loses its title in a flowchart, and a composite state whose
+  name is no id of ours (`my-state`) loses its regions.
 
 ## What the apps ask besides the log (#115)
 

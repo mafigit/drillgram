@@ -189,7 +189,8 @@ Every change is test-driven. No production code without a failing test that dema
   since `origin/main` can turn red, uncommitted and untracked files too. The rules are in
   `deploy/changed-parts/src/parts.ts`, each with its reason: documents, the Apple apps and the
   chart run no tests; the parts of the core the web app does not call (`session`, `scene`,
-  `display`, `text`) run the unit tests; the rest of the core those and Chromium's journeys; a
+  `display`, `text`, `import` and others) run the unit tests; the rest of the core those and
+  Chromium's journeys; a
   journey that changed runs in every project; the app, the model and any file no rule names run
   everything. Its own tests hold what the rules say about the core. CI always runs every part. Keep the image tag in the Dockerfile equal to the
   `@playwright/test` version (pinned exactly) when upgrading. It runs the journeys one project

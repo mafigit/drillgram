@@ -1,0 +1,259 @@
+//! A text of another tool's read for an import (#119): what the tool `import_diagram`, the import
+//! dialog and the session with no page read it as (`readDiagramText` of the web app and the readers
+//! of `packages/model`). Text in; out the diagram as the reducer's `diagramImported` takes it, what
+//! the reader left out, and the words of the report; or the words the reference refuses it with.
+//!
+//! Every reader gives a `Read` or a `Stop`, and may give up (`pattern::give_up`) where the
+//! reference does what the core cannot say: the answer is then `{ "unported": why }`, never a guess.
+//! Read so far: every kind of diagram of Mermaid's that the reference reads (`mermaid/`). The next
+//! reader (D2, Compose, XMI, Excalidraw, draw.io, PlantUML) is a file or a folder beside it and a
+//! line in `read_text`; what they share is here: `pattern` (JavaScript's regular expressions),
+//! `sniff` (what a text is), `colours`, `members` (a classifier's features), `outline` (a
+//! communication diagram's interaction), `validate` and `report`.
+
+mod colours;
+mod members;
+mod mermaid;
+mod outline;
+mod pattern;
+mod report;
+mod sniff;
+mod validate;
+
+use serde::Deserialize;
+use serde_json::{Map, Value, json};
+
+use crate::js::{inherited, value_string};
+use pattern::{begin, give_up, given_up, pattern};
+
+/// What a reader made of a text (`TextRead`).
+struct Read {
+    /// A `Diagram` of the model, its keys in the order the reference sets them.
+    diagram: Value,
+    /// What it left out, each in words: "2 click actions".
+    left: Vec<String>,
+    /// The language it was read as, which may be another than the one named.
+    from: &'static str,
+}
+
+/// Why a reader stopped.
+#[derive(Debug)]
+enum Stop {
+    /// The reference refuses the text, in these words (`DiagramFormatError`), at a line counted from 1.
+    Refused { words: String, line: Option<usize> },
+    /// The core does not read this.
+    Unported(String),
+}
+
+impl Stop {
+    fn at(words: impl Into<String>, line: usize) -> Stop {
+        Stop::Refused {
+            words: words.into(),
+            line: Some(line),
+        }
+    }
+
+    fn whole(words: impl Into<String>) -> Stop {
+        Stop::Refused {
+            words: words.into(),
+            line: None,
+        }
+    }
+}
+
+/// An object under construction: a key that is not there is not written.
+#[derive(Default)]
+struct Fields(Map<String, Value>);
+
+impl Fields {
+    fn set(mut self, key: &str, value: impl Into<Value>) -> Self {
+        self.0.insert(key.to_owned(), value.into());
+        self
+    }
+
+    fn maybe(self, key: &str, value: Option<impl Into<Value>>) -> Self {
+        match value {
+            Some(value) => self.set(key, value),
+            None => self,
+        }
+    }
+
+    fn done(self) -> Value {
+        Value::Object(self.0)
+    }
+}
+
+/// `String(value)` of what JSON holds, or of nothing.
+fn js_string(value: Option<&Value>) -> String {
+    match value {
+        None => "undefined".into(),
+        Some(Value::Null) => "null".into(),
+        Some(Value::Object(fields)) if fields.keys().any(|key| inherited(key)) => {
+            give_up("an object with a function's name, said as text");
+            String::new()
+        }
+        Some(value) => value_string(value),
+    }
+}
+
+/// `JSON.parse`: none for what is no JSON. What JavaScript reads and Rust does not hold (half of a
+/// character, a number beyond a double, more than 128 levels) gives the reading up.
+fn parse_json(text: &str) -> Option<Value> {
+    serde_json::from_str(text)
+        .map_err(|error| {
+            let said = error.to_string();
+            if [
+                "surrogate",
+                "unexpected end of hex escape",
+                "number out of range",
+                "recursion limit",
+            ]
+            .iter()
+            .any(|words| said.contains(words))
+            {
+                give_up("JSON that JavaScript reads and the core does not");
+            }
+        })
+        .ok()
+}
+
+/// `ELEMENT_ID.test(id)`.
+fn is_element_id(id: &str) -> bool {
+    id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        && id.bytes().next().is_some_and(|b| !b.is_ascii_digit())
+}
+
+/// An id of ours for a name of a file's, before it is told apart from others: each UTF-16 unit that
+/// an id cannot have as `_`, `prefix` before one that starts with none it may start with.
+fn id_from(name: &str, prefix: &str) -> String {
+    let mut base = String::with_capacity(name.len());
+    for c in name.chars() {
+        if c.is_ascii_alphanumeric() || c == '_' {
+            base.push(c);
+        } else {
+            base.extend(std::iter::repeat_n('_', c.len_utf16()));
+        }
+    }
+    if is_element_id(&base) {
+        base
+    } else {
+        format!("{prefix}{base}")
+    }
+}
+
+/// The ids given so far, upper and lower case alike.
+#[derive(Default)]
+struct Taken {
+    ids: std::collections::HashSet<String>,
+    /// The number to try next for a base: those below it are taken for good.
+    next: std::collections::HashMap<String, usize>,
+}
+
+impl Taken {
+    fn take(&mut self, id: &str) {
+        self.ids.insert(crate::js::lower(id));
+    }
+
+    /// `base`, else `base_2`, `base_3` … with `between` before the number: the first that is free, taken.
+    fn free(&mut self, base: &str, between: &str) -> String {
+        if self.ids.insert(crate::js::lower(base)) {
+            return base.to_owned();
+        }
+        let next = self.next.entry(base.to_owned()).or_insert(2);
+        loop {
+            let id = format!("{base}{between}{next}");
+            *next += 1;
+            if self.ids.insert(crate::js::lower(&id)) {
+                return id;
+            }
+        }
+    }
+}
+
+/// `source.slice(0, 20)`, for an error that quotes the start of a text.
+fn quoted_start(text: &str) -> String {
+    crate::js::slice_utf16(text, 20).unwrap_or_else(|| {
+        give_up("words of an error that end in half a character");
+        String::new()
+    })
+}
+
+/// `readDiagramText`, after the readers the tool asks before it.
+fn read_text(format: &str, text: &str) -> Result<Read, Stop> {
+    let unported = |what: &str| Err(Stop::Unported(what.to_owned()));
+    if !matches!(format, "mermaid" | "d2") {
+        return Err(Stop::Unported(format!("the format {format}")));
+    }
+    if sniff::is_drawio(text) {
+        return unported("a diagram of draw.io's");
+    }
+    if sniff::is_plantuml(text) {
+        return unported("PlantUML");
+    }
+    if sniff::is_excalidraw(text) {
+        return unported("an Excalidraw drawing");
+    }
+    if pattern!(r"```[^\n]*")
+        .replace_all(text, |_| String::new())
+        .chars()
+        .all(crate::js::is_space)
+    {
+        return Err(Stop::whole(
+            "The text is empty: there is nothing to import.",
+        ));
+    }
+    if sniff::is_sysml(text) {
+        return Err(Stop::whole("This is SysML v2 text: import it as SysML v2."));
+    }
+    match mermaid::read(format, text)? {
+        Some((diagram, left)) => Ok(Read {
+            diagram,
+            left,
+            from: "Mermaid",
+        }),
+        None => unported("D2"),
+    }
+}
+
+/// `{format, text}` → `{read: {diagram, from, left, report}}`, `{refused: words}` or `{unported:
+/// why}`: a text read for an import, as the tool `import_diagram` reads it.
+pub fn read_json(input: &str) -> String {
+    #[derive(Deserialize)]
+    struct Asked {
+        format: String,
+        text: String,
+    }
+    let asked: Asked = match serde_json::from_str(input) {
+        Ok(asked) => asked,
+        Err(error) => {
+            let said = error.to_string();
+            // Half of a character of two, which JavaScript's text may hold.
+            if said.contains("surrogate") || said.contains("unexpected end of hex escape") {
+                return json!({ "unported": "a text with half of a character" }).to_string();
+            }
+            return json!({ "error": said }).to_string();
+        }
+    };
+    begin();
+    let read = read_text(&asked.format, &asked.text);
+    if let Some(why) = given_up() {
+        return json!({ "unported": why }).to_string();
+    }
+    match read {
+        Ok(Read {
+            diagram,
+            left,
+            from,
+        }) => {
+            let report = report::text_report(&diagram, &left);
+            json!({ "read": { "diagram": diagram, "from": from, "left": left, "report": report } })
+        }
+        Err(Stop::Refused {
+            words,
+            line: Some(line),
+        }) => json!({ "refused": format!("Line {line}: {words}") }),
+        Err(Stop::Refused { words, line: None }) => json!({ "refused": words }),
+        Err(Stop::Unported(why)) => json!({ "unported": why }),
+    }
+    .to_string()
+}

@@ -23,6 +23,7 @@ pub mod hints;
 pub mod histories;
 pub mod history;
 pub mod icons;
+pub mod import;
 pub mod imported;
 pub mod imported_interactions;
 pub mod inherited;

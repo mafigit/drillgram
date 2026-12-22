@@ -100,7 +100,7 @@ describe('a text of D2’s read for an import in the core against the reference 
     // Both ways: a line or a refusal the reference has new is added to the list.
     expect(saidOf(seen.left, 'd2').sort()).toEqual([...D2_LINES].sort())
     expect(saidOf(seen.refusals, 'd2').sort()).toEqual([...D2_REFUSALS].sort())
-    expect([...seen.unported.keys()].filter((why) => !/^another reader's: |the name of what every object of JavaScript has$/.test(why))).toEqual([])
+    expect([...seen.unported.keys()].filter((why) => !/^another reader's: /.test(why))).toEqual([])
   })
 
   it.each(Object.keys(LARGE))('reads a large text, %s, as the reference does', (what) => {
@@ -144,11 +144,10 @@ describe('a text of D2’s read for an import in the core against the reference 
 
   it('leaves what JavaScript answers in ways of its own', () => {
     expect(left('d2', 'a: \ud83d')).toBe('a text with half of a character')
-    // The names every object has, which the reference finds in its table of shapes.
-    expect(left('d2', 'a.shape: constructor')).toBe('a shape with the name of what every object of JavaScript has')
-    expect(left('d2', 'constructor')).toBe('a text that starts with the name of what every object of JavaScript has')
-    // Not where it only holds them against a list: a constraint, a key, a class.
-    for (const text of ['a: {shape: sql_table; b: int {constraint: constructor}}', 'b\nconstructor: {toString.class: __proto__}\n__proto__ -> constructor']) {
+  })
+
+  it('takes the names every object of JavaScript has for words as any other', () => {
+    for (const text of ['a.shape: constructor', 'constructor', 'a: {shape: sql_table; b: int {constraint: constructor}}', 'b\nconstructor: {toString.class: __proto__}\n__proto__ -> constructor']) {
       const found = tally()
       compared(text, 'inherited names', found)
       expect(found.counts.d2!.read).toBe(1)

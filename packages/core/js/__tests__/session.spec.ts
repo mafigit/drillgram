@@ -5618,18 +5618,12 @@ describe('import_diagram: a diagram as text or another tool\'s file brought onto
     recorded: (random) => pick(random, known().texts),
   }
   const FORMATS = ['mermaid', 'd2', 'compose', 'xmi', 'excalidraw', 'drawio', 'plantuml']
-  /**
-   * Names that make an id every object of JavaScript has (`toString`). The core leaves them, held by hand
-   * below; the reference takes a function for a place, and on some of them never comes back.
-   */
-  const namedAsAll = (name: unknown) => typeof name === 'string' && (name.replace(/[^A-Za-z0-9_]/g, '') in {})
   /** Texts too large for the engine to lay out while many are compared: it takes seconds for some thirty cards. */
   const fits = ([format, text]: readonly [string, string], seldom: boolean) => {
     const read = format === 'xmi' ? core.imports.xmi(text, false) : core.imports.read(format, text)
     if ('unported' in read) return seldom
     if (!('read' in read)) return true
     const { elements, layout, interaction } = read.read.diagram as { elements: { inside?: string }[]; layout?: unknown; interaction?: unknown }
-    if (JSON.stringify(read.read.diagram).match(/"(?:id|name)":"[^"]*"/g)?.some((one) => namedAsAll(one.slice(one.indexOf(':') + 2, -1)))) return false
     const placed = layout !== undefined || interaction !== undefined || ('places' in read.read && Object.keys(read.read.places).length > 0)
     return placed ? elements.length < 60 : elements.filter((one) => one.inside === undefined).length <= BOXES_PER_IMPORT
   }
@@ -5678,7 +5672,7 @@ describe('import_diagram: a diagram as text or another tool\'s file brought onto
   }
   /** Why the core leaves a call: the text's reader, or the room of a card whose text it does not lay out. */
   const LEFT: RegExp[] = [
-    / of what every object(?: of JavaScript)? has$/, /as what every object(?: of JavaScript)? has$/, / of a function of every object$/, /^the room of /, /half (?:a|of a) character/, /^YAML with /, /^a key of YAML /, /JavaScript (?:refuses|throws) in its own words$/,
+    /^the room of /, /half (?:a|of a) character/, /^YAML with /, /^a key of YAML /, /JavaScript (?:refuses|throws) in its own words$/,
   ]
 
   it('runs seeded sequences that import diagrams of every format, among other changes, as the reference does', async () => {
@@ -5812,6 +5806,27 @@ describe('import_diagram: a diagram as text or another tool\'s file brought onto
   it('spreads the boxes of a file by a quarter at a time, four times as far apart at most, and what is stuck on another not at all', async () => {
     const pair = (x: number, y: number) => [uml('Class', 'a') + uml('Class', 'b'), umldi(at('a', 0, 0) + at('b', x, y))] as const
     for (const [x, y] of [[200, 0], [204, 0], [220, 0], [240, 0], [150, 0], [60, 0], [55, 0], [1, 1], [0, 100], [0, 125], [0, 35], [0, 0], [-90, 40]] as const) await inBoth(emptyWorkspace(), [], [xmi(...pair(x, y)), read])
+  })
+
+  it('brings boxes, ports, notes and lifelines named as what every object of JavaScript has as any others', async () => {
+    const drawioBox = (id: string, x: number) => `<mxCell id="${id}" value="${id}" style="rounded=1;" vertex="1" parent="1"><mxGeometry x="${x}" y="40" width="320" height="200" as="geometry"/></mxCell>`
+    for (const name of ['toString', 'constructor', 'hasOwnProperty', '__proto__']) {
+      const texts = [
+        ['mermaid', `flowchart LR\n  a[A] --> ${name}\n  ${name} --> b[${name}]\n`],
+        ['mermaid', `flowchart LR\n  subgraph ${name}\n  a --> b\n  end\n  ${name} --> c\n`],
+        ['mermaid', `sequenceDiagram\n  ${name}->>B: x\n  Note over ${name}: y\n`],
+        ['d2', `a -> ${name}: {class: ${name}}\n${name}.${name} -> ${name}.b\n`],
+        ['compose', `services:\n  ${name}:\n    image: x\n  web:\n    depends_on: [${name}]\n`],
+        ['plantuml', `@startuml\ncomponent ${name} {\n  port p\n}\ncomponent a <<${name}>> {\n  port constructor\n}\na --> ${name}\nnote right of ${name} : x\n@enduml\n`],
+        ['drawio', `<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>${drawioBox('a', 0)}${drawioBox(name, 400)}</root></mxGraphModel>`],
+        ['excalidraw', JSON.stringify({ type: 'excalidraw', version: 2, elements: [{ id: name, type: 'rectangle', x: 0, y: 0, width: 300, height: 200 }, { id: 't', type: 'text', text: name, containerId: name, x: 9, y: 9, width: 40, height: 25 }], files: {} })],
+      ] as const
+      const calls = texts.flatMap(([format, text]) => [{ name: 'open_view', args: { view_id: ROOT_VIEW_ID } }, imported(format, text), read])
+      const placed = xmi(uml('Class', name) + uml('Class', 'b') + uml('Class', 'c'), umldi(at(name, 1, 2) + at('b', 700, 2)))
+      const said = await inBoth(emptyWorkspace(), [], [...calls, { name: 'open_view', args: { view_id: ROOT_VIEW_ID } }, placed, read])
+      // `__proto__:` is no service to the package that reads YAML.
+      expect(said.filter((one) => !('answer' in one)).length, name).toBeLessThanOrEqual(name === '__proto__' ? 1 : 0)
+    }
   })
 
   it('puts a sequence diagram into the one that is open, else on a view of its own, which opens, as the timing and communication diagrams', async () => {
@@ -5949,11 +5964,8 @@ describe('import_diagram: a diagram as text or another tool\'s file brought onto
     expect(answerOf(said[3])['total']).toBe(3)
   })
 
-  it('says what it leaves, and leaves the session as it was: a name every object of JavaScript has, a file the reader leaves, more cards than the engine is asked', () => {
+  it('says what it leaves, and leaves the session as it was: a file the reader leaves, more cards than the engine is asked', () => {
     const left = (format: string, text: string) => coreUnported(emptyWorkspace(), 'import_diagram', { format, text })
-    const every = 'a box named by its text as what every object has'
-    expect(left('mermaid', 'flowchart LR\n  A[to String]\n')).toBe(every)
-    expect(left('mermaid', 'sequenceDiagram\n  constructor->>B: x\n')).toBe(every)
     expect(left('compose', 'services:\n  web:\n    image: !!binary a\n')).toMatch(/YAML/)
     expect(left('mermaid', `flowchart LR\n${Array.from({ length: 101 }, (_, n) => `  a${n} --> a${n + 1}\n`).join('')}`)).toMatch(/^102 cards for the layout engine at once/)
   })

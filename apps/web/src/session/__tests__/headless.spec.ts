@@ -216,6 +216,40 @@ describe('a session with no editor (#114)', () => {
       const car = boxes.find((box) => box.name === 'Car')!
       expect(Object.keys(store.workspace.value.views[0]!.positions)).toEqual([car.id])
     })
+
+    // A box may be named as what every object of JavaScript has (`toString`): places asked with its
+    // id then found a function, and it stood at NaN (#119).
+    it.each<[string, (name: string) => Record<string, unknown>]>([
+      ['mermaid', (name) => ({ text: `flowchart LR\n  a[A] --> ${name}\n  ${name} --> b\n` })],
+      ['mermaid', (name) => ({ text: `flowchart LR\n  subgraph ${name}\n  a --> b\n  end\n  ${name} --> c\n` })],
+      ['d2', (name) => ({ text: `a -> ${name}: {class: ${name}}\n${name}.${name} -> ${name}.b\n` })],
+      ['plantuml', (name) => ({ text: `@startuml\ncomponent ${name} {\n  port p\n}\ncomponent a <<${name}>>\na --> ${name}\nnote right of ${name} : x\n@enduml\n` })],
+      ['drawio', (name) => ({ text: `<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>${['a', name].map((id, n) => `<mxCell id="${id}" value="${id}" style="rounded=1;" vertex="1" parent="1"><mxGeometry x="${n * 400}" y="40" width="320" height="200" as="geometry"/></mxCell>`).join('')}</root></mxGraphModel>` })],
+      ['excalidraw', (name) => ({ text: JSON.stringify({ type: 'excalidraw', version: 2, elements: [{ id: name, type: 'rectangle', x: 0, y: 0, width: 300, height: 200 }, { id: 't', type: 'text', text: 'Shop', containerId: name, x: 9, y: 9, width: 40, height: 25 }, { id: 'b', type: 'ellipse', x: 500, y: 0, width: 300, height: 200 }], files: {} }) })],
+      [
+        'xmi',
+        (name) => ({
+          text: `<xmi:XMI xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmlns:uml="http://www.omg.org/spec/UML/20161101" xmlns:umldi="http://www.omg.org/spec/UML/20161101/UMLDI"><uml:Model xmi:type="uml:Model" xmi:id="m" name="M"><packagedElement xmi:type="uml:Class" xmi:id="${name}" name="A"/><packagedElement xmi:type="uml:Class" xmi:id="b" name="B"/><packagedElement xmi:type="uml:Class" xmi:id="c" name="C"/></uml:Model><umldi:UMLClassDiagram><ownedElement xmi:type="umldi:UMLShape" modelElement="${name}"><bounds x="1" y="2" width="300" height="200"/></ownedElement><ownedElement xmi:type="umldi:UMLShape" modelElement="b"><bounds x="700" y="2" width="300" height="200"/></ownedElement></umldi:UMLClassDiagram></xmi:XMI>`,
+        }),
+      ],
+      ['sysml', (name) => ({ text: `package ${name} {\n    part ${name} {\n        port p;\n    }\n}\n` })],
+    ])('brings a box in %s that is named as what every object has, as any other', async (format, args) => {
+      const bring = async (name: string) => {
+        const { store, call } = headless()
+        const answer = format === 'sysml' ? await call('import_sysml', args(name)) : await call('import_diagram', { format, ...args(name) })
+        for (const view of store.workspace.value.views) {
+          for (const { x, y } of Object.values(view.positions)) expect(Number.isFinite(x) && Number.isFinite(y), name).toBe(true)
+        }
+        return JSON.stringify([answer, store.workspace.value])
+      }
+      for (const name of ['toString', 'constructor', 'hasOwnProperty', '__proto__']) {
+        // No box gets the id `__proto__`: it is `__proto__2`, and the one after it `__proto__3`.
+        const other = `${name.replaceAll('__', '').slice(0, -1)}q`
+        const numbered = (await bring(name)).replace(/__proto__(\d+)/g, (_, nth: string) => (nth === '2' ? '__proto__' : `__proto__${Number(nth) - 1}`))
+        const twin = await bring(name.startsWith('__') ? `__${other}__` : other)
+        expect(numbered).toBe(twin.replaceAll(other, name.replaceAll('__', '')))
+      }
+    })
   })
 
   describe('on a view that opening completes (#119)', () => {

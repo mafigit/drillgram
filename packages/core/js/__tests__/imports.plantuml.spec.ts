@@ -315,11 +315,6 @@ describe('a PlantUML text read for an import in the core against the reference (
     expect(left(uml('class "\ud83d" as A'))).toBe('a text with half of a character')
     // A constraint's name is its first 80 characters, which may end in half of one.
     expect(left(uml('class A', `note left of A : {${'x'.repeat(79)}😀 y}`))).toBe('a name cut in two halves of a character')
-    // The names every object has, which the reference finds in its tables.
-    for (const name of ['constructor', '__proto__']) {
-      expect(left(uml(`class A <<${name}>>`))).toMatch(/what every object of JavaScript has/)
-      expect(left(uml('[*] --> A', `state A <<${name}>>`))).toMatch(/what every object of JavaScript has/)
-    }
     // A text that names itself twice, thirty times, and flows that double at each split: the reference's memory is at its end.
     expect(left(uml('!$a = "xxxxxxxxxxxxxxxx"', ...times(30, () => '!$a = $a$a'), 'class A'))).toBe('more text made by the preprocessor than the core follows')
     expect(left(uml('start', ':a;', ...times(40, () => 'split\nsplit again\nend split'), ':b;'))).toBe('more flows than the core follows')

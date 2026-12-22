@@ -9,6 +9,10 @@ describe('a pasted text that is not what was chosen', () => {
     }
   })
 
+  it('is no diagram of Mermaid’s for a first word every object of JavaScript has (#119)', () => {
+    for (const name of ['toString', 'constructor', '__proto__']) expect(notWhatWasChosen('mermaid', `${name}\n a`)).toBe(notWhatWasChosen('mermaid', 'tostrinq\n a'))
+  })
+
   it('leaves a flowchart, a class diagram and a state diagram alone: those are read', () => {
     expect(notWhatWasChosen('mermaid', '```mermaid\nstateDiagram-v2\n [*] --> Open\n```')).toBeUndefined()
     expect(notWhatWasChosen('d2', 'stateDiagram\n [*] --> Open')).toBeUndefined()

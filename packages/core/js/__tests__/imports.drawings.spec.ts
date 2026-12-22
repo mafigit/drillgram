@@ -117,10 +117,10 @@ const FLOORS = {
 } as const
 /** Why the core leaves a drawing that is not made to be too much for it. */
 const UNPORTED: Record<Kind, RegExp[]> = {
-  excalidraw: [/^a field of a type Excalidraw never writes/, /what every object of JavaScript has$/, /^JSON that JavaScript reads and the core does not$/],
-  drawio: [/^a placeholder with the name of a function of every object$/, /^half of a character by its code$/, /^words of an error that (?:name|start in) half a character$/, /^an attribute whose name is a number/, /^D2$/],
+  excalidraw: [/^a field of a type Excalidraw never writes/, /^JSON that JavaScript reads and the core does not$/],
+  drawio: [/^half of a character by its code$/, /^words of an error that (?:name|start in) half a character$/, /^an attribute whose name is a number/, /^D2$/],
   png: [],
-  xml: [/^an attribute whose name is a number/, /what every object of JavaScript has$/, /^a DOCTYPE with declarations within the document$/, /^half of a character by its code$/, /^words of an error that (?:name|start in) half a character$/, /^a tag cut within a character$/],
+  xml: [/^an attribute whose name is a number/, /^a DOCTYPE with declarations within the document$/, /^half of a character by its code$/, /^words of an error that (?:name|start in) half a character$/, /^a tag cut within a character$/],
 }
 
 const times = <T>(n: number, make: (i: number) => T): T[] => Array.from({ length: n }, (_, i) => make(i))
@@ -415,9 +415,8 @@ describe('a drawing read for an import in the core against the reference (#119)'
   it('leaves what JavaScript answers in ways of its own', () => {
     const left = (answer: Answer) => ('unported' in answer ? answer.unported : `answered: ${JSON.stringify(answer).slice(0, 200)}`)
     const drawio = (cells: string) => left(core.imports.read('drawio', model(cells)))
-    // Half of a character by its code, and the names every object has, which the reference finds in its data.
+    // Half of a character by its code.
     expect(drawio(vertex('a', { value: '&amp;#xD800;', style: 'html=1' }))).toBe('half of a character by its code')
-    expect(drawio('<object id="o" label="%toString%" placeholders="1"><mxCell vertex="1"/></object>')).toBe('a placeholder with the name of a function of every object')
     expect(drawio(vertex('a', { at: [1e60, 0, 1, 1] }))).toBe('a cell too far away or too large')
     // A field of a type Excalidraw never writes, which JavaScript throws at, or takes for another.
     expect(left(core.imports.read('excalidraw', scene([element('a', 'rectangle', 0, 0, 90, 90, { text: 1 })])))).toMatch(/type Excalidraw never writes/)

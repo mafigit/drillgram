@@ -105,7 +105,6 @@ const FLOORS = {
 const UNPORTED: RegExp[] = [
   // What the reader of XML leaves (imports.drawings.spec.ts).
   /^an attribute whose name is a number/,
-  /what every object of JavaScript has$/,
   /^a DOCTYPE with declarations within the document$/,
   /^half of a character by its code$/,
   /^words of an error that (?:name|start in) half a character$/,

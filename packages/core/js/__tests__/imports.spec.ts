@@ -111,7 +111,7 @@ describe('a text read for an import in the core against the reference (#119)', {
       expect(words.filter((part) => !refused.some((one) => one.includes(part))), kind).toEqual([])
     }
     // What the core leaves is one of these: not a refusal it has no words for.
-    expect([...seen.unported.keys()].filter((why) => !/^another reader's: |the name of what every object of JavaScript has$|^a title that JavaScript cannot read/.test(why))).toEqual([])
+    expect([...seen.unported.keys()].filter((why) => !/^another reader's: |^a title that JavaScript cannot read/.test(why))).toEqual([])
   })
 
   it('takes every letter and digit there is in an id, and none of what stands beside them', () => {
@@ -186,17 +186,18 @@ describe('a text read for an import in the core against the reference (#119)', {
       expect(readByCore('mermaid', text)).toEqual({ unported: `${what} too deep in one another` })
   })
 
+  it('takes the names every object of JavaScript has for words as any other', () => {
+    const found = tally()
+    for (const name of ['toString', 'constructor', '__proto__', 'hasOwnProperty'])
+      for (const text of [name, `C4Context\n${name}(a, "b")`, `C4Context\n${name}(a, "b") {\nPerson(c, "x &${name}; y")\n}`, `flowchart LR\na["&${name};x"] --> ${name}\n${name}@{ shape: ${name} }`, `classDiagram\nclass A\n<<${name}>> A\n${name} --> A`, `stateDiagram-v2\n${name} --> b`, `sequenceDiagram\nparticipant A@{ "type": "${name}" }\nA->>${name}: hi`, `sequenceDiagram\n${name} x\nA->>B: hi\nend`]) compared('mermaid', text, name, found)
+    expect([...found.unported.keys()]).toEqual([])
+  })
+
   it('leaves what JavaScript answers in ways of its own, and the languages it does not read yet', () => {
     // Half of a character of two, written, by its code, and where a text is cut for the words of an error.
     expect(left('mermaid', 'flowchart LR\na[\ud83d]')).toBe('a text with half of a character')
     expect(left('mermaid', 'flowchart LR\na[#55357;]')).toBe('half of a character by its code')
     expect(left('mermaid', `flowchart LR\na ${'x'.repeat(19)}💡`)).toBe('words of an error that end in half a character')
-    // The names every object has, which the reference finds in its tables.
-    expect(left('mermaid', 'toString')).toMatch(/what every object of JavaScript has/)
-    expect(left('mermaid', 'classDiagram\nclass A\n<<constructor>> A')).toMatch(/what every object of JavaScript has/)
-    expect(left('mermaid', 'flowchart LR\na["&constructor;x"]')).toMatch(/what every object of JavaScript has/)
-    expect(left('mermaid', 'C4Context\ntoString(a, "b")')).toMatch(/what every object of JavaScript has/)
-    expect(left('mermaid', 'sequenceDiagram\nparticipant A@{ "type": "constructor" }')).toMatch(/what every object of JavaScript has/)
     expect(left('mermaid', '---\ntitle: "a\n---\nsequenceDiagram')).toMatch(/own words/)
     // Which reader takes a text, whatever the format named: PlantUML's, but XMI's and draw.io's come before it (imports.drawings.spec.ts: a drawing named as another format).
     const plantuml = (format: string, text: string) => expect(readByCore(format, text), format).toMatchObject({ read: { from: 'PlantUML' } })

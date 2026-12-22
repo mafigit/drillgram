@@ -254,6 +254,16 @@ fn typed(text: &str, mermaid: bool) -> Option<Typed> {
     })
 }
 
+/// `modifiersLeftOut`: how many modifiers in braces after a feature UML data has no place for: all
+/// but `kept` (`readOnly` of an attribute, `query` of an operation).
+pub(crate) fn modifiers_left_out(line: &str, kept: &str) -> usize {
+    let modifiers = marks_of(line, false).1.modifiers;
+    modifiers
+        .iter()
+        .filter(|one| !one.eq_ignore_ascii_case(kept))
+        .count()
+}
+
 fn flagged(fields: &mut Map<String, Value>, flags: &[(&str, bool)]) {
     for (key, _) in flags.iter().filter(|(_, set)| *set) {
         fields.insert((*key).into(), true.into());

@@ -353,15 +353,16 @@ export interface Core {
   courses: CoreCourses
   /** SysML v2's textual notation, read as the model's `sysml-text` entry reads it (#119). */
   sysml: CoreSysml
-  /** Texts of other tools read as the import reads them (#119): Mermaid's, D2 and Docker Compose so far. */
+  /** Texts of other tools read as the import reads them (#119): Mermaid's, PlantUML's, D2 and Docker Compose so far. */
   imports: CoreImports
 }
 
 export interface CoreImports {
   /**
-   * What the tool `import_diagram` makes of a text named as a format (`readDiagramText`): the
-   * diagram as `diagramImported` takes it, the language it was read as (a text named `d2` that is
-   * Mermaid's is read as that), each thing that is left out or read as something else, and what the
+   * What the tool `import_diagram` makes of a text named as a format (`readDiagramText`, and
+   * `readPlantUml` for a text named `plantuml` or that opens with `@start…`): the diagram as
+   * `diagramImported` takes it, the language it was read as (a text named `d2` that is Mermaid's or
+   * PlantUML's is read as that), each thing that is left out or read as something else, and what the
    * tool says of it (`textReportText`); or why not, in the reference's words. `{unported}` for a
    * language the core does not read yet, and where the reference's answer depends on its engine.
    */

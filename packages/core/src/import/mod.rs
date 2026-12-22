@@ -5,12 +5,12 @@
 //!
 //! Every reader gives a `Read` or a `Stop`, and may give up (`pattern::give_up`) where the
 //! reference does what the core cannot say: the answer is then `{ "unported": why }`, never a guess.
-//! Read so far: every kind of diagram of Mermaid's that the reference reads (`mermaid/`), D2
-//! (`d2/`) and Docker Compose (`compose.rs`, its YAML in `yaml/`). The next reader (XMI,
-//! Excalidraw, draw.io, PlantUML) is a file or a folder beside them and a line in `read_text`;
-//! what they share is here: `pattern` (JavaScript's regular expressions),
-//! `sniff` (what a text is), `colours`, `members` (a classifier's features), `outline` (a
-//! communication diagram's interaction), `validate` and `report`.
+//! Read so far: every kind of diagram of Mermaid's (`mermaid/`) and of PlantUML's (`plantuml/`) that
+//! the reference reads, D2 (`d2/`) and Docker Compose (`compose.rs`, its YAML in `yaml/`). The next
+//! reader (XMI, Excalidraw, draw.io) is a file or a folder beside them and a line in `read_text`;
+//! what they share is here: `pattern` (JavaScript's regular expressions), `sniff` (what a text is),
+//! `colours`, `members` (a classifier's features), `outline` (a communication diagram's
+//! interaction), `validate` and `report`.
 
 mod colours;
 mod compose;
@@ -19,6 +19,7 @@ mod members;
 mod mermaid;
 mod outline;
 mod pattern;
+mod plantuml;
 mod report;
 mod sniff;
 mod validate;
@@ -182,20 +183,28 @@ fn quoted_start(text: &str) -> String {
     })
 }
 
-/// `readDiagramText`, after the readers the tool asks before it.
+/// What the tool `import_diagram` reads a text as: the reader of the format named or of what the
+/// text is, in the order it asks, then `readDiagramText`.
 fn read_text(format: &str, text: &str) -> Result<Read, Stop> {
     let unported = |what: &str| Err(Stop::Unported(what.to_owned()));
-    if !matches!(format, "mermaid" | "d2" | "compose") {
-        return Err(Stop::Unported(format!("the format {format}")));
+    let named = || Err(Stop::Unported(format!("the format {format}")));
+    if matches!(format, "xmi" | "drawio") {
+        return named();
     }
     if sniff::is_drawio(text) {
         return unported("a diagram of draw.io's");
     }
-    if sniff::is_plantuml(text) {
-        return unported("PlantUML");
+    if format == "plantuml" || sniff::is_plantuml(text) {
+        return plantuml::read(text);
+    }
+    if format == "excalidraw" {
+        return named();
     }
     if sniff::is_excalidraw(text) {
         return unported("an Excalidraw drawing");
+    }
+    if !matches!(format, "mermaid" | "d2" | "compose") {
+        return named();
     }
     if pattern!(r"```[^\n]*")
         .replace_all(text, |_| String::new())

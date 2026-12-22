@@ -1,9 +1,10 @@
 //! `validateDiagram` (`diagram/model.ts`) for what a reader made of a text: what the reference
-//! would refuse, in its words. Worded here is what a text of Mermaid's can come to; the whole of the
-//! rules, without words, is `imported::is_valid`, which the import onto a view asks too. Where that
-//! says no and nothing here says why, the reading is given up rather than answered in other words.
+//! would refuse, in its words. Worded here is what a text of Mermaid's or PlantUML's can
+//! come to; the whole of the rules, without words, is `imported::is_valid`, which the import onto a
+//! view asks too. Where that says no and nothing here says why, the reading is given up rather than
+//! answered in other words.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 
@@ -42,10 +43,23 @@ fn worded(diagram: &Value) -> Option<String> {
             ));
         }
     }
+    let notes: HashMap<&str, bool> = items(diagram, "elements")
+        .map(|element| (text(element, "id"), text(element, "shape") == "stickyNote"))
+        .collect();
+    if let Some(found) = items(diagram, "elements").find_map(|one| stuck_problem(&notes, one)) {
+        return Some(found);
+    }
     for element in items(diagram, "elements") {
         let Some(uml) = element.get("uml") else {
             continue;
         };
+        // A stereotype a reader of PlantUML's gives a note or a frame, which are no UML.
+        if uml.get("metaclass").is_none() {
+            return Some(format!(
+                "Element {}: it has an unknown UML metaclass: undefined",
+                text(element, "id")
+            ));
+        }
         if !uml_element_ok(uml) {
             give_up(
                 "UML data of a box the reference would refuse in words the core does not have yet",
@@ -75,6 +89,29 @@ fn worded(diagram: &Value) -> Option<String> {
             text(relationship, "to")
         ))
     })
+}
+
+/// Why a box that is stuck on another cannot be: only a sticky note is, and a port of UML's, on
+/// what is there and no sticky note; `notes` says of each box whether it is one.
+fn stuck_problem(notes: &HashMap<&str, bool>, element: &Value) -> Option<String> {
+    let on = element.get("attachedTo")?.as_str()?;
+    let id = text(element, "id");
+    let is_port = element
+        .get("uml")
+        .is_some_and(|uml| text(uml, "metaclass") == "Port");
+    if text(element, "shape") != "stickyNote" && !is_port {
+        return Some(format!(
+            "Element {id} is stuck on another but is no sticky note or port"
+        ));
+    }
+    match notes.get(on) {
+        Some(is_note) if on != id => {
+            is_note.then(|| format!("Sticky note {id} is stuck on another sticky note"))
+        }
+        _ => Some(format!(
+            "Sticky note {id} is stuck on an unknown element: {on}"
+        )),
+    }
 }
 
 /// `umlConnectionProblem`, for what the readers write: the parts of a transition. An end of theirs

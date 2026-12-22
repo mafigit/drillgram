@@ -89,9 +89,11 @@ export default defineConfig({
       workbox: {
         // wasm: the layout engine must work offline too.
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,wasm}'],
-        // The core in Rust is past workbox's 2 MiB since its scene (2.2 MB, #116), and grows with
-        // the text layout's fonts; a file past this is left out of the copy and the build fails.
-        maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
+        // The core in Rust is far past workbox's 2 MiB (8.7 MB with the import's readers, 2.6 MB
+        // packed). Only the journeys' and development's builds hold it (VITE_CORE_BESIDE): what of
+        // it a page loads at first is to be settled before the app itself does. A file past this
+        // is left out of the copy and the build fails.
+        maximumFileSizeToCacheInBytes: 16 * 1024 * 1024,
         // A page is asked of the site first; the copy answers only when no network does (J138).
         // A proxy in front that signs people in (Envoy with SSO) sees every page load then: its
         // sign-in that ran out is renewed by a link or a reload, as on a site without a copy,

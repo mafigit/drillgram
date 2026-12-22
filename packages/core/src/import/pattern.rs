@@ -9,10 +9,10 @@
 //! pattern is ambiguous only by accident of its flags; the ones that do backtrack bring Unicode's
 //! tables with them. What is here is small: it knows only what the patterns say.
 //!
-//! What it takes: literals and escapes, `.`, `\s \S \w \W \d \D`, `\p{L}\p{N}` (together, as the
-//! reference always has them), classes, groups with and without a number, `* + ? {n,m}` greedy and
-//! lazy, `|`, `^ $` (of the whole text: no pattern has the flag `m`), `\b \B`, look-ahead,
-//! look-behind at one character, `\1`; the flags `i` (ASCII letters: every pattern with it has no
+//! What it takes: literals and escapes, `.`, `\s \S \w \W \d \D`, `\p{L}` alone or with
+//! `\p{N}` after it, classes, groups with and without a number (or a name, which is not kept),
+//! `* + ? {n,m}` greedy and lazy, `|`, `^ $` (of the whole text: no pattern has the flag `m`),
+//! `\b \B`, look-ahead, look-behind at one character, `\1`; the flags `i` (ASCII letters: every pattern with it has no
 //! others), `s` and `u`. `g` is the caller's (`replace_all`, `find_all`). Characters are taken
 //! whole, where JavaScript without `u` takes the two halves of an astral one apart: no pattern
 //! counts single characters, so both match alike.
@@ -59,10 +59,11 @@ enum Item {
     Digit(bool),
     Word(bool),
     Space(bool),
+    Letter,
     LetterOrNumber,
 }
 
-fn is_word(c: char) -> bool {
+pub(crate) fn is_word(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'
 }
 
@@ -73,6 +74,8 @@ impl Item {
             Item::Digit(yes) => c.is_ascii_digit() == *yes,
             Item::Word(yes) => is_word(c) == *yes,
             Item::Space(yes) => is_space(c) == *yes,
+            // `\p{L}`: what is a letter or a number and no number.
+            Item::Letter => is_letter_or_number(c) && !c.is_numeric(),
             Item::LetterOrNumber => is_letter_or_number(c),
         }
     }
@@ -333,7 +336,11 @@ impl Reader<'_> {
                     let wanted = match self.rest.next()? {
                         '=' => true,
                         '!' => false,
-                        _ => return None,
+                        // `(?<name>…)`: a group with a number, which is what it is asked by here.
+                        _ => {
+                            self.rest.by_ref().find(|c| *c == '>')?;
+                            return self.numbered();
+                        }
                     };
                     let Node::Sequence(mut nodes) = self.either()? else {
                         return None;
@@ -346,10 +353,16 @@ impl Reader<'_> {
                 _ => return None,
             }
         } else {
-            self.groups += 1;
-            let number = self.groups;
-            Node::Group(Box::new(self.either()?), number)
+            return self.numbered();
         };
+        self.eat(')').then_some(node)
+    }
+
+    /// A group the match remembers, up to its bracket.
+    fn numbered(&mut self) -> Option<Node> {
+        self.groups += 1;
+        let number = self.groups;
+        let node = Node::Group(Box::new(self.either()?), number);
         self.eat(')').then_some(node)
     }
 
@@ -363,11 +376,17 @@ impl Reader<'_> {
             's' => Item::Space(true),
             'S' => Item::Space(false),
             'p' if self.unicode => {
-                // The reference always asks for both together.
-                for c in "{L}\\p{N}".chars() {
-                    if !self.eat(c) {
-                        return None;
-                    }
+                // The reference asks for letters, or for letters and numbers in this order.
+                let mut says = |what: &str| what.chars().all(|c| self.eat(c));
+                if !says("{L}") {
+                    return None;
+                }
+                let mut after = self.rest.clone();
+                if after.next() != Some('\\') || after.next() != Some('p') {
+                    return Some(Item::Letter);
+                }
+                if !"\\p{N}".chars().all(|c| self.eat(c)) {
+                    return None;
                 }
                 Item::LetterOrNumber
             }
@@ -1060,6 +1079,10 @@ mod tests {
         (r"[\p{L}\p{N}_]+", "u", "-\u{65e5}\u{672c}\u{663}x-", Some(&[Some("\u{65e5}\u{672c}\u{663}x")])),
         (r"[\p{L}\p{N}_]+", "u", "\u{1d49c}b", Some(&[Some("\u{1d49c}b")])),
         (r"[\p{L}\p{N}_]+", "u", "\u{1c5}\u{b2}", Some(&[Some("\u{1c5}\u{b2}")])),
+        (r"[\p{L}_$]+", "u", "\u{663}x\u{65e5}\u{1d49c}\u{663}", Some(&[Some("x\u{65e5}\u{1d49c}")])),
+        (r"[\p{L}_$]+", "u", "\u{2160}\u{b2}9", None),
+        (r"(?<one>a)(?:(?<two>b)|c)(d)", "", "acd", Some(&[Some("acd"), Some("a"), None, Some("d")])),
+        (r"(?<one>a)(?:(?<two>b)|c)(d)", "", "abd", Some(&[Some("abd"), Some("a"), Some("b"), Some("d")])),
         (r"^[\d.]+%?$", "", "50%", Some(&[Some("50%")])),
         (r"^[\d.]+%?$", "", "\u{663}", None),
         (r"x*", "", "aaa", Some(&[Some("")])),
@@ -1117,7 +1140,15 @@ mod tests {
     #[test]
     fn gives_up_a_pattern_it_cannot_read() {
         begin();
-        for source in ["(?<name>a)", "a**", "(a", r"\u0041", "[b-a]", "a{,2}"] {
+        for source in [
+            "(?<name",
+            r"[\p{Lu}]",
+            "a**",
+            "(a",
+            r"\u0041",
+            "[b-a]",
+            "a{,2}",
+        ] {
             begin();
             let _ = Pattern::new(source, "").test("a");
             assert!(given_up().is_some(), "{source}");

@@ -54,9 +54,10 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    The same run writes every OCL text the model's tests parse and every workspace whose
    constraints they check to `corpus/out/ocl/`, a file per test file (#119, slice 3d), and
    every SysML v2 and KerML text they read to `corpus/out/sysml/` (#119). Every Mermaid text they
-   read goes to `corpus/out/mermaid/`, and a second run (`corpus/recordWeb.config.ts`) writes what
-   the web app's test of the import reads, each with its format, to `corpus/out/imports/`. The D2
-   and the Compose files they read go to `corpus/out/d2/` and `corpus/out/compose/`.
+   read goes to `corpus/out/mermaid/`, every PlantUML text to `corpus/out/plantuml/`, and a second
+   run (`corpus/recordWeb.config.ts`) writes what the web app's test of the import reads, each with
+   its format, to `corpus/out/imports/`. The D2 and the Compose files they read go to
+   `corpus/out/d2/` and `corpus/out/compose/`.
    The scenes are a corpus of their own (#112): `pnpm scene:record` in `apps/web`, after this
    one, writes the scene of every view of every example and of every workspace of `corpus/out/`
    (`sceneOfView`, about 26,000, 1 GB with what follows, a minute) and its display list
@@ -215,6 +216,14 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    write it, everything the language has, sequence diagrams, our own export), the Compose files of
    three (as people write them, YAML in every form it has, YAML's signs anyhow).
    `IMPORT_ROUNDS=150000` plays more of them; give that a cap on memory.
+   `js/__tests__/imports.plantuml.spec.ts` does the same for PlantUML, against apps/web's
+   `answerPlantUml`: every text the tests read and the journeys write (`plantumlTexts.ts`), what the
+   model's writers write of up to 4,000 views of the corpus, 12 broken variants of each, and 9,000
+   seeded texts of each of the six kinds; every start of a statement with every mark after it; and
+   texts made from the reference's own regular expressions (`patternedPlantUml` reads them out of
+   its files), matching or just missing, wherever a line may stand: mutants of a pattern that the
+   grammars never told apart are told apart by these. A text counts for the kind the reference
+   reads it as; the lines and refusals are in `plantumlLines.ts`, both ways.
 15. `js/__tests__/courses.spec.ts`: the functions of the courses' steps (`src/tutorial/`, below)
    against those in TypeScript. The web app's own specs of the C4 course's modules and of the
    fixture run in it as they are, each check, solution and pick they call asked of the core too;
@@ -993,8 +1002,16 @@ Ported in slice 5 (`lesson.rs`, `src/tutorial/`): the tutorials, `list_tutorials
 reducer's `diagramImported` takes. The tool itself is not ported yet: it waits for the other
 languages. Read so far is every kind of diagram of Mermaid's
 (`mermaid/`: C4, flowcharts, class, state and sequence diagrams, and the communication diagrams the
-export writes), a file for each of the reference's, D2 (`d2/`) and Docker Compose (`compose.rs`); a
-text of any other language is `{unported}`.
+export writes) and of PlantUML's (`plantuml/`: class and object diagrams, use cases, components and
+deployments, activities, sequence, state and timing diagrams), a file for each of the reference's, D2
+(`d2/`) and Docker Compose (`compose.rs`); a text of any other language is `{unported}`.
+
+**PlantUML's reader** takes a text named `plantuml` and one that opens with `@start…`, whatever the
+format named, as the tool does; only `xmi` and draw.io's come before it. Its answer has the shape of
+Mermaid's, with `from: "PlantUML"`. Its kinds are tried in turn (`plantuml/mod.rs`): a sequence, a
+class, a state, a description, an activity, a timing diagram. The first that reads every line has the
+text; if none does, the refusal is the one of the kind that came furthest. So a change to one kind's
+reader can change what another kind's texts are read as, and the words they are refused in.
 
 **D2** is read in steps, as `d2Read.ts` reads it: `read.rs` (the statements), `board.rs` (what they
 come to: boxes, connections, settings, `vars`, classes, `suspend`; `glob.rs` the globs, which are
@@ -1011,7 +1028,7 @@ both. When the web app moves to a newer version of the package, `importsCompose.
 changed.
 
 **The next reader** is a file or a folder beside `mermaid/` and a line in `read_text` (`mod.rs`),
-which asks what a text is in the order of `readDiagramText`. It gives a `Read` (the diagram as JSON
+which asks what a text is in the order of the tool, then of `readDiagramText`. It gives a `Read` (the diagram as JSON
 built with `Fields`, in the order the reference sets its keys; what is left out, in words; the
 language), or a `Stop`: refused, in the reference's words with its line, or not ported. What all
 share: `pattern.rs`, `report.rs` (what is left out, one and more, and the words of the whole
@@ -1038,12 +1055,18 @@ those of D2, on `importCompare.ts`.
   given up after a number of steps, where the reference runs until the page is out of memory. In
   YAML it is also for version 1.1, the tags beyond the core schema (`!!set`, `!!binary`) and a key
   that is a list or a map.
+- **What grows without end** in a few lines of PlantUML is stopped too: a text of the preprocessor
+  that names itself twice (`!$a = $a$a`) after 16 MB put in, the flows of an activity, which double
+  at each `split` or connector, after 200,000. The reference goes on until its memory is at its end.
 - **Bugs of the reference are kept.** `toString x` opens a block of a sequence diagram, a code of
   a line's end (`a#13;b`) in a transition's label empties its trigger and the text is refused, a
   front matter with Windows line ends loses its title in a flowchart, and a composite state whose
   name is no id of ours (`my-state`) loses its regions. In Compose, of two `services` the names are
   those of the first and what they say that of the last, a service named `" web "` in quotes "is no
   map", and an anchor named a thousand times is refused as an attack, without a line.
+  In PlantUML, `class A : B` and `package A
+  extends B {` lose what follows the name without a word, and a port named again outside its box
+  makes a diagram that the reference's own check refuses.
 
 ## The layout engine in the core (#119)
 

@@ -1137,7 +1137,7 @@ impl Board {
                 continue;
             }
             let found = |end: &BranchEnd| {
-                Ok(match end {
+                Ok::<_, Stop>(match end {
                     BranchEnd::Obj(_) => None,
                     BranchEnd::Edge { scope, named } => {
                         Some(self.referred(&Plain::named(named), *scope, branch.line)?[0])
@@ -1400,7 +1400,7 @@ impl Board {
             None => Vec::new(),
             Some(at) => {
                 let end = |end: &End| {
-                    Ok(match end {
+                    Ok::<_, Stop>(match end {
                         End::Path(path) => self.find(at, path, line)?.map(BranchEnd::Obj),
                         End::Edge(named) => Some(BranchEnd::Edge {
                             scope: at,

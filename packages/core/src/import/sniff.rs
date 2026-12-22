@@ -46,16 +46,16 @@ pub(crate) fn is_excalidraw(text: &str) -> bool {
     start.starts_with("---") && pattern!(r"^---\s*\n[\s\S]*?excalidraw-plugin\s*:").test(start)
 }
 
-/// `isPlantUmlText` (`diagram/plantuml.ts`): whether the first line that says something, after blank
-/// lines, comments and a Markdown fence (`firstStatement`), opens a diagram of PlantUML's.
-pub(crate) fn is_plantuml(text: &str) -> bool {
+/// `firstStatement` (`uml/plantumlReadLines.ts`): the index of the first line that says something,
+/// after blank lines, comments and a Markdown fence.
+pub(crate) fn first_statement(text: &str) -> Option<usize> {
     let mut in_block = false;
-    for line in text.split('\n') {
+    text.split('\n').position(|line| {
         // The lines end at `\r?\n`: a `\r` before the end is trimmed as well.
         let mut line = trim(line);
         if in_block {
             let Some((_, rest)) = line.split_once("'/") else {
-                continue;
+                return false;
             };
             in_block = false;
             line = trim(rest);
@@ -69,12 +69,23 @@ pub(crate) fn is_plantuml(text: &str) -> bool {
                 }
             }
         }
-        if line.is_empty() || line.starts_with('\'') || line.starts_with("```") {
-            continue;
-        }
-        return pattern!(r"^@start([a-z_]*)\b", "i").test(line);
-    }
-    false
+        !(line.is_empty() || line.starts_with('\'') || line.starts_with("```"))
+    })
+}
+
+/// `startOf`: the kind of diagram a `@start…` line opens, in lower case; none for another line.
+pub(crate) fn start_of(line: &str) -> Option<String> {
+    pattern!(r"^@start([a-z_]*)\b", "i")
+        .exec(trim(line))
+        .map(|found| found.or(1).to_ascii_lowercase())
+}
+
+/// `isPlantUmlText` (`diagram/plantuml.ts`): whether the first line that says something opens a
+/// diagram of PlantUML's; the whole line, so none that a comment stands before.
+pub(crate) fn is_plantuml(text: &str) -> bool {
+    first_statement(text)
+        .and_then(|at| text.split('\n').nth(at))
+        .is_some_and(|line| start_of(line).is_some())
 }
 
 /// `isSysmlText`: whether its first words, after notes and comments, start a member of a package of

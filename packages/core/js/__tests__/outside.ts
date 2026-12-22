@@ -65,10 +65,13 @@ function storage(): IDBFactory {
   return { open: () => request({ transaction: () => ({ objectStore: store }) }) } as unknown as IDBFactory
 }
 
+/** What `Worker` was before the stand-in: the workers it does not know are that one's (sysmlWorker.ts). */
+let others: (new (url: URL) => object) | undefined
+
 /** The app's workers for icon files and landscapes (workers/icons.worker.ts, landscape.worker.ts), in place. */
 class InPlaceWorker {
   private hear: ((event: { data: unknown }) => void) | undefined
-  private readonly answer: (asked: never) => object
+  private readonly answer!: (asked: never) => object
   constructor(url: URL) {
     const landscape = ({ workspace, name, entries }: { workspace: string; name: string; entries: unknown[] }) => ({ source: landscapeFromLog(workspace, name, entries) })
     // As the icons' worker answers: what it throws is a refusal in its words.
@@ -81,6 +84,7 @@ class InPlaceWorker {
     }
     if (String(url).includes('landscape.worker')) this.answer = landscape
     else if (String(url).includes('icons.worker')) this.answer = icons
+    else if (others) return new others(url) as unknown as InPlaceWorker
     else throw new Error(`no stand-in for the worker ${url}`)
   }
   addEventListener(type: string, listener: (event: { data: unknown }) => void) {
@@ -97,6 +101,7 @@ class InPlaceWorker {
 export function standInForTheOutside() {
   beforeAll(() => {
     vi.stubGlobal('indexedDB', storage())
+    others = (globalThis as { Worker?: typeof others }).Worker
     vi.stubGlobal('Worker', InPlaceWorker)
     vi.spyOn(api, 'get').mockImplementation(async (path: string) => {
       if (path === '/spaces') return [{ ...SPACE, role: 'editor' }] as never

@@ -342,6 +342,25 @@ export interface SessionSettings {
   platform?: SessionPlatform
 }
 
+/** What a client shows around a session's open view (`session_shown`). */
+export interface SessionShown {
+  /** The history's workspace with the view opened in it, as `drillDown` leaves it. */
+  workspace: Workspace
+  /** The view opened: the one asked for, or the Overview where that is not there. */
+  view: string
+  /** The diagram's type and scope (J93), "Container View: Online Shop". */
+  title: string
+  /** The view's short title, "Online Shop". */
+  name: string
+  /** The way from the Overview down to it: every box it is inside. */
+  breadcrumb: Crumb[]
+  lens: SessionLens
+  notesHidden: boolean
+  locked: boolean
+  /** The boxes the reader's tags leave out, in the workspace's order. */
+  hidden: string[]
+}
+
 /** What a session holds now: its view, its history's place, log and comments, the workspace where it is. */
 export interface SessionState {
   view: string
@@ -509,6 +528,11 @@ export interface CoreSessions {
   set(handle: number, settings: SessionSettings): void
   /** What it holds now, its log from the entry `from` on (all without). */
   state(handle: number, from?: number): SessionState
+  /**
+   * What a client shows around the open view, in one answer; throws where the core does not open
+   * the view (none known of a workspace that is one).
+   */
+  shown(handle: number): SessionShown
   /**
    * Runs an agent's tool on it, as `runAgentTool` does: `at` the client's clock for a change it
    * makes (now, unsaid), `day` its day there (YYYY-MM-DD, the client's own: today, unsaid), `ids`
@@ -753,6 +777,7 @@ interface CoreExports {
   session_free(pointer: number, length: number): bigint
   session_set(pointer: number, length: number): bigint
   session_state(pointer: number, length: number): bigint
+  session_shown(pointer: number, length: number): bigint
   session_tool(pointer: number, length: number): bigint
   session_tools(pointer: number, length: number): bigint
   session_kept(pointer: number, length: number): bigint
@@ -907,6 +932,11 @@ export async function loadCore(source: BufferSource | Response | PromiseLike<Res
       free: (handle) => void answered<object>(ask(core.session_free, { handle })),
       set: (handle, settings) => void answered<object>(ask(core.session_set, { handle, ...settings })),
       state: (handle, from = 0) => answered<SessionState>(ask(core.session_state, { handle, from })),
+      shown: (handle) => {
+        const answer = answered<SessionShown | { unported: string }>(ask(core.session_shown, { handle }))
+        if ('unported' in answer) throw new CoreError(answer.unported)
+        return answer
+      },
       // The rounds of text_layout: a tool that draws asks for the widths it lacks, and is asked again.
       tool: (handle, name, args, options = {}, measure) => {
         const given = withClock(options)

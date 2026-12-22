@@ -416,7 +416,7 @@ pub(crate) fn scene_of(
 }
 
 /// `hiddenOf`: the boxes the reader's focus and hidden tags leave out (J12).
-fn hidden_of(ws: &Workspace, lens: &super::Lens) -> HashSet<String> {
+pub(super) fn hidden_of(ws: &Workspace, lens: &super::Lens) -> HashSet<String> {
     if lens.focus.is_empty() && lens.hidden.is_empty() {
         return HashSet::new();
     }

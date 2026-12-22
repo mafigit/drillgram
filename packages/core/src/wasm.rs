@@ -789,6 +789,13 @@ pub unsafe extern "C" fn session_state(ptr: *const u8, len: usize) -> u64 {
 /// # Safety
 /// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn session_shown(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::session::shown_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn session_tool(ptr: *const u8, len: usize) -> u64 {
     unsafe { ask(ptr, len, crate::session::tool_json) }
 }

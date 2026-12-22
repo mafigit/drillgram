@@ -65,6 +65,8 @@ pub struct SceneInput<'a> {
 /// A card where it is on the diagram (`SceneCard`).
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct SceneCard {
+    /// The box it shows, for a client that lets its cards be touched.
+    pub id: String,
     pub x: f64,
     pub y: f64,
     pub width: f64,
@@ -79,6 +81,10 @@ pub struct SceneCard {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SceneConnector {
+    /// The line of the view it draws (`ViewLine`), its connection's id; none for a message of a
+    /// sequence or timing diagram and a line to the frame.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
     pub path: String,
     pub points: Vec<Point>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -564,6 +570,7 @@ pub fn scene_of_view(ws: &Workspace, view_id: &str, input: &SceneInput) -> Appli
                 },
             };
             SceneConnector {
+                id: Some(line.id.clone()),
                 path: path.path,
                 points: course.points.clone(),
                 label: line.label.clone(),
@@ -581,6 +588,7 @@ pub fn scene_of_view(ws: &Workspace, view_id: &str, input: &SceneInput) -> Appli
     for message in parts.sequence.iter().flat_map(|s| &s.messages) {
         let label = message.label_box;
         connectors.push(SceneConnector {
+            id: None,
             path: format!(
                 "M {} {} H {}",
                 crate::js::number_string(message.x1),
@@ -630,6 +638,7 @@ pub fn scene_of_view(ws: &Workspace, view_id: &str, input: &SceneInput) -> Appli
     }
     for line in &parts.frame_lines {
         connectors.push(SceneConnector {
+            id: None,
             path: line.path.clone(),
             points: Vec::new(),
             label: (!line.label.is_empty()).then(|| line.label.clone()),
@@ -698,6 +707,7 @@ pub fn scene_of_view(ws: &Workspace, view_id: &str, input: &SceneInput) -> Appli
                 width: card.width,
                 height: card.height,
                 faded: faded.contains(&card.id).then_some(true),
+                id: card.id,
                 data: card.data,
             })
             .collect(),
@@ -803,6 +813,7 @@ fn message_connector(
         .collect::<Vec<_>>()
         .join(" L ");
     SceneConnector {
+        id: None,
         path: format!("M {path}"),
         points,
         label: Some(text.to_string()),

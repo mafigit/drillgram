@@ -17,7 +17,7 @@ fn apply_loads_an_example_as_the_web_does() {
 
 #[test]
 fn every_function_of_the_web_is_there() {
-    for name in ["apply", "roundtrip", "replay", "parse_history", "ported", "history_open", "history_adopt", "history_fork", "history_free", "history_do", "history_view", "history_kept", "drill_down", "breadcrumb", "read_workspace_file", "scene_of_view", "lines_of_view", "box_shape", "text_layout", "text_roles", "display_list", "plain_lines", "session_open", "session_set", "session_state", "session_tool", "session_tools", "session_kept", "session_free", "tutorial_step", "open_view"] {
+    for name in ["apply", "roundtrip", "replay", "parse_history", "ported", "history_open", "history_adopt", "history_fork", "history_free", "history_do", "history_view", "history_kept", "drill_down", "breadcrumb", "read_workspace_file", "scene_of_view", "lines_of_view", "box_shape", "text_layout", "text_roles", "display_list", "plain_lines", "session_open", "session_set", "session_state", "session_shown", "session_tool", "session_tools", "session_kept", "session_free", "tutorial_step", "open_view"] {
         let answer: Value = serde_json::from_str(&ask(name, "{}")).unwrap_or(Value::Null);
         assert!(answer.is_object() || answer.is_array(), "{name} answers JSON");
         assert_ne!(answer.get("error").and_then(Value::as_str), Some(&*format!("no function {name}")), "{name} is known");

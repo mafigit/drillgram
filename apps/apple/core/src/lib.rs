@@ -36,6 +36,7 @@ pub fn ask(name: &str, request: &str) -> String {
         "session_open" => session::open_json,
         "session_set" => session::set_json,
         "session_state" => session::state_json,
+        "session_shown" => session::shown_json,
         "session_tool" => session::tool_json,
         "session_tools" => session::tools_json,
         "session_kept" => session::kept_json,

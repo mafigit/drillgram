@@ -569,10 +569,16 @@ hears the same words either way.
 
 `src/session/`: a session is a history, the open view, the reader's lens (focus, hidden,
 perspective), notes hidden and the lock, behind a handle as the histories are (`session_open`,
-`session_set`, `session_state`, `session_tool`, `session_free`, `session_tools`, `session_kept`;
+`session_set`, `session_state`, `session_shown`, `session_tool`, `session_free`, `session_tools`, `session_kept`;
 `js/index.ts`: `core.sessions`), the names `dg_ask` takes on the iPad too. What only a client has stays the client's and is given with
 `session_set` (`platform`): the engine's routes, the icons' titles and pictures, the faces of the
 page's fonts with their `data:` URLs. Camera and selection come with later slices.
+
+`session_shown` (`core.sessions.shown`) says what a client shows around the open view, in one
+answer: the workspace with the view opened in it (`openedOf`; `session_state` gives the history's
+own), that view, its titles (`diagramTitle`, `viewTitle`), the breadcrumb, the lens, notes hidden,
+the lock, and the boxes the lens leaves out (`hiddenOf`). A client that draws itself needs no rule
+of its own for any of them. The seeded sequences compare it after every call.
 
 `session_tool(name, arguments)` answers as `runAgentTool` on a `sessionEditor` does, in its words
 byte for byte: `{answer}`, `{refused: words}` (zod's words for arguments it refuses, `args.rs`),
@@ -846,7 +852,8 @@ core says `unported` (serde_json reads neither).
 workspace and a reader (`scene_of_view`: cards, lines with their routes and labels, tethers, the
 boundary, the enclosing system, groups, the key), the lines of a view (`lines_of_view`) and the
 outlines of the shapes (`box_shape`). The platform still draws the routes: `SceneInput`
-takes them as the reference's `SceneInput` does. A label is measured as the request says: so
+takes them as the reference's `SceneInput` does. A card says which box it shows and a line which
+line of the view it draws (`id`), for a client that lets them be touched. A label is measured as the request says: so
 wide a character and so high (`labelMeasure`, the scene corpus's 7 and 16), or by the core
 (`measure: "core"`, slice 6b): its text in the role `label`, boxed as apps/web's labelSize.ts
 boxes it (`label_box`: rounded up, 6 px each side, 22 high). A scene measures a line's label only

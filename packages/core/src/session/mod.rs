@@ -35,7 +35,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use indexmap::IndexMap;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::event::NotApplied;
@@ -271,13 +271,13 @@ pub const PORTED: [&str; 102] = [
 ];
 
 /// How the reader looks at the tags of a workspace (J12, apps/web scene/reader.ts `TagLens`).
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub struct Lens {
     #[serde(default)]
     pub focus: Vec<String>,
     #[serde(default)]
     pub hidden: Vec<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub perspective: Option<String>,
 }
 
@@ -872,6 +872,46 @@ pub fn state_json(input: &str) -> String {
             "comments": history.comments(),
             "undoFloor": floor,
             "workspace": workspace,
+        })
+        .to_string()
+    })
+    .unwrap_or_else(|| error(format!("no session {handle}")))
+}
+
+/// `{handle}` → `{workspace, view, title, name, breadcrumb, lens, notesHidden, locked, hidden}`:
+/// what a client shows around the open view, in one answer: the workspace with the view opened and
+/// that view (`openedOf`: one that is not there is the Overview), its titles (`diagramTitle`,
+/// `viewTitle`), the way down to it, how the reader looks at it, and the boxes their tags leave out
+/// (`hiddenOf`), in the workspace's order. `{unported}` where the core does not open the view.
+pub fn shown_json(input: &str) -> String {
+    let Ok(Handle { handle }) = serde_json::from_str(input) else {
+        return error("no handle");
+    };
+    with(handle, |session| {
+        let opened = match session.opened() {
+            Ok(opened) => opened,
+            Err(Fault::Unported(why)) => return json!({ "unported": why }).to_string(),
+            Err(fault) => return error(format!("{fault:?}")),
+        };
+        let (ws, view) = (&opened.workspace, opened.view());
+        let left_out = read::hidden_of(ws, &session.lens);
+        let hidden: Vec<&str> = ws
+            .model
+            .objects
+            .iter()
+            .map(|object| object.id.as_str())
+            .filter(|id| left_out.contains(*id))
+            .collect();
+        json!({
+            "workspace": ws,
+            "view": opened.view_id,
+            "title": crate::scene::diagram_title(ws, view),
+            "name": crate::sysml_layout::view_title(ws, view),
+            "breadcrumb": crate::navigate::breadcrumb(ws, &opened.view_id),
+            "lens": session.lens,
+            "notesHidden": session.notes_hidden,
+            "locked": session.locked,
+            "hidden": hidden,
         })
         .to_string()
     })

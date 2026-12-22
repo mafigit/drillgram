@@ -701,9 +701,19 @@ async function runFamilies<F extends string>(
   return { compared, answered, unported, report, shown }
 }
 
+/** Boxes given tags of two groups, for a lens to focus on and hide: hardly a workspace of the corpus has any. */
+const tagged: Prepare = (random, ws) =>
+  ws.model.objects
+    .filter(() => random() < 0.5)
+    .slice(0, 6)
+    .map((object) => {
+      const [group, tag] = pick(random, [['Team', 'Red'], ['Team', 'Blue'], ['Stage', 'Now']] as const)
+      return { type: 'objectTagged', object: object.id, group, tag } as WorkspaceEvent
+    })
+
 describe('the session in the core against sessionEditor (#119)', () => {
   it('runs seeded sequences of tool calls on the corpus\'s histories as the reference does', async () => {
-    const { compared, unported, report, shown } = await runFamilies(FAMILIES, 119, 600)
+    const { compared, unported, report, shown } = await runFamilies(FAMILIES, 119, 720, { lens: tagged })
     console.log(`session shown: ${JSON.stringify(shown)}`)
     console.log(`session: ${JSON.stringify(Object.fromEntries(compared))} calls compared; not ported: ${JSON.stringify(Object.fromEntries(unported))}`)
     expect(report, 'calls whose answer or session differs (core ≠ reference)').toBe('')
@@ -711,10 +721,11 @@ describe('the session in the core against sessionEditor (#119)', () => {
     const families = Object.keys(FAMILIES) as Family[]
     expect(Object.fromEntries(compared), 'calls compared per family').toEqual(Object.fromEntries(families.map((family) => [family, expect.any(Number)])))
     for (const [family, floor] of Object.entries(FLOORS)) expect(compared.get(family as Family), family).toBeGreaterThan(floor)
-    // What the session shows was compared inside boxes, with boxes hidden and on views opened anew.
-    expect(shown.inside, 'shown inside a box').toBeGreaterThan(0)
-    expect(shown.hidden, 'shown with boxes hidden').toBeGreaterThan(0)
-    expect(shown.anew, 'shown on a view opened anew').toBeGreaterThan(0)
+    // What the session shows was compared inside boxes, with boxes hidden and on views opened anew
+    // (about half of what was measured on 2026-12-22).
+    expect(shown.inside, 'shown inside a box').toBeGreaterThan(450)
+    expect(shown.hidden, 'shown with boxes hidden').toBeGreaterThan(120)
+    expect(shown.anew, 'shown on a view opened anew').toBeGreaterThan(400)
     expect(core.sessions.kept(), 'every session freed').toBe(0)
   }, 600_000)
 

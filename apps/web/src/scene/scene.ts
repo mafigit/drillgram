@@ -24,6 +24,8 @@ import { linesOfView } from './lines'
 
 /** A card, where it is on the diagram. */
 export interface SceneCard {
+  /** The box it shows, for a client that lets its cards be touched (#116); nothing drawn needs it. */
+  id?: string
   x: number
   y: number
   width: number
@@ -66,6 +68,11 @@ export interface SceneCard {
 
 /** A connector, as the canvas draws it. */
 export interface SceneConnector {
+  /**
+   * The line of the view it draws (`ViewLine`): its connection's id, or the name a lifted line or a
+   * flow's has there. None for a message of a sequence or timing diagram and a line to the frame.
+   */
+  id?: string
   /** The SVG path of its line. */
   path: string
   /** The points it runs through, to know how far it reaches. */
@@ -301,7 +308,7 @@ export function sceneOfView(ws: Workspace, viewId: string, input: SceneInput): S
   const connectors = courses.map(({ line, points, corner }): SceneConnector => {
     const path = routePath(points)
     const labelAt = corner && line.label ? middleOf({ ...corner, ...labelSize(line.label) }) : { x: path.labelX, y: path.labelY }
-    return { path: path.path, points, label: line.label, labelAt, ...(line.colour && { colour: line.colour }), ...(line.line && { line: line.line }), ...(line.lifted && { lifted: true }), ...(line.uml && { uml: line.uml }), ...(line.sysml && { sysml: line.sysml }) }
+    return { id: line.id, path: path.path, points, label: line.label, labelAt, ...(line.colour && { colour: line.colour }), ...(line.line && { line: line.line }), ...(line.lifted && { lifted: true }), ...(line.uml && { uml: line.uml }), ...(line.sysml && { sysml: line.sysml }) }
   })
   for (const message of sequence?.messages ?? []) {
     connectors.push({
@@ -342,7 +349,7 @@ export function sceneOfView(ws: Workspace, viewId: string, input: SceneInput): S
   return {
     title: diagramTitle(ws, viewId),
     file: viewTitle(ws, viewId),
-    cards: cards.map((card) => ({ ...card.position, width: card.width, height: card.height, ...card.data, ...(faded.has(card.id) && { faded: true }) })),
+    cards: cards.map((card) => ({ id: card.id, ...card.position, width: card.width, height: card.height, ...card.data, ...(faded.has(card.id) && { faded: true }) })),
     // What the view leaves off (J94).
     ...((view.leftOff?.length ?? 0) > 0 && { leftOff: view.leftOff!.map((id) => names.get(id) ?? id) }),
     // The workspace's own icons (#104), with whose they are.

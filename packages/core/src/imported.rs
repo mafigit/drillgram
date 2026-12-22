@@ -951,7 +951,7 @@ fn import_boxes<'a>(
         if view.flow.is_some() {
             return Ok(Cow::Borrowed(ws));
         }
-        return import_deployment(ws, &view.clone(), diagram, places_value, &places);
+        return import_deployment(ws, &view.clone(), diagram, &places);
     }
     let view = view.clone();
     // A frame inside itself (refused nowhere) the reference walks for ever.
@@ -1526,7 +1526,6 @@ fn import_deployment<'a>(
     ws: &'a Workspace,
     view: &View,
     diagram: &Diagram,
-    places_value: Option<&Value>,
     places: &HashMap<&str, Wanted>,
 ) -> Applied<Cow<'a, Workspace>> {
     let mut taken: HashSet<String> = ws.model.objects.iter().map(|o| o.id.clone()).collect();
@@ -1613,24 +1612,19 @@ fn import_deployment<'a>(
     let mut result = ws.clone();
     result.model.objects.extend(objects);
     result.model.connections = connections;
-    // The outermost elements on the open view, each at its place when that is free. The model
-    // keeps the place as the event gives it: one that says more than where is not ported.
+    // The outermost elements on the open view, each at its place when that is free, as large as the
+    // place says.
     let mut open = find_view(&result, &view.id)
         .expect("the view is there")
         .clone();
     for element in diagram.elements.iter().filter(|e| e.inside.is_none()) {
-        let at = places.get(element.id).map(|w| w.at);
-        let raw = places_value.and_then(|p| p.get(element.id));
-        if raw
-            .and_then(Value::as_object)
-            .is_some_and(|p| p.keys().any(|k| k != "x" && k != "y"))
-        {
-            return Err(unported(
-                "a place of a deployment diagram that says more than where",
-            ));
-        }
-        let at = at.filter(|at| boxes::is_free(&open, *at, None, None));
-        open = boxes::place(&open, &ids[element.id], at, None)?;
+        let given = places.get(element.id);
+        let note = element.shape.and_then(Value::as_str) == Some("stickyNote");
+        let size = given.and_then(|w| w.size).filter(|_| !note);
+        let at = given
+            .map(|w| w.at)
+            .filter(|at| boxes::is_free(&open, *at, None, size));
+        open = boxes::place(&open, &ids[element.id], at, size)?;
     }
     replace_view(&mut result, open);
     // Each node with what stands in it on its own view: its parts, and the instances deployed there.

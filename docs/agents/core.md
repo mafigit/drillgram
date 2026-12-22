@@ -468,8 +468,8 @@ each named by its element in the text, where each view draws them, what C4 says 
 drawn their own way, rows, messages that are no transfer); it is written again after the
 keepers have run (`withSysmlLayoutsCaptured`). Numbers are printed as JavaScript prints them
 (`js::number_string`), lines sorted by UTF-16 code units, records walked in JavaScript's key
-order. A deployment's place that says more than where it stands, and anything the reference would
-read otherwise than as text or numbers answer "not ported". The random logs import the diagrams the exports write of the starts of UML and SysML and
+order. Anything the reference would
+read otherwise than as text or numbers answers "not ported". The random logs import the diagrams the exports write of the starts of UML and SysML and
 made-up ones of either (`modelled`, now and then with one fault), of deployments (`deployed`) and
 of interactions (`interacted`: lifelines, messages, fragments, refs, timing, the interactions they
 name; one fault in four), of SysML texts (`texted`: boxes with origins, rows, lines of

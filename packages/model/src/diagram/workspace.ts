@@ -3723,7 +3723,7 @@ function deploymentInstance(ws: Workspace, diagram: Diagram, element: DiagramEle
  * node is a new box of it. A relationship the model has already (the same ends, text and
  * technology) is not made twice.
  */
-function importDeployment(ws: Workspace, view: View, diagram: Diagram, places: Readonly<Record<string, Point>>): Workspace {
+function importDeployment(ws: Workspace, view: View, diagram: Diagram, places: Readonly<Record<string, Point & Partial<Size>>>): Workspace {
   const taken = new Set(ws.model.objects.map((o) => o.id))
   const fresh = (name: string) => {
     const id = uniqueId(name, taken)
@@ -3776,11 +3776,12 @@ function importDeployment(ws: Workspace, view: View, diagram: Diagram, places: R
     })
   }
   let result: Workspace = { model: { objects: [...ws.model.objects, ...objects], connections }, views: ws.views }
-  // The outermost elements on the open diagram, each at its place when that is free.
+  // The outermost elements on the open diagram, each at its place when that is free, as large as the place says.
   let open = findView(result, view.id)!
   for (const element of diagram.elements.filter((e) => e.inside === undefined)) {
-    const at = ownOf(places, element.id)
-    open = place(open, ids.get(element.id)!, at && isFree(open, at) ? at : undefined)
+    const given = ownOf(places, element.id)
+    const size = given && !isStickyNote(element) && isSize({ width: given.width, height: given.height }) ? { width: given.width!, height: given.height! } : undefined
+    open = placeWanted(open, ids.get(element.id)!, given && { x: given.x, y: given.y }, size)
   }
   result = { ...result, views: replaceView(result, open) }
   // Each node with what stands in it on its own diagram: its parts, and the instances deployed there.

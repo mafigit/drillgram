@@ -91,12 +91,59 @@ vi.mock(import('../../model/src/sysml/text/parser'), async (importOriginal) => {
   }
 })
 
+// Every Mermaid text the model's own tests read (#119), for js/__tests__/imports.spec.ts, each once:
+// `mermaid/<test file>.json`, a list of texts. The web app's tests are recorded by recordWeb.setup.ts.
+const mermaids = new Set<string>()
+
+/** A reader that notes down each text it is given; it reads as it did. */
+const noting =
+  <R>(read: (text: string) => R) =>
+  (text: string): R => {
+    mermaids.add(text)
+    return read(text)
+  }
+
+vi.mock(import('../../model/src/diagram/flowchart'), async (importOriginal) => {
+  const real = await importOriginal()
+  return { ...real, readFlowchart: noting(real.readFlowchart), flowchartFormat: { ...real.flowchartFormat, parse: noting(real.flowchartFormat.parse) } }
+})
+vi.mock(import('../../model/src/diagram/mermaidC4Read'), async (importOriginal) => {
+  const real = await importOriginal()
+  return { ...real, readMermaidC4: noting(real.readMermaidC4) }
+})
+vi.mock(import('../../model/src/diagram/mermaid'), async (importOriginal) => {
+  const real = await importOriginal()
+  return { ...real, mermaidFormat: { ...real.mermaidFormat, parse: noting(real.mermaidFormat.parse) } }
+})
+vi.mock(import('../../model/src/uml/mermaidClass'), async (importOriginal) => {
+  const real = await importOriginal()
+  return { ...real, readMermaidClass: noting(real.readMermaidClass), mermaidClassFormat: { ...real.mermaidClassFormat, parse: noting(real.mermaidClassFormat.parse) } }
+})
+vi.mock(import('../../model/src/uml/mermaidState'), async (importOriginal) => {
+  const real = await importOriginal()
+  return { ...real, readMermaidState: noting(real.readMermaidState), mermaidStateFormat: { ...real.mermaidStateFormat, parse: noting(real.mermaidStateFormat.parse) } }
+})
+vi.mock(import('../../model/src/uml/mermaidSequence'), async (importOriginal) => {
+  const real = await importOriginal()
+  return { ...real, readMermaidSequence: noting(real.readMermaidSequence), mermaidSequenceFormat: { ...real.mermaidSequenceFormat, parse: noting(real.mermaidSequenceFormat.parse) } }
+})
+vi.mock(import('../../model/src/uml/mermaidCommunication'), async (importOriginal) => {
+  const real = await importOriginal()
+  return { ...real, mermaidCommunicationFormat: { ...real.mermaidCommunicationFormat, parse: noting(real.mermaidCommunicationFormat.parse) } }
+})
+
 const testFile = () => (expect.getState().testPath ?? 'unknown').split('/src/').at(-1)!.replace(/[^a-zA-Z0-9]+/g, '-')
 
 afterAll(() => {
   if (documents.size + expressions.size + checked.size === 0) return
   mkdirSync(join(out, 'ocl'), { recursive: true })
   writeFileSync(join(out, 'ocl', `${testFile()}.json`), JSON.stringify({ documents: [...documents], expressions: [...expressions], workspaces: [...checked].map((text) => JSON.parse(text) as unknown) }))
+})
+
+afterAll(() => {
+  if (mermaids.size === 0) return
+  mkdirSync(join(out, 'mermaid'), { recursive: true })
+  writeFileSync(join(out, 'mermaid', `${testFile()}.json`), JSON.stringify([...mermaids]))
 })
 
 afterAll(() => {

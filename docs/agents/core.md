@@ -939,6 +939,11 @@ cannot say the second, it makes neither.
   another and 180 definitions each specialising the last, more than any text of the tests has.
   Where the overflow is certain whatever the engine (a metadata value defined by itself), the
   reference catches it and says that it does not evaluate it, and so does the core.
+  The steps must also hold the core's own stack, which a trap leaves broken (every later call
+  fails): V8 runs a module first on its baseline tier, whose frames are larger, on arm64 most, and
+  `then` 2,900 deep, at one step each, filled a fresh core there (#105). `sysmlTextDeep.spec.ts`
+  reads every kind of nesting on that tier alone; the kind with the least room left (packages in
+  packages) reaches 1.65 times as deep before the stack ends (2026-12-22).
 - **More than four texts.** The reference joins the texts a view's boxes came from and keeps the
   last four such texts it read, over every request (`READ` in filterContext.ts). With five or more
   it reads one of them twice and no longer knows it as the same, so the filters a view inherits
@@ -1162,8 +1167,10 @@ share: `pattern.rs`, `report.rs` (what is left out, one and more, and the words 
 report), `sniff.rs` (what a text is), `colours.rs`, `members.rs` (attributes and operations of a
 classifier), `outline.rs` (the interaction a communication diagram keeps in a comment, D2's too)
 and `validate.rs` (`validateDiagram`, in its words and its order); for drawings `drawn.rs` (figures kept as drawn, J181, text
-that Markdown shows as it is, ids, the report) with `turning.rs` (`sin` and `cos` as V8 computes
-them, to the last bit); for files in XML `xml/` (below). Then it gets a spec, texts and lines of
+that Markdown shows as it is, ids, the report) with `turning.rs` (`sin` and `cos` as V8 on x86-64 computes
+them, to the last bit; the reference's are `turning.ts` in packages/model: V8 built for arm64 fuses
+its multiplications and additions and said another last bit for about one angle in a hundred, so
+the reference takes none of the engine's, #105); for files in XML `xml/` (below). Then it gets a spec, texts and lines of
 its own beside those of D2, on `importCompare.ts`.
 
 - **XML** (`xml/`, `parseXml` of `uml/xmiDom.ts`) is what draw.io's reader and the XMI reader

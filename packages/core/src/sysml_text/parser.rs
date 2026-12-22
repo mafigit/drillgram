@@ -21,10 +21,15 @@ pub enum Language {
 }
 
 /// How deep the parser goes, in steps: `FULL` for an expression inside another (the reference takes
-/// some 20 calls for each), `MEMBER` for a member inside another, one for what calls itself.
+/// some 20 calls for each), `MEMBER` for a member inside another, `ELEMENT` for an element after a
+/// word of its own (`then`, `return`, `variant`), one for what calls itself. The core's own stack
+/// must hold too, on V8's baseline tier and on arm64, whose frames are the largest: `element`'s frame
+/// is large, and `then` 2,900 deep at one step each filled it (`sysmlTextDeep.spec.ts`; measured
+/// 2026-12-22, it holds about 2,800 of them, at three steps each it reads 994).
 const DEEPEST: u32 = 3000;
 const FULL: u32 = 20;
 const MEMBER: u32 = 8;
+const ELEMENT: u32 = 3;
 const SMALL: u32 = 2;
 /// How many nodes inside each other the tree may have: `1 + 1 + …` grows one with each `+`, which no
 /// call of the parser counts; the reference walks the tree by calls.
@@ -820,7 +825,7 @@ impl<'t> Parser<'t> {
 
     /// The element after a word that says how it is a member: `return`, `variant`, `then`.
     fn element_after(&mut self, context: Body) -> Read<&'static str> {
-        self.deeper(1, |p| {
+        self.deeper(ELEMENT, |p| {
             if p.kerml {
                 p.kerml_element(context)
             } else {
@@ -983,7 +988,7 @@ impl<'t> Parser<'t> {
     /// `element` again after a word of its own, one deeper: SysML's even in a KerML text, as the
     /// reference calls itself there.
     fn element_after_in_sysml(&mut self, context: Body) -> Read<&'static str> {
-        self.deeper(1, |p| p.element(context))
+        self.deeper(ELEMENT, |p| p.element(context))
     }
 
     /// `[1] then x;`: a target succession whose source end has a multiplicity.

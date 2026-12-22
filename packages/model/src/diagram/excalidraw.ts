@@ -2,6 +2,7 @@ import { DiagramFormatError, nearestFillColour, nearestLineColour } from './mode
 import type { BoxShape, Diagram, DiagramElement, DiagramFrame, DrawnBox, Relationship } from './model'
 import { SVG_TEXT_COLOUR, keptAsDrawnText, svgDrawingProblem } from './svgDrawing'
 import { around, boundsOfPoints, drawnColour, drawnRect, headAt, num, pathThrough } from './drawnParts'
+import * as turning from './turning'
 import { markdownOfPlainText } from './plainText'
 import type { Point } from './drawnParts'
 import type { SvgDrawing, SvgPaint, SvgPart } from './svgDrawing'
@@ -355,7 +356,7 @@ function boundsOf(e: ExcalidrawElement): Rect {
   const middle = { x: r.x + r.width / 2, y: r.y + r.height / 2 }
   if (e.type === 'ellipse') {
     const [a, b] = [r.width / 2, r.height / 2]
-    const [w, h] = [Math.hypot(a * Math.cos(angle), b * Math.sin(angle)), Math.hypot(a * Math.sin(angle), b * Math.cos(angle))]
+    const [w, h] = [Math.hypot(a * turning.cos(angle), b * turning.sin(angle)), Math.hypot(a * turning.sin(angle), b * turning.cos(angle))]
     return { x: middle.x - w, y: middle.y - h, width: 2 * w, height: 2 * h }
   }
   return boundsOfPoints(cornersOf(r).map((p) => turned(p, middle, angle)))
@@ -365,13 +366,13 @@ function boundsOf(e: ExcalidrawElement): Rect {
 function turnOf(e: ExcalidrawElement): number {
   if (!isNumber(e.angle)) return 0
   const angle = e.angle % (2 * Math.PI)
-  return Math.abs(Math.sin(angle)) < 1e-6 && Math.cos(angle) > 0 ? 0 : angle
+  return Math.abs(turning.sin(angle)) < 1e-6 && turning.cos(angle) > 0 ? 0 : angle
 }
 
 /** A point turned clockwise (on a plane whose y runs down) round another. */
 function turned(p: Point, about: Point, angle: number): Point {
   if (angle === 0) return p
-  const [cos, sin] = [Math.cos(angle), Math.sin(angle)]
+  const [cos, sin] = [turning.cos(angle), turning.sin(angle)]
   const [dx, dy] = [p.x - about.x, p.y - about.y]
   return { x: about.x + dx * cos - dy * sin, y: about.y + dx * sin + dy * cos }
 }

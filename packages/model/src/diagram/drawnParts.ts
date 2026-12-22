@@ -1,4 +1,5 @@
 import { SVG_TEXT_COLOUR, isSvgColour } from './svgDrawing'
+import * as turning from './turning'
 
 // What the imports that keep figures as drawn (J181: Excalidraw, draw.io) draw them with: the
 // room round them, numbers as SVG writes them, paths through points and the heads of arrows.
@@ -71,6 +72,6 @@ export function headAt(tip: Point, from: Point, origin: Point): string | undefin
   if (length === 0) return undefined
   const [ux, uy] = [dx / length, dy / length]
   const size = Math.min(16, length / 2)
-  const side = (turn: number) => ({ x: tip.x - size * (ux * Math.cos(turn) - uy * Math.sin(turn)), y: tip.y - size * (uy * Math.cos(turn) + ux * Math.sin(turn)) })
+  const side = (turn: number) => ({ x: tip.x - size * (ux * turning.cos(turn) - uy * turning.sin(turn)), y: tip.y - size * (uy * turning.cos(turn) + ux * turning.sin(turn)) })
   return pathThrough([side(Math.PI / 7), tip, side(-Math.PI / 7)], origin)
 }

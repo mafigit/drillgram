@@ -193,7 +193,7 @@ describe('Mermaid class diagrams', () => {
   )
   const attribute = fc.record({ name, type, visibility, multiplicity, defaultValue: word, isStatic: flag, isDerived: flag }, { requiredKeys: ['name', 'type'] })
   const operation = fc.record(
-    { name, parameters: fc.array(fc.record({ name, type }, { requiredKeys: ['name'] }), { maxLength: 2 }), returnType: type, visibility, isStatic: flag, isAbstract: flag },
+    { name, parameters: fc.array(fc.record({ name: fc.oneof(name, fc.constantFrom('in', 'out', 'inout')), type, direction: fc.constantFrom('in', 'out', 'inout' as const), multiplicity, defaultValue: word }, { requiredKeys: ['name'] }), { maxLength: 2 }), returnType: type, visibility, isStatic: flag, isAbstract: flag },
     { requiredKeys: ['name'] },
   )
   const uml = fc

@@ -44,6 +44,11 @@ describe('operations as UML writes them', () => {
       returnType: 'Boolean',
       isQuery: true,
     }],
+    // A direction stands before a name: a parameter may be called `in` itself.
+    ['f(in, out : A, inout = 3, in [2], out in: B)', {
+      name: 'f',
+      parameters: [{ name: 'in' }, { name: 'out', type: 'A' }, { name: 'inout', defaultValue: '3' }, { name: 'in', multiplicity: '2' }, { name: 'in', type: 'B', direction: 'out' }],
+    }],
     ['{abstract} #total(): Money', { name: 'total', visibility: 'protected', returnType: 'Money', isAbstract: true }],
     ['{static} {abstract} make(m: Map<K, V>)', { name: 'make', parameters: [{ name: 'm', type: 'Map<K, V>' }], isStatic: true, isAbstract: true }],
   ])('reads %j', (text, operation) => {
@@ -88,7 +93,7 @@ describe('reading back what is written (property)', () => {
     )
     .map((value) => tidyAttribute(value)!)
   const parameter = fc.record(
-    { name: word, type, direction: fc.constantFrom('in', 'out', 'inout' as const), multiplicity, defaultValue: word },
+    { name: fc.oneof(word, fc.constantFrom('in', 'out', 'inout')), type, direction: fc.constantFrom('in', 'out', 'inout' as const), multiplicity, defaultValue: word },
     { requiredKeys: ['name'] },
   )
   const operation = fc

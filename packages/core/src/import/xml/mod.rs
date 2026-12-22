@@ -458,6 +458,8 @@ fn build(
             continue;
         }
         match what {
+            // An empty id is none.
+            "id" | "uuid" if value.is_empty() => {}
             "id" => element.say("id", value.clone()),
             "uuid" if !element.xmi.iter().any(|(one, _)| *one == "id") => {
                 element.say("id", value.clone());

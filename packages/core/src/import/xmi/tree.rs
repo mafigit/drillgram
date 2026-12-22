@@ -260,10 +260,9 @@ impl<'d> Tree<'d> {
         at..self.ends[at]
     }
 
-    /// The first element of an id: a reference that is not there refers to what has an empty id, as
-    /// the reference looks it up.
+    /// The first element of an id.
     pub(super) fn by_id(&self, id: Option<&str>) -> Option<Node> {
-        self.by_id.get(id.unwrap_or("")).copied()
+        self.by_id.get(id?).copied()
     }
 
     /// Counts looking at so many children; whether the reading may go on.

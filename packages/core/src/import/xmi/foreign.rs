@@ -206,8 +206,8 @@ fn flavour_of(tree: &Tree) -> String {
     format!("XMI {version}")
 }
 
-/// `gateNotes`: the messages skipped, and why.
-fn gate_notes(notes: &mut Notes, tree: &Tree, read: &InteractionRead) {
+/// `interactionNotes`: the messages and the state invariants skipped, and why.
+fn interaction_notes(notes: &mut Notes, tree: &Tree, read: &InteractionRead) {
     notes.add_all(
         tree,
         read.skipped,
@@ -219,6 +219,12 @@ fn gate_notes(notes: &mut Notes, tree: &Tree, read: &InteractionRead) {
         read.lost,
         "message",
         "skipped: an end of it is on no lifeline",
+    );
+    notes.add_all(
+        tree,
+        read.stateless,
+        "state invariant",
+        "skipped: it says no state the file has",
     );
 }
 
@@ -320,11 +326,11 @@ pub(super) fn read_interaction(tree: &Tree, alone: bool) -> Result<Xmi, Stop> {
     for one in named {
         let whole = interaction::read(one, &gates, From::Other(&ids));
         messages += whole.messages;
-        gate_notes(&mut notes, tree, &whole);
+        interaction_notes(&mut notes, tree, &whole);
         let id = ids.borrow_mut().of(tree.id(one).unwrap_or(""));
         referred.add(id, one, tree, whole);
     }
-    gate_notes(&mut notes, tree, &read);
+    interaction_notes(&mut notes, tree, &read);
     let elements = read.elements.len();
     let notation = if alone && is_timing(main, tree) {
         "umlTiming"
@@ -497,8 +503,9 @@ pub(super) fn read(tree: &Tree) -> Result<Xmi, Stop> {
     }
     reader.unwrap();
     for (node, at) in &reader.box_of {
-        let id = tree.id(*node).unwrap_or("");
-        reader.box_by_id.entry(id).or_insert(*at);
+        if let Some(id) = tree.id(*node) {
+            reader.box_by_id.entry(id).or_insert(*at);
+        }
     }
     let (mut relationships, line_of) = reader.relationships();
     reader.draw_as_in_file(&mut relationships, &line_of);
@@ -1068,8 +1075,15 @@ impl<'d> Reader<'_, 'd> {
         let pin = tree
             .by_id(id)
             .filter(|at| tree.type_of(*at).is_some_and(|said| said.ends_with("Pin")))?;
-        let action = tree.id(tree.parent(pin)?).unwrap_or("");
-        self.box_by_id.get(action).copied()
+        self.own_box(tree.parent(pin)?)
+    }
+
+    /// `ownBox`: the box of an element: by its id, which the first that has it goes by, else its own.
+    fn own_box(&self, node: Node) -> Option<usize> {
+        match self.tree.id(node) {
+            Some(id) => self.box_by_id.get(id).copied(),
+            None => self.box_of.get(&node).copied(),
+        }
     }
 
     /// The box a property of an element refers to.
@@ -1085,7 +1099,9 @@ impl<'d> Reader<'_, 'd> {
     }
 
     fn owner_of(&self, node: Node) -> Option<usize> {
-        self.end_box(self.tree.id(self.tree.parent(node)?))
+        let owner = self.tree.parent(node)?;
+        self.own_box(owner)
+            .or_else(|| self.end_box(self.tree.id(owner)))
     }
 
     /// `connectorEnd`: a connector's end at a port reached through a part is the part's port, a box
@@ -1125,11 +1141,8 @@ impl<'d> Reader<'_, 'd> {
         if let Some(made) = self.metaclass_boxes.get(name) {
             return Some(*made);
         }
-        let Some(inside) = self.box_id(self.tree.model) else {
-            // The reference asks for the id of nothing.
-            give_up("a metaclass of a profile that is no box");
-            return None;
-        };
+        // None for a profile that is a reference to another file's: it is no box.
+        let inside = self.box_id(self.tree.model)?;
         let id = self.ids.borrow_mut().fresh(&format!("metaclass.{name}"));
         let made = Fields::default()
             .set("id", id)
@@ -1424,7 +1437,7 @@ impl<'d> Reader<'_, 'd> {
         let gates = Gates::of(tree);
         for called in std::mem::take(&mut self.called) {
             let read = interaction::read(called, &gates, From::Other(&self.ids));
-            gate_notes(&mut self.notes, tree, &read);
+            interaction_notes(&mut self.notes, tree, &read);
             let id = self.ids.borrow_mut().of(tree.id(called).unwrap_or(""));
             referred.add(id, called, tree, read);
         }

@@ -127,23 +127,30 @@ impl<'d> Reader<'_, 'd> {
     }
 
     /// The boundary around the diagram's boxes, or the box around that.
-    fn frame(&self, nodes: &[Node], role: &str) -> Option<Value> {
+    fn frame(&self, nodes: &[Node], role: &str) -> Result<Option<Value>, Stop> {
         let tree = self.tree;
-        let node = nodes
-            .iter()
-            .find(|one| tree.kept(**one).attr("role") == Some(role))?;
+        let mut nodes = nodes.iter();
+        let Some(node) = nodes.find(|one| tree.kept(**one).attr("role") == Some(role)) else {
+            return Ok(None);
+        };
         let mut read = self.element(*node).done();
         let mut take = |key: &str| read.as_object_mut()?.shift_remove(key);
         let (id, kind, name, uml) = (take("id"), take("kind"), take("name"), take("uml"));
-        Some(
+        let Some(id) = id else {
+            let name = name.as_ref().and_then(Value::as_str).unwrap_or("");
+            return Err(Stop::whole(format!(
+                "This file has a boundary without an id: {name}"
+            )));
+        };
+        Ok(Some(
             Fields::default()
-                .maybe("id", id)
+                .set("id", id)
                 .maybe("kind", kind)
                 .maybe("name", name)
                 .set("members", self.ids(tree.kept(*node).attr("members")))
                 .maybe("uml", uml)
                 .done(),
-        )
+        ))
     }
 
     fn relationship(
@@ -286,8 +293,8 @@ pub(super) fn read(tree: &Tree, model: Kept) -> Result<Xmi, Stop> {
         .maybe("title", tree.put(tree.name(tree.model)))
         .set("elements", elements)
         .set("relationships", relationships)
-        .maybe("boundary", reader.frame(&frame_nodes, "boundary"))
-        .maybe("enclosing", reader.frame(&frame_nodes, "enclosing"))
+        .maybe("boundary", reader.frame(&frame_nodes, "boundary")?)
+        .maybe("enclosing", reader.frame(&frame_nodes, "enclosing")?)
         .maybe("notation", tree.put(model.attr("notation")))
         .maybe("interaction", interaction)
         .maybe("frames", frames)

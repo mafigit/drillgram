@@ -324,6 +324,7 @@ function readOwn(tree: XmiTree): XmiRead {
     const node = frameNodes.find((one) => kept(one)?.attributes.role === role)
     if (!node) return undefined
     const read = box(node)
+    if (node.id === undefined) throw new DiagramFormatError(`This file has a boundary without an id: ${read.name}`)
     return defined({ id: read.id, kind: read.kind as Boundary['kind'], name: read.name, members: ids(kept(node)!.attributes.members), uml: read.uml })
   }
 
@@ -571,10 +572,11 @@ function flavourOf(tree: XmiTree): string {
   return `XMI ${version === '20131001' ? '2.5' : version}`
 }
 
-/** A message on a gate that binds to no message on the other side (#45), and one with an end on no lifeline: skipped, and said so. */
-function gateNotes(notes: XmiNotes, read: { skipped: number; lost: number }) {
+/** A message on a gate that binds to no message on the other side (#45), one with an end on no lifeline, and a state invariant of no state: skipped, and said so. */
+function interactionNotes(notes: XmiNotes, read: { skipped: number; lost: number; stateless: number }) {
   for (let n = 0; n < read.skipped; n++) notes.add('message', 'skipped: on a gate that binds to no message')
   for (let n = 0; n < read.lost; n++) notes.add('message', 'skipped: an end of it is on no lifeline')
+  for (let n = 0; n < read.stateless; n++) notes.add('state invariant', 'skipped: it says no state the file has')
 }
 
 /**
@@ -645,9 +647,9 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
       const whole = readXmiInteraction(one, tree, { own: false, idOf })
       referred[idOf(one.id!)] = { name: one.attributes.name ?? '', boxes: whole.boxes, interaction: whole.interaction }
       messages += whole.messages
-      gateNotes(notes, whole)
+      interactionNotes(notes, whole)
     }
-    gateNotes(notes, read)
+    interactionNotes(notes, read)
     const diagram: Diagram = defined({
       level: 'context' as const,
       title: main.attributes.name,
@@ -860,16 +862,18 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
   // The relationships between two boxes.
   // An id the file gives more than one element refers to the first, as `tree.byId` has it.
   const boxById = new Map<string, DiagramElement>()
-  for (const [node, box] of boxOf) if (!boxById.has(node.id ?? '')) boxById.set(node.id ?? '', box)
+  for (const [node, box] of boxOf) if (node.id !== undefined && !boxById.has(node.id)) boxById.set(node.id, box)
   const endBox = (id: string | undefined): DiagramElement | undefined => {
     if (id === undefined) return undefined
     const found = boxById.get(id)
     if (found) return found
     // A pin is its action's.
     const node = tree.byId.get(id)
-    return node && /Pin$/.test(xmiTypeOf(node) ?? '') && node.parent ? boxById.get(node.parent.id ?? '') : undefined
+    return node && /Pin$/.test(xmiTypeOf(node) ?? '') && node.parent ? ownBox(node.parent) : undefined
   }
-  const ownerOf = (node: XmiElement) => (node.parent ? endBox(node.parent.id) : undefined)
+  /** The box of an element: by its id, which the first that has it goes by, else its own. */
+  const ownBox = (node: XmiElement) => (node.id === undefined ? boxOf.get(node) : boxById.get(node.id))
+  const ownerOf = (node: XmiElement) => (node.parent ? (ownBox(node.parent) ?? endBox(node.parent.id)) : undefined)
   // A connector's end at a port reached through a part (`partWithPort`, UML 2.5.1 11.8.10; #43): the
   // part's port, a box stuck on the part, made once for each part and port. In UML a part's ports
   // are its type's: the type's port stays on the type.
@@ -893,10 +897,10 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
   }
   // The metaclasses a profile read as the model extends: a box each, in the profile, made once.
   const metaclassBoxes = new Map<string, DiagramElement>()
-  const metaclassBox = (name: string) => {
+  const metaclassBox = (name: string, profile: DiagramElement) => {
     let box = metaclassBoxes.get(name)
     if (!box) {
-      box = { id: idOf.fresh(`metaclass.${name}`), kind: 'box', name, inside: boxOf.get(tree.model)!.id, uml: { metaclass: 'Metaclass' } }
+      box = { id: idOf.fresh(`metaclass.${name}`), kind: 'box', name, inside: profile.id, uml: { metaclass: 'Metaclass' } }
       metaclassBoxes.set(name, box)
       elements.push(box)
     }
@@ -964,7 +968,9 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
         // From the stereotype that owns the end `base_<Metaclass>` to the metaclass it is typed by.
         const base = memberEnds(node, tree).find((end) => end.parent !== node)
         const metaclass = base && (referredName(base, 'type', tree) ?? base.attributes.name?.replace(/^base_/, ''))
-        ;[from, to] = [base && ownerOf(base), metaclass ? metaclassBox(metaclass) : undefined]
+        // None for a profile that is a reference to another file's: it is no box.
+        const profile = boxOf.get(tree.model)
+        ;[from, to] = [base && ownerOf(base), metaclass && profile ? metaclassBox(metaclass, profile) : undefined]
         break
       }
       case 'InstanceSpecification':
@@ -1037,7 +1043,7 @@ function readForeign(tree: XmiTree, interaction: boolean, alone = false): XmiRea
   for (const interaction of called) {
     const read = readXmiInteraction(interaction, tree, { own: false, idOf })
     referred[idOf(interaction.id!)] = { name: interaction.attributes.name ?? '', boxes: read.boxes, interaction: read.interaction }
-    gateNotes(notes, read)
+    interactionNotes(notes, read)
   }
   const diagram: Diagram = defined({
     level: 'context' as const,

@@ -488,6 +488,9 @@ boxes and a report (`XmiReport`, in words `xmiReportText`); `xmiFormat.parse` gi
   leaving it out for the writer's own text (#44) was turned down: that is the app's code shaped
   for a test's speed, and it would keep the last export in memory. A slow round trip in a test
   saves elsewhere (verification.md).
+- **An id** that is empty is none (#119): an element without one is told from others by itself, its
+  own lines still start at it, nothing else can refer to it. A boundary without one in Drillgram's
+  own file is refused: "This file has a boundary without an id: Shop".
 - **An interaction** (`interaction: true`, which the editor asks when a sequence diagram is open,
   and without being asked from a file that holds nothing else, #42, which then comes in as a
   sequence diagram of its own, or a timing diagram, below): the file's first that no interaction
@@ -511,7 +514,7 @@ boxes and a report (`XmiReport`, in words `xmiReportText`); `xmiFormat.parse` gi
   a timing diagram (`notation: umlTiming`): imported, a timing diagram of its own beside the view,
   or into the timing diagram that is open. A state invariant is a state change of the lifeline it
   covers, its state what its invariant's specification says (else the state it constrains, else
-  its name). A time constraint whose interval is one time (both bounds literals of one number)
+  its name; one that says none is skipped and said, #119). A time constraint whose interval is one time (both bounds literals of one number)
   fixes when what it constrains happens; what none fixes follows the order of the file: a message
   one after what is before it (its time said when that is not its row), a state invariant or an
   occurrence at the time of what is before it, the first at 0. Every other time or duration

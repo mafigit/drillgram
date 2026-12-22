@@ -172,6 +172,8 @@ function build(raw: Raw, scope: Record<string, string>, xmi: XmiNamespaces, enti
     if (isXmi === undefined) xmi.set(ns, (isXmi = isXmiNamespace(ns)))
     if (!isXmi) continue
     const what = name.slice(at + 1)
+    // An empty id is none.
+    if ((what === 'id' || what === 'uuid') && value === '') continue
     if (what === 'id' || (what === 'uuid' && element.id === undefined)) element.id = value
     if (what === 'type') element.type = value.slice(value.indexOf(':') + 1)
     if (what === 'idref') element.idref = value

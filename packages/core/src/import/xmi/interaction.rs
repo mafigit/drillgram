@@ -221,6 +221,8 @@ pub(super) struct InteractionRead {
     pub(super) skipped: usize,
     /// The messages none of whose ends is an occurrence on a lifeline of the interaction.
     pub(super) lost: usize,
+    /// The state invariants that say no state the file has.
+    pub(super) stateless: usize,
     pub(super) messages: usize,
 }
 
@@ -419,13 +421,9 @@ fn state_of<'d>(invariant: Node, tree: &Tree<'d>) -> Option<&'d str> {
         tree.value_text(constraint.and_then(|constraint| tree.child(constraint, "specification")));
     let mut state = None;
     for id in tree.refs(constraint.unwrap_or(invariant), "constrainedElement") {
-        let Some(one) = tree.by_id(Some(id)) else {
-            // The reference asks for the type of nothing.
-            give_up("a state invariant of a state the file does not have");
-            break;
-        };
-        if tree.type_of(one) == Some("State") {
-            state = Some(one);
+        let one = tree.by_id(Some(id));
+        if one.is_some_and(|one| tree.type_of(one) == Some("State")) {
+            state = one;
             break;
         }
     }
@@ -457,6 +455,7 @@ struct Reader<'r, 't, 'd> {
     fragment_count: usize,
     skipped: usize,
     lost: usize,
+    stateless: usize,
 }
 
 /// `readXmiInteraction`.
@@ -490,6 +489,7 @@ pub(super) fn read<'t, 'd>(
         fragment_count: 0,
         skipped: 0,
         lost: 0,
+        stateless: 0,
     };
     let lifelines: Vec<Node> = tree.children(node, "lifeline").collect();
     for lifeline in &lifelines {
@@ -528,6 +528,7 @@ pub(super) fn read<'t, 'd>(
         boxes: reader.boxes,
         skipped: reader.skipped,
         lost: reader.lost,
+        stateless: reader.stateless,
         messages: reader.message_count,
     }
 }
@@ -832,7 +833,7 @@ impl<'d> Reader<'_, '_, 'd> {
     }
 
     /// What a timing diagram adds: as UML says it, or as Drillgram kept it in files it wrote before.
-    fn timing(&self, node: Node) -> (Vec<Value>, Vec<Value>) {
+    fn timing(&mut self, node: Node) -> (Vec<Value>, Vec<Value>) {
         let tree = self.tree;
         let kept = self.keep(node);
         let text = |part, name| tree.said(tree.attr(part, name).unwrap_or(""));
@@ -878,15 +879,16 @@ impl<'d> Reader<'_, '_, 'd> {
     }
 
     /// The state changes, in the order of their times.
-    fn changes(&self, node: Node) -> Vec<Value> {
+    fn changes(&mut self, node: Node) -> Vec<Value> {
         let tree = self.tree;
-        let mut count = 0;
+        let (mut count, mut stateless) = (0, 0);
         let mut read: Vec<(f64, String, &str, &str)> = Vec::new();
         // Another tool's: one state of a lifeline at a time, the later one.
         let mut same: HashMap<(&str, u64), usize> = HashMap::new();
         for invariant in &self.times.invariants {
             let lifeline = self.covering(Some(*invariant), node);
             let state = state_of(*invariant, tree);
+            stateless += usize::from(state.is_none());
             let (Some(lifeline), Some(state)) = (lifeline, state) else {
                 continue;
             };
@@ -914,7 +916,9 @@ impl<'d> Reader<'_, '_, 'd> {
                 "state": tree.said(state),
             })
         };
-        read.into_iter().map(change).collect()
+        let changes = read.into_iter().map(change).collect();
+        self.stateless = stateless;
+        changes
     }
 
     fn constraints(&self, node: Node) -> Vec<Value> {

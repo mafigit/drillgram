@@ -21,13 +21,14 @@ import { tableOf } from '../own'
 //   numbered (`m1`, `f1`), as its state changes and constraints are (`s1`, `c1`); a message without
 //   a name says its sort.
 // - A timing diagram (UML 2.5.1, 17.12): a state invariant is a state change of the lifeline it
-//   covers, its state what its invariant says (or the state it constrains, or its name). When things
-//   happen: a time constraint whose interval is one time (both bounds literals of the same number)
-//   fixes it for what it constrains. What it does not fix follows the order of the file: a message
-//   one later than what is before it (in Drillgram's own file at its row, as the model has it), a
-//   state invariant or an occurrence at the time of what is before it, the first at 0. Any other
-//   time or duration constraint is a constraint of the lifeline its first element covers, from that
-//   element's time (to its second's, a duration), its text its interval's bounds `{min..max}`.
+//   covers, its state what its invariant says (or the state it constrains, or its name; one that
+//   says none is counted, `stateless`). When things happen: a time constraint whose interval is one
+//   time (both bounds literals of the same number) fixes it for what it constrains. What it does
+//   not fix follows the order of the file: a message one later than what is before it (in
+//   Drillgram's own file at its row, as the model has it), a state invariant or an occurrence at
+//   the time of what is before it, the first at 0. Any other time or duration constraint is a
+//   constraint of the lifeline its first element covers, from that element's time (to its second's,
+//   a duration), its text its interval's bounds `{min..max}`.
 // - Files Drillgram wrote before (#42) kept a timing diagram's parts in its extension: read so
 //   when they are there.
 // - A message with an end on a gate (#45: a formal gate of its interaction, an actual gate of an
@@ -125,7 +126,7 @@ export function readXmiInteraction(
   node: XmiElement,
   tree: XmiTree,
   options: { own: boolean; idOf?: (id: string) => string; prefix?: string },
-): { interaction: Interaction; elements: DiagramElement[]; boxes: ReferredInteraction['boxes']; skipped: number; lost: number; messages: number } {
+): { interaction: Interaction; elements: DiagramElement[]; boxes: ReferredInteraction['boxes']; skipped: number; lost: number; stateless: number; messages: number } {
   const lifelineIds = xmiChildren(node, 'lifeline')
   const ownPrefix = `${options.prefix ?? XMI_INTERACTION_ID}-`
   const boxOf = new Map<string, string>()
@@ -258,10 +259,12 @@ export function readXmiInteraction(
     .map((part): TimeConstraint => defined({ id: part.attributes.id ?? '', lifeline: part.attributes.lifeline ?? '', from: timeOf(part.attributes.from) ?? 0, to: timeOf(part.attributes.to), text: part.attributes.text ?? '' }))
 
   let changeCount = 0
+  let stateless = 0
   const read: StateChange[] = []
   for (const invariant of timing.invariants) {
     const lifeline = covering(invariant)
     const state = stateOf(invariant, tree)
+    if (state === undefined) stateless++
     if (lifeline === undefined || state === undefined) continue
     const at = timing.at.get(invariant.id ?? '') ?? 0
     const change = { id: options.own ? ownId(invariant) : `s${++changeCount}`, lifeline, at, state }
@@ -306,6 +309,7 @@ export function readXmiInteraction(
   return {
     skipped,
     lost,
+    stateless,
     messages: countMessages(walked),
     interaction: defined({
       lifelines,
@@ -401,7 +405,7 @@ function stateOf(invariant: XmiElement, tree: XmiTree): string | undefined {
   const said = valueText(constraint?.children.find((child) => child.local === 'specification'), tree)
   const state = xmiRefs(constraint ?? invariant, 'constrainedElement')
     .map((id) => tree.byId.get(id))
-    .find((one) => xmiTypeOf(one!) === 'State')
+    .find((one) => one !== undefined && xmiTypeOf(one) === 'State')
   const name = said ?? state?.attributes.name ?? invariant.attributes.name
   return name === undefined || name.trim() === '' ? undefined : name
 }

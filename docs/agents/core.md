@@ -1147,11 +1147,12 @@ found once: a file of a megabyte takes a third of the time.
 - **What a file makes grow** is counted in `Tree`: the text copied out of it (a name that thousands of
   features refer to) to 100 MB, the children looked through again for each reference to 200 million.
   Beyond is `{unported}`.
-- **`{unported}`** besides is where the reference's engine throws, in words of its own: a state
-  invariant that constrains an element the file does not have, a metaclass extended in a profile that
-  is itself a reference to another file.
-- **Kept from the reference**: `xmi:id=""` is what a reference to nothing refers to; a relationship whose id the
-  file gives twice makes a file with a constraint on it refused ("is on two relationships").
+- **What the file names and does not have** is counted, never left: a state invariant that says no
+  state, a metaclass of a profile that is itself a reference to another file. An empty `xmi:id` is no
+  id (`xml/mod.rs`), a box without one is found by its element (`own_box`), and a boundary without
+  one in Drillgram's own file is refused by its name.
+- **Kept from the reference**: a relationship whose id the file gives twice makes a file with a
+  constraint on it refused ("is on two relationships").
 
 **The next reader** is a file or a folder beside these and a line in `read_text` (`mod.rs`),
 which asks what a text is in the order of the tool, then of `readDiagramText`. It gives a `Read` (the
@@ -1199,13 +1200,14 @@ its own beside those of D2, on `importCompare.ts`.
 - **What grows without end** in a few lines of PlantUML is stopped too: a text of the preprocessor
   that names itself twice (`!$a = $a$a`) after 16 MB put in, the flows of an activity, which double
   at each `split` or connector, after 200,000. The reference goes on until its memory is at its end.
-- **Bugs of the reference are kept.** A code of a line's end (`a#13;b`) in a transition's label empties its trigger and the text is refused, a
-  front matter with Windows line ends loses its title in a flowchart, and a composite state whose
-  name is no id of ours (`my-state`) loses its regions. In Compose, of two `services` the names are
-  those of the first and what they say that of the last, a service named `" web "` in quotes "is no
-  map", and an anchor named a thousand times is refused as an attack, without a line.
-  In PlantUML, `class A : B` and `package A extends B {` lose what follows the name without a word. In drawings, a group `g` and an element
-  `group:g` of Excalidraw's get one id.
+- **Bugs of the reference are kept.** A code of a line's end (`a#13;b`) in a transition's label
+  empties its trigger and the text is refused, a front matter with Windows line ends loses its title
+  in a flowchart, and a composite state whose name is no id of ours (`my-state`) loses its regions.
+  In Compose, of two `services` the names are those of the first and what they say that of the last,
+  a service named `" web "` in quotes "is no map", and an anchor named a thousand times is refused
+  as an attack, without a line. In PlantUML, `class A : B` and `package A extends B {` lose what
+  follows the name without a word. In drawings, a group `g` and an element `group:g` of Excalidraw's
+  get one id.
 
 ## The layout engine in the core (#119)
 

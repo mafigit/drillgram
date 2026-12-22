@@ -14,7 +14,7 @@ mod tree;
 
 use serde_json::{Map, Value};
 
-use super::{Fields, Stop, validate, xml};
+use super::{Fields, ForTool, Stop, validate, xml};
 use crate::js::is_space;
 use report::Report;
 use tree::Tree;
@@ -43,6 +43,16 @@ impl Xmi {
             .set("read", read.done())
             .set("words", words)
             .done()
+    }
+
+    /// For the tool `import_diagram`.
+    pub(super) fn for_tool(self) -> ForTool {
+        ForTool {
+            report: Some(self.report.words()),
+            diagram: self.diagram,
+            places: self.places,
+            inside: self.inside,
+        }
     }
 }
 

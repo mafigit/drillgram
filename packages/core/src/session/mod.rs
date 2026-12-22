@@ -7,16 +7,15 @@
 //!
 //! The layout engine is linked into the core: a session places, arranges and imports with it. What
 //! only a client has stays the client's, given to the session (`session_set`): the routes it drew,
-//! the titles and pictures of icons, the faces of its fonts. A tool the core does not run yet
-//! answers `{unported: "the tool … is not ported"}` (`PORTED`, and the ratchet of
-//! js/__tests__/sessionNotPorted.json); a case of a tool it runs that meets what is not ported
-//! answers `{unported: why}`.
+//! the titles and pictures of icons, the faces of its fonts. The core runs every tool of the
+//! reference; a case that meets what is not ported answers `{unported: why}`.
 
 mod about;
 mod args;
 mod arrange;
 mod blocks;
 mod bring;
+mod bring_diagram;
 pub(crate) mod checks;
 mod client;
 mod compose_tool;
@@ -25,6 +24,7 @@ mod describe;
 pub(crate) mod diagram;
 mod edit;
 mod icon_tools;
+mod import_diagram;
 mod import_sysml;
 mod lesson;
 pub mod look;
@@ -53,7 +53,8 @@ use client::{FromClient, Given};
 /// The Overview's id.
 pub(crate) const ROOT_VIEW_ID: &str = "landscape";
 
-/// Every tool of the reference (apps/web lib/agentTools.ts `agentTools`), in its order.
+/// Every tool of the reference (apps/web lib/agentTools.ts `agentTools`), in its order: the core
+/// runs them all, and js/__tests__/session.spec.ts holds the list to the reference's.
 pub const TOOLS: [&str; 104] = [
     "read_diagram",
     "read_workspace",
@@ -159,121 +160,6 @@ pub const TOOLS: [&str; 104] = [
     "solve_tutorial_step",
     "load_tutorial_checkpoint",
     "change_box_kind",
-];
-
-/// The tools the core runs: slice 1 of #119 (the session's state and navigation), slice 2
-/// (boxes and lines, `edit::TOOLS`), slice 3a (comments, decisions, stereotypes and the model's
-/// reads, `about::TOOLS`), slice 3b (flows, sequence and timing diagrams, a state's regions,
-/// `story::TOOLS`), slice 3c (the rooms of every kind of card, no tool of its own), slice 3d (OCL
-/// constraints, `constraints::TOOLS`) slice 4 (examples and landscapes, `bring::TOOLS`,
-/// the rules of the notations, `checks::TOOLS`, icons, `icon_tools::TOOLS`,
-/// Compose files, `compose_tool::TOOLS`), `import_sysml`, slice 5 (the tutorials,
-/// `lesson::TOOLS`) and, with the layout engine linked into the core (`crate::layout`),
-/// `arrange_diagram`.
-pub const PORTED: [&str; 103] = [
-    "read_diagram",
-    "read_workspace",
-    "open_view",
-    "export_diagram",
-    "read_history",
-    "move_history",
-    "add_box",
-    "edit_box",
-    "delete_boxes",
-    "set_box_color",
-    "resize_box",
-    "attach_note",
-    "detach_note",
-    "add_port",
-    "tag_box",
-    "untag_box",
-    "rename_tag",
-    "delete_tag",
-    "rename_tag_group",
-    "delete_tag_group",
-    "leave_off_view",
-    "show_on_view_again",
-    "remove_boxes_from_view",
-    "place_box",
-    "duplicate_boxes",
-    "move_boxes",
-    "add_relationship",
-    "edit_relationship",
-    "set_relationship_color",
-    "set_relationship_line",
-    "delete_relationships",
-    "group_boxes",
-    "edit_group",
-    "ungroup_boxes",
-    "delete_group",
-    "create_view",
-    "set_key_meaning",
-    "set_enclosing_boundary",
-    "set_view_notation",
-    "rename_view",
-    "delete_view",
-    "move_box_into",
-    "change_box_kind",
-    "find_usages",
-    "read_model_graph",
-    "read_dependency_matrix",
-    "read_requirements",
-    "read_comments",
-    "add_comment",
-    "reply_to_comment",
-    "resolve_comment",
-    "delete_comment",
-    "list_decisions",
-    "read_decision",
-    "add_decision",
-    "edit_decision",
-    "link_decision",
-    "unlink_decision",
-    "supersede_decision",
-    "delete_decision",
-    "define_stereotype",
-    "apply_stereotype",
-    "delete_constraint",
-    "create_flow",
-    "add_flow_step",
-    "edit_flow_step",
-    "move_flow_step",
-    "delete_flow_step",
-    "set_flow_style",
-    "create_interaction",
-    "add_message",
-    "edit_message",
-    "move_message",
-    "delete_message",
-    "add_fragment",
-    "edit_fragment",
-    "delete_fragment",
-    "add_state_change",
-    "edit_state_change",
-    "delete_state_change",
-    "add_time_constraint",
-    "delete_time_constraint",
-    "set_timeline",
-    "add_region",
-    "add_constraint",
-    "edit_constraint",
-    "check_constraints",
-    "load_example",
-    "gather_workspaces",
-    "update_from_sources",
-    "check_diagram",
-    "search_icons",
-    "set_box_icons",
-    "import_icons",
-    "compare_with_compose",
-    "import_sysml",
-    "list_tutorials",
-    "start_tutorial",
-    "tutorial_status",
-    "check_tutorial_step",
-    "solve_tutorial_step",
-    "load_tutorial_checkpoint",
-    "arrange_diagram",
 ];
 
 /// How the reader looks at the tags of a workspace (J12, apps/web scene/reader.ts `TagLens`).
@@ -485,9 +371,6 @@ pub(crate) fn run_tool(
     let Some(&tool) = TOOLS.iter().find(|one| **one == name) else {
         return refused(format!("Tool {name} not found"));
     };
-    if !PORTED.contains(&tool) {
-        return Err(Fault::Unported(format!("the tool {tool} is not ported")));
-    }
     let at = given.at;
     if let Some(ran) = edit::run(session, tool, args, at, measure) {
         return ran;
@@ -500,6 +383,9 @@ pub(crate) fn run_tool(
     }
     if tool == "import_sysml" {
         return import_sysml::import_sysml(session, measure, args, at);
+    }
+    if tool == "import_diagram" {
+        return import_diagram::import_diagram(session, measure, args, at);
     }
     if tool == "arrange_diagram" {
         return arrange::arrange_diagram(session, args, at, given.client, measure);
@@ -574,7 +460,7 @@ pub(crate) fn run_tool(
             checked.done()?;
             move_history(session, action.expect("an action"), position)
         }
-        _ => unreachable!("every ported tool is run"),
+        _ => unreachable!("every tool is run"),
     }
 }
 
@@ -779,7 +665,7 @@ pub fn kept_json(_input: &str) -> String {
 
 /// The tools the core runs.
 pub fn tools_json(_input: &str) -> String {
-    json!(PORTED.to_vec()).to_string()
+    json!(TOOLS.to_vec()).to_string()
 }
 
 #[derive(Deserialize)]
@@ -1053,67 +939,46 @@ mod tests {
     }
 
     #[test]
-    fn a_tool_that_is_none_is_refused_and_one_not_ported_says_so() {
+    fn a_tool_that_is_none_is_refused() {
         let it = handle(&open_json("{}"));
         assert_eq!(
             tool(it, "nope", json!({}))["refused"],
             "Tool nope not found"
         );
-        assert_eq!(
-            tool(it, "import_diagram", json!({}))["unported"],
-            "the tool import_diagram is not ported"
-        );
         free_json(&json!({ "handle": it }).to_string());
     }
 
+    /// What `run_tool` asks one after the other, each tool of the reference by one of them.
     #[test]
-    fn every_ported_tool_is_a_tool_of_the_reference() {
-        assert!(PORTED.iter().all(|name| TOOLS.contains(name)));
-        assert_eq!(
-            PORTED[6..44],
-            edit::TOOLS,
-            "slice 2's tools are those `edit` runs"
-        );
-        assert_eq!(
-            PORTED[44..63],
-            about::TOOLS,
-            "slice 3a's tools are those `about` runs"
-        );
-        assert_eq!(
-            PORTED[63..84],
-            story::TOOLS,
-            "slice 3b's tools are those `story` runs"
-        );
-        assert_eq!(
-            PORTED[84..87],
-            constraints::TOOLS,
-            "slice 3d's tools are those `constraints` runs"
-        );
-        assert_eq!(
-            PORTED[87..90],
-            bring::TOOLS,
-            "slice 4a's tools are those `bring` runs"
-        );
-        assert_eq!(
-            PORTED[90..91],
-            checks::TOOLS,
-            "slice 4b's tools are those `checks` runs"
-        );
-        assert_eq!(
-            PORTED[91..94],
-            icon_tools::TOOLS,
-            "slice 4c's tools are those `icon_tools` runs"
-        );
-        assert_eq!(
-            PORTED[94..95],
-            compose_tool::TOOLS,
-            "slice 4d's tool is the one `compose_tool` runs"
-        );
-        assert_eq!(
-            PORTED[96..102],
-            lesson::TOOLS,
-            "slice 5's tools are those `lesson` runs"
-        );
+    fn every_tool_is_run_by_one_module() {
+        let here: &[&str] = &[
+            "read_diagram",
+            "read_workspace",
+            "open_view",
+            "export_diagram",
+            "read_history",
+            "move_history",
+            "import_sysml",
+            "import_diagram",
+            "arrange_diagram",
+        ];
+        let mut run = [
+            here,
+            &edit::TOOLS,
+            &story::TOOLS,
+            &constraints::TOOLS,
+            &about::TOOLS,
+            &bring::TOOLS,
+            &checks::TOOLS,
+            &compose_tool::TOOLS,
+            &icon_tools::TOOLS,
+            &lesson::TOOLS,
+        ]
+        .concat();
+        let mut tools = TOOLS.to_vec();
+        run.sort_unstable();
+        tools.sort_unstable();
+        assert_eq!(run, tools);
     }
 
     #[test]

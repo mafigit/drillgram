@@ -161,8 +161,15 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    rows at a corner, parts laid out in their owners' cards) apps/web's own functions answer to
    seeded cases kept in `src/session/testdata/arrange.json`: `js/__tests__/blocks.spec.ts` holds
    the file to them (`BLOCKS_RECORD=1` writes it anew), the Rust tests hold the core to the file.
-   `sessionNotPorted.json` is the ratchet:
-   exactly the tools of `agentTools` the core does not port; it may only shrink.
+   `import_diagram` likewise, in ten families of 150 starts: one for each format, one for
+   interactions, one of every text the tests read or the journeys open, and its arguments; half onto
+   an empty workspace, half onto the corpus's, with views opened, boxes added, moved and deleted and
+   the history travelled between the imports. XMI is also made with boxes in boxes, ports on them
+   and only some of them placed. Floors stand on what the imports did (arranged, brought as drawn,
+   sizes kept, notes, ports, places on views inside boxes, interactions into the open view and
+   beside it). What each text reads as is not compared here but in the `imports*.spec.ts`. The core
+   runs every tool of `agentTools`, in its order: a new tool of the app makes that test fail until
+   the core has it.
 11. `js/__tests__/ocl.spec.ts`: OCL in the core (`src/ocl/`, slice 3d, below) against
    `@drillgram/model/ocl` as it is, which needs no page: the tree with its positions, or what does
    not parse and where; each value as `printOcl` prints it and what it says as a truth; every
@@ -840,13 +847,13 @@ goes (`formPlace.ts`, `clearOfForm.ts`), the camera marks, everything of the pag
 
 `session_tool(name, arguments)` answers as `runAgentTool` on a `sessionEditor` does, in its words
 byte for byte: `{answer}`, `{refused: words}` (zod's words for arguments it refuses, `args.rs`),
-`{unported: why}` for a tool or a case not ported yet, or `{needs}`: the runs no font of the
+`{unported: why}` for a case the core leaves, or `{needs}`: the runs no font of the
 core draws, which the client measures and sends back in rounds as `text_layout` asks (`at` is the
 time of a change; the client gives it). A tool that changes the session must not ask after it
 changed it. The derived state is the core's own: the scene and its key with the session's lens,
 measured by the core.
 
-Ported in slice 1 (`PORTED` in `mod.rs`): `open_view` (an interaction overview's node opened onto
+Every tool is run by one module (`mod.rs` tells which). Slice 1: `open_view` (an interaction overview's node opened onto
 its sequence diagram is the agent's change), `read_workspace`, `read_diagram` (`read.rs`,
 `diagram.rs`: `diagramOfView` with what the editor holds laid over it; the key is the view's
 parts', with the badge of decisions), `read_history` (`describe.rs`: `describeEvent`'s words),
@@ -947,6 +954,26 @@ placing is `sysmlPlaces.ts`, `sysmlViewPlaces.ts` and `bringDiagram` of session/
   diagram said by two rows (it takes the last box out of the diagram), a lifeline that is the frame
   (it throws in its engine's words), a number past the greatest there is. `{unported}`, as is a box
   whose id is a name every JavaScript object has.
+
+`import_diagram` (`session/import_diagram.rs`) reads a text or another tool's file (`src/import/`,
+below) and brings it with the same `bringDiagram` (`session/bring_diagram.rs`), which `import_sysml`
+uses too: the places a file gives, spread by a quarter at a time until the cards keep clear, at most
+four times as far; those it has no place for in a row under them; a file without places laid out by
+the engine; the whole block clear of the cards that are there, notes on their cards or under the
+block; a drawing exactly as drawn; what stands in a box on the view inside it. A sequence, timing or
+communication diagram goes into the open view of its kind, else onto a view of its own, which opens.
+The answer is the view that is open then and, for all but Compose, the report.
+
+- **The size a file gives.** A card is as large as the file says, but at least as large as its text
+  needs. That is its room (`fitsInRoom`), as in the reference's sessions without a page. In the page
+  `cardFits` lays the text out in the file's size itself, and a small box of a drawing whose text
+  shows whole keeps its size there; that is not ported.
+- **`{unported}`** besides what the readers leave: a box, a name or a boundary that is the name of
+  what every JavaScript object has (`toString`), whose place the reference reads from the object
+  itself; a card whose text the core's layout does not take; more cards than the engine is asked
+  for; and a port on a box that stands inside that port, where the reference walks round until its
+  memory is full (`src/imported.rs`). PlantUML's reader makes such diagrams, and
+  `validateDiagram` takes them.
 
 Slice 3c sized the cards (`text/card.rs`, Text layout above): every tool of slices 2, 3a and 3b
 that places or sizes a card answers for every kind of card, Markdown, UML, SysML, code elements
@@ -1057,7 +1084,7 @@ Ported in slice 5 (`lesson.rs`, `src/tutorial/`): the tutorials, `list_tutorials
 
 `src/import/` reads what the tool `import_diagram` is given: text in, diagram and report out
 (`core.imports.read(format, text)`, `import_read` through the boundary). The diagram is what the
-reducer's `diagramImported` takes. The tool itself is not ported yet. Read is every kind of diagram of Mermaid's
+reducer's `diagramImported` takes; the tool itself is in the session (above). Read is every kind of diagram of Mermaid's
 (`mermaid/`: C4, flowcharts, class, state and sequence diagrams, and the communication diagrams the
 export writes) and of PlantUML's (`plantuml/`: class and object diagrams, use cases, components and
 deployments, activities, sequence, state and timing diagrams), a file for each of the reference's, D2

@@ -253,6 +253,9 @@ pub(crate) fn read(value: &Value) -> Applied<Diagram<'_>> {
     {
         return Err(unported("an element named as what every object has"));
     }
+    if diagram.boundary.as_ref().is_some_and(|b| inherited(b.id)) {
+        return Err(unported("a boundary named as what every object has"));
+    }
     if diagram.referred.iter().any(|one| inherited(one.id)) {
         return Err(unported("an interaction named as what every object has"));
     }
@@ -848,8 +851,9 @@ pub(crate) fn imported_lines(
     view_id: &str,
     value: &Value,
 ) -> Applied<Vec<(String, String, Option<String>)>> {
-    let after = import_diagram(ws, view_id, Some(value), None, None, false)?;
+    // Without the interactions the diagram names, whose boxes would come after its own.
     let diagram = read(value)?;
+    let after = import_boxes(ws, view_id, &diagram, None, None, false)?;
     let (Cow::Owned(after), Some(view)) = (&after, find_view(&after, view_id)) else {
         return Ok(Vec::new());
     };
@@ -1067,6 +1071,15 @@ fn import_boxes<'a>(
             drawn_text: (element.drawn_text == Some(&Value::Bool(true))).then_some(true),
             ..ModelObject::default()
         });
+    }
+    // A port on a box that stands inside it (`validateDiagram` looks at `inside` alone): on the way
+    // out of either the reference walks for ever.
+    let around: HashMap<&str, &str> = (objects.iter())
+        .filter_map(|o| Some((o.id.as_str(), o.parent.as_deref()?)))
+        .collect();
+    let mut chains = Chains::default();
+    if !(objects.iter()).all(|o| chains.end(&o.id, |id| around.get(id).copied())) {
+        return Err(unported("a port on a box inside it"));
     }
     let mut next = ws.model.connections.len() + 1;
     let mut used: HashSet<String> = ws.model.connections.iter().map(|c| c.id.clone()).collect();
@@ -1942,6 +1955,39 @@ mod tests {
         let ends = ["a", "b", "c", "d", "e", "f", "a"]
             .map(|id| chains.end(id, |id| around.get(id).copied()));
         assert_eq!(ends, [false, false, false, true, true, true, false]);
+    }
+
+    /// The reference never comes to an end there, so no comparison can hold this.
+    #[test]
+    fn a_port_on_a_box_that_stands_inside_it_is_left() {
+        let ws: Workspace = serde_json::from_value(json!({
+            "model": { "objects": [], "connections": [] },
+            "views": [{ "id": "landscape", "positions": {}, "connections": [] }],
+        }))
+        .expect("a workspace");
+        let brought = |inside: Option<&str>, on: &str| {
+            let port = |id: &str, on: &str| json!({ "id": id, "name": id, "kind": "box", "uml": { "metaclass": "Port" }, "attachedTo": on });
+            let mut b = json!({ "id": "b", "name": "b", "kind": "box" });
+            if let Some(inside) = inside {
+                b["inside"] = json!(inside);
+            }
+            let diagram = json!({
+                "level": "container",
+                "elements": [port("p", on), b, port("q", "b")],
+                "relationships": [],
+            });
+            match import_diagram(&ws, "landscape", Some(&diagram), None, None, false) {
+                Ok(after) => after.model.objects.len().to_string(),
+                Err(NotApplied::Unported(why)) => why,
+                Err(_) => "an error".into(),
+            }
+        };
+        let left = "diagramImported: a port on a box inside it";
+        assert_eq!(brought(None, "b"), "3");
+        assert_eq!(brought(Some("p"), "b"), left);
+        assert_eq!(brought(Some("q"), "b"), left);
+        // Each on the other.
+        assert_eq!(brought(Some("p"), "q"), left);
     }
 
     /// What a text of SysML brings has no line of a kind that shows this whole: see js/__tests__/blocks.spec.ts.

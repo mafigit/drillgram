@@ -261,6 +261,44 @@ fn read_text(format: &str, text: &str) -> Result<Read, Stop> {
     Ok(Read::text(diagram, left, "D2"))
 }
 
+/// A text read for the tool `import_diagram`.
+pub(crate) struct ForTool {
+    pub diagram: Value,
+    /// Where XMI had the boxes on the diagram, and those inside others.
+    pub places: Map<String, Value>,
+    pub inside: Map<String, Value>,
+    /// The words of the report, which the tool says of all but a Compose file.
+    pub report: Option<String>,
+}
+
+/// Why a text was not read.
+#[derive(Debug, PartialEq)]
+pub(crate) enum NotRead {
+    /// In the reference's words, with the line where they name one.
+    Refused(String),
+    Unported(String),
+}
+
+/// What the tool `import_diagram` reads, of any format; `interaction`: the open view is a sequence
+/// diagram, which takes the interaction of a file of XMI.
+pub(crate) fn read_for_tool(
+    format: &str,
+    text: &str,
+    interaction: bool,
+) -> Result<ForTool, NotRead> {
+    begin();
+    if format == "xmi" {
+        return told(xmi::read(text, interaction)).map(xmi::Xmi::for_tool);
+    }
+    let read = told(read_text(format, text))?;
+    Ok(ForTool {
+        diagram: read.diagram,
+        places: Map::new(),
+        inside: Map::new(),
+        report: (read.from != "Docker Compose").then_some(read.report),
+    })
+}
+
 /// `{format, text}` → `{read: {diagram, from, left, report}}`, `{refused: words}` or `{unported:
 /// why}`: a text read for an import, as the tool `import_diagram` reads it.
 pub fn read_json(input: &str) -> String {
@@ -332,17 +370,25 @@ fn answered(read: Result<Value, Stop>) -> String {
 
 /// The same, of a reading whose answer is made already.
 fn answer(read: Result<Value, Stop>) -> String {
-    if let Some(why) = given_up() {
-        return json!({ "unported": why }).to_string();
-    }
-    match read {
+    match told(read) {
         Ok(answer) => answer,
-        Err(Stop::Refused {
-            words,
-            line: Some(line),
-        }) => json!({ "refused": format!("Line {line}: {words}") }),
-        Err(Stop::Refused { words, line: None }) => json!({ "refused": words }),
-        Err(Stop::Unported(why)) => json!({ "unported": why }),
+        Err(NotRead::Refused(words)) => json!({ "refused": words }),
+        Err(NotRead::Unported(why)) => json!({ "unported": why }),
     }
     .to_string()
+}
+
+/// What a reading ends in: one given up on the way says so, whatever it came to.
+fn told<T>(read: Result<T, Stop>) -> Result<T, NotRead> {
+    if let Some(why) = given_up() {
+        return Err(NotRead::Unported(why));
+    }
+    read.map_err(|stop| match stop {
+        Stop::Refused {
+            words,
+            line: Some(line),
+        } => NotRead::Refused(format!("Line {line}: {words}")),
+        Stop::Refused { words, line: None } => NotRead::Refused(words),
+        Stop::Unported(why) => NotRead::Unported(why),
+    })
 }

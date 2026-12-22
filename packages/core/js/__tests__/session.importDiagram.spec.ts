@@ -12,7 +12,7 @@ import { recordedDrawings } from './drawingTexts'
 import { madeExcalidraw } from './excalidrawTexts'
 import { madeDrawio } from './drawioTexts'
 import { laidOut as laidOutXmi, madeXmi, recordedXmi } from './xmiTexts'
-import { core, arranged, AT, seeded, chains, pick, someOf, placeOf, runFamilies, inBoth, shop, ids, coreUnported, answerOf } from './sessionWorld'
+import { core, arranged, fitted, fitsAsTheWebApp, AT, seeded, chains, pick, someOf, placeOf, runFamilies, inBoth, shop, ids, coreUnported, answerOf } from './sessionWorld'
 import type { Said, Chain, Call, FamilyOf, Prepare } from './sessionWorld'
 import { around, STORY_STARTS } from './sessionFamilies'
 
@@ -137,6 +137,8 @@ describe('import_diagram: a diagram as text or another tool\'s file brought onto
    * the core leaves a text. Of what the 4385 imports did, about half. Never lowered.
    */
   const IMPORT_FLOORS: Record<Brought, number> = { mermaid: 1400, interactions: 1400, d2: 1400, compose: 1400, plantuml: 1400, excalidraw: 1300, drawio: 1300, xmi: 1350, recorded: 1400, importArguments: 1350 }
+  /** The fewest cards asked of at a file's size, held to Chromium, and of those whose text shows whole there (2026-12-22). */
+  const FITTED_FLOORS = { asked: 3_000, whole: 1_400 }
   const DID_FLOORS: Record<string, number> = {
     imports: 2200, arranged: 1000, 'an interaction into the open view': 100, 'an interaction on a view of its own': 280, 'without a report': 110, 'as drawn': 530,
     'sizes kept': 650, 'places on views inside boxes': 70, 'notes on cards': 100, 'loose notes': 110, ports: 120,
@@ -147,6 +149,7 @@ describe('import_diagram: a diagram as text or another tool\'s file brought onto
   ]
 
   it('runs seeded sequences that import diagrams of every format, among other changes, as the reference does', async () => {
+    const from = fitted.length
     const did: Record<string, number> = { arranged: -arranged.asked, refused: -arranged.refused }
     const count = (what: string) => (did[what] = (did[what] ?? 0) + 1)
     const nothing: Chain = { file: 'nothing', base: emptyWorkspace(), events: [] }
@@ -183,7 +186,26 @@ describe('import_diagram: a diagram as text or another tool\'s file brought onto
     for (const [family, floor] of Object.entries(IMPORT_FLOORS)) expect(compared.get(family as Brought), family).toBeGreaterThan(floor)
     for (const [what, floor] of Object.entries(DID_FLOORS)) expect(did[what], what).toBeGreaterThan(floor)
     expect(core.sessions.kept(), 'every session freed').toBe(0)
+    const { asked, whole, differ } = await fitsAsTheWebApp(from)
+    console.log(`session imports: ${asked} cards at the size a file gives, ${whole} whose text shows whole there`)
+    expect(differ, 'sizes the core keeps, or does not, otherwise than cardFits of cardRoom.ts in Chromium').toEqual([])
+    expect(asked).toBeGreaterThan(FITTED_FLOORS.asked)
+    expect(whole).toBeGreaterThan(FITTED_FLOORS.whole)
   }, 900_000)
+
+  it('keeps a small box of a drawing as small as it is drawn where its text shows whole, and makes it larger only where it does not', async () => {
+    const from = fitted.length
+    const text = (id: string, of: string, said: string) => shape(id, 'text', 0, 0, 40, 20, { text: said, originalText: said, containerId: of, fontSize: 16 })
+    const box = (id: string, x: number, width: number, height: number, said: string, type = 'rectangle') => [shape(id, type, x, 0, width, height, { boundElements: [{ type: 'text', id: `${id}t` }] }), text(`${id}t`, id, said)]
+    const said = await inBoth(emptyWorkspace(), [], [
+      excalidraw(...box('a', 0, 80, 52, 'DB'), ...box('b', 200, 60, 50, 'Warehouse'), ...box('c', 500, 90, 30, 'Queue'), ...box('d', 800, 90, 60, 'Cache', 'ellipse')),
+      read,
+    ])
+    expect(said.every((one) => 'answer' in one)).toBe(true)
+    // A name with its room takes 51 px. "Warehouse" is wider than 60 px and "Queue" taller than 30: they get the room of a card.
+    expect(answerOf(said[1])['sizes']).toEqual({ DB: { width: 80, height: 52 }, Cache: { width: 90, height: 60 } })
+    expect((await fitsAsTheWebApp(from)).differ).toEqual([])
+  })
 
   const sequence = (title: string, ...lines: string[]) => imported('mermaid', `sequenceDiagram\n  title ${title}\n${lines.map((line) => `  ${line}\n`).join('')}`)
   const excalidraw = (...elements: Record<string, unknown>[]) => imported('excalidraw', JSON.stringify({ type: 'excalidraw', version: 2, source: 'https://excalidraw.com', elements, appState: {}, files: {} }))

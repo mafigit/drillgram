@@ -45,7 +45,7 @@ import { corpusCases, namesAlone } from './corpus'
 import { chromium } from 'playwright-core'
 import type { Browser, Page } from 'playwright-core'
 import type { CardText } from '../index'
-import { compareRooms, probePage } from './cardProbe'
+import { compareRooms, coreFits, probePage, probedFits } from './cardProbe'
 import type { CardKind } from './cardProbe'
 import { kindOf } from './cardKinds'
 import { withSysmlWorker } from './sysmlWorker'
@@ -115,6 +115,8 @@ afterAll(async () => {
  * in Chromium, with the app's stylesheet (cardProbe.ts, as textBrowser.spec.ts does).
  */
 export const roomed: CardText[] = []
+/** So every card it asked of whether its text shows whole at a size a file gives it (`fitsAsTheWebApp`). */
+export const fitted: { card: CardText; size: Size }[] = []
 let probing: Promise<{ browser: Browser; page: Page }> | undefined
 
 /** The cards sized since `from`, each once, compared with cardRoom.ts in Chromium. */
@@ -123,6 +125,16 @@ export async function roomsAsTheWebApp(from = 0) {
   const { page } = await probing
   const cards = [...new Map(roomed.slice(from).map((card) => [JSON.stringify(card), card])).values()]
   return compareRooms(core, page, cards, kindOf)
+}
+/** The cards and sizes asked of since `from`, each once: how many show whole, and what cardRoom.ts's `cardFits` says otherwise in Chromium. */
+export async function fitsAsTheWebApp(from = 0) {
+  probing ??= probePage(chromium)
+  const { page } = await probing
+  const asked = [...new Map(fitted.slice(from).map((one) => [JSON.stringify([one.card, one.size]), one])).values()]
+  // The session's client measures by the letter what no font of the core draws: asked again, the page does.
+  const ours = await coreFits(core, page, asked)
+  const there = await probedFits(page, asked.map(({ card, size }) => ({ card, sizes: [size] })))
+  return { asked: asked.length, whole: ours.filter((fits) => fits === true).length, differ: asked.filter((_, i) => ours[i] !== there[i]![0]).map((one) => JSON.stringify(one).slice(0, 400)) }
 }
 /** Two fresh ids for a call, shaped as crypto.randomUUID's and never the same twice. */
 function freshIds(): string[] {
@@ -195,6 +207,16 @@ export class Reference {
         if ('unported' in room) return CARD
         // The page's cardRoom gives CARD itself for a card of its size, which addBoxEvent keeps no size for.
         return room.width === CARD.width && room.height === CARD.height ? CARD : (room as Size)
+      },
+      cardFits: (card, size) => {
+        const fits = core.text.cardFits(card as CardText, size, client)
+        // Where the core does not lay the text out at a size, it asks as a session without a page does.
+        if (typeof fits !== 'boolean') {
+          const room = platform.cardRoom(card)
+          return room.width <= size.width && room.height <= size.height
+        }
+        fitted.push({ card: card as CardText, size })
+        return fits
       },
       labelSize: (text) => labelBox(this.measure(text, LABEL_FONT)),
       engine: () => engine,

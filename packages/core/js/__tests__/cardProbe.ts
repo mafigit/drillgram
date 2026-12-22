@@ -11,7 +11,7 @@ import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { Browser, BrowserType, Page } from 'playwright-core'
 import { MONO, SANS } from '../../../../apps/web/src/scene/text'
-import type { CardRoomAnswer, CardText, Core, RoleFont, TextRole } from '../index'
+import type { CardFitsAnswer, CardRoomAnswer, CardText, Core, RoleFont, TextRole } from '../index'
 
 type Size = { width: number; height: number }
 
@@ -39,7 +39,7 @@ function build(): Promise<{ script: string; style: string }> {
           enforce: 'pre',
           resolveId: (id: string) => (id === ENTRY ? `\0${ENTRY}` : undefined),
           load: (id: string) =>
-            id === `\0${ENTRY}` ? `import '@/assets/main.css'\nimport { cardRoom } from '@/components/canvas/cardRoom'\nwindow.cardRoom = cardRoom\n` : undefined,
+            id === `\0${ENTRY}` ? `import '@/assets/main.css'\nimport { cardFits, cardRoom } from '@/components/canvas/cardRoom'\nObject.assign(window, { cardFits, cardRoom })\n` : undefined,
         },
       ],
       build: { write: false, assetsInlineLimit: () => true, cssCodeSplit: false, minify: false, rollupOptions: { input: ENTRY, output: { format: 'iife' } } },
@@ -56,6 +56,7 @@ function build(): Promise<{ script: string; style: string }> {
 
 type InPage = typeof window & {
   cardRoom: (card: CardText) => Size
+  cardFits: (card: CardText, size: Size) => boolean
   measureIn: (role: RoleFont) => (text: string) => number
 }
 
@@ -88,6 +89,49 @@ export function probedRooms(page: Page, cards: readonly CardText[]): Promise<Siz
   return page.evaluate((cards) => cards.map((card) => (window as InPage).cardRoom(card)), cards)
 }
 
+/** Whether each card's text shows whole at each of its sizes, as cardRoom.ts's `cardFits` says in the page. */
+export function probedFits(page: Page, asked: readonly { card: CardText; sizes: readonly Size[] }[]): Promise<boolean[][]> {
+  return page.evaluate((asked) => asked.map(({ card, sizes }) => sizes.map((size) => (window as InPage).cardFits(card, size))), asked)
+}
+
+/** A card, and what `cardFits` says of it at a size. */
+export interface FitAt {
+  size: Size
+  fits: boolean
+}
+
+/**
+ * Where a card's text starts to show whole in the page, looked for by halves: the least height at
+ * each width given, and the least width at a height, `step` px fine. Every size tried on the way is
+ * answered with what `cardFits` said there, so the last two of a search are the size where it
+ * changes and the one a step below.
+ */
+export function probedEdges(page: Page, asked: readonly { card: CardText; widths: readonly number[]; height: number; step: number }[]): Promise<FitAt[][]> {
+  return page.evaluate((asked) => {
+    const { cardFits } = window as InPage
+    return asked.map(({ card, widths, height, step }) => {
+      const tried: FitAt[] = []
+      const fits = (size: Size) => {
+        const fits = cardFits(card, size)
+        tried.push({ size, fits })
+        return fits
+      }
+      const edge = (from: number, to: number, at: (length: number) => boolean) => {
+        if (!at(to)) return
+        let [low, high] = [Math.floor(from / step), Math.ceil(to / step)]
+        while (high - low > 1) {
+          const middle = Math.floor((low + high) / 2)
+          if (at(middle * step)) high = middle
+          else low = middle
+        }
+      }
+      for (const width of widths) edge(0, 480, (length) => fits({ width, height: length }))
+      edge(0, 900, (length) => fits({ width: length, height }))
+      return tried
+    })
+  }, asked)
+}
+
 /** Widths of runs in roles, measured in the page's canvas, as a client measures them. */
 function measuredRuns(page: Page, roles: readonly RoleFont[], runs: readonly (readonly [TextRole, string])[]): Promise<number[]> {
   const asked = runs.map(([role, run]) => [roles.find((font) => font.role === role)!, run] as const)
@@ -108,6 +152,16 @@ export async function coreRooms(core: Core, page: Page, cards: readonly CardText
     cards.map((card) => ({ op: 'cardRoom', card })),
     (runs) => measuredRuns(page, roles, runs),
   )) as CardRoomAnswer[]
+}
+
+/** Whether the core says each card's text shows whole at each size, the runs its fonts do not draw measured in the page. */
+export async function coreFits(core: Core, page: Page, asked: readonly { card: CardText; size: Size }[]): Promise<CardFitsAnswer[]> {
+  const roles = core.text.roles()
+  core.text.forget()
+  return (await core.text.layoutLater(
+    asked.map(({ card, size }) => ({ op: 'cardFits', card, size })),
+    (runs) => measuredRuns(page, roles, runs),
+  )) as CardFitsAnswer[]
 }
 
 /** Which probe of cardRoom.ts lays a card out, by what it is: as the probe picks it. */

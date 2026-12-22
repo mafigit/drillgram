@@ -860,12 +860,13 @@ export interface CardText {
   sysml?: unknown
 }
 
-/** What the core is asked of text: a width, lines (`wrap`), a cut (`truncate`), the room of a card (`cardRoom`). */
+/** What the core is asked of text: a width, lines (`wrap`), a cut (`truncate`), the room of a card (`cardRoom`), whether its text shows whole at a size (`cardFits`). */
 export type TextAsk =
   | { op: 'width'; role: TextRole; text: string }
   | { op: 'wrap'; role: TextRole; text: string; width: number; most?: number }
   | { op: 'truncate'; role: TextRole; text: string; width: number }
   | { op: 'cardRoom'; card: CardText }
+  | { op: 'cardFits'; card: CardText; size: { width: number; height: number } }
   /** A text in runs, its blanks as canvas has them: which the core's fonts draw, which the client's. */
   | { op: 'runs'; role: TextRole; text: string }
 
@@ -877,6 +878,8 @@ export interface TextRun {
 
 /** The room a card needs, or what the core does not lay out yet. */
 export type CardRoomAnswer = { width: number; height: number } | { unported: string }
+/** Whether all of a card's text shows at a size, or what the core does not lay out yet. */
+export type CardFitsAnswer = boolean | { unported: string }
 
 /**
  * How a client measures the runs no font of the core draws (emoji, CJK, Arabic, …): each run in
@@ -897,6 +900,8 @@ export interface CoreText {
   wrap(role: TextRole, text: string, width: number, most: number | undefined, measure: ClientMeasure): string[]
   truncate(role: TextRole, text: string, width: number, measure: ClientMeasure): string
   cardRoom(card: CardText, measure: ClientMeasure): CardRoomAnswer
+  /** Whether all of a card's text shows at a size: no word wider than the card, no line cut, none under its edge (up to 480 px, longer text scrolls). */
+  cardFits(card: CardText, size: { width: number; height: number }, measure: ClientMeasure): CardFitsAnswer
   /** A text in runs: which the core's fonts draw, which the client's. Needs no widths. */
   runs(role: TextRole, text: string): TextRun[]
   /** Forgets the widths the client gave (its fonts changed). */
@@ -913,9 +918,9 @@ const wellFormed = (text: string) => text.replace(/\p{Cs}/gu, '\ufffd')
 
 /** An ask whose texts are well formed. */
 function wellFormedAsk(ask: TextAsk): TextAsk {
-  if (ask.op !== 'cardRoom') return { ...ask, text: wellFormed(ask.text) }
+  if (ask.op !== 'cardRoom' && ask.op !== 'cardFits') return { ...ask, text: wellFormed(ask.text) }
   const { card } = ask
-  return { op: 'cardRoom', card: { ...card, name: wellFormed(card.name), ...(card.description !== undefined && { description: wellFormed(card.description) }), ...(card.technology !== undefined && { technology: wellFormed(card.technology) }) } }
+  return { ...ask, card: { ...card, name: wellFormed(card.name), ...(card.description !== undefined && { description: wellFormed(card.description) }), ...(card.technology !== undefined && { technology: wellFormed(card.technology) }) } }
 }
 
 /** A line a view shows (`ViewLine` of apps/web scene/lines.ts). */
@@ -1234,6 +1239,7 @@ export async function loadCore(source: CoreSource): Promise<Core> {
     wrap: (role, said, width, most, measure) => layout([{ op: 'wrap', role, text: said, width, ...(most !== undefined && Number.isFinite(most) && { most }) }], measure)[0] as string[],
     truncate: (role, said, width, measure) => layout([{ op: 'truncate', role, text: said, width }], measure)[0] as string,
     cardRoom: (card, measure) => layout([{ op: 'cardRoom', card }], measure)[0] as CardRoomAnswer,
+    cardFits: (card, size, measure) => layout([{ op: 'cardFits', card, size }], measure)[0] as CardFitsAnswer,
     runs: (role, said) =>
       layout([{ op: 'runs', role, text: said }], () => {
         throw new CoreError('runs need no widths')

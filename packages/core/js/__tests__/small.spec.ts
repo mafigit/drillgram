@@ -8,13 +8,17 @@ import { moduleOf } from './builds'
 /** What the small build answers: `SmallCore` of js/index.ts, function for function. */
 const FUNCTIONS = [
   ...['alloc', 'dealloc'],
-  ...['apply', 'roundtrip', 'ported', 'replay', 'parse_history', 'drill_down', 'breadcrumb', 'read_workspace_file'],
+  ...['apply', 'roundtrip', 'ported', 'replay', 'parse_history', 'drill_down', 'breadcrumb', 'read_workspace_file', 'words'],
   ...['history_open', 'history_adopt', 'history_fork', 'history_free', 'history_do', 'history_view', 'history_kept'],
-  ...['log_open', 'log_give', 'log_state', 'log_free', 'log_kept'],
+  ...['log_open', 'log_give', 'log_state', 'log_words', 'log_free', 'log_kept'],
 ]
 
-/** In kB, 5 % above what it was on 2026-12-22 (588 and 1,945). */
-const BUDGET = { gzip: 620, whole: 2050 }
+/**
+ * In kB, a little above what it was on 2026-12-22 (590 and 1,952, and 618 and 2,043 with the words of
+ * a change, for which the budget rose from 620 and 2,050). `whole` may not pass 2 MiB (2,097), the
+ * most the offline copy takes of a file.
+ */
+const BUDGET = { gzip: 645, whole: 2090 }
 
 const small = await moduleOf('small')
 const full = await moduleOf('full')

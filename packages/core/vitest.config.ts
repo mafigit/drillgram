@@ -2,7 +2,7 @@ import { defineConfig } from 'vitest/config'
 import { techIcons } from '../../apps/web/tech-icons.vite.ts'
 
 /** The specs of what both builds of the core answer (`loadBuild` in js/__tests__/builds.ts). */
-const BOTH = ['differential', 'history', 'navigate', 'property', 'ratchet', 'workspaceLog', 'workspaceLogReference', 'workspaceLogScenarios', 'workspaceLogShown']
+const BOTH = ['differential', 'history', 'navigate', 'property', 'ratchet', 'words', 'workspaceLog', 'workspaceLogReference', 'workspaceLogScenarios', 'workspaceLogShown']
 
 export default defineConfig({
   // The session spec runs apps/web's agent tools, which search the app's own icons (`virtual:tech-icons`).

@@ -2,10 +2,13 @@
 // as DiagramEditor.vue, CanvasControls.vue and Vue Flow keep them, worked out with the reference's
 // functions. It is told what `session_shown` says of the workspace (session.spec.ts compares that)
 // and says how the open view is to be looked at.
-import { breadcrumb, cardsWithin, decisionCounts, groupable, interactionNotation, isCommunicationView, isPort, isStickyNote, stepEnds } from '@drillgram/model'
-import type { Workspace } from '@drillgram/model'
+import { breadcrumb, cardSize, cardsWithin, decisionCounts, groupable, interactionNotation, isCommunicationView, isPort, isStickyNote, stepEnds } from '@drillgram/model'
+import type { ModelObject, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { apart, inSight, onCanvas, viewShowing } from '../../../../apps/web/src/components/canvas/camera'
-import { deletionOf, removalOf } from '../../../../apps/web/src/components/canvas/deletion'
+import { newCardPlace } from '../../../../apps/web/src/components/canvas/cardPlace'
+import { resizedCard, takesSize } from '../../../../apps/web/src/components/canvas/cardResize'
+import type { Fits } from '../../../../apps/web/src/components/canvas/cardResize'
+import { deletionOf, deletionTitle, removalOf } from '../../../../apps/web/src/components/canvas/deletion'
 import type { FitRoom } from '../../../../apps/web/src/components/canvas/fit'
 import { keyPressed } from '../../../../apps/web/src/components/canvas/keys'
 import { labelBoxesOf } from '../../../../apps/web/src/components/canvas/labelBoxes'
@@ -13,10 +16,10 @@ import { focusOf, leavingWith, movingWith } from '../../../../apps/web/src/compo
 import { perspectiveFadedOf } from '../../../../apps/web/src/scene/key'
 import { viewPartsOf } from '../../../../apps/web/src/scene/scene'
 import type { SceneInput } from '../../../../apps/web/src/scene/scene'
-import type { Camera, CanvasBox, CanvasSelection, CanvasSize, Finger, KeyAnswered, KeyOpen, KeyWhere, LookStep, PressedKey, SelectionActs, SelectionDelete, SessionLook, SessionRoom, SessionShown } from '../index'
+import type { Camera, CanvasBox, CanvasPoint, CanvasSelection, CanvasSize, CardResized, Finger, KeyAnswered, KeyOpen, KeyWhere, LookStep, PressedKey, ResizeGrip, SeenAsked, SeenPlace, SelectionActs, SelectionDelete, SessionLook, SessionRoom, SessionShown } from '../index'
 import type { Flowing } from './canvasWorld'
 import type { RouteGiven } from './coreMeasure'
-import { paneOf } from './inputWorld'
+import { Handle, paneOf } from './inputWorld'
 import type { Pane } from './inputWorld'
 
 type Shown = Pick<SessionShown, 'workspace' | 'view' | 'hidden' | 'notesHidden' | 'locked' | 'lens'>
@@ -168,6 +171,12 @@ export class LookModel {
         this.fingers = step.fingers
         return this.move(this.pane.touch(step.what, step.fingers))
       }
+      case 'minimap': {
+        const pane = paneOf(this.flow, this.camera, step.canvas, { min: 0.1, max: 2 })
+        const [after] = pane.dragMinimap(parts.boxes, step.map, step.canvas, [step.by])
+        pane.close()
+        return this.move(after!)
+      }
       case 'mark': {
         const { canvas, mark } = step
         return this.move({ x: canvas.width / 2 - mark.x * mark.zoom, y: canvas.height / 2 - mark.y * mark.zoom, zoom: mark.zoom })
@@ -271,6 +280,53 @@ export class LookModel {
     const cards = (given ?? this.selection.cards).filter((id) => there.includes(id))
     if (cards.length > 0) return left ? removalOf(workspace, view, cards) : deletionOf(workspace, view, cards)
     return !given && workspace.model.connections.some((c) => c.id === line) ? { do: 'line', line: line! } : null
+  }
+
+  /** `deleteTitle` of DiagramEditor.vue. */
+  deletionTitle(): string {
+    const { workspace } = this.shown
+    return deletionTitle(workspace, this.selection.cards, workspace.model.connections.find((c) => c.id === this.selection.line))
+  }
+
+  private object(id: string): ModelObject | undefined {
+    return this.shown.workspace.model.objects.find((object) => object.id === id)
+  }
+
+  private opened() {
+    const { workspace, view } = this.shown
+    return { workspace, view: workspace.views.find((one) => one.id === view)! }
+  }
+
+  /** A card that shows handles when it is selected, and its box as it is drawn. */
+  private resizable(id: string): CanvasBox | undefined {
+    if (this.shown.locked || isPort(this.object(id))) return undefined
+    const parts = this.parts()
+    return parts.boxes[parts.cards.findIndex((card) => card.id === id)]
+  }
+
+  /** A handle of the card held (ObjectNode.vue). */
+  hold(id: string, grip: ResizeGrip, from: CanvasPoint, fits: Fits): Handle | null {
+    const was = this.resizable(id)
+    const object = this.object(id)
+    if (!was || !object) return null
+    return new Handle(this.flow, was, grip, from, (now, to) => takesSize({ ...object, icons: object.icons?.length ?? 0 }, now, to, fits))
+  }
+
+  /** `resizeCardTo` of DiagramEditor.vue: what it says, and the change it makes. */
+  resize(id: string, box: CanvasBox, fits: Fits): { said: CardResized | null; event?: WorkspaceEvent } {
+    if (!this.resizable(id)) return { said: null }
+    const opened = this.opened()
+    const { event, refused } = resizedCard(opened, id, box, fits)
+    const { x, y } = opened.view.positions[id]!
+    const was = { x, y, ...cardSize(opened.view, id) }
+    const lies = event?.type === 'cardResized' ? { ...was, ...event.to, ...event.size } : was
+    return { said: { box: lies, resized: event !== undefined, ...(refused !== undefined && { refused }) }, ...(event && { event }) }
+  }
+
+  /** `placeSeen` of DiagramEditor.vue; without a camera no canvas is looked at. */
+  placeNew(event: WorkspaceEvent, { canvas, panels = [], added }: SeenAsked): SeenPlace {
+    if (!this.placed) return {}
+    return newCardPlace(this.opened(), event, { selected: this.selection.cards, added, camera: this.camera, room: canvas, panels: () => panels, frames: this.parts().groups })
   }
 
   /** The keys of the window (DiagramEditor.vue). */

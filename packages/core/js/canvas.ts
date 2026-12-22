@@ -98,7 +98,14 @@ export interface CanvasConstants {
   readableZoom: number
   zoomStep: number
   said: number
+  /** The grid cards lie on (session/places.ts `SNAP_GRID`). */
+  grid: number
+  /** The least a card is pulled to by hand; one that is smaller, to its own size (cardResize.ts `leastSize`). */
+  smallest: CanvasSize
 }
+
+/** A corner or a side of a card it is pulled at. */
+export type ResizeGrip = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'top' | 'right' | 'bottom' | 'left'
 
 /** The panels that float over the page by the point they were asked for at (floating.ts `FLOATS`). */
 export type FloatingPanel = 'tags' | 'icons' | 'adding' | 'group' | 'comment'
@@ -289,6 +296,15 @@ export interface CoreCanvas<Measure> {
   panelsOver(panels: readonly CanvasBox[], camera: Camera): CanvasBox[]
   partShown(camera: Camera, canvas: CanvasSize): CanvasBox
   sameView(a: Camera, b: Camera): boolean
+  /** How many px of the diagram a px of a minimap this large is, as Vue Flow's MiniMap works it out: it shows the cards and the part on the canvas. */
+  minimapScale(o: { cards: readonly CanvasBox[]; camera: Camera; canvas: CanvasSize; map: CanvasSize }): number
+  /** The camera after a drag `by` px of the minimap's, one step of the pointer. */
+  minimapDragged(o: { cards: readonly CanvasBox[]; camera: Camera; canvas: CanvasSize; map: CanvasSize; by: CanvasPoint }): Camera
+  /**
+   * The box a card that was `was` is pulled to: `from` where the pointer took hold and `to` where it is, px
+   * of the diagram, both on the grid (Vue Flow's resizer with the props ObjectNode.vue gives it).
+   */
+  pulledBox(o: { was: CanvasBox; grip: ResizeGrip; from: CanvasPoint; to: CanvasPoint }): CanvasBox
   minimapOf(o: { cards: number; cornerTaken: boolean; ownList: boolean; marks: number; fits: boolean }): { room: boolean; kept: boolean; shown: boolean }
 
   /** The top left corner of a panel asked for at a point of the window, moved in from its edges where it must be. */
@@ -396,6 +412,9 @@ export function canvasRules<Measure>(ask: <T>(rule: object) => T, measured: <T>(
     panelsOver: (panels, camera) => ask({ op: 'panelsOver', panels, camera }),
     partShown: (camera, canvas) => ask({ op: 'partShown', camera, canvas }),
     sameView: (a, b) => ask({ op: 'sameView', a, b }),
+    minimapScale: (o) => ask({ op: 'minimapScale', ...o }),
+    minimapDragged: (o) => ask({ op: 'minimapDragged', ...o }),
+    pulledBox: (o) => ask({ op: 'pulledBox', ...o }),
     minimapOf: (o) => ask({ op: 'minimapOf', ...o }),
     placeFloating: (what, at, window) => ask({ op: 'placeFloating', what, at, window }),
     placeRing: (count, at, window) => ask({ op: 'placeRing', count, at, window }),
@@ -492,6 +511,8 @@ export type LookStep =
   | { do: 'wheel'; canvas: CanvasSize; turn: WheelTurn; narrow?: boolean }
   /** Fingers went down on the canvas, moved or lifted, or the pointer with its button down: `fingers` are all that are on it now. The session keeps what they hold. */
   | { do: 'touch'; what: 'down' | 'move' | 'up'; fingers: readonly Finger[]; narrow?: boolean }
+  /** The view dragged on a minimap this large (`map`, px), `by` px of it: one step of the pointer. */
+  | { do: 'minimap'; canvas: CanvasSize; map: CanvasSize; by: CanvasPoint }
   /** A camera mark gone back to (J73). */
   | { do: 'mark'; canvas: CanvasSize; mark: CanvasMark }
 
@@ -515,4 +536,34 @@ export interface SelectionActs {
   move: string[]
   /** The cards that show handles to resize: each is resized alone. */
   resize: string[]
+}
+
+/** A card pulled at a corner or a side (J68): `from` where the pointer took hold, `to` where it is, px of the diagram. */
+export interface CardPull {
+  card: string
+  grip: ResizeGrip
+  from: CanvasPoint
+  to: CanvasPoint
+  /** The box it is shown with now: the answer before this one; the card's own, unsaid. */
+  last?: CanvasBox
+}
+/** What a pull that is let go makes of a card: where it lies then, and why it keeps its size where it does. */
+export interface CardResized {
+  box: CanvasBox
+  /** It lies otherwise than before. */
+  resized: boolean
+  refused?: string
+}
+
+/** What of the canvas says where a new card is seen: the panels over it, px of the canvas. */
+export interface SeenAsked {
+  canvas: CanvasSize
+  panels?: readonly CanvasBox[]
+  /** The card added last. */
+  added?: string
+}
+/** Where a new card goes (`newCardPlace` of cardPlace.ts); `unseen`: not on the canvas, the view is to go to it. Without a place the diagram places it itself. */
+export interface SeenPlace {
+  at?: CanvasPoint
+  unseen?: boolean
 }

@@ -4,7 +4,7 @@ import type { Workspace, WorkspaceEvent } from '@drillgram/model'
 import type { ArrangeRequest, ArrangeResponse, RouteRequest, Routes, SnapPlace, SnapRequest } from '../../layout/js/index'
 import type { ConstraintCheck, OclDocument, OclExpression, OclParsed, OclSyntaxError } from '@drillgram/model/ocl'
 import { canvasRules } from './canvas'
-import type { CanvasFocus, CoreCanvas, KeyAnswered, KeyOpen, KeyWhere, LookStep, PressedKey, SelectionActs, SelectionDelete, SessionLook } from './canvas'
+import type { CanvasBox, CanvasFocus, CardPull, CardResized, CoreCanvas, KeyAnswered, KeyOpen, KeyWhere, LookStep, PressedKey, SeenAsked, SeenPlace, SelectionActs, SelectionDelete, SessionLook } from './canvas'
 
 export type * from './canvas'
 
@@ -769,6 +769,21 @@ export interface CoreSessions {
    * deleted. `left`: those of them to be left off the view were, this is the rest.
    */
   deletion(handle: number, cards?: readonly string[], left?: boolean): SelectionDelete | null | { unported: string }
+  /** What Delete deletes, in the title of its button (`deletionTitle` of deletion.ts). */
+  deletionTitle(handle: number): string | { unported: string }
+  /**
+   * The box a card is shown with while it is pulled at a corner or a side: never smaller than its
+   * text, as it was (`last`) where a step would make it so. `null` where it cannot be resized: no
+   * card of the view, a port, a locked diagram. `measure` as `tool`'s.
+   */
+  pull(handle: number, pull: CardPull, measure?: ClientMeasure): CanvasBox | null | { unported: string }
+  /**
+   * A card let go pulled to `box`: it lands on the grid, or keeps its size and says why. With `at`,
+   * the client's clock, the change is made, size and place in one; without, it is only said.
+   */
+  resize(handle: number, card: string, box: CanvasBox, at?: string, measure?: ClientMeasure): CardResized | null | { unported: string }
+  /** Where the card of `event`, an `objectAdded` for the open view asked for nowhere in particular, goes so that it is seen (J124). */
+  placeNew(handle: number, event: object, seen: SeenAsked): SeenPlace | { unported: string }
   /** What a key does: `keyPressed` of the canvas's rules, with what the session knows of the open view, its selection and its lock. */
   key(handle: number, press: PressedKey, where?: Omit<KeyWhere, 'card'> & { card?: string }, open?: KeyOpen): KeyAnswered | { unported: string }
   /**
@@ -1314,6 +1329,16 @@ export async function loadCore(source: CoreSource): Promise<Core> {
       },
       acts: (handle, card) => answered(ask(core.session_look, { handle, do: 'acts', card })),
       deletion: (handle, cards, left) => answered(ask(core.session_look, { handle, do: 'deletion', cards, left })),
+      deletionTitle: (handle) => answered(ask(core.session_look, { handle, do: 'deletionTitle' })),
+      pull: (handle, pull, measure = noClient) => {
+        const asked = { ...pull, handle, do: 'pull', widths: [] }
+        return measuredRounds(core.session_look, asked, measure) as CanvasBox | null | { unported: string }
+      },
+      resize: (handle, card, box, at, measure = noClient) => {
+        const asked = { handle, do: 'resize', card, box, at, widths: [] }
+        return measuredRounds(core.session_look, asked, measure) as CardResized | null | { unported: string }
+      },
+      placeNew: (handle, event, seen) => answered(ask(core.session_look, { ...seen, handle, do: 'placeNew', event })),
       key: (handle, press, where = {}, open = {}) => answered(ask(core.session_look, { handle, do: 'key', press, where, open })),
       // The rounds of text_layout: a tool that draws asks for the widths it lacks, and is asked again.
       tool: (handle, name, args, options = {}, measure) => {

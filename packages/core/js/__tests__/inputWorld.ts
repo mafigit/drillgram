@@ -12,12 +12,13 @@ import { placeInSight } from '../../../../apps/web/src/components/canvas/cardPla
 import { liftClearOf } from '../../../../apps/web/src/components/canvas/clearOfForm'
 import { FLOATS, placeFloating, placeRing } from '../../../../apps/web/src/components/canvas/floating'
 import type { Floating } from '../../../../apps/web/src/components/canvas/floating'
+import { SMALLEST, leastSize } from '../../../../apps/web/src/components/canvas/cardResize'
 import { cardFormRoom, placeForm, placeLineForm, toolsBelow } from '../../../../apps/web/src/components/canvas/formPlace'
 import { keyInBar, keyOnCard, keyOnLine, keyPressed, lineToEnter } from '../../../../apps/web/src/components/canvas/keys'
 import { Rules, oneOf, seeded } from './canvasWorld'
 import type { Flowing, Random, Situation } from './canvasWorld'
 import { counted } from './sideBySide'
-import type { Camera, CanvasBox, CanvasHand, CanvasPoint, CanvasSize, ClientMeasure, Core, Finger, KeyBefore, KeyWhere, MarkKeys, MarkPressed, PressedKey, WheelTurn } from '../index'
+import type { Camera, CanvasBox, CanvasHand, CanvasPoint, CanvasSize, ClientMeasure, Core, Finger, KeyBefore, KeyWhere, MarkKeys, MarkPressed, PressedKey, ResizeGrip, WheelTurn } from '../index'
 
 type Limits = { min: number; max: number }
 interface PanZoom {
@@ -29,6 +30,9 @@ interface PanZoom {
 interface System {
   XYPanZoom(o: object): PanZoom
   XYMinimap(o: object): { update(o: object): void }
+  XYResizer(o: object): { update(o: object): void }
+  getNodesBounds(nodes: readonly object[]): CanvasBox
+  getBoundsOfRects(a: CanvasBox, b: CanvasBox): CanvasBox
 }
 interface Page {
   Element: typeof Element
@@ -57,6 +61,13 @@ const happened = (kind: 'MouseEvent' | 'WheelEvent' | 'TouchEvent', type: string
   return event
 }
 const EVERYWHERE = [[-Infinity, -Infinity], [Infinity, Infinity]]
+
+/** `viewScale` of Vue Flow's MiniMap.vue. */
+function minimapScale(system: System, cards: readonly CanvasBox[], { x, y, zoom }: Camera, canvas: CanvasSize, map: CanvasSize): number {
+  const seen = { x: -x / zoom, y: -y / zoom, width: canvas.width / zoom, height: canvas.height / zoom }
+  const all = cards.length > 0 ? system.getBoundsOfRects(system.getNodesBounds(cards.map((b, i) => ({ id: `${i}`, position: { x: b.x, y: b.y }, width: b.width, height: b.height }))), seen) : seen
+  return Math.max(all.width / map.width, all.height / map.height)
+}
 
 /** The canvas of Vue Flow with the props DiagramEditor.vue gives it, at this camera. */
 export class Pane {
@@ -144,9 +155,75 @@ export class Pane {
     return this.camera()
   }
 
+  /** A press on the minimap dragged by these steps, `map` large on the screen: the camera after each. */
+  dragMinimap(cards: readonly CanvasBox[], map: CanvasSize, canvas: CanvasSize, steps: readonly CanvasPoint[]): Camera[] {
+    const { system } = this
+    const element = page.document.body.appendChild(page.document.createElement('div'))
+    const transform = () => [this.camera().x, this.camera().y, this.camera().zoom]
+    const scale = () => minimapScale(system, cards, this.camera(), canvas, map)
+    system.XYMinimap({ domNode: element, panZoom: this.zoom, getTransform: transform, getViewScale: scale }).update({ translateExtent: EVERYWHERE, ...canvas })
+    let at = { x: 0, y: 0 }
+    const mouse = (type: string) => happened('MouseEvent', type, { clientX: at.x, clientY: at.y, button: 0, ctrlKey: false, view: page })
+    element.dispatchEvent(mouse('mousedown'))
+    const after = steps.map((by) => {
+      at = { x: at.x + by.x, y: at.y + by.y }
+      page.dispatchEvent(mouse('mousemove'))
+      return this.camera()
+    })
+    page.dispatchEvent(mouse('mouseup'))
+    element.remove()
+    return after
+  }
+
   close(): void {
     this.element.remove()
   }
+}
+
+/** A handle of Vue Flow's to resize a card by, as ObjectNode.vue has one: held at `from`, px of the diagram. */
+export class Handle {
+  private readonly element = page.document.body.appendChild(page.document.createElement('div'))
+  private shown: CanvasBox
+
+  constructor(flow: Flowing, was: CanvasBox, grip: ResizeGrip, from: CanvasPoint, takes: (now: CanvasSize, to: CanvasSize) => boolean) {
+    this.shown = was
+    const node = { measured: { width: was.width, height: was.height }, internals: { positionAbsolute: { x: was.x, y: was.y } } }
+    const store = { nodeLookup: new Map([['card', node]]), transform: [0, 0, 1], snapGrid: [20, 20], snapToGrid: true, nodeOrigin: [0, 0], paneDomNode: null }
+    const least = leastSize(was)
+    const system = flow.system as unknown as System
+    system.XYResizer({ domNode: this.element, nodeId: 'card', getStoreItems: () => store, onChange: (change: Partial<CanvasBox>) => void (this.shown = { ...this.shown, ...change }) }).update({
+      controlPosition: grip,
+      boundaries: { minWidth: least.width, minHeight: least.height, maxWidth: Number.MAX_VALUE, maxHeight: Number.MAX_VALUE },
+      keepAspectRatio: false,
+      shouldResize: (_: unknown, to: CanvasBox) => takes(this.shown, to),
+    })
+    this.element.dispatchEvent(this.mouse('mousedown', from))
+  }
+
+  private mouse(type: string, { x, y }: CanvasPoint): Event {
+    return happened('MouseEvent', type, { clientX: x, clientY: y, button: 0, ctrlKey: false, view: page })
+  }
+
+  /** The pointer goes to a point: the box the card is shown with then. */
+  to(at: CanvasPoint): CanvasBox {
+    page.dispatchEvent(this.mouse('mousemove', at))
+    if (broken) throw broken
+    const { x, y, width, height } = this.shown
+    return { x, y, width, height }
+  }
+
+  letGo(at: CanvasPoint): void {
+    page.dispatchEvent(this.mouse('mouseup', at))
+    this.element.remove()
+  }
+}
+export const GRIPS: readonly ResizeGrip[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right', 'top', 'right', 'bottom', 'left']
+/** Where the pointer goes with a handle: a little, a good way, back. */
+export function pullsOf(random: Random, from: CanvasPoint): CanvasPoint[] {
+  return Array.from({ length: 1 + Math.floor(random() * 4) }, () => {
+    const by = oneOf(random, [12, 60, 60, 260])
+    return { x: from.x + (random() - 0.5) * 2 * by, y: from.y + (random() - 0.5) * 2 * by }
+  })
 }
 export const paneOf = (flow: Flowing, camera: Camera, canvas: CanvasSize, limits: Limits, zoomKey?: boolean): Pane => new Pane(flow.system as unknown as System, camera, canvas, limits, zoomKey)
 
@@ -240,6 +317,8 @@ export class InputRules extends Rules {
     if (screen.length > 0) this.barOver(random, s, canvas, camera, screen, panels)
     this.wheel(random, camera, canvas)
     this.fingers(random, camera, canvas)
+    this.pull(s)
+    this.minimap(s, camera, canvas)
     const { canvas: rules } = this.input
     const mark = this.same('markAt', () => ({ camera, canvas }), () => rules.markAt(camera, canvas), () => markAt(camera, canvas))
     // `setCenter` of Vue Flow's store, as `jumpToMark` calls it.
@@ -427,6 +506,43 @@ export class InputRules extends Rules {
       }
     }
     pane.close()
+  }
+
+  /** What came later draws from a stream of its own: what is asked of the others stays. */
+  private readonly apart = seeded(619)
+
+  /** A card pulled at a corner or a side, every step taken. */
+  private pull(s: Situation): void {
+    const random = this.apart
+    const small = { x: random() * 300, y: random() * 300, width: oneOf(random, [20, 40, 60.5]), height: oneOf(random, [20, 40, 70]) }
+    const was = s.cards.length > 0 && random() < 0.8 ? oneOf(random, s.cards).box : small
+    const [grip, from] = [oneOf(random, GRIPS), { x: was.x + random() * was.width, y: was.y + random() * was.height }]
+    const handle = new Handle(this.panes, was, grip, from, () => true)
+    let to = from
+    for (to of pullsOf(random, from)) {
+      const asked = { was, grip, from, to }
+      const box = this.same('pulledBox', () => asked, () => this.input.canvas.pulledBox(asked), () => handle.to(to))
+      if (was.width < SMALLEST.width || was.height < SMALLEST.height) counted(this.counts, 'a card smaller than the least pulled')
+      if (box.width === leastSize(was).width || box.height === leastSize(was).height) counted(this.counts, 'a card pulled to the least')
+    }
+    handle.letGo(to)
+  }
+
+  private minimap(s: Situation, camera: Camera, canvas: CanvasSize): void {
+    const random = this.apart
+    const cards = s.cards.map((card) => card.box)
+    const map = oneOf(random, [{ width: 180, height: 120 }, { width: 240.5, height: 100 }])
+    const steps = Array.from({ length: 3 }, () => ({ x: (random() - 0.5) * 60, y: (random() - 0.5) * 60 }))
+    const scaled = { cards, camera, canvas, map }
+    this.same('minimapScale', () => scaled, () => this.input.canvas.minimapScale(scaled), () => minimapScale(this.panes.system as unknown as System, cards, camera, canvas, map))
+    const pane = paneOf(this.panes, camera, canvas, { min: 0.1, max: 2 })
+    const after = pane.dragMinimap(cards, map, canvas, steps)
+    pane.close()
+    let from = camera
+    steps.forEach((by, i) => {
+      const asked = { cards, camera: from, canvas, map, by }
+      from = this.same('minimapDragged', () => asked, () => this.input.canvas.minimapDragged(asked), () => after[i]!)
+    })
   }
 
   /** The rules that need no diagram: keys, marks, what floats in the window. */

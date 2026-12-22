@@ -7,6 +7,7 @@ import type { Workspace } from '@drillgram/model'
 import type { SceneInput } from '../../../../apps/web/src/scene/scene'
 import { MONO, SANS } from '../../../../apps/web/src/scene/text'
 import { LABEL_FONT, labelBox } from '../../../../apps/web/src/components/canvas/labelSize'
+import type { CardText } from '../../../../apps/web/src/components/canvas/cardRoom'
 import type { ClientMeasure, Core, TextRole } from '../index'
 
 type Point = { x: number; y: number }
@@ -66,5 +67,19 @@ export function referenceInput(ws: Workspace, measure: (text: string, font: stri
     decisions: decisionCounts(ws),
     iconTitle: (name) => name,
     ...more,
+  }
+}
+
+/**
+ * Whether a card's text shows whole at a size, by the core: cardFits.spec.ts holds that to the page's
+ * `cardFits`. Where the core does not lay the text out at a size, as a session without a page asks it.
+ */
+export function coreFitting(core: Core, client: ClientMeasure): (card: CardText, size: { width: number; height: number }) => boolean {
+  return (card, size) => {
+    const fits = core.text.cardFits(card, size, client)
+    if (typeof fits === 'boolean') return fits
+    const room = core.text.cardRoom(card, client)
+    if ('unported' in room) throw new Error(room.unported)
+    return room.width <= size.width && room.height <= size.height
   }
 }

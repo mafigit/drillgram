@@ -14,6 +14,10 @@ public final class Faces: @unchecked Sendable {
     /// "sans" (Geist) or "mono" (Geist Mono), as the display list and `text_roles` say.
     public let family: String
     public let weight: Int
+    /// Its family as `fonts.css` names it, `Geist Static`, its `unicode-range` as written, its file.
+    let css: String
+    let range: String
+    let file: URL
     let ranges: [ClosedRange<UInt32>]
     let descriptor: CTFontDescriptor
     /// At some size, to ask for glyphs.
@@ -50,10 +54,19 @@ public final class Faces: @unchecked Sendable {
         guard let first = ends.first else { return nil }
         return first...(ends.last ?? first)
       }
-      faces.append(Face(name: String(file), family: family.contains("Mono") ? "mono" : "sans", weight: weight, ranges: ranges, descriptor: descriptor, probe: CTFontCreateWithFontDescriptor(descriptor, 12, nil)))
+      faces.append(Face(name: String(file), family: family.contains("Mono") ? "mono" : "sans", weight: weight, css: String(family), range: String(range).trimmingCharacters(in: .whitespaces), file: directory.appendingPathComponent("\(file).woff2"), ranges: ranges, descriptor: descriptor, probe: CTFontCreateWithFontDescriptor(descriptor, 12, nil)))
     }
     guard faces.count > 1 else { throw Failure.unread("fonts.css declares no faces") }
     self.faces = faces
+  }
+
+  /// The faces as a session takes them (`platform.faces`, the web's `PageFace` with its file's
+  /// URL): an SVG the core exports carries those it uses, each file as a `data:` URL.
+  public func platform() throws -> Data {
+    try JSONSerialization.data(withJSONObject: faces.map { face in
+      ["family": face.family, "name": face.css, "weight": face.weight, "range": face.range,
+       "url": "data:font/woff2;base64,\(try Data(contentsOf: face.file).base64EncodedString())"] as [String: Any]
+    })
   }
 
   /// A face at a size; italic, slanted a quarter as Skia slants a face that has no italic.

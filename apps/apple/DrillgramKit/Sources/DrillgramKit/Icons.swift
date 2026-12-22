@@ -55,6 +55,24 @@ public final class Icons: @unchecked Sendable {
   /// the library has, and those of its own sets (`prefix:name`), each one `Icon` draws.
   public func offered(for workspace: Workspace) -> [String: Icon] {
     var found: [String: Icon] = [:]
+    for (name, file) in files(for: workspace) {
+      if let icon = file.custom.flatMap(custom) ?? (file.custom == nil ? icon(named: name) : nil) { found[name] = icon }
+    }
+    return found
+  }
+
+  /// The files of the icons a workspace names, as they are, by name: as a session takes them for
+  /// an SVG (`platform.icons`), `data:` URLs, which any reader of SVG draws.
+  public func urls(for workspace: Workspace) -> [String: String] {
+    files(for: workspace).reduce(into: [:]) { urls, entry in
+      let bytes = entry.value.custom.map { Data($0.utf8) } ?? data(named: entry.key)
+      if let bytes { urls[entry.key] = "data:image/svg+xml;base64,\(bytes.base64EncodedString())" }
+    }
+  }
+
+  /// Each icon a workspace names that the library or one of its own sets has; a set's with its SVG.
+  private func files(for workspace: Workspace) -> [String: (custom: String?, Void)] {
+    var found: [String: (custom: String?, Void)] = [:]
     guard let json = try? JSONSerialization.jsonObject(with: workspace.json) as? [String: Any] else { return found }
     var sets: [String: String] = [:]
     for set in json["iconSets"] as? [[String: Any]] ?? [] {
@@ -74,7 +92,7 @@ public final class Icons: @unchecked Sendable {
     }
     walk(json)
     for name in named {
-      if let svg = sets[name] { found[name] = custom(svg) } else if names.contains(name) { found[name] = icon(named: name) }
+      if let svg = sets[name] { found[name] = (svg, ()) } else if names.contains(name) { found[name] = (nil, ()) }
     }
     return found
   }

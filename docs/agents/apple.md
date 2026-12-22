@@ -11,7 +11,7 @@ the core's ([core.md](core.md)).
 | `core/` | `drillgram-apple-core`: `packages/core` as a static library. One C function, `dg_ask(name, request)`, a function of the core by name with UTF-8 JSON in and out, the same functions as the web's (`packages/core/js/index.ts`), the scene's among them (`scene_of_view`, `lines_of_view`, `box_shape`, #116) text layout's (`text_layout`, `text_roles`, #116) and the display list's (`display_list`, `plain_lines`, #116) and a session's (`session_open`, `session_set`, `session_state`, `session_tool`, `session_tools`, `session_kept`, `session_free`, #119; a handle, as a history's, is kept by the thread that opened it); and one of its own, `open_view` (`{workspace, view}` → `{workspace, viewId}`, the view opened as `Session::opened` opens it: a session gives the history's workspace, not the view opened in it); `dg_free` gives the answer back. The WebAssembly exports pack a pointer into 32 bits and are not used. |
 | `bin/build-core` | Builds `build/DrillgramCore.xcframework` (iPad, its simulator, the Mac). Not committed. |
 | `bin/icons` | Puts the web's icons and their notice into `build/icons` (`icons.mjs`). Not committed. |
-| `DrillgramKit/` | Swift package. `Core` asks the core (an event, a drill into a box, the breadcrumb, a workspace's file read and its log played); `Session` is a session of the core, the app's way to it; `Search` what the search finds; `Lens` how the reader looks; `Workspace` keeps the JSON as the core wrote it and reads some fields; `Scene` is what a view shows and what a tap finds; `Picture` reads the core's display list into paths, colours and Core Text runs, `Painter` paints it on a `Surface` (a Core Graphics context, or a test's record of the calls); `Faces` the fonts, `Palette` and `Theme` the colours, `SVGPath` a path's `d`, `Icon` an icon's SVG and `Icons` the icons the app carries; `CanvasView` shows it in tiles. |
+| `DrillgramKit/` | Swift package. `Core` asks the core (an event, a drill into a box, the breadcrumb, a workspace's file read and its log played); `Session` is a session of the core, the app's way to it; `Search` what the search finds; `Lens` how the reader looks; `Export` a view as PNG and PDF; `Workspace` keeps the JSON as the core wrote it and reads some fields; `Scene` is what a view shows and what a tap finds; `Picture` reads the core's display list into paths, colours and Core Text runs, `Painter` paints it on a `Surface` (a Core Graphics context, or a test's record of the calls); `Faces` the fonts, `Palette` and `Theme` the colours, `SVGPath` a path's `d`, `Icon` an icon's SVG and `Icons` the icons the app carries; `CanvasView` shows it in tiles. |
 | `Drillgram/`, `Drillgram.xcodeproj` | The app (SwiftUI around the canvas). The project is written by hand, its groups follow the folders; the shared scheme is `Drillgram`. |
 | `Drillgram-Info.plist` | Merged into the generated Info.plist: JSON files (a `.drillgram.json` is one; a type cannot name a two-part extension) open in the app from Files. |
 | `DrillgramUITests/` | Its journeys, XCUITest. |
@@ -154,8 +154,17 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   Its sign is the one the core's display list draws in the key under the diagram (the group with
   `data.key-sign`, `Picture.sign(of:)`), painted by `Painter` in the canvas's theme at the size of
   the text (`@ScaledMetric`).
+- Share (the bar's right): the view open as PNG, PDF or SVG through the system's share sheet,
+  made off the main thread, the button a spinner meanwhile. SVG is the core's `export_diagram`
+  through the session and its lens; the session is given the page's faces (`Faces.platform`, each
+  file a `data:` URL, once a session) and the workspace's icons (`Icons.urls`) first, as the web
+  gives its page's, and the SVG carries those it uses. PNG and PDF are the picture shown painted
+  by `Painter` in `Theme.light` (the export's palette.ts) on the export's canvas: the PNG at the
+  web's `pngScale` (twice, at most 16 million pixels and 16,000 a side: the example's Overview,
+  2664 × 1592, is 1.94 times), the PDF one page of the picture's size with text as text. The
+  files take the name the core gives the SVG (`overview.svg`, `overview.png`).
 - The bar: the breadcrumb at the left (a menu of the crumbs under the last one where the width is
-  compact, `Trail`); Search, View and More (Open a file, Notices) at the right; below, what is
+  compact, `Trail`); Search, View, Share and More (Open a file, Notices) at the right; below, what is
   selected with Open, Fit, Tags and Key. `BarJourney` holds every control pressable and apart, upright and
   on its side.
 - A workspace's file opens from Files ("Open in", `onOpenURL`) or "Open a file" in the bar (the

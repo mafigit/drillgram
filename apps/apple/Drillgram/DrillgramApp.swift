@@ -36,6 +36,8 @@ struct WorkspaceScreen: View {
   @State private var searching = false
   @State private var lensing = false
   @State private var keying = false
+  /// The format of the file being made to share, while it is made.
+  @State private var sharing: String?
   /// The card the search went to: selected and brought into sight once its view is drawn.
   @State private var revealing: String?
   @State private var reveal: Canvas.Reveal?
@@ -75,6 +77,22 @@ struct WorkspaceScreen: View {
             }
           }
           .accessibilityIdentifier("View")
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+          Menu {
+            Button { share("png") } label: { Label("PNG", systemImage: "photo"); Text("Picture, twice the size") }
+              .accessibilityIdentifier("PNG")
+            Button { share("pdf") } label: { Label("PDF", systemImage: "doc.richtext"); Text("Document, to print") }
+              .accessibilityIdentifier("PDF")
+            Button { share("svg") } label: { Label("SVG", systemImage: "scribble"); Text("Drawing, sharp at any size") }
+              .accessibilityIdentifier("SVG")
+          } label: {
+            if let sharing { ProgressView().accessibilityLabel("Making the \(sharing.uppercased())") } else { Label("Share", systemImage: "square.and.arrow.up") }
+          }
+          .disabled(sharing != nil || scene?.picture == nil)
+          .accessibilityLabel("Share")
+          .accessibilityValue(sharing.map { "Making the \($0.uppercased())" } ?? "")
+          .accessibilityIdentifier("Share")
         }
         ToolbarItem(placement: .topBarTrailing) {
           Menu("More", systemImage: "ellipsis.circle") {
@@ -228,6 +246,36 @@ struct WorkspaceScreen: View {
   private func look(_ lens: Lens) {
     guard let session else { return }
     ask(failing: { "The lens did not change: \(said($0))" }) { (session, try await session.set(lens), nil) }
+  }
+
+  /// The view open as a file to share: SVG as the core exports it, PNG and PDF painted from the
+  /// picture shown, in the export's light theme; made off the main thread, then the system's share
+  /// sheet. The button turns into a spinner at once and stays so until the sheet is up.
+  private func share(_ format: String) {
+    guard let session, let picture = scene?.picture, let shown else { return }
+    sharing = format
+    Task {
+      defer { sharing = nil }
+      do {
+        let svg = try? await session.svg(faces: Faces.bundled, icons: Icons.bundled)
+        let name = svg.map { Export.name($0.name, as: format) } ?? "\(shown.titles[shown.view] ?? "diagram").\(format)"
+        let data: Data
+        switch format {
+        case "svg":
+          guard let svg else { data = try await session.svg(faces: Faces.bundled, icons: Icons.bundled).data; break }
+          data = svg.data
+        case "pdf": data = try await Task.detached { try Export.pdf(picture) }.value
+        default: data = try await Task.detached { try Export.png(picture) }.value
+        }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent(name)
+        try data.write(to: file)
+        ShareSheet.present(file)
+      } catch {
+        failed = "The \(format.uppercased()) could not be made: \(said(error))"
+      }
+    }
   }
 
   /// A box the search found: its view opened unless it is the one open, its card selected and
@@ -462,6 +510,21 @@ struct KeyPanel: View {
     } else {
       Color.clear
     }
+  }
+}
+
+/// The system's share sheet for a file, over whatever is shown; on the iPad from the bar's right.
+@MainActor enum ShareSheet {
+  static func present(_ file: URL) {
+    guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first, var top = window.rootViewController else { return }
+    while let next = top.presentedViewController { top = next }
+    let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+    if let popover = sheet.popoverPresentationController {
+      popover.sourceView = top.view
+      popover.sourceRect = CGRect(x: top.view.bounds.maxX - 120, y: top.view.safeAreaInsets.top, width: 1, height: 1)
+      popover.permittedArrowDirections = .up
+    }
+    top.present(sheet, animated: true)
   }
 }
 

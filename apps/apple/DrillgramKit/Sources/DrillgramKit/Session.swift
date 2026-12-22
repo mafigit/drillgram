@@ -168,6 +168,32 @@ public actor Session {
     return try JSONDecoder().decode(Read.self, from: try tool("read_diagram")).key
   }
 
+  /// A file of the view open: its name and its bytes.
+  public struct File: Sendable {
+    public let name: String
+    public let data: Data
+  }
+
+  private var facesGiven = false
+
+  /// The view open as an SVG, as the core exports it (`export_diagram`) through the lens, with
+  /// the faces of the fonts it uses and the pictures of its icons, which the session is given
+  /// first (`session_set`'s `platform`, as the web gives its page's).
+  public func svg(faces: Faces?, icons: Icons?) throws -> File {
+    var platform: [(String, Data)] = []
+    if !facesGiven, let faces { platform.append(("faces", try faces.platform())) }
+    let (_, workspace) = try state()
+    if let icons { platform.append(("icons", try JSONSerialization.data(withJSONObject: icons.urls(for: try Workspace(json: workspace)), options: .sortedKeys))) }
+    if !platform.isEmpty {
+      let said = try Core.said(Core.ask("session_set", Core.object([it, ("platform", Core.object(platform))])))
+      guard said.isEmpty else { throw CoreError(said) }
+      facesGiven = facesGiven || faces != nil
+    }
+    struct Read: Decodable { let file_name: String; let text: String }
+    let read = try JSONDecoder().decode(Read.self, from: try tool("export_diagram", ["format": "svg"]))
+    return File(name: read.file_name, data: Data(read.text.utf8))
+  }
+
   /// Another lens (`session_set`): how the reader looks, the workspace as it was.
   public func set(_ lens: Lens) throws -> Shown {
     let said = try Core.said(Core.ask("session_set", Core.object([it, ("lens", lens.session), ("notesHidden", Data("\(lens.notesHidden)".utf8))])))

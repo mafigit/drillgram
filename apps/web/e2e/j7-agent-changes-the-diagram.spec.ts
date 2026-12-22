@@ -835,6 +835,19 @@ test('J7 An agent colours boxes and frames, resizes a card, sticks a note and ta
     const huge = await client.callTool({ name: 'resize_box', arguments: { box_id: web.id, width: 3000, height: 3000 } })
     expect(huge.isError).toBe(true)
 
+    // Dragged and pulled as a person does it in the editor (#105): it lands where the editor lands
+    // it, on the grid, and the sides pulled land on it too.
+    const lands = (await call('where_box_lands', { box_id: api.id, x: 1003, y: 611 })) as { x: number; y: number }
+    expect([lands.x % 20, lands.y % 20]).toEqual([0, 0])
+    expect((await call('drag_boxes', { moves: [{ box_id: api.id, x: 1003, y: 611 }] })).moved).toEqual([{ box_id: api.id, ...lands }])
+    await call('pull_box', { box_id: api.id, x: lands.x, y: lands.y, width: 247, height: 133 })
+    expect(((await call('read_diagram')).sizes as Record<string, unknown>)[api.id as string]).toEqual({ width: 240, height: 140 })
+    // Pulled over the other card, it keeps its size, in the editor's words.
+    const web_ = ((await call('read_diagram')).positions as Record<string, { x: number; y: number }>)[web.id as string]!
+    const over = await client.callTool({ name: 'pull_box', arguments: { box_id: api.id, x: Math.min(web_.x, lands.x), y: Math.min(web_.y, lands.y), width: Math.abs(lands.x - web_.x) + 240, height: Math.abs(lands.y - web_.y) + 140 } })
+    expect(over.isError).toBe(true)
+    expect(JSON.stringify(over.content)).toContain('would reach into another card at that size, so it keeps its size.')
+
     // A frame's colour and opacity (J86).
     const prod = await call('group_boxes', { box_ids: [api.id], name: 'prod', color: 'blue', opacity: 40 })
     expect(prod).toMatchObject({ colour: 'blue', opacity: 40 })

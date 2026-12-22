@@ -6,7 +6,7 @@
 use crate::js::value_string;
 use crate::scene::geometry::js_min;
 use crate::scene::interaction::LaidBox;
-use crate::scene::timing::BandValue;
+use crate::scene::timing::{Axis, BandValue, LaidConstraint, TimingBand};
 use crate::scene::{SceneInteraction, SceneTiming};
 use crate::text::roles::Role;
 
@@ -342,14 +342,17 @@ pub(crate) fn timing_items(drawing_of: &SceneTiming) -> Vec<Item> {
 }
 
 /// `timingBoxes`: what a timing diagram's parts take of the picture, for its bounds.
-pub(crate) fn timing_boxes(drawing_of: &SceneTiming) -> Vec<LaidBox> {
+pub(crate) fn timing_boxes(
+    bands: &[TimingBand],
+    constraints: &[LaidConstraint],
+    axis: &Axis,
+) -> Vec<LaidBox> {
     let mut boxes = Vec::new();
-    for band in &drawing_of.bands {
+    for band in bands {
         boxes.push(band.at);
         boxes.extend(band.levels.iter().map(|level| level.label_box));
     }
-    boxes.extend(drawing_of.constraints.iter().map(|c| c.label_box));
-    let axis = &drawing_of.axis;
+    boxes.extend(constraints.iter().map(|c| c.label_box));
     boxes.push(LaidBox {
         x: axis.x1 - 10.0,
         y: axis.y,

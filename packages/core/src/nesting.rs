@@ -71,6 +71,20 @@ fn by_id(ws: &Workspace) -> HashMap<&str, &ModelObject> {
         .collect()
 }
 
+/// How many cards of `nested` a card stands in, one in the other.
+pub fn depth_in(nested: &IndexMap<String, String>, id: &str) -> usize {
+    let mut depth = 0;
+    let mut at = nested.get(id);
+    while let Some(above) = at {
+        if depth > nested.len() {
+            break;
+        }
+        depth += 1;
+        at = nested.get(above.as_str());
+    }
+    depth
+}
+
 /// `nestedCards`: each card of an interconnection view that stands in another card of it, by its
 /// id, in the order of the view's cards: the nearest box above it that the view shows. A port
 /// stands on its box's border, not in it; a sticky note in nothing. Empty for another notation.

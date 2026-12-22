@@ -359,6 +359,21 @@ pub(crate) fn read_workspace(session: &mut Session) -> Answered {
     }))
 }
 
+/// What the session's reader leaves out and looks through.
+pub(super) fn reader_of(session: &Session, ws: &Workspace) -> crate::scene::cards::Reader {
+    let lens = &session.lens;
+    crate::scene::cards::Reader {
+        hidden: hidden_of(ws, lens),
+        notes_hidden: session.notes_hidden,
+        perspective: ws
+            .tags
+            .iter()
+            .flatten()
+            .find(|group| Some(&group.id) == lens.perspective.as_ref())
+            .cloned(),
+    }
+}
+
 /// What the open view's scene is made from (`sceneInputOf`): the session's lens, its notes and
 /// lock, the client's routes and icon titles, the labels measured by the core.
 pub(crate) fn with_scene_input<T>(
@@ -368,7 +383,6 @@ pub(crate) fn with_scene_input<T>(
     made: impl FnOnce(&crate::scene::SceneInput) -> T,
 ) -> T {
     let ws = &opened.workspace;
-    let lens = &session.lens;
     let label_size = |text: &str| {
         let width = measure.width(Role::Label, text);
         crate::scene::label_box(if width.is_finite() { width } else { 0.0 })
@@ -381,16 +395,7 @@ pub(crate) fn with_scene_input<T>(
             .unwrap_or_else(|| name.to_string())
     };
     let input = crate::scene::SceneInput {
-        reader: crate::scene::cards::Reader {
-            hidden: hidden_of(ws, lens),
-            notes_hidden: session.notes_hidden,
-            perspective: ws
-                .tags
-                .iter()
-                .flatten()
-                .find(|group| Some(&group.id) == lens.perspective.as_ref())
-                .cloned(),
-        },
+        reader: reader_of(session, ws),
         label_size: &label_size,
         routes: session.platform.routes.clone(),
         frame_routes: session.platform.frame_routes.clone(),

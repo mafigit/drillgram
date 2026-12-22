@@ -66,9 +66,10 @@ pub struct TimingBand {
     pub changes: Vec<Change>,
 }
 
-/// `TimedMessage`, as the scene reads it: its kind, its text, the points of its line, its label.
+/// `TimedMessage`, as the scene reads it: its id, its kind, its text, the points of its line, its label.
 #[derive(Clone, Debug)]
 pub struct TimedMessage {
+    pub id: String,
     pub kind: String,
     pub text: String,
     pub points: Vec<Point>,
@@ -499,7 +500,7 @@ pub fn timing_layout(input: &LifelinesOn<'_>, measure: LabelSize<'_>) -> TimingL
             let mx = x(at);
             let y1 = line_at(from, at);
             let size = measure(said);
-            let kind = end("kind").to_string();
+            let (id, kind) = (end("id").to_string(), end("kind").to_string());
             if from == to {
                 let points = vec![
                     Point { x: mx, y: y1 },
@@ -517,6 +518,7 @@ pub fn timing_layout(input: &LifelinesOn<'_>, measure: LabelSize<'_>) -> TimingL
                     },
                 ];
                 return TimedMessage {
+                    id,
                     kind,
                     text: said.to_string(),
                     points,
@@ -530,6 +532,7 @@ pub fn timing_layout(input: &LifelinesOn<'_>, measure: LabelSize<'_>) -> TimingL
             }
             let y2 = line_at(to, at);
             TimedMessage {
+                id,
                 kind,
                 text: said.to_string(),
                 points: vec![Point { x: mx, y: y1 }, Point { x: mx, y: y2 }],

@@ -414,18 +414,6 @@ pub fn cards_of_view(
         }
     }
     let nesting = crate::nesting::nested_cards(ws, view);
-    let depth_of = |id: &str| {
-        let mut depth = 0;
-        let mut at = nesting.get(id);
-        while let Some(above) = at {
-            if depth > nesting.len() {
-                break;
-            }
-            depth += 1;
-            at = nesting.get(above.as_str());
-        }
-        depth
-    };
     let holders: HashSet<&str> = nesting.values().map(String::as_str).collect();
     let group = reader.perspective.as_ref();
     let badge_of = |o: &ModelObject| {
@@ -555,7 +543,7 @@ pub fn cards_of_view(
     }
     // The containers first, so the picture draws what is in them over them.
     if !nesting.is_empty() {
-        cards.sort_by_key(|card| depth_of(&card.id));
+        cards.sort_by_key(|card| crate::nesting::depth_in(&nesting, &card.id));
     }
     Ok(cards)
 }

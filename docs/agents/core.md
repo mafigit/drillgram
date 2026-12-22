@@ -284,6 +284,18 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    is in the log, once; and who leaves leaves no socket, connection, timer or room behind.
    `ROOM_COUNTS=1` prints the counts, `ROOM_SEEDS=2500` plays more.
 
+19. `js/__tests__/canvas*.spec.ts`: how a view is looked at (#119, below). `canvas.spec.ts` compares
+   each rule of `src/canvas/` as JSON text, every number to its last bit, with apps/web's
+   `components/canvas/` and, for the rubber band, zooming and cards brought near, with Vue Flow and
+   d3-zoom as apps/web has them installed: on every view of the scene corpus at the canvas of a
+   phone, a tablet upright and lying and a desktop, with panels and without (of the grown views of
+   more than 60 cards every 20th), on seeded diagrams, and at the edges (no card, a thousand, all in
+   one place, huge, below zero). Every block of the reference runs but those in `NEVER`, each with
+   its reason. `canvasReference.spec.ts` runs the reference's own specs on the core.
+   `canvasSession.spec.ts` compares the fit of every corpus view in a session, and seeded sessions
+   of selecting, zooming, opening views, tools, undo and the lens with a small model of the web's
+   (`lookModel.ts`), its invariants after every step. `CANVAS_SEEDS=5000` plays more diagrams.
+
 "The same" is `js/canonical.ts`: keys sorted, except in records whose order the model keeps
 (positions, sizes, …: `RECORDS`), where the order is compared too.
 
@@ -778,17 +790,45 @@ hears the same words either way.
 ## The session in the core (#119, stage 2.6)
 
 `src/session/`: a session is a history, the open view, the reader's lens (focus, hidden,
-perspective), notes hidden and the lock, behind a handle as the histories are (`session_open`,
-`session_set`, `session_state`, `session_shown`, `session_tool`, `session_free`, `session_tools`, `session_kept`;
-`js/index.ts`: `core.sessions`), the names `dg_ask` takes on the iPad too. What only a client has stays the client's and is given with
+perspective), notes hidden, the lock, the camera and the selection, behind a handle as the histories
+are (`session_open`, `session_set`, `session_state`, `session_shown`, `session_look`, `session_tool`,
+`session_free`, `session_tools`, `session_kept`; `js/index.ts`: `core.sessions`), the names `dg_ask` takes on the iPad too. What only a client has stays the client's and is given with
 `session_set` (`platform`): the engine's routes, the icons' titles and pictures, the faces of the
-page's fonts with their `data:` URLs. Camera and selection come with later slices.
+page's fonts with their `data:` URLs.
 
 `session_shown` (`core.sessions.shown`) says what a client shows around the open view, in one
 answer: the workspace with the view opened in it (`openedOf`; `session_state` gives the history's
 own), that view, its titles (`diagramTitle`, `viewTitle`), the breadcrumb, the lens, notes hidden,
-the lock, and the boxes the lens leaves out (`hiddenOf`). A client that draws itself needs no rule
-of its own for any of them. The seeded sequences compare it after every call.
+the lock, the boxes the lens leaves out (`hiddenOf`), and the camera and the selection. A client that
+draws itself needs no rule of its own for any of them. The seeded sequences compare it after every call.
+
+**Camera and selection** (`look.rs`, slice 5; `core.sessions.look`, `focus`, `acts`: one function,
+`session_look`, by its `do`). They are the reader's, as in the web: no part of the workspace, its
+history or its log, and no undo brings one back.
+- `look` takes a step (`LookStep` in `js/canvas.ts`): the camera set, zoomed, moved, fitted, a card in the
+  middle or brought into sight, cards brought near; cards selected, added, pressed, taken by a rubber
+  band or a frame's name; a line, a line to the frame or an item of a sequence or timing diagram
+  selected; all let go. It answers `{camera, left, selection}`, after a fit also `whole`. The client
+  gives the canvas's size and its panels in px, the session adds what it knows: cards, frames, labels
+  where the engine's routes put them, what is shown first.
+- **One kind of thing is selected at a time.** The web has three places for it (Vue Flow's cards,
+  `chosenLine`, `selectedItem`), and leaves an item selected when a card is pressed after it; a session
+  does not. What is not on the open view is left out of a selection.
+- **Another view**: no camera (`null`) until the client fits or sets one, as the web fits every view
+  it opens; where the reader left it is `left`. Cards both views show stay selected, the rest lets go.
+- **The workspace or the lens changes**: the camera stays; what the view shows no more leaves the
+  selection, and does not come back selected with an undo.
+- `focus` is what a selection fades and lights, the perspective's fading with it; `acts` whom "Group",
+  "Leave off this view", a move and the handles to resize are for: nobody where the view is locked.
+
+**The canvas's rules without a session** (`src/canvas/`, `core.canvas`, `canvas_rule` by its `op`): a
+port of apps/web's `components/canvas/` `fit.ts`, `camera.ts`, `cardFocus.ts`, `selectionFocus.ts`,
+`farLabels.ts`, `barPlace.ts` and of what the web leaves to Vue Flow (rubber band, zoom about a point,
+`fitView`). A client that has the boxes asks with them. `fit.rs` works in the reference's order, but
+counts cards 64 at a time and passes over views that cannot be better (500 cards in 5 to 17 ms);
+what the reference would never finish, or throws on (a card a hundred screens wide under the bar, a
+label with no route), is `{unported}`, which `core.canvas` throws. Not here: where a form or a panel
+goes (`formPlace.ts`, `clearOfForm.ts`), the camera marks, everything of the page, and all that glides.
 
 `session_tool(name, arguments)` answers as `runAgentTool` on a `sessionEditor` does, in its words
 byte for byte: `{answer}`, `{refused: words}` (zod's words for arguments it refuses, `args.rs`),

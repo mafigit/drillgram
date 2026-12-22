@@ -27,6 +27,7 @@ mod edit;
 mod icon_tools;
 mod import_sysml;
 mod lesson;
+pub mod look;
 mod places;
 pub(crate) mod read;
 mod schema;
@@ -318,6 +319,7 @@ pub struct Session {
     pub notes_hidden: bool,
     pub locked: bool,
     pub platform: Platform,
+    pub(crate) look: look::Look,
     pub(crate) lesson: lesson::Lesson,
     /// The session as it was before the tool that runs, for one that changes it before it has all
     /// it needs; put back where it is to be asked again.
@@ -379,6 +381,7 @@ impl Session {
             notes_hidden: false,
             locked: false,
             platform: Platform::default(),
+            look: look::Look::default(),
             lesson: lesson::Lesson::default(),
             before: None,
             told: None,
@@ -849,6 +852,7 @@ pub fn set_json(input: &str) -> String {
                 platform.faces = faces;
             }
         }
+        session.settle();
         "{}".to_string()
     })
     .unwrap_or_else(|| error(format!("no session {handle}")))
@@ -886,16 +890,18 @@ pub fn state_json(input: &str) -> String {
     .unwrap_or_else(|| error(format!("no session {handle}")))
 }
 
-/// `{handle}` → `{workspace, view, title, name, breadcrumb, lens, notesHidden, locked, hidden}`:
+/// `{handle}` → `{workspace, view, title, name, breadcrumb, lens, notesHidden, locked, hidden,
+/// camera, left, selection}`:
 /// what a client shows around the open view, in one answer: the workspace with the view opened and
 /// that view (`openedOf`: one that is not there is the Overview), its titles (`diagramTitle`,
 /// `viewTitle`), the way down to it, how the reader looks at it, and the boxes their tags leave out
-/// (`hiddenOf`), in the workspace's order. `{unported}` where the core does not open the view.
+/// (`hiddenOf`), in the workspace's order; the camera and the selection (`look.rs`). `{unported}` where the core does not open the view.
 pub fn shown_json(input: &str) -> String {
     let Ok(Handle { handle }) = serde_json::from_str(input) else {
         return error("no handle");
     };
     with(handle, |session| {
+        session.settle();
         let opened = match session.opened() {
             Ok(opened) => opened,
             Err(Fault::Unported(why)) => return json!({ "unported": why }).to_string(),
@@ -910,7 +916,7 @@ pub fn shown_json(input: &str) -> String {
             .map(|object| object.id.as_str())
             .filter(|id| left_out.contains(*id))
             .collect();
-        json!({
+        let mut shown = json!({
             "workspace": ws,
             "view": opened.view_id,
             "title": crate::scene::diagram_title(ws, view),
@@ -920,8 +926,9 @@ pub fn shown_json(input: &str) -> String {
             "notesHidden": session.notes_hidden,
             "locked": session.locked,
             "hidden": hidden,
-        })
-        .to_string()
+        });
+        session.look.say(&mut shown);
+        shown.to_string()
     })
     .unwrap_or_else(|| error(format!("no session {handle}")))
 }
@@ -1000,6 +1007,7 @@ pub fn tool_json(input: &str) -> String {
         {
             as_it_was.restore(session);
         }
+        session.settle();
         let told = session.told.take();
         let said = |what: &str, said: Value| {
             let mut said = json!({ what: said });

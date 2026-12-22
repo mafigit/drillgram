@@ -513,7 +513,7 @@ pub fn display_list_of(scene: &Scene, drawing: &Drawing) -> Applied<DisplayList>
         }
     }
     if let Some(timing) = &scene.timing {
-        for b in parts::timing_boxes(timing) {
+        for b in parts::timing_boxes(&timing.bands, &timing.constraints, &timing.axis) {
             bounds.grow(b.x, b.y, b.width, b.height);
         }
     }

@@ -856,6 +856,24 @@ pub unsafe extern "C" fn text_roles(ptr: *const u8, len: usize) -> u64 {
     unsafe { ask(ptr, len, crate::text::ask::roles_json) }
 }
 
+/// A step of the camera or the selection of a session's open view, or what the selection says.
+///
+/// # Safety
+/// As [`apply`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn session_look(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::session::look::look_json) }
+}
+
+/// A pure rule of the canvas by its name.
+///
+/// # Safety
+/// As [`apply`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn canvas_rule(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::canvas::rule_json) }
+}
+
 /// # Safety
 /// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
 #[unsafe(no_mangle)]

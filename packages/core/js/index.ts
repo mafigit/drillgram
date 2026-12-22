@@ -3,6 +3,10 @@
 import type { Workspace, WorkspaceEvent } from '@drillgram/model'
 import type { ArrangeRequest, ArrangeResponse, RouteRequest, Routes, SnapPlace, SnapRequest } from '../../layout/js/index'
 import type { ConstraintCheck, OclDocument, OclExpression, OclParsed, OclSyntaxError } from '@drillgram/model/ocl'
+import { canvasRules } from './canvas'
+import type { CanvasFocus, CoreCanvas, LookStep, SelectionActs, SessionLook } from './canvas'
+
+export type * from './canvas'
 
 /** What the core says to an event. */
 export type CoreAnswer =
@@ -349,6 +353,8 @@ export interface Core {
   ocl: CoreOcl
   /** Sessions the core keeps by handle (#119): a history, the open view, the reader's lens, and the agent's tools run on them. */
   sessions: CoreSessions
+  /** The canvas's pure rules (#119): fits, what a selection lights, labels far out, the bar over a card. */
+  canvas: CoreCanvas<ClientMeasure>
   /** The steps of the courses, one at a time: what a lesson asks beside the agent's tools (#119). */
   courses: CoreCourses
   /** SysML v2's textual notation, read as the model's `sysml-text` entry reads it (#119). */
@@ -492,7 +498,7 @@ export interface SessionSettings {
 }
 
 /** What a client shows around a session's open view (`session_shown`). */
-export interface SessionShown {
+export interface SessionShown extends SessionLook {
   /** The history's workspace with the view opened in it, as `drillDown` leaves it. */
   workspace: Workspace
   /** The view opened: the one asked for, or the Overview where that is not there. */
@@ -687,6 +693,16 @@ export interface CoreSessions {
    * the view (none known of a workspace that is one).
    */
   shown(handle: number): SessionShown
+  /**
+   * Moves the camera of its open view, or changes what is selected on it (src/session/look.rs):
+   * how it is looked at then. Neither is of the workspace, nor in its history. `measure` as `tool`'s,
+   * for a fit, which shows the labels of the lines whole. `{unported}` where the core does not open the view.
+   */
+  look(handle: number, step: LookStep, measure?: ClientMeasure): SessionLook | { unported: string }
+  /** What the selection keeps clear, lights and fades, the cards a perspective fades among `cards`; `played`: the step of a flow that plays, by its number. */
+  focus(handle: number, played?: number): CanvasFocus | { unported: string }
+  /** What an action on the selection is applied to; `card`: the card it is asked on. */
+  acts(handle: number, card?: string): SelectionActs | { unported: string }
   /**
    * Runs an agent's tool on it, as `runAgentTool` does: `at` the client's clock for a change it
    * makes (now, unsaid), `day` its day there (YYYY-MM-DD, the client's own: today, unsaid), `ids`
@@ -947,6 +963,8 @@ interface CoreExports {
   session_state(pointer: number, length: number): bigint
   session_shown(pointer: number, length: number): bigint
   session_tool(pointer: number, length: number): bigint
+  session_look(pointer: number, length: number): bigint
+  canvas_rule(pointer: number, length: number): bigint
   session_tools(pointer: number, length: number): bigint
   session_kept(pointer: number, length: number): bigint
   tutorial_step(pointer: number, length: number): bigint
@@ -1022,7 +1040,7 @@ export async function loadCore(source: BufferSource | Response | PromiseLike<Res
 
   // A scene or a display list the core measures, in the rounds of text_layout: where it needs widths
   // of runs and the caller gave a client, measure them and ask again; without one, its `{needs}`.
-  function measuredRounds(asked: (pointer: number, length: number) => bigint, request: SceneRequest | DisplayRequest, measure?: ClientMeasure): unknown {
+  function measuredRounds(asked: (pointer: number, length: number) => bigint, request: ClientWidthsGiven, measure?: ClientMeasure): unknown {
     let widths = request.widths ?? []
     let forget = request.forget
     for (let round = 0; round < TEXT_ROUNDS; round++) {
@@ -1033,6 +1051,17 @@ export async function loadCore(source: BufferSource | Response | PromiseLike<Res
       forget = undefined
     }
     throw tooMany()
+  }
+
+  // A rule of the canvas on what is too large to be on one says so instead of an answer.
+  function ruled<T>(answer: unknown): T {
+    if (typeof answer === 'object' && answer !== null && 'unported' in answer) throw new CoreError(String(answer.unported))
+    return answer as T
+  }
+
+  // For what is seldom asked a width of the client: a client that measures none says so.
+  const noClient: ClientMeasure = () => {
+    throw new CoreError('a run no font of the core draws needs the width a client measured')
   }
 
   const text: CoreText = {
@@ -1133,6 +1162,15 @@ export async function loadCore(source: BufferSource | Response | PromiseLike<Res
         if ('unported' in answer) throw new CoreError(answer.unported)
         return answer
       },
+      look: (handle, step, measure = noClient) => {
+        const asked = { ...step, handle, widths: [] }
+        return measuredRounds(core.session_look, asked, measure) as SessionLook | { unported: string }
+      },
+      focus: (handle, played) => {
+        const answer = answered<Record<'cards' | 'edges' | 'flowing', string[]> | { unported: string }>(ask(core.session_look, { handle, do: 'focus', played }))
+        return 'unported' in answer ? answer : { cards: new Set(answer.cards), edges: new Set(answer.edges), flowing: new Set(answer.flowing) }
+      },
+      acts: (handle, card) => answered(ask(core.session_look, { handle, do: 'acts', card })),
       // The rounds of text_layout: a tool that draws asks for the widths it lacks, and is asked again.
       tool: (handle, name, args, options = {}, measure) => {
         const given = withClock(options)
@@ -1176,6 +1214,7 @@ export async function loadCore(source: BufferSource | Response | PromiseLike<Res
       ported: () => answered<string[]>(ask(core.session_tools, '')),
       kept: () => answered<{ kept: number }>(ask(core.session_kept, '')).kept,
     },
+    canvas: canvasRules<ClientMeasure>((rule) => ruled(answered(ask(core.canvas_rule, rule))), (rule, measure) => ruled(measuredRounds(core.canvas_rule, rule, measure))),
     courses: { step: (request) => answered(ask(core.tutorial_step, request)) },
     layout: {
       snap: (request) => answered(ask(core.layout_snap, request)),

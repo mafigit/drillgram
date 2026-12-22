@@ -55,7 +55,7 @@ pub const GROUP_STYLES: &[&str] = &[
 ];
 
 /// A place and a size: a card where it stands, or a frame.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Rect {
     pub x: f64,
     pub y: f64,

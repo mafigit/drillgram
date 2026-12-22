@@ -7,6 +7,7 @@
 //! workspaces in both and compares the workspaces they give.
 
 pub mod boxes;
+pub mod canvas;
 pub mod comments;
 pub mod communication;
 mod compose;

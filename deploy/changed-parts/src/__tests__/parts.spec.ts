@@ -2,12 +2,13 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { planFor, PROJECTS, UNCALLED } from '../parts.ts'
+import { ON_GITHUB, planFor, PROJECTS, UNCALLED } from '../parts.ts'
 
 const root = fileURLToPath(new URL('../../../../', import.meta.url))
 const nothing = { unit: false, projects: [], specs: [] }
 const unit = { unit: true, projects: [], specs: [] }
-const everything = { unit: true, projects: [...PROJECTS], specs: [] }
+/** All that runs before a push: WebKit's and the tablet's journeys, the slowest, run whole on GitHub alone. */
+const everything = { unit: true, projects: ['chromium', 'phone', 'browser-only'], specs: [] }
 
 describe('what a change can turn red', () => {
   it('is nothing for no change, documents, the Apple apps, the chart and what only GitHub builds', () => {
@@ -26,8 +27,14 @@ describe('what a change can turn red', () => {
     for (const file of ['packages/core/src/boxes.rs', 'packages/core/js/index.ts', 'packages/core/Cargo.lock']) expect(planFor([file]), file).toEqual({ unit: true, projects: ['chromium'], specs: [] })
   })
 
+  it('leaves the slowest projects whole to GitHub, which runs them on every push before it deploys', () => {
+    expect([...everything.projects, ...ON_GITHUB].sort()).toEqual([...PROJECTS].sort())
+    const shares = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8')
+    for (const project of ON_GITHUB) expect(shares).toContain(`- part: ${project}\n`)
+  })
+
   it('is every project with a server for the server', () => {
-    expect(planFor(['apps/server/cmd/drillgram/main.go'])).toEqual({ unit: true, projects: ['chromium', 'webkit', 'tablet', 'phone'], specs: [] })
+    expect(planFor(['apps/server/cmd/drillgram/main.go'])).toEqual({ unit: true, projects: ['chromium', 'phone'], specs: [] })
   })
 
   it('is everything for the app, the model, the engine, the check itself and a file no rule names', () => {
@@ -44,7 +51,7 @@ describe('what a change can turn red', () => {
     const specs = ['j1-open-the-app.spec.ts', 'j3-drill-down.spec.ts']
     expect(planFor(journeys)).toEqual({ unit: true, projects: [], specs })
     expect(planFor([...journeys, 'packages/core/src/boxes.rs'])).toEqual({ unit: true, projects: ['chromium'], specs })
-    expect(planFor([...journeys, 'apps/web/src/main.ts'])).toEqual(everything)
+    expect(planFor([...journeys, 'apps/web/src/main.ts'])).toEqual({ ...everything, specs })
     expect(planFor(journeys, () => false)).toEqual(unit)
   })
 })

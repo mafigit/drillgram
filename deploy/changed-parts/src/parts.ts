@@ -1,6 +1,6 @@
 // Which parts of the check (bin/ci-check) a change can turn red, by the files it touches. Used
 // before a push, on a developer's machine; GitHub runs every part on every push to main, whatever
-// this says. A file no rule names gets every part: a rule is written when it is known why the
+// this says. A file no rule names gets every part but those left to GitHub (`ON_GITHUB`): a rule is written when it is known why the
 // other parts cannot tell the difference, and says so. The layout engine (packages/layout, which
 // git names as one file when the commit it points at moves) has none and gets every part: every
 // build draws with it, and the core has it linked in.
@@ -9,10 +9,18 @@
 export const PROJECTS = ['chromium', 'webkit', 'tablet', 'phone', 'browser-only'] as const
 export type Project = (typeof PROJECTS)[number]
 
+/**
+ * The projects that run whole on GitHub alone, not before a push: on Linux WebKit takes about five
+ * times as long a step as Chromium, and these two were 30 of the check's 49 minutes (2026-12-22).
+ * GitHub runs them on every push, and deploys nothing when one fails. A journey that changed runs
+ * in them before a push too.
+ */
+export const ON_GITHUB: readonly Project[] = ['webkit', 'tablet']
+
 export interface Plan {
   /** The unit tests of every package, the types and the licences of the packages, and the server's and the crates' own tests, which run while the image is built. */
   unit: boolean
-  /** The projects whose journeys all run. */
+  /** The projects whose journeys all run, none of `ON_GITHUB`. */
   projects: Project[]
   /** The spec files (names in apps/web/e2e) that run in the other projects. */
   specs: string[]
@@ -78,6 +86,5 @@ export function planFor(files: readonly string[], isThere: (file: string) => boo
     unit ||= rule.unit
     for (const project of rule.projects) projects.add(project)
   }
-  const whole = PROJECTS.filter((project) => projects.has(project))
-  return { unit, projects: whole, specs: whole.length < PROJECTS.length ? [...specs].sort() : [] }
+  return { unit, projects: PROJECTS.filter((project) => projects.has(project) && !ON_GITHUB.includes(project)), specs: [...specs].sort() }
 }

@@ -6,7 +6,8 @@
 #
 #   bin/ci-check           what to run before a push: the parts that what changed since main can
 #                          turn red (deploy/changed-parts says which, and why; needs Node and
-#                          git). CI runs every part on every push, whatever changed
+#                          git), without WebKit's and the tablet's journeys, the slowest, but for
+#                          those that changed. CI runs every part on every push, whatever changed
 #   bin/ci-check changed <base>
 #                          the same for what changed since another commit than origin/main
 #   bin/ci-check all       every part, one after the other (37 minutes, 2026-12-21)

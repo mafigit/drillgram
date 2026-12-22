@@ -195,7 +195,11 @@ Every change is test-driven. No production code without a failing test that dema
   chart run no tests; the parts of the core the web app does not call (`UNCALLED` there) run the
   unit tests; the rest of the core those and Chromium's journeys; a
   journey that changed runs in every project; the app, the model and any file no rule names run
-  everything. Its own tests hold what the rules say about the core. CI always runs every part, side
+  everything but WebKit's and the tablet's journeys (`ON_GITHUB` there): the slowest, 30 of the
+  check's 49 minutes, they run whole on GitHub alone, on every push. So watch CI after a push: when
+  one of them fails, `main` is red and nothing is deployed until it is mended, before anything
+  else. For a change that WebKit may take another way (focus, pointers, storage, the page's
+  leaving), run `bin/ci-check webkit` before the push. Its own tests hold what the rules say about the core. CI always runs every part, side
   by side; the core's tests (`bin/ci-check core`) are a part of their own there. Keep the image tag in
   the Dockerfile equal to the `@playwright/test` version (pinned exactly) when upgrading. The check
   before a push runs the journeys one project

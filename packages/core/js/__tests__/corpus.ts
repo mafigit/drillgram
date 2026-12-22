@@ -4,6 +4,8 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { applyEvent } from '@drillgram/model'
+import type { Workspace, WorkspaceEvent } from '@drillgram/model'
 
 export const CORPUS = fileURLToPath(new URL('../../corpus/out', import.meta.url))
 
@@ -26,4 +28,49 @@ export function corpusCases(): Case[] {
         .filter((line) => line !== '')
         .map((line) => ({ file, line })),
     )
+}
+
+export interface Chain {
+  file: string
+  base: Workspace
+  events: WorkspaceEvent[]
+}
+
+/** Runs of cases in a test file where each case starts from what the one before left. */
+export function chains(): Chain[] {
+  const byFile = new Map<string, { workspace: Workspace; event: WorkspaceEvent }[]>()
+  for (const { file, line } of corpusCases()) {
+    const list = byFile.get(file) ?? []
+    list.push(JSON.parse(line) as { workspace: Workspace; event: WorkspaceEvent })
+    byFile.set(file, list)
+  }
+  const found: Chain[] = []
+  for (const [file, cases] of byFile) {
+    let chain: Chain | undefined
+    let left = ''
+    for (const { workspace, event } of cases) {
+      const text = JSON.stringify(workspace)
+      if (!chain || text !== left) {
+        if (chain && chain.events.length >= 3) found.push(chain)
+        chain = { file, base: workspace, events: [] }
+      }
+      let after: Workspace
+      try {
+        after = applyEvent(workspace, event)
+      } catch {
+        // A case the reference refuses: it ends no chain, the log passes over it.
+        chain.events.push(event)
+        left = text
+        continue
+      }
+      chain.events.push(event)
+      left = JSON.stringify(after)
+      if (chain.events.length >= 40) {
+        found.push(chain)
+        chain = undefined
+      }
+    }
+    if (chain && chain.events.length >= 3) found.push(chain)
+  }
+  return found
 }

@@ -11,7 +11,8 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { canonical, firstDifference } from '../canonical'
 import { loadCore } from '../index'
 import type { Core, CoreHistory } from '../index'
-import { corpusCases } from './corpus'
+import { chains } from './corpus'
+import type { Chain } from './corpus'
 
 let core: Core
 beforeAll(async () => {
@@ -28,51 +29,6 @@ function seeded(seed: number): () => number {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
-}
-
-interface Chain {
-  file: string
-  base: Workspace
-  events: WorkspaceEvent[]
-}
-
-/** Runs of cases in a test file where each case starts from what the one before left. */
-function chains(): Chain[] {
-  const byFile = new Map<string, { workspace: Workspace; event: WorkspaceEvent }[]>()
-  for (const { file, line } of corpusCases()) {
-    const list = byFile.get(file) ?? []
-    list.push(JSON.parse(line) as { workspace: Workspace; event: WorkspaceEvent })
-    byFile.set(file, list)
-  }
-  const found: Chain[] = []
-  for (const [file, cases] of byFile) {
-    let chain: Chain | undefined
-    let left = ''
-    for (const { workspace, event } of cases) {
-      const text = JSON.stringify(workspace)
-      if (!chain || text !== left) {
-        if (chain && chain.events.length >= 3) found.push(chain)
-        chain = { file, base: workspace, events: [] }
-      }
-      let after: Workspace
-      try {
-        after = applyEvent(workspace, event)
-      } catch {
-        // A case the reference refuses: it ends no chain, the log passes over it.
-        chain.events.push(event)
-        left = text
-        continue
-      }
-      chain.events.push(event)
-      left = JSON.stringify(after)
-      if (chain.events.length >= 40) {
-        found.push(chain)
-        chain = undefined
-      }
-    }
-    if (chain && chain.events.length >= 3) found.push(chain)
-  }
-  return found
 }
 
 const AWKWARD = ['', ' ', 'Why?', '  two   words  ', ' x ', '😀'.repeat(3), 'é'.repeat(4001), ' ﻿ ', 'a'.repeat(41)]

@@ -371,7 +371,7 @@ impl Arranging<'_> {
                 continue;
             }
             // A note stuck on the card may lie over anything, the container's border too.
-            let object = self.ws.model.objects.iter().find(|one| one.id == *port);
+            let object = self.ws.model.object(port);
             let Some(object) = object.filter(|one| crate::uml::is_port(Some(one))) else {
                 continue;
             };
@@ -744,7 +744,7 @@ fn arranged_view(
         &nesting::nested_cards(ws, view),
         &|cards, links| with_groups(&cards, &links, groups, ctx.short),
         &|id| ctx.reach_of_ports(id),
-        &|id| nesting::title_width(ws.model.objects.iter().find(|one| one.id == id)),
+        &|id| nesting::title_width(ws.model.object(id)),
     )?;
     // With a frame, the whole diagram: then the frame, a card of its own, among its neighbours.
     let around = if framed && selection.is_none() && !staying.is_empty() {

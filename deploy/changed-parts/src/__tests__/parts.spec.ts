@@ -16,7 +16,7 @@ describe('what a change can turn red', () => {
   })
 
   it('is the unit tests for a part of the core the web app does not call, and for a test', () => {
-    expect(planFor(['packages/core/src/session/edit.rs', 'packages/core/src/text/card.rs', 'packages/core/src/ocl/parse.rs', 'packages/core/js/__tests__/session.spec.ts', 'docs/agents/core.md'])).toEqual(unit)
+    expect(planFor(['packages/core/src/session/edit.rs', 'packages/core/src/text/card.rs', 'packages/core/src/ocl/parse.rs', 'packages/core/src/sysml_text/parser.rs', 'packages/core/js/__tests__/session.spec.ts', 'docs/agents/core.md'])).toEqual(unit)
     expect(planFor(['apps/web/src/lib/__tests__/coreBeside.spec.ts'])).toEqual(unit)
     expect(planFor(['packages/model/src/__tests__/a.spec.ts'])).toEqual(unit)
     expect(planFor(['deploy/licences/src/cli.ts'])).toEqual(unit)

@@ -75,12 +75,34 @@ vi.mock(import('../../model/src/uml/oclCheck'), async (importOriginal) => {
   }
 })
 
+// Every SysML v2 and KerML text the model's own tests read (#119), for js/__tests__/sysmlText.spec.ts,
+// each once: `sysml/<test file>.json`, a list of `[text, kerml]`.
+const texts = new Map<string, [string, boolean]>()
+
+vi.mock(import('../../model/src/sysml/text/parser'), async (importOriginal) => {
+  const real = await importOriginal()
+  return {
+    ...real,
+    parseSysmlTree: (text: string, language?: Parameters<typeof real.parseSysmlTree>[1]) => {
+      const kerml = language === 'kerml'
+      texts.set(`${kerml} ${text}`, [text, kerml])
+      return real.parseSysmlTree(text, language)
+    },
+  }
+})
+
 const testFile = () => (expect.getState().testPath ?? 'unknown').split('/src/').at(-1)!.replace(/[^a-zA-Z0-9]+/g, '-')
 
 afterAll(() => {
   if (documents.size + expressions.size + checked.size === 0) return
   mkdirSync(join(out, 'ocl'), { recursive: true })
   writeFileSync(join(out, 'ocl', `${testFile()}.json`), JSON.stringify({ documents: [...documents], expressions: [...expressions], workspaces: [...checked].map((text) => JSON.parse(text) as unknown) }))
+})
+
+afterAll(() => {
+  if (texts.size === 0) return
+  mkdirSync(join(out, 'sysml'), { recursive: true })
+  writeFileSync(join(out, 'sysml', `${testFile()}.json`), JSON.stringify([...texts.values()]))
 })
 
 afterAll(() => {

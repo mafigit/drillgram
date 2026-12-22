@@ -25,7 +25,7 @@ import { useTechIcons } from '../../composables/useTechIcons'
 import { useIconPictures } from '../../composables/useIconPictures'
 import { codeBadge, isAbstractCode } from './codeLanguages'
 import { KEY_SIGN } from './columns'
-import { cardFits } from './cardRoom'
+import { SMALLEST, takesSize } from './cardResize'
 import { floatingPanels, toolsBelow } from './formPlace'
 import { KIND_ICON, cardType } from './kinds'
 import { drawnAsClassifier, drawnAsObject, taggedValueRows, umlKeywords } from './umlForm'
@@ -659,17 +659,10 @@ function onClick(event: MouseEvent) {
 // Vue Flow shows the new size while the pointer moves; the editor then puts it on the grid.
 const CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const
 const SIDES = ['top', 'right', 'bottom', 'left'] as const
-/** The least a card is made by hand: room for a short name and its kind. */
-const SMALLEST = { width: 100, height: 60 }
-/**
- * A step of a resize is taken where all of the text still shows at the new size (`cardFits`),
- * or where the card grows: a card already too small for its text can still be made larger.
- */
 function shouldResize(_event: unknown, to: ResizeParams) {
   const now = { width: typeof props.width === 'number' ? props.width : CARD.width, height: typeof props.height === 'number' ? props.height : CARD.height }
-  if (to.width >= now.width && to.height >= now.height) return true
   const { name, kind, description, technology, external, shape, columns, icons, uml, sysml } = props.data
-  return cardFits({ name, kind, description, technology, external, shape, columns, uml, sysml, icons: icons.length }, to)
+  return takesSize({ name, kind, description, technology, external, shape, columns, uml, sysml, icons: icons.length }, now, to)
 }
 const resizing = ({ params }: OnResize) => actions?.resizing(props.id, params)
 const resized = ({ params }: OnResizeEnd) => {

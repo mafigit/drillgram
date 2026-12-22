@@ -1,4 +1,8 @@
-import type { Point, Size } from '@drillgram/model'
+import { CARD_GAP, FRAME, applyEvent, cardSize, interactionNotation } from '@drillgram/model'
+import type { Point, Size, WorkspaceEvent } from '@drillgram/model'
+import { framedOf } from '../../scene/frames'
+import { SNAP_GRID, attachedOf, frameStaysClear, onTheGrid } from '../../session/places'
+import type { Opened } from '../../session/places'
 import { MOST_PLACES } from './formPlace'
 import { stepThrough } from './geometry'
 import type { Box } from './geometry'
@@ -69,4 +73,77 @@ export function placeInSight(o: {
     }
   }
   return best
+}
+
+/** The canvas a new card is to be seen on, and what is selected and was added last. */
+export interface SeenOn {
+  selected: readonly string[]
+  /** The card added last. */
+  added?: string
+  camera: { x: number; y: number; zoom: number }
+  room: { width: number; height: number }
+  /** What floats over the canvas, px of the canvas: asked for only where a place is looked for. */
+  panels: () => readonly Box[]
+  /** The frames of the groups, where they are drawn now. */
+  frames: readonly Box[]
+}
+/** Where a new card goes; `unseen` where that is not on the canvas. Nothing where the diagram places it itself. */
+export interface SeenPlace {
+  at?: Point
+  unseen?: boolean
+}
+
+/**
+ * Where a card asked for nowhere in particular goes (J124): beside the card that is selected, else
+ * the one added last, else the last there is (on its right where that is free); the first of a
+ * diagram in the middle of the canvas, the first part of a box where its empty frame stands.
+ * Always wholly in sight and under none of the panels that float over the canvas (the title too),
+ * at the free place nearest to that (`placeInSight`), clear of the frames of groups; beside a card, a
+ * free place past the edge of the canvas is kept, so a row stays a row. Inside a box the cards beside
+ * are its parts, and its frame must be in sight and stay clear of the boxes around it. `unseen` where
+ * it is not on the canvas: the canvas is then to go to it. Not on a flow or an interaction, which
+ * place their cards themselves.
+ */
+export function newCardPlace(opened: Opened, event: WorkspaceEvent, o: SeenOn): SeenPlace {
+  const { workspace, view } = opened
+  if (event.type !== 'objectAdded' || view.flow || interactionNotation(view) !== undefined || view.context !== undefined) return {}
+  const before = new Set(Object.keys(view.positions))
+  const trial = applyEvent(workspace, event).views.find((v) => v.id === view.id)
+  const id = trial && Object.keys(trial.positions).find((key) => !before.has(key))
+  if (!trial || id === undefined) return {}
+  const size = cardSize(trial, id)
+  const { camera, room } = o
+  const inside = framedOf(workspace, view.id)?.isInside
+  const isAttached = attachedOf(opened)
+  const own = (card: string) => Object.hasOwn(view.positions, card) && !isAttached(card) && (inside?.(card) ?? true)
+  const beside = [o.selected.length === 1 ? o.selected[0] : undefined, o.added, Object.keys(view.positions).filter(own).at(-1)].find((card): card is string => card !== undefined && own(card))
+  // As far right of it as the diagram's own places are apart (320 from card to card): room for a line's label.
+  // The first part of an opened box goes where its empty frame stands, which opened in sight.
+  if (inside && beside === undefined) return {}
+  const wanted = beside
+    ? { x: view.positions[beside]!.x + cardSize(view, beside).width + 5 * SNAP_GRID, y: view.positions[beside]!.y }
+    : { x: (room.width / 2 - camera.x) / camera.zoom - size.width / 2, y: (room.height / 2 - camera.y) / camera.zoom - size.height / 2 }
+  const usual = onTheGrid(wanted)
+  const at = placeInSight({
+    usual,
+    size,
+    cards: [
+      ...Object.entries(view.positions)
+        .filter(([card]) => !isAttached(card))
+        .map(([card, p]) => ({ ...p, ...cardSize(view, card) })),
+      ...o.frames,
+    ],
+    gap: CARD_GAP,
+    camera,
+    room,
+    panels: o.panels(),
+    grid: SNAP_GRID,
+    // Beside a card a row stays a row: past the edge of the canvas the view goes to it.
+    beyond: beside !== undefined,
+    ...(inside && { around: FRAME, allowed: (p: Point) => frameStaysClear(opened, id, p, size) }),
+  })
+  if (!at) return { at: usual, unseen: true }
+  const [x, y] = [at.x * camera.zoom + camera.x, at.y * camera.zoom + camera.y]
+  const onCanvas = x >= 0 && y >= 0 && x + size.width * camera.zoom <= room.width && y + size.height * camera.zoom <= room.height
+  return onCanvas ? { at } : { at, unseen: true }
 }

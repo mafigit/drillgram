@@ -45,9 +45,7 @@ import { DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, Dropdo
 import type { Connection, EdgeChange, NodeDragEvent, NodeMouseEvent } from '@xyflow/vue'
 import '@xyflow/vue/style.css'
 import {
-  CARD_GAP,
   ELEMENT_KINDS,
-  applyEvent,
   dayOf,
   decisionCounts,
   decisionsMarkdown,
@@ -249,7 +247,9 @@ import { gapsFor, guidesFor, sizesFor } from './canvas/alignment'
 import type { ColumnRow } from './canvas/columns'
 import type { Guide } from './canvas/alignment'
 import { CARD } from './canvas/geometry'
-import { placeInSight } from './canvas/cardPlace'
+import { newCardPlace } from './canvas/cardPlace'
+import type { SeenPlace } from './canvas/cardPlace'
+import { resizedCard } from './canvas/cardResize'
 import { keyPressed, pressOf } from './canvas/keys'
 import type { KeyDeed } from './canvas/keys'
 import { deletionOf, deletionTitle, itemRemoval, removalOf } from './canvas/deletion'
@@ -263,7 +263,7 @@ import { focusOf, leavingWith as leavingWithOf, movingWith } from './canvas/sele
 import type { Box } from './canvas/geometry'
 import { joins, routePath } from './canvas/routePath'
 import { routeWithClearLabels } from './canvas/routeLabels'
-import { landed as landedOf, landingPlace as landingPlaceOf, pulledTo } from '../session/landing'
+import { landed as landedOf, landingPlace as landingPlaceOf } from '../session/landing'
 import { LINES_STOP, enterLines } from './canvas/lineFocus'
 import { useCanvasKeys } from './canvas/useCanvasKeys'
 import { LINE_DASHES } from './canvas/lineStyles'
@@ -279,7 +279,6 @@ import type { Platform, Session } from '../session/session'
 import { sessionEditor } from '../session/editor'
 import { aroundTheFrame as aroundTheFrameOf, arrangedView } from '../session/arrange'
 import type { ArrangeContext } from '../session/arrange'
-import type { CardText } from './canvas/cardRoom'
 import { clearErrors, showError } from '../composables/useErrors'
 import { useLock } from '../composables/useLock'
 import { useShortLines } from '../composables/useShortLines'
@@ -1060,10 +1059,6 @@ function agentEditorOf(): AgentEditor {
     },
     showAdded,
     landing: arrangeContext,
-    cardFits: (id, size) => {
-      const text = textOf(id)
-      return text === undefined || cardFits(text, size)
-    },
     arrange: asAgent(arrange),
     importDiagram: asAgent(bringDiagram),
     importXmi: asAgent(bringXmi),
@@ -1565,64 +1560,24 @@ function commitAdding() {
 }
 
 /**
- * Where a card asked for nowhere in particular goes (J124): beside the card that is selected, else
- * the one added last, else the last there is (on its right where that is free); the first of a
- * diagram in the middle of the canvas, the first part of a box where its empty frame stands.
- * Always wholly in sight and under none of the panels that float over the canvas (the title too),
- * at the free place nearest to that (cardPlace.ts), clear of
- * the frames of groups; beside a card, a free place past the edge of the canvas is kept, so a row
- * stays a row. Inside a box the cards beside are its parts, and its frame must be in sight and stay
- * clear of the boxes around it. `unseen` where it is not on the canvas: the canvas then goes to it
- * (CanvasControls.vue `reveal`) and it is marked. Not on a flow or an interaction,
- * which place their cards themselves. An agent's box without a place comes this way too (J7).
+ * Where a card asked for nowhere in particular goes (J124), as the canvas is looked at now
+ * (`newCardPlace`). An agent's box without a place comes this way too (J7). A card out of sight
+ * there is gone to (CanvasControls.vue `reveal`) and marked.
  */
-function placeSeen(event: WorkspaceEvent): { at?: Point; unseen?: boolean } {
+function placeSeen(event: WorkspaceEvent): SeenPlace {
   const canvas = document.querySelector<HTMLElement>('.vue-flow')
   const pane = canvas?.querySelector<HTMLElement>('.vue-flow__viewport')
-  if (event.type !== 'objectAdded' || !canvas || !pane || typeof DOMMatrixReadOnly === 'undefined') return {}
-  if (view.value.flow || drawing.value !== undefined || view.value.context !== undefined) return {}
-  const before = new Set(Object.keys(view.value.positions))
-  const trial = applyEvent(workspace.value, event).views.find((v) => v.id === viewId.value)
-  const id = trial && Object.keys(trial.positions).find((key) => !before.has(key))
-  if (!trial || id === undefined) return {}
-  const size = cardSize(trial, id)
+  if (!canvas || !pane || typeof DOMMatrixReadOnly === 'undefined') return {}
   const matrix = new DOMMatrixReadOnly(getComputedStyle(pane).transform)
-  const camera = { x: matrix.e, y: matrix.f, zoom: matrix.a }
   const room = canvas.getBoundingClientRect()
-  const inside = framed.value?.isInside
-  const own = (card: string) => Object.hasOwn(view.value.positions, card) && !isAttached(card) && (inside?.(card) ?? true)
-  const beside = [selected.value.length === 1 ? selected.value[0] : undefined, added.value?.id, Object.keys(view.value.positions).filter(own).at(-1)].find(
-    (card): card is string => card !== undefined && own(card),
-  )
-  // As far right of it as the diagram's own places are apart (320 from card to card): room for a line's label.
-  // The first part of an opened box goes where its empty frame stands, which opened in sight.
-  if (inside && beside === undefined) return {}
-  const wanted = beside
-    ? { x: view.value.positions[beside]!.x + cardSize(view.value, beside).width + 5 * SNAP_GRID, y: view.value.positions[beside]!.y }
-    : { x: (room.width / 2 - camera.x) / camera.zoom - size.width / 2, y: (room.height / 2 - camera.y) / camera.zoom - size.height / 2 }
-  const usual = onTheGrid(wanted)
-  const at = placeInSight({
-    usual,
-    size,
-    cards: [
-      ...Object.entries(view.value.positions)
-        .filter(([card]) => !isAttached(card))
-        .map(([card, p]) => ({ ...p, ...cardSize(view.value, card) })),
-      ...groupFrames.value,
-    ],
-    gap: CARD_GAP,
-    camera,
+  return newCardPlace(opened(), event, {
+    selected: selected.value,
+    added: added.value?.id,
+    camera: { x: matrix.e, y: matrix.f, zoom: matrix.a },
     room,
-    panels: floatingPanels(canvas, room),
-    grid: SNAP_GRID,
-    // Beside a card a row stays a row: past the edge of the canvas the view goes to it.
-    beyond: beside !== undefined,
-    ...(inside && { around: BOUNDARY_ROOM, allowed: (p: Point) => frameStaysClear(id, p, size) }),
+    panels: () => floatingPanels(canvas, room),
+    frames: groupFrames.value,
   })
-  if (!at) return { at: usual, unseen: true }
-  const [x, y] = [at.x * camera.zoom + camera.x, at.y * camera.zoom + camera.y]
-  const onCanvas = x >= 0 && y >= 0 && x + size.width * camera.zoom <= room.width && y + size.height * camera.zoom <= room.height
-  return onCanvas ? { at } : { at, unseen: true }
 }
 
 /** A card the view had to go to: a ring round it for a moment, so the eye finds it. */
@@ -2688,32 +2643,13 @@ function moveByKey(id: string, by: Point) {
   onNodeDragStop({ nodes: going.map((node) => ({ ...node, position: { x: node.position.x + by.x, y: node.position.y + by.y } })) } as unknown as NodeDragEvent)
 }
 
-/** What a card shows of its object, to measure it by. */
-function textOf(objectId: string): CardText | undefined {
-  const object = workspace.value.model.objects.find((o) => o.id === objectId)
-  if (!object) return undefined
-  const { name, kind, description, technology, external, shape, columns, uml } = object
-  return { name, kind, description, technology, external, shape, columns, uml, icons: object.icons?.length ?? 0 }
-}
-
-// Resizing (J68): a corner or side of the selected card was pulled. The sides that moved land on
-// the grid, the others stay; a card that would then reach into another one, or take its frame
-// over one outside, keeps its size and says so.
+// Resizing (J68): a corner or side of the selected card was pulled and let go (canvas/cardResize.ts).
+// A card that would then reach into another one, or take its frame over one outside, keeps its size
+// and says so.
 function resizeCardTo(objectId: string, box: Point & Size) {
-  const fits = (id: string, size: Size) => {
-    const text = textOf(id)
-    return text === undefined || cardFits(text, size)
-  }
-  const pulled = pulledTo(arrangeContext(), fits, objectId, box)
-  if (!('same' in pulled)) {
-    if ('event' in pulled) dispatch(pulled.event)
-    const now = cardSize(view.value, objectId)
-    const size = 'event' in pulled ? pulled.event.size : undefined
-    if (!frozen.value && (!size || now.width !== size.width || now.height !== size.height)) {
-      const name = workspace.value.model.objects.find((o) => o.id === objectId)?.name ?? objectId
-      showError(`"${name}" would reach into another card at that size, so it keeps its size.`)
-    }
-  }
+  const { event, refused } = resizedCard(opened(), objectId, box)
+  if (event) dispatch(event)
+  else if (refused && !frozen.value) showError(refused)
   // Also when nothing changed in the model: the card goes back to its size. After Vue Flow's own
   // last change of the resize, which comes after this one.
   void nextTick(rebuildNodes)

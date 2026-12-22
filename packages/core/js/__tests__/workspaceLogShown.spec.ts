@@ -4,7 +4,7 @@
 // a history keeps; whole histories are compared with the reference's, the order of records too.
 // And what the class on top adds of its own: states asked for later, inputs from its callbacks,
 // a log the core cannot apply.
-import type { History, LogEntry, WorkspaceEvent } from '@drillgram/model'
+import type { History, LogEntry, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { WorkspaceLog as Reference } from '../../../../apps/web/src/lib/workspaceLog'
 import type { SmallCore } from '../index'
@@ -52,6 +52,29 @@ const change = (id: string, event: WorkspaceEvent): LogEntry => ({ id, type: 'ch
 const added = (name: string): WorkspaceEvent => ({ type: 'objectAdded', view: 'landscape', kind: 'person', name })
 const AT = '2026-01-01T00:00:00.000Z'
 
+const workspaceOf = (history: History) => history.states[history.cursor]!
+
+/** What a part of a list is called in it: a box by its id, a decision by its number, a set of icons by its prefix; else by its place. */
+function called(part: unknown, at: number): string {
+  const { id, number, prefix } = (part ?? {}) as { id?: unknown; number?: unknown; prefix?: unknown }
+  return String(id ?? number ?? prefix ?? at)
+}
+
+/** The first part of a workspace that says what it said in the one before and is another object all the same. */
+function madeAnew(was: unknown, now: unknown, counts: { same: number }, path = 'workspace'): string | undefined {
+  if (typeof now !== 'object' || now === null || typeof was !== 'object' || was === null) return undefined
+  if (was === now) return void counts.same++
+  // A workspace after a change is another one, whatever is in it: that is how the app sees that there was a change.
+  if (path !== 'workspace' && JSON.stringify(was) === JSON.stringify(now)) return path
+  const before = new Map(Array.isArray(was) ? was.map((part, at) => [called(part, at), part]) : Object.entries(was))
+  const parts = Array.isArray(now) ? now.map((part, at) => [called(part, at), part] as const) : Object.entries(now)
+  for (const [key, part] of parts) {
+    const found = madeAnew(before.get(key), part, counts, `${path}.${key}`)
+    if (found) return found
+  }
+  return undefined
+}
+
 /** What an input comes to: done, or thrown; the core also says when it does not take a change yet. */
 function done(act: () => void): 'done' | 'refused' | 'not ported' {
   try {
@@ -71,15 +94,20 @@ describe('what the log in the core shows', () => {
     const random = seeded(120)
     const counts = { chains: 0, shown: 0, refused: 0, notPorted: 0, moved: 0, others: 0 }
     const fields = new Set<string>()
+    const kept = { same: 0 }
     for (const [at, { file, base, events }] of all.entries()) {
       const brought = change('b', { type: 'workspaceBrought', workspace: base })
       const theirs = await page(REFERENCE, [brought])
       const ours = await page(CORE, [brought])
       const where = `${file}, chain ${at}`
       expect(wholeOf(ours.log.history), where).toBe(wholeOf(theirs.log.history))
+      // The states asked for or shown so far: each comes back as the object it is.
+      const made = new Set<Workspace>(ours.log.history.states)
       counts.chains++
       for (const event of events) {
         const roll = random()
+        let before = workspaceOf(ours.log.history)
+        const seen = ours.shown.length
         const both = (act: (log: AnyLog) => void) => {
           const said = done(() => act(ours.log))
           // What the core does not take yet changes nothing, here as there.
@@ -103,6 +131,14 @@ describe('what the log in the core shows', () => {
         const [was, is] = [shownOf(theirs.log.history), shownOf(ours.log.history)]
         if (was !== is) expect(is, `${where}, ${JSON.stringify(event).slice(0, 200)}`).toBe(was)
         for (const field of Object.keys(theirs.log.history.states[theirs.log.history.cursor]!)) fields.add(field)
+        // What a change leaves as it was is the same object after it, whatever part of a workspace it is.
+        for (const history of ours.shown.slice(seen)) {
+          const now = workspaceOf(history)
+          const anew = made.has(now) ? undefined : madeAnew(before, now, kept)
+          made.add(now)
+          if (anew) expect(anew, `${where}, ${JSON.stringify(event).slice(0, 200)}: made anew`).toBeUndefined()
+          before = now
+        }
         counts.shown++
         await drained()
       }
@@ -110,7 +146,7 @@ describe('what the log in the core shows', () => {
       expect(ours.shown.length, where).toBe(theirs.shown.length)
       ;(ours.log as WorkspaceLog).free()
     }
-    if (process.env.LOG_COUNTS) console.info(`shown: ${JSON.stringify({ ...counts, fields: [...fields].sort() })}`)
+    if (process.env.LOG_COUNTS) console.info(`shown: ${JSON.stringify({ ...counts, ...kept, fields: [...fields].sort() })}`)
     // Every field a workspace has was there, and every kind of input came often; no change of the corpus is left out.
     expect([...fields].sort()).toEqual(['decisions', 'hints', 'iconSets', 'interactions', 'key', 'lastDecision', 'model', 'sysmlSources', 'tags', 'views'])
     expect(counts.notPorted).toBe(0)
@@ -118,6 +154,7 @@ describe('what the log in the core shows', () => {
     expect(counts.shown).toBeGreaterThan(6500)
     expect(counts.moved).toBeGreaterThan(700)
     expect(counts.others).toBeGreaterThan(350)
+    expect(kept.same).toBeGreaterThan(300_000)
   })
 
   it('shows a log longer than a history keeps as the reference does, whoever writes', { timeout: 60_000 }, async () => {
@@ -217,6 +254,168 @@ describe('what the log in the core shows', () => {
     expect(old.states[2]!.model.objects).toHaveLength(2)
     expect(() => old.states[1]).toThrow('an older history')
     expect(log.history.states[1]!.model.objects.map(({ name }) => name)).toEqual(['Mail'])
+  })
+})
+
+// What the web app asks with `===`, or has watched and computed values ask for it: whether there was
+// a change, whether an import went into the open interaction (session/imports.ts), whether a card,
+// a view, the tags or the custom icons have to be drawn again. On the reference as well: what holds
+// there today has to hold here.
+describe.each([
+  ['the reference', REFERENCE],
+  ['the core', CORE],
+])('what is the same object after a change, in %s', (of, open) => {
+  const VIEW = { positions: { Shop: { x: 40, y: 40 }, Bank: { x: 400, y: 40 } }, connections: [] }
+  const DRAWN = { lifelines: [{ object: 'Shop' }, { object: 'Bank' }], fragments: [] }
+  const FULL = {
+    model: {
+      objects: [
+        { id: 'Shop', name: 'Shop', kind: 'softwareSystem', tags: ['t1'] },
+        { id: 'Bank', name: 'Bank', kind: 'softwareSystem' },
+      ],
+      connections: [{ id: 'pays', from: 'Shop', to: 'Bank', label: 'pays' }],
+    },
+    views: [
+      { id: 'landscape', ...VIEW },
+      { id: 'view-1', name: 'Copy', ...VIEW },
+      { id: 'view-2', name: 'Order', ...VIEW, interaction: 'interaction-1' },
+      { id: 'view-3', name: 'Refund', ...VIEW, interaction: 'interaction-2' },
+    ],
+    interactions: { 'interaction-1': DRAWN, 'interaction-2': DRAWN },
+    tags: [{ id: 'g1', name: 'Team', tags: [{ id: 't1', name: 'Red' }] }],
+    decisions: [
+      { number: 1, title: 'Use a bank', status: 'accepted', date: '2026-01-01' },
+      { number: 2, title: 'Use a shop', status: 'accepted', date: '2026-01-01' },
+    ],
+    lastDecision: 2,
+    hints: { off: ['c4'] },
+    key: { meanings: { 'fill:blue': 'ours' } },
+    iconSets: [{ prefix: 'own', name: 'Our symbols', licence: 'MIT', icons: { x: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M1 1h1"/></svg>' } }],
+    sysmlSources: [{ id: 's1', text: 'part def Driver;', view: 'landscape' }],
+  } as unknown as Workspace
+  const start = [change('b', { type: 'workspaceBrought', workspace: FULL })]
+  const here = (log: AnyLog) => workspaceOf(log.history)
+  const FIELDS = ['interactions', 'tags', 'decisions', 'hints', 'key', 'iconSets', 'sysmlSources'] as const
+  /** The workspace before a change and after it. */
+  async function around(event: WorkspaceEvent) {
+    const { log } = await page(open, start)
+    const was = here(log)
+    log.dispatch(event, AT)
+    expect(log.history.log).toHaveLength(2)
+    return [was, here(log)] as const
+  }
+  const moved = (x: number): WorkspaceEvent => ({ type: 'objectsMoved', view: 'landscape', moves: [{ object: 'Shop', to: { x, y: 40 } }] })
+
+  it('every other list and record of the workspace, the other view, the box and the line, when a card moves', async () => {
+    const [was, now] = await around(moved(80))
+    for (const field of FIELDS) {
+      expect(was[field], field).toBeDefined()
+      expect(now[field], field).toBe(was[field])
+    }
+    expect(now.model).toBe(was.model)
+    expect(now.views[0]).not.toBe(was.views[0])
+    expect(now.views[1]).toBe(was.views[1])
+  })
+
+  it('each of them when a box is renamed, and the other box and the line', async () => {
+    const [was, now] = await around({ type: 'objectRenamed', object: 'Bank', name: 'Post' })
+    for (const field of FIELDS) expect(now[field], field).toBe(was[field])
+    expect(now.model.objects[0]).toBe(was.model.objects[0])
+    expect(now.model.objects[1]).not.toBe(was.model.objects[1])
+    expect(now.model.connections[0]).toBe(was.model.connections[0])
+  })
+
+  it('the interaction that a change of another one leaves alone, so that an import tells which it went into', async () => {
+    const [was, now] = await around({ type: 'messageAdded', view: 'view-2', kind: 'sync', from: 'Shop', to: 'Bank', text: 'pay' })
+    expect(now.interactions!['interaction-1']).not.toBe(was.interactions!['interaction-1'])
+    expect(now.interactions!['interaction-2']).toBe(was.interactions!['interaction-2'])
+    for (const field of FIELDS) if (field !== 'interactions') expect(now[field], field).toBe(was[field])
+  })
+
+  it('the decision, the set of icons and the group of tags that a change of another one leaves alone', async () => {
+    const [was, now] = await around({ type: 'decisionStatusSet', number: 1, status: 'deprecated' })
+    expect(now.decisions![0]).not.toBe(was.decisions![0])
+    expect(now.decisions![1]).toBe(was.decisions![1])
+    const icons = { y: was.iconSets![0]!.icons.x! }
+    const [before, after] = await around({ type: 'iconsImported', set: { prefix: 'more', name: 'More', licence: 'MIT' }, icons })
+    expect(after.iconSets).toHaveLength(2)
+    expect(after.iconSets!.find(({ prefix }) => prefix === 'own')).toBe(before.iconSets![0])
+    const [old, tagged] = await around({ type: 'objectTagged', object: 'Bank', group: 'Size', tag: 'Big' })
+    expect(tagged.tags).toHaveLength(2)
+    expect(tagged.tags!.find(({ id }) => id === 'g1')).toBe(old.tags![0])
+  })
+
+  it('the thread of comments that a word on another one leaves alone, and the workspace', async () => {
+    const { log } = await page(open, start)
+    const said = (thread: string) => ({ type: 'started', thread, comment: `${thread}1`, view: 'landscape', at: { x: 1, y: 1 }, author: 'Ada', text: 'Why?' }) as const
+    log.comment(said('a'), AT)
+    log.comment(said('b'), AT)
+    const [was, workspace] = [log.history.comments, here(log)]
+    log.comment({ type: 'replied', thread: 'b', comment: 'b2', author: 'Bo', text: 'So.' }, AT)
+    expect(log.history.comments[0]).toBe(was[0])
+    expect(log.history.comments[1]).not.toBe(was[1])
+    expect(here(log)).toBe(workspace)
+  })
+
+  it('no workspace after a change that is in the log, though all in it is as it was: the app has it that there was one', async () => {
+    // A port pulled away from its box is put back on the border, where it was.
+    const small = { width: 24, height: 24 }
+    const ported = {
+      model: {
+        objects: [
+          { id: 'Shop', name: 'Shop', kind: 'box', uml: { metaclass: 'Component' } },
+          { id: 'orders', name: 'orders', kind: 'box', uml: { metaclass: 'Port' }, parent: 'Shop' },
+        ],
+        connections: [],
+      },
+      views: [{ id: 'landscape', positions: { Shop: { x: 0, y: 300 }, orders: { x: 90, y: 408 } }, connections: [], notation: 'umlComponent', attached: { orders: 'Shop' }, sizes: { orders: small } }],
+    } as unknown as Workspace
+    const { log, kept } = await page(open, [change('b', { type: 'workspaceBrought', workspace: ported })])
+    const was = here(log)
+    log.dispatch({ type: 'objectsMoved', view: 'landscape', moves: [{ object: 'orders', to: { x: 90, y: 900 } }] }, AT)
+    expect(log.history.log).toHaveLength(2)
+    expect(here(log)).toEqual(was)
+    expect(here(log)).not.toBe(was)
+    expect(here(log).model).toBe(was.model)
+    // After a reload too.
+    await log.settled()
+    const { states } = (await page(open, kept.map(({ entry }) => entry))).log.history
+    expect(states[1]).toEqual(states[2])
+    expect(states[1]).not.toBe(states[2])
+  })
+
+  it('the workspace after what is no change', async () => {
+    const { log } = await page(open, start)
+    const was = here(log)
+    log.dispatch({ type: 'objectsRemoved', objects: ['nobody'] }, AT)
+    log.goTo(1)
+    expect(log.history.log).toHaveLength(1)
+    expect(here(log)).toBe(was)
+  })
+
+  it('the workspace that was shown, when undo and redo come back to it', async () => {
+    const { log } = await page(open, start)
+    const was = here(log)
+    log.dispatch(moved(80), AT)
+    const now = here(log)
+    log.goTo(1)
+    expect(here(log)).toBe(was)
+    log.goTo(2)
+    expect(here(log)).toBe(now)
+  })
+
+  it('what an undo right after a reload leaves alone, also when the state before was looked at first', async () => {
+    for (const looked of [false, true]) {
+      const { log } = await page(open, [...start, change('m', moved(80))])
+      const was = here(log)
+      if (looked) expect(log.history.states[1]!.views[0]!.positions.Shop!.x).toBe(40)
+      log.goTo(1)
+      const now = here(log)
+      for (const field of FIELDS) expect(now[field], `${of}: ${field}`).toBe(was[field])
+      expect(now.model).toBe(was.model)
+      expect(now.views[1]).toBe(was.views[1])
+      expect(now.views[0]!.positions.Bank).toBe(was.views[0]!.positions.Bank)
+    }
   })
 })
 

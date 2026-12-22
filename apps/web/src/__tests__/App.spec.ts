@@ -55,8 +55,9 @@ async function mountApp(path = '/') {
 
 describe('App', () => {
   // The pages load lazily: the first test to reach one would otherwise spend its waitFor on Vite
-  // transforming the editor, past 1 s on a slow runner.
-  beforeAll(() => Promise.all(router.getRoutes().map((r) => (r.components?.default as () => unknown)?.())))
+  // transforming the editor, past 1 s on a slow runner. That takes 3 s alone and more than the 10 s
+  // of a hook beside the whole of the check, and no test is about it.
+  beforeAll(() => Promise.all(router.getRoutes().map((r) => (r.components?.default as () => unknown)?.())), 120_000)
   beforeEach(() => {
     signedIn = true
   })

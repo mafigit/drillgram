@@ -32,6 +32,7 @@ import XCTest
   func testTheIconsNoticeIsInTheApp() {
     app.launch()
     XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    app.buttons["More"].tap()
     app.buttons["Notices"].tap()
     XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'AWS Architecture Icons'")).firstMatch.waitForExistence(timeout: 5))
     keep("notices")

@@ -39,10 +39,11 @@ import XCTest
     XCTAssertTrue(app.staticTexts["This workspace was saved by a newer version of Drillgram. Reload the app to get the newest one, then try again."].waitForExistence(timeout: 10))
   }
 
-  /// "Open a file" in the bar brings up Files' picker.
+  /// "Open a file" under "More" in the bar brings up Files' picker.
   func testOpenAFileShowsThePicker() {
     app.launch()
     XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    app.buttons["More"].tap()
     app.buttons["Open a file"].tap()
     XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 10))
     app.buttons["Cancel"].tap()

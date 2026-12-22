@@ -18,6 +18,14 @@ describe('Escape', () => {
     expect(does('Escape')).toEqual({ taken: false })
   })
 
+  it('lets go of the comment being placed or read before it stops or closes anything else, wherever the cursor is', () => {
+    const open: KeyScene = { commenting: true, playing: 2, form: 'label', corner: true }
+    expect(does('Escape', open)).toEqual({ deed: { do: 'leaveComment' }, taken: false })
+    expect(does('Escape', open, { field: true, dialog: true })).toEqual({ deed: { do: 'leaveComment' }, taken: false })
+    expect(does('Escape', { ...open, icons: true }).deed).toEqual({ do: 'closeIcons' })
+    expect(does('Delete', { commenting: true, cards: 1 }).deed).toEqual({ do: 'deleteSelection' })
+  })
+
   it('is a dialog’s own, a modal one’s and a field’s; the icons go wherever the cursor is', () => {
     expect(does('Escape', { form: 'card', corner: true }, { dialog: true })).toEqual({ taken: false })
     expect(does('Escape', { corner: true }, { field: true })).toEqual({ taken: false })

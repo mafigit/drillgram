@@ -215,6 +215,8 @@ export interface KeyOpen {
   form?: 'label' | 'card' | 'adding'
   corner?: boolean
   comments?: boolean
+  /** A comment waits for its place, or one is open. */
+  commenting?: boolean
   past?: boolean
 }
 /** That, and what a session knows itself. */
@@ -226,7 +228,7 @@ export interface KeyBefore extends KeyOpen {
   item?: boolean
 }
 export type KeyDoes =
-  | { do: 'stopPicking' | 'closeIcons' | 'closeLabel' | 'closeCard' | 'stopAdding' | 'closeCorner' | 'leaveAhead' | 'commitAhead' | 'shortenAhead' }
+  | { do: 'stopPicking' | 'closeIcons' | 'leaveComment' | 'closeLabel' | 'closeCard' | 'stopAdding' | 'closeCorner' | 'leaveAhead' | 'commitAhead' | 'shortenAhead' }
   | { do: 'typeAhead'; text: string }
   | { do: 'search' | 'goUp' | 'comment' | 'undo' | 'redo' | 'duplicate' | 'group' | 'whyNoGroup' | 'arrange' | 'addShape' | 'deleteItem' | 'deleteSelection' }
   | { do: 'play'; to?: number }

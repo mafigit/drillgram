@@ -160,3 +160,20 @@ test('J17 In a shared session the comments carry the names people share and join
   await expect(ben.editor.threadComments.nth(1)).toContainText('The shop team.')
   expect(consoleErrors).toEqual([])
 })
+
+test('J17 Escape lets go of a comment and leaves the list of comments open', async ({ page, editor, consoleErrors }) => {
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.openComments()
+  const list = page.getByRole('complementary', { name: 'Comments' })
+  await expect(list).toBeVisible()
+  await page.keyboard.press('c')
+  await expect(editor.commentButton).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Escape')
+  await expect(editor.commentButton).toHaveAttribute('aria-pressed', 'false')
+  await expect(list).toBeVisible()
+  // The next one is the list's.
+  await page.keyboard.press('Escape')
+  await expect(list).toBeHidden()
+  expect(consoleErrors).toEqual([])
+})

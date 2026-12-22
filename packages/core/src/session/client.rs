@@ -6,7 +6,11 @@
 //! brought across that the tool does not read. Each want is a round, so a tool says all it wants
 //! at once where it can.
 
-use serde::Deserialize;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 
 use super::Fault;
@@ -26,6 +30,48 @@ pub(crate) struct Landscapes {
     pub unread: Vec<String>,
 }
 
+/// An icon of the app's own library (`virtual:tech-icons`), as the client lists them.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub(crate) struct AppIcon {
+    pub name: String,
+    pub title: String,
+    pub set: String,
+    pub licence: String,
+}
+
+/// A set of a library of custom icons (`LibrarySet`), with the names of its icons.
+#[derive(Clone, Debug, Deserialize)]
+pub(crate) struct LibrarySet {
+    pub prefix: String,
+    pub name: String,
+    pub licence: String,
+    #[serde(default)]
+    pub author: Option<String>,
+    pub names: Vec<String>,
+}
+
+/// The sets of a library: this browser's (`browser`) or the space's (`space`).
+#[derive(Clone, Debug, Deserialize)]
+pub(crate) struct Library {
+    pub place: String,
+    pub sets: Vec<LibrarySet>,
+}
+
+thread_local! {
+    /// The app's icons as they were given last: some 6,000 (half a megabyte, 4 ms to read), so they
+    /// come across once and serve every session.
+    static APP_ICONS: RefCell<Option<Rc<Vec<AppIcon>>>> = const { RefCell::new(None) };
+}
+
+/// A field that may be there and say nothing: `null` is `Some(None)`.
+fn there<'de, T, D>(from: D) -> Result<Option<T>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: Deserializer<'de>,
+{
+    T::deserialize(from).map(Some)
+}
+
 /// The client's own part of a tool's asking.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -34,6 +80,14 @@ pub(crate) struct FromClient {
     pub workspaces: Option<Vec<OtherWorkspace>>,
     #[serde(default)]
     pub landscapes: Option<Landscapes>,
+    #[serde(default)]
+    app_icons: Option<Vec<AppIcon>>,
+    /// The libraries, this browser's first; `Some(None)` where the client has no custom icons.
+    #[serde(default, deserialize_with = "there")]
+    pub icon_sets: Option<Option<Vec<Library>>>,
+    /// The pictures wanted, by the icon's whole name; none for one that is gone.
+    #[serde(default)]
+    pub icon_pictures: HashMap<String, Option<String>>,
 }
 
 /// What the client gives a tool besides its arguments.
@@ -59,7 +113,27 @@ pub(crate) fn wanted<T>(given: Option<T>, want: Value) -> Result<T, Fault> {
     given.ok_or_else(|| Fault::Wants(vec![want]))
 }
 
+pub(crate) fn want_app_icons() -> Value {
+    json!({ "want": "appIcons" })
+}
+
+pub(crate) fn want_icon_sets() -> Value {
+    json!({ "want": "iconSets" })
+}
+
+/// The app's icons, where a client has given them.
+pub(crate) fn app_icons() -> Option<Rc<Vec<AppIcon>>> {
+    APP_ICONS.with_borrow(Clone::clone)
+}
+
 impl FromClient {
+    /// Keeps the app's icons for this call and all after it.
+    pub(crate) fn keep_app_icons(&mut self) {
+        if let Some(icons) = self.app_icons.take() {
+            APP_ICONS.set(Some(Rc::new(icons)));
+        }
+    }
+
     pub(crate) fn workspaces(&self) -> Result<&[OtherWorkspace], Fault> {
         wanted(self.workspaces.as_deref(), json!({ "want": "workspaces" }))
     }

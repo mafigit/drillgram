@@ -4420,7 +4420,7 @@ async function eachAlone(calls: Iterable<{ name: string; args: unknown }>, seen:
 
 describe('the session in the core against sessionEditor, slice 4c: icons (#119)', () => {
   it('runs seeded sequences of icons searched, picked and brought in, mixed with the earlier slices, as the reference does', async () => {
-    const { compared, answered, unported, report } = await runFamilies(ICONS, 1199, 260, ICON_STARTS, () => ({ icons: libraries() }))
+    const { compared, answered, unported, report } = await runFamilies(ICONS, 1199, 260, ICON_STARTS, { outside: () => ({ icons: libraries() }) })
     console.log(`session icons: ${JSON.stringify(Object.fromEntries(compared))} calls compared; answered: ${JSON.stringify(Object.fromEntries(ICON_TOOLS.map((tool) => [tool, answered.get(tool)])))}; not ported: ${JSON.stringify(Object.fromEntries(unported))}`)
     expect(report, 'calls whose answer or session differs (core ≠ reference)').toBe('')
     expect(compared.get('icons')).toBeGreaterThan(ICON_FLOOR)

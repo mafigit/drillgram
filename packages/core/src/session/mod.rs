@@ -20,6 +20,7 @@ mod constraints;
 mod describe;
 pub(crate) mod diagram;
 mod edit;
+mod icon_tools;
 mod places;
 pub(crate) mod read;
 mod schema;
@@ -158,8 +159,8 @@ pub const TOOLS: [&str; 104] = [
 /// reads, `about::TOOLS`), slice 3b (flows, sequence and timing diagrams, a state's regions,
 /// `story::TOOLS`), slice 3c (the rooms of every kind of card, no tool of its own), slice 3d (OCL
 /// constraints, `constraints::TOOLS`) and slice 4 (examples and landscapes, `bring::TOOLS`,
-/// the rules of the notations, `checks::TOOLS`).
-pub const PORTED: [&str; 91] = [
+/// the rules of the notations, `checks::TOOLS`, icons, `icon_tools::TOOLS`).
+pub const PORTED: [&str; 94] = [
     "read_diagram",
     "read_workspace",
     "open_view",
@@ -251,6 +252,9 @@ pub const PORTED: [&str; 91] = [
     "gather_workspaces",
     "update_from_sources",
     "check_diagram",
+    "search_icons",
+    "set_box_icons",
+    "import_icons",
 ];
 
 /// How the reader looks at the tags of a workspace (J12, apps/web scene/reader.ts `TagLens`).
@@ -365,6 +369,16 @@ impl Session {
         Ok(Opened { workspace, view_id })
     }
 
+    /// Whether opening the view makes another workspace of the history's: a view inside a box that
+    /// was never opened, or one that is not up to date with the model. The reference opens it at
+    /// every look (`openedOf`), so a tool that asks after some waiting whether the workspace is still
+    /// the one it began with finds another each time, and says that the diagram changed.
+    pub(crate) fn opens_anew(&mut self) -> Result<bool, Fault> {
+        let asked = self.view.clone();
+        let opened = crate::boxes::open_view(self.history.now(), &asked)?;
+        Ok(matches!(opened, std::borrow::Cow::Owned(_)))
+    }
+
     /// The store as an agent changes it (`agentStoreOf`): logged as the agent's, and a change to
     /// what a SysML part has from its definition (`inheritedChangeProblem`, J152) refused, judged
     /// on the workspace with the session's view opened. Whether the change changed anything.
@@ -451,6 +465,9 @@ pub(crate) fn run_tool(
         return ran;
     }
     if let Some(ran) = checks::run(session, tool, args) {
+        return ran;
+    }
+    if let Some(ran) = icon_tools::run(session, tool, args, given) {
         return ran;
     }
     let mut checked = Args::of(tool, args);
@@ -849,10 +866,11 @@ struct ToolAsked {
 /// core draws) or `{wants}` (what only the client has, `client.rs`): ask again with them, the
 /// session is as it was; or `{error}`.
 pub fn tool_json(input: &str) -> String {
-    let asked: ToolAsked = match serde_json::from_str(input) {
+    let mut asked: ToolAsked = match serde_json::from_str(input) {
         Ok(asked) => asked,
         Err(why) => return error(format!("no tool to run: {why}")),
     };
+    asked.client.keep_app_icons();
     let handle = asked.handle;
     let day = asked
         .day
@@ -961,9 +979,14 @@ mod tests {
             "slice 4a's tools are those `bring` runs"
         );
         assert_eq!(
-            PORTED[90..],
+            PORTED[90..91],
             checks::TOOLS,
             "slice 4b's tools are those `checks` runs"
+        );
+        assert_eq!(
+            PORTED[91..],
+            icon_tools::TOOLS,
+            "slice 4c's tools are those `icon_tools` runs"
         );
     }
 

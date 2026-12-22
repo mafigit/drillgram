@@ -1,7 +1,7 @@
 // What Arrange works out around the layout engine (#119): where a card stands beside a frame, a
 // label beside its line, a part in its owner's card. In session.spec.ts little of it shows: a label
-// is only clear of a card or not, two rows seldom meet at a corner, and the model refuses an
-// arrangement with a part in a card, whose places nobody sees then. So apps/web's own functions
+// is only clear of a card or not, two rows seldom meet at a corner, and a container is seldom sized
+// by its title. So apps/web's own functions
 // answer seeded cases here, kept in src/session/testdata/arrange.json, and the Rust tests
 // (session/arrange.rs, session/blocks.rs) expect the same answers. This spec expects the file to
 // say what apps/web says; `BLOCKS_RECORD=1` writes it anew.
@@ -81,13 +81,14 @@ async function nested(random: Random) {
   if (random() < 0.3) holds.push(['nobody', pick(random, ids)])
   const links = times(between(random, 0, 6), (): [string, string, number] => [pick(random, ids), pick(random, ids), pick(random, [0, 30, 41])])
   const reach = ids.map((): Four => [pick(random, [0, 12]), pick(random, [0, 0, 9]), pick(random, [0, 5]), pick(random, [0, 0, 14])])
+  const titles = ids.map(() => pick(random, [0, 0, 230, 300]))
   const reached = (id: string): Reach => {
     const [left, top, right, bottom] = reach[ids.indexOf(id)]!
     return { left, top, right, bottom }
   }
   const asked = links.map(([from, to, width]): ArrangeLink => ({ from, to, ...(width > 0 && { label: { width, height: 22 } }) }))
-  const said = await arrangeNested(cards.map(([id, box]) => ({ id, ...boxOf(box) })), asked, new Map(holds), inARow, reached)
-  return { cards, holds, links, reach, said: said.map((card): [string, Four] => [card.id, four(card)]) }
+  const said = await arrangeNested(cards.map(([id, box]) => ({ id, ...boxOf(box) })), asked, new Map(holds), inARow, reached, (id) => titles[ids.indexOf(id)]!)
+  return { cards, holds, links, reach, titles, said: said.map((card): [string, Four] => [card.id, four(card)]) }
 }
 
 const LABELS = 0.9

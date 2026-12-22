@@ -100,6 +100,106 @@ describe('a part inside its owner on one interconnection view', () => {
     expect(box(grown, idOf(ws, 'powertrain')).height).toBeGreaterThanOrEqual(power.height + 400)
   })
 
+  /** The Rig's view with the engine and the gearbox in the powertrain, and what an arrangement of it says. */
+  function rigged() {
+    let ws = imported(RIG, 'sysmlInterconnection')
+    const rig = findViewInside(ws, idOf(ws, 'Rig'))!.id
+    ws = applyEvent(ws, { type: 'objectPlaced', view: rig, object: idOf(ws, 'engine') })
+    ws = applyEvent(ws, { type: 'objectPlaced', view: rig, object: idOf(ws, 'gearbox') })
+    const now = (after: Workspace, name: string) => box(after.views.find((one) => one.id === rig)!, idOf(after, name))
+    const arrange = (places: Record<string, { x: number; y: number; width?: number; height?: number }>) =>
+      applyEvent(ws, {
+        type: 'viewArranged',
+        view: rig,
+        cards: Object.entries(places).map(([name, { x, y, ...size }]) => ({ object: idOf(ws, name), to: { x, y }, size: { width: now(ws, name).width, height: now(ws, name).height, ...size } })),
+      })
+    return { ws, now, arrange }
+  }
+
+  it('is arranged with its owner: both go where the arrangement says, though one stands in the other', () => {
+    const { ws, now, arrange } = rigged()
+    const [engine, gearbox] = [now(ws, 'engine'), now(ws, 'gearbox')]
+    // The gearbox above the engine, the powertrain around them, the tank right of it.
+    const width = 48 + Math.max(engine.width, gearbox.width)
+    const height = 56 + gearbox.height + 40 + engine.height + 24
+    const after = arrange({
+      powertrain: { x: 1000, y: 1000, width, height },
+      gearbox: { x: 1024, y: 1056 },
+      engine: { x: 1024, y: 1056 + gearbox.height + 40 },
+      tank: { x: 1000 + width + 200, y: 1000 },
+    })
+    expect(after).not.toBe(ws)
+    expect(now(after, 'gearbox')).toMatchObject({ x: 1024, y: 1056 })
+    expect(now(after, 'engine')).toMatchObject({ x: 1024, y: 1056 + gearbox.height + 40 })
+    expect(now(after, 'tank')).toMatchObject({ x: 1000 + width + 200, y: 1000 })
+    for (const name of ['engine', 'gearbox', 'inlet']) expect(within(now(after, name), now(after, 'powertrain')), name).toBe(true)
+    expect(() => validateWorkspace(after)).not.toThrow()
+  })
+
+  it('stays where an arrangement leaves it when only its owner\'s corner goes elsewhere', () => {
+    const { ws, now, arrange } = rigged()
+    const [power, engine, gearbox] = [now(ws, 'powertrain'), now(ws, 'engine'), now(ws, 'gearbox')]
+    // The gearbox goes left of the engine, which keeps its place: the powertrain's corner goes left with the gearbox.
+    const left = engine.x - gearbox.width - 60
+    const after = arrange({
+      powertrain: { x: left - 24, y: power.y, width: engine.x + engine.width + 24 - left + 24, height: power.height },
+      engine: { x: engine.x, y: engine.y },
+      gearbox: { x: left, y: engine.y },
+      tank: { x: power.x, y: power.y + power.height + 400 },
+    })
+    expect(now(after, 'gearbox')).toMatchObject({ x: left, y: engine.y })
+    expect(now(after, 'engine')).toEqual(engine)
+  })
+
+  it('is refused on a card it does not stand in, as any other: another part of its owner, a card beside it', () => {
+    const { ws, now, arrange } = rigged()
+    const [engine, gearbox, tank] = [now(ws, 'engine'), now(ws, 'gearbox'), now(ws, 'tank')]
+    expect(arrange({ engine: { x: gearbox.x + 10, y: gearbox.y + 10 } })).toBe(ws)
+    expect(arrange({ gearbox: { x: tank.x + 10, y: tank.y + 10 } })).toBe(ws)
+    expect(arrange({ tank: { x: engine.x, y: engine.y } })).toBe(ws)
+  })
+
+  it('is refused on its owner on a general view, where the two stand beside each other', () => {
+    let ws = imported(RIG)
+    const rig = findViewInside(ws, idOf(ws, 'Rig'))!.id
+    ws = applyEvent(ws, { type: 'objectPlaced', view: rig, object: idOf(ws, 'engine') })
+    const power = box(ws.views.find((one) => one.id === rig)!, idOf(ws, 'powertrain'))
+    expect(applyEvent(ws, { type: 'viewArranged', view: rig, cards: [{ object: idOf(ws, 'engine'), to: { x: power.x + 10, y: power.y + 10 }, size: { width: 220, height: 120 } }] })).toBe(ws)
+  })
+
+  /** Boxes one inside the other, those named shown on one interconnection view, and where each stands. */
+  function chain(names: readonly string[], shown: readonly string[]) {
+    let ws = emptyWorkspace()
+    let view = ROOT_VIEW_ID
+    for (const name of names) {
+      ws = applyEvent(ws, { type: 'objectAdded', view, kind: 'box', name, details: { sysml: { metaclass: 'PartUsage' } } })
+      view = `inside-${idOf(ws, name)}`
+    }
+    ws = applyEvent(ws, { type: 'viewAdded', view: ROOT_VIEW_ID, name: 'All', copy: false, sysml: { metaclass: 'ViewUsage' }, expose: shown.map((name) => idOf(ws, name)) })
+    const all = ws.views.at(-1)!.id
+    ws = applyEvent(ws, { type: 'viewNotationSet', view: all, notation: 'sysmlInterconnection' })
+    const now = (after: Workspace, name: string) => box(after.views.find((one) => one.id === all)!, idOf(after, name))
+    return { ws, view: all, now }
+  }
+
+  it('goes along with a container moved however deep it stands in it, not only what the container holds itself', () => {
+    const { ws, view, now } = chain(['outer', 'middle', 'inner'], ['outer', 'middle', 'inner'])
+    const names = ['outer', 'middle', 'inner']
+    const { x, y } = now(ws, 'outer')
+    const moved = applyEvent(ws, { type: 'objectsMoved', view, moves: [{ object: idOf(ws, 'outer'), to: { x: x + 500, y: y + 60 } }] })
+    for (const name of names) expect(now(moved, name), name).toEqual({ ...now(ws, name), x: now(ws, name).x + 500, y: now(ws, name).y + 60 })
+  })
+
+  it('is held by the nearest box above it that the view shows, where its own owner is not on the view', () => {
+    const { ws, view, now } = chain(['outer', 'middle', 'inner'], ['outer', 'inner'])
+    expect(within(now(ws, 'inner'), now(ws, 'outer'))).toBe(true)
+    // Moved down in it: the box above grows to hold it.
+    const { x, y } = now(ws, 'inner')
+    const moved = applyEvent(ws, { type: 'objectsMoved', view, moves: [{ object: idOf(ws, 'inner'), to: { x: x + 300, y: y + 300 } }] })
+    expect(now(moved, 'inner')).toMatchObject({ x: x + 300, y: y + 300 })
+    expect(within(now(moved, 'inner'), now(moved, 'outer'))).toBe(true)
+  })
+
   it('leaves a general view as it is: there the part is a card beside its owner', () => {
     let ws = imported(RIG)
     const rig = findViewInside(ws, idOf(ws, 'Rig'))!.id

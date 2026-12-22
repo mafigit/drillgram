@@ -13,7 +13,7 @@
 import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { BOX_SHAPES, CARD, DECISION_STATUSES, ELEMENT_KINDS, EXAMPLES, FILL_COLOURS, GROUP_STYLES, INTERACTION_OPERATORS, LINE_COLOURS, MESSAGE_KINDS, PSEUDOSTATE_KINDS, ROOT_VIEW_ID, SYSML_METACLASSES, UML_METACLASSES, VIEW_NOTATIONS, applyEvent, breadcrumb, combinedFragments, dayOf, diagramOfView, diagramTitle, emptyWorkspace, interactionMessages, interactionOfView, record, startHistory, goTo, viewTitle, checkWorkspace, hintKey, xmiFormat } from '@drillgram/model'
+import { BOX_SHAPES, CARD, DECISION_STATUSES, ELEMENT_KINDS, EXAMPLES, FILL_COLOURS, GROUP_STYLES, INTERACTION_OPERATORS, LINE_COLOURS, MESSAGE_KINDS, PSEUDOSTATE_KINDS, ROOT_VIEW_ID, SYSML_METACLASSES, UML_METACLASSES, VIEW_NOTATIONS, applyEvent, breadcrumb, combinedFragments, dayOf, diagramOfView, diagramTitle, emptyWorkspace, interactionMessages, interactionOfView, record, startHistory, goTo, viewTitle, checkWorkspace, hintKey, nestedCards, xmiFormat } from '@drillgram/model'
 import type { History, Size, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { parseSysml, readSysmlDiagram, sysmlLayoutText } from '@drillgram/model/sysml-text'
 import { runAgentTool } from '../../../../apps/web/src/lib/agentEditor'
@@ -5436,6 +5436,37 @@ describe('arrange_diagram, with the layout engine linked into the core (#119)', 
     ])
     for (const n of [4, 7]) expect(said[n]).toHaveProperty('answer')
   })
+
+  it('leaves every part in its owner\'s card where parts stand in parts, and comes to rest', async () => {
+    const random = seeded(1313)
+    const seen = { nested: 0, moved: 0, again: 0, still: 0 }
+    for (let n = 0; n < 90; n++) {
+      const base = nestedWorld(random)
+      const view = base.views.at(-1)!
+      const holds = nestedCards(base, view)
+      if (holds.size === 0 || Object.keys(view.positions).length > FEW) continue
+      seen.nested++
+      const args = { short_paths: false }
+      const said = await inBoth(base, [], [open(view.id), { name: 'read_diagram', args: {} }, ...Array.from({ length: 3 }, () => [arrange(args), { name: 'read_diagram', args: {} }]).flat()])
+      const [before, once, twice, thrice] = [1, 3, 5, 7].map((at) => answerOf(said[at]) as { positions: Record<string, { x: number; y: number }>; sizes: Record<string, Size> })
+      const boxOf = (id: string) => ({ ...once!.positions[id]!, ...(once!.sizes[id] ?? CARD) })
+      for (const [part, owner] of holds) {
+        const [a, b] = [boxOf(part), boxOf(owner)]
+        expect(a.x >= b.x && a.y >= b.y && a.x + a.width <= b.x + b.width && a.y + a.height <= b.y + b.height, `${n}: ${part} in ${owner}`).toBe(true)
+      }
+      if (canonical(before!.positions) !== canonical(once!.positions)) seen.moved++
+      if (canonical(once!.positions) !== canonical(twice!.positions)) seen.again++
+      if (canonical(twice!.positions) !== canonical(thrice!.positions)) seen.still++
+    }
+    console.log(`session arranges parts in parts: ${JSON.stringify(seen)}`)
+    // Measured on 2026-12-22: 41 views with parts in parts, 39 of them moved, 2 again by a second press:
+    // a container whose port goes elsewhere on its border, made shorter, is given the engine with other
+    // room around it. By a third press none.
+    expect(seen.nested, 'views with parts in parts').toBeGreaterThan(35)
+    expect(seen.moved, 'arranged, not left as they were').toBeGreaterThan(33)
+    expect(seen.again, 'moved by a second press').toBeLessThan(3)
+    expect(seen.still, 'moved by a third press').toBe(0)
+  }, 120_000)
 
   it('says the engine\'s own words where it refuses, and leaves the cards around a frame or a boundary where they stand', async () => {
     const words = 'no seed keeps every two cards 20 apart'

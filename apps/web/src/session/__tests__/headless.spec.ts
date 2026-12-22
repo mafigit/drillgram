@@ -309,9 +309,10 @@ describe('a session with no editor (#114)', () => {
     })
     const withEngine = () => {
       const store = memoryStore(emptyWorkspace())
-      const editor = sessionEditor(openSession(store), { ...platform, engine: () => engine })
+      const session = openSession(store)
+      const editor = sessionEditor(session, { ...platform, engine: () => engine })
       const call = async (name: string, args: Record<string, unknown> = {}) => runAgentTool(await parseAgentTool({ name, args }), editor, new AbortController().signal)
-      return { store, call }
+      return { store, session, call }
     }
 
     it('arranges the cards of the view as one change of the agent’s, clear of each other', async () => {
@@ -334,6 +335,45 @@ describe('a session with no editor (#114)', () => {
       // The engine gives the same answer for the same diagram: a second time changes nothing.
       await call('arrange_diagram')
       expect(store.history.value.log).toHaveLength(before + 1)
+    })
+
+    it('arranges a part and what stands in it, each part staying in its owner', async () => {
+      const { store, session, call } = withEngine()
+      const text = `part def Rig {
+    part tank { out port fuelOut; }
+    part powertrain {
+        part engine { in port inlet; out port shaft; }
+        part gearbox { in port input; }
+        connect engine.shaft to gearbox.input;
+    }
+    part wheels;
+    connect tank.fuelOut to powertrain.engine.inlet;
+    connect powertrain.gearbox to wheels;
+}
+`
+      await call('import_sysml', { text })
+      const idOf = (name: string) => store.workspace.value.model.objects.find((object) => object.name === name)!.id
+      await call('open_view', { inside_box_id: idOf('Rig') })
+      const view_id = session.viewId()
+      await call('set_view_notation', { notation: 'sysmlInterconnection' })
+      await call('place_box', { box_id: idOf('engine') })
+      await call('place_box', { box_id: idOf('gearbox') })
+      const boxes = () => {
+        const view = store.workspace.value.views.find((one) => one.id === view_id)!
+        return Object.fromEntries(['tank', 'powertrain', 'engine', 'gearbox', 'wheels'].map((name) => [name, { ...view.positions[idOf(name)]!, ...cardSize(view, idOf(name)) }]))
+      }
+      const [before, log] = [boxes(), store.history.value.log.length]
+      await call('arrange_diagram')
+      expect(store.history.value.log).toHaveLength(log + 1)
+      const after = boxes()
+      expect(after).not.toEqual(before)
+      const within = (inner: (typeof after)[string], outer: (typeof after)[string]) =>
+        inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height
+      for (const part of ['engine', 'gearbox']) expect(within(after[part]!, after['powertrain']!), part).toBe(true)
+      for (const other of ['tank', 'wheels']) expect(within(after[other]!, after['powertrain']!), other).toBe(false)
+      // As the engine lays it out: a second time changes nothing.
+      await call('arrange_diagram')
+      expect(store.history.value.log).toHaveLength(log + 1)
     })
 
     it('lays out a flowchart it imports with the engine, right of what is there and clear of it', async () => {

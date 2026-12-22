@@ -353,8 +353,16 @@ test('J143 A part put on the view where its owner is stands in its owner\'s card
 
   // Arranged: the engine and the transmission laid out inside the powertrain's card, which is laid
   // out as one card among the others, sized around them, clear of them (#103).
+  /** Where the cards stand from the tank, whatever part of the canvas is in sight. */
+  const standing = async () => {
+    const [from, ...others] = await Promise.all(['tank', 'powertrain', 'engine', 'transmission', 'wheels'].map(async (name) => (await editor.element(name).boundingBox())!))
+    return others.map((box) => [Math.round(box.x - from!.x), Math.round(box.y - from!.y)])
+  }
+  const unarranged = await standing()
   await editor.arrange()
   await expect(editor.arrangeButton).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 })
+  await expect(editor.changeNote).toHaveText('Arranged 5 cards')
+  expect(await standing()).not.toEqual(unarranged)
   for (const name of ['engine', 'transmission', 'inlet', 'shaft']) expect(await liesIn(editor.element(name), powertrain), name).toBe(true)
   for (const name of ['tank', 'wheels']) expect(await overlaps(editor.element(name), powertrain), name).toBe(false)
   // The layout the engine gave is the one kept: arranged again, nothing moves.

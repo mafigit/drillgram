@@ -79,6 +79,34 @@ describe('Arrange with parts inside their owners\' cards', () => {
     expect(laid.find((one) => one.id === 'q')!.x - (p.x + p.width)).toBeGreaterThanOrEqual(NESTED_GAP)
   })
 
+  it('keeps clear of what stands on the borders of the cards at the top, as much on both sides, and says where the cards themselves go', async () => {
+    const { arrange } = rowEngine()
+    const given: ArrangeCard[] = []
+    const noting: Arranger = async (cards, connections) => {
+      given.push(...cards.map((one) => ({ ...one })))
+      return arrange(cards, connections)
+    }
+    // A port named above the container p, one named right of q.
+    const reach = (id: string) => ({ left: 0, bottom: 0, top: id === 'p' ? 28 : 0, right: id === 'q' ? 61.5 : 0 })
+    const laid = new Map((await arrangeNested([{ ...card('p'), x: 500, y: 300 }, card('a'), card('q')], [], new Map([['a', 'p']]), noting, reach)).map((one) => [one.id, one]))
+    const [p, q] = [laid.get('p')!, laid.get('q')!]
+    const around = NESTED_GAP - 20
+    // Given where it stands, its room around it: what is arranged already stays where it is.
+    expect(given).toEqual([
+      { id: 'p', x: 500 - around, y: 300 - around - 28, width: p.width + 2 * around, height: p.height + 2 * (around + 28) },
+      { id: 'q', x: -62, y: 0, width: 100 + 2 * 62, height: 60 },
+    ])
+    expect(p).toMatchObject({ x: around, y: around + 28, width: CARD.width })
+    expect(q).toMatchObject({ x: p.x + p.width + NESTED_GAP + 62, y: 0, width: 100, height: 60 })
+  })
+
+  it('makes a container as wide as its title', async () => {
+    const { arrange } = rowEngine()
+    const laid = await arrangeNested([card('p'), card('a')], [], new Map([['a', 'p']]), arrange, undefined, (id) => (id === 'p' ? 420 : 999))
+    expect(laid.find((one) => one.id === 'p')).toMatchObject({ width: 420 })
+    expect(laid.find((one) => one.id === 'a')).toMatchObject({ width: 100 })
+  })
+
   it('lays out a container whose parts are not all asked as any card, and asks once where nothing is nested', async () => {
     const { arrange, asked } = rowEngine()
     const laid = await arrangeNested([card('powertrain'), card('engine'), card('tank')], [], new Map([['engine', 'powertrain'], ['transmission', 'powertrain']]), arrange)

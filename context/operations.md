@@ -461,8 +461,8 @@ the bearer token of a tab that shares, and nothing else. See `architecture.md` (
 every pull request. It runs on GitHub Actions and on any server that runs the same workflows.
 Every part of the check runs, whatever changed, side by side, a job each (`unit`, `core`, `chromium`,
 `webkit`, `tablet`, `phone`, `browser-only`), the slow ones as several jobs with a share in each
-(`bin/ci-check webkit 1/4`, `bin/ci-check core 1/2`): the core's tests and Chromium's journeys two,
-the tablet's three, WebKit's four. On 2026-12-22 the core's tests, in `unit` with the others then,
+(`bin/ci-check webkit 1/4`, `bin/ci-check core 1/3`): Chromium's journeys two, the core's tests and
+the tablet's journeys three, WebKit's four. On 2026-12-22 the core's tests, in `unit` with the others then,
 were cut off, and Chromium's journeys in one job took 30 minutes. When a job takes more than some
 22 minutes, give its part a share more in the workflow. One after the other the parts took 17 to 20
 minutes on a runner of GitHub (2026-11-26). Each job builds the check's image in one step

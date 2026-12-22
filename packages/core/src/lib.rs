@@ -9,6 +9,7 @@
 pub mod boxes;
 pub mod comments;
 pub mod communication;
+mod compose;
 pub mod constraint;
 pub mod decisions;
 pub mod display;
@@ -56,3 +57,4 @@ pub mod uml_data;
 pub mod valid;
 pub mod wasm;
 pub mod workspace_file;
+mod yaml;

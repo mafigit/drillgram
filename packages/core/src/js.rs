@@ -192,6 +192,16 @@ pub fn value_string(value: &serde_json::Value) -> String {
     }
 }
 
+/// `/[\p{L}\p{N}]/u`: Rust's alphanumeric characters less those that are letters for the alphabet's
+/// order alone: marks, and letters in circles and squares, which are symbols.
+pub(crate) fn is_letter_or_number(c: char) -> bool {
+    let symbol = matches!(
+        c,
+        '\u{24B6}'..='\u{24E9}' | '\u{1F130}'..='\u{1F149}' | '\u{1F150}'..='\u{1F169}' | '\u{1F170}'..='\u{1F189}'
+    );
+    c.is_alphanumeric() && !symbol && !unicode_normalization::char::is_combining_mark(c)
+}
+
 /// Whether one text comes before another as JavaScript's `<` compares them: by UTF-16 code units.
 pub fn utf16_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     a.encode_utf16().cmp(b.encode_utf16())

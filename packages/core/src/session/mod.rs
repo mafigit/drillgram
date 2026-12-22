@@ -16,6 +16,7 @@ mod args;
 mod bring;
 pub(crate) mod checks;
 mod client;
+mod compose_tool;
 mod constraints;
 mod describe;
 pub(crate) mod diagram;
@@ -159,8 +160,9 @@ pub const TOOLS: [&str; 104] = [
 /// reads, `about::TOOLS`), slice 3b (flows, sequence and timing diagrams, a state's regions,
 /// `story::TOOLS`), slice 3c (the rooms of every kind of card, no tool of its own), slice 3d (OCL
 /// constraints, `constraints::TOOLS`) and slice 4 (examples and landscapes, `bring::TOOLS`,
-/// the rules of the notations, `checks::TOOLS`, icons, `icon_tools::TOOLS`).
-pub const PORTED: [&str; 94] = [
+/// the rules of the notations, `checks::TOOLS`, icons, `icon_tools::TOOLS`,
+/// Compose files, `compose_tool::TOOLS`).
+pub const PORTED: [&str; 95] = [
     "read_diagram",
     "read_workspace",
     "open_view",
@@ -255,6 +257,7 @@ pub const PORTED: [&str; 94] = [
     "search_icons",
     "set_box_icons",
     "import_icons",
+    "compare_with_compose",
 ];
 
 /// How the reader looks at the tags of a workspace (J12, apps/web scene/reader.ts `TagLens`).
@@ -465,6 +468,9 @@ pub(crate) fn run_tool(
         return ran;
     }
     if let Some(ran) = checks::run(session, tool, args) {
+        return ran;
+    }
+    if let Some(ran) = compose_tool::run(session, tool, args) {
         return ran;
     }
     if let Some(ran) = icon_tools::run(session, tool, args, given) {
@@ -984,9 +990,14 @@ mod tests {
             "slice 4b's tools are those `checks` runs"
         );
         assert_eq!(
-            PORTED[91..],
+            PORTED[91..94],
             icon_tools::TOOLS,
             "slice 4c's tools are those `icon_tools` runs"
+        );
+        assert_eq!(
+            PORTED[94..],
+            compose_tool::TOOLS,
+            "slice 4d's tool is the one `compose_tool` runs"
         );
     }
 

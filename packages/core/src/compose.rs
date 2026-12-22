@@ -236,8 +236,9 @@ fn service_of(name: String, service: &Yaml, line: usize) -> Read<Service> {
             depends_on.push(link.split(':').next().unwrap_or("").to_string());
         }
     }
-    let mut seen = std::collections::HashSet::new();
-    depends_on.retain(|other| !other.is_empty() && *other != name && seen.insert(other.clone()));
+    // The reference leaves out the service itself and what is named twice, which nothing here shows:
+    // of these only one that the file does not have is ever said.
+    depends_on.retain(|other| !other.is_empty());
     Ok(Service {
         name,
         technology: technology.filter(|said| !said.is_empty()),

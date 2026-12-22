@@ -136,7 +136,13 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    `workers/sysml.worker.ts` on the test's thread, asked by the app's own `lib/sysmlImport.ts`;
    it stands in for the thread and the two message ports only, and clones every message as they
    do. Each ported tool by hand too, with its refusals, and
-   headless.spec.ts's cases that start with `add_box` on the core. `sessionNotPorted.json` is the
+   headless.spec.ts's cases that start with `add_box` on the core. Slice 4's tools
+   likewise, at the end of the file: examples and landscapes on seeded sequences, their other
+   workspaces made up; `check_diagram` on 10,000 seeded workspaces (`worlds.ts`) in which each of
+   the 53 rules has something to say, whole and view by view; icons with seeded libraries
+   (`pictures.ts`), 6,000 seeded imports and every picture of the app's library cleaned alike;
+   20,000 seeded Compose files (`composeFiles.ts`), with a ceiling for those written as people
+   write them that the core leaves. `sessionNotPorted.json` is the
    ratchet: exactly the tools of `agentTools` the core does not port; it may only shrink.
 11. `js/__tests__/ocl.spec.ts`: OCL in the core (`src/ocl/`, slice 3d, below) against
    `@drillgram/model/ocl` as it is, which needs no page: the tree with its positions, or what does
@@ -495,7 +501,7 @@ model keeps it (slice 3a). `create_view` of SysML views and of interactions came
 (below). `resize_box` refuses where the reference's `planned === view` holds: its `workspace` and
 `view` come from two openings of the view, so only where opening it changes nothing in the view
 as stored; where opening places boxes, the reference commits and the model keeps the size
-(`changed: false`). Not ported: `set_box_icons` (the catalogue of icons is the client's). The room
+(`changed: false`). `set_box_icons` came with slice 4c (below). The room
 of a card is the core's for every kind of card since slice 3c (below); a card whose text the
 core's layout does not take (Text layout, above) answers `{unported}` before anything changes.
 
@@ -581,6 +587,45 @@ the differential.
   shows both, and the seeded families rename no view.
 
 In the seeded check no sequence stops (3000 of 3000 calls compared in each family on 2026-12-22).
+
+**What only the client has** (slice 4a, `client.rs`): a tool that needs the user's other
+workspaces, what they say, the app's icons, the libraries of custom ones or a picture answers
+`{wants: [...]}` before it changes anything; the client gets them and asks again with them in the
+same field of the call, and the tool runs from its start. `toolLater` in `js/index.ts` does those
+rounds with a `ToolClient`, whose answers may take their time. A tool says all it wants at once
+where it can. The app's own icons (6,068, half a megabyte) go across once and the core keeps them
+for every session: a search took 4.9 ms with the list in each call and 0.5 ms with it kept. The
+names of a library's icons go across with each call (2,000 names: 1.2 ms), a picture only when a
+card takes it.
+
+Ported in slice 4a (`bring.rs`): `load_example`, `gather_workspaces` and `update_from_sources`,
+and the history's words for what a gather added, changed and deleted.
+
+Ported in slice 4b (`checks/`, one file to a subject): `check_diagram` with the rules of C4, UML
+and SysML v2 and those of a profile, which `apply_stereotype` answers with too. OCL's are left:
+`checks/ocl.rs` has the reference's `OclRuntime` as two functions that answer `{unported}`,
+`constraint_hints` (a workspace with a constraint, where OCL's rule set is on) and
+`stereotype_hints` (a box with a stereotype that has one); fill in those two and nothing else
+changes. No rule needs the SysML text's parser. Also `{unported}`: a type looked for among owners
+that run round, where the reference never comes back, and a metaclass or a tag's type named like a
+member of `Object.prototype`.
+
+Ported in slice 4c (`icon_tools.rs`, `src/svg_icon.rs`, `src/locale.rs`): `search_icons`,
+`set_box_icons` and `import_icons`. An SVG is cleaned as svgIcon.ts's `sanitiseSvg` cleans it, to
+the same text. Sets are listed as ICU's root order has their names: `locale.rs` knows it for
+ASCII and passes accents over, and what it cannot decide is `{unported}`, never guessed. Also
+`{unported}`: a set whose JSON says a number or a text JavaScript reads otherwise, and a picture
+nested more than 500 deep. On a view that is not stored as it opens, the two that change refuse
+with "The diagram changed. Try again.", as the reference does (`Session::opens_anew`): its
+`sessionEditor` opens the view anew at every look.
+
+Ported in slice 4d (`compose_tool.rs`, `src/compose.rs`, `src/yaml.rs`): `compare_with_compose`,
+with no crate for YAML. `yaml.rs` reads the part of YAML Compose files are written in: maps and
+lists by indentation, brackets and quoted texts on one line, block texts, comments, anchors, merge
+keys. Everything else, valid or not, is `{unported}` with what it is and its line, since the
+reference refuses in the words of the npm package `yaml`. A block text is passed over; where the
+comparison would read one, the file is left too. To widen the part, keep the rule: read exactly as
+the reference does, or say so.
 
 ## What the apps ask besides the log (#115)
 

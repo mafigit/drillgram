@@ -12,8 +12,7 @@ use std::collections::HashSet;
 use serde_json::{Map, Value, json};
 
 use super::client::Given;
-use super::diagram::{applied_at, specializes, stereotype_for};
-use super::read::{Stereotype, profiles_of};
+use super::read::profiles_of;
 use super::schema::{Schema, id, object, parse_args, position};
 use super::{Answered, Fault, Opened, Session, refused};
 use crate::boxes::{card_size, is_placed};
@@ -50,12 +49,6 @@ const AGENT: &str = "Agent";
 /// `MAX_COMMENT`, `MAX_DECISION_TEXT`.
 const MAX_COMMENT: f64 = 4000.0;
 const MAX_DECISION_TEXT: f64 = 20_000.0;
-/// The hints `apply_stereotype` answers with (`PROFILE_HINTS`).
-const PROFILE_HINTS: [&str; 3] = [
-    "uml.stereotype-metaclass",
-    "uml.tagged-value",
-    "uml.profile-applied",
-];
 
 /// Runs a tool of slice 3a; `None` for one that is not of it.
 pub(crate) fn run(
@@ -945,191 +938,8 @@ fn apply_stereotype(
         "box_id": object_id,
         "stereotypes": field("stereotypes", json!([])),
         "tagged_values": field("taggedValues", json!({})),
-        "hints": profile_hints(&now, object_id)?,
+        "hints": super::checks::profile::about_box(&now, object_id)?,
     }))
-}
-
-// The hints of a profile on a box (uml/profileHints.ts), as `checkWorkspace` gives them.
-
-/// `extendsMetaclass`.
-fn extends_metaclass(stereotype: &Stereotype, metaclass: Option<&str>) -> bool {
-    metaclass.is_some_and(|m| {
-        stereotype
-            .extends
-            .iter()
-            .any(|(one, _)| specializes(m, one))
-    })
-}
-
-/// `metaclassName`: as the palette names it.
-pub(crate) fn metaclass_name(metaclass: &str) -> String {
-    match metaclass {
-        "InstanceSpecification" => "Object".into(),
-        "Property" => "Part".into(),
-        "Interaction" => "Inline Interaction".into(),
-        _ => {
-            let mut out = String::new();
-            let mut last: Option<char> = None;
-            for c in metaclass.chars() {
-                if c.is_ascii_uppercase() && last.is_some_and(|l| l.is_ascii_lowercase()) {
-                    out.push(' ');
-                }
-                out.push(c);
-                last = Some(c);
-            }
-            out
-        }
-    }
-}
-
-/// `listed`: `A`, `A and B`, `A, B and C`.
-fn listed(list: &[&str]) -> String {
-    match list {
-        [] => String::new(),
-        [one] => one.to_string(),
-        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
-    }
-}
-
-/// `tagValueProblem`'s patterns, on the value trimmed: whether it fits a type of UML.
-fn fits(kind: &str, value: &str) -> Option<bool> {
-    let value = crate::js::trim(value);
-    let digits = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit());
-    let signed = |s: &str| s.strip_prefix(['+', '-']).unwrap_or(s).to_string();
-    Some(match kind {
-        "Integer" => digits(&signed(value)),
-        "Boolean" => value == "true" || value == "false",
-        "Real" => {
-            let rest = signed(value);
-            let (mantissa, exponent) = match rest.find(['e', 'E']) {
-                Some(at) => (&rest[..at], Some(&rest[at + 1..])),
-                None => (rest.as_str(), None),
-            };
-            let mantissa_ok = match mantissa.split_once('.') {
-                None => digits(mantissa),
-                Some((whole, part)) => {
-                    (digits(whole) && (part.is_empty() || digits(part)))
-                        || (whole.is_empty() && digits(part))
-                }
-            };
-            mantissa_ok && exponent.is_none_or(|e| digits(&signed(e)))
-        }
-        "UnlimitedNatural" => value == "*" || digits(value),
-        _ => return None,
-    })
-}
-
-/// The hints of a profile about one box, in the order of UML's rules, as `apply_stereotype` gives
-/// them: none where UML's rule set is off or the hint is ignored.
-fn profile_hints(ws: &Workspace, object_id: &str) -> Result<Vec<Value>, Fault> {
-    let settings = ws.hints.as_ref();
-    let off = settings
-        .and_then(|h| h.off.as_ref())
-        .is_some_and(|off| off.iter().any(|one| one == "uml"));
-    let Some(object) = crate::boxes::object(ws, object_id) else {
-        return Ok(Vec::new());
-    };
-    let Some(uml) = object.uml.as_ref() else {
-        return Ok(Vec::new());
-    };
-    if off {
-        return Ok(Vec::new());
-    }
-    let ignored = |rule: &str| {
-        let key = format!("{rule}:object:{object_id}");
-        settings
-            .and_then(|h| h.ignored.as_ref())
-            .is_some_and(|all| all.contains(&key))
-    };
-    let metaclass = uml.get("metaclass").and_then(Value::as_str);
-    let Some(called_as) = metaclass.map(metaclass_name) else {
-        return Err(Fault::Unported(
-            "a box whose metaclass the hints cannot name".into(),
-        ));
-    };
-    let called = format!("{called_as} '{}'", object.name);
-    let profiles = profiles_of(ws);
-    let applied: Vec<(&str, &Stereotype)> = uml
-        .get("stereotypes")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .filter_map(|name| {
-            let stereotype = stereotype_for(ws, object_id, name, &profiles)?;
-            Some((name, stereotype))
-        })
-        .collect();
-    let mut hints = Vec::new();
-    if !ignored(PROFILE_HINTS[0]) {
-        for (_, stereotype) in &applied {
-            if extends_metaclass(stereotype, metaclass) {
-                continue;
-            }
-            let extended: Vec<&str> = stereotype.extends.iter().map(|(m, _)| m.as_str()).collect();
-            let which = if extended.is_empty() {
-                "which extends no metaclass".to_string()
-            } else {
-                format!("which extends {} only", listed(&extended))
-            };
-            hints.push(json!(format!(
-                "{called} has the stereotype «{}», {which}: UML applies a stereotype to an instance of a metaclass it extends",
-                stereotype.name
-            )));
-        }
-    }
-    if !ignored(PROFILE_HINTS[1]) {
-        for (name, stereotype) in &applied {
-            let values = uml
-                .get("taggedValues")
-                .and_then(|t| t.get(*name))
-                .and_then(Value::as_object)
-                .map(|fields| js_object(fields.clone()))
-                .unwrap_or_default();
-            for (tag_name, value) in values {
-                let value = match value {
-                    Value::String(text) => text,
-                    _ => return Err(Fault::Unported("a tagged value that is no text".into())),
-                };
-                let tag = stereotype
-                    .tags
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .find(|t| t.get("name").and_then(Value::as_str) == Some(tag_name.as_str()));
-                let said = match tag {
-                    None => format!("which has no tag {tag_name}"),
-                    Some(tag) => {
-                        let kind = tag.get("type").and_then(Value::as_str);
-                        let problem = kind.and_then(|k| fits(k, &value)).is_some_and(|ok| !ok);
-                        if !problem {
-                            continue;
-                        }
-                        format!("which is no {}", kind.unwrap_or_default())
-                    }
-                };
-                hints.push(json!(format!(
-                    "{called} says {tag_name} = {value} for «{}», {said}",
-                    stereotype.name
-                )));
-            }
-        }
-    }
-    if !ignored(PROFILE_HINTS[2]) {
-        for (_, stereotype) in &applied {
-            let Some(profile) = profiles.iter().find(|p| p.id == stereotype.profile) else {
-                continue;
-            };
-            if applied_at(ws, profile, object_id) {
-                continue;
-            }
-            hints.push(json!(format!(
-                "{called} has the stereotype «{}» of the profile '{}', which is applied neither to the workspace nor to a box it stands in",
-                stereotype.name, profile.name
-            )));
-        }
-    }
-    Ok(hints)
 }
 
 // An OCL constraint (UML 10/15), taken away.

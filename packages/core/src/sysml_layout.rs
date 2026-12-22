@@ -139,7 +139,7 @@ fn place_on(view: &View, object: Option<&ModelObject>, id: &str) -> Option<Place
 }
 
 /// `ownEnd`: the box a line ends on as the text has it, the nearest of its own up from an inherited one.
-fn own_end<'w>(objects: &HashMap<&str, &'w ModelObject>, id: &'w str) -> &'w str {
+pub(crate) fn own_end<'a>(objects: &HashMap<&str, &'a ModelObject>, id: &'a str) -> &'a str {
     let mut at = objects.get(id).copied();
     let mut steps = 0;
     while let Some(here) = at {

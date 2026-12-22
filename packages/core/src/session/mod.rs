@@ -11,9 +11,10 @@
 //! js/__tests__/sessionNotPorted.json); a case of a tool it runs that meets what is not ported
 //! answers `{unported: why}`.
 
-pub(crate) mod about;
+mod about;
 mod args;
 mod bring;
+pub(crate) mod checks;
 mod client;
 mod constraints;
 mod describe;
@@ -156,8 +157,9 @@ pub const TOOLS: [&str; 104] = [
 /// (boxes and lines, `edit::TOOLS`), slice 3a (comments, decisions, stereotypes and the model's
 /// reads, `about::TOOLS`), slice 3b (flows, sequence and timing diagrams, a state's regions,
 /// `story::TOOLS`), slice 3c (the rooms of every kind of card, no tool of its own), slice 3d (OCL
-/// constraints, `constraints::TOOLS`) and slice 4 (examples and landscapes, `bring::TOOLS`).
-pub const PORTED: [&str; 90] = [
+/// constraints, `constraints::TOOLS`) and slice 4 (examples and landscapes, `bring::TOOLS`,
+/// the rules of the notations, `checks::TOOLS`).
+pub const PORTED: [&str; 91] = [
     "read_diagram",
     "read_workspace",
     "open_view",
@@ -248,6 +250,7 @@ pub const PORTED: [&str; 90] = [
     "load_example",
     "gather_workspaces",
     "update_from_sources",
+    "check_diagram",
 ];
 
 /// How the reader looks at the tags of a workspace (J12, apps/web scene/reader.ts `TagLens`).
@@ -445,6 +448,9 @@ pub(crate) fn run_tool(
         return ran;
     }
     if let Some(ran) = bring::run(session, tool, args, given) {
+        return ran;
+    }
+    if let Some(ran) = checks::run(session, tool, args) {
         return ran;
     }
     let mut checked = Args::of(tool, args);
@@ -950,9 +956,14 @@ mod tests {
             "slice 3d's tools are those `constraints` runs"
         );
         assert_eq!(
-            PORTED[87..],
+            PORTED[87..90],
             bring::TOOLS,
-            "slice 4's tools are those `bring` runs"
+            "slice 4a's tools are those `bring` runs"
+        );
+        assert_eq!(
+            PORTED[90..],
+            checks::TOOLS,
+            "slice 4b's tools are those `checks` runs"
         );
     }
 

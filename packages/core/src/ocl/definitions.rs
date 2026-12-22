@@ -15,7 +15,7 @@ use super::objects::{
 };
 use super::parse::ClauseKind;
 use crate::model::{ModelObject, Workspace};
-use crate::session::about::metaclass_name;
+use crate::session::checks::uml::metaclass_name;
 
 #[derive(Default)]
 pub(crate) struct Definitions {

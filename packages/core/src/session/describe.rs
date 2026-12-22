@@ -134,7 +134,7 @@ pub(crate) fn adr_name(number: f64) -> String {
 }
 
 /// `ruleSetName`: the rule sets the app registers.
-fn rule_set_name(id: &str) -> &str {
+pub(crate) fn rule_set_name(id: &str) -> &str {
     match id {
         "c4" => "C4",
         "uml" => "UML",

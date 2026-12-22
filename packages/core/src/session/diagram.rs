@@ -811,6 +811,11 @@ pub(crate) fn generals(metaclass: &str) -> Option<&'static [&'static str]> {
         .map(|(_, up)| *up)
 }
 
+/// `isUmlMetaclassName`: whether a name is a metaclass of UML a stereotype may extend.
+pub(crate) fn is_uml_metaclass(name: &str) -> bool {
+    generals(name).is_some()
+}
+
 /// `specializes`: whether `metaclass` is `general` or a kind of it, however far down.
 pub(crate) fn specializes(metaclass: &str, general: &str) -> bool {
     let Some(up) = generals(metaclass) else {

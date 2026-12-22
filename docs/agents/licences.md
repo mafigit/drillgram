@@ -45,7 +45,14 @@ their texts with every copy. `pnpm licences:crates` (needs cargo) collects them,
 Rust's standard library, into `apps/web/engine-crates.txt`, which every build of the web app
 carries in `THIRD-PARTY-NOTICES.txt`, and `packages/core/crates.txt`, for the Apple app. Run it when
 a crate or Rust itself is taken in another version: `pnpm licences` compares the names and versions
-in the two files with what is linked and fails when they differ.
+in the two files with what is linked and fails when they differ. On Apple's systems Rust's standard
+library also links addr2line, adler2, miniz_oxide and object (a crash's addresses), which Rust's
+page of notices leaves out: for `packages/core/crates.txt` the command takes their texts from their
+sources, in the versions the library's own lock file takes (`ON_APPLE`, `onApple`), so it needs
+`rustup component add rust-src` for the pinned Rust and the four in cargo's sources (a `cargo
+fetch` of them by those versions, `=0.27.1` and so on). `apps/apple/bin/check` holds the wrapper
+of the core (`apps/apple/core/Cargo.lock`) to the crates and versions that file names
+(`deploy/licences/src/apple.ts`).
 
 ## The layout engine in the core
 
@@ -59,9 +66,9 @@ a build of the core to others, in WebAssembly or in an app:
 - The one who gets the build is told so. In this repository `NOTICE` does. A web build says it in
   `THIRD-PARTY-NOTICES.txt` through the npm package `tidy-layout`
   (`apps/web/licences.vite.ts`), which goes when the page asks the core instead of the engine: its
-  notice must then be added by hand, as the fonts' is. The iPad app names only the icons in its
-  "Notices": before it is given to anybody it must show `packages/core/crates.txt` too, which names
-  the engine among the crates, with that address.
+  notice must then be added by hand, as the fonts' is. The iPad app's "Notices" shows the icons'
+  notice and `packages/core/crates.txt`, bundled from its place, which names the engine among the
+  crates, with that address.
 
 ## Files that must not come in
 

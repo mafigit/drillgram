@@ -43,7 +43,11 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   `pnpm install` first): every allowed file's bytes as they are, one after the other in
   `build/icons/icons.bin` with its index `icons.json`, and the web's `NOTICE.txt`, a folder
   reference `icons` in the Resources phase (13 MB in the app, 4.7 MB compressed; one file, as
-  6,068 small ones took 28 MB of disk). "Notices" in the bar shows that notice. A workspace's own
+  6,068 small ones took 28 MB of disk). "Notices" in the bar shows that notice, and beside it
+  ("Crates of the core") the licence texts of the crates compiled into the core,
+  `packages/core/crates.txt`, a file reference of the Resources phase to its place, no copy
+  ([licences.md](licences.md): the four crates Rust's standard library adds on Apple's systems
+  are in it). `bin/check` holds the wrapper's crates to that file (`deploy/licences/src/apple.ts`). A workspace's own
   sets (#104) come with the workspace. `Icons.offered` gives the core (`display_list`'s `icons`)
   only the names the workspace uses that `Icon` reads; an icon it does not read is not offered,
   so the list has no image for it and nothing is drawn, as the web leaves out an icon it has no
@@ -305,7 +309,8 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   in `DrillgramKit` (on the Mac), the journeys in `DrillgramUITests`.
 - `bin/ci-check` runs on Linux and has no Xcode. Before a push that touches `apps/apple`, run
   `apps/apple/bin/check` on a Mac (about 3 minutes with a built core): the wrapper's tests, that
-  its crates are the core's (the licence check reads those), `swift test`, the journeys on an
+  its crates are those `packages/core/crates.txt` names, in those versions (the app shows that file,
+  and the licence check reads the core's), `swift test`, the journeys on an
   iPad simulator.
 - The simulator builds arm64 only: the core is built for arm64 alone.
 - The bundle id is `org.inagile.drillgram` (the owner's domain), its tests' `org.inagile.drillgram.uitests`.

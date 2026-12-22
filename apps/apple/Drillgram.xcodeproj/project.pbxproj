@@ -10,6 +10,7 @@
 		D6A000000000000000000012 /* DrillgramKit in Frameworks */ = {isa = PBXBuildFile; productRef = D6A000000000000000000011 /* DrillgramKit */; };
 		D6A000000000000000000031 /* fonts in Resources */ = {isa = PBXBuildFile; fileRef = D6A000000000000000000030 /* fonts */; };
 		D6A000000000000000000033 /* icons in Resources */ = {isa = PBXBuildFile; fileRef = D6A000000000000000000032 /* icons */; };
+		D6A000000000000000000035 /* crates.txt in Resources */ = {isa = PBXBuildFile; fileRef = D6A000000000000000000034 /* crates.txt */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -26,6 +27,7 @@
 		D6A000000000000000000006 /* Drillgram.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Drillgram.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		D6A000000000000000000030 /* fonts */ = {isa = PBXFileReference; lastKnownFileType = folder; name = fonts; path = ../web/src/assets/fonts; sourceTree = "<group>"; };
 		D6A000000000000000000032 /* icons */ = {isa = PBXFileReference; lastKnownFileType = folder; name = icons; path = build/icons; sourceTree = "<group>"; };
+		D6A000000000000000000034 /* crates.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = crates.txt; path = ../../packages/core/crates.txt; sourceTree = "<group>"; };
 		D6A000000000000000000007 /* DrillgramUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DrillgramUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -60,6 +62,7 @@
 				D6A000000000000000000005 /* DrillgramUITests */,
 				D6A000000000000000000030 /* fonts */,
 				D6A000000000000000000032 /* icons */,
+				D6A000000000000000000034 /* crates.txt */,
 				D6A000000000000000000003 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -165,6 +168,7 @@
 			files = (
 				D6A000000000000000000031 /* fonts in Resources */,
 				D6A000000000000000000033 /* icons in Resources */,
+				D6A000000000000000000035 /* crates.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

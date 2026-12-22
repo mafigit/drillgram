@@ -701,23 +701,43 @@ struct ErrorCard: View {
   }
 }
 
-/// What the licences of the icons the app carries ask to go with them: the web's notice of them
-/// (docs/icon-licences.md), line by line.
+/// What the licences of what the app carries ask to go with it, line by line: the web's notice of
+/// the icons (docs/icon-licences.md), and the licence texts of the crates compiled into the core
+/// (`packages/core/crates.txt`, bundled from its place; Rust's standard library among them).
 struct Notices: View {
   @Environment(\.dismiss) private var dismiss
-  private let lines = (Icons.notice() ?? "The notice of the icons is missing: reinstall the app.").components(separatedBy: "\n")
+  enum Part: String, CaseIterable, Identifiable {
+    case icons = "Icons", crates = "Crates of the core"
+    var id: String { rawValue }
+  }
+  @State private var part = Part.icons
+  private static let icons = lines(Icons.notice(), missing: "The notice of the icons is missing: reinstall the app.")
+  private static let crates = lines(Bundle.main.url(forResource: "crates", withExtension: "txt").flatMap { try? String(contentsOf: $0, encoding: .utf8) },
+                                    missing: "The notice of the core's crates is missing: reinstall the app.")
+
+  private static func lines(_ text: String?, missing: String) -> [String] { (text ?? missing).components(separatedBy: "\n") }
 
   var body: some View {
     NavigationStack {
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 0) {
-          ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+          ForEach(Array((part == .icons ? Self.icons : Self.crates).enumerated()), id: \.offset) { _, line in
             Text(line.isEmpty ? " " : line).font(.footnote.monospaced()).textSelection(.enabled)
           }
         }
         .padding()
+        .id(part)
       }
-      .navigationTitle("Notices of the icons")
+      .safeAreaInset(edge: .top) {
+        Picker("Notices of", selection: $part) {
+          ForEach(Part.allCases) { Text($0.rawValue).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+        .background(.bar)
+      }
+      .navigationTitle("Notices")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
     }

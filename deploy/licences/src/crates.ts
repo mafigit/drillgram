@@ -81,8 +81,8 @@ const plain = (html: string) =>
 
 /**
  * The crates in the standard library that end up in a program of ours, not those of `test`, of its
- * building and of other systems. Four more read a crash's addresses in the Apple app (addr2line,
- * adler2, miniz_oxide, object); Rust's page has none of them, so they are not here either.
+ * building and of other systems. Four more read a crash's addresses in the Apple app (`ON_APPLE`);
+ * Rust's page has none of them, so the core's file takes them from their sources (`onApple`).
  */
 const IN_STANDARD_LIBRARY = ['cfg-if', 'dlmalloc', 'gimli', 'hashbrown', 'libc', 'memchr', 'rustc-demangle']
 
@@ -109,4 +109,43 @@ export function standardLibrary(page: string, rust: string, licence: (id: string
     title: `${STANDARD_LIBRARY} ${rust} (MIT OR Apache-2.0, its tables of Unicode Unicode-3.0)`,
     texts: [holders.map((holder) => `Copyright: ${holder}`).join('\n'), licence('MIT'), licence('Unicode-3.0'), ...parts],
   }
+}
+
+/**
+ * The crates of the standard library that read a crash's addresses in a program built for Apple's
+ * systems, which Rust's page of notices leaves out. The core's file, which the Apple app shows,
+ * names them from their own sources, in the versions the library's lock file takes (rust-src).
+ */
+export const ON_APPLE = ['addr2line', 'adler2', 'miniz_oxide', 'object']
+
+/** The versions of these crates a Cargo.lock takes, every one it names. */
+export function lockedIn(lock: string, names: readonly string[]): { name: string; version: string }[] {
+  const all = [...lock.matchAll(/^\[\[package\]\]\nname = "([^"]+)"\nversion = "([^"]+)"/gm)].map((found) => ({ name: found[1]!, version: found[2]! }))
+  return names.flatMap((name) => {
+    const versions = all.filter((one) => one.name === name)
+    if (versions.length === 0) throw new Error(`the standard library's Cargo.lock has no crate ${name}`)
+    return versions
+  })
+}
+
+/** A crate's source as cargo keeps it: its files' names, and a way to read one. */
+export interface Source {
+  name: string
+  version: string
+  files: string[]
+  read: (file: string) => string
+}
+
+/** The parts of the standard library's notice for those crates on Apple's systems, from their sources. */
+export function onApple(sources: readonly Source[]): string[] {
+  return sources.map(({ name, version, files, read }) => {
+    const texts = toPassOn(files).map((file) => read(file).trim())
+    if (texts.length === 0) throw new Error(`${name} ${version} comes without a licence file: find its text and take it in by hand`)
+    return `${name}-${version}, in ${STANDARD_LIBRARY} on Apple's systems:\n\n${texts.join('\n\n')}`
+  })
+}
+
+/** What the Apple app's wrapper of the core (apps/apple/core) links: the core's crates, the core left out. */
+export function linkedByApple(metadata: Metadata): Crate[] {
+  return linked(metadata).filter((crate) => crate.name !== 'drillgram-core')
 }

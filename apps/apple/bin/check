@@ -16,12 +16,10 @@ enough_memory() {
 trap 'xcrun simctl shutdown all >/dev/null 2>&1 || true' EXIT
 enough_memory "the wrapper's tests"
 (cd core && cargo test --quiet -- --test-threads=4)
-# The licence check (deploy/licences) reads packages/core's crates: this crate brings no other.
-grep '^name = ' core/Cargo.lock | sort -u > build-crates.tmp
-grep '^name = ' ../../packages/core/Cargo.lock | sort -u > core-crates.tmp
-extra=$(comm -23 build-crates.tmp core-crates.tmp | grep -v '"drillgram-apple-core"' || true)
-rm -f build-crates.tmp core-crates.tmp
-[ -z "$extra" ] || { echo "apps/apple/core brings crates packages/core has not: $extra" >&2; exit 1; }
+# The app shows the licence texts of packages/core/crates.txt ("Notices"), which the licence check
+# (deploy/licences) reads with packages/core's crates: the wrapper links those crates, in those
+# versions, and no other.
+node ../../deploy/licences/src/apple.ts
 bin/build-core
 bin/icons
 enough_memory "swift test"

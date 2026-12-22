@@ -539,21 +539,49 @@ impl<E: Default> Board<E> {
         if self.elements[element].text("inside") == Some(inside) {
             return;
         }
-        let mut at = self.by_id(inside);
-        while let Some(holder) = at {
-            if holder == element {
-                self.left.count(
-                    "box inside a box it holds, kept where it stood first",
-                    "boxes inside boxes they hold, kept where they stood first",
-                    line,
-                );
-                return;
-            }
-            at = self.elements[holder]
-                .text("inside")
-                .and_then(|id| self.by_id(id));
+        if self.holds(element, inside) {
+            self.left.count(
+                "box inside a box it holds, kept where it stood first",
+                "boxes inside boxes they hold, kept where they stood first",
+                line,
+            );
+        } else {
+            self.elements[element].set("inside", inside);
         }
-        self.elements[element].set("inside", inside);
+    }
+
+    /// `stick`: puts a port on a box, where the box stands, unless the box stands in or on that
+    /// port: then it stays too.
+    pub(super) fn stick(&mut self, port: usize, on: usize, line: usize) {
+        let on_id = self.id(on);
+        if self.holds(port, &on_id) {
+            self.left.count(
+                "port on a box it holds, kept where it stood first",
+                "ports on boxes they hold, kept where they stood first",
+                line,
+            );
+            return;
+        }
+        let inside = self.elements[on].text("inside").map(str::to_owned);
+        self.place(port, inside.as_deref(), line);
+        self.elements[port].set("attachedTo", on_id);
+    }
+
+    /// `holds`: whether the box of an id is this one, or stands in it or on it, however far out.
+    fn holds(&self, element: usize, id: &str) -> bool {
+        let mut passed = HashSet::new();
+        let mut ways = vec![id];
+        while let Some(at) = ways.pop().and_then(|id| self.by_id(id)) {
+            if at == element {
+                return true;
+            }
+            if passed.insert(at) {
+                let boxed = &self.elements[at];
+                ways.extend(boxed.text("inside"));
+                ways.extend(boxed.text("attachedTo"));
+            }
+        }
+        false
     }
 
     /// `note`: a sticky note with a text, its name the text's first line.

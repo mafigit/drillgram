@@ -294,12 +294,6 @@ impl Reader<'_> {
             (shown.clone(), None, None)
         };
         let port_of = around.filter(|_| metaclass == Some("Port"));
-        let inside = match (port_of, around) {
-            (Some(around), _) => self.board.elements[around]
-                .text("inside")
-                .map(str::to_owned),
-            (None, around) => around.map(|around| self.board.id(around)),
-        };
         // What a block around it is called is the block's: a thing of that name inside it is another.
         let known = self
             .board
@@ -325,10 +319,11 @@ impl Reader<'_> {
             Some(shape) => boxed.set("shape", shape),
             None => boxed.unset("shape"),
         }
-        self.board.place(element, inside.as_deref(), line.line);
         if let Some(around) = port_of {
-            let around = self.board.id(around);
-            self.board.elements[element].set("attachedTo", around);
+            self.board.stick(element, around, line.line);
+        } else {
+            let inside = around.map(|around| self.board.id(around));
+            self.board.place(element, inside.as_deref(), line.line);
         }
         if let Some(metaclass) = metaclass {
             let boxed = &mut self.board.elements[element];

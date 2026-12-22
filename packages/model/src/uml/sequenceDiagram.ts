@@ -1,4 +1,4 @@
-import { validateDiagram } from '../diagram/model'
+import { validateDiagram, withPortsFreed } from '../diagram/model'
 import type { Diagram } from '../diagram/model'
 import { addObject, addView, findViewInside, isStickyNote, placeObject, placeableObjects, takeCardsOff } from '../diagram/workspace'
 import type { View, Workspace } from '../diagram/workspace'
@@ -269,6 +269,7 @@ export function importNamedInteractions(before: Workspace, imported: Workspace, 
  */
 export function importInteraction(ws: Workspace, viewId: string, diagram: Diagram): Workspace {
   const view = findView(ws, viewId)
+  diagram = withPortsFreed(diagram)
   if (!view?.interaction || !diagram.interaction) return ws
   try {
     validateDiagram(diagram)

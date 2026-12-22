@@ -187,22 +187,45 @@ fn fill_problem(element: &Value) -> Problem {
     })
 }
 
+/// Whether an element is a port of UML's.
+fn is_port(element: &Value) -> bool {
+    (element.get("uml")).is_some_and(|uml| text(uml, "metaclass") == "Port")
+}
+
+/// `portsOnThemselves`, of one port: whether what it is stuck on stands in or on it.
+fn on_itself(by_id: &HashMap<&str, &Value>, port: &Value) -> bool {
+    let mut passed = HashSet::new();
+    let mut at = port.get("attachedTo").and_then(Value::as_str);
+    while let Some(id) = at.filter(|id| passed.insert(*id)) {
+        if id == text(port, "id") {
+            return true;
+        }
+        at = by_id.get(id).and_then(|element| {
+            let on = element.get("attachedTo").filter(|_| is_port(element));
+            element.get("inside").or(on)?.as_str()
+        });
+    }
+    false
+}
+
 /// Why a box that is stuck on another cannot be: only a sticky note is, and a port of UML's, on
-/// what is there and no sticky note.
+/// what is there, no sticky note and nothing that stands in or on that port.
 fn stuck_problem(by_id: &HashMap<&str, &Value>, element: &Value) -> Problem {
     let on = element.get("attachedTo")?.as_str()?;
     let id = text(element, "id");
-    let is_port = element
-        .get("uml")
-        .is_some_and(|uml| text(uml, "metaclass") == "Port");
-    if text(element, "shape") != "stickyNote" && !is_port {
+    if text(element, "shape") != "stickyNote" && !is_port(element) {
         return Some(format!(
             "Element {id} is stuck on another but is no sticky note or port"
         ));
     }
     match by_id.get(on) {
-        Some(other) if on != id => (text(other, "shape") == "stickyNote")
-            .then(|| format!("Sticky note {id} is stuck on another sticky note")),
+        Some(other) if on != id => {
+            if text(other, "shape") == "stickyNote" {
+                return Some(format!("Sticky note {id} is stuck on another sticky note"));
+            }
+            (is_port(element) && on_itself(by_id, element))
+                .then(|| format!("Port {id} is stuck on an element that stands in or on it: {on}"))
+        }
         _ => Some(format!(
             "Sticky note {id} is stuck on an unknown element: {on}"
         )),

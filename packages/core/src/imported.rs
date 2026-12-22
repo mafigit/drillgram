@@ -242,7 +242,14 @@ fn read_referred(value: Option<&Value>) -> Applied<Vec<Referred<'_>>> {
 
 /// The diagram of the event, or "not ported" for what the core does not read.
 pub(crate) fn read(value: &Value) -> Applied<Diagram<'_>> {
-    let diagram = read_file(value)?;
+    let mut diagram = read_file(value)?;
+    // `withPortsFreed`: logs of before 2026-12-23 may hold a port on a box in or on it.
+    let circling = ports_on_themselves(&diagram.elements);
+    for element in &mut diagram.elements {
+        if circling.contains(element.id) {
+            element.attached_to = None;
+        }
+    }
     // `places[id]` and the maps of ids find what every object has.
     let boxes = diagram.referred.iter().flat_map(|one| &one.boxes);
     if diagram
@@ -451,6 +458,47 @@ impl<'v> Chains<'v> {
     }
 }
 
+/// `isPortOf`: whether an element is a port, which a box's border holds (J109).
+fn is_port(element: &Element) -> bool {
+    let is = |data: Option<&Value>, metaclass: &str| {
+        data.and_then(|d| d.get("metaclass"))
+            .and_then(Value::as_str)
+            == Some(metaclass)
+    };
+    is(element.uml, "Port") || is(element.sysml, "PortUsage")
+}
+
+/// `portsOnThemselves`: the ports stuck on a box that stands in or on them, each on its own way out.
+fn ports_on_themselves<'v>(elements: &[Element<'v>]) -> HashSet<&'v str> {
+    let mut found = HashSet::new();
+    let ports: Vec<&Element> = (elements.iter())
+        .filter(|e| e.attached_to.is_some() && is_port(e))
+        .collect();
+    if ports.is_empty() {
+        return found;
+    }
+    let by_id: HashMap<&str, &Element> = elements.iter().map(|e| (e.id, e)).collect();
+    let around = |id: &str| {
+        let element = by_id.get(id)?;
+        let on = element.attached_to.filter(|_| is_port(element));
+        element.inside.or(on)?.as_str()
+    };
+    for port in ports {
+        let mut passed = HashSet::new();
+        let mut at = port.attached_to.and_then(Value::as_str);
+        while let Some(id) = at {
+            if !passed.insert(id) {
+                break;
+            }
+            if id == port.id {
+                found.insert(port.id);
+            }
+            at = around(id);
+        }
+    }
+    found
+}
+
 /// `validateDiagram`, for what a plain diagram has: whether the reference takes it.
 pub(crate) fn is_valid(diagram: &Diagram) -> bool {
     let mut ids: HashSet<&str> = HashSet::new();
@@ -476,6 +524,7 @@ pub(crate) fn is_valid(diagram: &Diagram) -> bool {
         }
     }
     let find = |id: &str| by_id.get(id).copied();
+    let circling = ports_on_themselves(&diagram.elements);
     let mut chains = Chains::default();
     for element in &diagram.elements {
         if let Some(shape) = element.shape
@@ -532,19 +581,15 @@ pub(crate) fn is_valid(diagram: &Diagram) -> bool {
         }
         if let Some(on) = element.attached_to {
             // A sticky note, or a UML port on its box's border (J109).
-            fn metaclass(data: Option<&Value>) -> Option<&Value> {
-                data.and_then(|d| d.get("metaclass"))
-            }
-            if element.shape.and_then(Value::as_str) != Some("stickyNote")
-                && metaclass(element.uml) != Some(&json!("Port"))
-                && metaclass(element.sysml) != Some(&json!("PortUsage"))
-            {
+            if element.shape.and_then(Value::as_str) != Some("stickyNote") && !is_port(element) {
                 return false;
             }
             let on = on.as_str().and_then(find);
             match on {
                 Some(on) if on.id != element.id => {
-                    if on.shape.and_then(Value::as_str) == Some("stickyNote") {
+                    if on.shape.and_then(Value::as_str) == Some("stickyNote")
+                        || circling.contains(element.id)
+                    {
                         return false;
                     }
                 }
@@ -1071,15 +1116,6 @@ fn import_boxes<'a>(
             drawn_text: (element.drawn_text == Some(&Value::Bool(true))).then_some(true),
             ..ModelObject::default()
         });
-    }
-    // A port on a box that stands inside it (`validateDiagram` looks at `inside` alone): on the way
-    // out of either the reference walks for ever.
-    let around: HashMap<&str, &str> = (objects.iter())
-        .filter_map(|o| Some((o.id.as_str(), o.parent.as_deref()?)))
-        .collect();
-    let mut chains = Chains::default();
-    if !(objects.iter()).all(|o| chains.end(&o.id, |id| around.get(id).copied())) {
-        return Err(unported("a port on a box inside it"));
     }
     let mut next = ws.model.connections.len() + 1;
     let mut used: HashSet<String> = ws.model.connections.iter().map(|c| c.id.clone()).collect();
@@ -1955,39 +1991,6 @@ mod tests {
         let ends = ["a", "b", "c", "d", "e", "f", "a"]
             .map(|id| chains.end(id, |id| around.get(id).copied()));
         assert_eq!(ends, [false, false, false, true, true, true, false]);
-    }
-
-    /// The reference never comes to an end there, so no comparison can hold this.
-    #[test]
-    fn a_port_on_a_box_that_stands_inside_it_is_left() {
-        let ws: Workspace = serde_json::from_value(json!({
-            "model": { "objects": [], "connections": [] },
-            "views": [{ "id": "landscape", "positions": {}, "connections": [] }],
-        }))
-        .expect("a workspace");
-        let brought = |inside: Option<&str>, on: &str| {
-            let port = |id: &str, on: &str| json!({ "id": id, "name": id, "kind": "box", "uml": { "metaclass": "Port" }, "attachedTo": on });
-            let mut b = json!({ "id": "b", "name": "b", "kind": "box" });
-            if let Some(inside) = inside {
-                b["inside"] = json!(inside);
-            }
-            let diagram = json!({
-                "level": "container",
-                "elements": [port("p", on), b, port("q", "b")],
-                "relationships": [],
-            });
-            match import_diagram(&ws, "landscape", Some(&diagram), None, None, false) {
-                Ok(after) => after.model.objects.len().to_string(),
-                Err(NotApplied::Unported(why)) => why,
-                Err(_) => "an error".into(),
-            }
-        };
-        let left = "diagramImported: a port on a box inside it";
-        assert_eq!(brought(None, "b"), "3");
-        assert_eq!(brought(Some("p"), "b"), left);
-        assert_eq!(brought(Some("q"), "b"), left);
-        // Each on the other.
-        assert_eq!(brought(Some("p"), "q"), left);
     }
 
     /// What a text of SysML brings has no line of a kind that shows this whole: see js/__tests__/blocks.spec.ts.

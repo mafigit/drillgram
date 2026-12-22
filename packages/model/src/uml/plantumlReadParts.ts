@@ -369,16 +369,35 @@ export class Board {
    * Puts a box inside another, unless that would put it inside itself or inside a box it holds:
    * then it stays where it stood first, and that is said.
    */
-  place(element: ReadElement, inside: string | undefined, line: number): boolean {
-    if (inside === undefined || element.inside === inside) return true
-    for (let at: string | undefined = inside; at !== undefined; at = this.byId.get(at)?.inside) {
-      if (at === element.id) {
-        this.left.count('box inside a box it holds, kept where it stood first', 'boxes inside boxes they hold, kept where they stood first', line)
-        return false
-      }
+  place(element: ReadElement, inside: string | undefined, line: number): void {
+    if (inside === undefined || element.inside === inside) return
+    if (this.holds(element, inside)) this.left.count('box inside a box it holds, kept where it stood first', 'boxes inside boxes they hold, kept where they stood first', line)
+    else element.inside = inside
+  }
+
+  /** Puts a port on a box, where the box stands, unless the box stands in or on that port: then it stays too. */
+  stick(port: ReadElement, on: ReadElement, line: number): void {
+    if (this.holds(port, on.id)) {
+      this.left.count('port on a box it holds, kept where it stood first', 'ports on boxes they hold, kept where they stood first', line)
+      return
     }
-    element.inside = inside
-    return true
+    this.place(port, on.inside, line)
+    port.attachedTo = on.id
+  }
+
+  /** Whether the box of an id is this one, or stands in it or on it, however far out. */
+  private holds(element: ReadElement, id: string): boolean {
+    const passed = new Set<string>()
+    const ways = [id]
+    for (let at = ways.pop(); at !== undefined; at = ways.pop()) {
+      if (at === element.id) return true
+      if (passed.has(at)) continue
+      passed.add(at)
+      const { inside, attachedTo } = this.byId.get(at) ?? {}
+      if (inside !== undefined) ways.push(inside)
+      if (attachedTo !== undefined) ways.push(attachedTo)
+    }
+    return false
   }
 
   /** A sticky note with a text, its name the text's first line; the alias the file gives it, if any. */

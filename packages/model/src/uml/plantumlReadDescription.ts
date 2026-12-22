@@ -177,8 +177,6 @@ export function readDescriptionDiagram(source: PumlText): { diagram: Diagram; le
     // A rectangle in a component, or in a part, is a part of it.
     if (keyword.toLowerCase() === 'rectangle' && metaclass === undefined && (around?.uml?.metaclass === 'Component' || around?.uml?.metaclass === 'Property')) metaclass = 'Property'
     const typed = metaclass === 'Port' || metaclass === 'Property' ? typedOf(shown) : { name: shown }
-    const port = metaclass === 'Port' && around !== undefined
-    const inside = port ? around.inside : around?.id
     // What a block around it is called is the block's: a thing of that name inside it is another thing.
     let element = board.code(code) as DescriptionElement | undefined
     if (element && open.some((block) => block.element === element)) element = undefined
@@ -189,8 +187,8 @@ export function readDescriptionDiagram(source: PumlText): { diagram: Diagram; le
     element.kind = said.kind ?? 'box'
     if (said.shape) element.shape = said.shape
     else delete element.shape
-    if (inside !== undefined) board.place(element, inside, line.line)
-    if (port) element.attachedTo = around.id
+    if (metaclass === 'Port' && around) board.stick(element, around, line.line)
+    else board.place(element, around?.id, line.line)
     if (metaclass !== undefined) {
       const given = element.given ?? []
       delete element.given

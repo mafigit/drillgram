@@ -984,10 +984,12 @@ The answer is the view that is open then and, for all but Compose, the report.
   shows whole keeps its size there; that is not ported.
 - **`{unported}`** besides what the readers leave: a box, a name or a boundary that is the name of
   what every JavaScript object has (`toString`), whose place the reference reads from the object
-  itself; a card whose text the core's layout does not take; more cards than the engine is asked
-  for; and a port on a box that stands inside that port, where the reference walks round until its
-  memory is full (`src/imported.rs`). PlantUML's reader makes such diagrams, and
-  `validateDiagram` takes them.
+  itself; a card whose text the core's layout does not take; and more cards than the engine is
+  asked for.
+- **A port on a box that stands in or on that port** would be a part of itself. `validateDiagram`
+  refuses it, and PlantUML's reader keeps what the text says first and counts the rest. Until
+  2026-12-23 both let it through, so a log may hold it: `withPortsFreed` (`imported::read`) takes
+  such ports off their boxes when the event is played, and nothing else of the import is lost.
 
 Slice 3c sized the cards (`text/card.rs`, Text layout above): every tool of slices 2, 3a and 3b
 that places or sizes a card answers for every kind of card, Markdown, UML, SysML, code elements

@@ -615,6 +615,43 @@ export class DiagramFormatError extends Error {
 
 export const ELEMENT_ID = /^[A-Za-z_][A-Za-z0-9_]*$/
 
+/** Whether an element is a port, which a box's border holds (J109). */
+const isPortOf = (element: DiagramElement): boolean => element.uml?.metaclass === 'Port' || element.sysml?.metaclass === 'PortUsage'
+
+/**
+ * The ports of a diagram stuck on a box that stands in or on them, each on its own way out: such a
+ * port would be a part of itself, for a port is a part of what it is stuck on.
+ */
+export function portsOnThemselves(elements: readonly DiagramElement[]): ReadonlySet<string> {
+  const found = new Set<string>()
+  const ports = elements.filter((element) => element.attachedTo !== undefined && isPortOf(element))
+  if (ports.length === 0) return found
+  const byId = new Map(elements.map((element) => [element.id, element]))
+  const around = (id: string): string | undefined => {
+    const element = byId.get(id)
+    return element && (element.inside ?? (isPortOf(element) ? element.attachedTo : undefined))
+  }
+  for (const port of ports) {
+    const passed = new Set<string>()
+    for (let at = port.attachedTo; at !== undefined && !passed.has(at); at = around(at)) {
+      if (at === port.id) found.add(port.id)
+      passed.add(at)
+    }
+  }
+  return found
+}
+
+/**
+ * A diagram brought in earlier, as a log holds it, without its ports' hold on a box that stands in
+ * or on them: readers made such diagrams before 2026-12-23. The ports stand on nothing then, and
+ * all that came in with them is still there.
+ */
+export function withPortsFreed(diagram: Diagram): Diagram {
+  const circling = portsOnThemselves(diagram.elements)
+  if (circling.size === 0) return diagram
+  return { ...diagram, elements: diagram.elements.map((element) => (circling.has(element.id) ? { ...element, attachedTo: undefined } : element)) }
+}
+
 export function validateDiagram(diagram: Diagram): void {
   const ids = new Set<string>()
   for (const element of diagram.elements) {
@@ -684,6 +721,7 @@ export function validateDiagram(diagram: Diagram): void {
       throw new DiagramFormatError(`Element ${element.id} has icons that are no names of icons`)
     }
   }
+  const circling = portsOnThemselves(diagram.elements)
   for (const element of diagram.elements) {
     if (element.attachedTo === undefined) continue
     const on = diagram.elements.find((other) => other.id === element.attachedTo)
@@ -691,6 +729,7 @@ export function validateDiagram(diagram: Diagram): void {
     if (element.shape !== 'stickyNote' && element.uml?.metaclass !== 'Port' && element.sysml?.metaclass !== 'PortUsage') throw new DiagramFormatError(`Element ${element.id} is stuck on another but is no sticky note or port`)
     if (!on || on === element) throw new DiagramFormatError(`Sticky note ${element.id} is stuck on an unknown element: ${String(element.attachedTo)}`)
     if (on.shape === 'stickyNote') throw new DiagramFormatError(`Sticky note ${element.id} is stuck on another sticky note`)
+    if (circling.has(element.id)) throw new DiagramFormatError(`Port ${element.id} is stuck on an element that stands in or on it: ${on.id}`)
   }
   for (const element of diagram.elements) {
     if (element.uml === undefined) continue

@@ -243,7 +243,6 @@ export const PUML_REFUSALS: RegExp[] = [
   /^This lifeline is declared twice$/,
   /^This constraint does not say what it constrains$/,
   // A diagram its own check refuses: a fault of the reader's, said without a line.
-  /^The PlantUML reader made a diagram that is not valid: Element [^]* is stuck on another but is no sticky note or port$/,
   /^The PlantUML reader made a diagram that is not valid: Element [^]*: it has an unknown UML metaclass: undefined$/,
   /^The PlantUML reader made a diagram that is not valid: The interaction has a message between what are no lifelines of it: /,
   /^The PlantUML reader made a diagram that is not valid: The interaction has a fragment that covers what are no lifelines of it: /,
@@ -251,6 +250,8 @@ export const PUML_REFUSALS: RegExp[] = [
 
 /** Texts with what comes seldom, most of it twice, for the plural. */
 export const PUML_SELDOM: string[] = [
+  '@startuml\nnode A {\nport B\nport C\n}\nnode D {\nclass C\n}\nnode B\n@enduml',
+  '@startuml\nnode A {\nport B\nrectangle B\n}\nport B\ncomponent B {\nnode A\n}\n@enduml',
   '@startuml\ncloud A\nrectangle B\nA <--> B\nB <--> A\n@enduml',
   '@startuml\n:a;\n-> one;\n-> two;\n@enduml',
   '@startuml\nA -> B : hi\n... later ...\n...\n== One ==\n== Two ==\ndestroy A\ndestroy B\n@enduml',

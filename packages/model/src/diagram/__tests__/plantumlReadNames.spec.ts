@@ -92,6 +92,18 @@ describe('things inside things', () => {
     expect(ports.left).toEqual(['1 port on a box it holds, kept where it stood first'])
   })
 
+  it('takes a port it goes on to call another thing for that thing, in the box the port was on, or where it stands then', () => {
+    const { diagram, left } = readPlantUml('@startuml\nnode Shop {\n  port Door\n  port Hatch\n}\nnode Yard {\n  class Hatch\n}\nnode Door\n@enduml\n')
+    expect(diagram.elements).toEqual([
+      expect.objectContaining({ id: 'Shop' }),
+      expect.objectContaining({ id: 'Door', inside: 'Shop', uml: { metaclass: 'Node' } }),
+      expect.objectContaining({ id: 'Hatch', inside: 'Yard', uml: { metaclass: 'Class' } }),
+      expect.objectContaining({ id: 'Yard' }),
+    ])
+    expect(diagram.elements.filter((element) => element.attachedTo !== undefined)).toEqual([])
+    expect(left).toEqual([])
+  })
+
   it('never makes a diagram that is not valid, however the names nest', () => {
     const lines = fc.constantFrom(
       'node A {', 'node B {', 'rectangle "A" as R {', 'package A {', 'package B {', 'state A {', 'state B {', '}', '}',
@@ -109,7 +121,7 @@ describe('things inside things', () => {
         }
         expect(() => validateDiagram(read.diagram)).not.toThrow()
       }),
-      { numRuns: 400 },
+      { numRuns: 1500 },
     )
   })
 })

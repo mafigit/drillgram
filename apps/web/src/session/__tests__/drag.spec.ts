@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { ROOT_VIEW_ID, addObject, applyEvent, emptyWorkspace, ensureViewInside, groupCards, openView } from '@drillgram/model'
 import type { Point, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { loadLayoutEngine } from 'tidy-layout'
@@ -55,6 +55,21 @@ describe('a card dragged by itself', () => {
   it('stays where the hand has it while there is no engine', () => {
     const ctx = { ...dragging(boxes({ Shop: { x: 0, y: 0 } })), engine: undefined }
     expect(landingPlace(ctx, 'Shop', { x: 33.4, y: 0.5 })).toEqual({ x: 33, y: 1 })
+  })
+
+  it('finds the place beside another card where a line of the view ends at a port, too', () => {
+    let ws = boxes({ Shop: { x: 0, y: 0 }, Billing: { x: 600, y: 0 }, Bank: { x: 1200, y: 0 } })
+    ws = applyEvent(ws, { type: 'portAdded', view: ROOT_VIEW_ID, object: 'Shop', name: 'orders', at: { x: 210, y: 50 } } as WorkspaceEvent)
+    const port = ws.model.objects.at(-1)!.id
+    ws = applyEvent(ws, { type: 'connected', view: ROOT_VIEW_ID, from: port, to: 'Bank', label: 'Pays with' } as WorkspaceEvent)
+    const said = vi.spyOn(console, 'warn')
+    const at = { x: 20, y: 20 }
+    const { x, y } = landingPlace(dragging(ws), 'Billing', at)
+    expect(x >= 240 || y >= 140 || x <= -240 || y <= -140).toBe(true)
+    // The line keeps the room for its words: it runs from the card the port is on.
+    const plain = applyEvent(boxes({ Shop: { x: 0, y: 0 }, Billing: { x: 600, y: 0 }, Bank: { x: 1200, y: 0 } }), { type: 'connected', view: ROOT_VIEW_ID, from: 'Shop', to: 'Bank', label: 'Pays with' } as WorkspaceEvent)
+    for (const wanted of [{ x: 260, y: 0 }, { x: 260, y: 100 }]) expect(landingPlace(dragging(ws), 'Bank', wanted)).toEqual(landingPlace(dragging(plain), 'Bank', wanted))
+    expect(said).not.toHaveBeenCalled()
   })
 
   it('does not come into the frame of a group it is not in', () => {

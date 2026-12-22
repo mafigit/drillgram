@@ -41,6 +41,8 @@ export interface KeyScene {
   typedAhead?: boolean
   /** The icons of a card are open. */
   icons?: boolean
+  /** A comment waits for its place on the canvas, or one is open (J17). */
+  commenting?: boolean
   /** The step of the flow that plays, from 0. */
   playing?: number
   /** The form that is open: a line's label, a card's, a new card's. */
@@ -62,7 +64,7 @@ export interface KeyScene {
 }
 
 export type KeyDeed =
-  | { do: 'stopPicking' | 'closeIcons' | 'closeLabel' | 'closeCard' | 'stopAdding' | 'closeCorner' }
+  | { do: 'stopPicking' | 'closeIcons' | 'leaveComment' | 'closeLabel' | 'closeCard' | 'stopAdding' | 'closeCorner' }
   /** The label typed before its form came: let go, done, a letter less, a letter more. */
   | { do: 'leaveAhead' | 'commitAhead' | 'shortenAhead' }
   | { do: 'typeAhead'; text: string }
@@ -103,6 +105,8 @@ export function keyPressed(press: KeyPress, place: KeyPlace, scene: KeyScene): K
   }
   // Escape leaves the icons, wherever the cursor is.
   if (key === 'Escape' && scene.icons) return passed({ do: 'closeIcons' })
+  // Then the comment being placed or read, and nothing else: the list of comments stays (J17).
+  if (key === 'Escape' && scene.commenting) return passed({ do: 'leaveComment' })
   // The search opens from anywhere, a field included.
   if (mod && key.toLowerCase() === 'k') return taken({ do: 'search' })
   // A modal dialog (the tour's welcome) has the keys while the page waits behind it.

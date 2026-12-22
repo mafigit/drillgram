@@ -4370,6 +4370,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
       picking: lesson.picking.value,
       typedAhead: typedAhead !== undefined,
       icons: iconsOf.value !== undefined,
+      commenting: comments.placing.value || comments.opened.value !== undefined,
       playing: playing.value,
       form: labelling.value !== null ? 'label' : editing.value ? 'card' : addingKind.value ? 'adding' : undefined,
       corner: !!cornerTaken.value,
@@ -4407,6 +4408,10 @@ function doKey(deed: KeyDeed) {
       return
     case 'closeIcons':
       iconsOf.value = undefined
+      return
+    case 'leaveComment':
+      if (comments.placing.value) comments.placing.value = false
+      else comments.opened.value = undefined
       return
     case 'search':
       searching.value = true

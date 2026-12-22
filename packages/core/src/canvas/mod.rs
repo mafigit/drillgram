@@ -165,6 +165,7 @@ impl Said {
             picking: self.yes("picking")?,
             typed_ahead: self.yes("typedAhead")?,
             icons: self.yes("icons")?,
+            commenting: self.yes("commenting")?,
             playing: self.maybe("playing")?,
             form: self.maybe("form")?,
             corner: self.yes("corner")?,

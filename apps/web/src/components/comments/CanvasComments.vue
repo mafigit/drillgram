@@ -52,11 +52,6 @@ useEventListener(
   },
   { capture: true },
 )
-useEventListener(window, 'keydown', (event: KeyboardEvent) => {
-  if (event.key !== 'Escape') return
-  if (props.comments.placing.value) props.comments.placing.value = false
-  else if (props.comments.opened.value) props.comments.opened.value = undefined
-})
 
 function openPin(id: string, event: MouseEvent) {
   const pin = (event.currentTarget as Element).getBoundingClientRect()

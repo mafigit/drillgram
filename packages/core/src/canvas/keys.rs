@@ -40,6 +40,8 @@ pub struct Before {
     pub picking: bool,
     pub typed_ahead: bool,
     pub icons: bool,
+    /// A comment waits for its place on the canvas, or one is open (J17).
+    pub commenting: bool,
     pub playing: Option<i64>,
     pub form: Option<Form>,
     pub corner: bool,
@@ -102,6 +104,10 @@ pub fn key_pressed(press: &Press, place: &Place, before: &Before) -> Answer {
     // Escape leaves the icons, wherever the cursor is.
     if escape && before.icons {
         return passed(does("closeIcons"));
+    }
+    // Then the comment being placed or read, and nothing else (J17).
+    if escape && before.commenting {
+        return passed(does("leaveComment"));
     }
     // The search opens from anywhere, a field included.
     let small = lower(key);

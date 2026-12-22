@@ -937,7 +937,9 @@ workspace's log all the same: they survive a reload, go along in a workspace fil
 the others in a shared session at once. A resolved comment leaves the canvas and is in
 "Comments" under "Resolved" only, where it can be reopened; a deleted one is gone. With a
 server the author is the user who is signed in, and in a shared session the name somebody
-shares or joins with: nobody is asked. A locked workspace still takes comments.
+shares or joins with: nobody is asked. A locked workspace still takes comments. Escape lets go
+of the comment being placed or read and of nothing else: "Comments" beside it stays open, and
+the next Escape closes it.
 
 ## J18 A connection made inside a box shows one level up
 

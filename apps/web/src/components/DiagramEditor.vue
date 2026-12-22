@@ -574,9 +574,14 @@ watch(timingLaid, (laid) => {
     item.type === 'message' ? laid.messages.some((m) => m.id === item.id) : item.type === 'constraint' ? laid.constraints.some((c) => c.id === item.id) : laid.bands.some((b) => b.changes.some((c) => c.id === item.id))
   if (!there) timingSelected.value = undefined
 })
+/** Lets go of the selected cards and the chosen line: an item of the diagram is selected instead. */
+function letGoOfCardsAndLine() {
+  chosenLine.value = undefined
+  if (nodes.value.some((node) => node.selected)) nodes.value = nodes.value.map((node) => (node.selected ? { ...node, selected: false } : node))
+}
 function selectTimingItem(item: TimingItem | undefined) {
   timingSelected.value = item
-  if (item && nodes.value.some((node) => node.selected)) nodes.value = nodes.value.map((node) => (node.selected ? { ...node, selected: false } : node))
+  if (item) letGoOfCardsAndLine()
 }
 function removeTimingItem() {
   const item = timingSelected.value
@@ -621,7 +626,7 @@ watch(interactionLaid, (laid) => {
 function selectInteractionItem(item: InteractionItem | undefined) {
   interactionSelected.value = item
   // One selection at a time: a selected card would else be deleted with it.
-  if (item && nodes.value.some((node) => node.selected)) nodes.value = nodes.value.map((node) => (node.selected ? { ...node, selected: false } : node))
+  if (item) letGoOfCardsAndLine()
 }
 function removeInteractionItem() {
   const item = interactionSelected.value
@@ -2219,11 +2224,16 @@ const nodeTypes = { object: markRaw(ObjectNodeView) }
 const edgeTypes = { connection: markRaw(ConnectionEdgeView) }
 
 const nodes = ref<ObjectNode[]>([])
-// A card selected lets a chosen line go (`chosenLine`).
+/** Lets go of what is selected besides cards: a line, an item of a sequence or a timing diagram. */
+function letGoOfItems() {
+  chosenLine.value = interactionSelected.value = timingSelected.value = undefined
+}
+// One thing is selected at a time: a card selected lets the rest go, or Delete took a message while
+// the card pressed last was the one meant.
 watch(
   () => nodes.value.some((node) => node.selected),
   (any) => {
-    if (any) chosenLine.value = undefined
+    if (any) letGoOfItems()
   },
 )
 /** Sticky notes are hidden (J69): not drawn, nor their lines; still in the workspace. */
@@ -5061,7 +5071,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           :pro-options="{ hideAttribution: true }"
           @connect="onConnect"
           @edges-change="onEdgesChange"
-          @pane-click="chosenLine = undefined"
+          @pane-click="letGoOfItems"
           @pane-context-menu="(event: MouseEvent) => (event.preventDefault(), quickMenuCard = undefined, frozen || (quickMenuAt = { x: event.clientX, y: event.clientY }))"
           @node-context-menu="onNodeContextMenu"
           @node-drag="onNodeDrag"

@@ -11,7 +11,7 @@ the core's ([core.md](core.md)).
 | `core/` | `drillgram-apple-core`: `packages/core` as a static library. One C function, `dg_ask(name, request)`, a function of the core by name with UTF-8 JSON in and out, the same functions as the web's (`packages/core/js/index.ts`), the scene's among them (`scene_of_view`, `lines_of_view`, `box_shape`, #116) text layout's (`text_layout`, `text_roles`, #116) and the display list's (`display_list`, `plain_lines`, #116) and a session's (`session_open`, `session_set`, `session_state`, `session_tool`, `session_tools`, `session_kept`, `session_free`, #119; a handle, as a history's, is kept by the thread that opened it); and one of its own, `open_view` (`{workspace, view}` → `{workspace, viewId}`, the view opened as `Session::opened` opens it: a session gives the history's workspace, not the view opened in it); `dg_free` gives the answer back. The WebAssembly exports pack a pointer into 32 bits and are not used. |
 | `bin/build-core` | Builds `build/DrillgramCore.xcframework` (iPad, its simulator, the Mac). Not committed. |
 | `bin/icons` | Puts the web's icons and their notice into `build/icons` (`icons.mjs`). Not committed. |
-| `DrillgramKit/` | Swift package. `Core` asks the core (an event, a drill into a box, the breadcrumb, a workspace's file read and its log played); `Session` is a session of the core, the app's way to it; `Search` what the search finds; `Lens` how the reader looks; `Export` a view as PNG and PDF; `Workspace` keeps the JSON as the core wrote it and reads some fields; `Scene` is what a view shows and what a tap finds; `Picture` reads the core's display list into paths, colours and Core Text runs, `Painter` paints it on a `Surface` (a Core Graphics context, or a test's record of the calls); `Faces` the fonts, `Palette` and `Theme` the colours, `SVGPath` a path's `d`, `Icon` an icon's SVG and `Icons` the icons the app carries; `CanvasView` shows it in tiles. |
+| `DrillgramKit/` | Swift package. `Core` asks the core (an event, a drill into a box, the breadcrumb, a workspace's file read and its log played); `Session` is a session of the core, the app's way to it; `Search` what the search finds; `Lens` how the reader looks; `Export` a view as PNG and PDF; `Minimap` the minimap's rules; `Workspace` keeps the JSON as the core wrote it and reads some fields; `Scene` is what a view shows and what a tap finds; `Picture` reads the core's display list into paths, colours and Core Text runs, `Painter` paints it on a `Surface` (a Core Graphics context, or a test's record of the calls); `Faces` the fonts, `Palette` and `Theme` the colours, `SVGPath` a path's `d`, `Icon` an icon's SVG and `Icons` the icons the app carries; `CanvasView` shows it in tiles. |
 | `Drillgram/`, `Drillgram.xcodeproj` | The app (SwiftUI around the canvas). The project is written by hand, its groups follow the folders; the shared scheme is `Drillgram`. |
 | `Drillgram-Info.plist` | Merged into the generated Info.plist: JSON files (a `.drillgram.json` is one; a type cannot name a two-part extension) open in the app from Files. |
 | `DrillgramUITests/` | Its journeys, XCUITest. |
@@ -172,6 +172,17 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   and apart, upright and on its side, and takes its picture on its side with `XCUIScreen.main`
   once two pictures in a row are the same: `app.screenshot()` of an app on its side comes back
   drawn half across, however long one waits.
+- The minimap (`Minimap`, `MinimapView` on the canvas; the web's J45, `minimapShown` in
+  DiagramEditor.vue and xyflow's MiniMap): in the top right corner while some card or the frame of
+  the opened box is out of sight, never over a view that fits; not on an empty view, a flow or an
+  interaction (the core's `kind` of the view, `read_workspace`), nor in a window under 640 wide or
+  500 high (the web's `max-sm` and `max-height: 499px`: a phone, a phone on its side). 180 × 120,
+  xyflow's picture: the cards and the part on screen together, met and centred, 20 of its units
+  of room; the cards grey, the selected one in the primary colour, the frame dashed, a veil round
+  the part on screen, in main.css's colours of `.canvas-minimap`. The cards are drawn once a
+  scene, in the scene's units; a pan or a zoom only moves that picture and the veil. A tap brings
+  the middle of the view there, a drag carries the part on screen along; the zoom stays. The frame
+  is the core's scene's `boundary`.
 - A view fitted and untouched since (no drag, pinch or search) is fitted again when the canvas
   changes its size, turned on its side or back; one the reader moved keeps where it is.
 - A workspace's file opens from Files ("Open in", `onOpenURL`) or "Open a file" in the bar (the

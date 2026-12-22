@@ -46,7 +46,7 @@ struct WorkspaceScreen: View {
     NavigationStack {
       ZStack(alignment: .topTrailing) {
         if let scene {
-          Canvas(scene: scene, selected: $selected, fits: fits, reveal: reveal) { open($0) }
+          Canvas(scene: scene, kind: shown?.kinds[view], selected: $selected, fits: fits, reveal: reveal) { open($0) }
         } else {
           ProgressView("Opening the example").frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -589,6 +589,8 @@ struct SearchPanel: View {
 /// The canvas of DrillgramKit in SwiftUI.
 struct Canvas: UIViewRepresentable {
   let scene: DrillgramKit.Scene
+  /// The kind of view it is: a flow and an interaction have no minimap.
+  let kind: String?
   @Binding var selected: DrillgramKit.Scene.Hit?
   let fits: Int
   /// A card to select and bring into sight, again each time its count grows.
@@ -601,6 +603,7 @@ struct Canvas: UIViewRepresentable {
 
   func makeUIView(context: Context) -> CanvasView {
     let view = CanvasView(scene: scene)
+    view.kind = kind
     view.onSelect = { selected = $0 }
     view.onOpen = open
     context.coordinator.fits = fits
@@ -609,6 +612,7 @@ struct Canvas: UIViewRepresentable {
   }
 
   func updateUIView(_ view: CanvasView, context: Context) {
+    if view.kind != kind { view.kind = kind }
     // A new scene is a new picture: another view, or the same through another lens.
     if view.scene.picture !== scene.picture || view.scene.cards != scene.cards || view.scene.lines != scene.lines { view.show(scene) }
     view.onSelect = { selected = $0 }

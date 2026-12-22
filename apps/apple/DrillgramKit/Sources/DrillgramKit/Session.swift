@@ -63,6 +63,8 @@ public actor Session {
     public let crumbs: [Core.Crumb]
     /// Each view's title, the core's (`viewTitle`): "Overview", "Shop API: Checkout".
     public let titles: [String: String]
+    /// Each view's kind, as `read_workspace` says it: "view", "flow", "interaction", "context".
+    public let kinds: [String: String]
     /// How the reader looks at it.
     public let lens: Lens
   }
@@ -144,15 +146,17 @@ public actor Session {
       throw CoreError(try Core.said(answer))
     }
     let shown = try Workspace(json: opened), viewId = try JSONDecoder().decode(String.self, from: id)
-    return Shown(workspace: shown, view: viewId, crumbs: try Core.breadcrumb(of: viewId, in: shown), titles: try titles(), lens: lens)
+    let read = try views()
+    return Shown(workspace: shown, view: viewId, crumbs: try Core.breadcrumb(of: viewId, in: shown), titles: read.titles, kinds: read.kinds, lens: lens)
   }
 
-  /// The title of each view, as `read_workspace` gives them.
-  private func titles() throws -> [String: String] {
-    struct View: Decodable { let id: String; let title: String }
+  /// The title and the kind of each view, as `read_workspace` gives them.
+  private func views() throws -> (titles: [String: String], kinds: [String: String]) {
+    struct View: Decodable { let id: String; let title: String; let kind: String }
     struct Read: Decodable { let views: [View] }
     let read = try JSONDecoder().decode(Read.self, from: try tool("read_workspace"))
-    return Dictionary(read.views.map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a })
+    return (Dictionary(read.views.map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a }),
+            Dictionary(read.views.map { ($0.id, $0.kind) }, uniquingKeysWith: { a, _ in a }))
   }
 
   /// An entry of the key: its id (`kind:person`), its words, and what the workspace says it means.

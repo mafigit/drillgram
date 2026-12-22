@@ -36,6 +36,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
       fitted = false
       setNeedsLayout()
       content.makeElements()
+      minimap.show(newValue)
     }
   }
 
@@ -53,6 +54,10 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   private var drillingOld: UIView?
   private var starting: (() -> Void)?
   private let haptic = UISelectionFeedbackGenerator()
+  private let minimap = MinimapView()
+
+  /// What kind of view is shown (`read_workspace`'s `kind`): a flow and an interaction have no minimap.
+  public var kind: String? { didSet { updateMinimap() } }
 
   /// The theme the canvas is drawn in: the system's appearance, light or dark, as the web's
   /// canvas follows it where no theme is chosen.
@@ -70,6 +75,9 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     scroll.showsVerticalScrollIndicator = false
     addSubview(stage)
     stage.addSubview(scroll)
+    addSubview(minimap)
+    minimap.paint(in: theme)
+    minimap.onMove = { [weak self] point, animated in self?.centre(on: point, animated: animated) }
     self.scene = scene
     registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: CanvasView, _: UITraitCollection) in
       view.paint(in: view.traitCollection.userInterfaceStyle == .dark ? .dark : .light)
@@ -86,6 +94,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     content.state.theme = theme
     content.layer.setNeedsDisplay()
     flow?.strokeColor = theme.ink
+    minimap.paint(in: theme)
   }
 
   required init?(coder: NSCoder) { fatalError("made in code") }
@@ -95,6 +104,8 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     stage.bounds = CGRect(origin: .zero, size: bounds.size)
     stage.center = CGPoint(x: bounds.midX, y: bounds.midY)
     scroll.frame = stage.bounds
+    minimap.frame = CGRect(x: bounds.maxX - safeAreaInsets.right - 12 - Minimap.size.width, y: safeAreaInsets.top + 12, width: Minimap.size.width, height: Minimap.size.height)
+    defer { updateMinimap() }
     if fitted, let at = fittedAt, at != bounds.size, bounds.width > 0 { fit(animated: false); return }
     if fitted { centre() }
     guard !fitted, bounds.width > 0, scene.bounds.width > 0 else { return }
@@ -121,7 +132,34 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   public func viewForZooming(in scrollView: UIScrollView) -> UIView? { content }
   public func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { fittedAt = nil }
   public func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) { fittedAt = nil }
-  public func scrollViewDidZoom(_ scrollView: UIScrollView) { centre() }
+  public func scrollViewDidZoom(_ scrollView: UIScrollView) { centre(); updateMinimap() }
+  public func scrollViewDidScroll(_ scrollView: UIScrollView) { updateMinimap() }
+
+  /// The part of the scene on screen, in its units.
+  var visible: CGRect {
+    scroll.convert(scroll.bounds, to: content).offsetBy(dx: scene.bounds.minX, dy: scene.bounds.minY)
+  }
+
+  /// The minimap shows while some card or the frame is out of sight (`Minimap.shown`), its mark
+  /// where the part on screen is; it redraws no card, only moves its picture and its mark.
+  func updateMinimap() {
+    let parts = scene.cards.map(\.frame) + [scene.frame].compactMap { $0 }
+    let shown = Minimap.shown(cards: scene.cards.count, kind: kind, window: window?.bounds.size ?? bounds.size, fits: Minimap.fits(parts, in: visible))
+    minimap.isHidden = !shown
+    if shown {
+      bringSubviewToFront(minimap)
+      minimap.mark(visible, selected: content.state.selected)
+    }
+  }
+
+  /// The view moved so that a point of the scene is in the middle of the screen, the zoom kept.
+  func centre(on point: CGPoint, animated: Bool) {
+    fittedAt = nil
+    let zoom = scroll.zoomScale, inset = scroll.contentInset
+    let wanted = CGPoint(x: (point.x - scene.bounds.minX) * zoom - scroll.bounds.width / 2, y: (point.y - scene.bounds.minY) * zoom - scroll.bounds.height / 2)
+    let most = CGPoint(x: max(-inset.left, scroll.contentSize.width + inset.right - scroll.bounds.width), y: max(-inset.top, scroll.contentSize.height + inset.bottom - scroll.bounds.height))
+    scroll.setContentOffset(CGPoint(x: min(max(wanted.x, -inset.left), most.x), y: min(max(wanted.y, -inset.top), most.y)), animated: animated && !UIAccessibility.isReduceMotionEnabled)
+  }
   public func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) { thicken() }
 
   private func centre() {
@@ -167,6 +205,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     content.state.selected = hit
     content.updateElements()
     if hit != before {
+      updateMinimap()
       mark(hit, motion: Motion(reduced: UIAccessibility.isReduceMotionEnabled))
       if hit != nil { haptic.selectionChanged() }
     }
@@ -211,6 +250,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     old.frame = stage.frame
     old.isUserInteractionEnabled = false
     insertSubview(old, aboveSubview: stage)
+    bringSubviewToFront(minimap)
     drillingOld = old
     var duration = motion.drill, fade = (from: 0.0, to: 1.0)
     if case .into = drill, motion.zooms { fade = motion.fadeInto }
@@ -451,6 +491,129 @@ final class Tiles: UIView {
   func updateElements() {
     let selected = state.selected
     for (id, element) in elements { element.accessibilityTraits = id == selected ? [.button, .selected] : .button }
+  }
+}
+/// The minimap (J45): the scene's cards as grey boxes, the selected one in the primary colour,
+/// the frame of an opened box dashed, the part on screen left clear in a veil. Its picture is
+/// drawn once a scene, in the scene's units; the part on screen moves it and its veil only. A tap
+/// in it brings the view's middle there, a drag carries the part on screen along.
+final class MinimapView: UIView {
+  var onMove: ((CGPoint, Bool) -> Void)?
+  private let world = CALayer()
+  private let cards = CAShapeLayer()
+  private let chosen = CAShapeLayer()
+  private let box = CAShapeLayer()
+  private let veil = CAShapeLayer()
+  private var scene: Scene?
+  private var place = CGAffineTransform.identity
+  private var viewport = CGRect.zero
+  /// While a drag goes on: where it began, in the scene and on the minimap, at the minimap's scale then.
+  private var dragged: (centre: CGPoint, at: CGPoint, place: CGAffineTransform)?
+  private var theme = Theme.light
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    isHidden = true
+    clipsToBounds = true
+    layer.cornerRadius = 12
+    layer.borderWidth = 1
+    world.anchorPoint = .zero
+    for shape in [cards, chosen, box] { world.addSublayer(shape) }
+    box.lineDashPattern = [3, 2]
+    layer.addSublayer(world)
+    veil.fillRule = .evenOdd
+    layer.addSublayer(veil)
+    isAccessibilityElement = true
+    accessibilityLabel = "Minimap"
+    accessibilityHint = "Drag to move the view."
+    accessibilityIdentifier = "Minimap"
+    accessibilityTraits = .allowsDirectInteraction
+    addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
+    addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(panned)))
+    paint(in: theme)
+  }
+
+  required init?(coder: NSCoder) { fatalError("made in code") }
+
+  /// The cards of another scene, drawn once.
+  func show(_ scene: Scene) {
+    self.scene = scene
+    let path = CGMutablePath()
+    for card in scene.cards { path.addRoundedRect(in: card.frame, cornerWidth: 12, cornerHeight: 12) }
+    without { cards.path = path; box.path = scene.frame.map { CGPath(roundedRect: $0, cornerWidth: 24, cornerHeight: 24, transform: nil) } }
+  }
+
+  /// The colours of the web's minimap (`.canvas-minimap` in main.css) in a theme.
+  func paint(in theme: Theme) {
+    self.theme = theme
+    let popover = theme.colour(of: .token("popover"))!, foreground = theme.colour(of: .token("foreground"))!, muted = theme.colour(of: .token("muted-foreground"))!
+    without {
+      backgroundColor = UIColor(cgColor: popover)
+      layer.borderColor = theme.colour(of: .token("border"))
+      layer.shadowOpacity = 0
+      cards.fillColor = MinimapView.mix(muted, 0.4, popover)
+      chosen.fillColor = theme.colour(of: .token("primary"))
+      box.fillColor = foreground.copy(alpha: 0.05)
+      box.strokeColor = muted.copy(alpha: 0.7)
+      veil.fillColor = foreground.copy(alpha: 0.09)
+      veil.strokeColor = foreground.copy(alpha: 0.3)
+    }
+  }
+
+  /// The part on screen and what is selected: the picture placed so that both are in it, the veil
+  /// round the part on screen.
+  func mark(_ visible: CGRect, selected: Scene.Hit?) {
+    guard let scene else { return }
+    viewport = visible
+    let all = scene.cards.reduce(CGRect.null) { $0.union($1.frame) }
+    let place = Minimap.transform(Minimap.viewBox(cards: all, viewport: visible), into: bounds.size)
+    self.place = place
+    let scale = place.a
+    without {
+      world.setAffineTransform(place)
+      box.lineWidth = 1 / max(scale, 0.0001)
+      if case .card(let id) = selected, let card = scene.cards.first(where: { $0.id == id }) {
+        chosen.path = CGPath(roundedRect: card.frame, cornerWidth: 12, cornerHeight: 12, transform: nil)
+      } else {
+        chosen.path = nil
+      }
+      let path = CGMutablePath()
+      path.addRect(bounds)
+      path.addRect(visible.applying(place))
+      veil.path = path
+      veil.lineWidth = 1
+    }
+  }
+
+  @objc private func tapped(_ tap: UITapGestureRecognizer) {
+    onMove?(tap.location(in: self).applying(place.inverted()), true)
+  }
+
+  @objc private func panned(_ pan: UIPanGestureRecognizer) {
+    let at = pan.location(in: self)
+    switch pan.state {
+    case .began: dragged = (CGPoint(x: viewport.midX, y: viewport.midY), at, place)
+    case .changed:
+      guard let dragged else { return }
+      let scale = max(dragged.place.a, 0.0001)
+      onMove?(CGPoint(x: dragged.centre.x + (at.x - dragged.at.x) / scale, y: dragged.centre.y + (at.y - dragged.at.y) / scale), false)
+    default: dragged = nil
+    }
+  }
+
+  private func without(_ change: () -> Void) {
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    change()
+    CATransaction.commit()
+  }
+
+  /// `color-mix(in srgb, a part, b)`.
+  static func mix(_ a: CGColor, _ part: CGFloat, _ b: CGColor) -> CGColor {
+    let space = CGColorSpace(name: CGColorSpace.sRGB)!
+    let x = a.converted(to: space, intent: .defaultIntent, options: nil)?.components ?? [0, 0, 0, 1]
+    let y = b.converted(to: space, intent: .defaultIntent, options: nil)?.components ?? [1, 1, 1, 1]
+    return CGColor(colorSpace: space, components: (0..<3).map { x[$0] * part + y[$0] * (1 - part) } + [1])!
   }
 }
 #endif

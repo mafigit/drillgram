@@ -26,6 +26,7 @@ import { useIconPictures } from '../../composables/useIconPictures'
 import { codeBadge, isAbstractCode } from './codeLanguages'
 import { KEY_SIGN } from './columns'
 import { leastSize, takesSize } from './cardResize'
+import { cardFits } from './cardRoom'
 import { floatingPanels, toolsBelow } from './formPlace'
 import { KIND_ICON, cardType } from './kinds'
 import { drawnAsClassifier, drawnAsObject, taggedValueRows, umlKeywords } from './umlForm'
@@ -668,7 +669,7 @@ watch([() => props.width, () => props.height, pulled], () => {
 })
 function shouldResize(_event: unknown, to: ResizeParams) {
   const { name, kind, description, technology, external, shape, columns, icons, uml, sysml } = props.data
-  return takesSize({ name, kind, description, technology, external, shape, columns, uml, sysml, icons: icons.length }, sizeNow(), to)
+  return takesSize({ name, kind, description, technology, external, shape, columns, uml, sysml, icons: icons.length }, sizeNow(), to, cardFits)
 }
 const resizing = ({ params }: OnResize) => {
   pulled.value = true

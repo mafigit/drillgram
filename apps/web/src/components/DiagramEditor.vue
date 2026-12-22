@@ -2647,7 +2647,7 @@ function moveByKey(id: string, by: Point) {
 // A card that would then reach into another one, or take its frame over one outside, keeps its size
 // and says so.
 function resizeCardTo(objectId: string, box: Point & Size) {
-  const { event, refused } = resizedCard(opened(), objectId, box)
+  const { event, refused } = resizedCard(opened(), objectId, box, cardFits)
   if (event) dispatch(event)
   else if (refused && !frozen.value) showError(refused)
   // Also when nothing changed in the model: the card goes back to its size. After Vue Flow's own

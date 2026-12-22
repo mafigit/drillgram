@@ -2,7 +2,6 @@ import { applyEvent, cardSize, enclosingStaysClear, groupFramesStayClear, sticky
 import type { Point, Size, WorkspaceEvent } from '@drillgram/model'
 import { SNAP_GRID, frameStaysClear } from '../../session/places'
 import type { Opened } from '../../session/places'
-import { cardFits } from './cardRoom'
 import type { CardText } from './cardRoom'
 import type { Box } from './geometry'
 
@@ -16,14 +15,14 @@ export const leastSize = (now: Size): Size => ({ width: Math.min(SMALLEST.width,
 /** The most steps of the grid a side pulled in goes back out. */
 const MOST_STEPS = 100
 
-/** Whether all of a card's text shows at a size: laid out in the page (`cardFits`), said to a test. */
+/** Whether all of a card's text shows at a size: in the page `cardFits` of cardRoom.ts, which lays it out. */
 export type Fits = (card: CardText, size: Size) => boolean
 
 /**
  * A step of a resize is taken where all of the text still shows at the new size (`cardFits`),
  * or where the card grows: a card already too small for its text can still be made larger.
  */
-export function takesSize(card: CardText, now: Size, to: Size, fits: Fits = cardFits): boolean {
+export function takesSize(card: CardText, now: Size, to: Size, fits: Fits): boolean {
   return (to.width >= now.width && to.height >= now.height) || fits(card, to)
 }
 
@@ -33,7 +32,7 @@ export function takesSize(card: CardText, now: Size, to: Size, fits: Fits = card
  * the grid at a time, the height first, until all of the text shows. A card already too small for
  * it may grow.
  */
-export function landedBox(was: Box, box: Box, card: CardText | undefined, fits: Fits = cardFits): Box {
+export function landedBox(was: Box, box: Box, card: CardText | undefined, fits: Fits): Box {
   const onGrid = (value: number) => Math.round(value / SNAP_GRID) * SNAP_GRID
   const moved = (a: number, b: number) => Math.abs(a - b) > 0.5
   let left = moved(box.x, was.x) ? onGrid(box.x) : was.x
@@ -65,7 +64,7 @@ function textOf({ workspace }: Opened, objectId: string): CardText | undefined {
  * then reach into another one, or take a frame over one that is not in it, keeps its size:
  * `refused` says so.
  */
-export function resizedCard(opened: Opened, objectId: string, box: Box, fits: Fits = cardFits): { event?: WorkspaceEvent; refused?: string } {
+export function resizedCard(opened: Opened, objectId: string, box: Box, fits: Fits): { event?: WorkspaceEvent; refused?: string } {
   const { workspace, view } = opened
   const at = view.positions[objectId]
   if (!at) return {}

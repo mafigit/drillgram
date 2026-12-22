@@ -6,7 +6,9 @@ use serde_json::{Map, Value, json};
 use unicode_normalization::UnicodeNormalization;
 
 use crate::js;
-use crate::workspace_file::{WORKSPACE_FILE, WORKSPACE_FILE_VERSION, kept_entries};
+use crate::workspace_file::{
+    Unread, WORKSPACE_FILE, WORKSPACE_FILE_VERSION, kept_entries, read_workspace_file,
+};
 
 pub(super) const SUFFIX: &str = ".drillgram.json";
 
@@ -41,6 +43,45 @@ pub(super) fn written(name: &str, entries: &[Value], at: Value) -> String {
     out
 }
 
+/// A workspace's file with entries added to its log, for a client that keeps changes in the file
+/// it opened (the Apple apps, #105): every member and every entry of the file stays as it was read,
+/// unknown ones too, `exported` says `at`, and the file is written as `written` writes one, so a
+/// file the web app wrote comes out as `written` would write it with the entries added. A file
+/// that is none, or of a later version, is refused in the reader's words and never written.
+pub(crate) fn appended(text: &str, entries: &[Value], at: Value) -> Result<String, Unread> {
+    read_workspace_file(text)?;
+    let Ok(Value::Object(file)) = js::parse(text) else {
+        return Err(Unread::Unported(
+            "a file that reads otherwise a second time".into(),
+        ));
+    };
+    let mut head: Map<String, Value> = Map::new();
+    let mut kept: Vec<Value> = Vec::new();
+    for (key, value) in file {
+        match key.as_str() {
+            "entries" => kept = value.as_array().cloned().unwrap_or_default(),
+            "exported" => {
+                head.insert(key, at.clone());
+            }
+            _ => {
+                head.insert(key, value);
+            }
+        }
+    }
+    head.entry("exported").or_insert(at);
+    let mut out = js::stringify(&Value::Object(head));
+    out.pop();
+    out.push_str(",\"entries\":[");
+    let mut any = false;
+    for entry in kept.iter().chain(entries) {
+        out.push_str(if any { ",\n" } else { "\n" });
+        out.push_str(&js::stringify(entry));
+        any = true;
+    }
+    out.push_str(if any { "\n]}\n" } else { "]}\n" });
+    Ok(out)
+}
+
 /// `workspaceFileName`, without what every file's name ends with: the name as an address would
 /// write it.
 pub(super) fn stem(name: &str) -> String {
@@ -64,6 +105,92 @@ pub(super) fn stem(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn change(id: &str, name: &str) -> Value {
+        json!({ "id": id, "type": "change", "at": "2026-12-22T10:00:00.000Z",
+                "event": { "type": "objectAdded", "view": "landscape", "kind": "box", "name": name } })
+    }
+
+    /// A file the web app wrote, with entries added, is the file it would write with them.
+    #[test]
+    fn a_file_appended_to_is_the_file_written_with_its_entries() {
+        for old in [
+            vec![],
+            vec![change("e1", "Shop")],
+            vec![
+                change("e1", "Shop"),
+                json!({ "id": "w", "type": "wentTo", "position": 0 }),
+            ],
+        ] {
+            let new = vec![
+                change("e2", "Zoë \u{1F600} \"Café\""),
+                json!({ "id": "e3", "type": "restored", "position": 1 }),
+            ];
+            let text = written("Shop", &old, json!("2026-12-01T00:00:00.000Z"));
+            let at = json!("2026-12-22T11:00:00.000Z");
+            let all: Vec<Value> = old.iter().chain(&new).cloned().collect();
+            assert_eq!(
+                appended(&text, &new, at.clone()),
+                Ok(written("Shop", &all, at))
+            );
+        }
+    }
+
+    /// What this version does not know stays: members, entries of kinds it passes over, what
+    /// came before the last "cleared", a name as it was written.
+    #[test]
+    fn nothing_read_is_lost() {
+        let text = concat!(
+            r#"{"format":"drillgram-workspace","version":1,"name":"  Shop ","later":{"a":[1,2]},"exported":"x","entries":["#,
+            r#"{"id":"e0","type":"change","at":"t","event":{"type":"objectAdded","view":"landscape","kind":"box","name":"Old"}},"#,
+            r#"{"type":"cleared"},{"id":"p","type":"pinned","what":3},"#,
+            r#"{"id":"e1","type":"change","at":"t","event":{"type":"objectAdded","view":"landscape","kind":"box","name":"A"}}"#,
+            r#"],"after":true}"#
+        );
+        let out = appended(text, &[change("e2", "B")], json!("now")).expect("written");
+        let read: Value = serde_json::from_str(&out).expect("JSON");
+        assert_eq!(read["name"], "  Shop ");
+        assert_eq!(read["later"], json!({ "a": [1, 2] }));
+        assert_eq!(read["after"], true);
+        assert_eq!(read["exported"], "now");
+        let ids: Vec<&Value> = read["entries"]
+            .as_array()
+            .expect("entries")
+            .iter()
+            .map(|e| &e["id"])
+            .collect();
+        assert_eq!(
+            ids,
+            [
+                &json!("e0"),
+                &Value::Null,
+                &json!("p"),
+                &json!("e1"),
+                &json!("e2")
+            ]
+        );
+        assert!(out.ends_with("\n]}\n"));
+        let again = read_workspace_file(&out).expect("a workspace's file");
+        assert_eq!(
+            again.entries.len(),
+            2,
+            "what the reader takes: since the last cleared, entries it knows"
+        );
+    }
+
+    /// A file that is none, or of a later version, is refused in the reader's words: not written.
+    #[test]
+    fn a_file_of_a_later_version_is_not_written() {
+        let later = r#"{"format":"drillgram-workspace","version":2,"name":"Shop","entries":[]}"#;
+        assert_eq!(
+            appended(later, &[change("e1", "A")], json!("now")),
+            Err(Unread::Refused("This workspace was saved by a newer version of Drillgram. Reload the app to get the newest one, then try again.".into()))
+        );
+        assert!(matches!(
+            appended("notes", &[], json!("now")),
+            Err(Unread::Refused(_))
+        ));
+    }
 
     #[test]
     fn names_a_file_as_an_address() {

@@ -299,6 +299,13 @@ enum Rule {
         entries: Vec<Value>,
         at: String,
     },
+    /// A workspace's file with entries added to its log, written `at`, everything read kept
+    /// (`file::appended`): `{text}`, or `{refused}` or `{unported}` and nothing to write.
+    Append {
+        text: String,
+        entries: Vec<Value>,
+        at: String,
+    },
 }
 
 /// `{op, …}` → its answer, or null.
@@ -315,6 +322,11 @@ pub fn rule_json(input: &str) -> String {
         Rule::Outbox { text } => outbox(&text),
         Rule::FileName { name } => json!(format!("{}{}", file::stem(&name), file::SUFFIX)),
         Rule::File { name, entries, at } => json!(file::written(&name, &entries, json!(at))),
+        Rule::Append { text, entries, at } => match file::appended(&text, &entries, json!(at)) {
+            Ok(text) => json!({ "text": text }),
+            Err(crate::workspace_file::Unread::Refused(words)) => json!({ "refused": words }),
+            Err(crate::workspace_file::Unread::Unported(why)) => json!({ "unported": why }),
+        },
     }
     .to_string()
 }

@@ -65,6 +65,18 @@ struct WorkspaceScreen: View {
   @State private var findingEnd = false
   /// What to select once the view is drawn again: a line just drawn.
   @State private var selecting: DrillgramKit.Scene.Hit?
+  /// The file the workspace came from, which keeps its changes (#105, stage 4.4); none for the
+  /// example, which is never written.
+  @State private var keeper: Keeper?
+  /// The entries of the workspace's log the app knows: the file's as read, then those its changes
+  /// made. A copy is a file of them.
+  @State private var entries: [Data] = []
+  /// Those not yet in the file, kept one after the other (`saves`).
+  @State private var unkept: [Data] = []
+  @State private var saves = Changes()
+  /// Why the file did not take the changes; then nothing more is written into it.
+  @State private var notKept: String?
+  @State private var copy: WorkspaceDocument?
 
   var body: some View {
     NavigationStack {
@@ -80,7 +92,7 @@ struct WorkspaceScreen: View {
           ProgressView("Opening the example").frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         if let opening { ProgressView("Opening \(opening)").padding().background(.background, in: RoundedRectangle(cornerRadius: 12)).frame(maxWidth: .infinity, maxHeight: .infinity) }
-        if let failed { ErrorCard(text: failed) { self.failed = nil } }
+        if let failed { ErrorCard(text: failed, copy: failed == notKept ? { saveCopy() } : nil) { self.failed = nil } }
         if let from = connecting {
           VStack(spacing: 8) {
             Text("Tap the card to connect \"\(names[from] ?? from)\" to, or find it.")
@@ -230,6 +242,10 @@ struct WorkspaceScreen: View {
             Button("Open a file", systemImage: "folder") { picking = true }
               .disabled(opening != nil)
               .accessibilityIdentifier("Open a file")
+            // The example is never written; a file whose changes it did not take is kept in a copy.
+            Button("Save a copy", systemImage: "square.and.arrow.down.on.square") { saveCopy() }
+              .disabled(entries.isEmpty)
+              .accessibilityIdentifier("Save a copy")
             Button("Notices", systemImage: "info.circle") { notices = true }
               .accessibilityIdentifier("Notices")
           }
@@ -321,6 +337,9 @@ struct WorkspaceScreen: View {
     }
     .sheet(isPresented: $notices) { Notices() }
     .sheet(isPresented: Binding(get: { compact && searching }, set: { searching = $0 })) { searchPanel }
+    .fileExporter(isPresented: Binding(get: { copy != nil }, set: { if !$0 { copy = nil } }), document: copy, contentType: .json, defaultFilename: Keeper.fileName(of: name)) { saved in
+      if case .failure(let error) = saved { failed = "The copy was not saved: \(error.localizedDescription)" }
+    }
     .fileImporter(isPresented: $picking, allowedContentTypes: [.json]) { picked in
       switch picked {
       case .success(let url): openFile(url)
@@ -365,22 +384,29 @@ struct WorkspaceScreen: View {
       if case CoreError.refused(let words) = error { return words }
       return "\(url.lastPathComponent) did not open: \(error)"
     }) {
-      let file = try await Task.detached {
+      let (read, file) = try await Task.detached {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        return try Core.readWorkspaceFile(try Data(contentsOf: url))
+        let read = try Data(contentsOf: url)
+        return (read, try Core.readWorkspaceFile(read))
       }.value
       let session = try await Session.open(file)
       // Opened to look at, as the web's lock keeps it (J66); "Edit" unlocks it.
-      return (session, try await session.lock(true), file.name)
+      let shown = try await session.lock(true)
+      // Its changes are kept in it from now on (#105, stage 4.4).
+      keep(in: Keeper(url: url, read: read), entries: Keeper.entries(of: file))
+      return (session, shown, file.name)
     } done: { opening = nil }
   }
 
   /// The example of the catalogue, in a session of its own.
   private func open() {
     ask(failing: { "The example did not open: \($0). Restart the app to try again." }) {
-      let session = try await Session.open(try await Task.detached { try Core.loadExample() }.value)
-      return (session, try await session.lock(true), "Example")
+      let example = Session.example()
+      let session = try await Session.open(example)
+      let shown = try await session.lock(true)
+      keep(in: nil, entries: Keeper.entries(of: example))
+      return (session, shown, "Example")
     }
   }
 
@@ -403,6 +429,7 @@ struct WorkspaceScreen: View {
         let (session, now, name) = try await work()
         done()
         took(now, of: session, named: name, number: number, keep: keep)
+        if keep { await note(session) }
       } catch {
         done()
         if keep { answers += 1 }
@@ -424,6 +451,50 @@ struct WorkspaceScreen: View {
     shown = now
     if !same { selected = nil }
     draw(now.view, of: now.workspace, through: now.lens, hidden: now.hidden, inPlace: same)
+  }
+
+  /// From now on the changes are kept in this file (or, for the example, nowhere).
+  private func keep(in keeper: Keeper?, entries: [Data]) {
+    self.keeper = keeper
+    self.entries = entries
+    unkept = []
+    notKept = nil
+  }
+
+  /// The entries of the log the changes just made (`session_noted`), kept in the file.
+  private func note(_ session: Session) async {
+    guard session === self.session, let fresh = try? await session.noted(), !fresh.isEmpty else { return }
+    entries += fresh
+    guard keeper != nil else { return }
+    unkept += fresh
+    saves.run { await save() }
+  }
+
+  /// What is not yet in the file, added to it off the main thread, as documents save themselves:
+  /// without asking. What it does not take stays with the app, said with "Save a copy".
+  private func save() async {
+    guard let keeper, notKept == nil, !unkept.isEmpty else { return }
+    let taking = unkept
+    do {
+      try await keeper.keep(taking)
+      unkept.removeFirst(min(taking.count, unkept.count))
+    } catch {
+      let file = keeper.url.lastPathComponent
+      let why = switch error {
+      case Keeper.Failure.changedBehind: "\(file) was changed elsewhere since it was opened, so your changes are not written into it."
+      case Keeper.Failure.refused(let words): "\(words) Your changes are not written into \(file)."
+      case Keeper.Failure.unwritable(let words): "\(file) cannot be written, so your changes are not in it: \(words)"
+      default: "\(file) cannot be written, so your changes are not in it: \(error)."
+      }
+      notKept = "\(why) Save a copy to keep them."
+      failed = notKept
+    }
+  }
+
+  /// A new file of the workspace, its log as the app knows it: the example's, or one whose file
+  /// did not take the changes.
+  private func saveCopy() {
+    do { copy = WorkspaceDocument(data: try Keeper.file(named: name, entries: entries)) } catch { failed = "The copy could not be made: \(said(error))" }
   }
 
   /// Whether the workspace may be changed: unlocked.
@@ -684,10 +755,15 @@ struct WorkspaceScreen: View {
 /// after 8 seconds, or by its button.
 struct ErrorCard: View {
   let text: String
+  /// "Save a copy", where what went wrong is a file that did not take the changes.
+  var copy: (() -> Void)? = nil
   let close: () -> Void
   var body: some View {
     HStack(alignment: .top) {
-      Text(text).font(.callout)
+      VStack(alignment: .leading, spacing: 8) {
+        Text(text).font(.callout)
+        if let copy { Button("Save a copy", action: copy).buttonStyle(.borderedProminent) }
+      }
       Button("Close", systemImage: "xmark", action: close).labelStyle(.iconOnly)
     }
     .padding(12)
@@ -1422,4 +1498,13 @@ struct Field: View {
     sent = text
     send(text)
   }
+}
+
+/// A workspace's file to save where the person picks (`fileExporter`).
+struct WorkspaceDocument: FileDocument {
+  static let readableContentTypes: [UTType] = [.json]
+  let data: Data
+  init(data: Data) { self.data = data }
+  init(configuration: ReadConfiguration) throws { data = configuration.file.regularFileContents ?? Data() }
+  func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
 }

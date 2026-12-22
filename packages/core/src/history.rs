@@ -40,6 +40,17 @@ pub struct History {
     comments: Vec<Value>,
     /// Some states: the one after `i` changes under `i`. The base (0) is always there.
     kept: BTreeMap<usize, Arc<Workspace>>,
+    /// Where it is kept on: the entries of the log that what was done since says, without their
+    /// ids, for a client that writes them where the history came from (`noted`). Off: `None`.
+    journal: Option<Vec<Value>>,
+}
+
+/// The members of an object made with `json!`.
+fn json_map(value: Value) -> Map<String, Value> {
+    match value {
+        Value::Object(map) => map,
+        _ => Map::new(),
+    }
 }
 
 /// Why a history was not read (`parseHistory` throws `DiagramFormatError`).
@@ -59,6 +70,7 @@ impl History {
             cursor: 0,
             comments: Vec::new(),
             kept: BTreeMap::from([(0, Arc::new(base))]),
+            journal: None,
         }
     }
 
@@ -227,7 +239,56 @@ impl History {
         }
         self.cursor = self.log.len();
         self.thin();
+        // The change as it was asked for, not as it was joined to the line before it: played
+        // again, it joins the same way.
+        self.note(|| {
+            let mut entry = Map::new();
+            entry.insert("type".into(), json!("change"));
+            entry.insert("at".into(), json!(at));
+            entry.insert("event".into(), event.clone());
+            if let Some(by) = by.filter(|by| !by.is_empty()) {
+                entry.insert("by".into(), json!(by));
+            }
+            if let Some(who) = who.filter(|who| !who.is_empty()) {
+                entry.insert("who".into(), json!(who));
+            }
+            entry
+        });
         Ok(true)
+    }
+
+    /// Keeps the entries of what is done from now on (`noted`).
+    pub fn keep_notes(&mut self) {
+        self.journal.get_or_insert_with(Vec::new);
+    }
+
+    fn note(&mut self, entry: impl FnOnce() -> Map<String, Value>) {
+        if let Some(journal) = &mut self.journal {
+            journal.push(Value::Object(entry()));
+        }
+    }
+
+    /// The entries noted so far, the oldest first, as many as there are `ids`, each with its id
+    /// first as `changeEntry`, `moveEntry`, `restoreEntry` and `commentEntry` write them, and
+    /// how many are left.
+    pub fn noted(&mut self, ids: &[String]) -> (Vec<Value>, usize) {
+        let Some(journal) = &mut self.journal else {
+            return (Vec::new(), 0);
+        };
+        let taken: Vec<Value> = journal.drain(..ids.len().min(journal.len())).collect();
+        let entries = taken
+            .into_iter()
+            .zip(ids)
+            .map(|(entry, id)| {
+                let mut with = Map::new();
+                with.insert("id".into(), json!(id));
+                if let Value::Object(rest) = entry {
+                    with.extend(rest);
+                }
+                Value::Object(with)
+            })
+            .collect();
+        (entries, journal.len())
     }
 
     /// `Math.min(Math.max(Math.round(position), 0), log.length)`.
@@ -251,6 +312,7 @@ impl History {
         }
         self.cursor = cursor;
         self.thin();
+        self.note(|| json_map(json!({ "type": "wentTo", "position": cursor })));
         true
     }
 
@@ -270,11 +332,15 @@ impl History {
             let moved = cursor != self.cursor;
             self.cursor = cursor;
             self.thin();
+            if moved {
+                self.note(|| json_map(json!({ "type": "restored", "position": cursor })));
+            }
             return moved;
         }
         self.cut(cursor);
         self.cursor = cursor;
         self.thin();
+        self.note(|| json_map(json!({ "type": "restored", "position": cursor })));
         true
     }
 
@@ -283,6 +349,7 @@ impl History {
         match apply_comment(&self.comments, event, at) {
             Some(threads) => {
                 self.comments = threads;
+                self.note(|| json_map(json!({ "type": "comment", "at": at, "event": event })));
                 true
             }
             None => false,
@@ -350,7 +417,11 @@ impl History {
             let at = fields.get("at").and_then(Value::as_str);
             let event = fields.get("event").filter(|e| e.is_object());
             match fields.get("type").and_then(Value::as_str) {
-                Some("cleared") => *self = History::empty(),
+                Some("cleared") => {
+                    let journal = self.journal.take();
+                    *self = History::empty();
+                    self.journal = journal;
+                }
                 Some("wentTo") => {
                     if let Some(position) = number("position") {
                         self.go_to(position);
@@ -507,6 +578,77 @@ mod tests {
             history.log()[1],
             json!({ "at": "u", "event": added(), "by": "agent", "who": "Ann" })
         );
+    }
+
+    fn named(name: &str) -> Value {
+        json!({ "type": "objectAdded", "view": "landscape", "kind": "box", "name": name })
+    }
+
+    /// What a history kept its notes on did, played into a history from nothing, is that history:
+    /// changes (one a label joined to the line drawn before it, one cutting off what an undo left
+    /// to redo), undo, redo, a place on the timeline, a version restored and a comment.
+    #[test]
+    fn what_is_noted_plays_back_to_the_same_history() {
+        let mut history = History::empty();
+        history.keep_notes();
+        history
+            .record(&named("A"), "t1", None, None)
+            .expect("applies");
+        history
+            .record(&named("B"), "t2", Some(AGENT), Some("Ann"))
+            .expect("applies");
+        let (a, b) = {
+            let ws = history.now();
+            (
+                ws.model.objects[0].id.clone(),
+                ws.model.objects[1].id.clone(),
+            )
+        };
+        let drawn = json!({ "type": "connected", "view": "landscape", "from": a, "to": b });
+        history.record(&drawn, "t3", None, None).expect("applies");
+        let line = history.now().model.connections[0].id.clone();
+        let label = json!({ "type": "connectionLabelled", "connection": line, "label": "Pays" });
+        history.record(&label, "t4", None, None).expect("applies");
+        assert_eq!(history.log().len(), 3, "the label joined the line's change");
+        assert!(history.undo());
+        assert!(history.undo());
+        history
+            .record(&named("C"), "t5", None, None)
+            .expect("applies");
+        assert!(history.go_to(0.0));
+        assert!(history.redo());
+        assert!(history.restore(1.0));
+        let thread = json!({ "type": "started", "thread": "t1", "comment": "c1", "view": "landscape",
+                             "at": { "x": 1, "y": 2 }, "author": "Ann", "text": "Why?" });
+        assert!(history.comment(&thread, "t6"));
+        // Nothing noted for what changes nothing.
+        assert!(!history.go_to(1.0));
+        let ids: Vec<String> = (0..20).map(|i| format!("e{i}")).collect();
+        let (first, left) = history.noted(&ids[..3]);
+        assert_eq!(first.len(), 3);
+        assert_eq!(
+            first[0],
+            json!({ "id": "e0", "type": "change", "at": "t1", "event": named("A") })
+        );
+        assert_eq!(first[1]["by"], json!(AGENT));
+        assert_eq!(first[1]["who"], json!("Ann"));
+        let (rest, none) = history.noted(&ids[3..]);
+        assert_eq!((left, none), (rest.len(), 0));
+        assert_eq!(first[2]["event"], drawn, "as asked for, not as joined");
+        assert_eq!(rest[0]["event"], label);
+        let mut again = History::empty();
+        again.replay(&[first, rest].concat()).expect("plays");
+        assert_eq!(again.log(), history.log());
+        assert_eq!(again.cursor(), history.cursor());
+        assert_eq!(again.comments(), history.comments());
+        assert_eq!(again.now(), history.now());
+    }
+
+    #[test]
+    fn a_history_keeps_no_notes_unless_asked() {
+        let mut history = History::empty();
+        history.record(&added(), "t", None, None).expect("applies");
+        assert_eq!(history.noted(&["e1".to_string()]), (Vec::new(), 0));
     }
 
     #[test]

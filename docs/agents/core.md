@@ -813,6 +813,18 @@ are (`session_open`, `session_set`, `session_state`, `session_shown`, `session_l
 `session_set` (`platform`): the engine's routes, the icons' titles and pictures, the faces of the
 page's fonts with their `data:` URLs.
 
+A client that keeps a workspace in a file of its own (the Apple apps, #105) opens the session with
+`notes` and sets `person`: the history then notes the entries of the log that what is done makes
+(`History::keep_notes`: a change as asked for, not as joined to the line before it, an undo or a
+step along the timeline `wentTo`, a version `restored`, a comment), and `session_noted` `{handle,
+ids}` gives them, the oldest first, each with one of the ids the client made, and how many are
+`left`. Played from where the session began they make its history (`history.rs` and the session's
+tests). `person`: the changes are logged as nobody's, not as the agent's (`by`). Neither has a
+reference in apps/web, whose editor writes its own entries (`changeEntry`); nothing the web calls
+changes. `keep_rule`'s `append` `{text, entries, at}` adds entries to a workspace's file as it was
+read, every member and entry kept, written as `writeWorkspaceFile` writes one (`file::appended`):
+`{text}`, or `{refused}` in the reader's words for a file that is none or of a later version.
+
 `session_shown` (`core.sessions.shown`) says what a client shows around the open view, in one
 answer: the workspace with the view opened in it (`openedOf`; `session_state` gives the history's
 own), that view, its titles (`diagramTitle`, `viewTitle`), the breadcrumb, the lens, notes hidden,

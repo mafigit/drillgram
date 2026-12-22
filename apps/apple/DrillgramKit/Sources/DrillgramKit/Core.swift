@@ -172,6 +172,45 @@ public enum Core {
 
 /// A JSON text taken apart only as far as its top level, so that a part of it stays as written.
 enum RawJSON {
+  /// The elements of the array `text` is, each as written.
+  static func elements(of text: Data) -> [Data] {
+    let bytes = [UInt8](text)
+    var out: [Data] = [], depth = 0, from: Int?, i = 0, quoted = false
+    while i < bytes.count {
+      let b = bytes[i]
+      if quoted {
+        if b == 0x5C { i += 2; continue }
+        if b == 0x22 { quoted = false }
+      } else if b == 0x22 {
+        quoted = true
+        if depth == 1, from == nil { from = i }
+      } else if b == 0x5B || b == 0x7B {
+        depth += 1
+        if depth == 2, from == nil { from = i }
+      } else if b == 0x5D || b == 0x7D {
+        if depth == 1, let start = from { out.append(Data(bytes[start..<i]).trimmed); from = nil }
+        depth -= 1
+      } else if b == 0x2C, depth == 1 {
+        if let start = from { out.append(Data(bytes[start..<i]).trimmed) }
+        from = nil
+      } else if depth == 1, from == nil, ![0x20, 0x09, 0x0A, 0x0D].contains(b) {
+        from = i
+      }
+      i += 1
+    }
+    return out
+  }
+
+  /// An array of elements as written.
+  static func array(_ elements: [Data]) -> Data {
+    var out = Data("[".utf8)
+    for (i, element) in elements.enumerated() {
+      if i > 0 { out.append(Data(",".utf8)) }
+      out.append(element)
+    }
+    out.append(Data("]".utf8))
+    return out
+  }
   /// The bytes of the value of `key` in the object `text` is, or nil.
   static func member(_ key: String, of text: Data) -> Data? {
     let bytes = [UInt8](text), wanted = [UInt8](try! JSONEncoder().encode(key))
@@ -253,4 +292,13 @@ public struct Event {
   public var fields: [String: Any]
   public init(type: String, fields: [String: Any] = [:]) { self.type = type; self.fields = fields }
   func json() throws -> Data { try JSONSerialization.data(withJSONObject: fields.merging(["type": type]) { $1 }) }
+}
+
+extension Data {
+  /// Without the white space JSON allows around a value.
+  var trimmed: Data {
+    let space: Set<UInt8> = [0x20, 0x09, 0x0A, 0x0D]
+    guard let first = firstIndex(where: { !space.contains($0) }), let last = lastIndex(where: { !space.contains($0) }) else { return Data() }
+    return Data(self[first...last])
+  }
 }

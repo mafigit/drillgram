@@ -5,7 +5,7 @@
 //! The answer is the caller's to give back with `dg_free`. Pointers here are 64 bits wide, so the
 //! module's own `apply` and friends, which pack a pointer and a length into one `u64`, are not used.
 
-use drillgram_core::{canvas, histories, session, text, tutorial, wasm};
+use drillgram_core::{canvas, histories, keeping, session, text, tutorial, wasm};
 use serde_json::json;
 
 /// The answer to `request` from the function of the core called `name`.
@@ -43,6 +43,8 @@ pub fn ask(name: &str, request: &str) -> String {
         "session_kept" => session::kept_json,
         "session_free" => session::free_json,
         "canvas_rule" => canvas::rule_json,
+        "session_noted" => session::noted_json,
+        "keep_rule" => keeping::rule_json,
         "tutorial_step" => tutorial::ask::step_json,
         _ => return json!({ "error": format!("no function {name}") }).to_string(),
     };

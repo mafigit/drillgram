@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Merged into the generated Info.plist: a workspace's file (.drillgram.json) opens from Files. -->
+<!-- Merged into the generated Info.plist: a workspace's file (.drillgram.json) opens from Files, in
+     place, and keeps the changes made to it. -->
 <plist version="1.0">
 <dict>
 	<key>CFBundleDocumentTypes</key>
@@ -9,7 +10,7 @@
 			<key>CFBundleTypeName</key>
 			<string>Drillgram workspace</string>
 			<key>CFBundleTypeRole</key>
-			<string>Viewer</string>
+			<string>Editor</string>
 			<key>LSHandlerRank</key>
 			<string>Alternate</string>
 			<key>LSItemContentTypes</key>

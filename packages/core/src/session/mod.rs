@@ -204,6 +204,8 @@ pub struct Session {
     pub lens: Lens,
     pub notes_hidden: bool,
     pub locked: bool,
+    /// Its changes are a person's (`session_set`'s `person`), not logged as an agent's.
+    pub person: bool,
     pub platform: Platform,
     pub(crate) look: look::Look,
     pub(crate) lesson: lesson::Lesson,
@@ -266,6 +268,7 @@ impl Session {
             lens: Lens::default(),
             notes_hidden: false,
             locked: false,
+            person: false,
             platform: Platform::default(),
             look: look::Look::default(),
             lesson: lesson::Lesson::default(),
@@ -305,7 +308,8 @@ impl Session {
         Ok(matches!(opened, std::borrow::Cow::Owned(_)))
     }
 
-    /// The store as an agent changes it (`agentStoreOf`): logged as the agent's, and a change to
+    /// The store as an agent changes it (`agentStoreOf`): logged as the agent's (a person's where
+    /// the session says so, `person`: a native editor's), and a change to
     /// what a SysML part has from its definition (`inheritedChangeProblem`, J152) refused, judged
     /// on the workspace with the session's view opened. Whether the change changed anything.
     pub(crate) fn commit(&mut self, event: &Value, at: &str) -> Result<bool, Fault> {
@@ -314,7 +318,8 @@ impl Session {
         {
             return refused(problem);
         }
-        Ok(self.history.record(event, at, Some(AGENT), None)?)
+        let by = (!self.person).then_some(AGENT);
+        Ok(self.history.record(event, at, by, None)?)
     }
 
     /// `travel`: to a place in the history, and to the view of the change undone or applied.
@@ -614,10 +619,15 @@ struct Opening {
     base: Option<Workspace>,
     #[serde(default)]
     history: Option<Adopted>,
+    /// Keep the entries of the log its changes make, for `session_noted`.
+    #[serde(default)]
+    notes: bool,
 }
 
-/// `{base?}` or `{history: {base, log, cursor, comments}}` → `{handle}`, `{unported}` or `{odd}`:
-/// a session on the history, the Overview open, no tags or notes hidden.
+/// `{base?}` or `{history: {base, log, cursor, comments}, notes?}` → `{handle}`, `{unported}` or
+/// `{odd}`: a session on the history, the Overview open, no tags or notes hidden. `notes`: it
+/// keeps the entries of the log that what is done on it makes (`session_noted`), for a client
+/// that writes them where the history came from, a workspace's file.
 pub fn open_json(input: &str) -> String {
     let opening: Opening = match serde_json::from_str(input) {
         Ok(opening) => opening,
@@ -636,6 +646,10 @@ pub fn open_json(input: &str) -> String {
         },
         None => opening.base.map_or_else(History::empty, History::start),
     };
+    let mut history = history;
+    if opening.notes {
+        history.keep_notes();
+    }
     json!({ "handle": keep(Session::new(history)) }).to_string()
 }
 
@@ -655,6 +669,27 @@ pub fn free_json(input: &str) -> String {
         }
     });
     "{}".to_string()
+}
+
+#[derive(Deserialize)]
+struct NotedAsked {
+    handle: usize,
+    #[serde(default)]
+    ids: Vec<String>,
+}
+
+/// `{handle, ids}` → `{entries, left}`: the entries of the log that what was done on a session
+/// opened with `notes` made since it was last asked, the oldest first and as many as there are
+/// ids, each with one of them; `left`, how many are still to be asked for.
+pub fn noted_json(input: &str) -> String {
+    let Ok(NotedAsked { handle, ids }) = serde_json::from_str(input) else {
+        return error("no handle");
+    };
+    with(handle, |session| {
+        let (entries, left) = session.history.noted(&ids);
+        json!({ "entries": entries, "left": left }).to_string()
+    })
+    .unwrap_or_else(|| error(format!("no session {handle}")))
 }
 
 /// How many sessions are kept.
@@ -695,6 +730,9 @@ struct Settings {
     notes_hidden: Option<bool>,
     #[serde(default)]
     locked: Option<bool>,
+    /// The changes are a person's, not an agent's: a native editor's.
+    #[serde(default)]
+    person: Option<bool>,
     #[serde(default)]
     platform: Option<PlatformGiven>,
 }
@@ -719,6 +757,9 @@ pub fn set_json(input: &str) -> String {
         }
         if let Some(locked) = settings.locked {
             session.locked = locked;
+        }
+        if let Some(person) = settings.person {
+            session.person = person;
         }
         if let Some(given) = settings.platform {
             let platform = &mut session.platform;
@@ -944,6 +985,82 @@ mod tests {
         assert_eq!(
             tool(it, "nope", json!({}))["refused"],
             "Tool nope not found"
+        );
+        free_json(&json!({ "handle": it }).to_string());
+    }
+
+    /// A session opened with `notes` says the entries of the log its tools made, which played
+    /// from where it began make its history; a person's changes are logged as nobody's.
+    #[test]
+    fn a_session_notes_the_entries_its_tools_make() {
+        let it = handle(&open_json(r#"{"notes":true}"#));
+        set_json(&json!({ "handle": it, "person": true }).to_string());
+        let added = tool(it, "add_box", json!({ "name": "Shop" }));
+        assert!(
+            added.get("answer").and_then(|a| a.get("id")).is_some(),
+            "{added}"
+        );
+        assert!(
+            tool(it, "add_box", json!({ "name": "Billing" }))["answer"]
+                .get("id")
+                .is_some()
+        );
+        tool(
+            it,
+            "add_relationship",
+            json!({ "from": "Shop", "to": "Billing" }),
+        );
+        tool(it, "move_history", json!({ "action": "undo" }));
+        tool(
+            it,
+            "edit_box",
+            json!({ "box_id": "Shop", "name": "Web Shop" }),
+        );
+        tool(it, "move_history", json!({ "action": "undo" }));
+        let asked = |ids: Value| -> Value {
+            serde_json::from_str(&noted_json(
+                &json!({ "handle": it, "ids": ids }).to_string(),
+            ))
+            .expect("JSON")
+        };
+        let first = asked(json!(["a"]));
+        assert_eq!(first["left"], 5);
+        assert_eq!(first["entries"][0]["id"], "a");
+        assert_eq!(first["entries"][0]["type"], "change");
+        assert!(first["entries"][0].get("by").is_none(), "a person's change");
+        let ids: Vec<String> = (0..9).map(|i| format!("e{i}")).collect();
+        let rest = asked(json!(ids));
+        assert_eq!(rest["left"], 0);
+        let mut entries = first["entries"].as_array().expect("entries").clone();
+        entries.extend(rest["entries"].as_array().expect("entries").iter().cloned());
+        assert_eq!(entries.len(), 6);
+        let mut again = History::empty();
+        again.replay(&entries).expect("plays");
+        let state: Value =
+            serde_json::from_str(&state_json(&json!({ "handle": it }).to_string())).expect("JSON");
+        assert_eq!(json!(again.log()), state["log"]);
+        assert_eq!(json!(again.cursor()), state["cursor"]);
+        assert_eq!(
+            serde_json::to_value(again.now()).expect("JSON"),
+            state["workspace"]
+        );
+        free_json(&json!({ "handle": it }).to_string());
+    }
+
+    #[test]
+    fn a_session_opened_without_notes_says_none() {
+        let it = handle(&open_json("{}"));
+        tool(it, "add_box", json!({ "name": "Shop" }));
+        let said: Value = serde_json::from_str(&noted_json(
+            &json!({ "handle": it, "ids": ["a"] }).to_string(),
+        ))
+        .expect("JSON");
+        assert_eq!(said, json!({ "entries": [], "left": 0 }));
+        assert!(
+            serde_json::from_str::<Value>(&state_json(&json!({ "handle": it }).to_string()))
+                .expect("JSON")["log"][0]["by"]
+                == "agent",
+            "an agent's, as ever"
         );
         free_json(&json!({ "handle": it }).to_string());
     }

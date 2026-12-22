@@ -8,7 +8,7 @@ the core's ([core.md](core.md)).
 
 | Path | What |
 | --- | --- |
-| `core/` | `drillgram-apple-core`: `packages/core` as a static library. One C function, `dg_ask(name, request)`, a function of the core by name with UTF-8 JSON in and out, the same functions as the web's (`packages/core/js/index.ts`), the scene's among them (`scene_of_view`, `lines_of_view`, `box_shape`, #116) text layout's (`text_layout`, `text_roles`, #116) and the display list's (`display_list`, `plain_lines`, #116) and a session's (`session_open`, `session_set`, `session_state`, `session_tool`, `session_tools`, `session_kept`, `session_free`, #119; a handle, as a history's, is kept by the thread that opened it) and a step of a course (`tutorial_step`, #119; not used yet either; the course file the core needs for it and for the tutorials' tools, `pkg/courses.json` of `courses:write`, is kept by the thread it was given on), `session_shown` among them, and `session_look`, a session's camera and selection, with the canvas's rules beside it (`canvas_rule`, #119, [core.md](core.md); the app does not ask them yet); `dg_free` gives the answer back. The WebAssembly exports pack a pointer into 32 bits and are not used. |
+| `core/` | `drillgram-apple-core`: `packages/core` as a static library. One C function, `dg_ask(name, request)`, a function of the core by name with UTF-8 JSON in and out, the same functions as the web's (`packages/core/js/index.ts`), the scene's among them (`scene_of_view`, `lines_of_view`, `box_shape`, #116) text layout's (`text_layout`, `text_roles`, #116) and the display list's (`display_list`, `plain_lines`, #116) and a session's (`session_open`, `session_set`, `session_state`, `session_tool`, `session_tools`, `session_kept`, `session_free`, #119; a handle, as a history's, is kept by the thread that opened it) and a step of a course (`tutorial_step`, #119; not used yet either; the course file the core needs for it and for the tutorials' tools, `pkg/courses.json` of `courses:write`, is kept by the thread it was given on), `session_shown` among them, and `session_look`, a session's camera and selection, with the canvas's rules beside it (`canvas_rule`, #119, [core.md](core.md); the app does not ask them yet), and `session_noted` and `keep_rule` for a file that keeps its changes; `dg_free` gives the answer back. The WebAssembly exports pack a pointer into 32 bits and are not used. |
 | `bin/build-core` | Builds `build/DrillgramCore.xcframework` (iPad, its simulator, the Mac). Not committed. |
 | `bin/icons` | Puts the web's icons and their notice into `build/icons` (`icons.mjs`). Not committed. |
 | `DrillgramKit/` | Swift package. `Core` asks the core (an event, a drill into a box, the breadcrumb, a workspace's file read and its log played); `Session` is a session of the core, the app's way to it; `Search` what the search finds; `Lens` how the reader looks; `Export` a view as PNG and PDF; `Minimap` the minimap's rules; `Session.Step` and `Scene.route` what playing a flow reads; `Workspace` keeps the JSON as the core wrote it and reads some fields; `Scene` is what a view shows and what a tap finds; `Picture` reads the core's display list into paths, colours and Core Text runs, `Painter` paints it on a `Surface` (a Core Graphics context, or a test's record of the calls); `Faces` the fonts, `Palette` and `Theme` the colours, `SVGPath` a path's `d`, `Icon` an icon's SVG and `Icons` the icons the app carries; `CanvasView` shows it in tiles. |
@@ -278,6 +278,21 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   View, Share and Search are under "More", Undo, Redo and "+" come with editing, "Edit" goes
   and "Lock" is under "More" while editing; a tap on the canvas brings back the inspector's
   sheet once swiped away.
+- Saving (#105, stage 4.4): a workspace's file keeps its changes without asking, as documents
+  on this system do. The session is opened with `notes` and `person` (core.md); after each change
+  the entries it made (`session_noted`, ids the app makes) are added to the file as it was read
+  (`Keeper`, `keep_rule`'s `append`): every member and entry read stays, an undo is an entry
+  added, through `NSFileCoordinator` and written beside the file, then put in its place
+  (`replaceItemAt`), so a crash leaves the old file or the new. One write at a time, in order
+  (`saves`). A file not as the app read or last wrote it (changed elsewhere), one that may not be
+  written (read only, gone) and one of a later version are not written: the error card says so
+  with "Save a copy", the change stays shown, nothing more is written into that file, and the
+  copy (under "More" too) is a new file of the log as the app knows it (`keep_rule`'s `file`,
+  `fileExporter`). The example is never written: it opens as a file of one entry, the example
+  loaded (`start: true`, as the web makes a workspace from one), so its history begins as the web's (the floor of undo after it) and a copy of it is a
+  file. Files open in place (`LSSupportsOpeningDocumentsInPlace`), the app their Editor. Tested
+  with files on disk (`KeeperTests`: a crash between the two steps, read only, changed elsewhere,
+  a later version) and in `SaveJourney`.
 - A change redraws the view where it stood (`CanvasView.update`: same zoom and offset, what is
   selected kept where the scene still has it, the old picture fading over the new); a view that
   was fitted and untouched is fitted again. The selection is told to SwiftUI after its update

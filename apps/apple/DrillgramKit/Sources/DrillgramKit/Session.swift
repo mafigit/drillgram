@@ -124,6 +124,15 @@ public actor Session {
     try await opening(Core.object([("base", workspace.json)]))
   }
 
+  /// The example of the catalogue as a file of one entry, the change that loads it, so that its
+  /// history begins as the web's (the floor of undo after it) and a copy of it is a file.
+  public static func example(at: Date = Date()) -> Core.WorkspaceFile {
+    let stamp = ISO8601DateFormatter.withFractionalSeconds.string(from: at)
+    let entry = Core.object([("id", Core.text(UUID().uuidString.lowercased())), ("type", Core.text("change")), ("at", Core.text(stamp)),
+                             ("event", Data(#"{"type":"exampleLoaded","edition":2,"start":true}"#.utf8))])
+    return Core.WorkspaceFile(name: "Example", entries: Data("[".utf8) + entry + Data("]".utf8))
+  }
+
   /// A session on a workspace's file: its entries played into a history (`replay`), which the
   /// session takes over with its log, cursor and comments.
   public static func open(_ file: Core.WorkspaceFile) async throws -> Session {
@@ -140,16 +149,34 @@ public actor Session {
       }
       return Core.object([("base", try Workspace.empty().json), ("log", log), ("cursor", cursor), ("comments", comments)])
     }
-    return try await opening(Core.object([("history", history)]))
+    // It notes the entries of its changes for the file (`session_noted`), and they are a person's.
+    return try await opening(Core.object([("history", history), ("notes", Data("true".utf8))]), person: true)
   }
 
-  private static func opening(_ request: Data) async throws -> Session {
+  private static func opening(_ request: Data, person: Bool = false) async throws -> Session {
     let handle = try await thread.run { () -> Int in
       let said = try Core.said(Core.ask("session_open", request))
       guard let handle = said["handle"] as? Int else { throw CoreError(said) }
+      if person {
+        let set = try Core.said(Core.ask("session_set", Core.object([("handle", Data("\(handle)".utf8)), ("person", Data("true".utf8))])))
+        guard set.isEmpty else { throw CoreError(set) }
+      }
       return handle
     }
     return Session(handle: handle)
+  }
+
+  /// The entries of the log that what was done since the last ask made (`session_noted`), each
+  /// with a new id, as a JSON array: what a workspace's file is to take.
+  public func noted() throws -> [Data] {
+    func asked(_ ids: [String]) throws -> (entries: Data, left: Int) {
+      let answer = Core.ask("session_noted", Core.object([it, ("ids", try JSONSerialization.data(withJSONObject: ids))]))
+      guard let entries = RawJSON.member("entries", of: answer), let left = try Core.said(answer)["left"] as? Int else { throw CoreError(try Core.said(answer)) }
+      return (entries, left)
+    }
+    let count = try asked([]).left
+    guard count > 0 else { return [] }
+    return RawJSON.elements(of: try asked((0..<count).map { _ in UUID().uuidString.lowercased() }).entries)
   }
 
   /// How many sessions the core keeps.

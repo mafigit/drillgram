@@ -64,6 +64,66 @@ import XCTest
     keep("perspective")
   }
 
+  /// Focus on a tag shows only its boxes, hiding one leaves them out, with their lines; the bar
+  /// says a lens is on, and "Show all" brings everything back (J12).
+  func testFocusAndHideLeaveBoxesOutUntilShowAll() throws {
+    try launchTagged()
+    XCTAssertEqual(app.buttons["Tags"].label, "Tags and perspectives", "no lens on")
+    app.buttons["Tags"].tap()
+    XCTAssertTrue(app.staticTexts["2 boxes"].waitForExistence(timeout: 5), "Shop: Customer and Web Shop")
+    app.buttons["Focus Shop"].tap()
+    XCTAssertTrue(card("Payments").waitForNonExistence(timeout: 5), "only the boxes tagged Shop")
+    XCTAssertTrue(card("Customer").exists && card("Web Shop").exists)
+    XCTAssertTrue(app.buttons["Focus Shop"].isSelected)
+    keep("focus")
+    app.buttons["Focus Shop"].tap()
+    XCTAssertTrue(card("Payments").waitForExistence(timeout: 5), "the focus left")
+    app.buttons["Hide Logistics"].tap()
+    XCTAssertTrue(card("Warehouse").waitForNonExistence(timeout: 5))
+    XCTAssertFalse(app.descendants(matching: .any)["line: Warehouse Worker → Warehouse"].exists, "a line to a box not shown goes with it")
+    app.buttons["Done"].tap()
+    XCTAssertEqual(app.buttons["Tags"].label, "Tags and perspectives, on", "the bar says a lens is on")
+    keep("hidden, the bar")
+    app.buttons["Tags"].tap()
+    app.buttons["Show all"].tap()
+    XCTAssertTrue(card("Warehouse").waitForExistence(timeout: 5))
+    app.buttons["Done"].tap()
+    XCTAssertEqual(app.buttons["Tags"].label, "Tags and perspectives")
+  }
+
+  /// Every card left out: the view says so, and "Show all" there brings them back.
+  func testAViewWhoseEveryCardIsHiddenSaysSo() throws {
+    try launchTagged()
+    app.buttons["Tags"].tap()
+    app.buttons["Focus Shop"].tap()
+    app.buttons["Hide Shop"].tap()
+    app.buttons["Done"].tap()
+    let said = app.staticTexts["The tags leave out every card of this view."]
+    XCTAssertTrue(said.waitForExistence(timeout: 5))
+    XCTAssertFalse(card("Customer").exists)
+    keep("every card hidden")
+    app.buttons["Show all"].tap()
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: 5))
+    XCTAssertFalse(said.exists)
+  }
+
+  /// As the web's search: a box the lens hides is still found, and its view opens, with nothing
+  /// selected on it.
+  func testABoxTheLensHidesIsFoundAndNothingIsSelected() throws {
+    try launchTagged()
+    app.buttons["Tags"].tap()
+    app.buttons["Hide Logistics"].tap()
+    app.buttons["Done"].tap()
+    XCTAssertTrue(card("Warehouse").waitForNonExistence(timeout: 5))
+    app.buttons["Search"].tap()
+    XCTAssertTrue(app.textFields["Search"].waitForExistence(timeout: 5))
+    app.typeText("warehouse")
+    XCTAssertTrue(app.buttons["found: Warehouse"].waitForExistence(timeout: 5))
+    app.buttons["found: Warehouse"].tap()
+    XCTAssertEqual(app.staticTexts["selection"].label, "Nothing selected")
+    XCTAssertFalse(card("Warehouse").exists)
+  }
+
   func testAWorkspaceWithoutTagsSaysSo() {
     app.launch()
     XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))

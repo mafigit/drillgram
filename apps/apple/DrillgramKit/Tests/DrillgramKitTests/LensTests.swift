@@ -57,4 +57,35 @@ import Testing
   @Test func aPerspectiveOfAGroupThatIsNotThereIsNone() throws {
     #expect(try Lens(perspective: "gone").input(in: Self.tagged()) == Data(#"{"notesHidden":false}"#.utf8))
   }
+
+  /// Focus and hide (J12): which boxes they leave out is the session's (`session_shown`'s
+  /// `hidden`); the scene drawn with them leaves those cards out and every line to one of them.
+  @Test func aFocusLeavesOutWhatTheSessionSaysAndTheSceneFollows() async throws {
+    let ws = try Self.tagged()
+    let team = try #require(ws.tags.first)
+    let shop = try #require(team.tags.first { $0.name == "Shop" }?.id), logistics = try #require(team.tags.first { $0.name == "Logistics" }?.id)
+    let session = try await Session.open(ws)
+    let focused = try await session.set(Lens(focus: [shop]))
+    #expect(focused.lens.focus == [shop])
+    #expect(focused.lens.active)
+    #expect(!focused.hidden.contains("Customer") && !focused.hidden.contains("WebShop"))
+    #expect(focused.hidden.contains("Payments") && focused.hidden.contains("Warehouse"))
+    let scene = Scene(workspace: focused.workspace, view: focused.view, faces: faces, icons: nil, lens: focused.lens, hidden: focused.hidden)
+    #expect(Set(scene.cards.map(\.id)) == ["Customer", "WebShop"])
+    #expect(scene.lines.allSatisfy { ["Customer", "WebShop"].contains($0.from) && ["Customer", "WebShop"].contains($0.to) })
+    let hiding = try await session.set(Lens(hidden: [logistics]))
+    #expect(hiding.hidden == ["Warehouse"])
+    let shown = Scene(workspace: hiding.workspace, view: hiding.view, faces: faces, icons: nil, lens: hiding.lens, hidden: hiding.hidden)
+    #expect(!shown.cards.contains { $0.id == "Warehouse" } && shown.cards.contains { $0.id == "WarehouseWorker" })
+    #expect(!shown.lines.contains { $0.to == "Warehouse" || $0.from == "Warehouse" })
+    let all = try await session.set(Lens())
+    #expect(all.hidden.isEmpty && !all.lens.active)
+  }
+
+  @Test func theCountOfATagIsTheBoxesThatHaveIt() throws {
+    let ws = try Self.tagged()
+    let team = try #require(ws.tags.first)
+    #expect(team.tags.map { ws.boxes(taggedWith: $0.id) } == [2, 1])
+    #expect(Lens.counted(1) == "1 box" && Lens.counted(2) == "2 boxes")
+  }
 }

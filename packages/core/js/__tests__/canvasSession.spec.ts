@@ -7,8 +7,9 @@
 import { readFile } from 'node:fs/promises'
 import { isDeepStrictEqual } from 'node:util'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { applyEvent, isPort, isStickyNote } from '@drillgram/model'
+import { ROOT_VIEW_ID, addObject, applyEvent, emptyWorkspace, enclosingOf, ensureViewInside, isPort, isStickyNote, openView } from '@drillgram/model'
 import type { Workspace, WorkspaceEvent } from '@drillgram/model'
+import { resizedCard } from '../../../../apps/web/src/components/canvas/cardResize'
 import { linesOfView } from '../../../../apps/web/src/scene/lines'
 import { loadCore } from '../index'
 import type { CanvasBox, Core, LookStep, SessionLook, SessionRoom } from '../index'
@@ -169,6 +170,50 @@ describe('a card pulled and let go in a session (#119, J68)', () => {
     const { log } = sessions.state(handle)
     expect(log).toHaveLength(2)
     expect(log[1]).toMatchObject({ at: '2026-12-22T11:00:00.000Z', event: { type: 'cardResized', view: 'landscape', object: card, size: { width: 280, height: 140 }, to: { x: 340, y: 380 } } })
+    sessions.free(handle)
+  })
+
+  it('takes the room its text needs where the core does not lay the text out at a size', () => {
+    const { sessions } = core
+    const name = '\u8a02\u55ae\u670d\u52d9'
+    const large = { width: 400, height: 300 }
+    expect(core.text.cardFits({ name, kind: 'box', icons: 0 }, large, client.measure)).toHaveProperty('unported')
+    const room = core.text.cardRoom({ name, kind: 'box', icons: 0 }, client.measure)
+    if ('unported' in room) throw new Error(room.unported)
+    const handle = sessions.open() as number
+    sessions.tool(handle, 'add_box', { name, at: { x: 0, y: 0 } }, {}, client.measure)
+    const card = sessions.shown(handle).workspace.model.objects[0]!.id
+    expect(sessions.resize(handle, card, { x: 0, y: 0, ...large }, '2026-12-22T11:00:00.000Z', client.measure)).toMatchObject({ resized: true })
+    const up = (length: number) => Math.ceil(length / 20) * 20
+    const least = { x: 0, y: 0, width: up(room.width), height: up(room.height) }
+    // Down to that room and no further: a side pulled in more goes back out to it.
+    expect(sessions.resize(handle, card, least, undefined, client.measure)).toEqual({ box: least, resized: true })
+    expect(sessions.resize(handle, card, { ...least, height: least.height - 40 }, undefined, client.measure)).toEqual({ box: least, resized: true })
+    sessions.free(handle)
+  })
+
+  it('lets a card that already stood in the way of the boundary of the box around take another size there', () => {
+    const { sessions } = core
+    let ws = addObject(emptyWorkspace(), ROOT_VIEW_ID, 'softwareSystem', 'Shop')
+    ws = addObject(ws, ROOT_VIEW_ID, 'softwareSystem', 'Payments')
+    ws = ensureViewInside(ws, 'Shop')
+    ws = addObject(ws, 'inside-Shop', 'container', 'Web')
+    ws = addObject(ws, 'inside-Shop', 'container', 'Orders')
+    ws = ensureViewInside(ws, 'Web')
+    ws = addObject(ws, 'inside-Web', 'component', 'Checkout')
+    ws = { ...ws, model: { ...ws.model, connections: [{ id: 'c1', from: 'Checkout', to: 'Orders' }, { id: 'c2', from: 'Checkout', to: 'Payments' }] } }
+    ws = openView(ws, 'inside-Web')
+    // The boundary of the shop goes around Checkout's frame and Orders, and so over Payments.
+    const positions = { Checkout: { x: 40, y: 40 }, Orders: { x: 700, y: 600 }, Payments: { x: 700, y: 40 } }
+    ws = { ...ws, views: ws.views.map((view) => (view.id === 'inside-Web' ? { ...view, positions } : view)) }
+    expect(enclosingOf(ws, 'inside-Web')).toMatchObject({ members: ['Orders'] })
+    const handle = sessions.open({ base: ws }) as number
+    sessions.set(handle, { view: 'inside-Web' })
+    const larger = { x: 700, y: 40, width: 300, height: 240 }
+    expect(sessions.resize(handle, 'Payments', larger, undefined, client.measure)).toEqual({ box: larger, resized: true })
+    const { workspace } = sessions.shown(handle)
+    const opened = { workspace, view: workspace.views.find((view) => view.id === 'inside-Web')! }
+    expect(resizedCard(opened, 'Payments', larger, coreFitting(core, client.measure)).event).toBeDefined()
     sessions.free(handle)
   })
 })

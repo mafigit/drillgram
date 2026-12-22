@@ -5,6 +5,7 @@ import { xmiClassifier } from './xmiClass'
 import { connectionHasOnly, hasOnly } from './xmiParts'
 import { metaclassHref, xmlName } from './xmiWrite'
 import type { XmiContext, XmiNode } from './xmiWrite'
+import { ownOf } from '../own'
 
 // Profiles in XMI 2.5.1 (UML 15/15, on #36), what diagram/xmi.ts writes of them for every view:
 //
@@ -238,7 +239,7 @@ export function planProfiles(diagram: Diagram, boxes: readonly DiagramElement[],
       const stereotypes = element.uml?.stereotypes ?? []
       return stereotypes.map((name, at) => {
         const id = `${element.id}.stereotype.${at + 1}`
-        const values = Object.entries(element.uml?.taggedValues?.[name] ?? {})
+        const values = Object.entries(ownOf(element.uml?.taggedValues, name) ?? {})
         // The stereotype a name means: of a profile, one that extends what the box is written as.
         const candidates = planned.flatMap((profile) => profile.stereotypes.filter((s) => !s.free && (s.given ?? s.name) === name).map((stereotype) => ({ profile, stereotype })))
         for (const { profile, stereotype } of candidates) {

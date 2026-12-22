@@ -6,6 +6,7 @@ import { isViewNotation } from '../uml/model'
 import type { DrawnBox } from '../diagram/model'
 import type { ViewNotation } from '../uml/model'
 import type { SysmlOrigin } from './model'
+import { tableOf } from '../own'
 
 /** What a SysML view is in the text: a usage, `view v`, or a definition, `view def V`. */
 export const SYSML_VIEW_METACLASSES = ['ViewUsage', 'ViewDefinition'] as const
@@ -73,13 +74,13 @@ export interface SysmlDiagramView {
 // --- the notation: a rendering, else a standard view definition; the general view where none fits.
 
 /** The notations the standard renderings stand for (`Views::asTreeDiagram`). */
-const RENDER_NOTATION: Readonly<Record<string, string>> = {
+const RENDER_NOTATION: Readonly<Record<string, string>> = tableOf({
   asTreeDiagram: 'sysmlGeneral',
   asInterconnectionDiagram: 'sysmlInterconnection',
-}
+})
 
 /** The notations the standard view definitions stand for, by their names and short names (`StandardViewDefinitions`). */
-const VIEW_DEF_NOTATION: Readonly<Record<string, string>> = {
+const VIEW_DEF_NOTATION: Readonly<Record<string, string>> = tableOf({
   GeneralView: 'sysmlGeneral',
   gv: 'sysmlGeneral',
   InterconnectionView: 'sysmlInterconnection',
@@ -90,7 +91,7 @@ const VIEW_DEF_NOTATION: Readonly<Record<string, string>> = {
   stv: 'sysmlStateTransition',
   SequenceView: 'sysmlSequence',
   sv: 'sysmlSequence',
-}
+})
 
 /** How a fresh text says a notation: a rendering of the standard library, else a standard view definition as the type. */
 const NOTATION_RENDER: Readonly<Record<string, string>> = { sysmlInterconnection: 'Views::asInterconnectionDiagram' }

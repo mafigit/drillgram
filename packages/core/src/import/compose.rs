@@ -78,16 +78,12 @@ fn node_text(yaml: &Yaml, node: NodeId) -> String {
     }
 }
 
-/// `all.services[name]`: none for `undefined`, and for what is neither an object nor null.
+/// `ownOf(all.services, name)`: none for `undefined`, and for what is neither an object nor null.
 fn service_of(values: &Values, services: &Js, name: &str) -> Option<Js> {
     if let Some(items) = values.list(services) {
         return items.get(array_index(name)? as usize).cloned();
     }
-    let found = values.object(services).and_then(|all| all.get(name));
-    // Every object has a prototype, which reads as a service that says nothing.
-    found
-        .cloned()
-        .or_else(|| (name == "__proto__").then_some(Js::Null))
+    values.object(services)?.get(name).cloned()
 }
 
 fn service(values: &Values, name: &str, line: usize, value: &Js) -> Service {

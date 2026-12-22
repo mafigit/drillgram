@@ -76,12 +76,12 @@ async function bringInteraction(at: Importing, diagram: Diagram, signal?: AbortS
   // The interaction the open view draws: when the import goes into it, it stays open, though the
   // interactions the file's refs name come as sequence diagrams of their own beside it (#43).
   const open = view.interaction
-  const drawnBefore = open === undefined ? undefined : workspace.interactions?.[open]
+  const drawnBefore = open === undefined ? undefined : ownOf(workspace.interactions, open)
   signal?.throwIfAborted()
   const saved = at.apply({ type: 'diagramImported', view: view.id, diagram }, signal)
   if (at.stored() === was) throw new Error('Nothing of this sequence diagram could be brought here.')
   const now = at.opened().workspace
-  const into = open !== undefined && now.interactions?.[open] !== drawnBefore
+  const into = open !== undefined && ownOf(now.interactions, open) !== drawnBefore
   const made = into ? undefined : now.views.find((v) => !before.has(v.id) && v.interaction !== undefined)
   if (made) await at.navigate(made.id)
   if (saved && !(await saved)) throw new Error('Drillgram could not save the imported diagram.')

@@ -978,7 +978,7 @@ history or its log, and no undo brings one back.
   where the engine's routes put them, what is shown first.
 - **One kind of thing is selected at a time.** The web has three places for it (Vue Flow's cards,
   `chosenLine`, `selectedItem`) and lets go of the others when one is chosen, by a rubber band and
-  with Shift or Ctrl too (J189). What is not on the open view is left out of a selection.
+  with Shift or Ctrl too (J190). What is not on the open view is left out of a selection.
 - **Another view**: no camera (`null`) until the client fits or sets one, as the web fits every view
   it opens; where the reader left it is `left`. Cards both views show stay selected, the rest lets go.
 - **The workspace or the lens changes**: the camera stays; what the view shows no more leaves the
@@ -1151,10 +1151,11 @@ The answer is the view that is open then and, for all but Compose, the report.
   a name), it asks as the reference's sessions without a page do: whether the room it needs fits in it.
 - **`{unported}`** besides what the readers leave: a card whose text the core's layout does not
   take, and more cards than the engine is asked for.
-- **A box may be named as what every JavaScript object has** (`toString`, `__proto__`). On an
-  import's way the reference asks its records and tables for what is their own (`ownOf`, `tableOf`,
-  `packages/model/src/own.ts`), so such a name is one like any other, in the texts too. Outside it
-  some look-ups still ask a plain object (dragging a card stuck on another, OCL).
+- **A box may be named as what every JavaScript object has** (`toString`, `__proto__`). The
+  reference asks its records and tables for what is their own and writes such a key as one of the
+  record's own (`ownOf`, `tableOf`, `put`, `packages/model/src/own.ts`), so such a name is one like
+  any other: in an import, in every change, on the canvas and in OCL. `js::inherited` is left for
+  a metaclass, which such a name never is.
 - **A port on a box that stands in or on that port** would be a part of itself. `validateDiagram`
   refuses it, and PlantUML's reader keeps what the text says first and counts the rest. Until
   2026-12-23 both let it through, so a log may hold it: `withPortsFreed` (`imported::read`) takes
@@ -1187,8 +1188,7 @@ the differential.
   the session stays as it was.
 - **What else is `{unported}`:** an iterator's variable with no item given to it
   (`select(a, b | …)` on one item, then `b.name`), which the reference answers in the words of a
-  TypeError; sorting by keys with no order among them; names every JavaScript object has where the
-  reference looks them up on one; UML data and interactions that are not as the model writes them.
+  TypeError; sorting by keys with no order among them; UML data and interactions that are not as the model writes them.
 
 In the seeded check hardly a sequence stops (4988 of 5000 calls compared in the worst family on 2026-12-22).
 

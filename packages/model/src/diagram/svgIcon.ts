@@ -1,3 +1,4 @@
+import { tableOf } from '../own'
 // SVG icons that people bring (#104). Such a file is untrusted, and in a shared workspace or
 // space it is somebody else's. It is sanitised once, here, into one narrow form: an allow-list of
 // elements and attributes, values of plain ASCII without quotes, angle brackets, ampersands or
@@ -179,7 +180,7 @@ function written(element: Element, root: boolean): string {
   return `<${element.name}${attributes}>${element.children.map((child) => written(child, false)).join('')}</${element.name}>`
 }
 
-const NAMED_ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
+const NAMED_ENTITIES: Record<string, string> = tableOf({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" })
 
 /** A value with XML's entities read; an entity XML does not know stays as it is written (and is then no plain value). */
 function decoded(value: string): string {

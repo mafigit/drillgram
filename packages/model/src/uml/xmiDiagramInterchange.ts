@@ -7,6 +7,7 @@ import { XMI_INTERACTION_ID, lifelineXmiId } from './xmiInteraction'
 import { STATE_MACHINE_ID } from './xmiState'
 import { UML_NAMESPACE } from './xmiWrite'
 import type { XmiContext, XmiNode } from './xmiWrite'
+import { ownOf } from '../own'
 
 // The layout of the view in XMI (#42): UML's diagram interchange (UMLDI, UML 2.5.1 Annex B, on DI
 // and DC of OMG's Diagram Definition 1.1), positions and sizes only: no styles, no labels. Written
@@ -112,11 +113,11 @@ export function umlDiagramInterchange(diagram: Diagram, context: XmiContext, wri
   const frames = [diagram.boundary, diagram.enclosing].flatMap((one) => (one ? [one] : []))
 
   // The lifelines of a sequence diagram drawn as such are their shapes, not their boxes'.
-  const lifelines = diagram.interaction && layout.lifelines ? diagram.interaction.lifelines.filter((one) => finite(layout.lifelines![one.object])) : []
+  const lifelines = diagram.interaction && layout.lifelines ? diagram.interaction.lifelines.filter((one) => finite(ownOf(layout.lifelines, one.object))) : []
   const asLifeline = new Set(lifelines.map((one) => one.object))
 
   // The shapes of the boxes, each in the shape of the box it stands in or on.
-  const boxIds = [...diagram.elements.map((one) => one.id), ...frames.map((one) => one.id)].filter((id) => !asLifeline.has(id) && finite(layout.boxes[id]) && written.has(id))
+  const boxIds = [...diagram.elements.map((one) => one.id), ...frames.map((one) => one.id)].filter((id) => !asLifeline.has(id) && finite(ownOf(layout.boxes, id)) && written.has(id))
   const shown = new Set(boxIds)
   const shapeId = (element: string) => `drillgram-shape-${element}`
   const inside = new Map<string, string>()
@@ -137,7 +138,7 @@ export function umlDiagramInterchange(diagram: Diagram, context: XmiContext, wri
   // A frame of the view UML has an element for (an activity's partition), a shape of that element.
   const groups = (diagram.frames ?? []).flatMap((frame): XmiNode[] => {
     const id = frameXmiId(frame)
-    const box = layout.boxes[frame.id]
+    const box = ownOf(layout.boxes, frame.id)
     return written.has(id) && finite(box) ? [{ tag: 'ownedElement', attributes: { 'xmi:type': 'umldi:UMLShape', 'xmi:id': shapeId(id), modelElement: id }, children: [bounds(box)] }] : []
   })
 
@@ -176,7 +177,7 @@ export function umlDiagramInterchange(diagram: Diagram, context: XmiContext, wri
   })
   const messageEdges = messagesOf(diagram.interaction?.fragments ?? []).flatMap((message): XmiNode[] => {
     const id = interactionParts.get(message.id)
-    const points = layout.messages?.[message.id]
+    const points = ownOf(layout.messages, message.id)
     if (id === undefined || !points || points.length < 2 || !asLifeline.has(message.from) || !asLifeline.has(message.to)) return []
     return [
       {

@@ -1,4 +1,4 @@
-import { SELF_MESSAGE, cardSize, diagramTitle, enclosingOf, framePorts, iconSetInWords, isCommunicationView, portPlace, portSide, stickyNotes, viewTitle } from '@drillgram/model'
+import { SELF_MESSAGE, cardSize, diagramTitle, enclosingOf, framePorts, iconSetInWords, isCommunicationView, portPlace, portSide, stickyNotes, viewTitle, ownOf } from '@drillgram/model'
 import type { BorderSide, BoxShape, DiagramLayout, DrawnBox, ElementKind, FillColour, LineColour, LineStyle, Point, SysmlConnection, SysmlElement, TableColumn, UmlConnection, UmlElement, Workspace } from '@drillgram/model'
 import type { GroupStyleLook } from '../components/canvas/groupStyles'
 import { elbow } from '../components/canvas/geometry'
@@ -192,7 +192,7 @@ export function cardsOnFrame(ws: Workspace, viewId: string, cards: readonly View
   if (!frame || sequence) return [...cards]
   const places = new Map<string, { at: Point; side: BorderSide }>()
   for (const id of framePorts(ws, viewId)) {
-    const wanted = view.positions[id]
+    const wanted = ownOf(view.positions, id)
     if (!wanted) continue
     const size = cardSize(view, id)
     const at = portPlace(frame, size, wanted)
@@ -290,7 +290,7 @@ export function drawnViewOf(ws: Workspace, viewId: string, input: SceneInput): D
     lines,
     lifelines: Object.fromEntries(
       laid.lifelines.flatMap((lifeline) => {
-        const head = laid.cards[lifeline.id]
+        const head = ownOf(laid.cards, lifeline.id)
         return head ? [[lifeline.id, { x: head.x, y: head.y, width: head.width, height: Math.max(head.height, lifeline.bottom - head.y) }]] : []
       }),
     ),

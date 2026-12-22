@@ -170,12 +170,6 @@ fn tagged_value(applied: &[Applied]) -> Result<Vec<Hint>, Fault> {
                 None => format!("which has no tag {tag_name}"),
                 Some(tag) => {
                     let kind = text(tag, "type").unwrap_or_default();
-                    // The reference finds a function of every object where it looks for a pattern.
-                    if js::inherited(kind) {
-                        return Err(Fault::Unported(
-                            "a tag whose type the hints cannot read".into(),
-                        ));
-                    }
                     if literal_of(kind, js::trim(&value)) != Some(false) {
                         continue;
                     }

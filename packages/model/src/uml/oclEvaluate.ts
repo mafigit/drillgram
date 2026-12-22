@@ -1,4 +1,5 @@
 import type { OclCollectionKind, OclExpression } from './ocl'
+import { put } from '../own'
 
 // The evaluator of OCL 2.4 (UML 10/15), for the expressions `ocl.ts` reads. Pure, and it never
 // throws: what cannot be worked out is `invalid` (`OclInvalid`), with the reason in words.
@@ -247,7 +248,7 @@ function evaluate(expression: OclExpression, frame: Frame, world: OclWorld): Ocl
     }
     case 'tuple': {
       const parts: Record<string, OclValue> = {}
-      for (const part of expression.parts) parts[part.name] = recur(part.value)
+      for (const part of expression.parts) put(parts, part.name, recur(part.value))
       return new OclTuple(parts)
     }
   }
@@ -486,7 +487,7 @@ function iterate(source: OclCollection | OclInvalid, expression: Extract<OclExpr
   /** The body for one element, or for several variables at once. */
   const body = (values: readonly OclValue[], extra: Bound = {}) => {
     const bound: Record<string, OclValue> = { ...frame.variables, ...extra }
-    names.forEach((name, at) => (bound[name] = values[at]!))
+    names.forEach((name, at) => put(bound, name, values[at]!))
     const implicit = names.length === 0 ? [values[0]!, ...frame.implicit] : frame.implicit
     return evaluate(expression.body, { variables: bound, implicit }, world)
   }

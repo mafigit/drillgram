@@ -1,5 +1,5 @@
 import { plainLines } from '../lib/markdown'
-import { LINE_COLOURS, METACLASS_SHAPE, constraintText, instanceTitle, isControlNode, isInstance, isPort, isInterconnectionJunction, junctionTitle, portNameOutside, printAttribute, printOperation, printSlot, sysmlSign, sysmlCompartmentsOf, sysmlSubjectFrame, sysmlTitle, typedName, vertexSize } from '@drillgram/model'
+import { LINE_COLOURS, METACLASS_SHAPE, constraintText, instanceTitle, isControlNode, isInstance, isPort, isInterconnectionJunction, junctionTitle, portNameOutside, printAttribute, printOperation, printSlot, sysmlSign, sysmlCompartmentsOf, sysmlSubjectFrame, sysmlTitle, typedName, vertexSize, ownOf } from '@drillgram/model'
 import type { ElementKind, LineColour, Point, SysmlConnection, SysmlElement, UmlConnection, UmlElement } from '@drillgram/model'
 import { codeBadge, isAbstractCode } from '../components/canvas/codeLanguages'
 import { LIFTED_DASHES, LINE_DASHES } from '../components/canvas/lineStyles'
@@ -1065,7 +1065,7 @@ const MEANING = { line: 14, most: 6 }
 /** The key's entries, each with its sign, its words and the lines of its meaning. */
 function keyEntries(scene: Scene, measure: Measure) {
   return keyList(scene.key).map((entry) => {
-    const meaning = scene.meanings?.[entry.id]
+    const meaning = ownOf(scene.meanings, entry.id)
     return { ...entry, meaning: meaning ? wrap(meaning, MEANING_WIDTH, MEANING.most, FONT.meaning, measure) : [] }
   })
 }

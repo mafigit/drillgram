@@ -1,9 +1,10 @@
+import { tableOf } from '../own'
 // The colours CSS names (CSS Color Module Level 4, "Named colors"), by their names in lower case:
 // what other tools' texts give a colour as (PlantUML's #LightBlue, Mermaid's fill:lightgreen, D2's
 // fill: honeydew). Facts of the standard, listed in our own file.
 
 /** Each named colour of CSS as `#rrggbb`, by its name in lower case. */
-export const CSS_COLOURS: Readonly<Record<string, string>> = {
+export const CSS_COLOURS: Readonly<Record<string, string>> = tableOf({
   aliceblue: '#f0f8ff', antiquewhite: '#faebd7', aqua: '#00ffff', aquamarine: '#7fffd4', azure: '#f0ffff', beige: '#f5f5dc',
   bisque: '#ffe4c4', black: '#000000', blanchedalmond: '#ffebcd', blue: '#0000ff', blueviolet: '#8a2be2', brown: '#a52a2a',
   burlywood: '#deb887', cadetblue: '#5f9ea0', chartreuse: '#7fff00', chocolate: '#d2691e', coral: '#ff7f50',
@@ -32,7 +33,7 @@ export const CSS_COLOURS: Readonly<Record<string, string>> = {
   springgreen: '#00ff7f', steelblue: '#4682b4', tan: '#d2b48c', teal: '#008080', thistle: '#d8bfd8', tomato: '#ff6347',
   turquoise: '#40e0d0', violet: '#ee82ee', wheat: '#f5deb3', white: '#ffffff', whitesmoke: '#f5f5f5', yellow: '#ffff00',
   yellowgreen: '#9acd32',
-}
+})
 
 /**
  * A colour as `#rgb`, `#rrggbb` or `#rrggbbaa`: a name of CSS (`LightBlue`), `rgb(255, 0, 0)` or

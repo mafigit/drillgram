@@ -1,4 +1,5 @@
 import type { Point, Workspace } from './workspace'
+import { ownOf } from '../own'
 
 // Comments (J17): what people say about a diagram, pinned to a place on it or to a card. They
 // are kept in the workspace's log like its changes, but they are no change of the diagram: undo,
@@ -91,6 +92,6 @@ export function applyComment(threads: readonly CommentThread[], event: CommentEv
 /** Where a thread's pin is on its diagram: on its card, where that card is now; else where it was placed. */
 export function threadPlace(thread: CommentThread, ws: Workspace): Point {
   const card = thread.card
-  const position = card && ws.views.find((view) => view.id === thread.view)?.positions[card.object]
+  const position = card && ownOf(ws.views.find((view) => view.id === thread.view)?.positions, card.object)
   return position && card ? { x: position.x + card.offset.x, y: position.y + card.offset.y } : thread.at
 }

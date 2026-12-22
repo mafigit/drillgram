@@ -1,4 +1,4 @@
-import { readWorkspaceFile, WorkspaceFileError, workspaceFileName, writeWorkspaceFile } from '@drillgram/model'
+import { readWorkspaceFile, tableOf, WorkspaceFileError, workspaceFileName, writeWorkspaceFile } from '@drillgram/model'
 import type { LogEntry } from '@drillgram/model'
 import { heldAlready, LONG_AGO, NO_STAR, openedNow, starOf } from './browserServer'
 import type { Answer } from './browserServer'
@@ -164,7 +164,9 @@ export function folderServer(folder: FolderHandle, storage: IDBFactory = indexed
   }
 
   async function marks(): Promise<Record<string, Mark>> {
-    return ((await got((await database()).transaction(PLACE).objectStore(PLACE).get(MARKS))) as Record<string, Mark> | undefined) ?? {}
+    const kept = (await got((await database()).transaction(PLACE).objectStore(PLACE).get(MARKS))) as Record<string, Mark> | undefined
+    // By the files' names, which may be any: a file put into the folder may be named `constructor`.
+    return tableOf(kept ?? {})
   }
   async function keepMarks(all: Record<string, Mark>): Promise<void> {
     await got((await database()).transaction(PLACE, 'readwrite').objectStore(PLACE).put(all, MARKS))

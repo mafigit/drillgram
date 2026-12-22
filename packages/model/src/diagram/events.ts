@@ -1,4 +1,4 @@
-import { ownOf } from '../own'
+import { ownOf, put } from '../own'
 import { moveSysmlView, setSysmlView, withSysmlViewData } from '../sysml/views'
 import type { SysmlView, SysmlViewChange, SysmlViewFiltered } from '../sysml/views'
 import { exampleNamed, exampleWorkspace } from './catalogue'
@@ -418,8 +418,8 @@ const LOADS: ReadonlySet<WorkspaceEvent['type']> = new Set(['exampleLoaded', 'ex
 function meanKeyEntry(ws: Workspace, entry: string, meaning: string | undefined): Workspace {
   const said = meaning?.trim().slice(0, MAX_KEY_MEANING)
   const meanings = { ...ws.key?.meanings }
-  if ((said || undefined) === meanings[entry]) return ws
-  if (said) meanings[entry] = said
+  if ((said || undefined) === ownOf(meanings, entry)) return ws
+  if (said) put(meanings, entry, said)
   else delete meanings[entry]
   const { key: _old, ...rest } = ws
   return Object.keys(meanings).length === 0 ? rest : { ...rest, key: { meanings } }

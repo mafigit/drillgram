@@ -1045,16 +1045,8 @@ impl<'w> Host<'w> {
         if let Some(tag) = tag {
             let given = uml
                 .and_then(|uml| uml.get("taggedValues"))
-                .map(|all| match all.get(&stereotype.name) {
-                    None if js::inherited(&stereotype.name) => Err(limits::INHERITED),
-                    values => Ok(values),
-                })
-                .transpose()?
-                .flatten()
+                .and_then(|all| all.get(&stereotype.name))
                 .and_then(|values| text(values, name));
-            if given.is_none() && js::inherited(name) {
-                return Err(limits::INHERITED);
-            }
             return Ok(match given.or_else(|| text(tag, "defaultValue")) {
                 Some(said) => literal_value(said, text(tag, "type"), None),
                 None => Value::Null,

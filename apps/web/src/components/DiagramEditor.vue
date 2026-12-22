@@ -1781,7 +1781,7 @@ let clickedEdge: { id: string; x: number; y: number; at: number } | undefined
 // A line to the opened box's frame is no line of Vue Flow's: it is chosen here when pressed, and
 // pointed at while the pointer is over it. A card selected, or the canvas pressed, lets it go.
 // And a line chosen lets the cards go and an item, with Ctrl or Shift held too: one kind of thing is
-// selected at a time, the one Delete deletes (J189).
+// selected at a time, the one Delete deletes (J190).
 const chosenLine = ref<string>()
 const pointedFrameLine = ref<string>()
 function onEdgesChange(changes: EdgeChange[]) {
@@ -2586,10 +2586,10 @@ function notesAlong(moved: readonly { id: string; position: Point }[]) {
   const dragged = new Set(moved.map((card) => card.id))
   const along = new Map<string, Point>()
   for (const card of moved) {
-    const from = view.value.positions[card.id]
+    const from = ownOf(view.value.positions, card.id)
     if (!from) continue
     for (const note of notesOn(view.value, card.id)) {
-      const at = view.value.positions[note]
+      const at = ownOf(view.value.positions, note)
       if (at && !dragged.has(note)) along.set(note, { x: at.x + card.position.x - from.x, y: at.y + card.position.y - from.y })
     }
   }
@@ -3059,7 +3059,7 @@ const framePortPlaces = computed(() => {
   const found = new Map<string, { at: Point; side: BorderSide }>()
   if (!frame || sequence.value) return found
   for (const id of onFrame.value) {
-    const wanted = view.value.positions[id]
+    const wanted = ownOf(view.value.positions, id)
     if (!wanted) continue
     const size = cardSize(view.value, id)
     const at = portPlace(frame, size, wanted)
@@ -3268,7 +3268,7 @@ function obstaclesFor(font: number, least: number): Box[] {
   return [...farObstacles.value, ...badges, ...canvasPanels.value]
 }
 // A chosen line that is drawn no more (undone, deleted, hidden, inside a box opened) is let go, as a
-// card is: brought back it is not selected again, and Delete does not take it (J189).
+// card is: brought back it is not selected again, and Delete does not take it (J190).
 watch([links, boundaryLinks], ([lines, frameLines]) => {
   const id = chosenLine.value
   if (id !== undefined && !lines.some((line) => line.id === id) && !frameLines.some((line) => frameLabelId(line.key) === id)) chosenLine.value = undefined
@@ -3868,7 +3868,7 @@ let travelEnd: ReturnType<typeof setTimeout> | undefined
 /** Whether a card stands on both views, at another place or with another size. */
 function movesCards(before: typeof view.value, after: typeof view.value): boolean {
   return Object.entries(before.positions).some(([id, was]) => {
-    const now = after.positions[id]
+    const now = ownOf(after.positions, id)
     if (!now) return false
     const [a, b] = [cardSize(before, id), cardSize(after, id)]
     return was.x !== now.x || was.y !== now.y || a.width !== b.width || a.height !== b.height

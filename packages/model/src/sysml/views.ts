@@ -16,6 +16,7 @@ import type { DrawnBox } from '../diagram/model'
 import type { ModelObject, View, Workspace } from '../diagram/workspace'
 import type { SysmlSource } from './model'
 import type { SysmlDiagramView, SysmlUndecided, SysmlView, SysmlViewMetaclass } from './viewData'
+import { ownOf, put } from '../own'
 
 export * from './viewData'
 
@@ -59,7 +60,7 @@ export function sysmlViewsOf(ws: Workspace, of: View, wanted: ReadonlySet<string
     const owner = fromSource(view) && view.sysml?.moved !== true ? ownerInText(view) : ofScope(view)
     const exposes = Object.keys(view.positions).filter((id) => wanted.has(id))
     const places: Record<string, DrawnBox> = {}
-    for (const id of exposes) places[id] = { ...view.positions[id]!, ...(ownSize(objects.get(id)) ?? cardSize(view, id)) }
+    for (const id of exposes) put(places, id, { ...view.positions[id]!, ...(ownSize(objects.get(id)) ?? cardSize(view, id)) })
     written.push({
       view,
       one: {
@@ -119,14 +120,14 @@ function withCards(ws: Workspace, view: View, exposes: readonly string[], places
   const bottom = Math.max(0, ...Object.values(places).map((place) => (place.y ?? 0) + (place.height ?? CARD.height)))
   for (const id of exposes) {
     if (Object.hasOwn(positions, id) || !objects.has(id)) continue
-    const place = places[id]
-    if (place?.x !== undefined && place.y !== undefined) positions[id] = { x: place.x, y: place.y }
+    const place = ownOf(places, id)
+    if (place?.x !== undefined && place.y !== undefined) put(positions, id, { x: place.x, y: place.y })
     else {
-      positions[id] = { x: 40 + (free % 4) * (CARD.width + 100), y: (bottom > 0 ? bottom + 80 : 40) + Math.floor(free / 4) * (CARD.height + 60) }
+      put(positions, id, { x: 40 + (free % 4) * (CARD.width + 100), y: (bottom > 0 ? bottom + 80 : 40) + Math.floor(free / 4) * (CARD.height + 60) })
       free++
     }
     const own = ownSize(objects.get(id))
-    if (own === undefined && place?.width !== undefined && place.height !== undefined && (place.width !== CARD.width || place.height !== CARD.height)) sizes[id] = { width: place.width, height: place.height }
+    if (own === undefined && place?.width !== undefined && place.height !== undefined && (place.width !== CARD.width || place.height !== CARD.height)) put(sizes, id, { width: place.width, height: place.height })
   }
   const shown = new Set(view.connections)
   const connections = [...view.connections, ...ws.model.connections.filter((c) => !shown.has(c.id) && Object.hasOwn(positions, c.from) && Object.hasOwn(positions, c.to)).map((c) => c.id)]

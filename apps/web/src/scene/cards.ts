@@ -153,7 +153,7 @@ export function cardsOfView(ws: Workspace, viewId: string, reader: CardsReader, 
     return group && tag ? { group: group.name, tag: tag.name, colour: tagColour(group, tag.id) } : undefined
   }
   // An inline interaction (J116): its messages, a line each, by the names of the lifelines' boxes.
-  const inlineLinesOf = (interaction: string | undefined) => inlineMessageLines(interaction === undefined ? undefined : ws.interactions?.[interaction], (id: string) => names.get(id) ?? id)
+  const inlineLinesOf = (interaction: string | undefined) => inlineMessageLines(interaction === undefined ? undefined : ownOf(ws.interactions, interaction), (id: string) => names.get(id) ?? id)
   return ws.model.objects
     .filter((object) => Object.hasOwn(view.positions, object.id) && !(reader.notesHidden && isStickyNote(object)) && !reader.hidden.has(object.id))
     .map(
@@ -161,8 +161,8 @@ export function cardsOfView(ws: Workspace, viewId: string, reader: CardsReader, 
         id: object.id,
         // As a sequence diagram (J97) the cards stand where the sequence puts them, and stay there;
         // a lifeline's head (J107) where its column is, dragged only to another column.
-        position: { ...(laid.sequence?.[object.id] ?? laid.interaction?.[object.id] ?? laid.timing?.[object.id] ?? view.positions[object.id]!) },
-        ...(laid.sequence?.[object.id] && { draggable: false as const }),
+        position: { ...(ownOf(laid.sequence, object.id) ?? ownOf(laid.interaction, object.id) ?? ownOf(laid.timing, object.id) ?? view.positions[object.id]!) },
+        ...(ownOf(laid.sequence, object.id) && { draggable: false as const }),
         // Most cards are CARD; one that "Arrange" made larger for its connections has its own.
         ...cardSize(view, object.id),
         // A sticky note lies over the cards; a port over its box's border (J109).

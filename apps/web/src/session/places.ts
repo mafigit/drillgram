@@ -94,7 +94,7 @@ export function freePlaceNear(opened: Opened, engine: LayoutEngine | undefined, 
 
 /** Where a card stands with another size: where it is if it keeps its gap there, else the nearest free place. */
 export function placeForSize({ view }: Opened, engine: LayoutEngine | undefined, objectId: string, size: Size): Point | undefined {
-  const here = view.positions[objectId]
+  const here = ownOf(view.positions, objectId)
   if (!here || !engine) return undefined
   try {
     const { x, y } = engine.snap({
@@ -159,7 +159,7 @@ export function frameStaysClear(opened: Opened, objectId: string, place: Point, 
 
 /** Whether a card may have this size at its place: clear of the opened box's frame and of frames it does not stand in. */
 export function fitsAt(opened: Opened, id: string, size: Size): boolean {
-  const at = opened.view.positions[id]
+  const at = ownOf(opened.view.positions, id)
   return at !== undefined && frameStaysClear(opened, id, at, size) && groupFramesStayClear(opened.view, { [id]: { ...at, ...size } }, stickyNotes(opened.workspace))
 }
 

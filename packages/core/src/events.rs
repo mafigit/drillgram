@@ -11,8 +11,8 @@ use crate::event::{self, Applied, NotApplied};
 use crate::model::Workspace;
 use crate::{
     constraint, decisions, examples, frames, gather, hints, icons, imported, imported_interactions,
-    inherited, interactions, js, key, loaded, nesting, opened, overview, profile, sysml_views,
-    tags, timing, uml,
+    inherited, interactions, key, loaded, nesting, opened, overview, profile, sysml_views, tags,
+    timing, uml,
 };
 
 /// The kinds of event the core applies as the reference does. The rest is listed by the ratchet
@@ -151,12 +151,6 @@ pub fn apply_event<'a>(ws: &'a Workspace, event: &Value) -> Applied<Cow<'a, Work
                 Some(_) => return Err(NotApplied::Odd("meaning is no text".into())),
             };
             let entry = text("entry")?;
-            // `meanings[entry]` finds what every object has (`toString`), and `__proto__` is no key.
-            if js::inherited(entry) {
-                return Err(NotApplied::Unported(
-                    "a meaning of an entry named as what every object has".into(),
-                ));
-            }
             key::mean_key_entry(ws, entry, meaning)
         }
         // The changes of tags make the groups of tags themselves: none to keep from before.

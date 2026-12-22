@@ -2,6 +2,7 @@ import { isSysmlToken, isTrivia, printSysml } from './cst'
 import { parseSysml } from './document'
 import type { SysmlChild, SysmlNode, SysmlToken } from './cst'
 import type { SysmlTextDocument, SysmlTextElement, SysmlTextReference } from './document'
+import { tableOf } from '../../own'
 
 // The filters of SysML v2's views and imports evaluated (SysML 8/10): `expose Vehicle::**[@Safety];`
 // and a view's `filter @Safety and (as Safety).isMandatory;` decide which of the elements it exposes
@@ -42,7 +43,7 @@ class Undecided extends Error {}
 
 // --- SysML's metaclasses, each with the ones it specializes directly (SysML 2.0, its abstract syntax).
 
-const GENERAL: Readonly<Record<string, readonly string[]>> = {
+const GENERAL: Readonly<Record<string, readonly string[]>> = tableOf({
   Namespace: ['Element'],
   Package: ['Namespace'],
   LibraryPackage: ['Package'],
@@ -122,7 +123,7 @@ const GENERAL: Readonly<Record<string, readonly string[]>> = {
   ViewDefinition: ['PartDefinition'],
   RenderingDefinition: ['PartDefinition'],
   MetadataDefinition: ['ItemDefinition'],
-}
+})
 
 /** Whether a metaclass is SysML's or KerML's as a filter names it. */
 const isMetaclassName = (name: string) => name === 'Element' || Object.hasOwn(GENERAL, name)

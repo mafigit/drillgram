@@ -26,7 +26,7 @@ function regionOf(view: View, objectId: string): string | undefined {
 export function stateDiagramOfView(ws: Workspace, viewId: string): Diagram | undefined {
   const view = ws.views.find((each) => each.id === viewId)
   if (!view || view.flow || view.notation !== 'umlState') return undefined
-  const placed = (on: View, id: string) => on.positions[id] !== undefined
+  const placed = (on: View, id: string) => Object.hasOwn(on.positions, id)
   const elements: DiagramElement[] = []
   const written = new Set<string>()
   const write = ({ parent: _parent, icons: _icons, sources: _sources, tags: _tags, ...rest }: ModelObject, inside?: string, region?: string) => {

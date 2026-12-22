@@ -301,23 +301,9 @@ fn entity(name: &str) -> Option<String> {
         "gt" => ">",
         "quot" => "\"",
         "apos" => "'",
-        // The reference looks a name up on an object, which has these from `Object.prototype`: what
-        // comes out is the source of the function.
-        "constructor" => return Some(function("Object")),
-        "hasOwnProperty"
-        | "isPrototypeOf"
-        | "propertyIsEnumerable"
-        | "toLocaleString"
-        | "toString"
-        | "valueOf" => return Some(function(name)),
         _ => return None,
     };
     Some(read.to_string())
-}
-
-/// What a built-in function says of itself as a text.
-fn function(name: &str) -> String {
-    format!("function {name}() {{ [native code] }}")
 }
 
 /// `parse`: the first element of an XML text with all inside it, read leniently.

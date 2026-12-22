@@ -270,7 +270,7 @@ function shownView(before: Workspace, after: Workspace, view: View): View {
   let sizes = view.sizes
   if (effectiveNotation(after, view.id) === 'sysmlInterconnection') {
     const newNotation = was === undefined || effectiveNotation(before, view.id) !== 'sysmlInterconnection'
-    const right = () => Math.max(0, ...Object.entries(positions).map(([id, at]) => at.x + (sizes?.[id]?.width ?? 0))) + 200
+    const right = () => Math.max(0, ...Object.entries(positions).map(([id, at]) => at.x + (ownOf(sizes, id)?.width ?? 0))) + 200
     const byId = new Map(after.model.objects.map((o) => [o.id, o]))
     /** A copy new here: it, its owner on the view or the view to the notation. */
     const arriving = (object: ModelObject) =>

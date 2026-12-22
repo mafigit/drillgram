@@ -454,9 +454,6 @@ impl<'a> Evaluation<'a> {
             Named::Metaclass(wanted) => {
                 let own = self.metaclass();
                 if cast {
-                    if own != wanted && js::inherited(own) {
-                        return Err(Stop::Thrown);
-                    }
                     return Ok(if specializes_metaclass(own, &wanted) {
                         Value::Metaclass(own.to_string())
                     } else {

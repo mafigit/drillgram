@@ -6,6 +6,7 @@ import type { InteractionLayout } from '../uml/interactionLayout'
 import type { Diagram, ReferredInteraction } from '../diagram/model'
 import type { SysmlTree, SysmlTreeNode } from './tree'
 import type { Workspace } from '../diagram/workspace'
+import { ownOf } from '../own'
 
 // The sequence view of SysML v2 (SysML 7/10), based on OMG SysML 2.0: an interaction of the
 // workspace (`Workspace.interactions`, as UML's sequence diagram has one, J107) drawn by a view in
@@ -179,7 +180,7 @@ export function sysmlSequencesOf(ws: Workspace, boxes: ReadonlySet<string>): Rec
   for (const view of ws.views) {
     const id = view.interaction
     if (view.notation !== SYSML_SEQUENCE || id === undefined || Object.hasOwn(found, id)) continue
-    const interaction = ws.interactions?.[id]
+    const interaction = ownOf(ws.interactions, id)
     if (interaction === undefined || interaction.lifelines.length === 0 || !interaction.lifelines.every((lifeline) => boxes.has(lifeline.object))) continue
     const objects = interaction.lifelines.map((lifeline) => ws.model.objects.find((object) => object.id === lifeline.object)!)
     const messages = interactionMessages(interaction).map(({ gate: _gate, connection: _connection, ...message }) => message)

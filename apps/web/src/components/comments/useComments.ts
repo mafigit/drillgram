@@ -1,6 +1,6 @@
 import { computed, ref, watch } from 'vue'
 import type { ComputedRef } from 'vue'
-import { threadPlace } from '@drillgram/model'
+import { threadPlace, ownOf } from '@drillgram/model'
 import type { CommentThread, Point, View, Workspace } from '@drillgram/model'
 import type { Sharing } from '../../collab/sharing'
 import { keepName, keptName } from '../../collab/name'
@@ -79,7 +79,7 @@ export function useComments(store: WorkspaceStore, workspace: ComputedRef<Worksp
     openThread,
     place(at, screen, card) {
       placing.value = false
-      const position = card === undefined ? undefined : view.value.positions[card]
+      const position = card === undefined ? undefined : ownOf(view.value.positions, card)
       const on = card !== undefined && position ? { object: card, offset: { x: at.x - position.x, y: at.y - position.y } } : undefined
       opened.value = { screen, draft: { at, ...(on && { card: on }) } }
     },

@@ -14,6 +14,7 @@ import { generalizationChain } from './instanceSpecifications'
 import { interactionOfRef } from './interactionOverview'
 import type { ConstraintCall, ConstraintContext, ConstraintResult } from './oclCheck'
 import type { DeclaredContext } from './oclDefinitions'
+import { ownOf } from '../own'
 
 // The constraints that run where a sequence diagram's messages reach an object of an object
 // diagram (#42, #43): the pre- and postconditions and bodies of an operation at its calls, an
@@ -285,7 +286,7 @@ export function callChecks(ws: Workspace, declarations: readonly DeclaredContext
     return changed
   }
   const referredChanges = (fragment: CombinedFragment, interaction: Interaction, seen: Set<string>): Set<string> => {
-    const referred = fragment.interaction === undefined ? undefined : ws.interactions?.[fragment.interaction]
+    const referred = fragment.interaction === undefined ? undefined : ownOf(ws.interactions, fragment.interaction)
     if (referred && !seen.has(fragment.interaction!)) return changedIn(referred.fragments, referred, new Set([...seen, fragment.interaction!]))
     return new Set(coveredLifelines(interaction, fragment).filter((id) => instances.objects.has(id)))
   }
@@ -347,7 +348,7 @@ export function callChecks(ws: Workspace, declarations: readonly DeclaredContext
    * runs inside, at that message.
    */
   const gatesInto = (fragment: CombinedFragment, interaction: Interaction): Map<string, Message> => {
-    const referred = fragment.interaction === undefined ? undefined : ws.interactions?.[fragment.interaction]
+    const referred = fragment.interaction === undefined ? undefined : ownOf(ws.interactions, fragment.interaction)
     const formal = new Set(referred ? interactionMessages(referred).flatMap((one) => (one.gate && one.gate.ref === undefined && one.gate.end === 'from' ? [one.gate.name] : [])) : [])
     const bound = new Map<string, Message>()
     for (const one of interactionMessages(interaction)) {
@@ -568,7 +569,7 @@ export function callChecks(ws: Workspace, declarations: readonly DeclaredContext
           // Walked into in place, on this state (#44), unless it refers back to one it is in, or to
           // none; the messages into it through its gates bound to those inside (#45).
           const text = fragment.text ?? ''
-          const referred = fragment.interaction === undefined ? undefined : ws.interactions?.[fragment.interaction]
+          const referred = fragment.interaction === undefined ? undefined : ownOf(ws.interactions, fragment.interaction)
           if (referred && !stack.includes(fragment.interaction!)) {
             state = run(fragment.interaction!, referred, state, [...stack, fragment.interaction!], [...via, { interaction: interactionId, fragment: fragment.id, text }], gatesInto(fragment, interaction))
             continue

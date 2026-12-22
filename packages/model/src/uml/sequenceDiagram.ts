@@ -10,6 +10,7 @@ import { interactionNotation, isInteractionNotation } from './interactionViews'
 import { interactionOfRef, isInteractionNode } from './interactionOverview'
 import { addStateChange, addTimeConstraint, setTimelineStyle, timeConstraintText } from './timing'
 import type { InteractionNotation } from './interactionViews'
+import { ownOf } from '../own'
 
 // The views of an interaction: a UML sequence diagram (J107) and a communication diagram (J112),
 // each an added view that names an interaction of the workspace (`View.interaction`,
@@ -31,7 +32,7 @@ const withInteraction = (ws: Workspace, id: string, interaction: Interaction): W
 /** The interaction a view shows; none for a view of no interaction. */
 export function interactionOfView(ws: Workspace, viewId: string): Interaction | undefined {
   const id = findView(ws, viewId)?.interaction
-  return id === undefined ? undefined : ws.interactions?.[id]
+  return id === undefined ? undefined : ownOf(ws.interactions, id)
 }
 
 /** The cards of a view that are lifelines, in their order there: not its sticky notes, which say something about it. */
@@ -66,7 +67,7 @@ export function addInteraction(ws: Workspace, likeViewId: string, name: string, 
  * interaction that is not there, and where a lifeline cannot stand.
  */
 export function showInteraction(ws: Workspace, likeViewId: string, name: string, interactionId: string, notation: InteractionNotation = 'umlCommunication'): Workspace {
-  const interaction = ws.interactions?.[interactionId]
+  const interaction = ownOf(ws.interactions, interactionId)
   if (!interaction || !Object.hasOwn(ws.interactions!, interactionId) || !isInteractionNotation(notation)) return ws
   const added = addView(ws, likeViewId, name, false)
   if (added === ws) return ws
@@ -83,7 +84,7 @@ export function showInteraction(ws: Workspace, likeViewId: string, name: string,
 /** A view's interaction changed; the workspace as it was when that changes nothing. */
 export function onInteraction(ws: Workspace, viewId: string, edit: (interaction: Interaction) => Interaction): Workspace {
   const id = findView(ws, viewId)?.interaction
-  const interaction = id === undefined ? undefined : ws.interactions?.[id]
+  const interaction = id === undefined ? undefined : ownOf(ws.interactions, id)
   if (id === undefined || !interaction) return ws
   const changed = edit(interaction)
   return changed === interaction ? ws : withInteraction(ws, id, changed)
@@ -184,7 +185,7 @@ export function importInteractionAnywhere(ws: Workspace, viewId: string, diagram
   }
   if (view.interaction !== undefined && interactionNotation(view) === notation) {
     const imported = importInteraction(ws, viewId, diagram)
-    return imported === ws ? ws : withNamed(imported, viewId, ws.interactions?.[view.interaction]?.fragments.length ?? 0)
+    return imported === ws ? ws : withNamed(imported, viewId, ownOf(ws.interactions, view.interaction)?.fragments.length ?? 0)
   }
   const added = addInteraction(ws, viewId, importedInteractionName(diagram))
   if (added === ws) return ws

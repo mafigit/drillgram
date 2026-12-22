@@ -164,14 +164,11 @@ fn last_name(text: Option<&str>) -> Option<String> {
     Some(last.to_string())
 }
 
-/// A table of the model looked up as a JavaScript object is: a name of `Object.prototype` finds
-/// something, which is no notation, so the general view (`known`).
+/// What a table of the model says of a name.
 fn looked_up(name: Option<String>, table: &[(&str, &'static str)]) -> Option<&'static str> {
     let name = name?;
-    if let Some((_, notation)) = table.iter().find(|(key, _)| *key == name) {
-        return Some(notation);
-    }
-    js::inherited(&name).then_some("sysmlGeneral")
+    let found = table.iter().find(|(key, _)| *key == name);
+    found.map(|(_, notation)| *notation)
 }
 
 /// `sysmlViewNotation`: the notation a SysML view is drawn in, by its rendering, else by the

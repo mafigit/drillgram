@@ -5,6 +5,7 @@ import type { Diagram, DiagramElement, DrawnBox, Relationship } from '../diagram
 import type { ModelObject, View, Workspace } from '../diagram/workspace'
 import { sysmlViewsOf, withSysmlContext } from './views'
 import { isInherited, ownEnd } from './inherited'
+import { put } from '../own'
 
 // A view as SysML v2 text writes it (SysML 3/10, J142): the boxes on it with everything inside them,
 // nested, and each where the view it stands on draws it. In SysML v2 the model is the text and its
@@ -60,7 +61,7 @@ export function sysmlDiagramOfView(ws: Workspace, viewId: string): Diagram {
       // The switch of the box around the view inside it (J96), where it is switched.
       ...(findViewInside(ws, object.id)?.enclosing !== undefined && { viewEnclosing: findViewInside(ws, object.id)!.enclosing }),
     })
-    if (on !== undefined && placed(on, object.id)) boxes[object.id] = { ...on.positions[object.id]!, ...(ownSize(object) ?? cardSize(on, object.id)) }
+    if (on !== undefined && placed(on, object.id)) put(boxes, object.id, { ...on.positions[object.id]!, ...(ownSize(object) ?? cardSize(on, object.id)) })
     for (const child of byParent.get(object.id) ?? []) if (wanted.has(child.id)) add(child)
   }
   for (const object of objects) if (wanted.has(object.id) && !inSet(object)) add(object)

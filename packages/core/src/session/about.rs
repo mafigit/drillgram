@@ -12,7 +12,6 @@ use std::collections::HashSet;
 use serde_json::{Map, Value, json};
 
 use super::client::Given;
-use super::read::profiles_of;
 use super::schema::{Schema, id, object, parse_args, position};
 use super::{Answered, Fault, Opened, Session, refused};
 use crate::boxes::{card_size, is_placed};
@@ -901,22 +900,6 @@ fn apply_stereotype(
     if metaclass.is_none_or(crate::js::inherited) {
         return Err(Fault::Unported(
             "a box whose metaclass the hints cannot name".into(),
-        ));
-    }
-    let profiles = profiles_of(&opened.workspace);
-    let odd_tag = profiles.iter().flat_map(|p| &p.stereotypes).any(|s| {
-        stereotypes
-            .iter()
-            .any(|n| n.as_str() == Some(s.name.as_str()))
-            && s.tags.as_array().into_iter().flatten().any(|tag| {
-                tag.get("type")
-                    .and_then(Value::as_str)
-                    .is_some_and(crate::js::inherited)
-            })
-    });
-    if odd_tag {
-        return Err(Fault::Unported(
-            "a tag whose type the hints cannot read".into(),
         ));
     }
     let mut details = Map::new();

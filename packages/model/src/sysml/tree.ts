@@ -6,6 +6,7 @@ import { sysmlMessagesByOwner, sysmlSequences } from './sequence'
 import type { SysmlBoxData, SysmlDrawing, SysmlLineData, SysmlMessageData, SysmlRowData, SysmlViewLayout } from './text/layout'
 import { canHaveShape } from '../diagram/model'
 import type { Diagram, DiagramElement, Relationship } from '../diagram/model'
+import { ownOf } from '../own'
 
 // A diagram as SysML v2 text nests it (SysML 3/10): each box a member of the box it stands in, the
 // boxes of a C4 boundary members of a part for the boundary, a part owned by a line of feature
@@ -256,7 +257,7 @@ export function sysmlDrawing(diagram: Diagram, tree: SysmlTree = sysmlTree(diagr
   const views: SysmlViewLayout[] = []
   const rowsOf = (nodes: SysmlTreeNode[]) =>
     nodes.flatMap((node) => {
-      const place = places[node.element.id]
+      const place = ownOf(places, node.element.id)
       const name = nameOf(node)
       return place === undefined || name === undefined ? [] : [{ element: name, x: place.x, y: place.y, width: place.width, height: place.height }]
     })

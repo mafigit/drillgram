@@ -1,6 +1,7 @@
 import type { SysmlViewLayout } from './text/layout'
 import type { SysmlTree, SysmlTreeNode } from './tree'
 import type { SysmlDiagramView } from './viewData'
+import { ownOf } from '../own'
 
 // Where SysML v2's views draw the boxes they expose (SysML 8/10), as rows of the layout annotation
 // (SysML 3/10): a view by its qualified name, the name of the box that owns it and its own; by what
@@ -27,7 +28,7 @@ export function sysmlViewLayouts(views: readonly SysmlDiagramView[] | undefined,
     if (name === undefined) return []
     const boxes = view.exposes.flatMap((id) => {
       const node = tree.nodes.get(id)
-      const place = view.places?.[id]
+      const place = ownOf(view.places, id)
       const element = node === undefined ? undefined : nameOf(node)
       return place === undefined || element === undefined ? [] : [{ element, x: place.x, y: place.y, width: place.width, height: place.height }]
     })

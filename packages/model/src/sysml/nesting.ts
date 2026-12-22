@@ -1,9 +1,9 @@
-import { ownOf } from '../own'
 import { objectById } from '../diagram/objectById'
 import { CARD, cardSize, effectiveNotation, findViewInside, isStickyNote } from '../diagram/workspace'
 import type { ModelObject, Size, View, Workspace } from '../diagram/workspace'
 import { isPort, outsideNameBox, portNameOutside } from '../uml/component'
 import { sysmlTitle } from './features'
+import { ownOf, put } from '../own'
 
 // A part drawn inside its owner's card on one view (SysML 4/10's gaps), as SysML's interconnection
 // view draws a part's parts: where an interconnection view shows a box and a box inside it, however
@@ -146,7 +146,7 @@ function nestedView(ws: Workspace, view: View, was: View | undefined, placed: Re
       const [dx, dy] = [to.x - from.x, to.y - from.y]
       if (dx === 0 && dy === 0) continue
       for (const id of held(container)) {
-        const before = was.positions[id]
+        const before = ownOf(was.positions, id)
         if (stays(id) || before === undefined || before.x !== view.positions[id]!.x || before.y !== view.positions[id]!.y) continue
         positions[id] = { x: before.x + dx, y: before.y + dy }
       }
@@ -190,7 +190,7 @@ function nestedView(ws: Workspace, view: View, was: View | undefined, placed: Re
     const right = Math.max(...boxes.map((one) => one.x + one.width)) + PAD
     const bottom = Math.max(...boxes.map((one) => one.y + one.height)) + PAD
     positions[container] = { x: left, y: top }
-    sizes[container] = { width: Math.max(CARD.width, right - left, nestedTitleWidth(objectById(ws, container))), height: Math.max(CARD.height, bottom - top) }
+    put(sizes, container, { width: Math.max(CARD.width, right - left, nestedTitleWidth(objectById(ws, container))), height: Math.max(CARD.height, bottom - top) })
   }
   // What a container grew over goes below it: each card or outermost container that overlaps
   // another goes under it, what it holds and its ports with it, until none overlaps (a few rounds).
@@ -206,7 +206,7 @@ function nestedView(ws: Workspace, view: View, was: View | undefined, placed: Re
     for (const id of [lower.id, ...held(lower.id, true)]) positions[id] = { x: positions[id]!.x, y: positions[id]!.y + dy }
   }
   const same = Object.keys(positions).every((id) => positions[id]!.x === view.positions[id]!.x && positions[id]!.y === view.positions[id]!.y) &&
-    Object.keys(sizes).every((id) => view.sizes?.[id]?.width === sizes[id]!.width && view.sizes?.[id]?.height === sizes[id]!.height)
+    Object.keys(sizes).every((id) => ownOf(view.sizes, id)?.width === sizes[id]!.width && ownOf(view.sizes, id)?.height === sizes[id]!.height)
   return same ? view : { ...view, positions, sizes }
 }
 

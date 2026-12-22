@@ -184,7 +184,7 @@ fn interaction_of_view<'w>(ws: &'w Workspace, view: &View) -> Applied<Option<&'w
     let Some(id) = view.interaction.as_deref() else {
         return Ok(None);
     };
-    let found = interactions::interaction_of(ws, id)?;
+    let found = interactions::interaction_of(ws, id);
     if let Some(interaction) = found {
         interactions::shaped(interaction)?;
     }

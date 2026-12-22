@@ -295,12 +295,12 @@ async function arrangeWithGroups(ctx: ArrangeContext, cards: Card[], connections
  * those stand outside it: a container is sized around them too, as the model does (`keptNestedParts`).
  */
 function reachOfPorts({ workspace, view }: Opened, id: string): Reach {
-  const at = view.positions[id]
+  const at = ownOf(view.positions, id)
   const reach = { left: 0, top: 0, right: 0, bottom: 0 }
   if (at === undefined) return reach
   const size = cardSize(view, id)
   for (const [port, on] of Object.entries(view.attached ?? {})) {
-    const p = on === id ? view.positions[port] : undefined
+    const p = on === id ? ownOf(view.positions, port) : undefined
     const object = p && workspace.model.objects.find((one) => one.id === port)
     // A note stuck on the card may lie over anything, the container's border too.
     if (p === undefined || object === undefined || !isPort(object)) continue
@@ -367,7 +367,7 @@ export async function arrangedView(ctx: ArrangeContext, { selection, shortPaths 
   const now = new Map(moved.map((card) => [card.id, card]))
   const along = notes.flatMap((note) => {
     const on = ownOf(view.attached, note.id)
-    const [to, was] = [on === undefined ? undefined : now.get(on), on === undefined ? undefined : view.positions[on]]
+    const [to, was] = [on === undefined ? undefined : now.get(on), on === undefined ? undefined : ownOf(view.positions, on)]
     return to && was ? [{ ...note, x: note.x + to.x - was.x, y: note.y + to.y - was.y }] : []
   })
   const loose = notes.filter((note) => !attached(note.id))

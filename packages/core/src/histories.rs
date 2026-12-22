@@ -262,7 +262,7 @@ mod tests {
         change(it, "A");
         let entries = json!([
             { "type": "change", "at": "t", "event": { "type": "objectAdded", "view": "landscape", "kind": "box", "name": "B" } },
-            { "type": "change", "at": "t", "event": { "type": "keyMeaningSet", "entry": "toString", "meaning": "x" } },
+            { "type": "change", "at": "t", "event": { "type": "interactionAdded", "view": 1, "name": "x" } },
         ]);
         let answer =
             do_json(&json!({ "handle": it, "op": "replay", "entries": entries }).to_string());

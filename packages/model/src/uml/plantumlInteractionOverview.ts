@@ -2,6 +2,7 @@ import type { Diagram } from '../diagram/model'
 import { INTERACTION_NODE_TAG, isInteractionNode } from './interactionOverview'
 import { plantumlActivityDiagram } from './plantumlActivity'
 import { plantumlText } from './plantumlText'
+import { ownOf } from '../own'
 
 // A UML interaction overview diagram (UML 14/15, J116) in PlantUML, written only
 // (diagram/plantuml.ts). PlantUML has no diagram of its own for it: UML draws it as an activity,
@@ -21,7 +22,7 @@ export function plantumlInteractionOverviewDiagram(diagram: Diagram): string[] {
     elements: diagram.elements.map((element) => {
       const metaclass = element.uml?.metaclass
       if (!isInteractionNode(metaclass)) return element
-      const lines = metaclass === 'Interaction' ? (diagram.inlineMessages?.[element.id] ?? []) : []
+      const lines = metaclass === 'Interaction' ? (ownOf(diagram.inlineMessages, element.id) ?? []) : []
       return { ...element, name: [`${INTERACTION_NODE_TAG[metaclass]} ${stepLine(element.name)}`, ...lines.map(stepLine)].join('\\n') }
     }),
   })

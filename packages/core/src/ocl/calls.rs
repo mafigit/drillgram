@@ -509,7 +509,7 @@ impl<'w> Calls<'_, 'w> {
         let Some(id) = said(fragment, "interaction") else {
             return Ok(None);
         };
-        let found = interaction_of(self.host.ws, id).map_err(|_| limits::INHERITED)?;
+        let found = interaction_of(self.host.ws, id);
         Ok(found.map(|interaction| (id, interaction)))
     }
 

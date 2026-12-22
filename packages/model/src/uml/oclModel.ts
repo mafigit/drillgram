@@ -9,6 +9,7 @@ import { parseMultiplicity } from './multiplicity'
 import { OclCollection, OclEnumLiteral, OclInvalid, OclTuple, evaluateOcl } from './oclEvaluate'
 import type { OclObject, OclValue, OclWorld } from './oclEvaluate'
 import type { OclDefinition } from './oclLayers'
+import { ownOf } from '../own'
 
 // What OCL's `self` and `allInstances` are in a workspace (UML 10/15), read from the model alone,
 // never from what a card says:
@@ -347,7 +348,7 @@ let depth = 0
  * properties.
  */
 export function stereotypeInstance(element: OclObject, box: ModelObject, stereotype: UmlStereotype, defined?: StereotypeDefinitions): OclObject {
-  const values = box.uml?.taggedValues?.[stereotype.name] ?? {}
+  const values = ownOf(box.uml?.taggedValues, stereotype.name) ?? {}
   const worked = new Map<string, OclValue>()
   const working = new Set<string>()
   const definition = (name: string, operation: boolean) => defined?.definitions.find((one) => one.name === name && (one.parameters !== undefined) === operation)
@@ -357,7 +358,7 @@ export function stereotypeInstance(element: OclObject, box: ModelObject, stereot
     property(name) {
       const tag = stereotype.tags.find((one) => one.name === name)
       if (tag) {
-        const said = values[name] ?? tag.defaultValue
+        const said = ownOf(values, name) ?? tag.defaultValue
         return said === undefined ? null : literalValue(said, tag.type)
       }
       if (name.startsWith('base_') && (stereotype.extends.some((one) => `base_${one.metaclass}` === name) || name === `base_${box.uml?.metaclass}`)) return element

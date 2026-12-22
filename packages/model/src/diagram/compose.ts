@@ -4,6 +4,7 @@ import { DiagramFormatError, ELEMENT_ID } from './model'
 import type { BoxShape, Diagram, DiagramElement, Relationship } from './model'
 import { findViewInside } from './workspace'
 import type { ModelObject, Workspace } from './workspace'
+import { ownOf } from '../own'
 
 // Containers from a Docker Compose file (J100; C4's maturity level 5: elements reverse engineered
 // from deployment environments), and what differs between the file and the model. Read only:
@@ -102,7 +103,7 @@ export function readCompose(text: string): ComposeFile {
     if (name === '') throw new DiagramFormatError('A service has no name', line)
     if (names.has(name)) throw new DiagramFormatError(`The service ${name} is there twice`, line)
     names.add(name)
-    const service = all.services[name]
+    const service = ownOf(all.services, name)
     if (service !== null && (typeof service !== 'object' || Array.isArray(service))) {
       throw new DiagramFormatError(`The service ${name} is no map`, lineOf(pair.value) ?? line)
     }

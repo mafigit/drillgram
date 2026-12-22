@@ -536,9 +536,9 @@ describe('the class on top of the log in the core', () => {
   })
 })
 
-// An entry of the log that the reducer applies and the core does not yet: a record's key named as
-// one every object of JavaScript has. A newer version may write what an older core does not know.
-const strange = change('x', { type: 'keyMeaningSet', entry: 'toString', meaning: 'x' } as unknown as WorkspaceEvent)
+// An entry of the log that the reducer applies and the core does not: an example whose edition is
+// written as text. A newer version may write what an older core does not know.
+const strange = change('x', { type: 'exampleLoaded', edition: '2' } as unknown as WorkspaceEvent)
 
 describe('a log that the core cannot apply', () => {
   it('is not opened', async () => {

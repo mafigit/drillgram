@@ -1,5 +1,6 @@
 import type { Workspace } from '../diagram/workspace'
 import type { UmlAttribute } from './model'
+import { ownOf } from '../own'
 
 // UML's profiles (UML 2.5.1, chapter 12.3; issue "UML 15/15") on the box model, as every other part
 // of UML is (docs/agents/uml.md): no repository of their own.
@@ -297,7 +298,7 @@ export function tagValueProblem(tag: UmlAttribute, value: string): string | unde
     Real: /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/,
     UnlimitedNatural: /^(\d+|\*)$/,
   }
-  const pattern = tag.type === undefined ? undefined : fits[tag.type]
+  const pattern = tag.type === undefined ? undefined : ownOf(fits, tag.type)
   return pattern && !pattern.test(value.trim()) ? `${value} is no ${tag.type}` : undefined
 }
 

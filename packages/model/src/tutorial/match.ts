@@ -1,12 +1,13 @@
 import type { ElementKind } from '../diagram/model'
 import type { Connection, ModelObject, Workspace } from '../diagram/workspace'
+import { tableOf } from '../own'
 
 // Matching what the learner drew against what a step asks for: by role (kind, the box it stands
 // in, a technology) and by loose name, never letter for letter. And the words of labels and
 // names that tell a reader nothing.
 
 /** Words taken for the same in a name: each spelling to the one it stands for. */
-const SYNONYMS: Readonly<Record<string, string>> = {
+const SYNONYMS: Readonly<Record<string, string>> = tableOf({
   app: 'application',
   apps: 'applications',
   db: 'database',
@@ -17,7 +18,7 @@ const SYNONYMS: Readonly<Record<string, string>> = {
   mgmt: 'management',
   msg: 'message',
   msgs: 'messages',
-}
+})
 
 /** A name as it is compared: lower case, without blanks, dashes and marks, a few words in one spelling. */
 export function looseName(name: string): string {

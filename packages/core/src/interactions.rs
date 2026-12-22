@@ -333,17 +333,10 @@ fn map_tree(
 // ---------------------------------------------------------------------------------------------
 // In the workspace (sequenceDiagram.ts).
 
-/// `ws.interactions?.[id]` as a truthy interaction: none where it is not there or falsy. A name
-/// every object has (`toString`) finds what the reference would take for one: not ported.
-pub(crate) fn interaction_of<'w>(ws: &'w Workspace, id: &str) -> Applied<Option<&'w Value>> {
-    let Some(all) = &ws.interactions else {
-        return Ok(None);
-    };
-    match all.get(id) {
-        Some(found) => Ok(truthy(Some(found)).then_some(found)),
-        None if js::inherited(id) => Err(unported("named as what every object has")),
-        None => Ok(None),
-    }
+/// `ownOf(ws.interactions, id)` as a truthy interaction: none where it is not there or falsy.
+pub(crate) fn interaction_of<'w>(ws: &'w Workspace, id: &str) -> Option<&'w Value> {
+    let found = ws.interactions.as_ref()?.get(id)?;
+    truthy(Some(found)).then_some(found)
 }
 
 /// `withInteraction`: the workspace with one interaction in place of what it had under that id.
@@ -369,7 +362,7 @@ pub(crate) fn on_interaction<'a>(
     let Some(id) = boxes::find_view(ws, view).and_then(|v| v.interaction.as_deref()) else {
         return Ok(Cow::Borrowed(ws));
     };
-    let Some(interaction) = interaction_of(ws, id)? else {
+    let Some(interaction) = interaction_of(ws, id) else {
         return Ok(Cow::Borrowed(ws));
     };
     shaped(interaction)?;
@@ -501,7 +494,7 @@ pub fn add_interaction_message<'a>(
     let Some(id) = boxes::find_view(ws, view_id).and_then(|v| v.interaction.as_deref()) else {
         return Ok(Cow::Borrowed(ws));
     };
-    if interaction_of(ws, id)?.is_none() {
+    if interaction_of(ws, id).is_none() {
         return Ok(Cow::Borrowed(ws));
     }
     let mut placed = Cow::Borrowed(ws);

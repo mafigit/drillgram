@@ -1,4 +1,5 @@
 import type { Workspace } from '@drillgram/model'
+import { ownOf } from '@drillgram/model'
 
 /**
  * The cards and lines a change of an agent touched on a view (J7): boxes and relationships that
@@ -12,7 +13,7 @@ export function touchedBy(before: Workspace, after: Workspace, viewId: string): 
   for (const connection of after.model.connections) if (connections.get(connection.id) !== connection) touched.add(connection.id)
   const was = before.views.find((view) => view.id === viewId)?.positions ?? {}
   for (const [id, at] of Object.entries(after.views.find((view) => view.id === viewId)?.positions ?? {})) {
-    const then = was[id]
+    const then = ownOf(was, id)
     if (!then || then.x !== at.x || then.y !== at.y) touched.add(id)
   }
   return touched

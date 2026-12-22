@@ -700,7 +700,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       })
       const event = { type: 'objectsMoved', view: viewId, moves } as const
       const planned = applyEvent(workspace, event).views.find(({ id }) => id === viewId)!
-      if (moves.some(({ object, to }) => planned.positions[object]?.x !== to.x || planned.positions[object]?.y !== to.y)) {
+      if (moves.some(({ object, to }) => ownOf(planned.positions, object)?.x !== to.x || ownOf(planned.positions, object)?.y !== to.y)) {
         throw new Error('The requested positions do not fit on this view.')
       }
       return commit(event)
@@ -1364,7 +1364,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       const uml: UmlElement = {
         ...old.uml,
         stereotypes: had.includes(stereotype) ? had : [...had, stereotype],
-        taggedValues: { ...old.uml.taggedValues, [stereotype]: { ...old.uml.taggedValues?.[stereotype], ...values } },
+        taggedValues: { ...old.uml.taggedValues, [stereotype]: { ...ownOf(old.uml.taggedValues, stereotype), ...values } },
       }
       const result = await commit(editor.editBox(id, old.name, { uml }))
       const now = editor.workspace()

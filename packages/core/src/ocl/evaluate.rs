@@ -63,15 +63,6 @@ impl Frame {
         }
     }
 
-    /// `bound[name] = value`: sets no variable `__proto__`, which is no name of an object of
-    /// JavaScript, unless a let made one.
-    fn assign(&self, name: &Rc<str>, value: Value) -> Frame {
-        if &**name == "__proto__" && self.get(name).is_none() {
-            return self.clone();
-        }
-        self.with(name, value)
-    }
-
     fn inside(&self, value: Value) -> Frame {
         Frame {
             variables: self.variables.clone(),
@@ -460,10 +451,7 @@ impl Host<'_> {
         let mut parts = IndexMap::new();
         for (part, value) in given {
             let value = self.evaluate(*value, at.deeper(1))?;
-            // `parts['__proto__'] = value` makes no part.
-            if &*part.name != "__proto__" {
-                parts.insert(part.name.clone(), value);
-            }
+            parts.insert(part.name.clone(), value);
         }
         self.spend(limits::ITEM * parts.len() as u64)?;
         Value::tuple(parts)
@@ -1136,7 +1124,7 @@ impl Host<'_> {
             let mut frame = frame.clone();
             for (at, variable) in variables.iter().enumerate() {
                 let value = values.get(at).map_or(Value::Undefined, |v| (*v).clone());
-                frame = frame.assign(&variable.name, value);
+                frame = frame.with(&variable.name, value);
             }
             if variables.is_empty() {
                 frame = frame.inside(values[0].clone());

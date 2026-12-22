@@ -176,9 +176,7 @@ impl Folder<'_> {
         Ok(marks.unwrap_or_default())
     }
 
-    async fn keep_marks(&self, mut marks: Marks) {
-        // What JavaScript calls so is no field of an object: a mark on it is not kept.
-        marks.shift_remove("__proto__");
+    async fn keep_marks(&self, marks: Marks) {
         self.0
             .ask(json!({ "do": "keepMarks", "marks": marks }))
             .await;

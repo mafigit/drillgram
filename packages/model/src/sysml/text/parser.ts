@@ -2,6 +2,7 @@ import { KERML_KEYWORDS, lexSysml, SYSML_KEYWORDS } from './lexer'
 import { lineColumn, SysmlSyntaxError } from './errors'
 import { isTrivia } from './cst'
 import type { SysmlNode, SysmlToken } from './cst'
+import { tableOf } from '../../own'
 
 // The parser of SysML v2's textual notation (SysML 2/10), with the KerML it uses: our own
 // recursive descent, written from the grammar of the OMG spec (SysML 2.0 8.2, KerML 8.2).
@@ -50,7 +51,7 @@ interface Checkpoint {
 
 // KerML (`.kerml`): its modifiers, the keywords of types and features and their metaclasses.
 const KERML_MODIFIERS = new Set(['abstract', 'in', 'out', 'inout', 'derived', 'composite', 'portion', 'var', 'const', 'end', 'standard', 'library'])
-const KERML_TYPES: Record<string, string> = {
+const KERML_TYPES: Record<string, string> = tableOf({
   type: 'Type',
   classifier: 'Classifier',
   datatype: 'DataType',
@@ -62,14 +63,14 @@ const KERML_TYPES: Record<string, string> = {
   predicate: 'Predicate',
   interaction: 'Interaction',
   metaclass: 'Metaclass',
-}
-const KERML_FEATURES: Record<string, string> = { feature: 'Feature', step: 'Step', expr: 'Expression', bool: 'BooleanExpression', inv: 'Invariant' }
+})
+const KERML_FEATURES: Record<string, string> = tableOf({ feature: 'Feature', step: 'Step', expr: 'Expression', bool: 'BooleanExpression', inv: 'Invariant' })
 const KERML_DECLARATION_WORDS = new Set([
   'all', 'typed', 'subsets', 'redefines', 'references', 'crosses', 'ordered', 'nonunique', 'default', 'conjugates', 'disjoint', 'unions',
   'intersects', 'differences', 'chains', 'inverse', 'featured',
 ])
 // The relationships written on their own: the keyword after the optional declaration, and the metaclass.
-const KERML_RELATIONSHIPS: Record<string, string> = {
+const KERML_RELATIONSHIPS: Record<string, string> = tableOf({
   subtype: 'Specialization',
   subclassifier: 'Subclassification',
   typing: 'FeatureTyping',
@@ -78,18 +79,18 @@ const KERML_RELATIONSHIPS: Record<string, string> = {
   conjugate: 'Conjugation',
   disjoint: 'Disjoining',
   inverse: 'FeatureInverting',
-}
-const KERML_RELATIONSHIP_DECLARATIONS: Record<string, string[]> = {
+})
+const KERML_RELATIONSHIP_DECLARATIONS: Record<string, string[]> = tableOf({
   specialization: ['subtype', 'subclassifier', 'typing', 'subset', 'redefinition'],
   conjugation: ['conjugate'],
   disjoining: ['disjoint'],
   inverting: ['inverse'],
-}
+})
 // Between the two sides of a relationship written on its own.
 const KERML_RELATIONSHIP_OPERATORS = new Set([':>', 'specializes', 'subsets', ':', 'typed', ':>>', 'redefines', '~', 'conjugates', 'from', 'of'])
 
 // Relationships written in two words: `defined by`, `typed by`, `disjoint from`, `inverse of`, `featured by`.
-const TWO_WORDS: Record<string, string> = { defined: 'by', typed: 'by', disjoint: 'from', inverse: 'of', featured: 'by' }
+const TWO_WORDS: Record<string, string> = tableOf({ defined: 'by', typed: 'by', disjoint: 'from', inverse: 'of', featured: 'by' })
 
 const VISIBILITY = new Set(['public', 'private', 'protected'])
 const MODIFIERS = new Set([
@@ -97,7 +98,7 @@ const MODIFIERS = new Set([
 ])
 
 // The keywords that make a definition with `def` after them, or else a usage, and the metaclasses.
-const DEFINITION_KEYWORDS: Record<string, [definition: string, usage: string]> = {
+const DEFINITION_KEYWORDS: Record<string, [definition: string, usage: string]> = tableOf({
   attribute: ['AttributeDefinition', 'AttributeUsage'],
   enum: ['EnumerationDefinition', 'EnumerationUsage'],
   occurrence: ['OccurrenceDefinition', 'OccurrenceUsage'],
@@ -122,7 +123,7 @@ const DEFINITION_KEYWORDS: Record<string, [definition: string, usage: string]> =
   viewpoint: ['ViewpointDefinition', 'ViewpointUsage'],
   rendering: ['RenderingDefinition', 'RenderingUsage'],
   metadata: ['MetadataDefinition', 'MetadataUsage'],
-}
+})
 
 // Bodies with a result expression at their end, by the keyword of their element.
 const CALC_KEYWORDS = new Set([
@@ -130,7 +131,7 @@ const CALC_KEYWORDS = new Set([
 ])
 
 const ACTION_NODE_KEYWORDS = new Set(['send', 'accept', 'assign', 'terminate', 'if', 'while', 'loop', 'for'])
-const CONTROL_NODES: Record<string, string> = { merge: 'MergeNode', decide: 'DecisionNode', join: 'JoinNode', fork: 'ForkNode' }
+const CONTROL_NODES: Record<string, string> = tableOf({ merge: 'MergeNode', decide: 'DecisionNode', join: 'JoinNode', fork: 'ForkNode' })
 
 // The operators of KerML's expressions by precedence, loosest first (KerML 8.2.5.8.1, Table 6).
 const BINARY_LEVELS: ReadonlySet<string>[] = [

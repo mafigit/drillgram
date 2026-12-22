@@ -29,7 +29,6 @@ pub(crate) const NO_VALUE: Stop = Stop(
 pub(crate) const ANY_ORDER: Stop = Stop(
     "OCL that sorts by keys that have no order among them, which the reference's engine puts as it goes",
 );
-pub(crate) const INHERITED: Stop = Stop("OCL that reads a name every object of JavaScript has");
 pub(crate) const ODD_DATA: Stop = Stop("OCL on UML data that is not as the model writes it");
 pub(crate) const ODD_INTERACTION: Stop =
     Stop("OCL on an interaction that is not as the model writes one");

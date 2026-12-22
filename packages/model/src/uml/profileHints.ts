@@ -3,6 +3,7 @@ import type { Workspace } from '../diagram/workspace'
 import { box, called, isUml, listed } from './hintParts'
 import { extendsMetaclass, isUmlMetaclassName, profileAppliedAt, profilesOf, stereotypeFor, tagValueProblem } from './profile'
 import { oclRuntime } from './oclRuntime'
+import { ownOf } from '../own'
 
 // The hints of a profile (UML 15/15), in UML's rule set (hints.ts, `UML_RULES`): a stereotype
 // applied where UML does not apply it, a tagged value that does not fit its tag, a profile not
@@ -48,7 +49,7 @@ export function stereotypeMetaclass(ws: Workspace): RuleHint[] {
 /** A tagged value that does not fit the type of its tag, or that names no tag of its stereotype (UML 2.5.1, 12.3.3). */
 export function taggedValue(ws: Workspace): RuleHint[] {
   return applications(ws).applied.flatMap(({ object, name, stereotype }) =>
-    Object.entries(object.uml.taggedValues?.[name] ?? {}).flatMap(([tagName, value]): RuleHint[] => {
+    Object.entries(ownOf(object.uml.taggedValues, name) ?? {}).flatMap(([tagName, value]): RuleHint[] => {
       const tag = stereotype.tags.find((one) => one.name === tagName)
       const problem = tag ? tagValueProblem(tag, value) : `which has no tag ${tagName}`
       if (problem === undefined) return []

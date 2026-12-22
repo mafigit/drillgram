@@ -31,7 +31,7 @@ import { SYSML_METACLASSES, keptSysmlSource, sameSysml, sysmlConnectionProblem, 
 import type { SysmlConnection, SysmlElement, SysmlMetaclass, SysmlSource } from '../sysml/model'
 import { isSysmlBehaviourLine, sysmlLineLabel, sysmlNodeSize, sysmlNotationInside } from '../sysml/behaviour'
 import { nestedCards, nestedWith, oneInOther } from '../sysml/nesting'
-import { ownOf } from '../own'
+import { ownOf, put } from '../own'
 import type { BorderSide } from '../uml/component'
 import { validateTags } from './tags'
 import type { TagGroup } from './tags'
@@ -1112,7 +1112,7 @@ export function fitsOnView(
 ): boolean {
   const view = findView(ws, viewId)
   // A part in its owner's card on an interconnection view (SysML 4/10) is in neither's way.
-  return view !== undefined && (ownOf(view.attached, objectId) !== undefined || isFreeOf(view, position, cardSize(view, objectId), new Set([objectId, ...nestedWith(ws, view, objectId)])))
+  return view !== undefined && (stuckTo(view, objectId) !== undefined || isFreeOf(view, position, cardSize(view, objectId), new Set([objectId, ...nestedWith(ws, view, objectId)])))
 }
 
 /** The size of an object's card on a view: what the view stores for it, else `CARD`. */
@@ -1169,13 +1169,13 @@ export function arrangeView(ws: Workspace, viewId: string, cards: readonly Arran
     }
     positions[object] = { x: to.x, y: to.y }
     if (size.width === CARD.width && size.height === CARD.height) delete sizes[object]
-    else sizes[object] = { width: size.width, height: size.height }
+    else put(sizes, object, { width: size.width, height: size.height })
   }
   if (!changed) return ws
   const { sizes: _old, ...rest } = view
   const arranged: View = { ...rest, positions, ...(Object.keys(sizes).length > 0 && { sizes }) }
   // A note stuck on a card may lie over any card.
-  const ids = Object.keys(positions).filter((id) => ownOf(arranged.attached, id) === undefined)
+  const ids = Object.keys(positions).filter((id) => stuckTo(arranged, id) === undefined)
   const nested = nestedCards(ws, arranged)
   for (const [i, a] of ids.entries()) {
     for (const b of ids.slice(i + 1)) {
@@ -1203,7 +1203,7 @@ export function moveObject(
   const old = view.positions[objectId]!
   if (old.x === position.x && old.y === position.y) return ws
   const notes = notesOn(view, objectId).filter((note) => !alone.has(note))
-  const stuck = ownOf(view.attached, objectId) !== undefined
+  const stuck = stuckTo(view, objectId) !== undefined
   // A part in its owner's card on an interconnection view (SysML 4/10) is in neither's way.
   if (!stuck && !isFreeOf(view, position, cardSize(view, objectId), new Set([objectId, ...nestedWith(ws, view, objectId)]))) return ws
   const positions = { ...view.positions, [objectId]: { x: position.x, y: position.y } }
@@ -1265,7 +1265,7 @@ export function attachNote(ws: Workspace, viewId: string, noteId: string, object
   if (!isStickyNote(object(noteId)) || isStickyNote(object(objectId))) return ws
   const placed = notePlaced(view, noteId, to, false)
   if (!placed) return ws
-  if (placed === view && ownOf(view.attached, noteId) === objectId) return ws
+  if (placed === view && stuckTo(view, noteId) === objectId) return ws
   return { ...ws, views: replaceView(ws, withAttached(placed, { ...placed.attached, [noteId]: objectId })) }
 }
 
@@ -1276,7 +1276,7 @@ export function attachNote(ws: Workspace, viewId: string, noteId: string, object
  */
 export function detachNote(ws: Workspace, viewId: string, noteId: string, to?: Point): Workspace {
   const view = findView(ws, viewId)
-  if (!view?.attached || ownOf(view.attached, noteId) === undefined) return ws
+  if (!view?.attached || stuckTo(view, noteId) === undefined) return ws
   const { [noteId]: _gone, ...rest } = view.attached
   const loose = withAttached(view, rest)
   const at = view.positions[noteId]!
@@ -2873,7 +2873,7 @@ export function flowAtHand(ws: Workspace, viewId: string): Connection[] {
   const view = findView(ws, viewId)
   if (!view?.flow) return []
   const drawn = new Set(ws.views.filter((v) => v.scope === view.scope && !v.flow).flatMap((v) => v.connections))
-  const on = (id: string) => view.positions[id] !== undefined
+  const on = (id: string) => isPlaced(view, id)
   return flowSteppable(ws, viewId).filter((c) => drawn.has(c.id) || (on(c.from) && on(c.to)))
 }
 
@@ -3029,7 +3029,7 @@ export interface FlowLine {
 export function flowLines(ws: Workspace, viewId: string): FlowLine[] {
   const view = findView(ws, viewId)
   if (isCommunicationView(view)) {
-    const interaction = ws.interactions?.[view!.interaction!]
+    const interaction = ownOf(ws.interactions, view!.interaction!)
     return interaction ? communicationLines(interaction, (id) => isPlaced(view!, id)) : []
   }
   if (!view?.flow) return []
@@ -3657,9 +3657,9 @@ export function diagramOfView(ws: Workspace, viewId: string, drawn?: DiagramLayo
     ...(view.notation !== undefined ? { notation: view.notation } : drawnInC4(ws, view) && { notation: 'c4' as const }),
     // A sequence diagram (J107): its interaction, by the elements' ids. A communication diagram
     // (J112) gives its boxes and numbered lines, as a flow does.
-    ...(view.interaction !== undefined && !isCommunicationView(view) && ws.interactions?.[view.interaction] && { interaction: interactionByIds(ws.interactions[view.interaction]!, idOf) }),
+    ...(view.interaction !== undefined && !isCommunicationView(view) && ownOf(ws.interactions, view.interaction) && { interaction: interactionByIds(ws.interactions![view.interaction]!, idOf) }),
     // What a communication diagram's lines do not say of its interaction (#44), for D2 and Mermaid.
-    ...(isCommunicationView(view) && ws.interactions?.[view.interaction!] && { communication: communicationOutline(ws.interactions[view.interaction!]!, idOf) }),
+    ...(isCommunicationView(view) && ownOf(ws.interactions, view.interaction!) && { communication: communicationOutline(ws.interactions![view.interaction!]!, idOf) }),
     // An interaction overview (J116): the lines each inline interaction's frame shows, for PlantUML.
     ...withInlineMessages(ws, placed, idOf),
     // The interactions its nodes and refs name, whole (#42), for XMI.
@@ -4840,7 +4840,7 @@ export function placeEach(view: View, cards: readonly { id: string; at?: Point; 
     if (card.size) {
       sized = true
       if (card.size.width === CARD.width && card.size.height === CARD.height) delete sizes[card.id]
-      else sizes[card.id] = { width: card.size.width, height: card.size.height }
+      else put(sizes, card.id, { width: card.size.width, height: card.size.height })
     }
     if (stuckTo(view, card.id) === undefined && card.asDrawn !== true) near.put(card.id, to, cardSize(work, card.id))
   }
@@ -4888,7 +4888,7 @@ function withSize(view: View, objectId: string, size: Size): View {
   const { sizes: old, ...rest } = view
   const sizes = { ...old }
   if (size.width === CARD.width && size.height === CARD.height) delete sizes[objectId]
-  else sizes[objectId] = { width: size.width, height: size.height }
+  else put(sizes, objectId, { width: size.width, height: size.height })
   return { ...rest, ...(Object.keys(sizes).length > 0 && { sizes }) }
 }
 

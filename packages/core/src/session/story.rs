@@ -339,7 +339,7 @@ fn set_flow_style(session: &mut Session, args: Option<&Value>, at: &str) -> Answ
 /// `interactionOpen`: the interaction the open view shows.
 fn interaction_open<'w>(ws: &'w Workspace, view: &View) -> Result<&'w Value, Fault> {
     let found = match &view.interaction {
-        Some(id) => crate::interactions::interaction_of(ws, id)?,
+        Some(id) => crate::interactions::interaction_of(ws, id),
         None => None,
     };
     let Some(found) = found else {
@@ -960,9 +960,7 @@ fn listed_now(
     let now = session.opened()?;
     let found = crate::boxes::find_view(&now.workspace, view)
         .and_then(|v| v.interaction.as_deref())
-        .map(|id| crate::interactions::interaction_of(&now.workspace, id))
-        .transpose()?
-        .flatten();
+        .and_then(|id| crate::interactions::interaction_of(&now.workspace, id));
     let Some(interaction) = found else {
         return Ok(json!({}));
     };

@@ -1,4 +1,4 @@
-import { applyEvent, cardSize, enclosingStaysClear, groupFramesStayClear, stickyNotes } from '@drillgram/model'
+import { applyEvent, cardSize, enclosingStaysClear, groupFramesStayClear, ownOf, stickyNotes } from '@drillgram/model'
 import type { Point, Size, WorkspaceEvent } from '@drillgram/model'
 import { SNAP_GRID, frameStaysClear } from '../../session/places'
 import type { Opened } from '../../session/places'
@@ -66,7 +66,7 @@ function textOf({ workspace }: Opened, objectId: string): CardText | undefined {
  */
 export function resizedCard(opened: Opened, objectId: string, box: Box, fits: Fits): { event?: WorkspaceEvent; refused?: string } {
   const { workspace, view } = opened
-  const at = view.positions[objectId]
+  const at = ownOf(view.positions, objectId)
   if (!at) return {}
   const was = { ...at, ...cardSize(view, objectId) }
   const { x, y, ...size } = landedBox(was, box, textOf(opened, objectId), fits)
